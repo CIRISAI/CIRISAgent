@@ -5,11 +5,13 @@ Implements ToolService protocol to expose core tools:
 - Secrets management (RECALL_SECRET, UPDATE_SECRETS_FILTER)
 - Ticket management (UPDATE_TICKET, GET_TICKET, DEFER_TICKET)
 - Agent guidance (SELF_HELP)
+- The node's drive, read-only (LIST_DRIVE_FILES, READ_DRIVE_FILE)
 
 Tickets are NOT a service - they're a coordination mechanism that sits above services.
 Tools provide the agent-facing interface for ticket updates during task execution.
 """
 
+import asyncio
 import logging
 import uuid
 from collections import deque
@@ -18,6 +20,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Deque, Dict, List, Optional, Tuple
 
+from ciris_engine.logic.blobs.drive_reader import DriveReader
 from ciris_engine.logic.secrets.service import SecretsService
 from ciris_engine.logic.services.base_service import BaseService
 from ciris_engine.logic.utils.jsondict_helpers import get_str
@@ -46,6 +49,7 @@ from ciris_engine.schemas.services.budget_envelope import (
 )
 from ciris_engine.schemas.services.core import ServiceCapabilities
 from ciris_engine.schemas.services.core.secrets import SecretContext
+from ciris_engine.schemas.services.drive import DriveCohort
 from ciris_engine.schemas.types import JSONDict
 
 # ToolParameters is a JSONDict for flexible parameter passing
@@ -82,6 +86,7 @@ class CoreToolService(BaseService, ToolService):
         secrets_service: SecretsService,
         time_service: TimeServiceProtocol,
         db_path: Optional[str] = None,
+        drive_reader: Optional[DriveReader] = None,
     ) -> None:
         """Initialize with secrets service, time service, and optional db path.
 
@@ -91,11 +96,14 @@ class CoreToolService(BaseService, ToolService):
             db_path: Optional database path override. When None (default),
                     uses current config (_test_db_path or essential_config).
                     When provided, uses this specific path for all operations.
+            drive_reader: Optional reader override (tests). When None, one is
+                    built on first use against the node's own engine.
         """
         super().__init__(time_service=time_service)
         self.secrets_service = secrets_service
         # Store db_path for persistence calls - None means use current config
         self._db_path = db_path
+        self._drive_reader = drive_reader
         self.adapter_name = "core_tools"
 
         # v1.4.3 metrics tracking
@@ -140,6 +148,8 @@ class CoreToolService(BaseService, ToolService):
             "update_ticket",
             "get_ticket",
             "defer_ticket",
+            "list_drive_files",
+            "read_drive_file",
         ]
 
     def _check_dependencies(self) -> bool:
@@ -177,6 +187,10 @@ class CoreToolService(BaseService, ToolService):
             result = await self._get_ticket(parameters)
         elif tool_name == "defer_ticket":
             result = await self._defer_ticket(parameters)
+        elif tool_name == "list_drive_files":
+            result = await self._list_drive_files(parameters)
+        elif tool_name == "read_drive_file":
+            result = await self._read_drive_file(parameters)
         else:
             self._tool_failures += 1  # Unknown tool is a failure!
             result = ToolResult(success=False, error=f"Unknown tool: {tool_name}")
@@ -917,6 +931,105 @@ class CoreToolService(BaseService, ToolService):
             logger.error(f"Error deferring ticket: {e}")
             return ToolResult(success=False, error=str(e))
 
+    # --- The node's drive (read-only) ---------------------------------------
+    #
+    # RULING (product owner, 2026-10-01): the agent reads the drive in-process
+    # as THIS NODE, through its content-KEM occurrence key — not through the
+    # owner-session HTTP routes. These two tools never write, never widen a
+    # room, and never send bytes off the node; every byte that reaches
+    # reasoning has passed the blob gate (DriveReader.read_for_purpose).
+
+    _DRIVE_PURPOSES: List[str] = ["model_text", "model_vision", "document_text_extraction"]
+    _DRIVE_CUSTODY_NOTE = (
+        "Copies of self and family files on other devices cannot be observed by design; never state a copy "
+        "count. 'not_fetched' means the file is on another device, not that it is missing or deleted."
+    )
+
+    def _drive(self) -> DriveReader:
+        if self._drive_reader is None:
+            self._drive_reader = DriveReader()
+        return self._drive_reader
+
+    async def _list_drive_files(self, params: ToolParameters) -> ToolResult:
+        """List a room's files as this node sees them (metadata only, no bytes)."""
+        cohort = get_str(params, "cohort", DriveCohort.SELF.value)
+        room_id = params.get("room_id")
+        after = params.get("after")
+        raw_limit = params.get("limit", 25)
+        limit = raw_limit if isinstance(raw_limit, int) and not isinstance(raw_limit, bool) else 25
+        include_withdrawn = params.get("include_withdrawn") is True
+        try:
+            page = await asyncio.to_thread(
+                self._drive().list_files,
+                cohort,
+                room_id if isinstance(room_id, str) and room_id else None,
+                max(1, min(limit, 100)),
+                after if isinstance(after, str) and after else None,
+                include_withdrawn,
+            )
+        except Exception as e:  # the reader maps substrate faults; this is a last guard
+            logger.error("list_drive_files failed: %s", type(e).__name__)
+            return ToolResult(success=False, error="drive.store_unavailable: the drive could not be listed")
+        if page.refusal is not None:
+            return ToolResult(
+                success=False,
+                data={"refusal": page.refusal.model_dump(mode="json")},
+                error=f"{page.refusal.reason_id.value}: {page.refusal.detail}",
+            )
+        return ToolResult(
+            success=True,
+            data={
+                "cohort": page.cohort.value,
+                "room_id": page.room_id,
+                "files": [e.model_dump(mode="json") for e in page.entries],
+                "resume": page.resume,
+                "custody_note": self._DRIVE_CUSTODY_NOTE,
+            },
+        )
+
+    async def _read_drive_file(self, params: ToolParameters) -> ToolResult:
+        """Read one file for a stated purpose; returns only what the blob gate admits."""
+        attestation_id = get_str(params, "attestation_id", "")
+        if not attestation_id:
+            return ToolResult(success=False, error="attestation_id is required")
+        purpose = get_str(params, "purpose", "")
+        if purpose not in self._DRIVE_PURPOSES:
+            return ToolResult(success=False, error=f"purpose must be one of {self._DRIVE_PURPOSES}")
+        cohort = get_str(params, "cohort", DriveCohort.SELF.value)
+        room_id = params.get("room_id")
+        try:
+            result = await asyncio.to_thread(
+                self._drive().read_for_purpose,
+                attestation_id,
+                purpose,
+                cohort,
+                room_id if isinstance(room_id, str) and room_id else None,
+            )
+        except Exception as e:
+            logger.error("read_drive_file failed: %s", type(e).__name__)
+            return ToolResult(success=False, error="drive.store_unavailable: the file could not be read")
+        data: JSONDict = {
+            "attestation_id": attestation_id,
+            "purpose": result.purpose,
+            "admitted": result.admitted,
+            "file": result.entry.model_dump(mode="json") if result.entry is not None else None,
+            "custody_note": self._DRIVE_CUSTODY_NOTE,
+        }
+        if result.refusal is not None or not result.admitted:
+            data["refusal"] = result.refusal.model_dump(mode="json") if result.refusal is not None else None
+            data["gate_reason_id"] = result.gate_reason_id
+            data["gate_detail"] = result.gate_detail
+            reason = result.gate_reason_id or (result.refusal.reason_id.value if result.refusal else "drive.refused")
+            detail = result.gate_detail or (result.refusal.detail if result.refusal else "")
+            return ToolResult(success=False, data=data, error=f"{reason}: {detail}")
+        data["tier"] = result.tier
+        data["sniffed_media_type"] = result.sniffed_media_type
+        if result.text is not None:
+            data["text"] = result.text
+        if result.vision_ref is not None:
+            data["vision_ref"] = result.vision_ref.model_dump(mode="json")
+        return ToolResult(success=True, data=data)
+
     # ONE list, so the count and the names cannot disagree. metadata.tool_count
     # was a hand-maintained literal 6 while this returned 7 (#938 added the
     # create_ticket proposal channel), and nothing failed — telemetry and
@@ -929,6 +1042,8 @@ class CoreToolService(BaseService, ToolService):
         "update_ticket",
         "get_ticket",
         "defer_ticket",
+        "list_drive_files",
+        "read_drive_file",
     ]
 
     def _tool_names(self) -> List[str]:
@@ -1356,6 +1471,91 @@ humans understand why the ticket was deferred.
                     prerequisite_actions=["Exhaust other options first - can you proceed without human input?"],
                 ),
             )
+        elif tool_name == "list_drive_files":
+            return ToolInfo(
+                name="list_drive_files",
+                description=(
+                    "List files in the node owner's drive as this node sees them: name, type, size and where the "
+                    "bytes are (here, on another device, withdrawn, ...). Metadata only; never returns file contents."
+                ),
+                parameters=ToolParameterSchema(
+                    type="object",
+                    properties={
+                        "cohort": {
+                            "type": "string",
+                            "enum": [c.value for c in DriveCohort],
+                            "default": DriveCohort.SELF.value,
+                            "description": "Which room: the owner's own devices (self), a family, or a community",
+                        },
+                        "room_id": {
+                            "type": "string",
+                            "description": "The family or community id; required for those cohorts, ignored for self",
+                        },
+                        "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 25},
+                        "after": {"type": "string", "description": "The `resume` value from a previous page"},
+                        "include_withdrawn": {"type": "boolean", "default": False},
+                    },
+                    required=[],
+                ),
+                category="knowledge",
+                when_to_use="When the node's owner asks what files they have, or to find a file before reading it",
+                dma_guidance=ToolDMAGuidance(
+                    when_not_to_use=(
+                        "Don't list the drive for anyone other than the node's owner: file names, authors and times "
+                        "are personal. Don't call it speculatively."
+                    ),
+                    ethical_considerations=(
+                        "Report each file's state honestly: 'not_fetched' is on another device (never 'missing'), "
+                        "a sealed description means the name and type are unknown, and copies on other devices "
+                        "cannot be counted."
+                    ),
+                ),
+                tags=["drive", "files", "read-only"],
+            )
+        elif tool_name == "read_drive_file":
+            return ToolInfo(
+                name="read_drive_file",
+                description=(
+                    "Read one drive file for a stated purpose. Returns only what the blob gate admits for that "
+                    "purpose (verified text, or a reference to a verified image), or the gate's refusal."
+                ),
+                parameters=ToolParameterSchema(
+                    type="object",
+                    properties={
+                        "attestation_id": {
+                            "type": "string",
+                            "description": "The file's id, from list_drive_files",
+                        },
+                        "cohort": {
+                            "type": "string",
+                            "enum": [c.value for c in DriveCohort],
+                            "default": DriveCohort.SELF.value,
+                        },
+                        "room_id": {"type": "string", "description": "The family or community id, as listed"},
+                        "purpose": {
+                            "type": "string",
+                            "enum": list(self._DRIVE_PURPOSES),
+                            "description": "What the contents are for: plain text, an image, or text from a document",
+                        },
+                    },
+                    required=["attestation_id", "purpose"],
+                ),
+                category="knowledge",
+                when_to_use="When the node's owner asks you to read, summarize or use one of their drive files",
+                dma_guidance=ToolDMAGuidance(
+                    when_not_to_use=(
+                        "Don't read a file for anyone other than the node's owner, and never repeat its contents "
+                        "to anyone else. Family and community files include other members' content."
+                    ),
+                    ethical_considerations=(
+                        "These are private files. Keep what you read in the room it came from: do not move, "
+                        "post or send it anywhere wider without the owner's own act. If the gate refuses the "
+                        "bytes, say so and describe the file from its listing instead of guessing at contents."
+                    ),
+                    min_confidence=0.8,
+                ),
+                tags=["drive", "files", "read-only"],
+            )
         return None
 
     async def get_all_tool_info(self) -> List[ToolInfo]:
@@ -1388,6 +1588,10 @@ humans understand why the ticket was deferred.
             return "ticket_id" in parameters
         elif tool_name == "defer_ticket":
             return "ticket_id" in parameters and "reason" in parameters
+        elif tool_name == "list_drive_files":
+            return True
+        elif tool_name == "read_drive_file":
+            return bool(parameters.get("attestation_id")) and parameters.get("purpose") in self._DRIVE_PURPOSES
         return False
 
     async def get_tool_result(self, correlation_id: str, timeout: float = 30.0) -> Optional[ToolExecutionResult]:

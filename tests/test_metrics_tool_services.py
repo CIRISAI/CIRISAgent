@@ -242,8 +242,8 @@ class TestSecretsToolServiceMetrics(BaseMetricsTest):
         assert capabilities.metadata is not None
         assert capabilities.metadata.adapter == "core_tools"  # Updated from "secrets" to "core_tools"
         assert (
-            capabilities.metadata.tool_count == 7
-        )  # Now includes ticket tools: update_ticket, get_ticket, defer_ticket
+            capabilities.metadata.tool_count == 9
+        )  # secrets (3) + tickets (4) + drive (2: list_drive_files, read_drive_file)
 
     @pytest.mark.asyncio
     async def test_tool_info_methods(self, secrets_tool_service):
@@ -256,7 +256,7 @@ class TestSecretsToolServiceMetrics(BaseMetricsTest):
         # rather than a bare count — a count tells you a number changed but not
         # which tool appeared or vanished, and a tool silently disappearing from
         # this service is exactly the failure worth catching.
-        assert len(tools) == 7
+        assert len(tools) == 9  # + list_drive_files, read_drive_file (in-process drive reader)
         # Secrets tools
         assert "recall_secret" in tools
         assert "update_secrets_filter" in tools
@@ -265,6 +265,9 @@ class TestSecretsToolServiceMetrics(BaseMetricsTest):
         assert "update_ticket" in tools
         assert "get_ticket" in tools
         assert "defer_ticket" in tools
+        # Drive tools (read-only)
+        assert "list_drive_files" in tools
+        assert "read_drive_file" in tools
 
         # Test get_tool_info for each tool
         for tool_name in tools:
@@ -276,7 +279,7 @@ class TestSecretsToolServiceMetrics(BaseMetricsTest):
 
         # Test get_all_tool_info
         all_info = await secrets_tool_service.get_all_tool_info()
-        assert len(all_info) == 7  # 3 secrets tools + 4 ticket tools (#938 create_ticket channel)
+        assert len(all_info) == 9  # 3 secrets + 4 ticket (#938) + 2 drive tools
 
     @pytest.mark.asyncio
     async def test_parameter_validation_methods(self, secrets_tool_service):
@@ -368,7 +371,7 @@ class TestSecretsToolServiceMetrics(BaseMetricsTest):
         # rather than a bare count — a count tells you a number changed but not
         # which tool appeared or vanished, and a tool silently disappearing from
         # this service is exactly the failure worth catching.
-        assert len(tools) == 7  # 3 secrets tools + 4 ticket tools (#938 create_ticket channel)
+        assert len(tools) == 9  # 3 secrets + 4 ticket (#938) + 2 drive tools
 
         # Test get_tool_schema
         schema = await secrets_tool_service.get_tool_schema("recall_secret")

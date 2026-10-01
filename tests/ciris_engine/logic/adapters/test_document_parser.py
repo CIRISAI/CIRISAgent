@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from ciris_engine.logic.adapters.document_parser import DocumentParser
+from tests.fixtures import blob_bytes as bb
 
 
 class MockAttachment:
@@ -416,16 +417,31 @@ class TestTextExtraction:
         """Set up test fixtures."""
         self.parser = DocumentParser()
 
-    def test_extract_text_sync_unsupported_format(self):
-        """Test extraction with unsupported file format."""
-        result = self.parser._extract_text_sync(b"test data", ".txt")
-        assert "Unsupported file type: .txt" in result
+    def test_extract_text_refuses_unsniffable_bytes(self):
+        """Bytes that are not a PDF or DOCX are refused by the gate before any parser runs."""
+        result = self.parser.extract_text(
+            b"test data",
+            declared_media_type="text/plain",
+            declared_size=None,
+            expected_sha256=None,
+            require_digest=False,
+        )
+        assert not result.verdict.admitted and result.text is None
+        assert "not read" in (result.as_text("x.txt") or "")
 
-    def test_extract_text_sync_exception(self):
-        """Test extraction with processing exception."""
+    def test_extract_text_exception(self):
+        """An admitted document whose parser raises reports the error as its text."""
+        data = bb.pdf()
         with patch.object(self.parser, "_extract_pdf_text", side_effect=Exception("Test error")):
-            result = self.parser._extract_text_sync(b"test data", ".pdf")
-            assert "Extraction error: Test error" in result
+            result = self.parser.extract_text(
+                data,
+                declared_media_type="application/pdf",
+                declared_size=None,
+                expected_sha256=None,
+                require_digest=False,
+            )
+        assert result.verdict.admitted
+        assert "Extraction error: Test error" in (result.text or "")
 
     def test_extract_pdf_text_parser_unavailable(self):
         """Test PDF extraction when parser unavailable."""
@@ -644,7 +660,7 @@ class TestAsyncProcessing:
         attachment = MockAttachment("test.pdf", 1000, "application/pdf")
 
         with patch.object(self.parser, "_download_file", return_value=b"test data"):
-            with patch.object(self.parser, "_extract_text_sync", side_effect=Exception("Extraction failed")):
+            with patch.object(self.parser, "extract_text", side_effect=Exception("Extraction failed")):
                 result = await self.parser._process_single_document(attachment)
                 assert "Error: Extraction failed" in result
 
@@ -727,16 +743,17 @@ class TestEdgeCasesAndCoverage:
     @pytest.mark.asyncio
     async def test_process_single_document_successful_flow(self):
         """Test complete successful document processing flow."""
-        attachment = MockAttachment("test.pdf", 1000, "application/pdf")
+        data = bb.pdf()
+        attachment = MockAttachment("test.pdf", len(data), "application/pdf")
 
-        with patch.object(self.parser, "_download_file", return_value=b"pdf data") as mock_download, patch.object(
-            self.parser, "_extract_text_sync", return_value="Extracted text"
+        with patch.object(self.parser, "_download_file", return_value=data) as mock_download, patch.object(
+            self.parser, "_extract_pdf_text", return_value="Extracted text"
         ) as mock_extract:
 
             result = await self.parser._process_single_document(attachment)
             assert result == "Extracted text"
             mock_download.assert_called_once_with(attachment.url)
-            mock_extract.assert_called_once_with(b"pdf data", ".pdf")
+            mock_extract.assert_called_once_with(data)
 
     @pytest.mark.asyncio
     async def test_process_attachments_all_documents_fail(self):

@@ -4,6 +4,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from ciris_engine.logic.adapters.base_observer import BaseObserver
 from ciris_engine.logic.adapters.discord.discord_vision_helper import DiscordVisionHelper
+from ciris_engine.logic.blobs import BlobRefusal, aload_media_policy
 from ciris_engine.logic.buses import BusManager
 from ciris_engine.logic.secrets.service import SecretsService
 from ciris_engine.logic.utils.task_thought_factory import create_task, create_thought
@@ -288,9 +289,19 @@ class DiscordObserver(BaseObserver[DiscordMessage]):
 
                 # Process images for native multimodal (convert to ImageContent)
                 images_raw = attachments_data.get("images")
+                documents_raw = attachments_data.get("documents")
+                if images_raw or documents_raw:
+                    # Narrow the blob gate's caps by the node's public media policy (never widened).
+                    await aload_media_policy()
                 if self._vision_helper.is_available() and images_raw and isinstance(images_raw, list):
-                    # Convert Discord attachments to ImageContent for native multimodal
-                    image_contents = await self._vision_helper.process_image_attachments_list(images_raw)
+                    # Convert Discord attachments to ImageContent for native multimodal. Every image passes
+                    # the blob gate (MODEL_VISION); a refused one is said in the message, not dropped.
+                    image_refusals: List[BlobRefusal] = []
+                    image_contents = await self._vision_helper.process_image_attachments_list(
+                        images_raw, refusals=image_refusals
+                    )
+                    for refusal in image_refusals:
+                        additional_content += "\n\n" + refusal.notice()
                     if image_contents:
                         collected_images.extend(image_contents)
                         logger.info(
@@ -305,8 +316,8 @@ class DiscordObserver(BaseObserver[DiscordMessage]):
                             collected_images.extend(embed_images)
                             logger.info(f"[VISION] Converted {len(embed_images)} embed images to ImageContent")
 
-                # Process document attachments if document parser is available
-                documents_raw = attachments_data.get("documents")
+                # Process document attachments if document parser is available. The parser gates every
+                # document (DOCUMENT_TEXT_EXTRACTION) and reports a refusal in its text.
                 if self._document_parser.is_available() and documents_raw and isinstance(documents_raw, list):
                     document_text = await self._document_parser.process_attachments(documents_raw)
 

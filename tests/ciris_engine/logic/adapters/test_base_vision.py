@@ -11,7 +11,9 @@ from ciris_engine.logic.adapters.base_vision import (
     SimpleVisionHelper,
     get_simple_vision_helper,
 )
+from ciris_engine.logic.blobs import ReasonId
 from ciris_engine.schemas.runtime.models import ImageContent
+from tests.fixtures import blob_bytes as bb
 
 
 class MockAttachment:
@@ -179,7 +181,7 @@ class TestBaseVisionHelperUrlToImageContent:
 
     def test_bytes_conversion_success(self, helper):
         """Test successful bytes conversion (same output as URL download)."""
-        data = b"image data"
+        data = bb.png()
         result = helper.bytes_to_image_content(data, "image/png", "test.png")
         assert result is not None
         assert result.media_type == "image/png"
@@ -187,7 +189,7 @@ class TestBaseVisionHelperUrlToImageContent:
 
     def test_filename_extraction_logic(self, helper):
         """Test filename defaults."""
-        data = b"image data"
+        data = bb.jpeg()
         result = helper.bytes_to_image_content(data)
         assert result is not None
         assert result.filename == "image"  # Default when not provided
@@ -203,13 +205,28 @@ class TestBaseVisionHelperBytesToImageContent:
 
     def test_bytes_success(self, helper):
         """Test successful bytes conversion."""
-        data = b"fake image data"
+        data = bb.png()
         result = helper.bytes_to_image_content(data, "image/png", "test.png")
 
         assert result is not None
         assert result.media_type == "image/png"
         assert result.filename == "test.png"
         assert result.size_bytes == len(data)
+
+    def test_fake_bytes_refused_and_reported(self, helper):
+        """Bytes that are not the declared image never become ImageContent; the refusal is collected."""
+        refusals: list = []
+        assert helper.bytes_to_image_content(b"fake image data", "image/png", "x.png", refusals=refusals) is None
+        assert refusals[0].verdict.reason_id == ReasonId.TYPE_MISMATCH.value
+
+    def test_polyglot_png_refused(self, helper):
+        """A PNG carrying a ZIP after IEND is refused (ruling 2 admits only clean Tier A images)."""
+        assert helper.bytes_to_image_content(bb.png(trailing=bb.plain_zip()), "image/png") is None
+
+    def test_media_type_is_the_sniffed_essence(self, helper):
+        """Downstream is told the sniffed type: the image/jpg alias folds to image/jpeg."""
+        result = helper.bytes_to_image_content(bb.jpeg(), "image/jpg")
+        assert result is not None and result.media_type == "image/jpeg"
 
     def test_bytes_too_large(self, helper):
         """Test bytes too large."""
@@ -219,7 +236,7 @@ class TestBaseVisionHelperBytesToImageContent:
 
     def test_bytes_default_values(self, helper):
         """Test default media type and filename."""
-        data = b"image data"
+        data = bb.jpeg()
         result = helper.bytes_to_image_content(data)
 
         assert result is not None

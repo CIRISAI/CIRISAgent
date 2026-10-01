@@ -1,5 +1,12 @@
 """Minimal secure document parser for extracting text from attachments.
 
+Every byte string passes the blob gate (``ciris_engine/logic/blobs``) with purpose
+``DOCUMENT_TEXT_EXTRACTION`` BEFORE pypdf or docx2txt sees it. That branch is a deliberate, documented
+exception to CC 5.3.2.6 Tier C (PDF is "C — download", Office is "C — refuse"), kept by the product owner's
+ruling of 2026-10-01: the size, sniff (a PDF must sniff as ``%PDF-``, a DOCX as an OOXML ZIP container) and
+polyglot checks still run first, and the parser is chosen by the SNIFFED type, never the extension or the
+claimed content type.
+
 Security-first approach:
 - Only supports PDF and DOCX formats
 - 1MB file size limit
@@ -10,13 +17,17 @@ Security-first approach:
 """
 
 import asyncio
+import functools
 import logging
 import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 
 import aiohttp
+from pydantic import BaseModel, ConfigDict
 
+from ciris_engine.logic.blobs import BlobPurpose, GateVerdict, admit_blob, log_refusal, refusal_notice
+from ciris_engine.logic.blobs.sniff import DOCX, PDF
 from ciris_engine.schemas.types import JSONDict
 
 logger = logging.getLogger(__name__)
@@ -24,6 +35,21 @@ logger = logging.getLogger(__name__)
 # File extension constants
 EXT_PDF = ".pdf"
 EXT_DOCX = ".docx"
+
+
+class DocumentExtraction(BaseModel):
+    """The gate's verdict on one document, and the extracted text when it was admitted."""
+
+    verdict: GateVerdict
+    text: Optional[str] = None
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    def as_text(self, name: Optional[str]) -> Optional[str]:
+        """The text, or the refusal sentence — so a refused document is never a silent drop."""
+        if self.verdict.admitted:
+            return self.text
+        return refusal_notice(self.verdict, name)
 
 
 class DocumentParser:
@@ -128,7 +154,11 @@ class DocumentParser:
         return None
 
     def _is_document_attachment(self, attachment: Any) -> bool:
-        """Check if attachment is a supported document."""
+        """Whether an attachment is worth fetching as a document.
+
+        A cheap candidate filter only: it trusts nothing. Whether the bytes are read is the blob gate's
+        decision in [extract_text], from the sniffed bytes.
+        """
         # Check file size first
         if hasattr(attachment, "size") and attachment.size > self.MAX_FILE_SIZE:
             logger.debug(
@@ -161,16 +191,15 @@ class DocumentParser:
         """Process a single document attachment.
 
         Args:
-            attachment: Attachment object with url, filename, size attributes
+            attachment: Attachment object with url, filename, size, content_type attributes
 
         Returns:
-            Extracted text or None if failed
+            Extracted text, a refusal sentence, or None if failed
         """
         if not hasattr(attachment, "url") or not hasattr(attachment, "filename"):
             return None
 
-        file_ext = Path(attachment.filename).suffix.lower()
-
+        declared_size = getattr(attachment, "size", None)
         try:
             # Download the file with timeout
             file_data = await asyncio.wait_for(
@@ -180,13 +209,26 @@ class DocumentParser:
             if not file_data:
                 return "Failed to download file"
 
-            # Process in a separate thread with timeout to prevent blocking
-            text = await asyncio.wait_for(
-                asyncio.get_event_loop().run_in_executor(None, self._extract_text_sync, file_data, file_ext),
+            # Gate then parse, in a separate thread with timeout to prevent blocking
+            extraction = await asyncio.wait_for(
+                asyncio.get_event_loop().run_in_executor(
+                    None,
+                    functools.partial(
+                        self.extract_text,
+                        file_data,
+                        declared_media_type=getattr(attachment, "content_type", None),
+                        declared_size=declared_size if isinstance(declared_size, int) else None,
+                        # A chat attachment carries no node content_digest; there is nothing to verify
+                        # against. Said explicitly so the gate never skips the digest on its own.
+                        expected_sha256=None,
+                        require_digest=False,
+                        filename=attachment.filename,
+                    ),
+                ),
                 timeout=self.PROCESSING_TIMEOUT,
             )
 
-            return text
+            return extraction.as_text(attachment.filename)
 
         except asyncio.TimeoutError:
             return f"Processing timeout - file too complex or large"
@@ -237,27 +279,45 @@ class DocumentParser:
             logger.error(f"Download failed: {e}")
             return None
 
-    def _extract_text_sync(self, file_data: bytes, file_ext: str) -> Optional[str]:
-        """Extract text from file data synchronously.
+    def extract_text(
+        self,
+        file_data: bytes,
+        *,
+        declared_media_type: Optional[str],
+        declared_size: Optional[int],
+        expected_sha256: Optional[str],
+        require_digest: bool,
+        filename: Optional[str] = None,
+    ) -> DocumentExtraction:
+        """Gate the bytes (DOCUMENT_TEXT_EXTRACTION), then extract text with the parser the SNIFF chose.
 
-        Args:
-            file_data: Raw file bytes
-            file_ext: File extension (.pdf or .docx)
-
-        Returns:
-            Extracted text or error message
+        Synchronous: callers run it in an executor. ``require_digest`` has no default on purpose — a node
+        blob passes True with its ``content_digest``; a chat attachment, which has none, passes False and
+        says so at its call site.
         """
-        try:
-            if file_ext == EXT_PDF:
-                return self._extract_pdf_text(file_data)
-            elif file_ext == EXT_DOCX:
-                return self._extract_docx_text(file_data)
-            else:
-                return f"Unsupported file type: {file_ext}"
+        verdict = admit_blob(
+            file_data,
+            purpose=BlobPurpose.DOCUMENT_TEXT_EXTRACTION,
+            declared_media_type=declared_media_type,
+            declared_size=declared_size,
+            expected_sha256=expected_sha256,
+            require_digest=require_digest,
+        )
+        if not verdict.admitted:
+            log_refusal(verdict, where="document-parser", name=filename)
+            return DocumentExtraction(verdict=verdict)
 
+        try:
+            if verdict.sniffed_media_type == PDF:
+                text = self._extract_pdf_text(file_data)
+            elif verdict.sniffed_media_type == DOCX:
+                text = self._extract_docx_text(file_data)
+            else:  # unreachable: the gate's extraction branch admits only these two
+                text = f"Unsupported file type: {verdict.sniffed_media_type}"
         except Exception as e:
             logger.exception(f"Text extraction failed: {e}")
-            return f"Extraction error: {str(e)}"
+            text = f"Extraction error: {str(e)}"
+        return DocumentExtraction(verdict=verdict, text=text)
 
     def _extract_pdf_text(self, file_data: bytes) -> Optional[str]:
         """Extract text from PDF bytes."""

@@ -6,6 +6,11 @@ from unittest.mock import patch
 import pytest
 
 from ciris_engine.logic.adapters.api.api_vision import APIVisionHelper, get_api_vision_helper
+from ciris_engine.logic.blobs import BlobRefusal, ReasonId
+from tests.fixtures import blob_bytes as bb
+
+JPEG_B64 = base64.b64encode(bb.jpeg()).decode("utf-8")
+PNG_B64 = base64.b64encode(bb.png()).decode("utf-8")
 
 
 class TestAPIVisionHelper:
@@ -36,7 +41,7 @@ class TestAPIVisionHelper:
         assert status["multimodal_enabled"] is True
         assert "max_image_size_mb" in status
         assert "base64" in status["supported_formats"]
-        assert "url" in status["supported_formats"]
+        assert "url" not in status["supported_formats"]  # URL images are refused by the blob gate
 
 
 class TestBase64ToImageContent:
@@ -49,7 +54,7 @@ class TestBase64ToImageContent:
 
     def test_valid_base64(self, helper):
         """Test valid base64 conversion."""
-        data = base64.b64encode(b"fake image data").decode("utf-8")
+        data = JPEG_B64
         result = helper.base64_to_image_content(data, "image/jpeg", "test.jpg")
 
         assert result is not None
@@ -60,8 +65,7 @@ class TestBase64ToImageContent:
 
     def test_data_url_format(self, helper):
         """Test data URL format extraction."""
-        raw_data = b"image bytes"
-        b64_data = base64.b64encode(raw_data).decode("utf-8")
+        b64_data = PNG_B64
         data_url = f"data:image/png;base64,{b64_data}"
 
         result = helper.base64_to_image_content(data_url, "image/jpeg")  # Will be overridden
@@ -86,47 +90,24 @@ class TestBase64ToImageContent:
         result = helper.base64_to_image_content(large_data, "image/jpeg")
         assert result is None
 
+    def test_fake_image_bytes_refused_by_gate(self, helper):
+        """Bytes that are not the declared image are refused, and the refusal is reported."""
+        refusals: list = []
+        data = base64.b64encode(b"fake image data").decode("utf-8")
+        assert helper.base64_to_image_content(data, "image/jpeg", "x.jpg", refusals=refusals) is None
+        assert len(refusals) == 1 and refusals[0].verdict.reason_id == ReasonId.TYPE_MISMATCH.value
+
+    def test_mislabelled_image_refused(self, helper):
+        """A PNG declared as JPEG is a refusal, not a relabel."""
+        assert helper.base64_to_image_content(PNG_B64, "image/jpeg") is None
+
     def test_default_filename(self, helper):
         """Test default filename."""
-        data = base64.b64encode(b"data").decode("utf-8")
+        data = JPEG_B64
         result = helper.base64_to_image_content(data, "image/jpeg")
 
         assert result is not None
         assert result.filename == "api_image"
-
-
-class TestUrlToImageContentSync:
-    """Tests for url_to_image_content_sync method."""
-
-    @pytest.fixture
-    def helper(self):
-        """Create helper instance."""
-        return APIVisionHelper()
-
-    def test_url_storage(self, helper):
-        """Test that URL is stored directly without download."""
-        result = helper.url_to_image_content_sync("https://example.com/image.jpg", "image/jpeg", "photo.jpg")
-
-        assert result is not None
-        assert result.source_type == "url"
-        assert result.data == "https://example.com/image.jpg"
-        assert result.media_type == "image/jpeg"
-        assert result.filename == "photo.jpg"
-        assert result.size_bytes is None
-
-    def test_url_default_filename(self, helper):
-        """Test filename extraction from URL."""
-        result = helper.url_to_image_content_sync("https://example.com/path/image.png", "image/png")
-
-        assert result is not None
-        assert result.filename == "image.png"
-
-    def test_url_with_empty_path(self, helper):
-        """Test URL with empty path component."""
-        result = helper.url_to_image_content_sync("https://example.com/", "image/jpeg")
-
-        assert result is not None
-        assert result.filename == "url_image"  # Default when can't extract
 
 
 class TestProcessImagePayload:
@@ -137,23 +118,18 @@ class TestProcessImagePayload:
         """Create helper instance."""
         return APIVisionHelper()
 
-    def test_detects_https_url(self, helper):
-        """Test HTTPS URL detection."""
-        result = helper.process_image_payload("https://example.com/image.jpg", "image/jpeg")
-
-        assert result is not None
-        assert result.source_type == "url"
-
-    def test_detects_http_url(self, helper):
-        """Test HTTP URL detection."""
-        result = helper.process_image_payload("http://example.com/image.jpg", "image/jpeg")
-
-        assert result is not None
-        assert result.source_type == "url"
+    @pytest.mark.parametrize("url", ["https://example.com/image.jpg", "http://example.com/image.jpg"])
+    def test_url_image_refused(self, helper, url):
+        """A URL image is refused: the provider would fetch bytes the gate never saw."""
+        refusals: list = []
+        assert helper.process_image_payload(url, "image/jpeg", "remote.jpg", refusals=refusals) is None
+        assert len(refusals) == 1 and isinstance(refusals[0], BlobRefusal)
+        assert refusals[0].verdict.reason_id == ReasonId.UNVERIFIABLE.value
+        assert "remote.jpg" in refusals[0].notice()
 
     def test_detects_base64(self, helper):
         """Test base64 detection."""
-        data = base64.b64encode(b"image").decode("utf-8")
+        data = JPEG_B64
         result = helper.process_image_payload(data, "image/jpeg")
 
         assert result is not None
@@ -175,23 +151,23 @@ class TestProcessImageList:
 
     def test_valid_images(self, helper):
         """Test processing valid image list."""
-        b64_data = base64.b64encode(b"image data").decode("utf-8")
         images = [
-            {"data": b64_data, "media_type": "image/jpeg", "filename": "img1.jpg"},
-            {"data": "https://example.com/img2.png", "media_type": "image/png"},
+            {"data": JPEG_B64, "media_type": "image/jpeg", "filename": "img1.jpg"},
+            {"data": PNG_B64, "media_type": "image/png"},
+            {"data": "https://example.com/img2.png", "media_type": "image/png"},  # refused: URL
         ]
 
         result = helper.process_image_list(images)
 
         assert len(result) == 2
         assert result[0].filename == "img1.jpg"
-        assert result[1].source_type == "url"
+        assert result[1].media_type == "image/png"
 
     def test_invalid_entry_not_dict(self, helper):
         """Test handling non-dict entry."""
         images = [
             "not a dict",
-            {"data": "https://example.com/image.jpg", "media_type": "image/jpeg"},
+            {"data": JPEG_B64, "media_type": "image/jpeg"},
         ]
 
         result = helper.process_image_list(images)
@@ -202,7 +178,7 @@ class TestProcessImageList:
         """Test handling entry without data field."""
         images = [
             {"no_data_here": "value"},
-            {"data": "https://example.com/image.jpg", "media_type": "image/jpeg"},
+            {"data": JPEG_B64, "media_type": "image/jpeg"},
         ]
 
         result = helper.process_image_list(images)
@@ -211,8 +187,7 @@ class TestProcessImageList:
 
     def test_default_media_type(self, helper):
         """Test default media type for images."""
-        b64_data = base64.b64encode(b"image").decode("utf-8")
-        images = [{"data": b64_data}]  # No media_type specified
+        images = [{"data": JPEG_B64}]  # No media_type specified
 
         result = helper.process_image_list(images)
 
@@ -221,12 +196,11 @@ class TestProcessImageList:
 
     def test_mixed_valid_invalid(self, helper):
         """Test list with mixed valid and invalid entries."""
-        b64_data = base64.b64encode(b"image").decode("utf-8")
         images = [
-            {"data": b64_data, "media_type": "image/jpeg"},
+            {"data": JPEG_B64, "media_type": "image/jpeg"},
             123,  # Invalid
             {"missing_data": True},  # Invalid
-            {"data": "https://example.com/img.png", "media_type": "image/png"},
+            {"data": PNG_B64, "media_type": "image/png"},
             None,  # Invalid
         ]
 

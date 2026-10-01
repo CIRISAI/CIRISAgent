@@ -187,7 +187,9 @@ class BaseObserver(Generic[MessageT], ABC):
             f"[OBSERVER_INIT] BaseObserver.__init__ completed, self.resource_monitor: {self.resource_monitor is not None}"
         )
 
-        # Initialize document parser for all adapters
+        # Initialize document parser for all adapters. It never parses bytes the blob gate has not admitted:
+        # DocumentParser.extract_text calls admit_blob(DOCUMENT_TEXT_EXTRACTION) first, and picks the parser
+        # by the sniffed type (ciris_engine/logic/blobs/gate.py, ruling 1).
         self._document_parser = DocumentParser()
         if self._document_parser.is_available():
             logger.info(f"Document parser initialized for {origin_service} adapter - PDF/DOCX processing enabled")

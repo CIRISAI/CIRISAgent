@@ -6,6 +6,50 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from ciris_engine.logic.adapters.api.api_document import APIDocumentHelper, get_api_document_helper
+from tests.fixtures import blob_bytes as bb
+
+DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+
+class TestGatedExtractionRealParser:
+    """The real parser behind the helper: the blob gate decides before pypdf / docx2txt see a byte."""
+
+    @pytest.fixture
+    def helper(self):
+        return APIDocumentHelper()
+
+    @pytest.mark.asyncio
+    async def test_real_pdf_extracted(self, helper):
+        data = base64.b64encode(bb.pdf("api pdf text")).decode()
+        result = await helper.process_base64_document(data, "application/pdf", "a.pdf")
+        assert result is not None and "api pdf text" in result
+
+    @pytest.mark.asyncio
+    async def test_real_docx_extracted(self, helper):
+        data = base64.b64encode(bb.docx("api docx text")).decode()
+        result = await helper.process_base64_document(data, DOCX_TYPE, "a.docx")
+        assert result is not None and "api docx text" in result
+
+    @pytest.mark.asyncio
+    async def test_fake_pdf_that_is_a_zip_refused_with_notice(self, helper):
+        data = base64.b64encode(bb.plain_zip()).decode()
+        with patch.object(helper._parser, "_extract_pdf_text") as pdf_parse:
+            result = await helper.process_base64_document(data, "application/pdf", "evil.pdf")
+        pdf_parse.assert_not_called()
+        assert result is not None and "evil.pdf" in result and "blob.type_mismatch" in result
+
+    @pytest.mark.asyncio
+    async def test_pdf_polyglot_refused(self, helper):
+        data = base64.b64encode(bb.pdf() + bb.plain_zip()).decode()
+        result = await helper.process_base64_document(data, "application/pdf", "poly.pdf")
+        assert result is not None and "blob.polyglot" in result
+
+    @pytest.mark.asyncio
+    async def test_extension_is_not_trusted(self, helper):
+        # A DOCX named .pdf and declared DOCX is read as the DOCX it is (the sniff picks the parser).
+        data = base64.b64encode(bb.docx("named wrong")).decode()
+        result = await helper.process_base64_document(data, DOCX_TYPE, "really.pdf")
+        assert result is not None and "named wrong" in result
 
 
 class TestAPIDocumentHelper:
@@ -17,7 +61,7 @@ class TestAPIDocumentHelper:
         with patch("ciris_engine.logic.adapters.api.api_document.DocumentParser") as mock_parser:
             mock_instance = MagicMock()
             mock_instance.is_available.return_value = True
-            mock_instance._extract_text_sync.return_value = "Extracted text"
+            mock_instance.extract_text.return_value.as_text.return_value = "Extracted text"
             mock_instance.MAX_TEXT_LENGTH = 50000
             mock_parser.return_value = mock_instance
             helper = APIDocumentHelper()
@@ -50,29 +94,6 @@ class TestAPIDocumentHelper:
         assert "allowed_extensions" in status
         assert ".pdf" in status["allowed_extensions"]
         assert ".docx" in status["allowed_extensions"]
-
-    def test_get_file_extension_from_filename(self, helper):
-        """Test file extension detection from filename."""
-        ext = helper._get_file_extension("application/octet-stream", "document.pdf")
-        assert ext == ".pdf"
-
-        ext = helper._get_file_extension("application/octet-stream", "report.docx")
-        assert ext == ".docx"
-
-    def test_get_file_extension_from_media_type(self, helper):
-        """Test file extension detection from media type."""
-        ext = helper._get_file_extension("application/pdf", None)
-        assert ext == ".pdf"
-
-        ext = helper._get_file_extension(
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document", None
-        )
-        assert ext == ".docx"
-
-    def test_get_file_extension_unsupported(self, helper):
-        """Test file extension detection for unsupported types."""
-        ext = helper._get_file_extension("text/plain", "file.txt")
-        assert ext is None
 
     def test_is_valid_media_type(self, helper):
         """Test media type validation."""
@@ -236,7 +257,7 @@ class TestProcessUrlDocumentEdgeCases:
         with patch("ciris_engine.logic.adapters.api.api_document.DocumentParser") as mock_parser:
             mock_instance = MagicMock()
             mock_instance.is_available.return_value = True
-            mock_instance._extract_text_sync.return_value = "Extracted text"
+            mock_instance.extract_text.return_value.as_text.return_value = "Extracted text"
             mock_instance.MAX_TEXT_LENGTH = 50000
             mock_parser.return_value = mock_instance
             helper = APIDocumentHelper()
@@ -249,8 +270,8 @@ class TestProcessUrlDocumentEdgeCases:
         assert result is None
 
     @pytest.mark.asyncio
-    async def test_process_url_infer_extension_from_url(self, helper):
-        """Test inferring extension from URL path."""
+    async def test_process_url_without_filename(self, helper):
+        """A URL document needs no filename: the gate types it from the bytes."""
         with patch.object(helper, "_download_document", new_callable=AsyncMock) as mock_download:
             mock_download.return_value = b"%PDF-1.4"
 
@@ -262,8 +283,8 @@ class TestProcessUrlDocumentEdgeCases:
             assert result == "Extracted text"
 
     @pytest.mark.asyncio
-    async def test_process_url_infer_extension_from_url_path(self, helper):
-        """Test inferring extension from URL when media type doesn't help."""
+    async def test_process_url_docx_with_query_string(self, helper):
+        """A DOCX URL with a query string is fetched and handed to the gated parser."""
         with patch.object(helper, "_download_document", new_callable=AsyncMock) as mock_download:
             mock_download.return_value = b"DOCX content"
 
@@ -301,7 +322,7 @@ class TestDownloadDocumentEdgeCases:
         with patch("ciris_engine.logic.adapters.api.api_document.DocumentParser") as mock_parser:
             mock_instance = MagicMock()
             mock_instance.is_available.return_value = True
-            mock_instance._extract_text_sync.return_value = "Extracted"
+            mock_instance.extract_text.return_value.as_text.return_value = "Extracted"
             mock_parser.return_value = mock_instance
             helper = APIDocumentHelper()
             return helper
@@ -341,7 +362,7 @@ class TestProcessBase64EdgeCases:
         with patch("ciris_engine.logic.adapters.api.api_document.DocumentParser") as mock_parser:
             mock_instance = MagicMock()
             mock_instance.is_available.return_value = True
-            mock_instance._extract_text_sync.return_value = "Extracted text"
+            mock_instance.extract_text.return_value.as_text.return_value = "Extracted text"
             mock_instance.MAX_TEXT_LENGTH = 50000
             mock_parser.return_value = mock_instance
             helper = APIDocumentHelper()
@@ -357,7 +378,7 @@ class TestProcessBase64EdgeCases:
     @pytest.mark.asyncio
     async def test_exception_during_processing(self, helper):
         """Test exception during text extraction."""
-        helper._parser._extract_text_sync.side_effect = Exception("Parser error")
+        helper._parser.extract_text.side_effect = Exception("Parser error")
         pdf_data = base64.b64encode(b"%PDF-1.4").decode("utf-8")
         result = await helper.process_base64_document(pdf_data, "application/pdf")
         assert result is None
@@ -373,7 +394,7 @@ class TestDocumentListTruncation:
             mock_instance = MagicMock()
             mock_instance.is_available.return_value = True
             # Return very long text
-            mock_instance._extract_text_sync.return_value = "x" * 60000
+            mock_instance.extract_text.return_value.as_text.return_value = "x" * 60000
             mock_instance.MAX_TEXT_LENGTH = 50000
             mock_parser.return_value = mock_instance
 

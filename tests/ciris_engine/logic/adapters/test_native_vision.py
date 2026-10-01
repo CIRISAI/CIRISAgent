@@ -17,6 +17,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from ciris_engine.schemas.runtime.models import ImageContent
+from tests.fixtures import blob_bytes as bb
 
 
 class TestImageContentSchema:
@@ -123,7 +124,7 @@ class TestBaseVisionHelper:
 
     def test_base64_to_image_content(self, helper):
         """Test base64 to ImageContent conversion."""
-        b64_data = base64.b64encode(b"test image data").decode()
+        b64_data = base64.b64encode(bb.png()).decode()
         result = helper.base64_to_image_content(b64_data, "image/png", "test.png")
 
         assert result is not None
@@ -162,8 +163,8 @@ class TestBaseVisionHelper:
         ):
             result = await helper.url_to_image_content(url)
 
-        # Result may be None if the mock doesn't work perfectly, but shouldn't raise
-        # In real usage, this would return an ImageContent
+        # The mock's context managers do not yield a response, so nothing is read: None, never a raise.
+        assert result is None
 
     def test_build_multimodal_message_no_images(self, helper):
         """Test building LLM message without images."""
@@ -217,7 +218,7 @@ class TestAPIVisionHelper:
 
     def test_process_image_payload_base64(self, helper):
         """Test processing a single base64 image."""
-        b64_data = base64.b64encode(b"fake png data").decode()
+        b64_data = base64.b64encode(bb.png()).decode()
         result = helper.process_image_payload(b64_data, "image/png", "test.png")
 
         assert result is not None
@@ -226,26 +227,24 @@ class TestAPIVisionHelper:
         assert result.filename == "test.png"
 
     def test_process_image_payload_url(self, helper):
-        """Test processing a URL image (sync returns URL-based ImageContent)."""
+        """A URL image is refused: the blob gate cannot check bytes the agent never holds."""
         url = "https://example.com/image.jpg"
         result = helper.process_image_payload(url, "image/jpeg")
 
-        # URL processing returns URL-type ImageContent
-        assert result is not None
-        assert result.source_type == "url"
-        assert result.data == url
+        assert result is None
 
     def test_process_image_list(self, helper):
         """Test processing a list of images."""
         images = [
-            {"data": base64.b64encode(b"img1").decode(), "media_type": "image/png", "filename": "img1.png"},
-            {"data": "https://example.com/img2.jpg", "media_type": "image/jpeg"},
+            {"data": base64.b64encode(bb.png()).decode(), "media_type": "image/png", "filename": "img1.png"},
+            {"data": base64.b64encode(bb.jpeg()).decode(), "media_type": "image/jpeg"},
+            {"data": "https://example.com/img2.jpg", "media_type": "image/jpeg"},  # refused: URL
         ]
 
         results = helper.process_image_list(images)
         assert len(results) == 2
         assert results[0].filename == "img1.png"
-        assert results[1].source_type == "url"
+        assert results[1].media_type == "image/jpeg"
 
     def test_process_image_list_empty(self, helper):
         """Test processing empty list."""
@@ -255,7 +254,7 @@ class TestAPIVisionHelper:
     def test_process_image_list_with_invalid(self, helper):
         """Test processing list with invalid entries."""
         images = [
-            {"data": base64.b64encode(b"valid").decode(), "media_type": "image/png"},
+            {"data": base64.b64encode(bb.png()).decode(), "media_type": "image/png"},
             {"data": "", "media_type": "image/png"},  # Invalid - empty data
         ]
 

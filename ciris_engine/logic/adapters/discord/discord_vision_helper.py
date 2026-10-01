@@ -6,11 +6,12 @@ to the main LLM's vision capabilities.
 """
 
 import logging
-from typing import List
+from typing import List, Optional
 
 import discord
 
 from ciris_engine.logic.adapters.base_vision import BaseVisionHelper
+from ciris_engine.logic.blobs import BlobRefusal
 from ciris_engine.schemas.runtime.models import ImageContent
 from ciris_engine.schemas.types import JSONDict
 
@@ -35,12 +36,17 @@ class DiscordVisionHelper(BaseVisionHelper):
         """
         super().__init__(max_image_size=max_image_size)
 
-    async def attachments_to_image_content(self, attachments: List[discord.Attachment]) -> List[ImageContent]:
+    async def attachments_to_image_content(
+        self, attachments: List[discord.Attachment], refusals: Optional[List[BlobRefusal]] = None
+    ) -> List[ImageContent]:
         """
         Convert Discord attachments to ImageContent objects for native multimodal.
 
+        Each one passes the blob gate (MODEL_VISION) in BaseVisionHelper before it is encoded.
+
         Args:
             attachments: List of Discord attachment objects
+            refusals: When given, each gate refusal is appended here so the caller can say so
 
         Returns:
             List of ImageContent objects (filtered for images, within size limits)
@@ -53,7 +59,7 @@ class DiscordVisionHelper(BaseVisionHelper):
         for attachment in image_attachments:
             try:
                 # Use parent class method for conversion
-                image_content = await self.attachment_to_image_content(attachment)
+                image_content = await self.attachment_to_image_content(attachment, refusals=refusals)
                 if image_content:
                     images.append(image_content)
             except Exception as e:
@@ -96,7 +102,9 @@ class DiscordVisionHelper(BaseVisionHelper):
             "multimodal_enabled": True,
         }
 
-    async def process_image_attachments_list(self, attachments: List[discord.Attachment]) -> List[ImageContent]:
+    async def process_image_attachments_list(
+        self, attachments: List[discord.Attachment], refusals: Optional[List[BlobRefusal]] = None
+    ) -> List[ImageContent]:
         """
         Process a list of Discord attachments to ImageContent objects.
 
@@ -105,11 +113,12 @@ class DiscordVisionHelper(BaseVisionHelper):
 
         Args:
             attachments: List of Discord attachment objects
+            refusals: When given, each gate refusal is appended here so the caller can say so
 
         Returns:
             List of ImageContent objects
         """
-        return await self.attachments_to_image_content(attachments)
+        return await self.attachments_to_image_content(attachments, refusals=refusals)
 
     async def process_embeds(self, embeds: List[discord.Embed]) -> List[ImageContent]:
         """

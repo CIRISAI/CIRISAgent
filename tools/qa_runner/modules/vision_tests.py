@@ -130,17 +130,17 @@ class VisionTests:
         assert image_content.media_type == "image/png", "Wrong media type (should extract from data URL)"
 
     async def test_api_vision_url(self) -> None:
-        """Test API vision helper URL processing."""
+        """A URL image is refused by the blob gate: the agent only sends a model bytes it has checked."""
         from ciris_engine.logic.adapters.api.api_vision import APIVisionHelper
 
         helper = APIVisionHelper()
         url = "https://example.com/image.jpg"
-        image_content = helper.url_to_image_content_sync(url, "image/jpeg", "remote.jpg")
+        refusals: List[Any] = []
+        image_content = helper.process_image_payload(url, "image/jpeg", "remote.jpg", refusals=refusals)
 
-        assert image_content is not None, "Failed to create ImageContent from URL"
-        assert image_content.source_type == "url", "Wrong source type"
-        assert image_content.data == url, "URL not preserved"
-        assert image_content.media_type == "image/jpeg", "Wrong media type"
+        assert image_content is None, "A URL image must not become ImageContent"
+        assert len(refusals) == 1, "The URL refusal must be reported, not dropped"
+        assert refusals[0].verdict.reason_id == "blob.unverifiable", "Wrong refusal reason"
 
     async def test_interact_with_image(self) -> None:
         """Test sending a message with an image through the API."""

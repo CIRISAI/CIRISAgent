@@ -1,7 +1,8 @@
 """API Vision Helper for native multimodal image processing.
 
 Extends BaseVisionHelper to provide API-specific image handling.
-Images can be submitted as base64 data or URLs in the interact endpoint.
+Images are submitted as base64 data (or a data URL) in the interact endpoint, and every one
+passes the blob gate (ciris_engine/logic/blobs) before it reaches a model. URL images are refused.
 """
 
 import base64
@@ -9,6 +10,7 @@ import logging
 from typing import Any, Dict, List, Optional
 
 from ciris_engine.logic.adapters.base_vision import BaseVisionHelper
+from ciris_engine.logic.blobs import BlobRefusal, BlobTier, GateVerdict, ReasonId, log_refusal
 from ciris_engine.schemas.runtime.models import ImageContent
 from ciris_engine.schemas.types import JSONDict
 
@@ -41,17 +43,19 @@ class APIVisionHelper(BaseVisionHelper):
         base64_data: str,
         media_type: str = DEFAULT_IMAGE_MEDIA_TYPE,
         filename: Optional[str] = None,
+        refusals: Optional[List[BlobRefusal]] = None,
     ) -> Optional[ImageContent]:
         """
-        Convert base64 string to ImageContent object.
+        Convert base64 string to ImageContent object, through the blob gate (MODEL_VISION).
 
         Args:
             base64_data: Base64-encoded image data (with or without data URL prefix)
-            media_type: MIME type of the image
+            media_type: Claimed MIME type of the image (compared to the sniffed bytes, never believed)
             filename: Optional filename
+            refusals: When given, a gate refusal is appended here so the caller can say so
 
         Returns:
-            ImageContent object or None if conversion failed
+            ImageContent object or None if decoding failed or the gate refused the bytes
         """
         try:
             # Handle data URL format: data:image/jpeg;base64,/9j/4AAQ...
@@ -65,81 +69,59 @@ class APIVisionHelper(BaseVisionHelper):
             # Validate base64 by decoding
             try:
                 decoded = base64.b64decode(base64_data)
-                size_bytes = len(decoded)
-                if size_bytes == 0:
-                    logger.warning("Empty base64 data (0 bytes)")
-                    return None
             except Exception as e:
                 logger.error(f"Invalid base64 data: {e}")
                 return None
-
-            # Check size
-            if size_bytes > self.max_image_size:
-                logger.warning(f"Image too large: {size_bytes} bytes (max {self.max_image_size} bytes)")
+            if not decoded:
+                logger.warning("Empty base64 data (0 bytes)")
                 return None
 
-            return ImageContent(
-                source_type="base64",
-                data=base64_data,
-                media_type=media_type,
-                filename=filename or "api_image",
-                size_bytes=size_bytes,
+            return self.bytes_to_image_content(
+                decoded, media_type=media_type, filename=filename or "api_image", refusals=refusals
             )
 
         except Exception as e:
             logger.exception(f"Error converting base64 to ImageContent: {e}")
             return None
 
-    def url_to_image_content_sync(
-        self,
-        url: str,
-        media_type: str = DEFAULT_IMAGE_MEDIA_TYPE,
-        filename: Optional[str] = None,
-    ) -> ImageContent:
-        """
-        Create ImageContent from URL (stores URL directly, no download).
-
-        For API requests, we store the URL and let the LLM fetch it directly
-        since many vision APIs support URL-based image input.
-
-        Args:
-            url: URL of the image
-            media_type: MIME type of the image
-            filename: Optional filename
-
-        Returns:
-            ImageContent object with URL source type
-        """
-        return ImageContent(
-            source_type="url",
-            data=url,
-            media_type=media_type,
-            filename=filename or url.split("/")[-1] or "url_image",
-            size_bytes=None,  # Unknown for URL images
-        )
-
     def process_image_payload(
         self,
         image_data: str,
         media_type: str = DEFAULT_IMAGE_MEDIA_TYPE,
         filename: Optional[str] = None,
+        refusals: Optional[List[BlobRefusal]] = None,
     ) -> Optional[ImageContent]:
         """
-        Process an image payload from the API (auto-detect base64 vs URL).
+        Process an image payload from the API.
+
+        Only inline (base64 / data URL) images are accepted. An image given as a URL is refused: the
+        provider would fetch bytes the agent never saw, so the blob gate could not sniff, cap or
+        polyglot-check them (FSD/MEDIA_EDGE.md §9.4 rules 3 and 8).
 
         Args:
-            image_data: Either base64-encoded data or a URL
-            media_type: MIME type of the image
+            image_data: Base64-encoded data (a URL is refused)
+            media_type: Claimed MIME type of the image
             filename: Optional filename
+            refusals: When given, a refusal is appended here so the caller can say so
 
         Returns:
-            ImageContent object or None if processing failed
+            ImageContent object or None if processing failed or was refused
         """
         # Detect URL vs base64 (checking format, not making connections)
         if image_data.startswith(("http://", "https://")):  # NOSONAR - format detection only
-            return self.url_to_image_content_sync(image_data, media_type, filename)
-        else:
-            return self.base64_to_image_content(image_data, media_type, filename)
+            verdict = GateVerdict(
+                admitted=False,
+                tier=BlobTier.UNCLASSIFIED,
+                declared_media_type=media_type,
+                sniffed_media_type=None,
+                reason_id=ReasonId.UNVERIFIABLE.value,
+                detail="An image given as a URL is not sent on: the agent only sends a model bytes it has checked itself.",
+            )
+            log_refusal(verdict, where="api-vision", name=filename)
+            if refusals is not None:
+                refusals.append(BlobRefusal(name=filename, verdict=verdict))
+            return None
+        return self.base64_to_image_content(image_data, media_type, filename, refusals=refusals)
 
     def process_image_list(
         self,
@@ -199,7 +181,7 @@ class APIVisionHelper(BaseVisionHelper):
             "available": True,
             "max_image_size_mb": self.max_image_size / 1024 / 1024,
             "multimodal_enabled": True,
-            "supported_formats": ["base64", "url", "data_url"],
+            "supported_formats": ["base64", "data_url"],
         }
 
 

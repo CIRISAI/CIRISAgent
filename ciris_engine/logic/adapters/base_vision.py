@@ -12,6 +12,7 @@ from typing import Any, List, Optional, Protocol, runtime_checkable
 
 import aiohttp
 
+from ciris_engine.logic.blobs import BlobPurpose, BlobRefusal, admit_blob, log_refusal
 from ciris_engine.schemas.runtime.models import ImageContent
 from ciris_engine.schemas.services.llm import (
     ContentBlock,
@@ -79,28 +80,31 @@ class BaseVisionHelper(ABC):
         """
         self.max_image_size = max_image_size
 
-    async def attachment_to_image_content(self, attachment: ImageAttachment) -> Optional[ImageContent]:
+    async def attachment_to_image_content(
+        self, attachment: ImageAttachment, refusals: Optional[List[BlobRefusal]] = None
+    ) -> Optional[ImageContent]:
         """
         Convert an attachment to an ImageContent object.
 
-        Downloads the image and encodes it as base64.
+        Downloads the image and passes it through the blob gate (MODEL_VISION) before it is encoded.
 
         Args:
             attachment: An object implementing the ImageAttachment protocol
+            refusals: When given, a gate refusal is appended here so the caller can say so
 
         Returns:
-            ImageContent object or None if conversion failed
+            ImageContent object or None if conversion failed or the gate refused the bytes
         """
-        # Validate size
+        # Validate size (an outer bound before downloading; the gate applies the per-type cap)
         if attachment.size > self.max_image_size:
             logger.warning(
                 f"Image {attachment.filename} too large: {attachment.size} bytes (max {self.max_image_size} bytes)"
             )
             return None
 
-        # Validate content type
-        content_type = attachment.content_type or DEFAULT_IMAGE_MEDIA_TYPE
-        if not content_type.startswith("image/"):
+        # A cheap pre-filter only. The type that counts is the one the gate sniffs from the bytes.
+        content_type = attachment.content_type
+        if not content_type or not content_type.lower().startswith("image/"):
             logger.warning(f"Attachment {attachment.filename} is not an image: {content_type}")
             return None
 
@@ -114,6 +118,7 @@ class BaseVisionHelper(ABC):
             logger.warning(f"[SSRF] base_vision: refused to fetch attachment {attachment.filename}")
             return None
 
+        image_data: Optional[bytes] = None
         try:
             # Download the image
             async with aiohttp.ClientSession() as session:
@@ -123,38 +128,42 @@ class BaseVisionHelper(ABC):
                         return None
 
                     image_data = await response.read()
-                    base64_data = base64.b64encode(image_data).decode("utf-8")
-
-            return ImageContent(
-                source_type="base64",
-                data=base64_data,
-                media_type=content_type,
-                filename=attachment.filename,
-                size_bytes=len(image_data),
-            )
 
         except Exception as e:
             logger.exception(f"Error converting attachment {attachment.filename}: {e}")
             return None
+
+        if image_data is None:  # a context manager swallowed the failure: nothing was read
+            return None
+        return self._gated_image_content(
+            image_data,
+            declared_media_type=content_type,
+            # The platform's stated attachment size is the declared size (FSD §9.4 rule 2).
+            declared_size=attachment.size,
+            filename=attachment.filename,
+            refusals=refusals,
+        )
 
     async def url_to_image_content(
         self,
         url: str,
         media_type: str = DEFAULT_IMAGE_MEDIA_TYPE,
         filename: Optional[str] = None,
+        refusals: Optional[List[BlobRefusal]] = None,
     ) -> Optional[ImageContent]:
         """
         Convert a URL to an ImageContent object.
 
-        Downloads the image and encodes it as base64.
+        Downloads the image and passes it through the blob gate (MODEL_VISION) before it is encoded.
 
         Args:
             url: URL of the image
-            media_type: MIME type of the image
+            media_type: The caller's claimed MIME type, used only when the response states none
             filename: Optional filename
+            refusals: When given, a gate refusal is appended here so the caller can say so
 
         Returns:
-            ImageContent object or None if conversion failed
+            ImageContent object or None if conversion failed or the gate refused the bytes
         """
         # SSRF guard (#941) — same reasoning as the attachment path above.
         from ciris_engine.logic.utils.url_guard import validate_url_for_ssrf  # noqa: PLC0415
@@ -164,6 +173,8 @@ class BaseVisionHelper(ABC):
             logger.warning("[SSRF] base_vision: refused to fetch image URL")
             return None
 
+        image_data: Optional[bytes] = None
+        declared: Optional[str] = media_type
         try:
             async with aiohttp.ClientSession() as session:
                 async with session.get(url) as response:
@@ -172,6 +183,10 @@ class BaseVisionHelper(ABC):
                         return None
 
                     image_data = await response.read()
+                    # The server's Content-Type is the claim the gate compares against the bytes.
+                    headers = getattr(response, "headers", None)
+                    served_type = headers.get("Content-Type") if headers is not None else None
+                    declared = served_type if isinstance(served_type, str) and served_type else media_type
 
                     # Check size after download
                     if len(image_data) > self.max_image_size:
@@ -180,53 +195,85 @@ class BaseVisionHelper(ABC):
                         )
                         return None
 
-                    base64_data = base64.b64encode(image_data).decode("utf-8")
-
-            return ImageContent(
-                source_type="base64",
-                data=base64_data,
-                media_type=media_type,
-                filename=filename or url.split("/")[-1] or "image",
-                size_bytes=len(image_data),
-            )
-
         except Exception as e:
             logger.exception(f"Error downloading image from {url}: {e}")
             return None
+
+        if image_data is None:  # a context manager swallowed the failure: nothing was read
+            return None
+        return self._gated_image_content(
+            image_data,
+            declared_media_type=declared,
+            declared_size=None,
+            filename=filename or url.split("/")[-1] or "image",
+            refusals=refusals,
+        )
 
     def bytes_to_image_content(
         self,
         data: bytes,
         media_type: str = DEFAULT_IMAGE_MEDIA_TYPE,
         filename: Optional[str] = None,
+        refusals: Optional[List[BlobRefusal]] = None,
     ) -> Optional[ImageContent]:
         """
-        Convert raw bytes to an ImageContent object.
+        Convert raw bytes to an ImageContent object, through the blob gate (MODEL_VISION).
 
         Args:
             data: Raw image bytes
-            media_type: MIME type of the image
+            media_type: The claimed MIME type (compared to the sniffed bytes, never believed)
             filename: Optional filename
+            refusals: When given, a gate refusal is appended here so the caller can say so
 
         Returns:
-            ImageContent object or None if conversion failed
+            ImageContent object or None if the gate refused the bytes
         """
         if len(data) > self.max_image_size:
             logger.warning(f"Image data too large: {len(data)} bytes (max {self.max_image_size} bytes)")
             return None
 
-        try:
-            base64_data = base64.b64encode(data).decode("utf-8")
-            return ImageContent(
-                source_type="base64",
-                data=base64_data,
-                media_type=media_type,
-                filename=filename or "image",
-                size_bytes=len(data),
-            )
-        except Exception as e:
-            logger.exception(f"Error encoding image bytes: {e}")
+        return self._gated_image_content(
+            data,
+            declared_media_type=media_type,
+            declared_size=None,
+            filename=filename or "image",
+            refusals=refusals,
+        )
+
+    def _gated_image_content(
+        self,
+        data: bytes,
+        *,
+        declared_media_type: Optional[str],
+        declared_size: Optional[int],
+        filename: Optional[str],
+        refusals: Optional[List[BlobRefusal]],
+    ) -> Optional[ImageContent]:
+        """The one door from image bytes to ImageContent: the blob gate's MODEL_VISION branch (ruling 2)."""
+        verdict = admit_blob(
+            data,
+            purpose=BlobPurpose.MODEL_VISION,
+            declared_media_type=declared_media_type,
+            declared_size=declared_size,
+            # A chat attachment carries no node content_digest; there is nothing to verify against.
+            # Said explicitly here so the gate never skips the digest on its own (FSD §9.4 rule 1).
+            expected_sha256=None,
+            require_digest=False,
+        )
+        if not verdict.admitted:
+            log_refusal(verdict, where="vision", name=filename)
+            if refusals is not None:
+                refusals.append(BlobRefusal(name=filename, verdict=verdict))
             return None
+
+        return ImageContent(
+            source_type="base64",
+            data=base64.b64encode(data).decode("utf-8"),
+            # Downstream is told the SNIFFED type, never the label (RenderTier.kt:87-94 typeToDeclare).
+            media_type=verdict.sniffed_media_type or DEFAULT_IMAGE_MEDIA_TYPE,
+            filename=filename,
+            size_bytes=len(data),
+        )
 
     @staticmethod
     def build_multimodal_message(

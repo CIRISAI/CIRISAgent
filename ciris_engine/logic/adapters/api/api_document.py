@@ -1,7 +1,8 @@
 """API Document Helper for processing PDF/DOCX documents.
 
 Extends DocumentParser functionality for API-specific document handling.
-Documents can be submitted as base64 data or URLs in the interact endpoint.
+Documents can be submitted as base64 data or URLs in the interact endpoint. Either way the bytes pass the
+blob gate (DOCUMENT_TEXT_EXTRACTION) before a parser sees them, and the parser is chosen by the sniffed type.
 """
 
 import base64
@@ -9,7 +10,6 @@ import ipaddress
 import logging
 import socket
 import tempfile
-from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urljoin, urlparse
 
@@ -82,32 +82,26 @@ class APIDocumentHelper:
             "allowed_extensions": list(self.ALLOWED_EXTENSIONS),
         }
 
-    def _get_file_extension(self, media_type: str, filename: Optional[str]) -> Optional[str]:
-        """Determine file extension from media type or filename.
-
-        Args:
-            media_type: MIME type of the document
-            filename: Optional filename
-
-        Returns:
-            File extension (e.g., '.pdf') or None if unsupported
-        """
-        # Try filename first
-        if filename:
-            ext = Path(filename).suffix.lower()
-            if ext in self.ALLOWED_EXTENSIONS:
-                return ext
-
-        # Fall back to media type
-        type_to_ext = {
-            DEFAULT_PDF_MEDIA_TYPE: ".pdf",
-            DEFAULT_DOCX_MEDIA_TYPE: ".docx",
-        }
-        return type_to_ext.get(media_type)
-
     def _is_valid_media_type(self, media_type: str) -> bool:
         """Check if media type is allowed."""
         return media_type in self.ALLOWED_CONTENT_TYPES
+
+    def _gated_extract(self, file_data: bytes, media_type: str, filename: Optional[str]) -> Optional[str]:
+        """Blob gate (DOCUMENT_TEXT_EXTRACTION) then parse; the parser is chosen by the SNIFFED type.
+
+        Returns the extracted text, or the refusal sentence so a refused document is never a silent drop.
+        """
+        extraction = self._parser.extract_text(
+            file_data,
+            declared_media_type=media_type,
+            declared_size=None,
+            # An API chat attachment carries no node content_digest; there is nothing to verify against.
+            # Said explicitly so the gate never skips the digest on its own (FSD/MEDIA_EDGE.md §9.4 rule 1).
+            expected_sha256=None,
+            require_digest=False,
+            filename=filename,
+        )
+        return extraction.as_text(filename)
 
     async def process_base64_document(
         self,
@@ -150,14 +144,7 @@ class APIDocumentHelper:
                 logger.warning(f"Document too large: {len(file_data)} bytes (max {self.MAX_FILE_SIZE} bytes)")
                 return None
 
-            # Get file extension
-            file_ext = self._get_file_extension(media_type, filename)
-            if not file_ext:
-                logger.warning(f"Could not determine file extension for {media_type}")
-                return None
-
-            # Extract text using parser
-            return self._parser._extract_text_sync(file_data, file_ext)
+            return self._gated_extract(file_data, media_type, filename)
 
         except Exception as e:
             logger.exception(f"Error processing base64 document: {e}")
@@ -185,24 +172,12 @@ class APIDocumentHelper:
                 logger.warning(f"Unsupported document type: {media_type}")
                 return None
 
-            # Get file extension
-            file_ext = self._get_file_extension(media_type, filename)
-            if not file_ext:
-                # Try to infer from URL
-                url_path = Path(url.split("?")[0])
-                if url_path.suffix.lower() in self.ALLOWED_EXTENSIONS:
-                    file_ext = url_path.suffix.lower()
-                else:
-                    logger.warning(f"Could not determine file extension for {url}")
-                    return None
-
             # Download document
             file_data = await self._download_document(url)
             if not file_data:
                 return None
 
-            # Extract text using parser
-            return self._parser._extract_text_sync(file_data, file_ext)
+            return self._gated_extract(file_data, media_type, filename)
 
         except Exception as e:
             logger.exception(f"Error processing URL document: {e}")

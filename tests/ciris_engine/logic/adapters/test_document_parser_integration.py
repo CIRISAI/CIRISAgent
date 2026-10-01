@@ -6,6 +6,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from ciris_engine.logic.adapters.document_parser import DocumentParser
+from tests.fixtures import blob_bytes as bb
+
+DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 
 class MockAttachment:
@@ -27,114 +30,81 @@ class TestDocumentParserIntegration:
 
     @pytest.mark.asyncio
     async def test_complete_pdf_processing_pipeline(self):
-        """Test complete PDF processing from attachment to text."""
-        attachment = MockAttachment("test.pdf", 100000, "application/pdf")
+        """Test complete PDF processing from attachment to text (real bytes, real pypdf, through the gate)."""
+        data = bb.pdf("PDF content from page")
+        attachment = MockAttachment("test.pdf", len(data), "application/pdf")
 
-        # Mock successful download
-        with patch.object(self.parser, "_download_file") as mock_download:
-            mock_download.return_value = b"fake_pdf_data"
+        with patch.object(self.parser, "_download_file", return_value=data) as mock_download:
+            result = await self.parser.process_attachments([attachment])
 
-            # Mock PDF extraction
-            with patch("builtins.__import__") as mock_import:
-                mock_pypdf = MagicMock()
-                mock_page = MagicMock()
-                mock_page.extract_text.return_value = "PDF content from page"
-                mock_reader = MagicMock()
-                mock_reader.pages = [mock_page]
-                mock_pypdf.PdfReader.return_value = mock_reader
-
-                def side_effect(name, *args, **kwargs):
-                    if name == "pypdf":
-                        return mock_pypdf
-                    return MagicMock()
-
-                mock_import.side_effect = side_effect
-
-                # Test the complete pipeline
-                result = await self.parser.process_attachments([attachment])
-
-                assert result is not None
-                assert "Document 'test.pdf':" in result
-                assert "PDF content from page" in result
-                mock_download.assert_called_once()
+        assert result is not None
+        assert "Document 'test.pdf':" in result
+        assert "PDF content from page" in result
+        mock_download.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_complete_docx_processing_pipeline(self):
-        """Test complete DOCX processing from attachment to text."""
-        attachment = MockAttachment(
-            "test.docx", 80000, "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-        )
+        """Test complete DOCX processing from attachment to text (real bytes, real docx2txt, through the gate)."""
+        data = bb.docx("DOCX content from document")
+        attachment = MockAttachment("test.docx", len(data), DOCX_TYPE)
 
-        # Mock successful download
-        with patch.object(self.parser, "_download_file") as mock_download:
-            mock_download.return_value = b"fake_docx_data"
+        with patch.object(self.parser, "_download_file", return_value=data) as mock_download:
+            result = await self.parser.process_attachments([attachment])
 
-            # Mock DOCX extraction
-            with patch("builtins.__import__") as mock_import:
-                mock_docx2txt = MagicMock()
-                mock_docx2txt.process.return_value = "DOCX content from document"
-
-                def side_effect(name, *args, **kwargs):
-                    if name == "docx2txt":
-                        return mock_docx2txt
-                    return MagicMock()
-
-                mock_import.side_effect = side_effect
-
-                # Test the complete pipeline
-                result = await self.parser.process_attachments([attachment])
-
-                assert result is not None
-                assert "Document 'test.docx':" in result
-                assert "DOCX content from document" in result
-                mock_download.assert_called_once()
+        assert result is not None
+        assert "Document 'test.docx':" in result
+        assert "DOCX content from document" in result
+        mock_download.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_mixed_document_processing(self):
         """Test processing multiple document types together."""
+        pdf_data = bb.pdf("PDF text content")
+        docx_data = bb.docx("DOCX text content")
         attachments = [
-            MockAttachment("doc1.pdf", 50000, "application/pdf"),
-            MockAttachment(
-                "doc2.docx", 60000, "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-            ),
+            MockAttachment("doc1.pdf", len(pdf_data), "application/pdf"),
+            MockAttachment("doc2.docx", len(docx_data), DOCX_TYPE),
             MockAttachment("image.jpg", 40000, "image/jpeg"),  # Should be ignored
         ]
+        by_url = {"https://example.com/doc1.pdf": pdf_data, "https://example.com/doc2.docx": docx_data}
+        attachments[0].url = "https://example.com/doc1.pdf"
+        attachments[1].url = "https://example.com/doc2.docx"
 
-        with patch.object(self.parser, "_download_file") as mock_download:
-            mock_download.return_value = b"fake_file_data"
+        async def download(url):
+            return by_url[url]
 
-            with patch("builtins.__import__") as mock_import:
-                mock_pypdf = MagicMock()
-                mock_docx2txt = MagicMock()
+        with patch.object(self.parser, "_download_file", side_effect=download) as mock_download:
+            result = await self.parser.process_attachments(attachments)
 
-                # PDF mock
-                mock_pdf_page = MagicMock()
-                mock_pdf_page.extract_text.return_value = "PDF text content"
-                mock_pdf_reader = MagicMock()
-                mock_pdf_reader.pages = [mock_pdf_page]
-                mock_pypdf.PdfReader.return_value = mock_pdf_reader
+        assert result is not None
+        assert "Document 'doc1.pdf':" in result
+        assert "Document 'doc2.docx':" in result
+        assert "PDF text content" in result
+        assert "DOCX text content" in result
+        # Should process 2 documents (PDF + DOCX), ignore image
+        assert mock_download.call_count == 2
 
-                # DOCX mock
-                mock_docx2txt.process.return_value = "DOCX text content"
+    @pytest.mark.asyncio
+    async def test_fake_pdf_refused_with_notice(self):
+        """Bytes named and typed as a PDF that are really a ZIP never reach pypdf, and the refusal is said."""
+        data = bb.plain_zip()
+        attachment = MockAttachment("invoice.pdf", len(data), "application/pdf")
+        with (
+            patch.object(self.parser, "_download_file", return_value=data),
+            patch.object(self.parser, "_extract_pdf_text") as pdf_parse,
+        ):
+            result = await self.parser.process_attachments([attachment])
+        pdf_parse.assert_not_called()
+        assert result is not None and "invoice.pdf" in result and "blob.type_mismatch" in result
 
-                def side_effect(name, *args, **kwargs):
-                    if name == "pypdf":
-                        return mock_pypdf
-                    elif name == "docx2txt":
-                        return mock_docx2txt
-                    return MagicMock()
-
-                mock_import.side_effect = side_effect
-
-                result = await self.parser.process_attachments(attachments)
-
-                assert result is not None
-                assert "Document 'doc1.pdf':" in result
-                assert "Document 'doc2.docx':" in result
-                assert "PDF text content" in result
-                assert "DOCX text content" in result
-                # Should process 2 documents (PDF + DOCX), ignore image
-                assert mock_download.call_count == 2
+    @pytest.mark.asyncio
+    async def test_size_mismatch_refused(self):
+        """The platform's stated size is the declared size: a different received length is refused."""
+        data = bb.pdf()
+        attachment = MockAttachment("short.pdf", len(data) + 10, "application/pdf")
+        with patch.object(self.parser, "_download_file", return_value=data):
+            result = await self.parser.process_attachments([attachment])
+        assert result is not None and "blob.size_mismatch" in result
 
     def test_attachment_filtering_comprehensive(self):
         """Test comprehensive attachment filtering scenarios."""

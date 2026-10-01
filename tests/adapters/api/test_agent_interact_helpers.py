@@ -16,7 +16,7 @@ and interaction handling with proper mocking of external dependencies.
 
 import asyncio
 from datetime import datetime, timezone
-from unittest.mock import AsyncMock, MagicMock, Mock, patch
+from unittest.mock import ANY, AsyncMock, MagicMock, Mock, patch
 from uuid import uuid4
 
 import pytest
@@ -210,7 +210,32 @@ class TestCreateInteractionMessage:
             _, _, msg = await _create_interaction_message(mock_auth, body, mock_request)
 
             assert len(msg.images) == 1
-            mock_helper.process_image_payload.assert_called_once_with("base64encodeddata", "image/jpeg", "test.jpg")
+            mock_helper.process_image_payload.assert_called_once_with(
+                "base64encodeddata", "image/jpeg", "test.jpg", refusals=ANY
+            )
+
+    @pytest.mark.asyncio
+    async def test_refused_image_is_said_in_the_message(self):
+        """A gate-refused image leaves a notice in the content instead of a silent drop."""
+        import base64
+
+        from ciris_engine.logic.adapters.api.routes.agent import ImagePayload
+        from tests.fixtures import blob_bytes as bb
+
+        mock_auth = Mock(spec=AuthContext)
+        mock_auth.user_id = "refused-image-user"
+        mock_request = _create_mock_request()
+
+        good = ImagePayload(data=base64.b64encode(bb.png()).decode(), media_type="image/png", filename="ok.png")
+        # A JPEG claiming to be a PNG: a mismatch is a refusal, not a correction.
+        bad = ImagePayload(data=base64.b64encode(bb.jpeg()).decode(), media_type="image/png", filename="liar.png")
+        body = InteractRequest(message="Look", images=[good, bad])
+
+        with patch("ciris_engine.logic.adapters.api.routes.agent.aload_media_policy", new=AsyncMock()):
+            _, _, msg = await _create_interaction_message(mock_auth, body, mock_request)
+
+        assert len(msg.images) == 1 and msg.images[0].media_type == "image/png"
+        assert "liar.png" in msg.content and "blob.type_mismatch" in msg.content
 
     @pytest.mark.asyncio
     async def test_create_interaction_message_with_multiple_images(self):

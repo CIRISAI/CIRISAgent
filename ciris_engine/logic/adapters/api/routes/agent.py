@@ -15,6 +15,7 @@ from fastapi import APIRouter, HTTPException, Query, Request, WebSocket, WebSock
 from pydantic import BaseModel, Field
 
 from ciris_engine.logic.adapters.base_observer import BillingServiceError, CreditCheckFailed, CreditDenied
+from ciris_engine.logic.blobs import BlobRefusal, aload_media_policy
 from ciris_engine.schemas.api.agent import AgentLineage, MessageContext, ServiceAvailability
 from ciris_engine.schemas.api.auth import ROLE_PERMISSIONS, AuthContext, Permission, UserRole
 from ciris_engine.schemas.api.responses import SuccessResponse
@@ -61,8 +62,11 @@ class MessageRejectionReason(str, Enum):
 class ImagePayload(BaseModel):
     """Image payload for multimodal requests."""
 
-    data: str = Field(..., description="Base64-encoded image data or URL")
-    media_type: str = Field(default="image/jpeg", description="MIME type (image/jpeg, image/png, etc)")
+    data: str = Field(..., description="Base64-encoded image data (a URL is refused by the blob gate)")
+    media_type: str = Field(
+        default="image/jpeg",
+        description="MIME type (image/jpeg, image/png, etc); must equal the type the bytes sniff as",
+    )
     filename: Optional[str] = Field(default=None, description="Optional filename")
 
 
@@ -309,8 +313,14 @@ def _check_send_messages_permission(auth: AuthContext, request: Request) -> None
     raise HTTPException(status_code=403, detail=error_detail)
 
 
-def _process_request_images(body: InteractRequest | MessageRequest) -> List[Any]:
-    """Process images from InteractRequest if present."""
+def _process_request_images(
+    body: InteractRequest | MessageRequest, refusals: Optional[List[BlobRefusal]] = None
+) -> List[Any]:
+    """Process images from InteractRequest if present.
+
+    Every image passes the blob gate (MODEL_VISION) inside the vision helper; a refused one is appended to
+    ``refusals`` so the caller can say so instead of dropping it silently.
+    """
     if not isinstance(body, InteractRequest) or not body.images:
         return []
 
@@ -323,6 +333,7 @@ def _process_request_images(body: InteractRequest | MessageRequest) -> List[Any]
             img_payload.data,
             img_payload.media_type,
             img_payload.filename,
+            refusals=refusals,
         )
         if image_content:
             images.append(image_content)
@@ -365,8 +376,16 @@ async def _create_interaction_message(
     else:
         channel_id = f"api_{auth.user_id}"  # User-specific channel
 
-    images = _process_request_images(body)
+    if isinstance(body, InteractRequest) and (body.images or body.documents):
+        # Narrow the blob gate's caps by the node's public media policy (never widened; built-in when absent).
+        await aload_media_policy()
+    image_refusals: List[BlobRefusal] = []
+    images = _process_request_images(body, image_refusals)
     additional_content = await _process_request_documents(body)
+    # A refused image is said in the conversation, not dropped silently (refused documents say so in
+    # their own [Document Analysis] entry).
+    for refusal in image_refusals:
+        additional_content += "\n\n" + refusal.notice()
     final_content = body.message + additional_content
 
     # Look up user's display name for author_name. Priority:

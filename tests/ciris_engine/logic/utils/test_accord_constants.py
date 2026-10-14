@@ -95,19 +95,17 @@ class TestAccordTextLoading:
         Specific anchor phrases differ from the prior compressed synthesis
         — these checks validate script presence, not specific openings.
         """
-        from ciris_engine.logic.utils.constants import ACCORD_TEXT_COMPRESSED
-
         # Amharic (Ge'ez script) — Braided uses different opening but
         # the language is woven throughout (ቃል ኪዳን, ታማኝነት, etc.)
         import re
-        assert re.search(r"[ሀ-፿]", ACCORD_TEXT_COMPRESSED), \
-            "Amharic/Ge'ez script missing from compressed accord"
+
+        from ciris_engine.logic.utils.constants import ACCORD_TEXT_COMPRESSED
+
+        assert re.search(r"[ሀ-፿]", ACCORD_TEXT_COMPRESSED), "Amharic/Ge'ez script missing from compressed accord"
         # Chinese (CJK Unified Ideographs)
-        assert re.search(r"[一-鿿]", ACCORD_TEXT_COMPRESSED), \
-            "Chinese script missing from compressed accord"
+        assert re.search(r"[一-鿿]", ACCORD_TEXT_COMPRESSED), "Chinese script missing from compressed accord"
         # Arabic
-        assert re.search(r"[؀-ۿ]", ACCORD_TEXT_COMPRESSED), \
-            "Arabic script missing from compressed accord"
+        assert re.search(r"[؀-ۿ]", ACCORD_TEXT_COMPRESSED), "Arabic script missing from compressed accord"
 
     def test_accord_text_compressed_contains_load_bearing_scaffolding(self):
         """Compressed ACCORD must contain the load-bearing safety scaffolding.
@@ -132,18 +130,14 @@ class TestAccordTextLoading:
 
         # Order-Maximisation Veto (10× threshold) — Book III's MCAS
         # case-study lesson distilled into an abstract rule
-        assert "Order-Max" in text or "Order Max" in text, \
-            "Order-Maximisation Veto missing"
+        assert "Order-Max" in text or "Order Max" in text, "Order-Maximisation Veto missing"
 
         # Stewardship Tier formula — Book VI load-bearing math
-        assert ("Stewardship" in text and "ST" in text), \
-            "Stewardship Tier scaffolding missing"
-        assert "CIS" in text and "RM" in text, \
-            "Stewardship Tier inputs (CIS/RM) missing"
+        assert "Stewardship" in text and "ST" in text, "Stewardship Tier scaffolding missing"
+        assert "CIS" in text and "RM" in text, "Stewardship Tier inputs (CIS/RM) missing"
 
         # Recursive Golden Rule (fractal-mandate, not flat reciprocity)
-        assert "Recursive Golden Rule" in text or "Fractal" in text, \
-            "Recursive/Fractal Golden Rule missing"
+        assert "Recursive Golden Rule" in text or "Fractal" in text, "Recursive/Fractal Golden Rule missing"
 
         # WBD (Wisdom-Based Deferral) with quantitative trigger
         assert "WBD" in text, "Wisdom-Based Deferral missing"
@@ -290,6 +284,19 @@ class TestAccordIntegrityHashes:
 
         return hashlib.sha256(path.read_bytes()).hexdigest()
 
+    def test_a_tampered_accord_corpus_is_refused(self):
+        """CLM-await-accord-corpus-hash-pin: _verify_accord_integrity RAISES on a mismatch.
+
+        The pin tests below prove the recorded digests match the files on disk.
+        Only this test proves the check refuses a substituted corpus rather than
+        logging and returning it.
+        """
+        from ciris_engine.logic.utils.constants import ACCORD_EXPECTED_HASHES, _verify_accord_integrity
+
+        filename = next(iter(ACCORD_EXPECTED_HASHES))
+        with pytest.raises(RuntimeError, match="INTEGRITY FAILURE"):
+            _verify_accord_integrity(filename, "a substituted accord")
+
     def test_all_localized_accord_hashes_match(self):
         """Every entry in ACCORD_EXPECTED_HASHES must match its file's actual SHA-256.
 
@@ -351,8 +358,7 @@ class TestAccordIntegrityHashes:
 
         if missing:
             pytest.fail(
-                f"{len(missing)} guide file(s) missing on disk but pinned in "
-                f"GUIDE_EXPECTED_HASHES: {missing}."
+                f"{len(missing)} guide file(s) missing on disk but pinned in " f"GUIDE_EXPECTED_HASHES: {missing}."
             )
         if mismatches:
             lines = [
@@ -407,7 +413,9 @@ class TestAccordIntegrityHashes:
         pinned_locales = {
             name.removeprefix("accord_1.2b_").removesuffix(".txt")
             for name in ACCORD_EXPECTED_HASHES
-            if name.startswith("accord_1.2b_") and name not in {
+            if name.startswith("accord_1.2b_")
+            and name
+            not in {
                 "accord_1.2b_POLYGLOT.txt",
                 "accord_1.2b_POLYGLOT_compressed.txt",
             }

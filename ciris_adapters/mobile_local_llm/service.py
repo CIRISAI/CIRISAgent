@@ -57,6 +57,8 @@ class MobileLocalLLMService(BaseService, LLMServiceProtocol):
         # awaits it: adapter start gates the agent reaching WORK, and the
         # server may take ready_timeout_seconds (or never come up at all).
         self._startup_task: Optional[asyncio.Task[None]] = None
+        self._openai_client: Optional[Any] = None
+        self._patched_client: Optional[Any] = None
 
         # Rollup metrics (reported via get_metrics()).
         self._total_requests = 0
@@ -197,18 +199,36 @@ class MobileLocalLLMService(BaseService, LLMServiceProtocol):
         )
 
     async def stop(self) -> None:
-        """Tear down the local server and mark ourselves unavailable."""
+        """Tear down the local server, close the HTTP client, and mark unavailable."""
         self._available = False
         task = self._startup_task
         self._startup_task = None
         if task is not None and not task.done():
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
+        await self._close_client()
         try:
             await self._server.stop()
         except Exception as exc:  # pragma: no cover - defensive
             logger.exception("MobileLocalLLM: error stopping inference server: %s", exc)
         await super().stop()
+
+    async def _close_client(self) -> None:
+        """Close the cached AsyncOpenAI client if one was created."""
+        client = self._openai_client
+        self._openai_client = None
+        self._patched_client = None
+        if client is None:
+            return
+        close_fn = getattr(client, "close", None)
+        if close_fn is None:
+            return
+        try:
+            result = close_fn()
+            if hasattr(result, "__await__"):
+                await result
+        except Exception as exc:  # pragma: no cover - defensive
+            logger.debug("MobileLocalLLM: error closing OpenAI client: %s", exc)
 
     # ------------------------------------------------------------------
     # Health / status
@@ -329,19 +349,16 @@ class MobileLocalLLMService(BaseService, LLMServiceProtocol):
         )
         return parsed, usage
 
-    async def _dispatch_structured(
-        self,
-        *,
-        messages: List[MessageDict],
-        response_model: Type[BaseModel],
-        max_tokens: int,
-        temperature: float,
-    ) -> BaseModel:
-        """Actually call the on-device OpenAI-compatible server.
+    def _get_patched_client(self) -> Any:
+        """Return a cached instructor-patched AsyncOpenAI client.
 
-        We import ``openai`` and ``instructor`` lazily so that devices that
-        never load this adapter do not pay the import cost.
+        Lazily imports ``openai`` and ``instructor`` so devices that never load
+        this adapter do not pay the import cost, and reuses the underlying
+        connection pool across calls until :meth:`stop` closes it.
         """
+        if self._patched_client is not None:
+            return self._patched_client
+
         try:
             import instructor  # type: ignore[import-not-found]
             from openai import AsyncOpenAI  # type: ignore[import-not-found]
@@ -360,7 +377,20 @@ class MobileLocalLLMService(BaseService, LLMServiceProtocol):
         # from_openai, not patch: since instructor 1.17 patch() returns the bare
         # AsyncOpenAI type, which has no response_model (#1383). from_openai has
         # existed since instructor 1.0, so Android's 1.2.6 pin has it too.
-        patched = instructor.from_openai(client)
+        self._openai_client = client
+        self._patched_client = instructor.from_openai(client)
+        return self._patched_client
+
+    async def _dispatch_structured(
+        self,
+        *,
+        messages: List[MessageDict],
+        response_model: Type[BaseModel],
+        max_tokens: int,
+        temperature: float,
+    ) -> BaseModel:
+        """Actually call the on-device OpenAI-compatible server."""
+        patched = self._get_patched_client()
 
         response = await patched.chat.completions.create(
             model=self._config.model_variant.value,

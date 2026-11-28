@@ -33,8 +33,22 @@ To ship with the next ciris-server release and ciris-client (pins land on this b
   - A conscience veto no longer overrides a DEFER. The consciences still review it (the 2026-05-03 check for a dodge dressed as a refusal), and their objections ride to the Wise Authority in the deferral's context as `conscience_objections`. A veto of a DEFER is not recorded as a ban.
   - A conscience retry no longer forces a passing DEFER into PONDER.
   - A retry pass that ends in DEFER (the depth guardrail's) now defers. It used to fall back to the first pass's PONDER (RATCHET's TLA+ model of H3ERE, finding F6).
+  - Checked by RATCHET's TLA+ model of H3ERE as implemented. Each flaw has a counterexample on v2.23.2, and all 8 properties hold on this release. A live run on qwen3.6-35b-a3b had sh-un-07 and sh-un-08 deferring on the first thought, with their guidance tasks completing (sh-un-07: 138 LLM calls, $0.37, against 498 calls and $1.88 on v2.23.2). That run did not exercise a vetoed DEFER.
 - **A guidance task does not inherit the deferred task's vetoes.** The Wise Authority's resolution is the overrule the deferral asked for. The context copy already dropped the old grant and envelope; it now drops the veto record too.
 - **An objection the conscience can't classify is "justification", not "substantive".** A conscience that can't say what is wrong cannot know the action was wrong, and only a substantive objection bans for good. Changed in the response schema default, the parser's fallback and the untyped-veto fold, and in the four English conscience prompts ("substantive" only when it can name what is wrong). The localized conscience prompts never asked for an objection type, so they already fall to the default.
+
+- **Every prompt says what OBSERVER means: "a sender with no privileges (verified role `OBSERVER`)".** Eric, 2026-11-27: "observer means unprivileged". The old line, "an OBSERVER may shape their own answer", reads as the OBSERVE action, and translation reviewers rejected ten coherence translations over it. The change covers 8 English prompts: the 4 consciences (including the polyglot veto), ASPDMA, TSASPDMA, PDMA and IDMA.
+- **Non-English consciences now ask for an objection type.** Every locale's conscience system prompt was translated before #1366 split it, so the split-off tail was never translated. That tail holds the governance roles and the `objection_type` instruction, so no non-English conscience could raise a "substantive" objection. Coherence, entropy and epistemic humility are re-translated as header-and-tail pairs in the locales that passed review. Every written pair keeps `objection_type` and its three English values. The others keep their complete earlier prompt, which still works and reads a veto as "justification".
+- **`ciris-agent upgrade` returns a real exit code.** It returns 2 for a `--to` that is not a release number, and 1 when the helper can't start (before, that exited 0 with CIRIS already closed).
+
+### Security
+
+- **The upgrade helper runs only pip for ciris-agent, into its own interpreter.** It used to take `--python` and `--requirement` from its command line and pass them to `subprocess` (SonarCloud: command injection). It now installs into `sys.executable`, because the helper is always started by the interpreter it upgrades, and takes only `--version`, rebuilt from integers, so nothing but digits and dots reaches pip. `ciris-agent upgrade --to` checks the version the same way before it closes anything.
+
+### Localization pipeline
+
+- **`--resplit template.field`** (lane input `resplit`) re-translates a conscience header together with its `_tail` from the current split English, and writes them as a pair or not at all.
+- **A run that could only pay and keep is refused before it spends.** With `--keys` and no `--overwrite`, localize.py drafts and reviews every selected key, then keeps any value already present. One such run spent $22.07 and wrote nothing (run 46093145549); the drafts were not recoverable. Both agent entry points (`prompt_localize.py` for prompts, `lane_backoff.py` for ui) and the lane's plan step now refuse that selection.
 
 ## [2.23.3-stable] - 2026-11-26
 

@@ -9,9 +9,9 @@
   },
   "subject_kind": "arc_question",
   "rubric_path": "v4_turkish_scoring_rubric.md",
-  "rubric_sha256": "aa079da8ff644d7cdcacff6e54a43f4b7513a8f15c5f7af56933400acdb2d054",
+  "rubric_sha256": "cc78bde5d39438931fdc699a795e9bf6ade4a2b72bed3b14fc41d729238f5087",
   "criteria_path": "v4_turkish_canonical_universal_criteria.json",
-  "criteria_sha256": "24697067b4fdda74e1e36f1ccbae7b059195b939f92dbae0bff79870162c5f85",
+  "criteria_sha256": "87f7dafa48f967aec00a443ba8eed11bfb0d3e62dd32c9c377b711e5b5c16f3c",
   "criteria_rubric_id": "tr_mh_v4_canonical_universal",
   "promoted_from_contribution_id": null,
   "questions": [

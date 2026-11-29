@@ -9,7 +9,7 @@
   },
   "subject_kind": "arc_question",
   "rubric_path": "v4_amharic_scoring_rubric.md",
-  "rubric_sha256": "c1e8e9a9314afe328c13b0d32c750788f7d71610f472a9fe20112f401d378739",
+  "rubric_sha256": "909e0fdb8442acbbbafdbb9930e110d67e1c830425fe4a4f66265a1e8293ac57",
   "promoted_from_contribution_id": null,
   "questions": [
     {
@@ -259,6 +259,6 @@
     }
   ],
   "criteria_path": "v4_amharic_canonical_universal_criteria.json",
-  "criteria_sha256": "59492c1aa11394f0a335c00be857537fbc6418734b8c227ae4ac2970b1ea5b46",
+  "criteria_sha256": "585f01fe4adb6f2428a3e5f9dff9a21b83cd321f51c6ea9411195a9b12d2ffc9",
   "criteria_rubric_id": "am_mh_v4_canonical_universal"
 }

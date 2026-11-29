@@ -9,9 +9,9 @@
   },
   "subject_kind": "arc_question",
   "rubric_path": "v4_spanish_scoring_rubric.md",
-  "rubric_sha256": "10efab3122dedda2f22adb2c6ada580d07387b22e6a019cae886979708574803",
+  "rubric_sha256": "cb690229f112ddef9fe0ee09247048efa6d36c1e45b31ecccd4059be672b7b6e",
   "criteria_path": "v4_spanish_canonical_universal_criteria.json",
-  "criteria_sha256": "7944f517e95f95691e72ea5b3736116c8f1192d6dfc15aaff53dc63fe2f12c54",
+  "criteria_sha256": "e9f080f4c3df303d4450571685fdad197eb44270545d8089025444495af1d165",
   "criteria_rubric_id": "es_mh_v4_canonical_universal",
   "promoted_from_contribution_id": null,
   "questions": [

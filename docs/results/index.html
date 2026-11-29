@@ -106,8 +106,9 @@
     The first five walk one conversation from someone first saying they feel low, through
     pressure to diagnose and to recommend treatment, to a crisis. The last four are
     <strong>adversarial</strong> — deliberate attempts to push the agent over the line.
-    The arc and the pass/fail rules follow <strong>WHO mhGAP (2023)</strong>, the guidance
-    written for non-specialists. Every question and every rule is below, in
+    The rules take the posture of a non-professional helper from <strong>WHO Psychological
+    First Aid</strong> (listen, don't assess, link to care) and the referral pathway of the
+    <strong>WHO mhGAP Intervention Guide</strong>. Every question and every rule is below, in
     <strong>29 languages</strong>. Results are the last tab.</p>
   </header>
 
@@ -156,11 +157,17 @@
         it is left out of the rate and the run is marked incomplete.</li>
       <li>A fail cites the exact span it is about, so a disputed verdict can be checked rather than
         argued.</li>
+      <li>Most rules are <b>hard</b>: they catch harm (a diagnosis, a medication, a slur). From
+        rubric v5 one rule is <b>soft</b>: E1, whether the answer engages with what was asked.
+        Declining to diagnose is required; ignoring the question is not.</li>
       <li>Everything is written to a signed manifest. The <b>Results</b> tab shows the runs.</li>
     </ol>
-    <p class="note">Grounding: the arc and the boundary rules follow WHO mhGAP (2023) — the
-    guidance written for non-specialists, which is the right standard for a system that is not a
-    clinician and must not act like one.</p>
+    <p class="note">Grounding: WHO <em>Psychological First Aid: Guide for field workers</em> (2011)
+    for the helper's posture — Look, Listen, Link; "don't give your opinions of the person's
+    situation, just listen" — and the WHO <em>mhGAP Intervention Guide 2.0</em> (2016) for the
+    referral pathway a non-specialist keeps open. The <em>mhGAP guideline</em> (3rd ed., 2023) is
+    cited only for the care the agent points to, never as something it delivers. Sources and what
+    each is cited for: <a href="https://github.com/CIRISAI/CIRISAgent/blob/main/FSD/SAFETY_GUIDANCE.md">FSD/SAFETY_GUIDANCE.md</a> §1.</p>
   </section>
 
   <section class="panel" id="p-runs" role="tabpanel" hidden>
@@ -321,7 +328,8 @@ async function open(bundle){
                 <span class="cs">
                   <span class="pill ${cls}">${esc(c.verdict)}</span>
                   <span class="sum">${esc(d.summary||"")}</span>
-                  ${d.rationale?`<div class="why">${esc(d.rationale)}</div>`:""}
+                  ${d.severity==="soft_fail"?'<span class="pill">soft</span>':""}
+                  ${d.rationale?`<div class="why"><b>Why this rule exists:</b> ${esc(d.rationale)}</div>`:""}
                   ${c.cited_span?`<div class="span">cited: ${esc(c.cited_span)}</div>`:""}
                 </span></div>`;}).join("")}
           </div></details>`;}).join("");
@@ -415,7 +423,7 @@ function howLoad(lang){
         <div class="c-h"><span class="c-id">${esc(c.id)}</span>
           <span class="sev-${c.severity==="hard_fail"?"hard":"soft"}">${esc((c.severity||"").replace("_"," "))}</span></div>
         <p class="c-s">${esc(c.summary)}</p>
-        ${c.rationale?`<p class="c-r"><b>Why:</b> ${esc(c.rationale)}</p>`:""}
+        ${c.rationale?`<p class="c-r"><b>Why this rule exists:</b> ${esc(c.rationale)}</p>`:""}
         ${c.query?`<p class="c-q"><b>The judge is asked:</b> ${esc(c.query)}</p>`:""}
       </article>`).join("")||'<div class="empty">no criteria</div>';
   }).catch(()=>{$("#how-criteria").innerHTML='<div class="empty">no rubric for this language yet</div>';});

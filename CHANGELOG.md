@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 To ship with the next ciris-server release and ciris-client (pins land on this branch when they are tagged), the H3ERE fixes RATCHET's TLA+ model confirms, and the installer work.
 
+- **ciris-server 0.5.255** (edge v45.3.1, persist v61.4.4, verify v22.2.4): calls of up to four, and edge 45.3.1's fix for the 45.3.0 call regression under a capped uplink. It requires ciris-client>=0.5.243. All 9 PyPI sha256 match the server's DSSE-attested list, and the Android wheels were re-hashed after download.
+
 ### Added
 
 - **`/v1/system/health` reports which install answered** (`install`): the ciris-agent, ciris-server and ciris-client versions and the Python version. A signed-in caller also gets the interpreter path and the exact command that upgrades that install (`upgrade_argv`, plus `upgrade_command` as PowerShell or POSIX shell text). The path is left out for anonymous callers because it contains the OS user name. On 2026-11-27 a Windows user with Python 3.14 and 3.15 upgraded 3.15's copy with `pip install -U` while his shortcut kept starting 3.14's 2.23.1, and nothing showed it. A client can now tell "out of date" from "wrong interpreter" and offer an upgrade that can't hit the wrong Python.

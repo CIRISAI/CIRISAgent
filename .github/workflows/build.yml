@@ -962,9 +962,30 @@ jobs:
   # 2026-11-27). Each leg builds its own agent wheel with its own target's
   # desktop JAR, so macos-x86_64 does not depend on the hand-built Intel wheel.
   # linux-aarch64 is headless: ciris-client ships no aarch64 desktop wheel.
+  #
+  # Not on a stable tag: there desktop-installers (below) builds the payloads
+  # itself, through this same workflow, and a second build in the same run
+  # would collide on the desktop-payload-<target> artifact names.
   build-desktop-payload:
     name: Desktop Payload
+    if: ${{ !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && endsWith(github.ref, '-stable')) }}
     uses: ./.github/workflows/desktop-payload.yml
+    permissions:
+      contents: read
+
+  # The per-OS installers are agent release assets (Eric, 2026-11-29).
+  # ciris-server owns the shells (Inno Setup .exe, .dmg, Linux tarball) and its
+  # desktop-installers workflow wraps the payload our desktop-payload.yml builds
+  # from this tag. It uploads desktop-payload-<target> and
+  # ciris-installer-<target> artifacts into THIS run; publish-desktop-payload
+  # attaches both. Replaces the agent's own Inno Setup build (retired after
+  # CIRISServer run 46286456648 passed the 2.23.2 -> 2.24.0 running upgrade).
+  desktop-installers:
+    name: Desktop Installers
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && endsWith(github.ref, '-stable') && github.repository == 'CIRISAI/CIRISAgent'
+    uses: CIRISAI/CIRISServer/.github/workflows/desktop-installers.yml@main
+    with:
+      agent_ref: ${{ github.ref_name }}
     permissions:
       contents: read
 
@@ -1805,12 +1826,13 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  # Attaches whichever desktop payloads built to the release android-release
-  # created. One leg failing (macOS Intel runner capacity, say) must not hold
-  # back the others, hence always() plus explicit results for the gates.
+  # Attaches whichever desktop payloads and installers built to the release
+  # android-release created. One leg failing (macOS Intel runner capacity, say)
+  # must not hold back the others, hence always() plus explicit results for the
+  # gates.
   publish-desktop-payload:
-    name: Attach Desktop Payloads to the Release
-    needs: [release-gate, android-release, build-desktop-payload]
+    name: Attach Desktop Payloads and Installers to the Release
+    needs: [release-gate, android-release, desktop-installers]
     if: always() && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && endsWith(github.ref, '-stable') && github.repository == 'CIRISAI/CIRISAgent' && needs.release-gate.result == 'success' && needs.android-release.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -1824,10 +1846,27 @@ jobs:
           path: dist-payload/
           merge-multiple: true
 
+      - name: Download installer artifacts
+        uses: actions/download-artifact@v7
+        with:
+          pattern: ciris-installer-*
+          path: dist-installers/
+          merge-multiple: true
+
       - name: Upload to the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          ls -lh dist-payload/
-          gh release upload "$GITHUB_REF_NAME" dist-payload/* --clobber -R "$GITHUB_REPOSITORY"
+          shopt -s nullglob
+          ls -lh dist-payload/ dist-installers/
+          installers=(dist-installers/*)
+          if [ ${#installers[@]} -gt 0 ]; then
+            version="${GITHUB_REF_NAME#v}"; version="${version%-stable}"
+            (cd dist-installers && sha256sum -- * > "../CIRIS-${version}-installers.SHA256SUMS")
+            cat "CIRIS-${version}-installers.SHA256SUMS"
+            installers+=("CIRIS-${version}-installers.SHA256SUMS")
+          else
+            echo "::warning::no installers built; the release has payloads only"
+          fi
+          gh release upload "$GITHUB_REF_NAME" dist-payload/* "${installers[@]}" --clobber -R "$GITHUB_REPOSITORY"

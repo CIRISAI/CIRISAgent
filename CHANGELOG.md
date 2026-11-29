@@ -5,9 +5,9 @@ All notable changes to CIRIS Agent will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.24.0-stable] - Unreleased
+## [2.24.0-stable] - 2026-11-29
 
-To ship with the next ciris-server release and ciris-client (pins land on this branch when they are tagged), the H3ERE fixes RATCHET's TLA+ model confirms, and the installer work.
+Install and upgrade hardening with per-OS installer payloads, a DEFER that is never blocked (checked by RATCHET's TLA+ model and a live rerun), ciris-server 0.5.255 and ciris-client 0.5.244.
 
 - **ciris-server 0.5.255** (edge v45.3.1, persist v61.4.4, verify v22.2.4): calls of up to four, and edge 45.3.1's fix for the 45.3.0 call regression under a capped uplink. It requires ciris-client>=0.5.243. All 9 PyPI sha256 match the server's DSSE-attested list, and the Android wheels were re-hashed after download.
 - **ciris-client 0.5.244** (pinned to ciris-server 0.5.255): ringing (ring, decline, timeout) when the node declares it. Its five-platform node legs pass against 0.5.255. All 6 PyPI sha256 match the client's list. The 56 new app strings are merged into all 29 locales and the 3 app mirrors (check_client_strings.py --merge), and the iOS bundle is rebuilt with them.
@@ -55,6 +55,13 @@ To ship with the next ciris-server release and ciris-client (pins land on this b
 
 - **`--resplit template.field`** (lane input `resplit`) re-translates a conscience header together with its `_tail` from the current split English, and writes them as a pair or not at all.
 - **A run that could only pay and keep is refused before it spends.** With `--keys` and no `--overwrite`, localize.py drafts and reviews every selected key, then keeps any value already present. One such run spent $22.07 and wrote nothing (run 46093145549); the drafts were not recoverable. Both agent entry points (`prompt_localize.py` for prompts, `lane_backoff.py` for ui) and the lane's plan step now refuse that selection.
+
+### Known
+
+- **iOS calls: audio works, video does not yet.** With video published, the embedded node's call link is torn down ("ChannelExhausted" / "the link named no stream"), and the call loses audio and the decline notice too. This is edge or server, not the agent, and it is with them (CIRISClient run 46234218219). Desktop and Android calls carry video both ways.
+- **6 of 84 localized conscience prompts are still the earlier, complete prompt:** coherence in bn, my and uk, and epistemic humility in am, es and te. They work, but they never ask for an objection type, so a veto there reads as "justification".
+- **The old frozen Windows installer (CIRIS-Setup) still ships** next to the server's payload-based installers. It retires once the Windows upgrade leg from 2.23.2 to 2.24.0 passes (Eric, 2026-11-28).
+- **Attestation level 0 on embedded installs is unchanged:** there is no host-binary manifest yet (FSD-008 Phase 2).
 
 ## [2.23.3-stable] - 2026-11-26
 

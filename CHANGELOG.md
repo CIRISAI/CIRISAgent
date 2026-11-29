@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 To ship with the next ciris-server release and ciris-client (pins land on this branch when they are tagged), the H3ERE fixes RATCHET's TLA+ model confirms, and the installer work.
 
 - **ciris-server 0.5.255** (edge v45.3.1, persist v61.4.4, verify v22.2.4): calls of up to four, and edge 45.3.1's fix for the 45.3.0 call regression under a capped uplink. It requires ciris-client>=0.5.243. All 9 PyPI sha256 match the server's DSSE-attested list, and the Android wheels were re-hashed after download.
+- **ciris-client 0.5.244** (pinned to ciris-server 0.5.255): ringing (ring, decline, timeout) when the node declares it. Its five-platform node legs pass against 0.5.255. All 6 PyPI sha256 match the client's list. The 56 new app strings are merged into all 29 locales and the 3 app mirrors (check_client_strings.py --merge), and the iOS bundle is rebuilt with them.
 
 ### Added
 

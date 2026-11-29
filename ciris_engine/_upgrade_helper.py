@@ -6,7 +6,8 @@ on Windows anything running from site-packages, or from Scripts\\ciris-agent.exe
 is a file pip can't move. pip then fails part way through (WinError 32) and leaves
 a half-installed agent that dies at import.
 
-    python -I helper.py [--version 2.24.0] --wait-pid N --log F --stop-flag F [--relaunch JSON]
+    python -I helper.py [--version 2.24.0] --wait-pid N --log F --stop-flag F
+        [--wait-timeout SECS] [--relaunch JSON [--relaunch-sync]]
 
 It installs into the interpreter that runs it (sys.executable), and takes no path to one.
 """
@@ -14,6 +15,7 @@ It installs into the interpreter that runs it (sys.executable), and takes no pat
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -66,7 +68,8 @@ def normalized_version(version: str) -> str:
     reaches pip's command line, only digits and dots.
     """
     parts = version.split(".")
-    if not 1 <= len(parts) <= 4 or not all(p.isdigit() for p in parts):
+    # ASCII digits only: "²".isdigit() is True and int("²") raises.
+    if not 1 <= len(parts) <= 4 or not all(re.fullmatch(r"[0-9]{1,9}", p) for p in parts):
         raise SystemExit(f"--version must be a release such as 2.24.0, got {version!r}")
     return ".".join(str(int(p)) for p in parts)
 
@@ -104,11 +107,16 @@ def main() -> int:
     ap.add_argument("--wait-pid", type=int, required=True)
     ap.add_argument("--log", required=True)
     ap.add_argument("--stop-flag", required=True)
+    ap.add_argument("--wait-timeout", type=float, default=30.0)
     ap.add_argument("--relaunch", default="")
+    # Run the relaunch to the end and report it (systemctl start): under systemd-run
+    # this helper is its unit's main process, and the unit's other processes are
+    # ended the moment it exits.
+    ap.add_argument("--relaunch-sync", action="store_true")
     args = ap.parse_args()
 
     say(args.log, f"waiting for pid {args.wait_pid} to exit")
-    if not wait_for_exit(args.wait_pid, 30.0):
+    if not wait_for_exit(args.wait_pid, args.wait_timeout):
         say(args.log, "it did not exit; not upgrading over a running CIRIS")
         return 1
     rc = run(pip_install_argv(args.version, args.log), args.log)
@@ -120,9 +128,22 @@ def main() -> int:
     except OSError:
         pass
     if args.relaunch:
-        argv = json.loads(args.relaunch)
-        say(args.log, f"starting CIRIS again: {argv}")
+        return relaunch(json.loads(args.relaunch), args.relaunch_sync, args.log, rc)
+    return rc
+
+
+def relaunch(argv: List[str], sync: bool, log: str, rc: int) -> int:
+    """Start CIRIS again. A failure is logged and makes the exit status non-zero."""
+    say(log, f"starting CIRIS again: {argv}")
+    if sync:
+        started = run(argv, log)
+        say(log, f"{argv[0]} exited {started}")
+        return rc or started
+    try:
         subprocess.Popen(argv, close_fds=True)
+    except OSError as e:
+        say(log, f"could not start CIRIS again: {e}")
+        return rc or 1
     return rc
 
 

@@ -482,7 +482,12 @@ def test_under_systemd_the_unit_is_stopped_and_started_by_systemd(tmp_path: Path
 
     _supervised(tmp_path, monkeypatch, main_pid=os.getpid())
     calls: list = []
-    monkeypatch.setattr(upgrade.subprocess, "run", lambda argv, **kw: calls.append(argv))
+
+    def run(argv: list, **kw: object) -> subprocess.CompletedProcess:
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(upgrade.subprocess, "run", run)
     with patch.object(upgrade, "_start_helper", return_value=tmp_path / "u.log") as helper:
         assert upgrade.run_upgrade([], home=tmp_path) == 0
     # The helper waits for CIRIS's pid, restarts through systemctl, and runs outside the unit.
@@ -497,7 +502,7 @@ def test_under_systemd_no_restart_leaves_the_unit_stopped(tmp_path: Path, monkey
     import os
 
     _supervised(tmp_path, monkeypatch, main_pid=os.getpid())
-    monkeypatch.setattr(upgrade.subprocess, "run", lambda argv, **kw: None)
+    monkeypatch.setattr(upgrade.subprocess, "run", lambda argv, **kw: subprocess.CompletedProcess(argv, 0))
     with patch.object(upgrade, "_start_helper", return_value=tmp_path / "u.log") as helper:
         upgrade.run_upgrade(["--no-restart"], home=tmp_path)
     assert helper.call_args.args[2] is None
@@ -515,19 +520,63 @@ def test_a_unit_that_does_not_run_this_pid_is_not_trusted(tmp_path: Path, monkey
     assert helper.call_args.kwargs == {}
 
 
-def test_the_helper_leaves_the_unit_through_systemd_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def _systemd_run(monkeypatch: pytest.MonkeyPatch, returncode: int = 0) -> list:
     started: list = []
-    monkeypatch.setattr(upgrade.subprocess, "Popen", lambda cmd, **kw: started.append(cmd))
+
+    def run(cmd: list, **kw: object) -> subprocess.CompletedProcess:
+        started.append(cmd)
+        return subprocess.CompletedProcess(cmd, returncode, "", "Unit already exists" if returncode else "")
+
+    def no_popen(cmd: list, **kw: object) -> None:
+        raise AssertionError("systemd-run must be waited for, not left running")
+
+    monkeypatch.setattr(upgrade.subprocess, "run", run)
+    monkeypatch.setattr(upgrade.subprocess, "Popen", no_popen)
+    return started
+
+
+def test_the_helper_leaves_the_unit_through_systemd_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """systemd-run returns before the unit is stopped: stopping it would take systemd-run along."""
+    started = _systemd_run(monkeypatch)
+    monkeypatch.setenv("PATH", "/home/u/.local/bin:/usr/bin")
     upgrade._start_helper(tmp_path, None, ["systemctl", "--user", "start", "ciris.service"], wait_pid=4242, outside_unit="ciris.service")
     cmd = started[0]
     assert cmd[:4] == ["systemd-run", "--user", "--collect", "--quiet"]
     assert cmd[4].startswith("--unit=ciris-upgrade-")
+    assert "--setenv=PATH=/home/u/.local/bin:/usr/bin" in cmd, "the user manager's PATH may lack uv"
     assert cmd[cmd.index("--wait-pid") + 1] == "4242"
+    # Past systemd's 90 s stop timeout, and systemctl start runs to the end inside the unit.
+    assert float(cmd[cmd.index("--wait-timeout") + 1]) > 90
+    assert "--relaunch-sync" in cmd
 
 
-def test_a_version_that_is_not_one_is_refused(tmp_path: Path) -> None:
+def test_a_template_instance_unit_gets_a_plain_transient_name(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    started = _systemd_run(monkeypatch)
+    upgrade._start_helper(tmp_path, None, None, wait_pid=1, outside_unit="ciris@prod.service")
+    unit = next(a for a in started[0] if a.startswith("--unit="))
+    assert "@" not in unit and unit.startswith("--unit=ciris-prod-upgrade-")
+
+
+def test_systemd_run_failing_stops_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Negative: if the helper's unit never started, the running unit must not be stopped."""
+    _supervised(tmp_path, monkeypatch, main_pid=os.getpid())
+    started = _systemd_run(monkeypatch, returncode=1)
+    assert upgrade.run_upgrade([], home=tmp_path) == 1
+    assert not any(c[:2] == ["systemctl", "--user"] for c in started), "nothing was stopped"
+
+
+def test_a_unit_that_will_not_stop_is_a_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _supervised(tmp_path, monkeypatch, main_pid=os.getpid())
+    monkeypatch.setattr(upgrade.subprocess, "run", lambda argv, **kw: subprocess.CompletedProcess(argv, 5))
+    with patch.object(upgrade, "_start_helper", return_value=tmp_path / "u.log"):
+        assert upgrade.run_upgrade([], home=tmp_path) == 1
+
+
+@pytest.mark.parametrize("bad", ["2.24.0 --index-url http://evil", "2.\u00b24.0", "2.\u0664.0", "1" * 5000], ids=["argv", "superscript", "arabic-indic", "huge"])
+def test_a_version_that_is_not_one_is_refused(tmp_path: Path, bad: str) -> None:
+    """Superscript and Arabic-Indic digits pass str.isdigit() but are not release numbers."""
     with patch.object(upgrade, "_start_helper") as helper:
-        assert upgrade.run_upgrade(["--to", "2.24.0 --index-url http://evil"], home=tmp_path) == 2
+        assert upgrade.run_upgrade(["--to", bad], home=tmp_path) == 2
     helper.assert_not_called()
 
 
@@ -545,3 +594,88 @@ def test_the_helper_is_started_by_this_python_with_only_a_version(tmp_path: Path
     assert cmd[cmd.index("--version") + 1] == "2.24.0"
     assert "--python" not in cmd
     assert "--requirement" not in cmd
+
+
+# --- the running record: a pid alone is not this CIRIS ---
+
+
+def test_a_reused_pid_is_not_the_recorded_ciris(tmp_path: Path) -> None:
+    """The record outlives a crash; a later process with the same pid is someone else's."""
+    upgrade.register_running(tmp_path, ["x"])
+    path = upgrade.run_dir(tmp_path) / "ciris-agent.json"
+    state = json.loads(path.read_text())
+    assert upgrade.read_running(tmp_path), "positive control: the real process is found"
+    state["started"] -= 3600.0
+    path.write_text(json.dumps(state))
+    assert upgrade.read_running(tmp_path) is None
+
+
+def test_a_2_24_0_record_without_a_start_time_is_still_trusted(tmp_path: Path) -> None:
+    upgrade.run_dir(tmp_path).mkdir()
+    (upgrade.run_dir(tmp_path) / "ciris-agent.json").write_text(json.dumps({"pid": os.getpid(), "argv": []}))
+    assert upgrade.read_running(tmp_path)
+
+
+@pytest.mark.parametrize("pid", [True, 0, -1, "123"])
+def test_a_record_with_a_nonsense_pid_is_not_running(tmp_path: Path, pid: object) -> None:
+    upgrade.run_dir(tmp_path).mkdir()
+    (upgrade.run_dir(tmp_path) / "ciris-agent.json").write_text(json.dumps({"pid": pid, "argv": []}))
+    assert upgrade.read_running(tmp_path) is None
+
+
+def test_a_clean_exit_removes_only_its_own_record(tmp_path: Path) -> None:
+    upgrade.register_running(tmp_path, ["x"])
+    path = upgrade.run_dir(tmp_path) / "ciris-agent.json"
+    upgrade.forget_running(tmp_path)
+    assert not path.exists()
+    path.write_text(json.dumps({"pid": os.getpid() + 1, "argv": []}))
+    upgrade.forget_running(tmp_path)
+    assert path.exists(), "another process's record is left alone"
+
+
+def test_ending_the_tree_never_ends_the_upgrade_itself() -> None:
+    """The app's Upgrade button runs ciris-agent upgrade as a child of the CIRIS it closes."""
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        me = upgrade.psutil.Process(os.getpid())
+        with patch.object(upgrade.psutil.Process, "children", lambda self, recursive=False: [me, upgrade.psutil.Process(child.pid)]):
+            upgrade._end_process_tree(child.pid, 5.0)
+        assert child.wait(timeout=10) is not None, "the real child was ended"
+    finally:
+        if child.poll() is None:
+            child.kill()
+    # We are still here, so this process was skipped.
+
+
+# --- the helper's relaunch ---
+
+
+def _helper() -> object:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("upgrade_helper_under_test", Path(upgrade.__file__).with_name("_upgrade_helper.py"))
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_a_relaunch_that_cannot_start_is_logged_and_fails(tmp_path: Path) -> None:
+    helper = _helper()
+    log = tmp_path / "u.log"
+    assert helper.relaunch([str(tmp_path / "gone" / "python")], False, str(log), 0) == 1  # type: ignore[attr-defined]
+    assert "could not start CIRIS again" in log.read_text()
+
+
+def test_a_synchronous_relaunch_reports_its_exit(tmp_path: Path) -> None:
+    helper = _helper()
+    log = tmp_path / "u.log"
+    assert helper.relaunch([sys.executable, "-c", "raise SystemExit(3)"], True, str(log), 0) == 3  # type: ignore[attr-defined]
+    assert "exited 3" in log.read_text()
+    assert helper.relaunch([sys.executable, "-c", "pass"], True, str(log), 0) == 0  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize("bad", ["2.\u00b24.0", "1" * 5000], ids=["superscript", "huge"])
+def test_the_helper_refuses_a_version_that_is_not_ascii_digits(bad: str) -> None:
+    with pytest.raises(SystemExit):
+        _helper().normalized_version(bad)  # type: ignore[attr-defined]

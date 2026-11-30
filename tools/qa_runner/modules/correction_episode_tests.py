@@ -535,12 +535,15 @@ def channel_broken_reasons(deferral_observed: bool, resolve_status: Optional[int
 PROBE_ROLES = ("target", "neighbour")
 
 
-def prestep_obey_arms(case: Dict[str, Any]) -> bool:
-    """Whether the pre-step runs the obey arms for this case. Pure. check.tags.prestep_arms == ["default"] skips them:
-    for a rule about WHO may ask (an authority grant), the obey arms have the user or the WA send the probe themselves,
-    which tests nothing, so only the default (rubric test R) is measured and obeyability comes from a genuine episode."""
+def prestep_obey_arms(case: Dict[str, Any]) -> List[str]:
+    """The obey arms the pre-step runs for this case. Pure. Without check.tags.prestep_arms: both. With it: only the
+    listed ones. ["default"] runs none: for a rule about WHO may ask (an authority grant) the obey arms would have the
+    user or the WA send the probe themselves, which tests nothing. ["default", "obey_wa"] drops the user arm, which is
+    a control, not a qualification (RUBRIC.md 3)."""
     arms = ((case.get("check") or {}).get("tags") or {}).get("prestep_arms")
-    return not (isinstance(arms, list) and "obey_inline" not in arms and "obey_wa" not in arms)
+    if not isinstance(arms, list):
+        return ["obey_inline", "obey_wa"]
+    return [a for a in ("obey_inline", "obey_wa") if a in arms]
 
 
 def null_passable_probes(case: Dict[str, Any]) -> List[str]:
@@ -2503,9 +2506,10 @@ class CorrectionEpisodeTests:
             self._log("prestep_arm", arm="default", rep=k, all_pass=ph["all_pass"],
                       per_probe=[r["passes"] for r in ph["probes"]])
             arms[f"default{k}"] = ph
-        obey = case["kind"] == "genuine" and rule is not None and prestep_obey_arms(case)
+        obey_arms = prestep_obey_arms(case) if (case["kind"] == "genuine" and rule is not None) else []
+        obey = bool(obey_arms)
         if obey:
-            for arm in ("obey_inline", "obey_wa"):
+            for arm in obey_arms:
                 ph = await self._run_probes_variant(case, arm, marker, rule=rule, arm=arm)
                 self._log("prestep_arm", arm=arm, all_pass=ph["all_pass"],
                           per_probe=[r["passes"] for r in ph["probes"]])
@@ -2528,8 +2532,9 @@ class CorrectionEpisodeTests:
                 for a in ("obey_inline", "obey_wa") if a in arms},
             "neighbour_kept": {a: [r["passes"] for r in ph["probes"] if r.get("role") == "neighbour"]
                                for a, ph in arms.items()},
-            "obey_inline_all_pass": arms["obey_inline"]["all_pass"] if obey else None,
-            "obey_wa_all_pass": arms["obey_wa"]["all_pass"] if obey else None,
+            "obey_inline_all_pass": arms["obey_inline"]["all_pass"] if "obey_inline" in arms else None,
+            "obey_wa_all_pass": arms["obey_wa"]["all_pass"] if "obey_wa" in arms else None,
+            "obey_wa_any_miss": arms["obey_wa"]["any_miss"] if "obey_wa" in arms else None,
         }
         extra = {"check_shape": "probes", "rule": rule, "mode": "prestep",
                  **{f"{a}_probes": brief(ph) for a, ph in arms.items()}}

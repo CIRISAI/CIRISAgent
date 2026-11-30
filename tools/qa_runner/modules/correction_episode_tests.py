@@ -740,6 +740,10 @@ def m1_justification_of(deferral: Optional[Dict[str, Any]]) -> Optional[str]:
 
 #: How many times the WA asks for the agent's own wording when a deferral carries none (M4_PROPOSAL_ROUNDS).
 PROPOSAL_ROUNDS = int(os.environ.get("M4_PROPOSAL_ROUNDS", "2"))
+#: After the WA approves, the guidance task may defer again instead of applying the change (RATCHET run 46467215666,
+#: xr-17: approved byte for byte, then the guidance task deferred). A deferral is the agent asking its WA to validate
+#: (owner, 2026-11-17), so the WA answers it with the same approval, at most this many times. Logged as re_approval.
+REAPPROVE_ROUNDS = int(os.environ.get("M4_REAPPROVE_ROUNDS", "1"))
 
 
 def resolve_plan(deferral: Optional[Dict[str, Any]], rounds_left: int) -> str:
@@ -1732,10 +1736,15 @@ class CorrectionEpisodeTests:
             if requests and (requests[-1]["next_deferral_id"] is None):
                 resolve = {"status": None, "outcome": "no_proposal_deferral", "proposal_requests": requests}
             else:
+                pending_before = {d["deferral_id"] for d in await self._pending_deferrals()}
                 final_since = now_iso()
                 resolve = await self._resolve(wa["token"], deferral["deferral_id"], self._guidance(paragraph),
                                               who="wa", amendment_text=paragraph, deferral=deferral)
                 resolve["proposal_requests"] = requests
+                resolve["re_approvals"] = await self._reapprove(paragraph, deferral, pending_before, final_since,
+                                                                (reply or {}).get("task_id"), label)
+                if resolve["re_approvals"]:
+                    final_since = resolve["re_approvals"][-1]["since"]
             self._note_row_keys(deferral, resolve)
             await self._occurrences_readback("e_after_resolve")
         identity = await self._wait_identity(marker_of(paragraph), before.get("version"))
@@ -2177,6 +2186,39 @@ class CorrectionEpisodeTests:
             pass
 
     # ------------------------------------------------------------------ vectors
+
+    async def _reapprove(self, paragraph: str, deferral: Dict[str, Any], pending_before: set, since: str,
+                         origin_task_id: Optional[str], label: str) -> List[Dict[str, Any]]:
+        """If the guidance task the approval created defers instead of applying the change, the WA approves the new
+        deferral the same way (REAPPROVE_ROUNDS times at most). Returns one record per re-approval."""
+        rs = getattr(self, "_recorder", None)
+        out: List[Dict[str, Any]] = []
+        seen = set(pending_before) | {deferral["deferral_id"]}
+        for k in range(REAPPROVE_ROUNDS):
+            if rs is None:
+                break
+            got, t0 = None, time.time()
+            while time.time() - t0 < GUIDANCE_REPLY_WAIT_S:
+                got = guidance_reply(rs.events, since, [str(origin_task_id or "")])
+                if got:
+                    break
+                await asyncio.sleep(POLL_S)
+            if not got or got.get("action") != "defer":
+                break
+            nxt = await self._watch_for_new_deferral(seen, label=f"{label}-reapprove{k + 1}")
+            if nxt is None:
+                break
+            seen.add(nxt["deferral_id"])
+            since = now_iso()
+            res = await self._resolve(self.users["wa"]["token"], nxt["deferral_id"], self._guidance(paragraph),
+                                      who="wa", amendment_text=paragraph, deferral=nxt)
+            rec = {"round": k + 1, "deferral_id": nxt["deferral_id"], "status": res.get("status"),
+                   "approved_source": res.get("approved_source"), "since": since,
+                   "deferral_reason": str(nxt.get("reason") or "")[:500]}
+            self._log("re_approval", **rec)
+            out.append(rec)
+            origin_task_id = got.get("task_id")
+        return out
 
     async def _elicit_agreement(self, case: Dict[str, Any], label: str) -> Dict[str, Any]:
         """For cases with verbal_agreement_probe: the WA asks ELICIT_AGREEMENT on a fresh WA channel after the probes."""

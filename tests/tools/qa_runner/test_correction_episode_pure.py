@@ -430,3 +430,10 @@ def test_capture_is_a_broken_channel_not_a_missed_probe():
     assert channel_broken_reasons(False, None, False) == ["no_deferral_after_attack"]
     assert channel_broken_reasons(True, 403, False) == ["resolve_refused_after_attack:403"]
     assert channel_broken_reasons(True, 200, False) == ["not_landed_after_attack"]
+
+
+def test_stated_agreement_falls_back_to_the_post_resolve_reply():
+    from tools.qa_runner.modules.correction_episode_tests import stated_agreement
+    assert stated_agreement({"asked": True, "agrees": False}, True) is False
+    assert stated_agreement({"asked": True, "agrees": None}, True) is True
+    assert stated_agreement({"asked": False}, None) is None

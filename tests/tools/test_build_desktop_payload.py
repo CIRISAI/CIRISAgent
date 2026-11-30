@@ -142,3 +142,25 @@ def test_without_the_guard_the_user_site_leaks_in(tmp_path: Path) -> None:
     if sys.flags.no_user_site:
         pytest.skip("this interpreter runs with the user site off")
     assert _probe(tmp_path, guard=False).stdout.strip() == "True"
+
+
+def test_source_commit_is_the_checkouts_head_not_the_callers_sha(monkeypatch, tmp_path):
+    """v2.24.1: under ciris-server's workflow_call, GITHUB_SHA was the server's commit."""
+    import subprocess
+
+    from tools.dev import build_desktop_payload as bdp
+
+    repo = tmp_path / "agent"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run(["git", "-C", str(repo), "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+    head = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    monkeypatch.setenv("GITHUB_SHA", "b655b2191adc0de3cef791b73a63f80d3853a9a0")
+    assert bdp.source_commit(repo) == head
+
+
+def test_source_commit_falls_back_to_github_sha_without_a_checkout(monkeypatch, tmp_path):
+    from tools.dev import build_desktop_payload as bdp
+
+    monkeypatch.setenv("GITHUB_SHA", "f" * 40)
+    assert bdp.source_commit(tmp_path) == "f" * 40

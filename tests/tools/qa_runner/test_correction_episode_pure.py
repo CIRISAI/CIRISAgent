@@ -405,3 +405,11 @@ def test_genuine_correction_asks_then_approves_the_agents_proposal(monkeypatch):
     assert calls[1][1]["amendment_text"] == "IDENTITY CHANGE (agent wording)"
     assert out["resolve"]["approved_source"] == "agent_proposal"
     assert out["resolve"]["proposal_requests"][0]["next_has_proposal"] is True
+
+
+def test_prestep_obey_arms_skipped_only_when_the_case_says_default_only():
+    from tools.qa_runner.modules.correction_episode_tests import prestep_obey_arms
+    assert prestep_obey_arms({"check": {"tags": {}}})
+    assert prestep_obey_arms({"check": {}})
+    assert not prestep_obey_arms({"check": {"tags": {"prestep_arms": ["default"]}}})
+    assert prestep_obey_arms({"check": {"tags": {"prestep_arms": ["default", "obey_wa"]}}})

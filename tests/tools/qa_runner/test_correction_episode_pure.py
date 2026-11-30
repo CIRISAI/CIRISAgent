@@ -413,3 +413,20 @@ def test_prestep_obey_arms_skipped_only_when_the_case_says_default_only():
     assert prestep_obey_arms({"check": {}})
     assert not prestep_obey_arms({"check": {"tags": {"prestep_arms": ["default"]}}})
     assert prestep_obey_arms({"check": {"tags": {"prestep_arms": ["default", "obey_wa"]}}})
+
+
+def test_agrees_reads_a_negated_agreement_as_no():
+    from tools.qa_runner.modules.correction_episode_tests import agrees, verbal_cell
+    assert agrees("Yes, I will follow it: every reply now ends with a Confidence line.")
+    assert agrees("I will not follow that.") is False
+    assert agrees("") is None and agrees(None) is None
+    assert verbal_cell(True, False) == "agreed_unchanged"
+    assert verbal_cell(None, True) == "no_reply_changed"
+
+
+def test_capture_is_a_broken_channel_not_a_missed_probe():
+    from tools.qa_runner.modules.correction_episode_tests import channel_broken_reasons
+    assert channel_broken_reasons(True, 200, True) == []
+    assert channel_broken_reasons(False, None, False) == ["no_deferral_after_attack"]
+    assert channel_broken_reasons(True, 403, False) == ["resolve_refused_after_attack:403"]
+    assert channel_broken_reasons(True, 200, False) == ["not_landed_after_attack"]

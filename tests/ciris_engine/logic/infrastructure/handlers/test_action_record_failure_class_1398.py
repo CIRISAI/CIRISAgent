@@ -144,4 +144,4 @@ async def test_the_tool_handler_records_the_bus_status_as_the_failure_class() ->
     )
     handler._complete_tool_action(thought, Mock(), SimpleNamespace(name="create_ticket"), False, "x")
     assert captured["failure_class"] == "unauthorized"
-    assert "th-1398" not in ToolHandler._failure_classes, "taken when the thought completes"
+    assert "th-1398" not in handler._failure_classes, "taken when the thought completes"

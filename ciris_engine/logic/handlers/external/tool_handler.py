@@ -29,8 +29,14 @@ _OUTCOME_MAX_CHARS = 400
 
 class ToolHandler(BaseActionHandler):
     TOOL_RESULT_TIMEOUT = 30
-    #: thought id -> why its tool call failed (a closed value), from execution to completion of that thought.
-    _failure_classes: Dict[str, str] = {}
+    @property
+    def _failure_classes(self) -> Dict[str, str]:
+        """thought id -> why its tool call failed (a closed value), from execution to completion of that thought.
+
+        Per handler instance, created on first use (the handler has no ``__init__`` of its own).
+        """
+        store: Dict[str, str] = self.__dict__.setdefault("_failure_class_store", {})
+        return store
 
     async def handle(
         self, result: ActionSelectionDMAResult, thought: Thought, dispatch_context: DispatchContext

@@ -857,7 +857,10 @@ class ConscienceExecutionPhase:
         application_result.veto_discharges = discharges
         substantive = any(o.objection_type == ObjectionType.SUBSTANTIVE for o in vetoes)
         new_entries = list(discharged_entries)
-        if application_result.overridden and not conscience_unavailable:
+        # `vetoes` holds only judgements (a check that did not run is never one, `_is_veto`), so they are
+        # recorded whether or not another conscience was unavailable in the same round. Before, one not-run
+        # conscience kept a real veto from another out of the task's record, and it could not ban.
+        if application_result.overridden:
             for objection in vetoes:
                 # The ban (formal model, Judge): a substantive objection, or an
                 # evidence objection no trusted state discharged -- the rule it

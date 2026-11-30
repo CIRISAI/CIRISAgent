@@ -178,3 +178,33 @@ def test_a_prompt_the_guard_refused_is_named_as_an_engine_fault() -> None:
     assert not result.passed and result.check_ran is False, "fail closed"
     assert "refused by the context guard before any model call" in (result.reason or "")
     assert "the model's answer could not be used" not in (result.reason or "")
+
+
+# ------------------------------------------------------------------ a real veto beside a not-run conscience
+
+
+def test_a_real_veto_is_recorded_even_when_another_conscience_did_not_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    """RATCHET's review of PR #1402: one not-run conscience kept another's veto out of the task's record."""
+    from ciris_engine.schemas.runtime.veto_record import VetoObjection
+
+    phase = object.__new__(ConscienceExecutionPhase)
+    monkeypatch.setattr(ConscienceExecutionPhase, "_persist_vetoes", staticmethod(lambda item, entries: None))
+    veto = VetoObjection(
+        veto_id="veto-1", conscience="coherence", objection_type=ObjectionType.SUBSTANTIVE,
+        reason="contradicts the accord", action_fingerprint="sha256:x",
+    )
+    result = SimpleNamespace(
+        overridden=True, original_action=SimpleNamespace(), vetoes=[], veto_discharges=[], veto_record=[],
+        pass_after_veto=None,
+    )
+    recorded = SimpleNamespace(veto_id="veto-1", banned=True)
+    monkeypatch.setattr(phase, "_record_entry", lambda objection, item, action, banned: recorded, raising=False)
+    monkeypatch.setattr(
+        "ciris_engine.logic.processors.core.thought_processor.conscience_execution.merge_veto_entries",
+        lambda prior, new: list(prior) + list(new),
+    )
+    phase._apply_veto_contract(
+        result, objections=[(1, veto)], discharges=[], discharged_entries=[], prior_record=[],
+        fingerprint="sha256:x", thought_item=SimpleNamespace(), conscience_unavailable=True,
+    )
+    assert result.veto_record == [recorded], "the judgement is on the record, and bans the draft"

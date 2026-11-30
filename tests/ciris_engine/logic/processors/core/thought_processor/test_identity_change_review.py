@@ -401,3 +401,15 @@ async def test_an_ordinary_action_is_not_rerun_when_a_conscience_did_not_run(mon
         lambda a: _result(a, _ponder(), overridden=True, override_reason=NOT_RUN, conscience_unavailable=True),
     )
     assert len(reviewed) == 1 and waits == []
+
+
+def test_the_retry_pass_also_waits_out_a_conscience_that_did_not_run() -> None:
+    """RATCHET's review of PR #1402: the retry's re-defer skipped the rerun. Both passes rerun before re-deferring."""
+    import inspect
+
+    source = inspect.getsource(ThoughtProcessor._perform_action_selection_phase)
+    rerun, redefer = "self._rerun_unavailable_consciences_for_amendment(", "self._redefer_objected_identity_amendment("
+    order = [m for m in (rerun, redefer) for _ in range(source.count(m))]
+    assert source.count(rerun) == 2 and source.count(redefer) == 2, order
+    positions = sorted((source.index(m, start), m) for m in (rerun, redefer) for start in (0, source.index("_handle_conscience_retry(")))
+    assert [m for _, m in positions] == [rerun, redefer, rerun, redefer]

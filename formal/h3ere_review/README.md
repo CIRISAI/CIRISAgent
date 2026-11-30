@@ -1,6 +1,6 @@
 # H3EREReview: the v2.24.1 review defects, as a model the fixes are checked against
 
-Source: RATCHET `experiments/claims_registry/m4_battery/ctxflow/impl/` at `638c8cf`, which follows PR #1402 (copied unchanged:
+Source: RATCHET `experiments/claims_registry/m4_battery/ctxflow/impl/` at `638c8cf`, which follows PR #1402 (RATCHET's own verification of this PR at head 51fe81c3a is recorded in RATCHET `4ec341d`, `ctxflow/impl/README.md`, "Verification of PR #1402") (copied unchanged:
 `H3EREReview.tla`, `review_*.cfg`, `check_review.sh`). It models one task as implemented: a request is drafted,
 judged by four consciences (entropy and the optimization veto are input-ablated), then executed. Each defect found
 in the per-episode review of Market 4 run 46474669073 (engine v2.24.1, 145 episodes) is a switch: TRUE is the

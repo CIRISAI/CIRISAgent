@@ -375,6 +375,10 @@ class ThoughtProcessor(
                 action_result, conscience_result = await self._handle_conscience_retry(
                     thought_item, thought, thought_context, dma_results, conscience_result, profile_name
                 )
+                # The retry's own conscience pass can meet the same provider fault: wait it out here too.
+                conscience_result = await self._rerun_unavailable_consciences_for_amendment(
+                    thought_item, action_result, conscience_result, thought, dma_results, thought_context
+                )
                 conscience_result = self._redefer_objected_identity_amendment(
                     thought_item, action_result, conscience_result, thought_context
                 )

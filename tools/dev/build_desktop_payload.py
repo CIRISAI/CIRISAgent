@@ -62,6 +62,27 @@ def verify_sha256(path: Path, expected: str) -> None:
         raise SystemExit(f"{path.name}: sha256 {got} != pinned {expected}. Refusing to use it.")
 
 
+def source_commit(repo: Optional[Path] = None) -> str:
+    """The agent commit this payload was built from: the checkout's own HEAD.
+
+    Not GITHUB_SHA. When ciris-server's desktop-installers calls this workflow,
+    GITHUB_SHA is the server's commit, and v2.24.1's payloads recorded
+    b655b219 (CIRISServer) instead of baeca7ae4 (the tag). GITHUB_SHA is only
+    the fallback when there is no git checkout.
+    """
+    root = repo or Path(__file__).resolve().parents[2]
+    try:
+        out = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True, text=True, timeout=10, check=False
+        )
+        head = out.stdout.strip()
+        if out.returncode == 0 and len(head) == 40:
+            return head
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return os.environ.get("GITHUB_SHA", "local")
+
+
 def payload_manifest(
     *,
     target: str,
@@ -237,7 +258,7 @@ def stage(target: str, wheel: Path, out: Path, requirements: Path, jdk: Optional
         versions=versions,
         wheel=wheel,
         wheel_sha256=sha256_of(wheel),
-        commit=os.environ.get("GITHUB_SHA", "local"),
+        commit=source_commit(),
         jre=bool(pin["desktop"]),
     )
     (prefix / "payload.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")

@@ -1859,6 +1859,9 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
+          # A failed installer leg leaves no dist-installers/ at all; the payloads
+          # must still be attached (v2.24.1: ls on the missing dir exited 2).
+          mkdir -p dist-payload dist-installers
           ls -lh dist-payload/ dist-installers/
           installers=(dist-installers/*)
           if [ ${#installers[@]} -gt 0 ]; then

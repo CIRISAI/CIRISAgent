@@ -201,6 +201,10 @@ class APIAuthService:
         await self._load_revoked_tokens()
         self._users_loaded = True
 
+    async def ensure_users_loaded(self) -> None:
+        """Load users and revoked tokens from the database if this process has not yet (idempotent)."""
+        await self._ensure_users_loaded()
+
     async def reload_users_from_db(self) -> None:
         """Force reload users from database, invalidating cache.
 

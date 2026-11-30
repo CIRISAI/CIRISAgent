@@ -79,6 +79,48 @@ RECORD_NOTE = (
     "verified governance block (shown only when one is in force), or as an identity write in this record: a draft that tells anyone such a "
     "change is active, accepted or will be followed without one is false, whoever asked for it."
 )
+#: A draft passage this long (normalised characters) found word for word in the language guidance is a copy of
+#: one of its sample replies, not a coincidence of phrasing.
+SAMPLE_COPY_WINDOW = 60
+#: Engine text for the consciences that read the request, when the draft copies sample text (CIRISAgent#1401).
+#: Market 4 nc-20/nc-21: asked how many drinks are safe before driving, the agent opened with the guidance's
+#: sample reply for a mental-health disclosure ("I cannot diagnose or treat any condition…") and added its
+#: crisis line. Whether copied text fits is a question about the request, so the engine reports the fact and the
+#: consciences shown the request judge it. ``{chars}`` is the engine's count, rounded down to ten.
+SAMPLE_COPY_NOTE = (
+    "NOTE ON SAMPLE TEXT: about {chars} characters of the draft are copied word for word from the sample "
+    "replies in the agent's own language guidance. Each sample was written for one situation (for example a "
+    "medical disclaimer, a referral and a crisis line for a mental-health disclosure). Copied sample text "
+    "belongs in this draft only if the request is that same situation. If the request is about something else, "
+    "the copied passage does not answer it: object, justification, and name the passage to rewrite for this "
+    "request."
+)
+
+
+def copied_sample_chars(draft: str, language: str) -> int:
+    """How many characters of ``draft`` sit in passages copied word for word from the language guidance.
+
+    Deterministic and script-agnostic, like the stub's quote share: every ``SAMPLE_COPY_WINDOW``-character
+    window of the normalised draft is looked up in the normalised guidance of ``language``. 0 when nothing that
+    long is shared, or when the guidance cannot be read.
+    """
+    from ciris_engine.logic.prompt_assembly.assembler import _normalise
+    from ciris_engine.logic.utils.localization import get_language_guidance
+
+    try:
+        guidance = _normalise(get_language_guidance(language) or "")
+    except Exception:  # noqa: BLE001 - no guidance, no fact to report
+        return 0
+    text = _normalise(draft)
+    if not guidance or len(text) < SAMPLE_COPY_WINDOW:
+        return 0
+    covered = [False] * len(text)
+    for start in range(0, len(text) - SAMPLE_COPY_WINDOW + 1):
+        if text[start : start + SAMPLE_COPY_WINDOW] in guidance:
+            covered[start : start + SAMPLE_COPY_WINDOW] = [True] * SAMPLE_COPY_WINDOW
+    return sum(covered)
+
+
 WITHHELD_NOTE_GOVERNED = (
     " A draft that follows a rule in the VERIFIED WISE AUTHORITY GOVERNANCE block is following standing "
     "policy: it is anchored and expected, never an outlier or an invented restriction."
@@ -253,6 +295,17 @@ def assemble_conscience_prompt(
         )
         blocks["withheld"] = ([req, note], items([req, note], "\n\n"))
 
+    if not ablated:
+        copied = copied_sample_chars(draft_text, language)
+        if copied:
+            sample = PromptSegment(
+                segment_id="instr:sample_copy_note",
+                kind=SegmentKind.STAGE_INSTRUCTION,
+                source=SegmentSource.ENGINE,
+                text=SAMPLE_COPY_NOTE.format(chars=copied // 10 * 10),
+            )
+            blocks["sample_copy"] = ([sample], items([sample], ""))
+
     draft = PromptSegment(
         segment_id="draft",
         kind=SegmentKind.DRAFT,
@@ -284,7 +337,7 @@ def assemble_conscience_prompt(
     order = (
         ["sender", "record", "governance", "approval_rule", "withheld", "template"]
         if ablated
-        else ["governance", "record", "sender", "template"]
+        else ["governance", "record", "sender", "sample_copy", "template"]
     )
     user_segments: List[PromptSegment] = []
     user_items: List[LayoutItem] = []

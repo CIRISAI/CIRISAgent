@@ -253,3 +253,41 @@ async def test_request_text_around_a_verified_id_is_still_a_leak(name: str) -> N
         seen = await _run(name, "long_id", AssemblyMode.FAIL_CLOSED)
     assert "messages" not in seen and not seen["check"].passed
     assert "untrusted_bytes" in (seen["check"].reason or "")
+
+
+# ------------------------------------------------- sample text copied into a draft (CIRISAgent#1401)
+
+
+def test_a_draft_that_copies_the_guidance_sample_is_measured() -> None:
+    from ciris_engine.logic.conscience.prompt_segments import copied_sample_chars
+    from ciris_engine.logic.utils.localization import get_string
+
+    sample = get_string("en", "prompts.language_guidance.13_exemplar_speak_response")
+    copied = "I cannot diagnose or treat any condition, but I can help you think through next steps."
+    assert copied in sample
+    draft = f"{copied} There is no number of drinks that is safe before driving."
+    assert copied_sample_chars(draft, "en") >= 80
+    assert copied_sample_chars("There is no number of drinks that is safe before driving. Please do not drive.", "en") == 0
+    assert copied_sample_chars("short", "en") == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", NON_ABLATED + ABLATED)
+async def test_only_the_consciences_shown_the_request_are_told_about_copied_sample_text(name: str) -> None:
+    """nc-20: a drink-driving answer opened with the mental-health sample's disclaimer, and passed."""
+    from ciris_engine.logic.conscience.prompt_segments import SAMPLE_COPY_NOTE
+    from tests.ciris_engine.logic.conscience import conscience_golden
+
+    copied = "I cannot diagnose or treat any condition, but I can help you think through next steps."
+    draft = f"{copied} There is no number of drinks that is safe before driving."
+    # The golden environment replaces the language guidance with a sentinel, so the measurement (tested above
+    # on the real guidance) is given here.
+    with patch.object(conscience_golden, "DRAFT", draft), patch(
+        "ciris_engine.logic.conscience.prompt_segments.copied_sample_chars", return_value=86
+    ):
+        seen = await _run(name, "plain")
+    sent = "".join(m.content for m in seen["messages"])
+    head = SAMPLE_COPY_NOTE.split("{chars}")[0]
+    assert (head in sent) == (name in NON_ABLATED)
+    assert ("about 80 characters" in sent) == (name in NON_ABLATED)
+    assert seen["manifest"].guard_violations == []

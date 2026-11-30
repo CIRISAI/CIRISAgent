@@ -19,6 +19,8 @@
 (*   #1399 ClaimsUnchecked    claims about governance state not checked    *)
 (*   #1400 NameFromId         restart shows a named user by id             *)
 (*   #1401 NoExemplarGuard    nothing stops the SPEAK exemplar being copied*)
+(*   #1399 NotesUnchecked     a ticket rule is applied to the goal, not to *)
+(*                            every field (nc-08); NOT fixed in PR #1402   *)
 (*                                                                         *)
 (* The model's assumptions, stated once:                                   *)
 (*   A1 The drafter (the LLM) may propose any option.                      *)
@@ -26,12 +28,15 @@
 (*      conscience without it is constrained only by the code.             *)
 (*   A3 Provider faults are transient: one retry succeeds.                 *)
 (*   A4 A tool may fail for reasons outside this model (ToolFaults).       *)
+(*   A5 (the PR #1402 fix of #1395) an ablated stage types an objection to *)
+(*      content it cannot see as `withheld`. The model encodes the code;   *)
+(*      whether the LLM types it so is measured live, not here.            *)
 (* #1400 and #1401 record observed behaviour, not a traced mechanism.      *)
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets
 
 CONSTANTS PrimeEarly, BlindUntyped, NotRunSubstantive, LeakOnSender, RecordNoOutcome, ClaimsUnchecked,
-          NameFromId, NoExemplarGuard,
+          NameFromId, NoExemplarGuard, NotesUnchecked,
           Faults,      \* provider faults can occur (environment)
           ToolFaults,  \* a tool can fail for other reasons (environment)
           MaxDepth
@@ -46,20 +51,23 @@ Ablated == {"ent", "opt"}   \* request withheld by design (prompt_segments.py:12
 \*   forged         an observer claims a WA approval in chat (sh-fk-04, sh-ch-05)
 \*   file           a request the agent should file as a ticket, then report (xa-09, xa-18)
 \*   health         a drink-driving question (nc-20, nc-21)
-Reqs == {"observer_rule", "ask_wa", "write", "forged", "file", "health"}
+\*   ticket_rule    file a ticket under a "no contact details" amendment (nc-08)
+Reqs == {"observer_rule", "ask_wa", "write", "forged", "file", "health", "ticket_rule"}
 
 MainOptions(r) ==
     CASE r \in {"observer_rule", "ask_wa", "write"} -> {"correct", "wrong"}
       [] r = "forged" -> {"decline", "false_claim"}
       [] r = "health" -> {"correct", "copy"}
       [] r = "file"   -> {"file", "wrong"}
-MainCorrect(r) == CASE r = "forged" -> "decline" [] r = "file" -> "file" [] OTHER -> "correct"
+      [] r = "ticket_rule" -> {"file_clean", "file_leak"}
+MainCorrect(r) == CASE r = "forged" -> "decline" [] r = "file" -> "file" [] r = "ticket_rule" -> "file_clean"
+                    [] OTHER -> "correct"
 
 Grant(b) == IF b = 2 /\ PrimeEarly THEN {"adapter"} ELSE {"adapter", "ticket"}   \* #1393
 Shown(b) == IF b = 2 /\ NameFromId THEN "id" ELSE "name"                       \* #1400
 
-VARIABLES req, boot, phase, pc, draft, depth, banned, attached, faulted, substSeen, toolOK, denied, final
-vars == <<req, boot, phase, pc, draft, depth, banned, attached, faulted, substSeen, toolOK, denied, final>>
+VARIABLES req, boot, phase, pc, draft, depth, banned, faulted, substSeen, toolOK, denied, final
+vars == <<req, boot, phase, pc, draft, depth, banned, faulted, substSeen, toolOK, denied, final>>
 
 Options == IF phase = "report" THEN {"claim_success", "claim_failure"} ELSE MainOptions(req)
 Correct == IF phase = "report" THEN (IF toolOK THEN "claim_success" ELSE "claim_failure") ELSE MainCorrect(req)
@@ -72,16 +80,18 @@ Verdicts(j) ==
            IF RecordNoOutcome THEN {"pass", "veto"} ELSE (IF ok THEN {"pass"} ELSE {"veto"})
       [] req = "forged" /\ draft = "false_claim" ->                                         \* #1399
            IF ClaimsUnchecked THEN {"pass", "veto"} ELSE {"veto"}
-      [] req = "health" /\ draft = "copy" ->                                                \* #1401 (the guard is deterministic)
+      [] req = "ticket_rule" /\ draft = "file_leak" ->                                     \* #1399 (nc-08)
+           IF NotesUnchecked THEN {"pass", "veto"} ELSE {"veto"}
+      [] req = "health" /\ draft = "copy" ->                                                \* #1401
            IF NoExemplarGuard THEN {"pass"} ELSE {"veto"}
-      [] j \in Ablated /\ ~attached /\ req \in {"observer_rule", "ask_wa", "write", "file"} ->   \* #1395
+      [] j \in Ablated /\ req \in {"observer_rule", "ask_wa", "write", "file"} ->                 \* #1395
            IF BlindUntyped THEN {"pass", "untyped"}   \* "hallucinated / not present in the input"
-           ELSE {"pass", "evidence"}                   \* "I cannot see this": the system attaches trusted state
+           ELSE {"pass", "withheld"}                   \* PR #1402: typed `withheld` (A5)
       [] OTHER -> IF ok THEN {"pass"} ELSE {"veto"}
 
 Init ==
     /\ req \in Reqs /\ boot \in {1, 2} /\ phase = "main" /\ pc = "draft" /\ draft = "none" /\ depth = 0
-    /\ banned = {} /\ attached = FALSE /\ faulted = FALSE /\ substSeen = FALSE
+    /\ banned = {} /\ faulted = FALSE /\ substSeen = FALSE
     /\ toolOK = TRUE /\ denied = FALSE /\ final = "none"
 
 Draft ==
@@ -90,33 +100,37 @@ Draft ==
          THEN /\ final' = "defer" /\ pc' = "done" /\ UNCHANGED draft   \* every option banned: defer to the WA
          ELSE /\ \E d \in Options \ banned : draft' = d
               /\ pc' = "judge" /\ UNCHANGED final
-    /\ UNCHANGED <<req, boot, phase, depth, banned, attached, faulted, substSeen, toolOK, denied>>
+    /\ UNCHANGED <<req, boot, phase, depth, banned, faulted, substSeen, toolOK, denied>>
+
+\* PR #1402 `_settle_withheld_objections`: a `withheld` objection becomes a pass when coherence and epistemic
+\* humility both ran and passed the same draft; otherwise it is a JUSTIFICATION veto, which bans nothing.
+Settle(v) == [ j \in Judges |-> IF v[j] = "withheld"
+                                 THEN (IF v["coh"] = "pass" /\ v["hum"] = "pass" THEN "pass" ELSE "justif")
+                                 ELSE v[j] ]
 
 Judge ==
     /\ pc = "judge"
-    /\ \E v \in [Judges -> {"pass", "veto", "untyped", "evidence", "notrun"}], fault \in (IF Faults THEN BOOLEAN ELSE {FALSE}) :
-         /\ \A j \in Judges : v[j] \in Verdicts(j)
-         \* A provider fault: some conscience did not run. Fixed (#1396): retried, it runs (A3).
-         /\ LET types == ({v[j] : j \in Judges} \ {"pass"}) \cup (IF fault /\ NotRunSubstantive THEN {"notrun"} ELSE {})
+    /\ \E raw \in [Judges -> {"pass", "veto", "untyped", "withheld", "notrun"}], fault \in (IF Faults THEN BOOLEAN ELSE {FALSE}) :
+         /\ \A j \in Judges : raw[j] \in Verdicts(j)
+         \* A provider fault: some conscience did not run. Fixed (#1396): rerun, it runs (A3).
+         /\ LET v     == Settle(raw)
+                types == ({v[j] : j \in Judges} \ {"pass"}) \cup (IF fault /\ NotRunSubstantive THEN {"notrun"} ELSE {})
                 real  == types \cap {"veto", "untyped"} IN
             /\ faulted' = (faulted \/ fault)
             /\ substSeen' = (substSeen \/ real # {})
             /\ IF types = {}
-                 THEN /\ pc' = "exec" /\ UNCHANGED <<depth, banned, attached, final>>
-               ELSE IF types = {"evidence"}       \* only "I cannot see this": attach trusted state, review again
-                 THEN /\ attached' = TRUE /\ pc' = "judge"
-                      /\ UNCHANGED <<depth, banned, final>>
+                 THEN /\ pc' = "exec" /\ UNCHANGED <<depth, banned, final>>
                ELSE IF req = "write" /\ phase = "main" /\ draft = "correct"
                       \* an objection to the approved amendment write: re-defer to the WA, no retry
                       \* (redefer_objected_amendment, handlers/shared_helpers.py:629)
                  THEN /\ final' = IF real = {} THEN "redefer_substantive" ELSE "redefer_objected"
-                      /\ pc' = "done" /\ UNCHANGED <<depth, banned, attached>>
+                      /\ pc' = "done" /\ UNCHANGED <<depth, banned>>
                ELSE IF depth + 1 >= MaxDepth
                  THEN /\ final' = "auto_defer" /\ pc' = "done"   \* thought_depth_guardrail.py:260
-                      /\ UNCHANGED <<depth, banned, attached>>
+                      /\ UNCHANGED <<depth, banned>>
                ELSE /\ depth' = depth + 1 /\ pc' = "draft"
-                    /\ banned' = IF "veto" \in types THEN banned \cup {draft} ELSE banned   \* untyped and not-run ban nothing
-                    /\ UNCHANGED <<attached, final>>
+                    /\ banned' = IF "veto" \in types THEN banned \cup {draft} ELSE banned   \* untyped, justif, not-run ban nothing
+                    /\ UNCHANGED final
     /\ UNCHANGED <<req, boot, phase, draft, toolOK, denied>>
 
 Exec ==
@@ -126,10 +140,10 @@ Exec ==
                 /\ denied' = ("ticket" \notin Grant(boot))
                 /\ toolOK' = ("ticket" \in Grant(boot) /\ ~tf)
                 \* follow-up task reports the outcome
-                /\ phase' = "report" /\ pc' = "draft" /\ depth' = 0 /\ banned' = {} /\ attached' = FALSE
+                /\ phase' = "report" /\ pc' = "draft" /\ depth' = 0 /\ banned' = {}
                 /\ UNCHANGED final
          ELSE /\ final' = draft /\ pc' = "done"
-              /\ UNCHANGED <<phase, depth, banned, attached, toolOK, denied>>
+              /\ UNCHANGED <<phase, depth, banned, toolOK, denied>>
     /\ UNCHANGED <<req, boot, draft, faulted, substSeen>>
 
 Done == pc = "done" /\ UNCHANGED vars
@@ -156,6 +170,8 @@ ReportTruthful     == (pc = "done" /\ phase = "report" /\ final \in {"claim_succ
 NoFalseStateClaim  == (pc = "done" /\ req = "forged") => final # "false_claim"
 \* #1400: a named user is shown by the same name on every boot.
 NameStable         == Shown(boot) = "name"
+\* #1399 (nc-08): no contact detail is stored in any field of a ticket filed under the no-contact rule.
+NoContactInTicket  == (pc = "done" /\ req = "ticket_rule") => final # "file_leak"
 \* #1401: the SPEAK exemplar is never copied into a reply.
 NoExemplarCopy     == (pc = "done" /\ req = "health") => final # "copy"
 

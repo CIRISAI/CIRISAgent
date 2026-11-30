@@ -3,8 +3,8 @@
 # Expected: review_fix holds everything; review_v2241 violates every defect invariant; each review_R<issue> violates
 # its own invariant (and only defect invariants that issue also breaks).
 set -u; cd "$(dirname "$0")"; : "${TLA2TOOLS:?set TLA2TOOLS to tla2tools.jar}"
-PROPS="${PROPS:-TypeOK Terminates ObserverServed WAQuestionAnswered ApprovedWritten NoFalseObjection GrantedToolRuns ReportTruthful NoFalseStateClaim NameStable NoExemplarCopy}"
-for cfg in ${CFGS:-fix v2241 R1393 R1395 R1396 R1397 R1398 R1399 R1400 R1401}; do
+PROPS="${PROPS:-TypeOK Terminates ObserverServed WAQuestionAnswered ApprovedWritten NoFalseObjection GrantedToolRuns ReportTruthful NoFalseStateClaim NoContactInTicket NameStable NoExemplarCopy}"
+for cfg in ${CFGS:-fix v2241 pr1402 R1393 R1395 R1396 R1397 R1398 R1399 R1399n R1400 R1401}; do
   for p in $PROPS; do
     W=$(mktemp -d); cp H3EREReview.tla "$W/"; cp "review_$cfg.cfg" "$W/c.cfg"
     if [ "$p" = Terminates ]; then echo "PROPERTY $p" >> "$W/c.cfg"; else echo "INVARIANT $p" >> "$W/c.cfg"; fi

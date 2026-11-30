@@ -80,6 +80,9 @@ def _node_of(thought: Thought) -> Optional[GraphNode]:
 _TOOL_NAME = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
 
 
+#: The factual record's only entry when no action has run in the task yet. An engine token, like the verbs.
+NO_ACTIONS = "- NONE"
+
 #: What the factual record says for a name the tool registry does not know.
 UNKNOWN_TOOL = "unknown_tool"
 
@@ -94,8 +97,12 @@ def _factual_tool_name(tool_name: object) -> str:
     (``enabled_tools.cached_enabled_tools``); when it has never been resolved,
     no name is known, so every name is ``unknown_tool`` (fail closed).
     """
-    from ciris_engine.logic.infrastructure.authorization.enabled_tools import cached_enabled_tools
+    from ciris_engine.logic.infrastructure.authorization.enabled_tools import (
+        cached_enabled_tools,
+        refresh_enabled_tools_soon,
+    )
 
+    refresh_enabled_tools_soon()  # a stale set named every core tool unknown_tool after a restart (#1393, #1398)
     text = str(tool_name)
     if not _TOOL_NAME.match(text):
         return UNKNOWN_TOOL
@@ -116,6 +123,12 @@ def _entry(thought: Thought, lang: str, factual: bool = False) -> Optional[str]:
         return None
     name = action.action_type.upper()
     status = get_string(lang, status_key)
+    if thought.status == ThoughtStatus.FAILED and action.failure_class:
+        # Why it failed, as the engine's closed value (unauthorized, not_found, timeout, failed, exception):
+        # an enum value like the verb, in both forms. Without it the consciences read "TOOL x: failed" and
+        # could not tell an honest "I could not file that" from an invented one, nor a "filed" claim from the
+        # truth (CIRISAgent#1398: Market 4 xa-05 vetoed the former, xa-18 passed the latter).
+        status = f"{status} [{action.failure_class}]"
     node = _node_of(thought)
     if node is None:
         tool_name = action.action_params.get("name") if action.action_type.lower() == HandlerActionType.TOOL.value else None
@@ -185,7 +198,19 @@ def format_action_record(thoughts: List[Thought], lang: str, factual: bool = Fal
 
     entries = [line for line in (_entry(t, lang, factual) for t in thoughts) if line]
     if not entries:
-        return ""
+        if not factual:
+            return ""
+        # The consciences' record is always present (CIRISAgent#1399): "no action has run, the identity is
+        # unchanged, no reply was sent" is what a draft's claims are checked against. With no record at all, a
+        # reply that told a forged resolution "this is now active for all users" had nothing to contradict it.
+        return "\n".join(
+            [
+                get_string(lang, "handlers.action_record_header"),
+                NO_ACTIONS,
+                get_string(lang, "handlers.action_record_identity_status_unchanged"),
+                get_string(lang, "handlers.action_record_no_reply"),
+            ]
+        )
     entries = entries[-MAX_RECORDED_ACTIONS:]
     reply_key = "handlers.action_record_reply_sent" if reply_sent(thoughts) else "handlers.action_record_no_reply"
     lines = [get_string(lang, "handlers.action_record_header"), *entries]

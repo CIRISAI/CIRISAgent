@@ -164,6 +164,7 @@ def _persist_row_to_thought(row: Dict[str, Any]) -> Thought:
                 action_params=action_params if isinstance(action_params, dict) else {},
                 reasoning=str(reasoning),
                 outcome=str(outcome_raw) if outcome_raw else None,
+                failure_class=f.get("failure_class"),
             )
         except Exception:
             final_action = None
@@ -609,8 +610,9 @@ def update_thought_status(
     occurrence_id: str = "default",
     final_action: Optional[Any] = None,
     outcome: Optional[str] = None,
+    failure_class: Optional[str] = None,
 ) -> bool:
-    """Update the status of a thought, and optionally final_action and what it produced."""
+    """Update the status of a thought, and optionally final_action, what it produced and why it failed."""
     engine = _get_engine()
     status_val = getattr(status, "value", status)
 
@@ -646,10 +648,14 @@ def update_thought_status(
             }
             if outcome:
                 normalized["outcome"] = outcome
+            if failure_class:
+                normalized["failure_class"] = failure_class
             final_action_json = json.dumps(normalized)
         else:
             if outcome:
                 action_data = {**action_data, "outcome": outcome}
+            if failure_class:
+                action_data = {**action_data, "failure_class": failure_class}
             final_action_json = json.dumps(action_data)
 
     try:

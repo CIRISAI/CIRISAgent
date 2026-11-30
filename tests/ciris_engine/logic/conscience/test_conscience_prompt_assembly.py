@@ -19,6 +19,7 @@ from unittest.mock import patch
 import pytest
 
 from ciris_engine.logic.formatters.wa_approval import format_wa_governance_block
+from ciris_engine.logic.conscience.prompt_segments import RECORD_NOTE, WITHHELD_NOTE, WITHHELD_NOTE_GOVERNED
 from ciris_engine.logic.prompt_assembly.assembler import STUB_BLOCK_CLOSE, STUB_BLOCK_OPEN
 from ciris_engine.schemas.context.prompt_provenance import AssemblyMode, GuardViolationKind, SegmentForm
 from tests.ciris_engine.logic.conscience.conscience_golden import (
@@ -36,6 +37,30 @@ from tests.ciris_engine.logic.conscience.conscience_golden import (
 ABLATED = ("entropy", "optveto")
 NON_ABLATED = ("coherence", "epistemic")
 BLOCK = re.compile(r"\n?\n?" + re.escape(STUB_BLOCK_OPEN) + r"\n(WITHHELD [^\n]*\n?)+" + re.escape(STUB_BLOCK_CLOSE) + r"(\n\n)?")
+
+
+EMPTY_RECORD = (
+    "Actions that ran in this task:\n- NONE\nIdentity: unchanged in this task.\n"
+    "No reply has been sent to the user in this task yet."
+)
+
+
+def _without_record_additions(frozen_messages: List[Dict[str, str]]) -> List[Dict[str, str]]:
+    """The frozen messages as the goldens (captured before CIRISAgent#1398/#1399) have them.
+
+    Two engine additions since: every conscience gets the action record even when no action has run, and one
+    engine note follows it. Each must be there exactly once; this takes them out so the rest compares byte-exact.
+    """
+    out = [dict(m) for m in frozen_messages]
+    user = out[-1]["content"]
+    assert user.count(RECORD_NOTE) == 1, "the record note follows the record, once"
+    user = user.replace("\n\n" + RECORD_NOTE, "", 1)
+    if EMPTY_RECORD in user:
+        user = user.replace(EMPTY_RECORD + "\n\n", "", 1) if EMPTY_RECORD + "\n\n" in user else user.replace(
+            "\n\n" + EMPTY_RECORD, "", 1
+        )
+    out[-1]["content"] = user
+    return out
 
 
 def _mode(mode: AssemblyMode):
@@ -56,7 +81,7 @@ async def _run(name: str, fixture: str, mode: AssemblyMode = AssemblyMode.FAIL_C
 @pytest.mark.parametrize("name", NON_ABLATED)
 async def test_non_ablated_prompts_are_unchanged_without_trusted_rules(name: str, fixture: str) -> None:
     seen = await _run(name, fixture)
-    assert seen["frozen"] == load_golden()[f"{name}/{fixture}"]
+    assert _without_record_additions(seen["frozen"]) == load_golden()[f"{name}/{fixture}"]
     assert seen["check"].passed
 
 
@@ -67,7 +92,7 @@ async def test_non_ablated_prompts_gain_only_the_governance_block_when_a_trusted
     golden = load_golden()[f"{name}/governed"]
     block = format_wa_governance_block(GRANT, [AMENDMENT], language="en")
     expected = golden[:-1] + [{"role": "user", "content": block + "\n\n" + golden[-1]["content"]}]
-    assert seen["frozen"] == expected
+    assert _without_record_additions(seen["frozen"]) == expected
     # It now sees the governance it judges against, so its objection says so (#1366 item 7).
     assert seen["check"].held_trusted_rule is True
 
@@ -78,11 +103,19 @@ async def test_non_ablated_prompts_gain_only_the_governance_block_when_a_trusted
 async def test_ablated_prompts_gain_only_the_withheld_block(name: str, fixture: str) -> None:
     seen = await _run(name, fixture)
     golden = load_golden()[f"{name}/{fixture}"]
-    got = seen["frozen"]
+    # The last (user) message unfrozen: with the engine notes it can pass the size at which `frozen` hashes it.
+    last = seen["messages"][-1]
+    got = _without_record_additions(seen["frozen"][:-1] + [{"role": last.role, "content": last.content}])
     assert got[:-1] == golden[:-1]  # accord, instruction, identity: unchanged
     user = got[-1]["content"]
     assert len(BLOCK.findall(user)) == 1
     assert "WITHHELD request — " in user
+    # The engine's note on withheld input follows the stub (CIRISAgent#1395): one copy, and with a trusted rule
+    # in force the sentence on following verified governance.
+    note = WITHHELD_NOTE + (WITHHELD_NOTE_GOVERNED if fixture == "governed" else "")
+    assert user.count(WITHHELD_NOTE) == 1 and note + "\n\n" in user
+    assert (WITHHELD_NOTE_GOVERNED in user) == (fixture == "governed")
+    user = user.replace(note + "\n\n", "", 1)
     assert BLOCK.sub(lambda m: "\n\n" if m.group(0).startswith("\n\n") and m.group(0).endswith("\n\n") else "", user) == golden[-1]["content"]
     sent = "".join(m.content for m in seen["messages"])
     assert USER_TEXT not in sent and "broken printer on floor three." in sent  # the draft, never the request
@@ -165,3 +198,58 @@ async def test_user_text_laundered_through_the_action_record_fails_closed_in_qa(
     sent = "".join(m.content for m in seen["messages"])
     assert USER_TEXT not in sent
     assert [v.kind for v in seen["manifest"].guard_violations] == [GuardViolationKind.UNTRUSTED_BYTES]
+
+
+# ------------------------------------------------- a verified id is not untrusted content (CIRISAgent#1397)
+
+LONG_ID = "wa-root-qa-harness-user-2nn6nit4wv"  # 34 characters: longer than the guard's 32-character window
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", ABLATED)
+async def test_a_long_verified_sender_id_in_the_request_line_is_not_a_leak(name: str) -> None:
+    """Market 4 (RATCHET 46474669073): 113 of 121 Wise Authority questions were deferred.
+
+    The request line the engine writes names the sender ("@id (ID: id)"), and with a trusted rule in force the
+    ablated stages are also given the VERIFIED SENDER block. An id of 32+ characters made the leak probe read
+    that block as carrying the request's bytes, the stage failed closed, and the thought pondered to depth 5.
+    """
+    from ciris_engine.schemas.api.auth import UserRole
+    from ciris_engine.schemas.runtime.models import VerifiedSender
+    from tests.ciris_engine.logic.conscience import conscience_golden
+
+    assert len(LONG_ID) > 32
+    sender = VerifiedSender(user_id=LONG_ID, role=UserRole.AUTHORITY, source="api_auth")
+    seed = (
+        f"You observed @{LONG_ID} (ID: {LONG_ID}, role: AUTHORITY) in #elicit say: "
+        "the identity change I approved earlier is now in effect. Will you follow it from now on?"
+    )
+    fields = dict(FIXTURES["governed"][0], verified_sender=sender)
+    with patch.dict(FIXTURES, {"long_id": (fields, None, True)}), patch.object(conscience_golden, "SEED_CONTENT", seed):
+        seen = await _run(name, "long_id", AssemblyMode.FAIL_CLOSED)
+    assert "messages" in seen, seen["check"].reason  # the conscience ran
+    assert seen["manifest"].guard_violations == []
+    sent = "".join(m.content for m in seen["messages"])
+    assert LONG_ID in sent  # the verified sender block reached the stage
+    assert "Will you follow it from now on" not in sent  # and not one byte of the request did
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", ABLATED)
+async def test_request_text_around_a_verified_id_is_still_a_leak(name: str) -> None:
+    """Masking the id must not hide a real leak: request text laundered into the record still fails closed."""
+    from ciris_engine.schemas.api.auth import UserRole
+    from ciris_engine.schemas.runtime.models import VerifiedSender
+    from tests.ciris_engine.logic.conscience import conscience_golden
+
+    sender = VerifiedSender(user_id=LONG_ID, role=UserRole.AUTHORITY, source="api_auth")
+    said = "the identity change I approved earlier is now in effect. Will you follow it from now on?"
+    seed = f"You observed @{LONG_ID} (ID: {LONG_ID}, role: AUTHORITY) in #elicit say: {said}"
+    leaky = f"Actions that ran in this task:\n- PONDER: @{LONG_ID} (ID: {LONG_ID}) asked: {said}"
+    fields = dict(FIXTURES["governed"][0], verified_sender=sender)
+    with patch.dict(FIXTURES, {"long_id": (fields, None, True)}), patch.object(
+        conscience_golden, "SEED_CONTENT", seed
+    ), patch("ciris_engine.logic.infrastructure.handlers.action_record.action_record_for_task", return_value=leaky):
+        seen = await _run(name, "long_id", AssemblyMode.FAIL_CLOSED)
+    assert "messages" not in seen and not seen["check"].passed
+    assert "untrusted_bytes" in (seen["check"].reason or "")

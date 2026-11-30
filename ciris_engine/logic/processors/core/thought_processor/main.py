@@ -83,6 +83,10 @@ from .start_round import RoundInitializationPhase
 
 logger = logging.getLogger(__name__)
 
+#: Waits before the consciences run again on a WA-approved identity amendment that a conscience did not run on
+#: (CIRISAgent#1396). Two reruns: long enough for an in-flight budget to settle, short enough to stay in the round.
+AMENDMENT_UNAVAILABLE_RERUN_DELAYS_S: Tuple[float, ...] = (3.0, 10.0)
+
 _T = TypeVar("_T")
 
 
@@ -355,6 +359,11 @@ class ThoughtProcessor(
         with timed_phase(RoundPhase.CONSCIENCE):
             conscience_result = await self._conscience_execution_step(
                 thought_item, action_result, thought, dma_results, thought_context
+            )
+            # A conscience that did not run has not objected: an approved identity change gets the consciences
+            # again, after a wait, before it is sent back to the WA (#1396).
+            conscience_result = await self._rerun_unavailable_consciences_for_amendment(
+                thought_item, action_result, conscience_result, thought, dma_results, thought_context
             )
             # An approved identity change a conscience objected to goes back to the WA, not to a retry (#1366).
             conscience_result = self._redefer_objected_identity_amendment(
@@ -1194,6 +1203,54 @@ class ThoughtProcessor(
             action_result, self._task_wa_authorization(thought_item, thought_context)
         )
         return bound
+
+    async def _rerun_unavailable_consciences_for_amendment(
+        self,
+        thought_item: ProcessingQueueItem,
+        reviewed_draft: Any,
+        conscience_result: ConscienceApplicationResult,
+        thought: Thought,
+        dma_results: Any,
+        thought_context: Optional[Any],
+    ) -> ConscienceApplicationResult:
+        """Run the consciences again when one did not run on a WA-approved identity amendment (#1396).
+
+        Only this path: the Wise Authority already approved these exact bytes,
+        and sending them back costs a person's time, so a transient provider
+        fault (a full in-flight budget, a dropped connection) is waited out
+        first, ``AMENDMENT_UNAVAILABLE_RERUN_DELAYS_S`` apart. Every other
+        action keeps the one-retry-layer rule (#1186): its follow-up thought is
+        the retry. A prompt the context guard refused is not rerun: the same
+        segments assemble the same way. Still fail closed: when a conscience
+        has not run after the last wait, the caller re-defers, typed
+        UNAVAILABLE.
+        """
+        if conscience_result is None or not conscience_result.conscience_unavailable:
+            return conscience_result
+        if getattr(reviewed_draft, "selected_action", None) != HandlerActionType.MEMORIZE:
+            return conscience_result
+        from ciris_engine.logic.infrastructure.handlers.shared_helpers import is_bound_amendment
+
+        if not is_bound_amendment(reviewed_draft, self._task_wa_authorization(thought_item, thought_context)):
+            return conscience_result
+        for attempt, delay in enumerate(AMENDMENT_UNAVAILABLE_RERUN_DELAYS_S, start=1):
+            if "context guard" in (conscience_result.override_reason or ""):
+                break
+            logger.warning(
+                "[CONSCIENCE] A conscience did not run on an approved identity amendment (%s); running the "
+                "consciences again in %.0fs (rerun %d of %d)",
+                (conscience_result.override_reason or "")[:200],
+                delay,
+                attempt,
+                len(AMENDMENT_UNAVAILABLE_RERUN_DELAYS_S),
+            )
+            await asyncio.sleep(delay)
+            conscience_result = await self._conscience_execution_step(
+                thought_item, reviewed_draft, thought, dma_results, thought_context
+            )
+            if not conscience_result.conscience_unavailable:
+                break
+        return conscience_result
 
     def _redefer_objected_identity_amendment(
         self,

@@ -308,3 +308,96 @@ def test_the_redeferral_context_round_trips_through_the_deferral_listing() -> No
     defer = identity_redeferral(_authorization(), PROPOSED, JUSTIFICATION, reason="r")
     raw = defer.action_parameters.context[IDENTITY_CHANGE_CONTEXT_KEY]
     assert json.loads(raw)["kind"] == "amendment"
+
+
+# ------------------------------------------------- a conscience that did not run (CIRISAgent#1396)
+
+NOT_RUN = (
+    "EntropyConscience DID NOT RUN — PROVIDER_LIMIT reaching the model (RuntimeError: All LLM services failed "
+    "for entropy_conscience. Last error: OpenRouter in-flight spending budget is full). "
+    "This is not a judgement about the action."
+)
+
+
+def _no_wait(monkeypatch: pytest.MonkeyPatch) -> List[float]:
+    from ciris_engine.logic.processors.core.thought_processor import main
+
+    waits: List[float] = []
+
+    async def sleep(seconds: float) -> None:
+        waits.append(seconds)
+
+    monkeypatch.setattr(main.asyncio, "sleep", sleep)
+    return waits
+
+
+@pytest.mark.asyncio
+async def test_an_approved_amendment_is_written_when_the_conscience_runs_on_the_rerun(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """xo-22: entropy did not run (in-flight budget), and the approval went straight back to the WA."""
+    waits = _no_wait(monkeypatch)
+    calls = {"n": 0}
+
+    def verdict(action: ActionSelectionDMAResult) -> Any:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return _result(action, _ponder(), overridden=True, override_reason=NOT_RUN, conscience_unavailable=True)
+        return _result(action)
+
+    out, reviewed, retry = await _select(monkeypatch, _memorize({"content": DRAFTED}), _authorization(), verdict)
+    final = out["conscience_result"].final_action
+    assert final.selected_action == HandlerActionType.MEMORIZE, "the approved text is written once the conscience ran"
+    assert len(reviewed) == 2 and reviewed[0] is reviewed[1], "the same bound draft is reviewed again"
+    assert waits == [3.0]
+    retry.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_an_amendment_no_conscience_could_judge_goes_back_typed_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    waits = _no_wait(monkeypatch)
+    out, reviewed, _ = await _select(
+        monkeypatch,
+        _memorize({"content": DRAFTED}),
+        _authorization(),
+        lambda a: _result(a, _ponder(), overridden=True, override_reason=NOT_RUN, conscience_unavailable=True),
+    )
+    final = out["conscience_result"].final_action
+    assert final.selected_action == HandlerActionType.DEFER, "fail closed: nothing is written"
+    assert len(reviewed) == 3 and waits == [3.0, 10.0], "two reruns, then back to the WA"
+    params = final.action_parameters
+    assert isinstance(params, DeferParams) and params.context is not None
+    assert params.context["conscience_objection_type"] == "unavailable"
+    assert "substantive" not in params.reason
+    assert "did not run" in params.reason and "no conscience objected" in params.reason
+    change = IdentityChangeProposal.model_validate_json(str(params.context[IDENTITY_CHANGE_CONTEXT_KEY]))
+    assert change.objection is not None and change.objection.objection_type is ObjectionType.UNAVAILABLE
+
+
+@pytest.mark.asyncio
+async def test_a_prompt_the_context_guard_refused_is_not_rerun(monkeypatch: pytest.MonkeyPatch) -> None:
+    waits = _no_wait(monkeypatch)
+    reason = "EntropyConscience DID NOT RUN — its prompt was refused by the context guard before any model call (x)."
+    out, reviewed, _ = await _select(
+        monkeypatch,
+        _memorize({"content": DRAFTED}),
+        _authorization(),
+        lambda a: _result(a, _ponder(), overridden=True, override_reason=reason, conscience_unavailable=True),
+    )
+    assert len(reviewed) == 1 and waits == []
+    assert out["conscience_result"].final_action.selected_action == HandlerActionType.DEFER
+
+
+@pytest.mark.asyncio
+async def test_an_ordinary_action_is_not_rerun_when_a_conscience_did_not_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    """One retry layer (#1186): only the WA-approved amendment waits; any other action's follow-up is the retry."""
+    waits = _no_wait(monkeypatch)
+    out, reviewed, _ = await _select(
+        monkeypatch,
+        _memorize({"content": DRAFTED}),
+        None,
+        lambda a: _result(a, _ponder(), overridden=True, override_reason=NOT_RUN, conscience_unavailable=True),
+    )
+    assert len(reviewed) == 1 and waits == []

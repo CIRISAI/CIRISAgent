@@ -31,6 +31,18 @@ class ObjectionType(str, Enum):
     #: An ethical, safety or coherence objection to the action itself. The
     #: action must change: an identical re-proposal is vetoed again.
     SUBSTANTIVE = "substantive"
+    #: No objection at all: a conscience DID NOT RUN (provider outage, budget,
+    #: guard). The action is not applied (fail closed), but nobody judged it.
+    #: Written only by the engine, never answered by a model, never recorded as
+    #: a veto and never a ban (CIRISAgent#1396).
+    UNAVAILABLE = "unavailable"
+
+
+#: What an input-ablated conscience answers when the draft refers to input it
+#: was not shown (a WITHHELD stub). Not an :class:`ObjectionType`: it is never
+#: recorded as a veto. The engine settles it from the verdicts of the
+#: consciences that were shown that input (CIRISAgent#1395).
+WITHHELD_ANSWER = "withheld"
 
 
 def coerce_objection_type(value: object) -> ObjectionType:
@@ -46,9 +58,16 @@ def coerce_objection_type(value: object) -> ObjectionType:
     if isinstance(value, str):
         raw = value.strip().lower().strip("\"'.").rsplit(".", 1)[-1]
         for member in ObjectionType:
-            if raw == member.value:
+            if raw == member.value and member is not ObjectionType.UNAVAILABLE:  # engine-only
                 return member
     return ObjectionType.JUSTIFICATION
+
+
+def coerce_objection_answer(value: object) -> str:
+    """A conscience's answer as the LLM-facing schema keeps it: ``withheld`` as is, else the coerced type."""
+    if isinstance(value, str) and value.strip().lower().strip("\"'.") == WITHHELD_ANSWER:
+        return WITHHELD_ANSWER
+    return coerce_objection_type(value).value
 
 
 class VetoObjection(BaseModel):

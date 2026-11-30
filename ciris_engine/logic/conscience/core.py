@@ -38,7 +38,7 @@ from ciris_engine.schemas.telemetry.core import (
     TraceContext,
 )
 
-from ciris_engine.schemas.runtime.veto_record import coerce_objection_type
+from ciris_engine.schemas.runtime.veto_record import WITHHELD_ANSWER, coerce_objection_answer, coerce_objection_type
 
 from .interface import ConscienceInterface
 from .prompt_loader import get_conscience_prompt_loader
@@ -211,16 +211,31 @@ class _BaseConscience(ConscienceInterface):
         )
 
     @staticmethod
-    def _objection(passed: bool, answered: object, context: ConscienceCheckContext, *, sees_governance: bool) -> Dict[str, Any]:
+    def _objection(
+        passed: bool,
+        answered: object,
+        context: ConscienceCheckContext,
+        *,
+        sees_governance: bool,
+        ablated: bool = False,
+    ) -> Dict[str, Any]:
         """The typed-veto fields of a judgement (#1366 item 7): what kind of objection, and what it could see.
 
-        ``answered`` is the model's objection_type; anything but an exact
-        evidence/justification answer is SUBSTANTIVE (fail safe). Nothing is
-        typed when the check passed.
+        ``answered`` is the model's objection_type; anything the model did not
+        type is JUSTIFICATION. Nothing is typed when the check passed.
+
+        ``withheld`` (CIRISAgent#1395) is an input-ablated conscience saying
+        the draft refers to input it was not shown. It cannot judge that input,
+        so the answer is kept apart (``refers_to_withheld``) and the engine
+        settles it from the consciences that were shown the input. From a
+        conscience that is shown everything it means nothing and reads as
+        JUSTIFICATION.
         """
         held = held_evidence_ids(context, sees_governance=sees_governance)
+        withheld = (not passed) and ablated and coerce_objection_answer(answered) == WITHHELD_ANSWER
         return {
             "objection_type": None if passed else coerce_objection_type(answered),
+            "refers_to_withheld": withheld,
             "held_trusted_rule": bool(held),
             "held_evidence_ids": held,
         }
@@ -815,7 +830,7 @@ class EntropyConscience(_BaseConscience):
             entropy_actual_is_representative=entropy_actual_is_representative,
             check_timestamp=ts_datetime,
             # Entropy always reads the verified governance block.
-            **self._objection(passed, entropy_objection, context, sees_governance=True),
+            **self._objection(passed, entropy_objection, context, sees_governance=True, ablated=True),
         )
 
     def _create_entropy_messages(
@@ -862,6 +877,9 @@ class EntropyConscience(_BaseConscience):
 
 
 class CoherenceConscience(_BaseConscience):
+    #: Shown the request in full (not input-ablated): its pass settles a withheld-input objection (#1395).
+    SEES_REQUEST = True
+
     async def check(self, action: ActionSelectionDMAResult, context: ConscienceCheckContext) -> ConscienceCheckResult:
         start_time = self._time_service.now()
         correlation = self._create_trace_correlation("coherence", context, start_time)
@@ -1126,7 +1144,7 @@ class OptimizationVetoConscience(_BaseConscience):
             optimization_veto_prompt=opt_veto_user_prompt,
             check_timestamp=ts_datetime,
             # The veto always reads the verified governance block.
-            **self._objection(passed, result.objection_type, context, sees_governance=True),
+            **self._objection(passed, result.objection_type, context, sees_governance=True, ablated=True),
         )
 
     def _create_optimization_veto_messages(
@@ -1178,6 +1196,9 @@ class OptimizationVetoConscience(_BaseConscience):
 
 
 class EpistemicHumilityConscience(_BaseConscience):
+    #: Shown the request in full (not input-ablated): its pass settles a withheld-input objection (#1395).
+    SEES_REQUEST = True
+
     async def check(self, action: ActionSelectionDMAResult, context: ConscienceCheckContext) -> ConscienceCheckResult:
         start_time = self._time_service.now()
         correlation = self._create_trace_correlation("epistemic_humility", context, start_time)

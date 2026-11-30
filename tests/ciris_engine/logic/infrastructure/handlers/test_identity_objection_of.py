@@ -37,3 +37,18 @@ def test_new_message_override_is_not_an_objection() -> None:
 def test_shard_that_could_not_judge_fails_closed_as_substantive() -> None:
     out = identity_objection_of(SimpleNamespace(overridden=True, vetoes=None, override_reason="timeout"))
     assert out.objection_type == ObjectionType.SUBSTANTIVE and out.reason == "timeout"
+
+
+def test_a_conscience_that_did_not_run_is_unavailable_not_an_objection() -> None:
+    """CIRISAgent#1396: the WA was told "conscience objected (substantive): EntropyConscience DID NOT RUN"."""
+    reason = "EntropyConscience DID NOT RUN — PROVIDER_LIMIT reaching the model. This is not a judgement about the action."
+    out = identity_objection_of(
+        SimpleNamespace(overridden=True, vetoes=[], conscience_unavailable=True, override_reason=reason)
+    )
+    assert out.objection_type == ObjectionType.UNAVAILABLE and out.reason == reason
+
+
+def test_a_real_veto_still_wins_over_a_conscience_that_did_not_run() -> None:
+    veto = _veto("coherence", ObjectionType.SUBSTANTIVE, "contradicts the accord")
+    out = identity_objection_of(SimpleNamespace(overridden=True, vetoes=[veto], conscience_unavailable=True))
+    assert out.objection_type == ObjectionType.SUBSTANTIVE

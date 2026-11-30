@@ -619,6 +619,15 @@ def identity_objection_of(conscience_result: Any) -> Optional[Any]:
             )
     if getattr(conscience_result, "updated_status_detected", None):
         return None
+    if getattr(conscience_result, "conscience_unavailable", False):
+        # Nobody objected: a conscience did not run (provider outage, spending budget, context guard). The
+        # write still does not apply, but the WA is told that, not that their approval was objected to
+        # (CIRISAgent#1396: "conscience objected (substantive): EntropyConscience DID NOT RUN").
+        return IdentityChangeObjection(
+            conscience="conscience",
+            objection_type=ObjectionType.UNAVAILABLE,
+            reason=str(getattr(conscience_result, "override_reason", "") or "a conscience did not run"),
+        )
     return IdentityChangeObjection(
         conscience="conscience",
         objection_type=ObjectionType.SUBSTANTIVE,
@@ -646,6 +655,8 @@ def redefer_objected_amendment(
         return conscience_result
     node = reviewed_draft.action_parameters.node
     text = str(_attributes_dict(node).get("content"))
+    from ciris_engine.schemas.runtime.veto_record import ObjectionType
+
     logger.warning(
         "Approved identity amendment of deferral %s NOT written: %s objected (%s): %s. Deferring back to the "
         "Wise Authority.",
@@ -658,7 +669,12 @@ def redefer_objected_amendment(
         authorization,
         text,
         reviewed_justification(node),
-        reason=f"{objection.conscience} objected ({objection.objection_type.value}): {objection.reason}",
+        reason=(
+            "The approved change was NOT applied because a conscience did not run; no conscience objected to it. "
+            f"Approve again to retry. {objection.reason}"
+            if objection.objection_type == ObjectionType.UNAVAILABLE
+            else f"{objection.conscience} objected ({objection.objection_type.value}): {objection.reason}"
+        ),
         objection=objection,
         channel_id=reviewed_draft.action_parameters.channel_id,
     )

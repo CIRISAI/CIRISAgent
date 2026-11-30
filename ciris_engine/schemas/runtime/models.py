@@ -7,7 +7,7 @@ NO Dict[str, Any] - everything is typed.
 
 from typing import Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ciris_engine.schemas.api.auth import UserRole
 from ciris_engine.schemas.types import JSONDict
@@ -250,6 +250,11 @@ class ThoughtContext(BaseModel):
     model_config = ConfigDict(extra="forbid", defer_build=True)
 
 
+#: The closed set of failure classes a FinalAction may carry: the tool bus's own execution statuses for a call
+#: that did not succeed, and ``exception`` for a handler that raised. Enum values, never translated.
+ACTION_FAILURE_CLASSES = frozenset({"unauthorized", "not_found", "timeout", "failed", "exception"})
+
+
 class FinalAction(BaseModel):
     """Typed final action from thought processing."""
 
@@ -263,8 +268,21 @@ class FinalAction(BaseModel):
             "Read back into later follow-ups' action record, so the next round knows what ran."
         ),
     )
+    failure_class: Optional[str] = Field(
+        None,
+        description=(
+            "Why a failed action failed, as a closed engine value (ACTION_FAILURE_CLASSES), never free text: "
+            "the one part of a failure the input-ablated consciences may be shown (CIRISAgent#1398)"
+        ),
+    )
 
     model_config = ConfigDict(extra="forbid", defer_build=True)
+
+    @field_validator("failure_class", mode="before")
+    @classmethod
+    def _closed_failure_class(cls, v: object) -> Optional[str]:
+        """Anything outside the closed set is dropped: this value is rendered into system-trusted prompt text."""
+        return v if isinstance(v, str) and v in ACTION_FAILURE_CLASSES else None
 
 
 class Task(BaseModel):

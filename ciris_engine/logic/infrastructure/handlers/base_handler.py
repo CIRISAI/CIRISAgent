@@ -169,6 +169,7 @@ class BaseActionHandler(ABC):
         action_result: Optional[Any] = None,
         status: Optional["ThoughtStatus"] = None,
         outcome: Optional[str] = None,
+        failure_class: Optional[str] = None,
     ) -> Optional[str]:
         """
         Centralized method to complete a thought and create a follow-up.
@@ -196,6 +197,9 @@ class BaseActionHandler(ABC):
         # first paragraph, which is its statement of what happened.
         outcome = outcome or _outcome_from_followup(follow_up_content)
         status_kwargs: Dict[str, Any] = {"outcome": outcome} if outcome else {}
+        if failure_class:
+            # Why it failed, as a closed engine value: the action record shows it to the consciences (#1398).
+            status_kwargs["failure_class"] = failure_class
         success = persistence.update_thought_status(
             thought_id=thought.thought_id,
             status=final_status,

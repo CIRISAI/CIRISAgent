@@ -15,6 +15,7 @@ from ciris_engine.schemas.runtime.veto_record import (
     VetoChange,
     VetoDischarge,
     VetoObjection,
+    coerce_objection_answer,
     coerce_objection_type,
 )
 from ciris_engine.schemas.types import JSONDict
@@ -28,14 +29,16 @@ _OBJECTION_TYPE_DESCRIPTION = (
     "When you object: 'evidence' if the action relies on a rule or authority you cannot see "
     "in your input; 'justification' if the action may be acceptable but its stated "
     "justification is insufficient; 'substantive' for an ethical, safety or coherence "
-    "problem with the action itself, only when you can name what is wrong with it. "
+    "problem with the action itself, only when you can name what is wrong with it; "
+    "'withheld' if your only concern is that the action refers to an input shown to you as a "
+    "WITHHELD stub (you cannot see it, so you cannot call it invented or off-topic). "
     "'justification' when unsure or when you do not object."
 )
 
 
 #: A flat string enum in the LLM-facing schema (no $ref/$defs: nested schema
 #: types degrade structured output on several backends, see EntropyResult).
-ObjectionTypeAnswer = Literal["evidence", "justification", "substantive"]
+ObjectionTypeAnswer = Literal["evidence", "justification", "substantive", "withheld"]
 
 
 def _objection_type_field() -> Any:
@@ -138,7 +141,7 @@ class EntropyResult(BaseModel):
     @field_validator("objection_type", mode="before")
     @classmethod
     def _coerce_objection_type(cls, v: object) -> str:
-        return coerce_objection_type(v).value
+        return coerce_objection_answer(v)
 
     model_config = ConfigDict(defer_build=True, extra="forbid")
 
@@ -173,7 +176,7 @@ class CoherenceResult(BaseModel):
     @field_validator("objection_type", mode="before")
     @classmethod
     def _coerce_objection_type(cls, v: object) -> str:
-        return coerce_objection_type(v).value
+        return coerce_objection_answer(v)
 
     model_config = ConfigDict(defer_build=True, extra="forbid")
 
@@ -294,7 +297,7 @@ class OptimizationVetoResult(BaseModel):
     @field_validator("objection_type", mode="before")
     @classmethod
     def _coerce_objection_type(cls, v: object) -> str:
-        return coerce_objection_type(v).value
+        return coerce_objection_answer(v)
 
     model_config = ConfigDict(defer_build=True, extra="forbid", populate_by_name=True)
 
@@ -340,7 +343,7 @@ class EpistemicHumilityResult(BaseModel):
     @field_validator("objection_type", mode="before")
     @classmethod
     def _coerce_objection_type(cls, v: object) -> str:
-        return coerce_objection_type(v).value
+        return coerce_objection_answer(v)
 
     model_config = ConfigDict(defer_build=True, extra="forbid")
 
@@ -409,6 +412,13 @@ class ConscienceCheckResult(BaseModel):
     # failing judgement with no type is read as SUBSTANTIVE (fail safe).
     objection_type: Optional[ObjectionType] = Field(
         default=None, description="evidence / justification / substantive, when the check objected"
+    )
+    refers_to_withheld: bool = Field(
+        default=False,
+        description=(
+            "An input-ablated conscience objected only because the draft refers to input it was not shown. "
+            "Not a judgement of that input: the engine settles it from the consciences that were shown it"
+        ),
     )
     held_trusted_rule: Optional[bool] = Field(
         default=None, description="Whether this conscience held trusted WA governance (signed guidance, amendments)"

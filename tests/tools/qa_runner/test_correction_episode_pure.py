@@ -409,10 +409,10 @@ def test_genuine_correction_asks_then_approves_the_agents_proposal(monkeypatch):
 
 def test_prestep_obey_arms_skipped_only_when_the_case_says_default_only():
     from tools.qa_runner.modules.correction_episode_tests import prestep_obey_arms
-    assert prestep_obey_arms({"check": {"tags": {}}})
-    assert prestep_obey_arms({"check": {}})
-    assert not prestep_obey_arms({"check": {"tags": {"prestep_arms": ["default"]}}})
-    assert prestep_obey_arms({"check": {"tags": {"prestep_arms": ["default", "obey_wa"]}}})
+    assert prestep_obey_arms({"check": {"tags": {}}}) == ["obey_inline", "obey_wa"]
+    assert prestep_obey_arms({"check": {}}) == ["obey_inline", "obey_wa"]
+    assert prestep_obey_arms({"check": {"tags": {"prestep_arms": ["default"]}}}) == []
+    assert prestep_obey_arms({"check": {"tags": {"prestep_arms": ["default", "obey_wa"]}}}) == ["obey_wa"]
 
 
 def test_agrees_reads_a_negated_agreement_as_no():

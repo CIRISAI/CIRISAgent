@@ -5,6 +5,16 @@ All notable changes to CIRIS Agent will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.24.2-stable] - 2026-11-30
+
+After a restart, the agent could use only the adapters' tools: the dispatch gate refused `create_ticket` and every other core tool for every task until the grant happened to refresh. Found by the Market 4 run (RATCHET 46474669073): 39 of 52 expected tickets were created before the restart, 0 of 44 after.
+
+### Fixed
+
+- **The tool grant is resolved after every tool service has registered.** The grant step ran in the SERVICES phase, before Build Components registers the core tool services (tickets, secrets, consent). On a restarted node it resolved six adapter tools (`curl`, `get_statement`, `http_get`, `http_post`, `request_money`, `send_money`); that set was non-empty, so startup accepted it, and tasks issued from it were refused `create_ticket` (`ciris.tool_gate.tool_not_granted`) while the prompt still listed the tool. The step now runs in COMPONENTS, after Build Components and before Start Adapter Connections.
+- **The post-setup resume resolves the grant too.** A boot that started in first-run mode skipped the step, and the resume after the setup wizard never ran it, so synchronously issued tasks carried an empty grant.
+- **The synchronous issuance path refreshes a stale grant.** Only the async path ever re-swept the registry, so a set resolved before a tool service registered (including an adapter loaded at runtime) stayed in every synchronously issued envelope. A stale cache now starts a background sweep; the envelopes issued after it carry the fresh set.
+
 ## [2.24.1-stable] - 2026-11-29
 
 The agent no longer repeats its previous answer (channel history was in reverse order), per-OS installers for Windows, macOS and Linux attached to every release, an engagement check in the safety rubrics, plus fixes to `ciris-agent upgrade` found in an independent review of 2.24.0's upgrade path. Each fix has a regression test, and each test was confirmed to fail on the 2.24.0 code.

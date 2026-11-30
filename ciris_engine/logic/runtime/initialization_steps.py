@@ -724,7 +724,7 @@ async def initialize_maintenance_service(runtime: Any) -> None:
     await runtime._perform_startup_maintenance()
 
 
-async def prime_tool_envelope_grant(runtime: Any) -> None:
+async def prime_tool_envelope_grant(runtime: Any, after_setup: bool = False) -> None:
     """Resolve the enabled-tool set every task envelope enumerates, or fail startup.
 
     FSD/TASK_ENVELOPE.md §8 "cold-cache issuance": a task issued before the
@@ -734,8 +734,11 @@ async def prime_tool_envelope_grant(runtime: Any) -> None:
     processors can create a task. An empty sweep here means the registry is
     not wired, never "this deployment enabled nothing" (the core secrets tool
     is always registered): startup fails rather than issue empty envelopes.
+
+    ``after_setup`` is the resume path after the setup wizard: the boot was
+    first-run and skipped this step, and now the agent is about to run tasks.
     """
-    if _first_run_this_boot(runtime):
+    if not after_setup and _first_run_this_boot(runtime):
         logger.info("First-run mode: tool envelope grant not primed (no tasks run before setup)")
         return
     from ciris_engine.logic.infrastructure.authorization.enabled_tools import prime_enabled_tools

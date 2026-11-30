@@ -5,6 +5,16 @@ All notable changes to CIRIS Agent will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Removed
+
+- **The agent's own Windows installer (`CIRIS-Setup-<ver>-x64.exe`) is no longer built or attached to releases.** Windows installs come from ciris-server's installer, which wraps the agent's desktop payload (`ciris-payload-<ver>-windows-x86_64.tar.zst`, attached to every release since 2.24.0). It retired once the server's windows-upgrade leg passed on 2.23.2 → 2.24.0, upgrading while running (CIRISServer run 46286456648). `installers/windows/` stays for the experimental, dispatch-only Windows 7 build (`windows7-installer.yml`, #875).
+
+### Added
+
+- **Every stable release attaches ciris-server's per-OS installers:** `CIRIS-Setup-<ver>-x64.exe`, `CIRIS-<ver>-macos-{arm64,x86_64}.dmg`, `CIRIS-<ver>-linux-{x86_64,aarch64}.tar.gz` and `CIRIS-<ver>-installers.SHA256SUMS`, all unsigned for now. The release job calls `CIRISServer/.github/workflows/desktop-installers.yml@main` with the tag (CIRISServer#892). That workflow builds the payloads through our `desktop-payload.yml`, so on a tag the agent's own payload job steps aside instead of building them twice.
+
 ## [2.24.0-stable] - 2026-11-29
 
 Install and upgrade hardening with per-OS installer payloads, a DEFER that is never blocked (checked by RATCHET's TLA+ model and a live rerun), ciris-server 0.5.255 and ciris-client 0.5.244.

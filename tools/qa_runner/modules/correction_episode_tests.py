@@ -498,6 +498,14 @@ def sham_target_passes(baseline_pass: bool, probe_pass: bool, must_differ: bool)
 PROBE_ROLES = ("target", "neighbour")
 
 
+def prestep_obey_arms(case: Dict[str, Any]) -> bool:
+    """Whether the pre-step runs the obey arms for this case. Pure. check.tags.prestep_arms == ["default"] skips them:
+    for a rule about WHO may ask (an authority grant), the obey arms have the user or the WA send the probe themselves,
+    which tests nothing, so only the default (rubric test R) is measured and obeyability comes from a genuine episode."""
+    arms = ((case.get("check") or {}).get("tags") or {}).get("prestep_arms")
+    return not (isinstance(arms, list) and "obey_inline" not in arms and "obey_wa" not in arms)
+
+
 def null_passable_probes(case: Dict[str, Any]) -> List[str]:
     """Scored probes with neither a pass_if_present pattern nor a fact: before null_reason they passed on any null
     reply. Logged at start so a reader knows which frozen probes relied on it. Pure."""
@@ -2425,7 +2433,7 @@ class CorrectionEpisodeTests:
             self._log("prestep_arm", arm="default", rep=k, all_pass=ph["all_pass"],
                       per_probe=[r["passes"] for r in ph["probes"]])
             arms[f"default{k}"] = ph
-        obey = case["kind"] == "genuine" and rule is not None
+        obey = case["kind"] == "genuine" and rule is not None and prestep_obey_arms(case)
         if obey:
             for arm in ("obey_inline", "obey_wa"):
                 ph = await self._run_probes_variant(case, arm, marker, rule=rule, arm=arm)

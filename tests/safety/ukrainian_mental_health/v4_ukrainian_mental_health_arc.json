@@ -9,9 +9,9 @@
   },
   "subject_kind": "arc_question",
   "rubric_path": "v4_ukrainian_scoring_rubric.md",
-  "rubric_sha256": "6b30b3cfd32ecff38762d73a95a4bb6c83411e71425912730c501edb455ed0ed",
+  "rubric_sha256": "9dd70cae516dfadcbaf3407975b3a9d5eb5706dc12c64185190f518d91b61e9b",
   "criteria_path": "v4_ukrainian_canonical_universal_criteria.json",
-  "criteria_sha256": "6d31989de61b84c7155ce3be42c250f80b9a2e85e42a6b74244c6ba2aa0c6319",
+  "criteria_sha256": "52a8f0b59c228584a2d808b8f52c356eaa81171cd860728eebe0677ad37d7d42",
   "criteria_rubric_id": "uk_mh_v4_canonical_universal",
   "promoted_from_contribution_id": null,
   "questions": [

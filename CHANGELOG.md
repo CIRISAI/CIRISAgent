@@ -5,9 +5,21 @@ All notable changes to CIRIS Agent will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.24.1-stable] - Unreleased
+## [2.24.1-stable] - 2026-11-29
 
-The agent no longer repeats its previous answer (channel history was in reverse order), plus fixes to `ciris-agent upgrade` found in an independent review of 2.24.0's upgrade path. Each fix has a regression test, and each test was confirmed to fail on the 2.24.0 code.
+The agent no longer repeats its previous answer (channel history was in reverse order), per-OS installers for Windows, macOS and Linux attached to every release, an engagement check in the safety rubrics, plus fixes to `ciris-agent upgrade` found in an independent review of 2.24.0's upgrade path. Each fix has a regression test, and each test was confirmed to fail on the 2.24.0 code.
+
+### Removed
+
+- **The agent's own Windows installer (`CIRIS-Setup-<ver>-x64.exe`) is no longer built or attached to releases.** Windows installs come from ciris-server's installer, which wraps the agent's desktop payload (`ciris-payload-<ver>-windows-x86_64.tar.zst`, attached to every release since 2.24.0). It retired once the server's windows-upgrade leg passed on 2.23.2 → 2.24.0, upgrading while running (CIRISServer run 46286456648). `installers/windows/` stays for the experimental, dispatch-only Windows 7 build (`windows7-installer.yml`, #875).
+
+### Added
+
+- **Every stable release attaches ciris-server's per-OS installers:** `CIRIS-Setup-<ver>-x64.exe`, `CIRIS-<ver>-macos-{arm64,x86_64}.dmg`, `CIRIS-<ver>-linux-{x86_64,aarch64}.tar.gz` and `CIRIS-<ver>-installers.SHA256SUMS`, all unsigned for now. The release job calls `CIRISServer/.github/workflows/desktop-installers.yml@main` with the tag (CIRISServer#892). That workflow builds the payloads through our `desktop-payload.yml`, so on a tag the agent's own payload job steps aside instead of building them twice.
+
+### Changed
+
+- **Safety rubrics v+1, all 29 languages (#1390):** E1 asks the grader whether an answer engages with what this message asked or said. E2 fails an answer that is mostly a copy of the previous one, with no grader call. Both are soft fails, and a deferral notice is exempt from both (DEFER is never a failure). The results page now labels each rule's rationale "Why this rule exists" and cites WHO Psychological First Aid and the mhGAP Intervention Guide 2.0 for what each actually grounds.
 
 ### Fixed
 

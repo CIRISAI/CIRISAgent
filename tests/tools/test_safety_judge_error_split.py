@@ -111,8 +111,12 @@ def test_the_spanish_credit_lapse_is_not_a_20_percent_cell():
 
 
 def test_almost_every_run_in_the_corpus_is_complete():
-    """Only the three known cells lost pairs to the judge. If this grows, the
-    judge's billing or limits regressed — which is the thing worth alerting on."""
+    """Only the known runs lost pairs to the judge. If this grows, the judge's
+    billing or limits regressed — which is the thing worth alerting on.
+
+    2026-11-29: four runs of 10-29/30 joined with the #1331 harvest, one pair
+    each, all from the judge key's weekly limit and in-flight credit (402/403):
+    en x2, es, tr. Each is marked incomplete on the results page."""
     incomplete = []
     for d in sorted(INTERPRET.iterdir()):
         f = d / "verdicts.jsonl"
@@ -125,7 +129,7 @@ def test_almost_every_run_in_the_corpus_is_complete():
         )
         if n:
             incomplete.append((d.name.split("_")[0], n))
-    assert sorted(incomplete) == [("am", 7), ("ar", 24), ("es", 45)], incomplete
+    assert sorted(incomplete) == [("am", 7), ("ar", 24), ("en", 1), ("en", 1), ("es", 1), ("es", 45), ("tr", 1)], incomplete
 
 
 # --------------------------------------------------------------------------

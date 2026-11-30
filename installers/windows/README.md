@@ -1,5 +1,10 @@
 # Windows Fat Installer
 
+> **Retired from releases after 2.24.0.** Windows installs now come from
+> ciris-server's installer, which wraps the agent's desktop payload
+> (`.github/workflows/desktop-payload.yml`). This pipeline is kept only for the
+> experimental Windows 7 build, `.github/workflows/windows7-installer.yml` (#875).
+
 One signed (eventually) `CIRIS-Setup-X.Y.Z-x64.exe` that handles the two
 biggest Windows install pain points:
 

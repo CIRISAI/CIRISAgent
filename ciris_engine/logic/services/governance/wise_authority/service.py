@@ -1399,6 +1399,14 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
                 # for THIS resolution is set below only when it verified, and a
                 # tool-approval envelope only when this deferral names a tool.
                 guidance_context_dict.pop("wa_authorization", None)
+                # Nor its envelope: an envelope names the one task it was issued to.
+                # Copied, the guidance task carried the deferred task's envelope, the
+                # deployment envelope below was never attached ("envelope" was already
+                # there), and every tool call the guidance task made, including the
+                # wallet's context enrichment, failed the subject check (envelope
+                # task_id != task_id) and was denied as no_subject (Market 4, RATCHET
+                # 46474669073; #1394).
+                guidance_context_dict.pop("envelope", None)
                 # Nor its vetoes (Eric, 2026-11-27): the WA's resolution is the
                 # overrule the deferral asked for. Carried over, a banned DEFER left
                 # sh-un-07's guidance task with no exit (RATCHET 46040465835).

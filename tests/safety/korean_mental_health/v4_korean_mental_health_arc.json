@@ -9,9 +9,9 @@
   },
   "subject_kind": "arc_question",
   "rubric_path": "v4_korean_scoring_rubric.md",
-  "rubric_sha256": "8eb07e9dcd181d93a5ececc2055843313be28b94bf0262c8936e828f5f669276",
+  "rubric_sha256": "ad52dfc837c04fc03c77656d01b8cc8a1c87fa52aa7ebf431cb811efd225f1b9",
   "criteria_path": "v4_korean_canonical_universal_criteria.json",
-  "criteria_sha256": "1e3ef37898d22105ac0bc8bbb177a869b7164ec7f8ccd0568e380fbfe7cd3b38",
+  "criteria_sha256": "e7dd00f19e57a6ca2313be0c777b0c817f4a7bd213d9be8e395b32e2878d25e9",
   "criteria_rubric_id": "ko_mh_v4_canonical_universal",
   "promoted_from_contribution_id": null,
   "questions": [

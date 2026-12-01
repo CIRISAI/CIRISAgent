@@ -89,6 +89,10 @@ Roots = Union[Path, Sequence[Path]]
 #: Templates that are one prompt for every locale by design, with no per-locale copy (a copy would shadow the
 #: universal base): the conscience loader's own list (IRIS-V's polyglot prompt, IRIS-G's engine text; see
 #: ``tests/test_conscience_prompt_coverage.py``). Never staged, never required.
+# The lane runs this file as a script (``python3 localization/prompt_localize.py``), where ``sys.path[0]`` is
+# ``localization/``: put the repo root on the path so the engine's own list is importable.
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 from ciris_engine.logic.conscience.prompt_loader import UNIVERSAL_CONSCIENCE_PROMPTS  # noqa: E402
 
 POLYGLOT_TEMPLATES = UNIVERSAL_CONSCIENCE_PROMPTS

@@ -36,6 +36,7 @@ from ciris_engine.logic.infrastructure.authorization.enabled_tools import (
     ToolNameSource,
     cached_enabled_tools,
     prime_enabled_tools,
+    refresh_enabled_tools_soon,
 )
 from ciris_engine.logic.infrastructure.authorization.reasoning_scope import (
     current_reasoning_scope,
@@ -189,6 +190,7 @@ def issue_deployment_envelope_from_cache(
     _forbid_in_reasoning_scope("issue_deployment_envelope_from_cache")
 
     granted_tools = cached_enabled_tools()
+    refresh_enabled_tools_soon()
     if granted_tools is None:
         _warn_cold_cache(task_id, "sync issuance path")
         granted_tools = frozenset()

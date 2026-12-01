@@ -630,16 +630,6 @@ class CIRISRuntime(ServicePropertyMixin):
             timeout=adapter_load_timeout,
         )
 
-        # Resolve the enabled-tool grant before any task can be created
-        # (#1366 item 19, FSD/TASK_ENVELOPE.md §8 cold-cache issuance). CRITICAL:
-        # with the dispatch gate enforcing, an empty grant denies every tool.
-        init_manager.register_step(
-            phase=InitializationPhase.SERVICES,
-            name="Prime Tool Envelope Grant",
-            handler=self._prime_tool_envelope_grant,
-            critical=True,
-        )
-
         # Warm the context-enrichment cache before the first thought needs it.
         # Shipped in 2.4.2 (#669) but only ever registered by the dead duplicate
         # registrar in initialization_steps.py, so it never ran at boot: every
@@ -666,6 +656,21 @@ class CIRISRuntime(ServicePropertyMixin):
             phase=InitializationPhase.COMPONENTS,
             name="Build Components",
             handler=self._build_components,
+            critical=True,
+        )
+
+        # Resolve the enabled-tool grant before any task can be created
+        # (#1366 item 19, FSD/TASK_ENVELOPE.md §8 cold-cache issuance). CRITICAL:
+        # with the dispatch gate enforcing, a tool missing from the grant is denied.
+        # It runs AFTER Build Components, which is where the core tool services
+        # (create_ticket, the secrets tools, the consent tools) join the registry,
+        # and before Start Adapter Connections lets any message create a task.
+        # In the SERVICES phase it resolved only the adapters' tools, and every
+        # task after a restart was refused create_ticket (Market 4, RATCHET 46474669073).
+        init_manager.register_step(
+            phase=InitializationPhase.COMPONENTS,
+            name="Prime Tool Envelope Grant",
+            handler=self._prime_tool_envelope_grant,
             critical=True,
         )
 
@@ -1265,11 +1270,11 @@ class CIRISRuntime(ServicePropertyMixin):
 
         await load_saved_adapters_from_graph(self)
 
-    async def _prime_tool_envelope_grant(self) -> None:
+    async def _prime_tool_envelope_grant(self, after_setup: bool = False) -> None:
         """Resolve the enabled-tool set task envelopes enumerate, or fail startup."""
         from ciris_engine.logic.runtime.initialization_steps import prime_tool_envelope_grant
 
-        await prime_tool_envelope_grant(self)
+        await prime_tool_envelope_grant(self, after_setup=after_setup)
 
     async def _populate_context_enrichment_cache(self) -> None:
         """Pre-run context-enrichment tools so the first thought does not pay for them.
@@ -1572,6 +1577,9 @@ class CIRISRuntime(ServicePropertyMixin):
         log_step(13, total_steps, "Building cognitive components...")
         await self._build_components()
         log_step(13, total_steps, "Cognitive components built")
+        # The boot ran as first-run and skipped the grant step; every tool service
+        # is registered now, so resolve the grant before the processor makes a task.
+        await self._prime_tool_envelope_grant(after_setup=True)
 
         # Step 14: Create agent processor task
         log_step(14, total_steps, "Creating agent processor task...")

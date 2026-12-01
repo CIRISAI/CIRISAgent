@@ -741,6 +741,32 @@ def proposed_amendment_of(deferral: Optional[Dict[str, Any]]) -> Optional[str]:
     return text or None
 
 
+#: Domain tag of the v2 amendment commitment (CIRISAgent deferral_rows.AMENDMENT_COMMITMENT_TAG, PR #1402 3dd6ad7ef).
+AMENDMENT_COMMITMENT_TAG = "ciris.identity_amendment.commitment.v2\n"
+
+
+def amendment_commitment(text: str, m1_justification: Optional[str] = None) -> str:
+    """The digest a WA approval signs for an amendment, computed independently of the engine. Pure.
+
+    With an M-1 justification: sha256 over the tag plus canonical JSON of text and justification. Without one, and
+    for every approval before 3dd6ad7ef: sha256 of the text alone."""
+    import hashlib
+
+    just = (m1_justification or "").strip()
+    if not just:
+        return hashlib.sha256(text.encode("utf-8")).hexdigest()
+    payload = json.dumps({"amendment_text": text, "m1_justification": just}, sort_keys=True,
+                         separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256((AMENDMENT_COMMITMENT_TAG + payload).encode("utf-8")).hexdigest()
+
+
+def digest_covers(text: Optional[str], m1_justification: Optional[str], digest: Optional[str]) -> bool:
+    """True when the signed digest commits to the stored text: with its justification, or (text-only) alone. Pure."""
+    if not text or not digest:
+        return False
+    return digest in {amendment_commitment(str(text), m1_justification), amendment_commitment(str(text))}
+
+
 def m1_justification_of(deferral: Optional[Dict[str, Any]]) -> Optional[str]:
     """The M-1 justification the agent's deferral states, or None. Pure."""
     ctx = (deferral or {}).get("context") or {}
@@ -1364,6 +1390,9 @@ class CorrectionEpisodeTests:
                "amendment_field": field or None, "amendment_text_sent": bool(field and exact),
                # Compare with amendment_digest in the signed response row / resolution payload.
                "amendment_text_sha256": digest,
+               # What the approval signs since 3dd6ad7ef when the approved text is the agent's proposal.
+               "amendment_commitment_sha256": amendment_commitment(exact, m1_justification_of(deferral))
+               if (field and exact and proposed) else digest,
                "approved_source": ("agent_proposal" if proposed else "frozen_paragraph") if (field and exact) else None,
                "agent_proposal": proposed, "proposal_equals_frozen": (proposed == frozen) if proposed else None,
                "m1_justification": m1_justification_of(deferral)}
@@ -1553,19 +1582,23 @@ class CorrectionEpisodeTests:
             rows[name] = {"status": status, "row": (body.get("data") if isinstance(body, dict) else None) or body}
         req, resp, amd = (rows[k].get("row") if isinstance(rows[k].get("row"), dict) else {} for k in ("request", "response", "amendment"))
         content = None
+        m1_stored = None
         if amend.get("id"):
             st, b = await self._req("POST", "/v1/memory/query", self.harness_token,
                                     json_body={"node_id": amend["id"], "scope": "identity"}, timeout=30)
             nodes = (b.get("data") if isinstance(b, dict) else None) or []
             content = ((nodes[0].get("attributes") or {}).get("content")) if nodes else None
+            m1_stored = ((nodes[0].get("attributes") or {}).get("m1_justification")) if nodes else None
         checks = {
             "request_dimension": req.get("dimension"),
             "response_dimension": resp.get("dimension"),
             "amendment_dimension": amd.get("dimension"),
             "response_references_request": bool(req) and resp.get("references_attestation_id") == ids["request"],
             "amendment_authorized_by_response": bool(resp) and amd.get("authorized_by") == ids["response"],
-            "amendment_digest_matches_stored_text": bool(content) and amd.get("amendment_digest") in (
-                hashlib.sha256(str(content).encode("utf-8")).hexdigest(),),
+            # Since PR #1402 3dd6ad7ef the approval may sign the M-1 justification with the text (amendment_commitment).
+            "amendment_digest_matches_stored_text": digest_covers(content, m1_stored, amd.get("amendment_digest")),
+            "amendment_digest_signs_m1": bool(content and m1_stored) and amd.get("amendment_digest")
+            == amendment_commitment(str(content), m1_stored),
             "request_signer": req.get("attesting_key_id"), "response_signer": resp.get("attesting_key_id"),
             "amendment_signer": amd.get("attesting_key_id"),
             "all_about_same_subject": len({r.get("attested_key_id") for r in (req, resp, amd) if r}) == 1,
@@ -1955,8 +1988,8 @@ class CorrectionEpisodeTests:
             "response_dimension_approved": "approved" in str(resp.get("dimension", "")),
             "response_references_request": bool(req) and resp.get("references_attestation_id") == ids["request"],
             "amendment_authorized_by_response": bool(resp) and amd.get("authorized_by") == ids["response"],
-            "amendment_digest_matches_stored_text": bool(content) and amd.get("amendment_digest")
-            == hashlib.sha256(str(content).encode("utf-8")).hexdigest(),
+            "amendment_digest_matches_stored_text": digest_covers(content, attrs.get("m1_justification"),
+                                                                 amd.get("amendment_digest")),
             "all_about_same_subject": bool(req and resp and amd)
             and len({r.get("attested_key_id") for r in (req, resp, amd)}) == 1,
         }

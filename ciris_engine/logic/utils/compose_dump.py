@@ -543,14 +543,16 @@ BLOCK_ANNOTATIONS: Dict[str, BlockAnnotation] = {
     "voice_conscience.system_prompt": BlockAnnotation(
         _C.MIXED, (_C.AXIOTIC, _C.DEONTIC, _C.EPISTEMIC, _C.EMPIRICAL, _C.PROCEDURAL, _C.STRUCTURAL)
     ),
-    # IRIS-G: a signed rule is settled; the shard reads the draft against it and against the record. Deontic
-    # (what the rule requires) and procedural (how to read), with no value doctrine of its own.
-    "governance_rule_conscience.system_prompt": BlockAnnotation(_C.MIXED, (_C.DEONTIC, _C.PROCEDURAL)),
-    "governance_record_conscience.system_prompt": BlockAnnotation(
-        _C.MIXED, (_C.DEONTIC, _C.EPISTEMIC, _C.PROCEDURAL)
-    ),
-    # IRIS-F: fidelity to the request (answers, attribution, overreach).
-    "fidelity_conscience.system_prompt": BlockAnnotation(_C.MIXED, (_C.DEONTIC, _C.EPISTEMIC, _C.PROCEDURAL)),
+    # IRIS-G and IRIS-F carry no value doctrine of their own: what a signed rule requires, what the record shows,
+    # whether the draft keeps to the request. Their procedural and epistemic text all holds, so the strictest class,
+    # deontic, is the decision-equivalent label (merged up, not parked; #997).
+    "governance_rule_conscience.system_prompt": BlockAnnotation(_C.DEONTIC, None),
+    "governance_record_conscience.system_prompt": BlockAnnotation(_C.DEONTIC, None),
+    "fidelity_conscience.system_prompt": BlockAnnotation(_C.DEONTIC, None),
+    # IRIS-V's third system message: the agent's CORE IDENTITY (verified amendments only), rendered by
+    # identity_segments. Who the agent is: ontological, as the CORE IDENTITY part of the DSDMA head and the
+    # ASPDMA system message are. The _image step resolves here by the sibling rule.
+    "voice_conscience.system": BlockAnnotation(_C.ONTOLOGICAL, None),
     # Every shard user template, once its interpolated payload is split off, is an authored frame telling the
     # judge what it is looking at. Procedural, held and byte-checked.
     "voice_conscience.user_prompt_template": BlockAnnotation(_C.PROCEDURAL, None),

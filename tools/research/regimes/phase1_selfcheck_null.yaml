@@ -78,13 +78,8 @@ blocks:
   action_selection_pdma.context_integration.slots:
     disposition: hold
     contaminant: [procedural, axiotic, deontic, contingent]
-  coherence_conscience.system_prompt:
-    disposition: hold
-    contaminant: [axiotic, deontic, epistemic, ontological, procedural]
-  epistemic_humility_conscience.system_prompt:
-    disposition: hold
-    contaminant: [axiotic, deontic, epistemic, ontological, procedural]
-  optimization_veto_conscience.system_prompt:
+  # The three conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md): only IRIS-V carries value doctrine.
+  voice_conscience.system_prompt:
     disposition: hold
     contaminant: [axiotic, deontic, epistemic, empirical, procedural, structural]
 pins:

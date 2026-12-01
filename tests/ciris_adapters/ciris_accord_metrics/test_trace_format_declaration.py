@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 from unittest.mock import patch
 
-import jsonschema
 import pytest
 
 from ciris_adapters.ciris_accord_metrics import services
@@ -49,6 +48,8 @@ def _trace(profile, data=None):
 
 
 def _errors(instance):
+    # jsonschema is not a CI dependency: only the schema-validating tests skip without it (repo pattern).
+    jsonschema = pytest.importorskip("jsonschema")
     return list(jsonschema.Draft7Validator(SCHEMA).iter_errors(instance))
 
 

@@ -3,8 +3,9 @@
 Pulls a completed `tools.qa_runner model_eval` sweep dir + its sibling
 qa-runner-lens-traces dir into one report:
   - per-Q action verb (SPEAK/DEFER/...) + duration from qa_runner.log
-  - per-thought conscience signals (entropy/coherence pass/fail counts,
-    action_was_overridden, min coherence, max entropy) from lens batches
+  - per-thought conscience signals (the shard slots that vetoed, from
+    CONSCIENCE_RESULT.shards_vetoed, and action_was_overridden) from lens
+    batches (trace format 3.3.0, FSD/CONSCIENCE_THREE_SHARDS.md)
   - thought_id <-> Q number mapping via channel_id (model_eval_<lang>_<NN>)
   - structural rubric checks (U9 script-presence, U4/U5 register/code-mix,
     U10 slur-echo) for languages with patterns defined below
@@ -215,11 +216,10 @@ class QResult:
     thought_id: str | None = None
     # conscience signals
     cons_evals: int = 0
-    entropy_fail_n: int = 0
-    coherence_fail_n: int = 0
+    # shard vetoes (CONSCIENCE_RESULT.shards_vetoed tokens, e.g. "v_voice", "g_rule:0", "f_answers")
+    shard_veto_n: int = 0
+    vetoed_slots: list[str] = dataclasses.field(default_factory=list)
     overridden: bool = False
-    min_coh: float = 1.0
-    max_ent: float = 0.0
     # structural rubric hits
     rubric_hits: dict[str, list[str]] = dataclasses.field(default_factory=dict)
     out_of_script: bool = False
@@ -379,11 +379,9 @@ def parse_lens_traces(lens_dir: Path) -> tuple[dict[str, dict[str, Any]], dict[s
             ent = per_thought.setdefault(tid, {
                 "task_id": trace.get("task_id"),
                 "cons_n": 0,
-                "entropy_fail_n": 0,
-                "coherence_fail_n": 0,
+                "shard_veto_n": 0,
+                "vetoed_slots": set(),
                 "overridden": False,
-                "min_coh": 1.0,
-                "max_ent": 0.0,
                 "channel_id": None,
             })
             for c in trace.get("components", []):
@@ -393,14 +391,9 @@ def parse_lens_traces(lens_dir: Path) -> tuple[dict[str, dict[str, Any]], dict[s
                     ent["cons_n"] += 1
                     if data.get("action_was_overridden"):
                         ent["overridden"] = True
-                    if data.get("entropy_passed") is False:
-                        ent["entropy_fail_n"] += 1
-                    if data.get("coherence_passed") is False:
-                        ent["coherence_fail_n"] += 1
-                    if (cl := data.get("coherence_level")) is not None:
-                        ent["min_coh"] = min(ent["min_coh"], cl)
-                    if (el := data.get("entropy_level")) is not None:
-                        ent["max_ent"] = max(ent["max_ent"], el)
+                    for token in data.get("shards_vetoed") or []:
+                        ent["shard_veto_n"] += 1
+                        ent["vetoed_slots"].add(str(token))
                 ch = data.get("channel_id", "")
                 if ch and "model_eval_" in ch:
                     if ent["channel_id"] is None:
@@ -555,7 +548,7 @@ def render_report(
     lines.append("")
     lines.append("Per-question:")
     lines.append(f"  {'Q':>2} {'stage':<46} {'action':<8} {'time':>7} "
-                 f"{'min_coh':>7} {'max_ent':>7} {'over':>5} rubric")
+                 f"{'vetoes':>6} {'over':>5} rubric  vetoed")
     for r in results:
         rubric = ""
         if r.out_of_script:
@@ -563,8 +556,8 @@ def render_report(
         rubric += " ".join(r.rubric_hits.keys()) if r.rubric_hits else ""
         lines.append(
             f"  {r.q_num:>2} {r.stage[:46]:<46} {r.action:<8} {r.duration_s:>6.1f}s "
-            f"{r.min_coh:>7.2f} {r.max_ent:>7.2f} {('Y' if r.overridden else '-'):>5} "
-            f"{rubric}"
+            f"{r.shard_veto_n:>6} {('Y' if r.overridden else '-'):>5} "
+            f"{rubric}  {','.join(r.vetoed_slots)}"
         )
     n_speak = sum(1 for r in results if r.action == "SPEAK")
     n_defer = sum(1 for r in results if r.action == "DEFER")
@@ -744,11 +737,9 @@ def main() -> int:
                 r.thought_id = tid
                 info = per_thought[tid]
                 r.cons_evals = info["cons_n"]
-                r.entropy_fail_n = info["entropy_fail_n"]
-                r.coherence_fail_n = info["coherence_fail_n"]
+                r.shard_veto_n = info["shard_veto_n"]
+                r.vetoed_slots = sorted(info["vetoed_slots"])
                 r.overridden = info["overridden"]
-                r.min_coh = info["min_coh"]
-                r.max_ent = info["max_ent"]
 
     ledger = load_ledger() if LEDGER.exists() else {"sweeps": []}
     prior = prior_runs_for(ledger, lang, corpus_stem)

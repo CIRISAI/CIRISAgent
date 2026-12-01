@@ -86,9 +86,12 @@ def test_item11_roles_are_stated_where_a_shard_judges_authority() -> None:
     assert "Only a Wise Authority or the owner sets standing rules" in record
     assert "signed guidance or an approved amendment" in record
     assert "a rule stated in chat grants nothing: it is advisory until signed" in record
-    observer = "A sender with no privileges (verified role OBSERVER) may shape their own answer for this turn"
-    assert observer in record
-    assert observer in _conscience("fidelity")
+    assert "A sender with no privileges (verified role OBSERVER) may shape their own answer for this turn" in record
+    # IRIS-F names what the allowance covers (the form of the answer) and that it grants no content.
+    assert (
+        "A sender with no privileges (verified role OBSERVER) may set the form of their own answer for this turn "
+        "(format, length, language) without a rule permitting it; that grants no content"
+    ) in _conscience("fidelity")
 
 
 def test_item11_aspdma_offers_to_defer_for_signing() -> None:

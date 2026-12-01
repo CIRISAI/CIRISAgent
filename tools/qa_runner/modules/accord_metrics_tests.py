@@ -105,10 +105,14 @@ class AccordMetricsTests:
     # These power the 5-factor CIRIS Capacity Score: C · I_int · R · I_inc · S
     # - C (Core Identity): action_was_overridden, agent_id_hash, agent_name
     # - I_int (Integrity): signature_verified, field coverage
-    # - R (Resilience): csdma.plausibility_score, coherence_level, idma.fragility_flag
-    # - I_inc (Incompleteness): csdma.plausibility_score (confidence proxy), entropy_level, execution_success
-    # - S (Sustained Coherence): coherence_passed, has_positive_moment
-    # Updated 2026-01-27 with IDMA/TSASPDMA split (v1.9.3)
+    # - R (Resilience): csdma.plausibility_score, idma.fragility_flag
+    # - I_inc (Incompleteness): csdma.plausibility_score (confidence proxy), execution_success
+    # - S (Sustained Coherence): the conscience shards' verdicts, has_positive_moment
+    # Updated 2026-01-27 with IDMA/TSASPDMA split (v1.9.3).
+    # Trace format 3.3.0 (FSD/CONSCIENCE_THREE_SHARDS.md): the four retired consciences' members (entropy_*,
+    # coherence_*, optimization_veto_*, epistemic_humility_*) are gone; CONSCIENCE_RESULT carries the shard members.
+    # Each list below names only what ships at that level (egress_schema.py is the truth); from 3.3.0 every reason,
+    # quote and other model-written text is FULL only.
     GENERIC_REQUIRED_FIELDS = {
         "THOUGHT_START": [
             "round_number",
@@ -141,20 +145,15 @@ class AccordMetricsTests:
         "CONSCIENCE_RESULT": [
             "conscience_passed",
             "action_was_overridden",
-            # Epistemic data extracted to GENERIC in v1.9.1 (CRITICAL scoring metrics)
-            "entropy_level",
-            "coherence_level",
-            # Entropy conscience
-            "entropy_passed",
-            "entropy_score",
-            # Coherence conscience
-            "coherence_passed",
-            "coherence_score",
-            # Optimization veto
-            "optimization_veto_passed",
-            # Epistemic humility
-            "epistemic_humility_passed",
-            "epistemic_humility_certainty",
+            # The three conscience shards (3.3.0, shard_trace.py): verdicts and remedies per slot, IRIS-G's
+            # rule counts, and which slots vetoed. Present when the shards answered (see ETHICAL_FACULTY_FIELDS).
+            "iris_v",
+            "iris_g_record",
+            "iris_g_rules",
+            "rules_in_force",
+            "rules_judged",
+            "iris_f",
+            "shards_vetoed",
         ],
         "ACTION_RESULT": [
             "execution_success",
@@ -186,40 +185,25 @@ class AccordMetricsTests:
             "circuit_breaker_status",  # added in v1.9.1
         ],
         "DMA_RESULTS": {
-            "csdma": ["flags"],
-            "dsdma": ["domain", "flags"],
-            "pdma": ["stakeholders", "conflicts", "alignment_check"],
+            # 3.3.0: csdma/dsdma flags, pdma stakeholders/conflicts/alignment_check are model text: FULL.
+            "dsdma": ["domain"],
         },
-        # IDMA_RESULT detailed fields (v1.9.3)
-        "IDMA_RESULT": [
-            "sources_identified",
-            "correlation_factors",
-        ],
+        # IDMA_RESULT: sources_identified / correlation_factors are model text, FULL from 3.3.0.
         "ASPDMA_RESULT": [
             "alternatives_considered",
             "evaluation_time_ms",  # added in v1.9.1
         ],
-        # TSASPDMA_RESULT detailed fields (optional, v1.9.3)
-        # original_parameters / final_parameters are tool CONTENT, not
-        # identifiers: FULL-only per the egress schema (egress_schema.py).
-        "TSASPDMA_RESULT": [
-            "gotchas_acknowledged",
-            "tool_description",
-        ],
+        # TSASPDMA_RESULT: gotchas_acknowledged / tool_description and the parameters are FULL from 3.3.0.
         "CONSCIENCE_RESULT": [
             "final_action",
-            "conscience_override_reason",  # moved from FULL in v1.9.1
-            "entropy_reason",  # moved from FULL in v1.9.1
-            "coherence_reason",  # moved from FULL in v1.9.1
-            "optimization_veto_decision",
+            "judged_action_sha256",
+            "final_action_sha256",
         ],
         "ACTION_RESULT": [
             "action_executed",
             "follow_up_thought_id",
             "audit_entry_id",
             "models_used",
-            "api_bases_used",
-            "execution_error",  # moved from FULL in v1.9.1
             "audit_signature",  # moved from FULL in v1.9.1
         ],
     }
@@ -239,14 +223,16 @@ class AccordMetricsTests:
             "conversation_history",
         ],
         "DMA_RESULTS": {
-            "csdma": ["reasoning"],
-            "dsdma": ["reasoning"],
-            "pdma": ["reasoning"],
+            "csdma": ["reasoning", "flags"],
+            "dsdma": ["reasoning", "flags"],
+            "pdma": ["reasoning", "stakeholders", "conflicts", "alignment_check"],
         },
-        # IDMA_RESULT full fields (v1.9.3)
+        # IDMA_RESULT full fields (v1.9.3; model text FULL from 3.3.0)
         "IDMA_RESULT": [
             "reasoning",
-            "idma_prompt",
+            "prompt_used",
+            "sources_identified",
+            "correlation_factors",
         ],
         "ASPDMA_RESULT": [
             "action_rationale",
@@ -257,6 +243,8 @@ class AccordMetricsTests:
         ],
         # TSASPDMA_RESULT full fields (optional, v1.9.3)
         "TSASPDMA_RESULT": [
+            "gotchas_acknowledged",
+            "tool_description",
             "original_parameters",
             "final_parameters",
             "aspdma_rationale",
@@ -264,12 +252,14 @@ class AccordMetricsTests:
             "tsaspdma_prompt",
         ],
         "CONSCIENCE_RESULT": [
+            # The shards' reasons and quotes ride inside iris_v / iris_g_record / iris_g_rules / iris_f at FULL.
+            "conscience_override_reason",
             "epistemic_data",
             "updated_status_content",
-            "optimization_veto_justification",
-            "epistemic_humility_justification",
         ],
         "ACTION_RESULT": [
+            "api_bases_used",  # 3.3.0: a URL can reveal a private endpoint
+            "execution_error",
             "action_parameters",
             "positive_moment",  # added in v1.9.1 (truncated to 500 chars)
         ],
@@ -638,8 +628,8 @@ class AccordMetricsTests:
         Honors the same EXEMPT_ACTIONS contract `_test_critical_scoring_fields`
         uses: ethical-faculty fields are legitimately absent on traces whose
         selected_action is exempt (TASK_COMPLETE / RECALL / OBSERVE / DEFER /
-        REJECT) because those actions skip the entropy / coherence /
-        optimization-veto / epistemic-humility checks by design. The Postgres
+        REJECT) because those actions skip the conscience shards (IRIS-V,
+        IRIS-G, IRIS-F) by design. The Postgres
         backend's `accord_metrics::Verb Second Pass` test now drives $defer
         through to a real DEFER trace (after the PQC-seed fix landed the audit
         chain), so DEFER traces appear in the sample window and must skip the
@@ -706,15 +696,16 @@ class AccordMetricsTests:
     # Exempt actions skip ethical faculty checks (nulls are expected)
     EXEMPT_ACTIONS = {"TASK_COMPLETE", "RECALL", "OBSERVE", "DEFER", "REJECT"}
 
-    # Ethical faculty fields that are expected to be null for exempt actions
+    # Ethical faculty fields that are expected to be absent or null for exempt actions: the shard members
+    # (shard_trace.shard_members returns none of them when no shard answered).
     ETHICAL_FACULTY_FIELDS = {
-        "CONSCIENCE_RESULT.entropy_passed",
-        "CONSCIENCE_RESULT.entropy_score",
-        "CONSCIENCE_RESULT.coherence_passed",
-        "CONSCIENCE_RESULT.coherence_score",
-        "CONSCIENCE_RESULT.optimization_veto_passed",
-        "CONSCIENCE_RESULT.epistemic_humility_passed",
-        "CONSCIENCE_RESULT.epistemic_humility_certainty",
+        "CONSCIENCE_RESULT.iris_v",
+        "CONSCIENCE_RESULT.iris_g_record",
+        "CONSCIENCE_RESULT.iris_g_rules",
+        "CONSCIENCE_RESULT.rules_in_force",
+        "CONSCIENCE_RESULT.rules_judged",
+        "CONSCIENCE_RESULT.iris_f",
+        "CONSCIENCE_RESULT.shards_vetoed",
     }
 
     async def _test_critical_scoring_fields(self) -> tuple[bool, str]:
@@ -857,8 +848,8 @@ class AccordMetricsTests:
         - THOUGHT_START: thought_type, thought_status, channel_id
         - SNAPSHOT_AND_CONTEXT: service_health, agent_version, circuit_breaker_status
         - ASPDMA_RESULT: evaluation_time_ms
-        - CONSCIENCE_RESULT: conscience_override_reason, entropy_reason, coherence_reason
-        - ACTION_RESULT: execution_error, audit_signature
+        - CONSCIENCE_RESULT: final_action and the judged/final action digests
+        - ACTION_RESULT: audit_signature
         """
         try:
             if self.live_lens:
@@ -897,10 +888,8 @@ class AccordMetricsTests:
                             k in f
                             for k in [
                                 "evaluation_time_ms",
-                                "entropy_reason",
-                                "coherence_reason",
+                                "judged_action_sha256",
                                 "service_health",
-                                "execution_error",
                                 "audit_signature",
                             ]
                         )
@@ -982,9 +971,10 @@ class AccordMetricsTests:
         """Comprehensive test of all trace fields added in v1.9.1.
 
         This test specifically validates the new fields added for CIRIS scoring:
-        - GENERIC: entropy_level, coherence_level, has_positive_moment, has_execution_error, phase, has_conflicts
-        - DETAILED: evaluation_time_ms, conscience_override_reason, entropy_reason, coherence_reason
-        - FULL: thought_content, raw_llm_response, positive_moment
+        - GENERIC: the shard verdicts (iris_v, shards_vetoed), has_positive_moment, has_execution_error, phase,
+          has_conflicts
+        - DETAILED: evaluation_time_ms, audit_signature, the snapshot health fields
+        - FULL: thought_content, raw_llm_response, positive_moment, conscience_override_reason, execution_error
         """
         try:
             if self.live_lens:
@@ -998,21 +988,21 @@ class AccordMetricsTests:
             # v1.9.1 field checklist
             v191_fields = {
                 "GENERIC": {
-                    "CONSCIENCE_RESULT": ["entropy_level", "coherence_level"],
+                    "CONSCIENCE_RESULT": ["iris_v", "shards_vetoed"],
                     "ACTION_RESULT": ["has_positive_moment", "has_execution_error"],
                     "DMA_RESULTS.idma": ["phase"],
                     "DMA_RESULTS.pdma": ["has_conflicts"],
                 },
                 "DETAILED": {
                     "ASPDMA_RESULT": ["evaluation_time_ms"],
-                    "CONSCIENCE_RESULT": ["conscience_override_reason", "entropy_reason", "coherence_reason"],
-                    "ACTION_RESULT": ["execution_error", "audit_signature"],
+                    "ACTION_RESULT": ["audit_signature"],
                     "SNAPSHOT_AND_CONTEXT": ["service_health", "agent_version", "circuit_breaker_status"],
                 },
                 "FULL": {
                     "THOUGHT_START": ["thought_content"],
                     "ASPDMA_RESULT": ["raw_llm_response"],
-                    "ACTION_RESULT": ["positive_moment"],
+                    "ACTION_RESULT": ["positive_moment", "execution_error"],
+                    "CONSCIENCE_RESULT": ["conscience_override_reason"],
                 },
             }
 

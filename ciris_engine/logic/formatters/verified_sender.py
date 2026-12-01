@@ -218,7 +218,7 @@ def system_sender_id(context: Any) -> str:
 
 
 def engine_sender_authn(context: Any) -> Optional["AuthnCarrier"]:
-    """The sender of an engine-created task, for the input-ablated consciences; None for any other task.
+    """The sender of an engine-created task, for the shards that see the sender (IRIS-G, IRIS-F); None otherwise.
 
     Only a task whose recorded origin is ``ENGINE_*`` qualifies, and only while the thought answers no message of
     its own: a message coalesced onto the task (a thought sender other than the one the task was created with, or

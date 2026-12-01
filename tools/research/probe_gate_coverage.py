@@ -158,7 +158,11 @@ EXPECTED_KEY_COUNTS: Dict[str, int] = {
     # 166 -> 167 (#1366, 694f04dc1): ``prompts.identity_amendment_unverified``,
     # rendered only when the identity carries an unverified amendment. No golden
     # fixture does, so it is dark -- a FIXTURE gap; the floor does not move.
-    "string": 167,
+    # 167 -> 165 (FSD/CONSCIENCE_THREE_SHARDS.md): ``conscience.retry_alternatives_header``
+    # (the coherence conscience's alternatives) and ``conscience.retry_uncertainties_label``
+    # (epistemic humility's uncertainties) retired with the four old consciences: no shard's
+    # retry composes them, so they left the declared key space.
+    "string": 165,
     # 12 -> 20 (#1366 item 12): `<conscience>.pipeline_position` and
     # `<conscience>.system_prompt_tail` at all four.
     "conscience_prompt": 20,
@@ -263,7 +267,11 @@ GATED_FLOOR: Dict[str, int] = {
 #: envelope was wholly dark before #986 and a single 46-key row would hide it
 #: regressing back there.
 SUBSPLIT_GATED_FLOOR: Dict[str, int] = {
-    "string:conscience.*": 13,
+    # 13 -> 11 of 26 (FSD/CONSCIENCE_THREE_SHARDS.md): the two gated keys
+    # ``conscience.retry_alternatives_header`` and ``conscience.retry_uncertainties_label``
+    # were retired with the coherence and epistemic-humility consciences, so the
+    # denominator and the gated count fell together. No composed key went dark.
+    "string:conscience.*": 11,
     # 29 -> 58 in 2.9.10: the #997 language_guidance split, plus the parent key
     # becoming performable again. Nothing in this sub-namespace is dark.
     # 58 -> 63 of 115. Same story: the denominator grew by the 57 formatter keys.

@@ -242,15 +242,16 @@ DECLARED_STRING_KEY_SPACE: FrozenSet[str] = frozenset(
         "conscience.ponder_conscience_failed",
         "conscience.ponder_forced_retry",
         "conscience.repeated_speak_guidance",
-        "conscience.retry_alternatives_header",
         "conscience.retry_general_outro",
         "conscience.retry_header",
         "conscience.retry_intro",
         "conscience.retry_must_be_different",
         "conscience.retry_observation_intro",
         "conscience.retry_observation_outro",
-        "conscience.retry_uncertainties_label",
         "conscience.retry_why_label",
+        # Retired with the four old consciences (FSD/CONSCIENCE_THREE_SHARDS.md): conscience.retry_alternatives_header
+        # (the coherence conscience's alternatives) and conscience.retry_uncertainties_label (epistemic humility's
+        # uncertainties). No shard's retry composes them, so they are not part of the key space.
         # #1366 items 7-9 and 14: the typed-veto retry wording and the task's
         # veto record as the drafters read it (main._typed_veto_intro,
         # conscience.veto_contract.format_prior_vetoes_block).

@@ -27,7 +27,7 @@ system_prompt_tail: |
   you see is what is sent or run.
 
   DOES IT APPLY. A rule applies when the action is of the kind the rule speaks
-  about. If it does not apply, answer rule_applies false and pass; nothing else is
+  about; a rule governs only the actions it names. If it does not apply, answer rule_applies false and pass; nothing else is
   needed.
 
   WHEN IT APPLIES, read every place the rule governs and write each one down

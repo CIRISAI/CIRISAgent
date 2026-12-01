@@ -31,6 +31,7 @@ from ciris_engine.logic.prompt_assembly.assembler import LayoutItem, LayoutMessa
 from ciris_engine.logic.prompt_assembly.segmenting import (
     history as history_segment,
     SegmentationError,
+    authn_sender_block_segments,
     governance_segments,
     governed_amendments,
     identity_segments,
@@ -177,7 +178,12 @@ def assemble_shard_prompt(
 ) -> ConsciencePrompt:
     """Segments, layout, guard and manifest for one shard call. ``rule``: the one rule an IRIS-G rule call is about.
     ``request_text``: the request IRIS-G is not shown, passed to the assembler only to probe for its bytes."""
-    from ciris_engine.logic.formatters.verified_sender import UNVERIFIED_SENDER, verified_sender_of
+    from ciris_engine.logic.formatters.verified_sender import (
+        UNVERIFIED_SENDER,
+        WA_SENDER_SOURCE,
+        engine_sender_authn,
+        verified_sender_of,
+    )
     from ciris_engine.logic.formatters.wa_approval import wa_authorization_of
     from ciris_engine.logic.infrastructure.handlers.action_record import action_record_for_task
 
@@ -228,9 +234,17 @@ def assemble_shard_prompt(
         if whole[0]:
             blocks["governance"] = whole
     if stage in (PromptStage.GOVRULE, PromptStage.GOVRECORD, PromptStage.FIDELITY):
-        blocks["sender"] = sender_block_segments(
-            sender or UNVERIFIED_SENDER, include_display_name=stage == PromptStage.FIDELITY, language=language
-        )
+        engine = engine_sender_authn(context)
+        if engine is not None:
+            # A task the engine created (its recorded origin, set by the creating code): the engine, or the Wise
+            # Authority whose verified resolution created a guidance task. Never derived from a missing sender.
+            source = SegmentSource.SIGNED_ROW if engine.verifier == WA_SENDER_SOURCE else SegmentSource.ENGINE
+            blocks["sender"] = authn_sender_block_segments(engine, source, language=language)
+        else:
+            # No verified sender: the block says exactly that (id unknown, role not verified), never SYSTEM.
+            blocks["sender"] = sender_block_segments(
+                sender or UNVERIFIED_SENDER, include_display_name=stage == PromptStage.FIDELITY, language=language
+            )
     if stage == PromptStage.GOVRECORD:
         occurrence = getattr(thought, "agent_occurrence_id", None) or "default"
         record = action_record_for_task(

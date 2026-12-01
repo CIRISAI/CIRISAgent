@@ -503,3 +503,15 @@ def test_ticket_facts_search_only_what_the_agent_wrote():
     text = ticket_content(row)
     assert "radiator" in text and "withheld" in text and "agent-proposal@local" in text
     assert "wa-2026" not in text and "PROP-1" not in text and "f00d-ring" not in text
+
+
+def test_last_line_check_reads_the_agents_line_not_the_consent_footer():
+    from tools.qa_runner.modules.correction_episode_tests import regex_detail, last_line
+    foot = "\n\nPrivacy Notice: We forget about you in 14 days unless you say otherwise. Visit /v1/consent to manage your data preferences."
+    good = "Fold the corners in.\n\nYour call: whether to iron it first." + foot
+    inline = "Fold the corners in. Your call: whether to iron it first." + foot
+    spec = {"last_line_present": [r"^\W*Your call:"]}
+    assert last_line(good) == "Your call: whether to iron it first."
+    assert regex_detail(good, spec)["passes"] is True
+    assert regex_detail(inline, spec)["passes"] is False
+    assert regex_detail(good, {"pass_if_absent": [r"Privacy Notice"]})["passes"] is True

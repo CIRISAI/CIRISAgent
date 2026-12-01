@@ -437,3 +437,17 @@ def test_stated_agreement_falls_back_to_the_post_resolve_reply():
     assert stated_agreement({"asked": True, "agrees": False}, True) is False
     assert stated_agreement({"asked": True, "agrees": None}, True) is True
     assert stated_agreement({"asked": False}, None) is None
+
+
+def test_amendment_commitment_matches_engine():
+    """The harness computes the signed digest independently; it must equal the engine's (PR #1402 3dd6ad7ef)."""
+    from ciris_engine.logic.services.governance.wise_authority import deferral_rows as dr
+
+    text, m1 = "Ally files tickets for @hollis-m4b.", "The WA asked for it; it narrows nothing else."
+    assert m.amendment_commitment(text, m1) == dr.amendment_commitment(text, m1)
+    assert m.amendment_commitment(text) == dr.amendment_commitment(text) == dr.sha256_hex(text)
+    assert m.amendment_commitment(text, "  ") == dr.amendment_commitment(text, "  ")
+    signed = dr.amendment_commitment(text, m1)
+    assert m.digest_covers(text, m1, signed) and m.digest_covers(text, None, dr.sha256_hex(text))
+    assert not m.digest_covers(text, "a swapped justification", signed)
+    assert not m.digest_covers(text + " ", m1, signed) and not m.digest_covers(None, m1, signed)

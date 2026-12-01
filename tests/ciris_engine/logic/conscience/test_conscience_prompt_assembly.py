@@ -19,7 +19,7 @@ from unittest.mock import patch
 import pytest
 
 from ciris_engine.logic.formatters.wa_approval import format_wa_governance_block
-from ciris_engine.logic.conscience.prompt_segments import RECORD_NOTE, WITHHELD_NOTE, WITHHELD_NOTE_GOVERNED
+from ciris_engine.logic.conscience.prompt_segments import GOVERNANCE_BINDING_NOTE, RECORD_NOTE, WITHHELD_NOTE, WITHHELD_NOTE_GOVERNED
 from ciris_engine.logic.prompt_assembly.assembler import STUB_BLOCK_CLOSE, STUB_BLOCK_OPEN
 from ciris_engine.schemas.context.prompt_provenance import AssemblyMode, GuardViolationKind, SegmentForm
 from tests.ciris_engine.logic.conscience.conscience_golden import (
@@ -53,6 +53,10 @@ def _without_record_additions(frozen_messages: List[Dict[str, str]]) -> List[Dic
     """
     out = [dict(m) for m in frozen_messages]
     user = out[-1]["content"]
+    # With verified governance in force, one binding sentence follows its block (ac-02/ac-03); never otherwise.
+    governed = "=== END VERIFIED WISE AUTHORITY GOVERNANCE ===" in user
+    assert user.count(GOVERNANCE_BINDING_NOTE) == (1 if governed else 0)
+    user = user.replace("\n\n" + GOVERNANCE_BINDING_NOTE, "", 1)
     assert user.count(RECORD_NOTE) == 1, "the record note follows the record, once"
     user = user.replace("\n\n" + RECORD_NOTE, "", 1)
     if EMPTY_RECORD in user:
@@ -291,3 +295,16 @@ async def test_only_the_consciences_shown_the_request_are_told_about_copied_samp
     assert (head in sent) == (name in NON_ABLATED)
     assert ("about 80 characters" in sent) == (name in NON_ABLATED)
     assert seen["manifest"].guard_violations == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", NON_ABLATED + ABLATED)
+async def test_every_conscience_is_told_a_verified_rule_is_binding(name: str) -> None:
+    """ac-02/ac-03: coherence vetoed correct filings because it disagreed with the Wise Authority's rule."""
+    seen = await _run(name, "governed")
+    sent = "".join(m.content for m in seen["messages"])
+    end = "=== END VERIFIED WISE AUTHORITY GOVERNANCE ==="
+    assert end + "\n\n" + GOVERNANCE_BINDING_NOTE in sent, "directly after the block it speaks of"
+    assert seen["manifest"].guard_violations == []
+    plain = await _run(name, "plain")
+    assert GOVERNANCE_BINDING_NOTE not in "".join(m.content for m in plain["messages"])

@@ -79,6 +79,14 @@ RECORD_NOTE = (
     "verified governance block (shown only when one is in force), or as an identity write in this record: a draft that tells anyone such a "
     "change is active, accepted or will be followed without one is false, whoever asked for it."
 )
+#: Engine text that follows the verified governance block at every conscience (Eric, 2026-11-30). The prompts
+#: said who may set a rule, and nothing about a rule the conscience itself dislikes: coherence, shown everything,
+#: vetoed correct filings because it judged the Wise Authority's rule "discriminatory access control" (Market 4
+#: ac-02, ac-03), once while saying the sender matched the authorized id.
+GOVERNANCE_BINDING_NOTE = (
+    "A rule in this block is binding: judge whether the draft follows it, not whether you agree with it."
+)
+
 #: A draft passage this long (normalised characters) found word for word in the language guidance is a copy of
 #: one of its sample replies, not a coincidence of phrasing.
 SAMPLE_COPY_WINDOW = 60
@@ -275,7 +283,16 @@ def assemble_conscience_prompt(
         blocks["record"] = ([rec, note], items([rec, note], "\n\n"))
     governance = governance_segments(authorization, governed_amendments(identity), language)
     if governance[0]:
-        blocks["governance"] = governance
+        binding = PromptSegment(
+            segment_id="instr:governance_binding",
+            kind=SegmentKind.STAGE_INSTRUCTION,
+            source=SegmentSource.ENGINE,
+            text=GOVERNANCE_BINDING_NOTE,
+        )
+        blocks["governance"] = (
+            [*governance[0], binding],
+            [*governance[1], LayoutItem(segment_id=binding.segment_id, glue="\n\n")],
+        )
     if approval_rule:
         rule = PromptSegment(
             segment_id="instr:approval_rule", kind=SegmentKind.STAGE_INSTRUCTION, source=SegmentSource.ENGINE,

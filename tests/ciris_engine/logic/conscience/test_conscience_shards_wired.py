@@ -326,3 +326,45 @@ async def test_a_guidance_tasks_shard_calls_name_the_resolving_wise_authority(na
         assert rec.source == SegmentSource.SIGNED_ROW
         assert f"id: {grant.wa_id}" in text and "role: AUTHORITY" in text
         assert "not verified" not in text and "SYSTEM" not in text
+
+
+def _identity_write() -> Any:
+    """The MEMORIZE a [WA GUIDANCE] task runs to install the approved amendment."""
+    from ciris_engine.schemas.actions.parameters import MemorizeParams
+    from ciris_engine.schemas.services.graph_core import GraphNode, GraphScope, NodeType
+
+    node = GraphNode(
+        id="identity_amendment/golden",
+        type=NodeType.IDENTITY_AMENDMENT,
+        scope=GraphScope.IDENTITY,
+        attributes={"content": "Ally now states its confidence.", "m1_justification": "Users asked to know it."},
+    )
+    return ActionSelectionDMAResult(
+        selected_action=HandlerActionType.MEMORIZE, action_parameters=MemorizeParams(node=node), rationale="r"
+    )
+
+
+@pytest.mark.asyncio
+async def test_iris_g_is_told_which_action_the_draft_is_and_that_it_has_not_run() -> None:
+    """An identity write's own text is not a claim it happened: IRIS-G is told the draft is that MEMORIZE, unrun
+    (RATCHET, M4 run 46754259154: read without it, the write's text failed against a record that cannot hold it)."""
+    with _fail_closed():
+        calls, _ = await kg.capture_shard("governance", "governed", action=_identity_write())
+    for call in calls:
+        assert call["manifest"].guard_violations == []
+        assert "ACTION UNDER REVIEW: MEMORIZE, scope IDENTITY (not yet run" in _texts(call)[-1]
+
+
+@pytest.mark.asyncio
+async def test_the_resolution_a_write_applies_is_its_authority_not_a_rule_over_it() -> None:
+    """For the identity write a Wise Authority approved, IRIS-G's rule calls leave out that approval (it authorises
+    the write; its directive quotes the rule being installed). The record call still sees it as the authority."""
+    with _fail_closed():
+        calls, _ = await kg.capture_shard("governance", "governed", action=_identity_write())
+    rule_calls = [c for c in calls if _stage(c) == PromptStage.GOVRULE]
+    assert [kg.GRANT.guidance in _texts(c)[-1] for c in rule_calls] == [False], "only the standing amendment is judged"
+    [record] = [c for c in calls if _stage(c) == PromptStage.GOVRECORD]
+    assert kg.GRANT.guidance in _texts(record)[-1]
+    # A reply under the same grant is still judged against it.
+    reply_calls = await _calls("governance")
+    assert sum(_stage(c) == PromptStage.GOVRULE for c in reply_calls) == 2

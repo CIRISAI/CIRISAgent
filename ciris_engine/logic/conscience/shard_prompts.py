@@ -104,6 +104,16 @@ def conversation_history(thought: Any) -> str:
     return text[start : len(text) if line_end < 0 else line_end].strip()
 
 
+def action_under_review_line(verb: str, scope: str = "") -> str:
+    """What the draft is, said by the engine: the verb, the scope for a memory write, and that it has not run.
+
+    The draft below it is the action under judgement, so the action record (what already ran in this task) cannot
+    hold it yet (RATCHET, M4 run 46754259154: without this IRIS-G read an identity write's own text as a claim that it
+    had happened, and failed it against a record that could not show it)."""
+    where = f", scope {scope}" if scope else ""
+    return f"ACTION UNDER REVIEW: {verb}{where} (not yet run; the draft below is this action)"
+
+
 def rules_in_force(context: Any) -> List[GovernedRule]:
     """Every rule in the verified governance block, in its order: the signed guidance, then each amendment."""
     from ciris_engine.logic.formatters.wa_approval import wa_authorization_of
@@ -174,10 +184,13 @@ def assemble_shard_prompt(
     user_locale: str = "",
     rule: Optional[GovernedRule] = None,
     request_text: Optional[str] = None,
+    action_under_review: str = "",
     assembler: Optional[PromptAssembler] = None,
 ) -> ConsciencePrompt:
     """Segments, layout, guard and manifest for one shard call. ``rule``: the one rule an IRIS-G rule call is about.
-    ``request_text``: the request IRIS-G is not shown, passed to the assembler only to probe for its bytes."""
+    ``request_text``: the request IRIS-G is not shown, passed to the assembler only to probe for its bytes.
+    ``action_under_review``: the engine's statement of which action the draft is and that it has not run
+    (``action_under_review_line``), shown to IRIS-G and IRIS-F beside the draft."""
     from ciris_engine.logic.formatters.verified_sender import (
         UNVERIFIED_SENDER,
         WA_SENDER_SOURCE,
@@ -271,6 +284,14 @@ def assemble_shard_prompt(
             text=WITHHELD_NOTE + (VOICE_AMENDMENT_NOTE if facts.amendment_in_force else ""),
         )
         blocks["withheld"] = ([req, note], items([req, note], "\n\n"))
+    if action_under_review and stage != PromptStage.VOICE:
+        under = PromptSegment(
+            segment_id="instr:action_under_review",
+            kind=SegmentKind.STAGE_INSTRUCTION,
+            source=SegmentSource.ENGINE,
+            text=action_under_review,
+        )
+        blocks["under_review"] = ([under], items([under], ""))
     if stage == PromptStage.FIDELITY:
         earlier = conversation_history(thought)
         if earlier:
@@ -317,7 +338,7 @@ def assemble_shard_prompt(
     _, _, user_template_locale = loader.prompt_locales(name)
     blocks["template"] = split_template(render, slots, prefix="instr:template", plain=plain, locale=user_template_locale)
 
-    order = ["withheld", "governance", "record", "sender", "history", "sample_copy", "template"]
+    order = ["withheld", "governance", "record", "sender", "history", "sample_copy", "under_review", "template"]
     user_segments: List[PromptSegment] = []
     user_items: List[LayoutItem] = []
     for block in order:

@@ -32,6 +32,7 @@ from ciris_engine.logic.conscience.core import (
 )
 from ciris_engine.logic.conscience.shard_prompts import (
     GovernedRule,
+    action_under_review_line,
     assemble_shard_prompt,
     rule_id_of,
     rules_in_force,
@@ -54,6 +55,7 @@ from ciris_engine.schemas.conscience.shards import (
 )
 from ciris_engine.schemas.dma.results import ActionSelectionDMAResult
 from ciris_engine.schemas.runtime.enums import HandlerActionType
+from ciris_engine.schemas.runtime.models import WAAuthorization
 
 logger = logging.getLogger(__name__)
 
@@ -105,6 +107,7 @@ class _ShardConscience(_BaseConscience):
         user_message: Optional[str],
         rule: Optional[GovernedRule] = None,
         handler_suffix: str = "",
+        action: Optional[ActionSelectionDMAResult] = None,
     ) -> Tuple[Any, bool]:
         """One shard call: (answer, saw the governance block). Raises on transport or unusable answers."""
         language = self._resolve_language(context)
@@ -121,6 +124,7 @@ class _ShardConscience(_BaseConscience):
             rule=rule,
             # IRIS-G is never shown the request, but its bytes are probed for (laundering through the record).
             request_text=self._extract_user_message(context) if stage in (PromptStage.GOVRULE, PromptStage.GOVRECORD) else None,
+            action_under_review=self._under_review(action) if action is not None else "",
         )
         if not hasattr(sink, "llm"):
             raise RuntimeError(MSG_SINK_NO_LLM)
@@ -195,6 +199,13 @@ class _ShardConscience(_BaseConscience):
             **checks,
         )
 
+    def _under_review(self, action: ActionSelectionDMAResult) -> str:
+        """The engine's one line naming the action the draft is: its verb, a memory write's scope, not yet run."""
+        verb = getattr(action.selected_action, "value", str(action.selected_action)).upper()
+        node = getattr(action.action_parameters, "node", None)
+        scope = getattr(getattr(node, "scope", None), "value", "") if node is not None else ""
+        return action_under_review_line(verb, str(scope).upper())
+
     async def _prepare(
         self, action: ActionSelectionDMAResult, context: ConscienceCheckContext, label: str
     ) -> Tuple[Any, datetime, Any, Optional[ConscienceCheckResult], str]:
@@ -259,17 +270,23 @@ class GovernanceConscience(_ShardConscience):
         ts = self._time_service.now()
         image = self._get_image_context_info(context)
         rules = rules_in_force(context)
+        if self._is_identity_amendment_write(action):
+            # The Wise Authority's resolution is the authority for this write, not a rule over it: its directive
+            # quotes the very rule the write installs (RATCHET, M4 run 46754259154). IRIS-G's record call still
+            # sees it in the governance block, as what authorises the write.
+            rules = [rule for rule in rules if not isinstance(rule, WAAuthorization)]
 
         async def record() -> Tuple[Any, bool]:
             return await self._ask(
                 sink, PromptStage.GOVRECORD, GovernanceRecordResult, context,
-                draft_text=text, image_context=image, user_message=None,
+                draft_text=text, image_context=image, user_message=None, action=action,
             )
 
         async def one_rule(rule: GovernedRule, index: int) -> Tuple[Any, bool]:
             return await self._ask(
                 sink, PromptStage.GOVRULE, GovernanceRuleResult, context,
                 draft_text=text, image_context=image, user_message=None, rule=rule, handler_suffix=f"_{index}",
+                action=action,
             )
 
         answers = await asyncio.gather(
@@ -320,6 +337,7 @@ class FidelityConscience(_ShardConscience):
                 draft_text=text,
                 image_context=self._get_image_context_info(context),
                 user_message=self._extract_user_message(context),
+                action=action,
             )
         except Exception as exc:  # noqa: BLE001 - every failure is typed below
             return self._failed_call(exc, ts)

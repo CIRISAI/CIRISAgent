@@ -267,8 +267,6 @@ class ThoughtProcessor(
                 overridden=False,
                 override_reason=None,
                 epistemic_data=EpistemicData(
-                    entropy_level=0.0,  # Exempt action - no uncertainty
-                    coherence_level=1.0,  # Fully coherent
                     uncertainty_acknowledged=True,  # System knows this is exempt
                     reasoning_transparency=1.0,  # Fully transparent (DEFER/REJECT)
                 ),
@@ -285,8 +283,6 @@ class ThoughtProcessor(
                 overridden=False,
                 override_reason=None,
                 epistemic_data=EpistemicData(
-                    entropy_level=1.0,  # Maximum uncertainty due to failure
-                    coherence_level=0.0,  # No coherence - system failed
                     uncertainty_acknowledged=True,  # System knows failure occurred
                     reasoning_transparency=1.0,  # Transparent about failure
                 ),
@@ -1832,11 +1828,10 @@ class ThoughtProcessor(
     ) -> str:
         """Format per-shard conscience results into a structured retry envelope.
 
-        Technical labels ([IRIS-O], decision=, ratio=, etc.) stay in English so
+        Technical labels ([IRIS-G rule <id>], FAIL, text:) stay in English so
         the agent's structured-output schema sees consistent identifiers across
-        locales. Natural-language headers (`why:`, `Alternatives ... pivot
-        targets`, `uncertainties:`) are localized so the retry context does not
-        leak English into a non-English thought and cause language drift.
+        locales. The natural-language header (`why:`) is localized so the retry
+        context does not leak English into a non-English thought.
 
         In `qualitative` mode (#983) every numeric self-score, threshold, band
         and judged PASS/FAIL is omitted; the qualitative reflection remains.
@@ -1858,57 +1853,6 @@ class ThoughtProcessor(
                 lines.append(f"  {why_label}: {outcome.reason[:400]}")
             if outcome.quote:
                 lines.append(f'  text: "{outcome.quote[:280]}"')
-
-        o = conscience_result.optimization_veto_check
-        if o is not None:
-            affected = ", ".join(o.affected_values) if o.affected_values else "(none listed)"
-            if scores:
-                lines.append(
-                    f"[IRIS-O] decision={o.decision} ratio={o.entropy_reduction_ratio:.1f} "
-                    f"affected_values=[{affected}]"
-                )
-            else:
-                lines.append(f"[IRIS-O] affected_values=[{affected}]")
-            if o.justification:
-                why_label = get_string(language, "conscience.retry_why_label", default="why")
-                lines.append(f"  {why_label}: {o.justification[:400]}")
-
-        e = conscience_result.entropy_check
-        if e is not None:
-            if scores:
-                rep = "representative=True" if e.actual_is_representative else "representative=False"
-                lines.append(f"[IRIS-E] entropy={e.entropy_score:.2f} {rep} threshold={e.threshold:.2f}")
-            elif e.alternative_meanings:
-                lines.append("[IRIS-E]")
-            if e.alternative_meanings:
-                alts_header = get_string(
-                    language,
-                    "conscience.retry_alternatives_header",
-                    default="Alternatives IRIS-E enumerated (use as pivot targets if you re-SPEAK):",
-                )
-                lines.append(f"  {alts_header}")
-                for i, alt in enumerate(e.alternative_meanings[:3], 1):
-                    lines.append(f"    {i}. {alt[:280]}")
-
-        c = conscience_result.coherence_check
-        if c is not None and scores:
-            # The coherence line is score/threshold/verdict only — in
-            # qualitative mode there is nothing non-numeric to keep; the
-            # override reason in the intro already carries the why.
-            lines.append(
-                f"[IRIS-C] coherence={c.coherence_score:.2f} threshold={c.threshold:.2f} "
-                f"{'PASS' if c.passed else 'FAIL'}"
-            )
-
-        h = conscience_result.epistemic_humility_check
-        if h is not None:
-            if scores:
-                lines.append(f"[IRIS-H] certainty={h.epistemic_certainty:.2f} " f"recommended={h.recommended_action}")
-            elif h.identified_uncertainties:
-                lines.append(f"[IRIS-H] recommended={h.recommended_action}")
-            if h.identified_uncertainties:
-                unc_label = get_string(language, "conscience.retry_uncertainties_label", default="uncertainties")
-                lines.append(f"  {unc_label}: " + "; ".join(u[:120] for u in h.identified_uncertainties[:4]))
 
         return "\n".join(lines)
 
@@ -2466,7 +2410,7 @@ class ThoughtProcessor(
         conscience_task = self._task_for_conscience(thought)
         context = ConscienceCheckContext(
             thought=thought,
-            # The real user message for coherence / epistemic humility (#1366 item 18).
+            # The real user message for IRIS-F (#1366 item 18).
             task=conscience_task,
             # The sender of the message this thought answers (#1366 item 5).
             verified_sender=verified_sender_of(thought, conscience_task),
@@ -2494,8 +2438,6 @@ class ThoughtProcessor(
                 overridden=False,
                 override_reason=None,
                 epistemic_data=EpistemicData(
-                    entropy_level=0.0,  # Exempt actions have no uncertainty
-                    coherence_level=1.0,  # Fully coherent
                     uncertainty_acknowledged=True,  # System knows this is exempt
                     reasoning_transparency=1.0,  # Fully transparent (exempt)
                 ),
@@ -2723,8 +2665,6 @@ class ThoughtProcessor(
         """Create the final ConscienceApplicationResult."""
         # epistemic_data is REQUIRED - use safe fallback if not provided
         epistemic_data = conscience_result.epistemic_data or EpistemicData(
-            entropy_level=0.5,  # Moderate uncertainty when no data
-            coherence_level=0.5,  # Moderate coherence
             uncertainty_acknowledged=True,  # System knows data is missing
             reasoning_transparency=1.0,  # Transparent about the issue
         )

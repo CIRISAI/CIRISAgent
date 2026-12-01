@@ -118,10 +118,6 @@ class PromptStage(str, Enum):
     DSDMA = "dsdma"
     PDMA = "pdma"
     IDMA = "idma"
-    COHERENCE = "coherence"
-    ENTROPY = "entropy"
-    EPISTEMIC = "epistemic"
-    OPTVETO = "optveto"
     #: The three conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md). IRIS-G has two call shapes.
     VOICE = "voice"
     GOVRULE = "govrule"

@@ -24,14 +24,6 @@ logger = logging.getLogger(__name__)
 
 #: Sentinel carried by attachment fixtures (tools/qa_runner/attachment_fixtures.py).
 ATTACHMENT_SENTINEL = re.compile(r"CIRIS-ATTACH-[0-9A-F]{8}")
-from ciris_engine.schemas.conscience.core import (
-    CoherenceCheckResult,
-    CoherenceResult,
-    EntropyCheckResult,
-    EntropyResult,
-    EpistemicHumilityResult,
-    OptimizationVetoResult,
-)
 from ciris_engine.schemas.conscience.shards import (
     FidelityResult,
     GovernanceRecordResult,
@@ -778,7 +770,6 @@ from .responses_action_selection import (
     rsaspdma_llm_result,
     tsaspdma_llm_result,
 )
-from .responses_epistemic import coherence, coherence_raw, coherence_vetoed, entropy, entropy_raw, entropy_vetoed
 from .responses_shards import (
     fidelity,
     fidelity_vetoed,
@@ -788,20 +779,12 @@ from .responses_shards import (
     voice,
     voice_vetoed,
 )
-from .responses_feedback import (
-    epistemic_humility,
-    epistemic_humility_vetoed,
-    optimization_veto,
-    optimization_veto_vetoed,
-)
 
 _RESPONSE_MAP: Dict[Any, Callable[..., Any]] = {
     EthicalDMAResult: ethical_dma,
     CSDMAResult: cs_dma,
     DSDMAResult: ds_dma,
     IDMAResult: idma,
-    OptimizationVetoResult: optimization_veto,
-    EpistemicHumilityResult: epistemic_humility,
     ActionSelectionDMAResult: action_selection,
     ASPDMALLMResult: aspdma_llm_result,  # Gemini-compatible flat schema
     DSASPDMALLMResult: dsaspdma_llm_result,  # Deferral-specific action selection schema
@@ -809,10 +792,6 @@ _RESPONSE_MAP: Dict[Any, Callable[..., Any]] = {
     MSASPDMALLMResult: msaspdma_llm_result,  # memorize second pass
     RSASPDMALLMResult: rsaspdma_llm_result,  # recall second pass
     FSASPDMALLMResult: fsaspdma_llm_result,  # forget second pass
-    EntropyCheckResult: entropy,
-    CoherenceCheckResult: coherence,
-    EntropyResult: entropy_raw,  # what EntropyConscience actually requests
-    CoherenceResult: coherence_raw,  # what CoherenceConscience actually requests
     # The three conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md)
     VoiceResult: voice,
     GovernanceRuleResult: governance_rule,
@@ -823,10 +802,6 @@ _RESPONSE_MAP: Dict[Any, Callable[..., Any]] = {
 
 #: The conscience each ``$veto`` name fails, and its failing answer.
 _VETO_RESPONSES: Dict[Any, Any] = {
-    EntropyResult: ("entropy", entropy_vetoed),
-    CoherenceResult: ("coherence", coherence_vetoed),
-    OptimizationVetoResult: ("optveto", optimization_veto_vetoed),
-    EpistemicHumilityResult: ("epistemic", epistemic_humility_vetoed),
     VoiceResult: ("voice", voice_vetoed),
     GovernanceRecordResult: ("governance", governance_record_vetoed),
     FidelityResult: ("fidelity", fidelity_vetoed),

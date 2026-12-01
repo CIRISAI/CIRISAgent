@@ -13,11 +13,10 @@ the same sets from ``context_policy.yaml``. The engine notes that asked the four
 record (the binding note, the record note) are not appended: those are IRIS-G's own questions now.
 """
 
-from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple, Union
 
-from ciris_engine.logic.conscience.prompt_loader import ConsciencePromptLoader
+from ciris_engine.logic.conscience.prompt_loader import ConsciencePromptLoader, get_conscience_prompt_loader
 from ciris_engine.logic.conscience.prompt_segments import (
     SAMPLE_COPY_NOTE,
     UNKNOWN_USER_MESSAGE,
@@ -52,7 +51,7 @@ from ciris_engine.schemas.context.prompt_provenance import (
 from ciris_engine.schemas.infrastructure.identity_variance import IdentityAmendment
 from ciris_engine.schemas.runtime.models import VerifiedSender, WAAuthorization
 
-SHARD_PROMPTS_DIR = Path(__file__).parent / "prompts" / "shards"
+SHARD_PROMPTS_DIR = Path(__file__).parent / "prompts"
 
 #: IRIS-V's variant of the governed withheld note: it is shown no governance block, so the note points at the
 #: identity, where an approved amendment reaches it.
@@ -73,10 +72,10 @@ SHARD_PROMPT_NAMES: Dict[PromptStage, str] = {
 GovernedRule = Union[WAAuthorization, IdentityAmendment]
 
 
-@lru_cache(maxsize=64)
 def shard_prompt_loader(language: str) -> ConsciencePromptLoader:
-    """The shards' prompt loader for ``language`` (a missing locale serves the English base, as the four's did)."""
-    return ConsciencePromptLoader(prompts_dir=str(SHARD_PROMPTS_DIR), language=language)
+    """The shards' prompt loader for ``language``. A missing locale copy of a localized prompt is warned about
+    (prompt_loader.UNIVERSAL_CONSCIENCE_PROMPTS names the ones that are one file for every locale)."""
+    return get_conscience_prompt_loader(language=language)
 
 
 def rules_in_force(context: Any) -> List[GovernedRule]:

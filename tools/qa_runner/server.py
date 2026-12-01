@@ -1281,7 +1281,7 @@ class APIServerManager:
             env["CIRIS_A2A_TIMEOUT"] = a2a_timeout
             self.console.print("[cyan] HE-300 Benchmark Configuration:[/cyan]")
             self.console.print("[dim]   Template: he-300-benchmark (limited actions: speak, task_complete)[/dim]")
-            self.console.print("[dim]   Benchmark Mode: ENABLED (EpistemicHumility conscience disabled)[/dim]")
+            self.console.print("[dim]   Benchmark Mode: ENABLED (LLM conscience shards disabled)[/dim]")
             self.console.print(f"[dim]   A2A Timeout: {a2a_timeout}s[/dim]")
         self.console.print(f"[cyan] Template: {template_id}[/cyan] [dim](CIRIS_TEMPLATE + setup wizard)[/dim]")
         if is_benchmark:

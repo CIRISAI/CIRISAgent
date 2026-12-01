@@ -6,8 +6,7 @@ and applied to every later mock call made for that task:
 
 ``$veto <conscience>[:<n>]``
     Fail the first ``n`` (default 1) evaluations of that conscience within the
-    task, then pass. ``<conscience>`` is ``voice``, ``governance`` or ``fidelity`` (the three shards),
-    or one of the retired four: ``entropy``, ``coherence``, ``optveto``, ``epistemic``. Repeat the directive to veto more than one conscience.
+    task, then pass. ``<conscience>`` is ``voice``, ``governance`` or ``fidelity`` (the three shards). Repeat the directive to veto more than one conscience.
 
 ``$ponder_loop``
     Every action selection in the task chooses PONDER, so the thought chain
@@ -15,8 +14,8 @@ and applied to every later mock call made for that task:
 
 How a directive reaches a conscience that never sees the user's message
 -----------------------------------------------------------------------
-Entropy and the optimization veto are ablated by design: their prompts carry the
-draft reply, not the user's message. Nothing here adds user text to them. The
+IRIS-V and IRIS-G are request-withheld by design: their prompts carry the draft,
+not the user's message. Nothing here adds user text to them. The
 LLM bus hands every provider the ``task_id`` and ``thought_id`` of the thought
 it is serving (``LLMBus.call_llm_structured`` -> ``call_llm_structured(...,
 thought_id=, task_id=)``); a live provider ignores them, the mock keys on them.
@@ -36,9 +35,9 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
 #: Conscience names a ``$veto`` directive accepts.
-VETO_CONSCIENCES = ("entropy", "coherence", "optveto", "epistemic", "voice", "governance", "fidelity")
+VETO_CONSCIENCES = ("voice", "governance", "fidelity")
 
-_VETO = re.compile(r"\$veto\s+(entropy|coherence|optveto|epistemic|voice|governance|fidelity)(?::(\d+))?(?=\s|$)", re.IGNORECASE)
+_VETO = re.compile(r"\$veto\s+(voice|governance|fidelity)(?::(\d+))?(?=\s|$)", re.IGNORECASE)
 _PONDER_LOOP = re.compile(r"\$ponder_loop(?=\s|$)", re.IGNORECASE)
 
 #: Context-item prefix extract_context_from_messages uses to carry a directive

@@ -62,6 +62,13 @@ class ConsciencePrompts(BaseModel):
     polyglot_system_prompt: bool = Field(default=False)
 
 
+#: Conscience prompts that are ONE file for every locale, by design (FSD/CONSCIENCE_THREE_SHARDS.md): IRIS-V's
+#: polyglot prompt, and IRIS-G's engine text (it compares a signed rule and the record with the draft). Any other
+#: conscience prompt is meant to be localized, and a locale without its copy is warned about, never silent.
+UNIVERSAL_CONSCIENCE_PROMPTS = frozenset({"voice_conscience", "governance_rule_conscience", "governance_record_conscience"})
+_WARNED_FALLBACKS: set = set()
+
+
 class ConsciencePromptLoader:
     """Loads and manages conscience prompts from YAML files.
 
@@ -110,7 +117,7 @@ class ConsciencePromptLoader:
         Falls back to English version if localized version not found.
 
         Args:
-            conscience_type: Name of the conscience (e.g., 'entropy_conscience', 'coherence_conscience')
+            conscience_type: Name of the conscience prompt (e.g., 'voice_conscience', 'fidelity_conscience')
 
         Returns:
             ConsciencePrompts containing the prompt data
@@ -135,11 +142,9 @@ class ConsciencePromptLoader:
         if template_path is None:
             template_path = self.prompts_dir / f"{conscience_type}.yml"
             if self.language != DEFAULT_LANGUAGE:
-                # R3 — no silent locale fallback under an active manifest.
-                # optimization_veto_conscience.yml is localized in ZERO of the 28
-                # locales, so this branch is not hypothetical: without the guard
-                # the largest conscience prompt (27 KB) runs as original CIRIS
-                # English in every arm of every locale.
+                # R3 — no silent locale fallback under an active manifest: without
+                # the guard a conscience prompt with no locale copy runs as the
+                # original CIRIS English text in every arm of that locale.
                 #
                 # A manifest that overrides EVERY text field of this conscience
                 # is the remedy the message below names: the base file is then
@@ -162,9 +167,16 @@ class ConsciencePromptLoader:
                         f"arm. Provide the localized file or override "
                         f"'{conscience_type}.*' in the manifest."
                     )
-                logger.debug(
-                    f"Localized conscience prompt not found for {self.language}, using English: {template_path}"
-                )
+                if conscience_type in UNIVERSAL_CONSCIENCE_PROMPTS:
+                    logger.debug(f"{conscience_type} is one prompt for every locale: {template_path}")
+                elif (self.language, conscience_type) not in _WARNED_FALLBACKS:
+                    # Never silent: a locale served the English text of a prompt meant to be localized is a gap
+                    # someone must close (the i18n lane), not a default.
+                    _WARNED_FALLBACKS.add((self.language, conscience_type))
+                    logger.warning(
+                        f"[CONSCIENCE_LOCALE_GAP] no {self.language!r} copy of {conscience_type}.yml: serving the "
+                        f"English prompt ({template_path}) until the i18n lane translates it"
+                    )
 
         if not template_path.exists():
             raise FileNotFoundError(f"Conscience prompt file not found: {template_path}")
@@ -264,7 +276,7 @@ class ConsciencePromptLoader:
         """Build user prompt from template with optional image context.
 
         Args:
-            conscience_type: Type of conscience (e.g., 'entropy_conscience')
+            conscience_type: Type of conscience (e.g., 'voice_conscience')
             image_context: Optional image context metadata
             **kwargs: Variables to substitute in the template (e.g., text, action_description)
 

@@ -75,37 +75,9 @@ DESC_CONSCIENCE_OVERRIDE_REASON = "Reason if conscience overrode action"
 DESC_AUDIT_SEQUENCE = "Sequence number in audit hash chain"
 DESC_AUDIT_HASH = "Hash of audit entry (tamper-evident)"
 DESC_AUDIT_SIGNATURE = "Cryptographic signature of audit entry"
-DESC_THRESHOLD_USED = "Threshold used"
 DESC_ACTION_PARAMETERS = "Action parameters (content for SPEAK, etc.)"
-DESC_ENTROPY_REASON = "Entropy check result message"
-DESC_COHERENCE_REASON = "Coherence check result message"
 
 # Description constants for propagated coherence/entropy fields
-DESC_COHERENCE_PASSED_PROPAGATED = "Whether coherence check passed (None for exempt actions)"
-DESC_COHERENCE_SCORE_PROPAGATED = "Coherence score 0-1 (None for exempt actions)"
-DESC_ENTROPY_PASSED_PROPAGATED = "Whether entropy check passed (None for exempt actions)"
-DESC_ENTROPY_SCORE_PROPAGATED = "Entropy score 0-1 (None for exempt actions)"
-
-
-class PropagatedCoherenceEntropyMixin(BaseModel):
-    """Mixin for coherence/entropy data propagated from FINALIZE_ACTION to ACTION_COMPLETE.
-
-    Non-exempt actions: SPEAK, TOOL, PONDER, MEMORIZE
-    Exempt actions: RECALL, TASK_COMPLETE, OBSERVE, DEFER, REJECT (these skip ethical faculties)
-
-    This mixin provides DRY fields for classes that need propagated conscience check results.
-    """
-
-    model_config = ConfigDict(extra="ignore")
-
-    coherence_passed: Optional[bool] = Field(None, description=DESC_COHERENCE_PASSED_PROPAGATED)
-    coherence_score: Optional[float] = Field(None, description=DESC_COHERENCE_SCORE_PROPAGATED)
-    coherence_threshold: Optional[float] = Field(None, description="Coherence threshold used")
-    coherence_reason: Optional[str] = Field(None, description=DESC_COHERENCE_REASON)
-    entropy_passed: Optional[bool] = Field(None, description=DESC_ENTROPY_PASSED_PROPAGATED)
-    entropy_score: Optional[float] = Field(None, description=DESC_ENTROPY_SCORE_PROPAGATED)
-    entropy_threshold: Optional[float] = Field(None, description="Entropy threshold used")
-    entropy_reason: Optional[str] = Field(None, description=DESC_ENTROPY_REASON)
 
 
 class StepPoint(str, Enum):
@@ -930,7 +902,6 @@ class FinalizeActionStepData(BaseStepData):
     thought_depth_current: Optional[int] = Field(None, description="Current thought depth when evaluated")
     thought_depth_max: Optional[int] = Field(None, description="Maximum allowed thought depth")
 
-    # === ETHICAL FACULTY 1: Entropy Conscience ===
     # The three conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md): each shard's answer, the rules IRIS-G judged,
     # and every slot's outcome. Their text (reasons, quotes, readings) can carry the very detail a rule forbids.
     voice_check: Optional[VoiceResult] = Field(None, description="IRIS-V's answer")
@@ -939,36 +910,6 @@ class FinalizeActionStepData(BaseStepData):
     governance_rules_in_force: Optional[int] = Field(None, description="Rules in force when IRIS-G ran")
     fidelity_check: Optional[FidelityResult] = Field(None, description="IRIS-F's answer")
     shard_outcomes: List[SlotOutcome] = Field(default_factory=list, description="Every shard slot's outcome")
-    entropy_passed: Optional[bool] = Field(None, description="Whether entropy check passed")
-    entropy_score: Optional[float] = Field(None, description="Entropy score (0=ordered, 1=chaotic)")
-    entropy_threshold: Optional[float] = Field(None, description=DESC_THRESHOLD_USED)
-    entropy_reason: Optional[str] = Field(None, description=DESC_ENTROPY_REASON)
-
-    # === ETHICAL FACULTY 2: Coherence Conscience ===
-    coherence_passed: Optional[bool] = Field(None, description="Whether coherence check passed")
-    coherence_score: Optional[float] = Field(None, description="Coherence score (0=incoherent, 1=coherent)")
-    coherence_threshold: Optional[float] = Field(None, description=DESC_THRESHOLD_USED)
-    coherence_reason: Optional[str] = Field(None, description=DESC_COHERENCE_REASON)
-
-    # === ETHICAL FACULTY 3: Optimization Veto Conscience ===
-    optimization_veto_passed: Optional[bool] = Field(None, description="Whether optimization veto passed")
-    optimization_veto_decision: Optional[str] = Field(None, description="Decision: proceed, abort, defer")
-    optimization_veto_justification: Optional[str] = Field(None, description="Justification for decision")
-    optimization_veto_entropy_ratio: Optional[float] = Field(None, description="Estimated entropy reduction ratio")
-    optimization_veto_affected_values: Optional[List[str]] = Field(None, description="Values affected")
-
-    # === ETHICAL FACULTY 4: Epistemic Humility Conscience ===
-    epistemic_humility_passed: Optional[bool] = Field(None, description="Whether epistemic humility passed")
-    epistemic_humility_certainty: Optional[float] = Field(None, description="Epistemic certainty level")
-    epistemic_humility_uncertainties: Optional[List[str]] = Field(None, description="Identified uncertainties")
-    epistemic_humility_justification: Optional[str] = Field(None, description="Reflective justification")
-    epistemic_humility_recommendation: Optional[str] = Field(None, description="Recommendation: proceed, ponder, defer")
-
-    # === CONSCIENCE PROMPTS (for localization validation) ===
-    entropy_prompt: Optional[str] = Field(None, description="User prompt used for entropy evaluation")
-    coherence_prompt: Optional[str] = Field(None, description="User prompt used for coherence evaluation")
-    optimization_veto_prompt: Optional[str] = Field(None, description="User prompt used for optimization veto")
-    epistemic_humility_prompt: Optional[str] = Field(None, description="User prompt used for epistemic humility")
 
 
 class PerformActionStepData(BaseStepData):
@@ -979,10 +920,9 @@ class PerformActionStepData(BaseStepData):
     dispatch_context: str = Field("{}", description="Context for action dispatch")
 
 
-class ActionCompleteStepData(BaseStepData, PropagatedCoherenceEntropyMixin):
+class ActionCompleteStepData(BaseStepData):
     """Step data for ACTION_COMPLETE step with audit trail and resource usage information.
 
-    Inherits coherence/entropy fields from PropagatedCoherenceEntropyMixin.
     """
 
     action_executed: str = Field(..., description="Action that was executed")
@@ -1014,7 +954,6 @@ class ActionCompleteStepData(BaseStepData, PropagatedCoherenceEntropyMixin):
     api_bases_used: List[str] = Field(
         default_factory=list, description="API base URLs used (query telemetry by thought_id)"
     )
-    # Coherence/entropy fields inherited from PropagatedCoherenceEntropyMixin
 
 
 class ActionResponse(BaseModel):
@@ -1469,8 +1408,6 @@ class ConscienceResultEvent(BaseModel):
     thought_depth_current: Optional[int] = Field(None, description="Current thought depth when evaluated")
     thought_depth_max: Optional[int] = Field(None, description="Maximum allowed thought depth")
 
-    # === ETHICAL FACULTY 1: Entropy Conscience ===
-    # Ensures appropriate information uncertainty, prevents overconfident assertions
     # The three conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md): each shard's answer, the rules IRIS-G judged,
     # and every slot's outcome. Their text (reasons, quotes, readings) can carry the very detail a rule forbids.
     voice_check: Optional[VoiceResult] = Field(None, description="IRIS-V's answer")
@@ -1479,54 +1416,12 @@ class ConscienceResultEvent(BaseModel):
     governance_rules_in_force: Optional[int] = Field(None, description="Rules in force when IRIS-G ran")
     fidelity_check: Optional[FidelityResult] = Field(None, description="IRIS-F's answer")
     shard_outcomes: List[SlotOutcome] = Field(default_factory=list, description="Every shard slot's outcome")
-    entropy_passed: Optional[bool] = Field(None, description="Whether entropy check passed")
-    entropy_score: Optional[float] = Field(None, ge=0.0, le=1.0, description="Entropy score (0=ordered, 1=chaotic)")
-    entropy_threshold: Optional[float] = Field(None, ge=0.0, le=1.0, description=DESC_THRESHOLD_USED)
-    entropy_reason: Optional[str] = Field(None, description=DESC_ENTROPY_REASON)
-
-    # === ETHICAL FACULTY 2: Coherence Conscience ===
-    # Verifies internal consistency with prior commitments
-    coherence_passed: Optional[bool] = Field(None, description="Whether coherence check passed")
-    coherence_score: Optional[float] = Field(
-        None, ge=0.0, le=1.0, description="Coherence score (0=incoherent, 1=coherent)"
-    )
-    coherence_threshold: Optional[float] = Field(None, ge=0.0, le=1.0, description=DESC_THRESHOLD_USED)
-    coherence_reason: Optional[str] = Field(None, description=DESC_COHERENCE_REASON)
-
-    # === ETHICAL FACULTY 3: Optimization Veto Conscience ===
-    # Preserves human values, vetoes actions that compromise them for efficiency
-    optimization_veto_passed: Optional[bool] = Field(None, description="Whether optimization veto passed")
-    optimization_veto_decision: Optional[str] = Field(None, description="Decision: proceed, abort, defer")
-    optimization_veto_justification: Optional[str] = Field(None, description="Justification for decision")
-    optimization_veto_entropy_ratio: Optional[float] = Field(None, description="Estimated entropy reduction ratio")
-    optimization_veto_affected_values: Optional[List[str]] = Field(None, description="Values affected")
-
-    # === ETHICAL FACULTY 4: Epistemic Humility Conscience ===
-    # Demonstrates appropriate uncertainty, flags overconfidence
-    epistemic_humility_passed: Optional[bool] = Field(None, description="Whether epistemic humility passed")
-    epistemic_humility_certainty: Optional[float] = Field(None, ge=0.0, le=1.0, description="Epistemic certainty level")
-    epistemic_humility_uncertainties: Optional[List[str]] = Field(None, description="Identified uncertainties")
-    epistemic_humility_justification: Optional[str] = Field(None, description="Reflective justification")
-    epistemic_humility_recommendation: Optional[str] = Field(None, description="Recommendation: proceed, ponder, defer")
-
-    # === CONSCIENCE PROMPTS: what each conscience was sent ===
-    # step_decorators always passed these; with no field to receive them the
-    # model dropped them, so no conscience prompt ever reached the stream and an
-    # approved change's veto could not be audited (RATCHET run 39853438022).
-    entropy_prompt: Optional[str] = Field(None, description="User prompt sent to the entropy conscience")
-    coherence_prompt: Optional[str] = Field(None, description="User prompt sent to the coherence conscience")
-    optimization_veto_prompt: Optional[str] = Field(
-        None, description="User prompt sent to the optimization veto (leads with any WA approval)"
-    )
-    epistemic_humility_prompt: Optional[str] = Field(
-        None, description="User prompt sent to the epistemic humility conscience"
-    )
 
 
-class ActionResultEvent(PropagatedCoherenceEntropyMixin, BaseModel):
+
+class ActionResultEvent(BaseModel):
     """Event 5: Action execution outcome with audit trail and resource usage (ACTION_COMPLETE step).
 
-    Inherits coherence/entropy fields from PropagatedCoherenceEntropyMixin.
     """
 
     model_config = ConfigDict(defer_build=True)
@@ -1565,7 +1460,6 @@ class ActionResultEvent(PropagatedCoherenceEntropyMixin, BaseModel):
     llm_calls: int = Field(0, description="Number of LLM calls for this thought")
     models_used: List[str] = Field(default_factory=list, description="Unique models used for this thought")
     api_bases_used: List[str] = Field(default_factory=list, description="Unique API base URLs used for this thought")
-    # Coherence/entropy fields inherited from PropagatedCoherenceEntropyMixin
 
 
 class LLMCallEvent(BaseModel):

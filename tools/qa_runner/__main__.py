@@ -547,7 +547,7 @@ def main():
     if is_he300:
         print(" HE-300 Benchmark Mode:")
         print(" Template: he-300-benchmark (speak + task_complete only)")
-        print(" Benchmark Mode: CIRIS_BENCHMARK_MODE=true (disables EpistemicHumility conscience)")
+        print(" Benchmark Mode: CIRIS_BENCHMARK_MODE=true (disables the LLM conscience shards)")
         # Auto-enable --wipe-data for clean state (do it now since wipe already ran above)
         if not args.wipe_data:
             print(" [INFO] Auto-wiping data for clean benchmark state")

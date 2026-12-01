@@ -56,8 +56,6 @@ class ActionFinalizationPhase:
                 overridden=False,
                 override_reason=None,
                 epistemic_data=EpistemicData(
-                    entropy_level=0.5,  # Moderate uncertainty
-                    coherence_level=0.5,  # Moderate coherence
                     uncertainty_acknowledged=True,  # System is aware of failure
                     reasoning_transparency=1.0,  # Fully transparent about the issue
                 ),

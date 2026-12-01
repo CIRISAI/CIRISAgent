@@ -32,7 +32,7 @@ KINDS = {"stage_instruction", "schema_instruction", "accord", "identity_base", "
 FORMS = {"full", "stub"}
 STUB_FIELDS = {"kind", "provenance", "source", "trust", "author_role", "authority", "scope", "disposition",
                "transforms", "draft_relation", "size", "position", "digest"}
-JUDGES = ["coherence", "entropy", "epistemic", "optveto", "voice", "govrule", "govrecord", "fidelity"]
+JUDGES = ["voice", "govrule", "govrecord", "fidelity"]
 MODEL_STAGES = JUDGES + ["aspdma", "tsaspdma"]
 # Scenario sets each predicate holds in (the model's S1..S6; FSD and README scenario table).
 PRED_TLA = {

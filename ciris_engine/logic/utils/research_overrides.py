@@ -974,7 +974,9 @@ def _check_epistemic_schema_can_represent_absence() -> Optional[str]:
     for field_name in ("entropy_level", "coherence_level"):
         field = EpistemicData.model_fields.get(field_name)
         if field is None:
-            return f"EpistemicData has no field {field_name!r}; condition-(b) safety cannot be verified"
+            # The three conscience shards carry no epistemic scalars at all (FSD/CONSCIENCE_THREE_SHARDS.md): with
+            # no field, no constant can stand in for a measurement.
+            continue
         annotation = field.annotation
         allows_none = annotation is not None and type(None) in getattr(annotation, "__args__", ())
         if not allows_none:

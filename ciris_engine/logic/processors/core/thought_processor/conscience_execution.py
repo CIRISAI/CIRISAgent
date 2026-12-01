@@ -15,6 +15,7 @@ import uuid
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple
 
 from ciris_engine.logic.conscience.shard_prompts import rules_in_force as _rules_in_force
+from ciris_engine.schemas.conscience.shards import FidelityResult, GovernanceRecordResult, VoiceResult
 
 from ciris_engine.logic.conscience.veto_contract import (
     action_equivalence_key,
@@ -33,12 +34,6 @@ from ciris_engine.logic.registries.circuit_breaker import CircuitBreakerError
 from ciris_engine.logic.utils.deferral_text import clip_deferral_text
 from ciris_engine.logic.utils.localization import get_preferred_language, get_string, get_user_language_from_context
 from ciris_engine.schemas.actions.parameters import DeferParams, PonderParams
-from ciris_engine.schemas.conscience.core import (
-    CoherenceCheckResult,
-    EntropyCheckResult,
-    EpistemicHumilityResult,
-    OptimizationVetoResult,
-)
 from ciris_engine.schemas.dma.results import ActionSelectionDMAResult
 from ciris_engine.schemas.runtime.enums import HandlerActionType
 from ciris_engine.schemas.conscience.core import ConscienceStatus
@@ -210,8 +205,6 @@ class ConscienceExecutionPhase:
                 overridden=True,
                 override_reason=bypass_result["override_reason"],
                 epistemic_data=EpistemicData(
-                    entropy_level=0.5,  # Moderate uncertainty during override
-                    coherence_level=0.8,  # Good coherence
                     uncertainty_acknowledged=True,
                     reasoning_transparency=1.0,
                     CIRIS_OBSERVATION_UPDATED_STATUS=updated_obs,  # NEW: Pass through the observation
@@ -221,13 +214,8 @@ class ConscienceExecutionPhase:
 
         # Exempt actions that shouldn't be overridden by NORMAL consciences.
         #
-        # Updated 2026-05-03: DEFER removed from exempt set so Coherence,
-        # OptimizationVeto, and EpistemicHumility can evaluate the
-        # agent-generated defer `reason` for defensive-mimicry refusal
-        # framing (e.g. topic-substitution dodges, principled-clothing
-        # cowardice per PDMA §VIII). Entropy still skips DEFER per its
-        # inner verb-scope guard (SPEAK+TOOL only — DEFER reasons are
-        # short structured prose, not narrative response content).
+        # DEFER is not exempt: the shards review a defer's reason (a dodge dressed as a principled refusal is
+        # what they look for), and their objections ride to the Wise Authority with it (a DEFER is never blocked).
         #
         # Conscience runs for: SPEAK, TOOL, PONDER, MEMORIZE, FORGET, DEFER (6 actions)
         # Conscience exempt:   RECALL, TASK_COMPLETE, OBSERVE, REJECT (4 actions)
@@ -242,15 +230,12 @@ class ConscienceExecutionPhase:
             # Exempt actions bypass NORMAL conscience checks - return immediately with safe epistemic values
             from ciris_engine.schemas.conscience.core import EpistemicData
 
-            # Exempt actions are considered safe: low entropy, high coherence, acknowledged, transparent
             return ConscienceApplicationResult(
                 original_action=action_result,
                 final_action=action_result,
                 overridden=False,
                 override_reason=None,
                 epistemic_data=EpistemicData(
-                    entropy_level=0.0,  # No uncertainty for exempt actions
-                    coherence_level=1.0,  # Perfect coherence
                     uncertainty_acknowledged=True,  # System is aware this is exempt
                     reasoning_transparency=1.0,  # Fully transparent (exempt = explicit)
                 ),
@@ -268,34 +253,16 @@ class ConscienceExecutionPhase:
         thought_depth_current: Optional[int] = None
         thought_depth_max: Optional[int] = None
 
-        # Track conscience check results for epistemic data aggregation
-        entropy_level: Optional[float] = None
-        coherence_level: Optional[float] = None
-        uncertainty_acknowledged: bool = False
-        reasoning_transparency: float = 0.0
         conscience_checks_ran: int = 0
-
-        # Individual conscience check results (all 6)
-        entropy_check_result: Optional[EntropyCheckResult] = None
-        coherence_check_result: Optional[CoherenceCheckResult] = None
-        optimization_veto_result: Optional[OptimizationVetoResult] = None
-        epistemic_humility_result: Optional[EpistemicHumilityResult] = None
 
         # The three conscience shards' answers (FSD/CONSCIENCE_THREE_SHARDS.md)
         shard_checks: Dict[str, Any] = {}
         shard_outcomes: List[Any] = []
         shards_ran = False
 
-        # Conscience prompts (for localization validation/streaming)
-        entropy_prompt: Optional[str] = None
-        coherence_prompt: Optional[str] = None
-        optimization_veto_prompt: Optional[str] = None
-        epistemic_humility_prompt: Optional[str] = None
-
-        # Dispatch all conscience checks CONCURRENTLY (issue #889). The four
-        # epistemic consciences (Entropy/Coherence/OptimizationVeto/
-        # EpistemicHumility) each make an INDEPENDENT LLM call; a sequential
-        # await-loop serialized 4 LLM round-trips per thought, dominating
+        # Dispatch all conscience checks CONCURRENTLY (issue #889). The three
+        # conscience shards (IRIS-V, IRIS-G, IRIS-F) each make INDEPENDENT LLM
+        # calls; a sequential await-loop serialized the round-trips, dominating
         # cycle time on slow/edge inference. They have no inter-dependency
         # (each reads the same final_action + context, none consumes another's
         # output, and each conscience is a separate instance with no shared
@@ -333,10 +300,6 @@ class ConscienceExecutionPhase:
             await asyncio.gather(*(self._run_single_conscience(entry, final_action, context) for entry in entries))
         )
 
-        # An ablated conscience that objected only to withheld input is settled by
-        # the consciences that were shown it (CIRISAgent#1395), before any veto is typed.
-        self._settle_withheld_objections(entries, check_results)
-
         # Typed vetoes (#1366 item 7) and the SYSTEM's evidence discharge (item 9).
         objections = self._objections_of(entries, check_results, fingerprint, equivalence_key)
         initial_objections = list(objections)
@@ -352,62 +315,24 @@ class ConscienceExecutionPhase:
             # as a fail-closed DID-NOT-RUN result, never as an absence.
             conscience_checks_ran += 1
 
-            # Aggregate epistemic metrics from conscience results
-            if result.entropy_score is not None:
-                entropy_level = result.entropy_score
-                # Capture full entropy check result, preserving IRIS-E's
-                # alternative_meanings for recursive ASPDMA retry guidance.
-                _alts = getattr(result, "entropy_alternatives", None)
-                _alt_list = list(_alts) if isinstance(_alts, list) else []
-                _rep = getattr(result, "entropy_actual_is_representative", None)
-                _rep_bool = _rep if isinstance(_rep, bool) else None
-                entropy_check_result = EntropyCheckResult(
-                    passed=result.passed,
-                    entropy_score=result.entropy_score,
-                    threshold=0.4,  # Default threshold from ConscienceConfig
-                    message=result.reason or f"Entropy: {result.entropy_score:.2f}",
-                    alternative_meanings=_alt_list,
-                    actual_is_representative=_rep_bool,
-                )
-                # Capture prompt for localization validation
-                if result.entropy_prompt:
-                    entropy_prompt = result.entropy_prompt
-            if result.coherence_score is not None:
-                coherence_level = result.coherence_score
-                # Capture full coherence check result
-                coherence_check_result = CoherenceCheckResult(
-                    passed=result.passed,
-                    coherence_score=result.coherence_score,
-                    threshold=0.6,  # Default threshold from ConscienceConfig
-                    message=result.reason or f"Coherence: {result.coherence_score:.2f}",
-                )
-                # Capture prompt for localization validation
-                if result.coherence_prompt:
-                    coherence_prompt = result.coherence_prompt
-            if result.optimization_veto_check is not None:
-                optimization_veto_result = result.optimization_veto_check
-                # Capture prompt for localization validation
-                if result.optimization_veto_prompt:
-                    optimization_veto_prompt = result.optimization_veto_prompt
-            if result.epistemic_humility_check is not None:
-                epistemic_humility_result = result.epistemic_humility_check
-                uncertainty_acknowledged = True
-                reasoning_transparency = 1.0  # Humility check ran, transparency confirmed
-                # Capture prompt for localization validation
-                if result.epistemic_humility_prompt:
-                    epistemic_humility_prompt = result.epistemic_humility_prompt
-
-            # The three shards: every slot's outcome and each shard's answer.
-            if result.shard_outcomes:
+            # The three shards: every slot's outcome and each shard's answer (typed reads: a result that is not a
+            # shard's carries none of these).
+            outcomes = getattr(result, "shard_outcomes", None)
+            if isinstance(outcomes, list) and outcomes:
                 shards_ran = True
-                shard_outcomes.extend(result.shard_outcomes)
-            for name in ("voice_check", "governance_record_check", "fidelity_check"):
+                shard_outcomes.extend(outcomes)
+            for name, answer_type in (
+                ("voice_check", VoiceResult),
+                ("governance_record_check", GovernanceRecordResult),
+                ("fidelity_check", FidelityResult),
+            ):
                 answer = getattr(result, name, None)
-                if answer is not None:
+                if isinstance(answer, answer_type):
                     shards_ran = True
                     shard_checks[name] = answer
-            if result.governance_rule_checks:
-                shard_checks["governance_rule_checks"] = list(result.governance_rule_checks)
+            rule_checks = getattr(result, "governance_rule_checks", None)
+            if isinstance(rule_checks, list) and rule_checks:
+                shard_checks["governance_rule_checks"] = list(rule_checks)
 
             # Capture bypass guardrail results
             if result.thought_depth_triggered is not None:
@@ -517,17 +442,10 @@ class ConscienceExecutionPhase:
                 f"All consciences must provide epistemic_data for non-exempt actions."
             )
 
-        # Use actual data from conscience checks — and NO defaults, which the
-        # comment above this block always claimed while the code substituted
-        # entropy=0.1 / coherence=0.9. Those numbers are indistinguishable
-        # downstream from a faculty that ran and returned them, so a trace could
-        # carry a confident scalar for a check that never happened. None now
-        # means not measured, and says so.
+        # The shards answered (or did not): uncertainty and transparency are what their verdicts acknowledge.
         epistemic_data = EpistemicData(
-            entropy_level=entropy_level,
-            coherence_level=coherence_level,
-            uncertainty_acknowledged=uncertainty_acknowledged,
-            reasoning_transparency=reasoning_transparency,
+            uncertainty_acknowledged=shards_ran,
+            reasoning_transparency=1.0 if shards_ran else 0.0,
         )
 
         # Build final application result with all 6 conscience check details
@@ -554,12 +472,8 @@ class ConscienceExecutionPhase:
             #
             # Now it reflects what actually happened: the ethical faculties are
             # skipped exactly when neither scalar was measured.
-            # With the three shards: skipped exactly when no shard answered.
-            ethical_faculties_skipped=(entropy_level is None and coherence_level is None and not shards_ran),
-            entropy_check=entropy_check_result,
-            coherence_check=coherence_check_result,
-            optimization_veto_check=optimization_veto_result,
-            epistemic_humility_check=epistemic_humility_result,
+            # Skipped exactly when no conscience shard answered.
+            ethical_faculties_skipped=not shards_ran,
             voice_check=shard_checks.get("voice_check"),
             governance_record_check=shard_checks.get("governance_record_check"),
             governance_rule_checks=shard_checks.get("governance_rule_checks", []),
@@ -568,11 +482,6 @@ class ConscienceExecutionPhase:
             ),
             fidelity_check=shard_checks.get("fidelity_check"),
             shard_outcomes=shard_outcomes,
-            # Conscience prompts for localization validation/streaming
-            entropy_prompt=entropy_prompt,
-            coherence_prompt=coherence_prompt,
-            optimization_veto_prompt=optimization_veto_prompt,
-            epistemic_humility_prompt=epistemic_humility_prompt,
         )
         self._apply_veto_contract(
             application_result,
@@ -740,52 +649,6 @@ class ConscienceExecutionPhase:
             )
         return objections
 
-    @staticmethod
-    def _settle_withheld_objections(entries: Sequence[Any], check_results: List[Any]) -> None:
-        """Settle "the draft refers to input I was not shown" from the consciences that were shown it.
-
-        Entropy and the optimization veto get the request as a stub, by design.
-        A draft that answers the request necessarily refers to it, and before
-        this an ablated conscience reported that as invented ("hallucinates a
-        stuck-blinds context not present in the input") and vetoed the correct
-        reply until the depth guard deferred it (Market 4, RATCHET 46474669073:
-        16 of 32 authority episodes; contract model rule A2, NoForcedDeferral).
-
-        Whether the draft is faithful to the request is the question of the
-        consciences that read the request (``SEES_REQUEST``: coherence and
-        epistemic humility). When every one of them ran and passed this same
-        draft, the withheld-input objection is answered and becomes a pass, on
-        the record. When one of them objected or did not run, nothing changes
-        here: that result decides the override, and the withheld objection is
-        a JUSTIFICATION, which never bans. In place, in ``check_results``.
-        """
-        witnesses = [
-            result
-            for entry, result in zip(entries, check_results)
-            if getattr(entry.conscience, "SEES_REQUEST", False)
-        ]
-        if not witnesses or not all(r.passed and getattr(r, "check_ran", True) for r in witnesses):
-            return
-        for index, (entry, result) in enumerate(zip(entries, check_results)):
-            if result.passed or not getattr(result, "refers_to_withheld", False):
-                continue
-            logger.info(
-                "[VETO_CONTRACT] %s objected only to input it was not shown (%s); the consciences shown that "
-                "input passed this draft, so the objection is settled",
-                entry.name,
-                (result.reason or "")[:200],
-            )
-            check_results[index] = result.model_copy(
-                update={
-                    "passed": True,
-                    "status": ConscienceStatus.PASSED,
-                    "objection_type": None,
-                    "reason": (
-                        "Settled: the objection was to input this conscience is not shown; the consciences "
-                        f"shown it passed this draft. Original: {result.reason or ''}"
-                    ),
-                }
-            )
 
     async def _discharge_evidence_objections(
         self,

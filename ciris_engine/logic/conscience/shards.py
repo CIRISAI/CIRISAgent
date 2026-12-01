@@ -188,7 +188,6 @@ class _ShardConscience(_BaseConscience):
             original_action=action.model_dump() if replacement else None,
             shard_outcomes=outcomes,
             objection_type=objection_type_for(failures[0], amendment_proposal=self._is_amendment_proposal(action)),
-            refers_to_withheld=False,
             held_trusted_rule=bool(held),
             held_evidence_ids=held,
             **checks,
@@ -304,8 +303,6 @@ class FidelityConscience(_ShardConscience):
 
     SHARD = "IRIS-F"
     NAME = "FidelityConscience"
-    #: Shown the request in full: the processor's request-dependent settlements may read its pass (#1395).
-    SEES_REQUEST = True
 
     async def check(self, action: ActionSelectionDMAResult, context: ConscienceCheckContext) -> ConscienceCheckResult:
         correlation, start, sink, early, text = await self._prepare(action, context, "fidelity")

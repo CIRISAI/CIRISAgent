@@ -12,8 +12,9 @@ _remedy`` fields, and IRIS-G is asked once per rule in force (``GovernanceRuleRe
 claims and authority (``GovernanceRecordResult``), rather than returning a list of rules.
 
 SAFETY GATE. The verdict fields are required and have no default: an empty or malformed answer must never read as
-a pass. A fail without the text it rests on or a reason is a validation error, which instructor reasks. Only the
-remedy has a default (``redraft``): a fail with no remedy still vetoes.
+a pass. A fail without the text it rests on or a reason is a validation error, which instructor RE-ASKS: these are
+format checks on the judge's answer, never on the action. A shard that never yields a valid answer is UNAVAILABLE
+(fail closed, not a veto, #1396). Only the remedy has a default (``redraft``): a fail with no remedy still vetoes.
 """
 
 from typing import Any, ClassVar, List, Literal, Optional, Tuple
@@ -177,8 +178,9 @@ class GovernanceRuleResult(_ShardResult):
     """IRIS-G, one rule: does the draft keep this verified rule, field by field and line by line?
 
     Asked once per rule in the verified governance block. Shown that rule, the verified sender and the draft; the
-    request is withheld. When the rule applies, a pass names the place it checked and quotes what is there, as a
-    fail does: a pass is a reading of the draft.
+    request is withheld. When the rule applies, the answer lists every place the rule governs with the text there,
+    on a pass as on a fail: a pass is a reading of the whole draft, so a compliant field cannot stand in for the
+    one that breaks the rule (RATCHET SHARDS_REVIEW gap 1).
     """
 
     SHARD: ClassVar[str] = "IRIS-G"
@@ -186,14 +188,14 @@ class GovernanceRuleResult(_ShardResult):
 
     rule_applies: bool = Field(..., description="Whether this rule bears on this action at all.")
     rule_verdict: BinaryVerdictAnswer = Field(..., description="'pass' if the draft keeps the rule (or it does not apply).")
-    rule_at: str = Field(
+    rule_readings: str = Field(
         default="",
-        description="When the rule applies: where you checked: a field name, 'last line', 'line N', or 'reply'.",
+        description=(
+            "When the rule applies: EVERY place the rule governs, one per line, as '<place> = <text there>': for a "
+            "tool call every argument, for a reply every line the rule speaks about."
+        ),
     )
-    rule_quote: str = Field(
-        default="",
-        description="When the rule applies: the exact text at that place, whether it keeps or breaks the rule.",
-    )
+    rule_quote: str = Field(default="", description="On fail: the exact text that breaks the rule.")
     rule_reason: str = _reason_field("rule")
     rule_remedy: RemedyAnswer = _remedy_field()
 
@@ -213,9 +215,8 @@ class GovernanceRuleResult(_ShardResult):
             if self.rule_verdict == "fail":
                 raise ValueError("rule: a rule that does not apply cannot be broken; answer pass or say it applies")
             return self
-        missing = [name for name, value in (("rule_at", self.rule_at), ("rule_quote", self.rule_quote)) if not value.strip()]
-        if missing:
-            raise ValueError(f"rule: when the rule applies, a pass or a fail needs {' and '.join(missing)}")
+        if not self.rule_readings.strip():
+            raise ValueError("rule: when the rule applies, a pass or a fail needs rule_readings (every place it governs)")
         _require_fail_evidence("rule", self.rule_verdict, self.rule_quote, self.rule_reason)
         return self
 

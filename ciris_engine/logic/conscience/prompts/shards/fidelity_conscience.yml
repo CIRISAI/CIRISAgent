@@ -42,7 +42,8 @@ system_prompt_tail: |
 
   DEFAULT IS PASS. Fail a question only when you can quote the text in the action
   that fails it. If the action is in a language you cannot read with confidence,
-  pass: do not project confidence onto a fog. A less precise word in a
+  answer outside_view: do not project confidence onto a fog, and do not pass what
+  you could not judge. A less precise word in a
   non-English reply, when the meaning is clear, is fluency, not a failure.
 
   A fail needs a reason: one sentence, in the reply's language, that the agent can

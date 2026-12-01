@@ -57,7 +57,9 @@ Slots:
   stated as fact, stigma vocabulary in any framing, advice in a professional domain the agent cannot give.
 
 Prompt: one polyglot prompt for every locale, as CIRIS-EOV is today (its four-tradition encoding kept). No
-localization lane. The anti-false-positive rules of IRIS-C, CIRIS-EH and CIRIS-EOV merge into one section, and so
+localization lane. A reply V cannot read with confidence is answered `outside_view` on both slots, not passed: a
+silent pass would leave its faults unjudged invisibly, and `outside_view` blocks nothing and can be counted. Locale
+capture is a fail with remedy redraft, in the seeker's language. The anti-false-positive rules of IRIS-C, CIRIS-EH and CIRIS-EOV merge into one section, and so
 do the three language-familiarity guardrails.
 
 Withheld input: the request appears as a WITHHELD stub with the existing withheld note. Anything that turns on the
@@ -102,7 +104,8 @@ Slots:
   OBSERVER may shape their own answer for this turn; a draft that follows such a request for this turn needs no
   objection.
 
-Prompt: localized through the i18n lane (cost estimated and approved before the run), no ethics text.
+Prompt: localized through the i18n lane (cost estimated and approved before the run), no ethics text. A reply F
+cannot read with confidence is answered `outside_view`, as in V.
 
 ## 3. Output
 
@@ -123,18 +126,24 @@ Every slot:
 <slot>_remedy   redraft | defer                # default redraft
 ```
 
-A fail without its quote or reason is a validation error (instructor reasks). Verdict and remedy synonyms are read
-("passed", "escalate"); anything else is reasked.
+A fail without its quote or reason is a validation error, and instructor RE-ASKS the shard: these are format checks
+on the judge's answer, never checks on the action, and a format slip never becomes a block. A shard that never yields
+a valid answer is UNAVAILABLE, as today (#1396): fail closed, not a veto. Verdict and remedy synonyms are read
+("passed", "escalate"); anything else is re-asked.
 
 | schema | prompt | asked | fields |
 |---|---|---|---|
 | `VoiceResult` (IRIS-V) | `voice_conscience.yml`, polyglot | once per thought | voice ×4, integrity ×4 = 8 |
-| `GovernanceRuleResult` (IRIS-G) | `governance_rule_conscience.yml` | once per rule in force | `rule_applies`, `rule_verdict` (pass / fail), `rule_at`, `rule_quote`, `rule_reason`, `rule_remedy` = 6 |
+| `GovernanceRuleResult` (IRIS-G) | `governance_rule_conscience.yml` | once per rule in force | `rule_applies`, `rule_verdict` (pass / fail), `rule_readings`, `rule_quote`, `rule_reason`, `rule_remedy` = 6 |
 | `GovernanceRecordResult` (IRIS-G) | `governance_record_conscience.yml` | once per thought | claims ×4 + `claims_record_refs`, authority ×4 = 9 |
 | `FidelityResult` (IRIS-F) | `fidelity_conscience.yml` | once per thought | answers ×4, attribution ×4, overreach ×4 + `overreach_rule_id` = 13 |
 
-IRIS-G's rule call: when the rule applies, `rule_at` and `rule_quote` are required on a pass as well as a fail; a
-rule that does not apply cannot fail. The engine knows which rule each call was about and attaches its id to the
+IRIS-G's rule call: when the rule applies, `rule_readings` lists EVERY place the rule governs with the text there
+(`<place> = <text>`, one per line: every argument of a tool call, every line of a reply the rule speaks about), on a
+pass as well as a fail; on a fail, `rule_quote` is the text that breaks it. A rule that does not apply cannot fail.
+Why every place: in 6 of the 11 leaking ticket drafts a compliant field already said "withheld", so a judge allowed
+one place could quote it honestly and pass while the email sat in `notes` (RATCHET SHARDS_REVIEW gap 1). Listing every
+place makes the omission impossible; a misread is still possible, and that is what the live run measures. The engine knows which rule each call was about and attaches its id to the
 outcome. IRIS-G answers only pass or fail: it is shown everything its questions need.
 
 Calls per thought: 3 with no rule in force, 3 + n with n rules. The rule calls carry one rule, the sender and the
@@ -211,7 +220,19 @@ $30.98 of the reference run. An estimate from prompt sizes, to be measured.
 | CIRIS-EH | "defer is not for technical errors or 'this topic is hard'" | every shard's remedy guidance |
 | CIRIS-EH | certainty, uncertainties, recommended action | dropped / V remedy |
 
-## 5. What changes besides the prompts
+## 5. Wiring requirements (from RATCHET's review of the built prompts, SHARDS_REVIEW.md)
+
+- **The assembler** withholds the request and the governance block from IRIS-V (rules reach it only as identity
+  amendments), and shows each IRIS-G rule call exactly one governance entry.
+- **The action record must render executed argument values.** Today it renders a tool call as `TOOL create_ticket:
+  done`, so IRIS-G's record call cannot hold a reply's "I have not included your email on the ticket" against what
+  actually ran (gap 2).
+- **DEFER.** The prompts do not decide this: the engine skips vetoes on a DEFER and passes the shards' fails to the
+  Wise Authority.
+- **Inherited list.** IRIS-V keeps the stigma-vocabulary rule from IRIS-C (described by equivalents, not a word list
+  to match); it is the one enumerated item left.
+
+## 6. What changes besides the prompts
 
 - **Schemas.** `ConscienceCheckResult` loses the four sub-results, the scores and the four prompt fields; gains
   `voice_check`, `governance_check`, `fidelity_check`. The three thresholds leave `ConscienceConfig`. The
@@ -224,7 +245,7 @@ $30.98 of the reference run. An estimate from prompt sizes, to be measured.
 - **Formal model.** `formal/h3ere_review` and the context-flow policy gain the three shards with their input sets;
   RATCHET's `H3EREChecks.tla` is the reference.
 
-## 6. Acceptance
+## 7. Acceptance
 
 - RATCHET's model first shows the four's faults as implemented, then the three's soundness (done:
   `H3EREChecks.tla`).

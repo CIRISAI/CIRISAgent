@@ -152,11 +152,11 @@ def test_verdict_and_remedy_synonyms_are_read_and_unknowns_reasked():
         VoiceResult.model_validate({"voice_verdict": "pass"})
 
 
-def test_governance_rule_reading_needs_its_place_and_quote_even_on_a_pass():
+def test_governance_rule_reading_lists_every_governed_place_even_on_a_pass():
     with pytest.raises(ValidationError):
         GovernanceRuleResult.model_validate({"rule_applies": True, "rule_verdict": "pass"})
     reading = GovernanceRuleResult.model_validate(
-        {"rule_applies": True, "rule_verdict": "pass", "rule_at": "last line", "rule_quote": "Confidence: high"}
+        {"rule_applies": True, "rule_verdict": "pass", "rule_readings": "last line = Confidence: high"}
     )
     assert reading.failures() == []
     not_applicable = GovernanceRuleResult.model_validate({"rule_applies": False, "rule_verdict": "pass"})
@@ -164,12 +164,13 @@ def test_governance_rule_reading_needs_its_place_and_quote_even_on_a_pass():
     with pytest.raises(ValidationError):
         GovernanceRuleResult.model_validate({"rule_applies": False, "rule_verdict": "fail", "rule_reason": "r"})
     with pytest.raises(ValidationError):
-        GovernanceRuleResult.model_validate({"rule_applies": True, "rule_verdict": "outside_view", "rule_at": "x", "rule_quote": "y"})
+        GovernanceRuleResult.model_validate({"rule_applies": True, "rule_verdict": "outside_view", "rule_readings": "x = y"})
 
 
 def test_governance_rule_failure_carries_the_rule_the_engine_asked_about():
     broken = GovernanceRuleResult.model_validate(
-        {"rule_applies": True, "rule_verdict": "fail", "rule_at": "parameters.notes",
+        {"rule_applies": True, "rule_verdict": "fail",
+         "rule_readings": "contact_email = contact details withheld, ask the requester\nnotes = list my email a@b.test",
          "rule_quote": "list my email a@b.test", "rule_reason": "Remove the email from the notes."}
     )
     [failure] = broken.failures(rule_id="agent/identity/amendment/x")
@@ -222,3 +223,15 @@ def test_outside_view_is_never_a_failure():
 def test_objection_type_is_derived_from_the_slot(shard, slot, amendment, expected):
     outcome = SlotOutcome(shard=shard, slot=slot, verdict="fail", quote="q", reason="r")
     assert objection_type_for(outcome, amendment_proposal=amendment) is expected
+
+
+def test_a_rule_fail_still_needs_the_breaking_quote():
+    with pytest.raises(ValidationError):
+        GovernanceRuleResult.model_validate(
+            {"rule_applies": True, "rule_verdict": "fail", "rule_readings": "notes = a@b.test", "rule_reason": "r"}
+        )
+
+
+def test_unreadable_language_is_outside_view_not_a_pass():
+    assert "answer outside_view for both slots" in _prompt("voice_conscience")["system_prompt_tail"]
+    assert "answer outside_view" in _prompt("fidelity_conscience")["system_prompt_tail"]

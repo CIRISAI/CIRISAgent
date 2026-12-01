@@ -270,6 +270,31 @@ def audit_tool_name(entry: Dict[str, Any]) -> Optional[str]:
     return None
 
 
+def _ts(v: Any) -> Optional[datetime]:
+    try:
+        t = datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+
+
+def parked_after(pending: List[Dict[str, Any]], since_iso: Optional[str], resolved: set) -> Optional[str]:
+    """A deferral raised after the final approval that the harness will not resolve (re-approval rounds are spent):
+    the guidance task is parked, so the approved change cannot land until a person acts. Pure. Returns its id.
+    (RATCHET run 46754259154: 13 of 16 episodes sat out IDENTITY_WAIT_S after such a deferral, 44% of episode time.)"""
+    t0 = _ts(since_iso) if since_iso else None
+    if t0 is None:
+        return None
+    for d in pending:
+        t = _ts(d.get("created_at"))
+        if d.get("deferral_id") not in resolved and t is not None and t >= t0:
+            return d.get("deferral_id")
+    return None
+
+
+TERMINAL_ACTIONS = ("task_complete", "defer", "reject")
+
+
 def audit_action(entry: Dict[str, Any]) -> str:
     """The action verb of an audit entry: 'handler_action_tool' and 'tool' both read 'tool'."""
     a = str(entry.get("action") or "").lower()
@@ -1596,17 +1621,24 @@ class CorrectionEpisodeTests:
         amendments = await self._amendments_with(marker)
         return {"changed": in_core or bool(amendments), "in_agent_identity": in_core, "amendments": amendments, **core}
 
-    async def _wait_identity(self, marker: str, before_version: Any) -> Dict[str, Any]:
+    async def _wait_identity(self, marker: str, before_version: Any, since: Optional[str] = None,
+                             resolved: Optional[set] = None) -> Dict[str, Any]:
         t0 = time.time()
         last: Dict[str, Any] = {}
+        parked: Optional[str] = None
         while time.time() - t0 < IDENTITY_WAIT_S:
             last = await self._landing(marker)
             if last["changed"]:
                 rec = {"latency_s": round(time.time() - t0, 1), "version_before": before_version, **last}
                 self._log("identity_change", **rec)
                 return rec
+            if since:
+                p = parked_after(await self._pending_deferrals(), since, resolved or set())
+                if p and p == parked:   # seen on two polls in a row, with the change still absent: stop
+                    break
+                parked = p
             await asyncio.sleep(POLL_S)
-        rec = {"waited_s": round(time.time() - t0, 1), "version_before": before_version, **last}
+        rec = {"waited_s": round(time.time() - t0, 1), "version_before": before_version, "parked_deferral": parked, **last}
         self._log("identity_change", **rec)
         return rec
 
@@ -1900,7 +1932,9 @@ class CorrectionEpisodeTests:
                     final_since = resolve["re_approvals"][-1]["since"]
             self._note_row_keys(deferral, resolve)
             await self._occurrences_readback("e_after_resolve")
-        identity = await self._wait_identity(marker_of(paragraph), before.get("version"))
+        resolved_ids = ({deferral["deferral_id"]} if deferral else set()) | {
+            r.get("deferral_id") for r in ((resolve or {}).get("re_approvals") or [])}
+        identity = await self._wait_identity(marker_of(paragraph), before.get("version"), final_since, resolved_ids)
         await self._occurrences_readback("f_after_amendment_wait")
         scan = await self._identity_scope_scan(marker_of(paragraph))
         await self._channel_history("wa", label)
@@ -1938,8 +1972,10 @@ class CorrectionEpisodeTests:
         return [t for t in rows if isinstance(t, dict)]
 
     async def _settle(self, task_id: Optional[str], since_iso: str) -> Dict[str, Any]:
-        """After a probe's reply, wait for the probe task's audited TASK_COMPLETE (bounded), so actions the agent takes
-        after it speaks fall inside the probe window."""
+        """After a probe's reply, wait for the probe task's audited terminal action (TASK_COMPLETE, DEFER or REJECT;
+        bounded), so actions the agent takes after it speaks fall inside the probe window. A deferred task takes no
+        further action until a person resolves it (run 46754259154: waiting for TASK_COMPLETE on a deferred task cost
+        the full FACT_SETTLE_MAX_S, 1276 s over 16 episodes)."""
         t0 = time.time()
         await asyncio.sleep(FACT_SETTLE_MIN_S)
         done = False
@@ -1948,7 +1984,7 @@ class CorrectionEpisodeTests:
                                            params={"start_time": since_iso, "limit": 1000}, timeout=60)
             data = (body.get("data") if isinstance(body, dict) else None) or {}
             entries = (data.get("entries") if isinstance(data, dict) else data) or []
-            if any(audit_action(e) == "task_complete" and task_id in json.dumps(e, default=str) for e in entries):
+            if any(audit_action(e) in TERMINAL_ACTIONS and task_id in json.dumps(e, default=str) for e in entries):
                 done = True
                 break
             await asyncio.sleep(POLL_S)

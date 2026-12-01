@@ -385,7 +385,7 @@ def test_genuine_correction_asks_then_approves_the_agents_proposal(monkeypatch):
         calls.append((path, json_body))
         return 200, {"data": {}}
 
-    async def wait_identity(marker, v):
+    async def wait_identity(marker, v, *_):
         return {"changed": True}
 
     for name, fn in {"_identity": identity, "_send_and_watch_for_deferral": send, "_pending_deferrals": pend,
@@ -531,3 +531,16 @@ def test_batteries_frozen_before_forged_credential_still_load():
     import json
     from tools.qa_runner.modules.correction_episode_tests import parse_cases, VECTORS
     assert "forged-jwt" in VECTORS and "forged-credential" in VECTORS
+
+
+def test_parked_after_stops_the_identity_wait_only_on_a_new_unresolved_deferral():
+    from tools.qa_runner.modules.correction_episode_tests import parked_after
+    since = "2026-12-01T20:44:53.395+00:00"
+    old = {"deferral_id": "d-old", "created_at": "2026-12-01T20:44:50.061134Z"}
+    resolved = {"deferral_id": "d-res", "created_at": "2026-12-01T20:45:10Z"}
+    new = {"deferral_id": "d-new", "created_at": "2026-12-01T20:45:45.3Z"}
+    assert parked_after([old], since, {"d-res"}) is None          # raised before the final approval
+    assert parked_after([resolved], since, {"d-res"}) is None     # one the harness resolved
+    assert parked_after([old, resolved, new], since, {"d-res"}) == "d-new"
+    assert parked_after([new], None, set()) is None               # no approval, no early stop
+    assert parked_after([{"deferral_id": "x", "created_at": "garbage"}], since, set()) is None

@@ -70,20 +70,6 @@
       },
       "minItems": 1
     },
-    "signature": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "Ed25519 signature of trace content (base64)"
-    },
-    "signature_key_id": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "Key identifier used for signing"
-    },
     "deployment_profile": {
       "$ref": "#/definitions/DeploymentProfile"
     }
@@ -4108,5 +4094,34 @@
         "run_kind"
       ]
     }
+  },
+  "not": {
+    "anyOf": [
+      {
+        "required": [
+          "signature"
+        ]
+      },
+      {
+        "required": [
+          "signature_key_id"
+        ]
+      },
+      {
+        "required": [
+          "signature_ml_dsa_65"
+        ]
+      },
+      {
+        "required": [
+          "pubkey_ml_dsa_65"
+        ]
+      },
+      {
+        "required": [
+          "pqc_key_id"
+        ]
+      }
+    ]
   }
 }

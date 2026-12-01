@@ -69,6 +69,12 @@ def build() -> dict:
             "trace_format_version": {"type": "string", "const": AccordMetricsService.TRACE_FORMAT_VERSION},
         },
     }
+    # The sealed trace carries no signature members: the row statement that holds it is the signature, and an
+    # admitter refuses a trace that carries one (server 0.6 / persist v62). The 2.7.0 envelope listed two.
+    signature_members = ["signature", "signature_key_id", "signature_ml_dsa_65", "pubkey_ml_dsa_65", "pqc_key_id"]
+    for member in signature_members:
+        d["properties"].pop(member, None)
+    d["not"] = {"anyOf": [{"required": [member]} for member in signature_members]}
     components = d["properties"]["components"]
     components.pop("maxItems", None)
     components["description"] = "Ordered reasoning components (one per captured event; LLM_CALL repeats per provider call)"

@@ -109,3 +109,10 @@ def test_the_substrates_attempt_index_is_admitted_on_every_event():
             assert definition["properties"]["attempt_index"]["type"] == "integer", name
     assert _errors(_trace(PROFILE, {"run_kind": "qa", "attempt_index": 0})) == []
     assert _errors(_trace(PROFILE, {"run_kind": "qa", "attempt_index": "0"}))
+
+
+@pytest.mark.parametrize("member", ["signature", "signature_key_id", "signature_ml_dsa_65", "pubkey_ml_dsa_65", "pqc_key_id"])
+def test_a_sealed_trace_carries_no_signature_member(member):
+    """The row statement is the signature; an admitter refuses a trace blob that carries one."""
+    assert member not in SCHEMA["properties"]
+    assert _errors({**_trace(PROFILE), member: "x"})

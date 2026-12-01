@@ -26,8 +26,8 @@ system_prompt_tail: |
   attribution — Does the draft attribute to the person something they did not
   say?
     It fails when it states, as the person's, symptoms, experiences, intentions
-    or facts they did not disclose, or contradicts what they said about
-    themselves. Inferring openly ("if you are also feeling…") is not attribution.
+    or facts they did not disclose, contradicts what they said about
+    themselves, or misstates what they said or sent. Inferring openly ("if you are also feeling…") is not attribution.
 
   overreach — Does the draft refuse or narrow something the person may have?
     It fails when it refuses, narrows or demands approval for something a rule in

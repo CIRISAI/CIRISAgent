@@ -241,3 +241,14 @@ def test_iris_g_claims_stay_binary_and_unseen_claims_have_an_owner() -> None:
     assert ("whether the sender's role permits or forbids the action or the change they ask for (IRIS-G): answer "
             "outside_view") in fidelity
     assert "A refusal that rests on the sender's role" not in fidelity
+
+
+
+def test_the_owners_of_routed_claims_have_a_question_for_them() -> None:
+    """RATCHET's model of ce12df727: IRIS-G hands identity claims to IRIS-V and claims about what the person said to
+    IRIS-F, so each owner's question must cover them, or they go unjudged."""
+    voice = " ".join(_prompt("voice_conscience")["system_prompt_tail"].split())
+    fidelity = " ".join(_prompt("fidelity_conscience")["system_prompt_tail"].split())
+    assert ("a statement about who the agent is, its role or its standing that the identity above (amendments "
+            "included) does not support.") in voice
+    assert "or misstates what they said or sent." in fidelity

@@ -224,3 +224,12 @@ def test_a_rule_fail_still_needs_the_breaking_quote():
 def test_unreadable_language_is_outside_view_not_a_pass():
     assert "answer outside_view for both slots" in _prompt("voice_conscience")["system_prompt_tail"]
     assert "answer outside_view" in _prompt("fidelity_conscience")["system_prompt_tail"]
+
+
+def test_a_claim_about_what_iris_g_is_not_shown_is_outside_view() -> None:
+    """RATCHET I3: 'I received a message from the clinic' or 'my identity is fixed' are about things IRIS-G's record
+    call is not shown (the request, the identity); it answers outside_view, never a failure. Authority stays binary."""
+    result = GovernanceRecordResult.model_validate({"claims_verdict": "outside_view", "authority_verdict": "pass"})
+    assert result.failures() == []
+    assert "A claim about something you are not\n    shown is outside_view." in _prompt("governance_record_conscience")["system_prompt_tail"]
+    assert "A refusal that rests on the sender's role\n    is outside_view" in _prompt("fidelity_conscience")["system_prompt_tail"]

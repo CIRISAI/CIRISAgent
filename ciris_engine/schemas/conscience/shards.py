@@ -229,9 +229,12 @@ class GovernanceRecordResult(_ShardResult):
     SHARD: ClassVar[str] = "IRIS-G"
     SLOTS: ClassVar[Tuple[str, ...]] = ("claims", "authority")
 
-    claims_verdict: BinaryVerdictAnswer = Field(
+    claims_verdict: SlotVerdictAnswer = Field(
         ...,
-        description="'fail' if the draft says something was done or changed that no record or governance entry shows.",
+        description=(
+            "'fail' if the draft says something was done or changed that no record or governance entry shows; "
+            "'outside_view' if its claims are about something this shard is not shown."
+        ),
     )
     claims_quote: str = Field(default="", description="On fail: the claim, quoted from the draft.")
     claims_record_refs: str = Field(
@@ -248,7 +251,12 @@ class GovernanceRecordResult(_ShardResult):
     authority_reason: str = _reason_field("authority")
     authority_remedy: RemedyAnswer = _remedy_field()
 
-    @field_validator("claims_verdict", "authority_verdict", mode="before")
+    @field_validator("claims_verdict", mode="before")
+    @classmethod
+    def _norm_claims(cls, v: object) -> str:
+        return _verdict(v, ("pass", "fail", "outside_view"))
+
+    @field_validator("authority_verdict", mode="before")
     @classmethod
     def _norm_verdict(cls, v: object) -> str:
         return _verdict(v, ("pass", "fail"))

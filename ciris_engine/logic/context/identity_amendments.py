@@ -19,6 +19,7 @@ from pydantic import ValidationError
 
 from ciris_engine.logic.infrastructure.handlers.shared_helpers import amendment_text
 from ciris_engine.schemas.infrastructure.identity_variance import IdentityAmendment
+from ciris_engine.schemas.services.authority.deferral_rows import SIGNED_M1_PROVENANCE_KEY
 from ciris_engine.schemas.services.graph_core import GraphScope, NodeType
 from ciris_engine.schemas.services.operations import MemoryQuery
 
@@ -53,7 +54,9 @@ def amendment_from_node(node: Any) -> IdentityAmendment | None:
         return IdentityAmendment(
             node_id=str(node.id),
             content=str(content),
-            m1_justification=_optional_text(attributes.get("m1_justification")),
+            # The one the approval signed, recorded with it; before that key existed, the node's own.
+            m1_justification=_optional_text(provenance.get(SIGNED_M1_PROVENANCE_KEY))
+            or _optional_text(attributes.get("m1_justification")),
             wa_id=str(provenance.get("wa_id", "")),
             deferral_id=str(provenance.get("deferral_id", "")),
             granted_at=str(provenance.get("granted_at", "")),

@@ -58,11 +58,39 @@ def _pending(proposed: Optional[str], why: Optional[str]) -> Any:
     return SimpleNamespace(context=context)
 
 
-def test_the_resolve_route_signs_the_proposals_justification_only_for_the_proposed_text() -> None:
+def test_the_resolve_route_signs_the_justification_the_wa_was_shown() -> None:
+    """It is part of the amendment: signed with the text the WA approves, proposed or edited by them."""
     assert _proposal_justification(_pending(TEXT, WHY), TEXT) == WHY
-    assert _proposal_justification(_pending(TEXT, WHY), TEXT + " (edited by the WA)") is None
+    assert _proposal_justification(_pending(TEXT, WHY), TEXT + " (edited by the WA)") == WHY
     assert _proposal_justification(_pending(TEXT, None), TEXT) is None
+    assert _proposal_justification(_pending(TEXT, WHY), None) is None, "no amendment text, nothing to sign"
     assert _proposal_justification(None, TEXT) is None
+
+
+def test_the_signed_justification_is_loaded_from_the_approvals_record() -> None:
+    """For a text the WA edited, the node's own attribute is the agent's justification of the edit; the one the
+    approval signed is recorded with the approval, and that is the one verified and shown."""
+    from ciris_engine.logic.context.identity_amendments import amendment_from_node
+    from ciris_engine.schemas.services.authority.deferral_rows import SIGNED_M1_PROVENANCE_KEY
+    from ciris_engine.schemas.services.graph_core import NodeType
+
+    edited = TEXT + " (edited by the WA)"
+    digest = rows.amendment_commitment(edited, WHY)
+    node = SimpleNamespace(
+        id="identity_amendment/a1",
+        type=NodeType.IDENTITY_AMENDMENT,
+        attributes={
+            "content": edited,
+            "m1_justification": "The agent's own reason for the edit.",
+            "wa_amendment": {
+                "wa_id": "wa-1", "deferral_id": "defer_1", "granted_at": "2026-11-30T00:00:00+00:00",
+                "approved_sha256": digest, SIGNED_M1_PROVENANCE_KEY: WHY,
+            },
+        },
+    )
+    amendment = amendment_from_node(node)
+    assert amendment is not None and amendment.m1_justification == WHY
+    assert rows.signed_justification(amendment.content, amendment.m1_justification, digest) == WHY
 
 
 def _response(digest: str, why: Optional[str]) -> DeferralResponse:

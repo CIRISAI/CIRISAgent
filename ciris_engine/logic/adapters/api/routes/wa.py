@@ -160,15 +160,16 @@ REASON_NO_SIGNED_REQUEST_ROW = "wa.no_signed_request_row"
 
 
 def _proposal_justification(pending: Optional[PendingDeferral], amendment_text: Optional[str]) -> Optional[str]:
-    """The proposal's M-1 justification, when ``amendment_text`` is exactly the text it was written for."""
+    """The M-1 justification the Wise Authority was shown with this deferral: what their approval signs.
+
+    It is part of the amendment (Eric, 2026-11-30): the WA reads it when they approve, whether they approve
+    the proposed text or edit it first, so it is signed with whichever text they approve.
+    """
     if pending is None or amendment_text is None:
         return None
-    from ciris_engine.schemas.actions.parameters import M1_JUSTIFICATION_CONTEXT_KEY, PROPOSED_AMENDMENT_CONTEXT_KEY
+    from ciris_engine.schemas.actions.parameters import M1_JUSTIFICATION_CONTEXT_KEY
 
-    proposed = pending.context.get(PROPOSED_AMENDMENT_CONTEXT_KEY)
     justification = pending.context.get(M1_JUSTIFICATION_CONTEXT_KEY)
-    if not isinstance(proposed, str) or proposed != amendment_text:
-        return None
     return justification.strip() if isinstance(justification, str) and justification.strip() else None
 
 
@@ -608,9 +609,7 @@ async def resolve_deferral(
                     status_code=400,
                     reason_id=REASON_BASE_LINK_DIGEST_MISMATCH,
                 )
-        # What the WA signs for an amendment: its text AND the M-1 justification they were shown, when the text
-        # is the one that justification was written for (the proposal). A text the WA edited has no reviewed
-        # justification yet, so its digest covers the text alone.
+        # What the WA signs for an amendment: its text AND the M-1 justification they were shown with it.
         signed_m1 = _proposal_justification(_pending, amendment_text)
         amendment_sha256 = (
             amendment_commitment(amendment_text, signed_m1) if amendment_text is not None else base_link_digest

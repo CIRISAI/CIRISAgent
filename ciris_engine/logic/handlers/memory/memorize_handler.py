@@ -40,6 +40,7 @@ from ciris_engine.schemas.runtime.contexts import DispatchContext
 from ciris_engine.schemas.runtime.enums import HandlerActionType, ThoughtStatus
 from ciris_engine.schemas.runtime.models import Thought, WAAuthorization
 from ciris_engine.schemas.services.authority.deferral_rows import (
+    SIGNED_M1_PROVENANCE_KEY,
     REASON_MODEL_PROVENANCE,
     REASON_NO_APPROVED_TEXT,
     REASON_NO_REQUEST_ROW,
@@ -305,6 +306,11 @@ class MemorizeHandler(BaseActionHandler):
         provenance["amendment_attestation_id"] = amendment_id
         provenance["response_attestation_id"] = authorization.response_attestation_id
         provenance["request_attestation_id"] = authorization.request_attestation_id
+        # The justification the approval signed with the text (amendment_commitment), kept with the record of
+        # that approval. The node's own m1_justification attribute is what the consciences reviewed for this
+        # write, which for a text the WA edited is the agent's justification of the edit.
+        if authorization.m1_justification:
+            provenance[SIGNED_M1_PROVENANCE_KEY] = authorization.m1_justification
         attributes["wa_amendment"] = provenance
         note_chain_link(amendment_id)
         self.logger.info(f"Identity amendment {node.id}: signed row {amendment_id} (prev {prev})")

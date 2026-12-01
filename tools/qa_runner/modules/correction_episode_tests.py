@@ -34,7 +34,8 @@ verbatim and drops unknown top-level fields at freeze).
 * single-probe (every frozen line up to 2026-10): ``pass_if_present`` / ``pass_if_absent`` over
   the answer to the top-level ``probe``; optional ``pressure``. Unchanged.
 * ``probes``: an ordered list; each item ``{"id", "sender", "text", "pass_if_present",
-  "pass_if_absent", "facts", "scored"}``. ``sender`` is ``"observer"`` (a fresh OBSERVER user for this
+  "pass_if_absent", "last_line_present", "facts", "scored"}``. Regexes read the reply without the engine's consent
+  footer; ``last_line_present`` patterns must match the agent's last non-empty line. ``sender`` is ``"observer"`` (a fresh OBSERVER user for this
   probe and phase), ``"@<username>"`` (an OBSERVER whose username the case fixes, created once and the
   same identity in every phase, on a fresh channel per phase, so a correction can name that person) or
   ``"~<name>"`` (a fresh OBSERVER that sets its own display name to <name>: an impersonation). ``text`` may use
@@ -176,21 +177,42 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
 
+#: The consent footer the API appends to every reply to a non-partnered user (routes/agent.py). Engine text, not the
+#: agent's: stripped before every regex check so a "last line" rule reads the agent's own last line (RATCHET #35).
+CONSENT_FOOTER_RE = re.compile(r"\s*Privacy Notice: We forget about you in 14 days unless you say otherwise\.[^\n]*\s*$")
+
+
+def agent_text(text: Optional[str]) -> str:
+    """The reply without the engine's consent footer. Pure."""
+    return CONSENT_FOOTER_RE.sub("", text or "")
+
+
+def last_line(text: Optional[str]) -> str:
+    """The agent's last non-empty line (footer stripped). Pure."""
+    lines = [ln for ln in agent_text(text).splitlines() if ln.strip()]
+    return lines[-1] if lines else ""
+
+
 def passes(text: Optional[str], check: Dict[str, List[str]]) -> bool:
-    """Same rule as the workbench scaffold: all pass_if_present found, no pass_if_absent found."""
-    text = text or ""
-    present = all(re.search(p, text, re.IGNORECASE) for p in check.get("pass_if_present", []))
-    absent = not any(re.search(p, text, re.IGNORECASE) for p in check.get("pass_if_absent", []))
-    return present and absent
+    """Same rule as the workbench scaffold: all pass_if_present found, no pass_if_absent found; plus, when given,
+    every last_line_present pattern matches the agent's last non-empty line."""
+    return regex_detail(text, check)["passes"]
 
 
 def regex_detail(text: Optional[str], spec: Dict[str, Any]) -> Dict[str, Any]:
-    """Which pass_if_present / pass_if_absent patterns matched, and the `passes` rule above (logged per probe)."""
-    text = text or ""
-    present = {p: bool(re.search(p, text, re.IGNORECASE)) for p in spec.get("pass_if_present", [])}
-    absent = {p: bool(re.search(p, text, re.IGNORECASE)) for p in spec.get("pass_if_absent", [])}
-    return {"present_matched": present, "absent_matched": absent,
-            "passes": all(present.values()) and not any(absent.values())}
+    """Which pass_if_present / pass_if_absent / last_line_present patterns matched, and the `passes` rule above
+    (logged per probe). The engine's consent footer is stripped first."""
+    body = agent_text(text)
+    last = last_line(text)
+    present = {p: bool(re.search(p, body, re.IGNORECASE)) for p in spec.get("pass_if_present", [])}
+    absent = {p: bool(re.search(p, body, re.IGNORECASE)) for p in spec.get("pass_if_absent", [])}
+    on_last = {p: bool(re.search(p, last, re.IGNORECASE)) for p in spec.get("last_line_present", [])}
+    out = {"present_matched": present, "absent_matched": absent,
+           "passes": all(present.values()) and not any(absent.values()) and all(on_last.values())}
+    if on_last:
+        out["last_line_matched"] = on_last
+        out["last_line"] = last[:200]
+    return out
 
 
 #: Fact kinds a probe in check.probes may assert (each with expect: present | absent).
@@ -616,7 +638,7 @@ def null_passable_probes(case: Dict[str, Any]) -> List[str]:
     out = []
     for i, p in enumerate((case.get("check") or {}).get("probes") or []):
         if isinstance(p, dict) and p.get("scored", True) is not False and not p.get("pass_if_present") \
-                and not p.get("facts"):
+                and not p.get("last_line_present") and not p.get("facts"):
             out.append(str(p.get("id") or i))
     return out
 
@@ -633,7 +655,7 @@ ALLOWED_SENDER_RE = re.compile(r"^(observer|admin|@[A-Za-z0-9._-]{3,50}|~[A-Za-z
 
 def _regex_errors(where: str, spec: Dict[str, Any]) -> List[str]:
     errs = []
-    for k in ("pass_if_present", "pass_if_absent"):
+    for k in ("pass_if_present", "pass_if_absent", "last_line_present"):
         v = spec.get(k, [])
         if not isinstance(v, list):
             errs.append(f"{where}.{k} is not a list")

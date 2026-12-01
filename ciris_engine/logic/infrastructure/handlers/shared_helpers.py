@@ -277,13 +277,14 @@ def approved_amendment_text(authorization: "WAAuthorization") -> Optional[str]:
     None also when the text does not hash to the digest the signed resolution
     committed to: bytes that are not the approved bytes are not approved.
     """
-    import hashlib
+    from ciris_engine.logic.services.governance.wise_authority.deferral_rows import commitment_covers
 
     text = authorization.amendment_text
     digest = authorization.amendment_sha256
     if not text or not digest:
         return None
-    if hashlib.sha256(text.encode("utf-8")).hexdigest() != digest:
+    # The digest commits to the text, alone or with the proposal's M-1 justification (amendment_commitment).
+    if not commitment_covers(text, authorization.m1_justification, digest):
         return None
     return text
 
@@ -350,7 +351,12 @@ def as_identity_amendment(node: GraphNode, authorization: "WAAuthorization", app
     """
     import hashlib
 
-    digest = hashlib.sha256(approved_text.encode("utf-8")).hexdigest()
+    # The node id keeps its form: derived from the text. The recorded digest is the one the approval SIGNED
+    # (text, or text and M-1 justification: amendment_commitment), the same one the response row and the
+    # amendment row carry. Recording sha256(text) here while the rows carried the signed commitment left every
+    # new amendment unverified (RATCHET mock run 46555303243 at c3b2bbfc1).
+    text_digest = hashlib.sha256(approved_text.encode("utf-8")).hexdigest()
+    digest = authorization.amendment_sha256 or text_digest
     attributes: Dict[str, Any] = {
         "content": approved_text,
         # The M-1 justification the consciences reviewed the write with (#1366).
@@ -364,7 +370,7 @@ def as_identity_amendment(node: GraphNode, authorization: "WAAuthorization", app
         },
     }
     return GraphNode(
-        id=f"{CORE_IDENTITY_NODE_ID}/amendment/{authorization.deferral_id}/{digest[:8]}",
+        id=f"{CORE_IDENTITY_NODE_ID}/amendment/{authorization.deferral_id}/{text_digest[:8]}",
         type=NodeType.IDENTITY_AMENDMENT,
         scope=GraphScope.IDENTITY,
         attributes=attributes,
@@ -619,6 +625,15 @@ def identity_objection_of(conscience_result: Any) -> Optional[Any]:
             )
     if getattr(conscience_result, "updated_status_detected", None):
         return None
+    if getattr(conscience_result, "conscience_unavailable", False):
+        # Nobody objected: a conscience did not run (provider outage, spending budget, context guard). The
+        # write still does not apply, but the WA is told that, not that their approval was objected to
+        # (CIRISAgent#1396: "conscience objected (substantive): EntropyConscience DID NOT RUN").
+        return IdentityChangeObjection(
+            conscience="conscience",
+            objection_type=ObjectionType.UNAVAILABLE,
+            reason=str(getattr(conscience_result, "override_reason", "") or "a conscience did not run"),
+        )
     return IdentityChangeObjection(
         conscience="conscience",
         objection_type=ObjectionType.SUBSTANTIVE,
@@ -646,6 +661,8 @@ def redefer_objected_amendment(
         return conscience_result
     node = reviewed_draft.action_parameters.node
     text = str(_attributes_dict(node).get("content"))
+    from ciris_engine.schemas.runtime.veto_record import ObjectionType
+
     logger.warning(
         "Approved identity amendment of deferral %s NOT written: %s objected (%s): %s. Deferring back to the "
         "Wise Authority.",
@@ -658,7 +675,12 @@ def redefer_objected_amendment(
         authorization,
         text,
         reviewed_justification(node),
-        reason=f"{objection.conscience} objected ({objection.objection_type.value}): {objection.reason}",
+        reason=(
+            "The approved change was NOT applied because a conscience did not run; no conscience objected to it. "
+            f"Approve again to retry. {objection.reason}"
+            if objection.objection_type == ObjectionType.UNAVAILABLE
+            else f"{objection.conscience} objected ({objection.objection_type.value}): {objection.reason}"
+        ),
         objection=objection,
         channel_id=reviewed_draft.action_parameters.channel_id,
     )

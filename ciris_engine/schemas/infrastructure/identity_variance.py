@@ -103,6 +103,13 @@ class IdentityAmendment(BaseModel):
 
     node_id: str = Field(..., description="The amendment's graph node")
     content: str = Field(..., description="The approved identity text")
+    m1_justification: Optional[str] = Field(
+        None,
+        description=(
+            "The M-1 justification the Wise Authority's approval signed together with the text. As loaded it is "
+            "the node's stored value; after verification it is kept only when the signed digest commits to it"
+        ),
+    )
     wa_id: str = Field(..., description="The Wise Authority that approved it")
     deferral_id: str = Field(..., description="The deferral whose approval this is")
     granted_at: str = Field(..., description="ISO-8601 time the approval was applied")
@@ -118,7 +125,8 @@ class IdentityAmendment(BaseModel):
     verified: bool = Field(
         False,
         description=(
-            "True only when sha256(content) equals the digest inside the WA's signed response row AND the node's "
+            "True only when the digest of the content (with the M-1 justification, when the approval signed one: "
+            "deferral_rows.amendment_commitment) equals the digest inside the WA's signed response row AND the node's "
             "signed identity_amendment:v1 row (#1366 F1). Only verified amendments reach the governance block the "
             "input-ablated consciences read. Set by the loader, never stored."
         ),

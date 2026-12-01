@@ -120,6 +120,52 @@ def sha256_hex(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+#: Domain tag of the digest that commits to an amendment's text AND its M-1 justification.
+AMENDMENT_COMMITMENT_TAG = "ciris.identity_amendment.commitment.v2\n"
+
+
+def amendment_commitment(text: str, m1_justification: Optional[str] = None) -> str:
+    """The digest a Wise Authority's approval signs for an identity amendment (Eric, 2026-11-30).
+
+    With a justification: sha256 over a tagged canonical JSON of the text and the M-1 justification the
+    Wise Authority was shown, so the approval signs the reason with the rule. Before, the digest covered the
+    text only, and the justification was stored unsigned and never shown again: a conscience that later
+    judged the rule had no reason for it in front of it (Market 4 ac-02, ac-03).
+
+    Without one (a text the Wise Authority edited, whose justification the agent writes afterwards; every
+    approval before this change): sha256 of the text, as it always was. The node treats the digest as
+    opaque: it only checks that the response row and the amendment row carry the same one.
+    """
+    justification = (m1_justification or "").strip()
+    if not justification:
+        return sha256_hex(text)
+    payload = json.dumps(
+        {"amendment_text": text, "m1_justification": justification},
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    )
+    return sha256_hex(AMENDMENT_COMMITMENT_TAG + payload)
+
+
+def signed_justification(text: str, m1_justification: Optional[str], digest: Optional[str]) -> Optional[str]:
+    """The justification ``digest`` commits to together with ``text``, or None.
+
+    None when there is none, when the digest covers the text alone, or when it matches neither.
+    """
+    justification = (m1_justification or "").strip()
+    if not digest or not justification:
+        return None
+    return justification if amendment_commitment(text, justification) == digest else None
+
+
+def commitment_covers(text: str, m1_justification: Optional[str], digest: Optional[str]) -> bool:
+    """True when ``digest`` commits to ``text``: with this justification, or (text-only form) alone."""
+    if not digest:
+        return False
+    return signed_justification(text, m1_justification, digest) is not None or sha256_hex(text) == digest
+
+
 def deferral_room_id() -> Optional[str]:
     """The room to name on a deferral's request row; None = the node's agent<->owner pair room (until #1300)."""
     return None
@@ -243,7 +289,9 @@ PREV_PARAM = "prev"
 REASON_PREV_UNSUPPORTED = "deferral.identity_amendment_prev_unsupported"
 
 
-async def emit_identity_amendment(approved_text: str, authorized_by: str, request_id: str, prev: str) -> str:
+async def emit_identity_amendment(
+    approved_text: str, authorized_by: str, request_id: str, prev: str, amendment_digest: Optional[str] = None
+) -> str:
     """Sign ``identity_amendment:v1`` citing the approved response to ``request_id``, this agent's deferral.
 
     ``approved_text`` is the EXACT text the Wise Authority approved (#1366 F1),
@@ -270,7 +318,13 @@ async def emit_identity_amendment(approved_text: str, authorized_by: str, reques
             )
         )
     return await _call_kw(
-        "emit_identity_amendment", sha256_hex(approved_text), authorized_by, request_id, **{PREV_PARAM: prev}
+        # The digest the approval signed (text, or text and M-1 justification): the caller holds it. The node
+        # checks it equals the response row's.
+        "emit_identity_amendment",
+        amendment_digest or sha256_hex(approved_text),
+        authorized_by,
+        request_id,
+        **{PREV_PARAM: prev},
     )
 
 

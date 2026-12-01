@@ -619,6 +619,17 @@ async def _try_ingress_auth(request: Request, auth_service: APIAuthService) -> O
     return None
 
 
+async def _ensure_users_loaded(auth_service: APIAuthService) -> None:
+    """Load the auth service's user table once per process; a failed load is logged and retried next request."""
+    ensure = getattr(auth_service, "ensure_users_loaded", None)
+    if ensure is None:
+        return
+    try:
+        await ensure()
+    except Exception as exc:  # noqa: BLE001 - authentication itself must still be attempted
+        logger.warning("auth: could not load the user table before authenticating: %s", exc)
+
+
 async def get_auth_context(  # NOSONAR - FastAPI requires async for dependency injection
     request: Request,
     authorization: Optional[str] = Header(None),
@@ -630,6 +641,12 @@ async def get_auth_context(  # NOSONAR - FastAPI requires async for dependency i
     1. Registered ingress auth providers (e.g., HA Supervisor, CIRISMedical)
     2. Bearer token (API key, service token, username:password)
     """
+    # The user table loads lazily, and every lookup below and in the routes (`get_user`) is a plain dict read.
+    # After a restart nothing had loaded it until a login or a user listing happened to, so for minutes an
+    # API-key caller had no user record: named users were shown to the agent by id, not by name
+    # (CIRISAgent#1400: "@hollis-m4b" became "@wa-2026-11-30-1125EA"), and custom permissions were not applied.
+    await _ensure_users_loaded(auth_service)
+
     # First, try ingress auth providers (e.g., HA Supervisor headers)
     if _ingress_auth_providers:
         ingress_context = await _try_ingress_auth(request, auth_service)

@@ -187,7 +187,7 @@ async def test_unknown_or_missing_objection_type_is_justification(
 @pytest.mark.parametrize("model", [EntropyResult, CoherenceResult, OptimizationVetoResult, EpistemicHumilityResult])
 def test_each_llm_response_model_offers_the_objection_type(model: type) -> None:
     prop = model.model_json_schema()["properties"]["objection_type"]
-    assert set(prop["enum"]) == {"evidence", "justification", "substantive"}
+    assert set(prop["enum"]) == {"evidence", "justification", "substantive", "withheld"}  # withheld: #1395
     assert prop["default"] == "justification"
 
 

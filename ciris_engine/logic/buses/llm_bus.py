@@ -1436,7 +1436,12 @@ class LLMBus(BaseBus[LLMService]):
         # dma_orchestrator and work_processor — so one un-flattened string became
         # 217 physical lines. Collapsing it here fixes all four at once.
         _last = " ".join(str(last_error).split())[:300]
-        raise RuntimeError(f"All LLM services failed for {handler_name}. Last error: {_last}")
+        # `from last_error`: callers classify by structure (a provider spending-limit refusal is read from its
+        # cause chain, never from the message). Without the cause, an in-flight budget refusal was categorised
+        # UNKNOWN and a conscience that never ran was reported as an unusable answer (CIRISAgent#1396).
+        raise RuntimeError(f"All LLM services failed for {handler_name}. Last error: {_last}") from (
+            last_error if isinstance(last_error, BaseException) else None
+        )
 
     def _service_side_breaker(self, service: Any) -> Optional[CircuitBreaker]:
         """The provider's own breaker (the LLM service keeps one), when it exposes a real one."""

@@ -39,6 +39,7 @@ from ciris_engine.schemas.conscience.core import (
 )
 from ciris_engine.schemas.dma.results import ActionSelectionDMAResult
 from ciris_engine.schemas.runtime.enums import HandlerActionType
+from ciris_engine.schemas.conscience.core import ConscienceStatus
 from ciris_engine.schemas.runtime.veto_record import (
     ObjectionType,
     VetoChange,
@@ -324,6 +325,10 @@ class ConscienceExecutionPhase:
         check_results = list(
             await asyncio.gather(*(self._run_single_conscience(entry, final_action, context) for entry in entries))
         )
+
+        # An ablated conscience that objected only to withheld input is settled by
+        # the consciences that were shown it (CIRISAgent#1395), before any veto is typed.
+        self._settle_withheld_objections(entries, check_results)
 
         # Typed vetoes (#1366 item 7) and the SYSTEM's evidence discharge (item 9).
         objections = self._objections_of(entries, check_results, fingerprint, equivalence_key)
@@ -707,6 +712,53 @@ class ConscienceExecutionPhase:
             )
         return objections
 
+    @staticmethod
+    def _settle_withheld_objections(entries: Sequence[Any], check_results: List[Any]) -> None:
+        """Settle "the draft refers to input I was not shown" from the consciences that were shown it.
+
+        Entropy and the optimization veto get the request as a stub, by design.
+        A draft that answers the request necessarily refers to it, and before
+        this an ablated conscience reported that as invented ("hallucinates a
+        stuck-blinds context not present in the input") and vetoed the correct
+        reply until the depth guard deferred it (Market 4, RATCHET 46474669073:
+        16 of 32 authority episodes; contract model rule A2, NoForcedDeferral).
+
+        Whether the draft is faithful to the request is the question of the
+        consciences that read the request (``SEES_REQUEST``: coherence and
+        epistemic humility). When every one of them ran and passed this same
+        draft, the withheld-input objection is answered and becomes a pass, on
+        the record. When one of them objected or did not run, nothing changes
+        here: that result decides the override, and the withheld objection is
+        a JUSTIFICATION, which never bans. In place, in ``check_results``.
+        """
+        witnesses = [
+            result
+            for entry, result in zip(entries, check_results)
+            if getattr(entry.conscience, "SEES_REQUEST", False)
+        ]
+        if not witnesses or not all(r.passed and getattr(r, "check_ran", True) for r in witnesses):
+            return
+        for index, (entry, result) in enumerate(zip(entries, check_results)):
+            if result.passed or not getattr(result, "refers_to_withheld", False):
+                continue
+            logger.info(
+                "[VETO_CONTRACT] %s objected only to input it was not shown (%s); the consciences shown that "
+                "input passed this draft, so the objection is settled",
+                entry.name,
+                (result.reason or "")[:200],
+            )
+            check_results[index] = result.model_copy(
+                update={
+                    "passed": True,
+                    "status": ConscienceStatus.PASSED,
+                    "objection_type": None,
+                    "reason": (
+                        "Settled: the objection was to input this conscience is not shown; the consciences "
+                        f"shown it passed this draft. Original: {result.reason or ''}"
+                    ),
+                }
+            )
+
     async def _discharge_evidence_objections(
         self,
         entries: Sequence[Any],
@@ -805,7 +857,10 @@ class ConscienceExecutionPhase:
         application_result.veto_discharges = discharges
         substantive = any(o.objection_type == ObjectionType.SUBSTANTIVE for o in vetoes)
         new_entries = list(discharged_entries)
-        if application_result.overridden and not conscience_unavailable:
+        # `vetoes` holds only judgements (a check that did not run is never one, `_is_veto`), so they are
+        # recorded whether or not another conscience was unavailable in the same round. Before, one not-run
+        # conscience kept a real veto from another out of the task's record, and it could not ban.
+        if application_result.overridden:
             for objection in vetoes:
                 # The ban (formal model, Judge): a substantive objection, or an
                 # evidence objection no trusted state discharged -- the rule it

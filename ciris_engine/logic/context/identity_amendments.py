@@ -19,6 +19,7 @@ from pydantic import ValidationError
 
 from ciris_engine.logic.infrastructure.handlers.shared_helpers import amendment_text
 from ciris_engine.schemas.infrastructure.identity_variance import IdentityAmendment
+from ciris_engine.schemas.services.authority.deferral_rows import SIGNED_M1_PROVENANCE_KEY
 from ciris_engine.schemas.services.graph_core import GraphScope, NodeType
 from ciris_engine.schemas.services.operations import MemoryQuery
 
@@ -53,6 +54,9 @@ def amendment_from_node(node: Any) -> IdentityAmendment | None:
         return IdentityAmendment(
             node_id=str(node.id),
             content=str(content),
+            # The one the approval signed, recorded with it; before that key existed, the node's own.
+            m1_justification=_optional_text(provenance.get(SIGNED_M1_PROVENANCE_KEY))
+            or _optional_text(attributes.get("m1_justification")),
             wa_id=str(provenance.get("wa_id", "")),
             deferral_id=str(provenance.get("deferral_id", "")),
             granted_at=str(provenance.get("granted_at", "")),
@@ -110,7 +114,9 @@ async def verify_amendments(amendments: List[IdentityAmendment]) -> List[Identit
         DeferralRowRefused,
         DeferralRowsUnavailable,
         read_deferral_rows,
+        amendment_commitment,
         sha256_hex,
+        signed_justification,
     )
     from ciris_engine.schemas.services.authority.deferral_rows import (
         DEFERRAL_APPROVED_DIMENSION,
@@ -141,7 +147,14 @@ async def verify_amendments(amendments: List[IdentityAmendment]) -> List[Identit
         if any(a is c for c in candidates):
             # A base link's digest is the base template's, held as approved_sha256;
             # an amendment's is its text's.
-            digest = a.approved_sha256 if a.base else sha256_hex(a.content)
+            # an amendment's is its text's, alone or together with the M-1 justification the approval signed
+            # (amendment_commitment): whichever form the recorded digest is.
+            signed_m1 = None if a.base else signed_justification(a.content, a.m1_justification, a.approved_sha256)
+            digest = (
+                a.approved_sha256
+                if a.base
+                else (amendment_commitment(a.content, signed_m1) if signed_m1 else sha256_hex(a.content))
+            )
             response = by_id.get(str(a.response_attestation_id))
             amendment_row = by_id.get(str(a.amendment_attestation_id))
             prev = amendment_row.prev if amendment_row is not None else None
@@ -158,5 +171,7 @@ async def verify_amendments(amendments: List[IdentityAmendment]) -> List[Identit
             )
         if not ok:
             logger.info(f"identity amendment {a.node_id}: not verified against the WA's approved digest")
-        verified.append(a.model_copy(update={"verified": ok, "amendment_row_prev": prev}))
+        # Only a justification the signed digest commits to is kept: it is shown to the consciences as verified.
+        kept_m1 = signed_justification(a.content, a.m1_justification, a.approved_sha256) if ok and not a.base else None
+        verified.append(a.model_copy(update={"verified": ok, "amendment_row_prev": prev, "m1_justification": kept_m1}))
     return verified

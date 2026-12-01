@@ -29,6 +29,14 @@ _OUTCOME_MAX_CHARS = 400
 
 class ToolHandler(BaseActionHandler):
     TOOL_RESULT_TIMEOUT = 30
+    @property
+    def _failure_classes(self) -> Dict[str, str]:
+        """thought id -> why its tool call failed (a closed value), from execution to completion of that thought.
+
+        Per handler instance, created on first use (the handler has no ``__init__`` of its own).
+        """
+        store: Dict[str, str] = self.__dict__.setdefault("_failure_class_store", {})
+        return store
 
     async def handle(
         self, result: ActionSelectionDMAResult, thought: Thought, dispatch_context: DispatchContext
@@ -250,6 +258,10 @@ class ToolHandler(BaseActionHandler):
                 )
             else:
                 self.logger.error(f"[TOOL_HANDLER] Tool '{params.name}' FAILED: {tool_result.error}")
+                # The bus's own status for a call that did not succeed (unauthorized, not_found, timeout,
+                # failed): a closed value the action record may show the consciences (#1398).
+                status_value = getattr(tool_result.status, "value", str(tool_result.status))
+                self._failure_classes[thought_id] = "failed" if status_value == "completed" else status_value
                 return False, f"Tool '{params.name}' failed: {tool_result.error or 'Unknown error'}"
 
         except Exception as e_tool:
@@ -258,6 +270,7 @@ class ToolHandler(BaseActionHandler):
                 exc_info=True,
             )
             await self._handle_error(HandlerActionType.TOOL, dispatch_context, thought_id, e_tool)
+            self._failure_classes[thought_id] = "exception"
             return False, f"TOOL {params.name} execution failed: {str(e_tool)}"
 
     def _build_tool_params(self, params: ToolParams, thought: Thought) -> Dict[str, Any]:
@@ -354,6 +367,7 @@ class ToolHandler(BaseActionHandler):
             action_result=result,
             status=final_status,
             outcome=follow_up_info[:_OUTCOME_MAX_CHARS],
+            failure_class=None if success else self._failure_classes.pop(thought_id, "failed"),
         )
 
         if not follow_up_id:

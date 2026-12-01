@@ -796,9 +796,16 @@ class TestCancelTicket:
 # ============================================================================
 
 
+#: The user these tickets belong to. A non-admin reaches only their own tickets (test_ticket_visibility.py), so
+#: the standing rules below are tested as the owner: what an owner without standing still may not do.
+OWNER_ID = "wa-2026-11-05-OWNER1"
+
+
 def _user(role: str, name: str = "someone") -> Mock:
     user = Mock()
     user.username = name
+    user.user_id = OWNER_ID
+    user.email = None
     user.role = role
     return user
 
@@ -811,7 +818,7 @@ def _blocked(metadata: Optional[Dict[str, Any]] = None, status: str = "blocked")
         "status": status,
         "priority": 5,
         "email": "x@example.com",
-        "user_identifier": None,
+        "user_identifier": OWNER_ID,
         "submitted_at": "2026-11-05T00:00:00+00:00",
         "deadline": None,
         "last_updated": "2026-11-05T00:00:00+00:00",
@@ -873,7 +880,7 @@ class TestBlockedTicketStanding:
         set_status.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_other_tickets_keep_working_for_any_user(self, get, set_status, set_meta, mock_request):
+    async def test_other_tickets_keep_working_for_their_owner(self, get, set_status, set_meta, mock_request):
         from ciris_engine.logic.adapters.api.routes.tickets import UpdateTicketRequest
 
         get.side_effect = [_blocked(status="pending"), _blocked(status="in_progress")]

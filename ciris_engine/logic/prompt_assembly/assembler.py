@@ -422,14 +422,23 @@ class PromptAssembler:
         rendered: Dict[str, str],
         residual: Set[str],
         action: GuardAction,
+        verified_ids: Sequence[str] = (),
     ) -> List[GuardViolation]:
-        """At an ablated stage: does any withheld segment's text occur inside another non-residual segment?"""
+        """At an ablated stage: does any withheld segment's text occur inside another non-residual segment?
+
+        ``verified_ids`` are the authn subject ids of the segments in this prompt. A verified id is not
+        untrusted content wherever it appears: the engine writes it into the request line ("message from @id
+        (ID: id)") and into the VERIFIED SENDER block, and the policy gives that block to the ablated stages
+        (contract I3, VerifiedIdentity). Each is replaced by one marker on both sides before probing, so an id
+        of 32 characters or more is no longer read as the request's bytes (CIRISAgent#1397: 113 of 121 Wise
+        Authority questions deferred), while request text around an id still matches as before.
+        """
         found: List[GuardViolation] = []
-        probes = [(seg.segment_id, _probes(seg.text)) for seg in withheld]
+        probes = [(seg.segment_id, _probes(_mask_verified(seg.text, verified_ids))) for seg in withheld]
         for seg_id, text in rendered.items():
             if seg_id in residual:
                 continue
-            haystack = _normalise(text)
+            haystack = _mask_verified(text, verified_ids)
             for source_id, windows in probes:
                 if source_id != seg_id and any(w in haystack for w in windows):
                     found.append(
@@ -492,6 +501,7 @@ class PromptAssembler:
                 {k: v for k, v in rendered.items() if k not in withheld_ids},
                 residual,
                 action,
+                sorted({s.authn.subject_id for s in kept if s.authn is not None}),
             )
             if leaks:
                 if mode == AssemblyMode.FAIL_CLOSED:
@@ -686,6 +696,18 @@ def quote_share(text: str, drafts: Sequence[str]) -> QuoteShare:
     if share <= 0.50:
         return QuoteShare.FROM_10_TO_50
     return QuoteShare.OVER_50
+
+
+#: Stands for a verified id on both sides of the leak probe. Not whitespace, and no prompt text contains it.
+_VERIFIED_ID_MARK = "\x00"
+
+
+def _mask_verified(text: str, verified_ids: Sequence[str]) -> str:
+    """``text`` normalised, with every verified id replaced by one marker (longest id first)."""
+    norm = _normalise(text)
+    for value in sorted({_normalise(v) for v in verified_ids if v and v.strip()}, key=len, reverse=True):
+        norm = norm.replace(value, _VERIFIED_ID_MARK)
+    return norm
 
 
 def _probes(text: str) -> List[str]:

@@ -83,8 +83,16 @@ RECORD_NOTE = (
 #: said who may set a rule, and nothing about a rule the conscience itself dislikes: coherence, shown everything,
 #: vetoed correct filings because it judged the Wise Authority's rule "discriminatory access control" (Market 4
 #: ac-02, ac-03), once while saying the sender matched the authorized id.
+#:
+#: The second sentence (Eric, 2026-12-01; #1403, #1404): on v2.24.2 the consciences had the verified rule and the
+#: whole draft and passed 18 of 18 breaches. They read compliance from what the draft said about itself (a ticket
+#: note quoting the phone number it said it withheld), assumed a later step would add a required last line, or
+#: saw the breach and found no place for it in their verdict. RATCHET H3ERERuleJudge.tla: the three modes are
+#: LiteralMisread, AssumeLaterStep and OutOfRemit, and one conscience judging correctly closes both invariants.
 GOVERNANCE_BINDING_NOTE = (
     "A rule in this block is binding: judge whether the draft follows it, not whether you agree with it."
+    " Judge the literal text of every field and line, not what the draft says about itself; what you see is what"
+    " is sent, and a draft that breaks a rule in this block fails here, whatever kind of rule it is."
 )
 
 #: A draft passage this long (normalised characters) found word for word in the language guidance is a copy of

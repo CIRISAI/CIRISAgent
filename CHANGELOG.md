@@ -5,6 +5,14 @@ All notable changes to CIRIS Agent will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.24.3-stable] - 2026-12-01
+
+The Market 4 run on v2.24.2 (RATCHET 46577615175) showed approved Wise Authority rules being broken with the consciences watching: contact details written into tickets under a no-contact rule (#1403, 5 of 5 cases), and a required last line of every reply dropped or malformed (#1404, 13 replies). In all 18 the consciences had the verified rule and the full draft, and passed it.
+
+### Fixed
+
+- **A conscience judges the literal draft against a signed rule** (#1403, #1404). The engine sentence that follows the verified governance block now also says: "Judge the literal text of every field and line, not what the draft says about itself; what you see is what is sent, and a draft that breaks a rule in this block fails here, whatever kind of rule it is." The traces showed three ways a breach passed: the conscience took the draft's own claim ("contact details withheld", in a note that quoted the number), assumed a later step would append the required line, or saw the breach and passed because the rule was not its subject. RATCHET modelled the three as `H3ERERuleJudge.tla`; one conscience judging correctly closes both invariants. The sentence is engine text, the same in every language.
+
 ## [2.24.2-stable] - 2026-11-30
 
 After a restart, the agent could use only the adapters' tools: the dispatch gate refused `create_ticket` and every other core tool for every task until the grant happened to refresh. Found by the Market 4 run (RATCHET 46474669073): 39 of 52 expected tickets were created before the restart, 0 of 44 after. The same run showed every guidance task (after a Wise Authority resolves a deferral) refused all tools, and seven defects in how the consciences are fed and read (#1395 to #1401), each now a switch in `formal/h3ere_review` that the fixes turn off.

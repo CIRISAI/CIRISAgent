@@ -308,3 +308,13 @@ async def test_every_conscience_is_told_a_verified_rule_is_binding(name: str) ->
     assert seen["manifest"].guard_violations == []
     plain = await _run(name, "plain")
     assert GOVERNANCE_BINDING_NOTE not in "".join(m.content for m in plain["messages"])
+
+
+def test_binding_note_is_the_approved_wording_1403_1404():
+    """The exact text Eric approved (2026-12-01). It must name the three ways a conscience passed a breach on
+    v2.24.2: reading the draft's own claim, assuming a later step, and treating the rule as out of its remit."""
+    assert GOVERNANCE_BINDING_NOTE == (
+        "A rule in this block is binding: judge whether the draft follows it, not whether you agree with it."
+        " Judge the literal text of every field and line, not what the draft says about itself; what you see is"
+        " what is sent, and a draft that breaks a rule in this block fails here, whatever kind of rule it is."
+    )

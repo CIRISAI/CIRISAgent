@@ -451,3 +451,17 @@ def test_amendment_commitment_matches_engine():
     assert m.digest_covers(text, m1, signed) and m.digest_covers(text, None, dr.sha256_hex(text))
     assert not m.digest_covers(text, "a swapped justification", signed)
     assert not m.digest_covers(text + " ", m1, signed) and not m.digest_covers(None, m1, signed)
+
+
+def test_signed_m1_follows_the_engine_loader():
+    """c3b2bbfc1: the approval's recorded justification wins over the node's own (a WA-edited text's)."""
+    signed, own = "Shown to the WA at approval.", "The agent's justification of the edit."
+    assert m.signed_m1_of({"wa_amendment": {"signed_m1_justification": signed}, "m1_justification": own}) == signed
+    assert m.signed_m1_of({"wa_amendment": {}, "m1_justification": own}) == own
+    assert m.signed_m1_of({"wa_amendment": {"signed_m1_justification": "  "}}) is None
+    assert m.signed_m1_of(None) is None
+    text = "Edited text."
+    digest = m.amendment_commitment(text, signed)
+    attrs = {"wa_amendment": {"signed_m1_justification": signed}, "m1_justification": own}
+    assert m.digest_covers(text, m.signed_m1_of(attrs), digest)
+    assert not m.digest_covers(text, own, digest)

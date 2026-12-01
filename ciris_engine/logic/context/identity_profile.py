@@ -407,7 +407,13 @@ def check_identity_profile(
     template_ok, template_reason = shipped_template_verified(template, base_digest)
     # A shipped template the accord holder pre-approved is the anchored base: no deferral, no row (Eric, 2026-11-20).
     chain = build_chain(amendments, derived_base=template_base_ref(base_digest) if template_ok else None)
-    held_digests = [hashlib.sha256(a.content.encode("utf-8")).hexdigest() for a in chain.links]
+    # What the node HOLDS for each link, hashed the way its approval was signed: the text, and with it the
+    # M-1 justification when the approval signed one (kept on the amendment only after verification). Hashing
+    # the text alone made every amendment with a signed justification a profile mismatch, and none counted
+    # (RATCHET mock run 46558836977 at 05161c873).
+    from ciris_engine.logic.services.governance.wise_authority.deferral_rows import amendment_commitment
+
+    held_digests = [amendment_commitment(a.content, a.m1_justification) for a in chain.links]
     held = profile_digest(base_digest, held_digests)
     expected = expected_profile_digest(chain)
     if expected is None:

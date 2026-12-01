@@ -125,7 +125,8 @@ class IdentityAmendment(BaseModel):
     verified: bool = Field(
         False,
         description=(
-            "True only when sha256(content) equals the digest inside the WA's signed response row AND the node's "
+            "True only when the digest of the content (with the M-1 justification, when the approval signed one: "
+            "deferral_rows.amendment_commitment) equals the digest inside the WA's signed response row AND the node's "
             "signed identity_amendment:v1 row (#1366 F1). Only verified amendments reach the governance block the "
             "input-ablated consciences read. Set by the loader, never stored."
         ),

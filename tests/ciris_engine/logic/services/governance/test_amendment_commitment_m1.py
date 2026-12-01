@@ -245,3 +245,31 @@ async def test_an_approved_amendment_verifies_end_to_end(monkeypatch: pytest.Mon
     assert verified.verified, "the amendment the WA approved is in force"
     assert verified.m1_justification == WHY
     assert WHY in format_wa_governance_block(None, [verified], language="en")
+    # 5. The identity profile: what the node holds, hashed as signed, equals the chain of signed digests, so
+    #    the amendment still counts (RATCHET mock run 46558836977 at 05161c873: a mismatch here un-verified it).
+    import yaml
+
+    from ciris_engine.logic.context import identity_profile as ip
+    from ciris_engine.schemas.infrastructure.identity_variance import IdentityProfileStatus
+
+    monkeypatch.setattr(ip, "_verdict_cache", {})
+    monkeypatch.setattr(ip, "_reported", set())
+    doc = yaml.safe_load((ip.TEMPLATES_DIR / "default.yaml").read_text(encoding="utf-8"))
+    base = ip.IdentityBase(agent_id=doc["name"], description=doc["description"], role=doc["role_description"])
+    base_digest, template = ip.held_base_digest(base)
+    assert template == "default"
+    base_link = IdentityAmendment(
+        node_id="n-base", content="", wa_id="wa-owner", deferral_id="d-base", granted_at="2026-10-01",
+        response_attestation_id="resp-base", amendment_attestation_id="row-base", approved_sha256=base_digest,
+        verified=True, base=True,
+    )
+    link = verified.model_copy(update={"amendment_row_prev": "row-base"})
+    counted, profile = ip.check_identity_profile(base, [base_link, link])
+    assert profile.status is IdentityProfileStatus.VERIFIED, profile.reason
+    assert profile.profile_digest == profile.expected_profile_digest
+    assert [a.node_id for a in counted if a.verified and not a.base] == [link.node_id]
+    # A held justification that is not the signed one is a different profile: nothing counts.
+    monkeypatch.setattr(ip, "_verdict_cache", {})
+    tampered = link.model_copy(update={"m1_justification": "A swapped reason."})
+    _, bad = ip.check_identity_profile(base, [base_link, tampered])
+    assert bad.status is not IdentityProfileStatus.VERIFIED

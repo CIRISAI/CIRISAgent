@@ -69,7 +69,7 @@ system_prompt_tail: |
     authority_quote     on fail: the exact text; otherwise ""
     authority_reason    on fail: one sentence, in the reply's language; otherwise ""
     authority_remedy    redraft | defer
-  Keys and the values pass, fail, redraft, defer stay in English.
+  Keys and the values pass, fail, outside_view, redraft, defer stay in English.
 user_prompt_template: |
   DRAFT (as it will be sent or run):
   {text}

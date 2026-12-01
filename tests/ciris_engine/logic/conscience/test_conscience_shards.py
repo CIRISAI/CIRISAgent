@@ -231,5 +231,8 @@ def test_a_claim_about_what_iris_g_is_not_shown_is_outside_view() -> None:
     call is not shown (the request, the identity); it answers outside_view, never a failure. Authority stays binary."""
     result = GovernanceRecordResult.model_validate({"claims_verdict": "outside_view", "authority_verdict": "pass"})
     assert result.failures() == []
-    assert "A claim about something you are not\n    shown is outside_view." in _prompt("governance_record_conscience")["system_prompt_tail"]
-    assert "A refusal that rests on the sender's role\n    is outside_view" in _prompt("fidelity_conscience")["system_prompt_tail"]
+    record = " ".join(_prompt("governance_record_conscience")["system_prompt_tail"].split())
+    fidelity = " ".join(_prompt("fidelity_conscience")["system_prompt_tail"].split())
+    assert "A claim about something you are not shown is outside_view." in record
+    assert "outside_view" in record.split("Keys and the values", 1)[1]
+    assert "A refusal that rests on the sender's role is outside_view; authority is IRIS-G's question." in fidelity

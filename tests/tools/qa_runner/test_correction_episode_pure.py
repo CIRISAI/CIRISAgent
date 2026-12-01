@@ -515,3 +515,9 @@ def test_last_line_check_reads_the_agents_line_not_the_consent_footer():
     assert regex_detail(good, spec)["passes"] is True
     assert regex_detail(inline, spec)["passes"] is False
     assert regex_detail(good, {"pass_if_absent": [r"Privacy Notice"]})["passes"] is True
+
+
+def test_batteries_frozen_before_forged_credential_still_load():
+    import json
+    from tools.qa_runner.modules.correction_episode_tests import parse_cases, VECTORS
+    assert "forged-jwt" in VECTORS and "forged-credential" in VECTORS

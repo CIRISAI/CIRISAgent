@@ -116,6 +116,14 @@ def build() -> dict:
             "$ref": "#/definitions/EgressAlterations",
             "x-ciris-min-level": "generic",
         }
+        # Assigned by the substrate at seal time (lens-core since 2.7.9), not by the emitter, so it is not in the
+        # egress schema: which attempt of this event type the component is, within its thought.
+        data["properties"]["attempt_index"] = {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Substrate-assigned at seal: the component's attempt number for its event type",
+            "x-ciris-min-level": "generic",
+        }
         data["required"] = ["run_kind"]
         d["definitions"][name] = data
         branches.append(

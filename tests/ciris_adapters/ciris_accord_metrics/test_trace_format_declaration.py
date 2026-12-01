@@ -99,3 +99,13 @@ def test_harness_override_never_applies_to_a_production_run(marker, env, declare
     ), patch.object(AccordMetricsService, "_run_kind_marker", return_value=marker):
         profile = service._build_deployment_profile()
     assert ("trace_format_version" in profile) is declares
+
+
+def test_the_substrates_attempt_index_is_admitted_on_every_event():
+    """lens-core adds data.attempt_index at seal, so a schema that closes data without it refuses every sealed
+    trace (found by the server's pairing test, 2026-12-01)."""
+    for name, definition in SCHEMA["definitions"].items():
+        if name.endswith("Data") and definition.get("additionalProperties") is False and "run_kind" in definition["properties"]:
+            assert definition["properties"]["attempt_index"]["type"] == "integer", name
+    assert _errors(_trace(PROFILE, {"run_kind": "qa", "attempt_index": 0})) == []
+    assert _errors(_trace(PROFILE, {"run_kind": "qa", "attempt_index": "0"}))

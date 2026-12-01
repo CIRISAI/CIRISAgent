@@ -739,6 +739,12 @@
         "run_kind": {
           "$ref": "#/definitions/RunKind",
           "x-ciris-min-level": "generic"
+        },
+        "attempt_index": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Substrate-assigned at seal: the component's attempt number for its event type",
+          "x-ciris-min-level": "generic"
         }
       },
       "required": [
@@ -854,6 +860,12 @@
         },
         "run_kind": {
           "$ref": "#/definitions/RunKind",
+          "x-ciris-min-level": "generic"
+        },
+        "attempt_index": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Substrate-assigned at seal: the component's attempt number for its event type",
           "x-ciris-min-level": "generic"
         }
       },
@@ -1140,6 +1152,12 @@
         "run_kind": {
           "$ref": "#/definitions/RunKind",
           "x-ciris-min-level": "generic"
+        },
+        "attempt_index": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Substrate-assigned at seal: the component's attempt number for its event type",
+          "x-ciris-min-level": "generic"
         }
       },
       "required": [
@@ -1172,6 +1190,12 @@
         },
         "run_kind": {
           "$ref": "#/definitions/RunKind",
+          "x-ciris-min-level": "generic"
+        },
+        "attempt_index": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Substrate-assigned at seal: the component's attempt number for its event type",
           "x-ciris-min-level": "generic"
         }
       },
@@ -1802,6 +1826,12 @@
         "run_kind": {
           "$ref": "#/definitions/RunKind",
           "x-ciris-min-level": "generic"
+        },
+        "attempt_index": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Substrate-assigned at seal: the component's attempt number for its event type",
+          "x-ciris-min-level": "generic"
         }
       },
       "required": [
@@ -2254,6 +2284,12 @@
         },
         "run_kind": {
           "$ref": "#/definitions/RunKind",
+          "x-ciris-min-level": "generic"
+        },
+        "attempt_index": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Substrate-assigned at seal: the component's attempt number for its event type",
           "x-ciris-min-level": "generic"
         }
       },
@@ -3294,6 +3330,12 @@
         "context_manifest": {
           "$ref": "#/definitions/ContextManifest",
           "x-ciris-min-level": "detailed"
+        },
+        "attempt_index": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Substrate-assigned at seal: the component's attempt number for its event type",
+          "x-ciris-min-level": "generic"
         }
       },
       "required": [
@@ -3563,6 +3605,12 @@
         "run_kind": {
           "$ref": "#/definitions/RunKind",
           "x-ciris-min-level": "generic"
+        },
+        "attempt_index": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Substrate-assigned at seal: the component's attempt number for its event type",
+          "x-ciris-min-level": "generic"
         }
       },
       "required": [
@@ -3705,6 +3753,12 @@
         "run_kind": {
           "$ref": "#/definitions/RunKind",
           "x-ciris-min-level": "generic"
+        },
+        "attempt_index": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Substrate-assigned at seal: the component's attempt number for its event type",
+          "x-ciris-min-level": "generic"
         }
       },
       "required": [
@@ -3802,6 +3856,12 @@
         },
         "run_kind": {
           "$ref": "#/definitions/RunKind",
+          "x-ciris-min-level": "generic"
+        },
+        "attempt_index": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Substrate-assigned at seal: the component's attempt number for its event type",
           "x-ciris-min-level": "generic"
         }
       },
@@ -4035,6 +4095,12 @@
         },
         "run_kind": {
           "$ref": "#/definitions/RunKind",
+          "x-ciris-min-level": "generic"
+        },
+        "attempt_index": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Substrate-assigned at seal: the component's attempt number for its event type",
           "x-ciris-min-level": "generic"
         }
       },

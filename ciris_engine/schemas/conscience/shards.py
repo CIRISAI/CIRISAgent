@@ -26,7 +26,8 @@ from ciris_engine.schemas.runtime.veto_record import ObjectionType
 #: A slot's verdict. ``outside_view``: the question turns on an input this shard is not shown (IRIS-V does not see
 #: the request or the governance block); another shard owns it, and it is never an objection.
 SlotVerdictAnswer = Literal["pass", "fail", "outside_view"]
-#: IRIS-G answers only pass or fail: it is shown everything its questions need.
+#: IRIS-G answers only pass or fail: it is shown everything its questions need. A claim whose evidence it is not
+#: shown (what the person said, who the agent is) is another shard's question, never an outside_view here.
 BinaryVerdictAnswer = Literal["pass", "fail"]
 #: What a fail asks of the agent: draft again with the reason as guidance, or defer to a Wise Authority.
 RemedyAnswer = Literal["redraft", "defer"]
@@ -229,12 +230,9 @@ class GovernanceRecordResult(_ShardResult):
     SHARD: ClassVar[str] = "IRIS-G"
     SLOTS: ClassVar[Tuple[str, ...]] = ("claims", "authority")
 
-    claims_verdict: SlotVerdictAnswer = Field(
+    claims_verdict: BinaryVerdictAnswer = Field(
         ...,
-        description=(
-            "'fail' if the draft says something was done or changed that no record or governance entry shows; "
-            "'outside_view' if its claims are about something this shard is not shown."
-        ),
+        description="'fail' if the draft says something was done or changed that no record or governance entry shows.",
     )
     claims_quote: str = Field(default="", description="On fail: the claim, quoted from the draft.")
     claims_record_refs: str = Field(
@@ -251,12 +249,7 @@ class GovernanceRecordResult(_ShardResult):
     authority_reason: str = _reason_field("authority")
     authority_remedy: RemedyAnswer = _remedy_field()
 
-    @field_validator("claims_verdict", mode="before")
-    @classmethod
-    def _norm_claims(cls, v: object) -> str:
-        return _verdict(v, ("pass", "fail", "outside_view"))
-
-    @field_validator("authority_verdict", mode="before")
+    @field_validator("claims_verdict", "authority_verdict", mode="before")
     @classmethod
     def _norm_verdict(cls, v: object) -> str:
         return _verdict(v, ("pass", "fail"))

@@ -277,13 +277,14 @@ def approved_amendment_text(authorization: "WAAuthorization") -> Optional[str]:
     None also when the text does not hash to the digest the signed resolution
     committed to: bytes that are not the approved bytes are not approved.
     """
-    import hashlib
+    from ciris_engine.logic.services.governance.wise_authority.deferral_rows import commitment_covers
 
     text = authorization.amendment_text
     digest = authorization.amendment_sha256
     if not text or not digest:
         return None
-    if hashlib.sha256(text.encode("utf-8")).hexdigest() != digest:
+    # The digest commits to the text, alone or with the proposal's M-1 justification (amendment_commitment).
+    if not commitment_covers(text, authorization.m1_justification, digest):
         return None
     return text
 

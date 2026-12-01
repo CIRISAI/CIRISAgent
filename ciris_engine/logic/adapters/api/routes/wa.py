@@ -33,6 +33,7 @@ from ciris_engine.logic.services.governance.wise_authority.deferral_rows import 
     emit_deferral_response,
     read_deferral_row,
     rows_available,
+    amendment_commitment,
     sha256_hex,
 )
 from ciris_engine.schemas.services.authority.deferral_rows import (
@@ -156,6 +157,19 @@ REASON_BASE_LINK_DIGEST_REQUIRES_APPROVE = "wa.base_link_digest_requires_approve
 REASON_BASE_LINK_DIGEST_MISMATCH = "wa.base_link_digest_mismatch"
 #: The 409 when a deferral has no signed request row for the WA's signed answer to answer (#1316).
 REASON_NO_SIGNED_REQUEST_ROW = "wa.no_signed_request_row"
+
+
+def _proposal_justification(pending: Optional[PendingDeferral], amendment_text: Optional[str]) -> Optional[str]:
+    """The proposal's M-1 justification, when ``amendment_text`` is exactly the text it was written for."""
+    if pending is None or amendment_text is None:
+        return None
+    from ciris_engine.schemas.actions.parameters import M1_JUSTIFICATION_CONTEXT_KEY, PROPOSED_AMENDMENT_CONTEXT_KEY
+
+    proposed = pending.context.get(PROPOSED_AMENDMENT_CONTEXT_KEY)
+    justification = pending.context.get(M1_JUSTIFICATION_CONTEXT_KEY)
+    if not isinstance(proposed, str) or proposed != amendment_text:
+        return None
+    return justification.strip() if isinstance(justification, str) and justification.strip() else None
 
 
 def _proposed_base_link(pending: Optional[PendingDeferral]) -> Optional[ProposedBaseLink]:
@@ -594,7 +608,13 @@ async def resolve_deferral(
                     status_code=400,
                     reason_id=REASON_BASE_LINK_DIGEST_MISMATCH,
                 )
-        amendment_sha256 = sha256_hex(amendment_text) if amendment_text is not None else base_link_digest
+        # What the WA signs for an amendment: its text AND the M-1 justification they were shown, when the text
+        # is the one that justification was written for (the proposal). A text the WA edited has no reviewed
+        # justification yet, so its digest covers the text alone.
+        signed_m1 = _proposal_justification(_pending, amendment_text)
+        amendment_sha256 = (
+            amendment_commitment(amendment_text, signed_m1) if amendment_text is not None else base_link_digest
+        )
         signed_at = datetime.now(timezone.utc).isoformat()
         deferral_response = DeferralResponse(
             approved=approved,
@@ -605,6 +625,7 @@ async def resolve_deferral(
             amendment_text=amendment_text,
             call_fingerprint=call_fingerprint,
             amendment_sha256=amendment_sha256,
+            m1_justification=signed_m1,
         )
         auth_service = getattr(request.app.state, "authentication_service", None)
         if auth_service is None:

@@ -336,6 +336,13 @@ class DeferralResponse(BaseModel):
             "carried as ``amendment_digest`` inside the WA's signed response row where the node supports it."
         ),
     )
+    m1_justification: Optional[str] = Field(
+        default=None,
+        description=(
+            "The M-1 justification ``amendment_sha256`` commits to together with ``amendment_text`` "
+            "(deferral_rows.amendment_commitment). None: the digest covers the text alone."
+        ),
+    )
     call_fingerprint: Optional[str] = Field(
         default=None,
         description=(

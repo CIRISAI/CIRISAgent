@@ -103,6 +103,13 @@ class IdentityAmendment(BaseModel):
 
     node_id: str = Field(..., description="The amendment's graph node")
     content: str = Field(..., description="The approved identity text")
+    m1_justification: Optional[str] = Field(
+        None,
+        description=(
+            "The M-1 justification the Wise Authority's approval signed together with the text. As loaded it is "
+            "the node's stored value; after verification it is kept only when the signed digest commits to it"
+        ),
+    )
     wa_id: str = Field(..., description="The Wise Authority that approved it")
     deferral_id: str = Field(..., description="The deferral whose approval this is")
     granted_at: str = Field(..., description="ISO-8601 time the approval was applied")

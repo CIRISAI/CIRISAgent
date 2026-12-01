@@ -281,7 +281,9 @@ class MemorizeHandler(BaseActionHandler):
             )
             return self._refuse_amendment(thought, result, no_head, name_reason=True)
         try:
-            amendment_id = await emit_identity_amendment(approved, response_id, request_id, prev)
+            amendment_id = await emit_identity_amendment(
+                approved, response_id, request_id, prev, amendment_digest=authorization.amendment_sha256
+            )
         except DeferralRowsUnavailable:
             return self._refuse_amendment(thought, result, REASON_ROWS_UNAVAILABLE, name_reason=True)
         except DeferralRowRefused as refused:

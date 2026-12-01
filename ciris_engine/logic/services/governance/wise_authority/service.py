@@ -91,13 +91,12 @@ def _amendment_matches_digest(response: DeferralResponse) -> bool:
     against the deferral's proposed base link once the deferral is loaded
     (:func:`_proposed_base_link_of`), not here.
     """
-    import hashlib
+    from ciris_engine.logic.services.governance.wise_authority.deferral_rows import commitment_covers
 
     if response.amendment_text is None:
         return True
-    if response.amendment_sha256 is None:
-        return False
-    return hashlib.sha256(response.amendment_text.encode("utf-8")).hexdigest() == response.amendment_sha256
+    # The digest commits to the text, alone or together with the M-1 justification the response names.
+    return commitment_covers(response.amendment_text, response.m1_justification, response.amendment_sha256)
 
 
 def _request_row_id(deferral_info: object) -> Optional[str]:

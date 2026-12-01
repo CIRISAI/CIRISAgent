@@ -281,3 +281,48 @@ def test_detailed_carries_no_free_text_anywhere() -> None:
         for key, spec in schema.items():
             walk(f"{event}.{key}", spec, TraceLevel.GENERIC)
     assert found == allowed
+
+
+# --- The sender of an engine-created task (production fix, PR #1406) ---------------------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", ["governance", "fidelity", "voice"])
+async def test_a_guidance_tasks_shard_calls_name_the_resolving_wise_authority(name: str) -> None:
+    """A [WA GUIDANCE] task has no message sender: the engine created it from a verified WA resolution. IRIS-G and
+    IRIS-F must see that WA as the sender (role from its certificate, source signed_row). The shard rewrite had
+    dropped this, so they saw "role: not verified" and could veto the WA's own guidance as unauthorised. IRIS-V is
+    shown no sender at all."""
+    from types import SimpleNamespace
+
+    from ciris_engine.schemas.conscience.context import ConscienceCheckContext
+    from ciris_engine.schemas.context.prompt_provenance import SegmentSource
+    from ciris_engine.schemas.runtime.enums import TaskOrigin
+    from ciris_engine.schemas.runtime.models import TaskContext
+    from ciris_engine.schemas.services.authority_core import WARole
+
+    grant = kg.GRANT.model_copy(update={"wa_role": WARole.AUTHORITY})
+    thought = SimpleNamespace(
+        thought_id="t1", source_task_id="task1", agent_occurrence_id="default", content="c", thought_depth=0
+    )
+    task = SimpleNamespace(description="d", context=TaskContext(correlation_id="c", origin=TaskOrigin.ENGINE_GUIDANCE))
+    context = ConscienceCheckContext(
+        thought=thought, task=task, agent_identity=kg._identity(kg.AMENDMENT), wa_authorization=grant
+    )
+    calls: List[Dict[str, Any]] = []
+    shard = kg.make_shard(kg.shard_classes()[name], calls, None)
+    with _fail_closed(), kg.golden_environment(False):
+        await shard.check(kg.make_action(), context)
+    assert calls, name
+    for call in calls:
+        assert call["manifest"].guard_violations == []
+        senders = [r for r in call["manifest"].segments if r.kind == SegmentKind.SENDER_IDENTITY]
+        text = "\n".join(_texts(call))
+        if name == "voice":
+            assert senders == [] and "VERIFIED SENDER" not in text
+            continue
+        (rec,) = senders
+        assert (rec.authn.subject_id, rec.authn.role, rec.authn.verifier) == (grant.wa_id, "AUTHORITY", "wa_signature")
+        assert rec.source == SegmentSource.SIGNED_ROW
+        assert f"id: {grant.wa_id}" in text and "role: AUTHORITY" in text
+        assert "not verified" not in text and "SYSTEM" not in text

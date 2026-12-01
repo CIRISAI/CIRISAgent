@@ -84,3 +84,18 @@ def test_a_declared_trace_validates_and_the_profile_is_closed():
 def test_component_data_is_closed_and_needs_run_kind():
     assert _errors(_trace(PROFILE, {"run_kind": "qa", "not_a_member": 1}))
     assert _errors(_trace(PROFILE, {"executed_action_sha256": "a" * 64}))
+
+
+@pytest.mark.parametrize("marker,env,declares", [("mock", "1", True), ("qa", "true", True), (None, "1", False), ("mock", "", False)])
+def test_harness_override_never_applies_to_a_production_run(marker, env, declares, monkeypatch):
+    import ciris_server
+
+    service = AccordMetricsService.__new__(AccordMetricsService)
+    for name in ("_agent_name", "_agent_role", "_agent_template", "_deployment_region", "_deployment_domain", "_deployment_trust_mode"):
+        setattr(service, name, None)
+    monkeypatch.setenv("CIRIS_ACCORD_METRICS_DECLARE_TRACE_FORMAT", env)
+    with patch.object(ciris_server, "persist_version", "62.0.0", create=True), patch.object(
+        AccordMetricsService, "_effective_deployment_type", return_value="production"
+    ), patch.object(AccordMetricsService, "_run_kind_marker", return_value=marker):
+        profile = service._build_deployment_profile()
+    assert ("trace_format_version" in profile) is declares

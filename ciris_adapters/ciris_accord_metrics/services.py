@@ -754,9 +754,20 @@ class AccordMetricsService:
             "deployment_region": deployment_region,
             "deployment_trust_mode": self._deployment_trust_mode or "sovereign",
         }
-        if _persist_vendors_trace_format():
+        if _persist_vendors_trace_format() or self._harness_declares_trace_format():
             profile["trace_format_version"] = TRACE_FORMAT_VERSION
         return profile
+
+    def _harness_declares_trace_format(self) -> bool:
+        """A harness run (mock, qa or battery) asked to declare the format before the local persist vendors it.
+
+        For pairing tests of a new format against a store build that has not pinned it yet. It is read only on a
+        harness run: a production run never declares a format its admitter may refuse, whatever the environment
+        says.
+        """
+        if _get_metrics_env("DECLARE_TRACE_FORMAT").strip().lower() not in ("1", "true", "yes"):
+            return False
+        return self._run_kind_marker() is not None
 
     def _run_kind_marker(self) -> Optional[str]:
         """The run-kind marker, or None for a production run.

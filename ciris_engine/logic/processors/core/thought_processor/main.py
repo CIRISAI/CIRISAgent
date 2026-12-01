@@ -1234,6 +1234,14 @@ class ThoughtProcessor(
         segments assemble the same way. Still fail closed: when a conscience
         has not run after the last wait, the caller re-defers, typed
         UNAVAILABLE.
+
+        Each rerun is given one conscience stage's own budget (per-try x
+        attempts of the active profile), not the thought's: a timeout that
+        reaches this path has usually spent the thought's deadline, and a rerun
+        under it starts no call at all and can only fail (RATCHET M4 run
+        46754259154, nc-07: two reruns, every shard "0 of 4 attempts", and the
+        approved write went back to the Wise Authority unjudged). The reruns
+        stay bounded: two, then the re-defer.
         """
         if conscience_result is None or not conscience_result.conscience_unavailable:
             return conscience_result
@@ -1255,6 +1263,8 @@ class ThoughtProcessor(
                 len(AMENDMENT_UNAVAILABLE_RERUN_DELAYS_S),
             )
             await asyncio.sleep(delay)
+            budget = active_budget()
+            thought_item.start_deadline(Deadline(budget.conscience_per_try_s * budget.conscience_attempts))
             conscience_result = await self._conscience_execution_step(
                 thought_item, reviewed_draft, thought, dma_results, thought_context
             )

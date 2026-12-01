@@ -687,6 +687,21 @@ class CoreToolService(BaseService, ToolService):
             return None, f"Invalid requested budget: {e}"
         return budget, None
 
+    @staticmethod
+    def _task_user_id(task_id: Optional[str]) -> Optional[str]:
+        """The user a task was created for, from its own context; None when there is none or it cannot be read."""
+        if not task_id:
+            return None
+        try:
+            from ciris_engine.logic import persistence
+
+            task = persistence.get_task_by_id_any_occurrence(task_id)
+            user_id = getattr(getattr(task, "context", None), "user_id", None)
+            return str(user_id) if user_id else None
+        except Exception as exc:  # noqa: BLE001 - the ticket is still filed, visible to admins
+            logger.debug("create_ticket: could not read the user of task %s: %s", task_id, exc)
+            return None
+
     async def _create_ticket(self, params: ToolParameters) -> ToolResult:
         """Propose a new ticket. Creates it in PROPOSAL state — never executing.
 
@@ -776,6 +791,9 @@ class CoreToolService(BaseService, ToolService):
                 notes=str(notes) if notes else None,
                 automated=True,
                 correlation_id=origin_task_id,
+                # Whose ticket this is: the verified sender of the task it was filed in, read from the task,
+                # never from the call's parameters. The API lists a ticket to its owner and to admins.
+                user_identifier=self._task_user_id(origin_task_id),
             )
             if not created:
                 return ToolResult(success=False, error="Failed to create proposal ticket")

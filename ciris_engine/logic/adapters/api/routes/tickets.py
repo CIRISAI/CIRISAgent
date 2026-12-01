@@ -348,7 +348,10 @@ async def create_new_ticket(
         email=request.email,
         status="pending",
         priority=priority,
-        user_identifier=request.user_identifier,
+        # Who the ticket belongs to: an admin may open one for someone else; anyone else opens their own.
+        user_identifier=(
+            request.user_identifier if _sees_every_ticket(current_user.role) else current_user.user_id
+        ),
         submitted_at=submitted_at,
         deadline=deadline,
         metadata=initial_metadata,
@@ -392,14 +395,7 @@ async def get_ticket_by_id(
     Raises:
         404: Ticket not found
     """
-    ticket = get_ticket(ticket_id)
-    if not ticket:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Ticket {ticket_id} not found",
-        )
-
-    return TicketResponse(**ticket)
+    return TicketResponse(**_ticket_for(ticket_id, current_user))
 
 
 @router.get("")
@@ -424,15 +420,53 @@ async def list_all_tickets(
     Returns:
         List of matching tickets (sorted by submission date, newest first)
     """
+    # ADMIN and above list every ticket; anyone else only their own (Eric, 2026-11-30). Before, any logged-in
+    # user read every ticket, each one's notes and contact email included. The limit applies after the
+    # ownership filter, so an observer's page is not emptied by other people's newer tickets.
+    everything = _sees_every_ticket(current_user.role)
     tickets = list_tickets(
-        sop=sop,
-        ticket_type=ticket_type,
-        status=status_filter,
-        email=email,
-        limit=limit
+        sop=sop, ticket_type=ticket_type, status=status_filter, email=email, limit=limit if everything else None
     )
+    if not everything:
+        tickets = [ticket for ticket in tickets if _owns_ticket(ticket, current_user)]
+        if limit is not None:
+            tickets = tickets[: max(0, limit)]
 
     return [TicketResponse(**ticket) for ticket in tickets]
+
+
+def _sees_every_ticket(role: str) -> bool:
+    """ADMIN, AUTHORITY and SYSTEM_ADMIN read and manage every ticket; anyone else only their own."""
+    try:
+        user_role = UserRole(role)
+    except ValueError:
+        return False
+    return user_role != UserRole.SERVICE_ACCOUNT and user_role.has_permission(UserRole.ADMIN)
+
+
+def _owns_ticket(ticket: Dict[str, Any], user: TokenData) -> bool:
+    """Is this the caller's own ticket? Its recorded user id is theirs, or its email is their verified email.
+
+    The user id is written by the engine: the caller's own on a ticket they open here, the verified sender of
+    the task on a ticket the agent files for them (`create_ticket`). Never the display name, which is not unique.
+    """
+    owner = ticket.get("user_identifier")
+    if user.user_id and isinstance(owner, str) and owner == user.user_id:
+        return True
+    email = ticket.get("email")
+    return bool(user.email) and isinstance(email, str) and email.strip().lower() == str(user.email).strip().lower()
+
+
+def _may_see_ticket(ticket: Dict[str, Any], user: TokenData) -> bool:
+    return _sees_every_ticket(user.role) or _owns_ticket(ticket, user)
+
+
+def _ticket_for(ticket_id: str, user: TokenData) -> Dict[str, Any]:
+    """The ticket, or 404: one that is missing and one that is someone else's are not told apart."""
+    ticket = get_ticket(ticket_id)
+    if not ticket or not _may_see_ticket(ticket, user):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Ticket {ticket_id} not found")
+    return ticket
 
 
 def _deep_merge(base: Dict[str, Any], update: Dict[str, Any]) -> Dict[str, Any]:
@@ -580,8 +614,8 @@ async def update_existing_ticket(
         409: expected_status doesn't match
         500: Update failed
     """
-    # Verify ticket exists
-    ticket = _verify_ticket_exists(ticket_id)
+    # The ticket, if it exists and is the caller's to see
+    ticket = _ticket_for(ticket_id, current_user)
     _check_update_allowed(ticket, request, current_user.role)
 
     # Update status if provided
@@ -622,13 +656,8 @@ async def cancel_ticket(
         404: Ticket not found
         500: Deletion failed
     """
-    # Verify ticket exists
-    ticket = get_ticket(ticket_id)
-    if not ticket:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Ticket {ticket_id} not found",
-        )
+    # The ticket, if it exists and is the caller's to see
+    _ticket_for(ticket_id, current_user)
 
     # Delete ticket
     success = delete_ticket(ticket_id)
@@ -833,9 +862,7 @@ async def get_ticket_budget(
     through the wallet tool service's own `_resolve_trust_envelope`, not a
     re-derivation. It is null when no wallet adapter is loaded.
     """
-    ticket = get_ticket(ticket_id)
-    if not ticket:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=_ticket_not_found_detail(ticket_id))
+    ticket = _ticket_for(ticket_id, current_user)
 
     metadata = ticket.get("metadata") or {}
     if not isinstance(metadata, dict):

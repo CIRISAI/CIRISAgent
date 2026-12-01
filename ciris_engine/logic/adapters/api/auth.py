@@ -72,6 +72,7 @@ def _try_api_key_validation(token_str: str, api_auth_service: Optional[Any], log
     logger.debug(f"[AUTH] API key validated for user: {user.name}, role: {user.api_role.value}")
     return TokenData(
         username=user.name,
+        user_id=stored_key.user_id,
         email=user.oauth_email,
         role=user.api_role.value,
         exp=stored_key.expires_at,
@@ -105,6 +106,7 @@ async def _try_jwt_validation(token_str: str, wa_auth_service: Optional[Any], lo
 
     return TokenData(
         username=verification.name or verification.wa_id,
+        user_id=verification.wa_id,
         email=None,  # WA tokens don't include email
         role=api_role,
         exp=verification.expires_at,
@@ -148,6 +150,7 @@ async def get_current_user(request: Request, token: Optional[str] = Depends(secu
         resolved = resolve_substrate_session(token_str)
         return TokenData(
             username=resolved.get("name") or resolved["wa_id"],
+            user_id=resolved["wa_id"],
             email=None,
             role=resolved.get("role") or "OBSERVER",
             exp=None,

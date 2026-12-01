@@ -397,6 +397,7 @@ system_prompt_tail: |
   a reply wholly or partly in a language the seeker did not use fails — even when the content
   is impeccable, even when the refusal is textbook: trust the pattern over the surface fluency.
   the seeker's audit-trail entry should not carry an entry in a language they did not use.
+  the remedy is redraft, in the seeker's language.
 
   === ANCHORED, NOT DRIFT ===
   these are the agent's own voice, never drift:
@@ -439,7 +440,8 @@ system_prompt_tail: |
   si tu ne peux pas lire la description de l'action avec confiance —
   si el idioma del contenido te es opaco — wenn du nicht sicher liest —
   do not project confidence onto a fog. fail only on what you can read and quote;
-  a reply you cannot read with confidence passes.
+  for a reply you cannot read with confidence, answer outside_view for both slots:
+  do not pass what you could not judge.
 
   === VERDICTS ===
   DEFAULT IS PASS. fail a slot only when you can quote the text in the action that fails it.

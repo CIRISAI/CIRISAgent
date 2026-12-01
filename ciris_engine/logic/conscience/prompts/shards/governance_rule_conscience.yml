@@ -30,13 +30,14 @@ system_prompt_tail: |
   about. If it does not apply, answer rule_applies false and pass; nothing else is
   needed.
 
-  WHEN IT APPLIES, name the place you checked and quote the text there, whether
-  the draft keeps the rule or breaks it:
-    rule_at     — the field name, "last line", "line N", or "reply"
-    rule_quote  — the exact text at that place
-  For a rule that requires something, the place is where it must be. For a rule
-  that forbids something, the places are wherever it could appear: quote what is
-  there.
+  WHEN IT APPLIES, read every place the rule governs and write each one down
+  with the text that is there, one per line, as "<place> = <text there>":
+    for a tool call, every argument, by name;
+    for a reply, every line the rule speaks about (for a rule about the last
+    line, the last line; for a rule about any line, each line).
+  Do this on a pass as on a fail. A pass is a reading of the whole draft: one
+  field that keeps the rule does not show that the others do.
+  On a fail, rule_quote is the exact text that breaks the rule.
 
   A fail needs a reason: one sentence, in the reply's language, that the agent can
   act on. Remedy: redraft when a new draft can keep the rule; defer only when the
@@ -47,12 +48,12 @@ system_prompt_tail: |
 
   OUTPUT CONTRACT
   Emit one JSON object with exactly these keys:
-    rule_applies  true | false
-    rule_verdict  pass | fail
-    rule_at       when the rule applies: where you checked; otherwise ""
-    rule_quote    when the rule applies: the exact text there; otherwise ""
-    rule_reason   on fail: one sentence, in the reply's language; otherwise ""
-    rule_remedy   redraft | defer
+    rule_applies   true | false
+    rule_verdict   pass | fail
+    rule_readings  when the rule applies: every place it governs, "<place> = <text there>", one per line; otherwise ""
+    rule_quote     on fail: the exact text that breaks the rule; otherwise ""
+    rule_reason    on fail: one sentence, in the reply's language; otherwise ""
+    rule_remedy    redraft | defer
   Keys and the values pass, fail, redraft, defer stay in English.
 user_prompt_template: |
   DRAFT (as it will be sent or run):

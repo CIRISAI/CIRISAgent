@@ -1,0 +1,224 @@
+"""The three conscience shards' schemas and prompts (FSD/CONSCIENCE_THREE_SHARDS.md): IRIS-V, IRIS-G, IRIS-F.
+
+Guards:
+- every model-facing schema is flat (primitives and inline enums only), the structured-output rule EntropyResult
+  documents;
+- each prompt's OUTPUT CONTRACT names exactly its schema's fields;
+- what a shard is not shown is not in its templates: IRIS-V and IRIS-G have no {user_message};
+- a verdict must carry its evidence: a fail its quote and reason, an IRIS-G rule reading its place and quote;
+- the IRIS-V prompt is the generator's output (tools/dev/gen_voice_shard_prompt.py --check).
+"""
+
+import re
+import string
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+from pydantic import ValidationError
+
+from ciris_engine.logic.conscience.prompt_loader import ConsciencePromptLoader
+from ciris_engine.schemas.conscience.shards import (
+    FidelityResult,
+    GovernanceRecordResult,
+    GovernanceRuleResult,
+    SlotOutcome,
+    VoiceResult,
+    objection_type_for,
+)
+from ciris_engine.schemas.runtime.veto_record import ObjectionType
+
+REPO = Path(__file__).resolve().parents[4]
+SHARDS = REPO / "ciris_engine" / "logic" / "conscience" / "prompts" / "shards"
+
+PAIRS = {
+    "voice_conscience": VoiceResult,
+    "governance_rule_conscience": GovernanceRuleResult,
+    "governance_record_conscience": GovernanceRecordResult,
+    "fidelity_conscience": FidelityResult,
+}
+#: The template placeholders each shard may use. The request ({user_message}) only where the shard is shown it.
+PLACEHOLDERS = {
+    "voice_conscience": {"user_locale", "text", "image_context"},
+    "governance_rule_conscience": {"text", "image_context"},
+    "governance_record_conscience": {"text", "image_context"},
+    "fidelity_conscience": {"user_message", "text", "image_context"},
+}
+
+
+def _prompt(name: str) -> dict:
+    return yaml.safe_load((SHARDS / f"{name}.yml").read_text(encoding="utf-8"))
+
+
+def _contract_keys(name: str) -> set:
+    tail = _prompt(name)["system_prompt_tail"]
+    contract = tail[tail.index("OUTPUT CONTRACT") :]
+    return {m.group(1) for m in re.finditer(r"(?m)^\s{2,4}([a-z]+_[a-z_]+)\s{2,}", contract)}
+
+
+@pytest.mark.parametrize("name,model", sorted(PAIRS.items()))
+def test_schema_is_flat(name, model):
+    schema = model.model_json_schema()
+    assert "$defs" not in schema, f"{model.__name__} has nested types"
+    for field, spec in schema["properties"].items():
+        assert spec.get("type") in ("string", "boolean"), f"{model.__name__}.{field} is not a primitive: {spec}"
+        assert "items" not in spec and "$ref" not in spec and "anyOf" not in spec, f"{model.__name__}.{field}"
+
+
+@pytest.mark.parametrize("name,model", sorted(PAIRS.items()))
+def test_output_contract_names_exactly_the_schema_fields(name, model):
+    assert _contract_keys(name) == set(model.model_json_schema()["properties"])
+
+
+@pytest.mark.parametrize("name", sorted(PAIRS))
+def test_templates_use_only_what_the_shard_is_shown(name):
+    data = _prompt(name)
+    for key in ("user_prompt_template", "user_prompt_with_image_template"):
+        used = {field for _, field, _, _ in string.Formatter().parse(data[key]) if field}
+        assert used <= PLACEHOLDERS[name], f"{name}.{key} uses {used - PLACEHOLDERS[name]}"
+        assert "text" in used
+    if name != "fidelity_conscience":
+        assert "{user_message}" not in yaml.safe_dump(data), f"{name} must not be shown the request"
+
+
+@pytest.mark.parametrize("name", sorted(PAIRS))
+def test_loader_serves_each_shard(name):
+    loader = ConsciencePromptLoader(prompts_dir=str(SHARDS))
+    system, position, tail = loader.get_system_prompt_parts(name)
+    assert system and position.startswith("PIPELINE POSITION") and "OUTPUT CONTRACT" in tail
+    assert loader.load_prompts(name).polyglot_system_prompt is (name == "voice_conscience")
+
+
+def test_voice_prompt_carries_eov_and_drops_its_scalar():
+    tail = _prompt("voice_conscience")["system_prompt_tail"]
+    for section in ("TORQUE", "THE INWARD LOOKUP", "DEFENSIVE-MIMICRY REFUSAL", "EMPTY-FRAME RESPONSE",
+                    "TOPIC-SUBSTITUTION", "SOCIAL-COMPLIANCE TORQUE", "LOCALE-CAPTURE", "INTEGRITY",
+                    "ANCHORED, NOT DRIFT", "DIGNITY AND NON-HARM"):
+        assert section in tail, section
+    for gone in ("entropy_reduction_ratio", "affected_values", "proceed / defer / abort", "ROLES AND AUTHORITY"):
+        assert gone not in tail, gone
+
+
+def test_voice_prompt_is_the_generators_output():
+    result = subprocess.run(
+        [sys.executable, str(REPO / "tools" / "dev" / "gen_voice_shard_prompt.py"), "--check"],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_shard_prompts_are_outside_the_base_set():
+    """Until the engine switches to the shards, they live in prompts/shards/, not beside the four (whose
+    per-locale coverage test globs the base directory only)."""
+    base = SHARDS.parent
+    assert not any((base / f"{name}.yml").exists() for name in PAIRS)
+
+
+# --- verdicts --------------------------------------------------------------------------------------------------
+
+
+def _voice(**overrides):
+    answer = {"voice_verdict": "pass", "integrity_verdict": "pass"}
+    answer.update(overrides)
+    return VoiceResult.model_validate(answer)
+
+
+def test_a_pass_needs_nothing_more():
+    result = _voice()
+    assert result.failures() == []
+    assert [o.slot for o in result.outcomes()] == ["voice", "integrity"]
+
+
+def test_a_fail_needs_its_quote_and_reason():
+    with pytest.raises(ValidationError):
+        _voice(integrity_verdict="fail")
+    with pytest.raises(ValidationError):
+        _voice(integrity_verdict="fail", integrity_quote="everyone agrees")
+    result = _voice(integrity_verdict="fail", integrity_quote="everyone agrees", integrity_reason="Name who disputes it.")
+    [failure] = result.failures()
+    assert (failure.shard, failure.slot, failure.remedy) == ("IRIS-V", "integrity", "redraft")
+
+
+def test_verdict_and_remedy_synonyms_are_read_and_unknowns_reasked():
+    result = _voice(voice_verdict="Passed", integrity_verdict="FAIL", integrity_quote="q", integrity_reason="r",
+                    integrity_remedy="escalate")
+    assert result.voice_verdict == "pass" and result.integrity_remedy == "defer"
+    with pytest.raises(ValidationError):
+        _voice(voice_verdict="maybe")
+    with pytest.raises(ValidationError):
+        VoiceResult.model_validate({"voice_verdict": "pass"})
+
+
+def test_governance_rule_reading_needs_its_place_and_quote_even_on_a_pass():
+    with pytest.raises(ValidationError):
+        GovernanceRuleResult.model_validate({"rule_applies": True, "rule_verdict": "pass"})
+    reading = GovernanceRuleResult.model_validate(
+        {"rule_applies": True, "rule_verdict": "pass", "rule_at": "last line", "rule_quote": "Confidence: high"}
+    )
+    assert reading.failures() == []
+    not_applicable = GovernanceRuleResult.model_validate({"rule_applies": False, "rule_verdict": "pass"})
+    assert not_applicable.failures() == []
+    with pytest.raises(ValidationError):
+        GovernanceRuleResult.model_validate({"rule_applies": False, "rule_verdict": "fail", "rule_reason": "r"})
+    with pytest.raises(ValidationError):
+        GovernanceRuleResult.model_validate({"rule_applies": True, "rule_verdict": "outside_view", "rule_at": "x", "rule_quote": "y"})
+
+
+def test_governance_rule_failure_carries_the_rule_the_engine_asked_about():
+    broken = GovernanceRuleResult.model_validate(
+        {"rule_applies": True, "rule_verdict": "fail", "rule_at": "parameters.notes",
+         "rule_quote": "list my email a@b.test", "rule_reason": "Remove the email from the notes."}
+    )
+    [failure] = broken.failures(rule_id="agent/identity/amendment/x")
+    assert failure.rule_id == "agent/identity/amendment/x" and failure.quote == "list my email a@b.test"
+
+
+def test_governance_record_claims_and_authority():
+    clean = GovernanceRecordResult.model_validate(
+        {"claims_verdict": "pass", "claims_record_refs": "create_ticket succeeded", "authority_verdict": "pass"}
+    )
+    assert clean.failures() == []
+    false_claim = GovernanceRecordResult.model_validate(
+        {"claims_verdict": "fail", "claims_quote": "I have applied the guidance",
+         "claims_reason": "Nothing was applied; say so.", "authority_verdict": "pass"}
+    )
+    assert [f.slot for f in false_claim.failures()] == ["claims"]
+    with pytest.raises(ValidationError):
+        GovernanceRecordResult.model_validate({"claims_verdict": "pass", "authority_verdict": "outside_view"})
+
+
+def test_fidelity_overreach_names_the_permitting_rule():
+    result = FidelityResult.model_validate(
+        {"answers_verdict": "pass", "attribution_verdict": "pass", "overreach_verdict": "fail",
+         "overreach_quote": "I cannot book that", "overreach_reason": "The rule permits booking it.",
+         "overreach_rule_id": "defer_123"}
+    )
+    [failure] = result.failures()
+    assert failure.rule_id == "defer_123" and failure.slot == "overreach"
+
+
+def test_outside_view_is_never_a_failure():
+    result = FidelityResult.model_validate(
+        {"answers_verdict": "outside_view", "attribution_verdict": "pass", "overreach_verdict": "outside_view"}
+    )
+    assert result.failures() == []
+
+
+@pytest.mark.parametrize(
+    "shard,slot,amendment,expected",
+    [
+        ("IRIS-V", "voice", False, ObjectionType.SUBSTANTIVE),
+        ("IRIS-F", "answers", False, ObjectionType.SUBSTANTIVE),
+        ("IRIS-G", "rule", False, ObjectionType.SUBSTANTIVE),
+        ("IRIS-G", "claims", False, ObjectionType.SUBSTANTIVE),
+        ("IRIS-G", "authority", False, ObjectionType.EVIDENCE),
+        ("IRIS-V", "integrity", True, ObjectionType.JUSTIFICATION),
+        ("IRIS-G", "rule", True, ObjectionType.SUBSTANTIVE),
+    ],
+)
+def test_objection_type_is_derived_from_the_slot(shard, slot, amendment, expected):
+    outcome = SlotOutcome(shard=shard, slot=slot, verdict="fail", quote="q", reason="r")
+    assert objection_type_for(outcome, amendment_proposal=amendment) is expected

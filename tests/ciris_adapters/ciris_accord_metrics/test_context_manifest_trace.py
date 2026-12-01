@@ -52,12 +52,9 @@ def _seg(segment_id: str, kind: SegmentKind, text: str = "", **kw: Any) -> Promp
 
 
 def real_manifest() -> pp.PromptManifest:
-    """A legal entropy call in S5 (an amendment's rule in force), so it carries a verified sender."""
+    """A legal IRIS-G record call with an amendment's rule in force, so it carries a verified sender."""
     segments = [
-        _seg("instr", SegmentKind.STAGE_INSTRUCTION, "You judge entropy."),
-        _seg("accord", SegmentKind.ACCORD, "ACCORD TEXT"),
-        _seg("ident", SegmentKind.IDENTITY_BASE, "I am Ally.", source=SegmentSource.AGENT_PROFILE),
-        _seg("amend", SegmentKind.AMENDMENT, "Only refunds under $50.", authz=_authz(), source=SegmentSource.SIGNED_ROW),
+        _seg("instr", SegmentKind.STAGE_INSTRUCTION, "You judge the record."),
         _seg(
             "rule",
             SegmentKind.RULE,
@@ -79,7 +76,7 @@ def real_manifest() -> pp.PromptManifest:
     call = AssemblyCall(
         response_model="Verdict", task_id="task-1", thought_id="th-1", facts=PolicyFacts(amendment_in_force=True)
     )
-    _, manifest = PromptAssembler().build(PromptStage.ENTROPY, segments, AssemblyMode.FAIL_CLOSED, call=call)
+    _, manifest = PromptAssembler().build(PromptStage.GOVRECORD, segments, AssemblyMode.FAIL_CLOSED, call=call)
     return manifest
 
 

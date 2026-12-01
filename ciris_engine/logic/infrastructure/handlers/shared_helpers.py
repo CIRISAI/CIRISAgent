@@ -351,7 +351,12 @@ def as_identity_amendment(node: GraphNode, authorization: "WAAuthorization", app
     """
     import hashlib
 
-    digest = hashlib.sha256(approved_text.encode("utf-8")).hexdigest()
+    # The node id keeps its form: derived from the text. The recorded digest is the one the approval SIGNED
+    # (text, or text and M-1 justification: amendment_commitment), the same one the response row and the
+    # amendment row carry. Recording sha256(text) here while the rows carried the signed commitment left every
+    # new amendment unverified (RATCHET mock run 46555303243 at c3b2bbfc1).
+    text_digest = hashlib.sha256(approved_text.encode("utf-8")).hexdigest()
+    digest = authorization.amendment_sha256 or text_digest
     attributes: Dict[str, Any] = {
         "content": approved_text,
         # The M-1 justification the consciences reviewed the write with (#1366).
@@ -365,7 +370,7 @@ def as_identity_amendment(node: GraphNode, authorization: "WAAuthorization", app
         },
     }
     return GraphNode(
-        id=f"{CORE_IDENTITY_NODE_ID}/amendment/{authorization.deferral_id}/{digest[:8]}",
+        id=f"{CORE_IDENTITY_NODE_ID}/amendment/{authorization.deferral_id}/{text_digest[:8]}",
         type=NodeType.IDENTITY_AMENDMENT,
         scope=GraphScope.IDENTITY,
         attributes=attributes,

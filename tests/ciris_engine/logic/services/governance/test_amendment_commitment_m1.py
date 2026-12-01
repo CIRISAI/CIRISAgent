@@ -182,3 +182,66 @@ async def test_verification_keeps_only_a_justification_the_signed_rows_commit_to
     read.digest = TEXT_ONLY  # type: ignore[attr-defined]
     (legacy,) = await ia.verify_amendments([unverified(WHY, TEXT_ONLY)])
     assert legacy.verified and legacy.m1_justification is None, "text verified; its unsigned reason is not shown"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("edited", [False, True])
+async def test_an_approved_amendment_verifies_end_to_end(monkeypatch: pytest.MonkeyPatch, edited: bool) -> None:
+    """The whole path with one digest: route -> authorization -> node -> rows -> verification.
+
+    RATCHET mock run 46555303243 (c3b2bbfc1): the node recorded sha256(text) while the signed rows carried the
+    commitment, so every new amendment loaded unverified and the DMAs failed closed on it.
+    """
+    from ciris_engine.logic.context import identity_amendments as ia
+    from ciris_engine.logic.infrastructure.handlers.shared_helpers import as_identity_amendment
+    from ciris_engine.schemas.services.authority.deferral_rows import (
+        DEFERRAL_APPROVED_DIMENSION,
+        IDENTITY_AMENDMENT_DIMENSION,
+        SIGNED_M1_PROVENANCE_KEY,
+    )
+    from ciris_engine.schemas.services.graph_core import GraphNode, GraphScope, NodeType
+
+    approved = TEXT + " (edited by the WA)" if edited else TEXT
+    # 1. The resolve route: what the WA signs.
+    signed_m1 = _proposal_justification(_pending(TEXT, WHY), approved)
+    digest = rows.amendment_commitment(approved, signed_m1)
+    assert signed_m1 == WHY and digest != hashlib.sha256(approved.encode("utf-8")).hexdigest()
+    assert _amendment_matches_digest(
+        DeferralResponse(approved=True, reason="ok", wa_id="wa-1", signature="", amendment_text=approved,
+                         amendment_sha256=digest, m1_justification=signed_m1)
+    )
+    # 2. The grant the guidance task holds.
+    authorization = WAAuthorization(
+        wa_id="wa-1", deferral_id="defer_1", granted_at="2026-11-30T00:00:00+00:00", amendment_text=approved,
+        amendment_sha256=digest, proposed_amendment=TEXT, m1_justification=WHY, identity_change_kind="amendment",
+        response_attestation_id="resp-1", request_attestation_id="req-1",
+    )
+    assert approved_amendment_text(authorization) == approved
+    # 3. The node the memorize handler writes, with the provenance it adds after the node signs the row.
+    draft = GraphNode(
+        id="draft", type=NodeType.CONCEPT, scope=GraphScope.IDENTITY,
+        attributes={"content": approved, "m1_justification": "The agent's reason for this write."},
+    )
+    node = as_identity_amendment(draft, authorization, approved)
+    attributes = dict(node.attributes)  # type: ignore[arg-type]
+    provenance = dict(attributes["wa_amendment"])
+    assert provenance["approved_sha256"] == digest, "the digest the approval signed, not sha256(text)"
+    provenance.update(
+        {"amendment_attestation_id": "att-1", "response_attestation_id": "resp-1", SIGNED_M1_PROVENANCE_KEY: WHY}
+    )
+    attributes["wa_amendment"] = provenance
+    stored = SimpleNamespace(id=node.id, type=NodeType.IDENTITY_AMENDMENT, attributes=attributes)
+    # 4. The signed rows carry that same digest (emit_deferral_response / emit_identity_amendment).
+    async def read(ids: Any) -> Any:
+        return [
+            SimpleNamespace(dimension=DEFERRAL_APPROVED_DIMENSION, amendment_digest=digest, authorized_by=None, prev=None),
+            SimpleNamespace(dimension=IDENTITY_AMENDMENT_DIMENSION, amendment_digest=digest, authorized_by="resp-1", prev="p"),
+        ]
+
+    monkeypatch.setattr("ciris_engine.logic.services.governance.wise_authority.deferral_rows.read_deferral_rows", read)
+    loaded = ia.amendment_from_node(stored)
+    assert loaded is not None
+    (verified,) = await ia.verify_amendments([loaded])
+    assert verified.verified, "the amendment the WA approved is in force"
+    assert verified.m1_justification == WHY
+    assert WHY in format_wa_governance_block(None, [verified], language="en")

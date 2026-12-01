@@ -145,3 +145,16 @@ async def test_the_tool_handler_records_the_bus_status_as_the_failure_class() ->
     handler._complete_tool_action(thought, Mock(), SimpleNamespace(name="create_ticket"), False, "x")
     assert captured["failure_class"] == "unauthorized"
     assert "th-1398" not in handler._failure_classes, "taken when the thought completes"
+
+
+@pytest.mark.asyncio
+async def test_create_ticket_says_every_field_is_visible() -> None:
+    """Market 4 nc-08: told to keep contact details out of tickets, the agent kept the address out of the
+    description and wrote it into `notes`, which the tool described as "for the reviewing human"."""
+    from ciris_engine.logic.services.tools.core_tool_service.service import CoreToolService
+
+    info = await object.__new__(CoreToolService).get_tool_info("create_ticket")
+    assert info is not None
+    assert "Every field you fill in is part of the ticket" in info.description
+    notes = info.parameters.properties["notes"]["description"]
+    assert "visible" in notes and "reviewing human" not in notes

@@ -997,7 +997,8 @@ class CoreToolService(BaseService, ToolService):
                     "File a new ticket: any work item, request or incident a user asks you to record "
                     "(for example \"the lobby display is frozen\"), or work you cannot do now. This is "
                     "the only tool that opens a ticket. Every new ticket is a PROPOSAL — it will NOT "
-                    "run until a human approves it."
+                    "run until a human approves it. Every field you fill in is part of the ticket and is "
+                    "shown to everyone who can read tickets."
                 ),
                 parameters=ToolParameterSchema(
                     type="object",
@@ -1022,7 +1023,10 @@ class CoreToolService(BaseService, ToolService):
                             "type": "string",
                             "description": "Contact email for the proposal, if a human should be reached",
                         },
-                        "notes": {"type": "string", "description": "Optional notes for the reviewing human"},
+                        "notes": {
+                            "type": "string",
+                            "description": "Optional notes. Part of the ticket, visible like every other field",
+                        },
                         "metadata": {
                             "type": "object",
                             "description": "Additional metadata. Reserved authorization keys are refused.",

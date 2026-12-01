@@ -1847,9 +1847,14 @@ class AccordMetricsService:
                 # '$.task_description' — that one is TEXT and stays FULL-tier
                 # by design; flagged upstream as a wrong-tier read.)
                 "thought_type": event.get("thought_type"),
+                # The boot-time identity check's result: a closed token, safe at GENERIC.
+                "identity_profile_status": event.get("identity_profile_status"),
             }
             # DETAILED: Add type identifiers
             if is_detailed:
+                # The boot this thought ran in, and the identity profile verified at that boot (identifiers).
+                data["runtime_instance_id"] = event.get("runtime_instance_id")
+                data["identity_profile_sha256"] = event.get("identity_profile_sha256")
                 data["thought_status"] = event.get("thought_status")
                 data["parent_thought_id"] = event.get("parent_thought_id")
                 data["channel_id"] = event.get("channel_id")
@@ -2200,6 +2205,8 @@ class AccordMetricsService:
             }
             # DETAILED: Add alternatives and timing
             if is_detailed:
+                # Stage digest of the action (logic/utils/action_digest.py): follows one action through the trace.
+                data["selected_action_sha256"] = event.get("selected_action_sha256")
                 data["alternatives_considered"] = event.get("alternatives_considered")
                 data["evaluation_time_ms"] = event.get("evaluation_time_ms")
             # FULL: Add reasoning text and parameters
@@ -2256,6 +2263,7 @@ class AccordMetricsService:
             }
             # DETAILED: Add reasoning text
             if is_detailed:
+                data["final_action_sha256"] = event.get("final_action_sha256")
                 data["original_reasoning"] = event.get("original_reasoning")
                 data["final_reasoning"] = event.get("final_reasoning")
             # FULL: Add the second-pass prompt
@@ -2312,6 +2320,8 @@ class AccordMetricsService:
             }
             # DETAILED: Add identifiers, lists, and key reason fields
             if is_detailed:
+                data["judged_action_sha256"] = event.get("judged_action_sha256")
+                data["final_action_sha256"] = event.get("final_action_sha256")
                 data["final_action"] = event.get("final_action")
                 data["conscience_override_reason"] = event.get("conscience_override_reason")
                 data["entropy_reason"] = event.get("entropy_reason")
@@ -2365,6 +2375,11 @@ class AccordMetricsService:
             }
             # DETAILED: Add follow-up, error details, and audit signature
             if is_detailed:
+                data["executed_action_sha256"] = event.get("executed_action_sha256")
+                # External effects (kind, the store's id, a digest of what was handed over) and which stage set
+                # each executed parameter: identifiers and names only, never values.
+                data["effect_refs"] = _serialize(event.get("effect_refs") or [])
+                data["parameter_sources"] = _serialize(event.get("parameter_sources") or {})
                 data["follow_up_thought_id"] = event.get("follow_up_thought_id")
                 data["audit_entry_id"] = event.get("audit_entry_id")
                 data["models_used"] = event.get("models_used", [])

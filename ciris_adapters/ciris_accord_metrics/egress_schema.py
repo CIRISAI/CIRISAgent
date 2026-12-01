@@ -247,6 +247,11 @@ _CM_AUTHZ: Dict[str, FieldSpec] = {
     "signature_verified": _bool(D),
     "attestation_ids": _list(_ident()),
     "granted_at": _ts(D),
+    # An amendment grant's commitment: the digest the approval signed, the approved text's digest, and the
+    # offsets of that text inside the segment (offsets, never text).
+    "approved_sha256": _tok(D),
+    "text_sha256": _tok(D),
+    "text_span": _list(_int(D), max_items=2),
 }
 _CM_ACCT: Dict[str, FieldSpec] = {
     "audit_entry_id": _ident(),
@@ -424,6 +429,9 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "updated_info_available": _bool(),
         "requires_human_input": _bool(),
         "thought_type": _tok(),
+        "identity_profile_status": _tok(),
+        "runtime_instance_id": _ident(),
+        "identity_profile_sha256": _tok(D),
         "thought_status": _tok(D),
         "parent_thought_id": _ident(),
         # A key identifier (DETAILED). It is how battery/QA rows identify
@@ -517,6 +525,7 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "selection_confidence": _num(),
         "is_recursive": _bool(),
         "alternatives_considered": _list(_tok(D)),
+        "selected_action_sha256": _tok(D),
         "evaluation_time_ms": _num(D),
         "action_rationale": _text(),
         "reasoning_summary": _text(),
@@ -542,6 +551,7 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "original_action": _tok(),
         "final_action": _tok(),
         "verb_specific_data": _obj(_VERB_SPECIFIC_DATA),
+        "final_action_sha256": _tok(D),
         # Set by code when the #1320 gate refused an unapproved identity MEMORIZE.
         "refused_without_wa_approval": _bool(),
         # The pass rationales are the reasoning chain (FULL), not a summary.
@@ -572,6 +582,8 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "epistemic_humility_passed": _bool(),
         "epistemic_humility_certainty": _num(),
         "final_action": _tok(D),
+        "judged_action_sha256": _tok(D),
+        "final_action_sha256": _tok(D),
         "conscience_override_reason": _reason(),
         "entropy_reason": _reason(),
         "coherence_reason": _reason(),
@@ -601,6 +613,9 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "success": _bool(),
         "action_executed": _tok(),
         "follow_up_thought_id": _ident(),
+        "executed_action_sha256": _tok(D),
+        "effect_refs": _list(_obj({"kind": _tok(D), "id": _ident(), "handed_sha256": _tok(D)}, D)),
+        "parameter_sources": _map(_tok(D)),
         "audit_entry_id": _ident(),
         "models_used": _list(_ident()),
         "api_bases_used": _list(_url()),

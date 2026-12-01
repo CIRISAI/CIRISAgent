@@ -632,8 +632,13 @@ def _create_conscience_execution_data(
         if isinstance(change, VetoChange):
             conscience_result.details["pass_after_veto"] = [change.model_dump(mode="json")]
 
+    from ciris_engine.logic.utils.action_digest import action_sha256
+
     return ConscienceExecutionStepData(
         **_base_data_dict(base_data),
+        selected_action_sha256=action_sha256(
+            input_action_result.selected_action, getattr(input_action_result, "action_parameters", None)
+        ),
         selected_action=selected_action,
         action_rationale=action_rationale,
         conscience_passed=conscience_passed,
@@ -875,8 +880,15 @@ def _create_finalize_action_data(base_data: BaseStepData, result: Any) -> Finali
     opt_veto = _extract_optimization_veto_check(result)
     epi_humility = _extract_epistemic_humility_check(result)
 
+    from ciris_engine.logic.utils.action_digest import action_sha256
+
+    judged = getattr(result, "original_action", None)
     return FinalizeActionStepData(
         **_base_data_dict(base_data),
+        judged_action_sha256=(
+            action_sha256(judged.selected_action, getattr(judged, "action_parameters", None)) if judged else None
+        ),
+        final_action_sha256=action_sha256(final_action.selected_action, getattr(final_action, "action_parameters", None)),
         selected_action=_action_name(final_action.selected_action),
         conscience_passed=not result.overridden,
         conscience_override_reason=result.override_reason if result.overridden else None,
@@ -998,6 +1010,9 @@ def _create_action_complete_data(
         **base_fields,
         action_executed=result.action_type,
         action_parameters=action_params,
+        executed_action_sha256=result.executed_action_sha256,
+        effect_refs=list(result.effect_refs),
+        parameter_sources=dict(result.parameter_sources),
         dispatch_success=result.success,
         handler_completed=result.handler != "Unknown",
         follow_up_processing_pending=bool(result.follow_up_thought_id),
@@ -1454,6 +1469,10 @@ def _create_thought_start_event(
     from ciris_engine.logic.persistence import get_task_by_id, get_thought_by_id
     from ciris_engine.schemas.services.runtime_control import ReasoningEvent
 
+    from ciris_engine.logic.runtime.boot_record import RUNTIME_INSTANCE_ID, boot_profile
+
+    profile_digest, profile_status = boot_profile()
+
     # Get occurrence_id from thought_item if available
     occurrence_id = getattr(thought_item, "agent_occurrence_id", "default") if thought_item else "default"
 
@@ -1478,6 +1497,9 @@ def _create_thought_start_event(
         task_priority=task.priority if task else 0,
         channel_id=task.channel_id if task else "",
         updated_info_available=task.updated_info_available if task else False,
+        runtime_instance_id=RUNTIME_INSTANCE_ID,
+        identity_profile_sha256=profile_digest,
+        identity_profile_status=profile_status,
     )
 
 
@@ -1659,6 +1681,7 @@ def _create_aspdma_result_event(
         is_recursive=is_recursive,
         selected_action=getattr(step_data, "selected_action", ""),
         action_rationale=getattr(step_data, "action_rationale", ""),
+        selected_action_sha256=getattr(step_data, "selected_action_sha256", None),
         aspdma_prompt=aspdma_prompt,  # User prompt passed to ASPDMA
         aspdma_system_prompt=aspdma_system_prompt,  # System prompt: the identity the model had
     )
@@ -1685,6 +1708,8 @@ def _create_conscience_result_event(step_data: StepDataUnion, timestamp: str, cr
         epistemic_data=getattr(step_data, "epistemic_data", {}),
         final_action=getattr(step_data, "selected_action", ""),
         action_was_overridden=not getattr(step_data, "conscience_passed", True),
+        judged_action_sha256=getattr(step_data, "judged_action_sha256", None),
+        final_action_sha256=getattr(step_data, "final_action_sha256", None),
         # Exempt actions flag
         ethical_faculties_skipped=getattr(step_data, "ethical_faculties_skipped", None),
         # === BYPASS GUARDRAIL 1: Updated Status ===
@@ -1738,6 +1763,9 @@ def _create_action_result_event(step_data: StepDataUnion, timestamp: str, create
         timestamp=timestamp,
         action_executed=getattr(step_data, "action_executed", ""),
         action_parameters=getattr(step_data, "action_parameters", {}),
+        executed_action_sha256=getattr(step_data, "executed_action_sha256", None),
+        effect_refs=getattr(step_data, "effect_refs", []),
+        parameter_sources=getattr(step_data, "parameter_sources", {}),
         execution_success=getattr(step_data, "dispatch_success", True),
         execution_time_ms=getattr(step_data, "execution_time_ms", 0.0),
         follow_up_thought_id=follow_up_thought_id,

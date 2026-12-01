@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ciris_engine.schemas.runtime.action_chain import EffectRef, ParameterSource
 from ciris_engine.schemas.audit.hash_chain import AuditEntryResult
 from ciris_engine.schemas.conscience.core import EpistemicData
 from ciris_engine.schemas.conscience.results import ConscienceResult
@@ -814,6 +815,9 @@ StepResultUnion = (
 # Step Data Schemas for type-safe step processing
 
 
+DESC_ACTION_SHA256 = "Digest of {action, parameters} as it left this stage (logic/utils/action_digest.py)"
+
+
 class BaseStepData(BaseModel):
     """Base step data with common fields for all steps."""
 
@@ -869,6 +873,7 @@ class ConscienceExecutionStepData(BaseStepData):
     aspdma_system_prompt: Optional[str] = Field(
         None, description="System prompt passed to ASPDMA (CORE IDENTITY, amendments, WA approval)"
     )
+    selected_action_sha256: Optional[str] = Field(None, description=DESC_ACTION_SHA256)
 
 
 class RecursiveASPDMAStepData(BaseStepData):
@@ -895,6 +900,8 @@ class FinalizeActionStepData(BaseStepData):
 
     selected_action: str = Field(..., description="Final selected action")
     conscience_passed: bool = Field(..., description="Whether conscience checks passed")
+    judged_action_sha256: Optional[str] = Field(None, description="Digest of the action the checks were given")
+    final_action_sha256: Optional[str] = Field(None, description="Digest of the action after the checks")
     conscience_override_reason: Optional[str] = Field(None, description="Reason if conscience overrode action")
     epistemic_data: EpistemicData = Field(..., description="Rich conscience evaluation data from all checks")
 
@@ -965,6 +972,11 @@ class ActionCompleteStepData(BaseStepData, PropagatedCoherenceEntropyMixin):
 
     action_executed: str = Field(..., description="Action that was executed")
     action_parameters: Dict[str, Any] = Field(default_factory=dict, description=DESC_ACTION_PARAMETERS)
+    executed_action_sha256: Optional[str] = Field(None, description="Digest of the action as dispatched")
+    effect_refs: List[EffectRef] = Field(default_factory=list, description="External effects the action produced")
+    parameter_sources: Dict[str, ParameterSource] = Field(
+        default_factory=dict, description="Which stage set each executed parameter (names only)"
+    )
     dispatch_success: bool = Field(..., description="Whether action dispatch succeeded")
     handler_completed: bool = Field(..., description="Whether action handler completed")
     follow_up_processing_pending: bool = Field(False, description="Whether follow-up processing needed")
@@ -1003,6 +1015,13 @@ class ActionResponse(BaseModel):
     # Action parameters (captures content for SPEAK, tool params, etc.)
     action_parameters: Dict[str, Any] = Field(default_factory=dict, description=DESC_ACTION_PARAMETERS)
 
+    effect_refs: List[EffectRef] = Field(default_factory=list, description="External effects the action produced")
+    parameter_sources: Dict[str, ParameterSource] = Field(
+        default_factory=dict, description="Which stage set each executed parameter (names only)"
+    )
+    executed_action_sha256: Optional[str] = Field(
+        None, description="Digest of the dispatched action, over the same model the earlier stages hashed"
+    )
     # Audit trail data (REQUIRED) from AuditEntryResult
     audit_data: AuditEntryResult = Field(..., description="Audit entry with hash chain data (REQUIRED)")
     # Why the act did not run, when it was refused before the handler (e.g.
@@ -1099,6 +1118,11 @@ class ThoughtStartEvent(BaseModel):
     task_priority: int = Field(..., description="Priority 0-10")
     channel_id: str = Field(..., description="Channel where task originated")
     updated_info_available: bool = Field(False, description="Whether task has updated information")
+
+    # The boot this thought ran in (logic/runtime/boot_record.py): fixed for the life of one process.
+    runtime_instance_id: Optional[str] = Field(None, description="Random id of this process's boot")
+    identity_profile_sha256: Optional[str] = Field(None, description="Identity profile digest verified at boot")
+    identity_profile_status: Optional[str] = Field(None, description="Result of the boot-time profile check")
 
 
 class SnapshotAndContextResult(BaseModel):
@@ -1259,6 +1283,7 @@ class ASPDMAResultEvent(BaseModel):
     # ASPDMA selection
     selected_action: str = Field(..., description="Action selected by ASPDMA")
     action_rationale: str = Field(..., description="Rationale for selection")
+    selected_action_sha256: Optional[str] = Field(None, description=DESC_ACTION_SHA256)
 
     # Deliberation-diversity signal — how constrained was the choice, and what
     # other legitimate paths existed. Carries k_eff signal independent of the
@@ -1348,6 +1373,7 @@ class VerbSecondPassResultEvent(BaseModel):
     # Second-pass output — what the verb-specific evaluator decided
     final_action: str = Field(..., description="Final action after second pass (may be unchanged or a switch)")
     final_reasoning: str = Field(..., description="Reasoning from the verb-specific second pass")
+    final_action_sha256: Optional[str] = Field(None, description=DESC_ACTION_SHA256)
 
     # Verb-specific fields — opaque at the schema level, validated per-verb at the
     # producer side. Lens reads `verb` to decide which fields are present.
@@ -1405,6 +1431,8 @@ class ConscienceResultEvent(BaseModel):
     # Final action
     final_action: str = Field(..., description="Final action after conscience evaluation")
     action_was_overridden: bool = Field(..., description="Whether conscience changed the action")
+    judged_action_sha256: Optional[str] = Field(None, description="Digest of the action the checks were given")
+    final_action_sha256: Optional[str] = Field(None, description="Digest of the action after the checks")
 
     # Exempt actions flag (RECALL, TASK_COMPLETE, OBSERVE, DEFER, REJECT skip ethical faculties)
     ethical_faculties_skipped: Optional[bool] = Field(
@@ -1488,6 +1516,11 @@ class ActionResultEvent(PropagatedCoherenceEntropyMixin, BaseModel):
     # Action execution
     action_executed: str = Field(..., description="Action that was executed")
     action_parameters: Dict[str, Any] = Field(default_factory=dict, description=DESC_ACTION_PARAMETERS)
+    executed_action_sha256: Optional[str] = Field(None, description="Digest of the action as dispatched")
+    effect_refs: List[EffectRef] = Field(default_factory=list, description="External effects the action produced")
+    parameter_sources: Dict[str, ParameterSource] = Field(
+        default_factory=dict, description="Which stage set each executed parameter (names only)"
+    )
     execution_success: bool = Field(..., description="Whether execution succeeded")
     execution_time_ms: float = Field(..., description="Execution time in milliseconds")
     follow_up_thought_id: Optional[str] = Field(None, description="Follow-up thought created if any")

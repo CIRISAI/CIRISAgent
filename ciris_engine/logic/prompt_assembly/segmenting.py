@@ -15,6 +15,7 @@ without rewording anything:
 - :func:`policy_facts` establishes the predicates' facts from trusted state only (signed rows, auth context).
 """
 
+import hashlib
 import logging
 import re
 from contextvars import ContextVar
@@ -131,10 +132,18 @@ def _field(identity: Any, name: str) -> Any:
     return identity.get(name) if isinstance(identity, dict) else getattr(identity, name, None)
 
 
-def _amendment_authz(raw: Any, index: int) -> AuthzCarrier:
+def _amendment_authz(raw: Any, index: int, segment_text: str = "") -> AuthzCarrier:
     def get(name: str) -> Any:
         return _field(raw, name)
 
+    content = get("content")
+    content = content if isinstance(content, str) and content else None
+    approved = get("approved_sha256")
+    span: Optional[List[int]] = None
+    if content is not None and segment_text:
+        start = segment_text.find(content)
+        if start >= 0:
+            span = [start, start + len(content)]
     return AuthzCarrier(
         grant_kind=GrantKind.AMENDMENT,
         grant_id=str(get("node_id") or f"amendment-{index}"),
@@ -142,6 +151,9 @@ def _amendment_authz(raw: Any, index: int) -> AuthzCarrier:
         signature_verified=get("verified") is True,
         attestation_ids=[str(a) for a in (get("response_attestation_id"), get("amendment_attestation_id")) if a],
         granted_at=get("granted_at") or None,
+        approved_sha256=approved if isinstance(approved, str) and approved else None,
+        text_sha256=hashlib.sha256(content.encode("utf-8")).hexdigest() if content is not None else None,
+        text_span=span,
     )
 
 
@@ -173,7 +185,7 @@ def identity_segments(
                 kind=SegmentKind.AMENDMENT,
                 source=SegmentSource.SIGNED_ROW,
                 text=texts[0],
-                authz=_amendment_authz(raw, index),
+                authz=_amendment_authz(raw, index, texts[0]),
                 order_key=str(_field(raw, "granted_at") or ""),
             )
         )
@@ -305,7 +317,7 @@ def governance_segments(
                 provenance=RuleProvenance.AMENDMENT,
                 source=SegmentSource.SIGNED_ROW,
                 text=text,
-                authz=_amendment_authz(record, index),
+                authz=_amendment_authz(record, index, text),
             )
         )
     segments.append(_instruction(f"{prefix}:footer", footer))

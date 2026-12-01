@@ -610,6 +610,12 @@ class ThoughtProcessor(
         veto reason in 0 of 162 retry calls and re-proposed the vetoed call.
         None on a first pass.
         """
+        from ciris_engine.logic.infrastructure.handlers import action_chain
+
+        # What the drafter wrote, before any second pass or engine rewrite (ACTION_RESULT.parameter_sources).
+        action_chain.record_stage_parameters(
+            thought_item.thought_id, action_chain.Stage.DRAFTER, action_chain.as_json(action_result.action_parameters)
+        )
         handler = self._VERB_SECOND_PASS.get(action_result.selected_action)
         if handler is None:
             return action_result
@@ -619,6 +625,10 @@ class ThoughtProcessor(
         action_result = self._resolve_tool_alias(action_result)
         result: ActionSelectionDMAResult = await handler(
             self, thought_item, action_result, thought_context, conscience_feedback=conscience_feedback
+        )
+        # What the second pass wrote, before the engine's alias resolution and amendment binding below.
+        action_chain.record_stage_parameters(
+            thought_item.thought_id, action_chain.Stage.SECOND_PASS, action_chain.as_json(result.action_parameters)
         )
         result = self._resolve_tool_alias(result)
         result = self._ponder_if_second_pass_left_it_unfilled(thought_item, result)
@@ -1597,6 +1607,7 @@ class ThoughtProcessor(
 
         try:
             from ciris_engine.schemas.dma.sent_prompts import sent_prompts_of
+            from ciris_engine.logic.utils.action_digest import action_sha256
 
             # The second pass's own call, carried by its result -- never read
             # from the evaluator, which concurrent thoughts share.
@@ -1612,6 +1623,9 @@ class ThoughtProcessor(
                 original_reasoning=original_reasoning,
                 final_action=second_pass_result.selected_action.value,
                 final_reasoning=second_pass_result.rationale or "",
+                final_action_sha256=action_sha256(
+                    second_pass_result.selected_action, getattr(second_pass_result, "action_parameters", None)
+                ),
                 verb_specific_data=verb_specific_data,
                 # The #1320 gate's refusal, as a typed field of its own: the
                 # opaque payload alone did not survive to the trace (#1320).

@@ -453,8 +453,20 @@ class ActionDispatcher:
             logger.error(f"{gate}: could not return thought {thought.thought_id} to PENDING: {e}")
 
         refused_params = self._extract_action_params_dict(final_action_result)
+        from ciris_engine.logic.infrastructure.handlers import action_chain
+
+        # A refused act produced no effect; its parameters still have sources.
+        _refused_effects, refused_sources = action_chain.take(
+            thought.thought_id, action_chain.as_json(refused_params)
+        )
         refused_params.update(extra)
+        from ciris_engine.logic.utils.action_digest import action_sha256
+
         response = ActionResponse(
+            parameter_sources=refused_sources,
+            executed_action_sha256=action_sha256(
+                final_action_result.selected_action, getattr(final_action_result, "action_parameters", None)
+            ),
             success=False,
             handler=handler.__class__.__name__,
             action_type=action_type.value,
@@ -601,7 +613,19 @@ class ActionDispatcher:
 
         # Build response
         action_params_dict = self._extract_action_params_dict(final_action_result)
+        from ciris_engine.logic.infrastructure.handlers import action_chain
+
+        effect_refs, parameter_sources = action_chain.take(
+            thought.thought_id, action_chain.as_json(action_params_dict)
+        )
+        from ciris_engine.logic.utils.action_digest import action_sha256
+
         dispatch_result = ActionResponse(
+            effect_refs=effect_refs,
+            parameter_sources=parameter_sources,
+            executed_action_sha256=action_sha256(
+                final_action_result.selected_action, getattr(final_action_result, "action_parameters", None)
+            ),
             success=not handler_failed,
             handler=handler.__class__.__name__,
             action_type=action_type.value,

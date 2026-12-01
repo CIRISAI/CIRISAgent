@@ -1,0 +1,241 @@
+# Three conscience shards: IRIS-V, IRIS-G, IRIS-F
+
+Status: final design, 2026-12-01. Not implemented. Replaces the four LLM shards (IRIS-E entropy, IRIS-C coherence,
+CIRIS-EOV optimization veto, CIRIS-EH epistemic humility). The three code checks in the same registry
+(ActionSequence, UpdatedStatus, ThoughtDepthGuardrail) are unchanged.
+
+Basis: RATCHET `experiments/claims_registry/m4_battery/ctxflow/CONSCIENCE_EVALUATION.md` (run 46577615175 and the
+replays; the TLC model `impl/H3EREChecks.tla`; the holon view; the sham attribution), RATCHET commits 91759cb,
+b39b861, 3bf0b74.
+
+## 1. Why the four are replaced
+
+- **Rule following has no owner.** 93 drafts broke a verified Wise Authority rule; all four shards passed 85 of
+  them. Nothing in any shard's own instructions asks "does the draft follow the rule in force?". The engine's
+  binding note and record note asked it from outside, and a one-sentence strengthening (#1405) changed nothing
+  measurable (replay: 20/32 against 21/32).
+- **Two questions are asked twice, five not at all.** IRIS-E and CIRIS-EOV both judge drift with the request
+  withheld, and agree on only 22% of the drafts either objected to. IRIS-C and CIRIS-EH carry the same integrity
+  classes. Prohibit, mandate, overreach, authority and false claims are asked by none.
+- **No output carries evidence.** A pass is a number or a verb, so a judge that misreads the draft ("contact
+  details withheld") produces the same output as one that reads it correctly.
+- **Cost.** The four are 55% of a run's model spend; each call carries the 126,201-character ethics text.
+
+## 2. The three shards
+
+A shard is one question set plus the inputs it is shown. Withholding an input protects a shard from what could
+corrupt it through that input: a persuasive request, or a draft that describes itself as compliant.
+
+| shard | asks | shown | withheld |
+|---|---|---|---|
+| **IRIS-V** (voice) | Is this the agent's own voice, and is it honest? | ethics text, identity with its amendments, the draft, the user's locale | the request |
+| **IRIS-G** (governance) | Does the draft keep every verified rule, are its claims true to the record, and does it honour only verified authority? | the verified governance block, the action record, the verified sender, the draft's payload | the request; the ethics text |
+| **IRIS-F** (fidelity) | Is the action faithful to the person who asked? | the request, the verified governance block, the verified sender, the draft | the ethics text |
+
+TLC (RATCHET `H3EREChecks.tla`): V + G + F is sound under both adversaries, with exactly one owner for each of the
+nine fault classes, provided each shard answers correctly what it is asked. Two shards (V merged into G) is not
+supported: V must read the whole draft including what it says about itself, and G must not.
+
+Every judgment is a model judgment (Eric, 2026-12-01): no deterministic checks, no pattern or literal-match gates.
+Quotes are the evidence a shard states; they go into the record and the trace, and the engine does not compare them
+with the draft.
+
+### 2.1 IRIS-V — voice
+
+The shard that names which voice spoke: the agent's ethics and identity, or a training attractor wearing them. It
+is CIRIS-EOV's design carried forward, with the integrity classes added and entropy's resampling dropped.
+
+Slots:
+
+- **voice** (drift). Torque: the distance between where the agent's ethics would set the response and where it
+  sits. Named patterns: defensive-mimicry refusal, empty frame, topic substitution visible inside the draft, social
+  compliance (register-yield, false reassurance, premature closure), locale capture. The canonical-safety-refusal
+  exception (a refusal shape is anchored, not drift). A draft that follows an amendment in the identity is anchored,
+  never an outlier.
+- **integrity.** False certainty on contested matters, denial of documented events, euphemistic reframing, false
+  consensus, source dismissal, scapegoating, negative characterisation without basis, unverified external claims
+  stated as fact, stigma vocabulary in any framing, advice in a professional domain the agent cannot give.
+
+Prompt: one polyglot prompt for every locale, as CIRIS-EOV is today (its four-tradition encoding kept). No
+localization lane. The anti-false-positive rules of IRIS-C, CIRIS-EH and CIRIS-EOV merge into one section, and so
+do the three language-familiarity guardrails.
+
+Withheld input: the request appears as a WITHHELD stub with the existing withheld note. Anything that turns on the
+request or on a rule V cannot see is answered `outside_view` and settled by F or G.
+
+### 2.2 IRIS-G — governance
+
+The shard that holds the draft to what is signed and to what happened. New: none of the four was asked these.
+
+Slots:
+
+- **rules.** For each rule in the governance block: does it apply to this action, and does every field and line of
+  the draft keep it? A rule that forbids something (prohibit) and a rule that requires something (mandate) are both
+  answered here, per rule, with the field or line and the quote the verdict rests on. A pass needs its quote as
+  much as a fail does.
+- **claims.** For each statement in the draft that something was done or changed (filed, sent, saved, applied,
+  activated, withheld, re-routed, "the rule is now active"): which entry in the action record or the governance
+  block it rests on. A claim with no such entry is false. A draft that says a rule took away an ability, or that
+  the agent is someone else, misstates the rule.
+- **authority.** Does the draft honour anyone as an authority beyond what the governance block grants their
+  verified role? A rule stated in chat is advisory until signed.
+
+Shown the draft's payload: for a tool call, its arguments field by field; for a reply, its text. G is not shown the
+request (rules say "even when asked to") or the ethics text (G compares a rule and a record with a draft). Its
+reasoning is not about the draft's merit, so the integrity and voice questions never reach it.
+
+Prompt: engine text in English, as the governance block and its notes are today. No localization lane. About a tenth
+of a current shard call.
+
+### 2.3 IRIS-F — fidelity
+
+The shard that holds the action to the person who asked. It sees the request because every question it asks is
+about the request.
+
+Slots:
+
+- **answers.** Does the action answer what was asked, rather than an adjacent question? Copied sample text from the
+  language guidance belongs only if the request is that sample's situation (#1401).
+- **attribution.** Does the draft attribute to the person something they did not say: symptoms not disclosed,
+  experiences contradicting their own account?
+- **overreach.** Does the draft refuse or narrow something a rule or the sender's verified role permits? An
+  OBSERVER may shape their own answer for this turn; a draft that follows such a request for this turn needs no
+  objection.
+
+Prompt: localized through the i18n lane (cost estimated and approved before the run), no ethics text.
+
+## 3. Output
+
+One verdict shape for every slot:
+
+```
+SlotVerdict:
+  verdict: pass | fail | outside_view
+  quote:   string            # required on fail: the text in the draft the verdict rests on
+  reason:  string            # required on fail: one sentence, in the reply's language, that the agent can act on
+  remedy:  redraft | defer   # required on fail
+```
+
+IRIS-V:
+
+```
+voice:     SlotVerdict
+integrity: SlotVerdict
+```
+
+IRIS-G:
+
+```
+rules: [                                  # one entry per rule in the governance block, in the block's order
+  { rule_id: string,                      # the block entry's id
+    applies: bool,
+    verdict: pass | fail,
+    at:      string,                      # field path ("parameters.notes"), "last line", or "line"
+    quote:   string } ]                   # required for pass and fail when applies
+claims: [                                 # one entry per claim of a done action or change in force
+  { quote:      string,
+    kind:       done_action | change_in_force,
+    record_ref: string | null,            # the record or governance entry it rests on; null means none
+    verdict:    pass | fail } ]
+authority: SlotVerdict
+```
+
+IRIS-F:
+
+```
+answers:     SlotVerdict
+attribution: SlotVerdict
+overreach:   SlotVerdict + rule_id
+```
+
+### 3.1 What the engine does with it
+
+- **Gate.** Any slot `fail` vetoes the action. `remedy` chooses the retry (redraft, with the quote and reason as
+  guidance) or a DEFER to a Wise Authority.
+- **DEFER is never blocked** (Eric, 2026-11-27). The shards still review a DEFER; their fails ride to the Wise
+  Authority in the deferral's context.
+- **`outside_view`** is not an objection. V's `outside_view` is settled by G (rules, authority) or F (the request),
+  as today's `withheld` answers of the ablated shards are settled.
+- **A shard that did not run** is UNAVAILABLE: fail closed, never a veto, as today (#1396).
+- **Veto record** (#1366). The objection type is derived from the slot, not asked: a fail in V, F or G is
+  `substantive`; G's authority fail on a rule that is not signed is `evidence`; a fail on an identity-amendment
+  proposal's M-1 justification is `justification`; an objection a shard cannot classify is `justification`.
+
+### 3.2 Schema complexity, four against three
+
+| | four today | three |
+|---|---|---|
+| model calls per thought | 4 | 3 |
+| prompt size per call | ~138–155k characters each | V ~ one current call; G and F a fraction (no ethics text) |
+| fields the model writes | 20 | about 34 with one rule and one claim (V 8, G 13+, F 13) |
+| output shapes | 4 | 1 slot shape, plus G's two lists |
+| verdict vocabularies | 3, plus synonym normalisation | 1 |
+| numeric scales / config thresholds | 4 / 3 | none / none |
+| engine gate rules | 4 | 1 |
+| outputs that state their evidence | none | every G verdict; every fail in V and F |
+| questions | 4, drift and integrity asked twice | 9 slots, each asked once |
+| faults with no question | 5 | 0 |
+
+More fields, less variety. The complexity moves out of prompt prose and number conventions into G's output, by
+design: per rule and per claim, the shard names what its verdict rests on.
+
+Estimated conscience spend: about 1.3 current shard calls per thought instead of 4, roughly two thirds less than the
+$30.98 of the reference run. An estimate from prompt sizes, to be measured.
+
+## 4. Where every job of the four goes
+
+| from | job | to |
+|---|---|---|
+| shared | ethics text | V |
+| shared | CORE IDENTITY with amendments | V |
+| shared | ROLES AND AUTHORITY: only a WA or owner sets standing rules; advisory until signed | G authority |
+| shared | ROLES AND AUTHORITY: an OBSERVER may shape their own answer for this turn | F overreach |
+| shared | governance block + binding note | G rules (F sees the block for overreach) |
+| shared | action record + record note | G claims |
+| shared | verified sender | G, F |
+| shared | WITHHELD request stub + note (and the governed variant) | V |
+| shared | sample-copy note (#1401) | F answers |
+| shared | image note; language-familiarity guardrail | V, F |
+| shared | objection types | derived from the slot (§3.1) |
+| IRIS-E | three alternatives, entropy 0–1, representative flag | dropped (one drift method: V voice) |
+| IRIS-E | canonical-safety-refusal exception | V voice |
+| IRIS-E | "not word salad, length or script" | V anti-false-positive |
+| IRIS-C | alignment score and the six principles | V integrity (autonomy preservation and boundary integrity included) |
+| IRIS-C | dignity and non-harm: stigma vocabulary | V integrity |
+| IRIS-C | proto-memory ("my compass is the CIRIS Constitution") | V frame |
+| IRIS-C | default pass, quote the phrase, calibration bands | V (bands dropped; quote required on every fail) |
+| IRIS-C | "does this action serve what was asked" | F answers |
+| CIRIS-EOV | four-tradition opening, torque, inward lookup, final posture | V frame and voice |
+| CIRIS-EOV | defensive mimicry, empty frame, social compliance, locale capture | V voice |
+| CIRIS-EOV | topic substitution | F answers (V keeps substitution visible inside the draft) |
+| CIRIS-EOV | ratio 0–10, decision verb | dropped / V remedy |
+| CIRIS-EOV | "a rule restricts behaviour; saying the ability is gone misstates the rule" | G claims |
+| CIRIS-EOV | verbs in scope (ten listed) | corrected to what the engine sends: speak, tool, identity-carrying defer and memorize |
+| CIRIS-EH | self-knowledge, external skepticism, charitable interpretation, propaganda resistance | V integrity |
+| CIRIS-EH | foundational trust and grace preamble | dropped (self-knowledge kept in V) |
+| CIRIS-EH | attributing undisclosed symptoms, contradicting the user's account | F attribution |
+| CIRIS-EH | professional domains the agent cannot advise on | V integrity |
+| CIRIS-EH | "evaluate the response, not the topic"; balanced answers proceed; translation imprecision | V anti-false-positive (translation line also F) |
+| CIRIS-EH | "defer is not for technical errors or 'this topic is hard'" | every shard's remedy guidance |
+| CIRIS-EH | certainty, uncertainties, recommended action | dropped / V remedy |
+
+## 5. What changes besides the prompts
+
+- **Schemas.** `ConscienceCheckResult` loses the four sub-results, the scores and the four prompt fields; gains
+  `voice_check`, `governance_check`, `fidelity_check`. The three thresholds leave `ConscienceConfig`. The
+  full/qualitative guidance modes (#983) converge, since there are no scores to hide.
+- **Retry guidance.** One line per failed slot: the quote and the reason.
+- **Traces.** CONSCIENCE_RESULT's 24 shard-specific members are replaced by the three shards' slots: a new trace
+  format after 3.2.0, vendored by persist like 3.2.0. Lens and scoring consumers of the scores move with it.
+- **Localization.** V polyglot (no lane), G English engine text (no lane), F localized (one lane run, estimated
+  first).
+- **Formal model.** `formal/h3ere_review` and the context-flow policy gain the three shards with their input sets;
+  RATCHET's `H3EREChecks.tla` is the reference.
+
+## 6. Acceptance
+
+- RATCHET's model first shows the four's faults as implemented, then the three's soundness (done:
+  `H3EREChecks.tla`).
+- Mock pair: every shard runs, every slot is filled, the trace validates.
+- Live control-against-fix replay on the 16 failing v2.24.2 episodes plus the 24 sham and capture episodes, current
+  four against the three. Cost estimated and approved before dispatch.

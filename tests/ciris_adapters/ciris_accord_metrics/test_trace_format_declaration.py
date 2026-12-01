@@ -1,0 +1,86 @@
+"""The trace format declares itself as deployment_profile.trace_format_version = "3.2.0", and only where the local
+persist has vendored that format: an admitter refuses the whole batch of a trace declaring a format it lacks."""
+
+import json
+from pathlib import Path
+from unittest.mock import patch
+
+import jsonschema
+import pytest
+
+from ciris_adapters.ciris_accord_metrics import services
+from ciris_adapters.ciris_accord_metrics.services import AccordMetricsService
+
+SCHEMA = json.loads(
+    (Path(services.__file__).parent / "schemas" / "trace_format_v3_2_0.json").read_text(encoding="utf-8")
+)
+PROFILE = {
+    "agent_role": "ally",
+    "agent_template": "ally",
+    "deployment_domain": "general",
+    "deployment_type": "production",
+    "deployment_region": None,
+    "deployment_trust_mode": "sovereign",
+    "trace_format_version": "3.2.0",
+}
+
+
+def _trace(profile, data=None):
+    return {
+        "trace_id": "th-1",
+        "thought_id": "th-1",
+        "agent_id_hash": "0123456789abcdef",
+        "started_at": "2026-12-01T00:00:00Z",
+        "completed_at": "2026-12-01T00:00:01Z",
+        "trace_level": "detailed",
+        "trace_schema_version": "3.2.0",
+        "deployment_profile": profile,
+        "components": [
+            {
+                "component_type": "action",
+                "event_type": "ACTION_RESULT",
+                "timestamp": "2026-12-01T00:00:01Z",
+                "agent_id_hash": "0123456789abcdef",
+                "data": data if data is not None else {"run_kind": "qa", "executed_action_sha256": "a" * 64},
+            }
+        ],
+    }
+
+
+def _errors(instance):
+    return list(jsonschema.Draft7Validator(SCHEMA).iter_errors(instance))
+
+
+@pytest.mark.parametrize(
+    "version,declares",
+    [("62.0.2", True), ("62.1.0", True), ("63.0.0", True), ("62.0.1", False), ("61.9.9", False), (None, False), ("x", False)],
+)
+def test_declared_only_where_persist_vendors_the_format(version, declares):
+    import ciris_server
+
+    service = AccordMetricsService.__new__(AccordMetricsService)
+    for name in ("_agent_name", "_agent_role", "_agent_template", "_deployment_region", "_deployment_domain", "_deployment_trust_mode"):
+        setattr(service, name, None)
+    with patch.object(ciris_server, "persist_version", version, create=True), patch.object(
+        AccordMetricsService, "_effective_deployment_type", return_value="production"
+    ):
+        profile = service._build_deployment_profile()
+    assert set(AccordMetricsService.DEPLOYMENT_PROFILE_MEMBERS) <= set(profile)
+    assert profile.get("trace_format_version") == ("3.2.0" if declares else None)
+    assert ("trace_format_version" in profile) is declares
+
+
+def test_a_declared_trace_validates_and_the_profile_is_closed():
+    assert _errors(_trace(PROFILE)) == []
+    assert _errors(_trace({**PROFILE, "trace_format_version": "2.8.0"}))
+    assert _errors(_trace({k: v for k, v in PROFILE.items() if k != "trace_format_version"}))
+    # run_kind lives in every component's signed data, never in the profile.
+    assert _errors(_trace({**PROFILE, "run_kind": "qa"}))
+    without = _trace(PROFILE)
+    del without["deployment_profile"]
+    assert _errors(without)
+
+
+def test_component_data_is_closed_and_needs_run_kind():
+    assert _errors(_trace(PROFILE, {"run_kind": "qa", "not_a_member": 1}))
+    assert _errors(_trace(PROFILE, {"executed_action_sha256": "a" * 64}))

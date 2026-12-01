@@ -101,6 +101,26 @@ def _conscience_guidance_mode_for_batch() -> str:
 # is retired per #857).
 TRACE_SCHEMA_VERSION = "3.0.0"
 
+# The trace format this emitter produces: schemas/trace_format_v3_2_0.json, generated from the egress schema.
+# Declared on the wire as deployment_profile.trace_format_version, and only where the local persist has vendored
+# that file (TRACE_FORMAT_MIN_PERSIST): an admitter refuses the WHOLE batch of a trace that declares a format it
+# has not vendored. On an older persist nothing is declared and `data` is admitted as an open map, as before.
+TRACE_FORMAT_VERSION = "3.2.0"
+TRACE_FORMAT_MIN_PERSIST = (62, 0, 2)
+
+
+def _persist_vendors_trace_format() -> bool:
+    """True when this process's persist has vendored TRACE_FORMAT_VERSION. Unknown or unreadable: False."""
+    try:
+        import ciris_server  # type: ignore[import-not-found, import-untyped, unused-ignore]
+
+        raw = getattr(ciris_server, "persist_version", None)
+        raw = raw() if callable(raw) else raw
+        parts = tuple(int(p) for p in str(raw).split("+")[0].split("-")[0].split(".")[:3])
+    except Exception:  # noqa: BLE001 - not declaring is the safe answer
+        return False
+    return len(parts) == 3 and parts >= TRACE_FORMAT_MIN_PERSIST
+
 
 def _capture_deferrals_enabled() -> bool:
     """Whether DEFERRAL_ROUTED components may join trace capture.
@@ -689,8 +709,20 @@ class AccordMetricsService:
             f"substrate=ciris-lens-core, level={self._trace_level.value})"
         )
 
+    #: The deployment_profile's own members (FSD §3.2); trace_format_version is added beside them when declared.
+    DEPLOYMENT_PROFILE_MEMBERS = (
+        "agent_role",
+        "agent_template",
+        "deployment_domain",
+        "deployment_type",
+        "deployment_region",
+        "deployment_trust_mode",
+    )
+    TRACE_FORMAT_VERSION = TRACE_FORMAT_VERSION
+
     def _build_deployment_profile(self) -> Dict[str, Any]:
-        """Return the 6-field deployment_profile block per FSD §3.2.
+        """Return the 6-field deployment_profile block per FSD §3.2, plus ``trace_format_version`` where the
+        local persist has vendored that format (see TRACE_FORMAT_VERSION).
 
         Operator-declared config values are used when present; otherwise the
         migration defaults from FSD §3.2 are emitted so 2.7.9 emission is
@@ -714,7 +746,7 @@ class AccordMetricsService:
         # of "not disclosed" per the spec, distinct from absence-of-field
         # which is malformed.
         deployment_region: Optional[str] = self._deployment_region or None
-        return {
+        profile: Dict[str, Any] = {
             "agent_role": agent_role,
             "agent_template": agent_template,
             "deployment_domain": self._deployment_domain or "general",
@@ -722,6 +754,9 @@ class AccordMetricsService:
             "deployment_region": deployment_region,
             "deployment_trust_mode": self._deployment_trust_mode or "sovereign",
         }
+        if _persist_vendors_trace_format():
+            profile["trace_format_version"] = TRACE_FORMAT_VERSION
+        return profile
 
     def _run_kind_marker(self) -> Optional[str]:
         """The run-kind marker, or None for a production run.

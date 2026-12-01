@@ -45,6 +45,30 @@ def build() -> dict:
         "const": "3.2.0",
         "description": "Stamped by lens-core at seal time",
     }
+    # The format declares itself (CC 3.1.5): an admitter selects this pinned file by the signed
+    # deployment_profile.trace_format_version and validates the whole trace against it. run_kind is NOT a member
+    # here: it is in every component's signed data (agreed with CIRISPersist, 2026-12-01).
+    d["properties"]["deployment_profile"] = {"$ref": "#/definitions/DeploymentProfile"}
+    if "deployment_profile" not in d["required"]:
+        d["required"].append("deployment_profile")
+    d["definitions"]["DeploymentProfile"] = {
+        "type": "object",
+        "description": (
+            "The agent-supplied deployment_profile block of the signed envelope (FSD §3.2) plus "
+            "trace_format_version, which names this contract on the wire."
+        ),
+        "additionalProperties": False,
+        "required": [*AccordMetricsService.DEPLOYMENT_PROFILE_MEMBERS, "trace_format_version"],
+        "properties": {
+            "agent_role": {"type": "string"},
+            "agent_template": {"type": "string"},
+            "deployment_domain": {"type": "string"},
+            "deployment_type": {"type": "string", "description": "The operator's declared value (free-form)"},
+            "deployment_region": {"type": ["string", "null"]},
+            "deployment_trust_mode": {"type": "string"},
+            "trace_format_version": {"type": "string", "const": AccordMetricsService.TRACE_FORMAT_VERSION},
+        },
+    }
     components = d["properties"]["components"]
     components.pop("maxItems", None)
     components["description"] = "Ordered reasoning components (one per captured event; LLM_CALL repeats per provider call)"

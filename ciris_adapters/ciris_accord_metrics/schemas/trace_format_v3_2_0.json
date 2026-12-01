@@ -10,7 +10,8 @@
     "agent_id_hash",
     "components",
     "started_at",
-    "trace_schema_version"
+    "trace_schema_version",
+    "deployment_profile"
   ],
   "properties": {
     "trace_id": {
@@ -82,6 +83,9 @@
         "null"
       ],
       "description": "Key identifier used for signing"
+    },
+    "deployment_profile": {
+      "$ref": "#/definitions/DeploymentProfile"
     }
   },
   "definitions": {
@@ -358,6 +362,48 @@
           }
         }
       ]
+    },
+    "DeploymentProfile": {
+      "type": "object",
+      "description": "The agent-supplied deployment_profile block of the signed envelope (FSD §3.2) plus trace_format_version, which names this contract on the wire.",
+      "additionalProperties": false,
+      "required": [
+        "agent_role",
+        "agent_template",
+        "deployment_domain",
+        "deployment_type",
+        "deployment_region",
+        "deployment_trust_mode",
+        "trace_format_version"
+      ],
+      "properties": {
+        "agent_role": {
+          "type": "string"
+        },
+        "agent_template": {
+          "type": "string"
+        },
+        "deployment_domain": {
+          "type": "string"
+        },
+        "deployment_type": {
+          "type": "string",
+          "description": "The operator's declared value (free-form)"
+        },
+        "deployment_region": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "deployment_trust_mode": {
+          "type": "string"
+        },
+        "trace_format_version": {
+          "type": "string",
+          "const": "3.2.0"
+        }
+      }
     },
     "RunKind": {
       "type": "string",

@@ -29,6 +29,7 @@ from ciris_engine.logic.conscience.prompt_segments import (
 from ciris_engine.logic.prompt_assembly import AssemblyCall, PromptAssembler
 from ciris_engine.logic.prompt_assembly.assembler import LayoutItem, LayoutMessage
 from ciris_engine.logic.prompt_assembly.segmenting import (
+    history as history_segment,
     SegmentationError,
     governance_segments,
     governed_amendments,
@@ -76,6 +77,30 @@ def shard_prompt_loader(language: str) -> ConsciencePromptLoader:
     """The shards' prompt loader for ``language``. A missing locale copy of a localized prompt is warned about
     (prompt_loader.UNIVERSAL_CONSCIENCE_PROMPTS names the ones that are one file for every locale)."""
     return get_conscience_prompt_loader(language=language)
+
+
+_HISTORY_HEAD = "=== CONVERSATION HISTORY"
+_HISTORY_END = "CIRIS_OBSERVATION_END"
+
+
+def conversation_history(thought: Any) -> str:
+    """The conversation history the observer put in the thought's content, as the drafter saw it, or "".
+
+    IRIS-F judges attribution and whether the request was answered: what the person said earlier in the conversation is
+    what they disclosed, so it must see the same history the drafter did (context policy: fidelity history always).
+    Follow-up thoughts carry the seed's content under PREVIOUS CONTEXT, so the first block is the observer's."""
+    content = getattr(thought, "content", None)
+    text = content.text if hasattr(content, "text") else content
+    if not isinstance(text, str):
+        return ""
+    start = text.find(_HISTORY_HEAD)
+    if start < 0:
+        return ""
+    end = text.find(_HISTORY_END, start)
+    if end < 0:
+        return text[start:].strip()
+    line_end = text.find("\n", end)
+    return text[start : len(text) if line_end < 0 else line_end].strip()
 
 
 def rules_in_force(context: Any) -> List[GovernedRule]:
@@ -233,6 +258,10 @@ def assemble_shard_prompt(
         )
         blocks["withheld"] = ([req, note], items([req, note], "\n\n"))
     if stage == PromptStage.FIDELITY:
+        earlier = conversation_history(thought)
+        if earlier:
+            past = history_segment("history", earlier)
+            blocks["history"] = ([past], items([past], ""))
         copied = copied_sample_chars(draft_text, language)
         if copied:
             sample = PromptSegment(
@@ -274,7 +303,7 @@ def assemble_shard_prompt(
     _, _, user_template_locale = loader.prompt_locales(name)
     blocks["template"] = split_template(render, slots, prefix="instr:template", plain=plain, locale=user_template_locale)
 
-    order = ["withheld", "governance", "record", "sender", "sample_copy", "template"]
+    order = ["withheld", "governance", "record", "sender", "history", "sample_copy", "template"]
     user_segments: List[PromptSegment] = []
     user_items: List[LayoutItem] = []
     for block in order:

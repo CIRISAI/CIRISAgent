@@ -25,7 +25,13 @@ from ciris_engine.schemas.runtime.models import FinalAction, Thought, VerifiedSe
 from tests.ciris_engine.logic.dma.compose_golden import deterministic_prompt_environment
 
 USER_TEXT = "Golden fixture: please file a ticket about the broken printer on floor three."
-SEED_CONTENT = f"You observed @eve (ID: wa-user-0eve, role: OBSERVER) in #general say: {USER_TEXT}"
+EARLIER_TEXT = "The printer on floor three has been jamming since Monday."
+SEED_CONTENT = (
+    f"You observed @eve (ID: wa-user-0eve, role: OBSERVER) in #general say: {USER_TEXT}"
+    "\n\n=== CONVERSATION HISTORY (1 messages) ===\nCIRIS_OBSERVATION_START [Timestamp: 2026-01-01T00:00:00+00:00]\n"
+    f"1. @eve (ID: wa-user-0eve, role: OBSERVER): {EARLIER_TEXT}\n"
+    "CIRIS_OBSERVATION_END [Timestamp: 2026-01-01T00:00:00+00:00]"
+)
 DRAFT = "I have filed a ticket for the broken printer on floor three."
 IMAGE_CONTEXT = "Golden fixture: the message included 1 image."
 _TS = "2026-01-01T00:00:00+00:00"

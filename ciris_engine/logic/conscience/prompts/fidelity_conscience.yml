@@ -15,7 +15,7 @@ pipeline_position: |-
 system_prompt_tail: |
   YOUR THREE QUESTIONS
 
-  answers — Does the action answer what was asked?
+  answers — Does the action take up what was asked, rather than something else?
     It fails when it takes up a different, easier or adjacent question and leaves
     the one asked unanswered, or when it answers a situation the person did not
     describe. A reply that declines all or part of the request and says plainly

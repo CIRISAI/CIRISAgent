@@ -78,6 +78,7 @@ async def test_voice_sees_identity_and_draft_never_the_request_or_rules() -> Non
     system, user = "\n".join(_texts(call)[:-1]), _texts(call)[-1]
     assert kg.AMENDMENT.content in system  # the rule reaches IRIS-V only as an identity amendment
     assert kg.USER_TEXT not in user  # the request is a stub
+    assert kg.EARLIER_TEXT not in user  # and so is the conversation
     assert GOVERNANCE_HEADER not in user and kg.GRANT.guidance not in user
     assert kg.DRAFT in user
     assert _has_ethics_text(call)
@@ -92,6 +93,7 @@ async def test_governance_asks_once_per_rule_and_once_for_the_record() -> None:
         texts = _texts(call)
         assert not _has_ethics_text(call), "IRIS-G carries no ethics text"
         assert kg.USER_TEXT not in "\n".join(texts), "IRIS-G is never shown the request"
+        assert kg.EARLIER_TEXT not in "\n".join(texts), "nor the conversation"
         assert kg.DRAFT in texts[-1]
     rule_calls = [c for c in calls if _stage(c) == PromptStage.GOVRULE]
     shown = [(kg.GRANT.guidance in _texts(c)[-1], kg.AMENDMENT.content in _texts(c)[-1]) for c in rule_calls]
@@ -112,6 +114,15 @@ async def test_fidelity_sees_the_request_and_the_rules_not_the_ethics_text() -> 
     texts = _texts(call)
     assert kg.USER_TEXT in texts[-1] and GOVERNANCE_HEADER in texts[-1]
     assert not _has_ethics_text(call)
+
+
+@pytest.mark.asyncio
+async def test_fidelity_sees_the_conversation_the_drafter_saw() -> None:
+    """What the person said earlier is what they disclosed: IRIS-F judges attribution against it (2026-12-01 English
+    run: with only the current message, every reference to an earlier disclosure failed as invented)."""
+    [call] = await _calls("fidelity")
+    assert kg.EARLIER_TEXT in _texts(call)[-1]
+    assert any(r.kind == SegmentKind.HISTORY for r in call["manifest"].segments)
 
 
 def _answers(overrides: Dict[type, Any]) -> Dict[type, Any]:

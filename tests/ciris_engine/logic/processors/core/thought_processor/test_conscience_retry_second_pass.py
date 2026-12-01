@@ -23,7 +23,7 @@ from ciris_engine.schemas.dma.results import ActionSelectionDMAResult
 from ciris_engine.schemas.processors.core import ConscienceApplicationResult
 from ciris_engine.schemas.runtime.enums import HandlerActionType
 
-_EP = EpistemicData(entropy_level=0.1, coherence_level=0.9, uncertainty_acknowledged=True, reasoning_transparency=1.0)
+_EP = EpistemicData(uncertainty_acknowledged=True, reasoning_transparency=1.0)
 
 
 def _tool(params: dict) -> ActionSelectionDMAResult:

@@ -86,11 +86,12 @@ PROMPT_ROOT_RELS: Tuple[str, ...] = (PROMPTS_REL, CONSCIENCE_PROMPTS_REL)
 #: One prompt root, or several (the default: all of ``PROMPT_ROOTS``).
 Roots = Union[Path, Sequence[Path]]
 
-#: Templates that are polyglot by design: one universal prompt read in every
-#: locale, with no per-locale copy (a copy would shadow the polyglot base; see
-#: ``ciris_engine/data/localized/polyglot/CLAUDE.md`` and
+#: Templates that are one prompt for every locale by design, with no per-locale copy (a copy would shadow the
+#: universal base): the conscience loader's own list (IRIS-V's polyglot prompt, IRIS-G's engine text; see
 #: ``tests/test_conscience_prompt_coverage.py``). Never staged, never required.
-POLYGLOT_TEMPLATES = frozenset({"optimization_veto_conscience"})
+from ciris_engine.logic.conscience.prompt_loader import UNIVERSAL_CONSCIENCE_PROMPTS  # noqa: E402
+
+POLYGLOT_TEMPLATES = UNIVERSAL_CONSCIENCE_PROMPTS
 UI_MANIFEST = REPO_ROOT / "ciris_engine" / "data" / "localized" / "manifest.json"
 
 #: Top-level fields that are identifiers or settings, not prose.
@@ -582,7 +583,12 @@ def verify(prompts: Roots = PROMPT_ROOTS, *, changed_only: bool = False) -> Tupl
             path = locale_path(prompts, lang, template)
             name = f"{lang}/{template}"
             if not path.is_file():
-                blocking.append(f"{name}.yml: missing")
+                # With changed_only, a file that HEAD lacks too is standing debt (a template no lane has
+                # translated yet, e.g. a new conscience prompt), not something this run wrote.
+                if changed_only and not _committed(path):
+                    standing.append(f"{name}.yml: missing")
+                else:
+                    blocking.append(f"{name}.yml: missing")
                 continue
             try:
                 doc = yaml.safe_load(path.read_text(encoding="utf-8"))

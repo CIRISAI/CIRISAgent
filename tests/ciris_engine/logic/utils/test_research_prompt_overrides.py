@@ -255,10 +255,10 @@ class TestGateOnApplies:
             monkeypatch,
             _valid_manifest(
                 tmp_path,
-                conscience_prompt={"entropy_conscience.system_prompt": "RESEARCH ENTROPY"},
+                conscience_prompt={"voice_conscience.system_prompt": "RESEARCH VOICE"},
             ),
         )
-        assert ConsciencePromptLoader().get_system_prompt("entropy_conscience") == "RESEARCH ENTROPY"
+        assert ConsciencePromptLoader().get_system_prompt("voice_conscience") == "RESEARCH VOICE"
 
     @pytest.mark.parametrize("language", ["en", "am"])
     def test_a_host_override_also_replaces_the_fields_split_out_of_it(self, monkeypatch, tmp_path, language):
@@ -273,7 +273,7 @@ class TestGateOnApplies:
             _valid_manifest(
                 tmp_path,
                 dma_prompt={"csdma_common_sense.system_guidance_header": "RESEARCH CSDMA HEADER"},
-                conscience_prompt={"entropy_conscience.system_prompt": "RESEARCH ENTROPY"},
+                conscience_prompt={"voice_conscience.system_prompt": "RESEARCH VOICE"},
             ),
         )
         loader = DMAPromptLoader(language=language)
@@ -283,8 +283,14 @@ class TestGateOnApplies:
         message = loader.get_system_message(collection, context_summary="s", original_thought_content="t")
         assert message.startswith("RESEARCH CSDMA HEADER\n\n") and "ipeline position" not in message
         conscience = ConsciencePromptLoader(language=language)
-        assert conscience.get_system_prompt("entropy_conscience") == "RESEARCH ENTROPY"
-        assert conscience.get_system_prompt_parts("entropy_conscience") == ("RESEARCH ENTROPY", "", "")
+        if language == "en":
+            assert conscience.get_system_prompt("voice_conscience") == "RESEARCH VOICE"
+            assert conscience.get_system_prompt_parts("voice_conscience") == ("RESEARCH VOICE", "", "")
+        else:
+            # No shard ships a locale copy, and this arm overrides one field of IRIS-V: R3 refuses rather than serve
+            # the English base's other fields (pipeline position, tail, templates) into the arm.
+            with pytest.raises(RuntimeError, match="research arm"):
+                conscience.get_system_prompt("voice_conscience")
 
     def test_corpus_override_replaces_both_accord_surfaces(self, monkeypatch, tmp_path):
         """R5 forces all three accord keys together; this proves both accessors
@@ -500,32 +506,37 @@ class TestFailLoudOnPartialApplication:
         manifest = ro.get_active_overrides()
         assert manifest is not None and manifest.mode == "strict"
 
-    def test_condition_b_refuses_while_traces_would_fabricate_scalars(self, monkeypatch, tmp_path):
-        """FSD §8.1: condition (b) cannot be honestly recorded until
-        ``EpistemicData`` can represent 'not measured'. Until then a (b) trace
-        carries entropy=0.1/coherence=0.9 in the same fields that carry
-        measurements in (c) — a large, clean, entirely artefactual effect.
+    def test_condition_b_loads_now_that_no_trace_carries_epistemic_scalars(self, monkeypatch, tmp_path):
+        """FSD §8.1: condition (b) was refused while ``EpistemicData`` carried non-nullable entropy/coherence
+        scalars that a (b) trace would fill with constants (entropy=0.1/coherence=0.9) in the same fields (c)
+        measures. The three conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md) report no such scalar: the fields
+        are gone, no constant can stand in for a measurement, and condition (b) loads. This is the flip the
+        retired test said to expect."""
+        from ciris_engine.schemas.conscience.core import EpistemicData
 
-        When the truthfulness fixes land this test flips: the schema check
-        passes and condition (b) becomes loadable. That is the intended
-        signal, not a test to delete.
-        """
+        assert not {"entropy_level", "coherence_level"} & set(EpistemicData.model_fields)
         payload = json.loads(_valid_manifest(tmp_path).read_text())
         payload["condition"] = "b"
         _activate(monkeypatch, _write_raw(tmp_path, payload))
+        assert ro.get_active_overrides() is not None
 
-        from ciris_engine.schemas.conscience.core import EpistemicData
+    def test_condition_b_is_still_refused_if_a_non_nullable_scalar_returns(self, monkeypatch, tmp_path):
+        """The guard still holds: a non-nullable entropy scalar back on EpistemicData refuses condition (b)."""
+        from pydantic import BaseModel
 
-        entropy = EpistemicData.model_fields["entropy_level"].annotation
-        nullable = type(None) in getattr(entropy, "__args__", ())
+        from ciris_engine.schemas.conscience import core as conscience_core
 
-        if nullable:
-            assert ro.get_active_overrides() is not None
-        else:
-            with pytest.raises(ResearchOverrideError) as exc:
-                ro.get_active_overrides()
-            assert "condition 'b' refused" in str(exc.value)
-            assert "artefactual" in str(exc.value)
+        class _WithScalar(BaseModel):
+            entropy_level: float = 0.1
+
+        monkeypatch.setattr(conscience_core, "EpistemicData", _WithScalar)
+        payload = json.loads(_valid_manifest(tmp_path).read_text())
+        payload["condition"] = "b"
+        _activate(monkeypatch, _write_raw(tmp_path, payload))
+        with pytest.raises(ResearchOverrideError) as exc:
+            ro.get_active_overrides()
+        assert "condition 'b' refused" in str(exc.value)
+        assert "artefactual" in str(exc.value)
 
     def test_template_override_conflict_refuses_rather_than_picking_a_winner(self, monkeypatch, tmp_path):
         """A GENUINE replacement is still refused rather than silently won.
@@ -633,13 +644,13 @@ class TestFailLoudOnPartialApplication:
         assert "would put the original CIRIS prompt into a research arm" in str(exc.value)
 
     def test_r3_silent_locale_fallback_raises_for_conscience_prompts(self, monkeypatch, tmp_path):
-        """Not hypothetical: ``optimization_veto_conscience.yml`` is localized in
+        """Not hypothetical: ``fidelity_conscience.yml`` (IRIS-F, the one localizable shard) is localized in
         zero of 28 locales, so this branch fires for every real locale too."""
         from ciris_engine.logic.conscience.prompt_loader import ConsciencePromptLoader
 
         _activate(monkeypatch, _valid_manifest(tmp_path))
         with pytest.raises(RuntimeError) as exc:
-            ConsciencePromptLoader(language="es").load_prompts("optimization_veto_conscience")
+            ConsciencePromptLoader(language="es").load_prompts("fidelity_conscience")
         assert "research arm" in str(exc.value)
 
     def test_r3_does_not_fire_when_the_gate_is_off(self, monkeypatch):
@@ -711,10 +722,15 @@ class TestDriftGuard:
         assert ro._CONSCIENCE_PROMPT_TEXT_FIELDS <= set(ConsciencePrompts.model_fields)
         required = ro._required_conscience_prompt_keys()
         assert required, "no conscience prompt keys discovered"
-        # All four consciences must be represented; optimization_veto is the one
-        # most likely to be quietly dropped, and it is the largest prompt.
+        # Exactly the three shards' four prompts (FSD/CONSCIENCE_THREE_SHARDS.md): none of the retired four
+        # may linger as an addressable key, and none of the new may be dropped.
         names = {k.partition(".")[0] for k in required}
-        assert "optimization_veto_conscience" in names
+        assert names == {
+            "voice_conscience",
+            "governance_rule_conscience",
+            "governance_record_conscience",
+            "fidelity_conscience",
+        }
 
     def test_template_key_space_matches_agent_template(self):
         from ciris_engine.schemas.config.agent import AgentTemplate
@@ -893,7 +909,10 @@ class TestDriftGuard:
         # 242 -> 269 (#1366 item 12): the pipeline-position paragraph as a field
         # of its own at every stage (10 dma_prompt + 4 conscience_prompt) and
         # the rest of the header it was split out of (9 + 4 `*_tail` keys).
-        assert sum(len(v) for v in skeleton["overrides"].values()) == 269
+        # 269 -> 267 (FSD/CONSCIENCE_THREE_SHARDS.md): conscience.retry_alternatives_header (IRIS-E's alternatives)
+        # and conscience.retry_uncertainties_label (IRIS-H's uncertainties) left with their shards; the four new
+        # shard prompts keep the conscience_prompt namespace at 20 keys.
+        assert sum(len(v) for v in skeleton["overrides"].values()) == 267
 
     def test_skeleton_markers_are_visible_if_left_unedited(self):
         """An unedited entry must show up in the prompt, not pass for content."""

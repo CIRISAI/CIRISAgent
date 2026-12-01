@@ -43,10 +43,6 @@ from tests.fixtures.synthetic_locale import CONSCIENCE_PROMPTS, DMA_PROMPTS, pro
 _HEADING = re.compile(r"pipeline position", re.IGNORECASE)
 
 
-async def _conscience(name: str) -> None:
-    await kg.capture(name, "plain")
-
-
 async def _shard(name: str, fixture: str = "plain") -> None:
     await kg.capture_shard(name, fixture)
 
@@ -62,10 +58,6 @@ CAPTURES: Dict[PromptStage, Callable[[], Awaitable[Any]]] = {
     PromptStage.RSASPDMA: lambda: mg.capture("rs_plain"),
     PromptStage.FSASPDMA: lambda: mg.capture("fs_plain"),
     PromptStage.DSASPDMA: lambda: mg.capture("ds_plain"),
-    PromptStage.COHERENCE: lambda: _conscience("coherence"),
-    PromptStage.EPISTEMIC: lambda: _conscience("epistemic"),
-    PromptStage.ENTROPY: lambda: _conscience("entropy"),
-    PromptStage.OPTVETO: lambda: _conscience("optveto"),
     PromptStage.VOICE: lambda: _shard("voice"),
     # A rule call needs a rule in force.
     PromptStage.GOVRULE: lambda: _shard("governance", "governed"),
@@ -85,10 +77,6 @@ TEMPLATES: Dict[PromptStage, Tuple[str, str]] = {
     PromptStage.RSASPDMA: ("dma", "rsaspdma"),
     PromptStage.FSASPDMA: ("dma", "fsaspdma"),
     PromptStage.DSASPDMA: ("dma", "dsaspdma"),
-    PromptStage.COHERENCE: ("conscience", "coherence_conscience"),
-    PromptStage.EPISTEMIC: ("conscience", "epistemic_humility_conscience"),
-    PromptStage.ENTROPY: ("conscience", "entropy_conscience"),
-    PromptStage.OPTVETO: ("conscience", "optimization_veto_conscience"),
     PromptStage.VOICE: ("shard", "voice_conscience"),
     PromptStage.GOVRULE: ("shard", "governance_rule_conscience"),
     PromptStage.GOVRECORD: ("shard", "governance_record_conscience"),

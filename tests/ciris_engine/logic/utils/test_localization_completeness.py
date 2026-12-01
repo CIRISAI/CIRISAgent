@@ -368,8 +368,9 @@ class TestConsciencePromptCompleteness:
     The ``prompts`` lane target covers the DMA and the conscience roots
     (``localization/prompt_localize.py``, ``PROMPT_ROOTS``). It can only write a
     field into a locale file that exists, so a missing file is a conscience that
-    never leaves English. The polyglot optimization veto is the exception: one
-    universal prompt, and a per-locale mirror would shadow it.
+    never leaves English. Of the three conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md) only IRIS-F
+    (``fidelity_conscience``) is the lane's: IRIS-V is one polyglot prompt and IRIS-G engine English
+    (``UNIVERSAL_CONSCIENCE_PROMPTS``), and a per-locale mirror of either would shadow it.
     """
 
     @pytest.fixture(scope="class")
@@ -385,7 +386,7 @@ class TestConsciencePromptCompleteness:
     def test_every_lane_owned_prompt_file_exists(self, lane, lang_code: str):
         paths = lane.locale_rel_paths(lang_code)
         conscience = [p for p in paths if p.startswith(lane.CONSCIENCE_PROMPTS_REL + "/")]
-        assert len(conscience) == 3, conscience  # coherence, entropy, epistemic humility
+        assert [p.rsplit("/", 1)[1] for p in conscience] == ["fidelity_conscience.yml"], conscience
         missing = [p for p in paths if not (PROJECT_ROOT / p).is_file()]
         assert missing == [], f"{lang_code}: the prompts lane cannot write {missing}"
 

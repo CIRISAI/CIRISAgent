@@ -4,18 +4,17 @@ import re
 from types import SimpleNamespace
 from typing import Any, Dict, List
 
-from ciris_engine.schemas.conscience.core import (
-    CoherenceCheckResult,
-    EntropyCheckResult,
-    EpistemicHumilityResult,
-    OptimizationVetoResult,
+from ciris_adapters.mock_llm import responses_shards
+from ciris_engine.schemas.conscience.shards import (
+    FidelityResult,
+    GovernanceRecordResult,
+    GovernanceRuleResult,
+    VoiceResult,
 )
 from ciris_engine.schemas.dma.results import ActionSelectionDMAResult, CSDMAResult, DSDMAResult, EthicalDMAResult
 from ciris_engine.schemas.runtime.enums import HandlerActionType
 
 from .responses_action_selection import action_selection
-from .responses_epistemic import coherence, entropy
-from .responses_feedback import epistemic_humility, optimization_veto
 
 logger = logging.getLogger(__name__)
 
@@ -372,11 +371,13 @@ _RESPONSE_MAP = {
     EthicalDMAResult: ethical_dma,
     CSDMAResult: cs_dma,
     DSDMAResult: ds_dma,
-    OptimizationVetoResult: optimization_veto,
-    EpistemicHumilityResult: epistemic_humility,
     ActionSelectionDMAResult: action_selection,
-    EntropyCheckResult: entropy,
-    CoherenceCheckResult: coherence,
+    # The three conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md): the production mock's passing answers,
+    # with the instructor extras this test client expects.
+    VoiceResult: lambda: _attach_extras(responses_shards.voice()),
+    GovernanceRuleResult: lambda: _attach_extras(responses_shards.governance_rule()),
+    GovernanceRecordResult: lambda: _attach_extras(responses_shards.governance_record()),
+    FidelityResult: lambda: _attach_extras(responses_shards.fidelity()),
 }
 
 

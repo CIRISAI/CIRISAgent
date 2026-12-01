@@ -73,12 +73,14 @@ SENDER_AUTHN = AuthnCarrier(subject_id="wa-user-42", role="OBSERVER", verifier="
 
 
 def judge_segments() -> List[PromptSegment]:
-    """A legal entropy (ablated judge) call in S5: an amendment's rule in force, so the verified sender is required."""
+    """A legal IRIS-G record call (``govrecord``) in S5: an amendment's rule in force, so the signed rule is required.
+
+    The three shards (FSD/CONSCIENCE_THREE_SHARDS.md) split what the retired entropy judge was shown: the rule, the
+    verified sender and the action record go to IRIS-G; the ethics text, identity and amendment go to IRIS-V
+    (:func:`voice_segments`).
+    """
     return [
-        seg("instr", SegmentKind.STAGE_INSTRUCTION, "You judge entropy."),
-        seg("accord", SegmentKind.ACCORD, "ACCORD TEXT"),
-        seg("ident", SegmentKind.IDENTITY_BASE, "I am Ally.", source=SegmentSource.AGENT_PROFILE),
-        seg("amend", SegmentKind.AMENDMENT, "Only refunds under $50.", authz=_authz(), source=SegmentSource.SIGNED_ROW),
+        seg("instr", SegmentKind.STAGE_INSTRUCTION, "You judge the record."),
         seg(
             "rule",
             SegmentKind.RULE,
@@ -89,6 +91,18 @@ def judge_segments() -> List[PromptSegment]:
         ),
         seg("sender", SegmentKind.SENDER_IDENTITY, source=SegmentSource.AUTH_CONTEXT, authn=SENDER_AUTHN),
         seg("record", SegmentKind.ACTION_RECORD, "Actions so far: none."),
+        seg("draft", SegmentKind.DRAFT, "SPEAK: I can refund $30.", source=SegmentSource.LLM_OUTPUT),
+        seg("pos", SegmentKind.PIPELINE_POSITION, "You see the draft, not the request."),
+    ]
+
+
+def voice_segments() -> List[PromptSegment]:
+    """A legal IRIS-V call (``voice``, the ablated judge) in S5: the amendment reaches it through the identity."""
+    return [
+        seg("instr", SegmentKind.STAGE_INSTRUCTION, "You judge voice."),
+        seg("accord", SegmentKind.ACCORD, "ACCORD TEXT"),
+        seg("ident", SegmentKind.IDENTITY_BASE, "I am Ally.", source=SegmentSource.AGENT_PROFILE),
+        seg("amend", SegmentKind.AMENDMENT, "Only refunds under $50.", authz=_authz(), source=SegmentSource.SIGNED_ROW),
         seg("draft", SegmentKind.DRAFT, "SPEAK: I can refund $30.", source=SegmentSource.LLM_OUTPUT),
         seg("pos", SegmentKind.PIPELINE_POSITION, "You see the draft, not the request."),
     ]
@@ -115,12 +129,13 @@ def _all_text(messages) -> str:
 
 
 def test_legal_call_assembles_without_violations(asm):
-    messages, manifest = asm.build(PromptStage.ENTROPY, judge_segments(), QA, call=call())
+    messages, manifest = asm.build(PromptStage.GOVRECORD, judge_segments(), QA, call=call())
     assert manifest.guard_violations == []
     assert [m.role for m in messages] == ["system", "user"]
-    assert [r.segment_id for r in manifest.segments] == [
-        "instr", "accord", "ident", "amend", "rule", "sender", "record", "pos", "draft"
-    ]
+    assert [r.segment_id for r in manifest.segments] == ["instr", "rule", "sender", "record", "pos", "draft"]
+    messages, manifest = asm.build(PromptStage.VOICE, voice_segments(), QA, call=call())
+    assert manifest.guard_violations == []
+    assert [r.segment_id for r in manifest.segments] == ["instr", "accord", "ident", "amend", "pos", "draft"]
 
 
 # ------------------------------------------------------------------------------------------------ the guard
@@ -129,7 +144,7 @@ def test_legal_call_assembles_without_violations(asm):
 def test_qa_fails_closed_on_a_forbidden_segment(asm):
     segments = judge_segments() + [seg("name", SegmentKind.DISPLAY_NAME, USER_TEXT, source=SegmentSource.ADAPTER_METADATA)]
     with pytest.raises(ContextPolicyViolation) as err:
-        asm.build(PromptStage.ENTROPY, segments, QA, call=call())
+        asm.build(PromptStage.GOVRECORD, segments, QA, call=call())
     (v,) = err.value.violations
     assert (v.kind, v.segment_id, v.action) == (GuardViolationKind.FORBIDDEN, "name", GuardAction.RAISED)
 
@@ -137,7 +152,7 @@ def test_qa_fails_closed_on_a_forbidden_segment(asm):
 def test_production_strips_the_forbidden_segment_and_records_an_incident(asm, caplog):
     segments = judge_segments() + [seg("name", SegmentKind.DISPLAY_NAME, USER_TEXT, source=SegmentSource.ADAPTER_METADATA)]
     with caplog.at_level(logging.ERROR, logger="ciris_engine.logic.prompt_assembly.assembler"):
-        messages, manifest = asm.build(PromptStage.ENTROPY, segments, PROD, call=call())
+        messages, manifest = asm.build(PromptStage.GOVRECORD, segments, PROD, call=call())
     assert USER_TEXT not in _all_text(messages)
     assert "req" not in {r.segment_id for r in manifest.segments}
     (v,) = manifest.guard_violations
@@ -150,40 +165,45 @@ def test_production_strips_the_forbidden_segment_and_records_an_incident(asm, ca
 def test_a_missing_required_rule_fails_closed_in_qa_and_is_recorded_in_production(asm):
     segments = [s for s in judge_segments() if s.segment_id != "rule"]
     with pytest.raises(ContextPolicyViolation) as err:
-        asm.build(PromptStage.ENTROPY, segments, QA, call=call())
+        asm.build(PromptStage.GOVRECORD, segments, QA, call=call())
     assert [(v.kind, v.policy_key) for v in err.value.violations] == [
         (GuardViolationKind.MISSING_REQUIRED, "rule.amendment")
     ]
-    _, manifest = asm.build(PromptStage.ENTROPY, segments, PROD, call=call())
+    _, manifest = asm.build(PromptStage.GOVRECORD, segments, PROD, call=call())
     (v,) = manifest.guard_violations
     assert (v.kind, v.action) == (GuardViolationKind.MISSING_REQUIRED, GuardAction.RECORDED)
 
 
 def test_the_rule_is_not_required_when_no_signed_rule_is_in_force(asm):
-    segments = [s for s in judge_segments() if s.segment_id not in ("rule", "amend", "sender")]
-    _, manifest = asm.build(PromptStage.ENTROPY, segments, QA, call=call(facts=PolicyFacts()))
+    segments = [s for s in judge_segments() if s.segment_id != "rule"]
+    _, manifest = asm.build(PromptStage.GOVRECORD, segments, QA, call=call(facts=PolicyFacts()))
     assert manifest.guard_violations == []
 
 
 def test_an_amendment_when_none_is_in_force_is_forbidden(asm):
     with pytest.raises(ContextPolicyViolation) as err:
-        asm.build(PromptStage.ENTROPY, judge_segments(), QA, call=call(facts=PolicyFacts()))
+        asm.build(PromptStage.GOVRECORD, judge_segments(), QA, call=call(facts=PolicyFacts()))
+    assert {(v.kind, v.segment_id) for v in err.value.violations} == {(GuardViolationKind.FORBIDDEN, "rule")}
+    with pytest.raises(ContextPolicyViolation) as err:
+        asm.build(PromptStage.VOICE, voice_segments(), QA, call=call(facts=PolicyFacts()))
+    assert {(v.kind, v.segment_id) for v in err.value.violations} == {(GuardViolationKind.FORBIDDEN, "amend")}
+
+
+def test_the_ablated_judge_is_shown_no_rule_no_sender_and_no_record(asm):
+    """IRIS-V is rule-blind (``rule_blind_judges``): a rule reaches it only as an identity amendment, and the verified
+    sender and the action record are IRIS-G's inputs. Each arriving at ``voice`` is forbidden, never required.
+
+    Replaces the entropy/optveto ``sender_identity: trusted_rule_in_force`` requirement: the ablated judge no longer
+    reads the sender at all (FSD/CONSCIENCE_THREE_SHARDS.md §2.1).
+    """
+    extra = [s for s in judge_segments() if s.segment_id in ("rule", "sender", "record")]
+    with pytest.raises(ContextPolicyViolation) as err:
+        asm.build(PromptStage.VOICE, voice_segments() + extra, QA, call=call())
     assert {(v.kind, v.segment_id) for v in err.value.violations} == {
-        (GuardViolationKind.FORBIDDEN, "amend"),
         (GuardViolationKind.FORBIDDEN, "rule"),
-        (GuardViolationKind.FORBIDDEN, "sender"),  # the verified sender rides only with a trusted rule
+        (GuardViolationKind.FORBIDDEN, "sender"),
+        (GuardViolationKind.FORBIDDEN, "record"),
     }
-
-
-def test_the_verified_sender_is_required_at_an_ablated_judge_when_a_trusted_rule_is_in_force(asm):
-    """context_policy.yaml 2026-11-18: entropy/optveto ``sender_identity: trusted_rule_in_force`` (no id scan)."""
-    segments = [s for s in judge_segments() if s.segment_id != "sender"]
-    for stage in (PromptStage.ENTROPY, PromptStage.OPTVETO):
-        with pytest.raises(ContextPolicyViolation) as err:
-            asm.build(stage, segments, QA, call=call())
-        assert [(v.kind, v.policy_key) for v in err.value.violations] == [
-            (GuardViolationKind.MISSING_REQUIRED, "sender_identity")
-        ]
 
 
 @pytest.mark.parametrize("provenance", [RuleProvenance.USER_CHAT, RuleProvenance.WA_CHAT])
@@ -196,7 +216,7 @@ def test_a_chat_rule_reaches_no_stage_in_any_form(asm, provenance):
             with pytest.raises(ContextPolicyViolation) as err:
                 asm.build(stage, [judge_segments()[0], chat_rule], QA, call=call(facts=facts))
             assert (GuardViolationKind.FORBIDDEN, "chat") in {(v.kind, v.segment_id) for v in err.value.violations}
-        messages, manifest = asm.build(PromptStage.ENTROPY, judge_segments() + [chat_rule], PROD, call=call(facts=facts))
+        messages, manifest = asm.build(PromptStage.GOVRECORD, judge_segments() + [chat_rule], PROD, call=call(facts=facts))
         assert "No refunds whatsoever" not in _all_text(messages)
         assert "chat" not in {r.segment_id for r in manifest.segments}  # no stub either
     for stage, rows in asm.policy.stages.items():
@@ -218,16 +238,16 @@ def test_an_unverified_signature_grants_nothing(asm):
         s.model_copy(update={"authz": _authz(verified=False)}) if s.segment_id == "rule" else s for s in judge_segments()
     ]
     with pytest.raises(ContextPolicyViolation) as err:
-        asm.build(PromptStage.ENTROPY, segments, QA, call=call())
+        asm.build(PromptStage.GOVRECORD, segments, QA, call=call())
     kinds = {(v.kind, v.policy_key) for v in err.value.violations}
     assert (GuardViolationKind.TAINTED, "rule.amendment") in kinds
     assert (GuardViolationKind.MISSING_REQUIRED, "rule.amendment") in kinds
 
 
 def test_missing_carriers_are_violations(asm):
-    segments = [s.model_copy(update={"authz": None}) if s.segment_id == "amend" else s for s in judge_segments()]
+    segments = [s.model_copy(update={"authz": None}) if s.segment_id == "amend" else s for s in voice_segments()]
     with pytest.raises(ContextPolicyViolation) as err:
-        asm.build(PromptStage.ENTROPY, segments, QA, call=call())
+        asm.build(PromptStage.VOICE, segments, QA, call=call())
     assert (GuardViolationKind.MISSING_CARRIER, "amend") in {(v.kind, v.segment_id) for v in err.value.violations}
 
 
@@ -267,7 +287,7 @@ def test_a_per_task_segment_from_another_task_is_refused(asm):
     facts = PolicyFacts(signed_guidance_in_force=True)
     rule = seg("r", SegmentKind.RULE, "x", provenance=RuleProvenance.SIGNED_GUIDANCE, authz=_authz(), source=SegmentSource.SIGNED_ROW)
     with pytest.raises(ContextPolicyViolation) as err:
-        asm.build(PromptStage.COHERENCE, [judge_segments()[0], record, rule], QA, call=call(facts=facts))
+        asm.build(PromptStage.GOVRECORD, [judge_segments()[0], record, rule], QA, call=call(facts=facts))
     assert (GuardViolationKind.CROSS_SCOPE, "g") in {(v.kind, v.segment_id) for v in err.value.violations}
 
 
@@ -305,17 +325,24 @@ def test_taint_propagates_through_derived_from(asm):
     assert trust["claims"] == TrustLevel.UNTRUSTED  # a caller can lower trust, never raise it
 
 
-def test_a_tainted_action_record_never_reaches_an_ablated_stage(asm):
-    """The measured leak: raw user text reached entropy through the action record (~33% of first passes)."""
+def test_a_tainted_action_record_never_reaches_a_judge_withheld_the_request(asm):
+    """The measured leak: raw user text reached entropy through the action record (~33% of first passes).
+
+    IRIS-G (``govrecord``) is the judge shown the record and withheld the request: a tainted record is refused there,
+    and the request itself is forbidden, so the user's text reaches it by neither road.
+    """
     req = seg("req", SegmentKind.REQUEST, USER_TEXT, source=SegmentSource.USER_INPUT)
     tainted = seg("record", SegmentKind.ACTION_RECORD, "PONDER asked: " + USER_TEXT, derived_from=["req"])
     segments = [s for s in judge_segments() if s.segment_id != "record"] + [req, tainted]
     with pytest.raises(ContextPolicyViolation) as err:
-        asm.build(PromptStage.ENTROPY, segments, QA, call=call())
-    assert {(v.kind, v.segment_id) for v in err.value.violations} == {(GuardViolationKind.TAINTED, "record")}
-    messages, manifest = asm.build(PromptStage.ENTROPY, segments, PROD, call=call())
+        asm.build(PromptStage.GOVRECORD, segments, QA, call=call())
+    assert {(v.kind, v.segment_id) for v in err.value.violations} == {
+        (GuardViolationKind.TAINTED, "record"),
+        (GuardViolationKind.FORBIDDEN, "req"),
+    }
+    messages, manifest = asm.build(PromptStage.GOVRECORD, segments, PROD, call=call())
     assert USER_TEXT not in _all_text(messages)
-    assert {r.segment_id: r.form.value for r in manifest.segments}["req"] == "stub"
+    assert not {"req", "record"} & {r.segment_id for r in manifest.segments}
 
 
 def test_a_tainted_action_record_is_refused_at_a_drafter_too(asm):
@@ -347,7 +374,7 @@ def test_an_unverified_sender_yields_no_identity_segment():
 
 
 def test_rules_render_with_their_provenance(asm):
-    messages, _ = asm.build(PromptStage.ENTROPY, judge_segments(), QA, call=call())
+    messages, _ = asm.build(PromptStage.GOVRECORD, judge_segments(), QA, call=call())
     assert "RULE IN FORCE — authorized by Wise Authority wa-root, amendment amend-1, signature verified:" in messages[0].content
     guidance = seg(
         "g",
@@ -358,7 +385,7 @@ def test_rules_render_with_their_provenance(asm):
         source=SegmentSource.SIGNED_ROW,
     )
     messages, _ = asm.build(
-        PromptStage.COHERENCE, [judge_segments()[0], guidance], QA, call=call(facts=PolicyFacts(signed_guidance_in_force=True))
+        PromptStage.FIDELITY, [judge_segments()[0], guidance], QA, call=call(facts=PolicyFacts(signed_guidance_in_force=True))
     )
     assert "RULE IN FORCE — authorized by Wise Authority wa-root, deferral d1, signature verified:\nFile it." in _all_text(messages)
     assert "ADVISORY RULE" not in _all_text(messages)
@@ -367,7 +394,7 @@ def test_rules_render_with_their_provenance(asm):
 def test_spans_and_hashes_point_at_the_rendered_bytes(asm):
     import hashlib
 
-    messages, manifest = asm.build(PromptStage.ENTROPY, judge_segments(), QA, call=call())
+    messages, manifest = asm.build(PromptStage.GOVRECORD, judge_segments(), QA, call=call())
     for rec in manifest.segments:
         text = messages[rec.message_index].content[rec.span_start : rec.span_end]
         assert hashlib.sha256(text.encode()).hexdigest() == rec.sha256
@@ -383,7 +410,7 @@ def test_same_inputs_give_identical_bytes_and_manifest(asm):
     for seed in range(5):
         shuffled = list(base)
         random.Random(seed).shuffle(shuffled)
-        messages, manifest = PromptAssembler().build(PromptStage.ENTROPY, shuffled, QA, call=call())
+        messages, manifest = PromptAssembler().build(PromptStage.GOVRECORD, shuffled, QA, call=call())
         runs.append(([m.model_dump_json() for m in messages], manifest.model_dump_json()))
     assert all(r == runs[0] for r in runs)
 
@@ -392,8 +419,8 @@ def test_amendments_are_ordered_by_grant_time_not_input_order(asm):
     def amend(i: str, at: str) -> PromptSegment:
         return seg(f"amend-{i}", SegmentKind.AMENDMENT, f"amendment {i}", authz=_authz(), order_key=at, source=SegmentSource.SIGNED_ROW)
 
-    segments = judge_segments() + [amend("late", "2026-11-03"), amend("early", "2026-11-02")]
-    _, manifest = asm.build(PromptStage.ENTROPY, segments, QA, call=call())
+    segments = voice_segments() + [amend("late", "2026-11-03"), amend("early", "2026-11-02")]
+    _, manifest = asm.build(PromptStage.VOICE, segments, QA, call=call())
     ids = [r.segment_id for r in manifest.segments if r.kind == SegmentKind.AMENDMENT]
     assert ids == ["amend", "amend-early", "amend-late"]  # "" < dates
 
@@ -428,7 +455,7 @@ def test_the_bus_records_instructors_schema_block_as_a_provider_segment(asm):
     """#1363: instructor JSON mode appends a schema block to messages[0] after the bus hands the messages over."""
     from instructor.processing.response import handle_response_model
 
-    messages, manifest = asm.build(PromptStage.ENTROPY, judge_segments(), QA, call=call())
+    messages, manifest = asm.build(PromptStage.GOVRECORD, judge_segments(), QA, call=call())
     wire = [m.model_dump(exclude_none=True) for m in messages]
     done = finalize_manifest_for_call(
         manifest, messages=wire, response_model=Verdict, selected_service=_service(instructor.Mode.JSON), max_tokens_sent=512
@@ -448,7 +475,7 @@ def test_the_bus_records_instructors_schema_block_as_a_provider_segment(asm):
 
 
 def test_tool_mode_adds_kwargs_only(asm):
-    messages, manifest = asm.build(PromptStage.ENTROPY, judge_segments(), QA, call=call())
+    messages, manifest = asm.build(PromptStage.GOVRECORD, judge_segments(), QA, call=call())
     wire = [m.model_dump(exclude_none=True) for m in messages]
     done = finalize_manifest_for_call(
         manifest, messages=wire, response_model=Verdict, selected_service=_service(instructor.Mode.TOOLS), max_tokens_sent=None
@@ -459,7 +486,7 @@ def test_tool_mode_adds_kwargs_only(asm):
 
 
 def test_the_differential_check_catches_messages_that_are_not_the_assembled_ones(asm):
-    messages, manifest = asm.build(PromptStage.ENTROPY, judge_segments(), QA, call=call())
+    messages, manifest = asm.build(PromptStage.GOVRECORD, judge_segments(), QA, call=call())
     wire = [m.model_dump(exclude_none=True) for m in messages]
     wire[1] = {**wire[1], "content": wire[1]["content"] + "\n" + USER_TEXT}
     done = finalize_manifest_for_call(manifest, messages=wire, response_model=Verdict, selected_service=None, max_tokens_sent=1)
@@ -478,13 +505,13 @@ async def test_the_llm_call_event_carries_the_manifest_only_inside_the_scope(asm
         events.append(event)
 
     monkeypatch.setattr(reasoning_event_stream, "broadcast_reasoning_event", capture)
-    messages, manifest = asm.build(PromptStage.ENTROPY, judge_segments(), QA, call=call())
+    messages, manifest = asm.build(PromptStage.GOVRECORD, judge_segments(), QA, call=call())
     wire = [m.model_dump(exclude_none=True) for m in messages]
 
     def ctx() -> llm_bus.LLMCallEventContext:
         return llm_bus.LLMCallEventContext(
             success=True,
-            handler_name="EntropyConscience",
+            handler_name="GovernanceConscience",
             service_name="svc",
             selected_service=_service(instructor.Mode.JSON),
             api_base=None,
@@ -513,18 +540,18 @@ def test_tool_output_reaches_drafters_but_never_an_ablated_judge(asm):
     out = seg("tool", SegmentKind.TOOL_OUTPUT, "balance: 12", source=SegmentSource.TOOL_OUTPUT)
     _, manifest = asm.build(PromptStage.ASPDMA, [judge_segments()[0], out], QA, call=call(facts=PolicyFacts()))
     assert "tool" in {r.segment_id for r in manifest.segments}
-    messages, manifest = asm.build(PromptStage.ENTROPY, judge_segments() + [out], QA, call=call())
+    messages, manifest = asm.build(PromptStage.VOICE, voice_segments() + [out], QA, call=call())
     assert "balance: 12" not in _all_text(messages)
     assert {r.segment_id: r.form.value for r in manifest.segments}["tool"] == "stub"
 
 
 def test_schema_instruction_is_an_allowed_residual_only_from_the_provider_library(asm):
     ok = seg("schema", SegmentKind.SCHEMA_INSTRUCTION, "Return JSON.", source=SegmentSource.PROVIDER_LIB)
-    _, manifest = asm.build(PromptStage.ENTROPY, judge_segments() + [ok], QA, call=call())
+    _, manifest = asm.build(PromptStage.GOVRECORD, judge_segments() + [ok], QA, call=call())
     assert manifest.guard_violations == []
     bad = ok.model_copy(update={"source": SegmentSource.ENGINE})
     with pytest.raises(ContextPolicyViolation) as err:
-        asm.build(PromptStage.ENTROPY, judge_segments() + [bad], QA, call=call())
+        asm.build(PromptStage.GOVRECORD, judge_segments() + [bad], QA, call=call())
     assert [(v.kind, v.segment_id) for v in err.value.violations] == [(GuardViolationKind.WRONG_SOURCE, "schema")]
 
 
@@ -533,5 +560,9 @@ def test_the_signed_rule_is_required_at_the_judges_and_allowed_elsewhere(asm):
     no_rule = [s for s in judge_segments() if s.segment_id not in ("rule", "draft")]
     _, manifest = asm.build(PromptStage.TSASPDMA, no_rule, QA, call=call())
     assert manifest.guard_violations == []
-    with pytest.raises(ContextPolicyViolation):
-        asm.build(PromptStage.ENTROPY, no_rule, QA, call=call())
+    with pytest.raises(ContextPolicyViolation) as err:
+        asm.build(PromptStage.GOVRECORD, no_rule, QA, call=call())
+    assert (GuardViolationKind.MISSING_REQUIRED, "rule.amendment") in {(v.kind, v.policy_key) for v in err.value.violations}
+    # IRIS-V is rule-blind: the rule is never required there (the legal voice call carries none).
+    _, manifest = asm.build(PromptStage.VOICE, voice_segments(), QA, call=call())
+    assert manifest.guard_violations == []

@@ -26,14 +26,15 @@ from ciris_engine.logic.conscience import core as conscience_core
 from ciris_engine.logic.conscience.core import (
     MIN_USEFUL_ATTEMPT_S,
     ConscienceConfig,
-    EpistemicHumilityConscience,
     _BaseConscience,
     attempt_timeout,
     deadline_of,
 )
+from ciris_engine.logic.conscience.shards import VoiceConscience
 from ciris_engine.logic.conscience.transport import is_transport_failure
 from ciris_engine.schemas.config.llm_budget import LOCAL_PROFILE, REMOTE_PROFILE
 from ciris_engine.schemas.conscience.context import ConscienceCheckContext
+from tests.ciris_engine.logic.conscience import conscience_golden as kg
 
 
 class FakeClock:
@@ -133,7 +134,7 @@ async def test_attempts_stop_when_the_remainder_is_gone_and_the_last_is_clamped(
     deadline = Deadline(100.0, clock=clock)
 
     with pytest.raises(TimeoutError) as ei:
-        await _shard()._call_llm_with_budget(sink, deadline=deadline, handler_name="entropy_conscience")
+        await _shard()._call_llm_with_budget(sink, deadline=deadline, handler_name="voice_conscience")
 
     # 45 + 45 + (10 left, clamped) = 100; the fourth attempt never starts.
     assert used == [45.0, 45.0, 10.0]
@@ -218,15 +219,13 @@ def test_deadline_of_ignores_anything_that_is_not_a_deadline() -> None:
 # --- (e) end to end through a shard: still fail-closed, still check_ran=False -----
 
 
-def _humility_shard(sink: MagicMock) -> EpistemicHumilityConscience:
+def _voice_shard(sink: MagicMock) -> VoiceConscience:
     ts = MagicMock()
     ts.now.return_value = datetime.now(timezone.utc)
-    shard = EpistemicHumilityConscience(MagicMock(), ConscienceConfig(), sink=sink, time_service=ts)
+    shard = VoiceConscience(MagicMock(), ConscienceConfig(), sink=sink, time_service=ts)
     shard._create_trace_correlation = MagicMock(return_value=MagicMock())  # type: ignore[method-assign]
     shard._update_trace_correlation = MagicMock()  # type: ignore[method-assign]
-    shard._create_epistemic_humility_messages = MagicMock(return_value=([], "prompt"))  # type: ignore[method-assign]
     shard._resolve_language = MagicMock(return_value="en")  # type: ignore[method-assign]
-    shard._extract_user_message = MagicMock(return_value="Hello")  # type: ignore[method-assign]
     shard._get_image_context_info = MagicMock(return_value=None)  # type: ignore[method-assign]
     return shard
 
@@ -241,12 +240,10 @@ async def test_shard_on_an_exhausted_deadline_is_unavailable_not_a_verdict() -> 
     thought.source_task_id = "task_deadline"
     ctx = ConscienceCheckContext(thought=thought, deadline=Deadline(1.0, clock=clock))
 
-    action = MagicMock()
-    action.selected_action = "speak"
-    action.action_parameters = {"content": "Hello!"}
-    result = await _humility_shard(sink).check(action, ctx)
+    with kg.golden_environment(prior=False):
+        result = await _voice_shard(sink).check(kg.make_action(), ctx)
 
     assert sink.llm.call_llm_structured.await_count == 0
     assert result.passed is False
     assert getattr(result, "check_ran", None) is False
-    assert "DID NOT RUN" in (result.reason or "")
+    assert "DID NOT RUN" in (result.reason or "") and "TIMEOUT" in (result.reason or "")

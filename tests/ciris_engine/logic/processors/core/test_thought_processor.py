@@ -206,8 +206,6 @@ class TestThoughtProcessor:
             overridden=False,
             override_reason=None,
             epistemic_data=EpistemicData(
-                entropy_level=0.1,
-                coherence_level=0.9,
                 uncertainty_acknowledged=True,
                 reasoning_transparency=1.0,
             ),  # REQUIRED field
@@ -216,30 +214,24 @@ class TestThoughtProcessor:
         # Create mock conscience that returns epistemic data
         mock_conscience = Mock()
         mock_conscience_check_result = Mock()
-        mock_conscience_check_result.passed = True  # Required for EntropyCheckResult creation
+        mock_conscience_check_result.passed = True
         mock_conscience_check_result.reason = "Conscience check passed"  # Required string for message
-        mock_conscience_check_result.entropy_score = 0.1
-        mock_conscience_check_result.coherence_score = 0.9
         mock_conscience_check_result.uncertainty_acknowledged = True
         mock_conscience_check_result.reasoning_transparency = 1.0
         mock_conscience_check_result.override = None  # No override
         mock_conscience_check_result.thought_depth_triggered = False
         mock_conscience_check_result.updated_status_detected = False
-        # v1.8.0 conscience check fields - set to None to avoid Mock validation errors
-        mock_conscience_check_result.entropy_check = None
-        mock_conscience_check_result.coherence_check = None
-        mock_conscience_check_result.optimization_veto_check = None
-        mock_conscience_check_result.epistemic_humility_check = None
+        # The three shards' answers (FSD/CONSCIENCE_THREE_SHARDS.md) - None/[] to avoid Mock validation errors
+        mock_conscience_check_result.voice_check = None
+        mock_conscience_check_result.governance_record_check = None
+        mock_conscience_check_result.governance_rule_checks = []
+        mock_conscience_check_result.fidelity_check = None
+        mock_conscience_check_result.shard_outcomes = []
         mock_conscience_check_result.ethical_faculties_skipped = None
         mock_conscience_check_result.updated_status_content = None
         mock_conscience_check_result.thought_depth_current = None
         mock_conscience_check_result.thought_depth_max = None
         mock_conscience_check_result.CIRIS_OBSERVATION_UPDATED_STATUS = None  # Used by conscience_execution.py
-        # Conscience prompt fields - must be None or strings, not Mock objects
-        mock_conscience_check_result.entropy_prompt = None
-        mock_conscience_check_result.coherence_prompt = None
-        mock_conscience_check_result.optimization_veto_prompt = None
-        mock_conscience_check_result.epistemic_humility_prompt = None
         mock_conscience_check_result.replacement_action = None  # Prevents mock from being truthy
         mock_conscience.check = AsyncMock(return_value=mock_conscience_check_result)
 
@@ -421,7 +413,7 @@ class TestThoughtProcessor:
         # DMA output side: ASPDMA selected DEFER for this thought.
         assert result.original_action.selected_action == HandlerActionType.DEFER
         # Note: as of 2.7.9, DEFER is no longer outer-exempt from consciences —
-        # Coherence/EOV/EpistemicHumility evaluate the defer `reason` for
+        # the conscience shards evaluate the defer `reason` for
         # defensive-mimicry refusal framing. The mocked DEFER reason in this
         # test ("Waiting for user input") is short and may trigger a conscience
         # PONDER override, so result.final_action is allowed to differ from

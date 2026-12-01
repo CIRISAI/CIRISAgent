@@ -147,9 +147,11 @@ def assemble_shard_prompt(
     response_model: str,
     user_locale: str = "",
     rule: Optional[GovernedRule] = None,
+    request_text: Optional[str] = None,
     assembler: Optional[PromptAssembler] = None,
 ) -> ConsciencePrompt:
-    """Segments, layout, guard and manifest for one shard call. ``rule``: the one rule an IRIS-G rule call is about."""
+    """Segments, layout, guard and manifest for one shard call. ``rule``: the one rule an IRIS-G rule call is about.
+    ``request_text``: the request IRIS-G is not shown, passed to the assembler only to probe for its bytes."""
     from ciris_engine.logic.formatters.verified_sender import UNVERIFIED_SENDER, verified_sender_of
     from ciris_engine.logic.formatters.wa_approval import wa_authorization_of
     from ciris_engine.logic.infrastructure.handlers.action_record import action_record_for_task
@@ -282,6 +284,13 @@ def assemble_shard_prompt(
             user_items.extend(its)
     message("user", user_segments, user_items)
 
+    unshown_request = (
+        str(request_text)
+        if stage in (PromptStage.GOVRULE, PromptStage.GOVRECORD)
+        and request_text is not None
+        and request_text != UNKNOWN_USER_MESSAGE
+        else None
+    )
     thought_kind = (
         ManifestThoughtKind.GUIDANCE
         if authorization is not None
@@ -297,6 +306,9 @@ def assemble_shard_prompt(
             response_model=response_model,
             facts=facts,
             language=language,
+            # IRIS-G is shown no request; its text is still probed for, so request bytes laundered into the record
+            # or any other segment are caught.
+            unshown_request=unshown_request,
         ),
         layout=layout,
     )

@@ -210,6 +210,9 @@ class ConscienceExecutionPhase:
                     CIRIS_OBSERVATION_UPDATED_STATUS=updated_obs,  # NEW: Pass through the observation
                 ),
                 updated_status_detected=bypass_result.get("updated_status_detected"),
+                thought_depth_triggered=bypass_result.get("thought_depth_triggered"),
+                # The shards never ran on this action: say so rather than let an empty result read as a pass.
+                ethical_faculties_skipped=True,
             )
 
         # Exempt actions that shouldn't be overridden by NORMAL consciences.
@@ -241,6 +244,9 @@ class ConscienceExecutionPhase:
                 ),
                 # Propagate any detection flags from bypass checks
                 updated_status_detected=bypass_result.get("updated_status_detected"),
+                thought_depth_triggered=bypass_result.get("thought_depth_triggered"),
+                # The shards never ran on this action: say so rather than let an empty result read as a pass.
+                ethical_faculties_skipped=True,
             )
 
         final_action = action_result
@@ -1018,6 +1024,7 @@ class ConscienceExecutionPhase:
         override_reason: Optional[str] = None
         updated_status_detected: Optional[bool] = None
         updated_observation_content: Optional[str] = None
+        thought_depth_triggered: Optional[bool] = None
 
         for entry in self.conscience_registry.get_bypass_consciences():
             result = await self._check_single_bypass_conscience(entry, final_action, context)
@@ -1026,6 +1033,8 @@ class ConscienceExecutionPhase:
 
             if result.updated_status_detected is not None:
                 updated_status_detected = result.updated_status_detected
+            if result.thought_depth_triggered is not None:
+                thought_depth_triggered = result.thought_depth_triggered
 
             observation = self._extract_observation_content(result)
             if observation:
@@ -1053,4 +1062,5 @@ class ConscienceExecutionPhase:
             "override_reason": override_reason,
             "updated_status_detected": updated_status_detected,
             "updated_observation_content": updated_observation_content,
+            "thought_depth_triggered": thought_depth_triggered,
         }

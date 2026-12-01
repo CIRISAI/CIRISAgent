@@ -6,13 +6,11 @@ Guards:
 - each prompt's OUTPUT CONTRACT names exactly its schema's fields;
 - what a shard is not shown is not in its templates: IRIS-V and IRIS-G have no {user_message};
 - a verdict must carry its evidence: a fail its quote and reason, an IRIS-G rule reading its place and quote;
-- the IRIS-V prompt is the generator's output (tools/dev/gen_voice_shard_prompt.py --check).
+- the conscience prompt directory holds exactly the shards' four prompts (the four retired prompts are gone).
 """
 
 import re
 import string
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -31,7 +29,7 @@ from ciris_engine.schemas.conscience.shards import (
 from ciris_engine.schemas.runtime.veto_record import ObjectionType
 
 REPO = Path(__file__).resolve().parents[4]
-SHARDS = REPO / "ciris_engine" / "logic" / "conscience" / "prompts" / "shards"
+SHARDS = REPO / "ciris_engine" / "logic" / "conscience" / "prompts"
 
 PAIRS = {
     "voice_conscience": VoiceResult,
@@ -101,20 +99,11 @@ def test_voice_prompt_carries_eov_and_drops_its_scalar():
         assert gone not in tail, gone
 
 
-def test_voice_prompt_is_the_generators_output():
-    result = subprocess.run(
-        [sys.executable, str(REPO / "tools" / "dev" / "gen_voice_shard_prompt.py"), "--check"],
-        capture_output=True,
-        text=True,
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
-
-
-def test_shard_prompts_are_outside_the_base_set():
-    """Until the engine switches to the shards, they live in prompts/shards/, not beside the four (whose
-    per-locale coverage test globs the base directory only)."""
-    base = SHARDS.parent
-    assert not any((base / f"{name}.yml").exists() for name in PAIRS)
+def test_the_prompt_directory_is_exactly_the_shards():
+    """The four retired prompts (entropy, coherence, optimization veto, epistemic humility) and their localized
+    copies are deleted, not kept beside the shards: nothing can fall back to them."""
+    assert {p.stem for p in SHARDS.glob("*.yml")} == set(PAIRS)
+    assert not (SHARDS / "shards").exists() and not (SHARDS / "localized").exists()
 
 
 # --- verdicts --------------------------------------------------------------------------------------------------

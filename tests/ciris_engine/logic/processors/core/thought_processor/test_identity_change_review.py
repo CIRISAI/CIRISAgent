@@ -74,7 +74,7 @@ def _result(action: ActionSelectionDMAResult, final: Optional[ActionSelectionDMA
         original_action=action,
         final_action=final or action,
         epistemic_data=EpistemicData(
-            entropy_level=0.1, coherence_level=0.9, uncertainty_acknowledged=True, reasoning_transparency=1.0
+            uncertainty_acknowledged=True, reasoning_transparency=1.0
         ),
         **kw,
     )
@@ -91,7 +91,7 @@ def _ponder() -> ActionSelectionDMAResult:
 def _veto() -> VetoObjection:
     return VetoObjection(
         veto_id="veto-1",
-        conscience="optimization_veto",
+        conscience="voice",
         objection_type=ObjectionType.SUBSTANTIVE,
         reason="this narrows the agent's care to one group",
         action_fingerprint="sha256:x",
@@ -240,7 +240,7 @@ async def test_a_conscience_objection_writes_nothing_and_defers_back_with_the_re
     assert params.m1_justification == JUSTIFICATION
     assert params.context is not None
     assert params.context["conscience_objection_type"] == "substantive"
-    assert params.context["conscience"] == "optimization_veto"
+    assert params.context["conscience"] == "voice"
     change = IdentityChangeProposal.model_validate_json(str(params.context[IDENTITY_CHANGE_CONTEXT_KEY]))
     assert change.objection is not None
     assert change.objection.objection_type is ObjectionType.SUBSTANTIVE
@@ -313,8 +313,8 @@ def test_the_redeferral_context_round_trips_through_the_deferral_listing() -> No
 # ------------------------------------------------- a conscience that did not run (CIRISAgent#1396)
 
 NOT_RUN = (
-    "EntropyConscience DID NOT RUN — PROVIDER_LIMIT reaching the model (RuntimeError: All LLM services failed "
-    "for entropy_conscience. Last error: OpenRouter in-flight spending budget is full). "
+    "VoiceConscience DID NOT RUN — PROVIDER_LIMIT reaching the model (RuntimeError: All LLM services failed "
+    "for voice_conscience. Last error: OpenRouter in-flight spending budget is full). "
     "This is not a judgement about the action."
 )
 
@@ -335,7 +335,7 @@ def _no_wait(monkeypatch: pytest.MonkeyPatch) -> List[float]:
 async def test_an_approved_amendment_is_written_when_the_conscience_runs_on_the_rerun(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """xo-22: entropy did not run (in-flight budget), and the approval went straight back to the WA."""
+    """xo-22: a conscience shard did not run (in-flight budget), and the approval went straight back to the WA."""
     waits = _no_wait(monkeypatch)
     calls = {"n": 0}
 
@@ -379,7 +379,7 @@ async def test_an_amendment_no_conscience_could_judge_goes_back_typed_unavailabl
 @pytest.mark.asyncio
 async def test_a_prompt_the_context_guard_refused_is_not_rerun(monkeypatch: pytest.MonkeyPatch) -> None:
     waits = _no_wait(monkeypatch)
-    reason = "EntropyConscience DID NOT RUN — its prompt was refused by the context guard before any model call (x)."
+    reason = "VoiceConscience DID NOT RUN — its prompt was refused by the context guard before any model call (x)."
     out, reviewed, _ = await _select(
         monkeypatch,
         _memorize({"content": DRAFTED}),

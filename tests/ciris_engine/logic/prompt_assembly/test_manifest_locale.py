@@ -40,7 +40,7 @@ def segments(instr_locale):
 
 def build(instr_locale, language):
     call = AssemblyCall(response_model="Verdict", task_id="t", thought_id="th", facts=PolicyFacts(), language=language)
-    return PromptAssembler().build(PromptStage.COHERENCE, segments(instr_locale), QA, call=call)
+    return PromptAssembler().build(PromptStage.VOICE, segments(instr_locale), QA, call=call)
 
 
 def test_manifest_records_the_call_language_and_each_segments_locale():
@@ -97,13 +97,16 @@ def test_dma_loader_reports_english_when_the_locale_has_no_file(tmp_path):
     assert loader.load_prompt_template("csdma_common_sense").served_language == "en"
 
 
-def test_conscience_locales_mark_the_polyglot_veto_as_mul():
+def test_conscience_locales_mark_the_polyglot_voice_shard_as_mul():
+    """IRIS-V carries CIRIS-EOV's polyglot prompt (FSD/CONSCIENCE_THREE_SHARDS.md §2.1): its system prompt is "mul" in
+    every locale. The other shards' system prompts report the locale actually served."""
     loader = ConsciencePromptLoader(language="am")
-    system, _, user = loader.prompt_locales("optimization_veto_conscience")
+    system, _, user = loader.prompt_locales("voice_conscience")
     assert system == "mul"
     assert user in ("am", "en")
-    system, _, _ = loader.prompt_locales("coherence_conscience")
-    assert system == loader.load_prompts("coherence_conscience").served_language
+    for name in ("governance_rule_conscience", "governance_record_conscience", "fidelity_conscience"):
+        system, _, _ = loader.prompt_locales(name)
+        assert system == loader.load_prompts(name).served_language and system != "mul"
 
 
 # ------------------------------------------------------------------------------------------------ review of #1368
@@ -135,7 +138,7 @@ def test_a_locale_copy_without_the_pipeline_position_serves_it_in_english(tmp_pa
     assert DMAPromptLoader(language="am").pipeline_position_served("csdma_common_sense")[1] == "am"
     # Recorded as declared English in an Amharic call: listed as a fallback.
     _, manifest = PromptAssembler().build(
-        PromptStage.COHERENCE,
+        PromptStage.VOICE,
         [
             seg("instr", SegmentKind.STAGE_INSTRUCTION, "ትዕዛዝ", locale="am"),
             seg("accord", SegmentKind.ACCORD, "ACCORD"),
@@ -184,14 +187,14 @@ def test_conscience_research_overrides_clear_the_locale_and_the_polyglot_mark(mo
     from ciris_engine.logic.utils import research_overrides
 
     fake = SimpleNamespace(
-        overrides=SimpleNamespace(conscience_prompt={"optimization_veto_conscience.system_prompt": "X"})
+        overrides=SimpleNamespace(conscience_prompt={"voice_conscience.system_prompt": "X"})
     )
     monkeypatch.setattr(research_overrides, "get_active_overrides", lambda: fake)
     loader = ConsciencePromptLoader(language="en")
-    prompts = loader.load_prompts("optimization_veto_conscience")
+    prompts = loader.load_prompts("voice_conscience")
     assert prompts.system_prompt == "X"
     assert prompts.served_language is None and prompts.polyglot_system_prompt is False
-    system, _, user = loader.prompt_locales("optimization_veto_conscience")
+    system, _, user = loader.prompt_locales("voice_conscience")
     assert system is None and user is None  # unknown, never "mul" or the requested language
 
 

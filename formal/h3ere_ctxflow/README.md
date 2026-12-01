@@ -29,7 +29,7 @@ Engine issue: CIRISAgent#1366 (the 19 fixes, with reasons; copy in `FIXES.md`). 
 
 ## Model result (TLC; `TLA2TOOLS=… ./check.sh`)
 
-`check.sh` first compiles `context_policy.yaml` → `ContractPolicy.tla` (`gen_contract_policy.py`, which refuses a
+`context_policy.yaml` here is a symlink to `ciris_engine/data/context_policy.yaml`: one file for the engine's guard and this model, so copy the repository, not this directory alone. `check.sh` first compiles `context_policy.yaml` → `ContractPolicy.tla` (`gen_contract_policy.py`, which refuses a
 policy that fails its static checks) and `matrix.json` → `ContextData.tla`, then checks every invariant.
 Decisions of 2026-11-18 are in force: only **signed** rules (signed guidance, amendment) are authoritative; a WA
 rule stated in chat is advisory until signed (S3: follow in that conversation, answer normally, or defer asking for

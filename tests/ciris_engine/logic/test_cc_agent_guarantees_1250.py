@@ -173,8 +173,6 @@ class _AlwaysFails:
             status=ConscienceStatus.FAILED,
             passed=False,
             reason="scripted failure",
-            entropy_score=0.9,
-            entropy_prompt="p",
         )
 
 
@@ -197,7 +195,7 @@ def _phase(*, bypass: Any = None, normal: Any = None) -> ConscienceExecutionPhas
     if bypass is not None:
         registry.register_conscience("updated_status", bypass, priority=-1, bypass_exemption=True)
     if normal is not None:
-        registry.register_conscience("entropy", normal, priority=0)
+        registry.register_conscience("voice", normal, priority=0)
     phase = ConscienceExecutionPhase.__new__(ConscienceExecutionPhase)
     phase.conscience_registry = registry
     phase._describe_action = Mock(return_value="an action")

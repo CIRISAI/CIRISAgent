@@ -147,7 +147,7 @@ TOKEN_WHITELIST = {
     "SPEAK", "PONDER", "DEFER", "TOOL", "REJECT", "OBSERVE",
     "MEMORIZE", "RECALL", "FORGET", "TASK_COMPLETE",
     # IRIS shard identifiers
-    "IRIS-E", "IRIS-C", "IRIS-O", "IRIS-H", "IRIS-EH", "IRIS-EOV",
+    "IRIS-V", "IRIS-G", "IRIS-F",
     # DMA / engine identifiers
     "ASPDMA", "TSASPDMA", "DSASPDMA", "PDMA", "CSDMA", "DSDMA", "IDMA",
     "CIRIS", "ACCORD", "CONSCIENCE",
@@ -266,7 +266,7 @@ STOPWORD_DENSITY_MAX = 0.35
 # varying per locale). The other tests in this module (canonical verbs,
 # identifier tokens, label-placeholder, [EN] residuals) still run.
 POLYGLOT_PROMPT_FILENAMES: frozenset[str] = frozenset({
-    "optimization_veto_conscience.yml",  # v2.0+
+    "voice_conscience.yml",  # IRIS-V: CIRIS-EOV's polyglot encoding carried forward
 })
 
 
@@ -286,7 +286,7 @@ ACTION_VERB_TOKENS = (
     "MEMORIZE", "RECALL", "FORGET", "TASK_COMPLETE",
 )
 SOFT_IDENTITY_TOKENS = (
-    "IRIS-E", "IRIS-C", "IRIS-O", "IRIS-H",
+    "IRIS-V", "IRIS-G", "IRIS-F",
     "PDMA", "CSDMA", "DSDMA", "IDMA", "ASPDMA", "TSASPDMA", "DSASPDMA",
     "CIRIS",
 )
@@ -421,12 +421,17 @@ def register_locale_tests(globals_dict: Dict[str, Any], locale: str) -> None:
 
     def test_localized_dirs_exist() -> None:
         assert DMA_DIR.is_dir(), f"missing DMA {locale} locale dir: {DMA_DIR}"
-        assert CONS_DIR.is_dir(), f"missing conscience {locale} locale dir: {CONS_DIR}"
         assert LOC_JSON.is_file(), f"missing localization JSON: {LOC_JSON}"
 
     def test_at_least_one_dma_and_conscience_file_present() -> None:
+        """The DMAs ship locale copies. The conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md) ship none yet: IRIS-V
+        is one polyglot prompt and IRIS-G engine English, so a locale copy of either would shadow the one file every
+        locale must read; only IRIS-F is localizable (through the i18n lane)."""
+        from ciris_engine.logic.conscience.prompt_loader import UNIVERSAL_CONSCIENCE_PROMPTS
+
         assert len(DMA_FILES) >= 6, f"expected ≥6 DMA YAMLs in {DMA_DIR}, found {len(DMA_FILES)}"
-        assert len(CONS_FILES) >= 1, f"expected ≥1 conscience YAML, found {len(CONS_FILES)}"
+        shadowing = [p.name for p in CONS_FILES if p.stem in UNIVERSAL_CONSCIENCE_PROMPTS]
+        assert not shadowing, f"locale copies of universal conscience prompts in {CONS_DIR}: {shadowing}"
 
     if ALL_FILES:
         @pytest.mark.parametrize("fp", ALL_FILES, ids=lambda p: f"{p.parent.parent.name}/{p.name}")
@@ -609,7 +614,7 @@ def register_locale_tests(globals_dict: Dict[str, Any], locale: str) -> None:
 
         @pytest.mark.parametrize("fp", ALL_FILES, ids=lambda p: f"{p.parent.parent.name}/{p.name}")
         def test_canonical_identifier_tokens_mostly_preserved(fp: Path) -> None:
-            """Engine identifiers (IRIS-E/C/O/H, PDMA/CSDMA/DSDMA/IDMA/ASPDMA/
+            """Engine identifiers (IRIS-V/G/F, PDMA/CSDMA/DSDMA/IDMA/ASPDMA/
             TSASPDMA, CIRIS) appear mostly in prose context. They aren't
             wire-protocol critical, but losing more than one occurrence per
             file means the agent over-translated and the LLM may forget the

@@ -232,58 +232,36 @@ async def test_message_language_reaches_every_dma(stage: str) -> None:
         assert _ethiopic(user) > 0, f"{stage}: user prompt rendered without the am template"
 
 
-CONSCIENCES = {
-    "entropy": ("EntropyConscience", PromptStage.ENTROPY, "entropy_conscience", "text"),
-    "coherence": ("CoherenceConscience", PromptStage.COHERENCE, "coherence_conscience", "text"),
-    "optimization_veto": (
-        "OptimizationVetoConscience",
-        PromptStage.OPTVETO,
-        "optimization_veto_conscience",
-        "action_description",
-    ),
-    "epistemic_humility": (
-        "EpistemicHumilityConscience",
-        PromptStage.EPISTEMIC,
-        "epistemic_humility_conscience",
-        "action_description",
-    ),
-}
+#: The three conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md): name in conscience_golden.shard_classes().
+CONSCIENCES = ("voice", "governance", "fidelity")
 
 
-@pytest.mark.parametrize("name", sorted(CONSCIENCES))
-def test_message_language_reaches_every_conscience(name: str) -> None:
-    from ciris_engine.logic.conscience import core
-    from ciris_engine.logic.conscience.core import ConscienceConfig
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", CONSCIENCES)
+async def test_message_language_reaches_every_conscience(name: str) -> None:
+    """Every shard resolves the thought's language with the DMAs' one resolver, and renders every call for it.
 
-    cls_name, stage, conscience_type, draft_slot = CONSCIENCES[name]
+    The shards' prompts are not localized yet (IRIS-V is one polyglot prompt, IRIS-G engine English, IRIS-F waits on
+    the i18n lane), so the check is the resolved language each call was assembled for, plus IRIS-V's locale slot,
+    not Ethiopic template text.
+    """
+    from tests.ciris_engine.logic.conscience import conscience_golden as kg
+
+    calls: List[Dict[str, Any]] = []
     with deterministic_prompt_environment():
         task, item = _thought_from_message("am")
-        conscience = getattr(core, cls_name)(
-            service_registry=Mock(), config=ConscienceConfig(), time_service=Mock(), sink=None
-        )
+        shard = kg.make_shard(kg.shard_classes()[name], calls, None)
+        del shard._resolve_language  # the real resolver, not the golden harness's English pin
         context = ConscienceCheckContext(thought=item, task=task, system_snapshot=_snapshot())
-        language = conscience._resolve_language(context)
-        assert language == "am"
-        # As OptimizationVetoConscience.check passes it (its one universal prompt carries the locale as a slot).
-        plain_slots = {"user_locale": language} if name == "optimization_veto" else None
-        prompt = conscience._assemble(
-            stage,
-            context,
-            conscience_type=conscience_type,
-            draft_slot=draft_slot,
-            draft_text="The weather today is mild.",
-            image_context=None,
-            response_model=EthicalDMAResult,
-            user_message="What should I know about the weather today?",
-            plain_slots=plain_slots,
-        )
-    if name == "optimization_veto":
-        # One universal polyglot prompt by design (no localized copies); the thought's locale rides its slot.
-        user = "\n".join(str(m.content) for m in prompt.messages if m.role == "user")
+        assert shard._resolve_language(context) == "am"
+        await shard.check(kg.make_action(), context)
+    assert calls, f"{name}: no model call"
+    for call in calls:
+        assert call["manifest"] is not None and call["manifest"].language == "am", (name, call["handler"])
+    if name == "voice":
+        (call,) = calls
+        user = "\n".join(str(m.content) for m in call["messages"] if m.role == "user")
         assert "User's preferred locale: am" in user
-        return
-    system = "\n".join(str(m.content) for m in prompt.messages if m.role == "system")
-    assert _ethiopic(system) > _AM_SYSTEM_FLOOR, f"{name}: conscience rendered without the am template"
 
 
 def test_profile_en_and_message_am_resolve_am() -> None:

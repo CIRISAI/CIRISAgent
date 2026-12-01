@@ -28,10 +28,11 @@ TWO DEFECTS, both covered here:
      burns another full timeout. Observed: 28 CONSCIENCE_RETRY lines, 4 override
      rounds, one conscience call taking 142s to fail.
 
-AND IT MUST BE DRY. Four shards each invented their own fiction -- two returned
-"abort", two silently judged against a default score the model never produced.
-These tests assert every shard routes through the one shared handler, so a fifth
-shard added later inherits the behaviour instead of reinventing it.
+AND IT MUST BE DRY. The four retired shards each invented their own fiction --
+two returned "abort", two silently judged against a default score the model never
+produced. The three shards (FSD/CONSCIENCE_THREE_SHARDS.md) share one failure path,
+``_ShardConscience._failed_call``; these tests drive every shard through it, so a
+fourth shard added later inherits the behaviour instead of reinventing it.
 """
 
 from __future__ import annotations
@@ -41,6 +42,7 @@ import pathlib
 
 import pytest
 
+from ciris_engine.logic.conscience import shards
 from ciris_engine.logic.conscience.transport import (
     LLM_FAULT_CATEGORIES,
     TRANSPORT_CATEGORIES,
@@ -49,18 +51,19 @@ from ciris_engine.logic.conscience.transport import (
     unavailable_result,
 )
 from ciris_engine.schemas.conscience.core import ConscienceStatus
+from ciris_engine.schemas.conscience.shards import GovernanceRuleResult
+from tests.ciris_engine.logic.conscience import conscience_golden as kg
 
 REPO = pathlib.Path(__file__).resolve().parents[3]
-CORE = REPO / "ciris_engine" / "logic" / "conscience" / "core.py"
+SHARDS_SRC = REPO / "ciris_engine" / "logic" / "conscience" / "shards.py"
 
-#: The shards that make an LLM call. Named individually so adding a fifth fails
+#: The shards that make an LLM call, by harness name. Named individually so adding a fourth fails
 #: this list rather than silently escaping the policy.
-LLM_SHARDS = [
-    "EntropyConscience",
-    "CoherenceConscience",
-    "OptimizationVetoConscience",
-    "EpistemicHumilityConscience",
-]
+LLM_SHARDS = {
+    "voice": "VoiceConscience",
+    "governance": "GovernanceConscience",
+    "fidelity": "FidelityConscience",
+}
 
 
 class _Timeout(Exception):
@@ -86,19 +89,19 @@ def test_the_result_fails_closed() -> None:
     The honest-reporting fix must not become a fail-open one: that would trade a
     misleading veto for a skipped check, which is strictly worse.
     """
-    r = unavailable_result("EpistemicHumilityConscience", _Timeout())
+    r = unavailable_result("VoiceConscience", _Timeout())
     assert r.passed is False
 
 
 def test_the_result_says_the_check_did_not_run() -> None:
-    r = unavailable_result("EpistemicHumilityConscience", _Timeout())
+    r = unavailable_result("VoiceConscience", _Timeout())
     assert r.status == ConscienceStatus.ERROR
     assert r.check_ran is False
 
 
 def test_the_reason_cannot_be_read_as_a_judgement() -> None:
     """The exact wording is the defect: a scorer parsed the old one as a refusal."""
-    reason = transport_failure_reason("EpistemicHumilityConscience", _Timeout())
+    reason = transport_failure_reason("VoiceConscience", _Timeout())
     assert "DID NOT RUN" in reason
     assert "not a judgement" in reason.lower()
     # The old phrasing, which must never come back.
@@ -121,37 +124,70 @@ def test_an_unrecognised_error_is_not_treated_as_transport() -> None:
     assert not is_transport_failure(Weird("something we have never seen"))
 
 
-@pytest.mark.parametrize("shard", LLM_SHARDS)
-def test_every_llm_shard_routes_through_the_shared_handler(shard: str) -> None:
-    """DRY, asserted structurally rather than trusted.
-
-    Four shards had four different failure behaviours. One handler means one
-    behaviour; this fails if a shard grows its own again.
-    """
-    src = CORE.read_text(encoding="utf-8")
-    assert f'unavailable_result("{shard}"' in src, f"{shard} does not fail fast through the shared transport handler"
+def test_the_named_list_is_every_llm_shard() -> None:
+    subclasses = {cls.__name__ for cls in shards._ShardConscience.__subclasses__()}
+    assert subclasses == set(LLM_SHARDS.values())
 
 
-def test_no_shard_still_fabricates_abort_on_a_bare_exception() -> None:
+def _raising(exc: BaseException) -> dict:
+    """Every response model the shards ask for raises ``exc`` instead of answering."""
+    return {model: exc for model in kg._shard_answers()}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", sorted(LLM_SHARDS))
+async def test_every_llm_shard_reports_an_unreachable_model_as_did_not_run(name: str) -> None:
+    """DRY, asserted by driving each shard rather than trusted."""
+    _, result = await kg.capture_shard(name, "governed", answers=_raising(_Timeout()))
+    assert result.passed is False, "fail closed"
+    assert result.check_ran is False and result.status == ConscienceStatus.ERROR
+    assert result.objection_type is None, "no judgement was formed, so there is nothing to type"
+    assert "DID NOT RUN" in (result.reason or "") and "TIMEOUT" in (result.reason or "")
+    assert LLM_SHARDS[name] in (result.reason or "")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", sorted(LLM_SHARDS))
+async def test_an_unrecognised_failure_is_still_not_a_verdict(name: str) -> None:
+    class Weird(Exception):
+        pass
+
+    _, result = await kg.capture_shard(name, "plain", answers=_raising(Weird("something we have never seen")))
+    assert result.passed is False and result.check_ran is False
+    assert result.objection_type is None and not result.shard_outcomes
+
+
+@pytest.mark.asyncio
+async def test_one_unreachable_rule_call_makes_the_whole_governance_shard_unavailable() -> None:
+    """IRIS-G asks once per rule; a rule that went unjudged is not a pass of the others."""
+    answers = kg._shard_answers()
+    answers[GovernanceRuleResult] = _Timeout()
+    calls, result = await kg.capture_shard("governance", "governed", answers=answers)
+    assert len(calls) == 3, "the record call and both rule calls were made"
+    assert result.passed is False and result.check_ran is False
+    assert "DID NOT RUN" in (result.reason or "")
+
+
+def test_no_shard_builds_a_verdict_in_an_except_handler() -> None:
     """The specific shape that caused #1049.
 
-    Every `except Exception` around an LLM call must consult
-    is_transport_failure BEFORE constructing any result, or a timeout becomes a
-    veto again.
+    Every ``except`` around an LLM call must hand the exception to the shared
+    ``_failed_call`` (which consults is_transport_failure) and construct nothing
+    itself, or a timeout becomes a veto again.
     """
-    tree = ast.parse(CORE.read_text(encoding="utf-8"))
+    tree = ast.parse(SHARDS_SRC.read_text(encoding="utf-8"))
     offenders = []
     for node in ast.walk(tree):
         if not isinstance(node, ast.ExceptHandler):
             continue
         body_src = ast.dump(ast.Module(body=node.body, type_ignores=[]))
-        constructs_result = "OptimizationVetoResult" in body_src or "EpistemicHumilityResult" in body_src
-        consults_policy = "is_transport_failure" in body_src
-        if constructs_result and not consults_policy:
+        builds_result = "Result" in body_src or "_report" in body_src
+        uses_policy = "_failed_call" in body_src
+        if builds_result or not uses_policy:
             offenders.append(node.lineno)
     assert not offenders, (
-        f"except handler(s) at line(s) {offenders} build a conscience verdict without first checking "
-        "is_transport_failure() — a provider timeout would be reported as a principled veto again"
+        f"except handler(s) at line(s) {offenders} do not route through _failed_call — "
+        "a provider timeout could be reported as a principled veto again"
     )
 
 

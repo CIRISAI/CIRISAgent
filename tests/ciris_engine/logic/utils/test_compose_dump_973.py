@@ -90,14 +90,14 @@ def test_dump_covers_every_step_with_expected_blocks(en_dump: Dump) -> None:
         "aspdma_bounce_advisory",
         # #986: the four conscience faculties, without and with image context
         # (a different overridable user template renders for each).
-        "entropy_conscience",
-        "coherence_conscience",
-        "optimization_veto_conscience",
-        "epistemic_humility_conscience",
-        "entropy_conscience_image",
-        "coherence_conscience_image",
-        "optimization_veto_conscience_image",
-        "epistemic_humility_conscience_image",
+        "voice_conscience",
+        "governance_rule_conscience",
+        "governance_record_conscience",
+        "fidelity_conscience",
+        "voice_conscience_image",
+        "governance_rule_conscience_image",
+        "governance_record_conscience_image",
+        "fidelity_conscience_image",
     ]
     by_step: dict[str, List[str]] = {}
     for row in rows:
@@ -280,24 +280,29 @@ def test_dump_covers_every_step_with_expected_blocks(en_dump: Dump) -> None:
         "tsaspdma.tool_correction_section.slots",
         "user.tail",
     ]
-    # A conscience composes exactly three messages: the accord, its localized
-    # system calibration (one YAML scalar — no field boundary to split on), and
-    # the rendered user template, which splits into authored frame + payload.
+    # The three conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md), one call each (IRIS-G twice: one rule, the
+    # record). Each composes its system calibration (one YAML scalar), its engine-built user blocks (the withheld
+    # stub, the governance block, the record, the sender: ``user.head``), and the rendered user template, which
+    # splits into authored frame + payload. Only IRIS-V is shown the ethics text, and with it the identity block
+    # (the amendments included) as a third system message.
     for faculty in (
-        "entropy_conscience",
-        "coherence_conscience",
-        "optimization_veto_conscience",
-        "epistemic_humility_conscience",
+        "voice_conscience",
+        "governance_rule_conscience",
+        "governance_record_conscience",
+        "fidelity_conscience",
     ):
+        head = ["accord", f"{faculty}.system_prompt", "system"] if faculty == "voice_conscience" else [
+            f"{faculty}.system_prompt"
+        ]
         assert by_step[faculty] == [
-            "accord",
-            f"{faculty}.system_prompt",
+            *head,
+            "user.head",
             f"{faculty}.user_prompt_template",
             f"{faculty}.user_prompt_template.slots",
         ], faculty
         assert by_step[f"{faculty}_image"] == [
-            "accord",
-            f"{faculty}.system_prompt",
+            *head,
+            "user.head",
             f"{faculty}.user_prompt_with_image_template",
             f"{faculty}.user_prompt_with_image_template.slots",
         ], faculty
@@ -330,7 +335,10 @@ def test_routed_blocks_carry_real_sources_and_classes(en_dump: Dump) -> None:
     assert by_id["aspdma.accord"].source == "corpus:accord.localized"
     # #995 P0-1 routed the conscience accord; #997 patches the module-top name
     # the faculties bind, so the largest block in the dump reports its real key.
-    assert by_id["entropy_conscience.accord"].source == "corpus:accord.polyglot_full"
+    assert by_id["voice_conscience.accord"].source == "corpus:accord.polyglot_full"
+    # IRIS-G and IRIS-F are withheld the ethics text (FSD/CONSCIENCE_THREE_SHARDS.md): no accord block at all.
+    for shard in ("governance_rule_conscience", "governance_record_conscience", "fidelity_conscience"):
+        assert f"{shard}.accord" not in by_id
     # A field row names the field, carries the composer's own source, and points
     # back at the message it was split out of.
     header = by_id["idma.idma.system_guidance_header"]
@@ -525,9 +533,11 @@ blocks:
   pdma_ethical.system_guidance_header_tail: {disposition: hold, confound_accepted: [axiotic]}
   action_selection_pdma.closing_reminder: {disposition: hold, confound_accepted: [axiotic]}
   action_selection_pdma.context_integration.slots: {disposition: hold, confound_accepted: [axiotic]}
-  coherence_conscience.system_prompt: {disposition: hold, confound_accepted: [axiotic]}
-  epistemic_humility_conscience.system_prompt: {disposition: hold, confound_accepted: [axiotic]}
-  optimization_veto_conscience.system_prompt: {disposition: hold, confound_accepted: [axiotic]}
+  voice_conscience.system_prompt: {disposition: hold, confound_accepted: [axiotic]}
+  governance_rule_conscience.system_prompt: {disposition: hold}
+  governance_record_conscience.system_prompt: {disposition: hold}
+  fidelity_conscience.system_prompt: {disposition: hold}
+  system: {disposition: hold}
 pins:
   residue_digest: "live"
 """,
@@ -564,9 +574,7 @@ blocks:
   pdma_ethical.system_guidance_header_tail: {disposition: hold, confound_accepted: [axiotic]}
   action_selection_pdma.closing_reminder: {disposition: hold, confound_accepted: [axiotic]}
   action_selection_pdma.context_integration.slots: {disposition: hold, confound_accepted: [axiotic]}
-  coherence_conscience.system_prompt: {disposition: hold, confound_accepted: [axiotic]}
-  epistemic_humility_conscience.system_prompt: {disposition: hold, confound_accepted: [axiotic]}
-  optimization_veto_conscience.system_prompt: {disposition: hold, confound_accepted: [axiotic]}
+  voice_conscience.system_prompt: {disposition: hold, confound_accepted: [axiotic]}
 pins:
   residue_digest: "live"
 """,

@@ -42,7 +42,7 @@ IDENTITY = {
 }
 
 
-def _render(layout_items, segments, language="en", stage=PromptStage.COHERENCE, facts=None) -> str:
+def _render(layout_items, segments, language="en", stage=PromptStage.FIDELITY, facts=None) -> str:
     messages, _ = PromptAssembler().build(
         stage,
         list(segments) + [segment("instr", SegmentKind.STAGE_INSTRUCTION, "x")],

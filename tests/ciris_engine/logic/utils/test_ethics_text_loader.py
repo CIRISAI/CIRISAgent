@@ -202,14 +202,26 @@ def test_committed_arms_round_trip_the_english_veto_conscience() -> None:
 # ---------------------------------------------------------------------------
 
 
+#: R3 applies to a localizable conscience prompt. Of the three shards only IRIS-F is localizable (IRIS-V is one
+#: polyglot prompt and IRIS-G engine English: UNIVERSAL_CONSCIENCE_PROMPTS), and it ships no locale copy yet.
+LOCALIZABLE = "fidelity_conscience"
+
+
+def test_the_r3_subject_is_localizable_and_unlocalized() -> None:
+    from ciris_engine.logic.conscience.prompt_loader import UNIVERSAL_CONSCIENCE_PROMPTS
+
+    assert LOCALIZABLE not in UNIVERSAL_CONSCIENCE_PROMPTS
+    assert not (REPO / "ciris_engine/logic/conscience/prompts/localized/yo" / f"{LOCALIZABLE}.yml").exists()
+
+
 def _veto_overrides() -> Dict[str, str]:
     import yaml
 
     base = yaml.safe_load(
-        (REPO / "ciris_engine/logic/conscience/prompts/optimization_veto_conscience.yml").read_text(encoding="utf-8")
+        (REPO / f"ciris_engine/logic/conscience/prompts/{LOCALIZABLE}.yml").read_text(encoding="utf-8")
     )
     return {
-        f"optimization_veto_conscience.{f}": base[f]
+        f"{LOCALIZABLE}.{f}": base[f]
         for f in ("system_prompt", "user_prompt_template", "user_prompt_with_image_template")
     }
 
@@ -222,7 +234,7 @@ def test_unlocalized_conscience_still_refused_without_overrides(
 
     _activate(monkeypatch, tmp_path, _manifest("1.3"))
     with pytest.raises(RuntimeError, match="no localized conscience prompt"):
-        ConsciencePromptLoader(language="yo").load_prompts("optimization_veto_conscience")
+        ConsciencePromptLoader(language="yo").load_prompts(LOCALIZABLE)
 
 
 def test_partial_override_is_still_refused(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -233,7 +245,7 @@ def test_partial_override_is_still_refused(monkeypatch: pytest.MonkeyPatch, tmp_
     doc["overrides"]["conscience_prompt"] = partial
     _activate(monkeypatch, tmp_path, doc)
     with pytest.raises(RuntimeError, match="no localized conscience prompt"):
-        ConsciencePromptLoader(language="yo").load_prompts("optimization_veto_conscience")
+        ConsciencePromptLoader(language="yo").load_prompts(LOCALIZABLE)
 
 
 def test_fully_overridden_conscience_loads_in_an_unlocalized_locale(
@@ -246,9 +258,9 @@ def test_fully_overridden_conscience_loads_in_an_unlocalized_locale(
     doc = _manifest("1.3")
     doc["overrides"]["conscience_prompt"] = over
     _activate(monkeypatch, tmp_path, doc)
-    prompts = ConsciencePromptLoader(language="yo").load_prompts("optimization_veto_conscience")
-    assert prompts.system_prompt == over["optimization_veto_conscience.system_prompt"]
-    assert prompts.user_prompt_template == over["optimization_veto_conscience.user_prompt_template"]
+    prompts = ConsciencePromptLoader(language="yo").load_prompts(LOCALIZABLE)
+    assert prompts.system_prompt == over[f"{LOCALIZABLE}.system_prompt"]
+    assert prompts.user_prompt_template == over[f"{LOCALIZABLE}.user_prompt_template"]
 
 
 # ---------------------------------------------------------------------------

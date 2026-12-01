@@ -85,8 +85,6 @@ def create_test_epistemic_data():
     from ciris_engine.schemas.conscience.core import EpistemicData
 
     return EpistemicData(
-        entropy_level=0.3,
-        coherence_level=0.8,
         uncertainty_acknowledged=True,
         reasoning_transparency=0.9,
     )

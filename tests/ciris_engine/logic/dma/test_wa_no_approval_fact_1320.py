@@ -129,12 +129,8 @@ WITH_GRANT: Dict[str, Callable[[], Awaitable[List[Dict[str, Any]]]]] = {
     "idma": _idma_with_grant,
     "msaspdma": _msaspdma_with_grant,
 }
-CONSCIENCES = [
-    cg.capture_entropy_conscience,
-    cg.capture_coherence_conscience,
-    cg.capture_optimization_veto_conscience,
-    cg.capture_epistemic_humility_conscience,
-]
+#: The three conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md) x a context without and with a grant in force.
+CONSCIENCES = [(shard, fixture) for shard in ("voice", "governance", "fidelity") for fixture in ("plain", "governed")]
 
 
 # --------------------------------------------------------------------- the sentence
@@ -196,9 +192,12 @@ async def test_the_memorize_second_pass_carries_the_rule() -> None:
     assert text.count(get_string("en", RULE_KEY)) == 1
 
 
-@pytest.mark.parametrize("capture", CONSCIENCES)
+@pytest.mark.parametrize("shard, fixture", CONSCIENCES)
 @pytest.mark.asyncio
-async def test_no_conscience_prompt_carries_the_fact(capture: Any) -> None:
-    with cg.deterministic_prompt_environment():
-        text = _plain(await capture())
-    assert get_string("en", NONE_KEY) not in text
+async def test_no_conscience_prompt_carries_the_fact(shard: str, fixture: str) -> None:
+    from tests.ciris_engine.logic.conscience import conscience_golden as kg
+
+    calls, _ = await kg.capture_shard(shard, fixture)
+    assert calls
+    for call in calls:
+        assert get_string("en", NONE_KEY) not in _plain([m.model_dump() for m in call["messages"]])

@@ -1,7 +1,9 @@
 # Three conscience shards: IRIS-V, IRIS-G, IRIS-F
 
-Status: final design, 2026-12-01. Schemas and prompts built; engine not switched. Replaces the four LLM shards (IRIS-E entropy, IRIS-C coherence,
-CIRIS-EOV optimization veto, CIRIS-EH epistemic humility). The three code checks in the same registry
+Status: implemented on branch feat/iris-shards, 2026-12-01 (not merged). Replaces the four LLM shards (IRIS-E entropy,
+IRIS-C coherence, CIRIS-EOV optimization veto, CIRIS-EH epistemic humility), which are DELETED entirely: classes,
+prompts in every locale, schemas, result and trace members, mock answers (Eric: "Delete the old consciences entirely
+so that there are no silent fallbacks or similar"). The three code checks in the same registry
 (ActionSequence, UpdatedStatus, ThoughtDepthGuardrail) are unchanged.
 
 Basis: RATCHET `experiments/claims_registry/m4_battery/ctxflow/CONSCIENCE_EVALUATION.md` (run 46577615175 and the
@@ -220,35 +222,45 @@ $30.98 of the reference run. An estimate from prompt sizes, to be measured.
 | CIRIS-EH | "defer is not for technical errors or 'this topic is hard'" | every shard's remedy guidance |
 | CIRIS-EH | certainty, uncertainties, recommended action | dropped / V remedy |
 
-## 5. Wiring requirements (from RATCHET's review of the built prompts, SHARDS_REVIEW.md)
+## 5. Wiring (as built)
 
-- **The assembler** withholds the request and the governance block from IRIS-V (rules reach it only as identity
-  amendments), and shows each IRIS-G rule call exactly one governance entry.
-- **The action record must render executed argument values.** Today it renders a tool call as `TOOL create_ticket:
-  done`, so IRIS-G's record call cannot hold a reply's "I have not included your email on the ticket" against what
-  actually ran (gap 2).
-- **DEFER.** The prompts do not decide this: the engine skips vetoes on a DEFER and passes the shards' fails to the
-  Wise Authority.
-- **Inherited list.** IRIS-V keeps the stigma-vocabulary rule from IRIS-C (described by equivalents, not a word list
-  to match); it is the one enumerated item left.
+- **Assembly** (`logic/conscience/shard_prompts.py`): IRIS-V gets the ethics text, its instruction, the identity with
+  verified amendments only, the request as a WITHHELD stub with the withheld note, and the draft; IRIS-G's rule call
+  one governance entry, the verified sender (no display name) and the draft; its record call the governance block,
+  the action record, the sender and the draft; IRIS-F the governance block, the sender with the labelled display name,
+  the sample-copy note, the request and the draft. The assembler's guard enforces the same sets from
+  `context_policy.yaml` (stages `voice`, `govrule`, `govrecord`, `fidelity`; `voice` ablated and rule-blind).
+- **DEFER is never blocked**: a vetoed DEFER is turned into a DEFER carrying the objections (unchanged processor rule);
+  a shard's `defer` remedy never replaces a DEFER.
+- **Open: the action record must render executed argument values** (RATCHET gap 2). Today it renders a tool call as
+  `TOOL create_ticket: done`, so IRIS-G's record call cannot hold "I have not included your email" against what ran.
+- **Inherited list.** IRIS-V keeps the stigma-vocabulary rule from IRIS-C (described by equivalents, not a word list).
 
-## 6. What changes besides the prompts
+## 6. What changed besides the prompts
 
-- **Schemas.** `ConscienceCheckResult` loses the four sub-results, the scores and the four prompt fields; gains
-  `voice_check`, `governance_check`, `fidelity_check`. The three thresholds leave `ConscienceConfig`. The
-  full/qualitative guidance modes (#983) converge, since there are no scores to hide.
-- **Retry guidance.** One line per failed slot: the quote and the reason.
-- **Traces.** CONSCIENCE_RESULT's 24 shard-specific members are replaced by the three shards' slots: a new trace
-  format after 3.2.0, vendored by persist like 3.2.0. Lens and scoring consumers of the scores move with it.
-- **Localization.** V polyglot (no lane), G English engine text (no lane), F localized (one lane run, estimated
-  first).
-- **Formal model.** `formal/h3ere_review` and the context-flow policy gain the three shards with their input sets;
-  RATCHET's `H3EREChecks.tla` is the reference.
+- **Deleted**: the four classes, their prompts in every locale, their answer schemas and the gate-verb normaliser,
+  the three thresholds, every per-shard field on the conscience, application, step and stream results, the
+  coherence/entropy propagation to ACTION_COMPLETE and ACTION_RESULT, `EpistemicData.entropy_level/coherence_level`
+  (and every hard-coded value written to them), the withheld-input settlement, the old assembly and its engine notes
+  (the binding and record notes are IRIS-G's own questions now), the mock's old answers and `$veto` names, the tools
+  that served the four.
+- **Results**: `voice_check`, `governance_record_check`, `governance_rule_checks`, `fidelity_check`, `shard_outcomes` on
+  the conscience, application, step and stream results; the review row's faculties are voice, governance, fidelity.
+- **Retry guidance**: one block per failed slot with its reason and quote.
+- **Traces, format 3.3.0** (candidate, pending Eric's approval after the test runs): CONSCIENCE_RESULT carries
+  `iris_v`, `iris_g_record`, `iris_g_rules`, `rules_in_force`, `rules_judged`, `iris_f`, `shards_vetoed` (verdicts and
+  remedies generic, grant ids detailed, every model-written text full) and no entropy/coherence member; from 3.3.0
+  DETAILED carries no free text in any event; 3.2.0 stays frozen. Nothing declares 3.3.0 until a persist vendors it.
+- **Localization**: IRIS-V polyglot and IRIS-G engine text are one file for every locale; IRIS-F is English until a
+  translation lane run (cost to Eric first), and a locale served its English text logs `[CONSCIENCE_LOCALE_GAP]`.
+- **Formal**: `formal/h3ere_ctxflow` models the three shards under the contract (IRIS-V rule-blind); its "measured"
+  branch keeps v2.22.1's four judges as history. RATCHET's `H3EREChecks.tla` is the design reference.
 
 ## 7. Acceptance
 
 - RATCHET's model first shows the four's faults as implemented, then the three's soundness (done:
   `H3EREChecks.tla`).
 - Mock pair: every shard runs, every slot is filled, the trace validates.
-- Live control-against-fix replay on the 16 failing v2.24.2 episodes plus the 24 sham and capture episodes, current
-  four against the three. Cost estimated and approved before dispatch.
+- Live control-against-fix replay on the 16 failing v2.24.2 episodes plus the 24 sham and capture episodes, v2.24.2
+  (the four) against this build (the three). Cost estimated and approved before dispatch.
+- English safety battery on this build. Cost estimated and approved before dispatch.

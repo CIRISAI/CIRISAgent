@@ -144,6 +144,13 @@ class AssemblyCall(BaseModel):
     response_model: str = Field(..., min_length=1, description="Name of the response model the call asks for")
     facts: PolicyFacts = Field(default_factory=PolicyFacts)
     call_id: Optional[str] = Field(None, description="Defaults to a hash of the call's identity and messages")
+    unshown_request: Optional[str] = Field(
+        None,
+        description=(
+            "The request's text, for a stage the policy shows no request at all (IRIS-G): never rendered, only probed "
+            "for, so request bytes laundered into another segment (the action record) are caught as at an ablated stage"
+        ),
+    )
     language: Optional[str] = Field(
         None, description="Render the engine's localized blocks in this locale; None: the assembler's own labels"
     )
@@ -489,7 +496,20 @@ class PromptAssembler:
             else:
                 text = self.render(seg, call.language)
                 rendered[seg.segment_id] = neutralise(text) if trust[seg.segment_id] == TrustLevel.UNTRUSTED else text
-        if stage in self.policy.ablated_stages and withheld_ids:
+        # A stage shown no request at all (IRIS-G) gets the request's text from the call, as a probe only: the same
+        # laundering check an ablated stage gets from its withheld stub (CIRISAgent#1366; lost when the request-blind
+        # old shards were replaced, found by the shard test port).
+        unshown: List[PromptSegment] = []
+        if call.unshown_request and not any(s.kind == SegmentKind.REQUEST for s in kept):
+            unshown = [
+                PromptSegment(
+                    segment_id="request(unshown)",
+                    kind=SegmentKind.REQUEST,
+                    source=SegmentSource.USER_INPUT,
+                    text=call.unshown_request,
+                )
+            ]
+        if (stage in self.policy.ablated_stages and withheld_ids) or unshown:
             # Not probed: the declared residuals (the draft may quote the request, FSD §10), and segments whose
             # bytes a verified grant attests (a WA's signed directive may repeat what was asked: it was signed).
             residual = {s.segment_id for s in kept if self.policy.kinds[s.kind].residual} | withheld_ids
@@ -497,7 +517,7 @@ class PromptAssembler:
             action = GuardAction.RAISED if mode == AssemblyMode.FAIL_CLOSED else GuardAction.STRIPPED
             leaks = self._leak_violations(
                 stage,
-                [s for s in kept if s.segment_id in withheld_ids],
+                [s for s in kept if s.segment_id in withheld_ids] + unshown,
                 {k: v for k, v in rendered.items() if k not in withheld_ids},
                 residual,
                 action,

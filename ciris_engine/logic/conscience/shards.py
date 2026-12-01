@@ -119,6 +119,8 @@ class _ShardConscience(_BaseConscience):
             response_model=response_model.__name__,
             user_locale=language,
             rule=rule,
+            # IRIS-G is never shown the request, but its bytes are probed for (laundering through the record).
+            request_text=self._extract_user_message(context) if stage in (PromptStage.GOVRULE, PromptStage.GOVRECORD) else None,
         )
         if not hasattr(sink, "llm"):
             raise RuntimeError(MSG_SINK_NO_LLM)

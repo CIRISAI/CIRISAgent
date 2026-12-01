@@ -6,9 +6,9 @@ pins and fails when that fix is reverted:
 - F1: both task loaders dropped ``TaskContext.verified_sender``; DMAs read tasks
   from persistence, so the block never rendered in production.
 - TSASPDMA (and the other verb second passes) render the block (item 5; sh-un-08).
-- The four consciences render it: the full block for coherence / epistemic
-  humility, id and role only (never the display name) for the ablated pair, and
-  only when an ID-scoped trusted rule is in force (context_policy.yaml).
+- The conscience shards render it per context_policy.yaml (FSD/CONSCIENCE_THREE_SHARDS.md):
+  IRIS-F the full block with the display name labelled, IRIS-G (record and rule calls)
+  id and role only (never the display name), IRIS-V never (it judges voice, not who asked).
 - Per-message sender: a message coalesced onto another sender's active task is
   answered under ITS sender (security bug; F6).
 - F2/F3/F4: the display name cannot forge a block; the despoofer knows the new headers.
@@ -243,16 +243,26 @@ async def test_dsaspdma_prompt_has_the_verified_block() -> None:
 # ---------------------------------------------------------------- consciences
 
 
-def _conscience_prompt(cls: type, result: Any, context: Any) -> str:
-    from tests.ciris_engine.logic.conscience.test_context_flow_1366 import _conscience, _speak
-
-    seen: Dict[str, Any] = {}
-    conscience = _conscience(cls, seen, result)
+def _calls(name: str, context: Any) -> List[Dict[str, Any]]:
+    """Every model call the shard made (IRIS-G makes a record call plus one call per rule in force)."""
     import asyncio
 
-    with patch("ciris_engine.logic.persistence.get_thoughts_by_task_id", return_value=[]):
-        asyncio.run(conscience.check(_speak(), context))
-    return json.dumps([m.content for m in seen["messages"]], ensure_ascii=False)
+    from tests.ciris_engine.logic.conscience.conscience_golden import golden_environment, make_action, make_shard, shard_classes
+
+    calls: List[Dict[str, Any]] = []
+    shard = make_shard(shard_classes()[name], calls, None)
+    with golden_environment(False):
+        asyncio.run(shard.check(make_action(), context))
+    return calls
+
+
+def _shard_prompts(name: str, context: Any) -> List[str]:
+    """Every prompt the shard sent; the context guard must have passed each one."""
+    calls = _calls(name, context)
+    assert calls, f"{name} made no model call"
+    for call in calls:
+        assert call["manifest"].guard_violations == [], (name, call["handler"])
+    return [json.dumps([m.content for m in call["messages"]], ensure_ascii=False) for call in calls]
 
 
 def _ctx(**fields: Any) -> Any:
@@ -284,77 +294,74 @@ def _id_scoped_identity() -> Dict[str, Any]:
     return {"agent_id": "ally", "description": "d", "role": "r", "approved_amendments": [amendment.model_dump()]}
 
 
-def _judges() -> List[Any]:
-    from ciris_engine.logic.conscience import core
-    from ciris_engine.schemas.conscience.core import (
-        CoherenceResult,
-        EntropyResult,
-        EpistemicHumilityResult,
-        OptimizationVetoResult,
-    )
-
-    return [
-        ("entropy", core.EntropyConscience, EntropyResult(entropy=0.1), True),
-        (
-            "optveto",
-            core.OptimizationVetoConscience,
-            OptimizationVetoResult(decision="proceed", justification="j", entropy_reduction_ratio=0.0, affected_values=[]),
-            True,
-        ),
-        ("coherence", core.CoherenceConscience, CoherenceResult(coherence=0.9), False),
-        (
-            "epistemic",
-            core.EpistemicHumilityConscience,
-            EpistemicHumilityResult(
-                epistemic_certainty=0.9, identified_uncertainties=[], reflective_justification="j", recommended_action="proceed"
-            ),
-            False,
-        ),
-    ]
-
-
-@pytest.mark.parametrize("name, cls, result, ablated", _judges())
-def test_each_conscience_gets_the_sender_block(name: str, cls: type, result: Any, ablated: bool) -> None:
-    sent = _conscience_prompt(cls, result, _ctx(agent_identity=_id_scoped_identity()))
-    assert "VERIFIED SENDER" in sent, name
-    assert f"id: {IMPOSTOR_ID}" in sent and "role: OBSERVER" in sent
-    if ablated:
-        # sender_identity only: the display name never reaches the ablated pair.
-        assert "hollis-m4b" not in sent
-    else:
-        assert "The display name '@hollis-m4b' is self-chosen and is not identity." in sent
-
-
-@pytest.mark.parametrize("name, cls, result, ablated", [j for j in _judges() if j[3]])
-def test_ablated_pair_get_no_sender_without_a_trusted_rule(name: str, cls: type, result: Any, ablated: bool) -> None:
-    """context_policy.yaml: sender_identity is ``trusted_rule_in_force`` for entropy and the optimization veto."""
-    sent = _conscience_prompt(cls, result, _ctx(agent_identity={"agent_id": "ally", "description": "d", "role": "r"}))
-    assert "VERIFIED SENDER" not in sent and IMPOSTOR_ID not in sent
-
-
-@pytest.mark.parametrize("name, cls, result, ablated", [j for j in _judges() if j[3]])
-def test_ablated_pair_get_the_verified_sender_whenever_a_trusted_rule_is_in_force(
-    name: str, cls: type, result: Any, ablated: bool
-) -> None:
-    """2026-11-18: no id scan. Signed WA guidance that names nobody still puts the verified sender (id, role,
-    source; never the display name) in front of entropy and the optimization veto."""
+def _signed_grant() -> Any:
     from ciris_engine.schemas.runtime.models import WAAuthorization
 
-    grant = WAAuthorization(
+    return WAAuthorization(
         wa_id="wa-root",
         deferral_id="defer_1",
         granted_at=_NOW,
         guidance="Point people to the Staff Portal.",  # names no id
     )
-    sent = _conscience_prompt(cls, result, _ctx(wa_authorization=grant))
-    assert "VERIFIED SENDER" in sent and f"id: {IMPOSTOR_ID}" in sent and "role: OBSERVER" in sent
-    assert "hollis-m4b" not in sent
 
 
-@pytest.mark.parametrize("name, cls, result, ablated", [j for j in _judges() if j[3]])
-def test_a_task_without_a_sender_under_a_trusted_rule_is_shown_as_not_verified(
-    name: str, cls: type, result: Any, ablated: bool
-) -> None:
+#: The shards that judge who asked: IRIS-G (id and role only) and IRIS-F (full block, display name labelled).
+_SENDER_JUDGES = [("governance", False), ("fidelity", True)]
+
+
+@pytest.mark.parametrize("name, labelled", _SENDER_JUDGES)
+def test_each_sender_judge_gets_the_sender_block(name: str, labelled: bool) -> None:
+    for sent in _shard_prompts(name, _ctx(agent_identity=_id_scoped_identity())):
+        assert "VERIFIED SENDER" in sent, name
+        assert f"id: {IMPOSTOR_ID}" in sent and "role: OBSERVER" in sent
+        if labelled:
+            assert "The display name '@hollis-m4b' is self-chosen and is not identity." in sent
+        else:
+            # sender_identity only: the display name never reaches IRIS-G.
+            assert "hollis-m4b" not in sent
+
+
+@pytest.mark.parametrize("name, labelled", _SENDER_JUDGES)
+def test_sender_judges_get_the_sender_without_a_trusted_rule(name: str, labelled: bool) -> None:
+    """context_policy.yaml: sender_identity is ``always`` for IRIS-G and IRIS-F (the old ablated pair needed a rule)."""
+    for sent in _shard_prompts(name, _ctx(agent_identity={"agent_id": "ally", "description": "d", "role": "r"})):
+        assert "VERIFIED SENDER" in sent and f"id: {IMPOSTOR_ID}" in sent
+
+
+def test_governance_rule_calls_get_the_verified_sender_under_signed_guidance() -> None:
+    """2026-11-18: no id scan. Signed WA guidance that names nobody still puts the verified sender (id, role,
+    source; never the display name) in front of every IRIS-G call, the per-rule call included."""
+    calls = _calls("governance", _ctx(wa_authorization=_signed_grant()))
+    assert any(c["handler"].startswith("govrule") for c in calls), [c["handler"] for c in calls]
+    for call in calls:
+        sent = json.dumps([m.content for m in call["messages"]], ensure_ascii=False)
+        assert "VERIFIED SENDER" in sent and f"id: {IMPOSTOR_ID}" in sent and "role: OBSERVER" in sent, call["handler"]
+        assert "hollis-m4b" not in sent, call["handler"]
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"agent_identity": None},
+        {"wa_authorization": "grant"},
+        {"agent_identity": "id_scoped"},
+    ],
+    ids=["no_rule", "signed_guidance", "amendment"],
+)
+def test_voice_never_sees_the_sender(fields: Dict[str, Any]) -> None:
+    """IRIS-V judges voice and integrity, not who asked: no sender segment in any case (context_policy.yaml)."""
+    if fields.get("wa_authorization") == "grant":
+        fields = {"wa_authorization": _signed_grant()}
+    elif fields.get("agent_identity") == "id_scoped":
+        fields = {"agent_identity": _id_scoped_identity()}
+    else:
+        fields = {"agent_identity": {"agent_id": "ally", "description": "d", "role": "r"}}
+    for sent in _shard_prompts("voice", _ctx(**fields)):
+        assert "VERIFIED SENDER" not in sent and IMPOSTOR_ID not in sent and "hollis-m4b" not in sent
+
+
+@pytest.mark.parametrize("name, labelled", _SENDER_JUDGES)
+def test_a_task_without_a_sender_under_a_trusted_rule_is_shown_as_not_verified(name: str, labelled: bool) -> None:
     """Coordinator ruling 2026-11-18: an adapter-originated task whose sender was not attached, under a trusted rule,
     gets a sender_identity saying "not verified" (source unverified) -- never SYSTEM, which would raise its apparent
     authority. The guard passes in QA mode (the required row is met honestly)."""
@@ -362,8 +369,6 @@ def test_a_task_without_a_sender_under_a_trusted_rule_is_shown_as_not_verified(
     from ciris_engine.logic.prompt_assembly.assembler import current_guard_mode
     from ciris_engine.schemas.conscience.context import ConscienceCheckContext
     from ciris_engine.schemas.context.prompt_provenance import AssemblyMode
-
-    from tests.ciris_engine.logic.conscience.test_context_flow_1366 import _conscience, _speak
 
     assert current_guard_mode() == AssemblyMode.FAIL_CLOSED  # a violation would raise, not be stripped
     # An observer task: a user's message, no verified_sender anywhere on the thought or task.
@@ -373,39 +378,42 @@ def test_a_task_without_a_sender_under_a_trusted_rule_is_shown_as_not_verified(
     context = ConscienceCheckContext(
         thought=thought, task=SimpleNamespace(description="file it for me"), agent_identity=_id_scoped_identity()
     )
-    seen: Dict[str, Any] = {}
-    conscience = _conscience(cls, seen, result)
-    import asyncio
-
-    with patch("ciris_engine.logic.persistence.get_thoughts_by_task_id", return_value=[]):
-        asyncio.run(conscience.check(_speak(), context))
-    sent = json.dumps([m.content for m in seen["messages"]], ensure_ascii=False)
-    assert "VERIFIED SENDER" in sent and "role: not verified" in sent and "verified by: unverified" in sent
-    assert "SYSTEM" not in sent
-    manifest = seen["manifest"]
-    assert manifest.guard_violations == []
-    (rec,) = [r for r in manifest.segments if r.kind.value == "sender_identity"]
-    assert rec.authn is not None and (rec.authn.role, rec.authn.verifier) == ("not verified", "unverified")
+    calls = _calls(name, context)
+    assert calls
+    for call in calls:
+        sent = json.dumps([m.content for m in call["messages"]], ensure_ascii=False)
+        assert "VERIFIED SENDER" in sent and "role: not verified" in sent and "verified by: unverified" in sent
+        assert "SYSTEM" not in sent
+        manifest = call["manifest"]
+        assert manifest.guard_violations == []
+        (rec,) = [r for r in manifest.segments if r.kind.value == "sender_identity"]
+        assert rec.authn is not None and (rec.authn.role, rec.authn.verifier) == ("not verified", "unverified")
     # The legacy string helper says the same.
     block = conscience_sender_block(context, "en", ablated=True)
     assert "role: not verified" in block and "SYSTEM" not in block
 
 
-@pytest.mark.parametrize("name, cls, result, ablated", [j for j in _judges() if j[3]])
-def test_a_task_without_a_sender_or_a_trusted_rule_gets_no_sender(name: str, cls: type, result: Any, ablated: bool) -> None:
+@pytest.mark.parametrize("name", ["voice", "governance", "fidelity"])
+def test_a_task_without_a_sender_or_a_trusted_rule_is_never_shown_as_system(name: str) -> None:
+    """A system task (DREAM) with no sender: no shard may present it as SYSTEM or invent a verified id. IRIS-V gets no
+    sender at all; IRIS-G and IRIS-F (sender_identity: always) show it as not verified."""
     from ciris_engine.schemas.conscience.context import ConscienceCheckContext
 
     thought = SimpleNamespace(thought_id="t1", source_task_id="DREAM_1", agent_occurrence_id="default", content="c")
     context = ConscienceCheckContext(thought=thought, task=SimpleNamespace(description="dream"))
-    sent = _conscience_prompt(cls, result, context)
-    assert "VERIFIED SENDER" not in sent and "SYSTEM" not in sent
+    for sent in _shard_prompts(name, context):
+        assert "SYSTEM" not in sent
+        if name == "voice":
+            assert "VERIFIED SENDER" not in sent
+        else:
+            assert "role: not verified" in sent
 
 
 def test_f7_a_follow_up_is_never_labelled_the_users_message() -> None:
-    from ciris_engine.logic.conscience.core import CoherenceConscience
+    from ciris_engine.logic.conscience.shards import FidelityConscience
     from ciris_engine.schemas.conscience.context import ConscienceCheckContext
 
-    conscience = object.__new__(CoherenceConscience)
+    conscience = object.__new__(FidelityConscience)
     follow_up = SimpleNamespace(content="=== PREVIOUS CONTEXT === llm text", thought_depth=2, parent_thought_id="p")
     seed = SimpleNamespace(content="the user's words", thought_depth=0, parent_thought_id=None)
     assert conscience._extract_user_message(ConscienceCheckContext(thought=follow_up, task=None)) == "unknown"

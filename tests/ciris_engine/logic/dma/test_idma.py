@@ -565,8 +565,8 @@ class TestIDMAResultSchema:
 
         The schema was trimmed from 43 → 8 fields because the LLM kept
         returning malformed JSON trying to fill the full old shape. IDMA is
-        informational (not a safety gate — see EpistemicHumilityResult which
-        IS strict), so extras are silently dropped. The five required fields
+        informational (not a safety gate — see the conscience shard results, which are
+        strict), so extras are silently dropped. The five required fields
         still validate strictly; if any of them is missing the LLM call
         raises InstructorRetryException and the DMA retry logic takes over.
         """

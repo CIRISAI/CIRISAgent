@@ -168,7 +168,7 @@ async def test_first_pass_prompt_carries_no_veto(verb: HandlerActionType) -> Non
     assert "GUIDANCE AFTER A CONSCIENCE VETO" not in prompt
 
 
-_EP = EpistemicData(entropy_level=0.1, coherence_level=0.9, uncertainty_acknowledged=True, reasoning_transparency=1.0)
+_EP = EpistemicData(uncertainty_acknowledged=True, reasoning_transparency=1.0)
 
 
 @pytest.mark.asyncio

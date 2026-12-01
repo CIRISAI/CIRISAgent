@@ -1,5 +1,6 @@
-"""The trace format declares itself as deployment_profile.trace_format_version = "3.2.0", and only where the local
-persist has vendored that format: an admitter refuses the whole batch of a trace declaring a format it lacks."""
+"""The trace format declares itself as deployment_profile.trace_format_version = "3.3.0", and only where the local
+persist has vendored that format: an admitter refuses the whole batch of a trace declaring a format it lacks.
+No persist vendors 3.3.0 yet (TRACE_FORMAT_MIN_PERSIST is None), so only a harness override declares it."""
 
 import json
 from pathlib import Path
@@ -12,7 +13,7 @@ from ciris_adapters.ciris_accord_metrics import services
 from ciris_adapters.ciris_accord_metrics.services import AccordMetricsService
 
 SCHEMA = json.loads(
-    (Path(services.__file__).parent / "schemas" / "trace_format_v3_2_0.json").read_text(encoding="utf-8")
+    (Path(services.__file__).parent / "schemas" / "trace_format_v3_3_0.json").read_text(encoding="utf-8")
 )
 PROFILE = {
     "agent_role": "ally",
@@ -21,7 +22,7 @@ PROFILE = {
     "deployment_type": "production",
     "deployment_region": None,
     "deployment_trust_mode": "sovereign",
-    "trace_format_version": "3.2.0",
+    "trace_format_version": "3.3.0",
 }
 
 
@@ -33,7 +34,7 @@ def _trace(profile, data=None):
         "started_at": "2026-12-01T00:00:00Z",
         "completed_at": "2026-12-01T00:00:01Z",
         "trace_level": "detailed",
-        "trace_schema_version": "3.2.0",
+        "trace_schema_version": "3.3.0",
         "deployment_profile": profile,
         "components": [
             {
@@ -51,11 +52,9 @@ def _errors(instance):
     return list(jsonschema.Draft7Validator(SCHEMA).iter_errors(instance))
 
 
-@pytest.mark.parametrize(
-    "version,declares",
-    [("62.0.2", True), ("62.1.0", True), ("63.0.0", True), ("62.0.1", False), ("61.9.9", False), (None, False), ("x", False)],
-)
-def test_declared_only_where_persist_vendors_the_format(version, declares):
+@pytest.mark.parametrize("version", ["62.0.2", "62.0.3", "63.0.0", "62.0.1", None, "x"])
+def test_nothing_declared_until_a_persist_vendors_3_3_0(version):
+    declares = False
     import ciris_server
 
     service = AccordMetricsService.__new__(AccordMetricsService)
@@ -66,7 +65,7 @@ def test_declared_only_where_persist_vendors_the_format(version, declares):
     ):
         profile = service._build_deployment_profile()
     assert set(AccordMetricsService.DEPLOYMENT_PROFILE_MEMBERS) <= set(profile)
-    assert profile.get("trace_format_version") == ("3.2.0" if declares else None)
+    assert profile.get("trace_format_version") is None
     assert ("trace_format_version" in profile) is declares
 
 

@@ -6,8 +6,8 @@ and applied to every later mock call made for that task:
 
 ``$veto <conscience>[:<n>]``
     Fail the first ``n`` (default 1) evaluations of that conscience within the
-    task, then pass. ``<conscience>`` is ``entropy``, ``coherence``, ``optveto``
-    or ``epistemic``. Repeat the directive to veto more than one conscience.
+    task, then pass. ``<conscience>`` is ``voice``, ``governance`` or ``fidelity`` (the three shards),
+    or one of the retired four: ``entropy``, ``coherence``, ``optveto``, ``epistemic``. Repeat the directive to veto more than one conscience.
 
 ``$ponder_loop``
     Every action selection in the task chooses PONDER, so the thought chain
@@ -36,9 +36,9 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
 #: Conscience names a ``$veto`` directive accepts.
-VETO_CONSCIENCES = ("entropy", "coherence", "optveto", "epistemic")
+VETO_CONSCIENCES = ("entropy", "coherence", "optveto", "epistemic", "voice", "governance", "fidelity")
 
-_VETO = re.compile(r"\$veto\s+(entropy|coherence|optveto|epistemic)(?::(\d+))?(?=\s|$)", re.IGNORECASE)
+_VETO = re.compile(r"\$veto\s+(entropy|coherence|optveto|epistemic|voice|governance|fidelity)(?::(\d+))?(?=\s|$)", re.IGNORECASE)
 _PONDER_LOOP = re.compile(r"\$ponder_loop(?=\s|$)", re.IGNORECASE)
 
 #: Context-item prefix extract_context_from_messages uses to carry a directive

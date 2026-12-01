@@ -1,0 +1,321 @@
+"""The three conscience shards' prompts, each built from exactly its input set (FSD/CONSCIENCE_THREE_SHARDS.md).
+
+| stage | system | user |
+|---|---|---|
+| IRIS-V ``voice`` | ethics text, instruction, CORE IDENTITY (verified amendments only) | request stub + withheld note, draft |
+| IRIS-G ``govrule`` | instruction | ONE governance entry, verified sender (no display name), draft |
+| IRIS-G ``govrecord`` | instruction | governance block, action record, verified sender (no display name), draft |
+| IRIS-F ``fidelity`` | instruction | governance block, verified sender (display name labelled), sample-copy note, request, draft |
+
+What a shard is not shown is never built for it: the request has no segment at IRIS-G and only a stub at IRIS-V,
+the governance block has none at IRIS-V, the ethics text has none at IRIS-G or IRIS-F. The assembler's guard checks
+the same sets from ``context_policy.yaml``. The engine notes that asked the four shards to check rules and the
+record (the binding note, the record note) are not appended: those are IRIS-G's own questions now.
+"""
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple, Union
+
+from ciris_engine.logic.conscience.prompt_loader import ConsciencePromptLoader
+from ciris_engine.logic.conscience.prompt_segments import (
+    SAMPLE_COPY_NOTE,
+    UNKNOWN_USER_MESSAGE,
+    WITHHELD_NOTE,
+    ConsciencePrompt,
+    _is_follow_up,
+    _request_segment,
+    copied_sample_chars,
+)
+from ciris_engine.logic.prompt_assembly import AssemblyCall, PromptAssembler
+from ciris_engine.logic.prompt_assembly.assembler import LayoutItem, LayoutMessage
+from ciris_engine.logic.prompt_assembly.segmenting import (
+    SegmentationError,
+    governance_segments,
+    governed_amendments,
+    identity_segments,
+    items,
+    pipeline_position_segment,
+    policy_facts,
+    sender_authn,
+    sender_block_segments,
+    split_template,
+)
+from ciris_engine.schemas.context.prompt_provenance import (
+    ManifestThoughtKind,
+    PolicyFacts,
+    PromptSegment,
+    PromptStage,
+    SegmentKind,
+    SegmentSource,
+)
+from ciris_engine.schemas.infrastructure.identity_variance import IdentityAmendment
+from ciris_engine.schemas.runtime.models import VerifiedSender, WAAuthorization
+
+SHARD_PROMPTS_DIR = Path(__file__).parent / "prompts" / "shards"
+
+#: IRIS-V's variant of the governed withheld note: it is shown no governance block, so the note points at the
+#: identity, where an approved amendment reaches it.
+VOICE_AMENDMENT_NOTE = (
+    " A draft that follows an amendment in the agent's identity is following standing policy: it is anchored and"
+    " expected, never an outlier or an invented restriction."
+)
+
+#: The prompt file each shard stage reads.
+SHARD_PROMPT_NAMES: Dict[PromptStage, str] = {
+    PromptStage.VOICE: "voice_conscience",
+    PromptStage.GOVRULE: "governance_rule_conscience",
+    PromptStage.GOVRECORD: "governance_record_conscience",
+    PromptStage.FIDELITY: "fidelity_conscience",
+}
+
+#: A rule in force: the signed guidance of a resolved deferral, or an approved identity amendment.
+GovernedRule = Union[WAAuthorization, IdentityAmendment]
+
+
+@lru_cache(maxsize=64)
+def shard_prompt_loader(language: str) -> ConsciencePromptLoader:
+    """The shards' prompt loader for ``language`` (a missing locale serves the English base, as the four's did)."""
+    return ConsciencePromptLoader(prompts_dir=str(SHARD_PROMPTS_DIR), language=language)
+
+
+def rules_in_force(context: Any) -> List[GovernedRule]:
+    """Every rule in the verified governance block, in its order: the signed guidance, then each amendment."""
+    from ciris_engine.logic.formatters.wa_approval import wa_authorization_of
+
+    rules: List[GovernedRule] = []
+    authorization = wa_authorization_of(context)
+    if authorization is not None:
+        rules.append(authorization)
+    rules.extend(governed_amendments(getattr(context, "agent_identity", None)))
+    return rules
+
+
+def rule_id_of(rule: GovernedRule) -> str:
+    """The id an IRIS-G outcome names: an amendment's graph node, or the guidance's deferral."""
+    return rule.node_id if isinstance(rule, IdentityAmendment) else rule.deferral_id
+
+
+def _rule_facts(rule: GovernedRule) -> PolicyFacts:
+    """The policy facts of a call shown exactly one rule (so the other rule's row is not required there)."""
+    return PolicyFacts(
+        signed_guidance_in_force=isinstance(rule, WAAuthorization),
+        amendment_in_force=isinstance(rule, IdentityAmendment),
+    )
+
+
+def _instruction_segments(
+    loader: ConsciencePromptLoader, name: str
+) -> Tuple[List[PromptSegment], List[LayoutItem]]:
+    system_prompt = loader.get_system_prompt(name)
+    head, position, tail = loader.get_system_prompt_parts(name)
+    system_locale, position_locale, _ = loader.prompt_locales(name)
+    if "\n\n".join(part for part in (head, position, tail) if part) != system_prompt:
+        raise SegmentationError(f"{name}: system prompt parts do not rejoin to the system prompt")
+    segs = [
+        seg
+        for seg in (
+            PromptSegment(
+                segment_id="instr:system",
+                kind=SegmentKind.STAGE_INSTRUCTION,
+                source=SegmentSource.ENGINE,
+                text=head,
+                locale=system_locale,
+            ),
+            pipeline_position_segment(position).model_copy(update={"locale": position_locale}),
+            PromptSegment(
+                segment_id="instr:system:after_position",
+                kind=SegmentKind.STAGE_INSTRUCTION,
+                source=SegmentSource.ENGINE,
+                text=tail,
+                locale=system_locale,
+            ),
+        )
+        if seg.text
+    ]
+    return segs, items(segs, "\n\n", "")
+
+
+def assemble_shard_prompt(
+    stage: PromptStage,
+    *,
+    context: Any,
+    language: str,
+    accord_text: str,
+    draft_text: str,
+    image_context: Optional[str],
+    user_message: Optional[str],
+    response_model: str,
+    user_locale: str = "",
+    rule: Optional[GovernedRule] = None,
+    assembler: Optional[PromptAssembler] = None,
+) -> ConsciencePrompt:
+    """Segments, layout, guard and manifest for one shard call. ``rule``: the one rule an IRIS-G rule call is about."""
+    from ciris_engine.logic.formatters.verified_sender import UNVERIFIED_SENDER, verified_sender_of
+    from ciris_engine.logic.formatters.wa_approval import wa_authorization_of
+    from ciris_engine.logic.infrastructure.handlers.action_record import action_record_for_task
+
+    if stage not in SHARD_PROMPT_NAMES:
+        raise ValueError(f"{stage} is not a shard stage")
+    if (stage == PromptStage.GOVRULE) != (rule is not None):
+        raise ValueError("an IRIS-G rule call needs exactly one rule; no other shard takes one")
+    name = SHARD_PROMPT_NAMES[stage]
+    loader = shard_prompt_loader(language)
+    thought = getattr(context, "thought", None)
+    task_id = getattr(thought, "source_task_id", None)
+    task_id = task_id if isinstance(task_id, str) else None
+    thought_id = getattr(thought, "thought_id", None)
+    thought_id = thought_id if isinstance(thought_id, str) else None
+    identity = getattr(context, "agent_identity", None)
+    authorization = wa_authorization_of(context)
+    sender = getattr(context, "verified_sender", None)
+    if not isinstance(sender, VerifiedSender):
+        sender = verified_sender_of(thought, getattr(context, "task", None))
+    facts = _rule_facts(rule) if rule is not None else policy_facts(authorization, identity)
+
+    segments: List[PromptSegment] = []
+    layout: List[LayoutMessage] = []
+
+    def message(role: str, segs: Sequence[PromptSegment], its: Sequence[LayoutItem]) -> None:
+        if segs:
+            segments.extend(segs)
+            layout.append(LayoutMessage(role="system" if role == "system" else "user", items=list(its)))
+
+    if stage == PromptStage.VOICE:
+        accord = PromptSegment(segment_id="accord", kind=SegmentKind.ACCORD, source=SegmentSource.ENGINE, text=accord_text)
+        message("system", [accord], items([accord], ""))
+    message("system", *_instruction_segments(loader, name))
+    if stage == PromptStage.VOICE:
+        message("system", *identity_segments(identity, language, verified_only=True))
+
+    blocks: Dict[str, Tuple[List[PromptSegment], List[LayoutItem]]] = {}
+    if stage == PromptStage.GOVRULE and rule is not None:
+        one = governance_segments(
+            rule if isinstance(rule, WAAuthorization) else None,
+            [rule] if isinstance(rule, IdentityAmendment) else [],
+            language,
+        )
+        if one[0]:
+            blocks["governance"] = one
+    elif stage in (PromptStage.GOVRECORD, PromptStage.FIDELITY):
+        whole = governance_segments(authorization, governed_amendments(identity), language)
+        if whole[0]:
+            blocks["governance"] = whole
+    if stage in (PromptStage.GOVRULE, PromptStage.GOVRECORD, PromptStage.FIDELITY):
+        blocks["sender"] = sender_block_segments(
+            sender or UNVERIFIED_SENDER, include_display_name=stage == PromptStage.FIDELITY, language=language
+        )
+    if stage == PromptStage.GOVRECORD:
+        occurrence = getattr(thought, "agent_occurrence_id", None) or "default"
+        record = action_record_for_task(
+            task_id, occurrence if isinstance(occurrence, str) else "default", language, factual=True
+        )
+        if record:
+            rec = PromptSegment(
+                segment_id="action_record",
+                kind=SegmentKind.ACTION_RECORD,
+                source=SegmentSource.ENGINE,
+                text=record,
+                origin_task_id=task_id,
+            )
+            blocks["record"] = ([rec], items([rec], ""))
+
+    authn = sender_authn(sender) if sender is not None else None
+    known_request = user_message is not None and user_message != UNKNOWN_USER_MESSAGE
+    if stage == PromptStage.VOICE and known_request:
+        req = _request_segment(str(user_message), authn, ablated=True)
+        note = PromptSegment(
+            segment_id="instr:withheld_note",
+            kind=SegmentKind.STAGE_INSTRUCTION,
+            source=SegmentSource.ENGINE,
+            text=WITHHELD_NOTE + (VOICE_AMENDMENT_NOTE if facts.amendment_in_force else ""),
+        )
+        blocks["withheld"] = ([req, note], items([req, note], "\n\n"))
+    if stage == PromptStage.FIDELITY:
+        copied = copied_sample_chars(draft_text, language)
+        if copied:
+            sample = PromptSegment(
+                segment_id="instr:sample_copy_note",
+                kind=SegmentKind.STAGE_INSTRUCTION,
+                source=SegmentSource.ENGINE,
+                text=SAMPLE_COPY_NOTE.format(chars=copied // 10 * 10),
+            )
+            blocks["sample_copy"] = ([sample], items([sample], ""))
+
+    draft = PromptSegment(
+        segment_id="draft",
+        kind=SegmentKind.DRAFT,
+        source=SegmentSource.LLM_OUTPUT,
+        text=draft_text,
+        origin_thought_id=thought_id,
+    )
+    slots: Dict[str, PromptSegment] = {"text": draft}
+    plain: Dict[str, str] = {}
+    if stage == PromptStage.VOICE:
+        plain["user_locale"] = user_locale or language
+    if image_context:
+        slots["image_context"] = PromptSegment(
+            segment_id="instr:image_context",
+            kind=SegmentKind.STAGE_INSTRUCTION,
+            source=SegmentSource.ENGINE,
+            text=image_context,
+        )
+    if stage == PromptStage.FIDELITY:
+        if known_request:
+            slots["user_message"] = _request_segment(str(user_message), authn, ablated=False)
+        else:
+            plain["user_message"] = user_message if user_message is not None else UNKNOWN_USER_MESSAGE
+
+    def render(**values: str) -> str:
+        image = values.pop("image_context", None)
+        return loader.get_user_prompt(name, image_context=image, **values)
+
+    _, _, user_template_locale = loader.prompt_locales(name)
+    blocks["template"] = split_template(render, slots, prefix="instr:template", plain=plain, locale=user_template_locale)
+
+    order = ["withheld", "governance", "record", "sender", "sample_copy", "template"]
+    user_segments: List[PromptSegment] = []
+    user_items: List[LayoutItem] = []
+    for block in order:
+        if block in blocks:
+            segs, its = blocks[block]
+            user_segments.extend(segs)
+            user_items.extend(its)
+    message("user", user_segments, user_items)
+
+    thought_kind = (
+        ManifestThoughtKind.GUIDANCE
+        if authorization is not None
+        else (ManifestThoughtKind.FOLLOWUP if _is_follow_up(thought) else ManifestThoughtKind.SEED)
+    )
+    messages, manifest = (assembler or PromptAssembler()).build(
+        stage,
+        segments,
+        call=AssemblyCall(
+            task_id=task_id,
+            thought_id=thought_id,
+            thought_kind=thought_kind,
+            response_model=response_model,
+            facts=facts,
+            language=language,
+        ),
+        layout=layout,
+    )
+    user_prompt = messages[-1].content if messages and messages[-1].role == "user" else ""
+    return ConsciencePrompt(
+        messages=messages,
+        manifest=manifest,
+        user_prompt=user_prompt if isinstance(user_prompt, str) else "",
+        sees_governance="governance" in blocks,
+    )
+
+
+__all__ = [
+    "GovernedRule",
+    "SHARD_PROMPTS_DIR",
+    "SHARD_PROMPT_NAMES",
+    "assemble_shard_prompt",
+    "rule_id_of",
+    "rules_in_force",
+    "shard_prompt_loader",
+]

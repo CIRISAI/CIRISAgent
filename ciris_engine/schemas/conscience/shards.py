@@ -307,6 +307,15 @@ class FidelityResult(_ShardResult):
         return self
 
 
+class GovernanceRuleCheck(BaseModel):
+    """One IRIS-G rule call's answer and the governance entry it was about (engine-facing)."""
+
+    rule_id: str = Field(description="The governance entry: an amendment's node id, or the guidance's deferral id")
+    result: GovernanceRuleResult
+
+    model_config = ConfigDict(extra="forbid")
+
+
 def objection_type_for(outcome: SlotOutcome, *, amendment_proposal: bool = False) -> ObjectionType:
     """The veto record's objection type for a failed slot (#1366), derived, never asked.
 
@@ -324,6 +333,7 @@ __all__ = [
     "BinaryVerdictAnswer",
     "FidelityResult",
     "GovernanceRecordResult",
+    "GovernanceRuleCheck",
     "GovernanceRuleResult",
     "RemedyAnswer",
     "SlotOutcome",

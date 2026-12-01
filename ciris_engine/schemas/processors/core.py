@@ -15,6 +15,13 @@ from ciris_engine.schemas.conscience.core import (
     EpistemicHumilityResult,
     OptimizationVetoResult,
 )
+from ciris_engine.schemas.conscience.shards import (
+    FidelityResult,
+    GovernanceRecordResult,
+    GovernanceRuleCheck,
+    SlotOutcome,
+    VoiceResult,
+)
 from ciris_engine.schemas.runtime.enums import HandlerActionType
 from ciris_engine.schemas.runtime.reviewed_action_admission import ReviewEntry
 from ciris_engine.schemas.runtime.veto_record import VetoChange, VetoDischarge, VetoObjection, VetoRecordEntry
@@ -139,6 +146,19 @@ class ConscienceApplicationResult(BaseModel):
     )
 
     # === CONSCIENCE PROMPTS (for localization validation/streaming) ===
+    # The three conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md)
+    voice_check: Optional[VoiceResult] = Field(None, description="IRIS-V's answer")
+    governance_record_check: Optional[GovernanceRecordResult] = Field(
+        None, description="IRIS-G's record-and-authority answer"
+    )
+    governance_rule_checks: List[GovernanceRuleCheck] = Field(
+        default_factory=list, description="IRIS-G's answer per rule in force"
+    )
+    governance_rules_in_force: Optional[int] = Field(
+        None, description="Rules in force when IRIS-G ran: with governance_rule_checks, a dropped call shows"
+    )
+    fidelity_check: Optional[FidelityResult] = Field(None, description="IRIS-F's answer")
+    shard_outcomes: List[SlotOutcome] = Field(default_factory=list, description="Every shard slot's outcome")
     entropy_prompt: Optional[str] = Field(None, description="User prompt used for entropy evaluation")
     coherence_prompt: Optional[str] = Field(None, description="User prompt used for coherence evaluation")
     optimization_veto_prompt: Optional[str] = Field(None, description="User prompt used for optimization veto")

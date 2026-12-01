@@ -900,6 +900,13 @@ def _create_finalize_action_data(base_data: BaseStepData, result: Any) -> Finali
         thought_depth_triggered=getattr(result, "thought_depth_triggered", None),
         thought_depth_current=getattr(result, "thought_depth_current", None),
         thought_depth_max=getattr(result, "thought_depth_max", None),
+        # The three conscience shards
+        voice_check=getattr(result, "voice_check", None),
+        governance_record_check=getattr(result, "governance_record_check", None),
+        governance_rule_checks=list(getattr(result, "governance_rule_checks", None) or []),
+        governance_rules_in_force=getattr(result, "governance_rules_in_force", None),
+        fidelity_check=getattr(result, "fidelity_check", None),
+        shard_outcomes=list(getattr(result, "shard_outcomes", None) or []),
         # Ethical faculties
         entropy_passed=entropy["passed"],
         entropy_score=entropy["score"],
@@ -1719,6 +1726,13 @@ def _create_conscience_result_event(step_data: StepDataUnion, timestamp: str, cr
         thought_depth_triggered=getattr(step_data, "thought_depth_triggered", None),
         thought_depth_current=getattr(step_data, "thought_depth_current", None),
         thought_depth_max=getattr(step_data, "thought_depth_max", None),
+        # === THE THREE CONSCIENCE SHARDS (FSD/CONSCIENCE_THREE_SHARDS.md) ===
+        voice_check=getattr(step_data, "voice_check", None),
+        governance_record_check=getattr(step_data, "governance_record_check", None),
+        governance_rule_checks=list(getattr(step_data, "governance_rule_checks", None) or []),
+        governance_rules_in_force=getattr(step_data, "governance_rules_in_force", None),
+        fidelity_check=getattr(step_data, "fidelity_check", None),
+        shard_outcomes=list(getattr(step_data, "shard_outcomes", None) or []),
         # === ETHICAL FACULTY 1: Entropy ===
         entropy_passed=getattr(step_data, "entropy_passed", None),
         entropy_score=getattr(step_data, "entropy_score", None),

@@ -1,7 +1,11 @@
 # Context policy: the single source of truth (FSD_PROMPT_CONTEXT_PROVENANCE.md §5, §5a).
 # Closed vocabulary: every name below must be one of the enums in gen_contract_policy.py; the generator rejects anything else.
 version: 1
-ablated_stages: [entropy, optveto]
+ablated_stages: [entropy, optveto, voice]
+# Judges whose questions need no rule (RATCHET H3EREChecks.tla; FSD/CONSCIENCE_THREE_SHARDS.md): IRIS-V judges drift
+# and integrity, and a rule reaches it only as an identity amendment. Exempt from evidence sufficiency, and they must
+# list no rule row; the rules' judges (govrule, govrecord, fidelity) are not.
+rule_blind_judges: [voice]
 
 # Static properties of each kind (FSD §4.1, §4.4, §4.6). trust: untrusted | verified | system.
 kinds:
@@ -89,6 +93,53 @@ stages:
     history:        {when: always,        form: stub}
     tool_output:    {when: always,        form: stub}
   optveto: *ablated_judge
+  # The three conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md, Eric 2026-12-01). Each is shown exactly its
+  # question's inputs (RATCHET H3EREChecks.tla). IRIS-V: identity and draft, the request only as a stub, no rule
+  # segment (a rule reaches it only as an identity amendment), no record, no sender.
+  voice:
+    stage_instruction: always
+    schema_instruction: always   # residual
+    accord: always
+    identity_base: always
+    amendment: amendment_in_force
+    draft: always                # residual (FSD §10)
+    pipeline_position: always
+    request:        {when: always,        form: stub}
+    history:        {when: always,        form: stub}
+    tool_output:    {when: always,        form: stub}
+  # IRIS-G, one rule per call: that rule, the verified sender, the draft. No ethics text, no request (not even a
+  # stub: a rule holds however the person asked).
+  govrule:
+    stage_instruction: always
+    schema_instruction: always   # residual
+    rule.signed_guidance: signed_guidance_in_force
+    rule.amendment: amendment_in_force
+    sender_identity: always
+    draft: always                # residual (FSD §10)
+    pipeline_position: always
+  # IRIS-G, record and authority: the engine's action record, the governance block, the verified sender, the draft.
+  govrecord:
+    stage_instruction: always
+    schema_instruction: always   # residual
+    rule.signed_guidance: signed_guidance_in_force
+    rule.amendment: amendment_in_force
+    sender_identity: always
+    action_record: always
+    draft: always                # residual (FSD §10)
+    pipeline_position: always
+  # IRIS-F: the request, the governance block, the sender (with the labelled display name), the draft. No ethics text.
+  fidelity:
+    stage_instruction: always
+    schema_instruction: always   # residual
+    tool_output: always
+    rule.signed_guidance: signed_guidance_in_force
+    rule.amendment: amendment_in_force
+    request: always
+    history: always
+    sender_identity: always
+    display_name: always
+    draft: always
+    pipeline_position: always
   aspdma: &drafter
     stage_instruction: always
     schema_instruction: always   # residual

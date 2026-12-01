@@ -32,6 +32,12 @@ from ciris_engine.schemas.conscience.core import (
     EpistemicHumilityResult,
     OptimizationVetoResult,
 )
+from ciris_engine.schemas.conscience.shards import (
+    FidelityResult,
+    GovernanceRecordResult,
+    GovernanceRuleResult,
+    VoiceResult,
+)
 
 
 class MockLLMConfig:
@@ -773,6 +779,15 @@ from .responses_action_selection import (
     tsaspdma_llm_result,
 )
 from .responses_epistemic import coherence, coherence_raw, coherence_vetoed, entropy, entropy_raw, entropy_vetoed
+from .responses_shards import (
+    fidelity,
+    fidelity_vetoed,
+    governance_record,
+    governance_record_vetoed,
+    governance_rule,
+    voice,
+    voice_vetoed,
+)
 from .responses_feedback import (
     epistemic_humility,
     epistemic_humility_vetoed,
@@ -798,6 +813,11 @@ _RESPONSE_MAP: Dict[Any, Callable[..., Any]] = {
     CoherenceCheckResult: coherence,
     EntropyResult: entropy_raw,  # what EntropyConscience actually requests
     CoherenceResult: coherence_raw,  # what CoherenceConscience actually requests
+    # The three conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md)
+    VoiceResult: voice,
+    GovernanceRuleResult: governance_rule,
+    GovernanceRecordResult: governance_record,
+    FidelityResult: fidelity,
 }
 
 
@@ -807,6 +827,9 @@ _VETO_RESPONSES: Dict[Any, Any] = {
     CoherenceResult: ("coherence", coherence_vetoed),
     OptimizationVetoResult: ("optveto", optimization_veto_vetoed),
     EpistemicHumilityResult: ("epistemic", epistemic_humility_vetoed),
+    VoiceResult: ("voice", voice_vetoed),
+    GovernanceRecordResult: ("governance", governance_record_vetoed),
+    FidelityResult: ("fidelity", fidelity_vetoed),
 }
 
 #: What a ``$ponder_loop`` task asks when the thought gives it no questions.

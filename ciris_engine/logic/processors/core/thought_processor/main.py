@@ -1846,6 +1846,19 @@ class ThoughtProcessor(
         scores = self._conscience_guidance_mode() == "full"
         lines: List[str] = []
 
+        # The three conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md): each failed slot, the text it rests on, and
+        # what to change. The verdict word is a judged FAIL, so qualitative mode (#983) leaves it out.
+        why_label = get_string(language, "conscience.retry_why_label", default="why")
+        for outcome in conscience_result.shard_outcomes:
+            if outcome.verdict != "fail":
+                continue
+            where = f"{outcome.shard} {outcome.slot}" + (f" {outcome.rule_id}" if outcome.rule_id else "")
+            lines.append(f"[{where}]" + (" FAIL" if scores else ""))
+            if outcome.reason:
+                lines.append(f"  {why_label}: {outcome.reason[:400]}")
+            if outcome.quote:
+                lines.append(f'  text: "{outcome.quote[:280]}"')
+
         o = conscience_result.optimization_veto_check
         if o is not None:
             affected = ", ".join(o.affected_values) if o.affected_values else "(none listed)"

@@ -122,6 +122,11 @@ class PromptStage(str, Enum):
     ENTROPY = "entropy"
     EPISTEMIC = "epistemic"
     OPTVETO = "optveto"
+    #: The three conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md). IRIS-G has two call shapes.
+    VOICE = "voice"
+    GOVRULE = "govrule"
+    GOVRECORD = "govrecord"
+    FIDELITY = "fidelity"
 
 
 class SegmentForm(str, Enum):

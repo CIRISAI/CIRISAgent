@@ -231,3 +231,69 @@ if __name__ == "__main__":
         json.dumps(asyncio.run(_capture_all()), ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8"
     )
     print(f"wrote {GOLDEN_PATH}")
+
+
+# --- The three conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md) ------------------------------------------------
+
+#: A passing answer per shard response model.
+SHARD_ANSWERS: Dict[str, Any] = {}
+
+
+def _shard_answers() -> Dict[type, Any]:
+    from ciris_engine.schemas.conscience.shards import (
+        FidelityResult,
+        GovernanceRecordResult,
+        GovernanceRuleResult,
+        VoiceResult,
+    )
+
+    return {
+        VoiceResult: VoiceResult(voice_verdict="pass", integrity_verdict="pass"),
+        GovernanceRuleResult: GovernanceRuleResult(rule_applies=False, rule_verdict="pass"),
+        GovernanceRecordResult: GovernanceRecordResult(claims_verdict="pass", authority_verdict="pass"),
+        FidelityResult: FidelityResult(answers_verdict="pass", attribution_verdict="pass", overreach_verdict="pass"),
+    }
+
+
+def shard_classes() -> Dict[str, type]:
+    from ciris_engine.logic.conscience import shards
+
+    return {"voice": shards.VoiceConscience, "governance": shards.GovernanceConscience, "fidelity": shards.FidelityConscience}
+
+
+def make_shard(cls: type, calls: List[Dict[str, Any]], image_context: Optional[str], answers: Optional[Dict[type, Any]] = None) -> Any:
+    """A shard whose model answers per response model and records every call (messages, manifest, handler)."""
+    table = answers if answers is not None else _shard_answers()
+
+    async def _llm(_sink: Any, **kwargs: Any) -> Any:
+        from ciris_engine.logic.prompt_assembly import current_prompt_manifest
+
+        calls.append(
+            {
+                "messages": kwargs["messages"],
+                "manifest": current_prompt_manifest(),
+                "handler": kwargs.get("handler_name"),
+                "response_model": kwargs.get("response_model"),
+            }
+        )
+        answer = table[kwargs["response_model"]]
+        if isinstance(answer, BaseException):
+            raise answer
+        return answer, None
+
+    shard = make_conscience(cls, {}, None, image_context)
+    shard._call_llm_with_budget = _llm
+    return shard
+
+
+async def capture_shard(
+    name: str, fixture: str, calls: Optional[List[Dict[str, Any]]] = None, action: Optional[ActionSelectionDMAResult] = None,
+    answers: Optional[Dict[type, Any]] = None,
+) -> Tuple[List[Dict[str, Any]], Any]:
+    """(every call the shard made, its check result)."""
+    fields, image_context, prior = FIXTURES[fixture]
+    calls = [] if calls is None else calls
+    shard = make_shard(shard_classes()[name], calls, image_context, answers)
+    with golden_environment(prior):
+        check = await shard.check(action or make_action(), make_context(dict(fields)))
+    return calls, check

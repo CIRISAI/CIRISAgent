@@ -60,7 +60,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from ciris_engine.schemas.services.authority_core import DeferralRequest
 from ciris_engine.schemas.types import JSONDict
@@ -101,12 +101,15 @@ def _conscience_guidance_mode_for_batch() -> str:
 # is retired per #857).
 TRACE_SCHEMA_VERSION = "3.0.0"
 
-# The trace format this emitter produces: schemas/trace_format_v3_2_0.json, generated from the egress schema.
+# The trace format this emitter produces: schemas/trace_format_v3_3_0.json, generated from the egress schema.
 # Declared on the wire as deployment_profile.trace_format_version, and only where the local persist has vendored
 # that file (TRACE_FORMAT_MIN_PERSIST): an admitter refuses the WHOLE batch of a trace that declares a format it
 # has not vendored. On an older persist nothing is declared and `data` is admitted as an open map, as before.
-TRACE_FORMAT_VERSION = "3.2.0"
-TRACE_FORMAT_MIN_PERSIST = (62, 0, 2)
+# 3.3.0 adds the conscience shards' members, which 3.2.0 (persist 62.0.2) refuses, so this emitter never declares
+# 3.2.0. TRACE_FORMAT_MIN_PERSIST is None until a persist vendoring 3.3.0 is released (planned 62.0.3, after Eric
+# approves the schema): until then nothing is declared.
+TRACE_FORMAT_VERSION = "3.3.0"
+TRACE_FORMAT_MIN_PERSIST: Optional[Tuple[int, int, int]] = None
 
 
 def _persist_vendors_trace_format() -> bool:
@@ -119,7 +122,7 @@ def _persist_vendors_trace_format() -> bool:
         parts = tuple(int(p) for p in str(raw).split("+")[0].split("-")[0].split(".")[:3])
     except Exception:  # noqa: BLE001 - not declaring is the safe answer
         return False
-    return len(parts) == 3 and parts >= TRACE_FORMAT_MIN_PERSIST
+    return TRACE_FORMAT_MIN_PERSIST is not None and len(parts) == 3 and parts >= TRACE_FORMAT_MIN_PERSIST
 
 
 def _capture_deferrals_enabled() -> bool:
@@ -261,6 +264,7 @@ from ciris_adapters.ciris_accord_metrics.context_manifest import (
 )
 from ciris_adapters.ciris_accord_metrics.egress_schema import TraceLevel as EgressTraceLevel
 from ciris_adapters.ciris_accord_metrics.egress_schema import ViolationReporter, enforce_egress_schema
+from ciris_adapters.ciris_accord_metrics.egress_schema import scope_to_level
 from ciris_engine.logic.utils.round_timing import RoundPhase, record_round_phase
 from ciris_engine.logic.utils.substrate_caps import substrate_can_scrub
 
@@ -1836,7 +1840,10 @@ class AccordMetricsService:
         and reports each violation (WARNING once per event/field/kind/level,
         counted always, never the value). See egress_schema.py.
         """
-        result = enforce_egress_schema(event_type, EgressTraceLevel(self._trace_level.value), data)
+        level = EgressTraceLevel(self._trace_level.value)
+        # The schema says which level each member belongs to (3.3.0: free text is FULL only); withhold the rest here,
+        # so the filter below flags only what the schema does not know or what is malformed.
+        result = enforce_egress_schema(event_type, level, scope_to_level(event_type, level, data))
         if result.violations:
             self._schema_reporter.report(result.violations, self._adapter_instance_id)
         return dict(result.data)
@@ -2059,6 +2066,12 @@ class AccordMetricsService:
             dsdma_data: Dict[str, Any] = {
                 "domain_alignment": dsdma.get("domain_alignment") if isinstance(dsdma, dict) else None,
             }
+            # 3.3.0: the flag COUNTS are numbers, so generic; the flags themselves are model text, FULL only.
+            # RATCHET crc-v2's informational_asymmetry axis and a cohort feature read only the counts.
+            csdma_flags = csdma.get("flags") if isinstance(csdma, dict) else None
+            dsdma_flags = dsdma.get("flags") if isinstance(dsdma, dict) else None
+            csdma_data["flag_count"] = len(csdma_flags) if isinstance(csdma_flags, list) else 0
+            dsdma_data["flag_count"] = len(dsdma_flags) if isinstance(dsdma_flags, list) else 0
             # PDMA: has_conflicts is True if conflicts field is non-empty and not "none"
             conflicts_val = pdma.get("conflicts") if isinstance(pdma, dict) else None
             has_conflicts = bool(
@@ -2364,6 +2377,10 @@ class AccordMetricsService:
                 "epistemic_humility_passed": event.get("epistemic_humility_passed"),
                 "epistemic_humility_certainty": event.get("epistemic_humility_certainty"),
             }
+            # The three conscience shards (trace format 3.3.0): each member only at its level (shard_trace.py).
+            from ciris_adapters.ciris_accord_metrics.shard_trace import shard_members
+
+            data.update(shard_members(event, detailed=is_detailed, full=is_full))
             # DETAILED: Add identifiers, lists, and key reason fields
             if is_detailed:
                 data["judged_action_sha256"] = event.get("judged_action_sha256")

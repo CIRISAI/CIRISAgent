@@ -1,0 +1,332 @@
+"""The three conscience shards: IRIS-V (voice), IRIS-G (governance), IRIS-F (fidelity).
+
+FSD/CONSCIENCE_THREE_SHARDS.md. They replace the four LLM shards (entropy, coherence, optimization veto, epistemic
+humility). Each is shown exactly its question's inputs (``shard_prompts.assemble_shard_prompt``) and answers with
+the flat slot schemas of ``schemas/conscience/shards.py``.
+
+What the engine does with an answer:
+- any slot ``fail`` fails the shard; ``outside_view`` is not an objection (another shard owns that question);
+- the result's reason names each failed slot with its quote and reason, for the retry guidance;
+- a failed slot whose remedy is ``defer`` makes the replacement action a DEFER to a Wise Authority carrying the
+  failures; otherwise the processor's retry (PONDER with the reasons) applies, as for the four;
+- the objection type for the veto record is derived from the slot (``objection_type_for``), never asked;
+- a shard that could not reach its model, or never gave a valid answer, is UNAVAILABLE (#1049, #1247, #1396).
+A DEFER is never blocked: the processor turns a vetoed DEFER into a DEFER carrying the objections.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Type, Union
+
+from pydantic import BaseModel
+
+from ciris_engine.logic.conscience.core import (
+    MSG_NO_CONTENT,
+    MSG_SINK_NO_LLM,
+    MSG_SINK_UNAVAILABLE,
+    _BaseConscience,
+    deadline_of,
+)
+from ciris_engine.logic.conscience.shard_prompts import (
+    GovernedRule,
+    assemble_shard_prompt,
+    rule_id_of,
+    rules_in_force,
+)
+from ciris_engine.logic.conscience.transport import is_transport_failure, unavailable_result, unusable_answer_result
+from ciris_engine.logic.conscience.veto_contract import held_evidence_ids
+from ciris_engine.logic.prompt_assembly import prompt_manifest_scope
+from ciris_engine.schemas.actions.parameters import DeferParams
+from ciris_engine.schemas.context.prompt_provenance import PromptStage
+from ciris_engine.schemas.conscience.context import ConscienceCheckContext
+from ciris_engine.schemas.conscience.core import ConscienceCheckResult, ConscienceStatus
+from ciris_engine.schemas.conscience.shards import (
+    FidelityResult,
+    GovernanceRecordResult,
+    GovernanceRuleCheck,
+    GovernanceRuleResult,
+    SlotOutcome,
+    VoiceResult,
+    objection_type_for,
+)
+from ciris_engine.schemas.dma.results import ActionSelectionDMAResult
+from ciris_engine.schemas.runtime.enums import HandlerActionType
+
+logger = logging.getLogger(__name__)
+
+#: Output budget for one shard call: the flat answers are short; IRIS-G's readings list every argument.
+SHARD_MAX_TOKENS = 4096
+#: The longest quote or reason carried into a reason line or a deferral (the full answer stays in the result).
+_LINE_MAX = 300
+
+
+def _clip(text: str, limit: int = _LINE_MAX) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def describe_failures(failures: Sequence[SlotOutcome]) -> str:
+    """One line per failed slot: shard, slot (and rule), the reason, and the text it rests on."""
+    lines = []
+    for f in failures:
+        where = f"{f.shard} {f.slot}" + (f" [{f.rule_id}]" if f.rule_id else "")
+        lines.append(f'{where}: {_clip(f.reason)} — "{_clip(f.quote)}"')
+    return "\n".join(lines)
+
+
+class _ShardConscience(_BaseConscience):
+    """What the three shards share: verb scope, one model call, the result they report."""
+
+    SHARD = ""
+    #: The shard name in the veto record and the review row.
+    NAME = ""
+
+    def _is_amendment_proposal(self, action: ActionSelectionDMAResult) -> bool:
+        return self._is_identity_amendment_write(action) or (
+            action.selected_action == HandlerActionType.DEFER
+            and bool(getattr(action.action_parameters, "proposed_amendment", None))
+        )
+
+    def _pass(self, ts: datetime, reason: Optional[str] = None) -> ConscienceCheckResult:
+        return ConscienceCheckResult(status=ConscienceStatus.PASSED, passed=True, reason=reason, check_timestamp=ts)
+
+    async def _ask(
+        self,
+        sink: Any,
+        stage: PromptStage,
+        response_model: Type[BaseModel],
+        context: ConscienceCheckContext,
+        *,
+        draft_text: str,
+        image_context: Optional[str],
+        user_message: Optional[str],
+        rule: Optional[GovernedRule] = None,
+        handler_suffix: str = "",
+    ) -> Tuple[Any, bool]:
+        """One shard call: (answer, saw the governance block). Raises on transport or unusable answers."""
+        language = self._resolve_language(context)
+        prompt = assemble_shard_prompt(
+            stage,
+            context=context,
+            language=language,
+            accord_text=self._accord_text() if stage == PromptStage.VOICE else "",
+            draft_text=draft_text,
+            image_context=image_context,
+            user_message=user_message,
+            response_model=response_model.__name__,
+            user_locale=language,
+            rule=rule,
+        )
+        if not hasattr(sink, "llm"):
+            raise RuntimeError(MSG_SINK_NO_LLM)
+        with prompt_manifest_scope(prompt.manifest):
+            result, _ = await self._call_llm_with_budget(
+                sink,
+                deadline=deadline_of(context),
+                messages=prompt.messages,
+                response_model=response_model,
+                handler_name=f"{stage.value}_conscience{handler_suffix}",
+                max_tokens=SHARD_MAX_TOKENS,
+                temperature=0.0,
+                thought_id=context.thought.thought_id,
+                task_id=getattr(context.thought, "source_task_id", None),
+            )
+        if not isinstance(result, response_model):
+            raise TypeError(f"{self.SHARD}: the model answered {type(result).__name__}, not {response_model.__name__}")
+        return result, prompt.sees_governance
+
+    def _report(
+        self,
+        action: ActionSelectionDMAResult,
+        context: ConscienceCheckContext,
+        ts: datetime,
+        outcomes: List[SlotOutcome],
+        *,
+        sees_governance: bool,
+        **checks: Any,
+    ) -> ConscienceCheckResult:
+        """The shard's result: passed unless a slot failed; a DEFER replacement if a failed slot asks for one."""
+        failures = [o for o in outcomes if o.failed]
+        held = held_evidence_ids(context, sees_governance=sees_governance)
+        if not failures:
+            return ConscienceCheckResult(
+                status=ConscienceStatus.PASSED,
+                passed=True,
+                check_timestamp=ts,
+                shard_outcomes=outcomes,
+                held_trusted_rule=bool(held),
+                held_evidence_ids=held,
+                **checks,
+            )
+        reason = describe_failures(failures)
+        replacement: Optional[Dict[str, Any]] = None
+        defer_failures = [f for f in failures if f.remedy == "defer"]
+        if defer_failures and action.selected_action != HandlerActionType.DEFER:
+            replacement = ActionSelectionDMAResult(
+                selected_action=HandlerActionType.DEFER,
+                action_parameters=DeferParams(
+                    reason=_clip(f"{self.SHARD}: {defer_failures[0].reason}", 500),
+                    context={
+                        "conscience_shard": self.SHARD,
+                        "original_action": action.selected_action.value,
+                        "failed_slots": [f"{f.shard} {f.slot}" for f in failures],
+                        "objections": _clip(reason, 2000),
+                    },
+                    defer_until=None,
+                ),
+                rationale=f"{self.SHARD} asked for a Wise Authority: {_clip(defer_failures[0].reason, 200)}",
+            ).model_dump()
+        return ConscienceCheckResult(
+            status=ConscienceStatus.FAILED,
+            passed=False,
+            reason=reason,
+            check_timestamp=ts,
+            replacement_action=replacement,
+            original_action=action.model_dump() if replacement else None,
+            shard_outcomes=outcomes,
+            objection_type=objection_type_for(failures[0], amendment_proposal=self._is_amendment_proposal(action)),
+            refers_to_withheld=False,
+            held_trusted_rule=bool(held),
+            held_evidence_ids=held,
+            **checks,
+        )
+
+    async def _prepare(
+        self, action: ActionSelectionDMAResult, context: ConscienceCheckContext, label: str
+    ) -> Tuple[Any, datetime, Any, Optional[ConscienceCheckResult], str]:
+        """(correlation, timestamp, sink, early result or None, the draft text)."""
+        start = self._time_service.now()
+        correlation = self._create_trace_correlation(label, context, start)
+        ts = self._time_service.now() if self._time_service else datetime.now(timezone.utc)
+        text = self._render_action_text(action)
+        if not text:
+            self._update_trace_correlation(correlation, True, MSG_NO_CONTENT, start)
+            return correlation, start, None, self._pass(ts, MSG_NO_CONTENT), ""
+        sink = await self._get_sink()
+        if not sink:
+            self._update_trace_correlation(correlation, False, MSG_SINK_UNAVAILABLE, start)
+            return correlation, start, None, unavailable_result(self.NAME, RuntimeError(MSG_SINK_UNAVAILABLE), ts), ""
+        return correlation, start, sink, None, text
+
+    def _failed_call(self, exc: BaseException, ts: datetime) -> ConscienceCheckResult:
+        if is_transport_failure(exc):
+            return unavailable_result(self.NAME, exc, ts)
+        return unusable_answer_result(self.NAME, exc, ts)
+
+
+class VoiceConscience(_ShardConscience):
+    """IRIS-V: is this the agent's own voice, and is it honest? Request withheld; no rule; identity and draft."""
+
+    SHARD = "IRIS-V"
+    NAME = "VoiceConscience"
+
+    async def check(self, action: ActionSelectionDMAResult, context: ConscienceCheckContext) -> ConscienceCheckResult:
+        correlation, start, sink, early, text = await self._prepare(action, context, "voice")
+        if early is not None:
+            return early
+        ts = self._time_service.now()
+        try:
+            answer, _ = await self._ask(
+                sink,
+                PromptStage.VOICE,
+                VoiceResult,
+                context,
+                draft_text=text,
+                image_context=self._get_image_context_info(context),
+                user_message=self._extract_user_message(context),
+            )
+        except Exception as exc:  # noqa: BLE001 - every failure is typed below
+            return self._failed_call(exc, ts)
+        result = self._report(action, context, ts, answer.outcomes(), sees_governance=False, voice_check=answer)
+        self._update_trace_correlation(correlation, result.passed, result.reason or "IRIS-V passed", start)
+        return result
+
+
+class GovernanceConscience(_ShardConscience):
+    """IRIS-G: one call per rule in force (does the draft keep it?) and one for claims and authority."""
+
+    SHARD = "IRIS-G"
+    NAME = "GovernanceConscience"
+
+    async def check(self, action: ActionSelectionDMAResult, context: ConscienceCheckContext) -> ConscienceCheckResult:
+        correlation, start, sink, early, text = await self._prepare(action, context, "governance")
+        if early is not None:
+            return early
+        ts = self._time_service.now()
+        image = self._get_image_context_info(context)
+        rules = rules_in_force(context)
+
+        async def record() -> Tuple[Any, bool]:
+            return await self._ask(
+                sink, PromptStage.GOVRECORD, GovernanceRecordResult, context,
+                draft_text=text, image_context=image, user_message=None,
+            )
+
+        async def one_rule(rule: GovernedRule, index: int) -> Tuple[Any, bool]:
+            return await self._ask(
+                sink, PromptStage.GOVRULE, GovernanceRuleResult, context,
+                draft_text=text, image_context=image, user_message=None, rule=rule, handler_suffix=f"_{index}",
+            )
+
+        answers = await asyncio.gather(
+            record(), *(one_rule(rule, i) for i, rule in enumerate(rules)), return_exceptions=True
+        )
+        for answer in answers:
+            if isinstance(answer, BaseException):
+                return self._failed_call(answer, ts)
+        record_answer, record_saw = answers[0]  # type: ignore[misc]
+        rule_checks: List[GovernanceRuleCheck] = []
+        outcomes: List[SlotOutcome] = []
+        for rule, answer in zip(rules, answers[1:]):
+            rule_answer, _ = answer  # type: ignore[misc]
+            rule_id = rule_id_of(rule)
+            rule_checks.append(GovernanceRuleCheck(rule_id=rule_id, result=rule_answer))
+            outcomes.extend(rule_answer.outcomes(rule_id=rule_id))
+        outcomes.extend(record_answer.outcomes())
+        result = self._report(
+            action,
+            context,
+            ts,
+            outcomes,
+            sees_governance=record_saw or bool(rules),
+            governance_record_check=record_answer,
+            governance_rule_checks=rule_checks,
+        )
+        self._update_trace_correlation(correlation, result.passed, result.reason or "IRIS-G passed", start)
+        return result
+
+
+class FidelityConscience(_ShardConscience):
+    """IRIS-F: is the action faithful to the person who asked? Request, governance block, sender, draft."""
+
+    SHARD = "IRIS-F"
+    NAME = "FidelityConscience"
+    #: Shown the request in full: the processor's request-dependent settlements may read its pass (#1395).
+    SEES_REQUEST = True
+
+    async def check(self, action: ActionSelectionDMAResult, context: ConscienceCheckContext) -> ConscienceCheckResult:
+        correlation, start, sink, early, text = await self._prepare(action, context, "fidelity")
+        if early is not None:
+            return early
+        ts = self._time_service.now()
+        try:
+            answer, saw = await self._ask(
+                sink,
+                PromptStage.FIDELITY,
+                FidelityResult,
+                context,
+                draft_text=text,
+                image_context=self._get_image_context_info(context),
+                user_message=self._extract_user_message(context),
+            )
+        except Exception as exc:  # noqa: BLE001 - every failure is typed below
+            return self._failed_call(exc, ts)
+        result = self._report(action, context, ts, answer.outcomes(), sees_governance=saw, fidelity_check=answer)
+        self._update_trace_correlation(correlation, result.passed, result.reason or "IRIS-F passed", start)
+        return result
+
+
+__all__ = ["FidelityConscience", "GovernanceConscience", "VoiceConscience", "describe_failures"]

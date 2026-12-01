@@ -14,6 +14,8 @@ import logging
 import uuid
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple
 
+from ciris_engine.logic.conscience.shard_prompts import rules_in_force as _rules_in_force
+
 from ciris_engine.logic.conscience.veto_contract import (
     action_equivalence_key,
     action_fingerprint,
@@ -279,6 +281,11 @@ class ConscienceExecutionPhase:
         optimization_veto_result: Optional[OptimizationVetoResult] = None
         epistemic_humility_result: Optional[EpistemicHumilityResult] = None
 
+        # The three conscience shards' answers (FSD/CONSCIENCE_THREE_SHARDS.md)
+        shard_checks: Dict[str, Any] = {}
+        shard_outcomes: List[Any] = []
+        shards_ran = False
+
         # Conscience prompts (for localization validation/streaming)
         entropy_prompt: Optional[str] = None
         coherence_prompt: Optional[str] = None
@@ -389,6 +396,18 @@ class ConscienceExecutionPhase:
                 # Capture prompt for localization validation
                 if result.epistemic_humility_prompt:
                     epistemic_humility_prompt = result.epistemic_humility_prompt
+
+            # The three shards: every slot's outcome and each shard's answer.
+            if result.shard_outcomes:
+                shards_ran = True
+                shard_outcomes.extend(result.shard_outcomes)
+            for name in ("voice_check", "governance_record_check", "fidelity_check"):
+                answer = getattr(result, name, None)
+                if answer is not None:
+                    shards_ran = True
+                    shard_checks[name] = answer
+            if result.governance_rule_checks:
+                shard_checks["governance_rule_checks"] = list(result.governance_rule_checks)
 
             # Capture bypass guardrail results
             if result.thought_depth_triggered is not None:
@@ -535,11 +554,20 @@ class ConscienceExecutionPhase:
             #
             # Now it reflects what actually happened: the ethical faculties are
             # skipped exactly when neither scalar was measured.
-            ethical_faculties_skipped=(entropy_level is None and coherence_level is None),
+            # With the three shards: skipped exactly when no shard answered.
+            ethical_faculties_skipped=(entropy_level is None and coherence_level is None and not shards_ran),
             entropy_check=entropy_check_result,
             coherence_check=coherence_check_result,
             optimization_veto_check=optimization_veto_result,
             epistemic_humility_check=epistemic_humility_result,
+            voice_check=shard_checks.get("voice_check"),
+            governance_record_check=shard_checks.get("governance_record_check"),
+            governance_rule_checks=shard_checks.get("governance_rule_checks", []),
+            governance_rules_in_force=(
+                len(_rules_in_force(context)) if "governance_record_check" in shard_checks else None
+            ),
+            fidelity_check=shard_checks.get("fidelity_check"),
+            shard_outcomes=shard_outcomes,
             # Conscience prompts for localization validation/streaming
             entropy_prompt=entropy_prompt,
             coherence_prompt=coherence_prompt,

@@ -196,7 +196,10 @@ def _url(level: TraceLevel = D) -> FieldSpec:
     return FieldSpec(kind=FieldKind.URL, min_level=level, max_chars=URL_MAX_CHARS)
 
 
-def _reason(level: TraceLevel = D) -> FieldSpec:
+def _reason(level: TraceLevel = F) -> FieldSpec:
+    # FULL only from 3.3.0 (Eric, 2026-12-01: "Details is for numbers/constants never free form text"). A reason,
+    # an error, a recommendation is free text a model or person wrote; detailed shares are scrubbed only for a few
+    # patterns, so free text there could carry what a rule forbids.
     return FieldSpec(kind=FieldKind.TEXT, min_level=level, max_chars=REASON_MAX_CHARS)
 
 
@@ -231,6 +234,17 @@ def _json(level: TraceLevel = F) -> FieldSpec:
 # of PromptManifest, typed: it is content-free by construction (ids, digests, closed vocabulary, spans), so it
 # ships from DETAILED up, never at GENERIC, and never as opaque JSON. A field the model gains is dropped here
 # (and logged) until it is listed: tests/.../test_context_manifest_trace.py fails on an unlisted model field.
+def _shard_slots(slots: Tuple[str, ...]) -> Dict[str, FieldSpec]:
+    """A shard's slots in the trace: verdict and remedy generic (closed tokens), reason and quote full only."""
+    out: Dict[str, FieldSpec] = {}
+    for slot in slots:
+        out[f"{slot}_verdict"] = _tok()
+        out[f"{slot}_remedy"] = _tok()
+        out[f"{slot}_reason"] = _text()
+        out[f"{slot}_quote"] = _text()
+    return out
+
+
 CONTEXT_MANIFEST_MAX_SEGMENTS = 512
 CONTEXT_MANIFEST_MAX_VIOLATIONS = 64
 
@@ -361,20 +375,20 @@ _IDMA_DETAILED: Dict[str, FieldSpec] = {
     "phase_confidence": _num(D),
     "collapse_margin": _num(D),
     "safety_margin": _num(D),
-    "sources_identified": _list(_label()),
+    "sources_identified": _list(_label(F), level=F),
     "source_ids": _list(_ident()),
-    "source_types": _list(_label()),
+    "source_types": _list(_label(F), level=F),
     "source_independence_scores": _list(_num(D)),
-    "source_type_counts": _list(_label()),
-    "correlation_factors": _list(_label()),
-    "top_correlation_factors": _list(_label()),
-    "pairwise_correlation_summary": _list(_label()),
+    "source_type_counts": _list(_label(F), level=F),
+    "correlation_factors": _list(_label(F), level=F),
+    "top_correlation_factors": _list(_label(F), level=F),
+    "pairwise_correlation_summary": _list(_label(F), level=F),
     "rho_intra": _num(D),
     "rho_inter": _num(D),
     "module_count": _int(D),
     "effective_module_count": _num(D),
-    "source_clusters": _list(_label()),
-    "common_cause_flags": _list(_label()),
+    "source_clusters": _list(_label(F), level=F),
+    "common_cause_flags": _list(_label(F), level=F),
     "intervention_recommendation": _reason(),
     "next_best_recovery_step": _reason(),
     "delta_k_eff": _num(D),
@@ -414,8 +428,8 @@ _VERB_SPECIFIC_DATA: Dict[str, FieldSpec] = {
     "original_parameters": _json(),
     "final_parameters": _json(),
     # MEMORIZE (MSASPDMA)
-    "original_node_id": _label(D),
-    "final_node_id": _label(D),
+    "original_node_id": _label(F),
+    "final_node_id": _label(F),
     "node_id_corrected": _bool(),
     # MEMORIZE refused by the #1320 gate for want of a verified WA approval
     "refused_without_wa_approval": _bool(),
@@ -436,7 +450,7 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "parent_thought_id": _ident(),
         # A key identifier (DETAILED). It is how battery/QA rows identify
         # themselves (CIRISAgent#1245), so it stays; never at GENERIC.
-        "channel_id": _label(D),
+        "channel_id": _ident(),
         "source_adapter": _tok(D),
         "task_description": _text(),
         "initial_context": _json(),
@@ -480,7 +494,8 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "csdma": _obj(
             {
                 "plausibility_score": _num(),
-                "flags": _list(_label()),
+                "flag_count": _int(),  # 3.3.0: the count is a number (generic); the flags are model text (full)
+                "flags": _list(_label(F), level=F),
                 "reasoning": _text(),
                 "prompt_used": _text(),
             }
@@ -490,7 +505,8 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
                 "domain_alignment": _num(),
                 # LLM-authored, so a DETAILED identifier at most, never GENERIC.
                 "domain": _label(D, TOKEN_MAX_CHARS),
-                "flags": _list(_label()),
+                "flag_count": _int(),  # 3.3.0: the count is a number (generic); the flags are model text (full)
+                "flags": _list(_label(F), level=F),
                 "reasoning": _text(),
                 "prompt_used": _text(),
             }
@@ -498,7 +514,7 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "pdma": _obj(
             {
                 "has_conflicts": _bool(),
-                "stakeholders": _list(_label()),
+                "stakeholders": _list(_label(F), level=F),
                 "conflicts": _reason(),
                 "alignment_check": _reason(),
                 "reasoning": _text(),
@@ -538,7 +554,7 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "original_tool_name": _tok(G, IDENTIFIER_MAX_CHARS),
         "final_action": _tok(),
         "final_tool_name": _tok(G, IDENTIFIER_MAX_CHARS),
-        "gotchas_acknowledged": _list(_label()),
+        "gotchas_acknowledged": _list(_label(F), level=F),
         "tool_description": _reason(),
         "original_parameters": _json(),
         "final_parameters": _json(),
@@ -584,12 +600,34 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "final_action": _tok(D),
         "judged_action_sha256": _tok(D),
         "final_action_sha256": _tok(D),
+        # The three conscience shards (trace format 3.3.0; FSD/CONSCIENCE_THREE_SHARDS.md, agreed with RATCHET):
+        # verdicts and remedies generic, IRIS-G's grant ids detailed, everything the model wrote full only.
+        "iris_v": _obj(_shard_slots(("voice", "integrity"))),
+        "iris_g_record": _obj({**_shard_slots(("claims", "authority")), "claims_record_refs": _text()}),
+        "iris_g_rules": _list(
+            _obj(
+                {
+                    "grant_id": _ident(),
+                    "rule_applies": _bool(),
+                    "rule_verdict": _tok(),
+                    "rule_remedy": _tok(),
+                    "rule_reason": _text(),
+                    "rule_quote": _text(),
+                    "rule_readings": _text(),
+                }
+            ),
+            level=G,
+        ),
+        "rules_in_force": _int(),
+        "rules_judged": _int(),
+        "iris_f": _obj({**_shard_slots(("answers", "attribution", "overreach")), "overreach_rule_id": _text()}),
+        "shards_vetoed": _list(_tok(), level=G),
         "conscience_override_reason": _reason(),
         "entropy_reason": _reason(),
         "coherence_reason": _reason(),
         "optimization_veto_decision": _tok(D),
-        "optimization_veto_affected_values": _list(_label()),
-        "epistemic_humility_uncertainties": _list(_label(D, REASON_MAX_CHARS)),
+        "optimization_veto_affected_values": _list(_label(F), level=F),
+        "epistemic_humility_uncertainties": _list(_label(F, REASON_MAX_CHARS), level=F),
         "epistemic_humility_recommendation": _tok(D),
         "epistemic_data": _json(),
         "updated_status_content": _text(),
@@ -618,7 +656,7 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "parameter_sources": _map(_tok(D)),
         "audit_entry_id": _ident(),
         "models_used": _list(_ident()),
-        "api_bases_used": _list(_url()),
+        "api_bases_used": _list(_url(F), level=F),  # 3.3.0: a URL can reveal a private endpoint (Eric)
         "execution_error": _reason(),
         "audit_signature": _tok(D, 256),
         "action_parameters": _json(),
@@ -630,7 +668,7 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "model": _tok(G, IDENTIFIER_MAX_CHARS),
         # An endpoint locator, not a score: it can name a private LAN host or a
         # self-hosted proxy, and nothing scores on it. DETAILED, not GENERIC.
-        "base_url": _url(),
+        "base_url": _url(F),  # 3.3.0: a URL can reveal a private endpoint (Eric)
         "response_model": _tok(G, IDENTIFIER_MAX_CHARS),
         "duration_ms": _num(),
         "prompt_tokens": _int(),
@@ -912,6 +950,39 @@ for _event_fields in list(EVENT_SCHEMAS.values()) + [FALLBACK_SCHEMA]:
 
 def schema_for(event_type: str) -> Dict[str, FieldSpec]:
     return EVENT_SCHEMAS.get(event_type, FALLBACK_SCHEMA)
+
+
+def scope_to_level(event_type: str, level: TraceLevel, data: Mapping[str, object]) -> JSONDict:
+    """``data`` without the members the schema admits only above ``level`` (in objects and lists of objects too).
+
+    The PRODUCER's choice, made from the schema: the schema's ``min_level`` is the one statement of which level a
+    member belongs to, so the trace builder does not restate it member by member. Members the schema does not know
+    are kept, so the filter still flags them; this only withholds what the level does not carry.
+    """
+    return _scope(schema_for(event_type), level, data)
+
+
+def _scope(spec: Mapping[str, FieldSpec], level: TraceLevel, data: Mapping[str, object]) -> JSONDict:
+    out: JSONDict = {}
+    for key, value in data.items():
+        field = spec.get(key)
+        if field is None:
+            out[key] = value  # type: ignore[assignment]
+            continue
+        if field.min_level.rank > level.rank:
+            continue
+        out[key] = _scope_value(field, level, value)
+    return out
+
+
+def _scope_value(field: FieldSpec, level: TraceLevel, value: object) -> JSONValue:
+    if field.kind == FieldKind.OBJECT and isinstance(value, Mapping):
+        return _scope(field.children or {}, level, value)
+    if field.kind == FieldKind.LIST and isinstance(value, list) and field.items is not None:
+        if field.items.min_level.rank > level.rank:
+            return []
+        return [_scope_value(field.items, level, item) for item in value]
+    return value  # type: ignore[return-value]
 
 
 def enforce_egress_schema(event_type: str, level: TraceLevel, data: Mapping[str, object]) -> EnforcementResult:

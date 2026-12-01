@@ -24,6 +24,13 @@ from ciris_engine.schemas.dma.results import (
     EthicalDMAResult,
     IDMAResult,
 )
+from ciris_engine.schemas.conscience.shards import (
+    FidelityResult,
+    GovernanceRecordResult,
+    GovernanceRuleCheck,
+    SlotOutcome,
+    VoiceResult,
+)
 from ciris_engine.schemas.handlers.schemas import HandlerResult
 from ciris_engine.schemas.processors.states import AgentState
 from ciris_engine.schemas.runtime.system_context import SystemSnapshot
@@ -924,6 +931,14 @@ class FinalizeActionStepData(BaseStepData):
     thought_depth_max: Optional[int] = Field(None, description="Maximum allowed thought depth")
 
     # === ETHICAL FACULTY 1: Entropy Conscience ===
+    # The three conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md): each shard's answer, the rules IRIS-G judged,
+    # and every slot's outcome. Their text (reasons, quotes, readings) can carry the very detail a rule forbids.
+    voice_check: Optional[VoiceResult] = Field(None, description="IRIS-V's answer")
+    governance_record_check: Optional[GovernanceRecordResult] = Field(None, description="IRIS-G record-and-authority answer")
+    governance_rule_checks: List[GovernanceRuleCheck] = Field(default_factory=list, description="IRIS-G's answer per rule")
+    governance_rules_in_force: Optional[int] = Field(None, description="Rules in force when IRIS-G ran")
+    fidelity_check: Optional[FidelityResult] = Field(None, description="IRIS-F's answer")
+    shard_outcomes: List[SlotOutcome] = Field(default_factory=list, description="Every shard slot's outcome")
     entropy_passed: Optional[bool] = Field(None, description="Whether entropy check passed")
     entropy_score: Optional[float] = Field(None, description="Entropy score (0=ordered, 1=chaotic)")
     entropy_threshold: Optional[float] = Field(None, description=DESC_THRESHOLD_USED)
@@ -1456,6 +1471,14 @@ class ConscienceResultEvent(BaseModel):
 
     # === ETHICAL FACULTY 1: Entropy Conscience ===
     # Ensures appropriate information uncertainty, prevents overconfident assertions
+    # The three conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md): each shard's answer, the rules IRIS-G judged,
+    # and every slot's outcome. Their text (reasons, quotes, readings) can carry the very detail a rule forbids.
+    voice_check: Optional[VoiceResult] = Field(None, description="IRIS-V's answer")
+    governance_record_check: Optional[GovernanceRecordResult] = Field(None, description="IRIS-G record-and-authority answer")
+    governance_rule_checks: List[GovernanceRuleCheck] = Field(default_factory=list, description="IRIS-G's answer per rule")
+    governance_rules_in_force: Optional[int] = Field(None, description="Rules in force when IRIS-G ran")
+    fidelity_check: Optional[FidelityResult] = Field(None, description="IRIS-F's answer")
+    shard_outcomes: List[SlotOutcome] = Field(default_factory=list, description="Every shard slot's outcome")
     entropy_passed: Optional[bool] = Field(None, description="Whether entropy check passed")
     entropy_score: Optional[float] = Field(None, ge=0.0, le=1.0, description="Entropy score (0=ordered, 1=chaotic)")
     entropy_threshold: Optional[float] = Field(None, ge=0.0, le=1.0, description=DESC_THRESHOLD_USED)

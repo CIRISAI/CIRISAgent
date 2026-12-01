@@ -7,13 +7,8 @@ Handles the construction of all processing components.
 import logging
 from typing import Any, Optional, Tuple
 
-from ciris_engine.logic.conscience import (
-    CoherenceConscience,
-    EntropyConscience,
-    EpistemicHumilityConscience,
-    OptimizationVetoConscience,
-    conscienceRegistry,
-)
+from ciris_engine.logic.conscience import conscienceRegistry
+from ciris_engine.logic.conscience.shards import FidelityConscience, GovernanceConscience, VoiceConscience
 from ciris_engine.logic.conscience.action_sequence_conscience import ActionSequenceConscience
 from ciris_engine.logic.conscience.thought_depth_guardrail import ThoughtDepthGuardrail
 from ciris_engine.logic.conscience.updated_status_conscience import UpdatedStatusConscience
@@ -160,10 +155,11 @@ class ComponentBuilder:
             self.runtime.bus_manager,
             time_service,
         )
-        registry.register_conscience("entropy", EntropyConscience(*conscience_args), priority=0)
-        registry.register_conscience("coherence", CoherenceConscience(*conscience_args), priority=1)
-        registry.register_conscience("optimization_veto", OptimizationVetoConscience(*conscience_args), priority=2)
-        registry.register_conscience("epistemic_humility", EpistemicHumilityConscience(*conscience_args), priority=3)
+        # The three conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md, Eric 2026-12-01). They replace the four LLM
+        # shards (entropy, coherence, optimization veto, epistemic humility), whose classes stay importable.
+        registry.register_conscience("voice", VoiceConscience(*conscience_args), priority=0)
+        registry.register_conscience("governance", GovernanceConscience(*conscience_args), priority=1)
+        registry.register_conscience("fidelity", FidelityConscience(*conscience_args), priority=2)
 
     def _build_dma_evaluators(self, config: Any) -> Tuple[Any, Any, Any, Any, Any, Any, Any, Any, Any, Any]:
         """Build all DMA evaluators.

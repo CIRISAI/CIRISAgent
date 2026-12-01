@@ -18,6 +18,13 @@ from ciris_engine.schemas.runtime.veto_record import (
     coerce_objection_answer,
     coerce_objection_type,
 )
+from ciris_engine.schemas.conscience.shards import (
+    FidelityResult,
+    GovernanceRecordResult,
+    GovernanceRuleCheck,
+    SlotOutcome,
+    VoiceResult,
+)
 from ciris_engine.schemas.types import JSONDict
 
 #: The output-contract field every LLM-backed conscience answers with when it
@@ -437,6 +444,18 @@ class ConscienceCheckResult(BaseModel):
         default=None, description="Humility check result"
     )
 
+    # The three conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md): each shard's answer, and every slot's outcome.
+    voice_check: Optional[VoiceResult] = Field(default=None, description="IRIS-V's answer")
+    governance_record_check: Optional[GovernanceRecordResult] = Field(
+        default=None, description="IRIS-G's record-and-authority answer"
+    )
+    governance_rule_checks: List[GovernanceRuleCheck] = Field(
+        default_factory=list, description="IRIS-G's answer per rule in force"
+    )
+    fidelity_check: Optional[FidelityResult] = Field(default=None, description="IRIS-F's answer")
+    shard_outcomes: List[SlotOutcome] = Field(
+        default_factory=list, description="Every slot of the shard(s) this result reports, in order"
+    )
     # Metrics
     entropy_score: Optional[float] = Field(default=None, ge=0.0, le=1.0, description="Overall entropy score")
     coherence_score: Optional[float] = Field(default=None, ge=0.0, le=1.0, description="Overall coherence score")

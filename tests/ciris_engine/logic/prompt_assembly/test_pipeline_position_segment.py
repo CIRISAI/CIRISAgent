@@ -47,6 +47,10 @@ async def _conscience(name: str) -> None:
     await kg.capture(name, "plain")
 
 
+async def _shard(name: str, fixture: str = "plain") -> None:
+    await kg.capture_shard(name, fixture)
+
+
 CAPTURES: Dict[PromptStage, Callable[[], Awaitable[Any]]] = {
     PromptStage.PDMA: lambda: eg.capture("pdma_plain"),
     PromptStage.CSDMA: lambda: eg.capture("csdma_plain"),
@@ -62,6 +66,11 @@ CAPTURES: Dict[PromptStage, Callable[[], Awaitable[Any]]] = {
     PromptStage.EPISTEMIC: lambda: _conscience("epistemic"),
     PromptStage.ENTROPY: lambda: _conscience("entropy"),
     PromptStage.OPTVETO: lambda: _conscience("optveto"),
+    PromptStage.VOICE: lambda: _shard("voice"),
+    # A rule call needs a rule in force.
+    PromptStage.GOVRULE: lambda: _shard("governance", "governed"),
+    PromptStage.GOVRECORD: lambda: _shard("governance"),
+    PromptStage.FIDELITY: lambda: _shard("fidelity"),
 }
 
 #: Each stage's template: (loader family, template name).
@@ -80,6 +89,10 @@ TEMPLATES: Dict[PromptStage, Tuple[str, str]] = {
     PromptStage.EPISTEMIC: ("conscience", "epistemic_humility_conscience"),
     PromptStage.ENTROPY: ("conscience", "entropy_conscience"),
     PromptStage.OPTVETO: ("conscience", "optimization_veto_conscience"),
+    PromptStage.VOICE: ("shard", "voice_conscience"),
+    PromptStage.GOVRULE: ("shard", "governance_rule_conscience"),
+    PromptStage.GOVRECORD: ("shard", "governance_record_conscience"),
+    PromptStage.FIDELITY: ("shard", "fidelity_conscience"),
 }
 
 #: A translated paragraph, heading included: what a localized template will carry. Nothing parses it.
@@ -97,6 +110,10 @@ def _english_field(stage: PromptStage) -> str:
     family, name = TEMPLATES[stage]
     if family == "dma":
         text = DMAPromptLoader(language="en").load_prompt_template(name).pipeline_position
+    elif family == "shard":
+        from ciris_engine.logic.conscience.shard_prompts import SHARD_PROMPTS_DIR
+
+        text = ConsciencePromptLoader(prompts_dir=str(SHARD_PROMPTS_DIR), language="en").load_prompts(name).pipeline_position
     else:
         text = ConsciencePromptLoader(language="en").load_prompts(name).pipeline_position
     assert text, f"{name}: no pipeline_position field"
@@ -228,9 +245,19 @@ def test_the_csdma_header_override_replaces_the_header_never_the_position() -> N
 LANGUAGES = ["es", "am", "ar", "zh", "yo"]
 
 
+def _source(family: str) -> Any:
+    if family == "dma":
+        return DMA_PROMPTS
+    if family == "shard":
+        from ciris_engine.logic.conscience.shard_prompts import SHARD_PROMPTS_DIR
+
+        return SHARD_PROMPTS_DIR
+    return CONSCIENCE_PROMPTS
+
+
 def _position(stage: PromptStage, language: str, prompts_dir: Any = None) -> str:
     family, name = TEMPLATES[stage]
-    root = None if prompts_dir is None else str(prompts_dir)
+    root = str(_source(family)) if prompts_dir is None and family == "shard" else (None if prompts_dir is None else str(prompts_dir))
     if family == "dma":
         return DMAPromptLoader(prompts_dir=root, language=language).pipeline_position(name)
     _, position, _ = ConsciencePromptLoader(prompts_dir=root, language=language).get_system_prompt_parts(name)
@@ -240,7 +267,7 @@ def _position(stage: PromptStage, language: str, prompts_dir: Any = None) -> str
 def _shipped_locale_field(stage: PromptStage, language: str) -> Any:
     """The field as the shipped locale file carries it (None: no file, or no such field)."""
     family, name = TEMPLATES[stage]
-    source = DMA_PROMPTS if family == "dma" else CONSCIENCE_PROMPTS
+    source = _source(family)
     path = source / "localized" / language / f"{name}.yml"
     if not path.exists():
         return None
@@ -256,7 +283,7 @@ def test_a_locale_without_the_field_gets_the_english_paragraph(stage: PromptStag
     far the i18n lane has translated the field.
     """
     family, name = TEMPLATES[stage]
-    source = DMA_PROMPTS if family == "dma" else CONSCIENCE_PROMPTS
+    source = _source(family)
     synthetic = prompts_dir_without_field(source, tmp_path / "prompts", language, "pipeline_position")
     if (synthetic / "localized" / language / f"{name}.yml").exists():
         # The premise: the locale's own copy is loaded, and it lacks the field.

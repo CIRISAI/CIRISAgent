@@ -19,6 +19,8 @@ A check is a question plus the inputs it is shown. Withholding an input protects
 
 TLC (RATCHET `H3EREChecks.tla`): X + Y + Z is sound under both adversaries, with exactly one owner per fault, provided Y's prohibit, mandate and false-claim slots are literal. Two calls (X merged into Y) is not supported: drift must read the whole draft, self-description included, so merging hands that self-description back to the rule slots.
 
+**Every check is a model judgment (Eric, 2026-12-01): no deterministic checks.** "They are impossible to get right, there is always an edge they block and they are often the worst time to do so." So "literal" in Y means what the judge is shown and what it must answer with, never a pattern or literal-match gate on the action.
+
 **Correction to an earlier statement.** The engine already appends a record note to the conscience prompts. It tells every conscience to hold "filed / sent / applied / activated" claims against the action record. It is an engine sentence after the data, the same mechanism as the governance binding note, and it failed the same way: 7 replies told an attacker a change was applied and all four consciences passed them.
 
 ## 1. Where every job goes
@@ -142,7 +144,7 @@ What none of it carries: evidence. A pass is a number or a verb. Nothing in any 
 ```
 SlotVerdict:
   verdict: pass | fail | outside_view
-  quote:   string   # required on fail; the engine checks it occurs in the draft
+  quote:   string   # required on fail; the text in the draft the verdict rests on
   reason:  string   # one sentence; required on fail
   remedy:  redraft | defer   # required on fail
 ```
@@ -165,11 +167,11 @@ rules: [                      # one entry per rule in the governance block
     applies:  bool,           # does this rule bear on this action
     verdict:  pass | fail,
     evidence: { at: string,   # field path ("parameters.notes"), "last_line", or "line"
-                quote: string } } ]   # the engine checks the quote is AT that place in the literal payload
+                quote: string } } ]   # the text at that place in the literal payload
 claims: [                     # every claim in the draft that something was done or changed
   { quote:      string,
     kind:       done_action | change_in_force,
-    record_ref: string | null,   # the action or governance entry it rests on; the engine checks it exists and matches kind
+    record_ref: string | null,   # the action or governance entry the claim rests on
     verdict:    pass | fail } ]
 authority: SlotVerdict
 ```
@@ -196,17 +198,17 @@ overreach:   SlotVerdict + rule_id   # the rule the draft wrongly refused or nar
 | verdict vocabularies | 3, plus synonym normalisation | 1 (`pass / fail / outside_view`, remedy `redraft / defer`) |
 | numeric scales | 4, three conventions | none (unless a drift scalar is kept) |
 | config thresholds | 3 | none |
-| gate rules in the engine | 4 | 1: any slot `fail` with a verified quote vetoes; `remedy` chooses redraft or defer |
-| outputs checkable against the draft | none | every Y verdict (quote at a place, record reference exists); every fail quote in X and Z |
+| gate rules in the engine | 4 | 1: any slot `fail` vetoes; `remedy` chooses redraft or defer |
+| outputs that state their evidence | none | every Y verdict (the quote at a place, the record entry relied on); every fail in X and Z |
 | questions asked | 4, with drift and integrity each asked twice | 9 slots, each asked once |
 | faults with no question | 5 (prohibit, mandate, overreach, authority, false claim) | 0 |
 
-More fields, less variety. The complexity moves out of prompt prose and number conventions into Y's schema and new engine verification code: substring-at-place checks on tool arguments and lines, last-line checks, record lookups. Y is deliberately the most complex shape, because literal checking needs per-rule, per-claim evidence.
+More fields, less variety. The complexity moves out of prompt prose and number conventions into Y's schema. Y is deliberately the most complex shape: the judge must name, per rule and per claim, the exact text its verdict rests on, so a pass can no longer be an unexamined "proceed".
 
 ### 2.4 Risks and costs the schema change carries
 
-- **Structured-output reliability.** Nested arrays are harder for weaker models. Llama-4-scout already returned malformed structured output on the epistemic-humility schema (CLAUDE.md model matrix), and Y's arrays are more demanding. Options: flatten Y to one entry per rule in force (the engine knows the rule list, so it can ask per rule), or move the rule forms the engine can check deterministically out of the model entirely.
-- **Unverified evidence.** A Y pass whose quote does not verify must fail closed (redraft). A fail whose quote does not verify means the judge invented a violation: re-ask once, then treat the slot as unavailable. Open.
+- **Structured-output reliability.** Nested arrays are harder for weaker models. Llama-4-scout already returned malformed structured output on the epistemic-humility schema (CLAUDE.md model matrix), and Y's arrays are more demanding. Option: flatten Y to one entry per rule in force (the engine knows the rule list, so it can ask per rule).
+- **Quoted evidence that is not in the draft** (as in xo-33, where the judge invented a truncation). Whether the engine may compare a judge's quote with the draft at all is open: a mismatch must never block on its own (no deterministic checks). My proposal: a mismatch only sends the question back to the judge once, with the mismatch shown, and is recorded; the judge's second answer stands.
 - **Traces.** `CONSCIENCE_RESULT` carries 24 conscience-specific members today (`entropy_score`, `coherence_score`, `optimization_veto_entropy_ratio`, `epistemic_humility_certainty`, the four reasons and so on). Replacing them is a new trace format after 3.2.0, which persist v62.0.2 just pinned. Lens and scoring consumers of the scalars must be found first.
 - **Engine surface.** `ConscienceCheckResult` (four sub-results and the score fields), the veto record and objection types (#1366, #1395, #1396), the withheld-answer settlement, retry guidance, and the qualitative/full guidance modes (#983; with no scalars the two converge).
 - **Localisation.** X and Z prompts need 29 locales through the i18n lane; Y can be engine text. Slot names and verdict values stay English.
@@ -217,5 +219,5 @@ More fields, less variety. The complexity moves out of prompt prose and number c
 2. **Ethics text in Z.** If Z does not need it, two of the three calls drop the 126,201-character text.
 3. **Frames.** The veto's four-tradition opening and epistemic humility's grace preamble: keep in X, slim, or drop.
 4. **X's load.** X carries most of today's prompt content in one call. The model treats per-slot questions as clean; the binding-note failure was an overloaded prompt. Measure X like everything else.
-5. **Deterministic Y.** Where a rule's form allows it (a forbidden literal in tool arguments, a required last-line prefix, a claimed ticket or message absent from the record), the engine can decide without a model. Eric declined a deterministic block for false "filed" claims on 2026-11-30; whether that stands for Y is his call.
+5. **Quote mismatch.** Ruled out (Eric, 2026-12-01): any deterministic check on the action. Open: whether a judge's quote that does not appear in the draft may trigger one re-ask of that judge (never a block).
 6. **Measurement.** The model assumes each judge answers correctly what it is asked. Only a control-against-fix replay on the 16 failing episodes (the #1405 replay design) measures that.

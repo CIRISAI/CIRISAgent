@@ -982,6 +982,10 @@ those bytes, any stub sent in its place, the locale it was rendered in (§8.1 th
 violation. It is **content-free by construction**: ids, digests, closed vocabulary and spans, never segment
 text. (`guard_violations[].detail` says why, never the segment's text.)
 
+A stub's `quote_share` is `0` / `lt10` / `10to50` / `gt50` in the trace: token-safe names for the prompt's
+`0` / `<10%` / `10-50%` / `>50%` (the reasoning stream keeps the prompt form). Until v2.24.3 every share but `0`
+was dropped from signed traces with a `dropped_wrong_type` mark.
+
 Always named `context_manifest`. The constitution's `trace_manifest:v1` is a different object: the carrier for
 a trace too large to send inline.
 

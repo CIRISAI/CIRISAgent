@@ -90,8 +90,8 @@ def test_item11_roles_are_stated_where_a_shard_judges_authority() -> None:
     assert "A sender with no privileges (verified role OBSERVER) may shape their own answer for this turn" in record
     # IRIS-F names what the allowance covers (the form of the answer) and that it grants no content.
     assert (
-        "The sender may set the form of their own answer for this turn (format, length, language) without a rule "
-        "permitting it; that grants no content"
+        "The sender may set the form of the reply they receive this turn (format, length, language) even when no "
+        "rule permits it; setting the form opens no content beyond what the rules permit"
     ) in _conscience("fidelity")
     assert "OBSERVER" not in _conscience("fidelity")
 

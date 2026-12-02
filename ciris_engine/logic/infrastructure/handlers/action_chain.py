@@ -21,7 +21,10 @@ from enum import Enum
 from typing import Dict, List, Mapping, Optional, Tuple, Union
 
 
-from ciris_engine.schemas.runtime.action_chain import EffectKind, EffectRef, ParameterSource
+# Re-exported: the handlers build effects as action_chain.EffectRef(kind=action_chain.EffectKind...).
+from ciris_engine.schemas.runtime.action_chain import EffectKind as EffectKind
+from ciris_engine.schemas.runtime.action_chain import EffectRef as EffectRef
+from ciris_engine.schemas.runtime.action_chain import ParameterSource
 from ciris_engine.schemas.types import JSONDict, JSONValue
 
 MAX_THOUGHTS = 1024

@@ -30,7 +30,8 @@ def _parameters(parameters: Union[BaseModel, Mapping[str, object], None]) -> JSO
     if isinstance(parameters, BaseModel):
         dumped: JSONDict = parameters.model_dump(mode="json")
         return dumped
-    return json.loads(json.dumps(dict(parameters), default=str))
+    loaded: JSONDict = json.loads(json.dumps(dict(parameters), default=str))
+    return loaded
 
 
 def action_sha256(

@@ -12,7 +12,7 @@ Agreed with RATCHET (2026-12-01). By level:
 Every member is added only at its level: the egress filter is the safety net, not the mechanism.
 """
 
-from typing import Any, Dict, List, Mapping, Optional
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from ciris_engine.schemas.types import JSONDict
 
@@ -33,7 +33,7 @@ def _dump(obj: Any) -> Optional[Mapping[str, Any]]:
     return obj if isinstance(obj, Mapping) else None
 
 
-def _slots(answer: Optional[Mapping[str, Any]], slots: tuple, *, full: bool, extra_full: tuple = ()) -> Optional[JSONDict]:
+def _slots(answer: Optional[Mapping[str, Any]], slots: Tuple[str, ...], *, full: bool, extra_full: Tuple[str, ...] = ()) -> Optional[JSONDict]:
     if answer is None:
         return None
     out: JSONDict = {}

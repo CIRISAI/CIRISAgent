@@ -92,7 +92,7 @@ def conversation_history(thought: Any) -> str:
     what they disclosed, so it must see the same history the drafter did (context policy: fidelity history always).
     Follow-up thoughts carry the seed's content under PREVIOUS CONTEXT, so the first block is the observer's."""
     content = getattr(thought, "content", None)
-    text = content.text if hasattr(content, "text") else content
+    text = getattr(content, "text", content)
     if not isinstance(text, str):
         return ""
     start = text.find(_HISTORY_HEAD)

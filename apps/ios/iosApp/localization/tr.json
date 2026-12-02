@@ -315,6 +315,7 @@
   "graph_try_filter": "Filtreleri ayarlamayı deneyin",
   "graph_updated": "Güncellendi",
   "handlers": {
+    "action_record_received_message": "Bu görevde alındı: {channel} üzerinde {sender} kişisinden bir mesaj. Söylediği şey IRIS-F'nin sorusu.",
     "speak_failed": "Ajan yanıtı iletmek başarısız oldu. Mesaj kanala gönderilemedi.",
     "speak_success": "KONUŞMA BAŞARILI! Mesaj iletildi. Aynı görevde tekrar tekrar konuşmak faydalı değildir - yeni bir şey ekleyeceğiniz yoksa TASK_COMPLETE kullanın. Yeni kullanıcı mesajları otomatik olarak yeni görevler oluşturacaktır.",
     "speak_failure": "KONUŞMA eylemi başarısız oldu.",
@@ -384,6 +385,7 @@
     "action_record_no_reply": "Bu görevde kullanıcıya henüz bir yanıt gönderilmedi.",
     "action_record_next_task_complete": "Yukarıdaki eylemler çalıştırıldı ve kullanıcıya bunlardan sonra bilgi verildi. Bir sonraki eylem büyük olasılıkla TASK_COMPLETE olacaktır.",
     "action_record_identity_status_unchanged": "Kimlik: bu görevde değişmedi.",
+    "action_record_identity_status_unchanged_amended": "Kimlik: bu görevde değişmedi; {node_ids} değişikliği (yukarıda listelenmiştir) önceki bir görevden bu yana yürürlüktedir.",
     "ponder_outcome": "düşünüldü (tur {round}, {count} soru değerlendirildi)",
     "memorize_identity_not_approved": "Bu göreve eşlik eden bir Bilge Otorite onayı yok, bu nedenle kimlik değiştirilmedi."
   },

@@ -384,6 +384,8 @@
     "action_record_no_reply": "በዚህ ተግባር ለተጠቃሚው እስካሁን ምላሽ አልተላከም።",
     "action_record_next_task_complete": "ከላይ ያሉት እርምጃዎች ተፈጽመዋል እና ተጠቃሚው ከዚያ በኋላ ተነግሮታል። ቀጣዩ እርምጃ በአብዛኛው TASK_COMPLETE ይሆናል።",
     "action_record_identity_status_unchanged": "ማንነት፡ በዚህ ተግባር ውስጥ አልተለወጠም።",
+    "action_record_identity_status_unchanged_amended": "ማንነት፡ በዚህ ተግባር ውስጥ አልተለወጠም፤ ማሻሻያ {node_ids} (ከላይ የተዘረዘረው) ከቀደመ ተግባር ጀምሮ በሥራ ላይ ነው።",
+    "action_record_received_message": "በዚህ ተግባር የተቀበለው፡ ከ{sender} በ{channel} ላይ የተላከ መልእክት ነው። የሚለው የIRIS-F ጥያቄ ነው።",
     "ponder_outcome": "ታስቧል (ዙር {round}፣ {count} ጥያቄ(ዎች) ታይተዋል)",
     "memorize_identity_not_approved": "ለዚህ ተግባር ምንም የጥበብ ባለስልጣን ማጽደቅ አልተያያዘም፣ ስለዚህ ማንነቱ አልተለወጠም።"
   },

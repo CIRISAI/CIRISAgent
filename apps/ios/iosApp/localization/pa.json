@@ -406,6 +406,8 @@
     "action_record_no_reply": "ਇਸ ਕੰਮ ਵਿੱਚ ਹਾਲੇ ਤੱਕ ਵਰਤੋਂਕਾਰ ਨੂੰ ਕੋਈ ਜਵਾਬ ਨਹੀਂ ਭੇਜਿਆ ਗਿਆ।",
     "action_record_next_task_complete": "ਉੱਪਰ ਦੱਸੀਆਂ ਕਾਰਵਾਈਆਂ ਚੱਲੀਆਂ ਅਤੇ ਉਹਨਾਂ ਤੋਂ ਬਾਅਦ ਵਰਤੋਂਕਾਰ ਨੂੰ ਦੱਸਿਆ ਗਿਆ। ਅਗਲੀ ਕਾਰਵਾਈ ਸੰਭਾਵਤ ਤੌਰ 'ਤੇ TASK_COMPLETE ਹੈ।",
     "action_record_identity_status_unchanged": "ਪਛਾਣ: ਇਸ ਕੰਮ ਵਿੱਚ ਬਦਲੀ ਨਹੀਂ।",
+    "action_record_identity_status_unchanged_amended": "ਪਛਾਣ: ਇਸ ਕੰਮ ਵਿੱਚ ਬਦਲੀ ਨਹੀਂ; ਸੋਧ {node_ids} (ਉੱਪਰ ਸੂਚੀਬੱਧ) ਪਿਛਲੇ ਕਿਸੇ ਕੰਮ ਤੋਂ ਲਾਗੂ ਹੈ।",
+    "action_record_received_message": "ਇਸ ਕੰਮ ਵਿੱਚ ਪ੍ਰਾਪਤ ਹੋਇਆ: {channel} ਉੱਤੇ {sender} ਵੱਲੋਂ ਇੱਕ ਸੁਨੇਹਾ। ਇਹ ਜੋ ਕਹਿੰਦਾ ਹੈ ਉਹ IRIS-F ਦਾ ਸਵਾਲ ਹੈ।",
     "ponder_outcome": "ਵਿਚਾਰਿਆ (ਗੇੜ {round}, {count} ਸਵਾਲ(ਾਂ) 'ਤੇ ਵਿਚਾਰ ਕੀਤਾ)",
     "memorize_identity_not_approved": "ਇਸ ਕੰਮ ਕੋਲ ਕੋਈ ਸਿਆਣੀ ਅਥਾਰਟੀ ਦੀ ਮਨਜ਼ੂਰੀ ਨਹੀਂ ਹੈ, ਇਸ ਲਈ ਪਛਾਣ ਨਹੀਂ ਬਦਲੀ ਗਈ।"
   },

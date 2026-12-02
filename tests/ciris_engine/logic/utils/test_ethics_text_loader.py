@@ -179,15 +179,17 @@ def test_committed_battery_arms_differ_only_in_edition() -> None:
 
 
 #: R3 applies to a localizable conscience prompt. Of the three shards only IRIS-F is localizable (IRIS-V is one
-#: polyglot prompt and IRIS-G engine English: UNIVERSAL_CONSCIENCE_PROMPTS), and it ships no locale copy yet.
+#: polyglot prompt and IRIS-G engine English: UNIVERSAL_CONSCIENCE_PROMPTS). Since 2.24.4 it ships in all 28 locales, so
+#: the unlocalized arm is a language with no locale directory at all.
 LOCALIZABLE = "fidelity_conscience"
+UNLOCALIZED = "xx"
 
 
 def test_the_r3_subject_is_localizable_and_unlocalized() -> None:
     from ciris_engine.logic.conscience.prompt_loader import UNIVERSAL_CONSCIENCE_PROMPTS
 
     assert LOCALIZABLE not in UNIVERSAL_CONSCIENCE_PROMPTS
-    assert not (REPO / "ciris_engine/logic/conscience/prompts/localized/yo" / f"{LOCALIZABLE}.yml").exists()
+    assert not (REPO / "ciris_engine/logic/conscience/prompts/localized" / UNLOCALIZED).exists()
 
 
 def _veto_overrides() -> Dict[str, str]:
@@ -205,12 +207,12 @@ def _veto_overrides() -> Dict[str, str]:
 def test_unlocalized_conscience_still_refused_without_overrides(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Negative control: R3 still refuses to launder the English base into a yo arm."""
+    """Negative control: R3 still refuses to launder the English base into an unlocalized arm."""
     from ciris_engine.logic.conscience.prompt_loader import ConsciencePromptLoader
 
     _activate(monkeypatch, tmp_path, _manifest("1.3"))
     with pytest.raises(RuntimeError, match="no localized conscience prompt"):
-        ConsciencePromptLoader(language="yo").load_prompts(LOCALIZABLE)
+        ConsciencePromptLoader(language=UNLOCALIZED).load_prompts(LOCALIZABLE)
 
 
 def test_partial_override_is_still_refused(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -221,7 +223,7 @@ def test_partial_override_is_still_refused(monkeypatch: pytest.MonkeyPatch, tmp_
     doc["overrides"]["conscience_prompt"] = partial
     _activate(monkeypatch, tmp_path, doc)
     with pytest.raises(RuntimeError, match="no localized conscience prompt"):
-        ConsciencePromptLoader(language="yo").load_prompts(LOCALIZABLE)
+        ConsciencePromptLoader(language=UNLOCALIZED).load_prompts(LOCALIZABLE)
 
 
 def test_fully_overridden_conscience_loads_in_an_unlocalized_locale(
@@ -234,7 +236,7 @@ def test_fully_overridden_conscience_loads_in_an_unlocalized_locale(
     doc = _manifest("1.3")
     doc["overrides"]["conscience_prompt"] = over
     _activate(monkeypatch, tmp_path, doc)
-    prompts = ConsciencePromptLoader(language="yo").load_prompts(LOCALIZABLE)
+    prompts = ConsciencePromptLoader(language=UNLOCALIZED).load_prompts(LOCALIZABLE)
     assert prompts.system_prompt == over[f"{LOCALIZABLE}.system_prompt"]
     assert prompts.user_prompt_template == over[f"{LOCALIZABLE}.user_prompt_template"]
 

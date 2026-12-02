@@ -11,7 +11,7 @@ prompts/localized/{lang}/ directories.
 import logging
 import re
 from pathlib import Path
-from typing import Optional, Tuple
+from typing import Optional, Set, Tuple
 
 import yaml
 from pydantic import BaseModel, Field
@@ -66,7 +66,7 @@ class ConsciencePrompts(BaseModel):
 #: polyglot prompt, and IRIS-G's engine text (it compares a signed rule and the record with the draft). Any other
 #: conscience prompt is meant to be localized, and a locale without its copy is warned about, never silent.
 UNIVERSAL_CONSCIENCE_PROMPTS = frozenset({"voice_conscience", "governance_rule_conscience", "governance_record_conscience"})
-_WARNED_FALLBACKS: set = set()
+_WARNED_FALLBACKS: Set[Tuple[str, str]] = set()
 
 #: The fields that carry a conscience's questions. A locale copy that still holds the English text of one of them is
 #: the i18n lane's seed or a half-landed pair (header translated, questions not): served, it would mix languages

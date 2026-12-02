@@ -119,7 +119,7 @@ def make_action() -> ActionSelectionDMAResult:
 
 def _bare_shard(cls: type, image_context: Optional[str]) -> Any:
     """A shard built without __init__: fixed clock, no persistence, a sink with an LLM, language pinned to en."""
-    shard = object.__new__(cls)
+    shard: Any = object.__new__(cls)
     shard._time_service = Mock(now=Mock(return_value=datetime(2026, 1, 1, tzinfo=timezone.utc)))
     shard._create_trace_correlation = Mock(return_value=None)
     shard._update_trace_correlation = Mock()

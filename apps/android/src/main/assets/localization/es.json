@@ -384,6 +384,8 @@
     "action_record_no_reply": "Todavía no se ha enviado ninguna respuesta al usuario en esta tarea.",
     "action_record_next_task_complete": "Las acciones anteriores se ejecutaron y se informó al usuario después de ellas. La acción siguiente es probablemente TASK_COMPLETE.",
     "action_record_identity_status_unchanged": "Identidad: sin cambios en esta tarea.",
+    "action_record_identity_status_unchanged_amended": "Identidad: sin cambios en esta tarea; la enmienda {node_ids} (enumerada arriba) está en vigor desde una tarea anterior.",
+    "action_record_received_message": "Recibido en esta tarea: un mensaje de {sender} en {channel}. Lo que dice es la pregunta de IRIS-F.",
     "ponder_outcome": "reflexionado (ronda {round}, {count} pregunta(s) considerada(s))",
     "memorize_identity_not_approved": "Ninguna aprobación de la Autoridad Sabia acompaña esta tarea, así que la identidad no se cambió."
   },

@@ -429,11 +429,12 @@ The `component_type → event_type` mapping is fixed in
 | `ACTION_RESULT` | `action` |
 | `LLM_CALL` *(2.7.8+)* | `llm_call` |
 
-Empty fields are stripped before signing and shipping (the
-`_strip_empty` helper in `services.py:99-114` removes `None`, empty
-strings, empty lists, empty dicts recursively from `data`). The lens
-must treat absent fields as "not emitted at this trace level," not
-"emitted as null."
+Signed traces carry no empty values, but the agent does not remove them: its
+egress filter (`egress_schema.py`) keeps `None` and empty lists, and the
+sealing step in the substrate omits them (RATCHET measured empty arrays absent
+in every signed v2.24.2 manifest). The `_strip_empty` helper this section used
+to cite went with the retired HTTP wire (#857). A consumer must treat an
+absent field as "not emitted, or empty," not as "emitted as null."
 
 **`event_type` vs `step_point` naming.** This spec and `ciris-persist
 v0.1.2+` use `event_type` as the canonical discriminator; the alias
@@ -553,7 +554,7 @@ the nested `system_snapshot` (FULL only) into per-field columns for
 queryability — every flat field above is already that shape.
 
 If `system_snapshot` is empty (e.g. follow-up thoughts that skip context
-re-gathering), the entire field is stripped by `_strip_empty`. Treat its
+re-gathering), the sealed trace omits the field (see the empty-value note above). Treat its
 absence as "no snapshot at this point in the thought," not as a missing
 field.
 

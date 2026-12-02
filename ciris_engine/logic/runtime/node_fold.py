@@ -243,120 +243,6 @@ def _resolve_key_id() -> Optional[str]:
     return alias
 
 
-def _surface_first_run_claim_pin() -> None:
-    """Say THAT the node minted a one-time claim PIN, and WHERE it is. Never the PIN.
-
-    THE CLAIM PIN IS A FILE ON DISK, NEVER THE LOG (user ruling). The node
-    writes it to ``<CIRIS_HOME>/claim_pin`` (0600) the instant compose mints it;
-    the deployer, the wizard and every harness read that file. This used to
-    print and log the PIN value itself so a client could scrape it from
-    logcat or latest.log, which put a credential in every log file and log
-    shipment. Now one line names the file and the claim route.
-
-    ``ciris_server.first_run_claim_pin()`` (CIRISServer#277) is consulted only to
-    know whether a PIN was minted this boot; its value is never formatted. The
-    line keeps the "one-time CLAIM PIN" marker the mobile order/RCA checks key on.
-    No PIN (already-claimed node, a ROOT present, or a pre-0.5.119 wheel) means
-    no line.
-    """
-    try:
-        import ciris_server  # type: ignore[import-not-found, import-untyped, unused-ignore]
-
-        accessor = getattr(ciris_server, "first_run_claim_pin", None)
-        if accessor is None or not accessor():
-            return
-        from ciris_engine.logic.utils.node_ownership import claim_pin_file
-        from ciris_engine.schemas.runtime.node_ownership import CLAIM_ROUTE
-
-        line = (
-            f"Node fold: OWNERSHIP UNCLAIMED — one-time CLAIM PIN written to {claim_pin_file()} "
-            f"(read the file; claim via {CLAIM_ROUTE})"
-        )
-        print(line, flush=True)
-        logger.info(line)
-    except Exception as exc:  # noqa: BLE001 — never let this break the boot
-        logger.debug("Node fold: first_run_claim_pin probe failed (non-fatal): %s", type(exc).__name__)
-
-
-def _reprime_federation_delivery(path: str) -> None:
-    """Re-drive the canonical delivery prime (CIRISServer#288 / CIRISAgent#926).
-
-    The setup-complete restart is an in-process reload: the edge runtime is a
-    reused process-singleton, so ``start_federation_delivery`` (is_started()-
-    guarded) never re-fires and canonical is never re-rooted as a KEX'd
-    delivery target — the exact ``peer_count_canonical: 0`` /
-    rooted-once-never-dialed shape that stranded the first sealed mobile
-    trace. ``reprime_federation_delivery`` (ciris-server >=0.5.124) is
-    idempotent and re-drives ONLY the canonical prime against the current
-    embedded handles, so it is safe on every re-serve (both the reuse branch
-    and a fresh post-bind). getattr-guarded: wheels <0.5.124 degrade to the
-    prior (never-re-primed) behavior rather than crashing.
-    """
-    try:
-        import ciris_server  # type: ignore[import-not-found, import-untyped, unused-ignore]
-
-        reprime = getattr(ciris_server, "reprime_federation_delivery", None)
-        if reprime is None:
-            logger.info(
-                "Node fold: reprime_federation_delivery unavailable (wheel <0.5.124) — canonical prime not re-driven (%s)",
-                path,
-            )
-            return
-        count = reprime()
-        logger.info(
-            "Node fold: reprime_federation_delivery(%s) → %s canonical delivery target(s) re-seeded", path, count
-        )
-    except Exception as exc:  # noqa: BLE001
-        # Non-fatal: delivery re-prime failure must never take down the fold —
-        # the seal path still works; only the ship waits for the next prime.
-        logger.warning("Node fold: reprime_federation_delivery(%s) failed (non-fatal): %s", path, exc)
-
-
-def _author_federation_consent(path: str) -> None:
-    """Author the owner's replication consent in-process (ciris-server >=0.5.147).
-
-    THE USER CONSENTS; THE SUBSTRATE ONLY TRUSTS. Since 0.5.146 the substrate no
-    longer boot-authors a ``consent:replication`` grant on the owner's behalf —
-    correctly, because consent is the owner's act. But the only route that could
-    express it, ``POST /v1/federation/consent``, is mounted in
-    ``serve_with_adapter``; the embedded agent boots via
-    ``federation_delivery::start_and_hold``, which mounts no HTTP router at all.
-    So on-device the wizard's call 404'd and NO grant existed.
-
-    Without a grant covering ``trace:``, ``promote_consented_backlog`` never
-    lifts a sealed trace out of (cohort_scope=self, tier=local). The node roots
-    the canonical, converges to its consent peer, seals signed traces, reports
-    healthy — and offers nothing. Observed for a full day: canonical
-    ``trace_events`` zero, from every agent.
-
-    0.5.147 adds the in-process entry point. The prefixes are READ from
-    ``default_attestation_prefixes()``, never restated here: a restated list is
-    exactly how ``["capacity:"]`` shipped while the authority said
-    ``["capacity:", "trace:"]``, and a copy that drifts silently strands every
-    trace it fails to name.
-    """
-    # THE OWNER CONSENTS, NOT THE FOLD. Booting a node is not consenting to
-    # replicate your reasoning traces off it, and a grant the machinery created
-    # is indistinguishable downstream from one the owner asked for. The
-    # substrate stopped boot-authoring in 0.5.146 for exactly this reason;
-    # authoring here without the opt-in would reintroduce it one layer up.
-    #
-    # So this path REPLAYS an opt-in the owner already gave — it never
-    # originates one. `require_opt_in=True` (the default) makes the helper check
-    # the signal and fail CLOSED when it cannot be read.
-    from ciris_engine.logic.services.governance.consent.trace_sharing import grant_trace_sharing
-    from ciris_engine.schemas.consent.trace_sharing import TraceConsentSource
-
-    result = grant_trace_sharing(TraceConsentSource.NODE_FOLD)
-    logger.info(
-        "Node fold: trace-sharing consent (%s): opted_in=%s capture=%s ship=%s",
-        path,
-        result.opted_in,
-        result.capture_grant_id or "none",
-        result.peers_authored or "none",
-    )
-
-
 def stop_node_fold(timeout_secs: float = 30.0) -> Optional[bool]:
     """Stop the node this process started and wait until :4243 is bindable (#1102).
 
@@ -525,11 +411,6 @@ def start_node_fold(brain_port: int, *, home: Optional[str] = None, key_id: Opti
                 "Node fold: 4243 already serving and identity CONFIRMED ours (key_id=%s) — reusing the live node",
                 expected_key,
             )
-        # Non-consuming: re-surface the PIN for the restarted runtime's
-        # capture (the wizard's self-claim may run after this reload).
-        _surface_first_run_claim_pin()
-        _reprime_federation_delivery("reuse")
-        _author_federation_consent("reuse")
         _node_ready = True
         return
 
@@ -722,10 +603,6 @@ def start_node_fold(brain_port: int, *, home: Optional[str] = None, key_id: Opti
         ensure_native_apple_provider()
     except Exception:  # pragma: no cover - never block the boot on OAuth config
         logger.exception("Node fold: OAuth provider sync failed (agent continues)")
-    _reprime_federation_delivery("post-bind")
-    _author_federation_consent("post-bind")
-    # Say where the one-time first-run CLAIM PIN file is (never the PIN).
-    _surface_first_run_claim_pin()
     # The node's SIGNED self identity-occurrence publish + trusted-peer boot-prime
     # are owned by the substrate (CIRISServer#227 S1, ciris-server >=0.5.101) — the
     # agent does NOT derive/publish encryption_pubkeys itself.

@@ -789,34 +789,6 @@ def _stale_shared_task_warnings(request: Request) -> list[SystemWarning]:
     ]
 
 
-def _edge_runtime_warnings() -> list[SystemWarning]:
-    """The Edge runtime is down and session auth with it (CIRISAgent#1101).
-
-    Every `sess:` bearer is judged by the in-process substrate. When Edge did
-    not come up, every session answers 503 -- an outage, correctly not a 401 --
-    and until this warning existed health stayed green through it. Disabled by
-    env is not an outage (pytest / CIRIS_EDGE_DISABLED) and is not reported.
-    """
-    try:
-        from ciris_engine.logic.runtime import edge_runtime
-
-        if edge_runtime.is_available() or edge_runtime._edge_disabled():
-            return []
-        why = edge_runtime.get_init_error()
-    except Exception:  # noqa: BLE001 -- health must answer
-        return []
-    return [
-        SystemWarning(
-            code="edge_runtime_unavailable",
-            message=(
-                "Edge runtime not initialized -- session auth (sess: tokens) unavailable, every session answers 503"
-                + (f": {why}" if why else "")
-            ),
-            severity="error",
-        )
-    ]
-
-
 async def _node_unclaimed_warnings() -> list[SystemWarning]:
     """The node has no owner, so the agent is held (EVERY NODE IS ALWAYS CLAIMED).
 
@@ -851,7 +823,6 @@ async def collect_system_warnings(request: Request, can_manage: bool = True) -> 
     warnings.extend(_stale_shared_task_warnings(request))
     warnings.extend(_rejected_wakeup_warnings(request))
     warnings.extend(_claim_persistence_warnings(request))
-    warnings.extend(_edge_runtime_warnings())
     warnings.extend(await _node_unclaimed_warnings())
     return not has_working_llm, warnings
 
@@ -1018,19 +989,17 @@ async def get_federation_address(_auth: AuthObserverDep) -> SuccessResponse[Fede
     """
     from ciris_engine.logic.runtime import edge_runtime
 
-    if not edge_runtime.is_available():
-        return SuccessResponse(data=FederationAddressResponse(available=False, key_id=None, edge_version=None))
-
-    # TRANSPORT: this is the address an operator hands a peer to dial us, so it
-    # must be the NODE key the edge actually carries — not the actor id, which
-    # authors rows and is not a routable identity.
-    key_id = edge_runtime.get_node_key_id() or edge_runtime.get_federation_address()
+    # TRANSPORT: the address an operator hands a peer to dial us is the NODE key
+    # the node's mesh carries, not the actor id, which authors rows. The node
+    # owns the mesh (server 0.6), so the version is the server crate's.
+    key_id = edge_runtime.get_node_key_id()
     edge_version: Optional[str] = None
     try:
-        edge = edge_runtime.get_edge()
-        edge_version = edge.crate_version()
-    except Exception as e:
-        logger.debug("Edge crate_version() unavailable: %s", e)
+        import ciris_server  # type: ignore[import-not-found, import-untyped, unused-ignore]
+
+        edge_version = ciris_server.crate_version()
+    except Exception as e:  # noqa: BLE001
+        logger.debug("server crate_version() unavailable: %s", e)
 
     return SuccessResponse(
         data=FederationAddressResponse(

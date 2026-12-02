@@ -10,10 +10,9 @@ setup completion (`routes/setup/complete.py`) and health all call
 `node_owned()` and nothing else.
 
 THE SOURCE is the node's own owner-binding, read in process: the node key is
-the one `provision_node_identity` minted at boot (`edge_runtime.get_node_key_id()`,
-the key a claim binds: upgrade-owner answers with this same `node_key_id`), and
-the persist engine's single-owner resolver answers who owns it (`Engine.owner_of_json`, the resolver the
-substrate says consumers MUST use for "who owns this node"). The same binding
+the node's own identity (`ciris_server.signer_key_id()`, the key a claim binds),
+and `ciris_server.node_owner()` answers who owns it: persist's owner reading,
+which the node composes and owns (server 0.6). The same binding
 the node checks when it refuses peering, consent and erasure on an unowned node.
 
 FAIL CLOSED. No node key yet, no engine, a read error (including the
@@ -31,7 +30,6 @@ explicit "owned" answer in tests/conftest.py, the way the halt latch is stubbed.
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import time
 from datetime import datetime, timezone
@@ -79,21 +77,20 @@ def _state(reading: NodeOwnershipReading, **fields: Optional[str]) -> NodeOwners
 
 
 def _read_owner_sync() -> NodeOwnership:
-    """One uncached read of the node's owner-binding. Blocking; never call on the event loop."""
-    # NOT `ciris_server.node_identity()`: on the embedded fold its `key_id`
-    # stays null for the whole run (seen on 0.5.226), which would hold an owned
-    # agent forever.
-    from ciris_engine.logic.persistence.models.graph import get_persist_engine
+    """One uncached read of the node's owner-binding. Blocking; never call on the event loop.
+
+    The node's own answer (server 0.6): `ciris_server.signer_key_id()` names the
+    node and `ciris_server.node_owner()` is persist's owner reading for it, None
+    on an unclaimed node. The agent no longer resolves `owner_of` itself.
+    """
+    import ciris_server  # type: ignore[import-not-found, import-untyped, unused-ignore]
+
     from ciris_engine.logic.runtime.edge_runtime import get_node_key_id
 
     node_key_id = get_node_key_id()
     if not node_key_id:
-        return _state(NodeOwnershipReading.NO_NODE_KEY, read_error="the node key is not provisioned yet")
-    engine = get_persist_engine()
-    owner_of_json = getattr(engine, "owner_of_json", None)
-    if owner_of_json is None:
-        return _state(NodeOwnershipReading.NO_ENGINE, node_key_id=node_key_id, read_error="no persist engine")
-    owner = json.loads(owner_of_json(node_key_id))
+        return _state(NodeOwnershipReading.NO_NODE_KEY, read_error="the node has not named its key yet")
+    owner = ciris_server.node_owner()
     if isinstance(owner, str) and owner:
         return _state(NodeOwnershipReading.OWNED, node_key_id=node_key_id, owner_key_id=owner)
     return _state(NodeOwnershipReading.UNOWNED, node_key_id=node_key_id)

@@ -22,7 +22,7 @@ class MessageType(str, Enum):
     Replaces the historical free-string `message_type` field on
     FetchedMessage — string values kept identical for backward
     compatibility with existing adapters that still write the raw
-    strings. New code (EdgeCommunicationService and beyond) should
+    strings. New code should
     pass MessageType.* explicitly.
     """
 

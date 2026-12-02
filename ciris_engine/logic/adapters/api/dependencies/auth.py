@@ -300,22 +300,7 @@ def _describe_token_family(token: str) -> str:
 
 
 def _identity_unavailable_detail() -> str:
-    """The 503's reason, when the Edge runtime is the thing that is down (#1101).
-
-    An outage is not a rejection, so the status stays 503; but "unavailable"
-    with no cause is what let an Edge-init failure hide behind a green health
-    for a whole E2E. The Edge module remembers why it did not come up.
-    """
-    try:
-        from ciris_engine.logic.runtime import edge_runtime
-
-        if not edge_runtime.is_available():
-            why = edge_runtime.get_init_error()
-            if edge_runtime._edge_disabled():
-                return "Identity verification unavailable: edge runtime disabled by environment"
-            return "Identity verification unavailable: edge runtime not initialized" + (f" ({why})" if why else "")
-    except Exception:  # noqa: BLE001 — the detail must never be the failure
-        pass
+    """The 503's reason: the in-process substrate could not judge the token."""
     return "Identity verification unavailable"
 
 

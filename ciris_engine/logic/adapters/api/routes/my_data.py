@@ -969,24 +969,10 @@ def _community_grant_edge() -> bool:
 
 
 def _reachable_peer_edge() -> bool:
-    """True when the edge runtime can see at least one federation peer."""
-    try:
-        from ciris_engine.logic.runtime.edge_runtime import try_get_edge
+    """True when the node's mesh holds at least one keyed peer link."""
+    from ciris_engine.logic.runtime.edge_runtime import federation_peer_count
 
-        edge = try_get_edge()
-        if edge is None:
-            return False
-        peers = getattr(edge, "list_peers", None)
-        if callable(peers):
-            return len(peers() or []) > 0
-        snapshot = getattr(edge, "metrics_snapshot", None)
-        if callable(snapshot):
-            metrics = snapshot() or {}
-            return isinstance(metrics, dict) and int(metrics.get("peers", 0) or 0) > 0
-        return False
-    except Exception as e:
-        logger.debug(f"[capacity.trust] peer probe failed: {type(e).__name__}: {e}")
-        return False
+    return federation_peer_count() > 0
 
 
 def _occurrence_trust_edge(request: Request) -> Tuple[bool, str]:

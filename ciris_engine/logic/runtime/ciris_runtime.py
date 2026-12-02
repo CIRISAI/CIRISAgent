@@ -542,20 +542,13 @@ class CIRISRuntime(ServicePropertyMixin):
         )
 
         # Phase 1 (post-database): CIRISEdge federation runtime.
-        # Consumes the persist Engine from the previous step (CIRISEdge#16
-        # cohabitation). A failure here is a boot failure: session auth cannot
-        # run without it (#1101). When Edge is DISABLED by env the step is a no-op;
-        # `GET /v1/system/federation` then returns `{available: false}`.
+        # The node owns the mesh (server 0.6): this step no longer starts an Edge
+        # transport. It seeds the agent mode and latches the mock-LLM guard before
+        # anything federation-facing runs.
         init_manager.register_step(
             phase=InitializationPhase.DATABASE,
-            name="Initialize Edge Runtime",
-            handler=self._init_edge_runtime,
-            verifier=self._verify_edge_runtime,
-            # CRITICAL (CIRISAgent#1101): every `sess:` bearer is judged by the
-            # in-process substrate. With Edge down the API answered 503 to every
-            # session while health stayed green. The step is skipped cleanly when
-            # Edge is disabled by env (pytest / CIRIS_EDGE_DISABLED), and the
-            # PyO3-cohabitation branch still degrades rather than raising.
+            name="Seed Agent Mode",
+            handler=self._seed_agent_mode,
             critical=True,
         )
 
@@ -777,56 +770,21 @@ class CIRISRuntime(ServicePropertyMixin):
             logger.error(f"Database integrity check failed: {e}")
             return False
 
-    async def _init_edge_runtime(self) -> None:
-        """Initialize CIRISEdge federation runtime (foundation dep, post-database).
+    async def _seed_agent_mode(self) -> None:
+        """Seed the AgentModeBroker from EssentialConfig and latch the mock-LLM guard.
 
-        Currently best-effort due to Edge v0.9.1's PyO3 cross-crate PyClass
-        identity bug — the cohabitation handoff of persist's Engine fails
-        with `TypeError: argument 'engine': 'Engine' object is not an
-        instance of 'Engine'`. The edge_runtime module catches this
-        specific failure and logs a warning, leaving the Edge singleton
-        unset. When the Edge team ships v0.9.2+ with the fix (tracked at
-        CIRISEdge#22 issuecomment-4560383149), flip the register_step
-        above to critical=True.
-
-        Before invoking ``initialize_edge_runtime``, seed the
-        ``AgentModeBroker`` from ``EssentialConfig.agent_mode``. The broker
-        defaults to ``AgentMode.PROXY`` at module import; without this seed
-        the ``AGENT_MODE`` env var (parsed into EssentialConfig.agent_mode
-        by ``load_env_vars``) would be ignored by Edge, which reads the
-        mode through ``get_agent_mode_broker().current_mode()``. Use the
-        sync setter because ConfigService is not yet wired at this phase.
+        The broker defaults to ``AgentMode.PROXY`` at import; without this seed
+        the ``AGENT_MODE`` env var (parsed into EssentialConfig.agent_mode) would
+        be ignored. The sync setter, because ConfigService is not wired yet.
+        A mock LLM named only in the module list must be known before any
+        federation-facing path runs (CIRISAgent#1244).
         """
-        from ciris_engine.logic.runtime import edge_runtime
         from ciris_engine.logic.utils.agent_mode_broker import get_agent_mode_broker
-        from ciris_engine.logic.utils.path_resolution import get_data_dir
+        from ciris_engine.logic.utils.mock_llm_guard import latch_if_mock_llm_module
 
         config = self._ensure_config()
         get_agent_mode_broker().set_mode_sync(config.agent_mode)
-
-        # CIRISAgent#1244: a mock LLM named only in the module list must be
-        # known before any federation path starts (modules may be mutated
-        # after construction, so re-check immediately before edge init).
-        from ciris_engine.logic.utils.mock_llm_guard import latch_if_mock_llm_module
-
         latch_if_mock_llm_module(getattr(self, "modules_to_load", None) or [], "pre-edge")
-        identity_dir = get_data_dir() / "edge"
-        edge_runtime.initialize_edge_runtime(identity_dir)
-
-    async def _verify_edge_runtime(self) -> bool:
-        """Verify Edge runtime status — passes regardless of degraded state."""
-        from ciris_engine.logic.runtime import edge_runtime
-
-        if edge_runtime.is_available():
-            addr = edge_runtime.get_federation_address()
-            logger.info("Edge runtime verified: federation_address=%s", addr)
-        elif edge_runtime._edge_disabled():
-            logger.info("Edge runtime disabled via env — skipping verification")
-        else:
-            logger.warning(
-                "Edge runtime not available (degraded). GET /v1/system/federation will report available=false."
-            )
-        return True  # Non-critical: always pass.
 
     async def _initialize_memory_service(self) -> None:
         """Initialize memory service early for identity storage."""
@@ -1975,12 +1933,9 @@ class CIRISRuntime(ServicePropertyMixin):
         timeout is logged, never raised -- the process must still exit, and the
         next boot's Edge init now names a held port in its own words (#1101).
         """
-        from ciris_engine.logic.runtime import edge_runtime, node_fold
+        from ciris_engine.logic.runtime import node_fold
 
-        for label, fn, budget in (
-            ("node fold", lambda: node_fold.stop_node_fold(timeout_secs=30.0), 35.0),
-            ("edge runtime", lambda: edge_runtime.close_edge_runtime(), 15.0),
-        ):
+        for label, fn, budget in (("node fold", lambda: node_fold.stop_node_fold(timeout_secs=30.0), 35.0),):
             try:
                 result = await asyncio.wait_for(asyncio.to_thread(fn), timeout=budget)
                 logger.info("Substrate release: %s -> %s", label, result)

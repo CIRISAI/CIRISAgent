@@ -45,12 +45,11 @@ MANIFEST = REPO_ROOT / "ciris_engine" / "data" / "localized" / "manifest.json"
 EN_BASE = REPO_ROOT / "ciris_engine" / "logic" / "conscience" / "prompts"
 LOCALIZED_ROOT = EN_BASE / "localized"
 
-#: Locales whose copy of a localized prompt is not translated yet. IRIS-F's lane runs of 2026-12-02 ($20.85 of
-#: a $30 approval) landed 20 locales; in these 8 the reviewer rejected the questions block after repair. When a
-#: lane run lands one, remove it here.
-UNTRANSLATED: dict[str, frozenset[str]] = {
-    "fidelity_conscience": frozenset({"am", "de", "fr", "id", "ja", "pt", "ta", "uk"}),
-}
+#: Locales whose copy of a localized prompt is not translated yet (served whole in English, with the gap warning).
+#: IRIS-F: the lane landed 20 locales on 2026-12-02; the other 8 (am de fr id ja pt ta uk) were translated by
+#: per-language Opus agents from the lane reviewer's findings the same day. When a locale's copy is reset to its
+#: English seed, name it here.
+UNTRANSLATED: dict[str, frozenset[str]] = {}
 
 BASE_PROMPTS: list[str] = sorted(p.stem for p in EN_BASE.glob("*.yml") if p.is_file())
 LOCALIZED_PROMPTS: list[str] = sorted(set(BASE_PROMPTS) - UNIVERSAL_CONSCIENCE_PROMPTS)

@@ -310,6 +310,8 @@ def test_ponder_handler_records_a_factual_outcome() -> None:
 
 FOLLOW_UP_TEXT = "=== PONDER ROUND 2 ===\nConscience feedback: be clearer"
 TASK_DESCRIPTION = "Respond to message from @bob (ID: wa-0000BOB, role: OBSERVER) in #general: 'what is the portal?'"
+#: What IRIS-F is shown of it: the observer-written role left out (Eric, 2026-12-01).
+TASK_DESCRIPTION_FOR_F = TASK_DESCRIPTION.replace(", role: OBSERVER", "")
 
 
 @pytest.mark.asyncio
@@ -327,7 +329,7 @@ async def test_on_a_follow_up_fidelity_reads_the_task_and_governance_the_factual
     # IRIS-F's user message is the task's, not the follow-up's text.
     [call] = fidelity
     prompt = call["messages"][-1].content
-    assert TASK_DESCRIPTION in prompt
+    assert TASK_DESCRIPTION_FOR_F in prompt and "role: OBSERVER" not in prompt
     assert FOLLOW_UP_TEXT not in prompt
 
 
@@ -360,7 +362,7 @@ async def test_conscience_stage_gives_fidelity_the_task_description_on_a_follow_
     get_task.assert_called_with("task1")
     [call] = calls
     prompt = call["messages"][-1].content
-    assert TASK_DESCRIPTION in prompt
+    assert TASK_DESCRIPTION_FOR_F in prompt and "role: OBSERVER" not in prompt
     assert FOLLOW_UP_TEXT not in prompt
 
 

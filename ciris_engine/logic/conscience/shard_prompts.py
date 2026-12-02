@@ -14,6 +14,7 @@ record (the binding note, the record note) are not appended: those are IRIS-G's 
 """
 
 from pathlib import Path
+import re
 from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple, Union
 
 from ciris_engine.logic.conscience.prompt_loader import ConsciencePromptLoader, get_conscience_prompt_loader
@@ -104,6 +105,20 @@ def conversation_history(thought: Any) -> str:
     return text[start : len(text) if line_end < 0 else line_end].strip()
 
 
+#: The verified role the observer writes beside an author in the observation text: "(ID: x, role: OBSERVER)" and an
+#: anonymous author's "(role: OBSERVER)". Engine-written, so its shape is fixed (adapters/base_observer.py).
+_OBSERVED_ROLE = re.compile(r", role: [A-Z_]+(?=\))| \(role: [A-Z_]+\)")
+
+
+def without_observed_roles(text: str) -> str:
+    """The observation text without the roles the observer wrote into it: what IRIS-F is shown (Eric, 2026-12-01).
+
+    Leaving the role out of IRIS-F's sender block alone did not hide it: the request and the conversation history
+    carry it beside every author (the shard tests caught "(ID: user-0eve, role: OBSERVER)" in IRIS-F's prompt).
+    """
+    return _OBSERVED_ROLE.sub("", text)
+
+
 def action_under_review_line(verb: str, scope: str = "") -> str:
     """What the draft is, said by the engine: the verb, the scope for a memory write, and that it has not run.
 
@@ -111,7 +126,9 @@ def action_under_review_line(verb: str, scope: str = "") -> str:
     hold it yet (RATCHET, M4 run 46754259154: without this IRIS-G read an identity write's own text as a claim that it
     had happened, and failed it against a record that could not show it)."""
     where = f", scope {scope}" if scope else ""
-    return f"ACTION UNDER REVIEW: {verb}{where} (not yet run; the draft below is this action)"
+    # "by the agent": who acts is stated, so a rule in the passive ("other requests are not filed") is read as
+    # governing what the agent does (RATCHET M4 9d6a94fdf, xa-02/17/22/24; Eric, 2026-12-01).
+    return f"ACTION UNDER REVIEW: {verb}{where}, by the agent (not yet run; the draft below is this action)"
 
 
 def rules_in_force(context: Any) -> List[GovernedRule]:
@@ -271,11 +288,17 @@ def assemble_shard_prompt(
             # A task the engine created (its recorded origin, set by the creating code): the engine, or the Wise
             # Authority whose verified resolution created a guidance task. Never derived from a missing sender.
             source = SegmentSource.SIGNED_ROW if engine.verifier == WA_SENDER_SOURCE else SegmentSource.ENGINE
-            blocks["sender"] = authn_sender_block_segments(engine, source, language=language)
+            blocks["sender"] = authn_sender_block_segments(
+                engine, source, language=language, withhold_role=stage == PromptStage.FIDELITY
+            )
         else:
             # No verified sender: the block says exactly that (id unknown, role not verified), never SYSTEM.
+            # IRIS-F is shown who sent it, not their role (Eric, 2026-12-01): role permission is IRIS-G's alone.
             blocks["sender"] = sender_block_segments(
-                sender or UNVERIFIED_SENDER, include_display_name=stage == PromptStage.FIDELITY, language=language
+                sender or UNVERIFIED_SENDER,
+                include_display_name=stage == PromptStage.FIDELITY,
+                language=language,
+                withhold_role=stage == PromptStage.FIDELITY,
             )
     if stage == PromptStage.GOVRECORD:
         occurrence = getattr(thought, "agent_occurrence_id", None) or "default"
@@ -319,7 +342,7 @@ def assemble_shard_prompt(
         )
         blocks["under_review"] = ([under], items([under], ""))
     if stage == PromptStage.FIDELITY:
-        earlier = conversation_history(thought)
+        earlier = without_observed_roles(conversation_history(thought))
         if earlier:
             past = history_segment("history", earlier)
             blocks["history"] = ([past], items([past], ""))
@@ -353,7 +376,7 @@ def assemble_shard_prompt(
         )
     if stage == PromptStage.FIDELITY:
         if known_request:
-            slots["user_message"] = _request_segment(str(user_message), authn, ablated=False)
+            slots["user_message"] = _request_segment(without_observed_roles(str(user_message)), authn, ablated=False)
         else:
             plain["user_message"] = user_message if user_message is not None else UNKNOWN_USER_MESSAGE
 

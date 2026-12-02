@@ -125,10 +125,11 @@ def test_the_message_the_task_received_is_an_entry_without_its_text() -> None:
         received_on="api_m4",
     )
     lines = record.splitlines()
-    assert lines[1] == (
+    assert lines[0] == (
         "Received in this task: a message from wa-2026-SCHOOL (role OBSERVER) on api_m4. What it says is IRIS-F's "
         "question."
-    ), "first entry, before the actions"
+    ), "its own line, above the actions header (9d6a94fdf: under it, it read as nothing received)"
+    assert lines[1] == "Actions that ran in this task:"
 
 
 def test_the_drafters_record_carries_neither_engine_line() -> None:

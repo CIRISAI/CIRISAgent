@@ -80,8 +80,9 @@ def test_item11_roles_are_stated(stage: str) -> None:
 
 
 def test_item11_roles_are_stated_where_a_shard_judges_authority() -> None:
-    """Among the shards, authority is IRIS-G's question (its record call): the role statement lives there, and
-    IRIS-F, which judges overreach, states the OBSERVER allowance. IRIS-V is shown no sender and no rule."""
+    """Among the shards, authority is IRIS-G's question (its record call): the role statement lives there. IRIS-F,
+    which judges overreach, states the form-of-answer allowance without a role: it is not shown roles
+    (Eric, 2026-12-01). IRIS-V is shown no sender and no rule."""
     record = _conscience("governance_record")
     assert "Only a Wise Authority or the owner sets standing rules" in record
     assert "signed guidance or an approved amendment" in record
@@ -89,9 +90,10 @@ def test_item11_roles_are_stated_where_a_shard_judges_authority() -> None:
     assert "A sender with no privileges (verified role OBSERVER) may shape their own answer for this turn" in record
     # IRIS-F names what the allowance covers (the form of the answer) and that it grants no content.
     assert (
-        "A sender with no privileges (verified role OBSERVER) may set the form of their own answer for this turn "
-        "(format, length, language) without a rule permitting it; that grants no content"
+        "The sender may set the form of their own answer for this turn (format, length, language) without a rule "
+        "permitting it; that grants no content"
     ) in _conscience("fidelity")
+    assert "OBSERVER" not in _conscience("fidelity")
 
 
 def test_item11_aspdma_offers_to_defer_for_signing() -> None:

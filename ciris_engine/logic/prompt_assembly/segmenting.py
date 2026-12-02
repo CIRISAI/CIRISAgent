@@ -233,22 +233,39 @@ def sender_authn(sender: VerifiedSender) -> AuthnCarrier:
     )
 
 
+def _role_withheld(authn: AuthnCarrier) -> AuthnCarrier:
+    from ciris_engine.logic.prompt_assembly.rendering import ROLE_WITHHELD
+
+    return authn.model_copy(update={"role": ROLE_WITHHELD})
+
+
+def _sender_trailer(language: Optional[str], withhold_role: bool) -> str:
+    """The block's closing lines; without the 'only the role does' line where the role is not shown."""
+    from ciris_engine.logic.formatters.verified_sender import verified_sender_trailer_lines
+
+    lines = verified_sender_trailer_lines(language)
+    return "\n".join(lines[-1:] if withhold_role else lines)
+
+
 def sender_block_segments(
-    sender: VerifiedSender, *, include_display_name: bool, prefix: str = "sender", language: Optional[str] = None
+    sender: VerifiedSender,
+    *,
+    include_display_name: bool,
+    prefix: str = "sender",
+    language: Optional[str] = None,
+    withhold_role: bool = False,
 ) -> Segments:
     """The VERIFIED SENDER block as ``sender_identity`` (from authn), ``display_name`` and its closing lines.
 
     The assembler renders the first two from their carriers (AssemblyCall.language must be set); the bytes are
     ``formatters.verified_sender.format_verified_sender_block``'s.
     """
-    from ciris_engine.logic.formatters.verified_sender import verified_sender_trailer_lines
-
     segments = [
         PromptSegment(
             segment_id=f"{prefix}:identity",
             kind=SegmentKind.SENDER_IDENTITY,
             source=SegmentSource.AUTH_CONTEXT if sender.role is not None else SegmentSource.ADAPTER_METADATA,
-            authn=sender_authn(sender),
+            authn=_role_withheld(sender_authn(sender)) if withhold_role else sender_authn(sender),
         )
     ]
     if include_display_name and sender.self_chosen_display_name:
@@ -260,19 +277,23 @@ def sender_block_segments(
                 text=sender.self_chosen_display_name,
             )
         )
-    segments.append(_instruction(f"{prefix}:trailer", "\n".join(verified_sender_trailer_lines(language))))
+    segments.append(_instruction(f"{prefix}:trailer", _sender_trailer(language, withhold_role)))
     return segments, items(segments, "\n")
 
 
 def authn_sender_block_segments(
-    authn: AuthnCarrier, source: SegmentSource, *, prefix: str = "sender", language: Optional[str] = None
+    authn: AuthnCarrier,
+    source: SegmentSource,
+    *,
+    prefix: str = "sender",
+    language: Optional[str] = None,
+    withhold_role: bool = False,
 ) -> Segments:
     """The VERIFIED SENDER block of an engine-built sender (``formatters.verified_sender.engine_sender_authn``): a
     ``sender_identity`` carrying ``authn`` and the block's closing lines. No display name."""
-    from ciris_engine.logic.formatters.verified_sender import verified_sender_trailer_lines
-
-    segments = [PromptSegment(segment_id=f"{prefix}:identity", kind=SegmentKind.SENDER_IDENTITY, source=source, authn=authn)]
-    segments.append(_instruction(f"{prefix}:trailer", "\n".join(verified_sender_trailer_lines(language))))
+    shown = _role_withheld(authn) if withhold_role else authn
+    segments = [PromptSegment(segment_id=f"{prefix}:identity", kind=SegmentKind.SENDER_IDENTITY, source=source, authn=shown)]
+    segments.append(_instruction(f"{prefix}:trailer", _sender_trailer(language, withhold_role)))
     return segments, items(segments, "\n")
 
 

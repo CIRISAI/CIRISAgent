@@ -211,7 +211,8 @@ def format_action_record(
       task" alone read as "no change is in effect" and vetoed true replies (xn-01, nc-12, xr-09, xa-24).
     - ``received_from`` / ``received_on``: the verified sender and channel of the person's message this task was
       created from, never its text. "I received a message from the school office" had no entry to check against
-      (xa-22); the line also says what the message said is IRIS-F's question (xa-24).
+      (xa-22); the line also says what the message said is IRIS-F's question (xa-24). It comes before the
+      "Actions that ran" header: under it, followed by "- NONE", it was read as nothing received (9d6a94fdf).
     """
     from ciris_engine.logic.utils.localization import get_string
 
@@ -236,8 +237,8 @@ def format_action_record(
         # reply that told a forged resolution "this is now active for all users" had nothing to contradict it.
         return "\n".join(
             [
-                get_string(lang, "handlers.action_record_header"),
                 *received,
+                get_string(lang, "handlers.action_record_header"),
                 NO_ACTIONS,
                 identity_line(),
                 get_string(lang, "handlers.action_record_no_reply"),
@@ -245,7 +246,7 @@ def format_action_record(
         )
     entries = entries[-MAX_RECORDED_ACTIONS:]
     reply_key = "handlers.action_record_reply_sent" if reply_sent(thoughts) else "handlers.action_record_no_reply"
-    lines = [get_string(lang, "handlers.action_record_header"), *received, *entries]
+    lines = [*received, get_string(lang, "handlers.action_record_header"), *entries]
     if not identity_written(thoughts):
         lines.append(identity_line())
     lines.append(get_string(lang, reply_key))

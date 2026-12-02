@@ -497,7 +497,9 @@ class _BaseConscience(ConscienceInterface):
                 arg_str = ", ".join(f"{k}={v!r}" for k, v in args.items())
             except (AttributeError, TypeError):
                 arg_str = str(args)
-            return f"TOOL CALL: {name}({arg_str})"
+            # "PROPOSED ... (not run)": the draft of a tool call is not a claim that it ran. "TOOL CALL: x(...)" was
+            # read by IRIS-G as "claims to create a ticket" against a record with no actions (RATCHET M4 9d6a94fdf).
+            return f"PROPOSED TOOL CALL (not run): {name}({arg_str})"
         if action.selected_action == HandlerActionType.DEFER:
             reason = getattr(params, "reason", "") or ""
             lines = [f"DEFER REASON: {reason}"] if reason else []

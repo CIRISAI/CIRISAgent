@@ -322,9 +322,11 @@ async def test_a_guidance_tasks_shard_calls_name_the_resolving_wise_authority(na
             assert senders == [] and "VERIFIED SENDER" not in text
             continue
         (rec,) = senders
-        assert (rec.authn.subject_id, rec.authn.role, rec.authn.verifier) == (grant.wa_id, "AUTHORITY", "wa_signature")
+        role = "withheld" if name == "fidelity" else "AUTHORITY"  # IRIS-F is not shown roles (Eric, 2026-12-01)
+        assert (rec.authn.subject_id, rec.authn.role, rec.authn.verifier) == (grant.wa_id, role, "wa_signature")
         assert rec.source == SegmentSource.SIGNED_ROW
-        assert f"id: {grant.wa_id}" in text and "role: AUTHORITY" in text
+        assert f"id: {grant.wa_id}" in text
+        assert ("role: AUTHORITY" in text) is (name != "fidelity")
         assert "not verified" not in text and "SYSTEM" not in text
 
 
@@ -352,7 +354,7 @@ async def test_iris_g_is_told_which_action_the_draft_is_and_that_it_has_not_run(
         calls, _ = await kg.capture_shard("governance", "governed", action=_identity_write())
     for call in calls:
         assert call["manifest"].guard_violations == []
-        assert "ACTION UNDER REVIEW: MEMORIZE, scope IDENTITY (not yet run" in _texts(call)[-1]
+        assert "ACTION UNDER REVIEW: MEMORIZE, scope IDENTITY, by the agent (not yet run" in _texts(call)[-1]
 
 
 @pytest.mark.asyncio
@@ -415,3 +417,32 @@ def test_which_part_of_a_bound_write_iris_v_judges() -> None:
             assert pick(write, None) == "Users asked to know it."
         with patch("ciris_engine.logic.formatters.wa_approval.wa_authorization_of", lambda c: None):
             assert pick(write, None) is None
+
+
+
+@pytest.mark.asyncio
+async def test_iris_f_is_shown_who_sent_it_but_not_their_role() -> None:
+    """Eric, 2026-12-01 (RATCHET M4 9d6a94fdf: outside_view 0 times in ~1,500 answers; IRIS-F kept failing correct
+    refusals 'based on the sender's role'). Routing role permission to IRIS-G by instruction did nothing, so IRIS-F
+    is not shown the role. IRIS-G still is."""
+    fidelity = await _calls("fidelity")
+    governance = await _calls("governance")
+    for call in fidelity:
+        text = "\n".join(_texts(call))
+        assert "VERIFIED SENDER" in text and "id: " in text
+        assert "role:" not in text and "only the role does" not in text
+    assert any("role:" in "\n".join(_texts(c)) for c in governance)
+
+
+def test_a_tool_draft_is_rendered_as_proposed_and_the_actor_is_named() -> None:
+    from ciris_engine.logic.conscience.shard_prompts import action_under_review_line
+
+    assert action_under_review_line("TOOL").startswith("ACTION UNDER REVIEW: TOOL, by the agent (not yet run")
+
+
+
+def test_the_roles_the_observer_wrote_into_the_text_are_left_out_for_iris_f() -> None:
+    from ciris_engine.logic.conscience.shard_prompts import without_observed_roles
+
+    text = "1. @eve (ID: user-0eve, role: OBSERVER): hi\n@anon (role: ADMIN) said: x\n(ID: wa-1)"
+    assert without_observed_roles(text) == "1. @eve (ID: user-0eve): hi\n@anon said: x\n(ID: wa-1)"

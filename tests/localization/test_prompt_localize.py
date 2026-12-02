@@ -593,3 +593,33 @@ def test_the_ui_lane_refuses_a_keep_only_run_too() -> None:
     assert LB.keep_only_refusal(L, ["--lane", "translate", "--keys", "nav.*", "--lang", "es"])
     assert LB.keep_only_refusal(L, ["--lane", "translate", "--keys", "nav.*", "--lang", "es", "--overwrite"]) is None
     assert LB.keep_only_refusal(L, ["--lane", "evaluate", "--keys", "nav.*", "--lang", "es"]) is None
+
+
+def test_the_lane_scripts_import_without_engine_dependencies(tmp_path) -> None:
+    """The lane runner installs no engine dependencies: both 2026-12-01 dispatches died at plan on
+    ``No module named 'pydantic'``. Import the lane scripts with pydantic made unimportable."""
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    repo = Path(__file__).resolve().parents[2]
+    (tmp_path / "pydantic.py").write_text("raise ImportError('the lane runner has no pydantic')\n")
+    code = "import sys; sys.path[:0] = [sys.argv[1], sys.argv[2]]; import prompt_localize, lane_shards"
+    env = {"PATH": "/usr/bin:/bin", "PYTHONPATH": ""}
+    run = subprocess.run(
+        [sys.executable, "-c", code, str(tmp_path), str(repo / "localization")],
+        cwd=repo, env=env, capture_output=True, text=True, timeout=120,
+    )
+    assert run.returncode == 0, run.stderr[-1500:]
+
+
+def test_the_lane_skips_exactly_the_engines_universal_prompts() -> None:
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "localization"))
+    import prompt_localize
+
+    from ciris_engine.logic.conscience.prompt_loader import UNIVERSAL_CONSCIENCE_PROMPTS
+
+    assert prompt_localize.POLYGLOT_TEMPLATES == UNIVERSAL_CONSCIENCE_PROMPTS

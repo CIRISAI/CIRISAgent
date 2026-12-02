@@ -89,13 +89,22 @@ Roots = Union[Path, Sequence[Path]]
 #: Templates that are one prompt for every locale by design, with no per-locale copy (a copy would shadow the
 #: universal base): the conscience loader's own list (IRIS-V's polyglot prompt, IRIS-G's engine text; see
 #: ``tests/test_conscience_prompt_coverage.py``). Never staged, never required.
-# The lane runs this file as a script (``python3 localization/prompt_localize.py``), where ``sys.path[0]`` is
-# ``localization/``: put the repo root on the path so the engine's own list is importable.
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
-from ciris_engine.logic.conscience.prompt_loader import UNIVERSAL_CONSCIENCE_PROMPTS  # noqa: E402
+# Read from the loader's source, never imported: the lane's runner installs no engine dependencies (pydantic), and
+# importing ciris_engine there failed both 2026-12-01 dispatches at plan.
+def _universal_conscience_prompts() -> frozenset:
+    import ast
 
-POLYGLOT_TEMPLATES = UNIVERSAL_CONSCIENCE_PROMPTS
+    source = REPO_ROOT / "ciris_engine" / "logic" / "conscience" / "prompt_loader.py"
+    for node in ast.parse(source.read_text(encoding="utf-8")).body:
+        target = node.target if isinstance(node, ast.AnnAssign) else (node.targets[0] if isinstance(node, ast.Assign) else None)
+        if isinstance(target, ast.Name) and target.id == "UNIVERSAL_CONSCIENCE_PROMPTS":
+            call = node.value
+            if isinstance(call, ast.Call) and call.args:
+                return frozenset(ast.literal_eval(call.args[0]))
+    raise SystemExit(f"UNIVERSAL_CONSCIENCE_PROMPTS not found in {source}")
+
+
+POLYGLOT_TEMPLATES = _universal_conscience_prompts()
 UI_MANIFEST = REPO_ROOT / "ciris_engine" / "data" / "localized" / "manifest.json"
 
 #: Top-level fields that are identifiers or settings, not prose.

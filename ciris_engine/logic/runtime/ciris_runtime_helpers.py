@@ -706,11 +706,40 @@ def handle_runtime_task_failures(runtime: Any, done_tasks: Set[Any], excluded_ta
                 runtime.request_shutdown(f"Task {task_name} failed: {task.exception()}")
 
 
+#: How long the run loop waits for cancelled lifecycle tasks to finish their own
+#: stop paths before it moves on to runtime shutdown regardless.
+ADAPTER_LIFECYCLE_STOP_TIMEOUT_SECONDS = 15.0
+
+
 async def finalize_runtime_execution(runtime: Any, pending_tasks: Set[Any]) -> None:
-    """Finalize runtime execution by cleaning up tasks and handlers."""
-    # Await all pending tasks
-    if pending_tasks:
-        await asyncio.wait(pending_tasks, return_when=asyncio.ALL_COMPLETED)
+    """Finalize runtime execution: end the still-running tasks, then run shutdown handlers.
+
+    The loop only gets here when it is leaving (shutdown requested, or the agent
+    task ended). The agent processor finishes on its own terms; every other
+    task still pending is told to stop: an adapter
+    lifecycle that ignores the shutdown event (CIRISVerify's refresh loop sleeps
+    150 s at a time) would otherwise hold the process open forever, and runtime
+    shutdown, which releases the node fold's ports, would never run. Cancelling
+    runs each lifecycle's own finally/stop path; one that ignores cancellation
+    is left behind after the bound instead of holding shutdown.
+    """
+    # The agent processor is never cancelled here: it may still be running the
+    # SHUTDOWN negotiation, which ends on its own terms. It is awaited first.
+    agent_tasks = {t for t in pending_tasks if t.get_name() == "AgentProcessorTask"}
+    if agent_tasks:
+        await asyncio.wait(agent_tasks, return_when=asyncio.ALL_COMPLETED)
+    others = set(pending_tasks) - agent_tasks
+    if others:
+        for task in others:
+            if not task.done():
+                task.cancel()
+        _, still_pending = await asyncio.wait(others, timeout=ADAPTER_LIFECYCLE_STOP_TIMEOUT_SECONDS)
+        for task in still_pending:
+            logger.warning(
+                "Task %s did not stop within %.0fs of cancellation; continuing shutdown without it",
+                task.get_name() if hasattr(task, "get_name") else task,
+                ADAPTER_LIFECYCLE_STOP_TIMEOUT_SECONDS,
+            )
 
     # Execute any pending global shutdown handlers
     if (runtime._shutdown_event and runtime._shutdown_event.is_set()) or is_global_shutdown_requested():

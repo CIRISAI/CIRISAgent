@@ -15,13 +15,12 @@ This service provides:
 
 import asyncio
 import base64
-import hashlib
 import json
 import logging
 import sys
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Union
+from typing import TYPE_CHECKING, Dict, List, Optional, Union
 from uuid import uuid4
 
 from ciris_engine.logic.utils.jsondict_helpers import get_int, get_str
@@ -183,12 +182,6 @@ class GraphAuditService(BaseGraphService, AuditServiceProtocol, RegistryAwareSer
         # Lock for hash chain operations
         self._hash_chain_lock = asyncio.Lock()
 
-        # A3 cutover: persist-routed chain state. Lazy-loaded on first
-        # write via _refresh_persist_chain_state. _next_seq=None signals
-        # "not yet primed from persist"; sequence_number values written
-        # are always >= 1 (1 == fresh genesis, 2+ == post-A0b-bridge).
-        self._next_seq: Optional[int] = None
-        self._last_entry_hash_b64: Optional[str] = None
 
     async def attach_registry(self, registry: "ServiceRegistryProtocol") -> None:
         """
@@ -653,7 +646,7 @@ class GraphAuditService(BaseGraphService, AuditServiceProtocol, RegistryAwareSer
 
             # Resolve the chain tail. audit_list_entries paginates DESC by
             # recorded_at — NOT by sequence_number — so take the max over a
-            # window (same rationale as _refresh_persist_chain_state).
+            # window (the listing is not ordered by sequence).
             filter_json = json.dumps({"tenant_id": tenant_id})
             cursor_json = json.dumps({"version": "v1", "last_ts": "9999-12-31T23:59:59Z", "last_id": ""})
             raw_list = engine.audit_list_entries(filter_json, cursor_json, 256)
@@ -1250,9 +1243,8 @@ class GraphAuditService(BaseGraphService, AuditServiceProtocol, RegistryAwareSer
         if not self.enable_hash_chain:
             return None
 
-        # The persist-chain write mutates no chain state (_next_seq /
-        # _last_entry_hash_b64) until its final audit_record_entry — so the
-        # whole write is safe to retry on a chain-state desync.
+        # The write reads the head from persist each time and changes nothing
+        # until audit_record_entry, so it is safe to retry on a desync.
         async with self._hash_chain_lock:
             for attempt in range(_AUDIT_SIGN_MAX_RETRIES):
                 try:
@@ -1261,29 +1253,23 @@ class GraphAuditService(BaseGraphService, AuditServiceProtocol, RegistryAwareSer
                     last_attempt = attempt >= _AUDIT_SIGN_MAX_RETRIES - 1
                     msg = str(e)
                     # persist raises "chain integrity: sequence gap ..." when
-                    # the cached _next_seq has drifted from the chain tail.
-                    # Self-heal: drop the cache so the retry re-reads the head
-                    # — otherwise one drift cascades into unbounded failures.
+                    # the head moved under this write (another writer).
+                    # The retry re-reads the head.
                     is_chain_desync = "chain integrity" in msg or "sequence gap" in msg
 
                     if last_attempt or not is_chain_desync:
                         logger.exception("Failed to add to persist audit chain")
                         return None
 
-                    logger.warning(
-                        "audit chain desync (%s) — re-syncing chain state from persist and retrying",
-                        msg,
-                    )
-                    self._next_seq = None
-                    self._last_entry_hash_b64 = None
+                    logger.warning("audit chain desync (%s) — re-reading the head from persist and retrying", msg)
             return None
 
     def _write_to_persist_chain(self, entry: AuditRequest) -> JSONDict:
-        """Synchronous persist-routed write — assemble, hash, sign, record.
+        """Synchronous persist-routed write: read the head, build, seal, record.
 
-        Runs in a worker thread (called via asyncio.to_thread from the
-        async wrapper). Holds the chain-state cache under the service's
-        async lock, so we never race on `_next_seq` / `_last_entry_hash_b64`.
+        Runs in a worker thread (called via asyncio.to_thread from the async
+        wrapper) under the service's async lock, so the head it reads is the
+        tail it extends.
         """
         from ciris_engine.logic.persistence.models.graph import get_persist_engine
 
@@ -1294,17 +1280,12 @@ class GraphAuditService(BaseGraphService, AuditServiceProtocol, RegistryAwareSer
                 "engine to be initialized by ServiceInitializer first"
             )
 
-        # Lazy-load chain state (next sequence + last entry hash) on first call.
-        if self._next_seq is None or self._last_entry_hash_b64 is None:
-            self._refresh_persist_chain_state(engine)
-
-        # 2.9.7: sign with the persist Engine's federation-registered local
-        # signer — the ONE signer identity. local_derived_key_id() is the id
-        # the substrate verifies against (bare aliases and the old CIRISVerify
-        # "agent-{sha12}" ids land verify_unknown_key on peer nodes).
-        actor_id_b64 = engine.local_public_key_b64()
-        signing_key_id = engine.local_derived_key_id()
+        # Persist owns the chain head, the hash, the actor and the signature
+        # (server 0.6 / persist v62, CC 6.1.3): read the head, build the entry
+        # there, seal it with the engine's ONE composite key, record it. Writes
+        # are serialized by `_hash_chain_lock`, so the head read is the tail.
         tenant_id = _audit_tenant_id()
+        pos = json.loads(engine.audit_next_chain_position(tenant_id))
 
         recorded_at = entry.timestamp.isoformat().replace("+00:00", "Z")
         if not recorded_at.endswith("Z"):
@@ -1321,121 +1302,32 @@ class GraphAuditService(BaseGraphService, AuditServiceProtocol, RegistryAwareSer
         # audit_log CHECK constraint (V018/V020) enforces this on Postgres.
         persist_entry: JSONDict = {
             "entry_id": entry.entry_id,
-            "sequence_number": self._next_seq,
+            "sequence_number": pos["next_sequence_number"],
             "tenant_id": tenant_id,
-            "actor_id": actor_id_b64,
+            "actor_id": "",
             "action_type": _resolve_action_type(entry.event_type),
             "subject_kind": "agent_event",
             "subject_id": entry.entity_id,
             "payload": json.dumps(payload_obj, sort_keys=True, separators=(",", ":")),
-            "prev_hash": self._last_entry_hash_b64,
+            # The head names prev_hash in hex; an entry carries it base64.
+            "prev_hash": base64.b64encode(bytes.fromhex(pos["prev_hash"])).decode(),
             "recorded_at": recorded_at,
-            "signing_key_id": signing_key_id,
             "entry_hash": "",
             "signature": "",
         }
 
-        # Persist owns canonicalization for hash + signing.
-        hash_canon = engine.audit_canonicalize_for_hash(json.dumps(persist_entry))
-        hash_bytes = hash_canon if isinstance(hash_canon, bytes) else hash_canon.encode()
-        entry_hash_b64 = base64.b64encode(hashlib.sha256(hash_bytes).digest()).decode()
-        persist_entry["entry_hash"] = entry_hash_b64
-
-        sign_canon = engine.audit_canonicalize_for_signing(json.dumps(persist_entry))
-        sign_bytes = sign_canon if isinstance(sign_canon, bytes) else sign_canon.encode()
-        # `local_sign` is unusable once the node's classical key is custodied in
-        # the sealed keystore rather than held as a bare seed: that signer's
-        # `HardwareSigner::sign` is async, so persist refuses the synchronous
-        # verb outright —
-        #
-        #   RuntimeError: classical (Ed25519) sign: synchronous sign_ed25519 is
-        #   unavailable for a hardware-custodied classical key ...; use sign_hybrid
-        #
-        # and the whole audit chain fails closed behind it: "Failed to add to
-        # persist audit chain" -> "Hash chain data not generated for action
-        # speak" -> no ACTION_RESULT events -> no traces captured.
-        #
-        # `local_sign_hybrid` is persist's SINGLE hybrid-sign verb (v17.7.0 /
-        # CIRISPersist#470) and works for both custody models. Its
-        # `classical_sig` is the same 64-byte Ed25519 signature `local_sign`
-        # returned, so the chain's wire shape is unchanged — this swaps how the
-        # signature is obtained, not what is written.
-        from ciris_engine.logic.utils import substrate_signing
-
-        signature_b64 = base64.b64encode(substrate_signing.sign_classical(engine, sign_bytes)).decode()
-        persist_entry["signature"] = signature_b64
-
-        engine.audit_record_entry(json.dumps(persist_entry))
+        sealed_json = engine.audit_seal_entry(json.dumps(persist_entry))
+        engine.audit_record_entry(sealed_json)
+        sealed = json.loads(sealed_json)
 
         result: JSONDict = {
-            "sequence_number": self._next_seq,
-            "entry_hash": entry_hash_b64,
-            "previous_hash": self._last_entry_hash_b64,
-            "signature": signature_b64,
-            "signing_key_id": signing_key_id,
+            "sequence_number": sealed.get("sequence_number"),
+            "entry_hash": sealed.get("entry_hash"),
+            "previous_hash": sealed.get("prev_hash"),
+            "signature": sealed.get("signature"),
+            "signing_key_id": sealed.get("actor_id"),
         }
-
-        # Advance chain-state cache for the next write.
-        self._last_entry_hash_b64 = entry_hash_b64
-        self._next_seq = (self._next_seq or 0) + 1
         return result
-
-    def _refresh_persist_chain_state(self, engine: Any) -> None:
-        """Query persist for the last entry; set _next_seq and _last_entry_hash_b64.
-
-        Called once per service lifetime on the first write. The bridge
-        entry written by A0b is sequence_number=1; the first agent-emitted
-        entry is therefore sequence_number=2 with prev_hash = bridge
-        entry's entry_hash. On a fresh install (no bridge, no prior
-        writes), start at sequence_number=1 with the all-zeros prev_hash.
-
-        persist's `audit_list_entries` paginates with an AuditCursor
-        (`version`, `last_ts`, `last_id`); setting last_ts to a far-future
-        timestamp + empty last_id returns the latest entry first (DESC by
-        recorded_at). Response is a JSON string `{"items": [...]}`.
-        """
-        filter_json = json.dumps({"tenant_id": _audit_tenant_id()})
-        cursor_json = json.dumps(
-            {"version": "v1", "last_ts": "9999-12-31T23:59:59Z", "last_id": ""}
-        )
-        # Fetch a window, not just 1: audit_list_entries paginates DESC by
-        # recorded_at — NOT by sequence_number. On sub-millisecond writes
-        # (equal recorded_at) or any clock skew, items[0] is NOT the true
-        # chain tail, which would set _next_seq one short and every write
-        # would then fail "sequence gap" forever.
-        raw = engine.audit_list_entries(filter_json, cursor_json, 256)
-
-        items: List[Any] = []
-        if isinstance(raw, str):
-            try:
-                parsed = json.loads(raw)
-            except json.JSONDecodeError:
-                parsed = None
-            if isinstance(parsed, dict):
-                items = list(parsed.get("items") or [])
-
-        # The chain's authoritative order is sequence_number — select the
-        # max-sequence entry as the true tail regardless of recorded_at order.
-        head = max(
-            (it for it in items if isinstance(it, dict)),
-            key=lambda it: int(it.get("sequence_number", 0)),
-            default=None,
-        )
-
-        if head is None:
-            self._next_seq = 1
-            self._last_entry_hash_b64 = base64.b64encode(b"\x00" * 32).decode()
-            logger.info("audit chain state: fresh genesis (no prior entries in persist)")
-            return
-
-        last_seq = int(head.get("sequence_number", 0))
-        last_hash = str(head.get("entry_hash", ""))
-        self._next_seq = last_seq + 1
-        self._last_entry_hash_b64 = last_hash
-        logger.info(
-            "audit chain state: resumed at seq=%d after last_entry=%s...",
-            self._next_seq, last_hash[:16],
-        )
 
     def _cache_entry(self, entry: AuditRequest) -> None:
         """Add entry to cache."""

@@ -406,6 +406,8 @@
     "action_record_no_reply": "Har yanzu ba a aika amsa ga mai amfani a wannan aiki ba.",
     "action_record_next_task_complete": "Ayyukan da ke sama sun gudana kuma an sanar da mai amfani bayansu. Aiki na gaba mai yiwuwa shi ne GAMA.",
     "action_record_identity_status_unchanged": "Shaida: ba ta canza ba a wannan aiki.",
+    "action_record_identity_status_unchanged_amended": "Shaida: ba ta canza ba a wannan aiki; gyara {node_ids} (da aka jera a sama) yana aiki tun daga aikin da ya gabata.",
+    "action_record_received_message": "An karɓa a wannan aiki: wani saƙo daga {sender} a {channel}. Abin da yake faɗi shi ne tambayar IRIS-F.",
     "ponder_outcome": "an yi tunani (zagaye {round}, an yi la'akari da tambayoyi {count})",
     "memorize_identity_not_approved": "Babu amincewar Hukumar Hikima da ke tare da wannan aiki, don haka ba a canza shaidar ba."
   },

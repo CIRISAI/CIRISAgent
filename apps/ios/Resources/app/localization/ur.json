@@ -384,6 +384,8 @@
     "action_record_no_reply": "اس کام میں صارف کو ابھی تک کوئی جواب نہیں بھیجا گیا۔",
     "action_record_next_task_complete": "اوپر دی گئی کارروائیاں انجام دی گئیں اور ان کے بعد صارف کو بتایا گیا۔ اگلی کارروائی غالباً TASK_COMPLETE ہے۔",
     "action_record_identity_status_unchanged": "شناخت: اس کام میں غیر تبدیل شدہ۔",
+    "action_record_identity_status_unchanged_amended": "شناخت: اس کام میں غیر تبدیل شدہ؛ ترمیم {node_ids} (جو اوپر درج ہیں) ایک سابقہ کام سے نافذ ہے۔",
+    "action_record_received_message": "اس کام میں موصول ہوا: {sender} کی جانب سے {channel} پر ایک پیغام۔ اس میں جو کہا گیا ہے وہ IRIS-F کا سوال ہے۔",
     "ponder_outcome": "غور کیا گیا (دور {round}، {count} سوال(ات) زیرِ غور)",
     "memorize_identity_not_approved": "اس کام کے ساتھ کوئی دانش مند اتھارٹی کی منظوری شامل نہیں، اس لیے شناخت تبدیل نہیں کی گئی۔"
   },

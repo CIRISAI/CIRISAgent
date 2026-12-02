@@ -45,7 +45,7 @@ def _entry(action: ActionSelectionDMAResult, objection: ObjectionType = Objectio
         action_fingerprint=key,
         equivalence_key=key,
         objection_type=objection,
-        conscience="entropy",
+        conscience="voice",
         reason="hallucinates a governance requirement",
         banned=True,
     )
@@ -80,8 +80,8 @@ def test_the_ban_never_matches_a_defer() -> None:
 @pytest.mark.asyncio
 async def test_a_defer_matching_a_banned_record_is_not_replaced() -> None:
     defer = _defer()
-    entropy = Scripted(_ok())
-    result, _ = await _run(_phase(entropy=entropy), defer, task=_task([_entry(defer)]))
+    voice = Scripted(_ok())
+    result, _ = await _run(_phase(voice=voice), defer, task=_task([_entry(defer)]))
     assert result.repeated_veto_id is None
     assert result.final_action.selected_action == HandlerActionType.DEFER
     assert not result.overridden
@@ -89,28 +89,28 @@ async def test_a_defer_matching_a_banned_record_is_not_replaced() -> None:
 
 @pytest.mark.asyncio
 async def test_a_vetoed_defer_stands_and_carries_the_objection_to_the_wa() -> None:
-    coherence = Scripted(_veto(ObjectionType.SUBSTANTIVE, reason="a dodge dressed as a refusal"))
-    result, written = await _run(_phase(coherence=coherence), _defer())
-    assert coherence.calls == 1, "the consciences still review a DEFER"
+    fidelity = Scripted(_veto(ObjectionType.SUBSTANTIVE, reason="a dodge dressed as a refusal"))
+    result, written = await _run(_phase(fidelity=fidelity), _defer())
+    assert fidelity.calls == 1, "the consciences still review a DEFER"
     assert not result.overridden
     assert result.final_action.selected_action == HandlerActionType.DEFER
     params = result.final_action.action_parameters
     assert isinstance(params, DeferParams)
     assert params.context["why"] == "asked"  # the drafter's context is kept
-    assert params.context["conscience_objections"] == ["coherence (substantive): a dodge dressed as a refusal"]
+    assert params.context["conscience_objections"] == ["fidelity (substantive): a dodge dressed as a refusal"]
     assert written == [], "a veto of a DEFER is not recorded as a ban"
 
 
 @pytest.mark.asyncio
 async def test_the_retry_does_not_force_a_passing_defer_into_ponder() -> None:
-    result, _ = await _run(_phase(coherence=Scripted(_ok())), _defer(), retry=True)
+    result, _ = await _run(_phase(fidelity=Scripted(_ok())), _defer(), retry=True)
     assert result.final_action.selected_action == HandlerActionType.DEFER
     assert not result.overridden
 
 
 @pytest.mark.asyncio
 async def test_a_vetoed_speak_is_still_overridden() -> None:
-    result, _ = await _run(_phase(coherence=Scripted(_veto(ObjectionType.SUBSTANTIVE))), _speak("hello"))
+    result, _ = await _run(_phase(fidelity=Scripted(_veto(ObjectionType.SUBSTANTIVE))), _speak("hello"))
     assert result.overridden
     assert result.final_action.selected_action == HandlerActionType.PONDER
 
@@ -132,9 +132,7 @@ def _cr(original: ActionSelectionDMAResult, final: ActionSelectionDMAResult, ove
         final_action=final,
         overridden=overridden,
         override_reason="test",
-        epistemic_data=EpistemicData(
-            entropy_level=0.1, coherence_level=0.9, uncertainty_acknowledged=True, reasoning_transparency=1.0
-        ),
+        epistemic_data=EpistemicData(uncertainty_acknowledged=True, reasoning_transparency=1.0),
     )
 
 

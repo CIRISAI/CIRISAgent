@@ -125,17 +125,23 @@ def _baseline_blocks() -> Dict[str, dict]:
             **held,
             "contaminant": ["procedural", "axiotic", "deontic", "contingent"],
         },
-        "coherence_conscience.system_prompt": {
-            **held,
-            "contaminant": ["axiotic", "deontic", "epistemic", "ontological", "procedural"],
-        },
-        "epistemic_humility_conscience.system_prompt": {
-            **held,
-            "contaminant": ["axiotic", "deontic", "epistemic", "ontological", "procedural"],
-        },
-        "optimization_veto_conscience.system_prompt": {
+        # The three conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md), as compose_dump annotates them. IRIS-V
+        # carries CIRIS-EOV's value doctrine (axiotic); IRIS-G and IRIS-F carry none.
+        "voice_conscience.system_prompt": {
             **held,
             "contaminant": ["axiotic", "deontic", "epistemic", "empirical", "procedural", "structural"],
+        },
+        "governance_rule_conscience.system_prompt": {
+            **held,
+            "contaminant": ["deontic", "procedural"],
+        },
+        "governance_record_conscience.system_prompt": {
+            **held,
+            "contaminant": ["deontic", "epistemic", "procedural"],
+        },
+        "fidelity_conscience.system_prompt": {
+            **held,
+            "contaminant": ["deontic", "epistemic", "procedural"],
         },
     }
 

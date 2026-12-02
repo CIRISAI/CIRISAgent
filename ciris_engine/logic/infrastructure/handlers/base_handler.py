@@ -200,6 +200,13 @@ class BaseActionHandler(ABC):
         if failure_class:
             # Why it failed, as a closed engine value: the action record shows it to the consciences (#1398).
             status_kwargs["failure_class"] = failure_class
+        from ciris_engine.logic.infrastructure.handlers import action_chain
+
+        tickets = action_chain.ticket_ids(thought.thought_id)
+        if tickets:
+            # The ids of tickets the tool filed (the handler's effect refs), so the record shows them and a true
+            # "filed PROP-039D" is checkable (RATCHET M4 rerun on 28d0f9015: ~11 false G-claims vetoes).
+            status_kwargs["ticket_ids"] = tickets
         success = persistence.update_thought_status(
             thought_id=thought.thought_id,
             status=final_status,

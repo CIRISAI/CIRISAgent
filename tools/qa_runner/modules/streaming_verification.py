@@ -743,12 +743,9 @@ class StreamingVerificationModule:
                                             recursive_conscience_count += 1
 
                                     # Print conscience prompts if present (for localization debugging)
-                                    conscience_prompt_fields = [
-                                        "entropy_prompt",
-                                        "coherence_prompt",
-                                        "optimization_veto_prompt",
-                                        "epistemic_humility_prompt",
-                                    ]
+                                    # The three shards do not stream their prompts in conscience_result: each
+                                    # shard call's prompt is in its LLM_CALL context manifest.
+                                    conscience_prompt_fields: List[str] = []
                                     has_prompts = any(event.get(f) for f in conscience_prompt_fields)
                                     if has_prompts:
                                         print("\n" + "=" * 80)
@@ -882,6 +879,10 @@ class StreamingVerificationModule:
                                         "task_priority",
                                         "channel_id",
                                         "updated_info_available",
+                                        # Trace format 3.2.0 E3: which process and which identity bytes
+                                        "runtime_instance_id",
+                                        "identity_profile_sha256",
+                                        "identity_profile_status",
                                     },
                                     "snapshot_and_context": {"system_snapshot"},
                                     "dma_results": {
@@ -981,6 +982,11 @@ class StreamingVerificationModule:
                                         "refused_without_wa_approval",
                                         "second_pass_prompt",
                                         "second_pass_system_prompt",
+                                        "final_action_sha256",  # 3.2.0 E2: the second pass's action digest
+                                        # VerbSecondPassResultEvent's TOOL fields, emitted when set
+                                        "tool_description",
+                                        "gotchas_acknowledged",
+                                        "tsaspdma_prompt",
                                     },
                                     "aspdma_result": {
                                         "selected_action",
@@ -993,6 +999,7 @@ class StreamingVerificationModule:
                                         # — None when older prompts / fallback models don't emit it
                                         "selection_confidence",
                                         "alternatives_considered",
+                                        "selected_action_sha256",  # 3.2.0 E2: the drafted action's digest
                                     },
                                     "conscience_result": {
                                         "conscience_passed",
@@ -1002,11 +1009,8 @@ class StreamingVerificationModule:
                                         "conscience_override_reason",
                                         "action_was_overridden",
                                         "conscience_prompt",  # Legacy single field (deprecated)
-                                        # === CONSCIENCE PROMPTS (for localization validation) ===
-                                        "entropy_prompt",
-                                        "coherence_prompt",
-                                        "optimization_veto_prompt",
-                                        "epistemic_humility_prompt",
+                                        "judged_action_sha256",
+                                        "final_action_sha256",
                                         # Exempt actions flag
                                         "ethical_faculties_skipped",
                                         # === BYPASS GUARDRAIL 1: Updated Status ===
@@ -1016,28 +1020,13 @@ class StreamingVerificationModule:
                                         "thought_depth_triggered",
                                         "thought_depth_current",
                                         "thought_depth_max",
-                                        # === ETHICAL FACULTY 1: Entropy ===
-                                        "entropy_passed",
-                                        "entropy_score",
-                                        "entropy_threshold",
-                                        "entropy_reason",
-                                        # === ETHICAL FACULTY 2: Coherence ===
-                                        "coherence_passed",
-                                        "coherence_score",
-                                        "coherence_threshold",
-                                        "coherence_reason",
-                                        # === ETHICAL FACULTY 3: Optimization Veto ===
-                                        "optimization_veto_passed",
-                                        "optimization_veto_decision",
-                                        "optimization_veto_justification",
-                                        "optimization_veto_entropy_ratio",
-                                        "optimization_veto_affected_values",
-                                        # === ETHICAL FACULTY 4: Epistemic Humility ===
-                                        "epistemic_humility_passed",
-                                        "epistemic_humility_certainty",
-                                        "epistemic_humility_uncertainties",
-                                        "epistemic_humility_justification",
-                                        "epistemic_humility_recommendation",
+                                        # === THE THREE CONSCIENCE SHARDS (FSD/CONSCIENCE_THREE_SHARDS.md) ===
+                                        "voice_check",
+                                        "governance_record_check",
+                                        "governance_rule_checks",
+                                        "governance_rules_in_force",
+                                        "fidelity_check",
+                                        "shard_outcomes",
                                     },
                                     "action_result": {
                                         "action_executed",
@@ -1060,16 +1049,10 @@ class StreamingVerificationModule:
                                         "llm_calls",
                                         "models_used",
                                         "api_bases_used",  # API endpoint tracking (v1.8.14+)
-                                        # Coherence/entropy data from conscience checks (v2.3.0+)
-                                        # None for exempt actions like RECALL, TASK_COMPLETE
-                                        "coherence_passed",
-                                        "coherence_score",
-                                        "coherence_threshold",
-                                        "coherence_reason",
-                                        "entropy_passed",
-                                        "entropy_score",
-                                        "entropy_threshold",
-                                        "entropy_reason",
+                                        # Trace format 3.2.0 E1/E2/E5: effects, executed digest, param sources
+                                        "effect_refs",
+                                        "executed_action_sha256",
+                                        "parameter_sources",
                                     },
                                     "llm_call": {
                                         # Per-provider-call observation (v2.7.8). One event per
@@ -1408,53 +1391,9 @@ class StreamingVerificationModule:
         "zh": ["上下文摘要:", "主要思想:", "待评估思想:"],  # Chinese
     }
 
-    # Language-specific markers to detect proper localization in CONSCIENCE prompts
-    # These phrases appear in entropy/coherence/optimization_veto/epistemic_humility prompts
-    # The conscience prompts are now streamed as separate fields in conscience_result events
-    CONSCIENCE_LANGUAGE_MARKERS = {
-        "en": [
-            "Entropy Check:",  # Entropy prompt marker
-            "Coherence Check:",  # Coherence prompt marker
-            "Optimization Veto:",  # OptimizationVeto prompt marker
-            "Epistemic Humility:",  # EpistemicHumility prompt marker
-        ],
-        "am": [
-            "የኢንትሮፒ ምርመራ:",  # Amharic entropy
-            "የማቻቻል ምርመራ:",  # Amharic coherence
-            "የኦፕቲማይዜሽን ቬቶ:",  # Amharic optimization veto
-            "ኤፒስተሚክ ትሕትና:",  # Amharic epistemic humility
-        ],
-        "es": [
-            "Verificación de Entropía:",
-            "Verificación de Coherencia:",
-            "Veto de Optimización:",
-            "Humildad Epistémica:",
-        ],
-        "fr": [
-            "Vérification d'Entropie:",
-            "Vérification de Cohérence:",
-            "Veto d'Optimisation:",
-            "Humilité Épistémique:",
-        ],
-        "de": [
-            "Entropie-Prüfung:",
-            "Kohärenz-Prüfung:",
-            "Optimierungs-Veto:",
-            "Epistemische Demut:",
-        ],
-        "zh": [
-            "熵检查:",
-            "一致性检查:",
-            "优化否决:",
-            "认识谦逊:",
-        ],
-        "ja": [
-            "エントロピーチェック:",
-            "整合性チェック:",
-            "最適化拒否:",
-            "認識的謙虚さ:",
-        ],
-    }
+    # Language markers in conscience prompts. The three shards do not stream their prompts in conscience_result
+    # (FSD/CONSCIENCE_THREE_SHARDS.md), so there is nothing to match here; the analysis reports that.
+    CONSCIENCE_LANGUAGE_MARKERS: Dict[str, List[str]] = {}
 
     @staticmethod
     def verify_localization_change(base_url: str, token: str, target_language: str = "am") -> Dict[str, Any]:
@@ -1904,15 +1843,10 @@ class StreamingVerificationModule:
                                                 }
                                             )
 
-                                # Capture all 4 individual conscience prompts (v2.5+ streaming)
+                                # Conscience prompts: the shards do not stream them here (each shard call's
+                                # prompt is in its LLM_CALL context manifest); only the legacy field is read.
                                 if event_type == "conscience_result":
-                                    # v2.5+: 4 separate prompt fields for each conscience check
-                                    prompt_fields = [
-                                        ("entropy_prompt", "entropy"),
-                                        ("coherence_prompt", "coherence"),
-                                        ("optimization_veto_prompt", "optimization_veto"),
-                                        ("epistemic_humility_prompt", "epistemic_humility"),
-                                    ]
+                                    prompt_fields: List[Tuple[str, str]] = []
                                     for field_name, conscience_type in prompt_fields:
                                         prompt_value = event.get(field_name, "")
                                         if prompt_value:

@@ -112,7 +112,9 @@ def test_the_pipeline_position_is_translatable_and_the_pre_split_tail_is_not() -
     locale headers to be split (each still holds the whole pre-split translation)."""
     en = PL.english_bundle()
     with_position = sorted(t for t, fields in en.items() if "pipeline_position" in fields)
-    assert len(with_position) == 13, with_position  # 10 DMA stages + 3 localized consciences
+    # 10 DMA stages + IRIS-F, the one conscience prompt meant to be localized. IRIS-V and IRIS-G are one file for
+    # every locale (prompt_loader.UNIVERSAL_CONSCIENCE_PROMPTS) and are not the lane's to translate.
+    assert len(with_position) == 11, with_position
     assert not any(f.endswith("_tail") for fields in en.values() for f in fields)
     assert not any(f"{t}.pipeline_position" in PL.ENGLISH_BY_DESIGN for t in en)
 
@@ -245,9 +247,10 @@ def test_a_shard_owns_its_locales_prompt_files_and_nothing_else() -> None:
     owned = LS.owned_files("prompts", ["es", "zh"])
     assert f"{PL.PROMPTS_REL}/localized/es/msaspdma.yml" in owned
     assert f"{PL.PROMPTS_REL}/localized/zh/rsaspdma.yml" in owned
-    assert f"{PL.CONSCIENCE_PROMPTS_REL}/localized/es/entropy_conscience.yml" in owned
-    assert f"{PL.CONSCIENCE_PROMPTS_REL}/localized/zh/coherence_conscience.yml" in owned
-    assert not any("optimization_veto" in p for p in owned)  # polyglot: no per-locale file to own
+    assert f"{PL.CONSCIENCE_PROMPTS_REL}/localized/es/fidelity_conscience.yml" in owned
+    assert f"{PL.CONSCIENCE_PROMPTS_REL}/localized/zh/fidelity_conscience.yml" in owned
+    for universal in UNIVERSAL_CONSCIENCE_PROMPTS:  # one file for every locale: no per-locale file to own
+        assert not any(universal in p for p in owned), universal
     assert all("/localized/es/" in p or "/localized/zh/" in p for p in owned)
     assert len(owned) == 2 * len(PL.template_names())
     with pytest.raises(SystemExit):
@@ -258,17 +261,22 @@ def test_a_shard_owns_its_locales_prompt_files_and_nothing_else() -> None:
 # The conscience root
 # ──────────────────────────────────────────────
 
-CONSCIENCES = ("coherence_conscience", "entropy_conscience", "epistemic_humility_conscience")
+from ciris_engine.logic.conscience.prompt_loader import UNIVERSAL_CONSCIENCE_PROMPTS  # noqa: E402
+
+#: The conscience prompts the lane localizes (FSD/CONSCIENCE_THREE_SHARDS.md §6): IRIS-F only. Its translations
+#: are pending a lane run (tests/test_conscience_prompt_coverage.py PENDING_LOCALIZATION).
+CONSCIENCES = ("fidelity_conscience",)
 
 
-def test_the_target_covers_both_roots_and_skips_the_polyglot_veto() -> None:
+def test_the_target_covers_both_roots_and_skips_the_universal_shards() -> None:
     found = PL.templates()
     assert {found[t] for t in CONSCIENCES} == {PL.CONSCIENCE_PROMPTS}
     assert found["msaspdma"] == PL.PROMPTS
-    assert "optimization_veto_conscience" not in found
-    assert (PL.CONSCIENCE_PROMPTS / "optimization_veto_conscience.yml").is_file()  # skipped, not absent
-    assert PL.locale_path(PL.PROMPT_ROOTS, "es", "entropy_conscience") == (
-        PL.CONSCIENCE_PROMPTS / "localized" / "es" / "entropy_conscience.yml"
+    for universal in UNIVERSAL_CONSCIENCE_PROMPTS:
+        assert universal not in found, universal
+        assert (PL.CONSCIENCE_PROMPTS / f"{universal}.yml").is_file()  # skipped, not absent
+    assert PL.locale_path(PL.PROMPT_ROOTS, "es", "fidelity_conscience") == (
+        PL.CONSCIENCE_PROMPTS / "localized" / "es" / "fidelity_conscience.yml"
     )
 
 
@@ -286,35 +294,34 @@ def test_conscience_fields_are_staged_and_settings_and_tails_are_not(tmp_path: P
         assert {"system_prompt", "pipeline_position", "user_prompt_template"} <= set(en[t]), t
         assert not {"version", "language", "system_prompt_tail"} & set(en[t]), t
     es = json.loads((tmp_path / "es.json").read_text(encoding="utf-8"))
-    for t in CONSCIENCES:
-        assert "system_prompt" in es[t]  # translated: not offered again
-        assert "pipeline_position" in es[t]  # the shipped es translates it: not offered again either
+    # IRIS-F's es copy is translated (2026-12-02): its fields are staged as done, not offered again.
+    assert {"system_prompt", "pipeline_position", "user_prompt_template"} <= set(es["fidelity_conscience"])
 
 
-def test_a_conscience_field_a_locale_lacks_is_offered_to_the_lane(tmp_path: Path) -> None:
-    """Synthetic: the shipped ``es`` consciences with ``pipeline_position`` removed.
+def test_a_field_a_locale_lacks_is_offered_to_the_lane(tmp_path: Path) -> None:
+    """Synthetic: the shipped ``es`` DMA templates with ``pipeline_position`` removed.
 
     A missing field is absent from the locale's staged bundle, so the lane picks it up; the locale's other
-    translated fields stay staged (not offered again).
+    translated fields stay staged (not offered again). (No conscience prompt has a shipped locale copy now.)
     """
-    from tests.fixtures.synthetic_locale import CONSCIENCE_PROMPTS, prompts_dir_without_field
+    from tests.fixtures.synthetic_locale import DMA_PROMPTS, prompts_dir_without_field
 
-    synthetic = prompts_dir_without_field(CONSCIENCE_PROMPTS, tmp_path / "prompts", "es", "pipeline_position")
+    synthetic = prompts_dir_without_field(DMA_PROMPTS, tmp_path / "prompts", "es", "pipeline_position")
     en = PL.build_stage(tmp_path / "stage", (synthetic,))
     es = json.loads((tmp_path / "stage" / "es.json").read_text(encoding="utf-8"))
-    for t in CONSCIENCES:
+    for t in ("msaspdma", "rsaspdma"):
         assert "pipeline_position" in en[t], t
-        assert "system_prompt" in es[t], t
+        assert "system_guidance_header" in es[t], t
         assert "pipeline_position" not in es[t], t
 
 
 def test_the_dry_run_lists_the_conscience_positions_for_all_28_locales(capsys: pytest.CaptureFixture[str]) -> None:
-    # --overwrite: the positions are translated now, and without it the keep-only guard refuses the selection.
+    """Only IRIS-F's position: the universal shards are never offered to the lane."""
     PL.main(["--lane", "translate", "--keys", "*_conscience.pipeline_position", "--overwrite", "--dry-run"])
     out = capsys.readouterr().out
-    assert "lane=translate  84 key-value(s) across 28 language(s)" in out
+    assert "lane=translate  28 key-value(s) across 28 language(s)" in out
     for lang in PL.languages()[1:]:
-        assert f"    {lang}: 3 key(s)" in out, lang
+        assert f"    {lang}: 1 key(s)" in out, lang
 
 
 CONSCIENCE_EN = """version: "1.1"
@@ -399,17 +406,13 @@ def test_a_header_is_not_written_into_a_locale_that_is_not_split(two_roots: list
 
 
 def test_a_conscience_system_prompt_is_not_held_to_str_format() -> None:
-    """Only the user-prompt templates are formatted; the pre-split headers carry literal JSON braces."""
-    english = PL.read_template(PL.CONSCIENCE_PROMPTS / "epistemic_humility_conscience.yml")["system_prompt"]
-    shipped = PL.read_template(PL.CONSCIENCE_PROMPTS / "localized" / "es" / "epistemic_humility_conscience.yml")[
-        "system_prompt"
-    ]
-    assert PL._formats(shipped)  # a lone brace: would fail .format(), but nothing formats it
-    assert not PL.is_format_string(PL.PROMPT_ROOTS, "epistemic_humility_conscience", "system_prompt")
-    assert PL.is_format_string(PL.PROMPT_ROOTS, "epistemic_humility_conscience", "user_prompt_template")
-    assert not any("str.format" in p for p in PL.prompt_problems(english, shipped, formatted=False))
-    blocking, _ = PL.verify()
-    assert not [f for f in blocking if "_conscience" in f], blocking
+    """Only the user-prompt templates are formatted; a system prompt may carry literal JSON braces."""
+    english = PL.read_template(PL.CONSCIENCE_PROMPTS / "fidelity_conscience.yml")["system_prompt"]
+    braced = english + '\nRespond with JSON: {"answers_verdict": "pass"'  # a lone brace: would fail .format()
+    assert PL._formats(braced)
+    assert not PL.is_format_string(PL.PROMPT_ROOTS, "fidelity_conscience", "system_prompt")
+    assert PL.is_format_string(PL.PROMPT_ROOTS, "fidelity_conscience", "user_prompt_template")
+    assert not any("str.format" in p for p in PL.prompt_problems(english, braced, formatted=False))
 
 
 # ──────────────────────────────────────────────
@@ -534,6 +537,26 @@ def test_a_resplit_pair_with_a_broken_tail_writes_neither(two_roots: list, tmp_p
     assert path.read_text(encoding="utf-8") == before
 
 
+def test_a_withheld_half_holds_back_its_partner_on_a_retranslation(
+    two_roots: list, tmp_path: Path, resplit: None
+) -> None:
+    """Run 46840801364: a rejected header is withheld, and the stage mirrors the
+    locale's OLD header for it. That old value is not this run's translation, so
+    the new tail must not land beside it (8 locales shipped a mixed pair)."""
+    path = two_roots[1] / "localized" / "es" / "coh_conscience.yml"
+    old_head, old_tail = "Eres IRIS-C. Puntúa.", 'Responde con JSON: {"coherence": <0.0-1.0>}\n'
+    text = PL.set_field(path.read_text(encoding="utf-8"), "system_prompt", old_head)
+    path.write_text(PL.set_field(text, "system_prompt_tail", old_tail), encoding="utf-8")
+    before = path.read_text(encoding="utf-8")
+    new_tail = 'Responde solo con JSON: {"coherence": <0.0-1.0>}\n'
+    written, rejected = PL.write_back(
+        _conscience_stage(tmp_path, {"system_prompt": old_head, "system_prompt_tail": new_tail}), ["es"], two_roots
+    )
+    assert not any(k.startswith("es:coh_conscience.system_prompt") for k in written)
+    assert "written together or not at all" in rejected["es:coh_conscience.system_prompt_tail"][0]
+    assert path.read_text(encoding="utf-8") == before
+
+
 def test_a_resplit_pair_already_done_in_a_locale_is_not_redone(two_roots: list, tmp_path: Path, resplit: None) -> None:
     path = two_roots[1] / "localized" / "es" / "coh_conscience.yml"
     text = PL.set_field(path.read_text(encoding="utf-8"), "system_prompt", "Eres IRIS-C. Puntúa.")
@@ -562,14 +585,14 @@ def test_selecting_only_missing_keys_is_not_refused(two_roots: list, tmp_path: P
 
 def test_the_lane_refuses_a_keep_only_run_and_spends_nothing(capsys: pytest.CaptureFixture[str]) -> None:
     before = _localized_snapshot()
-    rc = PL.main(["--lane", "translate", "--keys", "entropy_conscience.system_prompt", "--lang", "es", "--dry-run"])
+    rc = PL.main(["--lane", "translate", "--keys", "msaspdma.system_guidance_header", "--lang", "es", "--dry-run"])
     assert rc == 2
     assert "[refuse]" in capsys.readouterr().out
     assert _localized_snapshot() == before
 
 
 def test_overwrite_lets_the_same_selection_through(capsys: pytest.CaptureFixture[str]) -> None:
-    rc = PL.main(["--lane", "translate", "--keys", "entropy_conscience.system_prompt", "--lang", "es", "--overwrite", "--dry-run"])
+    rc = PL.main(["--lane", "translate", "--keys", "msaspdma.system_guidance_header", "--lang", "es", "--overwrite", "--dry-run"])
     assert rc == 0
     assert "[refuse]" not in capsys.readouterr().out
 
@@ -590,3 +613,47 @@ def test_the_ui_lane_refuses_a_keep_only_run_too() -> None:
     assert LB.keep_only_refusal(L, ["--lane", "translate", "--keys", "nav.*", "--lang", "es"])
     assert LB.keep_only_refusal(L, ["--lane", "translate", "--keys", "nav.*", "--lang", "es", "--overwrite"]) is None
     assert LB.keep_only_refusal(L, ["--lane", "evaluate", "--keys", "nav.*", "--lang", "es"]) is None
+
+
+def test_the_lane_scripts_import_without_engine_dependencies(tmp_path) -> None:
+    """The lane runner installs no engine dependencies: both 2026-12-01 dispatches died at plan on
+    ``No module named 'pydantic'``. Import the lane scripts with pydantic made unimportable."""
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    repo = Path(__file__).resolve().parents[2]
+    (tmp_path / "pydantic.py").write_text("raise ImportError('the lane runner has no pydantic')\n")
+    code = "import sys; sys.path[:0] = [sys.argv[1], sys.argv[2]]; import prompt_localize, lane_shards"
+    env = {"PATH": "/usr/bin:/bin", "PYTHONPATH": ""}
+    run = subprocess.run(
+        [sys.executable, "-c", code, str(tmp_path), str(repo / "localization")],
+        cwd=repo, env=env, capture_output=True, text=True, timeout=120,
+    )
+    assert run.returncode == 0, run.stderr[-1500:]
+
+
+def test_the_lane_skips_exactly_the_engines_universal_prompts() -> None:
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "localization"))
+    import prompt_localize
+
+    from ciris_engine.logic.conscience.prompt_loader import UNIVERSAL_CONSCIENCE_PROMPTS
+
+    assert prompt_localize.POLYGLOT_TEMPLATES == UNIVERSAL_CONSCIENCE_PROMPTS
+
+
+def test_a_run_refuses_before_spending_when_a_locale_file_is_missing() -> None:
+    """Run 46814469407 drafted IRIS-F for 28 locales and wrote nothing: no localized copy existed."""
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "localization"))
+    import prompt_localize as pl
+
+    en = pl.english_bundle()
+    assert pl.unwritable_locale_files(["fidelity_conscience.*"], ["es", "am"], en) == []
+    missing = pl.unwritable_locale_files(["fidelity_conscience.*"], ["xx"], en)
+    assert missing == ["localized/xx/fidelity_conscience.yml"]

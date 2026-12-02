@@ -1,0 +1,60 @@
+"""The accord_metrics QA check that validates the sealed traces of a real run against trace format 3.3.0.
+
+It must pass on valid components and FAIL on a violation, on no traces, and on traces with no components: a check
+that passes having validated nothing is not a check.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from pathlib import Path
+from typing import Any, Dict, List
+
+import pytest
+
+pytest.importorskip("jsonschema")
+
+from tools.qa_runner.modules.accord_metrics_tests import AccordMetricsTests  # noqa: E402
+
+
+def _component(data: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "component_type": "action",
+        "event_type": "ACTION_RESULT",
+        "timestamp": "2026-12-01T00:00:01Z",
+        "agent_id_hash": "0123456789abcdef",
+        "data": data,
+    }
+
+
+def _check(tmp_path: Path, components: List[Dict[str, Any]], write: bool = True) -> tuple[bool, str]:
+    if write:
+        inst = tmp_path / "accord-0"
+        inst.mkdir()
+        batch = {"events": [{"trace": {"trace_id": "th-1", "components": components}}]}
+        (inst / "lens-batch-00000000.json").write_text(json.dumps(batch))
+    tests = AccordMetricsTests.__new__(AccordMetricsTests)
+    tests.qa_reports_dir = tmp_path
+    return asyncio.run(tests._test_traces_validate_against_trace_format())
+
+
+def test_valid_components_pass(tmp_path: Path) -> None:
+    ok, msg = _check(tmp_path, [_component({"run_kind": "qa", "executed_action_sha256": "a" * 64})])
+    assert ok, msg
+    assert "ACTION_RESULT×1" in msg
+
+
+def test_a_member_the_schema_does_not_know_fails(tmp_path: Path) -> None:
+    ok, msg = _check(tmp_path, [_component({"run_kind": "qa", "not_a_member": 1})])
+    assert not ok and "1 schema violation" in msg and "ACTION_RESULT" in msg
+
+
+def test_no_sealed_traces_fails(tmp_path: Path) -> None:
+    ok, msg = _check(tmp_path, [], write=False)
+    assert not ok and "nothing was validated" in msg
+
+
+def test_traces_without_components_fail(tmp_path: Path) -> None:
+    ok, msg = _check(tmp_path, [])
+    assert not ok and "no components" in msg

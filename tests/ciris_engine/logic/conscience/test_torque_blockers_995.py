@@ -51,18 +51,19 @@ def test_conscience_does_not_bind_the_accord_constant() -> None:
     )
 
 
-def test_all_four_faculties_take_the_accord_through_the_seam() -> None:
-    """Four faculties: entropy, coherence, optimization veto, epistemic humility.
-
-    Since the consciences moved onto PromptAssembler (#1366 Phase 3) all four take the accord from ONE seam call,
-    ``_BaseConscience._accord_text``, which both their assembled prompt and the compose-dump seams read.
-    """
+def test_the_ethics_text_reaches_the_shards_through_the_seam() -> None:
+    """Of the three shards only IRIS-V is shown the ethics text (FSD/CONSCIENCE_THREE_SHARDS.md §2); it takes it from
+    ONE seam call, ``_BaseConscience._accord_text``, which its assembled prompt and the compose-dump seams read."""
     calls = _calls(CORE, "get_accord_text")
     assert len(calls) == 1, f"expected the one seam-routed accord injection, found {len(calls)}"
-    from ciris_engine.logic.conscience import core
+    from ciris_engine.logic.conscience import core, shards
 
-    for cls in (core.EntropyConscience, core.CoherenceConscience, core.OptimizationVetoConscience, core.EpistemicHumilityConscience):
+    for cls in (shards.VoiceConscience, shards.GovernanceConscience, shards.FidelityConscience):
         assert cls._accord_text is core._BaseConscience._accord_text
+    # The shards module reaches the accord only through the seam, never by binding the text itself.
+    shards_path = pathlib.Path("ciris_engine/logic/conscience/shards.py")
+    assert _calls(shards_path, "get_accord_text") == []
+    assert "self._accord_text()" in shards_path.read_text(encoding="utf-8")
 
 
 def test_the_seam_call_forces_full_not_the_default_mode() -> None:

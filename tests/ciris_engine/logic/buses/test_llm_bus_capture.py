@@ -52,7 +52,7 @@ class _CaptureResult(BaseModel):
 def _capture_kwargs(**overrides: Any) -> dict[str, Any]:
     """Standard kwargs for `_maybe_capture_call`. Override per test."""
     base: dict[str, Any] = {
-        "handler_name": "optimization_veto_conscience",
+        "handler_name": "govrecord_conscience",
         "service_name": "ciris_primary",
         "thought_id": "th_test",
         "task_id": "task_test",
@@ -106,9 +106,9 @@ def test_handler_mismatch_no_capture(
 ) -> None:
     """HANDLER set but doesn't match handler_name → no write."""
     out = tmp_path / "no_write.jsonl"
-    monkeypatch.setenv("CIRIS_LLM_CAPTURE_HANDLER", "epistemic_humility_conscience")
+    monkeypatch.setenv("CIRIS_LLM_CAPTURE_HANDLER", "govrule_conscience_0")
     monkeypatch.setenv("CIRIS_LLM_CAPTURE_FILE", str(out))
-    bus._maybe_capture_call(**_capture_kwargs(handler_name="optimization_veto_conscience"))
+    bus._maybe_capture_call(**_capture_kwargs(handler_name="govrecord_conscience"))
     assert not out.exists()
 
 
@@ -119,14 +119,14 @@ def test_wildcard_matches_all_handlers(
     out = tmp_path / "any.jsonl"
     monkeypatch.setenv("CIRIS_LLM_CAPTURE_HANDLER", "*")
     monkeypatch.setenv("CIRIS_LLM_CAPTURE_FILE", str(out))
-    for hn in ("entropy_conscience", "coherence_conscience", "optimization_veto_conscience"):
+    for hn in ("voice_conscience", "fidelity_conscience", "govrecord_conscience"):
         bus._maybe_capture_call(**_capture_kwargs(handler_name=hn))
     assert out.exists()
     rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
     assert [r["handler"] for r in rows] == [
-        "entropy_conscience",
-        "coherence_conscience",
-        "optimization_veto_conscience",
+        "voice_conscience",
+        "fidelity_conscience",
+        "govrecord_conscience",
     ]
 
 
@@ -135,7 +135,7 @@ def test_handler_match_fires(
 ) -> None:
     """Exact handler_name match writes one row per call."""
     out = tmp_path / "match.jsonl"
-    monkeypatch.setenv("CIRIS_LLM_CAPTURE_HANDLER", "optimization_veto_conscience")
+    monkeypatch.setenv("CIRIS_LLM_CAPTURE_HANDLER", "govrecord_conscience")
     monkeypatch.setenv("CIRIS_LLM_CAPTURE_FILE", str(out))
     bus._maybe_capture_call(**_capture_kwargs())
     bus._maybe_capture_call(**_capture_kwargs())
@@ -262,7 +262,7 @@ def test_captured_row_schema(
     bus._maybe_capture_call(**_capture_kwargs())
     row = json.loads(out.read_text(encoding="utf-8").strip())
 
-    assert row["handler"] == "optimization_veto_conscience"
+    assert row["handler"] == "govrecord_conscience"
     assert row["service"] == "ciris_primary"
     assert row["thought_id"] == "th_test"
     assert row["task_id"] == "task_test"
@@ -367,24 +367,24 @@ def test_comma_separated_handler_list_matches_each(
     out = tmp_path / "multi.jsonl"
     monkeypatch.setenv(
         "CIRIS_LLM_CAPTURE_HANDLER",
-        "entropy_conscience,coherence_conscience,EthicalPDMAEvaluator",
+        "voice_conscience,fidelity_conscience,EthicalPDMAEvaluator",
     )
     monkeypatch.setenv("CIRIS_LLM_CAPTURE_FILE", str(out))
 
     # Three matching, two non-matching
     for hn in (
-        "entropy_conscience",
-        "coherence_conscience",
+        "voice_conscience",
+        "fidelity_conscience",
         "EthicalPDMAEvaluator",
-        "optimization_veto_conscience",  # not in list
+        "govrecord_conscience",  # not in list
         "ActionSequenceConscience",  # not in list
     ):
         bus._maybe_capture_call(**_capture_kwargs(handler_name=hn))
 
     rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
     assert [r["handler"] for r in rows] == [
-        "entropy_conscience",
-        "coherence_conscience",
+        "voice_conscience",
+        "fidelity_conscience",
         "EthicalPDMAEvaluator",
     ]
 
@@ -394,15 +394,15 @@ def test_comma_list_with_whitespace_strips(
 ) -> None:
     """Whitespace inside the comma list is tolerated (operator-friendly)."""
     out = tmp_path / "ws.jsonl"
-    monkeypatch.setenv("CIRIS_LLM_CAPTURE_HANDLER", " entropy_conscience , coherence_conscience ")
+    monkeypatch.setenv("CIRIS_LLM_CAPTURE_HANDLER", " voice_conscience , fidelity_conscience ")
     monkeypatch.setenv("CIRIS_LLM_CAPTURE_FILE", str(out))
 
-    bus._maybe_capture_call(**_capture_kwargs(handler_name="entropy_conscience"))
-    bus._maybe_capture_call(**_capture_kwargs(handler_name="coherence_conscience"))
-    bus._maybe_capture_call(**_capture_kwargs(handler_name="optimization_veto_conscience"))
+    bus._maybe_capture_call(**_capture_kwargs(handler_name="voice_conscience"))
+    bus._maybe_capture_call(**_capture_kwargs(handler_name="fidelity_conscience"))
+    bus._maybe_capture_call(**_capture_kwargs(handler_name="govrecord_conscience"))
 
     rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
-    assert [r["handler"] for r in rows] == ["entropy_conscience", "coherence_conscience"]
+    assert [r["handler"] for r in rows] == ["voice_conscience", "fidelity_conscience"]
 
 
 def test_comma_list_with_wildcard_still_matches_all(
@@ -412,14 +412,14 @@ def test_comma_list_with_wildcard_still_matches_all(
     Lets operators write 'a,b,*' to mean 'capture everything but I'm
     interested in a and b' without two separate env-var workflows."""
     out = tmp_path / "star.jsonl"
-    monkeypatch.setenv("CIRIS_LLM_CAPTURE_HANDLER", "entropy_conscience,*")
+    monkeypatch.setenv("CIRIS_LLM_CAPTURE_HANDLER", "voice_conscience,*")
     monkeypatch.setenv("CIRIS_LLM_CAPTURE_FILE", str(out))
 
-    bus._maybe_capture_call(**_capture_kwargs(handler_name="entropy_conscience"))
+    bus._maybe_capture_call(**_capture_kwargs(handler_name="voice_conscience"))
     bus._maybe_capture_call(**_capture_kwargs(handler_name="something_unrelated"))
 
     rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
-    assert [r["handler"] for r in rows] == ["entropy_conscience", "something_unrelated"]
+    assert [r["handler"] for r in rows] == ["voice_conscience", "something_unrelated"]
 
 
 # ────────────────────────────── observability logs ───────────────────────

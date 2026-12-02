@@ -384,6 +384,8 @@
     "action_record_no_reply": "Aucune réponse n'a encore été envoyée à l'utilisateur dans cette tâche.",
     "action_record_next_task_complete": "Les actions ci-dessus ont été exécutées et l'utilisateur a été informé après celles-ci. La prochaine action est très probablement TASK_COMPLETE.",
     "action_record_identity_status_unchanged": "Identité : inchangée dans cette tâche.",
+    "action_record_identity_status_unchanged_amended": "Identité : inchangée dans cette tâche ; l'amendement {node_ids} (identifiants listés plus haut) est en vigueur depuis une tâche antérieure.",
+    "action_record_received_message": "Reçu dans cette tâche : un message de {sender} sur {channel}. Ce qu'il dit est la question d'IRIS-F.",
     "ponder_outcome": "réfléchi (tour {round}, {count} question(s) examinée(s))",
     "memorize_identity_not_approved": "Aucune approbation de Wise Authority n'accompagne cette tâche, l'identité n'a donc pas été modifiée."
   },

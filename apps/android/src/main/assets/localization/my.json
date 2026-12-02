@@ -406,6 +406,8 @@
     "action_record_no_reply": "ဤ task တွင် user ထံ ပြန်စာ မပို့ရသေးပါ။",
     "action_record_next_task_complete": "အထက်ပါ လုပ်ဆောင်ချက်များ လုပ်ဆောင်ပြီးနောက် user ကို အသိပေးခဲ့ပါသည်။ နောက် လုပ်ဆောင်ချက်သည် အလုပ်ပြီးဆုံးပြီ ဖြစ်နိုင်ခြေ အများဆုံး ဖြစ်သည်။",
     "action_record_identity_status_unchanged": "အထောက်အထား: ဤ task တွင် မပြောင်းလဲပါ။",
+    "action_record_identity_status_unchanged_amended": "အထောက်အထား: ဤ task တွင် မပြောင်းလဲပါ၊ amendment {node_ids} (အထက်တွင် ဖော်ပြထားသည်) သည် ယခင် task တစ်ခုမှစ၍ အာဏာသက်ရောက်နေသည်။",
+    "action_record_received_message": "ဤ task တွင် လက်ခံရရှိသည်: {channel} ပေါ်ရှိ {sender} မှ မက်ဆေ့ချ်တစ်ခု။ ၎င်း၏ အကြောင်းအရာမှာ IRIS-F ၏ မေးခွန်းဖြစ်သည်။",
     "ponder_outcome": "စဉ်းစားဆင်ခြင်ပြီး (round {round}၊ မေးခွန်း {count} ခု စဉ်းစားခဲ့သည်)",
     "memorize_identity_not_approved": "ဤ task တွင် ပညာရှိအာဏာပိုင်၏ approval ပါဝင်ခြင်း မရှိသဖြင့်၊ အထောက်အထားကို ပြောင်းလဲခြင်း မရှိခဲ့ပါ။"
   },

@@ -1101,6 +1101,9 @@ class CIRISRuntime(ServicePropertyMixin):
             memory: Any = self.memory_service  # the runtime's protocol view of the LocalGraphMemoryService
             identity, _summary = await _extract_agent_identity(memory)
             if identity.profile is not None:
+                from ciris_engine.logic.runtime.boot_record import record_boot_profile
+
+                record_boot_profile(identity.profile.profile_digest, identity.profile.status.value)
                 logger.info(
                     "[IDENTITY-PROFILE] checked at boot: %s (%s)", identity.profile.status.value, identity.profile.reason
                 )

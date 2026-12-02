@@ -86,11 +86,25 @@ PROMPT_ROOT_RELS: Tuple[str, ...] = (PROMPTS_REL, CONSCIENCE_PROMPTS_REL)
 #: One prompt root, or several (the default: all of ``PROMPT_ROOTS``).
 Roots = Union[Path, Sequence[Path]]
 
-#: Templates that are polyglot by design: one universal prompt read in every
-#: locale, with no per-locale copy (a copy would shadow the polyglot base; see
-#: ``ciris_engine/data/localized/polyglot/CLAUDE.md`` and
+#: Templates that are one prompt for every locale by design, with no per-locale copy (a copy would shadow the
+#: universal base): the conscience loader's own list (IRIS-V's polyglot prompt, IRIS-G's engine text; see
 #: ``tests/test_conscience_prompt_coverage.py``). Never staged, never required.
-POLYGLOT_TEMPLATES = frozenset({"optimization_veto_conscience"})
+# Read from the loader's source, never imported: the lane's runner installs no engine dependencies (pydantic), and
+# importing ciris_engine there failed both 2026-12-01 dispatches at plan.
+def _universal_conscience_prompts() -> frozenset:
+    import ast
+
+    source = REPO_ROOT / "ciris_engine" / "logic" / "conscience" / "prompt_loader.py"
+    for node in ast.parse(source.read_text(encoding="utf-8")).body:
+        target = node.target if isinstance(node, ast.AnnAssign) else (node.targets[0] if isinstance(node, ast.Assign) else None)
+        if isinstance(target, ast.Name) and target.id == "UNIVERSAL_CONSCIENCE_PROMPTS":
+            call = node.value
+            if isinstance(call, ast.Call) and call.args:
+                return frozenset(ast.literal_eval(call.args[0]))
+    raise SystemExit(f"UNIVERSAL_CONSCIENCE_PROMPTS not found in {source}")
+
+
+POLYGLOT_TEMPLATES = _universal_conscience_prompts()
 UI_MANIFEST = REPO_ROOT / "ciris_engine" / "data" / "localized" / "manifest.json"
 
 #: Top-level fields that are identifiers or settings, not prose.
@@ -494,7 +508,15 @@ def write_back(
                     # Header and tail land together or not at all.
                     tail_field = header + SPLIT_PENDING_SUFFIX
                     pair = {f: (staged.get(template) or {}).get(f) for f in (header, tail_field)}
-                    missing_pair = [f for f, v in pair.items() if not isinstance(v, str) or not v.strip()]
+                    # A half that equals what the locale already holds was not
+                    # translated in this run: the stage mirrors a withheld
+                    # (rejected) key's old value. Landing its partner beside it
+                    # mixes two English versions in one prompt (run 46840801364).
+                    missing_pair = [
+                        f
+                        for f, v in pair.items()
+                        if not isinstance(v, str) or not v.strip() or (f != field and v == current.get(f))
+                    ]
                     if missing_pair:
                         rejected[f"{lang}:{template}.{field}"] = [
                             f"re-split {template}.{header}: {', '.join(missing_pair)} was not translated in this run; "
@@ -582,7 +604,12 @@ def verify(prompts: Roots = PROMPT_ROOTS, *, changed_only: bool = False) -> Tupl
             path = locale_path(prompts, lang, template)
             name = f"{lang}/{template}"
             if not path.is_file():
-                blocking.append(f"{name}.yml: missing")
+                # With changed_only, a file that HEAD lacks too is standing debt (a template no lane has
+                # translated yet, e.g. a new conscience prompt), not something this run wrote.
+                if changed_only and not _committed(path):
+                    standing.append(f"{name}.yml: missing")
+                else:
+                    blocking.append(f"{name}.yml: missing")
                 continue
             try:
                 doc = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -811,6 +838,27 @@ def refuse_batch_mode(argv: Sequence[str]) -> None:
         prev = a
 
 
+def unwritable_locale_files(
+    patterns: Sequence[str], langs: Sequence[str], en: Dict[str, Dict[str, str]]
+) -> List[str]:
+    """Locale files a run would draft for and then fail to write: they do not exist.
+
+    The writer refuses a template whose ``localized/<lang>/`` copy is missing. Run 46814469407 (2026-12-01)
+    translated and reviewed IRIS-F for all 28 locales ($3.05) and wrote nothing that way, so check before spending.
+    """
+    import fnmatch
+
+    selected = sorted(
+        {t for t, fields in en.items() for f in fields if not patterns or any(fnmatch.fnmatch(f"{t}.{f}", p) for p in patterns)}
+    )
+    return [
+        f"localized/{lang}/{t}.yml"
+        for lang in langs
+        for t in selected
+        if not locale_path(PROMPT_ROOTS, lang, t).is_file()
+    ]
+
+
 def kept_without_overwrite(
     stage: Path, patterns: Sequence[str], langs: Sequence[str], en: Dict[str, Dict[str, str]]
 ) -> Dict[str, List[str]]:
@@ -909,6 +957,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     f"{' ...' if len(kept) > 3 else ''}). Without --overwrite the lane would translate and review "
                     "them, then keep the old values: paid for, never written. Pass --overwrite (workflow input "
                     "overwrite: true) to replace them, or narrow --keys / --lang to what is missing."
+                )
+                return 2
+        if args.lane in ("translate", "repair") and not args.check:
+            unwritable = unwritable_locale_files(patterns, args.lang or languages()[1:], en)
+            if unwritable:
+                print(
+                    f"[refuse] {len(unwritable)} selected locale file(s) do not exist, so nothing drafted for them "
+                    f"could be written ({', '.join(unwritable[:4])}{' ...' if len(unwritable) > 4 else ''}). "
+                    "Commit an English copy (language: <code>) first."
                 )
                 return 2
         L = import_localize(stage)

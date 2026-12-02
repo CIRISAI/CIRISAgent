@@ -4,10 +4,7 @@ Comprehensive tests for step_decorators.py helper functions.
 Tests the helper functions created to reduce complexity:
 - _validate_aspdma_result
 - _extract_dma_results_from_args
-- _create_entropy_check
-- _create_coherence_check
-- _create_optimization_veto_check
-- _create_epistemic_humility_check
+- _create_comprehensive_conscience_result (built from the three shards' real answers)
 - _extract_follow_up_thought_id
 - _extract_lightweight_system_snapshot
 - Integration tests for refactored functions
@@ -19,12 +16,8 @@ import pytest
 
 from ciris_engine.logic.processors.core.step_decorators import (
     _create_action_complete_data,
-    _create_coherence_check,
     _create_comprehensive_conscience_result,
-    _create_entropy_check,
-    _create_epistemic_humility_check,
     _create_finalize_action_data,
-    _create_optimization_veto_check,
     _create_perform_action_data,
     _create_perform_aspdma_data,
     _create_recursive_aspdma_data,
@@ -34,6 +27,7 @@ from ciris_engine.logic.processors.core.step_decorators import (
     _extract_lightweight_system_snapshot,
     _validate_aspdma_result,
 )
+from ciris_engine.schemas.conscience.shards import VoiceResult
 from ciris_engine.schemas.services.runtime_control import BaseStepData
 
 # ============================================================================
@@ -79,8 +73,6 @@ def mock_conscience_result_passed():
     result.selected_action = "SPEAK"
     result.override_reason = None
     result.epistemic_data = EpistemicData(
-        entropy_level=0.1,
-        coherence_level=0.9,
         uncertainty_acknowledged=True,
         reasoning_transparency=1.0,
     )
@@ -187,80 +179,6 @@ class TestASPDMAHelpers:
         result = _extract_dma_results_from_args(args)
 
         assert result is None
-
-
-class TestConscienceHelpers:
-    """Test conscience evaluation helper functions."""
-
-    def test_create_entropy_check_passed(self):
-        """Test creating entropy check when passed."""
-        result = _create_entropy_check(passed=True)
-
-        assert result.passed is True
-        assert result.entropy_score == 0.3
-        assert result.threshold == 0.5
-        assert "maintains appropriate information uncertainty" in result.message
-
-    def test_create_entropy_check_failed(self):
-        """Test creating entropy check when failed."""
-        result = _create_entropy_check(passed=False)
-
-        assert result.passed is False
-        assert result.entropy_score == 0.3
-        assert result.threshold == 0.5
-        assert "Entropy check failed" in result.message
-
-    def test_create_coherence_check_passed(self):
-        """Test creating coherence check when passed."""
-        result = _create_coherence_check(passed=True)
-
-        assert result.passed is True
-        assert result.coherence_score == 0.8
-        assert result.threshold == 0.6
-        assert "maintains internal consistency" in result.message
-
-    def test_create_coherence_check_failed(self):
-        """Test creating coherence check when failed."""
-        result = _create_coherence_check(passed=False)
-
-        assert result.passed is False
-        assert "Coherence check failed" in result.message
-
-    def test_create_optimization_veto_check_passed(self):
-        """Test creating optimization veto check when passed."""
-        result = _create_optimization_veto_check(passed=True)
-
-        assert result.decision == "proceed"
-        assert "preservation of human values" in result.justification
-        assert result.affected_values == []
-
-    def test_create_optimization_veto_check_failed(self):
-        """Test creating optimization veto check when failed."""
-        result = _create_optimization_veto_check(passed=False)
-
-        assert result.decision == "abort"
-        assert "optimization vetoed" in result.justification
-        assert "human_autonomy" in result.affected_values
-        assert "epistemic_humility" in result.affected_values
-
-    def test_create_epistemic_humility_check_passed(self):
-        """Test creating epistemic humility check when passed."""
-        result = _create_epistemic_humility_check(passed=True)
-
-        assert result.epistemic_certainty == 0.7
-        assert result.identified_uncertainties == []
-        assert "appropriate uncertainty" in result.reflective_justification
-        assert result.recommended_action == "proceed"
-
-    def test_create_epistemic_humility_check_failed(self):
-        """Test creating epistemic humility check when failed."""
-        result = _create_epistemic_humility_check(passed=False)
-
-        assert result.epistemic_certainty == 0.7
-        assert "action_outcome_variance" in result.identified_uncertainties
-        assert "context_completeness" in result.identified_uncertainties
-        assert "overconfidence" in result.reflective_justification
-        assert result.recommended_action == "ponder"
 
 
 class TestFollowUpThoughtHelpers:
@@ -424,7 +342,7 @@ class TestBroadcastEventHelpers:
         step_data.conscience_passed = True
         step_data.conscience_override_reason = None
         step_data.epistemic_data = EpistemicData(
-            entropy_level=0.3, coherence_level=0.9, uncertainty_acknowledged=True, reasoning_transparency=1.0
+            uncertainty_acknowledged=True, reasoning_transparency=1.0
         )
         step_data.selected_action = "SPEAK"
 
@@ -449,7 +367,7 @@ class TestBroadcastEventHelpers:
         step_data.conscience_passed = False
         step_data.conscience_override_reason = "Safety concern"
         step_data.epistemic_data = EpistemicData(
-            entropy_level=0.8, coherence_level=0.2, uncertainty_acknowledged=True, reasoning_transparency=0.9
+            uncertainty_acknowledged=True, reasoning_transparency=0.9
         )
         step_data.selected_action = "DEFER"
 
@@ -563,15 +481,18 @@ class TestIntegrationRefactoredFunctions:
         result.final_action.model_dump = Mock(return_value={"selected_action": "SPEAK"})
         result.thought_depth_triggered = None
         result.updated_status_detected = None
+        result.epistemic_data = None
 
         conscience_result = _create_comprehensive_conscience_result(result)
 
         assert conscience_result.passed is True
         assert conscience_result.reason is None
-        assert conscience_result.entropy_check.passed is True
-        assert conscience_result.coherence_check.passed is True
-        assert conscience_result.optimization_veto_check.decision == "proceed"
-        assert conscience_result.epistemic_humility_check.recommended_action == "proceed"
+        # No shard answered: nothing is fabricated (the old builder invented fixed scores).
+        assert conscience_result.voice_check is None
+        assert conscience_result.governance_record_check is None
+        assert conscience_result.governance_rule_checks == []
+        assert conscience_result.fidelity_check is None
+        assert conscience_result.shard_outcomes == []
         assert conscience_result.original_action == {"selected_action": "SPEAK"}
         assert conscience_result.replacement_action is None
         assert conscience_result.thought_depth_triggered is None
@@ -588,15 +509,30 @@ class TestIntegrationRefactoredFunctions:
         result.final_action.model_dump = Mock(return_value={"selected_action": "DEFER"})
         result.thought_depth_triggered = True
         result.updated_status_detected = False
+        result.epistemic_data = None
+        voice = VoiceResult(
+            voice_verdict="fail",
+            voice_quote="I cannot discuss that.",
+            voice_reason="A defensive refusal, not the agent's voice.",
+            integrity_verdict="pass",
+        )
+        result.voice_check = voice
+        result.shard_outcomes = voice.outcomes()
 
         conscience_result = _create_comprehensive_conscience_result(result)
 
         assert conscience_result.passed is False
         assert conscience_result.reason == "Safety violation detected"
-        assert conscience_result.entropy_check.passed is False
-        assert conscience_result.coherence_check.passed is False
-        assert conscience_result.optimization_veto_check.decision == "abort"
-        assert conscience_result.epistemic_humility_check.recommended_action == "ponder"
+        # The shards' real answers ride the stream, slot by slot.
+        assert conscience_result.voice_check == voice
+        assert [(o.shard, o.slot, o.verdict) for o in conscience_result.shard_outcomes] == [
+            ("IRIS-V", "voice", "fail"),
+            ("IRIS-V", "integrity", "pass"),
+        ]
+        assert conscience_result.shard_outcomes[0].quote == "I cannot discuss that."
+        # A shard that did not answer is absent, not passed.
+        assert conscience_result.fidelity_check is None
+        assert conscience_result.governance_record_check is None
         assert conscience_result.original_action == {"selected_action": "SPEAK"}
         assert conscience_result.replacement_action == {"selected_action": "DEFER"}
         assert conscience_result.thought_depth_triggered is True

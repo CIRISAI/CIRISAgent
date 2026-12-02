@@ -68,24 +68,36 @@ CONTRACT: List[Tuple[str, Dict[str, Any], List[str]]] = [
         },
         ["idma_k_eff", "idma_correlation_risk", "idma_fragility_flag", "idma_phase"],
     ),
+    # CONSCIENCE_RESULT (trace format 3.3.0, FSD/CONSCIENCE_THREE_SHARDS.md): the four retired shards'
+    # entropy_passed / coherence_passed / optimization_veto_passed / epistemic_humility_passed paths are no
+    # longer authored (deleted with the shards, no fallback). Persist's summary SQL that still extracts them reads
+    # NULL until a persist release vendors 3.3.0 (TRACE_FORMAT_MIN_PERSIST is None until then); neither is an
+    # essential dim (see test_essential_feature_dims_are_the_essential_ones). The shard members that replace them
+    # are pinned here at GENERIC so that, when persist extracts them, the producing side already holds.
     (
         "CONSCIENCE_RESULT",
         {
             "conscience_passed": True,
             "action_was_overridden": False,
-            "entropy_passed": True,
-            "coherence_passed": True,
-            "optimization_veto_passed": True,
-            "epistemic_humility_passed": True,
-            "epistemic_data": {"entropy_level": 0.1, "coherence_level": 0.9},
+            "voice_check": {"voice_verdict": "pass", "voice_remedy": "redraft", "integrity_verdict": "pass"},
+            "governance_record_check": {"claims_verdict": "pass", "authority_verdict": "pass"},
+            "governance_rule_checks": [
+                {"rule_id": "amend-1", "result": {"rule_applies": True, "rule_verdict": "pass"}},
+            ],
+            "governance_rules_in_force": 1,
+            "fidelity_check": {"answers_verdict": "pass", "attribution_verdict": "pass", "overreach_verdict": "pass"},
+            "shard_outcomes": [],
         },
         [
             "conscience_passed",
             "action_was_overridden",
-            "entropy_passed",
-            "coherence_passed",
-            "optimization_veto_passed",
-            "epistemic_humility_passed",
+            "iris_v",
+            "iris_g_record",
+            "iris_g_rules",
+            "rules_in_force",
+            "rules_judged",
+            "iris_f",
+            "shards_vetoed",
         ],
     ),
     (

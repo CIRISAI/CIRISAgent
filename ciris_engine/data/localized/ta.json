@@ -337,6 +337,7 @@
     }
   },
   "handlers": {
+    "action_record_received_message": "இந்தப் பணியில் பெறப்பட்டது: {channel}-இல் {sender} அனுப்பிய ஒரு செய்தி. அது கூறுவது IRIS-F-இன் கேள்வி.",
     "speak_failed": "தோல்வியுற்றது to deliver agent response. The செய்தி could not be sent to the channel.",
     "speak_success": "பேசு SUCCESSFUL! செய்தி வழங்கப்பட்டது. Speaking repeatedly on the same பணி is not useful - if you உள்ளன nothing new to add, use நிறைவு. New user செய்திs will create new பணிs automatically.",
     "speak_failure": "பேசு செயல் தோல்வியுற்றது.",
@@ -406,6 +407,7 @@
     "action_record_no_reply": "இந்தப் பணியில் பயனருக்கு இன்னும் பதில் அனுப்பப்படவில்லை.",
     "action_record_next_task_complete": "மேலே உள்ள செயல்கள் இயங்கின, அதன் பிறகு பயனருக்குத் தெரிவிக்கப்பட்டது. அடுத்த செயல் பெரும்பாலும் {task_complete} ஆக இருக்கும்.",
     "action_record_identity_status_unchanged": "அடையாளம்: இந்தப் பணியில் மாறவில்லை.",
+    "action_record_identity_status_unchanged_amended": "அடையாளம்: இந்தப் பணியில் மாறவில்லை; திருத்தம் {node_ids} (மேலே பட்டியலிடப்பட்டுள்ளது) முந்தைய பணி ஒன்றிலிருந்து அமலில் உள்ளது.",
     "ponder_outcome": "சிந்திக்கப்பட்டது (சுற்று {round}, {count} கேள்வி(கள்) பரிசீலிக்கப்பட்டன)",
     "memorize_identity_not_approved": "இந்தப் பணியுடன் அறிவார்ந்த அதிகாரத்தின் ஒப்புதல் எதுவும் இல்லை; எனவே அடையாளம் மாற்றப்படவில்லை."
   },

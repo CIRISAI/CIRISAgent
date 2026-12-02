@@ -55,24 +55,30 @@ VALID: Dict[TraceLevel, Dict[str, Dict[str, Any]]] = {
             "channel_id": "safety_battery_ani_a0_hooks_20260911T160525Z",
             "parent_thought_id": "th_seed_1",
         },
+        # 3.3.0: DETAILED carries numbers, ids and constants only (Eric, 2026-12-01).
         "DMA_RESULTS": {
-            "csdma": {"plausibility_score": 0.9, "flags": ["human_interaction", "requires clarification"]},
-            "dsdma": {"domain_alignment": 0.8, "domain": "general", "flags": ["mock_domain"]},
+            "csdma": {"plausibility_score": 0.9, "flag_count": 2},
+            "dsdma": {"domain_alignment": 0.8, "domain": "general", "flag_count": 1},
             "dsdma_domain": "general",
         },
         "VERB_SECOND_PASS_RESULT": {
             "verb": "defer",
-            "verb_specific_data": {"defer_reason": "Needs a human reviewer.", "defer_until": "2026-10-08T12:00:00Z"},
+            "verb_specific_data": {"defer_until": "2026-10-08T12:00:00Z"},
         },
-        "LLM_CALL": {"model": "m", "base_url": "https://api.together.xyz/v1", "prompt_hash": "ab12cd34"},
+        "LLM_CALL": {"model": "m", "prompt_hash": "ab12cd34"},
     },
     TraceLevel.FULL_TRACES: {
+        "DMA_RESULTS": {
+            "csdma": {"plausibility_score": 0.9, "flag_count": 2, "flags": ["human_interaction", "requires clarification"]},
+            "dsdma": {"domain_alignment": 0.8, "domain": "general", "flag_count": 1, "flags": ["mock_domain"]},
+        },
+        "DEFERRAL_ROUTED": {"reason": "Needs a human reviewer."},
         "VERB_SECOND_PASS_RESULT": {
             "verb": "tool",
             "final_reasoning": "The tool is appropriate because...",
             "verb_specific_data": {"final_tool_name": "get_status", "final_parameters": {"include_details": False}},
         },
-        "LLM_CALL": {"prompt": "full prompt text", "response_text": "full response"},
+        "LLM_CALL": {"prompt": "full prompt text", "response_text": "full response", "base_url": "https://api.together.xyz/v1"},
     },
 }
 
@@ -104,7 +110,7 @@ class TestEachViolationKind:
         )
         assert result.data == {"model": "m"}  # above the level: the level mechanism, no alteration mark
         assert result.violations[0].path == "base_url"
-        assert "allowed from detailed" in result.violations[0].detail
+        assert "allowed from full_traces" in result.violations[0].detail  # 3.3.0: a URL can reveal a private endpoint
 
     def test_letters_where_a_number_belongs(self) -> None:
         result = enforce_egress_schema("ACTION_RESULT", TraceLevel.GENERIC, {"tokens_total": "forty-two"})
@@ -127,7 +133,7 @@ class TestEachViolationKind:
     def test_over_long_text_is_capped(self) -> None:
         import hashlib
 
-        result = enforce_egress_schema("DEFERRAL_ROUTED", TraceLevel.DETAILED, {"reason": "x" * 2000})
+        result = enforce_egress_schema("DEFERRAL_ROUTED", TraceLevel.FULL_TRACES, {"reason": "x" * 2000})
         # Cut, and the signed data records the cut: what the original was, so nothing is lost silently.
         assert result.data == {
             "reason": "x" * REASON_MAX_CHARS,
@@ -144,7 +150,7 @@ class TestEachViolationKind:
 
     def test_over_long_list_is_cut_and_bad_items_dropped(self) -> None:
         flags: List[Any] = [f"flag_{i}" for i in range(50)] + ["__messages__:" + "[" * 5000, 7]
-        result = enforce_egress_schema("DMA_RESULTS", TraceLevel.DETAILED, {"csdma": {"flags": flags}})
+        result = enforce_egress_schema("DMA_RESULTS", TraceLevel.FULL_TRACES, {"csdma": {"flags": flags}})
         kept = result.data["csdma"]["flags"]  # type: ignore[index]
         assert len(kept) == egress_schema.LIST_MAX_ITEMS
         assert not any(str(f).startswith("__messages__") for f in kept)
@@ -153,7 +159,7 @@ class TestEachViolationKind:
 
     def test_url_with_credentials_is_dropped(self) -> None:
         result = enforce_egress_schema(
-            "LLM_CALL", TraceLevel.DETAILED, {"base_url": "https://user:key@10.0.0.5:11434/v1?api_key=s"}
+            "LLM_CALL", TraceLevel.FULL_TRACES, {"base_url": "https://user:key@10.0.0.5:11434/v1?api_key=s"}
         )
         assert list(result.data) == ["egress_alterations"]
         assert "key@" not in repr(result.data)
@@ -188,9 +194,14 @@ class TestVerbSpecificData:
         result = enforce_egress_schema("VERB_SECOND_PASS_RESULT", TraceLevel.DETAILED, self._vsp(vsd))
         assert SECRET_PARAM not in repr(result.data)
 
-    def test_detailed_defer_reason_is_kept_but_bounded(self) -> None:
+    def test_detailed_defer_reason_does_not_survive(self) -> None:
+        """3.3.0: free text is FULL only (Eric, 2026-12-01)."""
+        result = enforce_egress_schema("VERB_SECOND_PASS_RESULT", TraceLevel.DETAILED, self._vsp({"defer_reason": MARIA}))
+        assert "María" not in repr(result.data)
+
+    def test_full_defer_reason_is_kept_but_bounded(self) -> None:
         vsd = {"defer_reason": MARIA + ("." * 1000)}
-        result = enforce_egress_schema("VERB_SECOND_PASS_RESULT", TraceLevel.DETAILED, self._vsp(vsd))
+        result = enforce_egress_schema("VERB_SECOND_PASS_RESULT", TraceLevel.FULL_TRACES, self._vsp(vsd))
         kept = result.data["verb_specific_data"]["defer_reason"]  # type: ignore[index]
         assert len(kept) == REASON_MAX_CHARS
         assert [v.kind for v in result.violations] == [ViolationKind.OVER_CAP]
@@ -256,7 +267,10 @@ class _FakeLens:
 
 @pytest.mark.asyncio
 async def test_the_service_filters_before_the_substrate_sees_it(caplog: pytest.LogCaptureFixture) -> None:
-    """End to end through _process_single_event: the signer never receives the reason."""
+    """End to end through _process_single_event: the signer never receives the reason.
+
+    The builder withholds a member the schema puts above the level (scope_to_level), so the reason never reaches
+    the filter: withheld by the producer, from the schema, rather than cut by the safety net."""
     service = AccordMetricsService(config={"trace_level": "generic", "allow_unkeyed_agent_id": True})
     lens = _FakeLens()
     service._lens = lens
@@ -274,8 +288,7 @@ async def test_the_service_filters_before_the_substrate_sees_it(caplog: pytest.L
     shipped = lens.components[0]["data"]
     assert shipped["verb_specific_data"] == {"rights_basis": ["safety"]}
     assert "María" not in repr(lens.components)
-    assert any("verb_specific_data.defer_reason" in r.getMessage() for r in caplog.records)
-    assert service.get_metrics()["schema_violations_unexpected_field"] >= 1
+    assert "defer_reason" not in repr(shipped.get("egress_alterations", []))
 
 
 def test_full_json_object_keys_are_capped_and_counted(caplog: pytest.LogCaptureFixture) -> None:

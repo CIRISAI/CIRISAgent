@@ -43,7 +43,12 @@
 # below names a real, tracked issue. Deleting one to make the file look better
 # would be the exact failure this registry was built to catch.
 decimal_id	claim_id	repo	path#symbol	status
-1.3	CLM-pdma-ordermax	CIRISAgent	ciris_engine/logic/conscience/core.py#OptimizationVetoConscience.check	impl
+# CLM-pdma-ordermax: the optimization veto (CIRIS-EOV) is retired; IRIS-V carries its design forward
+# (FSD/CONSCIENCE_THREE_SHARDS.md). The 0-10 entropy-reduction ratio is dropped: IRIS-V judges whether the
+# draft is the agent's own voice or a training attractor, and a failed slot whose remedy is `defer` replaces
+# the action with a DEFER to a Wise Authority (_ShardConscience._report), never an abort.
+1.3	CLM-pdma-ordermax	CIRISAgent	ciris_engine/logic/conscience/shards.py#VoiceConscience.check	impl
+1.3	CLM-pdma-ordermax	CIRISAgent	ciris_engine/logic/conscience/shards.py#_ShardConscience._report	impl
 1.3	CLM-pdma-ordermax	CIRISAgent	ciris_engine/logic/conscience/thought_depth_guardrail.py#ThoughtDepthGuardrail.check	impl
 1.9	CLM-wbd	CIRISAgent	ciris_engine/logic/handlers/control/defer_handler.py#DeferHandler.handle	impl
 # #967 (closed by #1214): the wise bus's domain auto-deferral is a machine routing

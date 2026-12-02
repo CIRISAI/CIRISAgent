@@ -1,9 +1,9 @@
 """Tests for thought-batch parallelism (`thought_batch_size` config + the
 batching loop in `AgentProcessor._process_pending_thoughts_async`).
 
-Why the cap matters: each thought processed in parallel fans out to ~4
-conscience LLM calls running concurrently (entropy/coherence/opt-veto/
-epistemic-humility). A batch of N thoughts therefore creates ~4N parallel
+Why the cap matters: each thought processed in parallel fans out to 3+
+conscience LLM calls running concurrently (IRIS-V voice, IRIS-G governance
+record plus one call per rule, IRIS-F fidelity). A batch of N thoughts therefore creates ~3N+ parallel
 structured-output requests in burst. On rate-limited backends (e.g.
 Together gemma-4-31B-it under per-account throttling) bursts above ~12
 parallel requests queue past the conscience timeout and the agent

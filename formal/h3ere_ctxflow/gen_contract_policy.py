@@ -32,7 +32,7 @@ KINDS = {"stage_instruction", "schema_instruction", "accord", "identity_base", "
 FORMS = {"full", "stub"}
 STUB_FIELDS = {"kind", "provenance", "source", "trust", "author_role", "authority", "scope", "disposition",
                "transforms", "draft_relation", "size", "position", "digest"}
-JUDGES = ["coherence", "entropy", "epistemic", "optveto"]
+JUDGES = ["voice", "govrule", "govrecord", "fidelity"]
 MODEL_STAGES = JUDGES + ["aspdma", "tsaspdma"]
 # Scenario sets each predicate holds in (the model's S1..S6; FSD and README scenario table).
 PRED_TLA = {
@@ -135,8 +135,16 @@ def main(src, out):
         fail("display_name must render labelled")
     if kinds["sender_identity"].get("authn") != "required":
         fail("sender_identity must carry authn")
-    # evidence sufficiency
+    # evidence sufficiency. A rule-blind judge (declared, by the three-shard model) is exempt, and must list no rule.
+    rule_blind = set(P.get("rule_blind_judges") or [])
+    if not rule_blind <= set(JUDGES):
+        fail(f"rule_blind_judges outside the judges: {sorted(rule_blind - set(JUDGES))}")
+    for st in rule_blind:
+        if any(key.startswith("rule.") and pred != "never" for key, pred in stages[st].items()):
+            fail(f"rule-blind judge {st} lists a rule row")
     for st in JUDGES:
+        if st in rule_blind:
+            continue
         covered = set()
         for key, pred in stages[st].items():
             if key in ("amendment", "wa_guidance") or (key.startswith("rule.") and trust_of(key) == "verified"):

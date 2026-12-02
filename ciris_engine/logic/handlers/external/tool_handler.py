@@ -248,6 +248,7 @@ class ToolHandler(BaseActionHandler):
                 f"[TOOL_HANDLER] Tool result: success={tool_result.success}, status={tool_result.status}, error={tool_result.error}"
             )
             self._log_tool_result_data(tool_result)
+            self._record_tool_effects(thought_id, tool_result)
 
             # Build result info
             if tool_result.success:
@@ -317,6 +318,27 @@ class ToolHandler(BaseActionHandler):
             tool_params.pop("task_id", None)
 
         return tool_params
+
+    @staticmethod
+    def _record_tool_effects(thought_id: str, tool_result: ToolExecutionResult) -> None:
+        """The tool call, and a ticket it filed, as effects of this thought (ACTION_RESULT.effect_refs)."""
+        from ciris_engine.logic.infrastructure.handlers import action_chain
+
+        data = tool_result.data or {}
+        handed = action_chain.digest(data) if data else None
+        if tool_result.correlation_id:
+            action_chain.record_effect(
+                thought_id,
+                action_chain.EffectRef(
+                    kind=action_chain.EffectKind.TOOL_CALL, id=tool_result.correlation_id[:128], handed_sha256=handed
+                ),
+            )
+        ticket_id = data.get("ticket_id") if tool_result.success else None
+        if isinstance(ticket_id, str) and ticket_id:
+            action_chain.record_effect(
+                thought_id,
+                action_chain.EffectRef(kind=action_chain.EffectKind.TICKET, id=ticket_id[:128], handed_sha256=handed),
+            )
 
     def _log_tool_result_data(self, tool_result: ToolExecutionResult) -> None:
         """Log tool result data for debugging."""

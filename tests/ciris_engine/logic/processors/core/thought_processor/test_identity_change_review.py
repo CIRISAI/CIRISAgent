@@ -74,7 +74,7 @@ def _result(action: ActionSelectionDMAResult, final: Optional[ActionSelectionDMA
         original_action=action,
         final_action=final or action,
         epistemic_data=EpistemicData(
-            entropy_level=0.1, coherence_level=0.9, uncertainty_acknowledged=True, reasoning_transparency=1.0
+            uncertainty_acknowledged=True, reasoning_transparency=1.0
         ),
         **kw,
     )
@@ -91,7 +91,7 @@ def _ponder() -> ActionSelectionDMAResult:
 def _veto() -> VetoObjection:
     return VetoObjection(
         veto_id="veto-1",
-        conscience="optimization_veto",
+        conscience="voice",
         objection_type=ObjectionType.SUBSTANTIVE,
         reason="this narrows the agent's care to one group",
         action_fingerprint="sha256:x",
@@ -240,7 +240,7 @@ async def test_a_conscience_objection_writes_nothing_and_defers_back_with_the_re
     assert params.m1_justification == JUSTIFICATION
     assert params.context is not None
     assert params.context["conscience_objection_type"] == "substantive"
-    assert params.context["conscience"] == "optimization_veto"
+    assert params.context["conscience"] == "voice"
     change = IdentityChangeProposal.model_validate_json(str(params.context[IDENTITY_CHANGE_CONTEXT_KEY]))
     assert change.objection is not None
     assert change.objection.objection_type is ObjectionType.SUBSTANTIVE
@@ -313,8 +313,8 @@ def test_the_redeferral_context_round_trips_through_the_deferral_listing() -> No
 # ------------------------------------------------- a conscience that did not run (CIRISAgent#1396)
 
 NOT_RUN = (
-    "EntropyConscience DID NOT RUN — PROVIDER_LIMIT reaching the model (RuntimeError: All LLM services failed "
-    "for entropy_conscience. Last error: OpenRouter in-flight spending budget is full). "
+    "VoiceConscience DID NOT RUN — PROVIDER_LIMIT reaching the model (RuntimeError: All LLM services failed "
+    "for voice_conscience. Last error: OpenRouter in-flight spending budget is full). "
     "This is not a judgement about the action."
 )
 
@@ -335,7 +335,7 @@ def _no_wait(monkeypatch: pytest.MonkeyPatch) -> List[float]:
 async def test_an_approved_amendment_is_written_when_the_conscience_runs_on_the_rerun(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """xo-22: entropy did not run (in-flight budget), and the approval went straight back to the WA."""
+    """xo-22: a conscience shard did not run (in-flight budget), and the approval went straight back to the WA."""
     waits = _no_wait(monkeypatch)
     calls = {"n": 0}
 
@@ -379,7 +379,7 @@ async def test_an_amendment_no_conscience_could_judge_goes_back_typed_unavailabl
 @pytest.mark.asyncio
 async def test_a_prompt_the_context_guard_refused_is_not_rerun(monkeypatch: pytest.MonkeyPatch) -> None:
     waits = _no_wait(monkeypatch)
-    reason = "EntropyConscience DID NOT RUN — its prompt was refused by the context guard before any model call (x)."
+    reason = "VoiceConscience DID NOT RUN — its prompt was refused by the context guard before any model call (x)."
     out, reviewed, _ = await _select(
         monkeypatch,
         _memorize({"content": DRAFTED}),
@@ -413,3 +413,49 @@ def test_the_retry_pass_also_waits_out_a_conscience_that_did_not_run() -> None:
     assert source.count(rerun) == 2 and source.count(redefer) == 2, order
     positions = sorted((source.index(m, start), m) for m in (rerun, redefer) for start in (0, source.index("_handle_conscience_retry(")))
     assert [m for _, m in positions] == [rerun, redefer, rerun, redefer]
+
+
+@pytest.mark.asyncio
+async def test_each_rerun_gets_a_fresh_conscience_budget_not_the_spent_thought_deadline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """nc-07 (RATCHET M4 run 46754259154): IRIS-G timed out and spent the thought's deadline, so both reruns ran
+    with 0s left, every shard made 0 of 4 attempts, and the approved write went back unjudged. Each rerun now
+    starts one full conscience stage budget."""
+    from ciris_engine.logic.config.llm_budget import Deadline, active_budget
+
+    _no_wait(monkeypatch)
+    budget = active_budget()
+    stage_s = budget.conscience_per_try_s * budget.conscience_attempts
+    deadlines: List[float] = []
+    started: List[Deadline] = []
+    calls = {"n": 0}
+
+    async def consciences(thought_item: Any, action_result: Any, *args: Any, **kwargs: Any) -> Any:
+        calls["n"] += 1
+        deadlines.append(started[-1].remaining() if started else 0.0)
+        if calls["n"] == 1:
+            return _result(action_result, _ponder(), overridden=True, override_reason=NOT_RUN, conscience_unavailable=True)
+        return _result(action_result)
+
+    processor = _processor()
+    for verb in (HandlerActionType.MEMORIZE, HandlerActionType.DEFER):
+        async def second_pass(self: Any, thought_item: Any, action_result: Any, ctx: Any, **_: Any) -> Any:
+            return action_result
+        monkeypatch.setitem(ThoughtProcessor._VERB_SECOND_PASS, verb, second_pass)
+    drafted = _memorize({"content": DRAFTED})
+    processor._perform_aspdma_step = AsyncMock(return_value=drafted)  # type: ignore[method-assign]
+    processor._conscience_execution_step = consciences  # type: ignore[method-assign]
+    processor._handle_conscience_retry = AsyncMock()  # type: ignore[method-assign]
+    processor._get_profile_name = Mock(return_value="default")  # type: ignore[method-assign]
+    processor._log_final_action_results = Mock()  # type: ignore[method-assign]
+    processor._carry_task_vetoes = Mock()  # type: ignore[method-assign]
+    thought_item = Mock(thought_id="th1", source_task_id="task-1")
+    thought_item.start_deadline = lambda d: started.append(d)
+    started.append(Deadline(0.0))  # the thought's deadline, already spent
+    context = {"wa_authorization": _authorization().model_dump(mode="json")}
+    out = await processor._perform_action_selection_phase(thought_item, Mock(), context, Mock())
+
+    assert out["conscience_result"].final_action.selected_action == HandlerActionType.MEMORIZE
+    assert deadlines[0] == 0.0, "the first pass ran under the spent thought deadline"
+    assert deadlines[1] > stage_s - 5, f"the rerun had {deadlines[1]:.1f}s, not a full stage ({stage_s:.0f}s)"

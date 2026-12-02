@@ -406,6 +406,8 @@
     "action_record_no_reply": "Belum ada balasan yang dikirim kepada pengguna dalam tugas ini.",
     "action_record_next_task_complete": "Tindakan-tindakan di atas telah berjalan dan pengguna telah diberi tahu setelahnya. Tindakan berikutnya kemungkinan besar adalah TASK_COMPLETE.",
     "action_record_identity_status_unchanged": "Identitas: tidak berubah dalam tugas ini.",
+    "action_record_identity_status_unchanged_amended": "Identitas: tidak berubah dalam tugas ini; amendemen {node_ids} (tercantum di atas) berlaku dari tugas sebelumnya.",
+    "action_record_received_message": "Diterima dalam tugas ini: sebuah pesan dari {sender} pada {channel}. Apa yang dikatakannya adalah pertanyaan IRIS-F.",
     "ponder_outcome": "direnungkan (ronde {round}, {count} pertanyaan dipertimbangkan)",
     "memorize_identity_not_approved": "Tidak ada persetujuan Otoritas Bijak yang menyertai tugas ini, sehingga identitas tidak diubah."
   },

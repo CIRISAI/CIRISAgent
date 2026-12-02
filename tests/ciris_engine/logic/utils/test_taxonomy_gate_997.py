@@ -117,17 +117,14 @@ EXPECTED_MIXED: Dict[str, str] = {
         "(action_parameter_schemas, final_ponder_advisory, conscience_guidance) through "
         "slots; recording those renders as blocks retires this entry"
     ),
-    "coherence_conscience.system_prompt": (
-        "CIRISAgent#997 — one YAML scalar; the CIRIS CORE PRINCIPLES section (562 B) "
-        "needs cutting out into its own field"
-    ),
-    "epistemic_humility_conscience.system_prompt": (
-        "CIRISAgent#997 — one YAML scalar; ALIGNED GRACE and the closing grace premise "
-        "(415 B) need cutting out into their own fields"
-    ),
-    "optimization_veto_conscience.system_prompt": (
+    # The three conscience shards replaced the four (FSD/CONSCIENCE_THREE_SHARDS.md): coherence's CORE
+    # PRINCIPLES and epistemic humility's ALIGNED GRACE left with their prompts; IRIS-V carries the optimization
+    # veto's value doctrine forward, so its parked entry moves to IRIS-V. IRIS-G and IRIS-F carry no axiotic text
+    # and are not parked: they must be single-class.
+    "voice_conscience.system_prompt": (
         "CIRISAgent#997 — one YAML scalar; ~11.7 KB of cross-tradition value doctrine "
-        "(torque, the four capture patterns, the locale covenant) needs cutting into fields"
+        "(torque, the named capture patterns, the locale covenant) carried from CIRIS-EOV "
+        "into IRIS-V needs cutting into fields"
     ),
 }
 

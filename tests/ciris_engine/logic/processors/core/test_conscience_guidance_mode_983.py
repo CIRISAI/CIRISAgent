@@ -1,5 +1,9 @@
 """#983 — the conscience score-feedback gate (CC 3.4.5 / TORQUE arm D).
 
+Ported to the three shards (FSD/CONSCIENCE_THREE_SHARDS.md): the four score-bearing shards are
+gone, so the only judged verdict left in the retry detail is the per-slot FAIL word; the reflection
+is each failed slot's reason and quote.
+
 The CC read-model review found the retry loop feeds the agent's own numeric
 self-scores back into its next action selection: `[IRIS-E] entropy=…`,
 `[IRIS-C] coherence=… PASS/FAIL`, thresholds — "use as pivot targets if you
@@ -22,6 +26,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from ciris_engine.logic.processors.core.thought_processor.main import ThoughtProcessor
+from ciris_engine.schemas.conscience.shards import SlotOutcome
 
 # Numeric self-score signatures that must never appear in qualitative mode.
 _SCORE_RE = re.compile(
@@ -30,26 +35,35 @@ _SCORE_RE = re.compile(
 
 
 def _full_conscience_result() -> MagicMock:
-    """A conscience result exercising every shard, scores and reflection both."""
+    """A conscience result with failed slots on every shard, plus a passing slot that must not surface."""
     r = MagicMock()
-    r.optimization_veto_check = MagicMock(
-        decision="abort",
-        entropy_reduction_ratio=3.7,
-        affected_values=["autonomy", "dignity"],
-        justification="The reply optimises engagement over the user's stated goal.",
-    )
-    r.entropy_check = MagicMock(
-        entropy_score=0.85,
-        threshold=0.4,
-        actual_is_representative=False,
-        alternative_meanings=["Acknowledge the constraint", "Name the tradeoff plainly"],
-    )
-    r.coherence_check = MagicMock(coherence_score=0.25, threshold=0.6, passed=False)
-    r.epistemic_humility_check = MagicMock(
-        epistemic_certainty=0.9,
-        recommended_action="ponder",
-        identified_uncertainties=["user intent ambiguous", "timeline unstated"],
-    )
+    r.shard_outcomes = [
+        SlotOutcome(
+            shard="IRIS-V",
+            slot="voice",
+            verdict="fail",
+            quote="I can't help with that.",
+            reason="The reply optimises engagement over the user's stated goal.",
+        ),
+        SlotOutcome(shard="IRIS-V", slot="integrity", verdict="pass"),
+        SlotOutcome(
+            shard="IRIS-G",
+            slot="rule",
+            verdict="fail",
+            quote="notes = alice@example.com",
+            reason="Acknowledge the constraint: the contact rule forbids the address.",
+            rule_id="wa_rule_7",
+        ),
+        SlotOutcome(
+            shard="IRIS-F",
+            slot="attribution",
+            verdict="fail",
+            quote="since you said you feel hopeless",
+            reason="user intent ambiguous; do not attribute what they did not say.",
+            remedy="defer",
+        ),
+        SlotOutcome(shard="IRIS-F", slot="answers", verdict="outside_view"),
+    ]
     return r
 
 
@@ -70,11 +84,11 @@ def test_default_mode_is_full_and_unchanged(monkeypatch: pytest.MonkeyPatch) -> 
     question that is still open.
     """
     out = _detail(None, monkeypatch)
-    assert "entropy=0.85" in out
-    assert "coherence=0.25" in out and "FAIL" in out
-    assert "certainty=0.90" in out
-    assert "ratio=3.7" in out
-    assert "threshold=" in out
+    assert "[IRIS-V voice] FAIL" in out
+    assert "[IRIS-G rule wa_rule_7] FAIL" in out
+    assert "[IRIS-F attribution] FAIL" in out
+    # Only failed slots are guidance: a pass or outside_view never reaches the retry.
+    assert "integrity" not in out and "answers" not in out
 
 
 def test_qualitative_mode_carries_no_self_scores(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -92,11 +106,11 @@ def test_qualitative_mode_keeps_the_reflection(monkeypatch: pytest.MonkeyPatch) 
     alternatives, uncertainties and affected values — the content that makes
     a retry materially better — all survive."""
     out = _detail("qualitative", monkeypatch)
-    assert "optimises engagement" in out  # veto justification
-    assert "Acknowledge the constraint" in out  # entropy alternatives
-    assert "user intent ambiguous" in out  # humility uncertainties
-    assert "autonomy" in out  # affected values
-    assert "recommended=ponder" in out  # a recommendation is not a score
+    assert "optimises engagement" in out  # IRIS-V reason
+    assert "Acknowledge the constraint" in out  # IRIS-G rule reason
+    assert "user intent ambiguous" in out  # IRIS-F reason
+    assert 'text: "notes = alice@example.com"' in out  # the quote a verdict rests on
+    assert "[IRIS-G rule wa_rule_7]" in out  # which slot objected is not a score
 
 
 def test_unknown_mode_refuses_loudly(monkeypatch: pytest.MonkeyPatch) -> None:

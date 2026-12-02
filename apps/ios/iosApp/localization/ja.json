@@ -384,6 +384,8 @@
     "action_record_no_reply": "このタスクでは、まだユーザーに返信が送信されていません。",
     "action_record_next_task_complete": "上記のアクションが実行され、その後ユーザーに通知されました。次のアクションはおそらくTASK_COMPLETEです。",
     "action_record_identity_status_unchanged": "アイデンティティ：このタスクでは変更されていません。",
+    "action_record_identity_status_unchanged_amended": "アイデンティティ：このタスクでは変更されていません。修正 {node_ids}（上記に記載）は、以前のタスクから発効しています。",
+    "action_record_received_message": "このタスクで受信：{channel} での {sender} からのメッセージ。その内容は IRIS-F の質問です。",
     "ponder_outcome": "熟考（ラウンド {round}、質問 {count} 件を検討）",
     "memorize_identity_not_approved": "このタスクには賢明な権威による承認が付与されていないため、アイデンティティは変更されませんでした。"
   },

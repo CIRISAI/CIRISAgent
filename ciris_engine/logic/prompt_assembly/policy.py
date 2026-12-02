@@ -48,10 +48,10 @@ STAGE_ROLES: Dict[PromptStage, StageRole] = {
     PromptStage.DSDMA: StageRole.EVALUATOR,
     PromptStage.PDMA: StageRole.EVALUATOR,
     PromptStage.IDMA: StageRole.EVALUATOR,
-    PromptStage.COHERENCE: StageRole.JUDGE,
-    PromptStage.ENTROPY: StageRole.JUDGE,
-    PromptStage.EPISTEMIC: StageRole.JUDGE,
-    PromptStage.OPTVETO: StageRole.JUDGE,
+    PromptStage.VOICE: StageRole.JUDGE,
+    PromptStage.GOVRULE: StageRole.JUDGE,
+    PromptStage.GOVRECORD: StageRole.JUDGE,
+    PromptStage.FIDELITY: StageRole.JUDGE,
 }
 
 #: Predicates under which a row's segment is REQUIRED when the predicate holds, not merely allowed. The TLA+

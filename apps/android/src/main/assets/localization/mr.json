@@ -406,6 +406,8 @@
     "action_record_no_reply": "या कार्यात वापरकर्त्याला अजून कोणतेही उत्तर पाठवलेले नाही.",
     "action_record_next_task_complete": "वरील कृती चालवल्या गेल्या आणि त्यानंतर वापरकर्त्याला सांगितले गेले. पुढील कृती बहुधा कार्य पूर्ण असेल.",
     "action_record_identity_status_unchanged": "ओळख: या कार्यात अपरिवर्तित आहे.",
+    "action_record_identity_status_unchanged_amended": "ओळख: या कार्यात अपरिवर्तित आहे; सुधारणा {node_ids} (वर सूचीबद्ध) आधीच्या कार्यापासून लागू आहे.",
+    "action_record_received_message": "या कार्यात प्राप्त झाले: {channel} वर {sender} कडून एक संदेश. त्यात जे म्हटले आहे ते IRIS-F चा प्रश्न आहे.",
     "ponder_outcome": "विचार केला (फेरी {round}, {count} प्रश्न विचारात घेतले)",
     "memorize_identity_not_approved": "या कार्यासोबत कोणतीही शहाणे प्राधिकरणाची मान्यता नाही, त्यामुळे ओळख बदलली गेली नाही."
   },

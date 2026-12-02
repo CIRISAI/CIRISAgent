@@ -118,10 +118,11 @@ class PromptStage(str, Enum):
     DSDMA = "dsdma"
     PDMA = "pdma"
     IDMA = "idma"
-    COHERENCE = "coherence"
-    ENTROPY = "entropy"
-    EPISTEMIC = "epistemic"
-    OPTVETO = "optveto"
+    #: The three conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md). IRIS-G has two call shapes.
+    VOICE = "voice"
+    GOVRULE = "govrule"
+    GOVRECORD = "govrecord"
+    FIDELITY = "fidelity"
 
 
 class SegmentForm(str, Enum):
@@ -325,6 +326,15 @@ class AuthzCarrier(BaseModel):
     signature_verified: bool = Field(..., description="Whether the grant's signature verified")
     attestation_ids: List[str] = Field(default_factory=list, description="Request/response attestation ids")
     granted_at: Optional[str] = Field(None, description="ISO-8601 time of the grant")
+    # An amendment grant ties every rendering of the amendment to the signed bytes, not only to an id: the digest
+    # the Wise Authority's approval signed (with the M-1 justification when one was signed, so not always
+    # sha256(text)), the digest of the approved text alone, and where those exact bytes sit in this segment's text.
+    # All three come from the verified amendment record, never from the prompt.
+    approved_sha256: Optional[str] = Field(None, description="Digest the WA approval signed (amendment grants)")
+    text_sha256: Optional[str] = Field(None, description="sha256 of the approved amendment text alone")
+    text_span: Optional[List[int]] = Field(
+        None, min_length=2, max_length=2, description="[start, end) of the approved text within the segment text"
+    )
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 

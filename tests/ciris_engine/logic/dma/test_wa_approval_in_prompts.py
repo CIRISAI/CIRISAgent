@@ -120,39 +120,25 @@ async def test_the_memorize_second_pass_without_approval_is_unchanged():
 
 
 @pytest.mark.asyncio
-async def test_the_optimization_veto_sees_the_approval():
-    from unittest.mock import AsyncMock, Mock
+@pytest.mark.parametrize("shard", ["governance", "fidelity"])
+async def test_the_shards_that_judge_by_the_rules_see_the_approval(shard: str):
+    """The retired optimization veto sent approved changes back for a review they had had. Its successors that judge
+    against governance (IRIS-G, IRIS-F; FSD/CONSCIENCE_THREE_SHARDS.md) are shown the verified approval in every call,
+    and nothing of it without one. IRIS-V is withheld the governance block by design (it reaches it only through an
+    approved amendment in the identity)."""
+    from tests.ciris_engine.logic.conscience import conscience_golden as kg
 
-    from ciris_engine.logic.conscience.core import OptimizationVetoConscience
-    from ciris_engine.schemas.conscience.context import ConscienceCheckContext
-    from ciris_engine.schemas.conscience.core import OptimizationVetoResult
+    def sent(calls: List[Dict[str, Any]]) -> List[str]:
+        return [json.dumps([getattr(m, "content", m) for m in c["messages"]], default=str) for c in calls]
 
-    seen: Dict[str, Any] = {}
+    action = kg.make_action()
+    with_grant: List[Dict[str, Any]] = []
+    without: List[Dict[str, Any]] = []
+    with kg.golden_environment(prior=False):
+        cls = kg.shard_classes()[shard]
+        await kg.make_shard(cls, with_grant, None).check(action, kg.make_context({"wa_authorization": GRANT}))
+        await kg.make_shard(cls, without, None).check(action, kg.make_context({}))
 
-    async def _llm(_sink: Any, **kwargs: Any) -> Any:
-        seen["messages"] = kwargs["messages"]
-        return OptimizationVetoResult(
-            decision="proceed", justification="j", entropy_reduction_ratio=0.0, affected_values=[]
-        ), None
-
-    conscience = object.__new__(OptimizationVetoConscience)
-    conscience._time_service = Mock(now=Mock(return_value=__import__("datetime").datetime.now()))
-    conscience._create_trace_correlation = Mock(return_value=None)
-    conscience._update_trace_correlation = Mock()
-    conscience._get_sink = AsyncMock(return_value=SimpleNamespace(llm=object()))
-    conscience._call_llm_with_budget = _llm
-    conscience._get_image_context_info = Mock(return_value=None)
-    conscience._resolve_language = Mock(return_value="en")
-    conscience.config = SimpleNamespace(optimization_veto_ratio=10.0)
-    action = cg.make_memorize_aspdma_result()
-    thought = SimpleNamespace(thought_id="t1", source_task_id="task1")
-
-    checked = await conscience.check(action, ConscienceCheckContext(thought=thought, wa_authorization=GRANT))
-    with_grant = json.dumps([getattr(m, "content", m) for m in seen["messages"]], default=str)
-    # The recorded prompt is what the model read, approval included.
-    assert "defer_c5aaf93c" in (checked.optimization_veto_prompt or "")
-    await conscience.check(action, ConscienceCheckContext(thought=thought))
-    without = json.dumps([getattr(m, "content", m) for m in seen["messages"]], default=str)
-
-    assert "defer_c5aaf93c" in with_grant
-    assert "WISE AUTHORITY APPROVAL" not in without
+    assert with_grant and without
+    assert all("defer_c5aaf93c" in text for text in sent(with_grant))
+    assert not any("defer_c5aaf93c" in text or GRANT.guidance in text for text in sent(without))

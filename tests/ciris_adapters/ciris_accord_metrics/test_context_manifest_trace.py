@@ -53,12 +53,9 @@ def _seg(segment_id: str, kind: SegmentKind, text: str = "", **kw: Any) -> Promp
 
 
 def real_manifest() -> pp.PromptManifest:
-    """A legal entropy call in S5 (an amendment's rule in force), so it carries a verified sender."""
+    """A legal IRIS-G record call with an amendment's rule in force, so it carries a verified sender."""
     segments = [
-        _seg("instr", SegmentKind.STAGE_INSTRUCTION, "You judge entropy."),
-        _seg("accord", SegmentKind.ACCORD, "ACCORD TEXT"),
-        _seg("ident", SegmentKind.IDENTITY_BASE, "I am Ally.", source=SegmentSource.AGENT_PROFILE),
-        _seg("amend", SegmentKind.AMENDMENT, "Only refunds under $50.", authz=_authz(), source=SegmentSource.SIGNED_ROW),
+        _seg("instr", SegmentKind.STAGE_INSTRUCTION, "You judge the record."),
         _seg(
             "rule",
             SegmentKind.RULE,
@@ -80,7 +77,7 @@ def real_manifest() -> pp.PromptManifest:
     call = AssemblyCall(
         response_model="Verdict", task_id="task-1", thought_id="th-1", facts=PolicyFacts(amendment_in_force=True)
     )
-    _, manifest = PromptAssembler().build(PromptStage.ENTROPY, segments, AssemblyMode.FAIL_CLOSED, call=call)
+    _, manifest = PromptAssembler().build(PromptStage.GOVRECORD, segments, AssemblyMode.FAIL_CLOSED, call=call)
     return manifest
 
 
@@ -199,6 +196,32 @@ def test_detailed_egress_keeps_every_field_without_violations(pseudonymizer: Sub
     assert _subject_ids(result.data["context_manifest"]) == _subject_ids(cm)
 
 
+@pytest.mark.parametrize("withheld_role", [False, True])
+def test_an_unverified_or_withheld_role_survives_egress(
+    pseudonymizer: SubjectPseudonymizer, withheld_role: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Eric, 2026-12-01: the unverified role was "not verified", which is not a token, so egress dropped the field
+    and logged a violation for every unverified sender. It is "not_verified" now; IRIS-F's "withheld" is a token."""
+    from ciris_engine.logic.prompt_assembly.rendering import ROLE_NOT_VERIFIED, ROLE_WITHHELD
+    from ciris_engine.logic.prompt_assembly.segmenting import sender_block_segments
+    from ciris_engine.schemas.runtime.models import VerifiedSender
+
+    (identity, *_), _ = sender_block_segments(VerifiedSender(), include_display_name=False, withhold_role=withheld_role)
+    role = identity.authn.role
+    assert role == (ROLE_WITHHELD if withheld_role else ROLE_NOT_VERIFIED)
+    manifest = real_manifest()
+    segments = [
+        s.model_copy(update={"authn": s.authn.model_copy(update={"role": role})}) if s.authn else s
+        for s in manifest.segments
+    ]
+    manifest = manifest.model_copy(update={"segments": segments})
+    cm = trace_context_manifest(manifest, detailed=True, full=False, pseudonymizer=pseudonymizer)
+    result = enforce_egress_schema("LLM_CALL", TraceLevel.DETAILED, {"context_manifest": cm})
+    assert result.violations == []
+    roles = [s["authn"]["role"] for s in result.data["context_manifest"]["segments"] if s.get("authn")]
+    assert roles == [role]
+
+
 def test_generic_egress_drops_it() -> None:
     result = enforce_egress_schema("LLM_CALL", TraceLevel.GENERIC, {"context_manifest": {"call_id": "c"}})
     assert "context_manifest" not in result.data
@@ -262,7 +285,7 @@ async def test_the_service_puts_it_in_the_signed_component_data(tmp_path: Path, 
 # --------------------------------------------------------------------------------------------- the published schema
 
 SCHEMA_PATH = (
-    Path(__file__).resolve().parents[3] / "ciris_adapters" / "ciris_accord_metrics" / "schemas" / "trace_format_v3_1_1.json"
+    Path(__file__).resolve().parents[3] / "ciris_adapters" / "ciris_accord_metrics" / "schemas" / "trace_format_v3_3_0.json"
 )
 
 
@@ -271,7 +294,7 @@ def _published() -> Dict[str, Any]:
 
 
 def test_the_published_llm_call_and_context_manifest_match_the_enforced_egress_schema() -> None:
-    """One source: trace_format_v3_1_1.json is exactly what tools/dev/gen_trace_format_schema.py renders from the
+    """One source: trace_format_v3_3_0.json is exactly what tools/dev/gen_trace_format_schema.py renders from the
     enforced egress schema. Regenerate with that script when the egress schema changes."""
     import importlib.util
 
@@ -291,7 +314,7 @@ def test_a_shipped_context_manifest_validates_against_the_published_schema(pseud
     cm = trace_context_manifest(real_manifest(), detailed=True, full=False, pseudonymizer=pseudonymizer)
     shipped = enforce_egress_schema("LLM_CALL", TraceLevel.DETAILED, {"context_manifest": cm}).data["context_manifest"]
     jsonschema.validate(shipped, {**schema["definitions"]["ContextManifest"], "definitions": schema["definitions"]})
-    assert schema["properties"]["trace_schema_version"]["const"] == "3.1.1"
+    assert schema["properties"]["trace_schema_version"]["const"] == "3.3.0"
 
 
 def test_the_published_schema_refuses_content_where_a_token_belongs(pseudonymizer: SubjectPseudonymizer) -> None:
@@ -473,6 +496,24 @@ def test_the_shipped_3_1_0_schema_is_frozen_at_its_pinned_bytes() -> None:
     shipped = SCHEMA_PATH.with_name("trace_format_v3_1_0.json").read_bytes()
     assert hashlib.sha256(shipped).hexdigest() == "bc2dd9ac2626f1f4c7e977e1f783baf228e966b71fe972dc1d3f207b8d4fe1c3"
     assert json.loads(shipped)["properties"]["trace_schema_version"]["const"] == "3.1.0"
+
+
+def test_the_shipped_3_1_1_schema_is_frozen_at_its_pinned_bytes() -> None:
+    """3.1.1 is the bytes v2.24.2 shipped; the amendment commitment in authz is a new member, so a new label (3.2.0)."""
+    import hashlib
+
+    shipped = SCHEMA_PATH.with_name("trace_format_v3_1_1.json").read_bytes()
+    assert hashlib.sha256(shipped).hexdigest() == "ec828b530404d14a96a658b10cce2a26a596483fec93842916e9512ad57a9b44"
+    assert json.loads(shipped)["properties"]["trace_schema_version"]["const"] == "3.1.1"
+
+
+def test_3_2_0_is_frozen_at_the_bytes_persist_vendors() -> None:
+    """3.2.0 is the file persist v62.0.2 vendors (sha256 e8fd5e95...); the shard members are a new label, 3.3.0."""
+    import hashlib
+
+    shipped = SCHEMA_PATH.with_name("trace_format_v3_2_0.json").read_bytes()
+    assert hashlib.sha256(shipped).hexdigest() == "e8fd5e95bc804e7502559fd027767da235c430b4ff0c3995a5d7e6c962d89f30"
+    assert json.loads(shipped)["properties"]["trace_schema_version"]["const"] == "3.2.0"
 
 
 @pytest.mark.parametrize(

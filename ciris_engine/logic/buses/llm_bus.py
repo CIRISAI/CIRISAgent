@@ -564,8 +564,8 @@ class LLMBus(BaseBus[LLMService]):
         Env vars:
           CIRIS_LLM_CAPTURE_HANDLER  comma-separated list of handler
                                      names to match against handler_name
-                                     (e.g. 'optimization_veto_conscience'
-                                     or 'entropy_conscience,EthicalPDMA
+                                     (e.g. 'voice_conscience'
+                                     or 'voice_conscience,EthicalPDMA
                                      Evaluator'), or '*' for all. Unset =
                                      disabled. Whitespace around list
                                      items is stripped.

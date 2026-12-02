@@ -8,12 +8,13 @@ from typing import Dict, List, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ciris_engine.schemas.conscience.core import (
-    CoherenceCheckResult,
-    EntropyCheckResult,
-    EpistemicData,
-    EpistemicHumilityResult,
-    OptimizationVetoResult,
+from ciris_engine.schemas.conscience.core import EpistemicData
+from ciris_engine.schemas.conscience.shards import (
+    FidelityResult,
+    GovernanceRecordResult,
+    GovernanceRuleCheck,
+    SlotOutcome,
+    VoiceResult,
 )
 from ciris_engine.schemas.runtime.enums import HandlerActionType
 from ciris_engine.schemas.runtime.reviewed_action_admission import ReviewEntry
@@ -122,27 +123,19 @@ class ConscienceApplicationResult(BaseModel):
         None, description="Whether ethical faculties were skipped due to exempt action"
     )
 
-    # 3. Entropy Conscience
-    entropy_check: Optional[EntropyCheckResult] = Field(None, description="Entropy conscience check result")
-
-    # 4. Coherence Conscience
-    coherence_check: Optional[CoherenceCheckResult] = Field(None, description="Coherence conscience check result")
-
-    # 5. Optimization Veto Conscience
-    optimization_veto_check: Optional[OptimizationVetoResult] = Field(
-        None, description="Optimization veto conscience check result"
+    # The three conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md)
+    voice_check: Optional[VoiceResult] = Field(None, description="IRIS-V's answer")
+    governance_record_check: Optional[GovernanceRecordResult] = Field(
+        None, description="IRIS-G's record-and-authority answer"
     )
-
-    # 6. Epistemic Humility Conscience
-    epistemic_humility_check: Optional[EpistemicHumilityResult] = Field(
-        None, description="Epistemic humility conscience check result"
+    governance_rule_checks: List[GovernanceRuleCheck] = Field(
+        default_factory=list, description="IRIS-G's answer per rule in force"
     )
-
-    # === CONSCIENCE PROMPTS (for localization validation/streaming) ===
-    entropy_prompt: Optional[str] = Field(None, description="User prompt used for entropy evaluation")
-    coherence_prompt: Optional[str] = Field(None, description="User prompt used for coherence evaluation")
-    optimization_veto_prompt: Optional[str] = Field(None, description="User prompt used for optimization veto")
-    epistemic_humility_prompt: Optional[str] = Field(None, description="User prompt used for epistemic humility")
+    governance_rules_in_force: Optional[int] = Field(
+        None, description="Rules in force when IRIS-G ran: with governance_rule_checks, a dropped call shows"
+    )
+    fidelity_check: Optional[FidelityResult] = Field(None, description="IRIS-F's answer")
+    shard_outcomes: List[SlotOutcome] = Field(default_factory=list, description="Every shard slot's outcome")
 
     # === DECISION CONTRACT (CIRISAgent#1366 items 7-9) ===
     vetoes: List[VetoObjection] = Field(

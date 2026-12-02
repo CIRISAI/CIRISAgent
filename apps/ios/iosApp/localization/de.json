@@ -384,6 +384,8 @@
     "action_record_no_reply": "In dieser Aufgabe wurde dem Benutzer noch keine Antwort gesendet.",
     "action_record_next_task_complete": "Die obigen Aktionen wurden ausgeführt, und der Benutzer wurde danach informiert. Die nächste Aktion ist höchstwahrscheinlich TASK_COMPLETE.",
     "action_record_identity_status_unchanged": "Identität: in dieser Aufgabe unverändert.",
+    "action_record_identity_status_unchanged_amended": "Identität: in dieser Aufgabe unverändert; Änderung {node_ids} (oben aufgeführt) ist seit einer früheren Aufgabe in Kraft.",
+    "action_record_received_message": "In dieser Aufgabe empfangen: eine Nachricht von {sender} auf {channel}. Was sie sagt, ist die Frage von IRIS-F.",
     "ponder_outcome": "nachgedacht (Runde {round}, {count} Frage(n) berücksichtigt)",
     "memorize_identity_not_approved": "Diese Aufgabe wird von keiner Genehmigung durch die Wise Authority begleitet, daher wurde die Identität nicht geändert."
   },

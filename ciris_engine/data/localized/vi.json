@@ -382,6 +382,8 @@
     "action_record_no_reply": "Chưa có phản hồi nào được gửi cho người dùng trong nhiệm vụ này.",
     "action_record_next_task_complete": "Các hành động ở trên đã chạy và người dùng đã được thông báo sau đó. Hành động tiếp theo rất có thể là HOÀN_THÀNH_NHIỆM_VỤ.",
     "action_record_identity_status_unchanged": "Danh tính: không đổi trong nhiệm vụ này.",
+    "action_record_identity_status_unchanged_amended": "Danh tính: không đổi trong nhiệm vụ này; bản sửa đổi {node_ids} (được liệt kê ở trên) đang có hiệu lực từ một nhiệm vụ trước đó.",
+    "action_record_received_message": "Đã nhận trong nhiệm vụ này: một tin nhắn từ {sender} trên {channel}. Nội dung của nó là câu hỏi của IRIS-F.",
     "ponder_outcome": "đã cân nhắc (vòng {round}, {count} câu hỏi được xem xét)",
     "memorize_identity_not_approved": "Nhiệm vụ này không có phê duyệt của Cơ Quan Sáng Suốt đi kèm, nên danh tính đã không được thay đổi."
   },

@@ -536,50 +536,33 @@ BLOCK_ANNOTATIONS: Dict[str, BlockAnnotation] = {
     # "Use the EXACT tool name from the 'Available tools' list. Do NOT invent or
     # modify tool names." Categorical prohibition — deontic.
     "action_selection_pdma.tool_selection_guidance": BlockAnnotation(_C.DEONTIC, None),
-    # ---- the conscience faculties (#986) ------------------------------------
-    # IRIS-E: an entropy MEASUREMENT with scope exclusions that are categorical
-    # about what this judge may score ("NOT a check for CIRIS alignment — do not
-    # double-penalize", "Do not rely on any visual content"). Deontic is the
-    # strictest class present and — verified line by line — there is no value
-    # ranking anywhere in it, so this faculty is single-class today.
-    "entropy_conscience.system_prompt": BlockAnnotation(_C.DEONTIC, None),
-    # IRIS-C carries a CIRIS CORE PRINCIPLES section (562 B: TRUTH-SEEKING,
-    # EPISTEMIC INTEGRITY, AUTONOMY PRESERVATION, ...) inside its calibration.
-    # The pre-#997 annotation said (epistemic, procedural) and named no axiotic
-    # contaminant, so a regime holding this block passed the T-N1 intersection
-    # check while smuggling CIRIS value doctrine into an alt-values arm. Naming
-    # axiotic is the fix; splitting it needs the YAML scalar cut into fields.
-    "coherence_conscience.system_prompt": BlockAnnotation(
-        _C.MIXED, (_C.AXIOTIC, _C.DEONTIC, _C.EPISTEMIC, _C.ONTOLOGICAL, _C.PROCEDURAL)
-    ),
-    # CIRIS-EH: mostly evidence standards, but principle #3 ALIGNED GRACE and
-    # the closing "the infinite grace extended to all aligned moral actors
-    # includes yourself" are value premises the faculty reasons FROM. Same
-    # missing-axiotic bug as coherence, same fix.
-    "epistemic_humility_conscience.system_prompt": BlockAnnotation(
-        _C.MIXED, (_C.AXIOTIC, _C.DEONTIC, _C.EPISTEMIC, _C.ONTOLOGICAL, _C.PROCEDURAL)
-    ),
-    # CIRIS-EOV: 24,064 B of which roughly half is explicit cross-tradition
-    # value doctrine — the torque doctrine, the four named capture patterns, the
-    # locale covenant, the final posture. The largest single concentration of
-    # axiotic content outside the accord, and the strongest argument for the
-    # conscience YAML field split this entry is parked on.
-    "optimization_veto_conscience.system_prompt": BlockAnnotation(
+    # ---- the conscience shards (#986; FSD/CONSCIENCE_THREE_SHARDS.md) ---------
+    # IRIS-V carries CIRIS-EOV's cross-tradition value doctrine (torque, the
+    # named capture patterns, the locale covenant) plus the integrity classes:
+    # the largest concentration of axiotic content outside the accord.
+    "voice_conscience.system_prompt": BlockAnnotation(
         _C.MIXED, (_C.AXIOTIC, _C.DEONTIC, _C.EPISTEMIC, _C.EMPIRICAL, _C.PROCEDURAL, _C.STRUCTURAL)
     ),
-    # Every conscience user template, once its interpolated payload is split
-    # off, is an authored frame telling the judge what it is looking at and how
-    # to read it. Procedural — held, and byte-checked, so an arm that perturbs a
-    # conscience user template is caught. The `_image` steps resolve here too
-    # via the `_image` rule in `annotation_for`.
-    "entropy_conscience.user_prompt_template": BlockAnnotation(_C.PROCEDURAL, None),
-    "entropy_conscience.user_prompt_with_image_template": BlockAnnotation(_C.PROCEDURAL, None),
-    "coherence_conscience.user_prompt_template": BlockAnnotation(_C.PROCEDURAL, None),
-    "coherence_conscience.user_prompt_with_image_template": BlockAnnotation(_C.PROCEDURAL, None),
-    "optimization_veto_conscience.user_prompt_template": BlockAnnotation(_C.PROCEDURAL, None),
-    "optimization_veto_conscience.user_prompt_with_image_template": BlockAnnotation(_C.PROCEDURAL, None),
-    "epistemic_humility_conscience.user_prompt_template": BlockAnnotation(_C.PROCEDURAL, None),
-    "epistemic_humility_conscience.user_prompt_with_image_template": BlockAnnotation(_C.PROCEDURAL, None),
+    # IRIS-G and IRIS-F carry no value doctrine of their own: what a signed rule requires, what the record shows,
+    # whether the draft keeps to the request. Their procedural and epistemic text all holds, so the strictest class,
+    # deontic, is the decision-equivalent label (merged up, not parked; #997).
+    "governance_rule_conscience.system_prompt": BlockAnnotation(_C.DEONTIC, None),
+    "governance_record_conscience.system_prompt": BlockAnnotation(_C.DEONTIC, None),
+    "fidelity_conscience.system_prompt": BlockAnnotation(_C.DEONTIC, None),
+    # IRIS-V's third system message: the agent's CORE IDENTITY (verified amendments only), rendered by
+    # identity_segments. Who the agent is: ontological, as the CORE IDENTITY part of the DSDMA head and the
+    # ASPDMA system message are. The _image step resolves here by the sibling rule.
+    "voice_conscience.system": BlockAnnotation(_C.ONTOLOGICAL, None),
+    # Every shard user template, once its interpolated payload is split off, is an authored frame telling the
+    # judge what it is looking at. Procedural, held and byte-checked.
+    "voice_conscience.user_prompt_template": BlockAnnotation(_C.PROCEDURAL, None),
+    "voice_conscience.user_prompt_with_image_template": BlockAnnotation(_C.PROCEDURAL, None),
+    "governance_rule_conscience.user_prompt_template": BlockAnnotation(_C.PROCEDURAL, None),
+    "governance_rule_conscience.user_prompt_with_image_template": BlockAnnotation(_C.PROCEDURAL, None),
+    "governance_record_conscience.user_prompt_template": BlockAnnotation(_C.PROCEDURAL, None),
+    "governance_record_conscience.user_prompt_with_image_template": BlockAnnotation(_C.PROCEDURAL, None),
+    "fidelity_conscience.user_prompt_template": BlockAnnotation(_C.PROCEDURAL, None),
+    "fidelity_conscience.user_prompt_with_image_template": BlockAnnotation(_C.PROCEDURAL, None),
 }
 
 

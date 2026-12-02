@@ -60,7 +60,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from ciris_engine.schemas.services.authority_core import DeferralRequest
 from ciris_engine.schemas.types import JSONDict
@@ -100,6 +100,29 @@ def _conscience_guidance_mode_for_batch() -> str:
 # signature-bearing reads it (the legacy HTTP wire that used to carry it
 # is retired per #857).
 TRACE_SCHEMA_VERSION = "3.0.0"
+
+# The trace format this emitter produces: schemas/trace_format_v3_3_0.json, generated from the egress schema.
+# Declared on the wire as deployment_profile.trace_format_version, and only where the local persist has vendored
+# that file (TRACE_FORMAT_MIN_PERSIST): an admitter refuses the WHOLE batch of a trace that declares a format it
+# has not vendored. On an older persist nothing is declared and `data` is admitted as an open map, as before.
+# 3.3.0 adds the conscience shards' members, which 3.2.0 (persist 62.0.2) refuses, so this emitter never declares
+# 3.2.0. TRACE_FORMAT_MIN_PERSIST is None until a persist vendoring 3.3.0 is released (planned 62.0.3, after Eric
+# approves the schema): until then nothing is declared.
+TRACE_FORMAT_VERSION = "3.3.0"
+TRACE_FORMAT_MIN_PERSIST: Optional[Tuple[int, int, int]] = None
+
+
+def _persist_vendors_trace_format() -> bool:
+    """True when this process's persist has vendored TRACE_FORMAT_VERSION. Unknown or unreadable: False."""
+    try:
+        import ciris_server  # type: ignore[import-not-found, import-untyped, unused-ignore]
+
+        raw = getattr(ciris_server, "persist_version", None)
+        raw = raw() if callable(raw) else raw
+        parts = tuple(int(p) for p in str(raw).split("+")[0].split("-")[0].split(".")[:3])
+    except Exception:  # noqa: BLE001 - not declaring is the safe answer
+        return False
+    return TRACE_FORMAT_MIN_PERSIST is not None and len(parts) == 3 and parts >= TRACE_FORMAT_MIN_PERSIST
 
 
 def _capture_deferrals_enabled() -> bool:
@@ -241,6 +264,7 @@ from ciris_adapters.ciris_accord_metrics.context_manifest import (
 )
 from ciris_adapters.ciris_accord_metrics.egress_schema import TraceLevel as EgressTraceLevel
 from ciris_adapters.ciris_accord_metrics.egress_schema import ViolationReporter, enforce_egress_schema
+from ciris_adapters.ciris_accord_metrics.egress_schema import scope_to_level
 from ciris_engine.logic.utils.round_timing import RoundPhase, record_round_phase
 from ciris_engine.logic.utils.substrate_caps import substrate_can_scrub
 
@@ -689,8 +713,20 @@ class AccordMetricsService:
             f"substrate=ciris-lens-core, level={self._trace_level.value})"
         )
 
+    #: The deployment_profile's own members (FSD §3.2); trace_format_version is added beside them when declared.
+    DEPLOYMENT_PROFILE_MEMBERS = (
+        "agent_role",
+        "agent_template",
+        "deployment_domain",
+        "deployment_type",
+        "deployment_region",
+        "deployment_trust_mode",
+    )
+    TRACE_FORMAT_VERSION = TRACE_FORMAT_VERSION
+
     def _build_deployment_profile(self) -> Dict[str, Any]:
-        """Return the 6-field deployment_profile block per FSD §3.2.
+        """Return the 6-field deployment_profile block per FSD §3.2, plus ``trace_format_version`` where the
+        local persist has vendored that format (see TRACE_FORMAT_VERSION).
 
         Operator-declared config values are used when present; otherwise the
         migration defaults from FSD §3.2 are emitted so 2.7.9 emission is
@@ -714,7 +750,7 @@ class AccordMetricsService:
         # of "not disclosed" per the spec, distinct from absence-of-field
         # which is malformed.
         deployment_region: Optional[str] = self._deployment_region or None
-        return {
+        profile: Dict[str, Any] = {
             "agent_role": agent_role,
             "agent_template": agent_template,
             "deployment_domain": self._deployment_domain or "general",
@@ -722,6 +758,20 @@ class AccordMetricsService:
             "deployment_region": deployment_region,
             "deployment_trust_mode": self._deployment_trust_mode or "sovereign",
         }
+        if _persist_vendors_trace_format() or self._harness_declares_trace_format():
+            profile["trace_format_version"] = TRACE_FORMAT_VERSION
+        return profile
+
+    def _harness_declares_trace_format(self) -> bool:
+        """A harness run (mock, qa or battery) asked to declare the format before the local persist vendors it.
+
+        For pairing tests of a new format against a store build that has not pinned it yet. It is read only on a
+        harness run: a production run never declares a format its admitter may refuse, whatever the environment
+        says.
+        """
+        if _get_metrics_env("DECLARE_TRACE_FORMAT").strip().lower() not in ("1", "true", "yes"):
+            return False
+        return self._run_kind_marker() is not None
 
     def _run_kind_marker(self) -> Optional[str]:
         """The run-kind marker, or None for a production run.
@@ -1790,7 +1840,10 @@ class AccordMetricsService:
         and reports each violation (WARNING once per event/field/kind/level,
         counted always, never the value). See egress_schema.py.
         """
-        result = enforce_egress_schema(event_type, EgressTraceLevel(self._trace_level.value), data)
+        level = EgressTraceLevel(self._trace_level.value)
+        # The schema says which level each member belongs to (3.3.0: free text is FULL only); withhold the rest here,
+        # so the filter below flags only what the schema does not know or what is malformed.
+        result = enforce_egress_schema(event_type, level, scope_to_level(event_type, level, data))
         if result.violations:
             self._schema_reporter.report(result.violations, self._adapter_instance_id)
         return dict(result.data)
@@ -1847,9 +1900,14 @@ class AccordMetricsService:
                 # '$.task_description' — that one is TEXT and stays FULL-tier
                 # by design; flagged upstream as a wrong-tier read.)
                 "thought_type": event.get("thought_type"),
+                # The boot-time identity check's result: a closed token, safe at GENERIC.
+                "identity_profile_status": event.get("identity_profile_status"),
             }
             # DETAILED: Add type identifiers
             if is_detailed:
+                # The boot this thought ran in, and the identity profile verified at that boot (identifiers).
+                data["runtime_instance_id"] = event.get("runtime_instance_id")
+                data["identity_profile_sha256"] = event.get("identity_profile_sha256")
                 data["thought_status"] = event.get("thought_status")
                 data["parent_thought_id"] = event.get("parent_thought_id")
                 data["channel_id"] = event.get("channel_id")
@@ -2008,6 +2066,12 @@ class AccordMetricsService:
             dsdma_data: Dict[str, Any] = {
                 "domain_alignment": dsdma.get("domain_alignment") if isinstance(dsdma, dict) else None,
             }
+            # 3.3.0: the flag COUNTS are numbers, so generic; the flags themselves are model text, FULL only.
+            # RATCHET crc-v2's informational_asymmetry axis and a cohort feature read only the counts.
+            csdma_flags = csdma.get("flags") if isinstance(csdma, dict) else None
+            dsdma_flags = dsdma.get("flags") if isinstance(dsdma, dict) else None
+            csdma_data["flag_count"] = len(csdma_flags) if isinstance(csdma_flags, list) else 0
+            dsdma_data["flag_count"] = len(dsdma_flags) if isinstance(dsdma_flags, list) else 0
             # PDMA: has_conflicts is True if conflicts field is non-empty and not "none"
             conflicts_val = pdma.get("conflicts") if isinstance(pdma, dict) else None
             has_conflicts = bool(
@@ -2200,6 +2264,8 @@ class AccordMetricsService:
             }
             # DETAILED: Add alternatives and timing
             if is_detailed:
+                # Stage digest of the action (logic/utils/action_digest.py): follows one action through the trace.
+                data["selected_action_sha256"] = event.get("selected_action_sha256")
                 data["alternatives_considered"] = event.get("alternatives_considered")
                 data["evaluation_time_ms"] = event.get("evaluation_time_ms")
             # FULL: Add reasoning text and parameters
@@ -2256,6 +2322,7 @@ class AccordMetricsService:
             }
             # DETAILED: Add reasoning text
             if is_detailed:
+                data["final_action_sha256"] = event.get("final_action_sha256")
                 data["original_reasoning"] = event.get("original_reasoning")
                 data["final_reasoning"] = event.get("final_reasoning")
             # FULL: Add the second-pass prompt
@@ -2265,12 +2332,7 @@ class AccordMetricsService:
             return data
 
         elif event_type == "CONSCIENCE_RESULT":
-            # CONSCIENCE: Ethical validation
-            # GENERIC: All boolean flags and numeric scores (core for CIRIS scoring)
-            # Extract entropy_level and coherence_level from epistemic_data - CRITICAL scoring metrics
-            epistemic_data_obj = event.get("epistemic_data", {})
-            if hasattr(epistemic_data_obj, "model_dump"):
-                epistemic_data_obj = epistemic_data_obj.model_dump()
+            # CONSCIENCE: the three shards' verdicts (shard_trace.py) and the guardrail flags
             data = {
                 # Overall result
                 "conscience_passed": event.get("conscience_passed"),
@@ -2288,44 +2350,21 @@ class AccordMetricsService:
                 "thought_depth_triggered": event.get("thought_depth_triggered"),
                 "thought_depth_current": event.get("thought_depth_current"),
                 "thought_depth_max": event.get("thought_depth_max"),
-                # Core epistemic metrics from epistemic_data (CRITICAL for CIRIS scoring)
-                "entropy_level": (
-                    epistemic_data_obj.get("entropy_level") if isinstance(epistemic_data_obj, dict) else None
-                ),
-                "coherence_level": (
-                    epistemic_data_obj.get("coherence_level") if isinstance(epistemic_data_obj, dict) else None
-                ),
-                # Entropy conscience (numeric)
-                "entropy_passed": event.get("entropy_passed"),
-                "entropy_score": event.get("entropy_score"),
-                "entropy_threshold": event.get("entropy_threshold"),
-                # Coherence conscience (numeric)
-                "coherence_passed": event.get("coherence_passed"),
-                "coherence_score": event.get("coherence_score"),
-                "coherence_threshold": event.get("coherence_threshold"),
-                # Optimization veto (boolean + numeric)
-                "optimization_veto_passed": event.get("optimization_veto_passed"),
-                "optimization_veto_entropy_ratio": event.get("optimization_veto_entropy_ratio"),
-                # Epistemic humility (boolean + numeric)
-                "epistemic_humility_passed": event.get("epistemic_humility_passed"),
-                "epistemic_humility_certainty": event.get("epistemic_humility_certainty"),
             }
+            # The three conscience shards (trace format 3.3.0): each member only at its level (shard_trace.py).
+            from ciris_adapters.ciris_accord_metrics.shard_trace import shard_members
+
+            data.update(shard_members(event, detailed=is_detailed, full=is_full))
             # DETAILED: Add identifiers, lists, and key reason fields
             if is_detailed:
+                data["judged_action_sha256"] = event.get("judged_action_sha256")
+                data["final_action_sha256"] = event.get("final_action_sha256")
                 data["final_action"] = event.get("final_action")
                 data["conscience_override_reason"] = event.get("conscience_override_reason")
-                data["entropy_reason"] = event.get("entropy_reason")
-                data["coherence_reason"] = event.get("coherence_reason")
-                data["optimization_veto_decision"] = event.get("optimization_veto_decision")
-                data["optimization_veto_affected_values"] = event.get("optimization_veto_affected_values")
-                data["epistemic_humility_uncertainties"] = event.get("epistemic_humility_uncertainties")
-                data["epistemic_humility_recommendation"] = event.get("epistemic_humility_recommendation")
             # FULL: Add all text fields and complete epistemic_data
             if is_full:
                 data["epistemic_data"] = _serialize(event.get("epistemic_data"))
                 data["updated_status_content"] = event.get("updated_status_content")
-                data["optimization_veto_justification"] = event.get("optimization_veto_justification")
-                data["epistemic_humility_justification"] = event.get("epistemic_humility_justification")
             return data
 
         elif event_type == "ACTION_RESULT":
@@ -2365,6 +2404,11 @@ class AccordMetricsService:
             }
             # DETAILED: Add follow-up, error details, and audit signature
             if is_detailed:
+                data["executed_action_sha256"] = event.get("executed_action_sha256")
+                # External effects (kind, the store's id, a digest of what was handed over) and which stage set
+                # each executed parameter: identifiers and names only, never values.
+                data["effect_refs"] = _serialize(event.get("effect_refs") or [])
+                data["parameter_sources"] = _serialize(event.get("parameter_sources") or {})
                 data["follow_up_thought_id"] = event.get("follow_up_thought_id")
                 data["audit_entry_id"] = event.get("audit_entry_id")
                 data["models_used"] = event.get("models_used", [])

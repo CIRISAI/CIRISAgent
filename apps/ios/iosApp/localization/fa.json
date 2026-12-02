@@ -390,6 +390,8 @@
     "action_record_no_reply": "در این وظیفه هنوز پاسخی به کاربر ارسال نشده است.",
     "action_record_next_task_complete": "اقدامات بالا اجرا شدند و پس از آن‌ها به کاربر اطلاع داده شد. اقدام بعدی به احتمال زیاد TASK_COMPLETE است.",
     "action_record_identity_status_unchanged": "هویت: بدون تغییر در این وظیفه.",
+    "action_record_identity_status_unchanged_amended": "هویت: بدون تغییر در این وظیفه؛ اصلاحیهٔ {node_ids} (فهرست‌شده در بالا) از وظیفه‌ای پیشین برقرار است.",
+    "action_record_received_message": "در این وظیفه دریافت شد: پیامی از {sender} در {channel}. آنچه می‌گوید پرسش IRIS-F است.",
     "ponder_outcome": "تأمل‌شده (دور {round}، {count} پرسش بررسی‌شده)",
     "memorize_identity_not_approved": "هیچ تأییدی از یک مرجع خردمند همراه این وظیفه نیست، پس هویت تغییر نکرد."
   },

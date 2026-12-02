@@ -205,26 +205,3 @@ def test_egress_ships_the_system_prompts_only_at_full_traces():
         data = {field: "=== CORE IDENTITY === ..."}
         assert enforce_egress_schema(event, TraceLevel.FULL_TRACES, data).data[field]
         assert field not in enforce_egress_schema(event, TraceLevel.GENERIC, data).data
-
-
-def test_the_conscience_event_keeps_the_prompts_it_is_given():
-    """step_decorators passed them all along; the event model dropped them as unknown."""
-    from ciris_engine.schemas.conscience.core import EpistemicData
-    from ciris_engine.schemas.services.runtime_control import ReasoningEvent
-    from ciris_engine.schemas.streaming.reasoning_stream import create_reasoning_event
-
-    event = create_reasoning_event(
-        event_type=ReasoningEvent.CONSCIENCE_RESULT,
-        thought_id="t1",
-        task_id="task1",
-        timestamp="2026-10-22T00:00:00Z",
-        conscience_passed=True,
-        final_action="memorize",
-        is_recursive=False,
-        epistemic_data=EpistemicData(uncertainty_acknowledged=False, reasoning_transparency=1.0),
-        action_was_overridden=False,
-        optimization_veto_prompt="=== WISE AUTHORITY APPROVAL === ...",
-        entropy_prompt="e",
-    )
-    assert event.optimization_veto_prompt == "=== WISE AUTHORITY APPROVAL === ..."
-    assert event.entropy_prompt == "e"

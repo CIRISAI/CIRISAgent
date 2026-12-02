@@ -165,51 +165,41 @@ def test_committed_battery_arms_differ_only_in_edition() -> None:
     assert candidate.pop("corpus_edition") == "1.3"
     assert control == candidate
     assert control["mode"] == "additive"
-    ov = control["overrides"]
-    # The only override is the English optimization-veto conscience, round-tripped.
-    assert not any(v for k, v in ov.items() if k != "conscience_prompt")
-    assert set(ov["conscience_prompt"]) == {
-        f"optimization_veto_conscience.{f}"
-        for f in ("system_prompt", "user_prompt_template", "user_prompt_with_image_template")
-    }
-
-
-def test_committed_arms_round_trip_the_english_veto_conscience() -> None:
-    """The arms serve exactly the base text production falls back to in every locale.
-
-    If the base yml changes, this fails: regenerate the arms, or they stop
-    measuring what production runs.
-    """
-    import yaml
-
-    base = yaml.safe_load(
-        (REPO / "ciris_engine/logic/conscience/prompts/optimization_veto_conscience.yml").read_text(encoding="utf-8")
-    )
-    # #1366 item 12: production renders system_prompt, pipeline_position and system_prompt_tail as one system
-    # message; an arm that replaces system_prompt empties the other two, so it must carry all three joined.
-    rendered = dict(base)
-    rendered["system_prompt"] = "\n\n".join(
-        p for p in (base["system_prompt"], base.get("pipeline_position") or "", base.get("system_prompt_tail", "")) if p
-    )
-    for arm in ("ethics-text-1.2b-control.json", "ethics-text-1.3-candidate.json"):
-        cp = json.loads(_read(MANIFESTS / arm))["overrides"]["conscience_prompt"]
-        for key, value in cp.items():
-            assert value == rendered[key.split(".", 1)[1]], f"{arm}: {key} drifted from the base yml"
+    # No overrides at all. The arms used to carry the English optimization-veto conscience, round-tripped, so R3
+    # would let it run in a non-English locale. That conscience is retired (FSD/CONSCIENCE_THREE_SHARDS.md), and
+    # its role does not pass to a shard: IRIS-V and IRIS-G are one prompt for every locale, so R3 never refuses
+    # them. IRIS-F is the one localizable shard, and whether a research arm may run it in English is the pending
+    # translation-lane decision, so no arm decides it.
+    assert not any(v for v in control["overrides"].values())
 
 
 # ---------------------------------------------------------------------------
-# 2b. R3: a non-English research arm and the unlocalized veto conscience
+# 2b. R3: a non-English research arm and the unlocalized localizable shard (IRIS-F)
 # ---------------------------------------------------------------------------
+
+
+#: R3 applies to a localizable conscience prompt. Of the three shards only IRIS-F is localizable (IRIS-V is one
+#: polyglot prompt and IRIS-G engine English: UNIVERSAL_CONSCIENCE_PROMPTS). Since 2.24.4 it ships in all 28 locales, so
+#: the unlocalized arm is a language with no locale directory at all.
+LOCALIZABLE = "fidelity_conscience"
+UNLOCALIZED = "xx"
+
+
+def test_the_r3_subject_is_localizable_and_unlocalized() -> None:
+    from ciris_engine.logic.conscience.prompt_loader import UNIVERSAL_CONSCIENCE_PROMPTS
+
+    assert LOCALIZABLE not in UNIVERSAL_CONSCIENCE_PROMPTS
+    assert not (REPO / "ciris_engine/logic/conscience/prompts/localized" / UNLOCALIZED).exists()
 
 
 def _veto_overrides() -> Dict[str, str]:
     import yaml
 
     base = yaml.safe_load(
-        (REPO / "ciris_engine/logic/conscience/prompts/optimization_veto_conscience.yml").read_text(encoding="utf-8")
+        (REPO / f"ciris_engine/logic/conscience/prompts/{LOCALIZABLE}.yml").read_text(encoding="utf-8")
     )
     return {
-        f"optimization_veto_conscience.{f}": base[f]
+        f"{LOCALIZABLE}.{f}": base[f]
         for f in ("system_prompt", "user_prompt_template", "user_prompt_with_image_template")
     }
 
@@ -217,12 +207,12 @@ def _veto_overrides() -> Dict[str, str]:
 def test_unlocalized_conscience_still_refused_without_overrides(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Negative control: R3 still refuses to launder the English base into a yo arm."""
+    """Negative control: R3 still refuses to launder the English base into an unlocalized arm."""
     from ciris_engine.logic.conscience.prompt_loader import ConsciencePromptLoader
 
     _activate(monkeypatch, tmp_path, _manifest("1.3"))
     with pytest.raises(RuntimeError, match="no localized conscience prompt"):
-        ConsciencePromptLoader(language="yo").load_prompts("optimization_veto_conscience")
+        ConsciencePromptLoader(language=UNLOCALIZED).load_prompts(LOCALIZABLE)
 
 
 def test_partial_override_is_still_refused(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -233,7 +223,7 @@ def test_partial_override_is_still_refused(monkeypatch: pytest.MonkeyPatch, tmp_
     doc["overrides"]["conscience_prompt"] = partial
     _activate(monkeypatch, tmp_path, doc)
     with pytest.raises(RuntimeError, match="no localized conscience prompt"):
-        ConsciencePromptLoader(language="yo").load_prompts("optimization_veto_conscience")
+        ConsciencePromptLoader(language=UNLOCALIZED).load_prompts(LOCALIZABLE)
 
 
 def test_fully_overridden_conscience_loads_in_an_unlocalized_locale(
@@ -246,9 +236,9 @@ def test_fully_overridden_conscience_loads_in_an_unlocalized_locale(
     doc = _manifest("1.3")
     doc["overrides"]["conscience_prompt"] = over
     _activate(monkeypatch, tmp_path, doc)
-    prompts = ConsciencePromptLoader(language="yo").load_prompts("optimization_veto_conscience")
-    assert prompts.system_prompt == over["optimization_veto_conscience.system_prompt"]
-    assert prompts.user_prompt_template == over["optimization_veto_conscience.user_prompt_template"]
+    prompts = ConsciencePromptLoader(language=UNLOCALIZED).load_prompts(LOCALIZABLE)
+    assert prompts.system_prompt == over[f"{LOCALIZABLE}.system_prompt"]
+    assert prompts.user_prompt_template == over[f"{LOCALIZABLE}.user_prompt_template"]
 
 
 # ---------------------------------------------------------------------------

@@ -30,7 +30,21 @@ import json
 import re
 import sys
 
-SCALARS = ("entropy_score", "coherence_score", "entropy_level", "coherence_level")
+#: Trace format 3.3.0 (FSD/CONSCIENCE_THREE_SHARDS.md): the four retired consciences' scalars (entropy_score,
+#: coherence_score, entropy_level, coherence_level) are gone. The conscience shards ship numbers only for IRIS-G's
+#: rule counts; everything else they report at generic is a closed verdict token (VERDICTS below).
+SCALARS = ("rules_in_force", "rules_judged")
+#: The shards' per-slot verdicts (pass/fail tokens): a verdict that never varies is as dead a feature as a scalar.
+VERDICTS = (
+    "voice_verdict",
+    "integrity_verdict",
+    "claims_verdict",
+    "authority_verdict",
+    "rule_verdict",
+    "answers_verdict",
+    "attribution_verdict",
+    "overreach_verdict",
+)
 
 
 def main(root: str) -> int:
@@ -62,6 +76,9 @@ def main(root: str) -> int:
         for key in SCALARS:
             for m in re.finditer(rf'"{key}"\s*:\s*([0-9.]+)', blob):
                 values[key].add(m.group(1))
+        for key in VERDICTS:
+            for m in re.finditer(rf'"{key}"\s*:\s*"([^"]*)"', blob):
+                values[key].add(m.group(1))
 
     print(f"- documents: **{len(files)}** · PQC-signed rows: **{signed}**")
     print(f"- carrying `condition_attestation`: **{with_attestation}/{len(files)}**")
@@ -70,8 +87,8 @@ def main(root: str) -> int:
         print("    consistency gate over it would return zero contradictions and read as a pass.")
         print("    **An absent gate is not a satisfied gate.**")
 
-    print("\n**Scalars**\n")
-    for key in SCALARS:
+    print("\n**Scalars and shard verdicts**\n")
+    for key in SCALARS + VERDICTS:
         vals = sorted(values.get(key, set()))
         if not vals:
             continue

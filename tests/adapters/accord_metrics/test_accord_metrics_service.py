@@ -683,14 +683,15 @@ class TestAccordMetricsServiceWBDEvents:
         assert "reason" not in fake.captured[0]["data"]
 
     @pytest.mark.asyncio
-    async def test_send_deferral_detailed_level_truncates_reason(self):
+    async def test_send_deferral_detailed_level_carries_no_reason(self):
+        """Trace format 3.3.0: free text (a deferral's reason included) ships at FULL only, never at DETAILED."""
         service = _make_service(TraceDetailLevel.DETAILED)
         fake = FakeLensClient()
         service._lens = fake
 
         await service.send_deferral(make_deferral_request(reason="x" * 3000))
 
-        assert fake.captured[0]["data"]["reason"] == "x" * 500
+        assert "reason" not in fake.captured[0]["data"]
 
     @pytest.mark.asyncio
     async def test_send_deferral_without_lens_still_returns_id(self):

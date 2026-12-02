@@ -78,7 +78,7 @@ def _passed(action: ActionSelectionDMAResult, *, overridden: bool = False) -> Co
         overridden=overridden,
         override_reason=None,
         epistemic_data=EpistemicData(
-            entropy_level=0.1, coherence_level=0.9, uncertainty_acknowledged=True, reasoning_transparency=1.0
+            uncertainty_acknowledged=True, reasoning_transparency=1.0
         ),
     )
 

@@ -15,6 +15,7 @@ without rewording anything:
 - :func:`policy_facts` establishes the predicates' facts from trusted state only (signed rows, auth context).
 """
 
+import hashlib
 import logging
 import re
 from contextvars import ContextVar
@@ -131,10 +132,18 @@ def _field(identity: Any, name: str) -> Any:
     return identity.get(name) if isinstance(identity, dict) else getattr(identity, name, None)
 
 
-def _amendment_authz(raw: Any, index: int) -> AuthzCarrier:
+def _amendment_authz(raw: Any, index: int, segment_text: str = "") -> AuthzCarrier:
     def get(name: str) -> Any:
         return _field(raw, name)
 
+    content = get("content")
+    content = content if isinstance(content, str) and content else None
+    approved = get("approved_sha256")
+    span: Optional[List[int]] = None
+    if content is not None and segment_text:
+        start = segment_text.find(content)
+        if start >= 0:
+            span = [start, start + len(content)]
     return AuthzCarrier(
         grant_kind=GrantKind.AMENDMENT,
         grant_id=str(get("node_id") or f"amendment-{index}"),
@@ -142,6 +151,9 @@ def _amendment_authz(raw: Any, index: int) -> AuthzCarrier:
         signature_verified=get("verified") is True,
         attestation_ids=[str(a) for a in (get("response_attestation_id"), get("amendment_attestation_id")) if a],
         granted_at=get("granted_at") or None,
+        approved_sha256=approved if isinstance(approved, str) and approved else None,
+        text_sha256=hashlib.sha256(content.encode("utf-8")).hexdigest() if content is not None else None,
+        text_span=span,
     )
 
 
@@ -173,7 +185,7 @@ def identity_segments(
                 kind=SegmentKind.AMENDMENT,
                 source=SegmentSource.SIGNED_ROW,
                 text=texts[0],
-                authz=_amendment_authz(raw, index),
+                authz=_amendment_authz(raw, index, texts[0]),
                 order_key=str(_field(raw, "granted_at") or ""),
             )
         )
@@ -221,22 +233,39 @@ def sender_authn(sender: VerifiedSender) -> AuthnCarrier:
     )
 
 
+def _role_withheld(authn: AuthnCarrier) -> AuthnCarrier:
+    from ciris_engine.logic.prompt_assembly.rendering import ROLE_WITHHELD
+
+    return authn.model_copy(update={"role": ROLE_WITHHELD})
+
+
+def _sender_trailer(language: Optional[str], withhold_role: bool) -> str:
+    """The block's closing lines; without the 'only the role does' line where the role is not shown."""
+    from ciris_engine.logic.formatters.verified_sender import verified_sender_trailer_lines
+
+    lines = verified_sender_trailer_lines(language)
+    return "\n".join(lines[-1:] if withhold_role else lines)
+
+
 def sender_block_segments(
-    sender: VerifiedSender, *, include_display_name: bool, prefix: str = "sender", language: Optional[str] = None
+    sender: VerifiedSender,
+    *,
+    include_display_name: bool,
+    prefix: str = "sender",
+    language: Optional[str] = None,
+    withhold_role: bool = False,
 ) -> Segments:
     """The VERIFIED SENDER block as ``sender_identity`` (from authn), ``display_name`` and its closing lines.
 
     The assembler renders the first two from their carriers (AssemblyCall.language must be set); the bytes are
     ``formatters.verified_sender.format_verified_sender_block``'s.
     """
-    from ciris_engine.logic.formatters.verified_sender import verified_sender_trailer_lines
-
     segments = [
         PromptSegment(
             segment_id=f"{prefix}:identity",
             kind=SegmentKind.SENDER_IDENTITY,
             source=SegmentSource.AUTH_CONTEXT if sender.role is not None else SegmentSource.ADAPTER_METADATA,
-            authn=sender_authn(sender),
+            authn=_role_withheld(sender_authn(sender)) if withhold_role else sender_authn(sender),
         )
     ]
     if include_display_name and sender.self_chosen_display_name:
@@ -248,19 +277,23 @@ def sender_block_segments(
                 text=sender.self_chosen_display_name,
             )
         )
-    segments.append(_instruction(f"{prefix}:trailer", "\n".join(verified_sender_trailer_lines(language))))
+    segments.append(_instruction(f"{prefix}:trailer", _sender_trailer(language, withhold_role)))
     return segments, items(segments, "\n")
 
 
 def authn_sender_block_segments(
-    authn: AuthnCarrier, source: SegmentSource, *, prefix: str = "sender", language: Optional[str] = None
+    authn: AuthnCarrier,
+    source: SegmentSource,
+    *,
+    prefix: str = "sender",
+    language: Optional[str] = None,
+    withhold_role: bool = False,
 ) -> Segments:
     """The VERIFIED SENDER block of an engine-built sender (``formatters.verified_sender.engine_sender_authn``): a
     ``sender_identity`` carrying ``authn`` and the block's closing lines. No display name."""
-    from ciris_engine.logic.formatters.verified_sender import verified_sender_trailer_lines
-
-    segments = [PromptSegment(segment_id=f"{prefix}:identity", kind=SegmentKind.SENDER_IDENTITY, source=source, authn=authn)]
-    segments.append(_instruction(f"{prefix}:trailer", "\n".join(verified_sender_trailer_lines(language))))
+    shown = _role_withheld(authn) if withhold_role else authn
+    segments = [PromptSegment(segment_id=f"{prefix}:identity", kind=SegmentKind.SENDER_IDENTITY, source=source, authn=shown)]
+    segments.append(_instruction(f"{prefix}:trailer", _sender_trailer(language, withhold_role)))
     return segments, items(segments, "\n")
 
 
@@ -305,7 +338,7 @@ def governance_segments(
                 provenance=RuleProvenance.AMENDMENT,
                 source=SegmentSource.SIGNED_ROW,
                 text=text,
-                authz=_amendment_authz(record, index),
+                authz=_amendment_authz(record, index, text),
             )
         )
     segments.append(_instruction(f"{prefix}:footer", footer))

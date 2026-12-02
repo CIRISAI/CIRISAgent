@@ -273,10 +273,25 @@ def test_golden_profile_vectors(case: Dict[str, Any]) -> None:
     assert profile_digest(hexes[0], hexes[1:]) == case["digest"][1]
 
 
+#: The faculty set the constitution's rc21 generator encodes ("a pass of all four"): the four retired shards. The
+#: agent's own set is now the three shards (``REQUIRED_REVIEW_FACULTIES``: voice, governance, fidelity), so these
+#: vectors test the encoder against the constitution's bytes, not the agent's live faculty vocabulary. Until the
+#: constitution regenerates digest_vectors.json for the three shards, the two disagree (reported, not hidden).
+GENERATOR_FACULTIES = ("coherence", "entropy", "epistemic_humility", "optimization_veto")
+
+
+def test_the_agents_faculties_are_not_the_vectors_faculties() -> None:
+    """Pins the known drift. When the constitution's vectors move to the three shards, the review vectors below fail
+    against ``GENERATOR_FACULTIES``: rebuild those records from ``REQUIRED_REVIEW_FACULTIES`` and delete this test."""
+    from ciris_engine.schemas.runtime.reviewed_action_admission import REQUIRED_REVIEW_FACULTIES
+
+    assert set(REQUIRED_REVIEW_FACULTIES) == {"voice", "governance", "fidelity"}
+    assert set(REQUIRED_REVIEW_FACULTIES) != set(GENERATOR_FACULTIES)
+
+
 def _review_records() -> List[Any]:
     """The review records the constitution's generator encodes (digest_vectors.py), rebuilt from the vectors."""
     from ciris_engine.schemas.runtime.reviewed_action_admission import (
-        REQUIRED_REVIEW_FACULTIES,
         ReviewDischarge,
         ReviewOutcome,
         ReviewRecord,
@@ -285,13 +300,13 @@ def _review_records() -> List[Any]:
     fp = f"-16:{VECTORS['call'][0]['digest'][1]}"
     objection = ReviewRecord(fingerprint=fp, thought="th-1", outcome=ReviewOutcome.OBJECTED, faculties=("optimization_veto",))
     plain = ReviewRecord(
-        fingerprint=fp, thought="th-1", outcome=ReviewOutcome.PASSED, faculties=tuple(sorted(REQUIRED_REVIEW_FACULTIES))
+        fingerprint=fp, thought="th-1", outcome=ReviewOutcome.PASSED, faculties=GENERATOR_FACULTIES
     )
     full = ReviewRecord(
         fingerprint=fp,
         thought="th-1",
         outcome=ReviewOutcome.PASSED,
-        faculties=tuple(sorted(REQUIRED_REVIEW_FACULTIES)),
+        faculties=GENERATOR_FACULTIES,
         discharges=(ReviewDischarge(objection=f"-16:{VECTORS['review'][0]['digest'][1]}", evidence="09" * 32),),
         considered=("-16:" + "04" * 32,),
         derived_from=("tool_output", "request"),

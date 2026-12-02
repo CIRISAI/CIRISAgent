@@ -456,8 +456,6 @@ class TestStepResultSchemas:
             selection_reasoning="Test reasoning",
             conscience_passed=True,
             epistemic_data=EpistemicData(
-                entropy_level=0.1,
-                coherence_level=0.9,
                 uncertainty_acknowledged=True,
                 reasoning_transparency=1.0,
             ),

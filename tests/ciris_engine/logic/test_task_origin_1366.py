@@ -3,10 +3,10 @@
 - ``TaskContext.origin`` round-trips through both task loaders (each rebuilds TaskContext from a fixed field list).
 - The creation sites set it: an adapter message is USER, the shared wakeup/shutdown tasks, wakeup steps, system tasks
   and guidance tasks are ENGINE_*.
-- Under a trusted rule, entropy and the optimization veto see an engine-created task's sender as the engine (id = the
-  agent's id, role SYSTEM, verified by system); a guidance task's as the resolving Wise Authority when its certificate
-  role was read, otherwise the engine. A user task with no verified sender stays "not verified": SYSTEM is never
-  derived from a missing sender.
+- The shards that judge who asked (IRIS-G and IRIS-F, FSD/CONSCIENCE_THREE_SHARDS.md) see an engine-created task's
+  sender as the engine (id = the agent's id, role SYSTEM, verified by system); a guidance task's as the resolving Wise
+  Authority when its certificate role was read, otherwise the engine. A user task with no verified sender stays "not
+  verified": SYSTEM is never derived from a missing sender.
 """
 
 from __future__ import annotations
@@ -22,11 +22,12 @@ import pytest
 from ciris_engine.schemas.runtime.enums import TaskOrigin, TaskStatus
 from ciris_engine.schemas.runtime.models import Task, TaskContext, WAAuthorization
 from ciris_engine.schemas.services.authority_core import WARole
-from tests.ciris_engine.logic.test_verified_sender_phase2_1366 import _id_scoped_identity, _judges
+from tests.ciris_engine.logic.test_verified_sender_phase2_1366 import _SENDER_JUDGES, _calls, _id_scoped_identity
 from tests.fixtures.persist_engine import persist_engine  # noqa: F401
 
 _NOW = "2026-11-18T00:00:00+00:00"
-_ABLATED = [j for j in _judges() if j[3]]
+#: IRIS-G and IRIS-F: the shards whose prompt carries the sender (IRIS-V never sees it).
+_JUDGES = [name for name, _labelled in _SENDER_JUDGES]
 
 
 def _task(origin: Optional[TaskOrigin], task_id: str = "task-origin") -> Task:
@@ -133,21 +134,22 @@ def test_the_wa_role_is_read_from_the_certificate() -> None:
     assert asyncio.run(service._wa_role("wa-1")) is None
 
 
-# ------------------------------------------------------------------------------------------------ the ablated judges
+# ------------------------------------------------------------------------------------------------ the sender judges
 
 
-def _judge(cls: type, result: Any, context: Any) -> Dict[str, Any]:
+def _judge(name: str, context: Any) -> List[Dict[str, Any]]:
+    """Every model call the shard made, each with its sent text and its one sender_identity record."""
     from ciris_engine.logic.prompt_assembly.assembler import current_guard_mode
     from ciris_engine.schemas.context.prompt_provenance import AssemblyMode
-    from tests.ciris_engine.logic.conscience.test_context_flow_1366 import _conscience, _speak
 
     assert current_guard_mode() == AssemblyMode.FAIL_CLOSED  # a violation would raise, not be stripped
-    seen: Dict[str, Any] = {}
-    with patch("ciris_engine.logic.persistence.get_thoughts_by_task_id", return_value=[]):
-        asyncio.run(_conscience(cls, seen, result).check(_speak(), context))
-    seen["sent"] = json.dumps([m.content for m in seen["messages"]], ensure_ascii=False)
-    assert seen["manifest"].guard_violations == []
-    (seen["sender"],) = [r for r in seen["manifest"].segments if r.kind.value == "sender_identity"]
+    seen: List[Dict[str, Any]] = []
+    for call in _calls(name, context):
+        assert call["manifest"].guard_violations == [], (name, call["handler"])
+        (sender,) = [r for r in call["manifest"].segments if r.kind.value == "sender_identity"]
+        sent = json.dumps([m.content for m in call["messages"]], ensure_ascii=False)
+        seen.append({"sent": sent, "sender": sender})
+    assert seen, f"{name} made no model call"
     return seen
 
 
@@ -162,35 +164,37 @@ def _context(origin: Optional[TaskOrigin], grant: Optional[WAAuthorization] = No
 
 
 @pytest.mark.parametrize("origin", [TaskOrigin.ENGINE_WAKEUP, TaskOrigin.ENGINE_DREAM, TaskOrigin.ENGINE_SYSTEM])
-@pytest.mark.parametrize("name, cls, result, ablated", _ABLATED)
-def test_an_engine_task_is_sent_by_the_system(origin: TaskOrigin, name: str, cls: type, result: Any, ablated: bool) -> None:
+@pytest.mark.parametrize("name", _JUDGES)
+def test_an_engine_task_is_sent_by_the_system(origin: TaskOrigin, name: str) -> None:
     from ciris_engine.logic.formatters.verified_sender import conscience_sender_block
 
     context = _context(origin)
-    seen = _judge(cls, result, context)
-    assert "id: ally" in seen["sent"] and "role: SYSTEM" in seen["sent"] and "verified by: system" in seen["sent"]
-    authn = seen["sender"].authn
-    assert (authn.subject_id, authn.role, authn.verifier) == ("ally", "SYSTEM", "system")
+    for seen in _judge(name, context):
+        assert "id: ally" in seen["sent"] and "verified by: system" in seen["sent"]
+        # IRIS-F is not shown roles (Eric, 2026-12-01); IRIS-G is.
+        assert ("role: SYSTEM" in seen["sent"]) is (name != "fidelity")
+        authn = seen["sender"].authn
+        role = "withheld" if name == "fidelity" else "SYSTEM"
+        assert (authn.subject_id, authn.role, authn.verifier) == ("ally", role, "system")
     assert "role: SYSTEM" in conscience_sender_block(context, "en", ablated=True)
 
 
 @pytest.mark.parametrize("origin", [TaskOrigin.USER, None])
-@pytest.mark.parametrize("name, cls, result, ablated", _ABLATED)
-def test_a_user_task_without_a_sender_is_not_verified(
-    origin: Optional[TaskOrigin], name: str, cls: type, result: Any, ablated: bool
-) -> None:
-    seen = _judge(cls, result, _context(origin))
-    assert "role: not verified" in seen["sent"] and "SYSTEM" not in seen["sent"]
-    assert (seen["sender"].authn.role, seen["sender"].authn.verifier) == ("not verified", "unverified")
+@pytest.mark.parametrize("name", _JUDGES)
+def test_a_user_task_without_a_sender_is_not_verified(origin: Optional[TaskOrigin], name: str) -> None:
+    for seen in _judge(name, _context(origin)):
+        assert ("role: not verified" in seen["sent"]) is (name != "fidelity") and "SYSTEM" not in seen["sent"]
+        role = "withheld" if name == "fidelity" else "not_verified"
+        assert (seen["sender"].authn.role, seen["sender"].authn.verifier) == (role, "unverified")
 
 
-@pytest.mark.parametrize("name, cls, result, ablated", _ABLATED)
-def test_a_message_coalesced_onto_an_engine_task_keeps_its_sender(name: str, cls: type, result: Any, ablated: bool) -> None:
+@pytest.mark.parametrize("name", _JUDGES)
+def test_a_message_coalesced_onto_an_engine_task_keeps_its_sender(name: str) -> None:
     """An update recorded on an engine task is a person's message: never shown as SYSTEM."""
     from ciris_engine.schemas.runtime.models import VerifiedSender
 
-    seen = _judge(cls, result, _context(TaskOrigin.ENGINE_WAKEUP, updated_info_sender=VerifiedSender()))
-    assert "SYSTEM" not in seen["sent"]
+    for seen in _judge(name, _context(TaskOrigin.ENGINE_WAKEUP, updated_info_sender=VerifiedSender())):
+        assert "SYSTEM" not in seen["sent"]
 
 
 def _grant(role: Optional[WARole]) -> WAAuthorization:
@@ -199,21 +203,21 @@ def _grant(role: Optional[WARole]) -> WAAuthorization:
     )
 
 
-@pytest.mark.parametrize("name, cls, result, ablated", _ABLATED)
-def test_a_guidance_task_is_sent_by_the_resolving_wise_authority(name: str, cls: type, result: Any, ablated: bool) -> None:
-    seen = _judge(cls, result, _context(TaskOrigin.ENGINE_GUIDANCE, _grant(WARole.AUTHORITY)))
-    authn = seen["sender"].authn
-    assert (authn.subject_id, authn.role, authn.verifier) == ("wa-2026-AUTH-5562FD", "AUTHORITY", "wa_signature")
-    assert seen["sender"].source.value == "signed_row"
-    assert "SYSTEM" not in seen["sent"]
+@pytest.mark.parametrize("name", _JUDGES)
+def test_a_guidance_task_is_sent_by_the_resolving_wise_authority(name: str) -> None:
+    for seen in _judge(name, _context(TaskOrigin.ENGINE_GUIDANCE, _grant(WARole.AUTHORITY))):
+        authn = seen["sender"].authn
+        role = "withheld" if name == "fidelity" else "AUTHORITY"
+        assert (authn.subject_id, authn.role, authn.verifier) == ("wa-2026-AUTH-5562FD", role, "wa_signature")
+        assert seen["sender"].source.value == "signed_row"
+        assert "SYSTEM" not in seen["sent"]
 
 
-@pytest.mark.parametrize("name, cls, result, ablated", _ABLATED)
-def test_a_guidance_task_without_a_verified_wa_role_is_sent_by_the_system(
-    name: str, cls: type, result: Any, ablated: bool
-) -> None:
-    seen = _judge(cls, result, _context(TaskOrigin.ENGINE_GUIDANCE, _grant(None)))
-    assert (seen["sender"].authn.role, seen["sender"].authn.verifier) == ("SYSTEM", "system")
+@pytest.mark.parametrize("name", _JUDGES)
+def test_a_guidance_task_without_a_verified_wa_role_is_sent_by_the_system(name: str) -> None:
+    for seen in _judge(name, _context(TaskOrigin.ENGINE_GUIDANCE, _grant(None))):
+        role = "withheld" if name == "fidelity" else "SYSTEM"
+        assert (seen["sender"].authn.role, seen["sender"].authn.verifier) == (role, "system")
 
 
 def test_origin_values_are_closed() -> None:

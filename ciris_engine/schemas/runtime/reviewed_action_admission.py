@@ -41,12 +41,11 @@ SHA256_ALG_ID = -16
 #: Text rendering of ``[-16, digest]`` used inside the agent: ``"-16:<hex>"``.
 FINGERPRINT_PREFIX = f"{SHA256_ALG_ID}:"
 
-#: The four faculties a draft must pass, all four, on that exact fingerprint.
-#: A faculty that did not run (circuit open, transport failure, benchmark mode
+#: The conscience shards a draft must pass, all of them, on that exact fingerprint (FSD/CONSCIENCE_THREE_SHARDS.md:
+#: IRIS-V voice, IRIS-G governance, IRIS-F fidelity; they replaced the four faculties on 2026-12-01).
+#: A shard that did not run (circuit open, transport failure, benchmark mode
 #: with none registered) is NOT a pass: fail closed.
-REQUIRED_REVIEW_FACULTIES: FrozenSet[str] = frozenset(
-    {"coherence", "entropy", "epistemic_humility", "optimization_veto"}
-)
+REQUIRED_REVIEW_FACULTIES: FrozenSet[str] = frozenset({"voice", "governance", "fidelity"})
 #: Back-compat name.
 REQUIRED_REVIEW_CONSCIENCES = REQUIRED_REVIEW_FACULTIES
 

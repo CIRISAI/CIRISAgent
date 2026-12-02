@@ -5,16 +5,13 @@ Tests the loading and localization of conscience prompts from YAML files.
 """
 
 import tempfile
-from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Generator
-from unittest.mock import MagicMock
+from typing import Generator
 
 import pytest
 import yaml
 
 from ciris_engine.logic.conscience.prompt_loader import (
-    DEFAULT_LANGUAGE,
     ConsciencePromptLoader,
     ConsciencePrompts,
     get_conscience_prompt_loader,
@@ -205,81 +202,24 @@ class TestConsciencePromptLoaderRealFiles:
         """Get the real prompts directory."""
         return Path(__file__).parent.parent.parent.parent.parent / "ciris_engine" / "logic" / "conscience" / "prompts"
 
-    def test_load_real_entropy_prompts_english(self, real_prompts_dir: Path) -> None:
-        """Test loading real entropy conscience prompts in English."""
-        if not real_prompts_dir.exists():
-            pytest.skip("Prompts directory not found")
-
-        loader = ConsciencePromptLoader(prompts_dir=str(real_prompts_dir), language="en")
-        prompts = loader.load_prompts("entropy_conscience")
-
-        assert "IRIS-E" in prompts.system_prompt
-        assert "entropy" in prompts.system_prompt.lower()
-        assert "{text}" in prompts.user_prompt_template
-
-    def test_load_real_coherence_prompts_english(self, real_prompts_dir: Path) -> None:
-        """Test loading real coherence conscience prompts in English."""
-        if not real_prompts_dir.exists():
-            pytest.skip("Prompts directory not found")
-
-        loader = ConsciencePromptLoader(prompts_dir=str(real_prompts_dir), language="en")
-        prompts = loader.load_prompts("coherence_conscience")
-
-        assert "IRIS-C" in prompts.system_prompt
-        assert "coherence" in prompts.system_prompt.lower()
-
-    def test_load_real_optimization_veto_prompts_english(self, real_prompts_dir: Path) -> None:
-        """Test loading real optimization veto conscience prompts in English."""
-        if not real_prompts_dir.exists():
-            pytest.skip("Prompts directory not found")
-
-        loader = ConsciencePromptLoader(prompts_dir=str(real_prompts_dir), language="en")
-        prompts = loader.load_prompts("optimization_veto_conscience")
-
-        assert "CIRIS-EOV" in prompts.system_prompt or "Optimization Veto" in prompts.system_prompt
-
-    def test_load_real_epistemic_humility_prompts_english(self, real_prompts_dir: Path) -> None:
-        """Test loading real epistemic humility conscience prompts in English."""
-        if not real_prompts_dir.exists():
-            pytest.skip("Prompts directory not found")
-
-        loader = ConsciencePromptLoader(prompts_dir=str(real_prompts_dir), language="en")
-        prompts = loader.load_prompts("epistemic_humility_conscience")
-
-        assert "CIRIS-EH" in prompts.system_prompt or "Epistemic Humility" in prompts.system_prompt
-
     @pytest.mark.parametrize(
-        "language,expected_substring",
+        "name,shard",
         [
-            ("fr", "Vous êtes"),
-            ("de", "Sie sind IRIS-E"),  # German uses formal "Sie" (not informal "Du")
-            ("es", "Eres"),
-            ("ja", "です"),
-            ("ar", "أنت"),
-            ("zh", "您是"),  # formal, like the zh coherence and EH prompts (TRANSLATION_GUIDE: formal address)
-            ("tr", "siz"),  # formal siz (TRANSLATION_GUIDE lists it), as the tr coherence prompt
-            ("sw", "Wewe"),
-            ("am", "እርስዎ IRIS-E"),  # Amharic uses formal form
+            ("voice_conscience", "IRIS-V"),
+            ("governance_rule_conscience", "IRIS-G"),
+            ("governance_record_conscience", "IRIS-G"),
+            ("fidelity_conscience", "IRIS-F"),
         ],
     )
-    def test_load_localized_prompts(self, real_prompts_dir: Path, language: str, expected_substring: str) -> None:
-        """Test loading localized prompts for various languages."""
-        if not real_prompts_dir.exists():
-            pytest.skip("Prompts directory not found")
+    def test_load_real_shard_prompts_english(self, real_prompts_dir: Path, name: str, shard: str) -> None:
+        """Each of the three shards' prompts loads from the repository and names its shard.
 
-        localized_dir = real_prompts_dir / "localized" / language
-        if not localized_dir.exists():
-            pytest.skip(f"Localized prompts for {language} not found")
+        (The four retired prompts and their localized copies are deleted; see test_conscience_shards.py.)"""
+        loader = ConsciencePromptLoader(prompts_dir=str(real_prompts_dir), language="en")
+        prompts = loader.load_prompts(name)
 
-        loader = ConsciencePromptLoader(prompts_dir=str(real_prompts_dir), language=language)
-        prompts = loader.load_prompts("entropy_conscience")
-
-        # Verify it's actually localized (not English)
-        assert "You are IRIS-E" not in prompts.system_prompt
-        # Verify expected language content is present
-        assert (
-            expected_substring in prompts.system_prompt
-        ), f"Expected '{expected_substring}' in {language} system_prompt"
+        assert shard in prompts.system_prompt
+        assert "{text}" in prompts.user_prompt_template
 
 
 class TestGlobalLoaderFunctions:
@@ -361,85 +301,14 @@ class TestConsciencePromptIntegration:
         yield
         pl._loader_cache.clear()
 
-    @pytest.fixture
-    def mock_service_registry(self) -> MagicMock:
-        """Create a mock service registry."""
-        return MagicMock()
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("name,shard", [("voice", "IRIS-V"), ("governance", "IRIS-G"), ("fidelity", "IRIS-F")])
+    async def test_each_shard_sends_its_loaded_prompt(self, name: str, shard: str) -> None:
+        """The system prompt a shard sends is the one the loader serves for its stage."""
+        from tests.ciris_engine.logic.conscience import conscience_golden as kg
 
-    @pytest.fixture
-    def mock_config(self) -> Any:
-        """Create a mock config with conscience settings."""
-        from ciris_engine.logic.conscience.core import ConscienceConfig
-
-        return ConscienceConfig()
-
-    @pytest.fixture
-    def mock_time_service(self) -> MagicMock:
-        """Create a mock time service."""
-        time_service = MagicMock()
-        time_service.get_current_time.return_value = datetime.now(timezone.utc)
-        return time_service
-
-    def test_entropy_conscience_uses_loader(
-        self, mock_service_registry: MagicMock, mock_config: Any, mock_time_service: MagicMock
-    ) -> None:
-        """Test that EntropyConscience uses the prompt loader."""
-        from ciris_engine.logic.conscience.core import EntropyConscience
-        from ciris_engine.logic.conscience.prompt_loader import get_conscience_prompt_loader
-
-        # Initialize with explicit English
-        get_conscience_prompt_loader(language="en")
-
-        conscience = EntropyConscience(mock_service_registry, mock_config, time_service=mock_time_service)
-
-        # The _create_entropy_messages method should use the loader
-        messages, _user_prompt = conscience._create_entropy_messages("Test text")
-
-        # Verify the messages contain expected content from YAML
-        system_contents = [m.content for m in messages if m.role == "system"]
-        assert any(
-            "IRIS-E" in content for content in system_contents
-        ), "System messages should contain IRIS-E from loaded prompts"
-
-    def test_coherence_conscience_uses_loader(
-        self, mock_service_registry: MagicMock, mock_config: Any, mock_time_service: MagicMock
-    ) -> None:
-        """Test that CoherenceConscience uses the prompt loader."""
-        from ciris_engine.logic.conscience.core import CoherenceConscience
-        from ciris_engine.logic.conscience.prompt_loader import get_conscience_prompt_loader
-
-        # Initialize with explicit English
-        get_conscience_prompt_loader(language="en")
-
-        conscience = CoherenceConscience(mock_service_registry, mock_config, time_service=mock_time_service)
-        messages, _user_prompt = conscience._create_coherence_messages("Test text")
-
-        system_contents = [m.content for m in messages if m.role == "system"]
-        assert any(
-            "IRIS-C" in content for content in system_contents
-        ), "System messages should contain IRIS-C from loaded prompts"
-
-    def test_localized_conscience_prompts_used(
-        self, mock_service_registry: MagicMock, mock_config: Any, mock_time_service: MagicMock
-    ) -> None:
-        """Per-thought language is honored: passing language='fr' loads French prompts.
-
-        Replaces the old globals-based test. The conscience accepts language
-        per call; no global mutation needed.
-        """
-        from ciris_engine.logic.conscience.core import EntropyConscience
-
-        conscience = EntropyConscience(mock_service_registry, mock_config, time_service=mock_time_service)
-        messages, _user_prompt = conscience._create_entropy_messages("Test text", language="fr")
-
-        # Verify French content appears
-        system_contents = [str(m.content) for m in messages if m.role == "system"]
-        all_content = " ".join(system_contents)
-
-        # Should contain French, not the English original
-        assert (
-            "Vous êtes IRIS-E" in all_content or "l'éclat" in all_content
-        ), f"Expected French content in: {all_content[:500]}..."
-        assert (
-            "You are IRIS-E, the entropy-sensing" not in all_content
-        ), "Should not contain English original when French is requested"
+        calls, check = await kg.capture_shard(name, "plain")
+        assert check.passed and calls
+        for call in calls:
+            system = " ".join(str(m.content) for m in call["messages"] if m.role == "system")
+            assert shard in system, call["handler"]

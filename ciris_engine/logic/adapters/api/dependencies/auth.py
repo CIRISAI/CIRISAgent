@@ -11,7 +11,7 @@ Supports:
 import logging
 import re
 from datetime import datetime, timezone
-from typing import Any, Callable, Dict, List, Optional, Set
+from typing import Any, Callable, Dict, List, NoReturn, Optional, Set
 
 from fastapi import Depends, Header, HTTPException, Request, status
 
@@ -304,6 +304,38 @@ def _identity_unavailable_detail() -> str:
     return "Identity verification unavailable"
 
 
+_VERDICT_CODE_RE = re.compile(r"[a-z][a-z_]{0,63}")
+
+
+def _reject_session_token(token: str, *, verdict: str) -> NoReturn:
+    """The substrate judged this session token invalid: log its shape, answer 401."""
+    # Log the token's SHAPE, never a slice of it.
+    #
+    # This used to log `token.split(":")[1]`, reasoning that a wa_id is not a
+    # secret. The wa_id is not — but that expression does not extract a wa_id,
+    # it extracts whatever the caller put between the first two colons. Anyone
+    # may send `sess:<anything>:x` unauthenticated and have it written verbatim
+    # into our warning log, and on a malformed token that slice can land on
+    # credential material instead (py/clear-text-logging-sensitive-data). A
+    # REJECTED token is precisely the input least entitled to that trust.
+    #
+    # `well_formed` is a bool from a fullmatch against the token grammar and
+    # `segments` an int, so neither can carry caller bytes — and together they
+    # still separate the diagnoses that matter: junk arriving at the endpoint
+    # (well_formed=False) from real tokens being refused (well_formed=True).
+    # When the subject itself is needed, the node has it: it made the judgement.
+    well_formed = bool(_SESSION_TOKEN_RE.fullmatch(token))
+    logger.warning(
+        "auth: substrate JUDGED this session token invalid "
+        "(verdict=%s, well_formed=%s, segments=%d). This is a verdict, not an outage — "
+        "the substrate looked and said no; it logs the subject.",
+        verdict,
+        well_formed,
+        token.count(":") + 1,
+    )
+    raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid session token")
+
+
 def resolve_substrate_session(token: str) -> Dict[str, Any]:
     """Ask the substrate who this `sess:` token is. Shared by BOTH auth surfaces.
 
@@ -330,6 +362,14 @@ def resolve_substrate_session(token: str) -> Dict[str, Any]:
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Identity verification unavailable",
         ) from None
+    except PermissionError as exc:
+        # 0.6 states a refusal as PermissionError with a flat token in front
+        # (`bearer_not_a_session`, `bearer_unknown_or_expired`): the substrate LOOKED
+        # and said no — a logged-out or refreshed token (CIRISServer#431). Only that
+        # token is logged, and only if it is a bare snake_case code. RuntimeError
+        # stays an outage below.
+        code = str(exc).split(":", 1)[0].strip()
+        _reject_session_token(token, verdict=code if _VERDICT_CODE_RE.fullmatch(code) else "refused")
     except Exception as exc:  # noqa: BLE001 — an outage is NOT a rejection
         logger.exception(
             "auth: substrate COULD NOT judge this token (%s). Answering 503, not 401 — "
@@ -342,30 +382,8 @@ def resolve_substrate_session(token: str) -> Dict[str, Any]:
         ) from None
 
     if resolved is None:
-        # Log the token's SHAPE, never a slice of it.
-        #
-        # This used to log `token.split(":")[1]`, reasoning that a wa_id is not a
-        # secret. The wa_id is not — but that expression does not extract a wa_id,
-        # it extracts whatever the caller put between the first two colons. Anyone
-        # may send `sess:<anything>:x` unauthenticated and have it written verbatim
-        # into our warning log, and on a malformed token that slice can land on
-        # credential material instead (py/clear-text-logging-sensitive-data). A
-        # REJECTED token is precisely the input least entitled to that trust.
-        #
-        # `well_formed` is a bool from a fullmatch against the token grammar and
-        # `segments` an int, so neither can carry caller bytes — and together they
-        # still separate the diagnoses that matter: junk arriving at the endpoint
-        # (well_formed=False) from real tokens being refused (well_formed=True).
-        # When the subject itself is needed, the node has it: it made the judgement.
-        well_formed = bool(_SESSION_TOKEN_RE.fullmatch(token))
-        logger.warning(
-            "auth: substrate JUDGED this session token invalid "
-            "(well_formed=%s, segments=%d). This is a verdict, not an outage — "
-            "the substrate looked and said no; it logs the subject.",
-            well_formed,
-            token.count(":") + 1,
-        )
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid session token")
+        # The 0.5 binding's verdict: None. 0.6 raises PermissionError (above).
+        _reject_session_token(token, verdict="none")
     return dict(resolved)
 
 
@@ -383,8 +401,11 @@ def _handle_substrate_session_auth(
 
     THE CONTRACT, which must not be softened:
 
-        None      -> the substrate JUDGED the token and it is invalid  -> 401
-        exception -> the substrate COULD NOT judge it                  -> 503
+        None / PermissionError -> the substrate JUDGED the token invalid -> 401
+        any other exception    -> the substrate COULD NOT judge it       -> 503
+
+    (0.5 answered a refusal with None; 0.6 raises PermissionError with a flat
+    token. Both are verdicts. RuntimeError is still an unreadable store.)
 
     `except Exception: return None` would turn a store outage into a silent
     fleet-wide lockout whose logs read exactly like everyone presenting bad

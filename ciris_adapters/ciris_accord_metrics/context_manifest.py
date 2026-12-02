@@ -25,6 +25,11 @@ Levels:
 
 If the pseudonym key cannot be read or created, the subject id is withheld
 (``subject_id_form: "withheld"``), never sent raw at ``detailed``.
+
+An ablation stub's ``quote_share`` reads ``<10%`` / ``10-50%`` / ``>50%`` in the
+prompt (and the reasoning stream), which the egress TOKEN pattern refuses. The
+trace carries token-safe names for the same buckets (``QUOTE_SHARE_ON_WIRE``):
+``0``, ``lt10``, ``10to50``, ``gt50``.
 """
 
 from __future__ import annotations
@@ -46,6 +51,9 @@ CONTEXT_MANIFEST_FIELD = "context_manifest"
 SUBJECT_ID_FORM_RAW = "raw"
 SUBJECT_ID_FORM_HMAC = "hmac_sha256_16"
 SUBJECT_ID_FORM_WITHHELD = "withheld"
+
+#: A stub's quote_share bucket as the prompt states it -> as the signed trace carries it (token-safe).
+QUOTE_SHARE_ON_WIRE: Dict[str, str] = {"0": "0", "<10%": "lt10", "10-50%": "10to50", ">50%": "gt50"}
 
 #: The per-agent pseudonym key, in the agent's data dir (shared by every
 #: occurrence of one agent, like its federation identity).
@@ -123,6 +131,13 @@ def _as_dict(manifest: Any) -> Optional[Dict[str, Any]]:
     return None
 
 
+def _quote_share_on_wire(data: Dict[str, Any]) -> None:
+    for segment in data.get("segments") or []:
+        stub = segment.get("stub") if isinstance(segment, dict) else None
+        if isinstance(stub, dict) and stub.get("quote_share") in QUOTE_SHARE_ON_WIRE:
+            stub["quote_share"] = QUOTE_SHARE_ON_WIRE[stub["quote_share"]]
+
+
 def trace_context_manifest(
     manifest: Any, *, detailed: bool, full: bool, pseudonymizer: SubjectPseudonymizer
 ) -> Optional[Dict[str, Any]]:
@@ -136,6 +151,7 @@ def trace_context_manifest(
     data = _as_dict(manifest)
     if data is None:
         return None
+    _quote_share_on_wire(data)
     if full:
         data["subject_id_form"] = SUBJECT_ID_FORM_RAW
         return data
@@ -156,6 +172,7 @@ def trace_context_manifest(
 
 __all__ = [
     "CONTEXT_MANIFEST_FIELD",
+    "QUOTE_SHARE_ON_WIRE",
     "SUBJECT_ID_FORM_HMAC",
     "SUBJECT_ID_FORM_RAW",
     "SUBJECT_ID_FORM_WITHHELD",

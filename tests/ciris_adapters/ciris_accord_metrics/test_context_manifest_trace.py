@@ -472,3 +472,32 @@ def test_the_shipped_3_1_0_schema_is_frozen_at_its_pinned_bytes() -> None:
     shipped = SCHEMA_PATH.with_name("trace_format_v3_1_0.json").read_bytes()
     assert hashlib.sha256(shipped).hexdigest() == "bc2dd9ac2626f1f4c7e977e1f783baf228e966b71fe972dc1d3f207b8d4fe1c3"
     assert json.loads(shipped)["properties"]["trace_schema_version"]["const"] == "3.1.0"
+
+
+@pytest.mark.parametrize(
+    "in_prompt, on_wire",
+    [("0", "0"), ("<10%", "lt10"), ("10-50%", "10to50"), (">50%", "gt50")],
+)
+@pytest.mark.parametrize("level, full", [(TraceLevel.DETAILED, False), (TraceLevel.FULL_TRACES, True)])
+def test_every_quote_share_bucket_survives_into_the_signed_trace(
+    pseudonymizer: SubjectPseudonymizer, in_prompt: str, on_wire: str, level: TraceLevel, full: bool
+) -> None:
+    """The stub's quote_share is "<10%" etc. in the prompt, which the egress TOKEN pattern refuses: before the fix
+    every share but "0" was dropped from signed traces with a dropped_wrong_type mark. The trace carries token-safe
+    names for the same buckets, and the published 3.1.1 schema accepts them."""
+    data = real_manifest().model_dump(mode="json")
+    data["segments"][-1]["stub"] = {
+        "kind": "request",
+        "trust": "untrusted",
+        "draft_relation": "quotes" if in_prompt != "0" else "none",
+        "quote_share": in_prompt,
+    }
+    cm = trace_context_manifest(data, detailed=True, full=full, pseudonymizer=pseudonymizer)
+    result = enforce_egress_schema("LLM_CALL", level, {"context_manifest": cm})
+    assert result.violations == []
+    assert result.data["context_manifest"]["segments"][-1]["stub"]["quote_share"] == on_wire
+    jsonschema = pytest.importorskip("jsonschema")
+    schema = _published()
+    jsonschema.validate(
+        result.data["context_manifest"], {**schema["definitions"]["ContextManifest"], "definitions": schema["definitions"]}
+    )

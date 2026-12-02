@@ -41,13 +41,15 @@ class RuntimeControlServiceProtocol(ServiceProtocol, Protocol):
     # ========== Processor Control ==========
 
     @abstractmethod
-    async def pause_processing(self) -> ProcessorControlResponse:
-        """Pause the processor."""
+    async def pause_processing(
+        self, reason: Optional[str] = None, actor: Optional[str] = None
+    ) -> ProcessorControlResponse:
+        """Pause the processor (the owner's pause: recorded, survives a restart, lifted only by a resume)."""
         ...
 
     @abstractmethod
-    async def resume_processing(self) -> ProcessorControlResponse:
-        """Resume the processor."""
+    async def resume_processing(self, actor: Optional[str] = None) -> ProcessorControlResponse:
+        """Resume the processor and release the owner's pause (refused under an accord halt)."""
         ...
 
     @abstractmethod

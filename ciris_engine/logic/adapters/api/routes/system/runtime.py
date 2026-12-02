@@ -265,11 +265,11 @@ async def control_runtime(
 
         # Execute action
         if action == "pause":
-            success = await execute_pause_action(runtime_control, body.reason)
+            success = await execute_pause_action(runtime_control, body.reason, auth.user_id)
             current_step, current_step_schema, pipeline_state = extract_pipeline_state_info(request)
             result = create_pause_response(success, current_step, current_step_schema, pipeline_state)
         elif action == "resume":
-            result = await execute_resume_action(runtime_control)
+            result = await execute_resume_action(runtime_control, auth.user_id)
         elif action == "state":
             result = await execute_state_action(runtime_control)
             return SuccessResponse(data=result)

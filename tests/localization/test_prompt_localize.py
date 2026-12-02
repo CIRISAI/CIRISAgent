@@ -537,6 +537,26 @@ def test_a_resplit_pair_with_a_broken_tail_writes_neither(two_roots: list, tmp_p
     assert path.read_text(encoding="utf-8") == before
 
 
+def test_a_withheld_half_holds_back_its_partner_on_a_retranslation(
+    two_roots: list, tmp_path: Path, resplit: None
+) -> None:
+    """Run 46840801364: a rejected header is withheld, and the stage mirrors the
+    locale's OLD header for it. That old value is not this run's translation, so
+    the new tail must not land beside it (8 locales shipped a mixed pair)."""
+    path = two_roots[1] / "localized" / "es" / "coh_conscience.yml"
+    old_head, old_tail = "Eres IRIS-C. Puntúa.", 'Responde con JSON: {"coherence": <0.0-1.0>}\n'
+    text = PL.set_field(path.read_text(encoding="utf-8"), "system_prompt", old_head)
+    path.write_text(PL.set_field(text, "system_prompt_tail", old_tail), encoding="utf-8")
+    before = path.read_text(encoding="utf-8")
+    new_tail = 'Responde solo con JSON: {"coherence": <0.0-1.0>}\n'
+    written, rejected = PL.write_back(
+        _conscience_stage(tmp_path, {"system_prompt": old_head, "system_prompt_tail": new_tail}), ["es"], two_roots
+    )
+    assert not any(k.startswith("es:coh_conscience.system_prompt") for k in written)
+    assert "written together or not at all" in rejected["es:coh_conscience.system_prompt_tail"][0]
+    assert path.read_text(encoding="utf-8") == before
+
+
 def test_a_resplit_pair_already_done_in_a_locale_is_not_redone(two_roots: list, tmp_path: Path, resplit: None) -> None:
     path = two_roots[1] / "localized" / "es" / "coh_conscience.yml"
     text = PL.set_field(path.read_text(encoding="utf-8"), "system_prompt", "Eres IRIS-C. Puntúa.")

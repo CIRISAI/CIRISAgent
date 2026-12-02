@@ -508,7 +508,15 @@ def write_back(
                     # Header and tail land together or not at all.
                     tail_field = header + SPLIT_PENDING_SUFFIX
                     pair = {f: (staged.get(template) or {}).get(f) for f in (header, tail_field)}
-                    missing_pair = [f for f, v in pair.items() if not isinstance(v, str) or not v.strip()]
+                    # A half that equals what the locale already holds was not
+                    # translated in this run: the stage mirrors a withheld
+                    # (rejected) key's old value. Landing its partner beside it
+                    # mixes two English versions in one prompt (run 46840801364).
+                    missing_pair = [
+                        f
+                        for f, v in pair.items()
+                        if not isinstance(v, str) or not v.strip() or (f != field and v == current.get(f))
+                    ]
                     if missing_pair:
                         rejected[f"{lang}:{template}.{field}"] = [
                             f"re-split {template}.{header}: {', '.join(missing_pair)} was not translated in this run; "

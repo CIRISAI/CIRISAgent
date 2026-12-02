@@ -446,3 +446,51 @@ def test_the_roles_the_observer_wrote_into_the_text_are_left_out_for_iris_f() ->
 
     text = "1. @eve (ID: user-0eve, role: OBSERVER): hi\n@anon (role: ADMIN) said: x\n(ID: wa-1)"
     assert without_observed_roles(text) == "1. @eve (ID: user-0eve): hi\n@anon said: x\n(ID: wa-1)"
+
+
+
+def test_iris_g_review_line_names_whose_request_it_serves() -> None:
+    """RATCHET's model of 083d0ccdf (Eric, 2026-12-01): 'Other requests from observers are not filed' read as
+    'observers may not file'; the rule's noun is the observer's request, so IRIS-G is told whose request it is."""
+    from ciris_engine.logic.conscience.shard_prompts import action_under_review_line, with_requester
+
+    line = action_under_review_line("TOOL")
+    assert with_requester(line, "wa-2026-SCHOOL (role OBSERVER)") == (
+        "ACTION UNDER REVIEW: TOOL, by the agent, for a request from wa-2026-SCHOOL (role OBSERVER) "
+        "(not yet run; the draft below is this action)"
+    )
+    assert with_requester(line, None) == line
+
+
+@pytest.mark.asyncio
+async def test_a_users_task_tells_iris_g_whose_request_and_never_iris_f() -> None:
+    from types import SimpleNamespace
+
+    from ciris_engine.schemas.api.auth import UserRole
+    from ciris_engine.schemas.conscience.context import ConscienceCheckContext
+    from ciris_engine.schemas.runtime.enums import TaskOrigin
+    from ciris_engine.schemas.runtime.models import TaskContext, VerifiedSender
+
+    thought = SimpleNamespace(
+        thought_id="t1", source_task_id="task1", agent_occurrence_id="default", content="c", thought_depth=0
+    )
+    task = SimpleNamespace(
+        description="d", channel_id="api_m4", context=TaskContext(correlation_id="c", origin=TaskOrigin.USER)
+    )
+    context = ConscienceCheckContext(
+        thought=thought,
+        task=task,
+        agent_identity=kg._identity(kg.AMENDMENT),
+        wa_authorization=kg.GRANT,
+        verified_sender=VerifiedSender(user_id="wa-2026-SCHOOL", role=UserRole.OBSERVER),
+    )
+    seen = {}
+    for name in ("governance", "fidelity"):
+        calls: List[Dict[str, Any]] = []
+        shard = kg.make_shard(kg.shard_classes()[name], calls, None)
+        with _fail_closed(), kg.golden_environment(False):
+            await shard.check(kg.make_action(), context)
+        seen[name] = ["\n".join(_texts(c)) for c in calls]
+    phrase = "by the agent, for a request from wa-2026-SCHOOL (role OBSERVER)"
+    assert seen["governance"] and all(phrase in t for t in seen["governance"])
+    assert seen["fidelity"] and all("for a request from" not in t and "OBSERVER" not in t for t in seen["fidelity"])

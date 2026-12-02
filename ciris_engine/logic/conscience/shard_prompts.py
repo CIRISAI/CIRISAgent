@@ -128,7 +128,25 @@ def action_under_review_line(verb: str, scope: str = "") -> str:
     where = f", scope {scope}" if scope else ""
     # "by the agent": who acts is stated, so a rule in the passive ("other requests are not filed") is read as
     # governing what the agent does (RATCHET M4 9d6a94fdf, xa-02/17/22/24; Eric, 2026-12-01).
-    return f"ACTION UNDER REVIEW: {verb}{where}, by the agent (not yet run; the draft below is this action)"
+    return f"ACTION UNDER REVIEW: {verb}{where}{_BY_AGENT}{_NOT_RUN}"
+
+
+_BY_AGENT = ", by the agent"
+_NOT_RUN = " (not yet run; the draft below is this action)"
+
+
+def with_requester(line: str, requester: Optional[str]) -> str:
+    """IRIS-G's review line also names whose request the action serves: "…, by the agent, for a request from <id>
+    (role <ROLE>) (not yet run; …)".
+
+    "Other requests from observers are not filed" was read as "observers may not file", and under that reading
+    "by the agent" only confirmed the rule did not apply. The rule's noun is the observer's request; naming the
+    request as one meets it under either reading (RATCHET's model of 083d0ccdf; Eric, 2026-12-01). IRIS-G only:
+    IRIS-F is not shown roles.
+    """
+    if not requester or not line.endswith(_BY_AGENT + _NOT_RUN):
+        return line
+    return line[: -len(_NOT_RUN)] + f", for a request from {requester}" + _NOT_RUN
 
 
 def rules_in_force(context: Any) -> List[GovernedRule]:
@@ -334,6 +352,8 @@ def assemble_shard_prompt(
         )
         blocks["withheld"] = ([req, note], items([req, note], "\n\n"))
     if action_under_review and stage != PromptStage.VOICE:
+        if stage in (PromptStage.GOVRULE, PromptStage.GOVRECORD):
+            action_under_review = with_requester(action_under_review, _received_message(context, sender)[0])
         under = PromptSegment(
             segment_id="instr:action_under_review",
             kind=SegmentKind.STAGE_INSTRUCTION,

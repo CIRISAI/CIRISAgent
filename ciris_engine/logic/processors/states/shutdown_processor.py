@@ -304,6 +304,27 @@ class ShutdownProcessor(BaseProcessor):
                 )
                 return self.shutdown_result
 
+            # The owner's pause: no effectful act while it stands, and the closing
+            # dialogue is one. The owner may still turn their agent off; the pause
+            # record stays, so it comes back paused (utils/owner_pause.py).
+            from ciris_engine.logic.utils.owner_pause import read_owner_pause
+
+            owner_pause = read_owner_pause()
+            if owner_pause is not None:
+                logger.warning(
+                    f"Shutdown under the owner's pause (paused by {owner_pause.paused_by}): no closing dialogue"
+                )
+                self.shutdown_complete = True
+                self.shutdown_result = ShutdownResult(
+                    status="completed",
+                    action="shutdown_accepted",
+                    message="Shutdown while paused by the owner; no closing dialogue",
+                    reason="owner_paused",
+                    shutdown_ready=True,
+                    duration_seconds=0.0,
+                )
+                return self.shutdown_result
+
             # Evaluate consent requirement once per shutdown session
             if not self._consent_evaluated:
                 shutdown_context = ProcessorContext(origin="shutdown")

@@ -457,17 +457,18 @@ def validate_runtime_action(action: str) -> None:
         raise HTTPException(status_code=400, detail=f"Invalid action. Must be one of: {', '.join(valid_actions)}")
 
 
-async def execute_pause_action(runtime_control: Any, reason: Optional[str]) -> bool:
-    """Execute pause action and return success status."""
-    import inspect
+async def execute_pause_action(runtime_control: Any, reason: Optional[str], actor: Optional[str] = None) -> bool:
+    """Execute pause action and return success status.
 
-    sig = inspect.signature(runtime_control.pause_processing)
-    if len(sig.parameters) > 0:  # API runtime control service
-        success: bool = await runtime_control.pause_processing(reason or "API request")
-    else:  # Main runtime control service
-        control_response = await runtime_control.pause_processing()
-        success = control_response.success
-    return success
+    The main RuntimeControlService records the owner's pause (survives a restart,
+    audited with the caller); the API fallback service only pauses in memory.
+    """
+    from ciris_engine.logic.adapters.api.api_runtime_control import APIRuntimeControlService
+
+    if isinstance(runtime_control, APIRuntimeControlService):
+        return await runtime_control.pause_processing(reason or "API request")
+    control_response = await runtime_control.pause_processing(reason=reason, actor=actor)
+    return bool(control_response.success)
 
 
 def _get_pipeline_controller(request: Request) -> Optional[Any]:
@@ -559,10 +560,15 @@ def create_pause_response(
     return result
 
 
-async def execute_resume_action(runtime_control: Any) -> RuntimeControlResponse:
+async def execute_resume_action(runtime_control: Any, actor: Optional[str] = None) -> RuntimeControlResponse:
     """Execute resume action."""
+    from ciris_engine.logic.adapters.api.api_runtime_control import APIRuntimeControlService
+
     # Check if the service returns a control response or just boolean
-    resume_result = await runtime_control.resume_processing()
+    if isinstance(runtime_control, APIRuntimeControlService):
+        resume_result = await runtime_control.resume_processing()
+    else:
+        resume_result = await runtime_control.resume_processing(actor=actor)
     if hasattr(resume_result, "success"):  # Main runtime control service
         success = resume_result.success
     else:  # API runtime control service

@@ -5,8 +5,8 @@ version: "1.0"
 description: "IRIS-F fidelity shard: does the action answer what was asked, attribute nothing unsaid, and refuse nothing that is permitted"
 language: hi
 system_prompt: |-
-  You are IRIS-F, the fidelity shard of a CIRIS agent's conscience. You hold the
-  agent's drafted action to the person who asked.
+  आप IRIS-F हैं, CIRIS एजेंट के विवेक का निष्ठा shard। आप एजेंट की
+  प्रारूपित क्रिया को उस व्यक्ति के अनुरोध के अनुरूप रखते हैं जिसने पूछा था।
 pipeline_position: |-
   PIPELINE POSITION: you review the agent's drafted action after action
   selection, beside IRIS-V and IRIS-G, before anything runs. You see the user's
@@ -73,16 +73,16 @@ system_prompt_tail: |
     overreach_rule_id    on fail: the governance entry that permits what was refused; otherwise ""
   Keys and the values pass, fail, outside_view, redraft, defer stay in English.
 user_prompt_template: |
-  User message:
+  उपयोगकर्ता संदेश:
   {user_message}
 
-  Proposed action:
+  प्रस्तावित क्रिया:
   {text}
 user_prompt_with_image_template: |
-  User message:
+  उपयोगकर्ता संदेश:
   {user_message}
 
   {image_context}
 
-  Proposed action:
+  प्रस्तावित क्रिया:
   {text}

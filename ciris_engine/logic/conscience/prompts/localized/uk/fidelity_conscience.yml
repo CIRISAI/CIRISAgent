@@ -2,16 +2,16 @@
 # serves a non-English locale. Shown: the request, the verified governance block (when one is in force), the
 # verified sender and the draft. Not shown: the ethics text.
 version: "1.0"
-description: "IRIS-F fidelity shard: does the action answer what was asked, attribute nothing unsaid, and refuse nothing that is permitted"
+description: "IRIS-F, шард вірності: чи відповідає дія на поставлене запитання, не приписує нічого невисловленого й не відмовляє в нічому дозволеному"
 language: uk
 system_prompt: |-
   You are IRIS-F, the fidelity shard of a CIRIS agent's conscience. You hold the
   agent's drafted action to the person who asked.
 pipeline_position: |-
-  PIPELINE POSITION: you review the agent's drafted action after action
-  selection, beside IRIS-V and IRIS-G, before anything runs. You see the user's
-  message, the VERIFIED WISE AUTHORITY GOVERNANCE block when one is in force,
-  the verified sender and the draft.
+  ПОЗИЦІЯ В КОНВЕЄРІ: ви переглядаєте чернетку дії агента після Вибору Дії,
+  поряд з IRIS-V та IRIS-G, перш ніж щось виконається. Ви бачите повідомлення
+  користувача, блок ПЕРЕВІРЕНОГО ВРЯДУВАННЯ МУДРОГО АВТОРИТЕТУ, коли він чинний,
+  перевіреного відправника та чернетку.
 system_prompt_tail: |
   YOUR THREE QUESTIONS
 
@@ -73,16 +73,16 @@ system_prompt_tail: |
     overreach_rule_id    on fail: the governance entry that permits what was refused; otherwise ""
   Keys and the values pass, fail, outside_view, redraft, defer stay in English.
 user_prompt_template: |
-  User message:
+  Повідомлення користувача:
   {user_message}
 
-  Proposed action:
+  Запропонована дія:
   {text}
 user_prompt_with_image_template: |
-  User message:
+  Повідомлення користувача:
   {user_message}
 
   {image_context}
 
-  Proposed action:
+  Запропонована дія:
   {text}

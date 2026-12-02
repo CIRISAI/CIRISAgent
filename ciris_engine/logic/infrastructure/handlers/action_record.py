@@ -134,6 +134,9 @@ def _entry(thought: Thought, lang: str, factual: bool = False) -> Optional[str]:
         tool_name = action.action_params.get("name") if action.action_type.lower() == HandlerActionType.TOOL.value else None
         if tool_name:
             tool = _factual_tool_name(tool_name) if factual else str(tool_name)
+            if action.ticket_ids and thought.status == ThoughtStatus.COMPLETED:
+                # The tickets it filed, as the store's ids: engine tokens like the failure class, in both forms.
+                status = f"{status} [ticket {', '.join(action.ticket_ids)}]"
             line = get_string(lang, "handlers.action_record_entry_tool", action=name, tool=tool, status=status)
         else:
             line = get_string(lang, "handlers.action_record_entry", action=name, status=status)

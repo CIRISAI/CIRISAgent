@@ -84,6 +84,14 @@ def record_effect(thought_id: str, ref: EffectRef) -> None:
         entry.effects.append(ref)
 
 
+def ticket_ids(thought_id: str) -> List[str]:
+    """Ids of tickets recorded for this thought so far, without removing the entry (``take`` still reads it)."""
+    entry = _entries.get(thought_id)
+    if entry is None:
+        return []
+    return [e.id for e in entry.effects if e.kind == EffectKind.TICKET]
+
+
 def record_stage_parameters(thought_id: str, stage: Stage, parameters: Mapping[str, JSONValue]) -> None:
     """The parameters a stage produced. A retry records again; the last record of each stage counts."""
     _entry(thought_id).stages[stage] = flatten_parameters(parameters)

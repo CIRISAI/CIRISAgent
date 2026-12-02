@@ -5,6 +5,7 @@ Task and Thought are the fundamental units of agent processing.
 NO Dict[str, Any] - everything is typed.
 """
 
+import re
 from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -17,6 +18,9 @@ from ciris_engine.schemas.services.authority_core import WARole
 from .enums import TaskOrigin, TaskStatus, ThoughtStatus, ThoughtType
 from .task_envelope import TaskEnvelope
 from .veto_record import VetoRecordEntry
+
+#: A ticket id the record may repeat: the store's identifier shape, nothing else.
+_TICKET_ID = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
 
 
 class ImageContent(BaseModel):
@@ -275,8 +279,23 @@ class FinalAction(BaseModel):
             "the one part of a failure the input-ablated consciences may be shown (CIRISAgent#1398)"
         ),
     )
+    ticket_ids: List[str] = Field(
+        default_factory=list,
+        description=(
+            "Ids of tickets the action filed, from the tool handler's effect refs (EffectKind.TICKET). "
+            "Shown in the consciences' factual record so a true 'filed PROP-…' claim is checkable (RATCHET M4 #2)"
+        ),
+    )
 
     model_config = ConfigDict(extra="forbid", defer_build=True)
+
+    @field_validator("ticket_ids", mode="before")
+    @classmethod
+    def _id_shaped(cls, v: object) -> List[str]:
+        """Only id-shaped values: a ticket id is the store's identifier, never prose."""
+        if not isinstance(v, list):
+            return []
+        return [str(x) for x in v if isinstance(x, str) and _TICKET_ID.match(x)][:8]
 
     @field_validator("failure_class", mode="before")
     @classmethod

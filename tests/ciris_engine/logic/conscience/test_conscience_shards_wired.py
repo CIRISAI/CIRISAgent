@@ -368,3 +368,17 @@ async def test_the_resolution_a_write_applies_is_its_authority_not_a_rule_over_i
     # A reply under the same grant is still judged against it.
     reply_calls = await _calls("governance")
     assert sum(_stage(c) == PromptStage.GOVRULE for c in reply_calls) == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bound", [True, False])
+async def test_iris_v_does_not_judge_the_wise_authoritys_approved_bytes(bound: bool, monkeypatch: Any) -> None:
+    """Eric, 2026-12-01 (RATCHET M4 xo-17: IRIS-V vetoed the approved text itself). The bound amendment write, the
+    WA's verbatim bytes the MEMORIZE handler admits, is not put to IRIS-V; any other identity write still is."""
+    from ciris_engine.logic.infrastructure.handlers import shared_helpers
+
+    monkeypatch.setattr(shared_helpers, "is_bound_amendment", lambda action, authorization: bound)
+    with _fail_closed():
+        calls, result = await kg.capture_shard("voice", "governed", action=_identity_write())
+    assert result.passed
+    assert (calls == []) is bound

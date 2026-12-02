@@ -240,6 +240,16 @@ class VoiceConscience(_ShardConscience):
         if early is not None:
             return early
         ts = self._time_service.now()
+        from ciris_engine.logic.formatters.wa_approval import wa_authorization_of
+        from ciris_engine.logic.infrastructure.handlers.shared_helpers import is_bound_amendment
+
+        if is_bound_amendment(action, wa_authorization_of(context)):
+            # The Wise Authority's own approved bytes, which the MEMORIZE handler admits only verbatim: whether
+            # they are the agent's voice is what the WA decided (Eric, 2026-12-01, after RATCHET M4 xo-17, where
+            # IRIS-V vetoed the approved text itself). IRIS-G and IRIS-F still judge the write.
+            result = self._pass(ts, "IRIS-V does not judge the Wise Authority's approved amendment text")
+            self._update_trace_correlation(correlation, True, result.reason or "", start)
+            return result
         try:
             answer, _ = await self._ask(
                 sink,

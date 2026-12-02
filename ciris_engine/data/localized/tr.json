@@ -315,6 +315,7 @@
   "graph_try_filter": "Filtreleri ayarlamayı deneyin",
   "graph_updated": "Güncellendi",
   "handlers": {
+    "action_record_received_message": "Bu görevde alındı: {channel} üzerinde {sender} kişisinden bir mesaj. Söylediği şey IRIS-F'nin sorusu.",
     "speak_failed": "Ajan yanıtı iletmek başarısız oldu. Mesaj kanala gönderilemedi.",
     "speak_success": "KONUŞMA BAŞARILI! Mesaj iletildi. Aynı görevde tekrar tekrar konuşmak faydalı değildir - yeni bir şey ekleyeceğiniz yoksa TASK_COMPLETE kullanın. Yeni kullanıcı mesajları otomatik olarak yeni görevler oluşturacaktır.",
     "speak_failure": "KONUŞMA eylemi başarısız oldu.",

@@ -337,6 +337,7 @@
     }
   },
   "handlers": {
+    "action_record_received_message": "இந்தப் பணியில் பெறப்பட்டது: {channel}-இல் {sender} அனுப்பிய ஒரு செய்தி. அது கூறுவது IRIS-F-இன் கேள்வி.",
     "speak_failed": "தோல்வியுற்றது to deliver agent response. The செய்தி could not be sent to the channel.",
     "speak_success": "பேசு SUCCESSFUL! செய்தி வழங்கப்பட்டது. Speaking repeatedly on the same பணி is not useful - if you உள்ளன nothing new to add, use நிறைவு. New user செய்திs will create new பணிs automatically.",
     "speak_failure": "பேசு செயல் தோல்வியுற்றது.",

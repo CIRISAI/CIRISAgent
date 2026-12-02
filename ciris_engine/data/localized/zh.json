@@ -384,6 +384,8 @@
     "action_record_no_reply": "此任务中尚未向用户发送任何回复。",
     "action_record_next_task_complete": "上方动作已执行，并在这些动作完成后告知了用户。下一个动作最可能是任务完成。",
     "action_record_identity_status_unchanged": "身份：此任务中未变更。",
+    "action_record_identity_status_unchanged_amended": "身份：此任务中未变更；修订 {node_ids}（见上方列表）自此前任务起已生效。",
+    "action_record_received_message": "此任务中收到：来自 {sender}（在 {channel} 上）的一条消息。其内容为 IRIS-F 的问题。",
     "ponder_outcome": "已沉思（第 {round} 轮，考虑了 {count} 个问题）",
     "memorize_identity_not_approved": "此任务未附带智慧权威批准，因此身份未被变更。"
   },

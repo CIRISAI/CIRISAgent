@@ -13,6 +13,7 @@ from ciris_adapters.ciris_accord_metrics.context_manifest import (
     SUBJECT_ID_FORM_HMAC,
     SUBJECT_ID_FORM_RAW,
     SUBJECT_ID_FORM_WITHHELD,
+    SUBJECT_KEY_FILENAME,
     SubjectPseudonymizer,
     trace_context_manifest,
 )
@@ -501,3 +502,54 @@ def test_every_quote_share_bucket_survives_into_the_signed_trace(
     jsonschema.validate(
         result.data["context_manifest"], {**schema["definitions"]["ContextManifest"], "definitions": schema["definitions"]}
     )
+
+
+def test_concurrent_creators_all_get_one_complete_key(tmp_path: Path) -> None:
+    """RATCHET's v2.24.2 traces withheld every sender id: three services read the key at boot while the first was
+    still writing it (ValueError, latched for the run). Every creator must see the same complete key."""
+    import threading as _threading
+
+    path = tmp_path / SUBJECT_KEY_FILENAME
+    barrier = _threading.Barrier(12)
+    keys: List[Any] = []
+
+    def create() -> None:
+        p = SubjectPseudonymizer(key_path=path)
+        barrier.wait()
+        keys.append(p.key())
+
+    threads = [_threading.Thread(target=create) for _ in range(12)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len(keys) == 12 and all(k is not None and len(k) == 32 for k in keys)
+    assert len(set(keys)) == 1 and path.read_bytes() == keys[0]
+
+
+def test_a_reader_never_fails_on_a_key_still_being_written(tmp_path: Path) -> None:
+    """The old creator made the file, then wrote it: a reader in between found it empty and withheld for the run."""
+    import threading as _threading
+    import time as _time
+
+    path = tmp_path / SUBJECT_KEY_FILENAME
+    path.write_bytes(b"")
+    written = os.urandom(32)
+
+    def finish_write() -> None:
+        _time.sleep(0.05)
+        path.write_bytes(written)
+
+    writer = _threading.Thread(target=finish_write)
+    writer.start()
+    key = SubjectPseudonymizer(key_path=path).key()
+    writer.join()
+    assert key == written
+
+
+def test_an_abandoned_empty_key_file_is_replaced(tmp_path: Path) -> None:
+    path = tmp_path / SUBJECT_KEY_FILENAME
+    path.write_bytes(b"")
+    p = SubjectPseudonymizer(key_path=path)
+    assert p.pseudonym("user-1") is not None
+    assert len(path.read_bytes()) == 32

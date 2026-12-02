@@ -385,6 +385,7 @@
     "action_record_no_reply": "Bu görevde kullanıcıya henüz bir yanıt gönderilmedi.",
     "action_record_next_task_complete": "Yukarıdaki eylemler çalıştırıldı ve kullanıcıya bunlardan sonra bilgi verildi. Bir sonraki eylem büyük olasılıkla TASK_COMPLETE olacaktır.",
     "action_record_identity_status_unchanged": "Kimlik: bu görevde değişmedi.",
+    "action_record_identity_status_unchanged_amended": "Kimlik: bu görevde değişmedi; {node_ids} değişikliği (yukarıda listelenmiştir) önceki bir görevden bu yana yürürlüktedir.",
     "ponder_outcome": "düşünüldü (tur {round}, {count} soru değerlendirildi)",
     "memorize_identity_not_approved": "Bu göreve eşlik eden bir Bilge Otorite onayı yok, bu nedenle kimlik değiştirilmedi."
   },

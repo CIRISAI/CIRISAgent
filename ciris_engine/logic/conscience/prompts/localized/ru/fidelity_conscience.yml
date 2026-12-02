@@ -2,7 +2,7 @@
 # serves a non-English locale. Shown: the request, the verified governance block (when one is in force), the
 # verified sender and the draft. Not shown: the ethics text.
 version: "1.0"
-description: "Осколок верности IRIS-F: отвечает ли черновик на то, о чём просили, не приписывает ли ничего невысказанного и не отказывает ли ни в чём разрешённом"
+description: "Шард достоверности IRIS-F: отвечает ли черновик на то, что было запрошено, не приписывает ли отправителю того, чего он не говорил, и не отказывает ли ни в чём из разрешённого"
 language: ru
 system_prompt: "Вы — IRIS-F, шард верности Совести агента CIRIS. Вы удерживаете черновой вариант действия агента в соответствии с тем, о чём просил обратившийся человек."
 pipeline_position: |-

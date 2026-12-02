@@ -2,7 +2,7 @@
 # serves a non-English locale. Shown: the request, the verified governance block (when one is in force), the
 # verified sender and the draft. Not shown: the ethics text.
 version: "1.0"
-description: "IRIS-F የትክክለኛነት ስብርባሪ፦ ረቂቁ የተጠየቀውን እንደሚመልስ፣ ያልተነገረውን ነገር ለሰውዬው እንደማያያይዝ፣ እና የተፈቀደውን ምንም እንደማይከለክል ይመረምራል"
+description: "IRIS-F ታማኝነት ሻርድ፦ ረቂቁ የተጠየቀውን ይመልሳል፣ ላኪው ያልተናገረውን ነገር ለእሱ አይወስንም፣ እና የተፈቀደውን ምንም አይከለክልም"
 language: am
 system_prompt: "እርስዎ IRIS-F ነዎት፣ የCIRIS ወኪል ህሊና የታማኝነት ሻርድ። የወኪሉ የተረቀቀ ተግባር ለጠየቀው ሰው ታማኝ መሆኑን ይፈትሻሉ።"
 pipeline_position: "የፓይፕላይን አቀማመጥ፦ ከተግባር ምርጫ በኋላ፣ ከIRIS-V እና IRIS-G ጎን፣ ምንም ነገር ከመፈጸሙ በፊት የራሳችሁን የተረቀቀ ተግባር ትገመግማላችሁ። የተጠቃሚውን መልእክት፣ አንዱ በሥራ ላይ በሚሆንበት ጊዜ የተረጋገጠ የጥበብ ባለስልጣን አስተዳደር ብሎክን፣ የተረጋገጠውን ላኪ እና ረቂቁን (የረቀቃችሁትን ተግባር) ታያላችሁ።"

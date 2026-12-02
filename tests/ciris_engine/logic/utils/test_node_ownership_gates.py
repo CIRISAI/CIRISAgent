@@ -117,45 +117,44 @@ def fold_on(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(node_ownership, "_inflight", None)
 
 
-def _substrate(monkeypatch: pytest.MonkeyPatch, key_id: Optional[str], owner_of: Any) -> None:
-    from ciris_engine.logic.persistence.models import graph
+def _substrate(monkeypatch: pytest.MonkeyPatch, key_id: Optional[str], node_owner: Any) -> None:
+    """The node names its key and answers its owner (`ciris_server.node_owner()`)."""
+    import ciris_server  # type: ignore[import-not-found, import-untyped, unused-ignore]
+
     from ciris_engine.logic.runtime import edge_runtime
 
     monkeypatch.setattr(edge_runtime, "get_node_key_id", lambda: key_id)
-    engine = None if owner_of is None else SimpleNamespace(owner_of_json=owner_of)
-    monkeypatch.setattr(graph, "get_persist_engine", lambda: engine)
+    monkeypatch.setattr(ciris_server, "node_owner", node_owner, raising=False)
 
 
 @pytest.mark.asyncio
 async def test_an_owner_binding_reads_owned(fold_on: None, home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    asked: List[str] = []
-    _substrate(monkeypatch, "ciris-node-abc", lambda k: asked.append(k) or json.dumps("owner-eric"))
+    _substrate(monkeypatch, "ciris-node-abc", lambda: "owner-eric")
     state = await node_ownership.node_owned(fresh=True)
     assert state.reading == NodeOwnershipReading.OWNED and not state.unclaimed
-    assert state.owner_key_id == "owner-eric"
-    assert asked == ["ciris-node-abc"], "ownership is asked of the node's own key"
+    assert state.owner_key_id == "owner-eric" and state.node_key_id == "ciris-node-abc"
 
 
 @pytest.mark.parametrize(
-    "key_id, owner_of, reading",
+    "key_id, node_owner, reading",
     [
-        ("ciris-node-abc", lambda k: "null", NodeOwnershipReading.UNOWNED),
-        (None, lambda k: json.dumps("owner-eric"), NodeOwnershipReading.NO_NODE_KEY),
-        ("ciris-node-abc", None, NodeOwnershipReading.NO_ENGINE),
+        ("ciris-node-abc", lambda: None, NodeOwnershipReading.UNOWNED),
+        ("ciris-node-abc", lambda: "", NodeOwnershipReading.UNOWNED),
+        (None, lambda: "owner-eric", NodeOwnershipReading.NO_NODE_KEY),
     ],
 )
 @pytest.mark.asyncio
 async def test_anything_but_an_owner_is_unclaimed(
-    fold_on: None, home: Path, monkeypatch: pytest.MonkeyPatch, key_id: Any, owner_of: Any, reading: Any
+    fold_on: None, home: Path, monkeypatch: pytest.MonkeyPatch, key_id: Any, node_owner: Any, reading: Any
 ) -> None:
-    _substrate(monkeypatch, key_id, owner_of)
+    _substrate(monkeypatch, key_id, node_owner)
     state = await node_ownership.node_owned(fresh=True)
     assert state.reading == reading and state.unclaimed
 
 
 @pytest.mark.asyncio
 async def test_a_read_error_is_unclaimed(fold_on: None, home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    def ambiguous(key_id: str) -> str:
+    def ambiguous() -> str:
         raise RuntimeError("federation_ambiguous_node_owner")
 
     _substrate(monkeypatch, "ciris-node-abc", ambiguous)
@@ -167,9 +166,9 @@ async def test_a_read_error_is_unclaimed(fold_on: None, home: Path, monkeypatch:
 async def test_a_slow_read_is_bounded_and_unclaimed_and_does_not_block_the_loop(
     fold_on: None, home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def slow(key_id: str) -> str:
+    def slow() -> str:
         time.sleep(0.5)
-        return json.dumps("owner-eric")
+        return "owner-eric"
 
     _substrate(monkeypatch, "ciris-node-abc", slow)
     monkeypatch.setattr(node_ownership, "NODE_OWNERSHIP_READ_TIMEOUT_SECONDS", 0.05)

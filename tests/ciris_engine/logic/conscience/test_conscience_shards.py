@@ -101,9 +101,11 @@ def test_voice_prompt_carries_eov_and_drops_its_scalar():
 
 def test_the_prompt_directory_is_exactly_the_shards():
     """The four retired prompts (entropy, coherence, optimization veto, epistemic humility) and their localized
-    copies are deleted, not kept beside the shards: nothing can fall back to them."""
+    copies are deleted, not kept beside the shards: nothing can fall back to them. The only localized copies are
+    IRIS-F's (the i18n lane, 2026-12-02)."""
     assert {p.stem for p in SHARDS.glob("*.yml")} == set(PAIRS)
-    assert not (SHARDS / "shards").exists() and not (SHARDS / "localized").exists()
+    assert not (SHARDS / "shards").exists()
+    assert {p.name for p in (SHARDS / "localized").glob("*/*.yml")} == {"fidelity_conscience.yml"}
 
 
 # --- verdicts --------------------------------------------------------------------------------------------------

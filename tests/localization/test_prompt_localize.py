@@ -294,8 +294,8 @@ def test_conscience_fields_are_staged_and_settings_and_tails_are_not(tmp_path: P
         assert {"system_prompt", "pipeline_position", "user_prompt_template"} <= set(en[t]), t
         assert not {"version", "language", "system_prompt_tail"} & set(en[t]), t
     es = json.loads((tmp_path / "es.json").read_text(encoding="utf-8"))
-    for t in CONSCIENCES:
-        assert not es.get(t), t  # no es copy yet: every field is offered to the lane
+    # IRIS-F's es copy is translated (2026-12-02): its fields are staged as done, not offered again.
+    assert {"system_prompt", "pipeline_position", "user_prompt_template"} <= set(es["fidelity_conscience"])
 
 
 def test_a_field_a_locale_lacks_is_offered_to_the_lane(tmp_path: Path) -> None:

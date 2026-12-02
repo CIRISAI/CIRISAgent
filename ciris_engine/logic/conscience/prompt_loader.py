@@ -68,6 +68,20 @@ class ConsciencePrompts(BaseModel):
 UNIVERSAL_CONSCIENCE_PROMPTS = frozenset({"voice_conscience", "governance_rule_conscience", "governance_record_conscience"})
 _WARNED_FALLBACKS: set = set()
 
+#: The fields that carry a conscience's questions. A locale copy that still holds the English text of one of them is
+#: the i18n lane's seed or a half-landed pair (header translated, questions not): served, it would mix languages
+#: inside one prompt. Such a copy counts as no copy: the whole English prompt is served, with the gap warning.
+_QUESTION_FIELDS = ("system_prompt", "system_prompt_tail")
+
+
+def _untranslated_copy(localized: Path, base: Path) -> bool:
+    try:
+        loc = yaml.safe_load(localized.read_text(encoding="utf-8")) or {}
+        eng = yaml.safe_load(base.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):
+        return False
+    return any(isinstance(eng.get(f), str) and eng[f].strip() and loc.get(f) == eng[f] for f in _QUESTION_FIELDS)
+
 
 class ConsciencePromptLoader:
     """Loads and manages conscience prompts from YAML files.
@@ -134,7 +148,7 @@ class ConsciencePromptLoader:
         # Try localized version first if not English
         if self.language != DEFAULT_LANGUAGE and self.localized_dir.exists():
             localized_path = self.localized_dir / f"{conscience_type}.yml"
-            if localized_path.exists():
+            if localized_path.exists() and not _untranslated_copy(localized_path, self.prompts_dir / localized_path.name):
                 template_path = localized_path
                 logger.debug(f"Using localized conscience prompt: {localized_path}")
 
@@ -174,7 +188,7 @@ class ConsciencePromptLoader:
                     # someone must close (the i18n lane), not a default.
                     _WARNED_FALLBACKS.add((self.language, conscience_type))
                     logger.warning(
-                        f"[CONSCIENCE_LOCALE_GAP] no {self.language!r} copy of {conscience_type}.yml: serving the "
+                        f"[CONSCIENCE_LOCALE_GAP] no translated {self.language!r} copy of {conscience_type}.yml: serving the "
                         f"English prompt ({template_path}) until the i18n lane translates it"
                     )
 

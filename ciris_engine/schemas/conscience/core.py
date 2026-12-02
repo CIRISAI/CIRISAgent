@@ -148,10 +148,6 @@ __all__ = [
     "VetoDischarge",
     "VetoObjection",
     "ConscienceStatus",
-    "EntropyCheckResult",
-    "CoherenceCheckResult",
-    "OptimizationVetoResult",
-    "EpistemicHumilityResult",
     "EpistemicData",
     "ConscienceCheckResult",
 ]

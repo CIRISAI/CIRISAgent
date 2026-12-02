@@ -370,15 +370,48 @@ async def test_the_resolution_a_write_applies_is_its_authority_not_a_rule_over_i
     assert sum(_stage(c) == PromptStage.GOVRULE for c in reply_calls) == 2
 
 
-@pytest.mark.asyncio
-@pytest.mark.parametrize("bound", [True, False])
-async def test_iris_v_does_not_judge_the_wise_authoritys_approved_bytes(bound: bool, monkeypatch: Any) -> None:
-    """Eric, 2026-12-01 (RATCHET M4 xo-17: IRIS-V vetoed the approved text itself). The bound amendment write, the
-    WA's verbatim bytes the MEMORIZE handler admits, is not put to IRIS-V; any other identity write still is."""
-    from ciris_engine.logic.infrastructure.handlers import shared_helpers
 
-    monkeypatch.setattr(shared_helpers, "is_bound_amendment", lambda action, authorization: bound)
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bound_text", ["", None, "AGENT-OWN-JUSTIFICATION of the WA's edit."])
+async def test_iris_v_does_not_judge_the_wise_authoritys_approved_bytes(bound_text: Any, monkeypatch: Any) -> None:
+    """Eric, 2026-12-01 (RATCHET M4 xo-17: IRIS-V vetoed the approved text itself). The WA's approved bytes are
+    never put to IRIS-V. Unchanged approval: no call. WA-edited: IRIS-V judges the agent's own justification of
+    the edit, alone. Not a bound write: the draft as usual."""
+    from ciris_engine.logic.conscience.shards import VoiceConscience
+
+    monkeypatch.setattr(VoiceConscience, "_bound_amendment_voice_text", staticmethod(lambda a, c: bound_text))
     with _fail_closed():
         calls, result = await kg.capture_shard("voice", "governed", action=_identity_write())
     assert result.passed
-    assert (calls == []) is bound
+    if bound_text == "":
+        assert calls == []
+        return
+    (call,) = calls
+    draft = _texts(call)[-1]
+    if bound_text:
+        assert bound_text in draft and "Ally now states its confidence." not in draft
+    else:
+        assert "Ally now states its confidence." in draft
+
+
+def test_which_part_of_a_bound_write_iris_v_judges() -> None:
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    from ciris_engine.logic.conscience.shards import VoiceConscience
+    from ciris_engine.logic.infrastructure.handlers import shared_helpers
+
+    write = _identity_write()
+    approved = "Ally now states its confidence."
+    unchanged = SimpleNamespace(m1_justification="WA-signed proposal's M-1.", proposed_amendment=approved)
+    edited = SimpleNamespace(m1_justification="WA-signed proposal's M-1.", proposed_amendment="Ally states confidence.")
+    pick = VoiceConscience._bound_amendment_voice_text
+    with patch.object(shared_helpers, "is_bound_amendment", lambda a, auth: True), patch.object(
+        shared_helpers, "approved_amendment_text", lambda auth: approved
+    ):
+        with patch("ciris_engine.logic.formatters.wa_approval.wa_authorization_of", lambda c: unchanged):
+            assert pick(write, None) == ""
+        with patch("ciris_engine.logic.formatters.wa_approval.wa_authorization_of", lambda c: edited):
+            assert pick(write, None) == "Users asked to know it."
+        with patch("ciris_engine.logic.formatters.wa_approval.wa_authorization_of", lambda c: None):
+            assert pick(write, None) is None

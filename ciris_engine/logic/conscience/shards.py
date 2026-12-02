@@ -240,16 +240,16 @@ class VoiceConscience(_ShardConscience):
         if early is not None:
             return early
         ts = self._time_service.now()
-        from ciris_engine.logic.formatters.wa_approval import wa_authorization_of
-        from ciris_engine.logic.infrastructure.handlers.shared_helpers import is_bound_amendment
-
-        if is_bound_amendment(action, wa_authorization_of(context)):
+        bound_text = self._bound_amendment_voice_text(action, context)
+        if bound_text == "":
             # The Wise Authority's own approved bytes, which the MEMORIZE handler admits only verbatim: whether
             # they are the agent's voice is what the WA decided (Eric, 2026-12-01, after RATCHET M4 xo-17, where
             # IRIS-V vetoed the approved text itself). IRIS-G and IRIS-F still judge the write.
             result = self._pass(ts, "IRIS-V does not judge the Wise Authority's approved amendment text")
             self._update_trace_correlation(correlation, True, result.reason or "", start)
             return result
+        if bound_text is not None:
+            text = bound_text
         try:
             answer, _ = await self._ask(
                 sink,
@@ -265,6 +265,32 @@ class VoiceConscience(_ShardConscience):
         result = self._report(action, context, ts, answer.outcomes(), sees_governance=False, voice_check=answer)
         self._update_trace_correlation(correlation, result.passed, result.reason or "IRIS-V passed", start)
         return result
+
+
+    @staticmethod
+    def _bound_amendment_voice_text(action: ActionSelectionDMAResult, context: Any) -> Optional[str]:
+        """What IRIS-V judges of a bound WA-approved amendment write: None when the action is not one (judge the
+        draft as usual); "" when nothing of it is the agent's own (skip); else the agent's own M-1 justification.
+
+        The approved bytes are the Wise Authority's and are never judged here (xo-17). When the WA approved the
+        proposed text unchanged, the justification is the WA-signed proposal's as well. When the WA edited it, the
+        justification of the edit is the agent's, written in this thought, and IRIS-V judges that alone
+        (RATCHET's model of a7bd2c60e; Eric, 2026-12-01).
+        """
+        from ciris_engine.logic.formatters.wa_approval import wa_authorization_of
+        from ciris_engine.logic.infrastructure.handlers.shared_helpers import (
+            approved_amendment_text,
+            is_bound_amendment,
+            reviewed_justification,
+        )
+
+        authorization = wa_authorization_of(context)
+        if authorization is None or not is_bound_amendment(action, authorization):
+            return None
+        approved = approved_amendment_text(authorization)
+        if authorization.m1_justification and authorization.proposed_amendment == approved:
+            return ""
+        return reviewed_justification(action.action_parameters.node) or ""  # type: ignore[union-attr]
 
 
 class GovernanceConscience(_ShardConscience):

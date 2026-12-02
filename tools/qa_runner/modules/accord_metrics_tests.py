@@ -356,6 +356,7 @@ class AccordMetricsTests:
             ("Full Trace Field Validation", self._test_full_trace_fields),
             ("Comprehensive Field Coverage", self._test_comprehensive_field_coverage),
             ("Export Real Trace", self._test_export_real_trace),
+            ("Sealed Traces Validate Against Trace Format 3.3.0", self._test_traces_validate_against_trace_format),
         ]
 
         # Add live lens tests when using real server
@@ -1123,6 +1124,44 @@ class AccordMetricsTests:
     # =========================================================================
     # Live Lens Server Tests (--live-lens mode)
     # =========================================================================
+
+    async def _test_traces_validate_against_trace_format(self) -> tuple[bool, str]:
+        """Every component of every trace this run sealed validates against the published 3.3.0 file.
+
+        In situ (Eric, 2026-12-01): the traces the real agent sealed, read back from the substrate's tee, not
+        a fixture. Scoped to the components, which are the agent's bytes; the envelope (trace_schema_version,
+        signature members) is the substrate's and carries its own stamp until a persist vendors 3.3.0. Fails,
+        never passes, when nothing was sealed or jsonschema is missing: a green that checked nothing is not green.
+        """
+        try:
+            import jsonschema
+        except ImportError:
+            return False, "jsonschema is not installed: cannot validate the sealed traces"
+        from ciris_adapters.ciris_accord_metrics import services as accord_services
+
+        schema = json.loads(
+            (Path(accord_services.__file__).parent / "schemas" / "trace_format_v3_3_0.json").read_text(encoding="utf-8")
+        )
+        validator = jsonschema.Draft7Validator({**schema["definitions"]["TraceComponent"], "definitions": schema["definitions"]})
+        traces = self._load_trace_dicts()
+        if not traces:
+            return False, f"no sealed traces under {self.qa_reports_dir}: nothing was validated"
+        checked: Dict[str, int] = {}
+        failures: List[str] = []
+        for name, trace in traces:
+            for i, component in enumerate(trace.get("components") or []):
+                event_type = str(component.get("event_type"))
+                checked[event_type] = checked.get(event_type, 0) + 1
+                for error in validator.iter_errors(component):
+                    where = "/".join(str(p) for p in error.absolute_path)
+                    failures.append(f"{name} component {i} ({event_type}) {where}: {error.message[:160]}")
+        if not checked:
+            return False, f"{len(traces)} trace(s) carried no components"
+        summary = ", ".join(f"{k}×{v}" for k, v in sorted(checked.items()))
+        if failures:
+            shown = "; ".join(failures[:8])
+            return False, f"{len(failures)} schema violation(s) in {len(traces)} trace(s): {shown}"
+        return True, f"{len(traces)} sealed trace(s), every component valid against 3.3.0 ({summary})"
 
     async def _test_lens_key_registration(self) -> tuple[bool, str]:
         """Test that agent's public key was registered with the Lens server.

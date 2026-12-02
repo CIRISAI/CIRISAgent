@@ -195,6 +195,32 @@ def test_detailed_egress_keeps_every_field_without_violations(pseudonymizer: Sub
     assert _subject_ids(result.data["context_manifest"]) == _subject_ids(cm)
 
 
+@pytest.mark.parametrize("withheld_role", [False, True])
+def test_an_unverified_or_withheld_role_survives_egress(
+    pseudonymizer: SubjectPseudonymizer, withheld_role: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Eric, 2026-12-01: the unverified role was "not verified", which is not a token, so egress dropped the field
+    and logged a violation for every unverified sender. It is "not_verified" now; IRIS-F's "withheld" is a token."""
+    from ciris_engine.logic.prompt_assembly.rendering import ROLE_NOT_VERIFIED, ROLE_WITHHELD
+    from ciris_engine.logic.prompt_assembly.segmenting import sender_block_segments
+    from ciris_engine.schemas.runtime.models import VerifiedSender
+
+    (identity, *_), _ = sender_block_segments(VerifiedSender(), include_display_name=False, withhold_role=withheld_role)
+    role = identity.authn.role
+    assert role == (ROLE_WITHHELD if withheld_role else ROLE_NOT_VERIFIED)
+    manifest = real_manifest()
+    segments = [
+        s.model_copy(update={"authn": s.authn.model_copy(update={"role": role})}) if s.authn else s
+        for s in manifest.segments
+    ]
+    manifest = manifest.model_copy(update={"segments": segments})
+    cm = trace_context_manifest(manifest, detailed=True, full=False, pseudonymizer=pseudonymizer)
+    result = enforce_egress_schema("LLM_CALL", TraceLevel.DETAILED, {"context_manifest": cm})
+    assert result.violations == []
+    roles = [s["authn"]["role"] for s in result.data["context_manifest"]["segments"] if s.get("authn")]
+    assert roles == [role]
+
+
 def test_generic_egress_drops_it() -> None:
     result = enforce_egress_schema("LLM_CALL", TraceLevel.GENERIC, {"context_manifest": {"call_id": "c"}})
     assert "context_manifest" not in result.data

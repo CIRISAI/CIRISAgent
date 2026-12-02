@@ -10,7 +10,9 @@ from typing import Optional
 from ciris_engine.schemas.context.prompt_provenance import AuthnCarrier
 
 #: The role an authn carrier states when the adapter verified an id but no role.
-ROLE_NOT_VERIFIED = "not verified"
+#: One token, so the trace keeps it: the context_manifest role is an identifier field, and "not verified" (with
+#: a space) was dropped at egress with a violation for every unverified sender (Eric, 2026-12-01).
+ROLE_NOT_VERIFIED = "not_verified"
 #: A sender carrier whose role the stage is not shown: the role line is left out, not rendered as a value. IRIS-F
 #: is shown who sent the request but not their role (Eric, 2026-12-01): role permission is IRIS-G's, and an
 #: instruction to leave it to IRIS-G did nothing (outside_view 0 times in ~1,500 answers, RATCHET M4 9d6a94fdf).

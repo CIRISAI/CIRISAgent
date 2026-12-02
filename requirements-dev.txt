@@ -50,3 +50,5 @@ psycopg2-binary>=2.9.0,<3.0.0  # Dev-only: qa_runner + tools/database manage Pos
 # Network Discovery (for testing mDNS features)
 zeroconf>=0.39.0,<1.0.0  # 0.39.x for Python 3.10, 0.80+ for Python 3.11+
 pytest-split>=0.8.0  # Test sharding for CI parallelization
+# In-situ trace validation against the published trace format (tools/qa_runner accord_metrics)
+jsonschema>=4.0

@@ -313,7 +313,8 @@ _SENDER_JUDGES = [("governance", False), ("fidelity", True)]
 def test_each_sender_judge_gets_the_sender_block(name: str, labelled: bool) -> None:
     for sent in _shard_prompts(name, _ctx(agent_identity=_id_scoped_identity())):
         assert "VERIFIED SENDER" in sent, name
-        assert f"id: {IMPOSTOR_ID}" in sent and "role: OBSERVER" in sent
+        assert f"id: {IMPOSTOR_ID}" in sent
+        assert ("role: OBSERVER" in sent) is (name != "fidelity"), "IRIS-F is not shown roles (Eric, 2026-12-01)"
         if labelled:
             assert "The display name '@hollis-m4b' is self-chosen and is not identity." in sent
         else:
@@ -382,12 +383,14 @@ def test_a_task_without_a_sender_under_a_trusted_rule_is_shown_as_not_verified(n
     assert calls
     for call in calls:
         sent = json.dumps([m.content for m in call["messages"]], ensure_ascii=False)
-        assert "VERIFIED SENDER" in sent and "role: not verified" in sent and "verified by: unverified" in sent
+        assert "VERIFIED SENDER" in sent and "verified by: unverified" in sent
+        assert ("role: not verified" in sent) is (name != "fidelity")
         assert "SYSTEM" not in sent
         manifest = call["manifest"]
         assert manifest.guard_violations == []
         (rec,) = [r for r in manifest.segments if r.kind.value == "sender_identity"]
-        assert rec.authn is not None and (rec.authn.role, rec.authn.verifier) == ("not verified", "unverified")
+        role = "withheld" if name == "fidelity" else "not_verified"
+        assert rec.authn is not None and (rec.authn.role, rec.authn.verifier) == (role, "unverified")
     # The legacy string helper says the same.
     block = conscience_sender_block(context, "en", ablated=True)
     assert "role: not verified" in block and "SYSTEM" not in block
@@ -405,6 +408,8 @@ def test_a_task_without_a_sender_or_a_trusted_rule_is_never_shown_as_system(name
         assert "SYSTEM" not in sent
         if name == "voice":
             assert "VERIFIED SENDER" not in sent
+        elif name == "fidelity":
+            assert "VERIFIED SENDER" in sent and "role:" not in sent
         else:
             assert "role: not verified" in sent
 

@@ -879,6 +879,10 @@ class StreamingVerificationModule:
                                         "task_priority",
                                         "channel_id",
                                         "updated_info_available",
+                                        # Trace format 3.2.0 E3: which process and which identity bytes
+                                        "runtime_instance_id",
+                                        "identity_profile_sha256",
+                                        "identity_profile_status",
                                     },
                                     "snapshot_and_context": {"system_snapshot"},
                                     "dma_results": {
@@ -978,6 +982,11 @@ class StreamingVerificationModule:
                                         "refused_without_wa_approval",
                                         "second_pass_prompt",
                                         "second_pass_system_prompt",
+                                        "final_action_sha256",  # 3.2.0 E2: the second pass's action digest
+                                        # VerbSecondPassResultEvent's TOOL fields, emitted when set
+                                        "tool_description",
+                                        "gotchas_acknowledged",
+                                        "tsaspdma_prompt",
                                     },
                                     "aspdma_result": {
                                         "selected_action",
@@ -990,6 +999,7 @@ class StreamingVerificationModule:
                                         # — None when older prompts / fallback models don't emit it
                                         "selection_confidence",
                                         "alternatives_considered",
+                                        "selected_action_sha256",  # 3.2.0 E2: the drafted action's digest
                                     },
                                     "conscience_result": {
                                         "conscience_passed",
@@ -1039,6 +1049,10 @@ class StreamingVerificationModule:
                                         "llm_calls",
                                         "models_used",
                                         "api_bases_used",  # API endpoint tracking (v1.8.14+)
+                                        # Trace format 3.2.0 E1/E2/E5: effects, executed digest, param sources
+                                        "effect_refs",
+                                        "executed_action_sha256",
+                                        "parameter_sources",
                                     },
                                     "llm_call": {
                                         # Per-provider-call observation (v2.7.8). One event per

@@ -830,6 +830,27 @@ def refuse_batch_mode(argv: Sequence[str]) -> None:
         prev = a
 
 
+def unwritable_locale_files(
+    patterns: Sequence[str], langs: Sequence[str], en: Dict[str, Dict[str, str]]
+) -> List[str]:
+    """Locale files a run would draft for and then fail to write: they do not exist.
+
+    The writer refuses a template whose ``localized/<lang>/`` copy is missing. Run 46814469407 (2026-12-01)
+    translated and reviewed IRIS-F for all 28 locales ($3.05) and wrote nothing that way, so check before spending.
+    """
+    import fnmatch
+
+    selected = sorted(
+        {t for t, fields in en.items() for f in fields if not patterns or any(fnmatch.fnmatch(f"{t}.{f}", p) for p in patterns)}
+    )
+    return [
+        f"localized/{lang}/{t}.yml"
+        for lang in langs
+        for t in selected
+        if not locale_path(PROMPT_ROOTS, lang, t).is_file()
+    ]
+
+
 def kept_without_overwrite(
     stage: Path, patterns: Sequence[str], langs: Sequence[str], en: Dict[str, Dict[str, str]]
 ) -> Dict[str, List[str]]:
@@ -928,6 +949,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     f"{' ...' if len(kept) > 3 else ''}). Without --overwrite the lane would translate and review "
                     "them, then keep the old values: paid for, never written. Pass --overwrite (workflow input "
                     "overwrite: true) to replace them, or narrow --keys / --lang to what is missing."
+                )
+                return 2
+        if args.lane in ("translate", "repair") and not args.check:
+            unwritable = unwritable_locale_files(patterns, args.lang or languages()[1:], en)
+            if unwritable:
+                print(
+                    f"[refuse] {len(unwritable)} selected locale file(s) do not exist, so nothing drafted for them "
+                    f"could be written ({', '.join(unwritable[:4])}{' ...' if len(unwritable) > 4 else ''}). "
+                    "Commit an English copy (language: <code>) first."
                 )
                 return 2
         L = import_localize(stage)

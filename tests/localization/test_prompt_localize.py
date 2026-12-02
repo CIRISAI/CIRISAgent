@@ -623,3 +623,17 @@ def test_the_lane_skips_exactly_the_engines_universal_prompts() -> None:
     from ciris_engine.logic.conscience.prompt_loader import UNIVERSAL_CONSCIENCE_PROMPTS
 
     assert prompt_localize.POLYGLOT_TEMPLATES == UNIVERSAL_CONSCIENCE_PROMPTS
+
+
+def test_a_run_refuses_before_spending_when_a_locale_file_is_missing() -> None:
+    """Run 46814469407 drafted IRIS-F for 28 locales and wrote nothing: no localized copy existed."""
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "localization"))
+    import prompt_localize as pl
+
+    en = pl.english_bundle()
+    assert pl.unwritable_locale_files(["fidelity_conscience.*"], ["es", "am"], en) == []
+    missing = pl.unwritable_locale_files(["fidelity_conscience.*"], ["xx"], en)
+    assert missing == ["localized/xx/fidelity_conscience.yml"]

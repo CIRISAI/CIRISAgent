@@ -1,4 +1,4 @@
-"""regen_accord_manifest.py --sign-hybrid: A1 signs on this machine through ciris-server.
+"""regen_accord_manifest.py --sign-hybrid: an accord holder signs on this machine through ciris-server (one composite).
 
 The keys never reach Python, so these tests drive the wrapper with a fake
 signer binary. What they hold: only the frozen manifest's own bytes, signed as
@@ -21,8 +21,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 FROZEN = b'{"files":{},"signed_at":"2026-11-09T00:00:00Z"}\n'
 OLD = b'{"files":{},"old":true}\n'
-ED = base64.b64encode(b"e" * 64).decode()
-PQC = base64.b64encode(b"p" * 3309).decode()
+COMPOSITE = base64.b64encode(b"c" * 3373).decode()
+REF = "urn:ciris:ckt:accord-holder-a1"
 
 
 @pytest.fixture
@@ -39,7 +39,9 @@ def tool(tmp_path, monkeypatch):
     return mod
 
 
-def _signer(tmp_path: Path, *, exit_code: int = 0, key_id: str = "", digest_of_input: bool = True) -> Path:
+def _signer(
+    tmp_path: Path, *, exit_code: int = 0, key_id: str = "", digest_of_input: bool = True, ref: str = "", two_halves: bool = False
+) -> Path:
     script = tmp_path / "fake-ciris-server"
     script.write_text(
         f"""#!{sys.executable}
@@ -50,8 +52,12 @@ data = open(args[args.index("--in") + 1], "rb").read()
 digest = hashlib.sha256(data).hexdigest() if {digest_of_input!r} else "0" * 64
 if {exit_code}:
     sys.exit({exit_code})
-print(json.dumps({{"key_id": {key_id!r} or args[3], "sha256": digest,
-                   "ed25519_signature_base64": {ED!r}, "mldsa65_signature_base64": {PQC!r}}}))
+ref = {ref!r} or args[args.index("--identity-ref") + 1]
+if {two_halves!r}:
+    print(json.dumps({{"key_id": args[3], "sha256": digest, "ed25519_signature_base64": "ZQ==", "mldsa65_signature_base64": "cA=="}}))
+else:
+    print(json.dumps({{"key_id": {key_id!r} or args[3], "identity_ref": ref, "alg": "ML-DSA-65-Ed25519", "sha256": digest,
+                       "composite_signature_base64": {COMPOSITE!r}, "composite_public_key_base64": "aw=="}}))
 """
     )
     script.chmod(script.stat().st_mode | stat.S_IEXEC)
@@ -59,7 +65,9 @@ print(json.dumps({{"key_id": {key_id!r} or args[3], "sha256": digest,
 
 
 def _run(tool, monkeypatch, signer: Path, tmp_path: Path, *extra: str) -> int:
-    monkeypatch.setattr(sys, "argv", ["x", "--sign-hybrid", "--server-bin", str(signer), "--usb", str(tmp_path), *extra])
+    ref = [] if "--no-ref" in extra else ["--identity-ref", REF]
+    extra = tuple(e for e in extra if e != "--no-ref")
+    monkeypatch.setattr(sys, "argv", ["x", "--sign-hybrid", "--server-bin", str(signer), "--usb", str(tmp_path), *ref, *extra])
     return tool.main()
 
 
@@ -68,19 +76,19 @@ def test_signed_frozen_bytes_are_attached(tool, monkeypatch, tmp_path):
     assert tool.MANIFEST.read_bytes() == FROZEN
     doc = json.loads(tool.HYBRID.read_text())
     assert doc == {
-        "signer_key_id": "A1",
+        "alg": "ML-DSA-65-Ed25519",
+        "signer_identity_ref": REF,
         "domain": "ciris.accord_manifest.v1",
         "manifest_sha256": hashlib.sha256(FROZEN).hexdigest(),
         "manifest_size": len(FROZEN),
-        "ed25519_sig": ED,
-        "ml_dsa_65_sig": PQC,
+        "composite_signature_base64": COMPOSITE,
     }
 
 
 @pytest.mark.parametrize(
     "kwargs",
-    [{"exit_code": 3}, {"key_id": "B1"}, {"digest_of_input": False}],
-    ids=["signer-fails", "wrong-signer", "other-bytes"],
+    [{"exit_code": 3}, {"key_id": "B1"}, {"digest_of_input": False}, {"ref": "urn:ciris:ckt:other"}, {"two_halves": True}],
+    ids=["signer-fails", "wrong-signer", "other-bytes", "other-identity-ref", "old-two-halves-output"],
 )
 def test_a_refused_signature_restores_the_previous_manifest(tool, monkeypatch, tmp_path, kwargs):
     assert _run(tool, monkeypatch, _signer(tmp_path, **kwargs), tmp_path) == 1
@@ -102,7 +110,7 @@ def test_a_previous_hybrid_signature_comes_back_on_failure(tool, monkeypatch, tm
 
 
 def test_the_signer_is_handed_32_bytes_not_the_manifest(tool, monkeypatch, tmp_path):
-    """The token's EdDSA refuses multi-KB inputs: A1 signs sha256(JCS(statement)) (CC 3.1.2 form)."""
+    """The token's EdDSA refuses multi-KB inputs: the holder signs sha256(JCS(statement)) (CC 3.1.2 form)."""
     from ciris_adapters.ciris_verify.ffi_bindings import jcs_canonicalize
 
     seen = tmp_path / "seen"
@@ -115,7 +123,7 @@ def test_the_signer_is_handed_32_bytes_not_the_manifest(tool, monkeypatch, tmp_p
         "domain": "ciris.accord_manifest.v1",
         "manifest_sha256": hashlib.sha256(FROZEN).hexdigest(),
         "manifest_size": len(FROZEN),
-        "signer_identity": "A1",
+        "signer_identity": REF,
     }
     assert seen.read_bytes() == hashlib.sha256(jcs_canonicalize(statement)).digest()
 
@@ -128,9 +136,15 @@ def test_missing_arguments_change_nothing(tool, monkeypatch):
 
 def test_another_holder_can_sign_with_key_id(tool, monkeypatch, tmp_path):
     assert _run(tool, monkeypatch, _signer(tmp_path), tmp_path, "--key-id", "B1") == 0
-    assert json.loads(tool.HYBRID.read_text())["signer_key_id"] == "B1"
+    assert json.loads(tool.HYBRID.read_text())["signer_identity_ref"] == REF
 
 
 def test_a_non_holder_key_id_is_refused_before_the_token(tool, monkeypatch, tmp_path):
     assert _run(tool, monkeypatch, _signer(tmp_path), tmp_path, "--key-id", "wa-ROOT-00") == 1
+    assert tool.MANIFEST.read_bytes() == OLD
+
+
+def test_no_identity_ref_changes_nothing(tool, monkeypatch, tmp_path):
+    """"A1" names nothing on server 0.6: the statement must carry the holder's identity_ref."""
+    assert _run(tool, monkeypatch, _signer(tmp_path), tmp_path, "--no-ref") == 1
     assert tool.MANIFEST.read_bytes() == OLD

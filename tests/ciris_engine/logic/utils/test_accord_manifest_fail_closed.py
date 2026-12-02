@@ -45,11 +45,11 @@ def test_a_root_signature_alone_does_not_start_the_agent(tmp_path, monkeypatch) 
         constants._verify_accord_manifest_signature()
 
 
-def test_engine_start_refuses_a_missing_a1_signature(tmp_path) -> None:
+def test_engine_start_refuses_a_missing_holder_signature(tmp_path) -> None:
     for f in constants.ACCORD_SEED_DIR.iterdir():
         shutil.copy(f, tmp_path / f.name)
     (tmp_path / "accord_manifest.hybrid.json").unlink()
-    with pytest.raises(RuntimeError, match="No A1 hybrid manifest signature"):
+    with pytest.raises(RuntimeError, match="No holder signature"):
         verify_accord_manifest_hybrid(object(), tmp_path)
 
 

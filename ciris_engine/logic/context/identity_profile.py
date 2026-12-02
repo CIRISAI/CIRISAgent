@@ -165,16 +165,10 @@ def held_base_digest(base: IdentityBase, templates_dir: Optional[Path] = None) -
 
 
 def _signed_statement_bytes(manifest_bytes: bytes, signer: str) -> bytes:
-    """The 32 bytes a root WA signs: sha256 of the JCS statement of the manifest (CC 5.3.2.5 form)."""
-    from ciris_adapters.ciris_verify.ffi_bindings import jcs_canonicalize
+    """The 32 bytes an accord holder signs: sha256 of the JCS statement of the manifest (CC 5.3.2.5 form)."""
+    from ciris_engine.logic.utils.accord_manifest_hybrid import holder_signed_bytes
 
-    statement = {
-        "domain": TEMPLATE_MANIFEST_DOMAIN,
-        "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
-        "manifest_size": len(manifest_bytes),
-        "signer_identity": signer,
-    }
-    return hashlib.sha256(jcs_canonicalize(statement)).digest()
+    return holder_signed_bytes(TEMPLATE_MANIFEST_DOMAIN, manifest_bytes, signer)
 
 
 class _ManifestVerdict(BaseModel):
@@ -187,43 +181,25 @@ _cache_lock = threading.Lock()
 
 
 def _verify_manifest_signature(manifest_bytes: bytes, sig_path: Path) -> Optional[str]:
-    """None when a root WA's hybrid signature over the manifest verifies; else the reason id."""
+    """None when an accord holder's composite signature over the manifest verifies; else the reason id."""
     from ciris_engine.logic.persistence.models.graph import get_persist_engine
-    from ciris_engine.logic.utils import substrate_signing
-    from ciris_engine.logic.utils.accord_manifest_hybrid import (
-        ACCORD_HOLDER_IDENTITY_TYPE,
-        ACCORD_MANIFEST_SIGNERS,
-    )
+    from ciris_engine.logic.utils.accord_manifest_hybrid import verify_holder_signature
 
     try:
         doc = json.loads(sig_path.read_text(encoding="utf-8"))
-        signer = str(doc["signer_key_id"])
-        ed_sig, pqc_sig = str(doc["ed25519_sig"]), str(doc["ml_dsa_65_sig"])
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError):
         return REASON_BAD_SIGNATURE
-    if (
-        signer not in ACCORD_MANIFEST_SIGNERS
-        or doc.get("domain") != TEMPLATE_MANIFEST_DOMAIN
-        or doc.get("manifest_size") != len(manifest_bytes)
-        or doc.get("manifest_sha256") != hashlib.sha256(manifest_bytes).hexdigest()
-    ):
+    if not isinstance(doc, dict):
         return REASON_BAD_SIGNATURE
-    engine = get_persist_engine()
-    if engine is None:
+    if get_persist_engine() is None:
         return REASON_NO_ENGINE
     try:
-        raw = engine.lookup_public_key(signer)
-        record = json.loads(raw) if raw else None
-        if not isinstance(record, dict) or record.get("identity_type") != ACCORD_HOLDER_IDENTITY_TYPE:
-            return REASON_BAD_SIGNATURE
-        ed_pub, pqc_pub = record.get("pubkey_ed25519_base64"), record.get("pubkey_ml_dsa_65_base64")
-        if not (isinstance(ed_pub, str) and ed_pub and isinstance(pqc_pub, str) and pqc_pub):
-            return REASON_BAD_SIGNATURE
-        substrate_signing.verify_hybrid_required(
-            engine, _signed_statement_bytes(manifest_bytes, signer), ed_sig, pqc_sig, ed_pub, pqc_pub
-        )
-    except Exception as exc:  # noqa: BLE001 - any failure to verify is "not verified"
-        logger.warning(f"template manifest: root-WA signature did not verify ({type(exc).__name__})")
+        verify_holder_signature(manifest_bytes, doc, TEMPLATE_MANIFEST_DOMAIN)
+    except RuntimeError as exc:  # the verifier could not judge: not verified, and not cached as a verdict
+        logger.warning(f"template manifest: holder signature not judged ({exc})")
+        return REASON_NO_ENGINE
+    except Exception as exc:  # noqa: BLE001 - any refusal is "not verified"
+        logger.warning(f"template manifest: holder signature did not verify ({type(exc).__name__}: {exc})")
         return REASON_BAD_SIGNATURE
     return None
 

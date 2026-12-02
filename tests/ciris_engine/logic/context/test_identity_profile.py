@@ -249,37 +249,31 @@ async def test_the_loader_reads_refs_prev_and_the_base_link_from_the_signed_rows
 # ---------------------------------------------- bootstrap: the shipped template
 
 
-def _signed_manifest(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, verifies: bool = True) -> None:
-    """A copy of the shipped manifest under a fake root-WA hybrid signature, with a directory record."""
+def _signed_manifest(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, verifies: bool = True, judged: bool = True) -> None:
+    """A copy of the shipped manifest under a fake holder composite signature, verified by a fake ciris_server."""
+    import sys
+    import types
+
+    from ciris_engine.logic.utils.accord_manifest_hybrid import holder_signature_document
+
     manifest_bytes = (Path(ip.MANIFEST_DIRS[0]) / ip.TEMPLATE_MANIFEST_FILE).read_bytes()
     (tmp_path / ip.TEMPLATE_MANIFEST_FILE).write_bytes(manifest_bytes)
-    (tmp_path / ip.TEMPLATE_MANIFEST_SIGNATURE_FILE).write_text(
-        json.dumps(
-            {
-                "signer_key_id": "A1",
-                "domain": ip.TEMPLATE_MANIFEST_DOMAIN,
-                "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
-                "manifest_size": len(manifest_bytes),
-                "ed25519_sig": "ZWQ=",
-                "ml_dsa_65_sig": "cHFj",
-            }
-        ),
-        encoding="utf-8",
-    )
+    doc = holder_signature_document(ip.TEMPLATE_MANIFEST_DOMAIN, manifest_bytes, "urn:ciris:ckt:accord-holder-a1", "Yw==")
+    (tmp_path / ip.TEMPLATE_MANIFEST_SIGNATURE_FILE).write_text(json.dumps(doc), encoding="utf-8")
     monkeypatch.setattr(ip, "MANIFEST_DIRS", (tmp_path,))
-    record = {"identity_type": "accord_holder", "pubkey_ed25519_base64": "ZWQ=", "pubkey_ml_dsa_65_base64": "cHFj"}
-    engine = SimpleNamespace(lookup_public_key=lambda key_id: json.dumps(record) if key_id == "A1" else None)
     from ciris_engine.logic.persistence.models import graph as graph_store
-    from ciris_engine.logic.utils import substrate_signing
 
-    monkeypatch.setattr(graph_store, "get_persist_engine", lambda: engine)
+    monkeypatch.setattr(graph_store, "get_persist_engine", lambda: SimpleNamespace())
 
-    def _verify(*_: Any) -> None:
-        if not verifies:
-            raise ValueError("bad signature")
+    def _verify(message: bytes, identity_ref: str, composite: bytes) -> bool:
+        if not judged:
+            raise RuntimeError("NOT judged")
+        return verifies
 
-    monkeypatch.setattr(substrate_signing, "verify_hybrid_required", _verify)
-    monkeypatch.setattr(ip, "_signed_statement_bytes", lambda manifest, signer: b"stmt" + signer.encode())
+    from ciris_adapters.ciris_verify.ffi_bindings import jcs_canonicalize
+
+    jcs_canonicalize({})  # load the verify library through the real ciris_server before the fake replaces it
+    monkeypatch.setitem(sys.modules, "ciris_server", types.SimpleNamespace(verify_accord_holder_signature=_verify))
 
 
 def test_the_shipped_template_is_checked_against_the_root_signed_manifest(
@@ -336,6 +330,12 @@ def test_an_unsigned_or_custom_template_still_asks_a_wise_authority(monkeypatch:
 def test_a_manifest_signature_that_fails_is_not_verified(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, verifies: bool) -> None:
     _signed_manifest(monkeypatch, tmp_path, verifies=verifies)
     assert ip.shipped_template_verified("default", DEFAULT_SHA) == (False, ip.REASON_BAD_SIGNATURE)
+
+
+def test_a_manifest_signature_that_could_not_be_judged_is_not_verified(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """NOT judged is never verified, and is not a bad signature either."""
+    _signed_manifest(monkeypatch, tmp_path, judged=False)
+    assert ip.shipped_template_verified("default", DEFAULT_SHA) == (False, ip.REASON_NO_ENGINE)
 
 
 def test_a_manifest_edited_after_signing_is_not_verified(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

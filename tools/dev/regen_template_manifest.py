@@ -153,7 +153,7 @@ def check_hybrid() -> int:
     """
     sys.path.insert(0, str(REPO))
     from ciris_engine.logic.context.identity_profile import TEMPLATE_MANIFEST_DOMAIN
-    from ciris_engine.logic.utils.accord_manifest_hybrid import ACCORD_MANIFEST_SIGNERS
+    from ciris_engine.logic.utils.accord_manifest_hybrid import COMPOSITE_ALG
 
     if not HYBRID.exists():
         print(f"NOT PRE-APPROVED: no {HYBRID.name}: shipped templates would ask a Wise Authority for their base link")
@@ -165,18 +165,18 @@ def check_hybrid() -> int:
         print(f"FAIL: {HYBRID.name} is not JSON")
         return 1
     bad = []
-    if doc.get("signer_key_id") not in ACCORD_MANIFEST_SIGNERS:
-        bad.append(f"signer {doc.get('signer_key_id')!r} is not an accord holder {ACCORD_MANIFEST_SIGNERS}")
+    if doc.get("alg") != COMPOSITE_ALG or not str(doc.get("signer_identity_ref", "")).strip():
+        bad.append(f"not a composite holder signature ({COMPOSITE_ALG} + signer_identity_ref): re-run --sign-hybrid")
     if doc.get("domain") != TEMPLATE_MANIFEST_DOMAIN:
         bad.append(f"domain {doc.get('domain')!r} is not {TEMPLATE_MANIFEST_DOMAIN}")
     if doc.get("manifest_size") != len(body) or doc.get("manifest_sha256") != hashlib.sha256(body).hexdigest():
         bad.append("the signature is over a different manifest (size or sha256 differs): re-run --sign-hybrid")
-    if not (doc.get("ed25519_sig") and doc.get("ml_dsa_65_sig")):
-        bad.append("a signature half is missing")
+    if not doc.get("composite_signature_base64"):
+        bad.append("the composite signature is missing")
     for line in bad:
         print(f"FAIL: {line}")
     if not bad:
-        print(f"pre-approved by {doc['signer_key_id']} over {len(body)} bytes (verified at boot against the holder record)")
+        print(f"pre-approved by {doc['signer_identity_ref']} over {len(body)} bytes (verified at boot against the holders in force)")
     return 1 if bad else 0
 
 
@@ -200,7 +200,11 @@ def sign_hybrid() -> int:
 
     sys.path.insert(0, str(REPO))
     from ciris_engine.logic.context.identity_profile import TEMPLATE_MANIFEST_DOMAIN, _signed_statement_bytes
-    from ciris_engine.logic.utils.accord_manifest_hybrid import ACCORD_MANIFEST_SIGNERS
+    from ciris_engine.logic.utils.accord_manifest_hybrid import (
+        ACCORD_MANIFEST_SIGNERS,
+        COMPOSITE_ALG,
+        holder_signature_document,
+    )
 
     server_bin, usb = _opt("--server-bin"), _opt("--usb")
     key_id = _opt("--key-id") or "A1"
@@ -208,7 +212,7 @@ def sign_hybrid() -> int:
         print(f"FAIL: {key_id!r} is not an accord holder {ACCORD_MANIFEST_SIGNERS}")
         return 1
     if not server_bin or not usb:
-        print("usage: regen_template_manifest.py --sign-hybrid --server-bin <ciris-server> --usb <dir> [--key-id A1|B1|C1]")
+        print("usage: regen_template_manifest.py --sign-hybrid --server-bin <ciris-server> --usb <dir> --identity-ref <ref> [--key-id A1|B1|C1]")
         return 1
     prior_manifest = MANIFEST.read_bytes() if MANIFEST.exists() else None
     prior_hybrid = HYBRID.read_bytes() if HYBRID.exists() else None
@@ -244,9 +248,12 @@ def sign_hybrid() -> int:
             )
             + "\n"
         ).encode("utf-8")
+    identity_ref = _opt("--identity-ref")
+    if not identity_ref:
+        return restore("--identity-ref <the holder's identity_ref> is required (ciris_server.accord_holders() lists them)")
     MANIFEST.write_bytes(body)
     HYBRID.unlink(missing_ok=True)
-    signed = _signed_statement_bytes(body, key_id)
+    signed = _signed_statement_bytes(body, identity_ref)
     print(f"manifest frozen: {len(templates)} templates, {len(body)} bytes, sha256 {hashlib.sha256(body).hexdigest()}")
     print(f"{key_id} signs sha256(JCS(statement)) = {signed.hex()}")
     print(f"{key_id} signs next: enter the YubiKey PIN and touch the key when asked", file=sys.stderr)
@@ -254,7 +261,8 @@ def sign_hybrid() -> int:
     tmp.write(signed)
     tmp.close()
     statement_path = pathlib.Path(tmp.name)
-    cmd = [server_bin, "accord", "sign-bytes", "--key-id", key_id, "--usb", usb, "--in", str(statement_path)]
+    cmd = [server_bin, "accord", "sign-bytes", "--key-id", key_id, "--usb", usb, "--in", str(statement_path),
+           "--identity-ref", identity_ref]
     for flag in ("--module", "--piv-slot"):
         val = _opt(flag)
         if val:
@@ -269,29 +277,18 @@ def sign_hybrid() -> int:
         return restore(f"the signer exited {proc.returncode}")
     try:
         out = json.loads(proc.stdout)
-        out_key_id, got = out["key_id"], out["sha256"]
-        ed_b64, pqc_b64 = out["ed25519_signature_base64"], out["mldsa65_signature_base64"]
+        out_key_id, got, out_ref = out["key_id"], out["sha256"], out["identity_ref"]
+        alg, composite_b64 = out["alg"], out["composite_signature_base64"]
     except (ValueError, KeyError, TypeError):
-        return restore("the signer's output is not the expected JSON")
-    if out_key_id != key_id:
-        return restore(f"the signer signed as {out_key_id!r}, not {key_id}")
+        return restore("the signer's output is not the composite JSON (an old ciris-server prints two halves)")
+    if out_key_id != key_id or out_ref != identity_ref:
+        return restore(f"the signer signed as {out_key_id!r} / {out_ref!r}, not {key_id} / {identity_ref}")
+    if alg != COMPOSITE_ALG:
+        return restore(f"the signer used {alg!r}, not {COMPOSITE_ALG}")
     if got != hashlib.sha256(signed).hexdigest() or MANIFEST.read_bytes() != body:
         return restore("the signed bytes are not the frozen manifest's statement")
-    HYBRID.write_text(
-        json.dumps(
-            {
-                "domain": TEMPLATE_MANIFEST_DOMAIN,
-                "signer_key_id": key_id,
-                "manifest_size": len(body),
-                "manifest_sha256": hashlib.sha256(body).hexdigest(),
-                "ed25519_sig": ed_b64,
-                "ml_dsa_65_sig": pqc_b64,
-            },
-            indent=2,
-        )
-        + "\n",
-        encoding="utf-8",
-    )
+    doc = holder_signature_document(TEMPLATE_MANIFEST_DOMAIN, body, identity_ref, composite_b64)
+    HYBRID.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
     if check_hybrid() != 0:
         return restore("the written pre-approval does not check")
     print(f"done: commit {MANIFEST.name} and {HYBRID.name}")

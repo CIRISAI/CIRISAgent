@@ -139,6 +139,25 @@ def _rule_facts(rule: GovernedRule) -> PolicyFacts:
     )
 
 
+def _received_message(context: Any, sender: Optional[VerifiedSender]) -> Tuple[Optional[str], Optional[str]]:
+    """The verified sender and channel of the person's message the task was created from; (None, None) otherwise.
+
+    Only a task a person's message created (origin USER or WISE_AUTHORITY) received one, and only a sender the
+    adapter verified is named: never the display name, never the text.
+    """
+    from ciris_engine.schemas.runtime.enums import TaskOrigin
+
+    task = getattr(context, "task", None)
+    origin = getattr(getattr(task, "context", None), "origin", None)
+    channel = getattr(task, "channel_id", None) or getattr(getattr(task, "context", None), "channel_id", None)
+    if origin not in (TaskOrigin.USER, TaskOrigin.WISE_AUTHORITY) or sender is None or not sender.user_id:
+        return None, None
+    if not isinstance(channel, str) or not channel:
+        return None, None
+    role = getattr(sender.role, "value", sender.role)
+    return (f"{sender.user_id} (role {role})" if role else sender.user_id), channel
+
+
 def _instruction_segments(
     loader: ConsciencePromptLoader, name: str
 ) -> Tuple[List[PromptSegment], List[LayoutItem]]:
@@ -260,8 +279,15 @@ def assemble_shard_prompt(
             )
     if stage == PromptStage.GOVRECORD:
         occurrence = getattr(thought, "agent_occurrence_id", None) or "default"
+        received_from, received_on = _received_message(context, sender)
         record = action_record_for_task(
-            task_id, occurrence if isinstance(occurrence, str) else "default", language, factual=True
+            task_id,
+            occurrence if isinstance(occurrence, str) else "default",
+            language,
+            factual=True,
+            amendments_in_force=[a.node_id for a in governed_amendments(identity)],
+            received_from=received_from,
+            received_on=received_on,
         )
         if record:
             rec = PromptSegment(

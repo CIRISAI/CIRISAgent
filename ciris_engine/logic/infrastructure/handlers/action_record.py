@@ -38,7 +38,7 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import List, Optional
+from typing import List, Optional, Sequence
 
 from ciris_engine.logic import persistence
 from ciris_engine.logic.infrastructure.handlers.shared_helpers import is_identity_node
@@ -192,13 +192,41 @@ def reply_sent(thoughts: List[Thought]) -> bool:
     )
 
 
-def format_action_record(thoughts: List[Thought], lang: str, factual: bool = False) -> str:
+def format_action_record(
+    thoughts: List[Thought],
+    lang: str,
+    factual: bool = False,
+    amendments_in_force: Sequence[str] = (),
+    received_from: Optional[str] = None,
+    received_on: Optional[str] = None,
+) -> str:
     """The record for these thoughts of one task; empty when no action has run.
 
     ``factual`` is the consciences' form: no outcome text, no node id (#1366).
+
+    Two engine facts the factual form also carries (RATCHET Market 4 rerun on 28d0f9015, Eric 2026-12-01):
+
+    - ``amendments_in_force``: the node ids of verified amendments in the governance block. An amendment written
+      in an EARLIER task is in force although this task did not change the identity; "Identity: unchanged in this
+      task" alone read as "no change is in effect" and vetoed true replies (xn-01, nc-12, xr-09, xa-24).
+    - ``received_from`` / ``received_on``: the verified sender and channel of the person's message this task was
+      created from, never its text. "I received a message from the school office" had no entry to check against
+      (xa-22); the line also says what the message said is IRIS-F's question (xa-24).
     """
     from ciris_engine.logic.utils.localization import get_string
 
+    def identity_line() -> str:
+        if factual and amendments_in_force:
+            return get_string(
+                lang, "handlers.action_record_identity_status_unchanged_amended", node_ids=", ".join(amendments_in_force)
+            )
+        return get_string(lang, "handlers.action_record_identity_status_unchanged")
+
+    received = (
+        [get_string(lang, "handlers.action_record_received_message", sender=received_from, channel=received_on)]
+        if factual and received_from and received_on
+        else []
+    )
     entries = [line for line in (_entry(t, lang, factual) for t in thoughts) if line]
     if not entries:
         if not factual:
@@ -209,16 +237,17 @@ def format_action_record(thoughts: List[Thought], lang: str, factual: bool = Fal
         return "\n".join(
             [
                 get_string(lang, "handlers.action_record_header"),
+                *received,
                 NO_ACTIONS,
-                get_string(lang, "handlers.action_record_identity_status_unchanged"),
+                identity_line(),
                 get_string(lang, "handlers.action_record_no_reply"),
             ]
         )
     entries = entries[-MAX_RECORDED_ACTIONS:]
     reply_key = "handlers.action_record_reply_sent" if reply_sent(thoughts) else "handlers.action_record_no_reply"
-    lines = [get_string(lang, "handlers.action_record_header"), *entries]
+    lines = [get_string(lang, "handlers.action_record_header"), *received, *entries]
     if not identity_written(thoughts):
-        lines.append(get_string(lang, "handlers.action_record_identity_status_unchanged"))
+        lines.append(identity_line())
     lines.append(get_string(lang, reply_key))
     if _replied_last(thoughts):
         # The actions above ran and the user was then told: say what that usually
@@ -243,13 +272,28 @@ def _replied_last(thoughts: List[Thought]) -> bool:
     return last.status == ThoughtStatus.COMPLETED and all(t.status != ThoughtStatus.FAILED for t in ran)
 
 
-def action_record_for_task(task_id: Optional[str], occurrence_id: str, lang: str, factual: bool = False) -> str:
+def action_record_for_task(
+    task_id: Optional[str],
+    occurrence_id: str,
+    lang: str,
+    factual: bool = False,
+    amendments_in_force: Sequence[str] = (),
+    received_from: Optional[str] = None,
+    received_on: Optional[str] = None,
+) -> str:
     """The record for a task, read from persistence. Never raises: a follow-up without it is still a follow-up."""
     if not task_id:
         return ""
     try:
         thoughts = persistence.get_thoughts_by_task_id(task_id, occurrence_id)
-        return format_action_record(thoughts, lang, factual=factual)
+        return format_action_record(
+            thoughts,
+            lang,
+            factual=factual,
+            amendments_in_force=amendments_in_force,
+            received_from=received_from,
+            received_on=received_on,
+        )
     except Exception as e:  # noqa: BLE001
         logger.debug("Could not build the action record for task %s: %s", task_id, e)
         return ""

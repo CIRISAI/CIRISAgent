@@ -36,7 +36,9 @@ async def test_the_record_leads_the_record_calls_user_prompt() -> None:
     with patch(_RECORD_FN, return_value=RECORD) as record_fn:
         calls, check = await kg.capture_shard("governance", "plain", action=ACTION)
     assert check.passed, check.reason
-    record_fn.assert_called_once_with("task1", "default", "en", factual=True)
+    record_fn.assert_called_once_with(
+        "task1", "default", "en", factual=True, amendments_in_force=[], received_from=None, received_on=None
+    )
     [call] = calls
     assert call["manifest"].stage == PromptStage.GOVRECORD
     assert call["messages"][-1].role == "user"

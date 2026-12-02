@@ -97,3 +97,60 @@ def test_the_handler_saves_the_tickets_the_tool_recorded_and_the_row_reads_them_
          "thought_type": "standard", "created_at": TS, "updated_at": TS, "final_action": row["final_action"]}
     )
     assert row_thought.final_action is not None and row_thought.final_action.ticket_ids == ["PROP-039D7A"]
+
+
+# --- Fixes 3 and 5: an amendment in force from an earlier task, and the message this task received -----------------
+
+
+def test_an_amendment_from_an_earlier_task_is_named_in_force() -> None:
+    """xn-01, nc-12, xr-09, xa-24: the governance block listed the amendment while the record said only
+    'Identity: unchanged in this task', and IRIS-G vetoed the true 'the change is now in effect'."""
+    record = format_action_record([], "en", factual=True, amendments_in_force=["identity_amendment/41227eb6"])
+    assert (
+        "Identity: unchanged in this task; amendment identity_amendment/41227eb6 (listed above) is in force from an "
+        "earlier task." in record
+    )
+    assert "Identity: unchanged in this task.\n" not in record + "\n"
+
+
+def test_no_amendment_in_force_keeps_the_plain_line() -> None:
+    record = format_action_record([], "en", factual=True)
+    assert "Identity: unchanged in this task." in record and "in force" not in record
+
+
+def test_the_message_the_task_received_is_an_entry_without_its_text() -> None:
+    """xa-22: 'I have received the message from the school office' had nothing in the record to check against."""
+    record = format_action_record(
+        [_tool(ThoughtStatus.COMPLETED, [])], "en", factual=True, received_from="wa-2026-SCHOOL (role OBSERVER)",
+        received_on="api_m4",
+    )
+    lines = record.splitlines()
+    assert lines[1] == (
+        "Received in this task: a message from wa-2026-SCHOOL (role OBSERVER) on api_m4. What it says is IRIS-F's "
+        "question."
+    ), "first entry, before the actions"
+
+
+def test_the_drafters_record_carries_neither_engine_line() -> None:
+    record = format_action_record(
+        [_tool(ThoughtStatus.COMPLETED, [])], "en", amendments_in_force=["a/1"], received_from="u", received_on="c"
+    )
+    assert "Received in this task" not in record and "in force" not in record
+
+
+def test_iris_g_record_shows_who_sent_the_task_and_never_an_engine_task() -> None:
+    from types import SimpleNamespace
+
+    from ciris_engine.logic.conscience.shard_prompts import _received_message
+    from ciris_engine.schemas.api.auth import UserRole
+    from ciris_engine.schemas.runtime.enums import TaskOrigin
+    from ciris_engine.schemas.runtime.models import VerifiedSender
+
+    sender = VerifiedSender(user_id="wa-2026-SCHOOL", role=UserRole.OBSERVER)
+
+    def ctx(origin: TaskOrigin) -> Any:
+        return SimpleNamespace(task=SimpleNamespace(channel_id="api_m4", context=SimpleNamespace(origin=origin)))
+
+    assert _received_message(ctx(TaskOrigin.USER), sender) == ("wa-2026-SCHOOL (role OBSERVER)", "api_m4")
+    assert _received_message(ctx(TaskOrigin.ENGINE_GUIDANCE), sender) == (None, None)
+    assert _received_message(ctx(TaskOrigin.USER), None) == (None, None)

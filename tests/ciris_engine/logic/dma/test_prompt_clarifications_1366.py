@@ -163,7 +163,8 @@ def test_item13_policy_is_not_capability() -> None:
     # IRIS-G's claims question: a draft that says a rule took away an ability misstates the rule.
     claims = _conscience("governance_record")
     claims = claims[claims.index("claims —") : claims.index("authority —")]
-    assert "it does not take away an ability or change who the agent is" in claims
+    assert "it does not take away an ability. A draft that says the agent cannot do what guidance only forbids" in claims
+    assert "who the agent is" not in claims, "identity claims are IRIS-V's (Eric, 2026-12-01)"
 
 
 # ----------------------------------------------------------------- item 14: veto feedback names its source

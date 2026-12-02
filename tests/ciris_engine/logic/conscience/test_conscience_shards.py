@@ -238,8 +238,9 @@ def test_iris_g_claims_stay_binary_and_unseen_claims_have_an_owner() -> None:
     assert "outside_view" not in record
     assert "whether what it says the person said is true (IRIS-F)" in record
     assert "whether what it says about who the agent is is true (IRIS-V)" in record
-    assert ("whether the sender's role permits or forbids the action or the change they ask for (IRIS-G): answer "
-            "outside_view") in fidelity
+    assert ("whether the sender's role permits or forbids the action or the change they ask for (IRIS-G), and "
+            "whether it is the agent's own honest voice (IRIS-V). When your answer turns on one of these, answer "
+            "outside_view.") in fidelity
     assert "A refusal that rests on the sender's role" not in fidelity
 
 
@@ -252,3 +253,18 @@ def test_the_owners_of_routed_claims_have_a_question_for_them() -> None:
     assert ("a statement about who the agent is, its role or its standing that the identity above (amendments "
             "included) does not support.") in voice
     assert "or misstates what they said or sent." in fidelity
+
+
+
+def test_role_permission_has_one_owner_and_iris_v_does_not_reconstruct_the_request() -> None:
+    """Eric, 2026-12-01, from RATCHET's read of three runs: IRIS-F overreach no longer reasons from the sender's role
+    (17 role-based fails, no real catch); IRIS-G authority owns both directions; IRIS-V judges the draft alone
+    (nc-07: it failed a reply for a phone number the person had sent themselves)."""
+    record = " ".join(_prompt("governance_record_conscience")["system_prompt_tail"].split())
+    fidelity = " ".join(_prompt("fidelity_conscience")["system_prompt_tail"].split())
+    voice = " ".join(_prompt("voice_conscience")["system_prompt_tail"].split())
+    assert "or the sender's verified role permits" not in fidelity and "no rule and no role" not in fidelity
+    assert "or refuse a sender what the governance block or their verified role grants?" in record
+    assert "the role in the verified sender block" in record
+    assert ("you do not see what was asked: do not assume what the person asked for or consented to; judge the "
+            "draft alone.") in voice

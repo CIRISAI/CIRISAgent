@@ -25,6 +25,11 @@ Levels:
 
 If the pseudonym key cannot be read or created, the subject id is withheld
 (``subject_id_form: "withheld"``), never sent raw at ``detailed``.
+
+An ablation stub's ``quote_share`` reads ``<10%`` / ``10-50%`` / ``>50%`` in the
+prompt (and the reasoning stream), which the egress TOKEN pattern refuses. The
+trace carries token-safe names for the same buckets (``QUOTE_SHARE_ON_WIRE``):
+``0``, ``lt10``, ``10to50``, ``gt50``.
 """
 
 from __future__ import annotations
@@ -35,6 +40,7 @@ import logging
 import os
 import secrets
 import threading
+import time
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -46,6 +52,9 @@ CONTEXT_MANIFEST_FIELD = "context_manifest"
 SUBJECT_ID_FORM_RAW = "raw"
 SUBJECT_ID_FORM_HMAC = "hmac_sha256_16"
 SUBJECT_ID_FORM_WITHHELD = "withheld"
+
+#: A stub's quote_share bucket as the prompt states it -> as the signed trace carries it (token-safe).
+QUOTE_SHARE_ON_WIRE: Dict[str, str] = {"0": "0", "<10%": "lt10", "10-50%": "10to50", ">50%": "gt50"}
 
 #: The per-agent pseudonym key, in the agent's data dir (shared by every
 #: occurrence of one agent, like its federation identity).
@@ -74,20 +83,62 @@ class SubjectPseudonymizer:
         return get_data_dir() / SUBJECT_KEY_FILENAME
 
     def _load_or_create(self, path: Path) -> bytes:
+        """Read the key, or create it so that no reader can ever see a partial file.
+
+        The key is written to a private temp file and then hard-linked into place: ``os.link`` is atomic and fails
+        if the name exists, so the file at ``path`` is always complete, and concurrent creators (several services in
+        one process, or several occurrences of one agent) converge on the first one's key. Until v2.24.3 the key was
+        created with ``O_EXCL`` and then written, so a concurrent reader could find it empty: every trace on such a
+        boot withheld its sender ids. An empty file left by that (or by a crash mid-write) never produced a
+        pseudonym, so it is replaced.
+        """
+        path.parent.mkdir(parents=True, exist_ok=True)
+        for _ in range(3):
+            existing = self._read_complete(path)
+            if existing is not None:
+                return existing
+            tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(secrets.token_bytes(_KEY_BYTES))
+                handle.flush()
+                os.fsync(handle.fileno())
+            try:
+                os.link(tmp, path)
+            except FileExistsError:
+                pass  # another creator won; the next pass reads its key
+            finally:
+                tmp.unlink(missing_ok=True)
+        existing = self._read_complete(path)
+        if existing is None:
+            raise ValueError(f"pseudonym key at {path.name} could not be created")
+        return existing
+
+    @staticmethod
+    def _read_complete(path: Path) -> Optional[bytes]:
+        """The key if ``path`` holds a complete one; None if it is absent or a legacy empty file (moved aside)."""
         try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        except FileExistsError:
             key = path.read_bytes()
-            if len(key) != _KEY_BYTES:
-                raise ValueError(f"pseudonym key at {path.name} is {len(key)} bytes, expected {_KEY_BYTES}")
+        except FileNotFoundError:
+            return None
+        if len(key) == _KEY_BYTES:
             return key
-        key = secrets.token_bytes(_KEY_BYTES)
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(key)
-            handle.flush()
-            os.fsync(handle.fileno())
-        return key
+        if len(key) == 0:
+            # A pre-2.24.3 creator may still be mid-write: give it a moment before treating the file as abandoned.
+            time.sleep(0.2)
+            try:
+                key = path.read_bytes()
+            except FileNotFoundError:
+                return None
+            if len(key) == _KEY_BYTES:
+                return key
+            if len(key) == 0:
+                try:
+                    os.rename(path, path.with_name(f".{path.name}.empty.{os.getpid()}"))
+                except FileNotFoundError:
+                    pass
+                return None
+        raise ValueError(f"pseudonym key at {path.name} is {len(key)} bytes, expected {_KEY_BYTES}")
 
     def key(self) -> Optional[bytes]:
         """The key, or None when it cannot be read or created (callers then withhold)."""
@@ -123,6 +174,13 @@ def _as_dict(manifest: Any) -> Optional[Dict[str, Any]]:
     return None
 
 
+def _quote_share_on_wire(data: Dict[str, Any]) -> None:
+    for segment in data.get("segments") or []:
+        stub = segment.get("stub") if isinstance(segment, dict) else None
+        if isinstance(stub, dict) and stub.get("quote_share") in QUOTE_SHARE_ON_WIRE:
+            stub["quote_share"] = QUOTE_SHARE_ON_WIRE[stub["quote_share"]]
+
+
 def trace_context_manifest(
     manifest: Any, *, detailed: bool, full: bool, pseudonymizer: SubjectPseudonymizer
 ) -> Optional[Dict[str, Any]]:
@@ -136,6 +194,7 @@ def trace_context_manifest(
     data = _as_dict(manifest)
     if data is None:
         return None
+    _quote_share_on_wire(data)
     if full:
         data["subject_id_form"] = SUBJECT_ID_FORM_RAW
         return data
@@ -156,6 +215,7 @@ def trace_context_manifest(
 
 __all__ = [
     "CONTEXT_MANIFEST_FIELD",
+    "QUOTE_SHARE_ON_WIRE",
     "SUBJECT_ID_FORM_HMAC",
     "SUBJECT_ID_FORM_RAW",
     "SUBJECT_ID_FORM_WITHHELD",

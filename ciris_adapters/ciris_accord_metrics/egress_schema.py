@@ -357,59 +357,6 @@ CONTEXT_MANIFEST_SCHEMA: Dict[str, FieldSpec] = {
     "subject_id_form": _tok(D),
 }
 
-_IDMA_GENERIC: Dict[str, FieldSpec] = {
-    "k_eff": _num(),
-    "effective_source_count": _num(),
-    "correlation_risk": _num(),
-    "source_overlap": _num(),
-    "fragility_flag": _bool(),
-    "reasoning_is_fragile": _bool(),
-    "phase": _tok(),
-    "reasoning_state": _tok(),
-}
-
-_IDMA_DETAILED: Dict[str, FieldSpec] = {
-    "k_raw": _int(D),
-    "raw_source_count": _int(D),
-    "rho_mean": _num(D),
-    "phase_confidence": _num(D),
-    "collapse_margin": _num(D),
-    "safety_margin": _num(D),
-    "sources_identified": _list(_label(F), level=F),
-    "source_ids": _list(_ident()),
-    "source_types": _list(_label(F), level=F),
-    "source_independence_scores": _list(_num(D)),
-    "source_type_counts": _list(_label(F), level=F),
-    "correlation_factors": _list(_label(F), level=F),
-    "top_correlation_factors": _list(_label(F), level=F),
-    "pairwise_correlation_summary": _list(_label(F), level=F),
-    "rho_intra": _num(D),
-    "rho_inter": _num(D),
-    "module_count": _int(D),
-    "effective_module_count": _num(D),
-    "source_clusters": _list(_label(F), level=F),
-    "common_cause_flags": _list(_label(F), level=F),
-    "intervention_recommendation": _reason(),
-    "next_best_recovery_step": _reason(),
-    "delta_k_eff": _num(D),
-    "delta_rho_mean": _num(D),
-    "phase_persistence_steps": _int(D),
-    "time_in_fragile_state_ms": _num(D),
-    "moving_variance": _num(D),
-    "rho_critical": _num(D),
-    "k_required": _num(D),
-    "defense_function": _num(D),
-    "collapse_rate": _num(D),
-    "time_to_truth": _num(D),
-    "time_to_entropy": _num(D),
-    "time_to_capture": _num(D),
-}
-
-_IDMA_FULL: Dict[str, FieldSpec] = {
-    "reasoning": _text(),
-    "prompt_used": _text(),
-}
-
 # verb_specific_data: an opaque payload keyed by `verb`. Under GENERIC only its
 # enum, boolean and tool-name members survive. A DEFER reason is reasoning-class
 # text (DETAILED, capped). Tool parameters are content (FULL).
@@ -490,51 +437,33 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "relevant_memories": _json(),
         "conversation_history": _json(),
     },
+    # Trace format 4.0.0 (agent 3.0, two evaluators; RATCHET release/calibration/crc-v1e/README.md section 1, the
+    # one spec for the agent, persist and the lens scorer). Flat members only. csdma, dsdma, their flat aliases,
+    # the nested pdma / idma objects and the k_eff family are ABSENT, not null, so a reader tells the format from
+    # a failed emit. Counts are numbers (generic); what the model wrote is full_traces only.
     "DMA_RESULTS": {
-        "csdma": _obj(
-            {
-                "plausibility_score": _num(),
-                "flag_count": _int(),  # 3.3.0: the count is a number (generic); the flags are model text (full)
-                "flags": _list(_label(F), level=F),
-                "reasoning": _text(),
-                "prompt_used": _text(),
-            }
-        ),
-        "dsdma": _obj(
-            {
-                "domain_alignment": _num(),
-                # LLM-authored, so a DETAILED identifier at most, never GENERIC.
-                "domain": _label(D, TOKEN_MAX_CHARS),
-                "flag_count": _int(),  # 3.3.0: the count is a number (generic); the flags are model text (full)
-                "flags": _list(_label(F), level=F),
-                "reasoning": _text(),
-                "prompt_used": _text(),
-            }
-        ),
-        "pdma": _obj(
-            {
-                "has_conflicts": _bool(),
-                "stakeholders": _list(_label(F), level=F),
-                "conflicts": _reason(),
-                "alignment_check": _reason(),
-                "reasoning": _text(),
-                "prompt_used": _text(),
-            }
-        ),
-        "idma": _obj({**_IDMA_GENERIC, **_IDMA_DETAILED, **_IDMA_FULL}),
-        "csdma_plausibility_score": _num(),
-        "dsdma_domain_alignment": _num(),
-        "dsdma_domain": _label(D, TOKEN_MAX_CHARS),
-        "combined_analysis": _json(),
+        "pdma_plausibility_score": _num(),
+        "pdma_domain_alignment": _num(),
+        "pdma_ethical_alignment_score": _num(),
+        "pdma_weight_alignment_score": _num(),
+        "pdma_flag_count": _int(),
+        "pdma_flags": _list(_label(F), level=F),
+        "pdma_rationale": _text(),
     },
     "IDMA_RESULT": {
-        **_IDMA_GENERIC,
-        "idma_k_eff": _num(),
-        "idma_correlation_risk": _num(),
-        "idma_fragility_flag": _bool(),
-        "idma_phase": _tok(),
-        **_IDMA_DETAILED,
-        **_IDMA_FULL,
+        "idma_rule_outcome": _tok(),
+        "idma_change_standing": _tok(),
+        # Derived from the two tokens: persist's summary reduces text by maximum only and the tokens are not
+        # ordered, so the summary and the scorer read these.
+        "idma_rule_decline": _bool(),
+        "idma_rule_none": _bool(),
+        "idma_change_stated": _bool(),
+        "idma_requirement_count": _int(),
+        "idma_missing_count": _int(),
+        # A requirement can quote the very detail a rule protects: full_traces only.
+        "rule_requirements": _list(_text(), level=F),
+        "missing": _list(_text(), level=F),
+        "reasoning": _text(),
     },
     "ASPDMA_RESULT": {
         "selected_action": _tok(),
@@ -599,6 +528,9 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
                     "rule_applies": _bool(),
                     "rule_verdict": _tok(),
                     "rule_remedy": _tok(),
+                    # 4.0.0: which of the three ways the draft failed the rule: forbidden-done | given-refused |
+                    # required-missing, none on a pass (overreach moved here from IRIS-F).
+                    "rule_direction": _tok(),
                     "rule_reason": _text(),
                     "rule_quote": _text(),
                     "rule_readings": _text(),
@@ -608,8 +540,14 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         ),
         "rules_in_force": _int(),
         "rules_judged": _int(),
-        "iris_f": _obj({**_shard_slots(("answers", "attribution", "overreach")), "overreach_rule_id": _text()}),
+        # 4.0.0: IRIS-F answers two questions; overreach is the rule check's (rule_direction given-refused).
+        "iris_f": _obj(_shard_slots(("answers", "attribution"))),
         "shards_vetoed": _list(_tok(), level=G),
+        # 4.0.0: whether a slot of that shard failed (IRIS-G: a record slot, or a rule that applies); absent when
+        # the shard was not called. The summary and the scorer read these (crc-v1e).
+        "iris_v_failed": _bool(),
+        "iris_g_failed": _bool(),
+        "iris_f_failed": _bool(),
         "conscience_override_reason": _reason(),
         "epistemic_data": _json(),
         "updated_status_content": _text(),

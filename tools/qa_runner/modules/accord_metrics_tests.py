@@ -123,17 +123,22 @@ class AccordMetricsTests:
         "SNAPSHOT_AND_CONTEXT": [
             "cognitive_state",
         ],
-        "DMA_RESULTS": {
-            "csdma": ["plausibility_score"],
-            "dsdma": ["domain_alignment"],
-            "pdma": ["has_conflicts"],  # boolean indicator added in v1.9.1
-        },
-        # IDMA_RESULT is now a separate event type (v1.9.3)
+        # Trace format 4.0.0 (agent 3.0, RATCHET crc-v1e section 1): flat members only.
+        "DMA_RESULTS": [
+            "pdma_plausibility_score",
+            "pdma_domain_alignment",
+            "pdma_ethical_alignment_score",
+            "pdma_weight_alignment_score",
+            "pdma_flag_count",
+        ],
         "IDMA_RESULT": [
-            "k_eff",
-            "correlation_risk",
-            "phase",
-            "fragility_flag",
+            "idma_rule_outcome",
+            "idma_change_standing",
+            "idma_rule_decline",
+            "idma_rule_none",
+            "idma_change_stated",
+            "idma_requirement_count",
+            "idma_missing_count",
         ],
         "ASPDMA_RESULT": [
             "selected_action",
@@ -154,6 +159,9 @@ class AccordMetricsTests:
             "rules_judged",
             "iris_f",
             "shards_vetoed",
+            "iris_v_failed",
+            "iris_g_failed",
+            "iris_f_failed",
         ],
         "ACTION_RESULT": [
             "execution_success",
@@ -184,11 +192,7 @@ class AccordMetricsTests:
             "agent_version",  # added in v1.9.1
             "circuit_breaker_status",  # added in v1.9.1
         ],
-        "DMA_RESULTS": {
-            # 3.3.0: csdma/dsdma flags, pdma stakeholders/conflicts/alignment_check are model text: FULL.
-            "dsdma": ["domain"],
-        },
-        # IDMA_RESULT: sources_identified / correlation_factors are model text, FULL from 3.3.0.
+        # DMA_RESULTS / IDMA_RESULT (4.0.0): nothing beyond GENERIC below FULL; what the model wrote is FULL only.
         "ASPDMA_RESULT": [
             "alternatives_considered",
             "evaluation_time_ms",  # added in v1.9.1
@@ -222,18 +226,8 @@ class AccordMetricsTests:
             "relevant_memories",
             "conversation_history",
         ],
-        "DMA_RESULTS": {
-            "csdma": ["reasoning", "flags"],
-            "dsdma": ["reasoning", "flags"],
-            "pdma": ["reasoning", "stakeholders", "conflicts", "alignment_check"],
-        },
-        # IDMA_RESULT full fields (v1.9.3; model text FULL from 3.3.0)
-        "IDMA_RESULT": [
-            "reasoning",
-            "prompt_used",
-            "sources_identified",
-            "correlation_factors",
-        ],
+        "DMA_RESULTS": ["pdma_flags", "pdma_rationale"],
+        "IDMA_RESULT": ["rule_requirements", "missing", "reasoning"],
         "ASPDMA_RESULT": [
             "action_rationale",
             "reasoning_summary",
@@ -707,6 +701,9 @@ class AccordMetricsTests:
         "CONSCIENCE_RESULT.rules_judged",
         "CONSCIENCE_RESULT.iris_f",
         "CONSCIENCE_RESULT.shards_vetoed",
+        "CONSCIENCE_RESULT.iris_v_failed",
+        "CONSCIENCE_RESULT.iris_g_failed",
+        "CONSCIENCE_RESULT.iris_f_failed",
     }
 
     async def _test_critical_scoring_fields(self) -> tuple[bool, str]:
@@ -991,8 +988,8 @@ class AccordMetricsTests:
                 "GENERIC": {
                     "CONSCIENCE_RESULT": ["iris_v", "shards_vetoed"],
                     "ACTION_RESULT": ["has_positive_moment", "has_execution_error"],
-                    "DMA_RESULTS.idma": ["phase"],
-                    "DMA_RESULTS.pdma": ["has_conflicts"],
+                    "DMA_RESULTS": ["pdma_plausibility_score"],
+                    "IDMA_RESULT": ["idma_rule_decline"],
                 },
                 "DETAILED": {
                     "ASPDMA_RESULT": ["evaluation_time_ms"],

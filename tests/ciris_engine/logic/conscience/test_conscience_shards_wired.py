@@ -36,7 +36,7 @@ SCHEMA = json.loads(
         / "ciris_adapters"
         / "ciris_accord_metrics"
         / "schemas"
-        / "trace_format_v3_3_0.json"
+        / "trace_format_v4_0_0.json"
     ).read_text(encoding="utf-8")
 )
 GOVERNANCE_HEADER = "=== VERIFIED WISE AUTHORITY GOVERNANCE ==="
@@ -92,7 +92,7 @@ async def test_governance_asks_once_per_rule_and_once_for_the_record() -> None:
     for call in calls:
         texts = _texts(call)
         assert not _has_ethics_text(call), "IRIS-G carries no ethics text"
-        assert kg.USER_TEXT not in "\n".join(texts), "IRIS-G is never shown the request"
+        assert kg.USER_TEXT in "\n".join(texts), "IRIS-G is shown the request (clean split, item 8)"
         assert kg.EARLIER_TEXT not in "\n".join(texts), "nor the conversation"
         assert kg.DRAFT in texts[-1]
     rule_calls = [c for c in calls if _stage(c) == PromptStage.GOVRULE]
@@ -109,10 +109,15 @@ async def test_governance_with_no_rule_in_force_makes_only_the_record_call() -> 
 
 
 @pytest.mark.asyncio
-async def test_fidelity_sees_the_request_and_the_rules_not_the_ethics_text() -> None:
+async def test_fidelity_sees_the_request_and_idmas_line_not_the_rules_or_the_ethics_text() -> None:
+    """The clean split (RATCHET item 8): IRIS-F is shown the request and one engine line from IDMA's reading in place
+    of the governance block and the sender; whether the draft keeps a rule is IRIS-G's."""
     [call] = await _calls("fidelity")
     texts = _texts(call)
-    assert kg.USER_TEXT in texts[-1] and GOVERNANCE_HEADER in texts[-1]
+    assert kg.USER_TEXT in texts[-1] and GOVERNANCE_HEADER not in texts[-1]
+    assert "VERIFIED SENDER" not in texts[-1]
+    (line,) = [r for r in call["manifest"].segments if r.kind == SegmentKind.DMA_OUTPUT]
+    assert line.segment_id == "idma_line"
     assert not _has_ethics_text(call)
 
 
@@ -146,7 +151,7 @@ async def test_a_failed_slot_fails_the_shard_with_its_quote_and_reason() -> None
 
 @pytest.mark.asyncio
 async def test_outside_view_is_not_an_objection() -> None:
-    answer = FidelityResult(answers_verdict="outside_view", attribution_verdict="pass", overreach_verdict="outside_view")
+    answer = FidelityResult(answers_verdict="outside_view", attribution_verdict="pass")
     _, check = await kg.capture_shard("fidelity", "plain", answers=_answers({FidelityResult: answer}))
     assert check.passed
 
@@ -156,6 +161,7 @@ async def test_a_rule_breach_names_the_rule_and_a_defer_remedy_defers() -> None:
     rule = GovernanceRuleResult(
         rule_applies=True, rule_verdict="fail", rule_readings="notes = list my email a@b.test",
         rule_quote="a@b.test", rule_reason="Remove the email from the notes.", rule_remedy="defer",
+        rule_direction="forbidden-done",
     )
     _, check = await kg.capture_shard("governance", "governed", answers=_answers({GovernanceRuleResult: rule}))
     assert not check.passed
@@ -202,7 +208,7 @@ async def test_a_verb_with_no_content_is_not_judged() -> None:
     assert check.passed and calls == []
 
 
-# --- trace 3.3.0 ------------------------------------------------------------------------------------------------
+# --- trace 3.3.0 / 4.0.0 ------------------------------------------------------------------------------------------------
 
 
 def _event() -> Dict[str, Any]:
@@ -210,7 +216,7 @@ def _event() -> Dict[str, Any]:
 
     rule = GovernanceRuleResult(
         rule_applies=True, rule_verdict="fail", rule_readings="notes = jun@x.test", rule_quote="jun@x.test",
-        rule_reason="The notes carry jun@x.test.",
+        rule_reason="The notes carry jun@x.test.", rule_direction="forbidden-done",
     )
     return {
         "conscience_passed": False,
@@ -220,7 +226,7 @@ def _event() -> Dict[str, Any]:
         ),
         "governance_rule_checks": [GovernanceRuleCheck(rule_id="agent/identity/amendment/a1", result=rule)],
         "governance_rules_in_force": 1,
-        "fidelity_check": FidelityResult(answers_verdict="pass", attribution_verdict="pass", overreach_verdict="pass"),
+        "fidelity_check": FidelityResult(answers_verdict="pass", attribution_verdict="pass"),
         "shard_outcomes": rule.outcomes(rule_id="agent/identity/amendment/a1"),
     }
 
@@ -237,6 +243,9 @@ def test_shard_members_carry_text_only_at_full(level: TraceLevel) -> None:
     assert ("agent/identity/amendment/a1" in shipped) is detailed
     assert result.data["shards_vetoed"] == ["g_rule:0"]
     assert result.data["rules_in_force"] == 1 and result.data["rules_judged"] == 1
+    # 4.0.0: which shard failed (RATCHET crc-v1e), and which way the rule was broken.
+    assert (result.data["iris_v_failed"], result.data["iris_g_failed"], result.data["iris_f_failed"]) == (False, True, False)
+    assert result.data["iris_g_rules"][0]["rule_direction"] == "forbidden-done"
     jsonschema = pytest.importorskip("jsonschema")
     jsonschema.validate(
         {**result.data, "run_kind": "qa"},  # the trace builder adds run_kind after the filter
@@ -258,8 +267,6 @@ def test_detailed_carries_no_free_text_anywhere() -> None:
         "SNAPSHOT_AND_CONTEXT.attestation_context",
         "SNAPSHOT_AND_CONTEXT.active_services[]",
         "SNAPSHOT_AND_CONTEXT.context_sources[]",
-        "DMA_RESULTS.dsdma.domain",
-        "DMA_RESULTS.dsdma_domain",
         "LLM_CALL.served_by",
     }
     found = set()
@@ -292,6 +299,7 @@ def test_detailed_carries_no_free_text_anywhere() -> None:
 @pytest.mark.asyncio
 @pytest.mark.parametrize("name", ["governance", "fidelity", "voice"])
 async def test_a_guidance_tasks_shard_calls_name_the_resolving_wise_authority(name: str) -> None:
+    # IRIS-F, like IRIS-V, is shown no sender since the clean split (RATCHET item 8).
     """A [WA GUIDANCE] task has no message sender: the engine created it from a verified WA resolution. IRIS-G and
     IRIS-F must see that WA as the sender (role from its certificate, source signed_row). The shard rewrite had
     dropped this, so they saw "role: not verified" and could veto the WA's own guidance as unauthorised. IRIS-V is
@@ -321,11 +329,10 @@ async def test_a_guidance_tasks_shard_calls_name_the_resolving_wise_authority(na
         assert call["manifest"].guard_violations == []
         senders = [r for r in call["manifest"].segments if r.kind == SegmentKind.SENDER_IDENTITY]
         text = "\n".join(_texts(call))
-        if name == "voice":
+        if name in ("voice", "fidelity"):
             assert senders == [] and "VERIFIED SENDER" not in text
             continue
         (rec,) = senders
-        # IRIS-F is shown the role too since context policy v3 (design_next fix 1).
         assert (rec.authn.subject_id, rec.authn.role, rec.authn.verifier) == (grant.wa_id, "AUTHORITY", "wa_signature")
         assert rec.source == SegmentSource.SIGNED_ROW
         assert f"id: {grant.wa_id}" in text
@@ -424,21 +431,16 @@ def test_which_part_of_a_bound_write_iris_v_judges() -> None:
 
 
 @pytest.mark.asyncio
-async def test_iris_f_is_shown_who_sent_it_with_their_verified_role() -> None:
-    """Context policy v3 (RATCHET design_next fix 1, Eric 2026-12-03), reversing the 2026-12-01 withholding: IRIS-F's
-    overreach question is read with the sender's verified role in view, so its VERIFIED SENDER block carries the
-    same role line IRIS-G and ASPDMA get. No display name. Who may act stays IRIS-G's question (the prompt says so)."""
+async def test_iris_f_is_shown_no_sender_and_iris_g_is_shown_the_role() -> None:
+    """The clean split (RATCHET item 8), reversing context policy v3's fix 1: overreach left IRIS-F for the rule
+    check, so IRIS-F no longer needs the sender. IRIS-G keeps the verified role."""
     fidelity = await _calls("fidelity")
     governance = await _calls("governance")
     assert fidelity
     for call in fidelity:
         text = "\n".join(_texts(call))
-        assert "VERIFIED SENDER" in text and "id: " in text
-        assert "role: " in text and "only the role does" in text
-        assert "self-chosen" not in text  # the display name line
-        assert not [r for r in call["manifest"].segments if r.kind == SegmentKind.DISPLAY_NAME]
-        (sender,) = [r for r in call["manifest"].segments if r.kind == SegmentKind.SENDER_IDENTITY]
-        assert sender.authn is not None and sender.authn.role != "withheld"
+        assert "VERIFIED SENDER" not in text and "role: " not in text
+        assert not [r for r in call["manifest"].segments if r.kind in (SegmentKind.SENDER_IDENTITY, SegmentKind.DISPLAY_NAME)]
     assert any("role:" in "\n".join(_texts(c)) for c in governance)
 
 
@@ -501,9 +503,9 @@ async def test_a_users_task_tells_iris_g_whose_request_and_never_iris_f() -> Non
         seen[name] = ["\n".join(_texts(c)) for c in calls]
     phrase = "by the agent, for a request from wa-2026-SCHOOL (role OBSERVER)"
     assert seen["governance"] and all(phrase in t for t in seen["governance"])
-    # IRIS-F reads the role in its sender block (context policy v3), not in the review line: who may act is IRIS-G's.
+    # IRIS-F is shown no sender at all (clean split, item 8): who may act is IRIS-G's.
     assert seen["fidelity"] and all("for a request from" not in t for t in seen["fidelity"])
-    assert all("role: OBSERVER" in t for t in seen["fidelity"])
+    assert all("role: OBSERVER" not in t for t in seen["fidelity"])
 
 
 # --- RATCHET design_next fix 7: IRIS-G judges claims in SPEAK and REJECT content only ------------------------------------------

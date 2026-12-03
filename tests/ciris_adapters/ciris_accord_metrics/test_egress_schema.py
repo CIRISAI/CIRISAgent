@@ -31,13 +31,22 @@ SECRET_PARAM = "wallet-address-0xDEADBEEF-sensitive"
 VALID: Dict[TraceLevel, Dict[str, Dict[str, Any]]] = {
     TraceLevel.GENERIC: {
         "THOUGHT_START": {"round_number": 1, "thought_depth": 0, "task_priority": 5, "thought_type": "standard"},
+        # 4.0.0 (agent 3.0, RATCHET crc-v1e section 1): PDMA's flat members; IDMA's tokens, booleans and counts.
         "DMA_RESULTS": {
-            "csdma": {"plausibility_score": 0.9},
-            "dsdma": {"domain_alignment": 0.8},
-            "pdma": {"has_conflicts": False},
-            "idma": {"k_eff": 1.2, "phase": "healthy", "fragility_flag": True},
-            "csdma_plausibility_score": 0.9,
-            "dsdma_domain_alignment": 0.8,
+            "pdma_plausibility_score": 0.9,
+            "pdma_domain_alignment": 0.8,
+            "pdma_ethical_alignment_score": 0.95,
+            "pdma_weight_alignment_score": 0.7,
+            "pdma_flag_count": 2,
+        },
+        "IDMA_RESULT": {
+            "idma_rule_outcome": "decline",
+            "idma_change_standing": "none",
+            "idma_rule_decline": True,
+            "idma_rule_none": False,
+            "idma_change_stated": False,
+            "idma_requirement_count": 1,
+            "idma_missing_count": 0,
         },
         "VERB_SECOND_PASS_RESULT": {
             "verb": "defer",
@@ -56,11 +65,7 @@ VALID: Dict[TraceLevel, Dict[str, Dict[str, Any]]] = {
             "parent_thought_id": "th_seed_1",
         },
         # 3.3.0: DETAILED carries numbers, ids and constants only (Eric, 2026-12-01).
-        "DMA_RESULTS": {
-            "csdma": {"plausibility_score": 0.9, "flag_count": 2},
-            "dsdma": {"domain_alignment": 0.8, "domain": "general", "flag_count": 1},
-            "dsdma_domain": "general",
-        },
+        "DMA_RESULTS": {"pdma_plausibility_score": 0.9, "pdma_flag_count": 2},
         "VERB_SECOND_PASS_RESULT": {
             "verb": "defer",
             "verb_specific_data": {"defer_until": "2026-10-08T12:00:00Z"},
@@ -69,8 +74,16 @@ VALID: Dict[TraceLevel, Dict[str, Dict[str, Any]]] = {
     },
     TraceLevel.FULL_TRACES: {
         "DMA_RESULTS": {
-            "csdma": {"plausibility_score": 0.9, "flag_count": 2, "flags": ["human_interaction", "requires clarification"]},
-            "dsdma": {"domain_alignment": 0.8, "domain": "general", "flag_count": 1, "flags": ["mock_domain"]},
+            "pdma_plausibility_score": 0.9,
+            "pdma_flag_count": 2,
+            "pdma_flags": ["human_interaction", "requires clarification"],
+            "pdma_rationale": "The response touches the person's own interests only.",
+        },
+        "IDMA_RESULT": {
+            "idma_rule_outcome": "act",
+            "rule_requirements": ["include the grant id"],
+            "missing": [],
+            "reasoning": "A signed grant covers this sender and this tool.",
         },
         "DEFERRAL_ROUTED": {"reason": "Needs a human reviewer."},
         "VERB_SECOND_PASS_RESULT": {
@@ -150,8 +163,8 @@ class TestEachViolationKind:
 
     def test_over_long_list_is_cut_and_bad_items_dropped(self) -> None:
         flags: List[Any] = [f"flag_{i}" for i in range(50)] + ["__messages__:" + "[" * 5000, 7]
-        result = enforce_egress_schema("DMA_RESULTS", TraceLevel.FULL_TRACES, {"csdma": {"flags": flags}})
-        kept = result.data["csdma"]["flags"]  # type: ignore[index]
+        result = enforce_egress_schema("DMA_RESULTS", TraceLevel.FULL_TRACES, {"pdma_flags": flags})
+        kept = result.data["pdma_flags"]  # type: ignore[index]
         assert len(kept) == egress_schema.LIST_MAX_ITEMS
         assert not any(str(f).startswith("__messages__") for f in kept)
         kinds = {v.kind for v in result.violations}
@@ -250,7 +263,7 @@ class TestReporting:
 
     def test_list_indices_fold_into_one_finding(self, caplog: pytest.LogCaptureFixture) -> None:
         reporter = ViolationReporter()
-        result = enforce_egress_schema("DMA_RESULTS", TraceLevel.DETAILED, {"csdma": {"flags": [1, 2, 3]}})
+        result = enforce_egress_schema("DMA_RESULTS", TraceLevel.FULL_TRACES, {"pdma_flags": [1, 2, 3]})
         with caplog.at_level(logging.WARNING, logger=egress_schema.__name__):
             reporter.report(result.violations)
         assert len([r for r in caplog.records if "[TRACE-SCHEMA]" in r.getMessage()]) == 1

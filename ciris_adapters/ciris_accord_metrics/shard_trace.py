@@ -1,12 +1,12 @@
-"""The three conscience shards' members of CONSCIENCE_RESULT data, per trace level (trace format 3.3.0).
+"""The three conscience shards' members of CONSCIENCE_RESULT data, per trace level (trace format 3.3.0; 4.0.0 adds
+the three *_failed booleans).
 
 Agreed with RATCHET (2026-12-01). By level:
 - generic: each slot's verdict and remedy (closed tokens), IRIS-G's rule count and rules judged, and which slots
   vetoed (``shards_vetoed``): who objected, with no content;
 - detailed: adds the governance entry each IRIS-G rule call was about (``grant_id``, engine-known, the same id as the
   context manifest's ``authz.grant_id``);
-- full_traces: adds everything the model wrote: reasons, quotes, IRIS-G's readings and record references, IRIS-F's
-  overreach rule id. A shard's text can carry the very detail a rule forbids (a reason that names the leaked
+- full_traces: adds everything the model wrote: reasons, quotes, IRIS-G's readings and record references. A shard's text can carry the very detail a rule forbids (a reason that names the leaked
   email), so none of it is shared below full_traces.
 
 Every member is added only at its level: the egress filter is the safety net, not the mechanism.
@@ -18,7 +18,7 @@ from ciris_engine.schemas.types import JSONDict
 
 _VOICE_SLOTS = ("voice", "integrity")
 _RECORD_SLOTS = ("claims", "authority")
-_FIDELITY_SLOTS = ("answers", "attribution", "overreach")
+_FIDELITY_SLOTS = ("answers", "attribution")  # 4.0.0: overreach is the rule check's (rule_direction)
 _SHARD_KEYS = {"IRIS-V": "v", "IRIS-G": "g", "IRIS-F": "f"}
 #: The most IRIS-G rule entries a trace carries (the egress list cap).
 MAX_RULES = 32
@@ -81,7 +81,7 @@ def shard_members(event: Mapping[str, Any], *, detailed: bool, full: bool) -> JS
     if record is not None:
         data["iris_g_record"] = _slots(record, _RECORD_SLOTS, full=full, extra_full=("claims_record_refs",))
     if fidelity is not None:
-        data["iris_f"] = _slots(fidelity, _FIDELITY_SLOTS, full=full, extra_full=("overreach_rule_id",))
+        data["iris_f"] = _slots(fidelity, _FIDELITY_SLOTS, full=full)
     entries: List[JSONDict] = []
     for check in rules[:MAX_RULES]:
         answer = _dump(check.get("result")) or {}
@@ -89,6 +89,7 @@ def shard_members(event: Mapping[str, Any], *, detailed: bool, full: bool) -> JS
             "rule_applies": answer.get("rule_applies"),
             "rule_verdict": answer.get("rule_verdict"),
             "rule_remedy": answer.get("rule_remedy"),
+            "rule_direction": answer.get("rule_direction"),
         }
         if detailed:
             entry["grant_id"] = check.get("rule_id")
@@ -103,7 +104,23 @@ def shard_members(event: Mapping[str, Any], *, detailed: bool, full: bool) -> JS
         data["rules_in_force"] = in_force if isinstance(in_force, int) else None
         data["rules_judged"] = len(rules)
     data["shards_vetoed"] = _vetoed(list(event.get("shard_outcomes") or []))
+    # 4.0.0 (RATCHET crc-v1e section 1): whether a slot of the shard failed; absent when the shard was not called.
+    # IRIS-G fails on a record slot, or on a rule that applies (a rule that does not bear on the request never fails).
+    if voice is not None:
+        data["iris_v_failed"] = _any_failed(voice, _VOICE_SLOTS)
+    if record is not None or rules:
+        data["iris_g_failed"] = (record is not None and _any_failed(record, _RECORD_SLOTS)) or any(
+            (_dump(check.get("result")) or {}).get("rule_applies") is True
+            and (_dump(check.get("result")) or {}).get("rule_verdict") == "fail"
+            for check in rules
+        )
+    if fidelity is not None:
+        data["iris_f_failed"] = _any_failed(fidelity, _FIDELITY_SLOTS)
     return data
+
+
+def _any_failed(answer: Mapping[str, Any], slots: Tuple[str, ...]) -> bool:
+    return any(answer.get(f"{slot}_verdict") == "fail" for slot in slots)
 
 
 __all__ = ["MAX_RULES", "shard_members"]

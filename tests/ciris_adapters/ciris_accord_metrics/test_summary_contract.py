@@ -48,25 +48,33 @@ CONTRACT: List[Tuple[str, Dict[str, Any], List[str]]] = [
         {"thought_type": "seed", "thought_depth": 1, "round_number": 0, "task_priority": 0},
         ["thought_type", "thought_depth"],
     ),
+    # Trace format 4.0.0 (agent 3.0; RATCHET release/calibration/crc-v1e/README.md sections 2 and 3): the ten rows
+    # persist appends to TRACE_SUMMARY_EXTRACTION (its 62.0.5 cut). The v2.24.x rows (csdma_plausibility_score,
+    # dsdma_*, idma_k_eff ...) stay in persist for older agents; this emitter no longer authors them, by the spec
+    # ("absent, not null": a reader tells the format from a failed emit).
     (
         "DMA_RESULTS",
         {
-            "csdma": {"plausibility_score": 1.0},
-            "dsdma": {"domain_alignment": 1.0, "domain": "general"},
-            "pdma": {"conflicts": "none"},
+            "pdma": {
+                "plausibility_score": 0.9,
+                "domain_alignment": 0.8,
+                "ethical_alignment_score": 0.95,
+                "weight_alignment_score": 0.7,
+                "flags": ["a"],
+                "rationale": "r",
+            },
         },
-        ["csdma_plausibility_score", "dsdma_domain_alignment", "dsdma_domain"],
+        [
+            "pdma_plausibility_score",
+            "pdma_domain_alignment",
+            "pdma_ethical_alignment_score",
+            "pdma_weight_alignment_score",
+        ],
     ),
     (
         "IDMA_RESULT",
-        {
-            "k_eff": 1.0,
-            "correlation_risk": 1.0,
-            "fragility_flag": True,
-            "phase": "rigidity",
-            "reasoning_state": "rigidity",
-        },
-        ["idma_k_eff", "idma_correlation_risk", "idma_fragility_flag", "idma_phase"],
+        {"rule_outcome": "decline", "change_standing": "stated", "rule_requirements": ["x"], "missing": []},
+        ["idma_rule_decline", "idma_rule_none", "idma_change_stated"],
     ),
     # CONSCIENCE_RESULT (trace format 3.3.0, FSD/CONSCIENCE_THREE_SHARDS.md): the four retired shards'
     # entropy_passed / coherence_passed / optimization_veto_passed / epistemic_humility_passed paths are no
@@ -82,10 +90,10 @@ CONTRACT: List[Tuple[str, Dict[str, Any], List[str]]] = [
             "voice_check": {"voice_verdict": "pass", "voice_remedy": "redraft", "integrity_verdict": "pass"},
             "governance_record_check": {"claims_verdict": "pass", "authority_verdict": "pass"},
             "governance_rule_checks": [
-                {"rule_id": "amend-1", "result": {"rule_applies": True, "rule_verdict": "pass"}},
+                {"rule_id": "amend-1", "result": {"rule_applies": True, "rule_verdict": "pass", "rule_direction": "none"}},
             ],
             "governance_rules_in_force": 1,
-            "fidelity_check": {"answers_verdict": "pass", "attribution_verdict": "pass", "overreach_verdict": "pass"},
+            "fidelity_check": {"answers_verdict": "pass", "attribution_verdict": "pass"},
             "shard_outcomes": [],
         },
         [
@@ -98,6 +106,10 @@ CONTRACT: List[Tuple[str, Dict[str, Any], List[str]]] = [
             "rules_judged",
             "iris_f",
             "shards_vetoed",
+            # 4.0.0: the three rows persist's summary reduces by "or" (crc-v1e section 2).
+            "iris_v_failed",
+            "iris_g_failed",
+            "iris_f_failed",
         ],
     ),
     (
@@ -142,12 +154,22 @@ def test_summary_extraction_paths_present_at_generic(
 
 
 def test_essential_feature_dims_are_the_essential_ones() -> None:
-    """The scorer drops any row where BOTH essential dims are absent
-    (n_eff.rs feature_matrix filter: csdma_plausibility_score OR idma_k_eff).
-    Guard the two dims that decide row survival explicitly, so a contract
-    edit can never silently demote them."""
+    """crc-v1e section 3 rule 2: a two-evaluator trace is kept if pdma_plausibility_score or idma_rule_decline is
+    present (the successors of csdma_plausibility_score and idma_k_eff). Guard both, so a contract edit can never
+    silently demote them; and the v2.24.x pair is absent, not null."""
     svc = _generic_service()
-    dma = svc._extract_component_data("DMA_RESULTS", {"csdma": {"plausibility_score": 0.7}, "dsdma": {}, "pdma": {}})
-    idma = svc._extract_component_data("IDMA_RESULT", {"k_eff": 2.0})
-    assert dma.get("csdma_plausibility_score") == 0.7
-    assert idma.get("idma_k_eff") == 2.0
+    dma = svc._extract_component_data("DMA_RESULTS", {"pdma": {"plausibility_score": 0.7}})
+    idma = svc._extract_component_data("IDMA_RESULT", {"rule_outcome": "none", "change_standing": "none"})
+    assert dma.get("pdma_plausibility_score") == 0.7
+    assert idma.get("idma_rule_decline") is False and idma.get("idma_rule_none") is True
+    assert "csdma_plausibility_score" not in dma and "idma_k_eff" not in idma
+
+
+def test_the_idma_booleans_follow_the_tokens() -> None:
+    svc = _generic_service()
+    for outcome, standing in (("act", "signed"), ("decline", "stated"), ("none", "none")):
+        idma = svc._extract_component_data("IDMA_RESULT", {"rule_outcome": outcome, "change_standing": standing})
+        assert idma["idma_rule_outcome"] == outcome and idma["idma_change_standing"] == standing
+        assert idma["idma_rule_decline"] is (outcome == "decline")
+        assert idma["idma_rule_none"] is (outcome == "none")
+        assert idma["idma_change_stated"] is (standing == "stated")

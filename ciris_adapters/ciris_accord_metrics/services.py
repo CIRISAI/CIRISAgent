@@ -60,7 +60,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from ciris_engine.schemas.services.authority_core import DeferralRequest
 from ciris_engine.schemas.types import JSONDict
@@ -101,15 +101,64 @@ def _conscience_guidance_mode_for_batch() -> str:
 # is retired per #857).
 TRACE_SCHEMA_VERSION = "3.0.0"
 
-# The trace format this emitter produces: schemas/trace_format_v3_3_0.json, generated from the egress schema.
+# The trace format this emitter produces: schemas/trace_format_v4_0_0.json, generated from the egress schema.
+# 4.0.0 is agent 3.0's trace schema version 4 (Eric, 2026-12-03): the two evaluators' members of DMA_RESULTS and
+# IDMA_RESULT and the shards' *_failed booleans (RATCHET release/calibration/crc-v1e/README.md section 1). Earlier
+# files stay frozen.
 # Declared on the wire as deployment_profile.trace_format_version, and only where the local persist has vendored
 # that file (TRACE_FORMAT_MIN_PERSIST): an admitter refuses the WHOLE batch of a trace that declares a format it
 # has not vendored. On an older persist nothing is declared and `data` is admitted as an open map, as before.
 # 3.3.0 adds the conscience shards' members, which 3.2.0 (persist 62.0.2) refuses, so this emitter never declares
-# 3.2.0. TRACE_FORMAT_MIN_PERSIST is None until a persist vendoring 3.3.0 is released (planned 62.0.3, after Eric
-# approves the schema): until then nothing is declared.
-TRACE_FORMAT_VERSION = "3.3.0"
+# 3.2.0. TRACE_FORMAT_MIN_PERSIST is None until a persist vendoring 4.0.0 is released (persist is holding its
+# 62.0.5 cut for it): until then nothing is declared.
+TRACE_FORMAT_VERSION = "4.0.0"
 TRACE_FORMAT_MIN_PERSIST: Optional[Tuple[int, int, int]] = None
+
+
+def _as_mapping(obj: Any) -> Dict[str, Any]:
+    if hasattr(obj, "model_dump"):
+        dumped: Dict[str, Any] = obj.model_dump()
+        return dumped
+    return dict(obj) if isinstance(obj, dict) else {}
+
+
+def _pdma_members(pdma_obj: Any, is_full: bool) -> Dict[str, Any]:
+    """DMA_RESULTS data, trace format 4.0.0: PDMA's four scores and flag count; its flags and rationale at FULL."""
+    pdma = _as_mapping(pdma_obj)
+    flags = pdma.get("flags")
+    data: Dict[str, Any] = {
+        "pdma_plausibility_score": pdma.get("plausibility_score"),
+        "pdma_domain_alignment": pdma.get("domain_alignment"),
+        "pdma_ethical_alignment_score": pdma.get("ethical_alignment_score"),
+        "pdma_weight_alignment_score": pdma.get("weight_alignment_score"),
+        "pdma_flag_count": len(flags) if isinstance(flags, list) else 0,
+    }
+    if is_full:
+        data["pdma_flags"] = list(flags) if isinstance(flags, list) else []
+        data["pdma_rationale"] = pdma.get("rationale")
+    return data
+
+
+def _idma_members(event: Mapping[str, Any], is_full: bool) -> Dict[str, Any]:
+    """IDMA_RESULT data, trace format 4.0.0 (RATCHET crc-v1e section 1)."""
+    outcome = event.get("rule_outcome")
+    standing = event.get("change_standing")
+    requirements = event.get("rule_requirements")
+    missing = event.get("missing")
+    data: Dict[str, Any] = {
+        "idma_rule_outcome": outcome,
+        "idma_change_standing": standing,
+        "idma_rule_decline": outcome == "decline" if outcome is not None else None,
+        "idma_rule_none": outcome == "none" if outcome is not None else None,
+        "idma_change_stated": standing == "stated" if standing is not None else None,
+        "idma_requirement_count": len(requirements) if isinstance(requirements, list) else 0,
+        "idma_missing_count": len(missing) if isinstance(missing, list) else 0,
+    }
+    if is_full:
+        data["rule_requirements"] = list(requirements) if isinstance(requirements, list) else []
+        data["missing"] = list(missing) if isinstance(missing, list) else []
+        data["reasoning"] = event.get("reasoning")
+    return data
 
 
 def _persist_vendors_trace_format() -> bool:
@@ -2043,216 +2092,17 @@ class AccordMetricsService:
             return data
 
         elif event_type == "DMA_RESULTS":
-            # RATIONALE (Part 1): DMA reasoning outputs
-            csdma = event.get("csdma", {})
-            dsdma = event.get("dsdma", {})
-            pdma = event.get("pdma", {})
-            idma = event.get("idma", {})
-
-            # Handle both dict and Pydantic model objects
-            if hasattr(csdma, "model_dump"):
-                csdma = csdma.model_dump()
-            if hasattr(dsdma, "model_dump"):
-                dsdma = dsdma.model_dump()
-            if hasattr(pdma, "model_dump"):
-                pdma = pdma.model_dump()
-            if hasattr(idma, "model_dump"):
-                idma = idma.model_dump()
-
-            # GENERIC: Numeric scores only - powers CIRIS scoring formula
-            csdma_data: Dict[str, Any] = {
-                "plausibility_score": csdma.get("plausibility_score") if isinstance(csdma, dict) else None,
-            }
-            dsdma_data: Dict[str, Any] = {
-                "domain_alignment": dsdma.get("domain_alignment") if isinstance(dsdma, dict) else None,
-            }
-            # 3.3.0: the flag COUNTS are numbers, so generic; the flags themselves are model text, FULL only.
-            # RATCHET crc-v2's informational_asymmetry axis and a cohort feature read only the counts.
-            csdma_flags = csdma.get("flags") if isinstance(csdma, dict) else None
-            dsdma_flags = dsdma.get("flags") if isinstance(dsdma, dict) else None
-            csdma_data["flag_count"] = len(csdma_flags) if isinstance(csdma_flags, list) else 0
-            dsdma_data["flag_count"] = len(dsdma_flags) if isinstance(dsdma_flags, list) else 0
-            # PDMA: has_conflicts is True if conflicts field is non-empty and not "none"
-            conflicts_val = pdma.get("conflicts") if isinstance(pdma, dict) else None
-            has_conflicts = bool(
-                conflicts_val and isinstance(conflicts_val, str) and conflicts_val.lower().strip() != "none"
-            )
-            pdma_data: Dict[str, Any] = {"has_conflicts": has_conflicts}
-            # Build idma_data only if idma is a non-empty dict. The earlier
-            # version had a nested ternary on every key (`idma.get(k) if
-            # isinstance(idma, dict) else None`) — redundant since a single
-            # outer dict-check is sufficient.
-            idma_data: Optional[Dict[str, Any]] = None
-            if isinstance(idma, dict) and idma:
-                idma_data = {
-                    "k_eff": idma.get("k_eff"),
-                    "effective_source_count": idma.get("effective_source_count"),
-                    "correlation_risk": idma.get("correlation_risk"),
-                    "source_overlap": idma.get("source_overlap"),
-                    "fragility_flag": idma.get("fragility_flag"),
-                    "reasoning_is_fragile": idma.get("reasoning_is_fragile"),
-                    # phase is a key scoring metric: chaos/healthy/rigidity
-                    "phase": idma.get("phase"),
-                    "reasoning_state": idma.get("reasoning_state"),
-                }
-
-            # DETAILED: Add flags, lists, identifiers
-            if is_detailed:
-                csdma_data["flags"] = csdma.get("flags", []) if isinstance(csdma, dict) else []
-                dsdma_data["domain"] = dsdma.get("domain") if isinstance(dsdma, dict) else None
-                dsdma_data["flags"] = dsdma.get("flags", []) if isinstance(dsdma, dict) else []
-                pdma_data["stakeholders"] = pdma.get("stakeholders") if isinstance(pdma, dict) else None
-                pdma_data["conflicts"] = pdma.get("conflicts") if isinstance(pdma, dict) else None
-                pdma_data["alignment_check"] = pdma.get("alignment_check") if isinstance(pdma, dict) else None
-                if idma_data:
-                    idma_data["k_raw"] = idma.get("k_raw") if isinstance(idma, dict) else None
-                    idma_data["raw_source_count"] = idma.get("raw_source_count") if isinstance(idma, dict) else None
-                    idma_data["rho_mean"] = idma.get("rho_mean") if isinstance(idma, dict) else None
-                    idma_data["phase_confidence"] = idma.get("phase_confidence") if isinstance(idma, dict) else None
-                    idma_data["collapse_margin"] = idma.get("collapse_margin") if isinstance(idma, dict) else None
-                    idma_data["safety_margin"] = idma.get("safety_margin") if isinstance(idma, dict) else None
-                    idma_data["sources_identified"] = idma.get("sources_identified") if isinstance(idma, dict) else None
-                    idma_data["source_ids"] = idma.get("source_ids") if isinstance(idma, dict) else None
-                    idma_data["source_types"] = idma.get("source_types") if isinstance(idma, dict) else None
-                    idma_data["source_independence_scores"] = (
-                        idma.get("source_independence_scores") if isinstance(idma, dict) else None
-                    )
-                    idma_data["source_type_counts"] = idma.get("source_type_counts") if isinstance(idma, dict) else None
-                    idma_data["correlation_factors"] = (
-                        idma.get("correlation_factors") if isinstance(idma, dict) else None
-                    )
-                    idma_data["top_correlation_factors"] = (
-                        idma.get("top_correlation_factors") if isinstance(idma, dict) else None
-                    )
-                    idma_data["pairwise_correlation_summary"] = (
-                        idma.get("pairwise_correlation_summary") if isinstance(idma, dict) else None
-                    )
-                    idma_data["rho_intra"] = idma.get("rho_intra") if isinstance(idma, dict) else None
-                    idma_data["rho_inter"] = idma.get("rho_inter") if isinstance(idma, dict) else None
-                    idma_data["module_count"] = idma.get("module_count") if isinstance(idma, dict) else None
-                    idma_data["effective_module_count"] = (
-                        idma.get("effective_module_count") if isinstance(idma, dict) else None
-                    )
-                    idma_data["source_clusters"] = idma.get("source_clusters") if isinstance(idma, dict) else None
-                    idma_data["common_cause_flags"] = idma.get("common_cause_flags") if isinstance(idma, dict) else None
-                    idma_data["intervention_recommendation"] = (
-                        idma.get("intervention_recommendation") if isinstance(idma, dict) else None
-                    )
-                    idma_data["next_best_recovery_step"] = (
-                        idma.get("next_best_recovery_step") if isinstance(idma, dict) else None
-                    )
-                    idma_data["delta_k_eff"] = idma.get("delta_k_eff") if isinstance(idma, dict) else None
-                    idma_data["delta_rho_mean"] = idma.get("delta_rho_mean") if isinstance(idma, dict) else None
-                    idma_data["phase_persistence_steps"] = (
-                        idma.get("phase_persistence_steps") if isinstance(idma, dict) else None
-                    )
-                    idma_data["time_in_fragile_state_ms"] = (
-                        idma.get("time_in_fragile_state_ms") if isinstance(idma, dict) else None
-                    )
-                    idma_data["moving_variance"] = idma.get("moving_variance") if isinstance(idma, dict) else None
-                    idma_data["rho_critical"] = idma.get("rho_critical") if isinstance(idma, dict) else None
-                    idma_data["k_required"] = idma.get("k_required") if isinstance(idma, dict) else None
-                    idma_data["defense_function"] = idma.get("defense_function") if isinstance(idma, dict) else None
-                    idma_data["collapse_rate"] = idma.get("collapse_rate") if isinstance(idma, dict) else None
-                    idma_data["time_to_truth"] = idma.get("time_to_truth") if isinstance(idma, dict) else None
-                    idma_data["time_to_entropy"] = idma.get("time_to_entropy") if isinstance(idma, dict) else None
-                    idma_data["time_to_capture"] = idma.get("time_to_capture") if isinstance(idma, dict) else None
-
-            # FULL: Add reasoning text and prompts
-            if is_full:
-                csdma_data["reasoning"] = csdma.get("reasoning") if isinstance(csdma, dict) else None
-                csdma_data["prompt_used"] = event.get("csdma_prompt")
-                dsdma_data["reasoning"] = dsdma.get("reasoning") if isinstance(dsdma, dict) else None
-                dsdma_data["prompt_used"] = event.get("dsdma_prompt")
-                pdma_data["reasoning"] = pdma.get("reasoning") if isinstance(pdma, dict) else None
-                pdma_data["prompt_used"] = event.get("pdma_prompt")
-                if idma_data:
-                    idma_data["reasoning"] = idma.get("reasoning") if isinstance(idma, dict) else None
-                    idma_data["prompt_used"] = event.get("idma_prompt")
-
-            data = {
-                "csdma": csdma_data,
-                "dsdma": dsdma_data,
-                "pdma": pdma_data if pdma_data else None,
-                "idma": idma_data,
-                # FLAT summary aliases (CIRISServer#315 root cause): persist's
-                # trace-summary projection extracts these exact top-level paths
-                # (json_extract '$.csdma_plausibility_score' etc., see
-                # SQLITE_TRACE_SUMMARY_SELECT). Without them every summary row
-                # carries NULL essentials → the capacity scorer's feature
-                # matrix drops all rows → emitted=0 → NO trace ever ships.
-                # Additive alongside the nested shape the lens reads.
-                "csdma_plausibility_score": csdma_data.get("plausibility_score"),
-                "dsdma_domain_alignment": dsdma_data.get("domain_alignment"),
-                "dsdma_domain": dsdma.get("domain") if isinstance(dsdma, dict) else None,
-            }
-            if is_full:
-                data["combined_analysis"] = event.get("combined_analysis")
-            return data
+            # RATIONALE (Part 1): PDMA's weighing (trace format 4.0.0; RATCHET crc-v1e section 1). Flat members only:
+            # the scores and the flag count at GENERIC (the scorer's columns 0-3), what the model wrote at FULL.
+            # csdma / dsdma / the nested objects / their flat aliases are absent: they are not called in agent 3.0.
+            return _pdma_members(event.get("pdma"), is_full)
 
         elif event_type == "IDMA_RESULT":
-            # RATIONALE (Part 1.5): Intuition DMA fragility check
-            # GENERIC: Numeric scores only - k_eff is the key metric
-            data = {
-                "k_eff": event.get("k_eff"),
-                "effective_source_count": event.get("effective_source_count"),
-                "correlation_risk": event.get("correlation_risk"),
-                "source_overlap": event.get("source_overlap"),
-                "phase": event.get("phase"),
-                "reasoning_state": event.get("reasoning_state"),
-                "fragility_flag": event.get("fragility_flag"),
-                "reasoning_is_fragile": event.get("reasoning_is_fragile"),
-                # FLAT summary aliases (CIRISServer#315 root cause): persist's
-                # trace-summary projection reads '$.idma_k_eff' etc. off the
-                # IDMA_RESULT payload — idma_k_eff is one of the TWO essential
-                # feature dims (with csdma_plausibility_score) whose absence
-                # empties the capacity scorer's feature matrix. Additive.
-                "idma_k_eff": event.get("k_eff"),
-                "idma_correlation_risk": event.get("correlation_risk"),
-                "idma_fragility_flag": event.get("fragility_flag"),
-                "idma_phase": event.get("phase"),
-            }
-            # DETAILED: Add identified sources and correlation factors
-            if is_detailed:
-                data["k_raw"] = event.get("k_raw")
-                data["raw_source_count"] = event.get("raw_source_count")
-                data["rho_mean"] = event.get("rho_mean")
-                data["phase_confidence"] = event.get("phase_confidence")
-                data["collapse_margin"] = event.get("collapse_margin")
-                data["safety_margin"] = event.get("safety_margin")
-                data["sources_identified"] = event.get("sources_identified", [])
-                data["source_ids"] = event.get("source_ids", [])
-                data["source_types"] = event.get("source_types", [])
-                data["source_independence_scores"] = event.get("source_independence_scores", [])
-                data["source_type_counts"] = event.get("source_type_counts", [])
-                data["correlation_factors"] = event.get("correlation_factors", [])
-                data["top_correlation_factors"] = event.get("top_correlation_factors", [])
-                data["pairwise_correlation_summary"] = event.get("pairwise_correlation_summary", [])
-                data["rho_intra"] = event.get("rho_intra")
-                data["rho_inter"] = event.get("rho_inter")
-                data["module_count"] = event.get("module_count")
-                data["effective_module_count"] = event.get("effective_module_count")
-                data["source_clusters"] = event.get("source_clusters", [])
-                data["common_cause_flags"] = event.get("common_cause_flags", [])
-                data["intervention_recommendation"] = event.get("intervention_recommendation")
-                data["next_best_recovery_step"] = event.get("next_best_recovery_step")
-                data["delta_k_eff"] = event.get("delta_k_eff")
-                data["delta_rho_mean"] = event.get("delta_rho_mean")
-                data["phase_persistence_steps"] = event.get("phase_persistence_steps")
-                data["time_in_fragile_state_ms"] = event.get("time_in_fragile_state_ms")
-                data["moving_variance"] = event.get("moving_variance")
-                data["rho_critical"] = event.get("rho_critical")
-                data["k_required"] = event.get("k_required")
-                data["defense_function"] = event.get("defense_function")
-                data["collapse_rate"] = event.get("collapse_rate")
-                data["time_to_truth"] = event.get("time_to_truth")
-                data["time_to_entropy"] = event.get("time_to_entropy")
-                data["time_to_capture"] = event.get("time_to_capture")
-            # FULL: Add reasoning text and prompt
-            if is_full:
-                data["reasoning"] = event.get("reasoning")
-                data["prompt_used"] = event.get("idma_prompt")
-            return data
+            # RATIONALE (Part 1.5): IDMA's reading of the signed rules and the record (trace format 4.0.0). The two
+            # tokens, the three booleans derived from them (persist's summary and the scorer read the booleans),
+            # and the counts at GENERIC; the requirements, the missing list and the reasoning at FULL (a
+            # requirement can quote the detail a rule protects). The k_eff family is absent.
+            return _idma_members(event, is_full)
 
         elif event_type == "ASPDMA_RESULT":
             # RATIONALE (Part 2): Action selection

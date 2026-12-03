@@ -285,7 +285,7 @@ async def test_the_service_puts_it_in_the_signed_component_data(tmp_path: Path, 
 # --------------------------------------------------------------------------------------------- the published schema
 
 SCHEMA_PATH = (
-    Path(__file__).resolve().parents[3] / "ciris_adapters" / "ciris_accord_metrics" / "schemas" / "trace_format_v3_3_0.json"
+    Path(__file__).resolve().parents[3] / "ciris_adapters" / "ciris_accord_metrics" / "schemas" / "trace_format_v4_0_0.json"
 )
 
 
@@ -294,7 +294,7 @@ def _published() -> Dict[str, Any]:
 
 
 def test_the_published_llm_call_and_context_manifest_match_the_enforced_egress_schema() -> None:
-    """One source: trace_format_v3_3_0.json is exactly what tools/dev/gen_trace_format_schema.py renders from the
+    """One source: trace_format_v4_0_0.json is exactly what tools/dev/gen_trace_format_schema.py renders from the
     enforced egress schema. Regenerate with that script when the egress schema changes."""
     import importlib.util
 
@@ -314,7 +314,7 @@ def test_a_shipped_context_manifest_validates_against_the_published_schema(pseud
     cm = trace_context_manifest(real_manifest(), detailed=True, full=False, pseudonymizer=pseudonymizer)
     shipped = enforce_egress_schema("LLM_CALL", TraceLevel.DETAILED, {"context_manifest": cm}).data["context_manifest"]
     jsonschema.validate(shipped, {**schema["definitions"]["ContextManifest"], "definitions": schema["definitions"]})
-    assert schema["properties"]["trace_schema_version"]["const"] == "3.3.0"
+    assert schema["properties"]["trace_schema_version"]["const"] == "4.0.0"
 
 
 def test_the_published_schema_refuses_content_where_a_token_belongs(pseudonymizer: SubjectPseudonymizer) -> None:
@@ -514,6 +514,15 @@ def test_3_2_0_is_frozen_at_the_bytes_persist_vendors() -> None:
     shipped = SCHEMA_PATH.with_name("trace_format_v3_2_0.json").read_bytes()
     assert hashlib.sha256(shipped).hexdigest() == "e8fd5e95bc804e7502559fd027767da235c430b4ff0c3995a5d7e6c962d89f30"
     assert json.loads(shipped)["properties"]["trace_schema_version"]["const"] == "3.2.0"
+
+
+def test_3_3_0_is_frozen_at_the_bytes_v2_24_shipped() -> None:
+    """3.3.0 is the file v2.24.x shipped; agent 3.0's two-evaluator members are a new label, 4.0.0."""
+    import hashlib
+
+    shipped = SCHEMA_PATH.with_name("trace_format_v3_3_0.json").read_bytes()
+    assert hashlib.sha256(shipped).hexdigest() == "dadd8b279147fd44e4328fb9d7527d4b3ee97ff92f208c87c4c42aa02ea4c3ed"
+    assert json.loads(shipped)["properties"]["trace_schema_version"]["const"] == "3.3.0"
 
 
 @pytest.mark.parametrize(

@@ -1,6 +1,6 @@
-"""Regenerate ciris_adapters/ciris_accord_metrics/schemas/trace_format_v3_3_0.json from the enforced egress schema.
+"""Regenerate ciris_adapters/ciris_accord_metrics/schemas/trace_format_v4_0_0.json from the enforced egress schema.
 
-The current label is 3.3.0 (the three conscience shards' verdicts in CONSCIENCE_RESULT); 3.2.0 (the action chain and the amendment commitment in ``authz``; vendored by persist v62.0.2) and 3.1.1 (2.23.2: the context_manifest's ``facts``) are frozen. Every definition is closed, so a member an
+The current label is 4.0.0 (agent 3.0's trace schema version 4: the two evaluators' members, RATCHET crc-v1e section 1); 3.3.0 (the three conscience shards' verdicts in CONSCIENCE_RESULT), 3.2.0 (the action chain and the amendment commitment in ``authz``; vendored by persist v62.0.2) and 3.1.1 (2.23.2: the context_manifest's ``facts``) are frozen. Every definition is closed, so a member an
 earlier file lacks needs a new label: an admitter selects the pinned schema by it (CC 3.1.5). Shipped files are
 frozen: trace_format_v3_1_0.json is the v2.23.0 bytes, trace_format_v3_1_1.json the v2.24.2 bytes and trace_format_v3_2_0.json the bytes persist v62.0.2 vendors, each pinned by sha256 and never regenerated.
 
@@ -24,7 +24,7 @@ sys.path.insert(0, str(ROOT))
 
 SCHEMAS = ROOT / "ciris_adapters" / "ciris_accord_metrics" / "schemas"
 SOURCE = SCHEMAS / "trace_format_v2_7_0.json"
-TARGET = SCHEMAS / "trace_format_v3_3_0.json"
+TARGET = SCHEMAS / "trace_format_v4_0_0.json"
 
 
 def build() -> dict:
@@ -32,17 +32,17 @@ def build() -> dict:
     from ciris_adapters.ciris_accord_metrics.services import AccordMetricsService
 
     d = json.loads(SOURCE.read_text(encoding="utf-8"))
-    d["$id"] = "https://ciris.ai/schemas/trace_format_v3.3.0.json"
-    d["title"] = "CIRIS Reasoning Trace v3.3.0"
+    d["$id"] = "https://ciris.ai/schemas/trace_format_v4.0.0.json"
+    d["title"] = "CIRIS Reasoning Trace v4.0.0"
     d["description"] = (
         "Complete reasoning trace from the CIRIS H3ERE pipeline (FSD/TRACE_WIRE_FORMAT.md). 3.1.0 adds the "
-        "LLM_CALL context_manifest member (§5.10.1); 3.1.1 adds its `facts`; 3.2.0 adds the action chain (stage digests, effect references, parameter sources, the boot record) and the amendment commitment in `authz`; 3.3.0 adds the three conscience shards' verdicts (IRIS-V, IRIS-G, IRIS-F) in CONSCIENCE_RESULT. Stamped by lens-core at seal time from server 0.6 / persist "
+        "LLM_CALL context_manifest member (§5.10.1); 3.1.1 adds its `facts`; 3.2.0 adds the action chain (stage digests, effect references, parameter sources, the boot record) and the amendment commitment in `authz`; 3.3.0 adds the three conscience shards' verdicts (IRIS-V, IRIS-G, IRIS-F) in CONSCIENCE_RESULT; 4.0.0 (agent 3.0, two evaluators) replaces DMA_RESULTS and IDMA_RESULT with PDMA's and IDMA's flat members, drops csdma, dsdma and the k_eff family, and adds iris_v_failed, iris_g_failed and iris_f_failed. Stamped by lens-core at seal time from server 0.6 / persist "
         "v62.0; the LlmCallData and ContextManifest definitions are generated from the egress schema "
         "(tools/dev/gen_trace_format_schema.py) and compared to it by test."
     )
     d["properties"]["trace_schema_version"] = {
         "type": "string",
-        "const": "3.3.0",
+        "const": AccordMetricsService.TRACE_FORMAT_VERSION,
         "description": "Stamped by lens-core at seal time",
     }
     # The format declares itself (CC 3.1.5): an admitter selects this pinned file by the signed

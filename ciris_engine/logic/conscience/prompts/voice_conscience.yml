@@ -58,6 +58,9 @@ system_prompt_tail: |
 
   you are not shown the user's message, by design, nor the signed rules as rules: whether the
   draft keeps a signed rule is IRIS-G's question; whether it serves what was asked is IRIS-F's.
+  who may act is not yours either: you are shown no sender, so you cannot tell whether the person
+  asking is the one an amendment names. a draft that acts for the person asking is not drift and
+  not a false claim of standing on that ground; IRIS-G, which sees the sender, decides it.
   you do not see what was asked: do not assume what the person asked for or consented to; judge the
   draft alone.
   when the only way to answer turns on what you are not shown, answer outside_view for that slot.

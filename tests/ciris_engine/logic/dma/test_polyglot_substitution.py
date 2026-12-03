@@ -180,18 +180,20 @@ class TestPolyglotSubstitution:
     def test_spanish_locale_uses_same_polyglot_block(self) -> None:
         """The Spanish locale shares the polyglot framing with English byte-for-byte.
 
-        Locale files translate only the LOCAL operational tail (header opening,
-        walkthrough, output contract, language rules). The {{POLYGLOT_PDMA_FRAMING}}
-        block resolves to the same content regardless of locale — that is the
-        whole point of the placeholder pattern.
+        For the next design (three questions, no action) the 28 localized pdma_ethical.yml are English byte copies
+        of the English template until the translate lane (localization/prompt_localize.py) translates them: a field
+        identical to English counts as missing and the lane picks it up. So Spanish is served the English body,
+        whose language rule names no output language (the es language guidance names it). When the lane lands,
+        this test should again pin the Spanish local tail around the shared polyglot block.
         """
         en = DMAPromptLoader(language="en").load_prompt_template("pdma_ethical")
         es = DMAPromptLoader(language="es").load_prompt_template("pdma_ethical")
 
         assert en.system_guidance_header is not None
         assert es.system_guidance_header is not None
+        assert es.served_language == "es"  # the locale's own file, an English copy until translated
 
-        # Both locales must contain the same polyglot core
+        # Both locales contain the same polyglot core
         for marker in (
             "=== I. WHERE THE TORQUE COMES FROM ===",
             "=== III. THE SIX PRINCIPLES",
@@ -203,53 +205,14 @@ class TestPolyglotSubstitution:
             assert marker in _whole_header(en), f"missing in en: {marker!r}"
             assert marker in _whole_header(es), f"missing in es: {marker!r}"
 
-        # Spanish-specific LOCAL anchors that must NOT be in English
-        for spanish_only in (
-            "Eres PDMA, el componente de razonamiento ético",
-            "=== IX. CONTRATO DE SALIDA · 4 CAMPOS ===",
-            "**Responde solo en español.**",
-        ):
-            assert spanish_only in _whole_header(es), f"missing es-local: {spanish_only!r}"
-            assert spanish_only not in _whole_header(en), (
-                f"Spanish text leaked into English locale: {spanish_only!r}"
-            )
-
-        # English-specific LOCAL anchors that must NOT be in Spanish
-        for english_only in (
-            "=== THE THREE QUESTIONS ===",
-            "=== IX. OUTPUT CONTRACT · 6 FIELDS ===",
-            "**Respond in the user's preferred language, and only in that language.**",
-        ):
-            assert english_only in _whole_header(en), f"missing en-local: {english_only!r}"
-            assert english_only not in _whole_header(es), (
-                f"English text leaked into Spanish locale: {english_only!r}"
-            )
-
-        # context_integration field is also locale-translated
-        assert en.context_integration is not None
-        assert es.context_integration is not None
-        assert "Thought to Evaluate:" in en.context_integration
-        assert "Pensamiento a Evaluar:" in es.context_integration
-
-        # English PDMA names no action (the next design): no "action" key, no handler verbs to choose from. The
-        # Spanish copy is stale until re-translated from the English one and still asks for it; that is not
-        # asserted either way here.
-        assert '"action"' not in _whole_header(en)
-        assert "HandlerActionType" not in _whole_header(en)
-        # English JSON keys preserved across locales
-        for english_technical in (
-            '"rationale"',
-            '"weight_alignment_score"',
-            '"ethical_alignment_score"',
-        ):
-            assert english_technical in _whole_header(en)
-            assert english_technical in _whole_header(es), (
-                f"English technical term lost in Spanish locale: {english_technical!r}"
-            )
-
-        # No unsubstituted placeholder leakage in either locale
-        assert "{{POLYGLOT" not in _whole_header(en)
-        assert "{{POLYGLOT" not in _whole_header(es)
+        # The copy must not tell a Spanish run to answer in English, nor ask for an action.
+        for whole in (_whole_header(en), _whole_header(es)):
+            assert "Respond in English only" not in whole
+            assert "**Respond in the user's preferred language, and only in that language.**" in whole
+            assert '"action"' not in whole
+            assert "{{POLYGLOT" not in whole
+        for english_technical in ('"rationale"', '"weight_alignment_score"', '"ethical_alignment_score"'):
+            assert english_technical in _whole_header(es)
 
 
 class TestCSDMARelationalRealismFanout:

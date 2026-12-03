@@ -210,8 +210,23 @@ async def _aspdma(task: Task, item: ProcessingQueueItem) -> List[JSONDict]:
 STAGES = {"pdma": _pdma, "csdma": _csdma, "dsdma": _dsdma, "idma": _idma, "aspdma": _aspdma}
 
 
+#: The localized pdma_ethical.yml and idma.yml are English byte copies of the next design's templates until the
+#: translate lane (localization/prompt_localize.py) translates them, so an am thought cannot yet render Ethiopic for
+#: PDMA or IDMA. Strict: the xfail turns red the moment the lane lands, so these come back as real assertions.
+UNTRANSLATED_UNTIL_LANE = pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "localized pdma_ethical.yml / idma.yml are English copies of the m4-next templates until the translate lane "
+        "(localization/prompt_localize.py) translates them"
+    ),
+)
+
+
 @pytest.mark.asyncio
-@pytest.mark.parametrize("stage", sorted(STAGES))
+@pytest.mark.parametrize(
+    "stage",
+    [pytest.param(s, marks=UNTRANSLATED_UNTIL_LANE) if s in ("pdma", "idma") else s for s in sorted(STAGES)],
+)
 async def test_message_language_reaches_every_dma(stage: str) -> None:
     """Message metadata "am", profile "en", deployment default "en": the stage renders its am template."""
     with deterministic_prompt_environment():
@@ -268,6 +283,7 @@ def test_profile_en_and_message_am_resolve_am() -> None:
     assert resolve_thought_language(None, context) == "am"
 
 
+@UNTRANSLATED_UNTIL_LANE
 @pytest.mark.asyncio
 async def test_concurrent_thoughts_in_different_languages_do_not_bleed() -> None:
     """One shared PDMA evaluator, an am and an es thought interleaved across awaits."""

@@ -23,11 +23,11 @@ from ciris_engine.schemas.resources.crisis import load_crisis_registry
 from tests.ciris_engine.logic.dma import compose_golden as cg
 
 #: Every composition step that carries per-language guidance (and so must carry
-#: the crisis block right after it). The conscience faculties carry neither.
+#: the crisis block right after it). The conscience faculties carry neither, and
+#: neither does IDMA (RATCHET's clean split: it is shown only what is signed or recorded).
 LANGUAGE_GUIDANCE_STEPS = (
     "pdma",
     "csdma",
-    "idma",
     "dsdma",
     "aspdma",
     "dsaspdma",
@@ -171,3 +171,13 @@ async def test_dsdma_template_slot_does_not_double_the_block(lang: str) -> None:
     # block's CONTENT appears once.
     system_text = "\n".join(str(m["content"]) for m in messages if m["role"] == "system")
     assert system_text.count("Find a Helpline") == 1
+
+
+@pytest.mark.asyncio
+async def test_idma_is_shown_neither_the_language_guidance_nor_the_crisis_block() -> None:
+    """IDMA read both as signed rules (RATCHET replay of run 47198445880: 23 of 60 clean readings with them, 55 of 60
+    without, 60 of 60 without the snapshot too)."""
+    messages = await _compose("idma", "en")
+    sent = "\n".join(str(m.get("content", "")) for m in messages)
+    assert not _crisis_positions(messages)
+    assert "<GOLDEN-LANGUAGE-GUIDANCE" not in sent

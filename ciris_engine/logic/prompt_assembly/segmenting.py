@@ -157,6 +157,17 @@ def _amendment_authz(raw: Any, index: int, segment_text: str = "") -> AuthzCarri
     )
 
 
+def without_amendments(agent_identity: Any) -> Any:
+    """``agent_identity`` with no approved amendments: the identity as an unsigned-only reader sees it (PDMA)."""
+    if agent_identity is None:
+        return None
+    if isinstance(agent_identity, dict):
+        return {**agent_identity, "approved_amendments": []}
+    if hasattr(agent_identity, "model_copy") and "approved_amendments" in getattr(type(agent_identity), "model_fields", {}):
+        return agent_identity.model_copy(update={"approved_amendments": []})
+    return agent_identity
+
+
 def identity_segments(
     agent_identity: Any, language: Optional[str], *, verified_only: bool = False, prefix: str = "identity"
 ) -> Segments:
@@ -532,14 +543,19 @@ def round1_preamble(builder: "PromptBuilder", language: str, accord_mode: str) -
     # cannot (mixed registries and English framing defaults), so they stay unstated rather than claim one.
     from ciris_engine.logic.utils.localization import language_guidance_locale
 
+    # The language guidance, crisis resources and prohibition text are the agent's unsigned operating text: kind
+    # ``guidance``, which IDMA's policy row does not list (RATCHET's clean split, 2026-12-03).
     builder.single(
         "system",
-        _instruction(
-            "instr:language", get_language_guidance(language) or "", locale=language_guidance_locale(language)
+        segment(
+            "instr:language",
+            SegmentKind.GUIDANCE,
+            get_language_guidance(language) or "",
+            locale=language_guidance_locale(language),
         ),
     )
-    builder.single("system", _instruction("instr:crisis", get_crisis_resources_system_block(language) or ""))
-    builder.single("system", _instruction("instr:prohibition", get_prohibition_guidance(language) or ""))
+    builder.single("system", segment("instr:crisis", SegmentKind.GUIDANCE, get_crisis_resources_system_block(language) or ""))
+    builder.single("system", segment("instr:prohibition", SegmentKind.GUIDANCE, get_prohibition_guidance(language) or ""))
 
 
 def evaluator_call(response_model: str, thought: Any, language: str, authorization: Optional[WAAuthorization], agent_identity: Any) -> Any:

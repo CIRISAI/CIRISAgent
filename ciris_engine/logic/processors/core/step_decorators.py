@@ -1439,8 +1439,6 @@ def _create_idma_result_event(
         rule_outcome=idma.rule_outcome,
         rule_requirements=list(idma.rule_requirements),
         change_standing=idma.change_standing,
-        done=list(idma.done),
-        available=list(idma.available),
         missing=list(idma.missing),
         reasoning=idma.reasoning,
         idma_prompt=idma_prompt,

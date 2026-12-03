@@ -400,7 +400,8 @@ def test_a_task_without_a_sender_under_a_trusted_rule_is_shown_as_not_verified(n
 @pytest.mark.parametrize("name", ["voice", "governance", "fidelity"])
 def test_a_task_without_a_sender_or_a_trusted_rule_is_never_shown_as_system(name: str) -> None:
     """A system task (DREAM) with no sender: no shard may present it as SYSTEM or invent a verified id. IRIS-V gets no
-    sender at all; IRIS-G and IRIS-F (sender_identity: always) show it as not verified."""
+    sender at all; IRIS-G shows it as not verified; IRIS-F, with no signed rule in force, is shown the unknown id with
+    the role withheld (Eric's 2026-12-01 decision, kept by 54eb6d6e3)."""
     from ciris_engine.schemas.conscience.context import ConscienceCheckContext
 
     thought = SimpleNamespace(thought_id="t1", source_task_id="DREAM_1", agent_occurrence_id="default", content="c")
@@ -409,6 +410,8 @@ def test_a_task_without_a_sender_or_a_trusted_rule_is_never_shown_as_system(name
         assert "SYSTEM" not in sent
         if name == "voice":
             assert "VERIFIED SENDER" not in sent
+        elif name == "fidelity":
+            assert "VERIFIED SENDER" in sent and "id: unknown" in sent and "role:" not in sent
         else:
             assert "VERIFIED SENDER" in sent and "role: not verified" in sent
 

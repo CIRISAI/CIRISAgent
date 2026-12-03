@@ -703,20 +703,17 @@ def idma(context: Optional[List[str]] = None) -> IDMAResult:
     """Mock IDMA result: the reading of the signed rules and the record.
 
     The mock cannot read a rule's scope, so it never claims a rule gives or forbids the request:
-    rule_outcome is "none" and no change is asked for. When the prompt carries the verified governance
-    block it says a signed rule is available to reason from. Fixed strings only (#1244).
+    rule_outcome is "none" and no change is asked for. Fixed strings only (#1244).
     """
     context = context or []
     has_governance = any(_GOVERNANCE_MARKER in item for item in context)
-    available = ["the request"] + (["signed rules in force"] if has_governance else [])
+    seen = "signed rules are in force; " if has_governance else ""
     return IDMAResult(
-        rule_outcome="none",
+        reasoning=f"[MOCK LLM] Mock IDMA reading: {seen}the mock does not apply a signed rule to the request.",
         rule_requirements=[],
+        rule_outcome="none",
         change_standing="none",
-        done=[],
-        available=available,
         missing=[],
-        reasoning="[MOCK LLM] Mock IDMA reading: the mock does not apply a signed rule to the request.",
     )
 
 

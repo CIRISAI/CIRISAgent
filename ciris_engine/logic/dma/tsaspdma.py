@@ -215,10 +215,10 @@ class TSASPDMAEvaluator(BaseDMA[ProcessingQueueItem, ActionSelectionDMAResult], 
         language = self.prompt_loader.language
         # Per-language guidance — empty for most languages, populated for locales where systematic terminology
         # gaps were observed (am as of 2.7.6).
-        builder.single("system", segment("instr:language", SegmentKind.STAGE_INSTRUCTION, get_language_guidance(language) or "", locale=language_guidance_locale(language)))
+        builder.single("system", segment("instr:language", SegmentKind.GUIDANCE, get_language_guidance(language) or "", locale=language_guidance_locale(language)))
         # Crisis resources ride directly after language guidance (#1248).
         builder.single(
-            "system", segment("instr:crisis", SegmentKind.STAGE_INSTRUCTION, get_crisis_resources_system_block(language) or "")
+            "system", segment("instr:crisis", SegmentKind.GUIDANCE, get_crisis_resources_system_block(language) or "")
         )
 
     def _convert_tsaspdma_result(

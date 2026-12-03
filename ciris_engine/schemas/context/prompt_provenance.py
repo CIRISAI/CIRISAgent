@@ -38,6 +38,10 @@ class SegmentKind(str, Enum):
     CONSCIENCE_FEEDBACK = "conscience_feedback"
     TOOL_OUTPUT = "tool_output"
     PIPELINE_POSITION = "pipeline_position"
+    # The agent's unsigned operating text: the per-language guidance and the crisis resources (RATCHET's clean split,
+    # 2026-12-03). Its own kind so the policy can keep it from IDMA, which read it as signed rules (23 of 60 clean
+    # readings with it, 55 of 60 without).
+    GUIDANCE = "guidance"
 
 
 class RuleProvenance(str, Enum):

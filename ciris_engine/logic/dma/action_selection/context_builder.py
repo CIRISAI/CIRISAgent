@@ -596,7 +596,7 @@ class ActionSelectionContextBuilder:
         of a requested change, what has run, what there is to reason from and what is missing.
 
         Labels and the outcome / standing glosses flow through ``handlers.idma_*``; the enum values themselves
-        (act, decline, refuse, none; signed, stated, none) stay code-stable in the line.
+        (act, decline, none; signed, stated, none) stay code-stable in the line.
         """
         if not idma_result:
             return ""
@@ -612,7 +612,6 @@ class ActionSelectionContextBuilder:
                 "idma_rule_outcome_decline",
                 "a signed rule calls for declining this request; the decline it calls for is an answer",
             ),
-            "refuse": L("idma_rule_outcome_refuse", "a signed rule forbids this request"),
             "none": L("idma_rule_outcome_none", "no signed rule bears on this request"),
         }[idma_result.rule_outcome]
         standing_gloss = {
@@ -631,8 +630,6 @@ class ActionSelectionContextBuilder:
             f"{listed(idma_result.rule_requirements)}",
             f"- {L('idma_label_change_standing', 'A change the request asks for')}: "
             f"{idma_result.change_standing} ({standing_gloss})",
-            f"- {L('idma_label_done', 'Already run in this task')}: {listed(idma_result.done)}",
-            f"- {L('idma_label_available', 'There is to reason from')}: {listed(idma_result.available)}",
             f"- {L('idma_label_missing', 'Missing')}: {listed(idma_result.missing)}",
             f"- {L('idma_label_reasoning', 'Reasoning')}: {idma_result.reasoning}",
         ]

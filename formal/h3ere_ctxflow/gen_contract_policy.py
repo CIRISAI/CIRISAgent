@@ -28,7 +28,7 @@ PREDICATES = {"always", "never", "trusted_rule_in_force", "id_scoped", "signed_g
 PROVENANCES = {"user_chat", "wa_chat", "signed_guidance", "amendment"}
 KINDS = {"stage_instruction", "schema_instruction", "accord", "identity_base", "amendment", "rule", "wa_guidance",
          "request", "history", "sender_identity", "display_name", "action_record", "draft", "dma_output",
-         "conscience_feedback", "tool_output", "pipeline_position"}
+         "conscience_feedback", "tool_output", "pipeline_position", "guidance"}
 FORMS = {"full", "stub"}
 STUB_FIELDS = {"kind", "provenance", "source", "trust", "author_role", "authority", "scope", "disposition",
                "transforms", "draft_relation", "size", "position", "digest"}

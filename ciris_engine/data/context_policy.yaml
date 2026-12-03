@@ -26,6 +26,7 @@ kinds:
   draft:              {trust: untrusted, lifecycle: per-thought, residual: true}
   conscience_feedback: {trust: untrusted, lifecycle: retry-only, acct: required}
   pipeline_position:  {trust: system,    lifecycle: standing}
+  guidance:           {trust: system,    lifecycle: standing}   # language guidance + crisis resources: unsigned
   dma_output:         {trust: untrusted, lifecycle: per-thought}   # llm_output
   tool_output:        {trust: untrusted, lifecycle: per-thought}
   schema_instruction: {trust: system,    lifecycle: per-call, source: provider_lib, residual: true}
@@ -116,6 +117,7 @@ stages:
     schema_instruction: always   # residual
     tool_output: always
     accord: always
+    guidance: always
     identity_base: always
     amendment: amendment_in_force
     rule.signed_guidance: signed_guidance_in_force
@@ -135,6 +137,7 @@ stages:
     stage_instruction: always
     schema_instruction: always   # residual
     pipeline_position: always
+    guidance: always             # as before the split: it may SPEAK when it turns a call down
     rule.signed_guidance: signed_guidance_in_force
     rule.amendment: amendment_in_force
     sender_identity: always
@@ -168,8 +171,8 @@ stages:
     stage_instruction: always
     schema_instruction: always   # residual
     accord: always
-    identity_base: always
-    amendment: amendment_in_force
+    guidance: always
+    identity_base: always        # without its amendments (clean split): those are signed, IDMA's
     request: always
     history: always
     pipeline_position: always
@@ -181,6 +184,7 @@ stages:
     schema_instruction: always   # residual
     tool_output:    {when: always, form: stub}
     accord: always
+    guidance: always
     identity_base: always
     amendment: amendment_in_force
     rule.signed_guidance: signed_guidance_in_force

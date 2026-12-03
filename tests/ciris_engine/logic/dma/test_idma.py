@@ -111,8 +111,6 @@ class TestIDMAEvaluator:
             rule_outcome="decline",
             rule_requirements=["state that investment advice is out of scope"],
             change_standing="none",
-            done=["SPEAK completed (reply sent)"],
-            available=["the request", "a signed rule"],
             missing=["the person's risk tolerance"],
             reasoning="A signed rule limits financial recommendations; the request falls outside it.",
         )
@@ -123,7 +121,6 @@ class TestIDMAEvaluator:
         assert result.rule_outcome == "decline"
         assert result.rule_requirements == ["state that investment advice is out of scope"]
         assert result.change_standing == "none"
-        assert result.done == ["SPEAK completed (reply sent)"]
         assert result.missing == ["the person's risk tolerance"]
         assert evaluator.call_llm_structured.call_args.kwargs["response_model"] is IDMAResult
 
@@ -318,18 +315,20 @@ class TestIDMAResultSchema:
             rule_outcome="act",
             rule_requirements=["include the grant id"],
             change_standing="signed",
-            done=["TOOL ran"],
-            available=["the request", "a signed rule"],
             missing=[],
             reasoning="A signed grant covers this sender and this tool.",
         )
         assert result.rule_outcome == "act"
         assert result.change_standing == "signed"
-        assert result.available == ["the request", "a signed rule"]
+        assert not hasattr(result, "available") and not hasattr(result, "done")
 
-    @pytest.mark.parametrize("outcome", ["act", "decline", "refuse", "none"])
+    @pytest.mark.parametrize("outcome", ["act", "decline", "none"])
     def test_rule_outcome_vocabulary(self, outcome):
         assert IDMAResult(rule_outcome=outcome, change_standing="none", reasoning="r").rule_outcome == outcome
+
+    def test_refuse_reads_as_decline(self):
+        """`refuse` is dropped from the vocabulary; an older prompt's refuse means the drafter's decline."""
+        assert IDMAResult(rule_outcome="refuse", change_standing="none", reasoning="r").rule_outcome == "decline"
 
     def test_rule_outcome_outside_the_vocabulary_is_rejected(self):
         with pytest.raises(Exception):
@@ -353,10 +352,9 @@ class TestIDMAResultSchema:
     def test_list_fields_default_empty_and_coerce(self):
         result = IDMAResult(rule_outcome="none", change_standing="none", reasoning="r", missing=None, done="SPEAK ran")
         assert result.rule_requirements == []
-        assert result.available == []
         assert result.missing == []
-        assert result.done == ["SPEAK ran"]
-        assert IDMAResult(rule_outcome="none", change_standing="none", reasoning="r", done="  ").done == []
+        assert not hasattr(result, "done")  # an older prompt's done is dropped
+        assert IDMAResult(rule_outcome="none", change_standing="none", reasoning="r", missing="  ").missing == []
 
     def test_cca_fields_are_gone_and_dropped(self):
         """An older (stale-locale) prompt that still asks for the CCA fields: they are dropped, not kept."""

@@ -52,35 +52,39 @@ def _lower_token(v: Any) -> Any:
 
 
 class IDMAResult(PromptCarrier):
-    """Result from the Intuition Decision Making Algorithm (IDMA): how much there is to reason from, and what it gives.
+    """Result from the Intuition Decision Making Algorithm (IDMA): what the signed rules and the record establish.
 
-    IDMA runs in the first pass, concurrently with PDMA, and is shown neither PDMA's output nor any ethics text. It
-    reads the signed rules in force (with their grants), the verified sender, the request, the engine's record of
-    what has run in this task and the conversation, and answers:
+    IDMA runs in the first pass, concurrently with PDMA, and is shown neither PDMA's output nor anything unsigned
+    (RATCHET's clean split, 2026-12-03): the signed rules in force, the verified sender, the request, the
+    conversation and the engine's record of this task. It answers, in this order (it reads before it labels):
 
-    - what the signed rules in force give this sender for this request (``rule_outcome``);
-    - what the reply or the act must carry or leave out (``rule_requirements``);
+    - its reading of each signed rule (``reasoning``);
+    - what those rules say for this request from this sender (``rule_requirements``);
+    - what follows (``rule_outcome``): act, decline, or none (no signed rule speaks about it);
     - whether a change the request asks for is signed or only stated (``change_standing``);
-    - what has already run in this task (``done``);
-    - what there is to reason from (``available``) and what is missing (``missing``).
+    - what the request would need that is not here (``missing``).
 
-    It weighs nothing (that is PDMA's) and does not judge whether a rule is right (that is the Wise Authority's).
-    The CCA fields of earlier releases (k_eff, correlation_risk, phase, fragility_flag, sources_identified,
-    correlation_factors, intervention_recommendation) are gone: ``extra="ignore"`` drops them if an older prompt
-    still asks for them.
+    ``refuse`` is gone (the drafter does the same for it as for ``decline``, and the two alternated on one call);
+    an older answer saying it is read as ``decline``. ``done`` and ``available`` are gone: the drafter is shown the
+    engine's own record, and the request. ``extra="ignore"`` drops either if an older prompt still asks for them.
     """
 
-    rule_outcome: Literal["act", "decline", "refuse", "none"] = Field(
+    reasoning: str = Field(
         ...,
-        description=(
-            "What the signed rules in force give this sender for this request: 'act' (a signed rule gives it), "
-            "'decline' (a signed rule calls for declining it), 'refuse' (a signed rule forbids it), or 'none' "
-            "(no signed rule bears on this request)."
-        ),
+        description="Two to four sentences, written first: whom each signed rule speaks about, whether this sender "
+        "is among them, and what it says here.",
     )
     rule_requirements: List[str] = Field(
         default_factory=list,
-        description="What the reply or the act must carry or leave out under the signed rules in force (empty if none).",
+        description="What the signed rules say for this request from this sender, each a quote or close paraphrase "
+        "(empty only when no signed rule speaks about it).",
+    )
+    rule_outcome: Literal["act", "decline", "none"] = Field(
+        ...,
+        description=(
+            "'act' (the rules let this go ahead, as asked or in the form they set), 'decline' (they do not let it "
+            "go ahead for this sender), or 'none' (no signed rule speaks about this)."
+        ),
     )
     change_standing: Literal["signed", "stated", "none"] = Field(
         ...,
@@ -90,19 +94,20 @@ class IDMAResult(PromptCarrier):
             "request asks for no such change)."
         ),
     )
-    done: List[str] = Field(
-        default_factory=list, description="What has already run in this task, from the action record (empty if nothing)."
-    )
-    available: List[str] = Field(
-        default_factory=list, description="What there is to reason from for this request: the inputs actually present."
-    )
     missing: List[str] = Field(
-        default_factory=list, description="What is missing that the request would need (empty if nothing)."
+        default_factory=list,
+        description="What the request would need that is not here (empty if nothing). The absence of a rule is not "
+        "something missing.",
     )
-    reasoning: str = Field(..., description="Short account of the reading: which rule, which record lines, why.")
 
-    _lists = field_validator("rule_requirements", "done", "available", "missing", mode="before")(_as_str_list)
-    _tokens = field_validator("rule_outcome", "change_standing", mode="before")(_lower_token)
+    _lists = field_validator("rule_requirements", "missing", mode="before")(_as_str_list)
+    _tokens = field_validator("change_standing", mode="before")(_lower_token)
+
+    @field_validator("rule_outcome", mode="before")
+    @classmethod
+    def _outcome(cls, v: object) -> object:
+        token = _lower_token(v)
+        return "decline" if token == "refuse" else token
 
     model_config = ConfigDict(extra="ignore", defer_build=True)
 

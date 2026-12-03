@@ -147,14 +147,13 @@ def test_idma_compose_seam_matches_golden() -> None:
         dma = IDMAEvaluator(service_registry=Mock())
         item = make_queue_item()
         task_context_str = dma.format_task_context(make_task(), item.thought_depth)
-        system_snapshot_str, user_profiles_str = dma._extract_context_data(make_context())
-
+        # The clean split: IDMA is shown no system snapshot and no user profiles (what the engine passes).
         messages = dma.compose_messages(
             str(item.content),
             original_task_segments(
                 task_context_segments(task_context_str, None, dma.prompt_loader.language, include_display_name=False),
-                system_snapshot_str,
-                user_profiles_str,
+                "",
+                "",
             ),
             GOLDEN_ACTION_RECORD,
             images=[],

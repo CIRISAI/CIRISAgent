@@ -1144,7 +1144,7 @@ class IDMAResultEvent(BaseModel):
 
     # IDMA's reading (the next design)
     rule_outcome: Optional[str] = Field(
-        None, description="What the signed rules give this sender for this request: act, decline, refuse or none"
+        None, description="What the signed rules give this sender for this request: act, decline or none"
     )
     rule_requirements: List[str] = Field(
         default_factory=list, description="What the reply or the act must carry or leave out under the signed rules"
@@ -1152,8 +1152,6 @@ class IDMAResultEvent(BaseModel):
     change_standing: Optional[str] = Field(
         None, description="Whether a change the request asks for is signed, only stated, or none asked for"
     )
-    done: List[str] = Field(default_factory=list, description="What has already run in this task (from the record)")
-    available: List[str] = Field(default_factory=list, description="What there is to reason from")
     missing: List[str] = Field(default_factory=list, description="What is missing that the request would need")
 
     # Legacy CCA fields (no longer produced; None)

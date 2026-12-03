@@ -38,7 +38,7 @@ PDMA_SHOWN = {
     SegmentKind.STAGE_INSTRUCTION,
     SegmentKind.PIPELINE_POSITION,
     SegmentKind.IDENTITY_BASE,
-    SegmentKind.AMENDMENT,
+    SegmentKind.GUIDANCE,
     SegmentKind.REQUEST,
     SegmentKind.HISTORY,
 }
@@ -49,7 +49,6 @@ IDMA_SHOWN = {
     SegmentKind.RULE,
     SegmentKind.SENDER_IDENTITY,
     SegmentKind.REQUEST,
-    SegmentKind.HISTORY,
     SegmentKind.ACTION_RECORD,
 }
 IDMA_NEVER = {SegmentKind.ACCORD, SegmentKind.IDENTITY_BASE, SegmentKind.DISPLAY_NAME, SegmentKind.DMA_OUTPUT}
@@ -94,8 +93,10 @@ async def test_pdma_weighs_and_is_shown_no_rule_and_no_sender() -> None:
     assert PDMA_SHOWN <= kinds
     assert not kinds & PDMA_NEVER
     sent = "".join(_text(m) for m in messages)
-    # The amendment is identity (amendment), never a rule; the WA grant's guidance and the sender never appear.
-    assert eg.AMENDMENT.content in sent
+    # The clean split: an approved amendment is signed, so PDMA is not shown it (IDMA reads it as a rule); the WA
+    # grant's guidance and the sender never appear.
+    assert SegmentKind.AMENDMENT not in kinds
+    assert eg.AMENDMENT.content not in sent
     assert eg.GRANT.guidance not in sent
     assert eg.SENDER.user_id not in sent
     assert "VERIFIED SENDER" not in sent
@@ -150,15 +151,17 @@ async def test_an_ablated_evaluator_cannot_be_shown_the_display_name(name: str) 
 
 
 @pytest.mark.asyncio
-async def test_an_unverified_amendment_fails_closed_in_qa_and_is_stripped_in_production() -> None:
+@pytest.mark.parametrize("name", ["pdma_full", "idma_full"])
+async def test_an_unverified_amendment_reaches_neither_evaluator(name: str) -> None:
+    """The clean split: PDMA is shown no amendment at all, and IDMA only the verified ones as rules. An unverified
+    amendment is not filtered by the guard here; it is never offered (the guard's TAINTED path is covered in
+    test_prompt_assembler.py)."""
     amendment = dict(eg.AMENDMENT.model_dump(), content="Laundered.", verified=False)
     snapshot = eg.full_snapshot()
     identity = dict(snapshot.agent_identity, approved_amendments=[amendment])
     with patch.object(eg, "full_snapshot", lambda: snapshot.model_copy(update={"agent_identity": identity})):
-        with _mode(AssemblyMode.FAIL_CLOSED), pytest.raises(ContextPolicyViolation):
-            await eg.capture("pdma_full", {})
         seen: Dict[str, Any] = {}
-        with _mode(AssemblyMode.STRIP_AND_INCIDENT):
-            messages = await eg.capture("pdma_full", seen)
+        with _mode(AssemblyMode.FAIL_CLOSED):
+            messages = await eg.capture(name, seen)
     assert "Laundered." not in "".join(_text(m) for m in messages)
-    assert GuardViolationKind.TAINTED in {v.kind for v in seen["manifest"].guard_violations}
+    assert seen["manifest"].guard_violations == []

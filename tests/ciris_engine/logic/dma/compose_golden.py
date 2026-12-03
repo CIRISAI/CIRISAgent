@@ -466,11 +466,11 @@ def make_dsdma_result() -> DSDMAResult:
 def make_idma_result() -> IDMAResult:
     """IDMA's reading: the golden IDMA's answer, and the reading ASPDMA's golden is shown."""
     return IDMAResult(
+        reasoning="Golden fixture: no signed rule bears on this request.",
+        rule_requirements=[],
         rule_outcome="none",
         change_standing="none",
-        done=["SPEAK: done"],
-        available=["the request"],
-        reasoning="Golden fixture: no signed rule bears on this request.",
+        missing=[],
     )
 
 

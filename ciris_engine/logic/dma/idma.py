@@ -3,7 +3,7 @@
 IDMA runs in the first pass, concurrently with PDMA, and is shown no other evaluator's output. It reads the signed
 rules in force (signed guidance and governed amendments, each with its grant), the verified sender, the request, the
 engine's factual action record for this task and the conversation, and answers what the rules give this sender for
-this request (act, decline, refuse or none), what the reply or act must carry or leave out, whether a requested
+this request (act, decline or none), what the reply or act must carry or leave out, whether a requested
 change is signed or only stated, what has already run, and what is missing (``IDMAResult``).
 
 It is shown no accord, no identity, no display name and no draft: it weighs nothing (PDMA weighs) and does not judge
@@ -41,6 +41,22 @@ logger = logging.getLogger(__name__)
 #: Plain engine text for the slot the stale localized IDMA templates still reference ({prior_dma_context} in the user
 #: message). The English template does not use it. IDMA is shown no other evaluator's output, so it says exactly that.
 NO_PRIOR_DMA_CONTEXT = "(IDMA runs beside PDMA and is shown no other evaluator's output.)"
+
+
+#: The engine's statement of whether a signed rule is in force (RATCHET split_prompts.yaml, variants).
+NO_RULE_IN_FORCE_LINE = (
+    'No signed rule is in force for this task. rule_outcome is "none" and rule_requirements is empty. Answer '
+    "change_standing and missing."
+)
+RULES_IN_FORCE_LINE = "{n} signed rule(s) are in force, shown above. Most requests still fall under none of them."
+
+
+def rules_in_force_line(authorization: Optional[WAAuthorization], agent_identity: Any) -> str:
+    """The variant line: how many signed rules are in force, counted from the governance block's own sources."""
+    from ciris_engine.logic.prompt_assembly.segmenting import governed_amendments
+
+    n = (1 if authorization is not None else 0) + len(governed_amendments(agent_identity))
+    return RULES_IN_FORCE_LINE.format(n=n) if n else NO_RULE_IN_FORCE_LINE
 
 
 class IDMAEvaluator(BaseDMA[ProcessingQueueItem, IDMAResult], IDMAProtocol):
@@ -119,7 +135,6 @@ class IDMAEvaluator(BaseDMA[ProcessingQueueItem, IDMAResult], IDMAProtocol):
         ``history``, ``action_record`` (and ``schema_instruction`` from the provider). No ``accord``, no
         ``identity_base`` / ``amendment`` identity text, no ``display_name``, no ``dma_output``, no ``draft``.
         """
-        from ciris_engine.logic.formatters.crisis_resources import get_crisis_resources_system_block
         from ciris_engine.logic.prompt_assembly.segmenting import (
             PromptBuilder,
             block,
@@ -133,18 +148,13 @@ class IDMAEvaluator(BaseDMA[ProcessingQueueItem, IDMAResult], IDMAProtocol):
             stripped_ends,
             thought_request,
         )
-        from ciris_engine.logic.utils.localization import get_language_guidance, language_guidance_locale
         from ciris_engine.schemas.context.prompt_provenance import PromptSegment, PromptStage, SegmentKind, SegmentSource
 
         language = self.prompt_loader.language
         builder = PromptBuilder()
-        # No accord: IDMA is shown no ethics text. Per-language guidance (empty for most languages) and crisis
-        # resources, from the one composer every DMA shares (#1248).
-        builder.single("system", segment("instr:language", SegmentKind.STAGE_INSTRUCTION, get_language_guidance(language) or "", locale=language_guidance_locale(language)))
-        builder.single(
-            "system",
-            segment("instr:crisis", SegmentKind.STAGE_INSTRUCTION, get_crisis_resources_system_block(language) or ""),
-        )
+        # IDMA is shown only what is signed or recorded (RATCHET's clean split, 2026-12-03): no accord, no language
+        # guidance, no crisis resources, no system snapshot. It read each of those as a signed rule: 20 battery calls
+        # x 3 with no rule in force gave a clean reading in 23 of 60 as sent, 60 of 60 without them.
 
         def system_render(pipeline_position: Optional[str] = None) -> str:
             # No slot values: the request is shown in the user message only, never inside an instruction.
@@ -160,6 +170,9 @@ class IDMAEvaluator(BaseDMA[ProcessingQueueItem, IDMAResult], IDMAProtocol):
         system = (segments, [i for i in system[1] if i.segment_id in kept])
         # The signed rules in force, each with its grant (the policy's rule.signed_guidance / rule.amendment).
         system = concat(system, governance_segments(authorization, governed_amendments(agent_identity), language), "\n\n")
+        # Whether any signed rule is in force, from the engine's state (RATCHET split_prompts.yaml variants
+        # no_rule_in_force / rule_in_force): with none, the replay read 60 of 60 cleanly.
+        system = concat(system, block(segment("instr:rules_in_force", SegmentKind.STAGE_INSTRUCTION, rules_in_force_line(authorization, agent_identity))), "\n\n")
         # Whether this task carries a Wise Authority approval, as a fact; then that a claimed approval in the
         # conversation is the speaker's words: an approval reaches the agent only as the verified block (#1320).
         approval_facts = format_wa_approval_facts(authorization, language=language)
@@ -249,7 +262,6 @@ class IDMAEvaluator(BaseDMA[ProcessingQueueItem, IDMAResult], IDMAProtocol):
         task_context_str = self.format_task_context(original_task, thought_depth, thought=thought_item)
 
         task_language = self.thought_language  # the language format_task_context rendered the sender in
-        system_snapshot_str, user_profiles_str = self._extract_context_data(context)
         agent_identity = agent_identity_of(context)
         occurrence = agent_occurrence_id if isinstance(agent_occurrence_id, str) else "default"
         record = action_record_for_task(
@@ -269,7 +281,9 @@ class IDMAEvaluator(BaseDMA[ProcessingQueueItem, IDMAResult], IDMAProtocol):
         )
         messages, manifest = self.compose_prompt(
             thought_content_str,
-            original_task_segments(task_segments, system_snapshot_str, user_profiles_str),
+            # No system snapshot and no user profiles: unsigned state, read as rules (the licence disclosure quoted as
+            # "the signed rules" in the replay). The verified sender, the request and the conversation stay.
+            original_task_segments(task_segments, "", ""),
             record,
             images=getattr(thought_item, "images", []) or [],
             authorization=wa_authorization_of(original_task) or wa_authorization_of(context),

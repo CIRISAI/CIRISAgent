@@ -692,10 +692,10 @@ class ActionSelectionPDMAEvaluator(BaseDMA[EnhancedDMAInputs, ActionSelectionDMA
         # English crisis numbers here while coherence judged the reply in bn
         # (2.18.0 bn battery, q04/q06/q07).
         _lang = self._working_language(input_data.original_thought, input_data.processing_context)
-        builder.single("system", _segment("instr:language", "stage_instruction", get_language_guidance(_lang) or "").model_copy(update={"locale": language_guidance_locale(_lang)}))
+        builder.single("system", _segment("instr:language", "guidance", get_language_guidance(_lang) or "").model_copy(update={"locale": language_guidance_locale(_lang)}))
         # Crisis resources ride directly after language guidance (#1248) — the
         # locale's verified numbers, from the one composer every DMA shares.
-        builder.single("system", _segment("instr:crisis", "stage_instruction", get_crisis_resources_system_block(_lang) or ""))
+        builder.single("system", _segment("instr:crisis", "guidance", get_crisis_resources_system_block(_lang) or ""))
         builder.message("system", system_segments, system_layout)
         builder.message("user", user_segments, user_layout, images=input_images)
         return builder.assemble(PromptStage.ASPDMA, self._assembly_call(input_data, _lang, builder))

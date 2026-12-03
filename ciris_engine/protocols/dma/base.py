@@ -73,13 +73,12 @@ class IDMAProtocol(BaseDMAProtocol):
     identity. It reads the signed rules in force, the verified sender, the request, the action record and the
     conversation.
 
-    Implementation returns IDMAResult which contains:
-    - rule_outcome: what the signed rules give this sender for this request (act / decline / refuse / none)
-    - rule_requirements: what the reply or the act must carry or leave out
+    Implementation returns IDMAResult which contains, in the order IDMA writes them:
+    - reasoning: the reading of each signed rule (whom it speaks about, what it says here)
+    - rule_requirements: what the rules say for this request from this sender
+    - rule_outcome: act / decline / none (no signed rule speaks about it)
     - change_standing: whether a change the request asks for is signed, only stated, or none
-    - done: what has already run in this task
-    - available / missing: what there is to reason from, and what is missing
-    - reasoning: the account of the reading
+    - missing: what the request would need that is not here
     """
 
     # The evaluate method from BaseDMAProtocol is sufficient

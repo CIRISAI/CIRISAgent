@@ -270,6 +270,32 @@ POLYGLOT_PROMPT_FILENAMES: frozenset[str] = frozenset({
 })
 
 
+# Localized DMA prompts that are English byte copies of a changed English template, waiting for the translate lane
+# (localization/prompt_localize.py: "commit English copies in the 28 locale folders ... then dispatch the lane"; a field
+# identical to English counts as missing). The m4-next design rewrote pdma_ethical.yml (three questions, no action)
+# and idma.yml (the rules' outcome and the record), so every locale carries the English text until the lane runs.
+# The checks that flag English text in a locale file are xfail(strict=True) for exactly these files: a strict xfail
+# turns red the moment the lane translates one, so the entry is removed then. Only DMA prompt files are named here.
+PENDING_LANE: frozenset[str] = frozenset({"pdma_ethical.yml", "idma.yml"})
+PENDING_LANE_XFAIL = pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "English copy of the m4-next template until the translate lane (localization/prompt_localize.py) "
+        "translates it"
+    ),
+)
+
+
+def _lane_params(files: List[Path]) -> List[Any]:
+    """``files`` as parametrize values, the PENDING_LANE DMA prompts marked xfail(strict=True)."""
+    return [
+        pytest.param(fp, marks=PENDING_LANE_XFAIL)
+        if fp.name in PENDING_LANE and fp.parent.parent.parent.name == "prompts" and "dma" in fp.parts
+        else fp
+        for fp in files
+    ]
+
+
 # Canonical wire-protocol tokens. These MUST appear in every locale's prompt
 # at least as often as in the base English source, because the LLM is supposed
 # to echo them verbatim into JSON outputs (selected_action: "SPEAK" etc.).
@@ -449,7 +475,7 @@ def register_locale_tests(globals_dict: Dict[str, Any], locale: str) -> None:
         test_no_en_placeholder_residuals_in_yml = _test_no_en_placeholder_no_files  # type: ignore[assignment]
 
     if spec.is_latin and ALL_FILES:
-        @pytest.mark.parametrize("fp", ALL_FILES, ids=lambda p: f"{p.parent.parent.name}/{p.name}")
+        @pytest.mark.parametrize("fp", _lane_params(ALL_FILES), ids=lambda p: f"{p.parent.parent.name}/{p.name}")
         def test_natural_language_strings_are_in_target_language(fp: Path) -> None:
             """Latin-script locale: long strings dominated by English stopwords
             indicate English text leaked through. Allow some English (CIRIS,
@@ -484,7 +510,7 @@ def register_locale_tests(globals_dict: Dict[str, Any], locale: str) -> None:
                 f"by English (should be in {spec.name}):\n" + "\n".join(violations)
             )
     elif not spec.is_latin and ALL_FILES:
-        @pytest.mark.parametrize("fp", ALL_FILES, ids=lambda p: f"{p.parent.parent.name}/{p.name}")
+        @pytest.mark.parametrize("fp", _lane_params(ALL_FILES), ids=lambda p: f"{p.parent.parent.name}/{p.name}")
         def test_natural_language_strings_are_in_target_script(fp: Path) -> None:
             """Non-Latin locale: each natural-language string must be ≥30%
             target-script characters (after stripping technical tokens) so
@@ -647,7 +673,7 @@ def register_locale_tests(globals_dict: Dict[str, Any], locale: str) -> None:
             )
 
     if ALL_FILES:
-        @pytest.mark.parametrize("fp", ALL_FILES, ids=lambda p: f"{p.parent.parent.name}/{p.name}")
+        @pytest.mark.parametrize("fp", _lane_params(ALL_FILES), ids=lambda p: f"{p.parent.parent.name}/{p.name}")
         def test_label_placeholder_lines_translated(fp: Path) -> None:
             """No English `Label: {placeholder}` line in the base prompt
             may survive untranslated into a localized file.

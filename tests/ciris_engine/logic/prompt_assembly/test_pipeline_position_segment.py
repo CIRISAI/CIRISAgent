@@ -284,8 +284,31 @@ def test_a_locale_without_the_field_gets_the_english_paragraph(stage: PromptStag
     assert _position(stage, language, synthetic) == _english_field(stage)
 
 
+#: The localized pdma_ethical.yml and idma.yml are English copies of the m4-next templates until the translate lane
+#: translates them (see _locale_chain_helpers.PENDING_LANE); strict, so the marks come off when the lane lands.
+PENDING_LANE_STAGES = {PromptStage.PDMA, PromptStage.IDMA}
+
+
 @pytest.mark.parametrize("language", LANGUAGES)
-@pytest.mark.parametrize("stage", list(PromptStage), ids=lambda s: s.value)
+@pytest.mark.parametrize(
+    "stage",
+    [
+        pytest.param(
+            s,
+            marks=pytest.mark.xfail(
+                strict=True,
+                reason=(
+                    "English copy of the m4-next template until the translate lane "
+                    "(localization/prompt_localize.py) translates it"
+                ),
+            ),
+        )
+        if s in PENDING_LANE_STAGES
+        else s
+        for s in PromptStage
+    ],
+    ids=lambda s: s.value,
+)
 def test_a_locale_that_translates_the_field_renders_its_own(stage: PromptStage, language: str) -> None:
     """Where the shipped locale carries a translated paragraph, that is what renders, not the English one."""
     own = _shipped_locale_field(stage, language)

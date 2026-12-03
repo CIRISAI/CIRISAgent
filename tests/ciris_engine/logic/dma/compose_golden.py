@@ -463,11 +463,23 @@ def make_dsdma_result() -> DSDMAResult:
     )
 
 
+def make_idma_result() -> IDMAResult:
+    """IDMA's reading: the golden IDMA's answer, and the reading ASPDMA's golden is shown."""
+    return IDMAResult(
+        rule_outcome="none",
+        change_standing="none",
+        done=["SPEAK: done"],
+        available=["the request"],
+        reasoning="Golden fixture: no signed rule bears on this request.",
+    )
+
+
 def make_enhanced_inputs() -> EnhancedDMAInputs:
     return EnhancedDMAInputs(
         original_thought=make_thought(),
         processing_context={"system_snapshot": make_system_snapshot().model_dump()},
         ethical_pdma_result=make_ethical_result(),
+        idma_result=make_idma_result(),
         csdma_result=make_csdma_result(),
         dsdma_result=make_dsdma_result(),
         permitted_actions=[
@@ -593,13 +605,7 @@ async def capture_idma() -> List[JSONDict]:
     captured: Dict[str, Any] = {}
     dma.call_llm_structured = _recording_llm(  # type: ignore[method-assign]
         captured,
-        IDMAResult(
-            rule_outcome="none",
-            change_standing="none",
-            done=["SPEAK: done"],
-            available=["the request"],
-            reasoning="Golden fixture: no signed rule bears on this request.",
-        ),
+        make_idma_result(),
     )
     with patch(
         "ciris_engine.logic.infrastructure.handlers.action_record.action_record_for_task",

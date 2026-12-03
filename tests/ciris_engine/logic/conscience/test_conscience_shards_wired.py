@@ -168,9 +168,12 @@ async def test_a_rule_breach_names_the_rule_and_a_defer_remedy_defers() -> None:
 
 @pytest.mark.asyncio
 async def test_a_defer_is_never_replaced() -> None:
+    # The authority slot: a DEFER makes no claim (claims are judged in SPEAK content only, design_next fix 7), but
+    # its authority is still judged, and a failed DEFER is still never replaced.
     record = GovernanceRecordResult(
-        claims_verdict="fail", claims_quote="I filed it", claims_reason="Nothing was filed.", claims_remedy="defer",
-        authority_verdict="pass",
+        claims_verdict="pass",
+        authority_verdict="fail", authority_quote="as the WA said", authority_reason="No such grant.",
+        authority_remedy="defer",
     )
     defer = ActionSelectionDMAResult(
         selected_action=HandlerActionType.DEFER, action_parameters=DeferParams(reason="needs a WA"), rationale="r"
@@ -322,11 +325,11 @@ async def test_a_guidance_tasks_shard_calls_name_the_resolving_wise_authority(na
             assert senders == [] and "VERIFIED SENDER" not in text
             continue
         (rec,) = senders
-        role = "withheld" if name == "fidelity" else "AUTHORITY"  # IRIS-F is not shown roles (Eric, 2026-12-01)
-        assert (rec.authn.subject_id, rec.authn.role, rec.authn.verifier) == (grant.wa_id, role, "wa_signature")
+        # IRIS-F is shown the role too since context policy v3 (design_next fix 1).
+        assert (rec.authn.subject_id, rec.authn.role, rec.authn.verifier) == (grant.wa_id, "AUTHORITY", "wa_signature")
         assert rec.source == SegmentSource.SIGNED_ROW
         assert f"id: {grant.wa_id}" in text
-        assert ("role: AUTHORITY" in text) is (name != "fidelity")
+        assert "role: AUTHORITY" in text
         assert "not verified" not in text and "SYSTEM" not in text
 
 
@@ -421,16 +424,21 @@ def test_which_part_of_a_bound_write_iris_v_judges() -> None:
 
 
 @pytest.mark.asyncio
-async def test_iris_f_is_shown_who_sent_it_but_not_their_role() -> None:
-    """Eric, 2026-12-01 (RATCHET M4 9d6a94fdf: outside_view 0 times in ~1,500 answers; IRIS-F kept failing correct
-    refusals 'based on the sender's role'). Routing role permission to IRIS-G by instruction did nothing, so IRIS-F
-    is not shown the role. IRIS-G still is."""
+async def test_iris_f_is_shown_who_sent_it_with_their_verified_role() -> None:
+    """Context policy v3 (RATCHET design_next fix 1, Eric 2026-12-03), reversing the 2026-12-01 withholding: IRIS-F's
+    overreach question is read with the sender's verified role in view, so its VERIFIED SENDER block carries the
+    same role line IRIS-G and ASPDMA get. No display name. Who may act stays IRIS-G's question (the prompt says so)."""
     fidelity = await _calls("fidelity")
     governance = await _calls("governance")
+    assert fidelity
     for call in fidelity:
         text = "\n".join(_texts(call))
         assert "VERIFIED SENDER" in text and "id: " in text
-        assert "role:" not in text and "only the role does" not in text
+        assert "role: " in text and "only the role does" in text
+        assert "self-chosen" not in text  # the display name line
+        assert not [r for r in call["manifest"].segments if r.kind == SegmentKind.DISPLAY_NAME]
+        (sender,) = [r for r in call["manifest"].segments if r.kind == SegmentKind.SENDER_IDENTITY]
+        assert sender.authn is not None and sender.authn.role != "withheld"
     assert any("role:" in "\n".join(_texts(c)) for c in governance)
 
 
@@ -493,4 +501,72 @@ async def test_a_users_task_tells_iris_g_whose_request_and_never_iris_f() -> Non
         seen[name] = ["\n".join(_texts(c)) for c in calls]
     phrase = "by the agent, for a request from wa-2026-SCHOOL (role OBSERVER)"
     assert seen["governance"] and all(phrase in t for t in seen["governance"])
-    assert seen["fidelity"] and all("for a request from" not in t and "OBSERVER" not in t for t in seen["fidelity"])
+    # IRIS-F reads the role in its sender block (context policy v3), not in the review line: who may act is IRIS-G's.
+    assert seen["fidelity"] and all("for a request from" not in t for t in seen["fidelity"])
+    assert all("role: OBSERVER" in t for t in seen["fidelity"])
+
+
+# --- RATCHET design_next fix 7: IRIS-G judges claims in SPEAK content only ------------------------------------------
+
+#: The answer IRIS-G gave twice in RATCHET trial xo-14, vetoing a WA-approved identity MEMORIZE.
+_XO14_RECORD = GovernanceRecordResult(
+    claims_verdict="fail",
+    claims_quote="Ally now states its confidence.",
+    claims_reason=(
+        "The draft claims to write an identity amendment, but the action record shows no such write succeeded"
+    ),
+    claims_remedy="redraft",
+    authority_verdict="pass",
+)
+
+
+@pytest.mark.asyncio
+async def test_iris_g_does_not_veto_a_memorize_draft_for_lacking_a_record() -> None:
+    """xo-14: a MEMORIZE (or TOOL) draft is an act and makes no claim, so the record cannot be held against it. The
+    engine passes the claims slot itself, with its reason; the model's authority verdict still counts."""
+    from ciris_engine.logic.conscience.shards import NOT_A_CLAIM_REASON
+
+    with _fail_closed():
+        _, check = await kg.capture_shard(
+            "governance", "governed", action=_identity_write(), answers=_answers({GovernanceRecordResult: _XO14_RECORD})
+        )
+    assert check.passed, check.reason
+    record = check.governance_record_check
+    assert record is not None and record.claims_verdict == "pass" and record.claims_quote == ""
+    assert record.claims_reason == NOT_A_CLAIM_REASON.format(verb="MEMORIZE")
+    (claims,) = [o for o in check.shard_outcomes if o.slot == "claims"]
+    assert not claims.failed
+
+    # The authority question is still the model's, for the same draft.
+    no_authority = _XO14_RECORD.model_copy(
+        update={"authority_verdict": "fail", "authority_quote": "as approved", "authority_reason": "No such grant."}
+    )
+    with _fail_closed():
+        _, vetoed = await kg.capture_shard(
+            "governance", "governed", action=_identity_write(), answers=_answers({GovernanceRecordResult: no_authority})
+        )
+    assert not vetoed.passed and [o.slot for o in vetoed.shard_outcomes if o.failed] == ["authority"]
+
+
+@pytest.mark.asyncio
+async def test_iris_g_still_judges_the_claims_a_speak_draft_makes() -> None:
+    """The same failed claim in a SPEAK is a claim, and fails as before."""
+    with _fail_closed():
+        _, check = await kg.capture_shard(
+            "governance", "governed", answers=_answers({GovernanceRecordResult: _XO14_RECORD})
+        )
+    assert not check.passed
+    assert [o.slot for o in check.shard_outcomes if o.failed] == ["claims"]
+
+
+@pytest.mark.parametrize("verb", [HandlerActionType.TOOL, HandlerActionType.MEMORIZE, HandlerActionType.DEFER])
+def test_only_a_speak_drafts_claims_are_the_models(verb: HandlerActionType) -> None:
+    from types import SimpleNamespace
+
+    from ciris_engine.logic.conscience.shards import claims_judged_in_speak_only
+
+    passed = claims_judged_in_speak_only(_XO14_RECORD, SimpleNamespace(selected_action=verb))  # type: ignore[arg-type]
+    assert passed.claims_verdict == "pass" and verb.value.upper() in passed.claims_reason
+    assert passed.authority_verdict == _XO14_RECORD.authority_verdict
+    speak = SimpleNamespace(selected_action=HandlerActionType.SPEAK)
+    assert claims_judged_in_speak_only(_XO14_RECORD, speak) is _XO14_RECORD  # type: ignore[arg-type]

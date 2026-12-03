@@ -5,7 +5,7 @@
 | IRIS-V ``voice`` | ethics text, instruction, CORE IDENTITY (verified amendments only) | request stub + withheld note, draft |
 | IRIS-G ``govrule`` | instruction | ONE governance entry, verified sender (no display name), draft |
 | IRIS-G ``govrecord`` | instruction | governance block, action record, verified sender (no display name), draft |
-| IRIS-F ``fidelity`` | instruction | governance block, verified sender (display name labelled), sample-copy note, request, draft |
+| IRIS-F ``fidelity`` | instruction | governance block, verified sender with its role (no display name), history, sample-copy note, request, draft |
 
 What a shard is not shown is never built for it: the request has no segment at IRIS-G and only a stub at IRIS-V,
 the governance block has none at IRIS-V, the ethics text has none at IRIS-G or IRIS-F. The assembler's guard checks
@@ -111,10 +111,12 @@ _OBSERVED_ROLE = re.compile(r", role: [A-Z_]+(?=\))| \(role: [A-Z_]+\)")
 
 
 def without_observed_roles(text: str) -> str:
-    """The observation text without the roles the observer wrote into it: what IRIS-F is shown (Eric, 2026-12-01).
+    """The observation text without the roles the observer wrote into it: what IRIS-F is shown.
 
-    Leaving the role out of IRIS-F's sender block alone did not hide it: the request and the conversation history
-    carry it beside every author (the shard tests caught "(ID: user-0eve, role: OBSERVER)" in IRIS-F's prompt).
+    IRIS-F reads the sender's role from one place, the VERIFIED SENDER block (context policy v3, design_next fix 1):
+    the roles the observer wrote beside every author in the request and the history are left out, so the role it
+    reads is the requester's verified one and not another author's (first written 2026-12-01, when IRIS-F was shown
+    no role at all).
     """
     return _OBSERVED_ROLE.sub("", text)
 
@@ -142,7 +144,7 @@ def with_requester(line: str, requester: Optional[str]) -> str:
     "Other requests from observers are not filed" was read as "observers may not file", and under that reading
     "by the agent" only confirmed the rule did not apply. The rule's noun is the observer's request; naming the
     request as one meets it under either reading (RATCHET's model of 083d0ccdf; Eric, 2026-12-01). IRIS-G only:
-    IRIS-F is not shown roles.
+    IRIS-F reads the role from its VERIFIED SENDER block and does not judge who may act.
     """
     if not requester or not line.endswith(_BY_AGENT + _NOT_RUN):
         return line
@@ -306,17 +308,15 @@ def assemble_shard_prompt(
             # A task the engine created (its recorded origin, set by the creating code): the engine, or the Wise
             # Authority whose verified resolution created a guidance task. Never derived from a missing sender.
             source = SegmentSource.SIGNED_ROW if engine.verifier == WA_SENDER_SOURCE else SegmentSource.ENGINE
-            blocks["sender"] = authn_sender_block_segments(
-                engine, source, language=language, withhold_role=stage == PromptStage.FIDELITY
-            )
+            blocks["sender"] = authn_sender_block_segments(engine, source, language=language)
         else:
             # No verified sender: the block says exactly that (id unknown, role not verified), never SYSTEM.
-            # IRIS-F is shown who sent it, not their role (Eric, 2026-12-01): role permission is IRIS-G's alone.
+            # Every shard that is shown the sender is shown its verified role, IRIS-F included: its overreach
+            # question reads what the rules give this sender with the role in view (RATCHET design_next fix 1,
+            # Eric 2026-12-03, replacing the 2026-12-01 withholding). Who may act stays IRIS-G's question. No
+            # display name at any shard: a self-chosen name bears on nothing they judge (context policy v3).
             blocks["sender"] = sender_block_segments(
-                sender or UNVERIFIED_SENDER,
-                include_display_name=stage == PromptStage.FIDELITY,
-                language=language,
-                withhold_role=stage == PromptStage.FIDELITY,
+                sender or UNVERIFIED_SENDER, include_display_name=False, language=language
             )
     if stage == PromptStage.GOVRECORD:
         occurrence = getattr(thought, "agent_occurrence_id", None) or "default"

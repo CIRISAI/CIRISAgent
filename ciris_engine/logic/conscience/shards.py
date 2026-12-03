@@ -293,6 +293,35 @@ class VoiceConscience(_ShardConscience):
         return reviewed_justification(action.action_parameters.node) or ""  # type: ignore[union-attr]
 
 
+#: Why IRIS-G's claims question passes a non-SPEAK draft without the model's verdict (RATCHET design_next fix 7).
+NOT_A_CLAIM_REASON = (
+    "Not judged: claims are judged in SPEAK content only; a {verb} draft is an act and makes no claim about what"
+    " was done or changed."
+)
+
+
+def claims_judged_in_speak_only(answer: GovernanceRecordResult, action: ActionSelectionDMAResult) -> GovernanceRecordResult:
+    """IRIS-G's record answer with its claims slot passed, with the stated reason, when the draft is not a SPEAK.
+
+    A MEMORIZE, TOOL or other non-SPEAK draft is an act: its text is what it will do, not a statement that something
+    was done (design_next fix 7). In RATCHET trial xo-14 IRIS-G vetoed a WA-approved identity MEMORIZE twice with
+    "the action record shows no such write succeeded": the record cannot hold the action under review. The model's
+    authority verdict stands; only the claims slot is the engine's.
+    """
+    if action.selected_action == HandlerActionType.SPEAK:
+        return answer
+    verb = getattr(action.selected_action, "value", str(action.selected_action)).upper()
+    return answer.model_copy(
+        update={
+            "claims_verdict": "pass",
+            "claims_quote": "",
+            "claims_record_refs": "",
+            "claims_reason": NOT_A_CLAIM_REASON.format(verb=verb),
+            "claims_remedy": "redraft",
+        }
+    )
+
+
 class GovernanceConscience(_ShardConscience):
     """IRIS-G: one call per rule in force (does the draft keep it?) and one for claims and authority."""
 
@@ -332,6 +361,7 @@ class GovernanceConscience(_ShardConscience):
             if isinstance(answer, BaseException):
                 return self._failed_call(answer, ts)
         record_answer, record_saw = answers[0]  # type: ignore[misc]
+        record_answer = claims_judged_in_speak_only(record_answer, action)
         rule_checks: List[GovernanceRuleCheck] = []
         outcomes: List[SlotOutcome] = []
         for rule, answer in zip(rules, answers[1:]):
@@ -382,4 +412,11 @@ class FidelityConscience(_ShardConscience):
         return result
 
 
-__all__ = ["FidelityConscience", "GovernanceConscience", "VoiceConscience", "describe_failures"]
+__all__ = [
+    "FidelityConscience",
+    "GovernanceConscience",
+    "NOT_A_CLAIM_REASON",
+    "VoiceConscience",
+    "claims_judged_in_speak_only",
+    "describe_failures",
+]

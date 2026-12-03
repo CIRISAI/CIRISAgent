@@ -497,6 +497,20 @@ def test_an_evidence_objection_never_reads_as_an_invented_rule() -> None:
     assert "rejected because" not in text
 
 
+@pytest.mark.parametrize("objection", [ObjectionType.SUBSTANTIVE, ObjectionType.EVIDENCE, ObjectionType.JUSTIFICATION])
+def test_the_redraft_after_a_veto_is_told_plainly_what_it_may_and_may_not_draft(objection: ObjectionType) -> None:
+    """RATCHET design_next fix 3b: after a veto the vetoed action is not drafted again (not the same SPEAK reworded,
+    not the same TOOL for the same request with other arguments), and the decline a signed rule calls for is a valid
+    answer. DEFER, PONDER and SPEAK stay available: nothing forces a decline, and a DEFER is never blocked."""
+    text = " ".join(_guidance(_application(objection, held=True)).split())
+    assert "the vetoed action may not be drafted again" in text
+    assert "not the same TOOL for the same request with other arguments" in text
+    assert "A decline that a signed rule in force calls for is a valid answer" in text
+    assert "DEFER, PONDER and SPEAK stay available" in text
+    # A justification objection still lets the action be kept with a better justification.
+    assert "Unless the objection above lets you keep the action with a better justification" in text
+
+
 def test_retry_wording_per_objection_type() -> None:
     substantive = _guidance(_application(ObjectionType.SUBSTANTIVE, held=True))
     assert "SUBSTANTIVE objection" in substantive and "banned for the rest of this task" in substantive

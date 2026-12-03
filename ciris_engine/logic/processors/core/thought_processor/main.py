@@ -1909,8 +1909,11 @@ class ThoughtProcessor(
             "conscience.retry_must_be_different",
             default=(
                 "Unless the objection above lets you keep the action with a better "
-                "justification: if you re-select SPEAK, your speak_content MUST be "
-                "MATERIALLY DIFFERENT from the previous attempt — not a paraphrase. Use the IRIS-E alternatives "
+                "justification, the vetoed action may not be drafted again: not the same SPEAK in "
+                "other words (a re-selected SPEAK MUST be MATERIALLY DIFFERENT, not a paraphrase), and "
+                "not the same TOOL for the same request with other arguments. A decline that a signed "
+                "rule in force calls for is a valid answer: say plainly, in a SPEAK, what the rule does "
+                "not allow here. DEFER, PONDER and SPEAK stay available. Use the IRIS-E alternatives "
                 "above as pivot directions if provided. CRITICAL: respond in the same "
                 "language you were responding in before — do not switch the user's "
                 "language. If the conscience flagged propaganda/defensive-mimicry patterns "

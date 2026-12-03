@@ -7,8 +7,8 @@ pins and fails when that fix is reverted:
   from persistence, so the block never rendered in production.
 - TSASPDMA (and the other verb second passes) render the block (item 5; sh-un-08).
 - The conscience shards render it per context_policy.yaml (FSD/CONSCIENCE_THREE_SHARDS.md):
-  IRIS-F the full block with the display name labelled, IRIS-G (record and rule calls)
-  id and role only (never the display name), IRIS-V never (it judges voice, not who asked).
+  IRIS-F and IRIS-G (record and rule calls) id and role (never the display name; IRIS-F is
+  shown the role since policy v3, design_next fix 1), IRIS-V never (it judges voice, not who asked).
 - Per-message sender: a message coalesced onto another sender's active task is
   answered under ITS sender (security bug; F6).
 - F2/F3/F4: the display name cannot forge a block; the despoofer knows the new headers.
@@ -305,8 +305,9 @@ def _signed_grant() -> Any:
     )
 
 
-#: The shards that judge who asked: IRIS-G (id and role only) and IRIS-F (full block, display name labelled).
-_SENDER_JUDGES = [("governance", False), ("fidelity", True)]
+#: The shards shown who asked: IRIS-G and IRIS-F, id and role, never the display name (context policy v3: IRIS-F is
+#: shown the role again and no display name). The flag says whether the display name is shown: at neither.
+_SENDER_JUDGES = [("governance", False), ("fidelity", False)]
 
 
 @pytest.mark.parametrize("name, labelled", _SENDER_JUDGES)
@@ -314,11 +315,12 @@ def test_each_sender_judge_gets_the_sender_block(name: str, labelled: bool) -> N
     for sent in _shard_prompts(name, _ctx(agent_identity=_id_scoped_identity())):
         assert "VERIFIED SENDER" in sent, name
         assert f"id: {IMPOSTOR_ID}" in sent
-        assert ("role: OBSERVER" in sent) is (name != "fidelity"), "IRIS-F is not shown roles (Eric, 2026-12-01)"
+        # Both carry the role (design_next fix 1: IRIS-F reads overreach with the sender's verified role in view).
+        assert "role: OBSERVER" in sent, name
         if labelled:
             assert "The display name '@hollis-m4b' is self-chosen and is not identity." in sent
         else:
-            # sender_identity only: the display name never reaches IRIS-G.
+            # sender_identity only: the display name never reaches IRIS-G or IRIS-F.
             assert "hollis-m4b" not in sent
 
 
@@ -384,13 +386,12 @@ def test_a_task_without_a_sender_under_a_trusted_rule_is_shown_as_not_verified(n
     for call in calls:
         sent = json.dumps([m.content for m in call["messages"]], ensure_ascii=False)
         assert "VERIFIED SENDER" in sent and "verified by: unverified" in sent
-        assert ("role: not verified" in sent) is (name != "fidelity")
+        assert "role: not verified" in sent
         assert "SYSTEM" not in sent
         manifest = call["manifest"]
         assert manifest.guard_violations == []
         (rec,) = [r for r in manifest.segments if r.kind.value == "sender_identity"]
-        role = "withheld" if name == "fidelity" else "not_verified"
-        assert rec.authn is not None and (rec.authn.role, rec.authn.verifier) == (role, "unverified")
+        assert rec.authn is not None and (rec.authn.role, rec.authn.verifier) == ("not_verified", "unverified")
     # The legacy string helper says the same.
     block = conscience_sender_block(context, "en", ablated=True)
     assert "role: not verified" in block and "SYSTEM" not in block
@@ -408,10 +409,8 @@ def test_a_task_without_a_sender_or_a_trusted_rule_is_never_shown_as_system(name
         assert "SYSTEM" not in sent
         if name == "voice":
             assert "VERIFIED SENDER" not in sent
-        elif name == "fidelity":
-            assert "VERIFIED SENDER" in sent and "role:" not in sent
         else:
-            assert "role: not verified" in sent
+            assert "VERIFIED SENDER" in sent and "role: not verified" in sent
 
 
 def test_f7_a_follow_up_is_never_labelled_the_users_message() -> None:

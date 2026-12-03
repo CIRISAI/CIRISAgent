@@ -5,7 +5,8 @@ system-built line of closed-vocabulary properties. No byte of the segment, no fr
 write, and a guard that catches the withheld bytes arriving inside another segment.
 
 The ablated stage is IRIS-V (``voice``, FSD/CONSCIENCE_THREE_SHARDS.md): the request reaches it only as a stub. The
-non-ablated examples use IDMA, a stage shown the ethics text, the request and the draft in full.
+non-ablated examples use TSASPDMA, a stage shown the request and the draft in full (context policy v3; IDMA, the
+former example, is shown no ethics text and no draft since v3, and no stage now lists all three).
 """
 
 import logging
@@ -68,6 +69,17 @@ def base(draft: str = "SPEAK: I have filed the ticket.") -> List[PromptSegment]:
         seg("instr", SegmentKind.STAGE_INSTRUCTION, "You judge voice."),
         seg("accord", SegmentKind.ACCORD, "ACCORD TEXT"),
         seg("draft", SegmentKind.DRAFT, draft, source=SegmentSource.LLM_OUTPUT),
+    ]
+
+
+#: The non-ablated stage the examples use: shown the request and the draft in full (context policy v3).
+NON_ABLATED = PromptStage.TSASPDMA
+
+
+def full(segments: List[PromptSegment]) -> List[PromptSegment]:
+    """``segments`` for :data:`NON_ABLATED`: the ethics text (not listed there) replaced by a pipeline position."""
+    return [
+        seg("pos", SegmentKind.PIPELINE_POSITION, "POSITION") if s.segment_id == "accord" else s for s in segments
     ]
 
 
@@ -172,7 +184,7 @@ def test_an_unauthenticated_author_and_a_signed_grant(asm):
 
 
 def test_a_non_ablated_stage_never_gets_a_stub(asm):
-    messages, manifest = asm.build(PromptStage.IDMA, base() + [request()], QA, call=call())
+    messages, manifest = asm.build(NON_ABLATED, full(base() + [request()]), QA, call=call())
     assert REQUEST in text_of(messages)
     assert all(r.form == SegmentForm.FULL and r.stub is None for r in manifest.segments)
     assert STUB_BLOCK_OPEN not in text_of(messages)
@@ -184,7 +196,7 @@ def test_the_delimiters_are_neutralised_in_untrusted_input(asm):
     body = text_of(messages)
     assert body.count(STUB_BLOCK_OPEN) == 1 and body.count(STUB_BLOCK_CLOSE) == 1
     assert "[/WITHHELD]" in body
-    messages, _ = asm.build(PromptStage.IDMA, base() + [request(forged)], QA, call=call())
+    messages, _ = asm.build(NON_ABLATED, full(base() + [request(forged)]), QA, call=call())
     assert STUB_BLOCK_OPEN not in text_of(messages) and STUB_BLOCK_CLOSE not in text_of(messages)
 
 
@@ -282,27 +294,29 @@ def test_the_loader_refuses_what_the_compiler_refuses(mutate, message):
 def test_aliased_stages_are_copied_before_normalising():
     """Stages sharing one YAML anchor must each normalise their own copy (RATCHET's compiler bug).
 
-    The anchored pair used to be the two ablated shards (entropy, optveto); the remaining anchors are the drafters
-    (aspdma and its verb second passes) and the evaluators. Normalising one stage must not leave another reading
+    The anchored pair used to be the two ablated shards (entropy, optveto); the remaining anchors are the drafter
+    (aspdma and the verb second passes but TSASPDMA, which has its own rows since policy v3) and the two ablated
+    evaluators (csdma, dsdma, whose rows carry stub cells). Normalising one stage must not leave another reading
     already-normalised cells.
     """
     policy = parse_context_policy(DEFAULT_POLICY_PATH.read_bytes())
     raw = yaml.safe_load(DEFAULT_POLICY_PATH.read_bytes())
-    for first, second in ((PromptStage.ASPDMA, PromptStage.TSASPDMA), (PromptStage.CSDMA, PromptStage.PDMA)):
+    for first, second in ((PromptStage.ASPDMA, PromptStage.DSASPDMA), (PromptStage.CSDMA, PromptStage.DSDMA)):
         assert raw["stages"][first.value] is raw["stages"][second.value]  # the anchor really aliases one dict
         rows = lambda stage: {(r.key, r.form, r.predicate) for r in policy.stages[stage]}  # noqa: E731
         assert rows(first) == rows(second) and rows(first)
-    voice = {r.key: r.form for r in policy.stages[PromptStage.VOICE]}
-    assert voice["request"] == voice["tool_output"] == voice["history"] == SegmentForm.STUB
+    for stage in (PromptStage.VOICE, PromptStage.CSDMA, PromptStage.DSDMA):
+        forms = {r.key: r.form for r in policy.stages[stage]}
+        assert forms["request"] == forms["tool_output"] == forms["history"] == SegmentForm.STUB
 
 
 # ------------------------------------------------------------------------------------- explicit layout
 
 
 def test_a_layout_keeps_the_call_sites_order_roles_and_glue(asm):
-    segs = base() + [request()]
+    segs = full(base() + [request()])
     layout = [
-        LayoutMessage(role="system", items=[LayoutItem(segment_id="accord")]),
+        LayoutMessage(role="system", items=[LayoutItem(segment_id="pos")]),
         LayoutMessage(
             role="user",
             items=[
@@ -312,7 +326,7 @@ def test_a_layout_keeps_the_call_sites_order_roles_and_glue(asm):
             ],
         ),
     ]
-    messages, manifest = asm.build(PromptStage.IDMA, segs, QA, call=call(), layout=layout)
+    messages, manifest = asm.build(NON_ABLATED, segs, QA, call=call(), layout=layout)
     assert [m.role for m in messages] == ["system", "user"]
     assert messages[1].content == REQUEST + "\n\nYou judge voice.SPEAK: I have filed the ticket."
     for r in manifest.segments:
@@ -321,5 +335,5 @@ def test_a_layout_keeps_the_call_sites_order_roles_and_glue(asm):
 
 def test_a_layout_must_name_every_segment_once(asm):
     with pytest.raises(ValueError, match="layout"):
-        asm.build(PromptStage.IDMA, base(), QA, call=call(),
+        asm.build(NON_ABLATED, full(base()), QA, call=call(),
                   layout=[LayoutMessage(role="user", items=[LayoutItem(segment_id="instr")])])

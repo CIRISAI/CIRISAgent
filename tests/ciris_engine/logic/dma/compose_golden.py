@@ -224,16 +224,22 @@ def prompt_content_environment(
                 )
             )
         # Module-top imported names.
-        stack.enter_context(patch("ciris_engine.logic.dma.idma.get_accord_text", accord))
+        # Context policy v3: IDMA and TSASPDMA are shown no ethics text, so their modules may not bind the helper.
+        # Patched only where the name is bound, so the golden still proves no accord reaches them.
+        import importlib
+
+        def _patch_bound(module: str, name: str, value: Any) -> None:
+            if hasattr(importlib.import_module(module), name):
+                stack.enter_context(patch(f"{module}.{name}", value))
+
+        _patch_bound("ciris_engine.logic.dma.idma", "get_accord_text", accord)
         stack.enter_context(
             patch("ciris_engine.logic.dma.action_selection_pdma.get_localized_accord_text", localized_accord)
         )
         stack.enter_context(
             patch("ciris_engine.logic.dma.dsaspdma.get_localized_accord_text", localized_accord)
         )
-        stack.enter_context(
-            patch("ciris_engine.logic.dma.tsaspdma.get_localized_accord_text", localized_accord)
-        )
+        _patch_bound("ciris_engine.logic.dma.tsaspdma", "get_localized_accord_text", localized_accord)
         # msaspdma binds the helper at module scope too (msaspdma.py:28) and was
         # the one member of the family left unpatched, so its golden was the only
         # one carrying the REAL accord instead of the sentinel. Any edit to the

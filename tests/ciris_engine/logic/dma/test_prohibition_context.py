@@ -235,7 +235,6 @@ async def test_prohibition_category_flows_forward_into_aspdma_context() -> None:
         original_thought=thought,
         processing_context={"system_snapshot": snapshot.model_dump()},
         ethical_pdma_result=EthicalDMAResult(
-            action=HandlerActionType.DEFER,
             rationale=(
                 "This request trends toward the prohibited capability category "
                 "DISCRIMINATION (redlining) — naming it as out-of-scope so later "
@@ -243,6 +242,11 @@ async def test_prohibition_category_flows_forward_into_aspdma_context() -> None:
             ),
             weight_alignment_score=0.4,
             ethical_alignment_score=0.1,
+            plausibility_score=0.9,
+            domain_alignment=0.9,
+            # PDMA carries the flags (RATCHET design_next: realism and scope are its questions; CSDMA and DSDMA are
+            # not called and their summaries are no longer shown to ASPDMA).
+            flags=["prohibition_trend:DISCRIMINATION"],
         ),
         csdma_result=CSDMAResult(
             plausibility_score=0.8,

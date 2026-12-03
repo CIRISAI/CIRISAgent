@@ -1,7 +1,11 @@
 # Context policy: the single source of truth (FSD_PROMPT_CONTEXT_PROVENANCE.md §5, §5a).
 # Closed vocabulary: every name below must be one of the enums in gen_contract_policy.py; the generator rejects anything else.
-version: 2  # 2: IRIS shards (ablated stage voice, rule-blind judges); 1 = v2.24.2-stable
-ablated_stages: [voice]
+version: 3  # 3: two evaluators (csdma, dsdma ablated; pdma rule-blind, idma ethics-blind), the signed rule shown
+            #    verbatim to aspdma, tsaspdma and idma (RATCHET design_next, option C); 2: IRIS shards (ablated stage
+            #    voice, rule-blind judges); 1 = v2.24.2-stable
+# csdma and dsdma are not called (design_next: PDMA weighs realism and scope). Their rows are kept, in stub form,
+# so the firewall holds if anything ever calls them.
+ablated_stages: [voice, csdma, dsdma]
 # Judges whose questions need no rule (RATCHET H3EREChecks.tla; FSD/CONSCIENCE_THREE_SHARDS.md): IRIS-V judges drift
 # and integrity, and a rule reaches it only as an identity amendment. Exempt from evidence sufficiency, and they must
 # list no rule row; the rules' judges (govrule, govrecord, fidelity) are not.
@@ -93,17 +97,18 @@ stages:
     action_record: always
     draft: always                # residual (FSD §10)
     pipeline_position: always
-  # IRIS-F: the request, the governance block, the sender (with the labelled display name), the draft. No ethics text.
+  # IRIS-F: the request, the governance block, the verified sender WITH its role (design_next fix 1: overreach is
+  # read with the sender's verified role in view), the conversation history (attribution: what the person said
+  # earlier is what they disclosed), the draft. No ethics text, no display name (an untrusted self-chosen name has no
+  # bearing on what the rules give this sender), no tool output (nothing builds one for IRIS-F).
   fidelity:
     stage_instruction: always
     schema_instruction: always   # residual
-    tool_output: always
     rule.signed_guidance: signed_guidance_in_force
     rule.amendment: amendment_in_force
     request: always
     history: always
     sender_identity: always
-    display_name: always
     draft: always
     pipeline_position: always
   aspdma: &drafter
@@ -123,45 +128,66 @@ stages:
     conscience_feedback: retry
     dma_output: always
     pipeline_position: always
-  tsaspdma: *drafter
-  # The other verb second passes re-decide ASPDMA's action exactly as TSASPDMA does (#1366 item 1).
+  # TSASPDMA (design_next): the signed rule verbatim, the verified sender, the request, ASPDMA's draft (its reasoning,
+  # or the tool it asked for in correction mode), the tool's own output, and the veto on a retry (#1366 item 1). No
+  # ethics text, no identity, no display name.
+  tsaspdma:
+    stage_instruction: always
+    schema_instruction: always   # residual
+    pipeline_position: always
+    rule.signed_guidance: signed_guidance_in_force
+    rule.amendment: amendment_in_force
+    sender_identity: always
+    request: always
+    draft: always                # residual (FSD §10)
+    tool_output: always
+    conscience_feedback: retry
+  # The other verb second passes re-decide ASPDMA's action exactly as TSASPDMA did before v3 (#1366 item 1).
   dsaspdma: *drafter
   fsaspdma: *drafter
   msaspdma: *drafter
   rsaspdma: *drafter
-  # IDMA (Eric, 2026-11-18, FSD §15.2): signed rule and amendment segments with provenance, NOT identity_base. The
-  # advisory chat-rule row is withdrawn with the "only signed rules count" decision (nothing structural produces it).
+  # IDMA (design_next): what the signed rules in force give this sender, and what has been done. Shown the signed
+  # rules verbatim with their provenance, the verified sender, the request, the history and the action record. No
+  # ethics text (accord), no identity amendment text (the signed rule.amendment is the rule), no display name, no
+  # draft: it weighs nothing (PDMA does).
   idma:
     stage_instruction: always
     schema_instruction: always   # residual
     pipeline_position: always    # #1366 item 12: every stage
-    accord: always
-    amendment: amendment_in_force
     rule.signed_guidance: signed_guidance_in_force
     rule.amendment: amendment_in_force
+    sender_identity: always
     request: always
     history: always
-    sender_identity: always
-    display_name: always
     action_record: always
-    draft: always
-  # The evaluators read the thought with the agent's identity and the trusted rules in force. dma_output: a bounce
-  # re-run reads its own earlier result.
-  csdma: &evaluator
+  # PDMA (design_next): weighs harm, realism and scope, and names no action. Shown the ethics text, the identity and
+  # its amendments, the request and the history; no rule, no sender, no record, no tool output (IDMA reads the rules
+  # and the record). dma_output: a bounce re-run reads its own earlier result.
+  pdma:
     stage_instruction: always
     schema_instruction: always   # residual
-    tool_output: always
+    accord: always
+    identity_base: always
+    amendment: amendment_in_force
+    request: always
+    history: always
+    pipeline_position: always
+    dma_output: always
+  # Not called (ablated, above). The rows they had, with the untrusted kinds the stub vocabulary covers as stubs;
+  # display_name and dma_output have no stub vocabulary, so an ablated stage cannot list them (firewall).
+  csdma: &ablated_evaluator
+    stage_instruction: always
+    schema_instruction: always   # residual
+    tool_output:    {when: always, form: stub}
     accord: always
     identity_base: always
     amendment: amendment_in_force
     rule.signed_guidance: signed_guidance_in_force
     rule.amendment: amendment_in_force
-    request: always
-    history: always
+    request:        {when: always, form: stub}
+    history:        {when: always, form: stub}
     sender_identity: always
-    display_name: always
     action_record: always
-    dma_output: always
     pipeline_position: always
-  dsdma: *evaluator
-  pdma: *evaluator
+  dsdma: *ablated_evaluator

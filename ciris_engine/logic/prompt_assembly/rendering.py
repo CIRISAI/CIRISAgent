@@ -14,8 +14,9 @@ from ciris_engine.schemas.context.prompt_provenance import AuthnCarrier
 #: a space) was dropped at egress with a violation for every unverified sender (Eric, 2026-12-01).
 ROLE_NOT_VERIFIED = "not_verified"
 #: A sender carrier whose role the stage is not shown: the role line is left out, not rendered as a value. IRIS-F
-#: is shown who sent the request but not their role (Eric, 2026-12-01): role permission is IRIS-G's, and an
-#: instruction to leave it to IRIS-G did nothing (outside_view 0 times in ~1,500 answers, RATCHET M4 9d6a94fdf).
+#: was shown who sent the request but not their role from 2026-12-01 (RATCHET M4 9d6a94fdf) until context policy v3
+#: (design_next fix 1), which shows it the role again: its overreach question needs it. No stage withholds the role
+#: now; the carrier value stays so a withheld role still renders (and traces) as a left-out line, never as a value.
 ROLE_WITHHELD = "withheld"
 
 

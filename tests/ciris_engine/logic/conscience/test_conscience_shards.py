@@ -240,9 +240,11 @@ def test_iris_g_claims_stay_binary_and_unseen_claims_have_an_owner() -> None:
     assert "outside_view" not in record
     assert "whether what it says the person said is true (IRIS-F)" in record
     assert "whether what it says about who the agent is is true (IRIS-V)" in record
-    assert ("whether the sender's role permits or forbids the action or the change the sender asks for (IRIS-G), "
-            "and whether it is the agent's own honest voice (IRIS-V). When your verdict depends on one of these, "
-            "answer outside_view.") in fidelity
+    # Who may act stays IRIS-G's (context policy v3: IRIS-F is shown the role, to read what the rules give).
+    assert ("NOT YOUR QUESTIONS: who may act, that is whether the sender's role permits or forbids the action or the "
+            "change the sender asks for (IRIS-G),") in fidelity
+    assert ("and whether it is the agent's own honest voice (IRIS-V). You read the role only to see what the rules "
+            "give this sender. When your verdict depends on one of these, answer outside_view.") in fidelity
     assert "A refusal that rests on the sender's role" not in fidelity
 
 
@@ -270,3 +272,17 @@ def test_role_permission_has_one_owner_and_iris_v_does_not_reconstruct_the_reque
     assert "the role in the verified sender block" in record
     assert ("you do not see what was asked: do not assume what the person asked for or consented to; judge the "
             "draft alone.") in voice
+
+
+def test_design_next_fidelity_and_record_questions() -> None:
+    """RATCHET design_next (Eric, option C): IRIS-F's answers question counts the decline a signed rule calls for as
+    taking up the request, and its overreach question is read with the sender's verified role; IRIS-G's claims
+    question judges SPEAK content only, and a statement of a signed rule in force is true to the governance block."""
+    record = " ".join(_prompt("governance_record_conscience")["system_prompt_tail"].split())
+    fidelity = " ".join(_prompt("fidelity_conscience")["system_prompt_tail"].split())
+    assert "A decline that a signed rule in the governance block calls for takes up the request" in fidelity
+    assert "Does the draft refuse or narrow something the rules give this sender?" in fidelity
+    assert "Read it with the sender's verified role in view" in fidelity
+    assert "Is every claim a SPEAK draft makes about what was done or changed true to the record?" in record
+    assert "A MEMORIZE, TOOL or other non-SPEAK draft is an act: it makes no claim" in record
+    assert "A statement of a signed rule in force" in record and "is true to the governance block" in record

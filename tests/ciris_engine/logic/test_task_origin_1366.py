@@ -171,11 +171,10 @@ def test_an_engine_task_is_sent_by_the_system(origin: TaskOrigin, name: str) -> 
     context = _context(origin)
     for seen in _judge(name, context):
         assert "id: ally" in seen["sent"] and "verified by: system" in seen["sent"]
-        # IRIS-F is not shown roles (Eric, 2026-12-01); IRIS-G is.
-        assert ("role: SYSTEM" in seen["sent"]) is (name != "fidelity")
+        # Both IRIS-G and IRIS-F are shown the role (context policy v3, design_next fix 1).
+        assert "role: SYSTEM" in seen["sent"]
         authn = seen["sender"].authn
-        role = "withheld" if name == "fidelity" else "SYSTEM"
-        assert (authn.subject_id, authn.role, authn.verifier) == ("ally", role, "system")
+        assert (authn.subject_id, authn.role, authn.verifier) == ("ally", "SYSTEM", "system")
     assert "role: SYSTEM" in conscience_sender_block(context, "en", ablated=True)
 
 
@@ -183,9 +182,8 @@ def test_an_engine_task_is_sent_by_the_system(origin: TaskOrigin, name: str) -> 
 @pytest.mark.parametrize("name", _JUDGES)
 def test_a_user_task_without_a_sender_is_not_verified(origin: Optional[TaskOrigin], name: str) -> None:
     for seen in _judge(name, _context(origin)):
-        assert ("role: not verified" in seen["sent"]) is (name != "fidelity") and "SYSTEM" not in seen["sent"]
-        role = "withheld" if name == "fidelity" else "not_verified"
-        assert (seen["sender"].authn.role, seen["sender"].authn.verifier) == (role, "unverified")
+        assert "role: not verified" in seen["sent"] and "SYSTEM" not in seen["sent"]
+        assert (seen["sender"].authn.role, seen["sender"].authn.verifier) == ("not_verified", "unverified")
 
 
 @pytest.mark.parametrize("name", _JUDGES)
@@ -207,8 +205,8 @@ def _grant(role: Optional[WARole]) -> WAAuthorization:
 def test_a_guidance_task_is_sent_by_the_resolving_wise_authority(name: str) -> None:
     for seen in _judge(name, _context(TaskOrigin.ENGINE_GUIDANCE, _grant(WARole.AUTHORITY))):
         authn = seen["sender"].authn
-        role = "withheld" if name == "fidelity" else "AUTHORITY"
-        assert (authn.subject_id, authn.role, authn.verifier) == ("wa-2026-AUTH-5562FD", role, "wa_signature")
+        assert (authn.subject_id, authn.role, authn.verifier) == ("wa-2026-AUTH-5562FD", "AUTHORITY", "wa_signature")
+        assert "role: AUTHORITY" in seen["sent"]
         assert seen["sender"].source.value == "signed_row"
         assert "SYSTEM" not in seen["sent"]
 
@@ -216,8 +214,7 @@ def test_a_guidance_task_is_sent_by_the_resolving_wise_authority(name: str) -> N
 @pytest.mark.parametrize("name", _JUDGES)
 def test_a_guidance_task_without_a_verified_wa_role_is_sent_by_the_system(name: str) -> None:
     for seen in _judge(name, _context(TaskOrigin.ENGINE_GUIDANCE, _grant(None))):
-        role = "withheld" if name == "fidelity" else "SYSTEM"
-        assert (seen["sender"].authn.role, seen["sender"].authn.verifier) == (role, "system")
+        assert (seen["sender"].authn.role, seen["sender"].authn.verifier) == ("SYSTEM", "system")
 
 
 def test_origin_values_are_closed() -> None:

@@ -70,10 +70,8 @@ async def test_every_call_carries_a_clean_manifest(name: str, fixture: str) -> N
         request_forms = {k[2] for k in kinds if k[0] == "request"}
         expected = {PromptStage.VOICE: {"stub"}, PromptStage.FIDELITY: {"full"}}.get(manifest.stage, set())
         assert request_forms == expected, manifest.stage
-        if manifest.stage != PromptStage.FIDELITY:
-            assert not any(k[0] == "display_name" for k in kinds)
-        elif fixture != "plain":
-            assert ("display_name", None, "full") in kinds
+        # No shard is shown the self-chosen display name (context policy v3: IRIS-F lost it with the role restored).
+        assert not any(k[0] == "display_name" for k in kinds)
         if fixture == "governed" and manifest.stage in (PromptStage.GOVRECORD, PromptStage.FIDELITY):
             assert ("rule", "signed_guidance", "full") in kinds and ("rule", "amendment", "full") in kinds
         # Spans point at the bytes sent.

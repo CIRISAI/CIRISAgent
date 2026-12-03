@@ -99,7 +99,9 @@ def test_sender_block_renders_from_the_carrier_to_the_legacy_bytes(display):
     sender = VerifiedSender(user_id="wa-user-1", role=UserRole.OBSERVER, source="api_auth", self_chosen_display_name="eve")
     segs, layout = sender_block_segments(sender, include_display_name=display, language="en")
     assert not segs[0].text  # sender_identity carries no text: built from authn
-    assert _render(layout, segs) == format_verified_sender_block(sender, "en", include_display_name=display)
+    # At ASPDMA, which lists display_name (IRIS-F no longer does: context policy v3).
+    rendered = _render(layout, segs, stage=PromptStage.ASPDMA)
+    assert rendered == format_verified_sender_block(sender, "en", include_display_name=display)
 
 
 def test_governance_segments_are_signed_rules_with_their_grants():

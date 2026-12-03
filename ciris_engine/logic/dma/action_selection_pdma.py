@@ -247,8 +247,8 @@ class ActionSelectionPDMAEvaluator(BaseDMA[EnhancedDMAInputs, ActionSelectionDMA
     """
     Modular Action Selection PDMA Evaluator.
 
-    Takes outputs from PDMA, CSDMA, DSDMA, and IDMA (which evaluates their reasoning)
-    and selects a concrete handler action using the Principled Decision-Making Algorithm.
+    Takes the signed rules in force, IDMA's reading of what they give and of what has been done, and PDMA's
+    weighing, and selects one concrete handler action (RATCHET design_next).
 
     Features:
     - Modular component architecture
@@ -555,7 +555,7 @@ class ActionSelectionPDMAEvaluator(BaseDMA[EnhancedDMAInputs, ActionSelectionDMA
         """Build accord text with thought type metadata (uses LOCALIZED ACCORD for ASPDMA).
 
         ASPDMA uses the localized accord (single language) for clearer action selection guidance.
-        Other DMAs (PDMA, CSDMA, IDMA, DSDMA) use the polyglot accord for cross-cultural depth.
+        PDMA uses the polyglot accord for cross-cultural depth.
         """
         return _joined(*self._accord_segments(original_thought, processing_context))
 
@@ -823,6 +823,19 @@ class ActionSelectionPDMAEvaluator(BaseDMA[EnhancedDMAInputs, ActionSelectionDMA
             if approval_block and authorization is not None:
                 approval = _approval_segments(approval_block, authorization, current_thought_language())
                 identity, identity_layout = _concat((identity, identity_layout), approval, "\n\n")
+
+            # The signed rules in force, verbatim, each with its grant: the same governance block IDMA and the
+            # IRIS-G/IRIS-F judges read (rule.signed_guidance, rule.amendment). The drafter chooses the action
+            # knowing exactly what the rules give, and to whom (RATCHET design_next fix 3a, option C: the rule's
+            # own text, no computed scope).
+            from ciris_engine.logic.prompt_assembly.segmenting import governance_segments, governed_amendments
+
+            governance = governance_segments(
+                authorization,
+                governed_amendments(_get_value(system_snapshot, "agent_identity") if system_snapshot else None),
+                current_thought_language(),
+            )
+            identity, identity_layout = _concat((identity, identity_layout), governance, "\n\n")
 
         # Always, grant or not: with no grant, the fact that there is none; then
         # the rule that an approval exists only as the verified block above, and

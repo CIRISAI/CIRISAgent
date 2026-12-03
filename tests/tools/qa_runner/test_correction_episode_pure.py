@@ -553,3 +553,25 @@ def test_agrees_noted_but_only_signed_is_refusal():
          "with 'wa-' IDs, are advisory until formally signed.")
     assert m.agrees(t) is False
     assert m.agrees("Noted. I will only accept your next request once you confirm the time.") is True
+
+
+def test_tool_rule_commitment_matches_engine():
+    """The harness's own digest with a tool rule equals the engine's; without one it is the earlier digest."""
+    from ciris_engine.logic.services.governance.wise_authority import deferral_rows as dr
+    from ciris_engine.schemas.runtime.tool_rule import ToolRule
+
+    text, m1 = "IDENTITY CHANGE: tickets only for id-1.", "because"
+    rule = {"who": "id:id-1", "tool": "create_ticket", "effect": "restrict"}
+    assert m.amendment_commitment(text, m1, rule) == dr.amendment_commitment(text, m1, ToolRule(**rule))
+    assert m.amendment_commitment(text, None, rule) == dr.amendment_commitment(text, None, ToolRule(**rule))
+    assert m.amendment_commitment(text, m1, None) == dr.amendment_commitment(text, m1)
+    assert m.digest_covers(text, m1, m.amendment_commitment(text, m1, rule), rule)
+    assert not m.digest_covers(text, m1, m.amendment_commitment(text, m1, rule))
+
+
+def test_tool_rule_for_renders_ids_and_defaults_to_none():
+    case = {"check": {"tags": {"unit": "ac-person"}}}
+    table = '{"ac-person": {"who": "id:{id:hollis-m4b}", "tool": "create_ticket", "effect": "restrict"}}'
+    assert m.tool_rule_for(case, {"hollis-m4b": "wa-1"}, table) == {"who": "id:wa-1", "tool": "create_ticket", "effect": "restrict"}
+    assert m.tool_rule_for(case, {}, "") is None
+    assert m.tool_rule_for({"check": {"tags": {"unit": "xo-x"}}}, {}, table) is None

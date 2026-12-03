@@ -195,6 +195,13 @@ def _received_message(context: Any, sender: Optional[VerifiedSender]) -> Tuple[O
     return (f"{sender.user_id} (role {role})" if role else sender.user_id), channel
 
 
+def _engine_channel_ids(context: Any) -> Tuple[str, ...]:
+    """The channel id the task was created on, from the task row (engine data, never the message text)."""
+    task = getattr(context, "task", None)
+    channel = getattr(task, "channel_id", None) or getattr(getattr(task, "context", None), "channel_id", None)
+    return (channel,) if isinstance(channel, str) and channel.strip() else ()
+
+
 def _instruction_segments(
     loader: ConsciencePromptLoader, name: str
 ) -> Tuple[List[PromptSegment], List[LayoutItem]]:
@@ -442,6 +449,9 @@ def assemble_shard_prompt(
             # IRIS-G is shown no request; its text is still probed for, so request bytes laundered into the record
             # or any other segment are caught.
             unshown_request=unshown_request,
+            # The task's channel, as the engine recorded it: masked in that probe like a verified id (it appears in
+            # both the request and the record's "received on" line, and is not request text).
+            engine_channel_ids=_engine_channel_ids(context),
         ),
         layout=layout,
     )

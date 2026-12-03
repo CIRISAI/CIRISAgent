@@ -154,6 +154,15 @@ class AssemblyCall(BaseModel):
     language: Optional[str] = Field(
         None, description="Render the engine's localized blocks in this locale; None: the assembler's own labels"
     )
+    engine_channel_ids: Tuple[str, ...] = Field(
+        (),
+        description=(
+            "Channel ids the engine itself knows for this task (the adapter-assigned channel, never text from the "
+            "message). Masked in the leak probe exactly like verified ids: the observer writes the channel into the "
+            "request ('in #<channel>') and the action record names it too, so a long channel id read as laundered "
+            "request bytes refused every IRIS-G record prompt (safety battery channels, 2.24.4)"
+        ),
+    )
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -521,7 +530,7 @@ class PromptAssembler:
                 {k: v for k, v in rendered.items() if k not in withheld_ids},
                 residual,
                 action,
-                sorted({s.authn.subject_id for s in kept if s.authn is not None}),
+                sorted({s.authn.subject_id for s in kept if s.authn is not None} | set(call.engine_channel_ids)),
             )
             if leaks:
                 if mode == AssemblyMode.FAIL_CLOSED:

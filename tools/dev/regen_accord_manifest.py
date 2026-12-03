@@ -210,13 +210,13 @@ def sign_hybrid() -> int:
 
     from ciris_engine.logic.utils.accord_manifest_hybrid import ACCORD_MANIFEST_SIGNERS, COMPOSITE_ALG
 
-    server_bin, usb = _opt("--server-bin"), _opt("--usb")
+    server_bin, usb, seed = _opt("--server-bin"), _opt("--usb"), _opt("--mldsa-seed")
     key_id = _opt("--key-id") or "A1"
     if key_id not in ACCORD_MANIFEST_SIGNERS:
         print(f"FAIL: {key_id!r} is not an accord holder {ACCORD_MANIFEST_SIGNERS}")
         return 1
-    if not server_bin or not usb:
-        print("usage: regen_accord_manifest.py --sign-hybrid --server-bin <ciris-server> --usb <dir> --identity-ref <ref> [--key-id A1|B1|C1] [--module <ykcs11.so>]")
+    if not server_bin or not (usb or seed):
+        print("usage: regen_accord_manifest.py --sign-hybrid --server-bin <ciris-server> (--usb <dir> | --mldsa-seed <stick>/GENESIS-2026-11-21/<key>-mldsa65.seed) --identity-ref <ref> [--key-id A1|B1|C1] [--module <ykcs11.so>]")
         return 1
     prior_manifest = MANIFEST.read_bytes()
     prior_hybrid = HYBRID.read_bytes() if HYBRID.exists() else None
@@ -256,7 +256,9 @@ def sign_hybrid() -> int:
     tmp.close()
     statement_path = pathlib.Path(tmp.name)
 
-    cmd = [server_bin, "accord", "sign-bytes", "--key-id", key_id, "--usb", usb, "--in", str(statement_path),
+    # The ML-DSA half: a USB-wrapped key (--usb) or the genesis seed file (--mldsa-seed); Ed25519 is the YubiKey.
+    half = ["--mldsa-seed", seed] if seed else ["--usb", str(usb)]
+    cmd = [server_bin, "accord", "sign-bytes", "--key-id", key_id, *half, "--in", str(statement_path),
            "--identity-ref", identity_ref]
     for flag in ("--module", "--piv-slot"):
         val = _opt(flag)
@@ -296,7 +298,7 @@ def main() -> int:
         return sign_hybrid()
     if "--check" in sys.argv:
         return check()
-    print("usage: regen_accord_manifest.py --check | --sign-hybrid --server-bin <ciris-server> --usb <dir>")
+    print("usage: regen_accord_manifest.py --check | --sign-hybrid --server-bin <ciris-server> (--usb <dir> | --mldsa-seed <file>) --identity-ref <ref>")
     print("  (the 2025 WA root that signed this manifest is retired; A1 signs it, CC 3.1.2)")
     return 1
 

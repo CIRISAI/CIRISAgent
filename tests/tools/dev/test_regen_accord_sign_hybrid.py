@@ -148,3 +148,15 @@ def test_no_identity_ref_changes_nothing(tool, monkeypatch, tmp_path):
     """"A1" names nothing on server 0.6: the statement must carry the holder's identity_ref."""
     assert _run(tool, monkeypatch, _signer(tmp_path), tmp_path, "--no-ref") == 1
     assert tool.MANIFEST.read_bytes() == OLD
+
+
+def test_the_genesis_seed_file_is_passed_in_place_of_usb(tool, monkeypatch, tmp_path):
+    """The 11-21 genesis A1 keeps a plain ML-DSA-65 seed on the stick; the YubiKey still holds Ed25519."""
+    seen = tmp_path / "argv"
+    signer = _signer(tmp_path)
+    signer.write_text(signer.read_text().replace("args = sys.argv[1:]", f"args = sys.argv[1:]; open({str(seen)!r}, 'w').write(' '.join(args))"))
+    seed = tmp_path / "A1-mldsa65.seed"
+    monkeypatch.setattr(sys, "argv", ["x", "--sign-hybrid", "--server-bin", str(signer), "--mldsa-seed", str(seed), "--identity-ref", REF])
+    assert tool.main() == 0
+    argv = seen.read_text()
+    assert f"--mldsa-seed {seed}" in argv and "--usb" not in argv and f"--identity-ref {REF}" in argv

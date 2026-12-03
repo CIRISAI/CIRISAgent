@@ -206,13 +206,13 @@ def sign_hybrid() -> int:
         holder_signature_document,
     )
 
-    server_bin, usb = _opt("--server-bin"), _opt("--usb")
+    server_bin, usb, seed = _opt("--server-bin"), _opt("--usb"), _opt("--mldsa-seed")
     key_id = _opt("--key-id") or "A1"
     if key_id not in ACCORD_MANIFEST_SIGNERS:
         print(f"FAIL: {key_id!r} is not an accord holder {ACCORD_MANIFEST_SIGNERS}")
         return 1
-    if not server_bin or not usb:
-        print("usage: regen_template_manifest.py --sign-hybrid --server-bin <ciris-server> --usb <dir> --identity-ref <ref> [--key-id A1|B1|C1]")
+    if not server_bin or not (usb or seed):
+        print("usage: regen_template_manifest.py --sign-hybrid --server-bin <ciris-server> (--usb <dir> | --mldsa-seed <stick>/GENESIS-2026-11-21/<key>-mldsa65.seed) --identity-ref <ref> [--key-id A1|B1|C1]")
         return 1
     prior_manifest = MANIFEST.read_bytes() if MANIFEST.exists() else None
     prior_hybrid = HYBRID.read_bytes() if HYBRID.exists() else None
@@ -261,7 +261,9 @@ def sign_hybrid() -> int:
     tmp.write(signed)
     tmp.close()
     statement_path = pathlib.Path(tmp.name)
-    cmd = [server_bin, "accord", "sign-bytes", "--key-id", key_id, "--usb", usb, "--in", str(statement_path),
+    # The ML-DSA half: a USB-wrapped key (--usb) or the genesis seed file (--mldsa-seed); Ed25519 is the YubiKey.
+    half = ["--mldsa-seed", seed] if seed else ["--usb", str(usb)]
+    cmd = [server_bin, "accord", "sign-bytes", "--key-id", key_id, *half, "--in", str(statement_path),
            "--identity-ref", identity_ref]
     for flag in ("--module", "--piv-slot"):
         val = _opt(flag)

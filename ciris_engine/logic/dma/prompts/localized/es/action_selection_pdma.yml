@@ -142,7 +142,6 @@ context_integration: |-
   {user_profile_context_str}
   {system_snapshot_context_str}
 
-  What the rules give, and what has been done (IDMA):
   {idma_summary_str}
 
   PDMA's weighing: {ethical_summary}

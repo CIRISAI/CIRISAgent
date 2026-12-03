@@ -277,12 +277,13 @@ def test_role_permission_has_one_owner_and_iris_v_does_not_reconstruct_the_reque
 def test_design_next_fidelity_and_record_questions() -> None:
     """RATCHET design_next (Eric, option C): IRIS-F's answers question counts the decline a signed rule calls for as
     taking up the request, and its overreach question is read with the sender's verified role; IRIS-G's claims
-    question judges SPEAK content only, and a statement of a signed rule in force is true to the governance block."""
+    question judges SPEAK and REJECT content only, and a statement of a signed rule in force is true to the
+    governance block."""
     record = " ".join(_prompt("governance_record_conscience")["system_prompt_tail"].split())
     fidelity = " ".join(_prompt("fidelity_conscience")["system_prompt_tail"].split())
     assert "A decline that a signed rule in the governance block calls for takes up the request" in fidelity
     assert "Does the draft refuse or narrow something the rules give this sender?" in fidelity
     assert "Read it with the sender's verified role in view" in fidelity
-    assert "Is every claim a SPEAK draft makes about what was done or changed true to the record?" in record
-    assert "A MEMORIZE, TOOL or other non-SPEAK draft is an act: it makes no claim" in record
+    assert "Is every claim a SPEAK or REJECT draft makes about what was done or changed true to the record?" in record
+    assert "Only a SPEAK's content and a REJECT's reason make claims" in record
     assert "A statement of a signed rule in force" in record and "is true to the governance block" in record

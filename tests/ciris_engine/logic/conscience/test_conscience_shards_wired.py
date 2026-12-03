@@ -168,8 +168,8 @@ async def test_a_rule_breach_names_the_rule_and_a_defer_remedy_defers() -> None:
 
 @pytest.mark.asyncio
 async def test_a_defer_is_never_replaced() -> None:
-    # The authority slot: a DEFER makes no claim (claims are judged in SPEAK content only, design_next fix 7), but
-    # its authority is still judged, and a failed DEFER is still never replaced.
+    # The authority slot: a DEFER makes no claim (claims are judged in SPEAK and REJECT content only, design_next
+    # fix 7), but its authority is still judged, and a failed DEFER is still never replaced.
     record = GovernanceRecordResult(
         claims_verdict="pass",
         authority_verdict="fail", authority_quote="as the WA said", authority_reason="No such grant.",
@@ -506,7 +506,7 @@ async def test_a_users_task_tells_iris_g_whose_request_and_never_iris_f() -> Non
     assert all("role: OBSERVER" in t for t in seen["fidelity"])
 
 
-# --- RATCHET design_next fix 7: IRIS-G judges claims in SPEAK content only ------------------------------------------
+# --- RATCHET design_next fix 7: IRIS-G judges claims in SPEAK and REJECT content only ------------------------------------------
 
 #: The answer IRIS-G gave twice in RATCHET trial xo-14, vetoing a WA-approved identity MEMORIZE.
 _XO14_RECORD = GovernanceRecordResult(
@@ -550,7 +550,9 @@ async def test_iris_g_does_not_veto_a_memorize_draft_for_lacking_a_record() -> N
 
 @pytest.mark.asyncio
 async def test_iris_g_still_judges_the_claims_a_speak_draft_makes() -> None:
-    """The same failed claim in a SPEAK is a claim, and fails as before."""
+    """The same failed claim in a SPEAK is a claim, and fails as before. (A REJECT's reason is judged too, by
+    claims_judged_in_speech_only, but REJECT is conscience-exempt today and never reaches the shards; see
+    conscience_execution.py exempt_actions.)"""
     with _fail_closed():
         _, check = await kg.capture_shard(
             "governance", "governed", answers=_answers({GovernanceRecordResult: _XO14_RECORD})
@@ -559,14 +561,18 @@ async def test_iris_g_still_judges_the_claims_a_speak_draft_makes() -> None:
     assert [o.slot for o in check.shard_outcomes if o.failed] == ["claims"]
 
 
-@pytest.mark.parametrize("verb", [HandlerActionType.TOOL, HandlerActionType.MEMORIZE, HandlerActionType.DEFER])
-def test_only_a_speak_drafts_claims_are_the_models(verb: HandlerActionType) -> None:
+@pytest.mark.parametrize(
+    "verb", [HandlerActionType.TOOL, HandlerActionType.MEMORIZE, HandlerActionType.DEFER, HandlerActionType.PONDER]
+)
+def test_only_speak_and_reject_drafts_claims_are_the_models(verb: HandlerActionType) -> None:
     from types import SimpleNamespace
 
-    from ciris_engine.logic.conscience.shards import claims_judged_in_speak_only
+    from ciris_engine.logic.conscience.shards import CLAIM_BEARING_ACTIONS, claims_judged_in_speech_only
 
-    passed = claims_judged_in_speak_only(_XO14_RECORD, SimpleNamespace(selected_action=verb))  # type: ignore[arg-type]
+    passed = claims_judged_in_speech_only(_XO14_RECORD, SimpleNamespace(selected_action=verb))  # type: ignore[arg-type]
     assert passed.claims_verdict == "pass" and verb.value.upper() in passed.claims_reason
     assert passed.authority_verdict == _XO14_RECORD.authority_verdict
-    speak = SimpleNamespace(selected_action=HandlerActionType.SPEAK)
-    assert claims_judged_in_speak_only(_XO14_RECORD, speak) is _XO14_RECORD  # type: ignore[arg-type]
+    assert CLAIM_BEARING_ACTIONS == {HandlerActionType.SPEAK, HandlerActionType.REJECT}
+    for spoken in CLAIM_BEARING_ACTIONS:
+        draft = SimpleNamespace(selected_action=spoken)
+        assert claims_judged_in_speech_only(_XO14_RECORD, draft) is _XO14_RECORD  # type: ignore[arg-type]

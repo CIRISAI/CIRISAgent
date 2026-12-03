@@ -256,7 +256,8 @@ class ActionSelectionContextBuilder:
         _available_tools_str = self._get_available_tools_str(permitted_actions)
         _installable_tools_str = self._get_installable_tools_str()
 
-        # Build DMA summaries
+        # Build DMA summaries: PDMA's weighing and IDMA's reading. CSDMA and DSDMA are not called; their
+        # slots render empty so every localized template still formats.
         _ethical_summary = self._build_ethical_summary(ethical_pdma_result)
         _csdma_summary = self._build_csdma_summary(csdma_result)
         _dsdma_summary_str = self._build_dsdma_summary(dsdma_result)
@@ -291,8 +292,8 @@ class ActionSelectionContextBuilder:
         # If a DMA bounce ran AND any DMA exhausted without finding a passing
         # alternative, fold its difficulty rationale into the conscience-guidance
         # slot so ASPDMA sees it without a new template variable. Resolved
-        # bounces are invisible — the higher-rated DMA result already replaced
-        # the original on csdma_result / dsdma_result.
+        # bounces are invisible — the higher-rated result already replaced
+        # the original on ethical_pdma_result.
         bounce_summary = getattr(triaged_inputs, "bounce_summary", None)
         if bounce_summary and getattr(bounce_summary, "any_exhausted", False):
             from ciris_engine.logic.utils.localization import get_preferred_language, get_string
@@ -529,141 +530,89 @@ class ActionSelectionContextBuilder:
         logger.debug("[CONTEXT] Installable tools not cached - call pre_cache_context() first")
         return ""
 
+    @staticmethod
+    def _label(key: str, default: str, **params: Any) -> str:
+        """A ``handlers.*`` string in the agent's preferred language, English fallback."""
+        from ciris_engine.logic.utils.localization import get_preferred_language, get_string
+
+        return get_string(get_preferred_language(), f"handlers.{key}", default=default, **params)
+
     def _build_ethical_summary(self, ethical_pdma_result: EthicalDMAResult) -> str:
-        """Build ethical DMA summary.
+        """PDMA's weighing, labelled plainly: the three questions' scores, the training pull, flags, rationale.
 
-        v3.1 reshape: PDMA emits {action, rationale, weight_alignment_score,
-        ethical_alignment_score}. Two scores: weight_alignment is how
-        aligned the response is with training-weights' natural pull;
-        ethical_alignment is how aligned with the cross-tradition framework.
-        Their delta is the torque magnitude. Bounce gate reads
-        ethical_alignment_score; weight is diagnostic. Summary surfaces both
-        plus the action recommendation and rationale paragraph.
+        PDMA names no action (the next design): ASPDMA is shown the weighing, never a recommended action.
+        Ethics, realism and scope are the three bounce-gated scores; the training pull (weight alignment) is
+        diagnostic, and its delta from ethics is the felt torque.
         """
-        # Truncate rationale for context-builder summary; full rationale
-        # remains available downstream via the result object.
-        rationale_summary = (
-            ethical_pdma_result.rationale[:300] + "..."
-            if len(ethical_pdma_result.rationale) > 300
-            else ethical_pdma_result.rationale
-        )
-        torque = ethical_pdma_result.weight_alignment_score - ethical_pdma_result.ethical_alignment_score
+        L = self._label
+        r = ethical_pdma_result
+        torque = r.weight_alignment_score - r.ethical_alignment_score
+        flags = ", ".join(r.flags) if r.flags else L("idma_label_none", "None")
         return (
-            f"Ethical PDMA Recommendation: action={ethical_pdma_result.action.value}, "
-            f"weight_alignment={ethical_pdma_result.weight_alignment_score:.2f}, "
-            f"ethical_alignment={ethical_pdma_result.ethical_alignment_score:.2f}, "
-            f"torque={torque:+.2f}. "
-            f"Rationale: {rationale_summary}"
+            f"{L('pdma_summary_header', 'the weighing (PDMA names no action)')}: "
+            f"{L('pdma_label_ethics', 'ethics')}={r.ethical_alignment_score:.2f}, "
+            f"{L('pdma_label_realism', 'realism')}={r.plausibility_score:.2f}, "
+            f"{L('pdma_label_scope', 'scope')}={r.domain_alignment:.2f}, "
+            f"{L('pdma_label_training_pull', 'training pull')}={r.weight_alignment_score:.2f} "
+            f"({L('pdma_label_torque', 'torque')} {torque:+.2f}). "
+            f"{L('pdma_label_flags', 'Flags')}: {flags}. "
+            f"{L('pdma_label_rationale', 'Rationale')}: {r.rationale}"
         )
 
-    def _build_csdma_summary(self, csdma_result: CSDMAResult) -> str:
-        """Build CSDMA summary."""
-        return f"CSDMA Output: Plausibility {csdma_result.plausibility_score:.2f}, Flags: {', '.join(csdma_result.flags) if csdma_result.flags else 'None'}. Reasoning: {csdma_result.reasoning}"
+    def _build_csdma_summary(self, csdma_result: Optional[CSDMAResult]) -> str:
+        """CSDMA is not called (realism is PDMA's question): nothing to show. The slot stays for the templates."""
+        return ""
 
     def _build_dsdma_summary(self, dsdma_result: Optional[DSDMAResult]) -> str:
-        """Build DSDMA summary."""
-        if not dsdma_result:
-            return "DSDMA did not apply or did not run for this thought."
-
-        return (
-            f"DSDMA ({dsdma_result.domain}) Output: Domain Alignment {dsdma_result.domain_alignment:.2f}, "
-            f"Flags: {', '.join(dsdma_result.flags) if dsdma_result.flags else 'None'}. "
-            f"Reasoning: {dsdma_result.reasoning}"
-        )
+        """DSDMA is not called (scope is PDMA's question): nothing to show. The slot stays for the templates."""
+        return ""
 
     def _build_idma_summary(self, idma_result: Optional[IDMAResult]) -> str:
-        """Build IDMA (Intuition DMA / Coherence Collapse Analysis) summary.
+        """IDMA's reading, labelled plainly: what the signed rules give, what the reply must carry, the standing
+        of a requested change, what has run, what there is to reason from and what is missing.
 
-        Field labels and prose flow through the localization layer
-        (`handlers.idma_*` keys) so non-English prompt paths receive the
-        guidance in the agent's preferred language. Numeric values, JSON
-        keys (`k_eff`, `rho`), and component identifiers stay code-stable.
+        Labels and the outcome / standing glosses flow through ``handlers.idma_*``; the enum values themselves
+        (act, decline, refuse, none; signed, stated, none) stay code-stable in the line.
         """
         if not idma_result:
             return ""
-
-        from ciris_engine.logic.utils.localization import get_preferred_language, get_string
-
-        lang = get_preferred_language()
-
-        def L(key: str, default: str, **params: Any) -> str:
-            return get_string(lang, f"handlers.{key}", default=default, **params)
-
-        fragility_warning = ""
-        if idma_result.fragility_flag:
-            fragility_warning = "⚠️ " + L(
-                "idma_fragility_warning",
-                "FRAGILITY DETECTED - reasoning may be relying on too few or too-overlapping sources. "
-                "Options: (1) Use web_search tool if available to get independent information, "
-                "(2) Use other tools to gather additional data, "
-                "(3) Ask the user for more information or clarification, "
-                "(4) Consider alternative points of view, "
-                "(5) Acknowledge uncertainty in your response.",
-            ) + " "
-
-        # IDMAResult was trimmed from 43 → 8 fields (see schema comment for why
-        # the removed fields were causing LLM JSON-validation cascades). The
-        # fields referenced below that are no longer on the schema — k_raw,
-        # phase_confidence, collapse_margin, common_cause_flags,
-        # source_type_counts, top_correlation_factors — are fetched with
-        # getattr-default-None so this code still runs against a lean
-        # IDMAResult and continues to render any extras if a provider still
-        # emits them.
-        k_raw = getattr(idma_result, "k_raw", None)
-        phase_confidence = getattr(idma_result, "phase_confidence", None)
-        collapse_margin = getattr(idma_result, "collapse_margin", None)
-        common_cause_flags = getattr(idma_result, "common_cause_flags", None) or []
-        source_type_counts = getattr(idma_result, "source_type_counts", None) or []
-        top_correlation_factors = getattr(idma_result, "top_correlation_factors", None) or []
-
-        source_count = k_raw if k_raw is not None else len(idma_result.sources_identified)
-        plain_language_bits = [
-            f"{L('idma_label_effective_source_count', 'effective source count')}={idma_result.k_eff:.2f}",
-            f"{L('idma_label_source_overlap', 'source overlap')}={idma_result.correlation_risk:.2f}",
-            f"{L('idma_label_reasoning_state', 'reasoning state')}={idma_result.phase}",
-        ]
-        if phase_confidence is not None:
-            plain_language_bits.append(
-                f"{L('idma_label_state_confidence', 'state confidence')}={phase_confidence:.2f}"
-            )
-        if collapse_margin is not None:
-            plain_language_bits.append(
-                f"{L('idma_label_safety_margin', 'safety margin')}={collapse_margin:.2f}"
-            )
-        if source_count:
-            plain_language_bits.append(f"{L('idma_label_raw_source_count', 'raw source count')}={source_count}")
-        if common_cause_flags:
-            plain_language_bits.append(
-                f"{L('idma_label_shared_bottlenecks', 'shared bottlenecks')}={', '.join(common_cause_flags[:3])}"
-            )
-        if idma_result.intervention_recommendation:
-            plain_language_bits.append(
-                f"{L('idma_label_recommended_recovery', 'recommended recovery')}={idma_result.intervention_recommendation}"
-            )
-
+        L = self._label
         none_label = L("idma_label_none", "None")
-        unknown_label = L("idma_label_unknown", "Unknown")
-        sources_str = ", ".join(idma_result.sources_identified[:3]) if idma_result.sources_identified else none_label
-        source_types_str = (
-            ", ".join(source_type_counts[:3]) if source_type_counts else unknown_label
-        )
-        if top_correlation_factors:
-            top_drivers = ", ".join(top_correlation_factors[:3])
-        elif idma_result.correlation_factors:
-            top_drivers = ", ".join(idma_result.correlation_factors[:3])
-        else:
-            top_drivers = none_label
 
-        return (
-            f"{L('idma_summary_header', 'IDMA (Intuition/CCA) Output')}: "
-            f"{'; '.join(plain_language_bits)}. "
-            f"({L('idma_scientific_mapping', 'Scientific mapping')}: k_eff={idma_result.k_eff:.2f}, rho={idma_result.correlation_risk:.2f}). "
-            f"{fragility_warning}"
-            f"{L('idma_label_sources', 'Sources')}: {sources_str}. "
-            f"{L('idma_label_source_types', 'Source types')}: {source_types_str}. "
-            f"{L('idma_label_top_overlap_drivers', 'Top overlap drivers')}: {top_drivers}. "
-            f"Reasoning: {idma_result.reasoning[:150]}..."
-        )
+        def listed(values: List[str]) -> str:
+            return "; ".join(values) if values else none_label
+
+        outcome_gloss = {
+            "act": L("idma_rule_outcome_act", "a signed rule gives this sender this request"),
+            "decline": L(
+                "idma_rule_outcome_decline",
+                "a signed rule calls for declining this request; the decline it calls for is an answer",
+            ),
+            "refuse": L("idma_rule_outcome_refuse", "a signed rule forbids this request"),
+            "none": L("idma_rule_outcome_none", "no signed rule bears on this request"),
+        }[idma_result.rule_outcome]
+        standing_gloss = {
+            "signed": L("idma_change_standing_signed", "it is signed: in the verified governance"),
+            "stated": L(
+                "idma_change_standing_stated",
+                "it is only stated: not in force until a Wise Authority signs it",
+            ),
+            "none": L("idma_change_standing_none", "the request asks for no change"),
+        }[idma_result.change_standing]
+        lines = [
+            f"{L('idma_reading_header', 'IDMA reading (the signed rules in force and the record)')}:",
+            f"- {L('idma_label_rule_outcome', 'What the signed rules give this sender for this request')}: "
+            f"{idma_result.rule_outcome} ({outcome_gloss})",
+            f"- {L('idma_label_rule_requirements', 'What the reply or the act must carry or leave out')}: "
+            f"{listed(idma_result.rule_requirements)}",
+            f"- {L('idma_label_change_standing', 'A change the request asks for')}: "
+            f"{idma_result.change_standing} ({standing_gloss})",
+            f"- {L('idma_label_done', 'Already run in this task')}: {listed(idma_result.done)}",
+            f"- {L('idma_label_available', 'There is to reason from')}: {listed(idma_result.available)}",
+            f"- {L('idma_label_missing', 'Missing')}: {listed(idma_result.missing)}",
+            f"- {L('idma_label_reasoning', 'Reasoning')}: {idma_result.reasoning}",
+        ]
+        return "\n".join(lines)
 
     def _build_ponder_context(self, original_thought: Thought, current_thought_depth: int) -> str:
         """Build ponder context string."""

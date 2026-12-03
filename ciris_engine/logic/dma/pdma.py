@@ -191,7 +191,14 @@ class EthicalPDMAEvaluator(BaseDMA[ProcessingQueueItem, EthicalDMAResult], PDMAP
         """Compose the PDMA prompt from typed segments with PromptAssembler (FSD/PROMPT_CONTEXT_PROVENANCE.md §6).
 
         Pure prompt composition - no LLM call, no data fetching (#972). ``context`` is the ORIGINAL TASK block
-        (:func:`segmenting.original_task_segments`): the task, its verified sender, the snapshot and profiles.
+        (:func:`segmenting.original_task_segments`): the task and the snapshot and profiles, WITHOUT the VERIFIED
+        SENDER block (``format_task_context(..., include_sender=False)``).
+
+        PDMA weighs (ethics, realism, scope) and is shown no signed rule: what the rules give this sender, and what
+        has been done, are IDMA's (the next design, RATCHET stages-next.m4). The segment kinds emitted:
+        ``accord``, ``stage_instruction``, ``pipeline_position``, ``identity_base`` and ``amendment`` (the identity
+        block with its approved amendments), ``request``, ``history`` (and ``schema_instruction`` from the
+        provider). On a bounce re-run the bounce preamble rides in the request.
         """
         from ciris_engine.logic.prompt_assembly.segmenting import (
             PromptBuilder,
@@ -199,7 +206,6 @@ class EthicalPDMAEvaluator(BaseDMA[ProcessingQueueItem, EthicalDMAResult], PDMAP
             concat,
             evaluator_call,
             expand,
-            governance_segments,
             identity_segments,
             joined,
             pipeline_position_slot,
@@ -237,11 +243,9 @@ class EthicalPDMAEvaluator(BaseDMA[ProcessingQueueItem, EthicalDMAResult], PDMAP
         # The agent's identity, approved amendments included: the same block every DMA reads
         # (formatters.identity.identity_block_of). Eric, 2026-11-13.
         system = concat(identity_segments(agent_identity, language), system, "\n\n")
-        # The Wise Authority's signed guidance in force, as a signed rule with its grant (#1366): the evaluators
-        # read the same governance the judges do. Amendments already ride in the identity block.
-        system = concat(system, governance_segments(authorization, [], language), "\n\n")
-        # Whether this task carries a Wise Authority approval, as a fact; then that an approval reaches the agent
-        # only as the verified block and a person's text naming an authority is that person's (#1320).
+        # No signed rule: PDMA weighs; what the rules give is IDMA's question. Whether this task carries a Wise
+        # Authority approval stays as an engine fact, with the note that a person's text naming an authority is
+        # that person's (#1320), so a claimed approval in the request is not weighed as one.
         approval_facts = format_wa_approval_facts(authorization, language=language)
         system = concat(system, block(segment("instr:approval_facts", SegmentKind.STAGE_INSTRUCTION, approval_facts)), "\n\n")
         builder.message("system", *system)
@@ -285,7 +289,8 @@ class EthicalPDMAEvaluator(BaseDMA[ProcessingQueueItem, EthicalDMAResult], PDMAP
         thought_depth = getattr(input_data, "thought_depth", 0)
         agent_occurrence_id = getattr(input_data, "agent_occurrence_id", "default")
         original_task = await self.fetch_original_task(input_data.source_task_id, agent_occurrence_id)
-        task_context_str = self.format_task_context(original_task, thought_depth, thought=input_data)
+        # No VERIFIED SENDER block: PDMA is shown no sender_identity (it weighs the request, not who may make it).
+        task_context_str = self.format_task_context(original_task, thought_depth, thought=input_data, include_sender=False)
         logger.info(f"[PDMA-TIMING] {input_data.thought_id} fetch_task took {(time.time()-fetch_start)*1000:.0f}ms")
 
         # Build context strings
@@ -301,12 +306,9 @@ class EthicalPDMAEvaluator(BaseDMA[ProcessingQueueItem, EthicalDMAResult], PDMAP
         input_images = getattr(input_data, "images", []) or []
         authorization = wa_authorization_of(original_task) or wa_authorization_of(context)
         from ciris_engine.logic.formatters.identity import agent_identity_of
-        from ciris_engine.logic.formatters.verified_sender import verified_sender_of
         from ciris_engine.logic.prompt_assembly.segmenting import original_task_segments, task_context_segments
 
-        task_segments = task_context_segments(
-            task_context_str, verified_sender_of(input_data, original_task), task_language
-        )
+        task_segments = task_context_segments(task_context_str, None, task_language)
         messages, manifest = self.compose_prompt(
             original_thought_content,
             original_task_segments(task_segments, system_snapshot_str, user_profile_str),

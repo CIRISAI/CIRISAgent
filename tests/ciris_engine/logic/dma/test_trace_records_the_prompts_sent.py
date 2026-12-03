@@ -49,20 +49,30 @@ def _queue_item(thought_id: str, text: str):
 
 @pytest.mark.asyncio
 async def test_concurrent_thoughts_never_see_each_others_prompts():
-    """Two thoughts on ONE evaluator, interleaved: each result carries only its own prompts."""
-    from ciris_engine.logic.dma.csdma import CSDMAEvaluator
+    """Two thoughts on ONE evaluator, interleaved: each result carries only its own prompts.
+
+    Driven on PDMA, an evaluator the first pass calls (CSDMA, the evaluator this used, is not called in the next
+    design and is shown the request only as a stub)."""
+    from ciris_engine.logic.dma.pdma import EthicalPDMAEvaluator
 
     sent: List[Any] = []
-    dma = CSDMAEvaluator(service_registry=Mock())
+    dma = EthicalPDMAEvaluator(service_registry=Mock())
+    dma.fetch_original_task = AsyncMock(return_value=None)
     # The slow call finishes LAST, so it is the one a shared-state read would clobber.
     dma.sink = _sink(
-        lambda model, _m: model(plausibility_score=0.9, flags=[], reasoning="r"),
+        lambda model, _m: model(
+            rationale="r",
+            weight_alignment_score=0.8,
+            ethical_alignment_score=0.9,
+            plausibility_score=0.9,
+            domain_alignment=0.9,
+        ),
         sent,
         delay_for=lambda m: 0.05 if "ALPHA-THOUGHT" in str(m) else 0.0,
     )
     alpha, beta = await asyncio.gather(
-        dma.evaluate_thought(_queue_item("t-alpha", "ALPHA-THOUGHT about weather")),
-        dma.evaluate_thought(_queue_item("t-beta", "BETA-THOUGHT about tides")),
+        dma.evaluate(_queue_item("t-alpha", "ALPHA-THOUGHT about weather"), cg.make_context()),
+        dma.evaluate(_queue_item("t-beta", "BETA-THOUGHT about tides"), cg.make_context()),
     )
     assert "ALPHA-THOUGHT" in sent_prompts_of(alpha).user and "BETA-THOUGHT" not in sent_prompts_of(alpha).user
     assert "BETA-THOUGHT" in sent_prompts_of(beta).user and "ALPHA-THOUGHT" not in sent_prompts_of(beta).user

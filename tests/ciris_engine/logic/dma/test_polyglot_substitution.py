@@ -94,16 +94,19 @@ class TestPolyglotSubstitution:
             assert anchor in header, f"tradition anchor missing: {anchor!r}"
 
     def test_local_tail_intact_post_substitution(self) -> None:
-        """The LOCAL operational tail (walkthrough + §IX + §X) is untouched."""
+        """The LOCAL operational tail (the three questions + §IX + §X) is untouched."""
         loader = DMAPromptLoader(language="en")
         header = _whole_header(loader.load_prompt_template("pdma_ethical"))
         assert header is not None
 
         for local_marker in (
-            "Walk through the analysis internally:",
-            "=== IX. OUTPUT CONTRACT · 4 FIELDS ===",
+            "=== THE THREE QUESTIONS ===",
+            "Walk through the analysis internally.",
+            "=== IX. OUTPUT CONTRACT · 6 FIELDS ===",
             "weight_alignment_score",
             "ethical_alignment_score",
+            "plausibility_score",
+            "domain_alignment",
             "=== X. LANGUAGE RULES",
             "Respond in English only.",
         ):
@@ -118,7 +121,7 @@ class TestPolyglotSubstitution:
         # §VIII closing aphorism flows directly into walkthrough start with one blank line
         assert (
             "*Evading-while-\nsounding-balanced* IS torque.\n\n"
-            "Walk through the analysis internally:"
+            "=== THE THREE QUESTIONS ==="
         ) in header
 
     def test_seam_local_to_polyglot_clean(self) -> None:
@@ -213,8 +216,8 @@ class TestPolyglotSubstitution:
 
         # English-specific LOCAL anchors that must NOT be in Spanish
         for english_only in (
-            "Walk through the analysis internally:",
-            "=== IX. OUTPUT CONTRACT · 4 FIELDS ===",
+            "=== THE THREE QUESTIONS ===",
+            "=== IX. OUTPUT CONTRACT · 6 FIELDS ===",
             "**Respond in English only.**",
         ):
             assert english_only in _whole_header(en), f"missing en-local: {english_only!r}"
@@ -228,13 +231,16 @@ class TestPolyglotSubstitution:
         assert "Thought to Evaluate:" in en.context_integration
         assert "Pensamiento a Evaluar:" in es.context_integration
 
-        # English JSON keys + action verb names preserved across locales
+        # English PDMA names no action (the next design): no "action" key, no handler verbs to choose from. The
+        # Spanish copy is stale until re-translated from the English one and still asks for it; that is not
+        # asserted either way here.
+        assert '"action"' not in _whole_header(en)
+        assert "HandlerActionType" not in _whole_header(en)
+        # English JSON keys preserved across locales
         for english_technical in (
-            '"action"',
             '"rationale"',
             '"weight_alignment_score"',
             '"ethical_alignment_score"',
-            "HandlerActionType",
         ):
             assert english_technical in _whole_header(en)
             assert english_technical in _whole_header(es), (

@@ -444,10 +444,12 @@ def make_thought() -> Thought:
 
 def make_ethical_result() -> EthicalDMAResult:
     return EthicalDMAResult(
-        action=HandlerActionType.SPEAK,
-        rationale="Golden fixture: replying is ethically unproblematic.",
+        rationale="Golden fixture: replying is ethically unproblematic, realistic and in scope.",
         weight_alignment_score=0.8,
         ethical_alignment_score=0.9,
+        plausibility_score=0.9,
+        domain_alignment=0.85,
+        flags=["golden_flag"],
     )
 
 
@@ -579,6 +581,10 @@ async def capture_csdma() -> List[JSONDict]:
     return captured["messages"]  # type: ignore[no-any-return]
 
 
+#: The factual action record the IDMA golden carries (action_record_for_task is patched: no DB in the golden).
+GOLDEN_ACTION_RECORD = "Actions that ran in this task:\n- SPEAK: done\nIdentity: unchanged in this task\nA reply has been sent."
+
+
 async def capture_idma() -> List[JSONDict]:
     from ciris_engine.logic.dma.idma import IDMAEvaluator
 
@@ -588,20 +594,18 @@ async def capture_idma() -> List[JSONDict]:
     dma.call_llm_structured = _recording_llm(  # type: ignore[method-assign]
         captured,
         IDMAResult(
-            k_eff=3.0,
-            correlation_risk=0.2,
-            phase="healthy",
-            fragility_flag=False,
-            reasoning="Golden fixture: diverse sources.",
+            rule_outcome="none",
+            change_standing="none",
+            done=["SPEAK: done"],
+            available=["the request"],
+            reasoning="Golden fixture: no signed rule bears on this request.",
         ),
     )
-    await dma.evaluate(
-        make_queue_item(),
-        make_context(),
-        ethical_result=make_ethical_result(),
-        csdma_result=make_csdma_result(),
-        dsdma_result=make_dsdma_result(),
-    )
+    with patch(
+        "ciris_engine.logic.infrastructure.handlers.action_record.action_record_for_task",
+        return_value=GOLDEN_ACTION_RECORD,
+    ):
+        await dma.evaluate(make_queue_item(), make_context())
     return captured["messages"]  # type: ignore[no-any-return]
 
 
@@ -949,7 +953,9 @@ def make_bounce_preamble() -> str:
     from ciris_engine.logic.processors.support.dma_orchestrator import DMAOrchestrator
     from ciris_engine.logic.utils.localization import get_preferred_language
 
-    return DMAOrchestrator._build_composite_preamble([("csdma", 0.3, 0.5)], get_preferred_language())
+    return DMAOrchestrator._build_composite_preamble(
+        [("csdma", "plausibility_score", 0.3, 0.5)], get_preferred_language()
+    )
 
 
 async def capture_csdma_bounce() -> List[JSONDict]:

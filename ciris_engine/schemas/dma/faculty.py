@@ -166,9 +166,9 @@ class EnhancedDMAInputs(BaseModel):
     # All fields from original inputs (using inheritance or composition)
     original_thought: Any = Field(..., description="Original thought being processed")
     ethical_pdma_result: Any = Field(..., description="Ethical PDMA result")
-    csdma_result: Any = Field(..., description="Common sense DMA result")
-    dsdma_result: Optional[Any] = Field(None, description="Domain-specific DMA result")
-    idma_result: Optional[Any] = Field(None, description="Information Diversity Meta-Analysis result")
+    csdma_result: Optional[Any] = Field(None, description="Common sense DMA result (not called: PDMA weighs realism)")
+    dsdma_result: Optional[Any] = Field(None, description="Domain-specific DMA result (not called: PDMA weighs scope)")
+    idma_result: Optional[Any] = Field(None, description="IDMA's reading: the signed rules' outcome and the record")
 
     current_thought_depth: int = Field(0, description="Ponder depth")
     max_rounds: int = Field(5, description="Maximum rounds")

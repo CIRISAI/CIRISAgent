@@ -22,12 +22,17 @@ class DMAMetadata(BaseModel):
 
 
 class InitialDMAResults(BaseModel):
-    """Results from initial DMA runs - all 4 DMA results are required."""
+    """Results from the first pass: PDMA (the weighing) and IDMA (what there is to reason from), run concurrently.
+
+    CSDMA and DSDMA are not called (their questions are PDMA's): ``csdma`` and ``dsdma`` stay on the schema for the
+    wire and are None. ``idma`` is None only when no IDMA evaluator is configured; when one is, its failure fails
+    the step like PDMA's does.
+    """
 
     ethical_pdma: EthicalDMAResult = Field(..., description="Ethical PDMA result (required)")
-    csdma: CSDMAResult = Field(..., description="CSDMA result (required)")
-    dsdma: DSDMAResult = Field(..., description="DSDMA result (required)")
-    idma: Optional[IDMAResult] = Field(None, description="IDMA result (information diversity)")
+    csdma: Optional[CSDMAResult] = Field(None, description="CSDMA result (not called: realism is PDMA's question)")
+    dsdma: Optional[DSDMAResult] = Field(None, description="DSDMA result (not called: scope is PDMA's question)")
+    idma: Optional[IDMAResult] = Field(None, description="IDMA result (the signed rules' outcome and the record)")
 
     # User prompts passed to each DMA (for debugging/transparency)
     ethical_pdma_prompt: Optional[str] = Field(None, description="User prompt passed to Ethical PDMA")
@@ -101,9 +106,9 @@ class ActionSelectionContext(BaseModel):
     task_id: str = Field(..., description="Task ID")
     channel_id: Optional[str] = Field(None, description="Channel ID if available")
     ethical_pdma_result: EthicalDMAResult = Field(..., description="Ethical evaluation")
-    csdma_result: CSDMAResult = Field(..., description="Common sense evaluation")
-    dsdma_result: Optional[DSDMAResult] = Field(None, description="Domain specific evaluation")
-    idma_result: Optional[IDMAResult] = Field(None, description="Information diversity evaluation")
+    csdma_result: Optional[CSDMAResult] = Field(None, description="Common sense evaluation (not called)")
+    dsdma_result: Optional[DSDMAResult] = Field(None, description="Domain specific evaluation (not called)")
+    idma_result: Optional[IDMAResult] = Field(None, description="IDMA's reading of the rules and the record")
     metadata: ConfigMapping = Field(default_factory=dict, description="Additional context")
 
     model_config = ConfigDict(defer_build=True)

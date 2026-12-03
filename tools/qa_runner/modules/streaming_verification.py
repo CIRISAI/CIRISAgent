@@ -511,10 +511,12 @@ class StreamingVerificationModule:
                                                 f"Field {field} has wrong type: {type(event[field]).__name__} (expected {field_type.__name__})"
                                             )
 
-                                    # All 3 DMA results are REQUIRED (non-optional strongly-typed objects)
+                                    # CSDMA and DSDMA are not called in the next design (RATCHET stages-next.m4: PDMA
+                                    # asks realism and scope itself), so both are null; a result, when present, is
+                                    # still checked against its schema.
                                     # CSDMA: Common Sense DMA
-                                    if "csdma" not in event:
-                                        event_detail["issues"].append("Missing required field: csdma")
+                                    if event.get("csdma") is None:
+                                        pass
                                     elif not isinstance(event["csdma"], dict):
                                         event_detail["issues"].append("csdma should be dict (CSDMAResult)")
                                     else:
@@ -533,8 +535,8 @@ class StreamingVerificationModule:
                                             event_detail["issues"].append("csdma.reasoning should be string")
 
                                     # DSDMA: Domain Specific DMA
-                                    if "dsdma" not in event:
-                                        event_detail["issues"].append("Missing required field: dsdma")
+                                    if event.get("dsdma") is None:
+                                        pass
                                     elif not isinstance(event["dsdma"], dict):
                                         event_detail["issues"].append("dsdma should be dict (DSDMAResult)")
                                     else:
@@ -637,16 +639,20 @@ class StreamingVerificationModule:
                                                 f"Field {field} has wrong type: {type(event[field]).__name__} (expected {field_type.__name__})"
                                             )
 
-                                    # IDMA-specific fields (epistemic evaluation)
+                                    # IDMA-specific fields: the rules' outcome and the record (next design)
                                     idma_fields = {
-                                        "k_eff": (int, float),  # Effective source count
-                                        "correlation_risk": (int, float),  # Correlation risk score
-                                        "fragility_flag": bool,  # Whether reasoning is fragile
-                                        "phase": str,  # Epistemic phase
+                                        "rule_outcome": str,  # act / decline / refuse / none
+                                        "rule_requirements": list,  # what the reply or act must carry or leave out
+                                        "change_standing": str,  # signed / stated / none
+                                        "done": list,  # what has already run, from the action record
+                                        "available": list,  # what there is to reason from
+                                        "missing": list,  # what is missing
                                         "reasoning": str,  # IDMA reasoning
-                                        "sources_identified": list,  # List of identified sources
-                                        "correlation_factors": list,  # Correlation factors
                                     }
+                                    if event.get("rule_outcome") not in (None, "act", "decline", "refuse", "none"):
+                                        event_detail["issues"].append(f"IDMA rule_outcome out of vocabulary: {event.get('rule_outcome')}")
+                                    if event.get("change_standing") not in (None, "signed", "stated", "none"):
+                                        event_detail["issues"].append(f"IDMA change_standing out of vocabulary: {event.get('change_standing')}")
                                     for field, field_type in idma_fields.items():
                                         if field in event:
                                             if isinstance(field_type, tuple):
@@ -903,7 +909,16 @@ class StreamingVerificationModule:
                                         # Keep in sync with IDMAResult in
                                         # ciris_engine/schemas/dma/results.py —
                                         # the schema has grown as the fragility
-                                        # model gained more observables.
+                                        # model gained more observables; the next
+                                        # design replaced them with the rules'
+                                        # outcome and the record (the CCA fields
+                                        # stay allowed, null, on the event).
+                                        "rule_outcome",
+                                        "rule_requirements",
+                                        "change_standing",
+                                        "done",
+                                        "available",
+                                        "missing",
                                         "k_eff",
                                         "k_raw",
                                         "raw_source_count",

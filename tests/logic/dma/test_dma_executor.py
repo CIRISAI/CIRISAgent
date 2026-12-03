@@ -93,10 +93,11 @@ def ethical_evaluator(service_registry):
     # Mock only the evaluate method to control results
     evaluator.evaluate = AsyncMock(
         return_value=EthicalDMAResult(
-            action=HandlerActionType.SPEAK,
             rationale="Stakeholders: user, system. Test ethical reasoning Ethical alignment confirmed with high confidence (0.9). All principles satisfied.",
             weight_alignment_score=0.85,
             ethical_alignment_score=0.85,
+            plausibility_score=0.9,
+            domain_alignment=0.9,
         )
     )
     return evaluator
@@ -219,8 +220,9 @@ class TestEthicalPDMA:
                 time_service=time_service,
             )
 
-            # PDMA v3.1: assert on action + rationale + two-score split
-            assert result.action == HandlerActionType.SPEAK
+            # The next design: PDMA names no action; it carries the rationale and the three scores
+            assert not hasattr(result, "action")
+            assert 0.0 <= result.plausibility_score <= 1.0 and 0.0 <= result.domain_alignment <= 1.0
             assert "user, system" in result.rationale
             assert 0.0 <= result.weight_alignment_score <= 1.0
             assert 0.0 <= result.ethical_alignment_score <= 1.0
@@ -272,10 +274,11 @@ class TestActionSelectionPDMA:
         enhanced_inputs = EnhancedDMAInputs(
             original_thought=processing_queue_item,
             ethical_pdma_result=EthicalDMAResult(
-                action=HandlerActionType.SPEAK,
                 rationale="Stakeholders: user, system. Ethical approval Ethical alignment confirmed. All principles satisfied.",
                 weight_alignment_score=0.85,
                 ethical_alignment_score=0.85,
+                plausibility_score=0.9,
+                domain_alignment=0.9,
             ),
             csdma_result=CSDMAResult(
                 plausibility_score=0.85,
@@ -318,10 +321,11 @@ class TestActionSelectionPDMA:
         enhanced_inputs = EnhancedDMAInputs(
             original_thought=processing_queue_item,
             ethical_pdma_result=EthicalDMAResult(
-                action=HandlerActionType.SPEAK,
                 rationale="Stakeholders: user, system. Approved Basic ethical approval.",
                 weight_alignment_score=0.85,
                 ethical_alignment_score=0.85,
+                plausibility_score=0.9,
+                domain_alignment=0.9,
             ),
             csdma_result=CSDMAResult(
                 plausibility_score=0.8,
@@ -360,10 +364,11 @@ class TestDMAIntegration:
         ethical_evaluator.evaluate.side_effect = [
             Exception("Connection error: temporary failure reaching the provider (timed out)"),
             EthicalDMAResult(
-                action=HandlerActionType.SPEAK,
                 rationale="Stakeholders: user, system. Success after retry Basic ethical approval.",
                 weight_alignment_score=0.85,
                 ethical_alignment_score=0.85,
+                plausibility_score=0.9,
+                domain_alignment=0.9,
             ),
         ]
 
@@ -377,8 +382,8 @@ class TestDMAIntegration:
                 time_service=time_service,
             )
 
-            # PDMA v3.0 reshape
-            assert result.action == HandlerActionType.SPEAK
+            # PDMA names no action (next design)
+            assert not hasattr(result, "action")
             assert "user, system" in result.rationale
             assert ethical_evaluator.evaluate.call_count == 2
 

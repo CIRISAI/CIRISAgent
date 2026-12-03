@@ -457,8 +457,10 @@ class TestIntegrationRefactoredFunctions:
         result.rationale = "User needs information"
 
         dma_results = Mock()
-        dma_results.csdma = "common_sense_ok"
-        dma_results.dsdma = "domain_ok"
+        dma_results.ethical_pdma = "weighing_ok"
+        dma_results.idma = "reading_ok"
+        dma_results.csdma = None  # not called in the first pass
+        dma_results.dsdma = None
 
         args = ("context", dma_results)
 
@@ -467,8 +469,9 @@ class TestIntegrationRefactoredFunctions:
         assert step_data.thought_id == "thought_123"
         assert step_data.selected_action == "SPEAK"
         assert step_data.action_rationale == "User needs information"
-        assert "csdma: common_sense_ok" in step_data.dma_results
-        assert "dsdma: domain_ok" in step_data.dma_results
+        assert "ethical_pdma: weighing_ok" in step_data.dma_results
+        assert "idma: reading_ok" in step_data.dma_results
+        assert "csdma" not in step_data.dma_results and "dsdma" not in step_data.dma_results
 
     def test_create_comprehensive_conscience_result_integration_passed(self):
         """Test _create_comprehensive_conscience_result when conscience passes."""

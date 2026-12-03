@@ -1,15 +1,15 @@
 """
 Tests for DMA Orchestrator.
 
-This module tests the DMAOrchestrator which coordinates all three required DMAs:
-- Ethical PDMA
-- CSDMA (Common Sense DMA)
-- DSDMA (Domain-Specific DMA)
+This module tests the DMAOrchestrator. The first pass (the next design, RATCHET stages-next.m4) runs:
+- Ethical PDMA (the weighing: ethics, realism, scope), always
+- IDMA (the rules' outcome and the record), concurrently, REQUIRED when configured
+CSDMA and DSDMA are constructed but not called.
 
 And the ActionSelectionPDMA that runs after them.
 
 Test coverage includes:
-- Parallel execution of all three DMAs
+- Concurrent execution of PDMA and IDMA
 - Error handling and retry logic
 - Circuit breaker protection
 - Action selection with enhanced DMA inputs
@@ -22,7 +22,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from ciris_engine.logic.processors.support.dma_orchestrator import DMAOrchestrator
-from ciris_engine.schemas.dma.results import ActionSelectionDMAResult, CSDMAResult, DSDMAResult, EthicalDMAResult
+from ciris_engine.schemas.dma.results import ActionSelectionDMAResult, CSDMAResult, DSDMAResult, EthicalDMAResult, IDMAResult
 from ciris_engine.schemas.processors.core import DMAResults
 from ciris_engine.schemas.processors.dma import InitialDMAResults
 from ciris_engine.schemas.runtime.enums import HandlerActionType
@@ -74,6 +74,31 @@ class TestDMAOrchestrator:
 
     # run_initial_dmas Tests
 
+    @staticmethod
+    def _by_name(**results):
+        """A run_dma_with_retries side effect answering by the run_* function's name (run_pdma, run_idma, ...)."""
+
+        async def side_effect(func, *args, **kwargs):
+            outcome = results[func.__name__]
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
+
+        return side_effect
+
+    @staticmethod
+    def _with_idma(orchestrator):
+        """Configure an IDMA evaluator (and its breaker) as the constructor does when one is passed."""
+        from ciris_engine.logic.registries.circuit_breaker import CircuitBreaker
+
+        orchestrator.idma_evaluator = MagicMock()
+        orchestrator._circuit_breakers["idma"] = CircuitBreaker("idma")
+        return orchestrator.idma_evaluator
+
+    @staticmethod
+    def _idma_result():
+        return IDMAResult(rule_outcome="none", change_standing="none", available=["the request"], reasoning="r")
+
     @pytest.mark.asyncio
     async def test_run_initial_dmas_success(
         self,
@@ -81,43 +106,80 @@ class TestDMAOrchestrator:
         sample_thought_item,
         sample_processing_context,
         sample_ethical_result,
-        sample_csdma_result,
-        sample_dsdma_result,
     ):
-        """Test successful execution of all three DMAs in parallel."""
-
-        # Mock the DMA execution functions
+        """Without IDMA configured: PDMA alone runs; CSDMA and DSDMA are not called and are None."""
         with patch("ciris_engine.logic.processors.support.dma_orchestrator.run_dma_with_retries") as mock_run:
-            # Configure side effects for each DMA type
-            call_count = 0
+            mock_run.side_effect = self._by_name(run_pdma=sample_ethical_result)
 
-            async def side_effect(*args, **kwargs):
-                nonlocal call_count
-                call_count += 1
-                if call_count == 1:  # ethical_pdma
-                    return sample_ethical_result
-                elif call_count == 2:  # csdma
-                    return sample_csdma_result
-                elif call_count == 3:  # dsdma
-                    return sample_dsdma_result
+            result = await dma_orchestrator.run_initial_dmas(sample_thought_item, sample_processing_context)
 
-            mock_run.side_effect = side_effect
-
-            # Execute
-            result = await dma_orchestrator.run_initial_dmas(
-                sample_thought_item,
-                sample_processing_context,
-            )
-
-            # Verify
             assert isinstance(result, InitialDMAResults)
             assert result.ethical_pdma == sample_ethical_result
-            assert result.csdma == sample_csdma_result
-            assert result.dsdma == sample_dsdma_result
-            assert mock_run.call_count == 3
+            assert result.csdma is None
+            assert result.dsdma is None
+            assert result.idma is None
+            assert [c.args[0].__name__ for c in mock_run.call_args_list] == ["run_pdma"]
 
     @pytest.mark.asyncio
-    async def test_run_initial_dmas_missing_dsdma(
+    async def test_run_initial_dmas_runs_idma_beside_pdma(
+        self,
+        dma_orchestrator,
+        sample_thought_item,
+        sample_processing_context,
+        sample_ethical_result,
+    ):
+        """With IDMA configured: PDMA and IDMA run in the first pass, and IDMA is handed no PDMA result."""
+        self._with_idma(dma_orchestrator)
+        idma = self._idma_result()
+        with patch("ciris_engine.logic.processors.support.dma_orchestrator.run_dma_with_retries") as mock_run:
+            mock_run.side_effect = self._by_name(run_pdma=sample_ethical_result, run_idma=idma)
+
+            result = await dma_orchestrator.run_initial_dmas(sample_thought_item, sample_processing_context)
+
+        assert result.ethical_pdma == sample_ethical_result
+        assert result.idma == idma
+        assert result.csdma is None and result.dsdma is None
+        assert sorted(c.args[0].__name__ for c in mock_run.call_args_list) == ["run_idma", "run_pdma"]
+        (idma_call,) = [c for c in mock_run.call_args_list if c.args[0].__name__ == "run_idma"]
+        assert idma_call.args[1:] == (dma_orchestrator.idma_evaluator, sample_thought_item, sample_processing_context)
+        assert sample_ethical_result not in idma_call.args and sample_ethical_result not in idma_call.kwargs.values()
+
+    @pytest.mark.asyncio
+    async def test_run_initial_dmas_idma_is_required_when_configured(
+        self,
+        dma_orchestrator,
+        sample_thought_item,
+        sample_processing_context,
+        sample_ethical_result,
+    ):
+        """A configured IDMA that fails fails the step, as PDMA does: no fallback reading."""
+        self._with_idma(dma_orchestrator)
+        with patch("ciris_engine.logic.processors.support.dma_orchestrator.run_dma_with_retries") as mock_run:
+            mock_run.side_effect = self._by_name(run_pdma=sample_ethical_result, run_idma=Exception("IDMA down"))
+
+            with pytest.raises(Exception, match="DMA\\(s\\) failed.*IDMA down"):
+                await dma_orchestrator.run_initial_dmas(sample_thought_item, sample_processing_context)
+
+    @pytest.mark.asyncio
+    async def test_run_initial_dmas_idma_open_breaker_fails_the_step(
+        self,
+        dma_orchestrator,
+        sample_thought_item,
+        sample_processing_context,
+        sample_ethical_result,
+    ):
+        self._with_idma(dma_orchestrator)
+        breaker = MagicMock()
+        breaker.is_available.return_value = False
+        dma_orchestrator._circuit_breakers["idma"] = breaker
+        with patch("ciris_engine.logic.processors.support.dma_orchestrator.run_dma_with_retries") as mock_run:
+            mock_run.side_effect = self._by_name(run_pdma=sample_ethical_result)
+
+            with pytest.raises(Exception, match="DMA\\(s\\) failed.*IDMA circuit breaker open"):
+                await dma_orchestrator.run_initial_dmas(sample_thought_item, sample_processing_context)
+
+    @pytest.mark.asyncio
+    async def test_run_initial_dmas_without_dsdma_configured(
         self,
         mock_ethical_pdma,
         mock_csdma,
@@ -126,8 +188,10 @@ class TestDMAOrchestrator:
         mock_app_config,
         sample_thought_item,
         sample_processing_context,
+        sample_ethical_result,
+        budget_env,
     ):
-        """Test that run_initial_dmas fails fast if DSDMA is not configured."""
+        """DSDMA is not called in the first pass, so an orchestrator without one runs (it used to fail fast)."""
         orchestrator = DMAOrchestrator(
             ethical_pdma_evaluator=mock_ethical_pdma,
             csdma_evaluator=mock_csdma,
@@ -136,12 +200,11 @@ class TestDMAOrchestrator:
             time_service=mock_time_service,
             app_config=mock_app_config,
         )
-
-        with pytest.raises(RuntimeError, match="DSDMA is not configured"):
-            await orchestrator.run_initial_dmas(
-                sample_thought_item,
-                sample_processing_context,
-            )
+        with patch("ciris_engine.logic.processors.support.dma_orchestrator.run_dma_with_retries") as mock_run:
+            mock_run.side_effect = self._by_name(run_pdma=sample_ethical_result)
+            result = await orchestrator.run_initial_dmas(sample_thought_item, sample_processing_context)
+        assert result.ethical_pdma == sample_ethical_result
+        assert result.dsdma is None
 
     @pytest.mark.asyncio
     async def test_run_initial_dmas_ethical_pdma_failure(
@@ -149,25 +212,11 @@ class TestDMAOrchestrator:
         dma_orchestrator,
         sample_thought_item,
         sample_processing_context,
-        sample_ethical_result,
-        sample_csdma_result,
-        sample_dsdma_result,
     ):
         """Test handling of Ethical PDMA failure."""
+        self._with_idma(dma_orchestrator)
         with patch("ciris_engine.logic.processors.support.dma_orchestrator.run_dma_with_retries") as mock_run:
-            # Inspect function name to determine which DMA is being called
-            async def side_effect(func, *args, **kwargs):
-                func_name = func.__name__
-                if func_name == "run_pdma":  # Ethical PDMA
-                    raise Exception("Ethical PDMA failed")
-                elif func_name == "run_csdma":
-                    return sample_csdma_result
-                elif func_name == "run_dsdma":
-                    return sample_dsdma_result
-                else:
-                    return sample_ethical_result  # Fallback
-
-            mock_run.side_effect = side_effect
+            mock_run.side_effect = self._by_name(run_pdma=Exception("Ethical PDMA failed"), run_idma=self._idma_result())
 
             with pytest.raises(Exception, match="DMA\\(s\\) failed"):
                 await dma_orchestrator.run_initial_dmas(
@@ -182,7 +231,8 @@ class TestDMAOrchestrator:
         sample_thought_item,
         sample_processing_context,
     ):
-        """Test handling when all three DMAs fail."""
+        """Test handling when every first-pass DMA fails."""
+        self._with_idma(dma_orchestrator)
         with patch("ciris_engine.logic.processors.support.dma_orchestrator.run_dma_with_retries") as mock_run:
             # All calls raise exceptions
             mock_run.side_effect = Exception("DMA failure")
@@ -202,24 +252,12 @@ class TestDMAOrchestrator:
         sample_thought_item,
         sample_processing_context,
         sample_ethical_result,
-        sample_csdma_result,
-        sample_dsdma_result,
     ):
-        """Test run_dmas with circuit breaker protection - all DMAs succeed."""
+        """Test run_dmas with circuit breaker protection: PDMA and IDMA succeed; CSDMA/DSDMA are not called."""
+        self._with_idma(dma_orchestrator)
+        idma = self._idma_result()
         with patch("ciris_engine.logic.processors.support.dma_orchestrator.run_dma_with_retries") as mock_run:
-            call_count = 0
-
-            async def side_effect(*args, **kwargs):
-                nonlocal call_count
-                call_count += 1
-                if call_count == 1:
-                    return sample_ethical_result
-                elif call_count == 2:
-                    return sample_csdma_result
-                elif call_count == 3:
-                    return sample_dsdma_result
-
-            mock_run.side_effect = side_effect
+            mock_run.side_effect = self._by_name(run_pdma=sample_ethical_result, run_idma=idma)
 
             result = await dma_orchestrator.run_dmas(
                 sample_thought_item,
@@ -228,8 +266,9 @@ class TestDMAOrchestrator:
 
             assert isinstance(result, DMAResults)
             assert result.ethical_pdma == sample_ethical_result
-            assert result.csdma == sample_csdma_result
-            assert result.dsdma == sample_dsdma_result
+            assert result.idma == idma
+            assert result.csdma is None
+            assert result.dsdma is None
             assert len(result.errors) == 0
 
     @pytest.mark.asyncio
@@ -459,15 +498,16 @@ class TestDMAOrchestrator:
 
     @pytest.mark.asyncio
     async def test_thought_deadline_is_passed_to_every_dma(self, dma_orchestrator, sample_thought_item):
-        """The queue item's deadline reaches run_dma_with_retries for PDMA/CSDMA/DSDMA."""
+        """The queue item's deadline reaches run_dma_with_retries for every first-pass DMA (PDMA, IDMA)."""
         from ciris_engine.logic.config.llm_budget import Deadline
 
         deadline = Deadline(100.0)
         sample_thought_item.start_deadline(deadline)
+        self._with_idma(dma_orchestrator)
         with patch("ciris_engine.logic.processors.support.dma_orchestrator.run_dma_with_retries") as mock_run:
             mock_run.return_value = MagicMock()
             await dma_orchestrator.run_dmas(sample_thought_item)
-        assert mock_run.call_count == 3
+        assert mock_run.call_count == 2
         assert all(c.kwargs["deadline"] is deadline for c in mock_run.call_args_list)
 
     def test_bounce_item_shares_the_thought_deadline(self, sample_thought_item):

@@ -1107,10 +1107,11 @@ class DMAResultsEvent(BaseModel):
     task_id: Optional[str] = Field(None, description=DESC_PARENT_TASK)
     timestamp: str = Field(..., description=DESC_TIMESTAMP)
 
-    # 3 DMA results - strongly typed (IDMA is streamed separately as IDMA_RESULT event)
-    csdma: CSDMAResult = Field(..., description="Common Sense DMA result")
-    dsdma: DSDMAResult = Field(..., description="Domain Specific DMA result")
-    pdma: EthicalDMAResult = Field(..., description="Ethical Perspective DMA result (PDMA)")
+    # DMA results - strongly typed (IDMA is streamed separately as IDMA_RESULT event). CSDMA and DSDMA are not
+    # called (PDMA weighs realism and scope), so they are None; the fields stay so older readers still validate.
+    csdma: Optional[CSDMAResult] = Field(None, description="Common Sense DMA result (not called: None)")
+    dsdma: Optional[DSDMAResult] = Field(None, description="Domain Specific DMA result (not called: None)")
+    pdma: EthicalDMAResult = Field(..., description="Ethical Perspective DMA result (PDMA): the weighing, no action")
     # Note: IDMA moved to separate IDMAResultEvent (v1.9.3) for independent streaming
 
     # User prompts passed to each DMA (for debugging/transparency)
@@ -1126,10 +1127,12 @@ class DMAResultsEvent(BaseModel):
 
 
 class IDMAResultEvent(BaseModel):
-    """Event 3: Intuition DMA fragility check (always emitted after DMA_RESULTS).
+    """Event 3: IDMA's reading (emitted after DMA_RESULTS; IDMA runs in the first pass beside PDMA).
 
-    IDMA evaluates epistemic diversity using CCA (Coherent Collective Action) principles.
-    Emitted separately from DMA_RESULTS to allow fine-grained tracing of identity/fragility checks.
+    IDMA reads what the signed rules in force give this sender for this request, what the reply or act must carry,
+    whether a requested change is signed or only stated, what has run in this task and what is missing. The CCA
+    fields of earlier releases (k_eff, correlation_risk, phase, fragility_flag and their aliases) are Optional and
+    None from this release: IDMA no longer produces them, and the fields stay so older readers still validate.
     """
 
     model_config = ConfigDict(defer_build=True)
@@ -1139,18 +1142,32 @@ class IDMAResultEvent(BaseModel):
     task_id: Optional[str] = Field(None, description=DESC_PARENT_TASK)
     timestamp: str = Field(..., description=DESC_TIMESTAMP)
 
-    # IDMA results - CCA epistemic diversity check
-    k_eff: float = Field(..., description="Effective independent source count (need >= 2 for healthy reasoning)")
+    # IDMA's reading (the next design)
+    rule_outcome: Optional[str] = Field(
+        None, description="What the signed rules give this sender for this request: act, decline, refuse or none"
+    )
+    rule_requirements: List[str] = Field(
+        default_factory=list, description="What the reply or the act must carry or leave out under the signed rules"
+    )
+    change_standing: Optional[str] = Field(
+        None, description="Whether a change the request asks for is signed, only stated, or none asked for"
+    )
+    done: List[str] = Field(default_factory=list, description="What has already run in this task (from the record)")
+    available: List[str] = Field(default_factory=list, description="What there is to reason from")
+    missing: List[str] = Field(default_factory=list, description="What is missing that the request would need")
+
+    # Legacy CCA fields (no longer produced; None)
+    k_eff: Optional[float] = Field(None, description="Legacy: effective independent source count (no longer produced)")
     effective_source_count: Optional[float] = Field(None, description="Plain-language alias for k_eff")
     k_raw: Optional[int] = Field(None, description="Nominal raw source count k before correlation adjustment")
     raw_source_count: Optional[int] = Field(None, description="Plain-language alias for k_raw")
-    correlation_risk: float = Field(..., description="Estimated correlation between sources (0-1)")
+    correlation_risk: Optional[float] = Field(None, description="Legacy: correlation between sources (no longer produced)")
     source_overlap: Optional[float] = Field(None, description="Plain-language alias for correlation_risk")
     rho_mean: Optional[float] = Field(None, description="Average pairwise correlation ρ used to derive k_eff")
-    phase: str = Field(..., description="Epistemic phase: 'chaos', 'healthy', or 'rigidity'")
+    phase: Optional[str] = Field(None, description="Legacy epistemic phase: chaos / healthy / rigidity (no longer produced)")
     reasoning_state: Optional[str] = Field(None, description="Plain-language alias for phase")
     phase_confidence: Optional[float] = Field(None, description="Confidence that the phase classification is correct")
-    fragility_flag: bool = Field(..., description="True if reasoning may be brittle")
+    fragility_flag: Optional[bool] = Field(None, description="Legacy: reasoning may be brittle (no longer produced)")
     reasoning_is_fragile: Optional[bool] = Field(None, description="Plain-language alias for fragility_flag")
     collapse_margin: Optional[float] = Field(
         None, description="Positive distance from the fragility boundary; <= 0 indicates collapse-adjacent state"
@@ -1217,7 +1234,7 @@ class IDMAResultEvent(BaseModel):
     time_to_truth: Optional[float] = Field(None, description="Optional Ttruth estimate")
     time_to_entropy: Optional[float] = Field(None, description="Optional Tentropy estimate")
     time_to_capture: Optional[float] = Field(None, description="Optional Tcapture estimate")
-    reasoning: str = Field(..., description="Analysis of information diversity and epistemic health")
+    reasoning: str = Field(..., description="IDMA's account of its reading: which rule, which record lines, why")
 
     # User prompt passed to IDMA (for debugging/transparency)
     idma_prompt: Optional[str] = Field(None, description="User prompt passed to IDMA")

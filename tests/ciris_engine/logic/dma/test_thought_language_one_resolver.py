@@ -161,15 +161,9 @@ async def _idma(task: Task, item: ProcessingQueueItem) -> List[JSONDict]:
     captured: Dict[str, Any] = {}
     dma.fetch_original_task = AsyncMock(return_value=task)
     dma.call_llm_structured = _recording_llm(
-        captured, IDMAResult(k_eff=3.0, correlation_risk=0.2, phase="healthy", fragility_flag=False, reasoning="ok")
+        captured, IDMAResult(rule_outcome="none", change_standing="none", reasoning="ok")
     )
-    await dma.evaluate(
-        item,
-        _processing_context(task),
-        ethical_result=make_ethical_result(),
-        csdma_result=make_csdma_result(),
-        dsdma_result=make_dsdma_result(),
-    )
+    await dma.evaluate(item, _processing_context(task))  # IDMA is shown no other evaluator's output
     return captured["messages"]  # type: ignore[no-any-return]
 
 

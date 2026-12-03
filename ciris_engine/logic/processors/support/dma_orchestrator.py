@@ -12,9 +12,7 @@ from ciris_engine.logic.dma.msaspdma import MSASPDMAEvaluator
 from ciris_engine.logic.dma.rsaspdma import RSASPDMAEvaluator
 from ciris_engine.logic.dma.dma_executor import (
     run_action_selection_pdma,
-    run_csdma,
     run_dma_with_retries,
-    run_dsdma,
     run_idma,
     run_pdma,
 )
@@ -26,7 +24,6 @@ from ciris_engine.logic.processors.support.processing_queue import ProcessingQue
 from ciris_engine.logic.registries.circuit_breaker import CircuitBreaker
 from ciris_engine.logic.utils.channel_utils import extract_channel_id
 from ciris_engine.schemas.dma.bounce import (
-    BOUNCE_FIELD,
     BOUNCE_PARALLELISM,
     BOUNCE_PRIORITY,
     BOUNCE_THRESHOLD,
@@ -34,15 +31,10 @@ from ciris_engine.schemas.dma.bounce import (
     DMABounceAttempt,
     DMABounceRecord,
     DMAName,
+    bounce_reading,
 )
 from ciris_engine.schemas.dma.faculty import EnhancedDMAInputs
-from ciris_engine.schemas.dma.results import (
-    ActionSelectionDMAResult,
-    CSDMAResult,
-    DSDMAResult,
-    EthicalDMAResult,
-    IDMAResult,
-)
+from ciris_engine.schemas.dma.results import ActionSelectionDMAResult, EthicalDMAResult, IDMAResult
 from ciris_engine.schemas.processors.core import DMAResults
 from ciris_engine.schemas.processors.dma import DMAError, DMAErrors, DMAMetadata, InitialDMAResults
 from ciris_engine.schemas.runtime.models import Thought
@@ -119,25 +111,24 @@ class DMAOrchestrator:
         self,
         thought_item: ProcessingQueueItem,
         processing_context: Optional[Any],
-        dma_results: Dict[str, Any],
-    ) -> tuple[Optional[IDMAResult], Optional[str]]:
-        """Run IDMA evaluation with circuit breaker protection. Returns (result, prompt)."""
-        # If IDMA not configured, return None (optional DMA)
+    ) -> Optional[IDMAResult]:
+        """Run IDMA with circuit breaker protection; None only when no IDMA evaluator is configured.
+
+        IDMA runs in the first pass beside PDMA and is shown no other evaluator's output. When configured it is
+        REQUIRED: an open breaker or a failed call raises, and the caller fails the DMA step as it does for PDMA
+        (the thought ponders or defers through the normal path).
+        """
         if not self.idma_evaluator:
-            return None, None
+            return None
 
         cb = self._circuit_breakers.get("idma")
-        if not cb:
-            return None, None
-
-        # Circuit breaker tripped = IDMA has failed too many times, treat as error
-        if not cb.is_available():
+        if cb is not None and not cb.is_available():
             from ciris_engine.logic.registries.circuit_breaker import CircuitBreakerError
 
             raise CircuitBreakerError("IDMA circuit breaker open - too many recent failures")
 
         try:
-            idma_result = await run_dma_with_retries(
+            idma_result: IDMAResult = await run_dma_with_retries(
                 run_idma,
                 self.idma_evaluator,
                 thought_item,
@@ -146,27 +137,15 @@ class DMAOrchestrator:
                 timeout_seconds=self.timeout_seconds,
                 deadline=_deadline_of(thought_item),
                 time_service=self.time_service,
-                ethical_result=dma_results["ethical_pdma"],
-                csdma_result=dma_results["csdma"],
-                dsdma_result=dma_results["dsdma"],
             )
-            idma_sent = sent_prompts_of(idma_result)
-            idma_prompt = idma_sent.user if idma_sent else None
-            cb.record_success()
-
-            if idma_result and idma_result.fragility_flag:
-                logger.warning(
-                    f"IDMA fragility detected for thought {thought_item.thought_id}: "
-                    f"k_eff={idma_result.k_eff:.2f}, phase={idma_result.phase}"
-                )
-            return idma_result, idma_prompt
-
         except Exception as e:
             logger.error(f"IDMA evaluation failed: {e}")
-            cb.record_failure()
-            # NO BYPASS - re-raise to trigger proper deferral/ponder behavior
-            # If IDMA runs and fails, the thought should defer, not continue without epistemic grounding
+            if cb is not None:
+                cb.record_failure()
             raise
+        if cb is not None:
+            cb.record_success()
+        return idma_result
 
     def _create_dma_task(
         self,
@@ -195,24 +174,23 @@ class DMAOrchestrator:
         processing_context: Optional[Any] = None,  # ProcessingThoughtContext, but using Any to avoid circular import
         dsdma_context: Optional[DMAMetadata] = None,
     ) -> InitialDMAResults:
-        """
-        Run EthicalPDMA, CSDMA, and DSDMA in parallel (async). All 3 DMA results are required.
+        """The first pass: PDMA (the weighing) and IDMA (the rules' outcome and the record), concurrently.
+
+        Both are required (IDMA when configured): a failure of either fails the step. CSDMA and DSDMA are not
+        called; their questions (realism, scope) are PDMA's. ``dsdma_context`` is accepted for the caller's
+        signature and unused. After both return, PDMA bounces if any of its three scores is below threshold.
         """
         logger.debug(f"[DEBUG TIMING] run_initial_dmas START for thought {thought_item.thought_id}")
 
-        if not self.dsdma:
-            raise RuntimeError("DSDMA is not configured - all 3 DMA results (ethical_pdma, csdma, dsdma) are required")
-
         errors = DMAErrors()
-        tasks = {
+        tasks: Dict[str, "asyncio.Task[Any]"] = {
             "ethical_pdma": self._create_dma_task(
                 run_pdma, self.ethical_pdma_evaluator, thought_item, processing_context
             ),
-            "csdma": self._create_dma_task(run_csdma, self.csdma_evaluator, thought_item, processing_context),
-            "dsdma": self._create_dma_task(run_dsdma, self.dsdma, thought_item, dsdma_context or DMAMetadata()),
         }
+        if self.idma_evaluator is not None:
+            tasks["idma"] = asyncio.create_task(self._run_idma_evaluation(thought_item, processing_context))
 
-        # Collect results - must get ALL 3
         dma_results: Dict[str, Any] = {}
         for name, task in tasks.items():
             try:
@@ -226,12 +204,9 @@ class DMAOrchestrator:
             raise Exception(f"DMA(s) failed: {errors.get_error_summary()}")
 
         # ─── DMA bounce gate ──────────────────────────────────────────────
-        # If any of the bounceable DMAs (CSDMA, DSDMA in v0.1; PDMA pending)
-        # scored below threshold, run a one-shot composite bounce: re-run
-        # each failing DMA `BOUNCE_PARALLELISM` times in parallel with a
-        # priority-ordered preamble that mentions every low score, then
-        # replace the original result with the highest-scoring alternative
-        # if it clears threshold. See FSD/DMA_BOUNCE.md.
+        # If PDMA scored any of its three questions below threshold, re-run it
+        # `BOUNCE_PARALLELISM` times in parallel with a preamble naming the low
+        # score, then forward the highest-scoring alternative. See FSD/DMA_BOUNCE.md.
         bounce_summary = await self._maybe_bounce_dmas(
             thought_item=thought_item,
             processing_context=processing_context,
@@ -239,41 +214,24 @@ class DMAOrchestrator:
             dma_results=dma_results,
         )
 
-        # Run IDMA sequentially after initial 3 DMAs (needs their results as input)
-        # IDMA is INFORMATIONAL, not a gate - failures don't block the thought
-        # A nascent agent will have low k_eff, that's expected, not an error
-        idma_result: Optional[IDMAResult] = None
-        idma_prompt: Optional[str] = None
-        try:
-            idma_result, idma_prompt = await self._run_idma_evaluation(thought_item, processing_context, dma_results)
-        except Exception as e:
-            # Log but don't fail - IDMA is informational
-            logger.warning(f"IDMA evaluation unavailable (non-blocking): {e}")
-            # idma_result stays None - thought continues without epistemic metadata
-
+        idma_result: Optional[IDMAResult] = dma_results.get("idma")
         # Each prompt comes from the result object its own call returned, never
         # from the evaluator, which every concurrent thought shares: reading it
         # there put another task's prompts on this thought's trace (RATCHET run
         # 39853438022). See schemas/dma/sent_prompts.py.
         pdma_sent = sent_prompts_of(dma_results["ethical_pdma"])
-        csdma_sent = sent_prompts_of(dma_results["csdma"])
-        dsdma_sent = sent_prompts_of(dma_results["dsdma"])
         idma_sent = sent_prompts_of(idma_result)
         return InitialDMAResults(
             ethical_pdma=dma_results["ethical_pdma"],
-            csdma=dma_results["csdma"],
-            dsdma=dma_results["dsdma"],
+            csdma=None,
+            dsdma=None,
             idma=idma_result,
             bounce_summary=bounce_summary,
             # User prompts (for backwards compatibility)
             ethical_pdma_prompt=pdma_sent.user if pdma_sent else None,
-            csdma_prompt=csdma_sent.user if csdma_sent else None,
-            dsdma_prompt=dsdma_sent.user if dsdma_sent else None,
-            idma_prompt=idma_prompt,
+            idma_prompt=idma_sent.user if idma_sent else None,
             # System prompts (for debugging format instructions)
             ethical_pdma_system_prompt=pdma_sent.system if pdma_sent else None,
-            csdma_system_prompt=csdma_sent.system if csdma_sent else None,
-            dsdma_system_prompt=dsdma_sent.system if dsdma_sent else None,
             idma_system_prompt=idma_sent.system if idma_sent else None,
         )
 
@@ -281,20 +239,21 @@ class DMAOrchestrator:
 
     @staticmethod
     def _bounceable_score(name: str, result: Any) -> Optional[float]:
-        """Read the bounce field for the named DMA off its result, or None
-        if the field is absent (e.g. PDMA in v0.1, where alignment_score
-        has not yet been added to EthicalDMAResult)."""
-        field = BOUNCE_FIELD.get(name)
-        if not field or result is None:
-            return None
-        value = getattr(result, field, None)
-        if value is None or not isinstance(value, (int, float)):
-            return None
-        return float(value)
+        """The named DMA's bounce score on its result: the lowest of its bounce fields (BOUNCE_FIELDS), or None
+        when the result carries none of them. PDMA's is min(ethical_alignment_score, plausibility_score,
+        domain_alignment)."""
+        reading = bounce_reading(name, result)
+        return reading[1] if reading is not None else None
+
+    @staticmethod
+    def _bounce_field(name: str, result: Any) -> str:
+        """The field that sets ``name``'s bounce score on ``result`` (the question that is lowest)."""
+        reading = bounce_reading(name, result)
+        return reading[0] if reading is not None else ""
 
     @staticmethod
     def _build_composite_preamble(
-        triggers: list[tuple[str, float, float]],
+        triggers: list[tuple[str, str, float, float]],
         lang: str = "en",
     ) -> str:
         """Build the localized bounce preamble that prepends to the thought
@@ -307,8 +266,8 @@ class DMAOrchestrator:
         model needs to read literally.
 
         Args:
-            triggers: list of (dma_name, original_score, threshold) tuples,
-                already sorted by priority.
+            triggers: list of (dma_name, field, original_score, threshold) tuples,
+                already sorted by priority; ``field`` is the lowest-scoring question.
             lang: ISO 639-1 language code resolved from the agent's working
                 language (see `get_user_language_from_context`).
         """
@@ -319,13 +278,13 @@ class DMAOrchestrator:
         original_marker = get_string(lang, "prompts.dma.bounce_original_marker")
 
         lines = [header]
-        for name, score, threshold in triggers:
+        for name, field, score, threshold in triggers:
             lines.append(
                 get_string(
                     lang,
                     "prompts.dma.bounce_trigger_line",
                     dma_name=name.upper(),
-                    field=BOUNCE_FIELD[name],
+                    field=field,
                     score=f"{score:.2f}",
                     threshold=f"{threshold:.2f}",
                 )
@@ -366,24 +325,13 @@ class DMAOrchestrator:
         """
         threshold = BOUNCE_THRESHOLD[name]
 
-        # CSDMA and DSDMA have different evaluator and context shapes; their
-        # run_func signatures differ accordingly. Locally, this loop only cares
-        # that each is a triple of (callable, evaluator-with-evaluate-method,
-        # context-passable-to-the-callable). Annotate as Any so the two
-        # branches' divergent concrete types don't fail to unify.
-        run_func: Any
-        evaluator: Any
-        ctx: Any
-        if name == "csdma":
-            run_func, evaluator, ctx = run_csdma, self.csdma_evaluator, processing_context
-        elif name == "dsdma":
-            run_func, evaluator, ctx = run_dsdma, self.dsdma, dsdma_context or DMAMetadata()
-        elif name == "ethical_pdma":
-            # PDMA bounce is gated until EthicalDMAResult.alignment_score lands.
-            # Defensive return: no-op, no attempts.
+        # Only PDMA bounces: CSDMA and DSDMA are not called (their questions are
+        # PDMA's realism and scope), and IDMA weighs nothing.
+        if name != "ethical_pdma":
             return original_result, []
-        else:
-            return original_result, []
+        run_func: Any = run_pdma
+        evaluator: Any = self.ethical_pdma_evaluator
+        ctx: Any = processing_context
 
         tasks = [
             self._create_dma_task(run_func, evaluator, bounce_thought_item, ctx)
@@ -402,11 +350,13 @@ class DMAOrchestrator:
             if score is None:
                 logger.warning(f"[BOUNCE] {name} attempt {idx} returned no score: {outcome!r}")
                 continue
+            # PDMA's text field is `rationale`; the others' is `reasoning`.
+            text = getattr(outcome, "reasoning", None) or getattr(outcome, "rationale", None)
             attempts.append(
                 DMABounceAttempt(
                     attempt_index=idx,
                     score=score,
-                    reasoning=(getattr(outcome, "reasoning", "") or "")[:500],
+                    reasoning=(text if isinstance(text, str) else "")[:500],
                 )
             )
             if score > best_score:
@@ -446,17 +396,18 @@ class DMAOrchestrator:
         `dma_results` in place to swap in any alternative that cleared
         threshold. Returns a BounceSummary or None when no DMA triggered."""
 
-        # Identify triggered DMAs in priority order. PDMA is included for
-        # forward compat but will yield no score (returns None) until the
-        # EthicalDMAResult.alignment_score field lands.
-        triggers: list[tuple[str, float, float]] = []
+        # Identify triggered DMAs in priority order (PDMA only: CSDMA and DSDMA
+        # are not called). The score is the lowest of the DMA's bounce fields;
+        # `field` names which question it was.
+        triggers: list[tuple[str, str, float, float]] = []
         for name in BOUNCE_PRIORITY:
-            score = self._bounceable_score(name, dma_results.get(name))
-            if score is None:
+            reading = bounce_reading(name, dma_results.get(name))
+            if reading is None:
                 continue
+            field, score = reading
             threshold = BOUNCE_THRESHOLD[name]
             if score < threshold:
-                triggers.append((name, score, threshold))
+                triggers.append((name, field, score, threshold))
 
         if not triggers:
             return None
@@ -470,11 +421,11 @@ class DMAOrchestrator:
         bounce_item = self._make_bounce_thought_item(thought_item, preamble)
         logger.info(
             f"[BOUNCE] Triggered for thought {thought_item.thought_id}: "
-            + ", ".join(f"{n}={s:.2f}" for n, s, _ in triggers)
+            + ", ".join(f"{n}.{f}={s:.2f}" for n, f, s, _ in triggers)
         )
 
         records: list[DMABounceRecord] = []
-        for name, original_score, threshold in triggers:
+        for name, field, original_score, threshold in triggers:
             original_result = dma_results[name]
             best_result, attempts = await self._bounce_one_dma(
                 name=name,
@@ -506,7 +457,7 @@ class DMAOrchestrator:
             records.append(
                 DMABounceRecord(
                     dma=name,
-                    field=BOUNCE_FIELD[name],
+                    field=field,
                     threshold=threshold,
                     original_score=original_score,
                     attempts=attempts,
@@ -549,14 +500,16 @@ class DMAOrchestrator:
         processing_context: Optional[Any] = None,  # ProcessingThoughtContext, but using Any to avoid circular import
         dsdma_context: Optional[DMAMetadata] = None,
     ) -> "DMAResults":
-        """Run all DMAs with circuit breaker protection."""
+        """Run the first-pass evaluators (PDMA, and IDMA when configured) with circuit breaker protection.
+
+        Errors are collected on the result rather than raised. CSDMA and DSDMA are not called.
+        """
 
         from ciris_engine.schemas.processors.core import DMAResults
 
         results = DMAResults()
         tasks: Dict[str, asyncio.Task[Any]] = {}
 
-        # Ethical PDMA
         cb = self._circuit_breakers.get("ethical_pdma")
         if cb and cb.is_available():
             tasks["ethical_pdma"] = asyncio.create_task(
@@ -574,45 +527,23 @@ class DMAOrchestrator:
         else:
             results.errors.append("ethical_pdma circuit open")
 
-        # CSDMA
-        cb = self._circuit_breakers.get("csdma")
-        if cb and cb.is_available():
-            tasks["csdma"] = asyncio.create_task(
-                run_dma_with_retries(
-                    run_csdma,
-                    self.csdma_evaluator,
-                    thought_item,
-                    processing_context,
-                    retry_limit=self.retry_limit,
-                    timeout_seconds=self.timeout_seconds,
-                    deadline=_deadline_of(thought_item),
-                    time_service=self.time_service,
-                )
-            )
-        else:
-            results.errors.append("csdma circuit open")
-
-        # DSDMA (required)
-        if self.dsdma:
-            cb = self._circuit_breakers.get("dsdma")
+        if self.idma_evaluator is not None:
+            cb = self._circuit_breakers.get("idma")
             if cb and cb.is_available():
-                tasks["dsdma"] = asyncio.create_task(
+                tasks["idma"] = asyncio.create_task(
                     run_dma_with_retries(
-                        run_dsdma,
-                        self.dsdma,
+                        run_idma,
+                        self.idma_evaluator,
                         thought_item,
-                        dsdma_context or DMAMetadata(),
+                        processing_context,
                         retry_limit=self.retry_limit,
                         timeout_seconds=self.timeout_seconds,
                         deadline=_deadline_of(thought_item),
                         time_service=self.time_service,
                     )
                 )
-            elif cb:
-                results.errors.append("dsdma circuit open")
-        else:
-            # FAIL FAST: All 3 DMA results are required
-            raise RuntimeError("DSDMA is not configured - all 3 DMA results (ethical_pdma, csdma, dsdma) are required")
+            else:
+                results.errors.append("idma circuit open")
 
         if tasks:
             task_results = await asyncio.gather(*tasks.values(), return_exceptions=True)
@@ -623,24 +554,15 @@ class DMAOrchestrator:
                     results.errors.append(str(outcome))
                     if cb:
                         cb.record_failure()
+                    continue
+                if cb:
+                    cb.record_success()
+                if name == "ethical_pdma" and isinstance(outcome, EthicalDMAResult):
+                    results.ethical_pdma = outcome
+                elif name == "idma" and isinstance(outcome, IDMAResult):
+                    results.idma = outcome
                 else:
-                    if cb:
-                        cb.record_success()
-                    if name == "ethical_pdma":
-                        if isinstance(outcome, EthicalDMAResult):
-                            results.ethical_pdma = outcome
-                        else:
-                            logger.error(f"Unexpected outcome type for ethical_pdma: {type(outcome)}")
-                    elif name == "csdma":
-                        if isinstance(outcome, CSDMAResult):
-                            results.csdma = outcome
-                        else:
-                            logger.error(f"Unexpected outcome type for csdma: {type(outcome)}")
-                    elif name == "dsdma":
-                        if isinstance(outcome, DSDMAResult):
-                            results.dsdma = outcome
-                        else:
-                            logger.error(f"Unexpected outcome type for dsdma: {type(outcome)}")
+                    logger.error(f"Unexpected outcome type for {name}: {type(outcome)}")
 
         return results
 

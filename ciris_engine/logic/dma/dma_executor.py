@@ -379,7 +379,11 @@ async def run_pdma(
                 correlation_id=correlation.correlation_id,
                 response_data={
                     "success": "true",
-                    "result_summary": f"Ethical evaluation completed: action={result.action.value}, weight_alignment={result.weight_alignment_score:.2f}, ethical_alignment={result.ethical_alignment_score:.2f}",
+                    "result_summary": (
+                        f"Ethical weighing completed: ethical_alignment={result.ethical_alignment_score:.2f}, "
+                        f"plausibility={result.plausibility_score:.2f}, domain_alignment={result.domain_alignment:.2f}, "
+                        f"weight_alignment={result.weight_alignment_score:.2f}"
+                    ),
                     "execution_time_ms": str((end_time - start_time).total_seconds() * 1000),
                     "response_timestamp": end_time.isoformat(),
                 },
@@ -614,15 +618,12 @@ async def run_idma(
     thought: ProcessingQueueItem,
     context: Optional[Any] = None,
     time_service: Optional["TimeServiceProtocol"] = None,
-    ethical_result: Optional[EthicalDMAResult] = None,
-    csdma_result: Optional[CSDMAResult] = None,
-    dsdma_result: Optional[DSDMAResult] = None,
 ) -> IDMAResult:
     """Run the Intuition Decision Making Algorithm (IDMA) for the given thought.
 
-    IDMA applies Coherence Collapse Analysis (CCA) principles to evaluate
-    source independence (k_eff), correlation risk (ρ), and epistemic phase
-    to detect fragile reasoning patterns.
+    IDMA runs in the first pass beside PDMA and is shown no other evaluator's output. It reads what the signed
+    rules in force give this sender for this request, what the reply or act must carry, whether a requested change
+    is signed or only stated, what has already run in this task, and what is missing.
     """
     if not time_service:
         raise RuntimeError("TimeService is required for DMA execution")
@@ -674,14 +675,7 @@ async def run_idma(
         persistence.add_correlation(correlation, time_service)
 
     try:
-        # Pass prior DMA results for context analysis
-        result = await evaluator.evaluate(
-            thought,
-            context=context,
-            ethical_result=ethical_result,
-            csdma_result=csdma_result,
-            dsdma_result=dsdma_result,
-        )
+        result = await evaluator.evaluate(thought, context=context)
 
         # Update correlation with success
         if time_service:
@@ -690,7 +684,10 @@ async def run_idma(
                 correlation_id=correlation.correlation_id,
                 response_data={
                     "success": "true",
-                    "result_summary": f"IDMA completed: k_eff={result.k_eff:.2f}, phase={result.phase}, fragile={result.fragility_flag}",
+                    "result_summary": (
+                        f"IDMA completed: rule_outcome={result.rule_outcome}, "
+                        f"change_standing={result.change_standing}, missing={len(result.missing)}"
+                    ),
                     "execution_time_ms": str((end_time - start_time).total_seconds() * 1000),
                     "response_timestamp": end_time.isoformat(),
                 },
@@ -798,8 +795,9 @@ async def run_action_selection_pdma(
             enhanced_inputs = EnhancedDMAInputs(
                 original_thought=triaged_inputs["original_thought"],
                 ethical_pdma_result=triaged_inputs["ethical_pdma_result"],
-                csdma_result=triaged_inputs["csdma_result"],
+                csdma_result=triaged_inputs.get("csdma_result"),
                 dsdma_result=triaged_inputs.get("dsdma_result"),
+                idma_result=triaged_inputs.get("idma_result"),
                 current_thought_depth=triaged_inputs["current_thought_depth"],
                 max_rounds=triaged_inputs["max_rounds"],
                 processing_context=triaged_inputs.get("processing_context"),

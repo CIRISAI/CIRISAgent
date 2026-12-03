@@ -357,7 +357,10 @@ async def test_override_manifest_changes_composed_dsdma_user_bytes(
     # thought_content_str is str(ThoughtContent) — assert the frame replaced
     # and the slot still interpolated, without pinning the repr format.
     assert overridden_user.startswith("RESEARCH-DSDMA-USER: ")
-    assert "Should the agent reply with a summary of the weather report?" in overridden_user
+    # DSDMA is not called in the next design and its row is ablated: the request reaches it only as the withheld
+    # stub. The slot is still interpolated, with that stub, never left as the literal placeholder.
+    assert "{thought_content_str}" not in overridden_user
+    assert "⟦WITHHELD⟧" in overridden_user and "WITHHELD request" in overridden_user
     assert "Evaluate this thought for the" not in overridden_user
 
     clean_overrides.delenv(ro.ENV_MANIFEST)

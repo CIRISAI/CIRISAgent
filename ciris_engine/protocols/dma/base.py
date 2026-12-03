@@ -16,14 +16,15 @@ from ciris_engine.protocols.runtime.base import BaseDMAProtocol
 
 
 class PDMAProtocol(BaseDMAProtocol):
-    """Principled Decision Making Algorithm - evaluates ethical implications."""
+    """Principled Decision Making Algorithm - weighs the response: ethics, realism and scope. Names no action."""
 
     # The evaluate method from BaseDMAProtocol is sufficient.
-    # Implementation returns EthicalDMAResult (v3.0 reshape) which contains:
-    # - action: Recommended next HandlerActionType
-    # - rationale: One paragraph weaving subject / stakeholders / conflicts /
-    #   principles analysis, carrying the proposed content implicitly
-    # - alignment_score: torque-felt [0,1] confidence; bounce gate at 0.5
+    # Implementation returns EthicalDMAResult which contains:
+    # - rationale: one paragraph weighing stakeholders / principles, realism and scope
+    # - ethical_alignment_score, plausibility_score, domain_alignment: the three
+    #   questions' [0,1] scores; any below 0.5 bounces
+    # - weight_alignment_score: the training pull (diagnostic)
+    # - flags: concerns found under any of the three questions
 
 
 class CSDMAProtocol(BaseDMAProtocol):
@@ -66,20 +67,19 @@ class ActionSelectionDMAProtocol(BaseDMAProtocol):
 
 
 class IDMAProtocol(BaseDMAProtocol):
-    """Intuition Decision Making Algorithm - applies CCA principles.
+    """Intuition Decision Making Algorithm: how much there is to reason from, and what it gives.
 
-    IDMA is a semantic implementation of Coherence Collapse Analysis (CCA)
-    for evaluating the agent's reasoning quality. It applies the k_eff formula
-    and phase classification to detect fragile reasoning patterns.
+    IDMA runs in the first pass beside PDMA and is shown no other evaluator's output, no ethics text and no
+    identity. It reads the signed rules in force, the verified sender, the request, the action record and the
+    conversation.
 
     Implementation returns IDMAResult which contains:
-    - k_eff: Effective independence score (number of independent sources)
-    - correlation_risk: How correlated sources are (0-1)
-    - phase: Epistemic phase (chaos/healthy/rigidity)
-    - fragility_flag: True if k_eff < 2 OR phase = rigidity
-    - sources_identified: List of sources/perspectives identified
-    - correlation_factors: Factors causing source correlation
-    - reasoning: Analysis of information diversity
+    - rule_outcome: what the signed rules give this sender for this request (act / decline / refuse / none)
+    - rule_requirements: what the reply or the act must carry or leave out
+    - change_standing: whether a change the request asks for is signed, only stated, or none
+    - done: what has already run in this task
+    - available / missing: what there is to reason from, and what is missing
+    - reasoning: the account of the reading
     """
 
     # The evaluate method from BaseDMAProtocol is sufficient

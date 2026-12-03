@@ -65,9 +65,10 @@ class TestActionSelectionPDMAEvaluator:
         """Create valid EnhancedDMAInputs with all faculty results."""
         # Create mock faculty results (properly typed!)
         pdma_result = EthicalDMAResult(
-            action=HandlerActionType.SPEAK,
             rationale="Stakeholders: user, system. Action is ethically sound Ethical analysis: Beneficence - action promotes positive outcomes. Non-maleficence - no harm identified.",
             weight_alignment_score=0.85, ethical_alignment_score=0.85,
+            plausibility_score=0.9,
+            domain_alignment=0.9,
         )
 
         csdma_result = CSDMAResult(plausibility_score=0.9, flags=[], reasoning="Makes common sense")
@@ -165,9 +166,10 @@ class TestActionSelectionPDMAEvaluator:
         )
 
         pdma_result = EthicalDMAResult(
-            action=HandlerActionType.SPEAK,
             rationale="Stakeholders: user, system. OK Basic ethical approval without detailed analysis.",
             weight_alignment_score=0.85, ethical_alignment_score=0.85,
+            plausibility_score=0.9,
+            domain_alignment=0.9,
         )
 
         # Need a valid CSDMA result even for this test

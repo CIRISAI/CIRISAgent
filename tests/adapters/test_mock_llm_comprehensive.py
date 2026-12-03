@@ -34,12 +34,15 @@ class TestMockLLMComprehensive:
         assert hasattr(response, "finish_reason")
         assert hasattr(response, "_raw_response")
 
-        # Verify the response has expected fields (PDMA v3.0 reshape:
-        # action + rationale + two-score split, no per-step prose fields)
-        assert hasattr(response, "action")
+        # Verify the response has expected fields (the next design: PDMA names no
+        # action; rationale + training/framework scores + realism + scope + flags)
+        assert not hasattr(response, "action")
         assert hasattr(response, "rationale")
         assert hasattr(response, "weight_alignment_score")
         assert hasattr(response, "ethical_alignment_score")
+        assert 0.0 <= response.plausibility_score <= 1.0
+        assert 0.0 <= response.domain_alignment <= 1.0
+        assert isinstance(response.flags, list)
 
     @pytest.mark.asyncio
     async def test_cs_dma_result(self, mock_client):

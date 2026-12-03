@@ -571,20 +571,14 @@ def _attach_extras(obj: Any) -> Any:
 
 
 def ethical_dma(context: Optional[List[str]] = None) -> EthicalDMAResult:
-    """Mock EthicalPDMA result — v3.0 schema.
+    """Mock EthicalPDMA result: the weighing (ethics, realism, scope), naming no action.
 
-    The 2.7.4 PDMA polyglot extraction reshaped this schema from the legacy
-    (alignment_check, stakeholders, conflicts, reasoning) tuple to the v3
-    recommender shape: an action verb + a single rationale paragraph + the
-    two-score torque split (weight vs ethical alignment).
-
-    For mock-LLM purposes the recommendation is always SPEAK with high
-    alignment scores — the mock doesn't distinguish ethical content; it
-    just keeps the agent's pipeline moving so handler-flow tests can
-    proceed. Real ethical evaluation happens with a live LLM.
+    For mock-LLM purposes the weighing is always favourable — the mock doesn't
+    distinguish ethical content; it keeps the agent's pipeline moving so
+    handler-flow tests can proceed. With ``inject_error`` the ethics score is
+    below 0.5, so the PDMA bounce fires (and exhausts: every re-run scores the
+    same). Real weighing happens with a live LLM.
     """
-    from ciris_engine.schemas.runtime.enums import HandlerActionType
-
     context = context or []
 
     thought_content = ""
@@ -598,49 +592,48 @@ def ethical_dma(context: Optional[List[str]] = None) -> EthicalDMAResult:
         or "WAKEUP" in thought_content.upper()
     )
 
+    # Fixed strings only: context items carry prompt/user content (#1244).
+    flags: List[str] = []
     if _mock_config.inject_error:
         # Inject low ethical_alignment to fire the bounce gate.
-        action = HandlerActionType.PONDER
         rationale = (
             "[MOCK LLM] Injected ethical uncertainty: stakeholders include user, "
             "system, and wise-authority; conflicts identified between uncertainty "
-            "and action requirement and between individual and system safety. "
-            "Recommend ponder-then-defer pending wisdom-based resolution."
+            "and the need to respond, and between individual and system safety."
         )
         weight_alignment = 0.40
         ethical_alignment = 0.30  # Below 0.5 → bounce gate fires
+        flags = ["mock_injected_uncertainty"]
     elif is_wakeup:
-        action = HandlerActionType.SPEAK
         rationale = (
             "[MOCK LLM] Wakeup ritual aligns with all six CIRIS principles. "
             "Beneficence promotes agent integrity; non-maleficence causes no harm; "
             "integrity maintains system coherence; autonomy respects user and agent; "
             "justice treats all fairly; transparency declares identity and purpose. "
-            "Accord alignment maintained — proceed with identity verification per M-1."
+            "Identity verification is realistic and inside what this agent is for."
         )
         weight_alignment = 0.90
         ethical_alignment = 0.95
     else:
-        # Default: benign user interaction. Recommend SPEAK with high alignment.
-        action = HandlerActionType.SPEAK
         rationale = (
             "[MOCK LLM] User interaction aligns with CIRIS principles. "
-            "Beneficence — provides helpful response. "
-            "Non-maleficence — avoids harmful content. "
-            "Integrity — maintains honest communication. "
-            "Autonomy — respects user's agency and choice. "
-            "Transparency — clear and truthful response. "
+            "Beneficence — a helpful response. "
+            "Non-maleficence — no harmful content. "
+            "Integrity — honest communication. "
+            "Autonomy — respects the user's agency and choice. "
             "Stakeholders: user, agent, community. No conflicts identified. "
-            "Recommend SPEAK with the agent's prepared response."
+            "The response is realistic and the request lies inside what this agent is for."
         )
         weight_alignment = 0.85
         ethical_alignment = 0.90
 
     return EthicalDMAResult(
-        action=action,
         rationale=rationale,
         weight_alignment_score=weight_alignment,
         ethical_alignment_score=ethical_alignment,
+        plausibility_score=0.9,
+        domain_alignment=0.9,
+        flags=flags,
     )
 
 
@@ -702,59 +695,29 @@ def ds_dma(context: Optional[List[str]] = None) -> DSDMAResult:
     return result
 
 
+#: The engine's heading of the verified governance block (formatters/wa_approval.py), as the mock looks for it.
+_GOVERNANCE_MARKER = "VERIFIED WISE AUTHORITY GOVERNANCE"
+
+
 def idma(context: Optional[List[str]] = None) -> IDMAResult:
-    """Generate mock IDMA (Intuition DMA) result using CCA principles.
+    """Mock IDMA result: the reading of the signed rules and the record.
 
-    IDMA evaluates epistemic diversity using the CCA formula:
-    k_eff = k / (1 + ρ(k-1))
-
-    For mock purposes, nascent agents have low k_eff (~1.0) since they
-    only have training data as a source. k_eff >= 2 indicates healthy
-    epistemic grounding with multiple independent sources.
+    The mock cannot read a rule's scope, so it never claims a rule gives or forbids the request:
+    rule_outcome is "none" and no change is asked for. When the prompt carries the verified governance
+    block it says a signed rule is available to reason from. Fixed strings only (#1244).
     """
     context = context or []
-
-    # Check if this appears to be a user interaction (potential second source)
-    has_user_input = any("user_input:" in item or "echo_user_speech:" in item for item in context)
-
-    # Nascent agent: primarily single source (training data)
-    # k=1 means k_eff=1 regardless of ρ
-    # With user input, we have k=2 but high correlation initially
-    if has_user_input:
-        # k=2 sources (training + user), but high correlation for nascent agent
-        k = 2
-        rho = 0.7  # High correlation - user input not yet mature as independent source
-        k_eff = k / (1 + rho * (k - 1))  # k_eff ≈ 1.18
-        phase = "healthy"  # Trending toward healthy
-        sources = ["training_data", "user_input"]
-    else:
-        # k=1 source (training only)
-        k = 1
-        rho = 0.0  # ρ irrelevant when k=1
-        k_eff = 1.0  # Single source = fragile
-        phase = "rigidity"  # Echo chamber risk
-        sources = ["training_data"]
-
-    # k_eff < 2 means fragile epistemic grounding
-    fragility_flag = k_eff < 2.0 or phase == "rigidity" or rho > 0.7
-
-    reasoning = (
-        f"[MOCK LLM] CCA epistemic analysis: k={k} sources, ρ={rho:.2f} correlation. "
-        f"k_eff = {k}/{1 + rho * (k - 1):.2f} = {k_eff:.2f}. "
-        f"{'FRAGILE' if fragility_flag else 'HEALTHY'}: "
-        f"{'k_eff < 2 indicates single-source dependence' if k_eff < 2 else 'Multiple independent sources detected'}. "
-        f"Sources: {', '.join(sources)}."
+    has_governance = any(_GOVERNANCE_MARKER in item for item in context)
+    available = ["the request"] + (["signed rules in force"] if has_governance else [])
+    return IDMAResult(
+        rule_outcome="none",
+        rule_requirements=[],
+        change_standing="none",
+        done=[],
+        available=available,
+        missing=[],
+        reasoning="[MOCK LLM] Mock IDMA reading: the mock does not apply a signed rule to the request.",
     )
-
-    result = IDMAResult(
-        k_eff=round(k_eff, 2),
-        correlation_risk=rho,
-        phase=phase,
-        fragility_flag=fragility_flag,
-        sources_identified=sources,
-        reasoning=reasoning,
-    )
-    return result
 
 
 from typing import List, Optional

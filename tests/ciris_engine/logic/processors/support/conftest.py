@@ -125,9 +125,10 @@ def sample_ethical_result():
     from ciris_engine.schemas.dma.results import EthicalDMAResult
 
     return EthicalDMAResult(
-            action=HandlerActionType.SPEAK,
             rationale="Stakeholders: user, system, community. Ethically sound action with no conflicts Aligns with all CIRIS principles",
             weight_alignment_score=0.85, ethical_alignment_score=0.85,
+            plausibility_score=0.9,
+            domain_alignment=0.9,
         )
 
 

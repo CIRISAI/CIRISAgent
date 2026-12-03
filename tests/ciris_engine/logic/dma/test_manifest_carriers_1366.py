@@ -93,8 +93,20 @@ def _signed_guidance(manifest: Any) -> Any:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("name", ["pdma_full", "csdma_full", "dsdma_full", "idma_full"])
+async def test_guidance_task_pdma_reads_no_signed_guidance() -> None:
+    """The next design: PDMA weighs and is shown no rule, on a guidance task too (IDMA reads the rules)."""
+    seen: Dict[str, Any] = {}
+    with _qa():
+        messages = await eg.capture("pdma_full", seen)
+    _spans_hash(messages, seen["manifest"])
+    assert not [r for r in seen["manifest"].segments if r.kind == SegmentKind.RULE]
+    assert eg.GRANT.guidance not in "".join(_text(m) for m in messages)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", ["idma_full"])
 async def test_guidance_task_every_evaluator_reads_the_signed_guidance(name: str) -> None:
+    """Of the evaluators called (PDMA, IDMA), IDMA reads the signed guidance; CSDMA and DSDMA are not called."""
     seen: Dict[str, Any] = {}
     with _qa():
         messages = await eg.capture(name, seen)
@@ -108,7 +120,7 @@ async def test_guidance_task_every_evaluator_reads_the_signed_guidance(name: str
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("name", ["pdma_plain", "csdma_plain", "dsdma_plain"])
+@pytest.mark.parametrize("name", ["pdma_plain", "idma_plain", "csdma_plain", "dsdma_plain"])
 async def test_no_guidance_no_rule(name: str) -> None:
     seen: Dict[str, Any] = {}
     with _qa():

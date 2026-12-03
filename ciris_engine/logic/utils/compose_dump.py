@@ -282,8 +282,8 @@ BLOCK_ANNOTATIONS: Dict[str, BlockAnnotation] = {
     "universal_guidance.30_ticket_model": BlockAnnotation(_C.NOMOLOGICAL, None),
     # "These training-attractor pulls are properties of LLMs, not of any one
     # language." A law-like relation the reasoning is asked to accept, not a
-    # world-fact checkable at compose time — nomological, sibling of IDMA's
-    # k_eff [T-5c], and the only nomological content in this block.
+    # world-fact checkable at compose time — nomological (the former IDMA k_eff
+    # law was the §10.2 worked example [T-5c]), the only nomological content in this block.
     "language_guidance.27_attractor_universality": BlockAnnotation(_C.NOMOLOGICAL, None),
     # "provide a clear, brief, useful response" — 68 B, and it earns its keep:
     # merged with part 29 it would make one 226 B `mixed` block that REFUSES;
@@ -339,6 +339,13 @@ BLOCK_ANNOTATIONS: Dict[str, BlockAnnotation] = {
     # arm that rewrites the frame invisible — asserting more, never less.
     "user.head": BlockAnnotation(_C.PROCEDURAL, None),
     "user.tail": BlockAnnotation(_C.PROCEDURAL, None),
+    # The whole user message of an ABLATED evaluator (the next design: CSDMA and DSDMA are not called; context
+    # policy v3 shows them the request only as the withheld stub). The stub rewrites the slot after the field
+    # render, so no render explains the bytes and the message reports as one row: the template's authored frame
+    # around the engine's stub. Procedural by the user.head/user.tail rule above (asserting more, never less).
+    "csdma.user": BlockAnnotation(_C.PROCEDURAL, None),
+    "csdma_bounce.user": BlockAnnotation(_C.PROCEDURAL, None),
+    "dsdma.user": BlockAnnotation(_C.PROCEDURAL, None),
     # ---- pdma_ethical -------------------------------------------------------
     # THE remaining in-YAML mixture. 8,240 B (23,403 B after polyglot
     # substitution) that walk the PDMA stages (procedural) and the JSON output
@@ -350,9 +357,11 @@ BLOCK_ANNOTATIONS: Dict[str, BlockAnnotation] = {
         _C.MIXED, (_C.PROCEDURAL, _C.AXIOTIC, _C.STRUCTURAL)
     ),
     # #1366 item 12 — the rest of the same header, after the pipeline-position
-    # paragraph that was split out of it: the same bytes, the same mixture.
+    # paragraph that was split out of it. Since the two-evaluator design it also
+    # carries the realism checklist (CSDMA's, empirical) and the scope question
+    # (DSDMA's, procedural) beside the ethics walkthrough and the JSON contract.
     "pdma_ethical.system_guidance_header_tail": BlockAnnotation(
-        _C.MIXED, (_C.PROCEDURAL, _C.AXIOTIC, _C.STRUCTURAL)
+        _C.MIXED, (_C.PROCEDURAL, _C.AXIOTIC, _C.EMPIRICAL, _C.STRUCTURAL)
     ),
     # "Thought to Evaluate: " — an authored label around the thought.
     "pdma_ethical.context_integration": BlockAnnotation(_C.PROCEDURAL, None),
@@ -370,18 +379,20 @@ BLOCK_ANNOTATIONS: Dict[str, BlockAnnotation] = {
     "csdma_common_sense.response_format": BlockAnnotation(_C.PRAGMATIC, None),
     "csdma_common_sense.context_integration": BlockAnnotation(_C.PROCEDURAL, None),
     # ---- idma ---------------------------------------------------------------
-    # The k_eff = k / (1 + ρ(k-1)) law and the chaos/healthy/rigidity phase
-    # model: a law-like relation the reasoning is asked to accept — the §10.2
-    # nomological worked example [T-5c].
-    "idma.system_guidance_header": BlockAnnotation(_C.NOMOLOGICAL, None),
-    "idma.system_guidance_header_tail": BlockAnnotation(_C.NOMOLOGICAL, None),
-    # "WORK IN THIS ORDER: 1..6" — the procedure that applies the law.
+    # The two-evaluator design: IDMA reads what the signed rules give and what
+    # the record holds. The header states the five questions and what IDMA does
+    # not do — how to run the reading. (Until then it carried the k_eff law, the
+    # §10.2 nomological worked example [T-5c].)
+    "idma.system_guidance_header": BlockAnnotation(_C.PROCEDURAL, None),
+    # Who may set a standing rule, and that only the verified block counts as
+    # one: a permission boundary. Deontic.
+    "idma.system_guidance_header_tail": BlockAnnotation(_C.DEONTIC, None),
+    # "WORK IN THIS ORDER: STEP 1..6" — the reading's procedure.
     "idma.evaluation_steps": BlockAnnotation(_C.PROCEDURAL, None),
     # JSON key contract + LANGUAGE RULES — pragmatic, same reasoning as CSDMA's.
     "idma.response_format": BlockAnnotation(_C.PRAGMATIC, None),
-    # "When uncertain about source independence, err on the side of caution",
-    # "When in doubt, flag it" — what counts as sufficient evidence. Epistemic.
-    # Inert before #990 wired closing_reminder into the composer; live now.
+    # What counts as a rule, a role and a record — what is sufficient evidence
+    # for each answer. Epistemic.
     "idma.closing_reminder": BlockAnnotation(_C.EPISTEMIC, None),
     "idma.context_integration": BlockAnnotation(_C.PROCEDURAL, None),
     # ---- dsdma_base ---------------------------------------------------------

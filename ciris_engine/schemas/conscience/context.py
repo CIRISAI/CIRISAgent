@@ -30,14 +30,13 @@ class ConscienceCheckContext(BaseModel):
     # conscience execution — they are inputs to the conscience layer, not
     # outputs of it.
     #
-    # idma_result gives the conscience the fragility / source-diversity /
-    # k_eff picture IDMA built for this thought (phase, collapse_margin,
-    # correlation_risk, etc.). A conscience can cross-reference its own
-    # judgment against IDMA's epistemic state — e.g. a high-coherence answer
-    # on a thought IDMA flagged as fragile (collapse_margin ≤ 0) warrants
-    # extra scrutiny even when no single shard would have fired on its own.
+    # idma_result gives the conscience IDMA's reading for this thought: what
+    # the signed rules in force give this sender for this request
+    # (rule_outcome, rule_requirements), whether a requested change is signed
+    # or only stated (change_standing), what has run (done) and what is
+    # missing. A conscience can cross-reference its own judgment against it.
     idma_result: Optional[Any] = Field(
-        None, description="IDMAResult from the reasoning stack (fragility / k_eff / phase)"
+        None, description="IDMAResult from the first pass (rule outcome, requirements, change standing, record)"
     )
 
     # The thought's deadline (ciris_engine.logic.config.llm_budget.Deadline,

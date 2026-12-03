@@ -1,9 +1,12 @@
 """Fixtures + capture harness for the evaluator prompt goldens: CSDMA, DSDMA, PDMA, IDMA (CIRISAgent#1366 Phase 3).
 
-``golden/evaluator_assembly_messages.json`` was captured from each evaluator's ``evaluate()`` BEFORE it moved onto
-PromptAssembler (``python3 -m tests.ciris_engine.logic.dma.evaluator_golden`` on that tree). The migrated path must
-send the same bytes, except where the context policy requires a change (IDMA: the signed rules in force; its
-governed prompt after the change is recorded as ``idma_full@policy``).
+``golden/evaluator_assembly_messages.json`` is captured from each evaluator's ``evaluate()`` with the context
+policy failing closed (``python3 -m tests.ciris_engine.logic.dma.evaluator_golden``). Re-captured for the
+two-evaluator design (RATCHET stages-next.m4, context policy v3): PDMA is shown no signed rule and no sender; IDMA
+the signed rules, the verified sender without the display name and the factual action record, and no accord, no
+identity and no other evaluator's output; CSDMA and DSDMA are not called (ablated: stubs, and no display name, so
+their sender-carrying fixtures fail closed and are not recorded). The earlier pre-migration / ``@policy`` pairs are
+gone: the design changed what each evaluator is shown, so there is no "same bytes as before" to compare.
 Deterministic: the #972 environment (language en, sentinel accord / guidance / crisis / prohibition blocks), fixed
 ids. Fixtures: ``plain`` (the #972 inputs); ``full`` (a verified amendment, a verified WA grant, a verified
 sender on the task, an image, user profiles); for DSDMA also ``blocks`` (a domain template carrying the identity / snapshot / profile slots).
@@ -58,13 +61,13 @@ NAMES = (
     "pdma_plain",
     "pdma_full",
     "csdma_plain",
-    "csdma_full",
     "idma_plain",
     "idma_full",
     "dsdma_plain",
-    "dsdma_full",
-    "dsdma_blocks",
 )
+#: Fixtures captured but never written: CSDMA and DSDMA are not called (their policy rows are ablated), and a prompt
+#: of theirs built with a verified sender fails closed in test/QA (an ablated row cannot list the display name).
+ABLATED_WITH_SENDER = ("csdma_full", "dsdma_full", "dsdma_blocks")
 
 
 def full_snapshot() -> Any:
@@ -144,19 +147,19 @@ async def capture(name: str, captured: Optional[Dict[str, Any]] = None, context:
             from ciris_engine.logic.dma.idma import IDMAEvaluator
             from ciris_engine.schemas.dma.results import IDMAResult
 
+            from unittest.mock import patch
+
             dma = IDMAEvaluator(service_registry=Mock())
             dma.fetch_original_task = AsyncMock(return_value=full_task() if full else cg.make_task())
             dma.call_llm_structured = _recording(
-                captured,
-                IDMAResult(k_eff=3.0, correlation_risk=0.2, phase="healthy", fragility_flag=False, reasoning="Golden."),
+                captured, IDMAResult(rule_outcome="none", change_standing="none", reasoning="Golden.")
             )
-            await dma.evaluate(
-                _item(full),
-                context or (full_context() if full else cg.make_context()),
-                ethical_result=cg.make_ethical_result(),
-                csdma_result=cg.make_csdma_result(),
-                dsdma_result=cg.make_dsdma_result(),
-            )
+            # The factual action record (no DB here): the full fixture carries one, the plain fixture none.
+            with patch(
+                "ciris_engine.logic.infrastructure.handlers.action_record.action_record_for_task",
+                return_value=cg.GOLDEN_ACTION_RECORD if full else "",
+            ):
+                await dma.evaluate(_item(full), context or (full_context() if full else cg.make_context()))
         else:
             from ciris_engine.logic.dma.dsdma_base import BaseDSDMA
 
@@ -185,7 +188,12 @@ async def _capture_all() -> Dict[str, List[JSONDict]]:
 
 
 if __name__ == "__main__":
-    GOLDEN_PATH.write_text(
-        json.dumps(asyncio.run(_capture_all()), ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8"
-    )
+    from unittest.mock import patch
+
+    from ciris_engine.schemas.context.prompt_provenance import AssemblyMode
+
+    # Captured as the tests read them: the context policy failing closed.
+    with patch("ciris_engine.logic.prompt_assembly.assembler.current_guard_mode", return_value=AssemblyMode.FAIL_CLOSED):
+        captured = asyncio.run(_capture_all())
+    GOLDEN_PATH.write_text(json.dumps(captured, ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     print(f"wrote {GOLDEN_PATH}")

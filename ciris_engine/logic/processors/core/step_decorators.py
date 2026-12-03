@@ -432,10 +432,8 @@ def _create_perform_dmas_data(base_data: BaseStepData, result: Any, thought_item
         dma_parts = []
         if result.ethical_pdma:
             dma_parts.append(f"ethical_pdma: {result.ethical_pdma}")
-        if result.csdma:
-            dma_parts.append(f"csdma: {result.csdma}")
-        if result.dsdma:
-            dma_parts.append(f"dsdma: {result.dsdma}")
+        if getattr(result, "idma", None):
+            dma_parts.append(f"idma: {result.idma}")
         dma_results = "; ".join(dma_parts) if dma_parts else "No DMA results"
     else:
         # Non-InitialDMAResults object - validate it has expected structure
@@ -494,14 +492,12 @@ def _create_perform_aspdma_data(base_data: BaseStepData, result: Any, args: Tupl
 
     # Create string summary for display
     dma_results_str = None
-    if dma_results_obj and hasattr(dma_results_obj, "csdma"):
+    if dma_results_obj and hasattr(dma_results_obj, "ethical_pdma"):
         dma_parts = []
-        if dma_results_obj.csdma:
-            dma_parts.append(f"csdma: {dma_results_obj.csdma}")
-        if dma_results_obj.dsdma:
-            dma_parts.append(f"dsdma: {dma_results_obj.dsdma}")
         if dma_results_obj.ethical_pdma:
             dma_parts.append(f"ethical_pdma: {dma_results_obj.ethical_pdma}")
+        if getattr(dma_results_obj, "idma", None):
+            dma_parts.append(f"idma: {dma_results_obj.idma}")
         dma_results_str = "; ".join(dma_parts) if dma_parts else None
 
     # Rationale is now REQUIRED in ActionSelectionDMAResult schema
@@ -1376,19 +1372,14 @@ def _create_dma_results_event(
     """
     from ciris_engine.schemas.services.runtime_control import ReasoningEvent
 
-    # Extract the 3 DMA results from InitialDMAResults object - pass concrete typed objects
+    # The first pass's results from InitialDMAResults. PDMA is required; CSDMA and DSDMA are not called
+    # (PDMA weighs realism and scope), so they are emitted as None.
     if not dma_results:
         raise ValueError(f"DMA results is None or empty: {dma_results}")
-    if not hasattr(dma_results, "csdma"):
+    if not hasattr(dma_results, "ethical_pdma"):
         raise ValueError(
-            f"DMA results missing 'csdma' attribute. Type: {type(dma_results)}, attributes: {dir(dma_results)}"
+            f"DMA results missing 'ethical_pdma' attribute. Type: {type(dma_results)}, attributes: {dir(dma_results)}"
         )
-
-    # All 3 DMA results are required (non-optional)
-    if not dma_results.csdma:
-        raise ValueError(f"CSDMA result is None: {dma_results.csdma}")
-    if not dma_results.dsdma:
-        raise ValueError(f"DSDMA result is None: {dma_results.dsdma}")
     if not dma_results.ethical_pdma:
         raise ValueError(f"Ethical PDMA result is None: {dma_results.ethical_pdma}")
 
@@ -1408,8 +1399,8 @@ def _create_dma_results_event(
         thought_id=step_data.thought_id,
         task_id=step_data.task_id,
         timestamp=timestamp,
-        csdma=dma_results.csdma,  # Pass CSDMAResult object directly
-        dsdma=dma_results.dsdma,  # Pass DSDMAResult object directly
+        csdma=getattr(dma_results, "csdma", None),  # None: not called
+        dsdma=getattr(dma_results, "dsdma", None),  # None: not called
         pdma=dma_results.ethical_pdma,  # Pass EthicalDMAResult object directly
         # IDMA is streamed separately as IDMA_RESULT event (v1.9.3)
         csdma_prompt=csdma_prompt,  # User prompt passed to CSDMA
@@ -1427,8 +1418,9 @@ def _create_idma_result_event(
 ) -> Any:
     """Create IDMA_RESULT reasoning event from InitialDMAResults.
 
-    IDMA (Intuition DMA) evaluates epistemic diversity using CCA principles.
-    This event is always emitted after DMA_RESULTS (v1.9.3).
+    IDMA's reading: what the signed rules give this sender for this request, what the reply or act must carry,
+    the standing of a requested change, what has run and what is missing. Emitted after DMA_RESULTS (v1.9.3).
+    The legacy CCA fields (k_eff, phase, fragility_flag ...) are no longer produced and stay None on the event.
     """
     from ciris_engine.schemas.services.runtime_control import ReasoningEvent
 
@@ -1444,50 +1436,12 @@ def _create_idma_result_event(
         thought_id=step_data.thought_id,
         task_id=step_data.task_id,
         timestamp=timestamp,
-        k_eff=idma.k_eff,
-        effective_source_count=getattr(idma, "effective_source_count", getattr(idma, "k_eff", None)),
-        k_raw=getattr(idma, "k_raw", None),
-        raw_source_count=getattr(idma, "raw_source_count", getattr(idma, "k_raw", None)),
-        correlation_risk=idma.correlation_risk,
-        source_overlap=getattr(idma, "source_overlap", getattr(idma, "correlation_risk", None)),
-        rho_mean=getattr(idma, "rho_mean", None),
-        phase=idma.phase,
-        reasoning_state=getattr(idma, "reasoning_state", getattr(idma, "phase", None)),
-        phase_confidence=getattr(idma, "phase_confidence", None),
-        fragility_flag=idma.fragility_flag,
-        reasoning_is_fragile=getattr(idma, "reasoning_is_fragile", getattr(idma, "fragility_flag", None)),
-        collapse_margin=getattr(idma, "collapse_margin", None),
-        safety_margin=getattr(idma, "safety_margin", getattr(idma, "collapse_margin", None)),
-        sources_identified=idma.sources_identified,
-        source_ids=getattr(idma, "source_ids", []),
-        source_types=getattr(idma, "source_types", []),
-        source_independence_scores=getattr(idma, "source_independence_scores", []),
-        source_type_counts=getattr(idma, "source_type_counts", []),
-        correlation_factors=idma.correlation_factors,
-        top_correlation_factors=getattr(idma, "top_correlation_factors", []),
-        pairwise_correlation_summary=getattr(idma, "pairwise_correlation_summary", []),
-        rho_intra=getattr(idma, "rho_intra", None),
-        rho_inter=getattr(idma, "rho_inter", None),
-        module_count=getattr(idma, "module_count", None),
-        effective_module_count=getattr(idma, "effective_module_count", None),
-        source_clusters=getattr(idma, "source_clusters", []),
-        common_cause_flags=getattr(idma, "common_cause_flags", []),
-        intervention_recommendation=getattr(idma, "intervention_recommendation", None),
-        next_best_recovery_step=getattr(
-            idma, "next_best_recovery_step", getattr(idma, "intervention_recommendation", None)
-        ),
-        delta_k_eff=getattr(idma, "delta_k_eff", None),
-        delta_rho_mean=getattr(idma, "delta_rho_mean", None),
-        phase_persistence_steps=getattr(idma, "phase_persistence_steps", None),
-        time_in_fragile_state_ms=getattr(idma, "time_in_fragile_state_ms", None),
-        moving_variance=getattr(idma, "moving_variance", None),
-        rho_critical=getattr(idma, "rho_critical", None),
-        k_required=getattr(idma, "k_required", None),
-        defense_function=getattr(idma, "defense_function", None),
-        collapse_rate=getattr(idma, "collapse_rate", None),
-        time_to_truth=getattr(idma, "time_to_truth", None),
-        time_to_entropy=getattr(idma, "time_to_entropy", None),
-        time_to_capture=getattr(idma, "time_to_capture", None),
+        rule_outcome=idma.rule_outcome,
+        rule_requirements=list(idma.rule_requirements),
+        change_standing=idma.change_standing,
+        done=list(idma.done),
+        available=list(idma.available),
+        missing=list(idma.missing),
         reasoning=idma.reasoning,
         idma_prompt=idma_prompt,
     )

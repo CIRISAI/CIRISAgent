@@ -137,26 +137,26 @@ def test_csdma_compose_seam_matches_golden() -> None:
 
 
 def test_idma_compose_seam_matches_golden() -> None:
+    """IDMA's seam: the ORIGINAL TASK block (no display name), the factual action record, and no prior DMA output
+    (IDMA runs beside PDMA and is shown none of it)."""
     from ciris_engine.logic.dma.idma import IDMAEvaluator
+
+    from tests.ciris_engine.logic.dma.compose_golden import GOLDEN_ACTION_RECORD
 
     with deterministic_prompt_environment():
         dma = IDMAEvaluator(service_registry=Mock())
         item = make_queue_item()
         task_context_str = dma.format_task_context(make_task(), item.thought_depth)
-        system_snapshot_str, user_profiles_str, context_summary = dma._extract_context_data(make_context())
-        prior_dma_context = dma._build_prior_dma_context(
-            make_ethical_result(), make_csdma_result(), make_dsdma_result()
-        )
+        system_snapshot_str, user_profiles_str = dma._extract_context_data(make_context())
 
         messages = dma.compose_messages(
             str(item.content),
-            context_summary,
             original_task_segments(
-                task_context_segments(task_context_str, None, dma.prompt_loader.language),
+                task_context_segments(task_context_str, None, dma.prompt_loader.language, include_display_name=False),
                 system_snapshot_str,
                 user_profiles_str,
             ),
-            prior_dma_context,
+            GOLDEN_ACTION_RECORD,
             images=[],
             agent_identity=agent_identity_of(make_context()),
             thought=item,

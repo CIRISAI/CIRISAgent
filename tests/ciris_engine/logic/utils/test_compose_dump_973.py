@@ -127,8 +127,9 @@ def test_dump_covers_every_step_with_expected_blocks(en_dump: Dump) -> None:
             "system.join4",
             "csdma_common_sense.response_format",
             "system.tail",
-            "csdma_common_sense.context_integration",
-            "csdma_common_sense.context_integration.slots",
+            # CSDMA is not called in the next design: its row is ablated and the request reaches it as the
+            # withheld stub, so no field render explains the user message and it reports as one residue row.
+            "user",
         ], step
     assert by_step["pdma"] == [
         "accord",
@@ -149,8 +150,7 @@ def test_dump_covers_every_step_with_expected_blocks(en_dump: Dump) -> None:
         "pdma_ethical.context_integration",
         "pdma_ethical.context_integration.slots",
     ]
-    assert by_step["idma"] == [  # no prohibition (#910)
-        "accord",
+    assert by_step["idma"] == [  # no prohibition (#910); no accord (the next design: IDMA is shown no ethics text)
         *LANGUAGE_GUIDANCE_BLOCKS,
         "crisis",  # #1248: crisis block directly after language guidance
         "idma.system_guidance_header",
@@ -178,8 +178,8 @@ def test_dump_covers_every_step_with_expected_blocks(en_dump: Dump) -> None:
         "prohibition",
         "system.head",
         "dsdma_base.response_format",
-        "dsdma_base.context_integration",
-        "dsdma_base.context_integration.slots",
+        # DSDMA is not called (ablated, as CSDMA): the request is the withheld stub, one residue row.
+        "user",
     ]
     # ASPDMA and its four #986 recursions compose the SAME blocks — the accord
     # message splits into its runtime THOUGHT_TYPE slot and the routed accord.
@@ -342,7 +342,8 @@ def test_routed_blocks_carry_real_sources_and_classes(en_dump: Dump) -> None:
     # back at the message it was split out of.
     header = by_id["idma.idma.system_guidance_header"]
     assert header.source == "dma_prompt:idma.system_guidance_header"
-    assert header.block_class is BlockClass.NOMOLOGICAL
+    # The next design's IDMA header is the five questions it answers (no CCA law any more): procedural.
+    assert header.block_class is BlockClass.PROCEDURAL
     assert header.parent_block_id == "idma.system"
 
 

@@ -453,11 +453,19 @@ def expand(
     return out_segments, out_layout
 
 
-def task_context_segments(task_context: str, sender: Optional[VerifiedSender], language: Optional[str]) -> Segments:
+def task_context_segments(
+    task_context: str,
+    sender: Optional[VerifiedSender],
+    language: Optional[str],
+    *,
+    include_display_name: bool = True,
+) -> Segments:
     """``BaseDMA.format_task_context``'s text as the task (``request``), its VERIFIED SENDER block and the rest.
 
     The block is cut out where ``format_verified_sender_block`` rendered it; the follow-through guidance after it is
     the engine's instruction. Without a sender block the follow-through is still cut off the task's text.
+    ``include_display_name`` False leaves the self-chosen display name out of the block (a stage shown the verified
+    sender but not the name the person chose, e.g. IDMA).
     """
     from ciris_engine.logic.formatters.verified_sender import format_verified_sender_block
 
@@ -467,7 +475,9 @@ def task_context_segments(task_context: str, sender: Optional[VerifiedSender], l
     if sender is not None and at >= 0:
         head, tail = task_context[:at], task_context[at + len(sender_text) :]
         result = concat(
-            block(_request("task", head)), sender_block_segments(sender, include_display_name=True, language=language), ""
+            block(_request("task", head)),
+            sender_block_segments(sender, include_display_name=include_display_name, language=language),
+            "",
         )
         return concat(result, block(_instruction("task:guidance", tail)), "")
     cut = task_context.find(follow)

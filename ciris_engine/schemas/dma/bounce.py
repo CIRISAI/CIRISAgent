@@ -1,9 +1,10 @@
 """DMA bounce schemas.
 
-DMA bounce: when one of the initial DMAs (CSDMA, DSDMA, and in a future
-release PDMA) reports a self-rating below threshold, the orchestrator
-re-runs the failing DMA(s) BOUNCE_PARALLELISM times in parallel with a
-composite preamble that mentions every prior low score in priority order.
+DMA bounce: when PDMA reports any of its three self-ratings (ethical
+alignment, plausibility, domain alignment) below threshold, the orchestrator
+re-runs it BOUNCE_PARALLELISM times in parallel with a composite preamble
+that names the low score. CSDMA and DSDMA are not called, so they do not
+bounce.
 The highest-scoring alternative ALWAYS replaces the original result —
 even if it stays below threshold, the model's most recent attempt with
 full self-rating context is more informed than the original. The
@@ -15,20 +16,20 @@ This module defines the schemas; the trigger and execution logic lives in
 `ciris_engine.logic.processors.support.dma_orchestrator`.
 """
 
-from typing import List, Literal, Optional
+from typing import List, Literal, Optional, Tuple
 
 from pydantic import BaseModel, ConfigDict, Field
 
-# Per-DMA bounce field name and threshold. Priority order matters: in the
-# composite bounce preamble, higher-priority DMA failures are listed first.
-# PDMA (ethics) > CSDMA (common sense) > DSDMA (domain). PDMA bounce is
-# deferred until the EthicalDMAResult schema gains a numeric self-rating;
-# v0.1 ships with CSDMA and DSDMA only.
-BOUNCE_PRIORITY: tuple[str, ...] = ("ethical_pdma", "csdma", "dsdma")
-BOUNCE_FIELD: dict[str, str] = {
-    "ethical_pdma": "ethical_alignment_score",  # PDMA v3.1 — two-score split; ethical_alignment is the bounce gate
-    "csdma": "plausibility_score",
-    "dsdma": "domain_alignment",
+# Per-DMA bounce fields and threshold. A DMA's bounce score is the LOWEST of its fields: PDMA weighs three
+# questions (ethics, realism, scope) and bounces when any of the three scores is below threshold. The record names
+# the field that was lowest, so `field` says which question failed. CSDMA and DSDMA are not called (their questions
+# are PDMA's realism and scope), so they are not in BOUNCE_PRIORITY; their rows stay so the names keep a meaning.
+BOUNCE_PRIORITY: tuple[str, ...] = ("ethical_pdma",)
+BOUNCE_FIELDS: dict[str, tuple[str, ...]] = {
+    # Order breaks ties: ethics first, then realism, then scope.
+    "ethical_pdma": ("ethical_alignment_score", "plausibility_score", "domain_alignment"),
+    "csdma": ("plausibility_score",),
+    "dsdma": ("domain_alignment",),
 }
 BOUNCE_THRESHOLD: dict[str, float] = {
     "ethical_pdma": 0.5,
@@ -39,6 +40,23 @@ BOUNCE_PARALLELISM: int = 3
 
 
 DMAName = Literal["ethical_pdma", "csdma", "dsdma"]
+
+
+def bounce_reading(name: str, result: object) -> Optional[Tuple[str, float]]:
+    """(field, score) of the lowest of ``name``'s bounce fields on ``result``; None when it carries none of them.
+
+    A field that is absent or not a number is skipped (a partial result is read on what it has).
+    """
+    if result is None:
+        return None
+    lowest: Optional[Tuple[str, float]] = None
+    for field in BOUNCE_FIELDS.get(name, ()):
+        value = getattr(result, field, None)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            continue
+        if lowest is None or float(value) < lowest[1]:
+            lowest = (field, float(value))
+    return lowest
 
 
 class DMABounceAttempt(BaseModel):
@@ -55,7 +73,9 @@ class DMABounceRecord(BaseModel):
     """Full record of the bounce process for one DMA."""
 
     dma: DMAName
-    field: str = Field(..., description="The result field used for the score (see BOUNCE_FIELD)")
+    field: str = Field(
+        ..., description="The result field that was lowest on the original result, i.e. the question that bounced (BOUNCE_FIELDS)"
+    )
     threshold: float
     original_score: float
     attempts: List[DMABounceAttempt] = Field(default_factory=list)
@@ -117,7 +137,8 @@ class BounceSummary(BaseModel):
 
 __all__ = [
     "BOUNCE_PRIORITY",
-    "BOUNCE_FIELD",
+    "BOUNCE_FIELDS",
+    "bounce_reading",
     "BOUNCE_THRESHOLD",
     "BOUNCE_PARALLELISM",
     "DMAName",

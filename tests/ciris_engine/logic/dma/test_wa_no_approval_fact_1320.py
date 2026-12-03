@@ -98,7 +98,7 @@ async def _idma_with_grant() -> List[Dict[str, Any]]:
     captured: Dict[str, Any] = {}
     dma.call_llm_structured = cg._recording_llm(  # type: ignore[method-assign]
         captured,
-        IDMAResult(k_eff=3.0, correlation_risk=0.2, phase="healthy", fragility_flag=False, reasoning="r"),
+        IDMAResult(rule_outcome="none", change_standing="none", reasoning="r"),
     )
     await dma.evaluate(cg.make_queue_item(), cg.make_context())
     return captured["messages"]  # type: ignore[no-any-return]

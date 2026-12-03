@@ -418,12 +418,16 @@ class BaseDMA(ABC, Generic[InputT, DMAResultT]):
         language = getattr(loader, "language", None)
         return verified_sender_block_of(thought, task, language=language if isinstance(language, str) else None)
 
-    def format_task_context(self, task: Optional[Task], thought_depth: int = 0, thought: Any = None) -> str:
+    def format_task_context(
+        self, task: Optional[Task], thought_depth: int = 0, thought: Any = None, include_sender: bool = True
+    ) -> str:
         """Format task context for inclusion in DMA prompts.
 
         Args:
             task: The original Task object (or None if not found)
             thought_depth: Current thought depth (0=initial, >0=follow-up)
+            include_sender: False leaves out the VERIFIED SENDER block (a stage the policy shows no
+                ``sender_identity``, e.g. PDMA)
 
         Returns:
             Formatted string with task context for the prompt
@@ -444,7 +448,7 @@ class BaseDMA(ABC, Generic[InputT, DMAResultT]):
 
         # The sender as authentication verified it, apart from the message
         # text (#1366 item 5). Empty when the task carries no verified sender.
-        sender_block = self._verified_sender_block(task, thought)
+        sender_block = self._verified_sender_block(task, thought) if include_sender else ""
         if sender_block:
             parts.append("")
             parts.append(sender_block)

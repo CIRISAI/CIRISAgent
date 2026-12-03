@@ -488,9 +488,10 @@ class TestStepResultSchemas:
 
         # Create proper DMA result objects
         ethical_result = EthicalDMAResult(
-            action=HandlerActionType.SPEAK,
             rationale="Stakeholders: user, system. Action aligns with ethical principles Benevolence and integrity principles satisfied. Action aligns with ethical guidelines.",
             weight_alignment_score=0.85, ethical_alignment_score=0.85,
+            plausibility_score=0.9,
+            domain_alignment=0.9,
         )
 
         csdma_result = CSDMAResult(

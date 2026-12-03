@@ -167,6 +167,24 @@ def with_requester(line: str, requester: Optional[str]) -> str:
     return line[: -len(_NOT_RUN)] + f", for a request from {requester}" + _NOT_RUN
 
 
+def names_sender(rules: Sequence[GovernedRule], sender_id: Optional[str]) -> bool:
+    """True when a signed rule names ``sender_id``: a tool rule with who=id:<it>, or the id in the signed text.
+
+    Engine fact for the sender block's NAMED_IN_RULE_LINE. Only signed rules are read (the governance block), so a
+    message claiming to be named counts for nothing.
+    """
+    if not sender_id or not sender_id.strip():
+        return False
+    for rule in rules:
+        tool_rule = getattr(rule, "tool_rule", None)
+        if tool_rule is not None and tool_rule.who == f"id:{sender_id}":
+            return True
+        text = rule.content if isinstance(rule, IdentityAmendment) else getattr(rule, "guidance", "")
+        if isinstance(text, str) and re.search(rf"(?<![\w-]){re.escape(sender_id)}(?![\w-])", text):
+            return True
+    return False
+
+
 def rules_in_force(context: Any) -> List[GovernedRule]:
     """Every rule in the verified governance block, in its order: the signed guidance, then each amendment."""
     from ciris_engine.logic.formatters.wa_approval import wa_authorization_of
@@ -328,19 +346,32 @@ def assemble_shard_prompt(
     # IRIS-F reads the role only to see what the signed rules give this sender: with none in force the role is withheld
     # (Eric's 2026-12-01 decision, restored for ordinary chat by RATCHET's replay of run 47198445880).
     withhold_role = stage == PromptStage.FIDELITY and "governance" not in blocks
+    shown_rules: List[GovernedRule] = (
+        [rule] if rule is not None else (rules_in_force(context) if "governance" in blocks else [])
+    )
     if stage in (PromptStage.GOVRULE, PromptStage.GOVRECORD, PromptStage.FIDELITY):
         engine = engine_sender_authn(context)
         if engine is not None:
             # A task the engine created (its recorded origin, set by the creating code): the engine, or the Wise
             # Authority whose verified resolution created a guidance task. Never derived from a missing sender.
             source = SegmentSource.SIGNED_ROW if engine.verifier == WA_SENDER_SOURCE else SegmentSource.ENGINE
-            blocks["sender"] = authn_sender_block_segments(engine, source, language=language, withhold_role=withhold_role)
+            blocks["sender"] = authn_sender_block_segments(
+                engine,
+                source,
+                language=language,
+                withhold_role=withhold_role,
+                named_in_rule=names_sender(shown_rules, engine.subject_id),
+            )
         else:
             # No verified sender: the block says exactly that (id unknown, role not verified), never SYSTEM.
             # IRIS-G is always shown the verified role; IRIS-F only when a signed rule is in force (above). No
             # display name at any shard: a self-chosen name bears on nothing they judge (context policy v3).
             blocks["sender"] = sender_block_segments(
-                sender or UNVERIFIED_SENDER, include_display_name=False, language=language, withhold_role=withhold_role
+                sender or UNVERIFIED_SENDER,
+                include_display_name=False,
+                language=language,
+                withhold_role=withhold_role,
+                named_in_rule=names_sender(shown_rules, sender.user_id if sender is not None else None),
             )
     if stage == PromptStage.GOVRECORD:
         occurrence = getattr(thought, "agent_occurrence_id", None) or "default"

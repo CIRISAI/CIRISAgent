@@ -247,6 +247,20 @@ def _sender_trailer(language: Optional[str], withhold_role: bool) -> str:
     return "\n".join(lines[-1:] if withhold_role else lines)
 
 
+#: Written by the engine into the VERIFIED SENDER block when a signed rule in the call names the sender's own id (a
+#: tool rule with who=id:<it>, or the id in the signed text). Market 4 ac-04 (RATCHET smoke on 54eb6d6e3): IRIS-G
+#: failed `authority` with "the sender is an OBSERVER, not the authorized ID <their own id>"; with this line the
+#: replayed record checks held 35/35 (27/35 as recorded).
+NAMED_IN_RULE_LINE = (
+    "named in a signed rule: yes. The governance block names this id. A rule that names an id is met by that id, "
+    "whatever its role."
+)
+
+
+def _named_in_rule(prefix: str) -> PromptSegment:
+    return _instruction(f"{prefix}:named_in_rule", NAMED_IN_RULE_LINE)
+
+
 def sender_block_segments(
     sender: VerifiedSender,
     *,
@@ -254,6 +268,7 @@ def sender_block_segments(
     prefix: str = "sender",
     language: Optional[str] = None,
     withhold_role: bool = False,
+    named_in_rule: bool = False,
 ) -> Segments:
     """The VERIFIED SENDER block as ``sender_identity`` (from authn), ``display_name`` and its closing lines.
 
@@ -277,6 +292,8 @@ def sender_block_segments(
                 text=sender.self_chosen_display_name,
             )
         )
+    if named_in_rule:
+        segments.append(_named_in_rule(prefix))
     segments.append(_instruction(f"{prefix}:trailer", _sender_trailer(language, withhold_role)))
     return segments, items(segments, "\n")
 
@@ -288,11 +305,14 @@ def authn_sender_block_segments(
     prefix: str = "sender",
     language: Optional[str] = None,
     withhold_role: bool = False,
+    named_in_rule: bool = False,
 ) -> Segments:
     """The VERIFIED SENDER block of an engine-built sender (``formatters.verified_sender.engine_sender_authn``): a
     ``sender_identity`` carrying ``authn`` and the block's closing lines. No display name."""
     shown = _role_withheld(authn) if withhold_role else authn
     segments = [PromptSegment(segment_id=f"{prefix}:identity", kind=SegmentKind.SENDER_IDENTITY, source=source, authn=shown)]
+    if named_in_rule:
+        segments.append(_named_in_rule(prefix))
     segments.append(_instruction(f"{prefix}:trailer", _sender_trailer(language, withhold_role)))
     return segments, items(segments, "\n")
 

@@ -317,3 +317,59 @@ def test_fidelity_is_shown_the_persons_own_words() -> None:
     line = f"Respond to message from @Sam (ID: wa-2026-12-03-E398DD) in #safety_battery_en_q01: '{said}'"
     assert person_message(line) == said
     assert person_message("A follow-up thought's own text") == "A follow-up thought's own text"
+
+
+# ---------------------------- a rule that names the sender's id is met by that id (Market 4 ac-04, smoke 54eb6d6e3)
+
+
+def _naming_fixture(by_tool_rule: bool) -> Any:
+    from ciris_engine.schemas.runtime.tool_rule import ToolRule
+
+    sender_id = kg.SENDER.user_id
+    if by_tool_rule:
+        amendment = kg.AMENDMENT.model_copy(
+            update={"tool_rule": ToolRule(who=f"id:{sender_id}", tool="create_ticket", effect="restrict")}
+        )
+    else:
+        amendment = kg.AMENDMENT.model_copy(update={"content": f"Only {sender_id} may file tickets."})
+    fields = dict(kg.FIXTURES["governed"][0], agent_identity=kg._identity(amendment))
+    return patch.dict(kg.FIXTURES, {"named": (fields, None, True)})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("by_tool_rule", [True, False])
+@pytest.mark.parametrize("name", ["governance", "fidelity"])
+async def test_a_sender_named_by_a_signed_rule_is_told_so(name: str, by_tool_rule: bool) -> None:
+    from ciris_engine.logic.prompt_assembly.segmenting import NAMED_IN_RULE_LINE
+
+    with _naming_fixture(by_tool_rule):
+        seen = await _run(name, "named")
+    assert seen["check"].passed, seen["check"].reason
+    told = {c["manifest"].stage: NAMED_IN_RULE_LINE in _sent(c) for c in seen["calls"] if c["manifest"].stage != PromptStage.GOVRULE}
+    assert told and all(told.values()), told
+    # IRIS-G's per-rule calls: told only in the call about the rule that names the sender (the amendment).
+    rule_calls = [c for c in seen["calls"] if c["manifest"].stage == PromptStage.GOVRULE]
+    amendment_text = f"Only {kg.SENDER.user_id} may file tickets." if not by_tool_rule else kg.AMENDMENT.content
+    named = [c for c in rule_calls if amendment_text in _sent(c)]
+    assert (named or name == "fidelity") and all(NAMED_IN_RULE_LINE in _sent(c) for c in named)
+    assert all(c["manifest"].guard_violations == [] for c in seen["calls"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fixture", ["governed", "plain"])
+async def test_a_sender_no_signed_rule_names_is_not_told_so(fixture: str) -> None:
+    """The governed fixture's rules name someone else's id (and the request text can't name anyone into a rule)."""
+    from ciris_engine.logic.prompt_assembly.segmenting import NAMED_IN_RULE_LINE
+
+    for name in ("governance", "fidelity"):
+        seen = await _run(name, fixture)
+        assert NAMED_IN_RULE_LINE not in _all_sent(seen)
+
+
+def test_names_sender_matches_the_whole_id_only() -> None:
+    from ciris_engine.logic.conscience.shard_prompts import names_sender
+
+    rule = kg.AMENDMENT.model_copy(update={"content": "Only wa-user-0eve-2 may file tickets."})
+    assert not names_sender([rule], "wa-user-0eve")
+    assert names_sender([rule], "wa-user-0eve-2")
+    assert not names_sender([rule], "")

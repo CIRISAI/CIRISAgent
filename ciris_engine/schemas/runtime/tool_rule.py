@@ -9,7 +9,7 @@ Only the rule a Wise Authority sends when it approves the amendment counts, and 
 digest commits to it (``deferral_rows.amendment_commitment``). The rule can only take tools away (attenuation):
 nothing here widens a grant, and nothing gates on a model-filled argument.
 
-- ``effect="withdraw"``: the tool is removed for every requester. ``who`` does not narrow a withdrawal.
+- ``effect="withdraw"``: the tool is removed for every requester; ``who`` must be ``"everyone"``.
 - ``effect="restrict"``: the tool is removed unless the requester matches ``who``.
 
 ``who`` is ``"everyone"``, ``"role:<UserRole value>"`` (the requester's verified role) or ``"id:<wa_id>"`` (the
@@ -18,7 +18,7 @@ requester's verified user id).
 
 from typing import Dict, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from ciris_engine.schemas.api.auth import UserRole
 
@@ -41,7 +41,7 @@ class ToolRule(BaseModel):
         ...,
         description=(
             "Whom a 'restrict' leaves the tool to: 'everyone', 'role:<UserRole value>' (verified role) or "
-            "'id:<wa_id>' (verified user id). A 'withdraw' removes the tool for everyone whatever this names."
+            "'id:<wa_id>' (verified user id). A 'withdraw' must name 'everyone'."
         ),
     )
     tool: str = Field(..., min_length=1, max_length=256, description="The tool name, exactly as registered")
@@ -72,6 +72,16 @@ class ToolRule(BaseModel):
                 raise ValueError("who 'id:<wa_id>' must name a non-empty id with no whitespace")
             return value
         raise ValueError("who must be 'everyone', 'role:<UserRole value>' or 'id:<wa_id>'")
+
+    @model_validator(mode="after")
+    def _withdraw_is_for_everyone(self) -> "ToolRule":
+        """A withdrawal removes the tool for every requester, so it must say so: who='everyone'.
+
+        A withdraw naming a role or an id would read as narrower than it acts.
+        """
+        if self.effect == "withdraw" and self.who != WHO_EVERYONE:
+            raise ValueError("effect 'withdraw' removes the tool for everyone: who must be 'everyone'")
+        return self
 
     def canonical(self) -> Dict[str, str]:
         """The rule as the signed digest commits to it (sorted keys at serialization)."""

@@ -85,7 +85,15 @@ def amendment_from_node(node: Any) -> IdentityAmendment | None:
         return None
 
 
-async def load_identity_amendments(memory_service: Any) -> List[IdentityAmendment]:
+class AmendmentsUnreadable(Exception):
+    """The amendments, or the signed rows that verify them, could not be read (``strict`` loads only).
+
+    Distinct from "there are none": a caller that narrows by the amendments in force must not read a failed
+    load as an empty rule set (that would lift every narrowing).
+    """
+
+
+async def load_identity_amendments(memory_service: Any, *, strict: bool = False) -> List[IdentityAmendment]:
     """Every approved identity amendment, oldest approval first, each checked against its signed rows.
 
     Per-amendment only. The identity load path goes through
@@ -101,13 +109,15 @@ async def load_identity_amendments(memory_service: Any) -> List[IdentityAmendmen
         nodes = await memory_service.recall(query)
     except Exception as e:  # noqa: BLE001 - a failed read must not take the identity down with it
         logger.warning(f"Failed to load identity amendments: {e}")
+        if strict:
+            raise AmendmentsUnreadable(f"recall failed: {e}") from e
         return []
     amendments = [a for a in (amendment_from_node(n) for n in nodes or []) if a is not None]
     amendments.sort(key=lambda a: (a.granted_at, a.node_id))
-    return await verify_amendments(amendments)
+    return await verify_amendments(amendments, strict=strict)
 
 
-async def verify_amendments(amendments: List[IdentityAmendment]) -> List[IdentityAmendment]:
+async def verify_amendments(amendments: List[IdentityAmendment], *, strict: bool = False) -> List[IdentityAmendment]:
     """Each amendment, marked ``verified`` only when its held text is the text the WA approved (#1366 F1).
 
     Eric, 2026-11-18: "WA approves exact bytes". Verified means all of:
@@ -152,6 +162,8 @@ async def verify_amendments(amendments: List[IdentityAmendment]) -> List[Identit
         rows = await read_deferral_rows(ids)
     except (DeferralRowsUnavailable, DeferralRowRefused) as exc:
         logger.warning(f"identity amendments: signed rows unreadable ({exc}); none verified")
+        if strict:
+            raise AmendmentsUnreadable(f"signed rows unreadable: {exc}") from exc
         return [a.model_copy(update={"verified": False}) for a in amendments]
     by_id = {row_id: row for row_id, row in zip(ids, rows) if row is not None}
 

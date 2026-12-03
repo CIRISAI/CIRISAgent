@@ -62,7 +62,7 @@ class SuggestedToolRule(BaseModel):
 
     who: str = Field("", description="'everyone', 'role:<role>' or 'id:<id>'")
     tool: str = Field("", description="The tool name, exactly as registered")
-    effect: str = Field("", description="'withdraw' (no one may cause it) or 'restrict' (only who may)")
+    effect: str = Field("", description="'withdraw' (no one may cause it; who must be 'everyone') or 'restrict' (only who may)")
 
     model_config = ConfigDict(extra="forbid")
 
@@ -107,7 +107,7 @@ class DSASPDMALLMResult(PromptCarrier):
         None,
         description=(
             "Only with proposed_amendment, and only when the change is about who may cause a tool: a suggested "
-            "{who, tool, effect}. who: 'everyone', 'role:<role>' or 'id:<id>'; effect: 'withdraw' (no one) or "
+            "{who, tool, effect}. who: 'everyone', 'role:<role>' or 'id:<id>'; effect: 'withdraw' (no one; who 'everyone') or "
             "'restrict' (only who). A suggestion for the Wise Authority, who sets the rule that counts"
         ),
     )

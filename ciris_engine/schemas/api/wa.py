@@ -223,7 +223,7 @@ class ResolveDeferralRequest(BaseModel):
         None,
         description=(
             "A structured tool rule the approved amendment carries: {who, tool, effect}. who is 'everyone', "
-            "'role:<UserRole value>' or 'id:<wa_id>'; effect 'withdraw' removes the tool for every requester, "
+            "'role:<UserRole value>' or 'id:<wa_id>'; effect 'withdraw' (who must be 'everyone') removes the tool for every requester, "
             "'restrict' removes it unless the requester is who. The Wise Authority SETS it here: a rule the "
             "agent's proposal suggests (identity_change.proposed_tool_rule) counts only if sent here. Only with "
             "resolution='approve' AND amendment_text (400, reason id wa.amendment_tool_rule_requires_approved_text). "

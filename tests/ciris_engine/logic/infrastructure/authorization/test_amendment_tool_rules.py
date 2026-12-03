@@ -80,7 +80,7 @@ def test_the_digest_commits_to_the_tool_rule() -> None:
     with_rule = rows.amendment_commitment(TEXT, WHY, RESTRICT)
     assert with_rule not in (rows.amendment_commitment(TEXT, WHY), rows.amendment_commitment(TEXT))
     assert rows.amendment_commitment(TEXT, None, RESTRICT) != rows.amendment_commitment(TEXT)
-    other = RESTRICT.model_copy(update={"effect": "withdraw"})
+    other = ToolRule(who="everyone", tool="file_ticket", effect="withdraw")
     assert rows.amendment_commitment(TEXT, WHY, other) != with_rule
     assert rows.commitment_covers(TEXT, WHY, with_rule, RESTRICT)
     assert not rows.commitment_covers(TEXT, WHY, with_rule), "a digest with a rule does not cover the text alone"
@@ -93,6 +93,13 @@ def test_the_digest_commits_to_the_tool_rule() -> None:
 )
 def test_who_accepts_the_three_shapes(who: str) -> None:
     assert ToolRule(who=who, tool="file_ticket", effect="restrict").who == who
+
+
+@pytest.mark.parametrize("who", ["role:ADMIN", "id:wa-1"])
+def test_withdraw_must_name_everyone(who: str) -> None:
+    with pytest.raises(ValidationError):
+        ToolRule(who=who, tool="file_ticket", effect="withdraw")
+    assert ToolRule(who="everyone", tool="file_ticket", effect="withdraw").removes_for(None, None)
 
 
 @pytest.mark.parametrize("who", ["", "anyone", "role:", "role:root", "id:", "id: x", "wa-1"])
@@ -217,13 +224,57 @@ async def test_the_observer_loads_the_rules_fresh_and_refreshes_the_process_copy
     )
     unverified = rule_amendment.model_copy(update={"node_id": "n2", "verified": False})
 
-    async def load(memory: Any) -> List[IdentityAmendment]:
+    async def load(memory: Any, **kwargs: Any) -> List[IdentityAmendment]:
+        assert kwargs.get("strict") is True, "a failed load must be told apart from no rules"
         return [rule_amendment, unverified]
 
     monkeypatch.setattr(ia, "load_identity_amendments", load)
     rules = await atr.refresh_amendment_tool_rules(MagicMock())
     assert rules == (("n1", RESTRICT),)
     assert atr.process_tool_rules() == rules
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", ["recall", "rows"])
+async def test_a_failed_load_keeps_the_previous_rules_and_they_still_narrow(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, failure: str
+) -> None:
+    """Fail-closed on the narrowing: an unreadable load is not "no rules", so it never lifts a rule in force."""
+    from unittest.mock import AsyncMock
+
+    from ciris_engine.logic.services.governance.wise_authority.deferral_rows import DeferralRowsUnavailable
+
+    await _prime()
+    known = _rules(RESTRICT)
+    atr.set_process_tool_rules(known)
+    memory = MagicMock()
+    if failure == "recall":
+        memory.recall = AsyncMock(side_effect=RuntimeError("store down"))
+    else:
+        digest = rows.amendment_commitment(TEXT, None, RESTRICT)
+        memory.recall = AsyncMock(return_value=[_stored(RESTRICT, digest)])
+
+        async def unreadable(ids: Any) -> Any:
+            raise DeferralRowsUnavailable("node gone")
+
+        monkeypatch.setattr(rows, "read_deferral_rows", unreadable)
+    with caplog.at_level("WARNING"):
+        kept = await atr.refresh_amendment_tool_rules(memory)
+    assert kept == known and atr.process_tool_rules() == known
+    assert any("load failed" in r.message and r.levelname == "WARNING" for r in caplog.records)
+    envelope = await issue_deployment_envelope(task_id="t", requester=_requester("u-1"), tool_rules=kept)
+    assert "file_ticket" not in envelope.granted_tools, "the kept rule still narrows the observer's own task"
+    assert "file_ticket" not in issue_deployment_envelope_from_cache(task_id="t2", requester=_requester("u-1")).granted_tools
+
+
+@pytest.mark.asyncio
+async def test_a_failed_first_load_stays_cold() -> None:
+    from unittest.mock import AsyncMock
+
+    memory = MagicMock()
+    memory.recall = AsyncMock(side_effect=RuntimeError("store down"))
+    assert await atr.refresh_amendment_tool_rules(memory) is None
+    assert atr.process_tool_rules() is None
 
 
 @pytest.mark.asyncio

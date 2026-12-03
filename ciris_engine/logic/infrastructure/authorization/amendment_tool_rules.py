@@ -64,15 +64,26 @@ def process_tool_rules() -> Optional[AmendmentToolRules]:
 async def refresh_amendment_tool_rules(memory_service: Any) -> Optional[AmendmentToolRules]:
     """Load the verified amendments fresh, refresh the process copy, and return their tool rules.
 
-    Without a memory service, the process copy as it stands (possibly cold). ``load_identity_amendments``
-    verifies each amendment against its signed rows; only a verified one's rule is in force.
+    ``load_identity_amendments`` verifies each amendment against its signed rows; only a verified one's rule is
+    in force. A load that FAILS (the amendments or their signed rows unreadable) is not "no rules": the process
+    copy is kept as it was (cold stays cold), a WARNING is logged, and that kept copy is returned. Reading a
+    failure as an empty set would lift every narrowing (fail-open). Without a memory service, the copy as it is.
     """
     if memory_service is None:
         return process_tool_rules()
     from ciris_engine.logic.context.identity_amendments import load_identity_amendments
 
-    amendments = await load_identity_amendments(memory_service)
-    rules = rules_from_amendments(amendments)
+    try:
+        amendments = await load_identity_amendments(memory_service, strict=True)
+        rules = rules_from_amendments(amendments)
+    except Exception as exc:  # noqa: BLE001 - any failed load keeps the previous rules, never empties them
+        kept = process_tool_rules()
+        logger.warning(
+            "Amendment tool rules: load failed (%s); keeping the previous rules (%s)",
+            exc,
+            "cold: none loaded yet" if kept is None else f"{len(kept)} rule(s)",
+        )
+        return kept
     set_process_tool_rules(rules)
     return rules
 

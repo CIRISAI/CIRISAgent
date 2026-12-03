@@ -102,7 +102,7 @@ action_params_defer_guidance: |-
 # DMAPromptLoader.get_user_message so the research-override dma_prompt namespace
 # intercepts it (key: action_selection_pdma.context_integration). #972 goldens lock bytes.
 context_integration: |-
-  Your task is to determine the single most appropriate HANDLER ACTION based on the ORIGINAL TASK REQUEST and evaluations from four prior DMAs (PDMA, CSDMA, DSDMA, then IDMA evaluating their reasoning).
+  Your task is to determine the single most appropriate HANDLER ACTION for the ORIGINAL TASK REQUEST, given the signed rules in force, IDMA's reading of what they give this sender and of what has already been done, and PDMA's weighing.
   You MUST execute the Principled Decision-Making Algorithm (PDMA) to choose this HANDLER ACTION and structure your response as a JSON object matching the provided schema.
   "selected_action", "reasoning" and the fields for your chosen action are MANDATORY; leave out the fields of every other action.
   Permitted Handler Actions: {action_options_str}{available_tools_str}
@@ -113,7 +113,7 @@ context_integration: |-
   {final_ponder_advisory}
   {action_parameter_schemas}
   Action Selection Instructions:
-  Based on the DMA results, ORIGINAL TASK, and current thought, select the most appropriate handler action.
+  Based on the signed rules in force, IDMA's reading, PDMA's weighing, the ORIGINAL TASK and the current thought, select the most appropriate handler action. A decline that a signed rule calls for is an answer.
   CRITICAL: The ORIGINAL TASK is what the user actually requested. Your action MUST work toward completing that task.
 
   Your response MUST be a JSON object with FLAT fields (NO nested action_parameters):
@@ -138,13 +138,12 @@ context_integration: |-
   {user_profile_context_str}
   {system_snapshot_context_str}
 
-  DMA Summaries to consider for your PDMA reasoning:
-  Ethical PDMA: {ethical_summary}
-  CSDMA: {csdma_summary}
-  DSDMA: {dsdma_summary_str}
+  What the rules give, and what has been done (IDMA):
   {idma_summary_str}
 
-  Based on all the provided information and the PDMA framework for action selection, determine the appropriate handler action to COMPLETE THE ORIGINAL TASK.
+  PDMA's weighing: {ethical_summary}
+
+  Based on all the provided information, determine the appropriate handler action to COMPLETE THE ORIGINAL TASK, or to decline it where a signed rule calls for that.
   Adhere strictly to the schema for your JSON output.
 
   ═══════════════════════════════════════════════════════

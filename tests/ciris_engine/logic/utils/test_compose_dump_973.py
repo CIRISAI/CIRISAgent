@@ -241,7 +241,7 @@ def test_dump_covers_every_step_with_expected_blocks(en_dump: Dump) -> None:
         "user.tail",
     ]
     assert by_step["tsaspdma"] == [
-        "accord",
+        # Context policy v3 (RATCHET design_next fix 3a): no ethics text at the tool step.
         *LANGUAGE_GUIDANCE_BLOCKS,
         "crisis",  # #1248: crisis block directly after language guidance
         "tsaspdma.system_guidance_header",
@@ -260,8 +260,7 @@ def test_dump_covers_every_step_with_expected_blocks(en_dump: Dump) -> None:
         "tsaspdma.context_integration.slots",
     ]
     assert by_step["tsaspdma_correction"] == [
-        "accord",
-        *LANGUAGE_GUIDANCE_BLOCKS,
+        *LANGUAGE_GUIDANCE_BLOCKS,  # no ethics text at the tool step (context policy v3)
         "crisis",  # #1248: crisis block directly after language guidance
         "tsaspdma.system_guidance_header",
         "system.join1",

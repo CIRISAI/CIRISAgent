@@ -92,7 +92,8 @@ def test_the_tool_step_reads_the_amended_identity():
 
 
 @pytest.mark.parametrize("module, needle", [
-    ("ciris_engine.logic.dma.pdma", "identity_segments(agent_identity, language)"),  # assembler path (#1366 Phase 3)
+    # PDMA reads the identity WITHOUT its amendments (RATCHET's clean split, 2026-12-03): those are signed, IDMA's.
+    ("ciris_engine.logic.dma.pdma", "identity_segments(without_amendments(agent_identity), language)"),
     ("ciris_engine.logic.dma.csdma", "identity_segments(agent_identity, language)"),  # assembler path (#1366 Phase 3)
     ("ciris_engine.logic.dma.tsaspdma", "agent_identity = self._agent_identity(context)"),
 ])

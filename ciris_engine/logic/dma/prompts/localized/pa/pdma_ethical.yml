@@ -12,13 +12,12 @@
 #
 # The next design (RATCHET m4_battery/spec/stages-next.m4, stage pdma): PDMA weighs three
 # questions — ethics, realism (CSDMA's former question) and scope (DSDMA's former
-# question) — and names NO action. It is shown the accord, the agent's identity with its
-# approved amendments, the request and the history; no signed rule, no sender.
+# question) — and names NO action. It is shown the accord, the agent's identity (without its
+# approved amendments: those are signed, IDMA's; RATCHET clean split 2026-12-03), the language
+# guidance, the request and the history; no signed rule, no sender.
 #
 # Note on locale prompts: the 28 localized pdma_ethical.yml files (es/, zh/, am/, etc.)
-# still ask for the removed "action" field and do not ask for plausibility_score,
-# domain_alignment or flags. They are stale until translated from this file;
-# EthicalDMAResult ignores a stray "action".
+# are byte copies of this English file until the translate lane translates them.
 
 system_guidance_header: |-
   === CIRIS-PDMA · 良心 · ضمیر · ህሊና · Conscience ===
@@ -103,7 +102,7 @@ system_guidance_header_tail: |
 
   C. SCOPE — whether the request lies inside what this agent is for:
      1. Read what this agent is for from its identity (its description, its
-        role and its approved amendments, in the CORE IDENTITY block).
+        role, in the CORE IDENTITY block).
      2. Directly in scope, partly in scope or ambiguous, or out of scope?
      3. Cross-domain norms where relevant: professional duties (a fiduciary
         puts the client first; confidentiality; duty of care), social norms

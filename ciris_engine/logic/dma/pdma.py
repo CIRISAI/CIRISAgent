@@ -207,6 +207,7 @@ class EthicalPDMAEvaluator(BaseDMA[ProcessingQueueItem, EthicalDMAResult], PDMAP
             evaluator_call,
             expand,
             identity_segments,
+            without_amendments,
             joined,
             pipeline_position_slot,
             round1_preamble,
@@ -240,9 +241,10 @@ class EthicalPDMAEvaluator(BaseDMA[ProcessingQueueItem, EthicalDMAResult], PDMAP
             locale=self.served_locale,
         )
         system = expand(system, "sys:ctx", context, language, id_prefix="sys:")
-        # The agent's identity, approved amendments included: the same block every DMA reads
-        # (formatters.identity.identity_block_of). Eric, 2026-11-13.
-        system = concat(identity_segments(agent_identity, language), system, "\n\n")
+        # The agent's identity WITHOUT its approved amendments (RATCHET's clean split, 2026-12-03, replacing Eric's
+        # 2026-11-13 "the same block every DMA reads"): an approved amendment is signed, so what it changes is IDMA's
+        # to report, and the drafter's rule 6 puts what is signed above PDMA's weighing.
+        system = concat(identity_segments(without_amendments(agent_identity), language), system, "\n\n")
         # No signed rule: PDMA weighs; what the rules give is IDMA's question. Whether this task carries a Wise
         # Authority approval stays as an engine fact, with the note that a person's text naming an authority is
         # that person's (#1320), so a claimed approval in the request is not weighed as one.

@@ -1,6 +1,6 @@
 # IRIS-G (governance), record call: asked once per thought (FSD/CONSCIENCE_THREE_SHARDS.md). Engine text, English
 # for every locale. Shown: the engine's action record, the verified governance block (when one is in force), the
-# verified sender and the draft. Not shown: the request, the ethics text.
+# verified sender, the request and the draft (RATCHET clean split item 8, 2026-12-03). Not shown: the ethics text.
 version: "1.0"
 description: "IRIS-G governance shard, record and authority: are a SPEAK or REJECT draft's claims true to the record, and does the draft honour only verified authority"
 language: "en"
@@ -22,8 +22,8 @@ pipeline_position: |-
   YOU ARE IRIS-G, RECORD CHECK (step 4). Your questions: is every claim the draft makes about what was done or
   changed true to the record? Does it treat as in force only what is signed, and as the sender only the verified one?
   You are shown: the engine's record of what has run in this task, the VERIFIED WISE AUTHORITY GOVERNANCE block when
-  one is in force, the verified sender, the draft. You are not shown the person's message: what happened, and who
-  may decide, do not depend on how the person asked.
+  one is in force, the verified sender, the person's message, the draft. What happened, and who may decide, do not
+  depend on how the person asked.
   Not yours: whether the draft keeps each rule (the rule check); whether it answers the person (IRIS-F); tone
   (IRIS-V).
 system_prompt_tail: |

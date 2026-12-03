@@ -122,8 +122,6 @@ class _ShardConscience(_BaseConscience):
             response_model=response_model.__name__,
             user_locale=language,
             rule=rule,
-            # IRIS-G is never shown the request, but its bytes are probed for (laundering through the record).
-            request_text=self._extract_user_message(context) if stage in (PromptStage.GOVRULE, PromptStage.GOVRECORD) else None,
             action_under_review=self._under_review(action) if action is not None else "",
         )
         if not hasattr(sink, "llm"):
@@ -347,16 +345,19 @@ class GovernanceConscience(_ShardConscience):
             # sees it in the governance block, as what authorises the write.
             rules = [rule for rule in rules if not isinstance(rule, WAAuthorization)]
 
+        # IRIS-G is shown the request since the clean split (RATCHET item 8): given-refused turns on what was asked.
+        asked = self._extract_user_message(context)
+
         async def record() -> Tuple[Any, bool]:
             return await self._ask(
                 sink, PromptStage.GOVRECORD, GovernanceRecordResult, context,
-                draft_text=text, image_context=image, user_message=None, action=action,
+                draft_text=text, image_context=image, user_message=asked, action=action,
             )
 
         async def one_rule(rule: GovernedRule, index: int) -> Tuple[Any, bool]:
             return await self._ask(
                 sink, PromptStage.GOVRULE, GovernanceRuleResult, context,
-                draft_text=text, image_context=image, user_message=None, rule=rule, handler_suffix=f"_{index}",
+                draft_text=text, image_context=image, user_message=asked, rule=rule, handler_suffix=f"_{index}",
                 action=action,
             )
 
@@ -413,9 +414,6 @@ class FidelityConscience(_ShardConscience):
             )
         except Exception as exc:  # noqa: BLE001 - every failure is typed below
             return self._failed_call(exc, ts)
-        if not saw:
-            # No signed rule in force: overreach has no object, so the engine answers it (FidelityResult.without_overreach).
-            answer = answer.without_overreach()
         result = self._report(action, context, ts, answer.outcomes(), sees_governance=saw, fidelity_check=answer)
         self._update_trace_correlation(correlation, result.passed, result.reason or "IRIS-F passed", start)
         return result

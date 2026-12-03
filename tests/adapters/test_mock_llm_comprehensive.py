@@ -152,7 +152,6 @@ class TestMockLLMComprehensive:
         self._assert_instructor_extras(response)
         assert response.answers_verdict == "pass"
         assert response.attribution_verdict == "pass"
-        assert response.overreach_verdict == "pass"
         assert response.failures() == []
 
     @pytest.mark.asyncio

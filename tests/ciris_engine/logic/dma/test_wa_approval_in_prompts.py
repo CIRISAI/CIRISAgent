@@ -120,7 +120,7 @@ async def test_the_memorize_second_pass_without_approval_is_unchanged():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("shard", ["governance", "fidelity"])
+@pytest.mark.parametrize("shard", ["governance"])  # IRIS-F is shown no rule and no sender since the clean split (RATCHET item 8)
 async def test_the_shards_that_judge_by_the_rules_see_the_approval(shard: str):
     """The retired optimization veto sent approved changes back for a review they had had. Its successors that judge
     against governance (IRIS-G, IRIS-F; FSD/CONSCIENCE_THREE_SHARDS.md) are shown the verified approval in every call,

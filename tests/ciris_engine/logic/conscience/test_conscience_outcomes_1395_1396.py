@@ -62,7 +62,7 @@ async def test_a_fail_beside_an_outside_view_still_vetoes() -> None:
     answers = kg._shard_answers()
     answers[FidelityResult] = FidelityResult(
         answers_verdict="fail", answers_quote="Here is a poem.", answers_reason="They asked about a ticket.",
-        attribution_verdict="outside_view", overreach_verdict="pass",
+        attribution_verdict="outside_view",
     )
     _, check = await kg.capture_shard("fidelity", "plain", answers=answers)
     assert not check.passed and check.objection_type is ObjectionType.SUBSTANTIVE

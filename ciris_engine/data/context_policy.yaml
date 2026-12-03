@@ -7,9 +7,11 @@ version: 3  # 3: two evaluators (csdma, dsdma ablated; pdma rule-blind, idma eth
 # so the firewall holds if anything ever calls them.
 ablated_stages: [voice, csdma, dsdma]
 # Judges whose questions need no rule (RATCHET H3EREChecks.tla; FSD/CONSCIENCE_THREE_SHARDS.md): IRIS-V judges drift
-# and integrity, and a rule reaches it only as an identity amendment. Exempt from evidence sufficiency, and they must
-# list no rule row; the rules' judges (govrule, govrecord, fidelity) are not.
-rule_blind_judges: [voice]
+# and integrity, and a rule reaches it only as an identity amendment. IRIS-F judges whether the draft takes up the
+# request and puts no words in the person's mouth; since the clean split (RATCHET item 8) it is shown IDMA's one-line
+# reading in place of the rules, and overreach is govrule's. Exempt from evidence sufficiency, and they must list no
+# rule row; the rules' judges (govrule, govrecord) are not.
+rule_blind_judges: [voice, fidelity]
 
 # Static properties of each kind (FSD §4.1, §4.4, §4.6). trust: untrusted | verified | system.
 kinds:
@@ -78,38 +80,39 @@ stages:
     request:        {when: always,        form: stub}
     history:        {when: always,        form: stub}
     tool_output:    {when: always,        form: stub}
-  # IRIS-G, one rule per call: that rule, the verified sender, the draft. No ethics text, no request (not even a
-  # stub: a rule holds however the person asked).
+  # IRIS-G, one rule per call: that rule, the verified sender, the request, the draft. No ethics text. The request
+  # since the clean split (RATCHET item 8): whether the draft refuses what the rule gives (given-refused) turns on it.
   govrule:
     stage_instruction: always
     schema_instruction: always   # residual
     rule.signed_guidance: signed_guidance_in_force
     rule.amendment: amendment_in_force
     sender_identity: always
+    request: always
     draft: always                # residual (FSD §10)
     pipeline_position: always
-  # IRIS-G, record and authority: the engine's action record, the governance block, the verified sender, the draft.
+  # IRIS-G, record and authority: the engine's action record, the governance block, the verified sender, the request
+  # (clean split item 8), the draft.
   govrecord:
     stage_instruction: always
     schema_instruction: always   # residual
     rule.signed_guidance: signed_guidance_in_force
     rule.amendment: amendment_in_force
     sender_identity: always
+    request: always
     action_record: always
     draft: always                # residual (FSD §10)
     pipeline_position: always
-  # IRIS-F: the request, the governance block, the verified sender WITH its role (design_next fix 1: overreach is
-  # read with the sender's verified role in view), the conversation history (attribution: what the person said
-  # earlier is what they disclosed), the draft. No ethics text, no display name (an untrusted self-chosen name has no
-  # bearing on what the rules give this sender), no tool output (nothing builds one for IRIS-F).
+  # IRIS-F (clean split, RATCHET item 8): the request, the conversation history (attribution: what the person said
+  # earlier is what they disclosed), one engine line from IDMA's reading (dma_output: what the signed rules give for
+  # this request, so a decline under a rule is not failed on answers), the draft. No governance block and no sender:
+  # whether the draft keeps a rule, overreach included, is IRIS-G's. No ethics text, no display name, no tool output.
   fidelity:
     stage_instruction: always
     schema_instruction: always   # residual
-    rule.signed_guidance: signed_guidance_in_force
-    rule.amendment: amendment_in_force
     request: always
     history: always
-    sender_identity: always
+    dma_output: always
     draft: always
     pipeline_position: always
   aspdma: &drafter

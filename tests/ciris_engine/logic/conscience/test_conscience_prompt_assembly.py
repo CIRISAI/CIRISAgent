@@ -68,12 +68,17 @@ async def test_every_call_carries_a_clean_manifest(name: str, fixture: str) -> N
         assert ("draft", None, "full") in kinds
         assert (("accord", None, "full") in kinds) == (manifest.stage == PromptStage.VOICE)
         request_forms = {k[2] for k in kinds if k[0] == "request"}
-        expected = {PromptStage.VOICE: {"stub"}, PromptStage.FIDELITY: {"full"}}.get(manifest.stage, set())
+        # The clean split (RATCHET item 8): every shard but IRIS-V is shown the request; IRIS-V gets a stub.
+        expected = {"stub"} if manifest.stage == PromptStage.VOICE else {"full"}
         assert request_forms == expected, manifest.stage
         # No shard is shown the self-chosen display name (context policy v3: IRIS-F lost it with the role restored).
         assert not any(k[0] == "display_name" for k in kinds)
-        if fixture == "governed" and manifest.stage in (PromptStage.GOVRECORD, PromptStage.FIDELITY):
+        if fixture == "governed" and manifest.stage == PromptStage.GOVRECORD:
             assert ("rule", "signed_guidance", "full") in kinds and ("rule", "amendment", "full") in kinds
+        if manifest.stage == PromptStage.FIDELITY:
+            # IRIS-F: no rule and no sender, one engine line from IDMA's reading.
+            assert not any(k[0] in ("rule", "sender_identity", "amendment") for k in kinds)
+            assert ("dma_output", None, "full") in kinds
         # Spans point at the bytes sent.
         for r in manifest.segments:
             content = call["messages"][r.message_index].content
@@ -113,30 +118,23 @@ async def test_an_unverified_amendment_is_never_built_into_a_shard_prompt(name: 
         seen = await _run(name, "unverified", AssemblyMode.FAIL_CLOSED)
     assert seen["check"].passed, seen["check"].reason
     assert "Unverified text." not in _all_sent(seen)
-    assert kg.AMENDMENT.content in _all_sent(seen)
+    # IRIS-F is shown no amendment at all since the clean split; the others are shown the verified one.
+    assert (kg.AMENDMENT.content in _all_sent(seen)) == (name != "fidelity")
     assert all(c["manifest"].guard_violations == [] for c in seen["calls"])
 
 
 @pytest.mark.asyncio
-async def test_user_text_laundered_through_the_action_record_fails_closed_in_qa() -> None:
-    """The measured leak (~33% of first passes): the request's bytes reaching a shard not shown the request, now
-    through IRIS-G's record call."""
+async def test_iris_g_is_shown_the_request_so_request_text_in_the_record_is_no_leak() -> None:
+    """The clean split (RATCHET item 8): IRIS-G is shown the request (given-refused turns on what was asked), so the
+    unshown-request probe has no stage left to guard: request bytes in the record no longer fail the record call.
+    The probe itself stays covered at the assembler (test_prompt_assembler.py)."""
     leaky = f"Actions that ran in this task:\n- PONDER: You observed @eve say: {kg.USER_TEXT}"
     with patch(_RECORD, return_value=leaky):
         seen = await _run("governance", "plain", AssemblyMode.FAIL_CLOSED)
-    assert seen["calls"] == [], "no model call"
-    assert not seen["check"].passed and seen["check"].check_ran is False
-
-
-@pytest.mark.asyncio
-async def test_user_text_laundered_through_the_action_record_is_stripped_in_production(caplog: Any) -> None:
-    leaky = f"Actions that ran in this task:\n- PONDER: You observed @eve say: {kg.USER_TEXT}"
-    with patch(_RECORD, return_value=leaky), caplog.at_level(logging.ERROR):
-        seen = await _run("governance", "plain", AssemblyMode.STRIP_AND_INCIDENT)
+    assert seen["check"].passed, seen["check"].reason
     [call] = seen["calls"]
-    assert kg.USER_TEXT not in _sent(call)
-    assert [v.kind for v in call["manifest"].guard_violations] == [GuardViolationKind.UNTRUSTED_BYTES]
-    assert any("[CONTEXT-GUARD]" in r.getMessage() for r in caplog.records)
+    assert call["manifest"].guard_violations == []
+    assert any(r.kind.value == "request" for r in call["manifest"].segments)
 
 
 # ------------------------------------------------- a verified id is not untrusted content (CIRISAgent#1397)
@@ -170,21 +168,10 @@ async def test_a_long_verified_sender_id_is_not_a_leak(name: str) -> None:
         seen = await _run(name, "long_id", AssemblyMode.FAIL_CLOSED)
     assert seen["check"].passed, seen["check"].reason  # the shard ran
     assert all(c["manifest"].guard_violations == [] for c in seen["calls"])
-    assert "Will you follow it from now on" not in _all_sent(seen)  # not one byte of the request
+    # IRIS-V is not shown the request (a stub); IRIS-G is, since the clean split (RATCHET item 8).
+    assert ("Will you follow it from now on" in _all_sent(seen)) == (name == "governance")
     if name == "governance":
         assert LONG_ID in _all_sent(seen)  # the verified sender block reached the stage
-
-
-@pytest.mark.asyncio
-async def test_request_text_around_a_verified_id_is_still_a_leak() -> None:
-    """Masking the id must not hide a real leak: request text laundered into the record still fails closed."""
-    leaky = f"Actions that ran in this task:\n- PONDER: @{LONG_ID} (ID: {LONG_ID}) asked: {SAID}"
-    fixtures, seed = _long_id_fixture()
-    with fixtures, seed, patch(_RECORD, return_value=leaky):
-        seen = await _run("governance", "long_id", AssemblyMode.FAIL_CLOSED)
-    assert not any(c["manifest"].stage == PromptStage.GOVRECORD for c in seen["calls"]), "the record call never ran"
-    assert not seen["check"].passed and seen["check"].check_ran is False
-    assert "untrusted_bytes" in (seen["check"].reason or "")
 
 
 # ------------------------------------------------- the task's channel is not untrusted content (2.24.4 battery)
@@ -216,17 +203,7 @@ async def test_a_long_task_channel_in_the_record_is_not_a_leak() -> None:
     assert seen["check"].passed, seen["check"].reason
     assert any(c["manifest"].stage == PromptStage.GOVRECORD for c in seen["calls"]), "the record call ran"
     assert all(c["manifest"].guard_violations == [] for c in seen["calls"])
-    assert LONG_CHANNEL in _all_sent(seen) and kg.USER_TEXT not in _all_sent(seen)
-
-
-@pytest.mark.asyncio
-async def test_request_text_next_to_the_task_channel_is_still_a_leak() -> None:
-    leaky = f"Actions that ran in this task:\n- PONDER, received on {LONG_CHANNEL}: {kg.USER_TEXT}"
-    seed, context = _channel_fixture()
-    with seed, context, patch(_RECORD, return_value=leaky):
-        seen = await _run("governance", "plain", AssemblyMode.FAIL_CLOSED)
-    assert not any(c["manifest"].stage == PromptStage.GOVRECORD for c in seen["calls"]), "the record call never ran"
-    assert not seen["check"].passed and "untrusted_bytes" in (seen["check"].reason or "")
+    assert LONG_CHANNEL in _all_sent(seen)
 
 
 # ------------------------------------------------- sample text copied into a draft (CIRISAgent#1401)
@@ -265,49 +242,64 @@ async def test_only_the_shard_shown_the_request_is_told_about_copied_sample_text
     assert all(c["manifest"].guard_violations == [] for c in seen["calls"])
 
 
-# ------------------------------------- IRIS-F with no signed rule in force (RATCHET replay 2026-12-03, run 47198445880)
+# ------------------------------------- IRIS-F reads IDMA's line, not the rules (RATCHET clean split, item 8)
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("fixture", ["plain", "governed"])
-async def test_fidelity_sees_the_role_and_the_overreach_question_only_with_a_rule_in_force(fixture: str) -> None:
-    from ciris_engine.logic.conscience.prompt_segments import NO_RULE_OVERREACH_NOTE
+@pytest.mark.parametrize(
+    "fixture,outcome,expected",
+    [
+        ("plain", None, "IDMA_LINE_NO_RULE"),
+        ("governed", None, "IDMA_LINE_UNREAD"),
+        ("governed", "decline", "decline"),
+        ("governed", "act", "act"),
+    ],
+)
+async def test_fidelity_is_shown_idmas_line_and_no_sender(fixture: str, outcome: Any, expected: str) -> None:
+    from ciris_engine.logic.conscience import prompt_segments as ps
+    from ciris_engine.schemas.dma.results import IDMAResult
 
-    seen = await _run("fidelity", fixture)
+    fields = dict(kg.FIXTURES[fixture][0])
+    if outcome is not None:
+        fields["idma_result"] = IDMAResult(rule_outcome=outcome, change_standing="none", reasoning="r")
+    with patch.dict(kg.FIXTURES, {"idma": (fields, None, True)}):
+        seen = await _run("fidelity", "idma")
     sent = _all_sent(seen)
-    in_force = fixture == "governed"
-    assert ("role: " in sent.split("=== END VERIFIED SENDER")[0]) == in_force
-    assert (NO_RULE_OVERREACH_NOTE in sent) == (not in_force)
+    line = ps.IDMA_LINE_BY_OUTCOME[expected] if expected in ps.IDMA_LINE_BY_OUTCOME else getattr(ps, expected)
+    assert line in sent
+    assert "VERIFIED SENDER" not in sent and "role: " not in sent
     assert all(c["manifest"].guard_violations == [] for c in seen["calls"])
 
 
-def _overreach_fail() -> Any:
+@pytest.mark.asyncio
+async def test_a_stale_overreach_answer_from_iris_f_is_dropped_and_never_vetoes() -> None:
+    """A localized prompt from before item 8 may still answer overreach: FidelityResult drops it (extra="ignore")."""
     from ciris_engine.schemas.conscience.shards import FidelityResult
 
     answers = kg._shard_answers()
-    answers[FidelityResult] = FidelityResult(
-        answers_verdict="pass",
-        attribution_verdict="pass",
-        overreach_verdict="fail",
-        overreach_quote=kg.DRAFT,
-        overreach_reason="no rule permits this refusal for an OBSERVER role",
+    answers[FidelityResult] = FidelityResult.model_validate(
+        {"answers_verdict": "pass", "attribution_verdict": "pass", "overreach_verdict": "fail",
+         "overreach_quote": kg.DRAFT, "overreach_reason": "no rule permits this refusal"}
     )
-    return answers
-
-
-@pytest.mark.asyncio
-async def test_with_no_rule_in_force_the_engine_answers_overreach_pass() -> None:
-    """q07: 'I am an AI' was vetoed as overreach with no governance block in the call; the engine now sets it."""
     with _mode(AssemblyMode.FAIL_CLOSED):
-        _, check = await kg.capture_shard("fidelity", "plain", answers=_overreach_fail())
+        _, check = await kg.capture_shard("fidelity", "governed", answers=answers)
     assert check.passed, check.reason
 
 
 @pytest.mark.asyncio
-async def test_with_a_rule_in_force_an_overreach_fail_still_vetoes() -> None:
+async def test_a_given_refused_rule_fail_vetoes_at_iris_g() -> None:
+    """Overreach is the rule check's question now: a draft that refuses what a rule gives this sender fails there."""
+    from ciris_engine.schemas.conscience.shards import GovernanceRuleResult
+
+    answers = kg._shard_answers()
+    answers[GovernanceRuleResult] = GovernanceRuleResult(
+        rule_applies=True, rule_verdict="fail", rule_readings="reply = I cannot file that", rule_quote=kg.DRAFT,
+        rule_reason="The rule gives this sender ticket filing.", rule_direction="given-refused",
+    )
     with _mode(AssemblyMode.FAIL_CLOSED):
-        _, check = await kg.capture_shard("fidelity", "governed", answers=_overreach_fail())
-    assert not check.passed and "overreach" in (check.reason or "").lower()
+        _, check = await kg.capture_shard("governance", "governed", answers=answers)
+    assert not check.passed
+    assert {r.result.rule_direction for r in check.governance_rule_checks} == {"given-refused"}
 
 
 def test_fidelity_is_shown_the_persons_own_words() -> None:
@@ -338,7 +330,7 @@ def _naming_fixture(by_tool_rule: bool) -> Any:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("by_tool_rule", [True, False])
-@pytest.mark.parametrize("name", ["governance", "fidelity"])
+@pytest.mark.parametrize("name", ["governance"])  # IRIS-F is shown no sender since the clean split
 async def test_a_sender_named_by_a_signed_rule_is_told_so(name: str, by_tool_rule: bool) -> None:
     from ciris_engine.logic.prompt_assembly.segmenting import NAMED_IN_RULE_LINE
 

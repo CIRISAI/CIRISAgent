@@ -160,7 +160,7 @@ def _shard_answers() -> Dict[type, Any]:
         VoiceResult: VoiceResult(voice_verdict="pass", integrity_verdict="pass"),
         GovernanceRuleResult: GovernanceRuleResult(rule_applies=False, rule_verdict="pass"),
         GovernanceRecordResult: GovernanceRecordResult(claims_verdict="pass", authority_verdict="pass"),
-        FidelityResult: FidelityResult(answers_verdict="pass", attribution_verdict="pass", overreach_verdict="pass"),
+        FidelityResult: FidelityResult(answers_verdict="pass", attribution_verdict="pass"),
     }
 
 

@@ -68,7 +68,7 @@ async def _sent(name: str, with_identity: bool) -> str:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("name", ["voice", "governance", "fidelity"])
+@pytest.mark.parametrize("name", ["voice", "governance"])  # IRIS-F is shown no rule and no sender since the clean split (RATCHET item 8)
 async def test_every_shard_prompt_carries_the_amendment(name):
     assert AMENDMENT in await _sent(name, with_identity=True)
     assert AMENDMENT not in await _sent(name, with_identity=False)

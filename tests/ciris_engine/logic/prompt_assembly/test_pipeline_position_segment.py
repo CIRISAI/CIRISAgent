@@ -263,7 +263,25 @@ def _shipped_locale_field(stage: PromptStage, language: str) -> Any:
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
-@pytest.mark.parametrize("stage", list(PromptStage), ids=lambda s: s.value)
+@pytest.mark.parametrize(
+    "stage",
+    [
+        pytest.param(
+            s,
+            marks=pytest.mark.xfail(
+                strict=True,
+                reason=(
+                    "the localized fidelity_conscience.yml is an English seed of the item-8 text until the translate "
+                    "lane translates it: the loader serves the English base whole, so no locale copy is loaded"
+                ),
+            ),
+        )
+        if s is PromptStage.FIDELITY
+        else s
+        for s in PromptStage
+    ],
+    ids=lambda s: s.value,
+)
 def test_a_locale_without_the_field_gets_the_english_paragraph(stage: PromptStage, language: str, tmp_path: Any) -> None:
     """A locale copy lacking the field falls back to the English one, field by field.
 
@@ -284,9 +302,10 @@ def test_a_locale_without_the_field_gets_the_english_paragraph(stage: PromptStag
     assert _position(stage, language, synthetic) == _english_field(stage)
 
 
-#: The localized pdma_ethical.yml and idma.yml are English copies of the m4-next templates until the translate lane
-#: translates them (see _locale_chain_helpers.PENDING_LANE); strict, so the marks come off when the lane lands.
-PENDING_LANE_STAGES = {PromptStage.PDMA, PromptStage.IDMA}
+#: The localized pdma_ethical.yml, idma.yml and fidelity_conscience.yml are English copies of the m4-next templates
+#: until the translate lane translates them (see _locale_chain_helpers.PENDING_LANE); strict, so the marks come off
+#: when the lane lands.
+PENDING_LANE_STAGES = {PromptStage.PDMA, PromptStage.IDMA, PromptStage.FIDELITY}
 
 
 @pytest.mark.parametrize("language", LANGUAGES)

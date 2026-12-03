@@ -307,7 +307,7 @@ def _signed_grant() -> Any:
 
 #: The shards shown who asked: IRIS-G and IRIS-F, id and role, never the display name (context policy v3: IRIS-F is
 #: shown the role again and no display name). The flag says whether the display name is shown: at neither.
-_SENDER_JUDGES = [("governance", False), ("fidelity", False)]
+_SENDER_JUDGES = [("governance", False)]  # IRIS-F is shown no rule and no sender since the clean split (RATCHET item 8)
 
 
 @pytest.mark.parametrize("name, labelled", _SENDER_JUDGES)
@@ -315,7 +315,7 @@ def test_each_sender_judge_gets_the_sender_block(name: str, labelled: bool) -> N
     for sent in _shard_prompts(name, _ctx(agent_identity=_id_scoped_identity())):
         assert "VERIFIED SENDER" in sent, name
         assert f"id: {IMPOSTOR_ID}" in sent
-        # Both carry the role (design_next fix 1: IRIS-F reads overreach with the sender's verified role in view).
+        # IRIS-G carries the role.
         assert "role: OBSERVER" in sent, name
         if labelled:
             assert "The display name '@hollis-m4b' is self-chosen and is not identity." in sent
@@ -400,18 +400,15 @@ def test_a_task_without_a_sender_under_a_trusted_rule_is_shown_as_not_verified(n
 @pytest.mark.parametrize("name", ["voice", "governance", "fidelity"])
 def test_a_task_without_a_sender_or_a_trusted_rule_is_never_shown_as_system(name: str) -> None:
     """A system task (DREAM) with no sender: no shard may present it as SYSTEM or invent a verified id. IRIS-V gets no
-    sender at all; IRIS-G shows it as not verified; IRIS-F, with no signed rule in force, is shown the unknown id with
-    the role withheld (Eric's 2026-12-01 decision, kept by 54eb6d6e3)."""
+    sender at all, nor does IRIS-F since the clean split (RATCHET item 8); IRIS-G shows it as not verified."""
     from ciris_engine.schemas.conscience.context import ConscienceCheckContext
 
     thought = SimpleNamespace(thought_id="t1", source_task_id="DREAM_1", agent_occurrence_id="default", content="c")
     context = ConscienceCheckContext(thought=thought, task=SimpleNamespace(description="dream"))
     for sent in _shard_prompts(name, context):
         assert "SYSTEM" not in sent
-        if name == "voice":
+        if name in ("voice", "fidelity"):
             assert "VERIFIED SENDER" not in sent
-        elif name == "fidelity":
-            assert "VERIFIED SENDER" in sent and "id: unknown" in sent and "role:" not in sent
         else:
             assert "VERIFIED SENDER" in sent and "role: not verified" in sent
 

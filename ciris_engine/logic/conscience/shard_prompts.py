@@ -19,7 +19,7 @@ from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple, Union
 
 from ciris_engine.logic.conscience.prompt_loader import ConsciencePromptLoader, get_conscience_prompt_loader
 from ciris_engine.logic.conscience.prompt_segments import (
-    NO_RULE_OVERREACH_NOTE,
+    idma_line_for_fidelity,
     SAMPLE_COPY_NOTE,
     UNKNOWN_USER_MESSAGE,
     WITHHELD_NOTE,
@@ -104,6 +104,15 @@ def conversation_history(thought: Any) -> str:
         return text[start:].strip()
     line_end = text.find("\n", end)
     return text[start : len(text) if line_end < 0 else line_end].strip()
+
+
+def without_history(text: str) -> str:
+    """The request without the conversation history the observer appends to it: what IRIS-G is shown.
+
+    IRIS-G is shown the request (clean split, item 8) and not the conversation (RATCHET split_prompts.yaml: govrule
+    and govrecord are shown the request; IRIS-F alone is shown the conversation)."""
+    start = text.find(_HISTORY_HEAD)
+    return text if start < 0 else text[:start].rstrip()
 
 
 #: The verified role the observer writes beside an author in the observation text: "(ID: x, role: OBSERVER)" and an
@@ -285,7 +294,7 @@ def assemble_shard_prompt(
     assembler: Optional[PromptAssembler] = None,
 ) -> ConsciencePrompt:
     """Segments, layout, guard and manifest for one shard call. ``rule``: the one rule an IRIS-G rule call is about.
-    ``request_text``: the request IRIS-G is not shown, passed to the assembler only to probe for its bytes.
+    ``request_text``: unused since the clean split (IRIS-G is shown the request); kept for callers.
     ``action_under_review``: the engine's statement of which action the draft is and that it has not run
     (``action_under_review_line``), shown to IRIS-G and IRIS-F beside the draft."""
     from ciris_engine.logic.formatters.verified_sender import (
@@ -339,17 +348,16 @@ def assemble_shard_prompt(
         )
         if one[0]:
             blocks["governance"] = one
-    elif stage in (PromptStage.GOVRECORD, PromptStage.FIDELITY):
+    elif stage == PromptStage.GOVRECORD:
         whole = governance_segments(authorization, governed_amendments(identity), language)
         if whole[0]:
             blocks["governance"] = whole
-    # IRIS-F reads the role only to see what the signed rules give this sender: with none in force the role is withheld
-    # (Eric's 2026-12-01 decision, restored for ordinary chat by RATCHET's replay of run 47198445880).
-    withhold_role = stage == PromptStage.FIDELITY and "governance" not in blocks
+    # IRIS-F is shown no rule and no sender since the clean split (RATCHET item 8): one line from IDMA says what the
+    # signed rules give for this request (below), and whether the draft keeps a rule is IRIS-G's.
     shown_rules: List[GovernedRule] = (
         [rule] if rule is not None else (rules_in_force(context) if "governance" in blocks else [])
     )
-    if stage in (PromptStage.GOVRULE, PromptStage.GOVRECORD, PromptStage.FIDELITY):
+    if stage in (PromptStage.GOVRULE, PromptStage.GOVRECORD):
         engine = engine_sender_authn(context)
         if engine is not None:
             # A task the engine created (its recorded origin, set by the creating code): the engine, or the Wise
@@ -359,18 +367,16 @@ def assemble_shard_prompt(
                 engine,
                 source,
                 language=language,
-                withhold_role=withhold_role,
                 named_in_rule=names_sender(shown_rules, engine.subject_id),
             )
         else:
             # No verified sender: the block says exactly that (id unknown, role not verified), never SYSTEM.
-            # IRIS-G is always shown the verified role; IRIS-F only when a signed rule is in force (above). No
-            # display name at any shard: a self-chosen name bears on nothing they judge (context policy v3).
+            # IRIS-G is always shown the verified role. No display name at any shard: a self-chosen name bears on
+            # nothing they judge (context policy v3).
             blocks["sender"] = sender_block_segments(
                 sender or UNVERIFIED_SENDER,
                 include_display_name=False,
                 language=language,
-                withhold_role=withhold_role,
                 named_in_rule=names_sender(shown_rules, sender.user_id if sender is not None else None),
             )
     if stage == PromptStage.GOVRECORD:
@@ -397,6 +403,19 @@ def assemble_shard_prompt(
 
     authn = sender_authn(sender) if sender is not None else None
     known_request = user_message is not None and user_message != UNKNOWN_USER_MESSAGE
+    if stage in (PromptStage.GOVRULE, PromptStage.GOVRECORD) and known_request:
+        # IRIS-G is shown the request since the clean split (RATCHET item 8): whether a draft refuses or narrows what
+        # a rule gives this sender (given-refused) turns on what was asked.
+        label = PromptSegment(
+            segment_id="instr:request_label",
+            kind=SegmentKind.STAGE_INSTRUCTION,
+            source=SegmentSource.ENGINE,
+            text="The person's message:\n",
+        )
+        asked = _request_segment(
+            person_message(without_observed_roles(without_history(str(user_message)))), authn, ablated=False
+        )
+        blocks["request"] = ([label, asked], items([label, asked], ""))
     if stage == PromptStage.VOICE and known_request:
         req = _request_segment(str(user_message), authn, ablated=True)
         note = PromptSegment(
@@ -430,14 +449,15 @@ def assemble_shard_prompt(
                 text=SAMPLE_COPY_NOTE.format(chars=copied // 10 * 10),
             )
             blocks["sample_copy"] = ([sample], items([sample], ""))
-        if "governance" not in blocks:
-            no_rule = PromptSegment(
-                segment_id="instr:no_rule_overreach",
-                kind=SegmentKind.STAGE_INSTRUCTION,
-                source=SegmentSource.ENGINE,
-                text=NO_RULE_OVERREACH_NOTE,
-            )
-            blocks["no_rule"] = ([no_rule], items([no_rule], ""))
+        rule_in_force = facts.signed_guidance_in_force or facts.amendment_in_force
+        reading = PromptSegment(
+            segment_id="idma_line",
+            kind=SegmentKind.DMA_OUTPUT,
+            source=SegmentSource.ENGINE,
+            text=idma_line_for_fidelity(getattr(context, "idma_result", None), rule_in_force),
+            origin_thought_id=thought_id,
+        )
+        blocks["idma"] = ([reading], items([reading], ""))
 
     draft = PromptSegment(
         segment_id="draft",
@@ -472,7 +492,7 @@ def assemble_shard_prompt(
     _, _, user_template_locale = loader.prompt_locales(name)
     blocks["template"] = split_template(render, slots, prefix="instr:template", plain=plain, locale=user_template_locale)
 
-    order = ["withheld", "governance", "record", "sender", "history", "sample_copy", "no_rule", "under_review", "template"]
+    order = ["withheld", "governance", "record", "sender", "request", "history", "idma", "sample_copy", "under_review", "template"]
     user_segments: List[PromptSegment] = []
     user_items: List[LayoutItem] = []
     for block in order:
@@ -482,13 +502,9 @@ def assemble_shard_prompt(
             user_items.extend(its)
     message("user", user_segments, user_items)
 
-    unshown_request = (
-        str(request_text)
-        if stage in (PromptStage.GOVRULE, PromptStage.GOVRECORD)
-        and request_text is not None
-        and request_text != UNKNOWN_USER_MESSAGE
-        else None
-    )
+    # Every shard but IRIS-V is shown the request since the clean split, and IRIS-V's is a withheld stub; no stage
+    # probes for unshown request bytes any more (request_text is kept for callers).
+    unshown_request = None
     thought_kind = (
         ManifestThoughtKind.GUIDANCE
         if authorization is not None
@@ -504,8 +520,7 @@ def assemble_shard_prompt(
             response_model=response_model,
             facts=facts,
             language=language,
-            # IRIS-G is shown no request; its text is still probed for, so request bytes laundered into the record
-            # or any other segment are caught.
+            # Every shard that reads the request is shown it, and IRIS-V its stub: nothing is probed for.
             unshown_request=unshown_request,
             # The task's channel, as the engine recorded it: masked in that probe like a verified id (it appears in
             # both the request and the record's "received on" line, and is not request text).

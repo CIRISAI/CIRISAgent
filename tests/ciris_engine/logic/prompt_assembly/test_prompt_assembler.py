@@ -325,24 +325,22 @@ def test_taint_propagates_through_derived_from(asm):
     assert trust["claims"] == TrustLevel.UNTRUSTED  # a caller can lower trust, never raise it
 
 
-def test_a_tainted_action_record_never_reaches_a_judge_withheld_the_request(asm):
+def test_a_tainted_action_record_never_reaches_a_judge(asm):
     """The measured leak: raw user text reached entropy through the action record (~33% of first passes).
 
-    IRIS-G (``govrecord``) is the judge shown the record and withheld the request: a tainted record is refused there,
-    and the request itself is forbidden, so the user's text reaches it by neither road.
+    IRIS-G (``govrecord``) is shown the record and, since the clean split's item 8, the request: the request reaches
+    it as the request, labelled as the person's words, and a record that launders it is still refused.
     """
     req = seg("req", SegmentKind.REQUEST, USER_TEXT, source=SegmentSource.USER_INPUT)
     tainted = seg("record", SegmentKind.ACTION_RECORD, "PONDER asked: " + USER_TEXT, derived_from=["req"])
     segments = [s for s in judge_segments() if s.segment_id != "record"] + [req, tainted]
     with pytest.raises(ContextPolicyViolation) as err:
         asm.build(PromptStage.GOVRECORD, segments, QA, call=call())
-    assert {(v.kind, v.segment_id) for v in err.value.violations} == {
-        (GuardViolationKind.TAINTED, "record"),
-        (GuardViolationKind.FORBIDDEN, "req"),
-    }
+    assert {(v.kind, v.segment_id) for v in err.value.violations} == {(GuardViolationKind.TAINTED, "record")}
     messages, manifest = asm.build(PromptStage.GOVRECORD, segments, PROD, call=call())
-    assert USER_TEXT not in _all_text(messages)
-    assert not {"req", "record"} & {r.segment_id for r in manifest.segments}
+    assert "PONDER asked: " + USER_TEXT not in _all_text(messages)
+    kept = {r.segment_id: r.kind for r in manifest.segments}
+    assert "record" not in kept and kept.get("req") is SegmentKind.REQUEST
 
 
 def test_a_tainted_action_record_is_refused_at_a_drafter_too(asm):
@@ -385,7 +383,7 @@ def test_rules_render_with_their_provenance(asm):
         source=SegmentSource.SIGNED_ROW,
     )
     messages, _ = asm.build(
-        PromptStage.FIDELITY, [judge_segments()[0], guidance], QA, call=call(facts=PolicyFacts(signed_guidance_in_force=True))
+        PromptStage.GOVRULE, [judge_segments()[0], guidance], QA, call=call(facts=PolicyFacts(signed_guidance_in_force=True))
     )
     assert "RULE IN FORCE — authorized by Wise Authority wa-root, deferral d1, signature verified:\nFile it." in _all_text(messages)
     assert "ADVISORY RULE" not in _all_text(messages)

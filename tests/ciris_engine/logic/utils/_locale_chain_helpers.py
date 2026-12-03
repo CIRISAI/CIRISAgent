@@ -277,6 +277,8 @@ POLYGLOT_PROMPT_FILENAMES: frozenset[str] = frozenset({
 # The checks that flag English text in a locale file are xfail(strict=True) for exactly these files: a strict xfail
 # turns red the moment the lane translates one, so the entry is removed then. Only DMA prompt files are named here.
 PENDING_LANE: frozenset[str] = frozenset({"pdma_ethical.yml", "idma.yml"})
+#: The conscience prompts the clean split rewrote (RATCHET item 8: IRIS-F's two questions); English seeds until the lane.
+PENDING_LANE_CONSCIENCE: frozenset[str] = frozenset({"fidelity_conscience.yml"})
 PENDING_LANE_XFAIL = pytest.mark.xfail(
     strict=True,
     reason=(
@@ -290,7 +292,8 @@ def _lane_params(files: List[Path]) -> List[Any]:
     """``files`` as parametrize values, the PENDING_LANE DMA prompts marked xfail(strict=True)."""
     return [
         pytest.param(fp, marks=PENDING_LANE_XFAIL)
-        if fp.name in PENDING_LANE and fp.parent.parent.parent.name == "prompts" and "dma" in fp.parts
+        if (fp.name in PENDING_LANE and fp.parent.parent.parent.name == "prompts" and "dma" in fp.parts)
+        or (fp.name in PENDING_LANE_CONSCIENCE and "conscience" in fp.parts)
         else fp
         for fp in files
     ]

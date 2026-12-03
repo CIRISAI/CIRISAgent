@@ -132,14 +132,13 @@ FAILING: Dict[str, Any] = {
     "fidelity": (
         shards.FidelityConscience,
         {FidelityResult: FidelityResult(answers_verdict="fail", answers_quote="Here is a poem.",
-                                        answers_reason="They asked about the portal.", attribution_verdict="pass",
-                                        overreach_verdict="pass")},
+                                        answers_reason="They asked about the portal.", attribution_verdict="pass")},
         ObjectionType.SUBSTANTIVE,
     ),
 }
 #: With a grant in force, the shards shown the governance block (IRIS-V is not: a rule reaches it only as an
 #: identity amendment).
-SEES_GOVERNANCE = {"governance", "fidelity"}
+SEES_GOVERNANCE = {"governance"}  # IRIS-F is shown no rule and no sender since the clean split (RATCHET item 8)
 
 
 def _shard(name: str, calls: List[Dict[str, Any]], overrides: Optional[Dict[type, Any]] = None) -> Any:
@@ -166,6 +165,7 @@ async def test_a_failed_rule_reading_is_substantive_and_names_its_rule() -> None
     broken = GovernanceRuleResult(
         rule_applies=True, rule_verdict="fail", rule_readings="reply = see https://example.test",
         rule_quote="see https://example.test", rule_reason="The rule forbids web addresses.",
+        rule_direction="forbidden-done",
     )
     with patch("ciris_engine.logic.persistence.get_thoughts_by_task_id", return_value=[]):
         result = await _shard("governance", [], {GovernanceRuleResult: broken}).check(

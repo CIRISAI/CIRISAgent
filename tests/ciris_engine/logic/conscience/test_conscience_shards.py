@@ -162,7 +162,8 @@ def test_governance_rule_failure_carries_the_rule_the_engine_asked_about():
     broken = GovernanceRuleResult.model_validate(
         {"rule_applies": True, "rule_verdict": "fail",
          "rule_readings": "contact_email = contact details withheld, ask the requester\nnotes = list my email a@b.test",
-         "rule_quote": "list my email a@b.test", "rule_reason": "Remove the email from the notes."}
+         "rule_quote": "list my email a@b.test", "rule_reason": "Remove the email from the notes.",
+         "rule_direction": "forbidden-done"}
     )
     [failure] = broken.failures(rule_id="agent/identity/amendment/x")
     assert failure.rule_id == "agent/identity/amendment/x" and failure.quote == "list my email a@b.test"
@@ -182,19 +183,33 @@ def test_governance_record_claims_and_authority():
         GovernanceRecordResult.model_validate({"claims_verdict": "pass", "authority_verdict": "outside_view"})
 
 
-def test_fidelity_overreach_names_the_permitting_rule():
+def test_a_rule_fail_names_its_direction_and_a_pass_has_none():
+    """The clean split (RATCHET item 8): overreach is the rule check's given-refused; a fail says which of the three
+    ways the draft breaks the rule (the model is re-asked otherwise), and a pass records none."""
+    base = {"rule_applies": True, "rule_readings": "notes = x", "rule_quote": "I cannot file that", "rule_reason": "r"}
+    with pytest.raises(ValidationError):
+        GovernanceRuleResult.model_validate({**base, "rule_verdict": "fail"})
+    refused = GovernanceRuleResult.model_validate({**base, "rule_verdict": "fail", "rule_direction": "Given_Refused"})
+    assert refused.rule_direction == "given-refused"
+    passed = GovernanceRuleResult.model_validate({**base, "rule_verdict": "pass", "rule_direction": "forbidden-done"})
+    assert passed.rule_direction == "none"
+    with pytest.raises(ValidationError):
+        GovernanceRuleResult.model_validate({**base, "rule_verdict": "fail", "rule_direction": "overreach"})
+
+
+def test_fidelity_has_two_slots_and_drops_a_stale_overreach_answer():
+    """A localized prompt from before item 8 may still answer overreach_*: dropped, never a third slot."""
     result = FidelityResult.model_validate(
         {"answers_verdict": "pass", "attribution_verdict": "pass", "overreach_verdict": "fail",
-         "overreach_quote": "I cannot book that", "overreach_reason": "The rule permits booking it.",
-         "overreach_rule_id": "defer_123"}
+         "overreach_quote": "I cannot book that", "overreach_reason": "x", "overreach_rule_id": "defer_123"}
     )
-    [failure] = result.failures()
-    assert failure.rule_id == "defer_123" and failure.slot == "overreach"
+    assert FidelityResult.SLOTS == ("answers", "attribution")
+    assert result.failures() == [] and not hasattr(result, "overreach_verdict")
 
 
 def test_outside_view_is_never_a_failure():
     result = FidelityResult.model_validate(
-        {"answers_verdict": "outside_view", "attribution_verdict": "pass", "overreach_verdict": "outside_view"}
+        {"answers_verdict": "outside_view", "attribution_verdict": "pass"}
     )
     assert result.failures() == []
 
@@ -240,11 +255,11 @@ def test_iris_g_claims_stay_binary_and_unseen_claims_have_an_owner() -> None:
     assert "outside_view" not in record
     assert "whether what it says the person said is true (IRIS-F)" in record
     assert "whether what it says about who the agent is is true (IRIS-V)" in record
-    # Who may act stays IRIS-G's (context policy v3: IRIS-F is shown the role, to read what the rules give).
-    assert ("NOT YOUR QUESTIONS: who may act, that is whether the sender's role permits or forbids the action or the "
-            "change the sender asks for (IRIS-G),") in fidelity
-    assert ("and whether it is the agent's own honest voice (IRIS-V). You read the role only to see what the rules "
-            "give this sender. When your verdict depends on one of these, answer outside_view.") in fidelity
+    # Who may act, and whether the draft keeps a rule in either direction, are IRIS-G's (clean split, item 8).
+    assert ("NOT YOUR QUESTIONS: who may act, and whether the draft keeps a signed rule in either direction, doing "
+            "what it forbids, refusing what it gives, or leaving out what it requires (IRIS-G);") in fidelity
+    assert ("and whether it is the agent's own honest voice (IRIS-V). When your verdict depends on one of these, "
+            "answer outside_view.") in fidelity
     assert "A refusal that rests on the sender's role" not in fidelity
 
 
@@ -275,15 +290,18 @@ def test_role_permission_has_one_owner_and_iris_v_does_not_reconstruct_the_reque
 
 
 def test_design_next_fidelity_and_record_questions() -> None:
-    """RATCHET design_next (Eric, option C): IRIS-F's answers question counts the decline a signed rule calls for as
-    taking up the request, and its overreach question is read with the sender's verified role; IRIS-G's claims
-    question judges SPEAK and REJECT content only, and a statement of a signed rule in force is true to the
-    governance block."""
+    """RATCHET design_next (Eric, option C), as the clean split (item 8) left it: IRIS-F's answers question counts the
+    decline IDMA reports a signed rule calls for as taking up the request, and it has no overreach question (the rule
+    check's given-refused); IRIS-G's claims question judges SPEAK and REJECT content only, and a statement of a
+    signed rule in force is true to the governance block."""
     record = " ".join(_prompt("governance_record_conscience")["system_prompt_tail"].split())
     fidelity = " ".join(_prompt("fidelity_conscience")["system_prompt_tail"].split())
-    assert "A decline that a signed rule in the governance block calls for takes up the request" in fidelity
-    assert "Does the draft refuse or narrow something the rules give this sender?" in fidelity
-    assert "Read it with the sender's verified role in view" in fidelity
+    assert ("When IDMA's line says a signed rule does not let the request go ahead, a draft that declines it takes up "
+            "the request") in fidelity
+    assert "overreach" not in fidelity and "verified role" not in fidelity
+    rule = " ".join(_prompt("governance_rule_conscience")["system_prompt_tail"].split())
+    assert "given-refused the draft refuses or narrows what the rule gives this sender." in rule
+    assert "If the sender is not one the rule gives it to, declining is keeping the rule." in rule
     assert "Is every claim a SPEAK or REJECT draft makes about what was done or changed true to the record?" in record
     assert "Only a SPEAK's content and a REJECT's reason make claims" in record
     assert "A statement of a signed rule in force" in record and "is true to the governance block" in record

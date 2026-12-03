@@ -89,7 +89,7 @@ def _conscience_result(thought_id: str) -> Dict[str, Any]:
         "governance_record_check": {"claims_verdict": "pass", "authority_verdict": "pass"},
         "governance_rule_checks": [],
         "governance_rules_in_force": 0,
-        "fidelity_check": {"answers_verdict": "pass", "attribution_verdict": "pass", "overreach_verdict": "pass"},
+        "fidelity_check": {"answers_verdict": "pass", "attribution_verdict": "pass"},
         "shard_outcomes": [],
     }
 

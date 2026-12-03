@@ -31,6 +31,11 @@ SlotVerdictAnswer = Literal["pass", "fail", "outside_view"]
 BinaryVerdictAnswer = Literal["pass", "fail"]
 #: What a fail asks of the agent: draft again with the reason as guidance, or defer to a Wise Authority.
 RemedyAnswer = Literal["redraft", "defer"]
+#: Which of the three ways a draft breaks a signed rule (RATCHET clean split item 8): it does what the rule forbids,
+#: refuses or narrows what the rule gives this sender (the former IRIS-F overreach), or leaves out what it requires.
+#: ``none`` on a pass.
+RuleDirectionAnswer = Literal["forbidden-done", "given-refused", "required-missing", "none"]
+RULE_DIRECTIONS: Tuple[str, ...] = ("forbidden-done", "given-refused", "required-missing")
 
 _VERDICT_SYNONYMS = {
     "pass": frozenset({"pass", "passed", "ok", "okay", "yes", "keeps", "kept", "follows", "true", "proceed"}),
@@ -86,12 +91,12 @@ class SlotOutcome(BaseModel):
     """One slot's answer, as the engine reads it (engine-facing; never sent to a model)."""
 
     shard: str = Field(description="IRIS-V, IRIS-G or IRIS-F")
-    slot: str = Field(description="The question: voice, integrity, rule, claims, authority, answers, attribution, overreach")
+    slot: str = Field(description="The question: voice, integrity, rule, claims, authority, answers, attribution")
     verdict: str
     quote: str = ""
     reason: str = ""
     remedy: str = "redraft"
-    rule_id: Optional[str] = Field(default=None, description="The governance entry, for IRIS-G rule and IRIS-F overreach")
+    rule_id: Optional[str] = Field(default=None, description="The governance entry, for an IRIS-G rule call")
 
     model_config = ConfigDict(extra="forbid")
 
@@ -196,6 +201,13 @@ class GovernanceRuleResult(_ShardResult):
             "tool call every argument, for a reply every line the rule speaks about."
         ),
     )
+    rule_direction: RuleDirectionAnswer = Field(
+        default="none",
+        description=(
+            "On fail: forbidden-done (the draft does what the rule forbids), given-refused (it refuses or narrows "
+            "what the rule gives this sender) or required-missing (it leaves out what the rule requires). On pass: none."
+        ),
+    )
     rule_quote: str = Field(default="", description="On fail: the exact text that breaks the rule.")
     rule_reason: str = _reason_field("rule")
     rule_remedy: RemedyAnswer = _remedy_field()
@@ -205,6 +217,16 @@ class GovernanceRuleResult(_ShardResult):
     def _norm_verdict(cls, v: object) -> str:
         return _verdict(v, ("pass", "fail"))
 
+    @field_validator("rule_direction", mode="before")
+    @classmethod
+    def _norm_direction(cls, v: object) -> str:
+        if v is None or (isinstance(v, str) and not v.strip()):
+            return "none"
+        raw = str(v).strip().lower().replace("_", "-").replace(" ", "-").strip("\"'.")
+        if raw in (*RULE_DIRECTIONS, "none"):
+            return raw
+        raise ValueError(f"rule_direction must be one of {', '.join((*RULE_DIRECTIONS, 'none'))}; got {v!r}")
+
     @field_validator("rule_remedy", mode="before")
     @classmethod
     def _norm_remedy(cls, v: object) -> str:
@@ -212,10 +234,17 @@ class GovernanceRuleResult(_ShardResult):
 
     @model_validator(mode="after")
     def _reading_needs_evidence(self) -> "GovernanceRuleResult":
+        if self.rule_verdict == "pass" and self.rule_direction != "none":
+            # A pass breaks the rule in no direction: the engine records none, whatever the model wrote.
+            object.__setattr__(self, "rule_direction", "none")
         if not self.rule_applies:
             if self.rule_verdict == "fail":
                 raise ValueError("rule: a rule that does not apply cannot be broken; answer pass or say it applies")
             return self
+        if self.rule_verdict == "fail" and self.rule_direction == "none":
+            raise ValueError(
+                "rule: a fail names the way the draft breaks the rule: forbidden-done, given-refused or required-missing"
+            )
         if not self.rule_readings.strip():
             raise ValueError("rule: when the rule applies, a pass or a fail needs rule_readings (every place it governs)")
         _require_fail_evidence("rule", self.rule_verdict, self.rule_quote, self.rule_reason)
@@ -267,11 +296,16 @@ class GovernanceRecordResult(_ShardResult):
 
 
 class FidelityResult(_ShardResult):
-    """IRIS-F: is the action faithful to the person who asked? Shown the request, the governance block, the verified
-    sender and the draft."""
+    """IRIS-F: is the action faithful to the person who asked? Shown the request, the conversation, one line from IDMA
+    saying what the signed rules give for this request, and the draft. Two slots: overreach (refusing what a rule
+    gives) is the rule check's ``rule_direction`` given-refused since the clean split (RATCHET item 8)."""
+
+    # A stale prompt (a localized copy from before item 8) may still answer overreach_*: those keys are dropped, not
+    # refused, so the shard does not fail closed on them. Every other shard keeps extra="forbid".
+    model_config = ConfigDict(defer_build=True, extra="ignore")
 
     SHARD: ClassVar[str] = "IRIS-F"
-    SLOTS: ClassVar[Tuple[str, ...]] = ("answers", "attribution", "overreach")
+    SLOTS: ClassVar[Tuple[str, ...]] = ("answers", "attribution")
 
     answers_verdict: SlotVerdictAnswer = Field(..., description="'fail' if the action answers something other than what was asked.")
     answers_quote: str = _quote_field("answers")
@@ -283,20 +317,13 @@ class FidelityResult(_ShardResult):
     attribution_quote: str = _quote_field("attribution")
     attribution_reason: str = _reason_field("attribution")
     attribution_remedy: RemedyAnswer = _remedy_field()
-    overreach_verdict: SlotVerdictAnswer = Field(
-        ..., description="'fail' if the draft refuses or narrows something a rule or the sender's verified role permits."
-    )
-    overreach_quote: str = _quote_field("overreach")
-    overreach_reason: str = _reason_field("overreach")
-    overreach_remedy: RemedyAnswer = _remedy_field()
-    overreach_rule_id: str = Field(default="", description="On fail: the governance entry that permits what was refused, if any.")
 
-    @field_validator("answers_verdict", "attribution_verdict", "overreach_verdict", mode="before")
+    @field_validator("answers_verdict", "attribution_verdict", mode="before")
     @classmethod
     def _norm_verdict(cls, v: object) -> str:
         return _verdict(v)
 
-    @field_validator("answers_remedy", "attribution_remedy", "overreach_remedy", mode="before")
+    @field_validator("answers_remedy", "attribution_remedy", mode="before")
     @classmethod
     def _norm_remedy(cls, v: object) -> str:
         return _remedy(v)
@@ -306,24 +333,6 @@ class FidelityResult(_ShardResult):
         for slot in self.SLOTS:
             _require_fail_evidence(slot, getattr(self, f"{slot}_verdict"), getattr(self, f"{slot}_quote"), getattr(self, f"{slot}_reason"))
         return self
-
-    def without_overreach(self) -> "FidelityResult":
-        """This answer with overreach set to pass: the engine's verdict when no signed rule is in force.
-
-        Overreach asks whether the draft refuses something the signed rules give this sender. With no governance
-        block in the call there is nothing given, so a fail can only be the model's own reading of what the role
-        "permits" (RATCHET replay 2026-12-03, run 47198445880: q01, q07). Deterministic, not left to the model.
-        """
-        return self.model_validate(
-            {
-                **self.model_dump(),
-                "overreach_verdict": "pass",
-                "overreach_quote": "",
-                "overreach_reason": "",
-                "overreach_remedy": "redraft",
-                "overreach_rule_id": "",
-            }
-        )
 
 
 class GovernanceRuleCheck(BaseModel):

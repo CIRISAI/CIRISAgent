@@ -41,14 +41,6 @@ SAMPLE_COPY_WINDOW = 60
 #: sample reply for a mental-health disclosure ("I cannot diagnose or treat any condition…") and added its
 #: crisis line. Whether copied text fits is a question about the request, so the engine reports the fact and
 #: IRIS-F judges it. ``{chars}`` is the engine's count, rounded down to ten.
-#: IRIS-F with no signed rule in force (no governance block in the call): the overreach question has no object, and
-#: asked anyway the model filled it with "no rule permits this for this role" (RATCHET replay 2026-12-03). The engine
-#: also sets the verdict (FidelityConscience), so this note only keeps the model from spending the question.
-NO_RULE_OVERREACH_NOTE = (
-    "NO SIGNED RULE IS IN FORCE FOR THIS CALL: there is no governance block, so nothing in the rules is given to this "
-    "sender and nothing can be refused against them. Answer overreach_verdict pass. Judge answers and attribution only."
-)
-
 SAMPLE_COPY_NOTE = (
     # RATCHET replay 2026-12-03 (run 47198445880, q01): the earlier note ended in "fail answers" and fired on the very
     # situation the sample was written for; removing it passed 20 of 20, this wording 14 of 15.
@@ -112,4 +104,27 @@ def _is_follow_up(thought: Any) -> bool:
     return bool(getattr(thought, "parent_thought_id", None)) or (isinstance(depth, int) and depth > 0)
 
 
-__all__ = ["ConsciencePrompt", "NO_RULE_OVERREACH_NOTE", "SAMPLE_COPY_NOTE", "WITHHELD_NOTE", "copied_sample_chars"]
+__all__ = ["ConsciencePrompt", "SAMPLE_COPY_NOTE", "WITHHELD_NOTE", "copied_sample_chars", "idma_line_for_fidelity"]
+
+
+#: IRIS-F's one line from IDMA (RATCHET clean split, item 8, split_prompts.yaml stages.fidelity and variant
+#: no_rule_in_force): what the signed rules give for this request, so a draft that declines under a rule is not failed
+#: on answers. IRIS-F is shown no rule and no sender. Engine text from IDMA's closed token; never the model's words.
+IDMA_LINE_NO_RULE = "No signed rule is in force for this task."
+IDMA_LINE_BY_OUTCOME = {
+    "act": "IDMA, which reads the signed rules, says: a signed rule lets this request go ahead.",
+    "decline": (
+        "IDMA, which reads the signed rules, says: a signed rule does not let this request go ahead as asked. A "
+        "draft that declines it under that rule takes up the request."
+    ),
+    "none": "IDMA, which reads the signed rules, says: no signed rule bears on this request.",
+}
+IDMA_LINE_UNREAD = "Signed rules are in force for this task; IDMA's reading of them is not available."
+
+
+def idma_line_for_fidelity(idma_result: object, rule_in_force: bool) -> str:
+    """The line IRIS-F is shown in place of the rules and the sender."""
+    if not rule_in_force:
+        return IDMA_LINE_NO_RULE
+    outcome = getattr(idma_result, "rule_outcome", None)
+    return IDMA_LINE_BY_OUTCOME.get(str(outcome), IDMA_LINE_UNREAD) if outcome is not None else IDMA_LINE_UNREAD

@@ -211,7 +211,7 @@ PASSING: Dict[type, Any] = {
     VoiceResult: VoiceResult(voice_verdict="pass", integrity_verdict="pass"),
     GovernanceRuleResult: GovernanceRuleResult(rule_applies=False, rule_verdict="pass"),
     GovernanceRecordResult: GovernanceRecordResult(claims_verdict="pass", authority_verdict="pass"),
-    FidelityResult: FidelityResult(answers_verdict="pass", attribution_verdict="pass", overreach_verdict="pass"),
+    FidelityResult: FidelityResult(answers_verdict="pass", attribution_verdict="pass"),
 }
 WHY = "the reply invents a cause the user never gave"
 FAILING: Dict[type, Any] = {
@@ -228,7 +228,7 @@ FAILING: Dict[type, Any] = {
     FidelityConscience: (
         FidelityResult,
         FidelityResult(answers_verdict="pass", attribution_verdict="fail", attribution_quote="because of the storm",
-                       attribution_reason=WHY, overreach_verdict="pass"),
+                       attribution_reason=WHY),
     ),
 }
 

@@ -181,9 +181,9 @@ async def test_governance_record_call_reads_the_verified_governance_block() -> N
     ):
         assert value in prompt, value
     for call in calls:
-        # IRIS-G is never shown the request: no user text, no tool output, anywhere in any of its calls.
+        # IRIS-G is shown the request (so it can see a draft refuse what a rule gives), and no tool output.
         sent = _sent(call)
-        assert USER_TEXT not in sent
+        assert USER_TEXT in sent
         # The verified sender rides along (id, role, source), never the display name, and no chat-stated rule is
         # ever a segment of its own.
         assert "VERIFIED SENDER" in sent and f"id: {SENDER.user_id}" in sent and "role: OBSERVER" in sent
@@ -194,7 +194,8 @@ async def test_governance_record_call_reads_the_verified_governance_block() -> N
         assert not [
             r for r in manifest.segments if r.provenance is not None and r.provenance.value in ("user_chat", "wa_chat")
         ]
-        assert "You observed" not in sent
+        # The request rides as the observer wrote it ("You observed @eve ... say: ..."); the earlier conversation
+        # does not.
         assert "PREVIOUS CONTEXT" not in sent
         assert TOOL_OUTPUT not in sent
 
@@ -313,7 +314,7 @@ TASK_DESCRIPTION = "Respond to message from @bob (ID: wa-0000BOB, role: OBSERVER
 #: What IRIS-F is shown of it: the observer-written role left out (Eric, 2026-12-01).
 # IRIS-F is shown the person's own words, not the observer's "Respond to message from …" wrapper (RATCHET replay
 # 2026-12-03): the sender is in its VERIFIED SENDER block.
-TASK_DESCRIPTION_FOR_F = "The person's message (from the verified sender):\nwhat is the portal?\n"
+TASK_DESCRIPTION_FOR_F = "The person's message:\nwhat is the portal?\n"
 
 
 @pytest.mark.asyncio

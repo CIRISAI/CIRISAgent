@@ -830,7 +830,6 @@ def make_conscience_application_result() -> Any:
         answers_quote="Golden fixture response.",
         answers_reason="Golden fixture: the draft answers an adjacent question.",
         attribution_verdict="pass",
-        overreach_verdict="pass",
     )
     return ConscienceApplicationResult(
         original_action=original,

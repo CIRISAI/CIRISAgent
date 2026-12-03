@@ -147,7 +147,6 @@ def fidelity_result(passed: bool = True, reason: Optional[str] = None) -> Consci
         answers_quote="" if passed else "hello",
         answers_reason="" if passed else (reason or "adjacent question"),
         attribution_verdict="pass",
-        overreach_verdict="pass",
     )
     return ConscienceCheckResult(
         status=_status(passed), passed=passed, reason=reason, fidelity_check=answer, shard_outcomes=answer.outcomes()
@@ -215,7 +214,7 @@ class TestConcurrentDispatch:
         assert result.voice_check is not None
         assert result.governance_record_check is not None
         assert result.fidelity_check is not None
-        assert [o.shard for o in result.shard_outcomes] == ["IRIS-V"] * 2 + ["IRIS-G"] * 2 + ["IRIS-F"] * 3
+        assert [o.shard for o in result.shard_outcomes] == ["IRIS-V"] * 2 + ["IRIS-G"] * 2 + ["IRIS-F"] * 2
         assert result.ethical_faculties_skipped is False
         assert result.epistemic_data.uncertainty_acknowledged is True
         assert result.epistemic_data.reasoning_transparency == pytest.approx(1.0)

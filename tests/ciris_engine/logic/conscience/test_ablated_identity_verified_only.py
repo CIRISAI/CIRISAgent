@@ -65,7 +65,7 @@ async def test_voice_judges_against_the_verified_amendment_only() -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("name", ["governance", "fidelity"])
+@pytest.mark.parametrize("name", ["governance"])  # IRIS-F is shown no rule and no sender since the clean split (RATCHET item 8)
 async def test_an_unverified_amendment_is_never_a_rule(name: str) -> None:
     calls = await _calls(name)
     assert all(LAUNDERED not in _text(c) for c in calls)

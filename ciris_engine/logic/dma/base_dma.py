@@ -453,14 +453,14 @@ class BaseDMA(ABC, Generic[InputT, DMAResultT]):
             parts.append("")
             parts.append(sender_block)
 
-        # Add follow-through guidance for non-initial thoughts
+        # A follow-up thought says so, as an engine fact (RATCHET split_prompts.yaml variant follow_up). It replaces
+        # "FOLLOW-THROUGH REQUIRED ... continues toward completing the original task", which asked every evaluator
+        # to push the task on. segmenting.FOLLOW_UP_MARKER cuts it off the task's text as an instruction.
         if thought_depth > 0:
+            from ciris_engine.logic.prompt_assembly.segmenting import FOLLOW_UP_MARKER
+
             parts.append("")
-            parts.append(
-                "⚠️ FOLLOW-THROUGH REQUIRED: This is thought depth {depth}. "
-                "Previous actions have been taken. Evaluate whether the current "
-                "thought properly continues toward completing the original task.".format(depth=thought_depth)
-            )
+            parts.append(f"{FOLLOW_UP_MARKER} (thought depth {thought_depth}).")
 
         return "\n".join(parts)
 

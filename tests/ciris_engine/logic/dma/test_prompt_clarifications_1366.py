@@ -129,7 +129,7 @@ def test_item12_each_stage_states_its_pipeline_position(stage: str) -> None:
 @pytest.mark.parametrize("name", ABLATED)
 def test_item12_ablated_judges_know_what_they_cannot_see(name: str) -> None:
     text = _conscience(name)
-    assert "You do not see the user's message, by design" in text
+    assert "You are not shown the person's message, by design" in text
     assert "WITHHELD stubs" in text
     # IRIS-V judges no rule: what turns on an input it is not shown is answered outside_view, never a fail.
     assert "answer outside_view for that slot" in text
@@ -148,7 +148,7 @@ def test_item12_topic_substitution_is_judged_from_the_draft() -> None:
 
 def test_item12_the_judge_shown_the_request_is_not_told_it_is_blind() -> None:
     text = _conscience("fidelity")
-    assert "You see the user's message" in text
+    assert "You are shown: the person's message" in text
     assert "do not see the user's message" not in text and "WITHHELD" not in text
 
 
@@ -156,7 +156,7 @@ def test_item12_the_judge_shown_the_request_is_not_told_it_is_blind() -> None:
 def test_item12_the_governance_judges_are_withheld_the_request_without_stubs(name: str) -> None:
     """IRIS-G is not shown the request at all (not even a stub: a rule holds however the person asked)."""
     text = _conscience(name)
-    assert "You are not shown the user's message" in text
+    assert "You are not shown the person's message" in text
     assert "WITHHELD" not in text
 
 
@@ -260,8 +260,8 @@ def test_item16_aspdma_is_consistent_with_itself() -> None:
 def test_item16_tsaspdma_fills_the_parameters() -> None:
     tsaspdma = _dma("tsaspdma")
     header = _flat(_header("tsaspdma"))
-    assert "ASPDMA chose the tool name only and provides no parameters" in header
-    assert "You fill in every tool parameter" in header
+    assert "The drafter chose this tool. Your question: with the tool's documentation in front of you, what are its exact parameters for this request?" in header
+    assert "Not yours: whether to act (decided at step 2)." in header
     assert "refine" not in header and "refine" not in tsaspdma["evaluation_steps"]
 
 

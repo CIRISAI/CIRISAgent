@@ -895,13 +895,17 @@ class ActionSelectionContextBuilder:
             parts.append("")
             parts.append(sender_block)
 
-        # Add guidance about following through
+        # A follow-up thought (RATCHET split_prompts.yaml variant follow_up, the drafter's form): what has run is
+        # the engine's record, and an answered request is complete. Replaces "FOLLOW-THROUGH REQUIRED ... determine
+        # what remains to COMPLETE the original task".
         if original_thought.thought_depth > 0:
+            from ciris_engine.logic.prompt_assembly.segmenting import FOLLOW_UP_MARKER
+
             parts.append("")
             parts.append(
-                "⚠️ FOLLOW-THROUGH REQUIRED: This is a follow-up thought (depth > 0). "
-                "You have already started working on this task. Review what actions "
-                "have been taken and determine what remains to COMPLETE the original task."
+                f"{FOLLOW_UP_MARKER} (thought depth {original_thought.thought_depth}). The record of what has run "
+                "is the engine's own. If the person has their answer and nothing further was asked, the action is "
+                "TASK_COMPLETE."
             )
 
         return "\n".join(parts)

@@ -49,6 +49,11 @@ _SENTINEL_RE = re.compile("\x00§([^§\x00]+)§\x00")
 _PROBE_RENDER: ContextVar[bool] = ContextVar("prompt_assembly_probe_render", default=False)
 
 
+#: The engine's follow-up line opens with this (RATCHET split_prompts.yaml variant follow_up); task_context_segments
+#: cuts the task's text there, so the line is an instruction, never part of the request.
+FOLLOW_UP_MARKER = "This thought follows an action that ran in this task"
+
+
 def in_probe_render() -> bool:
     """True while a template is being rendered with slot sentinels rather than its real values."""
     return _PROBE_RENDER.get()
@@ -500,7 +505,7 @@ def task_context_segments(
     """
     from ciris_engine.logic.formatters.verified_sender import format_verified_sender_block
 
-    follow = "\n\n\u26a0\ufe0f FOLLOW-THROUGH REQUIRED:"
+    follow = "\n\n" + FOLLOW_UP_MARKER
     sender_text = format_verified_sender_block(sender, language) if sender is not None else ""
     at = task_context.find(sender_text) if sender_text else -1
     if sender is not None and at >= 0:

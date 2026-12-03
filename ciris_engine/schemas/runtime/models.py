@@ -17,6 +17,7 @@ from ciris_engine.schemas.services.authority_core import WARole
 
 from .enums import TaskOrigin, TaskStatus, ThoughtStatus, ThoughtType
 from .task_envelope import TaskEnvelope
+from .tool_rule import ToolRule
 from .veto_record import VetoRecordEntry
 
 #: A ticket id the record may repeat: the store's identifier shape, nothing else.
@@ -99,6 +100,13 @@ class WAAuthorization(BaseModel):
     m1_justification: Optional[str] = Field(
         None,
         description="The deferral's M-1 (Adaptive Coherence) justification of proposed_amendment, as the WA saw it",
+    )
+    amendment_tool_rule: Optional[ToolRule] = Field(
+        None,
+        description=(
+            "The tool rule the Wise Authority set on approve, signed with amendment_text (amendment_sha256 commits "
+            "to it). Written with the amendment; once verified, tasks are issued without the tools it removes"
+        ),
     )
     identity_change_kind: Optional[str] = Field(
         None, description="amendment | reapproval: what the deferral proposed (schemas.api.wa.IdentityChangeKind)"

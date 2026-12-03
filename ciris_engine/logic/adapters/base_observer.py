@@ -855,12 +855,16 @@ class BaseObserver(Generic[MessageT], ABC):
                 is_wise_authority=bool(self.observer_wa_id and task.signed_by == self.observer_wa_id),
             )
             tool_source = self.bus_manager.tool if self.bus_manager else None
+            # The tool rules of the verified identity amendments in force, loaded fresh for this task (this also
+            # refreshes the process copy the sync issuers and the dispatch gate read).
+            tool_rules = await self._amendment_tool_rules()
             envelope = await issue_deployment_envelope(
                 task_id=task.task_id,
                 agent_occurrence_id=getattr(task, "agent_occurrence_id", "default"),
                 requester=requester,
                 tool_source=tool_source,
                 time_service=self.time_service,
+                tool_rules=tool_rules,
             )
             attach_envelope_to_task(task, envelope)
         except Exception as e:
@@ -870,6 +874,19 @@ class BaseObserver(Generic[MessageT], ABC):
                 getattr(task, "task_id", "<unknown>"),
                 e,
             )
+
+    async def _amendment_tool_rules(self) -> Any:
+        """The verified amendments' tool rules, loaded fresh; the process copy when they cannot be loaded."""
+        from ciris_engine.logic.infrastructure.authorization.amendment_tool_rules import (
+            process_tool_rules,
+            refresh_amendment_tool_rules,
+        )
+
+        try:
+            return await refresh_amendment_tool_rules(self.memory_service)
+        except Exception as e:  # noqa: BLE001 - a failed load must not drop the task
+            logger.warning("Could not load the amendment tool rules (%s); using the process copy", e)
+            return process_tool_rules()
 
     async def _sign_and_add_task(self, task: Any) -> None:
         """Issue the task's authorization envelope, then add it.

@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Optional, Set, Union
 
 from pydantic import BaseModel, Field
 
+from ciris_engine.schemas.runtime.tool_rule import ToolRule
 from ciris_engine.schemas.types import JSONValue
 
 
@@ -108,6 +109,14 @@ class IdentityAmendment(BaseModel):
         description=(
             "The M-1 justification the Wise Authority's approval signed together with the text. As loaded it is "
             "the node's stored value; after verification it is kept only when the signed digest commits to it"
+        ),
+    )
+    tool_rule: Optional[ToolRule] = Field(
+        None,
+        description=(
+            "The tool rule the Wise Authority's approval signed together with the text. As loaded it is the "
+            "stored value; after verification it is kept only when the signed digest commits to it, and a stored "
+            "rule the digest does not commit to leaves the amendment unverified (it then narrows nothing)"
         ),
     )
     wa_id: str = Field(..., description="The Wise Authority that approved it")

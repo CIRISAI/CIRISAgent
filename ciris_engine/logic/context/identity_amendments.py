@@ -19,6 +19,7 @@ from pydantic import ValidationError
 
 from ciris_engine.logic.infrastructure.handlers.shared_helpers import amendment_text
 from ciris_engine.schemas.infrastructure.identity_variance import IdentityAmendment
+from ciris_engine.schemas.runtime.tool_rule import TOOL_RULE_PROVENANCE_KEY, ToolRule
 from ciris_engine.schemas.services.authority.deferral_rows import SIGNED_M1_PROVENANCE_KEY
 from ciris_engine.schemas.services.graph_core import GraphScope, NodeType
 from ciris_engine.schemas.services.operations import MemoryQuery
@@ -28,6 +29,19 @@ logger = logging.getLogger(__name__)
 
 def _optional_text(value: Any) -> str | None:
     return str(value) if isinstance(value, str) and value else None
+
+
+def _stored_tool_rule(provenance: Any, node_id: Any) -> ToolRule | None:
+    """The tool rule an amendment's provenance records, or None. A malformed one is kept out (and the
+    amendment then cannot verify against a digest that committed to a rule)."""
+    raw = provenance.get(TOOL_RULE_PROVENANCE_KEY) if isinstance(provenance, dict) else None
+    if raw is None:
+        return None
+    try:
+        return ToolRule.model_validate(raw)
+    except ValidationError:
+        logger.warning("identity amendment %s carries a malformed tool rule; not loaded with it", node_id)
+        return None
 
 
 def amendment_from_node(node: Any) -> IdentityAmendment | None:
@@ -57,6 +71,7 @@ def amendment_from_node(node: Any) -> IdentityAmendment | None:
             # The one the approval signed, recorded with it; before that key existed, the node's own.
             m1_justification=_optional_text(provenance.get(SIGNED_M1_PROVENANCE_KEY))
             or _optional_text(attributes.get("m1_justification")),
+            tool_rule=_stored_tool_rule(provenance, node.id),
             wa_id=str(provenance.get("wa_id", "")),
             deferral_id=str(provenance.get("deferral_id", "")),
             granted_at=str(provenance.get("granted_at", "")),
@@ -149,12 +164,13 @@ async def verify_amendments(amendments: List[IdentityAmendment]) -> List[Identit
             # an amendment's is its text's.
             # an amendment's is its text's, alone or together with the M-1 justification the approval signed
             # (amendment_commitment): whichever form the recorded digest is.
-            signed_m1 = None if a.base else signed_justification(a.content, a.m1_justification, a.approved_sha256)
-            digest = (
-                a.approved_sha256
+            # A stored tool rule is part of the commitment: one the digest does not commit to fails it.
+            signed_m1 = (
+                None
                 if a.base
-                else (amendment_commitment(a.content, signed_m1) if signed_m1 else sha256_hex(a.content))
+                else signed_justification(a.content, a.m1_justification, a.approved_sha256, a.tool_rule)
             )
+            digest = a.approved_sha256 if a.base else amendment_commitment(a.content, signed_m1, a.tool_rule)
             response = by_id.get(str(a.response_attestation_id))
             amendment_row = by_id.get(str(a.amendment_attestation_id))
             prev = amendment_row.prev if amendment_row is not None else None
@@ -172,6 +188,16 @@ async def verify_amendments(amendments: List[IdentityAmendment]) -> List[Identit
         if not ok:
             logger.info(f"identity amendment {a.node_id}: not verified against the WA's approved digest")
         # Only a justification the signed digest commits to is kept: it is shown to the consciences as verified.
-        kept_m1 = signed_justification(a.content, a.m1_justification, a.approved_sha256) if ok and not a.base else None
-        verified.append(a.model_copy(update={"verified": ok, "amendment_row_prev": prev, "m1_justification": kept_m1}))
+        kept_m1 = (
+            signed_justification(a.content, a.m1_justification, a.approved_sha256, a.tool_rule)
+            if ok and not a.base
+            else None
+        )
+        # Likewise the tool rule: only a verified amendment's, which its signed digest commits to, has any effect.
+        kept_rule = a.tool_rule if ok and not a.base else None
+        verified.append(
+            a.model_copy(
+                update={"verified": ok, "amendment_row_prev": prev, "m1_justification": kept_m1, "tool_rule": kept_rule}
+            )
+        )
     return verified

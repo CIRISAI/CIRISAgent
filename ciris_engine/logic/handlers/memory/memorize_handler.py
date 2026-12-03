@@ -37,6 +37,7 @@ from ciris_engine.logic.services.governance.wise_authority.deferral_rows import 
 from ciris_engine.schemas.actions import DreamConsolidationParams, MemorizeParams
 from ciris_engine.schemas.dma.results import ActionSelectionDMAResult
 from ciris_engine.schemas.runtime.contexts import DispatchContext
+from ciris_engine.schemas.runtime.tool_rule import TOOL_RULE_PROVENANCE_KEY
 from ciris_engine.schemas.runtime.enums import HandlerActionType, ThoughtStatus
 from ciris_engine.schemas.runtime.models import Thought, WAAuthorization
 from ciris_engine.schemas.services.authority.deferral_rows import (
@@ -311,6 +312,11 @@ class MemorizeHandler(BaseActionHandler):
         # write, which for a text the WA edited is the agent's justification of the edit.
         if authorization.m1_justification:
             provenance[SIGNED_M1_PROVENANCE_KEY] = authorization.m1_justification
+        # The tool rule the approval signed with the text (amendment_commitment), from the approval alone.
+        if authorization.amendment_tool_rule is not None:
+            provenance[TOOL_RULE_PROVENANCE_KEY] = authorization.amendment_tool_rule.canonical()
+        else:
+            provenance.pop(TOOL_RULE_PROVENANCE_KEY, None)
         attributes["wa_amendment"] = provenance
         note_chain_link(amendment_id)
         self.logger.info(f"Identity amendment {node.id}: signed row {amendment_id} (prev {prev})")

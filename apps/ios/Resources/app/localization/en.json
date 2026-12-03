@@ -459,7 +459,10 @@
     "idma_label_done": "Already run in this task",
     "idma_label_available": "There is to reason from",
     "idma_label_missing": "Missing",
-    "idma_label_reasoning": "Reasoning"
+    "idma_label_reasoning": "Reasoning",
+    "idma_granted_tools": "Tools this task may call: {tools}",
+    "idma_granted_tools_none": "Tools this task may call: none",
+    "tool_not_granted_decline": "I can't use {tool_name} for this request: it is not one of the tools I may use here."
   },
   "errors": {
     "auth_personal_install_observer_blocked": "This is a personal CIRIS installation. Only the owner can sign in. If you are the owner, please use the same account you used during setup.",
@@ -4421,7 +4424,8 @@
     "prior_vetoes_header": "**CONSCIENCE VETOES EARLIER IN THIS TASK:**",
     "prior_veto_line": "- {action}: vetoed by {conscience} ({objection_type}; {status}). Reason: {reason}",
     "veto_status_banned": "banned, do not propose it again unchanged",
-    "veto_status_open": "may be proposed again with a better justification"
+    "veto_status_open": "may be proposed again with a better justification",
+    "tool_not_granted_veto": "The tool {tool_name} is not one this task may call (the tools it may call: {tools}). Calling it again, with any arguments, is refused the same way. Where a signed rule in force is why, the decline it calls for is an answer: say plainly, in a SPEAK, what you cannot do here."
   },
   "access_token": "Access Token",
   "description": "Description",

@@ -11,7 +11,7 @@ whether a rule is right (the Wise Authority does). When configured it is require
 """
 
 import logging
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, FrozenSet, List, Optional, Tuple
 
 if TYPE_CHECKING:
     from ciris_engine.logic.prompt_assembly.segmenting import Segments
@@ -86,10 +86,11 @@ class IDMAEvaluator(BaseDMA[ProcessingQueueItem, IDMAResult], IDMAProtocol):
         authorization: Optional[WAAuthorization] = None,
         agent_identity: Any = None,
         thought: Any = None,
+        granted_tools: Optional[FrozenSet[str]] = None,
     ) -> List[JSONDict]:
         """The IDMA messages alone (#972 seam); see :meth:`compose_prompt`."""
         messages, _ = self.compose_prompt(
-            thought_content, context, action_record, images, authorization, agent_identity, thought
+            thought_content, context, action_record, images, authorization, agent_identity, thought, granted_tools
         )
         return messages
 
@@ -102,6 +103,7 @@ class IDMAEvaluator(BaseDMA[ProcessingQueueItem, IDMAResult], IDMAProtocol):
         authorization: Optional[WAAuthorization] = None,
         agent_identity: Any = None,
         thought: Any = None,
+        granted_tools: Optional[FrozenSet[str]] = None,
     ) -> "Tuple[List[JSONDict], PromptManifest]":
         """Compose the IDMA prompt from typed segments with PromptAssembler (FSD/PROMPT_CONTEXT_PROVENANCE.md §6).
 
@@ -109,6 +111,8 @@ class IDMAEvaluator(BaseDMA[ProcessingQueueItem, IDMAResult], IDMAProtocol):
         (:func:`segmenting.original_task_segments`) built WITHOUT the display name: the request, the VERIFIED
         SENDER block (``sender_identity``) and the conversation (``history``). ``action_record`` is the engine's
         FACTUAL record of the task (``action_record_for_task(..., factual=True)``), empty when there is none.
+        ``granted_tools`` is the task's effective tool grant (``dispatch_gate.tools_granted_for``), shown as one
+        engine-computed ``stage_instruction`` line; None (a task with no envelope) shows no line.
 
         The segment kinds emitted: ``stage_instruction``, ``pipeline_position``, ``rule.signed_guidance`` /
         ``rule.amendment`` (the signed rules in force, with their grants), ``sender_identity``, ``request``,
@@ -160,6 +164,19 @@ class IDMAEvaluator(BaseDMA[ProcessingQueueItem, IDMAResult], IDMAProtocol):
         # conversation is the speaker's words: an approval reaches the agent only as the verified block (#1320).
         approval_facts = format_wa_approval_facts(authorization, language=language)
         system = concat(system, block(segment("instr:approval_facts", SegmentKind.STAGE_INSTRUCTION, approval_facts)), "\n\n")
+        # The tools this task may call, as the engine computed them from its envelope (the amendments in force
+        # narrow it at issuance). Engine text, not a rule: what a stage may draft from.
+        if granted_tools is not None:
+            from ciris_engine.logic.utils.localization import get_string
+
+            tools_line = (
+                get_string(language, "handlers.idma_granted_tools", tools=", ".join(sorted(granted_tools)))
+                if granted_tools
+                else get_string(language, "handlers.idma_granted_tools_none")
+            )
+            system = concat(
+                system, block(segment("instr:granted_tools", SegmentKind.STAGE_INSTRUCTION, tools_line)), "\n\n"
+            )
         # What has already run in this task: the engine's factual record, the one the consciences read
         # (action_record.action_record_for_task, factual=True: no outcome text, no message text, no tool output).
         if action_record:
@@ -217,6 +234,7 @@ class IDMAEvaluator(BaseDMA[ProcessingQueueItem, IDMAResult], IDMAProtocol):
         """Read the signed rules in force and the record for this thought's request."""
         from ciris_engine.logic.formatters.identity import agent_identity_of
         from ciris_engine.logic.formatters.verified_sender import verified_sender_of
+        from ciris_engine.logic.infrastructure.authorization.dispatch_gate import tools_granted_for
         from ciris_engine.logic.infrastructure.handlers.action_record import action_record_for_task
         from ciris_engine.logic.prompt_assembly.segmenting import (
             governed_amendments,
@@ -257,6 +275,7 @@ class IDMAEvaluator(BaseDMA[ProcessingQueueItem, IDMAResult], IDMAProtocol):
             authorization=wa_authorization_of(original_task) or wa_authorization_of(context),
             agent_identity=agent_identity,
             thought=thought_item,
+            granted_tools=tools_granted_for(original_task) if original_task is not None else None,
         )
 
         try:

@@ -7,7 +7,7 @@ registered action handlers and their parameter schemas.
 
 import json
 import logging
-from typing import Any, Dict, List, Optional, Type
+from typing import Any, Dict, FrozenSet, List, Optional, Type
 
 from pydantic import BaseModel
 
@@ -52,6 +52,9 @@ class ActionInstructionGenerator:
         self.service_registry = service_registry
         self.bus_manager = bus_manager
         self._cached_instructions: Optional[str] = None
+        #: The task's effective tool grant, set by the context builder per prompt; None shows every cached tool.
+        #: A tool outside it is simply absent from the TOOL schema.
+        self.granted_tools: Optional[FrozenSet[str]] = None
 
     def generate_action_instructions(self, available_actions: Optional[List[HandlerActionType]] = None) -> str:
         """Generate complete action parameter instructions dynamically."""
@@ -203,10 +206,22 @@ class ActionInstructionGenerator:
 
         # Check for pre-cached tools first (set by async caller before prompt building)
         if hasattr(self, "_cached_tools") and self._cached_tools:
-            logger.info(f"[TOOL_SCHEMA] Using {len(self._cached_tools)} pre-cached tools")
-            tools_text = self._format_tools_for_prompt(self._cached_tools)
+            granted = getattr(self, "granted_tools", None)
+            shown: JSONDict = (
+                self._cached_tools
+                if granted is None
+                else {
+                    k: t
+                    for k, t in self._cached_tools.items()
+                    if (t.get("name", k) if isinstance(t, dict) else k) in granted
+                }
+            )
+            if not shown:
+                return base_schema
+            logger.info(f"[TOOL_SCHEMA] Using {len(shown)} pre-cached tools")
+            tools_text = self._format_tools_for_prompt(shown)
             # Log the exact tool names being presented to the LLM
-            tool_names = [t.get("name", k) if isinstance(t, dict) else k for k, t in self._cached_tools.items()]
+            tool_names = [t.get("name", k) if isinstance(t, dict) else k for k, t in shown.items()]
             logger.info(f"[TOOL_SCHEMA] Tool names for LLM prompt: {tool_names}")
             return base_schema + tools_text
 

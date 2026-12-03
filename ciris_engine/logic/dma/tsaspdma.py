@@ -10,7 +10,7 @@ TSASPDMA returns ActionSelectionDMAResult (same as ASPDMA) for transparent integ
 """
 
 import logging
-from typing import TYPE_CHECKING, Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, FrozenSet, List, Optional
 
 if TYPE_CHECKING:
     from ciris_engine.logic.prompt_assembly import AssemblyCall
@@ -555,6 +555,10 @@ class TSASPDMAEvaluator(BaseDMA[ProcessingQueueItem, ActionSelectionDMAResult], 
         - PONDER: Reconsider the approach
         """
         logger.info(f"[TSASPDMA] evaluate_tool_action called for tool: {tool_name}")
+        # A tool this task's envelope does not grant gets no parameters: the decline, a SPEAK.
+        granted = self._granted_tools(original_thought)
+        if granted is not None and tool_name not in granted:
+            return self._decline_ungranted_tool(tool_name)
         logger.info(
             f"[TSASPDMA] Tool info: name={tool_info.name}, when_to_use={tool_info.when_to_use[:50] if tool_info.when_to_use else 'N/A'}..."
         )
@@ -665,6 +669,11 @@ class TSASPDMAEvaluator(BaseDMA[ProcessingQueueItem, ActionSelectionDMAResult], 
             else str(original_thought.content)
         )
 
+        # Only the tools this task may call are alternatives: one its envelope does not grant is simply absent.
+        granted = self._granted_tools(original_thought)
+        if granted is not None:
+            available_tools = [t for t in available_tools if t.name in granted]
+
         # Format available tools list for prompt
         tools_list_text = self._format_available_tools_for_correction(available_tools)
 
@@ -747,6 +756,31 @@ class TSASPDMAEvaluator(BaseDMA[ProcessingQueueItem, ActionSelectionDMAResult], 
         except Exception as e:
             logger.error(f"TSASPDMA-CORRECTION: Failed for '{requested_tool_name}': {e}", exc_info=True)
             raise
+
+    @staticmethod
+    def _granted_tools(original_thought: Any) -> Optional[FrozenSet[str]]:
+        """The effective tool grant of the thought's task, or None when it has no envelope (nothing filtered)."""
+        from ciris_engine.logic.infrastructure.authorization.dispatch_gate import tools_granted_for
+
+        task_id = getattr(original_thought, "source_task_id", None)
+        occurrence = getattr(original_thought, "agent_occurrence_id", "default")
+        if not isinstance(task_id, str) or not task_id:
+            return None
+        return tools_granted_for(task_id, occurrence if isinstance(occurrence, str) else "default")
+
+    def _decline_ungranted_tool(self, tool_name: str) -> ActionSelectionDMAResult:
+        """The decline for a tool this task may not call: a SPEAK, with no parameters filled and no model call."""
+        from ciris_engine.logic.utils.localization import get_string
+
+        language = self.prompt_loader.language
+        logger.info(f"[TSASPDMA] Tool '{tool_name}' is not granted to this task: declining (SPEAK), no parameters")
+        return ActionSelectionDMAResult(
+            selected_action=HandlerActionType.SPEAK,
+            action_parameters=SpeakParams(
+                content=get_string(language, "handlers.tool_not_granted_decline", tool_name=tool_name)
+            ),
+            rationale=f"TSASPDMA: '{tool_name}' is not among the tools this task may call; declining",
+        )
 
     def _format_available_tools_for_correction(self, tools: List[ToolInfo]) -> str:
         """Format available tools list for correction mode prompt."""

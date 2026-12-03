@@ -96,7 +96,9 @@ def _amendment_matches_digest(response: DeferralResponse) -> bool:
     if response.amendment_text is None:
         return True
     # The digest commits to the text, alone or together with the M-1 justification the response names.
-    return commitment_covers(response.amendment_text, response.m1_justification, response.amendment_sha256)
+    return commitment_covers(
+        response.amendment_text, response.m1_justification, response.amendment_sha256, response.amendment_tool_rule
+    )
 
 
 def _request_row_id(deferral_info: object) -> Optional[str]:
@@ -1489,6 +1491,8 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
                         # The exact amendment the WA approved, and its signed digest (#1366 F1).
                         amendment_text=response.amendment_text,
                         amendment_sha256=response.amendment_sha256,
+                        # The tool rule the WA set on approve, which that digest commits to with the text.
+                        amendment_tool_rule=response.amendment_tool_rule,
                         # What the agent proposed and its M-1 justification (#1366): the guidance
                         # task's write is reviewed by the consciences with them attached.
                         proposed_amendment=_context_text(deferral_info, PROPOSED_AMENDMENT_CONTEXT_KEY),

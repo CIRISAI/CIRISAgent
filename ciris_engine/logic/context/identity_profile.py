@@ -413,7 +413,7 @@ def check_identity_profile(
     # (RATCHET mock run 46558836977 at 05161c873).
     from ciris_engine.logic.services.governance.wise_authority.deferral_rows import amendment_commitment
 
-    held_digests = [amendment_commitment(a.content, a.m1_justification) for a in chain.links]
+    held_digests = [amendment_commitment(a.content, a.m1_justification, a.tool_rule) for a in chain.links]
     held = profile_digest(base_digest, held_digests)
     expected = expected_profile_digest(chain)
     if expected is None:

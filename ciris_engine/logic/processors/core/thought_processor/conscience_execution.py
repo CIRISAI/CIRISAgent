@@ -12,7 +12,7 @@ Captures detailed results from all 6 consciences:
 import asyncio
 import logging
 import uuid
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Any, Dict, FrozenSet, List, Optional, Sequence, Tuple
 
 from ciris_engine.logic.conscience.shard_prompts import rules_in_force as _rules_in_force
 from ciris_engine.schemas.conscience.shards import FidelityResult, GovernanceRecordResult, VoiceResult
@@ -50,6 +50,9 @@ if TYPE_CHECKING:
     from ciris_engine.schemas.processors.core import ConscienceApplicationResult
 
 logger = logging.getLogger(__name__)
+
+#: The source a tool-grant veto names in the ``conscience`` field: the engine's grant check, not a faculty.
+TOOL_GRANT_VETO_SOURCE = "tool_grant"
 
 
 class ConscienceExecutionPhase:
@@ -300,6 +303,14 @@ class ConscienceExecutionPhase:
         repeated = None if is_defer else banned_entry_for(equivalence_key, prior_record, available_evidence)
         if repeated is not None:
             return self._repeated_veto_result(action_result, repeated, prior_record, processing_context)
+        # A TOOL its task's envelope does not grant: the gate would refuse it at dispatch, after this thought is
+        # spent. It comes back to the drafter now, as a veto, so the after-veto rule applies (the next draft is the
+        # decline, not a retry of the call). No model call: the grant is engine state, not a judgement.
+        ungranted = self._ungranted_tool_veto(
+            action_result, thought_item, fingerprint, equivalence_key, prior_record, processing_context
+        )
+        if ungranted is not None:
+            return ungranted
 
         entries = self.conscience_registry.get_consciences()
         check_results = list(
@@ -877,6 +888,117 @@ class ConscienceExecutionPhase:
             repeated_veto_id=repeated.veto_id,
             veto_record=list(prior_record),
         )
+
+    def _ungranted_tool_veto(
+        self,
+        action_result: ActionSelectionDMAResult,
+        thought_item: Any,
+        fingerprint: str,
+        equivalence_key: str,
+        prior_record: List[VetoRecordEntry],
+        processing_context: Any,
+    ) -> Optional["ConscienceApplicationResult"]:
+        """The veto for a TOOL the task's envelope does not grant, or None (granted, not a TOOL, no envelope).
+
+        The dispatch gate's own check (``effective_grant``), run on the reasoning path. Returned the way a
+        conscience veto is (overridden to PONDER, a typed SUBSTANTIVE objection recorded on the task), so the
+        retry reads the after-veto rule. A task with no envelope is left to the gate, as before.
+        """
+        from ciris_engine.schemas.actions.parameters import ToolParams
+
+        if action_result.selected_action != HandlerActionType.TOOL:
+            return None
+        params = action_result.action_parameters
+        if not isinstance(params, ToolParams):
+            return None
+        refusal = self._grant_refusal(thought_item, params.name)
+        if refusal is None:
+            return None
+        granted, amendment_id = refusal
+        from ciris_engine.schemas.conscience.core import EpistemicData
+        from ciris_engine.schemas.processors.core import ConscienceApplicationResult
+
+        lang = get_user_language_from_context(processing_context)
+        reason = get_string(
+            lang, "conscience.tool_not_granted_veto", tool_name=params.name, tools=", ".join(sorted(granted)) or "-"
+        )
+        objection = VetoObjection(
+            veto_id=f"veto_{uuid.uuid4().hex[:12]}",
+            conscience=TOOL_GRANT_VETO_SOURCE,
+            objection_type=ObjectionType.SUBSTANTIVE,
+            reason=reason,
+            # Held a trusted rule only when a verified amendment's tool rule is what removed the tool.
+            held_trusted_rule=amendment_id is not None,
+            held_evidence_ids=[amendment_id] if amendment_id else [],
+            action_fingerprint=fingerprint,
+            equivalence_key=equivalence_key,
+        )
+        logger.info(
+            "[VETO_CONTRACT] Draft TOOL %s is not in task %s's grant%s: vetoed without review",
+            params.name,
+            getattr(thought_item, "source_task_id", None),
+            f" (removed by amendment {amendment_id})" if amendment_id else "",
+        )
+        attempted_action_desc = self._describe_action(action_result)
+        ponder = ActionSelectionDMAResult(
+            selected_action=HandlerActionType.PONDER,
+            action_parameters=PonderParams(
+                questions=[
+                    get_string(lang, "conscience.ponder_attempted", action=attempted_action_desc),
+                    reason,
+                    get_string(lang, "conscience.ponder_alternative_approach"),
+                ]
+            ),
+            rationale=get_string(
+                lang,
+                "conscience.override_rationale",
+                conscience_name=TOOL_GRANT_VETO_SOURCE,
+                action=attempted_action_desc,
+            ),
+            raw_llm_response=None,
+            reasoning=None,
+            evaluation_time_ms=None,
+            resource_usage=None,
+        )
+        entry = self._record_entry(objection, thought_item, action_result, banned=True)
+        self._persist_vetoes(thought_item, [entry])
+        return ConscienceApplicationResult(
+            original_action=action_result,
+            final_action=ponder,
+            overridden=True,
+            override_reason=reason,
+            epistemic_data=EpistemicData(uncertainty_acknowledged=True, reasoning_transparency=1.0),
+            # No faculty ran: nothing was measured, and the result says so.
+            ethical_faculties_skipped=True,
+            vetoes=[objection],
+            veto_record=merge_veto_entries(prior_record, [entry]),
+        )
+
+    @staticmethod
+    def _grant_refusal(thought_item: Any, tool_name: str) -> Optional[Tuple[FrozenSet[str], Optional[str]]]:
+        """``(grant, amendment that removed the tool or None)`` when the task's envelope does not grant it, else None."""
+        from ciris_engine.logic.infrastructure.authorization.amendment_tool_rules import removed_tools
+        from ciris_engine.logic.infrastructure.authorization.dispatch_gate import effective_grant
+        from ciris_engine.schemas.runtime.task_envelope import TaskEnvelope
+
+        task_id = getattr(thought_item, "source_task_id", None)
+        if not isinstance(task_id, str) or not task_id:
+            return None
+        occurrence = getattr(thought_item, "agent_occurrence_id", "default")
+        try:
+            from ciris_engine.logic.persistence.models.tasks import get_task_by_id
+
+            task = get_task_by_id(task_id, occurrence if isinstance(occurrence, str) else "default")
+        except Exception:  # noqa: BLE001 - an unreadable task is left to the dispatch gate
+            return None
+        envelope = getattr(getattr(task, "context", None), "envelope", None)
+        if not isinstance(envelope, TaskEnvelope):
+            return None
+        granted = effective_grant(envelope)
+        if tool_name in granted:
+            return None
+        removed = removed_tools(envelope.requester.user_id, envelope.requester.role, path="reasoning-path grant check")
+        return granted, removed.get(tool_name)
 
     def _create_ponder_fallback_action(
         self,

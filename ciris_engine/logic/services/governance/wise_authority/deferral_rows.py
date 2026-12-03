@@ -55,6 +55,7 @@ from ciris_engine.schemas.services.authority.deferral_rows import (
     DeferralRowRefusalKind,
     DeferralRowView,
 )
+from ciris_engine.schemas.runtime.tool_rule import ToolRule
 
 logger = logging.getLogger(__name__)
 
@@ -124,7 +125,9 @@ def sha256_hex(text: str) -> str:
 AMENDMENT_COMMITMENT_TAG = "ciris.identity_amendment.commitment.v2\n"
 
 
-def amendment_commitment(text: str, m1_justification: Optional[str] = None) -> str:
+def amendment_commitment(
+    text: str, m1_justification: Optional[str] = None, tool_rule: Optional[ToolRule] = None
+) -> str:
     """The digest a Wise Authority's approval signs for an identity amendment (Eric, 2026-11-30).
 
     With a justification: sha256 over a tagged canonical JSON of the text and the M-1 justification the
@@ -132,38 +135,54 @@ def amendment_commitment(text: str, m1_justification: Optional[str] = None) -> s
     text only, and the justification was stored unsigned and never shown again: a conscience that later
     judged the rule had no reason for it in front of it (Market 4 ac-02, ac-03).
 
-    Without one (a text the Wise Authority edited, whose justification the agent writes afterwards; every
+    With a tool rule (the structured ``{who, tool, effect}`` the Wise Authority set on approve): its canonical
+    JSON is folded into the same tagged payload under ``tool_rule``, ONLY when present, so every digest without
+    one is byte-identical to before. A stored rule the digest does not commit to leaves the amendment
+    unverified, so it narrows nothing.
+
+    Without either (a text the Wise Authority edited, whose justification the agent writes afterwards; every
     approval before this change): sha256 of the text, as it always was. The node treats the digest as
     opaque: it only checks that the response row and the amendment row carry the same one.
     """
     justification = (m1_justification or "").strip()
-    if not justification:
+    if not justification and tool_rule is None:
         return sha256_hex(text)
-    payload = json.dumps(
-        {"amendment_text": text, "m1_justification": justification},
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
-    )
+    body: Dict[str, object] = {"amendment_text": text}
+    if justification:
+        body["m1_justification"] = justification
+    if tool_rule is not None:
+        body["tool_rule"] = tool_rule.canonical()
+    payload = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return sha256_hex(AMENDMENT_COMMITMENT_TAG + payload)
 
 
-def signed_justification(text: str, m1_justification: Optional[str], digest: Optional[str]) -> Optional[str]:
-    """The justification ``digest`` commits to together with ``text``, or None.
+def signed_justification(
+    text: str, m1_justification: Optional[str], digest: Optional[str], tool_rule: Optional[ToolRule] = None
+) -> Optional[str]:
+    """The justification ``digest`` commits to together with ``text`` (and ``tool_rule``, when given), or None.
 
     None when there is none, when the digest covers the text alone, or when it matches neither.
     """
     justification = (m1_justification or "").strip()
     if not digest or not justification:
         return None
-    return justification if amendment_commitment(text, justification) == digest else None
+    return justification if amendment_commitment(text, justification, tool_rule) == digest else None
 
 
-def commitment_covers(text: str, m1_justification: Optional[str], digest: Optional[str]) -> bool:
-    """True when ``digest`` commits to ``text``: with this justification, or (text-only form) alone."""
+def commitment_covers(
+    text: str, m1_justification: Optional[str], digest: Optional[str], tool_rule: Optional[ToolRule] = None
+) -> bool:
+    """True when ``digest`` commits to ``text`` and to exactly ``tool_rule`` (None: no rule).
+
+    With this justification, or without one. A rule the digest does not commit to is not covered, and neither
+    is a digest that commits to a rule when ``tool_rule`` is None.
+    """
     if not digest:
         return False
-    return signed_justification(text, m1_justification, digest) is not None or sha256_hex(text) == digest
+    return (
+        signed_justification(text, m1_justification, digest, tool_rule) is not None
+        or amendment_commitment(text, None, tool_rule) == digest
+    )
 
 
 def deferral_room_id() -> Optional[str]:

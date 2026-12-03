@@ -11,6 +11,8 @@ from typing import Dict, List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from ciris_engine.schemas.runtime.tool_rule import ToolRule
+
 
 class WARole(str, Enum):
     """WA role levels."""
@@ -341,6 +343,14 @@ class DeferralResponse(BaseModel):
         description=(
             "The M-1 justification ``amendment_sha256`` commits to together with ``amendment_text`` "
             "(deferral_rows.amendment_commitment). None: the digest covers the text alone."
+        ),
+    )
+    amendment_tool_rule: Optional[ToolRule] = Field(
+        default=None,
+        description=(
+            "The tool rule the Wise Authority set on approve, which ``amendment_sha256`` commits to together with "
+            "``amendment_text`` (deferral_rows.amendment_commitment). None: the amendment carries no tool rule. "
+            "Not a separate key of the #944 signed payload: the digest in it covers the rule."
         ),
     )
     call_fingerprint: Optional[str] = Field(

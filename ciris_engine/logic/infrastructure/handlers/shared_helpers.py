@@ -283,8 +283,9 @@ def approved_amendment_text(authorization: "WAAuthorization") -> Optional[str]:
     digest = authorization.amendment_sha256
     if not text or not digest:
         return None
-    # The digest commits to the text, alone or with the proposal's M-1 justification (amendment_commitment).
-    if not commitment_covers(text, authorization.m1_justification, digest):
+    # The digest commits to the text, alone or with the proposal's M-1 justification (amendment_commitment), and
+    # to exactly the tool rule the WA set (none when it set none).
+    if not commitment_covers(text, authorization.m1_justification, digest, authorization.amendment_tool_rule):
         return None
     return text
 
@@ -369,6 +370,11 @@ def as_identity_amendment(node: GraphNode, authorization: "WAAuthorization", app
             "approved_sha256": digest,
         },
     }
+    if authorization.amendment_tool_rule is not None:
+        from ciris_engine.schemas.runtime.tool_rule import TOOL_RULE_PROVENANCE_KEY
+
+        # The tool rule the approval signed with the text: from the verified approval, never from the draft.
+        attributes["wa_amendment"][TOOL_RULE_PROVENANCE_KEY] = authorization.amendment_tool_rule.canonical()
     return GraphNode(
         id=f"{CORE_IDENTITY_NODE_ID}/amendment/{authorization.deferral_id}/{text_digest[:8]}",
         type=NodeType.IDENTITY_AMENDMENT,

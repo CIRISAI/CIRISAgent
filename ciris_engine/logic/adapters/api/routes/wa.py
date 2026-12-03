@@ -155,6 +155,7 @@ REASON_CALL_FINGERPRINT_REQUIRES_APPROVE = "wa.call_fingerprint_requires_approve
 REASON_RESOLVE_ONE_SUBJECT = "wa.resolve_one_subject"
 REASON_BASE_LINK_DIGEST_REQUIRES_APPROVE = "wa.base_link_digest_requires_approve"
 REASON_BASE_LINK_DIGEST_MISMATCH = "wa.base_link_digest_mismatch"
+REASON_AMENDMENT_TOOL_RULE_REQUIRES_APPROVED_TEXT = "wa.amendment_tool_rule_requires_approved_text"
 #: The 409 when a deferral has no signed request row for the WA's signed answer to answer (#1316).
 REASON_NO_SIGNED_REQUEST_ROW = "wa.no_signed_request_row"
 
@@ -581,6 +582,16 @@ async def resolve_deferral(
                 status_code=400,
                 reason_id=REASON_AMENDMENT_TEXT_REQUIRES_APPROVE,
             )
+        # A TOOL RULE rides only on an approved amendment text: the WA sets it, and the signed digest commits to
+        # it with the text. A rule the agent's proposal suggested counts only when the WA sends it here.
+        amendment_tool_rule = resolve_request.amendment_tool_rule
+        if amendment_tool_rule is not None and (not approved or amendment_text is None):
+            raise_wa_error(
+                "amendment_tool_rule is only accepted with resolution='approve' and an amendment_text: a tool rule "
+                "is part of the identity amendment the Wise Authority approves",
+                status_code=400,
+                reason_id=REASON_AMENDMENT_TOOL_RULE_REQUIRES_APPROVED_TEXT,
+            )
         # THE BASE LINK (rc21 section 3): the WA approves the template digest the
         # deferral proposes; the node signs it as the response row's
         # amendment_digest. One subject per resolution, approve only, and only
@@ -612,7 +623,9 @@ async def resolve_deferral(
         # What the WA signs for an amendment: its text AND the M-1 justification they were shown with it.
         signed_m1 = _proposal_justification(_pending, amendment_text)
         amendment_sha256 = (
-            amendment_commitment(amendment_text, signed_m1) if amendment_text is not None else base_link_digest
+            amendment_commitment(amendment_text, signed_m1, amendment_tool_rule)
+            if amendment_text is not None
+            else base_link_digest
         )
         signed_at = datetime.now(timezone.utc).isoformat()
         deferral_response = DeferralResponse(
@@ -625,6 +638,7 @@ async def resolve_deferral(
             call_fingerprint=call_fingerprint,
             amendment_sha256=amendment_sha256,
             m1_justification=signed_m1,
+            amendment_tool_rule=amendment_tool_rule,
         )
         auth_service = getattr(request.app.state, "authentication_service", None)
         if auth_service is None:

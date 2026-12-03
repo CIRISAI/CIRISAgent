@@ -2,7 +2,7 @@
 
 import logging
 import time
-from typing import TYPE_CHECKING, Any, Callable, Dict, List, NamedTuple, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any, Callable, Dict, FrozenSet, List, NamedTuple, Optional, Tuple, Union
 
 if TYPE_CHECKING:
     from ciris_engine.logic.dma.prompt_loader import DMAPromptLoader
@@ -487,6 +487,26 @@ class ActionSelectionContextBuilder:
             return None
         return getattr(self._instruction_generator, "_cached_tools", None)
 
+    def _granted_tools(self) -> Optional[FrozenSet[str]]:
+        """The cached task's effective tool grant, or None when it has no envelope (everything is shown)."""
+        if self._cached_task is None:
+            return None
+        from ciris_engine.logic.infrastructure.authorization.dispatch_gate import tools_granted_for
+
+        return tools_granted_for(self._cached_task)
+
+    def _granted_cached_tools(self) -> Optional[Dict[str, Any]]:
+        """The cached tools this task may call: a tool its envelope does not grant is simply absent."""
+        cached_tools = self._get_cached_tools()
+        granted = self._granted_tools()
+        if not cached_tools or granted is None:
+            return cached_tools
+        return {
+            key: info
+            for key, info in cached_tools.items()
+            if (info.get("name", key) if isinstance(info, dict) else key) in granted
+        }
+
     def _get_available_tools_str(self, permitted_actions: List[HandlerActionType]) -> str:
         """Get concise tool summaries if TOOL action is permitted.
 
@@ -497,11 +517,15 @@ class ActionSelectionContextBuilder:
             logger.info("[CONTEXT] TOOL action not in permitted_actions, skipping tool summaries")
             return ""
 
-        cached_tools = self._get_cached_tools()
-        if not cached_tools:
+        all_cached = self._get_cached_tools()
+        if not all_cached:
             logger.warning(
                 "[CONTEXT] No cached tools available for tool summaries - tools may not have been pre-cached!"
             )
+            return ""
+        # Only the tools this task's envelope grants (none of the others, and no word about them).
+        cached_tools = self._granted_cached_tools() or {}
+        if not cached_tools:
             return ""
 
         logger.info(f"[CONTEXT] Building tool summaries for {len(cached_tools)} cached tools")
@@ -809,7 +833,8 @@ class ActionSelectionContextBuilder:
 
                 self._instruction_generator = ActionInstructionGenerator(self.service_registry, self.bus_manager)
 
-            # Generate dynamic instructions
+            # Generate dynamic instructions, over the tools this task may call only
+            self._instruction_generator.granted_tools = self._granted_tools()
             dynamic_schemas: str = self._instruction_generator.generate_action_instructions(permitted_actions)
 
             if dynamic_schemas:

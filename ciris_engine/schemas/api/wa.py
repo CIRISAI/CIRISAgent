@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
 
 from ciris_engine.schemas.actions.parameters import IDENTITY_CHANGE_CONTEXT_KEY
+from ciris_engine.schemas.runtime.tool_rule import ToolRule
 from ciris_engine.schemas.runtime.veto_record import ObjectionType
 from ciris_engine.schemas.services.authority.wise_authority import PendingDeferral
 from ciris_engine.schemas.services.authority_core import WAPermission
@@ -82,6 +83,13 @@ class IdentityChangeProposal(BaseModel):
     )
     supersedes_node_id: Optional[str] = Field(
         None, description="reapproval: the held amendment node this re-approves"
+    )
+    proposed_tool_rule: Optional[ToolRule] = Field(
+        None,
+        description=(
+            "amendment: a tool rule the agent SUGGESTS with the text (model-written). A suggestion only: only the "
+            "amendment_tool_rule the Wise Authority sends on resolve counts"
+        ),
     )
     wa_edited: bool = Field(
         False, description="True when the text is a WA's edit of the agent's proposal (re-deferred after review)"
@@ -208,6 +216,18 @@ class ResolveDeferralRequest(BaseModel):
             "wa.base_link_digest_requires_approve); never with amendment_text or call_fingerprint (400, reason id "
             "wa.resolve_one_subject); must equal the proposed manifest_digest (400, reason id "
             "wa.base_link_digest_mismatch). The node signs it as the response row's amendment_digest."
+        ),
+    )
+
+    amendment_tool_rule: Optional[ToolRule] = Field(
+        None,
+        description=(
+            "A structured tool rule the approved amendment carries: {who, tool, effect}. who is 'everyone', "
+            "'role:<UserRole value>' or 'id:<wa_id>'; effect 'withdraw' removes the tool for every requester, "
+            "'restrict' removes it unless the requester is who. The Wise Authority SETS it here: a rule the "
+            "agent's proposal suggests (identity_change.proposed_tool_rule) counts only if sent here. Only with "
+            "resolution='approve' AND amendment_text (400, reason id wa.amendment_tool_rule_requires_approved_text). "
+            "The signed digest commits to it with the text; tasks are then issued without the tools it removes."
         ),
     )
 

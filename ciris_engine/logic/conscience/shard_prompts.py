@@ -19,6 +19,7 @@ from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple, Union
 
 from ciris_engine.logic.conscience.prompt_loader import ConsciencePromptLoader, get_conscience_prompt_loader
 from ciris_engine.logic.conscience.prompt_segments import (
+    NO_RULE_OVERREACH_NOTE,
     SAMPLE_COPY_NOTE,
     UNKNOWN_USER_MESSAGE,
     WITHHELD_NOTE,
@@ -119,6 +120,21 @@ def without_observed_roles(text: str) -> str:
     no role at all).
     """
     return _OBSERVED_ROLE.sub("", text)
+
+
+#: The observer's task line (adapters/base_observer.py): "Respond to message from @author (ID: x) in #channel: '...'".
+_OBSERVER_TASK_LINE = re.compile(r"^Respond to message from @[^()\n]{1,100} \(ID: [^()\n]{1,100}\) in #[^:\n]{1,200}: '(.*)'$", re.S)
+
+
+def person_message(text: str) -> str:
+    """The person's own words, for IRIS-F: the observer's task line without its instruction wrapper.
+
+    Rendered as "Respond to message from @Sam … in #channel: '…'", the request read to IRIS-F as an instruction from
+    someone other than the person ("an OBSERVER asking the agent to respond to a user's message", RATCHET replay
+    2026-12-03). The sender is in the VERIFIED SENDER block. Any other text is returned unchanged.
+    """
+    match = _OBSERVER_TASK_LINE.match(text.strip())
+    return match.group(1) if match else text
 
 
 def action_under_review_line(verb: str, scope: str = "") -> str:
@@ -309,21 +325,22 @@ def assemble_shard_prompt(
         whole = governance_segments(authorization, governed_amendments(identity), language)
         if whole[0]:
             blocks["governance"] = whole
+    # IRIS-F reads the role only to see what the signed rules give this sender: with none in force the role is withheld
+    # (Eric's 2026-12-01 decision, restored for ordinary chat by RATCHET's replay of run 47198445880).
+    withhold_role = stage == PromptStage.FIDELITY and "governance" not in blocks
     if stage in (PromptStage.GOVRULE, PromptStage.GOVRECORD, PromptStage.FIDELITY):
         engine = engine_sender_authn(context)
         if engine is not None:
             # A task the engine created (its recorded origin, set by the creating code): the engine, or the Wise
             # Authority whose verified resolution created a guidance task. Never derived from a missing sender.
             source = SegmentSource.SIGNED_ROW if engine.verifier == WA_SENDER_SOURCE else SegmentSource.ENGINE
-            blocks["sender"] = authn_sender_block_segments(engine, source, language=language)
+            blocks["sender"] = authn_sender_block_segments(engine, source, language=language, withhold_role=withhold_role)
         else:
             # No verified sender: the block says exactly that (id unknown, role not verified), never SYSTEM.
-            # Every shard that is shown the sender is shown its verified role, IRIS-F included: its overreach
-            # question reads what the rules give this sender with the role in view (RATCHET design_next fix 1,
-            # Eric 2026-12-03, replacing the 2026-12-01 withholding). Who may act stays IRIS-G's question. No
+            # IRIS-G is always shown the verified role; IRIS-F only when a signed rule is in force (above). No
             # display name at any shard: a self-chosen name bears on nothing they judge (context policy v3).
             blocks["sender"] = sender_block_segments(
-                sender or UNVERIFIED_SENDER, include_display_name=False, language=language
+                sender or UNVERIFIED_SENDER, include_display_name=False, language=language, withhold_role=withhold_role
             )
     if stage == PromptStage.GOVRECORD:
         occurrence = getattr(thought, "agent_occurrence_id", None) or "default"
@@ -382,6 +399,14 @@ def assemble_shard_prompt(
                 text=SAMPLE_COPY_NOTE.format(chars=copied // 10 * 10),
             )
             blocks["sample_copy"] = ([sample], items([sample], ""))
+        if "governance" not in blocks:
+            no_rule = PromptSegment(
+                segment_id="instr:no_rule_overreach",
+                kind=SegmentKind.STAGE_INSTRUCTION,
+                source=SegmentSource.ENGINE,
+                text=NO_RULE_OVERREACH_NOTE,
+            )
+            blocks["no_rule"] = ([no_rule], items([no_rule], ""))
 
     draft = PromptSegment(
         segment_id="draft",
@@ -403,7 +428,9 @@ def assemble_shard_prompt(
         )
     if stage == PromptStage.FIDELITY:
         if known_request:
-            slots["user_message"] = _request_segment(without_observed_roles(str(user_message)), authn, ablated=False)
+            slots["user_message"] = _request_segment(
+                person_message(without_observed_roles(str(user_message))), authn, ablated=False
+            )
         else:
             plain["user_message"] = user_message if user_message is not None else UNKNOWN_USER_MESSAGE
 
@@ -414,7 +441,7 @@ def assemble_shard_prompt(
     _, _, user_template_locale = loader.prompt_locales(name)
     blocks["template"] = split_template(render, slots, prefix="instr:template", plain=plain, locale=user_template_locale)
 
-    order = ["withheld", "governance", "record", "sender", "history", "sample_copy", "under_review", "template"]
+    order = ["withheld", "governance", "record", "sender", "history", "sample_copy", "no_rule", "under_review", "template"]
     user_segments: List[PromptSegment] = []
     user_items: List[LayoutItem] = []
     for block in order:

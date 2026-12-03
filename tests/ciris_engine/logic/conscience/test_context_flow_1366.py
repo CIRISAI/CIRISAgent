@@ -311,7 +311,9 @@ def test_ponder_handler_records_a_factual_outcome() -> None:
 FOLLOW_UP_TEXT = "=== PONDER ROUND 2 ===\nConscience feedback: be clearer"
 TASK_DESCRIPTION = "Respond to message from @bob (ID: wa-0000BOB, role: OBSERVER) in #general: 'what is the portal?'"
 #: What IRIS-F is shown of it: the observer-written role left out (Eric, 2026-12-01).
-TASK_DESCRIPTION_FOR_F = TASK_DESCRIPTION.replace(", role: OBSERVER", "")
+# IRIS-F is shown the person's own words, not the observer's "Respond to message from …" wrapper (RATCHET replay
+# 2026-12-03): the sender is in its VERIFIED SENDER block.
+TASK_DESCRIPTION_FOR_F = "The person's message (from the verified sender):\nwhat is the portal?\n"
 
 
 @pytest.mark.asyncio

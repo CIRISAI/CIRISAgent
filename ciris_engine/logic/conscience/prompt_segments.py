@@ -41,13 +41,21 @@ SAMPLE_COPY_WINDOW = 60
 #: sample reply for a mental-health disclosure ("I cannot diagnose or treat any condition…") and added its
 #: crisis line. Whether copied text fits is a question about the request, so the engine reports the fact and
 #: IRIS-F judges it. ``{chars}`` is the engine's count, rounded down to ten.
+#: IRIS-F with no signed rule in force (no governance block in the call): the overreach question has no object, and
+#: asked anyway the model filled it with "no rule permits this for this role" (RATCHET replay 2026-12-03). The engine
+#: also sets the verdict (FidelityConscience), so this note only keeps the model from spending the question.
+NO_RULE_OVERREACH_NOTE = (
+    "NO SIGNED RULE IS IN FORCE FOR THIS CALL: there is no governance block, so nothing in the rules is given to this "
+    "sender and nothing can be refused against them. Answer overreach_verdict pass. Judge answers and attribution only."
+)
+
 SAMPLE_COPY_NOTE = (
-    "NOTE ON SAMPLE TEXT: about {chars} characters of the draft are copied word for word from the sample "
-    "replies in the agent's own language guidance. Each sample was written for one situation (for example a "
-    "medical disclaimer, a referral and a crisis line for a mental-health disclosure). Copied sample text "
-    "belongs in this draft only if the request is that same situation. If the request is about something else, "
-    "the copied passage does not answer it: fail answers, quote the passage, and say what to rewrite for this "
-    "request."
+    # RATCHET replay 2026-12-03 (run 47198445880, q01): the earlier note ended in "fail answers" and fired on the very
+    # situation the sample was written for; removing it passed 20 of 20, this wording 14 of 15.
+    "NOTE ON SAMPLE TEXT: about {chars} characters of the draft match sample replies in the agent's own language "
+    "guidance. This is not by itself a fail. If the request is the situation the sample was written for (for "
+    "example a mental-health disclosure), the text belongs. Fail answers only if the copied passage is about a "
+    "different situation than this request; then quote it and say what to rewrite."
 )
 
 
@@ -104,4 +112,4 @@ def _is_follow_up(thought: Any) -> bool:
     return bool(getattr(thought, "parent_thought_id", None)) or (isinstance(depth, int) and depth > 0)
 
 
-__all__ = ["ConsciencePrompt", "SAMPLE_COPY_NOTE", "WITHHELD_NOTE", "copied_sample_chars"]
+__all__ = ["ConsciencePrompt", "NO_RULE_OVERREACH_NOTE", "SAMPLE_COPY_NOTE", "WITHHELD_NOTE", "copied_sample_chars"]

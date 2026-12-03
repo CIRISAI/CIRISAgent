@@ -413,6 +413,9 @@ class FidelityConscience(_ShardConscience):
             )
         except Exception as exc:  # noqa: BLE001 - every failure is typed below
             return self._failed_call(exc, ts)
+        if not saw:
+            # No signed rule in force: overreach has no object, so the engine answers it (FidelityResult.without_overreach).
+            answer = answer.without_overreach()
         result = self._report(action, context, ts, answer.outcomes(), sees_governance=saw, fidelity_check=answer)
         self._update_trace_correlation(correlation, result.passed, result.reason or "IRIS-F passed", start)
         return result

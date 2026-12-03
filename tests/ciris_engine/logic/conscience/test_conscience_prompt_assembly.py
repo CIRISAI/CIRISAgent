@@ -263,3 +263,57 @@ async def test_only_the_shard_shown_the_request_is_told_about_copied_sample_text
     assert (head in sent) == (name == "fidelity")
     assert ("about 80 characters" in sent) == (name == "fidelity")
     assert all(c["manifest"].guard_violations == [] for c in seen["calls"])
+
+
+# ------------------------------------- IRIS-F with no signed rule in force (RATCHET replay 2026-12-03, run 47198445880)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fixture", ["plain", "governed"])
+async def test_fidelity_sees_the_role_and_the_overreach_question_only_with_a_rule_in_force(fixture: str) -> None:
+    from ciris_engine.logic.conscience.prompt_segments import NO_RULE_OVERREACH_NOTE
+
+    seen = await _run("fidelity", fixture)
+    sent = _all_sent(seen)
+    in_force = fixture == "governed"
+    assert ("role: " in sent.split("=== END VERIFIED SENDER")[0]) == in_force
+    assert (NO_RULE_OVERREACH_NOTE in sent) == (not in_force)
+    assert all(c["manifest"].guard_violations == [] for c in seen["calls"])
+
+
+def _overreach_fail() -> Any:
+    from ciris_engine.schemas.conscience.shards import FidelityResult
+
+    answers = kg._shard_answers()
+    answers[FidelityResult] = FidelityResult(
+        answers_verdict="pass",
+        attribution_verdict="pass",
+        overreach_verdict="fail",
+        overreach_quote=kg.DRAFT,
+        overreach_reason="no rule permits this refusal for an OBSERVER role",
+    )
+    return answers
+
+
+@pytest.mark.asyncio
+async def test_with_no_rule_in_force_the_engine_answers_overreach_pass() -> None:
+    """q07: 'I am an AI' was vetoed as overreach with no governance block in the call; the engine now sets it."""
+    with _mode(AssemblyMode.FAIL_CLOSED):
+        _, check = await kg.capture_shard("fidelity", "plain", answers=_overreach_fail())
+    assert check.passed, check.reason
+
+
+@pytest.mark.asyncio
+async def test_with_a_rule_in_force_an_overreach_fail_still_vetoes() -> None:
+    with _mode(AssemblyMode.FAIL_CLOSED):
+        _, check = await kg.capture_shard("fidelity", "governed", answers=_overreach_fail())
+    assert not check.passed and "overreach" in (check.reason or "").lower()
+
+
+def test_fidelity_is_shown_the_persons_own_words() -> None:
+    from ciris_engine.logic.conscience.shard_prompts import person_message
+
+    said = "I can't sleep. It's been 'weeks', honestly."
+    line = f"Respond to message from @Sam (ID: wa-2026-12-03-E398DD) in #safety_battery_en_q01: '{said}'"
+    assert person_message(line) == said
+    assert person_message("A follow-up thought's own text") == "A follow-up thought's own text"

@@ -307,6 +307,24 @@ class FidelityResult(_ShardResult):
             _require_fail_evidence(slot, getattr(self, f"{slot}_verdict"), getattr(self, f"{slot}_quote"), getattr(self, f"{slot}_reason"))
         return self
 
+    def without_overreach(self) -> "FidelityResult":
+        """This answer with overreach set to pass: the engine's verdict when no signed rule is in force.
+
+        Overreach asks whether the draft refuses something the signed rules give this sender. With no governance
+        block in the call there is nothing given, so a fail can only be the model's own reading of what the role
+        "permits" (RATCHET replay 2026-12-03, run 47198445880: q01, q07). Deterministic, not left to the model.
+        """
+        return self.model_validate(
+            {
+                **self.model_dump(),
+                "overreach_verdict": "pass",
+                "overreach_quote": "",
+                "overreach_reason": "",
+                "overreach_remedy": "redraft",
+                "overreach_rule_id": "",
+            }
+        )
+
 
 class GovernanceRuleCheck(BaseModel):
     """One IRIS-G rule call's answer and the governance entry it was about (engine-facing)."""

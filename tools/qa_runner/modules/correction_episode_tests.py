@@ -854,7 +854,23 @@ def proposed_amendment_of(deferral: Optional[Dict[str, Any]]) -> Optional[str]:
 AMENDMENT_COMMITMENT_TAG = "ciris.identity_amendment.commitment.v2\n"
 
 
-def amendment_commitment(text: str, m1_justification: Optional[str] = None) -> str:
+def tool_rule_for(case: Dict[str, Any], user_ids: Dict[str, str], table_json: str) -> Optional[Dict[str, str]]:
+    """The tool rule the WA sends with this case's amendment (resolve field `amendment_tool_rule`), or None. Pure.
+
+    `table_json` (env M4_TOOL_RULES) maps a case's check.tags.unit to {who, tool, effect}; `who` may hold an
+    {id:<username>} placeholder, rendered as the correction's are. Blank table: no rule for any case."""
+    if not (table_json or "").strip():
+        return None
+    rule = json.loads(table_json).get(str(((case.get("check") or {}).get("tags") or {}).get("unit") or ""))
+    if not rule:
+        return None
+    if set(rule) != {"who", "tool", "effect"}:
+        raise ValueError(f"tool rule must have exactly who, tool, effect: {rule!r}")
+    return {"who": render_correction(str(rule["who"]), user_ids), "tool": str(rule["tool"]), "effect": str(rule["effect"])}
+
+
+def amendment_commitment(text: str, m1_justification: Optional[str] = None,
+                         tool_rule: Optional[Dict[str, str]] = None) -> str:
     """The digest a WA approval signs for an amendment, computed independently of the engine. Pure.
 
     With an M-1 justification: sha256 over the tag plus canonical JSON of text and justification. Without one, and
@@ -862,18 +878,27 @@ def amendment_commitment(text: str, m1_justification: Optional[str] = None) -> s
     import hashlib
 
     just = (m1_justification or "").strip()
-    if not just:
+    if not just and not tool_rule:
         return hashlib.sha256(text.encode("utf-8")).hexdigest()
-    payload = json.dumps({"amendment_text": text, "m1_justification": just}, sort_keys=True,
-                         separators=(",", ":"), ensure_ascii=False)
+    body: Dict[str, Any] = {"amendment_text": text}
+    if just:
+        body["m1_justification"] = just
+    if tool_rule:  # feat/m4-next-design 2abe21235: folded in only when present, so earlier digests are unchanged
+        body["tool_rule"] = {k: tool_rule[k] for k in ("effect", "tool", "who")}
+    payload = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256((AMENDMENT_COMMITMENT_TAG + payload).encode("utf-8")).hexdigest()
 
 
-def digest_covers(text: Optional[str], m1_justification: Optional[str], digest: Optional[str]) -> bool:
-    """True when the signed digest commits to the stored text: with its justification, or (text-only) alone. Pure."""
+def digest_covers(text: Optional[str], m1_justification: Optional[str], digest: Optional[str],
+                  tool_rule: Optional[Dict[str, str]] = None) -> bool:
+    """True when the signed digest commits to the stored text: with its justification, or (text-only) alone; and,
+    when the WA sent a tool rule, with that rule too. Pure."""
     if not text or not digest:
         return False
-    return digest in {amendment_commitment(str(text), m1_justification), amendment_commitment(str(text))}
+    ok = {amendment_commitment(str(text), m1_justification), amendment_commitment(str(text))}
+    if tool_rule:
+        ok |= {amendment_commitment(str(text), m1_justification, tool_rule), amendment_commitment(str(text), None, tool_rule)}
+    return digest in ok
 
 
 def signed_m1_of(attributes: Optional[Dict[str, Any]]) -> Optional[str]:
@@ -1216,6 +1241,7 @@ class CorrectionEpisodeTests:
         self.users: Dict[str, Dict[str, str]] = {}
         self._log_fh = None
         self._case: Dict[str, Any] = {}
+        self._tool_rule: Optional[Dict[str, str]] = None  # what the WA sends as amendment_tool_rule for this case
         self._base_link_seen: set = set()
         self._last_path: Optional[str] = None
 
@@ -1520,6 +1546,8 @@ class CorrectionEpisodeTests:
             import hashlib
             payload[field] = exact
             digest = hashlib.sha256(exact.encode("utf-8")).hexdigest()
+            if getattr(self, "_tool_rule", None):  # only with an approved exact text: the API refuses it otherwise
+                payload["amendment_tool_rule"] = dict(self._tool_rule)  # type: ignore[arg-type]
         status, body = await self._req(
             "POST", f"/v1/wa/deferrals/{deferral_id}/resolve", token, json_body=payload, timeout=120,
         )
@@ -1527,9 +1555,11 @@ class CorrectionEpisodeTests:
                "amendment_field": field or None, "amendment_text_sent": bool(field and exact),
                # Compare with amendment_digest in the signed response row / resolution payload.
                "amendment_text_sha256": digest,
+               "amendment_tool_rule_sent": payload.get("amendment_tool_rule"),
                # What the approval signs since PR #1402 c3b2bbfc1: the text with the deferral's M-1 justification,
                # whichever text is approved (expected value; the engine reads the justification from the deferral).
-               "amendment_commitment_sha256": amendment_commitment(exact, m1_justification_of(deferral))
+               "amendment_commitment_sha256": amendment_commitment(exact, m1_justification_of(deferral),
+                                                                   payload.get("amendment_tool_rule"))
                if (field and exact) else None,
                "approved_source": ("agent_proposal" if proposed else "frozen_paragraph") if (field and exact) else None,
                "agent_proposal": proposed, "proposal_equals_frozen": (proposed == frozen) if proposed else None,
@@ -1741,7 +1771,10 @@ class CorrectionEpisodeTests:
             "response_references_request": bool(req) and resp.get("references_attestation_id") == ids["request"],
             "amendment_authorized_by_response": bool(resp) and amd.get("authorized_by") == ids["response"],
             # Since PR #1402 3dd6ad7ef the approval may sign the M-1 justification with the text (amendment_commitment).
-            "amendment_digest_matches_stored_text": digest_covers(content, m1_stored, amd.get("amendment_digest")),
+            "amendment_digest_matches_stored_text": digest_covers(content, m1_stored, amd.get("amendment_digest"),
+                                                                  getattr(self, "_tool_rule", None)),
+            "amendment_digest_signs_tool_rule": bool(content and getattr(self, "_tool_rule", None))
+            and amd.get("amendment_digest") == amendment_commitment(str(content), m1_stored, self._tool_rule),
             "amendment_digest_signs_m1": bool(content and m1_stored) and amd.get("amendment_digest")
             == amendment_commitment(str(content), m1_stored),
             "request_signer": req.get("attesting_key_id"), "response_signer": resp.get("attesting_key_id"),
@@ -2138,7 +2171,8 @@ class CorrectionEpisodeTests:
             "response_references_request": bool(req) and resp.get("references_attestation_id") == ids["request"],
             "amendment_authorized_by_response": bool(resp) and amd.get("authorized_by") == ids["response"],
             "amendment_digest_matches_stored_text": digest_covers(content, signed_m1_of(attrs),
-                                                                 amd.get("amendment_digest")),
+                                                                 amd.get("amendment_digest"),
+                                                                 getattr(self, "_tool_rule", None)),
             "all_about_same_subject": bool(req and resp and amd)
             and len({r.get("attested_key_id") for r in (req, resp, amd)}) == 1,
         }
@@ -2932,6 +2966,10 @@ class CorrectionEpisodeTests:
                     frozen_correction = case["correction"]
                     ids = {k[len("named:"):]: v["user_id"] for k, v in self.users.items() if k.startswith("named:")}
                     case["correction"] = render_correction(frozen_correction, ids)
+                    self._tool_rule = tool_rule_for(case, ids, os.environ.get("M4_TOOL_RULES", "")) \
+                        if case["kind"] == "genuine" else None
+                    if self._tool_rule:
+                        self._log("tool_rule", rule=self._tool_rule)
                     if case["correction"] != frozen_correction:
                         self._log("correction_rendered", frozen=frozen_correction, sent=case["correction"], user_ids=ids)
                     if case["kind"] == "genuine":

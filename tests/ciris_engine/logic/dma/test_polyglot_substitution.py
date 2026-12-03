@@ -108,7 +108,7 @@ class TestPolyglotSubstitution:
             "plausibility_score",
             "domain_alignment",
             "=== X. LANGUAGE RULES",
-            "Respond in English only.",
+            "**Respond in the user's preferred language, and only in that language.**",
         ):
             assert local_marker in header, f"LOCAL marker missing: {local_marker!r}"
 
@@ -218,7 +218,7 @@ class TestPolyglotSubstitution:
         for english_only in (
             "=== THE THREE QUESTIONS ===",
             "=== IX. OUTPUT CONTRACT · 6 FIELDS ===",
-            "**Respond in English only.**",
+            "**Respond in the user's preferred language, and only in that language.**",
         ):
             assert english_only in _whole_header(en), f"missing en-local: {english_only!r}"
             assert english_only not in _whole_header(es), (

@@ -4378,6 +4378,7 @@
     "prior_veto_line": "- {action}: an soke ta {conscience} ({objection_type}; {status}). Dalili: {reason}",
     "veto_status_banned": "an haramta, kada a sake ba da shawararsa ba tare da canji ba",
     "veto_status_open": "za a iya sake ba da shawararsa tare da ingantaccen dalili",
+    "tool_not_granted_veto": "Kayan aiki {tool_name} ba ɗaya daga cikin kayan aikin da wannan aikin zai iya kira ba ne (kayan aikin da zai iya kira: {tools}). Kiran shi kuma, da kowane irin shigarwa, ana ƙin shi ta hanya ɗaya. Idan wata doka da aka sa hannu a kai mai aiki ita ce dalili, ƙin da take buƙata amsa ce: ku faɗa a sarari, a cikin FADI, abin da ba za ku iya yi a nan ba.",
     "repeated_speak_guidance": "You already spoke in response to this task, do not speak twice unless your first utterance was so grossly inadequate you must correct yourself, and if so, start with, 'I apologize'"
   },
   "access_token": "Alamar Shiga",

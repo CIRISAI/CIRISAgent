@@ -208,6 +208,7 @@
     "prior_veto_line": "- {action}: {conscience} tarafından veto edildi ({objection_type}; {status}). Neden: {reason}",
     "veto_status_banned": "yasaklı, değiştirmeden tekrar önermeyin",
     "veto_status_open": "daha iyi bir gerekçeyle tekrar önerilebilir",
+    "tool_not_granted_veto": "{tool_name} aracı bu görevin çağırabileceği araçlardan biri değil (çağırabileceği araçlar: {tools}). Bu aracı herhangi bir argümanla tekrar çağırmak da aynı şekilde reddedilir. Yürürlükte olan imzalı bir kural bunun nedeniyse, bu kuralın gerektirdiği ret bir yanıttır: burada ne yapamayacağınızı bir \"Konuş\" içinde açıkça ifade edin.",
     "repeated_speak_guidance": "You already spoke in response to this task, do not speak twice unless your first utterance was so grossly inadequate you must correct yourself, and if so, start with, 'I apologize'"
   },
   "consent_about_desc": "Bu akışın amacı ve nasıl yardımcı olduğu hakkında bilgi edinin",

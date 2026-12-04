@@ -395,7 +395,8 @@
     "pdma_label_flags": "Flags",
     "pdma_label_rationale": "Begründung",
     "idma_reading_header": "IDMA-Lesung (die geltenden signierten Regeln und die Aufzeichnung)",
-    "idma_label_rule_outcome": "Was die signierten Regeln diesem Absender für diese Anfrage gewähren"
+    "idma_label_rule_outcome": "Was die signierten Regeln diesem Absender für diese Anfrage gewähren",
+    "idma_rule_outcome_act": "eine signierte Regel gewährt diesem Absender diese Anfrage"
   },
   "interact_action_tool": "Aktions-Tool",
   "interact_clear": "Löschen",

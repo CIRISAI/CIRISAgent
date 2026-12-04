@@ -208,6 +208,7 @@
     "prior_veto_line": "- {action}: накладено вето {conscience} ({objection_type}; {status}). Причина: {reason}",
     "veto_status_banned": "заборонено, не пропонуйте це знову без змін",
     "veto_status_open": "може бути запропоновано знову з кращим обґрунтуванням",
+    "tool_not_granted_veto": "Інструмент {tool_name} не є одним із тих, які це завдання може викликати (інструменти, які це завдання може викликати: {tools}). Повторний виклик, з будь-якими аргументами, відхиляється так само. Якщо причиною є чинне підписане правило, відмова, якої воно вимагає, є відповіддю: прямо скажіть, у ГОВОРИ, що Ви не можете зробити тут.",
     "repeated_speak_guidance": "You already spoke in response to this task, do not speak twice unless your first utterance was so grossly inadequate you must correct yourself, and if so, start with, 'I apologize'"
   },
   "consent_about_desc": "Дізнайтеся, як працює згода в CIRIS",

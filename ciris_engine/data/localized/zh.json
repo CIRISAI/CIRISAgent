@@ -208,6 +208,7 @@
     "prior_veto_line": "- {action}：被{conscience}否决（{objection_type}；{status}）。原因：{reason}",
     "veto_status_banned": "已禁止，请勿再次原样提出",
     "veto_status_open": "可凭更充分的理由再次提出",
+    "tool_not_granted_veto": "工具 {tool_name} 不是此任务可调用的工具之一（此任务可调用的工具：{tools}）。无论使用何种参数再次调用它，都将以同样方式被拒绝。若现行的已签署规则正是其原因，该规则所要求的拒绝本身就是一种答复：请在一次 SPEAK 回复中明确说明您在此无法做什么。",
     "repeated_speak_guidance": "You already spoke in response to this task, do not speak twice unless your first utterance was so grossly inadequate you must correct yourself, and if so, start with, 'I apologize'"
   },
   "consent_about_desc": "了解如何在不同信任级别之间切换以及对您的数据意味着什么",

@@ -879,6 +879,7 @@ class FinalizeActionStepData(BaseStepData):
 
     selected_action: str = Field(..., description="Final selected action")
     conscience_passed: bool = Field(..., description="Whether conscience checks passed")
+    is_recursive: bool = Field(False, description="Whether the pass reported judged a retry's draft")
     judged_action_sha256: Optional[str] = Field(None, description="Digest of the action the checks were given")
     final_action_sha256: Optional[str] = Field(None, description="Digest of the action after the checks")
     conscience_override_reason: Optional[str] = Field(None, description="Reason if conscience overrode action")

@@ -137,6 +137,19 @@ class ConscienceApplicationResult(BaseModel):
     fidelity_check: Optional[FidelityResult] = Field(None, description="IRIS-F's answer")
     shard_outcomes: List[SlotOutcome] = Field(default_factory=list, description="Every shard slot's outcome")
 
+    # === ONE TRACE EVENT PER PASS ===
+    is_retry_pass: bool = Field(
+        False, description="True when this pass judged the draft made after an earlier pass stopped one"
+    )
+    last_pass: Optional["ConscienceApplicationResult"] = Field(
+        None,
+        exclude=True,
+        description=(
+            "Set when the retry's draft was stopped too and the thought ends on this, the first pass's, result: "
+            "the retry's pass, whose verdicts the thought's last CONSCIENCE_RESULT event reports"
+        ),
+    )
+
     # === DECISION CONTRACT (CIRISAgent#1366 items 7-9) ===
     vetoes: List[VetoObjection] = Field(
         default_factory=list, description="Typed objections raised on this draft, in priority order (first = override)"

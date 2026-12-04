@@ -33,6 +33,7 @@ from ciris_engine.logic.infrastructure.authorization.tool_approval import (
     tool_requires_approval,
 )
 from ciris_engine.logic.infrastructure.handlers.base_handler import ActionHandlerDependencies
+from ciris_engine.logic.processors.core.step_decorators import broadcast_conscience_pass
 from ciris_engine.logic.processors.support.processing_queue import ProcessingQueueItem
 from ciris_engine.logic.registries.circuit_breaker import CircuitBreakerError
 from ciris_engine.logic.utils.channel_utils import create_channel_context
@@ -2112,9 +2113,14 @@ class ThoughtProcessor(
         """
         logger.info(f"ThoughtProcessor: Re-running consciences on retry action {retry_result.selected_action}")
 
+        # One CONSCIENCE_RESULT event per pass: the pass that stopped the last draft gets its own before this one
+        # runs. FINALIZE_ACTION reports only the pass the thought ends on.
+        await broadcast_conscience_pass(thought_item, original_conscience_result)
+
         retry_conscience_result = await self._conscience_execution_step(
             thought_item, retry_result, thought, dma_results, retry_context
         )
+        retry_conscience_result.is_retry_pass = True
 
         if not retry_conscience_result.overridden:
             # The earlier veto is not dropped: the fold recorded on this result
@@ -2204,8 +2210,9 @@ class ThoughtProcessor(
             # Return the last retry result even if it failed conscience
             return retry_result, retry_conscience_result
 
-        # Normal mode: log failure and return original
+        # Normal mode: log failure and return original. The thought's last event reports this retry's verdicts.
         self._log_retry_failure(retry_result, original_conscience_result)
+        original_conscience_result.last_pass = retry_conscience_result
         return original_conscience_result.original_action, original_conscience_result
 
     def _log_retry_failure(self, retry_result: Any, original_conscience_result: ConscienceApplicationResult) -> None:

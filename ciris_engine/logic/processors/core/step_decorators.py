@@ -736,12 +736,20 @@ def _int_of(obj: Any, name: str) -> Optional[int]:
 
 
 def _create_finalize_action_data(base_data: BaseStepData, result: Any) -> FinalizeActionStepData:
-    """Create FINALIZE_ACTION specific typed data with all 6 conscience results."""
+    """Create FINALIZE_ACTION specific typed data: one conscience pass's verdicts and the action it ended on.
+
+    The verdicts are the pass's own. When a retry's draft was stopped too, the thought ends on the first pass's
+    result (PONDER) and that result carries the retry's pass as ``last_pass``: the first pass has had its own event
+    (``broadcast_conscience_pass``), so this one reports the retry's verdicts and the thought's final action.
+    """
     final_action = _validate_finalize_action_result(result)
 
     from ciris_engine.logic.utils.action_digest import action_sha256
+    from ciris_engine.schemas.processors.core import ConscienceApplicationResult
 
-    judged = getattr(result, "original_action", None)
+    last_pass = getattr(result, "last_pass", None)
+    judged_pass = last_pass if isinstance(last_pass, ConscienceApplicationResult) else result
+    judged = getattr(judged_pass, "original_action", None)
     return FinalizeActionStepData(
         **_base_data_dict(base_data),
         judged_action_sha256=(
@@ -749,24 +757,51 @@ def _create_finalize_action_data(base_data: BaseStepData, result: Any) -> Finali
         ),
         final_action_sha256=action_sha256(final_action.selected_action, getattr(final_action, "action_parameters", None)),
         selected_action=_action_name(final_action.selected_action),
-        conscience_passed=not result.overridden,
-        conscience_override_reason=result.override_reason if result.overridden else None,
-        epistemic_data=result.epistemic_data,
+        conscience_passed=not judged_pass.overridden,
+        is_recursive=getattr(judged_pass, "is_retry_pass", False) is True,
+        conscience_override_reason=judged_pass.override_reason if judged_pass.overridden else None,
+        epistemic_data=judged_pass.epistemic_data,
         # Bypass guardrails
-        ethical_faculties_skipped=getattr(result, "ethical_faculties_skipped", None),
-        updated_status_detected=getattr(result, "updated_status_detected", None),
-        updated_status_content=getattr(result, "updated_status_content", None),
-        thought_depth_triggered=getattr(result, "thought_depth_triggered", None),
-        thought_depth_current=getattr(result, "thought_depth_current", None),
-        thought_depth_max=getattr(result, "thought_depth_max", None),
+        ethical_faculties_skipped=getattr(judged_pass, "ethical_faculties_skipped", None),
+        updated_status_detected=getattr(judged_pass, "updated_status_detected", None),
+        updated_status_content=getattr(judged_pass, "updated_status_content", None),
+        thought_depth_triggered=getattr(judged_pass, "thought_depth_triggered", None),
+        thought_depth_current=getattr(judged_pass, "thought_depth_current", None),
+        thought_depth_max=getattr(judged_pass, "thought_depth_max", None),
         # The three conscience shards
-        voice_check=_typed(result, "voice_check", VoiceResult),
-        governance_record_check=_typed(result, "governance_record_check", GovernanceRecordResult),
-        governance_rule_checks=_list_of(result, "governance_rule_checks"),
-        governance_rules_in_force=_int_of(result, "governance_rules_in_force"),
-        fidelity_check=_typed(result, "fidelity_check", FidelityResult),
-        shard_outcomes=_list_of(result, "shard_outcomes"),
+        voice_check=_typed(judged_pass, "voice_check", VoiceResult),
+        governance_record_check=_typed(judged_pass, "governance_record_check", GovernanceRecordResult),
+        governance_rule_checks=_list_of(judged_pass, "governance_rule_checks"),
+        governance_rules_in_force=_int_of(judged_pass, "governance_rules_in_force"),
+        fidelity_check=_typed(judged_pass, "fidelity_check", FidelityResult),
+        shard_outcomes=_list_of(judged_pass, "shard_outcomes"),
     )
+
+
+async def broadcast_conscience_pass(thought_item: Any, conscience_result: Any) -> None:
+    """Broadcast a CONSCIENCE_RESULT event for a pass the thought does not end on.
+
+    A thought whose first draft is stopped drafts again and is judged again. FINALIZE_ACTION broadcasts one event,
+    for the pass the thought ends on, so the sealed trace held one pass's verdicts and the other's were lost (the
+    first pass's when the retry passed). The retry path calls this for the earlier pass before the next one runs:
+    the trace then holds one event per pass, in order, each with its own verdicts.
+    """
+    try:
+        from ciris_engine.logic.infrastructure.step_streaming import reasoning_event_stream
+        from ciris_engine.schemas.streaming.reasoning_stream import create_reasoning_event
+
+        timestamp = datetime.now().isoformat()
+        base_data = _prepare_base_data_with_task_id(
+            BaseStepData(
+                timestamp=timestamp, thought_id=thought_item.thought_id, processing_time_ms=0.0, success=True
+            ),
+            thought_item,
+        )
+        step_data = _create_finalize_action_data(base_data, conscience_result)
+        event = _create_conscience_result_event(step_data, timestamp, create_reasoning_event)
+        await reasoning_event_stream.broadcast_reasoning_event(event)
+    except Exception as e:
+        logger.warning(f"Error broadcasting an earlier conscience pass for {getattr(thought_item, 'thought_id', '?')}: {e}")
 
 
 def _create_perform_action_data(
@@ -1483,7 +1518,7 @@ def _create_conscience_result_event(step_data: StepDataUnion, timestamp: str, cr
         thought_id=step_data.thought_id,
         task_id=step_data.task_id,
         timestamp=timestamp,
-        is_recursive=False,  # FINALIZE_ACTION is never recursive
+        is_recursive=getattr(step_data, "is_recursive", False) is True,  # the pass judged a retry's draft
         # Overall conscience evaluation
         conscience_passed=getattr(step_data, "conscience_passed", True),
         conscience_override_reason=getattr(step_data, "conscience_override_reason", None),

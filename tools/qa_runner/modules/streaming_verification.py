@@ -1068,6 +1068,10 @@ class StreamingVerificationModule:
                                         "effect_refs",
                                         "executed_action_sha256",
                                         "parameter_sources",
+                                        # Trace format 4.0.0: who asked, and whether the consciences released it
+                                        "requester_subject_id",
+                                        "requester_is_owner",
+                                        "released_by_conscience",
                                     },
                                     "llm_call": {
                                         # Per-provider-call observation (v2.7.8). One event per

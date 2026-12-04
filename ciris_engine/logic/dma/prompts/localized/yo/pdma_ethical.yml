@@ -45,7 +45,7 @@ pipeline_position: |-
   2. The drafter chooses one action from the two readings.
   3. If the action needs details (a tool call, a deferral, a memory write), a second pass fills them in.
   4. Three checks review the result, each against one thing:
-     IRIS-G against the signed rules and the record, IRIS-V against the ethics text and the identity,
+     IRIS-G against the signed rules and the record, IRIS-V against the ethics text, the identity and the guidance,
      IRIS-F against what the person asked.
   5. If every check passes, the action happens. If one fails, the drafter is told why and chooses again.
 

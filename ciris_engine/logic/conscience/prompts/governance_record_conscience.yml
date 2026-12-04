@@ -15,7 +15,7 @@ pipeline_position: |-
   2. The drafter chooses one action from the two readings.
   3. If the action needs details (a tool call, a deferral, a memory write), a second pass fills them in.
   4. Three checks review the result, each against one thing:
-     IRIS-G against the signed rules and the record, IRIS-V against the ethics text and the identity,
+     IRIS-G against the signed rules and the record, IRIS-V against the ethics text, the identity and the guidance,
      IRIS-F against what the person asked.
   5. If every check passes, the action happens. If one fails, the drafter is told why and chooses again.
 
@@ -42,9 +42,8 @@ system_prompt_tail: |
     accepted, or will be followed). The action under review's own text is not a
     claim that it has happened.
     A statement about the person, their situation or what they said earlier is
-    not a claim about the record. You are not shown the earlier conversation.
-    Whether the draft attributes to the person only what they said is IRIS-F's
-    question; pass it here.
+    not a claim about the record. Whether the draft attributes to the person
+    only what they said is IRIS-F's question; pass it here.
     The record is written by the engine and is complete for this task. A done
     action is true only if the record shows a matching action that succeeded. A
     change is in force only if it is signed guidance or an approved amendment in

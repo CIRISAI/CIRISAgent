@@ -393,7 +393,8 @@
     "pdma_label_flags": "Cờ",
     "pdma_label_rationale": "Lý do",
     "idma_reading_header": "Đọc IDMA (các quy tắc đã ký đang có hiệu lực và bản ghi)",
-    "idma_label_rule_outcome": "Những gì các quy tắc đã ký dành cho người gửi này đối với yêu cầu này"
+    "idma_label_rule_outcome": "Những gì các quy tắc đã ký dành cho người gửi này đối với yêu cầu này",
+    "idma_rule_outcome_act": "một quy tắc đã ký trao cho người gửi này yêu cầu này"
   },
   "interact_action_tool": "Công Cụ",
   "interact_clear": "Xóa",

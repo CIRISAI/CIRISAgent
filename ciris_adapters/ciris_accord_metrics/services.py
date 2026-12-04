@@ -161,6 +161,22 @@ def _idma_members(event: Mapping[str, Any], is_full: bool) -> Dict[str, Any]:
     return data
 
 
+def _server_seals_trace_format() -> bool:
+    """True when this process's ciris-server will seal a trace stamped TRACE_FORMAT_VERSION.
+
+    The server says so itself: ``trace_capabilities()["supported_trace_schema_versions"]`` (server 0.6 on persist
+    62.0.5 and later). ``LensClient`` raises ValueError for a version outside that list, so the stamp is passed only
+    when it is listed. A server without the call, or any failure reading it: False, and nothing changes.
+    """
+    try:
+        import ciris_server  # type: ignore[import-not-found, import-untyped, unused-ignore]
+
+        capabilities = ciris_server.trace_capabilities()
+        return TRACE_FORMAT_VERSION in (capabilities.get("supported_trace_schema_versions") or ())
+    except Exception:  # noqa: BLE001 - not stamping is the safe answer
+        return False
+
+
 def _persist_vendors_trace_format() -> bool:
     """True when this process's persist has vendored TRACE_FORMAT_VERSION. Unknown or unreadable: False."""
     try:
@@ -832,7 +848,7 @@ class AccordMetricsService:
             "deployment_region": deployment_region,
             "deployment_trust_mode": self._deployment_trust_mode or "sovereign",
         }
-        if _persist_vendors_trace_format() or self._harness_declares_trace_format():
+        if _persist_vendors_trace_format() or _server_seals_trace_format() or self._harness_declares_trace_format():
             profile["trace_format_version"] = TRACE_FORMAT_VERSION
         return profile
 
@@ -1161,12 +1177,18 @@ class AccordMetricsService:
         # every seal consent_blocked; _process_single_event skips building
         # components for it (see _skip_capture_without_consent).
         self._lens_consent_armed = bool(self._consent_given)
+        # Stamp what the trace is (Persist; Server 0.6, 2026-12-04). The server's default stamp is "3.2.0", and persist
+        # counts people only from traces stamped 4.0.0, so a 4.0.0-format trace sealed under the default would count
+        # no one. The constructor's stamp reaches every trace this client seals. Passed only where the server lists
+        # the version: on an older server the argument is left out and the seal is as it was.
+        stamp: Dict[str, Any] = {"trace_schema_version": TRACE_FORMAT_VERSION} if _server_seals_trace_format() else {}
         try:
             return LensClient(
                 self._consent_timestamp if self._consent_given else None,
                 self._trace_level.value,
                 engine=lens_engine,
                 deployment_profile=self._build_deployment_profile(),
+                **stamp,
                 consent_attesting_key_id=consent_key_id,
                 local_copy_dir=str(self._local_copy_dir) if self._local_copy_dir else None,
                 deployment_region=self._deployment_region or None,

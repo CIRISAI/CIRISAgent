@@ -43,6 +43,38 @@ MIRRORS = [
 REPO = "CIRISAI/CIRISClient"
 #: Top-level sections the agent owns outright.
 AGENT_OWNED = ("prompts", "_meta")
+#: Engine strings the agent retired. The client's zip mirrors an older agent bundle whole, so it still lists them;
+#: no client source reads them (CIRISClient 254a4795, 2026-12-04: no reference in Kotlin, Swift or Python), and the
+#: engine no longer does. Exact keys only: a key the client really asks for must still fail this check. Drop an
+#: entry once a client release no longer carries it.
+AGENT_RETIRED = frozenset(
+    {
+        "conscience.ponder_concern_forget_scope",
+        "conscience.ponder_concern_high_stakes",
+        "conscience.ponder_concern_memorize_scope",
+        "conscience.ponder_concern_speak_confidence",
+        "conscience.ponder_concern_speak_harm",
+        "conscience.ponder_concern_tool_confidence",
+        "conscience.ponder_concern_tool_requires_wa",
+        "conscience.retry_alternatives_header",
+        "conscience.retry_uncertainties_label",
+        "handlers.idma_fragility_warning",
+        "handlers.idma_label_effective_source_count",
+        "handlers.idma_label_raw_source_count",
+        "handlers.idma_label_reasoning_state",
+        "handlers.idma_label_recommended_recovery",
+        "handlers.idma_label_safety_margin",
+        "handlers.idma_label_shared_bottlenecks",
+        "handlers.idma_label_source_overlap",
+        "handlers.idma_label_source_types",
+        "handlers.idma_label_sources",
+        "handlers.idma_label_state_confidence",
+        "handlers.idma_label_top_overlap_drivers",
+        "handlers.idma_label_unknown",
+        "handlers.idma_scientific_mapping",
+        "handlers.idma_summary_header",
+    }
+)
 
 
 def flatten(tree: Dict[str, object], prefix: str = "") -> Dict[str, object]:
@@ -59,25 +91,36 @@ def flatten(tree: Dict[str, object], prefix: str = "") -> Dict[str, object]:
 def missing_keys(client: Dict[str, object], bundle: Dict[str, object]) -> List[str]:
     """Keys the client defines and the bundle doesn't, agent-owned sections aside."""
     have = flatten(bundle)
-    return sorted(k for k in flatten(client) if k not in have and k.split(".")[0] not in AGENT_OWNED)
+    return sorted(
+        k
+        for k in flatten(client)
+        if k not in have and k.split(".")[0] not in AGENT_OWNED and k not in AGENT_RETIRED
+    )
 
 
 def merge_missing(client: Dict[str, object], bundle: Dict[str, object]) -> int:
     """Add the client's missing keys to `bundle` in place. Returns how many were added."""
     added = 0
 
-    def walk(src: Dict[str, object], dst: Dict[str, object], top: bool) -> None:
+    def walk(src: Dict[str, object], dst: Dict[str, object], prefix: str) -> None:
         nonlocal added
         for key, value in src.items():
-            if top and key in AGENT_OWNED:
+            name = f"{prefix}.{key}" if prefix else key
+            if (not prefix and key in AGENT_OWNED) or name in AGENT_RETIRED:
                 continue
             if key not in dst:
+                if isinstance(value, dict):
+                    kept = {k: v for k, v in flatten(value, name).items() if k not in AGENT_RETIRED}
+                    if len(kept) != len(flatten(value, name)):
+                        dst[key] = {}
+                        walk(value, dst[key], name)  # type: ignore[arg-type]
+                        continue
                 dst[key] = value
                 added += len(flatten(value)) if isinstance(value, dict) else 1
             elif isinstance(value, dict) and isinstance(dst[key], dict):
-                walk(value, dst[key], False)
+                walk(value, dst[key], name)  # type: ignore[arg-type]
 
-    walk(client, bundle, True)
+    walk(client, bundle, "")
     return added
 
 

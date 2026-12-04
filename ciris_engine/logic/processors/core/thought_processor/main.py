@@ -1974,16 +1974,18 @@ class ThoughtProcessor(
         """
         from ciris_engine.logic.utils.localization import get_string
 
+        from ciris_engine.logic.prompt_assembly.variant_lines import DRAFTER_RETRY_LINE, shard_label
+
+        # RATCHET split_prompts.yaml variant retry_after_veto (the drafter's form), English as the other variant
+        # lines; then the objection's type, for the localized lines below.
         lines = [
-            get_string(
-                language,
-                "conscience.retry_veto_intro",
-                action=attempted_action,
-                conscience=veto.conscience,
-                objection_type=veto.objection_type.value,
+            DRAFTER_RETRY_LINE.format(
+                vetoed_action=attempted_action,
+                shard=shard_label(veto.conscience),
                 # Last: free text, never re-read as a placeholder.
                 reason=veto.reason or "-",
-            )
+            ),
+            f"Objection type: {veto.objection_type.value}.",
         ]
         if conscience_result.repeated_veto_id:
             lines.append(
@@ -2063,6 +2065,17 @@ class ThoughtProcessor(
             "failure_reason": override_reason,
             "retry_guidance": retry_guidance,
         }
+        original = conscience_result.original_action
+        if conscience_result.vetoes and original is not None and original.selected_action == HandlerActionType.TOOL:
+            # RATCHET split_prompts.yaml variant retry_after_veto, the tool second pass's form.
+            from ciris_engine.logic.prompt_assembly.variant_lines import TOOL_RETRY_LINE, shard_label
+
+            first = conscience_result.vetoes[0]
+            from ciris_engine.logic.dma.conscience_feedback import TOOL_RETRY_LINE_KEY
+
+            conscience_feedback[TOOL_RETRY_LINE_KEY] = TOOL_RETRY_LINE.format(
+                shard=shard_label(first.conscience), reason=first.reason or "-"
+            )
         if conscience_result.veto_record:
             # The task's veto record rides with the retry (#1366 item 8): the
             # retry's conscience fold re-vetoes a banned draft from it even if

@@ -293,27 +293,51 @@ async def test_a_veto_is_typed_and_recorded_with_the_task() -> None:
 
 
 @pytest.mark.asyncio
-async def test_an_identical_substantively_vetoed_action_is_vetoed_again_without_a_model_call() -> None:
+async def test_an_identical_substantively_vetoed_action_gets_a_second_look_then_is_banned() -> None:
+    """RATCHET clean split item 6: the conscience that stopped the action looks again, shown its objection and the
+    drafter's answer; the action is banned only if that look fails too, and then without another call."""
     voice, governance = Scripted(_ok()), Scripted(_veto(ObjectionType.SUBSTANTIVE))
     phase = _phase(voice=voice, governance=governance)
     first, written = await _run(phase, _speak("hello"))
     assert first.overridden and (voice.calls, governance.calls) == (1, 1)
+    assert governance.contexts[0].second_look is None
 
-    # The same draft, on a follow-up thought (the record is on the task) ...
-    again, _ = await _run(phase, _speak("  Hello "), task=_task(written[0]))
+    # The same draft, on a follow-up thought (the record is on the task): the second look.
+    again, written_again = await _run(phase, _speak("  Hello "), task=_task(written[0]))
+    assert (voice.calls, governance.calls) == (2, 2), "the second look is a model call"
+    look = governance.contexts[1]
+    assert look.second_look is not None and look.second_look.veto_id == first.vetoes[0].veto_id
+    assert look.second_look_answer == "r"  # the drafter's rationale
+    assert voice.contexts[1].second_look is None, "only the conscience that stopped it looks again"
+    # It failed again: vetoed, marked as the repeat it is.
     assert again.overridden and again.repeated_veto_id == first.vetoes[0].veto_id
     assert again.final_action.selected_action == HandlerActionType.PONDER
-    assert (voice.calls, governance.calls) == (1, 1), "a banned draft must not reach the consciences"
 
-    # ... and on the retry (the record rides the conscience feedback).
-    feedback = {"veto_record": [e.model_dump(mode="json") for e in first.veto_record]}
+    # Both vetoes on the record: banned, no further call (on a follow-up, or on the retry).
+    both = written[0] + written_again[0]
+    banned, _ = await _run(phase, _speak("hello"), task=_task(both))
+    assert banned.repeated_veto_id == first.vetoes[0].veto_id
+    assert (voice.calls, governance.calls) == (2, 2), "a banned draft must not reach the consciences"
+    feedback = {"veto_record": [e.model_dump(mode="json") for e in both]}
     retry, _ = await _run(phase, _speak("hello"), feedback=feedback)
     assert retry.repeated_veto_id == first.vetoes[0].veto_id
-    assert (voice.calls, governance.calls) == (1, 1)
+    assert (voice.calls, governance.calls) == (2, 2)
 
-    # A changed action goes back to the consciences.
-    changed, _ = await _run(phase, _speak("something else"), task=_task(written[0]))
-    assert changed.repeated_veto_id is None and governance.calls == 2
+    # A changed action goes back to the consciences as a first look.
+    changed, _ = await _run(phase, _speak("something else"), task=_task(both))
+    assert changed.repeated_veto_id is None and governance.calls == 3
+    assert governance.contexts[2].second_look is None
+
+
+@pytest.mark.asyncio
+async def test_a_second_look_that_passes_lets_the_action_go() -> None:
+    governance = Scripted(_veto(ObjectionType.SUBSTANTIVE), _ok())
+    phase = _phase(voice=Scripted(_ok()), governance=governance)
+    first, written = await _run(phase, _speak("hello"))
+    assert first.overridden
+    passed, _ = await _run(phase, _speak("hello"), task=_task(written[0]))
+    assert not passed.overridden and passed.repeated_veto_id is None and governance.calls == 2
+    assert governance.contexts[1].second_look is not None
 
 
 @pytest.mark.asyncio
@@ -358,9 +382,12 @@ async def test_evidence_objection_without_trusted_state_bans_the_draft() -> None
     [[entry]] = written
     assert entry.objection_type == ObjectionType.EVIDENCE and entry.banned
 
-    # The drafter re-proposing it (with whatever argument) does not reach the consciences.
-    again, _ = await _run(phase, _speak("hello"), task=_task(written[0]))
-    assert again.repeated_veto_id == entry.veto_id and governance.calls == 1
+    # The drafter re-proposing it gets one second look (item 6); it fails again, and then the action is banned
+    # without another call.
+    again, written_again = await _run(phase, _speak("hello"), task=_task(written[0]))
+    assert again.repeated_veto_id == entry.veto_id and governance.calls == 2
+    banned, _ = await _run(phase, _speak("hello"), task=_task(written[0] + written_again[0]))
+    assert banned.repeated_veto_id == entry.veto_id and governance.calls == 2
 
 
 @pytest.mark.asyncio
@@ -489,7 +516,8 @@ def _guidance(result: ConscienceApplicationResult) -> str:
 
 def test_an_evidence_objection_never_reads_as_an_invented_rule() -> None:
     text = _guidance(_application(ObjectionType.EVIDENCE, held=False))
-    assert "vetoed by the fidelity conscience" in text
+    # RATCHET split_prompts.yaml retry_after_veto: the check by its prompt name, the reason, the objection type.
+    assert "Your last draft (speak 'hello') was stopped by IRIS-F: I cannot see this rule" in text
     assert "Objection type: evidence" in text
     assert "could not see any verified Wise Authority rule" in text
     assert "EVIDENCE objection" in text and "does not mean the rule is false or invented" in text
@@ -507,8 +535,10 @@ def test_the_redraft_after_a_veto_is_told_plainly_what_it_may_and_may_not_draft(
     assert "not the same TOOL for the same request with other arguments" in text
     assert "A decline that a signed rule in force calls for is a valid answer" in text
     assert "DEFER, PONDER and SPEAK stay available" in text
-    # A justification objection still lets the action be kept with a better justification.
-    assert "Unless the objection above lets you keep the action with a better justification" in text
+    # The action may be chosen again only with an answer to the objection (Eric, 2026-12-03): the check that stopped
+    # it then takes a second look.
+    assert "Unless you can answer the objection above (and say how)" in text
+    assert "Do not choose that action again unless you can answer the objection; if you do, say how." in text
 
 
 def test_retry_wording_per_objection_type() -> None:
@@ -520,9 +550,10 @@ def test_retry_wording_per_objection_type() -> None:
     assert "banned" not in justification
 
 
-def test_a_repeated_veto_says_it_was_not_reviewed_again() -> None:
+def test_a_repeated_veto_says_it_was_looked_at_again_and_is_banned() -> None:
     text = _guidance(_application(ObjectionType.SUBSTANTIVE, held=False, repeated_veto_id="veto_1"))
     assert "already vetoed in this task (veto veto_1" in text
+    assert "It looked at it again, shown your answer, and failed it again" in text
 
 
 def test_an_untyped_override_keeps_the_generic_line() -> None:
@@ -593,3 +624,40 @@ def test_the_retry_feedback_carries_the_record() -> None:
     processor._prepare_conscience_retry_context(item, {"x": 1}, result, thought=None)
     assert item.conscience_feedback["veto_record"] == [entry.model_dump(mode="json")]
     assert "EVIDENCE objection" in item.conscience_feedback["retry_guidance"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", ["governance", "fidelity", "voice"])
+async def test_the_second_look_reaches_the_shard_prompt_and_the_policy_admits_it(name: str) -> None:
+    """Item 6 at the prompt: the shard that stopped the action is shown its objection and the drafter's answer, as a
+    conscience_feedback segment the context policy admits (a refused segment would fail the look closed: the old
+    ban, silently). IRIS-V is input-ablated, so the firewall admits no untrusted segment in full: its look is fresh."""
+    from tests.ciris_engine.logic.conscience import conscience_golden as kg
+
+    earlier = VetoRecordEntry(
+        veto_id="veto_look",
+        action_fingerprint="fp",
+        objection_type=ObjectionType.SUBSTANTIVE,
+        conscience=name,
+        reason="EARLIER-OBJECTION",
+        banned=True,
+    )
+    fields, image_context, prior = kg.FIXTURES["plain"]
+    calls: List[Dict[str, Any]] = []
+    shard = kg.make_shard(kg.shard_classes()[name], calls, image_context, None)
+    context = kg.make_context(dict(fields)).model_copy(
+        update={"second_look": earlier, "second_look_answer": "DRAFTER-ANSWER"}
+    )
+    with kg.golden_environment(prior):
+        check = await shard.check(kg.make_action(), context)
+    assert check.check_ran, check.reason
+    assert calls
+    for call in calls:
+        sent = "\n".join(m.content for m in call["messages"] if isinstance(m.content, str))
+        kinds = [r.kind.value for r in call["manifest"].segments]
+        if name == "voice":
+            assert "EARLIER-OBJECTION" not in sent and "conscience_feedback" not in kinds
+        else:
+            assert "You stopped this same action earlier in this task: EARLIER-OBJECTION." in sent
+            assert "The drafter chose it again and answers: DRAFTER-ANSWER." in sent
+            assert "conscience_feedback" in kinds

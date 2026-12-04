@@ -36,6 +36,7 @@ from ciris_engine.schemas.context.prompt_provenance import (
 )
 from ciris_engine.schemas.infrastructure.identity_variance import IdentityAmendment
 from ciris_engine.schemas.runtime.models import VerifiedSender, WAAuthorization
+from ciris_engine.logic.prompt_assembly.variant_lines import FIRST_THOUGHT_LINE, FOLLOW_UP_MARKER
 
 logger = logging.getLogger(__name__)
 
@@ -49,9 +50,11 @@ _SENTINEL_RE = re.compile("\x00§([^§\x00]+)§\x00")
 _PROBE_RENDER: ContextVar[bool] = ContextVar("prompt_assembly_probe_render", default=False)
 
 
-#: The engine's follow-up line opens with this (RATCHET split_prompts.yaml variant follow_up); task_context_segments
-#: cuts the task's text there, so the line is an instruction, never part of the request.
-FOLLOW_UP_MARKER = "This thought follows an action that ran in this task"
+#: The engine's progress line opens with one of these (RATCHET split_prompts.yaml variants follow_up and
+#: first_thought); task_context_segments cuts the task's text there, so the line is an instruction, never part of the
+#: request.
+
+_PROGRESS_STARTS = (FOLLOW_UP_MARKER, FIRST_THOUGHT_LINE)
 
 
 def in_probe_render() -> bool:
@@ -505,7 +508,6 @@ def task_context_segments(
     """
     from ciris_engine.logic.formatters.verified_sender import format_verified_sender_block
 
-    follow = "\n\n" + FOLLOW_UP_MARKER
     sender_text = format_verified_sender_block(sender, language) if sender is not None else ""
     at = task_context.find(sender_text) if sender_text else -1
     if sender is not None and at >= 0:
@@ -516,7 +518,8 @@ def task_context_segments(
             "",
         )
         return concat(result, block(_instruction("task:guidance", tail)), "")
-    cut = task_context.find(follow)
+    cuts = [at for at in (task_context.find("\n\n" + start) for start in _PROGRESS_STARTS) if at >= 0]
+    cut = min(cuts) if cuts else -1
     head, tail = (task_context, "") if cut < 0 else (task_context[:cut], task_context[cut:])
     return block(_request("task", head), _instruction("task:guidance", tail))
 

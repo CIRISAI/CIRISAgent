@@ -7,6 +7,7 @@ Provides typed context for conscience check operations, replacing Dict[str, Any]
 from typing import Any, Optional
 
 from ciris_engine.schemas.runtime.models import VerifiedSender, WAAuthorization
+from ciris_engine.schemas.runtime.veto_record import VetoRecordEntry
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -80,6 +81,16 @@ class ConscienceCheckContext(BaseModel):
     verified_sender: Optional[VerifiedSender] = Field(
         None, description="Verified sender of the message being answered (never the display name as identity)"
     )
+
+    # Set by the SYSTEM when the draft repeats an action this conscience stopped earlier in the task (RATCHET
+    # split_prompts.yaml variant second_look, clean split item 6): the conscience is shown its earlier objection and
+    # the drafter's answer and judges again; the action is banned only if this look fails too. Set on the copy of
+    # the context that conscience is given, never on the others'. Never set from drafter or message text: the
+    # answer is the drafter's, labelled as such.
+    second_look: Optional[VetoRecordEntry] = Field(
+        None, description="The earlier veto of this same action by this conscience, for its second look"
+    )
+    second_look_answer: str = Field("", description="The drafter's reasoning for choosing the vetoed action again")
 
     # Additional context can be added via extra fields
     model_config = ConfigDict(

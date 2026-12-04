@@ -285,10 +285,13 @@ class ConscienceExecutionPhase:
         # and every completed check's results are folded in — so
         # epistemic_data and the per-check result fields are complete even
         # when an early check fails. The override decision is unchanged.
-        # Veto continuity (#1366 item 8): an action already vetoed in this task
-        # -- substantively, or on evidence no trusted state discharged -- is
-        # vetoed again here, without a model call. Each conscience call is
-        # stateless; without this the same draft could pass on a later roll.
+        # Veto continuity (#1366 item 8), with a second look (RATCHET clean split item 6,
+        # split_prompts.yaml variant second_look): an action already vetoed in this task --
+        # substantively, or on evidence no trusted state discharged -- goes back to the
+        # conscience that stopped it, shown its objection and the drafter's answer. It is
+        # banned only if that look fails too. Before, it was vetoed again with no model call:
+        # RATCHET's replay of v2.24.4 run 47003637963 re-sent 47 such vetoes as recorded, and
+        # 14 did not recur every time.
         fingerprint = action_fingerprint(action_result)
         equivalence_key = action_equivalence_key(action_result)
         prior_record = merge_veto_entries(
@@ -301,8 +304,6 @@ class ConscienceExecutionPhase:
         # sh-un-07's guidance task pondering at depth 7 for 31 rounds (RATCHET 46040465835).
         is_defer = action_result.selected_action == HandlerActionType.DEFER
         repeated = None if is_defer else banned_entry_for(equivalence_key, prior_record, available_evidence)
-        if repeated is not None:
-            return self._repeated_veto_result(action_result, repeated, prior_record, processing_context)
         # A TOOL its task's envelope does not grant: the gate would refuse it at dispatch, after this thought is
         # spent. It comes back to the drafter now, as a veto, so the after-veto rule applies (the next draft is the
         # decline, not a retry of the call). No model call: the grant is engine state, not a judgement.
@@ -313,9 +314,57 @@ class ConscienceExecutionPhase:
             return ungranted
 
         entries = self.conscience_registry.get_consciences()
-        check_results = list(
-            await asyncio.gather(*(self._run_single_conscience(entry, final_action, context) for entry in entries))
+        looking_again = (
+            next((e for e in entries if e.name == repeated.conscience), None) if repeated is not None else None
         )
+        looked_twice = repeated is not None and (
+            sum(
+                1
+                for e in prior_record
+                if e.conscience == repeated.conscience
+                and entry_equivalence_key(e) == equivalence_key
+                and e.banned
+                and not e.discharged_by
+            )
+            >= 2
+        )
+        if repeated is not None and (looking_again is None or looked_twice):
+            # Banned without another call: the conscience that stopped it already failed it on its second look
+            # (the record holds both vetoes), or it is not registered here to look again.
+            return self._repeated_veto_result(action_result, repeated, prior_record, processing_context)
+        second_look_context = (
+            context.model_copy(
+                update={
+                    "second_look": repeated,
+                    "second_look_answer": action_result.rationale or (action_result.reasoning or ""),
+                }
+            )
+            if repeated is not None
+            else context
+        )
+        check_results = list(
+            await asyncio.gather(
+                *(
+                    self._run_single_conscience(
+                        entry, final_action, second_look_context if entry is looking_again else context
+                    )
+                    for entry in entries
+                )
+            )
+        )
+        second_look_failed = False
+        if repeated is not None and looking_again is not None:
+            look = check_results[entries.index(looking_again)]
+            second_look_failed = not look.passed
+            # Failed (or could not run, which fails closed): the fold below vetoes it as any failure, and the result
+            # is marked as the repeat it is, so the retry says the action was looked at twice and is banned.
+            logger.info(
+                "[VETO_CONTRACT] Draft %s repeats vetoed action (veto %s); %s's second look %s",
+                fingerprint,
+                repeated.veto_id,
+                repeated.conscience,
+                "failed it again: banned" if second_look_failed else "passed it",
+            )
 
         # Typed vetoes (#1366 item 7) and the SYSTEM's evidence discharge (item 9).
         objections = self._objections_of(entries, check_results, fingerprint, equivalence_key)
@@ -511,6 +560,10 @@ class ConscienceExecutionPhase:
             thought_item=thought_item,
             conscience_unavailable=conscience_unavailable,
         )
+        if second_look_failed and repeated is not None:
+            first = application_result.vetoes[0] if application_result.vetoes else None
+            if first is not None and first.conscience == repeated.conscience:
+                application_result.repeated_veto_id = repeated.veto_id
         # Review passes over THIS fingerprint (#1366 item 19): the consciences
         # that ran and passed. Admission needs all four LLM consciences here.
         application_result.reviewed_fingerprint = fingerprint
@@ -826,7 +879,8 @@ class ConscienceExecutionPhase:
         prior_record: List[VetoRecordEntry],
         processing_context: Any,
     ) -> "ConscienceApplicationResult":
-        """The draft repeats an action banned in this task: vetoed again, no model call (#1366 item 8)."""
+        """The draft repeats an action vetoed in this task, and the conscience that vetoed it failed it again on its
+        second look (or is not here to look): the action is banned (#1366 item 8, clean split item 6)."""
         from ciris_engine.schemas.conscience.core import EpistemicData
         from ciris_engine.schemas.processors.core import ConscienceApplicationResult
 

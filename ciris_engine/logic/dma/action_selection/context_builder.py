@@ -895,17 +895,17 @@ class ActionSelectionContextBuilder:
             parts.append("")
             parts.append(sender_block)
 
-        # A follow-up thought (RATCHET split_prompts.yaml variant follow_up, the drafter's form): what has run is
-        # the engine's record, and an answered request is complete. Replaces "FOLLOW-THROUGH REQUIRED ... determine
-        # what remains to COMPLETE the original task".
-        if original_thought.thought_depth > 0:
-            from ciris_engine.logic.prompt_assembly.segmenting import FOLLOW_UP_MARKER
+        # Where this thought stands (RATCHET split_prompts.yaml variants first_thought and follow_up, the
+        # drafter's form): nothing has run yet, or the action that ran last, that the record below is the
+        # engine's, and that an answered request is complete. Replaces "FOLLOW-THROUGH REQUIRED ... determine what
+        # remains to COMPLETE the original task".
+        from ciris_engine.logic.infrastructure.handlers.action_record import last_action_for_task
+        from ciris_engine.logic.prompt_assembly.variant_lines import DRAFTER_FOLLOW_UP_TAIL, has_run, progress_line
 
-            parts.append("")
-            parts.append(
-                f"{FOLLOW_UP_MARKER} (thought depth {original_thought.thought_depth}). The record of what has run "
-                "is the engine's own. If the person has their answer and nothing further was asked, the action is "
-                "TASK_COMPLETE."
-            )
+        depth = original_thought.thought_depth
+        last = last_action_for_task(task.task_id, getattr(task, "agent_occurrence_id", None) or "default")
+        line = progress_line(depth, last, shows_record=True)
+        parts.append("")
+        parts.append(f"{line} {DRAFTER_FOLLOW_UP_TAIL}" if has_run(depth, last) else line)
 
         return "\n".join(parts)

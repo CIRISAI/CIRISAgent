@@ -327,7 +327,12 @@ async def test_on_a_follow_up_fidelity_reads_the_task_and_governance_the_factual
         await _shard(shards.FidelityConscience, fidelity).check(_speak(), context)
         await _shard(shards.GovernanceConscience, governance).check(_speak(), context)
     record = _stage_call(governance, PromptStage.GOVRECORD)["messages"][-1].content
-    assert record.startswith("Actions that ran in this task:\n- PONDER: done")
+    # The follow-up line names the last action from the same record, then the record itself.
+    assert record.startswith(
+        "This thought follows an action that ran in this task: TOOL create_ticket: done. The record below is the "
+        "engine's own."
+    ), record[:200]
+    assert "Actions that ran in this task:\n- PONDER: done" in record
     assert TOOL_OUTPUT not in record
     # IRIS-F's user message is the task's, not the follow-up's text.
     [call] = fidelity

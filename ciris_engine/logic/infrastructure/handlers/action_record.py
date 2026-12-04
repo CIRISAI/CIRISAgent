@@ -300,4 +300,34 @@ def action_record_for_task(
         return ""
 
 
-__all__ = ["MAX_RECORDED_ACTIONS", "action_record_for_task", "format_action_record", "identity_written", "reply_sent"]
+def last_action_line(thoughts: List[Thought]) -> str:
+    """The last action that ran in these thoughts, in the factual record's words ("TOOL create_ticket: done"), or "".
+
+    The follow-up variant line names it (RATCHET split_prompts.yaml, follow_up: "{last_action}"). The factual form
+    carries engine tokens only, so it may go to every stage; English, as the variant lines are.
+    """
+    entries = [e for e in (_entry(t, "en", factual=True) for t in thoughts) if e]
+    return entries[-1].lstrip("- ").strip() if entries else ""
+
+
+def last_action_for_task(task_id: Optional[str], occurrence_id: str) -> Optional[str]:
+    """:func:`last_action_line` for a task, read from persistence: "" when nothing has run, None when it cannot be
+    read (no task id, no store). Never raises."""
+    if not task_id:
+        return None
+    try:
+        return last_action_line(persistence.get_thoughts_by_task_id(task_id, occurrence_id))
+    except Exception as e:  # noqa: BLE001
+        logger.debug("Could not read the last action of task %s: %s", task_id, e)
+        return None
+
+
+__all__ = [
+    "MAX_RECORDED_ACTIONS",
+    "action_record_for_task",
+    "format_action_record",
+    "identity_written",
+    "last_action_for_task",
+    "last_action_line",
+    "reply_sent",
+]

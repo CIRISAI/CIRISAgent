@@ -515,9 +515,30 @@ class TSASPDMAEvaluator(BaseDMA[ProcessingQueueItem, ActionSelectionDMAResult], 
             plain=plain,
             locale=self.served_locale,
         )
+        # Where this thought stands (RATCHET split_prompts.yaml variants first_thought and follow_up, every stage),
+        # first in the user message. TSASPDMA is not shown the record, so the line does not point at one.
+        from ciris_engine.logic.infrastructure.handlers.action_record import last_action_for_task
+        from ciris_engine.logic.prompt_assembly.variant_lines import progress_line
+
+        task_id = getattr(original_thought, "source_task_id", None)
+        occurrence_id = getattr(original_thought, "agent_occurrence_id", None)
+        progress = segment(
+            "instr:progress",
+            SegmentKind.STAGE_INSTRUCTION,
+            progress_line(
+                depth if isinstance(depth, int) else 0,
+                last_action_for_task(
+                    task_id if isinstance(task_id, str) else None,
+                    occurrence_id if isinstance(occurrence_id, str) and occurrence_id else "default",
+                ),
+            ),
+            SegmentSource.ENGINE,
+        )
+        user_segments.insert(0, progress)
+        user_items.insert(0, LayoutItem(segment_id=progress.segment_id))
         # On a conscience retry, the veto ASPDMA saw (#1366 item 1): without it
         # this pass re-proposed the vetoed call (0 of 162 retries carried it).
-        feedback = conscience_feedback_segment(conscience_feedback)
+        feedback = conscience_feedback_segment(conscience_feedback, tool_pass=True)
         if feedback is not None:
             user_segments.append(feedback)
             user_items.append(LayoutItem(segment_id=feedback.segment_id))

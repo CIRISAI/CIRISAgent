@@ -259,7 +259,9 @@ class IDMAEvaluator(BaseDMA[ProcessingQueueItem, IDMAResult], IDMAProtocol):
         thought_depth = getattr(thought_item, "thought_depth", 0)
         agent_occurrence_id = getattr(thought_item, "agent_occurrence_id", "default")
         original_task = await self.fetch_original_task(thought_item.source_task_id, agent_occurrence_id)
-        task_context_str = self.format_task_context(original_task, thought_depth, thought=thought_item)
+        task_context_str = self.format_task_context(
+            original_task, thought_depth, thought=thought_item, shows_record=True
+        )
 
         task_language = self.thought_language  # the language format_task_context rendered the sender in
         agent_identity = agent_identity_of(context)

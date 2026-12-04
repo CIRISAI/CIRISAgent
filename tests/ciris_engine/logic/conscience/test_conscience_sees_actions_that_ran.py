@@ -42,7 +42,11 @@ async def test_the_record_leads_the_record_calls_user_prompt() -> None:
     [call] = calls
     assert call["manifest"].stage == PromptStage.GOVRECORD
     assert call["messages"][-1].role == "user"
-    assert call["messages"][-1].content.startswith(RECORD)
+    content = call["messages"][-1].content
+    # The engine's progress line opens the user message (RATCHET split_prompts.yaml variants first_thought and
+    # follow_up); the record comes before the sender, the request and the draft.
+    assert content.startswith(("Nothing has run in this task yet.", "This thought follows an action"))
+    assert RECORD in content and content.index(RECORD) < content.index("VERIFIED SENDER")
 
 
 @pytest.mark.asyncio

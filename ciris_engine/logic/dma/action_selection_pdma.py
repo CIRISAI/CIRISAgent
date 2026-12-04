@@ -829,12 +829,22 @@ class ActionSelectionPDMAEvaluator(BaseDMA[EnhancedDMAInputs, ActionSelectionDMA
             # knowing exactly what the rules give, and to whom (RATCHET design_next fix 3a, option C: the rule's
             # own text, no computed scope).
             from ciris_engine.logic.prompt_assembly.segmenting import governance_segments, governed_amendments
+            from ciris_engine.logic.prompt_assembly.variant_lines import drafter_rules_line
 
-            governance = governance_segments(
-                authorization,
-                governed_amendments(_get_value(system_snapshot, "agent_identity") if system_snapshot else None),
-                current_thought_language(),
+            amendments = governed_amendments(
+                _get_value(system_snapshot, "agent_identity") if system_snapshot else None
             )
+            # The variant line (RATCHET split_prompts.yaml, rule_in_force / no_rule_in_force): how many signed rules
+            # are in force, counted from the governance block's own sources, just above it.
+            count = _segment(
+                "instr:rules_in_force",
+                "stage_instruction",
+                drafter_rules_line((1 if authorization is not None else 0) + len(amendments)),
+            )
+            identity, identity_layout = _concat(
+                (identity, identity_layout), ([count], items([count], "")), "\n\n"
+            )
+            governance = governance_segments(authorization, amendments, current_thought_language())
             identity, identity_layout = _concat((identity, identity_layout), governance, "\n\n")
 
         # Always, grant or not: with no grant, the fact that there is none; then

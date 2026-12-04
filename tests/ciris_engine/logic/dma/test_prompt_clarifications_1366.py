@@ -183,8 +183,8 @@ def test_item14_veto_feedback_names_conscience_type_and_rule_visibility() -> Non
     conscience = _en()["conscience"]
     assert "{conscience}" in conscience["retry_veto_intro"] and "{objection_type}" in conscience["retry_veto_intro"]
     assert "could see" in conscience["retry_saw_rule"] and "could not see" in conscience["retry_no_rule"]
-    # The materially-different rule no longer contradicts a justification objection, which may keep the action.
-    assert conscience["retry_must_be_different"].startswith("Unless the objection above lets you keep the action")
+    # The vetoed action may be drafted again only with an answer to the objection (Eric, 2026-12-03; the second look).
+    assert conscience["retry_must_be_different"].startswith("Unless you can answer the objection above")
 
 
 # ----------------------------------------------------------------- item 15: IDMA and governance

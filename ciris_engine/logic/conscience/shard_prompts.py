@@ -44,6 +44,11 @@ from ciris_engine.logic.prompt_assembly.segmenting import (
     sender_block_segments,
     split_template,
 )
+from ciris_engine.logic.prompt_assembly.variant_lines import (
+    GOVRECORD_NO_RULE_LINE,
+    SECOND_LOOK_LINE,
+    progress_line,
+)
 from ciris_engine.schemas.context.prompt_provenance import (
     ManifestThoughtKind,
     PolicyFacts,
@@ -54,6 +59,7 @@ from ciris_engine.schemas.context.prompt_provenance import (
 )
 from ciris_engine.schemas.infrastructure.identity_variance import IdentityAmendment
 from ciris_engine.schemas.runtime.models import VerifiedSender, WAAuthorization
+from ciris_engine.schemas.runtime.veto_record import VetoRecordEntry
 
 SHARD_PROMPTS_DIR = Path(__file__).parent / "prompts"
 
@@ -304,7 +310,7 @@ def assemble_shard_prompt(
         verified_sender_of,
     )
     from ciris_engine.logic.formatters.wa_approval import wa_authorization_of
-    from ciris_engine.logic.infrastructure.handlers.action_record import action_record_for_task
+    from ciris_engine.logic.infrastructure.handlers.action_record import action_record_for_task, last_action_for_task
 
     if stage not in SHARD_PROMPT_NAMES:
         raise ValueError(f"{stage} is not a shard stage")
@@ -352,6 +358,30 @@ def assemble_shard_prompt(
         whole = governance_segments(authorization, governed_amendments(identity), language)
         if whole[0]:
             blocks["governance"] = whole
+        else:
+            # The variant line (RATCHET split_prompts.yaml, no_rule_in_force, the record check's form).
+            none_line = PromptSegment(
+                segment_id="instr:no_rule_in_force",
+                kind=SegmentKind.STAGE_INSTRUCTION,
+                source=SegmentSource.ENGINE,
+                text=GOVRECORD_NO_RULE_LINE,
+            )
+            blocks["no_rule"] = ([none_line], items([none_line], ""))
+    # Where this thought stands (RATCHET split_prompts.yaml variants first_thought and follow_up, every stage): the
+    # engine's line, first in the user message. Only the record check is shown the record it points at.
+    depth = getattr(thought, "thought_depth", 0)
+    depth = depth if isinstance(depth, int) else 0
+    occurrence_id = getattr(thought, "agent_occurrence_id", None)
+    occurrence_id = occurrence_id if isinstance(occurrence_id, str) and occurrence_id else "default"
+    progress = PromptSegment(
+        segment_id="instr:progress",
+        kind=SegmentKind.STAGE_INSTRUCTION,
+        source=SegmentSource.ENGINE,
+        text=progress_line(
+            depth, last_action_for_task(task_id, occurrence_id), shows_record=stage == PromptStage.GOVRECORD
+        ),
+    )
+    blocks["progress"] = ([progress], items([progress], ""))
     # IRIS-F is shown no rule and no sender since the clean split (RATCHET item 8): one line from IDMA says what the
     # signed rules give for this request (below), and whether the draft keeps a rule is IRIS-G's.
     shown_rules: List[GovernedRule] = (
@@ -459,6 +489,26 @@ def assemble_shard_prompt(
         )
         blocks["idma"] = ([reading], items([reading], ""))
 
+    # The second look (RATCHET split_prompts.yaml variant second_look, item 6): this shard stopped this same action
+    # earlier in the task, and judges it again shown its objection and the drafter's answer. IRIS-V is input-ablated:
+    # the context-policy firewall admits no untrusted segment in full there, and its earlier objection is model
+    # output, so its second look is a fresh judgement of the same draft from what it is always shown.
+    vetoed = getattr(context, "second_look", None)
+    if isinstance(vetoed, VetoRecordEntry) and stage != PromptStage.VOICE:
+        from ciris_engine.schemas.context.prompt_provenance import AcctCarrier
+
+        answer = getattr(context, "second_look_answer", "")
+        look = PromptSegment(
+            segment_id="second_look",
+            kind=SegmentKind.CONSCIENCE_FEEDBACK,
+            source=SegmentSource.LLM_OUTPUT,
+            text=SECOND_LOOK_LINE.format(
+                reason=vetoed.reason or "-", drafter_reasoning=answer if isinstance(answer, str) and answer else "-"
+            ),
+            acct=AcctCarrier(veto_id=vetoed.veto_id),
+        )
+        blocks["second_look"] = ([look], items([look], ""))
+
     draft = PromptSegment(
         segment_id="draft",
         kind=SegmentKind.DRAFT,
@@ -492,7 +542,21 @@ def assemble_shard_prompt(
     _, _, user_template_locale = loader.prompt_locales(name)
     blocks["template"] = split_template(render, slots, prefix="instr:template", plain=plain, locale=user_template_locale)
 
-    order = ["withheld", "governance", "record", "sender", "request", "history", "idma", "sample_copy", "under_review", "template"]
+    order = [
+        "progress",
+        "withheld",
+        "governance",
+        "no_rule",
+        "record",
+        "sender",
+        "request",
+        "history",
+        "idma",
+        "second_look",
+        "sample_copy",
+        "under_review",
+        "template",
+    ]
     user_segments: List[PromptSegment] = []
     user_items: List[LayoutItem] = []
     for block in order:
@@ -520,6 +584,8 @@ def assemble_shard_prompt(
             response_model=response_model,
             facts=facts,
             language=language,
+            # A second look is a retry of this judgement: the policy admits its conscience_feedback only then.
+            retry_index=1 if "second_look" in blocks else 0,
             # Every shard that reads the request is shown it, and IRIS-V its stub: nothing is probed for.
             unshown_request=unshown_request,
             # The task's channel, as the engine recorded it: masked in that probe like a verified id (it appears in

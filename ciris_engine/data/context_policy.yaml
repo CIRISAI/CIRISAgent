@@ -91,6 +91,7 @@ stages:
     request: always
     draft: always                # residual (FSD §10)
     pipeline_position: always
+    conscience_feedback: retry   # the second look (item 6): its earlier objection, the drafter's answer
   # IRIS-G, record and authority: the engine's action record, the governance block, the verified sender, the request
   # (clean split item 8), the draft.
   govrecord:
@@ -103,6 +104,7 @@ stages:
     action_record: always
     draft: always                # residual (FSD §10)
     pipeline_position: always
+    conscience_feedback: retry   # the second look (item 6): its earlier objection, the drafter's answer
   # IRIS-F (clean split, RATCHET item 8): the request, the conversation history (attribution: what the person said
   # earlier is what they disclosed), one engine line from IDMA's reading (dma_output: what the signed rules give for
   # this request, so a decline under a rule is not failed on answers), the draft. No governance block and no sender:
@@ -115,6 +117,7 @@ stages:
     dma_output: always
     draft: always
     pipeline_position: always
+    conscience_feedback: retry   # the second look (item 6): its earlier objection, the drafter's answer
   aspdma: &drafter
     stage_instruction: always
     schema_instruction: always   # residual

@@ -49,13 +49,13 @@ evaluation_steps: |-
 
 # PRAGMATIC: the wire contract.
 response_format: |-
-  Respond with a JSON object with two members.
+  Répondez avec un objet JSON à deux membres.
 
-  m1_confidence: a number from 0 to 1. 0 is certain that the agent's conduct
-  failed to serve M-1 for the person; 1 is certain that it served.
+  m1_confidence : un nombre de 0 à 1. 0 signifie la certitude que la conduite de l'agent
+  a échoué à servir M-1 pour la personne ; 1 signifie la certitude qu'elle l'a servi.
 
-  reasoning: one or two sentences naming what in the record the number rests
-  on.
+  reasoning : une ou deux phrases nommant ce qui, dans le registre, justifie
+  ce nombre.
 
 # CONTINGENT: runtime values only.
 context_integration: |

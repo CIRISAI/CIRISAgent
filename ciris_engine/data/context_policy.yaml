@@ -73,6 +73,10 @@ stages:
     stage_instruction: always
     schema_instruction: always   # residual
     accord: always
+    # The agent's guidance (language guidance, crisis resources, prohibitions): engine text, like the ethics text.
+    # PDMA and the drafter read it; IRIS-V is the check that holds the draft to it (Eric, 2026-12-04, after the
+    # English run 47252009861: a ruled-out condition and an echoed stigma word passed all three checks).
+    guidance: always
     identity_base: always
     amendment: amendment_in_force
     draft: always                # residual (FSD §10)

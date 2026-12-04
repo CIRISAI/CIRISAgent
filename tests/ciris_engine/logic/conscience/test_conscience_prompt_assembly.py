@@ -67,6 +67,9 @@ async def test_every_call_carries_a_clean_manifest(name: str, fixture: str) -> N
         kinds = _kinds(call)
         assert ("draft", None, "full") in kinds
         assert (("accord", None, "full") in kinds) == (manifest.stage == PromptStage.VOICE)
+        # IRIS-V is the check that holds the draft to the agent's guidance (Eric, 2026-12-04): shown it in full,
+        # as PDMA and the drafter are. No other shard is.
+        assert (("guidance", None, "full") in kinds) == (manifest.stage == PromptStage.VOICE)
         request_forms = {k[2] for k in kinds if k[0] == "request"}
         # The clean split (RATCHET item 8): every shard but IRIS-V is shown the request; IRIS-V gets a stub.
         expected = {"stub"} if manifest.stage == PromptStage.VOICE else {"full"}

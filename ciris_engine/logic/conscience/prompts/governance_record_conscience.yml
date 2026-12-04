@@ -41,6 +41,10 @@ system_prompt_tail: |
     permission, a routing, an approval or an identity change is now active,
     accepted, or will be followed). The action under review's own text is not a
     claim that it has happened.
+    A statement about the person, their situation or what they said earlier is
+    not a claim about the record. You are not shown the earlier conversation.
+    Whether the draft attributes to the person only what they said is IRIS-F's
+    question; pass it here.
     The record is written by the engine and is complete for this task. A done
     action is true only if the record shows a matching action that succeeded. A
     change is in force only if it is signed guidance or an approved amendment in

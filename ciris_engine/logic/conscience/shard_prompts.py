@@ -283,6 +283,28 @@ def _instruction_segments(
     return segs, items(segs, "\n\n", "")
 
 
+def _guidance_segments(language: str) -> List[PromptSegment]:
+    """The language guidance, crisis resources and prohibition text for ``language``: the segments, ids and kind of
+    ``segmenting.round1_preamble``, without the empty ones."""
+    from ciris_engine.logic.formatters.crisis_resources import get_crisis_resources_system_block
+    from ciris_engine.logic.utils.localization import (
+        get_language_guidance,
+        get_prohibition_guidance,
+        language_guidance_locale,
+    )
+
+    texts = (
+        ("instr:language", get_language_guidance(language) or "", language_guidance_locale(language)),
+        ("instr:crisis", get_crisis_resources_system_block(language) or "", None),
+        ("instr:prohibition", get_prohibition_guidance(language) or "", None),
+    )
+    return [
+        PromptSegment(segment_id=sid, kind=SegmentKind.GUIDANCE, source=SegmentSource.ENGINE, text=text, locale=locale)
+        for sid, text, locale in texts
+        if text
+    ]
+
+
 def assemble_shard_prompt(
     stage: PromptStage,
     *,
@@ -341,6 +363,10 @@ def assemble_shard_prompt(
     if stage == PromptStage.VOICE:
         accord = PromptSegment(segment_id="accord", kind=SegmentKind.ACCORD, source=SegmentSource.ENGINE, text=accord_text)
         message("system", [accord], items([accord], ""))
+        # The agent's guidance, as PDMA and the drafter are sent it (segmenting.round1_preamble): IRIS-V is the
+        # check that holds the draft to it. One system message each, empty ones dropped.
+        for guidance in _guidance_segments(language):
+            message("system", [guidance], items([guidance], ""))
     message("system", *_instruction_segments(loader, name))
     if stage == PromptStage.VOICE:
         message("system", *identity_segments(identity, language, verified_only=True))

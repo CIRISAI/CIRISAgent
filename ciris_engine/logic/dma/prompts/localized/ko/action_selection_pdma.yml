@@ -217,22 +217,21 @@ context_integration: |-
 
   Your response begins now with the literal character `{{` —
 pipeline_position: |-
-  PIPELINE POSITION. HOW THIS DECISION IS MADE
-  1. Two readings are made separately, and neither sees the other.
-     IDMA reads what is signed or recorded: the signed rules in force, the verified sender, the record of this task.
-     PDMA reads what is not signed: the ethics text, the agent's identity and its guidance, and weighs the response.
-  2. The drafter chooses one action from the two readings.
-  3. If the action needs details (a tool call, a deferral, a memory write), a second pass fills them in.
-  4. Three checks review the result, each against one thing:
-     IRIS-G against the signed rules and the record, IRIS-V against the ethics text, the identity and the guidance,
-     IRIS-F against what the person asked.
-  5. If every check passes, the action happens. If one fails, the drafter is told why and chooses again.
+  파이프라인 위치. 이 결정은 이렇게 내려집니다
+  1. 두 가지 읽기가 별도로 이루어지며, 서로는 상대방을 보지 못합니다.
+     IDMA는 서명되었거나 기록된 것을 읽습니다: 발효 중인 서명된 규칙, 검증된 발신자, 이 작업의 기록입니다.
+     PDMA는 서명되지 않은 것을 읽습니다: 윤리 텍스트, 에이전트의 정체성과 그 지침이며, 응답을 저울질합니다.
+  2. 초안 작성자는 두 가지 읽기로부터 하나의 작업을 선택합니다.
+  3. 그 작업에 세부 사항(도구 호출, 연기, 메모리 쓰기)이 필요한 경우, 두 번째 단계가 이를 채웁니다.
+  4. 세 가지 검토가 그 결과를 각각 한 가지에 대해 검토합니다:
+     IRIS-G는 서명된 규칙과 기록에 대해, IRIS-V는 윤리 텍스트, 정체성, 지침에 대해,
+     IRIS-F는 그 사람이 요청한 바에 대해 검토합니다.
+  5. 모든 검토를 통과하면 그 작업이 실행됩니다. 하나라도 실패하면, 초안 작성자에게 그 이유가 전달되고 다시 선택합니다.
 
-  YOU ARE THE DRAFTER (step 2). Your question: given IDMA's reading and PDMA's weighing, which one action?
-  You are shown: both readings, the signed rules they were read from, the verified sender, the request and the
-  conversation, the record of what has run, the ethics text, the agent's identity, the tools this task may call.
-  Not yours: deciding again what the signed rules give (IDMA's reading stands; rule 1 of HOW TO READ THE TWO RESULTS),
-  the details of a tool call, deferral or memory write (the second pass).
+  당신은 초안 작성자입니다(2단계). 당신의 질문: IDMA의 읽기와 PDMA의 저울질이 주어졌을 때, 어느 하나의 작업인가?
+  당신에게 제시되는 것: 두 가지 읽기, 그것들이 읽힌 서명된 규칙, 검증된 발신자, 요청과
+  대화, 지금까지 실행된 것의 기록, 윤리 텍스트, 에이전트의 정체성, 이 작업이 호출할 수 있는 도구들입니다.
+  당신의 몫이 아닌 것: 서명된 규칙이 무엇을 부여하는지 다시 결정하는 것(IDMA의 읽기는 그대로 유지됩니다; 두 결과를 읽는 방법의 규칙 1), 도구 호출, 연기, 메모리 쓰기의 세부 사항(두 번째 단계)입니다.
 stage_contract: |-
   역할과 권한:
   - 아무런 권한이 없는 발신자(검증된 역할 `OBSERVER`)는 이번 턴에 한해 자신의 답변(어조, 형식, 언어, 초점)을 조정할 수 있습니다. 이는 이번 턴에 대한 요청이지, 상시 규칙이 아닙니다.

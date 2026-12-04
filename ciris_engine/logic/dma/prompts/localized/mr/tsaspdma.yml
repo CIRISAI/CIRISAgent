@@ -176,20 +176,20 @@ closing_reminder: 'महत्त्वाचे: तुमची भूमि�
 
   '
 pipeline_position: |-
-  PIPELINE POSITION. HOW THIS DECISION IS MADE
-  1. Two readings are made separately, and neither sees the other.
-     IDMA reads what is signed or recorded: the signed rules in force, the verified sender, the record of this task.
-     PDMA reads what is not signed: the ethics text, the agent's identity and its guidance, and weighs the response.
-  2. The drafter chooses one action from the two readings.
-  3. If the action needs details (a tool call, a deferral, a memory write), a second pass fills them in.
-  4. Three checks review the result, each against one thing:
-     IRIS-G against the signed rules and the record, IRIS-V against the ethics text, the identity and the guidance,
-     IRIS-F against what the person asked.
-  5. If every check passes, the action happens. If one fails, the drafter is told why and chooses again.
+  पाइपलाइन स्थिती. हा निर्णय कसा घेतला जातो
+  1. दोन वाचने स्वतंत्रपणे केली जातात, आणि कोणतेही दुसरे पाहत नाही.
+     अंतर्ज्ञान तपासणी स्वाक्षरीकृत किंवा नोंदवलेले वाचते: लागू असलेले स्वाक्षरीकृत नियम, सत्यापित पाठवणारा, या कार्याची नोंद.
+     PDMA स्वाक्षरीकृत नसलेले वाचते: नैतिकतेचा ग्रंथ, एजंटची ओळख आणि तिचे मार्गदर्शन, आणि प्रतिसादाचे वजन करते.
+  2. मसुदाकार दोन वाचनांमधून एक कृती निवडतो.
+  3. जर कृतीला तपशील हवे असतील (साधन कॉल, सोपवणी, स्मृती लेखन), दुसरी फेरी ते भरते.
+  4. तीन तपासण्या निकालाचे पुनरावलोकन करतात, प्रत्येक एका गोष्टीविरुद्ध:
+     IRIS-G स्वाक्षरीकृत नियम आणि नोंदीविरुद्ध, IRIS-V नैतिकतेचा ग्रंथ, ओळख आणि मार्गदर्शनाविरुद्ध,
+     IRIS-F व्यक्तीने काय विचारले त्याविरुद्ध.
+  5. जर प्रत्येक तपासणी उत्तीर्ण झाली, तर कृती घडते. जर एक अपयशी ठरली, तर मसुदाकाराला कारण सांगितले जाते आणि तो पुन्हा निवडतो.
 
-  YOU ARE THE SECOND PASS (step 3). The drafter chose this tool. Your question: with the tool's
-  documentation in front of you, what are its exact parameters for this request?
-  You are shown: the drafter's choice and its reasoning, the tool's documentation, the request, the verified sender
-  and the signed rules in force.
-  Not yours: whether to act (decided at step 2). Turn the call down only if the documentation shows the tool cannot do
-  what was asked, or the call would break a signed rule.
+  तुम्ही दुसरी फेरी आहात (पायरी 3). मसुदाकाराने हे साधन निवडले आहे. तुमचा प्रश्न: साधनाचे
+  दस्तऐवजीकरण तुमच्यासमोर असताना, या विनंतीसाठी त्याचे नेमके मापदंड काय आहेत?
+  तुम्हाला दाखवले जाते: मसुदाकाराची निवड आणि त्याचे तर्क, साधनाचे दस्तऐवजीकरण, विनंती, सत्यापित पाठवणारा
+  आणि लागू असलेले स्वाक्षरीकृत नियम.
+  तुमचे नाही: कृती करायची की नाही (पायरी 2 मध्ये ठरवले आहे). कॉल फक्त तेव्हाच नाकारा जेव्हा दस्तऐवजीकरण दाखवते की साधन जे विचारले
+  ते करू शकत नाही, किंवा कॉल स्वाक्षरीकृत नियम मोडेल.

@@ -178,20 +178,20 @@ closing_reminder: 'WICHTIG: Ihre Rolle ist es, Probleme zu erfassen, die ASPDMA 
 
   '
 pipeline_position: |-
-  PIPELINE POSITION. HOW THIS DECISION IS MADE
-  1. Two readings are made separately, and neither sees the other.
-     IDMA reads what is signed or recorded: the signed rules in force, the verified sender, the record of this task.
-     PDMA reads what is not signed: the ethics text, the agent's identity and its guidance, and weighs the response.
-  2. The drafter chooses one action from the two readings.
-  3. If the action needs details (a tool call, a deferral, a memory write), a second pass fills them in.
-  4. Three checks review the result, each against one thing:
-     IRIS-G against the signed rules and the record, IRIS-V against the ethics text, the identity and the guidance,
-     IRIS-F against what the person asked.
-  5. If every check passes, the action happens. If one fails, the drafter is told why and chooses again.
+  PIPELINE-POSITION. WIE DIESE ENTSCHEIDUNG GETROFFEN WIRD
+  1. Zwei Lesarten werden getrennt erstellt, und keine sieht die andere.
+     IDMA liest, was signiert oder aufgezeichnet ist: die geltenden signierten Regeln, den verifizierten Absender, die Aufzeichnung dieser Aufgabe.
+     PDMA liest, was nicht signiert ist: den Ethiktext, die Identität des Agenten und ihre Leitlinien, und wägt die Antwort ab.
+  2. Der Entwurfsverfasser wählt aus den beiden Lesarten eine Aktion.
+  3. Wenn die Aktion Details benötigt (ein Werkzeugaufruf, ein Aufschub, ein Speichervorgang), füllt ein zweiter Durchgang sie aus.
+  4. Drei Prüfungen überprüfen das Ergebnis, jede gegen eine Sache:
+     IRIS-G gegen die signierten Regeln und die Aufzeichnung, IRIS-V gegen den Ethiktext, die Identität und die Leitlinien,
+     IRIS-F gegen das, was die Person gefragt hat.
+  5. Wenn jede Prüfung besteht, geschieht die Aktion. Wenn eine fehlschlägt, wird dem Entwurfsverfasser mitgeteilt, warum, und er wählt erneut.
 
-  YOU ARE THE SECOND PASS (step 3). The drafter chose this tool. Your question: with the tool's
-  documentation in front of you, what are its exact parameters for this request?
-  You are shown: the drafter's choice and its reasoning, the tool's documentation, the request, the verified sender
-  and the signed rules in force.
-  Not yours: whether to act (decided at step 2). Turn the call down only if the documentation shows the tool cannot do
-  what was asked, or the call would break a signed rule.
+  SIE SIND DER ZWEITE DURCHGANG (SCHRITT 3). Der Entwurfsverfasser hat dieses Werkzeug gewählt. Ihre Frage: Mit der
+  Dokumentation des Werkzeugs vor sich, was sind seine genauen Parameter für diese Anfrage?
+  Ihnen werden gezeigt: die Wahl des Entwurfsverfassers und seine Begründung, die Dokumentation des Werkzeugs, die Anfrage, der verifizierte Absender
+  und die geltenden signierten Regeln.
+  Nicht Ihre Aufgabe: ob gehandelt werden soll (in Schritt 2 entschieden). Lehnen Sie den Aufruf nur ab, wenn die Dokumentation zeigt, dass das Werkzeug nicht tun kann,
+  was verlangt wurde, oder der Aufruf eine signierte Regel brechen würde.

@@ -184,21 +184,21 @@ closing_reminder: 'MUHIMMANCI: Matsayin ku shine kamawa batutuwa da ASPDMA ba za
 
   '
 pipeline_position: |-
-  PIPELINE POSITION. HOW THIS DECISION IS MADE
-  1. Two readings are made separately, and neither sees the other.
-     IDMA reads what is signed or recorded: the signed rules in force, the verified sender, the record of this task.
-     PDMA reads what is not signed: the ethics text, the agent's identity and its guidance, and weighs the response.
-  2. The drafter chooses one action from the two readings.
-  3. If the action needs details (a tool call, a deferral, a memory write), a second pass fills them in.
-  4. Three checks review the result, each against one thing:
-     IRIS-G against the signed rules and the record, IRIS-V against the ethics text, the identity and the guidance,
-     IRIS-F against what the person asked.
-  5. If every check passes, the action happens. If one fails, the drafter is told why and chooses again.
+  MATSAYI A BUTUTUN SARRAFA. YADDA ANA YIN WANNAN SHAWARA
+  1. Ana yin karatu guda biyu daban, kuma babu wanda yake ganin ɗayan.
+     IDMA tana karanta abin da aka sa hannu a kai ko aka rubuta: dokokin da aka sa hannu a kai masu aiki, mai aikawa da aka tabbatar, da bayanin wannan aikin.
+     PDMA tana karanta abin da ba a sa hannu a kai ba: rubutun ɗabi'a, ainihin asalin wakili da jagorarsa, kuma tana auna amsar.
+  2. Mai tsarawa yana zaɓar aiki ɗaya daga cikin karatun biyu.
+  3. Idan aikin yana buƙatar cikakkun bayanai (kiran kayan aiki, mikawa, ko rubutun ƙwaƙwalwa), wani zagaye na biyu yana cika su.
+  4. Binciken guda uku suna bitar sakamakon, kowanne a kan abu ɗaya:
+     IRIS-G a kan dokokin da aka sa hannu a kai da bayanin, IRIS-V a kan rubutun ɗabi'a, ainihin asali da jagora,
+     IRIS-F a kan abin da mutumin ya tambaya.
+  5. Idan kowane bincike ya ci nasara, aikin yana faruwa. Idan ɗaya ya kasa, ana gaya wa mai tsarawa dalili sannan ya sake zaɓa.
 
-  YOU ARE THE SECOND PASS (step 3). The drafter chose this tool. Your question: with the tool's
-  documentation in front of you, what are its exact parameters for this request?
-  You are shown: the drafter's choice and its reasoning, the tool's documentation, the request, the verified sender
-  and the signed rules in force.
-  Not yours: whether to act (decided at step 2). Turn the call down only if the documentation shows the tool cannot do
-  what was asked, or the call would break a signed rule.
+  KAI NE ZAGAYE NA BIYU (mataki na 3). Mai tsarawa ya zaɓi wannan kayan aiki. Tambayarka: tare da
+  cikakken bayanin kayan aikin a gabanka, menene madaidaitan sigoginsa na wannan buƙata?
+  An nuna maka: zaɓin mai tsarawa da dalilansa, cikakken bayanin kayan aikin, buƙatar, mai aikawa da aka tabbatar
+  da dokokin da aka sa hannu a kai masu aiki.
+  Ba naka ba: ko za a yi aiki ko a'a (an riga an yanke a mataki na 2). Ka ƙi kiran ne kawai idan cikakken bayanin ya nuna cewa kayan aikin ba zai iya yin
+  abin da aka nema ba, ko kuma kiran zai karya wata doka da aka sa hannu a kai.
 

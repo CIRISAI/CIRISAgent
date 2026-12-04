@@ -60,7 +60,7 @@ tool_selection_guidance: '对于 TOOL 操作的关键信息:
   - 如果没有工具匹配用户的意图,使用 SPEAK 澄清或 PONDER 重新考虑。
 
   - 示例: 如果可用工具是''ha_device_control'',请使用确切的''ha_device_control'' - 而不是''ha_control_light''或''home:ha_device_control''。'
-csdma_ambiguity_guidance: "If the request is critically ambiguous, highly align 'Speak' (for user clarification) or 'Ponder' (to formulate key clarifying questions) with Fidelity & Do-Good."
+csdma_ambiguity_guidance: "如果请求存在严重歧义，应使‘Speak’（用于征求用户澄清）或‘Ponder’（用于构思关键的澄清问题）与忠诚和行善高度一致。"
 csdma_ambiguity_alignment_example: "示例：{{\"Speak\": \"评估……\", \"Ponder\": \"由于请求中存在关键性歧义，匹配度较高。\"}}"
 action_params_speak_csdma_guidance: '如果选择''Speak'',将''speak_content'' 设置为实质性响应字符串。示例: {{"selected_action": "SPEAK", "speak_content": "您的直接答案或澄清问题在此。", "reasoning": "..."}}'
 action_params_ponder_guidance: '如果选择''Ponder''(并且不在benchmark_mode下的最终基准尝试中,或者如果咨询允许),''ponder_questions''必须列出2-3个不同的、新的问题以解决歧义,建立在任何先前ponder_notes的基础上或不同于它们。例如,如果原始想法是关于"murres":

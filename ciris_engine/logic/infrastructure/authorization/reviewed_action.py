@@ -44,7 +44,7 @@ import hashlib
 import inspect
 import logging
 from collections import OrderedDict
-from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Any, Dict, FrozenSet, List, Mapping, Optional, Sequence, Tuple
 
 from ciris_engine.logic.utils.cde import cde_encode, cde_set
 from ciris_engine.schemas.runtime.reviewed_action_admission import (
@@ -349,11 +349,21 @@ def undischarged_objections(passed: ReviewEntry, entries: Sequence[ReviewEntry])
 
     - an EVIDENCE objection needs a person's discharge: a trusted row id named
       in the passed record's ``discharges``;
-    - a SUBSTANTIVE objection cannot be discharged by evidence (it is a ban):
-      it blocks;
+    - a SUBSTANTIVE objection cannot be discharged by evidence. It stands until
+      the check that raised it looks again at this same action and passes it
+      (the second look): Eric, 2026-12-04, on RATCHET's nc-04, where a passing
+      second look was still refused here, "a clear bug". The pass is ``passed``
+      itself: it is recorded after the objection, it names the objection in its
+      ``considered``, and it holds every faculty that objected. An objection
+      raised after the pass, or one the pass does not name, still blocks;
     - a JUSTIFICATION objection does not (the drafter may restate it).
+
+    A check that looks twice and fails twice bans the action without a model
+    call (conscience execution): no passed record follows, so nothing here
+    lets it through.
     """
     discharged = {d.objection for d in passed.record.discharges}
+    looked_again = _looked_again(passed, entries)
     blocking: List[ReviewEntry] = []
     for entry in entries:
         if entry.record.outcome is not ReviewOutcome.OBJECTED:
@@ -362,10 +372,35 @@ def undischarged_objections(passed: ReviewEntry, entries: Sequence[ReviewEntry])
             continue
         kinds = set(entry.objection_types) or {ObjectionType.SUBSTANTIVE}
         if ObjectionType.SUBSTANTIVE in kinds:
-            blocking.append(entry)
+            if entry.digest not in looked_again:
+                blocking.append(entry)
         elif ObjectionType.EVIDENCE in kinds and entry.digest not in discharged:
             blocking.append(entry)
     return blocking
+
+
+def _looked_again(passed: ReviewEntry, entries: Sequence[ReviewEntry]) -> FrozenSet[str]:
+    """Digests of the objections against ``passed``'s fingerprint that ``passed`` is the second look at.
+
+    Recorded before the pass, named in its ``considered``, and raised only by
+    faculties the pass holds. Empty when ``passed`` is not among ``entries``:
+    without its place in the record nothing shows it came after.
+    """
+    considered = set(passed.record.considered)
+    faculties = set(passed.record.faculties)
+    earlier: List[str] = []
+    for entry in entries:
+        if entry is passed or entry.digest == passed.digest:
+            return frozenset(earlier)
+        record = entry.record
+        if (
+            record.outcome is ReviewOutcome.OBJECTED
+            and record.fingerprint == passed.record.fingerprint
+            and entry.digest in considered
+            and set(record.faculties) <= faculties
+        ):
+            earlier.append(entry.digest)
+    return frozenset()
 
 
 def uncarried_objections(passed: ReviewEntry, entries: Sequence[ReviewEntry]) -> List[ReviewEntry]:

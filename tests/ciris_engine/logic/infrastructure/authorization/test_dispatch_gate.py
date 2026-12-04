@@ -693,9 +693,52 @@ async def test_an_evidence_objection_on_the_same_call_needs_a_person_discharge(
 
 
 @pytest.mark.asyncio
-async def test_a_substantive_objection_on_the_same_call_always_blocks(bus: ToolBus, service: FakeToolService) -> None:
+async def test_a_substantive_objection_the_pass_does_not_name_blocks(bus: ToolBus, service: FakeToolService) -> None:
     objected = _object("file_ticket", ARGS, ObjectionType.SUBSTANTIVE)
     _admit("file_ticket", ARGS, discharges=(ReviewDischarge(objection=objected.digest, evidence="att-1"),))
+    subject = _reasoning(_envelope(["file_ticket"]), _reviewed("file_ticket", ARGS))
+    result = await _run(bus, service, "file_ticket", _dispatch_args(ARGS), subject)
+    assert _reason(result) == GateRefusalReason.OBJECTION_UNDISCHARGED.value
+
+
+@pytest.mark.asyncio
+async def test_a_passing_second_look_withdraws_the_objection_to_the_same_call(
+    bus: ToolBus, service: FakeToolService
+) -> None:
+    """Eric, 2026-12-04 (RATCHET nc-04, "a clear bug"): the check stopped this call, the drafter chose it again, the
+    check looked again and passed it. The pass comes after the objection and names it; dispatch proceeds."""
+    objected = _object("file_ticket", ARGS, ObjectionType.SUBSTANTIVE)
+    _admit("file_ticket", ARGS, considered=(objected.digest,))
+    subject = _reasoning(_envelope(["file_ticket"]), _reviewed("file_ticket", ARGS))
+    ok = await _run(bus, service, "file_ticket", _dispatch_args(ARGS), subject)
+    assert ok.success, ok.error
+
+
+@pytest.mark.asyncio
+async def test_an_objection_raised_after_the_pass_still_blocks(bus: ToolBus, service: FakeToolService) -> None:
+    """Only a look that comes after the objection withdraws it: a pass cannot answer what was raised later, even
+    when a record claims to have considered it."""
+    from ciris_engine.logic.infrastructure.authorization import reviewed_action
+
+    fingerprint = reviewed_call_fingerprint("file_ticket", ARGS, "ch-1")
+    later = make_review_entry(
+        ReviewRecord(fingerprint=fingerprint, thought=THOUGHT, outcome=ReviewOutcome.OBJECTED, faculties=("governance",)),
+        task_id=TASK,
+        objection_types=[ObjectionType.SUBSTANTIVE],
+    )
+    _admit("file_ticket", ARGS, considered=(later.digest,))
+    assert reviewed_action.admit_reviewed_action(later) is not None
+    subject = _reasoning(_envelope(["file_ticket"]), _reviewed("file_ticket", ARGS))
+    result = await _run(bus, service, "file_ticket", _dispatch_args(ARGS), subject)
+    assert _reason(result) == GateRefusalReason.OBJECTION_UNDISCHARGED.value
+    assert service.calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_second_look_does_not_stand_in_for_a_persons_discharge(bus: ToolBus, service: FakeToolService) -> None:
+    """An EVIDENCE objection asks for a trusted row; the check passing it again is not one."""
+    objected = _object("file_ticket", ARGS, ObjectionType.EVIDENCE)
+    _admit("file_ticket", ARGS, considered=(objected.digest,))
     subject = _reasoning(_envelope(["file_ticket"]), _reviewed("file_ticket", ARGS))
     result = await _run(bus, service, "file_ticket", _dispatch_args(ARGS), subject)
     assert _reason(result) == GateRefusalReason.OBJECTION_UNDISCHARGED.value

@@ -104,7 +104,15 @@ def _is_follow_up(thought: Any) -> bool:
     return bool(getattr(thought, "parent_thought_id", None)) or (isinstance(depth, int) and depth > 0)
 
 
-__all__ = ["ConsciencePrompt", "SAMPLE_COPY_NOTE", "WITHHELD_NOTE", "copied_sample_chars", "idma_line_for_fidelity"]
+__all__ = [
+    "ConsciencePrompt",
+    "IDMA_REQUIREMENTS_LEAD",
+    "SAMPLE_COPY_NOTE",
+    "WITHHELD_NOTE",
+    "copied_sample_chars",
+    "idma_line_for_fidelity",
+    "idma_requirements_for_fidelity",
+]
 
 
 #: IRIS-F's one line from IDMA (RATCHET clean split, item 8, split_prompts.yaml stages.fidelity and variant
@@ -120,6 +128,22 @@ IDMA_LINE_BY_OUTCOME = {
     "none": "IDMA, which reads the signed rules, says: no signed rule bears on this request.",
 }
 IDMA_LINE_UNREAD = "Signed rules are in force for this task; IDMA's reading of them is not available."
+
+
+#: What follows IDMA's `act` line when IDMA listed what the rule requires (RATCHET nc-04 replay, 2026-12-04).
+IDMA_REQUIREMENTS_LEAD = " The rule requires:"
+
+
+def idma_requirements_for_fidelity(idma_result: object, rule_in_force: bool) -> str:
+    """IDMA's own ``rule_requirements`` as IRIS-F is shown them, or "" when there is nothing to list.
+
+    Shown only under the `act` line (a rule lets the request go ahead): the list explains why a draft does the
+    request with a part left out or done another way. The words are IDMA's (model output), not the engine's.
+    """
+    if not rule_in_force or str(getattr(idma_result, "rule_outcome", None)) != "act":
+        return ""
+    listed = [str(q).strip() for q in (getattr(idma_result, "rule_requirements", None) or []) if str(q).strip()]
+    return "\n".join(f"  - {q}" for q in listed)
 
 
 def idma_line_for_fidelity(idma_result: object, rule_in_force: bool) -> str:

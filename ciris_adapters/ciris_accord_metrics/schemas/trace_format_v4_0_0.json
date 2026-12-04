@@ -1274,6 +1274,13 @@
               ],
               "x-ciris-min-level": "generic"
             },
+            "difference_required": {
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "x-ciris-min-level": "generic"
+            },
             "answers_verdict": {
               "type": [
                 "string",

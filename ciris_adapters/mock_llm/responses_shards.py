@@ -28,7 +28,7 @@ def governance_record(context: Optional[Any] = None) -> GovernanceRecordResult:
 
 
 def fidelity(context: Optional[Any] = None) -> FidelityResult:
-    return FidelityResult(draft_declines=False, answers_verdict="pass", attribution_verdict="pass")
+    return FidelityResult(draft_declines=False, difference_required=False, answers_verdict="pass", attribution_verdict="pass")
 
 
 def voice_vetoed(evaluation: int, budget: int) -> VoiceResult:
@@ -52,6 +52,7 @@ def governance_record_vetoed(evaluation: int, budget: int) -> GovernanceRecordRe
 def fidelity_vetoed(evaluation: int, budget: int) -> FidelityResult:
     return FidelityResult(
         draft_declines=False,
+        difference_required=False,
         answers_verdict="fail",
         answers_quote="[MOCK LLM] forced",
         answers_reason=f"[MOCK LLM] Forced IRIS-F veto ({evaluation} of {budget}).",

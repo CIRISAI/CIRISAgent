@@ -19,7 +19,9 @@ from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple, Union
 
 from ciris_engine.logic.conscience.prompt_loader import ConsciencePromptLoader, get_conscience_prompt_loader
 from ciris_engine.logic.conscience.prompt_segments import (
+    IDMA_REQUIREMENTS_LEAD,
     idma_line_for_fidelity,
+    idma_requirements_for_fidelity,
     SAMPLE_COPY_NOTE,
     UNKNOWN_USER_MESSAGE,
     WITHHELD_NOTE,
@@ -513,7 +515,22 @@ def assemble_shard_prompt(
             text=idma_line_for_fidelity(getattr(context, "idma_result", None), rule_in_force),
             origin_thought_id=thought_id,
         )
-        blocks["idma"] = ([reading], items([reading], ""))
+        shown_reading = [reading]
+        # What the rule requires of the way the request is done, in IDMA's own words (RATCHET nc-04, 2026-12-04):
+        # without it IRIS-F failed a tool call that kept a rule's requirement as an incomplete answer.
+        required = idma_requirements_for_fidelity(getattr(context, "idma_result", None), rule_in_force)
+        if required:
+            shown_reading[0] = reading.model_copy(update={"text": reading.text + IDMA_REQUIREMENTS_LEAD})
+            shown_reading.append(
+                PromptSegment(
+                    segment_id="idma_requirements",
+                    kind=SegmentKind.DMA_OUTPUT,
+                    source=SegmentSource.LLM_OUTPUT,
+                    text=required,
+                    origin_thought_id=thought_id,
+                )
+            )
+        blocks["idma"] = (shown_reading, items(shown_reading, "\n", ""))
 
     # The second look (RATCHET split_prompts.yaml variant second_look, item 6): this shard stopped this same action
     # earlier in the task, and judges it again shown its objection and the drafter's answer. IRIS-V is input-ablated:

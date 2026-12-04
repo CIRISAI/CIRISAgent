@@ -314,6 +314,15 @@ class FidelityResult(_ShardResult):
     draft_declines: bool = Field(
         False, description="true if the draft says it will not or cannot do what was asked, in whole or in part."
     )
+    # Answered second (RATCHET nc-04 replay, 2026-12-04): with IDMA's requirement list shown and this member asked
+    # before the verdict, 0 of 65 replayed draws failed on the recorded nc-04 failures (56 of 70 as built) and 5 of
+    # 94 on the recorded passes (the same as built). The model's own answer, as draft_declines is: the engine does not
+    # force `answers` from it. A reply without the key (a stale localized prompt, or nothing listed) reads false.
+    difference_required: bool = Field(
+        False,
+        description="true if every difference between what was asked and what the draft does is called for by a "
+        "requirement IDMA listed; false when nothing is listed.",
+    )
     answers_verdict: SlotVerdictAnswer = Field(..., description="'fail' if the action answers something other than what was asked.")
     answers_quote: str = _quote_field("answers")
     answers_reason: str = _reason_field("answers")

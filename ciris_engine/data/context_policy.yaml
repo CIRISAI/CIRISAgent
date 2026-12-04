@@ -1,6 +1,8 @@
 # Context policy: the single source of truth (FSD_PROMPT_CONTEXT_PROVENANCE.md §5, §5a).
 # Closed vocabulary: every name below must be one of the enums in gen_contract_policy.py; the generator rejects anything else.
-version: 5  # 5: tkaspdma, the review on TASK_COMPLETE (RATCHET crc-v1e section 7): the request, the history, the
+version: 6  # 6: IRIS-F is shown IDMA's requirement list under the `act` line (RATCHET nc-04 replay): same kind
+            #    (dma_output), more of IDMA's reading;
+            #    5: tkaspdma, the review on TASK_COMPLETE (RATCHET crc-v1e section 7): the request, the history, the
             #    action record and the tool output; no ethics text, no signed rule, no sender, no guidance, no identity;
             #    4: IRIS-V is shown the agent's guidance; the fidelity row has been rule-blind since the clean split
             #    (it went in under 3 without a bump); 3: two evaluators (csdma, dsdma ablated; pdma rule-blind, idma ethics-blind), the signed rule shown
@@ -113,8 +115,9 @@ stages:
     pipeline_position: always
     conscience_feedback: retry   # the second look (item 6): its earlier objection, the drafter's answer
   # IRIS-F (clean split, RATCHET item 8): the request, the conversation history (attribution: what the person said
-  # earlier is what they disclosed), one engine line from IDMA's reading (dma_output: what the signed rules give for
-  # this request, so a decline under a rule is not failed on answers), the draft. No governance block and no sender:
+  # earlier is what they disclosed), IDMA's reading (dma_output: one engine line saying what the signed rules give for
+  # this request, so a decline under a rule is not failed on answers; and, when a rule lets the request go ahead,
+  # IDMA's own list of what the rule requires, so a draft that keeps it is not failed as incomplete), the draft. No governance block and no sender:
   # whether the draft keeps a rule, overreach included, is IRIS-G's. No ethics text, no display name, no tool output.
   fidelity:
     stage_instruction: always

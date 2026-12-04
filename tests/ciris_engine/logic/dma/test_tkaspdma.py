@@ -322,7 +322,7 @@ def test_the_record_is_read_from_the_tasks_thoughts(monkeypatch: pytest.MonkeyPa
 def test_the_policy_row_and_version() -> None:
     policy = load_context_policy()
     raw = yaml.safe_load(DEFAULT_POLICY_PATH.read_bytes())
-    assert raw["version"] == 5 and policy.version == 5
+    assert raw["version"] == 6 and policy.version == 6
     assert raw["stages"]["tkaspdma"] == {
         "stage_instruction": "always",
         "schema_instruction": "always",

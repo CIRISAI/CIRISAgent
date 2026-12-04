@@ -174,6 +174,31 @@ def _split_sender(segments: List[Any], layout: List["LayoutItem"], sender: Any, 
     return segments, layout
 
 
+def _split_record(segments: List[Any], layout: List["LayoutItem"], record: str, task_id: Any) -> "Segments":
+    """Cut the engine's factual action record off the end of the original-task text into an ``action_record``
+    segment. Same bytes: the text before it keeps its segment, the record follows with no glue."""
+    if not record:
+        return segments, layout
+    from ciris_engine.schemas.context.prompt_provenance import PromptSegment, SegmentKind, SegmentSource
+
+    for index, seg in enumerate(segments):
+        if seg.segment_id not in ("slot:original_task_str", "instr:task_followthrough") or not seg.text.endswith(record):
+            continue
+        rec = PromptSegment(
+            segment_id="action_record",
+            kind=SegmentKind.ACTION_RECORD,
+            source=SegmentSource.ENGINE,
+            text=record,
+            origin_task_id=task_id if isinstance(task_id, str) else None,
+        )
+        head = seg.model_copy(update={"text": seg.text[: -len(record)]})
+        return (
+            segments[:index] + [head, rec] + segments[index + 1 :],
+            layout[: index + 1] + [LayoutItem(segment_id=rec.segment_id, glue="")] + layout[index + 1 :],
+        )
+    return segments, layout
+
+
 def _get_value(obj: Any, key: str, default: Any = None) -> Any:
     """Get a value from either a dict or object attribute."""
     if isinstance(obj, dict):
@@ -471,6 +496,9 @@ class ActionSelectionPDMAEvaluator(BaseDMA[EnhancedDMAInputs, ActionSelectionDMA
             locale=parts.template_data.served_language if isinstance(parts.template_data, PromptCollection) else None,
         )
         segments, layout = _split_sender(segments, layout, parts.sender, current_thought_language())
+        segments, layout = _split_record(
+            segments, layout, parts.record, getattr(input_data.original_thought, "source_task_id", None)
+        )
 
         if template_user_override:
             thought_content = str(input_data.original_thought.content) if input_data.original_thought else ""

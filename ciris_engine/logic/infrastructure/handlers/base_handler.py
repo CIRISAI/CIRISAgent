@@ -182,7 +182,7 @@ class BaseActionHandler(ABC):
             status: The final status (defaults to COMPLETED, can be FAILED)
             outcome: What the action produced, stored with the thought so every later
                 follow-up's action record names it. Defaults to the first paragraph
-                of ``follow_up_content``: every handler's statement of what happened.
+                of ``follow_up_content``: every handler's statement of what happened. "" records none.
 
         Returns:
             The follow-up thought ID if created, None otherwise
@@ -195,7 +195,8 @@ class BaseActionHandler(ABC):
         # Every action's result reaches the next round's record (Eric, 2026-11-13):
         # the handler's own summary when it gives one, else its follow-up text's
         # first paragraph, which is its statement of what happened.
-        outcome = outcome or _outcome_from_followup(follow_up_content)
+        # "" records none: the handler says its entry needs no outcome text.
+        outcome = _outcome_from_followup(follow_up_content) if outcome is None else outcome
         status_kwargs: Dict[str, Any] = {"outcome": outcome} if outcome else {}
         if failure_class:
             # Why it failed, as a closed engine value: the action record shows it to the consciences (#1398).

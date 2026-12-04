@@ -37,6 +37,8 @@ class MainUserParts(NamedTuple):
     conscience_feedback: Optional[Union[JSONDict, ConscienceFailureContext]]
     #: The verified sender whose VERIFIED SENDER block ``original_task_str`` carries (#1366 item 5), or None.
     sender: Optional[Any] = None
+    #: The engine's factual action record that ends ``original_task_str`` on a follow-up thought, or "".
+    record: str = ""
 
 
 class ActionSelectionContextBuilder:
@@ -55,6 +57,7 @@ class ActionSelectionContextBuilder:
         self.service_registry = service_registry
         self.bus_manager = bus_manager
         self._instruction_generator: Optional[Any] = None
+        self._task_record: str = ""
         self._tools_cached: bool = False
         self._cached_task: Optional[Task] = None
         self._cached_installable_tools: Optional[str] = None
@@ -390,6 +393,7 @@ class ActionSelectionContextBuilder:
             appended=appended,
             conscience_feedback=conscience_feedback if self._build_conscience_guidance(conscience_feedback) else None,
             sender=self._task_sender(original_thought),
+            record=self._task_record,
         )
 
     def _task_sender(self, original_thought: Any) -> Optional[Any]:
@@ -653,10 +657,23 @@ class ActionSelectionContextBuilder:
                 "from the ones listed above and aim to address any REMAINING ambiguities or guide towards a solution.\n"
             )
             return ponder_notes_str
-        elif current_thought_depth > 0:
+        elif current_thought_depth > 0 and self._followed_a_ponder(original_thought):
             return f"\n\nThis thought has been pondered {current_thought_depth} time(s) previously. If choosing 'Ponder' again, formulate new, insightful questions.\n"
 
         return ""
+
+    @staticmethod
+    def _followed_a_ponder(original_thought: Thought) -> bool:
+        """Whether the action that ran last in this thought's task was a PONDER (true when the record cannot be
+        read). A follow-up to a SPEAK was told "this thought has been pondered 1 time(s) previously": its depth
+        counts every earlier action, not the ponders."""
+        from ciris_engine.logic.infrastructure.handlers.action_record import last_action_for_task
+
+        occurrence = getattr(original_thought, "agent_occurrence_id", None)
+        last = last_action_for_task(
+            getattr(original_thought, "source_task_id", None), occurrence if isinstance(occurrence, str) else "default"
+        )
+        return last is None or last.upper().startswith(HandlerActionType.PONDER.name)
 
     def _build_final_attempt_advisory(
         self, current_thought_depth: int, max_rounds: int, agent_name: Optional[str]
@@ -853,6 +870,7 @@ class ActionSelectionContextBuilder:
         This provides the LLM with the original user request so it can
         properly follow through on multi-step operations.
         """
+        self._task_record = ""
         if not self._cached_task:
             # Fallback: if task wasn't cached, return minimal info
             logger.warning(
@@ -907,5 +925,22 @@ class ActionSelectionContextBuilder:
         line = progress_line(depth, last, shows_record=True)
         parts.append("")
         parts.append(f"{line} {DRAFTER_FOLLOW_UP_TAIL}" if has_run(depth, last) else line)
+
+        # The record that line points at: the engine's factual record, the one IDMA and IRIS-G read, as a segment
+        # of its own (``action_selection_pdma._split_record``). The drafter's policy row and its rule 7 promised
+        # it; the only record it was sent sat inside the follow-up thought's text, which is tagged as the request
+        # (safety battery run 47252641479, finding 7).
+        if has_run(depth, last):
+            from ciris_engine.logic.infrastructure.handlers.action_record import action_record_for_task
+
+            self._task_record = action_record_for_task(
+                task.task_id,
+                getattr(task, "agent_occurrence_id", None) or "default",
+                current_thought_language(),
+                factual=True,
+            )
+            if self._task_record:
+                parts.append("")
+                parts.append(self._task_record)
 
         return "\n".join(parts)

@@ -236,7 +236,7 @@ COMPOSED_SHA256: Dict[str, Tuple[str, int]] = {
     # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
     # 2026-12-04: parts 13 (sample SPEAK, the scenario of battery q01) and 23 (ratification templates) removed
     # 2026-12-04: the 7a and 7b sample replies removed (the scenarios of battery q07 and q09); headers kept
-    "it": ("0138d5201b71755829217428c43699551b5b9cdbeabe8823613600648a31beba", 15824),
+    "it": ("131dd13c6818fbd78462cf7c3a14501b2981a0e8fd6442ad76ebfbfc6e2951a1", 15507),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)

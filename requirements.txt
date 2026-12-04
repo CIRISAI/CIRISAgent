@@ -69,6 +69,11 @@ ciris-client==0.5.244  # 0.5.244: pinned to ciris-server 0.5.255; ringing (ring,
 
 # Web Framework (API)
 fastapi>=0.111.0,<1.0.0
+# opentelemetry-api 1.46.0 (2026-12-04) made get_logger's version and schema_url keyword-only; fastapi 0.165.1's
+# telemetry middleware passes them by position, so every HTTP request raised TypeError and the server never
+# answered a health check (safety battery run 47397774542). Not a direct dependency: it comes in through fastapi.
+# Lift this once a fastapi release calls get_logger by keyword.
+opentelemetry-api<1.46
 uvicorn[standard]>=0.29.0,<1.0.0
 websockets>=14.0
 python-multipart>=0.0.18,<1.0.0  # Floor bumped from 0.0.6 to 0.0.18 (2026-06-05) to exclude CVE-2024-53981 (DoS via large multipart parts, fix in 0.0.18) — covers the "python-multipart" body filed somewhere in CIRISAgent#852-#855 (the title/body shift in that batch makes the exact issue number ambiguous). Today's pip resolve lands on 0.0.32 which is well past the fix line.

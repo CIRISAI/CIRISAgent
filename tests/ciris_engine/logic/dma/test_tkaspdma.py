@@ -322,7 +322,8 @@ def test_the_record_is_read_from_the_tasks_thoughts(monkeypatch: pytest.MonkeyPa
 def test_the_policy_row_and_version() -> None:
     policy = load_context_policy()
     raw = yaml.safe_load(DEFAULT_POLICY_PATH.read_bytes())
-    assert raw["version"] == 6 and policy.version == 6
+    assert raw["version"] == 7 and policy.version == 7
+    assert "dma_output" not in raw["stages"]["pdma"], "its only writer was the bounce re-run, removed in 7"
     assert raw["stages"]["tkaspdma"] == {
         "stage_instruction": "always",
         "schema_instruction": "always",

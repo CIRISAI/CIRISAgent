@@ -265,9 +265,10 @@ def test_m1_is_quoted_from_the_shipped_ethics_text() -> None:
     template = yaml.safe_load((PROMPTS / "tkaspdma.yml").read_text(encoding="utf-8"))
     quoted = re.search(r'"([^"]+)"', template["m1_statement"])
     assert quoted is not None
-    ethics = (REPO / "ciris_engine/data/localized/constitution_ethics_1.3_en.txt").read_text(encoding="utf-8")
-    heading = ethics.index("**Meta-Goal M-1: Adaptive Coherence**")
-    assert ethics[heading:].split("\n")[1].startswith(quoted.group(1)), "the sentence under the heading, word for word"
+    # RATCHET's choice of source line (2026-12-04): Book IX of the polyglot text, not the sentence under the
+    # "Meta-Goal M-1: Adaptive Coherence" heading of the English text.
+    ethics = (REPO / "ciris_engine/data/constitution_ethics_1.3_POLYGLOT.txt").read_text(encoding="utf-8")
+    assert f"1. {quoted.group(1)}" in ethics, "the Book IX line, word for word"
 
 
 def test_an_empty_block_reads_as_the_engines_token() -> None:

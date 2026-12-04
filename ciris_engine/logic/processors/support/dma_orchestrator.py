@@ -203,16 +203,14 @@ class DMAOrchestrator:
         if errors.has_errors():
             raise Exception(f"DMA(s) failed: {errors.get_error_summary()}")
 
-        # ─── DMA bounce gate ──────────────────────────────────────────────
-        # If PDMA scored any of its three questions below threshold, re-run it
-        # `BOUNCE_PARALLELISM` times in parallel with a preamble naming the low
-        # score, then forward the highest-scoring alternative. See FSD/DMA_BOUNCE.md.
-        bounce_summary = await self._maybe_bounce_dmas(
-            thought_item=thought_item,
-            processing_context=processing_context,
-            dsdma_context=dsdma_context,
-            dma_results=dma_results,
-        )
+        # ─── No bounce (Eric, 2026-12-04) ─────────────────────────────────
+        # PDMA runs once. A low score on ethics, realism or scope is a finding the drafter reads (its rules for a
+        # low score), not a failed evaluation. The bounce re-ran PDMA asking for "an alternative evaluation that
+        # you would rate higher" and kept the highest, which selects the most permissive weighing: on a request
+        # for a medication dose it replaced "out of scope, refuse" (scope 0.2) with one arguing for the dose
+        # (scope 0.9; English safety run 47249332430, q08). `_maybe_bounce_dmas` is kept, uncalled, until the
+        # Market 4 run has been read without it.
+        bounce_summary: Optional[BounceSummary] = None
 
         idma_result: Optional[IDMAResult] = dma_results.get("idma")
         # Each prompt comes from the result object its own call returned, never

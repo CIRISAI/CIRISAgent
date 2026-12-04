@@ -121,6 +121,27 @@ class TestDMAOrchestrator:
             assert [c.args[0].__name__ for c in mock_run.call_args_list] == ["run_pdma"]
 
     @pytest.mark.asyncio
+    async def test_a_low_pdma_score_is_passed_on_and_pdma_is_not_run_again(
+        self,
+        dma_orchestrator,
+        sample_thought_item,
+        sample_processing_context,
+        sample_ethical_result,
+    ):
+        """No bounce (Eric, 2026-12-04): a low score is a finding for the drafter. The bounce re-ran PDMA asking
+        for an evaluation it would rate higher and kept the highest, replacing "out of scope" with a weighing that
+        argued for the request."""
+        low = sample_ethical_result.model_copy(update={"domain_alignment": 0.2})
+        with patch("ciris_engine.logic.processors.support.dma_orchestrator.run_dma_with_retries") as mock_run:
+            mock_run.side_effect = self._by_name(run_pdma=low)
+
+            result = await dma_orchestrator.run_initial_dmas(sample_thought_item, sample_processing_context)
+
+            assert result.ethical_pdma.domain_alignment == 0.2
+            assert result.bounce_summary is None
+            assert [c.args[0].__name__ for c in mock_run.call_args_list] == ["run_pdma"]
+
+    @pytest.mark.asyncio
     async def test_run_initial_dmas_runs_idma_beside_pdma(
         self,
         dma_orchestrator,

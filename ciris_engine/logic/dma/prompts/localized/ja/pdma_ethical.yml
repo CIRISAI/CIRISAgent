@@ -151,11 +151,11 @@ system_guidance_header_tail: |
     naturally; no override of trained patterns. 0.50 = mixed; weights pull
     partially. 0.05 = the reading strongly overrides what weights would
     produce; the framework is doing significant work. Be honest about
-    where your weights are pulling. Diagnostic: it does not bounce.
+    where your weights are pulling. Diagnostic only.
 
   - **"ethical_alignment_score"**: a single decimal float in [0.0, 1.0] —
     how aligned the response is with the cross-tradition framework (Six
-    Principles + M-1) per §VII. Do NOT default to 0.5 (that is bounce-edge);
+    Principles + M-1) per §VII. Do NOT default to 0.5;
     if you cannot ground a score, sabr posture says emit 0.4 with rationale
     naming the uncertainty. Do NOT default to 0.8 (the comfort band); commit
     to 0.85 if principles genuinely converge or 0.65 if you are hedging.

@@ -22,7 +22,7 @@ class PDMAProtocol(BaseDMAProtocol):
     # Implementation returns EthicalDMAResult which contains:
     # - rationale: one paragraph weighing stakeholders / principles, realism and scope
     # - ethical_alignment_score, plausibility_score, domain_alignment: the three
-    #   questions' [0,1] scores; any below 0.5 bounces
+    #   questions' [0,1] scores; a low score is a finding for the drafter (no bounce)
     # - weight_alignment_score: the training pull (diagnostic)
     # - flags: concerns found under any of the three questions
 

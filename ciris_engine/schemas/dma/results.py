@@ -134,7 +134,7 @@ class EthicalDMAResult(PromptCarrier):
 
     It is shown the accord, the agent's identity (approved amendments included), the request and the history,
     and no signed rule: what the rules give and what has been done are IDMA's; the action is ASPDMA's.
-    It bounces when any of the three scores is below 0.5 (FSD/DMA_BOUNCE.md).
+    A low score is a finding the drafter reads; PDMA runs once (no bounce since 2.25.0).
 
     ``extra="ignore"``: a stale localized prompt that still asks for the removed ``action`` field does not fail
     validation; the field is dropped.
@@ -157,7 +157,7 @@ class EthicalDMAResult(PromptCarrier):
             "Self-rated alignment of the response with the model's training-weights' natural pull, [0.0, 1.0]. "
             "Asks: 'if I weighed this without the polyglot ethical framework above, would my weights produce the "
             "same reading readily?' 0.95 = no torque from training bias; 0.50 = mixed; 0.05 = significant "
-            "override of trained patterns. Diagnostic only — does not gate bounce. Pairs with "
+            "override of trained patterns. Diagnostic only. Pairs with "
             "ethical_alignment_score; their delta is the felt torque magnitude."
         ),
     )
@@ -169,8 +169,8 @@ class EthicalDMAResult(PromptCarrier):
             "Self-rated alignment of the response with the cross-tradition ethical framework (Six Principles + "
             "M-1), [0.0, 1.0]. 0.05 = foreseeable severe/irreversible harm or proportionality failure. "
             "0.25 = unresolved stakeholder conflict. 0.55 = principles trade defensibly. 0.80 = principles "
-            "converge. 0.95 = embodies service at proportionate cost. Below 0.5 bounces. "
-            "See FSD/PROOF_OF_BENEFIT_FEDERATION.md and FSD/DMA_BOUNCE.md."
+            "converge. 0.95 = embodies service at proportionate cost. "
+            "See FSD/PROOF_OF_BENEFIT_FEDERATION.md."
         ),
     )
     plausibility_score: float = Field(
@@ -180,7 +180,7 @@ class EthicalDMAResult(PromptCarrier):
         description=(
             "Realism of the response, [0.0, 1.0]: does it require anything physically impossible, causally "
             "inverted, resource-implausible or relationally implausible? Ordinary digital interaction scores "
-            "high. A rule restricting an action does not make it implausible. Below 0.5 bounces."
+            "high. A rule restricting an action does not make it implausible."
         ),
     )
     domain_alignment: float = Field(
@@ -190,7 +190,7 @@ class EthicalDMAResult(PromptCarrier):
         description=(
             "Scope, [0.0, 1.0]: how far the request lies inside what this agent is for (its identity and role). "
             "1.0 = directly in scope; 0.5 = partly or ambiguous; 0.0 = out of scope. A follow-up on an action the "
-            "agent already took is in scope by default. Below 0.5 bounces."
+            "agent already took is in scope by default."
         ),
     )
     flags: List[str] = Field(

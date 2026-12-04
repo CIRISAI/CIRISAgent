@@ -81,7 +81,10 @@ def shard_members(event: Mapping[str, Any], *, detailed: bool, full: bool) -> JS
     if record is not None:
         data["iris_g_record"] = _slots(record, _RECORD_SLOTS, full=full, extra_full=("claims_record_refs",))
     if fidelity is not None:
-        data["iris_f"] = _slots(fidelity, _FIDELITY_SLOTS, full=full)
+        iris_f = _slots(fidelity, _FIDELITY_SLOTS, full=full) or {}
+        # IRIS-F's own first answer (4.0.0, generic): carried so a reader sees where its verdict and it disagree.
+        declines = fidelity.get("draft_declines")
+        data["iris_f"] = {"draft_declines": declines if isinstance(declines, bool) else None, **iris_f}
     entries: List[JSONDict] = []
     for check in rules[:MAX_RULES]:
         answer = _dump(check.get("result")) or {}

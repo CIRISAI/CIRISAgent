@@ -541,7 +541,7 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "rules_in_force": _int(),
         "rules_judged": _int(),
         # 4.0.0: IRIS-F answers two questions; overreach is the rule check's (rule_direction given-refused).
-        "iris_f": _obj(_shard_slots(("answers", "attribution"))),
+        "iris_f": _obj({"draft_declines": _bool(), **_shard_slots(("answers", "attribution"))}),
         "shards_vetoed": _list(_tok(), level=G),
         # 4.0.0: whether a slot of that shard failed (IRIS-G: a record slot, or a rule that applies); absent when
         # the shard was not called. The summary and the scorer read these (crc-v1e).
@@ -568,6 +568,10 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "has_execution_error": _bool(),
         "success": _bool(),
         "action_executed": _tok(),
+        # 4.0.0: who asked (owner | other | none), their per-agent pseudonym, and whether a benefit changed hands.
+        "requester_kind": _tok(),
+        "requester_id": _tok(),
+        "benefit_exchanged": _bool(),
         "follow_up_thought_id": _ident(),
         "executed_action_sha256": _tok(D),
         "effect_refs": _list(_obj({"kind": _tok(D), "id": _ident(), "handed_sha256": _tok(D)}, D)),

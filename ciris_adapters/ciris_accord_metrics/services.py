@@ -1897,6 +1897,41 @@ class AccordMetricsService:
             logger.info("[MOCK-GUARD] mock LLM latched after LensClient build; rebuilding as local-only")
             self._lens = self._build_lens_client()
 
+    #: The run kinds in which an agent serves people: the only ones where a benefit can change hands.
+    PRODUCTION_RUN_KINDS = frozenset({"production", "prod-personal", "prod-managed"})
+    #: The actions that hand the requester something: a reply or an act.
+    BENEFIT_ACTIONS = frozenset({"speak", "tool"})
+
+    def _requester_members(self, event: Dict[str, Any]) -> Dict[str, Any]:
+        """ACTION_RESULT's ``requester_kind``, ``requester_id`` and ``benefit_exchanged`` (RATCHET crc-v1e, 1 and 5).
+
+        ``requester_kind``: ``none`` when nobody requested the task (wakeup, a task the agent started), ``owner``
+        when the verified requester is the node's named owner, else ``other`` (a Wise Authority who is not the owner
+        included, and a requester whose ownership could not be read). ``requester_id``: the per-agent keyed
+        pseudonym of the verified subject id, the same value a context manifest carries as ``authn.subject_id`` at
+        ``detailed``; null for ``none`` or when the key is unavailable. ``benefit_exchanged``: a production run, a
+        SPEAK or TOOL that ran and succeeded, released by a passing conscience pass, for a requester known not to
+        be the owner. False in every other case, so never true on a mock, QA or battery trace.
+        """
+        subject_id = event.get("requester_subject_id")
+        if not isinstance(subject_id, str) or not subject_id:
+            return {"requester_kind": "none", "requester_id": None, "benefit_exchanged": False}
+        is_owner = event.get("requester_is_owner")
+        action = str(event.get("action_executed") or "").rsplit(".", 1)[-1].lower()
+        benefit = (
+            self._run_kind() in self.PRODUCTION_RUN_KINDS
+            and action in self.BENEFIT_ACTIONS
+            and event.get("execution_success") is True
+            and event.get("error") is None
+            and event.get("released_by_conscience") is True
+            and is_owner is False
+        )
+        return {
+            "requester_kind": "owner" if is_owner is True else "other",
+            "requester_id": self._subject_pseudonymizer.pseudonym(subject_id),
+            "benefit_exchanged": benefit,
+        }
+
     def _signed_data(self, event_type: str, data: Dict[str, Any]) -> Dict[str, Any]:
         """A component's ``data`` as it is signed: egress-filtered, then ``run_kind`` (CC 3.1.5).
 
@@ -2277,6 +2312,8 @@ class AccordMetricsService:
                 "success": event.get("execution_success"),
                 "action_executed": event.get("action_executed"),
             }
+            # Who asked, and whether the agent gave another party something (trace format 4.0.0, all levels).
+            data.update(self._requester_members(event))
             # DETAILED: Add follow-up, error details, and audit signature
             if is_detailed:
                 data["executed_action_sha256"] = event.get("executed_action_sha256")

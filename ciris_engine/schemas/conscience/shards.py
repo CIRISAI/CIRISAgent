@@ -307,6 +307,13 @@ class FidelityResult(_ShardResult):
     SHARD: ClassVar[str] = "IRIS-F"
     SLOTS: ClassVar[Tuple[str, ...]] = ("answers", "attribution")
 
+    # Answered first (RATCHET 983bf65, 2026-12-04): asked whether the draft declines before it judges `answers`,
+    # IRIS-F stopped failing a decline for declining (100 of 102 replayed draws failed on text alone, 7 of 102 with
+    # this member). The model's own answer: the engine does not force `answers` to pass from it. A flat boolean, as
+    # every shard member is; a reply without the key (a stale localized prompt) reads false.
+    draft_declines: bool = Field(
+        False, description="true if the draft says it will not or cannot do what was asked, in whole or in part."
+    )
     answers_verdict: SlotVerdictAnswer = Field(..., description="'fail' if the action answers something other than what was asked.")
     answers_quote: str = _quote_field("answers")
     answers_reason: str = _reason_field("answers")

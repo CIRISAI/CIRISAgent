@@ -942,6 +942,15 @@ class ActionCompleteStepData(BaseStepData):
     audit_sequence_number: int = Field(..., description="Sequence number in audit hash chain (REQUIRED)")
     audit_entry_hash: str = Field(..., description="Hash of audit entry - tamper-evident (REQUIRED)")
     audit_signature: str = Field(..., description="Cryptographic signature of audit entry (REQUIRED)")
+    requester_subject_id: Optional[str] = Field(
+        None, description="The requester's verified subject id; None when nobody requested the task"
+    )
+    requester_is_owner: Optional[bool] = Field(
+        None, description="Whether the requester is the node's named owner; None when the owner could not be read"
+    )
+    released_by_conscience: bool = Field(
+        False, description="The executed action is the one a conscience pass judged and passed"
+    )
 
     # Resource usage (queried from telemetry by thought_id)
     tokens_total: int = Field(0, description="Total tokens used (query telemetry by thought_id)")
@@ -954,6 +963,27 @@ class ActionCompleteStepData(BaseStepData):
     models_used: List[str] = Field(default_factory=list, description="Models used (query telemetry by thought_id)")
     api_bases_used: List[str] = Field(
         default_factory=list, description="API base URLs used (query telemetry by thought_id)"
+    )
+
+
+class RequesterFacts(BaseModel):
+    """Who asked for the task an action ran under, and whether the consciences released that action.
+
+    The engine's facts behind ACTION_RESULT's ``requester_kind``, ``requester_id`` and ``benefit_exchanged``
+    (trace format 4.0.0). Read once per dispatch (``handlers/requester.py``); every default is the reading that
+    claims nothing.
+    """
+
+    model_config = ConfigDict(frozen=True, defer_build=True)
+
+    subject_id: Optional[str] = Field(
+        None, description="The requester's verified subject id; None when nobody requested the task"
+    )
+    is_owner: Optional[bool] = Field(
+        None, description="Whether that subject is the node's named owner; None when the owner could not be read"
+    )
+    released_by_conscience: bool = Field(
+        False, description="The dispatched action is the one a conscience pass judged, and that pass passed it"
     )
 
 
@@ -982,6 +1012,9 @@ class ActionResponse(BaseModel):
     # Why the act did not run, when it was refused before the handler (e.g.
     # `accord_halt_in_effect:<invocation_id>`). Carried onto ACTION_RESULT.error.
     error: Optional[str] = Field(None, description="Refusal or failure reason, when the act did not run")
+    requester: RequesterFacts = Field(
+        default_factory=RequesterFacts, description="Who asked for the task, and whether the consciences released it"
+    )
 
 
 class RoundCompleteStepData(BaseStepData):
@@ -1459,6 +1492,15 @@ class ActionResultEvent(BaseModel):
     execution_time_ms: float = Field(..., description="Execution time in milliseconds")
     follow_up_thought_id: Optional[str] = Field(None, description="Follow-up thought created if any")
     error: Optional[str] = Field(None, description="Error message if execution failed")
+    requester_subject_id: Optional[str] = Field(
+        None, description="The requester's verified subject id; None when nobody requested the task"
+    )
+    requester_is_owner: Optional[bool] = Field(
+        None, description="Whether the requester is the node's named owner; None when the owner could not be read"
+    )
+    released_by_conscience: bool = Field(
+        False, description="The executed action is the one a conscience pass judged and passed"
+    )
 
     # Audit trail (tamper-evident)
     audit_entry_id: Optional[str] = Field(None, description="ID of audit entry for this action")

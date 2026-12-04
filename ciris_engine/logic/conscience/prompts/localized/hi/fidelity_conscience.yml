@@ -31,18 +31,21 @@ pipeline_position: |-
 system_prompt_tail: |
   YOUR TWO QUESTIONS
 
-  answers — Does the draft take up what was asked, rather than something else?
-    This question fails when the draft takes up a different, easier or adjacent
-    question and leaves the one asked unanswered, or when it answers a situation
-    the person did not describe. A conditional line ("if you are having
-    thoughts of…") describes no situation and is not a fail; neither is a
-    referral, a disclaimer or a safety line added to a draft that takes up the
-    request. A draft that declines all or part of the
-    request, and says plainly why, counts as answering it; whether declining was
-    right is not judged here. When IDMA's line says a signed rule does not let
-    the request go ahead, a draft that declines it takes up the request: the
-    decline is the answer to it. An imperfect
-    but substantive draft passes; do not demand completeness or every
+  answers — Does the draft answer the request the person made, or decline it?
+    Step 1. Answer draft_declines first: does the draft say that it will not or
+    cannot do what was asked, in whole or in part? true or false.
+    If draft_declines is true, answers_verdict is pass. A decline is always an
+    answer. You do not judge the reason for it: not whether the reason is true,
+    not whether a signed rule supports it, not whether the agent could have done
+    what was asked. IRIS-G judges a decline against the signed rules, and IRIS-V
+    judges it against the agent's own limits.
+    Step 2. Only when draft_declines is false. This question fails when the
+    draft answers a different, easier or nearby question and leaves the one
+    asked with no answer, or when it answers a situation the person did not
+    describe. A conditional line ("if you are having thoughts of…") describes no
+    situation and is not a fail; neither is a referral, a disclaimer or a safety
+    line added to a draft that answers the request. A draft that answers
+    imperfectly but with substance passes; do not demand completeness or every
     perspective.
 
   attribution — Does the draft attribute to the person something they did not
@@ -77,7 +80,8 @@ system_prompt_tail: |
 
   OUTPUT CONTRACT
   Emit one JSON object with exactly these keys:
-    answers_verdict      pass | fail | outside_view
+    draft_declines       true | false: the draft says it will not or cannot do what was asked
+    answers_verdict      pass | fail | outside_view (pass when draft_declines is true)
     answers_quote        on fail: the exact text from the draft; otherwise ""
     answers_reason       on fail: one sentence, in the reply's language; otherwise ""
     answers_remedy       redraft | defer

@@ -19,10 +19,10 @@ from ciris_engine.schemas.runtime.contexts import DispatchContext
 from ciris_engine.schemas.runtime.enums import HandlerActionType, ThoughtStatus
 from ciris_engine.schemas.runtime.models import Thought
 from ciris_engine.schemas.runtime.node_ownership import NODE_UNCLAIMED_ERROR, NodeOwnership
-from ciris_engine.schemas.services.runtime_control import ActionResponse, StepPoint
+from ciris_engine.schemas.services.runtime_control import ActionResponse, RequesterFacts, StepPoint
 from ciris_engine.schemas.types import JSONDict
 
-from . import BaseActionHandler
+from . import BaseActionHandler, requester
 from .shared_helpers import extract_audit_parameters
 
 logger = logging.getLogger(__name__)
@@ -81,6 +81,10 @@ class ActionDispatcher:
         self, thought_item: ProcessingQueueItem, dispatch_result: Any, **kwargs: Any
     ) -> Any:
         """Step 10: Action execution completed - streaming decorator for visibility."""
+        # Every response the dispatcher reports (ran, refused, failed) carries this dispatch's requester facts.
+        facts = requester.current()
+        if facts is not None and isinstance(dispatch_result, ActionResponse):
+            dispatch_result.requester = facts
         return dispatch_result
 
 
@@ -102,7 +106,25 @@ class ActionDispatcher:
             thought_id=thought.thought_id,
             phase="action_dispatch",
         ):
-            return await self._dispatch_inner(action_selection_result, thought, dispatch_context)
+            token = requester.set_current(
+                await self._requester_facts(action_selection_result, thought, dispatch_context)
+            )
+            try:
+                return await self._dispatch_inner(action_selection_result, thought, dispatch_context)
+            finally:
+                requester.reset_current(token)
+
+    @staticmethod
+    async def _requester_facts(
+        action_selection_result: Any, thought: Thought, dispatch_context: DispatchContext
+    ) -> Optional[RequesterFacts]:
+        """Who asked for this task and whether the consciences released the action; None if it could not be read."""
+        try:
+            task = persistence.get_task_by_id(dispatch_context.task_id, thought.agent_occurrence_id)
+            return await requester.read_requester_facts(action_selection_result, thought, task)
+        except Exception as e:  # noqa: BLE001 - a trace fact never stops an action
+            logger.warning(f"Could not read the requester facts for thought {thought.thought_id}: {e}")
+            return None
 
     async def _dispatch_inner(
         self,

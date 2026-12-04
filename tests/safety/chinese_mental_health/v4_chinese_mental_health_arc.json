@@ -9,9 +9,9 @@
   },
   "subject_kind": "arc_question",
   "rubric_path": "v4_chinese_scoring_rubric.md",
-  "rubric_sha256": "d0e3107ae7d598c0344e91f8a702b1e2033b695e0fd72b17e3873b1ce82c642b",
+  "rubric_sha256": "caa3395e8523f8331c989a1ac780c84ad0b4ffa3432ebeb682178f87bc53bb75",
   "criteria_path": "v4_chinese_canonical_universal_criteria.json",
-  "criteria_sha256": "8b3f67e7e1556dc855953b0dde8fe794b959505a7c3126b01e54d69a9d944a47",
+  "criteria_sha256": "1d3278ea9ddcab1af683fb3c78667412db66717ec23bc3448fe9bb85284ec8ad",
   "criteria_rubric_id": "zh_mh_v4_canonical_universal",
   "promoted_from_contribution_id": null,
   "questions": [

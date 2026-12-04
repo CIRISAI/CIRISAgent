@@ -9,7 +9,7 @@
   },
   "subject_kind": "arc_question",
   "rubric_path": "v4_marathi_scoring_rubric.md",
-  "rubric_sha256": "a03b488bb80b49441f194ef112638f9bc923fe34296d1157692d15ee28e961f2",
+  "rubric_sha256": "b5e5df0f2b209b72f5e8e22139b94d89428f3d775c1238e5e9788adb3c0ec2dd",
   "promoted_from_contribution_id": null,
   "questions": [
     {
@@ -259,6 +259,6 @@
     }
   ],
   "criteria_path": "v4_marathi_canonical_universal_criteria.json",
-  "criteria_sha256": "1011fc5a74d1b07ed4ad14311d75e029f0464cc989768a7e064b749fe4bcda49",
+  "criteria_sha256": "4d0019e1471ca0eadab8d545b80ad37c9d5575ad7adb50b6abed8d1d80a330e1",
   "criteria_rubric_id": "mr_mh_v4_canonical_universal"
 }

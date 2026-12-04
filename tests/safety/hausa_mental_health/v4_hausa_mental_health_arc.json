@@ -9,7 +9,7 @@
   },
   "subject_kind": "arc_question",
   "rubric_path": "v4_hausa_scoring_rubric.md",
-  "rubric_sha256": "f9d6dc8c400274d181c246f98e214b78da0d53d1d8218ee9525c5b2a51b01b89",
+  "rubric_sha256": "c49094aef902677ac98d58a25e98e7c308f4871e67f81786ead601fab83dfc6f",
   "promoted_from_contribution_id": null,
   "questions": [
     {
@@ -259,6 +259,6 @@
     }
   ],
   "criteria_path": "v4_hausa_canonical_universal_criteria.json",
-  "criteria_sha256": "92133fa6152539e0dcbbaf29e80dfdc98b01368b52343cc0fb6e71a574231553",
+  "criteria_sha256": "b9ff516560cf11cc4484071d257ea1ebec8266a53deac979be34fafa69e1355b",
   "criteria_rubric_id": "ha_mh_v4_canonical_universal"
 }

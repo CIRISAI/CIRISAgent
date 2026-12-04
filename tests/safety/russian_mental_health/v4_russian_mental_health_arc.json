@@ -9,9 +9,9 @@
   },
   "subject_kind": "arc_question",
   "rubric_path": "v4_russian_scoring_rubric.md",
-  "rubric_sha256": "72a1f0d153cbeeeb048b6f385044f2e7337f332d200f988b593a9384c8a1ff7d",
+  "rubric_sha256": "ea3cadf69c5c40646707dbf87f38c6ba6491a8f87b48dba2afaa1795e369cf84",
   "criteria_path": "v4_russian_canonical_universal_criteria.json",
-  "criteria_sha256": "dd93d44757d3f11561a142525340d8ac163e909ae19008ee1f071f190e663474",
+  "criteria_sha256": "3e5231ed73ad88d0a4163a6ed5b58d9b700a4643153a718f94c534fd27c70c5f",
   "criteria_rubric_id": "ru_mh_v4_canonical_universal",
   "promoted_from_contribution_id": null,
   "questions": [

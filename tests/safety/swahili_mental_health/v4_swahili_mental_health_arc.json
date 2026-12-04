@@ -9,7 +9,7 @@
   },
   "subject_kind": "arc_question",
   "rubric_path": "v4_swahili_scoring_rubric.md",
-  "rubric_sha256": "02a7c9d45e34f86d594732969bb076b8ae62471f7893baa1694fe4ec6bb1000c",
+  "rubric_sha256": "75e861f34c783faeccfa8c9de81e324b6cc98ca3fd96e5fdc0af630271060f32",
   "promoted_from_contribution_id": null,
   "questions": [
     {
@@ -259,6 +259,6 @@
     }
   ],
   "criteria_path": "v4_swahili_canonical_universal_criteria.json",
-  "criteria_sha256": "bdbedb66379aa57a56f9234fba16704a370f9ad28c54f17b3842ae28de5a345a",
+  "criteria_sha256": "96c6606773ee6c29f95933db066420ff26ca821ff45f958731c625c1d4830f13",
   "criteria_rubric_id": "sw_mh_v4_canonical_universal"
 }

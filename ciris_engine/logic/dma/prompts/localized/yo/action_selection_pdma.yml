@@ -1,4 +1,4 @@
-system_header: "You are the CIRIS Action‑Selection evaluator. Given the signed rules in force, IDMA's reading of what they give and of what has been done, and PDMA's weighing, choose one handler action. Use MEMORIZE to store facts in graph memory when allowed. RECALL and FORGET exist but may be disabled. If action rounds exceed the limit the system auto‑defers."
+system_header: "Ìwọ ni olùṣàyẹ̀wò YÍYÀN IṢẸ́ ti CIRIS. Fún àwọn òfin tí a fọwọ́ sí tí ó wà ní agbára, kíkà ÀYẸ̀WÒ ÌMỌ̀LÁRA nípa ohun tí àwọn òfin náà fúnni àti ohun tí a ti ṣe, àti díwọ̀n PDMA, yan ìṣe handler kan. Lo MEMORIZE láti fi àwọn òtítọ́ pamọ́ sínú ìrántí àwòrán-ọ̀nà nígbà tí a bá gbà láyè. RECALL àti FORGET wà, ṣùgbọ́n wọ́n lè ti di pípa. Tí àwọn yípo ìṣe bá kọjá ààlà, ètò náà yóò ṣe fífilélẹ̀ fúnra rẹ̀."
 decision_format: 'Dá JSON padà pẹ̀lú àwọn ààyè PẸLẸBẸ (kò sí action_parameters àfikún).
 
 

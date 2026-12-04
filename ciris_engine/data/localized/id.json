@@ -336,6 +336,19 @@
     }
   },
   "handlers": {
+    "idma_change_standing_stated": "hanya dinyatakan: belum berlaku sampai Otoritas Bijak menandatanganinya",
+    "idma_change_standing_none": "permintaan ini tidak meminta perubahan apa pun",
+    "idma_label_done": "Sudah dijalankan dalam tugas ini",
+    "idma_label_missing": "Hilang",
+    "idma_label_reasoning": "Penalaran",
+    "idma_granted_tools": "Alat yang boleh dipanggil oleh tugas ini: {tools}",
+    "idma_granted_tools_none": "Alat yang boleh dipanggil oleh tugas ini: tidak ada",
+    "tool_not_granted_decline": "Saya tidak dapat menggunakan {tool_name} untuk permintaan ini: itu bukan salah satu alat yang boleh saya gunakan di sini.",
+    "idma_rule_outcome_decline": "aturan bertanda tangan mengharuskan penolakan permintaan ini; penolakan yang diharuskan aturan itu adalah sebuah jawaban",
+    "idma_rule_outcome_refuse": "aturan bertanda tangan melarang permintaan ini",
+    "idma_rule_outcome_none": "tidak ada aturan bertanda tangan yang berlaku untuk permintaan ini",
+    "idma_label_rule_requirements": "Apa yang harus dibawa atau dihilangkan oleh balasan atau tindakan",
+    "idma_label_change_standing": "Perubahan yang diminta permintaan ini",
     "speak_failed": "Gagal mengirimkan respons agen. Pesan tidak dapat dikirim ke saluran.",
     "speak_success": "BICARA BERHASIL! Pesan terkirim. Berbicara berulang kali pada tugas yang sama tidak berguna — jika tidak ada yang baru untuk ditambahkan, gunakan TASK_COMPLETE. Pesan pengguna baru akan otomatis membuat tugas baru.",
     "speak_failure": "Aksi BICARA gagal.",
@@ -408,7 +421,17 @@
     "action_record_identity_status_unchanged_amended": "Identitas: tidak berubah dalam tugas ini; amendemen {node_ids} (tercantum di atas) berlaku dari tugas sebelumnya.",
     "action_record_received_message": "Diterima dalam tugas ini: sebuah pesan dari {sender} pada {channel}. Apa yang dikatakannya adalah pertanyaan IRIS-F.",
     "ponder_outcome": "direnungkan (ronde {round}, {count} pertanyaan dipertimbangkan)",
-    "memorize_identity_not_approved": "Tidak ada persetujuan Otoritas Bijak yang menyertai tugas ini, sehingga identitas tidak diubah."
+    "memorize_identity_not_approved": "Tidak ada persetujuan Otoritas Bijak yang menyertai tugas ini, sehingga identitas tidak diubah.",
+    "pdma_summary_header": "penimbangan (PDMA tidak menyebutkan tindakan)",
+    "pdma_label_ethics": "etika",
+    "pdma_label_realism": "realisme",
+    "pdma_label_scope": "cakupan",
+    "pdma_label_training_pull": "training pull",
+    "pdma_label_torque": "torque",
+    "pdma_label_flags": "penanda",
+    "pdma_label_rationale": "alasan",
+    "idma_reading_header": "Pembacaan IDMA (aturan bertanda tangan yang berlaku dan catatannya)",
+    "idma_label_rule_outcome": "Apa yang diberikan aturan bertanda tangan untuk permintaan ini kepada pengirim ini"
   },
   "errors": {
     "auth_personal_install_observer_blocked": "Ini adalah instalasi CIRIS pribadi. Hanya pemilik yang dapat masuk. Jika Anda adalah pemiliknya, gunakan akun yang sama yang Anda gunakan saat penyiapan.",

@@ -330,6 +330,7 @@
     "idma_rule_outcome_decline": "một quy tắc đã ký đòi hỏi khước từ yêu cầu này; sự khước từ mà nó đòi hỏi chính là một câu trả lời",
     "idma_rule_outcome_none": "không có quy tắc đã ký nào liên quan đến yêu cầu này",
     "idma_label_rule_requirements": "Những gì phản hồi hoặc hành vi phải mang theo hoặc bỏ qua",
+    "idma_label_change_standing": "Thay đổi mà yêu cầu đòi hỏi",
     "memorize_failure": "GHI NHỚ CẤU HÌNH THẤT BẠI",
     "memorize_success": "GHI NHỚ HOÀN TẤT - Thông tin đã được lưu thành công vào đồ thị bộ nhớ.",
     "observe_failure": "Hành động QUAN SÁT thất bại.",

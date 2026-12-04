@@ -73,7 +73,8 @@ def test_the_members_ship_at_generic_and_the_file_requires_them() -> None:
     assert EVENT_SCHEMAS["ASPDMA_RESULT"]["evaluation_time_ms"].min_level is TraceLevel.GENERIC
     definitions = json.loads(SCHEMA_FILE.read_text())["definitions"]
     action = definitions["ActionResultData"]
-    assert set(action["required"]) == {"run_kind", "requester_kind", "benefit_exchanged", "policy_version", *FACTS}
+    # policy_version is null when no call had a manifest and the seal strips nulls, so it cannot be required.
+    assert set(action["required"]) == {"run_kind", "requester_kind", "benefit_exchanged", *FACTS}
     assert action["properties"]["policy_version"]["type"] == ["integer", "null"]
     assert all(action["properties"][name]["type"] == "boolean" for name in FACTS)
     # The manifest itself stays at detailed, whole.

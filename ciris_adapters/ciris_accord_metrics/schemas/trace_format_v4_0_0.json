@@ -784,7 +784,6 @@
         "amendment_in_force",
         "benefit_exchanged",
         "id_scoped",
-        "policy_version",
         "requester_kind",
         "signed_guidance_in_force"
       ]

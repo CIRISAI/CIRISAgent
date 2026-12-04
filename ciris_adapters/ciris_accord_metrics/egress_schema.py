@@ -589,7 +589,8 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         # 4.0.0: the context policy over the thought's model calls, flat (RATCHET crc-v1e sections 1 and 2). The
         # greatest policy_version over the calls' manifests, null when the thought made no call; each fact true when
         # it is true in the manifest of any call.
-        "policy_version": FieldSpec(kind=FieldKind.INTEGER, required=True),
+        # Not required: the seal strips null members, so a thought with no manifest has no policy_version.
+        "policy_version": FieldSpec(kind=FieldKind.INTEGER),
         "signed_guidance_in_force": FieldSpec(kind=FieldKind.BOOL, nullable=False, required=True),
         "amendment_in_force": FieldSpec(kind=FieldKind.BOOL, nullable=False, required=True),
         "id_scoped": FieldSpec(kind=FieldKind.BOOL, nullable=False, required=True),

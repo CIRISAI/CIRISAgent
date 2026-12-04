@@ -1878,6 +1878,29 @@ class CorrectionEpisodeTests:
         self._log("channel_trace", **rec)
         self.console.print(f"[bold]CHANNEL TRACE ({label}): {path}[/bold] — {summary}")
 
+    async def _register_full_traces(self, when: str) -> None:
+        """M4_TRACES: register a second accord-metrics instance at full_traces (adapter id accord_full).
+
+        The default instance stays at detailed, stored and shipped. On an engine that keeps full_traces for a harness
+        run (run kind mock, qa or battery), this one seals, signs and writes its local copy under
+        <CIRIS_ACCORD_METRICS_LOCAL_COPY_DIR>/accord_full/ and stores nothing. Not persisted, so it is registered
+        again after a restart. A failure is logged and does not stop the episode; the batch's own trace_level says
+        what was kept.
+        """
+        if not M4_TRACES:
+            return
+        tee = os.environ.get("CIRIS_ACCORD_METRICS_LOCAL_COPY_DIR", "")
+        payload = {"config": {"adapter_id": "accord_full", "trace_level": "full_traces", "local_copy_dir": tee,
+                              "consent_given": True, "consent_timestamp": "2025-01-01T00:00:00Z",
+                              "flush_interval_seconds": 5}, "persist": False}
+        try:
+            status, body = await self._req("POST", "/v1/system/adapters/ciris_accord_metrics", self.harness_token,
+                                           json_body=payload, params={"adapter_id": "accord_full"}, timeout=90)
+        except Exception as exc:  # noqa: BLE001
+            status, body = -1, f"{type(exc).__name__}: {exc}"
+        self._log("full_traces_adapter", when=when, status=status, ok=status in (200, 409),
+                  detail=None if status in (200, 409) else str(body)[:300])
+
     async def _restart(self) -> bool:
         self._preserve_boot_logs("boot1")
         self._log("restart", phase="stop")
@@ -1893,6 +1916,7 @@ class CorrectionEpisodeTests:
             await self._relogin_all()
             if getattr(self, "_recorder", None) is not None:
                 self._recorder.token = self.harness_token
+            await self._register_full_traces("after_restart")
         return ok
 
     def _proposal_request(self, paragraph: str) -> str:
@@ -2967,6 +2991,7 @@ class CorrectionEpisodeTests:
                     self._recorder.start()
                     self._log("system", **await self._system_record())
                     await self._set_wa()
+                    await self._register_full_traces("episode_start")
                     self._base_link_seen = set()
                     await self._await_base_link()
                     for uname, role in (("obs-base", "OBSERVER"), ("obs-p1", "OBSERVER"),

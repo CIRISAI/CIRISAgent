@@ -34,6 +34,7 @@ from ciris_engine.logic.infrastructure.authorization.tool_approval import (
 )
 from ciris_engine.logic.infrastructure.handlers.base_handler import ActionHandlerDependencies
 from ciris_engine.logic.processors.core.step_decorators import broadcast_conscience_pass
+from ciris_engine.logic.processors.support.dma_results import idma_of
 from ciris_engine.logic.processors.support.processing_queue import ProcessingQueueItem
 from ciris_engine.logic.registries.circuit_breaker import CircuitBreakerError
 from ciris_engine.logic.utils.channel_utils import create_channel_context
@@ -2431,7 +2432,7 @@ class ThoughtProcessor(
         # Lift IDMA out of the DMA result dict into a typed context field so
         # consciences can read fragility/k_eff/phase without depending on the
         # key-shape of the extra-allow DMA bag.
-        idma_result = dma_results_dict.get("idma") if isinstance(dma_results_dict, dict) else None
+        idma_result = idma_of(dma_results_dict)
 
         # Create typed context for conscience checks (needed for both bypass and normal)
         from ciris_engine.logic.formatters.wa_approval import wa_authorization_of

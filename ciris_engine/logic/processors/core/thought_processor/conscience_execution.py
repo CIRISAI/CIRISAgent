@@ -29,6 +29,7 @@ from ciris_engine.logic.conscience.veto_contract import (
 )
 from ciris_engine.logic.formatters.wa_approval import wa_authorization_of
 from ciris_engine.logic.processors.core.step_decorators import step_point, streaming_step
+from ciris_engine.logic.processors.support.dma_results import idma_of
 from ciris_engine.logic.processors.support.processing_queue import ProcessingQueueItem
 from ciris_engine.logic.registries.circuit_breaker import CircuitBreakerError
 from ciris_engine.logic.utils.deferral_text import clip_deferral_text
@@ -159,7 +160,7 @@ class ConscienceExecutionPhase:
         # Lift IDMA out of the DMA result dict into a typed context field so
         # consciences can read fragility/k_eff/phase directly on the context
         # rather than spelunking through system_snapshot-as-dma-bag.
-        idma_result = dma_results.get("idma") if isinstance(dma_results, dict) else None
+        idma_result = idma_of(dma_results)
 
         from ciris_engine.logic.formatters.verified_sender import verified_sender_of
 

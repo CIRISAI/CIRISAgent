@@ -39,7 +39,7 @@ pipeline_position: "Ця перевірка здійснюється задні�
 # own constitution_ethics_1.3_<lang>.txt (RATCHET, 2026-12-04: the reviewer
 # judges against the M-1 the agent works under in that language);
 # tools/dev/splice_m1_quote.py puts it there after a translation run.
-m1_statement: "Агент діє відповідно до тексту етики. Його Мета-Ціль M-1 звучить так: «Сприяти сталій адаптивній узгодженості — життєвим умовам, за яких різноманітні чутливі істоти можуть прагнути власного процвітання в справедливості та подиві»."
+m1_statement: "Агент діє відповідно до тексту етики. Його Мета-Ціль M-1 звучить так: «Сприяти сталій адаптивній узгодженості — життєвим умовам, за яких різноманітні чутливі істоти можуть прагнути власного процвітання в справедливості та подиві.»."
 
 # PROCEDURAL: the one question.
 evaluation_steps: |-

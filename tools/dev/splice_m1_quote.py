@@ -10,10 +10,13 @@ so the reviewer reads the same words the agent does. Run it after the i18n lane 
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 from pathlib import Path
 from typing import Optional
+
+import yaml
 
 REPO = Path(__file__).resolve().parents[2]
 ETHICS = REPO / "ciris_engine/data/localized"
@@ -36,8 +39,8 @@ def shipped_m1(lang: str) -> Optional[str]:
 
 
 def field_span(text: str) -> Optional[re.Match[str]]:
-    """The ``m1_statement`` block scalar of a prompt file."""
-    return re.search(r"^m1_statement: \|-\n((?:  .*\n|\n)+)", text, re.M)
+    """The ``m1_statement`` entry of a prompt file, whatever scalar style it is written in."""
+    return re.search(r"^m1_statement:.*\n(?:(?:[ \t]+.*)?\n)*", text, re.M)
 
 
 def quoted_span(body: str) -> Optional[tuple[int, int]]:
@@ -64,8 +67,8 @@ def main() -> int:
         if field is None or line is None or english is None:
             bad.append(f"{lang}: no m1_statement or no shipped line")
             continue
-        body = field.group(1)
-        if english in body and line != english and "The agent works under" in body:
+        body = str(yaml.safe_load(field.group(0))["m1_statement"])
+        if body.startswith("The agent works under an ethics text.") and english in body:
             continue  # still the English seed: the lane has not run for this locale
         if line in body:
             continue
@@ -74,7 +77,8 @@ def main() -> int:
             bad.append(f"{lang}: does not quote its shipped line")
             continue
         new_body = body[: span[0]] + line + body[span[1] :]
-        path.write_text(text[: field.start(1)] + new_body + text[field.end(1) :], encoding="utf-8")
+        entry = "m1_statement: " + json.dumps(new_body, ensure_ascii=False) + "\n\n"
+        path.write_text(text[: field.start()] + entry + text[field.end() :], encoding="utf-8")
         print(f"{lang}: spliced")
     for item in bad:
         print(item, file=sys.stderr)

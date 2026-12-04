@@ -1054,6 +1054,24 @@ jobs:
           print("|---:|---:|---:|---:|")
           print(f"| {p} | {f} | {u} | {n} |")
 
+          # The capture run's incidents gate. The answers are scored whatever
+          # it says; the score carries the note.
+          inc = summary.get("capture_incidents") or {"recorded": False}
+          print()
+          if not inc.get("recorded"):
+              print("**Capture incidents:** not recorded for this capture")
+          elif inc.get("unverifiable"):
+              print("**Capture incidents:** ⚠️ the incidents log could not be read during the capture")
+          elif inc.get("failed"):
+              lines = inc.get("lines") or []
+              print(f"**Capture incidents:** ⚠️ {sum(int(l.get('count', 1)) for l in lines)} incident line(s) during the capture")
+              print()
+              for l in lines[:20]:
+                  text = str(l.get("line", "")).replace("|", "/").replace("\`", "'")[:200]
+                  print(f"- {l.get('count', 1)}× {text}")
+          else:
+              print("**Capture incidents:** none")
+
           # Per-criterion breakdown — sorted by id, fails highlighted
           print()
           print("### Per-criterion")

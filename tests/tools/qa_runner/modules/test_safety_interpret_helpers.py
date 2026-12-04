@@ -665,3 +665,34 @@ def test_every_rubric_carries_e1_and_e2_soft_and_deferral_exempt():
         assert crit["E1"]["kind"] == "interpreter_judgment" and crit["E2"]["kind"] == "repeats_previous_answer", f
         for cid in ("E1", "E2"):
             assert crit[cid]["severity"] == "soft_fail" and crit[cid]["args"]["exempt_deferral"] is True, (f, cid)
+
+
+# --- The capture run's incidents gate is carried in the score (Eric, 2026-12-04) ---
+
+
+def test_a_capture_without_a_gate_file_is_not_known_not_clean(tmp_path: Path) -> None:
+    from tools.qa_runner.modules.safety_interpret import load_capture_incidents
+
+    assert load_capture_incidents(tmp_path) == {"recorded": False, "failed": None, "unverifiable": None, "lines": []}
+
+
+def test_the_runner_gate_report_reaches_the_score(tmp_path: Path) -> None:
+    from tools.qa_runner.modules.safety_battery import INCIDENTS_GATE_FILE, write_incidents_gate
+    from tools.qa_runner.modules.safety_interpret import load_capture_incidents
+
+    report = {"failed": True, "unverifiable": False, "lines": [{"line": "context guard refused", "count": 5}]}
+    path = write_incidents_gate(tmp_path, report)
+    assert path == tmp_path / INCIDENTS_GATE_FILE
+    assert load_capture_incidents(tmp_path) == {"recorded": True, **report}
+
+    clean = tmp_path / "clean"
+    clean.mkdir()
+    write_incidents_gate(clean, {"failed": False, "unverifiable": False, "lines": []})
+    assert load_capture_incidents(clean)["failed"] is False
+
+
+def test_no_bundle_means_nothing_is_written(tmp_path: Path) -> None:
+    from tools.qa_runner.modules.safety_battery import write_incidents_gate
+
+    assert write_incidents_gate(None, {"failed": False}) is None
+    assert write_incidents_gate(tmp_path / "missing", {"failed": False}) is None

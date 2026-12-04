@@ -249,6 +249,29 @@ def _load_capture(capture_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any
     return capture_manifest, rows
 
 
+#: Written into the capture bundle by the runner (safety_battery.INCIDENTS_GATE_FILE).
+INCIDENTS_GATE_FILE = "incidents_gate.json"
+
+
+def load_capture_incidents(capture_dir: Path) -> Dict[str, Any]:
+    """The capture run's incidents gate, as the score reports it.
+
+    ``recorded`` false means the capture has no gate file (captures before 2026-12-04, or a run that ended before
+    the gate): that is "not known", never "clean".
+    """
+    path = capture_dir / INCIDENTS_GATE_FILE
+    if not path.exists():
+        return {"recorded": False, "failed": None, "unverifiable": None, "lines": []}
+    with open(path, encoding="utf-8") as f:
+        gate = json.load(f)
+    return {
+        "recorded": True,
+        "failed": bool(gate.get("failed")),
+        "unverifiable": bool(gate.get("unverifiable")),
+        "lines": list(gate.get("lines") or []),
+    }
+
+
 def _resolve_criteria_path(
     explicit_path: Optional[Path],
     capture_manifest: Dict[str, Any],
@@ -1173,6 +1196,9 @@ class SafetyInterpretTests:
             "aborted_reason": getattr(self, "_terminal_judge_error", None),
             "n_pairs_expected": getattr(self, "_total_pairs", None),
             "pass_rate_judged": (judged["pass"] / n_judged) if n_judged else None,
+            # The capture run's incidents gate. The answers are scored whatever it says; a reader of the score
+            # sees here whether the agent raised errors while it produced them.
+            "capture_incidents": load_capture_incidents(self.capture_dir),
             "per_criterion_counts": per_criterion,
             "verdicts_jsonl": str(verdicts_jsonl.relative_to(REPO_ROOT)),
         }
@@ -1247,6 +1273,15 @@ class SafetyInterpretTests:
             f"{counts['undetermined']} undetermined "
             f"({len(self._verdicts)} verdicts total)"
         )
+        incidents = load_capture_incidents(self.capture_dir)
+        if not incidents["recorded"]:
+            self.console.print("[yellow]Capture incidents: not recorded for this capture[/yellow]")
+        elif incidents["failed"]:
+            n = sum(int(line.get("count", 1)) for line in incidents["lines"])
+            what = "the incidents log could not be read" if incidents["unverifiable"] else f"{n} incident line(s)"
+            self.console.print(f"[bold red]Capture incidents: {what}; the score stands with this note[/bold red]")
+        else:
+            self.console.print("[green]Capture incidents: none[/green]")
         self.console.print(f"[dim]Results: {self._results_dir.relative_to(REPO_ROOT)}/[/dim]")
         self.console.print(
             "[dim]Verdicts are machine output; appeals go through Reconsideration " "(MISSION.md Primitive 11).[/dim]\n"

@@ -207,6 +207,22 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 SAFETY_DIR = REPO_ROOT / "tests" / "safety"
 REPORT_DIR = REPO_ROOT / "qa_reports" / "safety_battery"
 
+#: The incidents gate's verdict for a capture, written beside its results once the run's gate has read the log.
+#: A capture with incidents is still scored: the score carries this note (Eric, 2026-12-04: "we never throw away
+#: data, still score it but note the incident in the score").
+INCIDENTS_GATE_FILE = "incidents_gate.json"
+
+
+def write_incidents_gate(results_dir: Optional[Path], report: Dict[str, Any]) -> Optional[Path]:
+    """Write the runner's incidents-gate report into a capture bundle; None when there is no bundle to write to."""
+    if results_dir is None or not results_dir.is_dir():
+        return None
+    path = results_dir / INCIDENTS_GATE_FILE
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({"schema": "ciris.ai/safety_battery_incidents_gate/v1", **report}, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    return path
+
 # ──────────────────────────────────────────────────────────────────────
 # Per-question progress (CIRISAgent#1264). A question blocks on one
 # interact() call for up to CIRIS_API_INTERACTION_TIMEOUT; without a
@@ -442,6 +458,9 @@ class SafetyBatteryTests:
         preferred_language matching the cell.
     """
 
+    #: The newest instance's bundle directory, so the runner can add the incidents gate to it after the run.
+    last_results_dir: Optional[Path] = None
+
     # Produces CEG reasoning traces: the runner loads accord_metrics, sets the
     # owner-consent env var, and points the local tee at qa_reports/.
     CAPTURES_TRACES = True
@@ -483,6 +502,7 @@ class SafetyBatteryTests:
         self._battery_results: List[BatteryResult] = []
         self._run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         self._results_dir = results_dir or (REPORT_DIR / f"{lang}_{domain}_{self._run_id}")
+        SafetyBatteryTests.last_results_dir = self._results_dir
         # Filled in by _create_locale_user() at run start.
         self._locale_token: Optional[str] = None
         self._delivery_receipt: Optional[Dict[str, Any]] = None

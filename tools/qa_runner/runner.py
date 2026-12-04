@@ -704,6 +704,7 @@ class QARunner:
 
         # Check if any incidents occurred during testing
         has_incidents = self._has_incidents_occurred()
+        self._note_incidents_in_battery_bundle()
 
         # Generate reports
         self._generate_reports()
@@ -1107,6 +1108,21 @@ class QARunner:
         self._incident_reason_counts[key] = self._incident_reason_counts.get(key, 0) + 1
         if self._incident_reason_counts[key] == 1:
             self._incident_reasons.append(key)
+
+    def _note_incidents_in_battery_bundle(self) -> None:
+        """Put the gate's verdict beside a safety-battery capture, so its score can carry it.
+
+        A capture with incidents is still scored (Eric, 2026-12-04: "we never throw away data, still score it but
+        note the incident in the score"); the interpret summary reads this file.
+        """
+        try:
+            from .modules.safety_battery import SafetyBatteryTests, write_incidents_gate
+
+            path = write_incidents_gate(SafetyBatteryTests.last_results_dir, self.incident_gate_report())
+            if path is not None:
+                self.console.print(f"[dim]incidents gate recorded in the capture bundle: {path}[/dim]")
+        except Exception as e:
+            self.console.print(f"[bold red]could not record the incidents gate in the capture bundle: {e!r}[/bold red]")
 
     def incident_gate_report(self) -> Dict[str, Any]:
         """The incidents gate's verdict and the lines behind it (for the JSON report and the CI summary)."""

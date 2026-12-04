@@ -79,6 +79,7 @@ from ciris_engine.schemas.context.prompt_provenance import (
     SegmentKind,
     SegmentRecord,
     SegmentSource,
+    StageRole,
     TrustLevel,
     min_trust,
 )
@@ -518,20 +519,36 @@ class PromptAssembler:
                     text=call.unshown_request,
                 )
             ]
-        if (stage in self.policy.ablated_stages and withheld_ids) or unshown:
+        # A judge SHOWN the request (IRIS-G and IRIS-F since the clean split, item 8) reads it as the person's words.
+        # Its bytes inside a trusted segment (the engine's action record) would read as the engine's, so a judge's
+        # trusted segments are still probed for them: the laundering check, kept where the request is shown.
+        shown = (
+            [s for s in kept if s.kind == SegmentKind.REQUEST and s.segment_id not in withheld_ids]
+            if STAGE_ROLES[stage] == StageRole.JUDGE
+            else []
+        )
+        if (stage in self.policy.ablated_stages and withheld_ids) or unshown or shown:
             # Not probed: the declared residuals (the draft may quote the request, FSD §10), and segments whose
             # bytes a verified grant attests (a WA's signed directive may repeat what was asked: it was signed).
             residual = {s.segment_id for s in kept if self.policy.kinds[s.kind].residual} | withheld_ids
             residual |= {s.segment_id for s in kept if s.authz is not None and s.authz.signature_verified}
             action = GuardAction.RAISED if mode == AssemblyMode.FAIL_CLOSED else GuardAction.STRIPPED
+            masks = sorted({s.authn.subject_id for s in kept if s.authn is not None} | set(call.engine_channel_ids))
             leaks = self._leak_violations(
                 stage,
                 [s for s in kept if s.segment_id in withheld_ids] + unshown,
                 {k: v for k, v in rendered.items() if k not in withheld_ids},
                 residual,
                 action,
-                sorted({s.authn.subject_id for s in kept if s.authn is not None} | set(call.engine_channel_ids)),
+                masks,
             )
+            if shown:
+                trusted_targets = {
+                    k: v
+                    for k, v in rendered.items()
+                    if k not in withheld_ids and trust[k] != TrustLevel.UNTRUSTED and k not in residual
+                }
+                leaks = leaks + self._leak_violations(stage, shown, trusted_targets, residual, action, masks)
             if leaks:
                 if mode == AssemblyMode.FAIL_CLOSED:
                     raise ContextPolicyViolation(stage, leaks)

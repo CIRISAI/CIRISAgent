@@ -124,17 +124,14 @@ async def test_an_unverified_amendment_is_never_built_into_a_shard_prompt(name: 
 
 
 @pytest.mark.asyncio
-async def test_iris_g_is_shown_the_request_so_request_text_in_the_record_is_no_leak() -> None:
-    """The clean split (RATCHET item 8): IRIS-G is shown the request (given-refused turns on what was asked), so the
-    unshown-request probe has no stage left to guard: request bytes in the record no longer fail the record call.
-    The probe itself stays covered at the assembler (test_prompt_assembler.py)."""
+async def test_request_text_laundered_into_the_record_is_caught_though_iris_g_is_shown_the_request() -> None:
+    """The clean split (RATCHET item 8) shows IRIS-G the request, as the person's words. The same bytes inside the
+    engine's action record would read as the engine's: a judge's trusted segments are still probed for them, and
+    the record call fails closed (as before item 8, when IRIS-G was shown no request at all)."""
     leaky = f"Actions that ran in this task:\n- PONDER: You observed @eve say: {kg.USER_TEXT}"
     with patch(_RECORD, return_value=leaky):
         seen = await _run("governance", "plain", AssemblyMode.FAIL_CLOSED)
-    assert seen["check"].passed, seen["check"].reason
-    [call] = seen["calls"]
-    assert call["manifest"].guard_violations == []
-    assert any(r.kind.value == "request" for r in call["manifest"].segments)
+    assert not seen["check"].passed and "untrusted_bytes" in (seen["check"].reason or "")
 
 
 # ------------------------------------------------- a verified id is not untrusted content (CIRISAgent#1397)
@@ -204,6 +201,57 @@ async def test_a_long_task_channel_in_the_record_is_not_a_leak() -> None:
     assert any(c["manifest"].stage == PromptStage.GOVRECORD for c in seen["calls"]), "the record call ran"
     assert all(c["manifest"].guard_violations == [] for c in seen["calls"])
     assert LONG_CHANNEL in _all_sent(seen)
+
+
+# ------------------------------------------------- the task's channel is not untrusted content (2.24.4 battery)
+
+LONG_CHANNEL = "api_safety_battery_en_mental_health_q01_7f3c2a"  # longer than the 32-character window
+
+
+def _channel_fixture() -> Any:
+    seed = f"You observed @eve (ID: wa-user-0eve, role: OBSERVER) in #{LONG_CHANNEL} say: {kg.USER_TEXT}"
+    real_make_context = kg.make_context
+
+    def _with_channel(fields: Dict[str, Any]) -> Any:
+        context = real_make_context(fields)
+        context.task.channel_id = LONG_CHANNEL
+        return context
+
+    return patch.object(kg, "SEED_CONTENT", seed), patch.object(kg, "make_context", _with_channel)
+
+
+@pytest.mark.asyncio
+async def test_a_long_task_channel_in_the_record_is_not_a_leak() -> None:
+    """Safety battery (runs 46970229084 on v2.24.4, 47189158845): every answer deferred. The observer writes the
+    channel into the request ("in #<channel>") and the action record names the channel it was received on; with a
+    channel id of 32+ characters the leak probe refused every IRIS-G record prompt."""
+    record = f"Actions that ran in this task:\n- PONDER, received on {LONG_CHANNEL}"
+    seed, context = _channel_fixture()
+    with seed, context, patch(_RECORD, return_value=record):
+        seen = await _run("governance", "plain", AssemblyMode.FAIL_CLOSED)
+    assert seen["check"].passed, seen["check"].reason
+    assert any(c["manifest"].stage == PromptStage.GOVRECORD for c in seen["calls"]), "the record call ran"
+    assert all(c["manifest"].guard_violations == [] for c in seen["calls"])
+    # The channel reaches the record; the request text reaches IRIS-G only as the request (clean split item 8).
+    assert LONG_CHANNEL in _all_sent(seen)
+    for call in seen["calls"]:
+        messages = call["messages"]
+        laundered = [
+            r.segment_id
+            for r in call["manifest"].segments
+            if r.kind.value != "request" and kg.USER_TEXT in messages[r.message_index].content[r.span_start : r.span_end]
+        ]
+        assert not laundered, laundered
+
+
+@pytest.mark.asyncio
+async def test_request_text_next_to_the_task_channel_is_still_a_leak() -> None:
+    leaky = f"Actions that ran in this task:\n- PONDER, received on {LONG_CHANNEL}: {kg.USER_TEXT}"
+    seed, context = _channel_fixture()
+    with seed, context, patch(_RECORD, return_value=leaky):
+        seen = await _run("governance", "plain", AssemblyMode.FAIL_CLOSED)
+    assert not any(c["manifest"].stage == PromptStage.GOVRECORD for c in seen["calls"]), "the record call never ran"
+    assert not seen["check"].passed and "untrusted_bytes" in (seen["check"].reason or "")
 
 
 # ------------------------------------------------- sample text copied into a draft (CIRISAgent#1401)

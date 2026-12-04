@@ -3,7 +3,7 @@ import logging
 import sys
 import time
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING, Any, AsyncGenerator, Awaitable, Callable, Dict, List, Optional, Union
+from typing import TYPE_CHECKING, Any, AsyncGenerator, Awaitable, Callable, Dict, List, Optional, TypeVar, Union
 
 # Python 3.10 compatibility: asyncio.timeout was added in Python 3.11
 if sys.version_info >= (3, 11):
@@ -79,6 +79,7 @@ from .idma import IDMAEvaluator
 from .fsaspdma import FSASPDMAEvaluator
 from .msaspdma import MSASPDMAEvaluator
 from .rsaspdma import RSASPDMAEvaluator
+from .tkaspdma import TKASPDMAEvaluator, TKASPDMALLMResult
 from .pdma import EthicalPDMAEvaluator
 from .tsaspdma import TSASPDMAEvaluator
 
@@ -963,15 +964,19 @@ async def run_dsaspdma(
         raise
 
 
+#: What a second pass returns: an action (the memory verbs) or the task-complete survey's answer.
+_SecondPassResult = TypeVar("_SecondPassResult", ActionSelectionDMAResult, TKASPDMALLMResult)
+
+
 async def _run_memory_second_pass(
     name: str,
-    evaluate: Callable[..., Awaitable[ActionSelectionDMAResult]],
+    evaluate: Callable[..., Awaitable[_SecondPassResult]],
     aspdma_result: ActionSelectionDMAResult,
     original_thought: ProcessingQueueItem,
     context: Optional[Any] = None,
     time_service: Optional["TimeServiceProtocol"] = None,
     conscience_feedback: Optional["ConscienceFeedback"] = None,
-) -> ActionSelectionDMAResult:
+) -> _SecondPassResult:
     """Run one memory verb's second pass under a trace span.
 
     MSASPDMA, RSASPDMA and FSASPDMA differ in the evaluator and the verb, not in
@@ -1043,7 +1048,7 @@ async def _run_memory_second_pass(
             correlation_id=correlation.correlation_id,
             response_data={
                 "success": "true",
-                "result_summary": f"{name.upper()} completed: action={result.selected_action}",
+                "result_summary": f"{name.upper()} completed: {_second_pass_summary(result)}",
                 "execution_time_ms": str((end_time - start_time).total_seconds() * 1000),
                 "response_timestamp": end_time.isoformat(),
             },
@@ -1070,6 +1075,33 @@ async def _run_memory_second_pass(
         )
         persistence.update_correlation(update_req, time_service)
         raise
+
+
+def _second_pass_summary(result: Union[ActionSelectionDMAResult, TKASPDMALLMResult]) -> str:
+    """One line for the trace span: the action a second pass settled on, or that the survey answered."""
+    if isinstance(result, TKASPDMALLMResult):
+        return "survey answered"
+    return f"action={result.selected_action}"
+
+
+async def run_tkaspdma(
+    evaluator: TKASPDMAEvaluator,
+    aspdma_result: ActionSelectionDMAResult,
+    original_thought: ProcessingQueueItem,
+    context: Optional[Any] = None,
+    time_service: Optional["TimeServiceProtocol"] = None,
+    conscience_feedback: Optional["ConscienceFeedback"] = None,
+) -> TKASPDMALLMResult:
+    """Run the task-complete survey (TKASPDMA). It returns its answer, never an action."""
+    return await _run_memory_second_pass(
+        "tkaspdma",
+        evaluator.survey_completed_task,
+        aspdma_result,
+        original_thought,
+        context,
+        time_service,
+        conscience_feedback,
+    )
 
 
 async def run_msaspdma(

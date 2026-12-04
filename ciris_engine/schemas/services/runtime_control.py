@@ -1392,6 +1392,18 @@ class VerbSecondPassResultEvent(BaseModel):
         description="Verb-specific second-pass data. Shape depends on `verb`. See class docstring.",
     )
 
+    # The task-complete survey's answer (verb "task_complete", TKASPDMA). None on every other verb's event; the
+    # survey emits no event at all when it did not answer.
+    m1_confidence: Optional[float] = Field(
+        None,
+        ge=0.0,
+        le=1.0,
+        description=(
+            "Task-complete survey: confidence, 0 to 1, that what was done in the task served Meta-Goal M-1 for "
+            "the person who asked"
+        ),
+    )
+
     # The pipeline's own refusal of an identity-scope MEMORIZE that no verified
     # Wise Authority approval covers (#1320). Set by code before the second
     # pass runs, never by a model; None on every event the gate did not decide.

@@ -8,6 +8,7 @@ from ciris_engine.logic.dma.dsaspdma import DSASPDMALLMResult
 from ciris_engine.logic.dma.fsaspdma import FSASPDMALLMResult
 from ciris_engine.logic.dma.msaspdma import MSASPDMALLMResult
 from ciris_engine.logic.dma.rsaspdma import RSASPDMALLMResult
+from ciris_engine.logic.dma.tkaspdma import TKASPDMALLMResult
 from ciris_engine.logic.dma.tsaspdma import TSASPDMALLMResult
 from ciris_engine.logic.utils.channel_utils import create_channel_context
 from ciris_engine.schemas.actions import (
@@ -2355,6 +2356,13 @@ def rsaspdma_llm_result(
         limit=int(handed_over.get("limit") or 10),
         reasoning="[MOCK LLM] RSASPDMA: reading what was asked for",
     )
+
+
+def tkaspdma_llm_result(
+    context: Optional[List[Any]] = None, messages: Optional[List[Dict[str, Any]]] = None
+) -> TKASPDMALLMResult:
+    """Mock TKASPDMALLMResult: a fixed, valid answer to the task-complete review."""
+    return TKASPDMALLMResult(m1_confidence=0.5, reasoning="[MOCK LLM] TKASPDMA: fixed mock answer")
 
 
 def fsaspdma_llm_result(

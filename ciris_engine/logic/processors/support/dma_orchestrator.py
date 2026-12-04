@@ -10,6 +10,7 @@ from ciris_engine.logic.dma.dsaspdma import DSASPDMAEvaluator
 from ciris_engine.logic.dma.fsaspdma import FSASPDMAEvaluator
 from ciris_engine.logic.dma.msaspdma import MSASPDMAEvaluator
 from ciris_engine.logic.dma.rsaspdma import RSASPDMAEvaluator
+from ciris_engine.logic.dma.tkaspdma import TKASPDMAEvaluator
 from ciris_engine.logic.dma.dma_executor import (
     run_action_selection_pdma,
     run_dma_with_retries,
@@ -68,6 +69,7 @@ class DMAOrchestrator:
         msaspdma_evaluator: Optional[MSASPDMAEvaluator] = None,
         rsaspdma_evaluator: Optional[RSASPDMAEvaluator] = None,
         fsaspdma_evaluator: Optional[FSASPDMAEvaluator] = None,
+        tkaspdma_evaluator: Optional[TKASPDMAEvaluator] = None,
     ) -> None:
         self.ethical_pdma_evaluator = ethical_pdma_evaluator
         self.csdma_evaluator = csdma_evaluator
@@ -79,6 +81,7 @@ class DMAOrchestrator:
         self.msaspdma_evaluator = msaspdma_evaluator
         self.rsaspdma_evaluator = rsaspdma_evaluator
         self.fsaspdma_evaluator = fsaspdma_evaluator
+        self.tkaspdma_evaluator = tkaspdma_evaluator
         self.time_service = time_service
         self.app_config = app_config
         self.llm_service = llm_service

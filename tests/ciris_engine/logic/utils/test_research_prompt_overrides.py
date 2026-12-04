@@ -917,7 +917,9 @@ class TestDriftGuard:
         # 267 -> 264 (2026-12-04): the three guidance sample parts left (universal 25, language 13 and 23: they
         # were the battery's own scenarios), conscience.retry_veto_intro left (the drafter's retry line is an
         # engine variant line now), conscience.tool_not_granted_veto joined.
-        assert sum(len(v) for v in skeleton["overrides"].values()) == 264
+        # 264 -> 269 (2026-12-04): the task-complete review, five dma_prompt keys (tkaspdma.system_guidance_header,
+        # pipeline_position, m1_statement, evaluation_steps, response_format).
+        assert sum(len(v) for v in skeleton["overrides"].values()) == 269
 
     def test_skeleton_markers_are_visible_if_left_unedited(self):
         """An unedited entry must show up in the prompt, not pass for content."""

@@ -1129,6 +1129,55 @@ class ThoughtProcessor(
             conscience_feedback=conscience_feedback,
         )
 
+    async def _maybe_run_tkaspdma(
+        self,
+        thought_item: ProcessingQueueItem,
+        action_result: ActionSelectionDMAResult,
+        thought_context: Optional[Any] = None,
+        conscience_feedback: Optional[ConscienceFeedback] = None,
+    ) -> ActionSelectionDMAResult:
+        """Run the task-complete survey (TKASPDMA) when ASPDMA selected TASK_COMPLETE.
+
+        The survey never changes the action: this returns ``action_result`` itself on every path. Its answer goes to
+        the trace only (VERB_SECOND_PASS_RESULT, verb ``task_complete``, flat ``m1_confidence``). When the call
+        fails, times out or does not parse, the task completes as it would have and no event is emitted, so the
+        member is absent. No retry (RATCHET crc-v1e section 7: a failure rate is a finding).
+        """
+        if action_result.selected_action != HandlerActionType.TASK_COMPLETE:
+            return action_result
+        evaluator = getattr(self.dma_orchestrator, "tkaspdma_evaluator", None)
+        if not evaluator:
+            logger.debug("TKASPDMA-SKIP: no TKASPDMA evaluator configured")
+            return action_result
+        from ciris_engine.logic.dma.dma_executor import run_tkaspdma
+
+        try:
+            survey = await _within_thought_deadline(
+                thought_item,
+                run_tkaspdma(
+                    evaluator=evaluator,
+                    aspdma_result=action_result,
+                    original_thought=thought_item,
+                    context=thought_context,
+                    time_service=self._time_service,
+                ),
+            )
+            await self._emit_verb_second_pass_result_event(
+                thought_item=thought_item,
+                verb=HandlerActionType.TASK_COMPLETE.value,
+                original_action=HandlerActionType.TASK_COMPLETE.value,
+                original_reasoning=action_result.rationale or "",
+                # The action is the drafter's, unchanged: final_action equals original_action.
+                second_pass_result=action_result,
+                verb_specific_data={},
+                m1_confidence=survey.m1_confidence,
+                final_reasoning=survey.reasoning,
+                prompt_carrier=survey,
+            )
+        except Exception as e:  # noqa: BLE001 - the survey is never a reason for a task not to complete
+            logger.warning("TKASPDMA: no answer for thought %s: %s", thought_item.thought_id, e)
+        return action_result
+
     async def _run_addressing_second_pass(
         self,
         thought_item: ProcessingQueueItem,
@@ -1593,8 +1642,15 @@ class ThoughtProcessor(
         second_pass_result: ActionSelectionDMAResult,
         verb_specific_data: Dict[str, Any],
         refused_without_wa_approval: Optional[bool] = None,
+        m1_confidence: Optional[float] = None,
+        final_reasoning: Optional[str] = None,
+        prompt_carrier: Optional[Any] = None,
     ) -> None:
         """Emit VERB_SECOND_PASS_RESULT — the generic verb-second-pass event.
+
+        The task-complete survey returns an answer, not an action: it passes the drafter's unchanged action as
+        ``second_pass_result`` and its own ``m1_confidence``, ``final_reasoning`` and ``prompt_carrier`` (the model
+        result that carries the prompts it was sent).
 
         Replaces per-verb event types (TSASPDMA_RESULT, future DSASPDMA_RESULT,
         ...) with one event keyed by `verb`. See FSD/TRACE_EVENT_LOG_PERSISTENCE.md
@@ -1619,7 +1675,7 @@ class ThoughtProcessor(
 
             # The second pass's own call, carried by its result -- never read
             # from the evaluator, which concurrent thoughts share.
-            second_pass_sent = sent_prompts_of(second_pass_result)
+            second_pass_sent = sent_prompts_of(prompt_carrier if prompt_carrier is not None else second_pass_result)
             timestamp = datetime.now(timezone.utc).isoformat()
             event = create_reasoning_event(
                 event_type=ReasoningEvent.VERB_SECOND_PASS_RESULT,
@@ -1630,7 +1686,10 @@ class ThoughtProcessor(
                 original_action=original_action,
                 original_reasoning=original_reasoning,
                 final_action=second_pass_result.selected_action.value,
-                final_reasoning=second_pass_result.rationale or "",
+                final_reasoning=(
+                    final_reasoning if final_reasoning is not None else second_pass_result.rationale or ""
+                ),
+                m1_confidence=m1_confidence,
                 final_action_sha256=action_sha256(
                     second_pass_result.selected_action, getattr(second_pass_result, "action_parameters", None)
                 ),
@@ -2773,5 +2832,6 @@ class ThoughtProcessor(
         HandlerActionType.DEFER: _maybe_run_dsaspdma,
         HandlerActionType.MEMORIZE: _maybe_run_msaspdma,
         HandlerActionType.RECALL: _maybe_run_rsaspdma,
+        HandlerActionType.TASK_COMPLETE: _maybe_run_tkaspdma,
         HandlerActionType.FORGET: _maybe_run_fsaspdma,
     }

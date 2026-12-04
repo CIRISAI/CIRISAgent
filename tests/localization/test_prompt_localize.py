@@ -112,7 +112,8 @@ def test_the_pipeline_position_is_translatable_and_the_pre_split_tail_is_not() -
     locale headers to be split (each still holds the whole pre-split translation)."""
     en = PL.english_bundle()
     with_position = sorted(t for t, fields in en.items() if "pipeline_position" in fields)
-    # The 8 localized DMA stages (the drafter, the five second passes, the two ablated evaluators) and IRIS-F, the
+    # The 9 localized DMA stages (the drafter, the five second passes, the task-complete review, the two ablated
+    # evaluators) and IRIS-F, the
     # one localized conscience prompt. PDMA, IDMA, IRIS-V and IRIS-G carry the field too, but each is one file for
     # every locale (UNIVERSAL_DMA_PROMPTS, UNIVERSAL_CONSCIENCE_PROMPTS) and is not the lane's to translate.
     assert with_position == [
@@ -124,6 +125,7 @@ def test_the_pipeline_position_is_translatable_and_the_pre_split_tail_is_not() -
         "fsaspdma",
         "msaspdma",
         "rsaspdma",
+        "tkaspdma",
         "tsaspdma",
     ]
     for universal in sorted(PL.POLYGLOT_TEMPLATES):

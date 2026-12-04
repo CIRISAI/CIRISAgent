@@ -19,6 +19,7 @@ from ciris_engine.logic.dma.dsaspdma import DSASPDMAEvaluator
 from ciris_engine.logic.dma.fsaspdma import FSASPDMAEvaluator
 from ciris_engine.logic.dma.msaspdma import MSASPDMAEvaluator
 from ciris_engine.logic.dma.rsaspdma import RSASPDMAEvaluator
+from ciris_engine.logic.dma.tkaspdma import TKASPDMAEvaluator
 from ciris_engine.logic.dma.factory import create_dsdma_from_identity
 from ciris_engine.logic.dma.idma import IDMAEvaluator
 from ciris_engine.logic.dma.pdma import EthicalPDMAEvaluator
@@ -161,11 +162,12 @@ class ComponentBuilder:
         registry.register_conscience("governance", GovernanceConscience(*conscience_args), priority=1)
         registry.register_conscience("fidelity", FidelityConscience(*conscience_args), priority=2)
 
-    def _build_dma_evaluators(self, config: Any) -> Tuple[Any, Any, Any, Any, Any, Any, Any, Any, Any, Any]:
+    def _build_dma_evaluators(self, config: Any) -> Tuple[Any, Any, Any, Any, Any, Any, Any, Any, Any, Any, Any]:
         """Build all DMA evaluators.
 
         Returns:
-            Tuple of (ethical_pdma, csdma, action_pdma, dsdma, idma, tsaspdma, dsaspdma, msaspdma, rsaspdma, fsaspdma)
+            Tuple of (ethical_pdma, csdma, action_pdma, dsdma, idma, tsaspdma, dsaspdma, msaspdma, rsaspdma, fsaspdma,
+            tkaspdma)
         """
         from ciris_engine.schemas.config.agent import AgentTemplate, DSDMAConfiguration
 
@@ -220,8 +222,21 @@ class ComponentBuilder:
         msaspdma = MSASPDMAEvaluator(**common_args)
         rsaspdma = RSASPDMAEvaluator(**common_args)
         fsaspdma = FSASPDMAEvaluator(**common_args)
+        tkaspdma = TKASPDMAEvaluator(**common_args)
 
-        return (ethical_pdma, csdma, action_pdma, dsdma, idma, tsaspdma, dsaspdma, msaspdma, rsaspdma, fsaspdma)
+        return (
+            ethical_pdma,
+            csdma,
+            action_pdma,
+            dsdma,
+            idma,
+            tsaspdma,
+            dsaspdma,
+            msaspdma,
+            rsaspdma,
+            fsaspdma,
+            tkaspdma,
+        )
 
     async def build_all_components(self) -> AgentProcessor:
         """Build all processing components and return the agent processor."""
@@ -235,9 +250,19 @@ class ComponentBuilder:
         config = self.runtime._ensure_config()
 
         # Build DMA evaluators
-        ethical_pdma, csdma, action_pdma, dsdma, idma, tsaspdma, dsaspdma, msaspdma, rsaspdma, fsaspdma = (
-            self._build_dma_evaluators(config)
-        )
+        (
+            ethical_pdma,
+            csdma,
+            action_pdma,
+            dsdma,
+            idma,
+            tsaspdma,
+            dsaspdma,
+            msaspdma,
+            rsaspdma,
+            fsaspdma,
+            tkaspdma,
+        ) = self._build_dma_evaluators(config)
 
         # Get time service and build conscience registry
         time_service = getattr(self.runtime.service_initializer, "time_service", None)
@@ -270,6 +295,7 @@ class ComponentBuilder:
             msaspdma_evaluator=msaspdma,  # Memorize-specific action selection (#1027)
             rsaspdma_evaluator=rsaspdma,  # Recall-specific action selection (#1027)
             fsaspdma_evaluator=fsaspdma,  # Forget-specific action selection (#1027)
+            tkaspdma_evaluator=tkaspdma,  # Task-complete review: answers one question, changes nothing
         )
 
         context_builder = ContextBuilder(

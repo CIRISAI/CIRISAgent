@@ -161,6 +161,17 @@ def _entry(thought: Thought, lang: str, factual: bool = False) -> Optional[str]:
     return _with_outcome(line, action.outcome)
 
 
+def factual_entries(thoughts: List[Thought], lang: str) -> str:
+    """The factual entries alone, one line per action that ran: verb, tool, status, scope.
+
+    For a reader of the record after the fact (the task-complete review, TKASPDMA): no header, and none of the
+    lines written for the stage that acts next ("No reply has been sent ... yet", "The next action is most
+    likely ..."). The same entries the factual record lists, capped the same way.
+    """
+    entries = [line for line in (_entry(t, lang, factual=True) for t in thoughts) if line]
+    return "\n".join(entries[-MAX_RECORDED_ACTIONS:])
+
+
 def _with_outcome(line: str, outcome: Optional[str]) -> str:
     """Every action's result, as its handler reported it (Eric, 2026-11-13).
 
@@ -325,6 +336,7 @@ def last_action_for_task(task_id: Optional[str], occurrence_id: str) -> Optional
 __all__ = [
     "MAX_RECORDED_ACTIONS",
     "action_record_for_task",
+    "factual_entries",
     "format_action_record",
     "identity_written",
     "last_action_for_task",

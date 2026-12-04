@@ -42,7 +42,6 @@ NO_SECOND_PASS_NEEDED = {
     HandlerActionType.PONDER: "reconsidering is itself the second look",
     HandlerActionType.OBSERVE: "read-only; a malformed observe returns nothing rather than writing wrongly",
     HandlerActionType.REJECT: "terminal refusal, no parameters to get wrong",
-    HandlerActionType.TASK_COMPLETE: "terminal, no parameters to get wrong",
 }
 
 
@@ -72,6 +71,8 @@ def test_a_verb_is_not_in_both_lists() -> None:
         HandlerActionType.MEMORIZE,
         HandlerActionType.RECALL,
         HandlerActionType.FORGET,
+        # TKASPDMA: a review of the finished task. It fills in nothing and never changes the action.
+        HandlerActionType.TASK_COMPLETE,
     ],
 )
 def test_the_evaluated_verbs_are_registered(verb: HandlerActionType) -> None:

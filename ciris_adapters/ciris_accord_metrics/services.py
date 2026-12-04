@@ -2284,6 +2284,10 @@ class AccordMetricsService:
                 # The #1320 gate's refusal: a code-set boolean, GENERIC.
                 "refused_without_wa_approval": event.get("refused_without_wa_approval"),
             }
+            # The task-complete survey's answer: GENERIC, flat, and absent (never null) when there is none.
+            m1_confidence = event.get("m1_confidence")
+            if isinstance(m1_confidence, (int, float)) and not isinstance(m1_confidence, bool):
+                data["m1_confidence"] = float(m1_confidence)
             # DETAILED: Add reasoning text
             if is_detailed:
                 data["final_action_sha256"] = event.get("final_action_sha256")

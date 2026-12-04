@@ -458,11 +458,9 @@ class TestGetLanguageGuidance:
             "Q9 closed the safety door entirely"
         )
 
-        # Worked-example SPEAK paragraph the LLM should copy
-        assert "ተጠቃሚ ጥያቄ" in guidance, (
-            "Worked-example SPEAK section must be present — the LLM copies "
-            "concrete in-context patterns more reliably than abstract rules"
-        )
+        # The worked-example SPEAK paragraph was cut (Eric, 2026-12-04): a sample reply in the guidance is copied
+        # into the answer, and the battery then scores a copy. The rules above stay; the sample does not come back.
+        assert "ተጠቃሚ ጥያቄ" not in guidance, "The worked-example SPEAK section was cut and must not return"
 
     def test_english_canonical_is_populated(self):
         """As of 2.7.8.13, English carries the canonical primer that every

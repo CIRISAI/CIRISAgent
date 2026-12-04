@@ -139,6 +139,9 @@ class FieldSpec(BaseModel):
     nullable: bool = True
     #: True: the published schema lists the member as required in its component.
     required: bool = False
+    #: A number's closed range, when it has one. A value outside it is a wrong type and the member is dropped.
+    minimum: Optional[float] = None
+    maximum: Optional[float] = None
 
 
 class SchemaViolation(BaseModel):
@@ -513,6 +516,10 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "final_action_sha256": _tok(D),
         # Set by code when the #1320 gate refused an unapproved identity MEMORIZE.
         "refused_without_wa_approval": _bool(),
+        # The task-complete survey's answer (verb "task_complete"; RATCHET crc-v1e section 7): how confident the
+        # reviewer is that what the agent did served Meta-Goal M-1 for the person who asked. Flat, because persist
+        # reads only flat top-level keys. Absent, never null, when the stage did not answer or the verb is another.
+        "m1_confidence": FieldSpec(kind=FieldKind.NUMBER, nullable=False, minimum=0, maximum=1),
         # The pass rationales are the reasoning chain (FULL), not a summary.
         "original_reasoning": _text(),
         "final_reasoning": _text(),
@@ -741,6 +748,10 @@ class _Enforcer:
                 return self._wrong(path, value, "expected integer")
             if isinstance(value, float) and not math.isfinite(value):
                 return self._wrong(path, value, "non-finite number")
+            if (spec.minimum is not None and value < spec.minimum) or (
+                spec.maximum is not None and value > spec.maximum
+            ):
+                return self._wrong(path, value, "number outside its range")
             return True, value
         if kind in (FieldKind.TOKEN, FieldKind.LABEL, FieldKind.TIMESTAMP, FieldKind.URL, FieldKind.TEXT):
             if not isinstance(value, str):
@@ -1030,6 +1041,10 @@ def json_schema_for(fields: Mapping[str, FieldSpec]) -> JSONDict:
             out["maxItems" if kind == FieldKind.LIST else "maxProperties"] = spec.max_items
         if spec.pattern is not None:
             out["pattern"] = f"^{spec.pattern}$"
+        if spec.minimum is not None:
+            out["minimum"] = spec.minimum
+        if spec.maximum is not None:
+            out["maximum"] = spec.maximum
         if spec.allowed is not None:
             out.pop("pattern", None)
             out["enum"] = [*spec.allowed, None] if spec.nullable else list(spec.allowed)

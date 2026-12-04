@@ -3419,6 +3419,12 @@
           ],
           "x-ciris-min-level": "generic"
         },
+        "m1_confidence": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "x-ciris-min-level": "generic"
+        },
         "original_reasoning": {
           "type": [
             "string",

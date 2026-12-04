@@ -64,6 +64,7 @@ CAPTURES: Dict[PromptStage, Callable[[], Awaitable[Any]]] = {
     PromptStage.RSASPDMA: lambda: mg.capture("rs_plain"),
     PromptStage.FSASPDMA: lambda: mg.capture("fs_plain"),
     PromptStage.DSASPDMA: lambda: mg.capture("ds_plain"),
+    PromptStage.TKASPDMA: lambda: mg.capture("tk_plain"),
     PromptStage.VOICE: lambda: _shard("voice"),
     # A rule call needs a rule in force.
     PromptStage.GOVRULE: lambda: _shard("governance", "governed"),
@@ -83,6 +84,7 @@ TEMPLATES: Dict[PromptStage, Tuple[str, str]] = {
     PromptStage.RSASPDMA: ("dma", "rsaspdma"),
     PromptStage.FSASPDMA: ("dma", "fsaspdma"),
     PromptStage.DSASPDMA: ("dma", "dsaspdma"),
+    PromptStage.TKASPDMA: ("dma", "tkaspdma"),
     PromptStage.VOICE: ("shard", "voice_conscience"),
     PromptStage.GOVRULE: ("shard", "governance_rule_conscience"),
     PromptStage.GOVRECORD: ("shard", "governance_record_conscience"),

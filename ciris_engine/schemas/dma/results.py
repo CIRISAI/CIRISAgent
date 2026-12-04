@@ -286,6 +286,7 @@ class ASPDMALLMResult(PromptCarrier):
         DEFER     -> DSASPDMA  (rights taxonomy, reason, reactivation time)
         MEMORIZE  -> MSASPDMA  (graph addressing; ``memorize_scope`` stays, below)
         RECALL    -> RSASPDMA  (graph addressing)
+        TASK_COMPLETE -> TKASPDMA (a review of the finished task; it changes nothing)
         FORGET    -> FSASPDMA  (graph addressing)
 
     Eleven optional fields left this schema with them. A model that picked SPEAK

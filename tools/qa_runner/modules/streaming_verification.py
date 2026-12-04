@@ -998,6 +998,7 @@ class StreamingVerificationModule:
                                         "second_pass_prompt",
                                         "second_pass_system_prompt",
                                         "final_action_sha256",  # 3.2.0 E2: the second pass's action digest
+                                        "m1_confidence",  # 4.0.0: the task-complete review's answer (TKASPDMA)
                                         # VerbSecondPassResultEvent's TOOL fields, emitted when set
                                         "tool_description",
                                         "gotchas_acknowledged",
@@ -1015,6 +1016,7 @@ class StreamingVerificationModule:
                                         "selection_confidence",
                                         "alternatives_considered",
                                         "selected_action_sha256",  # 3.2.0 E2: the drafted action's digest
+                                        "evaluation_time_ms",  # 4.0.0: the drafter's own model call
                                     },
                                     "conscience_result": {
                                         "conscience_passed",

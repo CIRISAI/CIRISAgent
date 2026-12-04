@@ -150,7 +150,9 @@ EXPECTED_KEY_COUNTS: Dict[str, int] = {
     # 56 -> 75 (#1366 item 12): `<template>.pipeline_position` at all ten DMA
     # templates and `<template>.system_guidance_header_tail` at the nine whose
     # header the paragraph was split out of.
-    "dma_prompt": 75,
+    # 75 -> 80 (2026-12-04): TKASPDMA, the task-complete review: system_guidance_header, pipeline_position,
+    # m1_statement, evaluation_steps, response_format.
+    "dma_prompt": 80,
     # 143 -> 155 (#1366): the verified-WA governance block (4) and the
     # verified-sender block (8).
     # 155 -> 166 (#1366 items 7-9, 14): the typed-veto retry wording (9) and

@@ -118,6 +118,7 @@ class PromptStage(str, Enum):
     FSASPDMA = "fsaspdma"
     MSASPDMA = "msaspdma"
     RSASPDMA = "rsaspdma"
+    TKASPDMA = "tkaspdma"
     CSDMA = "csdma"
     DSDMA = "dsdma"
     PDMA = "pdma"

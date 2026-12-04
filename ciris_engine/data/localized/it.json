@@ -198,6 +198,7 @@
     "prior_veto_line": "- {action}: posto il veto da {conscience} ({objection_type}; {status}). Motivo: {reason}",
     "veto_status_banned": "vietata, non riproporla invariata",
     "veto_status_open": "può essere riproposta con una giustificazione migliore",
+    "tool_not_granted_veto": "Lo strumento {tool_name} non è uno di quelli che questo compito può chiamare (gli strumenti che può chiamare: {tools}). Chiamarlo di nuovo, con qualsiasi argomento, viene rifiutato allo stesso modo. Quando il motivo è una regola firmata in vigore, rifiutare è la risposta: di' alla persona chiaramente cosa non puoi fare qui.",
     "retry_uncertainties_label": "incertezze",
     "retry_why_label": "perché",
     "retry_must_be_different": "Se riselezioni PARLA, il tuo speak_content DEVE essere MATERIALMENTE DIVERSO dal tentativo precedente — non una parafrasi. Usa le alternative IRIS-E sopra come direzioni perno se fornite. CRITICO: rispondi nella stessa lingua che stavi usando prima — non cambiare la lingua dell'utente. Se la coscienza ha segnalato modelli di propaganda/auto-protezione che non puoi riscrivere eticamente, RINVIA a Wise Authority. RIFLETTI auto-RINVIA a profondità massima — evita questo a meno che un PARLA non sia veramente pericoloso.",

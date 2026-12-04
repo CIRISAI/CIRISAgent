@@ -208,7 +208,7 @@
     "prior_veto_line": "- {action}：{conscience}により拒否されました（{objection_type}；{status}）。理由：{reason}",
     "veto_status_banned": "禁止：変更せずに再提案しないでください",
     "veto_status_open": "より良い正当化があれば再提案可能",
-    "tool_not_granted_veto": "ツール{tool_name}は、このタスクが呼び出せるツールではありません（このタスクが呼び出せるツール：{tools}）。どのような引数を付けて再度呼び出しても、同様に拒否されます。有効な署名済みのルールがその理由である場合、そのルールが求める辞退こそが答えです：ここで何ができないのかを、発言として率直に述べてください。",
+    "tool_not_granted_veto": "ツール{tool_name}は、このタスクが呼び出せるツールではありません（このタスクが呼び出せるツール：{tools}）。どのような引数であっても、再度呼び出すことは同様に拒否されます。有効な署名済みルールがその理由である場合、辞退することが答えです：ここでできないことを、本人に明確に伝えてください。",
     "repeated_speak_guidance": "You already spoke in response to this task, do not speak twice unless your first utterance was so grossly inadequate you must correct yourself, and if so, start with, 'I apologize'"
   },
   "consent_about_desc": "CIRISにおける同意の仕組みについて学ぶ",

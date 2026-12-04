@@ -4378,6 +4378,7 @@
     "prior_veto_line": "- {action}: {conscience} ਦੁਆਰਾ ਵੀਟੋ ਕੀਤਾ ਗਿਆ ({objection_type}; {status})। ਕਾਰਨ: {reason}",
     "veto_status_banned": "ਮਨਾਹੀ ਹੈ, ਇਸਨੂੰ ਬਿਨਾਂ ਬਦਲੇ ਦੁਬਾਰਾ ਪ੍ਰਸਤਾਵਿਤ ਨਾ ਕਰੋ",
     "veto_status_open": "ਬਿਹਤਰ ਜਵਾਜ਼ ਨਾਲ ਦੁਬਾਰਾ ਪ੍ਰਸਤਾਵਿਤ ਕੀਤੀ ਜਾ ਸਕਦੀ ਹੈ",
+    "tool_not_granted_veto": "ਸੰਦ {tool_name} ਉਹਨਾਂ ਵਿੱਚੋਂ ਨਹੀਂ ਜਿਨ੍ਹਾਂ ਨੂੰ ਇਹ ਕਾਰਜ ਬੁਲਾ ਸਕਦਾ ਹੈ (ਜਿਹੜੇ ਸੰਦ ਇਹ ਬੁਲਾ ਸਕਦਾ ਹੈ: {tools})। ਇਸਨੂੰ ਕਿਸੇ ਵੀ ਆਰਗੂਮੈਂਟ ਨਾਲ ਦੁਬਾਰਾ ਬੁਲਾਉਣਾ ਵੀ ਉਸੇ ਤਰ੍ਹਾਂ ਨਾਮਨਜ਼ੂਰ ਕੀਤਾ ਜਾਂਦਾ ਹੈ। ਜਿੱਥੇ ਇਸਦਾ ਕਾਰਨ ਲਾਗੂ ਕੋਈ ਦਸਤਖ਼ਤੀ ਨਿਯਮ ਹੈ, ਉੱਥੇ ਇਨਕਾਰ ਕਰਨਾ ਹੀ ਜਵਾਬ ਹੈ: ਵਿਅਕਤੀ ਨੂੰ ਸਾਫ਼-ਸਾਫ਼ ਦੱਸੋ ਕਿ ਤੁਸੀਂ ਇੱਥੇ ਕੀ ਨਹੀਂ ਕਰ ਸਕਦੇ।",
     "repeated_speak_guidance": "You already spoke in response to this task, do not speak twice unless your first utterance was so grossly inadequate you must correct yourself, and if so, start with, 'I apologize'"
   },
   "access_token": "Access Token",

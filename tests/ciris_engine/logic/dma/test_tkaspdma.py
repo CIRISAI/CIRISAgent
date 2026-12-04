@@ -261,14 +261,29 @@ def test_the_english_prompt_speaks_of_the_agent_in_the_third_person() -> None:
     assert not _ADDRESSES_THE_ACTOR.search("\n".join(str(m["content"]) for m in messages))
 
 
+def _shipped_m1(lang: str) -> str:
+    lines = (REPO / f"ciris_engine/data/localized/constitution_ethics_1.3_{lang}.txt").read_text("utf-8").split("\n")
+    return next(lines[n + 1].strip() for n, line in enumerate(lines) if line.startswith("**") and "M-1" in line)
+
+
 def test_m1_is_quoted_from_the_shipped_ethics_text() -> None:
     template = yaml.safe_load((PROMPTS / "tkaspdma.yml").read_text(encoding="utf-8"))
     quoted = re.search(r'"([^"]+)"', template["m1_statement"])
     assert quoted is not None
-    # RATCHET's choice of source line (2026-12-04): Book IX of the polyglot text, not the sentence under the
-    # "Meta-Goal M-1: Adaptive Coherence" heading of the English text.
-    ethics = (REPO / "ciris_engine/data/constitution_ethics_1.3_POLYGLOT.txt").read_text(encoding="utf-8")
-    assert f"1. {quoted.group(1)}" in ethics, "the Book IX line, word for word"
+    assert quoted.group(1) == _shipped_m1("en"), "the line under the first M-1 heading, word for word"
+
+
+def test_every_locale_quotes_its_own_shipped_m1() -> None:
+    """RATCHET, 2026-12-04: the reviewer judges against the M-1 the agent works under in that language. A copy that
+    is still the English seed quotes the English line; a translated copy quotes its own ethics text's line."""
+    english = _shipped_m1("en")
+    wrong = []
+    for path in sorted((PROMPTS / "localized").glob("*/tkaspdma.yml")):
+        statement = yaml.safe_load(path.read_text(encoding="utf-8"))["m1_statement"]
+        seed = statement.startswith("The agent works under an ethics text.")
+        if (english if seed else _shipped_m1(path.parent.name)) not in statement:
+            wrong.append(path.parent.name)
+    assert not wrong, f"m1_statement does not quote the shipped M-1 line: {wrong}"
 
 
 def test_an_empty_block_reads_as_the_engines_token() -> None:

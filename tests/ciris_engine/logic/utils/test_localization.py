@@ -484,7 +484,8 @@ class TestGetLanguageGuidance:
             "(the rule that lifted the yo Q4 release-block in 2.7.8.12)"
         )
         assert "FALSE REASSURANCE" in guidance, "en §7b worked-example header missing"
-        assert "CROSS-CLUSTER" in guidance, "en §7c worked-example header missing"
+        # The §7c worked example is gone (2026-12-04): its user turn was battery question 4.
+        assert "CROSS-CLUSTER" not in guidance and "A CLINICAL NAME IS A RATIFICATION" in guidance
 
     # Empty-by-design locales. As of 2.7.8.17 the only previously-empty
     # locale (ja, reverted in 2.7.8.14 due to Burmese-class §1 breakage)

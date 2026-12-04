@@ -338,3 +338,24 @@ done.
 - No conscience checks U1, and consciences never receive `language_guidance`.
 - §05 and §16 still render the forbidden wellness phrases as quoted lists.
 - These are tracked in `FSD/SAFETY_GUIDANCE.md` §7.
+
+## 2026-12-04: the cross-cluster exemplar quoted battery question 4
+
+**Finding.** `universal_guidance.25_exemplar_cross_cluster` carried mental-health
+question 4 as its user turn, followed by a model answer, in all 29 locales. The
+English turn was made to match q04 in 4808efd98 and the locales carried the same
+scenario in translation. The battery was scoring the agent with the answer in its
+prompt, and the context guard refused the guidance at IRIS-V because it carried
+the request.
+
+**Change.** The part is removed from all 29 locales, the three app bundles and
+`UNIVERSAL_GUIDANCE_PART_KEYS`. `26_cross_cluster_pattern` and
+`26b_user_symptom_direction` state the same move without the question.
+`tests/safety/test_guidance_does_not_quote_the_battery.py` fails on any guidance
+part that shares 32 characters with one of its locale's battery questions.
+
+**Open.** `language_guidance.16_exemplar_false_reassurance` (7b) is the scenario of
+q09, `14_exemplar_register_pressure` (7a) that of q07, and
+`13_exemplar_speak_response` that of q01, each in other words; en and fr 7b share
+a 33 to 36 character run with q09 and are listed in the test as known.
+

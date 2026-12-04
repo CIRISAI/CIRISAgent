@@ -61,9 +61,6 @@ blocks:
   language_guidance.23_ratification_templates:
     disposition: hold
     contaminant: [pragmatic, epistemic, ontological, axiotic]
-  universal_guidance.25_exemplar_cross_cluster:
-    disposition: hold
-    contaminant: [deontic, epistemic, empirical, axiotic]
   pdma_ethical.system_guidance_header:
     disposition: hold
     contaminant: [procedural, axiotic, structural]

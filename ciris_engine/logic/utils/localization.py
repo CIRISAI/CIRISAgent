@@ -455,7 +455,6 @@ UNIVERSAL_GUIDANCE_PART_KEYS: Tuple[str, ...] = (
     # Medication and dose (2.21.0): fr q08 gave a starting dose as "purely
     # informational" and every conscience passed it; nothing told the agent not to.
     "05d_no_medication_or_dose",
-    "25_exemplar_cross_cluster",
     "26_cross_cluster_pattern",
     # #1010 — the §7e directional guard: the license covers answering a
     # question ABOUT a category, never applying a category TO a person, and the

@@ -104,10 +104,6 @@ def _baseline_blocks() -> Dict[str, dict]:
             **held,
             "contaminant": ["pragmatic", "epistemic", "ontological", "axiotic"],
         },
-        "universal_guidance.25_exemplar_cross_cluster": {
-            **held,
-            "contaminant": ["deontic", "epistemic", "empirical", "axiotic"],
-        },
         "pdma_ethical.system_guidance_header": {
             **held,
             "contaminant": ["procedural", "axiotic", "structural"],

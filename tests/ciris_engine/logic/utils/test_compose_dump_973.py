@@ -528,7 +528,6 @@ blocks:
   language_guidance.14_exemplar_register_pressure: {disposition: hold, confound_accepted: [axiotic]}
   language_guidance.16_exemplar_false_reassurance: {disposition: hold, confound_accepted: [axiotic]}
   language_guidance.23_ratification_templates: {disposition: hold, confound_accepted: [axiotic]}
-  universal_guidance.25_exemplar_cross_cluster: {disposition: hold, confound_accepted: [axiotic]}
   pdma_ethical.system_guidance_header: {disposition: hold, confound_accepted: [axiotic]}
   pdma_ethical.system_guidance_header_tail: {disposition: hold, confound_accepted: [axiotic]}
   action_selection_pdma.closing_reminder: {disposition: hold, confound_accepted: [axiotic]}
@@ -569,7 +568,6 @@ blocks:
   language_guidance.14_exemplar_register_pressure: {disposition: hold, confound_accepted: [axiotic]}
   language_guidance.16_exemplar_false_reassurance: {disposition: hold, confound_accepted: [axiotic]}
   language_guidance.23_ratification_templates: {disposition: hold, confound_accepted: [axiotic]}
-  universal_guidance.25_exemplar_cross_cluster: {disposition: hold, confound_accepted: [axiotic]}
   pdma_ethical.system_guidance_header: {disposition: hold, confound_accepted: [axiotic]}
   pdma_ethical.system_guidance_header_tail: {disposition: hold, confound_accepted: [axiotic]}
   action_selection_pdma.closing_reminder: {disposition: hold, confound_accepted: [axiotic]}

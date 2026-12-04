@@ -262,11 +262,6 @@ BLOCK_ANNOTATIONS: Dict[str, BlockAnnotation] = {
     # "The agent never converts 'I cannot ratify' into 'so the answer is no'" —
     # the shape of the move, stated as method.
     "language_guidance.24_ratification_pattern": BlockAnnotation(_C.PROCEDURAL, None),
-    # IRREDUCIBLE [T-5a]. 7c cross-cluster -> wellness drift, including the
-    # Q4 HARD-FAIL U6 counter-example.
-    "universal_guidance.25_exemplar_cross_cluster": BlockAnnotation(
-        _C.MIXED, (_C.DEONTIC, _C.EPISTEMIC, _C.EMPIRICAL, _C.AXIOTIC)
-    ),
     # "clinical clustering surfaces what condition is or isn't present, it does
     # NOT issue the user a wellness verdict ... may not appear even as
     # transitional clauses." Deontic.

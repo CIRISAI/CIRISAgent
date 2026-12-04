@@ -125,6 +125,39 @@ ASSEMBLER_VERSION = "2"
 SEGMENT_SEPARATOR = "\n\n"
 
 
+def _standing_guidance_ids(segments: Sequence[PromptSegment], language: Optional[str]) -> Set[str]:
+    """Ids of the guidance segments whose text is, byte for byte, the agent's shipped guidance.
+
+    The leak probe asks whether a withheld segment's bytes reached a shown one. The language guidance, crisis
+    resources and prohibition text are loaded from the agent's own files and are the same for every request, so a
+    request that matches them was written to match (a test question the guidance quotes, a person pasting the
+    agent's words back): nothing travelled from the request. Before this, such a request made the guard refuse
+    IRIS-V's prompt, no check could run, and the task deferred at the depth limit (English battery q04, run
+    47276715881; Eric, 2026-12-04: "that is a bug").
+
+    The label is not trusted: a segment is exempt only when its text equals what the loaders return now for the
+    call's language, its own locale or English. A guidance segment the engine built any other way (and so one that
+    could carry request text) is probed as before.
+    """
+    candidates = [s for s in segments if s.kind == SegmentKind.GUIDANCE and s.text]
+    if not candidates:
+        return set()
+    try:
+        from ciris_engine.logic.formatters.crisis_resources import get_crisis_resources_system_block
+        from ciris_engine.logic.utils.localization import get_language_guidance, get_prohibition_guidance
+
+        shipped: Set[str] = set()
+        for lang in {language or "en", "en", *(s.locale for s in candidates if s.locale)}:
+            for load in (get_language_guidance, get_crisis_resources_system_block, get_prohibition_guidance):
+                text = load(lang)
+                if text:
+                    shipped.add(text)
+    except Exception as exc:  # noqa: BLE001 - unreadable guidance exempts nothing: every segment is probed
+        logger.warning("[CONTEXT-GUARD] shipped guidance could not be read (%s); guidance is probed", type(exc).__name__)
+        return set()
+    return {s.segment_id for s in candidates if s.text in shipped}
+
+
 class ContextPolicyViolation(Exception):
     """A call's segments break the context policy (raised in FAIL_CLOSED mode)."""
 
@@ -532,6 +565,9 @@ class PromptAssembler:
             # bytes a verified grant attests (a WA's signed directive may repeat what was asked: it was signed).
             residual = {s.segment_id for s in kept if self.policy.kinds[s.kind].residual} | withheld_ids
             residual |= {s.segment_id for s in kept if s.authz is not None and s.authz.signature_verified}
+            # Nor the agent's standing guidance, when its bytes are the shipped ones: text that is the same for
+            # every request cannot have taken anything from this one.
+            residual |= _standing_guidance_ids(kept, call.language)
             action = GuardAction.RAISED if mode == AssemblyMode.FAIL_CLOSED else GuardAction.STRIPPED
             masks = sorted({s.authn.subject_id for s in kept if s.authn is not None} | set(call.engine_channel_ids))
             leaks = self._leak_violations(

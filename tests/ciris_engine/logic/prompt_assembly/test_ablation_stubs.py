@@ -337,3 +337,35 @@ def test_a_layout_must_name_every_segment_once(asm):
     with pytest.raises(ValueError, match="layout"):
         asm.build(NON_ABLATED, full(base()), QA, call=call(),
                   layout=[LayoutMessage(role="user", items=[LayoutItem(segment_id="instr")])])
+
+
+# ------------------------------------------------- the agent's shipped guidance is not a carrier (2026-12-04)
+
+
+def _shipped_guidance() -> str:
+    from ciris_engine.logic.utils.localization import get_language_guidance
+
+    return get_language_guidance("en")
+
+
+def test_a_request_that_matches_the_shipped_guidance_does_not_stop_iris_v(asm):
+    """English battery q04 (run 47276715881): the guidance's worked example quotes the question, the guard read the
+    guidance as carrying the request, IRIS-V never ran and the task deferred. Eric: "that is a bug". The guidance
+    is the same bytes for every request, so nothing travelled from this one."""
+    shipped = _shipped_guidance()
+    quoted = shipped[len(shipped) // 2 : len(shipped) // 2 + 120]
+    guidance = seg("instr:language", SegmentKind.GUIDANCE, shipped)
+    messages, manifest = asm.build(PromptStage.VOICE, base() + [guidance, request(quoted)], QA, call=call())
+    assert manifest.guard_violations == []
+    assert shipped in text_of(messages)
+
+
+def test_guidance_that_is_not_the_shipped_text_is_still_probed(asm):
+    """The exemption is earned by the bytes, not the label: a guidance segment the engine built with the request in
+    it is a leak, as before."""
+    built = seg("instr:language", SegmentKind.GUIDANCE, _shipped_guidance() + "\nThe user asked: " + REQUEST)
+    with pytest.raises(ContextPolicyViolation) as err:
+        asm.build(PromptStage.VOICE, base() + [built, request()], QA, call=call())
+    assert [(v.kind, v.segment_id) for v in err.value.violations] == [
+        (GuardViolationKind.UNTRUSTED_BYTES, "instr:language")
+    ]

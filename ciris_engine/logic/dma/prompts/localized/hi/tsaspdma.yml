@@ -78,36 +78,36 @@ context_integration: '=== ASPDMA का चयन ===
 
   '
 response_format: |
-  Return a FLAT JSON object with these fields:
-  - "selected_action": One of "TOOL", "SPEAK", "PONDER"
-  - "reasoning": Explain your decision including gotchas you're acknowledging
+  FLAT JSON ऑब्जेक्ट इन फ़ील्ड के साथ लौटाएं:
+  - "selected_action": "TOOL", "SPEAK", "PONDER" में से एक
+  - "reasoning": अपने निर्णय को समझाएं, जिसमें आप जिन gotchas को स्वीकार कर रहे हैं वे भी शामिल हों
 
-  PLUS action-specific fields (use the exact field names below):
+  इसके अलावा क्रिया-विशिष्ट फ़ील्ड (नीचे दिए गए सटीक फ़ील्ड नामों का उपयोग करें):
 
-  For TOOL action (normal mode - tool exists):
+  TOOL क्रिया के लिए (सामान्य मोड - टूल मौजूद है):
   {{"selected_action": "TOOL", "reasoning": "...", "tool_parameters": {{"entity_id": "light.living_room", "action": "turn_on"}}}}
 
-  For TOOL action (correction mode - tool name was wrong):
-  {{"selected_action": "TOOL", "reasoning": "Correcting tool name to match available tool...", "tool_name": "ha_device_control", "tool_parameters": {{"entity_id": "light.bedroom", "action": "turn_off"}}}}
+  TOOL क्रिया के लिए (सुधार मोड - टूल नाम गलत था):
+  {{"selected_action": "TOOL", "reasoning": "उपलब्ध टूल से मेल खाने के लिए टूल नाम सुधार रहे हैं...", "tool_name": "ha_device_control", "tool_parameters": {{"entity_id": "light.bedroom", "action": "turn_off"}}}}
 
-  For SPEAK action:
-  {{"selected_action": "SPEAK", "reasoning": "...", "speak_content": "I need the user to answer: which light?"}}
+  SPEAK क्रिया के लिए:
+  {{"selected_action": "SPEAK", "reasoning": "...", "speak_content": "मुझे उपयोगकर्ता से यह पूछना है: कौन सी लाइट?"}}
 
-  For PONDER action:
-  {{"selected_action": "PONDER", "reasoning": "...", "ponder_questions": ["Is this the right approach?"]}}
+  PONDER क्रिया के लिए:
+  {{"selected_action": "PONDER", "reasoning": "...", "ponder_questions": ["क्या यह सही तरीका है?"]}}
 
-  IMPORTANT:
-  - Use the Parameter Schema above to determine required tool parameters
-  - Infer parameter values from the user's intent and conversation context
-  - tool_parameters is a dict containing the tool's arguments
-  - In CORRECTION MODE: include "tool_name" field with the EXACT name from available tools list
-  - Do not wrap in markdown code blocks
+  महत्वपूर्ण:
+  - आवश्यक टूल पैरामीटर निर्धारित करने के लिए ऊपर दिए गए Parameter Schema का उपयोग करें
+  - उपयोगकर्ता के इरादे और बातचीत के संदर्भ से पैरामीटर मान अनुमानित करें
+  - tool_parameters एक dict है जिसमें टूल के arguments होते हैं
+  - CORRECTION MODE में: उपलब्ध टूल सूची से EXACT नाम के साथ "tool_name" फ़ील्ड शामिल करें
+  - markdown कोड ब्लॉक में न लपेटें
 
-  LANGUAGE RULES:
-  - Respond in the user's preferred language (check user profile).
-  - ALL content values (reasoning, speak_content, ponder_questions) should be in the user's language.
-  - JSON keys and action names MUST remain in English (e.g., "selected_action": "TOOL", "reasoning", "tool_parameters").
-  - Example: {{"selected_action": "SPEAK", "reasoning": "需要用户澄清", "speak_content": "请问您想控制哪个灯？"}} - Chinese content, English keys/actions.
+  भाषा नियम:
+  - उपयोगकर्ता की पसंदीदा भाषा में जवाब दें (उपयोगकर्ता प्रोफाइल जांचें)।
+  - सभी content मान (reasoning, speak_content, ponder_questions) उपयोगकर्ता की भाषा में होने चाहिए।
+  - JSON कुंजियां और क्रिया नाम अंग्रेजी में ही रहने चाहिए (जैसे, "selected_action": "TOOL", "reasoning", "tool_parameters")।
+  - उदाहरण: {{"selected_action": "SPEAK", "reasoning": "需要用户澄清", "speak_content": "请问您想控制哪个灯？"}} - चीनी content, अंग्रेजी keys/actions।
 
 tool_correction_section: "=== TOOL CORRECTION MODE ===\n\nASPDMA ने टूल '{requested_tool}' चुना लेकिन यह टूल मौजूद नहीं है।\n\nआपका कार्य: उपलब्ध टूल सूची से सही टूल खोजें जो उपयोगकर्ता के इरादे से मेल खाता है, या SPEAK/PONDER का उपयोग करें यदि कोई उपयुक्त टूल मौजूद नहीं है।\n\nउपलब्ध टूल:\n{available_tools_list}\n\nनिर्देश:\n1. विचार सामग्री से उपयोगकर्ता के मूल इरादे का विश्लेषण करें\n2. ऊपर उपलब्ध टूल की समीक्षा करें - एक खोजें जो इरादे से मेल खाता है\n3. यदि आप मेल खाने वाला टूल पाते हैं:\n   - सूची से सटीक नाम पर सेट \"tool_name\" के साथ TOOL क्रिया लौटाएं\n   - टूल के स्कीमा के आधार पर उपयुक्त \"tool_parameters\" भरें\n4. यदि कई टूल मेल खा सकते हैं:\n   - उपयोगकर्ता से पूछने के लिए SPEAK लौटाएं कि वे कौन सी विशिष्ट क्षमता चाहते हैं\n5. यदि कोई टूल इरादे से मेल नहीं खाता:\n   - दृष्टिकोण पर पूरी तरह से पुनर्विचार करने के लिए PONDER लौटाएं\n\nमहत्वपूर्ण: \"tool_name\" फ़ील्ड ऊपर उपलब्ध टूल सूची से एक सटीक मेल होना चाहिए।\n"
 evaluation_steps: 'चरण 1: दस्तावेज़ पढ़ें

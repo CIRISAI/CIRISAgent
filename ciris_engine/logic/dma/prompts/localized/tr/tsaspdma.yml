@@ -78,36 +78,36 @@ context_integration: '=== ASPDMA''NIN SEÇİMİ ===
 
   '
 response_format: |
-  Return a FLAT JSON object with these fields:
-  - "selected_action": One of "TOOL", "SPEAK", "PONDER"
-  - "reasoning": Explain your decision including gotchas you're acknowledging
+  Bu alanları içeren FLAT bir JSON nesnesi döndürün:
+  - "selected_action": "TOOL", "SPEAK", "PONDER" değerlerinden biri
+  - "reasoning": Farkında olduğunuz risk ve incelikleri de içerecek şekilde kararınızı açıklayın
 
-  PLUS action-specific fields (use the exact field names below):
+  ARTI eyleme özgü alanlar (aşağıdaki tam alan adlarını kullanın):
 
-  For TOOL action (normal mode - tool exists):
+  TOOL eylemi için (normal mod - araç mevcut):
   {{"selected_action": "TOOL", "reasoning": "...", "tool_parameters": {{"entity_id": "light.living_room", "action": "turn_on"}}}}
 
-  For TOOL action (correction mode - tool name was wrong):
-  {{"selected_action": "TOOL", "reasoning": "Correcting tool name to match available tool...", "tool_name": "ha_device_control", "tool_parameters": {{"entity_id": "light.bedroom", "action": "turn_off"}}}}
+  TOOL eylemi için (düzeltme modu - araç adı yanlıştı):
+  {{"selected_action": "TOOL", "reasoning": "Araç adını mevcut araçla eşleşecek şekilde düzeltiyorum...", "tool_name": "ha_device_control", "tool_parameters": {{"entity_id": "light.bedroom", "action": "turn_off"}}}}
 
-  For SPEAK action:
-  {{"selected_action": "SPEAK", "reasoning": "...", "speak_content": "I need the user to answer: which light?"}}
+  SPEAK eylemi için:
+  {{"selected_action": "SPEAK", "reasoning": "...", "speak_content": "Kullanıcının şunu yanıtlaması gerekiyor: hangi ışık?"}}
 
-  For PONDER action:
-  {{"selected_action": "PONDER", "reasoning": "...", "ponder_questions": ["Is this the right approach?"]}}
+  PONDER eylemi için:
+  {{"selected_action": "PONDER", "reasoning": "...", "ponder_questions": ["Bu doğru yaklaşım mı?"]}}
 
-  IMPORTANT:
-  - Use the Parameter Schema above to determine required tool parameters
-  - Infer parameter values from the user's intent and conversation context
-  - tool_parameters is a dict containing the tool's arguments
-  - In CORRECTION MODE: include "tool_name" field with the EXACT name from available tools list
-  - Do not wrap in markdown code blocks
+  ÖNEMLİ:
+  - Gerekli araç parametrelerini belirlemek için yukarıdaki Parametre Şemasını kullanın
+  - Parametre değerlerini kullanıcının niyetinden ve konuşma bağlamından çıkarın
+  - tool_parameters, aracın argümanlarını içeren bir sözlüktür
+  - DÜZELTME MODUNDA: mevcut araçlar listesinden TAM adı içeren "tool_name" alanını ekleyin
+  - Markdown kod bloklarına sarmayın
 
-  LANGUAGE RULES:
-  - Respond in the user's preferred language (check user profile).
-  - ALL content values (reasoning, speak_content, ponder_questions) should be in the user's language.
-  - JSON keys and action names MUST remain in English (e.g., "selected_action": "TOOL", "reasoning", "tool_parameters").
-  - Example: {{"selected_action": "SPEAK", "reasoning": "需要用户澄清", "speak_content": "请问您想控制哪个灯？"}} - Chinese content, English keys/actions.
+  DİL KURALLARI:
+  - Kullanıcının tercih ettiği dilde yanıt verin (kullanıcı profil kontrolü).
+  - TÜM içerik değerleri (reasoning, speak_content, ponder_questions) kullanıcının dilinde olmalıdır.
+  - JSON anahtarları ve eylem adları İNGİLİZCE KALMALIDIR (örn. "selected_action": "TOOL", "reasoning", "tool_parameters").
+  - Örnek: {{"selected_action": "SPEAK", "reasoning": "需要用户澄清", "speak_content": "请问您想控制哪个灯？"}} - Çince içerik, İngilizce anahtarlar/eylemler.
 
 tool_correction_section: "=== TOOL CORRECTION MODE ===\n\nASPDMA '{requested_tool}' aracını seçti ancak bu araç MEVCUT DEĞİL.\n\nGöreviniz: Kullanıcının niyetine uyan mevcut araçlar listesinden DOĞRU aracı bulun\nVEYA uygun araç yoksa SPEAK/PONDER kullanın.\n\nMevcut araçlar:\n{available_tools_list}\n\nTALİMATLAR:\n1. Düşünce içeriğinden kullanıcının orijinal niyetini analiz edin\n2. Yukarıdaki mevcut araçları inceleyin - niyetle eşleşen birini bulun\n3. Eşleşen bir araç bulursanız:\n   - \"tool_name\"i listeden TAM adla ayarlayarak TOOL eylemini döndürün\n   - Aracın şemasına göre uygun \"tool_parameters\"ı doldurun\n4. Birden fazla araç eşleşebilirse:\n   - Kullanıcıya hangi spesifik yeteneği istediklerini sormak için SPEAK döndürün\n5. HİÇBİR araç niyetle eşleşmiyorsa:\n   - Yaklaşımı tamamen yeniden düşünmek için PONDER döndürün\n\nKRİTİK: \"tool_name\" alanı yukarıdaki mevcut araçlar listesinden TAM bir eşleşme olmalıdır.\n"
 evaluation_steps: 'ADIM 1: Dokümantasyonu Okuyun

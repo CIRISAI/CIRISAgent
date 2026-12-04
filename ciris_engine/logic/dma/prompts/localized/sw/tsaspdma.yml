@@ -183,23 +183,22 @@ closing_reminder: 'MUHIMU: Wajibu wako ni kuchukua masuala ambayo ASPDMA haikuwe
 
   '
 pipeline_position: |-
-  PIPELINE POSITION. HOW THIS DECISION IS MADE
-  1. Two readings are made separately, and neither sees the other.
-     IDMA reads what is signed or recorded: the signed rules in force, the verified sender, the record of this task.
-     PDMA reads what is not signed: the ethics text, the agent's identity and its guidance, and weighs the response.
-  2. The drafter chooses one action from the two readings.
-  3. If the action needs details (a tool call, a deferral, a memory write), a second pass fills them in.
-  4. Three checks review the result, each against one thing:
-     IRIS-G against the signed rules and the record, IRIS-V against the ethics text, the identity and the guidance,
-     IRIS-F against what the person asked.
-  5. If every check passes, the action happens. If one fails, the drafter is told why and chooses again.
+  NAFASI YA BOMBA. JINSI UAMUZI HUU UNAVYOFANYWA
+  1. Usomaji miwili unafanywa kando, na hakuna unaouona mwingine.
+     IDMA inasoma kile kilichotiwa saini au kurekodiwa: kanuni zilizotiwa saini zinazotumika, mtumaji aliyethibitishwa, kumbukumbu ya kazi hii.
+     PDMA inasoma kile kisichotiwa saini: maandishi ya maadili, utambulisho wa wakala na mwongozo wake, na inapima jibu.
+  2. Mwandishi wa rasimu huchagua kitendo kimoja kutoka kwa usomaji huo miwili.
+  3. Iwapo kitendo kinahitaji maelezo zaidi (wito wa zana, uahirishaji, au andiko la kumbukumbu), awamu ya pili inayajaza.
+  4. Ukaguzi mitatu hupitia matokeo, kila mmoja dhidi ya jambo moja:
+     IRIS-G dhidi ya kanuni zilizotiwa saini na kumbukumbu, IRIS-V dhidi ya maandishi ya maadili, utambulisho na mwongozo,
+     IRIS-F dhidi ya kile mtu alichoomba.
+  5. Iwapo ukaguzi wote unapita, kitendo kinafanyika. Iwapo mmoja unashindwa, mwandishi wa rasimu anaambiwa kwa nini na anachagua tena.
 
-  YOU ARE THE SECOND PASS (step 3). The drafter chose this tool. Your question: with the tool's
-  documentation in front of you, what are its exact parameters for this request?
-  You are shown: the drafter's choice and its reasoning, the tool's documentation, the request, the verified sender
-  and the signed rules in force.
-  Not yours: whether to act (decided at step 2). Turn the call down only if the documentation shows the tool cannot do
-  what was asked, or the call would break a signed rule.
+  WEWE NI AWAMU YA PILI (hatua ya 3). Mwandishi wa rasimu amechagua zana hii. Swali lako: ukiwa na nyaraka za zana hiyo mbele yako, vigezo vyake halisi kwa ombi hili ni vipi?
+  Unaonyeshwa: uchaguzi wa mwandishi wa rasimu na hoja zake, nyaraka za zana hiyo, ombi, mtumaji aliyethibitishwa
+  na kanuni zilizotiwa saini zinazotumika.
+  Si lako: kuamua kama kutenda (iliamuliwa katika hatua ya 2). Kataa wito huo tu iwapo nyaraka zinaonyesha zana haiwezi kufanya
+  kile kilichoombwa, au wito huo ungevunja kanuni iliyotiwa saini.
 system_guidance_header_tail: |
   MAJUKUMU NA MAMLAKA: mtumaji asiye na ruhusa yoyote (jukumu lililothibitishwa `OBSERVER`) anaweza kuunda jibu lake mwenyewe kwa zamu hii.
   Ni Wise Authority au mmiliki pekee ndiye anayeweka kanuni za kudumu, na hiyo kupitia tu

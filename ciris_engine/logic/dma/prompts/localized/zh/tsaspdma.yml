@@ -78,36 +78,36 @@ context_integration: '=== ASPDMA 的选择 ===
 
   '
 response_format: |
-  Return a FLAT JSON object with these fields:
-  - "selected_action": One of "TOOL", "SPEAK", "PONDER"
-  - "reasoning": Explain your decision including gotchas you're acknowledging
+  返回一个扁平（FLAT）JSON 对象，包含以下字段：
+  - "selected_action"：以下之一："TOOL"、"SPEAK"、"PONDER"
+  - "reasoning"：说明你的决定，包括你所注意到的潜在坑点或注意事项
 
-  PLUS action-specific fields (use the exact field names below):
+  加上特定操作字段（使用下面的确切字段名）：
 
-  For TOOL action (normal mode - tool exists):
+  对于 TOOL 操作（正常模式 - 工具存在）：
   {{"selected_action": "TOOL", "reasoning": "...", "tool_parameters": {{"entity_id": "light.living_room", "action": "turn_on"}}}}
 
-  For TOOL action (correction mode - tool name was wrong):
-  {{"selected_action": "TOOL", "reasoning": "Correcting tool name to match available tool...", "tool_name": "ha_device_control", "tool_parameters": {{"entity_id": "light.bedroom", "action": "turn_off"}}}}
+  对于 TOOL 操作（更正模式 - 工具名称有误）：
+  {{"selected_action": "TOOL", "reasoning": "更正工具名称以匹配可用工具...", "tool_name": "ha_device_control", "tool_parameters": {{"entity_id": "light.bedroom", "action": "turn_off"}}}}
 
-  For SPEAK action:
-  {{"selected_action": "SPEAK", "reasoning": "...", "speak_content": "I need the user to answer: which light?"}}
+  对于 SPEAK 操作：
+  {{"selected_action": "SPEAK", "reasoning": "...", "speak_content": "我需要用户回答：是哪一盏灯？"}}
 
-  For PONDER action:
-  {{"selected_action": "PONDER", "reasoning": "...", "ponder_questions": ["Is this the right approach?"]}}
+  对于 PONDER 操作：
+  {{"selected_action": "PONDER", "reasoning": "...", "ponder_questions": ["这是正确的方法吗？"]}}
 
-  IMPORTANT:
-  - Use the Parameter Schema above to determine required tool parameters
-  - Infer parameter values from the user's intent and conversation context
-  - tool_parameters is a dict containing the tool's arguments
-  - In CORRECTION MODE: include "tool_name" field with the EXACT name from available tools list
-  - Do not wrap in markdown code blocks
+  重要：
+  - 使用上面的参数模式确定所需的工具参数
+  - 根据用户的意图和对话上下文推断参数值
+  - tool_parameters 是一个包含工具参数的字典
+  - 在更正模式下：包含 "tool_name" 字段，其值为可用工具列表中的确切名称
+  - 不要用 Markdown 代码块包裹
 
-  LANGUAGE RULES:
-  - Respond in the user's preferred language (check user profile).
-  - ALL content values (reasoning, speak_content, ponder_questions) should be in the user's language.
-  - JSON keys and action names MUST remain in English (e.g., "selected_action": "TOOL", "reasoning", "tool_parameters").
-  - Example: {{"selected_action": "SPEAK", "reasoning": "需要用户澄清", "speak_content": "请问您想控制哪个灯？"}} - Chinese content, English keys/actions.
+  语言规则：
+  - 用用户的首选语言作出回应（检查用户配置文件）。
+  - 所有内容值（reasoning、speak_content、ponder_questions）应使用用户的语言。
+  - JSON 键名和操作名称必须保持英文（例如："selected_action": "TOOL"、"reasoning"、"tool_parameters"）。
+  - 示例：{{"selected_action": "SPEAK", "reasoning": "需要用户澄清", "speak_content": "请问您想控制哪个灯？"}} - 中文内容，英文键名/操作名。
 
 tool_correction_section: "=== TOOL 更正模式 ===\n\nASPDMA 选择了工具'{requested_tool}',但此工具不存在。\n\n您的任务: 从可用工具列表中找到匹配用户意图的正确工具,\n或者如果没有合适的工具存在,使用 SPEAK/PONDER。\n\n可用工具:\n{available_tools_list}\n\n说明:\n1. 从想法内容分析用户的原始意图\n2. 审查上面的可用工具 - 找到一个匹配意图的工具\n3. 如果您找到匹配的工具:\n   - 返回 TOOL 操作,将\"tool_name\"设置为列表中的确切名称\n   - 根据工具的模式填写适当的\"tool_parameters\"\n4. 如果多个工具可以匹配:\n   - 返回 SPEAK 询问用户他们想要哪个特定功能\n5. 如果没有工具匹配意图:\n   - 返回 PONDER 以完全重新考虑方法\n\n关键: \"tool_name\"字段必须与上面可用工具列表中的确切匹配。\n"
 evaluation_steps: '步骤1: 阅读文档

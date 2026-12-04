@@ -795,8 +795,9 @@ async def test_resolve_deferral_stores_the_verification_material(wise_authority_
     assert resolution["resolved_by"] == "wa-2025-06-24-AUTH01"
     assert "resolved_at" in resolution
     # And the material verification needs is now written down.
-    for key in ("signature", "signed_at", "signature_pqc", "signing_key_id", "owner_key_id", "verification"):
+    for key in ("signature", "signed_at", "signing_key_id", "owner_key_id", "verification"):
         assert key in resolution
+    assert "signature_pqc" not in resolution
 
 
 @pytest.mark.asyncio

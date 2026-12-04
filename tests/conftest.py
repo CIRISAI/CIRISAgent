@@ -730,6 +730,15 @@ def _stub_node_ownership(request, monkeypatch):
 
     monkeypatch.setattr(node_ownership, "_read_from_node", _owned)
 
+    # The same for the owner's standing (the setup-completion gate, agent 3.0): no node under pytest, so the
+    # "verifiable" answer comes from here and nowhere in the reader.
+    from ciris_engine.schemas.runtime.node_ownership import OwnerStanding
+
+    async def _standing() -> OwnerStanding:
+        return OwnerStanding(identity_ref="pytest-stub-owner", verifiable=True)
+
+    monkeypatch.setattr(node_ownership, "_read_standing_from_node", _standing)
+
 
 @pytest.fixture(autouse=True)
 def _stub_authentication_service_attestation(request, monkeypatch):

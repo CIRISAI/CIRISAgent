@@ -48,7 +48,7 @@ class TestGraphAuditService:
         # A3 cutover / 2.9.7 second-signer removal: wire a real persist
         # engine WITH a local signing identity (mirroring db/core.py's
         # _construct_engine) pointed at a temp DB. The audit service signs
-        # via engine.local_sign — no CIRISVerify mock is needed. Same
+        # via engine.audit_seal_entry — no CIRISVerify mock is needed. Same
         # pattern as test_audit_service.py — capture+restore module-globals
         # on teardown so cross-test isolation is preserved.
         import ciris_engine.logic.persistence.models.graph as _graph_mod

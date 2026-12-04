@@ -1286,7 +1286,7 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
         }
         return json.dumps(task_data, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
-    async def sign_system_task(self, task: "Task") -> Tuple[str, str, str, str]:
+    async def sign_system_task(self, task: "Task") -> Tuple[str, str, str]:
         """Sign a system task (WAKEUP, DREAM, shared SHUTDOWN) as the AGENT.
 
         Tasks are the agent's work, so the agent signs them with its own key --
@@ -1295,8 +1295,8 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
         there is no local "CIRIS System Authority" certificate and no local ROOT
         to parent one (the owner's ROOT lives with the owner on the node).
 
-        Returns ``(signing_key_id, signature_b64, signed_at, signature_pqc_b64)``:
-        both halves, since the verifier is hybrid-required (CIRISAgent#1348).
+        Returns ``(signing_key_id, signature_b64, signed_at)``: one composite
+        signature (ML-DSA-65-Ed25519) under ``ciris.agent.system_task.v1``.
         Raises when the engine cannot sign: an unsigned task must not read as signed.
         """
         from ciris_engine.logic.persistence.models.graph import get_persist_engine
@@ -1306,13 +1306,10 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
         if engine is None:
             raise RuntimeError("persist engine not initialized — cannot sign system task")
         signing_key_id = str(engine.local_derived_key_id())
-        signature, pqc = substrate_signing.sign_hybrid_required(engine, self._task_canonical_bytes(task))
-        return (
-            signing_key_id,
-            base64.b64encode(signature).decode("ascii"),
-            self._get_current_time().isoformat(),
-            base64.b64encode(pqc).decode("ascii"),
+        signature = substrate_signing.sign_composite_b64(
+            engine, substrate_signing.SigningDomain.SYSTEM_TASK, self._task_canonical_bytes(task)
         )
+        return (signing_key_id, signature, self._get_current_time().isoformat())
 
     async def sign_as_wa(self, wa_id: str, data: bytes) -> str:
         """Sign arbitrary data with a WA's private key.
@@ -1389,45 +1386,6 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
             return None
         return owner if isinstance(owner, str) and owner else None
 
-    @staticmethod
-    def _signing_pubkeys(engine: object, signing_key_id: str) -> Optional[Tuple[str, Optional[str]]]:
-        """``(ed25519_b64, ml_dsa_65_b64 | None)`` for ``signing_key_id``.
-
-        The local signer first — the ordinary case, since the node that records
-        a resolution is the node that consumes it — then the federation
-        directory, which is what makes a resolution signed by a sibling
-        occurrence verifiable here.
-        """
-        try:
-            if signing_key_id == engine.local_derived_key_id():  # type: ignore[attr-defined]
-                ed: str = engine.local_public_key_b64()  # type: ignore[attr-defined]
-                try:
-                    pqc: Optional[str] = engine.local_pqc_public_key_b64()  # type: ignore[attr-defined]
-                except Exception:
-                    pqc = None  # Hybrid-pending deployment (no PQC seed).
-                return ed, pqc
-        except Exception:
-            pass  # Fall through to the directory.
-
-        try:
-            raw = engine.lookup_public_key(signing_key_id)  # type: ignore[attr-defined]
-        except Exception as exc:
-            logger.warning("Federation directory lookup failed for %s: %s", signing_key_id, exc)
-            return None
-        if not raw:
-            return None
-        try:
-            record = json.loads(raw)
-        except (TypeError, ValueError):
-            return None
-        if not isinstance(record, dict):
-            return None
-        ed_key = record.get("pubkey_ed25519_base64")
-        if not isinstance(ed_key, str) or not ed_key:
-            return None
-        pqc_key = record.get("pubkey_ml_dsa_65_base64")
-        return ed_key, pqc_key if isinstance(pqc_key, str) and pqc_key else None
-
     async def sign_deferral_resolution(
         self, deferral_id: str, response: "DeferralResponse", signed_at: str
     ) -> "DeferralResponse":
@@ -1439,11 +1397,9 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
         the budget-issuance event, so "approval can be verified after the fact"
         has to be true of it rather than merely claimed.
 
-        **Which key signs.** The local node's persist signing key, hybrid
-        (Ed25519 + ML-DSA-65) via ``local_sign_hybrid`` — the substrate's single
-        hybrid-sign verb, so the bound-signature rule
-        ``pqc = Sign_PQC(message || ed25519_sig)`` is not re-derived here. That
-        key is the *delegate*: what authorizes the agent to operate at all is
+        **Which key signs.** The local node's persist signing key, one composite
+        signature (ML-DSA-65-Ed25519) under ``ciris.agent.deferral_resolution.v1``
+        via ``substrate_signing``. That key is the *delegate*: what authorizes the agent to operate at all is
         the owner's CEG federation identity signing the delegation to it. The
         record therefore carries ``owner_key_id`` so an approval chains to that
         same root of authority instead of standing on a second, ad-hoc key.
@@ -1466,24 +1422,15 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
         canonical = self._deferral_canonical_bytes(deferral_id, response, signed_at)
         signing_key_id = engine.local_derived_key_id()
 
-        # Hybrid-pending is still a state the substrate models, but it is now read
-        # off the RESULT instead of caught as an exception and served by a second
-        # verb. The old fallback called `local_sign` when no PQC signer was wired
-        # — locally reasonable, and permanently broken once the classical key is
-        # sealed (0.5.162 refuses it outright). It would have failed in exactly
-        # the deployments it was written to help.
         from ciris_engine.logic.utils import substrate_signing
 
-        # Hybrid-required (CIRISAgent#1348): no classical-only resolution is
-        # produced, because no verifier will accept one.
-        classical_sig, pqc_sig = substrate_signing.sign_hybrid_required(engine, canonical)
-        classical = base64.b64encode(classical_sig).decode("ascii")
-        pqc = base64.b64encode(pqc_sig).decode("ascii")
+        signature = substrate_signing.sign_composite_b64(
+            engine, substrate_signing.SigningDomain.DEFERRAL_RESOLUTION, canonical
+        )
 
         return response.model_copy(
             update={
-                "signature": classical,
-                "signature_pqc": pqc,
+                "signature": signature,
                 "signed_at": signed_at,
                 "signing_key_id": signing_key_id,
                 "owner_key_id": self._owner_key_id(engine, signing_key_id),
@@ -1525,20 +1472,19 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
             logger.error("persist engine not initialized — cannot verify deferral resolution %s", deferral_id)
             return False
 
-        pubkeys = self._signing_pubkeys(engine, response.signing_key_id)
-        if pubkeys is None:
-            logger.warning("No public key for deferral signer %s", response.signing_key_id)
-            return False
-        ed_pubkey, pqc_pubkey = pubkeys
-
-        # Hybrid-required (CC 5.3.2.4.3.1, CIRISAgent#1348): an Ed25519-only
-        # resolution is refused, not checked on its classical half alone.
+        # One composite signature, verified under the live key record this node's
+        # directory holds for the signer (the local node's own, or a sibling
+        # occurrence's). A lone Ed25519 signature is refused, not half-checked.
         from ciris_engine.logic.utils import substrate_signing
 
         canonical = self._deferral_canonical_bytes(deferral_id, response, signed_at)
         try:
-            substrate_signing.verify_hybrid_required(
-                engine, canonical, response.signature, response.signature_pqc, ed_pubkey, pqc_pubkey
+            substrate_signing.verify_composite(
+                engine,
+                substrate_signing.SigningDomain.DEFERRAL_RESOLUTION,
+                canonical,
+                response.signature,
+                response.signing_key_id,
             )
         except Exception as exc:
             logger.warning("Deferral resolution %s failed signature verification: %s", deferral_id, exc)

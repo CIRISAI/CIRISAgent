@@ -90,8 +90,8 @@ def _resolve_action_type(event_type: str) -> str:
     return AuditEventType.SYSTEM_EVENT.value
 
 
-# 2.9.7: audit entries are signed by the persist Engine's local signer
-# (engine.local_sign) — CIRISVerify is out of the audit write path, so the
+# Audit entries are sealed by the persist Engine (engine.audit_seal_entry, one
+# composite signature) — CIRISVerify is out of the audit write path, so the
 # only retryable failure left is a chain-state desync ("sequence gap").
 _AUDIT_SIGN_MAX_RETRIES = 3
 _AUDIT_SIGN_RETRY_DELAY_S = 0.5
@@ -1341,31 +1341,23 @@ class GraphAuditService(BaseGraphService, AuditServiceProtocol, RegistryAwareSer
         entry_hash_b64 = base64.b64encode(hashlib.sha256(hash_bytes).digest()).decode()
         persist_entry["entry_hash"] = entry_hash_b64
 
-        sign_canon = engine.audit_canonicalize_for_signing(json.dumps(persist_entry))
-        sign_bytes = sign_canon if isinstance(sign_canon, bytes) else sign_canon.encode()
-        # `local_sign` is unusable once the node's classical key is custodied in
-        # the sealed keystore rather than held as a bare seed: that signer's
-        # `HardwareSigner::sign` is async, so persist refuses the synchronous
-        # verb outright —
-        #
-        #   RuntimeError: classical (Ed25519) sign: synchronous sign_ed25519 is
-        #   unavailable for a hardware-custodied classical key ...; use sign_hybrid
-        #
-        # and the whole audit chain fails closed behind it: "Failed to add to
-        # persist audit chain" -> "Hash chain data not generated for action
-        # speak" -> no ACTION_RESULT events -> no traces captured.
-        #
-        # `local_sign_hybrid` is persist's SINGLE hybrid-sign verb (v17.7.0 /
-        # CIRISPersist#470) and works for both custody models. Its
-        # `classical_sig` is the same 64-byte Ed25519 signature `local_sign`
-        # returned, so the chain's wire shape is unchanged — this swaps how the
-        # signature is obtained, not what is written.
-        from ciris_engine.logic.utils import substrate_signing
+        # Persist seals the entry (persist 62): it signs the entry's signing-canonical bytes with the node's
+        # composite key under the domain ciris.audit_entry.v1 and fills `signature`. The agent makes no audit
+        # signature of its own; a lone Ed25519 signature is no longer a form the chain accepts.
+        seal = getattr(engine, "audit_seal_entry", None)
+        if seal is None:
+            raise RuntimeError("the substrate exposes no audit sealer (audit_seal_entry); the entry was NOT recorded")
+        sealed_json = seal(json.dumps(persist_entry))
+        sealed_json = sealed_json.decode() if isinstance(sealed_json, bytes) else str(sealed_json)
+        sealed = json.loads(sealed_json)
+        signature_b64 = sealed.get("signature") if isinstance(sealed, dict) else None
+        if not isinstance(signature_b64, str) or not signature_b64:
+            raise RuntimeError("audit_seal_entry returned an entry with no signature; the entry was NOT recorded")
+        sealed_hash = sealed.get("entry_hash")
+        if isinstance(sealed_hash, str) and sealed_hash:
+            entry_hash_b64 = sealed_hash
 
-        signature_b64 = base64.b64encode(substrate_signing.sign_classical(engine, sign_bytes)).decode()
-        persist_entry["signature"] = signature_b64
-
-        engine.audit_record_entry(json.dumps(persist_entry))
+        engine.audit_record_entry(sealed_json)
 
         result: JSONDict = {
             "sequence_number": self._next_seq,

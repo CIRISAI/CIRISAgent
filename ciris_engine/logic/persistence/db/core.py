@@ -541,8 +541,8 @@ def _bootstrap_persist_engine(db_path: Optional[str]) -> None:
     #        ciris-agent-bootstrap.master.key          (32 B)
     #        ml_dsa_65.seed                            ABSENT
     #
-    # Without the PQC half, persist's `sign_hybrid` — which `audit_record_entry`
-    # uses for the Merkle chain — refuses to sign. The agent then cannot write
+    # Without the PQC half persist cannot make the composite signature the audit
+    # chain's sealer (`audit_seal_entry`) needs, and refuses to sign. The agent then cannot write
     # the audit chain, which cascades exactly as it always did: "Failed to add
     # to persist audit chain" -> "Hash chain data not generated for action
     # speak" -> no ACTION_RESULT events -> no traces captured at all.

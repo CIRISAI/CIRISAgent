@@ -19,9 +19,15 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, status
 from ciris_engine.logic.config.db_paths import get_sqlite_db_full_path
 from ciris_engine.logic.setup.wizard import render_env_file
 from ciris_engine.logic.utils.env_file import env_line, write_env_file
-from ciris_engine.logic.utils.node_ownership import claim_pin_file, node_owned
+from ciris_engine.logic.utils.node_ownership import claim_pin_file, node_owned, owner_standing
 from ciris_engine.schemas.api.responses import SuccessResponse
-from ciris_engine.schemas.runtime.node_ownership import CLAIM_ROUTE, NODE_UNCLAIMED_ERROR, UPGRADE_CLAIM_ROUTES
+from ciris_engine.schemas.runtime.node_ownership import (
+    CLAIM_ROUTE,
+    NODE_UNCLAIMED_ERROR,
+    OWNER_NOT_VERIFIABLE_ERROR,
+    UPGRADE_CLAIM_ROUTES,
+    OwnerStanding,
+)
 
 from .._common import RESPONSES_400_403_500
 from .dependencies import SetupOnlyDep
@@ -34,6 +40,14 @@ logger = logging.getLogger(__name__)
 
 class _NodeUnclaimedRefusal(Exception):
     """Setup completion on a node with no owner: refused with 409, never minted."""
+
+
+class _OwnerNotVerifiableRefusal(Exception):
+    """Setup completion while the owner binding is not in place and verifiable: refused with 409, setup stays open."""
+
+    def __init__(self, standing: OwnerStanding) -> None:
+        super().__init__(standing.refusal_message())
+        self.standing = standing
 
 
 router = APIRouter()
@@ -1196,6 +1210,14 @@ async def complete_setup(
         if ownership.unclaimed:
             raise _NodeUnclaimedRefusal(ownership.unclaimed_message())
 
+        # THE AGENT COMES OUT OF SETUP ONLY AFTER A BINDING IS IN PLACE (Eric, 2026-12-04). A positive observation,
+        # read from the node: the owner binding is live and persist's composite verification would accept the
+        # owner's signature now. Anything else, a failed read and a server too old to answer included, keeps setup
+        # open. The agent seeds and fetches no key record.
+        standing = await owner_standing()
+        if standing.verifiable is not True:
+            raise _OwnerNotVerifiableRefusal(standing)
+
         # Audit the key initialization - ensures audit_log table exists.
         # Attestation verifies audit_log exists, so we must have at least one
         # entry before attestation runs post-setup.
@@ -1292,6 +1314,27 @@ async def complete_setup(
             }
         )
 
+    except _OwnerNotVerifiableRefusal as not_verifiable:
+        # Roll back as for an unclaimed node: the next attempt is still a first run.
+        logger.warning(f"Setup completion refused: {not_verifiable}")
+        if config_path is not None:
+            try:
+                config_path.unlink(missing_ok=True)
+            except OSError as unlink_err:
+                logger.warning(f"[Setup Complete] Could not roll back {config_path}: {unlink_err}")
+        if setup.run_without_ai:
+            _retract_run_without_ai(config_path)
+        standing_read = not_verifiable.standing
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "error": OWNER_NOT_VERIFIABLE_ERROR,
+                "reason": standing_read.reason,
+                "checked": standing_read.checked,
+                "owner_identity_ref": standing_read.identity_ref,
+                "message": str(not_verifiable),
+            },
+        )
     except _NodeUnclaimedRefusal as refusal:
         # Roll back like the signing failure above, so the next attempt is
         # still a first run: the deployer claims the node, then completes.

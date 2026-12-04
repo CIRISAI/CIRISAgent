@@ -53,9 +53,9 @@ logger = logging.getLogger(__name__)
 
 #: The first member of the profile array (rc21 wire, section 3).
 PROFILE_DIGEST_DOMAIN = "CEG-profile/2"
-#: Domain of the statement a root WA signs over the template manifest (bootstrap check).
-TEMPLATE_MANIFEST_DOMAIN = "ciris.template_manifest.v1"
-#: The root-WA hybrid signature over the template manifest, beside it. Signers
+#: Domain of the statement an accord holder signs over the template manifest (bootstrap check); also the signing domain.
+TEMPLATE_MANIFEST_DOMAIN = "ciris.identity_template.v1"
+#: The accord holder's composite signature over the template manifest, beside it. Signers
 #: are the pinned root roster that signs the accord manifest
 #: (``accord_manifest_hybrid.ACCORD_MANIFEST_SIGNERS``, accord-holder records in
 #: the federation directory). The manifest's own classical ``root_signature`` is
@@ -165,7 +165,7 @@ def held_base_digest(base: IdentityBase, templates_dir: Optional[Path] = None) -
 
 
 def _signed_statement_bytes(manifest_bytes: bytes, signer: str) -> bytes:
-    """The 32 bytes a root WA signs: sha256 of the JCS statement of the manifest (CC 5.3.2.5 form)."""
+    """The 32 bytes an accord holder signs: sha256 of the JCS statement of the manifest (CC 5.3.2.5 form)."""
     from ciris_adapters.ciris_verify.ffi_bindings import jcs_canonicalize
 
     statement = {
@@ -187,7 +187,11 @@ _cache_lock = threading.Lock()
 
 
 def _verify_manifest_signature(manifest_bytes: bytes, sig_path: Path) -> Optional[str]:
-    """None when a root WA's hybrid signature over the manifest verifies; else the reason id."""
+    """None when an accord holder's composite signature over the manifest verifies; else the reason id.
+
+    One ML-DSA-65-Ed25519 signature under the domain ``ciris.identity_template.v1``, verified by the substrate
+    under the holder's directory record. A signature file in the earlier two-signature form does not verify.
+    """
     from ciris_engine.logic.persistence.models.graph import get_persist_engine
     from ciris_engine.logic.utils import substrate_signing
     from ciris_engine.logic.utils.accord_manifest_hybrid import (
@@ -197,12 +201,14 @@ def _verify_manifest_signature(manifest_bytes: bytes, sig_path: Path) -> Optiona
 
     try:
         doc = json.loads(sig_path.read_text(encoding="utf-8"))
-        signer = str(doc["signer_key_id"])
-        ed_sig, pqc_sig = str(doc["ed25519_sig"]), str(doc["ml_dsa_65_sig"])
+        signer = str(doc["signer_identity"])
+        signature = str(doc["signature"])
+        alg = str(doc["signature_alg"])
     except (OSError, ValueError, KeyError, TypeError):
         return REASON_BAD_SIGNATURE
     if (
-        signer not in ACCORD_MANIFEST_SIGNERS
+        alg != substrate_signing.COMPOSITE_SIGNATURE_ALG
+        or signer not in ACCORD_MANIFEST_SIGNERS
         or doc.get("domain") != TEMPLATE_MANIFEST_DOMAIN
         or doc.get("manifest_size") != len(manifest_bytes)
         or doc.get("manifest_sha256") != hashlib.sha256(manifest_bytes).hexdigest()
@@ -216,20 +222,21 @@ def _verify_manifest_signature(manifest_bytes: bytes, sig_path: Path) -> Optiona
         record = json.loads(raw) if raw else None
         if not isinstance(record, dict) or record.get("identity_type") != ACCORD_HOLDER_IDENTITY_TYPE:
             return REASON_BAD_SIGNATURE
-        ed_pub, pqc_pub = record.get("pubkey_ed25519_base64"), record.get("pubkey_ml_dsa_65_base64")
-        if not (isinstance(ed_pub, str) and ed_pub and isinstance(pqc_pub, str) and pqc_pub):
-            return REASON_BAD_SIGNATURE
-        substrate_signing.verify_hybrid_required(
-            engine, _signed_statement_bytes(manifest_bytes, signer), ed_sig, pqc_sig, ed_pub, pqc_pub
+        substrate_signing.verify_composite(
+            engine,
+            substrate_signing.SigningDomain.IDENTITY_TEMPLATE,
+            _signed_statement_bytes(manifest_bytes, signer),
+            signature,
+            signer,
         )
     except Exception as exc:  # noqa: BLE001 - any failure to verify is "not verified"
-        logger.warning(f"template manifest: root-WA signature did not verify ({type(exc).__name__})")
+        logger.warning(f"template manifest: accord-holder signature did not verify ({type(exc).__name__})")
         return REASON_BAD_SIGNATURE
     return None
 
 
 def verified_template_manifest(manifest_dirs: Optional[Sequence[Path]] = None) -> _ManifestVerdict:
-    """The template manifest's entries when a root WA's hybrid signature over it verifies.
+    """The template manifest's entries when an accord holder's composite signature over it verifies.
 
     Cached per manifest and signature file state, so the check runs once per
     change, not once per snapshot. A verdict that waited on the engine is not

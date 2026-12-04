@@ -1667,9 +1667,9 @@ def sign_dump(out_path: str, arm: str) -> str:
     signature claims only provenance: this agent's actor key saw exactly these
     bytes.
 
-    This is the #977 replacement for the FSD §13 ``local_sign_hybrid``
+    This is the #977 replacement for the FSD §13 local-signature
     descope: same "locally signed, not CEG-signed" honesty, but the manifest
-    (byte hash + label + signer + timestamp) and the hybrid signature come
+    (byte hash + label + signer + timestamp) and the signature come
     from the substrate's single purpose-built verb instead of being assembled
     here. NOTE ``sign_object`` requires the LIVE node runtime (in-process
     Engine + edge + federation delivery, 0.5.154 contract); outside one the

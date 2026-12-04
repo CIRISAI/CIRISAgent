@@ -37,7 +37,20 @@ from ciris_engine.schemas.dma.results import ActionSelectionDMAResult
 from ciris_engine.schemas.processors.states import AgentState
 from ciris_engine.schemas.runtime.enums import HandlerActionType, ThoughtStatus
 from ciris_engine.schemas.runtime.models import Thought
-from ciris_engine.schemas.runtime.node_ownership import NODE_UNCLAIMED_ERROR, NodeOwnership, NodeOwnershipReading
+from ciris_engine.schemas.runtime.node_ownership import (
+    NODE_UNCLAIMED_ERROR,
+    OWNER_NOT_VERIFIABLE_ERROR,
+    OWNER_STANDING_MIN_SERVER,
+    OWNER_STANDING_NO_NODE,
+    OWNER_STANDING_UNAVAILABLE,
+    OWNER_STANDING_UNREADABLE,
+    NodeOwnership,
+    NodeOwnershipReading,
+    OwnerStanding,
+)
+
+#: The real standing reader, taken before any fixture replaces it.
+_REAL_STANDING_READ = node_ownership._read_standing_from_node
 
 #: Every test here drives the reader itself; the conftest "owned" stub is off.
 pytestmark = pytest.mark.real_node_ownership
@@ -71,6 +84,12 @@ class Node:
         owner = "owner-eric" if self.reading == NodeOwnershipReading.OWNED else None
         return _ownership(self.reading, owner)
 
+    async def standing(self) -> OwnerStanding:
+        """An owned node whose owner verifies; the standing tests replace this with the real reader."""
+        if self.reading == NodeOwnershipReading.OWNED:
+            return OwnerStanding(identity_ref="owner-eric", verifiable=True)
+        return OwnerStanding(verifiable=False, reason="node_unclaimed")
+
 
 @pytest.fixture
 def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
@@ -84,6 +103,7 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def node(home: Path, monkeypatch: pytest.MonkeyPatch) -> Node:
     n = Node()
     monkeypatch.setattr(node_ownership, "_read_from_node", n.read)
+    monkeypatch.setattr(node_ownership, "_read_standing_from_node", n.standing)
     monkeypatch.setattr(node_ownership, "_cached", None)
     monkeypatch.setattr(node_ownership, "_last_owned", None)
     monkeypatch.setattr(node_ownership, "_inflight", None)
@@ -501,6 +521,132 @@ async def test_owned_setup_complete_creates_users(node: Node, setup_rig: SimpleN
     result = await complete.complete_setup(SetupCompleteRequest(**_SETUP), setup_rig.request, MagicMock())
     assert result.data["status"] == "completed"
     setup_rig.users.assert_awaited_once()
+
+
+# ----------------------------------------------- setup completion: the owner binding is in place (Eric, 2026-12-04)
+
+
+class _Server:
+    """Stands in for the ciris_server module: `owner_standing` answers, raises, or (when None) is absent."""
+
+    def __init__(self, answer: Any = None, raises: Optional[Exception] = None, present: bool = True) -> None:
+        self.calls = 0
+        if present:
+
+            def owner_standing() -> Any:
+                self.calls += 1
+                if raises is not None:
+                    raise raises
+                return answer
+
+            self.owner_standing = owner_standing
+
+
+@pytest.fixture
+def real_standing(node: Node, monkeypatch: pytest.MonkeyPatch) -> Any:
+    """The real standing reader over a fake ciris_server, on an OWNED node (so only the standing gate can refuse)."""
+    import sys
+
+    from ciris_engine.logic.runtime import node_fold
+
+    node.own()
+    monkeypatch.setattr(node_ownership, "_read_standing_from_node", _REAL_STANDING_READ)
+    monkeypatch.setattr(node_fold, "fold_status", lambda: object())
+
+    def install(server: _Server) -> _Server:
+        monkeypatch.setitem(sys.modules, "ciris_server", server)
+        return server
+
+    return install
+
+
+async def _refused(setup_rig: SimpleNamespace) -> Any:
+    with pytest.raises(HTTPException) as exc:
+        await complete.complete_setup(SetupCompleteRequest(**_SETUP), setup_rig.request, MagicMock())
+    assert exc.value.status_code == 409
+    assert exc.value.detail["error"] == OWNER_NOT_VERIFIABLE_ERROR
+    setup_rig.users.assert_not_awaited()
+    assert not setup_rig.config.exists(), "setup stays open: the refused attempt is rolled back"
+    return exc.value.detail
+
+
+@pytest.mark.asyncio
+async def test_verifiable_owner_lets_setup_complete(real_standing: Any, setup_rig: SimpleNamespace) -> None:
+    server = real_standing(_Server({"identity_ref": "owner-eric", "verifiable": True, "reason": None}))
+    result = await complete.complete_setup(SetupCompleteRequest(**_SETUP), setup_rig.request, MagicMock())
+    assert result.data["status"] == "completed"
+    assert server.calls == 1, "the gate asked the node, once"
+    setup_rig.users.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "reason, identity_ref",
+    [
+        ("node_unclaimed", None),
+        ("verify_unknown_key", "owner-eric"),
+        ("verify_signer_revoked", "owner-eric"),
+        ("verify_signer_not_covered", "owner-eric"),
+        ("verify_signer_waiting", "owner-eric"),
+        ("verify_not_identity_ref", "owner-eric"),
+    ],
+)
+async def test_unverifiable_owner_keeps_setup_open_and_says_why(
+    reason: str, identity_ref: Optional[str], real_standing: Any, setup_rig: SimpleNamespace
+) -> None:
+    real_standing(_Server({"identity_ref": identity_ref, "verifiable": False, "reason": reason}))
+    detail = await _refused(setup_rig)
+    assert detail["reason"] == reason
+    assert detail["checked"] is True
+    assert detail["owner_identity_ref"] == identity_ref
+    assert detail["message"].startswith(f"{reason}: ")
+
+
+@pytest.mark.asyncio
+async def test_a_directory_that_cannot_be_read_is_not_yet(real_standing: Any, setup_rig: SimpleNamespace) -> None:
+    real_standing(_Server(raises=RuntimeError("directory read failed")))
+    detail = await _refused(setup_rig)
+    assert detail["reason"] == OWNER_STANDING_UNREADABLE
+    assert detail["checked"] is False, "a raise is 'could not check yet', never a settled no"
+    assert "directory read failed" in detail["message"]
+
+
+@pytest.mark.asyncio
+async def test_a_server_without_owner_standing_fails_closed(real_standing: Any, setup_rig: SimpleNamespace) -> None:
+    real_standing(_Server(present=False))
+    detail = await _refused(setup_rig)
+    assert detail["reason"] == OWNER_STANDING_UNAVAILABLE
+    assert detail["checked"] is False
+    assert f"ciris-server >= {OWNER_STANDING_MIN_SERVER}" in detail["message"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "answer",
+    [
+        None,
+        "yes",
+        {"identity_ref": "owner-eric", "reason": None},
+        {"identity_ref": "owner-eric", "verifiable": 1, "reason": None},
+        {"identity_ref": "owner-eric", "verifiable": "true", "reason": None},
+    ],
+)
+async def test_only_the_literal_true_is_a_yes(answer: Any, real_standing: Any, setup_rig: SimpleNamespace) -> None:
+    """An answer that is not the documented shape is a failed read, not a pass."""
+    real_standing(_Server(answer))
+    detail = await _refused(setup_rig)
+    assert detail["reason"] == OWNER_STANDING_UNREADABLE and detail["checked"] is False
+
+
+@pytest.mark.asyncio
+async def test_no_node_has_no_owner_standing(real_standing: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from ciris_engine.logic.runtime import node_fold
+
+    server = real_standing(_Server({"identity_ref": "owner-eric", "verifiable": True, "reason": None}))
+    monkeypatch.setattr(node_fold, "fold_status", lambda: None)
+    standing = await node_ownership.owner_standing()
+    assert standing.verifiable is False and standing.reason == OWNER_STANDING_NO_NODE and standing.checked is False
+    assert server.calls == 0
 
 
 @pytest.mark.asyncio

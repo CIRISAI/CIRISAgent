@@ -1,4 +1,8 @@
-"""regen_accord_manifest.py --sign-hybrid: A1 signs on this machine through ciris-server.
+"""regen_accord_manifest.py --sign: an accord holder signs on this machine through ciris-server.
+
+One composite signature (ML-DSA-65-Ed25519) under the domain ciris.accord_manifest.v2. The server's composite
+hardware path is not built yet; the call and output shape here are the tool's provisional ones (SIGNER_SUBCOMMAND,
+SIGNER_OUTPUT_KEY).
 
 The keys never reach Python, so these tests drive the wrapper with a fake
 signer binary. What they hold: only the frozen manifest's own bytes, signed as
@@ -21,8 +25,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 FROZEN = b'{"files":{},"signed_at":"2026-11-09T00:00:00Z"}\n'
 OLD = b'{"files":{},"old":true}\n'
-ED = base64.b64encode(b"e" * 64).decode()
-PQC = base64.b64encode(b"p" * 3309).decode()
+SIG = base64.b64encode(b"c" * 3373).decode()
 
 
 @pytest.fixture
@@ -39,19 +42,22 @@ def tool(tmp_path, monkeypatch):
     return mod
 
 
-def _signer(tmp_path: Path, *, exit_code: int = 0, key_id: str = "", digest_of_input: bool = True) -> Path:
+def _signer(
+    tmp_path: Path, *, exit_code: int = 0, key_id: str = "", digest_of_input: bool = True, sig: str = SIG
+) -> Path:
     script = tmp_path / "fake-ciris-server"
     script.write_text(
         f"""#!{sys.executable}
 import hashlib, json, sys
 args = sys.argv[1:]
-assert args[:3] == ["accord", "sign-bytes", "--key-id"] and args[3] in ("A1", "B1", "C1"), args
+assert args[:3] == ["accord", "sign-composite", "--key-id"] and args[3] in ("A1", "B1", "C1"), args
+assert args[args.index("--domain") + 1] == "ciris.accord_manifest.v2", args
 data = open(args[args.index("--in") + 1], "rb").read()
 digest = hashlib.sha256(data).hexdigest() if {digest_of_input!r} else "0" * 64
 if {exit_code}:
     sys.exit({exit_code})
 print(json.dumps({{"key_id": {key_id!r} or args[3], "sha256": digest,
-                   "ed25519_signature_base64": {ED!r}, "mldsa65_signature_base64": {PQC!r}}}))
+                   "signature_alg": "ML-DSA-65-Ed25519", "composite_signature_base64": {sig!r}}}))
 """
     )
     script.chmod(script.stat().st_mode | stat.S_IEXEC)
@@ -59,7 +65,7 @@ print(json.dumps({{"key_id": {key_id!r} or args[3], "sha256": digest,
 
 
 def _run(tool, monkeypatch, signer: Path, tmp_path: Path, *extra: str) -> int:
-    monkeypatch.setattr(sys, "argv", ["x", "--sign-hybrid", "--server-bin", str(signer), "--usb", str(tmp_path), *extra])
+    monkeypatch.setattr(sys, "argv", ["x", "--sign", "--server-bin", str(signer), "--usb", str(tmp_path), *extra])
     return tool.main()
 
 
@@ -68,13 +74,21 @@ def test_signed_frozen_bytes_are_attached(tool, monkeypatch, tmp_path):
     assert tool.MANIFEST.read_bytes() == FROZEN
     doc = json.loads(tool.HYBRID.read_text())
     assert doc == {
-        "signer_key_id": "A1",
-        "domain": "ciris.accord_manifest.v1",
+        "domain": "ciris.accord_manifest.v2",
+        "signer_identity": "A1",
         "manifest_sha256": hashlib.sha256(FROZEN).hexdigest(),
         "manifest_size": len(FROZEN),
-        "ed25519_sig": ED,
-        "ml_dsa_65_sig": PQC,
+        "signature_alg": "ML-DSA-65-Ed25519",
+        "signature": SIG,
     }
+
+
+def test_a_pair_of_signatures_from_the_signer_is_not_attached(tool, monkeypatch, tmp_path):
+    """A signer that returns anything but one 3373-byte composite leaves the previous manifest in place."""
+    lone = base64.b64encode(b"e" * 64).decode()
+    assert _run(tool, monkeypatch, _signer(tmp_path, sig=lone), tmp_path) == 1
+    assert tool.MANIFEST.read_bytes() == OLD
+    assert not tool.HYBRID.exists()
 
 
 @pytest.mark.parametrize(
@@ -112,7 +126,7 @@ def test_the_signer_is_handed_32_bytes_not_the_manifest(tool, monkeypatch, tmp_p
         f'data = open(args[args.index("--in") + 1], "rb").read(); open({str(seen)!r}, "wb").write(data)'))
     assert _run(tool, monkeypatch, signer, tmp_path) == 0
     statement = {
-        "domain": "ciris.accord_manifest.v1",
+        "domain": "ciris.accord_manifest.v2",
         "manifest_sha256": hashlib.sha256(FROZEN).hexdigest(),
         "manifest_size": len(FROZEN),
         "signer_identity": "A1",
@@ -121,14 +135,14 @@ def test_the_signer_is_handed_32_bytes_not_the_manifest(tool, monkeypatch, tmp_p
 
 
 def test_missing_arguments_change_nothing(tool, monkeypatch):
-    monkeypatch.setattr(sys, "argv", ["x", "--sign-hybrid"])
+    monkeypatch.setattr(sys, "argv", ["x", "--sign"])
     assert tool.main() == 1
     assert tool.MANIFEST.read_bytes() == OLD
 
 
 def test_another_holder_can_sign_with_key_id(tool, monkeypatch, tmp_path):
     assert _run(tool, monkeypatch, _signer(tmp_path), tmp_path, "--key-id", "B1") == 0
-    assert json.loads(tool.HYBRID.read_text())["signer_key_id"] == "B1"
+    assert json.loads(tool.HYBRID.read_text())["signer_identity"] == "B1"
 
 
 def test_a_non_holder_key_id_is_refused_before_the_token(tool, monkeypatch, tmp_path):

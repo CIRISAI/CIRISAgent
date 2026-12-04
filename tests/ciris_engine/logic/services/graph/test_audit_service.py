@@ -64,7 +64,7 @@ async def audit_service(memory_bus, temp_db, time_service):
     # A3 cutover / 2.9.7 second-signer removal: wire a real persist engine
     # WITH a local signing identity (mirroring db/core.py's _construct_engine)
     # pointed at a temp DB. The audit service signs entries via
-    # engine.local_sign under engine.local_derived_key_id() — no CIRISVerify
+    # engine.audit_seal_entry under engine.local_derived_key_id() — no CIRISVerify
     # mock is needed.
     #
     # IMPORTANT: this fixture mutates the module-global `_engine` in

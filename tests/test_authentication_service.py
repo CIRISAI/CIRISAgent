@@ -739,49 +739,32 @@ class TestAuthenticationServiceIntegration:
 
     @pytest.mark.asyncio
     async def test_system_tasks_are_signed_and_verified_as_the_agent(self, auth_service, monkeypatch):
-        """Tasks are the agent's work: signed hybrid with the engine's local key.
+        """Tasks are the agent's work: one composite signature with the engine's local key.
 
         The service's own task verifier had no production caller and is gone;
-        the signature is checked here the way any verifier must check it,
-        hybrid-required (#1348).
+        the signature is checked here the way any verifier must check it: one
+        composite under the system-task domain.
         """
         import base64 as _b64
 
-        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
-
         from ciris_engine.logic.persistence.models import graph as graph_mod
-        from ciris_engine.schemas.runtime.models import Task, TaskStatus
-
-        sk = Ed25519PrivateKey.generate()
-        pub_b64 = _b64.b64encode(sk.public_key().public_bytes_raw()).decode()
-
-        class _Engine:
-            def local_derived_key_id(self):
-                return "qa-runner-ciris-agent-test"
-
-            def local_sign_hybrid(self, data):
-                return {"classical_sig": sk.sign(data), "pqc_sig": b"pqc:" + data}
-
-            def wa_cert_get(self, *_a, **_k):
-                return None  # the signer is no WA: verification takes the agent-key path
-
-            def verify_hybrid(self, data, sig_b64, pqc_sig, ed_pub_b64, pqc_pub, policy):
-                assert policy == "strict" and pqc_sig and pqc_pub, "hybrid required (#1348)"
-                Ed25519PublicKey.from_public_bytes(_b64.b64decode(ed_pub_b64)).verify(_b64.b64decode(sig_b64), data)
-                if _b64.b64decode(pqc_sig) != b"pqc:" + data:
-                    raise ValueError("pqc half does not verify")
-
-        engine = _Engine()
-        monkeypatch.setattr(graph_mod, "get_persist_engine", lambda: engine)
-
         from ciris_engine.logic.utils import substrate_signing
+        from ciris_engine.schemas.runtime.models import Task, TaskStatus
+        from tests.fixtures.composite_engine import CompositeEngine
+
+        engine = CompositeEngine("qa-runner-ciris-agent-test")
+        monkeypatch.setattr(graph_mod, "get_persist_engine", lambda: engine)
 
         def _verifies(t: Task) -> bool:
             try:
-                substrate_signing.verify_hybrid_required(
-                    engine, auth_service._task_canonical_bytes(t), t.signature, t.signature_pqc, pub_b64, "pqc-pub"
+                substrate_signing.verify_composite(
+                    engine,
+                    substrate_signing.SigningDomain.SYSTEM_TASK,
+                    auth_service._task_canonical_bytes(t),
+                    t.signature or "",
+                    t.signed_by or "",
                 )
-            except Exception:
+            except ValueError:
                 return False
             return True
 
@@ -794,15 +777,22 @@ class TestAuthenticationServiceIntegration:
             created_at=datetime.now(timezone.utc).isoformat(),
             updated_at=datetime.now(timezone.utc).isoformat(),
         )
-        task.signed_by, task.signature, task.signed_at, task.signature_pqc = await auth_service.sign_system_task(task)
+        task.signed_by, task.signature, task.signed_at = await auth_service.sign_system_task(task)
         assert task.signed_by == "qa-runner-ciris-agent-test"
-        assert task.signature_pqc, "both halves are produced (#1348)"
+        assert "signature_pqc" not in Task.model_fields, "one composite signature (Eric, 2026-12-04)"
+        assert len(_b64.b64decode(task.signature)) == 3373
+        assert [d for d, _ in engine.sign_calls] == ["ciris.agent.system_task.v1"]
         assert _verifies(task) is True
 
-        pqc = task.signature_pqc
-        task.signature_pqc = None
-        assert _verifies(task) is False, "Ed25519 alone is not accepted (#1348)"
-        task.signature_pqc = pqc
+        # The same bytes signed as a deferral resolution are not a task signature.
+        good = task.signature
+        task.signature = _b64.b64encode(
+            engine.sign_composite("ciris.agent.deferral_resolution.v1", auth_service._task_canonical_bytes(task))
+        ).decode()
+        assert _verifies(task) is False
+        task.signature = _b64.b64encode(b"\x01" * 64).decode()
+        assert _verifies(task) is False, "a lone Ed25519 signature is not accepted"
+        task.signature = good
 
         task.description = "Tampered description"
         assert _verifies(task) is False

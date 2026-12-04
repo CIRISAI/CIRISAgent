@@ -1,11 +1,11 @@
 """Audit subsystem for CIRIS Engine.
 
 2.9.7 DRY purge (second-signer removal): the substrate owns the audit
-chain AND the signing identity. All audit/trace signatures come from the
-persist Engine's federation-registered local signer:
+chain AND the signing identity. Audit entries are sealed by the persist
+Engine with the node's composite key (ML-DSA-65-Ed25519, agent 3.0):
 
-- ``engine.local_sign(data)``          — Ed25519 signature (64 raw bytes)
-- ``engine.local_public_key_b64()``    — the signer's public key (base64)
+- ``engine.audit_seal_entry(entry)``   — signs the entry under ``ciris.audit_entry.v1``
+- ``engine.local_public_key_b64()``    — the signer's Ed25519 public key (base64), the entry's actor id
 - ``engine.local_derived_key_id()``    — the federation-registered key_id
   (``derive_key_id(<alias>, <pubkey>)``); the ONLY id the substrate
   verifies against. Stamping anything else lands ``verify_unknown_key``.

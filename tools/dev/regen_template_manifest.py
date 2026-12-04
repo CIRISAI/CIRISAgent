@@ -15,15 +15,15 @@ sort_keys JSON of the templates object -- so existing signatures stay checkable.
 
     python3 tools/dev/regen_template_manifest.py            # rebuild and sign (retired classical root)
     python3 tools/dev/regen_template_manifest.py --check    # verify, write nothing
-    python3 tools/dev/regen_template_manifest.py --sign-hybrid \
+    python3 tools/dev/regen_template_manifest.py --sign \
         --server-bin <ciris-server> --usb <holder usb dir> [--key-id A1|B1|C1] [--module <ykcs11.so>]
 
---sign-hybrid is the release step that PRE-APPROVES the shipped templates (Eric, 2026-11-20: "the template
+--sign is the release step that PRE-APPROVES the shipped templates (Eric, 2026-11-20: "the template
 ships pre-approved"). An accord holder signs, on their own machine with keys never leaving it, the
 statement the agent's boot check verifies (identity_profile._signed_statement_bytes: domain
-ciris.template_manifest.v1, the manifest's sha256 and size, the signer), through ciris-server's
-`accord sign-bytes` exactly as regen_accord_manifest.py does. The result is pre-approved-templates.hybrid.json.
-A shipped template whose bytes match a hybrid-signed manifest gets its identity base link at first boot with
+ciris.identity_template.v1, the manifest's sha256 and size, the signer), through ciris-server's
+hardware signing path exactly as regen_accord_manifest.py does. The result is pre-approved-templates.hybrid.json.
+A shipped template whose bytes match a holder-signed manifest gets its identity base link at first boot with
 no Wise Authority step; a custom or modified template still asks a WA.
 
 --check exits 0 when the manifest covers every template with a matching checksum
@@ -49,6 +49,14 @@ REPO = pathlib.Path(__file__).resolve().parents[2]
 TEMPLATES = REPO / "ciris_engine" / "ciris_templates"
 MANIFEST = REPO / "ciris_engine" / "data" / "seed" / "pre-approved-templates.json"
 HYBRID = REPO / "ciris_engine" / "data" / "seed" / "pre-approved-templates.hybrid.json"
+
+#: PROVISIONAL (2026-12-04): the server's hardware signing path still makes the two-signature pair; its composite
+#: form is not built. This is the call and the output this tool expects once it is; change both here when Server
+#: publishes the real shape. Until then --sign cannot succeed and --attach takes a signature made elsewhere.
+SIGNER_SUBCOMMAND = ("accord", "sign-composite")
+SIGNER_OUTPUT_KEY = "composite_signature_base64"
+SIGNATURE_ALG = "ML-DSA-65-Ed25519"
+SIGNATURE_LEN = 3373
 # Location of the 32-byte ed25519 signing key, supplied by the operator. Kept out
 # of the source so the tool carries no assumption about where a steward keeps it.
 KEY_ENV = "CIRIS_ROOT_WA_KEY"
@@ -145,8 +153,8 @@ def regen() -> int:
     return 0
 
 
-def check_hybrid() -> int:
-    """The hybrid pre-approval, structurally: the signer is an accord holder and the doc is over these bytes.
+def check_signature() -> int:
+    """The pre-approval, structurally: the signer is an accord holder and the doc is over these bytes.
 
     The signature itself is verified by the agent at boot, against the holder's record in the directory
     (identity_profile.verified_template_manifest); here only what can be checked without an engine.
@@ -165,18 +173,18 @@ def check_hybrid() -> int:
         print(f"FAIL: {HYBRID.name} is not JSON")
         return 1
     bad = []
-    if doc.get("signer_key_id") not in ACCORD_MANIFEST_SIGNERS:
-        bad.append(f"signer {doc.get('signer_key_id')!r} is not an accord holder {ACCORD_MANIFEST_SIGNERS}")
+    if doc.get("signer_identity") not in ACCORD_MANIFEST_SIGNERS:
+        bad.append(f"signer {doc.get('signer_identity')!r} is not an accord holder {ACCORD_MANIFEST_SIGNERS}")
     if doc.get("domain") != TEMPLATE_MANIFEST_DOMAIN:
         bad.append(f"domain {doc.get('domain')!r} is not {TEMPLATE_MANIFEST_DOMAIN}")
     if doc.get("manifest_size") != len(body) or doc.get("manifest_sha256") != hashlib.sha256(body).hexdigest():
-        bad.append("the signature is over a different manifest (size or sha256 differs): re-run --sign-hybrid")
-    if not (doc.get("ed25519_sig") and doc.get("ml_dsa_65_sig")):
-        bad.append("a signature half is missing")
+        bad.append("the signature is over a different manifest (size or sha256 differs): re-run --sign")
+    if doc.get("signature_alg") != SIGNATURE_ALG or not doc.get("signature"):
+        bad.append(f"not one {SIGNATURE_ALG} composite signature (the earlier two-signature form is not accepted)")
     for line in bad:
         print(f"FAIL: {line}")
     if not bad:
-        print(f"pre-approved by {doc['signer_key_id']} over {len(body)} bytes (verified at boot against the holder record)")
+        print(f"pre-approved by {doc['signer_identity']} over {len(body)} bytes (verified at boot against the holder record)")
     return 1 if bad else 0
 
 
@@ -188,12 +196,12 @@ def _opt(name: str) -> str | None:
     return None
 
 
-def sign_hybrid() -> int:
+def sign_manifest() -> int:
     """Rebuild the manifest from the templates on disk and have an accord holder pre-approve it.
 
-    The keys never pass through Python (ciris-server's `accord sign-bytes` opens the holder's YubiKey and USB
+    The keys never pass through Python (ciris-server opens the holder's YubiKey and USB
     halves). This side freezes the bytes, has the holder sign the 32-byte statement digest, checks the returned
-    digest, and writes the hybrid doc the agent verifies. Any failure restores the previous files.
+    digest, and writes the signature file the agent verifies. Any failure restores the previous files.
     """
     import subprocess
     import tempfile
@@ -208,7 +216,7 @@ def sign_hybrid() -> int:
         print(f"FAIL: {key_id!r} is not an accord holder {ACCORD_MANIFEST_SIGNERS}")
         return 1
     if not server_bin or not usb:
-        print("usage: regen_template_manifest.py --sign-hybrid --server-bin <ciris-server> --usb <dir> [--key-id A1|B1|C1]")
+        print("usage: regen_template_manifest.py --sign --server-bin <ciris-server> --usb <dir> [--key-id A1|B1|C1]")
         return 1
     prior_manifest = MANIFEST.read_bytes() if MANIFEST.exists() else None
     prior_hybrid = HYBRID.read_bytes() if HYBRID.exists() else None
@@ -229,7 +237,7 @@ def sign_hybrid() -> int:
     current = json.loads(prior_manifest).get("templates") if prior_manifest else None
     if current == templates:
         # Up to date: pre-approve these exact bytes. The retired classical root fields stay (the template ledgers
-        # still name that key); nothing accepts them (100% PQC, 2.20.0) -- the hybrid signature is the approval.
+        # still name that key); nothing accepts them (100% PQC, 2.20.0) -- the composite signature is the approval.
         body = prior_manifest
     else:
         # The templates moved: rebuild. The retired root's fields cannot be re-signed, so they are not carried.
@@ -254,7 +262,8 @@ def sign_hybrid() -> int:
     tmp.write(signed)
     tmp.close()
     statement_path = pathlib.Path(tmp.name)
-    cmd = [server_bin, "accord", "sign-bytes", "--key-id", key_id, "--usb", usb, "--in", str(statement_path)]
+    cmd = [server_bin, *SIGNER_SUBCOMMAND, "--key-id", key_id, "--domain", TEMPLATE_MANIFEST_DOMAIN]
+    cmd += ["--usb", usb, "--in", str(statement_path)]
     for flag in ("--module", "--piv-slot"):
         val = _opt(flag)
         if val:
@@ -270,7 +279,9 @@ def sign_hybrid() -> int:
     try:
         out = json.loads(proc.stdout)
         out_key_id, got = out["key_id"], out["sha256"]
-        ed_b64, pqc_b64 = out["ed25519_signature_base64"], out["mldsa65_signature_base64"]
+        signature_b64 = out[SIGNER_OUTPUT_KEY]
+        if len(base64.b64decode(signature_b64, validate=True)) != SIGNATURE_LEN:
+            raise ValueError("not a composite signature")
     except (ValueError, KeyError, TypeError):
         return restore("the signer's output is not the expected JSON")
     if out_key_id != key_id:
@@ -281,28 +292,28 @@ def sign_hybrid() -> int:
         json.dumps(
             {
                 "domain": TEMPLATE_MANIFEST_DOMAIN,
-                "signer_key_id": key_id,
-                "manifest_size": len(body),
+                "signer_identity": key_id,
                 "manifest_sha256": hashlib.sha256(body).hexdigest(),
-                "ed25519_sig": ed_b64,
-                "ml_dsa_65_sig": pqc_b64,
+                "manifest_size": len(body),
+                "signature_alg": SIGNATURE_ALG,
+                "signature": signature_b64,
             },
             indent=2,
         )
         + "\n",
         encoding="utf-8",
     )
-    if check_hybrid() != 0:
+    if check_signature() != 0:
         return restore("the written pre-approval does not check")
     print(f"done: commit {MANIFEST.name} and {HYBRID.name}")
     return 0
 
 
 if __name__ == "__main__":
-    if "--sign-hybrid" in sys.argv:
-        sys.exit(sign_hybrid())
-    if "--check-hybrid" in sys.argv:
-        sys.exit(check_hybrid())
+    if "--sign" in sys.argv:
+        sys.exit(sign_manifest())
+    if "--check-signature" in sys.argv:
+        sys.exit(check_signature())
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true")
     sys.exit(check() if ap.parse_args().check else regen())

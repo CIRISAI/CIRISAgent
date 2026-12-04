@@ -249,37 +249,64 @@ async def test_the_loader_reads_refs_prev_and_the_base_link_from_the_signed_rows
 # ---------------------------------------------- bootstrap: the shipped template
 
 
-def _signed_manifest(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, verifies: bool = True) -> None:
-    """A copy of the shipped manifest under a fake root-WA hybrid signature, with a directory record."""
+def _signed_manifest(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    verifies: bool = True,
+    signing_domain: str = "ciris.identity_template.v1",
+) -> None:
+    """A copy of the shipped manifest under a fixture accord holder's composite signature, held in the directory."""
+    import base64
+
+    from tests.fixtures.composite_engine import CompositeEngine
+
     manifest_bytes = (Path(ip.MANIFEST_DIRS[0]) / ip.TEMPLATE_MANIFEST_FILE).read_bytes()
     (tmp_path / ip.TEMPLATE_MANIFEST_FILE).write_bytes(manifest_bytes)
+    engine = CompositeEngine("node-key").hold("A1", identity_type="accord_holder")
+    signed_as = "A1" if verifies else "B1"  # B1's signature under A1's name does not verify
+    signature = engine.sign_as(signed_as, signing_domain, ip._signed_statement_bytes(manifest_bytes, "A1"))
     (tmp_path / ip.TEMPLATE_MANIFEST_SIGNATURE_FILE).write_text(
         json.dumps(
             {
-                "signer_key_id": "A1",
                 "domain": ip.TEMPLATE_MANIFEST_DOMAIN,
+                "signer_identity": "A1",
                 "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
                 "manifest_size": len(manifest_bytes),
-                "ed25519_sig": "ZWQ=",
-                "ml_dsa_65_sig": "cHFj",
+                "signature_alg": "ML-DSA-65-Ed25519",
+                "signature": base64.b64encode(signature).decode(),
             }
         ),
         encoding="utf-8",
     )
     monkeypatch.setattr(ip, "MANIFEST_DIRS", (tmp_path,))
-    record = {"identity_type": "accord_holder", "pubkey_ed25519_base64": "ZWQ=", "pubkey_ml_dsa_65_base64": "cHFj"}
-    engine = SimpleNamespace(lookup_public_key=lambda key_id: json.dumps(record) if key_id == "A1" else None)
     from ciris_engine.logic.persistence.models import graph as graph_store
-    from ciris_engine.logic.utils import substrate_signing
 
     monkeypatch.setattr(graph_store, "get_persist_engine", lambda: engine)
 
-    def _verify(*_: Any) -> None:
-        if not verifies:
-            raise ValueError("bad signature")
 
-    monkeypatch.setattr(substrate_signing, "verify_hybrid_required", _verify)
-    monkeypatch.setattr(ip, "_signed_statement_bytes", lambda manifest, signer: b"stmt" + signer.encode())
+def test_a_holders_signature_under_the_accord_manifest_domain_does_not_pre_approve_templates(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """One purpose per signature: the template manifest is signed under ciris.identity_template.v1 only."""
+    _signed_manifest(monkeypatch, tmp_path, signing_domain="ciris.accord_manifest.v2")
+    assert ip.shipped_template_verified("default", DEFAULT_SHA) == (False, ip.REASON_BAD_SIGNATURE)
+
+
+def test_the_shipped_template_signature_file_awaits_the_holders_re_sign(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The file in the tree is the earlier pair. Until an accord holder re-signs with the composite, the shipped
+    template is not pre-approved (it asks a Wise Authority for its base link); nothing reads the earlier form.
+    When the re-signed file lands this marker fails and is replaced by a check of the real signature."""
+    from tests.fixtures.composite_engine import CompositeEngine
+
+    shipped = json.loads((Path(ip.MANIFEST_DIRS[0]) / ip.TEMPLATE_MANIFEST_SIGNATURE_FILE).read_text(encoding="utf-8"))
+    if "signature" in shipped:
+        pytest.fail("the shipped template manifest signature is the composite now: replace this marker test")
+    engine = CompositeEngine("node-key").hold("A1", identity_type="accord_holder")
+    from ciris_engine.logic.persistence.models import graph as graph_store
+
+    monkeypatch.setattr(graph_store, "get_persist_engine", lambda: engine)
+    assert ip.shipped_template_verified("default", DEFAULT_SHA) == (False, ip.REASON_BAD_SIGNATURE)
+    assert engine.verify_calls == []
 
 
 def test_the_shipped_template_is_checked_against_the_root_signed_manifest(

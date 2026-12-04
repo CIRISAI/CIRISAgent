@@ -271,19 +271,14 @@ class DeferralVerification(str, Enum):
 class DeferralResponse(BaseModel):
     """WA response to deferral request.
 
-    ``signature`` is the classical (Ed25519) half of a hybrid signature over
-    :func:`deferral_resolution_payload`, produced by the local node's persist
+    ``signature`` is one composite signature (ML-DSA-65-Ed25519, base64 of
+    3373 bytes) over :func:`deferral_resolution_payload` under the domain
+    ``ciris.agent.deferral_resolution.v1``, produced by the local node's persist
     signing key — the delegate that the owner's CEG federation identity
-    authorized to operate. ``signature_pqc`` is the ML-DSA-65 half over
-    ``canonical || classical_sig``. ``owner_key_id`` records the CEG federation
+    authorized to operate. ``owner_key_id`` records the CEG federation
     identity the signing key chains to, so an approval is traceable to the same
     root of authority that permits the agent to run at all rather than to a
     second, ad-hoc key.
-
-    The field naming follows the CEG row convention already used across the
-    substrate (``scrub_signature_classical`` / ``scrub_signature_pqc``): the
-    classical half is required, the PQC half is ``None`` while a deployment is
-    hybrid-pending.
 
     ``signature`` was historically an f-string (``api_{user}_{timestamp}``) or
     the empty string (CIRISAgent#944) — forms that carry no key material and
@@ -302,10 +297,6 @@ class DeferralResponse(BaseModel):
     signed_at: Optional[str] = Field(
         default=None,
         description="ISO-8601 instant the signature commits to. Without it the canonical payload cannot be rebuilt, so the signature cannot be checked.",
-    )
-    signature_pqc: Optional[str] = Field(
-        default=None,
-        description="Base64 ML-DSA-65 signature over (canonical || classical_sig). None while hybrid-pending.",
     )
     signing_key_id: Optional[str] = Field(
         default=None,
@@ -425,7 +416,6 @@ def deferral_resolution_record(
         # Verification material (#944).
         "signature": response.signature,
         "signed_at": response.signed_at,
-        "signature_pqc": response.signature_pqc,
         "signing_key_id": response.signing_key_id,
         "owner_key_id": response.owner_key_id,
         "verification": verification.value,

@@ -42,6 +42,10 @@ from ciris_engine.schemas.runtime.node_ownership import (
     NodeOwnerRecord,
     NodeOwnership,
     NodeOwnershipReading,
+    OWNER_STANDING_NO_NODE,
+    OWNER_STANDING_UNAVAILABLE,
+    OWNER_STANDING_UNREADABLE,
+    OwnerStanding,
 )
 
 logger = logging.getLogger(__name__)
@@ -194,6 +198,64 @@ async def hold_until_node_owned(stop_event: Optional[asyncio.Event] = None) -> b
             await asyncio.wait_for(stop_event.wait(), timeout=NODE_OWNERSHIP_HOLD_TICK_SECONDS)
         except asyncio.TimeoutError:
             pass
+
+
+def _read_owner_standing_sync() -> OwnerStanding:
+    """One read of ``ciris_server.owner_standing()``. Blocking; never call on the event loop.
+
+    The node answers; the agent seeds and fetches no key record. A server without the read (older than 0.6.0)
+    is a reading of its own, not verifiable. A raise propagates to the caller, which reports "could not check yet".
+    """
+    import ciris_server  # type: ignore[import-untyped,import-not-found,unused-ignore]
+
+    read = getattr(ciris_server, "owner_standing", None)
+    if read is None:
+        return OwnerStanding(verifiable=False, reason=OWNER_STANDING_UNAVAILABLE, checked=False)
+    answer = read()
+    if not isinstance(answer, dict) or not isinstance(answer.get("verifiable"), bool):
+        raise RuntimeError("owner_standing() did not return {identity_ref, verifiable, reason}")
+    identity_ref, reason = answer.get("identity_ref"), answer.get("reason")
+    return OwnerStanding(
+        identity_ref=identity_ref if isinstance(identity_ref, str) and identity_ref else None,
+        # Only the literal True is a yes.
+        verifiable=answer["verifiable"] is True,
+        reason=reason if isinstance(reason, str) and reason else None,
+    )
+
+
+async def _read_standing_from_node() -> OwnerStanding:
+    """One uncached read. A failure is "could not check yet" (``checked`` False), never an exception and never a yes."""
+    from ciris_engine.logic.runtime.node_fold import fold_status
+
+    if fold_status() is None:
+        return OwnerStanding(
+            verifiable=False,
+            reason=OWNER_STANDING_NO_NODE,
+            checked=False,
+            detail="no node in this deployment (CIRIS_NODE_FOLD=false)",
+        )
+    try:
+        from ciris_engine.logic.utils.gate_reads import run_gate_read
+
+        return await asyncio.wait_for(
+            run_gate_read(_read_owner_standing_sync), timeout=NODE_OWNERSHIP_READ_TIMEOUT_SECONDS
+        )
+    except asyncio.TimeoutError:
+        detail = f"no answer in {NODE_OWNERSHIP_READ_TIMEOUT_SECONDS}s"
+    except Exception as e:  # noqa: BLE001 - a raise is "not yet"
+        detail = f"{type(e).__name__}: {e}"
+    return OwnerStanding(verifiable=False, reason=OWNER_STANDING_UNREADABLE, checked=False, detail=detail)
+
+
+async def owner_standing() -> OwnerStanding:
+    """Whether the owner binding is in place and the owner's signature would verify now. Always read fresh.
+
+    The setup-completion gate (Eric, 2026-12-04). Not cached: it is asked once, at the decision.
+    """
+    standing = await _read_standing_from_node()
+    if not standing.verifiable:
+        logger.warning("Owner standing: %s", standing.refusal_message())
+    return standing
 
 
 def _read_owner_record_sync() -> Optional[NodeOwnerRecord]:

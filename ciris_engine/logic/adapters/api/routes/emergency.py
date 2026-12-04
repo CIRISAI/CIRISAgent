@@ -1,10 +1,10 @@
 """Emergency shutdown, signed by the seated Wise Authority (Eric, 2026-11-08).
 
 No session is needed: the signature is the authentication. The command must
-carry a valid hybrid signature (Ed25519 + ML-DSA-65, verified strict) from the
-node's seated Wise Authority, which today is the node's owner. The signer's key
-is resolved from the federation directory, and a record without its ML-DSA-65
-half is refused.
+carry one valid composite signature (ML-DSA-65-Ed25519) under the domain
+``ciris.emergency_shutdown.v1`` from the node's seated Wise Authority, which
+today is the node's owner. The substrate verifies it under the signer's live key
+record in this node's directory; a signer whose record is not held is refused.
 
 Accord holders (A1, B1, C1) are refused here even with a valid signature:
 their emergency act is the HUMANITY_ACCORD halt (POST /v1/accord/halt and its
@@ -15,7 +15,7 @@ import base64
 import json
 import logging
 from datetime import datetime, timedelta, timezone
-from typing import Any, Optional, Tuple
+from typing import Any, Optional
 
 from fastapi import APIRouter, HTTPException, Request
 
@@ -43,10 +43,10 @@ class EmergencyRefused(Exception):
 
 
 def canonical_command_bytes(command: WASignedCommand) -> bytes:
-    """The bytes both halves cover: JCS over every field but the signatures."""
+    """The bytes the signature covers: JCS over every field but the signature."""
     from ciris_adapters.ciris_verify.ffi_bindings import jcs_canonicalize  # substrate-provided canonicalizer
 
-    body = command.model_dump(mode="json", exclude={"signature", "signature_pqc"})
+    body = command.model_dump(mode="json", exclude={"signature"})
     canonical: bytes = jcs_canonicalize(body)
     return canonical
 
@@ -63,16 +63,18 @@ def _check_window(command: WASignedCommand, now: datetime) -> None:
             raise EmergencyRefused(403, "Command has expired")
 
 
-def _signer_record(engine: Any, key_id: str) -> Tuple[str, str, Optional[str]]:
+def _signer_identity_type(engine: Any, key_id: str) -> Optional[str]:
+    """The signer's identity type from the record this node holds; a signer with no held record is refused.
+
+    Read only to send accord holders to the accord halt. The signature is verified by the substrate under the
+    signer's live key record, never from keys read here.
+    """
     raw = engine.lookup_public_key(key_id)
     record = json.loads(raw) if raw else None
     if not isinstance(record, dict):
         raise EmergencyRefused(403, "Signer is not in the federation directory")
-    ed, pqc = record.get("pubkey_ed25519_base64"), record.get("pubkey_ml_dsa_65_base64")
-    if not (isinstance(ed, str) and ed and isinstance(pqc, str) and pqc):
-        raise EmergencyRefused(403, "Signer's key record has no ML-DSA-65 half")
     identity_type = record.get("identity_type")
-    return ed, pqc, identity_type if isinstance(identity_type, str) else None
+    return identity_type if isinstance(identity_type, str) else None
 
 
 def _seated_wa(engine: Any) -> Optional[str]:
@@ -83,7 +85,7 @@ def _seated_wa(engine: Any) -> Optional[str]:
 
 
 def verify_command(engine: Any, command: WASignedCommand, now: Optional[datetime] = None) -> None:
-    """Raise EmergencyRefused unless the command is in date, from the seated WA, and verifies hybrid."""
+    """Raise EmergencyRefused unless the command is in date, from the seated WA, and its composite signature verifies."""
     from ciris_engine.logic.utils import substrate_signing
 
     if command.command_type != EmergencyCommandType.SHUTDOWN_NOW:
@@ -91,12 +93,15 @@ def verify_command(engine: Any, command: WASignedCommand, now: Optional[datetime
     _check_window(command, now or datetime.now(timezone.utc))
     if command.signer_key_id in ACCORD_HOLDER_KEY_IDS:
         raise EmergencyRefused(403, "Accord holders act through the accord halt (POST /v1/accord/halt), not this route")
-    ed_pub, pqc_pub, identity_type = _signer_record(engine, command.signer_key_id)
-    if identity_type == _ACCORD_HOLDER_IDENTITY:
+    if _signer_identity_type(engine, command.signer_key_id) == _ACCORD_HOLDER_IDENTITY:
         raise EmergencyRefused(403, "Accord holders act through the accord halt (POST /v1/accord/halt), not this route")
     try:
-        substrate_signing.verify_hybrid_required(
-            engine, canonical_command_bytes(command), command.signature, command.signature_pqc, ed_pub, pqc_pub
+        substrate_signing.verify_composite(
+            engine,
+            substrate_signing.SigningDomain.EMERGENCY_SHUTDOWN,
+            canonical_command_bytes(command),
+            command.signature,
+            command.signer_key_id,
         )
     except Exception as exc:
         logger.warning("[EMERGENCY] signature refused: %s", type(exc).__name__)
@@ -116,7 +121,7 @@ def verify_command(engine: Any, command: WASignedCommand, now: Optional[datetime
     },
 )
 async def emergency_shutdown(command: WASignedCommand, request: Request) -> SuccessResponse[EmergencyShutdownStatus]:
-    """Shut the agent down now, on a hybrid-signed command from the seated Wise Authority."""
+    """Shut the agent down now, on a command signed by the seated Wise Authority."""
     from ciris_engine.logic.persistence.models.graph import get_persist_engine
 
     logger.critical("Emergency shutdown requested, signer %s", command.signer_key_id)

@@ -1,109 +1,117 @@
-"""Emergency shutdown: works only with a valid hybrid signature from the seated WA (Eric, 2026-11-08).
+"""Emergency shutdown: works only with a valid composite signature from the seated WA (Eric, 2026-11-08).
 
-Accord holders (A1/B1/C1) are refused: their emergency act is the accord halt.
+Since agent 3.0 the command carries ONE signature (ML-DSA-65-Ed25519) made in the client with the person's
+composite key under the domain ``ciris.emergency_shutdown.v1`` (Eric, 2026-12-04). The substrate verifies it under
+the signer's held key record. Accord holders (A1/B1/C1) are refused: their emergency act is the accord halt.
 """
 
 import base64
-import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from ciris_engine.logic.adapters.api.routes import emergency
 from ciris_engine.schemas.services.shutdown import WASignedCommand
+from tests.fixtures.composite_engine import CompositeEngine
 
 OWNER = "owner-fedid-1"
 NOW = datetime(2026, 11, 8, 12, 0, tzinfo=timezone.utc)
+DOMAIN = "ciris.emergency_shutdown.v1"
 
 
-class _Engine:
-    def __init__(self, records, owner=OWNER):
-        self.records, self.owner = records, owner
-
-    def local_derived_key_id(self):
-        return "node-key"
-
-    def owner_of_json(self, key_id):
-        return json.dumps(self.owner)  # the substrate's owner_of_json: a JSON string, or null
-
-    def lookup_public_key(self, key_id):
-        rec = self.records.get(key_id)
-        return json.dumps(rec) if rec else None
-
-    def verify_hybrid(self, msg, ed_b64, pqc_b64, ed_pub, pqc_pub, policy):
-        assert policy == "strict"
-        ed = base64.b64decode(ed_b64)
-        if ed != b"ed:" + ed_pub.encode() + msg[:16] or base64.b64decode(pqc_b64) != b"pqc:" + msg + ed:
-            raise ValueError("bad signature")
+def _engine(*held: str, owner: str | None = OWNER, identity_type: str = "user") -> CompositeEngine:
+    engine = CompositeEngine("node-key")
+    for identity in held:
+        engine.hold(identity, identity_type=identity_type)
+    if owner is not None:
+        engine.bind_owner("node-key", owner)
+    return engine
 
 
-def _rec(identity_type="user", pqc=True):
-    r = {"pubkey_ed25519_base64": "ZWQ=", "identity_type": identity_type}
-    if pqc:
-        r["pubkey_ml_dsa_65_base64"] = "cHFj"
-    return r
-
-
-def _signed(signer=OWNER, issued=NOW, **over):
+def _signed(engine: CompositeEngine, signer: str = OWNER, issued: datetime = NOW, domain: str = DOMAIN, **over):
+    """What the person's client sends: the composite over the JCS of every field but ``signature``."""
     cmd = WASignedCommand(
-        command_id="c1", command_type="SHUTDOWN_NOW", signer_key_id=signer, issued_at=issued,
-        reason="test", signature="", signature_pqc="",
+        command_id="c1", command_type="SHUTDOWN_NOW", signer_key_id=signer, issued_at=issued, reason="test", signature=""
     )
-    msg = emergency.canonical_command_bytes(cmd)
-    ed = b"ed:" + b"ZWQ=" + msg[:16]
-    cmd = cmd.model_copy(update={"signature": base64.b64encode(ed).decode(),
-                                 "signature_pqc": base64.b64encode(b"pqc:" + msg + ed).decode()})
-    return cmd.model_copy(update=over)
+    signature = engine.sign_as(signer, domain, emergency.canonical_command_bytes(cmd))
+    return cmd.model_copy(update={"signature": base64.b64encode(signature).decode(), **over})
 
 
-def _owner_engine(owner_key, owner_rec=None):
-    return _Engine({owner_key: owner_rec or _rec()}, owner=owner_key)
+def test_the_command_carries_one_signature_field() -> None:
+    assert "signature_pqc" not in WASignedCommand.model_fields
+    cmd = WASignedCommand(
+        command_id="c1", command_type="SHUTDOWN_NOW", signer_key_id=OWNER, issued_at=NOW, reason="r", signature="x"
+    )
+    assert b'"signature"' not in emergency.canonical_command_bytes(cmd)
 
 
-def test_the_seated_wa_with_a_valid_hybrid_signature_is_accepted() -> None:
-    emergency.verify_command(_owner_engine(OWNER), _signed(), now=NOW)
+def test_the_seated_wa_with_a_valid_signature_is_accepted() -> None:
+    engine = _engine(OWNER)
+    emergency.verify_command(engine, _signed(engine), now=NOW)
+    assert [(d, who) for d, _, who in engine.verify_calls] == [(DOMAIN, OWNER)]
 
 
-def test_a_missing_pqc_half_is_refused() -> None:
+def test_a_lone_ed25519_signature_is_refused() -> None:
+    engine = _engine(OWNER)
+    cmd = _signed(engine, signature=base64.b64encode(b"\x01" * 64).decode())
     with pytest.raises(emergency.EmergencyRefused, match="Invalid signature"):
-        emergency.verify_command(_owner_engine(OWNER), _signed(signature_pqc=""), now=NOW)
+        emergency.verify_command(engine, cmd, now=NOW)
 
 
 def test_a_changed_reason_is_refused() -> None:
+    engine = _engine(OWNER)
     with pytest.raises(emergency.EmergencyRefused, match="Invalid signature"):
-        emergency.verify_command(_owner_engine(OWNER), _signed(reason="other"), now=NOW)
+        emergency.verify_command(engine, _signed(engine, reason="other"), now=NOW)
 
 
-def test_a_signer_without_an_ml_dsa_key_is_refused() -> None:
-    with pytest.raises(emergency.EmergencyRefused, match="ML-DSA-65"):
-        emergency.verify_command(_owner_engine(OWNER, _rec(pqc=False)), _signed(), now=NOW)
+@pytest.mark.parametrize("other", ["ciris.agent.system_task.v1", "ciris.agent.deferral_resolution.v1"])
+def test_the_persons_signature_under_another_domain_is_refused(other: str) -> None:
+    engine = _engine(OWNER)
+    with pytest.raises(emergency.EmergencyRefused, match="Invalid signature"):
+        emergency.verify_command(engine, _signed(engine, domain=other), now=NOW)
+
+
+def test_a_signer_whose_record_this_node_does_not_hold_is_refused() -> None:
+    """The owner's record reaches the node by owner binding or sync; before that the command is refused."""
+    engine = _engine()  # nobody held but the node itself
+    with pytest.raises(emergency.EmergencyRefused, match="not in the federation directory"):
+        emergency.verify_command(engine, _signed(engine), now=NOW)
+
+
+def test_a_revoked_signer_is_refused() -> None:
+    engine = _engine(OWNER)
+    cmd = _signed(engine)
+    engine.revoke(OWNER)
+    with pytest.raises(emergency.EmergencyRefused, match="Invalid signature"):
+        emergency.verify_command(engine, cmd, now=NOW)
 
 
 def test_a_valid_signature_from_someone_other_than_the_seated_wa_is_refused() -> None:
-    eng = _Engine({OWNER: _rec(), "stranger": _rec()}, owner=OWNER)
+    engine = _engine(OWNER, "stranger")
     with pytest.raises(emergency.EmergencyRefused, match="seated Wise Authority"):
-        emergency.verify_command(eng, _signed(signer="stranger"), now=NOW)
+        emergency.verify_command(engine, _signed(engine, signer="stranger"), now=NOW)
 
 
 def test_an_unowned_node_accepts_no_one() -> None:
-    eng = _Engine({OWNER: _rec()}, owner=None)
+    engine = _engine(OWNER, owner=None)
     with pytest.raises(emergency.EmergencyRefused, match="seated Wise Authority"):
-        emergency.verify_command(eng, _signed(), now=NOW)
+        emergency.verify_command(engine, _signed(engine), now=NOW)
 
 
 @pytest.mark.parametrize("holder", ["A1", "B1", "C1"])
 def test_accord_holders_are_sent_to_the_halt(holder: str) -> None:
-    eng = _Engine({holder: _rec("accord_holder")}, owner=holder)
+    engine = _engine(holder, owner=holder, identity_type="accord_holder")
     with pytest.raises(emergency.EmergencyRefused, match="accord halt"):
-        emergency.verify_command(eng, _signed(signer=holder), now=NOW)
+        emergency.verify_command(engine, _signed(engine, signer=holder), now=NOW)
 
 
 def test_an_accord_holder_record_under_another_name_is_sent_to_the_halt() -> None:
-    eng = _Engine({OWNER: _rec("accord_holder")}, owner=OWNER)
+    engine = _engine(OWNER, identity_type="accord_holder")
     with pytest.raises(emergency.EmergencyRefused, match="accord halt"):
-        emergency.verify_command(eng, _signed(), now=NOW)
+        emergency.verify_command(engine, _signed(engine), now=NOW)
 
 
 def test_a_stale_command_is_refused() -> None:
+    engine = _engine(OWNER)
     with pytest.raises(emergency.EmergencyRefused, match="5-minute"):
-        emergency.verify_command(_owner_engine(OWNER), _signed(issued=NOW - timedelta(minutes=6)), now=NOW)
+        emergency.verify_command(engine, _signed(engine, issued=NOW - timedelta(minutes=6)), now=NOW)

@@ -17,9 +17,9 @@ class WASignedCommand(BaseModel):
     """An emergency command signed by the seated Wise Authority's own key.
 
     The signature is the authentication. Both halves are required and cover the
-    RFC 8785 (JCS) canonical form of every field except the two signatures:
-    Ed25519 over those bytes, ML-DSA-65 over those bytes followed by the Ed25519
-    signature (CC 5.3.2.4.3.1).
+    RFC 8785 (JCS) canonical form of every field except ``signature``, signed
+    under the domain ``ciris.emergency_shutdown.v1`` with the person's composite
+    key (ML-DSA-65-Ed25519, CC 2.6.1.7): one signature, 3373 bytes, base64.
     """
 
     command_id: str = Field(..., description="Unique command identifier")
@@ -29,15 +29,16 @@ class WASignedCommand(BaseModel):
     expires_at: Optional[datetime] = Field(None, description="Command expiration")
     reason: str = Field(..., description="Reason for emergency command")
     target_agent_id: Optional[str] = Field(None, description="Specific agent, or None for this node's agent")
-    signature: str = Field(..., description="Ed25519 half (base64)")
-    signature_pqc: str = Field(..., description="ML-DSA-65 half (base64) over canonical || Ed25519 signature")
+    signature: str = Field(
+        ..., description="Composite signature (ML-DSA-65-Ed25519, base64 of 3373 bytes), domain ciris.emergency_shutdown.v1"
+    )
 
 
 class EmergencyShutdownStatus(BaseModel):
     """What happened to an emergency command."""
 
     command_received: datetime = Field(..., description="When command was received")
-    command_verified: bool = Field(..., description="Whether the hybrid signature and the signer's seat verified")
+    command_verified: bool = Field(..., description="Whether the composite signature and the signer's seat verified")
     verification_error: Optional[str] = Field(None, description="Error if verification failed")
     shutdown_initiated: Optional[datetime] = Field(None, description="When shutdown began")
     services_stopped: List[str] = Field(default_factory=list, description="Services stopped")

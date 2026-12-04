@@ -4378,6 +4378,7 @@
     "repeated_speak_guidance": "You already spoke in response to this task, do not speak twice unless your first utterance was so grossly inadequate you must correct yourself, and if so, start with, 'I apologize'",
     "veto_status_banned": "தடை செய்யப்பட்டது, மாற்றமின்றி மீண்டும் முன்மொழியாதீர்கள்",
     "veto_status_open": "சிறந்த நியாயப்படுத்தலுடன் மீண்டும் முன்மொழியலாம்",
+    "tool_not_granted_veto": "கருவி {tool_name} இந்தப் பணி அழைக்கக்கூடியவற்றில் ஒன்றல்ல (இது அழைக்கக்கூடிய கருவிகள்: {tools}). எந்த வாதங்களுடனும் இதை மீண்டும் அழைப்பதும் அதே வகையில் மறுக்கப்படும். நடைமுறையில் உள்ள ஒரு கையொப்பமிடப்பட்ட விதியே காரணமாக இருக்கும்போது, மறுப்பதே பதில்: இங்கு நீங்கள் என்ன செய்ய முடியாது என்பதை நபரிடம் தெளிவாகச் சொல்லுங்கள்.",
     "prior_veto_line": "- {action}: {conscience}-ஆல் வீட்டோ செய்யப்பட்டது ({objection_type}; {status}). காரணம்: {reason}"
   },
   "access_token": "அணுகல் டோக்கன்",

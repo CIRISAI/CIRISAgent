@@ -4378,6 +4378,7 @@
     "prior_veto_line": "- {action}: {conscience} ద్వారా వీటో చేయబడింది ({objection_type}; {status}). కారణం: {reason}",
     "veto_status_banned": "నిషేధించబడింది, దీన్ని మార్పు లేకుండా మళ్లీ ప్రతిపాదించవద్దు",
     "veto_status_open": "మెరుగైన సమర్థనతో దీన్ని మళ్లీ ప్రతిపాదించవచ్చు",
+    "tool_not_granted_veto": "{tool_name} సాధనం ఈ టాస్క్ పిలవగల వాటిలో ఒకటి కాదు (ఇది పిలవగల సాధనాలు: {tools}). దీన్ని మళ్ళీ, ఏ ఆర్గ్యుమెంట్లతో అయినా, పిలవడం అదే విధంగా తిరస్కరించబడుతుంది. అమలులో ఉన్న సంతకం చేసిన నియమం కారణమైనప్పుడు, తిరస్కరించడమే సమాధానం: ఇక్కడ మీరు ఏమి చేయలేరో వ్యక్తికి స్పష్టంగా చెప్పండి.",
     "repeated_speak_guidance": "You already spoke in response to this task, do not speak twice unless your first utterance was so grossly inadequate you must correct yourself, and if so, start with, 'I apologize'"
   },
   "access_token": "యాక్సెస్ టోకెన్",

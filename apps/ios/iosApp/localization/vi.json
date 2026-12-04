@@ -191,6 +191,7 @@
     "prior_veto_line": "- {action}: bị phủ quyết bởi {conscience} ({objection_type}; {status}). Lý do: {reason}",
     "veto_status_banned": "bị cấm, không được đề xuất lại mà không thay đổi",
     "veto_status_open": "có thể được đề xuất lại với một lý do tốt hơn",
+    "tool_not_granted_veto": "Công cụ {tool_name} không phải là một trong những công cụ mà nhiệm vụ này được phép gọi (các công cụ được phép gọi: {tools}). Việc gọi lại công cụ đó, với bất kỳ đối số nào, cũng bị từ chối theo cách tương tự. Khi lý do là một quy tắc đã ký đang có hiệu lực, sự khước từ chính là câu trả lời: hãy nói rõ với người đó về những gì bạn không thể làm ở đây.",
     "repeated_speak_guidance": "You already spoke in response to this task, do not speak twice unless your first utterance was so grossly inadequate you must correct yourself, and if so, start with, 'I apologize'"
   },
   "audit_context": "Bối Cảnh",

@@ -208,6 +208,7 @@
     "prior_veto_line": "- {action}: {conscience} کے ذریعے ویٹو کیا گیا ({objection_type}؛ {status})۔ وجہ: {reason}",
     "veto_status_banned": "ممنوع، اسے بغیر تبدیلی کے دوبارہ تجویز نہ کریں",
     "veto_status_open": "بہتر جواز کے ساتھ دوبارہ تجویز کیا جا سکتا ہے",
+    "tool_not_granted_veto": "آلہ {tool_name} ان آلات میں سے نہیں جنہیں یہ کام کال کر سکتا ہے (وہ آلات جنہیں یہ کال کر سکتا ہے: {tools})۔ اسے دوبارہ، کسی بھی دلائل کے ساتھ، کال کرنا اسی طرح مسترد کیا جاتا ہے۔ جہاں نافذ دستخط شدہ قاعدہ اس کی وجہ ہو، وہاں انکار ہی جواب ہے: شخص کو صاف طور پر بتائیں کہ آپ یہاں کیا نہیں کر سکتے۔",
     "repeated_speak_guidance": "You already spoke in response to this task, do not speak twice unless your first utterance was so grossly inadequate you must correct yourself, and if so, start with, 'I apologize'"
   },
   "consent_about_desc": "اس شراکت داری کے بارے میں",

@@ -208,6 +208,7 @@
     "prior_veto_line": "- {action}: отклонено совестью {conscience} ({objection_type}; {status}). Причина: {reason}",
     "veto_status_banned": "запрещено, не предлагайте снова без изменений",
     "veto_status_open": "может быть предложено снова с более весомым обоснованием",
+    "tool_not_granted_veto": "Инструмент {tool_name} не входит в число инструментов, которые может вызывать эта задача (инструменты, которые она может вызывать: {tools}). Повторный вызов этого инструмента, с любыми аргументами, будет отклонён так же. Если причина в действующем подписанном правиле, отказ — это и есть ответ: прямо скажите человеку, что вы не можете сделать здесь.",
     "repeated_speak_guidance": "You already spoke in response to this task, do not speak twice unless your first utterance was so grossly inadequate you must correct yourself, and if so, start with, 'I apologize'"
   },
   "consent_about_desc": "Узнайте, как работает согласие в CIRIS",

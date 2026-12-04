@@ -4378,6 +4378,7 @@
     "prior_veto_line": "- {action}: {conscience} द्वारे व्हेटो केले ({objection_type}; {status}). कारण: {reason}",
     "veto_status_banned": "प्रतिबंधित, न बदलता पुन्हा सुचवू नका",
     "veto_status_open": "अधिक चांगल्या समर्थनासह पुन्हा सुचवता येईल",
+    "tool_not_granted_veto": "{tool_name} हे साधन या कार्याला कॉल करता येणाऱ्या साधनांपैकी नाही (हे कार्य कॉल करू शकणारी साधने: {tools}). त्याला पुन्हा, कोणत्याही पॅरामीटर्ससह, कॉल करणे त्याच प्रकारे नाकारले जाते. जेव्हा लागू असलेला स्वाक्षरीकृत नियम हे कारण असेल, तेव्हा नकार देणेच उत्तर आहे: येथे तुम्ही काय करू शकत नाही हे व्यक्तीला स्पष्टपणे सांगा.",
     "repeated_speak_guidance": "You already spoke in response to this task, do not speak twice unless your first utterance was so grossly inadequate you must correct yourself, and if so, start with, 'I apologize'"
   },
   "access_token": "Access टोकन",

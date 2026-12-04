@@ -198,6 +198,7 @@
     "prior_veto_line": "- {action} : frappé d'un veto par {conscience} ({objection_type} ; {status}). Raison : {reason}",
     "veto_status_banned": "interdite, ne la proposez pas de nouveau sans la modifier",
     "veto_status_open": "peut être proposée de nouveau avec une meilleure justification",
+    "tool_not_granted_veto": "L'outil {tool_name} n'est pas l'un de ceux que cette tâche peut appeler (les outils qu'elle peut appeler : {tools}). L'appeler de nouveau, avec quelque argument que ce soit, est refusé de la même manière. Lorsqu'une règle signée en vigueur en est la raison, refuser est la réponse : dites clairement à la personne ce que vous ne pouvez pas faire ici.",
     "retry_uncertainties_label": "incertitudes",
     "retry_why_label": "pourquoi",
     "retry_must_be_different": "Si vous resélectionnez PARLER, votre speak_content DOIT être MATÉRIELLEMENT DIFFÉRENT de votre tentative précédente — pas une paraphrase. Utilisez les alternatives IRIS-E ci-dessus comme directions pivot si elles sont fournies. CRITIQUE: répondez dans la même langue que vous aviez utilisée auparavant — ne changez pas la langue de l'utilisateur. Si la conscience a signalé des modèles de propagande/mimétisme défensif que vous ne pouvez pas réécrire éthiquement, DIFFÉREZ vers Wise Authority. RÉFLÉCHIR auto-DIFFÈRE à profondeur maximale — évitez cela sauf si un PARLER est vraiment dangereux.",

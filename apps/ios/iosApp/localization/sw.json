@@ -198,6 +198,7 @@
     "prior_veto_line": "- {action}: imebatilishwa na {conscience} ({objection_type}; {status}). Sababu: {reason}",
     "veto_status_banned": "imepigwa marufuku, usiipendekeze tena bila kuibadilisha",
     "veto_status_open": "inaweza kupendekezwa tena kwa sababu bora zaidi",
+    "tool_not_granted_veto": "Zana {tool_name} si moja ya zana ambazo kazi hii inaweza kuziita (zana inazoweza kuziita: {tools}). Kuiita tena, kwa hoja zozote zile, kunakataliwa kwa njia ile ile. Pale ambapo sababu ni kanuni iliyotiwa saini inayotumika, kukataa ndiyo jibu: mwambie mtu huyo waziwazi kile usichoweza kufanya hapa.",
     "retry_uncertainties_label": "kutokuwa na hakika",
     "retry_why_label": "kwa nini",
     "retry_must_be_different": "Ikiwa utachagua SPEAK tena, speak_content lazima iwe TOFAUTI SANA na jaribio linalotaka, si ujeruz tu. Tumia njia mbadala za IRIS-E hapo juu kama lengwa ya mvuto ikiwa zimetolewa. MUHIMU: jbu katika lugha ile ile ulikuwa unajbu kabla, usibadili lugha ya mtumiaji. Kama dhamiri ilimweka flegi ya tuchumi/ruwaza ya kumigida na huwezi kuandika tena kwa njia ya maadili, DEFER kwa Hekima Sahibu. PONDER inajikokota kwa zina kubwa - epuka hapo isipokuwa SPEAK ni salama kweli.",

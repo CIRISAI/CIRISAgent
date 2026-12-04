@@ -4361,7 +4361,7 @@
     "prior_veto_line": "- {action}: ti jẹ́ vétò látọ̀wọ́ {conscience} ({objection_type}; {status}). Ìdí: {reason}",
     "veto_status_banned": "a ti fòfin de, má tún dámọ̀ràn an rẹ̀ láìyípadà",
     "veto_status_open": "a lè tún dámọ̀ràn an rẹ̀ pẹ̀lú ìdáláre tí ó dára jù",
-    "tool_not_granted_veto": "Irinṣẹ́ {tool_name} kì í ṣe ọ̀kan lára àwọn tí iṣẹ́ yìí lè pè (àwọn irinṣẹ́ tí iṣẹ́ yìí lè pè: {tools}). Pípè é padà, pẹ̀lú ohunkóhun tí o bá fi sí i, jẹ́ èyí tí a kọ̀ lọ́nà kan náà. Níbi tí òfin tí a fọwọ́ sí tí ó ń ṣiṣẹ́ jẹ́ ìdí, àìgba tí ó ń pè fún jẹ́ ìdáhùn: sọ ní kedere, nínú SỌ kan, ohun tí o kò lè ṣe níhìn-ín.",
+    "tool_not_granted_veto": "Irinṣẹ́ {tool_name} kì í ṣe ọ̀kan lára àwọn tí iṣẹ́ yìí lè pè (àwọn irinṣẹ́ tí iṣẹ́ yìí lè pè: {tools}). Pípè é padà, pẹ̀lú ohunkóhun tí a bá fi sínú rẹ̀, jẹ́ kíkọ̀ lọ́nà kan náà. Níbi tí òfin tí a fọwọ́ sí tí ó ń ṣiṣẹ́ jẹ́ ìdí, kíkọ̀ ni ìdáhùn: sọ ní kedere fún ẹni náà ohun tí ìwọ kò lè ṣe níhìn-ín.",
     "retry_header": "**ÌTỌ́SỌ́NÀ LẸ́YÌN ÀTAKÒ ẸRÍ-ỌKÀN:**",
     "retry_intro": "Igbiyanju rẹ tẹlẹ nipa {action} ti jabo nitori: {reason}",
     "retry_alternatives_header": "Awon isokan IRIS-E ti kooni kan (lo bi aaye pipe ti o ba yan SPEAK lara):",

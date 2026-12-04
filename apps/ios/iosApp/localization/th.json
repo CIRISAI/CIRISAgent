@@ -4377,6 +4377,7 @@
     "prior_veto_line": "- {action}: ถูกยับยั้งโดย {conscience} ({objection_type}; {status}) เหตุผล: {reason}",
     "veto_status_banned": "ถูกห้าม ห้ามเสนอซ้ำโดยไม่เปลี่ยนแปลง",
     "veto_status_open": "สามารถเสนอใหม่ได้หากมีเหตุผลสนับสนุนที่ดีกว่า",
+    "tool_not_granted_veto": "เครื่องมือ {tool_name} ไม่ใช่หนึ่งในเครื่องมือที่งานนี้สามารถเรียกใช้ได้ (เครื่องมือที่งานนี้สามารถเรียกใช้ได้: {tools}) หากมีการเรียกใช้อีกครั้งไม่ว่าจะด้วยอาร์กิวเมนต์ใดก็ตามก็จะถูกปฏิเสธในลักษณะเดียวกัน ในกรณีที่เหตุผลคือกฎที่ลงนามซึ่งมีผลบังคับใช้อยู่ การปฏิเสธก็คือคำตอบ: บอกบุคคลนั้นอย่างตรงไปตรงมาถึงสิ่งที่คุณไม่สามารถทำได้ที่นี่",
     "repeated_speak_guidance": "You already spoke in response to this task, do not speak twice unless your first utterance was so grossly inadequate you must correct yourself, and if so, start with, 'I apologize'"
   },
   "access_token": "Access โทเค็น",

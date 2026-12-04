@@ -198,6 +198,7 @@
     "prior_veto_line": "- {action}: vetado por {conscience} ({objection_type}; {status}). Motivo: {reason}",
     "veto_status_banned": "prohibida, no la proponga de nuevo sin cambios",
     "veto_status_open": "puede proponerse de nuevo con una mejor justificación",
+    "tool_not_granted_veto": "La herramienta {tool_name} no es una de las que esta tarea puede invocar (las herramientas que puede invocar: {tools}). Invocarla de nuevo, con cualquier argumento, se rechaza de la misma manera. Cuando el motivo sea una regla firmada en vigor, la negativa es la respuesta: dígale a la persona con claridad lo que no puede hacer aquí.",
     "retry_uncertainties_label": "incertidumbres",
     "retry_why_label": "razón",
     "retry_must_be_different": "Si vuelves a elegir SPEAK, tu speak_content DEBE ser MATERIALMENTE DIFERENTE del intento anterior — no una paráfrasis. Usa las alternativas de IRIS-E indicadas arriba como dirección. CRÍTICO: responde en el mismo idioma en el que respondías antes — no cambies al idioma del usuario. Si la conciencia detectó patrones de propaganda o mimetismo defensivo que no puedes reescribir éticamente, usa DEFER para derivar a la Autoridad Sabia. PONDER auto-DEFERA al alcanzar profundidad máxima — evítalo a menos que SPEAK sea genuinamente inseguro.",

@@ -208,6 +208,7 @@
     "prior_veto_line": "- {action}: تم الاعتراض عليه من قِبل {conscience} ({objection_type}؛ {status}). السبب: {reason}",
     "veto_status_banned": "محظور، لا تقترحه مرة أخرى دون تغيير",
     "veto_status_open": "يمكن اقتراحه مرة أخرى بتبرير أفضل",
+    "tool_not_granted_veto": "الأداة {tool_name} ليست من الأدوات التي يجوز لهذه المهمة استدعاؤها (الأدوات التي يجوز استدعاؤها: {tools}). واستدعاؤها مرة أخرى، بأي وسائط، يُرفض بالطريقة نفسها. وحيثما تكون قاعدة موقَّعة سارية هي السبب، فالرفض هو الإجابة: أخبر الشخص بوضوح بما لا يمكنك فعله هنا.",
     "repeated_speak_guidance": "You already spoke in response to this task, do not speak twice unless your first utterance was so grossly inadequate you must correct yourself, and if so, start with, 'I apologize'"
   },
   "consent_about_desc": "تسمح تدفقات الموافقة للوكيل بتعلم مهارات جديدة من خلال تفاعلاتك",

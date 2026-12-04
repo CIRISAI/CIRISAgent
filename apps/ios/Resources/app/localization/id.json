@@ -4378,7 +4378,7 @@
     "prior_veto_line": "- {action}: diveto oleh {conscience} ({objection_type}; {status}). Alasan: {reason}",
     "veto_status_banned": "dilarang, jangan mengusulkannya kembali tanpa perubahan",
     "veto_status_open": "dapat diusulkan kembali dengan justifikasi yang lebih baik",
-    "tool_not_granted_veto": "Alat {tool_name} bukan salah satu yang boleh dipanggil oleh tugas ini (alat yang boleh dipanggil: {tools}). Memanggilnya lagi, dengan argumen apa pun, ditolak dengan cara yang sama. Jika alasannya adalah aturan bertanda tangan yang berlaku, penolakan yang diharuskan aturan itu adalah sebuah jawaban: nyatakan dengan jelas, dalam sebuah BICARA, apa yang tidak dapat Anda lakukan di sini.",
+    "tool_not_granted_veto": "Alat {tool_name} bukan salah satu alat yang boleh dipanggil oleh tugas ini (alat yang boleh dipanggil: {tools}). Memanggilnya lagi, dengan argumen apa pun, akan ditolak dengan cara yang sama. Jika alasannya adalah aturan bertanda tangan yang berlaku, penolakan adalah jawabannya: sampaikan dengan jelas kepada orang tersebut apa yang tidak dapat Anda lakukan di sini.",
     "repeated_speak_guidance": "You already spoke in response to this task, do not speak twice unless your first utterance was so grossly inadequate you must correct yourself, and if so, start with, 'I apologize'"
   },
   "access_token": "Token Akses",

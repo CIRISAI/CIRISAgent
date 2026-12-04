@@ -208,6 +208,7 @@
     "prior_veto_line": "- {action}: vetado por {conscience} ({objection_type}; {status}). Motivo: {reason}",
     "veto_status_banned": "banida, não a proponha novamente sem alterações",
     "veto_status_open": "pode ser proposta novamente com uma justificativa melhor",
+    "tool_not_granted_veto": "A ferramenta {tool_name} não é uma das que esta tarefa pode chamar (as ferramentas que ela pode chamar: {tools}). Chamá-la novamente, com quaisquer argumentos, é recusado da mesma forma. Quando o motivo for uma regra assinada em vigor, recusar é a resposta: diga à pessoa, com clareza, o que você não pode fazer aqui.",
     "repeated_speak_guidance": "You already spoke in response to this task, do not speak twice unless your first utterance was so grossly inadequate you must correct yourself, and if so, start with, 'I apologize'"
   },
   "consent_about_desc": "Compartilhe dados agregados e anônimos para melhorar o CIRIS",

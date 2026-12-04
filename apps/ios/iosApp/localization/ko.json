@@ -208,6 +208,7 @@
     "prior_veto_line": "- {action}: {conscience}에 의해 거부됨 ({objection_type}; {status}). 사유: {reason}",
     "veto_status_banned": "금지됨, 변경 없이 다시 제안하지 마십시오",
     "veto_status_open": "더 나은 정당화와 함께 다시 제안할 수 있음",
+    "tool_not_granted_veto": "도구 {tool_name}은(는) 이 작업이 호출할 수 있는 도구가 아닙니다(이 작업이 호출할 수 있는 도구: {tools}). 어떤 인자로 다시 호출하더라도 동일하게 거부됩니다. 시행 중인 서명된 규칙이 이유인 경우, 거절이 곧 답변입니다: 여기서 할 수 없는 것을 상대방에게 분명히 알리십시오.",
     "repeated_speak_guidance": "You already spoke in response to this task, do not speak twice unless your first utterance was so grossly inadequate you must correct yourself, and if so, start with, 'I apologize'"
   },
   "consent_about_desc": "CIRIS의 동의 작동 방식에 대해 알아보기",

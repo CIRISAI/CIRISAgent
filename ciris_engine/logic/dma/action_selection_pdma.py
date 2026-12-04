@@ -1,6 +1,7 @@
 """Refactored Action Selection PDMA - Modular and Clean."""
 
 import logging
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Union, cast
 
@@ -620,6 +621,7 @@ class ActionSelectionPDMAEvaluator(BaseDMA[EnhancedDMAInputs, ActionSelectionDMA
 
         # Use Gemini-compatible flat schema (no Union types)
         # This enables compatibility with providers that don't support Union (Google Gemini)
+        llm_started = time.perf_counter()
         with prompt_manifest_scope(manifest):
             result_tuple = await self.call_llm_structured(
                 messages=messages,
@@ -629,6 +631,9 @@ class ActionSelectionPDMAEvaluator(BaseDMA[EnhancedDMAInputs, ActionSelectionDMA
                 thought_id=input_data.original_thought.thought_id,
                 task_id=input_data.original_thought.source_task_id,
             )
+
+        # The drafter's own model call, in milliseconds: the trace's ASPDMA_RESULT.evaluation_time_ms.
+        evaluation_time_ms = round((time.perf_counter() - llm_started) * 1000.0, 1)
 
         # Extract the LLM result and convert to typed ActionSelectionDMAResult
         llm_result = cast(ASPDMALLMResult, result_tuple[0])
@@ -642,7 +647,7 @@ class ActionSelectionPDMAEvaluator(BaseDMA[EnhancedDMAInputs, ActionSelectionDMA
             llm_result=llm_result,
             channel_id=channel_id,
             raw_llm_response=None,  # Set if needed for debugging
-            evaluation_time_ms=None,  # Set from metrics if available
+            evaluation_time_ms=evaluation_time_ms,
             resource_usage=None,  # Set from metrics if available
             # From THIS call's result, never from the evaluator: one evaluator
             # serves every concurrent thought (schemas/dma/sent_prompts.py).

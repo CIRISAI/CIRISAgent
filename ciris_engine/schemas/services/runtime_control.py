@@ -853,6 +853,9 @@ class ConscienceExecutionStepData(BaseStepData):
         None, description="System prompt passed to ASPDMA (CORE IDENTITY, amendments, WA approval)"
     )
     selected_action_sha256: Optional[str] = Field(None, description=DESC_ACTION_SHA256)
+    aspdma_evaluation_time_ms: Optional[float] = Field(
+        None, description="The drafter's own model call in milliseconds (None when no model call produced the action)"
+    )
 
 
 class RecursiveASPDMAStepData(BaseStepData):
@@ -1297,6 +1300,10 @@ class ASPDMAResultEvent(BaseModel):
     )
     alternatives_considered: Optional[List[str]] = Field(
         None, description="Brief labels of alternative actions the agent considered but rejected"
+    )
+
+    evaluation_time_ms: Optional[float] = Field(
+        None, ge=0.0, description="The drafter's own model call in milliseconds (None when no model call was made)"
     )
 
     # User prompt passed to ASPDMA (for debugging/transparency)

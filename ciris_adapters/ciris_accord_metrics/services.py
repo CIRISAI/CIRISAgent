@@ -2224,13 +2224,14 @@ class AccordMetricsService:
                 "selected_action": event.get("selected_action"),
                 "selection_confidence": event.get("selection_confidence"),
                 "is_recursive": event.get("is_recursive", False),
+                # A number, so generic (the egress schema's level): the drafter's own model call.
+                "evaluation_time_ms": event.get("evaluation_time_ms"),
             }
-            # DETAILED: Add alternatives and timing
+            # DETAILED: Add alternatives
             if is_detailed:
                 # Stage digest of the action (logic/utils/action_digest.py): follows one action through the trace.
                 data["selected_action_sha256"] = event.get("selected_action_sha256")
                 data["alternatives_considered"] = event.get("alternatives_considered")
-                data["evaluation_time_ms"] = event.get("evaluation_time_ms")
             # FULL: Add reasoning text and parameters
             if is_full:
                 data["action_rationale"] = event.get("action_rationale")

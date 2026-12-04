@@ -79,3 +79,21 @@ def test_the_members_ship_at_generic_and_the_file_requires_them() -> None:
     assert all(action["properties"][name]["type"] == "boolean" for name in FACTS)
     # The manifest itself stays at detailed, whole.
     assert definitions["LlmCallData"]["properties"]["context_manifest"]["x-ciris-min-level"] == "detailed"
+
+
+def test_the_drafters_model_call_time_reaches_the_event_and_the_generic_trace() -> None:
+    """RATCHET, 2026-12-04: evaluation_time_ms was on none of 44 ASPDMA_RESULT components. Nothing set it on the
+    drafter's result and the event had no such member, so the generic level for it was moot."""
+    from types import SimpleNamespace
+
+    from ciris_engine.logic.processors.core.step_decorators import _evaluation_time_ms
+    from ciris_engine.schemas.services.runtime_control import ASPDMAResultEvent
+
+    assert _evaluation_time_ms(SimpleNamespace(evaluation_time_ms=812.4)) == 812.4
+    assert _evaluation_time_ms(SimpleNamespace(evaluation_time_ms=None)) is None
+    assert _evaluation_time_ms(SimpleNamespace(evaluation_time_ms=True)) is None
+    assert _evaluation_time_ms(object()) is None
+    event = ASPDMAResultEvent(
+        thought_id="th", timestamp="t", selected_action="speak", action_rationale="r", evaluation_time_ms=812.4
+    )
+    assert event.model_dump()["evaluation_time_ms"] == 812.4

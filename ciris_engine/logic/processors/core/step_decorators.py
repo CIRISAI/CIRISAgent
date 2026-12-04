@@ -637,7 +637,14 @@ def _create_conscience_execution_data(
         conscience_result=conscience_result,
         aspdma_prompt=aspdma_prompt,
         aspdma_system_prompt=aspdma_system_prompt,
+        aspdma_evaluation_time_ms=_evaluation_time_ms(input_action_result),
     )
+
+
+def _evaluation_time_ms(action_result: Any) -> Optional[float]:
+    """The drafter's model-call time off its result; None when the action came from no model call."""
+    value = getattr(action_result, "evaluation_time_ms", None)
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0 else None
 
 
 def _create_comprehensive_conscience_result(result: Any) -> Any:  # ConscienceCheckResult
@@ -1502,6 +1509,7 @@ def _create_aspdma_result_event(
         selected_action=getattr(step_data, "selected_action", ""),
         action_rationale=getattr(step_data, "action_rationale", ""),
         selected_action_sha256=getattr(step_data, "selected_action_sha256", None),
+        evaluation_time_ms=getattr(step_data, "aspdma_evaluation_time_ms", None),
         aspdma_prompt=aspdma_prompt,  # User prompt passed to ASPDMA
         aspdma_system_prompt=aspdma_system_prompt,  # System prompt: the identity the model had
     )

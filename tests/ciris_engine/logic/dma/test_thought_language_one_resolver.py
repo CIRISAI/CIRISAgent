@@ -285,9 +285,9 @@ CONSCIENCES = ("voice", "governance", "fidelity")
 async def test_message_language_reaches_every_conscience(name: str) -> None:
     """Every shard resolves the thought's language with the DMAs' one resolver, and renders every call for it.
 
-    The shards' prompts are not localized (IRIS-V is one polyglot prompt, IRIS-G and IRIS-F engine English: all
-    are one file for every locale), so the check is the resolved language each call was assembled for, plus IRIS-V's
-    locale slot, not Ethiopic template text.
+    IRIS-V is one polyglot prompt and IRIS-G engine English (one file for every locale), and IRIS-F's am copy is
+    the lane's English seed until translated, so the check is the resolved language each call was assembled for,
+    plus IRIS-V's locale slot, not Ethiopic template text.
     """
     from tests.ciris_engine.logic.conscience import conscience_golden as kg
 

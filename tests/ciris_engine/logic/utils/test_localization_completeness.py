@@ -375,9 +375,9 @@ class TestConsciencePromptCompleteness:
     The ``prompts`` lane target covers the DMA and the conscience roots
     (``localization/prompt_localize.py``, ``PROMPT_ROOTS``). It can only write a
     field into a locale file that exists, so a missing file is a stage that
-    never leaves English. No conscience prompt is the lane's: all four are one file for every locale
-    (``UNIVERSAL_CONSCIENCE_PROMPTS``; IRIS-F joined IRIS-V and IRIS-G on 2026-12-04), as are PDMA and IDMA
-    (``UNIVERSAL_DMA_PROMPTS``), and a per-locale mirror of any of them would shadow it.
+    never leaves English. Of the conscience prompts only IRIS-F (``fidelity_conscience``) is the lane's: IRIS-V
+    is one polyglot prompt and IRIS-G engine English (``UNIVERSAL_CONSCIENCE_PROMPTS``), as PDMA and IDMA are one
+    file for every locale (``UNIVERSAL_DMA_PROMPTS``), and a per-locale mirror of any of those would shadow it.
     """
 
     @pytest.fixture(scope="class")
@@ -393,7 +393,7 @@ class TestConsciencePromptCompleteness:
     def test_every_lane_owned_prompt_file_exists(self, lane, lang_code: str):
         paths = lane.locale_rel_paths(lang_code)
         conscience = [p for p in paths if p.startswith(lane.CONSCIENCE_PROMPTS_REL + "/")]
-        assert conscience == [], conscience
+        assert [p.rsplit("/", 1)[1] for p in conscience] == ["fidelity_conscience.yml"], conscience
         names = {p.rsplit("/", 1)[1] for p in paths}
         assert {"action_selection_pdma.yml", "tsaspdma.yml"} <= names  # the drafter and second passes are localized
         assert not {"pdma_ethical.yml", "idma.yml"} & names
@@ -402,7 +402,7 @@ class TestConsciencePromptCompleteness:
 
     @pytest.mark.parametrize("lang_code", SUPPORTED_LANGUAGES)
     def test_no_polyglot_conscience_is_mirrored(self, lane, lang_code: str):
-        for root in lane.PROMPT_ROOTS:  # the conscience prompts, and PDMA and IDMA in the DMA root
+        for root in lane.PROMPT_ROOTS:  # IRIS-V and IRIS-G, and PDMA and IDMA in the DMA root
             localized = root / "localized" / lang_code
             assert not [t for t in lane.POLYGLOT_TEMPLATES if (localized / f"{t}.yml").exists()], root
 

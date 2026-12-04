@@ -112,14 +112,15 @@ def test_the_pipeline_position_is_translatable_and_the_pre_split_tail_is_not() -
     locale headers to be split (each still holds the whole pre-split translation)."""
     en = PL.english_bundle()
     with_position = sorted(t for t, fields in en.items() if "pipeline_position" in fields)
-    # The 8 localized DMA stages: the drafter, the five second passes, and the two ablated evaluators. PDMA, IDMA
-    # and the four conscience prompts carry the field too, but each is one file for every locale
-    # (UNIVERSAL_DMA_PROMPTS, UNIVERSAL_CONSCIENCE_PROMPTS) and is not the lane's to translate.
+    # The 8 localized DMA stages (the drafter, the five second passes, the two ablated evaluators) and IRIS-F, the
+    # one localized conscience prompt. PDMA, IDMA, IRIS-V and IRIS-G carry the field too, but each is one file for
+    # every locale (UNIVERSAL_DMA_PROMPTS, UNIVERSAL_CONSCIENCE_PROMPTS) and is not the lane's to translate.
     assert with_position == [
         "action_selection_pdma",
         "csdma_common_sense",
         "dsaspdma",
         "dsdma_base",
+        "fidelity_conscience",
         "fsaspdma",
         "msaspdma",
         "rsaspdma",
@@ -262,8 +263,12 @@ def test_a_shard_owns_its_locales_prompt_files_and_nothing_else() -> None:
     assert f"{PL.PROMPTS_REL}/localized/zh/rsaspdma.yml" in owned
     assert f"{PL.PROMPTS_REL}/localized/es/action_selection_pdma.yml" in owned
     assert f"{PL.PROMPTS_REL}/localized/zh/tsaspdma.yml" in owned
-    # One file for every locale: no per-locale file to own. That is every conscience prompt, and PDMA and IDMA.
-    assert not any(p.startswith(f"{PL.CONSCIENCE_PROMPTS_REL}/") for p in owned)
+    # IRIS-F is the one conscience prompt a locale has its own file of.
+    assert sorted(p for p in owned if p.startswith(f"{PL.CONSCIENCE_PROMPTS_REL}/")) == [
+        f"{PL.CONSCIENCE_PROMPTS_REL}/localized/es/fidelity_conscience.yml",
+        f"{PL.CONSCIENCE_PROMPTS_REL}/localized/zh/fidelity_conscience.yml",
+    ]
+    # One file for every locale: no per-locale file to own. That is IRIS-V, IRIS-G, PDMA and IDMA.
     assert {"pdma_ethical", "idma"} | UNIVERSAL_CONSCIENCE_PROMPTS == PL.POLYGLOT_TEMPLATES
     for universal in PL.POLYGLOT_TEMPLATES:
         assert not any(p.endswith(f"/{universal}.yml") for p in owned), universal
@@ -284,17 +289,19 @@ UNIVERSAL_DMA = ("pdma_ethical", "idma")
 
 
 def test_the_target_covers_both_roots_and_skips_the_universal_prompts(two_roots: list) -> None:
-    """Both roots are searched; of the shipped prompts only DMA ones are staged, since every conscience prompt (and
-    PDMA and IDMA) is one file for every locale. A conscience-root template that is not universal is still staged
-    (the made-up ``coh_conscience``)."""
+    """Both roots are searched. Of the conscience prompts only IRIS-F is staged: IRIS-V and IRIS-G (and PDMA and
+    IDMA in the DMA root) are one file for every locale."""
     assert PL.PROMPT_ROOTS == (PL.PROMPTS, PL.CONSCIENCE_PROMPTS)
     found = PL.templates()
-    assert set(found.values()) == {PL.PROMPTS}
+    assert {t for t, root in found.items() if root == PL.CONSCIENCE_PROMPTS} == {"fidelity_conscience"}
+    assert PL.locale_path(PL.PROMPT_ROOTS, "es", "fidelity_conscience") == (
+        PL.CONSCIENCE_PROMPTS / "localized" / "es" / "fidelity_conscience.yml"
+    )
     assert found["msaspdma"] == found["action_selection_pdma"] == found["tsaspdma"] == PL.PROMPTS
     for universal in UNIVERSAL_CONSCIENCE_PROMPTS:
         assert universal not in found, universal
         assert (PL.CONSCIENCE_PROMPTS / f"{universal}.yml").is_file()  # skipped, not absent
-    assert {p.stem for p in PL.CONSCIENCE_PROMPTS.glob("*.yml")} == UNIVERSAL_CONSCIENCE_PROMPTS  # all of them
+    assert {p.stem for p in PL.CONSCIENCE_PROMPTS.glob("*.yml")} == UNIVERSAL_CONSCIENCE_PROMPTS | {"fidelity_conscience"}
     for universal in UNIVERSAL_DMA:
         assert universal not in found, universal
         assert (PL.PROMPTS / f"{universal}.yml").is_file()
@@ -310,7 +317,7 @@ def test_no_locale_copy_of_a_universal_prompt_is_on_disk() -> None:
     for root in PL.PROMPT_ROOTS:
         for universal in sorted(PL.POLYGLOT_TEMPLATES):
             assert list((root / "localized").glob(f"*/{universal}.yml")) == [], (root, universal)
-    assert list((PL.CONSCIENCE_PROMPTS / "localized").rglob("*.yml")) == []
+    assert {p.name for p in (PL.CONSCIENCE_PROMPTS / "localized").rglob("*.yml")} == {"fidelity_conscience.yml"}
 
 
 def test_a_template_name_in_two_roots_is_refused(tmp_path: Path) -> None:
@@ -322,8 +329,8 @@ def test_a_template_name_in_two_roots_is_refused(tmp_path: Path) -> None:
 
 
 def test_conscience_fields_are_staged_and_settings_and_tails_are_not(two_roots: list, tmp_path: Path) -> None:
-    """The tool's handling of a conscience-root template, on the made-up ``coh_conscience`` (no shipped conscience
-    prompt is staged any more)."""
+    """The tool's handling of a conscience-root template, on the made-up ``coh_conscience`` (so it does not depend
+    on how far the lane has translated IRIS-F)."""
     en = PL.build_stage(tmp_path / "stage", two_roots)
     assert set(en["coh_conscience"]) == {"description", "system_prompt", "pipeline_position", "user_prompt_template"}
     assert not {"version", "language", "system_prompt_tail"} & set(en["coh_conscience"])
@@ -339,18 +346,34 @@ def test_no_shipped_universal_prompt_is_ever_staged(tmp_path: Path) -> None:
     en = PL.build_stage(tmp_path)
     universal = set(UNIVERSAL_CONSCIENCE_PROMPTS) | set(UNIVERSAL_DMA)
     assert not universal & set(en)
-    assert not [t for t in en if t.endswith("_conscience")]
+    assert [t for t in en if t.endswith("_conscience")] == ["fidelity_conscience"]
     assert not [k for k in PL.flat(en) if k.split(".", 1)[0] in universal]
     for lang in PL.languages()[1:]:
         staged = json.loads((tmp_path / f"{lang}.json").read_text(encoding="utf-8"))
         assert not universal & set(staged), lang
 
 
+def test_iris_f_is_staged_and_a_locale_is_credited_only_with_what_it_translated(tmp_path: Path) -> None:
+    """The shipped IRIS-F: its prose fields are offered, its settings and pre-split tail are not, and a locale's
+    staged bundle holds a field only where the copy differs from English (so a seed stages nothing, and a
+    translated copy stages what it translated). True before and after the lane runs."""
+    en = PL.build_stage(tmp_path)
+    fields = en["fidelity_conscience"]
+    assert {"system_prompt", "pipeline_position", "user_prompt_template"} <= set(fields)
+    assert not {"version", "language", "system_prompt_tail"} & set(fields)
+    for lang in PL.languages()[1:]:
+        path = PL.locale_path(PL.PROMPT_ROOTS, lang, "fidelity_conscience")
+        assert path.is_file(), f"{lang}: the lane cannot write a file that does not exist"
+        copy = PL.read_template(path)
+        staged = json.loads((tmp_path / f"{lang}.json").read_text(encoding="utf-8")).get("fidelity_conscience", {})
+        assert set(staged) == {f for f, english in fields.items() if copy.get(f) not in (None, "", english)}, lang
+
+
 def test_a_field_a_locale_lacks_is_offered_to_the_lane(tmp_path: Path) -> None:
     """Synthetic: the shipped ``es`` DMA templates with ``pipeline_position`` removed.
 
     A missing field is absent from the locale's staged bundle, so the lane picks it up; the locale's other
-    translated fields stay staged (not offered again). (No conscience prompt has a shipped locale copy now.)
+    translated fields stay staged (not offered again).
     """
     from tests.fixtures.synthetic_locale import DMA_PROMPTS, prompts_dir_without_field
 
@@ -363,16 +386,20 @@ def test_a_field_a_locale_lacks_is_offered_to_the_lane(tmp_path: Path) -> None:
         assert "pipeline_position" not in es[t], t
 
 
-def test_the_dry_run_lists_a_localized_stages_position_for_all_28_locales(capsys: pytest.CaptureFixture[str]) -> None:
-    """The tool second pass's position: one key in each of the 28 locales."""
-    PL.main(["--lane", "translate", "--keys", "tsaspdma.pipeline_position", "--overwrite", "--dry-run"])
+@pytest.mark.parametrize("keys", ["tsaspdma.pipeline_position", "*_conscience.pipeline_position"])
+def test_the_dry_run_lists_a_localized_stages_position_for_all_28_locales(
+    keys: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The tool second pass's position, and the conscience positions (only IRIS-F's: the universal shards are never
+    offered to the lane): one key in each of the 28 locales."""
+    PL.main(["--lane", "translate", "--keys", keys, "--overwrite", "--dry-run"])
     out = capsys.readouterr().out
     assert "lane=translate  28 key-value(s) across 28 language(s)" in out
     for lang in PL.languages()[1:]:
         assert f"    {lang}: 1 key(s)" in out, lang
 
 
-@pytest.mark.parametrize("keys", ["*_conscience.pipeline_position", "pdma_ethical.*", "idma.*", "fidelity_conscience.*"])
+@pytest.mark.parametrize("keys", ["voice_conscience.*", "governance_*_conscience.*", "pdma_ethical.*", "idma.*"])
 def test_the_dry_run_offers_no_universal_prompt_to_the_lane(keys: str, capsys: pytest.CaptureFixture[str]) -> None:
     """A selection naming only universal prompts matches nothing: it is refused, and no locale is listed."""
     rc = PL.main(["--lane", "translate", "--keys", keys, "--overwrite", "--dry-run"])
@@ -466,7 +493,7 @@ def test_a_header_is_not_written_into_a_locale_that_is_not_split(two_roots: list
 def test_a_conscience_system_prompt_is_not_held_to_str_format(two_roots: list, monkeypatch: pytest.MonkeyPatch) -> None:
     """Only the user-prompt templates are formatted; a system prompt may carry literal JSON braces.
 
-    On the made-up ``coh_conscience`` in a conscience root (no shipped conscience prompt is staged any more).
+    On the made-up ``coh_conscience`` in a conscience root, and on the shipped IRIS-F.
     """
     dma, conscience = two_roots
     monkeypatch.setattr(PL, "CONSCIENCE_PROMPTS", conscience)
@@ -476,6 +503,9 @@ def test_a_conscience_system_prompt_is_not_held_to_str_format(two_roots: list, m
     assert not PL.is_format_string(two_roots, "coh_conscience", "system_prompt")
     assert PL.is_format_string(two_roots, "coh_conscience", "user_prompt_template")
     assert PL.is_format_string(two_roots, "demo", "system_guidance_header")  # every DMA field is formatted
+    monkeypatch.undo()
+    assert not PL.is_format_string(PL.PROMPT_ROOTS, "fidelity_conscience", "system_prompt")
+    assert PL.is_format_string(PL.PROMPT_ROOTS, "fidelity_conscience", "user_prompt_template")
     assert not any("str.format" in p for p in PL.prompt_problems(english, braced, formatted=False))
     assert any("str.format" in p for p in PL.prompt_problems(english, braced, formatted=True))
 
@@ -724,7 +754,7 @@ def test_the_lane_skips_exactly_the_engines_universal_prompts() -> None:
 def test_a_run_refuses_before_spending_when_a_locale_file_is_missing() -> None:
     """Run 46814469407 drafted IRIS-F for 28 locales and wrote nothing: no localized copy existed.
 
-    IRIS-F is one file for every locale now and is never selected; the check is asked of the tool second pass.
+    Asked of IRIS-F and of the tool second pass.
     """
     import sys
     from pathlib import Path
@@ -733,9 +763,10 @@ def test_a_run_refuses_before_spending_when_a_locale_file_is_missing() -> None:
     import prompt_localize as pl
 
     en = pl.english_bundle()
-    assert pl.unwritable_locale_files(["tsaspdma.*"], ["es", "am"], en) == []
-    missing = pl.unwritable_locale_files(["tsaspdma.*"], ["xx"], en)
-    assert missing == ["localized/xx/tsaspdma.yml"]
+    for template in ("fidelity_conscience", "tsaspdma"):
+        assert pl.unwritable_locale_files([f"{template}.*"], ["es", "am"], en) == []
+        missing = pl.unwritable_locale_files([f"{template}.*"], ["xx"], en)
+        assert missing == [f"localized/xx/{template}.yml"]
     # A universal prompt is never required of a locale: selecting one selects nothing, missing directory or not.
-    for universal in ("fidelity_conscience.*", "pdma_ethical.*", "idma.*"):
+    for universal in ("voice_conscience.*", "governance_rule_conscience.*", "pdma_ethical.*", "idma.*"):
         assert pl.unwritable_locale_files([universal], ["es", "xx"], en) == [], universal

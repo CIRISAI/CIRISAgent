@@ -20,6 +20,7 @@ from unittest.mock import patch
 import pytest
 import yaml
 
+from ciris_engine.logic.conscience import prompt_loader as conscience_prompt_loader
 from ciris_engine.logic.conscience.prompt_loader import (
     UNIVERSAL_CONSCIENCE_PROMPTS,
     ConsciencePromptLoader,
@@ -268,8 +269,10 @@ def _shipped_locale_field(stage: PromptStage, language: str) -> Any:
 
 
 #: Stages whose template is ONE file for every locale (Eric, 2026-12-04: "PDMA universal IDMA english only ...
-#: drafter and second passes localized"): PDMA and IDMA (``UNIVERSAL_DMA_PROMPTS``) and every conscience prompt
+#: drafter and second passes localized"): PDMA and IDMA (``UNIVERSAL_DMA_PROMPTS``) and IRIS-V and IRIS-G
 #: (``UNIVERSAL_CONSCIENCE_PROMPTS``). No locale copy of them ships, so the paragraph is the base file's everywhere.
+#: IRIS-F is localized: its locale copies are English seeds until the i18n lane translates them, and the loader
+#: serves the whole English prompt for a seed (``_seed``), so the tests below ask the copy which case it is in.
 UNIVERSAL_STAGES = {
     stage
     for stage, (family, name) in TEMPLATES.items()
@@ -277,15 +280,24 @@ UNIVERSAL_STAGES = {
 }
 
 
-def test_the_universal_stages_are_pdma_idma_and_the_four_conscience_prompts() -> None:
+def test_the_universal_stages_are_pdma_idma_voice_and_governance() -> None:
     assert UNIVERSAL_STAGES == {
         PromptStage.PDMA,
         PromptStage.IDMA,
         PromptStage.VOICE,
         PromptStage.GOVRULE,
         PromptStage.GOVRECORD,
-        PromptStage.FIDELITY,
     }
+
+
+def _seed(stage: PromptStage, language: str, prompts_dir: Any = None) -> bool:
+    """Whether the conscience loader counts ``language``'s copy of a localized conscience prompt as no copy: its
+    questions are still the English ones (the lane's seed), so the whole English prompt is served. Never for a DMA."""
+    family, name = TEMPLATES[stage]
+    if family == "dma" or stage in UNIVERSAL_STAGES:
+        return False
+    root = _source(family) if prompts_dir is None else prompts_dir
+    return conscience_prompt_loader._untranslated_copy(root / "localized" / language / f"{name}.yml", root / f"{name}.yml")
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
@@ -303,12 +315,17 @@ def test_a_locale_without_the_field_gets_the_english_paragraph(stage: PromptStag
     copy = synthetic / "localized" / language / f"{name}.yml"
     assert copy.exists() == (stage not in UNIVERSAL_STAGES), f"{language}/{name}: a universal stage has no locale copy"
     if copy.exists():
-        # The premise: the locale's own copy is loaded, and it lacks the field.
         if family == "dma":
             loaded = DMAPromptLoader(prompts_dir=str(synthetic), language=language).load_prompt_template(name)
         else:
             loaded = ConsciencePromptLoader(prompts_dir=str(synthetic), language=language).load_prompts(name)
-        assert loaded.pipeline_position is None
+        if _seed(stage, language, synthetic):
+            # An untranslated conscience copy is not loaded at all: the English prompt is served whole.
+            assert loaded.served_language == "en" and loaded.pipeline_position == _english_field(stage)
+        else:
+            # The premise: the locale's own copy is loaded, and it lacks the field.
+            assert loaded.served_language == language
+            assert loaded.pipeline_position is None
     assert _position(stage, language, synthetic) == _english_field(stage)
 
 
@@ -317,8 +334,10 @@ def test_a_locale_without_the_field_gets_the_english_paragraph(stage: PromptStag
 def test_a_locale_that_translates_the_field_renders_its_own(stage: PromptStage, language: str) -> None:
     """Where the shipped locale carries a translated paragraph, that is what renders, not the English one."""
     own = _shipped_locale_field(stage, language)
-    if own is None:
-        # The locale's copy has no such field yet: English is the correct answer.
+    if own is None or _seed(stage, language):
+        # The locale's copy has no such field yet, or (a conscience) the whole copy is still the lane's English
+        # seed, which the loader does not serve: English is the correct answer. test_conscience_prompt_coverage's
+        # test_every_locale_copy_is_translated is the one that is red for a seed.
         assert _position(stage, language) == _english_field(stage)
         return
     assert own != _english_field(stage), f"{language}/{TEMPLATES[stage][1]}: the 'translation' is the English text"

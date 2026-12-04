@@ -101,13 +101,14 @@ def test_voice_prompt_carries_eov_and_drops_its_scalar():
 
 def test_the_prompt_directory_is_exactly_the_shards():
     """The four retired prompts (entropy, coherence, optimization veto, epistemic humility) and their localized
-    copies are deleted, not kept beside the shards: nothing can fall back to them. No shard has a localized copy
-    either: all four prompts are one file for every locale (IRIS-F's copies went 2026-12-04)."""
+    copies are deleted, not kept beside the shards: nothing can fall back to them. The only localized copies are
+    IRIS-F's, the one shard prompt that is not one file for every locale."""
     from ciris_engine.logic.conscience.prompt_loader import UNIVERSAL_CONSCIENCE_PROMPTS
 
-    assert {p.stem for p in SHARDS.glob("*.yml")} == set(PAIRS) == set(UNIVERSAL_CONSCIENCE_PROMPTS)
+    assert {p.stem for p in SHARDS.glob("*.yml")} == set(PAIRS)
+    assert set(PAIRS) - UNIVERSAL_CONSCIENCE_PROMPTS == {"fidelity_conscience"}
     assert not (SHARDS / "shards").exists()
-    assert list((SHARDS / "localized").rglob("*.yml")) == []
+    assert {p.name for p in (SHARDS / "localized").rglob("*.yml")} == {"fidelity_conscience.yml"}
 
 
 # --- verdicts --------------------------------------------------------------------------------------------------

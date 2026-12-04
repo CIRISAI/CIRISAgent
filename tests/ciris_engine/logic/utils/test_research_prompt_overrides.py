@@ -646,9 +646,8 @@ class TestFailLoudOnPartialApplication:
         assert "would put the original CIRIS prompt into a research arm" in str(exc.value)
 
     def test_r3_silent_locale_fallback_raises_for_conscience_prompts(self, monkeypatch, tmp_path):
-        """No conscience prompt has a locale copy (all four are ``UNIVERSAL_CONSCIENCE_PROMPTS`` since 2026-12-04),
-        and the conscience loader still refuses to serve the base file to a non-English arm that does not
-        replace it."""
+        """IRIS-F (``fidelity_conscience.yml``, the one localizable shard) has a copy in every shipped locale, so a
+        language with no localized file is what reaches the English fallback here."""
         from ciris_engine.logic.conscience.prompt_loader import ConsciencePromptLoader
 
         _activate(monkeypatch, _valid_manifest(tmp_path))

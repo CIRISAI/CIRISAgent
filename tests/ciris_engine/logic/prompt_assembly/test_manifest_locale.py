@@ -111,14 +111,22 @@ def test_dma_loader_reports_english_when_the_locale_has_no_file(tmp_path):
 
 def test_conscience_locales_mark_the_polyglot_voice_shard_as_mul():
     """IRIS-V carries CIRIS-EOV's polyglot prompt (FSD/CONSCIENCE_THREE_SHARDS.md §2.1): its system prompt is "mul" in
-    every locale. The other shards' system prompts report the locale actually served: "en", their one engine-text file."""
+    every locale. The other shards' system prompts report the locale actually served: "en" for IRIS-G's one
+    engine-text file; for IRIS-F the locale's own copy once translated, "en" while that copy is the lane's seed."""
+    from ciris_engine.logic.conscience import prompt_loader as cpl
+
     loader = ConsciencePromptLoader(language="am")
     system, _, user = loader.prompt_locales("voice_conscience")
     assert system == "mul"
     assert user in ("am", "en")
     for name in ("governance_rule_conscience", "governance_record_conscience", "fidelity_conscience"):
         system, _, _ = loader.prompt_locales(name)
-        assert system == loader.load_prompts(name).served_language == "en"
+        assert system == loader.load_prompts(name).served_language and system != "mul"
+        if name in cpl.UNIVERSAL_CONSCIENCE_PROMPTS:
+            assert system == "en"
+        else:
+            seed = cpl._untranslated_copy(loader.localized_dir / f"{name}.yml", loader.prompts_dir / f"{name}.yml")
+            assert system == ("en" if seed else "am")
 
 
 # ------------------------------------------------------------------------------------------------ review of #1368

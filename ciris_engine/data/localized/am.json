@@ -394,7 +394,8 @@
     "pdma_label_training_pull": "የስልጠና መሳብ",
     "pdma_label_torque": "ቶርክ",
     "pdma_label_flags": "ምልክቶች",
-    "pdma_label_rationale": "ምክንያት"
+    "pdma_label_rationale": "ምክንያት",
+    "idma_reading_header": "የማሰብ ፍተሻ ንባብ (ተፈርመው የሚሰሩ ህጎች እና መዝገቡ)"
   },
   "interact_action_tool": "መሳሪያ",
   "interact_clear": "አጽዳ",

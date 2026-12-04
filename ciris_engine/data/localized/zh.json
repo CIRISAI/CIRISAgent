@@ -394,7 +394,8 @@
     "pdma_label_flags": "标记",
     "pdma_label_rationale": "理由",
     "idma_reading_header": "直觉检查读取（现行已签署规则与记录）",
-    "idma_label_rule_outcome": "已签署规则针对此请求赋予此发送者的结果"
+    "idma_label_rule_outcome": "已签署规则针对此请求赋予此发送者的结果",
+    "idma_rule_outcome_act": "已签署规则将此请求赋予此发送者"
   },
   "interact_action_tool": "工具",
   "interact_clear": "清除对话",

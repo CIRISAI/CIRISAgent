@@ -413,7 +413,10 @@
     "idma_change_standing_stated": "an faɗi ta ne kawai: ba ta da ƙarfi sai Hukumar Hikima ta sa mata hannu",
     "idma_change_standing_none": "buƙatar ba ta nemi wani canji ba",
     "idma_label_missing": "Ya ɓace",
-    "idma_label_reasoning": "Tunani"
+    "idma_label_reasoning": "Tunani",
+    "idma_granted_tools": "Kayan aikin da wannan aikin zai iya kira: {tools}",
+    "idma_granted_tools_none": "Kayan aikin da wannan aikin zai iya kira: babu",
+    "tool_not_granted_decline": "Ba zan iya amfani da {tool_name} don wannan buƙata ba: ba ɗaya daga cikin kayan aikin da zan iya amfani da su a nan ba ne."
   },
   "errors": {
     "auth_personal_install_observer_blocked": "Wannan shigarwar CIRIS ce ta mutum. Mai shi kawai zai iya shiga. Idan ku ne mai shi, don Allah ku yi amfani da asusun da kuka yi amfani da shi yayin saiti.",

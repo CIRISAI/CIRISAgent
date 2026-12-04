@@ -338,6 +338,8 @@
   "handlers": {
     "idma_label_missing": "Tí Ó Sọnù",
     "idma_label_reasoning": "Ìrònú",
+    "idma_granted_tools": "Àwọn irinṣẹ́ tí iṣẹ́ yìí lè pè: {tools}",
+    "idma_granted_tools_none": "Àwọn irinṣẹ́ tí iṣẹ́ yìí lè pè: kò sí",
     "speak_failed": "Kùnà láti fi ìdáhùn aṣojú ránṣẹ́. A kò lè fi ìránṣẹ́ náà ránṣẹ́ sí ọ̀nà náà.",
     "speak_success": "SỌ TI ṢE ÀṢEYỌRÍ! Ìránṣẹ́ ti ránṣẹ́. Sísọ lẹ́ẹ̀mẹ́jì lórí iṣẹ́ kan kò wúlò - tí o kò bá ní ohun tuntun láti fi kún, lo IṢẸ́_TI_PARÍ. Àwọn ìránṣẹ́ tuntun olùmúlò máa ṣẹ̀dá àwọn iṣẹ́ tuntun fúnra wọn.",
     "speak_failure": "Iṣẹ́ SỌ kùnà.",

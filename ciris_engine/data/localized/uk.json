@@ -394,7 +394,8 @@
     "pdma_summary_header": "зважування (PDMA не називає жодної дії)",
     "pdma_label_ethics": "Етика",
     "pdma_label_realism": "реалізм",
-    "pdma_label_scope": "обсяг"
+    "pdma_label_scope": "обсяг",
+    "pdma_label_training_pull": "вибірка для навчання"
   },
   "interact_action_tool": "Інструмент",
   "interact_clear": "Очистити",

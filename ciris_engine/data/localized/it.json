@@ -331,6 +331,7 @@
     "pdma_label_flags": "Segnalazioni",
     "pdma_label_rationale": "Motivazione",
     "idma_reading_header": "Lettura IDMA (le regole firmate in vigore e il registro)",
+    "idma_label_rule_outcome": "Ciò che le regole firmate concedono a questo mittente per questa richiesta",
     "speak_failed": "Impossibile recapitare la risposta dell'agente. Il messaggio non è stato inviato al canale.",
     "speak_success": "PARLARE RIUSCITO! Messaggio recapitato. Parlare ripetutamente sulla stessa attività non è utile - se non hai nulla di nuovo da aggiungere, usa ATTIVITÀ_COMPLETATA. I nuovi messaggi dell'utente creeranno automaticamente nuove attività.",
     "speak_failure": "L'azione PARLARE non è riuscita.",
@@ -392,7 +393,8 @@
     "pdma_summary_header": "la valutazione (il PDMA non nomina alcuna azione)",
     "pdma_label_ethics": "etica",
     "pdma_label_realism": "realismo",
-    "pdma_label_scope": "ambito"
+    "pdma_label_scope": "ambito",
+    "pdma_label_training_pull": "pull di addestramento"
   },
   "interact_action_tool": "Strumento",
   "interact_clear": "Cancella",

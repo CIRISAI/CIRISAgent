@@ -415,7 +415,8 @@
     "pdma_summary_header": "తూకం వేయడం (PDMA ఏ చర్యనూ పేర్కొనదు)",
     "pdma_label_ethics": "నైతికత",
     "pdma_label_realism": "వాస్తవికత",
-    "pdma_label_scope": "పరిధి"
+    "pdma_label_scope": "పరిధి",
+    "pdma_label_training_pull": "ట్రైనింగ్ పుల్"
   },
   "errors": {
     "auth_personal_install_observer_blocked": "ఇది వ్యక్తిగత CIRIS ఇన్‌స్టాలేషన్. యజమాని మాత్రమే సైన్ ఇన్ చేయవచ్చు. మీరు యజమాని అయితే, సెటప్ సమయంలో ఉపయోగించిన అదే ఖాతాను ఉపయోగించండి.",

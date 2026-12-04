@@ -394,7 +394,8 @@
     "pdma_summary_header": "değerlendirme (PDMA hiçbir eylem adlandırmaz)",
     "pdma_label_ethics": "etik",
     "pdma_label_realism": "gerçekçilik",
-    "pdma_label_scope": "kapsam"
+    "pdma_label_scope": "kapsam",
+    "pdma_label_training_pull": "eğitim verisi çekme"
   },
   "interact_action_tool": "Araç",
   "interact_clear": "Temizle",

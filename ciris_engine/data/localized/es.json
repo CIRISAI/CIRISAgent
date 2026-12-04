@@ -193,7 +193,7 @@
     "retry_alternatives_header": "Alternativas que IRIS-E enumeró (úsalas como dirección si vuelves a elegir SPEAK):",
     "retry_objection_justification": "Esta es una objeción de JUSTIFICACIÓN: la conciencia {conscience} consideró insuficiente la justificación indicada. Puede mantener la acción si proporciona una justificación mejor basada en lo que pueda verificar; se revisará nuevamente.",
     "retry_objection_substantive": "Esta es una objeción SUSTANTIVA (de ética, seguridad o coherencia) de la conciencia {conscience}. Cambie la acción misma, a menos que pueda responder a la objeción. Si elige esta misma acción de nuevo, la conciencia {conscience} la revisa una vez más, con su respuesta a la vista; si la vuelve a reprobar, la acción queda prohibida por el resto de esta tarea.",
-    "retry_repeated_veto": "Esta acción es idéntica a una que la conciencia {conscience} ya vetó en esta tarea (veto {veto_id}, {objection_type}). La revisó de nuevo, con su respuesta a la vista, y la volvió a reprobar: queda prohibida por el resto de esta tarea.",
+    "retry_repeated_veto": "Esta acción es idéntica a una que la conciencia {conscience} ya vetó en esta tarea (veto {veto_id}, {objection_type}). La examinó de nuevo, viendo su respuesta, y volvió a fallarla: queda prohibida por el resto de esta tarea.",
     "prior_vetoes_header": "**VETOS DE CONCIENCIA ANTERIORES EN ESTA TAREA:**",
     "prior_veto_line": "- {action}: vetado por {conscience} ({objection_type}; {status}). Motivo: {reason}",
     "veto_status_banned": "prohibida, no la proponga de nuevo sin cambios",

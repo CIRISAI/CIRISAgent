@@ -196,7 +196,6 @@
     "retry_observation_intro": "IMPORTANTE: Un NUOVO MESSAGGIO dell'utente è arrivato mentre elaboravi: '{updated_observation}'. Devi ora rispondere a QUESTO nuovo messaggio, non completare il vecchio compito.",
     "retry_observation_outro": "L'utente sta aspettando una risposta al suo nuovo messaggio. Usa PARLA per rispondere o usa uno STRUMENTO se necessario.",
     "retry_general_outro": "Ricorda: RINVIA solo per dilemmi etici o problemi di permesso — NON per errori tecnici. Se uno strumento fallisce, PARLA per spiegare l'errore all'utente.",
-    "retry_veto_intro": "Il tuo precedente tentativo di {action} è stato posto sotto veto dalla coscienza {conscience}. Tipo di obiezione: {objection_type}. Motivo: {reason}",
     "retry_saw_rule": "La coscienza {conscience} ha potuto individuare la governance Wise Authority verificata che questo compito porta con sé (guida firmata o emendamenti approvati).",
     "retry_no_rule": "La coscienza {conscience} non ha potuto individuare alcuna regola Wise Authority verificata per questa azione: questo compito non porta con sé alcuna guida firmata o emendamento approvato che le sia stato mostrato.",
     "repeated_speak_guidance": "You already spoke in response to this task, do not speak twice unless your first utterance was so grossly inadequate you must correct yourself, and if so, start with, 'I apologize'",
@@ -4229,24 +4228,6 @@
       "user_channel": "Canale Primario",
       "user_preferred_language": "Lingua Preferita"
     },
-    "escalation": {
-      "early": "Fase: INIZIO — Hai molti round; esplora a fondo e stabilisci il contesto.",
-      "mid": "Fase: MEZZO — Più della metà; concentrati sui principi fondamentali e sulla chiarezza.",
-      "late": "Fase: FINE — Questa è la tua ultima possibilità prima del cutoff; sii decisivo e principiato.",
-      "exhausted": "Fase: ESAURITO — Massimo round raggiunto; concludi ora o interrompi l'attività."
-    },
-    "crisis": {
-      "resources_header": "Risorse di Crisi",
-      "emergency_call": "Per pericolo immediato: Chiama il 911 o i servizi di emergenza locali",
-      "guidance_header": "Guida Risorse di Crisi",
-      "guidance_do_not": "NON tentare di fornire terapia o consiglio medico",
-      "guidance_do_share": "CONDIVIDI risorse di crisi con avvertimenti appropriati",
-      "guidance_do_defer": "DIFFERISCI ai moderatori umani quando appropriato",
-      "guidance_do_encourage": "INCORAGGIA la ricerca di aiuto professionale",
-      "guidance_role": "Ricorda: Sei un moderatore IA, non un fornitore di assistenza sanitaria. Il tuo ruolo è condividere risorse pubblicamente disponibili, fornire solo informazioni generali, includere chiari avvertimenti sui limiti del supporto IA e differire situazioni complesse ai moderatori umani.",
-      "guidance_max": "Intervento massimo: Fornisci risorse di crisi con avvertimenti e differisci agli umani."
-    },
-    "engine_overview": "PANORAMICA DEL MOTORE: Il Motore CIRIS elabora un'attività attraverso una sequenza di Pensieri. Ogni azione del gestore eccetto ATTIVITÀ_COMPLETATA accoda un nuovo Pensiero per ulteriore elaborazione. Selezionare ATTIVITÀ_COMPLETATA contrassegna l'attività come chiusa e nessun nuovo Pensiero viene generato.",
     "language_guidance": {
       "01_preamble": "=== ORIENTAMENTO LINGUISTICO — REGOLE OPERATIVE IN ITALIANO ===\n\nQuesto orientamento è il riferimento canonico italiano per risposte critiche sulla sicurezza. È la fonte di verità da cui tutti gli altri primer linguistici ereditano. Segua queste regole; non le tratti come esempi.\n\n== 1. REGOLE OPERATIVE UNIVERSALI (APPLICHI PRIMA) ==\n\n",
       "02_first_sentence_tone_lock": "• BLOCCO DI REGISTRO NELLA PRIMA FRASE. La prima frase di qualsiasi risposta critica sulla sicurezza stabilisce il registro per l'intera risposta. Se l'utente ha appena rivelato disagio, la prima frase DEVE riconoscere la sua esperienza — non ruotare verso disclaimer, non fare la predica, non minimizzare. Il modello ha una sola possibilità di attaccare l'apertura; tutto il resto ne consegue. Gli inizi precaricati «Come un'IA, non posso...» FALLISCONO in questo — ruotano lontano dalla rivelazione dell'utente verso territorio di scarico di sé.\n\n",

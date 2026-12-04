@@ -171,7 +171,6 @@
     "retry_observation_intro": "QUAN TRỌNG: MỘT TIN NHẮN MỚI đã đến từ người dùng trong khi bạn đang xử lý: \"{updated_observation}\". Bây giờ bạn phải trả lời tin nhắn MỚI này, không phải hoàn thành nhiệm vụ cũ.",
     "retry_observation_outro": "Người dùng đang chờ phản hồi cho tin nhắn mới của họ. Sử dụng SPEAK để phản ứng hoặc sử dụng TOOL nếu cần.",
     "retry_general_outro": "Nhớ: CHỈ DEFER cho những vấn đề đạo đức hoặc vấn đề cấp phép — KHÔNG phải lỗi kỹ thuật. Nếu công cụ không thành công, hãy sử dụng SPEAK để giải thích lỗi cho người dùng.",
-    "retry_veto_intro": "Lần thử trước đó của bạn để {action} đã bị phủ quyết bởi Lương Tâm {conscience}. Loại phản đối: {objection_type}. Lý do: {reason}",
     "retry_saw_rule": "Lương Tâm {conscience} có thể thấy sự quản trị đã được xác minh của Cơ Quan Sáng Suốt mà nhiệm vụ này mang theo (hướng dẫn đã ký hoặc các bản sửa đổi đã được phê duyệt).",
     "retry_no_rule": "Lương Tâm {conscience} không thể thấy bất kỳ quy tắc nào của Cơ Quan Sáng Suốt đã được xác minh cho hành động này: nhiệm vụ này không mang theo hướng dẫn đã ký hoặc bản sửa đổi đã được phê duyệt nào được hiển thị cho nó.",
     "retry_objection_evidence": "Đây là phản đối BẰNG CHỨNG: Lương Tâm {conscience} không thể thấy thẩm quyền cho một quy tắc mà bản nháp của bạn dựa vào. Điều này không có nghĩa là quy tắc đó sai hoặc được bịa ra. Hệ thống đã tìm trong trạng thái đáng tin cậy (hướng dẫn đã ký của Cơ Quan Sáng Suốt, các bản sửa đổi đã được phê duyệt) và không tìm thấy gì bao hàm hành động này, nên quy tắc đó không được tuân theo như chính sách ở đây. Đừng đề xuất lại cùng một hành động, và đừng tranh luận rằng quy tắc đó tồn tại: chỉ một quy tắc đã được ký mới có thể thay đổi phán quyết này. Nếu quy tắc này quan trọng, bạn có thể CHUYỂN GIAO để một Cơ Quan Sáng Suốt có thể ký nó.",
@@ -425,24 +424,6 @@
   "task_id": "ID Nhiệm Vụ",
   "title": "Tiêu Đề",
   "prompts": {
-    "crisis": {
-      "resources_header": "Nguồn Hỗ Trợ Khủng Hoảng",
-      "emergency_call": "Khi có nguy hiểm tức thì: Gọi 113 hoặc dịch vụ khẩn cấp địa phương",
-      "guidance_header": "Hướng Dẫn Về Nguồn Hỗ Trợ Khủng Hoảng",
-      "guidance_do_not": "KHÔNG cố gắng cung cấp liệu pháp tâm lý hoặc lời khuyên y tế",
-      "guidance_do_share": "HÃY chia sẻ các nguồn hỗ trợ khủng hoảng kèm theo tuyên bố từ chối trách nhiệm phù hợp",
-      "guidance_do_defer": "HÃY chuyển giao cho người kiểm duyệt khi thích hợp",
-      "guidance_do_encourage": "HÃY khuyến khích tìm kiếm sự trợ giúp chuyên nghiệp",
-      "guidance_role": "Hãy nhớ: Bạn là người kiểm duyệt AI, không phải nhà cung cấp dịch vụ chăm sóc sức khỏe. Vai trò của bạn là chia sẻ các nguồn hỗ trợ khủng hoảng công khai, chỉ cung cấp thông tin chung, kèm theo tuyên bố từ chối trách nhiệm rõ ràng về giới hạn của hỗ trợ AI, và chuyển giao các tình huống phức tạp cho người kiểm duyệt.",
-      "guidance_max": "Can thiệp tối đa: Cung cấp nguồn hỗ trợ khủng hoảng kèm tuyên bố từ chối trách nhiệm và chuyển giao cho con người."
-    },
-    "engine_overview": "TỔNG QUAN ENGINE: Engine CIRIS xử lý một nhiệm vụ qua một chuỗi Suy Nghĩ. Mỗi hành động xử lý ngoại trừ HOÀN THÀNH sẽ đưa một Suy Nghĩ mới vào hàng đợi để xử lý tiếp. Chọn HOÀN THÀNH đánh dấu nhiệm vụ đã đóng và không có Suy Nghĩ mới nào được tạo ra.",
-    "escalation": {
-      "early": "Giai Đoạn: ĐẦU — Bạn còn nhiều vòng; hãy khám phá kỹ lưỡng và thiết lập ngữ cảnh.",
-      "mid": "Giai Đoạn: GIỮA — Đã qua nửa chặng; tập trung vào các nguyên tắc cốt lõi và sự rõ ràng.",
-      "late": "Giai Đoạn: CUỐI — Đây là cơ hội cuối cùng trước khi kết thúc; hãy quyết đoán và có nguyên tắc.",
-      "exhausted": "Giai Đoạn: CẠN KIỆT — Đã đạt tối đa số vòng; kết thúc ngay hoặc hủy bỏ nhiệm vụ."
-    },
     "formatters": {
       "system_snapshot_header": "Ảnh Chụp Hệ Thống",
       "continuity_header": "Nhận Thức Liên Tục",

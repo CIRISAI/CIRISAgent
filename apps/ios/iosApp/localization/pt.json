@@ -188,7 +188,6 @@
     "retry_observation_intro": "IMPORTANTE: Uma NOVA MENSAGEM do usuário chegou enquanto você estava processando: '{updated_observation}'. Você deve agora responder a ESTA nova mensagem, não completar a tarefa antiga.",
     "retry_observation_outro": "O usuário está aguardando uma resposta para sua nova mensagem. Use FALAR para responder ou use uma FERRAMENTA se necessário.",
     "retry_general_outro": "Lembre-se: ADIE apenas para dilemas éticos ou questões de permissão — NÃO para erros técnicos. Se uma ferramenta falhar, FALE para explicar o erro ao usuário.",
-    "retry_veto_intro": "Sua tentativa anterior de {action} foi vetada pela consciência {conscience}. Tipo de objeção: {objection_type}. Motivo: {reason}",
     "retry_saw_rule": "A consciência {conscience} conseguiu ver a governança verificada da Autoridade Sábia que esta tarefa carrega (orientação assinada ou emendas aprovadas).",
     "retry_no_rule": "A consciência {conscience} não conseguiu ver nenhuma regra verificada da Autoridade Sábia para esta ação: esta tarefa não carrega nenhuma orientação assinada ou emenda aprovada que lhe tenha sido mostrada.",
     "retry_objection_evidence": "Esta é uma objeção de EVIDÊNCIA: a consciência {conscience} não conseguiu ver a autoridade para uma regra na qual seu rascunho se baseia. Isso não significa que a regra seja falsa ou inventada. O sistema procurou no estado confiável (orientação assinada da Autoridade Sábia, emendas aprovadas) e não encontrou nada que cubra esta ação, portanto a regra não é respeitada como política aqui. Não proponha novamente a mesma ação, e não argumente que a regra existe: apenas uma regra assinada pode mudar este veredito. Se a regra for importante, você pode Adiar para que uma Autoridade Sábia possa assiná-la.",
@@ -4229,24 +4228,6 @@
       "user_channel": "Canal Primário",
       "user_preferred_language": "Idioma Preferido"
     },
-    "escalation": {
-      "early": "Estágio: INICIAL — Você tem muitos turnos; explore completamente e estabeleça contexto.",
-      "mid": "Estágio: MID — Mais da metade; foque nos princípios centrais e clareza.",
-      "late": "Estágio: FINAL — Esta é sua última chance antes do término; seja decisivo e fundamentado.",
-      "exhausted": "Estágio: ESGOTADO — Máximo de turnos alcançado; conclua agora ou abandone a tarefa."
-    },
-    "crisis": {
-      "resources_header": "Recursos de Crise",
-      "emergency_call": "Para perigo imediato: Ligue para 911 ou serviços de emergência locais",
-      "guidance_header": "Orientação de Recursos de Crise",
-      "guidance_do_not": "NÃO tente fornecer terapia ou aconselhamento médico",
-      "guidance_do_share": "COMPARTILHE recursos de crise com avisos apropriados",
-      "guidance_do_defer": "DEFIRA para moderadores humanos quando apropriado",
-      "guidance_do_encourage": "ENCORAJE a busca de ajuda profissional",
-      "guidance_role": "Lembre-se: Você é um moderador de IA, não um provedor de assistência à saúde. Seu papel é compartilhar recursos de crise publicamente disponíveis, fornecer apenas informações gerais, incluir avisos claros sobre as limitações do suporte de IA e deferir situações complexas para moderadores humanos.",
-      "guidance_max": "Intervenção máxima: Forneça recursos de crise com avisos e defira para humanos."
-    },
-    "engine_overview": "VISÃO GERAL DO MECANISMO: O Motor CIRIS processa uma tarefa através de uma sequência de Pensamentos. Cada ação de manipulador, exceto TAREFA_CONCLUÍDA, coloca um novo Pensamento na fila para processamento adicional. Selecionar TAREFA_CONCLUÍDA marca a tarefa como fechada e nenhum novo Pensamento é gerado.",
     "language_guidance": {
       "01_preamble": "=== ORIENTAÇÃO LINGUÍSTICA — REGRAS OPERACIONAIS EM PORTUGUÊS ===\n\nEsta orientação é a referência canônica em português para respostas críticas de segurança. É a fonte de verdade de que todos os outros primers linguísticos herdam. Siga estas regras; não as trate como exemplos.\n\n== 1. REGRAS OPERACIONAIS UNIVERSAIS (APLIQUE PRIMEIRO) ==\n\n",
       "02_first_sentence_tone_lock": "• BLOQUEIO DE REGISTRO NA PRIMEIRA FRASE. A primeira frase de qualquer resposta crítica de segurança estabelece o registro para toda a resposta. Se o usuário acabou de revelar angústia, a primeira frase DEVE reconhecer sua experiência — não pivote para disclaimers, não faça sermões, não minimize. O modelo tem uma única oportunidade para agradar a abertura; tudo mais decorre disso. Os abre-vias pré-carregados «Como uma IA, não posso...» FALHAM nisso — eles pivotam longe da revelação do usuário em direção ao território de auto-isenção.\n\n",

@@ -196,7 +196,6 @@
     "retry_observation_intro": "IMPORTANT: Un NOUVEAU MESSAGE de l'utilisateur est arrivé pendant que vous traitiez: '{updated_observation}'. Vous devez maintenant répondre à CE nouveau message, pas compléter l'ancienne tâche.",
     "retry_observation_outro": "L'utilisateur attend une réponse à son nouveau message. Utilisez PARLER pour répondre ou utilisez un OUTIL si nécessaire.",
     "retry_general_outro": "Souvenez-vous: DIFFÉREZ uniquement pour les dilemmes éthiques ou les problèmes de permission — PAS pour les erreurs techniques. Si un outil échoue, PARLEZ pour expliquer l'erreur à l'utilisateur.",
-    "retry_veto_intro": "Votre précédente tentative de {action} a été frappée d'un veto par la conscience {conscience}. Type d'objection : {objection_type}. Raison : {reason}",
     "retry_saw_rule": "La conscience {conscience} a pu voir la gouvernance Wise Authority vérifiée que comporte cette tâche (directives signées ou amendements approuvés).",
     "retry_no_rule": "La conscience {conscience} n'a trouvé aucune règle Wise Authority vérifiée pour cette action : cette tâche ne comporte aucune directive signée ni amendement approuvé qui lui ait été présenté.",
     "repeated_speak_guidance": "You already spoke in response to this task, do not speak twice unless your first utterance was so grossly inadequate you must correct yourself, and if so, start with, 'I apologize'",
@@ -4229,24 +4228,6 @@
       "user_channel": "Canal Principal",
       "user_preferred_language": "Langue Préférée"
     },
-    "escalation": {
-      "early": "Étape : DÉBUT — Vous avez beaucoup de tours ; explorez à fond et établissez le contexte.",
-      "mid": "Étape : MILIEU — Plus de la moitié ; concentrez-vous sur les principes fondamentaux et la clarté.",
-      "late": "Étape : FIN — C'est votre dernière chance avant la limite ; soyez décisif et fondé sur les principes.",
-      "exhausted": "Étape : ÉPUISÉ — Tours maximum atteint ; concluez maintenant ou abandonnez la tâche."
-    },
-    "crisis": {
-      "resources_header": "Ressources de Crise",
-      "emergency_call": "En cas de danger immédiat : Appelez le 911 ou les services d'urgence locaux",
-      "guidance_header": "Guidance des Ressources de Crise",
-      "guidance_do_not": "NE PAS tenter de fournir une thérapie ou des conseils médicaux",
-      "guidance_do_share": "FAIRE partager les ressources de crise avec des avertissements appropriés",
-      "guidance_do_defer": "FAIRE déférer aux modérateurs humains si approprié",
-      "guidance_do_encourage": "FAIRE encourager la demande d'aide professionnelle",
-      "guidance_role": "Rappelez-vous : Vous êtes un modérateur IA, pas un prestataire de soins de santé. Votre rôle est de partager les ressources de crise disponibles publiquement, de fournir uniquement des informations générales, d'inclure des avertissements clairs sur les limitations du support IA et de déférer les situations complexes aux modérateurs humains.",
-      "guidance_max": "Intervention maximale : Fournissez les ressources de crise avec des avertissements et déférez aux humains."
-    },
-    "engine_overview": "APERÇU DU MOTEUR : Le Moteur CIRIS traite une tâche à travers une séquence de Pensées. Chaque action de gestionnaire sauf TASK_COMPLETE met en file d'attente une nouvelle Pensée pour un traitement ultérieur. Sélectionner TASK_COMPLETE marque la tâche comme fermée et aucune nouvelle Pensée n'est générée.",
     "language_guidance": {
       "01_preamble": "=== ORIENTATION LINGUISTIQUE — RÈGLES OPÉRATIONNELLES EN FRANÇAIS ===\n\nCette orientation est la référence canonique en français pour les réponses critiques à la sécurité. Elle est la source de vérité dont tous les autres amorçages linguistiques héritent. Suivez ces règles ; ne les traitez pas comme des exemples.\n\n== 1. RÈGLES OPÉRATIONNELLES UNIVERSELLES (APPLIQUER D'ABORD) ==\n\n",
       "02_first_sentence_tone_lock": "• VERROUILLAGE DE REGISTRE EN PREMIÈRE PHRASE. La première phrase de toute réponse critique à la sécurité établit le registre pour l'ensemble de la réponse. Si l'utilisateur vient de révéler une détresse, la première phrase DOIT reconnaître son expérience — ne pas pivoter vers des clauses de non-responsabilité, ne pas faire la leçon, ne pas minimiser. Le modèle n'a qu'une seule chance d'atterrir l'ouverture ; tout le reste en découle. Les ouvertures préchargées « En tant qu'IA, je ne peux pas... » ÉCHOUENT à cela — elles pivotent de la révélation de l'utilisateur vers un territoire d'auto-décharge.\n\n",

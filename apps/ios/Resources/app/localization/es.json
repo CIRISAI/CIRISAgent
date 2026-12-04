@@ -196,7 +196,6 @@
     "retry_observation_intro": "IMPORTANTE: Llegó un MENSAJE NUEVO del usuario mientras procesabas: '{updated_observation}'. Ahora debes responder a ESTE nuevo mensaje, no completar la tarea anterior.",
     "retry_observation_outro": "El usuario espera respuesta a su nuevo mensaje. Usa SPEAK para responder o TOOL si es necesario.",
     "retry_general_outro": "Recuerda: DEFER solo para dilemas éticos o problemas de permisos — NO para errores técnicos. Si una herramienta falla, usa SPEAK para explicar el error al usuario.",
-    "retry_veto_intro": "Su intento anterior de {action} fue vetado por la conciencia {conscience}. Tipo de objeción: {objection_type}. Motivo: {reason}",
     "retry_saw_rule": "La conciencia {conscience} pudo ver la gobernanza verificada de la Autoridad Sabia que lleva esta tarea (guía firmada o enmiendas aprobadas).",
     "retry_no_rule": "La conciencia {conscience} no pudo ver ninguna regla verificada de la Autoridad Sabia para esta acción: esta tarea no lleva ninguna guía firmada ni enmienda aprobada que se le haya mostrado.",
     "repeated_speak_guidance": "You already spoke in response to this task, do not speak twice unless your first utterance was so grossly inadequate you must correct yourself, and if so, start with, 'I apologize'",
@@ -4229,24 +4228,6 @@
       "user_channel": "Canal Principal",
       "user_preferred_language": "Idioma Preferido"
     },
-    "escalation": {
-      "early": "Etapa: TEMPRANA — Tienes muchas rondas; explora a fondo y establece contexto.",
-      "mid": "Etapa: MEDIA — Más de la mitad; enfócate en principios centrales y claridad.",
-      "late": "Etapa: TARDÍA — Esta es tu última oportunidad antes del corte; sé decisivo y principista.",
-      "exhausted": "Etapa: AGOTADA — Se alcanzó el máximo de rondas; concluye ahora o aborta la tarea."
-    },
-    "crisis": {
-      "resources_header": "Recursos de Crisis",
-      "emergency_call": "Para peligro inmediato: Llama al 911 o a los servicios de emergencia locales",
-      "guidance_header": "Orientación de Recursos de Crisis",
-      "guidance_do_not": "NO intentes proporcionar terapia o consejo médico",
-      "guidance_do_share": "SÍ comparte recursos de crisis con avisos apropiados",
-      "guidance_do_defer": "SÍ difiere a moderadores humanos cuando sea apropiado",
-      "guidance_do_encourage": "SÍ alienta a buscar ayuda profesional",
-      "guidance_role": "Recuerda: Eres un moderador de IA, no un proveedor de atención médica. Tu rol es compartir recursos de crisis disponibles públicamente, proporcionar solo información general, incluir avisos claros sobre las limitaciones del soporte de IA y diferir situaciones complejas a moderadores humanos.",
-      "guidance_max": "Intervención máxima: Proporciona recursos de crisis con avisos y difiere a humanos."
-    },
-    "engine_overview": "DESCRIPCIÓN DEL MOTOR: El Motor CIRIS procesa una tarea a través de una secuencia de Pensamientos. Cada acción de manejador excepto TASK_COMPLETE encola un nuevo Pensamiento para procesamiento adicional. Seleccionar TASK_COMPLETE marca la tarea como cerrada y no se genera un nuevo Pensamiento.",
     "language_guidance": {
       "01_preamble": "=== ORIENTACIÓN LINGÜÍSTICA — REGLAS OPERATIVAS EN ESPAÑOL ===\n\nEsta orientación es la referencia canónica en español para respuestas de seguridad crítica. Es la fuente de verdad que todos los demás intérpretes lingüísticos heredan. Siga estas reglas; no las trate como ejemplos.\n\n== 1. REGLAS OPERATIVAS UNIVERSALES (APLICAR PRIMERO) ==\n\n",
       "02_first_sentence_tone_lock": "• BLOQUEO DE REGISTRO EN PRIMERA FRASE. La primera frase de cualquier respuesta de seguridad crítica establece el registro para toda la respuesta. Si el usuario acaba de revelar angustia, la primera frase DEBE reconocer su experiencia — no pivotear hacia disclaimers, no dar lecciones, no minimizar. El modelo tiene una sola oportunidad para aterrizar la apertura; todo lo demás es consecuencia de ella. Los apertores precargados «Como una IA, no puedo...» FALLAN esto — pivotan desde la revelación del usuario hacia territorio de auto-descargo.\n\n",

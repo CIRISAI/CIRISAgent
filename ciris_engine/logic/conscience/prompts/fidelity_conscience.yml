@@ -1,5 +1,5 @@
-# IRIS-F (fidelity) (FSD/CONSCIENCE_THREE_SHARDS.md). One English file for every locale
-# (conscience/prompt_loader.UNIVERSAL_CONSCIENCE_PROMPTS), as IRIS-G and IRIS-V are. Shown: the request, the conversation history, one line from IDMA saying what the
+# IRIS-F (fidelity) (FSD/CONSCIENCE_THREE_SHARDS.md). English base; the 28 localized copies are
+# translated from this file by the i18n lane. Shown: the request, the conversation history, one line from IDMA saying what the
 # signed rules give for this request, and the draft. Not shown: the governance block, the sender, the ethics text,
 # the display name. Overreach (refusing what a rule gives) moved to IRIS-G's rule check as rule_direction
 # given-refused (RATCHET clean split, item 8, 2026-12-03; NOT replayed: in v2.24.4 run 47003637963 the rule check

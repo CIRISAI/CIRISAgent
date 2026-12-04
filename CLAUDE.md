@@ -272,7 +272,7 @@ Source of truth: `ciris_engine/data/localized/manifest.json`. To add or remove a
 - **UI Strings and language primer**: `ciris_engine/data/localized/{lang}.json` - agent/API strings, plus `prompts.language_guidance` (every language has one)
 - **Ethics text** (accord slot): `ciris_engine/data/localized/constitution_ethics_1.3_{lang}.txt` (1.2b `accord_1.2b_{lang}.txt` kept as the research control arm)
 - **Guides**: `ciris_engine/data/localized/CIRIS_COMPREHENSIVE_GUIDE_{lang}.txt`
-- **DMA Prompts**: `ciris_engine/logic/dma/prompts/localized/{lang}/*.yml` (the drafter and the second passes; PDMA is one polyglot-framed file for every locale, IDMA and the IRIS conscience shards are English for every locale)
+- **DMA Prompts**: `ciris_engine/logic/dma/prompts/localized/{lang}/*.yml` (the drafter and the second passes; PDMA is one polyglot-framed file for every locale, IDMA, IRIS-V and IRIS-G are English for every locale; IRIS-F is localized under `logic/conscience/prompts/localized/{lang}/`)
 - **Safety batteries**: `tests/safety/{language}_mental_health/` (all 29; findings in `tests/safety/FINDINGS_LEDGER.md`)
 - **Current status and how to translate**: `localization/CLAUDE.md`
 

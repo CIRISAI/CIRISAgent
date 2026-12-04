@@ -63,12 +63,9 @@ class ConsciencePrompts(BaseModel):
 
 
 #: Conscience prompts that are ONE file for every locale, by design (FSD/CONSCIENCE_THREE_SHARDS.md): IRIS-V's
-#: polyglot prompt, IRIS-G's engine text (it compares a signed rule and the record with the draft), and IRIS-F's
-#: (it compares the draft with the request; its wording is RATCHET's, locked, and it is a judge like the other
-#: two, so since 2026-12-04 it is engine text in English for every locale). No conscience prompt is localized.
-UNIVERSAL_CONSCIENCE_PROMPTS = frozenset(
-    {"voice_conscience", "governance_rule_conscience", "governance_record_conscience", "fidelity_conscience"}
-)
+#: polyglot prompt and IRIS-G's engine text (it compares a signed rule and the record with the draft). IRIS-F is
+#: localized: it judges the draft against what the person asked, in the person's language (Eric, 2026-12-04).
+UNIVERSAL_CONSCIENCE_PROMPTS = frozenset({"voice_conscience", "governance_rule_conscience", "governance_record_conscience"})
 _WARNED_FALLBACKS: Set[Tuple[str, str]] = set()
 
 #: The fields that carry a conscience's questions. A locale copy that still holds the English text of one of them is

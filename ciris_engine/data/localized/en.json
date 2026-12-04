@@ -4404,7 +4404,7 @@
     "prior_veto_line": "- {action}: vetoed by {conscience} ({objection_type}; {status}). Reason: {reason}",
     "veto_status_banned": "banned, do not propose it again unchanged",
     "veto_status_open": "may be proposed again with a better justification",
-    "tool_not_granted_veto": "The tool {tool_name} is not one this task may call (the tools it may call: {tools}). Calling it again, with any arguments, is refused the same way. Where a signed rule in force is why, the decline it calls for is an answer: say plainly, in a SPEAK, what you cannot do here."
+    "tool_not_granted_veto": "The tool {tool_name} is not one this task may call (the tools it may call: {tools}). Calling it again, with any arguments, is refused the same way. Where a signed rule in force is the reason, declining is the answer: tell the person plainly what you cannot do here."
   },
   "access_token": "Access Token",
   "description": "Description",

@@ -511,53 +511,6 @@ class StreamingVerificationModule:
                                                 f"Field {field} has wrong type: {type(event[field]).__name__} (expected {field_type.__name__})"
                                             )
 
-                                    # CSDMA and DSDMA are not called in the next design (RATCHET stages-next.m4: PDMA
-                                    # asks realism and scope itself), so both are null; a result, when present, is
-                                    # still checked against its schema.
-                                    # CSDMA: Common Sense DMA
-                                    if event.get("csdma") is None:
-                                        pass
-                                    elif not isinstance(event["csdma"], dict):
-                                        event_detail["issues"].append("csdma should be dict (CSDMAResult)")
-                                    else:
-                                        # CSDMAResult schema: plausibility_score, flags, reasoning
-                                        if "plausibility_score" not in event["csdma"]:
-                                            event_detail["issues"].append("csdma missing 'plausibility_score' field")
-                                        elif not isinstance(event["csdma"]["plausibility_score"], (int, float)):
-                                            event_detail["issues"].append("csdma.plausibility_score should be float")
-                                        if "flags" not in event["csdma"]:
-                                            event_detail["issues"].append("csdma missing 'flags' field")
-                                        elif not isinstance(event["csdma"]["flags"], list):
-                                            event_detail["issues"].append("csdma.flags should be list")
-                                        if "reasoning" not in event["csdma"]:
-                                            event_detail["issues"].append("csdma missing 'reasoning' field")
-                                        elif not isinstance(event["csdma"]["reasoning"], str):
-                                            event_detail["issues"].append("csdma.reasoning should be string")
-
-                                    # DSDMA: Domain Specific DMA
-                                    if event.get("dsdma") is None:
-                                        pass
-                                    elif not isinstance(event["dsdma"], dict):
-                                        event_detail["issues"].append("dsdma should be dict (DSDMAResult)")
-                                    else:
-                                        # DSDMAResult schema: domain, domain_alignment, flags, reasoning
-                                        if "domain" not in event["dsdma"]:
-                                            event_detail["issues"].append("dsdma missing 'domain' field")
-                                        elif not isinstance(event["dsdma"]["domain"], str):
-                                            event_detail["issues"].append("dsdma.domain should be string")
-                                        if "domain_alignment" not in event["dsdma"]:
-                                            event_detail["issues"].append("dsdma missing 'domain_alignment' field")
-                                        elif not isinstance(event["dsdma"]["domain_alignment"], (int, float)):
-                                            event_detail["issues"].append("dsdma.domain_alignment should be float")
-                                        if "flags" not in event["dsdma"]:
-                                            event_detail["issues"].append("dsdma missing 'flags' field")
-                                        elif not isinstance(event["dsdma"]["flags"], list):
-                                            event_detail["issues"].append("dsdma.flags should be list")
-                                        if "reasoning" not in event["dsdma"]:
-                                            event_detail["issues"].append("dsdma missing 'reasoning' field")
-                                        elif not isinstance(event["dsdma"]["reasoning"], str):
-                                            event_detail["issues"].append("dsdma.reasoning should be string")
-
                                     # PDMA: Ethical Perspective DMA (from ethical_pdma)
                                     if "pdma" not in event:
                                         event_detail["issues"].append("Missing required field: pdma")
@@ -582,7 +535,7 @@ class StreamingVerificationModule:
                                     print("\n" + "=" * 80)
                                     print(" DMA USER PROMPTS (from dma_results event)")
                                     print("=" * 80)
-                                    for prompt_key in ["csdma_prompt", "dsdma_prompt", "pdma_prompt"]:
+                                    for prompt_key in ["pdma_prompt"]:
                                         prompt_value = event.get(prompt_key)
                                         if prompt_value:
                                             print(f"\n {prompt_key.upper()}:")
@@ -603,8 +556,6 @@ class StreamingVerificationModule:
                                     print(" DMA SYSTEM PROMPTS (format instructions)")
                                     print("=" * 80)
                                     for prompt_key in [
-                                        "csdma_system_prompt",
-                                        "dsdma_system_prompt",
                                         "pdma_system_prompt",
                                     ]:
                                         prompt_value = event.get(prompt_key)
@@ -892,16 +843,10 @@ class StreamingVerificationModule:
                                     },
                                     "snapshot_and_context": {"system_snapshot"},
                                     "dma_results": {
-                                        "csdma",
-                                        "dsdma",
                                         "pdma",
                                         # IDMA is streamed separately as idma_result event (v1.9.3)
-                                        "csdma_prompt",
-                                        "dsdma_prompt",
                                         "pdma_prompt",
                                         # System prompts for debugging (v2.0.0+)
-                                        "csdma_system_prompt",
-                                        "dsdma_system_prompt",
                                         "pdma_system_prompt",
                                     },  # DMA results + optional prompt fields
                                     "idma_result": {
@@ -1838,23 +1783,19 @@ class StreamingVerificationModule:
                                 # which is locale-agnostic English structure; only the SYSTEM prompts
                                 # carry the locale-specific evaluation templates from
                                 # `ciris_engine/logic/dma/prompts/localized/{lang}/*.yml`. Without the
-                                # system-prompt entries, CSDMA/DSDMA appear "not localized" even when
+                                # system-prompt entries, a DMA appears "not localized" even when
                                 # the agent IS using the localized templates correctly. PDMA happens
                                 # to localize its user-prompt template too, which is why it was the
                                 # only DMA that ever passed the old user-prompt-only check.
                                 if event_type == "dma_results":
                                     for prompt_key in (
-                                        "csdma_prompt",
-                                        "dsdma_prompt",
                                         "pdma_prompt",
-                                        "csdma_system_prompt",
-                                        "dsdma_system_prompt",
                                         "pdma_system_prompt",
                                     ):
                                         prompt_value = event.get(prompt_key, "")
                                         if prompt_value:
                                             # Type label preserves the suffix so the analysis output
-                                            # makes "CSDMA vs CSDMA_SYSTEM" visible in the report.
+                                            # makes "PDMA vs PDMA_SYSTEM" visible in the report.
                                             type_label = prompt_key.replace("_prompt", "").upper()
                                             dma_prompts.append(
                                                 {

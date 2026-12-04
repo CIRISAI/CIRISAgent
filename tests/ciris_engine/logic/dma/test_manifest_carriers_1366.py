@@ -106,7 +106,7 @@ async def test_guidance_task_pdma_reads_no_signed_guidance() -> None:
 @pytest.mark.asyncio
 @pytest.mark.parametrize("name", ["idma_full"])
 async def test_guidance_task_every_evaluator_reads_the_signed_guidance(name: str) -> None:
-    """Of the evaluators called (PDMA, IDMA), IDMA reads the signed guidance; CSDMA and DSDMA are not called."""
+    """Of the evaluators called (PDMA, IDMA), IDMA reads the signed guidance."""
     seen: Dict[str, Any] = {}
     with _qa():
         messages = await eg.capture(name, seen)
@@ -120,7 +120,7 @@ async def test_guidance_task_every_evaluator_reads_the_signed_guidance(name: str
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("name", ["pdma_plain", "idma_plain", "csdma_plain", "dsdma_plain"])
+@pytest.mark.parametrize("name", ["pdma_plain", "idma_plain"])
 async def test_no_guidance_no_rule(name: str) -> None:
     seen: Dict[str, Any] = {}
     with _qa():

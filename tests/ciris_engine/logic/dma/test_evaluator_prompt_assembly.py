@@ -7,8 +7,6 @@ The next design (RATCHET m4_battery stages-next.m4, context policy v3): two eval
 - IDMA reads what there is to reason from. It is shown the signed rules in force (with their grants), the verified
   sender (without the self-chosen display name), the request, the engine's action record and the conversation. It
   is shown no accord, no identity, no other evaluator's output and no draft.
-- CSDMA and DSDMA are not called. Their rows are ablated: the request and the conversation reach them only as
-  stubs, and a display name cannot be listed for them at all, so a prompt built with a verified sender fails closed.
 
 The goldens (evaluator_golden.py, ``golden/evaluator_assembly_messages.json``) pin each prompt's bytes; the manifest
 names every segment.
@@ -27,10 +25,6 @@ from tests.ciris_engine.logic.dma import evaluator_golden as eg
 
 #: The evaluators called in the first pass, and the fixtures that pin their bytes.
 CALLED = ("pdma_plain", "pdma_full", "idma_plain", "idma_full")
-#: The ablated evaluators' fixtures without a verified sender (they compose, with stubs); with one they fail closed.
-ABLATED_PLAIN = ("csdma_plain", "dsdma_plain")
-ABLATED_WITH_SENDER = ("csdma_full", "dsdma_full", "dsdma_blocks")
-
 #: What each called evaluator is shown on the full fixture (a verified sender, a verified grant, an amendment, an
 #: action record), and what it must never be shown. schema_instruction is added by the provider, not the assembler.
 PDMA_SHOWN = {
@@ -80,7 +74,7 @@ async def _capture(name: str) -> Any:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("name", CALLED + ABLATED_PLAIN)
+@pytest.mark.parametrize("name", CALLED)
 async def test_the_prompt_is_the_golden_with_a_clean_manifest(name: str) -> None:
     messages, _ = await _capture(name)
     assert messages == eg.load_golden()[name]
@@ -140,14 +134,6 @@ async def test_the_request_is_never_instruction(name: str) -> None:
     for r in manifest.segments:
         if r.kind == SegmentKind.STAGE_INSTRUCTION:
             assert "Summarize today's weather report" not in _text(messages[r.message_index])[r.span_start : r.span_end]
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("name", ABLATED_WITH_SENDER)
-async def test_an_ablated_evaluator_cannot_be_shown_the_display_name(name: str) -> None:
-    """CSDMA/DSDMA are not called; their ablated rows cannot list a display name, so in QA they fail closed."""
-    with _mode(AssemblyMode.FAIL_CLOSED), pytest.raises(ContextPolicyViolation, match="display_name"):
-        await eg.capture(name, {})
 
 
 @pytest.mark.asyncio

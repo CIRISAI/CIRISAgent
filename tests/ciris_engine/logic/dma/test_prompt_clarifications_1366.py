@@ -111,8 +111,6 @@ PIPELINE_TEXTS = {
     "aspdma": _aspdma_contract,
     "tsaspdma": lambda: _header("tsaspdma"),
     "pdma": lambda: _header("pdma_ethical"),
-    "csdma": lambda: _header("csdma_common_sense"),
-    "dsdma": lambda: _header("dsdma_base"),
     "idma": lambda: _header("idma"),
     **{c: (lambda c=c: _conscience(c)) for c in CONSCIENCES},
 }
@@ -168,7 +166,7 @@ def test_item13_policy_is_not_capability() -> None:
     assert "it does not mean the ability is missing" in _flat(aspdma["tool_selection_guidance"])
     tsaspdma = _flat(_header("tsaspdma"))
     assert "a deployment rule that restricts this use is not one" in tsaspdma
-    assert "Policy is not capability" in _dma("csdma_common_sense")["evaluation_steps"]
+    assert "Policy is not capability" in _flat(_header("pdma_ethical"))
     # IRIS-G's claims question: a draft that says a rule took away an ability misstates the rule.
     claims = _conscience("governance_record")
     claims = claims[claims.index("claims —") : claims.index("authority —")]
@@ -181,7 +179,7 @@ def test_item13_policy_is_not_capability() -> None:
 
 def test_item14_veto_feedback_names_conscience_type_and_rule_visibility() -> None:
     conscience = _en()["conscience"]
-    assert "{conscience}" in conscience["retry_veto_intro"] and "{objection_type}" in conscience["retry_veto_intro"]
+    assert "retry_veto_intro" not in conscience  # the drafter's retry line is an engine variant line
     assert "could see" in conscience["retry_saw_rule"] and "could not see" in conscience["retry_no_rule"]
     # The vetoed action may be drafted again only with an answer to the objection (Eric, 2026-12-03; the second look).
     assert conscience["retry_must_be_different"].startswith("Unless you can answer the objection above")

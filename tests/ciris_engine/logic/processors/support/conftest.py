@@ -7,8 +7,6 @@ import pytest
 
 from ciris_engine.logic.config import llm_budget
 from ciris_engine.logic.dma.action_selection_pdma import ActionSelectionPDMAEvaluator
-from ciris_engine.logic.dma.csdma import CSDMAEvaluator
-from ciris_engine.logic.dma.dsdma_base import BaseDSDMA
 from ciris_engine.logic.dma.pdma import EthicalPDMAEvaluator
 from ciris_engine.logic.processors.support.dma_orchestrator import DMAOrchestrator
 from ciris_engine.logic.processors.support.processing_queue import ProcessingQueueItem, ThoughtContent
@@ -27,20 +25,6 @@ def mock_time_service():
 def mock_ethical_pdma():
     """Mock Ethical PDMA evaluator."""
     evaluator = MagicMock(spec=EthicalPDMAEvaluator)
-    return evaluator
-
-
-@pytest.fixture
-def mock_csdma():
-    """Mock Common Sense DMA evaluator."""
-    evaluator = MagicMock(spec=CSDMAEvaluator)
-    return evaluator
-
-
-@pytest.fixture
-def mock_dsdma():
-    """Mock Domain-Specific DMA evaluator."""
-    evaluator = MagicMock(spec=BaseDSDMA)
     return evaluator
 
 
@@ -72,8 +56,6 @@ def budget_env(monkeypatch):
 def dma_orchestrator(
     budget_env,
     mock_ethical_pdma,
-    mock_csdma,
-    mock_dsdma,
     mock_action_selection_pdma,
     mock_time_service,
     mock_app_config,
@@ -81,8 +63,6 @@ def dma_orchestrator(
     """Create DMAOrchestrator with all mock dependencies."""
     return DMAOrchestrator(
         ethical_pdma_evaluator=mock_ethical_pdma,
-        csdma_evaluator=mock_csdma,
-        dsdma=mock_dsdma,
         action_selection_pdma_evaluator=mock_action_selection_pdma,
         time_service=mock_time_service,
         app_config=mock_app_config,
@@ -133,31 +113,6 @@ def sample_ethical_result():
 
 
 @pytest.fixture
-def sample_csdma_result():
-    """Create a valid CSDMA result."""
-    from ciris_engine.schemas.dma.results import CSDMAResult
-
-    return CSDMAResult(
-        plausibility_score=0.85,
-        flags=[],
-        reasoning="Common sense check passed",
-    )
-
-
-@pytest.fixture
-def sample_dsdma_result():
-    """Create a valid DSDMA result."""
-    from ciris_engine.schemas.dma.results import DSDMAResult
-
-    return DSDMAResult(
-        domain="general",
-        domain_alignment=0.8,
-        flags=[],
-        reasoning="Within domain expertise",
-    )
-
-
-@pytest.fixture
 def sample_action_selection_result():
     """Create a valid Action Selection result."""
     from ciris_engine.schemas.actions import SpeakParams
@@ -173,12 +128,10 @@ def sample_action_selection_result():
 
 
 @pytest.fixture
-def sample_initial_dma_results(sample_ethical_result, sample_csdma_result, sample_dsdma_result):
+def sample_initial_dma_results(sample_ethical_result):
     """Create complete initial DMA results."""
     from ciris_engine.schemas.processors.dma import InitialDMAResults
 
     return InitialDMAResults(
         ethical_pdma=sample_ethical_result,
-        csdma=sample_csdma_result,
-        dsdma=sample_dsdma_result,
     )

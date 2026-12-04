@@ -293,10 +293,10 @@ def test_a_per_task_segment_from_another_task_is_refused(asm):
 
 def test_a_stage_without_policy_rows_is_a_configuration_error_in_every_mode():
     policy = PromptAssembler().policy
-    without = policy.model_copy(update={"stages": {k: v for k, v in policy.stages.items() if k != PromptStage.CSDMA}})
+    without = policy.model_copy(update={"stages": {k: v for k, v in policy.stages.items() if k != PromptStage.IDMA}})
     for mode in (QA, PROD):
-        with pytest.raises(ValueError, match="no rows for stage 'csdma'"):
-            PromptAssembler(without).build(PromptStage.CSDMA, judge_segments()[:1], mode, call=call())
+        with pytest.raises(ValueError, match="no rows for stage 'idma'"):
+            PromptAssembler(without).build(PromptStage.IDMA, judge_segments()[:1], mode, call=call())
 
 
 def test_every_stage_has_policy_rows(asm):

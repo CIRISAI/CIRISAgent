@@ -166,8 +166,6 @@ class EnhancedDMAInputs(BaseModel):
     # All fields from original inputs (using inheritance or composition)
     original_thought: Any = Field(..., description="Original thought being processed")
     ethical_pdma_result: Any = Field(..., description="Ethical PDMA result")
-    csdma_result: Optional[Any] = Field(None, description="Common sense DMA result (not called: PDMA weighs realism)")
-    dsdma_result: Optional[Any] = Field(None, description="Domain-specific DMA result (not called: PDMA weighs scope)")
     idma_result: Optional[Any] = Field(None, description="IDMA's reading: the signed rules' outcome and the record")
 
     current_thought_depth: int = Field(0, description="Ponder depth")
@@ -189,14 +187,5 @@ class EnhancedDMAInputs(BaseModel):
     faculty_enhanced: bool = Field(False, description="Whether faculty enhancement was applied")
     recursive_evaluation: bool = Field(False, description="Whether this is a recursive evaluation")
     conscience_context: Optional[ConscienceFailureContext] = Field(None, description="Conscience failure context")
-
-    # DMA bounce summary (set by DMAOrchestrator.run_initial_dmas when at least
-    # one initial DMA scored below threshold). ASPDMA reads the
-    # difficulty_rationale when one or more bounces exhausted to inform
-    # SPEAK-with-caveat vs DEFER decisions. See FSD/DMA_BOUNCE.md.
-    bounce_summary: Optional[Any] = Field(
-        None,
-        description="Composite DMA bounce summary; None when the bounce gate did not trigger.",
-    )
 
     model_config = ConfigDict(extra="allow", defer_build=True)  # Allow pass-through of other fields

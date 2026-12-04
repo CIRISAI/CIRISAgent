@@ -55,8 +55,6 @@ async def _shard(name: str, fixture: str = "plain") -> None:
 
 CAPTURES: Dict[PromptStage, Callable[[], Awaitable[Any]]] = {
     PromptStage.PDMA: lambda: eg.capture("pdma_plain"),
-    PromptStage.CSDMA: lambda: eg.capture("csdma_plain"),
-    PromptStage.DSDMA: lambda: eg.capture("dsdma_plain"),
     PromptStage.IDMA: lambda: eg.capture("idma_plain"),
     PromptStage.ASPDMA: lambda: ag.capture("first_pass"),
     PromptStage.TSASPDMA: lambda: tg.capture("tool_plain"),
@@ -75,8 +73,6 @@ CAPTURES: Dict[PromptStage, Callable[[], Awaitable[Any]]] = {
 #: Each stage's template: (loader family, template name).
 TEMPLATES: Dict[PromptStage, Tuple[str, str]] = {
     PromptStage.PDMA: ("dma", "pdma_ethical"),
-    PromptStage.CSDMA: ("dma", "csdma_common_sense"),
-    PromptStage.DSDMA: ("dma", "dsdma_base"),
     PromptStage.IDMA: ("dma", "idma"),
     PromptStage.ASPDMA: ("dma", "action_selection_pdma"),
     PromptStage.TSASPDMA: ("dma", "tsaspdma"),
@@ -225,19 +221,6 @@ async def test_no_template_override_can_replace_the_paragraph(stage: PromptStage
         assert not any(OVERRIDE in _text(m) for m in messages)
 
 
-def test_the_csdma_header_override_replaces_the_header_never_the_position() -> None:
-    """CSDMA's ``system_prompt`` replaces its header (both header fields), as before; the position stays."""
-    from unittest.mock import Mock
-
-    from ciris_engine.logic.dma.csdma import CSDMAEvaluator
-
-    dma = CSDMAEvaluator(service_registry=Mock(), prompt_overrides={"system_prompt": "PERSONA HEADER."})
-    english = DMAPromptLoader(language="en").load_prompt_template("csdma_common_sense")
-    text = dma._system_message_text("summary", "thought")
-    assert text.startswith("PERSONA HEADER.\n\n" + str(english.pipeline_position) + "\n\n")
-    assert str(english.system_guidance_header_tail) not in text
-
-
 LANGUAGES = ["es", "am", "ar", "zh", "yo"]
 
 
@@ -283,11 +266,8 @@ UNIVERSAL_STAGES = {
 
 
 def test_the_universal_stages_are_pdma_idma_voice_and_governance() -> None:
-    # CSDMA and DSDMA: not called, one English file each since their locale copies were removed (2026-12-04).
     assert UNIVERSAL_STAGES == {
         PromptStage.PDMA,
-        PromptStage.CSDMA,
-        PromptStage.DSDMA,
         PromptStage.IDMA,
         PromptStage.VOICE,
         PromptStage.GOVRULE,

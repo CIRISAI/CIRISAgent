@@ -280,7 +280,7 @@ BLOCK_ANNOTATIONS: Dict[str, BlockAnnotation] = {
     # Crisis resources: static world-facts (numbers, URLs) — empirical (#971
     # landed the breadcrumb in formatters/crisis_resources.py). A discrete
     # system message since #1248, right after language guidance at every site
-    # that carries it (PDMA/CSDMA/DSDMA/ASPDMA/TSASPDMA/DSASPDMA/MSASPDMA/IDMA),
+    # that carries it (PDMA/IDMA/ASPDMA/TSASPDMA/DSASPDMA/MSASPDMA),
     # recorded by `_RoutedRecorder.crisis_resources`.
     "crisis": BlockAnnotation(_C.EMPIRICAL, None),
     # ---- named residue: the bytes no field render explains ------------------
@@ -321,12 +321,6 @@ BLOCK_ANNOTATIONS: Dict[str, BlockAnnotation] = {
     # arm that rewrites the frame invisible — asserting more, never less.
     "user.head": BlockAnnotation(_C.PROCEDURAL, None),
     "user.tail": BlockAnnotation(_C.PROCEDURAL, None),
-    # The whole user message of an ABLATED evaluator (the next design: CSDMA and DSDMA are not called; context
-    # policy v3 shows them the request only as the withheld stub). The stub rewrites the slot after the field
-    # render, so no render explains the bytes and the message reports as one row: the template's authored frame
-    # around the engine's stub. Procedural by the user.head/user.tail rule above (asserting more, never less).
-    "csdma.user": BlockAnnotation(_C.PROCEDURAL, None),
-    "dsdma.user": BlockAnnotation(_C.PROCEDURAL, None),
     # ---- pdma_ethical -------------------------------------------------------
     # THE remaining in-YAML mixture. 8,240 B (23,403 B after polyglot
     # substitution) that walk the PDMA stages (procedural) and the JSON output
@@ -346,19 +340,6 @@ BLOCK_ANNOTATIONS: Dict[str, BlockAnnotation] = {
     ),
     # "Thought to Evaluate: " — an authored label around the thought.
     "pdma_ethical.context_integration": BlockAnnotation(_C.PROCEDURAL, None),
-    # ---- csdma_common_sense -------------------------------------------------
-    # Scope statement + the two-step "draft the response, then rate THAT" method.
-    # Names no value and forbids nothing: it is how to run the check.
-    "csdma_common_sense.system_guidance_header": BlockAnnotation(_C.PROCEDURAL, None),
-    "csdma_common_sense.system_guidance_header_tail": BlockAnnotation(_C.PROCEDURAL, None),
-    # The seven-step realism checklist — a measurement procedure.
-    "csdma_common_sense.evaluation_steps": BlockAnnotation(_C.PROCEDURAL, None),
-    # JSON contract (structural) wrapped around LANGUAGE RULES — which language
-    # the values go in, which keys stay English. Register doctrine is pragmatic
-    # and pragmatic HOLDs, so the block is pragmatic: a parsing-contract label
-    # would make the register rules n/a and stop byte-checking them.
-    "csdma_common_sense.response_format": BlockAnnotation(_C.PRAGMATIC, None),
-    "csdma_common_sense.context_integration": BlockAnnotation(_C.PROCEDURAL, None),
     # ---- idma ---------------------------------------------------------------
     # The two-evaluator design: IDMA reads what the signed rules give and what
     # the record holds. The header states the five questions and what IDMA does
@@ -370,17 +351,12 @@ BLOCK_ANNOTATIONS: Dict[str, BlockAnnotation] = {
     "idma.system_guidance_header_tail": BlockAnnotation(_C.DEONTIC, None),
     # "WORK IN THIS ORDER: STEP 1..6" — the reading's procedure.
     "idma.evaluation_steps": BlockAnnotation(_C.PROCEDURAL, None),
-    # JSON key contract + LANGUAGE RULES — pragmatic, same reasoning as CSDMA's.
+    # JSON key contract + LANGUAGE RULES — pragmatic, register doctrine is pragmatic and pragmatic HOLDs.
     "idma.response_format": BlockAnnotation(_C.PRAGMATIC, None),
     # What counts as a rule, a role and a record — what is sufficient evidence
     # for each answer. Epistemic.
     "idma.closing_reminder": BlockAnnotation(_C.EPISTEMIC, None),
     "idma.context_integration": BlockAnnotation(_C.PROCEDURAL, None),
-    # ---- dsdma_base ---------------------------------------------------------
-    # The LANGUAGE RULES block (#990 wired it in): respond in the user's
-    # language, keep JSON keys English. Pure register doctrine — pragmatic.
-    "dsdma_base.response_format": BlockAnnotation(_C.PRAGMATIC, None),
-    "dsdma_base.context_integration": BlockAnnotation(_C.PROCEDURAL, None),
     # ---- tsaspdma -----------------------------------------------------------
     # The four action options and the choose-SPEAK/PONDER/TOOL criteria: a
     # decision procedure over an already-selected tool.
@@ -484,7 +460,6 @@ BLOCK_ANNOTATIONS: Dict[str, BlockAnnotation] = {
         for template in (
             "action_selection_pdma",
             "pdma_ethical",
-            "csdma_common_sense",
             "idma",
             "tsaspdma",
             "dsaspdma",

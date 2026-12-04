@@ -20,8 +20,6 @@ from ciris_engine.schemas.services.core.runtime import ProcessorControlResponse,
 from ciris_engine.schemas.services.runtime_control import (
     ActionSelectionDMAResult,
     ConscienceResult,
-    CSDMAResult,
-    DSDMAResult,
     EthicalDMAResult,
     PipelineState,
     StepPoint,

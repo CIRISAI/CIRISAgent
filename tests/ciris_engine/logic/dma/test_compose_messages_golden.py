@@ -53,10 +53,7 @@ from tests.ciris_engine.logic.dma.compose_golden import (
     deterministic_prompt_environment,
     load_golden,
     make_context,
-    make_csdma_result,
     make_defer_aspdma_result,
-    make_dsdma_queue_item,
-    make_dsdma_result,
     make_enhanced_inputs,
     make_ethical_result,
     make_queue_item,
@@ -112,30 +109,6 @@ def test_pdma_compose_seam_matches_golden() -> None:
     _assert_matches_golden("pdma", messages)
 
 
-def test_csdma_compose_seam_matches_golden() -> None:
-    from ciris_engine.logic.dma.csdma import CSDMAEvaluator
-
-    with deterministic_prompt_environment():
-        dma = CSDMAEvaluator(service_registry=Mock())
-        item = make_queue_item()
-        task_context_str = dma.format_task_context(make_task(), item.thought_depth)
-        system_snapshot_str, user_profiles_str, context_summary = dma._extract_context_data(make_context())
-
-        messages = dma.compose_messages(
-            str(item.content),
-            context_summary,
-            original_task_segments(
-                task_context_segments(task_context_str, None, dma.prompt_loader.language),
-                system_snapshot_str,
-                user_profiles_str,
-            ),
-            images=[],
-            agent_identity=agent_identity_of(make_context()),
-            thought=item,
-        )
-    _assert_matches_golden("csdma", messages)
-
-
 def test_idma_compose_seam_matches_golden() -> None:
     """IDMA's seam: the ORIGINAL TASK block (no display name), the factual action record, and no prior DMA output
     (IDMA runs beside PDMA and is shown none of it)."""
@@ -161,54 +134,6 @@ def test_idma_compose_seam_matches_golden() -> None:
             thought=item,
         )
     _assert_matches_golden("idma", messages)
-
-
-def test_dsdma_compose_seam_matches_golden() -> None:
-    from ciris_engine.logic.dma.dsdma_base import BaseDSDMA, _format_domain_specific_knowledge
-    from ciris_engine.logic.formatters import format_system_snapshot
-
-    with deterministic_prompt_environment():
-        dma = BaseDSDMA(
-            domain_name="golden_domain",
-            service_registry=Mock(),
-            domain_specific_knowledge={
-                "rules_summary": "Golden rules: always be deterministic.",
-                "escalation_paths": ["wise_authority", "human_operator"],
-            },
-        )
-        item = make_dsdma_queue_item()
-        # Gathered inputs, replicated from evaluate_thought()'s no-DMAInputData path.
-        task_context_str = dma.format_task_context(make_task(), item.thought_depth)
-        context_str = "No specific platform context provided."
-        rules_summary_str = _format_domain_specific_knowledge(dma.domain_specific_knowledge)
-        assert isinstance(item.initial_context, dict)
-        snapshot_raw = item.initial_context["system_snapshot"]
-        assert isinstance(snapshot_raw, dict)
-        identity = snapshot_raw["agent_identity"]
-        assert isinstance(identity, dict)
-        identity_block = (
-            "=== CORE IDENTITY - THIS IS WHO YOU ARE! ===\n"
-            f"Agent: {identity['agent_id']}\n"
-            f"Description: {identity['description']}\n"
-            f"Role: {identity['role']}\n"
-            "============================================"
-        )
-        system_snapshot_block = format_system_snapshot(cast(SystemSnapshot, snapshot_raw))
-
-        messages = dma.compose_messages(
-            str(item.content),
-            item.thought_id,
-            task_context_segments(task_context_str, None, dma.prompt_loader.language),
-            identity,
-            identity_block,
-            system_snapshot_block,
-            user_profiles_block="",
-            context_str=context_str,
-            rules_summary_str=rules_summary_str,
-            images=[],
-            thought=item,
-        )
-    _assert_matches_golden("dsdma", messages)
 
 
 def test_aspdma_compose_seam_matches_golden() -> None:

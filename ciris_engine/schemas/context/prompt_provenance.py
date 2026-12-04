@@ -119,8 +119,6 @@ class PromptStage(str, Enum):
     MSASPDMA = "msaspdma"
     RSASPDMA = "rsaspdma"
     TKASPDMA = "tkaspdma"
-    CSDMA = "csdma"
-    DSDMA = "dsdma"
     PDMA = "pdma"
     IDMA = "idma"
     #: The three conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md). IRIS-G has two call shapes.

@@ -272,16 +272,16 @@ class TestGateOnApplies:
             monkeypatch,
             _valid_manifest(
                 tmp_path,
-                dma_prompt={"csdma_common_sense.system_guidance_header": "RESEARCH CSDMA HEADER"},
+                dma_prompt={"idma.system_guidance_header": "RESEARCH IDMA HEADER"},
                 conscience_prompt={"voice_conscience.system_prompt": "RESEARCH VOICE"},
             ),
         )
         loader = DMAPromptLoader(language=language)
-        collection = loader.load_prompt_template("csdma_common_sense")
+        collection = loader.load_prompt_template("idma")
         assert collection.pipeline_position == "" and collection.system_guidance_header_tail == ""
-        assert loader.pipeline_position("csdma_common_sense") == ""
+        assert loader.pipeline_position("idma") == ""
         message = loader.get_system_message(collection, context_summary="s", original_thought_content="t")
-        assert message.startswith("RESEARCH CSDMA HEADER\n\n") and "ipeline position" not in message
+        assert message.startswith("RESEARCH IDMA HEADER\n\n") and "ipeline position" not in message
         conscience = ConsciencePromptLoader(language=language)
         if language == "en":
             assert conscience.get_system_prompt("voice_conscience") == "RESEARCH VOICE"
@@ -362,8 +362,10 @@ class TestGateOnApplies:
 
 class TestFailLoudOnPartialApplication:
     def test_dead_string_key_is_an_error_not_a_skip(self, monkeypatch, tmp_path):
-        """123 of 152 ``prompts.*`` keys are dead. Setting one looks identical to
-        setting a live one and does nothing."""
+        """A key no prompt reads: setting it looks identical to setting a live one and does nothing. (The dead
+        namespaces that used to stand here, ``prompts.escalation.*``, ``prompts.crisis.*`` and
+        ``prompts.engine_overview``, were deleted from every locale 2026-12-04; a key that is not in the bundle is
+        refused the same way.)"""
         _activate(monkeypatch, _valid_manifest(tmp_path, string={"prompts.escalation.early": "x"}))
         with pytest.raises(ResearchOverrideError) as exc:
             ro.get_active_overrides()
@@ -372,12 +374,8 @@ class TestFailLoudOnPartialApplication:
     @pytest.mark.parametrize(
         "dead_key",
         [
-            # `prompts.formatters.*` used to head this list. #991 wired all 57 of
-            # them into the four prompt formatters, so the whole namespace is
-            # LIVE now and would no longer be rejected — a passing assertion
-            # here would mean the fix regressed. `prompts.escalation.*` replaces
-            # it as the representative of a namespace that is still authored,
-            # still translated into 29 locales, and still read by nobody.
+            # Namespaces that were authored, translated into 29 locales and read by nobody; deleted from the
+            # bundles 2026-12-04. Naming one must still be refused.
             "prompts.escalation.early",
             "prompts.crisis.header",
             "prompts.engine_overview",
@@ -399,9 +397,9 @@ class TestFailLoudOnPartialApplication:
         translated into 28 locales and is unreachable. Nothing caught it."""
         valid = ro._required_dma_prompt_keys()
         candidate = next(
-            f"csdma_common_sense.{field}"
+            f"idma.{field}"
             for field in sorted(ro._DMA_PROMPT_TEXT_FIELDS)
-            if f"csdma_common_sense.{field}" not in valid
+            if f"idma.{field}" not in valid
         )
         _activate(monkeypatch, _valid_manifest(tmp_path, dma_prompt={candidate: "x"}))
         with pytest.raises(ResearchOverrideError) as exc:
@@ -540,27 +538,27 @@ class TestFailLoudOnPartialApplication:
     def test_template_override_conflict_refuses_rather_than_picking_a_winner(self, monkeypatch, tmp_path):
         """A GENUINE replacement is still refused rather than silently won.
 
-        CSDMA's ``system_prompt`` override really does replace the
-        ``system_guidance_header`` FIELD (``REPLACEABLE_FIELDS``), so a manifest
+        ASPDMA's ``system_prompt`` override really does replace the
+        ``system_header`` FIELD (``REPLACEABLE_FIELDS``), so a manifest
         naming that key would be beaten with no signal. That is the case the gate
         exists for, and it must keep failing loudly.
         """
-        from ciris_engine.schemas.config.agent import AgentTemplate, CSDMAOverrides
+        from ciris_engine.schemas.config.agent import ActionSelectionOverrides, AgentTemplate
 
         _activate(
             monkeypatch,
-            _valid_manifest(tmp_path, dma_prompt={"csdma_common_sense.system_guidance_header": "x"}),
+            _valid_manifest(tmp_path, dma_prompt={"action_selection_pdma.system_header": "x"}),
         )
         template = AgentTemplate(
             name="t",
             description="d",
             role_description="r",
-            csdma_overrides=CSDMAOverrides(system_prompt="leftover from an earlier run"),
+            action_selection_pdma_overrides=ActionSelectionOverrides(system_prompt="leftover from an earlier run"),
         )
         with pytest.raises(ResearchOverrideError) as exc:
             ro.assert_no_template_conflict(template)
         assert "precedence conflict" in str(exc.value)
-        assert "csdma_common_sense.system_guidance_header" in str(exc.value)
+        assert "action_selection_pdma.system_header" in str(exc.value)
 
     def test_pdma_system_prompt_is_additive_so_it_does_not_conflict(self, monkeypatch, tmp_path):
         """The regression that blocked a live campaign.
@@ -920,7 +918,9 @@ class TestDriftGuard:
         # pipeline_position, m1_statement, evaluation_steps, response_format).
         # 269 -> 264 (2026-12-04): the five prompts.dma.bounce_* strings left with the PDMA bounce, which nothing
         # called (Eric: "clean up all leftovers, they are saved in git history").
-        assert sum(len(v) for v in skeleton["overrides"].values()) == 264
+        # 264 -> 253 (2026-12-04): the eleven dma_prompt keys of csdma_common_sense and dsdma_base left with the
+        # two evaluators.
+        assert sum(len(v) for v in skeleton["overrides"].values()) == 253
 
     def test_skeleton_markers_are_visible_if_left_unedited(self):
         """An unedited entry must show up in the prompt, not pass for content."""

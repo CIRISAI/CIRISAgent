@@ -45,8 +45,6 @@ STAGE_ROLES: Dict[PromptStage, StageRole] = {
     PromptStage.MSASPDMA: StageRole.SECOND_PASS,
     PromptStage.RSASPDMA: StageRole.SECOND_PASS,
     PromptStage.TKASPDMA: StageRole.SECOND_PASS,
-    PromptStage.CSDMA: StageRole.EVALUATOR,
-    PromptStage.DSDMA: StageRole.EVALUATOR,
     PromptStage.PDMA: StageRole.EVALUATOR,
     PromptStage.IDMA: StageRole.EVALUATOR,
     PromptStage.VOICE: StageRole.JUDGE,

@@ -268,9 +268,8 @@ def test_a_shard_owns_its_locales_prompt_files_and_nothing_else() -> None:
         f"{PL.CONSCIENCE_PROMPTS_REL}/localized/es/fidelity_conscience.yml",
         f"{PL.CONSCIENCE_PROMPTS_REL}/localized/zh/fidelity_conscience.yml",
     ]
-    # One file for every locale: no per-locale file to own. That is IRIS-V, IRIS-G, PDMA and IDMA, and the two
-    # evaluators that are not called (CSDMA, DSDMA).
-    assert {"pdma_ethical", "idma", "csdma_common_sense", "dsdma_base"} | UNIVERSAL_CONSCIENCE_PROMPTS == (
+    # One file for every locale: no per-locale file to own. That is IRIS-V, IRIS-G, PDMA and IDMA.
+    assert {"pdma_ethical", "idma"} | UNIVERSAL_CONSCIENCE_PROMPTS == (
         PL.POLYGLOT_TEMPLATES
     )
     for universal in PL.POLYGLOT_TEMPLATES:
@@ -749,7 +748,7 @@ def test_the_lane_skips_exactly_the_engines_universal_prompts() -> None:
     from ciris_engine.logic.conscience.prompt_loader import UNIVERSAL_CONSCIENCE_PROMPTS
     from ciris_engine.logic.dma.prompt_loader import UNIVERSAL_DMA_PROMPTS
 
-    assert set(UNIVERSAL_DMA_PROMPTS) == {"pdma_ethical", "idma", "csdma_common_sense", "dsdma_base"}
+    assert set(UNIVERSAL_DMA_PROMPTS) == {"pdma_ethical", "idma"}
     assert prompt_localize.POLYGLOT_TEMPLATES == UNIVERSAL_CONSCIENCE_PROMPTS | set(UNIVERSAL_DMA_PROMPTS)
     assert not prompt_localize.POLYGLOT_TEMPLATES & set(prompt_localize.template_names())
 

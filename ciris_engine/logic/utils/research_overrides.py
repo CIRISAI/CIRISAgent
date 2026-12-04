@@ -185,7 +185,7 @@ _TEMPLATE_TEXT_FIELDS: FrozenSet[str] = frozenset({"description", "role_descript
 _ACCORD_CORPUS_KEYS: FrozenSet[str] = frozenset(
     {
         "accord.localized",  # get_localized_accord_text  -> ASPDMA/TSASPDMA/DSASPDMA
-        "accord.polyglot_compressed",  # get_accord_text(compressed) -> PDMA/CSDMA/IDMA/DSDMA
+        "accord.polyglot_compressed",  # get_accord_text(compressed) -> PDMA/IDMA
         "accord.polyglot_full",  # get_accord_text(full) — includes the guide
     }
 )
@@ -625,15 +625,6 @@ RESIDUE_SITES: Tuple[Tuple[str, str], ...] = (
         "logic/dma/action_selection/action_instruction_generator.py",
         "ActionInstructionGenerator._generate_tool_schema",
     ),
-    # DSDMA gathering + composition scaffolding. The DSDMA user message routed
-    # out in #974 step 2 (dsdma_base.yml context_integration is live) and the
-    # CORE IDENTITY blocks routed out in step 3 (prompts.identity_block, one
-    # source for all three former copies). evaluate_thought stays pinned for
-    # its remaining prompt-reaching literals (the platform-context framing);
-    # compose_messages for its error-path fallback doctrine ("You are a
-    # domain-specific evaluator ...") and the identity-prepend logic.
-    ("logic/dma/dsdma_base.py", "BaseDSDMA.evaluate_thought"),
-    ("logic/dma/dsdma_base.py", "BaseDSDMA.compose_messages"),
     # Conscience override reasons, which flow back into the retry prompt. The
     # operative one — the repeated-SPEAK guidance that instructs the agent to
     # emit specific words — routed out in #974 step 5
@@ -1326,7 +1317,6 @@ def overrides_are_active() -> bool:
 #: Which base DMA template each ``AgentTemplate.*_overrides`` block belongs to.
 _TEMPLATE_OVERRIDE_BASE: Dict[str, str] = {
     "pdma_overrides": "pdma_ethical",
-    "csdma_overrides": "csdma_common_sense",
     "action_selection_pdma_overrides": "action_selection_pdma",
 }
 

@@ -13,12 +13,10 @@ from pydantic import ValidationError
 
 from ciris_engine.schemas.handlers.core import (
     ActionHistoryItem,
-    CSDMAAssessment,
     DeferralPackage,
     DeferralReason,
     DeferralReport,
     DeferralResolution,
-    DSDMAAssessment,
     EthicalAssessment,
     TransportData,
 )
@@ -108,76 +106,6 @@ class TestEthicalAssessment:
         assert "principles_upheld" in data
 
 
-class TestCSDMAAssessment:
-    """Test CSDMAAssessment model."""
-
-    def test_valid_csdma_assessment(self):
-        """Test creating a valid common sense assessment."""
-        assessment = CSDMAAssessment(
-            makes_sense=True,
-            practicality_score=0.85,
-            flags=["verified", "safe"],
-            reasoning="Action is practical and safe",
-        )
-
-        assert assessment.makes_sense is True
-        assert assessment.practicality_score == 0.85
-        assert len(assessment.flags) == 2
-
-    def test_csdma_score_validation(self):
-        """Test practicality score bounds validation."""
-        # Valid scores
-        CSDMAAssessment(makes_sense=True, practicality_score=0.0, reasoning="Test")
-        CSDMAAssessment(makes_sense=True, practicality_score=1.0, reasoning="Test")
-
-        # Invalid scores
-        with pytest.raises(ValidationError):
-            CSDMAAssessment(makes_sense=True, practicality_score=1.5, reasoning="Test")  # Too high
-
-        with pytest.raises(ValidationError):
-            CSDMAAssessment(makes_sense=True, practicality_score=-0.1, reasoning="Test")  # Too low
-
-    def test_csdma_defaults(self):
-        """Test CSDMA assessment defaults."""
-        assessment = CSDMAAssessment(
-            makes_sense=False, practicality_score=0.2, reasoning="Doesn't make practical sense"
-        )
-
-        assert assessment.flags == []
-
-
-class TestDSDMAAssessment:
-    """Test DSDMAAssessment model."""
-
-    def test_valid_dsdma_assessment(self):
-        """Test creating a valid domain-specific assessment."""
-        assessment = DSDMAAssessment(
-            domain="medical",
-            alignment_score=0.95,
-            recommendations=["consult_specialist", "review_history"],
-            reasoning="Requires medical expertise",
-        )
-
-        assert assessment.domain == "medical"
-        assert assessment.alignment_score == 0.95
-        assert len(assessment.recommendations) == 2
-
-    def test_dsdma_score_validation(self):
-        """Test alignment score bounds validation."""
-        # Valid scores
-        DSDMAAssessment(domain="legal", alignment_score=0.5, reasoning="Test")
-
-        # Invalid score
-        with pytest.raises(ValidationError):
-            DSDMAAssessment(domain="legal", alignment_score=2.0, reasoning="Test")  # Too high
-
-    def test_dsdma_defaults(self):
-        """Test DSDMA assessment defaults."""
-        assessment = DSDMAAssessment(domain="technical", alignment_score=0.7, reasoning="Technical alignment check")
-
-        assert assessment.recommendations == []
-
-
 class TestActionHistoryItem:
     """Test ActionHistoryItem model."""
 
@@ -230,8 +158,6 @@ class TestDeferralPackage:
     def test_deferral_package_with_assessments(self):
         """Test deferral package with all assessments."""
         ethical = EthicalAssessment(decision="defer", reasoning="Need review")
-        csdma = CSDMAAssessment(makes_sense=False, practicality_score=0.3, reasoning="Impractical")
-        dsdma = DSDMAAssessment(domain="security", alignment_score=0.2, reasoning="Security risk")
 
         package = DeferralPackage(
             thought_id="t1",
@@ -240,13 +166,9 @@ class TestDeferralPackage:
             reason_description="Multiple concerns",
             thought_content="Sensitive action",
             ethical_assessment=ethical,
-            csdma_assessment=csdma,
-            dsdma_assessment=dsdma,
         )
 
         assert package.ethical_assessment.decision == "defer"
-        assert package.csdma_assessment.makes_sense is False
-        assert package.dsdma_assessment.domain == "security"
 
     def test_deferral_package_with_history(self):
         """Test deferral package with action history."""

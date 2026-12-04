@@ -14,13 +14,11 @@ from ciris_engine.logic.conscience.thought_depth_guardrail import ThoughtDepthGu
 from ciris_engine.logic.conscience.updated_status_conscience import UpdatedStatusConscience
 from ciris_engine.logic.context.builder import ContextBuilder
 from ciris_engine.logic.dma.action_selection_pdma import ActionSelectionPDMAEvaluator
-from ciris_engine.logic.dma.csdma import CSDMAEvaluator
 from ciris_engine.logic.dma.dsaspdma import DSASPDMAEvaluator
 from ciris_engine.logic.dma.fsaspdma import FSASPDMAEvaluator
 from ciris_engine.logic.dma.msaspdma import MSASPDMAEvaluator
 from ciris_engine.logic.dma.rsaspdma import RSASPDMAEvaluator
 from ciris_engine.logic.dma.tkaspdma import TKASPDMAEvaluator
-from ciris_engine.logic.dma.factory import create_dsdma_from_identity
 from ciris_engine.logic.dma.idma import IDMAEvaluator
 from ciris_engine.logic.dma.pdma import EthicalPDMAEvaluator
 from ciris_engine.logic.dma.tsaspdma import TSASPDMAEvaluator
@@ -162,15 +160,12 @@ class ComponentBuilder:
         registry.register_conscience("governance", GovernanceConscience(*conscience_args), priority=1)
         registry.register_conscience("fidelity", FidelityConscience(*conscience_args), priority=2)
 
-    def _build_dma_evaluators(self, config: Any) -> Tuple[Any, Any, Any, Any, Any, Any, Any, Any, Any, Any, Any]:
+    def _build_dma_evaluators(self, config: Any) -> Tuple[Any, Any, Any, Any, Any, Any, Any, Any, Any]:
         """Build all DMA evaluators.
 
         Returns:
-            Tuple of (ethical_pdma, csdma, action_pdma, dsdma, idma, tsaspdma, dsaspdma, msaspdma, rsaspdma, fsaspdma,
-            tkaspdma)
+            Tuple of (ethical_pdma, action_pdma, idma, tsaspdma, dsaspdma, msaspdma, rsaspdma, fsaspdma, tkaspdma)
         """
-        from ciris_engine.schemas.config.agent import AgentTemplate, DSDMAConfiguration
-
         # Common evaluator arguments
         common_args = {
             "service_registry": self.runtime.service_registry,
@@ -183,36 +178,8 @@ class ComponentBuilder:
         ethical_pdma = EthicalPDMAEvaluator(
             prompt_overrides=self._get_prompt_overrides("pdma_overrides"), **common_args
         )
-        csdma = CSDMAEvaluator(prompt_overrides=self._get_prompt_overrides("csdma_overrides"), **common_args)
         action_pdma = ActionSelectionPDMAEvaluator(
             prompt_overrides=self._get_prompt_overrides("action_selection_pdma_overrides"), **common_args
-        )
-
-        # Build DSDMA from identity configuration
-        core_profile = self.runtime.agent_identity.core_profile
-        domain_knowledge = getattr(core_profile, "domain_specific_knowledge", {})
-        prompt_template = getattr(core_profile, "dsdma_prompt_template", None)
-
-        dsdma_config = None
-        if domain_knowledge or prompt_template:
-            dsdma_config = DSDMAConfiguration(
-                domain_specific_knowledge=domain_knowledge, prompt_template=prompt_template
-            )
-
-        identity_config = AgentTemplate(
-            name=self.runtime.agent_identity.agent_id,
-            description=core_profile.description,
-            role_description=core_profile.role_description,
-            dsdma_kwargs=dsdma_config,
-            csdma_overrides=core_profile.csdma_overrides,
-            action_selection_pdma_overrides=core_profile.action_selection_pdma_overrides,
-        )
-
-        dsdma = create_dsdma_from_identity(
-            identity_config,
-            self.runtime.service_registry,
-            model_name=self.runtime.llm_service.model_name,
-            sink=self.runtime.bus_manager,
         )
 
         # Build supplementary DMAs
@@ -226,9 +193,7 @@ class ComponentBuilder:
 
         return (
             ethical_pdma,
-            csdma,
             action_pdma,
-            dsdma,
             idma,
             tsaspdma,
             dsaspdma,
@@ -245,16 +210,14 @@ class ComponentBuilder:
         if not self.runtime.service_registry:
             raise RuntimeError("Service registry not initialized")
         if not self.runtime.agent_identity:
-            raise RuntimeError("Cannot create DSDMA - no agent identity loaded from graph!")
+            raise RuntimeError("Cannot build components - no agent identity loaded from graph!")
 
         config = self.runtime._ensure_config()
 
         # Build DMA evaluators
         (
             ethical_pdma,
-            csdma,
             action_pdma,
-            dsdma,
             idma,
             tsaspdma,
             dsaspdma,
@@ -282,8 +245,6 @@ class ComponentBuilder:
         # Build orchestrators
         dma_orchestrator = DMAOrchestrator(
             ethical_pdma,
-            csdma,
-            dsdma,
             action_pdma,
             time_service=self.runtime.time_service,
             app_config=self.runtime.essential_config,

@@ -484,7 +484,7 @@ class TestStepResultSchemas:
 
     def test_step_result_perform_dmas(self):
         """Test StepResultPerformDMAs schema."""
-        from ciris_engine.schemas.dma.results import CSDMAResult, DSDMAResult, EthicalDMAResult
+        from ciris_engine.schemas.dma.results import EthicalDMAResult
 
         # Create proper DMA result objects
         ethical_result = EthicalDMAResult(
@@ -492,19 +492,6 @@ class TestStepResultSchemas:
             weight_alignment_score=0.85, ethical_alignment_score=0.85,
             plausibility_score=0.9,
             domain_alignment=0.9,
-        )
-
-        csdma_result = CSDMAResult(
-            plausibility_score=0.9,
-            flags=[],
-            reasoning="Action makes practical sense",
-        )
-
-        dsdma_result = DSDMAResult(
-            domain="general",
-            domain_alignment=0.8,
-            flags=[],
-            reasoning="No specific domain expertise required",
         )
 
         result = StepResultPerformDMAs(

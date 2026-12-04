@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING, Any, Dict, Optional
 from ciris_engine.schemas.dma.sent_prompts import sent_prompts_of
 from ciris_engine.logic.config.llm_budget import Deadline, active_budget
 from ciris_engine.logic.dma.action_selection_pdma import ActionSelectionPDMAEvaluator
-from ciris_engine.logic.dma.csdma import CSDMAEvaluator
 from ciris_engine.logic.dma.dsaspdma import DSASPDMAEvaluator
 from ciris_engine.logic.dma.fsaspdma import FSASPDMAEvaluator
 from ciris_engine.logic.dma.msaspdma import MSASPDMAEvaluator
@@ -17,7 +16,6 @@ from ciris_engine.logic.dma.dma_executor import (
     run_idma,
     run_pdma,
 )
-from ciris_engine.logic.dma.dsdma_base import BaseDSDMA
 from ciris_engine.logic.dma.idma import IDMAEvaluator
 from ciris_engine.logic.dma.pdma import EthicalPDMAEvaluator
 from ciris_engine.logic.dma.tsaspdma import TSASPDMAEvaluator
@@ -27,7 +25,7 @@ from ciris_engine.logic.utils.channel_utils import extract_channel_id
 from ciris_engine.schemas.dma.faculty import EnhancedDMAInputs
 from ciris_engine.schemas.dma.results import ActionSelectionDMAResult, EthicalDMAResult, IDMAResult
 from ciris_engine.schemas.processors.core import DMAResults
-from ciris_engine.schemas.processors.dma import DMAError, DMAErrors, DMAMetadata, InitialDMAResults
+from ciris_engine.schemas.processors.dma import DMAError, DMAErrors, InitialDMAResults
 from ciris_engine.schemas.runtime.models import Thought
 
 if TYPE_CHECKING:
@@ -46,8 +44,6 @@ class DMAOrchestrator:
     def __init__(
         self,
         ethical_pdma_evaluator: EthicalPDMAEvaluator,
-        csdma_evaluator: CSDMAEvaluator,
-        dsdma: Optional[BaseDSDMA],
         action_selection_pdma_evaluator: ActionSelectionPDMAEvaluator,
         time_service: "TimeServiceProtocol",
         app_config: Optional[Any] = None,
@@ -62,8 +58,6 @@ class DMAOrchestrator:
         tkaspdma_evaluator: Optional[TKASPDMAEvaluator] = None,
     ) -> None:
         self.ethical_pdma_evaluator = ethical_pdma_evaluator
-        self.csdma_evaluator = csdma_evaluator
-        self.dsdma = dsdma
         self.action_selection_pdma_evaluator = action_selection_pdma_evaluator
         self.idma_evaluator = idma_evaluator
         self.tsaspdma_evaluator = tsaspdma_evaluator
@@ -87,16 +81,13 @@ class DMAOrchestrator:
 
         self._circuit_breakers: Dict[str, CircuitBreaker] = {
             "ethical_pdma": CircuitBreaker("ethical_pdma"),
-            "csdma": CircuitBreaker("csdma"),
         }
-        if self.dsdma is not None:
-            self._circuit_breakers["dsdma"] = CircuitBreaker("dsdma")
         if self.idma_evaluator is not None:
             self._circuit_breakers["idma"] = CircuitBreaker("idma")
 
     def _set_dma_error(self, errors: DMAErrors, name: str, error: DMAError) -> None:
         """Set a DMA error by name."""
-        error_map = {"ethical_pdma": "ethical_pdma", "csdma": "csdma", "dsdma": "dsdma", "idma": "idma"}
+        error_map = {"ethical_pdma": "ethical_pdma", "idma": "idma"}
         if name in error_map:
             setattr(errors, error_map[name], error)
 
@@ -165,13 +156,11 @@ class DMAOrchestrator:
         self,
         thought_item: ProcessingQueueItem,
         processing_context: Optional[Any] = None,  # ProcessingThoughtContext, but using Any to avoid circular import
-        dsdma_context: Optional[DMAMetadata] = None,
     ) -> InitialDMAResults:
         """The first pass: PDMA (the weighing) and IDMA (the rules' outcome and the record), concurrently.
 
-        Both are required (IDMA when configured): a failure of either fails the step. CSDMA and DSDMA are not
-        called; their questions (realism, scope) are PDMA's. ``dsdma_context`` is accepted for the caller's
-        signature and unused. PDMA runs once: a low score is a finding the drafter reads.
+        Both are required (IDMA when configured): a failure of either fails the step. PDMA weighs realism and
+        scope with the ethics, and runs once: a low score is a finding the drafter reads.
         """
         logger.debug(f"[DEBUG TIMING] run_initial_dmas START for thought {thought_item.thought_id}")
 
@@ -196,13 +185,6 @@ class DMAOrchestrator:
         if errors.has_errors():
             raise Exception(f"DMA(s) failed: {errors.get_error_summary()}")
 
-        # No bounce (Eric, 2026-12-04: "drop the PDMA bounce"). PDMA runs once. A low score on ethics, realism or
-        # scope is a finding the drafter reads (its rules for a low score), not a failed evaluation. The bounce
-        # re-ran PDMA asking for "an alternative evaluation that you would rate higher" and kept the highest, which
-        # selects the most permissive weighing: on a request for a medication dose it replaced "out of scope,
-        # refuse" (scope 0.2) with one arguing for the dose (scope 0.9; English safety run 47249332430, q08). The
-        # code is in git history (removed 2026-12-04); `bounce_summary` stays on the result, always None.
-
         idma_result: Optional[IDMAResult] = dma_results.get("idma")
         # Each prompt comes from the result object its own call returned, never
         # from the evaluator, which every concurrent thought shares: reading it
@@ -212,10 +194,7 @@ class DMAOrchestrator:
         idma_sent = sent_prompts_of(idma_result)
         return InitialDMAResults(
             ethical_pdma=dma_results["ethical_pdma"],
-            csdma=None,
-            dsdma=None,
             idma=idma_result,
-            bounce_summary=None,
             # User prompts (for backwards compatibility)
             ethical_pdma_prompt=pdma_sent.user if pdma_sent else None,
             idma_prompt=idma_sent.user if idma_sent else None,
@@ -228,11 +207,10 @@ class DMAOrchestrator:
         self,
         thought_item: ProcessingQueueItem,
         processing_context: Optional[Any] = None,  # ProcessingThoughtContext, but using Any to avoid circular import
-        dsdma_context: Optional[DMAMetadata] = None,
     ) -> "DMAResults":
         """Run the first-pass evaluators (PDMA, and IDMA when configured) with circuit breaker protection.
 
-        Errors are collected on the result rather than raised. CSDMA and DSDMA are not called.
+        Errors are collected on the result rather than raised.
         """
 
         from ciris_engine.schemas.processors.core import DMAResults
@@ -315,15 +293,12 @@ class DMAOrchestrator:
             original_thought=actual_thought,
             processing_context=processing_context,
             ethical_pdma_result=dma_results.ethical_pdma,
-            csdma_result=dma_results.csdma,
-            dsdma_result=dma_results.dsdma,
             idma_result=dma_results.idma,  # Pass IDMA result for information diversity context
             current_thought_depth=getattr(actual_thought, "thought_depth", 0),
             max_rounds=5,  # Default max rounds
             faculty_enhanced=False,
             recursive_evaluation=False,
             images=thought_item.images,  # Pass images from ProcessingQueueItem for ActionSelectionPDMA vision
-            bounce_summary=dma_results.bounce_summary,
         )
 
         # Check if this is a conscience retry from the context

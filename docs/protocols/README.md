@@ -1,5 +1,7 @@
 # CIRIS Agent Protocol Architecture
 
+> **2.25.0:** CSDMA and DSDMA are removed. The first pass runs two evaluators: PDMA (the weighing: ethics, realism, scope) and IDMA (the signed rules, the sender and the record). Text below that names CSDMA or DSDMA describes releases before 2.25.0.
+
 ## Overview
 
 The CIRIS Agent implements a sophisticated **Service-Oriented Architecture (SOA)** using Python protocols and abstract base classes. This design enables hot-swappable modularity, comprehensive observability, and robust security while maintaining the agent's core ethical reasoning capabilities.

@@ -67,9 +67,7 @@ def test_dump_covers_every_step_with_expected_blocks(en_dump: Dump) -> None:
     meta, rows = en_dump
     assert meta.steps == [
         "pdma",
-        "csdma",
         "idma",
-        "dsdma",
         "aspdma",
         "dsaspdma",
             # #1027: the memorize second pass. Sits with the other verb-specific
@@ -103,31 +101,6 @@ def test_dump_covers_every_step_with_expected_blocks(en_dump: Dump) -> None:
     # blocks are unchanged, but each composed message contributes one row per
     # field the composer appended, plus NAMED residue for the bytes no field
     # render explains (`system.head` / `system.tail` / `system.joinN`).
-    for step in ("csdma",):
-        assert by_step[step] == [
-            "accord",
-            *LANGUAGE_GUIDANCE_BLOCKS,
-            "crisis",  # #1248: crisis block directly after language guidance
-            "prohibition",
-            # 2.22.0: the identity block (amendments included) leads the system
-            # message, as in DSDMA, and reports as named residue.
-            "system.head",
-            "csdma_common_sense.system_guidance_header",
-            "system.join1",
-            # #1366 item 12: the pipeline position, then the rest of the header.
-            "csdma_common_sense.pipeline_position",
-            "system.join2",
-            "csdma_common_sense.system_guidance_header_tail",
-            "system.join3",
-            "csdma_common_sense.evaluation_steps",
-            "csdma_common_sense.evaluation_steps.slots",
-            "system.join4",
-            "csdma_common_sense.response_format",
-            "system.tail",
-            # CSDMA is not called in the next design: its row is ablated and the request reaches it as the
-            # withheld stub, so no field render explains the user message and it reports as one residue row.
-            "user",
-        ], step
     assert by_step["pdma"] == [
         "accord",
         *LANGUAGE_GUIDANCE_BLOCKS,
@@ -165,18 +138,6 @@ def test_dump_covers_every_step_with_expected_blocks(en_dump: Dump) -> None:
         "system.tail",
         "idma.context_integration",
         "idma.context_integration.slots",
-    ]
-    # DSDMA renders its header with a bare `.format()` (dsdma_base.py), so the
-    # identity block and that header stay one named `system.head` residue.
-    assert by_step["dsdma"] == [
-        "accord",
-        *LANGUAGE_GUIDANCE_BLOCKS,
-        "crisis",  # #1248: crisis block directly after language guidance
-        "prohibition",
-        "system.head",
-        "dsdma_base.response_format",
-        # DSDMA is not called (ablated, as CSDMA): the request is the withheld stub, one residue row.
-        "user",
     ]
     # ASPDMA and its three #986 recursions compose the SAME blocks — the accord
     # message splits into its runtime THOUGHT_TYPE slot and the routed accord.

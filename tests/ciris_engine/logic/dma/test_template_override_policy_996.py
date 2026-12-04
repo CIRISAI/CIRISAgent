@@ -45,7 +45,7 @@ PROMPTS = DMA_DIR / "prompts"
 COMPOSERS = {"get_system_message", "get_user_message", "build_main_user_content"}
 
 #: Modules carrying template-override branches.
-OVERRIDE_MODULES = ("action_selection_pdma.py", "csdma.py", "pdma.py")
+OVERRIDE_MODULES = ("action_selection_pdma.py", "pdma.py")
 
 #: Slot values each DMA passes to a template override's `.format()`. A template
 #: using anything else raises KeyError at prompt-build time, in production.

@@ -33,8 +33,6 @@ BASE = dict(component_name="test", description="test collection")
 # Every template shipped in ciris_engine/logic/dma/prompts/.
 TEMPLATES = [
     "pdma_ethical",
-    "csdma_common_sense",
-    "dsdma_base",
     "idma",
     "action_selection_pdma",
     "tsaspdma",

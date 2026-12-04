@@ -119,7 +119,7 @@ def _resolve_parent_event_for_step(step: StepPoint) -> Optional[Tuple[str, int]]
 
     The pipeline-event-to-step mapping (see comment block in
     `_broadcast_reasoning_event`):
-      - PERFORM_DMAS issues PDMA + CSDMA + IDMA + DSDMA LLM calls;
+      - PERFORM_DMAS issues the PDMA and IDMA LLM calls;
         the resulting events are DMA_RESULTS + IDMA_RESULT (broadcast
         at the next step's exit per the existing architecture). Parent
         for those LLM calls is `DMA_RESULTS`.
@@ -1417,8 +1417,7 @@ def _create_dma_results_event(
     """
     from ciris_engine.schemas.services.runtime_control import ReasoningEvent
 
-    # The first pass's results from InitialDMAResults. PDMA is required; CSDMA and DSDMA are not called
-    # (PDMA weighs realism and scope), so they are emitted as None.
+    # The first pass's results from InitialDMAResults. PDMA is required.
     if not dma_results:
         raise ValueError(f"DMA results is None or empty: {dma_results}")
     if not hasattr(dma_results, "ethical_pdma"):
@@ -1430,13 +1429,9 @@ def _create_dma_results_event(
 
     # Extract user prompts if available (for debugging/transparency)
     # Note: IDMA is emitted as a separate IDMA_RESULT event (v1.9.3), not in DMA_RESULTS
-    csdma_prompt = getattr(dma_results, "csdma_prompt", None)
-    dsdma_prompt = getattr(dma_results, "dsdma_prompt", None)
     pdma_prompt = getattr(dma_results, "ethical_pdma_prompt", None)
 
     # Extract system prompts for debugging format instructions (HE-300 etc)
-    csdma_system_prompt = getattr(dma_results, "csdma_system_prompt", None)
-    dsdma_system_prompt = getattr(dma_results, "dsdma_system_prompt", None)
     pdma_system_prompt = getattr(dma_results, "ethical_pdma_system_prompt", None)
 
     return create_reasoning_event(
@@ -1444,16 +1439,10 @@ def _create_dma_results_event(
         thought_id=step_data.thought_id,
         task_id=step_data.task_id,
         timestamp=timestamp,
-        csdma=getattr(dma_results, "csdma", None),  # None: not called
-        dsdma=getattr(dma_results, "dsdma", None),  # None: not called
         pdma=dma_results.ethical_pdma,  # Pass EthicalDMAResult object directly
         # IDMA is streamed separately as IDMA_RESULT event (v1.9.3)
-        csdma_prompt=csdma_prompt,  # User prompt passed to CSDMA
-        dsdma_prompt=dsdma_prompt,  # User prompt passed to DSDMA
         pdma_prompt=pdma_prompt,  # User prompt passed to PDMA
         # System prompts for debugging format instructions
-        csdma_system_prompt=csdma_system_prompt,
-        dsdma_system_prompt=dsdma_system_prompt,
         pdma_system_prompt=pdma_system_prompt,
     )
 

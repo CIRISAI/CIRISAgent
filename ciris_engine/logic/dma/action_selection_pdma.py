@@ -98,8 +98,6 @@ _MAIN_USER_SLOT_KINDS: Dict[str, "tuple[str, str]"] = {
     "user_profile_context_str": ("history", "engine"),
     "system_snapshot_context_str": ("history", "engine"),
     "ethical_summary": ("dma_output", "llm_output"),
-    "csdma_summary": ("dma_output", "llm_output"),
-    "dsdma_summary_str": ("dma_output", "llm_output"),
     "idma_summary_str": ("dma_output", "llm_output"),
 }
 
@@ -107,8 +105,7 @@ _MAIN_USER_SLOT_KINDS: Dict[str, "tuple[str, str]"] = {
 def _typed_main_user_slots(input_data: EnhancedDMAInputs, parts: Any) -> "tuple[Dict[str, Any], Dict[str, Any]]":
     """(typed slot segments, plain slot values) for the ASPDMA main user template.
 
-    ``conscience_guidance`` is the retry veto (``conscience_feedback``) when the thought carries one, else the
-    exhausted-bounce advisory alone (a DMA's rationale, ``dma_output``). A follow-up thought's content is model
+    ``conscience_guidance`` is the retry veto (``conscience_feedback``) when the thought carries one. A follow-up thought's content is model
     text, so its request segment's source is ``llm_output``.
     """
     from ciris_engine.logic.conscience.veto_contract import veto_entries_of_feedback
@@ -125,14 +122,11 @@ def _typed_main_user_slots(input_data: EnhancedDMAInputs, parts: Any) -> "tuple[
             if name == "original_thought_content" and follow_up:
                 source = "llm_output"
             typed[name] = _segment(f"slot:{name}", kind, text, source)
-        elif name == "conscience_guidance" and text:
-            if parts.conscience_feedback is not None:
-                entries = veto_entries_of_feedback(parts.conscience_feedback)
-                typed[name] = _segment("conscience_feedback", "conscience_feedback", text, "llm_output").model_copy(
-                    update={"acct": AcctCarrier(veto_id=entries[-1].veto_id if entries else None)}
-                )
-            else:
-                typed[name] = _segment("slot:bounce_advisory", "dma_output", text, "llm_output")
+        elif name == "conscience_guidance" and text and parts.conscience_feedback is not None:
+            entries = veto_entries_of_feedback(parts.conscience_feedback)
+            typed[name] = _segment("conscience_feedback", "conscience_feedback", text, "llm_output").model_copy(
+                update={"acct": AcctCarrier(veto_id=entries[-1].veto_id if entries else None)}
+            )
         else:
             plain[name] = value
     return typed, plain
@@ -521,10 +515,8 @@ class ActionSelectionPDMAEvaluator(BaseDMA[EnhancedDMAInputs, ActionSelectionDMA
             # was absent was the entire integration layer:
             #
             #   Ethical PDMA summary                        axiotic
-            #   CSDMA plausibility                          empirical
-            #   DSDMA domain alignment                      empirical
             #   IDMA k_eff/rho fragility                    epistemic
-            #   conscience retry guidance + bounce advisory epistemic
+            #   conscience retry guidance                   epistemic
             #   ponder notes                                epistemic
             #   final-attempt advisory                      deontic
             #   original task context                       contingent

@@ -537,8 +537,7 @@ class TestStepDataExtraction:
                 # Mock InitialDMAResults object
                 result = Mock()
                 result.ethical_pdma = "ethical_result"
-                result.csdma = "csdma_result"
-                result.dsdma = "dsdma_result"
+                result.idma = "idma_result"
                 return result
 
             mock_processor = Mock()
@@ -554,7 +553,7 @@ class TestStepDataExtraction:
 
             # Verify DMA results extraction
             call_args = mock_broadcast.call_args[0][1]
-            expected_dma = "ethical_pdma: ethical_result; csdma: csdma_result; dsdma: dsdma_result"
+            expected_dma = "ethical_pdma: ethical_result; idma: idma_result"
             assert call_args.dma_results == expected_dma
             assert call_args.context == "test_context"
 
@@ -1227,13 +1226,13 @@ class TestRefactoredHelperFunctions:
     def test_add_perform_dmas_attributes_success(self):
         """Test _add_perform_dmas_attributes adds DMA results and context."""
         attributes = []
-        result_data = {"dma_results": "ethical_pdma: result1; csdma: result2", "context": "initial_context_data"}
+        result_data = {"dma_results": "ethical_pdma: result1; idma: result2", "context": "initial_context_data"}
 
         _add_perform_dmas_attributes(attributes, result_data)
 
         expected_attrs = [
             SpanAttribute(key="dma.results_available", value={"boolValue": True}),
-            SpanAttribute(key="dma.results_size", value={"intValue": len("ethical_pdma: result1; csdma: result2")}),
+            SpanAttribute(key="dma.results_size", value={"intValue": len("ethical_pdma: result1; idma: result2")}),
             SpanAttribute(key="dma.context_provided", value={"boolValue": True}),
         ]
         assert attributes == expected_attrs
@@ -1328,14 +1327,14 @@ class TestRefactoredHelperFunctions:
     def test_add_typed_step_attributes_perform_dmas(self):
         """Test _add_typed_step_attributes dispatches to PERFORM_DMAS handler."""
         attributes = []
-        result_data = {"dma_results": "ethical_pdma: safe; csdma: clear", "context": "test_context"}
+        result_data = {"dma_results": "ethical_pdma: safe; idma: clear", "context": "test_context"}
 
         _add_typed_step_attributes(attributes, StepPoint.PERFORM_DMAS, result_data)
 
         # Should have called _add_perform_dmas_attributes
         expected_attrs = [
             SpanAttribute(key="dma.results_available", value={"boolValue": True}),
-            SpanAttribute(key="dma.results_size", value={"intValue": len("ethical_pdma: safe; csdma: clear")}),
+            SpanAttribute(key="dma.results_size", value={"intValue": len("ethical_pdma: safe; idma: clear")}),
             SpanAttribute(key="dma.context_provided", value={"boolValue": True}),
         ]
         assert attributes == expected_attrs

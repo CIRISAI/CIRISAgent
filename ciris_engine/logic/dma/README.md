@@ -11,22 +11,19 @@ The DMA (Decision Making Algorithm) system provides structured, ethical decision
 | Class | Purpose | File |
 |-------|---------|------|
 | **BaseDMA** | Abstract base for all DMAs | `base_dma.py` |
-| **BaseDSDMA** | Base for Decision Support DMAs | `dsdma_base.py` |
 
-### H3ERE DMA Architecture: 4 Core + 1 Recursive = 5 Total DMAs
+### H3ERE DMA Architecture: two evaluators and the drafter
 
 | DMA Type | Class | Purpose | Protocol |
 |----------|-------|---------|----------|
-| **PDMA** | `EthicalPDMAEvaluator` | Principled ethical evaluation | `PDMAProtocol` |
-| **CSDMA** | `CSDMAEvaluator` | Common-sense validation | `CSDMAProtocol` |
-| **DSDMA** | `BaseDSDMA` | Domain-specific criteria | `DSDMAProtocol` |
-| **IDMA** | `IDMAEvaluator` | Intuition/Coherence Collapse Analysis | `IDMAProtocol` |
+| **PDMA** | `EthicalPDMAEvaluator` | The weighing: ethics, realism, scope | `PDMAProtocol` |
+| **IDMA** | `IDMAEvaluator` | What the signed rules give, the sender, the record | `IDMAProtocol` |
 | **ASPDMA** | `ActionSelectionPDMAEvaluator` | **Recursive action selection** | `ActionSelectionDMAProtocol` |
 
 #### DMA Processing Flow
-1. **PDMA, CSDMA, DSDMA** evaluate thoughts against their respective criteria
-2. **IDMA** applies Coherence Collapse Analysis (CCA) to detect correlated source fragility
-3. **ASPDMA** recursively processes the 4 DMA outputs to select final action
+1. **PDMA** weighs the response (ethics, realism, scope) and names no action
+2. **IDMA** reads the signed rules in force, the verified sender and the action record
+3. **ASPDMA** reads both and selects the action; a verb second pass completes it
 4. Selected action triggers one of the 10 H3ERE handlers
 
 #### IDMA: Intuition Decision Making Algorithm
@@ -119,7 +116,7 @@ DMAs support various configuration options:
 ## Development Guidelines
 
 ### Creating New DMAs
-1. Extend appropriate base class (`BaseDMA`, `BaseDSDMA`)
+1. Extend appropriate base class (`BaseDMA`)
 2. Implement required protocol methods
 3. Define input/output schemas with Pydantic
 4. Add comprehensive error handling
@@ -138,10 +135,8 @@ DMAs support various configuration options:
 dma/
 ├── __init__.py              # Public API exports
 ├── base_dma.py             # Abstract base classes
-├── dsdma_base.py           # Decision Support DMA base
 ├── exceptions.py           # DMA-specific exceptions
 ├── pdma.py                 # Primary Decision Making Algorithm
-├── csdma.py               # Confidence Scoring DMA
 ├── action_selection_pdma.py # Action selection specialization
 └── prompt_loader.py        # Prompt management utilities
 ```

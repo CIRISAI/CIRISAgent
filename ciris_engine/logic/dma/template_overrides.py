@@ -17,18 +17,17 @@ override key             replaced                               fields disabled
 =======================  =====================================  ===============
 ASPDMA ``system_prompt``  ``DEFAULT_TEMPLATE`` (3 fields)        ``decision_format``,
                                                                 ``closing_reminder``
-CSDMA ``system_prompt``   ``get_system_message()`` (6 fields)    ``domain_principles``,
+PDMA ``system_prompt``    ``get_system_message()`` (6 fields)    ``domain_principles``,
                                                                 ``evaluation_steps``,
                                                                 ``evaluation_criteria``,
                                                                 ``response_format``,
                                                                 ``response_guidance``
-PDMA ``system_prompt``    ``get_system_message()`` (6 fields)    same five
 ASPDMA ``user_prompt      the whole assembled user message       the entire
 _template``                                                     integration layer
 =======================  =====================================  ===============
 
 The ASPDMA user case is the one that mattered most (#996): a 131 B override in
-place of a ~7,932 B composition, taking the PDMA/CSDMA/DSDMA/IDMA summaries, the
+place of a ~7,932 B composition, taking the PDMA/IDMA summaries, the
 conscience retry guidance, ponder notes, the final-attempt advisory and the
 original task context with it. The ethical evaluation ran, produced a result,
 and was discarded before the action was chosen.
@@ -65,7 +64,6 @@ from typing import Dict
 #:     ``{full_context_str}``. Replacing it drops the caller's context, so
 #:     PDMA's ``system_prompt`` override is additive too.
 REPLACEABLE_FIELDS: Dict[str, str] = {
-    "csdma_common_sense": "system_guidance_header",
     "action_selection_pdma": "system_header",
 }
 

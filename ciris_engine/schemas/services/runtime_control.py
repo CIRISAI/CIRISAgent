@@ -19,8 +19,6 @@ from ciris_engine.schemas.context.prompt_provenance import PromptManifest
 from ciris_engine.schemas.dma.core import DMAContext
 from ciris_engine.schemas.dma.results import (
     ActionSelectionDMAResult,
-    CSDMAResult,
-    DSDMAResult,
     EthicalDMAResult,
     IDMAResult,
 )
@@ -119,7 +117,7 @@ class ReasoningEvent(str, Enum):
     Pipeline events (always emitted):
     - THOUGHT_START: Thought begins processing
     - SNAPSHOT_AND_CONTEXT: System snapshot + gathered context
-    - DMA_RESULTS: 3 DMA results (CSDMA, DSDMA, PDMA)
+    - DMA_RESULTS: the first pass's results (PDMA; IDMA has its own event)
     - IDMA_RESULT: Intuition DMA fragility check
     - ASPDMA_RESULT: Selected action + rationale
     - CONSCIENCE_RESULT: Conscience evaluation + final action
@@ -139,7 +137,7 @@ class ReasoningEvent(str, Enum):
 
     THOUGHT_START = "thought_start"  # 0) Thought begins processing - metadata and content
     SNAPSHOT_AND_CONTEXT = "snapshot_and_context"  # 1) System snapshot + gathered context
-    DMA_RESULTS = "dma_results"  # 2) 3 DMA results (CSDMA, DSDMA, PDMA)
+    DMA_RESULTS = "dma_results"  # 2) the first pass's results (PDMA; IDMA has its own event)
     IDMA_RESULT = "idma_result"  # 3) Intuition DMA fragility check (always emitted)
     ASPDMA_RESULT = "aspdma_result"  # 4) Selected action + rationale
     TSASPDMA_RESULT = "tsaspdma_result"  # 4.5a) DEPRECATED: Tool-Specific ASPDMA legacy event
@@ -435,8 +433,6 @@ class ThoughtInPipeline(BaseModel):
     # Data accumulated at each step - using existing schemas
     context_built: Optional[DMAContext] = Field(None, description="Context built for DMAs")
     ethical_dma: Optional[EthicalDMAResult] = Field(None, description="Ethical DMA result")
-    common_sense_dma: Optional[CSDMAResult] = Field(None, description="Common sense DMA result")
-    domain_dma: Optional[DSDMAResult] = Field(None, description="Domain DMA result")
     aspdma_result: Optional[ActionSelectionDMAResult] = Field(None, description="ASPDMA result")
     conscience_results: Optional[List[ConscienceResult]] = Field(None, description="Conscience evaluations")
     selected_action: Optional[str] = Field(None, description="Final selected action")
@@ -1144,22 +1140,15 @@ class DMAResultsEvent(BaseModel):
     task_id: Optional[str] = Field(None, description=DESC_PARENT_TASK)
     timestamp: str = Field(..., description=DESC_TIMESTAMP)
 
-    # DMA results - strongly typed (IDMA is streamed separately as IDMA_RESULT event). CSDMA and DSDMA are not
-    # called (PDMA weighs realism and scope), so they are None; the fields stay so older readers still validate.
-    csdma: Optional[CSDMAResult] = Field(None, description="Common Sense DMA result (not called: None)")
-    dsdma: Optional[DSDMAResult] = Field(None, description="Domain Specific DMA result (not called: None)")
+    # DMA results - strongly typed (IDMA is streamed separately as IDMA_RESULT event).
     pdma: EthicalDMAResult = Field(..., description="Ethical Perspective DMA result (PDMA): the weighing, no action")
     # Note: IDMA moved to separate IDMAResultEvent (v1.9.3) for independent streaming
 
     # User prompts passed to each DMA (for debugging/transparency)
-    csdma_prompt: Optional[str] = Field(None, description="User prompt passed to CSDMA")
-    dsdma_prompt: Optional[str] = Field(None, description="User prompt passed to DSDMA")
     pdma_prompt: Optional[str] = Field(None, description="User prompt passed to PDMA")
     # Note: idma_prompt is in IDMAResultEvent
 
     # System prompts passed to each DMA (for debugging format instructions)
-    csdma_system_prompt: Optional[str] = Field(None, description="System prompt passed to CSDMA")
-    dsdma_system_prompt: Optional[str] = Field(None, description="System prompt passed to DSDMA")
     pdma_system_prompt: Optional[str] = Field(None, description="System prompt passed to PDMA")
 
 
@@ -1564,7 +1553,7 @@ class LLMCallEvent(BaseModel):
     timestamp: str = Field(..., description=DESC_TIMESTAMP)
 
     # Caller attribution — which DMA / ASPDMA / conscience handler issued the call
-    handler_name: str = Field(..., description="Calling handler/DMA name (EthicalPDMA, CSDMA, ASPDMA, ...)")
+    handler_name: str = Field(..., description="Calling handler/DMA name (EthicalPDMA, IDMA, ASPDMA, ...)")
     service_name: str = Field(..., description="LLM service that handled the call")
 
     # Provider identity

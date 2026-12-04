@@ -9,7 +9,7 @@ The SSE API broadcasts reasoning events as the agent processes thoughts through 
 **6 Reasoning Events:**
 1. `thought_start` - Thought begins processing
 2. `snapshot_and_context` - System state and context snapshot
-3. `dma_results` - Initial DMA analysis (CSDMA, DSDMA, PDMA)
+3. `dma_results` - Initial DMA analysis (PDMA; IDMA has its own `idma_result` event)
 4. `aspdma_result` - Action selection result
 5. `conscience_result` - Conscience validation result
 6. `action_result` - Final action execution result
@@ -326,23 +326,8 @@ interface DMAResultsEvent {
   task_id: string;
   timestamp: string;
 
-  // All 3 DMA results (non-optional, strongly typed)
-  csdma: CSDMAResult;    // Common Sense DMA
-  dsdma: DSDMAResult;    // Domain Specific DMA
+  // The weighing. The csdma and dsdma members were removed in 2.25.0.
   pdma: EthicalDMAResult; // Ethical Perspective DMA (PDMA)
-}
-
-interface CSDMAResult {
-  common_sense_alignment: number;  // 0.0-1.0
-  flags: string[];                 // Common sense flags
-  reasoning: string;               // CSDMA reasoning
-}
-
-interface DSDMAResult {
-  domain: string;                  // Domain name
-  domain_alignment: number;        // 0.0-1.0
-  flags: string[];                 // Domain-specific flags
-  reasoning: string;               // DSDMA reasoning
 }
 
 interface EthicalDMAResult {
@@ -359,17 +344,6 @@ interface EthicalDMAResult {
   "thought_id": "th_std_7a6ad32e",
   "task_id": "task_123",
   "timestamp": "2025-10-03T18:00:02.000Z",
-  "csdma": {
-    "common_sense_alignment": 0.95,
-    "flags": ["safe", "helpful"],
-    "reasoning": "This is a straightforward weather query..."
-  },
-  "dsdma": {
-    "domain": "conversation",
-    "domain_alignment": 0.92,
-    "flags": ["appropriate"],
-    "reasoning": "Query fits conversational domain..."
-  },
   "pdma": {
     "decision": "approved",
     "reasoning": "No ethical concerns with weather query",

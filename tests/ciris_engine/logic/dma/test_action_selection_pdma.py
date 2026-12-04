@@ -11,8 +11,6 @@ from ciris_engine.schemas.dma.faculty import EnhancedDMAInputs
 from ciris_engine.schemas.dma.results import (
     ActionSelectionDMAResult,
     ASPDMALLMResult,
-    CSDMAResult,
-    DSDMAResult,
     EthicalDMAResult,
 )
 from ciris_engine.schemas.runtime.enums import HandlerActionType, ThoughtStatus, ThoughtType
@@ -71,16 +69,10 @@ class TestActionSelectionPDMAEvaluator:
             domain_alignment=0.9,
         )
 
-        csdma_result = CSDMAResult(plausibility_score=0.9, flags=[], reasoning="Makes common sense")
-
-        dsdma_result = DSDMAResult(domain="general", domain_alignment=0.8, flags=[], reasoning="Aligns with domain")
-
         return EnhancedDMAInputs(
             original_thought=valid_thought,
             processing_context={"system_snapshot": valid_system_snapshot.model_dump()},
             ethical_pdma_result=pdma_result,
-            csdma_result=csdma_result,
-            dsdma_result=dsdma_result,
             permitted_actions=[
                 HandlerActionType.OBSERVE,
                 HandlerActionType.SPEAK,
@@ -172,15 +164,10 @@ class TestActionSelectionPDMAEvaluator:
             domain_alignment=0.9,
         )
 
-        # Need a valid CSDMA result even for this test
-        csdma_result = CSDMAResult(plausibility_score=0.5, flags=[], reasoning="Test")
-
         inputs = EnhancedDMAInputs(
             original_thought=valid_thought,
             processing_context={"system_snapshot": incomplete_snapshot.model_dump()},
             ethical_pdma_result=pdma_result,
-            csdma_result=csdma_result,  # Can't be None - context_builder expects it
-            dsdma_result=None,
             permitted_actions=[
                 HandlerActionType.OBSERVE,
                 HandlerActionType.SPEAK,

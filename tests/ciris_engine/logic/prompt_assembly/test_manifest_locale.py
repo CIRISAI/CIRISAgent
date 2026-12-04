@@ -94,18 +94,15 @@ def test_dma_loader_reports_the_locale_it_served(language, expected):
 @pytest.mark.parametrize("language", ["en", "am", "es", "zh"])
 @pytest.mark.parametrize(
     "template,expected",
-    [("pdma_ethical", "mul"), ("idma", "en"), ("csdma_common_sense", "en"), ("dsdma_base", "en")],
+    [("pdma_ethical", "mul"), ("idma", "en")],
 )
 def test_dma_loader_reports_a_universal_templates_own_locale_for_every_language(template, expected, language):
-    """PDMA and IDMA are one file for every locale (UNIVERSAL_DMA_PROMPTS): polyglot "mul" and engine "en". CSDMA and
-    DSDMA, not called, are one English file each since their locale copies were removed (2026-12-04)."""
+    """PDMA and IDMA are one file for every locale (UNIVERSAL_DMA_PROMPTS): polyglot "mul" and engine "en"."""
     from ciris_engine.logic.dma.prompt_loader import UNIVERSAL_DMA_PROMPTS
 
     assert UNIVERSAL_DMA_PROMPTS == {
         "pdma_ethical": "mul",
         "idma": "en",
-        "csdma_common_sense": "en",
-        "dsdma_base": "en",
     }
     loader = DMAPromptLoader(language=language)
     assert not (loader.localized_dir / f"{template}.yml").exists()
@@ -146,9 +143,9 @@ def test_research_overrides_clear_the_served_locale(monkeypatch):
 
     from ciris_engine.logic.utils import research_overrides
 
-    fake = SimpleNamespace(overrides=SimpleNamespace(dma_prompt={"csdma_common_sense.closing_reminder": "X"}))
+    fake = SimpleNamespace(overrides=SimpleNamespace(dma_prompt={"idma.closing_reminder": "X"}))
     monkeypatch.setattr(research_overrides, "get_active_overrides", lambda: fake)
-    collection = DMAPromptLoader(language="en").load_prompt_template("csdma_common_sense")
+    collection = DMAPromptLoader(language="en").load_prompt_template("idma")
     assert collection.closing_reminder == "X"
     assert collection.served_language is None
 

@@ -88,8 +88,6 @@ class SingleStepResponse(RuntimeControlResponse):
                     "step_point": "PERFORM_DMAS",
                     "thought_id": "thought_001",
                     "ethical_dma": {"reasoning": "Analyzed ethical implications", "confidence_level": 0.85},
-                    "common_sense_dma": {"reasoning": "Applied common sense principles", "confidence_level": 0.90},
-                    "domain_dma": {"reasoning": "Domain expertise applied", "confidence_level": 0.80},
                 },
                 "pipeline_state": {
                     "is_paused": True,

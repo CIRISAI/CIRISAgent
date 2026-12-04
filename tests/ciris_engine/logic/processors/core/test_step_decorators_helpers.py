@@ -133,21 +133,7 @@ class TestASPDMAHelpers:
     def test_extract_dma_results_from_args_with_initial_dma_results(self):
         """Test extracting DMA results from InitialDMAResults object."""
         dma_results_obj = Mock()
-        dma_results_obj.csdma = "common sense: proceed"
-        dma_results_obj.dsdma = "domain: safe"
-
-        args = ("context", dma_results_obj)
-
-        result = _extract_dma_results_from_args(args)
-
-        # Now returns the concrete object, not a string
-        assert result == dma_results_obj
-
-    def test_extract_dma_results_from_args_with_csdma_only(self):
-        """Test extracting when only CSDMA is present."""
-        dma_results_obj = Mock()
-        dma_results_obj.csdma = "common sense: proceed"
-        dma_results_obj.dsdma = None
+        dma_results_obj.ethical_pdma = "weighing: proceed"
 
         args = ("context", dma_results_obj)
 
@@ -271,14 +257,10 @@ class TestBroadcastEventHelpers:
         step_data.thought_id = "thought_123"
         step_data.task_id = "task_456"
 
-        # Mock InitialDMAResults with the 3 DMA results
+        # Mock InitialDMAResults
         dma_results = Mock()
-        csdma_obj = Mock()
-        dsdma_obj = Mock()
         pdma_obj = Mock()
 
-        dma_results.csdma = csdma_obj
-        dma_results.dsdma = dsdma_obj
         dma_results.ethical_pdma = pdma_obj
 
         mock_create = Mock(return_value="dma_event")
@@ -288,8 +270,7 @@ class TestBroadcastEventHelpers:
         assert result == "dma_event"
         call_kwargs = mock_create.call_args[1]
         # Now passes the objects directly, not model_dump() results
-        assert call_kwargs["csdma"] == csdma_obj
-        assert call_kwargs["dsdma"] == dsdma_obj
+        assert "csdma" not in call_kwargs and "dsdma" not in call_kwargs
         assert call_kwargs["pdma"] == pdma_obj
 
     def test_create_aspdma_result_event_non_recursive(self):
@@ -459,8 +440,6 @@ class TestIntegrationRefactoredFunctions:
         dma_results = Mock()
         dma_results.ethical_pdma = "weighing_ok"
         dma_results.idma = "reading_ok"
-        dma_results.csdma = None  # not called in the first pass
-        dma_results.dsdma = None
 
         args = ("context", dma_results)
 
@@ -471,7 +450,6 @@ class TestIntegrationRefactoredFunctions:
         assert step_data.action_rationale == "User needs information"
         assert "ethical_pdma: weighing_ok" in step_data.dma_results
         assert "idma: reading_ok" in step_data.dma_results
-        assert "csdma" not in step_data.dma_results and "dsdma" not in step_data.dma_results
 
     def test_create_comprehensive_conscience_result_integration_passed(self):
         """Test _create_comprehensive_conscience_result when conscience passes."""

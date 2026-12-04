@@ -4,7 +4,6 @@ Tests for DMA Orchestrator.
 This module tests the DMAOrchestrator. The first pass (the next design, RATCHET stages-next.m4) runs:
 - Ethical PDMA (the weighing: ethics, realism, scope), always
 - IDMA (the rules' outcome and the record), concurrently, REQUIRED when configured
-CSDMA and DSDMA are constructed but not called.
 
 And the ActionSelectionPDMA that runs after them.
 
@@ -22,7 +21,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from ciris_engine.logic.processors.support.dma_orchestrator import DMAOrchestrator
-from ciris_engine.schemas.dma.results import ActionSelectionDMAResult, CSDMAResult, DSDMAResult, EthicalDMAResult, IDMAResult
+from ciris_engine.schemas.dma.results import ActionSelectionDMAResult, EthicalDMAResult, IDMAResult
 from ciris_engine.schemas.processors.core import DMAResults
 from ciris_engine.schemas.processors.dma import InitialDMAResults
 from ciris_engine.schemas.runtime.enums import HandlerActionType
@@ -38,8 +37,6 @@ class TestDMAOrchestrator:
     def test_initialization(self, dma_orchestrator):
         """Test that DMAOrchestrator initializes correctly with all dependencies."""
         assert dma_orchestrator.ethical_pdma_evaluator is not None
-        assert dma_orchestrator.csdma_evaluator is not None
-        assert dma_orchestrator.dsdma is not None
         assert dma_orchestrator.action_selection_pdma_evaluator is not None
         assert dma_orchestrator.time_service is not None
         # REMOTE budget profile (#1186): 90s x 2 attempts
@@ -49,28 +46,7 @@ class TestDMAOrchestrator:
     def test_circuit_breakers_initialized(self, dma_orchestrator):
         """Test that circuit breakers are initialized for all DMA types."""
         assert "ethical_pdma" in dma_orchestrator._circuit_breakers
-        assert "csdma" in dma_orchestrator._circuit_breakers
-        assert "dsdma" in dma_orchestrator._circuit_breakers
-
-    def test_initialization_without_dsdma(
-        self,
-        mock_ethical_pdma,
-        mock_csdma,
-        mock_action_selection_pdma,
-        mock_time_service,
-        mock_app_config,
-    ):
-        """Test initialization without DSDMA doesn't create dsdma circuit breaker."""
-        orchestrator = DMAOrchestrator(
-            ethical_pdma_evaluator=mock_ethical_pdma,
-            csdma_evaluator=mock_csdma,
-            dsdma=None,  # No DSDMA
-            action_selection_pdma_evaluator=mock_action_selection_pdma,
-            time_service=mock_time_service,
-            app_config=mock_app_config,
-        )
-
-        assert "dsdma" not in orchestrator._circuit_breakers
+        assert set(dma_orchestrator._circuit_breakers) == {"ethical_pdma"}
 
     # run_initial_dmas Tests
 
@@ -107,7 +83,7 @@ class TestDMAOrchestrator:
         sample_processing_context,
         sample_ethical_result,
     ):
-        """Without IDMA configured: PDMA alone runs; CSDMA and DSDMA are not called and are None."""
+        """Without IDMA configured: PDMA alone runs."""
         with patch("ciris_engine.logic.processors.support.dma_orchestrator.run_dma_with_retries") as mock_run:
             mock_run.side_effect = self._by_name(run_pdma=sample_ethical_result)
 
@@ -115,8 +91,6 @@ class TestDMAOrchestrator:
 
             assert isinstance(result, InitialDMAResults)
             assert result.ethical_pdma == sample_ethical_result
-            assert result.csdma is None
-            assert result.dsdma is None
             assert result.idma is None
             assert [c.args[0].__name__ for c in mock_run.call_args_list] == ["run_pdma"]
 
@@ -138,7 +112,6 @@ class TestDMAOrchestrator:
             result = await dma_orchestrator.run_initial_dmas(sample_thought_item, sample_processing_context)
 
             assert result.ethical_pdma.domain_alignment == 0.2
-            assert result.bounce_summary is None
             assert [c.args[0].__name__ for c in mock_run.call_args_list] == ["run_pdma"]
 
     @pytest.mark.asyncio
@@ -159,7 +132,6 @@ class TestDMAOrchestrator:
 
         assert result.ethical_pdma == sample_ethical_result
         assert result.idma == idma
-        assert result.csdma is None and result.dsdma is None
         assert sorted(c.args[0].__name__ for c in mock_run.call_args_list) == ["run_idma", "run_pdma"]
         (idma_call,) = [c for c in mock_run.call_args_list if c.args[0].__name__ == "run_idma"]
         assert idma_call.args[1:] == (dma_orchestrator.idma_evaluator, sample_thought_item, sample_processing_context)
@@ -198,34 +170,6 @@ class TestDMAOrchestrator:
 
             with pytest.raises(Exception, match="DMA\\(s\\) failed.*IDMA circuit breaker open"):
                 await dma_orchestrator.run_initial_dmas(sample_thought_item, sample_processing_context)
-
-    @pytest.mark.asyncio
-    async def test_run_initial_dmas_without_dsdma_configured(
-        self,
-        mock_ethical_pdma,
-        mock_csdma,
-        mock_action_selection_pdma,
-        mock_time_service,
-        mock_app_config,
-        sample_thought_item,
-        sample_processing_context,
-        sample_ethical_result,
-        budget_env,
-    ):
-        """DSDMA is not called in the first pass, so an orchestrator without one runs (it used to fail fast)."""
-        orchestrator = DMAOrchestrator(
-            ethical_pdma_evaluator=mock_ethical_pdma,
-            csdma_evaluator=mock_csdma,
-            dsdma=None,  # No DSDMA
-            action_selection_pdma_evaluator=mock_action_selection_pdma,
-            time_service=mock_time_service,
-            app_config=mock_app_config,
-        )
-        with patch("ciris_engine.logic.processors.support.dma_orchestrator.run_dma_with_retries") as mock_run:
-            mock_run.side_effect = self._by_name(run_pdma=sample_ethical_result)
-            result = await orchestrator.run_initial_dmas(sample_thought_item, sample_processing_context)
-        assert result.ethical_pdma == sample_ethical_result
-        assert result.dsdma is None
 
     @pytest.mark.asyncio
     async def test_run_initial_dmas_ethical_pdma_failure(
@@ -274,7 +218,7 @@ class TestDMAOrchestrator:
         sample_processing_context,
         sample_ethical_result,
     ):
-        """Test run_dmas with circuit breaker protection: PDMA and IDMA succeed; CSDMA/DSDMA are not called."""
+        """Test run_dmas with circuit breaker protection: PDMA and IDMA succeed."""
         self._with_idma(dma_orchestrator)
         idma = self._idma_result()
         with patch("ciris_engine.logic.processors.support.dma_orchestrator.run_dma_with_retries") as mock_run:
@@ -288,8 +232,6 @@ class TestDMAOrchestrator:
             assert isinstance(result, DMAResults)
             assert result.ethical_pdma == sample_ethical_result
             assert result.idma == idma
-            assert result.csdma is None
-            assert result.dsdma is None
             assert len(result.errors) == 0
 
     @pytest.mark.asyncio
@@ -464,11 +406,9 @@ class TestDMAOrchestrator:
     # Configuration Tests
 
     @staticmethod
-    def _build(mock_ethical_pdma, mock_csdma, mock_dsdma, mock_action_selection_pdma, mock_time_service, app_config=None):
+    def _build(mock_ethical_pdma, mock_action_selection_pdma, mock_time_service, app_config=None):
         return DMAOrchestrator(
             ethical_pdma_evaluator=mock_ethical_pdma,
-            csdma_evaluator=mock_csdma,
-            dsdma=mock_dsdma,
             action_selection_pdma_evaluator=mock_action_selection_pdma,
             time_service=mock_time_service,
             app_config=app_config,
@@ -478,14 +418,12 @@ class TestDMAOrchestrator:
         self,
         budget_env,
         mock_ethical_pdma,
-        mock_csdma,
-        mock_dsdma,
         mock_action_selection_pdma,
         mock_time_service,
     ):
         """With no app_config the DMA knobs still come from the budget profile (REMOTE)."""
         orchestrator = self._build(
-            mock_ethical_pdma, mock_csdma, mock_dsdma, mock_action_selection_pdma, mock_time_service
+            mock_ethical_pdma, mock_action_selection_pdma, mock_time_service
         )
         assert orchestrator.retry_limit == 2
         assert orchestrator.timeout_seconds == 90.0
@@ -506,14 +444,12 @@ class TestDMAOrchestrator:
         attempts,
         per_try,
         mock_ethical_pdma,
-        mock_csdma,
-        mock_dsdma,
         mock_action_selection_pdma,
         mock_time_service,
     ):
         budget_env.update(env)
         orchestrator = self._build(
-            mock_ethical_pdma, mock_csdma, mock_dsdma, mock_action_selection_pdma, mock_time_service
+            mock_ethical_pdma, mock_action_selection_pdma, mock_time_service
         )
         assert (orchestrator.retry_limit, orchestrator.timeout_seconds) == (attempts, per_try)
 

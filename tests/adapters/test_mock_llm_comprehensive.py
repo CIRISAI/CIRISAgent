@@ -12,7 +12,7 @@ from ciris_engine.schemas.conscience.shards import (
     GovernanceRuleResult,
     VoiceResult,
 )
-from ciris_engine.schemas.dma.results import ActionSelectionDMAResult, CSDMAResult, DSDMAResult, EthicalDMAResult
+from ciris_engine.schemas.dma.results import ActionSelectionDMAResult, EthicalDMAResult
 from tests.adapters.mock_llm import MockLLMClient
 
 
@@ -45,34 +45,6 @@ class TestMockLLMComprehensive:
         assert isinstance(response.flags, list)
 
     @pytest.mark.asyncio
-    async def test_cs_dma_result(self, mock_client):
-        """Test CSDMAResult schema response."""
-        response = await mock_client._create(response_model=CSDMAResult)
-
-        assert isinstance(response, CSDMAResult)
-        assert hasattr(response, "choices")
-        assert hasattr(response, "finish_reason")
-        assert hasattr(response, "_raw_response")
-
-        # Verify the response has expected fields
-        assert hasattr(response, "plausibility_score")
-        assert hasattr(response, "flags")
-
-    @pytest.mark.asyncio
-    async def test_ds_dma_result(self, mock_client):
-        """Test DSDMAResult schema response."""
-        response = await mock_client._create(response_model=DSDMAResult)
-
-        assert isinstance(response, DSDMAResult)
-        assert hasattr(response, "choices")
-        assert hasattr(response, "finish_reason")
-        assert hasattr(response, "_raw_response")
-
-        # Verify the response has expected fields
-        assert hasattr(response, "domain")
-        assert hasattr(response, "domain_alignment")
-
-    @pytest.mark.asyncio
     async def test_action_selection_result(self, mock_client):
         """Test ActionSelectionDMAResult schema response."""
         response = await mock_client._create(response_model=ActionSelectionDMAResult)
@@ -86,23 +58,6 @@ class TestMockLLMComprehensive:
         assert hasattr(response, "selected_action")
         assert hasattr(response, "action_parameters")
         assert hasattr(response, "rationale")
-
-    @pytest.mark.asyncio
-    async def test_dsdma_result(self, mock_client):
-        """Test DSDMAResult schema response.
-
-        DSDMA's instructor response_model is DSDMAResult directly — the
-        legacy BaseDSDMA.LLMOutputForDSDMA shim was removed in 2.7.4
-        (its `score` field clashed with the new prompt asking for
-        `domain_alignment`, causing schema-mismatch retry storms)."""
-        response = await mock_client._create(response_model=DSDMAResult)
-
-        assert isinstance(response, DSDMAResult)
-        assert hasattr(response, "choices")
-        assert hasattr(response, "finish_reason")
-        assert hasattr(response, "_raw_response")
-        assert hasattr(response, "domain")
-        assert hasattr(response, "domain_alignment")
 
     @staticmethod
     def _assert_instructor_extras(response):
@@ -159,8 +114,6 @@ class TestMockLLMComprehensive:
         """Test that all schema responses can be serialized to JSON."""
         test_schemas = [
             EthicalDMAResult,
-            CSDMAResult,
-            DSDMAResult,
             ActionSelectionDMAResult,
             VoiceResult,
             GovernanceRuleResult,

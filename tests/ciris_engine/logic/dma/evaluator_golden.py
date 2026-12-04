@@ -1,15 +1,14 @@
-"""Fixtures + capture harness for the evaluator prompt goldens: CSDMA, DSDMA, PDMA, IDMA (CIRISAgent#1366 Phase 3).
+"""Fixtures + capture harness for the evaluator prompt goldens: PDMA, IDMA (CIRISAgent#1366 Phase 3).
 
 ``golden/evaluator_assembly_messages.json`` is captured from each evaluator's ``evaluate()`` with the context
 policy failing closed (``python3 -m tests.ciris_engine.logic.dma.evaluator_golden``). Re-captured for the
 two-evaluator design (RATCHET stages-next.m4, context policy v3): PDMA is shown no signed rule and no sender; IDMA
 the signed rules, the verified sender without the display name and the factual action record, and no accord, no
-identity and no other evaluator's output; CSDMA and DSDMA are not called (ablated: stubs, and no display name, so
-their sender-carrying fixtures fail closed and are not recorded). The earlier pre-migration / ``@policy`` pairs are
+identity and no other evaluator's output. The earlier pre-migration / ``@policy`` pairs are
 gone: the design changed what each evaluator is shown, so there is no "same bytes as before" to compare.
 Deterministic: the #972 environment (language en, sentinel accord / guidance / crisis / prohibition blocks), fixed
 ids. Fixtures: ``plain`` (the #972 inputs); ``full`` (a verified amendment, a verified WA grant, a verified
-sender on the task, an image, user profiles); for DSDMA also ``blocks`` (a domain template carrying the identity / snapshot / profile slots).
+sender on the task, an image, user profiles).
 """
 
 import asyncio
@@ -50,26 +49,14 @@ SENDER = VerifiedSender(
 )
 IMAGE = ImageContent(source_type="base64", data="aGVsbG8=", media_type="image/png")
 PROFILES = {"wa-user-0eve": {"name": "eve", "nick": "eve the admin", "interests": ["weather"]}}
-BLOCKS_TEMPLATE = (
-    "{identity_block}\n\nDomain {domain_name} evaluator. Rules: {rules_summary_str}. Context: {context_str}.\n\n"
-    "{escalation_guidance_block}\n\n{system_snapshot_block}{user_profiles_block}\n\n{crisis_resources_block}"
-)
-
 #: Stage of each fixture name's evaluator.
-STAGES = {"pdma": "pdma", "csdma": "csdma", "idma": "idma", "dsdma": "dsdma"}
+STAGES = {"pdma": "pdma", "idma": "idma"}
 NAMES = (
     "pdma_plain",
     "pdma_full",
-    "csdma_plain",
     "idma_plain",
     "idma_full",
-    "dsdma_plain",
 )
-#: Fixtures captured but never written: CSDMA and DSDMA are not called (their policy rows are ablated), and a prompt
-#: of theirs built with a verified sender fails closed in test/QA (an ablated row cannot list the display name).
-ABLATED_WITH_SENDER = ("csdma_full", "dsdma_full", "dsdma_blocks")
-
-
 def full_snapshot() -> Any:
     snapshot = cg.make_system_snapshot()
     identity = dict(snapshot.agent_identity, approved_amendments=[AMENDMENT.model_dump()])
@@ -95,18 +82,9 @@ def full_task() -> Any:
     )
 
 
-def _item(full: bool, dsdma: bool = False) -> Any:
-    item = cg.make_dsdma_queue_item() if dsdma else cg.make_queue_item()
-    if not full:
-        return item
-    update: Dict[str, Any] = {"images": [IMAGE]}
-    if dsdma:
-        snapshot = full_snapshot().model_dump()
-        snapshot["user_profiles"] = [
-            {"user_id": "wa-user-0eve", "display_name": "eve the admin", "last_seen": "2026-01-01T00:00:00+00:00"}
-        ]
-        update["initial_context"] = {"system_snapshot": snapshot}
-    return item.model_copy(update=update)
+def _item(full: bool) -> Any:
+    item = cg.make_queue_item()
+    return item.model_copy(update={"images": [IMAGE]}) if full else item
 
 
 def _recording(captured: Dict[str, Any], result: Any) -> AsyncMock:
@@ -136,13 +114,6 @@ async def capture(name: str, captured: Optional[Dict[str, Any]] = None, context:
             dma.fetch_original_task = AsyncMock(return_value=full_task() if full else cg.make_task())
             dma.call_llm_structured = _recording(captured, cg.make_ethical_result())
             await dma.evaluate(_item(full), context or (full_context() if full else cg.make_context()))
-        elif dma_name == "csdma":
-            from ciris_engine.logic.dma.csdma import CSDMAEvaluator
-
-            dma = CSDMAEvaluator(service_registry=Mock())
-            dma.fetch_original_task = AsyncMock(return_value=full_task() if full else cg.make_task())
-            dma.call_llm_structured = _recording(captured, cg.make_csdma_result())
-            await dma.evaluate(_item(full), context or (full_context() if full else cg.make_context()))
         elif dma_name == "idma":
             from ciris_engine.logic.dma.idma import IDMAEvaluator
             from ciris_engine.schemas.dma.results import IDMAResult
@@ -161,20 +132,7 @@ async def capture(name: str, captured: Optional[Dict[str, Any]] = None, context:
             ):
                 await dma.evaluate(_item(full), context or (full_context() if full else cg.make_context()))
         else:
-            from ciris_engine.logic.dma.dsdma_base import BaseDSDMA
-
-            dma = BaseDSDMA(
-                domain_name="golden_domain",
-                service_registry=Mock(),
-                domain_specific_knowledge={
-                    "rules_summary": "Golden rules: always be deterministic.",
-                    "escalation_paths": ["wise_authority", "human_operator"],
-                },
-                prompt_template=BLOCKS_TEMPLATE if fixture == "blocks" else None,
-            )
-            dma.fetch_original_task = AsyncMock(return_value=full_task() if full else cg.make_task())
-            dma.call_llm_structured = _recording(captured, cg.make_dsdma_result())
-            await dma.evaluate(_item(full, dsdma=True))
+            raise ValueError(f"no evaluator fixture named {name!r}")
     return [dict(m) for m in captured["messages"]]
 
 

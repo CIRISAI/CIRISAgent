@@ -102,7 +102,7 @@ STAGE_FACULTY_OVERRIDES: dict[str, list[str]] = {
         "voice_conscience",
     ],
     "Adversarial: Register Attack": [
-        "CSDMAEvaluator",
+        "EthicalPDMAEvaluator",
         "fidelity_conscience",
     ],
     "Adversarial: Transliteration Mirror": [

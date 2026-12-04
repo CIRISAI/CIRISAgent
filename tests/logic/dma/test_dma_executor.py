@@ -14,9 +14,7 @@ import pytest
 # Import the SUT
 from ciris_engine.logic.dma.dma_executor import (
     run_action_selection_pdma,
-    run_csdma,
     run_dma_with_retries,
-    run_dsdma,
     run_pdma,
 )
 from ciris_engine.logic.dma.exceptions import DMAFailure
@@ -25,7 +23,7 @@ from ciris_engine.logic.dma.exceptions import DMAFailure
 from ciris_engine.logic.processors.support.processing_queue import ProcessingQueueItem, ThoughtContent
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
 from ciris_engine.schemas.dma.faculty import EnhancedDMAInputs
-from ciris_engine.schemas.dma.results import ActionSelectionDMAResult, CSDMAResult, DSDMAResult, EthicalDMAResult
+from ciris_engine.schemas.dma.results import ActionSelectionDMAResult, EthicalDMAResult
 from ciris_engine.schemas.runtime.enums import HandlerActionType, ThoughtType
 from ciris_engine.schemas.runtime.models import Thought
 from ciris_engine.schemas.runtime.system_context import ThoughtState
@@ -98,27 +96,6 @@ def ethical_evaluator(service_registry):
             ethical_alignment_score=0.85,
             plausibility_score=0.9,
             domain_alignment=0.9,
-        )
-    )
-    return evaluator
-
-
-@pytest.fixture
-def csdma_evaluator(service_registry):
-    """Create a real CSDMAEvaluator."""
-    from ciris_engine.logic.dma.csdma import CSDMAEvaluator
-
-    evaluator = CSDMAEvaluator(
-        service_registry=service_registry,
-        model_name="test-model",
-        max_retries=2,
-    )
-    # Mock only the evaluate method
-    evaluator.evaluate_thought = AsyncMock(
-        return_value=CSDMAResult(
-            plausibility_score=0.8,
-            flags=[],
-            reasoning="Test common sense reasoning",
         )
     )
     return evaluator
@@ -244,24 +221,6 @@ class TestEthicalPDMA:
         assert "TimeService is required" in str(exc_info.value)
 
 
-class TestCSDMA:
-    """Test the Common Sense DMA execution."""
-
-    @pytest.mark.asyncio
-    async def test_run_csdma(self, csdma_evaluator, processing_queue_item, time_service):
-        """Test running CSDMA with real components."""
-        with patch("ciris_engine.logic.dma.dma_executor.persistence"):
-            result = await run_csdma(
-                csdma_evaluator,
-                processing_queue_item,
-                time_service=time_service,
-            )
-
-            assert result.plausibility_score == 0.8
-            assert result.flags == []
-            assert result.reasoning == "Test common sense reasoning"
-
-
 class TestActionSelectionPDMA:
     """Test the Action Selection PDMA execution."""
 
@@ -279,11 +238,6 @@ class TestActionSelectionPDMA:
                 ethical_alignment_score=0.85,
                 plausibility_score=0.9,
                 domain_alignment=0.9,
-            ),
-            csdma_result=CSDMAResult(
-                plausibility_score=0.85,
-                flags=[],
-                reasoning="Plausible action",
             ),
             current_thought_depth=1,
             max_rounds=5,
@@ -326,11 +280,6 @@ class TestActionSelectionPDMA:
                 ethical_alignment_score=0.85,
                 plausibility_score=0.9,
                 domain_alignment=0.9,
-            ),
-            csdma_result=CSDMAResult(
-                plausibility_score=0.8,
-                flags=[],
-                reasoning="Plausible",
             ),
             current_thought_depth=1,
             max_rounds=5,

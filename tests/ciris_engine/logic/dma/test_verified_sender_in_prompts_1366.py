@@ -1,7 +1,7 @@
 """The VERIFIED SENDER block reaches the prompts that are to see it (#1366 item 5).
 
 Rendered from the original task's TaskContext.verified_sender through
-``BaseDMA.format_task_context`` (CSDMA, IDMA, DSDMA) and
+``BaseDMA.format_task_context`` (IDMA) and
 ``ActionSelectionContextBuilder._build_original_task_context`` (ASPDMA). A task
 without one composes byte-identically to before (the goldens pin that).
 
@@ -72,17 +72,6 @@ def _fail_closed() -> Any:
 
 
 @pytest.mark.asyncio
-async def test_csdma_is_ablated_and_cannot_show_the_display_name() -> None:
-    """CSDMA is not called in the next design; its row is ablated and lists no display name, so a CSDMA prompt
-    built with a verified sender fails closed in test/QA (the firewall: an ablated stage cannot list it)."""
-    from ciris_engine.logic.dma.csdma import CSDMAEvaluator
-    from ciris_engine.logic.prompt_assembly import ContextPolicyViolation
-
-    with _fail_closed(), pytest.raises(ContextPolicyViolation, match="display_name"):
-        await _run(CSDMAEvaluator(service_registry=Mock()), cg.make_csdma_result(), cg.make_queue_item(), cg.make_context())
-
-
-@pytest.mark.asyncio
 async def test_idma_sees_the_verified_sender() -> None:
     from ciris_engine.logic.dma.idma import IDMAEvaluator
     from ciris_engine.schemas.dma.results import IDMAResult
@@ -95,17 +84,6 @@ async def test_idma_sees_the_verified_sender() -> None:
     assert "The 'wa-' id prefix does not indicate a Wise Authority; only the role does." in text
     # Shown the verified sender, never the self-chosen display name.
     assert "hollis-m4b" not in text
-
-
-@pytest.mark.asyncio
-async def test_dsdma_is_ablated_and_cannot_show_the_display_name() -> None:
-    """DSDMA is not called in the next design; as CSDMA, its ablated row lists no display name (fails closed)."""
-    from ciris_engine.logic.dma.dsdma_base import BaseDSDMA
-    from ciris_engine.logic.prompt_assembly import ContextPolicyViolation
-
-    dma = BaseDSDMA(domain_name="d", service_registry=Mock(), domain_specific_knowledge={"rules_summary": "r"})
-    with _fail_closed(), pytest.raises(ContextPolicyViolation, match="display_name"):
-        await _run(dma, cg.make_dsdma_result(), cg.make_dsdma_queue_item())
 
 
 @pytest.mark.asyncio
@@ -128,5 +106,5 @@ async def test_aspdma_sees_the_verified_sender() -> None:
 
 @pytest.mark.asyncio
 async def test_without_a_verified_sender_no_block_is_rendered() -> None:
-    for capture in (cg.capture_pdma, cg.capture_csdma, cg.capture_idma, cg.capture_dsdma, cg.capture_aspdma):
+    for capture in (cg.capture_pdma, cg.capture_idma, cg.capture_aspdma):
         assert HEADER not in _text(await capture())

@@ -295,17 +295,16 @@ def test_aliased_stages_are_copied_before_normalising():
     """Stages sharing one YAML anchor must each normalise their own copy (RATCHET's compiler bug).
 
     The anchored pair used to be the two ablated shards (entropy, optveto); the remaining anchors are the drafter
-    (aspdma and the verb second passes but TSASPDMA, which has its own rows since policy v3) and the two ablated
-    evaluators (csdma, dsdma, whose rows carry stub cells). Normalising one stage must not leave another reading
+    (aspdma and the verb second passes but TSASPDMA, which has its own rows since policy v3). Normalising one stage must not leave another reading
     already-normalised cells.
     """
     policy = parse_context_policy(DEFAULT_POLICY_PATH.read_bytes())
     raw = yaml.safe_load(DEFAULT_POLICY_PATH.read_bytes())
-    for first, second in ((PromptStage.ASPDMA, PromptStage.DSASPDMA), (PromptStage.CSDMA, PromptStage.DSDMA)):
+    for first, second in ((PromptStage.ASPDMA, PromptStage.DSASPDMA),):
         assert raw["stages"][first.value] is raw["stages"][second.value]  # the anchor really aliases one dict
         rows = lambda stage: {(r.key, r.form, r.predicate) for r in policy.stages[stage]}  # noqa: E731
         assert rows(first) == rows(second) and rows(first)
-    for stage in (PromptStage.VOICE, PromptStage.CSDMA, PromptStage.DSDMA):
+    for stage in (PromptStage.VOICE,):
         forms = {r.key: r.form for r in policy.stages[stage]}
         assert forms["request"] == forms["tool_output"] == forms["history"] == SegmentForm.STUB
 

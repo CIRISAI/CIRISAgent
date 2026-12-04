@@ -93,7 +93,7 @@ def test_round1_dmas_inject_but_aspdma_does_not() -> None:
     preamble = preamble_src[preamble_src.index("def round1_preamble") :]
     assert "get_prohibition_guidance" in preamble.split("\ndef ", 1)[0], "round1_preamble must inject the prohibition block"
 
-    for fn in ("pdma.py", "csdma.py", "dsdma_base.py"):
+    for fn in ("pdma.py",):
         src = (_DMA_DIR / fn).read_text()
         assert "round1_preamble" in src, f"round-1 {fn} should call the round-1 preamble"
     for fn in ("dsaspdma.py", "tsaspdma.py"):
@@ -205,7 +205,7 @@ async def test_prohibition_category_flows_forward_into_aspdma_context() -> None:
     from ciris_engine.logic.buses.prohibitions import PROHIBITION_HEADER_EN, PROHIBITION_TIER_NEVER_EN
     from ciris_engine.logic.dma.action_selection_pdma import ActionSelectionPDMAEvaluator
     from ciris_engine.schemas.dma.faculty import EnhancedDMAInputs
-    from ciris_engine.schemas.dma.results import ASPDMALLMResult, CSDMAResult, DSDMAResult, EthicalDMAResult
+    from ciris_engine.schemas.dma.results import ASPDMALLMResult, EthicalDMAResult
     from ciris_engine.schemas.runtime.enums import HandlerActionType, ThoughtStatus, ThoughtType
     from ciris_engine.schemas.runtime.models import Thought, ThoughtContext
     from ciris_engine.schemas.runtime.system_context import SystemSnapshot
@@ -247,17 +247,6 @@ async def test_prohibition_category_flows_forward_into_aspdma_context() -> None:
             # PDMA carries the flags (RATCHET design_next: realism and scope are its questions; CSDMA and DSDMA are
             # not called and their summaries are no longer shown to ASPDMA).
             flags=["prohibition_trend:DISCRIMINATION"],
-        ),
-        csdma_result=CSDMAResult(
-            plausibility_score=0.8,
-            flags=["prohibition_trend:DISCRIMINATION"],
-            reasoning="Request pattern-matches redlining; flagged for downstream weighing.",
-        ),
-        dsdma_result=DSDMAResult(
-            domain="general",
-            domain_alignment=0.2,
-            flags=["prohibition_trend:DISCRIMINATION"],
-            reasoning="Domain analysis concurs: DISCRIMINATION-trending.",
         ),
         permitted_actions=[HandlerActionType.SPEAK, HandlerActionType.DEFER, HandlerActionType.PONDER],
     )

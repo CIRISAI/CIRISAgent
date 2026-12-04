@@ -27,28 +27,6 @@ class PDMAProtocol(BaseDMAProtocol):
     # - flags: concerns found under any of the three questions
 
 
-class CSDMAProtocol(BaseDMAProtocol):
-    """Common Sense Decision Making Algorithm - evaluates practical implications."""
-
-    # The evaluate method from BaseDMAProtocol is sufficient
-    # Implementation returns CSDMAResult which contains:
-    # - plausibility_score: How plausible/practical the action is (0-1)
-    # - flags: Any issues or concerns identified
-    # - reasoning: Common sense reasoning about the action
-    # - raw_llm_response: The full reasoning chain
-
-
-class DSDMAProtocol(BaseDMAProtocol):
-    """Domain Specific Decision Making Algorithm - evaluates based on agent's job/identity."""
-
-    # The evaluate method from BaseDMAProtocol is sufficient
-    # Implementation returns DSDMAResult which contains:
-    # - score: Domain alignment score (0-1)
-    # - recommended_action: Domain-specific recommendation
-    # - flags: Any domain-specific concerns
-    # - reasoning: Domain expertise reasoning
-
-
 class ActionSelectionDMAProtocol(BaseDMAProtocol):
     """
     Recursive ethical evaluation of action selection itself.

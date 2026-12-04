@@ -203,27 +203,6 @@ class EthicalDMAResult(PromptCarrier):
     model_config = ConfigDict(extra="ignore", defer_build=True)
 
 
-class CSDMAResult(PromptCarrier):
-    """Result from Common Sense Decision Making Algorithm."""
-
-    plausibility_score: float = Field(..., ge=0.0, le=1.0, description="Plausibility rating")
-    flags: List[str] = Field(default_factory=list, description="Common sense flags raised")
-    reasoning: str = Field(..., description="Common sense reasoning")
-
-    model_config = ConfigDict(extra="forbid", defer_build=True)
-
-
-class DSDMAResult(PromptCarrier):
-    """Result from Domain Specific Decision Making Algorithm."""
-
-    domain: str = Field(..., description="Primary domain of expertise")
-    domain_alignment: float = Field(..., ge=0.0, le=1.0, description="How well aligned with domain")
-    flags: List[str] = Field(default_factory=list, description="Domain-specific flags")
-    reasoning: str = Field(..., description="Domain-specific reasoning")
-
-    model_config = ConfigDict(extra="forbid", defer_build=True)
-
-
 class ActionSelectionDMAResult(PromptCarrier):
     """Result from Action Selection DMA - the meta-decision maker."""
 
@@ -482,8 +461,6 @@ def convert_llm_result_to_action_result(
 __all__ = [
     "IDMAResult",
     "EthicalDMAResult",
-    "CSDMAResult",
-    "DSDMAResult",
     "ActionSelectionDMAResult",
     "ASPDMALLMResult",
     "UNADDRESSED_NODE_ID",

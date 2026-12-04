@@ -27,8 +27,6 @@ from tests.ciris_engine.logic.dma import compose_golden as cg
 #: neither does IDMA (RATCHET's clean split: it is shown only what is signed or recorded).
 LANGUAGE_GUIDANCE_STEPS = (
     "pdma",
-    "csdma",
-    "dsdma",
     "aspdma",
     "dsaspdma",
     "msaspdma",
@@ -127,13 +125,6 @@ async def test_aspdma_composes_the_locale_block_not_en(lang: str) -> None:
     assert get_crisis_resources_system_block("en") not in contents
 
 
-def test_dsdma_template_slot_renders_a_number_free_pointer() -> None:
-    from ciris_engine.logic.dma.dsdma_base import DSDMA_CRISIS_BLOCK_POINTER
-
-    assert CRISIS_HEADER in DSDMA_CRISIS_BLOCK_POINTER  # names the block it points to
-    assert not any(ch.isdigit() for ch in DSDMA_CRISIS_BLOCK_POINTER)
-
-
 @pytest.mark.asyncio
 async def test_aspdma_location_country_first(monkeypatch: pytest.MonkeyPatch) -> None:
     """Opted-in location reaches the SPEAK-writing DMA: a Spanish speaker in Germany."""
@@ -142,34 +133,6 @@ async def test_aspdma_location_country_first(monkeypatch: pytest.MonkeyPatch) ->
     block = next(m["content"] for m in messages if CRISIS_HEADER in str(m["content"]))
     first = next(l for l in block.splitlines() if l.startswith("• ["))
     assert first.startswith("• [Germany — your location]")
-
-
-@pytest.mark.parametrize("lang", ["en", "am"])
-@pytest.mark.asyncio
-async def test_dsdma_template_slot_does_not_double_the_block(lang: str) -> None:
-    """An identity template with the legacy ``{crisis_resources_block}`` slot (echo-speculative)
-    still gets the block exactly ONCE — as the system message, not also in the template."""
-    from unittest.mock import AsyncMock, Mock
-
-    from ciris_engine.logic.dma.dsdma_base import BaseDSDMA
-
-    template = "Domain {domain_name}.\nFor Mental Health Concerns:\n{crisis_resources_block}\n"
-    with _locale_environment(lang):
-        dma = BaseDSDMA(
-            domain_name="golden_domain",
-            service_registry=Mock(),
-            domain_specific_knowledge={"rules_summary": "r"},
-            prompt_template=template,
-        )
-        dma.fetch_original_task = AsyncMock(return_value=cg.make_task())  # type: ignore[method-assign]
-        captured: Dict[str, Any] = {}
-        dma.call_llm_structured = cg._recording_llm(captured, cg.make_dsdma_result())  # type: ignore[method-assign]
-        await dma.evaluate(cg.make_dsdma_queue_item())
-    messages = captured["messages"]
-    # The slot renders the number-free pointer (which names the header); the
-    # block's CONTENT appears once.
-    system_text = "\n".join(str(m["content"]) for m in messages if m["role"] == "system")
-    assert system_text.count("Find a Helpline") == 1
 
 
 @pytest.mark.asyncio

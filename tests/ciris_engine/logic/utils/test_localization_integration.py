@@ -276,28 +276,6 @@ class TestDMALocalization:
         assert has_amharic, "Polyglot ACCORD should contain Amharic characters"
 
 
-class TestCSDMALocalization:
-    """Tests for CSDMA language handling."""
-
-    def test_csdma_reads_the_language_of_the_thought_in_scope(self, mock_context_with_language):
-        """CSDMA holds no language of its own: its loader follows the thought's
-        scope (resolve_thought_language), and outside one the deployment default."""
-        from ciris_engine.logic.dma.csdma import CSDMAEvaluator
-        from ciris_engine.logic.utils.localization import (
-            get_preferred_language,
-            resolve_thought_language,
-            thought_language_scope,
-        )
-
-        csdma = CSDMAEvaluator(service_registry=MagicMock())
-        assert resolve_thought_language(None, mock_context_with_language) == "am"
-        with thought_language_scope(resolve_thought_language(None, mock_context_with_language)):
-            assert csdma.thought_language == "am"
-            assert csdma.prompt_loader.language == "am"
-        assert csdma.thought_language == get_preferred_language()
-        assert "_explicit_language" not in vars(csdma), "language must never be instance state"
-
-
 class TestPDMALocalization:
     """Tests for PDMA language handling."""
 
@@ -320,33 +298,6 @@ class TestIDMALocalization:
             from ciris_engine.logic.dma.idma import IDMAEvaluator
 
             assert hasattr(IDMAEvaluator, "_extract_context_data")
-
-
-class TestDSDMALocalization:
-    """Tests for DSDMA language handling."""
-
-    def test_dsdma_uses_polyglot_accord(self):
-        """Test that DSDMA uses the polyglot ACCORD via get_accord_text."""
-        from ciris_engine.logic.utils.constants import get_accord_text
-
-        # All DMAs now use the same polyglot ACCORD
-        accord = get_accord_text()
-        assert accord is not None
-        assert len(accord) > 100
-
-    def test_dsdma_has_prompt_loader(self):
-        """Test that DSDMA has prompt_loader for language sync."""
-        with patch("ciris_engine.logic.dma.dsdma_base.get_prompt_loader") as mock_loader:
-            mock_loader_instance = MagicMock()
-            mock_loader_instance.language = "en"
-            mock_loader_instance.load_prompt_template.return_value = MagicMock()
-            mock_loader.return_value = mock_loader_instance
-
-            mock_registry = MagicMock()
-            from ciris_engine.logic.dma.dsdma_base import BaseDSDMA
-
-            # BaseDSDMA has a prompt_loader attribute
-            assert hasattr(BaseDSDMA, "__init__")
 
 
 class TestASPDMALocalization:

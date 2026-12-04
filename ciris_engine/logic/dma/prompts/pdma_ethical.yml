@@ -1,7 +1,6 @@
 # Principled DMA (PDMA) prompts — v3.0 polyglot torque-framed
 # The cross-tradition vocabulary IS the reference frame the torque pulls toward.
-# Adds alignment_score scalar [0,1] for DMA-bounce composability per
-# FSD/DMA_BOUNCE.md §2.1 and FSD/PROOF_OF_BENEFIT_FEDERATION.md §2.5 (recursive II).
+# Adds alignment_score scalar [0,1] per FSD/PROOF_OF_BENEFIT_FEDERATION.md §2.5 (recursive II).
 #
 # Weaving rule (inherited from the header comment of the polyglot's Book 1,
 # "Core Ethics — POLYGLOT COMPOSITE"):

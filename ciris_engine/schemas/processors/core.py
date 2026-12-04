@@ -32,15 +32,13 @@ from ..actions.parameters import (
     TaskCompleteParams,
     ToolParams,
 )
-from ..dma.results import ActionSelectionDMAResult, CSDMAResult, DSDMAResult, EthicalDMAResult, IDMAResult
+from ..dma.results import ActionSelectionDMAResult, EthicalDMAResult, IDMAResult
 
 
 class DMAResults(BaseModel):
     """Container for DMA evaluation results."""
 
     ethical_pdma: Optional[EthicalDMAResult] = Field(None, description="Ethical evaluation")
-    csdma: Optional[CSDMAResult] = Field(None, description="Common sense evaluation")
-    dsdma: Optional[DSDMAResult] = Field(None, description="Domain-specific evaluation")
     idma: Optional[IDMAResult] = Field(None, description="Intuition/CCA epistemic diversity evaluation")
     errors: List[str] = Field(default_factory=list, description="Errors during evaluation")
 

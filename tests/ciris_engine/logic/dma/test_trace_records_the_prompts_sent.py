@@ -79,25 +79,6 @@ async def test_concurrent_thoughts_never_see_each_others_prompts():
 
 
 @pytest.mark.asyncio
-async def test_dsdma_records_the_system_prompt_with_its_identity_block():
-    from ciris_engine.logic.dma.dsdma_base import BaseDSDMA
-
-    sent: List[Any] = []
-    dma = BaseDSDMA(
-        domain_name="golden_domain",
-        service_registry=Mock(),
-        domain_specific_knowledge={"rules_summary": "r", "escalation_paths": ["wise_authority"]},
-    )
-    dma.fetch_original_task = AsyncMock(return_value=cg.make_task())  # type: ignore[method-assign]
-    dma.sink = _sink(lambda _model, _m: cg.make_dsdma_result(), sent)
-    result = await dma.evaluate(cg.make_dsdma_queue_item())
-
-    record = sent_prompts_of(result)
-    assert record is not None and "CORE IDENTITY" in (record.system or "")
-    assert record == sent_prompts_from_messages(sent[-1]), "the recorded prompt is the one that was sent"
-
-
-@pytest.mark.asyncio
 async def test_aspdma_result_carries_the_prompts_it_was_sent():
     from ciris_engine.logic.dma.action_selection_pdma import ActionSelectionPDMAEvaluator
 

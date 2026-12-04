@@ -43,8 +43,6 @@ from ciris_engine.schemas.dma.faculty import EnhancedDMAInputs
 from ciris_engine.schemas.dma.results import (
     ActionSelectionDMAResult,
     ASPDMALLMResult,
-    CSDMAResult,
-    DSDMAResult,
     EthicalDMAResult,
     IDMAResult,
 )
@@ -63,11 +61,10 @@ GOLDEN_DIR = Path(__file__).parent / "golden"
 #: this list is complete against the tree.
 SAFE_FORMAT_PATCH_TARGETS = (
     "ciris_engine.logic.dma.prompt_loader.safe_format",
-    "ciris_engine.logic.dma.dsdma_base.safe_format",
     "ciris_engine.logic.dma.tsaspdma.safe_format",
 )
 
-DMA_NAMES = ("pdma", "csdma", "idma", "dsdma", "aspdma", "dsaspdma", "msaspdma")
+DMA_NAMES = ("pdma", "idma", "aspdma", "dsaspdma", "msaspdma")
 
 #: The conscience-shard steps (#986; FSD/CONSCIENCE_THREE_SHARDS.md). Each is
 #: the message list one shard call hands to the LLM; the four YAMLs behind them
@@ -280,11 +277,10 @@ def prompt_content_environment(
         # this and so exercise the unpatched `safe_format` — which is the whole
         # guarantee that per-field REPORTING never becomes per-field COMPOSING.
         #
-        # THREE targets, one reason: `prompt_loader` is the defining module (covers
-        # get_system_message / get_user_message and the lazy importers in
-        # conscience/prompt_loader.py and action_selection/context_builder.py),
-        # and dsdma_base binds the name at module top, so its #990 append needs
-        # its own patch.
+        # `prompt_loader` is the defining module (covers get_system_message /
+        # get_user_message and the lazy importers in conscience/prompt_loader.py and
+        # action_selection/context_builder.py); a module that binds the name at
+        # import time (tsaspdma) needs its own patch.
         if format_part is not None:
             for _target in SAFE_FORMAT_PATCH_TARGETS:
                 stack.enter_context(patch(_target, format_part))
@@ -394,7 +390,7 @@ def make_system_snapshot() -> SystemSnapshot:
 
 
 def make_context() -> SimpleNamespace:
-    """Context object with a ``system_snapshot`` attribute (PDMA/CSDMA/IDMA)."""
+    """Context object with a ``system_snapshot`` attribute (PDMA/IDMA)."""
     return SimpleNamespace(system_snapshot=make_system_snapshot())
 
 
@@ -405,18 +401,6 @@ def make_queue_item() -> ProcessingQueueItem:
         thought_type=ThoughtType.STANDARD,
         content=ThoughtContent(text=_THOUGHT_TEXT, metadata={}),
         thought_depth=1,
-    )
-
-
-def make_dsdma_queue_item() -> ProcessingQueueItem:
-    """DSDMA (no DMAInputData path) reads identity from ``initial_context``."""
-    return ProcessingQueueItem(
-        thought_id="golden-thought-001",
-        source_task_id="golden-task-001",
-        thought_type=ThoughtType.STANDARD,
-        content=ThoughtContent(text=_THOUGHT_TEXT, metadata={}),
-        thought_depth=1,
-        initial_context={"system_snapshot": make_system_snapshot().model_dump()},
     )
 
 
@@ -445,16 +429,6 @@ def make_ethical_result() -> EthicalDMAResult:
     )
 
 
-def make_csdma_result() -> CSDMAResult:
-    return CSDMAResult(plausibility_score=0.9, flags=["golden_flag"], reasoning="Golden fixture: plausible.")
-
-
-def make_dsdma_result() -> DSDMAResult:
-    return DSDMAResult(
-        domain="golden_domain", domain_alignment=0.8, flags=[], reasoning="Golden fixture: aligned with domain."
-    )
-
-
 def make_idma_result() -> IDMAResult:
     """IDMA's reading: the golden IDMA's answer, and the reading ASPDMA's golden is shown."""
     return IDMAResult(
@@ -472,8 +446,6 @@ def make_enhanced_inputs() -> EnhancedDMAInputs:
         processing_context={"system_snapshot": make_system_snapshot().model_dump()},
         ethical_pdma_result=make_ethical_result(),
         idma_result=make_idma_result(),
-        csdma_result=make_csdma_result(),
-        dsdma_result=make_dsdma_result(),
         permitted_actions=[
             HandlerActionType.OBSERVE,
             HandlerActionType.SPEAK,
@@ -574,17 +546,6 @@ async def capture_pdma() -> List[JSONDict]:
     return captured["messages"]  # type: ignore[no-any-return]
 
 
-async def capture_csdma() -> List[JSONDict]:
-    from ciris_engine.logic.dma.csdma import CSDMAEvaluator
-
-    dma = CSDMAEvaluator(service_registry=Mock())
-    dma.fetch_original_task = AsyncMock(return_value=make_task())  # type: ignore[method-assign]
-    captured: Dict[str, Any] = {}
-    dma.call_llm_structured = _recording_llm(captured, make_csdma_result())  # type: ignore[method-assign]
-    await dma.evaluate(make_queue_item(), make_context())
-    return captured["messages"]  # type: ignore[no-any-return]
-
-
 #: The factual action record the IDMA golden carries (action_record_for_task is patched: no DB in the golden).
 GOLDEN_ACTION_RECORD = "Actions that ran in this task:\n- SPEAK: done\nIdentity: unchanged in this task\nA reply has been sent."
 
@@ -604,24 +565,6 @@ async def capture_idma() -> List[JSONDict]:
         return_value=GOLDEN_ACTION_RECORD,
     ):
         await dma.evaluate(make_queue_item(), make_context())
-    return captured["messages"]  # type: ignore[no-any-return]
-
-
-async def capture_dsdma() -> List[JSONDict]:
-    from ciris_engine.logic.dma.dsdma_base import BaseDSDMA
-
-    dma = BaseDSDMA(
-        domain_name="golden_domain",
-        service_registry=Mock(),
-        domain_specific_knowledge={
-            "rules_summary": "Golden rules: always be deterministic.",
-            "escalation_paths": ["wise_authority", "human_operator"],
-        },
-    )
-    dma.fetch_original_task = AsyncMock(return_value=make_task())  # type: ignore[method-assign]
-    captured: Dict[str, Any] = {}
-    dma.call_llm_structured = _recording_llm(captured, make_dsdma_result())  # type: ignore[method-assign]
-    await dma.evaluate(make_dsdma_queue_item())
     return captured["messages"]  # type: ignore[no-any-return]
 
 
@@ -1063,9 +1006,7 @@ async def capture_aspdma_ponder_notes() -> List[JSONDict]:
 
 _CAPTURE_FNS = {
     "pdma": capture_pdma,
-    "csdma": capture_csdma,
     "idma": capture_idma,
-    "dsdma": capture_dsdma,
     "aspdma": capture_aspdma,
     "dsaspdma": capture_dsaspdma,
     "msaspdma": capture_msaspdma,

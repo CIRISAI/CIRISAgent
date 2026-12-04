@@ -72,8 +72,6 @@ ALL_LOCALES = [
 # `ciris_engine/logic/dma/prompts/*.yml`.
 DMA_TEMPLATES = [
     "pdma_ethical",
-    "csdma_common_sense",
-    "dsdma_base",
     "idma",
     "action_selection_pdma",
     "tsaspdma",
@@ -99,7 +97,7 @@ DMA_FORMAT_KWARGS: Dict[str, Any] = {
     "original_thought_content": "[test fixture] thought content under evaluation",
     "context_summary": "[test fixture] high-level context summary",
     # IDMA specific
-    "prior_dma_context": "[test fixture] prior DMA results (PDMA + CSDMA + DSDMA)",
+    "prior_dma_context": "[test fixture] prior DMA results (PDMA)",
     # ASPDMA / TSASPDMA / DSASPDMA specific
     "aspdma_reasoning": "[test fixture] aspdma reasoning trace",
     "context_enrichment_section": "[test fixture] context enrichment block",
@@ -140,8 +138,6 @@ DMA_FORMAT_KWARGS: Dict[str, Any] = {
     "user_profile_context_str": "[test fixture] user profile context",
     "system_snapshot_context_str": "[test fixture] system snapshot context",
     "ethical_summary": "[test fixture] ethical PDMA summary",
-    "csdma_summary": "[test fixture] CSDMA summary",
-    "dsdma_summary_str": "[test fixture] DSDMA summary",
     "idma_summary_str": "[test fixture] IDMA summary",
     "identity_block": "[test fixture] identity block",
     "task_history_block": "[test fixture] task history block",

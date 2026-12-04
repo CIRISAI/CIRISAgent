@@ -10,7 +10,7 @@ if TYPE_CHECKING:
 from ciris_engine.logic.formatters import format_system_snapshot, format_user_profiles
 from ciris_engine.schemas.dma.faculty import ConscienceFailureContext, EnhancedDMAInputs
 from ciris_engine.schemas.dma.prompts import PromptCollection
-from ciris_engine.schemas.dma.results import CSDMAResult, DSDMAResult, EthicalDMAResult, IDMAResult
+from ciris_engine.schemas.dma.results import EthicalDMAResult, IDMAResult
 from ciris_engine.schemas.runtime.enums import HandlerActionType
 from ciris_engine.schemas.runtime.models import Task, Thought
 from ciris_engine.schemas.types import JSONDict
@@ -246,8 +246,6 @@ class ActionSelectionContextBuilder:
         # Extract core components from typed input
         original_thought = triaged_inputs.original_thought
         ethical_pdma_result = triaged_inputs.ethical_pdma_result
-        csdma_result = triaged_inputs.csdma_result
-        dsdma_result = triaged_inputs.dsdma_result
         idma_result = getattr(triaged_inputs, "idma_result", None)
         current_thought_depth = triaged_inputs.current_thought_depth
         max_rounds = triaged_inputs.max_rounds
@@ -259,11 +257,8 @@ class ActionSelectionContextBuilder:
         _available_tools_str = self._get_available_tools_str(permitted_actions)
         _installable_tools_str = self._get_installable_tools_str()
 
-        # Build DMA summaries: PDMA's weighing and IDMA's reading. CSDMA and DSDMA are not called; their
-        # slots render empty so every localized template still formats.
+        # Build DMA summaries: PDMA's weighing and IDMA's reading.
         _ethical_summary = self._build_ethical_summary(ethical_pdma_result)
-        _csdma_summary = self._build_csdma_summary(csdma_result)
-        _dsdma_summary_str = self._build_dsdma_summary(dsdma_result)
         _idma_summary_str = self._build_idma_summary(idma_result)
 
         # Build ponder context
@@ -334,8 +329,6 @@ class ActionSelectionContextBuilder:
             "user_profile_context_str": user_profile_context_str,
             "system_snapshot_context_str": system_snapshot_context_str,
             "ethical_summary": _ethical_summary,
-            "csdma_summary": _csdma_summary,
-            "dsdma_summary_str": _dsdma_summary_str,
             "idma_summary_str": _idma_summary_str,
         }
 
@@ -552,7 +545,7 @@ class ActionSelectionContextBuilder:
         """PDMA's weighing, labelled plainly: the three questions' scores, the training pull, flags, rationale.
 
         PDMA names no action (the next design): ASPDMA is shown the weighing, never a recommended action.
-        Ethics, realism and scope are the three bounce-gated scores; the training pull (weight alignment) is
+        Ethics, realism and scope are the three questions' scores; the training pull (weight alignment) is
         diagnostic, and its delta from ethics is the felt torque.
         """
         L = self._label
@@ -569,14 +562,6 @@ class ActionSelectionContextBuilder:
             f"{L('pdma_label_flags', 'Flags')}: {flags}. "
             f"{L('pdma_label_rationale', 'Rationale')}: {r.rationale}"
         )
-
-    def _build_csdma_summary(self, csdma_result: Optional[CSDMAResult]) -> str:
-        """CSDMA is not called (realism is PDMA's question): nothing to show. The slot stays for the templates."""
-        return ""
-
-    def _build_dsdma_summary(self, dsdma_result: Optional[DSDMAResult]) -> str:
-        """DSDMA is not called (scope is PDMA's question): nothing to show. The slot stays for the templates."""
-        return ""
 
     def _build_idma_summary(self, idma_result: Optional[IDMAResult]) -> str:
         """IDMA's reading, labelled plainly: what the signed rules give, what the reply must carry, the standing

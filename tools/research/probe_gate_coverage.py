@@ -152,7 +152,8 @@ EXPECTED_KEY_COUNTS: Dict[str, int] = {
     # header the paragraph was split out of.
     # 75 -> 80 (2026-12-04): TKASPDMA, the task-complete review: system_guidance_header, pipeline_position,
     # m1_statement, evaluation_steps, response_format.
-    "dma_prompt": 80,
+    # 80 -> 69 (2026-12-04): the eleven keys of csdma_common_sense and dsdma_base left with the two evaluators.
+    "dma_prompt": 69,
     # 143 -> 155 (#1366): the verified-WA governance block (4) and the
     # verified-sender block (8).
     # 155 -> 166 (#1366 items 7-9, 14): the typed-veto retry wording (9) and

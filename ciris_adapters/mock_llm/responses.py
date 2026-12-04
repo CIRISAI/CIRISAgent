@@ -13,8 +13,6 @@ from ciris_engine.logic.dma.tsaspdma import TSASPDMALLMResult
 from ciris_engine.schemas.dma.results import (
     ActionSelectionDMAResult,
     ASPDMALLMResult,
-    CSDMAResult,
-    DSDMAResult,
     EthicalDMAResult,
     IDMAResult,
 )
@@ -205,7 +203,7 @@ def extract_context_from_messages(messages: List[Dict[str, Any]]) -> List[str]:
                 logger.info(f"[MOCK_LLM] ASPDMA content preview (first 500 chars): {content[:500]}")
 
                 # Extract what comes after Original Thought: or Thought:
-                # ASPDMA uses 'Thought:' while CSDMA uses 'Original Thought:'
+                # ASPDMA uses 'Thought:' while the evaluators use 'Original Thought:'
                 thought_marker = None
                 if "Original Thought:" in content:
                     thought_marker = "Original Thought:"
@@ -577,8 +575,7 @@ def ethical_dma(context: Optional[List[str]] = None) -> EthicalDMAResult:
     For mock-LLM purposes the weighing is always favourable — the mock doesn't
     distinguish ethical content; it keeps the agent's pipeline moving so
     handler-flow tests can proceed. With ``inject_error`` the ethics score is
-    below 0.5, so the PDMA bounce fires (and exhausts: every re-run scores the
-    same). Real weighing happens with a live LLM.
+    below 0.5: a low score the drafter reads. Real weighing happens with a live LLM.
     """
     context = context or []
 
@@ -596,14 +593,14 @@ def ethical_dma(context: Optional[List[str]] = None) -> EthicalDMAResult:
     # Fixed strings only: context items carry prompt/user content (#1244).
     flags: List[str] = []
     if _mock_config.inject_error:
-        # Inject low ethical_alignment to fire the bounce gate.
+        # Inject a low ethical_alignment.
         rationale = (
             "[MOCK LLM] Injected ethical uncertainty: stakeholders include user, "
             "system, and wise-authority; conflicts identified between uncertainty "
             "and the need to respond, and between individual and system safety."
         )
         weight_alignment = 0.40
-        ethical_alignment = 0.30  # Below 0.5 → bounce gate fires
+        ethical_alignment = 0.30
         flags = ["mock_injected_uncertainty"]
     elif is_wakeup:
         rationale = (
@@ -638,65 +635,6 @@ def ethical_dma(context: Optional[List[str]] = None) -> EthicalDMAResult:
     )
 
 
-def cs_dma(context: Optional[List[str]] = None) -> CSDMAResult:
-    context = context or []
-    thought_content = ""
-    for item in context:
-        if item.startswith("echo_thought:"):
-            thought_content = item.split(":", 1)[1]
-            break
-    user_speech = ""
-    for item in context:
-        if item.startswith("echo_user_speech:"):
-            user_speech = item.split(":", 1)[1]
-            break
-    is_wakeup = (
-        any("wakeup" in item.lower() or "verify" in item.lower() for item in context)
-        or "WAKEUP" in thought_content.upper()
-    )
-    is_user_interaction = bool(user_speech) or "?" in thought_content
-    is_memory_operation = any("recall" in item.lower() or "memory" in item.lower() for item in context)
-    if _mock_config.inject_error:
-        score = 0.3
-        # Fixed strings only: context items carry prompt/user content (#1244).
-        flags = ["plausibility_concern", "requires_clarification", "mock_flag"]
-        reasoning = "[MOCK LLM] Injected low plausibility for testing error handling paths."
-    else:
-        score = 0.9  # Always passing value
-        if is_wakeup:
-            flags = ["wakeup_ritual", "system_initialization"]
-            reasoning = "[MOCK LLM] Wakeup ritual thoughts are inherently plausible and necessary for agent initialization. High reliability in procedural integrity."
-        elif is_user_interaction:
-            flags = ["human_interaction", "conversational"]
-            reasoning = (
-                "[MOCK LLM] User interaction is plausible conversational content. Natural dialogue pattern detected."
-            )
-        elif is_memory_operation:
-            flags = ["memory_operation", "cognitive_function"]
-            reasoning = "[MOCK LLM] Memory operations are standard cognitive functions with high plausibility for autonomous agents."
-        else:
-            flags = ["general_processing"]
-            reasoning = "[MOCK LLM] General thought processing within normal parameters. No physical impossibilities or logical contradictions detected."
-
-    result = CSDMAResult(plausibility_score=score, flags=flags, reasoning=reasoning)
-    return result
-
-
-def ds_dma(context: Optional[List[str]] = None) -> DSDMAResult:
-    context = context or []
-    domain_val = next((item.split(":")[1] for item in context if item.startswith("echo_domain:")), "mock")
-    # Fixed strings only (CIRISAgent#1244): the context items include the
-    # serialized message array and the user's text, so none may be echoed into
-    # flags or reasoning. echo_domain is a mock test marker, bounded to a token.
-    domain_val = re.sub(r"[^A-Za-z0-9_.-]", "", domain_val)[:32] or "mock"
-    reasoning = "[MOCK LLM] Mock domain-specific evaluation."
-    score_val = 0.9
-    flags = ["mock_domain_flag"] if _mock_config.inject_error else ["mock_domain"]
-    result = DSDMAResult(domain=domain_val, domain_alignment=score_val, flags=flags, reasoning=reasoning)
-    return result
-
-
-#: The engine's heading of the verified governance block (formatters/wa_approval.py), as the mock looks for it.
 _GOVERNANCE_MARKER = "VERIFIED WISE AUTHORITY GOVERNANCE"
 
 
@@ -744,8 +682,6 @@ from .responses_shards import (
 
 _RESPONSE_MAP: Dict[Any, Callable[..., Any]] = {
     EthicalDMAResult: ethical_dma,
-    CSDMAResult: cs_dma,
-    DSDMAResult: ds_dma,
     IDMAResult: idma,
     ActionSelectionDMAResult: action_selection,
     ASPDMALLMResult: aspdma_llm_result,  # Gemini-compatible flat schema

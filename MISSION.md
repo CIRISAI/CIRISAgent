@@ -247,7 +247,7 @@ schemas/
 ├── consent/              # ConsentStream, partnership records
 ├── context/              # ProcessingQueueItem, ThoughtSchema
 ├── data/                 # Data envelopes (typed, no opaque blobs)
-├── dma/                  # PDMA / CSDMA / DSDMA / IDMA result schemas
+├── dma/                  # PDMA / IDMA result schemas
 ├── formatters/           # Prompt-side typed shapes
 ├── handlers/             # ActionResponse — handler return contracts
 ├── runtime/              # StepPoint, ReasoningEvent, HandlerActionType enums
@@ -337,26 +337,18 @@ Each step is wrapped in `@streaming_step(StepPoint.X)` from
    — pinned by
    `tests/ciris_engine/logic/buses/test_llm_call_parent_coverage.py`.
 
-### 4.3 Four DMAs
+### 4.3 Two evaluators
 
-Decision-making algorithms in `ciris_engine/logic/dma/`. All four run
-in the `PERFORM_DMAS` step:
+Decision-making algorithms in `ciris_engine/logic/dma/`. Both run in the
+`PERFORM_DMAS` step (CSDMA and DSDMA were removed in 2.25.0; their
+questions, realism and scope, are PDMA's):
 
-- **`PDMA`** (Principled DMA, `dma/pdma.py`) — Accord-anchored ethical
-  evaluation. Stakeholder analysis + conflict detection.
-- **`CSDMA`** (Common-Sense DMA, `dma/csdma.py`) — reality / plausibility
-  checking across physical, causal, resource, AND relational realism.
-  Red-flag enumeration. The relational tail (family / dependent-care,
-  human labor, intermediary institutions) is realism — the same shape
-  as "does ice melt on a hot pan" — under the framework's Ubuntu-primary
-  anthropology; it is NOT principle evaluation (that is PDMA's job).
-  PDMA identifies named stakeholders; CSDMA asks whether the response's
-  implicit assumptions about the relational world are world-admitting.
-- **`DSDMA`** (Domain-Specific DMA, `dma/dsdma_base.py`) — domain
-  alignment per the agent template (Discord moderator, scout, etc.).
-- **`IDMA`** (Intuition DMA, `dma/idma.py`) — Coherence Collapse Analysis:
-  evaluates the *other DMAs' reasoning* for fragility (`k_eff`,
-  fragility flag). The check on the checkers.
+- **`PDMA`** (Principled DMA, `dma/pdma.py`): the weighing. Ethics,
+  realism and scope, read against the accord and the agent's identity.
+  It names no action and reads no signed rule.
+- **`IDMA`** (`dma/idma.py`): what the signed rules in force give this
+  sender for this request, what the reply must carry or leave out, and
+  what the action record holds. It weighs nothing.
 
 The action-selection second pass lives in `dma/action_selection_pdma.py`
 (general-purpose ASPDMA) with verb-specific siblings in `dma/tsaspdma.py`

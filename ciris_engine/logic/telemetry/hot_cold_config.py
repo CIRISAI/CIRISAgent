@@ -81,7 +81,7 @@ MODULE_CONFIGS: Dict[str, ModulePathConfig] = {
     ),
     "ciris_engine.dma": ModulePathConfig(
         module_name="dma",
-        hot_types={"EthicalDMAResult", "CSDMAResult", "DSDMAResult"},
+        hot_types={"EthicalDMAResult", "IDMAResult"},
         cold_types={"DMAMetrics", "DMAHistory"},
         critical_functions={"evaluate", "run_dma_with_retries"},
         telemetry_points=["dma_started", "dma_completed", "dma_failed"],

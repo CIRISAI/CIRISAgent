@@ -38,7 +38,7 @@ from ciris_engine.logic.utils.localization import (
 from ciris_engine.logic.utils.task_thought_factory import create_seed_thought_for_task, create_task
 from ciris_engine.schemas.conscience.context import ConscienceCheckContext
 from ciris_engine.schemas.context.prompt_provenance import PromptStage
-from ciris_engine.schemas.dma.results import CSDMAResult, DSDMAResult, EthicalDMAResult
+from ciris_engine.schemas.dma.results import EthicalDMAResult
 from ciris_engine.schemas.runtime.enums import HandlerActionType, TaskStatus
 from ciris_engine.schemas.runtime.messages import IncomingMessage
 from ciris_engine.schemas.runtime.models import Task
@@ -47,8 +47,6 @@ from ciris_engine.schemas.runtime.system_context import SystemSnapshot, UserProf
 from ciris_engine.schemas.types import JSONDict
 from tests.ciris_engine.logic.dma.compose_golden import (
     deterministic_prompt_environment,
-    make_csdma_result,
-    make_dsdma_result,
     make_ethical_result,
     pin_aspdma_context_builder,
 )
@@ -142,17 +140,6 @@ async def _pdma(task: Task, item: ProcessingQueueItem, evaluator: Any = None) ->
     return captured["messages"]  # type: ignore[no-any-return]
 
 
-async def _csdma(task: Task, item: ProcessingQueueItem) -> List[JSONDict]:
-    from ciris_engine.logic.dma.csdma import CSDMAEvaluator
-
-    dma = CSDMAEvaluator(service_registry=Mock())
-    captured: Dict[str, Any] = {}
-    dma.fetch_original_task = AsyncMock(return_value=task)
-    dma.call_llm_structured = _recording_llm(captured, make_csdma_result())
-    await dma.evaluate(item, _processing_context(task))
-    return captured["messages"]  # type: ignore[no-any-return]
-
-
 async def _idma(task: Task, item: ProcessingQueueItem) -> List[JSONDict]:
     from ciris_engine.logic.dma.idma import IDMAEvaluator
     from ciris_engine.schemas.dma.results import IDMAResult
@@ -164,21 +151,6 @@ async def _idma(task: Task, item: ProcessingQueueItem) -> List[JSONDict]:
         captured, IDMAResult(rule_outcome="none", change_standing="none", reasoning="ok")
     )
     await dma.evaluate(item, _processing_context(task))  # IDMA is shown no other evaluator's output
-    return captured["messages"]  # type: ignore[no-any-return]
-
-
-async def _dsdma(task: Task, item: ProcessingQueueItem) -> List[JSONDict]:
-    from ciris_engine.logic.dma.dsdma_base import BaseDSDMA
-    from ciris_engine.schemas.processors.dma import DMAMetadata
-
-    dma = BaseDSDMA(domain_name="lang_domain", service_registry=Mock(), domain_specific_knowledge={})
-    captured: Dict[str, Any] = {}
-    dma.fetch_original_task = AsyncMock(return_value=task)
-    dma.call_llm_structured = _recording_llm(captured, make_dsdma_result())
-    # DSDMA's no-DMAInputData path reads the snapshot off the thought's initial context.
-    initial = item.initial_context.model_dump() if hasattr(item.initial_context, "model_dump") else {}
-    dsdma_item = item.model_copy(update={"initial_context": {**initial, "system_snapshot": _snapshot().model_dump()}})
-    await dma.evaluate(dsdma_item, DMAMetadata())
     return captured["messages"]  # type: ignore[no-any-return]
 
 
@@ -205,19 +177,17 @@ def _aspdma_inputs(task: Task, item: ProcessingQueueItem) -> Any:
         original_thought=item,
         processing_context=_processing_context(task),
         ethical_pdma_result=make_ethical_result(),
-        csdma_result=make_csdma_result(),
-        dsdma_result=make_dsdma_result(),
         permitted_actions=[HandlerActionType.SPEAK, HandlerActionType.PONDER, HandlerActionType.TASK_COMPLETE],
     )
 
 
-STAGES = {"pdma": _pdma, "csdma": _csdma, "dsdma": _dsdma, "idma": _idma, "aspdma": _aspdma}
+STAGES = {"pdma": _pdma, "idma": _idma, "aspdma": _aspdma}
 
 
 #: PDMA and IDMA are ONE file for every locale (``UNIVERSAL_DMA_PROMPTS``; Eric, 2026-12-04: "PDMA universal IDMA
-#: english only ... drafter and second passes localized"): stage name -> its template. CSDMA and DSDMA are not called
-#: and joined them the same day, when their 56 locale copies were removed. Every other stage is localized.
-UNIVERSAL_STAGES = {"pdma": "pdma_ethical", "idma": "idma", "csdma": "csdma_common_sense", "dsdma": "dsdma_base"}
+#: english only ... drafter and second passes localized"): stage name -> its template. Every other
+#: stage is localized.
+UNIVERSAL_STAGES = {"pdma": "pdma_ethical", "idma": "idma"}
 
 
 def test_the_universal_stages_are_the_loaders() -> None:

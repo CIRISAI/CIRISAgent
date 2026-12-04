@@ -55,7 +55,18 @@ VALID: Dict[TraceLevel, Dict[str, Dict[str, Any]]] = {
             "verb_specific_data": {"rights_basis": ["safety"], "primary_need_category": "crisis_support"},
         },
         "LLM_CALL": {"handler_name": "CSDMA", "model": "google/gemma-4-31B-it", "duration_ms": 12.5, "status": "ok"},
-        "ACTION_RESULT": {"execution_success": True, "tokens_total": 42, "action_executed": "speak"},
+        "ACTION_RESULT": {
+            "requester_kind": "none",
+            "benefit_exchanged": False,
+            "policy_version": 4,
+            "signed_guidance_in_force": False,
+            "amendment_in_force": False,
+            "id_scoped": False,
+            "advisory_rule": False,
+            "execution_success": True,
+            "tokens_total": 42,
+            "action_executed": "speak",
+        },
     },
     TraceLevel.DETAILED: {
         "THOUGHT_START": {

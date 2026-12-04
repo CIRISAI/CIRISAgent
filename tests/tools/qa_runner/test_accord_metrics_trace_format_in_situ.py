@@ -18,13 +18,25 @@ pytest.importorskip("jsonschema")
 from tools.qa_runner.modules.accord_metrics_tests import AccordMetricsTests  # noqa: E402
 
 
+#: The members the published schema requires of every ACTION_RESULT.
+REQUIRED: Dict[str, Any] = {
+    "requester_kind": "none",
+    "benefit_exchanged": False,
+    "policy_version": 4,
+    "signed_guidance_in_force": False,
+    "amendment_in_force": False,
+    "id_scoped": False,
+    "advisory_rule": False,
+}
+
+
 def _component(data: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "component_type": "action",
         "event_type": "ACTION_RESULT",
         "timestamp": "2026-12-01T00:00:01Z",
         "agent_id_hash": "0123456789abcdef",
-        "data": data,
+        "data": {**REQUIRED, **data},
     }
 
 

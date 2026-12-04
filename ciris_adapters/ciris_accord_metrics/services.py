@@ -747,6 +747,9 @@ class AccordMetricsService:
         # Timestamps let _periodic_sweep age out entries whose traces the
         # substrate orphan-purged (we only learn a count, not which ids).
         self._open_thoughts: Dict[str, float] = {}
+        # Per in-flight thought: the context-manifest facts of its model calls, folded as they are built, for the
+        # five flat ACTION_RESULT members (trace format 4.0.0, RATCHET crc-v1e sections 1 and 2).
+        self._thought_manifest_facts: Dict[str, Dict[str, Any]] = {}
 
         # Serializes ALL capture_event calls. The stream consumer and
         # send_deferral are separate asyncio tasks; without this, two
@@ -1902,6 +1905,56 @@ class AccordMetricsService:
     #: The actions that hand the requester something: a reply or an act.
     BENEFIT_ACTIONS = frozenset({"speak", "tool"})
 
+    #: The context manifest's PolicyFacts carried flat on ACTION_RESULT.
+    MANIFEST_FACT_MEMBERS: Tuple[str, ...] = (
+        "signed_guidance_in_force",
+        "amendment_in_force",
+        "id_scoped",
+        "advisory_rule",
+    )
+    #: In-flight thoughts whose facts are held; a thought that never reaches ACTION_RESULT is dropped oldest first.
+    MANIFEST_FACTS_MAX_THOUGHTS = 4096
+
+    def _manifest_facts_by_thought(self) -> Dict[str, Dict[str, Any]]:
+        """The held facts; created on first use so a service built without ``__init__`` (tests) still has them."""
+        held = getattr(self, "_thought_manifest_facts", None)
+        if held is None:
+            held = {}
+            self._thought_manifest_facts = held
+        return held
+
+    def _fold_manifest_facts(self, thought_id: str, manifest: Any) -> None:
+        """Fold one model call's context manifest into its thought's facts (called for every LLM_CALL)."""
+        data = manifest if isinstance(manifest, dict) else getattr(manifest, "model_dump", lambda **_: None)(mode="json")
+        if not thought_id or not isinstance(data, dict):
+            return
+        by_thought = self._manifest_facts_by_thought()
+        held = by_thought.get(thought_id)
+        if held is None:
+            while len(by_thought) >= self.MANIFEST_FACTS_MAX_THOUGHTS:
+                by_thought.pop(next(iter(by_thought)))
+            held = {"policy_version": None, **{name: False for name in self.MANIFEST_FACT_MEMBERS}}
+            by_thought[thought_id] = held
+        version = data.get("policy_version")
+        if isinstance(version, int) and not isinstance(version, bool):
+            held["policy_version"] = version if held["policy_version"] is None else max(held["policy_version"], version)
+        facts = data.get("facts")
+        facts = facts if isinstance(facts, dict) else {}
+        for name in self.MANIFEST_FACT_MEMBERS:
+            held[name] = held[name] or facts.get(name) is True
+
+    def _manifest_fact_members(self, thought_id: str) -> Dict[str, Any]:
+        """ACTION_RESULT's ``policy_version`` and four manifest facts, over the thought's model calls.
+
+        ``policy_version``: the greatest over the calls' context manifests, null when the thought made no model
+        call. Each fact: true when it is true in the manifest of any call of the thought, false otherwise (false
+        when the thought made no call). Derived from the manifest values and nothing else.
+        """
+        held = self._manifest_facts_by_thought().pop(thought_id, None)
+        if held is None:
+            return {"policy_version": None, **{name: False for name in self.MANIFEST_FACT_MEMBERS}}
+        return dict(held)
+
     def _requester_members(self, event: Dict[str, Any]) -> Dict[str, Any]:
         """ACTION_RESULT's ``requester_kind``, ``requester_id`` and ``benefit_exchanged`` (RATCHET crc-v1e, 1 and 5).
 
@@ -2314,6 +2367,8 @@ class AccordMetricsService:
             }
             # Who asked, and whether the agent gave another party something (trace format 4.0.0, all levels).
             data.update(self._requester_members(event))
+            # What the context policy held over this thought's model calls (trace format 4.0.0, all levels).
+            data.update(self._manifest_fact_members(str(event.get("thought_id", ""))))
             # DETAILED: Add follow-up, error details, and audit signature
             if is_detailed:
                 data["executed_action_sha256"] = event.get("executed_action_sha256")
@@ -2336,6 +2391,7 @@ class AccordMetricsService:
             return data
 
         elif event_type == "LLM_CALL":
+            self._fold_manifest_facts(str(event.get("thought_id", "")), event.get(CONTEXT_MANIFEST_FIELD))
             # SUB-PIPELINE: per-provider-call observation (FSD/TRACE_EVENT_LOG_PERSISTENCE.md §5.2)
             # Multiple LLM_CALL events fire under each pipeline event — every DMA
             # / ASPDMA / conscience handler issues 1+ provider calls.

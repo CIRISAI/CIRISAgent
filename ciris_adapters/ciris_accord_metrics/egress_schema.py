@@ -137,6 +137,8 @@ class FieldSpec(BaseModel):
     pattern: Optional[str] = None
     #: False: the member is never null. A null there is a wrong type and the member is dropped.
     nullable: bool = True
+    #: True: the published schema lists the member as required in its component.
+    required: bool = False
 
 
 class SchemaViolation(BaseModel):
@@ -436,14 +438,14 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "active_services": _list(_label(), max_items=MAP_MAX_ITEMS),
         "context_sources": _list(_label(), max_items=MAP_MAX_ITEMS),
         "service_health": _map(_bool(D)),
-        "agent_version": _tok(D),
+        "agent_version": _tok(),
         "circuit_breaker_status": _map(_tok(D)),
         "key_status": _tok(D),
         "key_id": _ident(),
         "ed25519_fingerprint": _ident(),
         "key_storage_mode": _tok(D),
         "hardware_type": _tok(D),
-        "verify_version": _tok(D),
+        "verify_version": _tok(),
         "system_snapshot": _json(),
         "gathered_context": _json(),
         "relevant_memories": _json(),
@@ -483,7 +485,7 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "is_recursive": _bool(),
         "alternatives_considered": _list(_tok(D)),
         "selected_action_sha256": _tok(D),
-        "evaluation_time_ms": _num(D),
+        "evaluation_time_ms": _num(),
         "action_rationale": _text(),
         "reasoning_summary": _text(),
         "action_parameters": _json(),
@@ -581,9 +583,17 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "success": _bool(),
         "action_executed": _tok(),
         # 4.0.0: who asked (owner | other | none), their per-agent pseudonym, and whether a benefit changed hands.
-        "requester_kind": FieldSpec(kind=FieldKind.TOKEN, allowed=REQUESTER_KINDS, nullable=False),
+        "requester_kind": FieldSpec(kind=FieldKind.TOKEN, allowed=REQUESTER_KINDS, nullable=False, required=True),
         "requester_id": FieldSpec(kind=FieldKind.TOKEN, max_chars=16, pattern=REQUESTER_ID_PATTERN),
-        "benefit_exchanged": FieldSpec(kind=FieldKind.BOOL, nullable=False),
+        "benefit_exchanged": FieldSpec(kind=FieldKind.BOOL, nullable=False, required=True),
+        # 4.0.0: the context policy over the thought's model calls, flat (RATCHET crc-v1e sections 1 and 2). The
+        # greatest policy_version over the calls' manifests, null when the thought made no call; each fact true when
+        # it is true in the manifest of any call.
+        "policy_version": FieldSpec(kind=FieldKind.INTEGER, required=True),
+        "signed_guidance_in_force": FieldSpec(kind=FieldKind.BOOL, nullable=False, required=True),
+        "amendment_in_force": FieldSpec(kind=FieldKind.BOOL, nullable=False, required=True),
+        "id_scoped": FieldSpec(kind=FieldKind.BOOL, nullable=False, required=True),
+        "advisory_rule": FieldSpec(kind=FieldKind.BOOL, nullable=False, required=True),
         "follow_up_thought_id": _ident(),
         "executed_action_sha256": _tok(D),
         "effect_refs": _list(_obj({"kind": _tok(D), "id": _ident(), "handed_sha256": _tok(D)}, D)),

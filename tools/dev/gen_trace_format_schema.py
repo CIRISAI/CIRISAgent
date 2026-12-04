@@ -36,7 +36,7 @@ def build() -> dict:
     d["title"] = "CIRIS Reasoning Trace v4.0.0"
     d["description"] = (
         "Complete reasoning trace from the CIRIS H3ERE pipeline (FSD/TRACE_WIRE_FORMAT.md). 3.1.0 adds the "
-        "LLM_CALL context_manifest member (§5.10.1); 3.1.1 adds its `facts`; 3.2.0 adds the action chain (stage digests, effect references, parameter sources, the boot record) and the amendment commitment in `authz`; 3.3.0 adds the three conscience shards' verdicts (IRIS-V, IRIS-G, IRIS-F) in CONSCIENCE_RESULT; 4.0.0 (agent 3.0, two evaluators) replaces DMA_RESULTS and IDMA_RESULT with PDMA's and IDMA's flat members, drops csdma, dsdma and the k_eff family, and adds iris_v_failed, iris_g_failed and iris_f_failed, iris_f.draft_declines, and ACTION_RESULT's requester_kind (owner | other | none), requester_id (the per-agent pseudonym of the verified requester) and benefit_exchanged, all at generic. Stamped by lens-core at seal time from server 0.6 / persist "
+        "LLM_CALL context_manifest member (§5.10.1); 3.1.1 adds its `facts`; 3.2.0 adds the action chain (stage digests, effect references, parameter sources, the boot record) and the amendment commitment in `authz`; 3.3.0 adds the three conscience shards' verdicts (IRIS-V, IRIS-G, IRIS-F) in CONSCIENCE_RESULT; 4.0.0 (agent 3.0, two evaluators) replaces DMA_RESULTS and IDMA_RESULT with PDMA's and IDMA's flat members, drops csdma, dsdma and the k_eff family, and adds iris_v_failed, iris_g_failed and iris_f_failed, iris_f.draft_declines, and ACTION_RESULT's requester_kind (owner | other | none), requester_id (the per-agent pseudonym of the verified requester), benefit_exchanged, and policy_version with the four context-manifest facts taken over the thought's model calls, all at generic; agent_version, verify_version and ASPDMA evaluation_time_ms are at generic. Stamped by lens-core at seal time from server 0.6 / persist "
         "v62.0; the LlmCallData and ContextManifest definitions are generated from the egress schema "
         "(tools/dev/gen_trace_format_schema.py) and compared to it by test."
     )
@@ -130,7 +130,7 @@ def build() -> dict:
             "description": "Substrate-assigned at seal: the component's attempt number for its event type",
             "x-ciris-min-level": "generic",
         }
-        data["required"] = ["run_kind"]
+        data["required"] = ["run_kind", *sorted(k for k, spec in e.EVENT_SCHEMAS[event_type].items() if spec.required)]
         d["definitions"][name] = data
         branches.append(
             {

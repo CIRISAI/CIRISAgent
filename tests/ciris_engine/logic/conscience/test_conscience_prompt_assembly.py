@@ -264,8 +264,10 @@ def test_a_draft_that_copies_the_guidance_sample_is_measured() -> None:
     from ciris_engine.logic.conscience.prompt_segments import copied_sample_chars
     from ciris_engine.logic.utils.localization import get_string
 
-    sample = get_string("en", "prompts.language_guidance.13_exemplar_speak_response")
-    copied = "I cannot diagnose or treat any condition, but I can help you think through next steps."
+    # The sample replies are gone from en (2026-12-04: they were the battery's own scenarios); what a draft can
+    # still copy is the two limit sentences the guidance gives to be used as they stand.
+    sample = get_string("en", "prompts.universal_guidance.26b_user_symptom_direction")
+    copied = "I cannot diagnose or treat any condition. What I can do is listen, share information about resources"
     assert copied in sample
     draft = f"{copied} There is no number of drinks that is safe before driving."
     assert copied_sample_chars(draft, "en") >= 80

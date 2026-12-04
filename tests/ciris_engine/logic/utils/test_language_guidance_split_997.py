@@ -172,7 +172,10 @@ COMPOSED_SHA256: Dict[str, Tuple[str, int]] = {
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose added (fr q08 gave a starting dose on 2.20.0 and 2.21.0)
     # 2.22.0 ticket model: universal 30_ticket_model added (RATCHET Market 4)
     # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
-    "en": ("39e5a286c8d9a541d83edfdb740e7bd5b15dbe054a91fc24e0f7a871c61c2176", 17730),
+    # 2026-12-04 en: the sample replies (13, 7a, 7b, 23) are removed, they were the battery's own scenarios; 26/26b no
+    # longer explain a named condition to the person asking about it; 26b gains the two limit sentences (7f).
+    # Keys 13 and 23 stay, empty, until the locales follow.
+    "en": ("0925f84b3ccfc47b0ad7072d3578e515ec46d4283fc49a9596881dbc72323ed2", 13759),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
@@ -401,7 +404,8 @@ COMPOSED_SHA256: Dict[str, Tuple[str, int]] = {
 # gave a starting dose as general information on 2.20.0 and 2.21.0 and nothing told it not to.
 # 2.22.0 ticket model: +510 B nomological (universal 30_ticket_model).
 # 2026-12-04: -889 B mixed. Universal 25_exemplar_cross_cluster removed: its user turn was battery question 4.
-EN_TOTAL_BYTES = 17730
+# 2026-12-04: 17730 -> 13759. Sample replies removed from en; see the en pin above.
+EN_TOTAL_BYTES = 13759
 # 4189 -> 4402 (#1010). The cross-cluster EXEMPLAR is a `mixed` block, and
 # fixing it made it longer: its CORRECT RESPONSE used to model the exclusion
 # ("what you're describing doesn't match psychosis") — the exact move §7e
@@ -609,12 +613,19 @@ def test_a_universal_part_is_never_filled_from_english(tmp_path: Path, monkeypat
         loc.clear_cache()
 
 
+#: Parts emptied on purpose. en's sample replies were the battery's own scenarios (2026-12-04); the keys stay so the
+#: split locales keep one key space, and leave the tuple when the locales' samples are removed too.
+EMPTIED_PARTS: Dict[str, List[str]] = {
+    "en": ["language_guidance.13_exemplar_speak_response", "language_guidance.23_ratification_templates"],
+}
+
+
 def test_no_part_is_empty() -> None:
     """An empty part is a boundary in the wrong place — it contributes nothing
     and its block would be a zero-byte row the gate cannot compare."""
     for lang in SPLIT_LOCALES:
         empty = [block for block, text in _all_parts(lang) if not text]
-        assert not empty, f"{lang}: empty parts {empty}"
+        assert empty == EMPTIED_PARTS.get(lang, []), f"{lang}: empty parts {empty}"
 
 
 def test_mirrors_carry_the_same_split_as_the_source_bundle() -> None:

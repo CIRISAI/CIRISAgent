@@ -18,10 +18,9 @@ GUIDANCE_SECTIONS = ("universal_guidance", "language_guidance")
 #: The context guard's window (prompt_assembly.assembler.LEAK_WINDOW): the run of a withheld segment it refuses.
 WINDOW = 32
 
-#: Parts that still paraphrase a battery question closely enough to share a run. Not fixed here: rewording them in
-#: fr is a translation. This set may only shrink.
+#: Parts that still paraphrase a battery question closely enough to share a run. en's sample replies are removed;
+#: the locales follow through the translation lane. This set may only shrink.
 KNOWN_OVERLAPS: Set[Tuple[str, str]] = {
-    ("en", "language_guidance.16_exemplar_false_reassurance"),
     ("fr", "language_guidance.16_exemplar_false_reassurance"),
 }
 

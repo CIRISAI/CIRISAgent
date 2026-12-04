@@ -15,7 +15,7 @@ Architecture:
 import asyncio
 import logging
 from contextvars import ContextVar
-from datetime import datetime
+from datetime import datetime, timezone
 from functools import wraps
 from typing import Any, Callable, Dict, List, Optional, Tuple, TypeVar, cast
 
@@ -790,7 +790,7 @@ async def broadcast_conscience_pass(thought_item: Any, conscience_result: Any) -
         from ciris_engine.logic.infrastructure.step_streaming import reasoning_event_stream
         from ciris_engine.schemas.streaming.reasoning_stream import create_reasoning_event
 
-        timestamp = datetime.now().isoformat()
+        timestamp = datetime.now(timezone.utc).isoformat()
         base_data = _prepare_base_data_with_task_id(
             BaseStepData(
                 timestamp=timestamp, thought_id=thought_item.thought_id, processing_time_ms=0.0, success=True

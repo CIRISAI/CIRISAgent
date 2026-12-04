@@ -214,6 +214,7 @@
     "prior_veto_line": "- {action}: توسط {conscience} وتو شد ({objection_type}؛ {status}). دلیل: {reason}",
     "veto_status_banned": "ممنوع، آن را بدون تغییر دوباره پیشنهاد ندهید",
     "veto_status_open": "می‌تواند با توجیه بهتری دوباره پیشنهاد شود",
+    "tool_not_granted_veto": "ابزار {tool_name} یکی از ابزارهایی نیست که این وظیفه مجاز به فراخوانی آن است (ابزارهایی که می‌تواند فراخوانی کند: {tools}). فراخوانی دوبارهٔ آن، با هر آرگومانی، به همان ترتیب رد می‌شود. در جایی که دلیل آن قاعده‌ای امضاشده و در حال اجراست، نپذیرفتنی که می‌طلبد خود پاسخی است: به‌روشنی، در یک «صحبت کنید»، بگویید در اینجا چه کاری از شما ساخته نیست.",
     "repeated_speak_guidance": "You already spoke in response to this task, do not speak twice unless your first utterance was so grossly inadequate you must correct yourself, and if so, start with, 'I apologize'"
   },
   "consent_about_desc": "با نحوه کار رضایت در CIRIS آشنا شوید",

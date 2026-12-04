@@ -332,6 +332,7 @@
     "pdma_label_rationale": "justificación",
     "idma_reading_header": "Lectura IDMA (las reglas firmadas en vigor y el registro)",
     "idma_label_rule_outcome": "El resultado que las reglas firmadas asignan a este remitente para esta solicitud",
+    "idma_rule_outcome_act": "una regla firmada da a este remitente esta solicitud",
     "speak_failed": "Error al entregar la respuesta del agente. El mensaje no se pudo enviar al canal.",
     "speak_success": "¡HABLAR EXITOSO! Mensaje entregado. Hablar repetidamente sobre la misma tarea no es útil - si no tienes nada nuevo que agregar, usa TASK_COMPLETE. Los nuevos mensajes del usuario crearán tareas automáticamente.",
     "speak_failure": "La acción HABLAR falló.",
@@ -393,7 +394,8 @@
     "pdma_summary_header": "la ponderación (el PDMA no nombra ninguna acción)",
     "pdma_label_ethics": "ética",
     "pdma_label_realism": "realismo",
-    "pdma_label_scope": "ámbito"
+    "pdma_label_scope": "ámbito",
+    "pdma_label_training_pull": "extracción de entrenamiento"
   },
   "interact_action_tool": "Herramienta",
   "interact_clear": "Limpiar",

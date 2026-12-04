@@ -366,10 +366,15 @@ def _formats(text: str) -> Optional[str]:
     return None
 
 
-def _count(text: str, token: str) -> int:
-    """Occurrences of a Latin token not embedded in a longer Latin word (MEMORIZE, not MEMORIZED) or a hyphenated
-    compound (the heading TOOL-SPECIFIC ACTION SELECTION is prose a locale translates, not the verb TOOL)."""
-    return len(re.findall(rf"(?<![A-Za-z0-9_-]){re.escape(token)}(?![A-Za-z0-9_-])", text))
+def _count(text: str, token: str, *, english: bool = False) -> int:
+    """Occurrences of a Latin token not embedded in a longer Latin word (MEMORIZE, not MEMORIZED).
+
+    ``english``: in the English source, a token that opens an upper-case compound (the heading TOOL-SPECIFIC ACTION
+    SELECTION) is prose a locale translates, not the verb, and is not counted. A locale's own compounds
+    (TOOL-Aktion) are the verb and are counted.
+    """
+    tail = r"(?![A-Za-z0-9_]|-[A-Z])" if english else r"(?![A-Za-z0-9_])"
+    return len(re.findall(rf"(?<![A-Za-z0-9_]){re.escape(token)}{tail}", text))
 
 
 def prompt_problems(english: str, value: str, *, formatted: bool = True) -> List[str]:
@@ -400,8 +405,8 @@ def prompt_problems(english: str, value: str, *, formatted: bool = True) -> List
         added = sorted(set(_JSON_FIELD.findall(value)) - set(_JSON_FIELD.findall(english)))
         problems.append(f"JSON field names differ (lost {lost}, added {added})")
     for verb in ACTION_VERBS:
-        if _count(value, verb) < _count(english, verb):
-            problems.append(f"{verb} appears {_count(value, verb)}x, source {_count(english, verb)}x")
+        if _count(value, verb) < _count(english, verb, english=True):
+            problems.append(f"{verb} appears {_count(value, verb)}x, source {_count(english, verb, english=True)}x")
     for span in sorted(set(_BACKTICKED.findall(english))):
         if f"`{span}`" not in value:
             problems.append(f"lost `{span}`")

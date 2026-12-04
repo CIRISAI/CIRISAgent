@@ -198,6 +198,7 @@
     "prior_veto_line": "- {action}: durch {conscience} mit einem Veto belegt ({objection_type}; {status}). Grund: {reason}",
     "veto_status_banned": "verboten, nicht unverändert erneut vorschlagen",
     "veto_status_open": "kann mit einer besseren Begründung erneut vorgeschlagen werden",
+    "tool_not_granted_veto": "Das Werkzeug {tool_name} gehört nicht zu denen, die diese Aufgabe aufrufen darf (die Werkzeuge, die diese Aufgabe aufrufen darf: {tools}). Wird es erneut aufgerufen, mit beliebigen Argumenten, so wird dies ebenso abgelehnt. Ist eine geltende signierte Regel der Grund dafür, ist die davon geforderte Ablehnung eine Antwort: Sagen Sie unmissverständlich, in einem SPEAK, was Sie hier nicht tun können.",
     "retry_uncertainties_label": "Unsicherheiten",
     "retry_why_label": "warum",
     "retry_must_be_different": "Wenn Sie erneut SPRECHEN wählen, MUSS Ihr speak_content WESENTLICH UNTERSCHIEDLICH vom vorherigen Versuch sein – keine Umschreibung. Nutzen Sie die oben aufgelisteten IRIS-E-Alternativen als Pivot-Richtungen, falls vorhanden. KRITISCH: Antworten Sie in derselben Sprache wie zuvor – ändern Sie nicht die Sprache des Benutzers. Falls das Gewissen Propaganda-/Verteidigungsmuster erkannt hat, die Sie nicht ethisch umschreiben können, SCHIEBEN Sie zu Wise Authority AUF. PONDER SCHIEBT automatisch bei maximaler Tiefe AUF – vermeiden Sie das, es sei denn, ein SPRECHEN ist wirklich nicht sicher.",
@@ -394,7 +395,8 @@
     "pdma_label_flags": "Flags",
     "pdma_label_rationale": "Begründung",
     "idma_reading_header": "IDMA-Lesung (die geltenden signierten Regeln und die Aufzeichnung)",
-    "idma_label_rule_outcome": "Was die signierten Regeln diesem Absender für diese Anfrage gewähren"
+    "idma_label_rule_outcome": "Was die signierten Regeln diesem Absender für diese Anfrage gewähren",
+    "idma_rule_outcome_act": "eine signierte Regel gewährt diesem Absender diese Anfrage"
   },
   "interact_action_tool": "Aktions-Tool",
   "interact_clear": "Löschen",

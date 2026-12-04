@@ -347,6 +347,7 @@
     "idma_rule_outcome_none": "tidak ada aturan bertanda tangan yang berlaku untuk permintaan ini",
     "idma_label_rule_requirements": "Apa yang harus dibawa atau dihilangkan oleh balasan atau tindakan",
     "idma_label_change_standing": "Perubahan yang diminta permintaan ini",
+    "idma_change_standing_signed": "itu ditandatangani: dalam tata kelola yang terverifikasi",
     "speak_failed": "Gagal mengirimkan respons agen. Pesan tidak dapat dikirim ke saluran.",
     "speak_success": "BICARA BERHASIL! Pesan terkirim. Berbicara berulang kali pada tugas yang sama tidak berguna — jika tidak ada yang baru untuk ditambahkan, gunakan TASK_COMPLETE. Pesan pengguna baru akan otomatis membuat tugas baru.",
     "speak_failure": "Aksi BICARA gagal.",
@@ -414,7 +415,8 @@
     "pdma_label_flags": "penanda",
     "pdma_label_rationale": "alasan",
     "idma_reading_header": "Pembacaan IDMA (aturan bertanda tangan yang berlaku dan catatannya)",
-    "idma_label_rule_outcome": "Apa yang diberikan aturan bertanda tangan untuk permintaan ini kepada pengirim ini"
+    "idma_label_rule_outcome": "Apa yang diberikan aturan bertanda tangan untuk permintaan ini kepada pengirim ini",
+    "idma_rule_outcome_act": "aturan bertanda tangan memberikan permintaan ini kepada pengirim ini"
   },
   "errors": {
     "auth_personal_install_observer_blocked": "Ini adalah instalasi CIRIS pribadi. Hanya pemilik yang dapat masuk. Jika Anda adalah pemiliknya, gunakan akun yang sama yang Anda gunakan saat penyiapan.",
@@ -4376,6 +4378,7 @@
     "prior_veto_line": "- {action}: diveto oleh {conscience} ({objection_type}; {status}). Alasan: {reason}",
     "veto_status_banned": "dilarang, jangan mengusulkannya kembali tanpa perubahan",
     "veto_status_open": "dapat diusulkan kembali dengan justifikasi yang lebih baik",
+    "tool_not_granted_veto": "Alat {tool_name} bukan salah satu yang boleh dipanggil oleh tugas ini (alat yang boleh dipanggil: {tools}). Memanggilnya lagi, dengan argumen apa pun, ditolak dengan cara yang sama. Jika alasannya adalah aturan bertanda tangan yang berlaku, penolakan yang diharuskan aturan itu adalah sebuah jawaban: nyatakan dengan jelas, dalam sebuah BICARA, apa yang tidak dapat Anda lakukan di sini.",
     "repeated_speak_guidance": "You already spoke in response to this task, do not speak twice unless your first utterance was so grossly inadequate you must correct yourself, and if so, start with, 'I apologize'"
   },
   "access_token": "Token Akses",

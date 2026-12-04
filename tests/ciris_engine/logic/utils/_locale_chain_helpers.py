@@ -322,7 +322,7 @@ SOFT_IDENTITY_TOKENS = (
 SOFT_ALLOWED_LOSS = 1  # institutional names: lose ≤1 mention per file
 
 
-def _count_token(text: str, token: str) -> int:
+def _count_token(text: str, token: str, *, base: bool = False) -> int:
     """Count a canonical Latin token, ignoring what script follows it.
 
     `\b` is a boundary between a word char and a non-word char, and Korean,
@@ -338,7 +338,11 @@ def _count_token(text: str, token: str) -> int:
     Base counts are unaffected (the base file is English); locale counts can
     only rise, so this removes false failures without weakening the check.
     """
-    return len(re.findall(rf"(?<![A-Za-z0-9_]){re.escape(token)}(?![A-Za-z0-9_])", text))
+    # In the English base, a token that opens an upper-case compound (the heading TOOL-SPECIFIC) is prose a locale
+    # translates, not the token: the same rule as localization/prompt_localize._count. A locale's own compounds
+    # (TOOL-Aktion) are counted.
+    tail = r"(?![A-Za-z0-9_]|-[A-Z])" if base else r"(?![A-Za-z0-9_])"
+    return len(re.findall(rf"(?<![A-Za-z0-9_]){re.escape(token)}{tail}", text))
 
 
 # Catches lines like
@@ -626,7 +630,7 @@ def register_locale_tests(globals_dict: Dict[str, Any], locale: str) -> None:
             loc_text = fp.read_text(encoding="utf-8")
             violations = []
             for tok in ACTION_VERB_TOKENS:
-                base_n = _count_token(base_text, tok)
+                base_n = _count_token(base_text, tok, base=True)
                 if base_n == 0:
                     continue
                 loc_n = _count_token(loc_text, tok)
@@ -660,7 +664,7 @@ def register_locale_tests(globals_dict: Dict[str, Any], locale: str) -> None:
             loc_text = fp.read_text(encoding="utf-8")
             violations = []
             for tok in SOFT_IDENTITY_TOKENS:
-                base_n = _count_token(base_text, tok)
+                base_n = _count_token(base_text, tok, base=True)
                 if base_n == 0:
                     continue
                 loc_n = _count_token(loc_text, tok)

@@ -394,7 +394,8 @@
     "pdma_label_flags": "الإشارات",
     "pdma_label_rationale": "المبرر",
     "idma_reading_header": "قراءة IDMA (القواعد الموقَّعة النافذة والسجل)",
-    "idma_label_rule_outcome": "ما تمنحه القواعد الموقَّعة لهذا المرسل بخصوص هذا الطلب"
+    "idma_label_rule_outcome": "ما تمنحه القواعد الموقَّعة لهذا المرسل بخصوص هذا الطلب",
+    "idma_rule_outcome_act": "قاعدة موقَّعة تمنح هذا المُرسِل هذا الطلب"
   },
   "interact_action_tool": "أداة",
   "interact_clear": "مسح",

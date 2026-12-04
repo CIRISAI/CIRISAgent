@@ -208,6 +208,7 @@
     "prior_veto_line": "- {action}፡ በ{conscience} ተከልክሏል ({objection_type}፤ {status})። ምክንያት፡ {reason}",
     "veto_status_banned": "የተከለከለ፣ ሳይቀየር እንደገና አያቅርቡት",
     "veto_status_open": "በተሻለ ምክንያት እንደገና ሊቀርብ ይችላል",
+    "tool_not_granted_veto": "መሳሪያው {tool_name} ይህ ተግባር ሊጠራው ከሚችላቸው አንዱ አይደለም (ሊጠራቸው የሚችላቸው መሳሪያዎች፡ {tools})። በማንኛውም ግቤቶች እንደገና መጥራት በተመሳሳይ መንገድ ይከለከላል። የሥራ ላይ ያለ የተፈረመ ህግ ምክንያት በሆነበት ጊዜ፣ የሚጠይቀው እምቢታ መልስ ነው፦ እዚህ ምን ማድረግ እንደማይችሉ በተናገር ውስጥ በግልጽ ይናገሩ።",
     "repeated_speak_guidance": "You already spoke in response to this task, do not speak twice unless your first utterance was so grossly inadequate you must correct yourself, and if so, start with, 'I apologize'"
   },
   "consent_about_desc": "ይህ የተፈቀደው ምን እንደሚያስችል ይወቁ",
@@ -394,7 +395,8 @@
     "pdma_label_training_pull": "የስልጠና መሳብ",
     "pdma_label_torque": "ቶርክ",
     "pdma_label_flags": "ምልክቶች",
-    "pdma_label_rationale": "ምክንያት"
+    "pdma_label_rationale": "ምክንያት",
+    "idma_reading_header": "የማሰብ ፍተሻ ንባብ (ተፈርመው የሚሰሩ ህጎች እና መዝገቡ)"
   },
   "interact_action_tool": "መሳሪያ",
   "interact_clear": "አጽዳ",

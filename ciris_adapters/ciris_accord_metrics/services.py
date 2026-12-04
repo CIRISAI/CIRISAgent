@@ -373,14 +373,22 @@ class MockLocalOnlyEngine:
     to promote or admit ``deployment_type="mock"`` rows is CIRISPersist#1040.
     """
 
-    def __init__(self, inner: Any) -> None:
+    def __init__(self, inner: Any, full_local_only: bool = False) -> None:
         self._inner = inner
         self._logged = False
+        # A harness's full_traces instance (see AccordMetricsService._full_local_only), not the mock guard.
+        self._full_local_only = full_local_only
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._inner, name)
 
     def receive_and_persist(self, batch_bytes: bytes, pre_verified: bool = False) -> Dict[str, int]:
+        if not self._logged and self._full_local_only:
+            self._logged = True
+            logger.info(
+                "[FULL-LOCAL] harness full_traces instance: sealed traces go to the local copy only and are NOT "
+                "persisted, so no unscrubbed trace enters the store or ships"
+            )
         if not self._logged:
             self._logged = True
             logger.info(
@@ -610,7 +618,21 @@ class AccordMetricsService:
         # silent downgrade would show the user a level the agent is not using.
         #
         # Lifts itself when the substrate grows `egress_scrub` (0.5.174).
-        if self._trace_level == TraceDetailLevel.FULL_TRACES and not substrate_can_scrub():
+        # A HARNESS run keeps full_traces for its own record (Eric, 2026-12-04: "we need full traces"; local
+        # traces are unscrubbed, a scrub applies only when a trace is re-stamped to a wider scope). On this
+        # substrate the store cannot hold them (refused without a scrubber, scrubbed with one), so the instance
+        # seals, signs and writes the local copy and stores NOTHING: its LensClient gets the local-only engine.
+        # Only a harness run (mock, qa or battery) with a local copy directory: a production run, or a run with
+        # no local copy to write, is downgraded as before. A second instance at detailed is what is stored.
+        self._full_local_only = (
+            self._trace_level == TraceDetailLevel.FULL_TRACES
+            and not substrate_can_scrub()
+            and self._local_copy_dir is not None
+            and self._run_kind_marker() is not None
+        )
+        if self._full_local_only:
+            level_source = f"{level_source} (harness: local copy only, not stored)"
+        elif self._trace_level == TraceDetailLevel.FULL_TRACES and not substrate_can_scrub():
             logger.warning(
                 "⚠️  [%s] trace_level 'full_traces' requested (source=%s) but this substrate "
                 "has no egress scrubber — it rejects unscrubbed full-detail batches, so NOTHING "
@@ -1127,7 +1149,10 @@ class AccordMetricsService:
         from ciris_engine.logic.utils.mock_llm_guard import is_mock_llm_active
 
         self._lens_local_only = is_mock_llm_active()
-        lens_engine: Any = MockLocalOnlyEngine(engine) if self._lens_local_only else engine
+        lens_engine: Any = engine
+        full_local_only = getattr(self, "_full_local_only", False)
+        if self._lens_local_only or full_local_only:
+            lens_engine = MockLocalOnlyEngine(engine, full_local_only=full_local_only and not self._lens_local_only)
         # The consent this client is built with. The cohabitation seal gate reads
         # only this config-fallback consent, so a client built without it answers
         # every seal consent_blocked; _process_single_event skips building

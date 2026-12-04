@@ -150,3 +150,48 @@ def test_wrapper_delegates_everything_but_persist() -> None:
     wrapped = MockLocalOnlyEngine(_Inner())
     assert wrapped.local_key_id() == "k"
     assert wrapped.receive_and_persist(b"{}")["trace_events_inserted"] == 0
+
+
+def _full_instance(tmp_path: Path, thought_id: str, tee: "Path | None") -> AccordMetricsService:
+    config: Dict[str, Any] = {"trace_level": "full_traces", "consent_given": True, "adapter_id": thought_id}
+    if tee is not None:
+        config["local_copy_dir"] = str(tee)
+    service = AccordMetricsService(config=config)
+    service._lens = service._build_lens_client()
+    for event_type in ("THOUGHT_START", "ACTION_RESULT"):
+        event = {"event_type": event_type, "thought_id": thought_id, "round_number": 1, "execution_success": True}
+        asyncio.run(service._process_single_event(event))
+    return service
+
+
+def test_a_harness_full_traces_instance_writes_the_local_copy_and_stores_nothing(
+    engine: Any, tmp_path: Path, real_llm_mode: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Eric, 2026-12-04: a harness keeps full traces. This substrate's store refuses them without a scrubber and
+    scrubs them with one, so the instance seals, signs and tees at full_traces and nothing reaches the store."""
+    import json
+
+    monkeypatch.setenv("CIRIS_TRACE_RUN_KIND", "qa")
+    tee = tmp_path / "tee"
+    service = _full_instance(tmp_path, "th_full_qa", tee)
+    assert service._full_local_only is True and service._trace_level.value == "full_traces"
+    assert service._lens_local_only is False, "the mock guard's own flag is not borrowed"
+    batches = list((tee / "th_full_qa").glob("lens-batch-*.json"))
+    assert batches, "the full copy must be written"
+    assert {json.loads(b.read_text())["trace_level"] for b in batches} == {"full_traces"}
+    assert not _reached_store(engine, "th_full_qa"), "an unscrubbed full trace reached the store"
+
+
+def test_full_traces_is_still_downgraded_for_production_and_without_a_local_copy(
+    engine: Any, tmp_path: Path, real_llm_mode: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The local-only instance is for harness runs with somewhere to write. Anything else keeps the downgrade."""
+    monkeypatch.delenv("CIRIS_TRACE_RUN_KIND", raising=False)
+    production = _full_instance(tmp_path, "th_full_prod", tmp_path / "tee")
+    assert production._full_local_only is False and production._trace_level.value == "detailed"
+    assert _stored(engine, "th_full_prod") > 0, "a production instance is stored, at detailed"
+
+    monkeypatch.setenv("CIRIS_TRACE_RUN_KIND", "qa")
+    monkeypatch.delenv("CIRIS_ACCORD_METRICS_LOCAL_COPY_DIR", raising=False)
+    no_copy = _full_instance(tmp_path, "th_full_nocopy", None)
+    assert no_copy._full_local_only is False and no_copy._trace_level.value == "detailed"

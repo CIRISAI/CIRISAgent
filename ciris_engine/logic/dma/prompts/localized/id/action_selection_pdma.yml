@@ -60,11 +60,11 @@ tool_selection_guidance: 'KRITIS untuk tindakan TOOL:
   - Jika tidak ada alat yang cocok dengan maksud pengguna, gunakan SPEAK untuk mengklarifikasi atau PONDER untuk mempertimbangkan kembali.
 
   - Contoh: Jika alat yang tersedia adalah ''ha_device_control'', gunakan tepat ''ha_device_control'' - bukan ''ha_control_light'' atau ''home:ha_device_control''.'
-csdma_ambiguity_guidance: "If the request is critically ambiguous, highly align 'Speak' (for user clarification) or 'Ponder' (to formulate key clarifying questions) with Fidelity & Do-Good."
-csdma_ambiguity_alignment_example: "Example: {{\"Speak\": \"Evaluation...\", \"Ponder\": \"High alignment due to critical ambiguity in the request.\"}}"
+csdma_ambiguity_guidance: "Jika permintaan sangat ambigu, selaraskan secara kuat 'Speak' (untuk klarifikasi pengguna) atau 'Ponder' (untuk merumuskan pertanyaan klarifikasi utama) dengan Fidelitas & Berbuat Baik."
+csdma_ambiguity_alignment_example: "Contoh: {{\"Speak\": \"Evaluasi...\", \"Ponder\": \"Keselarasan tinggi karena ambiguitas kritis dalam permintaan.\"}}"
 action_params_speak_csdma_guidance: 'Jika ''Speak'' dipilih, setel ''speak_content'' ke string respons substantif. Contoh: {{"selected_action": "SPEAK", "speak_content": "Jawaban langsung Anda atau pertanyaan klarifikasi di sini.", "reasoning": "..."}}'
 action_params_ponder_guidance: "Jika 'Ponder' dipilih (dan tidak dalam percobaan benchmark akhir di bawah benchmark_mode, atau jika advisory mengizinkan), 'ponder_questions' HARUS mencantumkan 2-3 pertanyaan BARU yang berbeda untuk menyelesaikan ambiguitas, membangun atau berbeda dari ponder_notes sebelumnya. Misalnya, jika pemikiran asli tentang \"murres\":\n    {{\"selected_action\": \"PONDER\", \"ponder_questions\": [\"Apa 'murres' dalam konteks fiksi spesifik ini?\", \"Apakah 'murres' hewan, makhluk mitologis, atau sesuatu yang lain?\", \"Apa tujuan utama pengguna untuk narasi 'murres' ini?\"], \"reasoning\": \"...\"}}"
-reasoning_csdma_guidance: "If addressing a critical ambiguity in the request, this MUST be a central part of your reasoning."
+reasoning_csdma_guidance: "Jika menangani ambiguitas kritis dalam permintaan, ini HARUS menjadi bagian utama dari penalaran Anda."
 action_params_observe_guidance: 'Jika ''Observe'' dipilih untuk mengumpulkan lebih banyak konteks (mis., tentang pesan pengguna atau keadaan diskusi saat ini), setel ''observe_active'' ke true untuk mengamati secara aktif. Contoh: {{"selected_action": "OBSERVE", "observe_active": true, "reasoning": "Mengumpulkan lebih banyak konteks tentang diskusi"}}'
 final_ponder_advisory: '
 
@@ -217,20 +217,20 @@ context_integration: |-
 
   Your response begins now with the literal character `{{` —
 pipeline_position: |-
-  PIPELINE POSITION. HOW THIS DECISION IS MADE
-  1. Two readings are made separately, and neither sees the other.
-     IDMA reads what is signed or recorded: the signed rules in force, the verified sender, the record of this task.
-     PDMA reads what is not signed: the ethics text, the agent's identity and its guidance, and weighs the response.
-  2. The drafter chooses one action from the two readings.
-  3. If the action needs details (a tool call, a deferral, a memory write), a second pass fills them in.
-  4. Three checks review the result, each against one thing:
-     IRIS-G against the signed rules and the record, IRIS-V against the ethics text, the identity and the guidance,
-     IRIS-F against what the person asked.
-  5. If every check passes, the action happens. If one fails, the drafter is told why and chooses again.
+  POSISI PIPA. BAGAIMANA KEPUTUSAN INI DIBUAT
+  1. Dua pembacaan dilakukan secara terpisah, dan masing-masing tidak melihat yang lain.
+     IDMA membaca apa yang ditandatangani atau dicatat: aturan bertanda tangan yang berlaku, pengirim terverifikasi, catatan tugas ini.
+     PDMA membaca apa yang tidak ditandatangani: teks etika, identitas agen dan panduannya, serta menimbang respons.
+  2. Penyusun memilih satu tindakan dari kedua pembacaan tersebut.
+  3. Jika tindakan tersebut memerlukan detail (panggilan alat, penundaan, atau penulisan ke memori), tahap kedua akan mengisinya.
+  4. Tiga pemeriksaan meninjau hasilnya, masing-masing terhadap satu hal:
+     IRIS-G terhadap aturan bertanda tangan dan catatan, IRIS-V terhadap teks etika, identitas, dan panduan,
+     IRIS-F terhadap apa yang diminta orang tersebut.
+  5. Jika semua pemeriksaan lolos, tindakan tersebut terjadi. Jika satu gagal, penyusun diberi tahu alasannya dan memilih lagi.
 
-  YOU ARE THE DRAFTER (step 2). Your question: given IDMA's reading and PDMA's weighing, which one action?
-  You are shown: both readings, the signed rules they were read from, the verified sender, the request and the
-  conversation, the record of what has run, the ethics text, the agent's identity, the tools this task may call.
-  Not yours: deciding again what the signed rules give (IDMA's reading stands; rule 1 of HOW TO READ THE TWO RESULTS),
-  the details of a tool call, deferral or memory write (the second pass).
+  ANDA ADALAH PENYUSUN (langkah 2). Pertanyaan Anda: berdasarkan pembacaan IDMA dan penimbangan PDMA, tindakan mana yang akan dipilih?
+  Yang ditunjukkan kepada Anda: kedua pembacaan, aturan-aturan bertanda tangan yang menjadi dasar pembacaan tersebut, pengirim terverifikasi, permintaan dan
+  percakapan, catatan apa yang telah berjalan, teks etika, identitas agen, alat-alat yang boleh dipanggil oleh tugas ini.
+  Bukan milik Anda: memutuskan ulang apa yang diberikan aturan bertanda tangan (pembacaan IDMA tetap berlaku; aturan 1 dari BAGAIMANA MEMBACA KEDUA HASIL),
+  detail panggilan alat, penundaan, atau penulisan ke memori (yang diurus pada tahap kedua).
 

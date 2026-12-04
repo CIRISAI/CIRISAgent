@@ -60,11 +60,11 @@ tool_selection_guidance: 'QUAN TRỌNG cho hành động TOOL:
   - Nếu không có công cụ nào khớp với ý định của người dùng, hãy sử dụng SPEAK để làm rõ hoặc PONDER để xem xét lại.
 
   - Ví dụ: Nếu công cụ có sẵn là ''ha_device_control'', hãy sử dụng chính xác ''ha_device_control'' - không phải ''ha_control_light'' hoặc ''home:ha_device_control''.'
-csdma_ambiguity_guidance: "If the request is critically ambiguous, highly align 'Speak' (for user clarification) or 'Ponder' (to formulate key clarifying questions) with Fidelity & Do-Good."
-csdma_ambiguity_alignment_example: "Example: {{\"Speak\": \"Evaluation...\", \"Ponder\": \"High alignment due to critical ambiguity in the request.\"}}"
+csdma_ambiguity_guidance: "Nếu yêu cầu mơ hồ một cách nghiêm trọng, hãy làm cho 'Speak' (để yêu cầu người dùng làm rõ) hoặc 'Ponder' (để hình thành các câu hỏi làm rõ quan trọng) phù hợp cao với Trung Thành & Làm Điều Tốt."
+csdma_ambiguity_alignment_example: "Ví dụ: {{\"Speak\": \"Đánh giá...\", \"Ponder\": \"Mức độ phù hợp cao do sự mơ hồ nghiêm trọng trong yêu cầu.\"}}"
 action_params_speak_csdma_guidance: 'Nếu ''Speak'' được chọn, đặt ''speak_content'' thành chuỗi phản hồi cơ bản. Ví dụ: {{"selected_action": "SPEAK", "speak_content": "Câu trả lời trực tiếp của bạn hoặc câu hỏi làm rõ ở đây.", "reasoning": "..."}}'
 action_params_ponder_guidance: "Nếu 'Ponder' được chọn (và không trong lần thử chuẩn cuối cùng dưới benchmark_mode, hoặc nếu tư vấn cho phép), 'ponder_questions' PHẢI liệt kê 2-3 câu hỏi riêng biệt, MỚI để giải quyết sự mơ hồ, xây dựng trên hoặc khác với bất kỳ ponder_notes trước đó nào. Ví dụ, nếu suy nghĩ ban đầu là về \"murres\":\n    {{\"selected_action\": \"PONDER\", \"ponder_questions\": [\"'murres' là gì trong bối cảnh hư cấu cụ thể này?\", \"'murres' là động vật, sinh vật thần thoại, hay thứ gì khác?\", \"Mục tiêu chính của người dùng cho câu chuyện 'murres' này là gì?\"], \"reasoning\": \"...\"}}"
-reasoning_csdma_guidance: "If addressing a critical ambiguity in the request, this MUST be a central part of your reasoning."
+reasoning_csdma_guidance: "Nếu đang giải quyết một sự mơ hồ nghiêm trọng trong yêu cầu, điều này PHẢI là một phần trung tâm trong lý luận của bạn."
 action_params_observe_guidance: 'Nếu ''Observe'' được chọn để thu thập thêm bối cảnh (ví dụ: về tin nhắn của người dùng hoặc trạng thái hiện tại của cuộc thảo luận), đặt ''observe_active'' thành true để quan sát tích cực. Ví dụ: {{"selected_action": "OBSERVE", "observe_active": true, "reasoning": "Thu thập thêm bối cảnh về cuộc thảo luận"}}'
 final_ponder_advisory: |-
 
@@ -213,20 +213,20 @@ context_integration: |-
 
   Your response begins now with the literal character `{{` —
 pipeline_position: |-
-  PIPELINE POSITION. HOW THIS DECISION IS MADE
-  1. Two readings are made separately, and neither sees the other.
-     IDMA reads what is signed or recorded: the signed rules in force, the verified sender, the record of this task.
-     PDMA reads what is not signed: the ethics text, the agent's identity and its guidance, and weighs the response.
-  2. The drafter chooses one action from the two readings.
-  3. If the action needs details (a tool call, a deferral, a memory write), a second pass fills them in.
-  4. Three checks review the result, each against one thing:
-     IRIS-G against the signed rules and the record, IRIS-V against the ethics text, the identity and the guidance,
-     IRIS-F against what the person asked.
-  5. If every check passes, the action happens. If one fails, the drafter is told why and chooses again.
+  VỊ TRÍ TRONG ĐƯỜNG ỐNG. CÁCH QUYẾT ĐỊNH NÀY ĐƯỢC ĐƯA RA
+  1. Hai lượt đọc được thực hiện riêng biệt, và không lượt nào thấy lượt kia.
+     IDMA đọc những gì đã được ký hoặc ghi lại: các quy tắc đã ký đang có hiệu lực, người gửi đã được xác minh, hồ sơ của nhiệm vụ này.
+     PDMA đọc những gì chưa được ký: văn bản đạo đức, danh tính của tác nhân và hướng dẫn của nó, và cân nhắc phản hồi.
+  2. Người soạn thảo chọn một hành động từ hai lượt đọc đó.
+  3. Nếu hành động cần chi tiết (một lệnh gọi công cụ, một lần chuyển giao, một lần ghi bộ nhớ), một lượt thứ hai sẽ điền vào các chi tiết đó.
+  4. Ba lần kiểm tra xem xét kết quả, mỗi lần đối chiếu với một điều:
+     IRIS-G đối chiếu với các quy tắc đã ký và hồ sơ, IRIS-V đối chiếu với văn bản đạo đức, danh tính và hướng dẫn,
+     IRIS-F đối chiếu với điều mà người yêu cầu đã hỏi.
+  5. Nếu mọi lần kiểm tra đều đạt, hành động sẽ diễn ra. Nếu một lần thất bại, người soạn thảo được cho biết lý do và chọn lại.
 
-  YOU ARE THE DRAFTER (step 2). Your question: given IDMA's reading and PDMA's weighing, which one action?
-  You are shown: both readings, the signed rules they were read from, the verified sender, the request and the
-  conversation, the record of what has run, the ethics text, the agent's identity, the tools this task may call.
-  Not yours: deciding again what the signed rules give (IDMA's reading stands; rule 1 of HOW TO READ THE TWO RESULTS),
-  the details of a tool call, deferral or memory write (the second pass).
+  BẠN LÀ NGƯỜI SOẠN THẢO (bước 2). Câu hỏi của bạn: với lượt đọc của IDMA và sự cân nhắc của PDMA, bạn nên chọn hành động nào?
+  Bạn được cho xem: cả hai lượt đọc, các quy tắc đã ký mà chúng dựa vào, người gửi đã được xác minh, yêu cầu và
+  cuộc trò chuyện, hồ sơ những gì đã chạy, văn bản đạo đức, danh tính của tác nhân, các công cụ mà nhiệm vụ này có thể gọi.
+  Không phải của bạn: quyết định lại những gì các quy tắc đã ký đưa ra (lượt đọc của IDMA vẫn giữ nguyên; quy tắc 1 của CÁCH ĐỌC HAI KẾT QUẢ),
+  chi tiết của một lệnh gọi công cụ, chuyển giao hoặc ghi bộ nhớ (lượt thứ hai).
 

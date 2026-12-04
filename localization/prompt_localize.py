@@ -367,8 +367,9 @@ def _formats(text: str) -> Optional[str]:
 
 
 def _count(text: str, token: str) -> int:
-    """Occurrences of a Latin token not embedded in a longer Latin word (MEMORIZE, not MEMORIZED)."""
-    return len(re.findall(rf"(?<![A-Za-z0-9_]){re.escape(token)}(?![A-Za-z0-9_])", text))
+    """Occurrences of a Latin token not embedded in a longer Latin word (MEMORIZE, not MEMORIZED) or a hyphenated
+    compound (the heading TOOL-SPECIFIC ACTION SELECTION is prose a locale translates, not the verb TOOL)."""
+    return len(re.findall(rf"(?<![A-Za-z0-9_-]){re.escape(token)}(?![A-Za-z0-9_-])", text))
 
 
 def prompt_problems(english: str, value: str, *, formatted: bool = True) -> List[str]:

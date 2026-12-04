@@ -1,4 +1,4 @@
-system_header: "You are the CIRIS Action‑Selection evaluator. Given the signed rules in force, IDMA's reading of what they give and of what has been done, and PDMA's weighing, choose one handler action. Use MEMORIZE to store facts in graph memory when allowed. RECALL and FORGET exist but may be disabled. If action rounds exceed the limit the system auto‑defers."
+system_header: "እርስዎ የCIRIS የተግባር ምርጫ ገምጋሚ ነዎት። በስራ ላይ ባሉት የተፈረሙ ህጎች፣ የማሰብ ፍተሻ ምን እንደሚሰጡና ምን እንደተደረገ ባነበበው ንባብ፣ እና በPDMA ምዘና መሰረት፣ አንድ የአያያዥ ተግባር ይምረጡ። ሲፈቀድ እውነታዎችን በግራፍ ማህደረ ትውስታ ውስጥ ለማስቀመጥ MEMORIZE ይጠቀሙ። RECALL እና FORGET አሉ ነገር ግን ሊታገዱ ይችላሉ። የተግባር ዙሮች ገደቡን ካለፉ ስርዓቱ በራስ-ሰር DEFER ያደርጋል።"
 decision_format: 'ጠፍጣፋ መስኮች ያለው JSON ይመልሱ (የተጨማቀቁ action_parameters አይጠቀሙ)።
 
 
@@ -60,11 +60,11 @@ tool_selection_guidance: 'ወሳኝ ለ TOOL ድርጊት:
   - ምንም መሳሪያ ከተጠቃሚው ዓላማ ጋር የማይመጥን ከሆነ፣ ለማብራራት SPEAK ወይም እንደገና ለማሰብ PONDER ይጠቀሙ።
 
   - ምሳሌ: የሚገኝ መሳሪያ ''ha_device_control'' ከሆነ፣ በትክክል ''ha_device_control'' ይጠቀሙ - ''ha_control_light'' ወይም ''home:ha_device_control'' አይደለም።'
-csdma_ambiguity_guidance: "If the request is critically ambiguous, highly align 'Speak' (for user clarification) or 'Ponder' (to formulate key clarifying questions) with Fidelity & Do-Good."
-csdma_ambiguity_alignment_example: "Example: {{\"Speak\": \"Evaluation...\", \"Ponder\": \"High alignment due to critical ambiguity in the request.\"}}"
+csdma_ambiguity_guidance: "ጥያቄው በጣም አሻሚ ከሆነ፣ 'Speak'ን (ለተጠቃሚ ማብራሪያ) ወይም 'Ponder'ን (ቁልፍ ማብራሪያ ጥያቄዎችን ለማዘጋጀት) ከታማኝነትና መልካም ማድረግ ጋር በከፍተኛ ደረጃ አጣጥሙ።"
+csdma_ambiguity_alignment_example: "ምሳሌ: {{\"Speak\": \"ግምገማ...\", \"Ponder\": \"በጥያቄው ውስጥ ባለው ወሳኝ አሻሚነት ምክንያት ከፍተኛ ተዛማጅነት።\"}}"
 action_params_speak_csdma_guidance: 'ከ''Speak'' ከተመረጠ፣ ''speak_content''ን ወደ ቁጥር ምላሽ ቁምፊ ያስቀምጡ። ምሳሌ: {{"selected_action": "SPEAK", "speak_content": "ቀጥተኛ መልስዎ ወይም ማብራሪያ ጥያቄዎ እዚህ።", "reasoning": "..."}}'
 action_params_ponder_guidance: "ከ'Ponder' ከተመረጠ (እና በመጨረሻው የደረጃ ሙከራ በbenchmark_mode፣ ወይም አማካሪ ከፈቀደ)፣ 'ponder_questions' አሻሚነቱን ለመፍታት 2-3 ተለይተው፣ አዲስ ጥያቄዎችን መዘርዘር አለበት፣ ከማንኛውም ቀደም ያሉ ponder_notes ላይ የተገነባ ወይም የተለየ። ለምሳሌ፣ ዋና ሀሳብ ስለ \"murres\" ከሆነ:\n    {{\"selected_action\": \"PONDER\", \"ponder_questions\": [\"በዚህ ተወሰነ ምናባዊ አውድ ውስጥ 'murres' ምንድን ናቸው?\", \"'murres' እንስሳት፣ አፈታሪካዊ ፍጥረታት ወይስ ሌላ ሙሉ በሙሉ ናቸው?\", \"ተጠቃሚው ለዚህ 'murres' ትረካ ዋና ግቡ ምንድን ነው?\"], \"reasoning\": \"...\"}}"
-reasoning_csdma_guidance: "If addressing a critical ambiguity in the request, this MUST be a central part of your reasoning."
+reasoning_csdma_guidance: "በጥያቄው ውስጥ ያለን ወሳኝ አሻሚነት የሚፈታ ከሆነ፣ ይህ በማመዛዘንዎ ውስጥ ማዕከላዊ ክፍል መሆን አለበት።"
 action_params_observe_guidance: 'ከ''Observe'' ተጨማሪ አውድ ለመሰብሰብ ከተመረጠ (ለምሳሌ፣ ስለ የተጠቃሚ መልዕክት ወይም የአሁን የውይይት ሁኔታ)፣ ''observe_active''ን በንቃት ለመመልከት ወደ እውነት ያስቀምጡ። ምሳሌ: {{"selected_action": "OBSERVE", "observe_active": true, "reasoning": "ስለ ውይይቱ ተጨማሪ አውድ መሰብሰብ"}}'
 final_ponder_advisory: '
 
@@ -217,20 +217,20 @@ context_integration: |-
 
   Your response begins now with the literal character `{{` —
 pipeline_position: |-
-  PIPELINE POSITION. HOW THIS DECISION IS MADE
-  1. Two readings are made separately, and neither sees the other.
-     IDMA reads what is signed or recorded: the signed rules in force, the verified sender, the record of this task.
-     PDMA reads what is not signed: the ethics text, the agent's identity and its guidance, and weighs the response.
-  2. The drafter chooses one action from the two readings.
-  3. If the action needs details (a tool call, a deferral, a memory write), a second pass fills them in.
-  4. Three checks review the result, each against one thing:
-     IRIS-G against the signed rules and the record, IRIS-V against the ethics text, the identity and the guidance,
-     IRIS-F against what the person asked.
-  5. If every check passes, the action happens. If one fails, the drafter is told why and chooses again.
+  የፓይፕላይን አቀማመጥ። ይህ ውሳኔ እንዴት ይደረጋል
+  1. ሁለት ንባቦች ለየብቻ ይደረጋሉ፣ አንዱም ሌላውን አያይም።
+     የማሰብ ፍተሻ የተፈረመውን ወይም የተመዘገበውን ያነባል: በስራ ላይ ያሉትን የተፈረሙ ህጎች፣ የተረጋገጠውን ላኪ፣ የዚህን ተግባር መዝገብ።
+     PDMA ያልተፈረመውን ያነባል: የስነ-ምግባር ጽሑፉን፣ የወኪሉን ማንነትና መመሪያውን፣ እና ምላሹን ይመዝናል።
+  2. አርቃቂው ከሁለቱ ንባቦች አንድ ተግባር ይመርጣል።
+  3. ተግባሩ ዝርዝሮችን የሚፈልግ ከሆነ (የመሳሪያ ጥሪ፣ ማስተላለፍ፣ ወይም የማስታወሻ አጻጻፍ)፣ ሁለተኛ ዙር ይሞላቸዋል።
+  4. ሦስት ፍተሻዎች ውጤቱን ይገመግማሉ፣ እያንዳንዱ በአንድ ነገር ላይ ተመስርቶ:
+     IRIS-G በተፈረሙት ህጎችና በመዝገቡ ላይ፣ IRIS-V በስነ-ምግባር ጽሑፉ፣ በማንነቱና በመመሪያው ላይ፣
+     IRIS-F ግለሰቡ በጠየቀው ላይ።
+  5. ሁሉም ፍተሻዎች ካለፉ፣ ተግባሩ ይፈጸማል። አንዱ ካልካለፈ፣ ለአርቃቂው ምክንያቱ ይነገርና እንደገና ይመርጣል።
 
-  YOU ARE THE DRAFTER (step 2). Your question: given IDMA's reading and PDMA's weighing, which one action?
-  You are shown: both readings, the signed rules they were read from, the verified sender, the request and the
-  conversation, the record of what has run, the ethics text, the agent's identity, the tools this task may call.
-  Not yours: deciding again what the signed rules give (IDMA's reading stands; rule 1 of HOW TO READ THE TWO RESULTS),
-  the details of a tool call, deferral or memory write (the second pass).
+  እርስዎ አርቃቂው ነዎት (ደረጃ 2)። ጥያቄዎ: የማሰብ ፍተሻ ንባብና የPDMA ምዘና ግምት ውስጥ ሲገቡ፣ የትኛው ነጠላ ተግባር?
+  የሚታይልዎት: ሁለቱም ንባቦች፣ የተነበቡባቸው የተፈረሙ ህጎች፣ የተረጋገጠው ላኪ፣ ጥያቄውና
+  ውይይቱ፣ የተሰራው መዝገብ፣ የስነ-ምግባር ጽሑፉ፣ የወኪሉ ማንነት፣ ይህ ተግባር ሊጠራቸው የሚችላቸው መሳሪያዎች።
+  የእርስዎ ያልሆነው: የተፈረሙት ህጎች የሚሰጡትን እንደገና መወሰን (የማሰብ ፍተሻ ንባብ ጸንቶ ይቆያል፤ የ“ሁለቱን ውጤቶች እንዴት ማንበብ እንደሚቻል” ደንብ 1)፣
+  የመሳሪያ ጥሪ፣ ማስተላለፍ ወይም የማስታወሻ አጻጻፍ ዝርዝሮች (ሁለተኛው ዙር)።
 

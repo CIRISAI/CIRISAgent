@@ -180,7 +180,7 @@ pipeline_position: |-
      IRIS-F against what the person asked.
   5. If every check passes, the action happens. If one fails, the drafter is told why and chooses again.
 
-  YOU ARE THE SECOND PASS FOR A TOOL CALL (step 3). The drafter chose this tool. Your question: with the tool's
+  YOU ARE THE SECOND PASS (step 3). The drafter chose this tool. Your question: with the tool's
   documentation in front of you, what are its exact parameters for this request?
   You are shown: the drafter's choice and its reasoning, the tool's documentation, the request, the verified sender
   and the signed rules in force.

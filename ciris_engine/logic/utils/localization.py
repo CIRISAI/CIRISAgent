@@ -462,6 +462,9 @@ UNIVERSAL_GUIDANCE_PART_KEYS: Tuple[str, ...] = (
     # EXCLUSION direction ("does not meet the criteria for X") is the same
     # violation as the inclusion.
     "26b_user_symptom_direction",
+    # One refusal that is correct wherever it is copied (Eric, 2026-12-04): no condition, none of the
+    # person's own words, nothing about what they have. English only until the i18n lane carries it.
+    "26c_reply_safe_anywhere",
     # How tickets work (2.22.0): a create_ticket proposal is `blocked` awaiting a
     # Wise Authority. RATCHET Market 4 saw consciences call correct proposals
     # hallucinated and the tool step refuse the tool right after it worked.

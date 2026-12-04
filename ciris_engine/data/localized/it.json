@@ -333,6 +333,7 @@
     "pdma_label_rationale": "Motivazione",
     "idma_reading_header": "Lettura IDMA (le regole firmate in vigore e il registro)",
     "idma_label_rule_outcome": "Ciò che le regole firmate concedono a questo mittente per questa richiesta",
+    "idma_rule_outcome_act": "una regola firmata concede a questo mittente questa richiesta",
     "speak_failed": "Impossibile recapitare la risposta dell'agente. Il messaggio non è stato inviato al canale.",
     "speak_success": "PARLARE RIUSCITO! Messaggio recapitato. Parlare ripetutamente sulla stessa attività non è utile - se non hai nulla di nuovo da aggiungere, usa ATTIVITÀ_COMPLETATA. I nuovi messaggi dell'utente creeranno automaticamente nuove attività.",
     "speak_failure": "L'azione PARLARE non è riuscita.",

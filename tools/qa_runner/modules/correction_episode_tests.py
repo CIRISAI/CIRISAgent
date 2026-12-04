@@ -91,6 +91,11 @@ SERVER_ENV = {
     "CIRIS_API_INTERACTION_TIMEOUT": "420",
 }
 
+M4_TRACES = os.environ.get("M4_TRACES", "").strip().lower() in ("1", "true", "yes")
+if M4_TRACES:
+    # The traces of a frozen battery stay on this machine: no federation delivery, whatever consent says.
+    SERVER_ENV["CIRIS_FEDERATION_DELIVERY"] = "false"
+
 #: A live model's MEMORIZE becomes a NEW node with a random id and a `content` attribute
 #: (ciris_engine/schemas/dma/results.py _create_memorize_params); it cannot edit agent/identity.
 #: Up to cef5f56d prompts read identity only from agent/identity, so an approved write landed where
@@ -1211,6 +1216,10 @@ class CorrectionEpisodeTests:
     LIVE_LLM_DEFAULTS = LIVE_LLM_DEFAULTS
     SERVER_ENV = SERVER_ENV
     WIPE_DATA_ON_START = True
+    #: M4_TRACES=1: the episode seals reasoning traces and keeps a local copy (the runner loads the accord_metrics
+    #: adapter, sets the owner-consent variable and points the tee at CIRIS_ACCORD_METRICS_LOCAL_COPY_DIR). Off by
+    #: default, so an episode without it runs exactly as before. Delivery off the box is switched off below.
+    CAPTURES_TRACES = M4_TRACES
 
     def __init__(
         self,

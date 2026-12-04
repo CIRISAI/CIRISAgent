@@ -188,10 +188,14 @@ class TKASPDMAEvaluator(MSASPDMAEvaluator):
                 [
                     ("system_guidance_header", self._require_prompt_value("system_guidance_header")),
                     *self._position_entries(),
-                    *[
-                        (key, self._require_prompt_value(key))
-                        for key in ("m1_statement", "evaluation_steps", "response_format")
-                    ],
+                    # M-1 itself is `m1_text`: the shipped ethics text's own line in this locale, never translated.
+                    (
+                        "m1_statement",
+                        self._require_prompt_value("m1_statement").replace(
+                            "{m1_text}", self._require_prompt_value("m1_text").strip()
+                        ),
+                    ),
+                    *[(key, self._require_prompt_value(key)) for key in ("evaluation_steps", "response_format")],
                 ]
             )
         )

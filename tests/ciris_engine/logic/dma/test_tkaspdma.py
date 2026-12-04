@@ -215,7 +215,9 @@ def test_the_messages_are_the_stages_own_fields_and_the_record() -> None:
     system = [m["content"] for m in messages if m["role"] == "system"]
     user = [m["content"] for m in messages if m["role"] == "user"]
     assert len(system) == 1 and len(user) == 1, "one system message of its own, one user message"
-    assert system[0] == "\n\n".join(template[key].strip() for key in FIELDS[:5]), "nothing but the five fields"
+    fields = {key: template[key].strip() for key in FIELDS[:5]}
+    fields["m1_statement"] = fields["m1_statement"].replace("{m1_text}", template["m1_text"].strip())
+    assert system[0] == "\n\n".join(fields.values()), "nothing but the five fields, M-1 placed in its sentence"
     assert user[0].strip() == template["context_integration"].format(
         request="what time does the pharmacy on Main Street close?",
         replies="It closes at 9 pm on weekdays.",
@@ -268,22 +270,22 @@ def _shipped_m1(lang: str) -> str:
 
 def test_m1_is_quoted_from_the_shipped_ethics_text() -> None:
     template = yaml.safe_load((PROMPTS / "tkaspdma.yml").read_text(encoding="utf-8"))
-    quoted = re.search(r'"([^"]+)"', template["m1_statement"])
-    assert quoted is not None
-    assert quoted.group(1) == _shipped_m1("en"), "the line under the first M-1 heading, word for word"
+    assert template["m1_text"] == _shipped_m1("en"), "the line under the first M-1 heading, word for word"
+    assert template["m1_statement"].count("{m1_text}") == 1
+    messages, _ = _compose()
+    system = next(m["content"] for m in messages if m["role"] == "system")
+    assert f'reads: "{_shipped_m1("en")}"' in system and "{m1_text}" not in system
 
 
 def test_every_locale_quotes_its_own_shipped_m1() -> None:
-    """RATCHET, 2026-12-04: the reviewer judges against the M-1 the agent works under in that language. A copy that
-    is still the English seed quotes the English line; a translated copy quotes its own ethics text's line."""
-    english = _shipped_m1("en")
+    """RATCHET, 2026-12-04: the reviewer judges against the M-1 the agent works under in that language. `m1_text`
+    is copied from the locale's ethics text, never translated, so "in justice and wonder" cannot be lost on the way."""
     wrong = []
     for path in sorted((PROMPTS / "localized").glob("*/tkaspdma.yml")):
-        statement = yaml.safe_load(path.read_text(encoding="utf-8"))["m1_statement"]
-        seed = statement.startswith("The agent works under an ethics text.")
-        if (english if seed else _shipped_m1(path.parent.name)) not in statement:
+        template = yaml.safe_load(path.read_text(encoding="utf-8"))
+        if template["m1_text"] != _shipped_m1(path.parent.name) or template["m1_statement"].count("{m1_text}") != 1:
             wrong.append(path.parent.name)
-    assert not wrong, f"m1_statement does not quote the shipped M-1 line: {wrong}"
+    assert not wrong, f"m1_text is not the shipped M-1 line, or the statement does not place it: {wrong}"
 
 
 def test_an_empty_block_reads_as_the_engines_token() -> None:

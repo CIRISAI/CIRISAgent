@@ -109,7 +109,10 @@ class PromptCollection(BaseModel):
     scope_convention: Optional[str] = Field(None, description="Graph scope table (MSASPDMA)")
     memory_prohibitions: Optional[str] = Field(None, description="What must not be written (MSASPDMA)")
     tool_correction_section: Optional[str] = Field(None, description="Tool correction-mode guidance (TSASPDMA)")
-    m1_statement: Optional[str] = Field(None, description="Meta-Goal M-1 as the task-complete reviewer reads it (TKASPDMA)")
+    m1_statement: Optional[str] = Field(None, description="The sentence that introduces Meta-Goal M-1 (TKASPDMA)")
+    m1_text: Optional[str] = Field(
+        None, description="Meta-Goal M-1, the shipped ethics text's own line in this locale; not translated (TKASPDMA)"
+    )
 
     # Context integration
     context_integration: Optional[str] = Field(None, description="Context integration template")

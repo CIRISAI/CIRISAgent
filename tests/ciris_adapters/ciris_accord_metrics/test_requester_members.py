@@ -108,3 +108,21 @@ def test_no_key_means_no_pseudonym_and_never_the_id(tmp_path: Path, monkeypatch:
 def test_benefit_exchanged_is_never_null(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     for event in ({}, {"action_executed": None}, EXCHANGE):
         assert isinstance(_generic(_service(tmp_path, monkeypatch), event)["benefit_exchanged"], bool)
+
+
+def test_the_schema_is_closed_on_the_three_members() -> None:
+    """Persist's reading of the file (2026-12-04): the kind is one of three, the id is 16 lowercase hex or null,
+    the benefit is never null. The egress filter drops anything else rather than ship it."""
+    good = {"requester_kind": "other", "requester_id": "0123456789abcdef", "benefit_exchanged": True}
+    assert dict(enforce_egress_schema("ACTION_RESULT", TraceLevel.GENERIC, good).data) == good
+    for bad in (
+        {"requester_kind": "stranger"},
+        {"requester_kind": None},
+        {"requester_id": "wa-2026-11-01-ABCDEF"},
+        {"requester_id": "0123456789ABCDEF"},
+        {"requester_id": "0123"},
+        {"benefit_exchanged": None},
+    ):
+        result = enforce_egress_schema("ACTION_RESULT", TraceLevel.GENERIC, bad)
+        assert result.violations and not set(bad) & set(result.data), bad
+    assert enforce_egress_schema("ACTION_RESULT", TraceLevel.GENERIC, {"requester_id": None}).data == {"requester_id": None}

@@ -347,20 +347,27 @@ def undischarged_objections(passed: ReviewEntry, entries: Sequence[ReviewEntry])
     against a DIFFERENT fingerprint is carried as evidence (``considered``)
     and does not block. Against the SAME fingerprint:
 
-    - an EVIDENCE objection needs a person's discharge: a trusted row id named
-      in the passed record's ``discharges``;
-    - a SUBSTANTIVE objection cannot be discharged by evidence. It stands until
-      the check that raised it looks again at this same action and passes it
-      (the second look): Eric, 2026-12-04, on RATCHET's nc-04, where a passing
-      second look was still refused here, "a clear bug". The pass is ``passed``
-      itself: it is recorded after the objection, it names the objection in its
-      ``considered``, and it holds every faculty that objected. An objection
-      raised after the pass, or one the pass does not name, still blocks;
+    An objection stands until the check that raised it looks again at this same
+    action and passes it (the second look). Eric, 2026-12-04, on RATCHET's
+    nc-04, where a passing second look was still refused here: "a clear bug";
+    "that is the entire purpose of a second look"; and of an objection that
+    asked for evidence, "couldn't the person have presented evidence?" (the
+    check looks again at everything it is shown, the person's answer included,
+    and its pass is its judgement of that). The pass is ``passed`` itself: it
+    is recorded after the objection, it names the objection in its
+    ``considered``, and it holds every faculty that objected.
+
+    Without that look:
+
+    - an EVIDENCE objection needs a discharge: a trusted row id named in the
+      passed record's ``discharges``;
+    - a SUBSTANTIVE objection blocks;
     - a JUSTIFICATION objection does not (the drafter may restate it).
 
-    A check that looks twice and fails twice bans the action without a model
-    call (conscience execution): no passed record follows, so nothing here
-    lets it through.
+    An objection raised after the pass, or one the pass does not name, is not
+    looked at again and keeps its rule. A check that looks twice and fails
+    twice bans the action without a model call (conscience execution): no
+    passed record follows, so nothing here lets it through.
     """
     discharged = {d.objection for d in passed.record.discharges}
     looked_again = _looked_again(passed, entries)
@@ -370,10 +377,11 @@ def undischarged_objections(passed: ReviewEntry, entries: Sequence[ReviewEntry])
             continue
         if entry.record.fingerprint != passed.record.fingerprint:
             continue
+        if entry.digest in looked_again:
+            continue
         kinds = set(entry.objection_types) or {ObjectionType.SUBSTANTIVE}
         if ObjectionType.SUBSTANTIVE in kinds:
-            if entry.digest not in looked_again:
-                blocking.append(entry)
+            blocking.append(entry)
         elif ObjectionType.EVIDENCE in kinds and entry.digest not in discharged:
             blocking.append(entry)
     return blocking

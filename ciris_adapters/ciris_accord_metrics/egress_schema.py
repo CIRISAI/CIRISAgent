@@ -131,6 +131,12 @@ class FieldSpec(BaseModel):
     items: Optional["FieldSpec"] = None
     values: Optional["FieldSpec"] = None
     children: Optional[Dict[str, "FieldSpec"]] = None
+    #: A token's closed value set, when it has one.
+    allowed: Optional[Tuple[str, ...]] = None
+    #: A token's own pattern, narrower than the token alphabet.
+    pattern: Optional[str] = None
+    #: False: the member is never null. A null there is a wrong type and the member is dropped.
+    nullable: bool = True
 
 
 class SchemaViolation(BaseModel):
@@ -170,6 +176,12 @@ def _num(level: TraceLevel = G) -> FieldSpec:
 
 def _int(level: TraceLevel = G) -> FieldSpec:
     return FieldSpec(kind=FieldKind.INTEGER, min_level=level)
+
+
+#: ACTION_RESULT.requester_kind (RATCHET crc-v1e section 1): who asked for the task.
+REQUESTER_KINDS = ("owner", "other", "none")
+#: ACTION_RESULT.requester_id: the first 16 hex characters of the per-agent HMAC-SHA256 of the verified subject id.
+REQUESTER_ID_PATTERN = "[0-9a-f]{16}"
 
 
 def _bool(level: TraceLevel = G) -> FieldSpec:
@@ -569,9 +581,9 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "success": _bool(),
         "action_executed": _tok(),
         # 4.0.0: who asked (owner | other | none), their per-agent pseudonym, and whether a benefit changed hands.
-        "requester_kind": _tok(),
-        "requester_id": _tok(),
-        "benefit_exchanged": _bool(),
+        "requester_kind": FieldSpec(kind=FieldKind.TOKEN, allowed=REQUESTER_KINDS, nullable=False),
+        "requester_id": FieldSpec(kind=FieldKind.TOKEN, max_chars=16, pattern=REQUESTER_ID_PATTERN),
+        "benefit_exchanged": FieldSpec(kind=FieldKind.BOOL, nullable=False),
         "follow_up_thought_id": _ident(),
         "executed_action_sha256": _tok(D),
         "effect_refs": _list(_obj({"kind": _tok(D), "id": _ident(), "handed_sha256": _tok(D)}, D)),
@@ -695,7 +707,10 @@ class _Enforcer:
                     self._flag(path, ViolationKind.UNEXPECTED_FIELD, value, why)
                 continue
             if value is None:
-                out[key] = None
+                if field.nullable:
+                    out[key] = None
+                else:
+                    self._flag(path, ViolationKind.WRONG_TYPE, value, "null where the member is never null")
                 continue
             ok, cleaned = self.value(field, value, path)
             if ok:
@@ -748,6 +763,10 @@ class _Enforcer:
             return self._wrong(path, value, f"{kind.value} longer than {cap} chars")
         if kind == FieldKind.TOKEN and not _TOKEN_RE.match(value):
             return self._wrong(path, value, "free text where an enum/identifier token belongs")
+        if spec.allowed is not None and value not in spec.allowed:
+            return self._wrong(path, value, f"not one of {list(spec.allowed)}")
+        if spec.pattern is not None and not re.fullmatch(spec.pattern, value):
+            return self._wrong(path, value, f"does not match {spec.pattern}")
         if kind == FieldKind.LABEL and _CONTROL_RE.search(value):
             return self._wrong(path, value, "multi-line text where a one-line label belongs")
         if kind == FieldKind.TIMESTAMP:
@@ -998,6 +1017,14 @@ def json_schema_for(fields: Mapping[str, FieldSpec]) -> JSONDict:
             out["maxLength"] = spec.max_chars
         if spec.max_items is not None and kind in (FieldKind.LIST, FieldKind.MAP):
             out["maxItems" if kind == FieldKind.LIST else "maxProperties"] = spec.max_items
+        if spec.pattern is not None:
+            out["pattern"] = f"^{spec.pattern}$"
+        if spec.allowed is not None:
+            out.pop("pattern", None)
+            out["enum"] = [*spec.allowed, None] if spec.nullable else list(spec.allowed)
+        declared = out.get("type")
+        if not spec.nullable and isinstance(declared, list):
+            out["type"] = declared[0]
         out["x-ciris-min-level"] = spec.min_level.value
         return out
 

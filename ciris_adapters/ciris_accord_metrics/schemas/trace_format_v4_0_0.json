@@ -568,12 +568,12 @@
           "x-ciris-min-level": "generic"
         },
         "requester_kind": {
-          "type": [
-            "string",
-            "null"
+          "type": "string",
+          "enum": [
+            "owner",
+            "other",
+            "none"
           ],
-          "pattern": "^[A-Za-z0-9_.:/@+=\\-]+$",
-          "maxLength": 64,
           "x-ciris-min-level": "generic"
         },
         "requester_id": {
@@ -581,15 +581,12 @@
             "string",
             "null"
           ],
-          "pattern": "^[A-Za-z0-9_.:/@+=\\-]+$",
-          "maxLength": 64,
+          "pattern": "^[0-9a-f]{16}$",
+          "maxLength": 16,
           "x-ciris-min-level": "generic"
         },
         "benefit_exchanged": {
-          "type": [
-            "boolean",
-            "null"
-          ],
+          "type": "boolean",
           "x-ciris-min-level": "generic"
         },
         "follow_up_thought_id": {

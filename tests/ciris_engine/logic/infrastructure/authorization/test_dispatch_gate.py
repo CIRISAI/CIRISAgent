@@ -735,13 +735,16 @@ async def test_an_objection_raised_after_the_pass_still_blocks(bus: ToolBus, ser
 
 
 @pytest.mark.asyncio
-async def test_a_second_look_does_not_stand_in_for_a_persons_discharge(bus: ToolBus, service: FakeToolService) -> None:
-    """An EVIDENCE objection asks for a trusted row; the check passing it again is not one."""
+async def test_a_passing_second_look_also_withdraws_an_objection_that_asked_for_evidence(
+    bus: ToolBus, service: FakeToolService
+) -> None:
+    """Eric, 2026-12-04: "Couldn't the person have presented evidence?" The check looks again at what it is shown
+    and its pass is its judgement of that; no trusted row is needed beside it."""
     objected = _object("file_ticket", ARGS, ObjectionType.EVIDENCE)
     _admit("file_ticket", ARGS, considered=(objected.digest,))
     subject = _reasoning(_envelope(["file_ticket"]), _reviewed("file_ticket", ARGS))
-    result = await _run(bus, service, "file_ticket", _dispatch_args(ARGS), subject)
-    assert _reason(result) == GateRefusalReason.OBJECTION_UNDISCHARGED.value
+    ok = await _run(bus, service, "file_ticket", _dispatch_args(ARGS), subject)
+    assert ok.success, ok.error
 
 
 @pytest.mark.asyncio

@@ -87,17 +87,26 @@ def test_split_template_records_the_served_locale_on_instruction_pieces_only():
 
 @pytest.mark.parametrize("language,expected", [("en", "en"), ("am", "am")])
 def test_dma_loader_reports_the_locale_it_served(language, expected):
-    collection = DMAPromptLoader(language=language).load_prompt_template("csdma_common_sense")
+    collection = DMAPromptLoader(language=language).load_prompt_template("action_selection_pdma")
     assert collection.served_language == expected
 
 
 @pytest.mark.parametrize("language", ["en", "am", "es", "zh"])
-@pytest.mark.parametrize("template,expected", [("pdma_ethical", "mul"), ("idma", "en")])
+@pytest.mark.parametrize(
+    "template,expected",
+    [("pdma_ethical", "mul"), ("idma", "en"), ("csdma_common_sense", "en"), ("dsdma_base", "en")],
+)
 def test_dma_loader_reports_a_universal_templates_own_locale_for_every_language(template, expected, language):
-    """PDMA and IDMA are one file for every locale (UNIVERSAL_DMA_PROMPTS): polyglot "mul" and engine "en"."""
+    """PDMA and IDMA are one file for every locale (UNIVERSAL_DMA_PROMPTS): polyglot "mul" and engine "en". CSDMA and
+    DSDMA, not called, are one English file each since their locale copies were removed (2026-12-04)."""
     from ciris_engine.logic.dma.prompt_loader import UNIVERSAL_DMA_PROMPTS
 
-    assert UNIVERSAL_DMA_PROMPTS == {"pdma_ethical": "mul", "idma": "en"}
+    assert UNIVERSAL_DMA_PROMPTS == {
+        "pdma_ethical": "mul",
+        "idma": "en",
+        "csdma_common_sense": "en",
+        "dsdma_base": "en",
+    }
     loader = DMAPromptLoader(language=language)
     assert not (loader.localized_dir / f"{template}.yml").exists()
     assert loader.load_prompt_template(template).served_language == expected
@@ -106,7 +115,7 @@ def test_dma_loader_reports_a_universal_templates_own_locale_for_every_language(
 def test_dma_loader_reports_english_when_the_locale_has_no_file(tmp_path):
     loader = DMAPromptLoader(language="am")
     loader.localized_dir = tmp_path  # an empty locale directory: every template falls back
-    assert loader.load_prompt_template("csdma_common_sense").served_language == "en"
+    assert loader.load_prompt_template("action_selection_pdma").served_language == "en"
 
 
 def test_conscience_locales_mark_the_polyglot_voice_shard_as_mul():
@@ -148,14 +157,14 @@ def test_a_locale_copy_without_the_pipeline_position_serves_it_in_english(tmp_pa
     import yaml
 
     loader = DMAPromptLoader(language="am")
-    source = loader.localized_dir / "csdma_common_sense.yml"
+    source = loader.localized_dir / "action_selection_pdma.yml"
     data = yaml.safe_load(source.read_text(encoding="utf-8"))
     data.pop("pipeline_position", None)
-    (tmp_path / "csdma_common_sense.yml").write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
+    (tmp_path / "action_selection_pdma.yml").write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
     loader.localized_dir = tmp_path
-    text, locale = loader.pipeline_position_served("csdma_common_sense")
+    text, locale = loader.pipeline_position_served("action_selection_pdma")
     assert text and locale == "en"
-    assert DMAPromptLoader(language="am").pipeline_position_served("csdma_common_sense")[1] == "am"
+    assert DMAPromptLoader(language="am").pipeline_position_served("action_selection_pdma")[1] == "am"
     # Recorded as declared English in an Amharic call: listed as a fallback.
     _, manifest = PromptAssembler().build(
         PromptStage.VOICE,

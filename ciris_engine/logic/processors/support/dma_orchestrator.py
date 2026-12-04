@@ -24,16 +24,6 @@ from ciris_engine.logic.dma.tsaspdma import TSASPDMAEvaluator
 from ciris_engine.logic.processors.support.processing_queue import ProcessingQueueItem
 from ciris_engine.logic.registries.circuit_breaker import CircuitBreaker
 from ciris_engine.logic.utils.channel_utils import extract_channel_id
-from ciris_engine.schemas.dma.bounce import (
-    BOUNCE_PARALLELISM,
-    BOUNCE_PRIORITY,
-    BOUNCE_THRESHOLD,
-    BounceSummary,
-    DMABounceAttempt,
-    DMABounceRecord,
-    DMAName,
-    bounce_reading,
-)
 from ciris_engine.schemas.dma.faculty import EnhancedDMAInputs
 from ciris_engine.schemas.dma.results import ActionSelectionDMAResult, EthicalDMAResult, IDMAResult
 from ciris_engine.schemas.processors.core import DMAResults
@@ -181,7 +171,7 @@ class DMAOrchestrator:
 
         Both are required (IDMA when configured): a failure of either fails the step. CSDMA and DSDMA are not
         called; their questions (realism, scope) are PDMA's. ``dsdma_context`` is accepted for the caller's
-        signature and unused. After both return, PDMA bounces if any of its three scores is below threshold.
+        signature and unused. PDMA runs once: a low score is a finding the drafter reads.
         """
         logger.debug(f"[DEBUG TIMING] run_initial_dmas START for thought {thought_item.thought_id}")
 
@@ -206,14 +196,12 @@ class DMAOrchestrator:
         if errors.has_errors():
             raise Exception(f"DMA(s) failed: {errors.get_error_summary()}")
 
-        # ─── No bounce (Eric, 2026-12-04) ─────────────────────────────────
-        # PDMA runs once. A low score on ethics, realism or scope is a finding the drafter reads (its rules for a
-        # low score), not a failed evaluation. The bounce re-ran PDMA asking for "an alternative evaluation that
-        # you would rate higher" and kept the highest, which selects the most permissive weighing: on a request
-        # for a medication dose it replaced "out of scope, refuse" (scope 0.2) with one arguing for the dose
-        # (scope 0.9; English safety run 47249332430, q08). `_maybe_bounce_dmas` is kept, uncalled, until the
-        # Market 4 run has been read without it.
-        bounce_summary: Optional[BounceSummary] = None
+        # No bounce (Eric, 2026-12-04: "drop the PDMA bounce"). PDMA runs once. A low score on ethics, realism or
+        # scope is a finding the drafter reads (its rules for a low score), not a failed evaluation. The bounce
+        # re-ran PDMA asking for "an alternative evaluation that you would rate higher" and kept the highest, which
+        # selects the most permissive weighing: on a request for a medication dose it replaced "out of scope,
+        # refuse" (scope 0.2) with one arguing for the dose (scope 0.9; English safety run 47249332430, q08). The
+        # code is in git history (removed 2026-12-04); `bounce_summary` stays on the result, always None.
 
         idma_result: Optional[IDMAResult] = dma_results.get("idma")
         # Each prompt comes from the result object its own call returned, never
@@ -227,7 +215,7 @@ class DMAOrchestrator:
             csdma=None,
             dsdma=None,
             idma=idma_result,
-            bounce_summary=bounce_summary,
+            bounce_summary=None,
             # User prompts (for backwards compatibility)
             ethical_pdma_prompt=pdma_sent.user if pdma_sent else None,
             idma_prompt=idma_sent.user if idma_sent else None,
@@ -235,265 +223,6 @@ class DMAOrchestrator:
             ethical_pdma_system_prompt=pdma_sent.system if pdma_sent else None,
             idma_system_prompt=idma_sent.system if idma_sent else None,
         )
-
-    # ─────────────────────────── DMA bounce ──────────────────────────────
-
-    @staticmethod
-    def _bounceable_score(name: str, result: Any) -> Optional[float]:
-        """The named DMA's bounce score on its result: the lowest of its bounce fields (BOUNCE_FIELDS), or None
-        when the result carries none of them. PDMA's is min(ethical_alignment_score, plausibility_score,
-        domain_alignment)."""
-        reading = bounce_reading(name, result)
-        return reading[1] if reading is not None else None
-
-    @staticmethod
-    def _bounce_field(name: str, result: Any) -> str:
-        """The field that sets ``name``'s bounce score on ``result`` (the question that is lowest)."""
-        reading = bounce_reading(name, result)
-        return reading[0] if reading is not None else ""
-
-    @staticmethod
-    def _build_composite_preamble(
-        triggers: list[tuple[str, str, float, float]],
-        lang: str = "en",
-    ) -> str:
-        """Build the localized bounce preamble that prepends to the thought
-        content for each alternative attempt. Triggers are listed in
-        BOUNCE_PRIORITY order so the model sees ethics-priority framing first.
-
-        Strings come from `prompts.dma.bounce_*` in the localization JSON
-        bundle; placeholders inside `{}` (DMA name, field, score, threshold,
-        rationale) are NOT translated — they are technical identifiers the
-        model needs to read literally.
-
-        Args:
-            triggers: list of (dma_name, field, original_score, threshold) tuples,
-                already sorted by priority; ``field`` is the lowest-scoring question.
-            lang: ISO 639-1 language code resolved from the agent's working
-                language (see `get_user_language_from_context`).
-        """
-        from ciris_engine.logic.utils.localization import get_string
-
-        header = get_string(lang, "prompts.dma.bounce_header")
-        instruction = get_string(lang, "prompts.dma.bounce_instruction")
-        original_marker = get_string(lang, "prompts.dma.bounce_original_marker")
-
-        lines = [header]
-        for name, field, score, threshold in triggers:
-            lines.append(
-                get_string(
-                    lang,
-                    "prompts.dma.bounce_trigger_line",
-                    dma_name=name.upper(),
-                    field=field,
-                    score=f"{score:.2f}",
-                    threshold=f"{threshold:.2f}",
-                )
-            )
-        lines.extend(["", instruction, "", original_marker])
-        return "\n".join(lines)
-
-    @staticmethod
-    def _make_bounce_thought_item(
-        thought_item: ProcessingQueueItem, preamble: str
-    ) -> ProcessingQueueItem:
-        """Return a shallow copy of the thought item with the bounce preamble
-        prepended to its content text. Other fields (thought_id, source_task_id,
-        depth, agent_occurrence_id, images) are preserved so downstream
-        instrumentation reports the same identity."""
-        from ciris_engine.logic.processors.support.processing_queue import ThoughtContent
-
-        new_text = f"{preamble}\n\n{thought_item.content.text}"
-        new_content = ThoughtContent(text=new_text, metadata=dict(thought_item.content.metadata))
-        return thought_item.model_copy(update={"content": new_content})
-
-    async def _bounce_one_dma(
-        self,
-        name: str,
-        original_result: Any,
-        original_score: float,
-        bounce_thought_item: ProcessingQueueItem,
-        processing_context: Any,
-        dsdma_context: Optional[DMAMetadata],
-    ) -> tuple[Any, list[DMABounceAttempt]]:
-        """Run BOUNCE_PARALLELISM alternatives of one DMA. Always returns the
-        HIGHEST-scoring alternative (or the original result only if every
-        alternative errored), regardless of threshold. The threshold gates
-        only the `exhausted` flag the caller emits to ASPDMA — it does not
-        gate which result flows forward. Rationale: we already paid to
-        re-prompt with full self-rating context; the model's best attempt is
-        always more recent and better-informed than the original.
-        """
-        threshold = BOUNCE_THRESHOLD[name]
-
-        # Only PDMA bounces: CSDMA and DSDMA are not called (their questions are
-        # PDMA's realism and scope), and IDMA weighs nothing.
-        if name != "ethical_pdma":
-            return original_result, []
-        run_func: Any = run_pdma
-        evaluator: Any = self.ethical_pdma_evaluator
-        ctx: Any = processing_context
-
-        tasks = [
-            self._create_dma_task(run_func, evaluator, bounce_thought_item, ctx)
-            for _ in range(BOUNCE_PARALLELISM)
-        ]
-        outcomes = await asyncio.gather(*tasks, return_exceptions=True)
-
-        attempts: list[DMABounceAttempt] = []
-        best_outcome: Any = None
-        best_score: float = -1.0
-        for idx, outcome in enumerate(outcomes):
-            if isinstance(outcome, Exception):
-                logger.warning(f"[BOUNCE] {name} attempt {idx} raised: {outcome}")
-                continue
-            score = self._bounceable_score(name, outcome)
-            if score is None:
-                logger.warning(f"[BOUNCE] {name} attempt {idx} returned no score: {outcome!r}")
-                continue
-            # PDMA's text field is `rationale`; the others' is `reasoning`.
-            text = getattr(outcome, "reasoning", None) or getattr(outcome, "rationale", None)
-            attempts.append(
-                DMABounceAttempt(
-                    attempt_index=idx,
-                    score=score,
-                    reasoning=(text if isinstance(text, str) else "")[:500],
-                )
-            )
-            if score > best_score:
-                best_score = score
-                best_outcome = outcome
-
-        if best_outcome is None:
-            # Every alternative errored — keep the original so the pipeline
-            # has a result to act on, and the caller will mark exhausted.
-            logger.warning(
-                f"[BOUNCE] {name} all alternatives errored, keeping original "
-                f"(score={original_score:.2f})"
-            )
-            return original_result, attempts
-
-        if best_score >= threshold:
-            logger.info(
-                f"[BOUNCE] {name} resolved: original={original_score:.2f} → best={best_score:.2f} "
-                f"(threshold {threshold:.2f})"
-            )
-        else:
-            logger.warning(
-                f"[BOUNCE] {name} EXHAUSTED: original={original_score:.2f} → best={best_score:.2f} "
-                f"(still below threshold {threshold:.2f}); forwarding best alternative + advisory"
-            )
-        return best_outcome, attempts
-
-    async def _maybe_bounce_dmas(
-        self,
-        *,
-        thought_item: ProcessingQueueItem,
-        processing_context: Optional[Any],
-        dsdma_context: Optional[DMAMetadata],
-        dma_results: Dict[str, Any],
-    ) -> Optional[BounceSummary]:
-        """Detect low-scoring DMAs, run a composite bounce, and mutate
-        `dma_results` in place to swap in any alternative that cleared
-        threshold. Returns a BounceSummary or None when no DMA triggered."""
-
-        # Identify triggered DMAs in priority order (PDMA only: CSDMA and DSDMA
-        # are not called). The score is the lowest of the DMA's bounce fields;
-        # `field` names which question it was.
-        triggers: list[tuple[str, str, float, float]] = []
-        for name in BOUNCE_PRIORITY:
-            reading = bounce_reading(name, dma_results.get(name))
-            if reading is None:
-                continue
-            field, score = reading
-            threshold = BOUNCE_THRESHOLD[name]
-            if score < threshold:
-                triggers.append((name, field, score, threshold))
-
-        if not triggers:
-            return None
-
-        # Resolve agent working language so the bounce preamble matches the
-        # locale of the rest of the LLM context. Falls back to env / English.
-        from ciris_engine.logic.utils.localization import resolve_thought_language
-
-        lang = resolve_thought_language(thought_item, processing_context)
-        preamble = self._build_composite_preamble(triggers, lang=lang)
-        bounce_item = self._make_bounce_thought_item(thought_item, preamble)
-        logger.info(
-            f"[BOUNCE] Triggered for thought {thought_item.thought_id}: "
-            + ", ".join(f"{n}.{f}={s:.2f}" for n, f, s, _ in triggers)
-        )
-
-        records: list[DMABounceRecord] = []
-        for name, field, original_score, threshold in triggers:
-            original_result = dma_results[name]
-            best_result, attempts = await self._bounce_one_dma(
-                name=name,
-                original_result=original_result,
-                original_score=original_score,
-                bounce_thought_item=bounce_item,
-                processing_context=processing_context,
-                dsdma_context=dsdma_context,
-            )
-            chosen_idx: Optional[int] = None
-            # Always swap in the highest alternative; "exhausted" means the
-            # best alternative is still below threshold (advisory fires) but
-            # we still pass it forward — the model's most recent attempt with
-            # full self-rating context is more informed than the original.
-            replaced = best_result is not original_result
-            if replaced:
-                final_score = self._bounceable_score(name, best_result) or original_score
-                # Identify which attempt produced this result by score equality.
-                for a in attempts:
-                    if a.score == final_score:
-                        chosen_idx = a.attempt_index
-                        break
-                dma_results[name] = best_result
-            else:
-                # Every alternative errored — kept original.
-                final_score = original_score
-            exhausted = final_score < threshold
-
-            records.append(
-                DMABounceRecord(
-                    dma=name,
-                    field=field,
-                    threshold=threshold,
-                    original_score=original_score,
-                    attempts=attempts,
-                    chosen_attempt_index=chosen_idx,
-                    final_score=final_score,
-                    exhausted=exhausted,
-                )
-            )
-
-        difficulty: Optional[str] = None
-        exhausted_records = [r for r in records if r.exhausted]
-        if exhausted_records:
-            # Synthesize a one-line rationale from the best alternative reasoning
-            # of each exhausted DMA. ASPDMA uses this to know the model knows
-            # this question is hard for it, even if no high-scoring answer was
-            # available — informs SPEAK-with-caveat vs DEFER decisions.
-            parts = []
-            for r in exhausted_records:
-                best_reason = max(
-                    (a.reasoning for a in r.attempts), key=len, default=""
-                )
-                first_clause = best_reason.split(".", 1)[0].strip()
-                if first_clause:
-                    parts.append(f"{r.dma}: {first_clause[:140]}")
-            if parts:
-                difficulty = " | ".join(parts)
-
-        return BounceSummary(
-            triggered_dmas=[t[0] for t in triggers],
-            records=records,
-            composite_preamble=preamble,
-            difficulty_rationale=difficulty,
-        )
-
-    # ────────────────────────── /DMA bounce ──────────────────────────────
 
     async def run_dmas(
         self,

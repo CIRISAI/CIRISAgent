@@ -96,16 +96,16 @@ async def _ally_dsdma_am(prompt_template: Any = None) -> Dict[str, Any]:
 
 
 @pytest.mark.asyncio
-async def test_am_thought_under_ally_renders_dsdma_with_the_am_primer_and_am_engine_text(env_en: None) -> None:
+async def test_am_thought_under_ally_renders_dsdma_with_the_am_primer(env_en: None) -> None:
     seen = await _ally_dsdma_am()
     (primer,) = _segments(seen, "instr:language")
     assert _span(seen, primer) == get_language_guidance("am").strip()
     system = "\n".join(_text(seen["messages"], r.message_index) for r in seen["manifest"].segments)
     assert "ENGLISH OPERATING RULES" not in system
-    # The engine's role and instructions, in Amharic (the am dsdma_base header), not the English file's.
+    # DSDMA is not called and has one prompt file, in English, for every locale (UNIVERSAL_DMA_PROMPTS; the locale
+    # copies were removed 2026-12-04). The language primer above is still the thought's.
     engine = "".join(_span(seen, r) for r in _segments(seen, "instr:system"))
-    assert _ethiopic(engine) > 200
-    assert "You are DSDMA" not in engine and "AGENT'S DOMAIN KNOWLEDGE" not in engine
+    assert _ethiopic(engine) == 0 and engine.strip()
 
 
 @pytest.mark.asyncio
@@ -123,7 +123,7 @@ async def test_a_custom_dsdma_template_is_added_after_the_engine_header_not_in_i
     custom = "Custom Ally framing for {domain_name}. Rules: {rules_summary_str}"
     seen = await _ally_dsdma_am(prompt_template=custom)
     engine = "".join(_span(seen, r) for r in _segments(seen, "instr:system"))
-    assert _ethiopic(engine) > 200  # the localized engine header still renders
+    assert engine.strip()  # the engine header still renders (one English file since 2026-12-04)
     pieces = _segments(seen, "instr:agent_template")
     assert pieces and {r.source for r in pieces} == {SegmentSource.AGENT_PROFILE}
     assert _span(seen, pieces[0]) == "Custom Ally framing for Ally. Rules: "

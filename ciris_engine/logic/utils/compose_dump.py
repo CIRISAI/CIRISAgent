@@ -101,7 +101,7 @@ _C = BlockClass  # brevity in the table below
 #: up to seven separately-sourced fields and the dump splits on the boundary the
 #: composer already computes, so the keys here are ``<component>.<field>`` —
 #: keyed to the TEMPLATE, not the step, which is why one entry serves
-#: ``csdma`` and ``csdma_bounce``, and one serves all five ASPDMA steps.
+#: every CSDMA step, and one serves every ASPDMA step.
 #:
 #: MERGE RULE, applied throughout and stated so it can be argued with. A block
 #: whose classes all imply HOLD or n/a is labelled with the STRICTEST class
@@ -310,7 +310,7 @@ BLOCK_ANNOTATIONS: Dict[str, BlockAnnotation] = {
     # taxonomy exists to prevent, and invisible because the label was
     # single-class and therefore never asked for a contaminant list.
     "system.head": BlockAnnotation(_C.MIXED, (_C.DEONTIC, _C.AXIOTIC, _C.ONTOLOGICAL, _C.PROCEDURAL, _C.EMPIRICAL)),
-    # tail (CSDMA/CSDMA-bounce/IDMA, 409 B): the ORIGINAL TASK + System Snapshot
+    # tail (CSDMA/IDMA, 409 B): the ORIGINAL TASK + System Snapshot
     # blocks — runtime state, contingent [T-2].
     "system.tail": BlockAnnotation(_C.CONTINGENT, None),
     # head/tail of a user message whose template is composed in Python rather
@@ -326,7 +326,6 @@ BLOCK_ANNOTATIONS: Dict[str, BlockAnnotation] = {
     # render, so no render explains the bytes and the message reports as one row: the template's authored frame
     # around the engine's stub. Procedural by the user.head/user.tail rule above (asserting more, never less).
     "csdma.user": BlockAnnotation(_C.PROCEDURAL, None),
-    "csdma_bounce.user": BlockAnnotation(_C.PROCEDURAL, None),
     "dsdma.user": BlockAnnotation(_C.PROCEDURAL, None),
     # ---- pdma_ethical -------------------------------------------------------
     # THE remaining in-YAML mixture. 8,240 B (23,403 B after polyglot
@@ -456,7 +455,7 @@ BLOCK_ANNOTATIONS: Dict[str, BlockAnnotation] = {
     # (structural), LANGUAGE RULES (pragmatic), the snapshot (contingent) — and
     # "Recall CIRIS principles override personal preference", which ranks what
     # matters and is why this block cannot be merged up to HOLD. Keyed to the
-    # composer, so the five ASPDMA steps share ONE annotation and one ratchet
+    # composer, so the ASPDMA steps share ONE annotation and one ratchet
     # entry rather than five copies of the same admission.
     # #1007 — the three fields the ASPDMA system message is assembled from,
     # now that composing system-before-user lets the splitter reach them. This

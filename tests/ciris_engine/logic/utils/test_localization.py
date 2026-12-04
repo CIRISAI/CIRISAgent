@@ -39,9 +39,9 @@ class TestGetString:
 
     def test_get_nested_key(self):
         """Test nested dot-notation key lookup."""
-        result = get_string("en", "prompts.dma.pdma_header")
+        result = get_string("en", "prompts.formatters.active_tasks")
         assert result is not None
-        assert "CIRIS" in result
+        assert result != "prompts.formatters.active_tasks"
 
     def test_fallback_to_english(self):
         """Test fallback to English when key missing in target language."""

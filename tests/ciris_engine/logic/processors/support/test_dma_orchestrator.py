@@ -530,11 +530,3 @@ class TestDMAOrchestrator:
             await dma_orchestrator.run_dmas(sample_thought_item)
         assert mock_run.call_count == 2
         assert all(c.kwargs["deadline"] is deadline for c in mock_run.call_args_list)
-
-    def test_bounce_item_shares_the_thought_deadline(self, sample_thought_item):
-        from ciris_engine.logic.config.llm_budget import Deadline
-
-        deadline = Deadline(100.0)
-        sample_thought_item.start_deadline(deadline)
-        bounce = DMAOrchestrator._make_bounce_thought_item(sample_thought_item, "preamble")
-        assert bounce.deadline is deadline

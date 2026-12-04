@@ -364,7 +364,7 @@ class TestFailLoudOnPartialApplication:
     def test_dead_string_key_is_an_error_not_a_skip(self, monkeypatch, tmp_path):
         """123 of 152 ``prompts.*`` keys are dead. Setting one looks identical to
         setting a live one and does nothing."""
-        _activate(monkeypatch, _valid_manifest(tmp_path, string={"prompts.dma.pdma_header": "x"}))
+        _activate(monkeypatch, _valid_manifest(tmp_path, string={"prompts.escalation.early": "x"}))
         with pytest.raises(ResearchOverrideError) as exc:
             ro.get_active_overrides()
         assert "does not reach any LLM prompt" in str(exc.value)
@@ -379,7 +379,6 @@ class TestFailLoudOnPartialApplication:
             # it as the representative of a namespace that is still authored,
             # still translated into 29 locales, and still read by nobody.
             "prompts.escalation.early",
-            "prompts.dma.pdma_task",
             "prompts.crisis.header",
             "prompts.engine_overview",
         ],
@@ -446,7 +445,7 @@ class TestFailLoudOnPartialApplication:
             monkeypatch,
             _valid_manifest(
                 tmp_path,
-                string={"prompts.dma.pdma_header": "x", "prompts.formatters.nope": "y"},
+                string={"prompts.escalation.early": "x", "prompts.formatters.nope": "y"},
                 dma_prompt={"pdma_ethical.no_such_field": "z"},
                 corpus={"accord.made_up": "w"},
             ),
@@ -919,7 +918,9 @@ class TestDriftGuard:
         # engine variant line now), conscience.tool_not_granted_veto joined.
         # 264 -> 269 (2026-12-04): the task-complete review, five dma_prompt keys (tkaspdma.system_guidance_header,
         # pipeline_position, m1_statement, evaluation_steps, response_format).
-        assert sum(len(v) for v in skeleton["overrides"].values()) == 269
+        # 269 -> 264 (2026-12-04): the five prompts.dma.bounce_* strings left with the PDMA bounce, which nothing
+        # called (Eric: "clean up all leftovers, they are saved in git history").
+        assert sum(len(v) for v in skeleton["overrides"].values()) == 264
 
     def test_skeleton_markers_are_visible_if_left_unedited(self):
         """An unedited entry must show up in the prompt, not pass for content."""

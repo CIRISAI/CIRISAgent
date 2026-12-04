@@ -16,7 +16,7 @@ Usage:
 
     # Get a localizer bound to a specific language (for repeated lookups)
     loc = get_localizer("fr")
-    text = loc("prompts.dma.pdma_header")
+    text = loc("prompts.formatters.active_tasks")
 """
 
 import functools
@@ -150,7 +150,7 @@ def _resolve_key(data: Dict[str, Any], key: str) -> Optional[str]:
 
     Args:
         data: The language data dictionary
-        key: Dot-notation key (e.g., 'prompts.dma.pdma_header')
+        key: Dot-notation key (e.g., 'prompts.formatters.active_tasks')
 
     Returns:
         The string value or None if not found
@@ -201,7 +201,7 @@ def get_string(
 
     Args:
         lang_code: ISO 639-1 language code (e.g., 'en', 'am', 'es', 'fr')
-        key: Dot-notation key (e.g., 'agent.greeting', 'prompts.dma.pdma_header')
+        key: Dot-notation key (e.g., 'agent.greeting', 'prompts.formatters.active_tasks')
         default: Optional default value if key not found in any language
         **params: Parameters for interpolation (e.g., count=5, name="Alice")
 
@@ -277,7 +277,7 @@ def get_string(
             result = default
         else:
             # R4 — no raw-key leakage. Returning the key as content injects
-            # e.g. the literal `prompts.dma.pdma_headr` into the prompt, which
+            # e.g. the literal `prompts.formatters.active_taks` into the prompt, which
             # under an experiment is a silently contaminated sample rather than
             # a cosmetic defect.
             if _manifest is not None:

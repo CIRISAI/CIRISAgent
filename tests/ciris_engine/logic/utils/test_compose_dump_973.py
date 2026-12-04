@@ -85,9 +85,6 @@ def test_dump_covers_every_step_with_expected_blocks(en_dump: Dump) -> None:
         "aspdma_retry",
         "aspdma_retry_observation",
         "aspdma_ponder_notes",
-        # #986: the other recursion — DMA bounce re-run and its ASPDMA advisory.
-        "csdma_bounce",
-        "aspdma_bounce_advisory",
         # #986: the four conscience faculties, without and with image context
         # (a different overridable user template renders for each).
         "voice_conscience",
@@ -106,7 +103,7 @@ def test_dump_covers_every_step_with_expected_blocks(en_dump: Dump) -> None:
     # blocks are unchanged, but each composed message contributes one row per
     # field the composer appended, plus NAMED residue for the bytes no field
     # render explains (`system.head` / `system.tail` / `system.joinN`).
-    for step in ("csdma", "csdma_bounce"):
+    for step in ("csdma",):
         assert by_step[step] == [
             "accord",
             *LANGUAGE_GUIDANCE_BLOCKS,
@@ -181,14 +178,13 @@ def test_dump_covers_every_step_with_expected_blocks(en_dump: Dump) -> None:
         # DSDMA is not called (ablated, as CSDMA): the request is the withheld stub, one residue row.
         "user",
     ]
-    # ASPDMA and its four #986 recursions compose the SAME blocks — the accord
+    # ASPDMA and its three #986 recursions compose the SAME blocks — the accord
     # message splits into its runtime THOUGHT_TYPE slot and the routed accord.
     for step in (
         "aspdma",
         "aspdma_retry",
         "aspdma_retry_observation",
         "aspdma_ponder_notes",
-        "aspdma_bounce_advisory",
     ):
         assert by_step[step] == [
             "thought_type",

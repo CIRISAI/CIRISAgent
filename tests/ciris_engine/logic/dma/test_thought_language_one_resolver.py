@@ -215,8 +215,9 @@ STAGES = {"pdma": _pdma, "csdma": _csdma, "dsdma": _dsdma, "idma": _idma, "aspdm
 
 
 #: PDMA and IDMA are ONE file for every locale (``UNIVERSAL_DMA_PROMPTS``; Eric, 2026-12-04: "PDMA universal IDMA
-#: english only ... drafter and second passes localized"): stage name -> its template. Every other stage is localized.
-UNIVERSAL_STAGES = {"pdma": "pdma_ethical", "idma": "idma"}
+#: english only ... drafter and second passes localized"): stage name -> its template. CSDMA and DSDMA are not called
+#: and joined them the same day, when their 56 locale copies were removed. Every other stage is localized.
+UNIVERSAL_STAGES = {"pdma": "pdma_ethical", "idma": "idma", "csdma": "csdma_common_sense", "dsdma": "dsdma_base"}
 
 
 def test_the_universal_stages_are_the_loaders() -> None:
@@ -235,16 +236,14 @@ async def test_message_language_reaches_every_localized_dma(stage: str) -> None:
         messages = await STAGES[stage](task, item)
     system = _text(messages, "system")
     assert _ethiopic(system) > _AM_SYSTEM_FLOOR, f"{stage}: system prompt rendered without the am template"
-    # dsdma_base's localized user template is base-verbatim (no translation to carry yet).
-    if stage != "dsdma":
-        user = _text(messages, "user")
-        assert _ethiopic(user) > 0, f"{stage}: user prompt rendered without the am template"
+    user = _text(messages, "user")
+    assert _ethiopic(user) > 0, f"{stage}: user prompt rendered without the am template"
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("stage", sorted(UNIVERSAL_STAGES))
 async def test_a_universal_dma_renders_its_one_template_for_an_am_thought(stage: str) -> None:
-    """PDMA and IDMA have no am template: an am thought is rendered from the one base file, as an en thought is."""
+    """A universal stage has no am template: an am thought is rendered from the one base file, as an en thought is."""
     from ciris_engine.logic.dma.prompt_loader import UNIVERSAL_DMA_PROMPTS, DMAPromptLoader
 
     template = UNIVERSAL_STAGES[stage]

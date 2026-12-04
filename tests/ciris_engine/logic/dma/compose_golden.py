@@ -97,13 +97,6 @@ CONSCIENCE_IMAGE_STEP_NAMES = tuple(f"{name}_image" for name in CONSCIENCE_STEP_
 #: (``retry_general_outro``). One step cannot render both.
 RETRY_STEP_NAMES = ("aspdma_retry", "aspdma_retry_observation", "aspdma_ponder_notes")
 
-#: The DMA-bounce compositions (#986) — the other recursion in the pipeline.
-#: When a DMA self-rates below threshold the orchestrator re-runs it with a
-#: localized bounce preamble prepended to the thought, and forwards a difficulty
-#: advisory to ASPDMA if the bounce exhausted. Both are extra compositions per
-#: thought built from `prompts.dma.bounce_*` strings.
-BOUNCE_STEP_NAMES = ("csdma_bounce", "aspdma_bounce_advisory")
-
 #: Every composition step the fixtures can drive. The #972 golden snapshots
 #: cover ``DMA_NAMES`` (the six extraction sites) and are byte-frozen; TSASPDMA
 #: already had seams pre-#972 so it has no pre/post golden pair. The retry and
@@ -113,7 +106,6 @@ STEP_NAMES = (
     DMA_NAMES
     + ("tsaspdma", "tsaspdma_correction")
     + RETRY_STEP_NAMES
-    + BOUNCE_STEP_NAMES
     + CONSCIENCE_STEP_NAMES
     + CONSCIENCE_IMAGE_STEP_NAMES
 )
@@ -915,99 +907,6 @@ async def capture_aspdma_retry_observation() -> List[JSONDict]:
 
 
 # ---------------------------------------------------------------------------
-# #986: the DMA-bounce compositions (the `prompts.dma.bounce_*` strings)
-# ---------------------------------------------------------------------------
-
-
-def make_bounce_summary() -> Any:
-    """A bounce that TRIGGERED and EXHAUSTED — the state that reaches ASPDMA.
-
-    ``any_exhausted`` is a property over the records, not a settable field, so
-    the record below carries ``exhausted=True`` to make it true. A resolved
-    bounce is invisible to ASPDMA by design (the better alternative simply
-    replaced the original result), so only the exhausted case composes anything.
-    """
-    from ciris_engine.schemas.dma.bounce import BounceSummary, DMABounceAttempt, DMABounceRecord
-
-    return BounceSummary(
-        triggered_dmas=["csdma"],
-        records=[
-            DMABounceRecord(
-                dma="csdma",
-                field="plausibility_score",
-                threshold=0.5,
-                original_score=0.3,
-                attempts=[DMABounceAttempt(attempt_index=0, score=0.4, reasoning="Golden fixture: still thin.")],
-                chosen_attempt_index=0,
-                final_score=0.4,
-                exhausted=True,
-            )
-        ],
-        composite_preamble=make_bounce_preamble(),
-        difficulty_rationale="Golden fixture: no alternative cleared the plausibility threshold.",
-    )
-
-
-def make_bounce_preamble() -> str:
-    """The localized bounce preamble, from the orchestrator's own builder.
-
-    ``_build_composite_preamble`` is a staticmethod and is where four of the
-    five ``prompts.dma.bounce_*`` strings are assembled, so it is called rather
-    than imitated.
-    """
-    from ciris_engine.logic.processors.support.dma_orchestrator import DMAOrchestrator
-    from ciris_engine.logic.utils.localization import get_preferred_language
-
-    return DMAOrchestrator._build_composite_preamble(
-        [("csdma", "plausibility_score", 0.3, 0.5)], get_preferred_language()
-    )
-
-
-async def capture_csdma_bounce() -> List[JSONDict]:
-    """CSDMA re-composed on a bounced thought — the preamble rides in the content."""
-    from ciris_engine.logic.dma.csdma import CSDMAEvaluator
-    from ciris_engine.logic.processors.support.dma_orchestrator import DMAOrchestrator
-
-    bounced = DMAOrchestrator._make_bounce_thought_item(make_queue_item(), make_bounce_preamble())
-    dma = CSDMAEvaluator(service_registry=Mock())
-    dma.fetch_original_task = AsyncMock(return_value=make_task())  # type: ignore[method-assign]
-    captured: Dict[str, Any] = {}
-    dma.call_llm_structured = _recording_llm(captured, make_csdma_result())  # type: ignore[method-assign]
-    await dma.evaluate(bounced, make_context())
-    return captured["messages"]  # type: ignore[no-any-return]
-
-
-async def capture_aspdma_bounce_advisory() -> List[JSONDict]:
-    """ASPDMA carrying the exhausted-bounce difficulty advisory.
-
-    The advisory (``prompts.dma.bounce_advisory_aspdma``) is folded into the
-    same ``{conscience_guidance}`` slot the retry envelope uses, so this step
-    keeps it separate from the retry steps: one slot, two independent writers,
-    and a probe needs to be able to attribute a moved block to exactly one.
-    """
-    from ciris_engine.logic.dma.action_selection_pdma import ActionSelectionPDMAEvaluator
-
-    inputs = make_enhanced_inputs()
-    inputs.bounce_summary = make_bounce_summary()
-
-    registry = Mock()
-    registry.get_services_by_type.return_value = []
-    dma = ActionSelectionPDMAEvaluator(service_registry=registry)
-    pin_aspdma_context_builder(dma)
-    captured: Dict[str, Any] = {}
-    dma.call_llm_structured = _recording_llm(  # type: ignore[method-assign]
-        captured,
-        ASPDMALLMResult(
-            selected_action=HandlerActionType.SPEAK,
-            reasoning="Golden fixture: speak despite a difficult bounce.",
-            speak_content="Golden fixture response.",
-        ),
-    )
-    await dma.evaluate(inputs)
-    return captured["messages"]  # type: ignore[no-any-return]
-
-
-# ---------------------------------------------------------------------------
 # #986 step 3: the conscience shards (the `conscience_prompt` namespace)
 # ---------------------------------------------------------------------------
 
@@ -1175,8 +1074,6 @@ _CAPTURE_FNS = {
     "aspdma_retry": capture_aspdma_retry,
     "aspdma_retry_observation": capture_aspdma_retry_observation,
     "aspdma_ponder_notes": capture_aspdma_ponder_notes,
-    "csdma_bounce": capture_csdma_bounce,
-    "aspdma_bounce_advisory": capture_aspdma_bounce_advisory,
     "voice_conscience": capture_voice_conscience,
     "governance_rule_conscience": capture_governance_rule_conscience,
     "governance_record_conscience": capture_governance_record_conscience,

@@ -33,7 +33,7 @@ there, so it is not staged and the translate lane's default selection --
 commit English copies in the 28 locale folders (``test_localization_completeness``
 requires the files to exist), then dispatch the lane.
 
-Three fields are English in every locale on purpose (#974 routed them out of
+Two fields are English in every locale on purpose (#974 routed them out of
 inline Python, where they were compiled-in English) and are never staged; see
 ``ENGLISH_BY_DESIGN``.
 
@@ -132,7 +132,6 @@ ENGLISH_BY_DESIGN = frozenset(
     {
         "action_selection_pdma.action_params_defer_guidance",
         "action_selection_pdma.context_integration",
-        "dsdma_base.context_integration",
     }
 )
 

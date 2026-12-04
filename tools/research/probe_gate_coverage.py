@@ -166,7 +166,9 @@ EXPECTED_KEY_COUNTS: Dict[str, int] = {
     # retry composes them, so they left the declared key space.
     # 165 -> 162 (2026-12-04): guidance parts universal 25, language 13 and 23 left (the battery's own scenarios),
     # conscience.retry_veto_intro left, conscience.tool_not_granted_veto joined.
-    "string": 162,
+    # 162 -> 157 (2026-12-04): the five ``prompts.dma.bounce_*`` strings left with the PDMA bounce, which nothing
+    # called (Eric: "clean up all leftovers, they are saved in git history").
+    "string": 157,
     # 12 -> 20 (#1366 item 12): `<conscience>.pipeline_position` and
     # `<conscience>.system_prompt_tail` at all four.
     "conscience_prompt": 20,

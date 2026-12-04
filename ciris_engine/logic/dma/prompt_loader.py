@@ -46,7 +46,15 @@ POLYGLOT_DIR = Path(__file__).resolve().parent.parent.parent / "data" / "localiz
 #:                 English for every locale, as IRIS-G does.
 #: A per-locale copy would shadow the one file (data/localized/polyglot/CLAUDE.md section 6), so none exists and
 #: none is read. Every other DMA prompt is localized.
-UNIVERSAL_DMA_PROMPTS: Dict[str, str] = {"pdma_ethical": "mul", "idma": "en"}
+UNIVERSAL_DMA_PROMPTS: Dict[str, str] = {
+    "pdma_ethical": "mul",
+    "idma": "en",
+    # CSDMA and DSDMA are not called (PDMA weighs realism and scope). Their English files stay with the evaluator
+    # classes; the 56 locale copies were removed 2026-12-04 (Eric: "clean up all leftovers, they are saved in git
+    # history"), so there is one file each and nothing for the translation lane to keep in step.
+    "csdma_common_sense": "en",
+    "dsdma_base": "en",
+}
 
 # Detects identifier-style placeholders that survived `.format()` — i.e. the
 # template referenced a variable that was never passed to format(). Identifier-

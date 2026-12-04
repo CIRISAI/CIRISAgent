@@ -283,8 +283,11 @@ UNIVERSAL_STAGES = {
 
 
 def test_the_universal_stages_are_pdma_idma_voice_and_governance() -> None:
+    # CSDMA and DSDMA: not called, one English file each since their locale copies were removed (2026-12-04).
     assert UNIVERSAL_STAGES == {
         PromptStage.PDMA,
+        PromptStage.CSDMA,
+        PromptStage.DSDMA,
         PromptStage.IDMA,
         PromptStage.VOICE,
         PromptStage.GOVRULE,

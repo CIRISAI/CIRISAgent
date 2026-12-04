@@ -35,7 +35,6 @@ LANGUAGE_GUIDANCE_STEPS = (
     "tsaspdma",
     "tsaspdma_correction",
     "aspdma_retry",
-    "csdma_bounce",
 )
 
 CRISIS_HEADER = "=== Crisis Resources ==="

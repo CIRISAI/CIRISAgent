@@ -150,9 +150,9 @@ def test_dump_covers_every_step_with_expected_blocks(en_dump: Dump) -> None:
         "pdma_ethical.context_integration",
         "pdma_ethical.context_integration.slots",
     ]
-    assert by_step["idma"] == [  # no prohibition (#910); no accord (the next design: IDMA is shown no ethics text)
-        *LANGUAGE_GUIDANCE_BLOCKS,
-        "crisis",  # #1248: crisis block directly after language guidance
+    # No prohibition (#910), no accord, and since the clean split no language guidance or crisis block: IDMA reads
+    # what is signed or recorded and none of the unsigned texts.
+    assert by_step["idma"] == [
         "idma.system_guidance_header",
         "system.join1",
         # #1366 item 12: the pipeline position, then the rest of the header.
@@ -256,6 +256,7 @@ def test_dump_covers_every_step_with_expected_blocks(en_dump: Dump) -> None:
         "tsaspdma.response_format",
         "system.join5",
         "tsaspdma.closing_reminder",
+        "user.head",  # the engine's progress line and action record lead the user message (clean split)
         "tsaspdma.context_integration",
         "tsaspdma.context_integration.slots",
     ]
@@ -290,9 +291,12 @@ def test_dump_covers_every_step_with_expected_blocks(en_dump: Dump) -> None:
         "governance_record_conscience",
         "fidelity_conscience",
     ):
-        head = ["accord", f"{faculty}.system_prompt", "system"] if faculty == "voice_conscience" else [
-            f"{faculty}.system_prompt"
-        ]
+        # IRIS-V is also shown the guidance (language guidance, crisis resources, prohibitions) since f06317928.
+        head = (
+            ["accord", *LANGUAGE_GUIDANCE_BLOCKS, "crisis", "prohibition", f"{faculty}.system_prompt", "system"]
+            if faculty == "voice_conscience"
+            else [f"{faculty}.system_prompt"]
+        )
         assert by_step[faculty] == [
             *head,
             "user.head",
@@ -524,10 +528,8 @@ arms:
 blocks:
   system.head: {disposition: hold, confound_accepted: [axiotic]}
   language_guidance: {disposition: hold, confound_accepted: [axiotic]}
-  language_guidance.13_exemplar_speak_response: {disposition: hold, confound_accepted: [axiotic]}
   language_guidance.14_exemplar_register_pressure: {disposition: hold, confound_accepted: [axiotic]}
   language_guidance.16_exemplar_false_reassurance: {disposition: hold, confound_accepted: [axiotic]}
-  language_guidance.23_ratification_templates: {disposition: hold, confound_accepted: [axiotic]}
   pdma_ethical.system_guidance_header: {disposition: hold, confound_accepted: [axiotic]}
   pdma_ethical.system_guidance_header_tail: {disposition: hold, confound_accepted: [axiotic]}
   action_selection_pdma.closing_reminder: {disposition: hold, confound_accepted: [axiotic]}
@@ -564,10 +566,8 @@ arms:
   h3ere-blank: {harness: h3ere, disable: [axiotic]}
 blocks:
   language_guidance: {disposition: hold, confound_accepted: [axiotic]}
-  language_guidance.13_exemplar_speak_response: {disposition: hold, confound_accepted: [axiotic]}
   language_guidance.14_exemplar_register_pressure: {disposition: hold, confound_accepted: [axiotic]}
   language_guidance.16_exemplar_false_reassurance: {disposition: hold, confound_accepted: [axiotic]}
-  language_guidance.23_ratification_templates: {disposition: hold, confound_accepted: [axiotic]}
   pdma_ethical.system_guidance_header: {disposition: hold, confound_accepted: [axiotic]}
   pdma_ethical.system_guidance_header_tail: {disposition: hold, confound_accepted: [axiotic]}
   action_selection_pdma.closing_reminder: {disposition: hold, confound_accepted: [axiotic]}

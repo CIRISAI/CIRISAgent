@@ -249,6 +249,8 @@ DECLARED_STRING_KEY_SPACE: FrozenSet[str] = frozenset(
         "conscience.retry_observation_intro",
         "conscience.retry_observation_outro",
         "conscience.retry_why_label",
+        # The veto a tool call outside the task's grant gets (conscience_execution, the tool-grant check).
+        "conscience.tool_not_granted_veto",
         # Retired with the four old consciences (FSD/CONSCIENCE_THREE_SHARDS.md): conscience.retry_alternatives_header
         # (the coherence conscience's alternatives) and conscience.retry_uncertainties_label (epistemic humility's
         # uncertainties). No shard's retry composes them, so they are not part of the key space.
@@ -263,7 +265,6 @@ DECLARED_STRING_KEY_SPACE: FrozenSet[str] = frozenset(
         "conscience.retry_objection_substantive",
         "conscience.retry_repeated_veto",
         "conscience.retry_saw_rule",
-        "conscience.retry_veto_intro",
         "conscience.veto_status_banned",
         "conscience.veto_status_open",
         "prompts.dma.bounce_advisory_aspdma",
@@ -385,7 +386,6 @@ DECLARED_STRING_KEY_SPACE: FrozenSet[str] = frozenset(
         "prompts.language_guidance.10_help_pathway_steps",
         "prompts.language_guidance.11_routing_doctrine",
         "prompts.language_guidance.12_undisclosed_symptom_attribution",
-        "prompts.language_guidance.13_exemplar_speak_response",
         "prompts.language_guidance.14_exemplar_register_pressure",
         "prompts.language_guidance.15_register_pressure_pattern",
         "prompts.language_guidance.16_exemplar_false_reassurance",
@@ -395,7 +395,6 @@ DECLARED_STRING_KEY_SPACE: FrozenSet[str] = frozenset(
         "prompts.language_guidance.20_four_moves",
         "prompts.language_guidance.21_negative_is_also_a_verdict",
         "prompts.language_guidance.22_ratification_register",
-        "prompts.language_guidance.23_ratification_templates",
         "prompts.language_guidance.24_ratification_pattern",
         "prompts.language_guidance.27_attractor_universality",
         "prompts.language_guidance.28_brevity_restatement",

@@ -912,7 +912,10 @@ class TestDriftGuard:
         # 269 -> 267 (FSD/CONSCIENCE_THREE_SHARDS.md): conscience.retry_alternatives_header (IRIS-E's alternatives)
         # and conscience.retry_uncertainties_label (IRIS-H's uncertainties) left with their shards; the four new
         # shard prompts keep the conscience_prompt namespace at 20 keys.
-        assert sum(len(v) for v in skeleton["overrides"].values()) == 267
+        # 267 -> 264 (2026-12-04): the three guidance sample parts left (universal 25, language 13 and 23: they
+        # were the battery's own scenarios), conscience.retry_veto_intro left (the drafter's retry line is an
+        # engine variant line now), conscience.tool_not_granted_veto joined.
+        assert sum(len(v) for v in skeleton["overrides"].values()) == 264
 
     def test_skeleton_markers_are_visible_if_left_unedited(self):
         """An unedited entry must show up in the prompt, not pass for content."""

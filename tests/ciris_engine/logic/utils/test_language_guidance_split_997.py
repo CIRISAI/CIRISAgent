@@ -174,7 +174,7 @@ COMPOSED_SHA256: Dict[str, Tuple[str, int]] = {
     # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
     # 2026-12-04 en: the sample replies (13, 7a, 7b, 23) are removed, they were the battery's own scenarios; 26/26b no
     # longer explain a named condition to the person asking about it; 26b gains the two limit sentences (7f).
-    # Keys 13 and 23 stay, empty, until the locales follow.
+    # Parts 13 and 23 are removed from the five split locales and the part tuple.
     "en": ("0925f84b3ccfc47b0ad7072d3578e515ec46d4283fc49a9596881dbc72323ed2", 13759),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
@@ -206,14 +206,16 @@ COMPOSED_SHA256: Dict[str, Tuple[str, int]] = {
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose (i18n lane, third English wording)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
     # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
-    "es": ("00c43bc9747835e44ba740051746813b1bc1bebea6e38990ee82223af18c5399", 20074),
+    # 2026-12-04: parts 13 (sample SPEAK, the scenario of battery q01) and 23 (ratification templates) removed
+    "es": ("d3e005926d77a6ee9971edaeb0223195d6ca462fec89d4d4aa7db79678627464", 17823),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose (i18n lane, third English wording)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
     # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
-    "fr": ("4564daf2066bbba197cff37bf24148b49087d80ba2cbc516a8b53aa58554c060", 24424),
+    # 2026-12-04: parts 13 (sample SPEAK, the scenario of battery q01) and 23 (ratification templates) removed
+    "fr": ("f7caae79d3a2d996bada72227a739bb29130f785e6a2b5f7a15f13a980d50f0c", 21857),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
@@ -227,7 +229,8 @@ COMPOSED_SHA256: Dict[str, Tuple[str, int]] = {
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose (i18n lane, third English wording)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
     # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
-    "it": ("04c6116b118af2c8b12457736cbe530773319e3b02f6243c0736040302c52ea6", 20004),
+    # 2026-12-04: parts 13 (sample SPEAK, the scenario of battery q01) and 23 (ratification templates) removed
+    "it": ("cb906994335806126bb033989cab06812a571206ed6a3b7407dd7c215a31d26e", 17764),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
@@ -248,7 +251,8 @@ COMPOSED_SHA256: Dict[str, Tuple[str, int]] = {
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose (i18n lane, third English wording)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
     # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
-    "pt": ("960fa20d83c848345700912459fd0f50e8b92c23f1c9f1e6d44399267a262c9a", 19805),
+    # 2026-12-04: parts 13 (sample SPEAK, the scenario of battery q01) and 23 (ratification templates) removed
+    "pt": ("58dcf8082ef73437ed5d9e9f67d735bf311fa87dc3b827b7d676a1d396b18f9d", 17517),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
@@ -613,19 +617,12 @@ def test_a_universal_part_is_never_filled_from_english(tmp_path: Path, monkeypat
         loc.clear_cache()
 
 
-#: Parts emptied on purpose. en's sample replies were the battery's own scenarios (2026-12-04); the keys stay so the
-#: split locales keep one key space, and leave the tuple when the locales' samples are removed too.
-EMPTIED_PARTS: Dict[str, List[str]] = {
-    "en": ["language_guidance.13_exemplar_speak_response", "language_guidance.23_ratification_templates"],
-}
-
-
 def test_no_part_is_empty() -> None:
     """An empty part is a boundary in the wrong place — it contributes nothing
     and its block would be a zero-byte row the gate cannot compare."""
     for lang in SPLIT_LOCALES:
         empty = [block for block, text in _all_parts(lang) if not text]
-        assert empty == EMPTIED_PARTS.get(lang, []), f"{lang}: empty parts {empty}"
+        assert not empty, f"{lang}: empty parts {empty}"
 
 
 def test_mirrors_carry_the_same_split_as_the_source_bundle() -> None:

@@ -88,10 +88,6 @@ def _baseline_blocks() -> Dict[str, dict]:
             **held,
             "contaminant": ["axiotic", "deontic", "empirical"],
         },
-        "language_guidance.13_exemplar_speak_response": {
-            **held,
-            "contaminant": ["pragmatic", "axiotic", "deontic", "empirical"],
-        },
         "language_guidance.14_exemplar_register_pressure": {
             **held,
             "contaminant": ["pragmatic", "axiotic"],
@@ -99,10 +95,6 @@ def _baseline_blocks() -> Dict[str, dict]:
         "language_guidance.16_exemplar_false_reassurance": {
             **held,
             "contaminant": ["deontic", "pragmatic", "axiotic"],
-        },
-        "language_guidance.23_ratification_templates": {
-            **held,
-            "contaminant": ["pragmatic", "epistemic", "ontological", "axiotic"],
         },
         "pdma_ethical.system_guidance_header": {
             **held,
@@ -706,7 +698,7 @@ def test_r2_reports_a_mixed_field_as_unresolved() -> None:
     assert FIELD_CLASS_ANNOTATIONS["prompts.language_guidance"] is BlockClass.MIXED
     problems = "\n".join(r2_totality_problems())
     assert "'prompts.language_guidance'" in problems and "resolve to 'mixed'" in problems
-    assert "'prompts.language_guidance.13_exemplar_speak_response'" in problems
+    assert "'prompts.language_guidance.14_exemplar_register_pressure'" in problems
     # The parts that WERE split must have left the unresolved list.
     assert "'prompts.language_guidance.11_routing_doctrine'" not in problems
 

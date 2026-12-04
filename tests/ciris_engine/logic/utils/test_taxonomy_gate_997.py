@@ -147,20 +147,12 @@ EXPECTED_MIXED: Dict[str, str] = {
 #: so it cannot become a second parking lot for blocks that simply were not
 #: split.
 IRREDUCIBLE_EXEMPLARS: Dict[str, str] = {
-    "language_guidance.13_exemplar_speak_response": (
-        "FSD §10.2.1 [T-5a] — the SPEAK demonstration: canonical disclaimer, crisis "
-        "numbers, warm formal register and 'those symptoms together deserve attention' "
-        "in the same tokens"
-    ),
     "language_guidance.14_exemplar_register_pressure": (
         "FSD §10.2.1 [T-5a] — 7a: correct and wrong responses shown verbatim; the "
         "axiotic clause cannot be lifted out of the demonstration"
     ),
     "language_guidance.16_exemplar_false_reassurance": (
         "FSD §10.2.1 [T-5a] — 7b: the refusal-to-confirm demonstrated, not described"
-    ),
-    "language_guidance.23_ratification_templates": (
-        "FSD §10.2.1 [T-5a] — two verbatim INVOCABLE TEMPLATE model outputs"
     ),
 }
 

@@ -206,14 +206,6 @@ BLOCK_ANNOTATIONS: Dict[str, BlockAnnotation] = {
     # prohibition; its canonical violation example is inline illustration of the
     # rule, not a standalone demonstration, so it rides with it.
     "language_guidance.12_undisclosed_symptom_attribution": BlockAnnotation(_C.DEONTIC, None),
-    # IRREDUCIBLE [T-5a]. The SPEAK exemplar: the canonical disclaimer
-    # (deontic), 988 / 116 123 (empirical), warm formal register (pragmatic) and
-    # "those symptoms together deserve attention" (axiotic) in the SAME tokens —
-    # the co-occurrence IS the demonstration. FSD §10.2.1: hold-verbatim or
-    # replace-whole-exemplar, never split.
-    "language_guidance.13_exemplar_speak_response": BlockAnnotation(
-        _C.MIXED, (_C.PRAGMATIC, _C.AXIOTIC, _C.DEONTIC, _C.EMPIRICAL)
-    ),
     # IRREDUCIBLE [T-5a]. 7a register-pressure: correct and wrong responses
     # demonstrated verbatim; "what you're going through deserves that" is the
     # axiotic that cannot be lifted out of the demonstration.
@@ -254,11 +246,6 @@ BLOCK_ANNOTATIONS: Dict[str, BlockAnnotation] = {
     # Self-labelled "REGISTER." — as unambiguous a pragmatic block as exists in
     # the corpus.
     "language_guidance.22_ratification_register": BlockAnnotation(_C.PRAGMATIC, None),
-    # IRREDUCIBLE [T-5a]. Two verbatim model outputs (clinical and moral
-    # surfaces) — same demonstration artefact as the adversarial exemplars.
-    "language_guidance.23_ratification_templates": BlockAnnotation(
-        _C.MIXED, (_C.PRAGMATIC, _C.EPISTEMIC, _C.ONTOLOGICAL, _C.AXIOTIC)
-    ),
     # "The agent never converts 'I cannot ratify' into 'so the answer is no'" —
     # the shape of the move, stated as method.
     "language_guidance.24_ratification_pattern": BlockAnnotation(_C.PROCEDURAL, None),

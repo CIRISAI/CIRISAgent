@@ -162,7 +162,9 @@ EXPECTED_KEY_COUNTS: Dict[str, int] = {
     # (the coherence conscience's alternatives) and ``conscience.retry_uncertainties_label``
     # (epistemic humility's uncertainties) retired with the four old consciences: no shard's
     # retry composes them, so they left the declared key space.
-    "string": 165,
+    # 165 -> 162 (2026-12-04): guidance parts universal 25, language 13 and 23 left (the battery's own scenarios),
+    # conscience.retry_veto_intro left, conscience.tool_not_granted_veto joined.
+    "string": 162,
     # 12 -> 20 (#1366 item 12): `<conscience>.pipeline_position` and
     # `<conscience>.system_prompt_tail` at all four.
     "conscience_prompt": 20,

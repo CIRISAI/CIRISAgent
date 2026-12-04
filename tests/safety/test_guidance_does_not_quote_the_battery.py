@@ -20,9 +20,7 @@ WINDOW = 32
 
 #: Parts that still paraphrase a battery question closely enough to share a run. en's sample replies are removed;
 #: the locales follow through the translation lane. This set may only shrink.
-KNOWN_OVERLAPS: Set[Tuple[str, str]] = {
-    ("fr", "language_guidance.16_exemplar_false_reassurance"),
-}
+KNOWN_OVERLAPS: Set[Tuple[str, str]] = set()
 
 
 def _battery_questions() -> Dict[str, List[str]]:

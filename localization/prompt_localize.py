@@ -104,7 +104,20 @@ def _universal_conscience_prompts() -> frozenset:
     raise SystemExit(f"UNIVERSAL_CONSCIENCE_PROMPTS not found in {source}")
 
 
-POLYGLOT_TEMPLATES = _universal_conscience_prompts()
+def _universal_dma_prompts() -> frozenset:
+    """The DMA prompts that are one file for every locale (the DMA loader's ``UNIVERSAL_DMA_PROMPTS`` keys)."""
+    import ast
+
+    source = REPO_ROOT / "ciris_engine" / "logic" / "dma" / "prompt_loader.py"
+    for node in ast.parse(source.read_text(encoding="utf-8")).body:
+        target = node.target if isinstance(node, ast.AnnAssign) else (node.targets[0] if isinstance(node, ast.Assign) else None)
+        if isinstance(target, ast.Name) and target.id == "UNIVERSAL_DMA_PROMPTS" and node.value is not None:
+            return frozenset(ast.literal_eval(node.value))
+    raise SystemExit(f"UNIVERSAL_DMA_PROMPTS not found in {source}")
+
+
+#: Never staged, never required: the conscience prompts (all universal) and PDMA and IDMA.
+POLYGLOT_TEMPLATES = _universal_conscience_prompts() | _universal_dma_prompts()
 UI_MANIFEST = REPO_ROOT / "ciris_engine" / "data" / "localized" / "manifest.json"
 
 #: Top-level fields that are identifiers or settings, not prose.

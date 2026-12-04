@@ -639,13 +639,16 @@ class TestFailLoudOnPartialApplication:
         from ciris_engine.logic.dma.prompt_loader import DMAPromptLoader
 
         _activate(monkeypatch, _valid_manifest(tmp_path))
+        # A localized stage (the drafter). PDMA and IDMA are one file for every locale (UNIVERSAL_DMA_PROMPTS), so
+        # serving their base file is not a locale fallback.
         with pytest.raises(RuntimeError) as exc:
-            DMAPromptLoader(language="xx").load_prompt_template("pdma_ethical")
+            DMAPromptLoader(language="xx").load_prompt_template("action_selection_pdma")
         assert "would put the original CIRIS prompt into a research arm" in str(exc.value)
 
     def test_r3_silent_locale_fallback_raises_for_conscience_prompts(self, monkeypatch, tmp_path):
-        """IRIS-F (``fidelity_conscience.yml``, the one localizable shard) is localized in all 28 locales since
-        the 2.24.4 lane, so a language with no localized file is what reaches the English fallback here."""
+        """No conscience prompt has a locale copy (all four are ``UNIVERSAL_CONSCIENCE_PROMPTS`` since 2026-12-04),
+        and the conscience loader still refuses to serve the base file to a non-English arm that does not
+        replace it."""
         from ciris_engine.logic.conscience.prompt_loader import ConsciencePromptLoader
 
         _activate(monkeypatch, _valid_manifest(tmp_path))

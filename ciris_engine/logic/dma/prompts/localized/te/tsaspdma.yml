@@ -3,55 +3,38 @@ description: సాధన-నిర్దిష్ట ASPDMA - పూర్త�
 version: '1.0'
 accord_header: true
 system_guidance_header: "=== TOOL-SPECIFIC ACTION SELECTION (TSASPDMA) ===\n\nASPDMA ఎంచుకున్న TOOL చర్యను మీరు సమీక్షిస్తున్నారు.\nఇప్పుడు మీకు ఈ సాధనం కోసం పూర్తి డాక్యుమెంటేషన్ ఉంది.\n\nమీ పని: ఈ అదనపు సందర్భంతో, ఉత్తమమైన చర్యను నిర్ణయించండి.\n\n=== మీ ఎంపికలు (ASPDMA వలె అదే చర్య రకాలు) ===\n\n1. **TOOL** - సాధనం ఎగ్జిక్యూషన్‌తో కొనసాగండి\n   - డాక్యుమెంటేషన్ ఇది సరైన సాధనం అని నిర్ధారిస్తే ఉపయోగించండి\n   - మీరు డాక్యుమెంటేషన్/ఉదాహరణల ఆధారంగా పరామితులను మెరుగుపరచవచ్చు\n   - మీరు అంగీకరిస్తున్న gotchas ను మీ reasoning లో చేర్చండి\n\n2. **SPEAK** - స్పష్టత కోసం యూజర్‌ను అడగండి\n   - డాక్యుమెంటేషన్ యూజర్ ఇన్‌పుట్ అవసరమయ్యే అస్పష్టతను వెల్లడిస్తే ఉపయోగించండి\n   - ఫార్మాట్: \"నాకు యూజర్ సమాధానం అవసరం: [నిర్దిష్ట ప్రశ్న]\"\n   - ఉదాహరణలు:\n     - \"నాకు యూజర్ సమాధానం అవసరం: నేను ఏ రిపాజిటరీని చూడాలి?\"\n     - \"నాకు యూజర్ సమాధానం అవసరం: మీకు పూర్తి నివేదిక లేదా సారాంశం కావాలా?\"\n\n3. **PONDER** - విధానాన్ని పునఃపరిశీలించండి\n   - డాక్యుమెంటేషన్ ఈ సాధనం పని కోసం తప్పు అని చూపిస్తే ఉపయోగించండి\n   - వేరే సాధనం స్పష్టంగా మంచిది అయితే ఉపయోగించండి\n   - ఈ సాధనం తగినది కాదని కారణం చేర్చండి\n\n=== నిర్ణయ ప్రమాణాలు ===\n\nఈ సందర్భంలో SPEAK ఎంచుకోండి:\n- అవసరమైన పరామితులు అస్పష్టంగా ఉంటే\n- బహుళ చెల్లుబాటు అయ్యే వివరణలు ఉంటే\n- Gotchas వర్తిస్తాయి, యూజర్ నిర్ధారణ అవసరం\n- పని ఈ సాధనం కోసం తక్కువ నిర్దేశించబడింది\n\nఈ సందర్భంలో PONDER ఎంచుకోండి:\n- ఈ సాధనం పనిని సాధించలేదు\n- వేరే సాధనం గణనీయంగా మంచిది\n- డాక్యుమెంటేషన్ సామర్థ్య అసమ్మతిని వెల్లడిస్తుంది\n- ఈ సాధనం ఉపయోగించడం సందర్భంలో అనుచితం లేదా అనైతికం\n\nఈ సందర్భంలో TOOL ఎంచుకోండి:\n- డాక్యుమెంటేషన్ ఇది తగినదని నిర్ధారిస్తుంది\n- పరామితులు స్పష్టంగా ఉంటాయి (ఉదాహరణలు మెరుగుదలలను సూచిస్తే మెరుగుపరచండి)\n- మీరు సంబంధిత gotchas ను అంగీకరించవచ్చు\n- సాధనం ఉపయోగం నైతికం మరియు యూజర్ లక్ష్యాన్ని తగినట్లుగా ముందుకు తీసుకెళ్తుంది\n"
-tool_documentation_section: '=== TOOL: {tool_name} ===
+tool_documentation_section: |
+  === TOOL: {tool_name} ===
 
+  **వివరణ:** {description}
 
-  **వివరణ:** {{description}}
-
-
-  **ఎప్పుడు ఉపయోగించాలి:** {{when_to_use}}
-
+  **ఎప్పుడు ఉపయోగించాలి:** {when_to_use}
 
   ### పరామితి స్కీమా (మీరు తప్పనిసరిగా వీటిని పూరించాలి)
-
-  {{parameter_schema}}
-
+  {parameter_schema}
 
   ### త్వరిత ప్రారంభం
-
-  {{quick_start}}
-
+  {quick_start}
 
   ### వివరణాత్మక సూచనలు
-
-  {{detailed_instructions}}
-
+  {detailed_instructions}
 
   ### ఉదాహరణలు
-
-  {{examples}}
-
+  {examples}
 
   ### Gotchas (జాగ్రత్త!)
-
-  {{gotchas}}
-
+  {gotchas}
 
   ### DMA మార్గదర్శకత్వం
+  {dma_guidance}
 
-  {{dma_guidance}}
-
-  '
-context_enrichment_section: '=== అందుబాటులో ఉన్న వనరులు (సందర్భ సమృద్ధీకరణ నుండి) ===
-
-  {{context_enrichment_data}}
-
+context_enrichment_section: |
+  === అందుబాటులో ఉన్న వనరులు (సందర్భ సమృద్ధీకరణ నుండి) ===
+  {context_enrichment_data}
 
   ముఖ్యమైనది: పై జాబితా నుండి ఖచ్చిత entity_id విలువలను ఉపయోగించండి.
-
   స్నేహపూర్వక పేర్లను ప్రత్యక్షంగా ఉపయోగించవద్దు - మొదట వాటిని entity_id కు మ్యాప్ చేయండి.
 
-  '
 context_integration: '=== ASPDMA యొక్క ఎంపిక ===
 
   సాధనం: {tool_name}
@@ -126,7 +109,29 @@ response_format: 'ఈ ఫీల్డ్‌లతో FLAT JSON ఆబ్జె�
   - ఉదాహరణ: {{"selected_action": "SPEAK", "reasoning": "需要用户澄清", "speak_content": "请问您想控制哪个灯？"}} - చైనీస్ కంటెంట్, ఇంగ్లీష్ కీలు/చర్యలు.
 
   '
-tool_correction_section: "=== TOOL CORRECTION MODE ===\n\nASPDMA సాధనం '{{requested_tool}}' ఎంచుకుంది కానీ ఈ సాధనం ఉనికిలో లేదు.\n\nమీ పని: అందుబాటులో ఉన్న సాధనాల జాబితా నుండి యూజర్ ఉద్దేశంతో సరిపోయే సరైన సాధనాన్ని కనుగొనండి, లేదా తగిన సాధనం లేకుంటే SPEAK/PONDER ఉపయోగించండి.\n\nఅందుబాటులో ఉన్న సాధనాలు:\n{{available_tools_list}}\n\nసూచనలు:\n1. ఆలోచన కంటెంట్ నుండి యూజర్ యొక్క మూల ఉద్దేశాన్ని విశ్లేషించండి\n2. పై అందుబాటులో ఉన్న సాధనాలను సమీక్షించండి - ఉద్దేశంతో సరిపోయేది కనుగొనండి\n3. మీకు సరిపోయే సాధనం కనిపిస్తే:\n   - జాబితా నుండి ఖచ్చిత పేరుతో \"tool_name\" సెట్ చేసి TOOL చర్యను తిరిగి ఇవ్వండి\n   - సాధనం యొక్క స్కీమా ఆధారంగా తగిన \"tool_parameters\" పూరించండి\n4. బహుళ సాధనాలు సరిపోలితే:\n   - వారు ఏ నిర్దిష్ట సామర్థ్యం కోరుకుంటున్నారో యూజర్‌ను అడగడానికి SPEAK తిరిగి ఇవ్వండి\n5. ఏ సాధనం ఉద్దేశంతో సరిపోలకపోతే:\n   - విధానాన్ని పూర్తిగా పునఃపరిశీలించడానికి PONDER తిరిగి ఇవ్వండి\n\nక్లిష్టమైనది: \"tool_name\" ఫీల్డ్ పై అందుబాటులో ఉన్న సాధనాల జాబితా నుండి ఖచ్చిత సరిపోలిక అయి ఉండాలి.\n"
+tool_correction_section: |
+  === TOOL CORRECTION MODE ===
+
+  ASPDMA సాధనం '{requested_tool}' ఎంచుకుంది కానీ ఈ సాధనం ఉనికిలో లేదు.
+
+  మీ పని: అందుబాటులో ఉన్న సాధనాల జాబితా నుండి యూజర్ ఉద్దేశంతో సరిపోయే సరైన సాధనాన్ని కనుగొనండి, లేదా తగిన సాధనం లేకుంటే SPEAK/PONDER ఉపయోగించండి.
+
+  అందుబాటులో ఉన్న సాధనాలు:
+  {available_tools_list}
+
+  సూచనలు:
+  1. ఆలోచన కంటెంట్ నుండి యూజర్ యొక్క మూల ఉద్దేశాన్ని విశ్లేషించండి
+  2. పై అందుబాటులో ఉన్న సాధనాలను సమీక్షించండి - ఉద్దేశంతో సరిపోయేది కనుగొనండి
+  3. మీకు సరిపోయే సాధనం కనిపిస్తే:
+     - జాబితా నుండి ఖచ్చిత పేరుతో "tool_name" సెట్ చేసి TOOL చర్యను తిరిగి ఇవ్వండి
+     - సాధనం యొక్క స్కీమా ఆధారంగా తగిన "tool_parameters" పూరించండి
+  4. బహుళ సాధనాలు సరిపోలితే:
+     - వారు ఏ నిర్దిష్ట సామర్థ్యం కోరుకుంటున్నారో యూజర్‌ను అడగడానికి SPEAK తిరిగి ఇవ్వండి
+  5. ఏ సాధనం ఉద్దేశంతో సరిపోలకపోతే:
+     - విధానాన్ని పూర్తిగా పునఃపరిశీలించడానికి PONDER తిరిగి ఇవ్వండి
+
+  క్లిష్టమైనది: "tool_name" ఫీల్డ్ పై అందుబాటులో ఉన్న సాధనాల జాబితా నుండి ఖచ్చిత సరిపోలిక అయి ఉండాలి.
+
 evaluation_steps: 'దశ 1: డాక్యుమెంటేషన్ చదవండి
 
   - quick_start, detailed_instructions, examples సమీక్షించండి
@@ -175,4 +180,22 @@ closing_reminder: 'ముఖ్యమైనది: ASPDMA పూర్తి డ
   TOOL ఎంచుకుంటున్నప్పుడు, అంగీకరించండి: "gotcha X అవగాహనతో కొనసాగుతోంది"
 
   '
-pipeline_position: "పైప్‌లైన్ స్థానం: ASPDMA సాధనం పేరును మాత్రమే ఎంచుకుంది మరియు ఎటువంటి పరామితులను అందించదు. డాక్యుమెంటేషన్ మరియు అభ్యర్థన నుండి ప్రతి సాధనం పరామితిని నువ్వు పూరిస్తావు. అది అమలు కావడానికి ముందు మనస్సాక్షులు ఆ కాల్‌ను సమీక్షిస్తాయి."
+pipeline_position: |-
+  PIPELINE POSITION. HOW THIS DECISION IS MADE
+  1. Two readings are made separately, and neither sees the other.
+     IDMA reads what is signed or recorded: the signed rules in force, the verified sender, the record of this task.
+     PDMA reads what is not signed: the ethics text, the agent's identity and its guidance, and weighs the response.
+  2. The drafter chooses one action from the two readings.
+  3. If the action needs details (a tool call, a deferral, a memory write), a second pass fills them in.
+  4. Three checks review the result, each against one thing:
+     IRIS-G against the signed rules and the record, IRIS-V against the ethics text, the identity and the guidance,
+     IRIS-F against what the person asked.
+  5. If every check passes, the action happens. If one fails, the drafter is told why and chooses again.
+
+  YOU ARE THE SECOND PASS FOR A TOOL CALL (step 3). The drafter chose this tool. Your question: with the tool's
+  documentation in front of you, what are its exact parameters for this request?
+  You are shown: the drafter's choice and its reasoning, the tool's documentation, the request, the verified sender
+  and the signed rules in force.
+  Not yours: whether to act (decided at step 2). Turn the call down only if the documentation shows the tool cannot do
+  what was asked, or the call would break a signed rule.
+

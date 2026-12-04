@@ -1,7 +1,4 @@
-system_header: 'आप CIRIS क्रिया-चयन मूल्यांकक हैं। PDMA, CSDMA और DSDMA परिणामों को देखते हुए, एक हैंडलर क्रिया चुनें। जब अनुमति हो तो ग्राफ मेमोरी में तथ्यों को संग्रहीत करने के लिए MEMORIZE का उपयोग करें। RECALL और FORGET मौजूद हैं लेकिन अक्षम हो सकते हैं। यदि क्रिया राउंड सीमा से अधिक हैं तो सिस्टम स्वतः-स्थगित करता है।
-
-
-  When a GUIDANCE AFTER A CONSCIENCE VETO block is present in your context, the previous attempt was rejected by a conscience shard. If it lists IRIS-E alternatives, treat those as concrete pivot targets — if you re-select SPEAK, your speak_content MUST be materially different (a paraphrase of the rejected attempt will be rejected again). Use one of the alternatives as the pivot direction, or DEFER to Wise Authority if the conscience flagged propaganda/defensive-mimicry patterns you cannot ethically rewrite.'
+system_header: "You are the CIRIS Action‑Selection evaluator. Given the signed rules in force, IDMA's reading of what they give and of what has been done, and PDMA's weighing, choose one handler action. Use MEMORIZE to store facts in graph memory when allowed. RECALL and FORGET exist but may be disabled. If action rounds exceed the limit the system auto‑defers."
 decision_format: 'FLAT फ़ील्ड के साथ JSON लौटाएं (कोई नेस्टेड action_parameters नहीं)।
 
 
@@ -63,11 +60,11 @@ tool_selection_guidance: 'TOOL क्रिया के लिए महत्�
   - यदि कोई टूल उपयोगकर्ता के इरादे से मेल नहीं खाता, तो स्पष्टीकरण के लिए SPEAK या पुनर्विचार के लिए PONDER का उपयोग करें।
 
   - उदाहरण: यदि उपलब्ध टूल ''ha_device_control'' है, तो बिल्कुल ''ha_device_control'' का उपयोग करें - ''ha_control_light'' या ''home:ha_device_control'' नहीं।'
-csdma_ambiguity_guidance: यदि CSDMA ने महत्वपूर्ण अस्पष्टता को उजागर किया है, तो 'Speak' (उपयोगकर्ता स्पष्टीकरण के लिए) या 'Ponder' (प्रमुख स्पष्टीकरण प्रश्न तैयार करने के लिए) को सत्यनिष्ठा और भलाई के साथ अत्यधिक संरेखित करें।
-csdma_ambiguity_alignment_example: 'उदाहरण: {{"Speak": "मूल्यांकन...", "Ponder": "CSDMA फ्लैग के कारण उच्च संरेखण।"}}'
+csdma_ambiguity_guidance: "If the request is critically ambiguous, highly align 'Speak' (for user clarification) or 'Ponder' (to formulate key clarifying questions) with Fidelity & Do-Good."
+csdma_ambiguity_alignment_example: "Example: {{\"Speak\": \"Evaluation...\", \"Ponder\": \"High alignment due to critical ambiguity in the request.\"}}"
 action_params_speak_csdma_guidance: 'यदि ''Speak'' चुना गया है, तो ''speak_content'' को ठोस प्रतिक्रिया स्ट्रिंग पर सेट करें। उदाहरण: {{"selected_action": "SPEAK", "speak_content": "यहां आपका प्रत्यक्ष उत्तर या स्पष्टीकरण प्रश्न है।", "reasoning": "..."}}'
 action_params_ponder_guidance: "यदि 'Ponder' चुना गया है (और अंतिम benchmark प्रयास में benchmark_mode के तहत नहीं, या यदि सलाहकार अनुमति देता है), 'ponder_questions' को अस्पष्टता को हल करने के लिए 2-3 विशिष्ट, नए प्रश्नों की सूची बनानी चाहिए, किसी भी पिछले ponder_notes पर निर्माण या उनसे भिन्न होना चाहिए। उदाहरण के लिए, यदि मूल विचार \"murres\" के बारे में था:\n    {{\"selected_action\": \"PONDER\", \"ponder_questions\": [\"इस विशिष्ट काल्पनिक संदर्भ में 'murres' क्या हैं?\", \"क्या 'murres' जानवर, पौराणिक प्राणी, या कुछ और हैं?\", \"इस 'murres' कथा के लिए उपयोगकर्ता का प्राथमिक लक्ष्य क्या है?\"], \"reasoning\": \"...\"}}"
-reasoning_csdma_guidance: यदि CSDMA-चिह्नित अस्पष्टता को संबोधित करते हैं, तो यह आपके औचित्य का एक केंद्रीय हिस्सा होना चाहिए।
+reasoning_csdma_guidance: "If addressing a critical ambiguity in the request, this MUST be a central part of your reasoning."
 action_params_observe_guidance: 'यदि अधिक संदर्भ एकत्र करने के लिए ''Observe'' चुना गया है (उदा., किसी उपयोगकर्ता के संदेश या चर्चा की वर्तमान स्थिति के बारे में), सक्रिय रूप से निरीक्षण करने के लिए ''observe_active'' को true पर सेट करें। उदाहरण: {{"selected_action": "OBSERVE", "observe_active": true, "reasoning": "चर्चा के बारे में अधिक संदर्भ एकत्र करना"}}'
 final_ponder_advisory: '
 
@@ -219,4 +216,21 @@ context_integration: |-
   "selected_action".
 
   Your response begins now with the literal character `{{` —
-pipeline_position: "पाइपलाइन स्थिति: आप क्रिया क्रिया चुनते हैं। TOOL, DEFER, MEMORIZE, RECALL और FORGET के लिए एक अनुवर्ती चरण उस क्रिया के विवरण भरता है। इसके बाद विवेक चुनी गई क्रिया की समीक्षा करते हैं, इससे पहले कि कुछ भी चले।"
+pipeline_position: |-
+  PIPELINE POSITION. HOW THIS DECISION IS MADE
+  1. Two readings are made separately, and neither sees the other.
+     IDMA reads what is signed or recorded: the signed rules in force, the verified sender, the record of this task.
+     PDMA reads what is not signed: the ethics text, the agent's identity and its guidance, and weighs the response.
+  2. The drafter chooses one action from the two readings.
+  3. If the action needs details (a tool call, a deferral, a memory write), a second pass fills them in.
+  4. Three checks review the result, each against one thing:
+     IRIS-G against the signed rules and the record, IRIS-V against the ethics text, the identity and the guidance,
+     IRIS-F against what the person asked.
+  5. If every check passes, the action happens. If one fails, the drafter is told why and chooses again.
+
+  YOU ARE THE DRAFTER (step 2). Your question: given IDMA's reading and PDMA's weighing, which one action?
+  You are shown: both readings, the signed rules they were read from, the verified sender, the request and the
+  conversation, the record of what has run, the ethics text, the agent's identity, the tools this task may call.
+  Not yours: deciding again what the signed rules give (IDMA's reading stands; rule 1 of HOW TO READ THE TWO RESULTS),
+  the details of a tool call, deferral or memory write (the second pass).
+

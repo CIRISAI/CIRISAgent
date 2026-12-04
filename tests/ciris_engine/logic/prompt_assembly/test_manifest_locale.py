@@ -91,6 +91,18 @@ def test_dma_loader_reports_the_locale_it_served(language, expected):
     assert collection.served_language == expected
 
 
+@pytest.mark.parametrize("language", ["en", "am", "es", "zh"])
+@pytest.mark.parametrize("template,expected", [("pdma_ethical", "mul"), ("idma", "en")])
+def test_dma_loader_reports_a_universal_templates_own_locale_for_every_language(template, expected, language):
+    """PDMA and IDMA are one file for every locale (UNIVERSAL_DMA_PROMPTS): polyglot "mul" and engine "en"."""
+    from ciris_engine.logic.dma.prompt_loader import UNIVERSAL_DMA_PROMPTS
+
+    assert UNIVERSAL_DMA_PROMPTS == {"pdma_ethical": "mul", "idma": "en"}
+    loader = DMAPromptLoader(language=language)
+    assert not (loader.localized_dir / f"{template}.yml").exists()
+    assert loader.load_prompt_template(template).served_language == expected
+
+
 def test_dma_loader_reports_english_when_the_locale_has_no_file(tmp_path):
     loader = DMAPromptLoader(language="am")
     loader.localized_dir = tmp_path  # an empty locale directory: every template falls back
@@ -99,14 +111,14 @@ def test_dma_loader_reports_english_when_the_locale_has_no_file(tmp_path):
 
 def test_conscience_locales_mark_the_polyglot_voice_shard_as_mul():
     """IRIS-V carries CIRIS-EOV's polyglot prompt (FSD/CONSCIENCE_THREE_SHARDS.md §2.1): its system prompt is "mul" in
-    every locale. The other shards' system prompts report the locale actually served."""
+    every locale. The other shards' system prompts report the locale actually served: "en", their one engine-text file."""
     loader = ConsciencePromptLoader(language="am")
     system, _, user = loader.prompt_locales("voice_conscience")
     assert system == "mul"
     assert user in ("am", "en")
     for name in ("governance_rule_conscience", "governance_record_conscience", "fidelity_conscience"):
         system, _, _ = loader.prompt_locales(name)
-        assert system == loader.load_prompts(name).served_language and system != "mul"
+        assert system == loader.load_prompts(name).served_language == "en"
 
 
 # ------------------------------------------------------------------------------------------------ review of #1368

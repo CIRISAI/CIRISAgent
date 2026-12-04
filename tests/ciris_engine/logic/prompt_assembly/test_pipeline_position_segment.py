@@ -12,6 +12,7 @@ checked in English, under a template whose paragraph is translated, and against 
 
 import hashlib
 import re
+import shutil
 from contextlib import ExitStack
 from typing import Any, Awaitable, Callable, Dict, List, Tuple
 from unittest.mock import patch
@@ -19,9 +20,13 @@ from unittest.mock import patch
 import pytest
 import yaml
 
-from ciris_engine.logic.conscience.prompt_loader import ConsciencePromptLoader, ConsciencePrompts
+from ciris_engine.logic.conscience.prompt_loader import (
+    UNIVERSAL_CONSCIENCE_PROMPTS,
+    ConsciencePromptLoader,
+    ConsciencePrompts,
+)
 from ciris_engine.logic.dma.base_dma import BaseDMA
-from ciris_engine.logic.dma.prompt_loader import DMAPromptLoader
+from ciris_engine.logic.dma.prompt_loader import UNIVERSAL_DMA_PROMPTS, DMAPromptLoader
 from ciris_engine.logic.prompt_assembly import assembler as assembler_module
 from ciris_engine.logic.prompt_assembly.assembler import PromptAssembler
 from ciris_engine.schemas.context.prompt_provenance import (
@@ -262,78 +267,96 @@ def _shipped_locale_field(stage: PromptStage, language: str) -> Any:
     return (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("pipeline_position")
 
 
+#: Stages whose template is ONE file for every locale (Eric, 2026-12-04: "PDMA universal IDMA english only ...
+#: drafter and second passes localized"): PDMA and IDMA (``UNIVERSAL_DMA_PROMPTS``) and every conscience prompt
+#: (``UNIVERSAL_CONSCIENCE_PROMPTS``). No locale copy of them ships, so the paragraph is the base file's everywhere.
+UNIVERSAL_STAGES = {
+    stage
+    for stage, (family, name) in TEMPLATES.items()
+    if name in (UNIVERSAL_DMA_PROMPTS if family == "dma" else UNIVERSAL_CONSCIENCE_PROMPTS)
+}
+
+
+def test_the_universal_stages_are_pdma_idma_and_the_four_conscience_prompts() -> None:
+    assert UNIVERSAL_STAGES == {
+        PromptStage.PDMA,
+        PromptStage.IDMA,
+        PromptStage.VOICE,
+        PromptStage.GOVRULE,
+        PromptStage.GOVRECORD,
+        PromptStage.FIDELITY,
+    }
+
+
 @pytest.mark.parametrize("language", LANGUAGES)
-@pytest.mark.parametrize(
-    "stage",
-    [
-        pytest.param(
-            s,
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason=(
-                    "the localized fidelity_conscience.yml is an English seed of the item-8 text until the translate "
-                    "lane translates it: the loader serves the English base whole, so no locale copy is loaded"
-                ),
-            ),
-        )
-        if s is PromptStage.FIDELITY
-        else s
-        for s in PromptStage
-    ],
-    ids=lambda s: s.value,
-)
+@pytest.mark.parametrize("stage", list(PromptStage), ids=lambda s: s.value)
 def test_a_locale_without_the_field_gets_the_english_paragraph(stage: PromptStage, language: str, tmp_path: Any) -> None:
     """A locale copy lacking the field falls back to the English one, field by field.
 
     Synthetic: the shipped translation with ``pipeline_position`` removed, so the fallback is exercised however
-    far the i18n lane has translated the field.
+    far the i18n lane has translated the field. A universal stage has no locale copy to take the field out of:
+    its one base file loads whole, field included.
     """
     family, name = TEMPLATES[stage]
     source = _source(family)
     synthetic = prompts_dir_without_field(source, tmp_path / "prompts", language, "pipeline_position")
-    if (synthetic / "localized" / language / f"{name}.yml").exists():
+    copy = synthetic / "localized" / language / f"{name}.yml"
+    assert copy.exists() == (stage not in UNIVERSAL_STAGES), f"{language}/{name}: a universal stage has no locale copy"
+    if copy.exists():
         # The premise: the locale's own copy is loaded, and it lacks the field.
         if family == "dma":
             loaded = DMAPromptLoader(prompts_dir=str(synthetic), language=language).load_prompt_template(name)
         else:
             loaded = ConsciencePromptLoader(prompts_dir=str(synthetic), language=language).load_prompts(name)
         assert loaded.pipeline_position is None
-    # Else no localized copy of this template ships: the English template loads whole, field included.
     assert _position(stage, language, synthetic) == _english_field(stage)
 
 
-#: The localized pdma_ethical.yml, idma.yml and fidelity_conscience.yml are English copies of the m4-next templates
-#: until the translate lane translates them (see _locale_chain_helpers.PENDING_LANE); strict, so the marks come off
-#: when the lane lands.
-PENDING_LANE_STAGES = {PromptStage.PDMA, PromptStage.IDMA, PromptStage.FIDELITY}
-
-
 @pytest.mark.parametrize("language", LANGUAGES)
-@pytest.mark.parametrize(
-    "stage",
-    [
-        pytest.param(
-            s,
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason=(
-                    "English copy of the m4-next template until the translate lane "
-                    "(localization/prompt_localize.py) translates it"
-                ),
-            ),
-        )
-        if s in PENDING_LANE_STAGES
-        else s
-        for s in PromptStage
-    ],
-    ids=lambda s: s.value,
-)
+@pytest.mark.parametrize("stage", sorted(set(PromptStage) - UNIVERSAL_STAGES, key=lambda s: s.value), ids=lambda s: s.value)
 def test_a_locale_that_translates_the_field_renders_its_own(stage: PromptStage, language: str) -> None:
     """Where the shipped locale carries a translated paragraph, that is what renders, not the English one."""
     own = _shipped_locale_field(stage, language)
     if own is None:
-        # No translation shipped (e.g. a conscience with no localized copy): English is the correct answer.
+        # The locale's copy has no such field yet: English is the correct answer.
         assert _position(stage, language) == _english_field(stage)
         return
     assert own != _english_field(stage), f"{language}/{TEMPLATES[stage][1]}: the 'translation' is the English text"
     assert _position(stage, language) == own
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+@pytest.mark.parametrize("stage", sorted(UNIVERSAL_STAGES, key=lambda s: s.value), ids=lambda s: s.value)
+def test_a_universal_stage_renders_the_one_paragraph_in_every_locale(stage: PromptStage, language: str) -> None:
+    """No locale copy of a universal template is on disk, and the loader serves the base file's paragraph."""
+    family, name = TEMPLATES[stage]
+    assert not (_source(family) / "localized" / language / f"{name}.yml").exists()
+    assert _shipped_locale_field(stage, language) is None
+    assert _position(stage, language) == _english_field(stage)
+    if family == "dma":
+        loader = DMAPromptLoader(language=language)
+        # Recorded as the one file's locale ("mul" for the polyglot PDMA, "en" for IDMA), never as a fallback.
+        assert loader.load_prompt_template(name).served_language == UNIVERSAL_DMA_PROMPTS[name]
+    else:
+        assert ConsciencePromptLoader(language=language).load_prompts(name).served_language == "en"
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+@pytest.mark.parametrize("name", sorted(UNIVERSAL_DMA_PROMPTS))
+def test_a_stray_locale_copy_of_a_universal_dma_prompt_is_never_read(name: str, language: str, tmp_path: Any) -> None:
+    """A per-locale copy would shadow the one file, so the DMA loader does not look for one."""
+    root = tmp_path / "prompts"
+    (root / "localized" / language).mkdir(parents=True)
+    shutil.copy2(DMA_PROMPTS / f"{name}.yml", root / f"{name}.yml")
+    stray = yaml.safe_load((DMA_PROMPTS / f"{name}.yml").read_text(encoding="utf-8"))
+    stray["pipeline_position"] = TRANSLATED.format(name=name)
+    (root / "localized" / language / f"{name}.yml").write_text(
+        yaml.safe_dump(stray, allow_unicode=True, sort_keys=False), encoding="utf-8"
+    )
+    polyglot = root.parent / "data" / "localized" / "polyglot"  # where a prompts_dir-relative loader would look
+    assert not polyglot.exists()
+    loader = DMAPromptLoader(prompts_dir=str(root), language=language)
+    served = loader.load_prompt_template(name)
+    assert served.served_language == UNIVERSAL_DMA_PROMPTS[name]
+    assert served.pipeline_position == DMAPromptLoader(language="en").load_prompt_template(name).pipeline_position
+    assert loader.pipeline_position(name) != TRANSLATED.format(name=name)

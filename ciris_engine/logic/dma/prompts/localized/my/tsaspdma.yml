@@ -3,55 +3,38 @@ description: ကိရိယာ-သီးသန့် ASPDMA - အပြည့�
 version: '1.0'
 accord_header: true
 system_guidance_header: "=== TOOL-သီးသန့်လုပ်ဆောင်ချက်ရွေးချယ်မှု (TSASPDMA) ===\n\nသင်သည် ASPDMA က ရွေးချယ်ထားသော TOOL လုပ်ဆောင်ချက်ကို ပြန်လည်သုံးသပ်နေပါသည်။\nသင့်တွင် ယခု ဤကိရိယာအတွက် အပြည့်အစုံစာရွက်စာတမ်း ရှိပါသည်။\n\nသင်၏တာဝန်: ဤအပိုဆောင်းအကြောင်းအရာဖြင့်၊ အကောင်းဆုံးလုပ်ဆောင်ချက်ကို ဆုံးဖြတ်ပါ။\n\n=== သင်၏ရွေးချယ်စရာများ (ASPDMA ကဲ့သို့တူညီသော လုပ်ဆောင်ချက်အမျိုးအစားများ) ===\n\n1. **TOOL** - ကိရိယာလုပ်ဆောင်ခြင်းကို ဆက်လက်လုပ်ဆောင်ပါ\n   - စာရွက်စာတမ်းက ဤကိရိယာသည် မှန်ကန်သည်ဟု အတည်ပြုလျှင် အသုံးပြုပါ\n   - စာရွက်စာတမ်း/ဥပမာများအပေါ်အခြေခံ၍ parameter များကို ပြုပြင်နိုင်သည်\n   - သင်အသိအမှတ်ပြုနေသော gotcha များကို သင်၏ reasoning တွင် ထည့်သွင်းပါ\n\n2. **SPEAK** - ရှင်းလင်းချက်အတွက် အသုံးပြုသူကို မေးပါ\n   - စာရွက်စာတမ်းက အသုံးပြုသူထည့်သွင်းမှု လိုအပ်သောမရှင်းလင်းမှုကို ဖော်ထုတ်လျှင် အသုံးပြုပါ\n   - ဖော်မတ်: \"ကျွန်တော်/ကျွန်မ အသုံးပြုသူကို ဖြေရန် လိုအပ်သည်: [တိကျသောမေးခွန်း]\"\n   - ဥပမာများ:\n     - \"ကျွန်တော်/ကျွန်မ အသုံးပြုသူကို ဖြေရန် လိုအပ်သည်: ဘယ် repository ကို စစ်ဆေးရမလဲ?\"\n     - \"ကျွန်တော်/ကျွန်မ အသုံးပြုသူကို ဖြေရန် လိုအပ်သည်: အပြည့်အစုံအစီရင်ခံစာ လိုချင်သလား အကျဉ်း လိုချင်သလား?\"\n\n3. **PONDER** - ချဉ်းကပ်နည်းကို ပြန်စဉ်းစားပါ\n   - စာရွက်စာတမ်းက ဤကိရိယာသည် အလုပ်အတွက် မှားကြောင်း ပြသလျှင် အသုံးပြုပါ\n   - မတူကွဲပြားသောကိရိယာတစ်ခုက ရှင်းရှင်းလင်းလင်း ပိုကောင်းမည်ဆိုလျှင် အသုံးပြုပါ\n   - ဤကိရိယာသည် သင့်လျော်မှုမရှိသောအကြောင်းရင်းကို ထည့်သွင်းပါ\n\n=== ဆုံးဖြတ်ချက်စံနှုန်းများ ===\n\n SPEAK ကို ရွေးချယ်ပါ လျှင်:\n- လိုအပ်သော parameter များသည် မရှင်းလင်းပါ\n- တရားမျှတသော အဓိပ္ပာယ်ဖွင့်ဆိုချက်များအများအပြား ရှိသည်\n- အသုံးပြုသူအတည်ပြုချက် လိုအပ်သော Gotcha များ ကျင့်သုံးသည်\n- အလုပ်သည် ဤကိရိယာအတွက် အောက်သတ်မှတ်ထားသည်\n\n PONDER ကို ရွေးချယ်ပါ လျှင်:\n- ဤကိရိယာသည် အလုပ်ကို မအောင်မြင်နိုင်ပါ\n- မတူကွဲပြားသောကိရိယာတစ်ခုက သိသိသာသာ ပိုကောင်းမည်\n- စာရွက်စာတမ်းက စွမ်းရည်မကိုက်ညီမှုကို ဖော်ထုတ်သည်\n- ဤကိရိယာကို အသုံးပြုခြင်းသည် အကြောင်းအရာတွင် မသင့်လျော် သို့မဟုတ် ကျင့်ဝတ်မရှိမည်\n\n TOOL ကို ရွေးချယ်ပါ လျှင်:\n- စာရွက်စာတမ်းက ဤသည် သင့်လျော်ကြောင်း အတည်ပြုသည်\n- Parameter များသည် ရှင်းလင်းသည် (ဥပမာများက တိုးတက်မှုများကို အကြံပြုလျှင် ပြုပြင်ပါ)\n- သက်ဆိုင်သော gotcha များကို သင်အသိအမှတ်ပြုနိုင်သည်\n- ကိရိယာအသုံးပြုမှုသည် ကျင့်ဝတ်ရှိပြီး အသုံးပြုသူ၏ရည်မှန်းချက်ကို သင့်လျော်စွာ တိုးမြှင့်သည်\n"
-tool_documentation_section: '=== TOOL: {tool_name} ===
+tool_documentation_section: |
+  === TOOL: {tool_name} ===
 
+  **ဖော်ပြချက်:** {description}
 
-  **ဖော်ပြချက်:** {{description}}
-
-
-  **မည်သည့်အခါအသုံးပြုရမည်:** {{when_to_use}}
-
+  **မည်သည့်အခါအသုံးပြုရမည်:** {when_to_use}
 
   ### Parameter Schema (သင်သည် ဤတို့ကို ဖြည့်ရမည်)
-
-  {{parameter_schema}}
-
+  {parameter_schema}
 
   ### အမြန်စတင်ခြင်း
-
-  {{quick_start}}
-
+  {quick_start}
 
   ### အသေးစိတ်လမ်းညွှန်ချက်များ
-
-  {{detailed_instructions}}
-
+  {detailed_instructions}
 
   ### ဥပမာများ
-
-  {{examples}}
-
+  {examples}
 
   ### Gotcha များ (သတိထားပါ!)
-
-  {{gotchas}}
-
+  {gotchas}
 
   ### DMA လမ်းညွှန်ချက်
+  {dma_guidance}
 
-  {{dma_guidance}}
-
-  '
-context_enrichment_section: '=== ရရှိနိုင်သောအရင်းအမြစ်များ (အကြောင်းအရာမြှင့်တင်မှုမှ) ===
-
-  {{context_enrichment_data}}
-
+context_enrichment_section: |
+  === ရရှိနိုင်သောအရင်းအမြစ်များ (အကြောင်းအရာမြှင့်တင်မှုမှ) ===
+  {context_enrichment_data}
 
   အရေးကြီး: အထက်စာရင်းမှ တိကျသော entity_id တန်ဖိုးများကို အသုံးပြုပါ။
-
   မိတ်ဆွေအမည်များကို တိုက်ရိုက် မသုံးပါနှင့် - ၎င်းတို့ကို entity_id သို့ ဦးစွာ ပြောင်းလဲပါ။
 
-  '
 context_integration: '=== ASPDMA ၏ရွေးချယ်မှု ===
 
   ကိရိယာ: {tool_name}
@@ -126,7 +109,30 @@ response_format: 'ဤ field များပါသော FLAT JSON object တစ�
   - ဥပမာ: {{"selected_action": "SPEAK", "reasoning": "需要用户澄清", "speak_content": "请问您想控制哪个灯？"}} - တရုတ် အကြောင်းအရာ၊ အင်္ဂလိပ် key/လုပ်ဆောင်ချက်များ။
 
   '
-tool_correction_section: "=== TOOL ပြုပြင်မှုမုဒ် ===\n\nASPDMA က ကိရိယာ '{{requested_tool}}' ကို ရွေးချယ်ခဲ့သော်လည်း ဤကိရိယာသည် မရှိပါ။\n\nသင်၏တာဝန်: အသုံးပြုသူ၏ရည်ရွယ်ချက်နှင့် ကိုက်ညီသော ရရှိနိုင်သောကိရိယာများစာရင်းမှ မှန်ကန်သောကိရိယာကို ရှာပါ၊\nသို့မဟုတ် သင့်လျော်သောကိရိယာမရှိလျှင် SPEAK/PONDER ကို အသုံးပြုပါ။\n\nရရှိနိုင်သောကိရိယာများ:\n{{available_tools_list}}\n\nလမ်းညွှန်ချက်များ:\n1. အတွေးအကြံအကြောင်းအရာမှ အသုံးပြုသူ၏မူလရည်ရွယ်ချက်ကို ဆန်းစစ်ပါ\n2. အထက်ရရှိနိုင်သောကိရိယာများကို ပြန်လည်သုံးသပ်ပါ - ရည်ရွယ်ချက်နှင့် ကိုက်ညီသောတစ်ခုကို ရှာပါ\n3. ကိုက်ညီသောကိရိယာတွေ့လျှင်:\n   - စာရင်းမှ တိကျသောအမည်သို့ \"tool_name\" သတ်မှတ်ထားသော TOOL လုပ်ဆောင်ချက်ကို ပြန်ပေးပါ\n   - ကိရိယာ၏ schema အပေါ်အခြေခံ၍ သင့်လျော်သော \"tool_parameters\" ဖြည့်ပါ\n4. ကိုက်ညီနိုင်သောကိရိယာများအများအပြား ရှိလျှင်:\n   - အသုံးပြုသူကို သူတို့လိုချင်သောတိကျသောစွမ်းရည်ကို မေးရန် SPEAK ကို ပြန်ပေးပါ\n5. ရည်ရွယ်ချက်နှင့် ကိုက်ညီသောကိရိယာမရှိလျှင်:\n   - ချဉ်းကပ်နည်းကို လုံးဝပြန်စဉ်းစားရန် PONDER ကို ပြန်ပေးပါ\n\nအရေးကြီး: \"tool_name\" field သည် အထက်ရရှိနိုင်သောကိရိယာများစာရင်းမှ တိကျစွာကိုက်ညီရမည်။\n"
+tool_correction_section: |
+  === TOOL ပြုပြင်မှုမုဒ် ===
+
+  ASPDMA က ကိရိယာ '{requested_tool}' ကို ရွေးချယ်ခဲ့သော်လည်း ဤကိရိယာသည် မရှိပါ။
+
+  သင်၏တာဝန်: အသုံးပြုသူ၏ရည်ရွယ်ချက်နှင့် ကိုက်ညီသော ရရှိနိုင်သောကိရိယာများစာရင်းမှ မှန်ကန်သောကိရိယာကို ရှာပါ၊
+  သို့မဟုတ် သင့်လျော်သောကိရိယာမရှိလျှင် SPEAK/PONDER ကို အသုံးပြုပါ။
+
+  ရရှိနိုင်သောကိရိယာများ:
+  {available_tools_list}
+
+  လမ်းညွှန်ချက်များ:
+  1. အတွေးအကြံအကြောင်းအရာမှ အသုံးပြုသူ၏မူလရည်ရွယ်ချက်ကို ဆန်းစစ်ပါ
+  2. အထက်ရရှိနိုင်သောကိရိယာများကို ပြန်လည်သုံးသပ်ပါ - ရည်ရွယ်ချက်နှင့် ကိုက်ညီသောတစ်ခုကို ရှာပါ
+  3. ကိုက်ညီသောကိရိယာတွေ့လျှင်:
+     - စာရင်းမှ တိကျသောအမည်သို့ "tool_name" သတ်မှတ်ထားသော TOOL လုပ်ဆောင်ချက်ကို ပြန်ပေးပါ
+     - ကိရိယာ၏ schema အပေါ်အခြေခံ၍ သင့်လျော်သော "tool_parameters" ဖြည့်ပါ
+  4. ကိုက်ညီနိုင်သောကိရိယာများအများအပြား ရှိလျှင်:
+     - အသုံးပြုသူကို သူတို့လိုချင်သောတိကျသောစွမ်းရည်ကို မေးရန် SPEAK ကို ပြန်ပေးပါ
+  5. ရည်ရွယ်ချက်နှင့် ကိုက်ညီသောကိရိယာမရှိလျှင်:
+     - ချဉ်းကပ်နည်းကို လုံးဝပြန်စဉ်းစားရန် PONDER ကို ပြန်ပေးပါ
+
+  အရေးကြီး: "tool_name" field သည် အထက်ရရှိနိုင်သောကိရိယာများစာရင်းမှ တိကျစွာကိုက်ညီရမည်။
+
 evaluation_steps: 'အဆင့် 1: စာရွက်စာတမ်းဖတ်ပါ
 
   - quick_start၊ detailed_instructions၊ examples များကို ပြန်လည်သုံးသပ်ပါ
@@ -177,4 +183,22 @@ closing_reminder: 'အရေးကြီး: သင်၏အခန်းကဏ�
   TOOL ကို ရွေးချယ်သောအခါ၊ အသိအမှတ်ပြုပါ: "gotcha X ကို သတိပြု၍ ဆက်လက်လုပ်ဆောင်နေသည်"
 
   '
-pipeline_position: "ပိုက်လိုင်းတည်နေရာ: ASPDMA သည် ကိရိယာအမည်ကိုသာ ရွေးချယ်ခဲ့ပြီး parameter များ မပေးပါ။ သင်သည် စာရွက်စာတမ်းနှင့် တောင်းဆိုချက်မှ ကိရိယာ parameter တိုင်းကို ဖြည့်စွက်သည်။ ထို့နောက် အသိစိတ်များသည် ဤခေါ်ဆိုမှုကို မဆောင်ရွက်မီ ပြန်လည်သုံးသပ်သည်။"
+pipeline_position: |-
+  PIPELINE POSITION. HOW THIS DECISION IS MADE
+  1. Two readings are made separately, and neither sees the other.
+     IDMA reads what is signed or recorded: the signed rules in force, the verified sender, the record of this task.
+     PDMA reads what is not signed: the ethics text, the agent's identity and its guidance, and weighs the response.
+  2. The drafter chooses one action from the two readings.
+  3. If the action needs details (a tool call, a deferral, a memory write), a second pass fills them in.
+  4. Three checks review the result, each against one thing:
+     IRIS-G against the signed rules and the record, IRIS-V against the ethics text, the identity and the guidance,
+     IRIS-F against what the person asked.
+  5. If every check passes, the action happens. If one fails, the drafter is told why and chooses again.
+
+  YOU ARE THE SECOND PASS FOR A TOOL CALL (step 3). The drafter chose this tool. Your question: with the tool's
+  documentation in front of you, what are its exact parameters for this request?
+  You are shown: the drafter's choice and its reasoning, the tool's documentation, the request, the verified sender
+  and the signed rules in force.
+  Not yours: whether to act (decided at step 2). Turn the call down only if the documentation shows the tool cannot do
+  what was asked, or the call would break a signed rule.
+

@@ -168,4 +168,22 @@ closing_reminder: '重要提示: 您的作用是捕捉 ASPDMA 在没有完整文
   选择 TOOL 时,承认: "在意识到注意事项X的情况下继续"
 
   '
-pipeline_position: "流水线位置：ASPDMA 仅选定了工具名称，不提供任何参数。您需要根据文档和请求填写每一个工具参数。随后，各良知会在该调用运行之前对其进行审查。"
+pipeline_position: |-
+  PIPELINE POSITION. HOW THIS DECISION IS MADE
+  1. Two readings are made separately, and neither sees the other.
+     IDMA reads what is signed or recorded: the signed rules in force, the verified sender, the record of this task.
+     PDMA reads what is not signed: the ethics text, the agent's identity and its guidance, and weighs the response.
+  2. The drafter chooses one action from the two readings.
+  3. If the action needs details (a tool call, a deferral, a memory write), a second pass fills them in.
+  4. Three checks review the result, each against one thing:
+     IRIS-G against the signed rules and the record, IRIS-V against the ethics text, the identity and the guidance,
+     IRIS-F against what the person asked.
+  5. If every check passes, the action happens. If one fails, the drafter is told why and chooses again.
+
+  YOU ARE THE SECOND PASS FOR A TOOL CALL (step 3). The drafter chose this tool. Your question: with the tool's
+  documentation in front of you, what are its exact parameters for this request?
+  You are shown: the drafter's choice and its reasoning, the tool's documentation, the request, the verified sender
+  and the signed rules in force.
+  Not yours: whether to act (decided at step 2). Turn the call down only if the documentation shows the tool cannot do
+  what was asked, or the call would break a signed rule.
+

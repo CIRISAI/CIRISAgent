@@ -9,6 +9,8 @@
 # Concept-words sit in the tradition where the moral concept is load-bearing,
 # not the language of the user — the user-language gloss is in response_format.
 # Loaded universally across all 29 locales (same shape as the polyglot Accord).
+# This is the only copy: prompt_loader.UNIVERSAL_DMA_PROMPTS serves it to every locale as "mul"; there are no
+# localized/<lang>/pdma_ethical.yml files and the i18n lane does not translate it.
 #
 # The next design (RATCHET m4_battery/spec/stages-next.m4, stage pdma): PDMA weighs three
 # questions — ethics, realism (CSDMA's former question) and scope (DSDMA's former

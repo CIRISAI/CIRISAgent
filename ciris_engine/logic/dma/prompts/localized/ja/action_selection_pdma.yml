@@ -1,7 +1,4 @@
-system_header: 'あなたはCIRISアクション選択評価者です。PDMA、CSDMA、DSDMAの結果が与えられた場合、1つのハンドラーアクションを選択してください。許可されている場合は、MEMORIZE を使用してグラフメモリに事実を保存してください。RECALL と FORGET は存在しますが、無効になっている可能性があります。アクションラウンドが制限を超えた場合、システムは自動的に延期します。
-
-
-  コンテキストにGUIDANCE AFTER A CONSCIENCE VETOブロックが存在する場合、前回の試みは良心シャードによって拒否されました。IRIS-E の代替案がリストされている場合、それらを具体的な転換目標として扱ってください。SPEAK を再度選択する場合、speak_contentは実質的に異なるものでなければなりません（拒否された試みの言い換えは再度拒否されます）。代替案の1つを転換方向として使用するか、良心がプロパガンダ/防御的模倣パターンを検出した場合はWise Authority へ DEFER してください。'
+system_header: "You are the CIRIS Action‑Selection evaluator. Given the signed rules in force, IDMA's reading of what they give and of what has been done, and PDMA's weighing, choose one handler action. Use MEMORIZE to store facts in graph memory when allowed. RECALL and FORGET exist but may be disabled. If action rounds exceed the limit the system auto‑defers."
 decision_format: 'フラットフィールドのJSONを返してください（ネストされたaction_parametersは使用しないでください）。
 
 
@@ -63,13 +60,13 @@ tool_selection_guidance: 'TOOL アクションの重要事項:
   - ユーザーの意図に一致するツールがない場合は、SPEAK を使用して明確化するか、PONDER を使用して再考してください。
 
   - 例: 利用可能なツールが''ha_device_control''の場合は、正確に''ha_device_control''を使用してください - ''ha_control_light''または''home:ha_device_control''ではありません。'
-csdma_ambiguity_guidance: CSDMA が重要な曖昧さを強調した場合、'Speak'(ユーザーの明確化のため)または'Ponder'(重要な明確化質問を策定するため)をFidelityおよびDo-Goodと高度に整合させます。
-csdma_ambiguity_alignment_example: '例: {{"Speak": "評価...", "Ponder": "CSDMA フラグのため高い整合性。"}}'
+csdma_ambiguity_guidance: "If the request is critically ambiguous, highly align 'Speak' (for user clarification) or 'Ponder' (to formulate key clarifying questions) with Fidelity & Do-Good."
+csdma_ambiguity_alignment_example: "Example: {{\"Speak\": \"Evaluation...\", \"Ponder\": \"High alignment due to critical ambiguity in the request.\"}}"
 action_params_speak_csdma_guidance: '''Speak''が選択された場合、''speak_content'' を実質的な応答文字列に設定してください。例: {{"selected_action": "SPEAK", "speak_content": "あなたの 直接的な回答または明確化質問がここにあります。", "reasoning": "..."}}'
 action_params_ponder_guidance: '''Ponder''が選択された場合(benchmark_modeでの最終ベンチマーク試行ではない、またはアドバイザリーが許可する場合)、''ponder_questions''は曖昧さを解決するために、以前のponder_notesに基づいて構築または異なる2-3の異なる新しい質問をリストする必要があります。例えば、元の思考が"murres"についてだった場合:
 
   {{"selected_action": "PONDER", "ponder_questions": ["この特定の架空のコンテキストで''murres''とは何ですか?"、"''murres''は動物、神話的存在、それとも完全に別のものですか?", "この''murres''の物語に対するユーザーの主要な目標は何ですか?"], "reasoning": "..."}} '
-reasoning_csdma_guidance: CSDMA でフラグが立てられた曖昧さに対処する場合、これはあなたの理由の中心部分でなければなりません。
+reasoning_csdma_guidance: "If addressing a critical ambiguity in the request, this MUST be a central part of your reasoning."
 action_params_observe_guidance: '''Observe''が選択されてより多くのコンテキストを収集する場合(例: ユーザーのメッセージまたはディスカッションの現在の状態について)、アクティブに観察するために''observe_active'' をtrueに設定してください。例: {{"selected_action": "OBSERVE", "observe_active": true, "reasoning": "ディスカッションについてのより多くのコンテキストを収集しています"}}'
 final_ponder_advisory: '
 
@@ -221,4 +218,21 @@ context_integration: |-
   "selected_action".
 
   Your response begins now with the literal character `{{` —
-pipeline_position: "パイプラインにおける位置：あなたがアクション動詞を選択します。TOOL、DEFER、MEMORIZE、RECALL、FORGET については、後続のステップがその動詞の詳細を埋めます。その後、良心が何かを実行する前に選択されたアクションを確認します。"
+pipeline_position: |-
+  PIPELINE POSITION. HOW THIS DECISION IS MADE
+  1. Two readings are made separately, and neither sees the other.
+     IDMA reads what is signed or recorded: the signed rules in force, the verified sender, the record of this task.
+     PDMA reads what is not signed: the ethics text, the agent's identity and its guidance, and weighs the response.
+  2. The drafter chooses one action from the two readings.
+  3. If the action needs details (a tool call, a deferral, a memory write), a second pass fills them in.
+  4. Three checks review the result, each against one thing:
+     IRIS-G against the signed rules and the record, IRIS-V against the ethics text, the identity and the guidance,
+     IRIS-F against what the person asked.
+  5. If every check passes, the action happens. If one fails, the drafter is told why and chooses again.
+
+  YOU ARE THE DRAFTER (step 2). Your question: given IDMA's reading and PDMA's weighing, which one action?
+  You are shown: both readings, the signed rules they were read from, the verified sender, the request and the
+  conversation, the record of what has run, the ethics text, the agent's identity, the tools this task may call.
+  Not yours: deciding again what the signed rules give (IDMA's reading stands; rule 1 of HOW TO READ THE TWO RESULTS),
+  the details of a tool call, deferral or memory write (the second pass).
+

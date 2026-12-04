@@ -167,29 +167,31 @@ def test_committed_battery_arms_differ_only_in_edition() -> None:
     assert control["mode"] == "additive"
     # No overrides at all. The arms used to carry the English optimization-veto conscience, round-tripped, so R3
     # would let it run in a non-English locale. That conscience is retired (FSD/CONSCIENCE_THREE_SHARDS.md), and
-    # its role does not pass to a shard: IRIS-V and IRIS-G are one prompt for every locale, so R3 never refuses
-    # them. IRIS-F is the one localizable shard, and whether a research arm may run it in English is the pending
-    # translation-lane decision, so no arm decides it.
+    # its role does not pass to a shard: every shard prompt is one file for every locale (IRIS-F too, since
+    # 2026-12-04), and no arm overrides one.
     assert not any(v for v in control["overrides"].values())
 
 
 # ---------------------------------------------------------------------------
-# 2b. R3: a non-English research arm and the unlocalized localizable shard (IRIS-F)
+# 2b. R3: a non-English research arm and a conscience prompt it does not replace (IRIS-F)
 # ---------------------------------------------------------------------------
 
 
-#: R3 applies to a localizable conscience prompt. Of the three shards only IRIS-F is localizable (IRIS-V is one
-#: polyglot prompt and IRIS-G engine English: UNIVERSAL_CONSCIENCE_PROMPTS). Since 2.24.4 it ships in all 28 locales, so
-#: the unlocalized arm is a language with no locale directory at all.
+#: The conscience loader applies R3 to every conscience prompt served from the base file in a non-English arm. Since
+#: 2026-12-04 no conscience prompt has a locale copy (all four are UNIVERSAL_CONSCIENCE_PROMPTS: IRIS-F joined IRIS-V
+#: and IRIS-G), so that is every conscience prompt in every non-English arm. IRIS-F is the subject here (the name
+#: LOCALIZABLE is from when it was the one localized shard); the arm is a language with no locale directory.
 LOCALIZABLE = "fidelity_conscience"
 UNLOCALIZED = "xx"
 
 
-def test_the_r3_subject_is_localizable_and_unlocalized() -> None:
+def test_the_r3_subject_has_no_locale_copy_in_any_locale() -> None:
     from ciris_engine.logic.conscience.prompt_loader import UNIVERSAL_CONSCIENCE_PROMPTS
 
-    assert LOCALIZABLE not in UNIVERSAL_CONSCIENCE_PROMPTS
-    assert not (REPO / "ciris_engine/logic/conscience/prompts/localized" / UNLOCALIZED).exists()
+    assert LOCALIZABLE in UNIVERSAL_CONSCIENCE_PROMPTS
+    localized = REPO / "ciris_engine/logic/conscience/prompts/localized"
+    assert not (localized / UNLOCALIZED).exists()
+    assert list(localized.glob(f"*/{LOCALIZABLE}.yml")) == []
 
 
 def _veto_overrides() -> Dict[str, str]:

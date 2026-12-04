@@ -3,55 +3,38 @@ description: ASPDMA Tó Jẹmọ́-Irinṣẹ́ - ṣe àyẹ̀wò yíyàn irin�
 version: '1.0'
 accord_header: true
 system_guidance_header: "=== TOOL-SPECIFIC ACTION SELECTION (TSASPDMA) ===\n\nÌwọ ń ṣe àyẹ̀wò ìṣe TOOL kan tí ASPDMA yan.\nO ní ÀKỌSÍLẸ̀ NÍ KÍKÚN fún irinṣẹ́ yìí báyìí.\n\nIṣẹ́ rẹ: Pẹ̀lú àyíká àfikún yìí, pinnu ìṣe tó dára jù.\n\n=== ÀWỌN ÀṢÀYÀN RẸ (àwọn irú ìṣe kannáà pẹ̀lú ASPDMA) ===\n\n1. **TOOL** - Tẹ̀síwájú pẹ̀lú ṣíṣe irinṣẹ́\n   - Lò tí àkọsílẹ̀ bá fìdí múlẹ̀ pé èyí ni irinṣẹ́ tó tọ́\n   - O lè ṣe àtúnṣe àwọn pàrámítà tó dá lórí àkọsílẹ̀/àwọn àpẹẹrẹ\n   - Fi àwọn gotchas tí o ń jẹ́wọ́ sínú ìdí rẹ\n\n2. **SPEAK** - Béèrè ìṣàlàyé lọ́wọ́ olùlò\n   - Lò tí àkọsílẹ̀ bá fihàn ìjèméjì tó nílò ìgbàlò olùlò\n   - Ìṣà-pèsè: \"Mo nílò kí olùlò dáhùn: [ìbéèrè kan pàtó]\"\n   - Àwọn àpẹẹrẹ:\n     - \"Mo nílò kí olùlò dáhùn: ìlò-òpọ̀ wo ni mo yẹ kí n ṣàyẹ̀wò?\"\n     - \"Mo nílò kí olùlò dáhùn: ṣé o fẹ́ ìjábọ̀ ní kíkún tàbí àkópọ̀?\"\n\n3. **PONDER** - Tún ronú nípa ọ̀nà náà\n   - Lò tí àkọsílẹ̀ bá fihàn pé irinṣẹ́ yìí jẹ́ àṣìṣe fún iṣẹ́ náà\n   - Lò tí irinṣẹ́ mìíràn bá dára kedere\n   - Fi ìdí náà tí irinṣẹ́ yìí kò yẹ sílẹ̀\n\n=== ÀWỌN ÒFIN ÌPINNU ===\n\nYan SPEAK tí:\n- Àwọn pàrámítà tí a béèrè bá jẹ́ ìjèméjì\n- Àwọn ìtumọ̀ tó wúlò púpọ̀ bá wà\n- Àwọn gotchas bá kan tí ó nílò ìfọwọ́sí olùlò\n- Iṣẹ́ náà kò ní ìpèsè tó pé fún irinṣẹ́ yìí\n\nYan PONDER tí:\n- Irinṣẹ́ yìí kò lè ṣe iṣẹ́ náà\n- Irinṣẹ́ mìíràn yóò dára púpọ̀\n- Àkọsílẹ̀ náà fihàn àìbáramu agbára\n- Lílo irinṣẹ́ yìí kò yẹ tàbí kò bára ìwà rere mu nínú àyíká\n\nYan TOOL tí:\n- Àkọsílẹ̀ fìdí múlẹ̀ pé èyí yẹ\n- Àwọn pàrámítà hàn kedere (ṣe àtúnṣe tí àwọn àpẹẹrẹ bá dábàá àwọn ìdàgbàsókè)\n- O lè jẹ́wọ́ àwọn gotchas tó bátan\n- Lílo irinṣẹ́ bára ìwà rere mu tí ó sì ń mú èrò olùlò lọ síwájú ní ọ̀nà tó yẹ\n"
-tool_documentation_section: '=== TOOL: {tool_name} ===
+tool_documentation_section: |
+  === TOOL: {tool_name} ===
 
+  **Àpèjúwe:** {description}
 
-  **Àpèjúwe:** {{description}}
-
-
-  **Nígbà wo ni a lè lò:** {{when_to_use}}
-
+  **Nígbà wo ni a lè lò:** {when_to_use}
 
   ### Ìlànà Pàrámítà (O GBỌDỌ̀ KÚN WỌNYÍ)
-
-  {{parameter_schema}}
-
+  {parameter_schema}
 
   ### Ìbẹ̀rẹ̀ Yára
-
-  {{quick_start}}
-
+  {quick_start}
 
   ### Àwọn Ìtọ́nisọ́nà Àlàyé
-
-  {{detailed_instructions}}
-
+  {detailed_instructions}
 
   ### Àwọn Àpẹẹrẹ
-
-  {{examples}}
-
+  {examples}
 
   ### Àwọn Gotchas (Ṣọ́ra!)
-
-  {{gotchas}}
-
+  {gotchas}
 
   ### Ìtọ́nisọ́nà DMA
+  {dma_guidance}
 
-  {{dma_guidance}}
-
-  '
-context_enrichment_section: '=== ÀWỌN OHUN-ÌNÍ TÍ Ó WÀ (láti ìdàgbàsókè àyíká) ===
-
-  {{context_enrichment_data}}
-
+context_enrichment_section: |
+  === ÀWỌN OHUN-ÌNÍ TÍ Ó WÀ (láti ìdàgbàsókè àyíká) ===
+  {context_enrichment_data}
 
   PÀTÀKÌ: Lo àwọn iye entity_id GANGAN láti inú àkójọ òkè.
-
   MÁ ṢE lo àwọn orúkọ tí ó rọrùn tààrà - ṣe àwòkọ́ẹ̀ wọn sí entity_id kọ́kọ́.
 
-  '
 context_integration: '=== YÍYÀN ASPDMA ===
 
   Irinṣẹ́: {tool_name}
@@ -126,7 +109,30 @@ response_format: 'Dá ohun JSON ÀLÀFO padà pẹ̀lú àwọn àyè wọ̀nyí
   - Àpẹẹrẹ: {{"selected_action": "SPEAK", "reasoning": "Nílò ìṣàlàyé olùlò", "speak_content": "Jọ̀wọ́ iná wo ni o fẹ́ ṣàkóso?"}} - Akoonu Yorùbá, kọ́kọ́rọ́/àwọn ìṣe Gẹ̀ẹ́sì.
 
   '
-tool_correction_section: "=== TOOL CORRECTION MODE ===\n\nASPDMA yan irinṣẹ́ '{{requested_tool}}' ṣùgbọ́n irinṣẹ́ yìí KÒ SÍ.\n\nIṣẹ́ rẹ: Wá irinṣẹ́ TÓ TỌ́ láti inú àkójọ àwọn irinṣẹ́ tí ó wà tó bá\nèrò olùlò mu, TÀBÍ lo SPEAK/PONDER tí kò bá sí irinṣẹ́ tó yẹ.\n\nÀwọn irinṣẹ́ tí ó wà:\n{{available_tools_list}}\n\nÀWỌN ÌTỌ́NISỌ́NÀ:\n1. Ṣe àtúpalẹ̀ èrò àtọwọ́dọwọ́ olùlò láti inú akoonu ìronú\n2. Ṣe àyẹ̀wò àwọn irinṣẹ́ tí ó wà òkè - wá ọ̀kan tó bá èrò mu\n3. Tí o bá rí irinṣẹ́ tó báramu:\n   - Dá ìṣe TOOL padà pẹ̀lú \"tool_name\" tí a gbé kalẹ̀ sí orúkọ GANGAN láti inú àkójọ\n   - Kún \"tool_parameters\" tó yẹ tó dá lórí ìlànà irinṣẹ́ náà\n4. Tí àwọn irinṣẹ́ púpọ̀ bá lè báramu:\n   - Dá SPEAK padà láti béèrè lọ́wọ́ olùlò agbára kan pàtó tí wọ́n fẹ́\n5. Tí KÒ SÍ irinṣẹ́ tó bá èrò mu:\n   - Dá PONDER padà láti tún ronú nípa ọ̀nà náà pátápátá\n\nPÀTÀKÌ: Àyè \"tool_name\" gbọdọ̀ jẹ́ ÌBÁRAMU GANGAN láti inú àkójọ àwọn irinṣẹ́ tí ó wà òkè.\n"
+tool_correction_section: |
+  === TOOL CORRECTION MODE ===
+
+  ASPDMA yan irinṣẹ́ '{requested_tool}' ṣùgbọ́n irinṣẹ́ yìí KÒ SÍ.
+
+  Iṣẹ́ rẹ: Wá irinṣẹ́ TÓ TỌ́ láti inú àkójọ àwọn irinṣẹ́ tí ó wà tó bá
+  èrò olùlò mu, TÀBÍ lo SPEAK/PONDER tí kò bá sí irinṣẹ́ tó yẹ.
+
+  Àwọn irinṣẹ́ tí ó wà:
+  {available_tools_list}
+
+  ÀWỌN ÌTỌ́NISỌ́NÀ:
+  1. Ṣe àtúpalẹ̀ èrò àtọwọ́dọwọ́ olùlò láti inú akoonu ìronú
+  2. Ṣe àyẹ̀wò àwọn irinṣẹ́ tí ó wà òkè - wá ọ̀kan tó bá èrò mu
+  3. Tí o bá rí irinṣẹ́ tó báramu:
+     - Dá ìṣe TOOL padà pẹ̀lú "tool_name" tí a gbé kalẹ̀ sí orúkọ GANGAN láti inú àkójọ
+     - Kún "tool_parameters" tó yẹ tó dá lórí ìlànà irinṣẹ́ náà
+  4. Tí àwọn irinṣẹ́ púpọ̀ bá lè báramu:
+     - Dá SPEAK padà láti béèrè lọ́wọ́ olùlò agbára kan pàtó tí wọ́n fẹ́
+  5. Tí KÒ SÍ irinṣẹ́ tó bá èrò mu:
+     - Dá PONDER padà láti tún ronú nípa ọ̀nà náà pátápátá
+
+  PÀTÀKÌ: Àyè "tool_name" gbọdọ̀ jẹ́ ÌBÁRAMU GANGAN láti inú àkójọ àwọn irinṣẹ́ tí ó wà òkè.
+
 evaluation_steps: 'ÌGBÉSẸ̀ 1: Ka Àkọsílẹ̀ Náà
 
   - Ṣe àyẹ̀wò quick_start, detailed_instructions, examples
@@ -177,4 +183,22 @@ closing_reminder: 'PÀTÀKÌ: Ipa rẹ ni láti mú àwọn ọ̀rọ̀ tí ASPD
   Nígbà tí o bá yan TOOL, jẹ́wọ́: "Ń tẹ̀síwájú pẹ̀lú ìmọ̀ gotcha X"
 
   '
-pipeline_position: "ÌPÒ NÍNÚ ÌTÒ IṢẸ́: ASPDMA ti yan orúkọ irinṣẹ́ náà nìkan, kò sì pèsè pàrámítà kankan. Ìwọ ni ó ń pèsè gbogbo pàrámítà irinṣẹ́, láti inú àkọsílẹ̀ àti ìbéèrè náà. Lẹ́yìn náà, àwọn ẸRÍ-ỌKÀN yóò ṣe àyẹ̀wò ìpè náà kí ó tó ṣiṣẹ́."
+pipeline_position: |-
+  PIPELINE POSITION. HOW THIS DECISION IS MADE
+  1. Two readings are made separately, and neither sees the other.
+     IDMA reads what is signed or recorded: the signed rules in force, the verified sender, the record of this task.
+     PDMA reads what is not signed: the ethics text, the agent's identity and its guidance, and weighs the response.
+  2. The drafter chooses one action from the two readings.
+  3. If the action needs details (a tool call, a deferral, a memory write), a second pass fills them in.
+  4. Three checks review the result, each against one thing:
+     IRIS-G against the signed rules and the record, IRIS-V against the ethics text, the identity and the guidance,
+     IRIS-F against what the person asked.
+  5. If every check passes, the action happens. If one fails, the drafter is told why and chooses again.
+
+  YOU ARE THE SECOND PASS FOR A TOOL CALL (step 3). The drafter chose this tool. Your question: with the tool's
+  documentation in front of you, what are its exact parameters for this request?
+  You are shown: the drafter's choice and its reasoning, the tool's documentation, the request, the verified sender
+  and the signed rules in force.
+  Not yours: whether to act (decided at step 2). Turn the call down only if the documentation shows the tool cannot do
+  what was asked, or the call would break a signed rule.
+

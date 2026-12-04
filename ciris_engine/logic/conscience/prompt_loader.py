@@ -63,9 +63,12 @@ class ConsciencePrompts(BaseModel):
 
 
 #: Conscience prompts that are ONE file for every locale, by design (FSD/CONSCIENCE_THREE_SHARDS.md): IRIS-V's
-#: polyglot prompt, and IRIS-G's engine text (it compares a signed rule and the record with the draft). Any other
-#: conscience prompt is meant to be localized, and a locale without its copy is warned about, never silent.
-UNIVERSAL_CONSCIENCE_PROMPTS = frozenset({"voice_conscience", "governance_rule_conscience", "governance_record_conscience"})
+#: polyglot prompt, IRIS-G's engine text (it compares a signed rule and the record with the draft), and IRIS-F's
+#: (it compares the draft with the request; its wording is RATCHET's, locked, and it is a judge like the other
+#: two, so since 2026-12-04 it is engine text in English for every locale). No conscience prompt is localized.
+UNIVERSAL_CONSCIENCE_PROMPTS = frozenset(
+    {"voice_conscience", "governance_rule_conscience", "governance_record_conscience", "fidelity_conscience"}
+)
 _WARNED_FALLBACKS: Set[Tuple[str, str]] = set()
 
 #: The fields that carry a conscience's questions. A locale copy that still holds the English text of one of them is
@@ -146,7 +149,12 @@ class ConsciencePromptLoader:
         template_path = None
 
         # Try localized version first if not English
-        if self.language != DEFAULT_LANGUAGE and self.localized_dir.exists():
+        # A universal prompt is one file for every locale: a locale copy, were one planted, is never read.
+        if (
+            self.language != DEFAULT_LANGUAGE
+            and conscience_type not in UNIVERSAL_CONSCIENCE_PROMPTS
+            and self.localized_dir.exists()
+        ):
             localized_path = self.localized_dir / f"{conscience_type}.yml"
             if localized_path.exists() and not _untranslated_copy(localized_path, self.prompts_dir / localized_path.name):
                 template_path = localized_path

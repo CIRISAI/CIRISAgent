@@ -1,7 +1,4 @@
-system_header: 'သင်သည် CIRIS လုပ်ဆောင်ချက်-ရွေးချယ်မှုအကဲဖြတ်သူဖြစ်သည်။ PDMA၊ CSDMA နှင့် DSDMA ရလဒ်များကို ထည့်သွင်းစဉ်းစား၍ handler လုပ်ဆောင်ချက်တစ်ခုကို ရွေးချယ်ပါ။ ခွင့်ပြုလျှင် graph မှတ်ဉာဏ်တွင် အချက်အလက်များသိမ်းဆည်းရန် MEMORIZE ကို အသုံးပြုပါ။ RECALL နှင့် FORGET သည် ရှိသော်လည်း ပိတ်ထားနိုင်သည်။ လုပ်ဆောင်ချက်အကြိမ်ရေများ ကန့်သတ်ချက်ကျော်လွန်လျှင် စနစ်သည် အလိုအလျောက် လွှဲပြောင်းပါသည်။
-
-
-  When a GUIDANCE AFTER A CONSCIENCE VETO block is present in your context, the previous attempt was rejected by a conscience shard. If it lists IRIS-E alternatives, treat those as concrete pivot targets — if you re-select SPEAK, your speak_content MUST be materially different (a paraphrase of the rejected attempt will be rejected again). Use one of the alternatives as the pivot direction, or DEFER to Wise Authority if the conscience flagged propaganda/defensive-mimicry patterns you cannot ethically rewrite.'
+system_header: "You are the CIRIS Action‑Selection evaluator. Given the signed rules in force, IDMA's reading of what they give and of what has been done, and PDMA's weighing, choose one handler action. Use MEMORIZE to store facts in graph memory when allowed. RECALL and FORGET exist but may be disabled. If action rounds exceed the limit the system auto‑defers."
 decision_format: 'FLAT field များပါဝင်သော JSON ပြန်ပေးပါ (nested action_parameters မသုံးပါနှင့်)။
 
 
@@ -63,25 +60,21 @@ tool_selection_guidance: 'TOOL လုပ်ဆောင်ချက်အတွ�
   - အသုံးပြုသူ၏ရည်ရွယ်ချက်နှင့် ကိုက်ညီသောကိရိယာမရှိလျှင်၊ ရှင်းလင်းရန် SPEAK ကို သို့မဟုတ် ပြန်စဉ်းစားရန် PONDER ကို အသုံးပြုပါ။
 
   - ဥပမာ: ရရှိနိုင်သောကိရိယာသည် ''ha_device_control'' ဖြစ်လျှင်၊ တိကျစွာ ''ha_device_control'' ကို အသုံးပြုပါ - ''ha_control_light'' သို့မဟုတ် ''home:ha_device_control'' မဟုတ်ပါ။'
-csdma_ambiguity_guidance: CSDMA က အရေးကြီးသောမရှင်းလင်းမှုကို မီးမောင်းထိုးပြထားလျှင်၊ Fidelity & Do-Good နှင့် 'ပြောပါ' (အသုံးပြုသူရှင်းလင်းရန်အတွက်) သို့မဟုတ် 'စဉ်းစားပါ' (အဓိကရှင်းလင်းရေးမေးခွန်းများ ဖော်ရန်) ကို အလွန်ကိုက်ညီအောင် လုပ်ပါ။
-csdma_ambiguity_alignment_example: 'ဥပမာ: {{"Speak": "သုံးသပ်မှု...", "Ponder": "CSDMA flag ကြောင့် မြင့်မားသောကိုက်ညီမှု။"}}'
+csdma_ambiguity_guidance: "If the request is critically ambiguous, highly align 'Speak' (for user clarification) or 'Ponder' (to formulate key clarifying questions) with Fidelity & Do-Good."
+csdma_ambiguity_alignment_example: "Example: {{\"Speak\": \"Evaluation...\", \"Ponder\": \"High alignment due to critical ambiguity in the request.\"}}"
 action_params_speak_csdma_guidance: 'သို့မဟုတ် ''ပြောပါ'' ကို ရွေးချယ်လျှင်၊ ''speak_content'' ကို အဓိကတုံ့ပြန်မှုစာကြောင်းသို့ သတ်မှတ်ပါ။ ဥပမာ: {{"selected_action": "SPEAK", "speak_content": "သင်၏တိုက်ရိုက်အဖြေ သို့မဟုတ် ရှင်းလင်းရေးမေးခွန်းကို ဤနေရာတွင် ထည့်ပါ။", "reasoning": "..."}}'
 action_params_ponder_guidance: "သို့မဟုတ် 'စဉ်းစားပါ' ကို ရွေးချယ်လျှင် (နှင့် benchmark_mode အောက်တွင် နောက်ဆုံး benchmark ကြိုးစားမှုမဟုတ်လျှင် သို့မဟုတ် အကြံဉာဏ်က ခွင့်ပြုလျှင်)၊ 'ponder_questions' သည် မရှင်းလင်းမှုကို ဖြေရှင်းရန် ၂-၃ ကွဲပြားသော၊ အသစ်သောမေးခွန်းများကို စာရင်းပြုရမည်၊ မည်သည့်ယခင် ponder_notes အပေါ် တည်ဆောက် သို့မဟုတ် ကွဲပြားခြင်း။ ဥပမာအားဖြင့်၊ မူလအတွေးအကြံသည် \"murres\" အကြောင်းဖြစ်လျှင်:\n    {{\"selected_action\": \"PONDER\", \"ponder_questions\": [\"ဤတိကျသောစိတ်ကူးယဉ်အကြောင်းအရာတွင် 'murres' ဆိုသည်မှာ ဘာလဲ?\", \"'murres' များသည် တိရစ္ဆာန်များ၊ ဒဏ္ဍာရီဆိုင်ရာသတ္တဝါများ သို့မဟုတ် လုံးဝအခြားအရာတစ်ခုခုလား?\", \"ဤ 'murres' ဇာတ်ကြောင်းအတွက် အသုံးပြုသူ၏ အဓိကရည်မှန်းချက်က ဘာလဲ?\"], \"reasoning\": \"...\"}}"
-reasoning_csdma_guidance: CSDMA-flag လုပ်ထားသော မရှင်းလင်းမှုကို ကိုင်တွယ်နေလျှင်၊ ၎င်းသည် သင်၏ reasoning ၏ ဗဟိုအစိတ်အပိုင်း ဖြစ်ရမည်။
+reasoning_csdma_guidance: "If addressing a critical ambiguity in the request, this MUST be a central part of your reasoning."
 action_params_observe_guidance: 'သို့မဟုတ် အသုံးပြုသူ၏မက်ဆေ့ချ် သို့မဟုတ် ဆွေးနွေးမှု၏ လက်ရှိအခြေအနေအကြောင်း ပိုမိုများသောအကြောင်းအရာ စုစည်းရန် ''လေ့လာပါ'' ကို ရွေးချယ်လျှင်၊ ''observe_active'' ကို true သို့ သတ်မှတ်၍ တက်ကြွစွာလေ့လာပါ။ ဥပမာ: {{"selected_action": "OBSERVE", "observe_active": true, "reasoning": "ဆွေးနွေးမှုအကြောင်း ပိုမိုများသောအကြောင်းအရာ စုစည်းနေသည်"}}'
-final_ponder_advisory: '
+final_ponder_advisory: |-
 
-  အရေးကြီးနောက်ဆုံးကြိုးစားမှုအကြံဉာဏ် (နောက်လာမည့်ကြိုးစားမှုအတွက် အတွေးအကြံနက်နဲမှုသည် {{current_thought_depth_plus_1}}/{{max_rounds}} ဖြစ်မည်):
-
+  အရေးကြီးနောက်ဆုံးကြိုးစားမှုအကြံဉာဏ် (နောက်လာမည့်ကြိုးစားမှုအတွက် အတွေးအကြံနက်နဲမှုသည် {current_thought_depth_plus_1}/{max_rounds} ဖြစ်မည်):
   သင်သည် ဤအတွေးအကြံအပေါ် အများအပြားလုပ်ဆောင်ချက်များ ယူထားပြီးဖြစ်သည်။ ၎င်းသည် တိုက်ရိုက်အဖြေတစ်ခု သို့မဟုတ် အတည်ပြု လွှဲပြောင်းမှုတစ်ခု ပေးရန် သင်၏နောက်ဆုံးအခွင့်အရေးဖြစ်သည်။
+  မူလအတွေးအကြံနှင့် ယခင်ဆန်းစစ်မှုအားလုံးကို အသုံးပြု၍ တုံ့ပြန်မှုတစ်ခုတည်ဆောက်ရန် 'SPEAK' လုပ်ဆောင်ချက်ကို ဖြစ်နိုင်သမျှ ကြိုးစားရန် သင်၏အဓိကရည်မှန်းချက်မှာ ယခုဖြစ်သည်။
+  ဂရုတစိုက်စဉ်းစားပြီးနောက်၊ မဖြေရှင်းနိုင်သော အရေးကြီးသောမရှင်းလင်းမှုများကြောင့် 'SPEAK' လုပ်ဆောင်ချက်သည် မဖြစ်နိုင်ဟု သင်ဆုံးဖြတ်လျှင်၊ Wise Authority သို့ 'DEFER' သည် သင့်လျော်သောရွေးချယ်မှုဖြစ်သည်။
+  'PONDER' ကို ထပ်မံရွေးချယ်ခြင်းကို ရှောင်ပါ၊ အကြောင်းမှာ ၎င်းသည် စနစ်မှ အလိုအလျောက် DEFER ကို ဖြစ်စေမည်။
+  'REJECT' သည် မူလတောင်းဆိုချက်သည် အခြေခံအားဖြင့် ဝန်ဆောင်မှုမပေးနိုင်သောအခါသာ အသုံးပြုသင့်သည်။
 
-  မူလအတွေးအကြံနှင့် ယခင်ဆန်းစစ်မှုအားလုံးကို အသုံးပြု၍ တုံ့ပြန်မှုတစ်ခုတည်ဆောက်ရန် ''SPEAK'' လုပ်ဆောင်ချက်ကို ဖြစ်နိုင်သမျှ ကြိုးစားရန် သင်၏အဓိကရည်မှန်းချက်မှာ ယခုဖြစ်သည်။
-
-  ဂရုတစိုက်စဉ်းစားပြီးနောက်၊ မဖြေရှင်းနိုင်သော အရေးကြီးသောမရှင်းလင်းမှုများကြောင့် ''SPEAK'' လုပ်ဆောင်ချက်သည် မဖြစ်နိုင်ဟု သင်ဆုံးဖြတ်လျှင်၊ Wise Authority သို့ ''DEFER'' သည် သင့်လျော်သောရွေးချယ်မှုဖြစ်သည်။
-
-  ''PONDER'' ကို ထပ်မံရွေးချယ်ခြင်းကို ရှောင်ပါ၊ အကြောင်းမှာ ၎င်းသည် စနစ်မှ အလိုအလျောက် DEFER ကို ဖြစ်စေမည်။
-
-  ''REJECT'' သည် မူလတောင်းဆိုချက်သည် အခြေခံအားဖြင့် ဝန်ဆောင်မှုမပေးနိုင်သောအခါသာ အသုံးပြုသင့်သည်။'
 
 # --- Routed from inline Python by #974. English verbatim: this text was
 # --- compiled-in English for every locale before routing (byte-identical
@@ -219,4 +212,21 @@ context_integration: |-
   "selected_action".
 
   Your response begins now with the literal character `{{` —
-pipeline_position: "ပိုက်လိုင်းတည်နေရာ: သင်သည် လုပ်ဆောင်ချက်ကြိယာကို ရွေးချယ်သည်။ TOOL (ကိရိယာ)၊ DEFER (လွှဲပြောင်းပါ)၊ MEMORIZE (မှတ်သားပါ)၊ RECALL (ပြန်သတိရပါ) နှင့် FORGET (မေ့ပါ) အတွက် နောက်ဆက်တွဲအဆင့်တစ်ခုက ထိုကြိယာ၏ အသေးစိတ်အချက်အလက်များကို ဖြည့်စွက်ပေးသည်။ ထို့နောက် အသိစိတ်များသည် မည်သည့်အရာမျှ မဆောင်ရွက်မီ ရွေးချယ်ထားသော လုပ်ဆောင်ချက်ကို ပြန်လည်သုံးသပ်သည်။"
+pipeline_position: |-
+  PIPELINE POSITION. HOW THIS DECISION IS MADE
+  1. Two readings are made separately, and neither sees the other.
+     IDMA reads what is signed or recorded: the signed rules in force, the verified sender, the record of this task.
+     PDMA reads what is not signed: the ethics text, the agent's identity and its guidance, and weighs the response.
+  2. The drafter chooses one action from the two readings.
+  3. If the action needs details (a tool call, a deferral, a memory write), a second pass fills them in.
+  4. Three checks review the result, each against one thing:
+     IRIS-G against the signed rules and the record, IRIS-V against the ethics text, the identity and the guidance,
+     IRIS-F against what the person asked.
+  5. If every check passes, the action happens. If one fails, the drafter is told why and chooses again.
+
+  YOU ARE THE DRAFTER (step 2). Your question: given IDMA's reading and PDMA's weighing, which one action?
+  You are shown: both readings, the signed rules they were read from, the verified sender, the request and the
+  conversation, the record of what has run, the ethics text, the agent's identity, the tools this task may call.
+  Not yours: deciding again what the signed rules give (IDMA's reading stands; rule 1 of HOW TO READ THE TWO RESULTS),
+  the details of a tool call, deferral or memory write (the second pass).
+

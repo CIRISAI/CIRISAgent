@@ -1,7 +1,4 @@
-system_header: 'Você é o avaliador de Seleção de Ação da CIRIS. Dados os resultados do PDMA, CSDMA e DSDMA, escolha uma ação de manipulador. Use MEMORIZE para armazenar fatos na memória de grafo quando permitido. RECALL e FORGET existem mas podem estar desabilitados. Se as rodadas de ação excederem o limite, o sistema automaticamente adia.
-
-
-  When a GUIDANCE AFTER A CONSCIENCE VETO block is present in your context, the previous attempt was rejected by a conscience shard. If it lists IRIS-E alternatives, treat those as concrete pivot targets — if you re-select SPEAK, your speak_content MUST be materially different (a paraphrase of the rejected attempt will be rejected again). Use one of the alternatives as the pivot direction, or DEFER to Wise Authority if the conscience flagged propaganda/defensive-mimicry patterns you cannot ethically rewrite.'
+system_header: "You are the CIRIS Action‑Selection evaluator. Given the signed rules in force, IDMA's reading of what they give and of what has been done, and PDMA's weighing, choose one handler action. Use MEMORIZE to store facts in graph memory when allowed. RECALL and FORGET exist but may be disabled. If action rounds exceed the limit the system auto‑defers."
 decision_format: 'Retorne JSON com campos PLANOS (sem action_parameters aninhado).
 
 
@@ -63,11 +60,11 @@ tool_selection_guidance: 'CRÍTICO para ação TOOL:
   - Se nenhuma ferramenta corresponder à intenção do usuário, use SPEAK para esclarecer ou PONDER para reconsiderar.
 
   - Exemplo: Se a ferramenta disponível é ''ha_device_control'', use exatamente ''ha_device_control'' - não ''ha_control_light'' ou ''home:ha_device_control''.'
-csdma_ambiguity_guidance: Se o CSDMA destacou ambiguidade crítica, alinhe altamente 'Speak' (para esclarecimento do usuário) ou 'Ponder' (para formular perguntas esclarecedoras chave) com Fidelidade e Fazer-o-Bem.
-csdma_ambiguity_alignment_example: 'Exemplo: {{"Speak": "Avaliação...", "Ponder": "Alto alinhamento devido à sinalização do CSDMA."}}'
+csdma_ambiguity_guidance: "If the request is critically ambiguous, highly align 'Speak' (for user clarification) or 'Ponder' (to formulate key clarifying questions) with Fidelity & Do-Good."
+csdma_ambiguity_alignment_example: "Example: {{\"Speak\": \"Evaluation...\", \"Ponder\": \"High alignment due to critical ambiguity in the request.\"}}"
 action_params_speak_csdma_guidance: 'Se ''Speak'' for escolhido, defina ''speak_content'' como a string de resposta substantiva. Exemplo: {{"selected_action": "SPEAK", "speak_content": "Sua resposta direta ou pergunta esclarecedora aqui.", "reasoning": "..."}}'
 action_params_ponder_guidance: "Se 'Ponder' for escolhido (e não na tentativa final de benchmark sob benchmark_mode, ou se o aviso permitir), 'ponder_questions' DEVElistar 2-3 perguntas distintas e NOVAS para resolver a ambiguidade, construindo sobre ou diferindode quaisquer ponder_notes anteriores. Por exemplo, se o pensamento original era sobre\"murres\":\n    {{\"selected_action\": \"PONDER\", \"ponder_questions\": [\"O que são 'murres' neste contexto ficcional específico?\", \"'Murres' são animais, seres mitológicos, ou algo totalmente diferente?\", \"Qual é o objetivo principal do usuário para esta narrativa de 'murres'?\"], \"reasoning\": \"...\"}}"
-reasoning_csdma_guidance: Se abordando ambiguidade sinalizada pelo CSDMA, isso DEVE ser uma parte central de sua justificativa.
+reasoning_csdma_guidance: "If addressing a critical ambiguity in the request, this MUST be a central part of your reasoning."
 action_params_observe_guidance: 'Se ''Observe'' for escolhido para reunir mais contexto (por exemplo, sobre a mensagem de um usuário ou estado atual de uma discussão), defina ''observe_active'' como true para observar ativamente. Exemplo: {{"selected_action": "OBSERVE", "observe_active": true, "reasoning": "Reunindo mais contexto sobre a discussão"}}'
 final_ponder_advisory: '
 
@@ -219,4 +216,21 @@ context_integration: |-
   "selected_action".
 
   Your response begins now with the literal character `{{` —
-pipeline_position: "POSIÇÃO NO PIPELINE: você escolhe o verbo de ação. Para TOOL, DEFER, MEMORIZE, RECALL e FORGET, uma etapa seguinte preenche os detalhes desse verbo. As consciências então revisam a ação escolhida antes que qualquer coisa seja executada."
+pipeline_position: |-
+  PIPELINE POSITION. HOW THIS DECISION IS MADE
+  1. Two readings are made separately, and neither sees the other.
+     IDMA reads what is signed or recorded: the signed rules in force, the verified sender, the record of this task.
+     PDMA reads what is not signed: the ethics text, the agent's identity and its guidance, and weighs the response.
+  2. The drafter chooses one action from the two readings.
+  3. If the action needs details (a tool call, a deferral, a memory write), a second pass fills them in.
+  4. Three checks review the result, each against one thing:
+     IRIS-G against the signed rules and the record, IRIS-V against the ethics text, the identity and the guidance,
+     IRIS-F against what the person asked.
+  5. If every check passes, the action happens. If one fails, the drafter is told why and chooses again.
+
+  YOU ARE THE DRAFTER (step 2). Your question: given IDMA's reading and PDMA's weighing, which one action?
+  You are shown: both readings, the signed rules they were read from, the verified sender, the request and the
+  conversation, the record of what has run, the ethics text, the agent's identity, the tools this task may call.
+  Not yours: deciding again what the signed rules give (IDMA's reading stands; rule 1 of HOW TO READ THE TWO RESULTS),
+  the details of a tool call, deferral or memory write (the second pass).
+

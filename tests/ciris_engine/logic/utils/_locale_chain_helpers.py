@@ -272,13 +272,13 @@ POLYGLOT_PROMPT_FILENAMES: frozenset[str] = frozenset({
 
 # Localized DMA prompts that are English byte copies of a changed English template, waiting for the translate lane
 # (localization/prompt_localize.py: "commit English copies in the 28 locale folders ... then dispatch the lane"; a field
-# identical to English counts as missing). The m4-next design rewrote pdma_ethical.yml (three questions, no action)
-# and idma.yml (the rules' outcome and the record), so every locale carries the English text until the lane runs.
-# The checks that flag English text in a locale file are xfail(strict=True) for exactly these files: a strict xfail
-# turns red the moment the lane translates one, so the entry is removed then. Only DMA prompt files are named here.
-PENDING_LANE: frozenset[str] = frozenset({"pdma_ethical.yml", "idma.yml"})
-#: The conscience prompts the clean split rewrote (RATCHET item 8: IRIS-F's two questions); English seeds until the lane.
-PENDING_LANE_CONSCIENCE: frozenset[str] = frozenset({"fidelity_conscience.yml"})
+# identical to English counts as missing). The checks that flag English text in a locale file are xfail(strict=True)
+# for exactly these files: a strict xfail turns red the moment the lane translates one, so the entry is removed then.
+# None is pending. pdma_ethical.yml, idma.yml and fidelity_conscience.yml were named here until 2026-12-04, when they
+# became one file for every locale (UNIVERSAL_DMA_PROMPTS, UNIVERSAL_CONSCIENCE_PROMPTS) and their copies were deleted.
+PENDING_LANE: frozenset[str] = frozenset()
+#: The same, for conscience prompt files. No conscience prompt is localized, so none can be pending.
+PENDING_LANE_CONSCIENCE: frozenset[str] = frozenset()
 PENDING_LANE_XFAIL = pytest.mark.xfail(
     strict=True,
     reason=(
@@ -453,9 +453,9 @@ def register_locale_tests(globals_dict: Dict[str, Any], locale: str) -> None:
         assert LOC_JSON.is_file(), f"missing localization JSON: {LOC_JSON}"
 
     def test_at_least_one_dma_and_conscience_file_present() -> None:
-        """The DMAs ship locale copies. The conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md) ship none yet: IRIS-V
-        is one polyglot prompt and IRIS-G engine English, so a locale copy of either would shadow the one file every
-        locale must read; only IRIS-F is localizable (through the i18n lane)."""
+        """The DMAs ship locale copies. The conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md) ship none: IRIS-V is
+        one polyglot prompt and IRIS-G and IRIS-F engine English, so a locale copy of any would shadow the one file
+        every locale must read."""
         from ciris_engine.logic.conscience.prompt_loader import UNIVERSAL_CONSCIENCE_PROMPTS
 
         assert len(DMA_FILES) >= 6, f"expected ≥6 DMA YAMLs in {DMA_DIR}, found {len(DMA_FILES)}"

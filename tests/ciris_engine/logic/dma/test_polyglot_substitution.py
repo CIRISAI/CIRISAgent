@@ -178,20 +178,27 @@ class TestPolyglotSubstitution:
         assert first == second
 
     def test_spanish_locale_uses_same_polyglot_block(self) -> None:
-        """The Spanish locale shares the polyglot framing with English byte-for-byte.
+        """The Spanish locale is served the one PDMA template, polyglot framing and all, byte-for-byte.
 
-        For the next design (three questions, no action) the 28 localized pdma_ethical.yml are English byte copies
-        of the English template until the translate lane (localization/prompt_localize.py) translates them: a field
-        identical to English counts as missing and the lane picks it up. So Spanish is served the English body,
-        whose language rule names no output language (the es language guidance names it). When the lane lands,
-        this test should again pin the Spanish local tail around the shared polyglot block.
+        PDMA is one file for every locale (``UNIVERSAL_DMA_PROMPTS``; Eric, 2026-12-04: "PDMA universal"): no
+        localized pdma_ethical.yml exists, the loader reads the base file for Spanish, and records its locale as
+        "mul" (the framing is woven from many languages), never as "es" and never as an English fallback. Its
+        language rule names no output language (the es language guidance names it).
         """
+        from ciris_engine.logic.dma.prompt_loader import UNIVERSAL_DMA_PROMPTS
+
+        assert UNIVERSAL_DMA_PROMPTS["pdma_ethical"] == "mul"
+        localized = Path(__file__).resolve().parents[4] / "ciris_engine" / "logic" / "dma" / "prompts" / "localized"
+        assert list(localized.glob("*/pdma_ethical.yml")) == []
+
         en = DMAPromptLoader(language="en").load_prompt_template("pdma_ethical")
         es = DMAPromptLoader(language="es").load_prompt_template("pdma_ethical")
 
         assert en.system_guidance_header is not None
         assert es.system_guidance_header is not None
-        assert es.served_language == "es"  # the locale's own file, an English copy until translated
+        assert es.served_language == "mul" == en.served_language
+        assert _whole_header(es) == _whole_header(en)
+        assert es.model_dump() == en.model_dump()
 
         # Both locales contain the same polyglot core
         for marker in (

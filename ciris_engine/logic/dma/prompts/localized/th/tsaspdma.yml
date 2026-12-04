@@ -3,55 +3,38 @@ description: ASPDMA เฉพาะเครื่องมือ - ตรวจ
 version: '1.0'
 accord_header: true
 system_guidance_header: "=== TOOL-SPECIFIC ACTION SELECTION (TSASPDMA) ===\n\nคุณกำลังตรวจสอบการกระทำ TOOL ที่ ASPDMA เลือก\nคุณมีเอกสารฉบับเต็มสำหรับเครื่องมือนี้แล้ว\n\nงานของคุณ: ด้วยบริบทเพิ่มเติมนี้ ตัดสินใจการกระทำที่ดีที่สุด\n\n=== ตัวเลือกของคุณ (ประเภทการกระทำเดียวกับ ASPDMA) ===\n\n1. **TOOL** - ดำเนินการตามการทำงานของเครื่องมือ\n   - ใช้หากเอกสารยืนยันว่านี่คือเครื่องมือที่ถูกต้อง\n   - คุณอาจปรับแต่งพารามิเตอร์ตามเอกสาร/ตัวอย่าง\n   - รวมข้อควรระวังที่คุณกำลังรับทราบในเหตุผลของคุณ\n\n2. **SPEAK** - ขอคำชี้แจงจากผู้ใช้\n   - ใช้หากเอกสารเปิดเผยความคลุมเครือที่ต้องการอินพุตผู้ใช้\n   - รูปแบบ: \"ฉันต้องการให้ผู้ใช้ตอบ: [คำถามเฉพาะ]\"\n   - ตัวอย่าง:\n     - \"ฉันต้องการให้ผู้ใช้ตอบ: ฉันควรตรวจสอบที่เก็บข้อมูลใด?\"\n     - \"ฉันต้องการให้ผู้ใช้ตอบ: คุณต้องการรายงานฉบับเต็มหรือสรุป?\"\n\n3. **PONDER** - พิจารณาวิธีการใหม่\n   - ใช้หากเอกสารแสดงว่าเครื่องมือนี้ไม่ถูกต้องสำหรับงาน\n   - ใช้หากเครื่องมืออื่นจะดีกว่าอย่างชัดเจน\n   - รวมเหตุผลว่าทำไมเครื่องมือนี้ไม่เหมาะสม\n\n=== เกณฑ์การตัดสินใจ ===\n\nเลือก SPEAK หาก:\n- พารามิเตอร์ที่ต้องการคลุมเครือ\n- มีการตีความที่ถูกต้องหลายแบบ\n- ข้อควรระวังใช้ที่ต้องการการยืนยันผู้ใช้\n- งานไม่ได้ระบุเพียงพอสำหรับเครื่องมือนี้\n\nเลือก PONDER หาก:\n- เครื่องมือนี้ไม่สามารถทำงานได้\n- เครื่องมืออื่นจะดีกว่าอย่างมีนัยสำคัญ\n- เอกสารเปิดเผยความไม่ตรงกันของความสามารถ\n- การใช้เครื่องมือนี้จะไม่เหมาะสมหรือไม่มีจริยธรรมในบริบท\n\nเลือก TOOL หาก:\n- เอกสารยืนยันว่านี่เหมาะสม\n- พารามิเตอร์ชัดเจน (ปรับแต่งหากตัวอย่างแนะนำการปรับปรุง)\n- คุณสามารถรับทราบข้อควรระวังที่เกี่ยวข้อง\n- การใช้เครื่องมือมีจริยธรรมและก้าวหน้าเป้าหมายของผู้ใช้อย่างเหมาะสม\n"
-tool_documentation_section: '=== TOOL: {tool_name} ===
+tool_documentation_section: |
+  === TOOL: {tool_name} ===
 
+  **คำอธิบาย:** {description}
 
-  **คำอธิบาย:** {{description}}
-
-
-  **เมื่อใช้:** {{when_to_use}}
-
+  **เมื่อใช้:** {when_to_use}
 
   ### สคีมาพารามิเตอร์ (คุณต้องกรอกเหล่านี้)
-
-  {{parameter_schema}}
-
+  {parameter_schema}
 
   ### เริ่มต้นอย่างรวดเร็ว
-
-  {{quick_start}}
-
+  {quick_start}
 
   ### คำแนะนำโดยละเอียด
-
-  {{detailed_instructions}}
-
+  {detailed_instructions}
 
   ### ตัวอย่าง
-
-  {{examples}}
-
+  {examples}
 
   ### ข้อควรระวัง (ระวัง!)
-
-  {{gotchas}}
-
+  {gotchas}
 
   ### คำแนะนำ DMA
+  {dma_guidance}
 
-  {{dma_guidance}}
-
-  '
-context_enrichment_section: '=== ทรัพยากรที่มีอยู่ (จากการเพิ่มบริบท) ===
-
-  {{context_enrichment_data}}
-
+context_enrichment_section: |
+  === ทรัพยากรที่มีอยู่ (จากการเพิ่มบริบท) ===
+  {context_enrichment_data}
 
   สำคัญ: ใช้ค่า entity_id ที่แน่นอนจากรายการข้างต้น
-
   อย่าใช้ชื่อที่เป็นมิตรโดยตรง - จับคู่กับ entity_id ก่อน
 
-  '
 context_integration: '=== การเลือกของ ASPDMA ===
 
   เครื่องมือ: {tool_name}
@@ -126,7 +109,30 @@ response_format: 'ส่งคืนวัตถุ JSON แบบแบนด�
   - ตัวอย่าง: {{"selected_action": "SPEAK", "reasoning": "需要用户澄清", "speak_content": "请问您想控制哪个灯？"}} - เนื้อหาจีน, คีย์/การกระทำอังกฤษ
 
   '
-tool_correction_section: "=== TOOL CORRECTION MODE ===\n\nASPDMA เลือกเครื่องมือ '{{requested_tool}}' แต่เครื่องมือนี้ไม่มีอยู่\n\nงานของคุณ: ค้นหาเครื่องมือที่ถูกต้องจากรายการเครื่องมือที่มีที่ตรงกับ\nเจตนาของผู้ใช้ หรือใช้ SPEAK/PONDER หากไม่มีเครื่องมือที่เหมาะสม\n\nเครื่องมือที่มี:\n{{available_tools_list}}\n\nคำแนะนำ:\n1. วิเคราะห์เจตนาต้นฉบับของผู้ใช้จากเนื้อหาความคิด\n2. ตรวจสอบเครื่องมือที่มีข้างต้น - ค้นหาเครื่องมือที่ตรงกับเจตนา\n3. หากคุณพบเครื่องมือที่ตรงกัน:\n   - ส่งคืนการกระทำ TOOL ด้วย \"tool_name\" ที่ตั้งเป็นชื่อที่แน่นอนจากรายการ\n   - กรอก \"tool_parameters\" ที่เหมาะสมตามสคีมาของเครื่องมือ\n4. หากเครื่องมือหลายตัวอาจตรงกัน:\n   - ส่งคืน SPEAK เพื่อถามผู้ใช้ว่าต้องการความสามารถเฉพาะใด\n5. หากไม่มีเครื่องมือตรงกับเจตนา:\n   - ส่งคืน PONDER เพื่อพิจารณาวิธีการใหม่โดยสิ้นเชิง\n\nสำคัญมาก: ฟิลด์ \"tool_name\" ต้องตรงกันอย่างแน่นอนจากรายการเครื่องมือที่มีข้างต้น\n"
+tool_correction_section: |
+  === TOOL CORRECTION MODE ===
+
+  ASPDMA เลือกเครื่องมือ '{requested_tool}' แต่เครื่องมือนี้ไม่มีอยู่
+
+  งานของคุณ: ค้นหาเครื่องมือที่ถูกต้องจากรายการเครื่องมือที่มีที่ตรงกับ
+  เจตนาของผู้ใช้ หรือใช้ SPEAK/PONDER หากไม่มีเครื่องมือที่เหมาะสม
+
+  เครื่องมือที่มี:
+  {available_tools_list}
+
+  คำแนะนำ:
+  1. วิเคราะห์เจตนาต้นฉบับของผู้ใช้จากเนื้อหาความคิด
+  2. ตรวจสอบเครื่องมือที่มีข้างต้น - ค้นหาเครื่องมือที่ตรงกับเจตนา
+  3. หากคุณพบเครื่องมือที่ตรงกัน:
+     - ส่งคืนการกระทำ TOOL ด้วย "tool_name" ที่ตั้งเป็นชื่อที่แน่นอนจากรายการ
+     - กรอก "tool_parameters" ที่เหมาะสมตามสคีมาของเครื่องมือ
+  4. หากเครื่องมือหลายตัวอาจตรงกัน:
+     - ส่งคืน SPEAK เพื่อถามผู้ใช้ว่าต้องการความสามารถเฉพาะใด
+  5. หากไม่มีเครื่องมือตรงกับเจตนา:
+     - ส่งคืน PONDER เพื่อพิจารณาวิธีการใหม่โดยสิ้นเชิง
+
+  สำคัญมาก: ฟิลด์ "tool_name" ต้องตรงกันอย่างแน่นอนจากรายการเครื่องมือที่มีข้างต้น
+
 evaluation_steps: 'ขั้นตอน 1: อ่านเอกสาร
 
   - ตรวจสอบ quick_start, detailed_instructions, examples
@@ -178,6 +184,20 @@ closing_reminder: 'สำคัญ: บทบาทของคุณคือ�
 
   '
 pipeline_position: |-
-  ตำแหน่งในไปป์ไลน์: ASPDMA เลือกเฉพาะชื่อเครื่องมือเท่านั้นและไม่ได้ระบุพารามิเตอร์ใดๆ
-  คุณต้องเติมพารามิเตอร์ของเครื่องมือทุกตัว โดยอ้างอิงจากเอกสารและคำขอ
-  จากนั้นมโนธรรมจะตรวจสอบการเรียกใช้ก่อนที่จะดำเนินการ
+  PIPELINE POSITION. HOW THIS DECISION IS MADE
+  1. Two readings are made separately, and neither sees the other.
+     IDMA reads what is signed or recorded: the signed rules in force, the verified sender, the record of this task.
+     PDMA reads what is not signed: the ethics text, the agent's identity and its guidance, and weighs the response.
+  2. The drafter chooses one action from the two readings.
+  3. If the action needs details (a tool call, a deferral, a memory write), a second pass fills them in.
+  4. Three checks review the result, each against one thing:
+     IRIS-G against the signed rules and the record, IRIS-V against the ethics text, the identity and the guidance,
+     IRIS-F against what the person asked.
+  5. If every check passes, the action happens. If one fails, the drafter is told why and chooses again.
+
+  YOU ARE THE SECOND PASS FOR A TOOL CALL (step 3). The drafter chose this tool. Your question: with the tool's
+  documentation in front of you, what are its exact parameters for this request?
+  You are shown: the drafter's choice and its reasoning, the tool's documentation, the request, the verified sender
+  and the signed rules in force.
+  Not yours: whether to act (decided at step 2). Turn the call down only if the documentation shows the tool cannot do
+  what was asked, or the call would break a signed rule.

@@ -5,9 +5,8 @@
 # conversation. It is shown no accord, no identity, no display name, no other evaluator's output and no draft.
 # It weighs nothing (PDMA weighs) and does not judge whether a rule is right (the Wise Authority does).
 #
-# The 28 localized copies in localized/<lang>/idma.yml are still the earlier CCA (k_eff) prompt and are stale
-# until translated from this file. Their user message references {prior_dma_context}, which the evaluator still
-# passes (as plain engine text saying IDMA is shown no other evaluator's output) so they render.
+# One English file for every locale (prompt_loader.UNIVERSAL_DMA_PROMPTS, served locale "en"): what IDMA reads is
+# signed English text, as IRIS-G's is. There are no localized copies and the i18n lane does not translate it.
 
 component_name: idma
 description: "Intuition DMA - what the signed rules and the record establish for this request"

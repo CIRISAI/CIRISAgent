@@ -1,6 +1,6 @@
 """The trace format declares itself as deployment_profile.trace_format_version = "3.3.0", and only where the local
 persist has vendored that format: an admitter refuses the whole batch of a trace declaring a format it lacks.
-No persist vendors 3.3.0 yet (TRACE_FORMAT_MIN_PERSIST is None), so only a harness override declares it."""
+Persist vendors the current format (4.0.0) from 62.0.5; a server that lists it, or a harness override, also declares."""
 
 import json
 from pathlib import Path
@@ -53,21 +53,37 @@ def _errors(instance):
     return list(jsonschema.Draft7Validator(SCHEMA).iter_errors(instance))
 
 
-@pytest.mark.parametrize("version", ["62.0.2", "62.0.3", "63.0.0", "62.0.1", None, "x"])
-def test_nothing_declared_until_a_persist_vendors_3_3_0(version):
-    declares = False
+@pytest.mark.parametrize(
+    "version, declares",
+    [("62.0.2", False), ("62.0.4", False), ("62.0.5", True), ("63.0.0", True), (None, False), ("x", False)],
+)
+def test_declared_only_where_persist_vendors_the_format(version, declares):
+    """Persist vendors 4.0.0 from 62.0.5. The server's own capability list is the other way to know; it is held
+    off here so the persist rule is read alone."""
     import ciris_server
 
     service = AccordMetricsService.__new__(AccordMetricsService)
     for name in ("_agent_name", "_agent_role", "_agent_template", "_deployment_region", "_deployment_domain", "_deployment_trust_mode"):
         setattr(service, name, None)
     with patch.object(ciris_server, "persist_version", version, create=True), patch.object(
-        AccordMetricsService, "_effective_deployment_type", return_value="production"
-    ):
+        services, "_server_seals_trace_format", return_value=False
+    ), patch.object(AccordMetricsService, "_effective_deployment_type", return_value="production"):
         profile = service._build_deployment_profile()
     assert set(AccordMetricsService.DEPLOYMENT_PROFILE_MEMBERS) <= set(profile)
-    assert profile.get("trace_format_version") is None
+    assert profile.get("trace_format_version") == (services.TRACE_FORMAT_VERSION if declares else None)
     assert ("trace_format_version" in profile) is declares
+
+
+def test_a_server_that_lists_the_format_declares_it():
+    import ciris_server
+
+    service = AccordMetricsService.__new__(AccordMetricsService)
+    for name in ("_agent_name", "_agent_role", "_agent_template", "_deployment_region", "_deployment_domain", "_deployment_trust_mode"):
+        setattr(service, name, None)
+    with patch.object(ciris_server, "persist_version", "62.0.0", create=True), patch.object(
+        services, "_server_seals_trace_format", return_value=True
+    ), patch.object(AccordMetricsService, "_effective_deployment_type", return_value="production"):
+        assert service._build_deployment_profile()["trace_format_version"] == services.TRACE_FORMAT_VERSION
 
 
 def test_a_declared_trace_validates_and_the_profile_is_closed():
@@ -96,7 +112,9 @@ def test_harness_override_never_applies_to_a_production_run(marker, env, declare
     monkeypatch.setenv("CIRIS_ACCORD_METRICS_DECLARE_TRACE_FORMAT", env)
     with patch.object(ciris_server, "persist_version", "62.0.0", create=True), patch.object(
         AccordMetricsService, "_effective_deployment_type", return_value="production"
-    ), patch.object(AccordMetricsService, "_run_kind_marker", return_value=marker):
+    ), patch.object(AccordMetricsService, "_run_kind_marker", return_value=marker), patch.object(
+        services, "_server_seals_trace_format", return_value=False
+    ):
         profile = service._build_deployment_profile()
     assert ("trace_format_version" in profile) is declares
 

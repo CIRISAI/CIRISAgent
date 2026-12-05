@@ -26,6 +26,9 @@ def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
             monkeypatch.delenv(f"CIRIS_{fam}_METRICS_{name}", raising=False)
 
 
+pytestmark = pytest.mark.real_capture_rule
+
+
 def _switch(monkeypatch: pytest.MonkeyPatch, value: CaptureSwitch) -> Dict[str, CaptureSwitch]:
     state = {"value": value}
     monkeypatch.setattr(trace_sharing, "capture_switch", lambda: state["value"])
@@ -78,16 +81,17 @@ async def test_boot_with_the_switch_off_or_unreadable_arms_nothing(monkeypatch: 
 
 
 @pytest.mark.asyncio
-async def test_an_unset_switch_leaves_the_process_configuration_in_charge(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A harness arms a run through adapter config or env; the owner has said nothing against it."""
+async def test_no_row_is_off_whatever_the_process_was_started_with(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CC, 2026-12-04: capture is on only where a traces.capture row says so. Adapter config or an env var does
+    not arm it in any run; a harness has the node author the row at start."""
     _switch(monkeypatch, CaptureSwitch.UNSET)
-    armed = await _started(monkeypatch, {"consent_given": True, "consent_timestamp": "2026-01-01T00:00:00Z"})
+    configured = await _started(monkeypatch, {"consent_given": True, "consent_timestamp": "2026-01-01T00:00:00Z"})
     plain = await _started(monkeypatch, {})
     try:
-        assert armed._built[0] == (True, "2026-01-01T00:00:00Z")  # type: ignore[attr-defined]
+        assert configured._built[0][0] is False  # type: ignore[attr-defined]
         assert plain._built[0][0] is False  # type: ignore[attr-defined]
     finally:
-        await armed.stop()
+        await configured.stop()
         await plain.stop()
 
 

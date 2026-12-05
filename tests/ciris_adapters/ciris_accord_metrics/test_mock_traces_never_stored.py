@@ -25,6 +25,15 @@ from ciris_adapters.ciris_accord_metrics.services import AccordMetricsService, M
 lens_core = pytest.importorskip("ciris_server")
 
 
+@pytest.fixture(autouse=True)
+def capture_is_on(monkeypatch):
+    """The node's traces.capture row says on: what these tests are about is where a captured trace may go."""
+    from ciris_engine.logic.services.governance.consent import trace_sharing
+    from ciris_engine.schemas.consent.trace_sharing import CaptureSwitch
+
+    monkeypatch.setattr(trace_sharing, "capture_switch", lambda: CaptureSwitch.ON)
+
+
 @pytest.fixture
 def engine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     import ciris_engine.logic.persistence.models.graph as graph_mod
@@ -45,7 +54,7 @@ def engine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
         local_pqc_key_id="test-key",
         local_pqc_key_path=str(tmp_path / "p.seed"),
     )
-    real.register_self_federation_key("agent", "test-key", None, None, None)
+    real.register_self_federation_key("agent")
     recording = _RecordingEngine(real)
     set_persist_engine(recording, dsn=dsn)
     monkeypatch.setattr(edge_mod, "get_federation_address", lambda: None)

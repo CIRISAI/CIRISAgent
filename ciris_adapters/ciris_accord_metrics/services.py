@@ -110,10 +110,11 @@ TRACE_SCHEMA_VERSION = "3.0.0"
 # that file (TRACE_FORMAT_MIN_PERSIST): an admitter refuses the WHOLE batch of a trace that declares a format it
 # has not vendored. On an older persist nothing is declared and `data` is admitted as an open map, as before.
 # 3.3.0 adds the conscience shards' members, which 3.2.0 (persist 62.0.2) refuses, so this emitter never declares
-# 3.2.0. TRACE_FORMAT_MIN_PERSIST is None until a persist vendoring 4.0.0 is released (persist is holding its
-# 62.0.5 cut for it): until then nothing is declared.
+# 3.2.0. Persist vendors 4.0.0 from 62.0.5 (it also refuses there a trace whose signer is not an agent, and a
+# missing or mismatched run_kind). A server that lists the version in trace_capabilities() says the same thing
+# itself (_server_seals_trace_format); either is enough to declare.
 TRACE_FORMAT_VERSION = "4.0.0"
-TRACE_FORMAT_MIN_PERSIST: Optional[Tuple[int, int, int]] = None
+TRACE_FORMAT_MIN_PERSIST: Optional[Tuple[int, int, int]] = (62, 0, 5)
 
 
 def _as_mapping(obj: Any) -> Dict[str, Any]:
@@ -2679,18 +2680,29 @@ class AccordMetricsService:
     def _capture_armed(self) -> Tuple[bool, str]:
         """Whether capture is on now, and what says so.
 
-        The owner's switch on the node decides (``capture_switch``): on is on, off is off, and a switch that could
-        not be read is off (fail closed). Only while the owner has said nothing (no row, or no node in this
-        process) does what the process was started with decide: the adapter config or the env var a harness or an
-        operator arms a run with. An owner's off is never overridden by it.
+        Capture is on only where a ``traces.capture`` row says so (CC, 2026-12-04; CC 3.1.9, 3.4.5): on is on, and
+        off, no row, and a switch that could not be read are all off. Nothing this process was started with arms
+        capture by itself, in any run. A harness or an operator that wants capture from boot has the NODE author
+        the row at start, under the node's key; the owner's row wins over the node's. The agent only reads.
         """
         from ciris_engine.logic.services.governance.consent.trace_sharing import capture_switch
         from ciris_engine.schemas.consent.trace_sharing import CAPTURE_CONFIG_KEY, CaptureSwitch
 
         switch = capture_switch()
-        if switch is CaptureSwitch.UNSET:
-            return self._process_consent, f"process config/env ({CAPTURE_CONFIG_KEY} unset)"
+        if switch is CaptureSwitch.UNSET and self._process_consent:
+            self._warn_process_config_does_not_arm()
         return switch is CaptureSwitch.ON, f"node config {CAPTURE_CONFIG_KEY}={switch.value}"
+
+    def _warn_process_config_does_not_arm(self) -> None:
+        """Once per process: this run was configured to capture, and no row says so."""
+        if getattr(self, "_warned_process_config", False):
+            return
+        self._warned_process_config = True
+        logger.error(
+            f"[CONSENT] [{self._adapter_instance_id}] this process is configured to capture traces (adapter config "
+            "or CIRIS_ACCORD_METRICS_CONSENT), but the node has no traces.capture row, so capture is OFF. Process "
+            "configuration does not arm capture: the node or its owner sets traces.capture."
+        )
 
     def _apply_capture(self, armed: bool) -> None:
         """Set the capture state the next LensClient is built with."""

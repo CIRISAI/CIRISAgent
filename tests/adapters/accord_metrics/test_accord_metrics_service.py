@@ -856,6 +856,16 @@ class TestBuildDeploymentProfile:
     Real-LLM mode: under the mock LLM deployment_type is always "mock" (#1244).
     """
 
+
+    @pytest.fixture(autouse=True)
+    def _format_not_declared(self, monkeypatch):
+        """The six members are under test here; the seventh (trace_format_version, declared on a server or persist
+        that knows the format) has its own tests in test_trace_format_declaration.py."""
+        from ciris_adapters.ciris_accord_metrics import services
+
+        monkeypatch.setattr(services, "_server_seals_trace_format", lambda: False)
+        monkeypatch.setattr(services, "_persist_vendors_trace_format", lambda: False)
+
     def test_defaults_without_any_config(self):
         service = AccordMetricsService()
 

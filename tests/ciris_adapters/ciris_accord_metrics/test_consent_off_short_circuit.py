@@ -213,12 +213,13 @@ async def test_the_switch_read_stays_throttled(monkeypatch, no_grant):
         ("ON", True, True),
         ("OFF", True, False),
         ("OFF", False, False),
-        ("UNSET", True, True),
+        ("UNSET", True, False),  # no row is off, whatever the process was started with
         ("UNSET", False, False),
         ("UNREADABLE", True, False),
         ("UNREADABLE", False, False),
     ],
 )
+@pytest.mark.real_capture_rule
 def test_who_decides_capture(no_grant, word, process, armed):
     from ciris_engine.schemas.consent.trace_sharing import CaptureSwitch
 

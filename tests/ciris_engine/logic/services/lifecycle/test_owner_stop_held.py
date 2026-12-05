@@ -493,3 +493,31 @@ def test_the_conditions_route_is_under_a_prefix_the_fold_already_forwards() -> N
 
     assert "/v1/agent" in brain_adapter._BRAIN_PREFIXES and "/v1/emergency" in brain_adapter._BRAIN_PREFIXES
     assert any(getattr(r, "path", "") == "/agent/conditions" for r in agent.router.routes)
+
+
+@pytest.mark.asyncio
+async def test_conditions_name_the_agent_and_tell_only_the_owner_who_and_why(
+    isolated: List[ShutdownService], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CC 7.5.5: any signed-in party may be told the agent is stopped by its owner; who and why are the owner's."""
+    from types import SimpleNamespace
+
+    from ciris_engine.logic.adapters.api.routes import agent as agent_routes
+    from ciris_engine.logic.utils import agent_conditions
+
+    monkeypatch.setattr(agent_conditions, "_agent_key_reference", lambda: "urn:ietf:params:oauth:ckt:sha-256:AGENT")
+    await _stop(isolated)
+
+    async def _owner(user_id: str) -> bool:
+        return user_id == "wa-owner"
+
+    monkeypatch.setattr(agent_routes, "_is_node_owner", _owner)
+    seen_by_owner = await agent_routes.get_conditions(SimpleNamespace(user_id="wa-owner"))
+    seen_by_other = await agent_routes.get_conditions(SimpleNamespace(user_id="wa-someone"))
+    for answer in (seen_by_owner, seen_by_other):
+        assert answer.agent == "urn:ietf:params:oauth:ckt:sha-256:AGENT"
+        assert [c.kind.value for c in answer.conditions][0] == "stopped_by_owner"
+    assert seen_by_owner.conditions[0].by and seen_by_owner.conditions[0].since
+    assert seen_by_other.conditions[0].by is None and seen_by_other.conditions[0].reason is None
+    assert seen_by_other.conditions[0].since == seen_by_owner.conditions[0].since
+    emergency_stop.clear_emergency_stop()

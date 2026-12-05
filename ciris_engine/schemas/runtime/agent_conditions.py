@@ -30,8 +30,14 @@ class AgentCondition(BaseModel):
 
     kind: AgentConditionKind = Field(..., description="Which condition")
     since: datetime = Field(..., description="When it began (UTC)")
-    by: str = Field(..., description="An identity reference, a user id or a role word; never a display name")
-    reason: Optional[str] = Field(None, description="The reason given with it, if any")
+    by: Optional[str] = Field(
+        None,
+        description="An identity reference, a user id or a role word; never a display name. Null for the owner's "
+        "stop and pause when the reader is not the owner.",
+    )
+    reason: Optional[str] = Field(
+        None, description="The reason given with it, if any. Null for the owner's stop and pause to a non-owner."
+    )
 
 
 class AgentConditions(BaseModel):
@@ -40,6 +46,11 @@ class AgentConditions(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     revision: int = Field(..., ge=0, description="Grows by one each time the list is seen to differ")
+    agent: Optional[str] = Field(
+        None,
+        description="This agent's own key reference (ckt URN): the value a RESUME names as target_agent_id. Null "
+        "only when the engine is not up.",
+    )
     conditions: List[AgentCondition] = Field(default_factory=list, description="Empty when nothing holds the agent")
 
 

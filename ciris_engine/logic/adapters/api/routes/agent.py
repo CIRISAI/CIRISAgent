@@ -1947,7 +1947,11 @@ def _get_agent_identity_info(runtime: Any) -> Tuple[str, str]:
 
 @router.get("/conditions")
 async def get_conditions(auth: AuthObserverDep) -> AgentConditions:
-    """What is holding this agent, for any valid session: ``{revision, conditions: [{kind, since, by, reason}]}``.
+    """What is holding this agent, for any valid session:
+    ``{revision, agent, conditions: [{kind, since, by, reason}]}``.
+
+    ``agent`` is this agent's own key reference, the value a RESUME names. ``by`` and ``reason`` of the owner's
+    stop and pause are given to the owner's session only; any other session reads them as null.
 
     ``kind`` is one of ``stopped_by_owner`` (an owner's emergency stop; ended by a signed RESUME), ``paused``
     (the owner's pause), ``halted`` (an accord halt, reported only, never merged with the others) and
@@ -1955,9 +1959,12 @@ async def get_conditions(auth: AuthObserverDep) -> AgentConditions:
     only grows, across restarts too. The stop and the pause are read from their records on disk, so the answer
     is right from the first request after a restart. Served while the agent is stopped.
     """
-    from ciris_engine.logic.utils.agent_conditions import current_conditions
+    from ciris_engine.logic.utils.agent_conditions import current_conditions, for_non_owner
 
-    return await current_conditions()
+    conditions = await current_conditions()
+    if await _is_node_owner(str(getattr(auth, "user_id", "") or "")):
+        return conditions
+    return for_non_owner(conditions)
 
 
 @router.get("/status", response_model=None, responses={**RESPONSES_500, **RESPONSES_503})

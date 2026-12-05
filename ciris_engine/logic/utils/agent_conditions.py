@@ -159,4 +159,30 @@ async def current_conditions() -> AgentConditions:
     """Every condition in force, strongest first, with the revision."""
     found = [stopped_condition(), paused_condition(), await _halted_condition(), await _setup_condition()]
     conditions = [c for c in found if c is not None]
-    return AgentConditions(revision=_next_revision(conditions), conditions=conditions)
+    return AgentConditions(revision=_next_revision(conditions), agent=_agent_key_reference(), conditions=conditions)
+
+
+#: The owner's own acts. Who did them and why is told to the owner alone (CC 7.5.5: any signed-in party may be
+#: told the agent is stopped by its owner; the way to clear it, and the owner's reason, are the owner's).
+_OWNER_ACTS = frozenset({AgentConditionKind.STOPPED_BY_OWNER, AgentConditionKind.PAUSED})
+
+
+def for_non_owner(conditions: AgentConditions) -> AgentConditions:
+    """The same answer with ``by`` and ``reason`` withheld on the owner's stop and pause."""
+    shown = [
+        c.model_copy(update={"by": None, "reason": None}) if c.kind in _OWNER_ACTS else c
+        for c in conditions.conditions
+    ]
+    return conditions.model_copy(update={"conditions": shown})
+
+
+def _agent_key_reference() -> Optional[str]:
+    """``str(engine.local_derived_key_id())``: the same call the node's compose reads, so the strings are equal."""
+    try:
+        from ciris_engine.logic.persistence.models.graph import get_persist_engine
+
+        engine = get_persist_engine()
+        return str(engine.local_derived_key_id()) if engine is not None else None
+    except Exception as exc:  # noqa: BLE001 - a status read never fails on it
+        logger.debug("conditions: agent key reference unreadable: %s", exc)
+        return None

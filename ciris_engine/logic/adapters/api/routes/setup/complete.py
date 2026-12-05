@@ -830,8 +830,8 @@ def _save_setup_config(setup: SetupCompleteRequest) -> Path:
         llm_base_url=llm_base_url,
         llm_model=setup.llm_model or "",
         agent_port=setup.agent_port,
-        # Both callers of this function ask node_ownership.binding_in_place: complete_setup rolls this file back
-        # on a no, and PUT /setup/config asks before it calls.
+        # Both callers of this function ask node_ownership.binding_in_place BEFORE they call it: a no writes
+        # nothing.
         configured=True,
     )
 
@@ -1108,6 +1108,24 @@ async def complete_setup(
 
     config_path: Optional[Path] = None
     try:
+        # EVERY NODE IS ALWAYS CLAIMED. Setup mints a ROOT WA, and a node that
+        # sees a ROOT mints no claim PIN, so completing on an unowned node would
+        # suppress the deployer's PIN.
+        #
+        # THE AGENT COMES OUT OF SETUP ONLY AFTER A BINDING IS IN PLACE (Eric, 2026-12-04). One decision
+        # (node_ownership.binding_in_place): the node has an owner, and the node reports that persist's composite
+        # verification would accept that owner's signature now. Anything else, a failed read and a server too old
+        # to answer included, keeps setup open. The agent seeds and fetches no key record.
+        #
+        # ASKED BEFORE ANYTHING IS WRITTEN. The decision reads the node only (its owner, its key, its fold): it
+        # needs neither the .env nor the agent's persist engine. So a no leaves nothing on disk, and a process
+        # killed at any point before the yes cannot leave CIRIS_CONFIGURED published on an agent with no owner.
+        standing = await binding_in_place()
+        if standing.verifiable is not True:
+            if standing.claim_message:
+                raise _NodeUnclaimedRefusal(standing.claim_message)
+            raise _OwnerNotVerifiableRefusal(standing)
+
         # Save configuration and reload environment variables
         config_path = _save_and_reload_config(setup)
 
@@ -1182,20 +1200,6 @@ async def complete_setup(
                     "message": msg,
                 },
             )
-
-        # EVERY NODE IS ALWAYS CLAIMED. Setup mints a ROOT WA, and a node that
-        # sees a ROOT mints no claim PIN, so completing on an unowned node would
-        # suppress the deployer's PIN. Read here, once the engine is wired.
-        #
-        # THE AGENT COMES OUT OF SETUP ONLY AFTER A BINDING IS IN PLACE (Eric, 2026-12-04). One decision
-        # (node_ownership.binding_in_place): the node has an owner, and the node reports that persist's composite
-        # verification would accept that owner's signature now. Anything else, a failed read and a server too old
-        # to answer included, keeps setup open. The agent seeds and fetches no key record.
-        standing = await binding_in_place()
-        if standing.verifiable is not True:
-            if standing.claim_message:
-                raise _NodeUnclaimedRefusal(standing.claim_message)
-            raise _OwnerNotVerifiableRefusal(standing)
 
         # Audit the key initialization - ensures audit_log table exists.
         # Attestation verifies audit_log exists, so we must have at least one

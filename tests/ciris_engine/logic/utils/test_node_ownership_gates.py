@@ -484,7 +484,10 @@ def setup_rig(home: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
 
     config = home / ".env"
 
+    saves: list[Any] = []
+
     def save(setup: Any) -> Path:
+        saves.append(setup)
         config.write_text('CIRIS_CONFIGURED="true"\n', encoding="utf-8")
         return config
 
@@ -499,7 +502,7 @@ def setup_rig(home: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     request.app.state.auth_service = None
     request.headers = {}
     monkeypatch.setattr(complete, "_try_get_ingress_user", AsyncMock(return_value=(None, None, None)))
-    return SimpleNamespace(config=config, users=users, request=request)
+    return SimpleNamespace(config=config, users=users, request=request, saves=saves)
 
 
 @pytest.mark.asyncio
@@ -511,7 +514,8 @@ async def test_unowned_setup_complete_is_409_and_mints_no_root(node: Node, setup
     assert exc.value.detail["message"].startswith("node_unclaimed: claim the node first")
     assert exc.value.detail["upgrade_claim_routes"] == ["POST /v1/self/identity", "POST /v1/self/upgrade-owner"]
     setup_rig.users.assert_not_awaited()
-    assert not setup_rig.config.exists(), "the refused setup is rolled back, so the next attempt is still first-run"
+    assert setup_rig.saves == [], "the decision is asked before the config is written: a kill cannot strand it"
+    assert not setup_rig.config.exists(), "nothing was written, so the next attempt is still first-run"
 
 
 @pytest.mark.asyncio
@@ -566,7 +570,8 @@ async def _refused(setup_rig: SimpleNamespace) -> Any:
     assert exc.value.status_code == 409
     assert exc.value.detail["error"] == OWNER_NOT_VERIFIABLE_ERROR
     setup_rig.users.assert_not_awaited()
-    assert not setup_rig.config.exists(), "setup stays open: the refused attempt is rolled back"
+    assert setup_rig.saves == [], "the decision is asked before the config is written: a kill cannot strand it"
+    assert not setup_rig.config.exists(), "setup stays open: nothing was written"
     return exc.value.detail
 
 

@@ -610,6 +610,7 @@ jobs:
               echo "1. **qa_runner stdout** (\`capture_workflow.log\`): look for "
               echo "   - \`✅ Auto-enabling --live-lens\` (means qa_runner saw \`REQUIRES_LIVE_LLM\` and enabled the lens flow)"
               echo "   - \`CIRIS_ACCORD_METRICS_CONSENT=true\` (consent set; without this the adapter does NOT start)"
+              echo "   - \`CIRIS_TRACES_CAPTURE=true\` (the node writes its traces.capture row from this at start; with no row capture is OFF and the agent log says \`[CONSENT] ... capture is OFF\`)"
               echo "   - \`CIRIS_ACCORD_METRICS_ENDPOINT=…lens-api/api/v1\` (endpoint set; if missing, batches have nowhere to ship)"
               echo "2. **Agent server logs** (\`logs/sqlite/latest.log\`, auto-uploaded as \`safety-battery-agent-logs-${{ github.run_id }}\` when trace_count=0): look for"
               echo "   - \`[accord_metrics] starting\` (adapter loaded by agent)"

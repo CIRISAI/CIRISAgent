@@ -1377,7 +1377,12 @@ class APIServerManager:
             if "ciris_accord_metrics" not in env.get("CIRIS_ADAPTER", ""):
                 current_adapter = env.get("CIRIS_ADAPTER", "api")
                 env["CIRIS_ADAPTER"] = f"{current_adapter},ciris_accord_metrics"
-            # Enable consent for trace capture - REQUIRED for CIRISLens API
+            # Capture is on only where the node's traces.capture row says so (agent 3.0 on server 0.6; CC
+            # 2026-12-04). The node reads CIRIS_TRACES_CAPTURE once at its start and writes that row under its own
+            # key; nothing the agent's process is configured with arms capture by itself. Without this line every
+            # QA run seals nothing. The adapter's own setting below still tells it this run wants capture, so it
+            # logs an error when no row is found.
+            env["CIRIS_TRACES_CAPTURE"] = "true"
             env["CIRIS_ACCORD_METRICS_CONSENT"] = "true"
             env["CIRIS_ACCORD_METRICS_CONSENT_TIMESTAMP"] = "2025-01-01T00:00:00Z"
             # Use short flush interval for QA (5 seconds instead of 60)
@@ -1465,6 +1470,7 @@ class APIServerManager:
                 f"[dim]Enabling accord_metrics adapter with consent for trace capture ({trace_level})[/dim]"
             )
             self.console.print(f"[dim]   CIRIS_ACCORD_METRICS_CONSENT={env['CIRIS_ACCORD_METRICS_CONSENT']}[/dim]")
+            self.console.print(f"[dim]   CIRIS_TRACES_CAPTURE={env.get('CIRIS_TRACES_CAPTURE')}[/dim]")
             self.console.print(
                 f"[dim]   CIRIS_ACCORD_METRICS_CONSENT_TIMESTAMP={env['CIRIS_ACCORD_METRICS_CONSENT_TIMESTAMP']}[/dim]"
             )

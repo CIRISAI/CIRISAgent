@@ -185,16 +185,20 @@ def _context_manifest_for(ctx: LLMCallEventContext, max_tokens_sent: Optional[in
     """The prompt manifest bound to this call (FSD/PROMPT_CONTEXT_PROVENANCE.md §8), finished with what the bus
     sent; None outside prompt_manifest_scope. Never raises: the trace must not break the call."""
     try:
+        from ciris_engine.logic.prompt_assembly.call_ledger import LEDGER
         from ciris_engine.logic.prompt_assembly.manifest_scope import (
             current_prompt_manifest,
             finalize_manifest_for_call,
+            mark_sent,
         )
 
+        # Every sent call takes an ordinal among its thought's calls, with a manifest or without (crc-v1e 8.0).
+        ordinal = LEDGER.next_ordinal(ctx.thought_id)
         manifest = current_prompt_manifest()
         if manifest is None:
             return None
         return finalize_manifest_for_call(
-            manifest,
+            mark_sent(manifest, ordinal=ordinal, returned=ctx.success),
             messages=ctx.messages,
             response_model=ctx.response_model,
             selected_service=ctx.selected_service,

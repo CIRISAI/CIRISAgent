@@ -27,6 +27,9 @@ REQUIRED: Dict[str, Any] = {
     "amendment_in_force": False,
     "id_scoped": False,
     "advisory_rule": False,
+    # RATCHET crc-v1e section 8.2: on every ACTION_RESULT.
+    "manifest_digest_alg": "sha-256",
+    "thought_manifests_digest": "c" * 64,
 }
 
 

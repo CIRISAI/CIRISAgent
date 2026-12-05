@@ -193,6 +193,31 @@ def _bool(level: TraceLevel = G) -> FieldSpec:
     return FieldSpec(kind=FieldKind.BOOL, min_level=level)
 
 
+#: RATCHET crc-v1e section 8: the digest algorithm of every section-8 digest (the RFC 6920 registry name).
+MANIFEST_DIGEST_ALG = "sha-256"
+#: The entry of call_manifest_digests for a call that has no manifest. A word, because the seal drops a null.
+NO_MANIFEST = "none"
+#: The output_of entries that name no call (crc-v1e 8.1; prompt_provenance.OUTPUT_OF_WORDS).
+OUTPUT_OF_WORDS = ("engine", "unknown")
+#: The judging stages a decision reads verdicts from (section 8.3).
+JUDGING_STAGES = ("voice", "fidelity", "govrule", "govrecord")
+#: The most calls of one thought, thoughts of one task and judging calls of one decision a trace lists. Above the
+#: engine's own bounds (rounds x retries x stages); a list is cut only as a last defence, and the cut is reported.
+THOUGHT_MAX_CALLS = 512
+TASK_MAX_THOUGHTS = 512
+DECISION_MAX_VERDICT_CALLS = 128
+
+
+def _sha256(level: TraceLevel = G, nullable: bool = True) -> FieldSpec:
+    """A SHA-256 digest in lowercase hex."""
+    return FieldSpec(kind=FieldKind.TOKEN, min_level=level, max_chars=64, pattern="[0-9a-f]{64}", nullable=nullable)
+
+
+def _call_id(level: TraceLevel = D) -> FieldSpec:
+    """A ``call_id``: 32 lowercase hex characters (prompt_assembly/call_ledger.call_identity)."""
+    return FieldSpec(kind=FieldKind.TOKEN, min_level=level, max_chars=32, pattern="[0-9a-f]{32}", nullable=False)
+
+
 def _tok(level: TraceLevel = G, max_chars: int = TOKEN_MAX_CHARS) -> FieldSpec:
     return FieldSpec(kind=FieldKind.TOKEN, min_level=level, max_chars=max_chars)
 
@@ -323,6 +348,14 @@ _CM_SEGMENT: Dict[str, FieldSpec] = {
     "sha256": _tok(D),
     "truncated": _bool(D),
     "derived_from": _list(_ident()),
+    # crc-v1e 8.1: the calls whose model output the segment holds, or the word engine or unknown. On dma_output, draft
+    # and conscience_feedback only, and never empty there.
+    "output_of": _list(
+        FieldSpec(
+            kind=FieldKind.TOKEN, min_level=D, max_chars=32, pattern="(?:[0-9a-f]{32}|" + "|".join(OUTPUT_OF_WORDS) + ")",
+            nullable=False,
+        )
+    ),
     "form": _tok(D),
     "stub": _obj(_CM_STUB, D),
     "withheld_sha256": _tok(D),
@@ -535,6 +568,12 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "thought_depth_triggered": _bool(),
         "thought_depth_current": _int(),
         "thought_depth_max": _int(),
+        # crc-v1e 8.3, every level: the judging stages whose verdicts the decision read and the call each came from,
+        # one stage per call, in the order read. Absent on a draft no judging stage reviewed.
+        "verdict_read_stages": _list(
+            FieldSpec(kind=FieldKind.TOKEN, allowed=JUDGING_STAGES, nullable=False), G, DECISION_MAX_VERDICT_CALLS
+        ),
+        "verdict_read_calls": _list(_call_id(G), G, DECISION_MAX_VERDICT_CALLS),
         "final_action": _tok(D),
         "judged_action_sha256": _tok(D),
         "final_action_sha256": _tok(D),
@@ -604,6 +643,25 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "amendment_in_force": FieldSpec(kind=FieldKind.BOOL, nullable=False, required=True),
         "id_scoped": FieldSpec(kind=FieldKind.BOOL, nullable=False, required=True),
         "advisory_rule": FieldSpec(kind=FieldKind.BOOL, nullable=False, required=True),
+        # crc-v1e 8.2, every level: one digest per call's context manifest in the order the trace carries the calls
+        # (the word none: a call with no manifest), and the digest of that list. Not required: the seal strips an empty list (a thought with no call).
+        "manifest_digest_alg": FieldSpec(
+            kind=FieldKind.TOKEN, allowed=(MANIFEST_DIGEST_ALG,), nullable=False, required=True
+        ),
+        "call_manifest_digests": _list(
+            FieldSpec(kind=FieldKind.TOKEN, max_chars=64, pattern=f"(?:[0-9a-f]{{64}}|{NO_MANIFEST})", nullable=False),
+            G,
+            THOUGHT_MAX_CALLS,
+        ),
+        "thought_manifests_digest": FieldSpec(
+            kind=FieldKind.TOKEN, max_chars=64, pattern="[0-9a-f]{64}", nullable=False, required=True
+        ),
+        # crc-v1e 8.2, the trace of an ending thought, when the engine holds every thought of the task: all four or
+        # none.
+        "task_thought_ids": _list(_ident(G), G, max_items=TASK_MAX_THOUGHTS),
+        "task_thought_manifests": _list(_sha256(G, nullable=False), G, max_items=TASK_MAX_THOUGHTS),
+        "task_policy_digests": _list(_sha256(G, nullable=False), G),
+        "task_manifests_digest": _sha256(G),
         "follow_up_thought_id": _ident(),
         "executed_action_sha256": _tok(D),
         "effect_refs": _list(_obj({"kind": _tok(D), "id": _ident(), "handed_sha256": _tok(D)}, D)),

@@ -23,6 +23,7 @@ from ciris_engine.logic.conscience.veto_contract import (
     banned_entry_for,
     entry_equivalence_key,
     merge_veto_entries,
+    objection_writers,
     trusted_evidence_ids,
     veto_entries_of_feedback,
     veto_entries_of_task,
@@ -35,6 +36,7 @@ from ciris_engine.logic.registries.circuit_breaker import CircuitBreakerError
 from ciris_engine.logic.utils.deferral_text import clip_deferral_text
 from ciris_engine.logic.utils.localization import get_preferred_language, get_string, get_user_language_from_context
 from ciris_engine.schemas.actions.parameters import DeferParams, PonderParams
+from ciris_engine.schemas.context.prompt_provenance import OUTPUT_OF_ENGINE
 from ciris_engine.schemas.dma.results import ActionSelectionDMAResult
 from ciris_engine.schemas.runtime.enums import HandlerActionType
 from ciris_engine.schemas.conscience.core import ConscienceStatus
@@ -715,6 +717,7 @@ class ConscienceExecutionPhase:
                         held_evidence_ids=held_ids,
                         action_fingerprint=fingerprint,
                         equivalence_key=equivalence_key,
+                        call_ids=objection_writers(getattr(result, "shard_outcomes", None)),
                     ),
                 )
             )
@@ -798,6 +801,7 @@ class ConscienceExecutionPhase:
             held_evidence_ids=list(objection.held_evidence_ids),
             banned=banned,
             discharged_by=discharged_by,
+            call_ids=list(objection.call_ids),
         )
 
     def _apply_veto_contract(
@@ -938,6 +942,8 @@ class ConscienceExecutionPhase:
                     held_evidence_ids=list(repeated.held_evidence_ids),
                     action_fingerprint=repeated.action_fingerprint,
                     equivalence_key=repeated.equivalence_key,
+                    # The reason is the recorded veto's: the calls that wrote it then (none named on an older record).
+                    call_ids=list(repeated.call_ids),
                 )
             ],
             repeated_veto_id=repeated.veto_id,
@@ -987,6 +993,7 @@ class ConscienceExecutionPhase:
             held_evidence_ids=[amendment_id] if amendment_id else [],
             action_fingerprint=fingerprint,
             equivalence_key=equivalence_key,
+            call_ids=[OUTPUT_OF_ENGINE],  # the engine's own veto: no call wrote its reason
         )
         logger.info(
             "[VETO_CONTRACT] Draft TOOL %s is not in task %s's grant%s: vetoed without review",

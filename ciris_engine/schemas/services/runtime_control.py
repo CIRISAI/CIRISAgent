@@ -941,6 +941,14 @@ class ActionCompleteStepData(BaseStepData):
     audit_sequence_number: int = Field(..., description="Sequence number in audit hash chain (REQUIRED)")
     audit_entry_hash: str = Field(..., description="Hash of audit entry - tamper-evident (REQUIRED)")
     audit_signature: str = Field(..., description="Cryptographic signature of audit entry (REQUIRED)")
+    task_status_after: Optional[str] = Field(
+        None, description="The task's status once the handler returned; None when it could not be read"
+    )
+    task_thought_ids: Optional[List[str]] = Field(
+        None,
+        description="When the handler left the task COMPLETED, REJECTED or DEFERRED: the ids of every thought of "
+        "the task in the store, oldest first; None otherwise or when unreadable (crc-v1e section 8.2)",
+    )
     requester_subject_id: Optional[str] = Field(
         None, description="The requester's verified subject id; None when nobody requested the task"
     )
@@ -1011,6 +1019,14 @@ class ActionResponse(BaseModel):
     # Why the act did not run, when it was refused before the handler (e.g.
     # `accord_halt_in_effect:<invocation_id>`). Carried onto ACTION_RESULT.error.
     error: Optional[str] = Field(None, description="Refusal or failure reason, when the act did not run")
+    task_status_after: Optional[str] = Field(
+        None, description="The task's status once the handler returned; None when it could not be read"
+    )
+    task_thought_ids: Optional[List[str]] = Field(
+        None,
+        description="When the handler left the task COMPLETED, REJECTED or DEFERRED: the ids of every thought of "
+        "the task in the store, oldest first; None otherwise or when unreadable (crc-v1e section 8.2)",
+    )
     requester: RequesterFacts = Field(
         default_factory=RequesterFacts, description="Who asked for the task, and whether the consciences released it"
     )
@@ -1500,6 +1516,14 @@ class ActionResultEvent(BaseModel):
     execution_time_ms: float = Field(..., description="Execution time in milliseconds")
     follow_up_thought_id: Optional[str] = Field(None, description="Follow-up thought created if any")
     error: Optional[str] = Field(None, description="Error message if execution failed")
+    task_status_after: Optional[str] = Field(
+        None, description="The task's status once the handler returned; None when it could not be read"
+    )
+    task_thought_ids: Optional[List[str]] = Field(
+        None,
+        description="When the handler left the task COMPLETED, REJECTED or DEFERRED: the ids of every thought of "
+        "the task in the store, oldest first; None otherwise or when unreadable (crc-v1e section 8.2)",
+    )
     requester_subject_id: Optional[str] = Field(
         None, description="The requester's verified subject id; None when nobody requested the task"
     )

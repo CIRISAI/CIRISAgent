@@ -108,7 +108,7 @@ def _typed_main_user_slots(input_data: EnhancedDMAInputs, parts: Any) -> "tuple[
     ``conscience_guidance`` is the retry veto (``conscience_feedback``) when the thought carries one. A follow-up thought's content is model
     text, so its request segment's source is ``llm_output``.
     """
-    from ciris_engine.logic.conscience.veto_contract import veto_entries_of_feedback
+    from ciris_engine.logic.conscience.veto_contract import feedback_output_of, veto_entries_of_feedback
     from ciris_engine.schemas.context.prompt_provenance import AcctCarrier
 
     typed: Dict[str, Any] = {}
@@ -121,11 +121,19 @@ def _typed_main_user_slots(input_data: EnhancedDMAInputs, parts: Any) -> "tuple[
             kind, source = _MAIN_USER_SLOT_KINDS[name]
             if name == "original_thought_content" and follow_up:
                 source = "llm_output"
+            if name == "ponder_notes_str" and not getattr(input_data.original_thought, "ponder_notes", None):
+                # With no ponder notes on the thought the slot is the engine's own line ("this thought has been
+                # pondered N time(s) previously"): it holds no stage's output, so it is not a dma_output carrier
+                # (RATCHET crc-v1e 8.1: every carrier names the calls whose output it holds).
+                kind, source = "stage_instruction", "engine"
             typed[name] = _segment(f"slot:{name}", kind, text, source)
         elif name == "conscience_guidance" and text and parts.conscience_feedback is not None:
             entries = veto_entries_of_feedback(parts.conscience_feedback)
             typed[name] = _segment("conscience_feedback", "conscience_feedback", text, "llm_output").model_copy(
-                update={"acct": AcctCarrier(veto_id=entries[-1].veto_id if entries else None)}
+                update={
+                    "acct": AcctCarrier(veto_id=entries[-1].veto_id if entries else None),
+                    "output_of": feedback_output_of(parts.conscience_feedback),
+                }
             )
         else:
             plain[name] = value

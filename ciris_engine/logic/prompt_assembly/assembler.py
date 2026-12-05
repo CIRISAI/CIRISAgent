@@ -38,6 +38,8 @@ from typing import Dict, List, Literal, Optional, Sequence, Set, Tuple, Union
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ciris_engine.logic.prompt_assembly.call_ledger import call_identity
+from ciris_engine.logic.prompt_assembly.output_of import output_of_for
 from ciris_engine.logic.prompt_assembly.manifest_scope import messages_sha256
 from ciris_engine.logic.prompt_assembly.policy import (
     STAGE_ROLES,
@@ -177,7 +179,6 @@ class AssemblyCall(BaseModel):
     retry_index: int = Field(0, ge=0, description="0 on the first pass; n on the n-th conscience retry")
     response_model: str = Field(..., min_length=1, description="Name of the response model the call asks for")
     facts: PolicyFacts = Field(default_factory=PolicyFacts)
-    call_id: Optional[str] = Field(None, description="Defaults to a hash of the call's identity and messages")
     unshown_request: Optional[str] = Field(
         None,
         description=(
@@ -632,6 +633,7 @@ class PromptAssembler:
                         sha256=_sha256(content[start:end]),
                         truncated=seg.truncated,
                         derived_from=list(seg.derived_from),
+                        output_of=output_of_for(stage, seg, call.task_id, call.thought_id),
                         form=SegmentForm.STUB if withheld else SegmentForm.FULL,
                         stub=stubs.get(seg.segment_id),
                         withheld_sha256=_sha256(seg.text) if withheld else None,
@@ -648,9 +650,9 @@ class PromptAssembler:
 
         wire = [wire_message(m) for m in messages]
         digest = messages_sha256(wire)
-        call_id = call.call_id or _sha256(
-            "|".join([stage.value, call.task_id or "", call.thought_id or "", str(call.retry_index), digest])
-        )[:32]
+        # The id of the call as built. The LLM bus adds the call's ordinal among the calls the thought has sent when
+        # it sends it (manifest_scope.mark_sent; crc-v1e section 8.0), so every sent call has its own id.
+        call_id = call_identity(stage, call.task_id, call.thought_id, call.retry_index, digest)
         manifest = PromptManifest(
             call_id=call_id,
             task_id=call.task_id,

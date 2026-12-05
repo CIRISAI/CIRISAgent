@@ -44,6 +44,17 @@ class SegmentKind(str, Enum):
     GUIDANCE = "guidance"
 
 
+#: The kinds that carry a stage's model output of this task as such (RATCHET crc-v1e section 8.1): a segment of one
+#: of these names the calls whose output it holds (``output_of``); no other kind does.
+OUTPUT_CARRIER_KINDS = frozenset({SegmentKind.DMA_OUTPUT, SegmentKind.DRAFT, SegmentKind.CONSCIENCE_FEEDBACK})
+#: An ``output_of`` entry that is not a call id (crc-v1e 8.1). ``engine``: the text is the engine's own and no call
+#: wrote it. ``unknown``: a call wrote it and the engine does not hold which. A call id is 32 hex digits, so neither
+#: word can be taken for one.
+OUTPUT_OF_ENGINE = "engine"
+OUTPUT_OF_UNKNOWN = "unknown"
+OUTPUT_OF_WORDS = frozenset({OUTPUT_OF_ENGINE, OUTPUT_OF_UNKNOWN})
+
+
 class RuleProvenance(str, Enum):
     """Where a rule came from (FSD §4.2). Only signed rules count (decision 2026-11-18): ``user_chat`` and
     ``wa_chat`` stay in the closed vocabulary (untrusted) but no stage lists them, so no chat-rule segment or stub
@@ -379,6 +390,14 @@ class PromptSegment(BaseModel):
     authz: Optional[AuthzCarrier] = None
     acct: Optional[AcctCarrier] = None
     derived_from: List[str] = Field(default_factory=list, description="Ids of segments whose bytes this contains")
+    output_of: List[str] = Field(
+        default_factory=list,
+        description=(
+            "call_ids of the earlier calls of this task whose model output the segment holds, in the order their "
+            "outputs appear (crc-v1e 8.1). Only on dma_output, draft and conscience_feedback. A producer that knows "
+            "the calls states them; left empty, the assembler reads them from the call ledger"
+        ),
+    )
     order_key: str = Field("", description="Orders segments of one kind (e.g. an amendment's granted_at)")
     truncated: bool = Field(False, description="The producer cut the text")
     origin_task_id: Optional[str] = Field(None, description="Task a per-task segment belongs to")
@@ -402,6 +421,8 @@ class PromptSegment(BaseModel):
             raise ValueError("sender_identity carries no text: it is rendered from authn")
         if self.segment_id in self.derived_from:
             raise ValueError("a segment cannot derive from itself")
+        if self.output_of and self.kind not in OUTPUT_CARRIER_KINDS:
+            raise ValueError("output_of is stated only on a dma_output, draft or conscience_feedback segment")
         return self
 
     @property
@@ -541,6 +562,15 @@ class SegmentRecord(BaseModel):
     sha256: str = Field(..., description="sha256 of the rendered bytes at the span")
     truncated: bool = False
     derived_from: List[str] = Field(default_factory=list)
+    output_of: List[str] = Field(
+        default_factory=list,
+        description=(
+            "call_ids of the earlier calls of the task whose model output the segment holds, in order (crc-v1e "
+            "8.1), or the word engine or unknown where there is no call to name: not empty on dma_output, draft and "
+            "conscience_feedback, empty (absent on the wire) on every "
+            "other kind. Whose output it is, not what it was derived from: derived_from keeps its taint meaning"
+        ),
+    )
     form: SegmentForm = Field(SegmentForm.FULL, description="stub: the span holds the stub line, not the bytes")
     stub: Optional[SegmentStub] = Field(None, description="The stub sent in place of the segment (form stub)")
     withheld_sha256: Optional[str] = Field(None, description="sha256 of the withheld bytes (form stub)")
@@ -628,6 +658,10 @@ __all__ = [
     "KindSpec",
     "Lifecycle",
     "ManifestThoughtKind",
+    "OUTPUT_CARRIER_KINDS",
+    "OUTPUT_OF_ENGINE",
+    "OUTPUT_OF_UNKNOWN",
+    "OUTPUT_OF_WORDS",
     "PolicyFacts",
     "PolicyPredicate",
     "PolicyRow",

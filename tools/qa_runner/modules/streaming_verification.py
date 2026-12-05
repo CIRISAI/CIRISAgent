@@ -1019,6 +1019,8 @@ class StreamingVerificationModule:
                                         "requester_subject_id",
                                         "requester_is_owner",
                                         "released_by_conscience",
+                                        "task_status_after",
+                                        "task_thought_ids",
                                     },
                                     "llm_call": {
                                         # Per-provider-call observation (v2.7.8). One event per

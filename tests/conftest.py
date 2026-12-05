@@ -412,6 +412,23 @@ def pytest_runtest_teardown(item):  # noqa: ARG001
 
 
 @pytest.fixture(autouse=True)
+def _owner_stop_records_stay_in_the_test(monkeypatch, tmp_path_factory):
+    """The owner's emergency stop record and the conditions revision are files under CIRIS_HOME. A test that stops
+    an agent must never leave one in a real home (the next start there would come up held), so both paths point
+    into a directory of this test's own. A test that sets CIRIS_HOME itself and wants the real resolution patches
+    these back."""
+    from ciris_engine.logic.utils import agent_conditions, emergency_stop
+
+    home = tmp_path_factory.mktemp("owner_stop")
+    monkeypatch.setattr(emergency_stop, "emergency_stop_path", lambda: home / emergency_stop.EMERGENCY_STOP_FILENAME)
+    monkeypatch.setattr(agent_conditions, "_revision_path", lambda: home / agent_conditions.REVISION_FILENAME)
+    monkeypatch.setattr(emergency_stop, "_unrecorded_stop", None)
+    monkeypatch.setattr(emergency_stop, "_hold_hooks", [])
+    monkeypatch.setattr(agent_conditions, "_first_seen", {})
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _fake_engine_owner_is_the_node_owner(monkeypatch):
     """A test that seats an owner on the fake engine (`CompositeEngine.bind_owner`) reads it back the way the
     product reads a real node's: `node_ownership.node_owner_identity` (`ciris_server.node_owner()` on 0.6). With no

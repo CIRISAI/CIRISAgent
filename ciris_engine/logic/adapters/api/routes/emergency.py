@@ -21,6 +21,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 
 from ciris_engine.logic.utils.holder_manifest_signature import ACCORD_HOLDER_IDENTITY_REFS
 from ciris_engine.schemas.api.responses import SuccessResponse
+from ciris_engine.schemas.runtime.agent_conditions import EmergencyResumeStatus
 from ciris_engine.schemas.services.shutdown import (
     EmergencyCommandType,
     EmergencyRefusal,
@@ -59,6 +60,8 @@ _REFUSALS = {
     EmergencyRefusalId.ENGINE_UNAVAILABLE: (503, "Cannot verify: the persist engine is not running"),
     EmergencyRefusalId.SHUTDOWN_SERVICE_UNAVAILABLE: (503, ERROR_SHUTDOWN_SERVICE_NOT_AVAILABLE),
     EmergencyRefusalId.SHUTDOWN_FAILED: (500, "Emergency shutdown failed"),
+    EmergencyRefusalId.NOT_STOPPED: (409, "This agent is not stopped by its owner"),
+    EmergencyRefusalId.RESUME_FAILED: (500, "Resume failed"),
 }
 
 #: Persist's leading refusal token -> the id. A token not listed here is a bad signature.
@@ -134,11 +137,19 @@ def _seated_wa(engine: Any) -> Optional[str]:
     return AuthenticationService._owner_key_id(engine, str(engine.local_derived_key_id()))
 
 
-def verify_command(engine: Any, command: WASignedCommand, now: Optional[datetime] = None) -> None:
-    """Raise EmergencyRefused unless the command is in date, from the seated WA, and its composite signature verifies."""
+def verify_command(
+    engine: Any,
+    command: WASignedCommand,
+    now: Optional[datetime] = None,
+    expected: EmergencyCommandType = EmergencyCommandType.SHUTDOWN_NOW,
+) -> None:
+    """Raise EmergencyRefused unless the command is the `expected` type, in date, from the seated WA, and its
+    composite signature verifies. The stop and the resume are checked by exactly this, each on its own route:
+    a signed stop is never a resume and a signed resume is never a stop (the type is inside the signed bytes).
+    """
     from ciris_engine.logic.utils import substrate_signing
 
-    if command.command_type != EmergencyCommandType.SHUTDOWN_NOW:
+    if command.command_type != expected:
         raise EmergencyRefused(EmergencyRefusalId.INVALID_COMMAND_TYPE)
     _check_window(command, now or datetime.now(timezone.utc))
     if command.signer_key_id in ACCORD_HOLDER_IDENTITY_REFS:
@@ -187,9 +198,11 @@ async def emergency_shutdown(
     **A repeat command** while a stop is armed or running is verified like any other and answered 200 with the
     first command's ``shutdown_initiated``; the stop is not run twice.
 
-    **What the stop does** is ``ShutdownService.emergency_shutdown``'s contract: no SHUTDOWN negotiation, every
-    step bounded, and the process is exited only when the agent owns it. A caller confirms the stop by the agent
-    no longer answering.
+    **What the stop does** is ``ShutdownService.arm_emergency_stop(hold=True)``'s contract: the stopped record is
+    written first, the processor is held, no act is dispatched, the scheduler fires nothing and every route
+    outside the held allowlist answers 423 ``stopped_by_owner``. The agent is NOT exited, in any layout: its API
+    and auth keep answering so that ``POST /v1/emergency/resume`` has a listener. A restart comes back held.
+    A caller confirms the stop on ``GET /v1/agent/conditions``.
     """
     from ciris_engine.logic.persistence.models.graph import get_persist_engine
 
@@ -211,7 +224,7 @@ async def emergency_shutdown(
         raise EmergencyRefused(EmergencyRefusalId.SHUTDOWN_SERVICE_UNAVAILABLE).http()
     try:
         status.shutdown_initiated = shutdown_service.arm_emergency_stop(
-            f"EMERGENCY: {command.reason} (WA: {command.signer_key_id})"
+            command.reason, hold=True, stopped_by=command.signer_key_id
         )
     except Exception as e:
         logger.error("Emergency shutdown could not be armed: %s", e)
@@ -223,3 +236,78 @@ async def emergency_shutdown(
     background_tasks.add_task(_release_after_response)
     logger.critical("Emergency stop armed; it starts once this response has gone out")
     return SuccessResponse(data=status)
+
+
+@router.post(
+    "/emergency/resume",
+    responses={
+        400: {"model": EmergencyRefusal, "description": "Invalid command type"},
+        403: {"model": EmergencyRefusal, "description": "Window, signer, signature, or seat check failed"},
+        409: {"model": EmergencyRefusal, "description": "The agent is not stopped by its owner"},
+        500: {"model": EmergencyRefusal, "description": "Resume failed"},
+        503: {"model": EmergencyRefusal, "description": "Engine not available"},
+    },
+)
+async def emergency_resume(command: WASignedCommand, request: Request) -> SuccessResponse[EmergencyResumeStatus]:
+    """End the owner's emergency stop, on a RESUME command signed by the seated Wise Authority (the node's owner).
+
+    Verified exactly like the stop: the same seven signed members, the same canonical bytes, the domain
+    ``ciris.emergency_shutdown.v1``, the same window, and the signer must be this node's owner. Refusals carry
+    the stop's ids, plus ``emergency.not_stopped`` (409) when no stop stands.
+
+    A verified command writes the audit entry, removes the stopped record and resumes the processor in this
+    process: no restart is needed. If the owner's pause or an accord halt also stands, the stop is still cleared
+    and the other condition goes on holding the agent; the answer's ``conditions`` says which.
+    """
+    from ciris_engine.logic.persistence.models.graph import get_persist_engine
+    from ciris_engine.logic.utils import emergency_stop
+    from ciris_engine.logic.utils.agent_conditions import current_conditions
+    from ciris_engine.logic.utils.owner_pause import audit_owner_pause
+
+    logger.critical("Emergency resume requested, signer %s", command.signer_key_id)
+    received = datetime.now(timezone.utc)
+    engine = get_persist_engine()
+    if engine is None:
+        raise EmergencyRefused(EmergencyRefusalId.ENGINE_UNAVAILABLE).http()
+    try:
+        verify_command(engine, command, expected=EmergencyCommandType.RESUME)
+    except EmergencyRefused as refused:
+        logger.error("[EMERGENCY] resume refused: %s", refused.reason_id.value)
+        raise refused.http()
+    record = emergency_stop.read_emergency_stop()
+    if record is None:
+        raise EmergencyRefused(EmergencyRefusalId.NOT_STOPPED).http()
+
+    runtime = getattr(request.app.state, "runtime", None)
+    processor = getattr(runtime, "agent_processor", None) if runtime else None
+    try:
+        await audit_owner_pause(
+            getattr(runtime, "audit_service", None) if runtime else None,
+            emergency_stop.AUDIT_RESUME,
+            actor=command.signer_key_id,
+            reason=command.reason,
+            paused_at=record.stopped_at,
+        )
+        _clear_stop_on_verified_resume()
+        resumed_at = datetime.now(timezone.utc)
+        processor_resumed = bool(await processor.release_owner_stop()) if processor is not None else False
+    except Exception as e:
+        logger.error("Emergency resume failed: %s", e)
+        raise EmergencyRefused(EmergencyRefusalId.RESUME_FAILED).http()
+    logger.critical("Emergency stop ended by owner %s; processor resumed: %s", command.signer_key_id, processor_resumed)
+    return SuccessResponse(
+        data=EmergencyResumeStatus(
+            command_received=received,
+            command_verified=True,
+            resumed_at=resumed_at,
+            processor_resumed=processor_resumed,
+            conditions=await current_conditions(),
+        )
+    )
+
+
+def _clear_stop_on_verified_resume() -> None:
+    """The one caller of `clear_emergency_stop()`; reached only after `verify_command(..., RESUME)` passed."""
+    from ciris_engine.logic.utils import emergency_stop
+
+    emergency_stop.clear_emergency_stop()

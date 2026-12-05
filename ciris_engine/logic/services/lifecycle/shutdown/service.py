@@ -57,7 +57,8 @@ class ShutdownService(BaseInfrastructureService, ShutdownServiceProtocol):
         self._emergency_started = False
         self._emergency_reason: Optional[str] = None
         self._emergency_timeout_seconds = 5
-        self._emergency_record = True
+        self._emergency_hold = False
+        self._emergency_stopped_by: Optional[str] = None
         self._emergency_overrun_seconds = EMERGENCY_STOP_OVERRUN_SECONDS
         self._emergency_loop: Optional[asyncio.AbstractEventLoop] = None
         self._emergency_timer: Optional[asyncio.TimerHandle] = None
@@ -307,7 +308,8 @@ class ShutdownService(BaseInfrastructureService, ShutdownServiceProtocol):
         reason: str,
         timeout_seconds: int = 5,
         grace_seconds: float = EMERGENCY_RESPONSE_GRACE_SECONDS,
-        record: bool = True,
+        hold: bool = False,
+        stopped_by: Optional[str] = None,
     ) -> datetime:
         """Accept an emergency stop and start it after `grace_seconds`, or sooner on `release_emergency_stop()`.
 
@@ -317,12 +319,22 @@ class ShutdownService(BaseInfrastructureService, ShutdownServiceProtocol):
         stop still starts. A second command while one is armed or running
         changes nothing and gets the first one's time back.
 
-        `record=False` is the LOCAL stop (`/v1/system/local-shutdown`: a host
-        replacing its own runtime). It stops the same way and leaves no stopped
-        record, because the host is about to start the runtime again.
+        `hold=True` is the OWNER'S stop (a verified emergency command, signed
+        by `stopped_by`): the stopped record is written, everything that acts
+        or speaks is held, and the agent STAYS UP so the owner's resume has a
+        listener. The process is not exited in any layout. `hold=False` stops
+        the runtime for good and leaves no record: a forced shutdown, or a
+        host replacing its own runtime (`/v1/system/local-shutdown`).
 
         Must be called on the event loop. Returns when the stop was first accepted.
         """
+        if hold:
+            from ciris_engine.logic.utils import emergency_stop
+
+            standing = emergency_stop.read_emergency_stop()
+            if standing is not None and self._emergency_initiated_at is None:
+                logger.critical("EMERGENCY STOP already stands; repeat command changes nothing")
+                return standing.stopped_at
         with self._lock:
             if self._emergency_initiated_at is not None:
                 logger.critical("EMERGENCY STOP already in hand; repeat command changes nothing")
@@ -330,7 +342,8 @@ class ShutdownService(BaseInfrastructureService, ShutdownServiceProtocol):
             self._emergency_initiated_at = datetime.now(timezone.utc)
             self._emergency_reason = reason
             self._emergency_timeout_seconds = timeout_seconds
-            self._emergency_record = record
+            self._emergency_hold = hold
+            self._emergency_stopped_by = stopped_by
             initiated_at = self._emergency_initiated_at
         logger.critical(f"EMERGENCY STOP ACCEPTED: {reason}")
         self._emergency_loop = asyncio.get_running_loop()
@@ -358,7 +371,7 @@ class ShutdownService(BaseInfrastructureService, ShutdownServiceProtocol):
             return self._emergency_initiated_at
 
     async def emergency_shutdown(self, reason: str, timeout_seconds: int = 5) -> None:
-        """Start an emergency stop now and return. It never exits the process and never raises SystemExit.
+        """Stop the runtime now, for good, and return. It never exits the process and never raises SystemExit.
 
         No negotiation: the cognitive SHUTDOWN state is not entered and the
         agent is not asked. The runtime leaves its loop on the shutdown request
@@ -366,6 +379,9 @@ class ShutdownService(BaseInfrastructureService, ShutdownServiceProtocol):
         services under a bound each. What happens to the process afterwards is
         `emergency_stop.process_is_owned()`'s answer: an owned process exits the
         way it does after any shutdown; an embedded one is left to its host.
+
+        This is not the owner's stop: it writes no record and holds nothing
+        across a restart. The owner's stop is `arm_emergency_stop(hold=True)`.
         """
         self.arm_emergency_stop(reason, timeout_seconds, grace_seconds=0.0)
         self.release_emergency_stop()
@@ -375,14 +391,11 @@ class ShutdownService(BaseInfrastructureService, ShutdownServiceProtocol):
         from ciris_engine.logic.utils.shutdown_manager import _get_shutdown_service
 
         reason = self._emergency_reason or "emergency stop"
+        if self._emergency_hold:
+            await self._hold_for_owner_stop(reason)
+            return
         owned = emergency_stop.process_is_owned()
         logger.critical(f"EMERGENCY SHUTDOWN: {reason} (process {'owned' if owned else 'embedded: left to its host'})")
-        if not owned and self._emergency_record:
-            # First, before anything can hang: the host restarting the runtime must find it.
-            try:
-                emergency_stop.record_emergency_stop(reason)
-            except Exception as e:
-                logger.critical(f"EMERGENCY: could not write the stopped record: {e}")
 
         # The runtime loop watches the process-wide service, which is not this
         # instance: mark both, so the loop leaves and takes the emergency path.
@@ -393,6 +406,27 @@ class ShutdownService(BaseInfrastructureService, ShutdownServiceProtocol):
                 service._shutdown_event.set()
         for service in (self,) if process_wide is self else (self, process_wide):
             await service._execute_handlers_with_timeout(self._emergency_timeout_seconds)
+
+    async def _hold_for_owner_stop(self, reason: str) -> None:
+        """The owner's stop: record first, then hold. Nothing is shut down and nothing is exited."""
+        from ciris_engine.logic.utils import emergency_stop
+
+        logger.critical(f"EMERGENCY STOP BY OWNER: {reason}: the agent is held; its API keeps answering for the resume")
+        try:
+            # First, before anything can hang: every gate reads this record.
+            emergency_stop.record_emergency_stop(reason, self._emergency_stopped_by, self._emergency_initiated_at)
+            for hook in emergency_stop.hold_hooks():
+                try:
+                    await asyncio.wait_for(hook(), timeout=self._emergency_timeout_seconds)
+                except Exception as e:  # noqa: BLE001 -- the record already holds every gate
+                    logger.critical(f"EMERGENCY: a hold step did not finish ({type(e).__name__}: {e}); the record holds")
+        finally:
+            # The stop is in force by its record. Disarm, so a stop after a later resume runs again.
+            if self._emergency_watchdog is not None:
+                self._emergency_watchdog.cancel()
+            with self._lock:
+                self._emergency_initiated_at = None
+                self._emergency_started = False
 
     def _emergency_overrun(self) -> None:
         """The stop overran its bound (runs on a timer thread, so a blocked loop cannot hold it)."""

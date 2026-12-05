@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 from ciris_engine.logic.runtime.adapter_manager import RuntimeAdapterManager
 from ciris_engine.logic.services.base_service import BaseService
 from ciris_engine.logic.utils.halt_latch import read_halt_latch
+from ciris_engine.schemas.runtime.agent_conditions import AgentConditionKind
 from ciris_engine.protocols.services import RuntimeControlService as RuntimeControlServiceProtocol
 from ciris_engine.protocols.services import TimeServiceProtocol
 from ciris_engine.schemas.adapters.tools import ToolInfo, ToolParameterSchema
@@ -452,6 +453,21 @@ class RuntimeControlService(BaseService, RuntimeControlServiceProtocol):
             halt_refusal = await self._refused_under_accord_halt("resume")
             if halt_refusal is not None:
                 return halt_refusal
+
+            # The owner's emergency stop is stronger than the pause: a pause
+            # resume does not lift it, and the pause record stays as it was.
+            from ciris_engine.logic.utils import emergency_stop
+
+            if emergency_stop.stop_standing():
+                refusal = AgentConditionKind.STOPPED_BY_OWNER.value
+                await self._record_event("processor_control", "resume", success=False, error=refusal)
+                return ProcessorControlResponse(
+                    success=False,
+                    processor_name="agent",
+                    operation="resume",
+                    new_status=self._processor_status,
+                    error=refusal,
+                )
 
             # Resuming normal processing must ALWAYS exit single-step mode —
             # unconditionally, before the resume call, regardless of whether

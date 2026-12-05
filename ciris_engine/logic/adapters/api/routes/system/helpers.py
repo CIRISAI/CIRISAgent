@@ -962,7 +962,7 @@ def initiate_force_shutdown(runtime: Any, reason: str) -> Any:
     """
     runtime._shutdown_in_progress = True
     shutdown_service = runtime.shutdown_service
-    shutdown_service.arm_emergency_stop(reason, record=False)
+    shutdown_service.arm_emergency_stop(reason)
     return shutdown_service
 
 

@@ -892,6 +892,14 @@ class AgentProcessor:
             logger.warning(f"Operator resume refused: {halt.refusal_reason()}")
             return False
 
+        # The owner's emergency stop is stronger than a pause: a pause resume
+        # does not lift it. Only the verified RESUME command clears the record.
+        from ciris_engine.logic.utils import emergency_stop
+
+        if emergency_stop.stop_standing():
+            logger.warning("Resume refused: the agent is stopped by its owner (stopped_by_owner)")
+            return False
+
         if not self._is_paused:
             logger.info("AgentProcessor not paused")
             logger.debug(f"[DEBUG] Returning False from resume_processing, _is_paused: {self._is_paused}")
@@ -1053,6 +1061,7 @@ class AgentProcessor:
             read_owner_pause,
         )
 
+        await self._come_up_held_if_stopped_by_owner()
         record = read_owner_pause()
         if record is None:
             return
@@ -1069,6 +1078,59 @@ class AgentProcessor:
             step=record.step,
             paused_at=record.paused_at,
         )
+
+    async def _come_up_held_if_stopped_by_owner(self) -> None:
+        """At start: bind the hold for a stop that lands later, and honour one already standing.
+
+        The owner's emergency stop holds the processor the way the owner's pause
+        does (nothing is created or advanced, wakeup included), and its record
+        survives a restart. Only the verified RESUME command releases it.
+        """
+        from ciris_engine.logic.utils import emergency_stop
+        from ciris_engine.logic.utils.owner_pause import audit_owner_pause
+
+        emergency_stop.bind_hold_hook(self.hold_for_owner_stop)
+        record = emergency_stop.read_emergency_stop()
+        if record is None:
+            return
+        await self.pause_processing()
+        logger.critical(
+            f"[EMERGENCY] coming up HELD: stopped by owner {record.stopped_by or 'unknown'} at "
+            f"{record.stopped_at.isoformat()}. Only the owner's signed RESUME releases it."
+        )
+        await audit_owner_pause(
+            getattr(self.services, "audit_service", None),
+            emergency_stop.AUDIT_STOP_HELD_ACROSS_START,
+            actor=record.stopped_by or "unknown",
+            reason=record.reason,
+            paused_at=record.stopped_at,
+        )
+
+    async def hold_for_owner_stop(self) -> None:
+        """The owner's stop landed on a running agent: hold the processor and write the audit entry."""
+        from ciris_engine.logic.utils import emergency_stop
+        from ciris_engine.logic.utils.owner_pause import audit_owner_pause
+
+        await self.pause_processing()
+        record = emergency_stop.read_emergency_stop()
+        await audit_owner_pause(
+            getattr(self.services, "audit_service", None),
+            emergency_stop.AUDIT_STOP,
+            actor=(record.stopped_by if record else None) or "unknown",
+            reason=record.reason if record else None,
+            paused_at=record.stopped_at if record else None,
+        )
+
+    async def release_owner_stop(self) -> bool:
+        """After the record is cleared: resume, unless the owner's pause still stands. True when the processor runs."""
+        from ciris_engine.logic.utils.owner_pause import read_owner_pause
+
+        if read_owner_pause() is not None:
+            logger.warning("[EMERGENCY] stop released; the owner's pause still stands, so the processor stays paused")
+            return False
+        if not self._is_paused:
+            return True
+        return await self.resume_processing()
 
     async def _hold_for_accord_halt(self, *, let_shutdown_through: bool) -> bool:
         """Hold one round under a standing constitutional halt (CC 4.2.1.1).

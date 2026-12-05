@@ -26,6 +26,7 @@ from ciris_engine.logic.adapters.base_observer import BillingServiceError, Credi
 from ciris_engine.schemas.api.agent import AgentLineage, MessageContext, ServiceAvailability
 from ciris_engine.schemas.api.auth import ROLE_PERMISSIONS, AuthContext, Permission, UserRole
 from ciris_engine.schemas.api.responses import SuccessResponse
+from ciris_engine.schemas.runtime.agent_conditions import AgentConditions
 from ciris_engine.schemas.runtime.accord_halt import AccordHaltState, AccordRowForward
 from ciris_engine.schemas.runtime.messages import IncomingMessage
 from ciris_engine.schemas.services.credit_gate import CreditAccount, CreditContext
@@ -1942,6 +1943,21 @@ def _get_agent_identity_info(runtime: Any) -> Tuple[str, str]:
             agent_name = runtime.agent_identity.core_profile.description.split(".")[0]
 
     return agent_id, agent_name
+
+
+@router.get("/conditions")
+async def get_conditions(auth: AuthObserverDep) -> AgentConditions:
+    """What is holding this agent, for any valid session: ``{revision, conditions: [{kind, since, by, reason}]}``.
+
+    ``kind`` is one of ``stopped_by_owner`` (an owner's emergency stop; ended by a signed RESUME), ``paused``
+    (the owner's pause), ``halted`` (an accord halt, reported only, never merged with the others) and
+    ``setup_incomplete`` (the node has no owner). An empty list means nothing holds the agent. ``revision``
+    only grows, across restarts too. The stop and the pause are read from their records on disk, so the answer
+    is right from the first request after a restart. Served while the agent is stopped.
+    """
+    from ciris_engine.logic.utils.agent_conditions import current_conditions
+
+    return await current_conditions()
 
 
 @router.get("/status", response_model=None, responses={**RESPONSES_500, **RESPONSES_503})

@@ -8,12 +8,14 @@ from ciris_engine.logic import persistence
 from ciris_engine.logic.infrastructure.authorization.reasoning_scope import reasoning_scope
 from ciris_engine.logic.processors.core.step_decorators import step_point, streaming_step
 from ciris_engine.logic.processors.support.processing_queue import ProcessingQueueItem
+from ciris_engine.logic.utils import emergency_stop
 from ciris_engine.logic.utils.halt_latch import agent_act_scope, exempt_act_for, exempt_act_scope, read_halt_latch
 from ciris_engine.logic.utils.node_ownership import node_owned
 from ciris_engine.logic.utils.round_timing import RoundPhase, timed_phase
 from ciris_engine.protocols.services.graph.telemetry import TelemetryServiceProtocol
 from ciris_engine.schemas.dma.results import ActionSelectionDMAResult
 from ciris_engine.schemas.runtime.accord_halt import ACCORD_HALT_REFUSAL, AccordHaltState
+from ciris_engine.schemas.runtime.agent_conditions import AgentConditionKind
 from ciris_engine.schemas.runtime.audit import AuditActionContext
 from ciris_engine.schemas.runtime.contexts import DispatchContext
 from ciris_engine.schemas.runtime.enums import HandlerActionType, TaskStatus, ThoughtStatus
@@ -26,6 +28,9 @@ from . import BaseActionHandler, requester
 from .shared_helpers import extract_audit_parameters
 
 logger = logging.getLogger(__name__)
+
+#: The refusal an act gets while the owner's emergency stop stands: the condition's own id.
+OWNER_STOP_REFUSAL = AgentConditionKind.STOPPED_BY_OWNER.value
 
 
 class ActionDispatcher:
@@ -202,6 +207,27 @@ class ActionDispatcher:
                 action_type,
                 thought_item,
                 action_selection_result,
+            )
+
+        # THE OWNER'S EMERGENCY STOP: nothing acts or speaks while its record
+        # stands, a thought already in flight included. Read for THIS act. After
+        # the halt, so a halted agent answers with its halt. No act is exempt:
+        # the stop is the owner's own word, and a deferral is still an act.
+        if emergency_stop.stop_standing():
+            return await self._refuse_act(
+                refusal=OWNER_STOP_REFUSAL,
+                refused_token=OWNER_STOP_REFUSAL,
+                gate="Owner's emergency stop",
+                reading=OWNER_STOP_REFUSAL,
+                extra={"agent_condition": OWNER_STOP_REFUSAL},
+                metric="owner_stop_refused_acts_total",
+                handler=handler,
+                final_action_result=final_action_result,
+                thought=thought,
+                dispatch_context=dispatch_context,
+                action_type=action_type,
+                thought_item=thought_item,
+                action_selection_result=action_selection_result,
             )
 
         # EVERY NODE IS ALWAYS CLAIMED: no act on an unowned node, read fresh for

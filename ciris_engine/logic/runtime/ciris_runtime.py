@@ -402,11 +402,9 @@ class CIRISRuntime(ServicePropertyMixin):
         from ciris_engine.logic.utils.shutdown_manager import reset_global_shutdown_service_if_stale
 
         reset_global_shutdown_service_if_stale()
-        # An emergency command stopped this agent and the host kept its process:
-        # a restart in that process (or a later one) does not undo the stop.
-        from ciris_engine.logic.utils.emergency_stop import refuse_start_if_emergency_stopped
-
-        refuse_start_if_emergency_stopped()
+        # An owner's emergency stop does not refuse the start: the runtime comes
+        # up HELD (API and auth answering, so the owner's resume has a listener)
+        # and the processor reads the record before it dispatches anything.
         if self._initialized:
             return
 

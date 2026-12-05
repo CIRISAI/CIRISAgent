@@ -315,6 +315,13 @@ def create_app(runtime: Any = None, adapter_config: Any = None) -> FastAPI:
             )
         return response
 
+    # The owner's emergency stop: an explicit allowlist of what is still served
+    # (middleware/held_allowlist.py). Registered before the routes exist, so it
+    # holds from the first request the listener accepts after a restart.
+    from .middleware.held_allowlist import held_allowlist
+
+    app.middleware("http")(held_allowlist)
+
     # Add cache-control headers for static files to prevent stale WASM cache
     # This fixes the "hard reload required" issue in Home Assistant ingress
     @app.middleware("http")
@@ -389,6 +396,9 @@ def create_app(runtime: Any = None, adapter_config: Any = None) -> FastAPI:
     # /v1/setup is split across brain and node (list-models here, claim-remote
     # there) and no single address answered both, which is what broke desktop
     # BYOK. See routes/node_proxy.py.
+    # The emergency routes under /v1 as well, BEFORE the catch-all: the folded
+    # node forwards /v1/emergency/* to this listener unchanged.
+    app.include_router(emergency.router, prefix="/v1")
     app.include_router(node_proxy.router, prefix="/v1")
 
     # Emergency shutdown at root level (no /v1 prefix): a seated-WA hybrid

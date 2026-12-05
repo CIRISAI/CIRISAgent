@@ -1,0 +1,66 @@
+"""What the API still serves while the owner's emergency stop stands.
+
+An explicit ALLOWLIST: a route is refused unless it is named here. The agent
+stays up so its owner can resume it and so anyone can see why it is not
+answering; it does nothing else. Everything outside the list answers 423 with
+``{"detail": {"kind": "stopped_by_owner", "message", "since"}}`` -- the same
+``kind`` id `GET /v1/agent/conditions` reports, so a refused request and the
+status read name the same thing.
+
+THE HELP AND REPORT CHANNEL (CC 3.4) must survive an emergency stop. The agent
+serves no such route today: crisis resources exist only as a schema and a
+prompt formatter (model-mediated), and there is no report route, no minor or
+age-band handling and no hard_case signal. `HELP_CHANNEL_PREFIXES` is the named
+slot for those routes when they exist. Add a route here only if it is fixed
+and model-free; nothing that reasons may be served while stopped.
+"""
+
+from __future__ import annotations
+
+from typing import Awaitable, Callable, Tuple
+
+from fastapi import Request, Response
+from fastapi.responses import JSONResponse
+
+from ciris_engine.schemas.runtime.agent_conditions import AgentConditionKind, AgentConditionRefusal
+
+#: Sign-in and session checks: the owner must be able to reach the agent.
+AUTH_PREFIXES: Tuple[str, ...] = ("/v1/auth",)
+#: Why it is not answering, and that it is alive.
+STATUS_PATHS: Tuple[str, ...] = ("/v1/system/health", "/v1/agent/conditions")
+#: The stop and the resume themselves (the signature is the authentication), at the root and under /v1.
+EMERGENCY_PREFIXES: Tuple[str, ...] = ("/emergency", "/v1/emergency")
+#: A host replacing its own runtime: the next start reads the record and comes back held.
+HOST_PATHS: Tuple[str, ...] = ("/v1/system/local-shutdown",)
+#: CC 3.4 help and report channel routes. None exist yet (see the module docstring).
+HELP_CHANNEL_PREFIXES: Tuple[str, ...] = ()
+
+HELD_HTTP_STATUS = 423
+
+
+def served_while_stopped(path: str) -> bool:
+    """True when `path` is on the allowlist. Paths outside /v1 and /emergency are static files, not agent routes."""
+    if path in STATUS_PATHS or path in HOST_PATHS:
+        return True
+    for prefix in AUTH_PREFIXES + EMERGENCY_PREFIXES + HELP_CHANNEL_PREFIXES:
+        if path == prefix or path.startswith(prefix + "/"):
+            return True
+    return not (path == "/v1" or path.startswith("/v1/"))
+
+
+async def held_allowlist(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+    """Refuse every route off the allowlist while the stopped record stands. One file `stat` per request."""
+    from ciris_engine.logic.utils import emergency_stop
+    from ciris_engine.logic.utils.agent_conditions import REFUSAL_MESSAGES, stopped_condition
+
+    if request.method == "OPTIONS" or served_while_stopped(request.url.path) or not emergency_stop.stop_standing():
+        return await call_next(request)
+    condition = stopped_condition()
+    if condition is None:  # resumed between the two reads
+        return await call_next(request)
+    body = AgentConditionRefusal(
+        kind=AgentConditionKind.STOPPED_BY_OWNER,
+        message=REFUSAL_MESSAGES[AgentConditionKind.STOPPED_BY_OWNER],
+        since=condition.since,
+    )
+    return JSONResponse(status_code=HELD_HTTP_STATUS, content={"detail": body.model_dump(mode="json")})

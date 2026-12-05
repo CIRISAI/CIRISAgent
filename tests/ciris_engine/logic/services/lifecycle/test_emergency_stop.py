@@ -93,7 +93,7 @@ def test_main_py_is_the_only_place_that_marks_the_process_owned() -> None:
 
 
 @pytest.mark.asyncio
-async def test_embedded_stop_returns_records_and_reaches_no_exit(isolated: List[ShutdownService], no_exit: None) -> None:
+async def test_embedded_full_stop_returns_and_reaches_no_exit(isolated: List[ShutdownService], no_exit: None) -> None:
     service = _service(isolated)
     await service.start()
     told_runtime = Mock(__name__="runtime_request_shutdown")
@@ -107,8 +107,7 @@ async def test_embedded_stop_returns_records_and_reaches_no_exit(isolated: List[
     assert shutdown_manager.is_global_shutdown_requested() is True
     assert shutdown_manager.get_shutdown_manager().is_force_shutdown() is True
     told_runtime.assert_called_once()
-    record = emergency_stop.read_emergency_stop()
-    assert record is not None and record.reason == "WA said stop"
+    assert emergency_stop.read_emergency_stop() is None  # a full stop is not the owner's stop: nothing is held
 
     service._emergency_overrun()  # the overrun in an embedded process logs and does nothing else
 
@@ -287,8 +286,6 @@ async def test_a_repeat_command_is_answered_and_not_run_twice(isolated: List[Shu
     await _finished(service)
     ran.assert_called_once()
     assert service._shutdown_emergency_total == 1
-    record = emergency_stop.read_emergency_stop()
-    assert record is not None and record.reason == "first"
 
 
 @pytest.mark.asyncio
@@ -317,35 +314,11 @@ async def test_a_forced_api_shutdown_arms_the_same_stop(isolated: List[ShutdownS
 # --- stopped stays stopped ------------------------------------------------------------------------------------
 
 
-@pytest.mark.asyncio
-async def test_the_stopped_record_survives_a_restart_of_the_runtime_in_process(
-    isolated: List[ShutdownService], no_exit: None
-) -> None:
-    from ciris_engine.logic.runtime.ciris_runtime import CIRISRuntime
-
-    service = _service(isolated)
-    await service.emergency_shutdown("stay stopped", timeout_seconds=1)
-    await _finished(service)
-
-    # The host restarts the runtime in the same process (mobile resume): new service, new runtime object.
-    shutdown_manager.reset_global_shutdown_service()
-    restarted = SimpleNamespace(_initialized=False)
-    with pytest.raises(emergency_stop.EmergencyStopped, match="stopped by an emergency command"):
-        await CIRISRuntime.initialize(restarted)  # type: ignore[arg-type]
-    with pytest.raises(emergency_stop.EmergencyStopped):
-        await CIRISRuntime.initialize(SimpleNamespace(_initialized=True))  # type: ignore[arg-type]
-
-    assert emergency_stop.clear_emergency_stop() is True  # the host, for its owner
-    emergency_stop.refuse_start_if_emergency_stopped()
-    assert emergency_stop.clear_emergency_stop() is False
-
-
 def test_an_unreadable_record_still_means_stopped() -> None:
     emergency_stop.emergency_stop_path().write_text("{not json", encoding="utf-8")
     record = emergency_stop.read_emergency_stop()
     assert record is not None and record.reason == emergency_stop.UNREADABLE_RECORD_REASON
-    with pytest.raises(emergency_stop.EmergencyStopped):
-        emergency_stop.refuse_start_if_emergency_stopped()
+    assert emergency_stop.stop_standing() is True
 
 
 def test_the_service_has_no_exit_of_its_own() -> None:
@@ -384,8 +357,7 @@ async def test_the_local_shutdown_stops_the_runtime_and_reaches_no_exit_and_leav
 
     assert shutdown_manager.get_shutdown_manager().is_force_shutdown() is True  # the runtime takes the bounded path
     told_runtime.assert_called_once()
-    assert emergency_stop.read_emergency_stop() is None  # the next start is not refused
-    emergency_stop.refuse_start_if_emergency_stopped()
+    assert emergency_stop.read_emergency_stop() is None and emergency_stop.stop_standing() is False  # next start runs
     service._emergency_overrun()  # embedded: an overrun logs and does nothing to the process
 
 

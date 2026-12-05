@@ -240,6 +240,10 @@ def _live_command(engine: CompositeEngine) -> WASignedCommand:
     return _signed(engine, issued=datetime.now(timezone.utc))
 
 
+def _live_resume(engine: CompositeEngine) -> WASignedCommand:
+    return _resume(engine, issued=datetime.now(timezone.utc))
+
+
 @pytest.fixture
 def wired(monkeypatch: pytest.MonkeyPatch) -> CompositeEngine:
     from ciris_engine.logic.persistence.models import graph
@@ -353,7 +357,12 @@ async def test_the_200_is_sent_before_the_stop_begins(wired: CompositeEngine, re
     assert body["command_verified"] is True and body["shutdown_initiated"] is not None
     # Status, then the whole body with the stop armed but NOT started, and only then the stop.
     assert events == [("status", 200), ("body_sent", False), ("stop_began", None)]
-    assert real_service.is_force_shutdown() is True
+    # The owner's stop HOLDS: the record stands, and the runtime is not shut down (the resume needs a listener).
+    from ciris_engine.logic.utils import emergency_stop, shutdown_manager
+
+    record = emergency_stop.read_emergency_stop()
+    assert record is not None and record.stopped_by == OWNER and record.reason == "test"
+    assert real_service.is_force_shutdown() is False and shutdown_manager.is_global_shutdown_requested() is False
 
 
 @pytest.mark.asyncio
@@ -372,7 +381,7 @@ async def test_a_repeat_command_gets_the_same_200_and_one_stop(wired: CompositeE
     second = await _post(app, _live_command(wired))
     await asyncio.wait_for(real_service._emergency_task, timeout=5)
     assert second["command_verified"] is True and second["shutdown_initiated"] == first["shutdown_initiated"]
-    assert runs == [1] and real_service._shutdown_emergency_total == 1
+    assert runs == [1]
 
 
 @pytest.mark.asyncio
@@ -402,3 +411,138 @@ async def test_route_refusals_carry_the_id_in_the_error_body(wired: CompositeEng
     monkeypatch.setattr(graph, "get_persist_engine", lambda: None)
     no_engine = await refused(good, AsyncMock())
     assert no_engine.status_code == 503 and no_engine.detail["reason_id"] == "emergency.engine_unavailable"
+
+
+# ------------------------------------------------------------------- RESUME: the signed command that ends the stop
+
+
+def _resume(engine: CompositeEngine, signer: str = OWNER, issued: datetime = NOW) -> WASignedCommand:
+    cmd = WASignedCommand(
+        command_id="r1", command_type="RESUME", signer_key_id=signer, issued_at=issued, reason="back on", signature=""
+    )
+    signature = engine.sign_as(signer, DOMAIN, emergency.canonical_command_bytes(cmd))
+    return cmd.model_copy(update={"signature": base64.b64encode(signature).decode()})
+
+
+def test_the_resume_canonical_bytes_are_pinned() -> None:
+    """Server composes the RESUME command, so these bytes must not drift (handed to Server 2026-12-04)."""
+    import hashlib
+
+    ref = "urn:ietf:params:oauth:ckt:sha-256:" + "A" * 43
+    issued = datetime(2026, 12, 5, 0, 0, 0, tzinfo=timezone.utc)
+    bare = WASignedCommand(
+        command_id="resume-vector-0001", command_type="RESUME", signer_key_id=ref, issued_at=issued,
+        reason="owner resumes the agent", signature="x",
+    )
+    assert emergency.canonical_command_bytes(bare) == (
+        b'{"command_id":"resume-vector-0001","command_type":"RESUME","expires_at":null,"issued_at":"2026-12-05T00:00:00Z",'
+        b'"reason":"owner resumes the agent","signer_key_id":"' + ref.encode() + b'","target_agent_id":null}'
+    )
+    assert hashlib.sha256(emergency.canonical_command_bytes(bare)).hexdigest() == (
+        "3a0692f183913d1859a57d0038e4b8b533fed4251e0b808ec11a2ceb83cc7d83"
+    )
+    full = bare.model_copy(update={"expires_at": issued + timedelta(minutes=5), "target_agent_id": "datum"})
+    assert hashlib.sha256(emergency.canonical_command_bytes(full)).hexdigest() == (
+        "ec9cd43948b2999a7f9bd16847e58e481e9d16df389047ca6d1f7dad92fe4199"
+    )
+
+
+def test_a_stop_is_never_a_resume_and_a_resume_is_never_a_stop() -> None:
+    from ciris_engine.schemas.services.shutdown import EmergencyCommandType
+
+    engine = _engine(OWNER)
+    emergency.verify_command(engine, _resume(engine), now=NOW, expected=EmergencyCommandType.RESUME)
+    with pytest.raises(emergency.EmergencyRefused) as as_stop:
+        emergency.verify_command(engine, _resume(engine), now=NOW)
+    with pytest.raises(emergency.EmergencyRefused) as as_resume:
+        emergency.verify_command(engine, _signed(engine), now=NOW, expected=EmergencyCommandType.RESUME)
+    assert as_stop.value.reason_id.value == as_resume.value.reason_id.value == "emergency.invalid_command_type"
+    # A stop's signature under a relabelled type does not verify: the type is inside the signed bytes.
+    relabelled = _signed(engine).model_copy(update={"command_type": EmergencyCommandType.RESUME})
+    with pytest.raises(emergency.EmergencyRefused) as forged:
+        emergency.verify_command(engine, relabelled, now=NOW, expected=EmergencyCommandType.RESUME)
+    assert forged.value.reason_id.value == "emergency.bad_signature"
+
+
+def test_only_the_owner_resumes() -> None:
+    from ciris_engine.schemas.services.shutdown import EmergencyCommandType
+
+    engine = _engine(OWNER, "another-wa")
+    with pytest.raises(emergency.EmergencyRefused) as refused:
+        emergency.verify_command(engine, _resume(engine, signer="another-wa"), now=NOW, expected=EmergencyCommandType.RESUME)
+    assert refused.value.reason_id.value == "emergency.signer_not_owner"
+    stale = _resume(engine, issued=NOW - timedelta(minutes=6))
+    with pytest.raises(emergency.EmergencyRefused) as old:
+        emergency.verify_command(engine, stale, now=NOW, expected=EmergencyCommandType.RESUME)
+    assert old.value.reason_id.value == "emergency.command_stale"
+
+
+async def _post_resume(app: object, cmd: WASignedCommand, path: str = "/v1/emergency/resume"):  # type: ignore[no-untyped-def]
+    import httpx
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://agent") as client:  # type: ignore[arg-type]
+        return await client.post(path, content=cmd.model_dump_json(), headers={"content-type": "application/json"})
+
+
+@pytest.mark.asyncio
+async def test_stop_then_resume_through_the_routes(wired: CompositeEngine, real_service) -> None:  # type: ignore[no-untyped-def]
+    """Stop holds, a non-owner and a wrong-type command do not lift it, the owner's RESUME does; both are audited."""
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from fastapi import FastAPI
+
+    from ciris_engine.logic.utils import emergency_stop
+
+    audit = SimpleNamespace(log_event=AsyncMock())
+    processor = SimpleNamespace(release_owner_stop=AsyncMock(return_value=True))
+    app = FastAPI()
+    app.include_router(emergency.router)
+    app.include_router(emergency.router, prefix="/v1")
+    app.state.runtime = SimpleNamespace(shutdown_service=real_service, audit_service=audit, agent_processor=processor)
+
+    not_stopped = await _post_resume(app, _live_resume(wired))
+    assert not_stopped.status_code == 409 and not_stopped.json()["detail"]["reason_id"] == "emergency.not_stopped"
+
+    await _post(app, _live_command(wired))
+    await asyncio.wait_for(real_service._emergency_task, timeout=5)
+    assert emergency_stop.stop_standing() is True
+
+    wrong_type = await _post_resume(app, _live_command(wired))
+    assert wrong_type.status_code == 400 and emergency_stop.stop_standing() is True
+    processor.release_owner_stop.assert_not_called()
+
+    resumed = await _post_resume(app, _live_resume(wired))
+    assert resumed.status_code == 200, resumed.text
+    data = resumed.json()["data"]
+    assert data["command_verified"] is True and data["processor_resumed"] is True and data["resumed_at"]
+    assert "stopped_by_owner" not in [c["kind"] for c in data["conditions"]["conditions"]]
+    assert isinstance(data["conditions"]["revision"], int)
+    assert emergency_stop.stop_standing() is False
+    processor.release_owner_stop.assert_awaited_once()
+    assert [call.args[0] for call in audit.log_event.await_args_list] == [emergency_stop.AUDIT_RESUME]
+    assert audit.log_event.await_args_list[0].args[1].actor == OWNER
+
+    again = await _post_resume(app, _live_resume(wired), path="/emergency/resume")
+    assert again.status_code == 409
+
+
+def test_nothing_but_the_verified_resume_clears_the_record() -> None:
+    """`clear_emergency_stop()` has one caller in the product: the helper the RESUME route reaches after verifying."""
+    import pathlib
+    import re
+
+    root = pathlib.Path(emergency.__file__).resolve().parents[4]
+    callers = []
+    for path in root.rglob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        for match in re.finditer(r"(?<!`)clear_emergency_stop\(", text):
+            line = text[: match.start()].count("\n") + 1
+            if "def clear_emergency_stop" not in text.splitlines()[line - 1]:
+                callers.append(f"{path.relative_to(root)}:{line}")
+    assert len(callers) == 1 and callers[0].startswith("logic/adapters/api/routes/emergency.py:"), callers
+    source = pathlib.Path(emergency.__file__).read_text(encoding="utf-8")
+    route = source[source.index("async def emergency_resume") : source.index("def _clear_stop_on_verified_resume")]
+    assert route.index("verify_command(engine, command, expected=EmergencyCommandType.RESUME)") < route.index(
+        "_clear_stop_on_verified_resume()"
+    )

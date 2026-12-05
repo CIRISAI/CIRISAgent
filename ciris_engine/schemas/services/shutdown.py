@@ -29,6 +29,8 @@ class EmergencyRefusalId(str, Enum):
     ENGINE_UNAVAILABLE = "emergency.engine_unavailable"
     SHUTDOWN_SERVICE_UNAVAILABLE = "emergency.shutdown_service_unavailable"
     SHUTDOWN_FAILED = "emergency.shutdown_failed"
+    NOT_STOPPED = "emergency.not_stopped"
+    RESUME_FAILED = "emergency.resume_failed"
 
 
 class EmergencyRefusal(BaseModel):
@@ -80,3 +82,4 @@ class EmergencyStopRecord(BaseModel):
 
     stopped_at: datetime = Field(..., description="When the stop began (UTC)")
     reason: str = Field(..., description="The reason carried by the command")
+    stopped_by: Optional[str] = Field(None, description="The signer's identity reference; None on an unreadable record")

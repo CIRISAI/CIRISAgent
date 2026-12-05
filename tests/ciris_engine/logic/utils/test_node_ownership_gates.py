@@ -523,7 +523,7 @@ async def test_owned_setup_complete_creates_users(node: Node, setup_rig: SimpleN
     """Owned: unchanged, so `_create_setup_users` (and its same-name adoption) runs as before."""
     node.own()
     result = await complete.complete_setup(SetupCompleteRequest(**_SETUP), setup_rig.request, MagicMock())
-    assert result.data["status"] == "completed"
+    assert result.data.status == "completed"
     setup_rig.users.assert_awaited_once()
 
 
@@ -579,7 +579,7 @@ async def _refused(setup_rig: SimpleNamespace) -> Any:
 async def test_verifiable_owner_lets_setup_complete(real_standing: Any, setup_rig: SimpleNamespace) -> None:
     server = real_standing(_Server({"identity_ref": "owner-eric", "verifiable": True, "reason": None}))
     result = await complete.complete_setup(SetupCompleteRequest(**_SETUP), setup_rig.request, MagicMock())
-    assert result.data["status"] == "completed"
+    assert result.data.status == "completed"
     assert server.calls == 1, "the gate asked the node, once"
     setup_rig.users.assert_awaited_once()
 
@@ -821,7 +821,7 @@ async def test_add_device_setup_without_owner_password_completes(node: Node, set
     node.own()
     add_device = {k: v for k, v in _SETUP.items() if k not in ("admin_password", "system_admin_password")}
     result = await complete.complete_setup(SetupCompleteRequest(**add_device), setup_rig.request, MagicMock())
-    assert result.data["status"] == "completed"
+    assert result.data.status == "completed"
     setup_rig.users.assert_awaited_once()
 
 

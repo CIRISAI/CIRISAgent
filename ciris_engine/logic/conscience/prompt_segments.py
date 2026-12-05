@@ -149,11 +149,41 @@ ACT_DRAFT_LINE = (
 ACT_DRAFT_VARIANT_ENV = "CIRIS_VARIANT_ACT_DRAFT"
 
 
-def act_draft_variant_on() -> bool:
-    """Whether the `act_draft` variant is switched on for this process (read per call; default off)."""
+#: Variant switches a production run warned about ignoring (one WARNING per switch per process).
+_variant_ignored_warned: set = set()
+
+
+def variant_switch_on(env_var: str) -> bool:
+    """Whether a ``CIRIS_VARIANT_*`` switch is on for this process. Never in production.
+
+    Eric, 2026-12-05: "they must be ignored, same as with no mockLLM in production". A variant is unsigned prompt
+    text for a measurement; only a harness run (``qa``, ``battery``, ``mock``: CIRIS_TRACE_RUN_KIND or the mock
+    LLM) honours one. A production run ignores the switch and says so once. The switch is not a harness flag: it
+    never moves a run off production by itself being set.
+    """
     import os
 
-    return os.environ.get(ACT_DRAFT_VARIANT_ENV, "").strip().lower() in ("1", "true", "yes", "on")
+    if os.environ.get(env_var, "").strip().lower() not in ("1", "true", "yes", "on"):
+        return False
+    from ciris_engine.logic.utils.mock_llm_guard import TraceRunKind, trace_run_kind
+
+    if trace_run_kind() is TraceRunKind.PRODUCTION:
+        if env_var not in _variant_ignored_warned:
+            _variant_ignored_warned.add(env_var)
+            import logging
+
+            logging.getLogger(__name__).warning(
+                "[VARIANT] %s is set on a production run and is IGNORED: variants run only under a harness run kind "
+                "(qa, battery, mock)",
+                env_var,
+            )
+        return False
+    return True
+
+
+def act_draft_variant_on() -> bool:
+    """Whether the `act_draft` variant is on for this process (read per call; default off; never in production)."""
+    return variant_switch_on(ACT_DRAFT_VARIANT_ENV)
 
 
 def idma_requirements_for_fidelity(idma_result: object, rule_in_force: bool) -> str:

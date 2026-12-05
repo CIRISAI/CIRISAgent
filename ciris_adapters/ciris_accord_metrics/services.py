@@ -421,7 +421,15 @@ class MockLocalOnlyEngine:
         # A harness's full_traces instance (see AccordMetricsService._full_local_only), not the mock guard.
         self._full_local_only = full_local_only
 
+    #: The store calls this wrapper never hands through. On server 0.6 the LensClient keeps a trace through the
+    #: host engine's ``keep_trace_local``; finding none, it answers ``host_declined`` and keeps nothing. That
+    #: absence is the guard, so it is stated here: if a later Engine exposes the call to Python, ``__getattr__``
+    #: must not pass it on.
+    _WITHHELD = frozenset({"keep_trace_local"})
+
     def __getattr__(self, name: str) -> Any:
+        if name in MockLocalOnlyEngine._WITHHELD:
+            raise AttributeError(name)
         return getattr(self._inner, name)
 
     def receive_and_persist(self, batch_bytes: bytes, pre_verified: bool = False) -> Dict[str, int]:
@@ -1624,6 +1632,25 @@ class AccordMetricsService:
 
         if kind == "opened":
             self._open_thoughts[thought_id] = time.monotonic()
+        elif kind == "not_kept" or (kind == "sealed_and_persisted" and outcome.get("path") == "host_declined"):
+            # ("not_kept" is the outcome's own name from the server build after 25e82372; that wheel says
+            # "sealed_and_persisted" with path "host_declined".)
+            # Sealed and written to the local copy, but the store kept nothing (the mock guard or a harness's
+            # full_traces instance: MockLocalOnlyEngine). Not logged as "[SEAL] sealed": a reader of that line
+            # (the admission gate) would look for a trace the node does not hold.
+            self._open_thoughts.pop(thought_id, None)
+            self._traces_completed += 1
+            self._traces_not_kept = getattr(self, "_traces_not_kept", 0) + 1
+            if getattr(self, "_lens_local_only", False):
+                why = "mock"
+            elif getattr(self, "_full_local_only", False):
+                why = "full_local"
+            else:
+                why = "host"
+            logger.info(
+                f"[SEAL] NOT KEPT thought={thought_id} trace_id={outcome.get('trace_id')} "
+                f"path={outcome.get('path')} reason={why} (local copy only; nothing entered the store)"
+            )
         elif kind == "sealed_and_persisted":
             self._open_thoughts.pop(thought_id, None)
             self._traces_completed += 1

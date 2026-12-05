@@ -1382,7 +1382,9 @@ class APIServerManager:
             # key; nothing the agent's process is configured with arms capture by itself. Without this line every
             # QA run seals nothing. The adapter's own setting below still tells it this run wants capture, so it
             # logs an error when no row is found.
-            env["CIRIS_TRACES_CAPTURE"] = "true"
+            # An inherited value is left as it is: a harness that sets the variable itself (RATCHET's lane sets
+            # it per run, "false" for an untraced run) is the one source.
+            env.setdefault("CIRIS_TRACES_CAPTURE", "true")
             env["CIRIS_ACCORD_METRICS_CONSENT"] = "true"
             env["CIRIS_ACCORD_METRICS_CONSENT_TIMESTAMP"] = "2025-01-01T00:00:00Z"
             # Use short flush interval for QA (5 seconds instead of 60)

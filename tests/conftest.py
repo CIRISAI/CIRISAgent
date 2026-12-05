@@ -267,9 +267,22 @@ if os.path.isdir("/dev/shm"):
             except OSError:
                 pass  # racing another run's cleanup is fine; it owns that dir
 
+    # One directory per PROCESS, removed when that process exits. /dev/shm is RAM: a shared "main" or "gwN" kept
+    # every finished run's databases until the hourly sweep, and on 2026-12-04 held 7.8 GB while every build on
+    # the box waited for memory. The pid makes the directory this process's alone, so removing it keeps the
+    # invariant above; a killed run leaves its directory to the stale sweep.
+    _TMPFS_DIR = f"{_TMPFS_DIR}-{os.getpid()}"
     os.makedirs(_TMPFS_DIR, exist_ok=True)
     os.environ["TMPDIR"] = _TMPFS_DIR
     tempfile.tempdir = _TMPFS_DIR
+
+    import atexit
+
+    def _remove_own_tmpfs(path: str = _TMPFS_DIR, owner: int = os.getpid()) -> None:
+        if os.getpid() == owner:  # a forked child must not remove its parent's directory
+            shutil.rmtree(path, ignore_errors=True)
+
+    atexit.register(_remove_own_tmpfs)
 
 # PERFORMANCE: Disable network-dependent services in tests
 # This prevents NTP checks, billing API calls, etc.

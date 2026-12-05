@@ -230,7 +230,7 @@ def test_the_server_modules_holder_verifier_is_used_when_the_engine_has_none(tmp
     assert verify_accord_manifest_hybrid(engine, seed) is True
 
 
-def test_a_holder_verifier_that_raises_is_a_refusal(tmp_path) -> None:
+def test_a_holder_verifier_that_could_not_judge_stops_startup_as_not_judged(tmp_path) -> None:
     engine = _engine()
     seed = _seed(tmp_path, engine)
 
@@ -238,7 +238,7 @@ def test_a_holder_verifier_that_raises_is_a_refusal(tmp_path) -> None:
         raise RuntimeError("root lane unreadable")
 
     engine.verify_accord_holder_signature = boom  # type: ignore[method-assign]
-    with pytest.raises(RuntimeError, match="MANIFEST SIGNATURE FAILED.*root lane unreadable"):
+    with pytest.raises(RuntimeError, match="NOT judged.*root lane unreadable"):
         verify_accord_manifest_hybrid(engine, seed)
 
 
@@ -291,3 +291,39 @@ def test_the_shipped_signature_file_awaits_the_holders_re_sign() -> None:
         pytest.fail("the shipped accord manifest signature is the composite now: replace this marker test")
     with pytest.raises(RuntimeError, match="earlier two-signature form is not accepted"):
         verify_accord_manifest_hybrid(engine)
+
+
+def test_a_verifier_that_could_not_judge_is_not_a_refusal_and_never_a_pass(tmp_path, monkeypatch) -> None:
+    """persist's RuntimeError is "not judged": the accord check still stops startup, and names it as such;
+    the template check reports no_engine, which is not cached (taken from feat/server-0-6's cc93eaf77)."""
+    from ciris_engine.logic.context import identity_profile
+    from ciris_engine.logic.utils import accord_manifest_hybrid as amh
+
+    def not_judged(self, message, identity_ref, sig):  # noqa: ANN001
+        raise RuntimeError("accord_root_lane_unread: not judged")
+
+    monkeypatch.setattr(CompositeEngine, "verify_accord_holder_signature", not_judged)
+    engine = CompositeEngine()
+    manifest = tmp_path / "accord_manifest.json"
+    manifest.write_bytes(b'{"files": {}}')
+    body = manifest.read_bytes()
+    preimage = hms.signing_preimage(
+        hms.ACCORD_MANIFEST_DOMAIN,
+        hms.mirror_message(hms.ACCORD_MANIFEST_DOMAIN, __import__("hashlib").sha256(body).hexdigest(), len(body), A1),
+    )
+    import base64 as _b64
+    import json as _json
+
+    sig = _b64.b64encode(engine.sign_bytes_as(A1, preimage)).decode()
+    (tmp_path / "accord_manifest.hybrid.json").write_text(
+        _json.dumps(hms.signature_document(hms.ACCORD_MANIFEST_DOMAIN, body, A1, sig))
+    )
+    with pytest.raises(RuntimeError, match="NOT judged"):
+        amh.verify_accord_manifest_hybrid(engine, tmp_path)
+
+    from ciris_engine.logic.persistence.models import graph
+
+    monkeypatch.setattr(graph, "get_persist_engine", lambda: engine)
+    sig_t = tmp_path / "t.hybrid.json"
+    sig_t.write_text(_json.dumps(hms.signature_document(hms.TEMPLATE_MANIFEST_DOMAIN, body, A1, sig)))
+    assert identity_profile._verify_manifest_signature(body, sig_t) == identity_profile.REASON_NO_ENGINE

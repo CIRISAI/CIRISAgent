@@ -265,7 +265,7 @@ def check_signature(domain: str, manifest: pathlib.Path, sig_path: pathlib.Path)
 
 KNOWN_FLAGS = frozenset(
     {"--check", "--check-signature", "--prepare", "--as-is", "--attach", "--preimage", "--sign", "--key-id",
-     "--server-bin", "--mldsa-seed", "--piv-slot", "--module", "--pin-stdin"}
+     "--server-bin", "--mldsa-seed", "--usb", "--piv-slot", "--module", "--pin-stdin"}
 )
 
 
@@ -293,15 +293,17 @@ def opt(name: str) -> Optional[str]:
 
 def sign_here(domain: str, manifest: pathlib.Path, sig_path: pathlib.Path, preimage_path: pathlib.Path) -> int:
     """prepare, run sign-bytes on this machine, attach, check. Needs --server-bin and --mldsa-seed (passed through, never read)."""
-    server_bin, seed, key_label = opt("--server-bin"), opt("--mldsa-seed"), opt("--key-id") or "A1"
-    if not server_bin or not seed:
-        print("usage: --sign --server-bin <ciris-server> --mldsa-seed <path> [--key-id A1|B1|C1] [--piv-slot 9c] [--module <libykcs11>] [--pin-stdin]")
+    server_bin, seed, usb, key_label = opt("--server-bin"), opt("--mldsa-seed"), opt("--usb"), opt("--key-id") or "A1"
+    if not server_bin or bool(seed) == bool(usb):
+        print("usage: --sign --server-bin <ciris-server> (--mldsa-seed <path> | --usb <dir>) [--key-id A1|B1|C1] [--piv-slot 9c] [--module <libykcs11>] [--pin-stdin]")
+        print("  (the ML-DSA-65 half: the genesis seed file, or a USB-wrapped key; exactly one. Ed25519 is the YubiKey)")
         print("  (without them: --prepare, run the printed command yourself, then --attach)")
         return 1
     if prepare(domain, manifest, preimage_path, key_label) != 0:
         return 1
     signer = _hms().ACCORD_HOLDERS[key_label]
-    cmd = [server_bin, *SIGN_VERB, "--key-id", key_label, "--mldsa-seed", seed, "--in", str(preimage_path), "--identity-ref", signer]
+    half = ["--mldsa-seed", seed] if seed else ["--usb", str(usb)]
+    cmd = [server_bin, *SIGN_VERB, "--key-id", key_label, *half, "--in", str(preimage_path), "--identity-ref", signer]
     for flag in ("--module", "--piv-slot"):
         val = opt(flag)
         if val:

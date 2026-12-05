@@ -147,7 +147,15 @@ class AuthResource:
         response = await self._transport.request("POST", "/v1/auth/refresh", json=request_data)
         assert response is not None
 
-        return LoginResponse(response)
+        login = LoginResponse(response)
+        # The node revokes the token a refresh was called with (CIRISServer#431, server 0.6): only the returned
+        # token works afterwards, so the client switches to it. A key the auth store held for this server is
+        # replaced too, or the next session would load the revoked one.
+        if login.access_token:
+            store = getattr(self._transport, "auth_store", None)
+            held = store.get_api_key(self._transport.base_url) if store is not None else None
+            self._transport.set_api_key(login.access_token, persist=bool(held))
+        return login
 
     # Convenience methods for session management
 

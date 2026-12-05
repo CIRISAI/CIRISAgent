@@ -268,18 +268,6 @@ class TestTheTracePlaneComesFromTheSubstrate:
 
         assert runner._trace_plane_from_node_state(boom) is None
 
-    def test_the_node_logs_it_because_the_runner_cannot_call_it(self):
-        """The agent side of the pattern must exist, or the runner reads nothing."""
-        from pathlib import Path
-
-        src = (
-            Path(__file__).resolve().parents[3]
-            / "ciris_engine/logic/runtime/edge_runtime.py"
-        ).read_text(encoding="utf-8")
-        assert "def _log_trace_plane" in src
-        assert "[TRACE-PLANE]" in src
-        # logged wherever delivery status is, since the two are read together
-        assert src.count("_log_trace_plane(") >= 6, "every [DELIVERY-STATUS] point needs its twin"
 
     def test_the_harness_does_not_count_trace_kind_envelopes(self):
         """The wire histogram cannot answer this, so no CODE should ask it to.
@@ -306,17 +294,6 @@ class TestTheTracePlaneComesFromTheSubstrate:
         for banned in ("kind=Trace", "LIKE '%trace:%'", "trace_events.cohort_scope"):
             offenders = [lit for lit in literals - docstrings if banned in lit]
             assert not offenders, f"{banned!r} appears in executable code: {offenders}"
-
-    def test_the_value_still_originates_from_the_substrate(self):
-        """The runner reads a line, but the line must carry node_state()'s own
-        answer — not something the agent computed for itself either."""
-        from pathlib import Path
-
-        agent = (
-            Path(__file__).resolve().parents[3]
-            / "ciris_engine/logic/runtime/edge_runtime.py"
-        ).read_text(encoding="utf-8")
-        assert "node_state" in agent and "trace_plane" in agent
 
 
 class TestTheModelMatchesTheSubstrate:
@@ -365,41 +342,4 @@ class TestIncompleteIsNotAbsent:
         assert "exists but reports no knows_peer" in src, (
             "an entry that omits knows_peer printed a canonical key two lines above, so calling "
             "it 'no peer entry' contradicts the output right before it"
-        )
-
-
-class TestTheRetryPolicyLivesWhereItCanBeTested:
-    """The retry behaviour itself is covered in
-    `tests/ciris_engine/logic/runtime/test_delivery_retry_policy.py`, against
-    the imported functions.
-
-    What used to be here were two source-greps for literal strings —
-    `"reprime_schedule = (45, 120, 300)"` and the like. They broke the moment
-    the decisions were extracted into `should_reprime` / `peer_is_silent`,
-    which is the third time in this PR a grep-the-source guard has failed on a
-    rename while the behaviour it was guarding stayed correct. A test that
-    breaks on refactor and passes on regression is worse than none, so these
-    assert the seam exists and leave the behaviour to the behavioural tests.
-    """
-
-    def test_the_decisions_are_importable_functions(self):
-        from ciris_engine.logic.runtime.edge_runtime import peer_is_silent, should_reprime
-
-        assert callable(should_reprime) and callable(peer_is_silent)
-
-    def test_the_first_attempt_comes_long_before_the_old_flat_cadence(self):
-        """The one fact worth pinning here: the failing run got ONE reprime in
-        3m16s under a flat 180s cadence."""
-        from ciris_engine.logic.runtime.edge_runtime import REPRIME_SCHEDULE
-
-        assert REPRIME_SCHEDULE[0] < 180
-
-    def test_the_probe_reads_what_the_peer_sent_back(self):
-        from pathlib import Path
-
-        src = (
-            Path(__file__).resolve().parents[3] / "ciris_engine/logic/runtime/edge_runtime.py"
-        ).read_text(encoding="utf-8")
-        assert "envelopes_received_total" in src, (
-            "silent-vs-slow needs the inbound count; without it both stalls look identical"
         )

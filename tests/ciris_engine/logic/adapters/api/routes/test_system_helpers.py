@@ -85,33 +85,39 @@ class TestRuntimeControlHelpers:
 
     @pytest.mark.asyncio
     async def test_execute_pause_action_api_service(self):
-        """Test execute_pause_action with API runtime control service."""
-        runtime_control = Mock()
-        # Mock signature inspection to return API service (has parameters)
-        with patch("inspect.signature") as mock_signature:
-            mock_signature.return_value.parameters = {"reason": None}  # Has parameters
-            runtime_control.pause_processing = AsyncMock(return_value=True)
+        """The API fallback service pauses in memory with a reason string."""
+        from ciris_engine.logic.adapters.api.api_runtime_control import APIRuntimeControlService
 
-            result = await execute_pause_action(runtime_control, "Test reason")
+        runtime_control = Mock(spec=APIRuntimeControlService)
+        runtime_control.pause_processing = AsyncMock(return_value=True)
+
+        result = await execute_pause_action(runtime_control, "Test reason", "wa-owner")
 
         assert result is True
         runtime_control.pause_processing.assert_called_once_with("Test reason")
 
     @pytest.mark.asyncio
     async def test_execute_pause_action_main_service(self):
-        """Test execute_pause_action with main runtime control service."""
+        """The main service records the owner's pause: it gets the reason AND the caller."""
         runtime_control = Mock()
-        # Mock signature inspection to return main service (no parameters)
-        with patch("inspect.signature") as mock_signature:
-            mock_signature.return_value.parameters = {}  # No parameters
-            control_response = Mock()
-            control_response.success = True
-            runtime_control.pause_processing = AsyncMock(return_value=control_response)
+        control_response = Mock()
+        control_response.success = True
+        runtime_control.pause_processing = AsyncMock(return_value=control_response)
 
-            result = await execute_pause_action(runtime_control, "Test reason")
+        result = await execute_pause_action(runtime_control, "Test reason", "wa-owner")
 
         assert result is True
-        runtime_control.pause_processing.assert_called_once_with()
+        runtime_control.pause_processing.assert_called_once_with(reason="Test reason", actor="wa-owner")
+
+    @pytest.mark.asyncio
+    async def test_execute_resume_action_main_service_names_the_caller(self):
+        runtime_control = Mock()
+        runtime_control.resume_processing = AsyncMock(return_value=Mock(success=True))
+
+        result = await execute_resume_action(runtime_control, "wa-owner")
+
+        assert result.success is True
+        runtime_control.resume_processing.assert_called_once_with(actor="wa-owner")
 
     def test_extract_pipeline_state_info_no_runtime(self):
         """Test extract_pipeline_state_info with no runtime available."""

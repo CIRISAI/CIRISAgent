@@ -178,7 +178,9 @@ def verify_holder_signature(engine: Any, domain: str, manifest_bytes: bytes, sig
     THE verifier for both manifests. ``ValueError`` names the check that failed: the file's form (the earlier
     two-signature form included), the algorithm, a signer that is not one of the three pinned holder references,
     the domain, the manifest's size or digest, or the signature (the holder verifier returned anything but True,
-    or raised). ``RuntimeError`` when there is no holder verifier to ask. Nothing is taken from the signature file
+    or refused: ``PermissionError`` for a signer not a holder in force, revoked or uncovered; ``ValueError`` for a
+    malformed call). ``RuntimeError`` when the check was NOT made: no holder verifier to ask, or the verifier
+    itself could not judge. Nothing is taken from the signature file
     but the signer and the signature: the message is rebuilt from the bytes on disk.
     """
     import base64
@@ -224,7 +226,11 @@ def verify_holder_signature(engine: Any, domain: str, manifest_bytes: bytes, sig
     try:
         preimage = signing_preimage(domain, manifest_message(engine, domain, digest, len(manifest_bytes), signer))
         verified = verify(preimage, signer, signature)
-    except Exception as exc:  # noqa: BLE001 - any failure to verify is a refusal
+    except RuntimeError as exc:
+        # The verifier's own word for a check it could not make (root lane or directory unread, a record waiting
+        # on keys not held). Not a verdict on the signature: never "verified", and never cached as "bad".
+        raise RuntimeError(f"the accord-holder signature could NOT be judged ({label}): {exc}") from exc
+    except Exception as exc:  # noqa: BLE001 - any other failure to verify is a refusal
         raise ValueError(f"SIGNATURE FAILED ({label}): {type(exc).__name__}: {exc}{_roster_note(engine, signer)}") from exc
     if verified is not True:
         raise ValueError(

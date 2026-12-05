@@ -66,7 +66,10 @@ def verify_accord_manifest_hybrid(engine: Any, seed_dir: Optional[Path] = None) 
         label = verify_holder_signature(engine, ACCORD_MANIFEST_DOMAIN, manifest_bytes, sig_path)
     except Exception as exc:
         text = str(exc)
-        lead = "MANIFEST " if text.startswith("SIGNATURE FAILED") else "Manifest signature refused: "
+        if isinstance(exc, RuntimeError):
+            lead = "Manifest signature NOT judged: "
+        else:
+            lead = "MANIFEST " if text.startswith("SIGNATURE FAILED") else "Manifest signature refused: "
         raise RuntimeError(f"[ACCORD] {lead}{text}. Refusing to run on unverified accord text.") from exc
     logger.info("[ACCORD] Manifest signature verified (%s, %s)", label, SIGNATURE_ALG)
     return True

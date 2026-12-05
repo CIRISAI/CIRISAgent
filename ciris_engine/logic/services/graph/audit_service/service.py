@@ -1320,7 +1320,6 @@ class GraphAuditService(BaseGraphService, AuditServiceProtocol, RegistryAwareSer
         if seal is None:
             raise RuntimeError("the substrate exposes no audit sealer (audit_seal_entry); the entry was NOT recorded")
 
-        signing_key_id = engine.local_derived_key_id()
         tenant_id = _audit_tenant_id()
         sequence_number, prev_hash = _next_chain_position(engine, tenant_id)
 
@@ -1341,7 +1340,7 @@ class GraphAuditService(BaseGraphService, AuditServiceProtocol, RegistryAwareSer
             "entry_id": entry.entry_id,
             "sequence_number": sequence_number,
             "tenant_id": tenant_id,
-            "actor_id": signing_key_id,  # this engine's identity reference; persist sets it again when it seals
+            "actor_id": "",  # persist sets it to this engine's identity reference when it seals
             "action_type": _resolve_action_type(entry.event_type),
             "subject_kind": "agent_event",
             "subject_id": entry.entity_id,
@@ -1371,7 +1370,7 @@ class GraphAuditService(BaseGraphService, AuditServiceProtocol, RegistryAwareSer
             "previous_hash": prev_hash,
             "signature": signature_b64,
             # An entry names its signer in actor_id (an identity reference); it has no signing_key_id member.
-            "signing_key_id": str(sealed.get("actor_id") or signing_key_id),
+            "signing_key_id": str(sealed.get("actor_id") or ""),
         }
 
     def _cache_entry(self, entry: AuditRequest) -> None:

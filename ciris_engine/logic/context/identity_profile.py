@@ -187,6 +187,10 @@ def _verify_manifest_signature(manifest_bytes: bytes, sig_path: Path) -> Optiona
         return REASON_NO_ENGINE
     try:
         verify_holder_signature(engine, TEMPLATE_MANIFEST_DOMAIN, manifest_bytes, sig_path)
+    except RuntimeError as exc:
+        # NOT judged (no verifier, or it could not read its roots yet): asked again next time, never cached.
+        logger.warning(f"template manifest: accord-holder signature not judged ({exc})")
+        return REASON_NO_ENGINE
     except Exception as exc:  # noqa: BLE001 - any failure to verify is "not verified"
         logger.warning(f"template manifest: accord-holder signature did not verify ({type(exc).__name__}: {exc})")
         return REASON_BAD_SIGNATURE

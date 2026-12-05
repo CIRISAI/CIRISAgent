@@ -2328,6 +2328,23 @@ async def _authenticate_websocket_user(websocket: WebSocket, api_key: str) -> Op
     if not auth_service:
         return None
 
+    # A node session opens the stream as it opens every HTTP route: the same verification, off the event loop.
+    # Before this the stream knew only the agent's own key store and closed on every node session (0.6
+    # end-to-end run), so a person signed in on the node had no stream. A refusal is None; a store that could
+    # not judge the token raises HTTPException 503, which the caller answers as "try again", not as a refusal.
+    from ciris_engine.logic.adapters.api.dependencies.auth import (
+        SUBSTRATE_SESSION_PREFIX,
+        _handle_substrate_session_auth,
+    )
+
+    if api_key.startswith(SUBSTRATE_SESSION_PREFIX):
+        try:
+            return await asyncio.to_thread(_handle_substrate_session_auth, None, auth_service, api_key)  # type: ignore[arg-type]
+        except HTTPException as exc:
+            if exc.status_code == 401:
+                return None
+            raise
+
     key_info = auth_service.validate_api_key(api_key)
     if not key_info:
         return None
@@ -2406,7 +2423,12 @@ async def websocket_stream(
         return
 
     # Authenticate user
-    auth_context = await _authenticate_websocket_user(websocket, api_key)
+    try:
+        auth_context = await _authenticate_websocket_user(websocket, api_key)
+    except HTTPException:
+        # The session could not be judged (the node's store did not answer): not a refusal.
+        await websocket.close(code=1013, reason="Authentication unavailable, try again")
+        return
     if not auth_context:
         await websocket.close(code=1008, reason="Authentication failed")
         return

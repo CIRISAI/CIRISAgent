@@ -710,6 +710,36 @@ class TestWebSocketHelpers:
         assert result.role == UserRole.ADMIN
 
     @pytest.mark.asyncio
+    async def test_a_node_session_opens_the_stream(self, monkeypatch):
+        """0.6 end-to-end run: the stream knew only the agent's key store and closed on every node session."""
+        from fastapi import HTTPException
+
+        from ciris_engine.logic.adapters.api.dependencies import auth as auth_dep
+
+        websocket = Mock()
+        auth_service = Mock()
+        websocket.app.state.auth_service = auth_service
+        token = auth_dep.SUBSTRATE_SESSION_PREFIX + "wa-root-x:mac"
+
+        monkeypatch.setattr(auth_dep, "resolve_substrate_session", lambda t: {"wa_id": "wa-root-x", "role": "SYSTEM_ADMIN"})
+        result = await _authenticate_websocket_user(websocket, token)
+        assert isinstance(result, AuthContext) and result.user_id == "wa-root-x" and result.substrate_verified
+        auth_service.validate_api_key.assert_not_called()
+
+        def refuse(t):
+            raise HTTPException(status_code=401, detail="no")
+
+        monkeypatch.setattr(auth_dep, "resolve_substrate_session", refuse)
+        assert await _authenticate_websocket_user(websocket, token) is None
+
+        def unjudged(t):
+            raise HTTPException(status_code=503, detail="store")
+
+        monkeypatch.setattr(auth_dep, "resolve_substrate_session", unjudged)
+        with pytest.raises(HTTPException):  # not judged is not refused: the route closes 1013, try again
+            await _authenticate_websocket_user(websocket, token)
+
+    @pytest.mark.asyncio
     async def test_authenticate_websocket_user_no_service(self):
         """Test WebSocket authentication without auth service."""
         websocket = Mock()

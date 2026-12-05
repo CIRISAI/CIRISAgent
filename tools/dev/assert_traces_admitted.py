@@ -15,6 +15,12 @@ Admission, two facts, kept apart:
           whether the two numbers are the same count is the first thing to confirm on a real wheel. The gate
           requires equality and, when they differ, prints the node's components by event type.
 
+A seal the store did not keep is its own line, and such a trace is never looked for on the node
+(`[SEAL] NOT KEPT ... reason=mock|full_local|host`):
+  mock        the mock guard: a mock trace goes to the local copy only, by design. Counts toward the mock run.
+  full_local  a harness's full_traces instance: local copy only, by design. Reported, never required.
+  host        the store declined a trace it should have kept. A failure (exit 1), whatever else was sealed.
+
 The trace routes open only to the node's owner: a non-delegated SYSTEM_ADMIN session on a node with an owner
 binding. Any other session is refused 403 (`traces.owner_session_required`, `traces.delegated_session`), and
 the gate names that refusal: it is exit 4, never "not held".
@@ -31,12 +37,13 @@ A gate that cannot read is not a gate that passed. Every "could not read" path e
 
 Exit codes:
   0  admitted: every sealed trace is held with the sealed component count (and shared, under --expect-shared)
-  1  not admitted: a sealed trace is missing, its component count differs, or its share was refused
+  1  not admitted: a sealed trace is missing, its component count differs, its share was refused, or the
+     store declined to keep a trace (NOT KEPT reason=host)
   2  none of the log paths exist
-  3  mock run: the node refuses a mock trace at the seal by design, so there is nothing to admit
+  3  mock run: mock traces are kept in the local copy only, by design, so there is nothing to admit
      (0 with --mock-ok, still said by name)
   4  the node's trace list could not be read (not an owner session, no route, bad answer): unknown, not a pass
-  5  the agent sealed nothing: no [SEAL] line (or every seal was skipped because capture is off)
+  5  nothing entered the store: no [SEAL] sealed line (capture off, or only full_local seals)
 """
 
 from __future__ import annotations
@@ -65,6 +72,10 @@ EXIT_SEALED_NOTHING = 5
 SEALED = re.compile(r"\[SEAL\] sealed thought=(\S+) trace_id=(\S+) .*?\((\d+) trace_events")
 SHARE = re.compile(r"\[SHARE\] thought=(\S+) trace_id=(\S+) shared=(\S+)")
 SKIPPED_NO_CONSENT = re.compile(r"\[SEAL\] SKIPPED thought=(\S+) reason=no-consent")
+#: A seal the store did not keep (the mock guard, a harness's full_traces instance, or the host declining).
+NOT_KEPT = re.compile(r"\[SEAL\] NOT KEPT thought=(\S+) trace_id=(\S+) path=(\S+) reason=(\S+)")
+NOT_KEPT_MOCK = "mock"
+NOT_KEPT_FULL_LOCAL = "full_local"
 MOCK_REFUSED = re.compile(r"\[SEAL\] mock-LLM trace teed to the local copy and not persisted, by design")
 
 SHARED = "shared"
@@ -95,6 +106,21 @@ class SealLog:
         self.sealed: Dict[str, SealedTrace] = {}
         self.skipped_no_consent = 0
         self.mock_refused = False
+        #: trace_id -> reason, for every seal the store did not keep. Never looked up on the node.
+        self.not_kept: Dict[str, str] = {}
+
+    def not_kept_by_reason(self) -> Dict[str, int]:
+        counts: Dict[str, int] = {}
+        for reason in self.not_kept.values():
+            counts[reason] = counts.get(reason, 0) + 1
+        return counts
+
+    def declined(self) -> Dict[str, str]:
+        """The seals the store declined for no reason that is by design (reason=host, or one not known here)."""
+        return {t: r for t, r in self.not_kept.items() if r not in (NOT_KEPT_MOCK, NOT_KEPT_FULL_LOCAL)}
+
+    def is_mock_run(self) -> bool:
+        return self.mock_refused or NOT_KEPT_MOCK in self.not_kept.values()
 
 
 class Unreadable(Exception):
@@ -128,6 +154,8 @@ def parse_seal_log(text: str) -> SealLog:
         trace = log.sealed.get(m.group(2))
         if trace is not None:
             trace.shared = m.group(3)
+    for m in NOT_KEPT.finditer(text):
+        log.not_kept[m.group(2)] = m.group(4)
     log.skipped_no_consent = len(SKIPPED_NO_CONSENT.findall(text))
     log.mock_refused = bool(MOCK_REFUSED.search(text))
     return log
@@ -305,13 +333,33 @@ def evaluate(args: argparse.Namespace) -> int:
         return EXIT_NO_LOGS
 
     log = parse_seal_log(text)
-    verdict.update(sealed=len(log.sealed), skipped_no_consent=log.skipped_no_consent, mock_refused=log.mock_refused)
-    print(f"Scanned {len(found)} log file(s): {len(log.sealed)} sealed trace(s).")
+    by_reason = log.not_kept_by_reason()
+    declined = log.declined()
+    verdict.update(
+        sealed=len(log.sealed),
+        skipped_no_consent=log.skipped_no_consent,
+        mock_refused=log.is_mock_run(),
+        not_kept=by_reason,
+    )
+    print(f"Scanned {len(found)} log file(s): {len(log.sealed)} sealed trace(s) kept, {len(log.not_kept)} not kept.")
+    if by_reason:
+        print(f"Not kept by the store (local copy only, not looked for on the node): {by_reason}")
+    declined_lines = [
+        f"NOT KEPT BY THE STORE: the store declined trace {trace_id} (reason={reason}); it should have been kept"
+        for trace_id, reason in declined.items()
+    ]
 
     if not log.sealed:
-        if log.mock_refused:
+        if declined_lines:
+            for line in declined_lines:
+                print(f"  {line}")
+            print("FAIL (1): NOT ADMITTED.")
+            verdict.update(admitted=False, reason="store_declined", defects=declined_lines)
+            _write_raw(args.raw_out, verdict)
+            return EXIT_NOT_ADMITTED
+        if log.is_mock_run():
             print(
-                "MOCK RUN: the node refuses a mock trace at the seal by design, so no trace was admitted and "
+                "MOCK RUN: mock traces are kept in the local copy only, by design, so no trace was admitted and "
                 "none was expected. This is not an admission result."
             )
             verdict.update(admitted=None, reason="mock_refused_by_design")
@@ -323,6 +371,12 @@ def evaluate(args: argparse.Namespace) -> int:
                 "capture is off on the node (traces.capture)."
             )
             verdict.update(admitted=False, reason="capture_off")
+        elif by_reason.get(NOT_KEPT_FULL_LOCAL):
+            print(
+                f"FAIL (5): nothing entered the store: the only seals were {by_reason[NOT_KEPT_FULL_LOCAL]} "
+                "full_local trace(s), which are kept in the local copy only."
+            )
+            verdict.update(admitted=False, reason="only_full_local")
         else:
             print("FAIL (5): the agent sealed nothing: no [SEAL] sealed line in the logs.")
             verdict.update(admitted=False, reason="sealed_nothing")
@@ -344,6 +398,7 @@ def evaluate(args: argparse.Namespace) -> int:
         return EXIT_UNREADABLE
 
     defects, records = judge(log, held, expect_shared=bool(args.expect_shared))
+    defects = declined_lines + defects
     for record in records:
         # A count that differs is explained from the node's own components, so one failing run says whether
         # the two numbers count the same things.

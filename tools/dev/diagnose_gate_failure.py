@@ -140,7 +140,7 @@ SIGNATURES: list[tuple[str, str, str]] = [
     ),
     (
         "DELIVERY",
-        r"NOT ADMITTED|the agent sealed nothing|UNREADABLE, not a pass|MOCK RUN: the node refuses",
+        r"NOT ADMITTED|the agent sealed nothing|UNREADABLE, not a pass|MOCK RUN: mock traces are kept",
         "traces were not admitted to this node (or admission could not be read)",
     ),
     (

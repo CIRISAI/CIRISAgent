@@ -55,7 +55,19 @@ def test_nothing_sealed_is_red_and_says_why(tmp_path, monkeypatch) -> None:
 
 def test_a_mock_run_is_named(tmp_path, monkeypatch) -> None:
     ok, text = _report(tmp_path, monkeypatch, [MOCK])
-    assert ok is True and "Mock run: the node refuses a mock trace at the seal by design" in text
+    assert ok is True and "Mock run: mock traces are kept in the local copy only, by design" in text
+
+
+def _not_kept(trace: str, reason: str) -> str:
+    return f"x [SEAL] NOT KEPT thought=th trace_id={trace} path=host_declined reason={reason} (local copy only; nothing entered the store)"
+
+
+def test_mock_seals_are_a_mock_run_and_a_declined_trace_is_red(tmp_path, monkeypatch) -> None:
+    ok, text = _report(tmp_path, monkeypatch, [_not_kept("m1", "mock")])
+    assert ok is True and "Mock run" in text and "{'mock': 1}" in text
+    (tmp_path / "c").mkdir()
+    ok, text = _report(tmp_path / "c", monkeypatch, [SEAL, _not_kept("h1", "host")])
+    assert ok is False and "DECLINED 1 trace(s)" in text
 
 
 def test_an_unreadable_log_is_unknown(tmp_path, monkeypatch) -> None:

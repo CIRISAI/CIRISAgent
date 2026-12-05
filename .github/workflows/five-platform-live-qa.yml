@@ -1076,13 +1076,13 @@ jobs:
             case "$trace_status" in
               0) trace_rc=0; traces_json=true ;;
               1) trace_rc=1; traces_json=false; overall=1
-                 echo "::error::$plat traces NOT ADMITTED: the node does not hold a trace the agent sealed, holds it with a different component count, or refused its signed row (admission-$plat.json: defects)" ;;
+                 echo "::error::$plat traces NOT ADMITTED: the node does not hold a trace the agent sealed, holds it with a different component count, refused its signed row, or the store declined to keep a trace ([SEAL] NOT KEPT reason=host) (admission-$plat.json: defects)" ;;
               2) trace_rc=1; traces_json=false; overall=1
                  echo "::error::$plat trace admission could not be checked: none of the agent's log paths exist" ;;
               3) trace_rc=1; traces_json=false; overall=1
                  # A LIVE run that sealed only mock traces is a mock-LLM latch
                  # (CIRISAgent#1244), not an admission result.
-                 echo "::error::$plat MOCK RUN: the node refuses a mock trace at the seal by design, so nothing was admitted. This is a live gate: check [MOCK-GUARD] in the agent log" ;;
+                 echo "::error::$plat MOCK RUN: mock traces are kept in the local copy only, by design, so nothing was admitted. This is a live gate: check [MOCK-GUARD] in the agent log" ;;
               4) trace_rc=1; traces_json=false; overall=1
                  # UNKNOWN IS NOT ZERO, AND IT IS NOT A PASS EITHER.
                  echo "::error::$plat trace list UNREADABLE (unknown, not zero): the gate's session was not the node owner's (403 traces.owner_session_required / traces.delegated_session: the node was not claimed by qaadmin), or the node's GET /v1/traces or the login did not answer; admission was not certified" ;;

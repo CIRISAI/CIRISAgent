@@ -1059,8 +1059,9 @@ class SafetyBatteryTests:
         receipt and the agent's ``[DELIVERY-PROBE]`` lines before; 0.6 has neither.
 
         ``admitted`` is tri-state on purpose: true (traces sealed, none refused), false (nothing sealed, or the
-        node refused a signed row), null (the log could not be read, or a mock run, whose traces the node
-        refuses at the seal by design). An unknown must not read as either answer. The node's own trace list
+        node refused a signed row, or the store declined a trace), null (the log could not be read, or a mock
+        run, whose traces are kept in the local copy only). ``not_kept`` counts the seals the store did not keep,
+        by reason; none of them is admitted. An unknown must not read as either answer. The node's own trace list
         is not read here; the release gate (tools/dev/assert_traces_admitted.py) reads it.
         """
         from tools.dev.assert_traces_admitted import REACH_NOT_ASSERTED, SHARED, parse_seal_log
@@ -1074,6 +1075,7 @@ class SafetyBatteryTests:
             "share_answers": {},
             "skipped_capture_off": None,
             "mock_refused": None,
+            "not_kept": {},
             "source": None,
             "note": (
                 "From the agent's [SEAL] and [SHARE] log lines: traces kept by this node and the node's word on "
@@ -1096,13 +1098,20 @@ class SafetyBatteryTests:
             record["shared"] = answers.get(SHARED, 0)
             record["share_answers"] = answers
             record["skipped_capture_off"] = seal_log.skipped_no_consent
-            record["mock_refused"] = seal_log.mock_refused
+            record["mock_refused"] = seal_log.is_mock_run()
+            # Seals the store did not keep, by reason (mock, full_local, host). None of them is admitted;
+            # "host" is the store declining a trace it should have kept.
+            record["not_kept"] = seal_log.not_kept_by_reason()
+            declined = seal_log.declined()
             refused = any(k.startswith("refused:") for k in answers)
-            if seal_log.sealed:
+            if declined:
+                record["admitted"] = False
+                record["note"] += f" The store declined {len(declined)} trace(s) it should have kept."
+            elif seal_log.sealed:
                 record["admitted"] = not refused
-            elif seal_log.mock_refused:
+            elif seal_log.is_mock_run():
                 record["admitted"] = None
-                record["note"] += " Mock run: the node refuses a mock trace at the seal by design."
+                record["note"] += " Mock run: mock traces are kept in the local copy only, by design."
             else:
                 record["admitted"] = False
         except Exception as exc:  # noqa: BLE001

@@ -1193,6 +1193,7 @@ class QARunner:
         self.console.print(f"  sealed traces       : {sealed}")
         self.console.print(f"  shared              : {shared}")
         self.console.print(f"  skipped (capture off): {seal_log.skipped_no_consent}")
+        self.console.print(f"  not kept by the store: {seal_log.not_kept_by_reason() or 0}")
         self.console.print(f"  reach               : {REACH_NOT_ASSERTED}")
 
         # The mesh_repro stage (#924 section 3), when it ran in this invocation, is a separate proof at its own
@@ -1204,8 +1205,14 @@ class QARunner:
                 f"broken_at={_mesh.broken_stage or '-'}"
             )
 
-        if sealed == 0 and seal_log.mock_refused:
-            verdict = "Mock run: the node refuses a mock trace at the seal by design; no trace was admitted or expected."
+        declined = seal_log.declined()
+        if declined:
+            verdict = f"The store DECLINED {len(declined)} trace(s) it should have kept: {sorted(declined)[:5]}."
+            self.console.print(f"[bold red]{verdict}[/bold red]")
+            logger.warning("[TRACE-ADMISSION] %s", verdict)
+            return False
+        if sealed == 0 and seal_log.is_mock_run():
+            verdict = "Mock run: mock traces are kept in the local copy only, by design; no trace was admitted or expected."
             self.console.print(f"[bold cyan]{verdict}[/bold cyan]")
             logger.info("[TRACE-ADMISSION] %s", verdict)
             return True

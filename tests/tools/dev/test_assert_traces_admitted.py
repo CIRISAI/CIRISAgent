@@ -28,6 +28,13 @@ MOCK = "INFO [SEAL] mock-LLM trace teed to the local copy and not persisted, by 
 SKIPPED = "WARNING [SEAL] SKIPPED thought=th_a reason=no-consent (substrate reason=x): trace capture is off"
 
 
+def _not_kept(trace: str, reason: str, path: str = "host_declined") -> str:
+    return (
+        f"INFO [SEAL] NOT KEPT thought=th_{trace} trace_id={trace} path={path} reason={reason} "
+        "(local copy only; nothing entered the store)"
+    )
+
+
 def _entry(trace_id: str, count: int) -> Dict[str, Any]:
     return {"trace_id": trace_id, "thought_id": "t", "component_count": count, "trace_schema_version": "4.0.0"}
 
@@ -236,10 +243,52 @@ def test_a_refused_login_is_unreadable(tmp_path: Path, node: _Node) -> None:
 def test_a_mock_run_is_said_by_name(tmp_path: Path, node: _Node) -> None:
     r = _run(tmp_path, [MOCK], node.url)
     assert r.returncode == 3
-    assert "MOCK RUN: the node refuses a mock trace at the seal by design" in r.stdout
+    assert "MOCK RUN: mock traces are kept in the local copy only, by design" in r.stdout
     assert "PASS" not in r.stdout
     ok = _run(tmp_path, [MOCK], node.url, "--mock-ok")
     assert ok.returncode == 0 and "MOCK RUN" in ok.stdout and "PASS" not in ok.stdout
+
+
+def test_a_run_of_mock_seals_is_a_mock_run_not_sealed_nothing(tmp_path: Path, node: _Node) -> None:
+    out = tmp_path / "verdict.json"
+    r = _run(tmp_path, [_not_kept("tr_m1", "mock"), _not_kept("tr_m2", "mock")], node.url, "--raw-out", str(out))
+    assert r.returncode == 3, r.stdout
+    assert "MOCK RUN: mock traces are kept in the local copy only, by design" in r.stdout
+    assert "sealed nothing" not in r.stdout and "PASS" not in r.stdout
+    assert json.loads(out.read_text())["not_kept"] == {"mock": 2}
+    assert not any(c.startswith("GET") for c in node.calls), "a trace the store did not keep is not looked up"
+    assert _run(tmp_path, [_not_kept("tr_m1", "mock")], node.url, "--mock-ok").returncode == 0
+
+
+def test_a_trace_the_store_declined_fails_by_name(tmp_path: Path, node: _Node) -> None:
+    """reason=host: the store declined a trace it should have kept. A failure even beside good seals."""
+    r = _run(tmp_path, GOOD_LOG + [_not_kept("tr_h", "host")], node.url)
+    assert r.returncode == 1
+    assert "NOT KEPT BY THE STORE: the store declined trace tr_h (reason=host); it should have been kept" in r.stdout
+    assert not any("/v1/traces/tr_h" in c for c in node.calls), "it is not looked up on the node"
+    alone = _run(tmp_path, [_not_kept("tr_h", "host")], node.url)
+    assert alone.returncode == 1 and "NOT KEPT BY THE STORE" in alone.stdout
+    with_mock = _run(tmp_path, [_not_kept("tr_m", "mock"), _not_kept("tr_h", "host")], node.url, "--mock-ok")
+    assert with_mock.returncode == 1, "a declined trace is not excused by a mock run"
+
+
+def test_a_reason_the_gate_does_not_know_is_a_failure(tmp_path: Path, node: _Node) -> None:
+    r = _run(tmp_path, GOOD_LOG + [_not_kept("tr_x", "something_new")], node.url)
+    assert r.returncode == 1 and "reason=something_new" in r.stdout
+
+
+def test_full_local_seals_are_reported_and_never_required(tmp_path: Path, node: _Node) -> None:
+    out = tmp_path / "verdict.json"
+    r = _run(tmp_path, GOOD_LOG + [_not_kept("tr_f", "full_local")], node.url, "--raw-out", str(out))
+    assert r.returncode == 0, r.stdout
+    assert "Not kept by the store (local copy only, not looked for on the node): {'full_local': 1}" in r.stdout
+    assert not any("/v1/traces/tr_f" in c for c in node.calls)
+    assert json.loads(out.read_text())["not_kept"] == {"full_local": 1}
+
+
+def test_only_full_local_seals_is_nothing_in_the_store(tmp_path: Path, node: _Node) -> None:
+    r = _run(tmp_path, [_not_kept("tr_f", "full_local")], node.url)
+    assert r.returncode == 5 and "the only seals were 1 full_local trace(s)" in r.stdout
 
 
 def test_sealing_nothing_fails(tmp_path: Path, node: _Node) -> None:
@@ -263,3 +312,7 @@ def test_the_agent_still_writes_the_lines_the_gate_reads() -> None:
     assert "[SHARE] thought={thought_id} trace_id={outcome.get('trace_id')} shared={outcome.get('shared')}" in source
     assert "[SEAL] SKIPPED thought={thought_id} reason=no-consent" in source
     assert "[SEAL] mock-LLM trace teed to the local copy and not persisted, by design" in source
+    assert "[SEAL] NOT KEPT thought={thought_id} trace_id={outcome.get('trace_id')} \"" in source
+    assert "path={outcome.get('path')} reason={why} (local copy only; nothing entered the store)" in source
+    for reason in ('why = "mock"', 'why = "full_local"', 'why = "host"'):
+        assert reason in source, reason

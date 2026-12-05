@@ -75,3 +75,25 @@ def test_a_mock_run_is_unknown_and_named(tmp_path, monkeypatch) -> None:
 def test_no_log_is_unknown_not_false(tmp_path, monkeypatch) -> None:
     d = _summary(tmp_path, monkeypatch, [], write_log=False)
     assert d["admitted"] is None and d["sealed"] is None and d["reach"] == "not_asserted_on_0.6"
+
+
+def _not_kept(trace: str, reason: str) -> str:
+    return f"x [SEAL] NOT KEPT thought=th trace_id={trace} path=host_declined reason={reason} (local copy only; nothing entered the store)"
+
+
+def test_seals_the_store_did_not_keep_are_counted_and_not_admitted(tmp_path, monkeypatch) -> None:
+    d = _summary(tmp_path, monkeypatch, [_not_kept("m1", "mock"), _not_kept("m2", "mock")])
+    assert d["admitted"] is None and d["mock_refused"] is True and d["sealed"] == 0
+    assert d["not_kept"] == {"mock": 2}
+
+
+def test_a_trace_the_store_declined_is_not_admitted(tmp_path, monkeypatch) -> None:
+    lines = [SEAL_A, _share("tr_a", "shared"), _not_kept("h1", "host"), _not_kept("f1", "full_local")]
+    d = _summary(tmp_path, monkeypatch, lines)
+    assert d["admitted"] is False and d["sealed"] == 1, "the kept trace does not excuse the declined one"
+    assert d["not_kept"] == {"host": 1, "full_local": 1} and "declined 1 trace(s)" in d["note"]
+
+
+def test_full_local_seals_do_not_change_the_answer(tmp_path, monkeypatch) -> None:
+    d = _summary(tmp_path, monkeypatch, [SEAL_A, _share("tr_a", "shared"), _not_kept("f1", "full_local")])
+    assert d["admitted"] is True and d["sealed"] == 1 and d["not_kept"] == {"full_local": 1}

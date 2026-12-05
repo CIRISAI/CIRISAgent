@@ -956,6 +956,16 @@ async def get_system_health(
 
     accord_halt = await read_halt_latch()
 
+    # While an owner's stop holds the agent, the state is not said here (CC, 2026-12-04). This answer needs no
+    # session and the stop is told only to one; the engine's state machine does not leave WORK when held, so the
+    # member read "work", which was false. Null says nothing false and nothing about why: /v1/agent/conditions
+    # carries the stop to a session. No other member names the stop (no held flag, no last-act instant; uptime is
+    # the process's, and a restart is visible to anyone who watches the port).
+    from ciris_engine.logic.utils.emergency_stop import stop_standing
+
+    if stop_standing():
+        cognitive_state = None
+
     response = SystemHealthResponse(
         status=status,
         accord_halt=accord_halt,

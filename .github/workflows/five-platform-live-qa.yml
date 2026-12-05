@@ -1034,23 +1034,38 @@ jobs:
             #    grant consent on the node, so `not_consented` is the expected
             #    answer. Add it when the flow grants consent.
             #
+            #    THE OWNER'S SESSION, AND NO OTHER. The node's trace routes open
+            #    only to its owner: a non-delegated SYSTEM_ADMIN session on a node
+            #    with an owner binding (403 traces.owner_session_required /
+            #    traces.delegated_session otherwise, which the gate reports as
+            #    exit 4, never as "not held"). qaadmin IS that owner here: the
+            #    setup wizard claims the node with the PIN it reads from
+            #    <CIRIS_HOME>/claim_pin and names qaadmin as the owner, so
+            #    qaadmin's login on the agent's API answers with the node's own
+            #    owner session (sess:wa-root-<owner key reference>). The gate
+            #    signs in there and reads the node's read API (primary port + 1).
+            #
             #    THE BACKEND MUST STILL BE UP: the list is read from the node while
             #    the platform is standing, not from a log after teardown.
             node_base="http://localhost:4243"
+            login_base="http://localhost:8080"
             if [ "$target" = "android" ]; then
               # The node lives inside the emulator; the host reaches it only
               # through an adb forward, which does not survive every teardown
               # path on the way here. Re-assert it (adb forward is idempotent):
               # the difference between "no route" and "not held".
               ADB=$(command -v adb 2>/dev/null || echo "${ANDROID_HOME:-/usr/local/lib/android/sdk}/platform-tools/adb")
-              [ -x "$ADB" ] && "$ADB" forward tcp:4243 tcp:4243 >/dev/null 2>&1 || true
+              if [ -x "$ADB" ]; then
+                "$ADB" forward tcp:8080 tcp:8080 >/dev/null 2>&1 || true
+                "$ADB" forward tcp:4243 tcp:4243 >/dev/null 2>&1 || true
+              fi
             fi
             # A read that fails locally (a login timeout) is retried for 60 s; it
             # is never scored as "not held".
             set +e
             python3 tools/dev/assert_traces_admitted.py \
               "$CIRIS_HOME/logs" artifacts/cmdlogs --wait-secs 60 --poll-secs 10 \
-              --node-url "$node_base" \
+              --node-url "$node_base" --login-url "$login_base" \
               --username qaadmin --password "qa_test_password_12345" \
               --raw-out "artifacts/admission-$plat.json"
             trace_status=$?
@@ -1070,7 +1085,7 @@ jobs:
                  echo "::error::$plat MOCK RUN: the node refuses a mock trace at the seal by design, so nothing was admitted. This is a live gate: check [MOCK-GUARD] in the agent log" ;;
               4) trace_rc=1; traces_json=false; overall=1
                  # UNKNOWN IS NOT ZERO, AND IT IS NOT A PASS EITHER.
-                 echo "::error::$plat trace list UNREADABLE (unknown, not zero): the node's GET /v1/traces or its login did not answer the gate; admission was not certified" ;;
+                 echo "::error::$plat trace list UNREADABLE (unknown, not zero): the gate's session was not the node owner's (403 traces.owner_session_required / traces.delegated_session: the node was not claimed by qaadmin), or the node's GET /v1/traces or the login did not answer; admission was not certified" ;;
               5) trace_rc=1; traces_json=false; overall=1
                  # THE AGENT SEALED NOTHING. From 2026-10-09 to 10-14 every platform
                  # authored 0 traces and this job stayed green.

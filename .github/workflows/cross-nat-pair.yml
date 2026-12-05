@@ -158,9 +158,12 @@ jobs:
             | jq -r '(.data.response // .) | tostring | .[0:160]'
           # Admission only: ciris-server 0.6 has no sender-side fact that another
           # node holds a trace, so reach to the canonical is not asserted here.
+          # The trace routes open only to the node's owner. qaadmin is the owner:
+          # node_bootstrap.py claims the node for MESH_USERNAME (qaadmin) with the
+          # PIN from the node's claim_pin file, so its login is the owner session.
           docker exec -w /app "ciris-$NAME" python tools/dev/assert_traces_admitted.py \
             /mesh/home/ciris/logs --wait-secs 60 --poll-secs 10 \
-            --node-url http://127.0.0.1:4243 --username qaadmin \
+            --node-url http://127.0.0.1:4243 --login-url http://127.0.0.1:8080 --username qaadmin \
             --password qa_test_password_12345 --raw-out /mesh/home/admission.json \
             | tee results/trace-gate.log
           cp "$RUNNER_TEMP/mesh/$NAME/admission.json" results/ 2>/dev/null || true

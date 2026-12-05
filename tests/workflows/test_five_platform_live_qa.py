@@ -111,6 +111,10 @@ def test_the_trace_gate_still_runs_and_asks_the_node(raw: str) -> None:
     after = raw.split("python3 tools/dev/assert_traces_admitted.py")[1]
     invocation = after.split("trace_status=$?")[0]
     assert "--node-url" in invocation, "the node's own trace list is not read"
+    assert "--login-url" in invocation and "--username qaadmin" in invocation, (
+        "the gate does not sign in as the node's owner (the trace routes open to no other session)"
+    )
+    assert "--token-file" not in invocation or "claim" in raw
     assert "--mock-ok" not in invocation, "a live gate must not accept a mock run"
     assert 'case "$trace_status" in' in after, "the result is not dispatched on at all"
     assert "not_asserted_on_0.6" in raw, "the workflow does not say reach is not asserted"

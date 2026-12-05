@@ -7,8 +7,17 @@ Admission, two facts, kept apart:
 
   kept    Every trace the agent sealed in the run is held by the node. The agent's seal returns only after
           persist kept the trace, and logs it (`[SEAL] sealed thought=... trace_id=... (N trace_events, ...)`).
-          The gate does not take that log line as the proof: it reads the node (`GET /v1/traces`, owner session)
-          and requires each sealed trace_id to be listed, with the component count the agent sealed.
+          The gate does not take that log line as the proof: it reads the node (`GET /v1/traces` on the node's
+          read API, primary port + 1) and requires each sealed trace_id to be listed, with the same component
+          count. The count in the [SEAL] line is the node's own answer to the seal (`trace_events_inserted`),
+          not a count the agent made; the agent hands every event, LLM_CALL included, to the node as a
+          component. The node keeps LLM call records beside the trace and says they are not components, so
+          whether the two numbers are the same count is the first thing to confirm on a real wheel. The gate
+          requires equality and, when they differ, prints the node's components by event type.
+
+The trace routes open only to the node's owner: a non-delegated SYSTEM_ADMIN session on a node with an owner
+binding. Any other session is refused 403 (`traces.owner_session_required`, `traces.delegated_session`), and
+the gate names that refusal: it is exit 4, never "not held".
   shared  With `--expect-shared` (the owner's consent stands): the node accepted the signed trace:complete row
           for each sealed trace (`[SHARE] ... shared=shared`). `not_consented:<stance>` fails only under
           `--expect-shared`; `refused:<token>` always fails, because a refusal is not a stance.
@@ -26,7 +35,7 @@ Exit codes:
   2  none of the log paths exist
   3  mock run: the node refuses a mock trace at the seal by design, so there is nothing to admit
      (0 with --mock-ok, still said by name)
-  4  the node's trace list could not be read (no route, no session, bad answer): unknown, not a pass
+  4  the node's trace list could not be read (not an owner session, no route, bad answer): unknown, not a pass
   5  the agent sealed nothing: no [SEAL] line (or every seal was skipped because capture is off)
 """
 
@@ -147,50 +156,81 @@ def login(base: str, username: str, password: str, timeout: float) -> str:
     return token
 
 
-def _entries(payload: Any) -> List[Dict[str, Any]]:
-    """The list of trace entries in the node's answer, whichever envelope it uses. Raises Unreadable on no list."""
-    seen = payload
-    for _ in range(3):
-        if isinstance(seen, list):
-            return [e for e in seen if isinstance(e, dict)]
-        if not isinstance(seen, dict):
-            break
-        for key in ("traces", "entries", "items", "data"):
-            if key in seen:
-                seen = seen[key]
-                break
-        else:
-            break
-    raise Unreadable("the trace list answer holds no list of entries")
+#: The node's refusals of a session that is not the owner's own (403, body ``{error, detail}``; a ``reason_id``
+#: member is being added beside ``error``: either is read).
+NOT_OWNER_REFUSALS = frozenset({"traces.owner_session_required", "traces.delegated_session"})
+NOT_HELD = "traces.not_held"
+
+
+def _refusal_id(exc: urllib.error.HTTPError) -> Optional[str]:
+    """The ``reason_id`` (or ``error``) of a refusal body, or None when the body carries neither."""
+    try:
+        body = json.loads(exc.read().decode("utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(body, dict):
+        return None
+    for member in ("reason_id", "error"):
+        value = body.get(member)
+        if isinstance(value, str) and value:
+            return value
+    return None
+
+
+def _http_unreadable(url: str, exc: urllib.error.HTTPError, refusal: Optional[str]) -> Unreadable:
+    if exc.code == 403 and refusal in NOT_OWNER_REFUSALS:
+        return Unreadable(
+            f"GET {url} answered 403 {refusal}: not an owner session: claim the node and use the session the "
+            "claim returns"
+        )
+    said = f" {refusal}" if refusal else ""
+    return Unreadable(f"GET {url} answered {exc.code}{said}")
 
 
 def held_traces(base: str, token: Optional[str], timeout: float) -> Dict[str, Dict[str, Any]]:
-    """trace_id -> entry, from the node's ``GET /v1/traces``. Raises Unreadable."""
+    """trace_id -> entry, from the node's ``GET /v1/traces`` (``{"agent_id_hash", "traces": [...]}``, not paged).
+
+    Raises Unreadable on any other answer.
+    """
+    url = f"{base}/v1/traces"
     try:
-        payload = _get_json(f"{base}/v1/traces", token, timeout)
+        payload = _get_json(url, token, timeout)
     except urllib.error.HTTPError as exc:
-        raise Unreadable(f"GET {base}/v1/traces answered {exc.code}") from exc
+        raise _http_unreadable(url, exc, _refusal_id(exc)) from exc
     except (urllib.error.URLError, OSError, ValueError) as exc:
-        raise Unreadable(f"GET {base}/v1/traces failed: {type(exc).__name__}: {exc}") from exc
-    return {str(e["trace_id"]): e for e in _entries(payload) if e.get("trace_id")}
+        raise Unreadable(f"GET {url} failed: {type(exc).__name__}: {exc}") from exc
+    traces = payload.get("traces") if isinstance(payload, dict) else None
+    if not isinstance(traces, list):
+        raise Unreadable(f'GET {url} answered no "traces" list')
+    return {str(e["trace_id"]): e for e in traces if isinstance(e, dict) and e.get("trace_id")}
 
 
 def held_trace(base: str, token: Optional[str], trace_id: str, timeout: float) -> Optional[Dict[str, Any]]:
-    """One trace by id: its entry, or None when the node says it holds none (404). Raises Unreadable otherwise.
-
-    Asked only for a trace the list did not show, so a paged list does not read as a missing trace.
-    """
+    """One trace by id (``{"trace": {..., "components": [...]}}``), or None when the node says it holds none
+    (404 ``traces.not_held``). Any other answer, another 404 included, raises Unreadable."""
+    url = f"{base}/v1/traces/{trace_id}"
     try:
-        payload = _get_json(f"{base}/v1/traces/{trace_id}", token, timeout)
+        payload = _get_json(url, token, timeout)
     except urllib.error.HTTPError as exc:
-        if exc.code == 404:
+        refusal = _refusal_id(exc)
+        if exc.code == 404 and refusal == NOT_HELD:
             return None
-        raise Unreadable(f"GET {base}/v1/traces/{trace_id} answered {exc.code}") from exc
+        raise _http_unreadable(url, exc, refusal) from exc
     except (urllib.error.URLError, OSError, ValueError) as exc:
-        raise Unreadable(f"GET {base}/v1/traces/{trace_id} failed: {type(exc).__name__}: {exc}") from exc
-    if isinstance(payload, dict) and isinstance(payload.get("data"), dict):
-        payload = payload["data"]
-    return payload if isinstance(payload, dict) else {}
+        raise Unreadable(f"GET {url} failed: {type(exc).__name__}: {exc}") from exc
+    trace = payload.get("trace") if isinstance(payload, dict) else None
+    if not isinstance(trace, dict):
+        raise Unreadable(f'GET {url} answered no "trace" object')
+    return trace
+
+
+def _by_event_type(entry: Dict[str, Any]) -> Dict[str, int]:
+    counts: Dict[str, int] = {}
+    components = entry.get("components")
+    for component in components if isinstance(components, list) else []:
+        kind = str(component.get("event_type")) if isinstance(component, dict) else "?"
+        counts[kind] = counts.get(kind, 0) + 1
+    return counts
 
 
 def _component_count(entry: Dict[str, Any]) -> Optional[int]:
@@ -250,7 +290,7 @@ def _token(args: argparse.Namespace) -> Optional[str]:
         except OSError as exc:
             raise Unreadable(f"the token file {args.token_file} could not be read: {exc}") from exc
     if args.username and args.password:
-        return login(args.node_url.rstrip("/"), args.username, args.password, args.http_timeout)
+        return login((args.login_url or args.node_url).rstrip("/"), args.username, args.password, args.http_timeout)
     return None
 
 
@@ -304,6 +344,19 @@ def evaluate(args: argparse.Namespace) -> int:
         return EXIT_UNREADABLE
 
     defects, records = judge(log, held, expect_shared=bool(args.expect_shared))
+    for record in records:
+        # A count that differs is explained from the node's own components, so one failing run says whether
+        # the two numbers count the same things.
+        if record.get("held") and record.get("components_held") != record["components_sealed"]:
+            try:
+                full = held_trace(base, token, record["trace_id"], args.http_timeout)
+            except Unreadable as exc:
+                record["components_by_event_type"] = f"unreadable: {exc}"
+                continue
+            record["components_by_event_type"] = _by_event_type(full or {})
+            defects.append(
+                f"  node components for {record['trace_id']} by event type: {record['components_by_event_type']}"
+            )
     verdict.update(traces=records, defects=defects, admitted=not defects)
     shared = sum(1 for t in log.sealed.values() if t.shared == SHARED)
     print(f"Node holds {sum(1 for r in records if r['held'])} of {len(records)} sealed trace(s); {shared} shared.")
@@ -312,7 +365,7 @@ def evaluate(args: argparse.Namespace) -> int:
     if defects:
         for line in defects:
             print(f"  {line}")
-        print(f"FAIL (1): NOT ADMITTED: {len(defects)} defect(s).")
+        print("FAIL (1): NOT ADMITTED.")
         return EXIT_NOT_ADMITTED
     print("PASS: every sealed trace is held by the node with the sealed component count.")
     return EXIT_ADMITTED
@@ -321,8 +374,14 @@ def evaluate(args: argparse.Namespace) -> int:
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("logs", nargs="+", help="Agent log files or directories (searched for *.log)")
-    ap.add_argument("--node-url", required=True, help="The node's base URL (GET /v1/traces is the node's route)")
-    ap.add_argument("--username", default=None, help="Owner's user for a node session (POST /v1/auth/login)")
+    ap.add_argument("--node-url", required=True, help="The node's read API (primary port + 1): GET /v1/traces")
+    ap.add_argument(
+        "--login-url",
+        default=None,
+        help="Base URL for the owner's login (POST /v1/auth/login); default --node-url. The agent's API answers "
+        "the owner's login with the node's session, so a flow that signs in there passes that base",
+    )
+    ap.add_argument("--username", default=None, help="The node owner's user (the one the claim named)")
     ap.add_argument("--password", default=None, help="Password for --username")
     ap.add_argument("--token-file", default=None, help="A file holding an owner session token (instead of a login)")
     ap.add_argument(

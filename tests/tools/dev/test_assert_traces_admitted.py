@@ -40,6 +40,7 @@ class _Node:
         self.by_id: Dict[str, Dict[str, Any]] = {}
         self.list_status = 200
         self.list_body: Optional[bytes] = None
+        self.by_id_miss: Dict[str, Any] = {"error": "traces.not_held"}
         self.login_status = 200
         self.calls: List[str] = []
         node = self
@@ -63,11 +64,15 @@ class _Node:
             def do_GET(self) -> None:  # noqa: N802
                 node.calls.append(f"GET {self.path} auth={self.headers.get('Authorization')}")
                 if self.path == "/v1/traces":
-                    body = node.list_body if node.list_body is not None else json.dumps({"traces": node.listed}).encode()
+                    listing = {"agent_id_hash": None, "traces": node.listed}
+                    body = node.list_body if node.list_body is not None else json.dumps(listing).encode()
                     self._send(node.list_status, body)
                 elif self.path.startswith("/v1/traces/"):
                     entry = node.by_id.get(self.path.rsplit("/", 1)[1])
-                    self._send(200 if entry else 404, json.dumps(entry or {}).encode())
+                    if entry:
+                        self._send(200, json.dumps({"trace": entry}).encode())
+                    else:
+                        self._send(404, json.dumps(node.by_id_miss).encode())
                 else:
                     self._send(404, b"{}")
 
@@ -113,10 +118,55 @@ def test_a_sealed_trace_the_node_does_not_hold_fails(tmp_path: Path, node: _Node
     assert "MISSING: sealed trace tr_b is not held by the node" in r.stdout
 
 
-def test_a_trace_off_the_first_page_is_found_by_id(tmp_path: Path, node: _Node) -> None:
+def test_a_trace_the_list_omits_is_asked_for_by_id(tmp_path: Path, node: _Node) -> None:
+    """The by-id answer carries the components themselves; their number is the count."""
     node.listed = [_entry("tr_a", 10)]
-    node.by_id = {"tr_b": _entry("tr_b", 7)}
+    node.by_id = {"tr_b": {"trace_id": "tr_b", "components": [{"event_type": "X"}] * 7}}
     assert _run(tmp_path, GOOD_LOG, node.url).returncode == 0
+
+
+def test_a_404_that_is_not_the_nodes_not_held_is_unreadable(tmp_path: Path, node: _Node) -> None:
+    """A wrong route also answers 404. Only the node's own `traces.not_held` means the trace is not held."""
+    node.listed = [_entry("tr_a", 10)]
+    node.by_id_miss = {"detail": "Not Found"}
+    r = _run(tmp_path, GOOD_LOG, node.url)
+    assert r.returncode == 4 and "UNREADABLE" in r.stdout and "MISSING" not in r.stdout
+
+
+@pytest.mark.parametrize("member", ["error", "reason_id"])
+@pytest.mark.parametrize("refusal", ["traces.owner_session_required", "traces.delegated_session"])
+def test_a_session_that_is_not_the_owners_is_named(tmp_path: Path, node: _Node, refusal: str, member: str) -> None:
+    """The trace routes open only to the node's owner. A setup-created admin on an unclaimed node, or a
+    delegate, is refused 403; the gate says so and does not report the traces as missing."""
+    node.list_status = 403
+    node.list_body = json.dumps({member: refusal, "detail": "x"}).encode()
+    r = _run(tmp_path, GOOD_LOG, node.url)
+    assert r.returncode == 4
+    assert f"answered 403 {refusal}: not an owner session: claim the node and use the session the claim returns" in r.stdout
+    assert "MISSING" not in r.stdout and "PASS" not in r.stdout
+
+
+def test_the_owner_may_sign_in_on_another_base(tmp_path: Path, node: _Node) -> None:
+    """The agent's API answers the owner's login; the trace list is the node's. Two bases, one session."""
+    other = _Node()
+    try:
+        r = _run(tmp_path, GOOD_LOG, node.url, "--login-url", other.url)
+        assert r.returncode == 0, r.stdout
+        assert any(c.startswith("POST /v1/auth/login") for c in other.calls)
+        assert not any(c.startswith("POST") for c in node.calls)
+        assert not any(c.startswith("GET") for c in other.calls)
+    finally:
+        other.close()
+
+
+def test_a_count_that_differs_shows_the_nodes_components_by_type(tmp_path: Path, node: _Node) -> None:
+    """The first thing to settle on a real wheel: does the node count LLM call records as components?"""
+    node.listed = [_entry("tr_a", 10), _entry("tr_b", 5)]
+    node.by_id = {"tr_b": {"trace_id": "tr_b", "components": [{"event_type": "LLM_CALL"}] * 2 + [{"event_type": "ACTION_RESULT"}] * 5}}
+    r = _run(tmp_path, GOOD_LOG, node.url)
+    assert r.returncode == 1
+    assert "COMPONENT COUNT: trace tr_b was sealed with 7 component(s) and the node holds 5" in r.stdout
+    assert "node components for tr_b by event type: {'LLM_CALL': 2, 'ACTION_RESULT': 5}" in r.stdout
 
 
 def test_a_different_component_count_fails(tmp_path: Path, node: _Node) -> None:
@@ -169,7 +219,7 @@ def test_an_unreadable_list_is_never_a_pass(tmp_path: Path, node: _Node, status:
 def test_an_answer_that_is_not_a_list_is_unreadable(tmp_path: Path, node: _Node) -> None:
     node.list_body = b'{"detail": "nope"}'
     r = _run(tmp_path, GOOD_LOG, node.url)
-    assert r.returncode == 4 and "holds no list of entries" in r.stdout
+    assert r.returncode == 4 and 'answered no "traces" list' in r.stdout
 
 
 def test_a_node_that_is_not_there_is_unreadable(tmp_path: Path) -> None:

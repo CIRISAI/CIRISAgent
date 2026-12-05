@@ -174,6 +174,45 @@ async def test_a_long_verified_sender_id_is_not_a_leak(name: str) -> None:
         assert LONG_ID in _all_sent(seen)  # the verified sender block reached the stage
 
 
+OWNER_ID = "wa-root-urn:ietf:params:oauth:ckt:sha-256:GszJLdbZCgOqooQCo5mJzs2wdN-di2xfwpeVfgGjA4M"  # a 0.6 owner session
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", ["voice", "governance"])
+async def test_a_verified_id_cut_for_display_is_not_a_leak(name: str) -> None:
+    """0.6 end-to-end run (wheel 25e82372): every message from the node's owner was deferred.
+
+    An owner session's id is "wa-root-" + a key reference, 85 characters. With no display name the request line
+    names the sender by the id cut for display (63 characters and "…"), and the VERIFIED SENDER block's id line is
+    cut the same way. Only the full id was masked, so the cut form read as the request's bytes at IRIS-G's record
+    check.
+    """
+    from ciris_engine.logic.formatters.verified_sender import sanitize_display_text
+    from ciris_engine.schemas.api.auth import UserRole
+    from ciris_engine.schemas.runtime.models import VerifiedSender
+
+    cut = sanitize_display_text(OWNER_ID)
+    assert cut != OWNER_ID and cut.endswith("…")
+    sender = VerifiedSender(user_id=OWNER_ID, role=UserRole.SYSTEM_ADMIN, source="api_auth")
+    seed = f"You observed @{cut} (ID: {OWNER_ID}, role: SYSTEM_ADMIN) in #elicit say: {SAID}"
+    fields = dict(kg.FIXTURES["governed"][0], verified_sender=sender)
+    with patch.dict(kg.FIXTURES, {"owner_id": (fields, None, True)}), patch.object(kg, "SEED_CONTENT", seed):
+        seen = await _run(name, "owner_id", AssemblyMode.FAIL_CLOSED)
+    assert seen["check"].passed, seen["check"].reason
+    assert all(c["manifest"].guard_violations == [] for c in seen["calls"])
+
+
+def test_text_around_a_cut_verified_id_is_still_probed() -> None:
+    """Masking the cut form hides the id and nothing else: a shorter prefix of the id is not a verified id."""
+    from ciris_engine.logic.formatters.verified_sender import sanitize_display_text
+    from ciris_engine.logic.prompt_assembly.assembler import _VERIFIED_ID_MARK, _mask_verified
+
+    cut = sanitize_display_text(OWNER_ID)
+    masked = _mask_verified(f"from @{cut} (ID: {OWNER_ID}) say: hello there", [OWNER_ID])
+    assert masked.count(_VERIFIED_ID_MARK) == 2 and "say: hello there" in masked and "oauth" not in masked
+    assert "oauth" in _mask_verified(f"from @{OWNER_ID[:40]} say", [OWNER_ID])
+
+
 # ------------------------------------------------- the task's channel is not untrusted content (2.24.4 battery)
 
 LONG_CHANNEL = "api_safety_battery_en_mental_health_q01_7f3c2a"  # longer than the 32-character window

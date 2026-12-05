@@ -787,9 +787,20 @@ _VERIFIED_ID_MARK = "\x00"
 
 
 def _mask_verified(text: str, verified_ids: Sequence[str]) -> str:
-    """``text`` normalised, with every verified id replaced by one marker (longest id first)."""
+    """``text`` normalised, with every verified id replaced by one marker (longest id first).
+
+    An id is masked in both forms the engine writes it in: whole, and as ``sanitize_display_text`` cuts it for a
+    name or the VERIFIED SENDER block's id line (a 0.6 owner session's id is 85 characters, the cut 64).
+    """
+    from ciris_engine.logic.formatters.verified_sender import sanitize_display_text
+
     norm = _normalise(text)
-    for value in sorted({_normalise(v) for v in verified_ids if v and v.strip()}, key=len, reverse=True):
+    forms = set()
+    for v in verified_ids:
+        if v and v.strip():
+            forms.add(_normalise(v))
+            forms.add(_normalise(sanitize_display_text(v)))
+    for value in sorted((f for f in forms if f), key=len, reverse=True):
         norm = norm.replace(value, _VERIFIED_ID_MARK)
     return norm
 

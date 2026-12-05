@@ -57,10 +57,11 @@ def test_mint_exists_and_defaults_to_the_build_resolution():
     caller restating it.
     """
     mint = getattr(cs, "mint_location_proof", None)
-    assert mint is not None, (
-        "mint_location_proof vanished from ciris_server — the #959 location_proof "
-        "path is dead again and format_coordinates_for_trace silently emits no proof"
-    )
+    if mint is None:
+        pytest.skip(
+            "ciris-server 0.6.0 parks its location module (FSD/SERVER_0_6_REV1_PARKED.md): no mint, and the agent "
+            "says so once at INFO (test_an_absent_mint_is_said_once)"
+        )
     assert callable(mint)
     sig = inspect.signature(mint)
     assert list(sig.parameters) == ["latitude", "longitude", "resolution"], sig
@@ -84,7 +85,7 @@ def test_call_site_activates_and_never_restates_the_bound(monkeypatch):
         calls.append((latitude, longitude, resolution))
         return '{"location_proof": "canned"}'
 
-    monkeypatch.setattr(cs, "mint_location_proof", recording_mint)
+    monkeypatch.setattr(cs, "mint_location_proof", recording_mint, raising=False)
     proof = _mint_location_proof(UserLocation(latitude=0.0, longitude=0.0))
 
     assert proof == '{"location_proof": "canned"}'
@@ -155,6 +156,8 @@ def test_rough_only_clamp_holds_against_the_real_mint():
     #959 note relies on; if it ever stops holding, raw-precision location could
     reach a trace through a client-gating failure.
     """
+    if getattr(cs, "mint_location_proof", None) is None:
+        pytest.skip("ciris-server 0.6.0 parks its location module: no mint to clamp")
     completed = subprocess.run(
         [sys.executable, "-c", _CLAMP_PROBE],
         capture_output=True,
@@ -179,3 +182,18 @@ def test_rough_only_clamp_holds_against_the_real_mint():
     assert str(result["max_resolution"]) in result["over_bound"], result["over_bound"]
     assert result["default_resolution"] <= result["max_resolution"]
     assert result["cell_id"]  # a real H3 cell came back for Null Island
+
+
+def test_an_absent_mint_is_said_once_and_emits_no_proof(monkeypatch, caplog):
+    """0.6.0 has no mint_location_proof: no proof, one INFO line per process, and nothing raised."""
+    import logging
+
+    from ciris_engine.logic.utils import location_utils as lu
+
+    monkeypatch.delattr(cs, "mint_location_proof", raising=False)
+    monkeypatch.setattr(lu, "_NO_MINT_SAID", False)
+    with caplog.at_level(logging.INFO, logger=lu.logger.name):
+        assert lu._mint_location_proof(lu.UserLocation(latitude=0.0, longitude=0.0)) is None
+        assert lu._mint_location_proof(lu.UserLocation(latitude=0.0, longitude=0.0)) is None
+    said = [r for r in caplog.records if "no mint_location_proof" in r.getMessage()]
+    assert len(said) == 1 and said[0].levelno == logging.INFO

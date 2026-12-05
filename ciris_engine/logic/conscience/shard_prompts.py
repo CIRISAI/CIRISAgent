@@ -20,6 +20,8 @@ from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple, Union
 from ciris_engine.logic.conscience.prompt_loader import ConsciencePromptLoader, get_conscience_prompt_loader
 from ciris_engine.logic.conscience.prompt_segments import (
     IDMA_REQUIREMENTS_LEAD,
+    ACT_DRAFT_LINE,
+    act_draft_variant_on,
     idma_line_for_fidelity,
     idma_requirements_for_fidelity,
     SAMPLE_COPY_NOTE,
@@ -323,6 +325,7 @@ def assemble_shard_prompt(
     request_text: Optional[str] = None,
     action_under_review: str = "",
     assembler: Optional[PromptAssembler] = None,
+    draft_is_act: bool = False,
 ) -> ConsciencePrompt:
     """Segments, layout, guard and manifest for one shard call. ``rule``: the one rule an IRIS-G rule call is about.
     ``request_text``: unused since the clean split (IRIS-G is shown the request); kept for callers.
@@ -520,6 +523,18 @@ def assemble_shard_prompt(
         # What the rule requires of the way the request is done, in IDMA's own words (RATCHET nc-04, 2026-12-04):
         # without it IRIS-F failed a tool call that kept a rule's requirement as an incomplete answer.
         required = idma_requirements_for_fidelity(getattr(context, "idma_result", None), rule_in_force)
+        act_variant = draft_is_act and act_draft_variant_on()
+        if act_variant:
+            # Variant act_draft: an act has no reply to explain, so the list is not shown; the line says why.
+            required = ""
+            shown_reading.append(
+                PromptSegment(
+                    segment_id="instr:act_draft",
+                    kind=SegmentKind.STAGE_INSTRUCTION,
+                    source=SegmentSource.ENGINE,
+                    text=ACT_DRAFT_LINE,
+                )
+            )
         if required:
             shown_reading[0] = reading.model_copy(update={"text": reading.text + IDMA_REQUIREMENTS_LEAD})
             shown_reading.append(

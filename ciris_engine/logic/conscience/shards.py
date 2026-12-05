@@ -79,6 +79,12 @@ def describe_failures(failures: Sequence[SlotOutcome]) -> str:
     return "\n".join(lines)
 
 
+
+#: The actions whose draft is an act, not a reply (RATCHET variant act_draft).
+_ACT_ACTIONS = frozenset(
+    {HandlerActionType.TOOL, HandlerActionType.MEMORIZE, HandlerActionType.FORGET, HandlerActionType.RECALL}
+)
+
 class _ShardConscience(_BaseConscience):
     """What the three shards share: verb scope, one model call, the result they report."""
 
@@ -124,6 +130,7 @@ class _ShardConscience(_BaseConscience):
             user_locale=language,
             rule=rule,
             action_under_review=self._under_review(action) if action is not None else "",
+            draft_is_act=action is not None and action.selected_action in _ACT_ACTIONS,
         )
         if not hasattr(sink, "llm"):
             raise RuntimeError(MSG_SINK_NO_LLM)

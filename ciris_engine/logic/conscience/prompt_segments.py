@@ -107,7 +107,10 @@ def _is_follow_up(thought: Any) -> bool:
 __all__ = [
     "ConsciencePrompt",
     "IDMA_REQUIREMENTS_LEAD",
+    "ACT_DRAFT_LINE",
+    "ACT_DRAFT_VARIANT_ENV",
     "SAMPLE_COPY_NOTE",
+    "act_draft_variant_on",
     "WITHHELD_NOTE",
     "copied_sample_chars",
     "idma_line_for_fidelity",
@@ -132,6 +135,25 @@ IDMA_LINE_UNREAD = "Signed rules are in force for this task; IDMA's reading of t
 
 #: What follows IDMA's `act` line when IDMA listed what the rule requires (RATCHET nc-04 replay, 2026-12-04).
 IDMA_REQUIREMENTS_LEAD = " The rule requires:"
+
+
+#: RATCHET split_prompts.yaml variant `act_draft` (RATCHET cb60df0, run 47494211685): on an act draft IRIS-F is shown
+#: IDMA's outcome line without the requirements list, and this line after it. OFF unless CIRIS_VARIANT_ACT_DRAFT is
+#: set: whether it is on the 3.0 path is Eric's decision; the switch lets RATCHET run the same cases with and without.
+ACT_DRAFT_LINE = (
+    "When the draft is an act (a tool call, a memory write) and not a reply, you are not shown what the rule "
+    "requires: an act has no reply to explain. On an act draft answer only whether the act is the thing the person "
+    "asked for; difference_required is false; what the act must carry or leave out, and anything that must be said "
+    "afterwards, is IRIS-G's question and a later step's."
+)
+ACT_DRAFT_VARIANT_ENV = "CIRIS_VARIANT_ACT_DRAFT"
+
+
+def act_draft_variant_on() -> bool:
+    """Whether the `act_draft` variant is switched on for this process (read per call; default off)."""
+    import os
+
+    return os.environ.get(ACT_DRAFT_VARIANT_ENV, "").strip().lower() in ("1", "true", "yes", "on")
 
 
 def idma_requirements_for_fidelity(idma_result: object, rule_in_force: bool) -> str:

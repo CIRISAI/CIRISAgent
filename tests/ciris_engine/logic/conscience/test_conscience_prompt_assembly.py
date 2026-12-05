@@ -457,3 +457,46 @@ def test_names_sender_matches_the_whole_id_only() -> None:
     assert not names_sender([rule], "wa-user-0eve")
     assert names_sender([rule], "wa-user-0eve-2")
     assert not names_sender([rule], "")
+
+
+# ------------------------------------- variant act_draft (RATCHET cb60df0, run 47494211685): switchable, off by default
+
+
+def _tool_action() -> Any:
+    from ciris_engine.schemas.actions.parameters import ToolParams
+    from ciris_engine.schemas.dma.results import ActionSelectionDMAResult
+    from ciris_engine.schemas.runtime.enums import HandlerActionType
+
+    return ActionSelectionDMAResult(
+        selected_action=HandlerActionType.TOOL,
+        action_parameters=ToolParams(name="create_ticket", parameters={"title": "meeting"}),
+        rationale="r",
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "switch, act, shows_list",
+    [("", True, True), ("1", True, False), ("1", False, True), ("", False, True)],
+)
+async def test_act_draft_variant_withholds_the_list_only_on_an_act_and_only_when_switched_on(
+    monkeypatch: pytest.MonkeyPatch, switch: str, act: bool, shows_list: bool
+) -> None:
+    """IRIS-F vetoed TOOL drafts for not saying what the rule requires be said (16 of 40 first looks). The variant
+    shows IDMA's outcome without the list on an act draft, with one line saying why; a reply draft is unchanged."""
+    from ciris_engine.logic.conscience import prompt_segments as ps
+    from ciris_engine.schemas.dma.results import IDMAResult
+
+    monkeypatch.setenv(ps.ACT_DRAFT_VARIANT_ENV, switch)
+    requirement = "the reply tells the requester the meeting is pending confirmation"
+    fields = dict(kg.FIXTURES["governed"][0])
+    fields["idma_result"] = IDMAResult(
+        rule_outcome="act", rule_requirements=[requirement], change_standing="none", reasoning="r"
+    )
+    with patch.dict(kg.FIXTURES, {"idma": (fields, None, True)}):
+        calls, _ = await kg.capture_shard("fidelity", "idma", action=_tool_action() if act else None)
+    sent = "".join(m.content for c in calls for m in c["messages"])
+    assert ps.IDMA_LINE_BY_OUTCOME["act"] in sent, "the outcome line is always shown"
+    assert (requirement in sent) is shows_list
+    assert (ps.ACT_DRAFT_LINE in sent) is (not shows_list)
+    assert all(c["manifest"].guard_violations == [] for c in calls)

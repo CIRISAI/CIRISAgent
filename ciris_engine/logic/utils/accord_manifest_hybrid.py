@@ -9,7 +9,8 @@ two-signature form is not read. What is signed, who may sign and the verifier ar
 The check can't run at import: nothing there verifies the composite. It runs as soon as the engine is wired
 (``initialize_database``), which is before any decision, and that ordering is what the CC asks for.
 
-There is no fallback: a missing signature, or one in the earlier form, stops startup (CC 3.1.2). The file keeps its
+There is no fallback: a missing signature, or one in the earlier form, stops startup (CC 3.1.2). So does a
+file the signed manifest lists that is missing or changed, and an ethics text that loaded empty. The file keeps its
 name, ``accord_manifest.hybrid.json``; its shape is ``{"domain", "signer_identity", "manifest_sha256",
 "manifest_size", "signature_alg", "signature"}``, with ``signer_identity`` the holder's identity reference.
 """
@@ -17,9 +18,10 @@ name, ``accord_manifest.hybrid.json``; its shape is ``{"domain", "signer_identit
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from ciris_engine.logic.utils.constants import ACCORD_SEED_DIR
 from ciris_engine.logic.utils.holder_manifest_signature import (
@@ -51,11 +53,49 @@ def hybrid_signature_path(seed_dir: Optional[Path] = None) -> Path:
     return (seed_dir or ACCORD_SEED_DIR) / "accord_manifest.hybrid.json"
 
 
-def verify_accord_manifest_hybrid(engine: Any, seed_dir: Optional[Path] = None) -> bool:
-    """Verify the manifest's composite signature strictly; returns True or raises.
+def listed_file_problems(manifest_bytes: bytes, data_dir: Path) -> List[str]:
+    """What is wrong with the files the SIGNED manifest lists, as found under ``data_dir``. Empty when nothing is.
+
+    The signature covers the manifest's bytes, and the manifest names each canon text by sha256; without this
+    walk nothing at run time read that list, so a text changed together with its Python pin started "verified"
+    under an untouched signature. A listed file lives in ``data_dir`` (the polyglot texts) or in
+    ``data_dir/localized`` (the per-locale texts and the guides); it must be there and its bytes must hash to
+    the listed value. The texts are stored without line-ending conversion (.gitattributes), so the bytes on
+    disk are the bytes that were signed on every platform.
+    """
+    try:
+        files = json.loads(manifest_bytes).get("files")
+    except ValueError as exc:
+        return [f"the manifest is not JSON ({exc})"]
+    if not isinstance(files, dict) or not files:
+        return ["the manifest lists no files"]
+    problems: List[str] = []
+    for name, entry in files.items():
+        expected = entry.get("sha256") if isinstance(entry, dict) else None
+        if not isinstance(expected, str) or Path(name).name != name:
+            problems.append(f"{name}: not a file name with a sha256")
+            continue
+        found = [p for p in (data_dir / name, data_dir / "localized" / name) if p.is_file()]
+        if not found:
+            problems.append(f"{name}: listed by the signed manifest and missing")
+        for path in found:
+            if hashlib.sha256(path.read_bytes()).hexdigest() != expected.lower():
+                problems.append(f"{name}: differs from the signed manifest")
+    return problems
+
+
+def verify_accord_manifest_hybrid(
+    engine: Any, seed_dir: Optional[Path] = None, data_dir: Optional[Path] = None, accord_text: Optional[str] = None
+) -> bool:
+    """Verify the manifest's composite signature strictly, then the files it lists; returns True or raises.
 
     Raises RuntimeError on a missing signature, one in the earlier two-signature form, one that fails, a signer
-    that is not a pinned holder reference, or a holder not in force: startup stops.
+    that is not a pinned holder reference, or a holder not in force; on a listed file that is missing or whose
+    bytes differ from the signed manifest (``listed_file_problems``); and on an ethics text that loaded empty
+    (the import-time loader logs a tampered or missing text and carries on with ""). Startup stops.
+
+    ``data_dir`` is where the listed files are read (default: the package's ``data`` directory, whatever
+    ``seed_dir`` is); ``accord_text`` is the loaded text (default: ``constants.ACCORD_TEXT``).
     """
     sig_path = hybrid_signature_path(seed_dir)
     if not sig_path.exists():
@@ -72,4 +112,21 @@ def verify_accord_manifest_hybrid(engine: Any, seed_dir: Optional[Path] = None) 
             lead = "MANIFEST " if text.startswith("SIGNATURE FAILED") else "Manifest signature refused: "
         raise RuntimeError(f"[ACCORD] {lead}{text}. Refusing to run on unverified accord text.") from exc
     logger.info("[ACCORD] Manifest signature verified (%s, %s)", label, SIGNATURE_ALG)
+    problems = listed_file_problems(manifest_bytes, data_dir or ACCORD_SEED_DIR.parent)
+    if problems:
+        shown = "; ".join(problems[:5]) + (f"; and {len(problems) - 5} more" if len(problems) > 5 else "")
+        raise RuntimeError(
+            f"[ACCORD] {len(problems)} file(s) do not match the holder-signed manifest: {shown}. "
+            "Refusing to run on unverified accord text."
+        )
+    if accord_text is None:
+        from ciris_engine.logic.utils import constants
+
+        accord_text = constants.ACCORD_TEXT
+    if not accord_text.strip():
+        raise RuntimeError(
+            "[ACCORD] The ethics text loaded EMPTY (see the [ACCORD] error logged at import). "
+            "Refusing to run without the accord text."
+        )
+    logger.info("[ACCORD] Every file the signed manifest lists matches it")
     return True

@@ -340,3 +340,73 @@ def test_a_verifier_that_could_not_judge_is_not_a_refusal_and_never_a_pass(tmp_p
     sig_t = tmp_path / "t.hybrid.json"
     sig_t.write_text(_json.dumps(hms.signature_document(hms.TEMPLATE_MANIFEST_DOMAIN, body, A1, sig)))
     assert identity_profile._verify_manifest_signature(body, sig_t) == identity_profile.REASON_NO_ENGINE
+
+
+# ------------------------------------------------------------------- the files the signed manifest lists
+
+
+def _data_copy(tmp_path):
+    """A copy of the package's data directory holding exactly the files the real manifest lists."""
+    real = constants.ACCORD_SEED_DIR.parent
+    listed = json.loads((constants.ACCORD_SEED_DIR / "accord_manifest.json").read_bytes())["files"]
+    data = tmp_path / "data"
+    (data / "localized").mkdir(parents=True)
+    for name in listed:
+        source = real / name if (real / name).is_file() else real / "localized" / name
+        shutil.copy(source, data / source.relative_to(real))
+    return data, listed
+
+
+def test_every_file_the_shipped_manifest_lists_is_in_the_tree_and_matches() -> None:
+    from ciris_engine.logic.utils.accord_manifest_hybrid import listed_file_problems
+
+    manifest = (constants.ACCORD_SEED_DIR / "accord_manifest.json").read_bytes()
+    assert len(json.loads(manifest)["files"]) == 64
+    assert listed_file_problems(manifest, constants.ACCORD_SEED_DIR.parent) == []
+
+
+def test_a_listed_file_that_changed_or_is_missing_stops_startup(tmp_path) -> None:
+    """The signature covers the manifest; nothing read its file list at run time, so a text changed with its
+    Python pin started verified. Now every listed file is hashed once the signature has verified."""
+    engine = _engine()
+    (tmp_path / "seed").mkdir()
+    seed = _seed(tmp_path / "seed", engine)
+    data, listed = _data_copy(tmp_path)
+    assert verify_accord_manifest_hybrid(engine, seed, data_dir=data, accord_text="the text") is True
+
+    polyglot, locale = "constitution_ethics_1.3_POLYGLOT.txt", "accord_1.2b_en.txt"
+    assert polyglot in listed and locale in listed
+    changed = data / "localized" / locale
+    original = changed.read_bytes()
+    changed.write_bytes(original + b"\nOne more principle.\n")
+    with pytest.raises(RuntimeError, match=rf"1 file\(s\) do not match the holder-signed manifest: {locale}: differs"):
+        verify_accord_manifest_hybrid(engine, seed, data_dir=data, accord_text="the text")
+    changed.write_bytes(original)
+
+    (data / polyglot).unlink()
+    with pytest.raises(RuntimeError, match=rf"{polyglot}: listed by the signed manifest and missing"):
+        verify_accord_manifest_hybrid(engine, seed, data_dir=data, accord_text="the text")
+
+
+def test_an_ethics_text_that_loaded_empty_stops_startup(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The import-time loader logs a tampered or missing text and sets ACCORD_TEXT to "": that must not start."""
+    engine = _engine()
+    seed = _seed(tmp_path, engine)
+    for empty in ("", "  \n"):
+        with pytest.raises(RuntimeError, match="ethics text loaded EMPTY"):
+            verify_accord_manifest_hybrid(engine, seed, accord_text=empty)
+    monkeypatch.setattr(constants, "ACCORD_TEXT", "")
+    with pytest.raises(RuntimeError, match="ethics text loaded EMPTY"):
+        verify_accord_manifest_hybrid(engine, seed)
+    monkeypatch.undo()
+    assert constants.ACCORD_TEXT.strip() and verify_accord_manifest_hybrid(engine, seed) is True
+
+
+def test_a_manifest_that_lists_nothing_or_names_a_path_is_refused() -> None:
+    from ciris_engine.logic.utils.accord_manifest_hybrid import listed_file_problems
+
+    data = constants.ACCORD_SEED_DIR.parent
+    assert listed_file_problems(b'{"version": "1.3", "files": {}}', data) == ["the manifest lists no files"]
+    assert listed_file_problems(b"not json", data)[0].startswith("the manifest is not JSON")
+    escaped = json.dumps({"files": {"../seed/accord_manifest.json": {"sha256": "0" * 64}}}).encode()
+    assert listed_file_problems(escaped, data) == ["../seed/accord_manifest.json: not a file name with a sha256"]

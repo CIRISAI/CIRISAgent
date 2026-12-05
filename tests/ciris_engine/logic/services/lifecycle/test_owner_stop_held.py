@@ -299,6 +299,7 @@ def _api() -> Any:
         "/v1/emergency/resume",
         "/emergency/shutdown",
         "/v1/system/runtime/resume",
+        "/v1/setup/status",
     ):
         app.add_api_route(path, lambda: {"served": True}, methods=["GET", "POST"])
     return app
@@ -331,6 +332,7 @@ async def test_the_held_api_serves_only_the_allowlist_and_refuses_the_rest_with_
         ("GET", "/v1/agent/conditions"),
         ("GET", "/v1/system/health"),
         ("POST", "/v1/auth/login"),
+        ("GET", "/v1/setup/status"),  # the client's first read, before any session
         ("POST", "/v1/emergency/resume"),
         ("POST", "/emergency/shutdown"),
     ):
@@ -339,7 +341,6 @@ async def test_the_held_api_serves_only_the_allowlist_and_refuses_the_rest_with_
         ("POST", "/v1/agent/interact"),
         ("POST", "/v1/memory/store"),
         ("POST", "/v1/system/runtime/resume"),
-        ("GET", "/v1/anything/not/named"),
     ):
         refused = await _status(app, method, path)
         assert refused.status_code == 423, path
@@ -359,11 +360,72 @@ async def test_a_caller_without_a_session_is_not_told_the_agent_is_stopped(isola
     app = _api()
     app.state.auth_service = APIAuthService()  # a real auth layer, and a caller who sends no token
     await _stop(isolated)
-    for path in ("/v1/agent/interact", "/v1/memory/store", "/v1/anything/not/named"):
+    for path in ("/v1/agent/interact", "/v1/memory/store"):
         refused = await _status(app, "POST", path)
         assert refused.status_code == 401, path
         assert "stopped" not in refused.text and "since" not in refused.text
     emergency_stop.clear_emergency_stop()
+
+
+@pytest.mark.asyncio
+async def test_a_stop_cannot_be_detected_from_paths_that_answer_without_a_session(
+    isolated: List[ShutdownService],
+) -> None:
+    """A path that is no route, a wrong method, and the sessionless setup read answer exactly as when not stopped."""
+    from ciris_engine.logic.adapters.api.services.auth_service import APIAuthService
+
+    app = _api()
+    app.state.auth_service = APIAuthService()
+    probes = (("GET", "/v1/anything/not/named"), ("DELETE", "/v1/agent/interact"), ("GET", "/v1/setup/status"))
+    before = [(await _status(app, method, path)).status_code for method, path in probes]
+    assert before == [404, 405, 200]
+    await _stop(isolated)
+    after = [(await _status(app, method, path)).status_code for method, path in probes]
+    emergency_stop.clear_emergency_stop()
+    assert after == before
+
+
+@pytest.mark.asyncio
+async def test_no_new_stream_connection_while_stopped(isolated: List[ShutdownService], monkeypatch: pytest.MonkeyPatch) -> None:
+    """The HTTP allowlist does not see a WebSocket: the stream route refuses by itself, after authentication."""
+    from ciris_engine.logic.adapters.api.routes import agent as agent_routes
+    from ciris_engine.schemas.api.auth import UserRole
+
+    class Socket:
+        def __init__(self) -> None:
+            self.closed: List[Any] = []
+            self.accepted = False
+
+        async def close(self, code: int = 1000, reason: str = "") -> None:
+            self.closed.append((code, reason))
+
+        async def accept(self) -> None:
+            self.accepted = True
+            raise RuntimeError("accepted")  # nothing after the accept is under test
+
+    async def signed_in(websocket: Any, api_key: str) -> Any:
+        return SimpleNamespace(role=UserRole.OBSERVER)
+
+    monkeypatch.setattr(agent_routes, "_validate_websocket_authorization", lambda websocket: "key")
+    monkeypatch.setattr(agent_routes, "_authenticate_websocket_user", signed_in)
+
+    open_socket = Socket()
+    with pytest.raises(RuntimeError, match="accepted"):
+        await agent_routes.websocket_stream(open_socket)  # type: ignore[arg-type]  # not stopped: it is accepted
+
+    await _stop(isolated)
+    held_socket = Socket()
+    await agent_routes.websocket_stream(held_socket)  # type: ignore[arg-type]
+    emergency_stop.clear_emergency_stop()
+    assert held_socket.accepted is False and held_socket.closed == [(1008, "stopped_by_owner")]
+
+    # A caller who does not authenticate is closed as on any day and is told nothing of the stop.
+    monkeypatch.setattr(agent_routes, "_validate_websocket_authorization", lambda websocket: None)
+    await _stop(isolated)
+    anonymous = Socket()
+    await agent_routes.websocket_stream(anonymous)  # type: ignore[arg-type]
+    emergency_stop.clear_emergency_stop()
+    assert anonymous.closed == [(1008, "Missing or invalid authorization header")]
 
 
 def test_the_help_channel_slot_is_named_and_empty() -> None:

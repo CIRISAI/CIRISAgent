@@ -27,7 +27,8 @@ from ciris_engine.schemas.runtime.agent_conditions import AgentConditionKind, Ag
 #: Sign-in and session checks: the owner must be able to reach the agent.
 AUTH_PREFIXES: Tuple[str, ...] = ("/v1/auth",)
 #: Why it is not answering, and that it is alive.
-STATUS_PATHS: Tuple[str, ...] = ("/v1/system/health", "/v1/agent/conditions")
+#: `/v1/setup/status` is the client's first, sessionless read (is this agent set up?): it reads and changes nothing.
+STATUS_PATHS: Tuple[str, ...] = ("/v1/system/health", "/v1/agent/conditions", "/v1/setup/status")
 #: The stop and the resume themselves (the signature is the authentication), at the root and under /v1.
 EMERGENCY_PREFIXES: Tuple[str, ...] = ("/emergency", "/v1/emergency")
 #: A host replacing its own runtime: the next start reads the record and comes back held.
@@ -58,6 +59,10 @@ async def held_allowlist(request: Request, call_next: Callable[[Request], Awaita
     condition = stopped_condition()
     if condition is None:  # resumed between the two reads
         return await call_next(request)
+    # A path that is no route of this agent is answered as on any day (404, or 405 for a wrong method): no
+    # handler runs for it, and a 401 or 423 there would tell a caller without a session that a stop stands.
+    if not _is_a_route(request):
+        return await call_next(request)
     # Only a signed-in party is told why (CC 7.5.5, CC's ruling 2026-12-04: "No route answers the question
     # without a session"). A caller with no valid session gets the refusal it would get on any day.
     unauthenticated = await _refusal_without_session(request)
@@ -84,3 +89,16 @@ async def _refusal_without_session(request: Request) -> "Response | None":
     except Exception:  # noqa: BLE001 - an auth layer that cannot answer tells the caller nothing about the stop
         return JSONResponse(status_code=401, content={"detail": "Not authenticated"})
     return None
+
+
+def _is_a_route(request: Request) -> bool:
+    """True when the app has a route for this path AND method. Mounts (static files) are not agent routes."""
+    from starlette.routing import Match, Mount
+
+    for route in request.app.router.routes:
+        if isinstance(route, Mount):
+            continue
+        match, _ = route.matches(request.scope)
+        if match == Match.FULL:
+            return True
+    return False

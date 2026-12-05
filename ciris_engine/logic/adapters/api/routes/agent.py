@@ -2414,6 +2414,14 @@ async def websocket_stream(
         await websocket.close(code=1008, reason="Insufficient permissions")
         return
 
+    # An owner's stop holds the stream too: no new connection while it stands. The HTTP allowlist does not see
+    # a WebSocket. Said only here, after authentication: a caller without a session got the closes above.
+    from ciris_engine.logic.utils import emergency_stop
+
+    if emergency_stop.stop_standing():
+        await websocket.close(code=1008, reason="stopped_by_owner")
+        return
+
     await websocket.accept()
     client_id = f"ws_{id(websocket)}"
 

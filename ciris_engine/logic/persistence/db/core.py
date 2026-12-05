@@ -105,19 +105,13 @@ def _register_agent_key(engine: Any) -> None:
 
     Nothing else writes it: the server registers only ``node`` keys. Until the record stands, the agent's own
     signatures read ``verify_unknown_key`` and the trace seal refuses every trace (``trace_signer_not_agent``).
-    Self-signed and idempotent; the call returns the key's identity reference. An older engine has no
-    one-argument form and is left as it was.
+    Self-signed and idempotent; the call returns the key's identity reference. There is no older engine to
+    allow for (agent 3.0 runs on server 0.6 only): ANY failure, a missing call included, is logged as an error.
     """
-    register = getattr(engine, "register_self_federation_key", None)
-    if register is None:
-        return
     try:
-        identity_ref = register("agent")
-    except TypeError:
-        logger.debug("agent key record: this engine predates the one-argument registration; skipped")
-        return
+        identity_ref = engine.register_self_federation_key("agent")
     except Exception as exc:  # noqa: BLE001 - a start must not fail on it; the refusals above name the cause later
-        logger.error("[AGENT-KEY] the agent's key record was NOT written: %s", exc)
+        logger.error("[AGENT-KEY] the agent's key record was NOT written: %s: %s", type(exc).__name__, exc)
         return
     logger.info("[AGENT-KEY] agent key record in place: %s", identity_ref)
 

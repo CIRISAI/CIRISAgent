@@ -945,6 +945,12 @@ class AgentProcessor:
         if not self._is_paused:
             raise RuntimeError("Cannot single-step unless processor is paused")
 
+        # An owner's stop holds every round, a stepped one included (CC 7.5.5): no model call while it stands.
+        from ciris_engine.logic.utils import emergency_stop
+
+        if emergency_stop.stop_standing():
+            raise RuntimeError("Cannot single-step while the agent is stopped by its owner")
+
         # Single-step would advance a thought past the round hold (CC 4.2.1.1).
         halt = await read_halt_latch()
         if halt.halted:

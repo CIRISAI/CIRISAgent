@@ -68,7 +68,7 @@ VALID: Dict[TraceLevel, Dict[str, Dict[str, Any]]] = {
             "action_executed": "speak",
             # RATCHET crc-v1e section 8.2: the manifest digests, the task's on its ending thought.
             "manifest_digest_alg": "sha-256",
-            "call_manifest_digests": ["a" * 64, None, "b" * 64],
+            "call_manifest_digests": ["a" * 64, "none", "b" * 64],
             "thought_manifests_digest": "c" * 64,
             "task_thought_ids": ["th_seed_1", "th_followup_2"],
             "task_thought_manifests": ["d" * 64, "c" * 64],

@@ -13,11 +13,13 @@ from ciris_engine.logic.config import ConfigAccessor
 from ciris_engine.logic.config.llm_budget import Deadline, active_budget, attempt_timeout, llm_call_deadline
 from ciris_engine.logic.conscience.veto_contract import (
     VETO_CALLS_FEEDBACK_KEY,
+    VETO_CURRENT_FEEDBACK_KEY,
     VETO_RECORD_FEEDBACK_KEY,
     format_prior_vetoes_block,
     veto_entries_of_task,
 )
 from ciris_engine.logic.dma.conscience_feedback import ConscienceFeedback
+from ciris_engine.schemas.context.prompt_provenance import OUTPUT_OF_ENGINE
 from ciris_engine.logic.dma.exceptions import DMAFailure
 from ciris_engine.logic.handlers.control.ponder_handler import PonderHandler
 from ciris_engine.logic.infrastructure.authorization.envelope_reader import resolve_envelope_for_task_id
@@ -2138,9 +2140,15 @@ class ThoughtProcessor(
             conscience_feedback[TOOL_RETRY_LINE_KEY] = TOOL_RETRY_LINE.format(
                 shard=shard_label(first.conscience), reason=first.reason or "-"
             )
-        if conscience_result.vetoes and conscience_result.vetoes[0].call_ids:
-            # The judging calls whose objection the block quotes (crc-v1e 8.1: the segment's output_of).
-            conscience_feedback[VETO_CALLS_FEEDBACK_KEY] = list(conscience_result.vetoes[0].call_ids)
+        # Whose words the block's first line holds (crc-v1e 8.1: the segment's output_of). A typed veto names its
+        # judging calls, or says the engine raised it; with no typed veto the line is the engine's own (a guardrail
+        # redirect, a forced retry). A typed veto that names nothing is left to its recorded copy.
+        if conscience_result.vetoes:
+            conscience_feedback[VETO_CURRENT_FEEDBACK_KEY] = conscience_result.vetoes[0].veto_id
+            if conscience_result.vetoes[0].call_ids:
+                conscience_feedback[VETO_CALLS_FEEDBACK_KEY] = list(conscience_result.vetoes[0].call_ids)
+        else:
+            conscience_feedback[VETO_CALLS_FEEDBACK_KEY] = [OUTPUT_OF_ENGINE]
         if conscience_result.veto_record:
             # The task's veto record rides with the retry (#1366 item 8): the
             # retry's conscience fold re-vetoes a banned draft from it even if

@@ -40,10 +40,16 @@ def test_the_vectors_manifest_digest_is_the_same_from_either_level() -> None:
     assert VECTOR["manifest_detailed"] != VECTOR["manifest_full_traces"], "the two removed members do differ"
 
 
-def test_the_vectors_list_digest_keeps_the_null_entry() -> None:
+def test_the_vectors_list_digest_has_the_word_none_for_a_call_with_no_manifest() -> None:
     example = VECTOR["list_example"]
-    assert None in example["call_manifest_digests"]
+    assert example["call_manifest_digests"] == [VECTOR["manifest_digest"], "none", VECTOR["manifest_digest"]]
     assert digest_of(example["call_manifest_digests"]) == example["thought_manifests_digest"]
+    assert example["thought_manifests_digest"] == "2eb7d068fa2c835b456b25f89b63c5a364cd89c57873edc423007ead4b7df8b2"
+    assert digest_of([]) == VECTOR["empty_list_digest"] == "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    assert VECTOR["manifest_digest"] == "76d96e116bbf4508d1d6a88d959f56963fe321b47190bb4c6678264504374226"
+    assert VECTOR["task_example"]["task_manifests_digest"] == (
+        "ba745ae0a0e074235fdfb355b0707a68512494c570d8edbcd8f4189b80d07344"
+    )
 
 
 def test_the_vectors_task_digest() -> None:
@@ -58,7 +64,8 @@ def test_the_state_reproduces_the_vector_end_to_end() -> None:
     state = ManifestDigestState()
     thought = task["thought_ids"][0]
     for digest in example["call_manifest_digests"]:
-        state.fold_call(thought, digest, task["policy_sha256"][0] if digest else None)
+        no_manifest = digest == "none"
+        state.fold_call(thought, None if no_manifest else digest, None if no_manifest else task["policy_sha256"][0])
     members = state.seal_thought(thought, task["task_id"], "completed", [thought])
     assert members["manifest_digest_alg"] == "sha-256"
     assert members["call_manifest_digests"] == example["call_manifest_digests"]
@@ -85,17 +92,30 @@ def test_the_digest_is_taken_over_the_manifest_as_the_seal_leaves_it() -> None:
     assert manifest_digest(padded) == manifest_digest(sealed) == VECTOR["manifest_digest"]
 
 
+def test_a_guard_violations_detail_is_removed_so_every_level_digests_alike() -> None:
+    """``detail`` is carried at full_traces only; the rest of a violation is at both levels and is hashed."""
+    violation = {"kind": "policy", "stage": "voice", "segment_id": "request", "action": "stripped"}
+    detailed = copy.deepcopy(VECTOR["manifest_detailed"])
+    detailed["guard_violations"] = [dict(violation)]
+    full = copy.deepcopy(VECTOR["manifest_full_traces"])
+    full["guard_violations"] = [dict(violation, detail="the request segment is not admitted at voice")]
+    assert manifest_digest(detailed) == manifest_digest(full) != VECTOR["manifest_digest"]
+    other = copy.deepcopy(detailed)
+    other["guard_violations"][0]["segment_id"] = "history"
+    assert manifest_digest(other) != manifest_digest(detailed)
+
+
 # ---------------------------------------------------------------------------------------------- per thought
 
 
-def test_a_thought_lists_one_digest_per_call_in_the_order_sent_null_where_a_call_has_no_manifest() -> None:
+def test_a_thought_lists_one_digest_per_call_in_order_and_the_word_none_where_a_call_has_no_manifest() -> None:
     state = ManifestDigestState()
     for digest in (D1, None, D2, D1):
         state.fold_call("th", digest, P1 if digest else None)
     state.fold_call("other", D2, P1)
     members = state.seal_thought("th", None, None, None)
-    assert members["call_manifest_digests"] == [D1, None, D2, D1], "retries included, a repeated digest kept"
-    assert members["thought_manifests_digest"] == digest_of([D1, None, D2, D1])
+    assert members["call_manifest_digests"] == [D1, "none", D2, D1], "retries included, a repeated digest kept"
+    assert members["thought_manifests_digest"] == digest_of([D1, "none", D2, D1])
     assert not any(name.startswith("task_") for name in members)
 
 
@@ -231,8 +251,8 @@ def test_every_level_carries_the_same_digests_and_they_recompute_from_what_it_se
     # The digest does not depend on the level, nor on the per-agent pseudonym (it is removed before hashing).
     expected = manifest_digest(copy.deepcopy(VECTOR["manifest_detailed"]))
     assert action["manifest_digest_alg"] == "sha-256"
-    assert action["call_manifest_digests"] == [expected, None], "the null entry survives the egress filter"
-    assert action["thought_manifests_digest"] == digest_of([expected, None])
+    assert action["call_manifest_digests"] == [expected, "none"], "a word, which the seal keeps where it drops a null"
+    assert action["thought_manifests_digest"] == digest_of([expected, "none"])
     assert action["task_thought_ids"] == ["th-1"]
     assert action["task_policy_digests"] == [VECTOR["manifest_detailed"]["policy_sha256"]]
     assert action["task_manifests_digest"] == task_digest(
@@ -298,7 +318,10 @@ def test_the_members_are_in_the_published_schema_at_their_levels() -> None:
     definitions = json.loads(SCHEMA_FILE.read_text())["definitions"]
     props = definitions["ActionResultData"]["properties"]
     assert props["manifest_digest_alg"]["enum"] == ["sha-256"]
-    assert props["call_manifest_digests"]["items"]["type"] == ["string", "null"]
+    assert props["call_manifest_digests"]["items"]["type"] == "string"
+    assert props["call_manifest_digests"]["items"]["pattern"] == "^(?:[0-9a-f]{64}|none)$"
+    output_of = definitions["ContextManifest"]["properties"]["segments"]["items"]["properties"]["output_of"]
+    assert output_of["items"]["pattern"] == "^(?:[0-9a-f]{32}|engine|unknown)$"
     assert props["task_thought_manifests"]["items"]["type"] == "string"
     assert definitions["ConscienceResultData"]["properties"]["verdict_read_stages"]["items"]["enum"] == [
         "voice",
@@ -312,8 +335,8 @@ def test_the_members_are_in_the_published_schema_at_their_levels() -> None:
 def test_output_of_passes_the_egress_filter_and_a_malformed_entry_does_not() -> None:
     manifest = copy.deepcopy(VECTOR["manifest_detailed"])
     carrier = next(s for s in manifest["segments"] if s["kind"] in {"dma_output", "draft", "conscience_feedback"})
-    carrier["output_of"] = ["c" * 32, "not a call id"]
+    carrier["output_of"] = ["c" * 32, "engine", "unknown", "not a call id", "enginex", "c" * 31]
     result = enforce_egress_schema("LLM_CALL", TraceLevel.DETAILED, {"context_manifest": manifest})
     kept = next(s for s in result.data["context_manifest"]["segments"] if s["segment_id"] == carrier["segment_id"])
-    assert kept["output_of"] == ["c" * 32]
+    assert kept["output_of"] == ["c" * 32, "engine", "unknown"]
     assert any("output_of" in v.path for v in result.violations)

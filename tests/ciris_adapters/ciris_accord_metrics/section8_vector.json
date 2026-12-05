@@ -562,16 +562,18 @@
  },
  "removed_before_hashing": [
   "subject_id_form",
-  "segments[].authn.subject_id"
+  "segments[].authn.subject_id",
+  "guard_violations[].detail"
  ],
  "manifest_digest": "76d96e116bbf4508d1d6a88d959f56963fe321b47190bb4c6678264504374226",
  "list_example": {
   "call_manifest_digests": [
    "76d96e116bbf4508d1d6a88d959f56963fe321b47190bb4c6678264504374226",
-   null,
+   "none",
    "76d96e116bbf4508d1d6a88d959f56963fe321b47190bb4c6678264504374226"
   ],
-  "thought_manifests_digest": "a31ac74fabbff31131f198aa72c574a103e71cadde008456297d26c05ecc6ff0"
+  "thought_manifests_digest": "2eb7d068fa2c835b456b25f89b63c5a364cd89c57873edc423007ead4b7df8b2",
+  "note": "the word none stands for a call with no manifest; the seal removes a null"
  },
  "task_example": {
   "object": {
@@ -584,9 +586,10 @@
     "th_followup_12d98943_87bed3d4-012"
    ],
    "thought_manifests": [
-    "a31ac74fabbff31131f198aa72c574a103e71cadde008456297d26c05ecc6ff0"
+    "2eb7d068fa2c835b456b25f89b63c5a364cd89c57873edc423007ead4b7df8b2"
    ]
   },
-  "task_manifests_digest": "05a1a3f3308cfbc7a5742b9ca9e14de3648ce8a95bc454841ac05e8f5f514774"
- }
+  "task_manifests_digest": "ba745ae0a0e074235fdfb355b0707a68512494c570d8edbcd8f4189b80d07344"
+ },
+ "empty_list_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
 }

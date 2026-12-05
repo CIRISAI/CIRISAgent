@@ -34,8 +34,8 @@ the rest correct the text.
 | `base_url`, `dsdma_domain` | `detailed`, not `generic`. | `egress_schema.py` |
 | LLM_CALL members | Also `sent_temperature`, `sent_seed`, `sent_max_tokens`, `served_by`, `served_model` (generic), and `context_manifest` (detailed+, §5.10.1). | `services.py` LLM_CALL builder |
 | `call_id` (RATCHET crc-v1e 8.0) | One id per sent call: the hash of stage, task, thought, `retry_index`, the digest of the messages and the ordinal of the call among the calls its thought has sent (from 0; every LLM_CALL takes one, a failed attempt included). A stage asked again with the same messages has its own id. A provider-level resend inside one call is not a new call. | `prompt_assembly/call_ledger.py`, `llm_bus._context_manifest_for` |
-| Segment `output_of` (crc-v1e 8.1) | On a `context_manifest` segment of kind `dma_output`, `draft` or `conscience_feedback`: the `call_id`s of the earlier calls of the task whose model output the segment holds, in the order their outputs appear. Absent on every other kind. `derived_from` is unchanged. When the engine cannot name the call (a restart, another occurrence, a veto no call raised, ponder notes carried on a thought) the segment ships without it and the miss is logged. | `prompt_assembly/output_of.py`; §5.10.1 |
-| Manifest digests (crc-v1e 8.2) | ACTION_RESULT, every level: `manifest_digest_alg` (`sha-256`), `call_manifest_digests` (one per LLM_CALL of the thought in the order sent, `null` for a call with no manifest), `thought_manifests_digest`. On a thought whose handler left the task COMPLETED, REJECTED or DEFERRED, and only when the emitter holds every thought of the task: `task_thought_ids`, `task_thought_manifests`, `task_policy_digests`, `task_manifests_digest`. | `manifest_digests.py`; §5.9 |
+| Segment `output_of` (crc-v1e 8.1) | On a `context_manifest` segment of kind `dma_output`, `draft` or `conscience_feedback`: the `call_id`s of the earlier calls of the task whose model output the segment holds, in the order their outputs appear. Absent on every other kind. `derived_from` is unchanged. Never empty on a carrier: where there is no call to name the entry is the word `engine` (the text is the engine's own: a stage's fallback text, a veto the engine raised itself, a retry no typed veto caused) or `unknown` (a call wrote it and the engine does not hold which: a restart, ponder notes carried on a thought, legacy faculty insights, a veto recorded before calls were named). | `prompt_assembly/output_of.py`; §5.10.1 |
+| Manifest digests (crc-v1e 8.2) | ACTION_RESULT, every level: `manifest_digest_alg` (`sha-256`), `call_manifest_digests` (one per LLM_CALL of the thought in the order the trace carries them, the word `none` for a call with no manifest; absent means the empty list), `thought_manifests_digest`. On a thought whose handler left the task COMPLETED, REJECTED or DEFERRED, and only when the emitter holds every thought of the task: `task_thought_ids`, `task_thought_manifests`, `task_policy_digests`, `task_manifests_digest`. | `manifest_digests.py`; §5.9 |
 | Read of the verdicts (crc-v1e 8.3) | CONSCIENCE_RESULT, every level: `verdict_read_stages` and `verdict_read_calls`, one stage per judging call in the order the decision read them. Absent when no judging call was sent. | `shard_trace.verdict_read`; §5.8 |
 | Parent link | `parent_event_type` is omitted when the issuing step is unknown (the `UNKNOWN_PARENT` sentinel never reaches the wire; persist's column is an optional enum). | `services.py` LLM_CALL builder |
 | `selected_action`, `final_action` | The action's value, e.g. `speak`. **changed:** these carried `HandlerActionType.SPEAK` (`str(enum)`) before #1370. | `step_decorators._action_name` |
@@ -1026,28 +1026,27 @@ kinds carries `output_of`: the `call_id`s of the earlier calls of the same task 
 | `draft` and `dma_output` at a second pass | the drafter's latest call |
 | the drafter's `slot:ethical_summary`, `slot:idma_summary_str` | PDMA's, IDMA's latest call |
 | IRIS-F's `idma_line`, `idma_requirements` | IDMA's latest call |
-| `conscience_feedback` on a retry | the judging calls whose slots failed in the veto the block quotes, then those of the task's recorded vetoes it lists |
+| `conscience_feedback` on a retry | the judging calls whose slots failed in the veto the block quotes, then those of the task's recorded vetoes it lists; `engine` for a veto the engine raised itself |
 | `second_look` | the shard's earlier objecting call(s), then the drafter's latest call (its answer) |
 
 "Latest" is the latest call of that stage in the thought that returned. The engine reads these from an in-memory
 ledger of sent calls (4096 thoughts); a judge's objection is carried with the veto (`VetoObjection.call_ids`,
 kept on the task's veto record), because the rule checks run at once. Nothing is guessed: with no call to name,
-the segment ships without the member. The drafter's ponder slot is a carrier only when the thought holds ponder
+the entry is `engine` or `unknown` (see §0). The drafter's ponder slot is a carrier only when the thought holds ponder
 notes; otherwise it is the engine's own line and ships as `stage_instruction`.
 
 **Manifest digests (crc-v1e 8.2).** The digest of one call's manifest is the SHA-256 of the RFC 8785 bytes of the
-`context_manifest` object *as sealed*, with its top-level `subject_id_form` and every segment's `authn.subject_id`
-removed. As sealed: the seal drops every null, `""`, `[]` and `{}` member, so the digest is taken over that reduced
+`context_manifest` object *as sealed*, with its top-level `subject_id_form`, every segment's `authn.subject_id`
+and every guard violation's `detail` (carried at `full_traces` only) removed. As sealed: the seal drops every null, `""`, `[]` and `{}` member, so the digest is taken over that reduced
 object and a holder of either level recomputes it from what it holds. The emitter computes it from the `detailed`
 form at every level. ACTION_RESULT lists the digests of the thought's calls and the digest of that list; the
 ACTION_RESULT of a thought that ended its task also carries one digest over every thought of the task
 (`{"alg","task_id","policy_sha256","thought_ids","thought_manifests"}`). The per-task state is in memory in the
 emitter (4096 tasks, 512 thoughts a task; a DEFERRED task is kept so a reactivated one is sealed again from its
 first thought) and the task members are whole or absent: they ship only when the thoughts held are exactly the
-thoughts the store lists for the task. Three limits of this build: the seal also drops a `null` array element, so
-a thought with a manifest-less call seals a list shorter than its calls; it drops an empty list, so a thought
-with no call seals `thought_manifests_digest` and no `call_manifest_digests`; and a guard violation's `detail` is
-`full_traces` only, so a manifest with guard violations digests differently at `full_traces`.
+thoughts the store lists for the task. A call with no manifest is listed as
+the word `none`, because the seal drops a `null` array element; it also drops an empty list, so a thought with no
+call seals `thought_manifests_digest` (the digest of `[]`) and no `call_manifest_digests`.
 
 **Schema version.** The member rides additively under `trace_schema_version "3.0.0"` today: persist keeps
 component `data` verbatim and verifies the signature over it. `"3.1.0"` names the member (v2.23.0); `"3.1.1"` (v2.23.2) adds the manifest's `facts`, the PolicyFacts the guard

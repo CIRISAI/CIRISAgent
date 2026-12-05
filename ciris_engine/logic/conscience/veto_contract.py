@@ -37,6 +37,7 @@ from typing import Any, Iterable, List, Optional
 from pydantic import BaseModel
 
 from ciris_engine.logic.formatters.wa_approval import approved_amendments_of, wa_authorization_of
+from ciris_engine.schemas.context.prompt_provenance import OUTPUT_OF_ENGINE, OUTPUT_OF_UNKNOWN
 from ciris_engine.schemas.runtime.enums import HandlerActionType
 from ciris_engine.schemas.runtime.models import WAAuthorization
 from ciris_engine.schemas.runtime.veto_record import ObjectionType, VetoRecordEntry
@@ -48,6 +49,8 @@ from ciris_engine.schemas.runtime.veto_record import ObjectionType, VetoRecordEn
 VETO_RECORD_FEEDBACK_KEY = "veto_record"
 #: The feedback key holding the call_ids of the judging calls whose objection the retry line quotes (crc-v1e 8.1).
 VETO_CALLS_FEEDBACK_KEY = "veto_call_ids"
+#: The feedback key holding the veto_id of the veto that caused this retry (so its recorded copy is named once).
+VETO_CURRENT_FEEDBACK_KEY = "veto_id_current"
 
 #: How many earlier vetoes the drafters are shown (most recent last).
 MAX_PRIOR_VETOES_SHOWN = 8
@@ -184,15 +187,28 @@ def veto_call_ids_of_feedback(feedback: Any) -> List[str]:
     return _distinct(v for v in (raw if isinstance(raw, list) else []) if isinstance(v, str))
 
 
+def objection_writers(outcomes: Any) -> List[str]:
+    """What a veto's ``call_ids`` hold: the judging calls that objected, or the word ``engine`` when no call did
+    (a veto the engine raised from a check that sent none)."""
+    return objecting_call_ids(outcomes) or [OUTPUT_OF_ENGINE]
+
+
 def feedback_output_of(feedback: Any) -> List[str]:
-    """The calls whose objections a retry's conscience feedback block holds (crc-v1e 8.1 ``output_of``).
+    """The ``output_of`` of a retry's conscience feedback block (crc-v1e 8.1): never empty.
 
     In the order the block holds them: the veto that caused this retry (its line comes first), then the task's
-    recorded vetoes that are shown (:func:`format_prior_vetoes_block`). [] when none of them came from a call (a
-    veto the engine raised itself, a record written before calls were named).
+    recorded vetoes that are shown (:func:`format_prior_vetoes_block`). Each is its judging calls, or a word:
+    ``engine`` for a veto the engine raised itself (the veto says so in its ``call_ids``), ``unknown`` for a
+    recorded veto that names nothing (written before calls were named) and for a block that names no veto at all.
     """
-    shown = veto_entries_of_feedback(feedback)[-MAX_PRIOR_VETOES_SHOWN:]
-    return _distinct(veto_call_ids_of_feedback(feedback) + [c for entry in shown for c in entry.call_ids])
+    current = veto_call_ids_of_feedback(feedback)
+    current_id = feedback.get(VETO_CURRENT_FEEDBACK_KEY) if isinstance(feedback, dict) else None
+    recorded: List[str] = []
+    for entry in veto_entries_of_feedback(feedback)[-MAX_PRIOR_VETOES_SHOWN:]:
+        if current and entry.veto_id == current_id:
+            continue  # this retry's own veto, already named first
+        recorded.extend(entry.call_ids or [OUTPUT_OF_UNKNOWN])
+    return _distinct(current + recorded) or [OUTPUT_OF_UNKNOWN]
 
 
 def veto_entries_of_task(task: Any) -> List[VetoRecordEntry]:
@@ -269,6 +285,8 @@ def format_prior_vetoes_block(entries: List[VetoRecordEntry], language: str) -> 
 __all__ = [
     "MAX_PRIOR_VETOES_SHOWN",
     "VETO_CALLS_FEEDBACK_KEY",
+    "VETO_CURRENT_FEEDBACK_KEY",
+    "objection_writers",
     "VETO_RECORD_FEEDBACK_KEY",
     "objecting_call_ids",
     "veto_call_ids_of_feedback",

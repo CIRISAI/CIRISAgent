@@ -5,7 +5,8 @@ manifest) and the digest of that list. The ACTION_RESULT of a thought that ended
 over every thought of the task.
 
 **The digest of one call's manifest** is the SHA-256 of the RFC 8785 bytes of the ``context_manifest`` object as it
-is sealed at ``detailed``, with its top-level ``subject_id_form`` and every segment's ``authn.subject_id`` removed.
+is sealed, with its top-level ``subject_id_form``, every segment's ``authn.subject_id`` and every guard violation's
+``detail`` removed (the three things that differ between ``detailed`` and ``full_traces``).
 "As it is sealed" matters: the seal drops every null, ``""``, ``[]`` and ``{}`` member (lens-core
 ``capture/seal.rs::strip_empty``), so the digest is taken over the same reduced object, or a holder of the trace
 could not recompute it. ``strip_empty`` here is that rule.
@@ -33,7 +34,7 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ciris_adapters.ciris_accord_metrics.egress_schema import MANIFEST_DIGEST_ALG, TASK_MAX_THOUGHTS
+from ciris_adapters.ciris_accord_metrics.egress_schema import MANIFEST_DIGEST_ALG, NO_MANIFEST, TASK_MAX_THOUGHTS
 
 #: The task statuses a handler leaves behind when its thought ended the task.
 ENDED_STATUSES = frozenset({"completed", "rejected", "deferred"})
@@ -71,13 +72,17 @@ def digest_of(value: Any) -> str:
 
 def manifest_digest(sealed_manifest: Dict[str, Any]) -> str:
     """The digest of one call's context manifest, from the manifest as a level seals it (``detailed`` or
-    ``full_traces``): the two members that differ between the levels are removed first."""
+    ``full_traces``): the three things that differ between the levels are removed first (``subject_id_form``, each
+    segment's ``authn.subject_id``, each guard violation's ``detail``)."""
     reduced = strip_empty(sealed_manifest)
     reduced.pop("subject_id_form", None)
     for segment in reduced.get("segments") or []:
         authn = segment.get("authn") if isinstance(segment, dict) else None
         if isinstance(authn, dict):
             authn.pop("subject_id", None)
+    for violation in reduced.get("guard_violations") or []:
+        if isinstance(violation, dict):
+            violation.pop("detail", None)  # carried at full_traces only
     return digest_of(reduced)
 
 
@@ -95,7 +100,7 @@ def task_digest(task_id: str, policy_digests: Sequence[str], thought_ids: Sequen
 
 
 class _ThoughtCalls(BaseModel):
-    digests: List[Optional[str]] = Field(default_factory=list)
+    digests: List[str] = Field(default_factory=list)
     policies: List[str] = Field(default_factory=list)
 
     model_config = ConfigDict(extra="forbid")
@@ -123,7 +128,8 @@ class ManifestDigestState:
         self._tasks: "OrderedDict[str, _TaskHeld]" = OrderedDict()
 
     def fold_call(self, thought_id: str, digest: Optional[str], policy_sha256: Optional[str]) -> None:
-        """One sent call of a thought: its manifest's digest (None: the call has no manifest) and policy digest."""
+        """One sent call of a thought: its manifest's digest (None: the call has no manifest, listed as the word
+        ``none``, which the seal keeps where it would drop a null) and policy digest."""
         if not thought_id:
             return
         held = self._thoughts.get(thought_id)
@@ -131,7 +137,7 @@ class ManifestDigestState:
             while len(self._thoughts) >= self._max_thoughts:
                 self._thoughts.popitem(last=False)
             held = self._thoughts[thought_id] = _ThoughtCalls()
-        held.digests.append(digest)
+        held.digests.append(digest if digest else NO_MANIFEST)
         if policy_sha256 and policy_sha256 not in held.policies:
             held.policies.append(policy_sha256)
 

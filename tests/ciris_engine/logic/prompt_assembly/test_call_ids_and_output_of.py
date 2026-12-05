@@ -105,26 +105,52 @@ def test_a_judge_is_shown_the_drafter_then_the_second_pass_that_completed_it() -
     # A retry's drafter replaces the draft: the earlier round's second pass did not complete it.
     redraft = _sent(ledger, PromptStage.ASPDMA)
     assert draft_writers("th", ledger) == [redraft]
-    assert output_of_for(PromptStage.FIDELITY, _segment("idma_line", SegmentKind.DMA_OUTPUT), "task", "th", ledger) == []
+    # IDMA sent no call that returned in this thought: IRIS-F's line of its reading is the engine's own text.
+    assert output_of_for(PromptStage.FIDELITY, _segment("idma_line", SegmentKind.DMA_OUTPUT), "task", "th", ledger) == [
+        "engine"
+    ]
     idma = _sent(ledger, PromptStage.IDMA)
     assert output_of_for(PromptStage.FIDELITY, _segment("idma_line", SegmentKind.DMA_OUTPUT), "task", "th", ledger) == [idma]
 
 
-def test_ponder_notes_carried_on_a_thought_name_no_call() -> None:
-    """Their writer is not known to the ledger, and nothing is guessed."""
+def test_ponder_notes_carried_on_a_thought_are_a_call_the_engine_does_not_hold() -> None:
+    """A call wrote them and the ledger cannot say which: the word unknown, never a guess."""
     ledger = CallLedger()
     _sent(ledger, PromptStage.ASPDMA, thought="th-1")
     _sent(ledger, PromptStage.PDMA, thought="th-2")
     notes = _segment("slot:ponder_notes_str", SegmentKind.DMA_OUTPUT)
-    assert output_of_for(PromptStage.ASPDMA, notes, "task", "th-2", ledger) == []
+    assert output_of_for(PromptStage.ASPDMA, notes, "task", "th-2", ledger) == ["unknown"]
+    insights = _segment("faculty_insights", SegmentKind.DMA_OUTPUT)
+    assert output_of_for(PromptStage.ASPDMA, insights, "task", "th-2", ledger) == ["unknown"]
 
 
-def test_a_stated_output_of_wins_and_a_miss_is_empty() -> None:
+def test_a_carrier_always_names_a_call_or_says_why_not() -> None:
+    """crc-v1e 8.1: required and not empty. engine: the stage sent calls here and none returned. unknown: the
+    ledger holds nothing of the thought (a restart, a prompt built outside a run)."""
+    from ciris_engine.logic.prompt_assembly.output_of import second_look_output_of
+
+    ledger = CallLedger()
+    draft = _segment("draft", SegmentKind.DRAFT)
+    summary = _segment("slot:ethical_summary", SegmentKind.DMA_OUTPUT)
+    for stage in (PromptStage.VOICE, PromptStage.TSASPDMA):
+        assert output_of_for(stage, draft, "task", "never-seen", ledger) == ["unknown"]
+    assert output_of_for(PromptStage.ASPDMA, summary, "task", "never-seen", ledger) == ["unknown"]
+    _sent(ledger, PromptStage.PDMA, returned=False)  # PDMA was asked and did not answer
+    assert output_of_for(PromptStage.ASPDMA, summary, "task", "th", ledger) == ["engine"]
+    assert output_of_for(PromptStage.VOICE, draft, "task", "th", ledger) == ["engine"]
+    drafter = _sent(ledger, PromptStage.ASPDMA)
+    # The second look: the shard's earlier objection, then the drafter's answer; a word where either names no call.
+    assert second_look_output_of(["9" * 32], "th", ledger) == ["9" * 32, drafter]
+    assert second_look_output_of([], "th", ledger) == ["unknown", drafter]
+    assert second_look_output_of(["engine"], "never-seen", ledger) == ["engine", "unknown"]
+
+
+def test_a_stated_output_of_wins_and_an_unstated_objection_is_unknown() -> None:
     ledger = CallLedger()
     stated = _segment("conscience_feedback", SegmentKind.CONSCIENCE_FEEDBACK, output_of=["b" * 32])
     assert output_of_for(PromptStage.ASPDMA, stated, "task", "th", ledger) == ["b" * 32]
     unstated = _segment("conscience_feedback", SegmentKind.CONSCIENCE_FEEDBACK)
-    assert output_of_for(PromptStage.ASPDMA, unstated, "task", "th", ledger) == []
+    assert output_of_for(PromptStage.ASPDMA, unstated, "task", "th", ledger) == ["unknown"]
 
 
 def test_the_ledger_is_bounded() -> None:
@@ -133,4 +159,5 @@ def test_the_ledger_is_bounded() -> None:
     _sent(ledger, PromptStage.ASPDMA, thought="b")
     _sent(ledger, PromptStage.ASPDMA, thought="c")
     assert ledger.calls_of("a") == [] and draft_writers("a", ledger) == [] and first
+    assert output_of_for(PromptStage.VOICE, _segment("draft", SegmentKind.DRAFT), "task", "a", ledger) == ["unknown"]
     assert len(ledger.calls_of("c")) == 1

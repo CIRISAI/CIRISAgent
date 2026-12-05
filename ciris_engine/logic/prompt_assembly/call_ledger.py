@@ -16,7 +16,7 @@ the second pass). A judge's objection is not read from here: several rule checks
 passes the ids of the calls that objected along with the veto (``VetoObjection.call_ids``).
 
 The ledger is bounded and is not persisted. After a restart, or when another occurrence ran the earlier thought, a
-lookup finds nothing and the segment is sent without ``output_of``; the assembler logs it. It never guesses.
+lookup finds nothing and the segment's ``output_of`` is the word ``unknown`` (output_of.py). It never guesses.
 """
 
 from __future__ import annotations

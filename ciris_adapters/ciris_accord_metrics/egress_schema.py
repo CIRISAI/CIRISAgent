@@ -139,8 +139,6 @@ class FieldSpec(BaseModel):
     nullable: bool = True
     #: True: the published schema lists the member as required in its component.
     required: bool = False
-    #: True (a list): a null item is kept in its place. Elsewhere a null item is dropped.
-    keep_null_items: bool = False
     #: A number's closed range, when it has one. A value outside it is a wrong type and the member is dropped.
     minimum: Optional[float] = None
     maximum: Optional[float] = None
@@ -197,6 +195,10 @@ def _bool(level: TraceLevel = G) -> FieldSpec:
 
 #: RATCHET crc-v1e section 8: the digest algorithm of every section-8 digest (the RFC 6920 registry name).
 MANIFEST_DIGEST_ALG = "sha-256"
+#: The entry of call_manifest_digests for a call that has no manifest. A word, because the seal drops a null.
+NO_MANIFEST = "none"
+#: The output_of entries that name no call (crc-v1e 8.1; prompt_provenance.OUTPUT_OF_WORDS).
+OUTPUT_OF_WORDS = ("engine", "unknown")
 #: The judging stages a decision reads verdicts from (section 8.3).
 JUDGING_STAGES = ("voice", "fidelity", "govrule", "govrecord")
 #: The most calls of one thought, thoughts of one task and judging calls of one decision a trace lists. Above the
@@ -346,8 +348,14 @@ _CM_SEGMENT: Dict[str, FieldSpec] = {
     "sha256": _tok(D),
     "truncated": _bool(D),
     "derived_from": _list(_ident()),
-    # crc-v1e 8.1: the calls whose model output the segment holds. On dma_output, draft and conscience_feedback only.
-    "output_of": _list(_call_id(D)),
+    # crc-v1e 8.1: the calls whose model output the segment holds, or the word engine or unknown. On dma_output, draft
+    # and conscience_feedback only, and never empty there.
+    "output_of": _list(
+        FieldSpec(
+            kind=FieldKind.TOKEN, min_level=D, max_chars=32, pattern="(?:[0-9a-f]{32}|" + "|".join(OUTPUT_OF_WORDS) + ")",
+            nullable=False,
+        )
+    ),
     "form": _tok(D),
     "stub": _obj(_CM_STUB, D),
     "withheld_sha256": _tok(D),
@@ -635,13 +643,15 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "amendment_in_force": FieldSpec(kind=FieldKind.BOOL, nullable=False, required=True),
         "id_scoped": FieldSpec(kind=FieldKind.BOOL, nullable=False, required=True),
         "advisory_rule": FieldSpec(kind=FieldKind.BOOL, nullable=False, required=True),
-        # crc-v1e 8.2, every level: one digest per call's context manifest in the order sent (null: a call with no
-        # manifest), and the digest of that list. Not required: the seal strips an empty list (a thought with no call).
+        # crc-v1e 8.2, every level: one digest per call's context manifest in the order the trace carries the calls
+        # (the word none: a call with no manifest), and the digest of that list. Not required: the seal strips an empty list (a thought with no call).
         "manifest_digest_alg": FieldSpec(
             kind=FieldKind.TOKEN, allowed=(MANIFEST_DIGEST_ALG,), nullable=False, required=True
         ),
-        "call_manifest_digests": FieldSpec(
-            kind=FieldKind.LIST, max_items=THOUGHT_MAX_CALLS, items=_sha256(G), keep_null_items=True
+        "call_manifest_digests": _list(
+            FieldSpec(kind=FieldKind.TOKEN, max_chars=64, pattern=f"(?:[0-9a-f]{{64}}|{NO_MANIFEST})", nullable=False),
+            G,
+            THOUGHT_MAX_CALLS,
         ),
         "thought_manifests_digest": FieldSpec(
             kind=FieldKind.TOKEN, max_chars=64, pattern="[0-9a-f]{64}", nullable=False, required=True
@@ -864,8 +874,6 @@ class _Enforcer:
         out: List[JSONValue] = []
         for i, item in enumerate(value):
             if item is None:
-                if spec.keep_null_items:
-                    out.append(None)
                 continue
             ok, cleaned = self.value(item_spec, item, f"{path}[{i}]")
             if ok:

@@ -625,11 +625,8 @@
             "null"
           ],
           "items": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "pattern": "^[0-9a-f]{64}$",
+            "type": "string",
+            "pattern": "^(?:[0-9a-f]{64}|none)$",
             "maxLength": 64,
             "x-ciris-min-level": "generic"
           },
@@ -2335,7 +2332,7 @@
                 ],
                 "items": {
                   "type": "string",
-                  "pattern": "^[0-9a-f]{32}$",
+                  "pattern": "^(?:[0-9a-f]{32}|engine|unknown)$",
                   "maxLength": 32,
                   "x-ciris-min-level": "detailed"
                 },

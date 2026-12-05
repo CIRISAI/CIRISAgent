@@ -113,7 +113,7 @@ Execution result and resource consumption.
 | audit_entry_hash | generic | Linked audit entry |
 | action_executed | detailed | Action type |
 | models_used | detailed | LLM models list |
-| manifest_digest_alg, call_manifest_digests, thought_manifests_digest | generic | One SHA-256 per model call's context manifest, in the order sent, and the digest of that list (trace format 4.0.0; FSD/TRACE_WIRE_FORMAT.md §5.10.1) |
+| manifest_digest_alg, call_manifest_digests, thought_manifests_digest | generic | One SHA-256 per model call's context manifest (the word `none` for a call with none), in trace order, and the digest of that list (trace format 4.0.0; FSD/TRACE_WIRE_FORMAT.md §5.10.1) |
 | task_thought_ids, task_thought_manifests, task_policy_digests, task_manifests_digest | generic | Only on the thought that ended its task, and only when every thought of the task is held: one digest for what the task was shown |
 
 ## Trace Detail Levels

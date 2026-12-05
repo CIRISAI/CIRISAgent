@@ -47,6 +47,12 @@ class SegmentKind(str, Enum):
 #: The kinds that carry a stage's model output of this task as such (RATCHET crc-v1e section 8.1): a segment of one
 #: of these names the calls whose output it holds (``output_of``); no other kind does.
 OUTPUT_CARRIER_KINDS = frozenset({SegmentKind.DMA_OUTPUT, SegmentKind.DRAFT, SegmentKind.CONSCIENCE_FEEDBACK})
+#: An ``output_of`` entry that is not a call id (crc-v1e 8.1). ``engine``: the text is the engine's own and no call
+#: wrote it. ``unknown``: a call wrote it and the engine does not hold which. A call id is 32 hex digits, so neither
+#: word can be taken for one.
+OUTPUT_OF_ENGINE = "engine"
+OUTPUT_OF_UNKNOWN = "unknown"
+OUTPUT_OF_WORDS = frozenset({OUTPUT_OF_ENGINE, OUTPUT_OF_UNKNOWN})
 
 
 class RuleProvenance(str, Enum):
@@ -560,7 +566,8 @@ class SegmentRecord(BaseModel):
         default_factory=list,
         description=(
             "call_ids of the earlier calls of the task whose model output the segment holds, in order (crc-v1e "
-            "8.1): not empty on dma_output, draft and conscience_feedback, empty (absent on the wire) on every "
+            "8.1), or the word engine or unknown where there is no call to name: not empty on dma_output, draft and "
+            "conscience_feedback, empty (absent on the wire) on every "
             "other kind. Whose output it is, not what it was derived from: derived_from keeps its taint meaning"
         ),
     )
@@ -652,6 +659,9 @@ __all__ = [
     "Lifecycle",
     "ManifestThoughtKind",
     "OUTPUT_CARRIER_KINDS",
+    "OUTPUT_OF_ENGINE",
+    "OUTPUT_OF_UNKNOWN",
+    "OUTPUT_OF_WORDS",
     "PolicyFacts",
     "PolicyPredicate",
     "PolicyRow",

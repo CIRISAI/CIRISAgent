@@ -8,8 +8,10 @@ from ciris_engine.logic.conscience.shards import _ShardConscience
 from ciris_engine.logic.conscience.veto_contract import (
     VETO_CALLS_FEEDBACK_KEY,
     VETO_RECORD_FEEDBACK_KEY,
+    VETO_CURRENT_FEEDBACK_KEY,
     feedback_output_of,
     objecting_call_ids,
+    objection_writers,
     veto_call_ids_of_feedback,
 )
 from ciris_engine.logic.dma.conscience_feedback import TOOL_RETRY_LINE_KEY, conscience_feedback_segment
@@ -49,29 +51,39 @@ def test_the_objecting_calls_are_the_failed_slots_calls_once_each_in_order() -> 
     outcomes = [_slot("pass", C1), _slot("fail", C2), _slot("fail", C3), _slot("fail", C2), _slot("fail", None)]
     assert objecting_call_ids(outcomes) == [C2, C3]
     assert objecting_call_ids(None) == [] and objecting_call_ids([_slot("pass", C1)]) == []
+    # What the veto carries: its calls, or the word engine when no call objected.
+    assert objection_writers(outcomes) == [C2, C3] and objection_writers(None) == ["engine"]
 
 
 def test_the_retry_block_names_this_retrys_veto_first_then_the_recorded_vetoes_it_lists() -> None:
     feedback = {
         "retry_guidance": "BLOCK",
         VETO_CALLS_FEEDBACK_KEY: [C3],
-        VETO_RECORD_FEEDBACK_KEY: [_entry("v1", [C1, C2]), _entry("v2", [C3]), _entry("v3", [])],
+        VETO_CURRENT_FEEDBACK_KEY: "v2",
+        VETO_RECORD_FEEDBACK_KEY: [_entry("v1", [C1, C2]), _entry("v2", [C3]), _entry("v3", ["engine"])],
     }
     assert veto_call_ids_of_feedback(feedback) == [C3]
-    assert feedback_output_of(feedback) == [C3, C1, C2]
+    assert feedback_output_of(feedback) == [C3, C1, C2, "engine"]
     segment = conscience_feedback_segment(feedback)
-    assert segment is not None and segment.output_of == [C3, C1, C2]
+    assert segment is not None and segment.output_of == [C3, C1, C2, "engine"]
     # The tool second pass's line is prepended to the same segment: the same calls.
     tool = conscience_feedback_segment({**feedback, TOOL_RETRY_LINE_KEY: "An earlier call was stopped."}, tool_pass=True)
-    assert tool is not None and tool.output_of == [C3, C1, C2]
+    assert tool is not None and tool.output_of == [C3, C1, C2, "engine"]
 
 
-def test_a_veto_no_call_raised_names_no_call() -> None:
-    """A banned draft vetoed again without review, a record written before calls were named: nothing is made up."""
-    feedback = {"retry_guidance": "BLOCK", VETO_RECORD_FEEDBACK_KEY: [_entry("v1", [])]}
-    segment = conscience_feedback_segment(feedback)
-    assert segment is not None and segment.output_of == []
-    assert feedback_output_of(None) == [] and feedback_output_of({VETO_CALLS_FEEDBACK_KEY: "not a list"}) == []
+def test_a_block_with_no_call_to_name_says_engine_or_unknown() -> None:
+    """Never empty (crc-v1e 8.1). engine: the engine raised the veto itself, or no typed veto caused the retry.
+    unknown: a recorded veto that names nothing (written before calls were named), or a block that names no veto."""
+    engine_veto = {"retry_guidance": "BLOCK", VETO_CALLS_FEEDBACK_KEY: ["engine"]}
+    assert feedback_output_of(engine_veto) == ["engine"]
+    # The engine's veto, recorded too: named once, not as engine and again as unknown.
+    recorded = {**engine_veto, VETO_CURRENT_FEEDBACK_KEY: "v1", VETO_RECORD_FEEDBACK_KEY: [_entry("v1", ["engine"])]}
+    assert feedback_output_of(recorded) == ["engine"]
+    old_record = {"retry_guidance": "BLOCK", VETO_RECORD_FEEDBACK_KEY: [_entry("v0", []), _entry("v1", [C1])]}
+    segment = conscience_feedback_segment(old_record)
+    assert segment is not None and segment.output_of == ["unknown", C1]
+    assert feedback_output_of({"retry_guidance": "BLOCK"}) == ["unknown"]
+    assert feedback_output_of(None) == ["unknown"] and feedback_output_of({VETO_CALLS_FEEDBACK_KEY: "x"}) == ["unknown"]
 
 
 def test_the_recorded_veto_keeps_its_calls_across_a_dump() -> None:

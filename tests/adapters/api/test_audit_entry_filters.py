@@ -48,3 +48,36 @@ def test_the_other_filters() -> None:
     assert _passes(stop, outcome="success") and not _passes(stop, outcome="failure")
     assert _passes(stop, severity="info") and not _passes(stop, severity="error")
     assert _passes(stop, search="STOPPED_by") and not _passes(stop, search="resumed")  # the signature is not searched
+
+
+def test_a_graph_entry_and_its_chain_twin_are_listed_once() -> None:
+    """0.6 run: every event was listed twice: the chain row (id X, kind "system_event") and the graph node (id
+    "audit_X", the event's own name). The timestamp key could not match them; the id does."""
+    import asyncio
+
+    from ciris_engine.logic.adapters.api.routes.audit import _merge_audit_sources
+    from ciris_engine.schemas.services.nodes import AuditEntry, AuditEntryContext
+
+    ts = datetime(2026, 12, 5, 4, 51, 22, tzinfo=timezone.utc)
+    chain_row = {
+        "event_id": "59f5e8f5-bf95",
+        "event_timestamp": ts.isoformat(),
+        "event_type": "system_event",
+        "originator_id": OWNER,
+        "signature": "z1EW",
+    }
+    from ciris_engine.schemas.services.graph_core import GraphScope
+
+    graph = AuditEntry(
+        id="audit_59f5e8f5-bf95",
+        scope=GraphScope.LOCAL,
+        attributes={},
+        action="agent_resumed_by_owner",
+        actor=OWNER,
+        timestamp=ts,
+        context=AuditEntryContext(service_name="GraphAuditService", additional_data={"event_type": "agent_resumed_by_owner"}),
+    )
+    merged = asyncio.run(_merge_audit_sources([graph], [chain_row], []))
+    assert len(merged) == 1
+    assert merged[0].action == "agent_resumed_by_owner"
+    assert set(merged[0].storage_sources) == {"graph", "sqlite"}

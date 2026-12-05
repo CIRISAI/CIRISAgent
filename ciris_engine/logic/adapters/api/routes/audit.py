@@ -527,6 +527,19 @@ def _process_graph_entries(
         entry_id = getattr(entry, "id", f"audit_{entry.timestamp.isoformat()}_{entry.actor}")
         has_metadata = _entry_has_additional_metadata(entry)
 
+        # The same entry in the chain: the graph node's id is "audit_" + the chain entry's id. Matched by id
+        # first, because the timestamp key cannot match it: the chain stores the kind ("system_event") as its
+        # event type and the graph the event's own name, so every such event was listed twice (0.6 run).
+        chain_id = entry_id[len("audit_") :] if isinstance(entry_id, str) and entry_id.startswith("audit_") else None
+        if chain_id and chain_id in merged:
+            twin = merged[chain_id]
+            if has_metadata:
+                _merge_graph_metadata_into_entry(twin, entry.context)
+            if "graph" not in twin.sources:
+                twin.sources.append("graph")
+            twin.entry.action = entry.action  # the event's own name, not the chain's kind
+            continue
+
         if dedup_key in seen_timestamps:
             _handle_duplicate_graph_entry(merged, entry, dedup_key, has_metadata, logger)
             continue

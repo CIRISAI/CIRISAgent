@@ -12,7 +12,8 @@ an addition cannot silently fall out of coverage.
 
     python3 tools/dev/regen_template_manifest.py                  # rebuild the UNSIGNED manifest, write the preimage
     python3 tools/dev/regen_template_manifest.py --check          # coverage and checksums, write nothing
-    python3 tools/dev/regen_template_manifest.py --prepare [dir]  # write the 86-byte preimage for these bytes
+    python3 tools/dev/regen_template_manifest.py --prepare [dir]  # rebuild the unsigned manifest, write its preimage
+    python3 tools/dev/regen_template_manifest.py --prepare [dir] --as-is  # preimage for the bytes on disk, unchanged
     python3 tools/dev/regen_template_manifest.py --attach <signed.json|-> --preimage <file>
     python3 tools/dev/regen_template_manifest.py --check-signature
     python3 tools/dev/regen_template_manifest.py --sign --server-bin <ciris-server> --mldsa-seed <path> \
@@ -124,8 +125,11 @@ def regen(out_dir: pathlib.Path | None = None, key_label: str = "A1") -> int:
             "then --attach, or --sign with --server-bin and --mldsa-seed."
         )
         return 1
-    rewritten = freeze()
-    print(f"manifest {'rewritten (unsigned)' if rewritten else 'already up to date'}: {MANIFEST}")
+    if "--as-is" in sys.argv:
+        print(f"manifest left as it is on disk: {MANIFEST}")
+    else:
+        rewritten = freeze()
+        print(f"manifest {'rewritten (unsigned)' if rewritten else 'already up to date'}: {MANIFEST}")
     return holder_signing.prepare(DOMAIN, MANIFEST, (out_dir or REPO / "template-ceremony") / PREIMAGE_NAME, key_label)
 
 
@@ -156,6 +160,9 @@ def sign_manifest() -> int:
 
 
 def main() -> int:
+    refused = holder_signing.refuse_unknown_flags(__doc__ or "")
+    if refused is not None:
+        return refused
     key_label = holder_signing.opt("--key-id") or "A1"
     if "--sign" in sys.argv:
         return sign_manifest()

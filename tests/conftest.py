@@ -411,6 +411,29 @@ def pytest_runtest_teardown(item):  # noqa: ARG001
     _release_persist_engine()
 
 
+@pytest.fixture(autouse=True)
+def _fake_engine_owner_is_the_node_owner(monkeypatch):
+    """A test that seats an owner on the fake engine (`CompositeEngine.bind_owner`) reads it back the way the
+    product reads a real node's: `node_ownership.node_owner_identity` (`ciris_server.node_owner()` on 0.6). With no
+    fake owner seated in the test, the real reader is left alone."""
+    try:
+        from ciris_engine.logic.utils import node_ownership
+        from tests.fixtures import composite_engine
+    except Exception:  # an import-protected collection: nothing to point anywhere
+        yield
+        return
+    real = node_ownership.node_owner_identity
+    composite_engine.OWNER_BOUND_ENGINES.clear()
+
+    def reader():
+        bound = composite_engine.OWNER_BOUND_ENGINES
+        return bound[-1].node_owner() if bound else real()
+
+    monkeypatch.setattr(node_ownership, "node_owner_identity", reader)
+    yield
+    composite_engine.OWNER_BOUND_ENGINES.clear()
+
+
 @pytest.fixture(autouse=True, scope="function")
 def cleanup_after_test(request):
     """

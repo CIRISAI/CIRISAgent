@@ -14,6 +14,7 @@ This service provides:
 """
 
 import asyncio
+import base64
 import json
 import logging
 import sys
@@ -101,6 +102,10 @@ def _next_chain_position(engine: Any, tenant_id: str) -> Tuple[int, str]:
     THE ONE PLACE that reads ``engine.audit_next_chain_position(tenant)``: a JSON string
     ``{"next_sequence_number": <int>, "prev_hash": "<64 hex>"}``; a new tenant gets 1 and 64 zeros (Persist,
     2026-12-04). Anything else raises, and the entry is not recorded: a guessed position would fork the chain.
+
+    The hash is RETURNED AS BASE64 of its 32 bytes: that is how an ``AuditEntry`` carries ``prev_hash`` (and
+    ``entry_hash``), and ``audit_seal_entry`` refuses the hex form with ``audit_invalid_argument`` (ciris-server
+    0.6.0 candidate, real engine, 2026-12-04).
     """
     read = getattr(engine, "audit_next_chain_position", None)
     if read is None:
@@ -119,7 +124,16 @@ def _next_chain_position(engine: Any, tenant_id: str) -> Tuple[int, str]:
             f"audit_next_chain_position returned {raw!r}, not next_sequence_number and prev_hash; "
             "the entry was NOT recorded"
         )
-    return sequence, prev_hash
+    try:
+        prev_bytes = bytes.fromhex(prev_hash)
+    except ValueError:
+        prev_bytes = b""
+    if len(prev_bytes) != 32:
+        raise RuntimeError(
+            f"audit_next_chain_position returned prev_hash {prev_hash!r}, not 64 hex characters; "
+            "the entry was NOT recorded"
+        )
+    return sequence, base64.b64encode(prev_bytes).decode("ascii")
 
 
 class GraphAuditService(BaseGraphService, AuditServiceProtocol, RegistryAwareServiceProtocol):
@@ -1327,14 +1341,13 @@ class GraphAuditService(BaseGraphService, AuditServiceProtocol, RegistryAwareSer
             "entry_id": entry.entry_id,
             "sequence_number": sequence_number,
             "tenant_id": tenant_id,
-            "actor_id": signing_key_id,  # persist sets it again when it seals
+            "actor_id": signing_key_id,  # this engine's identity reference; persist sets it again when it seals
             "action_type": _resolve_action_type(entry.event_type),
             "subject_kind": "agent_event",
             "subject_id": entry.entity_id,
             "payload": json.dumps(payload_obj, sort_keys=True, separators=(",", ":")),
             "prev_hash": prev_hash,
             "recorded_at": recorded_at,
-            "signing_key_id": signing_key_id,
             "entry_hash": "",
             "signature": "",
         }
@@ -1357,7 +1370,8 @@ class GraphAuditService(BaseGraphService, AuditServiceProtocol, RegistryAwareSer
             "entry_hash": entry_hash_b64,
             "previous_hash": prev_hash,
             "signature": signature_b64,
-            "signing_key_id": str(sealed.get("signing_key_id") or signing_key_id),
+            # An entry names its signer in actor_id (an identity reference); it has no signing_key_id member.
+            "signing_key_id": str(sealed.get("actor_id") or signing_key_id),
         }
 
     def _cache_entry(self, entry: AuditRequest) -> None:

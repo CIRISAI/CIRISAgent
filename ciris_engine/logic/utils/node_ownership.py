@@ -83,6 +83,20 @@ def _state(reading: NodeOwnershipReading, **fields: Optional[str]) -> NodeOwners
     return NodeOwnership(reading=reading, read_at=_now(), claim_pin_file=claim_pin_file(), **fields)
 
 
+def node_owner_identity() -> Optional[str]:
+    """The owner's identity reference from this node's owner binding, or None on an unclaimed node.
+
+    ``ciris_server.node_owner()`` (0.6: persist's owner reading). ``Engine.owner_of_json`` is not the reader any
+    more: the 0.6.0 engine refuses it with ``federation_ops_proxy_unsupported``, which read as "no owner" and
+    turned every owner-signed emergency command into ``signer_not_owner`` (0.6.0 candidate, real engine,
+    2026-12-04). Raises when the binding cannot be read: a read not made is not "unclaimed".
+    """
+    import ciris_server  # type: ignore[import-untyped,import-not-found,unused-ignore]
+
+    owner = ciris_server.node_owner()
+    return owner if isinstance(owner, str) and owner else None
+
+
 def _read_owner_sync() -> NodeOwnership:
     """One uncached read of the node's owner-binding. Blocking; never call on the event loop."""
     # NOT `ciris_server.node_identity()`: on the embedded fold its `key_id`

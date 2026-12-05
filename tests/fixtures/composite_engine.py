@@ -53,6 +53,10 @@ def _composite(secret: bytes, domain: str, message: bytes) -> bytes:
     return _raw(secret, domain_preimage(domain, message))
 
 
+#: Fakes on which a test seated an owner, newest last. tests/conftest.py clears it around every test.
+OWNER_BOUND_ENGINES: list = []
+
+
 class CompositeEngine:
     """The persist 62 signing surface over an in-memory directory of held identities."""
 
@@ -93,10 +97,17 @@ class CompositeEngine:
         return _raw(secret, bytes(data))
 
     def bind_owner(self, key_id: str, owner: str) -> None:
+        """Seat this node's owner. Read back through ``node_ownership.node_owner_identity`` (tests/conftest.py
+        points it here for the test), as ``ciris_server.node_owner()`` answers on a real node."""
         self._owners[key_id] = owner
+        OWNER_BOUND_ENGINES.append(self)
+
+    def node_owner(self) -> Any:
+        return self._owners.get(self._local_id)
 
     def owner_of_json(self, key_id: str) -> str:
-        return json.dumps(self._owners.get(key_id))
+        """As the 0.6.0 engine: this reader is refused. The owner is ``ciris_server.node_owner()``."""
+        raise ValueError("federation_ops_proxy_unsupported")
 
     def share_directory_with(self, other: "CompositeEngine") -> None:
         """Make ``other``'s held records (and their keys) this node's too: a sibling on one shared corpus."""
@@ -190,17 +201,28 @@ class CompositeEngine:
         return json.dumps(entry, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
     def audit_next_chain_position(self, tenant_id: str) -> str:
-        """As persist 62: a JSON string; a new tenant gets 1 and 64 zeros."""
+        """As persist 62: a JSON string, the hash in HEX; a new tenant gets 1 and 64 zeros."""
+        import base64
+
         chain = [e for e in self.audit_entries if e.get("tenant_id") == tenant_id]
-        prev = chain[-1]["entry_hash"] if chain else "0" * 64
+        prev = base64.b64decode(chain[-1]["entry_hash"]).hex() if chain else "0" * 64
         return json.dumps({"next_sequence_number": len(chain) + 1, "prev_hash": prev})
 
     def audit_seal_entry(self, entry_json: str) -> str:
-        """As persist 62: sets actor_id, fills entry_hash, signs."""
+        """As persist 62.0.4: an AuditEntry carries prev_hash as BASE64 of 32 bytes (hex is refused), has no
+        signing_key_id member, and may name no signer but this engine. Sets actor_id, fills entry_hash, signs."""
         import base64
+        import binascii
         import hashlib
 
         entry = json.loads(entry_json)
+        try:
+            prev = base64.b64decode(entry.get("prev_hash"), validate=True)
+        except (binascii.Error, TypeError, ValueError):
+            prev = b""
+        if len(prev) != 32 or entry.get("actor_id") not in ("", self.local_derived_key_id()):
+            raise ValueError("audit_invalid_argument")
+        entry.pop("signing_key_id", None)
         entry["actor_id"] = self.local_derived_key_id()
         entry["entry_hash"] = base64.b64encode(
             hashlib.sha256(self.audit_canonicalize_for_hash(json.dumps(entry))).digest()
@@ -217,6 +239,6 @@ class CompositeEngine:
             "ciris.audit_entry.v1",
             self.audit_canonicalize_for_signing(sealed_json),
             base64.b64decode(entry.get("signature") or ""),
-            str(entry.get("signing_key_id")),
+            str(entry.get("actor_id")),
         )
         self.audit_entries.append(entry)

@@ -123,8 +123,10 @@ def prepare_signing(out_dir: pathlib.Path, key_label: str = "A1") -> int:
     """Freeze the manifest and write what the holder signs (a holder's key never sits on a build machine)."""
     # Freeze the bytes the holder will sign: build once, write, and never rebuild before --attach (build() stamps
     # signed_at). A stale signature file would not cover these bytes, so it goes.
-    MANIFEST.write_bytes(build())
-    HYBRID.unlink(missing_ok=True)
+    # --as-is: the bytes on disk, unchanged (and the signature file left alone).
+    if "--as-is" not in sys.argv:
+        MANIFEST.write_bytes(build())
+        HYBRID.unlink(missing_ok=True)
     return holder_signing.prepare(DOMAIN, MANIFEST, out_dir / PREIMAGE_NAME, key_label)
 
 
@@ -164,6 +166,9 @@ def _signer_json(arg: str) -> str:
 
 
 def main() -> int:
+    refused = holder_signing.refuse_unknown_flags(__doc__ or "")
+    if refused is not None:
+        return refused
     key_label = holder_signing.opt("--key-id") or "A1"
     if "--sign" in sys.argv:
         return sign_manifest()

@@ -203,17 +203,10 @@ _SIGN_PROBE = textwrap.dedent(
         local_pqc_key_id="sign-key-pqc",
         local_pqc_key_path=db + ".pqc",
     )
-    # verify_object checks against the signer's REGISTERED pubkeys — the same
-    # edge-init self-registration the rest of the fabric depends on.
-    engine.register_self_federation_key("agent", "sign-key", None, None, None)
-    # Keep the handle alive — dropping it un-registers the process-global edge.
-    edge = cs.init_edge_runtime(
-        engine,
-        os.path.join(tmp, "edge_identity.rid"),
-        listen_addr="127.0.0.1:0",
-        enable_transport=True,
-    )
-    cs.start_federation_delivery()
+    # verify_object checks against the signer's HELD key:record: the node's own record, placed here the way a
+    # node places it at boot. ciris-server 0.6 signs and verifies with the engine alone (no edge runtime, no
+    # federation delivery: both are gone from the module).
+    engine.register_self_federation_key("agent")
 
     dump = os.path.join(tmp, "arm.jsonl")
     with open(dump, "w", encoding="utf-8") as fh:

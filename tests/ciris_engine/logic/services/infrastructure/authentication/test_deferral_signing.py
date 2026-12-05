@@ -217,7 +217,7 @@ class TestOwnerBinding:
     ) -> None:
         """An unprovisioned node honestly records no owner rather than inventing one."""
         signed = await auth.sign_deferral_resolution(DEFERRAL_ID, _response(), SIGNED_AT)
-        assert signed.owner_key_id == json.loads(engine.owner_of_json(engine.local_derived_key_id()))
+        assert signed.owner_key_id == engine.node_owner()
 
     @pytest.mark.asyncio
     async def test_a_claimed_owner_the_directory_does_not_confirm_is_refused(

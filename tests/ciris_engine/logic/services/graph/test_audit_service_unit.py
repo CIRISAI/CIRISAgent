@@ -75,6 +75,9 @@ class TestGraphAuditService:
             local_pqc_key_id="test-audit-key-pqc",
             local_pqc_key_path=pqc_seed_path,
         )
+        # persist 62: audit_record_entry verifies the entry's composite signature under the signer's held
+        # key:record, the node's own included. A node places its own record at boot; the fixture does it here.
+        persist_engine.register_self_federation_key("agent")
         set_persist_engine(persist_engine, dsn=f"sqlite:///{persist_db_path}")
 
         with tempfile.TemporaryDirectory() as temp_dir:

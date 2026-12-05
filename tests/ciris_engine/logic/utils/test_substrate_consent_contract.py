@@ -115,7 +115,7 @@ _CLAMP_PROBE = textwrap.dedent(
         local_pqc_key_id="clamp-key-pqc",
         local_pqc_key_path=db + ".pqc",
     )
-    engine.register_self_federation_key("agent", "clamp-key", None, None, None)
+    engine.register_self_federation_key("agent")
     # Keep the handle alive — dropping it un-registers the process-global edge.
     edge = cs.init_edge_runtime(
         engine,

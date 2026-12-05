@@ -1359,32 +1359,24 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
 
     @staticmethod
     def _owner_key_id(engine: object, signing_key_id: str) -> Optional[str]:
-        """The CEG federation identity that owns ``signing_key_id``, if any.
+        """The identity that owns the node signing as ``signing_key_id``, if any.
 
-        ``owner_of_json`` is the substrate's single-owner resolver — purpose
-        filtered to the owner-binding sub-relation, so at most one. It returns
-        JSON ``null`` for an unowned node, which is the honest answer on a
-        deployment that has not been owner-provisioned; the signature is still
-        sound, it simply does not yet chain anywhere.
+        Answerable for THIS node only: the owner comes from this node's owner binding
+        (``node_ownership.node_owner_identity``, i.e. ``ciris_server.node_owner()``). A key that is not this
+        engine's own gets None, and so does an unclaimed node, which is the honest answer on a deployment that
+        has not been owner-provisioned; the signature is still sound, it simply does not yet chain anywhere.
         """
-        owner_of_json = getattr(engine, "owner_of_json", None)
-        if owner_of_json is None:
-            return None
+        from ciris_engine.logic.utils.node_ownership import node_owner_identity
+
         try:
-            raw = owner_of_json(signing_key_id)
+            if signing_key_id != str(engine.local_derived_key_id()):  # type: ignore[attr-defined]
+                return None
+            return node_owner_identity()
         except Exception as exc:
-            # Includes the substrate's fail-closed `federation_ambiguous_node_owner`
-            # pre-gate. Ambiguity is an authority problem worth seeing, but it does
-            # not make the node's own signature less valid.
+            # A binding that could not be read is an authority problem worth seeing, but it does not make the
+            # node's own signature less valid; whoever needs an owner refuses on None.
             logger.warning("Could not resolve owner of signing key %s: %s", signing_key_id, exc)
             return None
-        if not raw:
-            return None
-        try:
-            owner = json.loads(raw)
-        except (TypeError, ValueError):
-            return None
-        return owner if isinstance(owner, str) and owner else None
 
     async def sign_deferral_resolution(
         self, deferral_id: str, response: "DeferralResponse", signed_at: str

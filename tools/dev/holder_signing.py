@@ -46,15 +46,33 @@ def _engine_message(domain: str, sha256_hex: str, size: int, signer: str) -> Opt
         import ciris_server  # type: ignore[import-untyped,import-not-found,unused-ignore]
     except Exception:  # noqa: BLE001
         return None
-    for holder in (ciris_server, getattr(ciris_server, "Engine", None)):
-        call = getattr(holder, name, None)
-        if call is None:
-            continue
+    call = getattr(ciris_server, name, None)
+    if call is not None:
+        return bytes(call(sha256_hex, size, signer))
+    engine_type = getattr(ciris_server, "Engine", None)
+    if engine_type is None or getattr(engine_type, name, None) is None:
+        return None
+    # 0.6.0: the builders are Engine methods. A throwaway engine on an empty database in a temporary home answers;
+    # it holds no key and nothing of the operator's home is read or written.
+    import tempfile
+
+    prior_home = os.environ.get("CIRIS_HOME")
+    with tempfile.TemporaryDirectory(prefix="manifest-message-") as tmp:
+        os.environ["CIRIS_HOME"] = tmp
         try:
-            return bytes(call(sha256_hex, size, signer))
-        except TypeError:
-            continue  # an instance method: no engine instance here
-    return None
+            engine = engine_type(f"sqlite:///{tmp}/message.db", "manifest-message-probe")
+            return bytes(getattr(engine, name)(sha256_hex, size, signer))
+        finally:
+            if prior_home is None:
+                os.environ.pop("CIRIS_HOME", None)
+            else:
+                os.environ["CIRIS_HOME"] = prior_home
+            reset = getattr(ciris_server, "reset_engine", None)
+            if reset is not None:
+                try:
+                    reset()
+                except Exception:  # noqa: BLE001 - the answer is already in hand
+                    pass
 
 
 def sign_command(key_label: str, signer: str, preimage_path: pathlib.Path, server_bin: str = "ciris-server") -> List[str]:
@@ -243,6 +261,26 @@ def check_signature(domain: str, manifest: pathlib.Path, sig_path: pathlib.Path)
             return REFUSED
     print("verified: a real engine accepts the holder's signature over this manifest")
     return VERIFIED
+
+
+KNOWN_FLAGS = frozenset(
+    {"--check", "--check-signature", "--prepare", "--as-is", "--attach", "--preimage", "--sign", "--key-id",
+     "--server-bin", "--mldsa-seed", "--piv-slot", "--module", "--pin-stdin"}
+)
+
+
+def refuse_unknown_flags(doc: str) -> Optional[int]:
+    """`--help` prints the tool's text; a flag the tool does not know stops it. Neither may fall through to a run
+    that rewrites a manifest (0.6.0 candidate run, 2026-12-04: `--help` rebuilt the template manifest)."""
+    flags = [a for a in sys.argv[1:] if a.startswith("-") and a != "-"]
+    if "-h" in flags or "--help" in flags:
+        print(doc)
+        return 0
+    unknown = [a for a in flags if a not in KNOWN_FLAGS]
+    if unknown:
+        print(f"FAIL: unknown option {unknown[0]!r}; nothing was read or written (--help lists the options)")
+        return 2
+    return None
 
 
 def opt(name: str) -> Optional[str]:

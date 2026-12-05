@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 from datetime import datetime, timezone
 from typing import Any, Iterator
@@ -80,12 +81,13 @@ def test_an_unsealed_entry_is_not_recorded(engine: CompositeEngine, monkeypatch:
 
 
 def test_the_position_reader_reads_persists_shape(engine: CompositeEngine) -> None:
-    assert _next_chain_position(engine, "new-tenant") == (1, "0" * 64)
+    # Persist answers in hex; an AuditEntry carries the hash as base64 of the 32 bytes, so that is what comes back.
+    assert _next_chain_position(engine, "new-tenant") == (1, base64.b64encode(bytes(32)).decode())
 
 
 @pytest.mark.parametrize(
     "answer",
-    [None, 4, "not json", '{"next_sequence_number": 0, "prev_hash": "x"}', '{"next_sequence_number": 4}', '{"next_sequence_number": true, "prev_hash": "x"}', {"next_sequence_number": 4, "prev_hash": "x"}],
+    [None, 4, "not json", '{"next_sequence_number": 0, "prev_hash": "x"}', '{"next_sequence_number": 4}', '{"next_sequence_number": 4, "prev_hash": "abcd"}', '{"next_sequence_number": true, "prev_hash": "x"}', {"next_sequence_number": 4, "prev_hash": "x"}],
 )
 def test_an_unreadable_position_is_refused_not_guessed(answer: Any) -> None:
     class E:

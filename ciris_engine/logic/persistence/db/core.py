@@ -100,6 +100,28 @@ class DatabaseInitializationTimeout(TimeoutError):
     """
 
 
+def _register_agent_key(engine: Any) -> None:
+    """Write this engine's own key record with identity ``agent`` (persist 62 / server 0.6). Never raises.
+
+    Nothing else writes it: the server registers only ``node`` keys. Until the record stands, the agent's own
+    signatures read ``verify_unknown_key`` and the trace seal refuses every trace (``trace_signer_not_agent``).
+    Self-signed and idempotent; the call returns the key's identity reference. An older engine has no
+    one-argument form and is left as it was.
+    """
+    register = getattr(engine, "register_self_federation_key", None)
+    if register is None:
+        return
+    try:
+        identity_ref = register("agent")
+    except TypeError:
+        logger.debug("agent key record: this engine predates the one-argument registration; skipped")
+        return
+    except Exception as exc:  # noqa: BLE001 - a start must not fail on it; the refusals above name the cause later
+        logger.error("[AGENT-KEY] the agent's key record was NOT written: %s", exc)
+        return
+    logger.info("[AGENT-KEY] agent key record in place: %s", identity_ref)
+
+
 def _redact_dsn(dsn: str) -> str:
     """Strip credentials from a DSN so it is safe to log.
 
@@ -740,6 +762,7 @@ def _bootstrap_persist_engine(db_path: Optional[str]) -> None:
             raise
     # #937 — redacted: the raw DSN carries the Postgres password.
     logger.info("ciris-persist Engine constructed (dsn=%s)", _redact_dsn(dsn))
+    _register_agent_key(engine)
 
     # A0a graph migration + A0b audit bridge. Both run once, sentinel-gated.
     if sentinel_dir is not None:

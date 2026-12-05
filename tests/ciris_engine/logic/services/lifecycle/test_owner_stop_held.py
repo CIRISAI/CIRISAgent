@@ -313,8 +313,14 @@ async def _status(app: Any, method: str, path: str) -> Any:
 
 @pytest.mark.asyncio
 async def test_the_held_api_serves_only_the_allowlist_and_refuses_the_rest_with_the_kind(
-    isolated: List[ShutdownService],
+    isolated: List[ShutdownService], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    from ciris_engine.logic.adapters.api.middleware import held_allowlist as held
+
+    async def _signed_in(request: Any) -> None:
+        return None
+
+    monkeypatch.setattr(held, "_refusal_without_session", _signed_in)
     app = _api()
     assert (await _status(app, "POST", "/v1/agent/interact")).status_code == 200  # not stopped: nothing is refused
 
@@ -343,6 +349,21 @@ async def test_the_held_api_serves_only_the_allowlist_and_refuses_the_rest_with_
 
     emergency_stop.clear_emergency_stop()
     assert (await _status(app, "POST", "/v1/agent/interact")).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_a_caller_without_a_session_is_not_told_the_agent_is_stopped(isolated: List[ShutdownService]) -> None:
+    """CC 7.5.5, CC's ruling 2026-12-04: no route answers "is it stopped" without a session."""
+    from ciris_engine.logic.adapters.api.services.auth_service import APIAuthService
+
+    app = _api()
+    app.state.auth_service = APIAuthService()  # a real auth layer, and a caller who sends no token
+    await _stop(isolated)
+    for path in ("/v1/agent/interact", "/v1/memory/store", "/v1/anything/not/named"):
+        refused = await _status(app, "POST", path)
+        assert refused.status_code == 401, path
+        assert "stopped" not in refused.text and "since" not in refused.text
+    emergency_stop.clear_emergency_stop()
 
 
 def test_the_help_channel_slot_is_named_and_empty() -> None:

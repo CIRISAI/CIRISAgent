@@ -58,9 +58,29 @@ async def held_allowlist(request: Request, call_next: Callable[[Request], Awaita
     condition = stopped_condition()
     if condition is None:  # resumed between the two reads
         return await call_next(request)
+    # Only a signed-in party is told why (CC 7.5.5, CC's ruling 2026-12-04: "No route answers the question
+    # without a session"). A caller with no valid session gets the refusal it would get on any day.
+    unauthenticated = await _refusal_without_session(request)
+    if unauthenticated is not None:
+        return unauthenticated
     body = AgentConditionRefusal(
         kind=AgentConditionKind.STOPPED_BY_OWNER,
         message=REFUSAL_MESSAGES[AgentConditionKind.STOPPED_BY_OWNER],
         since=condition.since,
     )
     return JSONResponse(status_code=HELD_HTTP_STATUS, content={"detail": body.model_dump(mode="json")})
+
+
+async def _refusal_without_session(request: Request) -> "Response | None":
+    """None when the caller holds a valid session; otherwise the ordinary authentication refusal (401/403/503)."""
+    from fastapi import HTTPException
+
+    from ..dependencies.auth import get_auth_context, get_auth_service
+
+    try:
+        await get_auth_context(request, request.headers.get("authorization"), get_auth_service(request))
+    except HTTPException as exc:
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail}, headers=exc.headers)
+    except Exception:  # noqa: BLE001 - an auth layer that cannot answer tells the caller nothing about the stop
+        return JSONResponse(status_code=401, content={"detail": "Not authenticated"})
+    return None

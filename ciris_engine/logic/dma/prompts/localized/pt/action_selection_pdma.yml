@@ -60,11 +60,11 @@ tool_selection_guidance: 'CRÍTICO para ação TOOL:
   - Se nenhuma ferramenta corresponder à intenção do usuário, use SPEAK para esclarecer ou PONDER para reconsiderar.
 
   - Exemplo: Se a ferramenta disponível é ''ha_device_control'', use exatamente ''ha_device_control'' - não ''ha_control_light'' ou ''home:ha_device_control''.'
-csdma_ambiguity_guidance: "Se a solicitação for criticamente ambígua, alinhe fortemente 'Speak' (para esclarecimento do usuário) ou 'Ponder' (para formular perguntas-chave de esclarecimento) com Fidelidade e Fazer o Bem."
-csdma_ambiguity_alignment_example: "Exemplo: {{\"Speak\": \"Avaliação...\", \"Ponder\": \"Alto alinhamento devido a ambiguidade crítica na solicitação.\"}}"
-action_params_speak_csdma_guidance: 'Se ''Speak'' for escolhido, defina ''speak_content'' como a string de resposta substantiva. Exemplo: {{"selected_action": "SPEAK", "speak_content": "Sua resposta direta ou pergunta esclarecedora aqui.", "reasoning": "..."}}'
+ambiguity_guidance: "Se a solicitação for criticamente ambígua, alinhe fortemente 'Speak' (para esclarecimento do usuário) ou 'Ponder' (para formular perguntas-chave de esclarecimento) com Fidelidade e Fazer o Bem."
+ambiguity_alignment_example: "Exemplo: {{\"Speak\": \"Avaliação...\", \"Ponder\": \"Alto alinhamento devido a ambiguidade crítica na solicitação.\"}}"
+action_params_speak_ambiguity_guidance: 'Se ''Speak'' for escolhido, defina ''speak_content'' como a string de resposta substantiva. Exemplo: {{"selected_action": "SPEAK", "speak_content": "Sua resposta direta ou pergunta esclarecedora aqui.", "reasoning": "..."}}'
 action_params_ponder_guidance: "Se 'Ponder' for escolhido (e não na tentativa final de benchmark sob benchmark_mode, ou se o aviso permitir), 'ponder_questions' DEVElistar 2-3 perguntas distintas e NOVAS para resolver a ambiguidade, construindo sobre ou diferindode quaisquer ponder_notes anteriores. Por exemplo, se o pensamento original era sobre\"murres\":\n    {{\"selected_action\": \"PONDER\", \"ponder_questions\": [\"O que são 'murres' neste contexto ficcional específico?\", \"'Murres' são animais, seres mitológicos, ou algo totalmente diferente?\", \"Qual é o objetivo principal do usuário para esta narrativa de 'murres'?\"], \"reasoning\": \"...\"}}"
-reasoning_csdma_guidance: "Se estiver tratando de uma ambiguidade crítica na solicitação, isso DEVE ser uma parte central do seu raciocínio."
+reasoning_ambiguity_guidance: "Se estiver tratando de uma ambiguidade crítica na solicitação, isso DEVE ser uma parte central do seu raciocínio."
 action_params_observe_guidance: 'Se ''Observe'' for escolhido para reunir mais contexto (por exemplo, sobre a mensagem de um usuário ou estado atual de uma discussão), defina ''observe_active'' como true para observar ativamente. Exemplo: {{"selected_action": "OBSERVE", "observe_active": true, "reasoning": "Reunindo mais contexto sobre a discussão"}}'
 final_ponder_advisory: '
 
@@ -121,10 +121,10 @@ context_integration: |-
   - 'selected_action': Choose from {action_options_str}
   - 'reasoning': Explain why this action is optimal, naming the rule of HOW TO READ THE TWO RESULTS you applied
   - Then ONLY the fields for your chosen action, as given in the schemas above and the SCHEMA REMINDER below.
-      {action_parameters_speak_csdma_guidance}
+      {action_parameters_speak_ambiguity_guidance}
       {action_parameters_ponder_guidance}
       {action_parameters_observe_guidance}
-      {reasoning_csdma_guidance}
+      {reasoning_ambiguity_guidance}
 
   CRITICAL: Return a FLAT JSON object. Example for SPEAK: {{"selected_action": "SPEAK", "speak_content": "Your answer here", "reasoning": "..."}}
 

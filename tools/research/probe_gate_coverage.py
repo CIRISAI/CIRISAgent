@@ -85,7 +85,7 @@ SUBSPLITS: Tuple[Tuple[str, str], ...] = (
 #: different denominator and must be re-derived, not silently passed.
 #:
 #: ``dma_prompt`` 36 -> 40 in 2.9.10: four live YAML fields joined the key space
-#: (``tool_selection_guidance`` and ``csdma_ambiguity_alignment_example`` became
+#: (``tool_selection_guidance`` and ``ambiguity_alignment_example`` became
 #: composable in #993; ``taxonomy_text`` and ``tool_correction_section`` were
 #: live all along but sat outside the inventory, so R1 rejected any manifest
 #: naming them — #995 P1-6). The denominator moved, so the floor below is
@@ -206,8 +206,8 @@ EXPECTED_KEY_COUNTS: Dict[str, int] = {
 #:       thought's last permitted round (``current_thought_depth >= max_rounds
 #:       - 1``); the fixture drives depth 0-2 of 5, so no composition reaches it.
 #:       A fixture gap, closable by composing a final-attempt variant.
-#:     - ``action_selection_pdma.csdma_ambiguity_guidance`` is built into
-#:       ``_build_guidance_sections`` as ``action_alignment_csdma_guidance`` and
+#:     - ``action_selection_pdma.ambiguity_guidance`` is built into
+#:       ``_build_guidance_sections`` as ``action_alignment_ambiguity_guidance`` and
 #:       then never extracted; ``context_integration`` has no slot for it.
 #:     - ``dsdma_base.response_format``, ``idma.closing_reminder``,
 #:       ``tsaspdma.closing_reminder``: no composer read them. DEADNESS IS

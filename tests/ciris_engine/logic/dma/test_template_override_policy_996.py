@@ -51,7 +51,6 @@ OVERRIDE_MODULES = ("action_selection_pdma.py", "pdma.py")
 #: using anything else raises KeyError at prompt-build time, in production.
 SUPPLIED_SLOTS: Dict[str, Set[str]] = {
     "action_selection_pdma_overrides": {"thought_content", "available_actions"},
-    "csdma_overrides": {"thought_content", "context_summary"},
     "pdma_overrides": {"original_thought_content", "thought_content", "full_context_str"},
 }
 

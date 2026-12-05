@@ -7,14 +7,13 @@ Covers the refactored helper methods:
 - _resolve_permitted_actions
 - _get_default_permitted_actions
 - _build_overrides_dict
-- _extract_dsdma_config
 """
 
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 
-from ciris_engine.schemas.config.agent import AgentTemplate, DSDMAConfiguration
+from ciris_engine.schemas.config.agent import AgentTemplate
 from ciris_engine.schemas.runtime.enums import HandlerActionType
 
 
@@ -29,52 +28,38 @@ class TestExtractDomainKnowledge:
         mock_time_service = Mock()
         return IdentityManager(mock_config, mock_time_service)
 
-    def test_returns_empty_dict_without_dsdma_kwargs(self):
-        """Returns empty dict when template has no dsdma_kwargs."""
+    def test_returns_empty_dict_without_domain_knowledge(self):
+        """Returns empty dict when the template has no domain_specific_knowledge."""
         manager = self._create_manager()
         template = AgentTemplate(name="test", description="Test agent", role_description="Test role")
 
-        result = manager._extract_domain_knowledge(template)
-
-        assert result == {}
-
-    def test_returns_empty_dict_without_domain_knowledge(self):
-        """Returns empty dict when dsdma_kwargs has no domain_specific_knowledge."""
-        manager = self._create_manager()
-        dsdma_config = DSDMAConfiguration(prompt_template="test template")
-        template = AgentTemplate(
-            name="test", description="Test agent", role_description="Test role", dsdma_kwargs=dsdma_config
-        )
-
-        result = manager._extract_domain_knowledge(template)
-
-        assert result == {}
+        assert manager._extract_domain_knowledge(template) == {}
 
     def test_extracts_string_domain_knowledge(self):
-        """Extracts string values from domain_specific_knowledge."""
+        """Extracts string values from the template's top-level domain_specific_knowledge."""
         manager = self._create_manager()
-        dsdma_config = DSDMAConfiguration(domain_specific_knowledge={"key1": "value1", "key2": "value2"})
         template = AgentTemplate(
-            name="test", description="Test agent", role_description="Test role", dsdma_kwargs=dsdma_config
+            name="test",
+            description="Test agent",
+            role_description="Test role",
+            domain_specific_knowledge={"key1": "value1", "key2": "value2"},
         )
 
-        result = manager._extract_domain_knowledge(template)
-
-        assert result == {"key1": "value1", "key2": "value2"}
+        assert manager._extract_domain_knowledge(template) == {"key1": "value1", "key2": "value2"}
 
     def test_handles_dict_subvalues_in_domain_knowledge(self):
-        """Handles dict values within domain_specific_knowledge sub-dicts."""
+        """Dict values are stored as JSON, lists as their text: the stored identity is Dict[str, str]."""
         manager = self._create_manager()
-        # DSDMAConfiguration accepts Dict[str, str] | Dict[str, List[str]] | Dict[str, Dict[str, str]]
-        dsdma_config = DSDMAConfiguration(
-            domain_specific_knowledge={"nested": {"inner_key": "inner_value"}, "simple": "text"}
-        )
         template = AgentTemplate(
-            name="test", description="Test agent", role_description="Test role", dsdma_kwargs=dsdma_config
+            name="test",
+            description="Test agent",
+            role_description="Test role",
+            domain_specific_knowledge={"nested": {"inner_key": "inner_value"}, "simple": "text", "many": ["a", "b"]},
         )
 
         result = manager._extract_domain_knowledge(template)
 
+        assert result["many"] == "['a', 'b']"
         assert result["simple"] == "text"
         # Nested dict values get JSON serialized
         assert '"inner_key"' in result["nested"]
@@ -274,72 +259,53 @@ class TestBuildOverridesDict:
         assert result == {"value1": "set"}
 
 
-class TestExtractDsdmaConfig:
-    """Tests for _extract_dsdma_config helper method."""
+class TestRetiredDmaFieldsAreRefused:
+    """A template written for the deleted DSDMA/CSDMA is refused with the new field's name (no fallback)."""
 
-    def _create_manager(self):
-        """Create IdentityManager with mocked dependencies."""
-        from ciris_engine.logic.runtime.identity_manager import IdentityManager
+    @pytest.mark.parametrize(
+        "retired",
+        [
+            {"dsdma_kwargs": {"domain_specific_knowledge": {"role": "x"}}},
+            {"dsdma_kwargs": None},
+            {"csdma_overrides": {"system_prompt": "x"}},
+        ],
+    )
+    def test_a_template_carrying_a_retired_field_is_refused(self, retired):
+        with pytest.raises(ValueError, match="retired.*top-level `domain_specific_knowledge`"):
+            AgentTemplate(name="test", description="Test", role_description="Test", **retired)
 
-        mock_config = Mock()
-        mock_time_service = Mock()
-        return IdentityManager(mock_config, mock_time_service)
+    def test_a_stored_profile_carrying_a_retired_field_is_refused(self):
+        from pydantic import ValidationError
 
-    def test_returns_empty_without_dsdma_kwargs(self):
-        """Returns empty dict and None when no dsdma_kwargs."""
-        manager = self._create_manager()
-        template = AgentTemplate(name="test", description="Test", role_description="Test")
+        from ciris_engine.schemas.runtime.core import CoreProfile
 
-        domain_knowledge, prompt_template = manager._extract_dsdma_config(template)
+        for retired in ({"csdma_overrides": {}}, {"dsdma_prompt_template": "x"}, {"dsdma_kwargs": {}}):
+            with pytest.raises(ValidationError):
+                CoreProfile(description="d", role_description="r", **retired)
 
-        assert domain_knowledge == {}
-        assert prompt_template is None
+    def test_no_shipped_template_carries_one_and_all_load(self):
+        import pathlib
 
-    def test_extracts_domain_knowledge_from_config(self):
-        """Extracts domain_specific_knowledge from dsdma_kwargs."""
-        manager = self._create_manager()
-        dsdma_config = DSDMAConfiguration(domain_specific_knowledge={"key": "value"})
-        template = AgentTemplate(name="test", description="Test", role_description="Test", dsdma_kwargs=dsdma_config)
+        import yaml
 
-        domain_knowledge, prompt_template = manager._extract_dsdma_config(template)
+        import ciris_engine
 
-        assert domain_knowledge == {"key": "value"}
-        assert prompt_template is None
+        templates = sorted((pathlib.Path(ciris_engine.__file__).parent / "ciris_templates").glob("*.yaml"))
+        assert len(templates) >= 9
+        for path in templates:
+            data = yaml.safe_load(path.read_text(encoding="utf-8"))
+            assert "dsdma_kwargs" not in data and "csdma_overrides" not in data, path.name
+            AgentTemplate(**data)
 
-    def test_extracts_prompt_template(self):
-        """Extracts prompt_template from dsdma_kwargs."""
-        manager = self._create_manager()
-        dsdma_config = DSDMAConfiguration(prompt_template="Custom DSDMA template")
-        template = AgentTemplate(name="test", description="Test", role_description="Test", dsdma_kwargs=dsdma_config)
+    def test_the_domain_role_still_reaches_the_identity_block(self):
+        """The one domain key a prompt carries, unchanged: 'Domain Role: <role>'. The other keys are stored only."""
+        from ciris_engine.logic.formatters.identity import format_agent_identity
 
-        domain_knowledge, prompt_template = manager._extract_dsdma_config(template)
-
-        assert domain_knowledge == {}
-        assert prompt_template == "Custom DSDMA template"
-
-    def test_extracts_both_when_present(self):
-        """Extracts both domain_knowledge and prompt_template when present."""
-        manager = self._create_manager()
-        dsdma_config = DSDMAConfiguration(
-            domain_specific_knowledge={"domain": "testing"}, prompt_template="Combined template"
+        block = format_agent_identity(
+            {"agent_id": "a", "domain_specific_knowledge": {"role": "personal_assistant", "rules_summary": "NEVER RENDERED"}},
+            "en",
         )
-        template = AgentTemplate(name="test", description="Test", role_description="Test", dsdma_kwargs=dsdma_config)
-
-        domain_knowledge, prompt_template = manager._extract_dsdma_config(template)
-
-        assert domain_knowledge == {"domain": "testing"}
-        assert prompt_template == "Combined template"
-
-    def test_converts_nested_dicts_to_json(self):
-        """Converts nested dict values in domain_knowledge to JSON strings."""
-        manager = self._create_manager()
-        nested = {"inner": "value"}
-        dsdma_config = DSDMAConfiguration(domain_specific_knowledge={"nested": nested})
-        template = AgentTemplate(name="test", description="Test", role_description="Test", dsdma_kwargs=dsdma_config)
-
-        domain_knowledge, _ = manager._extract_dsdma_config(template)
-
-        assert '"inner": "value"' in domain_knowledge["nested"]
+        assert "Domain Role: personal_assistant" in block and "NEVER RENDERED" not in block
 
 
 class TestVerifyIdentityIntegrity:

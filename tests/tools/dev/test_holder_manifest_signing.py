@@ -265,7 +265,7 @@ def test_the_template_default_writes_an_unsigned_manifest_and_the_preimage(templ
     monkeypatch.setattr(sys, "argv", ["x"])
     assert template_tool.main() == 0
     doc = json.loads(template_tool.MANIFEST.read_text())
-    assert set(doc) == {"version", "created_at", "templates"}, "no root key, no root signature: nothing was signed"
+    assert set(doc) == {"version", "templates"}, "no root key, no root signature, no time: nothing was signed"
     assert doc["templates"] == template_tool.collect()
     assert not template_tool.HYBRID.exists(), "a signature over other bytes does not survive a rewrite"
     assert len((tmp_path / "template-ceremony" / template_tool.PREIMAGE_NAME).read_bytes()) == 86
@@ -298,3 +298,44 @@ def test_template_sign_attaches_a_signature_the_agent_verifies(template_tool, mo
     assert _sign(template_tool, monkeypatch, _fake_server(tmp_path), tmp_path) == 0
     engine = CompositeEngine("node-key").seat_holder(A1)
     assert hms.verify_holder_signature(engine, TEMPLATE, template_tool.MANIFEST.read_bytes(), template_tool.HYBRID) == "A1"
+
+
+# --- the generators are a function of the covered files and nothing else ------------------------------------------
+
+
+def test_the_template_manifest_is_rebuilt_to_the_same_bytes_and_keeps_its_signature(template_tool, monkeypatch) -> None:
+    """A stamp (created_at) made every rebuild a different manifest; a second --prepare then voided a good signature."""
+    monkeypatch.setattr(sys, "argv", ["x"])
+    assert template_tool.main() == 0
+    first = template_tool.MANIFEST.read_bytes()
+    assert template_tool.unsigned_manifest(template_tool.collect()) == first
+    template_tool.HYBRID.write_text("a signature over these bytes")
+    assert template_tool.freeze() is False and template_tool.main() == 0
+    assert template_tool.MANIFEST.read_bytes() == first
+    assert template_tool.HYBRID.read_text() == "a signature over these bytes"
+    for retired in (b"created_at", b"root_public_key", b"root_signature"):
+        assert retired not in first
+
+
+def test_the_accord_manifest_is_rebuilt_to_the_same_bytes_and_keeps_its_signature(tmp_path, monkeypatch) -> None:
+    """build() stamped signed_at and a signer name: a rebuild moved the sha256 with no covered file changed."""
+    accord_tool = _load("regen_accord_manifest")
+    monkeypatch.setattr(accord_tool, "MANIFEST", tmp_path / "accord_manifest.json")
+    monkeypatch.setattr(accord_tool, "HYBRID", tmp_path / "accord_manifest.hybrid.json")
+    assert accord_tool.freeze() is True
+    first = accord_tool.MANIFEST.read_bytes()
+    assert accord_tool.build() == accord_tool.build() == first
+    assert set(json.loads(first)) == {"version", "files"}
+    accord_tool.HYBRID.write_text("a signature over these bytes")
+    assert accord_tool.freeze() is False
+    assert accord_tool.HYBRID.read_text() == "a signature over these bytes"
+    accord_tool.MANIFEST.write_bytes(first + b" ")
+    assert accord_tool.freeze() is True and not accord_tool.HYBRID.exists()
+    assert accord_tool.MANIFEST.read_bytes() == first
+
+
+def test_the_shipped_manifests_are_what_the_generators_build() -> None:
+    """The committed bytes are reproducible from the committed tree: nobody signs bytes a rebuild cannot give back."""
+    accord, templates = _load("regen_accord_manifest"), _load("regen_template_manifest")
+    assert accord.MANIFEST.read_bytes() == accord.build()
+    assert templates.MANIFEST.read_bytes() == templates.unsigned_manifest(templates.collect())

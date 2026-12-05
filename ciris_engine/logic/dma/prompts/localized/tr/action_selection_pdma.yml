@@ -60,11 +60,11 @@ tool_selection_guidance: 'TOOL eylemi için KRİTİK:
   - Kullanıcının niyetine uyan hiçbir araç yoksa, açıklama için SPEAK veya yeniden düşünmek için PONDER kullanın.
 
   - Örnek: Mevcut araç ''ha_device_control'' ise, tam olarak ''ha_device_control'' kullanın - ''ha_control_light'' veya ''home:ha_device_control'' değil.'
-csdma_ambiguity_guidance: "İstek kritik derecede belirsizse, 'Speak'i (kullanıcıdan açıklama istemek için) veya 'Ponder'ı (temel açıklayıcı soruları formüle etmek için) Fidelity & Do-Good ile yüksek oranda hizalayın."
-csdma_ambiguity_alignment_example: "Örnek: {{\"Speak\": \"Değerlendirme...\", \"Ponder\": \"İstekteki kritik belirsizlik nedeniyle yüksek uyum.\"}}"
-action_params_speak_csdma_guidance: '''Speak'' seçilirse, ''speak_content''i içerikli yanıt dizesine ayarlayın. Örnek: {{"selected_action": "SPEAK", "speak_content": "Doğrudan cevabınız veya açıklayıcı sorunuz burada.", "reasoning": "..."}}'
+ambiguity_guidance: "İstek kritik derecede belirsizse, 'Speak'i (kullanıcıdan açıklama istemek için) veya 'Ponder'ı (temel açıklayıcı soruları formüle etmek için) Fidelity & Do-Good ile yüksek oranda hizalayın."
+ambiguity_alignment_example: "Örnek: {{\"Speak\": \"Değerlendirme...\", \"Ponder\": \"İstekteki kritik belirsizlik nedeniyle yüksek uyum.\"}}"
+action_params_speak_ambiguity_guidance: '''Speak'' seçilirse, ''speak_content''i içerikli yanıt dizesine ayarlayın. Örnek: {{"selected_action": "SPEAK", "speak_content": "Doğrudan cevabınız veya açıklayıcı sorunuz burada.", "reasoning": "..."}}'
 action_params_ponder_guidance: "'Ponder' seçilirse (ve benchmark_mode altında son kıyaslama denemesinde değilse, veya danışmanlık izin veriyorsa), 'ponder_questions' belirsizliği çözümlemek için 2-3 farklı, YENİ soru listelemelidir, önceki ponder_notes'lardan inşa ederek veya farklı olarak. Örneğin, orijinal düşünce \"murres\" hakkındaysa:\n    {{\"selected_action\": \"PONDER\", \"ponder_questions\": [\"Bu spesifik kurgusal bağlamda 'murres' nedir?\", \"'Murres' hayvanlar, mitolojik varlıklar mı yoksa tamamen başka bir şey mi?\", \"Kullanıcının bu 'murres' anlatısı için birincil amacı nedir?\"], \"reasoning\": \"...\"}}"
-reasoning_csdma_guidance: "İstekteki kritik bir belirsizliği ele alıyorsanız, bu akıl yürütmenizin merkezi bir parçası OLMALIDIR."
+reasoning_ambiguity_guidance: "İstekteki kritik bir belirsizliği ele alıyorsanız, bu akıl yürütmenizin merkezi bir parçası OLMALIDIR."
 action_params_observe_guidance: 'Daha fazla bağlam toplamak için ''Observe'' seçilirse (örneğin, kullanıcının mesajı veya tartışmanın mevcut durumu hakkında), aktif olarak gözlemlemek için ''observe_active''i true ayarlayın. Örnek: {{"selected_action": "OBSERVE", "observe_active": true, "reasoning": "Tartışma hakkında daha fazla bağlam topluyorum"}}'
 final_ponder_advisory: '
 
@@ -121,10 +121,10 @@ context_integration: |-
   - 'selected_action': Choose from {action_options_str}
   - 'reasoning': Explain why this action is optimal, naming the rule of HOW TO READ THE TWO RESULTS you applied
   - Then ONLY the fields for your chosen action, as given in the schemas above and the SCHEMA REMINDER below.
-      {action_parameters_speak_csdma_guidance}
+      {action_parameters_speak_ambiguity_guidance}
       {action_parameters_ponder_guidance}
       {action_parameters_observe_guidance}
-      {reasoning_csdma_guidance}
+      {reasoning_ambiguity_guidance}
 
   CRITICAL: Return a FLAT JSON object. Example for SPEAK: {{"selected_action": "SPEAK", "speak_content": "Your answer here", "reasoning": "..."}}
 

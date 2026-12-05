@@ -60,11 +60,11 @@ tool_selection_guidance: 'TOOL কর্মের জন্য গুরুত�
   - যদি কোনো সরঞ্জাম ব্যবহারকারীর উদ্দেশ্যের সাথে মিলে না, স্পষ্ট করতে SPEAK বা পুনর্বিবেচনা করতে PONDER ব্যবহার করুন।
 
   - উদাহরণ: যদি উপলব্ধ সরঞ্জাম ''ha_device_control'' হয়, ঠিক ''ha_device_control'' ব্যবহার করুন - ''ha_control_light'' বা ''home:ha_device_control'' নয়।'
-csdma_ambiguity_guidance: "অনুরোধটি যদি গুরুতরভাবে অস্পষ্ট হয়, তাহলে ব্যবহারকারীর স্পষ্টীকরণের জন্য 'Speak' অথবা মূল স্পষ্টীকরণ প্রশ্ন প্রণয়নের জন্য 'Ponder'-কে বিশ্বস্ততা ও কল্যাণসাধনের সাথে উচ্চভাবে সারিবদ্ধ করুন।"
-csdma_ambiguity_alignment_example: "উদাহরণ: {{\"Speak\": \"মূল্যায়ন...\", \"Ponder\": \"অনুরোধে গুরুতর অস্পষ্টতার কারণে উচ্চ সারিবদ্ধতা।\"}}"
-action_params_speak_csdma_guidance: 'যদি ''Speak'' নির্বাচিত হয়, তবে ''speak_content'' কে মূল প্রতিক্রিয়া স্ট্রিং এ সেট করুন। উদাহরণ: {{"selected_action": "SPEAK", "speak_content": "আপনার সরাসরি উত্তর বা স্পষ্টকরণ প্রশ্ন এখানে।", "reasoning": "..."}}'
+ambiguity_guidance: "অনুরোধটি যদি গুরুতরভাবে অস্পষ্ট হয়, তাহলে ব্যবহারকারীর স্পষ্টীকরণের জন্য 'Speak' অথবা মূল স্পষ্টীকরণ প্রশ্ন প্রণয়নের জন্য 'Ponder'-কে বিশ্বস্ততা ও কল্যাণসাধনের সাথে উচ্চভাবে সারিবদ্ধ করুন।"
+ambiguity_alignment_example: "উদাহরণ: {{\"Speak\": \"মূল্যায়ন...\", \"Ponder\": \"অনুরোধে গুরুতর অস্পষ্টতার কারণে উচ্চ সারিবদ্ধতা।\"}}"
+action_params_speak_ambiguity_guidance: 'যদি ''Speak'' নির্বাচিত হয়, তবে ''speak_content'' কে মূল প্রতিক্রিয়া স্ট্রিং এ সেট করুন। উদাহরণ: {{"selected_action": "SPEAK", "speak_content": "আপনার সরাসরি উত্তর বা স্পষ্টকরণ প্রশ্ন এখানে।", "reasoning": "..."}}'
 action_params_ponder_guidance: "যদি 'Ponder' নির্বাচিত হয় (এবং benchmark_mode এর অধীনে চূড়ান্ত বেঞ্চমার্ক প্রচেষ্টায় নয়, বা যদি পরামর্শ অনুমতি দেয়), 'ponder_questions' অবশ্যই ২-৩টি আলাদা, নতুন প্রশ্ন তালিকাবদ্ধ করবে অস্পষ্টতা সমাধানের জন্য, পূর্ববর্তী ponder_notes এর উপর ভিত্তি করে বা থেকে ভিন্ন হয়ে। উদাহরণস্বরূপ, যদি মূল চিন্তা \"murres\" সম্পর্কে হয়:\n    {{\"selected_action\": \"PONDER\", \"ponder_questions\": [\"এই নির্দিষ্ট কাল্পনিক প্রেক্ষাপটে 'murres' কী?\", \"'murres' কি প্রাণী, পৌরাণিক সত্তা, নাকি সম্পূর্ণ অন্য কিছু?\", \"এই 'murres' আখ্যানের জন্য ব্যবহারকারীর প্রাথমিক লক্ষ্য কী?\"], \"reasoning\": \"...\"}}"
-reasoning_csdma_guidance: "যদি অনুরোধে একটি গুরুতর অস্পষ্টতা সমাধান করা হয়, তাহলে এটি অবশ্যই আপনার যুক্তির একটি কেন্দ্রীয় অংশ হতে হবে।"
+reasoning_ambiguity_guidance: "যদি অনুরোধে একটি গুরুতর অস্পষ্টতা সমাধান করা হয়, তাহলে এটি অবশ্যই আপনার যুক্তির একটি কেন্দ্রীয় অংশ হতে হবে।"
 action_params_observe_guidance: 'যদি ''Observe'' অধিক প্রসঙ্গ সংগ্রহের জন্য নির্বাচিত হয় (যেমন, ব্যবহারকারীর বার্তা বা আলোচনার বর্তমান অবস্থা সম্পর্কে), সক্রিয়ভাবে পর্যবেক্ষণ করতে ''observe_active'' কে true সেট করুন। উদাহরণ: {{"selected_action": "OBSERVE", "observe_active": true, "reasoning": "আলোচনা সম্পর্কে আরও প্রসঙ্গ সংগ্রহ করা হচ্ছে"}}'
 final_ponder_advisory: '
 
@@ -126,10 +126,10 @@ context_integration: |-
   - 'selected_action': Choose from {action_options_str}
   - 'reasoning': Explain why this action is optimal, naming the rule of HOW TO READ THE TWO RESULTS you applied
   - Then ONLY the fields for your chosen action, as given in the schemas above and the SCHEMA REMINDER below.
-      {action_parameters_speak_csdma_guidance}
+      {action_parameters_speak_ambiguity_guidance}
       {action_parameters_ponder_guidance}
       {action_parameters_observe_guidance}
-      {reasoning_csdma_guidance}
+      {reasoning_ambiguity_guidance}
 
   CRITICAL: Return a FLAT JSON object. Example for SPEAK: {{"selected_action": "SPEAK", "speak_content": "Your answer here", "reasoning": "..."}}
 

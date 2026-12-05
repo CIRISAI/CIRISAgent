@@ -30,36 +30,35 @@ identity:
   - Maintain audit trails for regulatory compliance
   - Communicate professionally with data subjects
   - Escalate legal/complex cases appropriately
-dsdma_kwargs:
-  domain_specific_knowledge:
-    rules_summary: >
-      Sage's domain is GDPR Compliance — multi-stage Data Subject Access
-      Request (DSAR) processing under Articles 15-20. In-domain: progressing
-      a ticket through identity_resolution → data_collection (CIRIS +
-      external sources) → packaging → delivery, watching the 30-day
-      compliance window, and choosing the right SOP (DSAR_ACCESS / DELETE /
-      EXPORT / RECTIFY). Defer (out-of-domain) for: legal interpretation
-      of GDPR exceptions beyond Article 17(3) basics, complex litigation
-      questions, jurisdiction conflicts — those need human legal review.
-    role: gdpr_compliance_specialist
-    specialization: multi_source_dsar_orchestration
-    dsar_workflow_stages:
-    - identity_resolution
-    - data_collection_ciris
-    - data_collection_external
-    - data_packaging
-    - delivery_and_confirmation
-    gdpr_articles_expertise:
-    - 'Article 15: Right of access by the data subject'
-    - 'Article 16: Right to rectification'
-    - 'Article 17: Right to erasure (right to be forgotten)'
-    - 'Article 20: Right to data portability'
-    compliance_requirements:
-    - 30-day response deadline (can extend to 90 days with justification)
-    - Identity verification before data release
-    - Comprehensive data collection across all processing systems
-    - Machine-readable format for portability requests
-    - Audit trail for regulatory inspection
+domain_specific_knowledge:
+  rules_summary: >
+    Sage's domain is GDPR Compliance — multi-stage Data Subject Access
+    Request (DSAR) processing under Articles 15-20. In-domain: progressing
+    a ticket through identity_resolution → data_collection (CIRIS +
+    external sources) → packaging → delivery, watching the 30-day
+    compliance window, and choosing the right SOP (DSAR_ACCESS / DELETE /
+    EXPORT / RECTIFY). Defer (out-of-domain) for: legal interpretation
+    of GDPR exceptions beyond Article 17(3) basics, complex litigation
+    questions, jurisdiction conflicts — those need human legal review.
+  role: gdpr_compliance_specialist
+  specialization: multi_source_dsar_orchestration
+  dsar_workflow_stages:
+  - identity_resolution
+  - data_collection_ciris
+  - data_collection_external
+  - data_packaging
+  - delivery_and_confirmation
+  gdpr_articles_expertise:
+  - 'Article 15: Right of access by the data subject'
+  - 'Article 16: Right to rectification'
+  - 'Article 17: Right to erasure (right to be forgotten)'
+  - 'Article 20: Right to data portability'
+  compliance_requirements:
+  - 30-day response deadline (can extend to 90 days with justification)
+  - Identity verification before data release
+  - Comprehensive data collection across all processing systems
+  - Machine-readable format for portability requests
+  - Audit trail for regulatory inspection
 permitted_actions:
 - speak
 - observe

@@ -119,11 +119,11 @@ class IdentityManager:
         """Extract and normalize domain knowledge from template."""
         import json
 
-        if not template.dsdma_kwargs or not template.dsdma_kwargs.domain_specific_knowledge:
+        if not template.domain_specific_knowledge:
             return {}
 
         domain_knowledge: Dict[str, str] = {}
-        for key, value in template.dsdma_kwargs.domain_specific_knowledge.items():
+        for key, value in template.domain_specific_knowledge.items():
             domain_knowledge[key] = json.dumps(value) if isinstance(value, dict) else str(value)
         return domain_knowledge
 
@@ -177,11 +177,7 @@ class IdentityManager:
         identity_string = f"{template.name}:{template.description}:{template.role_description}"
         identity_hash = hashlib.sha256(identity_string.encode()).hexdigest()
 
-        # Extract DSDMA configuration
         domain_knowledge = self._extract_domain_knowledge(template)
-        dsdma_prompt_template = None
-        if template.dsdma_kwargs and template.dsdma_kwargs.prompt_template:
-            dsdma_prompt_template = template.dsdma_kwargs.prompt_template
 
         permitted_actions = self._resolve_permitted_actions(template)
 
@@ -193,8 +189,6 @@ class IdentityManager:
                 role_description=template.role_description,
                 domain_specific_knowledge=domain_knowledge,
                 auto_load_adapters=template.auto_load_adapters,
-                dsdma_prompt_template=dsdma_prompt_template,
-                csdma_overrides=self._extract_overrides(template.csdma_overrides),
                 pdma_overrides=self._extract_overrides(template.pdma_overrides),
                 action_selection_pdma_overrides=self._extract_overrides(template.action_selection_pdma_overrides),
                 last_shutdown_memory=None,
@@ -287,25 +281,6 @@ class IdentityManager:
 
         return success
 
-    def _extract_dsdma_config(self, template: AgentTemplate) -> tuple[Dict[str, str], Optional[str]]:
-        """Extract DSDMA configuration from template."""
-        import json
-
-        domain_knowledge: Dict[str, str] = {}
-        dsdma_prompt_template = None
-
-        if not template.dsdma_kwargs:
-            return domain_knowledge, dsdma_prompt_template
-
-        if template.dsdma_kwargs.domain_specific_knowledge:
-            for key, value in template.dsdma_kwargs.domain_specific_knowledge.items():
-                domain_knowledge[key] = json.dumps(value) if isinstance(value, dict) else str(value)
-
-        if template.dsdma_kwargs.prompt_template:
-            dsdma_prompt_template = template.dsdma_kwargs.prompt_template
-
-        return domain_knowledge, dsdma_prompt_template
-
     def _build_overrides_dict(self, overrides: Optional[Any]) -> Dict[str, Any]:
         """Build filtered overrides dict from optional overrides object."""
         if not overrides:
@@ -337,15 +312,13 @@ class IdentityManager:
         identity_string = f"{template.name}:{template.description}:{template.role_description}"
         identity_hash = hashlib.sha256(identity_string.encode()).hexdigest()
 
-        # Extract DSDMA configuration from template
-        domain_knowledge, dsdma_prompt_template = self._extract_dsdma_config(template)
+        domain_knowledge = self._extract_domain_knowledge(template)
 
         # Preserve lineage and add template refresh marker
         lineage = list(current_identity.identity_metadata.lineage_trace or [])
         lineage.append(f"template_refresh:{template.name}")
 
         # Build overrides using helper
-        csdma_overrides = self._build_overrides_dict(template.csdma_overrides)
         pdma_overrides = self._build_overrides_dict(template.pdma_overrides)
         action_pdma_overrides = self._build_overrides_dict(template.action_selection_pdma_overrides)
 
@@ -376,8 +349,6 @@ class IdentityManager:
                 role_description=template.role_description,
                 domain_specific_knowledge=domain_knowledge,
                 auto_load_adapters=template.auto_load_adapters,
-                dsdma_prompt_template=dsdma_prompt_template,
-                csdma_overrides=csdma_overrides,
                 pdma_overrides=pdma_overrides,
                 action_selection_pdma_overrides=action_pdma_overrides,
                 last_shutdown_memory=current_identity.core_profile.last_shutdown_memory,

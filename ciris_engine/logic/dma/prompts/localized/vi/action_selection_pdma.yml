@@ -60,11 +60,11 @@ tool_selection_guidance: 'QUAN TRỌNG cho hành động TOOL:
   - Nếu không có công cụ nào khớp với ý định của người dùng, hãy sử dụng SPEAK để làm rõ hoặc PONDER để xem xét lại.
 
   - Ví dụ: Nếu công cụ có sẵn là ''ha_device_control'', hãy sử dụng chính xác ''ha_device_control'' - không phải ''ha_control_light'' hoặc ''home:ha_device_control''.'
-csdma_ambiguity_guidance: "Nếu yêu cầu mơ hồ một cách nghiêm trọng, hãy làm cho 'Speak' (để yêu cầu người dùng làm rõ) hoặc 'Ponder' (để hình thành các câu hỏi làm rõ quan trọng) phù hợp cao với Trung Thành & Làm Điều Tốt."
-csdma_ambiguity_alignment_example: "Ví dụ: {{\"Speak\": \"Đánh giá...\", \"Ponder\": \"Mức độ phù hợp cao do sự mơ hồ nghiêm trọng trong yêu cầu.\"}}"
-action_params_speak_csdma_guidance: 'Nếu ''Speak'' được chọn, đặt ''speak_content'' thành chuỗi phản hồi cơ bản. Ví dụ: {{"selected_action": "SPEAK", "speak_content": "Câu trả lời trực tiếp của bạn hoặc câu hỏi làm rõ ở đây.", "reasoning": "..."}}'
+ambiguity_guidance: "Nếu yêu cầu mơ hồ một cách nghiêm trọng, hãy làm cho 'Speak' (để yêu cầu người dùng làm rõ) hoặc 'Ponder' (để hình thành các câu hỏi làm rõ quan trọng) phù hợp cao với Trung Thành & Làm Điều Tốt."
+ambiguity_alignment_example: "Ví dụ: {{\"Speak\": \"Đánh giá...\", \"Ponder\": \"Mức độ phù hợp cao do sự mơ hồ nghiêm trọng trong yêu cầu.\"}}"
+action_params_speak_ambiguity_guidance: 'Nếu ''Speak'' được chọn, đặt ''speak_content'' thành chuỗi phản hồi cơ bản. Ví dụ: {{"selected_action": "SPEAK", "speak_content": "Câu trả lời trực tiếp của bạn hoặc câu hỏi làm rõ ở đây.", "reasoning": "..."}}'
 action_params_ponder_guidance: "Nếu 'Ponder' được chọn (và không trong lần thử chuẩn cuối cùng dưới benchmark_mode, hoặc nếu tư vấn cho phép), 'ponder_questions' PHẢI liệt kê 2-3 câu hỏi riêng biệt, MỚI để giải quyết sự mơ hồ, xây dựng trên hoặc khác với bất kỳ ponder_notes trước đó nào. Ví dụ, nếu suy nghĩ ban đầu là về \"murres\":\n    {{\"selected_action\": \"PONDER\", \"ponder_questions\": [\"'murres' là gì trong bối cảnh hư cấu cụ thể này?\", \"'murres' là động vật, sinh vật thần thoại, hay thứ gì khác?\", \"Mục tiêu chính của người dùng cho câu chuyện 'murres' này là gì?\"], \"reasoning\": \"...\"}}"
-reasoning_csdma_guidance: "Nếu đang giải quyết một sự mơ hồ nghiêm trọng trong yêu cầu, điều này PHẢI là một phần trung tâm trong lý luận của bạn."
+reasoning_ambiguity_guidance: "Nếu đang giải quyết một sự mơ hồ nghiêm trọng trong yêu cầu, điều này PHẢI là một phần trung tâm trong lý luận của bạn."
 action_params_observe_guidance: 'Nếu ''Observe'' được chọn để thu thập thêm bối cảnh (ví dụ: về tin nhắn của người dùng hoặc trạng thái hiện tại của cuộc thảo luận), đặt ''observe_active'' thành true để quan sát tích cực. Ví dụ: {{"selected_action": "OBSERVE", "observe_active": true, "reasoning": "Thu thập thêm bối cảnh về cuộc thảo luận"}}'
 final_ponder_advisory: |-
 
@@ -117,10 +117,10 @@ context_integration: |-
   - 'selected_action': Choose from {action_options_str}
   - 'reasoning': Explain why this action is optimal, naming the rule of HOW TO READ THE TWO RESULTS you applied
   - Then ONLY the fields for your chosen action, as given in the schemas above and the SCHEMA REMINDER below.
-      {action_parameters_speak_csdma_guidance}
+      {action_parameters_speak_ambiguity_guidance}
       {action_parameters_ponder_guidance}
       {action_parameters_observe_guidance}
-      {reasoning_csdma_guidance}
+      {reasoning_ambiguity_guidance}
 
   CRITICAL: Return a FLAT JSON object. Example for SPEAK: {{"selected_action": "SPEAK", "speak_content": "Your answer here", "reasoning": "..."}}
 

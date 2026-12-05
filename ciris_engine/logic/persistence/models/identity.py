@@ -244,8 +244,6 @@ def get_identity_for_context() -> IdentityContext:
             permitted_actions=permitted_action_enums,
             restricted_capabilities=identity.restricted_capabilities,
             # Include overrides for DMAs
-            dsdma_prompt_template=identity.core_profile.dsdma_prompt_template,
-            csdma_overrides=identity.core_profile.csdma_overrides,
             action_selection_pdma_overrides=identity.core_profile.action_selection_pdma_overrides,
         )
 

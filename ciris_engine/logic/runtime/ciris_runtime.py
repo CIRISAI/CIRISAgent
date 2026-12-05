@@ -199,25 +199,14 @@ class CIRISRuntime(ServicePropertyMixin):
         if not self.agent_identity:
             return None
 
-        from ciris_engine.schemas.config.agent import AgentTemplate, DSDMAConfiguration
-
-        dsdma_config = None
-        if (
-            self.agent_identity.core_profile.domain_specific_knowledge
-            or self.agent_identity.core_profile.dsdma_prompt_template
-        ):
-            dsdma_config = DSDMAConfiguration(
-                domain_specific_knowledge=self.agent_identity.core_profile.domain_specific_knowledge,
-                prompt_template=self.agent_identity.core_profile.dsdma_prompt_template,
-            )
+        from ciris_engine.schemas.config.agent import AgentTemplate
 
         return AgentTemplate(
             name=self.agent_identity.agent_id,
             description=self.agent_identity.core_profile.description,
             role_description=self.agent_identity.core_profile.role_description,
             permitted_actions=self.agent_identity.permitted_actions,
-            dsdma_kwargs=dsdma_config,
-            csdma_overrides=self.agent_identity.core_profile.csdma_overrides,
+            domain_specific_knowledge=self.agent_identity.core_profile.domain_specific_knowledge or None,
             action_selection_pdma_overrides=self.agent_identity.core_profile.action_selection_pdma_overrides,
         )
 

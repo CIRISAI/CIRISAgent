@@ -6,7 +6,7 @@ Minimal schemas for agent identity and templates.
 
 from typing import Any, Dict, List, Optional, Union
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from ciris_engine.schemas.config.cognitive_state_behaviors import CognitiveStateBehaviors
 from ciris_engine.schemas.config.tickets import TicketsConfig
@@ -14,6 +14,9 @@ from ciris_engine.schemas.config.tickets import TicketsConfig
 # Field description constants to avoid duplication
 _DESC_SYSTEM_PROMPT = "Override system prompt"
 _DESC_USER_PROMPT_TEMPLATE = "Override user prompt template"
+#: Template fields that existed only for the deleted DSDMA and CSDMA evaluators. A template carrying one is refused.
+RETIRED_TEMPLATE_FIELDS = ("dsdma_kwargs", "csdma_overrides")
+
 _DESC_ACCORD_HEADER = "Accord mode: 'full' (default), 'compressed' (for testing/benchmarking), or 'none'"
 
 
@@ -73,9 +76,8 @@ class AgentTemplate(BaseModel):
         None,
         description=(
             "Domain of expertise this agent operates in (e.g. 'Personal Assistance', "
-            "'Community Moderation', 'CIRIS Outreach'). Surfaced to the DSDMA prompt "
-            "as `{domain_name}` so the LLM has a concrete domain framing instead of "
-            "the agent's identity name. Falls back to `name` when unset."
+            "'Community Moderation', 'CIRIS Outreach'). A plain name for the domain; "
+            "what the agent knows about it is `domain_specific_knowledge`."
         ),
     )
     internal_only: bool = Field(False, description="If true, template is internal/development only")
@@ -84,9 +86,13 @@ class AgentTemplate(BaseModel):
     permitted_actions: List[str] = Field(default_factory=list, description="List of permitted handler actions")
     auto_load_adapters: bool = Field(False, description="Whether to auto-load adapters")
 
+    # What the agent knows about its own domain: its role tag, the scope it works in, the boundaries it defers at.
+    # Copied into the stored identity as `core_profile.domain_specific_knowledge`.
+    domain_specific_knowledge: Optional[Dict[str, Union[str, List[str], Dict[str, str]]]] = Field(
+        None, description="Domain knowledge: role, rules, boundaries, examples"
+    )
+
     # DMA overrides
-    dsdma_kwargs: Optional["DSDMAConfiguration"] = Field(None, description="Domain-specific DMA configuration")
-    csdma_overrides: Optional["CSDMAOverrides"] = Field(None, description="Common sense DMA prompt overrides")
     pdma_overrides: Optional["PDMAOverrides"] = Field(None, description="Ethical PDMA prompt overrides")
     action_selection_pdma_overrides: Optional["ActionSelectionOverrides"] = Field(
         None, description="Action selection prompt overrides"
@@ -126,25 +132,19 @@ class AgentTemplate(BaseModel):
             return Stewardship(**v)
         return v  # type: ignore[no-any-return]  # Already a Stewardship instance
 
-    @field_validator("dsdma_kwargs", mode="before")
+    @model_validator(mode="before")
     @classmethod
-    def convert_dsdma_kwargs(cls, v: Any) -> Optional["DSDMAConfiguration"]:
-        """Convert dict to DSDMAConfiguration if needed."""
-        if v is None:
-            return None
-        if isinstance(v, dict):
-            return DSDMAConfiguration(**v)
-        return v  # type: ignore[no-any-return]  # Already a DSDMAConfiguration instance
-
-    @field_validator("csdma_overrides", mode="before")
-    @classmethod
-    def convert_csdma_overrides(cls, v: Any) -> Optional["CSDMAOverrides"]:
-        """Convert dict to CSDMAOverrides if needed."""
-        if v is None:
-            return None
-        if isinstance(v, dict):
-            return CSDMAOverrides(**v)
-        return v  # type: ignore[no-any-return]  # Already a CSDMAOverrides instance
+    def refuse_retired_dma_fields(cls, data: Any) -> Any:
+        """A template written for the deleted DSDMA/CSDMA is refused, never read around (no fallback, no migration)."""
+        if isinstance(data, dict):
+            retired = [key for key in RETIRED_TEMPLATE_FIELDS if key in data]
+            if retired:
+                raise ValueError(
+                    f"template field(s) {', '.join(retired)} are retired (the DSDMA and CSDMA evaluators are gone). "
+                    "Move `dsdma_kwargs.domain_specific_knowledge` to the top-level `domain_specific_knowledge` "
+                    "field, unchanged, and delete `dsdma_kwargs` and `csdma_overrides`."
+                )
+        return data
 
     @field_validator("pdma_overrides", mode="before")
     @classmethod
@@ -249,25 +249,6 @@ class AgentTemplate(BaseModel):
             return CognitiveStateBehaviors(**v)
 
         return v  # type: ignore[no-any-return]  # Already a CognitiveStateBehaviors instance
-
-
-class DSDMAConfiguration(BaseModel):
-    """Configuration for Domain-Specific Decision Making Agent."""
-
-    prompt_template: Optional[str] = Field(None, description="Custom prompt template")
-    domain_specific_knowledge: Optional[Dict[str, Union[str, List[str], Dict[str, str]]]] = Field(
-        None, description="Domain-specific knowledge like rules, principles, examples"
-    )
-    model_config = ConfigDict(defer_build=True, extra="allow")  # Allow domain-specific fields
-
-
-class CSDMAOverrides(BaseModel):
-    """Common Sense DMA prompt overrides."""
-
-    system_prompt: Optional[str] = Field(None, description=_DESC_SYSTEM_PROMPT)
-    user_prompt_template: Optional[str] = Field(None, description=_DESC_USER_PROMPT_TEMPLATE)
-    accord_header: Optional[str] = Field(None, description=_DESC_ACCORD_HEADER)
-    model_config = ConfigDict(defer_build=True, extra="forbid")  # Strict validation
 
 
 class PDMAOverrides(BaseModel):

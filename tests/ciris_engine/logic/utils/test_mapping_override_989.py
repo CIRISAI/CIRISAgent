@@ -30,8 +30,8 @@ FORMERLY_IMMUNE = (
     "action_selection_pdma.closing_reminder",
     "action_selection_pdma.action_params_observe_guidance",
     "action_selection_pdma.action_params_ponder_guidance",
-    "action_selection_pdma.action_params_speak_csdma_guidance",
-    "action_selection_pdma.reasoning_csdma_guidance",
+    "action_selection_pdma.action_params_speak_ambiguity_guidance",
+    "action_selection_pdma.reasoning_ambiguity_guidance",
 )
 
 

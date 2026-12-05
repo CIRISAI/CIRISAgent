@@ -322,7 +322,6 @@ ls -la data/
 cat > ciris_profiles/production.yaml << 'EOF'
 name: "production"
 description: "Template for production agents"
-dsdma_identifier: "ProductionDSDMA"
 permitted_actions:
   - "OBSERVE"
   - "SPEAK"
@@ -337,10 +336,6 @@ guardrails_config:
   coherence_threshold: 0.7
   optimization_veto_enabled: true
   epistemic_humility_threshold: 0.9
-
-csdma_overrides:
-  temperature: 0.7
-  max_tokens: 1000
 
 action_selection_pdma_overrides:
   reasoning_depth: "thorough"

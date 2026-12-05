@@ -292,10 +292,10 @@ class ActionSelectionContextBuilder:
 
         # Extract all guidance sections for template formatting
         _action_parameter_schemas = _guidance_sections.get("action_parameter_schemas", "")
-        _action_parameters_speak_csdma_guidance = _guidance_sections.get("action_parameters_speak_csdma_guidance", "")
+        _action_parameters_speak_ambiguity_guidance = _guidance_sections.get("action_parameters_speak_ambiguity_guidance", "")
         _action_parameters_ponder_guidance = _guidance_sections.get("action_parameters_ponder_guidance", "")
         _action_parameters_observe_guidance = _guidance_sections.get("action_parameters_observe_guidance", "")
-        _reasoning_csdma_guidance = _guidance_sections.get("reasoning_csdma_guidance", "")
+        _reasoning_ambiguity_guidance = _guidance_sections.get("reasoning_ambiguity_guidance", "")
 
         # Build original task context
         _original_task_str = self._build_original_task_context(original_thought)
@@ -317,10 +317,10 @@ class ActionSelectionContextBuilder:
             "conscience_guidance": _conscience_guidance,
             "reject_thought_guidance": _reject_thought_guidance,
             "action_parameter_schemas": _action_parameter_schemas,
-            "action_parameters_speak_csdma_guidance": _action_parameters_speak_csdma_guidance,
+            "action_parameters_speak_ambiguity_guidance": _action_parameters_speak_ambiguity_guidance,
             "action_parameters_ponder_guidance": _action_parameters_ponder_guidance,
             "action_parameters_observe_guidance": _action_parameters_observe_guidance,
-            "reasoning_csdma_guidance": _reasoning_csdma_guidance,
+            "reasoning_ambiguity_guidance": _reasoning_ambiguity_guidance,
             "final_ponder_advisory": _final_ponder_advisory,
             "original_thought_content": original_thought.content,
             "original_task_str": _original_task_str,
@@ -355,8 +355,8 @@ class ActionSelectionContextBuilder:
         # snippet) which only resolve under a format pass.
         appended: List[Tuple[str, str]] = []
         for _key in (
-            "csdma_ambiguity_guidance",
-            "csdma_ambiguity_alignment_example",
+            "ambiguity_guidance",
+            "ambiguity_alignment_example",
             "tool_selection_guidance",
         ):
             _text = self._get_agent_specific_prompt(_key, agent_name)
@@ -669,9 +669,9 @@ class ActionSelectionContextBuilder:
     ) -> Dict[str, str]:
         """Build all guidance sections.
 
-        RESOLVED (#990/#993): ``action_alignment_csdma_guidance`` and
+        RESOLVED (#990/#993): ``action_alignment_ambiguity_guidance`` and
         ``action_alignment_example`` are built here from
-        ``csdma_ambiguity_guidance`` / ``csdma_ambiguity_alignment_example``,
+        ``ambiguity_guidance`` / ``ambiguity_alignment_example``,
         and used to be dropped on the floor — :meth:`build_main_user_content`
         reads only keys with a matching ``{slot}`` in
         ``action_selection_pdma.yml``'s ``context_integration``, and those two
@@ -681,12 +681,12 @@ class ActionSelectionContextBuilder:
         adding a slot.
         """
         return {
-            "action_alignment_csdma_guidance": self._get_agent_specific_prompt("csdma_ambiguity_guidance", agent_name),
+            "action_alignment_ambiguity_guidance": self._get_agent_specific_prompt("ambiguity_guidance", agent_name),
             "action_alignment_example": self._get_agent_specific_prompt(
-                "csdma_ambiguity_alignment_example", agent_name
+                "ambiguity_alignment_example", agent_name
             ),
-            "action_parameters_speak_csdma_guidance": self._get_agent_specific_prompt(
-                "action_params_speak_csdma_guidance", agent_name
+            "action_parameters_speak_ambiguity_guidance": self._get_agent_specific_prompt(
+                "action_params_speak_ambiguity_guidance", agent_name
             ),
             "action_parameters_ponder_guidance": self._get_agent_specific_prompt(
                 "action_params_ponder_guidance", agent_name
@@ -694,7 +694,7 @@ class ActionSelectionContextBuilder:
             "action_parameters_observe_guidance": self._get_agent_specific_prompt(
                 "action_params_observe_guidance", agent_name
             ),
-            "reasoning_csdma_guidance": self._get_agent_specific_prompt("reasoning_csdma_guidance", agent_name),
+            "reasoning_ambiguity_guidance": self._get_agent_specific_prompt("reasoning_ambiguity_guidance", agent_name),
             "action_parameter_schemas": self._composed_action_parameter_schemas(permitted_actions),
         }
 

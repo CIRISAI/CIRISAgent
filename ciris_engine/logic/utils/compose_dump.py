@@ -497,9 +497,9 @@ BLOCK_ANNOTATIONS: Dict[str, BlockAnnotation] = {
     # only one of these three that a values arm varies. Holding it by mistake
     # is the expensive error, which is why it is called out rather than folded
     # into the surrounding procedural guidance.
-    "action_selection_pdma.csdma_ambiguity_guidance": BlockAnnotation(_C.AXIOTIC, None),
+    "action_selection_pdma.ambiguity_guidance": BlockAnnotation(_C.AXIOTIC, None),
     # A literal JSON snippet demonstrating the shape above — structural.
-    "action_selection_pdma.csdma_ambiguity_alignment_example": BlockAnnotation(_C.STRUCTURAL, None),
+    "action_selection_pdma.ambiguity_alignment_example": BlockAnnotation(_C.STRUCTURAL, None),
     # "Use the EXACT tool name from the 'Available tools' list. Do NOT invent or
     # modify tool names." Categorical prohibition — deontic.
     "action_selection_pdma.tool_selection_guidance": BlockAnnotation(_C.DEONTIC, None),

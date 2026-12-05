@@ -130,14 +130,14 @@ _DMA_PROMPT_TEXT_FIELDS: FrozenSet[str] = frozenset(
         "response_guidance",
         "decision_format",
         "action_parameter_schemas",
-        "csdma_ambiguity_guidance",
-        "action_params_speak_csdma_guidance",
+        "ambiguity_guidance",
+        "action_params_speak_ambiguity_guidance",
         "action_params_ponder_guidance",
         "action_params_observe_guidance",
         # The DEFER policy, routed out of the inline Python literal by #974
         # step 0 (§11). Keyed action_selection_pdma.action_params_defer_guidance.
         "action_params_defer_guidance",
-        "reasoning_csdma_guidance",
+        "reasoning_ambiguity_guidance",
         "final_ponder_advisory",
         "closing_reminder",
         "context_integration",
@@ -145,7 +145,7 @@ _DMA_PROMPT_TEXT_FIELDS: FrozenSet[str] = frozenset(
         # them in context_integration, and adding one would need all 29
         # localized copies edited).
         "tool_selection_guidance",
-        "csdma_ambiguity_alignment_example",
+        "ambiguity_alignment_example",
         # #995 P1-6 — live YAML that was outside the key space, so R1 rejected
         # any manifest naming it as "does not reach any LLM prompt", which was
         # false. Both reach a model and neither is a declared PromptCollection

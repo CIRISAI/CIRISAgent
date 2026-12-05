@@ -49,7 +49,7 @@ class TestTemplateLoaderFailure:
                 "name": "invalid",
                 "description": "Invalid template",
                 # Missing required field: role_description
-                "csdma_overrides": {
+                "pdma_overrides": {
                     # Invalid fields that should fail validation
                     "invalid_field": "should fail",
                     "another_invalid": "also should fail",

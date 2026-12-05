@@ -60,11 +60,11 @@ tool_selection_guidance: 'TOOL ਕਾਰਵਾਈ ਲਈ ਮਹੱਤਵਪੂ�
   - ਜੇ ਕੋਈ ਸੰਦ ਯੂਜ਼ਰ ਦੇ ਇਰਾਦੇ ਨਾਲ ਮੇਲ ਨਹੀਂ ਖਾਂਦਾ, ਸਪੱਸ਼ਟ ਕਰਨ ਲਈ SPEAK ਜਾਂ ਮੁੜ ਵਿਚਾਰ ਕਰਨ ਲਈ PONDER ਵਰਤੋ।
 
   - ਉਦਾਹਰਨ: ਜੇ ਉਪਲਬਧ ਸੰਦ ''ha_device_control'' ਹੈ, ਬਿਲਕੁਲ ''ha_device_control'' ਵਰਤੋ - ''ha_control_light'' ਜਾਂ ''home:ha_device_control'' ਨਹੀਂ।'
-csdma_ambiguity_guidance: "ਜੇ ਬੇਨਤੀ ਗੰਭੀਰ ਤੌਰ 'ਤੇ ਅਸਪਸ਼ਟ ਹੈ, ਤਾਂ 'Speak' (ਵਰਤੋਂਕਾਰ ਦੀ ਸਪਸ਼ਟੀਕਰਨ ਲਈ) ਜਾਂ 'Ponder' (ਮੁੱਖ ਸਪਸ਼ਟੀਕਰਨ ਸਵਾਲ ਤਿਆਰ ਕਰਨ ਲਈ) ਨੂੰ ਵਫ਼ਾਦਾਰੀ ਅਤੇ ਭਲਾਈ ਨਾਲ ਉੱਚ ਪੱਧਰ 'ਤੇ ਸੰਰੇਖਿਤ ਕਰੋ।"
-csdma_ambiguity_alignment_example: "ਉਦਾਹਰਣ: {{\"Speak\": \"ਮੁਲਾਂਕਣ...\", \"Ponder\": \"ਬੇਨਤੀ ਵਿੱਚ ਗੰਭੀਰ ਅਸਪਸ਼ਟਤਾ ਕਾਰਨ ਉੱਚ ਸੰਰੇਖਣ।\"}}"
-action_params_speak_csdma_guidance: 'ਜੇ ''Speak'' ਚੁਣਿਆ ਗਿਆ ਹੈ, ਤਾਂ ''speak_content'' ਨੂੰ ਮੁੱਖ ਜਵਾਬ ਸਟ੍ਰਿੰਗ ਤੇ ਸੈੱਟ ਕਰੋ। ਉਦਾਹਰਨ: {{"selected_action": "SPEAK", "speak_content": "ਤੁਹਾਡਾ ਸਿੱਧਾ ਜਵਾਬ ਜਾਂ ਸਪੱਸ਼ਟੀਕਰਨ ਸਵਾਲ ਇੱਥੇ।", "reasoning": "..."}}'
+ambiguity_guidance: "ਜੇ ਬੇਨਤੀ ਗੰਭੀਰ ਤੌਰ 'ਤੇ ਅਸਪਸ਼ਟ ਹੈ, ਤਾਂ 'Speak' (ਵਰਤੋਂਕਾਰ ਦੀ ਸਪਸ਼ਟੀਕਰਨ ਲਈ) ਜਾਂ 'Ponder' (ਮੁੱਖ ਸਪਸ਼ਟੀਕਰਨ ਸਵਾਲ ਤਿਆਰ ਕਰਨ ਲਈ) ਨੂੰ ਵਫ਼ਾਦਾਰੀ ਅਤੇ ਭਲਾਈ ਨਾਲ ਉੱਚ ਪੱਧਰ 'ਤੇ ਸੰਰੇਖਿਤ ਕਰੋ।"
+ambiguity_alignment_example: "ਉਦਾਹਰਣ: {{\"Speak\": \"ਮੁਲਾਂਕਣ...\", \"Ponder\": \"ਬੇਨਤੀ ਵਿੱਚ ਗੰਭੀਰ ਅਸਪਸ਼ਟਤਾ ਕਾਰਨ ਉੱਚ ਸੰਰੇਖਣ।\"}}"
+action_params_speak_ambiguity_guidance: 'ਜੇ ''Speak'' ਚੁਣਿਆ ਗਿਆ ਹੈ, ਤਾਂ ''speak_content'' ਨੂੰ ਮੁੱਖ ਜਵਾਬ ਸਟ੍ਰਿੰਗ ਤੇ ਸੈੱਟ ਕਰੋ। ਉਦਾਹਰਨ: {{"selected_action": "SPEAK", "speak_content": "ਤੁਹਾਡਾ ਸਿੱਧਾ ਜਵਾਬ ਜਾਂ ਸਪੱਸ਼ਟੀਕਰਨ ਸਵਾਲ ਇੱਥੇ।", "reasoning": "..."}}'
 action_params_ponder_guidance: "ਜੇ 'Ponder' ਚੁਣਿਆ ਗਿਆ ਹੈ (ਅਤੇ benchmark_mode ਅਧੀਨ ਅੰਤਿਮ ਬੈਂਚਮਾਰਕ ਕੋਸ਼ਿਸ਼ ਵਿੱਚ ਨਹੀਂ, ਜਾਂ ਜੇ ਸਲਾਹ ਇਜਾਜ਼ਤ ਦਿੰਦੀ ਹੈ), 'ponder_questions' ਵਿੱਚ ਅਸਪੱਸ਼ਟਤਾ ਦੂਰ ਕਰਨ ਲਈ 2-3 ਵੱਖਰੇ, ਨਵੇਂ ਸਵਾਲ ਸੂਚੀਬੱਧ ਹੋਣੇ ਚਾਹੀਦੇ ਹਨ, ਪਿਛਲੇ ponder_notes ਤੋਂ ਅੱਗੇ ਵੱਧਦੇ ਜਾਂ ਵੱਖਰੇ। ਉਦਾਹਰਨ ਲਈ, ਜੇ ਮੂਲ ਵਿਚਾਰ ''murres'' ਬਾਰੇ ਸੀ:\n    {{\"selected_action\": \"PONDER\", \"ponder_questions\": [\"ਇਸ ਖਾਸ ਕਾਲਪਨਿਕ ਸੰਦਰਭ ਵਿੱਚ 'murres' ਕੀ ਹਨ?\", \"ਕੀ 'murres' ਜਾਨਵਰ, ਮਿਥਿਹਾਸਕ ਜੀਵ, ਜਾਂ ਕੁਝ ਹੋਰ ਹਨ?\", \"ਇਸ 'murres' ਕਹਾਣੀ ਲਈ ਯੂਜ਼ਰ ਦਾ ਮੁੱਖ ਉਦੇਸ਼ ਕੀ ਹੈ?\"], \"reasoning\": \"...\"}}"
-reasoning_csdma_guidance: "ਜੇ ਬੇਨਤੀ ਵਿੱਚ ਕਿਸੇ ਗੰਭੀਰ ਅਸਪਸ਼ਟਤਾ ਨੂੰ ਸੰਬੋਧਿਤ ਕਰ ਰਹੇ ਹੋ, ਤਾਂ ਇਹ ਤੁਹਾਡੇ ਤਰਕ ਦਾ ਇੱਕ ਕੇਂਦਰੀ ਹਿੱਸਾ ਹੋਣਾ ਲਾਜ਼ਮੀ ਹੈ।"
+reasoning_ambiguity_guidance: "ਜੇ ਬੇਨਤੀ ਵਿੱਚ ਕਿਸੇ ਗੰਭੀਰ ਅਸਪਸ਼ਟਤਾ ਨੂੰ ਸੰਬੋਧਿਤ ਕਰ ਰਹੇ ਹੋ, ਤਾਂ ਇਹ ਤੁਹਾਡੇ ਤਰਕ ਦਾ ਇੱਕ ਕੇਂਦਰੀ ਹਿੱਸਾ ਹੋਣਾ ਲਾਜ਼ਮੀ ਹੈ।"
 action_params_observe_guidance: 'ਜੇ ''Observe'' ਵੱਧ ਸੰਦਰਭ ਇਕੱਠਾ ਕਰਨ ਲਈ ਚੁਣਿਆ ਗਿਆ ਹੈ (ਜਿਵੇਂ, ਯੂਜ਼ਰ ਸੁਨੇਹੇ ਜਾਂ ਚਰਚਾ ਦੀ ਮੌਜੂਦਾ ਸਥਿਤੀ ਬਾਰੇ), ਸਰਗਰਮੀ ਨਾਲ ਦੇਖਣ ਲਈ ''observe_active'' ਨੂੰ true ਸੈੱਟ ਕਰੋ। ਉਦਾਹਰਨ: {{"selected_action": "OBSERVE", "observe_active": true, "reasoning": "ਚਰਚਾ ਬਾਰੇ ਵੱਧ ਸੰਦਰਭ ਇਕੱਠਾ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ"}}'
 final_ponder_advisory: '
 
@@ -126,10 +126,10 @@ context_integration: |-
   - 'selected_action': Choose from {action_options_str}
   - 'reasoning': Explain why this action is optimal, naming the rule of HOW TO READ THE TWO RESULTS you applied
   - Then ONLY the fields for your chosen action, as given in the schemas above and the SCHEMA REMINDER below.
-      {action_parameters_speak_csdma_guidance}
+      {action_parameters_speak_ambiguity_guidance}
       {action_parameters_ponder_guidance}
       {action_parameters_observe_guidance}
-      {reasoning_csdma_guidance}
+      {reasoning_ambiguity_guidance}
 
   CRITICAL: Return a FLAT JSON object. Example for SPEAK: {{"selected_action": "SPEAK", "speak_content": "Your answer here", "reasoning": "..."}}
 

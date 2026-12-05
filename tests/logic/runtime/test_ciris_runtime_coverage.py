@@ -18,7 +18,7 @@ from unittest.mock import AsyncMock, MagicMock, Mock, patch
 import pytest
 
 from ciris_engine.logic.runtime.ciris_runtime import CIRISRuntime
-from ciris_engine.schemas.config.agent import AgentTemplate, DSDMAConfiguration
+from ciris_engine.schemas.config.agent import AgentTemplate
 from ciris_engine.schemas.processors.states import AgentState
 from tests.fixtures.runtime import (
     real_runtime_with_mock,
@@ -45,10 +45,10 @@ class TestRuntimeProperties:
 
     @pytest.mark.asyncio
     async def test_profile_property_with_identity_and_dsdma(self, real_runtime_with_mock):
-        """Test profile property creates AgentTemplate with DSDMA config."""
+        """Test profile property creates AgentTemplate with domain knowledge."""
         runtime = real_runtime_with_mock
 
-        # Create mock agent identity with DSDMA configuration
+        # Create mock agent identity with domain knowledge
         mock_identity = Mock()
         mock_identity.agent_id = "test_agent"
         mock_identity.permitted_actions = ["read", "write"]
@@ -57,8 +57,6 @@ class TestRuntimeProperties:
         mock_profile.description = "Test agent description"
         mock_profile.role_description = "Test role"
         mock_profile.domain_specific_knowledge = {"medical": "knowledge"}  # Must be dict
-        mock_profile.dsdma_prompt_template = "Custom DSDMA template"
-        mock_profile.csdma_overrides = {}  # Empty dict - schema may not allow extras
         mock_profile.action_selection_pdma_overrides = {}
 
         mock_identity.core_profile = mock_profile
@@ -73,17 +71,15 @@ class TestRuntimeProperties:
         assert profile.description == "Test agent description"
         assert profile.role_description == "Test role"
         assert profile.permitted_actions == ["read", "write"]
-        assert profile.dsdma_kwargs is not None
-        assert isinstance(profile.dsdma_kwargs, DSDMAConfiguration)
-        assert profile.dsdma_kwargs.domain_specific_knowledge == {"medical": "knowledge"}
-        assert profile.dsdma_kwargs.prompt_template == "Custom DSDMA template"
+        assert profile.domain_specific_knowledge == {"medical": "knowledge"}
+        assert not hasattr(profile, "dsdma_kwargs")
 
     @pytest.mark.asyncio
-    async def test_profile_property_with_identity_no_dsdma(self, real_runtime_with_mock):
-        """Test profile property creates AgentTemplate without DSDMA config."""
+    async def test_profile_property_with_identity_no_domain_knowledge(self, real_runtime_with_mock):
+        """Test profile property creates AgentTemplate without domain knowledge."""
         runtime = real_runtime_with_mock
 
-        # Create mock agent identity WITHOUT DSDMA configuration
+        # Create mock agent identity without domain knowledge
         mock_identity = Mock()
         mock_identity.agent_id = "test_agent"
         mock_identity.permitted_actions = ["read"]
@@ -91,9 +87,7 @@ class TestRuntimeProperties:
         mock_profile = Mock()
         mock_profile.description = "Test description"
         mock_profile.role_description = "Test role"
-        mock_profile.domain_specific_knowledge = None  # No DSDMA
-        mock_profile.dsdma_prompt_template = None
-        mock_profile.csdma_overrides = {}
+        mock_profile.domain_specific_knowledge = None
         mock_profile.action_selection_pdma_overrides = {}
 
         mock_identity.core_profile = mock_profile
@@ -102,10 +96,10 @@ class TestRuntimeProperties:
         # Get profile
         profile = runtime.profile
 
-        # Verify AgentTemplate was created without DSDMA
+        # Verify AgentTemplate was created without domain knowledge
         assert isinstance(profile, AgentTemplate)
         assert profile.name == "test_agent"
-        assert profile.dsdma_kwargs is None
+        assert profile.domain_specific_knowledge is None
 
     @pytest.mark.asyncio
     async def test_maintenance_service_property(self, real_runtime_with_mock):

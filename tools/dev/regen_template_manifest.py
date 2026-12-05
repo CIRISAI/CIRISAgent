@@ -40,7 +40,6 @@ import json
 import os
 import pathlib
 import sys
-from datetime import datetime, timezone
 
 import yaml
 
@@ -70,12 +69,12 @@ def collect() -> dict[str, dict[str, str]]:
 
 
 def unsigned_manifest(templates: dict) -> bytes:
-    """The manifest's bytes: no root key and no root signature (the classical root is retired)."""
-    doc = {
-        "version": "1.0",
-        "created_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
-        "templates": templates,
-    }
+    """The manifest's bytes, a function of the templates and nothing else.
+
+    No root key and no root signature (the classical root is retired), and no time: a stamp made every rebuild a
+    different manifest with no template changed.
+    """
+    doc = {"version": "1.0", "templates": templates}
     return (json.dumps(doc, indent=2) + "\n").encode("utf-8")
 
 
@@ -106,10 +105,10 @@ def check() -> int:
 def freeze() -> bool:
     """Bring the manifest up to the templates on disk. True when it was rewritten (any signature over it is void)."""
     templates = collect()
-    current = json.loads(MANIFEST.read_text(encoding="utf-8")) if MANIFEST.exists() else {}
-    if current.get("templates") == templates and "root_signature" not in current and "root_public_key" not in current:
+    built = unsigned_manifest(templates)
+    if MANIFEST.exists() and MANIFEST.read_bytes() == built:
         return False
-    MANIFEST.write_bytes(unsigned_manifest(templates))
+    MANIFEST.write_bytes(built)
     HYBRID.unlink(missing_ok=True)
     for name in templates:
         print(f"  {name}: {templates[name]['checksum'][7:19]}...")

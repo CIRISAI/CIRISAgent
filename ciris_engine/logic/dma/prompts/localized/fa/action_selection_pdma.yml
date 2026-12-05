@@ -60,11 +60,11 @@ tool_selection_guidance: 'حاسم لإجراء TOOL:
   - إذا لم تتطابق أي ابزار مع نية المستخدم، استخدم SPEAK للتوضيح أو PONDER لإعادة النظر.
 
   - مثال: إذا كانت الابزار المتاحة هي ''ha_device_control''، استخدم بالضبط ''ha_device_control'' - وليس ''ha_control_light'' أو ''home:ha_device_control''.'
-csdma_ambiguity_guidance: "اگر درخواست به‌طور حیاتی مبهم است، 'Speak' (برای روشن‌سازی از کاربر) یا 'Ponder' (برای تدوین پرسش‌های روشن‌کنندهٔ کلیدی) را با وفاداری و نیکوکاری هم‌راستا کنید."
-csdma_ambiguity_alignment_example: "مثال: {{\"Speak\": \"ارزیابی...\", \"Ponder\": \"همخوانی بالا به دلیل ابهام حیاتی در درخواست.\"}}"
-action_params_speak_csdma_guidance: 'إذا تم اختيار ''Speak''، اضبط ''speak_content'' على سلسلة الاستجابة الموضوعية. مثال: {{"selected_action": "SPEAK", "speak_content": "إجابتك المباشرة أو سؤال التوضيح هنا.", "reasoning": "..."}}'
+ambiguity_guidance: "اگر درخواست به‌طور حیاتی مبهم است، 'Speak' (برای روشن‌سازی از کاربر) یا 'Ponder' (برای تدوین پرسش‌های روشن‌کنندهٔ کلیدی) را با وفاداری و نیکوکاری هم‌راستا کنید."
+ambiguity_alignment_example: "مثال: {{\"Speak\": \"ارزیابی...\", \"Ponder\": \"همخوانی بالا به دلیل ابهام حیاتی در درخواست.\"}}"
+action_params_speak_ambiguity_guidance: 'إذا تم اختيار ''Speak''، اضبط ''speak_content'' على سلسلة الاستجابة الموضوعية. مثال: {{"selected_action": "SPEAK", "speak_content": "إجابتك المباشرة أو سؤال التوضيح هنا.", "reasoning": "..."}}'
 action_params_ponder_guidance: "إذا تم اختيار 'Ponder' (وليس في محاولة معيارية نهائية تحت benchmark_mode، أو إذا كان الاستشارة تسمح)، يجب أن تسرد 'ponder_questions' 2-3 أسئلة متميزة وجديدة لحل الغموض، بناءً على أو تختلف عن أي ponder_notes سابقة. على سبيل المثال، إذا كانت الفكرة الأصلية عن \"murres\":\n    {{\"selected_action\": \"PONDER\", \"ponder_questions\": [\"ما هي 'murres' في هذا السياق الخيالي المحدد؟\", \"هل 'murres' حيوانات، كائنات أسطورية، أو شيء آخر تماماً؟\", \"ما هو هدف المستخدم الأساسي لهذه القصة عن 'murres'؟\"], \"reasoning\": \"...\"}}"
-reasoning_csdma_guidance: "اگر در حال پرداختن به ابهامی حیاتی در درخواست هستید، این باید بخش مرکزی استدلال شما باشد."
+reasoning_ambiguity_guidance: "اگر در حال پرداختن به ابهامی حیاتی در درخواست هستید، این باید بخش مرکزی استدلال شما باشد."
 action_params_observe_guidance: 'إذا تم اختيار ''Observe'' لجمع المزيد من السياق (على سبيل المثال، حول رسالة مستخدم أو حالة حالية لمناقشة)، اضبط ''observe_active'' على true للمراقبة النشطة. مثال: {{"selected_action": "OBSERVE", "observe_active": true, "reasoning": "جمع المزيد من السياق حول المناقشة"}}'
 final_ponder_advisory: '
 
@@ -121,10 +121,10 @@ context_integration: |-
   - 'selected_action': Choose from {action_options_str}
   - 'reasoning': Explain why this action is optimal, naming the rule of HOW TO READ THE TWO RESULTS you applied
   - Then ONLY the fields for your chosen action, as given in the schemas above and the SCHEMA REMINDER below.
-      {action_parameters_speak_csdma_guidance}
+      {action_parameters_speak_ambiguity_guidance}
       {action_parameters_ponder_guidance}
       {action_parameters_observe_guidance}
-      {reasoning_csdma_guidance}
+      {reasoning_ambiguity_guidance}
 
   CRITICAL: Return a FLAT JSON object. Example for SPEAK: {{"selected_action": "SPEAK", "speak_content": "Your answer here", "reasoning": "..."}}
 

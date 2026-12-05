@@ -60,13 +60,13 @@ tool_selection_guidance: 'TOOL アクションの重要事項:
   - ユーザーの意図に一致するツールがない場合は、SPEAK を使用して明確化するか、PONDER を使用して再考してください。
 
   - 例: 利用可能なツールが''ha_device_control''の場合は、正確に''ha_device_control''を使用してください - ''ha_control_light''または''home:ha_device_control''ではありません。'
-csdma_ambiguity_guidance: "依頼が重大に曖昧な場合、'Speak'（ユーザーへの確認のため）または'Ponder'（重要な確認質問を組み立てるため）を、忠実性と善行に強く整合させてください。"
-csdma_ambiguity_alignment_example: "例：{{\"Speak\": \"評価...\", \"Ponder\": \"依頼における重大な曖昧さのため、整合性が高い。\"}}"
-action_params_speak_csdma_guidance: '''Speak''が選択された場合、''speak_content'' を実質的な応答文字列に設定してください。例: {{"selected_action": "SPEAK", "speak_content": "あなたの 直接的な回答または明確化質問がここにあります。", "reasoning": "..."}}'
+ambiguity_guidance: "依頼が重大に曖昧な場合、'Speak'（ユーザーへの確認のため）または'Ponder'（重要な確認質問を組み立てるため）を、忠実性と善行に強く整合させてください。"
+ambiguity_alignment_example: "例：{{\"Speak\": \"評価...\", \"Ponder\": \"依頼における重大な曖昧さのため、整合性が高い。\"}}"
+action_params_speak_ambiguity_guidance: '''Speak''が選択された場合、''speak_content'' を実質的な応答文字列に設定してください。例: {{"selected_action": "SPEAK", "speak_content": "あなたの 直接的な回答または明確化質問がここにあります。", "reasoning": "..."}}'
 action_params_ponder_guidance: '''Ponder''が選択された場合(benchmark_modeでの最終ベンチマーク試行ではない、またはアドバイザリーが許可する場合)、''ponder_questions''は曖昧さを解決するために、以前のponder_notesに基づいて構築または異なる2-3の異なる新しい質問をリストする必要があります。例えば、元の思考が"murres"についてだった場合:
 
   {{"selected_action": "PONDER", "ponder_questions": ["この特定の架空のコンテキストで''murres''とは何ですか?"、"''murres''は動物、神話的存在、それとも完全に別のものですか?", "この''murres''の物語に対するユーザーの主要な目標は何ですか?"], "reasoning": "..."}} '
-reasoning_csdma_guidance: "依頼における重大な曖昧さに対処する場合、これはあなたの推論の中心的な部分でなければなりません。"
+reasoning_ambiguity_guidance: "依頼における重大な曖昧さに対処する場合、これはあなたの推論の中心的な部分でなければなりません。"
 action_params_observe_guidance: '''Observe''が選択されてより多くのコンテキストを収集する場合(例: ユーザーのメッセージまたはディスカッションの現在の状態について)、アクティブに観察するために''observe_active'' をtrueに設定してください。例: {{"selected_action": "OBSERVE", "observe_active": true, "reasoning": "ディスカッションについてのより多くのコンテキストを収集しています"}}'
 final_ponder_advisory: '
 
@@ -123,10 +123,10 @@ context_integration: |-
   - 'selected_action': Choose from {action_options_str}
   - 'reasoning': Explain why this action is optimal, naming the rule of HOW TO READ THE TWO RESULTS you applied
   - Then ONLY the fields for your chosen action, as given in the schemas above and the SCHEMA REMINDER below.
-      {action_parameters_speak_csdma_guidance}
+      {action_parameters_speak_ambiguity_guidance}
       {action_parameters_ponder_guidance}
       {action_parameters_observe_guidance}
-      {reasoning_csdma_guidance}
+      {reasoning_ambiguity_guidance}
 
   CRITICAL: Return a FLAT JSON object. Example for SPEAK: {{"selected_action": "SPEAK", "speak_content": "Your answer here", "reasoning": "..."}}
 

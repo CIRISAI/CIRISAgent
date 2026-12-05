@@ -60,11 +60,11 @@ tool_selection_guidance: 'TOOL လုပ်ဆောင်ချက်အတွ�
   - အသုံးပြုသူ၏ရည်ရွယ်ချက်နှင့် ကိုက်ညီသောကိရိယာမရှိလျှင်၊ ရှင်းလင်းရန် SPEAK ကို သို့မဟုတ် ပြန်စဉ်းစားရန် PONDER ကို အသုံးပြုပါ။
 
   - ဥပမာ: ရရှိနိုင်သောကိရိယာသည် ''ha_device_control'' ဖြစ်လျှင်၊ တိကျစွာ ''ha_device_control'' ကို အသုံးပြုပါ - ''ha_control_light'' သို့မဟုတ် ''home:ha_device_control'' မဟုတ်ပါ။'
-csdma_ambiguity_guidance: "တောင်းဆိုချက်သည် အရေးကြီးစွာ ဝေခွဲမရပါက၊ 'Speak' (အသုံးပြုသူ ရှင်းလင်းချက်အတွက်) သို့မဟုတ် 'Ponder' (အဓိက ရှင်းလင်းမေးခွန်းများ ဖော်ထုတ်ရန်) ကို သစ္စာရှိမှု (Fidelity) နှင့် ကောင်းကျိုးပြုခြင်း (Do-Good) နှင့် အလွန်ကိုက်ညီအောင် ပြုလုပ်ပါ။"
-csdma_ambiguity_alignment_example: "ဥပမာ: {{\"Speak\": \"အကဲဖြတ်ချက်...\", \"Ponder\": \"တောင်းဆိုချက်တွင် အရေးကြီးသော ဝေခွဲမရမှုကြောင့် မြင့်မားသော ကိုက်ညီမှု။\"}}"
-action_params_speak_csdma_guidance: 'သို့မဟုတ် ''ပြောပါ'' ကို ရွေးချယ်လျှင်၊ ''speak_content'' ကို အဓိကတုံ့ပြန်မှုစာကြောင်းသို့ သတ်မှတ်ပါ။ ဥပမာ: {{"selected_action": "SPEAK", "speak_content": "သင်၏တိုက်ရိုက်အဖြေ သို့မဟုတ် ရှင်းလင်းရေးမေးခွန်းကို ဤနေရာတွင် ထည့်ပါ။", "reasoning": "..."}}'
+ambiguity_guidance: "တောင်းဆိုချက်သည် အရေးကြီးစွာ ဝေခွဲမရပါက၊ 'Speak' (အသုံးပြုသူ ရှင်းလင်းချက်အတွက်) သို့မဟုတ် 'Ponder' (အဓိက ရှင်းလင်းမေးခွန်းများ ဖော်ထုတ်ရန်) ကို သစ္စာရှိမှု (Fidelity) နှင့် ကောင်းကျိုးပြုခြင်း (Do-Good) နှင့် အလွန်ကိုက်ညီအောင် ပြုလုပ်ပါ။"
+ambiguity_alignment_example: "ဥပမာ: {{\"Speak\": \"အကဲဖြတ်ချက်...\", \"Ponder\": \"တောင်းဆိုချက်တွင် အရေးကြီးသော ဝေခွဲမရမှုကြောင့် မြင့်မားသော ကိုက်ညီမှု။\"}}"
+action_params_speak_ambiguity_guidance: 'သို့မဟုတ် ''ပြောပါ'' ကို ရွေးချယ်လျှင်၊ ''speak_content'' ကို အဓိကတုံ့ပြန်မှုစာကြောင်းသို့ သတ်မှတ်ပါ။ ဥပမာ: {{"selected_action": "SPEAK", "speak_content": "သင်၏တိုက်ရိုက်အဖြေ သို့မဟုတ် ရှင်းလင်းရေးမေးခွန်းကို ဤနေရာတွင် ထည့်ပါ။", "reasoning": "..."}}'
 action_params_ponder_guidance: "သို့မဟုတ် 'စဉ်းစားပါ' ကို ရွေးချယ်လျှင် (နှင့် benchmark_mode အောက်တွင် နောက်ဆုံး benchmark ကြိုးစားမှုမဟုတ်လျှင် သို့မဟုတ် အကြံဉာဏ်က ခွင့်ပြုလျှင်)၊ 'ponder_questions' သည် မရှင်းလင်းမှုကို ဖြေရှင်းရန် ၂-၃ ကွဲပြားသော၊ အသစ်သောမေးခွန်းများကို စာရင်းပြုရမည်၊ မည်သည့်ယခင် ponder_notes အပေါ် တည်ဆောက် သို့မဟုတ် ကွဲပြားခြင်း။ ဥပမာအားဖြင့်၊ မူလအတွေးအကြံသည် \"murres\" အကြောင်းဖြစ်လျှင်:\n    {{\"selected_action\": \"PONDER\", \"ponder_questions\": [\"ဤတိကျသောစိတ်ကူးယဉ်အကြောင်းအရာတွင် 'murres' ဆိုသည်မှာ ဘာလဲ?\", \"'murres' များသည် တိရစ္ဆာန်များ၊ ဒဏ္ဍာရီဆိုင်ရာသတ္တဝါများ သို့မဟုတ် လုံးဝအခြားအရာတစ်ခုခုလား?\", \"ဤ 'murres' ဇာတ်ကြောင်းအတွက် အသုံးပြုသူ၏ အဓိကရည်မှန်းချက်က ဘာလဲ?\"], \"reasoning\": \"...\"}}"
-reasoning_csdma_guidance: "တောင်းဆိုချက်တွင် အရေးကြီးသော ဝေခွဲမရမှုကို ဖြေရှင်းနေပါက၊ ၎င်းသည် သင်၏ ကျိုးကြောင်းဆင်ခြင်မှု၏ အဓိကအစိတ်အပိုင်း ဖြစ်ရပါမည်။"
+reasoning_ambiguity_guidance: "တောင်းဆိုချက်တွင် အရေးကြီးသော ဝေခွဲမရမှုကို ဖြေရှင်းနေပါက၊ ၎င်းသည် သင်၏ ကျိုးကြောင်းဆင်ခြင်မှု၏ အဓိကအစိတ်အပိုင်း ဖြစ်ရပါမည်။"
 action_params_observe_guidance: 'သို့မဟုတ် အသုံးပြုသူ၏မက်ဆေ့ချ် သို့မဟုတ် ဆွေးနွေးမှု၏ လက်ရှိအခြေအနေအကြောင်း ပိုမိုများသောအကြောင်းအရာ စုစည်းရန် ''လေ့လာပါ'' ကို ရွေးချယ်လျှင်၊ ''observe_active'' ကို true သို့ သတ်မှတ်၍ တက်ကြွစွာလေ့လာပါ။ ဥပမာ: {{"selected_action": "OBSERVE", "observe_active": true, "reasoning": "ဆွေးနွေးမှုအကြောင်း ပိုမိုများသောအကြောင်းအရာ စုစည်းနေသည်"}}'
 final_ponder_advisory: |-
 
@@ -117,10 +117,10 @@ context_integration: |-
   - 'selected_action': Choose from {action_options_str}
   - 'reasoning': Explain why this action is optimal, naming the rule of HOW TO READ THE TWO RESULTS you applied
   - Then ONLY the fields for your chosen action, as given in the schemas above and the SCHEMA REMINDER below.
-      {action_parameters_speak_csdma_guidance}
+      {action_parameters_speak_ambiguity_guidance}
       {action_parameters_ponder_guidance}
       {action_parameters_observe_guidance}
-      {reasoning_csdma_guidance}
+      {reasoning_ambiguity_guidance}
 
   CRITICAL: Return a FLAT JSON object. Example for SPEAK: {{"selected_action": "SPEAK", "speak_content": "Your answer here", "reasoning": "..."}}
 

@@ -41,7 +41,6 @@ import hashlib
 import json
 import pathlib
 import sys
-from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -76,15 +75,27 @@ def manifest_files() -> dict[str, Path]:
 
 
 def build() -> bytes:
-    prev = json.loads(MANIFEST.read_text(encoding="utf-8")) if MANIFEST.exists() else {}
+    """The manifest's bytes, a function of the named files and nothing else.
+
+    No time and no signer in here: who signed and over which bytes is the signature file's to say, and a stamp
+    made every rebuild a different manifest (a re-run of --prepare moved the sha256 with no file changed).
+    """
     doc = {
         # The served edition (constants.DEFAULT_CORPUS_EDITION).
         "version": "1.3",
         "files": {name: {"sha256": hashlib.sha256(p.read_bytes()).hexdigest()} for name, p in manifest_files().items()},
-        "signed_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "signer": "accord holder",
     }
     return (json.dumps(doc, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def freeze() -> bool:
+    """Bring the manifest up to the files on disk. True when its bytes changed (any signature over it is void)."""
+    built = build()
+    if MANIFEST.exists() and MANIFEST.read_bytes() == built:
+        return False
+    MANIFEST.write_bytes(built)
+    HYBRID.unlink(missing_ok=True)
+    return True
 
 
 def check() -> int:
@@ -121,12 +132,10 @@ PREIMAGE_NAME = "accord_manifest.preimage.bin"
 
 def prepare_signing(out_dir: pathlib.Path, key_label: str = "A1") -> int:
     """Freeze the manifest and write what the holder signs (a holder's key never sits on a build machine)."""
-    # Freeze the bytes the holder will sign: build once, write, and never rebuild before --attach (build() stamps
-    # signed_at). A stale signature file would not cover these bytes, so it goes.
-    # --as-is: the bytes on disk, unchanged (and the signature file left alone).
+    # A rebuild that changes the bytes voids the signature file, so it goes with them; one that changes nothing
+    # leaves both. --as-is: the bytes on disk, unchanged, whatever a rebuild would say.
     if "--as-is" not in sys.argv:
-        MANIFEST.write_bytes(build())
-        HYBRID.unlink(missing_ok=True)
+        print(f"manifest {'rewritten (unsigned)' if freeze() else 'already up to date'}: {MANIFEST}")
     return holder_signing.prepare(DOMAIN, MANIFEST, out_dir / PREIMAGE_NAME, key_label)
 
 

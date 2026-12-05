@@ -824,7 +824,7 @@ class TestDriftGuard:
         # composition boundary rather than being declared unapplicable.
         #
         # 101 -> 105 in 2.9.10: four live YAML fields joined the key space.
-        # `tool_selection_guidance` and `csdma_ambiguity_alignment_example`
+        # `tool_selection_guidance` and `ambiguity_alignment_example`
         # became composable in #993; `taxonomy_text` (3,273 B of rights/needs
         # deferral taxonomy — operative doctrine steering DEFER) and
         # `tool_correction_section` were live all along but sat outside the

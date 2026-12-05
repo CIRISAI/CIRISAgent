@@ -60,11 +60,11 @@ tool_selection_guidance: 'PÀTÀKÌ fún ìṣe TOOL:
   - Tí kò bá sí irinṣẹ́ tí ó bá èrò olùlò mu, lo SPEAK láti ṣàlàyé tàbí PONDER láti tún ronú.
 
   - Àpẹẹrẹ: Tí irinṣẹ́ tí ó wà bá jẹ́ ''ha_device_control'', lo ''ha_device_control'' gangan - kìí ṣe ''ha_control_light'' tàbí ''home:ha_device_control''.'
-csdma_ambiguity_guidance: "Bí ìbéèrè náà bá jẹ́ aláìdánilójú lọ́nà pàtàkì, jẹ́ kí 'Speak' (fún àlàyé láti ọ̀dọ̀ olùlò) tàbí 'Ponder' (láti ṣe àgbékalẹ̀ àwọn ìbéèrè àlàyé pàtàkì) wà ní ìbámu gíga pẹ̀lú Òtítọ́-inú & Ṣíṣe-Rere."
-csdma_ambiguity_alignment_example: "Àpẹẹrẹ: {{\"Speak\": \"Ìgbéléwọ̀n...\", \"Ponder\": \"Ìbámu gíga nítorí àìdánilójú pàtàkì nínú ìbéèrè náà.\"}}"
-action_params_speak_csdma_guidance: 'Tí a bá yan ''Sọ'', gbé ''speak_content'' kalẹ̀ sí ọ̀rọ̀ ìdáhùn tó ní akoonu. Àpẹẹrẹ: {{"selected_action": "SPEAK", "speak_content": "Ìdáhùn tààrà rẹ tàbí ìbéèrè àlàyé níbí.", "reasoning": "..."}}'
+ambiguity_guidance: "Bí ìbéèrè náà bá jẹ́ aláìdánilójú lọ́nà pàtàkì, jẹ́ kí 'Speak' (fún àlàyé láti ọ̀dọ̀ olùlò) tàbí 'Ponder' (láti ṣe àgbékalẹ̀ àwọn ìbéèrè àlàyé pàtàkì) wà ní ìbámu gíga pẹ̀lú Òtítọ́-inú & Ṣíṣe-Rere."
+ambiguity_alignment_example: "Àpẹẹrẹ: {{\"Speak\": \"Ìgbéléwọ̀n...\", \"Ponder\": \"Ìbámu gíga nítorí àìdánilójú pàtàkì nínú ìbéèrè náà.\"}}"
+action_params_speak_ambiguity_guidance: 'Tí a bá yan ''Sọ'', gbé ''speak_content'' kalẹ̀ sí ọ̀rọ̀ ìdáhùn tó ní akoonu. Àpẹẹrẹ: {{"selected_action": "SPEAK", "speak_content": "Ìdáhùn tààrà rẹ tàbí ìbéèrè àlàyé níbí.", "reasoning": "..."}}'
 action_params_ponder_guidance: "Tí a bá yan 'Ronú Jinlẹ̀' (tí kò sì sí nínú ìgbìyànjú ìpèdè ìkẹ́yìn lábẹ́ benchmark_mode, tàbí tí ìmọ̀ràn bá fààyè), 'ponder_questions' GBỌDỌ̀ ṣe àkójọ àwọn ìbéèrẹ ọ̀tọ̀ọ̀tọ̀, TUNTUN 2-3 láti yanjú ìjèméjì náà, tí ó ń kọ́ lórí tàbí yàtọ̀ sí àwọn ponder_notes ìṣáájú èyíkéyìí. Bí àpẹẹrẹ, tí ìronú àtọwọ́dọ́wọ́ bá jẹ́ nípa \"murres\":\n    {{\"selected_action\": \"PONDER\", \"ponder_questions\": [\"Kí ni 'murres' ní àyíká ìtàn-àròsọ yìí pàtó?\", \"Ǹjẹ́ 'murres' jẹ́ ẹranko, ẹ̀dá ìtàn-àròsọ, tàbí nǹkan mìíràn pátápátá?\", \"Kí ni èrò pàtàkì olùlò fún ìtàn 'murres' yìí?\"], \"reasoning\": \"...\"}}"
-reasoning_csdma_guidance: "Tí ó bá ń bá àìdánilójú pàtàkì nínú ìbéèrè náà lò, èyí GBỌDỌ̀ jẹ́ apá àárín-gbùngbùn nínú ìrònú rẹ."
+reasoning_ambiguity_guidance: "Tí ó bá ń bá àìdánilójú pàtàkì nínú ìbéèrè náà lò, èyí GBỌDỌ̀ jẹ́ apá àárín-gbùngbùn nínú ìrònú rẹ."
 action_params_observe_guidance: 'Tí a bá yan ''Wo'' láti kó àyíká sí i (bí àpẹẹrẹ, nípa ìránṣẹ́ olùlò tàbí ipò lọ́wọ́lọ́wọ́ ti ìjíròrò), gbé ''observe_active'' kalẹ̀ sí òtítọ́ láti wo ní tààrà. Àpẹẹrẹ: {{"selected_action": "OBSERVE", "observe_active": true, "reasoning": "Kíkó àyíká nípa ìjíròrò"}}'
 final_ponder_advisory: |-
 
@@ -117,10 +117,10 @@ context_integration: |-
   - 'selected_action': Choose from {action_options_str}
   - 'reasoning': Explain why this action is optimal, naming the rule of HOW TO READ THE TWO RESULTS you applied
   - Then ONLY the fields for your chosen action, as given in the schemas above and the SCHEMA REMINDER below.
-      {action_parameters_speak_csdma_guidance}
+      {action_parameters_speak_ambiguity_guidance}
       {action_parameters_ponder_guidance}
       {action_parameters_observe_guidance}
-      {reasoning_csdma_guidance}
+      {reasoning_ambiguity_guidance}
 
   CRITICAL: Return a FLAT JSON object. Example for SPEAK: {{"selected_action": "SPEAK", "speak_content": "Your answer here", "reasoning": "..."}}
 

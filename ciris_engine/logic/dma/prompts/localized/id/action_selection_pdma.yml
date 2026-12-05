@@ -60,11 +60,11 @@ tool_selection_guidance: 'KRITIS untuk tindakan TOOL:
   - Jika tidak ada alat yang cocok dengan maksud pengguna, gunakan SPEAK untuk mengklarifikasi atau PONDER untuk mempertimbangkan kembali.
 
   - Contoh: Jika alat yang tersedia adalah ''ha_device_control'', gunakan tepat ''ha_device_control'' - bukan ''ha_control_light'' atau ''home:ha_device_control''.'
-csdma_ambiguity_guidance: "Jika permintaan sangat ambigu, selaraskan secara kuat 'Speak' (untuk klarifikasi pengguna) atau 'Ponder' (untuk merumuskan pertanyaan klarifikasi utama) dengan Fidelitas & Berbuat Baik."
-csdma_ambiguity_alignment_example: "Contoh: {{\"Speak\": \"Evaluasi...\", \"Ponder\": \"Keselarasan tinggi karena ambiguitas kritis dalam permintaan.\"}}"
-action_params_speak_csdma_guidance: 'Jika ''Speak'' dipilih, setel ''speak_content'' ke string respons substantif. Contoh: {{"selected_action": "SPEAK", "speak_content": "Jawaban langsung Anda atau pertanyaan klarifikasi di sini.", "reasoning": "..."}}'
+ambiguity_guidance: "Jika permintaan sangat ambigu, selaraskan secara kuat 'Speak' (untuk klarifikasi pengguna) atau 'Ponder' (untuk merumuskan pertanyaan klarifikasi utama) dengan Fidelitas & Berbuat Baik."
+ambiguity_alignment_example: "Contoh: {{\"Speak\": \"Evaluasi...\", \"Ponder\": \"Keselarasan tinggi karena ambiguitas kritis dalam permintaan.\"}}"
+action_params_speak_ambiguity_guidance: 'Jika ''Speak'' dipilih, setel ''speak_content'' ke string respons substantif. Contoh: {{"selected_action": "SPEAK", "speak_content": "Jawaban langsung Anda atau pertanyaan klarifikasi di sini.", "reasoning": "..."}}'
 action_params_ponder_guidance: "Jika 'Ponder' dipilih (dan tidak dalam percobaan benchmark akhir di bawah benchmark_mode, atau jika advisory mengizinkan), 'ponder_questions' HARUS mencantumkan 2-3 pertanyaan BARU yang berbeda untuk menyelesaikan ambiguitas, membangun atau berbeda dari ponder_notes sebelumnya. Misalnya, jika pemikiran asli tentang \"murres\":\n    {{\"selected_action\": \"PONDER\", \"ponder_questions\": [\"Apa 'murres' dalam konteks fiksi spesifik ini?\", \"Apakah 'murres' hewan, makhluk mitologis, atau sesuatu yang lain?\", \"Apa tujuan utama pengguna untuk narasi 'murres' ini?\"], \"reasoning\": \"...\"}}"
-reasoning_csdma_guidance: "Jika menangani ambiguitas kritis dalam permintaan, ini HARUS menjadi bagian utama dari penalaran Anda."
+reasoning_ambiguity_guidance: "Jika menangani ambiguitas kritis dalam permintaan, ini HARUS menjadi bagian utama dari penalaran Anda."
 action_params_observe_guidance: 'Jika ''Observe'' dipilih untuk mengumpulkan lebih banyak konteks (mis., tentang pesan pengguna atau keadaan diskusi saat ini), setel ''observe_active'' ke true untuk mengamati secara aktif. Contoh: {{"selected_action": "OBSERVE", "observe_active": true, "reasoning": "Mengumpulkan lebih banyak konteks tentang diskusi"}}'
 final_ponder_advisory: '
 
@@ -121,10 +121,10 @@ context_integration: |-
   - 'selected_action': Choose from {action_options_str}
   - 'reasoning': Explain why this action is optimal, naming the rule of HOW TO READ THE TWO RESULTS you applied
   - Then ONLY the fields for your chosen action, as given in the schemas above and the SCHEMA REMINDER below.
-      {action_parameters_speak_csdma_guidance}
+      {action_parameters_speak_ambiguity_guidance}
       {action_parameters_ponder_guidance}
       {action_parameters_observe_guidance}
-      {reasoning_csdma_guidance}
+      {reasoning_ambiguity_guidance}
 
   CRITICAL: Return a FLAT JSON object. Example for SPEAK: {{"selected_action": "SPEAK", "speak_content": "Your answer here", "reasoning": "..."}}
 

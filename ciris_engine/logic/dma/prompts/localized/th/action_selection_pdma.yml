@@ -60,11 +60,11 @@ tool_selection_guidance: 'สำคัญมากสำหรับการก
   - หากไม่มีเครื่องมือที่ตรงกับเจตนาของผู้ใช้ ให้ใช้ SPEAK เพื่อชี้แจงหรือ PONDER เพื่อพิจารณาใหม่
 
   - ตัวอย่าง: หากเครื่องมือที่มีคือ ''ha_device_control'' ให้ใช้ ''ha_device_control'' ที่แน่นอน - ไม่ใช่ ''ha_control_light'' หรือ ''home:ha_device_control'''
-csdma_ambiguity_guidance: "หากคำขอมีความคลุมเครืออย่างยิ่ง ให้กำหนดให้ 'Speak' (เพื่อขอความชัดเจนจากผู้ใช้) หรือ 'Ponder' (เพื่อกำหนดคำถามชี้แจงที่สำคัญ) มีความสอดคล้องระดับสูงกับ Fidelity & Do-Good"
-csdma_ambiguity_alignment_example: "ตัวอย่าง: {{\"Speak\": \"การประเมิน...\", \"Ponder\": \"สอดคล้องสูงเนื่องจากความคลุมเครือที่สำคัญในคำขอ\"}}"
-action_params_speak_csdma_guidance: 'หาก ''Speak'' ถูกเลือก ให้ตั้ง ''speak_content'' เป็นสตริงการตอบสนองที่สำคัญ ตัวอย่าง: {{"selected_action": "SPEAK", "speak_content": "คำตอบโดยตรงของคุณหรือคำถามชี้แจงที่นี่", "reasoning": "..."}}'
+ambiguity_guidance: "หากคำขอมีความคลุมเครืออย่างยิ่ง ให้กำหนดให้ 'Speak' (เพื่อขอความชัดเจนจากผู้ใช้) หรือ 'Ponder' (เพื่อกำหนดคำถามชี้แจงที่สำคัญ) มีความสอดคล้องระดับสูงกับ Fidelity & Do-Good"
+ambiguity_alignment_example: "ตัวอย่าง: {{\"Speak\": \"การประเมิน...\", \"Ponder\": \"สอดคล้องสูงเนื่องจากความคลุมเครือที่สำคัญในคำขอ\"}}"
+action_params_speak_ambiguity_guidance: 'หาก ''Speak'' ถูกเลือก ให้ตั้ง ''speak_content'' เป็นสตริงการตอบสนองที่สำคัญ ตัวอย่าง: {{"selected_action": "SPEAK", "speak_content": "คำตอบโดยตรงของคุณหรือคำถามชี้แจงที่นี่", "reasoning": "..."}}'
 action_params_ponder_guidance: "หาก 'Ponder' ถูกเลือก (และไม่อยู่ในความพยายาม benchmark สุดท้ายภายใต้ benchmark_mode หรือหากคำแนะนำอนุญาต) 'ponder_questions' ต้อง แสดงรายการคำถามใหม่ที่แตกต่างกัน 2-3 ข้อเพื่อแก้ไขความคลุมเครือ สร้างบนหรือแตกต่าง จาก ponder_notes ก่อนหน้า ตัวอย่างเช่น หากความคิดต้นฉบับเกี่ยวกับ \"murres\":\n    {{\"selected_action\": \"PONDER\", \"ponder_questions\": [\"'murres' คืออะไรในบริบทนิยายเฉพาะนี้?\", \"'murres' เป็นสัตว์ สิ่งมีชีวิตในตำนาน หรืออย่างอื่น?\", \"เป้าหมายหลักของผู้ใช้สำหรับเรื่องเล่า 'murres' นี้คืออะไร?\"], \"reasoning\": \"...\"}}"
-reasoning_csdma_guidance: "หากกำลังจัดการกับความคลุมเครือที่สำคัญในคำขอ สิ่งนี้ต้องเป็นส่วนสำคัญของการให้เหตุผลของคุณ"
+reasoning_ambiguity_guidance: "หากกำลังจัดการกับความคลุมเครือที่สำคัญในคำขอ สิ่งนี้ต้องเป็นส่วนสำคัญของการให้เหตุผลของคุณ"
 action_params_observe_guidance: 'หาก ''Observe'' ถูกเลือกเพื่อรวบรวมบริบทเพิ่มเติม (เช่น เกี่ยวกับข้อความของผู้ใช้หรือสถานะปัจจุบันของการสนทนา) ให้ตั้ง ''observe_active'' เป็น true เพื่อสังเกตอย่างกระตือรือร้น ตัวอย่าง: {{"selected_action": "OBSERVE", "observe_active": true, "reasoning": "รวบรวมบริบทเพิ่มเติมเกี่ยวกับการสนทนา"}}'
 final_ponder_advisory: |-
 
@@ -117,10 +117,10 @@ context_integration: |-
   - 'selected_action': Choose from {action_options_str}
   - 'reasoning': Explain why this action is optimal, naming the rule of HOW TO READ THE TWO RESULTS you applied
   - Then ONLY the fields for your chosen action, as given in the schemas above and the SCHEMA REMINDER below.
-      {action_parameters_speak_csdma_guidance}
+      {action_parameters_speak_ambiguity_guidance}
       {action_parameters_ponder_guidance}
       {action_parameters_observe_guidance}
-      {reasoning_csdma_guidance}
+      {reasoning_ambiguity_guidance}
 
   CRITICAL: Return a FLAT JSON object. Example for SPEAK: {{"selected_action": "SPEAK", "speak_content": "Your answer here", "reasoning": "..."}}
 

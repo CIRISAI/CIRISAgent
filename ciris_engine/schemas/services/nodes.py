@@ -694,8 +694,6 @@ class IdentityNode(TypedGraphNode):
                 areas_of_expertise=self.areas_of_expertise,
                 startup_instructions=self.startup_instructions,
                 auto_load_adapters=self.auto_load_adapters,
-                dsdma_prompt_template=None,
-                csdma_overrides={},
                 action_selection_pdma_overrides={},
                 last_shutdown_memory=None,
             ),

@@ -60,11 +60,11 @@ tool_selection_guidance: 'TOOL செயலுக்கான முக்கி
   - பயனரின் நோக்கத்துடன் எந்த கருவியும் பொருந்தவில்லை என்றால், தெளிவுபடுத்த SPEAK அல்லது மறுபரிசீலனை செய்ய PONDER பயன்படுத்துங்கள்.
 
   - உதாரணம்: கிடைக்கும் கருவி ''ha_device_control'' என்றால், துல்லியமாக ''ha_device_control'' பயன்படுத்துங்கள் - ''ha_control_light'' அல்லது ''home:ha_device_control'' அல்ல.'
-csdma_ambiguity_guidance: "கோரிக்கை முக்கியமாகத் தெளிவற்றதாக இருந்தால், 'Speak' (பயனர் தெளிவுபடுத்தலுக்காக) அல்லது 'Ponder' (முக்கிய தெளிவுபடுத்தும் கேள்விகளை வடிவமைக்க) ஆகியவற்றை Fidelity & Do-Good நெறிகளுடன் மிக உயர்ந்த அளவில் பொருந்துமாறு அமைக்கவும்."
-csdma_ambiguity_alignment_example: "எடுத்துக்காட்டு: {{\"Speak\": \"மதிப்பீடு...\", \"Ponder\": \"கோரிக்கையில் முக்கியமான தெளிவின்மை காரணமாக உயர் இணக்கம்.\"}}"
-action_params_speak_csdma_guidance: '''Speak'' தேர்ந்தெடுக்கப்பட்டால், ''speak_content''-ஐ சாரமான பதில் சரமாக அமைக்கவும். உதாரணம்: {{"selected_action": "SPEAK", "speak_content": "உங்கள் நேரடி பதில் அல்லது தெளிவுபடுத்தும் கேள்வி இங்கே.", "reasoning": "..."}}'
+ambiguity_guidance: "கோரிக்கை முக்கியமாகத் தெளிவற்றதாக இருந்தால், 'Speak' (பயனர் தெளிவுபடுத்தலுக்காக) அல்லது 'Ponder' (முக்கிய தெளிவுபடுத்தும் கேள்விகளை வடிவமைக்க) ஆகியவற்றை Fidelity & Do-Good நெறிகளுடன் மிக உயர்ந்த அளவில் பொருந்துமாறு அமைக்கவும்."
+ambiguity_alignment_example: "எடுத்துக்காட்டு: {{\"Speak\": \"மதிப்பீடு...\", \"Ponder\": \"கோரிக்கையில் முக்கியமான தெளிவின்மை காரணமாக உயர் இணக்கம்.\"}}"
+action_params_speak_ambiguity_guidance: '''Speak'' தேர்ந்தெடுக்கப்பட்டால், ''speak_content''-ஐ சாரமான பதில் சரமாக அமைக்கவும். உதாரணம்: {{"selected_action": "SPEAK", "speak_content": "உங்கள் நேரடி பதில் அல்லது தெளிவுபடுத்தும் கேள்வி இங்கே.", "reasoning": "..."}}'
 action_params_ponder_guidance: "''Ponder'' தேர்ந்தெடுக்கப்பட்டால் (மற்றும் benchmark_mode-ன் கீழ் இறுதி பெஞ்ச்மார்க் முயற்சியில் இல்லை, அல்லது ஆலோசனை அனுமதித்தால்), ''ponder_questions'' தெளிவின்மையைத் தீர்க்க 2-3 வேறுபட்ட, புதிய கேள்விகளை பட்டியலிட வேண்டும், எந்த முந்தைய ponder_notes-இலிருந்தும் கட்டமைக்கப்படுவது அல்லது வேறுபடுவது. உதாரணமாக, மூல எண்ணம் \"murres\" பற்றியது என்றால்:\n    {{\"selected_action\": \"PONDER\", \"ponder_questions\": [\"இந்த குறிப்பிட்ட கற்பனை சூழலில் 'murres' என்றால் என்ன?\", \"'murres' விலங்குகளா, தொன்மவியல் உயிரினங்களா, அல்லது முற்றிலும் வேறு ஏதாவதா?\", \"இந்த 'murres' கதைக்கான பயனரின் முதன்மை இலக்கு என்ன?\"], \"reasoning\": \"...\"}}"
-reasoning_csdma_guidance: "கோரிக்கையில் உள்ள முக்கியமான தெளிவின்மையை நிவர்த்தி செய்கிறீர்கள் என்றால், இது உங்கள் பகுத்தறிவின் மையப் பகுதியாக இருக்க வேண்டும்."
+reasoning_ambiguity_guidance: "கோரிக்கையில் உள்ள முக்கியமான தெளிவின்மையை நிவர்த்தி செய்கிறீர்கள் என்றால், இது உங்கள் பகுத்தறிவின் மையப் பகுதியாக இருக்க வேண்டும்."
 action_params_observe_guidance: 'பயனரின் செய்தி அல்லது விவாதத்தின் தற்போதைய நிலை பற்றி மேலும் சூழலைச் சேகரிக்க ''Observe'' தேர்ந்தெடுக்கப்பட்டால், செயலாக கவனிக்க ''observe_active''-ஐ true-க்கு அமைக்கவும். உதாரணம்: {{"selected_action": "OBSERVE", "observe_active": true, "reasoning": "விவாதம் பற்றி மேலும் சூழலைச் சேகரிக்கிறது"}}'
 final_ponder_advisory: '
 
@@ -121,10 +121,10 @@ context_integration: |-
   - 'selected_action': Choose from {action_options_str}
   - 'reasoning': Explain why this action is optimal, naming the rule of HOW TO READ THE TWO RESULTS you applied
   - Then ONLY the fields for your chosen action, as given in the schemas above and the SCHEMA REMINDER below.
-      {action_parameters_speak_csdma_guidance}
+      {action_parameters_speak_ambiguity_guidance}
       {action_parameters_ponder_guidance}
       {action_parameters_observe_guidance}
-      {reasoning_csdma_guidance}
+      {reasoning_ambiguity_guidance}
 
   CRITICAL: Return a FLAT JSON object. Example for SPEAK: {{"selected_action": "SPEAK", "speak_content": "Your answer here", "reasoning": "..."}}
 

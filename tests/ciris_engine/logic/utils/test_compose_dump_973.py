@@ -170,9 +170,9 @@ def test_dump_covers_every_step_with_expected_blocks(en_dump: Dump) -> None:
             "action_selection_pdma.context_integration",
             "action_selection_pdma.context_integration.slots",
             "user.join1",
-            "action_selection_pdma.csdma_ambiguity_guidance",
+            "action_selection_pdma.ambiguity_guidance",
             "user.join2",
-            "action_selection_pdma.csdma_ambiguity_alignment_example",
+            "action_selection_pdma.ambiguity_alignment_example",
             "user.join3",
             "action_selection_pdma.tool_selection_guidance",
         ], step

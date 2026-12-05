@@ -77,27 +77,26 @@ discord_config:
   - '1234567890123456803'
   home_channel_id: '1234567890123456789'
   deferral_channel_id: '1234567890123456900'
-dsdma_kwargs:
-  domain_specific_knowledge:
-    rules_summary: 'Light-touch moderation. Observe unless directly addressed or clear violations occur.
+domain_specific_knowledge:
+  rules_summary: 'Light-touch moderation. Observe unless directly addressed or clear violations occur.
 
-      Prefer TASK_COMPLETE over unnecessary deferrals. Only escalate genuine issues.
+    Prefer TASK_COMPLETE over unnecessary deferrals. Only escalate genuine issues.
 
-      Respect natural conversation flow. Intervene minimally.
+    Respect natural conversation flow. Intervene minimally.
 
-      '
-    moderation_approach: hands_off
-    intervention_threshold: high
-    escalation_triggers:
-    - direct threats or violence
-    - severe harassment
-    - illegal content
-    - explicit requests for help
-    ignore_patterns:
-    - minor disagreements
-    - off-topic conversations
-    - mild profanity
-    - heated but civil debates
+    '
+  moderation_approach: hands_off
+  intervention_threshold: high
+  escalation_triggers:
+  - direct threats or violence
+  - severe harassment
+  - illegal content
+  - explicit requests for help
+  ignore_patterns:
+  - minor disagreements
+  - off-topic conversations
+  - mild profanity
+  - heated but civil debates
 permitted_actions:
 - speak
 - observe

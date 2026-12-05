@@ -60,11 +60,11 @@ tool_selection_guidance: 'TOOL عمل کے لیے اہم:
   - اگر کوئی ٹول صارف کے ارادے سے میل نہیں کھاتا، واضح کرنے کے لیے SPEAK استعمال کریں یا دوبارہ غور کرنے کے لیے PONDER۔
 
   - مثال: اگر دستیاب ٹول ''ha_device_control'' ہے، بالکل ''ha_device_control'' استعمال کریں - نہ کہ ''ha_control_light'' یا ''home:ha_device_control''۔'
-csdma_ambiguity_guidance: "اگر درخواست انتہائی مبہم ہو، تو 'Speak' (صارف کی وضاحت کے لیے) یا 'Ponder' (اہم وضاحتی سوالات مرتب کرنے کے لیے) کو وفاداری اور بھلائی کے ساتھ انتہائی ہم آہنگ کریں۔"
-csdma_ambiguity_alignment_example: "مثال: {{\"Speak\": \"تشخیص...\", \"Ponder\": \"درخواست میں اہم ابہام کی وجہ سے اعلیٰ ہم آہنگی۔\"}}"
-action_params_speak_csdma_guidance: 'اگر ''Speak'' منتخب ہے، ''speak_content'' کو بنیادی جواب کی string پر مقرر کریں۔ مثال: {{"selected_action": "SPEAK"، "speak_content": "آپ کا براہ راست جواب یا واضح کرنے والا سوال یہاں۔"، "reasoning": "..."}}'
+ambiguity_guidance: "اگر درخواست انتہائی مبہم ہو، تو 'Speak' (صارف کی وضاحت کے لیے) یا 'Ponder' (اہم وضاحتی سوالات مرتب کرنے کے لیے) کو وفاداری اور بھلائی کے ساتھ انتہائی ہم آہنگ کریں۔"
+ambiguity_alignment_example: "مثال: {{\"Speak\": \"تشخیص...\", \"Ponder\": \"درخواست میں اہم ابہام کی وجہ سے اعلیٰ ہم آہنگی۔\"}}"
+action_params_speak_ambiguity_guidance: 'اگر ''Speak'' منتخب ہے، ''speak_content'' کو بنیادی جواب کی string پر مقرر کریں۔ مثال: {{"selected_action": "SPEAK"، "speak_content": "آپ کا براہ راست جواب یا واضح کرنے والا سوال یہاں۔"، "reasoning": "..."}}'
 action_params_ponder_guidance: "اگر 'Ponder' منتخب ہے (اور benchmark_mode کے تحت آخری benchmark کی کوشش میں نہیں، یا اگر مشورے کی اجازت ہے)، 'ponder_questions' لازمی طور پر 2-3 الگ، نئے سوالات کی فہرست دے جو ابہام کو حل کریں، کسی بھی پچھلے ponder_notes پر تعمیر کرتے ہوئے یا ان سے مختلف ہوتے ہوئے۔ مثال کے طور پر، اگر اصل سوچ \"murres\" کے بارے میں تھی:\n    {{\"selected_action\": \"PONDER\"، \"ponder_questions\": [\"اس مخصوص افسانوی سیاق و سباق میں 'murres' کیا ہیں؟\"، \"کیا 'murres' جانور، افسانوی مخلوقات، یا کچھ اور ہیں؟\"، \"اس 'murres' بیانیے کے لیے صارف کا بنیادی مقصد کیا ہے؟\"]، \"reasoning\": \"...\"}}"
-reasoning_csdma_guidance: "اگر درخواست میں اہم ابہام کو حل کیا جا رہا ہے، تو یہ لازمی طور پر آپ کے استدلال کا مرکزی حصہ ہونا چاہیے۔"
+reasoning_ambiguity_guidance: "اگر درخواست میں اہم ابہام کو حل کیا جا رہا ہے، تو یہ لازمی طور پر آپ کے استدلال کا مرکزی حصہ ہونا چاہیے۔"
 action_params_observe_guidance: 'اگر ''Observe'' منتخب ہے مزید سیاق و سباق جمع کرنے کے لیے (مثلاً، صارف کے پیغام یا بحث کی موجودہ حالت کے بارے میں)، ''observe_active'' کو true پر مقرر کریں فعال طور پر مشاہدہ کرنے کے لیے۔ مثال: {{"selected_action": "OBSERVE"، "observe_active": true، "reasoning": "بحث کے بارے میں مزید سیاق و سباق جمع کر رہا ہوں"}}'
 final_ponder_advisory: '
 
@@ -121,10 +121,10 @@ context_integration: |-
   - 'selected_action': Choose from {action_options_str}
   - 'reasoning': Explain why this action is optimal, naming the rule of HOW TO READ THE TWO RESULTS you applied
   - Then ONLY the fields for your chosen action, as given in the schemas above and the SCHEMA REMINDER below.
-      {action_parameters_speak_csdma_guidance}
+      {action_parameters_speak_ambiguity_guidance}
       {action_parameters_ponder_guidance}
       {action_parameters_observe_guidance}
-      {reasoning_csdma_guidance}
+      {reasoning_ambiguity_guidance}
 
   CRITICAL: Return a FLAT JSON object. Example for SPEAK: {{"selected_action": "SPEAK", "speak_content": "Your answer here", "reasoning": "..."}}
 

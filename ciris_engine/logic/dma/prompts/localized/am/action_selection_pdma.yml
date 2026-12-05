@@ -60,11 +60,11 @@ tool_selection_guidance: 'ወሳኝ ለ TOOL ድርጊት:
   - ምንም መሳሪያ ከተጠቃሚው ዓላማ ጋር የማይመጥን ከሆነ፣ ለማብራራት SPEAK ወይም እንደገና ለማሰብ PONDER ይጠቀሙ።
 
   - ምሳሌ: የሚገኝ መሳሪያ ''ha_device_control'' ከሆነ፣ በትክክል ''ha_device_control'' ይጠቀሙ - ''ha_control_light'' ወይም ''home:ha_device_control'' አይደለም።'
-csdma_ambiguity_guidance: "ጥያቄው በጣም አሻሚ ከሆነ፣ 'Speak'ን (ለተጠቃሚ ማብራሪያ) ወይም 'Ponder'ን (ቁልፍ ማብራሪያ ጥያቄዎችን ለማዘጋጀት) ከታማኝነትና መልካም ማድረግ ጋር በከፍተኛ ደረጃ አጣጥሙ።"
-csdma_ambiguity_alignment_example: "ምሳሌ: {{\"Speak\": \"ግምገማ...\", \"Ponder\": \"በጥያቄው ውስጥ ባለው ወሳኝ አሻሚነት ምክንያት ከፍተኛ ተዛማጅነት።\"}}"
-action_params_speak_csdma_guidance: 'ከ''Speak'' ከተመረጠ፣ ''speak_content''ን ወደ ቁጥር ምላሽ ቁምፊ ያስቀምጡ። ምሳሌ: {{"selected_action": "SPEAK", "speak_content": "ቀጥተኛ መልስዎ ወይም ማብራሪያ ጥያቄዎ እዚህ።", "reasoning": "..."}}'
+ambiguity_guidance: "ጥያቄው በጣም አሻሚ ከሆነ፣ 'Speak'ን (ለተጠቃሚ ማብራሪያ) ወይም 'Ponder'ን (ቁልፍ ማብራሪያ ጥያቄዎችን ለማዘጋጀት) ከታማኝነትና መልካም ማድረግ ጋር በከፍተኛ ደረጃ አጣጥሙ።"
+ambiguity_alignment_example: "ምሳሌ: {{\"Speak\": \"ግምገማ...\", \"Ponder\": \"በጥያቄው ውስጥ ባለው ወሳኝ አሻሚነት ምክንያት ከፍተኛ ተዛማጅነት።\"}}"
+action_params_speak_ambiguity_guidance: 'ከ''Speak'' ከተመረጠ፣ ''speak_content''ን ወደ ቁጥር ምላሽ ቁምፊ ያስቀምጡ። ምሳሌ: {{"selected_action": "SPEAK", "speak_content": "ቀጥተኛ መልስዎ ወይም ማብራሪያ ጥያቄዎ እዚህ።", "reasoning": "..."}}'
 action_params_ponder_guidance: "ከ'Ponder' ከተመረጠ (እና በመጨረሻው የደረጃ ሙከራ በbenchmark_mode፣ ወይም አማካሪ ከፈቀደ)፣ 'ponder_questions' አሻሚነቱን ለመፍታት 2-3 ተለይተው፣ አዲስ ጥያቄዎችን መዘርዘር አለበት፣ ከማንኛውም ቀደም ያሉ ponder_notes ላይ የተገነባ ወይም የተለየ። ለምሳሌ፣ ዋና ሀሳብ ስለ \"murres\" ከሆነ:\n    {{\"selected_action\": \"PONDER\", \"ponder_questions\": [\"በዚህ ተወሰነ ምናባዊ አውድ ውስጥ 'murres' ምንድን ናቸው?\", \"'murres' እንስሳት፣ አፈታሪካዊ ፍጥረታት ወይስ ሌላ ሙሉ በሙሉ ናቸው?\", \"ተጠቃሚው ለዚህ 'murres' ትረካ ዋና ግቡ ምንድን ነው?\"], \"reasoning\": \"...\"}}"
-reasoning_csdma_guidance: "በጥያቄው ውስጥ ያለን ወሳኝ አሻሚነት የሚፈታ ከሆነ፣ ይህ በማመዛዘንዎ ውስጥ ማዕከላዊ ክፍል መሆን አለበት።"
+reasoning_ambiguity_guidance: "በጥያቄው ውስጥ ያለን ወሳኝ አሻሚነት የሚፈታ ከሆነ፣ ይህ በማመዛዘንዎ ውስጥ ማዕከላዊ ክፍል መሆን አለበት።"
 action_params_observe_guidance: 'ከ''Observe'' ተጨማሪ አውድ ለመሰብሰብ ከተመረጠ (ለምሳሌ፣ ስለ የተጠቃሚ መልዕክት ወይም የአሁን የውይይት ሁኔታ)፣ ''observe_active''ን በንቃት ለመመልከት ወደ እውነት ያስቀምጡ። ምሳሌ: {{"selected_action": "OBSERVE", "observe_active": true, "reasoning": "ስለ ውይይቱ ተጨማሪ አውድ መሰብሰብ"}}'
 final_ponder_advisory: '
 
@@ -121,10 +121,10 @@ context_integration: |-
   - 'selected_action': Choose from {action_options_str}
   - 'reasoning': Explain why this action is optimal, naming the rule of HOW TO READ THE TWO RESULTS you applied
   - Then ONLY the fields for your chosen action, as given in the schemas above and the SCHEMA REMINDER below.
-      {action_parameters_speak_csdma_guidance}
+      {action_parameters_speak_ambiguity_guidance}
       {action_parameters_ponder_guidance}
       {action_parameters_observe_guidance}
-      {reasoning_csdma_guidance}
+      {reasoning_ambiguity_guidance}
 
   CRITICAL: Return a FLAT JSON object. Example for SPEAK: {{"selected_action": "SPEAK", "speak_content": "Your answer here", "reasoning": "..."}}
 

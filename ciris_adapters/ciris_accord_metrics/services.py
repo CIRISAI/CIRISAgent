@@ -117,10 +117,10 @@ TRACE_SCHEMA_VERSION = "3.0.0"
 # untagged on 2026-12-05). A persist built before it reports 62.0.5 too and refuses every 4.0.0 trace that carries
 # RATCHET's section 8 members: the version number alone does not prove the schema.
 # crc-v1e section 10 (Eric, 2026-12-05) adds four ACTION_RESULT members inside 4.0.0 (the three manifest digests,
-# required, and profile_in_force_sha256), which 62.0.5's closed schema refuses; persist 62.0.6 re-pins the file
-# (CIRISPersist#1308), so it is the floor. On 62.0.5 nothing is declared and the members ride the open map.
+# required, and profile_in_force_sha256), which 62.0.5's closed schema refuses; persist 62.1.0 re-pins the file
+# (CIRISPersist#1308, released as 62.1.0, not 62.0.6), so it is the floor. On 62.0.5 nothing is declared and the members ride the open map.
 TRACE_FORMAT_VERSION = "4.0.0"
-TRACE_FORMAT_MIN_PERSIST: Optional[Tuple[int, int, int]] = (62, 0, 6)
+TRACE_FORMAT_MIN_PERSIST: Optional[Tuple[int, int, int]] = (62, 1, 0)
 
 
 def _as_mapping(obj: Any) -> Dict[str, Any]:

@@ -1,6 +1,6 @@
 """The trace format declares itself as deployment_profile.trace_format_version = "3.3.0", and only where the local
 persist has vendored that format: an admitter refuses the whole batch of a trace declaring a format it lacks.
-Persist vendors the current format (4.0.0) from 62.0.6 (the section 10 re-pin; 62.0.5 vendored it without the section 10 members); a server that lists it, or a harness override, also declares."""
+Persist vendors the current format (4.0.0) from 62.1.0 (the section 10 re-pin; 62.0.5 vendored it without the section 10 members); a server that lists it, or a harness override, also declares."""
 
 import json
 from pathlib import Path
@@ -55,10 +55,10 @@ def _errors(instance):
 
 @pytest.mark.parametrize(
     "version, declares",
-    [("62.0.2", False), ("62.0.4", False), ("62.0.5", False), ("62.0.6", True), ("63.0.0", True), (None, False), ("x", False)],
+    [("62.0.2", False), ("62.0.4", False), ("62.0.5", False), ("62.0.6", False), ("62.1.0", True), ("63.0.0", True), (None, False), ("x", False)],
 )
 def test_declared_only_where_persist_vendors_the_format(version, declares):
-    """Persist vendors 4.0.0 from 62.0.6 (section 10 re-pin). The server's own capability list is the other way to know; it is held
+    """Persist vendors 4.0.0 from 62.1.0 (section 10 re-pin). The server's own capability list is the other way to know; it is held
     off here so the persist rule is read alone."""
     import ciris_server
 

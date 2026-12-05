@@ -120,7 +120,9 @@ CONTRACT: List[Tuple[str, Dict[str, Any], List[str]]] = [
             "execution_time_ms": 16.4,
             "tokens_total": 100,
         },
-        ["success", "action_executed"],
+        # crc-v1e section 10, persist 62.1.0's rows 40-42 (row 43, profile_in_force_sha256, is absent when no profile
+        # is in force, so it is not a path every ACTION_RESULT fills: test_loaded_manifest_digests covers it).
+        ["success", "action_executed", "accord_manifest_sha256", "template_manifest_sha256", "reasoning_manifest_sha256"],
     ),
 ]
 

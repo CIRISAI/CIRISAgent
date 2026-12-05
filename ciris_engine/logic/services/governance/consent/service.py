@@ -541,8 +541,7 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
         if user_id in self._consent_cache:
             del self._consent_cache[user_id]
 
-        # CEG-native fold (#869): emit + promote a revocation attestation so the
-        # opt-out is federation-announceable. Best-effort + flag-gated.
+        # CEG-native fold (#869): record the opt-out as a local row. It stays on this node.
         emit_consent_revocation(user_id, reason)
 
         return decay

@@ -13,8 +13,8 @@ attestation. The user identity lives in the **dimension** (per-user, so the
 ``(occurrence, dimension)`` upsert key gives one replaceable row per user) and
 in the **claim** — NOT in ``subject_key_ids``, because end users are not
 federation-key holders. Revocation/opt-out replaces the row with a score-0
-state and (best-effort) promotes it to federation tier so the withdrawal is
-announceable (CEG §10.1.3).
+state. The row never leaves this node (CC ruling 2026-12-04): it is the agent's
+own note, not the person's revocation.
 
 Shape verified against the persist 4.9.0 wheel: ``attestation_type: "scores"``
 requires a ``:v<N>``-versioned dimension; the envelope is opaque JSON to
@@ -235,84 +235,8 @@ def emit_consent_grant(status: ConsentStatus) -> Optional[str]:
         return None
 
 
-# --- v40 tier crossing --------------------------------------------------------
-# `attestation_promote` is gone (persist v39, CIRISAgent#1134/#1144). It re-signed
-# the row with THIS NODE's key and cleared the actor's scrub, so the node became
-# the author of a claim it was only carrying -- and because peers verify against
-# `attesting_key_id`, an agent-attested promoted row was refused at every peer
-# while the call returned True here. Two verbs replace it: `enter_mesh` crosses
-# local -> federation tier over the SAME bytes (the node may only co-scrub), and
-# `widen_audience` writes a `supersedes` the ACTOR signs at a wider audience.
-# The server composes them this way for its own consent, moderation, age and
-# watchlist rows (CIRISServer src/attestation_crossing.rs): enter over the row's
-# own placement, stop on `awaiting_actor`, else widen to `federation` with the
-# producer-authority basis and no stripped members. Three things the issue text
-# under-sells, each handled here: `awaiting_actor` is an Ok that did nothing
-# (read the outcome by NAME); a widening leaves TWO rows and the placed one has
-# a NEW id (return the placed id -- it is what peers can read); every axis of the
-# crossing is cross-checked and refused by its name (let that surface).
-_CROSSING_BASIS_PRODUCER_AUTHORITY = '{"kind": "producer_authority"}'
-_CROSSING_TARGET_FEDERATION = "federation"
-_OUTCOME_PLACED = frozenset({"crossed", "already_in_mesh"})
-#: persist's refusal when the audience asked for is not wider than the row's own.
-_AUDIENCE_NOT_WIDER = "federation_audience_not_wider"
-
-
-def cross_to_mesh(engine: object, attestation_id: str, *, label: str) -> "tuple[str, Optional[str]]":
-    """Enter the mesh and widen to the federation audience. Returns (outcome, placed_id).
-
-    `outcome` is the name persist reports for the LAST step taken (`crossed` |
-    `already_in_mesh` | `already_widened` | `awaiting_actor`); `placed_id` is the
-    row id peers can read, or None when nothing new was placed. Raises what
-    persist raises: an axis refusal names the axis and must not be hidden.
-    """
-    aid = str(attestation_id)
-    ci_self = engine.describe_crossing(aid, "self", None, _CROSSING_BASIS_PRODUCER_AUTHORITY)  # type: ignore[attr-defined]
-    entered = engine.enter_mesh(aid, ci_self)  # type: ignore[attr-defined]
-    outcome = str(entered.get("outcome", "unknown")) if isinstance(entered, dict) else "unknown"
-    if outcome == "awaiting_actor":
-        # Not an error: the row is attested by a key whose signer this engine does
-        # not hold and it carries no signature from write time. Persist will not
-        # sign it with the node's key. It WAITS; the callers say what that means.
-        return outcome, None
-    ci_fed = engine.describe_crossing(aid, _CROSSING_TARGET_FEDERATION, None, _CROSSING_BASIS_PRODUCER_AUTHORITY)  # type: ignore[attr-defined]
-    try:
-        widened = engine.widen_audience(aid, ci_fed, [])  # type: ignore[attr-defined]
-    except Exception as exc:
-        # The row is already at federation: persist refuses a widening that is not
-        # strictly wider rather than answering already_widened. Nothing to place.
-        if _AUDIENCE_NOT_WIDER in str(exc):
-            return "already_widened", None
-        raise
-    w_outcome = str(widened.get("outcome", "unknown")) if isinstance(widened, dict) else "unknown"
-    placed_raw = widened.get("attestation_id") if isinstance(widened, dict) else None
-    placed = str(placed_raw) if placed_raw and w_outcome in _OUTCOME_PLACED else None
-    return w_outcome, placed
-
-
-def _log_crossing(
-    label: str, attestation_id: str, outcome: str, placed: Optional[str], *, waiting_reads_as: str
-) -> None:
-    if outcome == "awaiting_actor":
-        logger.warning(
-            "consent-CEG: %s %s is waiting for its actor's signature -- it has NOT reached the mesh; %s",
-            label,
-            attestation_id,
-            waiting_reads_as,
-        )
-    elif placed and placed != str(attestation_id):
-        logger.info("consent-CEG: %s %s placed at federation as %s (%s)", label, attestation_id, placed, outcome)
-    else:
-        logger.info("consent-CEG: %s %s crossing outcome: %s", label, attestation_id, outcome)
-
-
-def emit_consent_revocation(user_id: str, reason: Optional[str] = None, promote: bool = True) -> Optional[str]:
-    """Best-effort emit + promote a revocation attestation for an opt-out.
-
-    Promotion (local→federation) is itself best-effort: it requires a PQC local
-    signer (PROXY/SERVER mode); in CLIENT mode the local revocation row stands
-    and promotion is retried at federation-emit time. Never raises.
-    """
+def emit_consent_revocation(user_id: str, reason: Optional[str] = None) -> Optional[str]:
+    """Best-effort: write the local row recording that this user opted out. Never crosses it; never raises."""
     if not consent_ceg_attestations_enabled():
         return None
     engine = _resolve_engine()
@@ -331,22 +255,10 @@ def emit_consent_revocation(user_id: str, reason: Optional[str] = None, promote:
     except Exception as exc:
         logger.warning("consent-CEG: revocation emit failed (non-fatal): %s", exc)
         return None
-    placed: Optional[str] = None
-    if promote:
-        try:
-            outcome, placed = cross_to_mesh(engine, str(attestation_id), label="revocation")
-            _log_crossing(
-                "revocation",
-                str(attestation_id),
-                outcome,
-                placed,
-                waiting_reads_as="peers keep reading the consent as GRANTED until it does",
-            )
-        except Exception as exc:  # noqa: BLE001
-            # Expected in CLIENT mode (no PQC signer): the local row stands. An axis
-            # refusal also lands here and its message names the axis -- keep it visible.
-            logger.warning("consent-CEG: %s crossing deferred (non-fatal): %s", "revocation", exc)
-    return placed or str(attestation_id)
+    # The row stays on this node (CC ruling 2026-12-04, CC 3.3.1 and 2.1). It is the agent's own note that this
+    # person told it to stop; it is not that person's revocation and no other node reads it as one. Withdrawing
+    # consent must never cost a person more exposure than giving it did, and the grant side is local.
+    return str(attestation_id)
 
 
 # ===========================================================================

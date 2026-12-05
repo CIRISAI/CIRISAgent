@@ -8,6 +8,7 @@ names the axis and must reach the caller's log, not vanish.
 
 from __future__ import annotations
 
+import inspect
 import json
 from typing import Any, Dict, List, Optional, Tuple
 from unittest.mock import patch
@@ -48,42 +49,6 @@ class FakeEngine:
         return "att-local-1"
 
 
-def test_crossed_then_widened_returns_the_placed_id_and_composes_like_the_server() -> None:
-    eng = FakeEngine(
-        enter={"outcome": "crossed", "attestation_id": "att-1"},
-        widen={"outcome": "crossed", "attestation_id": "att-1-widened"},
-    )
-    outcome, placed = att.cross_to_mesh(eng, "att-1", label="t")
-    assert (outcome, placed) == ("crossed", "att-1-widened")
-    names = [c[0] for c in eng.calls]
-    assert names == ["describe_crossing", "enter_mesh", "describe_crossing", "widen_audience"]
-    # enter over the row's OWN placement (self), widen to federation, producer-authority basis, nothing stripped
-    assert eng.calls[0][1][1:] == ("self", None, att._CROSSING_BASIS_PRODUCER_AUTHORITY)
-    assert eng.calls[2][1][1:] == ("federation", None, att._CROSSING_BASIS_PRODUCER_AUTHORITY)
-    assert eng.calls[3][1][2] == []
-
-
-def test_awaiting_actor_is_read_by_name_and_nothing_is_widened() -> None:
-    eng = FakeEngine(enter={"outcome": "awaiting_actor", "attesting_key_id": "k-user"})
-    outcome, placed = att.cross_to_mesh(eng, "att-1", label="t")
-    assert (outcome, placed) == ("awaiting_actor", None)
-    assert [c[0] for c in eng.calls] == ["describe_crossing", "enter_mesh"]
-
-
-def test_already_widened_places_nothing_new() -> None:
-    eng = FakeEngine(
-        enter={"outcome": "already_in_mesh", "attestation_id": "att-1"},
-        widen={"outcome": "already_widened", "attestation_id": "att-1-prior"},
-    )
-    assert att.cross_to_mesh(eng, "att-1", label="t") == ("already_widened", None)
-
-
-def test_an_axis_refusal_is_raised_with_the_axis_named() -> None:
-    eng = FakeEngine(enter={"outcome": "crossed"}, refuse="audience")
-    with pytest.raises(ValueError, match="axis audience refused"):
-        att.cross_to_mesh(eng, "att-1", label="t")
-
-
 # --- end to end through one emitting site ------------------------------------
 
 
@@ -92,34 +57,22 @@ def _revocation_with(engine: FakeEngine, caplog: Any) -> Optional[str]:
         att, "_resolve_attesting_key_id", return_value="fedaddr-node"
     ), patch.object(att, "build_consent_revocation_input") as build:
         build.return_value.model_dump_json.return_value = "{}"
-        return att.emit_consent_revocation("user-1", "because", promote=True)
+        return att.emit_consent_revocation("user-1", "because")
 
 
-def test_revocation_returns_the_placed_id_when_widened(caplog: Any) -> None:
+# --- the grant picker: a widening ties on the instant ------------------------
+
+
+def test_a_users_opt_out_is_written_locally_and_never_crossed(caplog: Any) -> None:
+    """CC ruling 2026-12-04: the row is the agent's own note; withdrawing must not expose the person to peers."""
     eng = FakeEngine(
         enter={"outcome": "crossed", "attestation_id": "att-local-1"},
         widen={"outcome": "crossed", "attestation_id": "att-fed-9"},
     )
-    assert _revocation_with(eng, caplog) == "att-fed-9"
-
-
-def test_revocation_waiting_for_its_actor_returns_the_local_id_and_warns(caplog: Any) -> None:
-    eng = FakeEngine(enter={"outcome": "awaiting_actor"})
-    with caplog.at_level("WARNING"):
-        assert _revocation_with(eng, caplog) == "att-local-1"
-    assert any(
-        "waiting for its actor's signature" in r.getMessage() and "GRANTED" in r.getMessage() for r in caplog.records
-    )
-
-
-def test_revocation_survives_an_axis_refusal_and_names_it(caplog: Any) -> None:
-    eng = FakeEngine(enter={"outcome": "crossed"}, refuse="temporal_lifecycle")
-    with caplog.at_level("WARNING"):
-        assert _revocation_with(eng, caplog) == "att-local-1"
-    assert any("axis temporal_lifecycle refused" in r.getMessage() for r in caplog.records)
-
-
-# --- the grant picker: a widening ties on the instant ------------------------
+    assert _revocation_with(eng, caplog) == "att-local-1"
+    assert [c[0] for c in eng.calls] == ["attestation_upsert_local"]
+    for verb in ("cross_to_mesh", "enter_mesh", "widen_audience", "describe_crossing"):
+        assert verb not in inspect.getsource(att)
 
 
 def test_picker_prefers_the_widest_placement_of_one_claim() -> None:
@@ -178,12 +131,6 @@ def test_community_revocation_is_written_locally_and_never_crossed() -> None:
             build.return_value.model_dump_json.return_value = "{}"
             assert att.emit_community_consent_revocation(intent, "att-fed-7", "user asked") == "att-rev-1"
         assert [c[0] for c in eng.calls] == ["attestation_insert_local"]
-
-
-def test_log_crossing_reports_a_no_op_outcome_by_name(caplog: Any) -> None:
-    with caplog.at_level("INFO"):
-        att._log_crossing("probe", "att-1", "already_widened", None, waiting_reads_as="n/a")
-    assert any("crossing outcome: already_widened" in r.getMessage() for r in caplog.records)
 
 
 def test_current_grant_picker_prefers_the_widened_copy_of_the_newest_claim() -> None:
@@ -255,24 +202,3 @@ def test_grant_instant_picker_resolves_the_same_row_as_the_id_picker() -> None:
         assert att.current_community_grant_asserted_at() == "2026-09-04T10:00:00.123Z"
 
 
-def test_a_row_already_at_federation_is_already_widened_not_a_refusal(caplog: Any) -> None:
-    """Persist refuses federation→federation as `federation_audience_not_wider`; the
-    row is already where the crossing was taking it, so nothing is placed and nothing warns."""
-
-    class AlreadyWide(FakeEngine):
-        def widen_audience(self, prior_id: str, ci: str, strip: List[str]) -> Dict[str, Any]:
-            raise ValueError(
-                "federation_audience_not_wider: federation is not strictly wider than federation"
-            )
-
-    eng = AlreadyWide(enter={"outcome": "already_in_mesh", "attestation_id": "att-1"})
-    assert att.cross_to_mesh(eng, "att-1", label="directed grant") == ("already_widened", None)
-
-
-def test_any_other_widening_refusal_still_raises() -> None:
-    class Refuses(FakeEngine):
-        def widen_audience(self, prior_id: str, ci: str, strip: List[str]) -> Dict[str, Any]:
-            raise ValueError("contextual_integrity: axis audience refused")
-
-    with pytest.raises(ValueError, match="axis audience"):
-        att.cross_to_mesh(Refuses(enter={"outcome": "crossed"}), "att-1", label="directed grant")

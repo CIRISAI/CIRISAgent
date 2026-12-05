@@ -112,7 +112,10 @@ TRACE_SCHEMA_VERSION = "3.0.0"
 # 3.3.0 adds the conscience shards' members, which 3.2.0 (persist 62.0.2) refuses, so this emitter never declares
 # 3.2.0. Persist vendors 4.0.0 from 62.0.5 (it also refuses there a trace whose signer is not an agent, and a
 # missing or mismatched run_kind). A server that lists the version in trace_capabilities() says the same thing
-# itself (_server_seals_trace_format); either is enough to declare.
+# itself (_server_seals_trace_format); either is enough to declare. The persist commit that vendors this file
+# (git blob a678e501) is CIRISPersist e1482ef9066d386f4465831a8044e97a9698c856 (branch v62.0.5-schema-pin; 62.0.5 was
+# untagged on 2026-12-05). A persist built before it reports 62.0.5 too and refuses every 4.0.0 trace that carries
+# RATCHET's section 8 members: the version number alone does not prove the schema.
 TRACE_FORMAT_VERSION = "4.0.0"
 TRACE_FORMAT_MIN_PERSIST: Optional[Tuple[int, int, int]] = (62, 0, 5)
 

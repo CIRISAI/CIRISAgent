@@ -314,7 +314,7 @@ def test_the_shipped_template_signature_file_awaits_the_holders_re_sign(monkeypa
     shipped = json.loads((Path(ip.MANIFEST_DIRS[0]) / ip.TEMPLATE_MANIFEST_SIGNATURE_FILE).read_text(encoding="utf-8"))
     if "signature" in shipped:
         pytest.fail("the shipped template manifest signature is the composite now: replace this marker test")
-    engine = CompositeEngine("node-key").seat_holder(hms_a1())
+    engine = CompositeEngine("node-key").seat_holder("urn:ietf:params:oauth:ckt:sha-256:mkABfy3E4WaNxm51g02c43ZODhR3EAxaPxpnZGSpMt0")
     from ciris_engine.logic.persistence.models import graph as graph_store
 
     monkeypatch.setattr(graph_store, "get_persist_engine", lambda: engine)

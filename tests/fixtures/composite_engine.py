@@ -1,8 +1,9 @@
 """A stand-in for the persist 62 Engine's signing surface, and nothing else.
 
 It carries only what persist 62 exposes for signatures: ``sign_composite``, ``verify_composite_via_directory``,
-``local_derived_key_id``, ``lookup_public_key``, ``audit_seal_entry`` / ``audit_record_entry`` and the audit
-canonicalizers. It has no ``local_sign``, ``local_sign_hybrid``, ``local_pqc_sign`` or ``verify_hybrid``: code that
+``local_derived_key_id``, ``lookup_public_key``, the audit verbs (``audit_next_chain_position``,
+``audit_seal_entry``, ``audit_record_entry``), and for holder-signed manifests ``verify_accord_holder_signature``,
+``accord_manifest_v2_message``, ``identity_template_v1_message`` and ``accord_roster_json``. It has no ``local_sign``, ``local_sign_hybrid``, ``local_pqc_sign`` or ``verify_hybrid``: code that
 reaches for an earlier verb fails here with AttributeError, which is the point.
 
 The "composite" is a keyed digest stretched to the real length (3373 bytes), bound to the domain tag the way
@@ -36,9 +37,20 @@ REGISTERED_DOMAINS = frozenset(
 )
 
 
+def domain_preimage(domain: str, message: bytes) -> bytes:
+    """As persist: b"ciris.signing_domain/v1\\0" + u32le(len(tag)) + tag + message."""
+    tag = domain.encode("ascii")
+    return b"ciris.signing_domain/v1\x00" + len(tag).to_bytes(4, "little") + tag + message
+
+
+def _raw(secret: bytes, data: bytes) -> bytes:
+    """The stand-in composite over exactly ``data``."""
+    return hashlib.shake_256(hmac.new(secret, data, hashlib.sha256).digest()).digest(COMPOSITE_LEN)
+
+
 def _composite(secret: bytes, domain: str, message: bytes) -> bytes:
-    seed = hmac.new(secret, domain.encode("utf-8") + b"\x00" + message, hashlib.sha256).digest()
-    return hashlib.shake_256(seed).digest(COMPOSITE_LEN)
+    """A domain signature is the composite over the domain preimage, as in persist."""
+    return _raw(secret, domain_preimage(domain, message))
 
 
 class CompositeEngine:
@@ -54,6 +66,9 @@ class CompositeEngine:
         self.verify_calls: List[tuple[str, bytes, str]] = []
         self.audit_entries: List[Dict[str, Any]] = []
         self._local_signer = local_signer
+        self._holders_in_force: set[str] = set()
+        self.holder_verify_calls: List[tuple[bytes, str]] = []
+        self.roster_held = True
         self.hold(local_id, identity_type="node")
 
     # -- test setup -----------------------------------------------------------------------------------------------
@@ -62,6 +77,20 @@ class CompositeEngine:
         self._secrets[identity_ref] = hashlib.sha256(b"fixture-key:" + identity_ref.encode()).digest()
         self._records[identity_ref] = {"key_id": identity_ref, "identity_type": identity_type, **record}
         return self
+
+    def seat_holder(self, identity_ref: str) -> "CompositeEngine":
+        """Make ``identity_ref`` an accord holder in force (the root lane's answer) with a held key record."""
+        self.hold(identity_ref, identity_type="accord_holder")
+        self._holders_in_force.add(identity_ref)
+        return self
+
+    def unseat_holder(self, identity_ref: str) -> None:
+        self._holders_in_force.discard(identity_ref)
+
+    def sign_bytes_as(self, identity_ref: str, data: bytes) -> bytes:
+        """What the hardware tool (``ciris-server accord sign-bytes``) produces: one composite over the bytes as read."""
+        secret = self._secrets.get(identity_ref) or hashlib.sha256(b"fixture-key:" + identity_ref.encode()).digest()
+        return _raw(secret, bytes(data))
 
     def bind_owner(self, key_id: str, owner: str) -> None:
         self._owners[key_id] = owner
@@ -110,6 +139,40 @@ class CompositeEngine:
             raise ValueError("verify_composite_invalid: the signature does not verify")
         return identity_ref
 
+    # -- accord holders -------------------------------------------------------------------------------------------
+    def verify_accord_holder_signature(self, message: bytes, identity_ref: str, sig: bytes) -> bool:
+        """As persist: holder in force, then one composite over the bytes EXACTLY as passed. No domain applied.
+
+        False on a bad signature or a signer who is not a holder in force; it does not raise for those.
+        """
+        self.holder_verify_calls.append((bytes(message), identity_ref))
+        if identity_ref not in self._holders_in_force or identity_ref in self._revoked:
+            return False
+        return hmac.compare_digest(_raw(self._secrets[identity_ref], bytes(message)), bytes(sig))
+
+    @staticmethod
+    def _manifest_message(domain: str, manifest_sha256_hex: str, manifest_size: int, signer_identity: str) -> bytes:
+        statement = {
+            "domain": domain,
+            "manifest_sha256": manifest_sha256_hex,
+            "manifest_size": manifest_size,
+            "signer_identity": signer_identity,
+        }
+        # JCS of four ASCII string/integer members is the compact, key-sorted JSON.
+        return hashlib.sha256(json.dumps(statement, sort_keys=True, separators=(",", ":")).encode("ascii")).digest()
+
+    def accord_manifest_v2_message(self, manifest_sha256_hex: str, manifest_size: int, signer_identity: str) -> bytes:
+        return self._manifest_message("ciris.accord_manifest.v2", manifest_sha256_hex, manifest_size, signer_identity)
+
+    def identity_template_v1_message(self, manifest_sha256_hex: str, manifest_size: int, signer_identity: str) -> bytes:
+        return self._manifest_message("ciris.identity_template.v1", manifest_sha256_hex, manifest_size, signer_identity)
+
+    def accord_roster_json(self) -> str:
+        holders = [{"identity_ref": ref, "kid": ref[-8:]} for ref in sorted(self._holders_in_force)]
+        if not self.roster_held:
+            return json.dumps({"held": False, "holders": [], "seats": [], "tips": []})
+        return json.dumps({"held": True, "holders": holders, "threshold": {"m": 2, "n": len(holders)}})
+
     def lookup_public_key(self, identity_ref: str) -> Optional[str]:
         record = self._records.get(identity_ref)
         return json.dumps(record) if record is not None else None
@@ -126,11 +189,23 @@ class CompositeEngine:
         entry.pop("signature", None)
         return json.dumps(entry, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
+    def audit_next_chain_position(self, tenant_id: str) -> str:
+        """As persist 62: a JSON string; a new tenant gets 1 and 64 zeros."""
+        chain = [e for e in self.audit_entries if e.get("tenant_id") == tenant_id]
+        prev = chain[-1]["entry_hash"] if chain else "0" * 64
+        return json.dumps({"next_sequence_number": len(chain) + 1, "prev_hash": prev})
+
     def audit_seal_entry(self, entry_json: str) -> str:
+        """As persist 62: sets actor_id, fills entry_hash, signs."""
         import base64
+        import hashlib
 
         entry = json.loads(entry_json)
-        signature = self.sign_composite("ciris.audit_entry.v1", self.audit_canonicalize_for_signing(entry_json))
+        entry["actor_id"] = self.local_derived_key_id()
+        entry["entry_hash"] = base64.b64encode(
+            hashlib.sha256(self.audit_canonicalize_for_hash(json.dumps(entry))).digest()
+        ).decode("ascii")
+        signature = self.sign_composite("ciris.audit_entry.v1", self.audit_canonicalize_for_signing(json.dumps(entry)))
         entry["signature"] = base64.b64encode(signature).decode("ascii")
         return json.dumps(entry)
 

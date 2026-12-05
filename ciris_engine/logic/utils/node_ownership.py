@@ -39,6 +39,7 @@ from typing import Optional
 
 from ciris_engine.schemas.runtime.node_ownership import (
     CLAIM_PIN_FILE_NAME,
+    NODE_UNCLAIMED_ERROR,
     NodeOwnerRecord,
     NodeOwnership,
     NodeOwnershipReading,
@@ -183,11 +184,11 @@ async def node_owned(*, fresh: bool = False) -> NodeOwnership:
 
 
 async def hold_until_node_owned(stop_event: Optional[asyncio.Event] = None) -> bool:
-    """Hold until the node is owned. False when `stop_event` is set or shutdown is requested first."""
+    """Hold until the binding is in place (:func:`binding_in_place`). False when stopped or shut down first."""
     from ciris_engine.logic.utils.shutdown_manager import is_global_shutdown_requested
 
     while True:
-        if not (await node_owned()).unclaimed:
+        if (await binding_in_place(fresh=False)).verifiable is True:
             return True
         if is_global_shutdown_requested() or (stop_event is not None and stop_event.is_set()):
             return False
@@ -258,6 +259,36 @@ async def owner_standing() -> OwnerStanding:
     return standing
 
 
+async def binding_in_place(*, fresh: bool = True) -> OwnerStanding:
+    """THE decision: may the agent come out of setup, be marked configured, or start processing?
+
+    Eric, 2026-12-04: "agent only comes out of setup after a binding is in place". One function for every path
+    that asks: setup completion (POST /v1/setup/complete), a configuration rewrite (PUT /v1/setup/config), the CLI
+    wizard, and the processor start hold. Yes only when the node has an owner AND the node reports that owner's
+    signature would verify now. ``fresh`` re-reads ownership past the cache; the standing is always read fresh.
+    """
+    ownership = await node_owned(fresh=fresh)
+    if ownership.unclaimed:
+        return OwnerStanding(
+            verifiable=False,
+            reason=NODE_UNCLAIMED_ERROR,
+            checked=ownership.reading == NodeOwnershipReading.UNOWNED,
+            detail=ownership.read_error,
+            claim_message=ownership.unclaimed_message(),
+        )
+    return await owner_standing()
+
+
+def binding_in_place_blocking() -> OwnerStanding:
+    """:func:`binding_in_place` for a caller with no event loop (the CLI wizard). A failure to ask is "not yet"."""
+    try:
+        return asyncio.run(binding_in_place())
+    except Exception as e:  # noqa: BLE001 - a raise is "not yet", never a yes
+        return OwnerStanding(
+            verifiable=False, reason=OWNER_STANDING_UNREADABLE, checked=False, detail=f"{type(e).__name__}: {e}"
+        )
+
+
 def _read_owner_record_sync() -> Optional[NodeOwnerRecord]:
     """One read of `ciris_server.owner_record()`. Blocking; never call on the event loop.
 
@@ -303,6 +334,8 @@ __all__ = [
     "NODE_OWNERSHIP_HOLD_TICK_SECONDS",
     "NODE_OWNERSHIP_READ_TIMEOUT_SECONDS",
     "claim_pin_file",
+    "binding_in_place",
+    "binding_in_place_blocking",
     "hold_until_node_owned",
     "invalidate_node_ownership_cache",
     "node_owned",

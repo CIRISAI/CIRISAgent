@@ -52,7 +52,14 @@ async def test_guidance_task_envelope_names_the_guidance_task(wise_authority_ser
             context={},
         )
     )
-    response = DeferralResponse(approved=True, reason="go ahead", wa_id="wa-2025-06-24-AUTH01", signature="")
+    from unittest.mock import AsyncMock
+
+    # Signed: a resolution without a signature is refused. Only the cryptographic check is stubbed.
+    wise_authority_service.auth_service.verify_deferral_resolution = AsyncMock(return_value=True)
+    response = DeferralResponse(
+        approved=True, reason="go ahead", wa_id="wa-2025-06-24-AUTH01", signature="dmVyaWZpZWQ=",
+        signed_at="2026-12-04T00:00:00+00:00", signing_key_id="node-key",
+    )
     assert await wise_authority_service.resolve_deferral(deferral_id, response) is True
 
     from ciris_engine.logic.persistence.models.tasks import _list_with_filter

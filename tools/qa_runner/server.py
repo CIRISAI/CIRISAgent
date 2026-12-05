@@ -1795,6 +1795,35 @@ class APIServerManager:
             return self._extracted_password
         return self.config.admin_password
 
+    #: How often setup completion is asked again while the node says the owner binding is not verifiable yet.
+    SETUP_BINDING_RETRIES = 5
+    SETUP_BINDING_RETRY_SECONDS = 2.0
+
+    def _post_setup_complete(self, setup_payload: Dict[str, Any]) -> Any:
+        """POST /v1/setup/complete, asked again a few times on 409 owner_not_verifiable.
+
+        The agent leaves setup only once the node reports the owner binding verifiable (ciris-server 0.6). The
+        binding is in place when claim-remote returns; the retry covers a node that answers a moment late. It is
+        a harness wait on the product's own gate, never a way round it: the last 409 is returned as it came.
+        """
+        response = None
+        for attempt in range(self.SETUP_BINDING_RETRIES + 1):
+            response = requests.post(f"{self.config.base_url}/v1/setup/complete", json=setup_payload, timeout=30)
+            if response.status_code != 409 or attempt == self.SETUP_BINDING_RETRIES:
+                break
+            try:
+                detail = response.json().get("detail")
+            except Exception:
+                break
+            if not isinstance(detail, dict) or detail.get("error") != "owner_not_verifiable":
+                break
+            self.console.print(
+                f"[yellow]Setup held: owner binding not verifiable yet ({detail.get('reason')}); "
+                f"retry {attempt + 1}/{self.SETUP_BINDING_RETRIES}[/yellow]"
+            )
+            time.sleep(self.SETUP_BINDING_RETRY_SECONDS)
+        return response
+
     def _claim_node_like_the_wizard(self) -> bool:
         """Mint the setup user's federation ID and claim the node with its PIN, before setup.
 
@@ -1915,11 +1944,7 @@ class APIServerManager:
         )
 
         try:
-            response = requests.post(
-                f"{self.config.base_url}/v1/setup/complete",
-                json=setup_payload,
-                timeout=30,
-            )
+            response = self._post_setup_complete(setup_payload)
             if response.status_code == 200:
                 self.console.print("[green][OK] Setup completed, test user created[/green]")
                 try:

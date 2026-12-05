@@ -145,12 +145,16 @@ def create_env_file(
     llm_base_url: str,
     llm_model: str,
     agent_port: int = 8080,
+    *,
+    configured: bool = False,
 ) -> Path:
     """Create the .env configuration file at the default config location.
 
     See ``render_env_file`` for the content; this publishes it atomically.
     """
-    save_path, content = render_env_file(llm_provider, llm_api_key, llm_base_url, llm_model, agent_port)
+    save_path, content = render_env_file(
+        llm_provider, llm_api_key, llm_base_url, llm_model, agent_port, configured=configured
+    )
     write_env_file(save_path, content)
     return save_path
 
@@ -161,8 +165,14 @@ def render_env_file(
     llm_base_url: str,
     llm_model: str,
     agent_port: int = 8080,
+    *,
+    configured: bool = False,
 ) -> Tuple[Path, str]:
     """Build the .env content and the path it belongs at, without writing it.
+
+    ``configured``: write ``CIRIS_CONFIGURED="true"``. Pass True only on the answer of
+    ``node_ownership.binding_in_place`` (Eric, 2026-12-04: the agent comes out of setup only after a binding is in
+    place). Left False, the file holds the settings and the agent is still in first-run setup.
 
     Uses get_default_config_path() to determine save location based on
     environment (development, production, Android, etc.). This ensures
@@ -350,10 +360,9 @@ CIRIS_DB_PATH="{data_dir}/ciris_engine.db"
 CIRIS_DATA_DIR="{data_dir}"
 SECRETS_DB_PATH="{data_dir}/secrets.db"
 AUDIT_LOG_PATH="{data_dir}/audit_logs.jsonl"
-
-# Mark as configured
-CIRIS_CONFIGURED="true"
 """
+    if configured:
+        content += '\n# Mark as configured\nCIRIS_CONFIGURED="true"\n'
 
     # Add Android-specific platform capabilities
     if is_android():
@@ -515,11 +524,17 @@ def run_setup_wizard() -> Path:
     # Create .env file (uses get_default_config_path() internally)
     print()
     print(f"Creating configuration at: {config_path}")
+    # The agent comes out of setup only after a binding is in place: the one decision, asked of the node.
+    from ciris_engine.logic.utils.node_ownership import binding_in_place_blocking
+
+    binding = binding_in_place_blocking()
+    configured = binding.verifiable is True
     save_path, content = render_env_file(
         llm_provider=llm_provider,
         llm_api_key=llm_api_key,
         llm_base_url=llm_base_url,
         llm_model=llm_model,
+        configured=configured,
     )
 
     # Language/location preferences, then the whole file is published at once
@@ -536,11 +551,19 @@ def run_setup_wizard() -> Path:
 
     print()
     print("=" * 70)
-    print("[OK] SETUP COMPLETE")
+    if configured:
+        print("[OK] SETUP COMPLETE")
+    else:
+        print("[..] SETTINGS SAVED - SETUP IS STILL OPEN")
     print("=" * 70)
     print()
     print(f"Configuration saved to: {save_path}")
     print()
+    if not configured:
+        print("The agent comes out of setup only after its node has an owner whose signature verifies.")
+        print(f"  {binding.refusal_message()}")
+        print("Claim the node, then finish setup in the app or with POST /v1/setup/complete.")
+        print()
 
     if llm_api_key in ("your_openai_api_key_here", ""):
         print("[WARN] Remember to add your LLM API key to the .env file!")

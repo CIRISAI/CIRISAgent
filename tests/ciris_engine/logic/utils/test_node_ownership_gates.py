@@ -649,6 +649,164 @@ async def test_no_node_has_no_owner_standing(real_standing: Any, monkeypatch: py
     assert server.calls == 0
 
 
+# ------------------------------------- one decision, every path out of setup (Eric, 2026-12-04; binding_in_place)
+
+
+class _Standing:
+    """A settable owner standing on an OWNED node."""
+
+    def __init__(self, node: Node, monkeypatch: pytest.MonkeyPatch) -> None:
+        node.own()
+        self.answer = OwnerStanding(identity_ref="owner-eric", verifiable=False, reason="verify_unknown_key")
+        self.reads = 0
+        monkeypatch.setattr(node_ownership, "_read_standing_from_node", self.read)
+
+    async def read(self) -> OwnerStanding:
+        self.reads += 1
+        return self.answer
+
+    def verify(self) -> None:
+        self.answer = OwnerStanding(identity_ref="owner-eric", verifiable=True)
+
+
+@pytest.fixture
+def standing(node: Node, monkeypatch: pytest.MonkeyPatch) -> _Standing:
+    return _Standing(node, monkeypatch)
+
+
+@pytest.mark.asyncio
+async def test_the_one_decision_unowned_owned_and_verifiable(node: Node, monkeypatch: pytest.MonkeyPatch) -> None:
+    unowned = await node_ownership.binding_in_place()
+    assert unowned.verifiable is False and unowned.reason == NODE_UNCLAIMED_ERROR
+    assert unowned.claim_message and "has no owner" in unowned.claim_message
+    held = _Standing(node, monkeypatch)
+    not_yet = await node_ownership.binding_in_place()
+    assert not_yet.verifiable is False and not_yet.reason == "verify_unknown_key" and not_yet.claim_message is None
+    held.verify()
+    assert (await node_ownership.binding_in_place()).verifiable is True
+
+
+def test_every_path_out_of_setup_asks_the_one_decision() -> None:
+    """The four callers, and no second reader of the standing anywhere in the product."""
+    import inspect
+
+    from ciris_engine.logic.adapters.api.routes.setup import config as setup_config
+    from ciris_engine.logic.setup import wizard
+
+    assert "binding_in_place()" in inspect.getsource(complete.complete_setup)
+    assert "binding_in_place()" in inspect.getsource(setup_config.update_config)
+    assert "binding_in_place_blocking()" in inspect.getsource(wizard.run_setup_wizard)
+    assert "binding_in_place(" in inspect.getsource(node_ownership.hold_until_node_owned)
+    root = Path(node_ownership.__file__).resolve().parents[2]
+    readers = sorted(
+        str(p.relative_to(root))
+        for p in root.rglob("*.py")
+        if "owner_standing(" in p.read_text(encoding="utf-8") and p.name != "node_ownership.py"
+    )
+    assert readers == [], f"owner standing is read outside the one decision: {readers}"
+
+
+@pytest.mark.asyncio
+async def test_owned_but_not_verifiable_the_processor_holds_then_starts(standing: _Standing) -> None:
+    """The start hold is the same decision: an owner whose signature would not verify starts nothing."""
+    stop = asyncio.Event()
+    held = asyncio.ensure_future(node_ownership.hold_until_node_owned(stop))
+    await _until(lambda: standing.reads >= 2)
+    assert not held.done(), "owned is not enough: the binding must be verifiable"
+    standing.verify()
+    assert await asyncio.wait_for(held, timeout=5.0) is True
+
+
+@pytest.mark.asyncio
+async def test_a_stop_while_held_on_the_binding_never_starts(standing: _Standing) -> None:
+    stop = asyncio.Event()
+    held = asyncio.ensure_future(node_ownership.hold_until_node_owned(stop))
+    await _until(lambda: standing.reads >= 1)
+    stop.set()
+    assert await asyncio.wait_for(held, timeout=5.0) is False
+
+
+async def _put_config(setup_rig: SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> Any:
+    from ciris_engine.logic.adapters.api.routes.setup import config as setup_config
+
+    def save(setup: Any) -> Path:
+        setup_rig.config.write_text('CIRIS_CONFIGURED="true"\n', encoding="utf-8")
+        return setup_rig.config
+
+    monkeypatch.setattr(complete, "_save_setup_config", save)
+    return await setup_config.update_config(SetupCompleteRequest(**_SETUP), MagicMock())
+
+
+@pytest.mark.asyncio
+async def test_put_config_writes_only_with_the_binding_in_place(
+    standing: _Standing, setup_rig: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with pytest.raises(HTTPException) as exc:
+        await _put_config(setup_rig, monkeypatch)
+    assert exc.value.status_code == 409
+    assert exc.value.detail["error"] == OWNER_NOT_VERIFIABLE_ERROR and exc.value.detail["reason"] == "verify_unknown_key"
+    assert not setup_rig.config.exists(), "nothing was marked configured"
+    standing.verify()
+    result = await _put_config(setup_rig, monkeypatch)
+    assert result.data["status"] == "updated" and setup_rig.config.exists()
+
+
+@pytest.mark.asyncio
+async def test_put_config_on_an_unowned_node_is_409_node_unclaimed(
+    node: Node, setup_rig: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with pytest.raises(HTTPException) as exc:
+        await _put_config(setup_rig, monkeypatch)
+    assert exc.value.status_code == 409 and exc.value.detail["error"] == NODE_UNCLAIMED_ERROR
+    assert not setup_rig.config.exists()
+
+
+def _run_cli_wizard(home: Path, monkeypatch: pytest.MonkeyPatch) -> str:
+    from ciris_engine.logic.setup import first_run, wizard
+
+    env = home / "cli.env"
+    monkeypatch.setattr(first_run, "get_default_config_path", lambda: env)
+    monkeypatch.setattr(wizard, "prompt_language_and_location", lambda: ("en", None, None, None))
+    monkeypatch.setattr(wizard, "prompt_llm_configuration", lambda: ("openai", "sk-test", "", "gpt-4"))
+    assert wizard.run_setup_wizard() == env
+    return env.read_text(encoding="utf-8")
+
+
+def test_the_cli_wizard_marks_configured_only_with_the_binding_in_place(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    answer = OwnerStanding(identity_ref="owner-eric", verifiable=False, reason="verify_signer_waiting")
+    monkeypatch.setattr(node_ownership, "binding_in_place_blocking", lambda: answer)
+    content = _run_cli_wizard(home, monkeypatch)
+    assert "CIRIS_CONFIGURED" not in content, "the settings are saved; the agent is still in setup"
+    assert "OPENAI_API_KEY" in content or "sk-test" in content
+    out = capsys.readouterr().out
+    assert "SETUP IS STILL OPEN" in out and "verify_signer_waiting" in out and "SETUP COMPLETE" not in out
+
+    answer = OwnerStanding(identity_ref="owner-eric", verifiable=True)
+    monkeypatch.setattr(node_ownership, "binding_in_place_blocking", lambda: answer)
+    (home / "cli.env").unlink()
+    assert 'CIRIS_CONFIGURED="true"' in _run_cli_wizard(home, monkeypatch)
+    assert "SETUP COMPLETE" in capsys.readouterr().out
+
+
+def test_the_blocking_decision_never_raises_and_never_says_yes_on_a_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def boom(*, fresh: bool = True) -> OwnerStanding:
+        raise RuntimeError("no node here")
+
+    monkeypatch.setattr(node_ownership, "binding_in_place", boom)
+    answer = node_ownership.binding_in_place_blocking()
+    assert answer.verifiable is False and answer.checked is False and answer.reason == OWNER_STANDING_UNREADABLE
+
+
+def test_the_env_file_is_not_marked_configured_unless_told(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from ciris_engine.logic.setup import first_run, wizard
+
+    monkeypatch.setattr(first_run, "get_default_config_path", lambda: home / "r.env")
+    assert "CIRIS_CONFIGURED" not in wizard.render_env_file("openai", "k", "", "m")[1]
+    assert 'CIRIS_CONFIGURED="true"' in wizard.render_env_file("openai", "k", "", "m", configured=True)[1]
+
+
 @pytest.mark.asyncio
 async def test_add_device_setup_without_owner_password_completes(node: Node, setup_rig: SimpleNamespace) -> None:
     """Add-device claims carry no owner password and no OAuth (CIRISServer FSD/ADD_DEVICE.md §4.2).

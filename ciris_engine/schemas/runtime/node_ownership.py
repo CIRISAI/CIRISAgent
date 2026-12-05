@@ -106,9 +106,14 @@ class OwnerStanding(BaseModel):
     reason: Optional[str] = Field(None, description="Why not: persist's token (e.g. node_unclaimed), or the agent's")
     checked: bool = Field(True, description="False when the node could not be asked; the answer is then 'not yet'")
     detail: Optional[str] = Field(None, description="What went wrong when the node could not be asked")
+    claim_message: Optional[str] = Field(
+        None, description="How to claim the node, set only when the ownership read itself found no owner"
+    )
 
     def refusal_message(self) -> str:
         """What is missing, with the reason token first."""
+        if self.claim_message:
+            return self.claim_message
         token = self.reason or OWNER_NOT_VERIFIABLE_ERROR
         if self.reason == OWNER_STANDING_UNAVAILABLE:
             return (

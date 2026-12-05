@@ -56,9 +56,9 @@ PROFILE_DIGEST_DOMAIN = "CEG-profile/2"
 #: Domain of the statement an accord holder signs over the template manifest (bootstrap check); also the signing domain.
 TEMPLATE_MANIFEST_DOMAIN = "ciris.identity_template.v1"
 #: The accord holder's composite signature over the template manifest, beside it. Signers
-#: are the pinned root roster that signs the accord manifest
-#: (``accord_manifest_hybrid.ACCORD_MANIFEST_SIGNERS``, accord-holder records in
-#: the federation directory). The manifest's own classical ``root_signature`` is
+#: are the pinned accord holders that sign the accord manifest
+#: (``holder_manifest_signature.ACCORD_HOLDERS``, in force by persist's holder
+#: verifier). The manifest's own classical ``root_signature`` is
 #: by the 2025 root retired in 2.20.0 (100% PQC) and is never accepted here.
 TEMPLATE_MANIFEST_SIGNATURE_FILE = "pre-approved-templates.hybrid.json"
 TEMPLATE_MANIFEST_FILE = "pre-approved-templates.json"
@@ -164,19 +164,6 @@ def held_base_digest(base: IdentityBase, templates_dir: Optional[Path] = None) -
 # ------------------------------------------------ bootstrap: the shipped template
 
 
-def _signed_statement_bytes(manifest_bytes: bytes, signer: str) -> bytes:
-    """The 32 bytes an accord holder signs: sha256 of the JCS statement of the manifest (CC 5.3.2.5 form)."""
-    from ciris_adapters.ciris_verify.ffi_bindings import jcs_canonicalize
-
-    statement = {
-        "domain": TEMPLATE_MANIFEST_DOMAIN,
-        "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
-        "manifest_size": len(manifest_bytes),
-        "signer_identity": signer,
-    }
-    return hashlib.sha256(jcs_canonicalize(statement)).digest()
-
-
 class _ManifestVerdict(BaseModel):
     templates: Optional[Dict[str, Dict[str, str]]] = None
     reason: str
@@ -189,48 +176,19 @@ _cache_lock = threading.Lock()
 def _verify_manifest_signature(manifest_bytes: bytes, sig_path: Path) -> Optional[str]:
     """None when an accord holder's composite signature over the manifest verifies; else the reason id.
 
-    One ML-DSA-65-Ed25519 signature under the domain ``ciris.identity_template.v1``, verified by the substrate
-    under the holder's directory record. A signature file in the earlier two-signature form does not verify.
+    The one verifier for holder-signed manifests (``holder_manifest_signature.verify_holder_signature``), under
+    the domain ``ciris.identity_template.v1``. A signature file in the earlier two-signature form does not verify.
     """
     from ciris_engine.logic.persistence.models.graph import get_persist_engine
-    from ciris_engine.logic.utils import substrate_signing
-    from ciris_engine.logic.utils.accord_manifest_hybrid import (
-        ACCORD_HOLDER_IDENTITY_TYPE,
-        ACCORD_MANIFEST_SIGNERS,
-    )
+    from ciris_engine.logic.utils.holder_manifest_signature import verify_holder_signature
 
-    try:
-        doc = json.loads(sig_path.read_text(encoding="utf-8"))
-        signer = str(doc["signer_identity"])
-        signature = str(doc["signature"])
-        alg = str(doc["signature_alg"])
-    except (OSError, ValueError, KeyError, TypeError):
-        return REASON_BAD_SIGNATURE
-    if (
-        alg != substrate_signing.COMPOSITE_SIGNATURE_ALG
-        or signer not in ACCORD_MANIFEST_SIGNERS
-        or doc.get("domain") != TEMPLATE_MANIFEST_DOMAIN
-        or doc.get("manifest_size") != len(manifest_bytes)
-        or doc.get("manifest_sha256") != hashlib.sha256(manifest_bytes).hexdigest()
-    ):
-        return REASON_BAD_SIGNATURE
     engine = get_persist_engine()
     if engine is None:
         return REASON_NO_ENGINE
     try:
-        raw = engine.lookup_public_key(signer)
-        record = json.loads(raw) if raw else None
-        if not isinstance(record, dict) or record.get("identity_type") != ACCORD_HOLDER_IDENTITY_TYPE:
-            return REASON_BAD_SIGNATURE
-        substrate_signing.verify_composite(
-            engine,
-            substrate_signing.SigningDomain.IDENTITY_TEMPLATE,
-            _signed_statement_bytes(manifest_bytes, signer),
-            signature,
-            signer,
-        )
+        verify_holder_signature(engine, TEMPLATE_MANIFEST_DOMAIN, manifest_bytes, sig_path)
     except Exception as exc:  # noqa: BLE001 - any failure to verify is "not verified"
-        logger.warning(f"template manifest: accord-holder signature did not verify ({type(exc).__name__})")
+        logger.warning(f"template manifest: accord-holder signature did not verify ({type(exc).__name__}: {exc})")
         return REASON_BAD_SIGNATURE
     return None
 

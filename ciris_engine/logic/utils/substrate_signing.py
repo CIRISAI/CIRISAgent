@@ -58,9 +58,9 @@ class SigningDomain(str, Enum):
     DSAR_PROOF = "ciris.agent.dsar_proof.v1"
     EXTERNAL_DATA_SQL = "ciris.agent.external_data_sql.v1"
     EMERGENCY_SHUTDOWN = "ciris.emergency_shutdown.v1"
-    ACCORD_MANIFEST = "ciris.accord_manifest.v2"
-    IDENTITY_TEMPLATE = "ciris.identity_template.v1"
-    # The audit entry (ciris.audit_entry.v1) is not here: persist seals it itself (Engine.audit_seal_entry).
+    # Not here: the audit entry (ciris.audit_entry.v1), which persist seals itself (Engine.audit_seal_entry), and
+    # the two holder-signed manifests (ciris.accord_manifest.v2, ciris.identity_template.v1), which the agent never
+    # signs and verifies with persist's holder verifier (holder_manifest_signature.verify_holder_signature).
 
 
 def sign_composite(engine: Any, domain: SigningDomain, message: bytes) -> bytes:

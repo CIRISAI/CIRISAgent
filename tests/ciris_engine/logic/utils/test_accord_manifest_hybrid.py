@@ -1,4 +1,4 @@
-"""The accord manifest's A1 hybrid signature, checked once the engine is up (Eric 2026-11-08, via CC)."""
+"""The accord manifest's holder signature, checked once the engine is up (Eric 2026-11-08, via CC; composite 2026-12-04)."""
 
 import base64
 import hashlib
@@ -7,41 +7,41 @@ import shutil
 
 import pytest
 
-from ciris_engine.logic.utils import constants
+from ciris_engine.logic.utils import constants, holder_manifest_signature as hms
 from ciris_engine.logic.utils.accord_manifest_hybrid import (
     ACCORD_MANIFEST_DOMAIN,
-    accord_manifest_signed_bytes,
+    accord_manifest_message,
     accord_manifest_statement,
     verify_accord_manifest_hybrid,
 )
-from ciris_engine.logic.utils import substrate_signing
-from tests.fixtures.composite_engine import CompositeEngine
+from tests.fixtures.composite_engine import CompositeEngine, domain_preimage
 
 DOMAIN = "ciris.accord_manifest.v2"
+TEMPLATE_DOMAIN = "ciris.identity_template.v1"
+A1, B1, C1 = (hms.ACCORD_HOLDERS[label] for label in ("A1", "B1", "C1"))
+STRANGER = "urn:ietf:params:oauth:ckt:sha-256:" + "x" * 43
 
 
-def _engine(*holders: str, identity_type: str = "accord_holder") -> CompositeEngine:
+def _engine(*holders: str) -> CompositeEngine:
     engine = CompositeEngine("node-key")
-    for holder in holders or ("A1", "B1", "C1"):
-        engine.hold(holder, identity_type=identity_type)
+    for holder in holders or (A1, B1, C1):
+        engine.seat_holder(holder)
     return engine
 
 
-def _seed(
-    tmp_path, engine, signer="A1", tamper=False, signed_as=None, domain=ACCORD_MANIFEST_DOMAIN, raw_file=False,
-    signing_domain=DOMAIN, alg="ML-DSA-65-Ed25519",
-):
+def _seed(tmp_path, engine, signer=A1, tamper=False, signed_as=None, domain=DOMAIN, signs="preimage", preimage_domain=DOMAIN, alg="ML-DSA-65-Ed25519"):
     for f in constants.ACCORD_SEED_DIR.iterdir():
         shutil.copy(f, tmp_path / f.name)
     manifest = (tmp_path / "accord_manifest.json").read_bytes()
-    msg = manifest if raw_file else accord_manifest_signed_bytes(manifest, signed_as or signer)
+    message = hms.mirror_message(preimage_domain, hashlib.sha256(manifest).hexdigest(), len(manifest), signed_as or signer)
+    signed = {"preimage": domain_preimage(preimage_domain, message), "message": message, "file": manifest}[signs]
     doc = {
         "domain": domain,
         "signer_identity": signer,
         "manifest_sha256": hashlib.sha256(manifest).hexdigest(),
         "manifest_size": len(manifest),
         "signature_alg": alg,
-        "signature": base64.b64encode(engine.sign_as(signed_as or signer, signing_domain, msg)).decode(),
+        "signature": base64.b64encode(engine.sign_bytes_as(signed_as or signer, signed)).decode(),
     }
     (tmp_path / "accord_manifest.hybrid.json").write_text(json.dumps(doc))
     if tamper:
@@ -49,19 +49,95 @@ def _seed(
     return tmp_path
 
 
+# ------------------------------------------------------------------ the construction (Persist's vectors, 2026-12-04)
+
+
+def test_the_pinned_message_vectors() -> None:
+    """signer A1, sha256 "ab"*32, size 10: recomputed independently by the coordinator, byte for byte."""
+    accord = hms.mirror_message(DOMAIN, "ab" * 32, 10, A1)
+    template = hms.mirror_message(TEMPLATE_DOMAIN, "ab" * 32, 10, A1)
+    assert accord.hex() == "a89f6c1af21345035c8a7419dc676a4c534d7a4764f6600fde89a46640ba8b34"
+    assert template.hex() == "2aae7078c6e6d88787d57b66826c91c8fda28e878483f5a78a1c6787b9be9fef"
+
+
+def test_the_preimage_framing() -> None:
+    message = hms.mirror_message(DOMAIN, "ab" * 32, 10, A1)
+    accord = hms.signing_preimage(DOMAIN, message)
+    template = hms.signing_preimage(TEMPLATE_DOMAIN, hms.mirror_message(TEMPLATE_DOMAIN, "ab" * 32, 10, A1))
+    assert accord == b"ciris.signing_domain/v1\x00" + (24).to_bytes(4, "little") + DOMAIN.encode() + message
+    assert (len(accord), len(template), len(hms.SIGNING_DOMAIN_PREFIX)) == (84, 86, 24)
+    assert accord == domain_preimage(DOMAIN, message)
+    with pytest.raises(ValueError):
+        hms.signing_preimage(DOMAIN, message + b"x")
+    with pytest.raises(ValueError):
+        hms.signing_preimage("ciris.locale_manifest.v2", message)
+
+
+def test_the_holders_are_pinned_by_identity_reference() -> None:
+    assert set(hms.ACCORD_HOLDERS) == {"A1", "B1", "C1"}
+    for ref in hms.ACCORD_HOLDERS.values():
+        prefix, _, thumb = ref.rpartition(":")
+        assert prefix == "urn:ietf:params:oauth:ckt:sha-256" and len(thumb) == 43
+    assert hms.holder_label(A1) == "A1" and hms.holder_label(STRANGER) == STRANGER
+
+
+def test_the_engine_and_the_mirror_must_agree() -> None:
+    engine = _engine()
+    assert hms.manifest_message(engine, DOMAIN, "ab" * 32, 10, A1) == hms.mirror_message(DOMAIN, "ab" * 32, 10, A1)
+    assert hms.manifest_message(None, DOMAIN, "ab" * 32, 10, A1) == hms.mirror_message(DOMAIN, "ab" * 32, 10, A1)
+    engine.accord_manifest_v2_message = lambda sha, size, signer: b"\x00" * 32  # type: ignore[method-assign]
+    with pytest.raises(ValueError, match="differ"):
+        hms.manifest_message(engine, DOMAIN, "ab" * 32, 10, A1)
+
+
+def test_the_statement_is_the_four_members() -> None:
+    manifest = (constants.ACCORD_SEED_DIR / "accord_manifest.json").read_bytes()
+    assert accord_manifest_statement(manifest, A1) == {
+        "domain": ACCORD_MANIFEST_DOMAIN,
+        "manifest_sha256": hashlib.sha256(manifest).hexdigest(),
+        "manifest_size": len(manifest),
+        "signer_identity": A1,
+    }
+    assert accord_manifest_message(None, manifest, A1) == hms.mirror_message(
+        DOMAIN, hashlib.sha256(manifest).hexdigest(), len(manifest), A1
+    )
+
+
+# ------------------------------------------------------------------------------------------------- the verifier
+
+
 def test_the_shipped_seed_carries_a_signature_file() -> None:
     """A missing one is a failure, not a fallback (CC 3.1.2)."""
     assert (constants.ACCORD_SEED_DIR / "accord_manifest.hybrid.json").exists()
 
 
-def test_the_statement_domain_is_the_signing_domain() -> None:
-    assert ACCORD_MANIFEST_DOMAIN == DOMAIN == substrate_signing.SigningDomain.ACCORD_MANIFEST.value
-
-
-def test_a_holders_composite_signature_verifies(tmp_path) -> None:
+def test_a_holders_signature_over_the_preimage_verifies(tmp_path) -> None:
     engine = _engine()
-    assert verify_accord_manifest_hybrid(engine, _seed(tmp_path, engine)) is True
-    assert [(d, who) for d, _, who in engine.verify_calls] == [(DOMAIN, "A1")]
+    seed = _seed(tmp_path, engine)
+    assert verify_accord_manifest_hybrid(engine, seed) is True
+    ((handed, who),) = engine.holder_verify_calls
+    assert who == A1 and len(handed) == 84, "the holder verifier is handed the preimage, as the named holder"
+    assert engine.verify_calls == [], "not verify_composite_via_directory: it does not check holder standing"
+
+
+def test_a_signature_over_the_bare_message_is_refused(tmp_path) -> None:
+    """The holder verifier applies no domain: a signature over the 32-byte message is not one over the preimage."""
+    engine = _engine()
+    with pytest.raises(RuntimeError, match="MANIFEST SIGNATURE FAILED"):
+        verify_accord_manifest_hybrid(engine, _seed(tmp_path, engine, signs="message"))
+
+
+def test_a_signature_over_the_raw_file_is_refused(tmp_path) -> None:
+    engine = _engine()
+    with pytest.raises(RuntimeError, match="MANIFEST SIGNATURE FAILED"):
+        verify_accord_manifest_hybrid(engine, _seed(tmp_path, engine, signs="file"))
+
+
+def test_a_signature_made_under_the_template_domain_is_refused(tmp_path) -> None:
+    """A holder's signature for one purpose never verifies as another."""
+    engine = _engine()
+    with pytest.raises(RuntimeError, match="MANIFEST SIGNATURE FAILED"):
+        verify_accord_manifest_hybrid(engine, _seed(tmp_path, engine, preimage_domain=TEMPLATE_DOMAIN))
 
 
 def test_the_earlier_two_signature_file_stops_startup(tmp_path) -> None:
@@ -82,7 +158,7 @@ def test_the_earlier_two_signature_file_stops_startup(tmp_path) -> None:
     )
     with pytest.raises(RuntimeError, match="earlier two-signature form is not accepted"):
         verify_accord_manifest_hybrid(engine, seed)
-    assert engine.verify_calls == []
+    assert engine.holder_verify_calls == []
 
 
 def test_another_algorithm_name_stops_startup(tmp_path) -> None:
@@ -97,54 +173,89 @@ def test_a_changed_manifest_stops_startup(tmp_path) -> None:
         verify_accord_manifest_hybrid(engine, _seed(tmp_path, engine, tamper=True))
 
 
-def test_a_signer_outside_the_pinned_set_stops_startup(tmp_path) -> None:
-    engine = _engine("A1", "B9")
-    with pytest.raises(RuntimeError, match="not a pinned"):
-        verify_accord_manifest_hybrid(engine, _seed(tmp_path, engine, signer="B9"))
+@pytest.mark.parametrize("signer", ["A1", STRANGER])
+def test_a_signer_that_is_not_a_pinned_reference_stops_startup(tmp_path, signer) -> None:
+    """The label "A1" is not an identity reference; and a holder in force that is not pinned is not enough."""
+    engine = _engine(A1, STRANGER).seat_holder("A1")
+    with pytest.raises(RuntimeError, match="not a pinned accord holder identity reference"):
+        verify_accord_manifest_hybrid(engine, _seed(tmp_path, engine, signer=signer))
+    assert engine.holder_verify_calls == []
 
 
-def test_a_holder_this_node_does_not_hold_stops_startup(tmp_path) -> None:
-    """A node that opened rootless (the genesis import was refused) verifies nothing."""
-    engine = CompositeEngine("node-key")
-    with pytest.raises(RuntimeError, match="not in the federation directory"):
+def test_a_pinned_holder_not_in_force_stops_startup_and_the_roster_says_why(tmp_path) -> None:
+    engine = _engine(B1, C1)
+    with pytest.raises(RuntimeError, match="MANIFEST SIGNATURE FAILED.*A1 is not among the 2 holders in the roster"):
         verify_accord_manifest_hybrid(engine, _seed(tmp_path, engine))
 
 
-def test_a_holder_signs_a_short_digest_statement_not_the_file(tmp_path) -> None:
-    """A hardware key refuses multi-KB inputs (CIRISVerify#113): the statement stays small."""
-    from ciris_adapters.ciris_verify.ffi_bindings import jcs_canonicalize
-
-    manifest = (constants.ACCORD_SEED_DIR / "accord_manifest.json").read_bytes()
-    statement = accord_manifest_statement(manifest, "A1")
-    assert statement == {
-        "domain": ACCORD_MANIFEST_DOMAIN,
-        "manifest_sha256": hashlib.sha256(manifest).hexdigest(),
-        "manifest_size": len(manifest),
-        "signer_identity": "A1",
-    }
-    # CC 3.1.2 form: the signed bytes are sha256(JCS(statement)), 32 bytes.
-    assert accord_manifest_signed_bytes(manifest, "A1") == hashlib.sha256(jcs_canonicalize(statement)).digest()
-
-
-def test_a_signature_over_the_raw_file_is_refused(tmp_path) -> None:
+def test_the_roster_is_a_diagnostic_never_a_pass(tmp_path) -> None:
+    """In the roster and still refused by the holder verifier: refused. The roster only words the refusal."""
     engine = _engine()
-    with pytest.raises(RuntimeError, match="MANIFEST SIGNATURE FAILED"):
-        verify_accord_manifest_hybrid(engine, _seed(tmp_path, engine, raw_file=True))
+    with pytest.raises(RuntimeError, match="did not accept it \\(A1 is in the roster this node holds\\)"):
+        verify_accord_manifest_hybrid(engine, _seed(tmp_path, engine, signs="message"))
+    assert hms.roster_diagnosis(object(), A1) is None, "an engine without the call adds nothing"
+    engine.roster_held = False
+    assert hms.roster_diagnosis(engine, A1) == "this node holds no accord roster"
+    engine.accord_roster_json = lambda: "not json"  # type: ignore[method-assign]
+    assert "could not be read" in (hms.roster_diagnosis(engine, A1) or "")
 
 
-def test_a_signature_made_under_the_template_domain_is_refused(tmp_path) -> None:
-    """A holder's signature for one purpose never verifies as another."""
+def test_an_engine_without_the_roster_call_verifies_as_before(tmp_path, monkeypatch) -> None:
     engine = _engine()
-    with pytest.raises(RuntimeError, match="MANIFEST SIGNATURE FAILED"):
-        verify_accord_manifest_hybrid(engine, _seed(tmp_path, engine, signing_domain="ciris.identity_template.v1"))
+    monkeypatch.setattr(CompositeEngine, "accord_roster_json", None)
+    assert verify_accord_manifest_hybrid(engine, _seed(tmp_path, engine)) is True
+
+
+def test_a_substrate_without_the_holder_verifier_verifies_nothing(tmp_path, monkeypatch) -> None:
+    import sys
+    from types import SimpleNamespace
+
+    engine = _engine()
+    seed = _seed(tmp_path, engine)
+    monkeypatch.setattr(CompositeEngine, "verify_accord_holder_signature", None)
+    monkeypatch.setitem(sys.modules, "ciris_server", SimpleNamespace())
+    with pytest.raises(RuntimeError, match="NOT verified"):
+        verify_accord_manifest_hybrid(engine, seed)
+
+
+def test_the_server_modules_holder_verifier_is_used_when_the_engine_has_none(tmp_path, monkeypatch) -> None:
+    import sys
+    from types import SimpleNamespace
+
+    engine = _engine()
+    seed = _seed(tmp_path, engine)
+    module_verify = CompositeEngine.verify_accord_holder_signature.__get__(engine)
+    monkeypatch.setattr(CompositeEngine, "verify_accord_holder_signature", None)
+    monkeypatch.setitem(sys.modules, "ciris_server", SimpleNamespace(verify_accord_holder_signature=module_verify))
+    assert verify_accord_manifest_hybrid(engine, seed) is True
+
+
+def test_a_holder_verifier_that_raises_is_a_refusal(tmp_path) -> None:
+    engine = _engine()
+    seed = _seed(tmp_path, engine)
+
+    def boom(message: bytes, identity_ref: str, sig: bytes) -> bool:
+        raise RuntimeError("root lane unreadable")
+
+    engine.verify_accord_holder_signature = boom  # type: ignore[method-assign]
+    with pytest.raises(RuntimeError, match="MANIFEST SIGNATURE FAILED.*root lane unreadable"):
+        verify_accord_manifest_hybrid(engine, seed)
+
+
+@pytest.mark.parametrize("answer", [None, 1, "true", "A1"])
+def test_only_the_literal_true_verifies(tmp_path, answer) -> None:
+    engine = _engine()
+    seed = _seed(tmp_path, engine)
+    engine.verify_accord_holder_signature = lambda message, identity_ref, sig: answer  # type: ignore[method-assign]
+    with pytest.raises(RuntimeError, match="did not accept it"):
+        verify_accord_manifest_hybrid(engine, seed)
 
 
 def test_a_statement_naming_another_holder_is_refused(tmp_path) -> None:
     """signer_identity is inside the signed bytes: a B1 statement can't be passed off as A1's."""
     engine = _engine()
-    seed = _seed(tmp_path, engine, signed_as="B1")
     with pytest.raises(RuntimeError, match="MANIFEST SIGNATURE FAILED"):
-        verify_accord_manifest_hybrid(engine, seed)
+        verify_accord_manifest_hybrid(engine, _seed(tmp_path, engine, signed_as=B1))
 
 
 def test_a_different_domain_is_refused(tmp_path) -> None:
@@ -163,17 +274,11 @@ def test_a_manifest_of_a_different_size_is_refused_before_hashing(tmp_path) -> N
         verify_accord_manifest_hybrid(engine, seed)
 
 
-@pytest.mark.parametrize("holder", ["B1", "C1"])
+@pytest.mark.parametrize("holder", [B1, C1])
 def test_any_accord_holder_can_sign(tmp_path, holder) -> None:
     """Eric 2026-11-09: "It can be anyone in the humanity accord family"."""
     engine = _engine()
     assert verify_accord_manifest_hybrid(engine, _seed(tmp_path, engine, signer=holder)) is True
-
-
-def test_a_record_that_is_not_an_accord_holder_is_refused(tmp_path) -> None:
-    engine = _engine(identity_type="wise_authority")
-    with pytest.raises(RuntimeError, match="not an accord holder"):
-        verify_accord_manifest_hybrid(engine, _seed(tmp_path, engine))
 
 
 def test_the_shipped_signature_file_awaits_the_holders_re_sign() -> None:

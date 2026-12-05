@@ -5,7 +5,7 @@ chain AND the signing identity. Audit entries are sealed by the persist
 Engine with the node's composite key (ML-DSA-65-Ed25519, agent 3.0):
 
 - ``engine.audit_seal_entry(entry)``   — signs the entry under ``ciris.audit_entry.v1``
-- ``engine.local_public_key_b64()``    — the signer's Ed25519 public key (base64), the entry's actor id
+- ``engine.audit_next_chain_position(tenant)`` — where the next entry goes; persist sets the actor id when it seals
 - ``engine.local_derived_key_id()``    — the federation-registered key_id
   (``derive_key_id(<alias>, <pubkey>)``); the ONLY id the substrate
   verifies against. Stamping anything else lands ``verify_unknown_key``.

@@ -61,18 +61,6 @@ def test_the_manifest_names_exactly_what_ships() -> None:
     )
 
 
-def test_the_root_signature_verifies() -> None:
-    """Over the templates object as recorded, using the convention the generator
-    signs with: compact JSON, keys sorted."""
-    if "root_signature" not in _MAN:
-        pytest.skip("rebuilt manifest: the retired classical root is not carried (the hybrid pre-approval is checked)")
-    nacl_signing = pytest.importorskip("nacl.signing", reason="pynacl not installed")
-    payload = json.dumps(_MAN["templates"], sort_keys=True, separators=(",", ":")).encode()
-    nacl_signing.VerifyKey(base64.b64decode(_MAN["root_public_key"])).verify(
-        payload, base64.b64decode(_MAN["root_signature"])
-    )
-
-
 @pytest.mark.parametrize("path", _FILES, ids=lambda p: p.stem)
 def test_each_ledger_points_at_the_key_that_signed_the_manifest(path: pathlib.Path) -> None:
     """A ledger fingerprint naming some other key is unfalsifiable provenance: the

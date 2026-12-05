@@ -1640,6 +1640,10 @@ def load_dump(path: str) -> Tuple[ComposeDumpMeta, List[ComposedBlock]]:
 # --------------------------------------------------------------------------
 
 
+#: The detached-signature document this reads (ciris-server 0.6: one composite signature).
+SIGNED_OBJECT_KIND = "ciris:signed-object:v2"
+
+
 def _sig_path_for(dump_path: str) -> str:
     """The detached-signature path convention: ``<dump>.sig.json`` beside it."""
     return dump_path + ".sig.json"
@@ -1735,14 +1739,20 @@ def verify_dump_signature(dump_path: str, expected_arm: str) -> Optional[str]:
             "not registered in this node's federation directory"
         )
 
+    # The v2 document (ciris-server 0.6) is {manifest, signature}; the manifest's members are kind, sha256,
+    # byte_len, label, signer_key_id, signed_at. One composite signature; an earlier document kind is not read.
     label: Optional[str] = None
+    kind: object = None
     try:
         manifest = json.loads(sig_json).get("manifest")
         if isinstance(manifest, dict):
+            kind = manifest.get("kind")
             raw_label = manifest.get("label")
             label = raw_label if isinstance(raw_label, str) else None
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, AttributeError):
         label = None
+    if kind != SIGNED_OBJECT_KIND:
+        return f"signature document kind {kind!r} is not {SIGNED_OBJECT_KIND!r}; an earlier kind is not accepted"
     if label != expected_arm:
         return (
             f"sealed label {label!r} != dump arm {expected_arm!r} — a dump signed under one arm "

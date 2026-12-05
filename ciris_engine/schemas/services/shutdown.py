@@ -13,6 +13,30 @@ class EmergencyCommandType(str, Enum):
     SHUTDOWN_NOW = "SHUTDOWN_NOW"
 
 
+class EmergencyRefusalId(str, Enum):
+    """Why an emergency command was not carried out: a stable id for a client to act on."""
+
+    INVALID_COMMAND_TYPE = "emergency.invalid_command_type"
+    COMMAND_STALE = "emergency.command_stale"
+    COMMAND_FROM_FUTURE = "emergency.command_from_future"
+    COMMAND_EXPIRED = "emergency.command_expired"
+    ACCORD_HOLDER_USES_HALT = "emergency.accord_holder_uses_halt"
+    SIGNER_RECORD_NOT_HELD = "emergency.signer_record_not_held"
+    SIGNER_NOT_VALID = "emergency.signer_not_valid"
+    BAD_SIGNATURE = "emergency.bad_signature"
+    SIGNER_NOT_OWNER = "emergency.signer_not_owner"
+    ENGINE_UNAVAILABLE = "emergency.engine_unavailable"
+    SHUTDOWN_SERVICE_UNAVAILABLE = "emergency.shutdown_service_unavailable"
+    SHUTDOWN_FAILED = "emergency.shutdown_failed"
+
+
+class EmergencyRefusal(BaseModel):
+    """The error body of POST /emergency/shutdown: the id and one fixed sentence, nothing else."""
+
+    reason_id: EmergencyRefusalId = Field(..., description="Stable machine id of the refusal")
+    message: str = Field(..., description="A fixed sentence for the id; it carries no detail of the request")
+
+
 class WASignedCommand(BaseModel):
     """An emergency command signed by the seated Wise Authority's own key.
 
@@ -40,9 +64,11 @@ class EmergencyShutdownStatus(BaseModel):
     command_received: datetime = Field(..., description="When command was received")
     command_verified: bool = Field(..., description="Whether the composite signature and the signer's seat verified")
     verification_error: Optional[str] = Field(None, description="Error if verification failed")
-    shutdown_initiated: Optional[datetime] = Field(None, description="When shutdown began")
-    services_stopped: List[str] = Field(default_factory=list, description="Services stopped")
-    data_persisted: bool = Field(False, description="Whether data was saved")
-    final_message_sent: bool = Field(False, description="Whether final message was sent")
-    shutdown_completed: Optional[datetime] = Field(None, description="When shutdown finished")
-    exit_code: Optional[int] = Field(None, description="Process exit code")
+    shutdown_initiated: Optional[datetime] = Field(None, description="When the route asked the shutdown service")
+    # The route does not observe the rest: it sets none of them. They are what a caller may fill in from its own
+    # observation; unset means "not observed", never "did not happen".
+    services_stopped: List[str] = Field(default_factory=list, description="Services observed stopped (none by the route)")
+    data_persisted: bool = Field(False, description="Whether data was observed saved (never set by the route)")
+    final_message_sent: bool = Field(False, description="Whether a final message was observed sent (never set by the route)")
+    shutdown_completed: Optional[datetime] = Field(None, description="When shutdown was observed finished (never set by the route)")
+    exit_code: Optional[int] = Field(None, description="The process exit code, when observed (never set by the route)")

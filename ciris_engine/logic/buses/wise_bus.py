@@ -575,8 +575,7 @@ class WiseBus(BaseBus[WiseAuthorityService]):
                     reasoning=deferral_signal.reason,
                     wa_id="wisebus_domain_deferral",
                     # A routing notice, not a WA decision: unsigned, and typed as such
-                    # (#967). Empty is what is_unverifiable_legacy_signature reads as
-                    # "unsigned"; a constant label would read as a forged signature.
+                    # (#967). Empty: nothing was signed, and nothing accepts it as a decision.
                     signature="",
                     origin=GuidanceOrigin.DOMAIN_AUTO_DEFERRAL,
                     custom_guidance=(

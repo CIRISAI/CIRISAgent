@@ -137,10 +137,9 @@ async def test_wisebus_auto_deferral_is_typed_as_an_unsigned_routing_notice() ->
 
     It used to carry signature="domain_auto_deferral" -- a constant label that a
     verifier would read as a forged Ed25519 signature, not as "unsigned". It now
-    carries an empty signature (which is_unverifiable_legacy_signature reads as
-    unsigned) and says what it is in a typed origin field.
+    carries an empty signature (nothing was signed) and says what it is in a typed origin field.
     """
-    from ciris_engine.schemas.services.authority_core import GuidanceOrigin, is_unverifiable_legacy_signature
+    from ciris_engine.schemas.services.authority_core import GuidanceOrigin
 
     bus = WiseBus(service_registry=MagicMock(), time_service=MagicMock())
     bus.send_deferral = AsyncMock(return_value=True)
@@ -157,9 +156,6 @@ async def test_wisebus_auto_deferral_is_typed_as_an_unsigned_routing_notice() ->
 
     assert response.origin == GuidanceOrigin.DOMAIN_AUTO_DEFERRAL
     assert response.signature == ""
-    assert is_unverifiable_legacy_signature(response.signature)
-    # The old constant was not recognisable as unsigned -- the reason for this change.
-    assert not is_unverifiable_legacy_signature("domain_auto_deferral")
 
 
 def test_wa_guidance_defaults_to_wise_authority_origin() -> None:

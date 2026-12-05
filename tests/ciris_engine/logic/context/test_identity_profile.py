@@ -254,22 +254,27 @@ def _signed_manifest(
     tmp_path: Path,
     verifies: bool = True,
     signing_domain: str = "ciris.identity_template.v1",
+    signs: str = "preimage",
 ) -> None:
-    """A copy of the shipped manifest under a fixture accord holder's composite signature, held in the directory."""
+    """A copy of the shipped manifest under a fixture accord holder's composite signature (A1, in force)."""
     import base64
 
-    from tests.fixtures.composite_engine import CompositeEngine
+    from ciris_engine.logic.utils import holder_manifest_signature as hms
+    from tests.fixtures.composite_engine import CompositeEngine, domain_preimage
 
+    a1, b1 = hms.ACCORD_HOLDERS["A1"], hms.ACCORD_HOLDERS["B1"]
     manifest_bytes = (Path(ip.MANIFEST_DIRS[0]) / ip.TEMPLATE_MANIFEST_FILE).read_bytes()
     (tmp_path / ip.TEMPLATE_MANIFEST_FILE).write_bytes(manifest_bytes)
-    engine = CompositeEngine("node-key").hold("A1", identity_type="accord_holder")
-    signed_as = "A1" if verifies else "B1"  # B1's signature under A1's name does not verify
-    signature = engine.sign_as(signed_as, signing_domain, ip._signed_statement_bytes(manifest_bytes, "A1"))
+    engine = CompositeEngine("node-key").seat_holder(a1)
+    signed_as = a1 if verifies else b1  # B1's signature under A1's name does not verify
+    message = hms.mirror_message(signing_domain, hashlib.sha256(manifest_bytes).hexdigest(), len(manifest_bytes), a1)
+    signed = domain_preimage(signing_domain, message) if signs == "preimage" else message
+    signature = engine.sign_bytes_as(signed_as, signed)
     (tmp_path / ip.TEMPLATE_MANIFEST_SIGNATURE_FILE).write_text(
         json.dumps(
             {
                 "domain": ip.TEMPLATE_MANIFEST_DOMAIN,
-                "signer_identity": "A1",
+                "signer_identity": a1,
                 "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
                 "manifest_size": len(manifest_bytes),
                 "signature_alg": "ML-DSA-65-Ed25519",
@@ -282,6 +287,14 @@ def _signed_manifest(
     from ciris_engine.logic.persistence.models import graph as graph_store
 
     monkeypatch.setattr(graph_store, "get_persist_engine", lambda: engine)
+
+
+def test_a_template_signature_over_the_bare_message_does_not_pre_approve(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The holder verifier applies no domain: the holder signs the 86-byte preimage, never the 32-byte message."""
+    _signed_manifest(monkeypatch, tmp_path, signs="message")
+    assert ip.shipped_template_verified("default", DEFAULT_SHA) == (False, ip.REASON_BAD_SIGNATURE)
 
 
 def test_a_holders_signature_under_the_accord_manifest_domain_does_not_pre_approve_templates(
@@ -301,7 +314,7 @@ def test_the_shipped_template_signature_file_awaits_the_holders_re_sign(monkeypa
     shipped = json.loads((Path(ip.MANIFEST_DIRS[0]) / ip.TEMPLATE_MANIFEST_SIGNATURE_FILE).read_text(encoding="utf-8"))
     if "signature" in shipped:
         pytest.fail("the shipped template manifest signature is the composite now: replace this marker test")
-    engine = CompositeEngine("node-key").hold("A1", identity_type="accord_holder")
+    engine = CompositeEngine("node-key").seat_holder(hms_a1())
     from ciris_engine.logic.persistence.models import graph as graph_store
 
     monkeypatch.setattr(graph_store, "get_persist_engine", lambda: engine)

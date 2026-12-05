@@ -55,7 +55,6 @@ from ciris_engine.schemas.services.authority_core import (
     WAPermission,
     WARole,
     deferral_resolution_record,
-    is_unverifiable_legacy_signature,
     scope_grants,
 )
 from ciris_engine.schemas.services.context import GuidanceContext
@@ -1148,31 +1147,16 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
     async def _verify_resolution(self, deferral_id: str, response: DeferralResponse) -> DeferralVerification:
         """Classify a resolution's signature before anything acts on it (#944).
 
-        Three outcomes, because two would force a lie about one of them:
+        - ``VERIFIED``: the composite signature checks out against the signing key, and the owner binding agrees
+          with the federation directory.
+        - ``FAILED``: anything else, an absent signature included. The caller refuses.
 
-        - ``VERIFIED``  — signature checks out against the signing key, and the
-          owner binding agrees with the federation directory.
-        - ``UNSIGNED``  — no signature, or one of the pre-#944 placeholder forms
-          (``""`` / ``api_{user}_{ts}``). Deployed rows look like this. They are
-          recorded as unverified and allowed through, because refusing them
-          would break resolution of every deferral written before signing
-          existed. They are never recorded as verified.
-        - ``FAILED``    — a signature is present and does not check out, or
-          cannot be checked. The caller refuses.
-
-        The gap this leaves is worth stating plainly: an attacker who can write
-        the row can also clear the signature and land in ``UNSIGNED``. Closing
-        that means refusing unsigned resolutions outright, which is a data
-        migration, not a code change. What is closed here is the weaker but
-        real hole — a *forged* or *altered* signed resolution now cannot be
-        acted on, and the record says which of the three it was.
+        There is no unsigned resolution (Eric, 2026-12-04: "there are no older rows"). The mesh starts clean, so a
+        resolution without a signature is not an earlier record: it is one nobody signed.
         """
-        if not response.signature or is_unverifiable_legacy_signature(response.signature):
-            logger.warning(
-                "Deferral %s carries no verifiable signature — recording as unverified (pre-#944 record)",
-                deferral_id,
-            )
-            return DeferralVerification.UNSIGNED
+        if not response.signature or not response.signature.strip():
+            logger.error("Deferral %s carries no signature; refusing", deferral_id)
+            return DeferralVerification.FAILED
 
         if not response.signed_at:
             # The canonical payload commits to signed_at; without it there is
@@ -1209,7 +1193,7 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
         # attaches to it.
         verification = await self._verify_resolution(deferral_id, response)
         if verification is DeferralVerification.FAILED:
-            logger.error("Refusing deferral %s: signature present but did not verify", deferral_id)
+            logger.error("Refusing deferral %s: its signature is absent or did not verify", deferral_id)
             return False
         # The approved amendment's bytes must be the bytes the signature's digest
         # commits to (#1366 F1): the payload signs the digest, not the text.
@@ -1477,7 +1461,7 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
                 ctx_user_id_str: Optional[str] = str(ctx_user_id) if ctx_user_id else None
                 # A VERIFIED approval authorizes the guidance task (and only it)
                 # for actions that need WA authorization, such as MEMORIZE to
-                # IDENTITY scope. An unsigned legacy resolution grants nothing.
+                # IDENTITY scope.
                 wa_authorization: Optional[WAAuthorization] = None
                 if verification is DeferralVerification.VERIFIED:
                     wa_authorization = WAAuthorization(

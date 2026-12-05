@@ -49,7 +49,7 @@ def test_sign_dump_seals_the_arm_as_the_label(dump_file: Path, monkeypatch: pyte
 
     def fake_sign_object(path: str, label: str = "") -> str:
         calls.append((path, label))
-        return json.dumps({"manifest": {"label": label}, "scrub_signature_classical": "sig"})
+        return json.dumps(_v2(label))
 
     monkeypatch.setattr(ciris_server, "sign_object", fake_sign_object)
     sig_path = sign_dump(str(dump_file), ARM)
@@ -73,10 +73,32 @@ def test_sign_dump_fails_loudly_when_the_substrate_refuses(
     assert not Path(str(dump_file) + ".sig.json").exists()
 
 
-def _write_sig(dump_file: Path, label: str) -> Path:
+def _v2(label: str, kind: str = "ciris:signed-object:v2") -> dict:
+    """The ciris-server 0.6 document: {manifest, signature}, one composite signature."""
+    return {
+        "manifest": {
+            "kind": kind, "sha256": "0" * 64, "byte_len": 1, "label": label, "signer_key_id": "k",
+            "signed_at": "2026-12-04T00:00:00Z",
+        },
+        "signature": "c2ln",
+    }
+
+
+def _write_sig(dump_file: Path, label: str, kind: str = "ciris:signed-object:v2") -> Path:
     sig = dump_file.with_name(dump_file.name + ".sig.json")
-    sig.write_text(json.dumps({"manifest": {"label": label}, "scrub_signature_classical": "sig"}), encoding="utf-8")
+    sig.write_text(json.dumps(_v2(label, kind)), encoding="utf-8")
     return sig
+
+
+@pytest.mark.parametrize("kind", ["ciris:signed-object:v1", "", None])
+def test_verify_refuses_an_earlier_document_kind_even_when_the_substrate_says_true(
+    dump_file: Path, monkeypatch: pytest.MonkeyPatch, kind: object
+) -> None:
+    """One composite signature everywhere: only the v2 document is read."""
+    _write_sig(dump_file, ARM, kind)  # type: ignore[arg-type]
+    monkeypatch.setattr(ciris_server, "verify_object", lambda path, sig_json: True)
+    problem = verify_dump_signature(str(dump_file), ARM)
+    assert problem is not None and "ciris:signed-object:v2" in problem
 
 
 def test_verify_refuses_a_missing_signature(dump_file: Path) -> None:

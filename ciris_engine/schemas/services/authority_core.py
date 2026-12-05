@@ -254,13 +254,10 @@ class DeferralRequest(BaseModel):
 
 
 class DeferralVerification(str, Enum):
-    """Where a stored deferral resolution stands with respect to its signature.
+    """Where a deferral resolution stands with respect to its signature.
 
-    Three states, not two, because "not verified" covers two situations that
-    must never be conflated. A record written before signing existed is a
-    migration gap; a record whose signature does not check out is an attack or
-    a corruption. Reporting the first as the second cries wolf, and reporting
-    the second as the first is the hole this whole issue is about.
+    ``UNSIGNED`` is the state of a record nothing has verified yet (the redress authority's default). It is never
+    an accepted outcome: ``resolve_deferral`` refuses a resolution without a signature, and redress refuses it too.
     """
 
     VERIFIED = "verified"
@@ -280,10 +277,7 @@ class DeferralResponse(BaseModel):
     root of authority that permits the agent to run at all rather than to a
     second, ad-hoc key.
 
-    ``signature`` was historically an f-string (``api_{user}_{timestamp}``) or
-    the empty string (CIRISAgent#944) — forms that carry no key material and
-    prove nothing. Use :func:`is_unverifiable_legacy_signature` to recognise
-    those rather than letting them be mistaken for signatures.
+    ``signature`` is one ML-DSA-65-Ed25519 composite signature, base64. A resolution without one is refused.
     """
 
     approved: bool
@@ -379,17 +373,6 @@ def deferral_resolution_payload(deferral_id: str, response: "DeferralResponse", 
     if response.amendment_sha256 is not None:
         payload["amendment_sha256"] = response.amendment_sha256
     return payload
-
-
-def is_unverifiable_legacy_signature(signature: str) -> bool:
-    """True for the pre-#944 placeholder forms: empty, or the ``api_`` f-string.
-
-    Records written before signing existed must stay readable and be clearly
-    marked unverified — never silently treated as signed, and never silently
-    treated as a forgery either, which would misattribute a data-migration
-    problem to an attacker.
-    """
-    return not signature.strip() or signature.startswith("api_")
 
 
 def deferral_resolution_record(

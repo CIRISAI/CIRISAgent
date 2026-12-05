@@ -440,11 +440,11 @@ async def test_resolve_deferral(wise_authority_service, time_service, temp_db):
     )
     deferral_id = await wise_authority_service.send_deferral(deferral)
 
-    # Resolve it with approval. Unsigned, i.e. shaped like a record written
-    # before #944 — those must keep resolving (there is deployed data), and are
-    # recorded as unverified rather than as verified.
+    # Resolve it with approval. Signed: a resolution without a signature is refused. The real
+    # _verify_resolution runs; only the cryptographic check is stubbed.
+    wise_authority_service.auth_service.verify_deferral_resolution = AsyncMock(return_value=True)
     response = DeferralResponse(
-        approved=True, reason="Approved after review", wa_id="wa-2025-06-24-AUTH01", signature=""
+        approved=True, reason="Approved after review", wa_id="wa-2025-06-24-AUTH01", signature="dmVyaWZpZWQ=", signed_at="2026-12-04T00:00:00+00:00", signing_key_id="node-key"
     )
 
     resolved = await wise_authority_service.resolve_deferral(deferral_id, response)
@@ -662,8 +662,11 @@ async def test_deferral_with_modified_time(wise_authority_service, time_service,
         reason="Approved but needs more time",
         modified_time=new_defer_time,
         wa_id="wa-2025-06-24-AUTH01",
-        signature="",  # pre-#944 shape; see test_resolve_deferral
+        signature="dmVyaWZpZWQ=",
+        signed_at="2026-12-04T00:00:00+00:00",
+        signing_key_id="node-key",
     )
+    wise_authority_service.auth_service.verify_deferral_resolution = AsyncMock(return_value=True)
 
     resolved = await wise_authority_service.resolve_deferral(deferral_id, response)
     assert resolved is True
@@ -783,8 +786,9 @@ async def test_resolve_deferral_stores_the_verification_material(wise_authority_
     await wise_authority_service.start()
     deferral_id = await _seed_deferral(wise_authority_service, time_service, "task-stored")
 
+    wise_authority_service.auth_service.verify_deferral_resolution = AsyncMock(return_value=True)
     response = DeferralResponse(
-        approved=True, reason="Approved after review", wa_id="wa-2025-06-24-AUTH01", signature=""
+        approved=True, reason="Approved after review", wa_id="wa-2025-06-24-AUTH01", signature="dmVyaWZpZWQ=", signed_at="2026-12-04T00:00:00+00:00", signing_key_id="node-key"
     )
     assert await wise_authority_service.resolve_deferral(deferral_id, response) is True
 
@@ -801,22 +805,20 @@ async def test_resolve_deferral_stores_the_verification_material(wise_authority_
 
 
 @pytest.mark.asyncio
-async def test_unsigned_legacy_resolution_is_marked_unverified_not_verified(
-    wise_authority_service, time_service, temp_db
-):
-    """A pre-#944 record must stay resolvable, and must never be recorded as
-    verified. Nor as forged — that would blame an attacker for a migration."""
+@pytest.mark.parametrize("signature", ["", "   ", "api_admin_2026-07-31T02:32:57+00:00"])
+async def test_a_resolution_nobody_signed_is_refused(wise_authority_service, time_service, temp_db, signature):
+    """Eric, 2026-12-04: "there are no older rows". An absent signature is refused, and a placeholder is refused as
+    any non-signature is: neither completes the task or creates a guidance task."""
     await wise_authority_service.start()
-    deferral_id = await _seed_deferral(wise_authority_service, time_service, "task-legacy")
+    deferral_id = await _seed_deferral(wise_authority_service, time_service, "task-unsigned")
+    wise_authority_service.auth_service.verify_deferral_resolution = AsyncMock(return_value=False)
 
-    response = DeferralResponse(
-        approved=True,
-        reason="Approved",
-        wa_id="wa-2025-06-24-AUTH01",
-        signature="api_admin_2026-07-31T02:32:57+00:00",  # the exact legacy f-string
-    )
-    assert await wise_authority_service.resolve_deferral(deferral_id, response) is True
-    assert _stored_resolution("task-legacy")["verification"] == "unsigned"
+    response = DeferralResponse(approved=True, reason="Approved", wa_id="wa-2025-06-24-AUTH01", signature=signature)
+    assert await wise_authority_service.resolve_deferral(deferral_id, response) is False
+
+    from ciris_engine.logic.persistence.models.tasks import _list_with_filter
+
+    assert [t for t in _list_with_filter({"agent_occurrence_id": "default"}) if t.parent_task_id == "task-unsigned"] == []
 
 
 # ========== Helper Method Tests ==========
@@ -1292,14 +1294,16 @@ async def test_verified_approval_authorizes_its_guidance_task(wise_authority_ser
 
 
 @pytest.mark.asyncio
-async def test_unsigned_approval_does_not_authorize(wise_authority_service, time_service, temp_db):
-    """Legacy unsigned approvals still resolve (deployed data), but grant nothing."""
+async def test_unsigned_approval_does_not_resolve_or_authorize(wise_authority_service, time_service, temp_db):
+    """An approval without a signature resolves nothing and grants nothing."""
+    from ciris_engine.logic.persistence.models.tasks import _list_with_filter
+
     await wise_authority_service.start()
     deferral_id = await _seed_deferral(wise_authority_service, time_service, "task-wa-unsigned")
     response = DeferralResponse(approved=True, reason="Approved", wa_id="wa-2025-06-24-AUTH01", signature="")
 
-    assert await wise_authority_service.resolve_deferral(deferral_id, response) is True
-    assert _guidance_task_of("task-wa-unsigned").context.wa_authorization is None
+    assert await wise_authority_service.resolve_deferral(deferral_id, response) is False
+    assert [t for t in _list_with_filter({"agent_occurrence_id": "default"}) if t.parent_task_id == "task-wa-unsigned"] == []
 
 
 @pytest.mark.asyncio
@@ -1520,12 +1524,12 @@ async def test_a_stale_grant_is_not_inherited_by_a_new_guidance_task(wise_author
             context={},
         )
     )
-    # Unsigned: this resolution issues no grant of its own.
-    response = DeferralResponse(approved=True, reason="Approved", wa_id="wa-2025-06-24-AUTH01", signature="")
-    assert await wise_authority_service.resolve_deferral(deferral_id, response) is True
+    wise_authority_service.auth_service.verify_deferral_resolution = AsyncMock(return_value=True)
+    assert await wise_authority_service.resolve_deferral(deferral_id, _verified_response("Approved")) is True
 
-    guidance = _guidance_task_of("task-stale-grant")
-    assert guidance.context.wa_authorization is None, "the old deferral's grant must not authorize this task"
+    grant = _guidance_task_of("task-stale-grant").context.wa_authorization
+    assert grant is not None and grant.deferral_id == deferral_id, "the grant is this resolution's own"
+    assert grant.wa_id != "wa-old" and grant.guidance != "old rule", "the old deferral's grant must not authorize this task"
 
 
 @pytest.mark.asyncio
@@ -1572,8 +1576,8 @@ async def test_the_deferred_tasks_vetoes_are_not_inherited_by_the_guidance_task(
             context={},
         )
     )
-    response = DeferralResponse(approved=True, reason="Approved", wa_id="wa-2025-06-24-AUTH01", signature="")
-    assert await wise_authority_service.resolve_deferral(deferral_id, response) is True
+    wise_authority_service.auth_service.verify_deferral_resolution = AsyncMock(return_value=True)
+    assert await wise_authority_service.resolve_deferral(deferral_id, _verified_response("Approved")) is True
 
     guidance = _guidance_task_of("task-with-vetoes")
     assert guidance.veto_record == [], "the guidance task starts with no vetoes from before the WA's resolution"

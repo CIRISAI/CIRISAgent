@@ -19,7 +19,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, status
 from ciris_engine.logic.config.db_paths import get_sqlite_db_full_path
 from ciris_engine.logic.setup.wizard import render_env_file
 from ciris_engine.logic.utils.env_file import env_line, write_env_file
-from ciris_engine.logic.utils.node_ownership import claim_pin_file, node_owned, owner_standing
+from ciris_engine.logic.utils.node_ownership import binding_in_place, claim_pin_file
 from ciris_engine.schemas.api.responses import SuccessResponse
 from ciris_engine.schemas.runtime.node_ownership import (
     CLAIM_ROUTE,
@@ -853,6 +853,9 @@ def _save_setup_config(setup: SetupCompleteRequest) -> Path:
         llm_base_url=llm_base_url,
         llm_model=setup.llm_model or "",
         agent_port=setup.agent_port,
+        # Both callers of this function ask node_ownership.binding_in_place: complete_setup rolls this file back
+        # on a no, and PUT /setup/config asks before it calls.
+        configured=True,
     )
 
     # ONE PUBLISH. The file is composed in memory and replaced in one step, so a
@@ -1206,16 +1209,15 @@ async def complete_setup(
         # EVERY NODE IS ALWAYS CLAIMED. Setup mints a ROOT WA, and a node that
         # sees a ROOT mints no claim PIN, so completing on an unowned node would
         # suppress the deployer's PIN. Read here, once the engine is wired.
-        ownership = await node_owned(fresh=True)
-        if ownership.unclaimed:
-            raise _NodeUnclaimedRefusal(ownership.unclaimed_message())
-
-        # THE AGENT COMES OUT OF SETUP ONLY AFTER A BINDING IS IN PLACE (Eric, 2026-12-04). A positive observation,
-        # read from the node: the owner binding is live and persist's composite verification would accept the
-        # owner's signature now. Anything else, a failed read and a server too old to answer included, keeps setup
-        # open. The agent seeds and fetches no key record.
-        standing = await owner_standing()
+        #
+        # THE AGENT COMES OUT OF SETUP ONLY AFTER A BINDING IS IN PLACE (Eric, 2026-12-04). One decision
+        # (node_ownership.binding_in_place): the node has an owner, and the node reports that persist's composite
+        # verification would accept that owner's signature now. Anything else, a failed read and a server too old
+        # to answer included, keeps setup open. The agent seeds and fetches no key record.
+        standing = await binding_in_place()
         if standing.verifiable is not True:
+            if standing.claim_message:
+                raise _NodeUnclaimedRefusal(standing.claim_message)
             raise _OwnerNotVerifiableRefusal(standing)
 
         # Audit the key initialization - ensures audit_log table exists.

@@ -42,7 +42,6 @@ from ciris_engine.schemas.services.authority_core import (
     DeferralVerification,
     deferral_resolution_payload,
     deferral_resolution_record,
-    is_unverifiable_legacy_signature,
 )
 
 DEFERRAL_ID = "defer_abc123"
@@ -78,21 +77,11 @@ def auth() -> AuthenticationService:
     return object.__new__(AuthenticationService)
 
 
-class TestLegacyPlaceholders:
-    @pytest.mark.parametrize(
-        "sig",
-        [
-            "",
-            "   ",
-            "api_admin_2026-07-31T02:32:57+00:00",  # the exact f-string form
-            "api_wa-2026-01-01-AAAAAA_2026-08-01T00:00:00Z",
-        ],
-    )
-    def test_recognised_as_unverifiable(self, sig: str) -> None:
-        assert is_unverifiable_legacy_signature(sig) is True
+def test_no_earlier_form_reader_remains() -> None:
+    """Eric, 2026-12-04: "there are no older rows". Nothing recognises a placeholder as a kind of signature."""
+    from ciris_engine.schemas.services import authority_core
 
-    def test_a_real_signature_is_not_mistaken_for_legacy(self) -> None:
-        assert is_unverifiable_legacy_signature(base64.b64encode(b"\x01" * 64).decode()) is False
+    assert not hasattr(authority_core, "is_unverifiable_legacy_signature")
 
 
 class TestSignAndVerify:
@@ -176,11 +165,11 @@ class TestSignAndVerify:
 
 class TestVerificationFailsClosed:
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("sig", ["", "api_admin_2026-07-31T02:32:57+00:00"])
-    async def test_legacy_records_are_refused_not_accepted(
+    @pytest.mark.parametrize("sig", ["", "   ", "api_admin_2026-07-31T02:32:57+00:00"])
+    async def test_an_absent_or_placeholder_signature_is_refused(
         self, auth: AuthenticationService, engine: Any, sig: str
     ) -> None:
-        """Readable and clearly unverified — never silently treated as signed."""
+        """No special reading: empty is refused, and a placeholder is refused as any non-signature is."""
         assert await auth.verify_deferral_resolution(DEFERRAL_ID, _response(signature=sig), SIGNED_AT) is False
 
     @pytest.mark.asyncio
@@ -388,6 +377,6 @@ class TestStoredRecord:
         assert record["verification"] == "verified"
 
     def test_unsigned_and_failed_are_distinguishable(self) -> None:
-        """A migration gap and an attack must never render identically."""
+        """Not yet verified (the redress default) and refused stay distinct values."""
         assert DeferralVerification.UNSIGNED.value != DeferralVerification.FAILED.value
         assert DeferralVerification.UNSIGNED.value != DeferralVerification.VERIFIED.value

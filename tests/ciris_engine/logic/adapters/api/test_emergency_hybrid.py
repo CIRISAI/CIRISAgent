@@ -82,7 +82,7 @@ def test_a_revoked_signer_is_refused() -> None:
     engine = _engine(OWNER)
     cmd = _signed(engine)
     engine.revoke(OWNER)
-    with pytest.raises(emergency.EmergencyRefused, match="Invalid signature"):
+    with pytest.raises(emergency.EmergencyRefused, match="not a valid signer"):
         emergency.verify_command(engine, cmd, now=NOW)
 
 
@@ -98,7 +98,7 @@ def test_an_unowned_node_accepts_no_one() -> None:
         emergency.verify_command(engine, _signed(engine), now=NOW)
 
 
-@pytest.mark.parametrize("holder", ["A1", "B1", "C1"])
+@pytest.mark.parametrize("holder", sorted(emergency.ACCORD_HOLDER_IDENTITY_REFS))
 def test_accord_holders_are_sent_to_the_halt(holder: str) -> None:
     engine = _engine(holder, owner=holder, identity_type="accord_holder")
     with pytest.raises(emergency.EmergencyRefused, match="accord halt"):
@@ -115,3 +115,187 @@ def test_a_stale_command_is_refused() -> None:
     engine = _engine(OWNER)
     with pytest.raises(emergency.EmergencyRefused, match="5-minute"):
         emergency.verify_command(engine, _signed(engine, issued=NOW - timedelta(minutes=6)), now=NOW)
+
+
+def test_the_pinned_holder_references_are_refused_before_any_directory_read() -> None:
+    """The three holders are pinned by identity reference; a node that holds no record for one still refuses it."""
+    assert len(emergency.ACCORD_HOLDER_IDENTITY_REFS) == 3
+    holder = sorted(emergency.ACCORD_HOLDER_IDENTITY_REFS)[0]
+    engine = _engine(owner=holder)
+    with pytest.raises(emergency.EmergencyRefused, match="accord halt"):
+        emergency.verify_command(engine, _signed(engine, signer=holder), now=NOW)
+
+
+def test_the_canonical_command_bytes_are_pinned() -> None:
+    """The signer is the server's compose route, so these bytes must not drift. First vector computed
+    independently by the coordinator (2026-12-04); the second was computed on this branch."""
+    import hashlib
+
+    ref = "urn:ietf:params:oauth:ckt:sha-256:" + "A" * 43
+    issued = datetime(2026, 12, 4, 12, 0, 0, tzinfo=timezone.utc)
+    bare = WASignedCommand(
+        command_id="cmd-0001", command_type="SHUTDOWN_NOW", signer_key_id=ref, issued_at=issued, reason="test", signature="x"
+    )
+    assert emergency.canonical_command_bytes(bare) == (
+        b'{"command_id":"cmd-0001","command_type":"SHUTDOWN_NOW","expires_at":null,"issued_at":"2026-12-04T12:00:00Z",'
+        b'"reason":"test","signer_key_id":"' + ref.encode() + b'","target_agent_id":null}'
+    )
+    assert hashlib.sha256(emergency.canonical_command_bytes(bare)).hexdigest() == (
+        "7cf307a688ef3f1233ba0ced3065342d02e3c77f9432b557f5020946a03daaa5"
+    )
+    full = bare.model_copy(update={"expires_at": issued + timedelta(minutes=5), "target_agent_id": "datum"})
+    assert emergency.canonical_command_bytes(full) == (
+        b'{"command_id":"cmd-0001","command_type":"SHUTDOWN_NOW","expires_at":"2026-12-04T12:05:00Z",'
+        b'"issued_at":"2026-12-04T12:00:00Z","reason":"test","signer_key_id":"' + ref.encode() + b'","target_agent_id":"datum"}'
+    )
+    # The signature is not among the signed bytes.
+    assert emergency.canonical_command_bytes(bare.model_copy(update={"signature": "y"})) == emergency.canonical_command_bytes(bare)
+
+
+# ------------------------------------------------------------------- stable refusal ids (for the client's card)
+
+from ciris_engine.schemas.services.shutdown import EmergencyRefusalId as Rid  # noqa: E402
+
+
+def _refusal(engine: CompositeEngine, cmd: WASignedCommand) -> emergency.EmergencyRefused:
+    with pytest.raises(emergency.EmergencyRefused) as exc:
+        emergency.verify_command(engine, cmd, now=NOW)
+    return exc.value
+
+
+def test_each_refusal_of_a_command_has_its_id_and_status() -> None:
+    engine = _engine(OWNER, "stranger")
+    cases = [
+        (Rid.COMMAND_STALE, 403, _signed(engine, issued=NOW - timedelta(minutes=6))),
+        (Rid.COMMAND_FROM_FUTURE, 403, _signed(engine, issued=NOW + timedelta(minutes=10))),
+        (Rid.COMMAND_EXPIRED, 403, _signed(engine, expires_at=NOW - timedelta(seconds=1))),
+        (Rid.BAD_SIGNATURE, 403, _signed(engine, reason="other")),
+        (Rid.BAD_SIGNATURE, 403, _signed(engine, signature=base64.b64encode(b"\x01" * 64).decode())),
+        (Rid.BAD_SIGNATURE, 403, _signed(engine, signature="not base64!")),
+        (Rid.BAD_SIGNATURE, 403, _signed(engine, signature="")),
+        (Rid.SIGNER_NOT_OWNER, 403, _signed(engine, signer="stranger")),
+        (Rid.SIGNER_RECORD_NOT_HELD, 403, _signed(engine, signer="nobody-held")),
+    ]
+    for reason_id, status, cmd in cases:
+        refused = _refusal(engine, cmd)
+        assert (refused.reason_id, refused.status) == (reason_id, status), cmd
+    bad_type = _signed(engine).model_construct(**{**_signed(engine).model_dump(), "command_type": "FREEZE"})
+    refused = _refusal(engine, bad_type)
+    assert (refused.reason_id, refused.status) == (Rid.INVALID_COMMAND_TYPE, 400)
+    holder = sorted(emergency.ACCORD_HOLDER_IDENTITY_REFS)[0]
+    assert _refusal(engine, _signed(engine, signer=holder)).reason_id == Rid.ACCORD_HOLDER_USES_HALT
+    revoked = _signed(engine)
+    engine.revoke(OWNER)
+    assert _refusal(engine, revoked).reason_id == Rid.SIGNER_NOT_VALID
+
+
+@pytest.mark.parametrize(
+    "error, reason_id",
+    [
+        (ValueError("verify_unknown_key: no live record"), Rid.SIGNER_RECORD_NOT_HELD),
+        (ValueError("verify_signer_waiting: not yet in force"), Rid.SIGNER_RECORD_NOT_HELD),
+        (ValueError("verify_signer_revoked: x"), Rid.SIGNER_NOT_VALID),
+        (ValueError("verify_signer_not_covered: x"), Rid.SIGNER_NOT_VALID),
+        (ValueError("verify_not_identity_ref: A1"), Rid.SIGNER_NOT_VALID),
+        (ValueError("verify_composite_invalid: x"), Rid.BAD_SIGNATURE),
+        (ValueError("verify_component_signature: 64 bytes"), Rid.BAD_SIGNATURE),
+        (ValueError("verify_something_new: x"), Rid.BAD_SIGNATURE),
+        (ValueError("no token here"), Rid.BAD_SIGNATURE),
+        (RuntimeError("verify_unknown_key: a token on another error type decides nothing"), Rid.BAD_SIGNATURE),
+    ],
+)
+def test_persists_leading_token_picks_the_id(error: Exception, reason_id: Rid) -> None:
+    assert emergency.refusal_for_verify_error(error) == reason_id
+    engine = _engine(OWNER)
+    cmd = _signed(engine)
+
+    def refuse(**kwargs: object) -> str:
+        raise error
+
+    engine.verify_composite_via_directory = refuse  # type: ignore[method-assign]
+    assert _refusal(engine, cmd).reason_id == reason_id
+
+
+def test_every_id_has_one_fixed_sentence_and_the_body_carries_nothing_else() -> None:
+    assert set(emergency._REFUSALS) == set(Rid), "every id has a status and a sentence"
+    for reason_id in Rid:
+        http = emergency.EmergencyRefused(reason_id).http()
+        assert http.detail == {"reason_id": reason_id.value, "message": emergency._REFUSALS[reason_id][1]}
+        assert http.status_code == emergency._REFUSALS[reason_id][0]
+    engine = _engine(OWNER)
+    secret = _signed(engine, reason="the launch code is 0000")
+    body = str(_refusal(engine, secret).http().detail)
+    assert "0000" not in body and OWNER not in body and "verify_" not in body
+
+
+def _request(shutdown_service: object) -> object:
+    from types import SimpleNamespace
+
+    runtime = SimpleNamespace(shutdown_service=shutdown_service) if shutdown_service is not None else None
+    return SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(runtime=runtime)))
+
+
+def _live_command(engine: CompositeEngine) -> WASignedCommand:
+    return _signed(engine, issued=datetime.now(timezone.utc))
+
+
+@pytest.fixture
+def wired(monkeypatch: pytest.MonkeyPatch) -> CompositeEngine:
+    from ciris_engine.logic.persistence.models import graph
+
+    engine = _engine(OWNER)
+    monkeypatch.setattr(graph, "get_persist_engine", lambda: engine)
+    return engine
+
+
+@pytest.mark.asyncio
+async def test_the_200_reports_only_what_the_route_observed(wired: CompositeEngine) -> None:
+    from unittest.mock import AsyncMock
+
+    service = AsyncMock()
+    response = await emergency.emergency_shutdown(_live_command(wired), _request(service))  # type: ignore[arg-type]
+    service.emergency_shutdown.assert_awaited_once()
+    status = response.data
+    assert status.command_verified is True and status.shutdown_initiated is not None
+    assert status.services_stopped == [] and status.data_persisted is False and status.final_message_sent is False
+    assert status.shutdown_completed is None and status.exit_code is None
+
+
+@pytest.mark.asyncio
+async def test_the_services_exit_is_not_swallowed_into_a_200(wired: CompositeEngine) -> None:
+    """ShutdownService.emergency_shutdown ends in sys.exit: the route neither catches it nor answers 200."""
+    from unittest.mock import AsyncMock
+
+    service = AsyncMock()
+    service.emergency_shutdown.side_effect = SystemExit(1)
+    with pytest.raises(SystemExit):
+        await emergency.emergency_shutdown(_live_command(wired), _request(service))  # type: ignore[arg-type]
+
+
+@pytest.mark.asyncio
+async def test_route_refusals_carry_the_id_in_the_error_body(wired: CompositeEngine, monkeypatch: pytest.MonkeyPatch) -> None:
+    from unittest.mock import AsyncMock
+
+    from fastapi import HTTPException
+
+    from ciris_engine.logic.persistence.models import graph
+
+    async def refused(cmd: WASignedCommand, service: object) -> HTTPException:
+        with pytest.raises(HTTPException) as exc:
+            await emergency.emergency_shutdown(cmd, _request(service))  # type: ignore[arg-type]
+        return exc.value
+
+    good = _live_command(wired)
+    stale = await refused(_signed(wired, issued=datetime.now(timezone.utc) - timedelta(minutes=6)), AsyncMock())
+    assert stale.status_code == 403 and stale.detail["reason_id"] == "emergency.command_stale"
+    no_service = await refused(good, None)
+    assert no_service.status_code == 503 and no_service.detail["reason_id"] == "emergency.shutdown_service_unavailable"
+    failing = AsyncMock()
+    failing.emergency_shutdown.side_effect = RuntimeError("handler exploded with a secret")
+    failed = await refused(good, failing)
+    assert failed.status_code == 500 and failed.detail == {
+        "reason_id": "emergency.shutdown_failed", "message": "Emergency shutdown failed",
+    }
+    monkeypatch.setattr(graph, "get_persist_engine", lambda: None)
+    no_engine = await refused(good, AsyncMock())
+    assert no_engine.status_code == 503 and no_engine.detail["reason_id"] == "emergency.engine_unavailable"

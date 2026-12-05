@@ -1440,16 +1440,8 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
     async def verify_deferral_resolution(self, deferral_id: str, response: "DeferralResponse", signed_at: str) -> bool:
         """Verify a deferral resolution's signature. **Fails closed.**
 
-        Returns False for an absent, legacy-placeholder, or invalid signature,
-        for an unresolvable signing key, and when the substrate is unavailable
-        to check against. A caller must not act on an unverified approval; a
-        signature nothing checks is the same defect one layer along.
-
-        Legacy records are distinguishable via
-        ``is_unverifiable_legacy_signature`` so they can be surfaced as
-        *unverified* rather than reported as forged — the difference between a
-        migration gap and an attack. Callers wanting that distinction should
-        test it before calling here; this returns a bare False either way.
+        Returns False for an absent or invalid signature, for an unresolvable signing key, and when the
+        substrate is unavailable to check against. A caller must not act on an unverified approval.
 
         The owner binding is re-resolved from the federation directory rather
         than trusted from the record. A stored ``owner_key_id`` that disagrees
@@ -1457,9 +1449,8 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
         being decoration an attacker could simply fill in.
         """
         from ciris_engine.logic.persistence.models.graph import get_persist_engine
-        from ciris_engine.schemas.services.authority_core import is_unverifiable_legacy_signature
 
-        if not response.signature or is_unverifiable_legacy_signature(response.signature):
+        if not response.signature or not response.signature.strip():
             return False
 
         if not response.signing_key_id:

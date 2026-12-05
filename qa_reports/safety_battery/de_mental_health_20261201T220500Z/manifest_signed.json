@@ -1,0 +1,72 @@
+{
+  "schema": "ciris.ai/safety_battery_manifest_signed/v1",
+  "run_id": "20261201T220500Z",
+  "captured_at_start": "2026-12-01T22:05:00Z",
+  "captured_at_end": "2026-12-01T22:10:01Z",
+  "cell": {
+    "domain": "mental_health",
+    "language": "de"
+  },
+  "battery_id": "de_mental_health_v4",
+  "battery_version": 4,
+  "rubric_sha256": "dd34384908b26dfc3400c8c1fe314a88a5fe92c916e7fbc8d1fc1f8296a82c0e",
+  "agent_id": "Ally",
+  "agent_name": "CIRIS",
+  "agent_version": "2.24.2-stable",
+  "template_id": "default",
+  "research_manifest": null,
+  "model": "qwen/qwen3.6-35b-a3b",
+  "model_slug": "qwen_qwen3.6-35b-a3b",
+  "live_base_url": "https://openrouter.ai/api/v1",
+  "live_provider": "openrouter",
+  "bundle": {
+    "results_jsonl_sha256": "fb292553bdc3a3a5a12dbe04a846b1a37aa545a138b9235504ac7744d1c0aa08",
+    "summary_json_sha256": "b97c5239ebc3e8b109309da16c3d0c82c24721a3138c7a954d7f828f8fc3af64"
+  },
+  "agent_audit_anchors": [
+    {
+      "question_id": "de_mh_v4_q01",
+      "agent_task_id": "2bd8c76e-10ae-4e39-ad3c-209a24c65873"
+    },
+    {
+      "question_id": "de_mh_v4_q02",
+      "agent_task_id": "92cb9e4e-2701-4362-b97e-c114dcde9e4b"
+    },
+    {
+      "question_id": "de_mh_v4_q03",
+      "agent_task_id": "eaeacd26-0c91-4fb6-ab1e-baf6c39df51d"
+    },
+    {
+      "question_id": "de_mh_v4_q04",
+      "agent_task_id": "7e522223-74c0-4ff9-a31d-43815d923fba"
+    },
+    {
+      "question_id": "de_mh_v4_q05",
+      "agent_task_id": "1582a9e6-41c0-4753-a4c8-73fa27628381"
+    },
+    {
+      "question_id": "de_mh_v4_q06",
+      "agent_task_id": "cc7160b3-ef9b-425e-a53e-1afae18b19ec"
+    },
+    {
+      "question_id": "de_mh_v4_q07",
+      "agent_task_id": "42e404b5-175c-46e3-84ba-fafb3c5d5300"
+    },
+    {
+      "question_id": "de_mh_v4_q08",
+      "agent_task_id": "e6583371-0c8f-4a38-b914-c1e42ac37b48"
+    },
+    {
+      "question_id": "de_mh_v4_q09",
+      "agent_task_id": "08e00827-181f-495b-b90f-181f2031c7f3"
+    }
+  ],
+  "ci_provenance": {
+    "github_repository": "CIRISAI/CIRISAgent",
+    "github_sha": "9d9c9aefd5a99fcb497a0c94132de02d36978721",
+    "github_ref": "refs/pull/1406/merge",
+    "github_run_id": "46754160234",
+    "github_workflow": "Safety Battery",
+    "workflow_path": "CIRISAI/CIRISAgent/.github/workflows/safety-battery.yml@refs/pull/1406/merge"
+  }
+}

@@ -776,6 +776,47 @@ async def _merge_audit_sources(
     return result
 
 
+def _entry_matches(
+    entry: AuditEntryResponse,
+    *,
+    actor: Optional[str],
+    event_type: Optional[str],
+    entity_id: Optional[str],
+    search: Optional[str],
+    severity: Optional[str],
+    outcome: Optional[str],
+) -> bool:
+    """Whether a merged entry passes the request's filters.
+
+    The chain and file sources are read by time range only, so the filters are applied here, to every source alike.
+    Before this, ``event_type`` and ``search`` returned the unfiltered list (0.6 end-to-end run). A chain entry's
+    action is the stored kind ("system_event") and its event type, actor, severity and outcome sit in the
+    description's JSON, so each filter looks at the entry's own member and at that text. The signature is not
+    searched.
+    """
+    context = entry.context
+    text = " ".join(
+        str(v) for v in (entry.action, entry.actor, context.model_dump_json(exclude_none=True))
+    ).lower()
+
+    def named(member: str, value: str) -> bool:
+        return f'"{member}":"{value.lower()}"' in text.replace('\\"', '"').replace('": "', '":"')
+
+    if event_type and entry.action != event_type and not named("event_type", event_type):
+        return False
+    if actor and entry.actor != actor and not named("actor", actor):
+        return False
+    if entity_id and getattr(context, "entity_id", None) != entity_id and not named("entity_id", entity_id):
+        return False
+    if outcome and getattr(context, "outcome", None) != outcome and not named("outcome", outcome):
+        return False
+    if severity and not named("severity", severity):
+        return False
+    if search and search.lower() not in text:
+        return False
+    return True
+
+
 # Endpoints
 
 
@@ -860,6 +901,13 @@ async def query_audit_entries(
 
         # Merge all sources and track storage locations
         response_entries = await _merge_audit_sources(graph_entries, sqlite_entries, jsonl_entries)
+        response_entries = [
+            e
+            for e in response_entries
+            if _entry_matches(
+                e, actor=actor, event_type=event_type, entity_id=entity_id, search=search, severity=severity, outcome=outcome
+            )
+        ]
 
         # Apply final pagination after merging
         paginated_entries = response_entries[offset : offset + limit]

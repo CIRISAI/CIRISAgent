@@ -783,7 +783,7 @@ def emit_community_consent_revocation(
 
     Returns the structural attestation_id. The caller is responsible for the
     DSAR deletion cascade when ``INTENT_TRIGGERS_DELETION[intent]`` is True
-    (RECANT) — this function only writes the CEG structural row + promotes it.
+    (RECANT) — this function only writes the local structural row; it never crosses it.
     """
     if not consent_ceg_attestations_enabled():
         return None
@@ -811,22 +811,10 @@ def emit_community_consent_revocation(
     except Exception as exc:
         logger.warning("consent-CEG: community revocation emit failed (non-fatal): %s", exc)
         return None
-    placed: Optional[str] = None
-    if community:
-        try:
-            outcome, placed = cross_to_mesh(engine, str(attestation_id), label=f"{intent.value} revocation")
-            _log_crossing(
-                f"{intent.value} revocation",
-                str(attestation_id),
-                outcome,
-                placed,
-                waiting_reads_as="the community keeps reading the grant as in force",
-            )
-        except Exception as exc:  # noqa: BLE001
-            # Expected in CLIENT mode (no PQC signer): the local row stands. An axis
-            # refusal also lands here and its message names the axis -- keep it visible.
-            logger.warning("consent-CEG: %s crossing deferred (non-fatal): %s", f"{intent.value} revocation", exc)
-    return placed or str(attestation_id)
+    # The row stays local: it ends the agent's own local opt-in record, which stops capture here. Ending the
+    # grant others read is the owner's act on the node (server 0.6: DELETE /v1/self/consent/capacity-analysis);
+    # a withdrawal placed on the mesh by the agent's key would conclude nothing.
+    return str(attestation_id)
 
 
 def federation_consent_status() -> "dict[str, object]":

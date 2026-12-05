@@ -160,42 +160,24 @@ def test_the_opt_in_record_is_written_locally_and_never_crossed() -> None:
     assert [c[0] for c in eng.calls] == ["attestation_upsert_local"]
 
 
-def test_community_revocation_returns_the_placed_id(caplog: Any) -> None:
-    intent = list(att.RevocationIntent)[0]
+def test_community_revocation_is_written_locally_and_never_crossed() -> None:
+    """Ending the grant others read is the owner's act on the node (server 0.6): the agent's row stays local."""
+    for intent in att.RevocationIntent:
 
-    class _Eng(FakeEngine):
-        def attestation_insert_local(self, payload: str) -> str:
-            self.calls.append(("attestation_insert_local", (payload,)))
-            return "att-rev-1"
+        class _Eng(FakeEngine):
+            def attestation_insert_local(self, payload: str) -> str:
+                self.calls.append(("attestation_insert_local", (payload,)))
+                return "att-rev-1"
 
-    eng = _Eng(
-        enter={"outcome": "crossed", "attestation_id": "att-rev-1"},
-        widen={"outcome": "crossed", "attestation_id": "att-rev-fed"},
-    )
-    patches = _community_patches(eng)
-    with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5], patches[6] as build:
-        build.return_value.model_dump_json.return_value = "{}"
-        assert att.emit_community_consent_revocation(intent, "att-fed-7", "user asked") == "att-rev-fed"
-    assert eng.calls[0][0] == "attestation_insert_local"
-
-
-def test_community_revocation_waiting_for_its_actor_keeps_the_local_id_and_warns(caplog: Any) -> None:
-    intent = list(att.RevocationIntent)[0]
-
-    class _Eng(FakeEngine):
-        def attestation_insert_local(self, payload: str) -> str:
-            return "att-rev-1"
-
-    eng = _Eng(enter={"outcome": "awaiting_actor"})
-    patches = _community_patches(eng)
-    with caplog.at_level("WARNING"), patches[0], patches[1], patches[2], patches[3], patches[4], patches[5], patches[
-        6
-    ] as build:
-        build.return_value.model_dump_json.return_value = "{}"
-        assert att.emit_community_consent_revocation(intent, "att-fed-7", None) == "att-rev-1"
-    assert any(
-        "waiting for its actor's signature" in r.getMessage() and "in force" in r.getMessage() for r in caplog.records
-    )
+        eng = _Eng(
+            enter={"outcome": "crossed", "attestation_id": "att-rev-1"},
+            widen={"outcome": "crossed", "attestation_id": "att-rev-fed"},
+        )
+        patches = _community_patches(eng)
+        with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5], patches[6] as build:
+            build.return_value.model_dump_json.return_value = "{}"
+            assert att.emit_community_consent_revocation(intent, "att-fed-7", "user asked") == "att-rev-1"
+        assert [c[0] for c in eng.calls] == ["attestation_insert_local"]
 
 
 def test_log_crossing_reports_a_no_op_outcome_by_name(caplog: Any) -> None:

@@ -558,8 +558,8 @@ async def delete_lens_traces(
 
     # CEG-native: "Revoke and Delete" is a RECANT (mistake / delete my data) — the
     # structural primitive that triggers the DSAR deletion cascade (the lens
-    # deletion above). Emit + promote the recants attestation so the withdrawal
-    # is federation-announceable. Best-effort + flag-gated.
+    # deletion above). Write the local recants row; it is not placed on the mesh
+    # (the owner ends the grant on the node). Best-effort + flag-gated.
     try:
         from ciris_engine.logic.services.governance.consent.attestation import (
             RevocationIntent,

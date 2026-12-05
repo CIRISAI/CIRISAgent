@@ -123,6 +123,33 @@ def _proposed_base_link_of(deferral_info: object) -> Optional[ProposedBaseLink]:
 #: Task id prefix of the base-link deferral's task (one per digest per day, shared across occurrences).
 BASE_LINK_TASK_PREFIX = "BASE_LINK"
 BASE_LINK_OCCURRENCE = "__shared__"
+
+
+def is_base_link_task(task_id: Optional[str], manifest_digest: Optional[str]) -> bool:
+    """True when ``task_id`` is the engine's base-link task for ``manifest_digest`` (``BASE_LINK_<digest16>_<day>``).
+
+    Only the Wise Authority service opens that task (``open_base_link_deferral``). A deferral is a base-link
+    deferral by WHERE it came from, never by what its context says: a model-written DEFER cannot name this task.
+    """
+    if not task_id or not manifest_digest or len(manifest_digest) < 16:
+        return False
+    return task_id.startswith(f"{BASE_LINK_TASK_PREFIX}_{manifest_digest[:16].lower()}_")
+
+
+def base_link_digest_is_the_profiles(manifest_digest: str) -> bool:
+    """True when ``manifest_digest`` is the base digest of the agent's own unanchored profile, as last checked.
+
+    A base link anchors the template the agent RUNS: no approval may anchor another digest.
+    """
+    from ciris_engine.logic.context.identity_profile import latest_identity_profile
+    from ciris_engine.schemas.infrastructure.identity_variance import IdentityProfileStatus
+
+    profile = latest_identity_profile()
+    return (
+        profile is not None
+        and profile.status is IdentityProfileStatus.UNANCHORED
+        and str(profile.base_digest).lower() == manifest_digest.lower()
+    )
 #: Task id prefix of a re-approval deferral's task (one per held amendment, ever; shared across occurrences).
 REAPPROVAL_TASK_PREFIX = "REAPPROVAL"
 
@@ -894,7 +921,8 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
         processor ever picks it up as work.
         """
         for pending in await self.get_pending_deferrals():
-            if PROPOSED_BASE_LINK_KEY in pending.context:
+            # Matched on the engine's own task id, never on a context key a DEFER could carry.
+            if is_base_link_task(pending.task_id, proposal.manifest_digest):
                 return pending.deferral_id
 
         from ciris_engine.logic.persistence.models.graph import get_persist_engine
@@ -1296,6 +1324,16 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
                 if not response.approved or proposal is None or proposal.manifest_digest != response.amendment_sha256:
                     logger.error(
                         "Refusing deferral %s: base_link_digest does not equal the base link it proposes", deferral_id
+                    )
+                    return False
+                if not is_base_link_task(original_task_id, proposal.manifest_digest):
+                    logger.error("Refusing deferral %s: a base link is approved only on the engine's base-link task", deferral_id)
+                    return False
+                if not base_link_digest_is_the_profiles(proposal.manifest_digest):
+                    logger.error(
+                        "Refusing deferral %s: digest %s is not the base of this agent's unanchored profile",
+                        deferral_id,
+                        proposal.manifest_digest,
                     )
                     return False
                 base_link_digest = response.amendment_sha256

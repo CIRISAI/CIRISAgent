@@ -2,6 +2,8 @@ import logging
 from datetime import datetime
 from typing import Any, Dict, Optional
 
+from pydantic import ValidationError
+
 from ciris_engine.logic import persistence
 from ciris_engine.logic.infrastructure.authorization.tool_approval import pending_tool_from_deferral_context
 from ciris_engine.logic.infrastructure.handlers.base_handler import BaseActionHandler
@@ -9,6 +11,8 @@ from ciris_engine.logic.infrastructure.handlers.shared_helpers import parse_iso_
 from ciris_engine.logic.utils.halt_latch import running_exempt_under_halt
 from ciris_engine.logic.utils.localization import get_preferred_language, get_string
 from ciris_engine.schemas.actions import DeferParams
+from ciris_engine.schemas.actions.parameters import IDENTITY_CHANGE_CONTEXT_KEY
+from ciris_engine.schemas.api.wa import PROPOSED_BASE_LINK_KEY, IdentityChangeKind, IdentityChangeProposal
 from ciris_engine.schemas.dma.results import ActionSelectionDMAResult
 from ciris_engine.schemas.runtime.contexts import DispatchContext
 from ciris_engine.schemas.runtime.enums import TaskStatus, ThoughtStatus
@@ -16,6 +20,16 @@ from ciris_engine.schemas.runtime.models import Thought
 from ciris_engine.schemas.services.context import DeferralContext
 
 logger = logging.getLogger(__name__)
+
+
+def _is_proposed_amendment(value: Any) -> bool:
+    """True when ``value`` is an identity_change proposal of kind AMENDMENT (the only kind a DEFER may carry)."""
+    if not isinstance(value, str):
+        return False
+    try:
+        return IdentityChangeProposal.model_validate_json(value).kind is IdentityChangeKind.AMENDMENT
+    except (ValidationError, ValueError):
+        return False
 
 
 class DeferHandler(BaseActionHandler):
@@ -226,8 +240,19 @@ class DeferHandler(BaseActionHandler):
             metadata["domain_hint"] = defer_params.domain_hint.value
 
     def _add_context_metadata(self, metadata: Dict[str, str], context: Optional[Dict[str, Any]]) -> None:
-        """Add ad hoc deferral context values to metadata."""
+        """Add ad hoc deferral context values to metadata, minus what only the engine may write.
+
+        ``proposed_base_link`` is engine-only: the base-link deferral is opened by the Wise Authority service, never
+        by a DEFER. An ``identity_change`` is kept only as a proposed AMENDMENT (what DSASPDMA writes); a base-link or
+        re-approval kind is engine-only too. A model-written DEFER carrying either must not look like one.
+        """
         for key, value in (context or {}).items():
+            if key == PROPOSED_BASE_LINK_KEY:
+                logger.warning("DEFER context: dropped engine-only key %s", key)
+                continue
+            if key == IDENTITY_CHANGE_CONTEXT_KEY and not _is_proposed_amendment(value):
+                logger.warning("DEFER context: dropped an identity_change that is not a proposed amendment")
+                continue
             metadata[key] = self._stringify_metadata_value(value)
 
     def _stringify_metadata_value(self, value: Any) -> str:

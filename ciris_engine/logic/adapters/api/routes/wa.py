@@ -175,14 +175,21 @@ def _proposal_justification(pending: Optional[PendingDeferral], amendment_text: 
 
 
 def _proposed_base_link(pending: Optional[PendingDeferral]) -> Optional[ProposedBaseLink]:
-    """The base link a pending deferral proposes (``context.proposed_base_link``), or ``None``."""
+    """The base link a pending deferral proposes (``context.proposed_base_link``), or ``None``.
+
+    Only on the engine's own base-link task: a context key alone (which a model-written DEFER could carry) does
+    not make a deferral a base-link deferral.
+    """
+    from ciris_engine.logic.services.governance.wise_authority.service import is_base_link_task
+
     raw = pending.context.get(PROPOSED_BASE_LINK_KEY) if pending is not None else None
-    if not raw:
+    if not raw or pending is None:
         return None
     try:
-        return ProposedBaseLink.model_validate_json(raw)
+        proposal = ProposedBaseLink.model_validate_json(raw)
     except ValueError:
         return None
+    return proposal if is_base_link_task(pending.task_id, proposal.manifest_digest) else None
 
 
 _PROFILE_STATUS = {

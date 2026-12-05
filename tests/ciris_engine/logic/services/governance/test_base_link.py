@@ -66,6 +66,8 @@ def _clean_profile_state() -> Any:
     ip.reset_base_link_state()
     ip.set_base_link_opener(None)
     ip.set_profile_refresher(None)
+    # The agent's own profile, as the boot check leaves it: unanchored over DIGEST (what a base link may anchor).
+    ip._latest_profile = _profile(IdentityProfileStatus.UNANCHORED)
     yield
     ip.reset_base_link_state()
     ip.set_base_link_opener(None)
@@ -294,12 +296,15 @@ async def test_a_digest_that_is_not_the_proposed_one_is_refused_before_any_chang
 # ------------------------------------------------------------- resolve: the route
 
 
-def _pending(context: Optional[dict] = None) -> PendingDeferral:
+BASE_LINK_TASK_ID = f"BASE_LINK_{DIGEST[:16]}_20261205"
+
+
+def _pending(context: Optional[dict] = None, task_id: str = BASE_LINK_TASK_ID) -> PendingDeferral:
     return PendingDeferral(
         deferral_id=DEFERRAL_ID,
         created_at=datetime.now(timezone.utc),
         deferred_by="ciris_agent",
-        task_id="task-1",
+        task_id=task_id,
         thought_id="",
         reason="base link",
         context=context if context is not None else {PROPOSED_BASE_LINK_KEY: PROPOSAL.model_dump_json()},
@@ -425,3 +430,59 @@ def test_an_anchored_profile_reads_anchored_and_before_any_check_unanchored() ->
     ip._latest_profile = None
     view = wa.deferral_list_profile([])
     assert view.status is ProfileAnchorStatus.UNANCHORED and view.profile_digest is None
+
+
+# ----------------------------------------- a DEFER cannot pose as the base link
+
+
+def test_a_model_defer_cannot_carry_the_engine_only_keys() -> None:
+    """``proposed_base_link`` and a non-amendment ``identity_change`` are dropped from a DEFER's context."""
+    from ciris_engine.logic.handlers.control.defer_handler import DeferHandler
+    from ciris_engine.schemas.actions.parameters import IDENTITY_CHANGE_CONTEXT_KEY
+    from ciris_engine.schemas.api.wa import IdentityChangeKind, IdentityChangeProposal
+
+    base_change = IdentityChangeProposal(kind=IdentityChangeKind.BASE_LINK, summary="x", template=PROPOSAL)
+    amendment = IdentityChangeProposal(kind=IdentityChangeKind.AMENDMENT, summary="y", proposed_text="I keep it short.")
+    metadata: dict = {}
+    DeferHandler._add_context_metadata(
+        SimpleNamespace(_stringify_metadata_value=lambda v: v),  # type: ignore[arg-type]
+        metadata,
+        {
+            PROPOSED_BASE_LINK_KEY: PROPOSAL.model_dump_json(),
+            IDENTITY_CHANGE_CONTEXT_KEY: base_change.model_dump_json(),
+            "note": "kept",
+        },
+    )
+    assert metadata == {"note": "kept"}
+    metadata = {}
+    DeferHandler._add_context_metadata(
+        SimpleNamespace(_stringify_metadata_value=lambda v: v),  # type: ignore[arg-type]
+        metadata,
+        {IDENTITY_CHANGE_CONTEXT_KEY: amendment.model_dump_json()},
+    )
+    assert IDENTITY_CHANGE_CONTEXT_KEY in metadata, "a proposed amendment is still the model's to carry"
+
+
+def test_only_the_engines_task_proposes_a_base_link() -> None:
+    planted = _pending(task_id="task-from-a-conversation")
+    assert wa._proposed_base_link(planted) is None
+    assert wa._proposed_base_link(_pending()) == PROPOSAL
+
+
+@pytest.mark.asyncio
+async def test_the_opener_ignores_a_planted_deferral(wise_authority_service: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    await wise_authority_service.start()
+    planted = _pending(task_id="task-from-a-conversation")
+    real = AsyncMock(return_value=[planted])
+    monkeypatch.setattr(wise_authority_service, "get_pending_deferrals", real)
+    opened = await wise_authority_service.open_base_link_deferral(PROPOSAL)
+    assert opened != planted.deferral_id
+
+
+def test_a_base_link_anchors_only_the_agents_own_template() -> None:
+    from ciris_engine.logic.services.governance.wise_authority.service import base_link_digest_is_the_profiles
+
+    assert base_link_digest_is_the_profiles(DIGEST)
+    assert not base_link_digest_is_the_profiles("cd" * 32)
+    ip._latest_profile = _profile(IdentityProfileStatus.VERIFIED)
+    assert not base_link_digest_is_the_profiles(DIGEST), "an anchored profile takes no second base"

@@ -61,6 +61,11 @@ Agent 3.0 runs on ciris-server 0.6 and nothing older. Every signature is one com
 - **`/v1/my-data` answers, the setup 409 and the held 423 are declared in the OpenAPI.**
 - **The audit chain is sealed by the store** (`audit_next_chain_position`, `audit_seal_entry`, `audit_record_entry`).
 - After a veto the drafter may choose the same action again only if it answers the objection; the check that stopped it takes a second look.
+- **A shipped template's identity base link is a signed row the owner approves at claim** (CC 2.7.11; Eric, 2026-12-05). Server 0.6 / persist 62 refuse the 0.5 `template:<sha>` predecessor, so a verified shipped template now leaves the profile unanchored and opens the ordinary base-link deferral; `proposed_base_link.pre_approved` tells the client it may fold the approval into the claim. A chain a 0.5 node already wrote against `template:<sha>` still counts, read only.
+
+### Security
+
+- **A model-written DEFER could pose as the base-link deferral.** Found in code review by the CIRISClient session, not exploited. Every key of a DEFER's `context` reached the stored deferral unfiltered, and the base-link deferral was recognised by its `proposed_base_link` context key. A DEFER whose context carried that key (and an `identity_change` of kind `base_link`) produced a pending deferral that `open_base_link_deferral` would return as the real one and that a client folding the base-link approval into the claim could approve; resolving it recorded a base link for whatever digest it named. Fixed: a DEFER's context drops `proposed_base_link` and any `identity_change` that is not a proposed amendment; the base-link deferral is recognised only by the engine's own `BASE_LINK_<digest16>_<day>` task; and a base link is recorded only on that task and only for the base digest of the agent's own profile while it is unanchored. The client also approves only when the task id, the unanchored profile and the `identity_change` digest agree.
 
 ## [2.24.2-stable] - 2026-11-30
 

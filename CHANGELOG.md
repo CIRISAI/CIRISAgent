@@ -5,6 +5,58 @@ All notable changes to CIRIS Agent will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0] - Unreleased
+
+Agent 3.0 runs on ciris-server 0.6 and nothing older. Every signature is one composite (ML-DSA-65 with Ed25519), checked against the signer's key record. The reasoning pipeline is two evaluators, one drafter, a second pass and three checks, and every trace is format 4.0.0. A node starts clean: no row from a 2.x install is read or migrated. There is no 2.25.
+
+### Known limits at 3.0
+
+- **The ethics text is the rc12 instantiation of the Constitution** (CIRISAI/CIRISConstitution @ d6f7088). Where it and the Constitution differ, the Constitution governs. The agent follows these later rules, which the text does not yet state: an owner's stop holds until that owner clears it (CC 7.5.5); the owner signs trace consent (CC 3.3.1). Bringing the text current needs a new holder signature and comes after 3.0.
+- **The switch that turns local trace capture on is still a local row signed by the agent's key.** By CC 3.3.1 and 3.1.9 it should be node configuration written by the node or its owner. The row never leaves the node and nothing shares traces on its strength. It moves when the server offers the configuration read.
+- **A node claimed remotely, with no owner key on it, shares no traces.** The owner-request path is not built on 0.6.
+- **Whether a shared trace reached another node cannot be read on 0.6.** The agent reports only the local answer, shared or refused.
+- **No location proof is attached to traces**: 0.6 has no mint call.
+- **A trace over 1 MiB is stored and not replicated** (Persist #1293).
+- Not enforced anywhere yet: no minor may steward an agent (CC 3.2). Not built: the help and report channel of CC 3.4.
+
+### Removed
+
+- **CSDMA, DSDMA and the bounce.** The common-sense and domain evaluators, their prompts in 29 locales, the bounce alternatives and about 7,800 lines with them. API and SSE consumers lose the `csdma`, `dsdma` and bounce members of the reasoning events.
+- **Template fields `dsdma_kwargs`, `csdma_overrides`, `dsdma_prompt_template`.** A template that carries one is refused with a message naming the new field. Domain knowledge moves to a top-level field:
+
+  ```yaml
+  # before
+  dsdma_kwargs:
+    domain_specific_knowledge:
+      role: "community moderator"
+  # after
+  domain_specific_knowledge:
+    role: "community moderator"
+  ```
+
+  Only `role` reaches a prompt today ("Domain Role: ..."); other keys are kept and not rendered.
+- **`signature_pqc` and every Ed25519-only signature path.** One `signature` and `signature_alg` remain.
+- **`GET /v1/system/runtime/delivery-receipt`** and its models.
+- **The agent no longer authors a trace-sharing grant, a withdrawal or a recant that other nodes read.** `SetupCompleteRequest.trace_analyze` is accepted and ignored.
+- **`ciris.wa.emergency_shutdown.v1`** and shutdown commands signed by anyone other than the node's owner.
+- The Android process kill on emergency shutdown. The agent never ends a process it does not own.
+
+### Added
+
+- **Owner emergency stop and resume (CC 7.5.5).** The owner signs a command on the node (`POST /v1/self/emergency-shutdown/compose`, `.../resume/compose`); the agent verifies it at `POST /v1/emergency/shutdown` and `POST /v1/emergency/resume`: signer equals the node's owner, five-minute window, accord holders refused (they use the halt). The agent answers 200, then stops acting and stays up, held, in every layout and across restarts. A signed-in caller of any other route gets 423 `{"detail": {"kind": "stopped_by_owner", "message", "since"}}`; a caller without a session gets the ordinary 401. Refusals carry fixed ids (`emergency.*`). Audit events: `agent_stopped_by_owner`, `agent_resumed_by_owner`, `agent_stop_held_across_start`.
+- **`GET /v1/agent/conditions`**: `{revision, conditions: [{kind, since, by, reason}]}` for any valid session.
+- **Setup completes only with a verifiable owner binding.** Until then `complete_setup` and `PUT /setup/config` answer 409 with `error` one of `owner_not_verifiable`, `owner_standing_unreadable`, `owner_standing_unavailable`.
+- **Trace format 4.0.0, section 8.** Unique call ids; `output_of` on derived segments; per-call, per-thought and per-task manifest digests on ACTION_RESULT; `verdict_read_stages` and `verdict_read_calls` on CONSCIENCE_RESULT. Every component's signed data carries `run_kind`.
+- **The agent writes its own key record** (identity `agent`) when its engine starts; without it the store refuses its traces.
+- **Holder-signed manifests.** The accord and ethics texts (64 files) and the 9 identity templates are listed in two manifests signed by an accord holder's composite key. The agent refuses to start if either signature or any listed file does not verify.
+
+### Changed
+
+- **Context policy version 7.** IDMA reads what is signed or recorded; PDMA reads the ethics text, identity and guidance; the voice check is input-ablated; voice and fidelity judge without the rules.
+- **Trace-sharing consent is the owner's.** Grant and revoke are owner-session routes on the node (`POST` / `DELETE /v1/self/consent/capacity-analysis`). The agent reads the stance. `federation_consents` is now `{capture, stance, analyze, aligned}`; `replication` and `canonical` are gone.
+- **The audit chain is sealed by the store** (`audit_next_chain_position`, `audit_seal_entry`, `audit_record_entry`).
+- After a veto the drafter may choose the same action again only if it answers the objection; the check that stopped it takes a second look.
+
 ## [2.24.2-stable] - 2026-11-30
 
 After a restart, the agent could use only the adapters' tools: the dispatch gate refused `create_ticket` and every other core tool for every task until the grant happened to refresh. Found by the Market 4 run (RATCHET 46474669073): 39 of 52 expected tickets were created before the restart, 0 of 44 after. The same run showed every guidance task (after a Wise Authority resolves a deferral) refused all tools, and seven defects in how the consciences are fed and read (#1395 to #1401), each now a switch in `formal/h3ere_review` that the fixes turn off.

@@ -39,6 +39,7 @@ member ``dimension``, never in ``attestation_type``.
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import asyncio
 import hashlib
 import json
@@ -395,6 +396,8 @@ def _view(item: object) -> Optional[DeferralRowView]:
     """One stored row as a typed view, or None when it is not one of the deferral rows."""
     if not isinstance(item, dict):
         return None
+    if "attestation_envelope" not in item and "row" in item:
+        return _view_v62(item)
     envelope = item.get("attestation_envelope")
     env: Dict[str, object] = envelope if isinstance(envelope, dict) else {}
 
@@ -426,6 +429,46 @@ def _view(item: object) -> Optional[DeferralRowView]:
         evidence_refs=evidence,
         room_id=text("community_key_id"),
         prev=str(prev) if isinstance(prev, str) and prev else None,
+    )
+
+
+def _view_v62(item: Dict[str, object]) -> Optional[DeferralRowView]:
+    """A 0.6 node's row (persist 62, CIRISServer ``agent_deferral::deferral_rows``): flat members, digests in hex.
+
+    ``{row, dimension, iss, sub, author, asserted_at_ms, deferral_id, reason_digest, amendment_digest, answers,
+    cites, prev, room}``. Read as the 0.5 envelope shape was, the dimension was never found and every row read as
+    not held: on 0.6 no base link and no amendment verified (RATCHET run 47563328615, rv-01 and ac-01).
+    """
+
+    def text(key: str) -> Optional[str]:
+        value = item.get(key)
+        return str(value) if isinstance(value, str) and value else None
+
+    dimension = text("dimension")
+    if dimension not in DEFERRAL_ROW_DIMENSIONS:
+        return None
+    raw_cites = item.get("cites")
+    cites = [str(c) for c in raw_cites if isinstance(c, str) and c] if isinstance(raw_cites, list) else []
+    millis = item.get("asserted_at_ms")
+    asserted_at = (
+        datetime.fromtimestamp(millis / 1000, tz=timezone.utc).isoformat() if isinstance(millis, (int, float)) else ""
+    )
+    return DeferralRowView(
+        attestation_id=str(item.get("row", "")),
+        dimension=str(dimension),
+        attestation_type="",
+        attesting_key_id=text("author") or text("iss") or "",
+        attested_key_id=text("sub") or "",
+        asserted_at=asserted_at,
+        deferral_id=text("deferral_id"),
+        reason_digest=text("reason_digest"),
+        references_attestation_id=text("answers"),
+        amendment_digest=text("amendment_digest"),
+        # persist 62's identity_amendment cites exactly one row, the approving response (refs.also.cites).
+        authorized_by=cites[0] if len(cites) == 1 else None,
+        evidence_refs=cites,
+        room_id=text("room"),
+        prev=text("prev"),
     )
 
 

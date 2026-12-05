@@ -209,12 +209,17 @@ def test_an_unverified_link_does_not_join_the_chain() -> None:
 
 
 @pytest.mark.asyncio
-async def test_the_loader_reads_refs_prev_and_the_base_link_from_the_signed_rows(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("v62", [False, True], ids=["node-0.5-envelope", "node-0.6-flat"])
+async def test_the_loader_reads_refs_prev_and_the_base_link_from_the_signed_rows(
+    monkeypatch: pytest.MonkeyPatch, v62: bool
+) -> None:
+    """Both row shapes a node answers. The 0.6 flat shape read as the 0.5 one left every row unheld, and no base
+    link or amendment verified (RATCHET run 47563328615)."""
     from ciris_engine.logic.context import identity_amendments as ia
     from ciris_engine.schemas.services.graph_core import GraphNode, GraphScope, NodeType
-    from tests.fixtures.deferral_rows import FakeRow, install_fake_node
+    from tests.fixtures.deferral_rows import FakeNode, FakeRow, install_fake_node
 
-    fake = install_fake_node(monkeypatch)
+    fake = install_fake_node(monkeypatch, FakeNode(v62=v62))
     fake.rows += [
         FakeRow("resp-base", "deferral:response:approved:v1", envelope={"amendment_digest": DEFAULT_SHA}),
         FakeRow("row-base", "identity_amendment:v1", envelope={"amendment_digest": DEFAULT_SHA, "authorized_by": "resp-base"}),

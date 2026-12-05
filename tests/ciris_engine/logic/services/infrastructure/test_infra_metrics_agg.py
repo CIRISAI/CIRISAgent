@@ -221,26 +221,21 @@ class TestShutdownServiceMetrics(BaseMetricsTest):
         """Test ShutdownService metrics in emergency mode."""
         service = ShutdownService()
 
-        # Mock sys.exit to prevent actual shutdown
-        with patch("sys.exit") as mock_exit:
-            # Start emergency shutdown (but don't wait for completion)
-            emergency_task = asyncio.create_task(service.emergency_shutdown("Test emergency", timeout_seconds=1))
+        from ciris_engine.logic.utils import shutdown_manager
 
-            # Give it a moment to set flags
-            await asyncio.sleep(0.1)
-
-            metrics = service._collect_metrics()
-
-            # Should show emergency mode
-            assert metrics["emergency_mode"] == 1.0
-            assert metrics["shutdown_requested"] == 1.0
-
-            # Cancel the emergency task to prevent actual shutdown
-            emergency_task.cancel()
+        # The emergency stop returns; it never exits the process (unowned here, so no kill either).
+        # It would write the stopped record and mark the process-wide service: keep both out of other tests.
+        with patch("ciris_engine.logic.utils.emergency_stop.record_emergency_stop"):
             try:
-                await emergency_task
-            except asyncio.CancelledError:
-                pass
+                await service.emergency_shutdown("Test emergency", timeout_seconds=1)
+                await asyncio.sleep(0.1)
+                metrics = service._collect_metrics()
+                assert metrics["emergency_mode"] == 1.0
+                assert metrics["shutdown_requested"] == 1.0
+            finally:
+                if service._emergency_watchdog is not None:
+                    service._emergency_watchdog.cancel()
+                shutdown_manager.reset_global_shutdown_service()
 
 
 class TestInitializationServiceMetrics(BaseMetricsTest):

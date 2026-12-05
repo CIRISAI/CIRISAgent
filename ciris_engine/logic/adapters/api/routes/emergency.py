@@ -17,7 +17,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 
 from ciris_engine.logic.utils.holder_manifest_signature import ACCORD_HOLDER_IDENTITY_REFS
 from ciris_engine.schemas.api.responses import SuccessResponse
@@ -171,22 +171,25 @@ def verify_command(engine: Any, command: WASignedCommand, now: Optional[datetime
         503: {"model": EmergencyRefusal, "description": "Engine or shutdown service not available"},
     },
 )
-async def emergency_shutdown(command: WASignedCommand, request: Request) -> SuccessResponse[EmergencyShutdownStatus]:
-    """Shut the agent down now, on a command signed by the seated Wise Authority.
+async def emergency_shutdown(
+    command: WASignedCommand, request: Request, background_tasks: BackgroundTasks
+) -> SuccessResponse[EmergencyShutdownStatus]:
+    """Stop the agent now, on a command signed by the seated Wise Authority.
 
     Every refusal's body is ``{"detail": {"reason_id", "message"}}`` (``EmergencyRefusalId``).
 
-    **What a 200 means, and whether one arrives.** The route reports only what it observed: the command verified
-    (``command_verified``) and when it asked the shutdown service (``shutdown_initiated``). It does not know that
-    data was saved, that a final message went out, or an exit code, and sets none of them.
+    **The answer goes first.** A verified command is answered 200 with ``command_verified`` and
+    ``shutdown_initiated`` (when the stop was accepted); the stop starts only after that response has gone out.
+    The route arms the stop on the shutdown service and releases it from a background task that runs after the
+    send; if the request is cancelled or the send never happens, the armed stop starts by itself
+    ``EMERGENCY_RESPONSE_GRACE_SECONDS`` later. The route observes nothing after that and sets no other field.
 
-    ``ShutdownService.emergency_shutdown`` does not return in the ordinary case: it runs the registered shutdown
-    handlers (bounded at half its 5-second grace), starts a timer that sends this process SIGKILL 5 seconds later,
-    then raises ``SystemExit`` inside this request. So the process is normally on its way out BEFORE any response
-    is written, and the caller sees the connection close with no 200. A 200 is sent only when the shutdown service
-    returns without exiting; the process is then still alive when the 200 is sent, and ends within about 5 seconds
-    if the force-kill timer was started. A caller must therefore read "connection closed after a verified command"
-    as the expected outcome and confirm the stop by the agent no longer answering, not by this body.
+    **A repeat command** while a stop is armed or running is verified like any other and answered 200 with the
+    first command's ``shutdown_initiated``; the stop is not run twice.
+
+    **What the stop does** is ``ShutdownService.emergency_shutdown``'s contract: no SHUTDOWN negotiation, every
+    step bounded, and the process is exited only when the agent owns it. A caller confirms the stop by the agent
+    no longer answering.
     """
     from ciris_engine.logic.persistence.models.graph import get_persist_engine
 
@@ -206,12 +209,17 @@ async def emergency_shutdown(command: WASignedCommand, request: Request) -> Succ
     shutdown_service = getattr(runtime, "shutdown_service", None) if runtime else None
     if shutdown_service is None:
         raise EmergencyRefused(EmergencyRefusalId.SHUTDOWN_SERVICE_UNAVAILABLE).http()
-    status.shutdown_initiated = datetime.now(timezone.utc)
     try:
-        # SystemExit (how the service ends the process) is not an Exception: it passes through here untouched.
-        await shutdown_service.emergency_shutdown(f"EMERGENCY: {command.reason} (WA: {command.signer_key_id})")
+        status.shutdown_initiated = shutdown_service.arm_emergency_stop(
+            f"EMERGENCY: {command.reason} (WA: {command.signer_key_id})"
+        )
     except Exception as e:
-        logger.error("Emergency shutdown failed: %s", e)
+        logger.error("Emergency shutdown could not be armed: %s", e)
         raise EmergencyRefused(EmergencyRefusalId.SHUTDOWN_FAILED).http()
-    logger.critical("Emergency shutdown requested of the shutdown service; it returned without exiting")
+
+    async def _release_after_response() -> None:
+        shutdown_service.release_emergency_stop()
+
+    background_tasks.add_task(_release_after_response)
+    logger.critical("Emergency stop armed; it starts once this response has gone out")
     return SuccessResponse(data=status)

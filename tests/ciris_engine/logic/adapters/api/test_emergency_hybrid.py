@@ -5,6 +5,7 @@ composite key under the domain ``ciris.emergency_shutdown.v1`` (Eric, 2026-12-04
 the signer's held key record. Accord holders (A1/B1/C1) are refused: their emergency act is the accord halt.
 """
 
+import asyncio
 import base64
 from datetime import datetime, timedelta, timezone
 
@@ -248,28 +249,130 @@ def wired(monkeypatch: pytest.MonkeyPatch) -> CompositeEngine:
     return engine
 
 
+def _armable() -> object:
+    """A shutdown service the route can arm: it records the calls and stops nothing."""
+    from unittest.mock import MagicMock
+
+    service = MagicMock()
+    service.arm_emergency_stop.return_value = datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)
+    return service
+
+
+async def _call(cmd: WASignedCommand, service: object) -> tuple:
+    from fastapi import BackgroundTasks
+
+    background = BackgroundTasks()
+    response = await emergency.emergency_shutdown(cmd, _request(service), background)  # type: ignore[arg-type]
+    return response, background
+
+
 @pytest.mark.asyncio
 async def test_the_200_reports_only_what_the_route_observed(wired: CompositeEngine) -> None:
-    from unittest.mock import AsyncMock
-
-    service = AsyncMock()
-    response = await emergency.emergency_shutdown(_live_command(wired), _request(service))  # type: ignore[arg-type]
-    service.emergency_shutdown.assert_awaited_once()
+    service = _armable()
+    response, background = await _call(_live_command(wired), service)
     status = response.data
-    assert status.command_verified is True and status.shutdown_initiated is not None
+    assert status.command_verified is True
+    assert status.shutdown_initiated == service.arm_emergency_stop.return_value  # type: ignore[attr-defined]
     assert status.services_stopped == [] and status.data_persisted is False and status.final_message_sent is False
     assert status.shutdown_completed is None and status.exit_code is None
 
 
 @pytest.mark.asyncio
-async def test_the_services_exit_is_not_swallowed_into_a_200(wired: CompositeEngine) -> None:
-    """ShutdownService.emergency_shutdown ends in sys.exit: the route neither catches it nor answers 200."""
-    from unittest.mock import AsyncMock
+async def test_the_route_arms_the_stop_and_starts_it_only_from_the_after_response_task(wired: CompositeEngine) -> None:
+    service = _armable()
+    _, background = await _call(_live_command(wired), service)
+    service.arm_emergency_stop.assert_called_once()  # type: ignore[attr-defined]
+    service.release_emergency_stop.assert_not_called()  # type: ignore[attr-defined]
+    service.emergency_shutdown.assert_not_called()  # type: ignore[attr-defined]
+    await background()  # what Starlette runs once the response has been sent
+    service.release_emergency_stop.assert_called_once()  # type: ignore[attr-defined]
 
-    service = AsyncMock()
-    service.emergency_shutdown.side_effect = SystemExit(1)
-    with pytest.raises(SystemExit):
-        await emergency.emergency_shutdown(_live_command(wired), _request(service))  # type: ignore[arg-type]
+
+@pytest.fixture
+def real_service(monkeypatch: pytest.MonkeyPatch, tmp_path: object):  # type: ignore[no-untyped-def]
+    """A real ShutdownService in an unowned process with a scratch home; nothing of it outlives the test."""
+    from ciris_engine.logic.services.lifecycle.shutdown import ShutdownService
+    from ciris_engine.logic.utils import emergency_stop, path_resolution, shutdown_manager
+
+    monkeypatch.setenv("CIRIS_HOME", str(tmp_path))
+    monkeypatch.setattr(path_resolution, "is_managed", lambda: False)
+    monkeypatch.setattr(emergency_stop, "_process_owned", False)
+    shutdown_manager.reset_global_shutdown_service()
+    service = ShutdownService()
+    yield service
+    if service._emergency_watchdog is not None:
+        service._emergency_watchdog.cancel()
+    shutdown_manager.reset_global_shutdown_service()
+
+
+def _app(service: object, events: list) -> object:
+    """The real route in a FastAPI app, wrapped so every body chunk that leaves is written to `events`."""
+    from types import SimpleNamespace
+
+    from fastapi import FastAPI
+
+    app = FastAPI()
+    app.include_router(emergency.router)
+    app.state.runtime = SimpleNamespace(shutdown_service=service)
+
+    async def recording(scope: dict, receive: object, send: object) -> None:
+        async def recorded_send(message: dict) -> None:
+            await send(message)  # type: ignore[operator]
+            if message["type"] == "http.response.start":
+                events.append(("status", message["status"]))
+            elif message["type"] == "http.response.body" and not message.get("more_body"):
+                events.append(("body_sent", getattr(service, "_emergency_started", None)))
+
+        await app(scope, receive, recorded_send)
+
+    return recording
+
+
+async def _post(app: object, cmd: WASignedCommand) -> dict:
+    import httpx
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://agent") as client:  # type: ignore[arg-type]
+        response = await client.post("/emergency/shutdown", content=cmd.model_dump_json(), headers={"content-type": "application/json"})
+    assert response.status_code == 200, response.text
+    return response.json()["data"]  # type: ignore[no-any-return]
+
+
+@pytest.mark.asyncio
+async def test_the_200_is_sent_before_the_stop_begins(wired: CompositeEngine, real_service, monkeypatch: pytest.MonkeyPatch) -> None:  # type: ignore[no-untyped-def]
+    events: list = []
+    run = real_service._run_emergency_stop
+
+    async def recorded_run() -> None:
+        events.append(("stop_began", None))
+        await run()
+
+    monkeypatch.setattr(real_service, "_run_emergency_stop", recorded_run)
+    body = await _post(_app(real_service, events), _live_command(wired))
+    await asyncio.wait_for(real_service._emergency_task, timeout=5)
+
+    assert body["command_verified"] is True and body["shutdown_initiated"] is not None
+    # Status, then the whole body with the stop armed but NOT started, and only then the stop.
+    assert events == [("status", 200), ("body_sent", False), ("stop_began", None)]
+    assert real_service.is_force_shutdown() is True
+
+
+@pytest.mark.asyncio
+async def test_a_repeat_command_gets_the_same_200_and_one_stop(wired: CompositeEngine, real_service, monkeypatch: pytest.MonkeyPatch) -> None:  # type: ignore[no-untyped-def]
+    events: list = []
+    runs = []
+    run = real_service._run_emergency_stop
+
+    async def counted_run() -> None:
+        runs.append(1)
+        await run()
+
+    monkeypatch.setattr(real_service, "_run_emergency_stop", counted_run)
+    app = _app(real_service, events)
+    first = await _post(app, _live_command(wired))
+    second = await _post(app, _live_command(wired))
+    await asyncio.wait_for(real_service._emergency_task, timeout=5)
+    assert second["command_verified"] is True and second["shutdown_initiated"] == first["shutdown_initiated"]
+    assert runs == [1] and real_service._shutdown_emergency_total == 1
 
 
 @pytest.mark.asyncio
@@ -282,7 +385,7 @@ async def test_route_refusals_carry_the_id_in_the_error_body(wired: CompositeEng
 
     async def refused(cmd: WASignedCommand, service: object) -> HTTPException:
         with pytest.raises(HTTPException) as exc:
-            await emergency.emergency_shutdown(cmd, _request(service))  # type: ignore[arg-type]
+            await _call(cmd, service)
         return exc.value
 
     good = _live_command(wired)
@@ -290,8 +393,8 @@ async def test_route_refusals_carry_the_id_in_the_error_body(wired: CompositeEng
     assert stale.status_code == 403 and stale.detail["reason_id"] == "emergency.command_stale"
     no_service = await refused(good, None)
     assert no_service.status_code == 503 and no_service.detail["reason_id"] == "emergency.shutdown_service_unavailable"
-    failing = AsyncMock()
-    failing.emergency_shutdown.side_effect = RuntimeError("handler exploded with a secret")
+    failing = _armable()
+    failing.arm_emergency_stop.side_effect = RuntimeError("handler exploded with a secret")  # type: ignore[attr-defined]
     failed = await refused(good, failing)
     assert failed.status_code == 500 and failed.detail == {
         "reason_id": "emergency.shutdown_failed", "message": "Emergency shutdown failed",

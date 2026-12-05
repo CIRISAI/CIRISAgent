@@ -1188,6 +1188,13 @@ def main():
     except KeyboardInterrupt:
         logger.info("Server stopped by user")
     except Exception as e:
+        from ciris_engine.logic.utils.emergency_stop import EmergencyStopped
+
+        if isinstance(e, EmergencyStopped):
+            # Not a crash and not ours to exit: the agent stays stopped, the app keeps its process.
+            logger.critical(str(e))
+            print(f"[EMERGENCY_STOPPED] {e}", flush=True)
+            return
         logger.error(f"Server error: {e}", exc_info=True)
         # Output fatal error in a format the mobile UI can detect and display
         error_msg = str(e)

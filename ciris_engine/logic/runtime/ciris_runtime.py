@@ -402,6 +402,11 @@ class CIRISRuntime(ServicePropertyMixin):
         from ciris_engine.logic.utils.shutdown_manager import reset_global_shutdown_service_if_stale
 
         reset_global_shutdown_service_if_stale()
+        # An emergency command stopped this agent and the host kept its process:
+        # a restart in that process (or a later one) does not undo the stop.
+        from ciris_engine.logic.utils.emergency_stop import refuse_start_if_emergency_stopped
+
+        refuse_start_if_emergency_stopped()
         if self._initialized:
             return
 
@@ -1933,11 +1938,13 @@ class CIRISRuntime(ServicePropertyMixin):
         """Gracefully shutdown all services with continuity awareness."""
         from .ciris_runtime_helpers import (
             cleanup_runtime_resources,
+            execute_emergency_stop_sequence,
             execute_final_maintenance_tasks,
             execute_service_shutdown_sequence,
             finalize_shutdown_logging,
             handle_adapter_shutdown_cleanup,
             handle_agent_processor_shutdown,
+            is_emergency_stop,
             prepare_shutdown_maintenance_tasks,
             preserve_critical_system_state,
             validate_shutdown_completion,
@@ -1945,6 +1952,10 @@ class CIRISRuntime(ServicePropertyMixin):
         )
 
         if not validate_shutdown_preconditions(self):
+            return
+
+        if is_emergency_stop(self):
+            await execute_emergency_stop_sequence(self)
             return
 
         logger.info("Shutting down CIRIS Runtime...")

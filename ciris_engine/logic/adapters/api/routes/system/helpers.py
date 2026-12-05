@@ -868,8 +868,9 @@ async def audit_shutdown_request(
 async def execute_shutdown(shutdown_service: Any, runtime: Any, force: bool, reason: str) -> None:
     """Execute the shutdown with appropriate method based on force flag."""
     if force:
-        # Forced shutdown: bypass thought processing, immediate termination
-        await shutdown_service.emergency_shutdown(reason, timeout_seconds=5)
+        # Forced shutdown: no negotiation. Armed, not started: the caller's response
+        # goes out first, and the stop starts by itself after the grace period.
+        shutdown_service.arm_emergency_stop(reason, timeout_seconds=5)
     else:
         # Normal shutdown: allow thoughtful consideration via runtime
         # The runtime's request_shutdown will call the shutdown service AND set global flags

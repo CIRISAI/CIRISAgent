@@ -72,3 +72,10 @@ class EmergencyShutdownStatus(BaseModel):
     final_message_sent: bool = Field(False, description="Whether a final message was observed sent (never set by the route)")
     shutdown_completed: Optional[datetime] = Field(None, description="When shutdown was observed finished (never set by the route)")
     exit_code: Optional[int] = Field(None, description="The process exit code, when observed (never set by the route)")
+
+
+class EmergencyStopRecord(BaseModel):
+    """The agent was stopped by an emergency command and stays stopped until this record is removed."""
+
+    stopped_at: datetime = Field(..., description="When the stop began (UTC)")
+    reason: str = Field(..., description="The reason carried by the command")

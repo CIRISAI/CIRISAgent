@@ -20,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Annotated, Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from ciris_engine.logic.persistence.db.paging import next_page_cursor
 
@@ -39,6 +39,23 @@ router = APIRouter(prefix="/my-data", tags=["My Data"])
 # ---------------------------------------------------------------------------
 
 
+class FederationConsents(BaseModel):
+    """What stands for this agent's traces. The agent authors no grant: the owner grants on the node."""
+
+    capture: Optional[bool] = Field(None, description="The local capture switch is on (null = unreadable)")
+    stance: Optional[str] = Field(
+        None,
+        description="The owner's analyze:capacity stance read from the node: granted | revoked | expired | "
+        "unspecified (null = unreadable)",
+    )
+    analyze: Optional[bool] = Field(None, description="stance == 'granted' (null when the stance is unreadable)")
+    aligned: bool = Field(
+        False,
+        description="capture is on AND stance is 'granted': traces sealed here are offered for sharing. False in "
+        "every other case, an unreadable capture or stance included; traces then stay on this node.",
+    )
+
+
 class LensIdentifierResponse(BaseModel):
     """Response containing the user's lens identifier and accord metrics status."""
 
@@ -49,12 +66,8 @@ class LensIdentifierResponse(BaseModel):
     consent_given: bool = Field(..., description="Whether accord metrics consent is currently active")
     consent_timestamp: Optional[str] = Field(None, description="When consent was last granted/revoked")
     # Capture alone does not share traces: the owner's grant on the node does.
-    federation_consents: Optional[Dict[str, Any]] = Field(
-        None,
-        description="What stands for this agent's traces: {capture, stance, analyze, aligned}. 'stance' is the "
-        "owner's analyze:capacity stance read from the node (granted | revoked | expired | unspecified, null = "
-        "unreadable). 'aligned' False => traces stay local until the owner grants on the node; the agent "
-        "authors no grant.",
+    federation_consents: Optional[FederationConsents] = Field(
+        None, description="What stands for this agent's traces (null when it could not be read at all)"
     )
     trace_level: Optional[str] = Field(None, description="Current trace detail level (generic/detailed/full_traces)")
     traces_sent: int = Field(0, description="Approximate number of trace events sent this session")
@@ -159,6 +172,48 @@ class CapacityResponse(BaseModel):
         None, description="This occurrence's own capacity score in [0, 1]; null when scope=fleet."
     )
     local_category: Optional[str] = Field(None, description="This occurrence's category; null when scope=fleet.")
+
+
+class AccordSettings(BaseModel):
+    """GET /accord-settings. The named members are always present; the adapter's own counters ride beside them."""
+
+    model_config = ConfigDict(extra="allow")
+
+    agent_name: Optional[str] = None
+    agent_id_hash: Optional[str] = None
+    consent_given: bool = False
+    consent_timestamp: Optional[str] = None
+    services_registered: bool = False
+    trace_level: Optional[str] = None
+    endpoint_url: Optional[str] = None
+    adapter_started: Optional[bool] = None
+    session_active: Optional[bool] = None
+
+
+class AccordSettingsChanges(BaseModel):
+    """PUT /accord-settings: what was changed, one ``name=value`` entry per setting."""
+
+    changes: List[str] = Field(default_factory=list)
+
+
+class LensIdentifierEnvelope(StandardResponse):
+    data: Optional[LensIdentifierResponse] = None
+
+
+class LensDeletionEnvelope(StandardResponse):
+    data: Optional[LensDeletionResponse] = None
+
+
+class AccordSettingsEnvelope(StandardResponse):
+    data: Optional[AccordSettings] = None
+
+
+class AccordSettingsChangesEnvelope(StandardResponse):
+    data: Optional[AccordSettingsChanges] = None
+
+
+class CapacityEnvelope(StandardResponse):
+    data: Optional[CapacityResponse] = None
 
 
 # ---------------------------------------------------------------------------
@@ -397,6 +452,7 @@ def _update_env_consent(consent_given: bool) -> None:
 
 @router.get(
     "/lens-identifier",
+    response_model=LensIdentifierEnvelope,
     responses={
         404: {"description": "Accord metrics adapter not loaded or agent ID unavailable"},
     },
@@ -470,7 +526,7 @@ async def get_lens_identifier(
         agent_id=agent_id,
         consent_given=consent_given,
         consent_timestamp=consent_timestamp,
-        federation_consents=_fed_consents,
+        federation_consents=FederationConsents.model_validate(_fed_consents) if _fed_consents else None,
         trace_level=trace_level,
         traces_sent=traces_sent,
         endpoint_url=endpoint_url,
@@ -489,6 +545,7 @@ async def get_lens_identifier(
 
 @router.delete(
     "/lens-traces",
+    response_model=LensDeletionEnvelope,
     responses={
         400: {"description": "Confirmation not provided"},
         404: {"description": "Agent identity or accord adapter not available"},
@@ -610,6 +667,7 @@ async def delete_lens_traces(
 
 @router.get(
     "/accord-settings",
+    response_model=AccordSettingsEnvelope,
     responses={
         404: {"description": "Accord metrics adapter not loaded"},
     },
@@ -748,6 +806,7 @@ def _apply_trace_level_change(adapter: Any, trace_level: str) -> None:
 
 @router.put(
     "/accord-settings",
+    response_model=AccordSettingsChangesEnvelope,
     responses={
         400: {"description": "Invalid settings"},
         404: {"description": "Accord metrics adapter not loaded"},
@@ -1278,6 +1337,7 @@ async def _fetch_capacity_from_lens(template: str) -> Dict[str, Any]:
 
 @router.get(
     "/capacity",
+    response_model=CapacityEnvelope,
     responses={
         404: {"description": "Agent template unavailable"},
         502: {"description": "CIRISLens unreachable or returned an error"},

@@ -2309,7 +2309,6 @@
     "manage_consent_replication_title": "Peering replikasi (consent:replication)",
     "manage_consent_resetup": "Jalankan ulang penyiapan",
     "manage_consent_revoke": "Cabut",
-    "manage_consent_revoke_todo": "Pencabutan belum tersedia — node belum memiliki endpoint penarikan consent:replication.",
     "manage_consent_setup": "Siapkan peering",
     "manage_consent_subtitle": "Lihat dan kelola objek persetujuan yang dipegang perangkat ini.",
     "manage_consent_title": "Kelola Persetujuan",

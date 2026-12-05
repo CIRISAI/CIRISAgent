@@ -2309,7 +2309,6 @@
     "manage_consent_replication_title": "การจับคู่การจำลองข้อมูล (consent:replication)",
     "manage_consent_resetup": "ดำเนินการตั้งค่าอีกครั้ง",
     "manage_consent_revoke": "เพิกถอน",
-    "manage_consent_revoke_todo": "ไม่สามารถเพิกถอนได้ — โหนดยังไม่มีปลายทางการถอน consent:replication",
     "manage_consent_setup": "ตั้งค่าการจับคู่",
     "manage_consent_subtitle": "ดูและจัดการอ็อบเจกต์ความยินยอมที่อุปกรณ์นี้ถืออยู่",
     "manage_consent_title": "จัดการความยินยอม",

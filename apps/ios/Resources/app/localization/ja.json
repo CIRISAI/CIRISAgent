@@ -2212,7 +2212,6 @@
     "manage_consent_replication_title": "レプリケーションピアリング（consent:replication）",
     "manage_consent_resetup": "セットアップを再実行",
     "manage_consent_revoke": "取り消す",
-    "manage_consent_revoke_todo": "取り消しは利用できません — ノードにconsent:replicationの取り下げエンドポイントがまだありません。",
     "manage_consent_setup": "ピアリングを設定",
     "manage_consent_subtitle": "このデバイスが保持する同意オブジェクトを表示・管理します。",
     "manage_consent_title": "同意の管理",

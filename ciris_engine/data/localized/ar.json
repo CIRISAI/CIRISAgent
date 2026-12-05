@@ -2212,7 +2212,6 @@
     "manage_consent_replication_title": "اقتران النسخ المتماثل (consent:replication)",
     "manage_consent_resetup": "إعادة الإعداد",
     "manage_consent_revoke": "إلغاء",
-    "manage_consent_revoke_todo": "الإلغاء غير متاح — لا تملك العقدة نقطة نهاية لسحب consent:replication بعد.",
     "manage_consent_setup": "إعداد الاقتران",
     "manage_consent_subtitle": "اعرض وأدر كائنات الموافقة التي يحملها هذا الجهاز.",
     "manage_consent_title": "إدارة الموافقة",

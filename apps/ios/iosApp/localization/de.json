@@ -2212,7 +2212,6 @@
     "manage_consent_replication_title": "Replikations-Peering (consent:replication)",
     "manage_consent_resetup": "Einrichtung erneut ausführen",
     "manage_consent_revoke": "Widerrufen",
-    "manage_consent_revoke_todo": "Widerruf nicht verfügbar — der Knoten hat noch keinen consent:replication-Withdraw-Endpunkt.",
     "manage_consent_setup": "Peering einrichten",
     "manage_consent_subtitle": "Sehen und verwalten Sie die Einwilligungsobjekte, die dieses Gerät hält.",
     "manage_consent_title": "Einwilligungen verwalten",

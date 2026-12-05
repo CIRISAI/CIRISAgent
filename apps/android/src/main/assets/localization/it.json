@@ -2212,7 +2212,6 @@
     "manage_consent_replication_title": "Peering di replica (consent:replication)",
     "manage_consent_resetup": "Riesegui la configurazione",
     "manage_consent_revoke": "Revoca",
-    "manage_consent_revoke_todo": "Revoca non disponibile — il nodo non ha ancora un endpoint di ritiro per consent:replication.",
     "manage_consent_setup": "Configura il peering",
     "manage_consent_subtitle": "Visualizza e gestisci gli oggetti di consenso detenuti da questo dispositivo.",
     "manage_consent_title": "Gestisci Consenso",

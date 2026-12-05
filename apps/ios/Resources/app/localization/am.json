@@ -2212,7 +2212,6 @@
     "manage_consent_replication_title": "የማባዛት አጋርነት (consent:replication)",
     "manage_consent_resetup": "ማዋቀርን ደግመህ አሂድ",
     "manage_consent_revoke": "ሻር",
-    "manage_consent_revoke_todo": "መሻር አይገኝም — ኖዱ ገና የconsent:replication withdraws መዳረሻ የለውም።",
     "manage_consent_setup": "አጋርነት አዘጋጅ",
     "manage_consent_subtitle": "ይህ መሣሪያ የያዛቸውን የፈቃድ ነገሮች ተመልከትና አስተዳድር።",
     "manage_consent_title": "ፈቃድ አስተዳድር",

@@ -2212,7 +2212,6 @@
     "manage_consent_replication_title": "复制对等（consent:replication）",
     "manage_consent_resetup": "重新运行设置",
     "manage_consent_revoke": "撤销",
-    "manage_consent_revoke_todo": "无法撤销 — 节点尚无 consent:replication 撤回端点。",
     "manage_consent_setup": "设置对等",
     "manage_consent_subtitle": "查看和管理此设备持有的同意对象。",
     "manage_consent_title": "管理同意",

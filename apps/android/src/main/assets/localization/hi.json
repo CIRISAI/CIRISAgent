@@ -2212,7 +2212,6 @@
     "manage_consent_replication_title": "प्रतिकृति पीयरिंग (consent:replication)",
     "manage_consent_resetup": "सेटअप पुनः चलाएं",
     "manage_consent_revoke": "निरस्त करें",
-    "manage_consent_revoke_todo": "निरसन अनुपलब्ध — नोड में अभी consent:replication वापसी एंडपॉइंट नहीं है।",
     "manage_consent_setup": "पीयरिंग सेट करें",
     "manage_consent_subtitle": "इस डिवाइस के पास मौजूद सहमति ऑब्जेक्ट देखें और प्रबंधित करें।",
     "manage_consent_title": "सहमति प्रबंधन",

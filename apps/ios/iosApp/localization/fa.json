@@ -2218,7 +2218,6 @@
     "manage_consent_replication_title": "جفت‌سازی همانندسازی (consent:replication)",
     "manage_consent_resetup": "اجرای دوباره راه‌اندازی",
     "manage_consent_revoke": "لغو",
-    "manage_consent_revoke_todo": "لغو در دسترس نیست — گره هنوز نقطه پایانی پس‌گیری consent:replication ندارد.",
     "manage_consent_setup": "راه‌اندازی جفت‌سازی",
     "manage_consent_subtitle": "اشیای رضایتی را که این دستگاه نگه می‌دارد ببینید و مدیریت کنید.",
     "manage_consent_title": "مدیریت رضایت",

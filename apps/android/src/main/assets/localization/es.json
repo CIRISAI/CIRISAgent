@@ -2212,7 +2212,6 @@
     "manage_consent_replication_title": "Emparejamiento de replicación (consent:replication)",
     "manage_consent_resetup": "Repetir la configuración",
     "manage_consent_revoke": "Revocar",
-    "manage_consent_revoke_todo": "Revocación no disponible — el nodo aún no tiene un endpoint de retiro de consent:replication.",
     "manage_consent_setup": "Configurar emparejamiento",
     "manage_consent_subtitle": "Ve y gestiona los objetos de consentimiento que este dispositivo posee.",
     "manage_consent_title": "Gestionar Consentimiento",

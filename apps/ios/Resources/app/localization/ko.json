@@ -2212,7 +2212,6 @@
     "manage_consent_replication_title": "복제 피어링 (consent:replication)",
     "manage_consent_resetup": "설정 다시 실행",
     "manage_consent_revoke": "철회",
-    "manage_consent_revoke_todo": "철회할 수 없습니다 — 노드에 아직 consent:replication 철회 엔드포인트가 없습니다.",
     "manage_consent_setup": "피어링 설정",
     "manage_consent_subtitle": "이 기기가 보유한 동의 객체를 보고 관리합니다.",
     "manage_consent_title": "동의 관리",

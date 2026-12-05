@@ -2212,7 +2212,6 @@
     "manage_consent_replication_title": "Пиринг репликации (consent:replication)",
     "manage_consent_resetup": "Повторить настройку",
     "manage_consent_revoke": "Отозвать",
-    "manage_consent_revoke_todo": "Отзыв недоступен — у узла ещё нет эндпоинта отзыва consent:replication.",
     "manage_consent_setup": "Настроить пиринг",
     "manage_consent_subtitle": "Просматривайте объекты согласия на этом устройстве и управляйте ими.",
     "manage_consent_title": "Управление согласием",

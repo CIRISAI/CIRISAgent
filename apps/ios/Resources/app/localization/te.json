@@ -2309,7 +2309,6 @@
     "manage_consent_replication_title": "రెప్లికేషన్ పీరింగ్ (consent:replication)",
     "manage_consent_resetup": "సెటప్‌ను మళ్లీ అమలు చేయండి",
     "manage_consent_revoke": "రద్దు చేయండి",
-    "manage_consent_revoke_todo": "రద్దు అందుబాటులో లేదు — నోడ్‌కు ఇంకా consent:replication withdraws ఎండ్‌పాయింట్ లేదు.",
     "manage_consent_setup": "పీరింగ్‌ను సెటప్ చేయండి",
     "manage_consent_subtitle": "ఈ పరికరం కలిగి ఉన్న సమ్మతి ఆబ్జెక్ట్‌లను చూసి నిర్వహించండి.",
     "manage_consent_title": "సమ్మతిని నిర్వహించండి",

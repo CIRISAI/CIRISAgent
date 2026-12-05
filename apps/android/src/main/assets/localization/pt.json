@@ -2212,7 +2212,6 @@
     "manage_consent_replication_title": "Pareamento de replicação (consent:replication)",
     "manage_consent_resetup": "Refazer a configuração",
     "manage_consent_revoke": "Revogar",
-    "manage_consent_revoke_todo": "Revogação indisponível — o nó ainda não tem um endpoint de retirada de consent:replication.",
     "manage_consent_setup": "Configurar pareamento",
     "manage_consent_subtitle": "Veja e gerencie os objetos de consentimento que este dispositivo guarda.",
     "manage_consent_title": "Gerenciar Consentimento",

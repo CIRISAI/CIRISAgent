@@ -2212,7 +2212,6 @@
     "manage_consent_replication_title": "Çoğaltma eşlemesi (consent:replication)",
     "manage_consent_resetup": "Kurulumu yeniden çalıştır",
     "manage_consent_revoke": "İptal et",
-    "manage_consent_revoke_todo": "İptal kullanılamıyor — düğümde henüz consent:replication geri çekme uç noktası yok.",
     "manage_consent_setup": "Eşlemeyi kur",
     "manage_consent_subtitle": "Bu cihazın tuttuğu rıza nesnelerini görüntüleyin ve yönetin.",
     "manage_consent_title": "Rıza Yönetimi",

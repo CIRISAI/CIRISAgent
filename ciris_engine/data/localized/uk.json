@@ -2212,7 +2212,6 @@
     "manage_consent_replication_title": "Реплікаційний пірінг (consent:replication)",
     "manage_consent_resetup": "Повторити налаштування",
     "manage_consent_revoke": "Відкликати",
-    "manage_consent_revoke_todo": "Відкликання недоступне — вузол ще не має точки consent:replication withdraws.",
     "manage_consent_setup": "Налаштувати пірінг",
     "manage_consent_subtitle": "Переглядайте й керуйте об'єктами згоди, які тримає цей пристрій.",
     "manage_consent_title": "Керування згодою",

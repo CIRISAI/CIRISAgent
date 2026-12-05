@@ -2309,7 +2309,6 @@
     "manage_consent_replication_title": "प्रतिकृती पीयरिंग (consent:replication)",
     "manage_consent_resetup": "सेटअप पुन्हा चालवा",
     "manage_consent_revoke": "रद्द करा",
-    "manage_consent_revoke_todo": "रद्द करणे अनुपलब्ध — नोडकडे अद्याप consent:replication माघार एंडपॉइंट नाही.",
     "manage_consent_setup": "पीयरिंग सेट करा",
     "manage_consent_subtitle": "हे डिव्हाइस धारण करत असलेले संमती ऑब्जेक्ट्स पहा आणि व्यवस्थापित करा.",
     "manage_consent_title": "संमती व्यवस्थापन",

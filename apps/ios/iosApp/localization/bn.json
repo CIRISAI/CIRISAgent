@@ -2310,7 +2310,6 @@
     "manage_consent_replication_title": "রেপ্লিকেশন পিয়ারিং (consent:replication)",
     "manage_consent_resetup": "সেট-আপ পুনরায় চালান",
     "manage_consent_revoke": "প্রত্যাহার করুন",
-    "manage_consent_revoke_todo": "প্রত্যাহার অনুপলব্ধ — নোডে এখনো consent:replication প্রত্যাহারের এন্ডপয়েন্ট নেই।",
     "manage_consent_setup": "পিয়ারিং সেট আপ করুন",
     "manage_consent_subtitle": "এই ডিভাইসে থাকা সম্মতি অবজেক্টগুলি দেখুন ও পরিচালনা করুন।",
     "manage_consent_title": "সম্মতি পরিচালনা",

@@ -2309,7 +2309,6 @@
     "manage_consent_replication_title": "நகல் இணைவு (consent:replication)",
     "manage_consent_resetup": "அமைப்பை மீண்டும் இயக்கு",
     "manage_consent_revoke": "திரும்பப்பெறு",
-    "manage_consent_revoke_todo": "திரும்பப்பெறல் கிடைக்கவில்லை — நோடில் இன்னும் consent:replication withdraws இறுதிப்புள்ளி இல்லை.",
     "manage_consent_setup": "இணைவை அமை",
     "manage_consent_subtitle": "இந்த சாதனம் வைத்திருக்கும் ஒப்புதல் பொருள்களைக் காணவும் நிர்வகிக்கவும்.",
     "manage_consent_title": "ஒப்புதலை நிர்வகி",

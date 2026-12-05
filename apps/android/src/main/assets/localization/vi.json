@@ -2546,7 +2546,6 @@
     "manage_consent_replication_title": "Ghép nối nhân bản (consent:replication)",
     "manage_consent_resetup": "Chạy lại thiết lập",
     "manage_consent_revoke": "Thu hồi",
-    "manage_consent_revoke_todo": "Chưa thể thu hồi — nút chưa có endpoint rút consent:replication.",
     "manage_consent_setup": "Thiết lập ghép nối",
     "manage_consent_subtitle": "Xem và quản lý các đối tượng đồng ý mà thiết bị này giữ.",
     "manage_consent_title": "Quản lý Đồng ý",

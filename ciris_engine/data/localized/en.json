@@ -2335,7 +2335,6 @@
     "manage_consent_replication_title": "Replication peering (consent:replication)",
     "manage_consent_resetup": "Re-run set-up",
     "manage_consent_revoke": "Revoke",
-    "manage_consent_revoke_todo": "Revoke unavailable — the node has no consent:replication withdraws endpoint yet.",
     "manage_consent_setup": "Set up peering",
     "manage_consent_subtitle": "View and manage the consent objects this device holds.",
     "manage_consent_title": "Manage Consent",

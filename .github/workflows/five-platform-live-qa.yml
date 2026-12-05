@@ -106,6 +106,7 @@ jobs:
       upload_only: true
       always_upload: true
       build_sim_natives: true
+      server_release_tag: ${{ inputs.server_preview_tag || '' }}
     secrets: inherit
 
   live-qa:
@@ -274,7 +275,9 @@ jobs:
 
       # A SERVER PRERELEASE, for testing a fix before it is on PyPI. Linux gets the manylinux wheel
       # forced over the pinned server; Android gets the android_24_* wheels in
-      # apps/android/wheels and Gradle's install line pointed at that version.
+      # apps/android/wheels and Gradle's install line pointed at that version;
+      # macOS and Windows get their own wheel (missing = error); iOS gets the
+      # tag's iOS tarball through the ios-bundle job (server_release_tag).
       # Nothing here runs without the input, and the run says loudly that it is
       # not testing the pin.
       - name: Substitute a ciris-server PRERELEASE (server_preview_tag)
@@ -306,6 +309,18 @@ jobs:
             else
               echo "::warning::$SERVER_PREVIEW has no android_24 wheels; the android leg keeps the pinned server"
             fi
+          elif [ "${RUNNER_OS}" = "macOS" ]; then
+            # macos-15 runners are arm64. A missing wheel is an error, never a quiet fallback to the pin: a 3.0 agent
+            # on the pinned 0.5 server fails for a reason that is not the one under test.
+            mw=$(ls "$dl"/ciris_server-*macosx*arm64.whl 2>/dev/null | head -1 || true)
+            [ -n "$mw" ] || { echo "::error::$SERVER_PREVIEW has no macOS arm64 ciris_server wheel"; exit 1; }
+            python -m pip install --force-reinstall --no-deps "$mw"
+            python -c "import importlib.metadata as m; print('server in use:', m.version('ciris-server'))"
+          elif [ "${RUNNER_OS}" = "Windows" ]; then
+            ww=$(ls "$dl"/ciris_server-*win_amd64.whl 2>/dev/null | head -1 || true)
+            [ -n "$ww" ] || { echo "::error::$SERVER_PREVIEW has no win_amd64 ciris_server wheel"; exit 1; }
+            python -m pip install --force-reinstall --no-deps "$ww"
+            python -c "import importlib.metadata as m; print('server in use:', m.version('ciris-server'))"
           fi
 
       # ── Linux desktop needs a display. `/screenshot` is AWT Robot, which

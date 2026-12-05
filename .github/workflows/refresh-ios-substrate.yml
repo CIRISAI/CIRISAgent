@@ -60,6 +60,11 @@ on:
         required: false
         default: false
         type: boolean
+      server_release_tag:
+        description: "With upload_only: take ciris-server's iOS tarball from this CIRISServer PRERELEASE tag instead of the requirements.txt pin's release (the five-platform gate's server_preview_tag). Empty = the pin."
+        required: false
+        default: ""
+        type: string
   workflow_dispatch:
     inputs:
       target_branch:
@@ -142,6 +147,10 @@ jobs:
 
       - name: Resolve pinned versions from requirements.txt
         id: pins
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SERVER_TAG: ${{ inputs.server_release_tag || '' }}
+          UPLOAD_ONLY: ${{ inputs.upload_only && 'true' || 'false' }}
         run: |
           # The tool drives off requirements.txt; surface the resolved pins so
           # the commit/PR title is accurate and so a typo'd target_branch
@@ -159,6 +168,17 @@ jobs:
           # far from the cause.
           [ -n "$S" ] || { echo "::error::no ciris-server== pin in requirements.txt on this branch — target a branch that carries the pin you want"; exit 1; }
 
+          # A SERVER PRERELEASE under test (five-platform gate, server_preview_tag): the version is the one the tag's
+          # iOS tarball is named for, and the tarball comes from that tag. Artifact-only: a preview is never committed.
+          if [ -n "$SERVER_TAG" ]; then
+            [ "$UPLOAD_ONLY" = "true" ] || { echo "::error::server_release_tag needs upload_only: a prerelease is tested, never committed"; exit 1; }
+            asset=$(gh release view "$SERVER_TAG" --repo CIRISAI/CIRISServer --json assets --jq '.assets[].name' | grep -E '^ciris-server-v?[0-9]+\.[0-9]+\.[0-9]+-ios\.tar\.gz$' | head -1 || true)
+            [ -n "$asset" ] || { echo "::error::CIRISServer $SERVER_TAG carries no ciris-server-v<version>-ios.tar.gz"; exit 1; }
+            S=$(echo "$asset" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+            echo "::warning::iOS bundle from CIRISServer PRERELEASE $SERVER_TAG (ciris-server $S), NOT the requirements.txt pin"
+          fi
+          echo "server_tag=${SERVER_TAG:-v$S}" >> "$GITHUB_OUTPUT"
+
           echo "server=$S" >> "$GITHUB_OUTPUT"
           echo "verify=$V" >> "$GITHUB_OUTPUT"
           echo "Resolved pins → server=$S / verify=${V:-<unpinned>}"
@@ -171,6 +191,7 @@ jobs:
           LIBS: ${{ inputs.libs || 'all' }}
           S: ${{ steps.pins.outputs.server }}
           V: ${{ steps.pins.outputs.verify }}
+          STAG: ${{ steps.pins.outputs.server_tag }}
         run: |
           want() { [ "$LIBS" = "all" ] && return 0; echo " $LIBS " | grep -q " $1 "; }
 
@@ -179,17 +200,17 @@ jobs:
           # "the version exists" is NOT the same question as "the iOS asset exists".
           # Assert the asset itself.
           check() {
-            name="$1"; ver="$2"; repo="$3"
+            name="$1"; ver="$2"; repo="$3"; tag="${4:-v$2}"
             [ -n "$ver" ] || { echo "::error::$name has no resolvable pin — cannot refresh it"; exit 1; }
-            gh release view "v$ver" --repo "CIRISAI/$repo" --json tagName --jq .tagName >/dev/null 2>&1 \
-              || { echo "::error::CIRISAI/$repo v$ver: release not found"; exit 1; }
-            gh release view "v$ver" --repo "CIRISAI/$repo" --json assets --jq '.assets[].name' 2>/dev/null \
+            gh release view "$tag" --repo "CIRISAI/$repo" --json tagName --jq .tagName >/dev/null 2>&1 \
+              || { echo "::error::CIRISAI/$repo $tag: release not found"; exit 1; }
+            gh release view "$tag" --repo "CIRISAI/$repo" --json assets --jq '.assets[].name' 2>/dev/null \
               | grep -qiE "ios" \
-              || { echo "::error::CIRISAI/$repo v$ver exists but carries NO iOS asset — the release is incomplete. Re-run the failing asset job upstream; do NOT re-tag."; exit 1; }
-            echo "  OK CIRISAI/$repo v$ver has an iOS asset"
+              || { echo "::error::CIRISAI/$repo $tag exists but carries NO iOS asset — the release is incomplete. Re-run the failing asset job upstream; do NOT re-tag."; exit 1; }
+            echo "  OK CIRISAI/$repo $tag has an iOS asset"
           }
 
-          want server && check server "$S" CIRISServer
+          want server && check server "$S" CIRISServer "$STAG"
           if want verify; then
             if [ -n "$V" ]; then check verify "$V" CIRISVerify; else echo "  . verify unpinned - skipping"; fi
           fi
@@ -201,6 +222,7 @@ jobs:
           LIBS: ${{ inputs.libs || 'all' }}
           S: ${{ steps.pins.outputs.server }}
           V: ${{ steps.pins.outputs.verify }}
+          STAG: ${{ steps.pins.outputs.server_tag }}
         run: |
           # update_substrate_libs.py downloads the iOS tarball, lays the PyO3 .so
           # into app_packages_native/, wires the .fwork → Frameworks redirect
@@ -220,7 +242,7 @@ jobs:
           # bundle was a full release behind. Refuse the ambiguous state instead.
           [ -n "$LIBS" ] || { echo "::error::LIBS is empty — refusing to run a refresh that would silently do nothing"; exit 1; }
 
-          want server && python3 tools/update_substrate_libs.py --platform ios --lib server "$S"
+          want server && python3 tools/update_substrate_libs.py --platform ios --lib server "$S" --release-tag "$STAG"
           if want verify && [ -n "$V" ]; then
             python3 tools/update_substrate_libs.py --platform ios --lib verify "$V"
           fi

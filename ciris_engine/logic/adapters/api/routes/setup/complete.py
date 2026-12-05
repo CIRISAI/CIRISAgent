@@ -27,9 +27,18 @@ from ciris_engine.schemas.runtime.node_ownership import (
     OWNER_NOT_VERIFIABLE_ERROR,
     UPGRADE_CLAIM_ROUTES,
     OwnerStanding,
+    SetupRefusalBody,
 )
 
 from .._common import RESPONSES_400_403_500
+
+#: The declared 409 of setup completion (the body is ``{"detail": SetupRefusal}``).
+SETUP_REFUSAL_409: Dict[int | str, Dict[str, Any]] = {
+    409: {
+        "model": SetupRefusalBody,
+        "description": "The node has no owner, or its owner binding is not verifiable yet. Nothing was written.",
+    }
+}
 from .dependencies import SetupOnlyDep
 from .helpers import _validate_system_admin_password
 from .llm_validation import _get_provider_base_url
@@ -1080,7 +1089,11 @@ async def _try_get_ingress_user(request: Request) -> tuple[Optional[str], Option
     return None, None, None
 
 
-@router.post("/complete", responses=RESPONSES_400_403_500, dependencies=[SetupOnlyDep])
+@router.post(
+    "/complete",
+    responses={**RESPONSES_400_403_500, **SETUP_REFUSAL_409},
+    dependencies=[SetupOnlyDep],
+)
 async def complete_setup(
     setup: SetupCompleteRequest, request: Request, background_tasks: BackgroundTasks
 ) -> SuccessResponse[Dict[str, str]]:

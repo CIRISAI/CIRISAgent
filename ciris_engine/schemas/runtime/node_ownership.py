@@ -92,6 +92,28 @@ OWNER_STANDING_UNREADABLE = "owner_standing_unreadable"  # the read raised or ti
 OWNER_STANDING_NO_NODE = "no_node"  # CIRIS_NODE_FOLD=false
 
 
+class SetupRefusal(BaseModel):
+    """The ``detail`` of a 409 from setup completion: the node has no owner, or its owner's signature would not
+    verify now. Nothing was written; setup stays open."""
+
+    error: str = Field(..., description="node_unclaimed | owner_not_verifiable")
+    message: str = Field(..., description="For logs; a client draws its own text from error and reason")
+    reason: Optional[str] = Field(
+        None,
+        description="owner_not_verifiable only: the node's own token, or owner_standing_unreadable (ask again), "
+        "owner_standing_unavailable (server older than 0.6.0: asking again cannot succeed), no_node (same)",
+    )
+    checked: Optional[bool] = Field(None, description="owner_not_verifiable only: false when the node was not asked")
+    owner_identity_ref: Optional[str] = Field(None, description="owner_not_verifiable only: the owner, when known")
+    claim_pin_file: Optional[str] = Field(None, description="node_unclaimed only")
+    claim_route: Optional[str] = Field(None, description="node_unclaimed only")
+    upgrade_claim_routes: Optional[List[str]] = Field(None, description="node_unclaimed only")
+
+
+class SetupRefusalBody(BaseModel):
+    detail: SetupRefusal
+
+
 class OwnerStanding(BaseModel):
     """Whether the node's owner binding is in place and usable now, as ``ciris_server.owner_standing()`` reports it.
 
@@ -158,6 +180,8 @@ __all__ = [
     "OWNER_STANDING_UNAVAILABLE",
     "OWNER_STANDING_UNREADABLE",
     "OwnerStanding",
+    "SetupRefusal",
+    "SetupRefusalBody",
     "UPGRADE_CLAIM_ROUTES",
     "NodeOwnerRecord",
     "NodeOwnership",

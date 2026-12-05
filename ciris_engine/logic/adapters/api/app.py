@@ -413,7 +413,52 @@ def create_app(runtime: Any = None, adapter_config: Any = None) -> FastAPI:
 
     print("[STARTUP] API application ready")
     set_api_status("api_ready")
+    _declare_held_refusal(app)
     return app
+
+
+def _declare_held_refusal(app: FastAPI) -> None:
+    """Put the owner's-stop refusal (423) into the OpenAPI of every route that can give it.
+
+    The refusal comes from the ``held_allowlist`` middleware, not from the routes, so no route declares it. A
+    client's route check reads the contract from the OpenAPI; this is where the contract says it.
+    """
+    from ciris_engine.schemas.runtime.agent_conditions import AgentConditionRefusal
+
+    from .middleware.held_allowlist import HELD_HTTP_STATUS, served_while_stopped
+
+    generate = app.openapi
+
+    def openapi() -> dict[str, Any]:
+        if app.openapi_schema is not None:
+            return app.openapi_schema
+        spec = generate()
+        schemas = spec.setdefault("components", {}).setdefault("schemas", {})
+        schemas.setdefault(
+            "AgentConditionRefusal", AgentConditionRefusal.model_json_schema(ref_template="#/components/schemas/{model}")
+        )
+        schemas.setdefault(
+            "HeldRefusalBody",
+            {
+                "type": "object",
+                "required": ["detail"],
+                "properties": {"detail": {"$ref": "#/components/schemas/AgentConditionRefusal"}},
+            },
+        )
+        held = {
+            "description": "The agent is stopped by its owner (answered to a caller with a valid session only).",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/HeldRefusalBody"}}},
+        }
+        for path, operations in spec.get("paths", {}).items():
+            if served_while_stopped(path):
+                continue
+            for operation in operations.values():
+                if isinstance(operation, dict) and "responses" in operation:
+                    operation["responses"].setdefault(str(HELD_HTTP_STATUS), held)
+        app.openapi_schema = spec
+        return spec
+
+    app.openapi = openapi  # type: ignore[method-assign]
 
 
 # For running standalone (development)

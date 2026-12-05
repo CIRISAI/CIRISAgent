@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from ciris_engine.schemas.api.responses import SuccessResponse
 
 from .._common import RESPONSES_401_500, RESPONSES_403, RESPONSES_500, AuthAdminDep
+from .complete import SETUP_REFUSAL_409
 from .helpers import _is_setup_allowed_without_auth
 from .models import SetupCompleteRequest, SetupConfigResponse
 
@@ -344,7 +345,7 @@ async def get_current_config(request: Request) -> SuccessResponse[SetupConfigRes
 
 @router.put(
     "/config",
-    responses={**RESPONSES_403, **RESPONSES_500},
+    responses={**RESPONSES_403, **RESPONSES_500, **SETUP_REFUSAL_409},
 )
 async def update_config(
     setup: SetupCompleteRequest,

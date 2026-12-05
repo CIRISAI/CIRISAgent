@@ -1,0 +1,126 @@
+{
+  "about": "Every file ciris_engine/data/context_policy.yaml has been, and which one each version names. A version names exactly one file: any change to the policy takes the next version and a new canonical entry here (tests/ciris_engine/logic/prompt_assembly/test_context_policy_ledger.py). A trace's policy_version is read with its policy_sha256; a digest marked superseded is not the version it claims.",
+  "canonical": {
+    "1": "facd58408a8b6a9e990edf85fd6beea11b6d3a0f5fbd0dd0f872dd63c73078fc",
+    "2": "b78f1d76e619675d57ebcb425cbd8198bfba85bbacc3d02175a290a21c5ffc03",
+    "3": "eba42fa328b2dcbb5bc3762658d549535e22ec2267d6875fcfb7d75767ff6b17",
+    "4": "ae2242252e36313cd614e427177a85a1d30ee54c4b866254044c6e8db917739f",
+    "5": "4a292f5a08d72c31c4a2fa41f4c3eefabe44cabb1fee41731c96258aff3b1ef1",
+    "6": "8ada0f33a00004a48e6211a7d1cdab5f042f88d0de645fbe5726fc27402538a1",
+    "7": "68b9e95434f4ff416000735aea8ed13c8cae59a6df3b65ed3ac3d7bca01a765c"
+  },
+  "history": [
+    {
+      "version": 1,
+      "sha256": "1176471c9803b7464bef535e7c3ec25ade968e211d599bf7910a76783e3131c0",
+      "commit": "b433808cb",
+      "date": "2026-11-18",
+      "status": "superseded: a change that kept the version number (pre-ledger); not version 1"
+    },
+    {
+      "version": 1,
+      "sha256": "883449dc19ec736a9b809c9b8e87c1657ffc091d640e249c44858b96c233caad",
+      "commit": "0a369657b",
+      "date": "2026-11-18",
+      "status": "superseded: a change that kept the version number (pre-ledger); not version 1"
+    },
+    {
+      "version": 1,
+      "sha256": "facd58408a8b6a9e990edf85fd6beea11b6d3a0f5fbd0dd0f872dd63c73078fc",
+      "commit": "7c4f24f44",
+      "date": "2026-11-18",
+      "status": "canonical: released in v2.24.1-stable and v2.24.2-stable"
+    },
+    {
+      "version": 1,
+      "sha256": "dcd871ec0c1622f58ff94cf57080caa4b5002bb608434f81bac8b39b60099951",
+      "commit": "297ce3553",
+      "date": "2026-12-01",
+      "status": "superseded: a change that kept the version number (pre-ledger); not version 1"
+    },
+    {
+      "version": 1,
+      "sha256": "37daaeb9112fc6cdfde54796e9b86105ce10e78cdacef043ecda9e23da18ee68",
+      "commit": "e7030283f",
+      "date": "2026-12-01",
+      "status": "superseded: a change that kept the version number (pre-ledger); not version 1"
+    },
+    {
+      "version": 2,
+      "sha256": "b78f1d76e619675d57ebcb425cbd8198bfba85bbacc3d02175a290a21c5ffc03",
+      "commit": "fecd2e891",
+      "date": "2026-12-02",
+      "status": "canonical: on main"
+    },
+    {
+      "version": 3,
+      "sha256": "1cda6bf2f2d03bc8d2308c94ac0f829e2c1774293bbc11ccb9d1225b868fd69e",
+      "commit": "d1cd99931",
+      "date": "2026-12-03",
+      "status": "superseded: a change that kept the version number (pre-ledger); not version 3"
+    },
+    {
+      "version": 3,
+      "sha256": "1230867767046258de596c5cc188e147f36aad117dfa992017448bd7b69ddf45",
+      "commit": "fd0557da1",
+      "date": "2026-12-03",
+      "status": "superseded: a change that kept the version number (pre-ledger); not version 3"
+    },
+    {
+      "version": 3,
+      "sha256": "071fc053b9c5a055a96d575b14bc9c5272278c427c4e1508dbfc19ae113591e8",
+      "commit": "63f12397c",
+      "date": "2026-12-03",
+      "status": "superseded: a change that kept the version number (pre-ledger); not version 3"
+    },
+    {
+      "version": 3,
+      "sha256": "e34f52568155c4dea9f61bf6f3dbfadc44430a0ca385154dc156c8256c5e1053",
+      "commit": "c8a897dc3",
+      "date": "2026-12-03",
+      "status": "superseded: a change that kept the version number (pre-ledger); not version 3"
+    },
+    {
+      "version": 3,
+      "sha256": "eba42fa328b2dcbb5bc3762658d549535e22ec2267d6875fcfb7d75767ff6b17",
+      "commit": "f06317928",
+      "date": "2026-12-03",
+      "status": "canonical: branch only: the last file labelled 3"
+    },
+    {
+      "version": 4,
+      "sha256": "ae2242252e36313cd614e427177a85a1d30ee54c4b866254044c6e8db917739f",
+      "commit": "8da16ef12",
+      "date": "2026-12-03",
+      "status": "canonical: branch only"
+    },
+    {
+      "version": 5,
+      "sha256": "4a292f5a08d72c31c4a2fa41f4c3eefabe44cabb1fee41731c96258aff3b1ef1",
+      "commit": "d26940822",
+      "date": "2026-12-04",
+      "status": "canonical: branch only"
+    },
+    {
+      "version": 6,
+      "sha256": "8ada0f33a00004a48e6211a7d1cdab5f042f88d0de645fbe5726fc27402538a1",
+      "commit": "0b546b038",
+      "date": "2026-12-04",
+      "status": "canonical: branch only"
+    },
+    {
+      "version": 7,
+      "sha256": "79b512e2c1fce90fc4df5b961223bd126ffeb4f77fbef5c2ff217d5e31164348",
+      "commit": "8660ade2f",
+      "date": "2026-12-04",
+      "status": "superseded: a change that kept the version number (pre-ledger); not version 7"
+    },
+    {
+      "version": 7,
+      "sha256": "68b9e95434f4ff416000735aea8ed13c8cae59a6df3b65ed3ac3d7bca01a765c",
+      "commit": "ecc8ce7fb",
+      "date": "2026-12-04",
+      "status": "canonical: in the tree A1 signed the 0.6 accord and template manifests at (feat/m4-next-composite 6b796c1d7, 2026-12-04); every agent 3.0 candidate run"
+    }
+  ]
+}

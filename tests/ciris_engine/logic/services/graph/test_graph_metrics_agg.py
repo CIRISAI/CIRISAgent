@@ -309,6 +309,7 @@ class TestAuditServiceMetrics(BaseMetricsTest):
                 local_pqc_key_id="test-key-pqc",
                 local_pqc_key_path=pqc_seed_path,
             )
+            persist_engine.register_self_federation_key("agent")  # 0.6: a signer needs its key record
             set_persist_engine(persist_engine, dsn=f"sqlite:///{persist_db_path}")
             try:
                 service = GraphAuditService(

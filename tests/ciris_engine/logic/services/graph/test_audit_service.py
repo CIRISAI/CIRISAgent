@@ -94,6 +94,9 @@ async def audit_service(memory_bus, temp_db, time_service):
         local_pqc_key_id="test-audit-key-pqc",
         local_pqc_key_path=pqc_seed_path,
     )
+    # On 0.6 the store verifies every signature against the signer's key record; an engine whose key has none is
+    # refused (verify_unknown_key). The agent writes it at boot (persistence/db/core.py, _register_agent_key).
+    persist_engine.register_self_federation_key("agent")
     set_persist_engine(persist_engine, dsn=f"sqlite:///{persist_db_path}")
 
     # Create a temporary directory for export

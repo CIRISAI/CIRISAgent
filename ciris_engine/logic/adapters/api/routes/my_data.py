@@ -46,7 +46,7 @@ class FederationConsents(BaseModel):
     stance: Optional[str] = Field(
         None,
         description="The owner's analyze:capacity stance read from the node: granted | revoked | expired | "
-        "unspecified (null = unreadable)",
+        "unspecified | single_key (null = unreadable)",
     )
     analyze: Optional[bool] = Field(None, description="stance == 'granted' (null when the stance is unreadable)")
     aligned: bool = Field(

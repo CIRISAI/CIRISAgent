@@ -43,6 +43,9 @@ class CapacityAnalysisStance(str, Enum):
     REVOKED = "revoked"
     EXPIRED = "expired"
     UNSPECIFIED = "unspecified"
+    #: The agent's key is the node's own key, so no grant can stand ("a key never scores itself"). Never on a
+    #: folded agent install, where the node runs on a separate key. Nothing shares.
+    SINGLE_KEY = "single_key"
 
 
 class TraceSharingConsent(BaseModel):

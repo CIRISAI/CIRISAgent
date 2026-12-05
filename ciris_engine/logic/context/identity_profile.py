@@ -257,9 +257,12 @@ def shipped_template_verified(template: Optional[str], base_digest: str) -> Tupl
 # ------------------------------------------------------------------------ chain
 
 
-#: The ``refs.prev`` a first amendment names when its base is a pre-approved shipped template (Eric, 2026-11-20:
-#: "the template ships pre-approved"). The base is DERIVED, not a row: the accord-holder-signed template manifest
-#: is the authority, verified at boot. The hex is the template file's own sha256 (its manifest checksum), never the
+#: The ``refs.prev`` a first amendment named, on a 0.5 node, when its base was a pre-approved shipped template. READ
+#: ONLY since 0.6: persist 62's ``refs.prev`` names a row, and CC 2.7.11 makes the base link a row approved by the
+#: person seated over the agent. Eric (2026-12-05): "Owner approves at claim" -- a shipped template's base link is
+#: an ordinary base-link deferral, which the owner approves once at claim with no separate prompt
+#: (``ProposedBaseLink.pre_approved`` tells the client it may). A held chain whose first link names this
+#: reference still counts, so a 0.5 home keeps its amendments; nothing new is written against it. The hex is the template file's own sha256 (its manifest checksum), never the
 #: manifest's: a release re-signs the manifest, and only a change to the template's bytes should break the chain.
 TEMPLATE_BASE_PREFIX = "template:"
 
@@ -374,8 +377,14 @@ def check_identity_profile(
     """
     base_digest, template = held_base_digest(base)
     template_ok, template_reason = shipped_template_verified(template, base_digest)
-    # A shipped template the accord holder pre-approved is the anchored base: no deferral, no row (Eric, 2026-11-20).
-    chain = build_chain(amendments, derived_base=template_base_ref(base_digest) if template_ok else None)
+    # The base is a ROW (CC 2.7.11; Eric 2026-12-05, "Owner approves at claim"). A derived ``template:`` base is
+    # honoured only for a chain a 0.5 node already wrote against it, and only over a template the root-signed
+    # manifest verifies; otherwise the profile is unanchored and asks for its base link.
+    template_ref = template_base_ref(base_digest)
+    legacy_derived = template_ok and any(
+        a.verified and not a.base and a.amendment_row_prev == template_ref for a in amendments
+    )
+    chain = build_chain(amendments, derived_base=template_ref if legacy_derived else None)
     # What the node HOLDS for each link, hashed the way its approval was signed: the text, and with it the
     # M-1 justification when the approval signed one (kept on the amendment only after verification). Hashing
     # the text alone made every amendment with a signed justification a profile mismatch, and none counted
@@ -411,7 +420,10 @@ def check_identity_profile(
         contested_row_ids=chain.contested_row_ids,
         waiting_row_ids=chain.waiting_row_ids,
     )
-    if status != IdentityProfileStatus.VERIFIED:
+    if status == IdentityProfileStatus.UNANCHORED and template_ok:
+        # A verified shipped template waiting for the owner's approval at claim: expected on every first boot.
+        logger.info("identity profile unanchored: shipped template %s awaits its base link at claim", template)
+    elif status != IdentityProfileStatus.VERIFIED:
         _report_incident(profile)
     keep = {id(a) for a in counted}
     if chain.base is not None and (counted or status == IdentityProfileStatus.VERIFIED):
@@ -520,6 +532,7 @@ def proposed_base_link(profile: IdentityProfile) -> Optional[ProposedBaseLink]:
         template_name=profile.template,
         template_version=_template_manifest_version(),
         manifest_digest=_bare_hex(profile.base_digest),
+        pre_approved=profile.template_verified,
     )
 
 
@@ -593,7 +606,8 @@ def chain_head_row_id() -> Tuple[Optional[str], str]:
     if profile.status is not IdentityProfileStatus.VERIFIED:
         return None, f"{REASON_NO_CHAIN_HEAD} ({profile.reason})"
     head = _appended_head or (profile.chain_row_ids[-1] if profile.chain_row_ids else profile.base_row_id)
-    if not head:
+    if not head or head.startswith(TEMPLATE_BASE_PREFIX):
+        # A derived template base is not a row (persist 62): nothing new is written against it.
         return None, f"{REASON_NO_CHAIN_HEAD} (verified profile names no base row)"
     return head, ""
 

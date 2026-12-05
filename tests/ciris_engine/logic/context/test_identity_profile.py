@@ -328,15 +328,48 @@ def test_the_shipped_templates_are_pre_approved_only_once_a_holder_has_signed(mo
 def test_the_shipped_template_is_checked_against_the_root_signed_manifest(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """The shipped template ships pre-approved (Eric, 2026-11-20): a holder-signed manifest anchors it, no WA step."""
+    """A verified shipped template still needs its base-link ROW (CC 2.7.11; persist 62's refs.prev names a row).
+
+    Eric, 2026-12-05: "Owner approves at claim". The profile is unanchored until then, and the proposal says the
+    template is the root-signed manifest's, so the client may fold the approval into the claim.
+    """
     _signed_manifest(monkeypatch, tmp_path)
     _, profile = ip.check_identity_profile(_base_of("default"), [])
-    assert profile.status == IdentityProfileStatus.VERIFIED and profile.template_verified is True
-    assert profile.base_row_id == ip.template_base_ref(DEFAULT_SHA)
-    assert ip.proposed_base_link(profile) is None, "no base-link deferral for a pre-approved template"
+    assert profile.status == IdentityProfileStatus.UNANCHORED and profile.template_verified is True
+    assert profile.base_row_id is None
+    proposal = ip.proposed_base_link(profile)
+    assert proposal is not None and proposal.pre_approved is True and proposal.manifest_digest == DEFAULT_SHA
 
 
-def test_the_first_amendment_chains_off_the_pre_approved_template(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_a_verified_shipped_template_never_hands_out_a_template_prev(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The 0.6 node refuses prev="template:<sha>" (RATCHET rv-01, ac-01): with no base row there is no head."""
+    _signed_manifest(monkeypatch, tmp_path)
+    _, profile = ip.check_identity_profile(_base_of("default"), [])
+    ip._latest_profile = profile
+    try:
+        head, why = ip.chain_head_row_id()
+        assert head is None and why.startswith(ip.REASON_NO_CHAIN_HEAD)
+    finally:
+        ip._latest_profile = None
+
+
+def test_the_first_amendment_after_the_claims_base_link_names_that_row(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _signed_manifest(monkeypatch, tmp_path)
+    _, profile = ip.check_identity_profile(_base_of("default"), [_base_link()])
+    ip._latest_profile = profile
+    try:
+        assert profile.status == IdentityProfileStatus.VERIFIED
+        assert ip.chain_head_row_id() == ("row-base", "")
+    finally:
+        ip._latest_profile = None
+
+
+def test_a_chain_a_05_node_wrote_off_the_template_still_counts(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Read-only compatibility: 0.5.252-0.5.255 wrote prev="template:<sha>"; those homes keep their amendments."""
     _signed_manifest(monkeypatch, tmp_path)
     first = _link("row-1", "I answer to Dana Reyes.", prev=ip.template_base_ref(DEFAULT_SHA))
     second = _link("row-2", "I keep replies short.", prev="row-1")
@@ -372,7 +405,8 @@ def test_an_unsigned_or_custom_template_still_asks_a_wise_authority(monkeypatch:
     monkeypatch.setattr(ip, "MANIFEST_DIRS", (tmp_path,))
     _, profile = ip.check_identity_profile(_base_of("default"), [])
     assert profile.status == IdentityProfileStatus.UNANCHORED
-    assert ip.proposed_base_link(profile) is not None
+    proposal = ip.proposed_base_link(profile)
+    assert proposal is not None and proposal.pre_approved is False, "a custom template is a WA's to review"
 
 
 @pytest.mark.parametrize("verifies", [False])

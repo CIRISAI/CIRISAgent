@@ -41,6 +41,14 @@ class ProposedBaseLink(BaseModel):
     manifest_digest: str = Field(
         ..., pattern=_HEX64, description="sha256 (lowercase hex) of the template, as the template manifest records it"
     )
+    pre_approved: bool = Field(
+        False,
+        description=(
+            "True when the template's bytes are the root-signed template manifest's entry for it: a shipped template "
+            "the owner approves once at claim with no separate prompt (Eric, 2026-12-05). False for a custom or "
+            "modified template, which a Wise Authority reviews as any deferral."
+        ),
+    )
 
 
 class IdentityChangeKind(str, Enum):

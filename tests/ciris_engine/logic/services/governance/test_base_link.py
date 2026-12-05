@@ -412,7 +412,7 @@ async def test_the_deferral_list_reports_the_profile_and_capabilities() -> None:
     assert body["profile"] == {
         "status": "unanchored",
         "profile_digest": "ab" * 32,
-        "proposed_base_link": {"template_name": "default", "template_version": "1.0", "manifest_digest": DIGEST},
+        "proposed_base_link": {"template_name": "default", "template_version": "1.0", "manifest_digest": DIGEST, "pre_approved": False},
     }
     assert body["capabilities"]["exact_call_approval"] is True
     assert body["capabilities"]["base_link_approval"] is True

@@ -386,6 +386,38 @@ async def test_a_stop_cannot_be_detected_from_paths_that_answer_without_a_sessio
 
 
 @pytest.mark.asyncio
+async def test_the_node_proxy_catch_all_does_not_tell_a_sessionless_caller_of_the_stop(
+    isolated: List[ShutdownService], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The real app mounts the node-proxy catch-all last, so every unknown `/v1` path matches a route. Without a
+    session it answers what it answers on any day (here 404: no node behind it), not the gate's 401 (end-to-end on
+    server 0.6 candidate 8908905d: 404 before the stop, 401 while stopped). A signed-in caller is still held."""
+    from ciris_engine.logic.adapters.api.middleware import held_allowlist as held
+    from ciris_engine.logic.adapters.api.routes import node_proxy
+    from ciris_engine.logic.adapters.api.services.auth_service import APIAuthService
+
+    app = _api()
+    app.include_router(node_proxy.router, prefix="/v1")
+    app.state.auth_service = APIAuthService()
+    path = "/v1/no/such/route"
+    before = (await _status(app, "GET", path)).status_code
+    assert before == 404
+    await _stop(isolated)
+    try:
+        assert (await _status(app, "GET", path)).status_code == before
+        # an agent route is still refused without a session, as on any day
+        assert (await _status(app, "POST", "/v1/agent/interact")).status_code == 401
+
+        async def _signed_in(request: Any) -> None:
+            return None
+
+        monkeypatch.setattr(held, "_refusal_without_session", _signed_in)
+        assert (await _status(app, "GET", path)).status_code == 423
+    finally:
+        emergency_stop.clear_emergency_stop()
+
+
+@pytest.mark.asyncio
 async def test_no_new_stream_connection_while_stopped(isolated: List[ShutdownService], monkeypatch: pytest.MonkeyPatch) -> None:
     """The HTTP allowlist does not see a WebSocket: the stream route refuses by itself, after authentication."""
     from ciris_engine.logic.adapters.api.routes import agent as agent_routes

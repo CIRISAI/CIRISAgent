@@ -67,6 +67,11 @@ async def held_allowlist(request: Request, call_next: Callable[[Request], Awaita
     # without a session"). A caller with no valid session gets the refusal it would get on any day.
     unauthenticated = await _refusal_without_session(request)
     if unauthenticated is not None:
+        # The node-proxy catch-all matches every `/v1` path the brain does not serve, an absent one included. Its
+        # answer on any day is the node's own (404 for an absent path, the node's 401 for a node route without a
+        # session), so that is the answer here too; a 401 from this gate would tell the caller a stop stands.
+        if _matched_only_by_node_proxy(request):
+            return await call_next(request)
         return unauthenticated
     body = AgentConditionRefusal(
         kind=AgentConditionKind.STOPPED_BY_OWNER,
@@ -89,6 +94,26 @@ async def _refusal_without_session(request: Request) -> "Response | None":
     except Exception:  # noqa: BLE001 - an auth layer that cannot answer tells the caller nothing about the stop
         return JSONResponse(status_code=401, content={"detail": "Not authenticated"})
     return None
+
+
+def _matched_only_by_node_proxy(request: Request) -> bool:
+    """True when the first route that fully matches is the node-proxy catch-all (mounted last, so no agent route
+    matched first). FastAPI either copies an included router's routes up (the endpoint is the proxy's) or keeps the
+    router whole behind one wrapper (its ``original_router`` is the proxy's router)."""
+    from starlette.routing import Match, Mount
+
+    from ..routes import node_proxy
+
+    for route in request.app.router.routes:
+        if isinstance(route, Mount):
+            continue
+        match, _ = route.matches(request.scope)
+        if match == Match.FULL:
+            return (
+                getattr(route, "endpoint", None) is node_proxy.forward_to_node
+                or getattr(route, "original_router", None) is node_proxy.router
+            )
+    return False
 
 
 def _is_a_route(request: Request) -> bool:

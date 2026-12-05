@@ -81,3 +81,50 @@ def test_a_graph_entry_and_its_chain_twin_are_listed_once() -> None:
     assert len(merged) == 1
     assert merged[0].action == "agent_resumed_by_owner"
     assert set(merged[0].storage_sources) == {"graph", "sqlite"}
+
+
+def test_a_chain_row_names_who_acted_not_the_engine_that_sealed_it() -> None:
+    """0.6 end-to-end (server b05f0009): persist sets a chain row's actor_id to the SEALING engine's key, so every
+    stop and resume read as done by the agent. Who acted is the payload's actor; the subject is subject_id."""
+    from ciris_engine.logic.adapters.api.routes.audit import _persist_audit_row_to_legacy
+
+    payload = '{"actor":"%s","details":{"action":"agent_stopped_by_owner"},"event_type":"agent_stopped_by_owner"}' % OWNER
+    row = {"entry_id": "e1", "actor_id": "agent-key", "subject_id": "runtime", "payload": payload, "action_type": "system_event"}
+    legacy = _persist_audit_row_to_legacy(row)
+    assert legacy["originator_id"] == OWNER
+    assert legacy["sealed_by"] == "agent-key"
+    assert legacy["subject_id"] == "runtime"
+    # a row whose payload names no actor keeps the sealer, as before
+    assert _persist_audit_row_to_legacy({**row, "payload": "not json"})["originator_id"] == "agent-key"
+
+
+def test_the_jsonl_export_of_a_chain_entry_is_its_twin_not_a_second_entry() -> None:
+    """0.6 end-to-end: the export writes AuditRequest (id in `entry_id`, timestamp with "+00:00"), the chain keeps
+    recorded_at with "Z"; the timestamp key never matched, so each stop was listed twice, once unsigned."""
+    import asyncio
+
+    from ciris_engine.logic.adapters.api.routes.audit import _merge_audit_sources, _persist_audit_row_to_legacy
+
+    payload = '{"actor":"%s","details":{},"event_type":"agent_stopped_by_owner"}' % OWNER
+    chain = _persist_audit_row_to_legacy(
+        {
+            "entry_id": "ef88cd41",
+            "actor_id": "agent-key",
+            "subject_id": "runtime",
+            "payload": payload,
+            "action_type": "system_event",
+            "recorded_at": "2026-12-05T18:25:55.733595Z",
+            "signature": "sig",
+        }
+    )
+    jsonl = {
+        "entry_id": "ef88cd41",
+        "timestamp": "2026-12-05 18:25:55.733595+00:00",
+        "event_type": "agent_stopped_by_owner",
+        "actor": OWNER,
+    }
+    merged = asyncio.run(_merge_audit_sources([], [chain], [jsonl]))
+    assert len(merged) == 1
+    assert merged[0].actor == OWNER
+    assert merged[0].context.entity_id == "runtime"
+    assert set(merged[0].storage_sources) == {"sqlite", "jsonl"}

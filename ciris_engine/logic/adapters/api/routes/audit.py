@@ -159,6 +159,18 @@ def _get_audit_service(request: Request) -> AuditServiceProtocol:
     return audit_service  # type: ignore[no-any-return]
 
 
+def _payload_actor(payload_str: object) -> str:
+    """The `actor` the audit service wrote into a chain row's payload, or "" when it has none."""
+    if not isinstance(payload_str, str) or not payload_str:
+        return ""
+    try:
+        payload = json.loads(payload_str)
+    except (ValueError, TypeError):
+        return ""
+    actor = payload.get("actor") if isinstance(payload, dict) else None
+    return actor if isinstance(actor, str) else ""
+
+
 def _persist_audit_row_to_legacy(row: dict[str, Any]) -> dict[str, object]:
     """Map a persist `cirislens_audit_log` row to the legacy `audit_log` row shape.
 
@@ -173,7 +185,11 @@ def _persist_audit_row_to_legacy(row: dict[str, Any]) -> dict[str, object]:
         "event_id": row.get("entry_id", ""),
         "event_timestamp": row.get("recorded_at", ""),
         "event_type": row.get("action_type", "audit_event"),
-        "originator_id": row.get("actor_id", ""),
+        # persist sets actor_id to the SEALING engine's key, so it is the agent on every row. Who acted is the
+        # payload's `actor` (written by the audit service); the subject is `subject_id`.
+        "originator_id": _payload_actor(payload_str) or row.get("actor_id", ""),
+        "sealed_by": row.get("actor_id", ""),
+        "subject_id": row.get("subject_id", ""),
         "event_payload": payload_str,
         "sequence_number": row.get("sequence_number", 0),
         "previous_hash": row.get("prev_hash", ""),
@@ -647,7 +663,7 @@ def _add_new_sqlite_entry(
 
     context = AuditContext(
         description=description,
-        entity_id=get_str_optional(sqlite_entry, "originator_id"),
+        entity_id=get_str_optional(sqlite_entry, "subject_id") or get_str_optional(sqlite_entry, "originator_id"),
         outcome=outcome,
         metadata=metadata if metadata else None,
     )
@@ -690,7 +706,17 @@ def _process_jsonl_entries(
         timestamp_str = get_str(jsonl_entry, "timestamp", "") or get_str(jsonl_entry, "event_timestamp", "")
         actor_str = get_str(jsonl_entry, "actor", "")
         action = get_str_optional(jsonl_entry, "action") or get_str(jsonl_entry, "event_type", "unknown")
-        entry_id = get_str_optional(jsonl_entry, "id") or f"audit_{timestamp_str}_{actor_str}"
+        # The export writes AuditRequest, whose id is `entry_id`: the same id as the chain row (event_id), so the
+        # twin is found by id and not by a timestamp the chain truncates and writes with another suffix.
+        entry_id = (
+            get_str_optional(jsonl_entry, "id")
+            or get_str_optional(jsonl_entry, "entry_id")
+            or f"audit_{timestamp_str}_{actor_str}"
+        )
+        if entry_id in merged:
+            if "jsonl" not in merged[entry_id].sources:
+                merged[entry_id].sources.append("jsonl")
+            continue
 
         # Check timestamp-based deduplication - add source to existing entry
         # Normalize timestamp format for consistent matching with SQLite

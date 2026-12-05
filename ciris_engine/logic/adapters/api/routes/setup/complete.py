@@ -43,7 +43,7 @@ SETUP_REFUSAL_409: Dict[int | str, Dict[str, Any]] = {
 from .dependencies import SetupOnlyDep
 from .helpers import _validate_system_admin_password
 from .llm_validation import _get_provider_base_url
-from .models import SetupCompleteRequest
+from .models import SetupCompleteRequest, SetupCompleteResponse
 
 logger = logging.getLogger(__name__)
 
@@ -1083,7 +1083,7 @@ async def _try_get_ingress_user(request: Request) -> tuple[Optional[str], Option
 )
 async def complete_setup(
     setup: SetupCompleteRequest, request: Request, background_tasks: BackgroundTasks
-) -> SuccessResponse[Dict[str, str]]:
+) -> SuccessResponse[SetupCompleteResponse]:
     """Complete initial setup.
 
     Saves configuration and creates initial admin user.
@@ -1290,16 +1290,17 @@ async def complete_setup(
             await _schedule_runtime_resume(runtime)
 
         return SuccessResponse(
-            data={
-                "status": "completed",
-                "message": "Setup completed successfully. Starting agent processor...",
-                "config_path": str(config_path),
-                "username": setup.admin_username,
-                "next_steps": next_steps,
+            data=SetupCompleteResponse(
+                message="Setup completed successfully. Starting agent processor...",
+                config_path=str(config_path),
+                username=setup.admin_username,
+                next_steps=next_steps,
                 # Present only when the wizard asked for traces and the node's capture switch is not on: the
                 # choice was not applied, and this says where the owner sets it. Setup completed regardless.
-                **({"trace_capture_not_applied": capture_choice.model_dump(mode="json")} if capture_choice else {}),
-            }
+                # An OBJECT (CaptureSwitchRefusal): typed as str it failed response validation, and setup that had
+                # completed answered 500 (CIRISClient run on 39f092c0e).
+                trace_capture_not_applied=capture_choice,
+            )
         )
 
     except _OwnerNotVerifiableRefusal as not_verifiable:

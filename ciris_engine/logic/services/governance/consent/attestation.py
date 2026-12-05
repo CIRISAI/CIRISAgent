@@ -44,7 +44,7 @@ import os
 import uuid
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Callable, List, Optional
+from typing import List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -684,43 +684,27 @@ def current_community_grant_asserted_at() -> Optional[str]:
 _PENDING_COMMUNITY_SENTINEL = "ciris:canonical-community:pending"
 
 
-def emit_community_consent_grant(granted_at: Optional[str] = None, *, attempt: str = "") -> Optional[str]:
-    """Best-effort emit the traces-consent grant. Returns attestation_id.
+def emit_community_consent_grant(granted_at: Optional[str] = None) -> Optional[str]:
+    """Best-effort write the LOCAL trace opt-in record. Returns its attestation_id.
 
-    This is THE consent wire artifact (2.9.6 #866). In the sovereign LensClient
-    path lens-core's consent gate resolves the newest row on
-    ``consent:community_trust:v1`` by the agent's federation key at every trace
-    seal; in the agent's cohabitation path the grant instead drives the
-    config-fallback consent the seal gate reads, via the adapter's boot-time
-    ``current_community_grant_id()`` derivation (see that function's docstring
-    for the confirmed CIRISPersist#461 seal-gate finding). Two shapes:
+    The row is local tier and stays there: the agent never crosses it and authors no
+    grant another node reads. Consent to share traces is the owner's grant, signed by
+    the owner on the node (ciris-server 0.6); this row is what turns capture on in
+    this process, via the adapter's boot-time ``community_grant_in_force()`` read.
+    Two shapes:
 
-    - Canonical community key published → the DIRECTED grant
-      (subject_key_ids=[community]) — the CEG promotion event self→community.
-    - Key unpublished (interim) → an UNDIRECTED LOCAL-TIER grant that gates
-      local emission but cannot federate (never promoted, no subjects), so
-      nothing undirected ever leaves the occurrence. NOTE: the interim grant is
-      emitted subjectless deliberately — it is found by ``list_attestations``
-      (which sees subjectless local rows), NOT ``list_scores`` (V106 subject
-      seek, blind to it). See current_community_grant_id for why that read
-      split must be preserved.
+    - Canonical community key published: the row names it (subject_key_ids=[community]).
+    - Key unpublished: a subjectless row. It is found by ``list_attestations`` (which
+      sees subjectless local rows), NOT ``list_scores`` (V106 subject seek, blind to
+      it). See current_community_grant_id for why that read split must be preserved.
 
-    ONE DECISION, ONE ROW (CIRISAgent#1289). Every opt-in path lands here, and
-    several of them fire on every boot (legacy migration, node fold, the delivery
-    probe's 15 s retry). Each used to mint a new signed row that replicates to the
-    canonical, so a refused crossing became a new row on every tick. Now:
+    ONE DECISION, ONE ROW (CIRISAgent#1289). Every opt-in path lands here, and one of
+    them fires on every boot:
 
-    - a grant to this community already in force (newest ``scores`` row, not
-      withdrawn/recanted after it) is REUSED and nothing is written;
-    - otherwise the LOCAL row is written, always — it is what the capture gate
-      reads, and it must never wait on an owner binding (CIRISAgent#1294 gated
-      it on ``owner_of_json(engine key)``, which is None on every actor/node
-      split install, and authored 0 traces on all five platforms);
-    - only the CROSSING to the community is left to persist's door. A refusal
-      mints nothing; it is retried once per ``attempt`` label per process (each
-      opt-in path fires at a distinct lifecycle moment — node_fold runs after
-      the bind), so the 15 s probe tick retries it at most once;
-    - an unreadable consent state writes nothing (can't check ⇒ don't mint).
+    - a record already in force (newest ``scores`` row, not withdrawn/recanted after
+      it) is REUSED and nothing is written;
+    - otherwise the local row is written;
+    - an unreadable consent state writes nothing (can't check, don't mint).
 
     Exactly one INFO line per distinct decision; a repeat logs at DEBUG.
 
@@ -731,7 +715,7 @@ def emit_community_consent_grant(granted_at: Optional[str] = None, *, attempt: s
     engine = _resolve_engine()
     key_id = _resolve_attesting_key_id()
     if engine is None or not key_id:
-        logger.debug("consent-CEG: skip community grant (engine=%s key=%s)", engine is not None, bool(key_id))
+        logger.debug("consent-CEG: skip opt-in record (engine=%s key=%s)", engine is not None, bool(key_id))
         return None
     community = canonical_community_key_id()
     try:
@@ -742,34 +726,25 @@ def emit_community_consent_grant(granted_at: Optional[str] = None, *, attempt: s
     standing = _in_force_grant(rows)
     if standing is not None and (not community or _directed_at(standing, community)):
         grant_id = str(standing.get("attestation_id"))
-        _log_grant_decision(f"reusing grant {grant_id}")
-        unplaced = str(standing.get("cohort_scope") or "self") != _CROSSING_TARGET_FEDERATION
-        if community and unplaced and (grant_id, attempt) not in _crossing_attempted:
-            grant_id = _cross_grant(engine, grant_id, attempt)
+        _log_grant_decision(f"reusing opt-in record {grant_id}")
         return grant_id
     if standing is not None:
-        reason = f"directs interim grant {standing.get('attestation_id')} at {community}"
+        reason = f"names {community} on interim record {standing.get('attestation_id')}"
     elif _newest_community_grant(rows) is not None:
-        reason = "prior grant withdrawn"
+        reason = "prior record withdrawn"
     else:
-        reason = "no grant in force"
+        reason = "no record in force"
     try:
         grant = build_community_consent_grant(key_id, community or _PENDING_COMMUNITY_SENTINEL, granted_at=granted_at)
-        if community:
-            attestation_id = engine.attestation_upsert_local(_directed_payload(grant, community))  # type: ignore[attr-defined]
-            _log_grant_decision(f"emitted grant {attestation_id} ({reason}, directed at {community})")
-            return _cross_grant(engine, str(attestation_id), attempt)
-        attestation_id = engine.attestation_upsert_local(grant.model_dump_json())  # type: ignore[attr-defined]
-        _log_grant_decision(f"emitted grant {attestation_id} ({reason}, interim local-tier)")
+        payload = _directed_payload(grant, community) if community else grant.model_dump_json()
+        attestation_id = engine.attestation_upsert_local(payload)  # type: ignore[attr-defined]
+        _log_grant_decision(f"wrote local opt-in record {attestation_id} ({reason})")
         return str(attestation_id)
     except Exception as exc:
-        logger.warning("consent-CEG: community grant emit failed (non-fatal): %s", exc)
+        logger.warning("consent-CEG: opt-in record write failed (non-fatal): %s", exc)
         return None
 
 
-#: (grant, attempt) pairs whose crossing this process has already tried. A refused
-#: crossing is retried by the next lifecycle path or the next boot, never the next tick.
-_crossing_attempted: "set[tuple[str, str]]" = set()
 _last_grant_decision: Optional[str] = None
 _REVOKING_TYPES = frozenset({RevocationIntent.WITHDRAW.value, RevocationIntent.RECANT.value})
 
@@ -799,104 +774,6 @@ def _directed_at(row: "dict[str, object]", community: str) -> bool:
     envelope = row.get("attestation_envelope")
     claim = envelope.get("claim") if isinstance(envelope, dict) else None
     return isinstance(claim, dict) and claim.get("user_id") == community
-
-
-def _owner_authored_door() -> Optional[Callable[[], Optional[str]]]:
-    """The node's owner-authored community_trust door, when this server has it.
-
-    ``ciris_server.author_community_trust()`` writes the CC 3.3.1 form: attested
-    by this NODE, subjects [node, owner, agent], federation scope, signed by the
-    OWNER's pen. It returns None when the pen is not reachable and never
-    machine-writes. Consent to share traces is the owner's act, so on a server
-    that has the door it is the only crossing: the agent-signed crossing below is
-    refused on every split home ("no owner binding over <agent key>").
-    """
-    try:
-        import ciris_server  # type: ignore[import-not-found, import-untyped, unused-ignore]
-    except ImportError:
-        return None
-    door = getattr(ciris_server, "author_community_trust", None)
-    return door if callable(door) else None
-
-
-def _node_key_id() -> Optional[str]:
-    from ciris_engine.logic.runtime.edge_runtime import get_node_key_id
-
-    return get_node_key_id()
-
-
-def _applied_owner_grant(engine: object) -> Optional[str]:
-    """The owner-authored community_trust grant standing for this node, or None.
-
-    On a managed agent the owner's pen is never on the host: the owner's device signs
-    the grant (CIRISServer#837 owner-requests round trip) and the node applies it. Once
-    it stands the crossing is done, and the fold must not keep reporting the pen as
-    unreachable.
-
-    Asks persist's own fold (``community_trust_consent_json``, CIRISPersist#946), the
-    predicate the canonical applies. It knows that the attester may be a live roster
-    key of the owner's fedID and not the fedID itself, and that a revocation is a
-    boundary. Only a grant placed at federation counts here, because a local row has
-    not crossed. Can't read ⇒ None, so the caller falls through to the door as before.
-    """
-    try:
-        import json as _json
-
-        node = _node_key_id()
-        standing_json = getattr(engine, "community_trust_consent_json", None)
-        if not node or standing_json is None:
-            return None
-        grant = _json.loads(standing_json(node) or "null")
-    except Exception as exc:  # noqa: BLE001
-        logger.debug("consent-CEG: standing owner grant lookup failed: %s", exc)
-        return None
-    if not isinstance(grant, dict) or grant.get("cohort_scope") != _CROSSING_TARGET_FEDERATION:
-        return None
-    attestation_id = grant.get("attestation_id")
-    return str(attestation_id) if attestation_id else None
-
-
-def _cross_grant(engine: object, attestation_id: str, attempt: str) -> str:
-    """Cross the directed grant to the community, once per (grant, attempt) per process.
-
-    Persist's door decides — no owner pre-check here: the binding lives on the
-    NODE key on split installs, so a pre-check on the engine key never opens.
-
-    The directed grant IS the CEG promotion event self→community — a local-tier
-    row never leaves the occurrence. Returns the id peers read: the widened row's
-    when one was placed (CIRISAgent#1144), else the local row's.
-    """
-    _crossing_attempted.add((attestation_id, attempt))
-    applied = _applied_owner_grant(engine)
-    if applied is not None:
-        _log_grant_decision(f"owner-authored community_trust {applied} in force (local grant {attestation_id})")
-        return applied
-    door = _owner_authored_door()
-    if door is not None:
-        try:
-            authored = door()
-        except Exception as exc:  # noqa: BLE001 - the local row stands; name why the owner's grant did not
-            logger.warning("consent-CEG: owner-authored community_trust failed (non-fatal): %s", exc)
-            return attestation_id
-        if not authored:
-            _log_grant_decision("owner-authored community_trust DEFERRED: the owner's pen is not reachable")
-            return attestation_id
-        _log_grant_decision(f"owner-authored community_trust {authored} (local grant {attestation_id})")
-        return str(authored)
-    try:
-        outcome, placed = cross_to_mesh(engine, attestation_id, label="directed grant")
-        _log_crossing(
-            "directed grant",
-            attestation_id,
-            outcome,
-            placed,
-            waiting_reads_as="the community cannot see the grant, so traces will seal locally and not replicate",
-        )
-        return placed or attestation_id
-    except Exception as exc:  # noqa: BLE001
-        # The local row stands. An axis refusal also lands here and its message names the axis -- keep it visible.
-        logger.warning("consent-CEG: %s crossing deferred (non-fatal): %s", "directed grant", exc)
-        return attestation_id
 
 
 def emit_community_consent_revocation(
@@ -953,114 +830,41 @@ def emit_community_consent_revocation(
 
 
 def federation_consent_status() -> "dict[str, object]":
-    """CONSENT DRY (all four opt-in paths): resolve the FULL trace-sharing
-    consent set through the engine's OWN readers — never row-existence.
+    """What stands for this agent's traces, as the Data card reports it. Never raises.
 
-    v22 (ciris-server 0.5.139+) needs THREE aligned artifacts for a sealed
-    trace to be captured, shipped, and scorable:
+    ``capture``: the local opt-in record is in force (None = unreadable).
+    ``stance``: the owner's ``analyze:capacity`` stance read from the node, one of
+    ``granted`` / ``revoked`` / ``expired`` / ``unspecified`` (None = unreadable).
+    ``analyze``: ``stance == "granted"`` (None when the stance is unreadable).
+    ``aligned``: captured here and granted by the owner, so traces share.
 
-    1. ``consent:community_trust:v1`` — capture/seal gate (this module owns it)
-    2. ``consent:replication:v1`` naming the canonical — ship gate; resolved
-       via ``list_consent_peers`` (the projection edge actually reads — a row
-       can exist while being invisible to edge, per the 0.5.139 consent DX)
-    3. ``consent:state:granted:v1`` scope=analyze naming the canonical's
-       DERIVED key — CC#46 score gate (resolver not yet py-exposed; reported
-       "unknown" until it is — never guessed from rows)
-
-    The four opt-in paths (wizard, data card, legacy-convert, env var) all
-    reduce to: paths WITH an owner session author via the owner-gated
-    ``POST /v1/federation/consent`` (the Kotlin client's
-    ``authorFederationConsent``); paths WITHOUT one (boot/env) must never
-    silently author an owner-tier grant — they call THIS to detect drift and
-    surface "confirmation needed" on the Manage Consent card instead. That is
-    the same explicit-consent principle that removed server auto-consent.
-
-    Returns a dict: ``capture`` / ``replication`` / ``analyze`` each
-    ``True``/``False``/``None`` (None = resolver unavailable), ``canonical``
-    (the peer checked), and ``aligned`` (True only when every resolvable gate
-    is green). Never raises.
+    The grant itself is the owner's act on the node; nothing here authors it.
     """
-    status: "dict[str, object]" = {
-        "capture": None,
-        "replication": None,
-        "analyze": None,
-        "canonical": None,
-        "aligned": False,
-    }
-    try:
-        # In force, not merely present: a withdrawn grant is not capture consent (#1356).
-        status["capture"] = community_grant_in_force() is not None
-    except Exception as exc:  # noqa: BLE001
-        logger.debug("consent-DRY: capture resolution failed: %s", exc)
-    engine = _resolve_engine()
-    key_id = _resolve_attesting_key_id()
-    if engine is None or not key_id:
-        return status
-    try:
-        import json as _json
+    from ciris_engine.logic.services.governance.consent.trace_sharing import trace_sharing_status
 
-        canon = _json.loads(engine.list_canonical_servers() or "[]")  # type: ignore[attr-defined]
-        canonical = canon[0].get("key_id") if canon else None
-        status["canonical"] = canonical
-        if canonical:
-            # The replication grant is owner-authored (#599/#601), so the node's
-            # own key holds no consent peer and `list_consent_peers(node key)`
-            # always read "not resolved": the warning fired on every node whose
-            # traces were in fact reaching the canonical. The server's send set
-            # is the union over the node and the humans it stands for
-            # (`consent_peers_by_principals`); read that when the build has it.
-            by_principals = getattr(engine, "consent_peers_by_principals", None)
-            if callable(by_principals):
-                peers = by_principals(key_id)
-            else:
-                peers = engine.list_consent_peers(key_id)  # type: ignore[attr-defined]
-            peer_ids = peers if isinstance(peers, list) else _json.loads(peers or "[]")
-            status["replication"] = any(canonical in str(p) for p in peer_ids)
-    except Exception as exc:  # noqa: BLE001
-        logger.debug("consent-DRY: replication resolution failed: %s", exc)
-    # CC#46 analyze: resolve through the engine's scoped-consent resolver the
-    # moment it is py-exposed (assert-the-resolved-stance; a row that folds to
-    # Unspecified is the silent false the DX doc warns about).
-    # The same principal union as replication: the analyze grant is owner-authored too.
-    by_principals_resolver = getattr(engine, "resolve_scoped_consent_by_principals", None)
-    resolver = getattr(engine, "resolve_scoped_consent", None)
-    if status["canonical"] and (callable(by_principals_resolver) or resolver is not None):
-        try:
-            if callable(by_principals_resolver):
-                stance = by_principals_resolver(str(status["canonical"]), key_id, "analyze")
-            else:
-                stance = resolver(str(status["canonical"]), "analyze")  # type: ignore[misc]
-            status["analyze"] = "granted" in str(stance).lower()
-        except Exception as exc:  # noqa: BLE001
-            logger.debug("consent-DRY: analyze resolution failed: %s", exc)
-    resolvable = [v for v in (status["capture"], status["replication"], status["analyze"]) if v is not None]
-    status["aligned"] = bool(resolvable) and all(resolvable)
-    return status
+    st = trace_sharing_status()
+    return {
+        "capture": st.capture,
+        "stance": st.stance.value if st.stance else None,
+        "analyze": None if st.stance is None else st.stance.value == "granted",
+        "aligned": st.ships,
+    }
 
 
 def log_federation_consent_drift(reason: str) -> None:
-    """Boot/env-path detector (opt-in paths 3+4): when capture consent says
-    YES but the federation grants are missing, say so LOUDLY with the exact
-    remedy — never silently author an owner-tier grant from a session-less
-    path. The Manage Consent card completes it with one owner-session call
-    (``authorFederationConsent``)."""
+    """Boot-path line: capture is on and the owner's grant does not stand, so traces
+    seal and stay local. Says whose act the grant is; authors nothing."""
     try:
+        from ciris_engine.logic.services.governance.consent.trace_sharing import OWNER_GRANTS_ON_NODE
+
         st = federation_consent_status()
-        if st["capture"] and st["replication"] is False:
+        if st["capture"] and not st["aligned"]:
             logger.warning(
-                "[CONSENT-DRY] capture consent is ON (%s) but consent:replication for "
-                "canonical %s is NOT in the node's consent peer set — sealed traces "
-                "will NOT replicate. Remedy: confirm sharing on the Manage Consent "
-                "card (owner session -> POST /v1/federation/consent).",
+                "[CONSENT-DRY] trace capture is ON (%s) and the owner's analyze:capacity stance is %s: "
+                "sealed traces are NOT shared. %s",
                 reason,
-                st["canonical"],
-            )
-        elif st["capture"] and st["analyze"] is False:
-            logger.warning(
-                "[CONSENT-DRY] capture+replication consents resolved but the CC#46 "
-                "analyze grant for %s is NOT — traces will ship but never be scored. "
-                "Remedy: re-confirm sharing on the Manage Consent card.",
-                st["canonical"],
+                st["stance"] or "unreadable",
+                OWNER_GRANTS_ON_NODE,
             )
         else:
             logger.info("[CONSENT-DRY] consent status (%s): %s", reason, st)

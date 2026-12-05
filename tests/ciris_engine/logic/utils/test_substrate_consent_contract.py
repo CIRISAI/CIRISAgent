@@ -29,15 +29,16 @@ import ciris_server as cs
 import pytest
 
 
-def test_consent_mint_signature_takes_analyze():
-    sig = inspect.signature(cs.author_federation_consent)
-    assert list(sig.parameters) == ["peer_key_id", "attestation_prefixes", "analyze"], sig
-    # analyze must default OFF: an incomplete grant should require asking for it.
-    assert sig.parameters["analyze"].default is False
-
-
-def test_stance_probe_exists():
-    assert callable(cs.analyze_consent_stance)
+def test_the_agent_reads_the_stance_and_the_wheel_offers_it_no_grant_author():
+    """On 0.6 consent to share traces is the owner's grant on the node. The agent's
+    whole surface is the stance read; a wheel that offers a grant author under any
+    of these names has put the owner's act back in the agent's hands."""
+    for name in ("grant_capacity_analysis", "revoke_capacity_analysis"):
+        assert not hasattr(cs, name), f"ciris_server.{name} exists: the grant is the owner's, on the node's own route"
+    read = getattr(cs, "capacity_analysis_consent", None)
+    if read is None:
+        pytest.skip("this ciris-server has no capacity_analysis_consent (pre-0.6): the agent reads 'unreadable'")
+    assert list(inspect.signature(read).parameters) == []
 
 
 def test_disclosure_publishes_the_location_contract():
@@ -51,9 +52,9 @@ def test_disclosure_publishes_the_location_contract():
 def test_mint_exists_and_defaults_to_the_build_resolution():
     """The 0.5.154 flip of test_mint_is_the_only_missing_half (CIRISServer#341).
 
-    The mint is present, and its resolution parameter defaults to None — the
-    convention (same as author_federation_consent's prefixes) under which the
-    BUILD supplies its own bound instead of every caller restating it.
+    The mint is present, and its resolution parameter defaults to None: the
+    convention under which the BUILD supplies its own bound instead of every
+    caller restating it.
     """
     mint = getattr(cs, "mint_location_proof", None)
     assert mint is not None, (

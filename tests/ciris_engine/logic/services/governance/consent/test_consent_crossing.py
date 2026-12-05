@@ -17,17 +17,6 @@ import pytest
 from ciris_engine.logic.services.governance.consent import attestation as att
 
 
-@pytest.fixture(autouse=True)
-def _no_owner_door(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests cover the agent-signed crossing (servers without the owner door).
-
-    A server with `ciris_server.author_community_trust()` (>= 0.5.241) takes the
-    owner path instead, so without this the tests followed whichever wheel was
-    installed: green on 0.5.235, red on the 2.17.0 pin.
-    """
-    monkeypatch.setattr(att, "_owner_authored_door", lambda: None)
-
-
 class FakeEngine:
     """Records the v40 verbs exactly as persist exposes them to Python."""
 
@@ -158,7 +147,8 @@ def _community_patches(engine: FakeEngine, community: Optional[str] = "community
     )
 
 
-def test_directed_grant_adopts_the_widened_row_as_its_identity(caplog: Any) -> None:
+def test_the_opt_in_record_is_written_locally_and_never_crossed() -> None:
+    """The agent authors no grant another node reads: one local row, no crossing verb."""
     eng = FakeEngine(
         enter={"outcome": "crossed", "attestation_id": "att-local-1"},
         widen={"outcome": "crossed", "attestation_id": "att-fed-7"},
@@ -166,25 +156,8 @@ def test_directed_grant_adopts_the_widened_row_as_its_identity(caplog: Any) -> N
     patches = _community_patches(eng)
     with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5] as build, patches[6]:
         build.return_value.model_dump_json.return_value = "{}"
-        assert att.emit_community_consent_grant() == "att-fed-7"
-    assert [c[0] for c in eng.calls] == [
-        "attestation_upsert_local",
-        "describe_crossing",
-        "enter_mesh",
-        "describe_crossing",
-        "widen_audience",
-    ]
-
-
-def test_directed_grant_keeps_the_local_id_when_the_crossing_is_refused(caplog: Any) -> None:
-    eng = FakeEngine(enter={"outcome": "crossed"}, refuse="audience")
-    patches = _community_patches(eng)
-    with caplog.at_level("WARNING"), patches[0], patches[1], patches[2], patches[3], patches[4], patches[
-        5
-    ] as build, patches[6]:
-        build.return_value.model_dump_json.return_value = "{}"
         assert att.emit_community_consent_grant() == "att-local-1"
-    assert any("axis audience refused" in r.getMessage() for r in caplog.records)
+    assert [c[0] for c in eng.calls] == ["attestation_upsert_local"]
 
 
 def test_community_revocation_returns_the_placed_id(caplog: Any) -> None:

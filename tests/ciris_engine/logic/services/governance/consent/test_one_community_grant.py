@@ -128,12 +128,6 @@ def corpus(monkeypatch: pytest.MonkeyPatch) -> FakeCorpus:
     monkeypatch.setattr(att, "_resolve_engine", lambda: eng)
     monkeypatch.setattr(att, "_resolve_attesting_key_id", lambda: AGENT_KEY)
     monkeypatch.setattr(att, "canonical_community_key_id", lambda: CANONICAL)
-    # The agent-signed crossing, independent of the installed server: a server with
-    # the owner door (>= 0.5.241) would otherwise take the owner path in every test
-    # here. TestOwnerAuthoredCrossing sets the door explicitly.
-    monkeypatch.setattr(att, "_owner_authored_door", lambda: None)
-    # The ship half is the node's call and has its own tests; keep it out of the count.
-    monkeypatch.setattr(trace_sharing, "_author_ship_grant", lambda r, analyze: r.peers_authored.append(CANONICAL))
     monkeypatch.setattr(trace_sharing, "trace_sharing_status", lambda: TraceSharingConsent())
     new_boot()
     return eng
@@ -147,71 +141,49 @@ def new_boot() -> None:
             held.clear()
     if hasattr(att, "_last_grant_decision"):
         att._last_grant_decision = None
-    if hasattr(trace_sharing, "_last_incomplete"):
-        trace_sharing._last_incomplete.clear()
+    trace_sharing._last_outcome.clear()
 
 
 def opt_in(source: TraceConsentSource) -> Optional[str]:
-    return trace_sharing.grant_trace_sharing(source, require_opt_in=False).capture_grant_id
+    return trace_sharing.record_trace_opt_in(source).capture_grant_id
 
 
-def test_two_boots_produce_one_grant(corpus: FakeCorpus) -> None:
-    first = opt_in(TraceConsentSource.NODE_FOLD)
+def test_two_boots_produce_one_record(corpus: FakeCorpus) -> None:
+    first = opt_in(TraceConsentSource.LEGACY_MIGRATION)
     new_boot()
-    second = opt_in(TraceConsentSource.NODE_FOLD)
+    second = opt_in(TraceConsentSource.LEGACY_MIGRATION)
 
     assert len(corpus.minted_grants()) == 1
-    assert first == second, "the second boot must name the grant already in force"
+    assert first == second, "the second boot must name the record already in force"
 
 
-def test_every_path_in_one_boot_produces_one_grant(corpus: FakeCorpus) -> None:
-    # The Windows sequence: legacy_migration runs before the node is claimed.
-    corpus.owner = None
-    opt_in(TraceConsentSource.LEGACY_MIGRATION)
-    corpus.owner = "owner-1"
-    opt_in(TraceConsentSource.NODE_FOLD)
-    opt_in(TraceConsentSource.DELIVERY_PROBE)
-
-    assert len(corpus.minted_grants()) == 1
-    # and the one grant reached the community — the pre-bind path did not strand it
-    assert [r for r in corpus.rows if r["cohort_scope"] == "federation"]
-
-
-def test_unbound_owner_writes_one_local_grant_and_defers_only_the_crossing(
+def test_every_path_in_one_boot_produces_one_record_and_none_crosses(
     corpus: FakeCorpus, caplog: pytest.LogCaptureFixture
 ) -> None:
-    corpus.owner = None
     caplog.set_level(logging.DEBUG)
-
-    first = opt_in(TraceConsentSource.DELIVERY_PROBE)  # emitted grant
-    assert opt_in(TraceConsentSource.DELIVERY_PROBE) == first  # reusing grant: one new decision line
-    first_tick = len([r for r in caplog.records if r.levelno >= logging.INFO])
+    first = opt_in(TraceConsentSource.LEGACY_MIGRATION)
+    assert opt_in(TraceConsentSource.SETUP_WIZARD) == first
+    settled = len([r for r in caplog.records if r.levelno >= logging.INFO])
     for _ in range(11):
-        assert opt_in(TraceConsentSource.DELIVERY_PROBE) == first
+        assert opt_in(TraceConsentSource.DATA_CARD) == first
 
-    # The LOCAL capture row is what lens-core's capture gate reads: it is written,
-    # once, whatever the binding. Only the crossing waits on persist's door.
     assert len(corpus.minted_grants()) == 1
+    # The agent authors no grant another node reads: the row stays local, with or
+    # without an owner binding, and persist's crossing door is never asked.
     assert [r for r in corpus.rows if r["cohort_scope"] == "federation"] == []
-    assert corpus.crossing_attempts == 1, "a refused crossing is not retried per tick"
+    assert corpus.crossing_attempts == 0
     later = [r for r in caplog.records if r.levelno >= logging.INFO]
-    assert len(later) == first_tick, "ticks 3..13 must add no INFO/WARN lines"
-
-    # The binding landing, seen by the next lifecycle path, crosses the SAME row.
-    corpus.owner = "owner-1"
-    opt_in(TraceConsentSource.NODE_FOLD)
-    assert len(corpus.minted_grants()) == 1
-    assert [r for r in corpus.rows if r["cohort_scope"] == "federation"]
+    assert len(later) == settled, "repeats add no INFO/WARN lines"
 
 
-def test_split_install_writes_the_capture_grant_at_setup(corpus: FakeCorpus) -> None:
+def test_split_install_writes_the_local_record_at_setup(corpus: FakeCorpus) -> None:
     """Regression for #1294: owner bound over the NODE key, engine key unbound.
 
     #1294 pre-checked owner_of_json(engine key), which is None on every split
-    install, so the capture grant was never written and 0 traces were authored on
+    install, so the record was never written and 0 traces were captured on
     all five platforms (run 39044230449).
     """
-    result = trace_sharing.grant_trace_sharing(TraceConsentSource.SETUP_WIZARD, require_opt_in=False)
+    result = trace_sharing.record_trace_opt_in(TraceConsentSource.SETUP_WIZARD)
     assert result.capture_grant_id
     assert len(corpus.minted_grants()) == 1
     assert corpus.minted_grants()[0]["subject_key_ids"] == [CANONICAL]
@@ -229,7 +201,7 @@ def test_fresh_opt_in_after_revocation_emits_a_new_grant(corpus: FakeCorpus, rec
     fresh = opt_in(TraceConsentSource.DATA_CARD)
     assert len(corpus.minted_grants()) == 2
     assert fresh and fresh != original
-    assert opt_in(TraceConsentSource.DELIVERY_PROBE) == fresh, "and the fresh grant is then reused"
+    assert opt_in(TraceConsentSource.LEGACY_MIGRATION) == fresh, "and the fresh record is then reused"
 
 
 def test_interim_grant_is_directed_once_the_community_key_publishes(
@@ -238,8 +210,8 @@ def test_interim_grant_is_directed_once_the_community_key_publishes(
     monkeypatch.setattr(att, "canonical_community_key_id", lambda: None)
     opt_in(TraceConsentSource.LEGACY_MIGRATION)
     monkeypatch.setattr(att, "canonical_community_key_id", lambda: CANONICAL)
-    opt_in(TraceConsentSource.NODE_FOLD)
-    opt_in(TraceConsentSource.DELIVERY_PROBE)
+    opt_in(TraceConsentSource.SETUP_WIZARD)
+    opt_in(TraceConsentSource.DATA_CARD)
 
     grants = corpus.minted_grants()
     assert len(grants) == 2, "interim, then exactly one directed upgrade"
@@ -252,99 +224,8 @@ def test_unreadable_consent_state_mints_nothing(corpus: FakeCorpus, monkeypatch:
 
     monkeypatch.setattr(corpus, "list_attestations", boom)
     for _ in range(3):
-        opt_in(TraceConsentSource.DELIVERY_PROBE)
+        opt_in(TraceConsentSource.DATA_CARD)
     assert corpus.rows == []
-
-
-class TestOwnerAuthoredCrossing:
-    """On a split home the agent-signed crossing is refused at every peer ("no owner
-    binding over <agent key>"): traces consent is the OWNER's act. A server with
-    `ciris_server.author_community_trust()` writes it under the owner's pen, and
-    then that is the only crossing the agent makes."""
-
-    def test_the_owner_door_is_the_crossing_and_the_local_row_stays(self, corpus: FakeCorpus, monkeypatch) -> None:
-        calls = []
-        monkeypatch.setattr(att, "_owner_authored_door", lambda: (lambda: calls.append(1) or "owner-grant-1"))
-        granted = opt_in(TraceConsentSource.SETUP_WIZARD)
-        assert granted == "owner-grant-1"
-        assert calls == [1]
-        assert len(corpus.minted_grants()) == 1, "the local capture row is still written, once"
-        assert corpus.crossing_attempts == 0, "no agent-signed crossing when the owner door exists"
-
-    def test_no_owner_pen_defers_and_never_falls_back_to_the_agent_key(
-        self, corpus: FakeCorpus, monkeypatch, caplog
-    ) -> None:
-        monkeypatch.setattr(att, "_owner_authored_door", lambda: (lambda: None))
-        caplog.set_level(logging.INFO)
-        local = opt_in(TraceConsentSource.SETUP_WIZARD)
-        assert local and local != "owner-grant-1"
-        assert corpus.crossing_attempts == 0
-        assert any("DEFERRED" in r.getMessage() for r in caplog.records)
-
-    def test_an_applied_owner_grant_is_the_crossing_and_the_door_is_not_asked(
-        self, corpus: FakeCorpus, monkeypatch, caplog
-    ) -> None:
-        """Managed agent: the owner's client signed it, the operator applied it; no pen here."""
-        monkeypatch.setattr(att, "_node_key_id", lambda: NODE_KEY)
-        applied = corpus.apply_owner_grant()
-        asked = []
-        monkeypatch.setattr(att, "_owner_authored_door", lambda: (lambda: asked.append(1)))
-        caplog.set_level(logging.INFO)
-        assert opt_in(TraceConsentSource.DELIVERY_PROBE) == applied
-        assert asked == [] and corpus.crossing_attempts == 0
-        assert not any("DEFERRED" in r.getMessage() for r in caplog.records)
-        assert len(corpus.minted_grants()) == 1, "the local capture row is still written"
-
-    def test_a_grant_signed_by_a_roster_key_of_the_owner_counts(self, corpus: FakeCorpus, monkeypatch) -> None:
-        """The owner's client signs with its `<fedID>-<fp>` roster key, not the fedID."""
-        monkeypatch.setattr(att, "_node_key_id", lambda: NODE_KEY)
-        applied = corpus.apply_owner_grant(attester="owner-1-ab12cd")
-        monkeypatch.setattr(att, "_owner_authored_door", lambda: (lambda: None))
-        assert opt_in(TraceConsentSource.DELIVERY_PROBE) == applied
-
-    @pytest.mark.parametrize(
-        "scope, subjects",
-        [("self", None), ("federation", ["some-other-node", "owner-1"])],
-        ids=["not-crossed", "about-another-node"],
-    )
-    def test_an_owner_grant_that_is_not_this_nodes_crossing_does_not_count(
-        self, corpus: FakeCorpus, monkeypatch, caplog, scope: str, subjects: Optional[List[str]]
-    ) -> None:
-        monkeypatch.setattr(att, "_node_key_id", lambda: NODE_KEY)
-        corpus.apply_owner_grant(scope=scope, subjects=subjects)
-        monkeypatch.setattr(att, "_owner_authored_door", lambda: (lambda: None))
-        caplog.set_level(logging.INFO)
-        opt_in(TraceConsentSource.DELIVERY_PROBE)
-        assert any("DEFERRED" in r.getMessage() for r in caplog.records)
-
-    def test_a_withdrawn_owner_grant_does_not_count(self, corpus: FakeCorpus, monkeypatch, caplog) -> None:
-        monkeypatch.setattr(att, "_node_key_id", lambda: NODE_KEY)
-        applied = corpus.apply_owner_grant()
-        corpus.rows.append(
-            {
-                "attestation_id": "owner-withdraw-1",
-                "attestation_type": "withdraws",
-                "asserted_at": corpus._now(),
-                "cohort_scope": "federation",
-                "subject_key_ids": [NODE_KEY],
-                "attestation_envelope": {"target": applied},
-                "attester": "owner-1",
-            }
-        )
-        monkeypatch.setattr(att, "_owner_authored_door", lambda: (lambda: None))
-        caplog.set_level(logging.INFO)
-        assert opt_in(TraceConsentSource.DELIVERY_PROBE) != applied
-        assert any("DEFERRED" in r.getMessage() for r in caplog.records)
-
-    def test_a_failing_door_keeps_the_local_row_and_says_why(self, corpus: FakeCorpus, monkeypatch, caplog) -> None:
-        def boom():
-            raise RuntimeError("pen locked")
-
-        monkeypatch.setattr(att, "_owner_authored_door", lambda: boom)
-        caplog.set_level(logging.WARNING)
-        assert opt_in(TraceConsentSource.SETUP_WIZARD)
-        assert corpus.crossing_attempts == 0
-        assert any("pen locked" in r.getMessage() for r in caplog.records)
 
 
 def test_in_force_reads_a_standing_grant_and_not_a_withdrawn_one(corpus: FakeCorpus) -> None:

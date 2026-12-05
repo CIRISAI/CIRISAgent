@@ -8,8 +8,10 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from ciris_engine.schemas.consent.trace_sharing import (
+    CapacityAnalysisStance,
     TraceConsentSource,
-    TraceSharingGrantResult,
+    TraceOptInResult,
+    TraceSharingConsent,
 )
 
 from ciris_engine.logic.adapters.api.routes.setup.complete import (
@@ -55,37 +57,28 @@ class TestWriteAccordMetricsConfig:
         assert f.getvalue() == ""
         mock_emit.assert_not_called()
 
-    def test_emits_ceg_grant_when_adapter_enabled(self) -> None:
-        """Opt-in grants trace sharing COMPLETELY, through the one handle.
-
-        2.9.6 contract: writes NO consent env vars (adapter is bootstrap-required;
-        consent gates sharing via the wire artifact, not config).
-
-        2.9.12: the wizard must grant the SHIP gate too, not just capture. It
-        previously emitted `consent:community_trust:v1` alone, which left traces
-        sealing locally forever while setup reported sharing as enabled — so this
-        asserts the routing, and `require_opt_in=False` because the checkbox IS
-        the owner's act and the env var is not written yet at this point.
-        """
+    @pytest.mark.parametrize("stance", [CapacityAnalysisStance.GRANTED, CapacityAnalysisStance.UNSPECIFIED, None])
+    def test_records_the_opt_in_and_authors_no_grant(self, stance, caplog) -> None:
+        """The checkbox records the opt-in through the one handle and writes no env
+        vars. The grant to share is the owner's on the node: the wizard's analyze
+        toggle is passed nowhere, and the log says whose act it is."""
         f = StringIO()
         setup = _create_mock_setup(enabled_adapters=["ciris_accord_metrics"])
 
         with patch(
-            "ciris_engine.logic.services.governance.consent.trace_sharing.grant_trace_sharing"
-        ) as mock_grant:
-            mock_grant.return_value = TraceSharingGrantResult(
+            "ciris_engine.logic.services.governance.consent.trace_sharing.record_trace_opt_in"
+        ) as mock_record, caplog.at_level("INFO"):
+            mock_record.return_value = TraceOptInResult(
                 source=TraceConsentSource.SETUP_WIZARD,
-                opted_in=True,
                 capture_grant_id="att-123",
-                peers_authored=["canonical-1"],
+                status=TraceSharingConsent(capture=True, stance=stance),
             )
             _emit_accord_metrics_consent(setup)
 
         assert f.getvalue() == ""
-        assert "CIRIS_ACCORD_METRICS_CONSENT" not in f.getvalue()
-        mock_grant.assert_called_once()
-        assert mock_grant.call_args.args[0] is TraceConsentSource.SETUP_WIZARD
-        assert mock_grant.call_args.kwargs["require_opt_in"] is False
+        mock_record.assert_called_once_with(TraceConsentSource.SETUP_WIZARD)
+        shares = stance is CapacityAnalysisStance.GRANTED
+        assert ("the owner grants or revokes it on the node" in caplog.text) is (not shares)
 
     def test_grant_emit_failure_never_breaks_setup(self) -> None:
         """A failed CEG emit is logged and swallowed — setup must complete."""

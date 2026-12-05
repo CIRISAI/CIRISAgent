@@ -235,8 +235,7 @@ def _mint_location_proof(location: UserLocation) -> Optional[str]:
             )
             return None
 
-        # resolution=None => the build's own default, the same convention
-        # author_federation_consent(peer, None, True) uses for prefixes.
+        # resolution=None => the build's own default.
         proof = mint(location.latitude, location.longitude, None)
         logger.info("location: signed location_proof minted by the substrate (rough-only, build default)")
         return str(proof)

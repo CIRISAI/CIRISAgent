@@ -1631,6 +1631,11 @@ class AccordMetricsService:
                 f"✅ TRACE SEALED #{self._traces_completed} "
                 f"({inserted} trace_events, {outcome.get('signatures_verified', 0)} signature(s) verified)"
             )
+            # The node's own word on sharing this trace ("shared" | "not_consented:..." |
+            # "refused:<token>"). A local fact only: it does not say another node holds it.
+            logger.info(
+                f"[SHARE] thought={thought_id} trace_id={outcome.get('trace_id')} shared={outcome.get('shared')}"
+            )
             # Tee the CEG carriers on SEAL — never gated on delivery.
             self._tee_ceg_on_seal(
                 thought_id,

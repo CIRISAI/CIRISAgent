@@ -188,7 +188,7 @@ def test_a_withdrawn_grant_does_not_re_arm_at_boot(monkeypatch, tmp_path):
 
     adapter = _mk_adapter(monkeypatch, tmp_path, env_consent=False)
     granted = []
-    monkeypatch.setattr(trace_sharing, "grant_trace_sharing", lambda *a, **k: granted.append(a) or MagicMock())
+    monkeypatch.setattr(trace_sharing, "record_trace_opt_in", lambda *a, **k: granted.append(a) or MagicMock())
     with patch.object(adapter.metrics_service, "start", return_value=asyncio.sleep(0)):
         asyncio.run(adapter.start())
 

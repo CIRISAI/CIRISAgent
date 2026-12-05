@@ -596,61 +596,38 @@ def _write_verify_config(f: Any, setup: SetupCompleteRequest) -> None:
 
 
 def _emit_accord_metrics_consent(setup: SetupCompleteRequest) -> None:
-    """Accord-traces opt-in at setup → the CEG consent wire artifact.
+    """Accord-traces opt-in at setup: the local opt-in record, and nothing more.
 
-    2.9.6 (#866 LensCore fold): the adapter is bootstrap-required, so the
-    setup checkbox no longer controls loading and no longer writes
-    CIRIS_ACCORD_METRICS_CONSENT* env vars (those survive only as a
-    QA-runner override). Opt-in IS the CEG promotion event: a
-    `consent:community_trust:v1` grant attestation written to the local
-    persist tier, which lens-core's consent gate resolves (newest-wins)
-    at every trace seal. Revocation later writes withdraws/recants via
-    the my-data routes — the same dimension, the same gate.
+    The checkbox turns trace capture on in this process by writing the local
+    `consent:community_trust:v1` record. It authors no grant: sharing traces off
+    the node is the owner's grant, signed by the owner on the node (ciris-server
+    0.6), so `trace_analyze` is not acted on here. The log line says which stance
+    the node reports.
 
-    Best-effort: a failed emit must never break setup completion — the
-    user can re-grant from Data & Privacy settings (the accord-settings
-    PUT emits the identical artifact).
-
-    Goes through the one trace-sharing handle so the wizard grants the
-    SHIP gate too. Granting capture alone was the silent failure: traces
-    sealed, the node reported healthy, and nothing ever left it because
-    no ``consent:replication`` grant named the canonical.
-
-    ``require_opt_in=False``: the checkbox IS the owner's act (this only
-    runs when the user selected it), and the env var it normally lands in
-    has not been written yet at this point in completion.
-
-    ``analyze`` is the wizard's own toggle, not a constant. The substrate
-    marks the be-scored dimension ``required: false`` with named costs;
-    hardcoding it True granted a dimension the owner was never asked about.
+    Best-effort: a failed write must never break setup completion. The user can
+    opt in again from Data & Privacy settings.
     """
     if "ciris_accord_metrics" not in setup.enabled_adapters:
         return
     try:
-        from ciris_engine.logic.services.governance.consent.trace_sharing import grant_trace_sharing
+        from ciris_engine.logic.services.governance.consent.trace_sharing import (
+            OWNER_GRANTS_ON_NODE,
+            record_trace_opt_in,
+        )
         from ciris_engine.schemas.consent.trace_sharing import TraceConsentSource
 
-        result = grant_trace_sharing(
-            TraceConsentSource.SETUP_WIZARD,
-            require_opt_in=False,
-            analyze=setup.trace_analyze,
-        )
-        if result.complete:
-            logger.info(
-                f"[SETUP] Accord-traces consent granted: capture={result.capture_grant_id} "
-                f"ship={result.peers_authored}"
-            )
+        result = record_trace_opt_in(TraceConsentSource.SETUP_WIZARD)
+        stance = result.status.stance if result.status else None
+        if result.status is not None and result.status.ships:
+            logger.info(f"[SETUP] Accord-traces opt-in recorded ({result.capture_grant_id}); the owner's grant stands")
         else:
-            # Not necessarily wrong: pre-root there is no canonical peer to name
-            # yet, and the delivery probe retries the ship grant after the claim.
-            logger.warning(
-                f"[SETUP] Accord-traces opt-in INCOMPLETE: capture="
-                f"{result.capture_grant_id or 'MISSING'} ship={result.peers_authored or 'MISSING'} "
-                f"errors={result.errors} — the delivery probe retries the ship grant once a "
-                f"canonical peer roots; user can also re-grant from Data & Privacy settings"
+            logger.info(
+                f"[SETUP] Accord-traces opt-in recorded (record={result.capture_grant_id or 'MISSING'}, "
+                f"owner stance={stance.value if stance else 'unreadable'}, errors={result.errors}). "
+                f"Traces are not shared yet: {OWNER_GRANTS_ON_NODE}"
             )
     except Exception as e:
-        logger.warning(f"[SETUP] Accord-traces CEG grant emit failed (non-fatal): {e}")
+        logger.warning(f"[SETUP] Accord-traces opt-in record failed (non-fatal): {e}")
 
 
 #: Providers that run without an API key — on-device inference and local

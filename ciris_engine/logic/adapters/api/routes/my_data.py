@@ -48,13 +48,13 @@ class LensIdentifierResponse(BaseModel):
     agent_id: str = Field(..., description="Raw agent ID (so user can verify the hash)")
     consent_given: bool = Field(..., description="Whether accord metrics consent is currently active")
     consent_timestamp: Optional[str] = Field(None, description="When consent was last granted/revoked")
-    # CONSENT DRY (v22): the resolved federation consent set — capture alone
-    # does not ship or score traces. None = resolver unavailable on this wheel.
+    # Capture alone does not share traces: the owner's grant on the node does.
     federation_consents: Optional[Dict[str, Any]] = Field(
         None,
-        description="Resolved v22 consent set {capture, replication, analyze, canonical, aligned} "
-        "via the engine's own readers; 'aligned' False => the Manage Consent card should "
-        "offer a one-tap confirm (authorFederationConsent).",
+        description="What stands for this agent's traces: {capture, stance, analyze, aligned}. 'stance' is the "
+        "owner's analyze:capacity stance read from the node (granted | revoked | expired | unspecified, null = "
+        "unreadable). 'aligned' False => traces stay local until the owner grants on the node; the agent "
+        "authors no grant.",
     )
     trace_level: Optional[str] = Field(None, description="Current trace detail level (generic/detailed/full_traces)")
     traces_sent: int = Field(0, description="Approximate number of trace events sent this session")
@@ -453,8 +453,8 @@ async def get_lens_identifier(
     if not agent_id_hash:
         agent_id_hash = _compute_agent_id_hash_from_signer()
 
-    # CONSENT DRY: resolve the full v22 consent set through the engine's own
-    # readers so the card can offer the one-tap confirm when misaligned.
+    # What stands: the local opt-in record and the owner's analyze:capacity stance
+    # read from the node. The owner grants on the node; the card only reports it.
     _fed_consents = None
     try:
         from ciris_engine.logic.services.governance.consent.attestation import (
@@ -686,23 +686,18 @@ def _apply_consent_change(adapter: Any, consent_given: bool) -> None:
     except Exception as e:
         logger.warning(f"Failed to persist consent to .env: {e}")
 
-    # The post-wizard opt-in goes through the one trace-sharing handle, so this
-    # card grants BOTH the capture gate and the ship gate. It used to emit the
-    # community-trust grant alone, which left traces sealing locally forever
-    # while the card reported sharing as on.
-    #
-    # require_opt_in=False: the toggle IS the owner's act, and _update_env_consent
-    # above has already written it — but the grant must not depend on that write
-    # having succeeded (it is best-effort and logs its own failure).
+    # The toggle records the opt-in locally (capture on) or withdraws that record.
+    # It authors no grant: sharing traces is the owner's grant on the node, and the
+    # card reads the stance from `federation_consents` on the lens-identifier route.
     try:
         from ciris_engine.logic.services.governance.consent.trace_sharing import (
-            grant_trace_sharing,
+            record_trace_opt_in,
             revoke_trace_sharing,
         )
         from ciris_engine.schemas.consent.trace_sharing import TraceConsentSource
 
         if consent_given:
-            grant_trace_sharing(TraceConsentSource.DATA_CARD, require_opt_in=False)
+            record_trace_opt_in(TraceConsentSource.DATA_CARD)
         else:
             revoke_trace_sharing(TraceConsentSource.DATA_CARD)
     except Exception as e:

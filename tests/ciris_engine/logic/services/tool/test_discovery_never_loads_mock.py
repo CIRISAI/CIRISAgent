@@ -20,13 +20,9 @@ from typing import Any, Iterator, List, Optional, Tuple
 import pytest
 
 from ciris_adapters.mock_llm import service as mock_service_module
-from ciris_engine.logic.services.governance.consent import trace_sharing
 from ciris_engine.logic.services.tool.discovery_service import AdapterDiscoveryService
 from ciris_engine.logic.utils.mock_llm_guard import is_mock_llm_active, mock_llm_source
-from ciris_engine.schemas.consent.trace_sharing import TraceConsentSource, TraceSharingGrantResult
 from ciris_engine.schemas.runtime.manifest import ServiceManifest
-
-CANONICAL = "ciris-canonical-1"
 
 
 @pytest.fixture
@@ -57,17 +53,6 @@ def mock_manifest() -> ServiceManifest:
 def discovery_sees_mock(monkeypatch: pytest.MonkeyPatch, mock_manifest: ServiceManifest) -> None:
     """Every AdapterDiscoveryService in this test discovers exactly the real mockllm manifest."""
     monkeypatch.setattr(AdapterDiscoveryService, "discover_adapters", lambda self: [mock_manifest])
-
-
-@pytest.fixture
-def fake_server(monkeypatch: pytest.MonkeyPatch) -> List[Tuple[str, Optional[list], bool]]:
-    """A ciris_server stand-in (no network, no :4243) that records ship grants."""
-    calls: List[Tuple[str, Optional[list], bool]] = []
-    fake = types.ModuleType("ciris_server")
-    fake.author_federation_consent = lambda peer, prefixes, analyze: calls.append((peer, prefixes, analyze))  # type: ignore[attr-defined]
-    fake.delivery_status = lambda: {"canonical_targets": [CANONICAL]}  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "ciris_server", fake)
-    return calls
 
 
 class TestDiscoveryNeverConstructsTheMock:
@@ -121,24 +106,19 @@ class TestDiscoveryNeverConstructsTheMock:
 
 class TestLiveFirstRunThenWizard:
     @pytest.mark.asyncio
-    async def test_wizard_listing_then_real_provider_grants_ship(
+    async def test_wizard_listing_then_real_provider_is_a_production_run(
         self,
         real_llm_mode: None,
         discovery_sees_mock: None,
         constructions: List[str],
-        fake_server: List[Tuple[str, Optional[list], bool]],
     ) -> None:
-        """First-run boot, the wizard lists adapters, setup completes with a real provider: ship granted."""
+        """First-run boot, the wizard lists adapters, setup completes with a real provider: the mock never loaded."""
         from ciris_engine.logic.adapters.api.routes.setup.providers import list_available_adapters_for_setup
 
         await list_available_adapters_for_setup()
-        result = TraceSharingGrantResult(source=TraceConsentSource.SETUP_WIZARD, opted_in=True)
-        trace_sharing._author_ship_grant(result, analyze=True)
 
         assert constructions == []
-        assert not any("mock LLM active" in e for e in result.errors), result.errors
-        assert result.peers_authored == [CANONICAL]
-        assert fake_server == [(CANONICAL, None, True)]
+        assert not is_mock_llm_active()
 
         from ciris_engine.logic.utils.mock_llm_guard import TraceRunKind, trace_run_kind
 
@@ -156,15 +136,12 @@ class TestExplicitMockStillLatches:
         assert is_mock_llm_active()
         assert (mock_llm_source() or "").startswith("module_loader:")
 
-    def test_explicit_construction_latches_and_refuses_ship(
-        self, real_llm_mode: None, fake_server: List[Tuple[str, Optional[list], bool]]
-    ) -> None:
+    def test_explicit_construction_latches_and_refuses_remote_export(self, real_llm_mode: None) -> None:
+        from ciris_engine.logic.utils.mock_llm_guard import remote_trace_export_permitted
+
         mock_service_module.MockLLMService()
         assert mock_llm_source() == "MockLLMService"
-        result = TraceSharingGrantResult(source=TraceConsentSource.SETUP_WIZARD, opted_in=True)
-        trace_sharing._author_ship_grant(result, analyze=True)
-        assert fake_server == []
-        assert any("mock LLM active" in e for e in result.errors)
+        assert remote_trace_export_permitted("federation share") is False
 
     def test_mock_llm_cli_flag_is_mock(self, real_llm_mode: None, monkeypatch: pytest.MonkeyPatch) -> None:
         from ciris_engine.logic.utils.mock_llm_guard import TraceRunKind, trace_run_kind

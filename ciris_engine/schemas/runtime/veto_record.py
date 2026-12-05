@@ -87,6 +87,13 @@ class VetoObjection(BaseModel):
     equivalence_key: str = Field(
         "", description="Ban-equivalence key (verb:tool:normalized hash); the ban matches on this"
     )
+    call_ids: List[str] = Field(
+        default_factory=list,
+        description=(
+            "call_ids of the judging calls whose answers hold the objection, in the order read (crc-v1e 8.1): the "
+            "retry's conscience_feedback segment names them as its output_of. Empty when no model call objected"
+        ),
+    )
 
     model_config = ConfigDict(extra="forbid")
 
@@ -132,6 +139,10 @@ class VetoRecordEntry(BaseModel):
         ),
     )
     discharged_by: Optional[str] = Field(None, description="Set when the system discharged this veto")
+    call_ids: List[str] = Field(
+        default_factory=list,
+        description="call_ids of the judging calls whose answers hold the objection (crc-v1e 8.1); empty on an older record",
+    )
 
     model_config = ConfigDict(extra="forbid")
 

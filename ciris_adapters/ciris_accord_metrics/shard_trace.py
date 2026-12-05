@@ -131,4 +131,23 @@ def _any_failed(answer: Mapping[str, Any], slots: Tuple[str, ...]) -> bool:
     return any(answer.get(f"{slot}_verdict") == "fail" for slot in slots)
 
 
-__all__ = ["MAX_RULES", "shard_members"]
+__all__ = ["MAX_RULES", "shard_members", "verdict_read"]
+
+
+def verdict_read(outcomes: Any) -> "tuple[list[str], list[str]]":
+    """(stages, call_ids) of the verdicts a decision read, one stage per call, in the order read (crc-v1e 8.3).
+
+    ``outcomes`` is the event's ``shard_outcomes``: the slots the fold read, each naming the judging stage and the
+    call that answered it. A call answers several slots and is listed once; IRIS-G's rule checks are several calls
+    of one stage, so ``govrule`` is listed once per call. A slot no call answered (an engine verdict) is not a read
+    of a judging stage and is left out.
+    """
+    stages: list[str] = []
+    calls: list[str] = []
+    for outcome in outcomes if isinstance(outcomes, (list, tuple)) else []:
+        stage = outcome.get("stage") if isinstance(outcome, dict) else getattr(outcome, "stage", None)
+        call_id = outcome.get("call_id") if isinstance(outcome, dict) else getattr(outcome, "call_id", None)
+        if isinstance(stage, str) and stage and isinstance(call_id, str) and call_id and call_id not in calls:
+            stages.append(stage)
+            calls.append(call_id)
+    return stages, calls

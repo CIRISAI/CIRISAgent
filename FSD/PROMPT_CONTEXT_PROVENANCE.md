@@ -246,9 +246,10 @@ Each LLM call emits a manifest in the reasoning stream, as a sidecar next to `ll
 - `authn`, `authz`, `acct` (ids);
 - `message_index`, `span` [start, end), `sha256`, `truncated`;
 - `derived_from` (segment ids whose bytes this segment contains);
+- `output_of` (on `dma_output`, `draft` and `conscience_feedback` only: the `call_id`s of the earlier calls of the task whose model output the segment holds; RATCHET crc-v1e 8.1, FSD/TRACE_WIRE_FORMAT.md §5.10.1);
 - `locale`, `locale_basis` (§8.1).
 
-`derived_from` is what makes laundering visible: a ponder question, a conscience reason or a draft quoting the request carries the request's id.
+`derived_from` is what makes laundering visible: a ponder question, a conscience reason or a draft quoting the request carries the request's id. `output_of` says whose output a segment is, not what it was derived from; trust after taint is computed from `derived_from` alone. `call_id` names one sent call: the ordinal of the call among its thought's sent calls is in the hash (crc-v1e 8.0).
 
 ### 8.1 Locale
 

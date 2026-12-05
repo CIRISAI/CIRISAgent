@@ -523,12 +523,18 @@ async def test_the_llm_call_event_carries_the_manifest_only_inside_the_scope(asm
             retry_count=0,
         )
 
-    with prompt_manifest_scope(manifest):
+    with prompt_manifest_scope(manifest) as sent:
         await llm_bus._broadcast_llm_call_event(ctx())
     await llm_bus._broadcast_llm_call_event(ctx())
     inside, outside = events
     assert inside.context_manifest is not None
-    assert inside.context_manifest.call_id == manifest.call_id
+    # crc-v1e 8.0: the id as sent carries the call's ordinal among its thought's calls, and the scope hands it back.
+    from ciris_engine.logic.prompt_assembly.call_ledger import call_identity
+
+    assert inside.context_manifest.call_id == sent.call_id != manifest.call_id
+    assert sent.call_id == call_identity(
+        manifest.stage, "task-1", "th-1", manifest.retry_index, manifest.messages_sha256, sent.calls[0].ordinal
+    )
     assert inside.context_manifest.messages_sha256 == inside.prompt_hash  # same bytes, same hash
     assert inside.context_manifest.sent_messages_match is True
     assert outside.context_manifest is None

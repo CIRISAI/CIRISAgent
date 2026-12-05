@@ -330,6 +330,8 @@ from ciris_adapters.ciris_accord_metrics.context_manifest import (
 from ciris_adapters.ciris_accord_metrics.egress_schema import TraceLevel as EgressTraceLevel
 from ciris_adapters.ciris_accord_metrics.egress_schema import ViolationReporter, enforce_egress_schema
 from ciris_adapters.ciris_accord_metrics.egress_schema import scope_to_level
+from ciris_adapters.ciris_accord_metrics.manifest_digests import ManifestDigestState, manifest_digest
+from ciris_adapters.ciris_accord_metrics.shard_trace import verdict_read
 from ciris_engine.logic.utils.round_timing import RoundPhase, record_round_phase
 from ciris_engine.logic.utils.substrate_caps import substrate_can_scrub
 
@@ -1977,6 +1979,53 @@ class AccordMetricsService:
             return {"policy_version": None, **{name: False for name in self.MANIFEST_FACT_MEMBERS}}
         return dict(held)
 
+    def _manifest_digest_state(self) -> "ManifestDigestState":
+        """The digests held for section 8.2; created on first use so a service built without ``__init__`` has it."""
+        held: Optional[ManifestDigestState] = getattr(self, "_manifest_digests", None)
+        if held is None:
+            held = ManifestDigestState()
+            self._manifest_digests = held
+        return held
+
+    def _call_manifest_digest(self, manifest: Any) -> Optional[str]:
+        """The digest of one call's context manifest (crc-v1e 8.2); None for a call that has no manifest.
+
+        Computed at every level, from the manifest as ``detailed`` seals it (pseudonymized, egress-filtered), so
+        every level of one thought carries the same value whether or not it carries the manifest.
+        """
+        shaped = trace_context_manifest(manifest, detailed=True, full=False, pseudonymizer=self._subject_pseudonymizer)
+        if shaped is None:
+            return None
+        level = EgressTraceLevel.DETAILED
+        filtered = enforce_egress_schema(
+            "LLM_CALL", level, scope_to_level("LLM_CALL", level, {CONTEXT_MANIFEST_FIELD: shaped})
+        )
+        sealed = filtered.data.get(CONTEXT_MANIFEST_FIELD)
+        return manifest_digest(sealed) if isinstance(sealed, dict) else None
+
+    def _fold_call_manifest(self, thought_id: str, manifest: Any) -> None:
+        """Hold one sent call's manifest digest and policy digest for its thought's ACTION_RESULT."""
+        try:
+            digest = self._call_manifest_digest(manifest)
+        except Exception as exc:  # noqa: BLE001 - a digest never stops a trace; the call counts as one without
+            logger.warning("[MANIFEST-DIGEST] thought=%s: a call's manifest could not be digested (%s)", thought_id, exc)
+            digest = None
+        policy = manifest.get("policy_sha256") if isinstance(manifest, dict) else getattr(manifest, "policy_sha256", None)
+        self._manifest_digest_state().fold_call(thought_id, digest, policy if isinstance(policy, str) else None)
+
+    def _manifest_digest_members(self, event: Dict[str, Any]) -> Dict[str, Any]:
+        """ACTION_RESULT's manifest digests (crc-v1e 8.2): the per-thought three always, the task four on an ending
+        thought when every thought of the task is held (manifest_digests.py)."""
+        task_id = event.get("task_id")
+        status = event.get("task_status_after")
+        thought_ids = event.get("task_thought_ids")
+        return self._manifest_digest_state().seal_thought(
+            str(event.get("thought_id", "")),
+            task_id if isinstance(task_id, str) and task_id else None,
+            getattr(status, "value", status) if status is not None else None,
+            [str(t) for t in thought_ids] if isinstance(thought_ids, (list, tuple)) else None,
+        )
+
     def _requester_members(self, event: Dict[str, Any]) -> Dict[str, Any]:
         """ACTION_RESULT's ``requester_kind``, ``requester_id`` and ``benefit_exchanged`` (RATCHET crc-v1e, 1 and 5).
 
@@ -2345,6 +2394,11 @@ class AccordMetricsService:
             from ciris_adapters.ciris_accord_metrics.shard_trace import shard_members
 
             data.update(shard_members(event, detailed=is_detailed, full=is_full))
+            # Which judging calls' verdicts this decision read (crc-v1e 8.3, every level); absent when none was sent.
+            read_stages, read_calls = verdict_read(event.get("shard_outcomes"))
+            if read_calls:
+                data["verdict_read_stages"] = read_stages
+                data["verdict_read_calls"] = read_calls
             # DETAILED: Add identifiers, lists, and key reason fields
             if is_detailed:
                 data["judged_action_sha256"] = event.get("judged_action_sha256")
@@ -2396,6 +2450,8 @@ class AccordMetricsService:
             data.update(self._requester_members(event))
             # What the context policy held over this thought's model calls (trace format 4.0.0, all levels).
             data.update(self._manifest_fact_members(str(event.get("thought_id", ""))))
+            # One digest per call's context manifest, and one over the task on its ending thought (crc-v1e 8.2).
+            data.update(self._manifest_digest_members(event))
             # DETAILED: Add follow-up, error details, and audit signature
             if is_detailed:
                 data["executed_action_sha256"] = event.get("executed_action_sha256")
@@ -2419,6 +2475,7 @@ class AccordMetricsService:
 
         elif event_type == "LLM_CALL":
             self._fold_manifest_facts(str(event.get("thought_id", "")), event.get(CONTEXT_MANIFEST_FIELD))
+            self._fold_call_manifest(str(event.get("thought_id", "")), event.get(CONTEXT_MANIFEST_FIELD))
             # SUB-PIPELINE: per-provider-call observation (FSD/TRACE_EVENT_LOG_PERSISTENCE.md §5.2)
             # Multiple LLM_CALL events fire under each pipeline event — every DMA
             # / ASPDMA / conscience handler issues 1+ provider calls.

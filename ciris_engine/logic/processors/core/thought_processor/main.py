@@ -12,6 +12,7 @@ from ciris_engine.logic import persistence
 from ciris_engine.logic.config import ConfigAccessor
 from ciris_engine.logic.config.llm_budget import Deadline, active_budget, attempt_timeout, llm_call_deadline
 from ciris_engine.logic.conscience.veto_contract import (
+    VETO_CALLS_FEEDBACK_KEY,
     VETO_RECORD_FEEDBACK_KEY,
     format_prior_vetoes_block,
     veto_entries_of_task,
@@ -2137,6 +2138,9 @@ class ThoughtProcessor(
             conscience_feedback[TOOL_RETRY_LINE_KEY] = TOOL_RETRY_LINE.format(
                 shard=shard_label(first.conscience), reason=first.reason or "-"
             )
+        if conscience_result.vetoes and conscience_result.vetoes[0].call_ids:
+            # The judging calls whose objection the block quotes (crc-v1e 8.1: the segment's output_of).
+            conscience_feedback[VETO_CALLS_FEEDBACK_KEY] = list(conscience_result.vetoes[0].call_ids)
         if conscience_result.veto_record:
             # The task's veto record rides with the retry (#1366 item 8): the
             # retry's conscience fold re-vetoes a banned draft from it even if

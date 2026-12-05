@@ -66,6 +66,20 @@ VALID: Dict[TraceLevel, Dict[str, Dict[str, Any]]] = {
             "execution_success": True,
             "tokens_total": 42,
             "action_executed": "speak",
+            # RATCHET crc-v1e section 8.2: the manifest digests, the task's on its ending thought.
+            "manifest_digest_alg": "sha-256",
+            "call_manifest_digests": ["a" * 64, None, "b" * 64],
+            "thought_manifests_digest": "c" * 64,
+            "task_thought_ids": ["th_seed_1", "th_followup_2"],
+            "task_thought_manifests": ["d" * 64, "c" * 64],
+            "task_policy_digests": ["e" * 64],
+            "task_manifests_digest": "f" * 64,
+        },
+        # Section 8.3: the judging calls whose verdicts the decision read.
+        "CONSCIENCE_RESULT": {
+            "conscience_passed": True,
+            "verdict_read_stages": ["voice", "govrule", "govrule", "govrecord", "fidelity"],
+            "verdict_read_calls": ["1" * 32, "2" * 32, "3" * 32, "4" * 32, "5" * 32],
         },
     },
     TraceLevel.DETAILED: {

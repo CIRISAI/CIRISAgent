@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://ciris.ai/schemas/trace_format_v4.0.0.json",
   "title": "CIRIS Reasoning Trace v4.0.0",
-  "description": "Complete reasoning trace from the CIRIS H3ERE pipeline (FSD/TRACE_WIRE_FORMAT.md). 3.1.0 adds the LLM_CALL context_manifest member (§5.10.1); 3.1.1 adds its `facts`; 3.2.0 adds the action chain (stage digests, effect references, parameter sources, the boot record) and the amendment commitment in `authz`; 3.3.0 adds the three conscience shards' verdicts (IRIS-V, IRIS-G, IRIS-F) in CONSCIENCE_RESULT; 4.0.0 (agent 3.0, two evaluators) replaces DMA_RESULTS and IDMA_RESULT with PDMA's and IDMA's flat members, drops csdma, dsdma and the k_eff family, and adds iris_v_failed, iris_g_failed and iris_f_failed, iris_f.draft_declines, and ACTION_RESULT's requester_kind (owner | other | none), requester_id (the per-agent pseudonym of the verified requester), benefit_exchanged, and policy_version with the four context-manifest facts taken over the thought's model calls, all at generic; agent_version, verify_version and ASPDMA evaluation_time_ms are at generic. Stamped by lens-core at seal time from server 0.6 / persist v62.0; the LlmCallData and ContextManifest definitions are generated from the egress schema (tools/dev/gen_trace_format_schema.py) and compared to it by test.",
+  "description": "Complete reasoning trace from the CIRIS H3ERE pipeline (FSD/TRACE_WIRE_FORMAT.md). 3.1.0 adds the LLM_CALL context_manifest member (§5.10.1); 3.1.1 adds its `facts`; 3.2.0 adds the action chain (stage digests, effect references, parameter sources, the boot record) and the amendment commitment in `authz`; 3.3.0 adds the three conscience shards' verdicts (IRIS-V, IRIS-G, IRIS-F) in CONSCIENCE_RESULT; 4.0.0 (agent 3.0, two evaluators) replaces DMA_RESULTS and IDMA_RESULT with PDMA's and IDMA's flat members, drops csdma, dsdma and the k_eff family, and adds iris_v_failed, iris_g_failed and iris_f_failed, iris_f.draft_declines, and ACTION_RESULT's requester_kind (owner | other | none), requester_id (the per-agent pseudonym of the verified requester), benefit_exchanged, and policy_version with the four context-manifest facts taken over the thought's model calls, all at generic; agent_version, verify_version and ASPDMA evaluation_time_ms are at generic. RATCHET crc-v1e section 8 adds, inside 4.0.0: a context-manifest segment's output_of (the call_ids whose model output a dma_output, draft or conscience_feedback segment holds); ACTION_RESULT's manifest_digest_alg, call_manifest_digests and thought_manifests_digest, and on a thought that ended its task task_thought_ids, task_thought_manifests, task_policy_digests and task_manifests_digest; CONSCIENCE_RESULT's verdict_read_stages and verdict_read_calls; the last nine at generic. Stamped by lens-core at seal time from server 0.6 / persist v62.0; the LlmCallData and ContextManifest definitions are generated from the egress schema (tools/dev/gen_trace_format_schema.py) and compared to it by test.",
   "type": "object",
   "required": [
     "trace_id",
@@ -612,6 +612,90 @@
           "type": "boolean",
           "x-ciris-min-level": "generic"
         },
+        "manifest_digest_alg": {
+          "type": "string",
+          "enum": [
+            "sha-256"
+          ],
+          "x-ciris-min-level": "generic"
+        },
+        "call_manifest_digests": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{64}$",
+            "maxLength": 64,
+            "x-ciris-min-level": "generic"
+          },
+          "maxItems": 512,
+          "x-ciris-min-level": "generic"
+        },
+        "thought_manifests_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "maxLength": 64,
+          "x-ciris-min-level": "generic"
+        },
+        "task_thought_ids": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[A-Za-z0-9_.:/@+=\\-]+$",
+            "maxLength": 128,
+            "x-ciris-min-level": "generic"
+          },
+          "maxItems": 512,
+          "x-ciris-min-level": "generic"
+        },
+        "task_thought_manifests": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "maxLength": 64,
+            "x-ciris-min-level": "generic"
+          },
+          "maxItems": 512,
+          "x-ciris-min-level": "generic"
+        },
+        "task_policy_digests": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "maxLength": 64,
+            "x-ciris-min-level": "generic"
+          },
+          "maxItems": 32,
+          "x-ciris-min-level": "generic"
+        },
+        "task_manifests_digest": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$",
+          "maxLength": 64,
+          "x-ciris-min-level": "generic"
+        },
         "follow_up_thought_id": {
           "type": [
             "string",
@@ -784,8 +868,10 @@
         "amendment_in_force",
         "benefit_exchanged",
         "id_scoped",
+        "manifest_digest_alg",
         "requester_kind",
-        "signed_guidance_in_force"
+        "signed_guidance_in_force",
+        "thought_manifests_digest"
       ]
     },
     "AspdmaResultData": {
@@ -968,6 +1054,38 @@
             "integer",
             "null"
           ],
+          "x-ciris-min-level": "generic"
+        },
+        "verdict_read_stages": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string",
+            "enum": [
+              "voice",
+              "fidelity",
+              "govrule",
+              "govrecord"
+            ],
+            "x-ciris-min-level": "generic"
+          },
+          "maxItems": 128,
+          "x-ciris-min-level": "generic"
+        },
+        "verdict_read_calls": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$",
+            "maxLength": 32,
+            "x-ciris-min-level": "generic"
+          },
+          "maxItems": 128,
           "x-ciris-min-level": "generic"
         },
         "final_action": {
@@ -2205,6 +2323,20 @@
                   ],
                   "pattern": "^[A-Za-z0-9_.:/@+=\\-]+$",
                   "maxLength": 128,
+                  "x-ciris-min-level": "detailed"
+                },
+                "maxItems": 32,
+                "x-ciris-min-level": "detailed"
+              },
+              "output_of": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{32}$",
+                  "maxLength": 32,
                   "x-ciris-min-level": "detailed"
                 },
                 "maxItems": 32,

@@ -23,6 +23,7 @@ from ciris_engine.logic.conscience.veto_contract import (
     banned_entry_for,
     entry_equivalence_key,
     merge_veto_entries,
+    objecting_call_ids,
     trusted_evidence_ids,
     veto_entries_of_feedback,
     veto_entries_of_task,
@@ -715,6 +716,7 @@ class ConscienceExecutionPhase:
                         held_evidence_ids=held_ids,
                         action_fingerprint=fingerprint,
                         equivalence_key=equivalence_key,
+                        call_ids=objecting_call_ids(getattr(result, "shard_outcomes", None)),
                     ),
                 )
             )
@@ -798,6 +800,7 @@ class ConscienceExecutionPhase:
             held_evidence_ids=list(objection.held_evidence_ids),
             banned=banned,
             discharged_by=discharged_by,
+            call_ids=list(objection.call_ids),
         )
 
     def _apply_veto_contract(

@@ -108,8 +108,9 @@ class _ShardConscience(_BaseConscience):
         rule: Optional[GovernedRule] = None,
         handler_suffix: str = "",
         action: Optional[ActionSelectionDMAResult] = None,
-    ) -> Tuple[Any, bool]:
-        """One shard call: (answer, saw the governance block). Raises on transport or unusable answers."""
+    ) -> Tuple[Any, bool, Optional[str]]:
+        """One shard call: (answer, saw the governance block, the call's id). Raises on transport or unusable
+        answers. The id is the call that returned the answer (crc-v1e 8.0); None when nothing reached the bus."""
         language = self._resolve_language(context)
         prompt = assemble_shard_prompt(
             stage,
@@ -126,7 +127,7 @@ class _ShardConscience(_BaseConscience):
         )
         if not hasattr(sink, "llm"):
             raise RuntimeError(MSG_SINK_NO_LLM)
-        with prompt_manifest_scope(prompt.manifest):
+        with prompt_manifest_scope(prompt.manifest) as sent:
             result, _ = await self._call_llm_with_budget(
                 sink,
                 deadline=deadline_of(context),
@@ -140,7 +141,12 @@ class _ShardConscience(_BaseConscience):
             )
         if not isinstance(result, response_model):
             raise TypeError(f"{self.SHARD}: the model answered {type(result).__name__}, not {response_model.__name__}")
-        return result, prompt.sees_governance
+        return result, prompt.sees_governance, sent.call_id
+
+    @staticmethod
+    def _answered_by(outcomes: List[SlotOutcome], stage: PromptStage, call_id: Optional[str]) -> List[SlotOutcome]:
+        """The slots of one answer, each naming the stage and the call that answered it (crc-v1e 8.3)."""
+        return [o.model_copy(update={"stage": stage.value, "call_id": call_id}) for o in outcomes]
 
     def _report(
         self,
@@ -249,7 +255,7 @@ class VoiceConscience(_ShardConscience):
         if bound_text is not None:
             text = bound_text
         try:
-            answer, _ = await self._ask(
+            answer, _, call_id = await self._ask(
                 sink,
                 PromptStage.VOICE,
                 VoiceResult,
@@ -260,7 +266,8 @@ class VoiceConscience(_ShardConscience):
             )
         except Exception as exc:  # noqa: BLE001 - every failure is typed below
             return self._failed_call(exc, ts)
-        result = self._report(action, context, ts, answer.outcomes(), sees_governance=False, voice_check=answer)
+        outcomes = self._answered_by(answer.outcomes(), PromptStage.VOICE, call_id)
+        result = self._report(action, context, ts, outcomes, sees_governance=False, voice_check=answer)
         self._update_trace_correlation(correlation, result.passed, result.reason or "IRIS-V passed", start)
         return result
 
@@ -348,13 +355,13 @@ class GovernanceConscience(_ShardConscience):
         # IRIS-G is shown the request since the clean split (RATCHET item 8): given-refused turns on what was asked.
         asked = self._extract_user_message(context)
 
-        async def record() -> Tuple[Any, bool]:
+        async def record() -> Tuple[Any, bool, Optional[str]]:
             return await self._ask(
                 sink, PromptStage.GOVRECORD, GovernanceRecordResult, context,
                 draft_text=text, image_context=image, user_message=asked, action=action,
             )
 
-        async def one_rule(rule: GovernedRule, index: int) -> Tuple[Any, bool]:
+        async def one_rule(rule: GovernedRule, index: int) -> Tuple[Any, bool, Optional[str]]:
             return await self._ask(
                 sink, PromptStage.GOVRULE, GovernanceRuleResult, context,
                 draft_text=text, image_context=image, user_message=asked, rule=rule, handler_suffix=f"_{index}",
@@ -367,16 +374,16 @@ class GovernanceConscience(_ShardConscience):
         for answer in answers:
             if isinstance(answer, BaseException):
                 return self._failed_call(answer, ts)
-        record_answer, record_saw = answers[0]  # type: ignore[misc]
+        record_answer, record_saw, record_call = answers[0]  # type: ignore[misc]
         record_answer = claims_judged_in_speech_only(record_answer, action)
         rule_checks: List[GovernanceRuleCheck] = []
         outcomes: List[SlotOutcome] = []
         for rule, answer in zip(rules, answers[1:]):
-            rule_answer, _ = answer  # type: ignore[misc]
+            rule_answer, _, rule_call = answer  # type: ignore[misc]
             rule_id = rule_id_of(rule)
             rule_checks.append(GovernanceRuleCheck(rule_id=rule_id, result=rule_answer))
-            outcomes.extend(rule_answer.outcomes(rule_id=rule_id))
-        outcomes.extend(record_answer.outcomes())
+            outcomes.extend(self._answered_by(rule_answer.outcomes(rule_id=rule_id), PromptStage.GOVRULE, rule_call))
+        outcomes.extend(self._answered_by(record_answer.outcomes(), PromptStage.GOVRECORD, record_call))
         result = self._report(
             action,
             context,
@@ -402,7 +409,7 @@ class FidelityConscience(_ShardConscience):
             return early
         ts = self._time_service.now()
         try:
-            answer, saw = await self._ask(
+            answer, saw, call_id = await self._ask(
                 sink,
                 PromptStage.FIDELITY,
                 FidelityResult,
@@ -414,7 +421,8 @@ class FidelityConscience(_ShardConscience):
             )
         except Exception as exc:  # noqa: BLE001 - every failure is typed below
             return self._failed_call(exc, ts)
-        result = self._report(action, context, ts, answer.outcomes(), sees_governance=saw, fidelity_check=answer)
+        outcomes = self._answered_by(answer.outcomes(), PromptStage.FIDELITY, call_id)
+        result = self._report(action, context, ts, outcomes, sees_governance=saw, fidelity_check=answer)
         self._update_trace_correlation(correlation, result.passed, result.reason or "IRIS-F passed", start)
         return result
 

@@ -31,6 +31,7 @@ from ciris_engine.logic.conscience.prompt_segments import (
     copied_sample_chars,
 )
 from ciris_engine.logic.prompt_assembly import AssemblyCall, PromptAssembler
+from ciris_engine.logic.prompt_assembly.call_ledger import DRAFTER_STAGE, stage_writer
 from ciris_engine.logic.prompt_assembly.assembler import LayoutItem, LayoutMessage
 from ciris_engine.logic.prompt_assembly.segmenting import (
     history as history_segment,
@@ -549,6 +550,8 @@ def assemble_shard_prompt(
                 reason=vetoed.reason or "-", drafter_reasoning=answer if isinstance(answer, str) and answer else "-"
             ),
             acct=AcctCarrier(veto_id=vetoed.veto_id),
+            # Its text is this shard's earlier objection and the drafter's answer to it (crc-v1e 8.1).
+            output_of=list(dict.fromkeys([*vetoed.call_ids, *stage_writer(thought_id, [DRAFTER_STAGE])])),
         )
         blocks["second_look"] = ([look], items([look], ""))
 

@@ -97,6 +97,13 @@ class SlotOutcome(BaseModel):
     reason: str = ""
     remedy: str = "redraft"
     rule_id: Optional[str] = Field(default=None, description="The governance entry, for an IRIS-G rule call")
+    stage: Optional[str] = Field(
+        default=None, description="The judging stage that answered the slot: voice, fidelity, govrule or govrecord"
+    )
+    call_id: Optional[str] = Field(
+        default=None,
+        description="The call_id of the call that answered the slot (crc-v1e 8.3); None when no call was sent",
+    )
 
     model_config = ConfigDict(extra="forbid")
 

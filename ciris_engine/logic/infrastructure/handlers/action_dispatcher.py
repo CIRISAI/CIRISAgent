@@ -2,7 +2,7 @@ import datetime
 import inspect
 import json
 import logging
-from typing import Any, Awaitable, Callable, Dict, Optional, Tuple
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
 from ciris_engine.logic import persistence
 from ciris_engine.logic.infrastructure.authorization.reasoning_scope import reasoning_scope
@@ -16,7 +16,7 @@ from ciris_engine.schemas.dma.results import ActionSelectionDMAResult
 from ciris_engine.schemas.runtime.accord_halt import ACCORD_HALT_REFUSAL, AccordHaltState
 from ciris_engine.schemas.runtime.audit import AuditActionContext
 from ciris_engine.schemas.runtime.contexts import DispatchContext
-from ciris_engine.schemas.runtime.enums import HandlerActionType, ThoughtStatus
+from ciris_engine.schemas.runtime.enums import HandlerActionType, TaskStatus, ThoughtStatus
 from ciris_engine.schemas.runtime.models import Thought
 from ciris_engine.schemas.runtime.node_ownership import NODE_UNCLAIMED_ERROR, NodeOwnership
 from ciris_engine.schemas.services.runtime_control import ActionResponse, RequesterFacts, StepPoint
@@ -85,7 +85,34 @@ class ActionDispatcher:
         facts = requester.current()
         if facts is not None and isinstance(dispatch_result, ActionResponse):
             dispatch_result.requester = facts
+        if isinstance(dispatch_result, ActionResponse):
+            dispatch_result.task_status_after, dispatch_result.task_thought_ids = self._task_after(thought_item)
         return dispatch_result
+
+    #: The statuses a handler leaves a task in when its thought ended the task (RATCHET crc-v1e section 8.2).
+    ENDED_TASK_STATUSES = frozenset({TaskStatus.COMPLETED, TaskStatus.REJECTED, TaskStatus.DEFERRED})
+
+    @classmethod
+    def _task_after(cls, thought_item: Any) -> Tuple[Optional[str], Optional[List[str]]]:
+        """(the task's status now the handler has returned, the task's thought ids when that status ended it).
+
+        The trace of an ending thought carries one digest over every thought of its task; the trace builder emits
+        it only when it holds all of the ids read here. Unreadable is (None, None): a trace fact never stops an
+        action, and an unknown task is not sealed as a whole.
+        """
+        task_id = getattr(thought_item, "source_task_id", None)
+        if not isinstance(task_id, str) or not task_id:
+            return None, None
+        try:
+            task = persistence.get_task_by_id_any_occurrence(task_id)
+            if task is None:
+                return None, None
+            if task.status not in cls.ENDED_TASK_STATUSES:
+                return task.status.value, None
+            return task.status.value, persistence.get_thought_ids_of_task(task_id)
+        except Exception as e:  # noqa: BLE001 - a trace fact never stops an action
+            logger.warning(f"Could not read task {task_id} after its action: {e}")
+            return None, None
 
 
     async def dispatch(

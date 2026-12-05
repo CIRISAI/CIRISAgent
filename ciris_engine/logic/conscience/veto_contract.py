@@ -46,6 +46,8 @@ from ciris_engine.schemas.runtime.veto_record import ObjectionType, VetoRecordEn
 #: ``retry_guidance``). The record rides beside it so the fold of the next pass
 #: sees vetoes a failed task write would otherwise lose.
 VETO_RECORD_FEEDBACK_KEY = "veto_record"
+#: The feedback key holding the call_ids of the judging calls whose objection the retry line quotes (crc-v1e 8.1).
+VETO_CALLS_FEEDBACK_KEY = "veto_call_ids"
 
 #: How many earlier vetoes the drafters are shown (most recent last).
 MAX_PRIOR_VETOES_SHOWN = 8
@@ -161,6 +163,38 @@ def veto_entries_of_feedback(feedback: Any) -> List[VetoRecordEntry]:
     return _entries(raw)
 
 
+def _distinct(values: Iterable[Optional[str]]) -> List[str]:
+    seen: List[str] = []
+    for value in values:
+        if value and value not in seen:
+            seen.append(value)
+    return seen
+
+
+def objecting_call_ids(outcomes: Any) -> List[str]:
+    """The call_ids of the judging calls that objected: the failed slots' calls, distinct, in the order read."""
+    return _distinct(getattr(o, "call_id", None) for o in (outcomes or []) if getattr(o, "failed", False))
+
+
+def veto_call_ids_of_feedback(feedback: Any) -> List[str]:
+    """The objecting calls a thought's conscience feedback names (dict or object form); [] when it names none."""
+    if feedback is None:
+        return []
+    raw = feedback.get(VETO_CALLS_FEEDBACK_KEY) if isinstance(feedback, dict) else getattr(feedback, VETO_CALLS_FEEDBACK_KEY, None)
+    return _distinct(v for v in (raw if isinstance(raw, list) else []) if isinstance(v, str))
+
+
+def feedback_output_of(feedback: Any) -> List[str]:
+    """The calls whose objections a retry's conscience feedback block holds (crc-v1e 8.1 ``output_of``).
+
+    In the order the block holds them: the veto that caused this retry (its line comes first), then the task's
+    recorded vetoes that are shown (:func:`format_prior_vetoes_block`). [] when none of them came from a call (a
+    veto the engine raised itself, a record written before calls were named).
+    """
+    shown = veto_entries_of_feedback(feedback)[-MAX_PRIOR_VETOES_SHOWN:]
+    return _distinct(veto_call_ids_of_feedback(feedback) + [c for entry in shown for c in entry.call_ids])
+
+
 def veto_entries_of_task(task: Any) -> List[VetoRecordEntry]:
     """The veto record a task carries."""
     return _entries(getattr(task, "veto_record", None))
@@ -234,10 +268,14 @@ def format_prior_vetoes_block(entries: List[VetoRecordEntry], language: str) -> 
 
 __all__ = [
     "MAX_PRIOR_VETOES_SHOWN",
+    "VETO_CALLS_FEEDBACK_KEY",
     "VETO_RECORD_FEEDBACK_KEY",
+    "objecting_call_ids",
+    "veto_call_ids_of_feedback",
     "action_equivalence_key",
     "action_fingerprint",
     "entry_equivalence_key",
+    "feedback_output_of",
     "authorization_evidence_id",
     "banned_entry_for",
     "format_prior_vetoes_block",

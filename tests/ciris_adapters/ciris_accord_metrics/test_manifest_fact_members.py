@@ -74,7 +74,15 @@ def test_the_members_ship_at_generic_and_the_file_requires_them() -> None:
     definitions = json.loads(SCHEMA_FILE.read_text())["definitions"]
     action = definitions["ActionResultData"]
     # policy_version is null when no call had a manifest and the seal strips nulls, so it cannot be required.
-    assert set(action["required"]) == {"run_kind", "requester_kind", "benefit_exchanged", *FACTS}
+    assert set(action["required"]) == {
+        "run_kind",
+        "requester_kind",
+        "benefit_exchanged",
+        *FACTS,
+        # crc-v1e section 8.2: on every ACTION_RESULT. call_manifest_digests is not: the seal strips an empty list.
+        "manifest_digest_alg",
+        "thought_manifests_digest",
+    }
     assert action["properties"]["policy_version"]["type"] == ["integer", "null"]
     assert all(action["properties"][name]["type"] == "boolean" for name in FACTS)
     # The manifest itself stays at detailed, whole.

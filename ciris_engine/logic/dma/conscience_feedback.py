@@ -70,7 +70,7 @@ def conscience_feedback_segment(
     trailing newline); its accounting carrier names the latest veto (FSD/PROMPT_CONTEXT_PROVENANCE.md §9).
     None on a first pass.
     """
-    from ciris_engine.logic.conscience.veto_contract import veto_entries_of_feedback
+    from ciris_engine.logic.conscience.veto_contract import feedback_output_of, veto_entries_of_feedback
     from ciris_engine.schemas.context.prompt_provenance import (
         AcctCarrier,
         PromptSegment,
@@ -91,6 +91,7 @@ def conscience_feedback_segment(
         source=SegmentSource.LLM_OUTPUT,
         text=f"{block}\n",
         acct=AcctCarrier(veto_id=entries[-1].veto_id if entries else None),
+        output_of=feedback_output_of(conscience_feedback),
     )
 
 

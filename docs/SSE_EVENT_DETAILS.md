@@ -326,7 +326,7 @@ interface DMAResultsEvent {
   task_id: string;
   timestamp: string;
 
-  // The weighing. The csdma and dsdma members were removed in 2.25.0.
+  // The weighing. The csdma and dsdma members were removed in 3.0.0.
   pdma: EthicalDMAResult; // Ethical Perspective DMA (PDMA)
 }
 

@@ -1,6 +1,6 @@
 # H3ERE Action Handlers
 
-> **2.25.0:** CSDMA and DSDMA are removed. The first pass runs two evaluators: PDMA (the weighing: ethics, realism, scope) and IDMA (the signed rules, the sender and the record). Text below that names CSDMA or DSDMA describes releases before 2.25.0.
+> **3.0.0:** CSDMA and DSDMA are removed. The first pass runs two evaluators: PDMA (the weighing: ethics, realism, scope) and IDMA (the signed rules, the sender and the record). Text below that names CSDMA or DSDMA describes releases before 3.0.0.
 
 ## Overview
 

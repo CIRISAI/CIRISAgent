@@ -134,7 +134,7 @@ class EthicalDMAResult(PromptCarrier):
 
     It is shown the accord, the agent's identity (approved amendments included), the request and the history,
     and no signed rule: what the rules give and what has been done are IDMA's; the action is ASPDMA's.
-    A low score is a finding the drafter reads; PDMA runs once (no bounce since 2.25.0).
+    A low score is a finding the drafter reads; PDMA runs once (no bounce since 3.0.0).
 
     ``extra="ignore"``: a stale localized prompt that still asks for the removed ``action`` field does not fail
     validation; the field is dropped.

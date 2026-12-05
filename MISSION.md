@@ -340,7 +340,7 @@ Each step is wrapped in `@streaming_step(StepPoint.X)` from
 ### 4.3 Two evaluators
 
 Decision-making algorithms in `ciris_engine/logic/dma/`. Both run in the
-`PERFORM_DMAS` step (CSDMA and DSDMA were removed in 2.25.0; their
+`PERFORM_DMAS` step (CSDMA and DSDMA were removed in 3.0.0; their
 questions, realism and scope, are PDMA's):
 
 - **`PDMA`** (Principled DMA, `dma/pdma.py`): the weighing. Ethics,

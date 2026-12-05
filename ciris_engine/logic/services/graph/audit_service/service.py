@@ -380,23 +380,35 @@ class GraphAuditService(BaseGraphService, AuditServiceProtocol, RegistryAwareSer
             AuditEntryResult with entry_id and hash chain data (if enabled)
         """
 
-        # Convert EventPayload to AuditEventData
-        audit_data = AuditEventData(
-            entity_id=str(getattr(event_data, "user_id", "unknown")),
-            actor=str(getattr(event_data, "service_name", "system")),
-            outcome=str(getattr(event_data, "result", "success")),
-            severity="info",
-            action=str(getattr(event_data, "action", event_type)),
-            resource=str(getattr(event_data, "service_name", event_type)),
-            reason=str(getattr(event_data, "error", "event_logged") or "event_logged"),
-            metadata={},
-        )
+        # An AuditEventData is written as the caller gave it. It used to be rebuilt from members it does not
+        # have (user_id, service_name, result, error), so every such entry was signed with actor "system",
+        # entity "unknown", reason "event_logged" and no metadata: the owner's stop and resume named nobody
+        # (0.6 end-to-end run). Any other payload is converted as before.
+        if isinstance(event_data, AuditEventData):
+            audit_data = event_data
+        else:
+            audit_data = AuditEventData(
+                entity_id=str(getattr(event_data, "user_id", "unknown")),
+                actor=str(getattr(event_data, "service_name", "system")),
+                outcome=str(getattr(event_data, "result", "success")),
+                severity="info",
+                action=str(getattr(event_data, "action", event_type)),
+                resource=str(getattr(event_data, "service_name", event_type)),
+                reason=str(getattr(event_data, "error", "event_logged") or "event_logged"),
+                metadata={},
+            )
         try:
             # Create audit entry with string-only details
             details_dict = {}
             for key, value in audit_data.model_dump().items():
-                if value is not None:
-                    details_dict[key] = str(value) if not isinstance(value, str) else value
+                if value is None:
+                    continue
+                if isinstance(value, str):
+                    details_dict[key] = value
+                elif isinstance(value, (dict, list)):
+                    details_dict[key] = json.dumps(value, sort_keys=True, default=str)
+                else:
+                    details_dict[key] = str(value)
 
             entry = AuditRequest(
                 entry_id=str(uuid4()),

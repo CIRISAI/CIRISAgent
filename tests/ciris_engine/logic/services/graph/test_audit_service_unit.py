@@ -130,6 +130,28 @@ class TestGraphAuditService:
         assert audit_service._started is False
 
     @pytest.mark.asyncio
+    async def test_log_event_keeps_who_did_what_and_why(
+        self, audit_service: GraphAuditService, mock_memory_bus: Mock
+    ) -> None:
+        """0.6 end-to-end run: the owner's stop and resume were signed into the audit chain with actor "system",
+        entity "unknown", reason "event_logged" and no metadata, because the event was rebuilt from members an
+        AuditEventData does not have."""
+        await audit_service.start()
+        event_data = AuditEventData(
+            entity_id="runtime",
+            actor="urn:ietf:params:oauth:ckt:sha-256:owner",
+            action="agent_stopped_by_owner",
+            resource="processor",
+            reason="drill",
+            metadata={"paused_at": "2026-12-05T04:51:00+00:00"},
+        )
+        await audit_service.log_event(event_type="agent_stopped_by_owner", event_data=event_data)
+
+        dumped = str(mock_memory_bus.memorize.call_args[1]["node"].model_dump())
+        assert "urn:ietf:params:oauth:ckt:sha-256:owner" in dumped
+        assert "event_logged" not in dumped and "unknown" not in dumped
+
+    @pytest.mark.asyncio
     async def test_log_event(self, audit_service: GraphAuditService, mock_memory_bus: Mock) -> None:
         """Test logging an event."""
         await audit_service.start()

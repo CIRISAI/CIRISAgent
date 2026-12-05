@@ -50,6 +50,7 @@ GRATITUDE_SIGNALED / CREDIT_GENERATED).
 
 import asyncio
 import base64
+import binascii
 import hashlib
 import json
 import logging
@@ -282,6 +283,28 @@ MOCK_LLM_REFUSAL_TOKEN = "trace_mock_llm_refused"
 #: Without trace consent, the `[SEAL] SKIPPED` warning is logged for the first
 #: skipped trace and then once per this many (the count is always kept).
 SKIP_LOG_EVERY = 100
+
+
+
+def audit_signature_reference(signature: Any) -> Optional[str]:
+    """The trace's ``audit_signature``: ``sha256:`` and the SHA-256 of the audit entry's signature bytes (crc-v1e §9).
+
+    A composite signature is 3,373 bytes, about 4,500 characters of base64, and the member holds 256. The trace
+    carries the digest of the raw signature bytes (not of the base64 text); the signature itself stays in the audit
+    chain under ``audit_entry_id``. None only when the event has no audit signature. A value that is not base64 is
+    not passed on and not hashed as text: it is logged and the member is left null.
+    """
+    if not isinstance(signature, str) or not signature:
+        return None
+    text = signature.strip().replace("-", "+").replace("_", "/")
+    try:
+        raw = base64.b64decode(text + "=" * (-len(text) % 4), validate=True)
+    except (ValueError, binascii.Error):
+        logger.error("accord metrics: an audit signature is not base64; audit_signature left null on this trace")
+        return None
+    if not raw:
+        return None
+    return "sha256:" + hashlib.sha256(raw).hexdigest()
 
 
 class CaptureHealthState(str, Enum):
@@ -2469,7 +2492,7 @@ class AccordMetricsService:
                 data["models_used"] = event.get("models_used", [])
                 data["api_bases_used"] = event.get("api_bases_used", [])
                 data["execution_error"] = event.get("error")
-                data["audit_signature"] = event.get("audit_signature")
+                data["audit_signature"] = audit_signature_reference(event.get("audit_signature"))
             # FULL: Add parameters and full positive moment text
             if is_full:
                 data["action_parameters"] = _serialize(action_params) if action_params else {}

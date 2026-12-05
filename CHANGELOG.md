@@ -15,6 +15,7 @@ Agent 3.0 runs on ciris-server 0.6 and nothing older. Every signature is one com
 - **The switch that turns local trace capture on is still a local row signed by the agent's key.** By CC 3.3.1 and 3.1.9 it should be node configuration written by the node or its owner. The row never leaves the node and nothing shares traces on its strength. It moves when the server offers the configuration read.
 - **A node claimed remotely, with no owner key on it, shares no traces.** The owner-request path is not built on 0.6.
 - **Whether a shared trace reached another node cannot be read on 0.6.** The agent reports only the local answer, shared or refused.
+- **The release gate asserts admission, not reach.** `tools/dev/assert_traces_admitted.py` requires this node to hold every trace the agent sealed, with the sealed component count, and fails on a refused signed row; it asserts nothing about another node until the receiver-side read exists. The safety battery's `delivery` member records the same (`reach: not_asserted_on_0.6`).
 - **No location proof is attached to traces**: 0.6 has no mint call.
 - **A trace over 1 MiB is stored and not replicated** (Persist #1293).
 - Not enforced anywhere yet: no minor may steward an agent (CC 3.2). Not built: the help and report channel of CC 3.4.

@@ -2,7 +2,7 @@
 """Say which layer broke when a five-platform leg fails, and why.
 
 WHY THIS EXISTS. On 2026-09-04 a gate run failed on three legs and the logs
-said, in full: "windows interact failed", "ios: no [DELIVERY-PROBE] lines",
+said, in full: "windows interact failed", "ios: the agent sealed nothing",
 "none of the given log paths exist". Reconstructing what actually happened took
 a dozen queries and produced two WRONG conclusions on the way -- first that the
 release's targetSdk bump had broken Android, then that the client bump had. The
@@ -138,7 +138,11 @@ SIGNATURES: list[tuple[str, str, str]] = [
         r"element .*not found|no element with testTag|wait_for.*timed out|tagged but not dr",
         "the UI never reached the awaited state",
     ),
-    ("DELIVERY", r"no \[DELIVERY-PROBE\] lines|highest rung reached", "traces did not reach the required rung"),
+    (
+        "DELIVERY",
+        r"NOT ADMITTED|the agent sealed nothing|UNREADABLE, not a pass|MOCK RUN: the node refuses",
+        "traces were not admitted to this node (or admission could not be read)",
+    ),
     (
         "SILENT",
         r"message_type=='agent' row|agent did not answer|no reply",
@@ -159,7 +163,7 @@ PHASE_DEFAULT = {
     "login-noai": ("CLIENT", "login against a node-only backend did not complete"),
     "reset": ("CLIENT", "the client-side device reset did not complete"),
     "interact": ("SILENT", "no reply was rendered"),
-    "delivery": ("DELIVERY", "trace delivery did not reach the required rung"),
+    "delivery": ("DELIVERY", "trace admission was not established"),
     "identity": ("AGENT", "the one-holder-per-identity invariant broke"),
     # five-platform-modular-qa.yml
     "reach": ("INFRA", "the host could not reach the platform's backend after setup"),

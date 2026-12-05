@@ -207,7 +207,7 @@ Available modules:
     parser.add_argument(
         "--federation-delivery",
         action="store_true",
-        help="Boot the QA server with CEG federation delivery enabled (dials the canonical peer) and, after the run, verify traces reached canonical-server-1 (rooting + delivery metrics).",
+        help="Boot the QA server with CEG federation delivery enabled (dials the canonical peer) and, after the run, report trace admission on this node (sealed, shared). Reach to another node is not asserted on ciris-server 0.6.",
     )
     parser.add_argument(
         "--canonical-peer",

@@ -100,21 +100,21 @@ def test_a_platform_that_cannot_run_fails_rather_than_vanishing(raw: str) -> Non
     assert "overall=1" in ios_skip, "iOS skips without failing the job"
 
 
-def test_the_trace_gate_still_runs_and_still_asks_for_replication(raw: str) -> None:
-    """Reaching Interact is half the gate; traces reaching the canonical is the other half.
+def test_the_trace_gate_still_runs_and_asks_the_node(raw: str) -> None:
+    """Reaching Interact is half the gate; the node holding what the agent sealed is the other half.
 
-    It still asks for `replication`, never `ship`: 'ship' keys on
-    envelopes_sent_total, which is blind to the replication plane
-    (CIRISEdge#434). Softening the RUNG would quietly redefine "delivered".
+    On ciris-server 0.6 the gate asserts admission and says reach is not asserted. It must not be pointed at
+    the receipt route 0.6 removed, and it must read the node (a log line is not the proof).
     """
-    assert "assert_traces_reached_canonical.py" in raw
-    assert "--require replication" in raw
-    assert "--require ship" not in raw, (
-        "'ship' keys on envelopes_sent_total, which is blind to the replication "
-        "plane (CIRISEdge#434) — the gate must require 'replication'"
-    )
-    after = raw.split("python3 tools/dev/assert_traces_reached_canonical.py")[1]
+    assert "assert_traces_admitted.py" in raw
+    assert "assert_traces_reached_canonical" not in raw and "delivery-receipt" not in raw
+    after = raw.split("python3 tools/dev/assert_traces_admitted.py")[1]
+    invocation = after.split("trace_status=$?")[0]
+    assert "--node-url" in invocation, "the node's own trace list is not read"
+    assert "--mock-ok" not in invocation, "a live gate must not accept a mock run"
     assert 'case "$trace_status" in' in after, "the result is not dispatched on at all"
+    assert "not_asserted_on_0.6" in raw, "the workflow does not say reach is not asserted"
+
 
 def test_the_interact_gate_is_still_fatal(raw: str) -> None:
     """Whatever happens to the trace rung, silence on screen must stay fatal.
@@ -195,7 +195,7 @@ def test_each_platform_starts_from_a_clean_host(raw: str) -> None:
 
 
 def _trace_branches(raw: str) -> dict:
-    after = raw.split("python3 tools/dev/assert_traces_reached_canonical.py")[1]
+    after = raw.split("python3 tools/dev/assert_traces_admitted.py")[1]
     case_block = after.split('case "$trace_status" in')[1].split("esac")[0]
     branches = {}
     for chunk in case_block.split(";;"):
@@ -208,7 +208,7 @@ def _trace_branches(raw: str) -> dict:
     return branches
 
 
-def test_delivery_is_enforced_on_every_rung(raw: str) -> None:
+def test_admission_is_enforced_on_every_result(raw: str) -> None:
     """2.16.3 (Eric, 2026-10-21): every non-zero trace result fails the job.
 
     It was report-only from 2.9.45 while upstream rebuilt KEX/replication. Once
@@ -223,7 +223,7 @@ def test_delivery_is_enforced_on_every_rung(raw: str) -> None:
     for code in ("1", "2", "3", "4", "5", "*"):
         assert "overall=1" in branches[code], f"trace exit {code} does not fail the job"
         assert "::error::" in branches[code], f"trace exit {code} does not say why"
-        assert "traces_json=true" not in branches[code], f"trace exit {code} is recorded as delivered"
+        assert "traces_json=true" not in branches[code], f"trace exit {code} is recorded as admitted"
 
 
 def test_the_tile_requires_chat_and_traces(raw: str) -> None:
@@ -494,28 +494,27 @@ def test_the_no_ai_login_leg_declares_the_install_it_drives(raw: str) -> None:
     assert "--run-without-ai" not in raw[j - 500 : j]
 
 
-def test_authored_traces_are_enforced(raw: str) -> None:
-    """authored > 0 is requested and FATAL (exit 5).
+def test_sealing_nothing_is_enforced(raw: str) -> None:
+    """Sealing nothing is FATAL (exit 5), and so is a mock run on this live gate (exit 3).
 
     2026-10-09..14 every platform authored 0 traces and the job stayed green.
     """
-    after = raw.split("python3 tools/dev/assert_traces_reached_canonical.py")[1]
-    invocation = after.split("trace_status=$?")[0]
-    assert "--require-authored" in invocation, "the authored rung is not requested"
-    assert "overall=1" in _trace_branches(raw)["5"], "authored=0 does not fail the job"
+    branches = _trace_branches(raw)
+    assert "overall=1" in branches["5"], "sealed nothing does not fail the job"
+    assert "overall=1" in branches["3"] and "MOCK RUN" in branches["3"], "a mock run is not named or not fatal"
+    assert "UNREADABLE" in branches["4"], "an unreadable list is not named"
 
 
-
-def test_the_trace_gate_polls_across_replication_rounds(raw: str) -> None:
-    """Delivery takes 9-32 s (a ~30 s replication round): the gate must poll for
-    about three rounds, not two reads, and not the old four minutes."""
+def test_the_trace_gate_retries_a_local_read(raw: str) -> None:
+    """Admission is immediate (the seal returns after the node kept the trace), so the wait only covers a local
+    read that fails (a login timeout). It is a bounded retry, not a long poll."""
     import re
 
-    after = raw.split("python3 tools/dev/assert_traces_reached_canonical.py")[1]
+    after = raw.split("python3 tools/dev/assert_traces_admitted.py")[1]
     invocation = after.split("trace_status=$?")[0]
     m = re.search(r"--wait-secs (\d+)", invocation)
-    assert m, "the trace gate has no wait window"
-    assert 60 <= int(m.group(1)) <= 180, f"--wait-secs {m.group(1)} is not ~three replication rounds"
+    assert m, "the trace gate has no retry window"
+    assert 30 <= int(m.group(1)) <= 120, f"--wait-secs {m.group(1)}"
     assert "--poll-secs" in invocation
 
 

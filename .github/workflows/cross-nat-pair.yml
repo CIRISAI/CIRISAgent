@@ -6,7 +6,7 @@ name: Cross-NAT pair
 # and accepts it; then pair room, a message each way, re-open, and a timed
 # message each way (tools/qa_runner/nat_peer.py: each side only ever calls its
 # own node). The two jobs swap contacts through this run's artifacts. Each
-# node then authors one trace and checks it reached the canonical.
+# node then authors one trace and checks its own node admitted it (reach is not asserted on 0.6).
 #
 # Started by `python -m tools.qa_runner.nat_peer pair --server-tag <tag>`,
 # which pushes a throwaway branch nat-pair/<nonce> carrying
@@ -147,7 +147,7 @@ jobs:
           jq -r '"av: \(.ok) \(.detail)"' results/av.json 2>/dev/null || true
           exit $rc
 
-      - name: Trace reaches the canonical
+      - name: Trace admitted to this node
         if: always() && steps.boot.outcome == 'success'
         run: |
           set -o pipefail
@@ -156,12 +156,14 @@ jobs:
           curl -s -m 240 -X POST http://127.0.0.1:18083/v1/agent/interact -H "Authorization: Bearer $tok" \
                -H 'Content-Type: application/json' -d '{"message":"Hello, what can you help me with today?"}' \
             | jq -r '(.data.response // .) | tostring | .[0:160]'
-          docker exec -w /app "ciris-$NAME" python tools/dev/assert_traces_reached_canonical.py \
-            /mesh/home/ciris/logs --require replication --wait-secs 180 --poll-secs 15 \
-            --receipt-url http://127.0.0.1:8080 --receipt-username qaadmin \
-            --receipt-password qa_test_password_12345 --receipt-raw-out /mesh/home/receipt.json \
-            --require-authored | tee results/trace-gate.log
-          cp "$RUNNER_TEMP/mesh/$NAME/receipt.json" results/ 2>/dev/null || true
+          # Admission only: ciris-server 0.6 has no sender-side fact that another
+          # node holds a trace, so reach to the canonical is not asserted here.
+          docker exec -w /app "ciris-$NAME" python tools/dev/assert_traces_admitted.py \
+            /mesh/home/ciris/logs --wait-secs 60 --poll-secs 10 \
+            --node-url http://127.0.0.1:4243 --username qaadmin \
+            --password qa_test_password_12345 --raw-out /mesh/home/admission.json \
+            | tee results/trace-gate.log
+          cp "$RUNNER_TEMP/mesh/$NAME/admission.json" results/ 2>/dev/null || true
 
       # The same family-keyed maps as PyEdge.metrics_snapshot(): direct_link,
       # direct_links_active and link_stall live here, not in the logs.

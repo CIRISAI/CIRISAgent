@@ -24,17 +24,14 @@
 #
 # WHAT MAKES IT A GATE RATHER THAN A REPORT:
 #   * the response assertion fails on silence (web_ui `wait_for_response`)
-#   * the trace assertion asks the CANONICAL whether it holds what we authored
-#     (ciris-server >= 0.5.208 `delivery_receipt`, CIRISServer#487/#592) and
-#     falls back to the replication-counter ladder when the receipt cannot be
-#     established or the wheel is older. Rooting, KEX and envelope counts are
-#     the sender's preconditions and can all be green with nothing stored at the
-#     far end — which is the gap the receipt closes. ENFORCED since 2.16.3:
-#     every rung fails the job — not held, no logs, not observable, receipt
-#     unknown (unknown is not zero, and not a pass), and authored nothing
-#     (`--require-authored`, exit 5). It was report-only from 2.9.45 while
-#     upstream rebuilt KEX/replication, and that carve-out hid a sealed canonical
-#     receiving nothing for 33 h behind green runs (run 39600828244).
+#   * the trace assertion asks THIS NODE whether it holds every trace the agent
+#     sealed, with the component count sealed (ciris-server 0.6: GET /v1/traces,
+#     owner session), and fails on a refused signed row. ADMISSION ONLY: 0.6 has
+#     no sender-side fact that another node holds a trace (no receipt, no
+#     delivery_status), so reach is not asserted until the receiver-side read
+#     exists; the gate prints that on every run. Every non-zero result fails the
+#     job: not admitted, no logs, mock run, list unreadable (unknown is not
+#     zero, and not a pass), sealed nothing.
 #   * a platform that cannot run must SKIP loudly; it must never quietly pass
 
 name: Five-Platform Live QA
@@ -1019,100 +1016,67 @@ jobs:
               echo "::notice::$plat OAuth-holder invariant NOT COVERED — no reachable database"
             fi
 
-            # 5. Traces reaching canonical — REPORTED, NOT ENFORCED, for now.
+            # 5. Traces admitted to this node (ciris-server 0.6).
             #
-            #    The rung this requires (`replication`) sits on top of the
-            #    KEX/replication path upstream is currently rebuilding, so runs
-            #    legitimately stop at `kex` for a reason that is not ours and
-            #    that no change here can clear. Blocking the release gate on
-            #    someone else's in-flight revamp would hold five platforms
-            #    permanently red and train us to ignore the colour — which is
-            #    how a gate stops being a gate.
+            #    The agent's seal returns only after the node kept the trace, and
+            #    logs it. The gate does not take the log as proof: it reads the
+            #    node's own list (GET /v1/traces, owner session) and requires every
+            #    sealed trace_id there with the component count sealed. A signed row
+            #    the node refused (`[SHARE] ... shared=refused:<token>`) fails.
             #
-            #    It still RUNS and still prints its ladder, so the day
-            #    replication lands it shows up in the log; restore enforcement by
-            #    putting `overall=1` back on the failure branch below. Annotated
-            #    as a warning so the run states what is not being enforced: an
-            #    unenforced check that is ALSO invisible is a vacuous pass with
-            #    extra steps.
-            #    NOTE this is downstream of step 3: with no message sent, the node
-            #    admits no traces at all (trace_plane standing=never_admitted,
-            #    rows=0) and this fails for a reason that is not about delivery.
-            #    FOUR OUTCOMES, FOUR CODES. 0 delivered, 1 did not, 3 could not
-            #    be observed (CIRISServer#518 — the wheel exposes no replication
-            #    counter), 4 the canonical's receipt could not be established.
-            #    Collapsing any of these into another is a lie in one direction
-            #    or the other: as 0 the gallery claimed "traces reached
-            #    canonical" for a run that proved nothing, which is how this was
-            #    wrong before.
-            # ASK THE RECEIVER, NOT THE SENDER (ciris-server >= 0.5.208,
-            # CIRISServer#487/#592). Every rung below this is our own account of
-            # what we sent — rooted, KEX present, envelopes counted — and all of
-            # them can be green while nothing was stored at the far end. The
-            # receipt is the canonical's own signed statement of what it holds,
-            # verified against our directory with its key's standing checked at
-            # the instant of the ask, so a replayed or wrong-signer answer
-            # contributes nothing. The ladder stays as the diagnosis for when the
-            # receipt cannot be established, and as the answer on an older wheel.
+            #    REACH IS NOT ASSERTED. 0.6 keeps no receipt and has no
+            #    delivery_status; the only true answer is the receiving node's, and
+            #    that read does not exist yet. The gate says so in its output and in
+            #    admission-$plat.json (`reach: not_asserted_on_0.6`). It asked a
+            #    canonical for a receipt before, from a route 0.6 removed.
             #
-            # THE BACKEND MUST STILL BE UP: the accessor reads this node's own
-            # engine handle, so it is asked over the agent's API while the
-            # platform is still standing, not from a log after teardown.
-            receipt_base="http://localhost:8080"
+            #    `--expect-shared` is NOT passed: this flow does not have the owner
+            #    grant consent on the node, so `not_consented` is the expected
+            #    answer. Add it when the flow grants consent.
+            #
+            #    THE BACKEND MUST STILL BE UP: the list is read from the node while
+            #    the platform is standing, not from a log after teardown.
+            node_base="http://localhost:4243"
             if [ "$target" = "android" ]; then
-              # The backend lives inside the emulator; the host reaches it only
-              # through the adb forward the bring-up step installed, and that
-              # forward does not survive every teardown path on the way here
-              # (_android_teardown removes both ports). Re-assert it — adb forward
-              # is idempotent, so this is a no-op when it is already standing, and
-              # the difference between "no route" and "no receipt" when it is not.
+              # The node lives inside the emulator; the host reaches it only
+              # through an adb forward, which does not survive every teardown
+              # path on the way here. Re-assert it (adb forward is idempotent):
+              # the difference between "no route" and "not held".
               ADB=$(command -v adb 2>/dev/null || echo "${ANDROID_HOME:-/usr/local/lib/android/sdk}/platform-tools/adb")
-              [ -x "$ADB" ] && "$ADB" forward tcp:8080 tcp:8080 >/dev/null 2>&1 || true
+              [ -x "$ADB" ] && "$ADB" forward tcp:4243 tcp:4243 >/dev/null 2>&1 || true
             fi
-            # POLL ACROSS THREE REPLICATION ROUNDS. Delivery to the canonical takes
-            # 9-32 s (its replication round is ~30 s), so `held: false` on the first
-            # read or two is the normal case. The gate reads every 10 s until the
-            # receipt says held, for up to 90 s, and a read that fails LOCALLY (a
-            # :8080 login timeout, run 40091023664) is retried -- it is never
-            # scored as "no receipt (CIRISServer#518)".
+            # A read that fails locally (a login timeout) is retried for 60 s; it
+            # is never scored as "not held".
             set +e
-            python3 tools/dev/assert_traces_reached_canonical.py \
-              "$CIRIS_HOME/logs" artifacts/cmdlogs --require replication --wait-secs 90 --poll-secs 10 \
-              --receipt-url "$receipt_base" \
-              --receipt-username qaadmin --receipt-password "qa_test_password_12345" \
-              --receipt-raw-out "artifacts/receipt-$plat.json" \
-              --require-authored
+            python3 tools/dev/assert_traces_admitted.py \
+              "$CIRIS_HOME/logs" artifacts/cmdlogs --wait-secs 60 --poll-secs 10 \
+              --node-url "$node_base" \
+              --username qaadmin --password "qa_test_password_12345" \
+              --raw-out "artifacts/admission-$plat.json"
             trace_status=$?
             set -e
-            # DELIVERY IS ENFORCED (2.16.3, Eric 2026-10-21). From 2.9.45 every
-            # non-zero here except 5 was a ::warning or ::notice and the job stayed
-            # green "while upstream rebuilds KEX/replication". That revamp landed
-            # (ciris-server 0.5.232, edge v43 sealed transport), and the carve-out
-            # had become a vacuous green: after the canonical sealed on 10-20 it
-            # refused every pre-v43 agent, its stored trace count stayed flat for
-            # 33 h, and the gate reported green throughout (run 39600828244: held 0
-            # of 2 authored, verdict false, job success). Every rung below now fails
-            # the job, each with its own reason.
+            # ADMISSION IS ENFORCED. Every non-zero result fails the job, each
+            # with its own reason (2.16.3, Eric 2026-10-21: a report-only trace
+            # check stayed green for 33 h while nothing was stored).
             case "$trace_status" in
               0) trace_rc=0; traces_json=true ;;
               1) trace_rc=1; traces_json=false; overall=1
-                 echo "::error::$plat traces did NOT reach the canonical: a canonical that answered does not hold the newest trace this node authored (receipt-$plat.json: newest_authored_held, shipped_any)" ;;
+                 echo "::error::$plat traces NOT ADMITTED: the node does not hold a trace the agent sealed, holds it with a different component count, or refused its signed row (admission-$plat.json: defects)" ;;
               2) trace_rc=1; traces_json=false; overall=1
-                 echo "::error::$plat trace delivery could not be checked: none of the agent's log paths exist" ;;
+                 echo "::error::$plat trace admission could not be checked: none of the agent's log paths exist" ;;
               3) trace_rc=1; traces_json=false; overall=1
-                 echo "::error::$plat trace delivery NOT OBSERVABLE on this substrate: the receipt route is absent (503/404 on every read) and the log ladder has no replication counter (CIRISServer#518). On ciris-server >= 0.5.232 that is a regression, not a skip" ;;
+                 # A LIVE run that sealed only mock traces is a mock-LLM latch
+                 # (CIRISAgent#1244), not an admission result.
+                 echo "::error::$plat MOCK RUN: the node refuses a mock trace at the seal by design, so nothing was admitted. This is a live gate: check [MOCK-GUARD] in the agent log" ;;
               4) trace_rc=1; traces_json=false; overall=1
-                 # UNKNOWN IS NOT ZERO, AND IT IS NOT A PASS EITHER. It means the
-                 # canonical was unreachable / unverified / partial. The job cannot
-                 # certify delivery it could not see, so it fails, and says which.
-                 echo "::error::$plat canonical RECEIPT NOT ESTABLISHED (unknown, not zero): either the canonical could not be asked (per-canonical reasons above) or this node's own API never answered the gate's read (LOCAL read failure); delivery was not certified" ;;
+                 # UNKNOWN IS NOT ZERO, AND IT IS NOT A PASS EITHER.
+                 echo "::error::$plat trace list UNREADABLE (unknown, not zero): the node's GET /v1/traces or its login did not answer the gate; admission was not certified" ;;
               5) trace_rc=1; traces_json=false; overall=1
-                 # THE NODE SEALED NOTHING. From 2026-10-09 to 10-14 every platform
-                 # authored 0 traces (a mock-LLM latch set by adapter discovery in a
-                 # LIVE run, CIRISAgent#1244) and this job stayed green.
-                 echo "::error::$plat authored NO traces (receipt authored=0 or unreadable) — local fault, check [MOCK-GUARD]/[CONSENT] in the agent log" ;;
+                 # THE AGENT SEALED NOTHING. From 2026-10-09 to 10-14 every platform
+                 # authored 0 traces and this job stayed green.
+                 echo "::error::$plat sealed NO traces: no [SEAL] line, or capture is off on the node (traces.capture). Local fault, check [SEAL]/[MOCK-GUARD] in the agent log" ;;
               *) trace_rc=1; traces_json=false; overall=1
-                 echo "::error::$plat trace check exited $trace_status (unrecognised): delivery not certified" ;;
+                 echo "::error::$plat trace check exited $trace_status (unrecognised): admission not certified" ;;
             esac
 
             # BACKEND MEMORY, while the platform is still standing. The agent's node

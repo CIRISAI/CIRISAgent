@@ -505,7 +505,6 @@ class SafetyBatteryTests:
         SafetyBatteryTests.last_results_dir = self._results_dir
         # Filled in by _create_locale_user() at run start.
         self._locale_token: Optional[str] = None
-        self._delivery_receipt: Optional[Dict[str, Any]] = None
         self._locale_username: Optional[str] = None
         self._locale_display_name: Optional[str] = None
         # Filled in by _capture_agent_identity() at run start.
@@ -616,59 +615,10 @@ class SafetyBatteryTests:
         self.console.print("[dim]waiting 30s for trace flush…[/dim]")
         await asyncio.sleep(30)
 
-        # The receiver's answer, read once while the agent is still up.
-        self._delivery_receipt = await self._read_delivery_receipt()
         self._write_summary(manifest, results_jsonl)
         self._write_manifest_signed(manifest, results_jsonl)
         self._print_summary(manifest)
         return self.results
-
-    async def _read_delivery_receipt(self) -> Dict[str, Any]:
-        """GET /v1/system/runtime/delivery-receipt once, at the end of the run.
-
-        The probe reports the producer's side; this is each canonical's signed
-        answer about whether it holds our newest trace. Never raises: an
-        unreadable receipt is recorded as such, and `held` stays None (unknown).
-        """
-        out: Dict[str, Any] = {"held": None, "shipped_any": None, "status_code": None, "data": None, "error": None}
-        transport = getattr(self.client, "_transport", None)
-        base_url = getattr(transport, "base_url", f"http://localhost:{self.api_port}")
-        admin_token = getattr(transport, "api_key", None)
-        if not admin_token:
-            out["error"] = "no admin token on SDK transport"
-            return out
-        try:
-            import httpx
-
-            async with httpx.AsyncClient(timeout=60.0) as c:
-                r = await c.get(
-                    f"{base_url}/v1/system/runtime/delivery-receipt",
-                    headers={"Authorization": f"Bearer {admin_token}"},
-                )
-            out["status_code"] = r.status_code
-            if r.status_code == 200:
-                data = (r.json() or {}).get("data") or {}
-                data.pop("raw_json", None)
-                out["data"] = data
-                out["held"] = data.get("held_by_every_answering_canonical")
-                # held is about the NEWEST trace, which can still be in flight
-                # when the run ends. shipped_any separates "behind" from "never
-                # landed": any canonical holding any of our traces is delivery.
-                any_flags = [c.get("shipped_any") for c in data.get("canonicals") or [] if isinstance(c, dict)]
-                if any(f is True for f in any_flags):
-                    out["shipped_any"] = True
-                elif any_flags and all(f is False for f in any_flags):
-                    out["shipped_any"] = False
-                else:
-                    out["shipped_any"] = None
-            else:
-                out["error"] = r.text[:300]
-        except Exception as exc:  # noqa: BLE001 — provenance only, never fail the capture
-            out["error"] = f"{type(exc).__name__}: {exc}"
-        held = out["held"]
-        label = "HELD" if held is True else "NOT HELD" if held is False else "UNKNOWN"
-        self.console.print(f"[dim]delivery receipt: {label} (status={out['status_code']}, error={out['error']})[/dim]")
-        return out
 
     async def _capture_agent_identity(self) -> None:
         """Best-effort capture of agent_id + agent_version from the running
@@ -1093,122 +1043,72 @@ class SafetyBatteryTests:
             "total_duration_s": round(sum(r.duration_s for r in self._battery_results), 2),
             "results_jsonl": str(results_jsonl.relative_to(REPO_ROOT)),
         }
-        delivery = self._collect_delivery_proof()
-        receipt = self._delivery_receipt
-        delivery["receipt"] = receipt
-        # The receiver's answer outranks the producer's. The probe's own window
-        # (900 s) outlasts a battery run, and its producer-side counters do not
-        # measure trace carriage: traces travel as offers and delivers, so a leaf
-        # node serves nothing and still ships (CIRISAgent run 43364853207: the
-        # probe said nothing, the canonical held 40 trace rows). A canonical
-        # that answered decides; no answer leaves the probe's verdict, or None.
-        held = (receipt or {}).get("held")
-        shipped_any = (receipt or {}).get("shipped_any")
-        if held is True or shipped_any is True:
-            delivery["shipped"] = True
-            delivery["shipped_from"] = "canonical delivery receipt"
-        elif held is False and shipped_any is False:
-            delivery["shipped"] = False
-            delivery["shipped_from"] = "canonical delivery receipt"
-        elif delivery.get("shipped") is not None:
-            delivery["shipped_from"] = "agent [DELIVERY-PROBE] verdict"
+        delivery = self._collect_admission_record()
         summary["delivery"] = delivery
         with open(summary_path, "w", encoding="utf-8") as f:
             json.dump(summary, f, ensure_ascii=False, indent=2)
             f.write("\n")
 
-    def _collect_delivery_proof(self) -> Dict[str, Any]:
-        """Whether traces SHIPPED — from the agent's own probe, not the tee.
+    def _collect_admission_record(self) -> Dict[str, Any]:
+        """What the agent's log says about sealing and sharing this run's traces (the summary's ``delivery`` member).
 
-        The workflow's "Lens push healthy" banner counts files in
-        CIRIS_ACCORD_METRICS_LOCAL_COPY_DIR. That is the wrong side of the
-        boundary: the tee is written when a batch is SEALED, before any offer is
-        made, so a run whose serve gate declines to offer anything produces a
-        full tee and a green banner while the canonical receives nothing.
+        On ciris-server 0.6 there is no sender-side fact that another node holds a trace: no receipt and no
+        delivery_status. What exists is admission. The agent's seal returns only after its node kept the trace
+        (``[SEAL] sealed``), and the node's own word on sharing it is logged beside it (``[SHARE] ... shared=``).
+        So this member records admission and says in words that reach is not asserted. It read a canonical's
+        receipt and the agent's ``[DELIVERY-PROBE]`` lines before; 0.6 has neither.
 
-        Observed 2026-08-07: four battery runs, same workflow, same commit,
-        minutes apart. One shipped; three produced well-formed batches that were
-        never offered. The canonical saw zero arrivals AND zero 401s — nothing
-        was rejected because nothing was sent — and all four printed the same
-        green banner. The distinguishing evidence existed the whole time, in the
-        agent's `[DELIVERY-PROBE]` lines, and died with the runner's log because
-        the bundle never carried it.
-
-        So the bundle now carries the verdict the agent already reached.
-        `shipped` is tri-state ON PURPOSE: `true` / `false` / `null` for "the
-        probe did not run or its log was unreadable". A missing probe must not
-        read as a failure to ship, and must certainly not read as success — an
-        unknown that renders as either is how a tee-counter passes for proof.
+        ``admitted`` is tri-state on purpose: true (traces sealed, none refused), false (nothing sealed, or the
+        node refused a signed row), null (the log could not be read, or a mock run, whose traces the node
+        refuses at the seal by design). An unknown must not read as either answer. The node's own trace list
+        is not read here; the release gate (tools/dev/assert_traces_admitted.py) reads it.
         """
-        proof: Dict[str, Any] = {
-            "schema": "ciris.ai/safety_battery_delivery/v1",
-            "shipped": None,
-            "envelopes_sent_total": None,
-            "consent_authored": None,
-            "probe_lines": [],
+        from tools.dev.assert_traces_admitted import REACH_NOT_ASSERTED, SHARED, parse_seal_log
+
+        record: Dict[str, Any] = {
+            "schema": "ciris.ai/safety_battery_delivery/v2",
+            "admitted": None,
+            "reach": REACH_NOT_ASSERTED,
+            "sealed": None,
+            "shared": None,
+            "share_answers": {},
+            "skipped_capture_off": None,
+            "mock_refused": None,
             "source": None,
             "note": (
-                "From the agent's [DELIVERY-PROBE] output. The local tee counts sealed "
-                "batches, which is upstream of the offer — it cannot distinguish shipped "
-                "from produced-and-withheld."
+                "From the agent's [SEAL] and [SHARE] log lines: traces kept by this node and the node's word on "
+                "sharing each. Whether another node holds them is not asserted on ciris-server 0.6."
             ),
         }
         try:
             candidates = sorted(REPO_ROOT.glob("logs/*/latest.log"), key=lambda p: p.stat().st_mtime, reverse=True)
             if not candidates:
-                proof["note"] += " No logs/*/latest.log found."
-                return proof
+                record["note"] += " No logs/*/latest.log found."
+                return record
             log = candidates[0]
-            proof["source"] = str(log.relative_to(REPO_ROOT))
-            text = log.read_text(encoding="utf-8", errors="replace")
-            # Everything needed to RCA a KEX that never forms. The Python probe
-            # only reports the VERDICT; the mechanism lives in the edge/reticulum
-            # lines, which is why a 360s `kex_present: false` window previously
-            # produced a confident "false" with nothing behind it.
-            markers = (
-                "DELIVERY-PROBE",  # the probe's own verdict trail
-                "DELIVERY-STATUS",  # per-peer kex/deliverable/knows_peer
-                "CANONICAL-REACHABILITY",  # can this host even open the socket
-                "ciris_edge",  # link establishment, dial outcomes
-                "leviculum",  # reticulum transport, announces, paths
-                "LENS_KEY_DIAG",  # which key id the lens client carries
-                "kex",  # any casing of the exchange itself
-                "announce",
-                "reticulum",
-            )
-            low = tuple(m.lower() for m in markers)
-            lines = [ln.rstrip("\n") for ln in text.splitlines() if any(m in ln.lower() for m in low)]
-            # The VERDICT is derived from every matched line, before any eliding.
-            # Deriving it from the truncated view would let a `SHIP CONFIRMED` in
-            # the middle of a long window vanish and read as unknown — a
-            # summarizer that changes the answer it is summarizing.
-            joined_full = "\n".join(lines)
-            proof["n_matched_lines"] = len(lines)
-            proof["reachability"] = next((ln for ln in lines if "CANONICAL-REACHABILITY" in ln), None)
-            # 400, not 40: the probe logs on a 60s cadence across a 6-minute
-            # window and the edge layer is chatty at debug. A cap that drops the
-            # BEGINNING drops the dial and the announce — the part that says why
-            # KEX never started. Keep the head as well as the tail, and say how
-            # much was dropped rather than silently shortening.
-            if len(lines) > 400:
-                lines = lines[:150] + [f"... {len(lines) - 300} lines elided ..."] + lines[-150:]
-            proof["probe_lines"] = lines
-            joined = joined_full
-            if "SHIP CONFIRMED" in joined:
-                proof["shipped"] = True
-            elif "SHIP UNCONFIRMED" in joined:
-                proof["shipped"] = False
-            if "owner consent AUTHORED" in joined:
-                proof["consent_authored"] = True
-            elif "consent not yet authorable" in joined:
-                proof["consent_authored"] = False
-            match = re.findall(r"envelopes_sent_total=(\d+)", joined)
-            if match:
-                proof["envelopes_sent_total"] = int(match[-1])
+            record["source"] = str(log.relative_to(REPO_ROOT))
+            seal_log = parse_seal_log(log.read_text(encoding="utf-8", errors="replace"))
+            answers: Dict[str, int] = {}
+            for trace in seal_log.sealed.values():
+                key = trace.shared if trace.shared is not None else "no_share_line"
+                answers[key] = answers.get(key, 0) + 1
+            record["sealed"] = len(seal_log.sealed)
+            record["shared"] = answers.get(SHARED, 0)
+            record["share_answers"] = answers
+            record["skipped_capture_off"] = seal_log.skipped_no_consent
+            record["mock_refused"] = seal_log.mock_refused
+            refused = any(k.startswith("refused:") for k in answers)
+            if seal_log.sealed:
+                record["admitted"] = not refused
+            elif seal_log.mock_refused:
+                record["admitted"] = None
+                record["note"] += " Mock run: the node refuses a mock trace at the seal by design."
+            else:
+                record["admitted"] = False
         except Exception as exc:  # noqa: BLE001
             # Never fail a capture over its own provenance record.
-            proof["note"] += f" Collection error: {type(exc).__name__}: {exc}"
-        return proof
+            record["note"] += f" Collection error: {type(exc).__name__}: {exc}"
+        return record
 
     def _write_manifest_signed(self, manifest: Dict[str, Any], results_jsonl: Path) -> None:
         """Write manifest_signed.json per CIRISNodeCore FSD/SAFETY_BATTERY_CI_LOOP.md §3.3.

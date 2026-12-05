@@ -466,14 +466,9 @@ async def _create_interaction_message(
 
 async def _is_node_owner(user_id: str) -> bool:
     """Whether `user_id` is this node's owner. A failed read is "not known to be", never "yes"."""
-    try:
-        from ciris_engine.logic.utils.node_ownership import read_owner_record
+    from ciris_engine.logic.utils.node_ownership import is_node_owner
 
-        record = await read_owner_record()
-    except Exception as e:  # noqa: BLE001 - an unread owner is not an owner
-        logger.debug(f"Could not read the node owner for consent: {e}")
-        return False
-    return record is not None and record.wa_id == user_id
+    return await is_node_owner(user_id) is True
 
 
 #: The reason interact writes on the automatic first-interaction grant.

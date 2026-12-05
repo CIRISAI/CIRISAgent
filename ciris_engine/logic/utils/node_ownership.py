@@ -333,6 +333,48 @@ async def read_owner_record() -> Optional[NodeOwnerRecord]:
     )
 
 
+#: A node session of the owner carries this before the owner's key reference as its user id (CIRISServer 0.6).
+OWNER_SESSION_PREFIX = "wa-root-"
+
+
+def names_owner(user_id: str, owner_ref: Optional[str], record: Optional[NodeOwnerRecord]) -> bool:
+    """Whether ``user_id`` names the owner, given the binding's key reference and the owner record.
+
+    The owner is named three ways: the record's ``wa_id`` (a session's user id), the bound key reference itself,
+    and, on 0.6, ``wa-root-`` followed by that reference, which is what an owner session carries.
+    """
+    if not user_id:
+        return False
+    refs = {r for r in (owner_ref, record.owner_key_id if record is not None else None) if r}
+    if record is not None and user_id == record.wa_id:
+        return True
+    return any(user_id == ref or user_id == OWNER_SESSION_PREFIX + ref for ref in refs)
+
+
+async def is_node_owner(user_id: str) -> Optional[bool]:
+    """Whether ``user_id`` is this node's owner; None when neither the binding nor the record could be read.
+
+    Either source saying yes is yes. "No" needs an owner named by one of them; an unread owner is unknown.
+    """
+    owner_ref: Optional[str] = None
+    record: Optional[NodeOwnerRecord] = None
+    try:
+        owner_ref = await asyncio.wait_for(
+            asyncio.to_thread(node_owner_identity), timeout=NODE_OWNERSHIP_READ_TIMEOUT_SECONDS
+        )
+    except Exception as exc:  # noqa: BLE001 - the record may still answer
+        logger.debug("owner check: the binding could not be read (%s)", type(exc).__name__)
+    try:
+        record = await read_owner_record()
+    except Exception as exc:  # noqa: BLE001 - the binding may have answered
+        logger.debug("owner check: the owner record could not be read (%s)", type(exc).__name__)
+    if names_owner(user_id, owner_ref, record):
+        return True
+    if owner_ref is None and record is None:
+        return None  # nothing names an owner (unread, unclaimed, or no node here): unknown
+    return False
+
+
 def invalidate_node_ownership_cache() -> None:
     """Force the next read to ask the node; a failed read then holds the agent."""
     global _cached_at, _last_owned

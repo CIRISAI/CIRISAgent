@@ -51,16 +51,10 @@ def requester_subject_id(thought: Any, task: Any) -> Optional[str]:
 
 
 async def _is_owner(subject_id: str) -> Optional[bool]:
-    try:
-        from ciris_engine.logic.utils.node_ownership import read_owner_record
+    """True, False, or None when the node's owner could not be read (unknown, not "another")."""
+    from ciris_engine.logic.utils.node_ownership import is_node_owner
 
-        record = await read_owner_record()
-    except Exception as exc:  # noqa: BLE001 - an unread owner is unknown, not "another"
-        logger.debug("requester: the node owner could not be read (%s)", type(exc).__name__)
-        return None
-    if record is None:
-        return None
-    return record.wa_id == subject_id
+    return await is_node_owner(subject_id)
 
 
 async def read_requester_facts(action_selection_result: Any, thought: Any, task: Any) -> RequesterFacts:

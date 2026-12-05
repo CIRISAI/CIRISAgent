@@ -42,6 +42,7 @@ def _owner(wa_id: Optional[str]) -> Any:
             return None
         record = MagicMock(spec=NodeOwnerRecord)
         record.wa_id = wa_id
+        record.owner_key_id = None
         return record
 
     return read

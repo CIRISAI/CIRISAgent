@@ -29,6 +29,9 @@ class EmergencyRefusalId(str, Enum):
     ENGINE_UNAVAILABLE = "emergency.engine_unavailable"
     SHUTDOWN_SERVICE_UNAVAILABLE = "emergency.shutdown_service_unavailable"
     SHUTDOWN_FAILED = "emergency.shutdown_failed"
+    COMMAND_REPLAYED = "emergency.command_replayed"
+    COMMAND_WRONG_TARGET = "emergency.command_wrong_target"
+    RESUME_NEEDS_TARGET = "emergency.resume_needs_target"
     NOT_STOPPED = "emergency.not_stopped"
     RESUME_FAILED = "emergency.resume_failed"
 
@@ -55,7 +58,11 @@ class WASignedCommand(BaseModel):
     issued_at: datetime = Field(..., description="When command was issued (UTC)")
     expires_at: Optional[datetime] = Field(None, description="Command expiration")
     reason: str = Field(..., description="Reason for emergency command")
-    target_agent_id: Optional[str] = Field(None, description="Specific agent, or None for this node's agent")
+    target_agent_id: Optional[str] = Field(
+        None,
+        description="The agent's key URN (its identity reference). A RESUME must carry it; a SHUTDOWN_NOW may "
+        "leave it null for this node's agent. A value that is not this agent's is refused.",
+    )
     signature: str = Field(
         ..., description="Composite signature (ML-DSA-65-Ed25519, base64 of 3373 bytes), domain ciris.emergency_shutdown.v1"
     )
@@ -83,3 +90,16 @@ class EmergencyStopRecord(BaseModel):
     stopped_at: datetime = Field(..., description="When the stop began (UTC)")
     reason: str = Field(..., description="The reason carried by the command")
     stopped_by: Optional[str] = Field(None, description="The signer's identity reference; None on an unreadable record")
+
+
+class EmergencyCommandRecord(BaseModel):
+    """The last emergency command (stop or resume) this agent accepted.
+
+    A later command must not be issued earlier than it; one issued at the same instant (commands carry whole
+    seconds) must carry an id not accepted at that instant.
+    """
+
+    issued_at: datetime = Field(..., description="The last accepted command's issued_at (UTC)")
+    command_ids: List[str] = Field(default_factory=list, description="Ids of the commands accepted at that instant")
+    last_command_id: str = Field(..., description="The id of the last accepted command")
+    last_command_type: EmergencyCommandType = Field(..., description="Its type: SHUTDOWN_NOW or RESUME")

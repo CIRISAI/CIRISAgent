@@ -29,10 +29,14 @@ def _engine(*held: str, owner: str | None = OWNER, identity_type: str = "user") 
     return engine
 
 
-def _signed(engine: CompositeEngine, signer: str = OWNER, issued: datetime = NOW, domain: str = DOMAIN, **over):
+def _signed(
+    engine: CompositeEngine, signer: str = OWNER, issued: datetime = NOW, domain: str = DOMAIN, *,
+    target: str | None = None, command_id: str = "c1", **over,
+):
     """What the person's client sends: the composite over the JCS of every field but ``signature``."""
     cmd = WASignedCommand(
-        command_id="c1", command_type="SHUTDOWN_NOW", signer_key_id=signer, issued_at=issued, reason="test", signature=""
+        command_id=command_id, command_type="SHUTDOWN_NOW", signer_key_id=signer, issued_at=issued, reason="test",
+        target_agent_id=target, signature="",
     )
     signature = engine.sign_as(signer, domain, emergency.canonical_command_bytes(cmd))
     return cmd.model_copy(update={"signature": base64.b64encode(signature).decode(), **over})
@@ -245,9 +249,13 @@ def _live_resume(engine: CompositeEngine) -> WASignedCommand:
 
 
 @pytest.fixture
-def wired(monkeypatch: pytest.MonkeyPatch) -> CompositeEngine:
+def wired(monkeypatch: pytest.MonkeyPatch, tmp_path: object) -> CompositeEngine:
     from ciris_engine.logic.persistence.models import graph
+    from ciris_engine.logic.utils import emergency_stop
 
+    monkeypatch.setenv("CIRIS_HOME", str(tmp_path))  # the stop and last-command records live here
+    monkeypatch.setattr(emergency_stop, "_unrecorded_command", None)
+    monkeypatch.setattr(emergency_stop, "_unrecorded_stop", None)
     engine = _engine(OWNER)
     monkeypatch.setattr(graph, "get_persist_engine", lambda: engine)
     return engine
@@ -416,9 +424,16 @@ async def test_route_refusals_carry_the_id_in_the_error_body(wired: CompositeEng
 # ------------------------------------------------------------------- RESUME: the signed command that ends the stop
 
 
-def _resume(engine: CompositeEngine, signer: str = OWNER, issued: datetime = NOW) -> WASignedCommand:
+_THIS_AGENT = object()  # the default target: this agent's own key URN
+
+
+def _resume(
+    engine: CompositeEngine, signer: str = OWNER, issued: datetime = NOW, target: object = _THIS_AGENT, command_id: str = "r1"
+) -> WASignedCommand:
+    named = str(engine.local_derived_key_id()) if target is _THIS_AGENT else target
     cmd = WASignedCommand(
-        command_id="r1", command_type="RESUME", signer_key_id=signer, issued_at=issued, reason="back on", signature=""
+        command_id=command_id, command_type="RESUME", signer_key_id=signer, issued_at=issued, reason="back on",
+        target_agent_id=named, signature="",  # type: ignore[arg-type]
     )
     signature = engine.sign_as(signer, DOMAIN, emergency.canonical_command_bytes(cmd))
     return cmd.model_copy(update={"signature": base64.b64encode(signature).decode()})
@@ -546,3 +561,192 @@ def test_nothing_but_the_verified_resume_clears_the_record() -> None:
     assert route.index("verify_command(engine, command, expected=EmergencyCommandType.RESUME)") < route.index(
         "_clear_stop_on_verified_resume()"
     )
+
+
+# ------------------------------------------------------------------- the target, and the order of commands
+
+
+def test_the_target_must_be_this_agent_and_a_resume_must_name_it() -> None:
+    """CC ruling 2026-12-04: 'A RESUME names the one agent it restarts ... One clearing clears one agent's stop.'"""
+    from ciris_engine.schemas.services.shutdown import EmergencyCommandType
+
+    engine = _engine(OWNER)
+    me = str(engine.local_derived_key_id())
+    resume = EmergencyCommandType.RESUME
+    emergency.verify_command(engine, _signed(engine, target=me), now=NOW)  # a stop that names this agent
+    emergency.verify_command(engine, _signed(engine, target=None), now=NOW)  # a stop that names none
+    emergency.verify_command(engine, _resume(engine, target=me), now=NOW, expected=resume)
+    for cmd, expected in ((_signed(engine, target="urn:other-agent"), EmergencyCommandType.SHUTDOWN_NOW),
+                          (_resume(engine, target="urn:other-agent"), resume)):
+        with pytest.raises(emergency.EmergencyRefused) as other:
+            emergency.verify_command(engine, cmd, now=NOW, expected=expected)
+        assert other.value.reason_id.value == "emergency.command_wrong_target" and other.value.status == 403
+    with pytest.raises(emergency.EmergencyRefused) as unnamed:
+        emergency.verify_command(engine, _resume(engine, target=None), now=NOW, expected=resume)
+    assert unnamed.value.reason_id.value == "emergency.resume_needs_target" and unnamed.value.status == 403
+    # The target is checked after the signature: a forged command learns nothing about this agent's name.
+    forged = _resume(engine, target="urn:other-agent").model_copy(update={"reason": "changed"})
+    with pytest.raises(emergency.EmergencyRefused) as bad:
+        emergency.verify_command(engine, forged, now=NOW, expected=resume)
+    assert bad.value.reason_id.value == "emergency.bad_signature"
+
+
+def _resume_app(service: object) -> object:
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from fastapi import FastAPI
+
+    app = FastAPI()
+    app.include_router(emergency.router)
+    app.include_router(emergency.router, prefix="/v1")
+    app.state.runtime = SimpleNamespace(
+        shutdown_service=service,
+        audit_service=SimpleNamespace(log_event=AsyncMock()),
+        agent_processor=SimpleNamespace(release_owner_stop=AsyncMock(return_value=True)),
+    )
+    return app
+
+
+async def _post_stop_raw(app: object, cmd: WASignedCommand):  # type: ignore[no-untyped-def]
+    import httpx
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://agent") as client:  # type: ignore[arg-type]
+        return await client.post("/emergency/shutdown", content=cmd.model_dump_json(), headers={"content-type": "application/json"})
+
+
+@pytest.mark.asyncio
+async def test_a_captured_resume_does_not_lift_a_later_stop_and_a_captured_stop_does_not_undo_a_resume(
+    wired: CompositeEngine, real_service
+) -> None:  # type: ignore[no-untyped-def]
+    from ciris_engine.logic.utils import emergency_stop
+
+    app = _resume_app(real_service)
+    t0 = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(seconds=30)
+    stop1 = _signed(wired, issued=t0, command_id="s1")
+    resume1 = _resume(wired, issued=t0 + timedelta(seconds=5), command_id="r1")
+    stop2 = _signed(wired, issued=t0 + timedelta(seconds=10), command_id="s2")
+
+    assert (await _post_stop_raw(app, stop1)).status_code == 200
+    await asyncio.wait_for(real_service._emergency_task, timeout=5)
+    assert (await _post_resume(app, resume1)).status_code == 200 and emergency_stop.stop_standing() is False
+
+    # The captured first stop, still inside its five minutes, does not stop the agent again.
+    replayed_stop = await _post_stop_raw(app, stop1)
+    assert replayed_stop.status_code == 403 and replayed_stop.json()["detail"] == {
+        "reason_id": "emergency.command_replayed", "message": "Command is not later than the last accepted command",
+    }
+    assert emergency_stop.stop_standing() is False
+
+    assert (await _post_stop_raw(app, stop2)).status_code == 200
+    await asyncio.wait_for(real_service._emergency_task, timeout=5)
+    # The captured first resume does not lift the second stop.
+    replayed = await _post_resume(app, resume1)
+    assert replayed.status_code == 403 and replayed.json()["detail"]["reason_id"] == "emergency.command_replayed"
+    assert emergency_stop.stop_standing() is True
+    # The record outlives the stop record and a restart (it is a file beside it).
+    assert emergency_stop.emergency_command_path().exists()
+    assert emergency_stop.last_accepted_command().last_command_id == "s2"  # type: ignore[union-attr]
+
+
+@pytest.mark.asyncio
+async def test_the_same_second_takes_a_new_id_once_and_the_same_stop_again_changes_nothing(
+    wired: CompositeEngine, real_service
+) -> None:  # type: ignore[no-untyped-def]
+    """The composer stamps whole seconds and keeps no memory: a stop and its resume can share an ``issued_at``."""
+    from ciris_engine.logic.utils import emergency_stop
+
+    app = _resume_app(real_service)
+    second = datetime.now(timezone.utc).replace(microsecond=0)
+    stop = _signed(wired, issued=second, command_id="s1")
+    first = await _post_stop_raw(app, stop)
+    again = await _post_stop_raw(app, stop)  # the same command while its stop is armed or standing
+    assert first.status_code == again.status_code == 200
+    assert again.json()["data"]["shutdown_initiated"] == first.json()["data"]["shutdown_initiated"]
+    await asyncio.wait_for(real_service._emergency_task, timeout=5)
+
+    resume = _resume(wired, issued=second, command_id="r1")
+    assert (await _post_resume(app, resume)).status_code == 200  # same second, an id not accepted at it
+    assert (await _post_resume(app, resume)).status_code == 403  # the same id again at that second
+    assert (await _post_stop_raw(app, stop)).status_code == 403  # and the stop of that second is spent too
+    assert emergency_stop.stop_standing() is False
+    assert emergency_stop.last_accepted_command().command_ids == ["s1", "r1"]  # type: ignore[union-attr]
+    earlier = _signed(wired, issued=second - timedelta(seconds=1), command_id="s0")
+    assert (await _post_stop_raw(app, earlier)).status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_an_unreadable_last_command_record_refuses_every_command(wired: CompositeEngine, real_service) -> None:  # type: ignore[no-untyped-def]
+    from ciris_engine.logic.utils import emergency_stop
+
+    emergency_stop.emergency_command_path().write_text("{not json", encoding="utf-8")
+    app = _resume_app(real_service)
+    refused = await _post_stop_raw(app, _live_command(wired))
+    assert refused.status_code == 403 and refused.json()["detail"]["reason_id"] == "emergency.command_replayed"
+    assert emergency_stop.stop_standing() is False
+    assert (await _post_resume(app, _live_resume(wired))).status_code == 403
+
+
+# ------------------------------------------------------------------- the record is on disk before the answer
+
+
+@pytest.mark.asyncio
+async def test_the_stopped_record_is_on_disk_before_the_200_leaves(wired: CompositeEngine, real_service) -> None:  # type: ignore[no-untyped-def]
+    from types import SimpleNamespace
+
+    from fastapi import FastAPI
+
+    from ciris_engine.logic.utils import emergency_stop
+
+    seen: list = []
+    app = FastAPI()
+    app.include_router(emergency.router)
+    app.state.runtime = SimpleNamespace(shutdown_service=real_service)
+
+    async def recording(scope: dict, receive: object, send: object) -> None:
+        async def recorded_send(message: dict) -> None:
+            if message["type"] == "http.response.start":  # BEFORE the first byte of the answer goes out
+                seen.append((emergency_stop.emergency_stop_path().exists(), real_service._emergency_started))
+            await send(message)  # type: ignore[operator]
+
+        await app(scope, receive, recorded_send)
+
+    assert (await _post_stop_raw(recording, _live_command(wired))).status_code == 200
+    assert seen == [(True, False)]  # the record is written; the stop itself has not started
+    record = emergency_stop.read_emergency_stop()
+    assert record is not None and record.stopped_by == OWNER
+    await asyncio.wait_for(real_service._emergency_task, timeout=5)
+
+
+@pytest.mark.asyncio
+async def test_an_owner_stop_is_recorded_while_a_non_hold_stop_is_in_hand_and_after_one(real_service) -> None:  # type: ignore[no-untyped-def]
+    """A host replacing its runtime (local-shutdown) arms a stop that leaves no record. The owner's stop that
+    lands then must still be recorded, and a service that outlives that stop must take a later one."""
+    from ciris_engine.logic.utils import emergency_stop
+
+    real_service.arm_emergency_stop("host replaces its runtime", grace_seconds=60.0)
+    assert emergency_stop.stop_standing() is False
+    real_service.arm_emergency_stop("owner stop", hold=True, stopped_by=OWNER)
+    record = emergency_stop.read_emergency_stop()
+    assert record is not None and record.stopped_by == OWNER and record.reason == "owner stop"
+
+    # The non-hold stop runs to its end; the instance is disarmed and does not swallow what comes after.
+    real_service.release_emergency_stop()
+    await asyncio.wait_for(real_service._emergency_task, timeout=10)
+    assert real_service.emergency_stop_initiated_at() is None
+    emergency_stop.clear_emergency_stop()
+    held: list = []
+
+    async def hook() -> None:
+        held.append(1)
+
+    emergency_stop.bind_hold_hook(hook)
+    try:
+        real_service.arm_emergency_stop("a later owner stop", hold=True, stopped_by=OWNER, grace_seconds=0.0)
+        await asyncio.sleep(0)
+        real_service.release_emergency_stop()
+        await asyncio.wait_for(real_service._emergency_task, timeout=5)
+        assert held == [1] and emergency_stop.read_emergency_stop().reason == "a later owner stop"  # type: ignore[union-attr]
+    finally:
+        emergency_stop._hold_hooks[:] = [h for h in emergency_stop._hold_hooks if h is not hook]
+        emergency_stop.clear_emergency_stop()

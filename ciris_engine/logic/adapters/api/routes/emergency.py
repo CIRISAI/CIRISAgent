@@ -57,6 +57,9 @@ _REFUSALS = {
     EmergencyRefusalId.SIGNER_NOT_VALID: (403, "Signer is not a valid signer for this node now"),
     EmergencyRefusalId.BAD_SIGNATURE: (403, "Invalid signature"),
     EmergencyRefusalId.SIGNER_NOT_OWNER: (403, "Signer is not this node's seated Wise Authority"),
+    EmergencyRefusalId.COMMAND_WRONG_TARGET: (403, "Command names another agent"),
+    EmergencyRefusalId.RESUME_NEEDS_TARGET: (403, "A resume must name the agent it restarts"),
+    EmergencyRefusalId.COMMAND_REPLAYED: (403, "Command is not later than the last accepted command"),
     EmergencyRefusalId.ENGINE_UNAVAILABLE: (503, "Cannot verify: the persist engine is not running"),
     EmergencyRefusalId.SHUTDOWN_SERVICE_UNAVAILABLE: (503, ERROR_SHUTDOWN_SERVICE_NOT_AVAILABLE),
     EmergencyRefusalId.SHUTDOWN_FAILED: (500, "Emergency shutdown failed"),
@@ -137,6 +140,59 @@ def _seated_wa(engine: Any) -> Optional[str]:
     return AuthenticationService._owner_key_id(engine, str(engine.local_derived_key_id()))
 
 
+def _target_names_this_agent(command: WASignedCommand, engine: Any, expected: EmergencyCommandType) -> None:
+    """Raise unless the command's ``target_agent_id`` is acceptable for this agent.
+
+    The agent's name here is its key URN, ``str(engine.local_derived_key_id())``: the composer puts in the
+    signed bytes exactly what its caller sent, null when absent. A non-null target must equal that URN, for
+    the stop and the resume alike, so a command signed for one agent is not accepted by another agent of the
+    same owner.
+
+    A null target is a stop's alone. CC ruling, 2026-12-04 (CC 7.5.5 with the pattern of CC 4.2.1.3): "A
+    RESUME names the one agent it restarts ... One clearing clears one agent's stop."
+    """
+    target = command.target_agent_id
+    if target is None:
+        if expected == EmergencyCommandType.RESUME:  # THE ONE BRANCH: a resume that names no agent
+            raise EmergencyRefused(EmergencyRefusalId.RESUME_NEEDS_TARGET)
+        return
+    if target != str(engine.local_derived_key_id()):
+        raise EmergencyRefused(EmergencyRefusalId.COMMAND_WRONG_TARGET)
+
+
+def _order_command(command: WASignedCommand) -> bool:
+    """Place a VERIFIED command after the last accepted one. Returns True when it is that same command again.
+
+    A stop or resume is valid for five minutes, so the agent remembers the last command it accepted
+    (``emergency_stop.record_accepted_command``): a command issued earlier is refused, and so is one issued
+    at the same second with an id already accepted at that second (the composer stamps whole seconds, so a
+    stop and its resume can share one). An unreadable record refuses every command.
+
+    The one repeat that is not a replay: the SAME stop command (same id, same ``issued_at``) sent again while
+    the stop it started is armed, running or standing. It is answered like the first and changes nothing.
+    """
+    from ciris_engine.logic.utils import emergency_stop
+
+    try:
+        last = emergency_stop.last_accepted_command()
+        if emergency_stop.command_is_fresh(command.issued_at, command.command_id):
+            return False
+    except emergency_stop.CommandRecordUnreadable:
+        raise EmergencyRefused(EmergencyRefusalId.COMMAND_REPLAYED) from None
+    issued = command.issued_at if command.issued_at.tzinfo else command.issued_at.replace(tzinfo=timezone.utc)
+    same_stop_again = (
+        last is not None
+        and command.command_type == EmergencyCommandType.SHUTDOWN_NOW
+        and last.last_command_type == EmergencyCommandType.SHUTDOWN_NOW
+        and last.last_command_id == command.command_id
+        and last.issued_at == issued
+        and emergency_stop.stop_standing()
+    )
+    if not same_stop_again:
+        raise EmergencyRefused(EmergencyRefusalId.COMMAND_REPLAYED)
+    return True
+
+
 def verify_command(
     engine: Any,
     command: WASignedCommand,
@@ -171,6 +227,7 @@ def verify_command(
     seated = _seated_wa(engine)
     if seated is None or command.signer_key_id != seated:
         raise EmergencyRefused(EmergencyRefusalId.SIGNER_NOT_OWNER)
+    _target_names_this_agent(command, engine, expected)
 
 
 @router.post(
@@ -195,8 +252,14 @@ async def emergency_shutdown(
     send; if the request is cancelled or the send never happens, the armed stop starts by itself
     ``EMERGENCY_RESPONSE_GRACE_SECONDS`` later. The route observes nothing after that and sets no other field.
 
-    **A repeat command** while a stop is armed or running is verified like any other and answered 200 with the
-    first command's ``shutdown_initiated``; the stop is not run twice.
+    **A repeat command.** The same command (same id and ``issued_at``) sent again while its stop is armed,
+    running or standing is verified like any other and answered 200 with the first command's
+    ``shutdown_initiated``; the stop is not run twice. Any other command must be later than the last accepted
+    stop or resume (``_order_command``), or it is refused ``emergency.command_replayed``: a captured stop
+    cannot undo a later resume.
+
+    **The record is on disk before the 200.** ``arm_emergency_stop(hold=True)`` writes the stopped record
+    before it returns, so a crash after the answer still comes back held.
 
     **What the stop does** is ``ShutdownService.arm_emergency_stop(hold=True)``'s contract: the stopped record is
     written first, the processor is held, no act is dispatched, the scheduler fires nothing and every route
@@ -213,6 +276,7 @@ async def emergency_shutdown(
         raise EmergencyRefused(EmergencyRefusalId.ENGINE_UNAVAILABLE).http()
     try:
         verify_command(engine, command)
+        same_stop_again = _order_command(command)
     except EmergencyRefused as refused:
         logger.error("[EMERGENCY] refused: %s", refused.reason_id.value)
         raise refused.http()
@@ -229,6 +293,10 @@ async def emergency_shutdown(
     except Exception as e:
         logger.error("Emergency shutdown could not be armed: %s", e)
         raise EmergencyRefused(EmergencyRefusalId.SHUTDOWN_FAILED).http()
+    if not same_stop_again:
+        from ciris_engine.logic.utils import emergency_stop
+
+        emergency_stop.record_accepted_command(command.issued_at, command.command_id, command.command_type)
 
     async def _release_after_response() -> None:
         shutdown_service.release_emergency_stop()
@@ -253,7 +321,9 @@ async def emergency_resume(command: WASignedCommand, request: Request) -> Succes
 
     Verified exactly like the stop: the same seven signed members, the same canonical bytes, the domain
     ``ciris.emergency_shutdown.v1``, the same window, and the signer must be this node's owner. Refusals carry
-    the stop's ids, plus ``emergency.not_stopped`` (409) when no stop stands.
+    the stop's ids, plus ``emergency.not_stopped`` (409) when no stop stands and
+    ``emergency.resume_needs_target`` when it names no agent. A RESUME must be later than the last accepted
+    stop or resume (``emergency.command_replayed``): a captured RESUME cannot lift a later stop.
 
     A verified command writes the audit entry, removes the stopped record and resumes the processor in this
     process: no restart is needed. If the owner's pause or an accord halt also stands, the stop is still cleared
@@ -271,6 +341,7 @@ async def emergency_resume(command: WASignedCommand, request: Request) -> Succes
         raise EmergencyRefused(EmergencyRefusalId.ENGINE_UNAVAILABLE).http()
     try:
         verify_command(engine, command, expected=EmergencyCommandType.RESUME)
+        _order_command(command)
     except EmergencyRefused as refused:
         logger.error("[EMERGENCY] resume refused: %s", refused.reason_id.value)
         raise refused.http()
@@ -288,6 +359,7 @@ async def emergency_resume(command: WASignedCommand, request: Request) -> Succes
             reason=command.reason,
             paused_at=record.stopped_at,
         )
+        emergency_stop.record_accepted_command(command.issued_at, command.command_id, command.command_type)
         _clear_stop_on_verified_resume()
         resumed_at = datetime.now(timezone.utc)
         processor_resumed = bool(await processor.release_owner_stop()) if processor is not None else False

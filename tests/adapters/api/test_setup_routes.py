@@ -704,6 +704,7 @@ class TestSetupHelperFunctions:
             llm_base_url="",
             llm_model="",
             agent_port=8080,
+            configured=True,
         )
 
         # Verify template and adapters were appended

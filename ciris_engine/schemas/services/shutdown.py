@@ -8,9 +8,10 @@ from pydantic import BaseModel, Field
 
 
 class EmergencyCommandType(str, Enum):
-    """The one emergency command the route accepts."""
+    """The emergency commands: the stop, and the resume that ends it. Each has its own verify route."""
 
     SHUTDOWN_NOW = "SHUTDOWN_NOW"
+    RESUME = "RESUME"
 
 
 class EmergencyRefusalId(str, Enum):

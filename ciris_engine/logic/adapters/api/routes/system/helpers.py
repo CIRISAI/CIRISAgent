@@ -947,29 +947,23 @@ def determine_server_state(runtime: Any, shutdown_in_progress: bool, resume_in_p
     return "INITIALIZING"
 
 
-def initiate_force_shutdown(runtime: Any, reason: str) -> None:
-    """Initiate forced shutdown with background exit thread.
+def initiate_force_shutdown(runtime: Any, reason: str) -> Any:
+    """Accept a local stop and return the shutdown service so the route can release it once it has answered.
 
-    Args:
-        runtime: The runtime instance
-        reason: Shutdown reason string
+    The runtime is stopped and its listeners closed without negotiation, the
+    way an emergency stop does it, and then `run()` returns. Nothing here
+    exits or signals the process: on a phone the process is the app's, not the
+    agent's. An owned process (desktop, server) ends the way it does after any
+    shutdown. No stopped record is written: the caller is about to start the
+    runtime again.
+
+    The stop starts on its own after the response grace if the route never
+    releases it.
     """
-    import os
-    import threading
-
     runtime._shutdown_in_progress = True
-
-    def _force_exit() -> None:
-        """Force process exit after brief delay to allow response to be sent."""
-        time.sleep(0.5)
-        logger.warning("[LOCAL_SHUTDOWN] Force exiting process NOW")
-        os._exit(0)
-
-    exit_thread = threading.Thread(target=_force_exit, daemon=True)
-    exit_thread.start()
-
-    # Also request normal shutdown in case force exit fails
-    runtime.request_shutdown(reason)
+    shutdown_service = runtime.shutdown_service
+    shutdown_service.arm_emergency_stop(reason, record=False)
+    return shutdown_service
 
 
 # ============================================================================

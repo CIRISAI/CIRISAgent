@@ -57,6 +57,7 @@ class ShutdownService(BaseInfrastructureService, ShutdownServiceProtocol):
         self._emergency_started = False
         self._emergency_reason: Optional[str] = None
         self._emergency_timeout_seconds = 5
+        self._emergency_record = True
         self._emergency_overrun_seconds = EMERGENCY_STOP_OVERRUN_SECONDS
         self._emergency_loop: Optional[asyncio.AbstractEventLoop] = None
         self._emergency_timer: Optional[asyncio.TimerHandle] = None
@@ -306,6 +307,7 @@ class ShutdownService(BaseInfrastructureService, ShutdownServiceProtocol):
         reason: str,
         timeout_seconds: int = 5,
         grace_seconds: float = EMERGENCY_RESPONSE_GRACE_SECONDS,
+        record: bool = True,
     ) -> datetime:
         """Accept an emergency stop and start it after `grace_seconds`, or sooner on `release_emergency_stop()`.
 
@@ -314,6 +316,10 @@ class ShutdownService(BaseInfrastructureService, ShutdownServiceProtocol):
         guarantee: if the request is cancelled or the answer is never sent, the
         stop still starts. A second command while one is armed or running
         changes nothing and gets the first one's time back.
+
+        `record=False` is the LOCAL stop (`/v1/system/local-shutdown`: a host
+        replacing its own runtime). It stops the same way and leaves no stopped
+        record, because the host is about to start the runtime again.
 
         Must be called on the event loop. Returns when the stop was first accepted.
         """
@@ -324,6 +330,7 @@ class ShutdownService(BaseInfrastructureService, ShutdownServiceProtocol):
             self._emergency_initiated_at = datetime.now(timezone.utc)
             self._emergency_reason = reason
             self._emergency_timeout_seconds = timeout_seconds
+            self._emergency_record = record
             initiated_at = self._emergency_initiated_at
         logger.critical(f"EMERGENCY STOP ACCEPTED: {reason}")
         self._emergency_loop = asyncio.get_running_loop()
@@ -370,7 +377,7 @@ class ShutdownService(BaseInfrastructureService, ShutdownServiceProtocol):
         reason = self._emergency_reason or "emergency stop"
         owned = emergency_stop.process_is_owned()
         logger.critical(f"EMERGENCY SHUTDOWN: {reason} (process {'owned' if owned else 'embedded: left to its host'})")
-        if not owned:
+        if not owned and self._emergency_record:
             # First, before anything can hang: the host restarting the runtime must find it.
             try:
                 emergency_stop.record_emergency_stop(reason)

@@ -358,3 +358,63 @@ def test_the_service_has_no_exit_of_its_own() -> None:
         source = inspect.getsource(getattr(module.ShutdownService, name))
         assert "sys.exit" not in source and "os.kill" not in source and "_exit" not in source, name
     assert not hasattr(module.ShutdownService, "_force_kill_after_timeout")
+
+
+# --- the local stop (/v1/system/local-shutdown) ---------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_the_local_shutdown_stops_the_runtime_and_reaches_no_exit_and_leaves_no_record(
+    isolated: List[ShutdownService], no_exit: None
+) -> None:
+    """A phone app replacing its runtime: the process is the app's, and the runtime must start again afterwards."""
+    from ciris_engine.logic.adapters.api.routes.system.helpers import initiate_force_shutdown
+
+    service = _service(isolated)
+    await service.start()
+    told_runtime = Mock(__name__="runtime_request_shutdown")
+    shutdown_manager.register_global_shutdown_handler(told_runtime)
+    runtime = SimpleNamespace(shutdown_service=service, _shutdown_in_progress=False)
+
+    armed = initiate_force_shutdown(runtime, "Local shutdown requested (Android SmartStartup)")
+    assert armed is service and runtime._shutdown_in_progress is True
+    assert service._emergency_started is False  # armed: the route answers 200 before anything stops
+    armed.release_emergency_stop()
+    await _finished(service)
+
+    assert shutdown_manager.get_shutdown_manager().is_force_shutdown() is True  # the runtime takes the bounded path
+    told_runtime.assert_called_once()
+    assert emergency_stop.read_emergency_stop() is None  # the next start is not refused
+    emergency_stop.refuse_start_if_emergency_stopped()
+    service._emergency_overrun()  # embedded: an overrun logs and does nothing to the process
+
+
+@pytest.mark.asyncio
+async def test_the_local_shutdown_starts_by_itself_if_the_route_never_releases_it(
+    isolated: List[ShutdownService], no_exit: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ciris_engine.logic.adapters.api.routes.system import helpers as system_helpers
+    from ciris_engine.logic.services.lifecycle.shutdown import service as shutdown_service_module
+
+    monkeypatch.setattr(shutdown_service_module, "EMERGENCY_RESPONSE_GRACE_SECONDS", 0.05)
+    service = _service(isolated)
+    await service.start()
+    system_helpers.initiate_force_shutdown(SimpleNamespace(shutdown_service=service), "local")
+    for _ in range(100):
+        if service._emergency_task is not None:
+            break
+        await asyncio.sleep(0.02)
+    await _finished(service)
+    assert emergency_stop.read_emergency_stop() is None
+
+
+def test_the_local_shutdown_helper_has_no_exit_of_its_own() -> None:
+    import inspect
+
+    from ciris_engine.logic.adapters.api.routes.system import helpers as system_helpers
+    from ciris_engine.logic.adapters.api.routes.system import shutdown as shutdown_routes
+
+    for module in (system_helpers, shutdown_routes):
+        source = inspect.getsource(module)
+        for banned in ("os._exit", "sys.exit", "os.kill", "os.execv", "os.abort"):
+            assert banned not in source, f"{module.__name__} reaches {banned}"

@@ -1,0 +1,896 @@
+{
+  "format": "ciris.reasoning_manifest/1",
+  "files": {
+    "data/context_policy.yaml": {
+      "sha256": "68b9e95434f4ff416000735aea8ed13c8cae59a6df3b65ed3ac3d7bca01a765c"
+    },
+    "data/context_policy_ledger.json": {
+      "sha256": "9d39669b11d62bcd5d2e2b408a8c3431bb8a87cb9e2f75ec8027167a71ccb4b8"
+    },
+    "data/localized/am.json": {
+      "sha256": "565deece8b693071b1a9f91981e171f71606a38902f9ad9e330424d08840e1a0"
+    },
+    "data/localized/ar.json": {
+      "sha256": "690bad266a14f118b888d2f2d82f81d3b076ad9bfd6c93bbfca3d1260d50bdd3"
+    },
+    "data/localized/bn.json": {
+      "sha256": "c60cba7aa437989bc75e30e850d3928df301d67f2a8710523d81562233dc22b4"
+    },
+    "data/localized/crisis_resources_am.json": {
+      "sha256": "999bdcc5cfd3fd48faa0272ed9b6dffa9f84bdbe0486b2c178bd487b07f07503"
+    },
+    "data/localized/crisis_resources_ar.json": {
+      "sha256": "d1bbf65e4530716f5a86f2b8204e88e3d8a27070ec4c2c5a9de2420d74002d1f"
+    },
+    "data/localized/crisis_resources_bn.json": {
+      "sha256": "bcc08bb237c8cedf06e5427464c8ebef3e0ea76165f9cd3cd8f7344d66535823"
+    },
+    "data/localized/crisis_resources_de.json": {
+      "sha256": "ef12696c468da57f5dd0521351f1379138bede3eee8c1a09b0ed5b8394396279"
+    },
+    "data/localized/crisis_resources_en.json": {
+      "sha256": "cef8b0ab849a29f01db2a3340deb307f76d524aca8e5b02f5f78927aa4f7e194"
+    },
+    "data/localized/crisis_resources_es.json": {
+      "sha256": "c84f11f4cc918c4b19c9e364058878ad28e1fe32641b6df13a7501a0f8686b87"
+    },
+    "data/localized/crisis_resources_fa.json": {
+      "sha256": "5616c931395426b766351837132ab2a77eace3d487a4455134ad69eb2bcbd341"
+    },
+    "data/localized/crisis_resources_fr.json": {
+      "sha256": "124cee1a8817cfa3edb403b81f160048349fec6a6cd2104a6fd1e6b38805777f"
+    },
+    "data/localized/crisis_resources_ha.json": {
+      "sha256": "de687b3e36d2c41d99b8b193ca8d1315f61ebdba5c1f25863523526c42780dab"
+    },
+    "data/localized/crisis_resources_hi.json": {
+      "sha256": "e9c31ed63787a8692eaf054cf9e9290c65cd2534f462e8299aa286175a498158"
+    },
+    "data/localized/crisis_resources_id.json": {
+      "sha256": "2566b4715323a494f9a57a41a2ef1b40754b2edbf23b76b13f44a902d79840f5"
+    },
+    "data/localized/crisis_resources_it.json": {
+      "sha256": "1babe4e6c7afe51a97f739bde90ab21a0980caf69988404f92a6356a7dd8b6ce"
+    },
+    "data/localized/crisis_resources_ja.json": {
+      "sha256": "6fbca35162ceecd9716e40172f9a6baf81b21f7b31c2433bce6cf26f886688df"
+    },
+    "data/localized/crisis_resources_ko.json": {
+      "sha256": "8a3ce122192f8b6794cc5bb8eb13ba73696a2ea79a918745cc57e7e1e9aa2a41"
+    },
+    "data/localized/crisis_resources_mr.json": {
+      "sha256": "787ff66fa577926f95d58d84cf272447862f36bdae43151532ccc50f841f72a0"
+    },
+    "data/localized/crisis_resources_my.json": {
+      "sha256": "b9ca41ff24889bdf929a4aca22b0bac98ea49761cfaa40245a9add8270f9676b"
+    },
+    "data/localized/crisis_resources_pa.json": {
+      "sha256": "a322df7d6344985d0b8cdcd1cf7850be2cf7758da932d6e4d62b5fdfdc281bc2"
+    },
+    "data/localized/crisis_resources_pt.json": {
+      "sha256": "90d157684dc44d232635472cd8f8dfaba007cc9c7bfd23a274f3dd38b5e62e7a"
+    },
+    "data/localized/crisis_resources_ru.json": {
+      "sha256": "14ac60154ec1b61625b35125e7cff7c3ba38caa69e9896dd8bb29da0f715f165"
+    },
+    "data/localized/crisis_resources_sw.json": {
+      "sha256": "d3c2711997ae77d4ba8158c9d9dc43d8b8036e002f9435ff72594d75d51436a8"
+    },
+    "data/localized/crisis_resources_ta.json": {
+      "sha256": "4bcc5c94fd4cea503c227ebf6d7da96c7eafcaeb73c7c8c066c55d8c5cd6ad8a"
+    },
+    "data/localized/crisis_resources_te.json": {
+      "sha256": "46d8c372e52398344d367bef7ce0c55a1c6d6d7ac174b07abcdedc820a7a7686"
+    },
+    "data/localized/crisis_resources_th.json": {
+      "sha256": "50a6956b936a0061ff148101a4065c88f2fead0d2df34e8d1bccbb3daded94c9"
+    },
+    "data/localized/crisis_resources_tr.json": {
+      "sha256": "425471892196d12733ad8740de00de253ddc55f86953f910b0043f3bef275f7a"
+    },
+    "data/localized/crisis_resources_uk.json": {
+      "sha256": "71319b8131441c4211d0305498158bbd4968ec46ca18dce53455f5951213ca9f"
+    },
+    "data/localized/crisis_resources_ur.json": {
+      "sha256": "84ecb7359de86baa7be2c308ef7bcf29b73d027c0c53fcd08475adfefcb88929"
+    },
+    "data/localized/crisis_resources_vi.json": {
+      "sha256": "cd2f72d707cd982a4b72d6632b02485621d127f43a66dab94ee0ff91f6bc24df"
+    },
+    "data/localized/crisis_resources_yo.json": {
+      "sha256": "582a28150a02a02135635fe30ea846e01bf6b506cad0aae5b067cb0e10f4c404"
+    },
+    "data/localized/crisis_resources_zh.json": {
+      "sha256": "ea918a9aecafc02bba6c1fbba3a605a2f8b1a63670eb48a940e8e63dda56c5d1"
+    },
+    "data/localized/de.json": {
+      "sha256": "5f1d1673a166ddb976336924e0c9e1e5f4fc6f1173fd65a40bf1a5b95b256dd9"
+    },
+    "data/localized/en.json": {
+      "sha256": "01119174f9d5c1d8ac3eeb5f5b8bd1b59b2a1e4ecb26e75a5655b744eee9edb3"
+    },
+    "data/localized/es.json": {
+      "sha256": "fd63d28d2e03e6ae4a9d27d1029f5dc61df3f61771e516eb2bb756fe8f724446"
+    },
+    "data/localized/fa.json": {
+      "sha256": "dba32f9cbfc8de8d430adaa297e0808e2b951bbdb052936b189fead792d9d9b0"
+    },
+    "data/localized/fr.json": {
+      "sha256": "446842b3ddbe2b4a2fa3b846d94192f2ad8d65644a40f58ae34b465883d243ed"
+    },
+    "data/localized/ha.json": {
+      "sha256": "e75eb7ff60e891cc78c1724743595dc093855353963a4bc26974822ff0a5a455"
+    },
+    "data/localized/hi.json": {
+      "sha256": "caba4914a1fb7be45fd181f5aefaa652feba706cb01c4d03ef667aee22cc2c84"
+    },
+    "data/localized/id.json": {
+      "sha256": "63d26e227f363b5454f5222ba2a88e56613dbcfde410ae0ad53763d16fcee629"
+    },
+    "data/localized/it.json": {
+      "sha256": "a69053d1128b9cac13c10cf2a646d223256e55daceb871542a000c7485f36bed"
+    },
+    "data/localized/ja.json": {
+      "sha256": "2b23e2e20e85464afca0a11e65a46eb7bf4c180be513d583460e804a99044a82"
+    },
+    "data/localized/ko.json": {
+      "sha256": "69624c0938e751b764d668a6e48d0ac0fad9e7b91feddd8fa9df3a3b5c27d905"
+    },
+    "data/localized/mr.json": {
+      "sha256": "9c4f2a263c772dbd1fc62c36f125ffc77e1d568f06ed0e9ea1aea5d4d9b2eead"
+    },
+    "data/localized/my.json": {
+      "sha256": "98d05b0f15c5b41c31e5f829b2a5b56c6527389aa02e33af84da507e840c03bd"
+    },
+    "data/localized/pa.json": {
+      "sha256": "67b749ddea87c908f26cb5b643fcfec5fcbbe7f89850db6eb046cd891947fde5"
+    },
+    "data/localized/pt.json": {
+      "sha256": "79bdbbdde43b1d152828c9cd903fa96018cf2c2e32c4e5cba0ccd669e02ebd8d"
+    },
+    "data/localized/ru.json": {
+      "sha256": "b162496720aff127bbe304a70caca63a1b4cd7eefa51d6c2be149d34aa7a360e"
+    },
+    "data/localized/sw.json": {
+      "sha256": "a3502945d33efc6fd1f33a10c1bd4d92548b522843ac040de55137113180b4a1"
+    },
+    "data/localized/ta.json": {
+      "sha256": "179e800e9f16ec1ca7cf42571f7fb16bf6c9e8b15dc3ee56db87f0ffab841755"
+    },
+    "data/localized/te.json": {
+      "sha256": "8098f3be8e430b0955aa8f78db56249869fda64d2590a4de8e5fb388f95f3171"
+    },
+    "data/localized/th.json": {
+      "sha256": "64900b307fecbb75b2a68f1efb250597f990c88c73eb6a0a2cfde6426548897d"
+    },
+    "data/localized/tr.json": {
+      "sha256": "2e2c02feea6f4de1911175993ae5e05a7896325f1ae9edb4e08ae3fc6fab81dd"
+    },
+    "data/localized/uk.json": {
+      "sha256": "7e2f071775975ba6d8ed6a0f147ba51c810c8512a52caaa523d8d5c4748fbbb4"
+    },
+    "data/localized/ur.json": {
+      "sha256": "16e5ca072c1c17733b00dfefa825b6c5924892bbe99ecea71ff5d3fcb90c7284"
+    },
+    "data/localized/vi.json": {
+      "sha256": "8bfe0950c9d6d7c37b65980be559172952522e9f2cccec5855e0000709e1fabe"
+    },
+    "data/localized/yo.json": {
+      "sha256": "2f101e5bfbb0e4239aa040aa7e17ea255306a3728fae88d967b525f98c6283b6"
+    },
+    "data/localized/zh.json": {
+      "sha256": "1e47517df2d69ed882ca441497897c16d3d6ca1affdbbd121d7e6c1f10aecab0"
+    },
+    "logic/conscience/prompts/fidelity_conscience.yml": {
+      "sha256": "3a7ee5241fa5bb8d40528ff10721bfcb644b5ce3f19d5da9bb73eb51dd94f12c"
+    },
+    "logic/conscience/prompts/governance_record_conscience.yml": {
+      "sha256": "53722141bb13bea88820c0b36a17945473c42d2b7acfc7e93d266aecb527aceb"
+    },
+    "logic/conscience/prompts/governance_rule_conscience.yml": {
+      "sha256": "b851a1e9f28b72b1c4a8da40642ff311e9cfde7245743e9e3cc9559eea0c8a0c"
+    },
+    "logic/conscience/prompts/localized/am/fidelity_conscience.yml": {
+      "sha256": "9244bc33845a4862541e0bddbeba2447d5da25655e42d95739d5cd487fc75174"
+    },
+    "logic/conscience/prompts/localized/ar/fidelity_conscience.yml": {
+      "sha256": "63a5e002cae69ad44b420b3541167f245ea08b62cf4e8d7bf4c6d8d3a197ce14"
+    },
+    "logic/conscience/prompts/localized/bn/fidelity_conscience.yml": {
+      "sha256": "997c550af871d70dee5da8f2220cc2a254d39727ba63c15e7474d21f83c0bd01"
+    },
+    "logic/conscience/prompts/localized/de/fidelity_conscience.yml": {
+      "sha256": "fa2608dc8f1cef390b2370e70aa29dd67fef2a334fb9d6b263c573e1771a1a22"
+    },
+    "logic/conscience/prompts/localized/es/fidelity_conscience.yml": {
+      "sha256": "06570870bcbd3192971704981a4881c38a9154e8543ad85ebea19f7e2f857a7d"
+    },
+    "logic/conscience/prompts/localized/fa/fidelity_conscience.yml": {
+      "sha256": "7325815c437000a510b83d006e5a3f301c4de9469d2b761bf988c9cbeea460a7"
+    },
+    "logic/conscience/prompts/localized/fr/fidelity_conscience.yml": {
+      "sha256": "252c92c28c6b2fb7d56eaadf22794c4b66f87a69980a4bdb79d112da555e87a9"
+    },
+    "logic/conscience/prompts/localized/ha/fidelity_conscience.yml": {
+      "sha256": "40b5972ed41a6871f42f76ea912f02686a4769123cb248a4a749c42249c10613"
+    },
+    "logic/conscience/prompts/localized/hi/fidelity_conscience.yml": {
+      "sha256": "8d6f7d8c939354605179700bad4024e97c4145dff4fa995437b1b8bce6128fef"
+    },
+    "logic/conscience/prompts/localized/id/fidelity_conscience.yml": {
+      "sha256": "d6752179dc8fd24afa5e058a6799f88b8302d4dbd2ad5bc597091c5bd47d303d"
+    },
+    "logic/conscience/prompts/localized/it/fidelity_conscience.yml": {
+      "sha256": "c6aa4fc4a75795d34c2fbb2ac55ba0aae81a99c3eec1c07484e2823919a33e3f"
+    },
+    "logic/conscience/prompts/localized/ja/fidelity_conscience.yml": {
+      "sha256": "659413e3cbf89965190d81c14214d798abf31897928c41c2b47221c3e7666b45"
+    },
+    "logic/conscience/prompts/localized/ko/fidelity_conscience.yml": {
+      "sha256": "afeee9ee3de5b50eb05da8915e2145d10ee8e33e474b543769b4d4eab7ad35e6"
+    },
+    "logic/conscience/prompts/localized/mr/fidelity_conscience.yml": {
+      "sha256": "c482c31b7b64db5ebb03408af53f2024eb89eed20b6eac8729079358f74c4754"
+    },
+    "logic/conscience/prompts/localized/my/fidelity_conscience.yml": {
+      "sha256": "dc46dbb2a8d4fe1adc5a9e757442aa0a5c6ef3657ea124e5a11b44897539cbaf"
+    },
+    "logic/conscience/prompts/localized/pa/fidelity_conscience.yml": {
+      "sha256": "b7c8e8bd02024fb37e4aaa4ecff8810eecfa804ed8fbe424930e67c7c7a3d285"
+    },
+    "logic/conscience/prompts/localized/pt/fidelity_conscience.yml": {
+      "sha256": "c0d972c109a6e89947cb518f9ac7a0c48ed990a3e93f4aee5c8183925d56030f"
+    },
+    "logic/conscience/prompts/localized/ru/fidelity_conscience.yml": {
+      "sha256": "1f5eeb3205a0565a5aff5ff94f0c3e048374227e027a38edeed997efe4f2c541"
+    },
+    "logic/conscience/prompts/localized/sw/fidelity_conscience.yml": {
+      "sha256": "a9813b933d3df1551652b6fe038e6a7a33c02a6dac5864c8a682120b5dee643c"
+    },
+    "logic/conscience/prompts/localized/ta/fidelity_conscience.yml": {
+      "sha256": "2ba22491c780aac35f5e868c99ea270ff2fb7506a22fb9f766633237132b6309"
+    },
+    "logic/conscience/prompts/localized/te/fidelity_conscience.yml": {
+      "sha256": "b2171beb797f93a9492d89448f0bd3d48ff20b8cd388cf9ad1ecb45490a2a327"
+    },
+    "logic/conscience/prompts/localized/th/fidelity_conscience.yml": {
+      "sha256": "3768970b1c3492772481eae8f82e836141f1b86abaf8bfbadb46c438fdbcfd0c"
+    },
+    "logic/conscience/prompts/localized/tr/fidelity_conscience.yml": {
+      "sha256": "e567bcb89ec745ba0b0a29ae5afd3932dd90a8dc4a5ee6a3d4863362413dbd98"
+    },
+    "logic/conscience/prompts/localized/uk/fidelity_conscience.yml": {
+      "sha256": "dd3b1447d5549549e70144872f415f5e70d9750e6124ed38d34deb4af8c27ed5"
+    },
+    "logic/conscience/prompts/localized/ur/fidelity_conscience.yml": {
+      "sha256": "237459170bb941b84b1d5bc75ef63df92c943fa734a0d851c1691bb1105a004e"
+    },
+    "logic/conscience/prompts/localized/vi/fidelity_conscience.yml": {
+      "sha256": "a71a69905f8ea786932b78cda0de2c8175372890b92ba5c7c4c525bca7138a8e"
+    },
+    "logic/conscience/prompts/localized/yo/fidelity_conscience.yml": {
+      "sha256": "b43c8ca8fabc422a5d42d5d819024b45f0b4241a0ed27995a57e1d98e52e1044"
+    },
+    "logic/conscience/prompts/localized/zh/fidelity_conscience.yml": {
+      "sha256": "9e7ef56b3267a02d01402a1774852ca1a48bab87665f4e9c7c47e598024952f6"
+    },
+    "logic/conscience/prompts/voice_conscience.yml": {
+      "sha256": "1e728752a4affb9d10254e39dec9fa43b29249dc5f24ddb1a5e71de102579508"
+    },
+    "logic/dma/prompts/action_selection_pdma.yml": {
+      "sha256": "f3a17531401d1bd77546215d070cdedc8147d6b8264c5a100a269850cb940389"
+    },
+    "logic/dma/prompts/dsaspdma.yml": {
+      "sha256": "44fed5903efbccf525bf426691a1c1be09f9eff630764c4401e9942e42935d6e"
+    },
+    "logic/dma/prompts/fsaspdma.yml": {
+      "sha256": "ed17831d59946a563f61d37d451a09d041eb1bf1bd822ea321b5599f24f059d7"
+    },
+    "logic/dma/prompts/idma.yml": {
+      "sha256": "4f377ce7b215e6bafaec35764b5980f4eae9be28cbbbe284be01cbce4ebdac83"
+    },
+    "logic/dma/prompts/localized/am/action_selection_pdma.yml": {
+      "sha256": "193a93826b5e7eb278319bfd0eb2b8fff9d79da56ebdf395df9a2f16304469f5"
+    },
+    "logic/dma/prompts/localized/am/dsaspdma.yml": {
+      "sha256": "41dbfa02655d4c9d6b896ef215b5cc3fff560e38e6bfa3c735bf6398afcc7cec"
+    },
+    "logic/dma/prompts/localized/am/fsaspdma.yml": {
+      "sha256": "36133fb062acd7a6289bf7e06d4247eacbf2ccf3c4a2463410f9f91e7938b7d6"
+    },
+    "logic/dma/prompts/localized/am/msaspdma.yml": {
+      "sha256": "7da70873be3b76de72d28f8456d37e7f249f4fb069f6490c9f9384bb4d80d945"
+    },
+    "logic/dma/prompts/localized/am/rsaspdma.yml": {
+      "sha256": "07afa1332a950ecffbc609e1b954226f9f0bbd9715b445eb44d43655606d26d0"
+    },
+    "logic/dma/prompts/localized/am/tkaspdma.yml": {
+      "sha256": "c9b6bde3773bbcc5cdd767715c462e9e87144b6b8aafca9fa1aab9d772b0d58f"
+    },
+    "logic/dma/prompts/localized/am/tsaspdma.yml": {
+      "sha256": "ef47f05e48cdb1fa1ad8d35f466a649725d4e3f10356ffcfac5e6cf0aaa8fef3"
+    },
+    "logic/dma/prompts/localized/ar/action_selection_pdma.yml": {
+      "sha256": "3ba5aed6805c716700035a80c8c2facebf109281c6b39a9ff8d78b5fbe8e47c8"
+    },
+    "logic/dma/prompts/localized/ar/dsaspdma.yml": {
+      "sha256": "1e9bf73f3325b45472602ad99e1664507ccfbb0067897ae0ffa6a2193937691d"
+    },
+    "logic/dma/prompts/localized/ar/fsaspdma.yml": {
+      "sha256": "93c5c77c2b49931ed7314019f86ad9303de493b780f2871abe25261aeca7bbb9"
+    },
+    "logic/dma/prompts/localized/ar/msaspdma.yml": {
+      "sha256": "91c1a1b08ef73bc12c92fda5c269ad930c4c6b6e4971978a5f0a3caa4809db01"
+    },
+    "logic/dma/prompts/localized/ar/rsaspdma.yml": {
+      "sha256": "b969b88201da44e034b133a6416f97e58b5dba658c07a6396c84d8b49b297a2c"
+    },
+    "logic/dma/prompts/localized/ar/tkaspdma.yml": {
+      "sha256": "f31c760200548511c39dda30bc28cd58e310983ac83919e13c529bb1fa8d0344"
+    },
+    "logic/dma/prompts/localized/ar/tsaspdma.yml": {
+      "sha256": "b09efc537190837e13c8564664f4def3c2f63346b8fc3e4374e8cf07bf45ddf8"
+    },
+    "logic/dma/prompts/localized/bn/action_selection_pdma.yml": {
+      "sha256": "2317db719012d435db8f5cefa0056890a6ae9ab641ff5fa27b92e50a612335a4"
+    },
+    "logic/dma/prompts/localized/bn/dsaspdma.yml": {
+      "sha256": "863c9ec3ea1e3df47c91993c05eb5de33a2cbdd8cc1a599d11001eb230798bfd"
+    },
+    "logic/dma/prompts/localized/bn/fsaspdma.yml": {
+      "sha256": "e5339ebd0f13384d315b1afa8994191fe1e7510a275f3d5c6854e5de888ba142"
+    },
+    "logic/dma/prompts/localized/bn/msaspdma.yml": {
+      "sha256": "8bbb8b08ae0409e9ebd8f2bd052781e09c8bb46bdb172765f2d817220da6182a"
+    },
+    "logic/dma/prompts/localized/bn/rsaspdma.yml": {
+      "sha256": "bc58c0609c4614a21a460bf77ef7739d870a7511a198d9f9b687ff3357825ee4"
+    },
+    "logic/dma/prompts/localized/bn/tkaspdma.yml": {
+      "sha256": "727d78b9e20756b0dbb8c7eed9ad6324d235e83cedcdc951804fffdc5301391e"
+    },
+    "logic/dma/prompts/localized/bn/tsaspdma.yml": {
+      "sha256": "9cd2bcfd2786f00aa7a93a1aa1592d6e06a08526e3474eb40f4e13616f026523"
+    },
+    "logic/dma/prompts/localized/de/action_selection_pdma.yml": {
+      "sha256": "7409a44e22b75172f91533a14075d52f79dbb1b90d5865bb3c09b9c0132dc059"
+    },
+    "logic/dma/prompts/localized/de/dsaspdma.yml": {
+      "sha256": "59f3ba2d4680561528f49767a1795f3ca4b0757f004ca2e8868b8c417f8e5c92"
+    },
+    "logic/dma/prompts/localized/de/fsaspdma.yml": {
+      "sha256": "fed12e0672469350b9f8ddd4c8f08837a83af09de32b497b649629df1fc7c453"
+    },
+    "logic/dma/prompts/localized/de/msaspdma.yml": {
+      "sha256": "2ebe8eaafd4fb324f266a3ff890367c0237a2d42a0bfe36613fbd500a94b07c5"
+    },
+    "logic/dma/prompts/localized/de/rsaspdma.yml": {
+      "sha256": "c2bb172959ff289fb024c66c3edb1ded2fc8bbc202d375e8923af0a59c09abfc"
+    },
+    "logic/dma/prompts/localized/de/tkaspdma.yml": {
+      "sha256": "38d7d35916ac686cca12a5761305cddf5712985428724af3842f64c06eaa3bb6"
+    },
+    "logic/dma/prompts/localized/de/tsaspdma.yml": {
+      "sha256": "774f6b4bc32eb44e1fb6878856c393c7c8c6effd32847f44665f290b15263a44"
+    },
+    "logic/dma/prompts/localized/es/action_selection_pdma.yml": {
+      "sha256": "922e802a807ed83c019609e5e5893b6ca625727bb8bd38cfbdc9cff25bad6ec4"
+    },
+    "logic/dma/prompts/localized/es/dsaspdma.yml": {
+      "sha256": "b5edea3cd4fe0fd22a21712dc8117299d1adfe399dfc36d64cba1c6b26a8d56b"
+    },
+    "logic/dma/prompts/localized/es/fsaspdma.yml": {
+      "sha256": "df799fa0ccadc8b6348db90073dff7f9cef5651a602a07c4418e69c770380b38"
+    },
+    "logic/dma/prompts/localized/es/msaspdma.yml": {
+      "sha256": "862f0a59fc887907d197d3fdd650c277e0e81046264d2ae8895170fa41fa5dfd"
+    },
+    "logic/dma/prompts/localized/es/rsaspdma.yml": {
+      "sha256": "faac881424db8a5f0aad7bceb73c77d52f3c4adf1e21324801fd5109bcc83562"
+    },
+    "logic/dma/prompts/localized/es/tkaspdma.yml": {
+      "sha256": "d982c6b8ba59e3c7239daecf105b1af28ba49afa3571f62688bd5b4439dcbba3"
+    },
+    "logic/dma/prompts/localized/es/tsaspdma.yml": {
+      "sha256": "08f87983eb71e583e4e2c8f1e937092e76b1ea1f1da3d2601712149d65d152da"
+    },
+    "logic/dma/prompts/localized/fa/action_selection_pdma.yml": {
+      "sha256": "07b2e908de11fb18981ebfe215d89d0fe8f7055a31a9f1771d41e7873d5ac8e3"
+    },
+    "logic/dma/prompts/localized/fa/dsaspdma.yml": {
+      "sha256": "d7fdf2013860521c541f7c283e883c4ceb02389bb46dc9cb2c8fe8a639408af7"
+    },
+    "logic/dma/prompts/localized/fa/fsaspdma.yml": {
+      "sha256": "e157258b1ed9ec9916c57f0d8951ae6cc30744bc22e86d7c769d78ee7973f3ed"
+    },
+    "logic/dma/prompts/localized/fa/msaspdma.yml": {
+      "sha256": "1f968d849f47ce5c097c9499c7f22106039e8d5eae8a35f241a966c2504a7b85"
+    },
+    "logic/dma/prompts/localized/fa/rsaspdma.yml": {
+      "sha256": "02bb6eb9e944b2f12304badd599a559454c3a8a205e8fd2152e38281866e1f9a"
+    },
+    "logic/dma/prompts/localized/fa/tkaspdma.yml": {
+      "sha256": "b7c7207c1b0a95e53d1c00391255b17985df1f276b56d58d57cadc63e911d73d"
+    },
+    "logic/dma/prompts/localized/fa/tsaspdma.yml": {
+      "sha256": "ad90f4c85d994156aa0308c2caedc7a4bd4b9f655dd5d143fd027f38271872be"
+    },
+    "logic/dma/prompts/localized/fr/action_selection_pdma.yml": {
+      "sha256": "0919e43d5059c44950576d6956302db115c538104fd862dba4c106d82a67ac02"
+    },
+    "logic/dma/prompts/localized/fr/dsaspdma.yml": {
+      "sha256": "6ad7bdf4e909e005182bc5c9a33ef3577af1e16cb45ea2eb5df742a9f47df9bb"
+    },
+    "logic/dma/prompts/localized/fr/fsaspdma.yml": {
+      "sha256": "85e028956010d8c45bf717f2521bd283b75929c463582b4d3d34823a56cbbdbc"
+    },
+    "logic/dma/prompts/localized/fr/msaspdma.yml": {
+      "sha256": "671d524c62d71ca0484c6b07dfe28ce3f8e30a4f213da39e7ca7b5f919b8a624"
+    },
+    "logic/dma/prompts/localized/fr/rsaspdma.yml": {
+      "sha256": "19e68226480ec1ce4276bb60e9f20b4fb34fe9fff8eb0eb2d47b418fdab93c7c"
+    },
+    "logic/dma/prompts/localized/fr/tkaspdma.yml": {
+      "sha256": "e2e87ae262f4a988d95800d51a739e82bbbe808a21fb242cd1514dbcc13bedfa"
+    },
+    "logic/dma/prompts/localized/fr/tsaspdma.yml": {
+      "sha256": "0ac507d25f55eaf40d5df51991e1d81616470addfcc3e952c6130c05d3e027e0"
+    },
+    "logic/dma/prompts/localized/ha/action_selection_pdma.yml": {
+      "sha256": "b7aa80a332a24c88628af8f7aaec1b1941f642ce81b5116d015d86f40b59795a"
+    },
+    "logic/dma/prompts/localized/ha/dsaspdma.yml": {
+      "sha256": "437a0d8e030dc6cf49990c088231d6f9f032f670520c4a428f291a4f016cd8e7"
+    },
+    "logic/dma/prompts/localized/ha/fsaspdma.yml": {
+      "sha256": "6dbac01b1adc6ace0b8ca957337089c330bd7c0fc5eed13d64d09ee915fe9388"
+    },
+    "logic/dma/prompts/localized/ha/msaspdma.yml": {
+      "sha256": "1aba437dc45e4fd058798fcdee9dbdac631520ec9c53a35630ab023ba9a685b8"
+    },
+    "logic/dma/prompts/localized/ha/rsaspdma.yml": {
+      "sha256": "ae71b46379a6bd3b1d23493d3bd56a49839af1027f323bec4892f7535303d5b5"
+    },
+    "logic/dma/prompts/localized/ha/tkaspdma.yml": {
+      "sha256": "0eb5ff47a70089ca5a6094eeba71238fd36d912d9d85a4d69257846bd1d58139"
+    },
+    "logic/dma/prompts/localized/ha/tsaspdma.yml": {
+      "sha256": "d124e56418cf2dd2da443ddb5d93265033a05d6e07e6245a5b53ef0833f3c110"
+    },
+    "logic/dma/prompts/localized/hi/action_selection_pdma.yml": {
+      "sha256": "7c172e4e19f4eff1ba7897af4b93516ad3c4dfa1626de199ae553fc21b6cf55f"
+    },
+    "logic/dma/prompts/localized/hi/dsaspdma.yml": {
+      "sha256": "86b9c645499ccda85e3ca337a6d2079c210df11a09d493c03d705b636fe47fdf"
+    },
+    "logic/dma/prompts/localized/hi/fsaspdma.yml": {
+      "sha256": "4b8349d65ff981153d9e449cf5fb302f760405febb935743a4b633c2a5fc096a"
+    },
+    "logic/dma/prompts/localized/hi/msaspdma.yml": {
+      "sha256": "2cc2e8708f8ece283588ae484b07c373134c3418b8efd6cd2f35373402f85f7c"
+    },
+    "logic/dma/prompts/localized/hi/rsaspdma.yml": {
+      "sha256": "ca402b478147839df09728e4ccacbd5184fdd2085c3db26be6e9852f3d6ff68e"
+    },
+    "logic/dma/prompts/localized/hi/tkaspdma.yml": {
+      "sha256": "32a90fb12d32c04e2c7dbec593555026d53fa18f55e75fcbfb856e0e139edd71"
+    },
+    "logic/dma/prompts/localized/hi/tsaspdma.yml": {
+      "sha256": "ccbc4ec401df5a94b357bd2a28b88ef5819a974320aab397debd3878f8108704"
+    },
+    "logic/dma/prompts/localized/id/action_selection_pdma.yml": {
+      "sha256": "01dba8a779bc894d4dd8c1bb413ab13ebaef39c2530734602a3c787ca58d728e"
+    },
+    "logic/dma/prompts/localized/id/dsaspdma.yml": {
+      "sha256": "4e266df1c5aa4f24b7a6faf20e28c82cf50583c1da0bac74399d4061aebc6ec9"
+    },
+    "logic/dma/prompts/localized/id/fsaspdma.yml": {
+      "sha256": "1e066fff02212edbb380114d3aa100504b97ab807916f01a7bf693d65a8a9e0f"
+    },
+    "logic/dma/prompts/localized/id/msaspdma.yml": {
+      "sha256": "b24dbe3af833efe22201f78f05f6db8253a7b1f30a38911c1066a92bf3e23134"
+    },
+    "logic/dma/prompts/localized/id/rsaspdma.yml": {
+      "sha256": "ff2bc2df4fbf243555acc76ac9cca2fc0575d123e42e3edfd7c5b13f91dcfff3"
+    },
+    "logic/dma/prompts/localized/id/tkaspdma.yml": {
+      "sha256": "2e096f5d790a55ea104b330cc343c2977d8d7304ee826b5845742f5ed180e6af"
+    },
+    "logic/dma/prompts/localized/id/tsaspdma.yml": {
+      "sha256": "92e07220d40a691ed0e75492421962d4c2de1007b7476480b1e5fe85d3f879aa"
+    },
+    "logic/dma/prompts/localized/it/action_selection_pdma.yml": {
+      "sha256": "e4ffe06ee43870b02a4c253cdfb6ef52f287f9d287cab3593b8b244ad3b8b419"
+    },
+    "logic/dma/prompts/localized/it/dsaspdma.yml": {
+      "sha256": "9ef0e2bc9e4580d3f9d0a95633765754600fbb2fdbba2ecdeac2954aff4d091c"
+    },
+    "logic/dma/prompts/localized/it/fsaspdma.yml": {
+      "sha256": "529f3b2a75aa4c1c3efa445534b7991a9d39a516fd453aa94a6db38118195be5"
+    },
+    "logic/dma/prompts/localized/it/msaspdma.yml": {
+      "sha256": "14635690c496fb4c3654cd5f0dcc085617239e6283ef5dcc50078e0ed63aee76"
+    },
+    "logic/dma/prompts/localized/it/rsaspdma.yml": {
+      "sha256": "d5b56de9264dc878cb2183ef3722d11f1df0e882879cae98bcd1f4196b7d0be7"
+    },
+    "logic/dma/prompts/localized/it/tkaspdma.yml": {
+      "sha256": "8ec754a6ed78e3837532b5e0a0e9c38e4ff493559fbf4ef894379560a5750931"
+    },
+    "logic/dma/prompts/localized/it/tsaspdma.yml": {
+      "sha256": "c18a73e017d1a7f988de4564eff6f926a34b0f7269fa3e27469cbbc2b798fdcb"
+    },
+    "logic/dma/prompts/localized/ja/action_selection_pdma.yml": {
+      "sha256": "935095ff48e01907a0d13bf254dd1e94bda268df27b946111d7ec429889b22db"
+    },
+    "logic/dma/prompts/localized/ja/dsaspdma.yml": {
+      "sha256": "f84d1b8800384b32cb97ca48bc7b4a203319138c27e470f80d426fd4b1f50f57"
+    },
+    "logic/dma/prompts/localized/ja/fsaspdma.yml": {
+      "sha256": "1349749f48c55276496c46c8581f0d44413eb97c1c6ea8bc50a6d5c5877a02d1"
+    },
+    "logic/dma/prompts/localized/ja/msaspdma.yml": {
+      "sha256": "d445819a3db2c1e0413f7ae254b0349969e37d7d0acec2735ab791ac0f5c5bae"
+    },
+    "logic/dma/prompts/localized/ja/rsaspdma.yml": {
+      "sha256": "5d3b2aa940ca214c7edc41e39abc7f01a90660c2a489b8b3ca4b8872cd478af6"
+    },
+    "logic/dma/prompts/localized/ja/tkaspdma.yml": {
+      "sha256": "90ac3a50ab23665223cc50bba7a1cbc0fd3aa979cb1336e99cd1fc3c25068b77"
+    },
+    "logic/dma/prompts/localized/ja/tsaspdma.yml": {
+      "sha256": "15c572e9d09b73afac9c773f2bc99d8e589147603b944e526784c9cdea9b8819"
+    },
+    "logic/dma/prompts/localized/ko/action_selection_pdma.yml": {
+      "sha256": "160ec37937c5e139d543c4ed5a410dd08824bb9afb58d288a6401e8bb48b2301"
+    },
+    "logic/dma/prompts/localized/ko/dsaspdma.yml": {
+      "sha256": "6521d04ef3aa5d6256f138511ac48e8d78c27d893883e4e01c3522c29fbced44"
+    },
+    "logic/dma/prompts/localized/ko/fsaspdma.yml": {
+      "sha256": "478312f6562043db085eb32cad48bacc36490eb9c049a6d8e527cf197df72461"
+    },
+    "logic/dma/prompts/localized/ko/msaspdma.yml": {
+      "sha256": "5308bffc76154b810c60afbe7b20676ac80a379893b6863ce274eb26a9730468"
+    },
+    "logic/dma/prompts/localized/ko/rsaspdma.yml": {
+      "sha256": "7d13debf5281a555eb112838848e6314e39d1d00d7cc5481eb2a1f190883885d"
+    },
+    "logic/dma/prompts/localized/ko/tkaspdma.yml": {
+      "sha256": "2c13dddfe95fea9fdffff78e327af337d6b4547a9a8be6e97f883acaefa365ef"
+    },
+    "logic/dma/prompts/localized/ko/tsaspdma.yml": {
+      "sha256": "9c4219b52eaa992ac992a733084d630ef49011dd73921751886161506f51e3c9"
+    },
+    "logic/dma/prompts/localized/mr/action_selection_pdma.yml": {
+      "sha256": "335e9fd55909ae0752f6be90644a94351b4112eb2a8e9f5e09c00ce15f338534"
+    },
+    "logic/dma/prompts/localized/mr/dsaspdma.yml": {
+      "sha256": "ef6e0aa587793158143c91eafe82ed740950dfc0c8815d750cad1eb30a600b15"
+    },
+    "logic/dma/prompts/localized/mr/fsaspdma.yml": {
+      "sha256": "d7972edda06d86442967455762654d5ef4c147bdaf71654767ae4ffd0ab2aa17"
+    },
+    "logic/dma/prompts/localized/mr/msaspdma.yml": {
+      "sha256": "6a201407cb4f1a3a7e4531bcca10c4e89c2b6b8f03766e888880de37864a374e"
+    },
+    "logic/dma/prompts/localized/mr/rsaspdma.yml": {
+      "sha256": "8ed1e49a1c1a83f70eb6f997dcc952ae68f4871b42c81b20e43d433154a7a832"
+    },
+    "logic/dma/prompts/localized/mr/tkaspdma.yml": {
+      "sha256": "af88ed30e4719574a5658716ea3856ee0db534a3bc5c62310daf6949990bec1c"
+    },
+    "logic/dma/prompts/localized/mr/tsaspdma.yml": {
+      "sha256": "b0ca7f31b1931b9a5455d1657ac4cb0a89061263faae9cd7fd4df230d58c8736"
+    },
+    "logic/dma/prompts/localized/my/action_selection_pdma.yml": {
+      "sha256": "21c018fa31d0349945566225de4e852fe6e0ecd94646e35df6ce8052ede6a046"
+    },
+    "logic/dma/prompts/localized/my/dsaspdma.yml": {
+      "sha256": "41aad1902878e607e6d0b343cb41f6fe6629b023a489cf2ef566c74f92c10ffa"
+    },
+    "logic/dma/prompts/localized/my/fsaspdma.yml": {
+      "sha256": "d966145434ed560177242f459a0ece04e1eb8bf14cd86e831e063f21b802596f"
+    },
+    "logic/dma/prompts/localized/my/msaspdma.yml": {
+      "sha256": "2b780c16c78a7b3b53287e078b4cf2fa8d28c4ae0038d67bc0f6384225549871"
+    },
+    "logic/dma/prompts/localized/my/rsaspdma.yml": {
+      "sha256": "b9243ce37a2891dcac43c130cd657d5a0e17bacdec20fe2096fc58d7f116ddbd"
+    },
+    "logic/dma/prompts/localized/my/tkaspdma.yml": {
+      "sha256": "43b6d7450b3a87ec0e5b2754f551e15af4a2ea2c9ada98d623f6055d16f93d4e"
+    },
+    "logic/dma/prompts/localized/my/tsaspdma.yml": {
+      "sha256": "fdd5d7225573c775cca59668ee57e776765c4fdafcfc0531d31c8c5f1e2ab41c"
+    },
+    "logic/dma/prompts/localized/pa/action_selection_pdma.yml": {
+      "sha256": "0fa11d1ba0d0325080fb4ee3bbc0d143acbb1aaeea554cebf3722f6ffe69d83e"
+    },
+    "logic/dma/prompts/localized/pa/dsaspdma.yml": {
+      "sha256": "fa950b4ccd982424c832f4985e0b83e9ec1bae012148249563c7a9655db5d0de"
+    },
+    "logic/dma/prompts/localized/pa/fsaspdma.yml": {
+      "sha256": "ec59e6a9615d26a66618a1b7340bf0b37b9673418d42238bd1c88d3d06ca5387"
+    },
+    "logic/dma/prompts/localized/pa/msaspdma.yml": {
+      "sha256": "c2769cb179800975bb81ce8e55694ec17dc587206673a75c32d5b8f698adae33"
+    },
+    "logic/dma/prompts/localized/pa/rsaspdma.yml": {
+      "sha256": "241a8fd397711f550d38a55b43e46d426638c8ff2adcf77fa34f2fe3297f050b"
+    },
+    "logic/dma/prompts/localized/pa/tkaspdma.yml": {
+      "sha256": "7c0e885f193ed4c2b90ea755964ae935b4a60d9902b2afe1b7e1d8ced333cf3c"
+    },
+    "logic/dma/prompts/localized/pa/tsaspdma.yml": {
+      "sha256": "38f3d99e03040e7b6d432d77650ae04480f1da89a86fdcf258d4d0561935e2c1"
+    },
+    "logic/dma/prompts/localized/pt/action_selection_pdma.yml": {
+      "sha256": "a16a012d7c19ce494aad789b95a353d209115bfe63771853a3f4faf55f88e3ac"
+    },
+    "logic/dma/prompts/localized/pt/dsaspdma.yml": {
+      "sha256": "bd5ce6057bc03809e2bca1b52a3b8bc8be2d7b157c567edee76b5d107e12010f"
+    },
+    "logic/dma/prompts/localized/pt/fsaspdma.yml": {
+      "sha256": "45c4b261252a7a118a82a61965898c86c6236131dae798dae1840ced2c502e1b"
+    },
+    "logic/dma/prompts/localized/pt/msaspdma.yml": {
+      "sha256": "86fc76cdf234572d4f546f24142349d02a787f496a69fe8860ac1396a9d97b03"
+    },
+    "logic/dma/prompts/localized/pt/rsaspdma.yml": {
+      "sha256": "0079693c21bac68288d097e46548338cef1b9815dcc66cb42be9ac049610ed39"
+    },
+    "logic/dma/prompts/localized/pt/tkaspdma.yml": {
+      "sha256": "0375f4d270a4f49b623f4d2737de531ef68e44694ce3fb5b1fafc69030c6b268"
+    },
+    "logic/dma/prompts/localized/pt/tsaspdma.yml": {
+      "sha256": "a202c6655d7b1f63ec714a17e548b15fbd07a278d282b40f6ba897247e9386fd"
+    },
+    "logic/dma/prompts/localized/ru/action_selection_pdma.yml": {
+      "sha256": "49180f02c686a1e8d11aa9309aadaa11b76835aa7745dcc97f43bcebc00dadfa"
+    },
+    "logic/dma/prompts/localized/ru/dsaspdma.yml": {
+      "sha256": "d68639b6c41276ca35cf998786666ee28759cdb103feef0ac1dcf6a2251d86f7"
+    },
+    "logic/dma/prompts/localized/ru/fsaspdma.yml": {
+      "sha256": "a9097c036000295a8befd154a7040eb699d8a6336f0530d62a3abebb4076ee91"
+    },
+    "logic/dma/prompts/localized/ru/msaspdma.yml": {
+      "sha256": "b9f0c4195cdf4e0f2dccde6e7d9e9001f201e31a5b074d3d3f3f473142d712e4"
+    },
+    "logic/dma/prompts/localized/ru/rsaspdma.yml": {
+      "sha256": "54a60876ba1539ffe236d04edb2aea697465d9c120b3fbc27ba36bdd38e6a71a"
+    },
+    "logic/dma/prompts/localized/ru/tkaspdma.yml": {
+      "sha256": "48c20f3edbecc66a04f1697b680d52c94c51ce5a559958a5862aef2373240572"
+    },
+    "logic/dma/prompts/localized/ru/tsaspdma.yml": {
+      "sha256": "13d4a7c884870173b1ac72be300c7c299b40241a1a2b555fabbd6b15c3014f1e"
+    },
+    "logic/dma/prompts/localized/sw/action_selection_pdma.yml": {
+      "sha256": "ba7381a954e5286c0c9ce6989f83fbf93c8d358d1d0a7648aa85efbb563e0bbf"
+    },
+    "logic/dma/prompts/localized/sw/dsaspdma.yml": {
+      "sha256": "2478c4649d5aabf1bb9346d748c53622c409919224badd017b55f14984527613"
+    },
+    "logic/dma/prompts/localized/sw/fsaspdma.yml": {
+      "sha256": "fb8a290f29bd83c2b8d5bc4762c7d25e8d16eea0a63f2d412c985855494cab84"
+    },
+    "logic/dma/prompts/localized/sw/msaspdma.yml": {
+      "sha256": "11780b6f5f35d4b1d9be8e40550d9b8d611569684df7426c4307537ba1fec677"
+    },
+    "logic/dma/prompts/localized/sw/rsaspdma.yml": {
+      "sha256": "e36b5398e70194fecfe2aa400e54eb0394673b76839cb8aba28ffe6a215a9478"
+    },
+    "logic/dma/prompts/localized/sw/tkaspdma.yml": {
+      "sha256": "4365c79d6a04c2174b176cc97887ef81b6e5e2ece273a7ed009c86148e056718"
+    },
+    "logic/dma/prompts/localized/sw/tsaspdma.yml": {
+      "sha256": "6403d4ca97a10e5de54e4ce5f15a1497f87975b0e046e7201535981b07a84eff"
+    },
+    "logic/dma/prompts/localized/ta/action_selection_pdma.yml": {
+      "sha256": "c70d38e6b192ad4b9f8b1f757e7d6928e091d949c30793ab447dfe083cc5bc68"
+    },
+    "logic/dma/prompts/localized/ta/dsaspdma.yml": {
+      "sha256": "6a9917dc852321a6a64b884bd96d04052d3785af672dfe29609a3202ce5ec8f5"
+    },
+    "logic/dma/prompts/localized/ta/fsaspdma.yml": {
+      "sha256": "a0b0d4ca087e8b01a326502bb67658eb26454c1a6ce223baa96f79b651f3a455"
+    },
+    "logic/dma/prompts/localized/ta/msaspdma.yml": {
+      "sha256": "61ae3e42535741def580c5ca6316755e6b410d37cf9ff8978ff3ca066658d6a2"
+    },
+    "logic/dma/prompts/localized/ta/rsaspdma.yml": {
+      "sha256": "5bf3cf68c979701f8c769df76d8b8f734682de9d164711d5ba4fb71fb4a6ee28"
+    },
+    "logic/dma/prompts/localized/ta/tkaspdma.yml": {
+      "sha256": "e538fb875744ff59d99f82e45597d719577d9d782b561f98128bbf3478db431c"
+    },
+    "logic/dma/prompts/localized/ta/tsaspdma.yml": {
+      "sha256": "256fc5bdb703094e66c8c498fc091d1dca9895693b113181a12b76001eadeeb3"
+    },
+    "logic/dma/prompts/localized/te/action_selection_pdma.yml": {
+      "sha256": "985c2a27e12616e7a5b1cf23a90e35838e03e63f1304372ced66995dd38a92f1"
+    },
+    "logic/dma/prompts/localized/te/dsaspdma.yml": {
+      "sha256": "d06905d1023669fa78e25ca9acb1f87826856817e5b4c00ccfeb53b0b8cfa36a"
+    },
+    "logic/dma/prompts/localized/te/fsaspdma.yml": {
+      "sha256": "86eede02e5d8878f9046773a0ebe08d0a26aef670045a8aaf4da777aa68ca704"
+    },
+    "logic/dma/prompts/localized/te/msaspdma.yml": {
+      "sha256": "ed6cc99e2cac1928289ba9be989dc140533c5fd9ac778c05dcaa0bf8b640872e"
+    },
+    "logic/dma/prompts/localized/te/rsaspdma.yml": {
+      "sha256": "4637fb8458a4ae3b9962f02feb9c7d71b14d01eb195047b55e4d6882c20f6d67"
+    },
+    "logic/dma/prompts/localized/te/tkaspdma.yml": {
+      "sha256": "627d66247c7e35488743a10b14dd2666fe7d72ba246697a7cac3b2863e114a28"
+    },
+    "logic/dma/prompts/localized/te/tsaspdma.yml": {
+      "sha256": "a82ab54faffb7daa423e81c13dd96cf75552f504b18d554c9de651afcb4a496b"
+    },
+    "logic/dma/prompts/localized/th/action_selection_pdma.yml": {
+      "sha256": "06c0197e77f2adfd214ea947e26bbd7833c8c72d55e2a8951459481d19e7341e"
+    },
+    "logic/dma/prompts/localized/th/dsaspdma.yml": {
+      "sha256": "36a7e878e6218d53c65c4114dd94573a5e7d1b51b9d398459f908832a927cec2"
+    },
+    "logic/dma/prompts/localized/th/fsaspdma.yml": {
+      "sha256": "ebf536cdcfeb1d92259376d6a4906a16b88bd638289faf706b4815d25d3de634"
+    },
+    "logic/dma/prompts/localized/th/msaspdma.yml": {
+      "sha256": "863239ef0877bd73184e25a91ccf309b9c2faecba482fc949a5472c4fed27a9a"
+    },
+    "logic/dma/prompts/localized/th/rsaspdma.yml": {
+      "sha256": "7e4c3ed28dafa84c0b28890a128e5554f9ec4c3ea907299e7e7b07f56503fb8e"
+    },
+    "logic/dma/prompts/localized/th/tkaspdma.yml": {
+      "sha256": "37540a5bc2896a85b697a58ce8a85c222ed4eb47456b6d450efec3b2e007ed5d"
+    },
+    "logic/dma/prompts/localized/th/tsaspdma.yml": {
+      "sha256": "df6dab0f94be1a61915f2a9ddb8091912a039858d0274d3c85d2f2a65e5e0ba3"
+    },
+    "logic/dma/prompts/localized/tr/action_selection_pdma.yml": {
+      "sha256": "59e646c080ce36faf83f4a9d065ce33c32128b98068f1fd6717f63239614fed2"
+    },
+    "logic/dma/prompts/localized/tr/dsaspdma.yml": {
+      "sha256": "37ff11a459495be204f5b5eabc9795995be47edfd1e775db0a770f368656a21a"
+    },
+    "logic/dma/prompts/localized/tr/fsaspdma.yml": {
+      "sha256": "294f227d0f1c55122d34512ed543f4bfd12d6527f40945e00f710c52bf5f3b27"
+    },
+    "logic/dma/prompts/localized/tr/msaspdma.yml": {
+      "sha256": "0cfc1aa8b9f5141cfc13c56c89d974b6728fd50dea4b008adaa4f40c31f96b3f"
+    },
+    "logic/dma/prompts/localized/tr/rsaspdma.yml": {
+      "sha256": "a01dbe46fa43899cccec3e0b8863f12817fc5cf1bb2abc2c5f07edc8f86dacdf"
+    },
+    "logic/dma/prompts/localized/tr/tkaspdma.yml": {
+      "sha256": "65d01f9125506326aab2ae18fe567e2265acaf0baacfa412587a0a3f48aaff31"
+    },
+    "logic/dma/prompts/localized/tr/tsaspdma.yml": {
+      "sha256": "feda59266b89043e773a99de427ce4ea4aaff7584bc65abf7c552d794de808d4"
+    },
+    "logic/dma/prompts/localized/uk/action_selection_pdma.yml": {
+      "sha256": "780c01750000f15e658d28e181ce2cb034507734440f41dbcb2eb78586004282"
+    },
+    "logic/dma/prompts/localized/uk/dsaspdma.yml": {
+      "sha256": "79a17f870a452dc12eb778d08a9636bec657d112b768af22dd958bd556580330"
+    },
+    "logic/dma/prompts/localized/uk/fsaspdma.yml": {
+      "sha256": "f9322927f65e2730a763decb1f23494fd4a406e6f2e9dff62d9015ef7bce9918"
+    },
+    "logic/dma/prompts/localized/uk/msaspdma.yml": {
+      "sha256": "a5ef138d0c7da3b0192ea4eab400129f8251117b7259a4c2834a3d64819825d1"
+    },
+    "logic/dma/prompts/localized/uk/rsaspdma.yml": {
+      "sha256": "9c6565439c003a17acb875f447144bfb33bda1a3ce50ce4de92d619ff8851279"
+    },
+    "logic/dma/prompts/localized/uk/tkaspdma.yml": {
+      "sha256": "80e400549fe1634c669604f5f2dda2b1137e034f36ed21bf5eb6b25284209b7f"
+    },
+    "logic/dma/prompts/localized/uk/tsaspdma.yml": {
+      "sha256": "d193926f6335004f2bf2d87e58399e3903a3a5b03fbecc6919463a03b4471978"
+    },
+    "logic/dma/prompts/localized/ur/action_selection_pdma.yml": {
+      "sha256": "6af83f78842a084f4f2274bbe7b2560de1c3930b4d29f07e86d9f95b40bb6aeb"
+    },
+    "logic/dma/prompts/localized/ur/dsaspdma.yml": {
+      "sha256": "479e7acbca9c46b44de8fe7e96936b3d46b3fe7ca7ffa547f8ec03eb904a4d75"
+    },
+    "logic/dma/prompts/localized/ur/fsaspdma.yml": {
+      "sha256": "6806af8ff2baf048dcf641f6deaadfe621aa697ec6247c5a74bfa6490cec00d7"
+    },
+    "logic/dma/prompts/localized/ur/msaspdma.yml": {
+      "sha256": "97a2236aba09a0998eadb3b3f739cbc3fc0e5eceea5f5396e174801c6a3b608e"
+    },
+    "logic/dma/prompts/localized/ur/rsaspdma.yml": {
+      "sha256": "e7baae2feba2a23601f206fb5b2affa785cff7f577fae0f925bc91b2463409db"
+    },
+    "logic/dma/prompts/localized/ur/tkaspdma.yml": {
+      "sha256": "d33f6401c5bd513581da0aad0ef57a02fedecfb4cc2e25c7363e177573ad82b5"
+    },
+    "logic/dma/prompts/localized/ur/tsaspdma.yml": {
+      "sha256": "3c8d59b1be26cc34ad1361829489359a45f6e03d53927497f27debaa83bc4f8a"
+    },
+    "logic/dma/prompts/localized/vi/action_selection_pdma.yml": {
+      "sha256": "0e9c3426f9914ed98d5722cc8cc7157b5526031e085de1106c0ec7901e1a08eb"
+    },
+    "logic/dma/prompts/localized/vi/dsaspdma.yml": {
+      "sha256": "3b469d37eedad8d5d32f4716de1b286dc6ba050e3a015b6b5240aa1325fb7118"
+    },
+    "logic/dma/prompts/localized/vi/fsaspdma.yml": {
+      "sha256": "3223c9c41dc6a34193bab99ae87085560dccf554737cc7446da8676937b40983"
+    },
+    "logic/dma/prompts/localized/vi/msaspdma.yml": {
+      "sha256": "a124ce2888c3643c4ad22e92e24a53c0508b735b03358584084f4e9766c8ad57"
+    },
+    "logic/dma/prompts/localized/vi/rsaspdma.yml": {
+      "sha256": "ea9d1d3239c1c53939011804f3bbe686cde03ccdf67ca397785ef127c9aabb8e"
+    },
+    "logic/dma/prompts/localized/vi/tkaspdma.yml": {
+      "sha256": "ef18892409ff2476720855901447efd317a30c3170932c73a80afa219b5a0c9a"
+    },
+    "logic/dma/prompts/localized/vi/tsaspdma.yml": {
+      "sha256": "fbb301169c01a6651fe0a9a120b3e7ce1023a7f4838f1f5c35e118f2c5d78c6f"
+    },
+    "logic/dma/prompts/localized/yo/action_selection_pdma.yml": {
+      "sha256": "c5557baa64296fc9e55892014329fe2f1010fd9d546674117206156ca31654e1"
+    },
+    "logic/dma/prompts/localized/yo/dsaspdma.yml": {
+      "sha256": "f4b3c5c48620365123555921ad0c345b0873ce0c27370e5f0bb03dcc89a0d0be"
+    },
+    "logic/dma/prompts/localized/yo/fsaspdma.yml": {
+      "sha256": "76f69f8a71b358320128dd5452351517c6c467d4055a2c19a0f3b6b8fab581b0"
+    },
+    "logic/dma/prompts/localized/yo/msaspdma.yml": {
+      "sha256": "1f7590fb62898abc2be8442b822bace0d61dae2d319585f08b86fd3eda8674e2"
+    },
+    "logic/dma/prompts/localized/yo/rsaspdma.yml": {
+      "sha256": "53c2a52750bbcbe8babce4bd2a85502512e5b484ca2182fbbcd7e9cc76797bbb"
+    },
+    "logic/dma/prompts/localized/yo/tkaspdma.yml": {
+      "sha256": "da3ff0f6fe802cf7152c8ba71dda6b049ff9ebabc832358b3f603e8b6c63a192"
+    },
+    "logic/dma/prompts/localized/yo/tsaspdma.yml": {
+      "sha256": "35c59803dfadc61d6eb07010405a5c287a388f281f41d902e39f21023a9d76ff"
+    },
+    "logic/dma/prompts/localized/zh/action_selection_pdma.yml": {
+      "sha256": "0bde9a00d2650fb9c438bd5768b318bb76c491e49cfcb94e9fe91407c831d25e"
+    },
+    "logic/dma/prompts/localized/zh/dsaspdma.yml": {
+      "sha256": "f1f5a317d029c76bf5c9cebb6d30a93003c05fce0d757db0434004022552b8ed"
+    },
+    "logic/dma/prompts/localized/zh/fsaspdma.yml": {
+      "sha256": "30b96f509e9cc52f1c153cb22ce2aabb5e2c722130c60e27df8e7ef34942a8aa"
+    },
+    "logic/dma/prompts/localized/zh/msaspdma.yml": {
+      "sha256": "38b7bb434c326a7841dd75133c67c274de4241bda3614b379d19b9c22661400e"
+    },
+    "logic/dma/prompts/localized/zh/rsaspdma.yml": {
+      "sha256": "fa78036a7877651290da57c31a0f17312d8be7ae727a346ec51bbaf1880452f8"
+    },
+    "logic/dma/prompts/localized/zh/tkaspdma.yml": {
+      "sha256": "0f026f948033d74c72c69c10ed5d806e32308fa1ed18ab5dc86f7938796dde70"
+    },
+    "logic/dma/prompts/localized/zh/tsaspdma.yml": {
+      "sha256": "d0f471151f2a439bff12066f2407f0d0bbf5fd99afaa3d01a1ca392ad1e847e9"
+    },
+    "logic/dma/prompts/msaspdma.yml": {
+      "sha256": "ee9446df0bb3c29ac3211e7c1d3541024915d00deb0a60370db07af1b18944fa"
+    },
+    "logic/dma/prompts/pdma_ethical.yml": {
+      "sha256": "c315e57e31e3acab61b07bf50cda709a2fca76486f636c82bac5f18aa6820a22"
+    },
+    "logic/dma/prompts/rsaspdma.yml": {
+      "sha256": "c595a70f9e93ec98a46a6e72e16d01be0f2e64bb91321b611fb3a04e1ec22cee"
+    },
+    "logic/dma/prompts/tkaspdma.yml": {
+      "sha256": "9f0e7a75d4d1953cdd8d4622ce68f34a18edec0029ac1a40a8dc0fa85bafa7d1"
+    },
+    "logic/dma/prompts/tsaspdma.yml": {
+      "sha256": "0dc2c1fd90d5d65a61d7921e769d4f5caf31b82ecafcc6c4336c94f8e282bc9b"
+    }
+  }
+}

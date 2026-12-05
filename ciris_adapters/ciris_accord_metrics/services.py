@@ -116,8 +116,11 @@ TRACE_SCHEMA_VERSION = "3.0.0"
 # (git blob a678e501) is CIRISPersist e1482ef9066d386f4465831a8044e97a9698c856 (branch v62.0.5-schema-pin; 62.0.5 was
 # untagged on 2026-12-05). A persist built before it reports 62.0.5 too and refuses every 4.0.0 trace that carries
 # RATCHET's section 8 members: the version number alone does not prove the schema.
+# crc-v1e section 10 (Eric, 2026-12-05) adds four ACTION_RESULT members inside 4.0.0 (the three manifest digests,
+# required, and profile_in_force_sha256), which 62.0.5's closed schema refuses; persist 62.0.6 re-pins the file
+# (CIRISPersist#1308), so it is the floor. On 62.0.5 nothing is declared and the members ride the open map.
 TRACE_FORMAT_VERSION = "4.0.0"
-TRACE_FORMAT_MIN_PERSIST: Optional[Tuple[int, int, int]] = (62, 0, 5)
+TRACE_FORMAT_MIN_PERSIST: Optional[Tuple[int, int, int]] = (62, 0, 6)
 
 
 def _as_mapping(obj: Any) -> Dict[str, Any]:
@@ -359,6 +362,7 @@ from ciris_adapters.ciris_accord_metrics.egress_schema import ViolationReporter,
 from ciris_adapters.ciris_accord_metrics.egress_schema import scope_to_level
 from ciris_adapters.ciris_accord_metrics.manifest_digests import ManifestDigestState, manifest_digest
 from ciris_adapters.ciris_accord_metrics.shard_trace import verdict_read
+from ciris_engine.logic.utils.loaded_manifests import loaded_manifest_digests
 from ciris_engine.logic.utils.round_timing import RoundPhase, record_round_phase
 from ciris_engine.logic.utils.substrate_caps import substrate_can_scrub
 
@@ -1979,6 +1983,38 @@ class AccordMetricsService:
     #: In-flight thoughts whose facts are held; a thought that never reaches ACTION_RESULT is dropped oldest first.
     MANIFEST_FACTS_MAX_THOUGHTS = 4096
 
+    @staticmethod
+    def _profile_in_force(snapshot: Any) -> Optional[str]:
+        """The CEG-profile/2 digest of the identity profile in force in this snapshot, or None when none is.
+
+        In force: the profile check found a chain whose expected digest equals what the node holds (base link plus
+        the amendments counted in force: status verified, or contested with the uncontested links counted). An
+        unanchored profile, or one whose held text does not match its rows, has none in force.
+        """
+        identity = snapshot.get("agent_identity") if isinstance(snapshot, dict) else None
+        profile = identity.get("profile") if isinstance(identity, dict) else None
+        if not isinstance(profile, dict):
+            return None
+        held, expected = profile.get("profile_digest"), profile.get("expected_profile_digest")
+        return held if isinstance(held, str) and held and held == expected else None
+
+    def _profiles_in_force_by_thought(self) -> Dict[str, Optional[str]]:
+        """Each thought's profile in force at context gathering, until its ACTION_RESULT; created on first use."""
+        held: Optional[Dict[str, Optional[str]]] = getattr(self, "_thought_profile_in_force", None)
+        if held is None:
+            held = {}
+            self._thought_profile_in_force = held
+        return held
+
+    def _hold_profile_in_force(self, thought_id: str, snapshot: Any) -> None:
+        if not thought_id:
+            return
+        by_thought = self._profiles_in_force_by_thought()
+        by_thought.pop(thought_id, None)
+        while len(by_thought) >= self.MANIFEST_FACTS_MAX_THOUGHTS:
+            by_thought.pop(next(iter(by_thought)))
+        by_thought[thought_id] = self._profile_in_force(snapshot)
+
     def _manifest_facts_by_thought(self) -> Dict[str, Dict[str, Any]]:
         """The held facts; created on first use so a service built without ``__init__`` (tests) still has them."""
         held = getattr(self, "_thought_manifest_facts", None)
@@ -2201,6 +2237,8 @@ class AccordMetricsService:
             snapshot = event.get("system_snapshot", {})
             if hasattr(snapshot, "model_dump"):
                 snapshot = snapshot.model_dump()
+            # crc-v1e 10: the identity profile in force when this thought's context was gathered, for its ACTION_RESULT.
+            self._hold_profile_in_force(str(event.get("thought_id", "")), snapshot)
 
             # Extract verify_attestation context (REQUIRED at all levels per FSD-001)
             verify_attestation = snapshot.get("verify_attestation", {})
@@ -2492,6 +2530,14 @@ class AccordMetricsService:
             data.update(self._manifest_fact_members(str(event.get("thought_id", ""))))
             # One digest per call's context manifest, and one over the task on its ending thought (crc-v1e 8.2).
             data.update(self._manifest_digest_members(event))
+            # The accord, template and reasoning manifests the agent loaded, by sha256 (crc-v1e 10, all levels). A
+            # manifest that could not be read is left off; nothing here is verified (3.0 emits without a check).
+            data.update(loaded_manifest_digests().model_dump(exclude_none=True))
+            # The identity profile in force when the thought's context was gathered (crc-v1e 10, all levels); absent
+            # when none was in force (unanchored, or held text not matching its rows) or the thought had no context.
+            in_force = self._profiles_in_force_by_thought().pop(str(event.get("thought_id", "")), None)
+            if in_force:
+                data["profile_in_force_sha256"] = in_force
             # DETAILED: Add follow-up, error details, and audit signature
             if is_detailed:
                 data["executed_action_sha256"] = event.get("executed_action_sha256")

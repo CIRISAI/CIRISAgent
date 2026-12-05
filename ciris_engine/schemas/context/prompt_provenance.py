@@ -605,6 +605,11 @@ class PromptManifest(BaseModel):
     max_tokens_sent: Optional[int] = Field(None, ge=0, description="Filled by the LLM bus from what it sent")
     policy_version: int
     policy_sha256: str
+    reasoning_manifest_sha256: Optional[str] = Field(
+        None,
+        description="sha256 of the reasoning manifest the agent loaded (RATCHET crc-v1e section 10); unsigned until "
+        "CIRISAgent#1410's ceremony, and None when it could not be read",
+    )
     assembler_version: str
     guard_mode: AssemblyMode
     facts: PolicyFacts = Field(

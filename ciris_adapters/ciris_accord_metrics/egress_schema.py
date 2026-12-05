@@ -389,6 +389,8 @@ CONTEXT_MANIFEST_SCHEMA: Dict[str, FieldSpec] = {
     "max_tokens_sent": _int(D),
     "policy_version": _int(D),
     "policy_sha256": _tok(D),
+    # crc-v1e 10: the reasoning manifest the agent loaded, beside the policy (unsigned until CIRISAgent#1410).
+    "reasoning_manifest_sha256": _sha256(D, nullable=False),
     "assembler_version": _ident(),
     "guard_mode": _tok(D),
     # The PolicyFacts the guard evaluated (2.23.2): checkable against the scenario independently of the segments.
@@ -662,6 +664,17 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "task_thought_manifests": _list(_sha256(G, nullable=False), G, max_items=TASK_MAX_THOUGHTS),
         "task_policy_digests": _list(_sha256(G, nullable=False), G),
         "task_manifests_digest": _sha256(G),
+        # crc-v1e 10, every level: the sha256 of the accord, template and reasoning manifests the agent loaded (the
+        # digest a holder's signature over each names). Emitted by agent 3.0 without a check: the reasoning manifest
+        # is unsigned until CIRISAgent#1410. Required (RATCHET, 2026-12-05): all three ship in the package's seed dir,
+        # so a trace without one is a failed emit a reader must be able to tell from a member left off.
+        "accord_manifest_sha256": _sha256(G, nullable=False).model_copy(update={"required": True}),
+        "template_manifest_sha256": _sha256(G, nullable=False).model_copy(update={"required": True}),
+        "reasoning_manifest_sha256": _sha256(G, nullable=False).model_copy(update={"required": True}),
+        # crc-v1e 10, every level: the CEG-profile/2 digest (base link plus the amendments counted in force) of the
+        # identity profile in force when the thought's context was gathered. Not required: absent when none was in
+        # force. THOUGHT_START's identity_profile_sha256 stays the boot record.
+        "profile_in_force_sha256": _sha256(G, nullable=False),
         "follow_up_thought_id": _ident(),
         "executed_action_sha256": _tok(D),
         "effect_refs": _list(_obj({"kind": _tok(D), "id": _ident(), "handed_sha256": _tok(D)}, D)),

@@ -85,6 +85,7 @@ from ciris_engine.schemas.context.prompt_provenance import (
     TrustLevel,
     min_trust,
 )
+from ciris_engine.logic.utils.loaded_manifests import loaded_manifest_digests
 from ciris_engine.schemas.runtime.models import ImageContent
 from ciris_engine.schemas.services.llm import ImageContentBlock, ImageURLDetail, LLMMessage, TextContentBlock
 from ciris_engine.schemas.types import JSONDict
@@ -664,6 +665,7 @@ class PromptAssembler:
             response_model=call.response_model,
             policy_version=self.policy.version,
             policy_sha256=self.policy.source_sha256,
+            reasoning_manifest_sha256=loaded_manifest_digests().reasoning_manifest_sha256,
             assembler_version=ASSEMBLER_VERSION,
             guard_mode=mode,
             facts=call.facts,  # what the guard evaluated: a checker can test these facts against the scenario too

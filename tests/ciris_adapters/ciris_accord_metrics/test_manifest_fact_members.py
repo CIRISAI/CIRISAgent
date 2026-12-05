@@ -82,6 +82,10 @@ def test_the_members_ship_at_generic_and_the_file_requires_them() -> None:
         # crc-v1e section 8.2: on every ACTION_RESULT. call_manifest_digests is not: the seal strips an empty list.
         "manifest_digest_alg",
         "thought_manifests_digest",
+        # crc-v1e section 10: the three manifests the agent loaded.
+        "accord_manifest_sha256",
+        "template_manifest_sha256",
+        "reasoning_manifest_sha256",
     }
     assert action["properties"]["policy_version"]["type"] == ["integer", "null"]
     assert all(action["properties"][name]["type"] == "boolean" for name in FACTS)

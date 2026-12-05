@@ -510,6 +510,11 @@ jobs:
           else
             git add --all -- ciris_engine/data/localized
           fi
+          # The reasoning manifest names the localized prompts and strings by sha256 (crc-v1e section 10). Unsigned
+          # until CIRISAgent#1410, so the lane brings it up to the files it changed; once A1 signs it, a change to a
+          # covered file is a re-sign and this must become a --check that fails.
+          python3 tools/dev/regen_reasoning_manifest.py
+          git add ciris_engine/data/seed/reasoning_manifest.json
           if git diff --cached --quiet; then
             echo "nothing to commit"
             exit 0

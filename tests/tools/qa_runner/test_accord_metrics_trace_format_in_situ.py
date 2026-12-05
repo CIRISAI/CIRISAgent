@@ -30,6 +30,10 @@ REQUIRED: Dict[str, Any] = {
     # RATCHET crc-v1e section 8.2: on every ACTION_RESULT.
     "manifest_digest_alg": "sha-256",
     "thought_manifests_digest": "c" * 64,
+    # crc-v1e section 10: the three manifests the agent loaded.
+    "accord_manifest_sha256": "1" * 64,
+    "template_manifest_sha256": "2" * 64,
+    "reasoning_manifest_sha256": "3" * 64,
 }
 
 

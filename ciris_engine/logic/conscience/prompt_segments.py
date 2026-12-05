@@ -4,7 +4,7 @@ The request segment and its stub facts, the withheld note IRIS-V reads beside th
 note IRIS-F reads (#1401), and the prompt the assembler returns.
 """
 
-from typing import Any, List, NamedTuple
+from typing import Any, List, NamedTuple, Set
 
 from ciris_engine.schemas.context.prompt_provenance import (
     PromptManifest,
@@ -150,7 +150,7 @@ ACT_DRAFT_VARIANT_ENV = "CIRIS_VARIANT_ACT_DRAFT"
 
 
 #: Variant switches a production run warned about ignoring (one WARNING per switch per process).
-_variant_ignored_warned: set = set()
+_variant_ignored_warned: Set[str] = set()
 
 
 def variant_switch_on(env_var: str) -> bool:

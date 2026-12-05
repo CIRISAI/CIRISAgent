@@ -34,6 +34,7 @@ REQUIRED: Dict[str, Any] = {
     "accord_manifest_sha256": "1" * 64,
     "template_manifest_sha256": "2" * 64,
     "reasoning_manifest_sha256": "3" * 64,
+    "profile_in_force_status": "unanchored",
 }
 
 

@@ -103,8 +103,10 @@ def test_the_reasoning_manifest_is_the_covered_files_on_disk() -> None:
 # ---- profile_in_force_sha256 (crc-v1e 10): the profile in force when the thought's context was gathered
 
 
-def _snapshot(held: str, expected: Any) -> Dict[str, Any]:
-    return {"agent_identity": {"profile": {"profile_digest": held, "expected_profile_digest": expected}}}
+def _snapshot(held: str, expected: Any, status: str = "verified") -> Dict[str, Any]:
+    return {
+        "agent_identity": {"profile": {"profile_digest": held, "expected_profile_digest": expected, "status": status}}
+    }
 
 
 def _feed(service: AccordMetricsService, thought_id: str, snapshot: Dict[str, Any]) -> Dict[str, Any]:
@@ -123,19 +125,38 @@ def _generic() -> AccordMetricsService:
 
 def test_the_profile_in_force_at_context_time_reaches_action_result() -> None:
     service = _generic()
-    assert _feed(service, "th-a", _snapshot("e" * 64, "e" * 64))["profile_in_force_sha256"] == "e" * 64
+    first = _feed(service, "th-a", _snapshot("e" * 64, "e" * 64))
+    assert first["profile_in_force_sha256"] == "e" * 64 and first["profile_in_force_status"] == "verified"
     # An amendment approved after th-a's context: th-b gathered the new profile, th-a's value does not move.
     service._extract_component_data("SNAPSHOT_AND_CONTEXT", {"thought_id": "th-c", "system_snapshot": _snapshot("f" * 64, "f" * 64)})
     assert _feed(service, "th-b", _snapshot("9" * 64, "9" * 64))["profile_in_force_sha256"] == "9" * 64
 
 
-@pytest.mark.parametrize("expected", [None, "0" * 64])
-def test_no_profile_in_force_leaves_the_member_off(expected: Any) -> None:
-    """Negative control: unanchored (no expected digest) or held text not matching its rows."""
-    assert "profile_in_force_sha256" not in _feed(_generic(), "th-u", _snapshot("e" * 64, expected))
+@pytest.mark.parametrize("expected,status", [(None, "unanchored"), (None, "contested"), ("0" * 64, "mismatch")])
+def test_no_profile_in_force_leaves_the_member_off_and_the_status_says_why(expected: Any, status: str) -> None:
+    """Negative control: unanchored, contested with no expected digest, or held text not matching its rows."""
+    data = _feed(_generic(), "th-u", _snapshot("e" * 64, expected, status))
+    assert "profile_in_force_sha256" not in data
+    assert data["profile_in_force_status"] == status
+
+
+def test_a_thought_with_no_profile_in_its_snapshot_is_not_loaded() -> None:
+    assert _feed(_generic(), "th-n", {})["profile_in_force_status"] == "not_loaded"
+    service = _generic()
+    data = service._extract_component_data("ACTION_RESULT", {"thought_id": "th-no-context", "action_executed": "speak"})
+    assert data["profile_in_force_status"] == "not_loaded" and "profile_in_force_sha256" not in data
+
+
+def test_the_status_set_is_the_engines_and_not_loaded() -> None:
+    from ciris_engine.schemas.infrastructure.identity_variance import IdentityProfileStatus
+
+    allowed = set(EVENT_SCHEMAS["ACTION_RESULT"]["profile_in_force_status"].allowed or ())
+    assert allowed == {s.value for s in IdentityProfileStatus} | {"not_loaded"}
 
 
 def test_profile_in_force_is_generic_and_not_required() -> None:
     action = json.loads(SCHEMA_FILE.read_text())["definitions"]["ActionResultData"]
     assert action["properties"]["profile_in_force_sha256"]["x-ciris-min-level"] == "generic"
     assert "profile_in_force_sha256" not in action["required"]
+    assert "profile_in_force_status" in action["required"]
+    assert action["properties"]["profile_in_force_status"]["x-ciris-min-level"] == "generic"

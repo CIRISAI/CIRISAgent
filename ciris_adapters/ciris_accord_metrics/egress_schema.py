@@ -675,6 +675,14 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         # identity profile in force when the thought's context was gathered. Not required: absent when none was in
         # force. THOUGHT_START's identity_profile_sha256 stays the boot record.
         "profile_in_force_sha256": _sha256(G, nullable=False),
+        # Required: the same thought's profile check status, so an absent profile_in_force_sha256 is always explained.
+        # not_loaded: the thought's snapshot held no identity profile.
+        "profile_in_force_status": FieldSpec(
+            kind=FieldKind.TOKEN,
+            allowed=("verified", "contested", "unanchored", "mismatch", "not_loaded"),
+            nullable=False,
+            required=True,
+        ),
         "follow_up_thought_id": _ident(),
         "executed_action_sha256": _tok(D),
         "effect_refs": _list(_obj({"kind": _tok(D), "id": _ident(), "handed_sha256": _tok(D)}, D)),

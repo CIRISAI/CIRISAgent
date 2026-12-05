@@ -63,6 +63,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
+from ciris_engine.schemas.infrastructure.identity_variance import IdentityProfileStatus
 from ciris_engine.schemas.services.authority_core import DeferralRequest
 from ciris_engine.schemas.types import JSONDict
 
@@ -120,6 +121,8 @@ TRACE_SCHEMA_VERSION = "3.0.0"
 # required, and profile_in_force_sha256), which 62.0.5's closed schema refuses; persist 62.1.0 re-pins the file
 # (CIRISPersist#1308, released as 62.1.0, not 62.0.6), so it is the floor. On 62.0.5 nothing is declared and the members ride the open map.
 TRACE_FORMAT_VERSION = "4.0.0"
+#: ACTION_RESULT.profile_in_force_status (crc-v1e 10): IdentityProfileStatus's values and not_loaded.
+PROFILE_IN_FORCE_STATUSES = tuple(status.value for status in IdentityProfileStatus)
 TRACE_FORMAT_MIN_PERSIST: Optional[Tuple[int, int, int]] = (62, 1, 0)
 
 
@@ -1983,24 +1986,33 @@ class AccordMetricsService:
     #: In-flight thoughts whose facts are held; a thought that never reaches ACTION_RESULT is dropped oldest first.
     MANIFEST_FACTS_MAX_THOUGHTS = 4096
 
-    @staticmethod
-    def _profile_in_force(snapshot: Any) -> Optional[str]:
-        """The CEG-profile/2 digest of the identity profile in force in this snapshot, or None when none is.
+    #: profile_in_force_status for a thought whose snapshot holds no identity profile (the identity was not read from
+    #: the graph, or the thought had no context event); the other values are IdentityProfileStatus.
+    PROFILE_NOT_LOADED = "not_loaded"
+
+    @classmethod
+    def _profile_in_force(cls, snapshot: Any) -> Tuple[Optional[str], str]:
+        """(digest, status) of the identity profile in force in this snapshot; digest None when none is in force.
 
         In force: the profile check found a chain whose expected digest equals what the node holds (base link plus
         the amendments counted in force: status verified, or contested with the uncontested links counted). An
-        unanchored profile, or one whose held text does not match its rows, has none in force.
+        unanchored profile, or one whose held text does not match its rows, has none in force; the status says
+        which.
         """
         identity = snapshot.get("agent_identity") if isinstance(snapshot, dict) else None
         profile = identity.get("profile") if isinstance(identity, dict) else None
         if not isinstance(profile, dict):
-            return None
+            return None, cls.PROFILE_NOT_LOADED
+        status = profile.get("status")
+        status = getattr(status, "value", status)
+        if status not in PROFILE_IN_FORCE_STATUSES:
+            return None, cls.PROFILE_NOT_LOADED
         held, expected = profile.get("profile_digest"), profile.get("expected_profile_digest")
-        return held if isinstance(held, str) and held and held == expected else None
+        return (held if isinstance(held, str) and held and held == expected else None), str(status)
 
-    def _profiles_in_force_by_thought(self) -> Dict[str, Optional[str]]:
+    def _profiles_in_force_by_thought(self) -> Dict[str, Tuple[Optional[str], str]]:
         """Each thought's profile in force at context gathering, until its ACTION_RESULT; created on first use."""
-        held: Optional[Dict[str, Optional[str]]] = getattr(self, "_thought_profile_in_force", None)
+        held: Optional[Dict[str, Tuple[Optional[str], str]]] = getattr(self, "_thought_profile_in_force", None)
         if held is None:
             held = {}
             self._thought_profile_in_force = held
@@ -2535,9 +2547,13 @@ class AccordMetricsService:
             data.update(loaded_manifest_digests().model_dump(exclude_none=True))
             # The identity profile in force when the thought's context was gathered (crc-v1e 10, all levels); absent
             # when none was in force (unanchored, or held text not matching its rows) or the thought had no context.
-            in_force = self._profiles_in_force_by_thought().pop(str(event.get("thought_id", "")), None)
+            in_force, in_force_status = self._profiles_in_force_by_thought().pop(
+                str(event.get("thought_id", "")), (None, self.PROFILE_NOT_LOADED)
+            )
             if in_force:
                 data["profile_in_force_sha256"] = in_force
+            # Required: says why profile_in_force_sha256 is absent whenever it is.
+            data["profile_in_force_status"] = in_force_status
             # DETAILED: Add follow-up, error details, and audit signature
             if is_detailed:
                 data["executed_action_sha256"] = event.get("executed_action_sha256")

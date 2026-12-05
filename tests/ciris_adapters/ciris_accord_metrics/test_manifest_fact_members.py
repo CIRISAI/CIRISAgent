@@ -86,6 +86,7 @@ def test_the_members_ship_at_generic_and_the_file_requires_them() -> None:
         "accord_manifest_sha256",
         "template_manifest_sha256",
         "reasoning_manifest_sha256",
+        "profile_in_force_status",
     }
     assert action["properties"]["policy_version"]["type"] == ["integer", "null"]
     assert all(action["properties"][name]["type"] == "boolean" for name in FACTS)

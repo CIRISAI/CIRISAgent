@@ -74,6 +74,7 @@ VALID: Dict[TraceLevel, Dict[str, Dict[str, Any]]] = {
             "accord_manifest_sha256": "1" * 64,
             "template_manifest_sha256": "2" * 64,
             "reasoning_manifest_sha256": "3" * 64,
+            "profile_in_force_status": "unanchored",
             "task_thought_ids": ["th_seed_1", "th_followup_2"],
             "task_thought_manifests": ["d" * 64, "c" * 64],
             "task_policy_digests": ["e" * 64],

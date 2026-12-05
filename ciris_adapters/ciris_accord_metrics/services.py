@@ -29,11 +29,11 @@ What remains agent-side (the semantic mapping the substrate cannot own):
 4. Consent config sourcing + correlation-metadata inputs (raw values; the
    PII lat/lng fuzz is a lens-core construction-time type invariant)
 
-Consent is enforced at the substrate: lens-core's dynamic CEG consent gate
-(`consent:community_trust:v1`, newest-wins; a withdraws/recants is a HARD
-stop that config cannot override) decides at every seal. The agent-side
-consent flag only selects the config-fallback timestamp handed to the
-client (the 2.9.6 interim path per CIRISAgent#870).
+Capture follows the owner's switch in node configuration (`traces.capture`),
+read by `_capture_armed` and followed while running by
+`_follow_capture_switch`. The seal gate reads the timestamp the LensClient
+was built with, so a change of the switch rebuilds the client; a client
+built while the switch is off seals nothing. The agent writes no consent row.
 
 Trace Detail Levels:
 - generic (default): Numeric scores only - powers ciris.ai/ciris-scoring
@@ -511,11 +511,16 @@ class AccordMetricsService:
         env_timestamp = _get_metrics_env("CONSENT_TIMESTAMP") or None
 
         config_consent = bool(self._config.get("consent_given", False))
-        self._consent_given = config_consent or env_consent
+        # What the process was STARTED with (adapter config or env): a harness or an operator arming capture for
+        # this run. It decides only while the owner's switch on the node is unset; see _capture_armed.
+        self._process_consent = config_consent or env_consent
+        # Whether capture is on. Until start() reads the node's switch this is the process configuration; from
+        # then on _follow_capture_switch keeps it equal to _capture_armed().
+        self._consent_given = self._process_consent
 
-        # Consent timestamp - REQUIRED when consent is given (it is the
-        # config-fallback the lens-core consent gate uses when no CEG grant
-        # is discoverable; without it every seal resolves NoConsent)
+        # Consent timestamp - REQUIRED when capture is on (it is the config-fallback the lens-core seal gate
+        # reads; without it every seal resolves NoConsent). Node configuration carries no instant, so when the
+        # switch arms capture the instant is the one at which this process first read it on.
         self._consent_timestamp: Optional[str] = None
         raw_timestamp = self._config.get("consent_timestamp") or env_timestamp
         if raw_timestamp is not None:
@@ -772,16 +777,11 @@ class AccordMetricsService:
         self._sweep_streak = FailureStreak("sweep")
         self._sweep_interval_current: float = self._sweep_interval
 
-        # Runtime self-heal: while consent is OFF, the event path re-checks the
-        # CEG grant (throttled) so a grant written AFTER the service started
-        # (the mobile first-run wizard case — Chaquopy keeps ONE Python process
-        # across the Android UI "restart", so the boot-time derivation never
-        # re-runs) arms the seal without a process restart. Monotonic seconds of
-        # the last re-check; 0.0 = never checked.
-        # None, not 0.0: a float sentinel forces an exact float comparison to
-        # decide "never re-checked", which is both fragile and unreadable.
+        # The owner's capture switch is followed while running: _follow_capture_switch reads it at the top of the
+        # event path, at most once per interval, and rebuilds the client when the answer changes. Monotonic
+        # seconds of the last read; None = never read.
         self._last_consent_recheck: Optional[float] = None
-        self._consent_recheck_interval: float = 10.0
+        self._consent_recheck_interval: float = 1.0
 
         # In-flight thought_ids → monotonic open time (from capture_event
         # outcomes; the authoritative partial-trace store lives in lens-core).
@@ -1122,21 +1122,11 @@ class AccordMetricsService:
                 "ciris-lens-core for partial dev envs. Import failed: " + str(e)
             ) from e
 
-        # The consent wire artifact: consent:community_trust:v1, written by our
-        # consent attestation module on opt-in (grant) and revocation
-        # (withdraws/recants — a recant is a hard stop).
-        #
-        # CIRISPersist#461 confirmation (0.5.118 wheel): this key_id is passed
-        # as `consent_attesting_key_id`, but in the COHABITATION path (the one
-        # we take — `engine=` is passed below) the wheel's LensClient IGNORES
-        # it and gates on the CONFIG-FALLBACK consent (`consent_timestamp` +
-        # `_consent_given`) only. The direct per-seal CEG read is the sovereign
-        # (`engine=None`) path; wiring it in cohabitation is upstream
-        # CIRISEdge#85. So the CEG grant reaches the seal INDIRECTLY: the
-        # adapter reads it at boot (community_grant_in_force → _consent_given)
-        # and that populates the config-fallback timestamp handed to LensClient.
-        # We still resolve + pass the key_id so the sovereign path works
-        # unchanged once/if the agent uses it.
+        # In the cohabitation path (the one taken: `engine=` is passed below) the wheel's LensClient gates each
+        # seal on the config-fallback consent only (`consent_timestamp`), and ignores `consent_attesting_key_id`
+        # (CIRISPersist#461). So the owner's capture switch reaches the seal through this constructor: the
+        # service reads the switch (_capture_armed), and a client built while it is off is handed no timestamp.
+        # The key id is still resolved and passed so the sovereign path is unchanged.
         try:
             from ciris_engine.logic.runtime.edge_runtime import get_federation_address
 
@@ -1251,19 +1241,12 @@ class AccordMetricsService:
             self.set_agent_id(self._initial_agent_id)
             logger.info(f"   Agent ID set from constructor: {self._initial_agent_id}")
 
-        # Consent is a CEG artifact (2.9.6 fold): the config-fallback consent
-        # the cohabitation seal gate reads must be DERIVED FROM THE GRANT, which
-        # is the source of truth. If config/env didn't already arm consent,
-        # resolve it from the standing community-trust grant BEFORE building the
-        # LensClient, so a clean restart (or any boot where the grant already
-        # exists) seals from the very first thought. Without this the service
-        # only ever saw config/env — which the wizard stopped writing at boot —
-        # so every seal resolved NoConsent even with a happy grant on disk.
-        consent_source = "config/env" if self._consent_given else None
-        if not self._consent_given:
-            grant_id = self._derive_consent_from_ceg()
-            if grant_id:
-                consent_source = f"ceg:grant {grant_id}"
+        # Capture follows the owner's switch on the node (node configuration, key traces.capture). Read it
+        # BEFORE building the LensClient, so a boot with the switch on seals from the first thought and a boot
+        # with it off builds a client that seals nothing.
+        armed, consent_source = self._capture_armed()
+        self._apply_capture(armed)
+        self._last_consent_recheck = time.monotonic()
 
         # REQUIRED substrate leg — raises if unavailable (see docstring)
         self._lens = self._build_lens_client()
@@ -1606,10 +1589,9 @@ class AccordMetricsService:
 
         self._events_received += 1
 
-        # Runtime self-heal (throttled, no-op once armed): if a CEG grant landed
-        # after boot (mobile first-run wizard — single Chaquopy process), arm the
-        # seal here so this event captures into the rebuilt, consent-on client.
-        self._maybe_self_heal_consent()
+        # Follow the owner's capture switch (throttled): turned on after boot, the client is rebuilt here so this
+        # event captures into it; turned off, the rebuilt client seals nothing and the event is skipped below.
+        self._follow_capture_switch()
 
         if self._lens is None:
             # start() raises when the substrate is unavailable, so this only
@@ -1670,12 +1652,11 @@ class AccordMetricsService:
             self._traces_consent_blocked += 1
             # WARNING (not debug): a skipped seal is the exact silent failure the
             # RCA chased — no trace_events row, no error. Greppable in pull-logs
-            # as `[SEAL] SKIPPED`. Self-heal (above) normally arms before this;
-            # if it still fires, the CEG grant is genuinely absent.
+            # as `[SEAL] SKIPPED`. The switch is followed at the top of the event path, so this fires only
+            # for a thought already open when capture was turned off.
             logger.warning(
                 f"[SEAL] SKIPPED thought={thought_id} reason=no-consent "
-                f"(substrate reason={outcome.get('reason')}) — opt in via wizard or "
-                f"Data & Privacy → Send traces"
+                f"(substrate reason={outcome.get('reason')}): trace capture is off on the node (traces.capture)"
             )
         elif kind == "rejected":
             self._events_rejected += 1
@@ -2695,151 +2676,84 @@ class AccordMetricsService:
     # Consent Management
     # =========================================================================
 
-    def _derive_consent_from_ceg(self) -> Optional[str]:
-        """Resolve consent from the CEG community-trust grant (source of truth).
+    def _capture_armed(self) -> Tuple[bool, str]:
+        """Whether capture is on now, and what says so.
 
-        The 2.9.6 fold made the ``consent:community_trust:v1`` grant THE consent
-        artifact. In the cohabitation seal path lens-core gates on the
-        config-fallback consent, so the service must TRANSLATE the grant into
-        that fallback. Reads ``community_grant_in_force`` (+ its ``asserted_at``
-        for a restart-stable timestamp). On a hit, sets ``_consent_given`` /
-        ``_consent_timestamp`` (never clobbering an already-set timestamp) and
-        returns the grant id; else returns None. Never raises — a broken read
-        leaves consent untouched (capture keeps running; seals stay blocked).
+        The owner's switch on the node decides (``capture_switch``): on is on, off is off, and a switch that could
+        not be read is off (fail closed). Only while the owner has said nothing (no row, or no node in this
+        process) does what the process was started with decide: the adapter config or the env var a harness or an
+        operator arms a run with. An owner's off is never overridden by it.
         """
-        try:
-            from ciris_engine.logic.services.governance.consent.attestation import (
-                community_grant_in_force,
-                current_community_grant_asserted_at,
-            )
+        from ciris_engine.logic.services.governance.consent.trace_sharing import capture_switch
+        from ciris_engine.schemas.consent.trace_sharing import CAPTURE_CONFIG_KEY, CaptureSwitch
 
-            # In force: a grant its owner has withdrawn is still the newest row.
-            grant_id = community_grant_in_force()
-            if not grant_id:
-                return None
-            self._consent_given = True
-            if not self._consent_timestamp:
-                self._consent_timestamp = (
-                    current_community_grant_asserted_at() or datetime.now(timezone.utc).isoformat()
-                )
-            return grant_id
-        except Exception as exc:  # noqa: BLE001 — best-effort, never break capture
-            logger.debug("consent-CEG: service consent derivation skipped (%s): %s", type(exc).__name__, exc)
-            return None
+        switch = capture_switch()
+        if switch is CaptureSwitch.UNSET:
+            return self._process_consent, f"process config/env ({CAPTURE_CONFIG_KEY} unset)"
+        return switch is CaptureSwitch.ON, f"node config {CAPTURE_CONFIG_KEY}={switch.value}"
+
+    def _apply_capture(self, armed: bool) -> None:
+        """Set the capture state the next LensClient is built with."""
+        self._consent_given = armed
+        if armed and not self._consent_timestamp:
+            # The instant this process first read capture on: node configuration carries none.
+            self._consent_timestamp = datetime.now(timezone.utc).isoformat()
 
     def _log_consent_resolution(self, source: Optional[str]) -> None:
         """Emit the single authoritative ``[CONSENT]`` boot one-liner.
 
-        ARMED when consent resolved (source = ``config/env`` or ``ceg:grant <id>``),
-        ABSENT otherwise — with the exact signals checked, so troubleshooting is
-        a one-line grep (``grep '\\[CONSENT\\]'`` in mobile pull-logs).
+        ARMED when capture is on (source = the node's switch, or the process configuration while the switch is
+        unset), OFF otherwise, with what was read, so troubleshooting is a one-line grep
+        (``grep '\\[CONSENT\\]'`` in mobile pull-logs).
         """
-        # CONSENT DRY (opt-in paths 3+4: env var / legacy-convert): capture
-        # consent resolving TRUE here does NOT imply the v22 federation grants
-        # (consent:replication + CC#46 analyze) exist — those are owner acts.
-        # Detect drift via the engine's own resolvers and surface the remedy;
-        # never silently author owner-tier grants from a session-less path.
-        if self._consent_given:
-            try:
-                from ciris_engine.logic.services.governance.consent.attestation import log_federation_consent_drift
-
-                log_federation_consent_drift(source or "boot")
-            except Exception:  # noqa: BLE001 — advisory only
-                pass
         if self._consent_given:
             logger.info(
-                "[CONSENT] trace consent ARMED — source=%s role=community_trust "
-                "target=canonical-community ts=%s → traces WILL seal",
+                "[CONSENT] trace capture ARMED: source=%s ts=%s. Traces WILL seal",
                 source or "unknown",
                 self._consent_timestamp or "now",
             )
-        else:
-            config_consent = bool(self._config.get("consent_given", False))
-            env_consent = _get_metrics_env("CONSENT", "").lower() == "true"
-            # On a first run this fires BEFORE the setup wizard can possibly have
-            # granted consent — it describes the expected pre-wizard state, not a
-            # fault. Logged as a WARNING saying "traces will NOT seal", it reads
-            # as the cause of any later trace problem and gets blamed for
-            # failures it precedes by a minute. Say which state this is, and only
-            # raise the volume once the wizard has had its chance.
-            pre_wizard = not bool(self._config.get("setup_complete", False))
-            logger.log(
-                logging.INFO if pre_wizard else logging.WARNING,
-                "[CONSENT] trace consent %s — traces will not seal yet " "(checked: ceg=none config=%s env=%s). %s",
-                "not yet granted (pre-wizard, expected)" if pre_wizard else "ABSENT",
-                config_consent,
-                env_consent,
-                (
-                    "The setup wizard has not run; it grants consent at the FED-ID step."
-                    if pre_wizard
-                    else "Opt in via the setup wizard or Data & Privacy → Send traces; the "
-                    "service SELF-ARMS at the next reasoning event once the grant lands "
-                    "(no restart needed)."
-                ),
-            )
-
-    def _maybe_self_heal_consent(self) -> None:
-        """Throttled runtime re-arm from the CEG grant while consent is OFF.
-
-        Called at the TOP of the event path (before capture), so when a grant
-        lands after boot the LensClient is rebuilt BEFORE the first event of the
-        next thought opens — that whole thought then captures in the armed
-        client and its ACTION_RESULT seals cleanly. No-ops once consent is on.
-        """
-        if self._consent_given:
             return
+        from ciris_engine.logic.services.governance.consent.trace_sharing import OWNER_SWITCHES_ON_NODE
+
+        # Off is the ordinary state of a node whose owner has not turned capture on: INFO. A switch that could
+        # not be read is logged as an error by the reader itself, once per change.
+        logger.info(
+            "[CONSENT] trace capture OFF: source=%s (process config/env armed=%s). Traces will not seal. %s "
+            "The service follows the switch while running (no restart needed).",
+            source or "unknown",
+            self._process_consent,
+            OWNER_SWITCHES_ON_NODE,
+        )
+
+    def _follow_capture_switch(self) -> None:
+        """Keep capture equal to the owner's switch while running. Throttled; a no-op while nothing changed.
+
+        Called at the TOP of the event path. The LensClient freezes its consent at construction, so a change
+        rebuilds it, which happens once per change and never per event. Turned off, the old client's in-flight
+        partial traces go with it: a hard stop. Turned on, the thought in flight is lost and the next captures
+        cleanly.
+        """
         now = time.monotonic()
-        # First re-check (sentinel 0.0) is always allowed — don't let a small
-        # monotonic epoch right after boot throttle the very first opportunity
-        # to arm. Subsequent re-checks are interval-throttled.
         if self._last_consent_recheck is not None and now - self._last_consent_recheck < self._consent_recheck_interval:
             return
         self._last_consent_recheck = now
-        grant_id = self._derive_consent_from_ceg()
-        if grant_id:
-            logger.info(
-                "[CONSENT] trace consent SELF-ARMED at runtime — source=ceg:grant %s "
-                "ts=%s (grant landed after boot; rebuilding LensClient)",
-                grant_id,
-                self._consent_timestamp or "now",
-            )
-            # Rebuild the substrate client so its config-fallback consent picks
-            # up the now-armed state (set_consent freezes it at construction).
-            if self._lens is not None:
-                try:
-                    self._lens = self._build_lens_client()
-                    logger.info("   [CONSENT] LensClient rebuilt — seals now persist")
-                except RuntimeError:
-                    logger.exception("   [CONSENT] LensClient rebuild failed after self-arm")
-
-    def set_consent(self, consent_given: bool, timestamp: Optional[str] = None) -> None:
-        """Update consent state and rebuild the substrate client.
-
-        The LensClient handle freezes its config-fallback consent_timestamp
-        at construction (the 2.9.6 interim path — CIRISAgent#870), so a
-        consent change rebuilds the handle. In-flight partial traces in the
-        old handle are dropped with it: on a REVOKE that is exactly the
-        desired hard stop; on a GRANT the loss of mid-flight thoughts is
-        acceptable (the next thought captures cleanly).
-
-        Once the canonical community key publishes and
-        `consent_attesting_key_id` is wired, the substrate reads the CEG
-        grant live at each seal and this rebuild becomes unnecessary.
-        """
-        self._consent_given = consent_given
-        self._consent_timestamp = timestamp or datetime.now(timezone.utc).isoformat()
-
-        if consent_given:
-            logger.info(f"Consent granted for accord metrics at {self._consent_timestamp}")
-        else:
-            logger.info(f"Consent revoked for accord metrics at {self._consent_timestamp}")
-
+        armed, source = self._capture_armed()
+        if armed == bool(self._consent_given):
+            return
+        self._apply_capture(armed)
+        logger.info(
+            "[CONSENT] trace capture turned %s while running: source=%s ts=%s; rebuilding LensClient",
+            "ON" if armed else "OFF",
+            source,
+            self._consent_timestamp or "now",
+        )
         if self._lens is not None:
             try:
                 self._lens = self._build_lens_client()
-                logger.info("   LensClient rebuilt with updated consent state")
             except RuntimeError:
-                logger.exception("   LensClient rebuild failed")
+                # A client that could not be rebuilt must not go on sealing under the old answer.
+                self._lens_consent_armed = armed and self._lens_consent_armed
+                logger.exception("   [CONSENT] LensClient rebuild failed after the capture switch changed")
 
     def set_agent_id(self, agent_id: str) -> None:
         """Set agent identity for traces.
@@ -2927,20 +2841,3 @@ class AccordMetricsService:
                 self._capture_streak.suppressed_log_count + self._sweep_streak.suppressed_log_count
             ),
         }
-
-    def queue_lens_deletion_on_revoke(self) -> None:
-        """DSAR deletion request on consent revocation.
-
-        Post-fold there is no bespoke deletion event to a lens HTTP API.
-        Deletion is CEG-native: my_data.py emits the
-        `emit_community_consent_revocation(RECANT)` attestation, lens-core's
-        consent gate hard-stops every subsequent seal, and lens-side purge
-        of historical data rides the CEG revoke/recant cascade
-        (CIRISLensCore requirement filed with #869). This method remains for
-        the my_data.py call-contract and records the request locally.
-        """
-        logger.info(
-            f"DSAR deletion requested for agent {self._agent_id_hash or 'unknown'} — "
-            "handled by the CEG recant cascade (consent gate stops emission at "
-            "the next seal; lens-side purge rides the revoke/recant cascade)"
-        )

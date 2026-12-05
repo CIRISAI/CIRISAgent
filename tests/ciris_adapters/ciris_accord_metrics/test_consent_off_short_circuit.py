@@ -78,13 +78,14 @@ def _clean_env(monkeypatch):
 
 @pytest.fixture
 def no_grant(monkeypatch):
-    """No CEG community grant (the self-heal finds nothing)."""
-    grant = {"id": None}
-    from ciris_engine.logic.services.governance.consent import attestation
+    """The owner's capture switch on the node, as the service reads it. Starts unset: the owner has said nothing,
+    so what the process was started with decides. ``switch["value"]`` changes it mid-run."""
+    from ciris_engine.logic.services.governance.consent import trace_sharing
+    from ciris_engine.schemas.consent.trace_sharing import CaptureSwitch
 
-    monkeypatch.setattr(attestation, "community_grant_in_force", lambda: grant["id"])
-    monkeypatch.setattr(attestation, "current_community_grant_asserted_at", lambda: "2026-10-29T00:00:00Z")
-    return grant
+    switch = {"value": CaptureSwitch.UNSET}
+    monkeypatch.setattr(trace_sharing, "capture_switch", lambda: switch["value"])
+    return switch
 
 
 @pytest.mark.asyncio
@@ -131,31 +132,98 @@ async def test_with_consent_events_are_built_and_sealed(monkeypatch, no_grant):
 
 
 @pytest.mark.asyncio
-async def test_a_grant_mid_run_arms_the_next_thought(monkeypatch, no_grant):
+async def test_the_owner_turning_capture_on_arms_the_next_thought(monkeypatch, no_grant):
+    from ciris_engine.schemas.consent.trace_sharing import CaptureSwitch
+
     svc = _service(consent=False)
     built = _wire(svc, monkeypatch)
     await svc._handle_reasoning_event({"events": _thought(0)})
     assert built[0].components == []
 
-    no_grant["id"] = "grant-1"  # the wizard writes the community grant
+    no_grant["value"] = CaptureSwitch.ON  # the owner sets traces.capture on the node
     svc._last_consent_recheck = None  # (throttle elapsed)
     await svc._handle_reasoning_event({"events": _thought(1)})
 
-    assert len(built) == 2  # self-heal rebuilt the client with consent
+    assert len(built) == 2  # the client was rebuilt with consent, with no restart
     assert svc._lens_consent_armed is True
+    assert svc._consent_timestamp is not None  # the instant this process first read it on
     assert [c["thought_id"] for c in built[1].components] == ["th-1", "th-1", "th-1"]
     assert svc.get_metrics()["traces_completed"] == 1
 
 
 @pytest.mark.asyncio
-async def test_self_heal_recheck_stays_throttled(monkeypatch, no_grant):
+@pytest.mark.parametrize("word", ["OFF", "UNREADABLE"])
+async def test_the_switch_going_off_or_unreadable_stops_capture_without_a_restart(monkeypatch, no_grant, word):
+    """An owner's off is not overridden by what the process was started with, and a switch that cannot be read
+    captures nothing (fail closed)."""
+    from ciris_engine.schemas.consent.trace_sharing import CaptureSwitch
+
+    svc = _service(consent=True)  # armed by the process configuration while the switch is unset
+    built = _wire(svc, monkeypatch)
+    await svc._handle_reasoning_event({"events": _thought(0)})
+    assert svc.get_metrics()["traces_completed"] == 1
+
+    no_grant["value"] = CaptureSwitch[word]
+    svc._last_consent_recheck = None
+    await svc._handle_reasoning_event({"events": _thought(1)})
+
+    assert len(built) == 2 and built[1].components == []
+    assert svc._consent_given is False and svc._lens_consent_armed is False
+    assert svc.get_metrics()["traces_completed"] == 1
+
+    no_grant["value"] = CaptureSwitch.UNSET  # the row is removed: the process configuration decides again
+    svc._last_consent_recheck = None
+    await svc._handle_reasoning_event({"events": _thought(2)})
+    assert len(built) == 3 and svc.get_metrics()["traces_completed"] == 2
+
+
+@pytest.mark.asyncio
+async def test_a_failed_rebuild_after_off_seals_nothing(monkeypatch, no_grant):
+    from ciris_engine.schemas.consent.trace_sharing import CaptureSwitch
+
+    svc = _service(consent=True)
+    built = _wire(svc, monkeypatch)
+
+    def _boom() -> RecordingLens:
+        raise RuntimeError("substrate gone")
+
+    monkeypatch.setattr(svc, "_build_lens_client", _boom)
+    no_grant["value"] = CaptureSwitch.OFF
+    svc._last_consent_recheck = None
+    await svc._handle_reasoning_event({"events": _thought(0)})
+    assert built[0].components == []  # the old, armed client is not used
+    assert svc._lens_consent_armed is False
+
+
+@pytest.mark.asyncio
+async def test_the_switch_read_stays_throttled(monkeypatch, no_grant):
     svc = _service(consent=False)
     _wire(svc, monkeypatch)
     calls: List[int] = []
-    monkeypatch.setattr(svc, "_derive_consent_from_ceg", lambda: calls.append(1) or None)
+    monkeypatch.setattr(svc, "_capture_armed", lambda: calls.append(1) or (False, "test"))
     for i in range(20):
         await svc._handle_reasoning_event({"events": _thought(i)})
-    assert len(calls) == 1  # one re-check per interval, not one per event
+    assert len(calls) == 1  # one read per interval, not one per event
+
+
+@pytest.mark.parametrize(
+    "word, process, armed",
+    [
+        ("ON", False, True),
+        ("ON", True, True),
+        ("OFF", True, False),
+        ("OFF", False, False),
+        ("UNSET", True, True),
+        ("UNSET", False, False),
+        ("UNREADABLE", True, False),
+        ("UNREADABLE", False, False),
+    ],
+)
+def test_who_decides_capture(no_grant, word, process, armed):
+    from ciris_engine.schemas.consent.trace_sharing import CaptureSwitch
+
+    no_grant["value"] = CaptureSwitch[word]
+    assert _service(consent=process)._capture_armed()[0] is armed
 
 
 @pytest.mark.asyncio
@@ -166,7 +234,7 @@ async def test_unbuilt_client_state_does_not_skip(monkeypatch):
     svc._lens = lens
     svc._lens_local_only = False
     assert svc._lens_consent_armed is None
-    monkeypatch.setattr(svc, "_maybe_self_heal_consent", lambda: None)
+    monkeypatch.setattr(svc, "_follow_capture_switch", lambda: None)
     await svc._handle_reasoning_event({"events": _thought(0)})
     assert len(lens.components) == 3
     assert svc.get_metrics()["traces_consent_blocked"] == 1  # from the substrate's answer

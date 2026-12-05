@@ -1,9 +1,8 @@
-"""Trace-sharing consent on ciris-server 0.6: the agent authors nothing.
+"""Trace capture and sharing on ciris-server 0.6: the agent reads both and writes neither.
 
-Sharing traces is the owner's grant, signed by the owner on the node. The agent
-records the opt-in locally (capture on) and reads the owner's stance. These tests
-hold that line: the stance read, what counts as sharing, and that no opt-in path
-calls a function that authors a grant.
+Capture is the owner's switch in node configuration (``traces.capture``); sharing is the owner's grant, signed by
+the owner on the node. These tests hold that line: the switch read, the stance read, what counts as sharing, and
+that no path writes a consent row or calls a function that authors a grant.
 """
 
 from __future__ import annotations
@@ -16,19 +15,19 @@ from typing import Any, Callable, List
 
 import pytest
 
-from ciris_engine.logic.services.governance.consent import attestation, trace_sharing
-from ciris_engine.schemas.consent.trace_sharing import CapacityAnalysisStance, TraceConsentSource, TraceSharingConsent
+from ciris_engine.logic.services.governance.consent import trace_sharing
+from ciris_engine.schemas.consent.trace_sharing import CapacityAnalysisStance, CaptureSwitch, TraceSharingConsent
 
 REPO = pathlib.Path(__file__).resolve().parents[6]
 
-#: Every file that records or reports a trace opt-in.
+#: Every file that reads or reports trace capture or sharing.
 OPT_IN_SITES = [
     "ciris_engine/logic/adapters/api/routes/setup/complete.py",
     "ciris_engine/logic/adapters/api/routes/my_data.py",
     "ciris_engine/logic/runtime/node_fold.py",
     "ciris_engine/logic/runtime/edge_runtime.py",
     "ciris_engine/logic/services/governance/consent/trace_sharing.py",
-    "ciris_engine/logic/services/governance/consent/attestation.py",
+    "ciris_engine/logic/services/governance/consent/service.py",
     "ciris_adapters/ciris_accord_metrics/adapter.py",
     "ciris_adapters/ciris_accord_metrics/services.py",
 ]
@@ -42,6 +41,9 @@ AUTHORING_NAMES = {
     "analyze_consent_stance",
     "delivery_status",
     "delivery_receipt",
+    # The 0.6 engine takes no local row from the agent's key, and capture is node configuration: no consent row.
+    "attestation_upsert_local",
+    "attestation_insert_local",
 }
 
 
@@ -96,78 +98,115 @@ def test_only_capture_with_the_owners_grant_shares() -> None:
     assert TraceSharingConsent().ships is False
 
 
-def test_status_reports_the_record_and_the_stance(monkeypatch: pytest.MonkeyPatch) -> None:
-    _server(monkeypatch, lambda: "revoked")
-    monkeypatch.setattr(attestation, "community_grant_in_force", lambda: "rec-1")
-    status = trace_sharing.trace_sharing_status()
-    assert status.capture is True and status.stance is CapacityAnalysisStance.REVOKED and status.ships is False
+def _switch(monkeypatch: pytest.MonkeyPatch, read: Any, *, node: bool = True) -> List[str]:
+    """A folded node whose ciris_server answers config_value with ``read`` (a value, or a callable)."""
+    from ciris_engine.logic.runtime import node_fold
+
+    calls: List[str] = []
+    fake = types.ModuleType("ciris_server")
+
+    def config_value(key: str) -> Any:
+        calls.append(key)
+        return read() if callable(read) else read
+
+    fake.config_value = config_value  # type: ignore[attr-defined]
+    fake.capacity_analysis_consent = lambda: "granted"  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "ciris_server", fake)
+    monkeypatch.setattr(node_fold, "fold_status", lambda: {"folded": True, "reachable": True} if node else None)
+    trace_sharing._last_logged.clear()
+    return calls
 
 
-def test_an_unreadable_record_is_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("true", CaptureSwitch.ON),
+        ("false", CaptureSwitch.OFF),
+        (" true\n", CaptureSwitch.ON),
+        (None, CaptureSwitch.UNSET),
+        ("True", CaptureSwitch.UNREADABLE),
+        ("1", CaptureSwitch.UNREADABLE),
+        ('"true"', CaptureSwitch.UNREADABLE),
+        ("", CaptureSwitch.UNREADABLE),
+        (True, CaptureSwitch.UNREADABLE),
+        ({"value": True}, CaptureSwitch.UNREADABLE),
+    ],
+)
+def test_the_switch_is_the_nodes_row(monkeypatch: pytest.MonkeyPatch, text: Any, expected: CaptureSwitch) -> None:
+    calls = _switch(monkeypatch, text)
+    assert trace_sharing.capture_switch() is expected
+    assert calls == ["traces.capture"]
+
+
+def test_a_raising_read_is_unreadable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The row could not be read, or two claims stand undecided: nothing is captured."""
+
     def boom() -> str:
-        raise RuntimeError("engine closed")
+        raise RuntimeError("two claims stand undecided")
 
-    _server(monkeypatch, lambda: "granted")
-    monkeypatch.setattr(attestation, "community_grant_in_force", boom)
+    _switch(monkeypatch, boom)
+    assert trace_sharing.capture_switch() is CaptureSwitch.UNREADABLE
+    assert trace_sharing.trace_sharing_status().capture is None
+
+
+def test_a_server_without_config_value_is_unreadable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A wheel older than the verb: not "off by the owner's word", and never on."""
+    from ciris_engine.logic.runtime import node_fold
+
+    monkeypatch.setitem(sys.modules, "ciris_server", types.ModuleType("ciris_server"))
+    monkeypatch.setattr(node_fold, "fold_status", lambda: {"folded": True, "reachable": True})
+    assert trace_sharing.capture_switch() is CaptureSwitch.UNREADABLE
+
+
+def test_no_node_in_this_process_is_unset(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CIRIS_NODE_FOLD=false: there is no owner configuration to consult, and the read is not attempted."""
+    calls = _switch(monkeypatch, "true", node=False)
+    assert trace_sharing.capture_switch() is CaptureSwitch.UNSET
+    assert calls == []
+
+
+def test_the_log_has_one_line_per_change_not_per_read(monkeypatch: pytest.MonkeyPatch, caplog: Any) -> None:
+    state = {"raise": True}
+
+    def read() -> str:
+        if state["raise"]:
+            raise RuntimeError("store closed")
+        return "true"
+
+    _switch(monkeypatch, read)
+    with caplog.at_level("INFO", logger=trace_sharing.logger.name):
+        for _ in range(50):
+            assert trace_sharing.capture_switch() is CaptureSwitch.UNREADABLE
+        errors = [r for r in caplog.records if r.levelname == "ERROR"]
+        assert len(errors) == 1 and "could NOT be read" in errors[0].getMessage()
+        state["raise"] = False
+        for _ in range(50):
+            assert trace_sharing.capture_switch() is CaptureSwitch.ON
+        assert len([r for r in caplog.records if r.levelname == "ERROR"]) == 1
+        assert len([r for r in caplog.records if "reads on (row)" in r.getMessage()]) == 1
+
+
+@pytest.mark.parametrize(
+    "text, capture", [("true", True), ("false", False), (None, False), ("maybe", None)]
+)
+def test_status_reports_the_switch_and_the_stance(monkeypatch: pytest.MonkeyPatch, text: Any, capture: Any) -> None:
+    _switch(monkeypatch, text)
     status = trace_sharing.trace_sharing_status()
-    assert status.capture is None and status.ships is False
+    assert status.capture is capture and status.stance is CapacityAnalysisStance.GRANTED
+    assert status.ships is (capture is True)
 
 
-def test_recording_an_opt_in_writes_the_local_record_and_only_reads_the_node(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The one write is the local record; the one server call is the stance read."""
-    calls = _server(monkeypatch, lambda: "unspecified")
-    written: List[Any] = []
-    monkeypatch.setattr(attestation, "emit_community_consent_grant", lambda granted_at=None: written.append(granted_at) or "rec-1")
-    monkeypatch.setattr(attestation, "community_grant_in_force", lambda: "rec-1")
-
-    result = trace_sharing.record_trace_opt_in(TraceConsentSource.SETUP_WIZARD, granted_at="2026-12-04T00:00:00Z")
-
-    assert written == ["2026-12-04T00:00:00Z"]
-    assert calls == ["read"]
-    assert result.capture_grant_id == "rec-1" and result.errors == []
-    assert result.status is not None and result.status.capture is True and result.status.ships is False
-
-
-def test_a_failed_record_is_reported_and_never_raises(monkeypatch: pytest.MonkeyPatch) -> None:
-    def boom(granted_at: Any = None) -> str:
-        raise RuntimeError("persist not ready")
-
-    _server(monkeypatch, lambda: "granted")
-    monkeypatch.setattr(attestation, "emit_community_consent_grant", boom)
-    monkeypatch.setattr(attestation, "community_grant_in_force", lambda: None)
-    result = trace_sharing.record_trace_opt_in(TraceConsentSource.DATA_CARD)
-    assert result.capture_grant_id is None
-    assert any("persist not ready" in e for e in result.errors)
-    assert result.status is not None and result.status.ships is False
-
-
-def test_the_local_record_is_never_crossed(monkeypatch: pytest.MonkeyPatch) -> None:
-    """emit_community_consent_grant writes one local row and calls no crossing verb."""
-
-    class Engine:
-        def __init__(self) -> None:
-            self.calls: List[str] = []
-
-        def list_attestations(self, *a: Any) -> str:
-            self.calls.append("list_attestations")
-            return "[]"
-
-        def attestation_upsert_local(self, payload: str) -> str:
-            self.calls.append("attestation_upsert_local")
-            return "rec-1"
-
-        def __getattr__(self, name: str) -> Any:
-            raise AssertionError(f"the opt-in record called engine.{name}")
-
-    engine = Engine()
-    monkeypatch.setattr(attestation, "_resolve_engine", lambda: engine)
-    monkeypatch.setattr(attestation, "_resolve_attesting_key_id", lambda: "agent-key")
-    monkeypatch.setattr(attestation, "canonical_community_key_id", lambda: "community-1")
-    monkeypatch.setattr(attestation, "consent_ceg_attestations_enabled", lambda: True)
-    monkeypatch.setattr(attestation, "_community_trust_rows", lambda e, k: [])
-
-    assert attestation.emit_community_consent_grant() == "rec-1"
-    assert engine.calls == ["attestation_upsert_local"]
+def test_the_refusal_says_whose_switch_it_is_and_where(monkeypatch: pytest.MonkeyPatch) -> None:
+    _switch(monkeypatch, "false")
+    refusal = trace_sharing.capture_refusal(True)
+    assert refusal.model_dump(mode="json") == {
+        "error": "capture_switch_is_node_config",
+        "message": trace_sharing.OWNER_SWITCHES_ON_NODE,
+        "config_key": "traces.capture",
+        "route": "/v1/config/traces.capture",
+        "requested": True,
+        "switch": "off",
+    }
 
 
 @pytest.mark.parametrize("rel", OPT_IN_SITES)
@@ -187,8 +226,15 @@ def test_no_opt_in_path_calls_a_grant_author(rel: str) -> None:
     assert not found, f"{rel} reaches {sorted(found)}: the owner grants on the node, the agent authors nothing"
 
 
-def test_the_grant_function_is_gone() -> None:
-    for name in ("grant_trace_sharing", "_author_ship_grant", "recorded_analyze_stance", "_canonical_targets"):
+def test_the_writers_are_gone() -> None:
+    """Nothing in the agent records, grants or revokes capture or sharing."""
+    for name in (
+        "grant_trace_sharing",
+        "_author_ship_grant",
+        "recorded_analyze_stance",
+        "_canonical_targets",
+        "record_trace_opt_in",
+        "revoke_trace_sharing",
+    ):
         assert not hasattr(trace_sharing, name), name
-    for name in ("_cross_grant", "_owner_authored_door", "_applied_owner_grant"):
-        assert not hasattr(attestation, name), name
+    assert not (REPO / "ciris_engine/logic/services/governance/consent/attestation.py").exists()

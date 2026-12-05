@@ -743,33 +743,6 @@ class TestSetupHelperFunctions:
         assert "DISCORD_BOT_TOKEN=test-token" in content
         assert "DISCORD_CHANNEL_ID=123456" in content
 
-    def test_the_env_is_complete_before_the_consent_grants_run(self, tmp_path, monkeypatch):
-        """A reader during the slow consent grants sees the finished .env (2.18.0 gate).
-
-        The desktop client read the home's .env while setup was still appending to
-        it around a 7 s consent grant, found no CIRIS_RUN_WITHOUT_AI, and stayed on
-        :8080 after the agent handed off to the node on :4243.
-        """
-        from ciris_engine.logic.adapters.api.routes.setup import complete
-
-        config_path = tmp_path / ".env"
-        monkeypatch.setattr(complete, "render_env_file", lambda **kw: (config_path, "BASE=1\n"))
-        seen: list[str] = []
-        monkeypatch.setattr(complete, "_emit_accord_metrics_consent", lambda setup: seen.append(config_path.read_text()))
-        setup = SetupCompleteRequest(
-            run_without_ai=True,
-            template_id="default",
-            enabled_adapters=["api", "ciris_accord_metrics"],
-            adapter_config={},
-            admin_username="admin",
-            admin_password="secure_password_123",
-        )
-
-        complete._save_setup_config(setup)
-
-        assert seen, "the consent grants never ran"
-        assert "CIRIS_RUN_WITHOUT_AI=true" in seen[0], "the grants ran while the .env lacked the hand-off flag"
-        assert seen[0] == config_path.read_text()
 
     def test_a_failed_write_leaves_the_previous_env_whole(self, tmp_path, monkeypatch):
         """The .env is replaced in one step: a failure mid-write keeps the old file."""

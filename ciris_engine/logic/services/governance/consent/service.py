@@ -43,7 +43,6 @@ from ciris_engine.schemas.types import JSONDict
 
 # Import from new modules
 from .air import ArtificialInteractionReminder
-from .attestation import emit_consent_grant, emit_consent_revocation
 from .decay import DecayProtocolManager
 from .exceptions import ConsentExpiredError, ConsentNotFoundError, ConsentValidationError
 from .metrics import ConsentMetricsCollector
@@ -424,11 +423,8 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
         # Update cache
         self._consent_cache[new_status.user_id] = new_status
 
-        # CEG-native consent (#869/#866): write the consent state as a
-        # local-tier CEG attestation — the consent wire artifact. Best-effort,
-        # never breaks the consent write path. Default ON as of 2.9.6;
-        # CIRIS_CONSENT_CEG_ATTESTATIONS=false is the emergency kill-switch.
-        emit_consent_grant(new_status)
+        # The record is the agent's own (the graph node and its audit entry above). No row of it is written to the
+        # node's store: the 0.6 engine takes no local row from the agent's key, and a user's consent stays here.
 
     async def update_consent(
         self, user_id: str, stream: ConsentStream, categories: List[ConsentCategory], reason: Optional[str] = None
@@ -541,9 +537,8 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
         if user_id in self._consent_cache:
             del self._consent_cache[user_id]
 
-        # CEG-native fold (#869): record the opt-out as a local row. It stays on this node.
-        emit_consent_revocation(user_id, reason)
-
+        # The opt-out is recorded in the agent's own store by the decay manager and stays on this node (CC ruling
+        # 2026-12-04): it is the agent's note that this person told it to stop, not a row any other node reads.
         return decay
 
     async def check_expiry(self, user_id: str) -> bool:

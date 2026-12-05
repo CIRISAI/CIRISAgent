@@ -21,6 +21,7 @@ from ciris_engine.logic.setup.wizard import render_env_file
 from ciris_engine.logic.utils.env_file import env_line, write_env_file
 from ciris_engine.logic.utils.node_ownership import binding_in_place, claim_pin_file
 from ciris_engine.schemas.api.responses import SuccessResponse
+from ciris_engine.schemas.consent.trace_sharing import CaptureSwitch, CaptureSwitchRefusal
 from ciris_engine.schemas.runtime.node_ownership import (
     CLAIM_ROUTE,
     NODE_UNCLAIMED_ERROR,
@@ -604,39 +605,28 @@ def _write_verify_config(f: Any, setup: SetupCompleteRequest) -> None:
     f.write(f"CIRIS_VERIFY_REQUIRE_HARDWARE={require_hw}\n")
 
 
-def _emit_accord_metrics_consent(setup: SetupCompleteRequest) -> None:
-    """Accord-traces opt-in at setup: the local opt-in record, and nothing more.
+def _trace_capture_choice(setup: SetupCompleteRequest) -> Optional[CaptureSwitchRefusal]:
+    """What setup's answer says about the wizard's "send traces" choice, or None when there is nothing to say.
 
-    The checkbox turns trace capture on in this process by writing the local
-    `consent:community_trust:v1` record. It authors no grant: sharing traces off
-    the node is the owner's grant, signed by the owner on the node (ciris-server
-    0.6), so `trace_analyze` is not acted on here. The log line says which stance
-    the node reports.
-
-    Best-effort: a failed write must never break setup completion. The user can
-    opt in again from Data & Privacy settings.
+    The checkbox cannot turn trace capture on: the switch is node configuration (``traces.capture``), written by
+    the owner on the node, and the agent has no write verb for it. Setup never fails over it. When the wizard
+    asked for traces and the node's switch is not on, the answer carries the same body the settings route refuses
+    with, so the client can say the choice was not applied and where the owner sets it. ``trace_analyze`` is not
+    acted on either: the grant to share is the owner's, signed on the node.
     """
     if "ciris_accord_metrics" not in setup.enabled_adapters:
-        return
-    try:
-        from ciris_engine.logic.services.governance.consent.trace_sharing import (
-            OWNER_GRANTS_ON_NODE,
-            record_trace_opt_in,
-        )
-        from ciris_engine.schemas.consent.trace_sharing import TraceConsentSource
+        return None
+    from ciris_engine.logic.services.governance.consent.trace_sharing import capture_refusal
 
-        result = record_trace_opt_in(TraceConsentSource.SETUP_WIZARD)
-        stance = result.status.stance if result.status else None
-        if result.status is not None and result.status.ships:
-            logger.info(f"[SETUP] Accord-traces opt-in recorded ({result.capture_grant_id}); the owner's grant stands")
-        else:
-            logger.info(
-                f"[SETUP] Accord-traces opt-in recorded (record={result.capture_grant_id or 'MISSING'}, "
-                f"owner stance={stance.value if stance else 'unreadable'}, errors={result.errors}). "
-                f"Traces are not shared yet: {OWNER_GRANTS_ON_NODE}"
-            )
-    except Exception as e:
-        logger.warning(f"[SETUP] Accord-traces opt-in record failed (non-fatal): {e}")
+    choice = capture_refusal(True)
+    if choice.switch is CaptureSwitch.ON:
+        logger.info("[SETUP] Traces requested in the wizard; the node's capture switch is already on")
+        return None
+    logger.info(
+        f"[SETUP] Traces requested in the wizard, NOT applied (the node's switch reads {choice.switch.value}): "
+        f"{choice.message}"
+    )
+    return choice
 
 
 #: Providers that run without an API key — on-device inference and local
@@ -875,9 +865,6 @@ def _save_setup_config(setup: SetupCompleteRequest) -> Path:
         _write_verify_config(f, setup)
         write_env_file(config_path, f.getvalue())
 
-    # After the publish, not inside it: the consent grants are substrate calls
-    # that took 7 s on the 2.18.0 gate, and nothing they do touches this file.
-    _emit_accord_metrics_consent(setup)
     return config_path
 
 
@@ -1281,6 +1268,8 @@ async def complete_setup(
             await auth_service.reload_users_from_db()
             logger.info("[OK] User cache reloaded - new users now visible to authentication")
 
+        capture_choice = _trace_capture_choice(setup)
+
         # Build next steps message
         next_steps = "Configuration completed. The agent is now starting. You can log in immediately."
         if setup.system_admin_password:
@@ -1307,6 +1296,9 @@ async def complete_setup(
                 "config_path": str(config_path),
                 "username": setup.admin_username,
                 "next_steps": next_steps,
+                # Present only when the wizard asked for traces and the node's capture switch is not on: the
+                # choice was not applied, and this says where the owner sets it. Setup completed regardless.
+                **({"trace_capture_not_applied": capture_choice.model_dump(mode="json")} if capture_choice else {}),
             }
         )
 

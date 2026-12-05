@@ -371,70 +371,6 @@ class TestAccordMetricsServiceAnonymization:
 # ---------------------------------------------------------------------------
 
 
-class TestAccordMetricsServiceConsent:
-    """set_consent flips flags and rebuilds the substrate client."""
-
-    def test_set_consent_granted(self):
-        service = AccordMetricsService()
-
-        service.set_consent(True, "2025-01-01T12:00:00Z")
-
-        assert service._consent_given is True
-        assert service._consent_timestamp == "2025-01-01T12:00:00Z"
-
-    def test_set_consent_revoked(self):
-        service = AccordMetricsService(config={"consent_given": True})
-
-        service.set_consent(False, "2025-01-01T13:00:00Z")
-
-        assert service._consent_given is False
-        assert service._consent_timestamp == "2025-01-01T13:00:00Z"
-
-    def test_set_consent_without_timestamp_generates_one(self):
-        service = AccordMetricsService()
-
-        service.set_consent(True)
-
-        assert service._consent_given is True
-        assert service._consent_timestamp is not None
-
-    def test_set_consent_does_not_build_client_when_not_started(self):
-        """Before start() there is no client handle — nothing to rebuild."""
-        service = AccordMetricsService()
-        service._build_lens_client = MagicMock()
-
-        service.set_consent(True)
-
-        service._build_lens_client.assert_not_called()
-        assert service._lens is None
-
-    def test_set_consent_rebuilds_client_when_started(self):
-        """A consent change rebuilds the LensClient handle (the handle
-        freezes its config-fallback consent_timestamp at construction)."""
-        service = AccordMetricsService(config={"consent_given": True})
-        old_lens = FakeLensClient()
-        new_lens = FakeLensClient()
-        service._lens = old_lens
-        service._build_lens_client = MagicMock(return_value=new_lens)
-
-        service.set_consent(False)
-
-        service._build_lens_client.assert_called_once()
-        assert service._lens is new_lens
-
-    def test_set_consent_rebuild_failure_keeps_old_client(self):
-        """If the rebuild raises RuntimeError, the old handle is retained
-        (logged, not raised — consent flags still flipped)."""
-        service = AccordMetricsService(config={"consent_given": True})
-        old_lens = FakeLensClient()
-        service._lens = old_lens
-        service._build_lens_client = MagicMock(side_effect=RuntimeError("substrate gone"))
-
-        service.set_consent(False)
-
-        assert service._consent_given is False
-        assert service._lens is old_lens
-
 
 # ---------------------------------------------------------------------------
 # Capture path — _process_single_event outcome bookkeeping
@@ -977,24 +913,6 @@ class TestBuildDeploymentProfile:
 # DSAR deletion hook (log-only post-fold)
 # ---------------------------------------------------------------------------
 
-
-class TestQueueLensDeletionOnRevoke:
-    """Post-fold the method is log-only — deletion rides the CEG recant
-    cascade; this just preserves the my_data.py call-contract."""
-
-    def test_log_only_no_state_mutation(self):
-        service = _make_service()
-        service.set_agent_id("dsar-agent")
-        before = service.get_metrics()
-
-        service.queue_lens_deletion_on_revoke()  # must not raise
-
-        assert service.get_metrics() == before
-
-    def test_works_without_agent_id(self):
-        service = AccordMetricsService()
-
-        service.queue_lens_deletion_on_revoke()  # must not raise
 
 
 # ---------------------------------------------------------------------------

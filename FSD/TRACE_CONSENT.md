@@ -1,5 +1,10 @@
 # Trace Consent — the `consent:community_trust:v1` CEG object end-to-end
 
+> **Superseded for agent 3.0 on ciris-server 0.6.** The agent writes no `consent:community_trust:v1` row and
+> `consent/attestation.py` is removed. Capture is the owner's switch in node configuration (`traces.capture`,
+> `PUT /v1/config/traces.capture`, owner session), read by `consent/trace_sharing.py::capture_switch`. Sharing is
+> the owner's `analyze:capacity` grant on the node. What follows describes 2.9.7 and is kept for history.
+
 **Status:** 2.9.7. Owner: agent + client. Related: `FSD/FIRST_RUN_STATECHART.md`,
 `FSD/TRACE_EVENT_LOG_PERSISTENCE.md`, `FSD/TRACE_WIRE_FORMAT.md`.
 

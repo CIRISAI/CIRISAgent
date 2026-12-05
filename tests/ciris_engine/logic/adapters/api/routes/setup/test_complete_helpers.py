@@ -7,15 +7,10 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from ciris_engine.schemas.consent.trace_sharing import (
-    CapacityAnalysisStance,
-    TraceConsentSource,
-    TraceOptInResult,
-    TraceSharingConsent,
-)
+from ciris_engine.schemas.consent.trace_sharing import CaptureSwitch
 
 from ciris_engine.logic.adapters.api.routes.setup.complete import (
-    _emit_accord_metrics_consent,
+    _trace_capture_choice,
     _write_adapter_specific_config,
     _write_location_config,
     _write_location_sharing_consent,
@@ -41,57 +36,38 @@ def _create_mock_setup(**kwargs):
     return mock
 
 
-class TestWriteAccordMetricsConfig:
-    """Tests for _emit_accord_metrics_consent (the accord-traces opt-in emit)."""
+class TestTraceCaptureChoice:
+    """The wizard's "send traces" box cannot turn capture on: the switch is node configuration, the owner's to
+    write on the node. Setup completes and its answer says the choice was not applied and where to set it."""
 
-    def test_writes_nothing_when_adapter_not_enabled(self) -> None:
-        """No env writes and no CEG grant when the opt-in box is unchecked."""
-        f = StringIO()
+    _SWITCH = "ciris_engine.logic.services.governance.consent.trace_sharing.capture_switch"
+
+    def test_nothing_to_say_when_traces_were_not_asked_for(self) -> None:
         setup = _create_mock_setup(enabled_adapters=["api", "discord"])
+        with patch(self._SWITCH) as read:
+            assert _trace_capture_choice(setup) is None
+        read.assert_not_called()
 
-        with patch(
-            "ciris_engine.logic.services.governance.consent.attestation.emit_community_consent_grant"
-        ) as mock_emit:
-            _emit_accord_metrics_consent(setup)
-
-        assert f.getvalue() == ""
-        mock_emit.assert_not_called()
-
-    @pytest.mark.parametrize("stance", [CapacityAnalysisStance.GRANTED, CapacityAnalysisStance.UNSPECIFIED, None])
-    def test_records_the_opt_in_and_authors_no_grant(self, stance, caplog) -> None:
-        """The checkbox records the opt-in through the one handle and writes no env
-        vars. The grant to share is the owner's on the node: the wizard's analyze
-        toggle is passed nowhere, and the log says whose act it is."""
-        f = StringIO()
+    @pytest.mark.parametrize("switch", [CaptureSwitch.OFF, CaptureSwitch.UNSET, CaptureSwitch.UNREADABLE])
+    def test_asked_and_not_on_says_where_the_owner_sets_it(self, switch: CaptureSwitch) -> None:
         setup = _create_mock_setup(enabled_adapters=["ciris_accord_metrics"])
+        with patch(self._SWITCH, return_value=switch):
+            choice = _trace_capture_choice(setup)
+        assert choice is not None
+        assert choice.model_dump(mode="json") == {
+            "error": "capture_switch_is_node_config",
+            "message": choice.message,
+            "config_key": "traces.capture",
+            "route": "/v1/config/traces.capture",
+            "requested": True,
+            "switch": switch.value,
+        }
+        assert "PUT /v1/config/traces.capture" in choice.message
 
-        with patch(
-            "ciris_engine.logic.services.governance.consent.trace_sharing.record_trace_opt_in"
-        ) as mock_record, caplog.at_level("INFO"):
-            mock_record.return_value = TraceOptInResult(
-                source=TraceConsentSource.SETUP_WIZARD,
-                capture_grant_id="att-123",
-                status=TraceSharingConsent(capture=True, stance=stance),
-            )
-            _emit_accord_metrics_consent(setup)
-
-        assert f.getvalue() == ""
-        mock_record.assert_called_once_with(TraceConsentSource.SETUP_WIZARD)
-        shares = stance is CapacityAnalysisStance.GRANTED
-        assert ("the owner grants or revokes it on the node" in caplog.text) is (not shares)
-
-    def test_grant_emit_failure_never_breaks_setup(self) -> None:
-        """A failed CEG emit is logged and swallowed — setup must complete."""
-        f = StringIO()
+    def test_asked_and_already_on_says_nothing(self) -> None:
         setup = _create_mock_setup(enabled_adapters=["ciris_accord_metrics"])
-
-        with patch(
-            "ciris_engine.logic.services.governance.consent.attestation.emit_community_consent_grant",
-            side_effect=RuntimeError("persist not ready"),
-        ):
-            _emit_accord_metrics_consent(setup)
-
-        assert f.getvalue() == ""
+        with patch(self._SWITCH, return_value=CaptureSwitch.ON):
+            assert _trace_capture_choice(setup) is None
 
 
 class TestWriteMobileLocalLlmConfig:

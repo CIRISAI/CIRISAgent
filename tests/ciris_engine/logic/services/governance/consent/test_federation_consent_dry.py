@@ -1,65 +1,55 @@
-"""The Data card's consent report on ciris-server 0.6: the local opt-in record and
-the owner's stance read from the node. The boot line names whose act the grant is
-and authors nothing.
+"""The Data card's report on ciris-server 0.6: the owner's capture switch and the owner's stance, both read from
+the node. The agent authors neither.
 """
 
-import logging
 import sys
 import types
 
 import pytest
 
-from ciris_engine.logic.services.governance.consent import attestation as att
+from ciris_engine.logic.runtime import node_fold
+from ciris_engine.logic.services.governance.consent import trace_sharing
 
 
-def _wire(monkeypatch, stance, grant="g-1"):
+def _wire(monkeypatch, stance, capture="true"):
     fake = types.ModuleType("ciris_server")
     if stance is not None:
         fake.capacity_analysis_consent = lambda: stance  # type: ignore[attr-defined]
+    fake.config_value = lambda key: capture  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "ciris_server", fake)
-    monkeypatch.setattr(att, "community_grant_in_force", lambda: grant)
+    monkeypatch.setattr(node_fold, "fold_status", lambda: {"folded": True, "reachable": True})
 
 
 def test_aligned_when_captured_and_the_owner_granted(monkeypatch):
     _wire(monkeypatch, "granted")
-    assert att.federation_consent_status() == {"capture": True, "stance": "granted", "analyze": True, "aligned": True}
+    assert trace_sharing.federation_consent_status() == {
+        "capture": True,
+        "stance": "granted",
+        "analyze": True,
+        "aligned": True,
+    }
 
 
-@pytest.mark.parametrize("stance", ["revoked", "expired", "unspecified"])
+@pytest.mark.parametrize("stance", ["revoked", "expired", "unspecified", "single_key"])
 def test_captured_and_not_granted_is_not_aligned(monkeypatch, stance):
     _wire(monkeypatch, stance)
-    st = att.federation_consent_status()
+    st = trace_sharing.federation_consent_status()
     assert st == {"capture": True, "stance": stance, "analyze": False, "aligned": False}
 
 
-def test_an_unreadable_stance_is_unknown_and_not_aligned(monkeypatch):
+def test_an_unreadable_stance_is_null_not_false(monkeypatch):
     _wire(monkeypatch, None)
-    st = att.federation_consent_status()
+    st = trace_sharing.federation_consent_status()
     assert st["stance"] is None and st["analyze"] is None and st["aligned"] is False
 
 
-def test_a_withdrawn_record_is_not_capture(monkeypatch):
-    _wire(monkeypatch, "granted", grant=None)
-    monkeypatch.setattr(att, "current_community_grant_id", lambda: "g-withdrawn")
-    st = att.federation_consent_status()
-    assert st["capture"] is False and st["aligned"] is False
+@pytest.mark.parametrize("capture, reported", [("false", False), (None, False), ("garbage", None)])
+def test_granted_and_not_captured_is_not_aligned(monkeypatch, capture, reported):
+    _wire(monkeypatch, "granted", capture=capture)
+    st = trace_sharing.federation_consent_status()
+    assert st["capture"] is reported and st["analyze"] is True and st["aligned"] is False
 
 
-def test_the_report_has_no_replication_or_canonical_field(monkeypatch):
+def test_the_report_has_four_members(monkeypatch):
     _wire(monkeypatch, "granted")
-    assert set(att.federation_consent_status()) == {"capture", "stance", "analyze", "aligned"}
-
-
-def test_the_boot_line_says_the_owner_grants_on_the_node(monkeypatch, caplog):
-    _wire(monkeypatch, "unspecified")
-    with caplog.at_level(logging.WARNING):
-        att.log_federation_consent_drift("boot")
-    lines = [r.getMessage() for r in caplog.records if "[CONSENT-DRY]" in r.getMessage()]
-    assert lines and "unspecified" in lines[0] and "the owner grants or revokes it on the node" in lines[0]
-
-
-def test_the_boot_line_is_quiet_when_the_grant_stands(monkeypatch, caplog):
-    _wire(monkeypatch, "granted")
-    with caplog.at_level(logging.WARNING):
-        att.log_federation_consent_drift("boot")
-    assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
+    assert set(trace_sharing.federation_consent_status()) == {"capture", "stance", "analyze", "aligned"}

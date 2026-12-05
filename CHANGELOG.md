@@ -37,23 +37,24 @@ Agent 3.0 runs on ciris-server 0.6 and nothing older. Every signature is one com
   Only `role` reaches a prompt today ("Domain Role: ..."); other keys are kept and not rendered.
 - **`signature_pqc` and every Ed25519-only signature path.** One `signature` and `signature_alg` remain.
 - **`GET /v1/system/runtime/delivery-receipt`** and its models.
-- **The agent no longer authors a trace-sharing grant, a withdrawal or a recant that other nodes read.** `SetupCompleteRequest.trace_analyze` is accepted and ignored.
+- **The agent places no consent row on the mesh.** It no longer authors a trace-sharing grant, a withdrawal or a recant that other nodes read, and a user's opt-out is recorded on this node only. `SetupCompleteRequest.trace_analyze` is accepted and ignored.
 - **`ciris.wa.emergency_shutdown.v1`** and shutdown commands signed by anyone other than the node's owner.
 - The Android process kill on emergency shutdown. The agent never ends a process it does not own.
 
 ### Added
 
-- **Owner emergency stop and resume (CC 7.5.5).** The owner signs a command on the node (`POST /v1/self/emergency-shutdown/compose`, `.../resume/compose`); the agent verifies it at `POST /v1/emergency/shutdown` and `POST /v1/emergency/resume`: signer equals the node's owner, five-minute window, accord holders refused (they use the halt). The agent answers 200, then stops acting and stays up, held, in every layout and across restarts. A signed-in caller of any other route gets 423 `{"detail": {"kind": "stopped_by_owner", "message", "since"}}`; a caller without a session gets the ordinary 401. Refusals carry fixed ids (`emergency.*`). Audit events: `agent_stopped_by_owner`, `agent_resumed_by_owner`, `agent_stop_held_across_start`.
-- **`GET /v1/agent/conditions`**: `{revision, conditions: [{kind, since, by, reason}]}` for any valid session.
-- **Setup completes only with a verifiable owner binding.** Until then `complete_setup` and `PUT /setup/config` answer 409 with `error` one of `owner_not_verifiable`, `owner_standing_unreadable`, `owner_standing_unavailable`.
+- **Owner emergency stop and resume (CC 7.5.5).** The owner signs a command on the node (`POST /v1/self/emergency-shutdown/compose`, `.../resume/compose`); the agent verifies it at `POST /v1/emergency/shutdown` and `POST /v1/emergency/resume`: signer equals the node's owner, five-minute window, accord holders refused (they use the halt). A command is accepted only if it was issued later than the last one accepted (`emergency.command_replayed`), and one that names another agent is refused (`emergency.command_wrong_target`). A RESUME must name the agent it restarts by its key reference (`emergency.resume_needs_target`); a stop with no target is accepted. The stopped record is on disk before the 200; the agent then stops acting and stays up, held, in every layout and across restarts. A signed-in caller of any other route gets 423 `{"detail": {"kind": "stopped_by_owner", "message", "since"}}`; a caller without a session gets the ordinary 401. Refusals carry fixed ids (`emergency.*`). Audit events: `agent_stopped_by_owner`, `agent_resumed_by_owner`, `agent_stop_held_across_start`.
+- **`GET /v1/agent/conditions`**: `{revision, agent, conditions: [{kind, since, by, reason}]}` for any valid session. `agent` is the agent's key reference. Who stopped or paused it and why (`by`, `reason`) are given to the owner's session only.
+- **Setup completes only with a verifiable owner binding.** The binding is asked before anything is written. Until then `complete_setup` and `PUT /setup/config` answer 409 with `error` one of `owner_not_verifiable`, `owner_standing_unreadable`, `owner_standing_unavailable`.
 - **Trace format 4.0.0, section 8.** Unique call ids; `output_of` on derived segments; per-call, per-thought and per-task manifest digests on ACTION_RESULT; `verdict_read_stages` and `verdict_read_calls` on CONSCIENCE_RESULT. Every component's signed data carries `run_kind`.
 - **The agent writes its own key record** (identity `agent`) when its engine starts; without it the store refuses its traces.
-- **Holder-signed manifests.** The accord and ethics texts (64 files) and the 9 identity templates are listed in two manifests signed by an accord holder's composite key. The agent refuses to start if either signature or any listed file does not verify.
+- **Holder-signed manifests.** The accord and ethics texts (64 files) and the 9 identity templates are listed in two manifests signed by an accord holder's composite key. The agent refuses to start if the accord manifest's signature or any of its 64 listed files does not verify, or if the ethics text is empty. A template is checked against its manifest when it is used; one that does not match is not pre-approved and needs a Wise Authority.
 
 ### Changed
 
 - **Context policy version 7.** IDMA reads what is signed or recorded; PDMA reads the ethics text, identity and guidance; the voice check is input-ablated; voice and fidelity judge without the rules.
 - **Trace-sharing consent is the owner's.** Grant and revoke are owner-session routes on the node (`POST` / `DELETE /v1/self/consent/capacity-analysis`). The agent reads the stance. `federation_consents` is now `{capture, stance, analyze, aligned}`; `replication` and `canonical` are gone.
+- **`/v1/my-data` answers, the setup 409 and the held 423 are declared in the OpenAPI.**
 - **The audit chain is sealed by the store** (`audit_next_chain_position`, `audit_seal_entry`, `audit_record_entry`).
 - After a veto the drafter may choose the same action again only if it answers the objection; the check that stopped it takes a second look.
 

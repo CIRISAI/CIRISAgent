@@ -193,7 +193,5 @@
     "CIRIS_COMPREHENSIVE_GUIDE_MOBILE.txt": {
       "sha256": "68a1f6f4fdab0944f7fdf29bcc3a7f1b831af2923065a2740c3be1b2e8d9a7bb"
     }
-  },
-  "signed_at": "2026-11-10T01:26:23Z",
-  "signer": "wa-ROOT-00"
+  }
 }

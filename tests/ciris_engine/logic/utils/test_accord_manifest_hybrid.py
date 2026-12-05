@@ -106,9 +106,23 @@ def test_the_statement_is_the_four_members() -> None:
 # ------------------------------------------------------------------------------------------------- the verifier
 
 
-def test_the_shipped_seed_carries_a_signature_file() -> None:
-    """A missing one is a failure, not a fallback (CC 3.1.2)."""
-    assert (constants.ACCORD_SEED_DIR / "accord_manifest.hybrid.json").exists()
+def test_the_shipped_seed_carries_no_earlier_form_signature() -> None:
+    """A missing signature is a failure, not a fallback (CC 3.1.2). What ships is either nothing (the manifest was
+    rebuilt and awaits the holder) or the one composite signature naming these exact bytes; never the earlier pair."""
+    import hashlib
+
+    path = constants.ACCORD_SEED_DIR / "accord_manifest.hybrid.json"
+    manifest = (constants.ACCORD_SEED_DIR / "accord_manifest.json").read_bytes()
+    for retired in (b"signed_at", b"wa-ROOT", b'"signer"'):
+        assert retired not in manifest
+    if not path.exists():
+        with pytest.raises(RuntimeError, match="No accord-holder manifest signature"):
+            verify_accord_manifest_hybrid(_engine())
+        return
+    shipped = json.loads(path.read_text())
+    assert "ed25519_sig" not in shipped and "ml_dsa_65_sig" not in shipped
+    assert shipped["domain"] == "ciris.accord_manifest.v2" and shipped["signature_alg"] == "ML-DSA-65-Ed25519"
+    assert shipped["manifest_sha256"] == hashlib.sha256(manifest).hexdigest() and shipped["manifest_size"] == len(manifest)
 
 
 def test_a_holders_signature_over_the_preimage_verifies(tmp_path) -> None:
@@ -281,16 +295,15 @@ def test_any_accord_holder_can_sign(tmp_path, holder) -> None:
     assert verify_accord_manifest_hybrid(engine, _seed(tmp_path, engine, signer=holder)) is True
 
 
-def test_the_shipped_signature_file_awaits_the_holders_re_sign() -> None:
-    """The file in the tree today is the earlier pair (A1, 2.20.0). Until an accord holder re-signs with the
-    composite, startup stops on it; nothing in the product reads or converts the earlier form. This test is the
-    marker: when the re-signed file lands it fails, and is replaced by a check of the real signature."""
+def test_the_earlier_two_signature_form_is_refused(tmp_path) -> None:
+    """Nothing in the product reads or converts the earlier pair (A1, 2.20.0): a file in that form stops startup."""
     engine = _engine()
-    shipped = json.loads((constants.ACCORD_SEED_DIR / "accord_manifest.hybrid.json").read_text())
-    if "signature" in shipped:
-        pytest.fail("the shipped accord manifest signature is the composite now: replace this marker test")
+    seed = _seed(tmp_path, engine)
+    (seed / "accord_manifest.hybrid.json").write_text(
+        json.dumps({"signer_key_id": "A1", "domain": "ciris.accord_manifest.v1", "ed25519_sig": "x", "ml_dsa_65_sig": "y"})
+    )
     with pytest.raises(RuntimeError, match="earlier two-signature form is not accepted"):
-        verify_accord_manifest_hybrid(engine)
+        verify_accord_manifest_hybrid(engine, seed)
 
 
 def test_a_verifier_that_could_not_judge_is_not_a_refusal_and_never_a_pass(tmp_path, monkeypatch) -> None:

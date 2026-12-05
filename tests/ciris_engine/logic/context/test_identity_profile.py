@@ -305,21 +305,24 @@ def test_a_holders_signature_under_the_accord_manifest_domain_does_not_pre_appro
     assert ip.shipped_template_verified("default", DEFAULT_SHA) == (False, ip.REASON_BAD_SIGNATURE)
 
 
-def test_the_shipped_template_signature_file_awaits_the_holders_re_sign(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The file in the tree is the earlier pair. Until an accord holder re-signs with the composite, the shipped
-    template is not pre-approved (it asks a Wise Authority for its base link); nothing reads the earlier form.
-    When the re-signed file lands this marker fails and is replaced by a check of the real signature."""
-    from tests.fixtures.composite_engine import CompositeEngine
+def test_the_shipped_templates_are_pre_approved_only_once_a_holder_has_signed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Between a manifest rebuild and the holder's --attach no signature file ships: the shipped template is then
+    NOT pre-approved (it asks a Wise Authority for its base link). No earlier-form file is left to be read."""
+    import hashlib
 
-    shipped = json.loads((Path(ip.MANIFEST_DIRS[0]) / ip.TEMPLATE_MANIFEST_SIGNATURE_FILE).read_text(encoding="utf-8"))
-    if "signature" in shipped:
-        pytest.fail("the shipped template manifest signature is the composite now: replace this marker test")
-    engine = CompositeEngine("node-key").seat_holder("urn:ietf:params:oauth:ckt:sha-256:mkABfy3E4WaNxm51g02c43ZODhR3EAxaPxpnZGSpMt0")
-    from ciris_engine.logic.persistence.models import graph as graph_store
-
-    monkeypatch.setattr(graph_store, "get_persist_engine", lambda: engine)
-    assert ip.shipped_template_verified("default", DEFAULT_SHA) == (False, ip.REASON_BAD_SIGNATURE)
-    assert engine.verify_calls == []
+    seed = Path(ip.MANIFEST_DIRS[0])
+    manifest = (seed / ip.TEMPLATE_MANIFEST_FILE).read_bytes()
+    for retired in (b"root_public_key", b"root_signature", b"created_at"):
+        assert retired not in manifest
+    path = seed / ip.TEMPLATE_MANIFEST_SIGNATURE_FILE
+    if path.exists():
+        shipped = json.loads(path.read_text(encoding="utf-8"))
+        assert "ed25519_sig" not in shipped and shipped["domain"] == "ciris.identity_template.v1"
+        assert shipped["manifest_sha256"] == hashlib.sha256(manifest).hexdigest()
+        return
+    default = hashlib.sha256((Path(ip.__file__).resolve().parents[2] / "ciris_templates" / "default.yaml").read_bytes())
+    approved, reason = ip.shipped_template_verified("default", default.hexdigest())
+    assert approved is False and reason == ip.REASON_NO_SIGNATURE
 
 
 def test_the_shipped_template_is_checked_against_the_root_signed_manifest(

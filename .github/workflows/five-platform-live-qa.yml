@@ -1122,9 +1122,31 @@ jobs:
             fi
             # A read that fails locally (a login timeout) is retried for 60 s; it
             # is never scored as "not held".
+            # ON A PHONE THE AGENT'S LOGS ARE INSIDE THE APP, not under
+            # $CIRIS_HOME on the host, so the check read nothing and reported
+            # "sealed nothing" while the iOS agent had sealed (run 47698644023).
+            # Copy them out first; the [SEAL] lines are written by then.
+            trace_logs="$CIRIS_HOME/logs"
+            case "$target" in
+              ios)
+                data=$(xcrun simctl get_app_container booted ai.ciris.mobile data 2>/dev/null || true)
+                if [ -n "$data" ]; then
+                  trace_logs="artifacts/trace-logs-$plat"; mkdir -p "$trace_logs"
+                  find "$data" -path "*/ciris/logs/*" -name "*.log" -type f -exec cp {} "$trace_logs/" \; 2>/dev/null || true
+                fi ;;
+              android)
+                ADB=$(command -v adb 2>/dev/null || echo "${ANDROID_HOME:-/usr/local/lib/android/sdk}/platform-tools/adb")
+                if [ -x "$ADB" ]; then
+                  trace_logs="artifacts/trace-logs-$plat"; mkdir -p "$trace_logs"
+                  for f in $("$ADB" exec-out run-as ai.ciris.mobile.debug sh -c 'ls files/ciris/logs 2>/dev/null' 2>/dev/null | tr -d '\r'); do
+                    case "$f" in *.log) "$ADB" exec-out run-as ai.ciris.mobile.debug cat "files/ciris/logs/$f" > "$trace_logs/$f" 2>/dev/null ;; esac
+                  done
+                fi ;;
+            esac
+            echo "trace check reads agent logs from $trace_logs ($(ls "$trace_logs" 2>/dev/null | wc -l | tr -d ' ') file(s))"
             set +e
             python3 tools/dev/assert_traces_admitted.py \
-              "$CIRIS_HOME/logs" artifacts/cmdlogs --wait-secs 60 --poll-secs 10 \
+              "$trace_logs" artifacts/cmdlogs --wait-secs 60 --poll-secs 10 \
               --node-url "$node_base" --login-url "$login_base" \
               --username qaadmin --password "qa_test_password_12345" \
               --raw-out "artifacts/admission-$plat.json"

@@ -1120,6 +1120,21 @@ jobs:
             python3 tools/dev/sample_backend_memory.py --platform "$plat" --target "$target" \
               --idle-secs 60 --out "artifacts/memory-$plat.json" || true
 
+            # 5. STOP EVERYTHING, LAST (Eric, 2026-12-05: "Owner stop is in the UI
+            #    (stop everything) and needs to work"). The client's top-bar button
+            #    is pressed through the UI and confirmed; the verdict is read from
+            #    OUTSIDE the app: the agent's health answered 200 before the press and
+            #    stops answering within 45 s after it (3.1 s measured on linux). The
+            #    button sends the agent a session-authenticated forced shutdown; it
+            #    holds nothing, so the next start runs (the cross-platform stage below
+            #    starts both nodes again). This ENDS the agent, so nothing that needs
+            #    it may come after it in this leg. Enforced on every target: a button
+            #    drawn on a platform where it stops nothing is the failure to find.
+            stop_rc=0
+            python -m tools.qa_runner.modules.web_ui desktop-stop-everything \
+              --platform "$target" $extra \
+              -v || { stop_rc=1; overall=1; echo "::error::$plat Stop everything did not stop the agent (or could not be pressed) -- see the step's JSON line above"; }
+
               # THE TILE REFLECTS WHAT IS ENFORCED. It used to require both halves,
               # which was right while both were fatal — writing it after only the
               # chat step had put a green tile on a red job and hidden which
@@ -1132,11 +1147,12 @@ jobs:
               # So `success` tracks the enforced half, and `traces` keeps carrying
               # the un-enforced rung as its own field so nothing is concealed.
               # Enforcement is back (2.16.3): `success` is chat AND traces again.
-              printf '{"platform":"%s","success":%s,"interact":%s,"traces":%s}\n' \
+              printf '{"platform":"%s","success":%s,"interact":%s,"traces":%s,"stop_everything":%s}\n' \
                 "$plat" \
-                "$([ $chat_rc -eq 0 ] && [ $trace_rc -eq 0 ] && echo true || echo false)" \
+                "$([ $chat_rc -eq 0 ] && [ $trace_rc -eq 0 ] && [ $stop_rc -eq 0 ] && echo true || echo false)" \
                 "$([ $chat_rc -eq 0 ] && echo true || echo false)" \
                 "$traces_json" \
+                "$([ $stop_rc -eq 0 ] && echo true || echo false)" \
                 > "artifacts/chat-$plat.json"
 
             cp -r "$CIRIS_HOME/logs" "artifacts/logs/$plat" 2>/dev/null || true
@@ -1226,8 +1242,20 @@ jobs:
           # The app is normally still running; if a teardown stopped it, start it
           # again -- its backend boots from its own home inside the device.
           if ! curl -sf -m 10 http://127.0.0.1:18080/v1/system/health >/dev/null; then
+            # Expected since the leg ends with Stop everything: the app's process is
+            # still there with its runtime stopped, and only a fresh process loads
+            # the Python runtime again, so force-stop first, then wait for health.
             echo "android backend not answering on :18080 -- starting the app again"
+            "$ADB" shell am force-stop ai.ciris.mobile.debug >/dev/null 2>&1
             "$ADB" shell am start -n ai.ciris.mobile.debug/ai.ciris.mobile.MainActivity >/dev/null 2>&1
+            for _ in $(seq 90); do
+              curl -sf -m 5 http://127.0.0.1:18080/v1/system/health >/dev/null && break
+              sleep 2
+            done
+            if ! curl -sf -m 10 http://127.0.0.1:18080/v1/system/health >/dev/null; then
+              echo "::error::cross-platform chat: the android backend did not come back after Stop everything and a fresh start"
+              not_run "android backend did not restart"; exit 1
+            fi
           fi
 
           if ! python3 tools/dev/free_ports.py 8080 4242 4243 --timeout 30 --label cross-chat; then

@@ -430,6 +430,33 @@ class DesktopAppTestRunner:
         # Return overall success
         return all(r.success for r in self.results)
 
+    async def test_stop_everything(self, api_port: int = 8080) -> bool:
+        """Press the client's "Stop everything" and check from outside that the agent stopped. Ends the agent."""
+        from tools.qa_runner.modules.web_ui.stop_everything import press_stop_everything
+
+        print("\n Testing Stop everything (this ends the agent: last step of a leg)")
+        if not self.helper:
+            raise RuntimeError("Test runner not started")
+        helper = self.helper
+        api_base = f"http://127.0.0.1:{api_port}"
+
+        async def press() -> None:
+            result = await press_stop_everything(
+                api_base,
+                click=lambda tag: helper.click(tag),
+                wait_for=lambda tag, timeout: helper.wait_for_element(tag, timeout=timeout),
+                is_present=lambda tag: helper.is_element_present(tag),
+            )
+            print(f"   stop everything: {result.model_dump_json()}")
+            if not result.stopped:
+                raise RuntimeError(
+                    f"the agent still answered health {result.health_after} "
+                    f"{len(result.samples)} read(s) after the confirm; sheet outcome {result.sheet_outcome}"
+                )
+
+        outcome = await self.run_test("stop_everything_stops_the_agent", press)
+        return bool(outcome.success)
+
     async def test_chat_flow(self, message: str = "Hello, can you hear me?") -> bool:
         """Test the chat interaction flow on the desktop app."""
         print("\n Testing Chat Flow")
@@ -2088,6 +2115,7 @@ Examples:
             "desktop-login",
             "desktop-chat",
             "desktop-setup",
+            "desktop-stop-everything",
             "desktop-reset",
             "desktop-catchup",
             "desktop-up",
@@ -5141,6 +5169,11 @@ async def run_desktop_tests(args: argparse.Namespace) -> int:
                 password=args.password or "qa_test_password_12345",
                 run_without_ai=getattr(args, "run_without_ai", False),
             )
+            runner.print_summary()
+            return 0 if success else 1
+
+        elif args.command == "desktop-stop-everything":
+            success = await runner.test_stop_everything(api_port=getattr(args, "api_port", None) or 8080)
             runner.print_summary()
             return 0 if success else 1
 

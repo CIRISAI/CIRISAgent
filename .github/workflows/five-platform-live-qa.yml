@@ -310,6 +310,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SERVER_PREVIEW: ${{ inputs.server_preview_tag }}
+          ANDROID_ASKED: ${{ contains(matrix.platforms, 'android') && (inputs.platforms == '' || inputs.platforms == 'all' || contains(inputs.platforms, 'android')) }}
         run: |
           set -euo pipefail
           dl="${RUNNER_TEMP}/serverwheel"
@@ -330,8 +331,13 @@ jobs:
               sed -i -E "s/install \"ciris-server==[0-9.]+\"/install \"ciris-server==$ver\"/" apps/android/build.gradle
               grep -n 'install "ciris-server==' apps/android/build.gradle
               ls -1 apps/android/wheels/ciris_server-*.whl
+            elif [ "$ANDROID_ASKED" = "true" ]; then
+              # A missing wheel is an error, as on macOS and Windows: an Android leg left on the pinned server
+              # would pass or fail for a server the run is not about.
+              echo "::error::$SERVER_PREVIEW has no android_24 ciris_server wheels and the android leg was asked for"
+              exit 1
             else
-              echo "::warning::$SERVER_PREVIEW has no android_24 wheels; the android leg keeps the pinned server"
+              echo "::warning::$SERVER_PREVIEW has no android_24 wheels; android is not in this run"
             fi
           elif [ "${RUNNER_OS}" = "macOS" ]; then
             # macos-15 runners are arm64. A missing wheel is an error, never a quiet fallback to the pin: a 3.0 agent

@@ -953,6 +953,21 @@ jobs:
             # 3. THE GATE: reach Interact, send a message, require a rendered
             #    reply, and photograph what shipped.
             chat_rc=0; trace_rc=0
+            # TRACE CAPTURE IS THE OWNER'S SWITCH ON SERVER 0.6 and a fresh node
+            # starts with it off, so every leg sealed nothing (run 47692311696).
+            # Switch it on as the owner before the chat, as an owner would; on
+            # Android the node is reached through the adb forward.
+            if [ "$target" = "android" ]; then
+              ADB=$(command -v adb 2>/dev/null || echo "${ANDROID_HOME:-/usr/local/lib/android/sdk}/platform-tools/adb")
+              if [ -x "$ADB" ]; then
+                "$ADB" forward tcp:8080 tcp:8080 >/dev/null 2>&1 || true
+                "$ADB" forward tcp:4243 tcp:4243 >/dev/null 2>&1 || true
+              fi
+            fi
+            python3 tools/dev/set_traces_capture.py \
+              --node-url http://localhost:4243 --login-url http://localhost:8080 \
+              --username qaadmin --password "qa_test_password_12345" \
+              || { overall=1; echo "::error::$plat could not switch trace capture on as the owner -- the trace check below cannot pass"; }
             # CREDENTIALS ARE REQUIRED HERE NOW. The reply assertion reads
             # /v1/agent/history, so desktop-chat authenticates like the two steps
             # above. Without them it fell back to `admin`, which this workflow never

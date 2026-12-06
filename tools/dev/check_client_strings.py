@@ -124,6 +124,54 @@ def merge_missing(client: Dict[str, object], bundle: Dict[str, object]) -> int:
     return added
 
 
+#: With --overwrite, the client's text wins for every key it defines, except these: sections and keys the agent's own
+#: code reads (get_string), whose text the client's zip only mirrors from an older agent bundle.
+AGENT_READ_SECTIONS = ("conscience", "handlers")
+AGENT_READ_KEYS = frozenset(
+    {"agent.completed_without_reply", "agent.restarted_stale_task"}
+)
+
+
+def agent_reads(name: str) -> bool:
+    top = name.split(".")[0]
+    return top in AGENT_OWNED or top in AGENT_READ_SECTIONS or name in AGENT_READ_KEYS
+
+
+def overwrite_from_client(client: Dict[str, object], bundle: Dict[str, object]) -> Dict[str, int]:
+    """Take the client's text for every key it defines, agent-read keys and retired keys aside. In place.
+
+    Returns counts: added, overwritten, kept_agent (agent-read keys whose client text differs), unchanged.
+    """
+    counts = {"added": 0, "overwritten": 0, "kept_agent": 0, "unchanged": 0}
+
+    def put(dst: Dict[str, object], parts: List[str], value: object) -> None:
+        for part in parts[:-1]:
+            nxt = dst.get(part)
+            if not isinstance(nxt, dict):
+                nxt = {}
+                dst[part] = nxt
+            dst = nxt
+        dst[parts[-1]] = value
+
+    have = flatten(bundle)
+    for name, value in flatten(client).items():
+        if name in AGENT_RETIRED:
+            continue
+        if agent_reads(name):
+            if name in have and have[name] != value:
+                counts["kept_agent"] += 1
+            continue
+        if name not in have:
+            counts["added"] += 1
+        elif have[name] != value:
+            counts["overwritten"] += 1
+        else:
+            counts["unchanged"] += 1
+            continue
+        put(bundle, name.split("."), value)
+    return counts
+
+
 def client_version() -> str:
     override = os.environ.get("CIRIS_CLIENT_VERSION", "").strip()
     if override:
@@ -148,18 +196,34 @@ def fetch_client_bundle(version: str, into: Path) -> Path:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--merge", action="store_true", help="add missing keys to every locale and mirror")
+    parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="the client's text wins for every key it defines (agent-read keys aside); implies --merge",
+    )
     args = parser.parse_args()
+    if args.overwrite:
+        args.merge = True
 
     version = client_version()
     with tempfile.TemporaryDirectory() as tmp:
         client_dir = fetch_client_bundle(version, Path(tmp))
         locales = sorted(p for p in client_dir.glob("*.json") if p.name != "manifest.json")
         total = 0
+        tally: Dict[str, int] = {}
         for path in locales:
             client = json.loads(path.read_text(encoding="utf-8"))
             target = BUNDLE / path.name
             bundle = json.loads(target.read_text(encoding="utf-8"))
-            if args.merge:
+            if args.overwrite:
+                counts = overwrite_from_client(client, bundle)
+                if counts["added"] or counts["overwritten"]:
+                    target.write_text(json.dumps(bundle, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                for k, v in counts.items():
+                    tally[k] = tally.get(k, 0) + v
+                total += counts["added"] + counts["overwritten"]
+                print(f"  {path.name}: " + ", ".join(f"{k} {v}" for k, v in counts.items()))
+            elif args.merge:
                 added = merge_missing(client, bundle)
                 if added:
                     target.write_text(json.dumps(bundle, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -174,6 +238,8 @@ def main() -> int:
                 for path in locales:
                     shutil.copyfile(BUNDLE / path.name, mirror / path.name)
             print(f"merged {total} key(s) from ciris-client {version} across {len(locales)} locale(s) and {len(MIRRORS)} mirror(s)")
+            if tally:
+                print("totals: " + ", ".join(f"{k} {v}" for k, v in tally.items()))
             return 0
 
     if total:

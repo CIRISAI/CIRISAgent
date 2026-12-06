@@ -382,13 +382,25 @@ jobs:
 
       - name: Detect changes
         id: diff
+        env:
+          SERVER_TAG: ${{ inputs.server_release_tag || '' }}
         run: |
           # "No changes" is only good news if the bundle is ACTUALLY current. Assert
           # it against the lock rather than inferring currency from an empty git diff —
           # a refresh that ran nothing also produces an empty diff, and that is how the
           # first automatic run reported "already matches the pins" while iOS sat a
           # release behind.
-          python3 tools/dev/check_ios_substrate_current.py
+          # A server PRERELEASE under test is meant to differ from requirements.txt's pin (it is tested, never
+          # committed: upload_only is enforced above), so the pin check would refuse every such run. Check the
+          # lock names that tag's version instead.
+          if [ -n "$SERVER_TAG" ]; then
+            want="${SERVER_TAG#test-}"; want="${want#v}"; want="${want%%-*}"
+            got=$(python3 -c "import json; print((json.load(open('apps/ios/substrate.lock.json')).get('libs') or {}).get('server',''))")
+            [ "$got" = "$want" ] || { echo "::error::the iOS bundle records server $got, not $want from $SERVER_TAG"; exit 1; }
+            echo "iOS bundle built from server $got ($SERVER_TAG; the pin check is for committed refreshes)"
+          else
+            python3 tools/dev/check_ios_substrate_current.py
+          fi
 
           # A byte diff is NOT evidence of a substantive change, and treating it as
           # one put this workflow in a loop that blocked the 2.9.18 release.

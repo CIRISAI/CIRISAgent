@@ -261,6 +261,21 @@ jobs:
           else
             CLIENT_VERSION=$(grep -oE '^ciris-client==[0-9.]+' requirements.txt | cut -d= -f3)
             python -m pip download "ciris-client==${CLIENT_VERSION}" --no-deps -d "${RUNNER_TEMP}/clientwheel"
+            # THE PINNED CLIENT'S EXPORT TOO, from its GitHub release v<pin>. Only the preview
+            # path fetched it, so a run on the 0.6.0 pin skipped the privacy step and every
+            # wizard stopped on that screen (run 47714282937). Same rule: 0.6+ without it fails.
+            EXPORT_DIR="${RUNNER_TEMP}/csd5"
+            mkdir -p "$EXPORT_DIR"
+            echo "CIRIS_CLIENT_VERSION=$CLIENT_VERSION" >> "$GITHUB_ENV"
+            if gh release download "v$CLIENT_VERSION" --repo CIRISAI/CIRISClient \
+                 --pattern 'csd5-export.json' --dir "$EXPORT_DIR"; then
+              echo "CIRIS_CSD5_EXPORT=$EXPORT_DIR/csd5-export.json" >> "$GITHUB_ENV"
+            else
+              case "$CLIENT_VERSION" in
+                0.[0-5].*) echo "::warning::client v$CLIENT_VERSION has no csd5-export.json (a pre-0.6 client); scenarios use their own tags" ;;
+                *) echo "::error::client release v$CLIENT_VERSION carries no csd5-export.json; a 0.6+ client is driven by its exported tags"; exit 1 ;;
+              esac
+            fi
           fi
           python3 tools/dev/vendor_desktop_jar.py "${RUNNER_TEMP}/clientwheel" ciris_engine/desktop_app "$CLIENT_VERSION"
 

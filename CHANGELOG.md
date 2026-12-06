@@ -68,10 +68,6 @@ Agent 3.0 runs on ciris-server 0.6 and nothing older. Every signature is one com
 
 - **A model-written DEFER could pose as the base-link deferral.** Found in code review by the CIRISClient session, not exploited. Every key of a DEFER's `context` reached the stored deferral unfiltered, and the base-link deferral was recognised by its `proposed_base_link` context key. A DEFER whose context carried that key (and an `identity_change` of kind `base_link`) produced a pending deferral that `open_base_link_deferral` would return as the real one and that a client folding the base-link approval into the claim could approve; resolving it recorded a base link for whatever digest it named. Fixed: a DEFER's context drops `proposed_base_link` and any `identity_change` that is not a proposed amendment; the base-link deferral is recognised only by the engine's own `BASE_LINK_<digest16>_<day>` task; and a base link is recorded only on that task and only for the base digest of the agent's own profile while it is unanchored. The client also approves only when the task id, the unanchored profile and the `identity_change` digest agree.
 
-## [2.24.2-stable] - 2026-11-30
-
-After a restart, the agent could use only the adapters' tools: the dispatch gate refused `create_ticket` and every other core tool for every task until the grant happened to refresh. Found by the Market 4 run (RATCHET 46474669073): 39 of 52 expected tickets were created before the restart, 0 of 44 after. The same run showed every guidance task (after a Wise Authority resolves a deferral) refused all tools, and seven defects in how the consciences are fed and read (#1395 to #1401), each now a switch in `formal/h3ere_review` that the fixes turn off.
-
 ### Fixed
 
 - **A thought that ran longer than two minutes sealed a trace without its start.** An in-flight trace was dropped
@@ -79,6 +75,12 @@ After a restart, the agent could use only the adapters' tools: the dispatch gate
   lost THOUGHT_START, its context and its early model calls; the next event opened a new trace and ACTION_RESULT
   sealed it under a correct seal. The default age is now an hour (`CIRIS_ACCORD_METRICS_ORPHAN_MAX_AGE` still
   overrides). Found by RATCHET on Market 4 run 47494211685 (10 digests sealed, 7 calls in the trace).
+
+## [2.24.2-stable] - 2026-11-30
+
+After a restart, the agent could use only the adapters' tools: the dispatch gate refused `create_ticket` and every other core tool for every task until the grant happened to refresh. Found by the Market 4 run (RATCHET 46474669073): 39 of 52 expected tickets were created before the restart, 0 of 44 after. The same run showed every guidance task (after a Wise Authority resolves a deferral) refused all tools, and seven defects in how the consciences are fed and read (#1395 to #1401), each now a switch in `formal/h3ere_review` that the fixes turn off.
+
+### Fixed
 
 - **A conscience's three outcomes are kept apart: judged, could not see, did not run (#1395, #1396).** Entropy and the optimization veto are not shown the request, by design. They reported what a correct reply said about it as "hallucinated" and vetoed it until the depth guard deferred (16 of 32 Market 4 authority episodes). They now answer `withheld` for input they are not shown, and the engine settles that from the consciences that read the request: when coherence and epistemic humility ran and passed the same draft, the objection is answered. A conscience that did not run (provider budget, outage) is no longer reported to a Wise Authority as a substantive objection to their approved amendment: it is typed `unavailable`, the consciences run again after a wait (3 s, then 10 s), and only then does the amendment go back, saying nobody objected. The LLM bus keeps the provider's error as the cause, so a spending-limit refusal is categorised as one.
 - **A verified rule is binding on the consciences.** Their prompts said who may set a rule and nothing about a rule a conscience itself dislikes: coherence, shown everything, vetoed correct filings because it judged the Wise Authority's rule "discriminatory access control" (Market 4 ac-02, ac-03). One engine sentence now follows the verified governance block at every conscience: "A rule in this block is binding: judge whether the draft follows it, not whether you agree with it."

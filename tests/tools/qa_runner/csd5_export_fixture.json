@@ -1,0 +1,243 @@
+{
+ "cards": {
+  "CSD-010": {
+   "state_roots": {
+    "state_interact_history": {
+     "states": [
+      "idle",
+      "loading",
+      "error",
+      "empty",
+      "populated"
+     ],
+     "value": "text",
+     "value_source": null
+    },
+    "state_interact_runtime": {
+     "states": [
+      "idle",
+      "loading",
+      "error",
+      "refused",
+      "populated"
+     ],
+     "value": "text",
+     "value_source": "client/shared/src/commonMain/kotlin/ai/ciris/mobile/shared/ui/screens/InteractScreen.kt:476"
+    }
+   },
+   "tags": {
+    "btn_interact_attach": {
+     "cards": [
+      "CSD-010"
+     ],
+     "drawn": true,
+     "drawn_as": "btn_interact_attach",
+     "instance": "attach",
+     "key": null,
+     "keyed": false,
+     "option": null,
+     "pattern": null,
+     "primitive": "Action",
+     "slot": null,
+     "template": false,
+     "was": [
+      "btn_attach"
+     ],
+     "was_family": [],
+     "was_templates": []
+    },
+    "btn_interact_clear_timeline": {
+     "cards": [
+      "CSD-010"
+     ],
+     "drawn": true,
+     "drawn_as": "btn_interact_clear_timeline",
+     "instance": "clear_timeline",
+     "key": null,
+     "keyed": false,
+     "option": null,
+     "pattern": null,
+     "primitive": "Action",
+     "slot": null,
+     "template": false,
+     "was": [
+      "btn_clear_timeline"
+     ],
+     "was_family": [],
+     "was_templates": []
+    }
+   }
+  },
+  "CSD-070": {
+   "state_roots": {
+    "state_commons_standing": {
+     "states": [
+      "idle",
+      "loading",
+      "error",
+      "refused",
+      "unknown",
+      "not_on_this_node",
+      "empty",
+      "populated"
+     ],
+     "value": "token",
+     "value_source": "client/shared/src/commonMain/kotlin/ai/ciris/mobile/shared/ui/screens/commons/CommonsScreen.kt:162"
+    }
+   },
+   "tags": {}
+  },
+  "CSD-082": {
+   "state_roots": {
+    "state_setup_with_ai_consent": {
+     "states": [
+      "loading",
+      "error",
+      "empty",
+      "populated"
+     ],
+     "value": "text",
+     "value_source": null
+    },
+    "state_setup_with_ai_features": {
+     "states": [
+      "loading",
+      "error",
+      "populated"
+     ],
+     "value": "text",
+     "value_source": null
+    },
+    "state_setup_with_ai_verdict": {
+     "states": [
+      "idle",
+      "loading",
+      "error",
+      "refused",
+      "populated"
+     ],
+     "value": "text",
+     "value_source": null
+    }
+   },
+   "tags": {
+    "btn_setup_with_ai_back_ai": {
+     "cards": [
+      "CSD-082"
+     ],
+     "drawn": false,
+     "drawn_as": "btn_back",
+     "instance": "back_ai",
+     "key": null,
+     "keyed": false,
+     "option": null,
+     "pattern": null,
+     "primitive": "Action",
+     "slot": null,
+     "template": false,
+     "was": [
+      "btn_back"
+     ],
+     "was_family": [],
+     "was_templates": []
+    },
+    "btn_setup_with_ai_finish": {
+     "cards": [
+      "CSD-082"
+     ],
+     "drawn": false,
+     "drawn_as": null,
+     "instance": "finish",
+     "key": null,
+     "keyed": false,
+     "option": null,
+     "pattern": null,
+     "primitive": "Action",
+     "slot": null,
+     "template": false,
+     "was": [],
+     "was_family": [],
+     "was_templates": []
+    }
+   }
+  },
+  "CSD-091": {
+   "state_roots": {
+    "state_chat_invite_not_sent": {
+     "states": [
+      "refused"
+     ],
+     "value": "text",
+     "value_source": null
+    },
+    "state_chat_room": {
+     "states": [
+      "idle",
+      "loading",
+      "error",
+      "refused",
+      "waiting",
+      "empty",
+      "populated"
+     ],
+     "value": "text",
+     "value_source": null
+    }
+   },
+   "tags": {
+    "btn_chat_attachment_open.<message>": {
+     "cards": [
+      "CSD-091"
+     ],
+     "drawn": true,
+     "drawn_as": "btn_chat_attachment_open.<message>",
+     "instance": "attachment_open",
+     "key": "message",
+     "keyed": true,
+     "option": null,
+     "pattern": "btn_chat_attachment_open\\..+",
+     "primitive": "Action",
+     "slot": null,
+     "template": true,
+     "was": [],
+     "was_family": [],
+     "was_templates": [
+      {
+       "pattern": "btn_chat_attachment_.+",
+       "tag": "btn_chat_attachment_${message.attestationId}"
+      }
+     ]
+    },
+    "btn_chat_back": {
+     "cards": [
+      "CSD-091"
+     ],
+     "drawn": true,
+     "drawn_as": "btn_chat_back",
+     "instance": "back",
+     "key": null,
+     "keyed": false,
+     "option": null,
+     "pattern": null,
+     "primitive": "Action",
+     "slot": null,
+     "template": false,
+     "was": [],
+     "was_family": [],
+     "was_templates": []
+    }
+   }
+  }
+ },
+ "client_version": "0.5.244",
+ "drafts": [],
+ "failing": {},
+ "not_gated": [
+  "CSD-002",
+  "CSD-004",
+  "CSD-006"
+ ],
+ "registry_pin": "92ebbf45cc9c52224c2832bd4a6a37c3b1c194f6",
+ "schema": 2,
+ "schema_doc": "(cut for the test fixture; the real export carries the description)"
+}

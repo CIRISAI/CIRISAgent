@@ -17,6 +17,8 @@ Agent 3.0 runs on ciris-server 0.6 and nothing older. Every signature is one com
 - **The release gate asserts admission, not reach.** `tools/dev/assert_traces_admitted.py` requires this node to hold every trace the agent sealed, with the sealed component count, and fails on a refused signed row; it asserts nothing about another node until the receiver-side read exists. The safety battery's `delivery` member records the same (`reach: not_asserted_on_0.6`).
 - **No location proof is attached to traces**: 0.6 has no mint call.
 - **A trace over 1 MiB is stored and not replicated** (Persist #1293).
+- **About a quarter of detailed-level traces are refused when shared** (CIRISPersist#1314): the node's scrub rewrites an `audit_signature` whose hex holds a year-like run. The trace is kept locally. Generic-level traces are not scrubbed and are not affected. Fixed in server 0.6.1 (CIRISServer#933).
+- **Contacts on two nodes that cannot reach each other's address do not connect until the canonical moves to 0.6.** The live canonical is 0.5.255, so a 0.6 contact request crosses only by dialling the other node's code directly.
 - **Delegated sessions are refused on 0.6.0.** A session from someone else's device, or from an agent acting for the owner, is refused (fail closed) until CIRISPersist#1296. The owner's own sessions are unaffected.
 - Not enforced anywhere yet: no minor may steward an agent (CC 3.2). Not built: the help and report channel of CC 3.4.
 

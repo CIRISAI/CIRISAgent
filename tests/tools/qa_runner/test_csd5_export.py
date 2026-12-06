@@ -77,3 +77,50 @@ def test_an_export_for_another_client_or_schema_is_refused(tmp_path: Path) -> No
         Csd5Export.load(old)
     with pytest.raises(Csd5ExportError, match="not a readable"):
         Csd5Export.load(tmp_path / "absent.json")
+
+
+# ---- the setup wizard's privacy step reads its card from the export named by CIRIS_CSD5_EXPORT
+
+
+class _Runner:
+    def __init__(self) -> None:
+        self.logged: list[str] = []
+
+    def _log(self, line: str) -> None:
+        self.logged.append(line)
+
+
+def _privacy_card(monkeypatch, value):  # type: ignore[no-untyped-def]
+    from tools.qa_runner.modules.web_ui.__main__ import DesktopAppTestRunner
+
+    if value is None:
+        monkeypatch.delenv("CIRIS_CSD5_EXPORT", raising=False)
+    else:
+        monkeypatch.setenv("CIRIS_CSD5_EXPORT", str(value))
+    runner = _Runner()
+    return DesktopAppTestRunner._privacy_card(runner), runner  # type: ignore[arg-type]
+
+
+def test_no_export_means_no_privacy_step(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    assert _privacy_card(monkeypatch, None)[0] is None
+
+
+def test_an_export_without_the_privacy_card_says_so(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    found, runner = _privacy_card(monkeypatch, Path(__file__).parent / "csd5_export_fixture.json")
+    assert found is None and any("CSD-148" in line for line in runner.logged)
+
+
+def test_an_export_with_the_privacy_card_is_returned(monkeypatch, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    raw = json.loads((Path(__file__).parent / "csd5_export_fixture.json").read_text())
+    raw["cards"]["CSD-148"] = {"tags": {}, "state_roots": {"state_x": {"states": ["loading", "populated"], "value": "token"}}}
+    path = tmp_path / "export.json"
+    path.write_text(json.dumps(raw))
+    found, _ = _privacy_card(monkeypatch, path)
+    assert found is not None and found.state_holds("CSD-148", "state_x", "populated", True, "populated")
+    assert not found.state_holds("CSD-148", "state_x", "populated", True, "loading")
+
+
+def test_a_named_export_that_cannot_be_read_is_an_error(monkeypatch, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    """Negative control: a silent None here would skip the privacy step on a 0.6 client."""
+    with pytest.raises(Csd5ExportError):
+        _privacy_card(monkeypatch, tmp_path / "missing.json")

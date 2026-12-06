@@ -202,13 +202,24 @@ class TestAccordMetricsServiceInit:
     def test_sweep_interval_default(self):
         service = AccordMetricsService()
         assert service._sweep_interval == 60.0
-        # Default orphan max age: max(120, interval * 2)
-        assert service._orphan_trace_max_age == 120.0
+        # Default orphan max age: an hour. The substrate ages a trace from its first event, so the
+        # default must outlast a running thought (a 164 s thought sealed a headless trace at 120 s).
+        assert service._orphan_trace_max_age == 3600.0
 
     def test_sweep_interval_from_config(self):
         service = AccordMetricsService(config={"flush_interval_seconds": 120.0})
         assert service._sweep_interval == 120.0
-        assert service._orphan_trace_max_age == 240.0
+        assert service._orphan_trace_max_age == 3600.0
+
+    def test_orphan_max_age_follows_a_very_long_sweep_interval(self):
+        service = AccordMetricsService(config={"flush_interval_seconds": 3000.0})
+        assert service._orphan_trace_max_age == 6000.0
+
+    def test_the_qa_sweep_interval_does_not_shorten_the_orphan_age(self, monkeypatch):
+        """The QA runner sweeps every 5 s; that must not drop a thought still running at two minutes."""
+        monkeypatch.setenv("CIRIS_ACCORD_METRICS_FLUSH_INTERVAL", "5")
+        service = AccordMetricsService()
+        assert service._sweep_interval == 5.0 and service._orphan_trace_max_age == 3600.0
 
     def test_sweep_interval_env_overrides_config(self, monkeypatch):
         """FLUSH_INTERVAL env (historical knob) takes precedence over config."""

@@ -125,6 +125,11 @@ TRACE_FORMAT_VERSION = "4.0.0"
 PROFILE_IN_FORCE_STATUSES = tuple(status.value for status in IdentityProfileStatus)
 TRACE_FORMAT_MIN_PERSIST: Optional[Tuple[int, int, int]] = (62, 1, 0)
 
+#: The default age at which an in-flight trace with no ACTION_RESULT is dropped. The substrate measures it from the
+#: trace's first event, so it bounds how long a thought may run and still seal a whole trace; an hour is far past
+#: any thought's model calls and retries, and an orphan held that long costs only its buffered components.
+ORPHAN_TRACE_MIN_AGE_SECONDS = 3600.0
+
 
 def _as_mapping(obj: Any) -> Dict[str, Any]:
     if hasattr(obj, "model_dump"):
@@ -641,6 +646,13 @@ class AccordMetricsService:
         # Orphan-trace max age — handed to LensClient.orphan_sweep. Traces
         # that never see ACTION_RESULT are purged by the substrate after
         # this age (they are ephemeral by design — no action, no trace).
+        # THE AGE IS SINCE THE TRACE OPENED, NOT SINCE ITS LAST EVENT (ciris-server
+        # traces/capture.rs orphan_sweep compares started_at). So the age must be
+        # longer than any thought that is still running: at the old 120 s floor a
+        # live thought of 164 s lost its in-flight trace at 120 s, its next event
+        # opened a new one, and ACTION_RESULT sealed a trace with no THOUGHT_START,
+        # no context and three of ten model calls missing, under a correct seal
+        # (RATCHET, M4 run 47494211685). ORPHAN_TRACE_MIN_AGE_SECONDS is that bound.
         env_orphan = _get_metrics_env("ORPHAN_MAX_AGE") or None
         raw_orphan = self._config.get("orphan_trace_max_age_seconds")
         if env_orphan is not None:
@@ -648,7 +660,7 @@ class AccordMetricsService:
         elif raw_orphan is not None and isinstance(raw_orphan, (int, float, str)):
             self._orphan_trace_max_age = float(raw_orphan)
         else:
-            self._orphan_trace_max_age = max(120.0, self._sweep_interval * 2.0)
+            self._orphan_trace_max_age = max(ORPHAN_TRACE_MIN_AGE_SECONDS, self._sweep_interval * 2.0)
 
         # Trace detail level - per-adapter config takes precedence over env var
         env_level = _get_metrics_env("TRACE_LEVEL", "").lower()

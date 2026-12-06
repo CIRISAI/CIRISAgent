@@ -1245,6 +1245,20 @@ def update_python_bindings_ios(lib: SubstrateLib, version: str) -> bool:
         )
 
         wheel = next((f for f in tmpdir.iterdir() if f.suffix == ".whl"), None)
+        if not wheel and RELEASE_TAG_OVERRIDE:
+            # A prerelease under test is not on PyPI. Its release carries the same version's wheels, whose Python
+            # files are the same in every platform's wheel; take the iOS device wheel, else any.
+            stem = lib.pypi_package.replace("-", "_")
+            print(f"  {lib.pypi_package}=={version} is not on PyPI; taking its wheel from {RELEASE_TAG_OVERRIDE}")
+            for pattern in (f"{stem}-{version}-*iphoneos.whl", f"{stem}-{version}-*.whl"):
+                run_cmd(
+                    ["gh", "release", "download", RELEASE_TAG_OVERRIDE, "--repo", lib.github_repo,
+                     "--pattern", pattern, "--dir", str(tmpdir), "--skip-existing"],
+                    check=False,
+                )
+                wheel = next((f for f in sorted(tmpdir.iterdir()) if f.suffix == ".whl"), None)
+                if wheel:
+                    break
         if not wheel:
             print(f"  WARNING: No wheel found for {lib.pypi_package}=={version}")
             return False

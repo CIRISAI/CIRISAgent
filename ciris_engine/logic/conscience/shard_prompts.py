@@ -21,7 +21,6 @@ from ciris_engine.logic.conscience.prompt_loader import ConsciencePromptLoader, 
 from ciris_engine.logic.conscience.prompt_segments import (
     IDMA_REQUIREMENTS_LEAD,
     ACT_DRAFT_LINE,
-    act_draft_variant_on,
     idma_line_for_fidelity,
     idma_requirements_for_fidelity,
     SAMPLE_COPY_NOTE,
@@ -523,9 +522,8 @@ def assemble_shard_prompt(
         # What the rule requires of the way the request is done, in IDMA's own words (RATCHET nc-04, 2026-12-04):
         # without it IRIS-F failed a tool call that kept a rule's requirement as an incomplete answer.
         required = idma_requirements_for_fidelity(getattr(context, "idma_result", None), rule_in_force)
-        act_variant = draft_is_act and act_draft_variant_on()
-        if act_variant:
-            # Variant act_draft: an act has no reply to explain, so the list is not shown; the line says why.
+        if draft_is_act:
+            # An act has no reply to explain, so the list is not shown; the line says why (default since 3.0).
             required = ""
             shown_reading.append(
                 PromptSegment(

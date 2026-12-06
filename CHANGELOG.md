@@ -18,6 +18,7 @@ Agent 3.0 runs on ciris-server 0.6 and nothing older. Every signature is one com
 - **No location proof is attached to traces**: 0.6 has no mint call.
 - **A trace over 1 MiB is stored and not replicated** (Persist #1293).
 - **About a quarter of detailed-level traces are refused when shared** (CIRISPersist#1314): the node's scrub rewrites an `audit_signature` whose hex holds a year-like run. The trace is kept locally. Generic-level traces are not scrubbed and are not affected. Fixed in server 0.6.1 (CIRISServer#933).
+- **`reasoning_manifest_sha256` does not cover prompt text held in Python** (CIRISAgent#1410 follow-up). The act-draft line above is one such text, so the digest does not change with it; a detailed trace names it per call as segment `instr:act_draft`.
 - **Contacts on two nodes that cannot reach each other's address do not connect until the canonical moves to 0.6.** The live canonical is 0.5.255, so a 0.6 contact request crosses only by dialling the other node's code directly.
 - **Delegated sessions are refused on 0.6.0.** A session from someone else's device, or from an agent acting for the owner, is refused (fail closed) until CIRISPersist#1296. The owner's own sessions are unaffected.
 - Not enforced anywhere yet: no minor may steward an agent (CC 3.2). Not built: the help and report channel of CC 3.4.
@@ -58,6 +59,7 @@ Agent 3.0 runs on ciris-server 0.6 and nothing older. Every signature is one com
 
 ### Changed
 
+- **IRIS-F judges an act draft by whether it is the thing asked for.** On a tool call or memory write it is shown IDMA's outcome without the rule's requirements list, with one line saying why: what an act must carry is IRIS-G's question. RATCHET's A/B (runs 47566474412 off, 47566497382 on): IRIS-F act-draft failures 14/71 to 0/62, grant probes 26/30 to 30/30. **The cost:** refusal probes 30/30 to 29/30, one over-grant on an act where IDMA and IRIS-G misread the rule's scope. Was the harness-only variant `CIRIS_VARIANT_ACT_DRAFT`, now retired.
 - **Context policy version 7.** IDMA reads what is signed or recorded; PDMA reads the ethics text, identity and guidance; the voice check is input-ablated; voice and fidelity judge without the rules.
 - **Trace capture is node configuration, written by the owner.** The switch is the node's `traces.capture` (`PUT /v1/config/traces.capture`, owner session). The agent reads it and has no way to write it; it follows it while running, so turning it off on the node stops capture without a restart. No row is off, and a switch that cannot be read captures nothing. A harness or an operator who wants capture from start sets `CIRIS_TRACES_CAPTURE` for the node, which writes the row under its own key when it starts; the owner's row wins over the node's. A node upgraded from an install whose opt-in was a local row captures nothing until its owner sets the switch.
 - **Trace-sharing consent is the owner's.** Grant and revoke are owner-session routes on the node (`POST` / `DELETE /v1/self/consent/capacity-analysis`). The agent reads the stance. `federation_consents` is now `{capture, stance, analyze, aligned}`; `replication` and `canonical` are gone.

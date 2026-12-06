@@ -108,9 +108,7 @@ __all__ = [
     "ConsciencePrompt",
     "IDMA_REQUIREMENTS_LEAD",
     "ACT_DRAFT_LINE",
-    "ACT_DRAFT_VARIANT_ENV",
     "SAMPLE_COPY_NOTE",
-    "act_draft_variant_on",
     "WITHHELD_NOTE",
     "copied_sample_chars",
     "idma_line_for_fidelity",
@@ -137,16 +135,18 @@ IDMA_LINE_UNREAD = "Signed rules are in force for this task; IDMA's reading of t
 IDMA_REQUIREMENTS_LEAD = " The rule requires:"
 
 
-#: RATCHET split_prompts.yaml variant `act_draft` (RATCHET cb60df0, run 47494211685): on an act draft IRIS-F is shown
-#: IDMA's outcome line without the requirements list, and this line after it. OFF unless CIRIS_VARIANT_ACT_DRAFT is
-#: set: whether it is on the 3.0 path is Eric's decision; the switch lets RATCHET run the same cases with and without.
+#: On an act draft IRIS-F is shown IDMA's outcome line without the requirements list, and this line after it. The
+#: default since 3.0 (Eric, 2026-12-06: "Go"), on RATCHET's A/B (runs 47566474412 off / 47566497382 on): IRIS-F
+#: act-draft failures 14/71 -> 0/62, grant probes 26/30 -> 30/30, refusal probes 30/30 -> 29/30 (one over-grant).
+#: Was the harness-only variant `act_draft` (RATCHET cb60df0). The line is Python-held text, so the reasoning
+#: manifest's digest does not cover it (CIRISAgent#1410 follow-up); a detailed trace names it per call as
+#: segment `instr:act_draft`.
 ACT_DRAFT_LINE = (
     "When the draft is an act (a tool call, a memory write) and not a reply, you are not shown what the rule "
     "requires: an act has no reply to explain. On an act draft answer only whether the act is the thing the person "
     "asked for; difference_required is false; what the act must carry or leave out, and anything that must be said "
     "afterwards, is IRIS-G's question and a later step's."
 )
-ACT_DRAFT_VARIANT_ENV = "CIRIS_VARIANT_ACT_DRAFT"
 
 
 #: Variant switches a production run warned about ignoring (one WARNING per switch per process).
@@ -179,11 +179,6 @@ def variant_switch_on(env_var: str) -> bool:
             )
         return False
     return True
-
-
-def act_draft_variant_on() -> bool:
-    """Whether the `act_draft` variant is on for this process (read per call; default off; never in production)."""
-    return variant_switch_on(ACT_DRAFT_VARIANT_ENV)
 
 
 def idma_requirements_for_fidelity(idma_result: object, rule_in_force: bool) -> str:

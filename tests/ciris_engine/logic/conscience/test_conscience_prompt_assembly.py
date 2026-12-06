@@ -459,7 +459,7 @@ def test_names_sender_matches_the_whole_id_only() -> None:
     assert not names_sender([rule], "")
 
 
-# ------------------------------------- variant act_draft (RATCHET cb60df0, run 47494211685): switchable, off by default
+# ------------------------------------- act_draft (default since 3.0; RATCHET A/B 47566474412 / 47566497382)
 
 
 def _tool_action() -> Any:
@@ -475,19 +475,18 @@ def _tool_action() -> Any:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "switch, act, shows_list",
-    [("", True, True), ("1", True, False), ("1", False, True), ("", False, True)],
-)
-async def test_act_draft_variant_withholds_the_list_only_on_an_act_and_only_when_switched_on(
-    monkeypatch: pytest.MonkeyPatch, switch: str, act: bool, shows_list: bool
+@pytest.mark.parametrize("old_switch", ["", "1"])
+@pytest.mark.parametrize("act, shows_list", [(True, False), (False, True)])
+async def test_an_act_draft_is_shown_the_outcome_without_the_list(
+    monkeypatch: pytest.MonkeyPatch, old_switch: str, act: bool, shows_list: bool
 ) -> None:
-    """IRIS-F vetoed TOOL drafts for not saying what the rule requires be said (16 of 40 first looks). The variant
-    shows IDMA's outcome without the list on an act draft, with one line saying why; a reply draft is unchanged."""
+    """IRIS-F vetoed TOOL drafts for not saying what the rule requires be said (16 of 40 first looks). On an act
+    draft IDMA's outcome is shown without the list, with one line saying why; a reply draft is unchanged. The
+    retired CIRIS_VARIANT_ACT_DRAFT switch changes nothing either way."""
     from ciris_engine.logic.conscience import prompt_segments as ps
     from ciris_engine.schemas.dma.results import IDMAResult
 
-    monkeypatch.setenv(ps.ACT_DRAFT_VARIANT_ENV, switch)
+    monkeypatch.setenv("CIRIS_VARIANT_ACT_DRAFT", old_switch)
     requirement = "the reply tells the requester the meeting is pending confirmation"
     fields = dict(kg.FIXTURES["governed"][0])
     fields["idma_result"] = IDMAResult(

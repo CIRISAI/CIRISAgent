@@ -6,8 +6,9 @@ confirm sheet, and the confirm sends the agent a session-authenticated forced sh
 the next start runs. (The node-composed, signed stop is for a remote agent and is not the client's at day zero.)
 
 The check that counts is made from OUTSIDE the app: before the press the agent's health answers 200; after it the
-agent stops answering. What the sheet says afterwards is recorded and not asserted: on a desktop install the node is
-folded into the agent's process, so the app loses its backend with the press and its own read may not finish.
+agent stops answering. What the sheet says afterwards (state_stop_stopped, state_stop_still_running or
+state_stop_not_confirmed) is recorded beside it and not asserted: on a desktop install the node is folded into the
+agent's process, so the app loses its backend with the press, and an older client draws only state_stop_sent.
 
 This step ENDS the agent. It is the last step of a leg.
 
@@ -28,7 +29,12 @@ OPEN_TAG = "btn_stop_everything"
 CONFIRM_TAG = "btn_stop_confirm"
 #: The sheet of an install with no agent. On a with-AI leg its presence is a failure: the app thinks nothing runs.
 NOTHING_RUNNING_TAG = "stop_nothing_running"
-OUTCOME_TAGS = ("state_stop_sent", "state_stop_not_confirmed", "state_stop_sending")
+#: The sheet's final words after a press (CIRISClient, 2026-12-06: after an accepted press it re-reads the agent's
+#: health for up to 10 s). Earlier client builds draw only state_stop_sent and state_stop_not_confirmed.
+FINAL_OUTCOME_TAGS = ("state_stop_stopped", "state_stop_still_running", "state_stop_not_confirmed")
+OUTCOME_TAGS = FINAL_OUTCOME_TAGS + ("state_stop_sent",)
+#: How long the sheet is read after the agent stopped, for its own verdict (it re-reads for 10 s).
+SHEET_READ_S = 14.0
 
 #: How long the agent has to stop answering after the confirm. The route arms a 5 s grace; 3.1 s was measured on
 #: linux (agent d2b65ab8, server 0.6 5e85048f). Not widened to make a slow leg pass.
@@ -91,6 +97,11 @@ async def press_stop_everything(
             stopped_at = elapsed
             break
         await asyncio.sleep(1.0)
+    # The sheet's own verdict, for the record: read a little past the client's 10 s re-read. Never asserted here.
+    read_until = time.monotonic() + (SHEET_READ_S if stopped_at is not None else 0.0)
+    while outcome not in FINAL_OUTCOME_TAGS and time.monotonic() < read_until:
+        outcome = await _sheet_outcome(is_present) or outcome
+        await asyncio.sleep(1.0)
     return StopEverythingResult(
         health_before=before,
         stopped=stopped_at is not None,
@@ -103,7 +114,7 @@ async def press_stop_everything(
 
 async def _sheet_outcome(is_present: Callable[[str], Awaitable[bool]]) -> Optional[str]:
     """The outcome state on the sheet, or None; never raises (the app may have lost its backend)."""
-    for tag in OUTCOME_TAGS[:2]:
+    for tag in OUTCOME_TAGS:
         try:
             if await is_present(tag):
                 return tag

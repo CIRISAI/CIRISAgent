@@ -43,6 +43,7 @@ class IdentityManager:
             logger.info("Loading existing agent identity from graph (template ignored entirely)")
             self.agent_identity = AgentIdentityRoot.model_validate(identity_data)
             # self.agent_template remains None - template is not used after first run
+            await self._restore_overrides_a_stored_identity_predates()
         else:
             # First run - use template to create initial identity
             logger.info("No identity found, creating from template (first run only)")
@@ -77,6 +78,50 @@ class IdentityManager:
             await self._save_identity_to_graph(self.agent_identity)
 
         return self.agent_identity
+
+    async def _restore_overrides_a_stored_identity_predates(self) -> None:
+        """Give an identity stored before the record carried prompt overrides the ones its template holds, once.
+
+        The stored record had no field for ``pdma_overrides`` / ``action_selection_pdma_overrides``, so every boot
+        after the first read the identity back without them. A record written since stores them and is never
+        touched here. For one that predates the fields, the overrides come from the template the identity was
+        created from (same name as the agent id), are saved with the record, and the lineage says so. A template
+        that cannot be found, or that is another agent's, restores nothing: the identity stays as stored.
+        """
+        from ciris_engine.logic.persistence.models.identity import stored_identity_predates_overrides
+        from ciris_engine.logic.utils.path_resolution import find_template_file
+
+        identity = self.agent_identity
+        if identity is None or not stored_identity_predates_overrides():
+            return
+        template_name = getattr(self.config, "default_template", "default")
+        template_path = find_template_file(template_name)
+        template = await self._load_template(template_path) if template_path else None
+        if template is None or template.name != identity.agent_id:
+            logger.warning(
+                "[IDENTITY] The stored identity of %s predates prompt overrides and its template was not found "
+                "(configured template %r); the agent runs without template prompt overrides, as it has since its "
+                "first restart",
+                identity.agent_id,
+                template_name,
+            )
+            return
+        identity.core_profile.pdma_overrides = self._extract_overrides(template.pdma_overrides)
+        identity.core_profile.action_selection_pdma_overrides = self._extract_overrides(
+            template.action_selection_pdma_overrides
+        )
+        identity.identity_metadata.lineage_trace = [
+            *(identity.identity_metadata.lineage_trace or []),
+            f"prompt_overrides_restored:{template.name}",
+        ]
+        await self._save_identity_to_graph(identity)
+        logger.warning(
+            "[IDENTITY] Restored the template's prompt overrides to the stored identity of %s (%d action-selection "
+            "keys, %d PDMA keys): the record predates the fields",
+            identity.agent_id,
+            len(identity.core_profile.action_selection_pdma_overrides),
+            len(identity.core_profile.pdma_overrides),
+        )
 
     async def _load_template(self, template_path: Path) -> Optional[AgentTemplate]:
         """Load template from file."""
@@ -281,12 +326,6 @@ class IdentityManager:
 
         return success
 
-    def _build_overrides_dict(self, overrides: Optional[Any]) -> Dict[str, Any]:
-        """Build filtered overrides dict from optional overrides object."""
-        if not overrides:
-            return {}
-        return {k: v for k, v in overrides.__dict__.items() if v is not None}
-
     def _get_default_permitted_actions(self) -> list[HandlerActionType]:
         """Return default permitted actions for an agent."""
         return [
@@ -319,8 +358,10 @@ class IdentityManager:
         lineage.append(f"template_refresh:{template.name}")
 
         # Build overrides using helper
-        pdma_overrides = self._build_overrides_dict(template.pdma_overrides)
-        action_pdma_overrides = self._build_overrides_dict(template.action_selection_pdma_overrides)
+        # _extract_overrides, not __dict__: a template's free-form keys (system_header, its guidance keys) are
+        # Pydantic extras and a refresh dropped every one of them (#995 fixed this for first-run seeding only).
+        pdma_overrides = self._extract_overrides(template.pdma_overrides)
+        action_pdma_overrides = self._extract_overrides(template.action_selection_pdma_overrides)
 
         # Build permitted actions list - CRITICAL: use 'is not None' check!
         # An empty list means NO actions permitted (valid), None means use defaults

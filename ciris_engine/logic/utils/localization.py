@@ -749,10 +749,13 @@ def get_preferred_language() -> str:
 
     Checks CIRIS_PREFERRED_LANGUAGE environment variable.
 
+    A variable that is set but blank is unset: a container that passes ``CIRIS_PREFERRED_LANGUAGE=`` through got
+    the language "" on any boot that setup did not sync, which no loader knows (RATCHET Market 4, run 47883499437).
+
     Returns:
         Language code (defaults to 'en')
     """
-    return os.getenv("CIRIS_PREFERRED_LANGUAGE", DEFAULT_LANGUAGE)
+    return (os.getenv("CIRIS_PREFERRED_LANGUAGE") or "").strip() or DEFAULT_LANGUAGE
 
 
 _SUPPORTED_LOCALES: Optional[frozenset[str]] = None

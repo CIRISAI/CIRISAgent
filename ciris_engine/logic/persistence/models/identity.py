@@ -82,6 +82,26 @@ def retrieve_agent_identity() -> Optional[AgentIdentityRoot]:
         return None
 
 
+def stored_identity_predates_overrides() -> bool:
+    """Whether the stored identity record was written before it carried the template's prompt overrides.
+
+    Such a record reads back with empty overrides whatever its template gave (the node had no field for them), so
+    the agent has run without its template's drafter header since its first restart. True only for a record that
+    exists and lacks the fields; a record that stores them, empty included, is taken as it is.
+    """
+    try:
+        graph_node = get_graph_node(node_id="agent/identity", scope=GraphScope.IDENTITY)
+        if not graph_node:
+            return False
+        attrs = graph_node.attributes
+        if not isinstance(attrs, dict):
+            attrs = attrs.model_dump() if hasattr(attrs, "model_dump") else {}
+        return "action_selection_pdma_overrides" not in attrs or "pdma_overrides" not in attrs
+    except Exception as e:
+        logger.warning(f"Could not read the stored identity record's fields: {e}")
+        return False
+
+
 def update_agent_identity(
     identity: AgentIdentityRoot, updated_by: str, time_service: TimeServiceProtocol
 ) -> bool:

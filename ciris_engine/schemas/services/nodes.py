@@ -508,6 +508,13 @@ class IdentityNode(TypedGraphNode):
     areas_of_expertise: List[str] = Field(default_factory=list, description="Areas where agent has expertise")
     startup_instructions: Optional[str] = Field(None, description="Instructions for startup")
     auto_load_adapters: bool = Field(False, description="Whether to auto-load adapters")
+    # The identity template's prompt overrides (CoreProfile.pdma_overrides / .action_selection_pdma_overrides).
+    # None: this record was stored before the node carried them, so a load cannot tell what the template gave
+    # (IdentityManager restores them from the template once). A dict, empty included, is what was stored.
+    pdma_overrides: Optional[Dict[str, Any]] = Field(None, description="Ethical PDMA prompt overrides")
+    action_selection_pdma_overrides: Optional[Dict[str, Any]] = Field(
+        None, description="Action selection prompt overrides"
+    )
 
     # Capabilities and permissions from AgentIdentityRoot
     permitted_actions: List[str] = Field(default_factory=list, description="Actions this agent can perform")
@@ -566,6 +573,10 @@ class IdentityNode(TypedGraphNode):
             "areas_of_expertise": self.areas_of_expertise,
             "startup_instructions": self.startup_instructions,
             "auto_load_adapters": self.auto_load_adapters,
+            "pdma_overrides": self.pdma_overrides if self.pdma_overrides is not None else {},
+            "action_selection_pdma_overrides": (
+                self.action_selection_pdma_overrides if self.action_selection_pdma_overrides is not None else {}
+            ),
             # Capabilities and permissions
             "permitted_actions": self.permitted_actions,
             "restricted_capabilities": self.restricted_capabilities,
@@ -628,6 +639,8 @@ class IdentityNode(TypedGraphNode):
             areas_of_expertise=attrs.get("areas_of_expertise", []),
             startup_instructions=attrs.get("startup_instructions"),
             auto_load_adapters=attrs.get("auto_load_adapters", False),
+            pdma_overrides=attrs.get("pdma_overrides"),
+            action_selection_pdma_overrides=attrs.get("action_selection_pdma_overrides"),
             # Capabilities and permissions
             permitted_actions=attrs.get("permitted_actions", []),
             restricted_capabilities=attrs.get("restricted_capabilities", []),
@@ -662,6 +675,8 @@ class IdentityNode(TypedGraphNode):
             areas_of_expertise=identity.core_profile.areas_of_expertise,
             startup_instructions=identity.core_profile.startup_instructions,
             auto_load_adapters=identity.core_profile.auto_load_adapters,
+            pdma_overrides=dict(identity.core_profile.pdma_overrides),
+            action_selection_pdma_overrides=dict(identity.core_profile.action_selection_pdma_overrides),
             # Capabilities and permissions
             permitted_actions=identity.permitted_actions,
             restricted_capabilities=identity.restricted_capabilities,
@@ -694,7 +709,11 @@ class IdentityNode(TypedGraphNode):
                 areas_of_expertise=self.areas_of_expertise,
                 startup_instructions=self.startup_instructions,
                 auto_load_adapters=self.auto_load_adapters,
-                action_selection_pdma_overrides={},
+                # The template's prompt overrides, as stored. This was a literal {}: every boot after the first
+                # read the identity back without them, so the drafter ran on the engine's generic header and not
+                # the template's (RATCHET Market 4, run 47893931739: 3,785 bytes before a restart, 347 after).
+                pdma_overrides=dict(self.pdma_overrides or {}),
+                action_selection_pdma_overrides=dict(self.action_selection_pdma_overrides or {}),
                 last_shutdown_memory=None,
             ),
             identity_metadata=IdentityMetadata(

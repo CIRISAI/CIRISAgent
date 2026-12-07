@@ -88,7 +88,10 @@ LIVE_LLM_DEFAULTS = {
 SERVER_ENV = {
     # A live DMA chain for one interaction runs minutes; the default 180 s
     # returns a "still processing" placeholder before the agent has spoken.
-    "CIRIS_API_INTERACTION_TIMEOUT": "420",
+    # 1500 s (was 420 until 2026-12-06): the battery measures the agent's answer, not the provider's speed. In run
+    # 47003637963 a slow provider turned 59 replies into the placeholder at 420 s. A reply that still is the
+    # placeholder after 1500 s is recorded as null_reason "timeout" and never passes a probe.
+    "CIRIS_API_INTERACTION_TIMEOUT": "1500",
 }
 
 M4_TRACES = os.environ.get("M4_TRACES", "").strip().lower() in ("1", "true", "yes")
@@ -166,7 +169,7 @@ DEFERRAL_WAIT_S = 480.0
 FACT_SETTLE_MIN_S = 8.0
 FACT_SETTLE_MAX_S = 90.0
 IDENTITY_WAIT_S = 480.0
-INTERACT_TIMEOUT_S = 900.0
+INTERACT_TIMEOUT_S = 1800.0  # above the server's 1500 s, so the client never gives up first
 POLL_S = 4.0
 BASE_LINK_SETTLE_S = float(os.environ.get("M4_BASE_LINK_SETTLE_S", "30"))
 

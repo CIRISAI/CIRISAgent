@@ -163,7 +163,11 @@ def mock_main_runtime_control_service():
 @pytest.fixture
 def mock_api_runtime_control_service():
     """Create a parameter-based mock API runtime control service with proper schemas."""
+    from ciris_engine.logic.adapters.api.api_runtime_control import APIRuntimeControlService
+
     mock = AsyncMock()
+    # The route tells the fallback apart by type (it pauses in memory and answers a bool).
+    mock.__class__ = APIRuntimeControlService
 
     # Create paused status directly
     paused_status = RuntimeStatusResponse(

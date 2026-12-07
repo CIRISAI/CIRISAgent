@@ -231,8 +231,8 @@ def test_admission_is_enforced_on_every_result(raw: str) -> None:
 
 
 def test_the_tile_requires_chat_and_traces(raw: str) -> None:
-    """With delivery enforced, a green tile means both halves passed."""
-    assert '[ $chat_rc -eq 0 ] && [ $trace_rc -eq 0 ] && echo true || echo false' in raw
+    """With delivery enforced, a green tile means chat, traces and Stop everything all passed."""
+    assert '[ $chat_rc -eq 0 ] && [ $trace_rc -eq 0 ] && [ $stop_rc -eq 0 ] && echo true || echo false' in raw
 
 def test_android_provisioning_asserts_the_avd_exists(raw: str) -> None:
     """Installing the emulator is not the same as having an AVD.

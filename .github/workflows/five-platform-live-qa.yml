@@ -1215,6 +1215,7 @@ jobs:
             stop_rc=0
             python -m tools.qa_runner.modules.web_ui desktop-stop-everything \
               --platform "$target" $extra \
+              --screenshot-on-success "artifacts/shots/$plat-stop-everything.png" \
               -v || { stop_rc=1; overall=1; echo "::error::$plat Stop everything did not stop the agent (or could not be pressed) -- see the step's JSON line above"; }
 
               # THE TILE REFLECTS WHAT IS ENFORCED. It used to require both halves,

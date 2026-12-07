@@ -73,8 +73,8 @@ def stateful_runtime_control_service():
                 queue_depth=3,
             )
 
-    async def pause_processing():
-        """Pause and change internal state."""
+    async def pause_processing(reason=None, actor=None):
+        """Pause and change internal state (the main service is told why and by whom, d993c28d6)."""
         _state["is_paused"] = True
         return ProcessorControlResponse(
             success=True,
@@ -98,7 +98,7 @@ def stateful_runtime_control_service():
 
     # Set up pause/resume with proper signatures
     pause_mock = AsyncMock(side_effect=pause_processing, spec=[])
-    pause_mock.__signature__ = inspect.Signature([])
+    pause_mock.__signature__ = inspect.signature(pause_processing)
     mock.pause_processing = pause_mock
 
     resume_mock = AsyncMock(side_effect=resume_processing, spec=[])

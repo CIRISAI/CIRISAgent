@@ -211,6 +211,18 @@ def _release_stuck_tasks_after_each_test() -> Any:
     _STUCK_RELEASED[0] = True
 
 
+async def _release_stuck() -> None:
+    """End every _never_returns task this test left, INSIDE the test: the loop's own teardown runs before any
+    sync fixture's, so releasing there was too late (shard 3 still hung, release build 47743697205)."""
+    _STUCK_RELEASED[0] = True
+    me = asyncio.current_task()
+    left = [t for t in asyncio.all_tasks() if t is not me and not t.done()]
+    for t in left:
+        t.cancel()
+    if left:
+        await asyncio.wait(left, timeout=2.0)
+
+
 async def _never_returns() -> None:
     while True:
         try:
@@ -239,13 +251,15 @@ async def test_a_stuck_thought_and_a_stuck_adapter_still_end_in_a_stopped_runtim
     monkeypatch.setattr(helpers, "execute_final_maintenance_tasks", negotiated)
 
     started = time.monotonic()
-    await helpers.execute_emergency_stop_sequence(runtime)
+    try:
+        await helpers.execute_emergency_stop_sequence(runtime)
 
-    assert time.monotonic() - started < 5.0
-    assert runtime._shutdown_complete is True and runtime._shutdown_event.is_set()
-    assert runtime.agent_processor._stop_event.is_set() and "substrate" in runtime.steps
-    negotiated.assert_not_called()  # no SHUTDOWN negotiation, no consolidation
-    thought.cancel()
+        assert time.monotonic() - started < 5.0
+        assert runtime._shutdown_complete is True and runtime._shutdown_event.is_set()
+        assert runtime.agent_processor._stop_event.is_set() and "substrate" in runtime.steps
+        negotiated.assert_not_called()  # no SHUTDOWN negotiation, no consolidation
+    finally:
+        await _release_stuck()
 
 
 @pytest.mark.asyncio
@@ -284,8 +298,10 @@ async def test_the_run_loop_does_not_wait_on_the_agent_in_an_emergency(
     negotiating = asyncio.ensure_future(_never_returns())
     negotiating.set_name("AgentProcessorTask")
     runtime = _runtime()
-    await asyncio.wait_for(helpers.finalize_runtime_execution(runtime, {negotiating}), timeout=3.0)
-    negotiating.cancel()
+    try:
+        await asyncio.wait_for(helpers.finalize_runtime_execution(runtime, {negotiating}), timeout=3.0)
+    finally:
+        await _release_stuck()
 
 
 # --- a repeat command -----------------------------------------------------------------------------------------

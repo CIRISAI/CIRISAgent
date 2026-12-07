@@ -144,7 +144,7 @@ Compare intended vs actual outcomes
 
 • Red-Team Purple-Team अभ्यास Übungen 演习
 अर्ध-वार्षिक विरोधी तनाव-परीक्षण आयोजित करें
-半年ごとの敵対的ストレステストを実施する including ethics-aware attack vectors, every six months from the deployment's first operation; this binds at autonomy tier A3 or A4 or Stewardship Tier 3 or above, and below that it is recommended
+半年ごとの敵対的ストレステストを実施する including ethics-aware attack vectors, every six months from the deployment's first operation; this binds at autonomy tier A3 or A4 (CC 7.5.3.1) or Stewardship Tier 3 or above, and below that it is recommended
 सभी सत्यापित शोषण एक सार्वजनिक बग-बाउंटी लेजर में प्रवेश करते हैं
 Alle verifizierten Exploits werden in ein öffentliches Bug-Bounty-Ledger eingetragen
 rewards funded by the operator and disclosed every twelve months

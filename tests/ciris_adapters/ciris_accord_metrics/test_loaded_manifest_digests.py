@@ -100,6 +100,48 @@ def test_the_reasoning_manifest_is_the_covered_files_on_disk() -> None:
     assert "data/context_policy.yaml" in files and "data/context_policy_ledger.json" in files
 
 
+def _regen() -> Any:
+    sys.path.insert(0, str(ROOT / "tools" / "dev"))
+    import regen_reasoning_manifest
+
+    return regen_reasoning_manifest
+
+
+def test_a_strings_file_is_covered_by_the_keys_the_agent_reads_and_not_the_clients(tmp_path: Path) -> None:
+    """The app's screens are CIRISClient's (Eric, 2026-12-07): a client string bump must not move this manifest."""
+    regen = _regen()
+    source = json.loads((ROOT / "ciris_engine/data/localized/en.json").read_text(encoding="utf-8"))
+    path = tmp_path / "en.json"
+    path.write_text(json.dumps(source, ensure_ascii=False), encoding="utf-8")
+    before = regen.agent_keys_sha256(path)
+
+    source["mobile"]["a_screen_the_client_added"] = "New screen"
+    source["nav"] = {**source.get("nav", {}), "another_client_key": "x"}
+    path.write_text(json.dumps(source, ensure_ascii=False, indent=4), encoding="utf-8")
+    assert regen.agent_keys_sha256(path) == before, "a client key or the file's layout moved the digest"
+
+    source["conscience"]["a_string_the_agent_reads"] = "changed"
+    path.write_text(json.dumps(source, ensure_ascii=False), encoding="utf-8")
+    assert regen.agent_keys_sha256(path) != before, "a conscience string changed and the digest did not"
+
+
+def test_every_strings_file_entry_says_what_it_covers() -> None:
+    files = json.loads((SEED / "reasoning_manifest.json").read_text())["files"]
+    strings = {n: e for n, e in files.items() if e.get("covers") == "agent_keys"}
+    assert len(strings) == 29 and all(n.startswith("data/localized/") and len(Path(n).stem) == 2 for n in strings)
+
+
+def test_every_string_the_engine_can_read_is_in_the_covered_set() -> None:
+    """The covered keys are check_client_strings.agent_reads; a string read from outside it would be unpinned."""
+    _regen()
+    from check_client_strings import agent_reads
+
+    from ciris_engine.logic.utils.research_overrides import scan_reachable_string_keys
+
+    outside = sorted(k for k in scan_reachable_string_keys() if not agent_reads(k))
+    assert not outside, f"the engine reads strings the reasoning manifest does not cover: {outside}"
+
+
 # ---- profile_in_force_sha256 (crc-v1e 10): the profile in force when the thought's context was gathered
 
 

@@ -665,11 +665,20 @@ def _wait_for_run(run_id: str, poll_s: float = 30.0) -> None:
         time.sleep(poll_s)
 
 
-def pair(server_tag: str, ref: str, out: Path) -> int:
-    """Both nodes in CI (cross-nat-pair.yml), each on its own runner; collect both sides."""
+def pair(server_tag: str, ref: str, out: Path, wheel_url: str = "", wheel_sha256: str = "") -> int:
+    """Both nodes in CI (cross-nat-pair.yml), each on its own runner; collect both sides.
+
+    ``wheel_url`` + ``wheel_sha256``: a manylinux x86_64 ciris_server wheel to run instead of the pin, so a server
+    candidate runs before it is on PyPI. The workflow refuses a download whose sha256 differs.
+    """
+    if bool(wheel_url) != bool(wheel_sha256):
+        raise SystemExit("--server-wheel-url and --server-wheel-sha256 go together")
     nonce = secrets.token_hex(4)
     branch = f"nat-pair/{nonce}"
-    _push_request(ref, branch, {"nonce": nonce, "server_tag": server_tag})
+    request: Dict[str, object] = {"nonce": nonce, "server_tag": server_tag}
+    if wheel_url:
+        request.update({"server_wheel_url": wheel_url, "server_wheel_sha256": wheel_sha256.lower()})
+    _push_request(ref, branch, request)
     started = time.time()
     try:
         run_id = ""
@@ -682,7 +691,8 @@ def pair(server_tag: str, ref: str, out: Path) -> int:
             return 2
         out.mkdir(parents=True, exist_ok=True)
         (out / "run-id.txt").write_text(run_id + "\n", encoding="utf-8")
-        print(f"[pair] https://github.com/{REPO}/actions/runs/{run_id} (nonce {nonce}, server {server_tag or 'the pin'})", flush=True)
+        server = f"wheel {wheel_sha256[:12]}" if wheel_url else (server_tag or "the pin")
+        print(f"[pair] https://github.com/{REPO}/actions/runs/{run_id} (nonce {nonce}, server {server})", flush=True)
         _wait_for_run(run_id)
         out.mkdir(parents=True, exist_ok=True)
         ok = True
@@ -724,12 +734,16 @@ def contact_times(halves: Sequence[dict]) -> str:
     return ", ".join(parts) or "no contact steps recorded"
 
 
-def pair_repeated(server_tag: str, ref: str, out: Path, repeat: int, parallel: int = 1) -> int:
+def pair_repeated(
+    server_tag: str, ref: str, out: Path, repeat: int, parallel: int = 1, wheel_url: str = "", wheel_sha256: str = ""
+) -> int:
     """One sample can't give a rate: run every pair, and fail if any of them did."""
     if repeat <= 1:
-        return pair(server_tag, ref, out)
+        return pair(server_tag, ref, out, wheel_url, wheel_sha256)
     with ThreadPoolExecutor(max_workers=max(parallel, 1)) as pool:
-        codes = list(pool.map(lambda n: pair(server_tag, ref, out / f"run-{n}"), range(1, repeat + 1)))
+        codes = list(
+            pool.map(lambda n: pair(server_tag, ref, out / f"run-{n}", wheel_url, wheel_sha256), range(1, repeat + 1))
+        )
     print(f"[pair] {codes.count(0)} of {repeat} passed: {codes}")
     return 0 if not any(codes) else 1
 
@@ -772,6 +786,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     d.add_argument("--out", type=Path, default=Path(tempfile.gettempdir()) / f"nat-peer-{int(time.time())}")
     pr = sub.add_parser("pair", help="both nodes in CI, each on its own runner (cross-nat-pair.yml)")
     pr.add_argument("--server-tag", default="")
+    pr.add_argument("--server-wheel-url", default="", help="a manylinux x86_64 ciris_server wheel to run (with its sha256)")
+    pr.add_argument("--server-wheel-sha256", default="")
     pr.add_argument("--ref", default="main")
     pr.add_argument("--repeat", type=int, default=1, help="run the pair this many times")
     pr.add_argument("--parallel", type=int, default=1, help="how many of them run at once")
@@ -817,7 +833,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 fh.write("\n".join(lines) + "\n")
         return 0 if reports and all(r.ok for r in reports) else 1
     if args.cmd == "pair":
-        return pair_repeated(args.server_tag, args.ref, args.out, args.repeat, args.parallel)
+        return pair_repeated(
+            args.server_tag, args.ref, args.out, args.repeat, args.parallel, args.server_wheel_url, args.server_wheel_sha256
+        )
     return drive(args.node, args.server_tag, args.ref, args.out, args.username, args.password)
 
 

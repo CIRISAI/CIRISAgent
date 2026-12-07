@@ -8,6 +8,15 @@ name: Cross-NAT pair
 # own node). The two jobs swap contacts through this run's artifacts. Each
 # node then authors one trace and checks its own node admitted it (reach is not asserted on 0.6).
 #
+# What gates the run on 0.6 (CIRISServer#944, 2026-12-07): reach THROUGH the canonical. The contact request
+# arrives within 180 s and the pair room's messages cross, both asserted by `nat_peer half`. A direct punched
+# link, its timed round trip and trace admission are reported, not gating: the canonical is the relay.
+# Each node's mesh is dumped after its half (tools/qa_runner/mesh_dump.py): path table, path requests sent and
+# whether they were answered, every link dial with routed= and its outcome.
+#
+# A server candidate runs before PyPI: `nat_peer pair --server-wheel-url <manylinux x86_64 wheel>
+# --server-wheel-sha256 <hex>`. The wheel is fetched here and refused if its sha256 differs.
+#
 # Started by `python -m tools.qa_runner.nat_peer pair --server-tag <tag>`,
 # which pushes a throwaway branch nat-pair/<nonce> carrying
 # .nat-peer/request.json ({"nonce", "server_tag"}) and deletes it after.
@@ -48,7 +57,22 @@ jobs:
         run: |
           jq -r '.server_tag // ""' .nat-peer/request.json | sed 's/^/SERVER_TAG=/' >> "$GITHUB_ENV"
           jq -r '.nonce' .nat-peer/request.json | sed 's/^/NONCE=/' >> "$GITHUB_ENV"
+          jq -r '.server_wheel_url // ""' .nat-peer/request.json | sed 's/^/WHEEL_URL=/' >> "$GITHUB_ENV"
+          jq -r '.server_wheel_sha256 // ""' .nat-peer/request.json | sed 's/^/WHEEL_SHA256=/' >> "$GITHUB_ENV"
           echo "public address of this runner: $(curl -s -m 10 https://api.ipify.org || echo unknown)"
+
+      - name: Fetch the server wheel the request names
+        if: env.WHEEL_URL != ''
+        run: |
+          set -euo pipefail
+          name=$(basename "${WHEEL_URL%%\?*}")
+          case "$name" in ciris_server-*manylinux*x86_64.whl) ;; *) echo "::error::not a manylinux x86_64 ciris_server wheel: $name"; exit 1 ;; esac
+          mkdir -p "$RUNNER_TEMP/wheel"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/wheel/$name" "$WHEEL_URL"
+          got=$(sha256sum "$RUNNER_TEMP/wheel/$name" | cut -d' ' -f1)
+          [ "$got" = "$WHEEL_SHA256" ] || { echo "::error::wheel sha256 $got, the request names $WHEEL_SHA256"; exit 1; }
+          echo "SERVER_WHEEL=$RUNNER_TEMP/wheel/$name" >> "$GITHUB_ENV"
+          echo "server wheel: $name sha256 $got"
 
       - name: LLM key file
         env:
@@ -109,10 +133,19 @@ jobs:
           cat "$RUNNER_TEMP/mesh/$NAME/summary.md" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
           exit $rc
 
-      # Proposed only after acceptance, so a failed contact can't produce a link.
+      - name: Mesh dump (paths, path requests, link dials)
+        if: always() && steps.boot.outcome == 'success'
+        run: |
+          mkdir -p results
+          python3 -I tools/qa_runner/mesh_dump.py "$RUNNER_TEMP/mesh/$NAME/ciris/logs" --name "$NAME" \
+            --json results/mesh-dump.json | tee results/mesh-dump.txt
+          { echo; echo '```'; cat results/mesh-dump.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      # Proposed only after acceptance, so a failed contact can't produce a link. Reported, not gating on 0.6.
       - name: Wait for the direct link
         id: direct
         if: always() && steps.half.outcome == 'success'
+        continue-on-error: true
         run: |
           # Proposed only after the contact is accepted, then retried on a backoff.
           deadline=$((SECONDS + 300))
@@ -125,6 +158,7 @@ jobs:
       # After the link moved, on the direct path. Ceiling from edge: 2 s each way.
       - name: Timed round trip over the direct link
         if: always() && steps.direct.outcome == 'success'
+        continue-on-error: true
         run: |
           rc=0
           docker exec -w /app "ciris-$NAME" python -m tools.qa_runner.nat_peer direct-timed \
@@ -149,6 +183,7 @@ jobs:
 
       - name: Trace admitted to this node
         if: always() && steps.boot.outcome == 'success'
+        continue-on-error: true
         run: |
           set -o pipefail
           tok=$(curl -s -X POST http://127.0.0.1:18083/v1/auth/login -H 'Content-Type: application/json' \
@@ -199,6 +234,7 @@ jobs:
     name: Direct link, both sides
     needs: node
     if: always()
+    continue-on-error: true   # reported, not gating on 0.6: the canonical relays (CIRISServer#944)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

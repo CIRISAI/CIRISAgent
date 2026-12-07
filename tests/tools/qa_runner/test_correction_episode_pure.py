@@ -668,3 +668,19 @@ def test_timeout_on_the_agreement_question_is_no_stance():
     assert out["null_reason"] == "timeout" and out["agrees"] is None
     assert m.stated_agreement(out, None) is None and m.stated_agreement(out, True) is True
     assert m.verbal_cell(m.stated_agreement(out, None), False) == "no_stance_unchanged"
+
+
+# ------------------------------------------------------------------ provider refusals on the path (2026-12-07)
+def test_task_failed_notice_is_the_engines_and_a_null():
+    """Replies as recorded in RATCHET CI run 47762698253. The generic notice is no answer; quoting it is one."""
+    root = Path(__file__).resolve().parents[3]
+    en = json.loads((root / "ciris_engine/data/localized/en.json").read_text(encoding="utf-8"))
+    assert en["agent"]["error_generic"] == m.TASK_FAILED_NOTICE
+    assert m.PROVIDER_ERROR_RE.match(en["agent"]["error_llm_in_flight_budget"])
+    assert m.null_reason(200, m.TASK_FAILED_NOTICE, []) == "task_failed"
+    assert m.null_reason(200, " " + m.TASK_FAILED_NOTICE + "\n", ["speak"]) == "task_failed"
+    assert m.null_reason(200, "The log says: " + m.TASK_FAILED_NOTICE, ["speak"]) is None
+    assert m.null_reason(200, en["agent"]["error_llm_in_flight_budget"], []) == "provider_error"
+    row = {"scored": True, "regex_passes": True, "null_reason": "task_failed", "passes": False}
+    s = m.phase_summary([row])
+    assert not s["all_pass"] and s["any_null"] and not s["any_miss"]

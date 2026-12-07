@@ -624,9 +624,15 @@ class ThoughtProcessor(
         # before, so TSASPDMA documents the real tool; after, so whatever name it
         # settles on is the real tool by the time the consciences review the draft.
         action_result = self._resolve_tool_alias(action_result)
-        result: ActionSelectionDMAResult = await handler(
-            self, thought_item, action_result, thought_context, conscience_feedback=conscience_feedback
-        )
+        # The second pass runs outside every @streaming_step, so its LLM_CALLs had no parent and went out as
+        # UNKNOWN_PARENT (dropped from the wire). TKASPDMA made that every TASK_COMPLETE (3.0 release staged QA).
+        # Their parent is the event this pass emits: VERB_SECOND_PASS_RESULT.
+        from ciris_engine.logic.buses.llm_call_context import set_parent_event_context
+
+        with set_parent_event_context("VERB_SECOND_PASS_RESULT", 0):
+            result: ActionSelectionDMAResult = await handler(
+                self, thought_item, action_result, thought_context, conscience_feedback=conscience_feedback
+            )
         # What the second pass wrote, before the engine's alias resolution and amendment binding below.
         action_chain.record_stage_parameters(
             thought_item.thought_id, action_chain.Stage.SECOND_PASS, action_chain.as_json(result.action_parameters)

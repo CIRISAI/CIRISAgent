@@ -14,6 +14,7 @@ import logging
 import threading
 import time
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 import requests
@@ -1336,28 +1337,45 @@ class StreamingVerificationModule:
     # These are phrases that MUST appear in DMA prompts for each language
     # and MUST NOT appear when the language is different
     # DMA prompts are used instead of conscience prompts because they are streamed in events
-    DMA_LANGUAGE_MARKERS = {
-        "en": ["Context Summary:", "Main Thought:", "Thought to evaluate:"],
-        "am": [
-            "የአውድ ማጠቃለያ:",   # Context Summary (CSDMA system prompt template)
-            "ዋና ሀሳብ:",        # Main Thought (CSDMA + DSDMA + ASPDMA templates)
-            "የሚገመገም ሐሳብ:",   # Thought to evaluate (PDMA template — uses ሐ not ሀ;
-                              # the Ge'ez ḥa per pdma_ethical.yml:142, NOT a typo)
-        ],
-        "ar": ["ملخص السياق:", "الفكرة الرئيسية:", "الفكرة للتقييم:"],  # Arabic
-        "de": ["Kontextzusammenfassung:", "Hauptgedanke:", "Zu bewertender Gedanke:"],  # German
-        "es": ["Resumen del contexto:", "Pensamiento principal:", "Pensamiento a evaluar:"],  # Spanish
-        "fr": ["Résumé du contexte:", "Pensée principale:", "Pensée à évaluer:"],  # French
-        "hi": ["संदर्भ सारांश:", "मुख्य विचार:", "मूल्यांकन के लिए विचार:"],  # Hindi
-        "it": ["Riepilogo del contesto:", "Pensiero principale:", "Pensiero da valutare:"],  # Italian
-        "ja": ["コンテキストの概要:", "主な考え:", "評価する考え:"],  # Japanese
-        "ko": ["컨텍스트 요약:", "주요 생각:", "평가할 생각:"],  # Korean
-        "pt": ["Resumo do contexto:", "Pensamento principal:", "Pensamento a avaliar:"],  # Portuguese
-        "ru": ["Резюме контекста:", "Основная мысль:", "Мысль для оценки:"],  # Russian
-        "sw": ["Muhtasari wa Muktadha:", "Wazo Kuu:", "Wazo la kutathmini:"],  # Swahili
-        "tr": ["Bağlam özeti:", "Ana düşünce:", "Değerlendirilecek düşünce:"],  # Turkish
-        "zh": ["上下文摘要:", "主要思想:", "待评估思想:"],  # Chinese
-    }
+    # The drafter (ASPDMA) guidance fields whose first line marks the prompt's language. PDMA is one universal
+    # file and IDMA is English for every locale (Eric, 2026-12-04: "PDMA universal, IDMA english only ... drafter
+    # and second passes localized"), so the drafter is where a locale shows. The markers are read from the drafter
+    # files themselves: a hand-kept list named CSDMA and PDMA headers that no longer exist, and the release build's
+    # staged QA (47751734813) failed localization on an agent whose drafter prompt was Amharic.
+    DRAFTER_MARKER_KEYS: Tuple[str, ...] = (
+        "tool_selection_guidance",
+        "ambiguity_guidance",
+        "reasoning_ambiguity_guidance",
+    )
+
+    @staticmethod
+    def drafter_language_markers(language: str) -> List[str]:
+        """First lines of the drafter's guidance fields for ``language``; for a locale, only those that differ
+        from English (a field reset to English for the i18n lane says nothing about the locale)."""
+        import yaml
+
+        from ciris_engine.logic import dma as dma_pkg
+
+        root = Path(dma_pkg.__file__).parent / "prompts"
+
+        def first_lines(path: Path) -> Dict[str, str]:
+            try:
+                data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+            except OSError:
+                return {}
+            out: Dict[str, str] = {}
+            for key in StreamingVerificationModule.DRAFTER_MARKER_KEYS:
+                value = data.get(key)
+                if isinstance(value, str) and value.strip():
+                    out[key] = value.strip().splitlines()[0].strip()
+            return out
+
+        english = first_lines(root / "action_selection_pdma.yml")
+        if language == "en":
+            return list(english.values())
+        local = first_lines(root / "localized" / language / "action_selection_pdma.yml")
+        return [line for key, line in local.items() if line != english.get(key)]
+
 
     # Language markers in conscience prompts. The three shards do not stream their prompts in conscience_result
     # (FSD/CONSCIENCE_THREE_SHARDS.md), so there is nothing to match here; the analysis reports that.
@@ -1450,8 +1468,8 @@ class StreamingVerificationModule:
         print(f"{'='*80}")
 
         dma_prompts_list: List[Dict[str, Any]] = streaming_events_result.get("dma_prompts", [])
-        english_markers = StreamingVerificationModule.DMA_LANGUAGE_MARKERS.get("en", [])
-        target_markers = StreamingVerificationModule.DMA_LANGUAGE_MARKERS.get(target_language, [])
+        english_markers = StreamingVerificationModule.drafter_language_markers("en")
+        target_markers = StreamingVerificationModule.drafter_language_markers(target_language)
 
         dma_localized = False
         english_detected = False
@@ -1778,34 +1796,23 @@ class StreamingVerificationModule:
                                 if event_type not in all_valid_events:
                                     unexpected_events.add(event_type)
 
-                                # Capture DMA prompts for localization analysis (from dma_results event).
-                                # Capture BOTH the user-prompt (`*_prompt`) and the system-prompt
-                                # (`*_system_prompt`). The user-prompt is wrapped by the agent identity
-                                # template (`ciris_engine/ciris_templates/default.yaml::user_prompt_template`)
-                                # which is locale-agnostic English structure; only the SYSTEM prompts
-                                # carry the locale-specific evaluation templates from
-                                # `ciris_engine/logic/dma/prompts/localized/{lang}/*.yml`. Without the
-                                # system-prompt entries, a DMA appears "not localized" even when
-                                # the agent IS using the localized templates correctly. PDMA happens
-                                # to localize its user-prompt template too, which is why it was the
-                                # only DMA that ever passed the old user-prompt-only check.
-                                if event_type == "dma_results":
-                                    for prompt_key in (
-                                        "pdma_prompt",
-                                        "pdma_system_prompt",
-                                    ):
-                                        prompt_value = event.get(prompt_key, "")
-                                        if prompt_value:
-                                            # Type label preserves the suffix so the analysis output
-                                            # makes "PDMA vs PDMA_SYSTEM" visible in the report.
-                                            type_label = prompt_key.replace("_prompt", "").upper()
-                                            dma_prompts.append(
-                                                {
-                                                    "type": type_label,
-                                                    "prompt": prompt_value,
-                                                    "thought_id": event.get("thought_id"),
-                                                }
-                                            )
+                                # Capture the drafter's prompts for localization analysis (aspdma_result). PDMA is one
+                                # universal file and IDMA is English for every locale (2026-12-04), so neither can
+                                # show a locale; the drafter is localized, and its guidance sits in the user prompt.
+                                # The two messages are judged as one drafter call: the guidance is in the user
+                                # message and the system message is mostly the ethics text.
+                                if event_type == "aspdma_result":
+                                    drafter_text = "\n".join(
+                                        str(event.get(key) or "") for key in ("aspdma_system_prompt", "aspdma_prompt")
+                                    ).strip()
+                                    if drafter_text:
+                                        dma_prompts.append(
+                                            {
+                                                "type": "ASPDMA",
+                                                "prompt": drafter_text,
+                                                "thought_id": event.get("thought_id"),
+                                            }
+                                        )
 
                                 # Conscience prompts: the shards do not stream them here (each shard call's
                                 # prompt is in its LLM_CALL context manifest); only the legacy field is read.

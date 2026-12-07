@@ -78,3 +78,25 @@ def test_no_sealed_traces_fails(tmp_path: Path) -> None:
 def test_traces_without_components_fail(tmp_path: Path) -> None:
     ok, msg = _check(tmp_path, [])
     assert not ok and "no components" in msg
+
+
+def _check_server_06_tee(tmp_path: Path, components: List[Dict[str, Any]]) -> tuple[bool, str]:
+    """Server 0.6's tee: one unsealed trace per file, <instance>/trace-<seq:08>.json (no lens-batch wrapper)."""
+    inst = tmp_path / "accord_generic"
+    inst.mkdir()
+    (inst / "trace-00000000.json").write_text(json.dumps({"trace_id": "th-1", "components": components}))
+    tests = AccordMetricsTests.__new__(AccordMetricsTests)
+    tests.qa_reports_dir = tmp_path
+    return asyncio.run(tests._test_traces_validate_against_trace_format())
+
+
+def test_the_server_06_one_trace_per_file_tee_is_read(tmp_path: Path) -> None:
+    # Release build 47751734813: the run captured 37 traces in this layout and every trace check said "no traces".
+    ok, msg = _check_server_06_tee(tmp_path, [_component({"run_kind": "qa", "executed_action_sha256": "a" * 64})])
+    assert ok, msg
+    assert "ACTION_RESULT×1" in msg
+
+
+def test_a_violation_in_a_server_06_tee_file_still_fails(tmp_path: Path) -> None:
+    ok, msg = _check_server_06_tee(tmp_path, [_component({"run_kind": "qa", "not_a_member": 1})])
+    assert not ok and "1 schema violation" in msg

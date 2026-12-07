@@ -54,6 +54,9 @@ logger = logging.getLogger(__name__)
 # Live Lens server URL
 LENS_SERVER_URL = "https://lens.ciris-services-1.ai/lens-api/api/v1"
 
+#: The server 0.6 local tee: one trace per file under <copy dir>/<instance>/ (CIRISServer traces/capture.rs).
+TEE_TRACE_GLOB = "trace-*.json"
+
 #: Returned as the message of a check that could not run at all, so the harness
 #: can separate "the agent is wrong" from "the thing we ask has gone away".
 SKIP_PREFIX = "SKIP:"
@@ -309,6 +312,16 @@ class AccordMetricsTests:
         """
         traces: List[Tuple[str, Dict[str, Any]]] = []
         qa = self.qa_reports_dir
+        # Server 0.6: one thought's trace per file, <instance>/trace-<seq:08>.json, unsealed, exactly as the agent
+        # emitted it (CIRISServer src/traces/capture.rs next_tee_name). 0.5's lens-batch files no longer exist;
+        # reading only those made every trace check fail with "no traces" on a run that captured them all.
+        for path in sorted(qa.rglob(TEE_TRACE_GLOB)):
+            try:
+                trace = json.loads(path.read_text())
+            except Exception:
+                continue
+            if isinstance(trace, dict):
+                traces.append((f"{path.parent.name}/{path.name}", trace))
         for path in sorted(qa.rglob("lens-batch-*.json")):
             try:
                 batch = json.loads(path.read_text())

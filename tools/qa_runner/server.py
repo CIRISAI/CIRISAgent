@@ -758,6 +758,9 @@ class APIServerManager:
                 list(self.qa_reports_dir.glob("real_trace_*.json"))
                 + list(self.qa_reports_dir.glob("trace_*.json"))
                 + list(self.qa_reports_dir.rglob("lens-batch-*.json"))
+                # Server 0.6's tee: <instance>/trace-<seq>.json, numbered from 0 per client, so a stale file from the
+                # previous run would carry the same name as this run's first trace.
+                + list(self.qa_reports_dir.rglob("trace-*.json"))
             )
             for f in trace_files:
                 f.unlink()

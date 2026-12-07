@@ -541,6 +541,13 @@ def main():
                 print(f" [WARN] Failed to wipe data directory: {e}")
         else:
             print(f" [INFO] Data directory does not exist: {data_dir}")
+        from tools.qa_runner.node_claim import clear_owner_keys
+
+        try:
+            for path in clear_owner_keys(Path("."), args.username):
+                print(f" [OK] Owner key cleared: {path}")
+        except OSError as e:
+            print(f" [WARN] Failed to clear the owner's keys: {e}")
 
     # HE-300 benchmark module-specific defaults
     is_he300 = QAModule.HE300_BENCHMARK in modules
@@ -649,6 +656,15 @@ def main():
                 print(" [OK] Data directory cleared")
             except Exception as e:
                 print(f" [WARN] Failed to wipe data directory: {e}")
+        # The owner's keys live beside data/, in identity/; a home that keeps them cannot mint the owner again
+        # (server 0.6: 409 self_identity.alias_held), so a second run here could not claim its node.
+        from tools.qa_runner.node_claim import clear_owner_keys
+
+        try:
+            for path in clear_owner_keys(Path("."), args.username):
+                print(f" [OK] Owner key cleared: {path}")
+        except OSError as e:
+            print(f" [WARN] Failed to clear the owner's keys: {e}")
         args.wipe_data = True
 
     # Staged-env preparation (if requested) — must happen BEFORE config

@@ -601,7 +601,7 @@ MASTER_SUBSTITUTIONS: Tuple[Tuple[str, str], ...] = (
     (r"\bon the wire\b", "in " + _WIRE),
     (r"\bits wire behaviour\b", "its behaviour in " + _WIRE),
     (r"(?<!\*)\bthe wire\b(?!\*)", _WIRE),
-    (r"^The wire\b", _WIRE[0].upper() + _WIRE[1:]),
+    (r"(?:^|(?<=[.;:] ))The wire\b", _WIRE[0].upper() + _WIRE[1:]),
     (r"\ba person with unconditional standing\b", "a person with an unconditional place under the guarantees"),
     (r"\ba person's standing\b", "a person's place under the guarantees"),
 )

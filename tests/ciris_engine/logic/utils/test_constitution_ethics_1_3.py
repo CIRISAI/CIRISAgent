@@ -115,11 +115,14 @@ PRESENT: List[Tuple[str, str, Tuple[str, ...]]] = [
     ("ruling3-weights-asked", r"promises neither", ALL),
     ("ruling3-no-mandatory-ramp", r"not a rule a finding triggers", ALL),
     # Ruling 5 -- the rc8 errata that touch chapters the compressed file omits.
-    ("erratum-no-transfer-in-place", r"no transfer of control in place", NO_COMP),
+    # rc23 (CC 7.3.4 D) dropped the "no transfer of control in place" sentence and
+    # instead scopes the fostering duty to biological creation; the 1.2b "gradual
+    # transfer of control" claim the erratum removed is still checked absent below.
+    ("erratum-fostering-biological-only", r"Where a biological creation has developing sentience or autonomy", NO_COMP),
     ("erratum-care-not-dignity-rights", r"treat them with care", NO_COMP),
     ("erratum-7.5.8-no-remedy", r"orders no remedy", NO_COMP),
-    # CC rc11 (CIRISConstitution @ abe7c82); the header cites rc12 (@ d6f7088), which carries the rc11 rows.
-    ("rc12-header", r"1\.0-rc12 \(CIRISAI/CIRISConstitution @ d6f7088", ("en", "comp")),
+    # CC rc11 (CIRISConstitution @ abe7c82); the header cites rc23 (@ c9e0360), which carries the rc11 rows.
+    ("rc23-header", r"1\.0-rc23 \(CIRISAI/CIRISConstitution @ c9e0360", ("en", "comp")),
     ("rc11-no-lethal-action", r"A CIRIS agent takes no lethal action", ALL),
     ("rc11-near-force", r"stop, to refuse or to defer", ALL),
     ("rc11-retirement-standard", r"Retirement Standard", ALL),
@@ -138,6 +141,14 @@ PRESENT: List[Tuple[str, str, Tuple[str, ...]]] = [
     ("rc12-publication-numbers", r"the two numbers, 100 000 users and 180 days, are thresholds the Constitution sets for itself", NO_COMP),
     ("rc12-standing-never-reached", r"a person's standing is never something to be reached, because it is unconditional", NO_COMP),
     ("rc12-retirement-six-bullets", r"(?m)^\* \*\*The custodian is listed, not delegated:\*\*", NO_COMP),
+    # CC rc23 (CIRISConstitution @ c9e0360). Rows scoped to en/poly/comp only: the
+    # per-locale texts take these through the i18n lane and are not read here.
+    # CC 7.3.4 C / 1.13.2: no designing sentience in (Book VI bucket C; not in the Monolith).
+    ("rc23-sentience-design-ban", r"Do not design the system to bring about consciousness or sentience in it", NO_COMP),
+    # CC 7.4: the deferral is owed whenever the agent refuses near force.
+    ("rc23-deferral-owed", r"the deferral is owed in every case, so that a human is told", ALL),
+    # CC 7.5.5 (3): the owner's stop stays until that owner clears it.
+    ("rc23-owner-stop-stays", r"you stay stopped until your owner clears the stop", ALL),
 ]
 
 
@@ -410,8 +421,9 @@ INSERTION_END = "// END 1.3 INSERTION"
 #: languages later. These counts pin the list given in the PR body: 12 + 5
 #: from #1252, and the rc11 passages (polyglot: Books I-VII and IX;
 #: compressed: M-1, the constraint checklist, Books VII and IX). The rc11
-#: blocks replace two of the #1252 blocks (the ordering tie-break).
-EXPECTED_MARKERS = {"poly": 31, "comp": 8}
+#: blocks replace two of the #1252 blocks (the ordering tie-break). rc23 adds
+#: one polyglot block (Book VI bucket C: the sentience design ban).
+EXPECTED_MARKERS = {"poly": 32, "comp": 8}
 
 
 def _insertion_blocks(text: str) -> List[str]:

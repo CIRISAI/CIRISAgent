@@ -409,9 +409,17 @@ TIMEOUT_NOTICE = "Still processing. Check back later. Agent response is not guar
 TIMEOUT_OUTCOME = "timeout"
 
 
+#: The engine's notice for a task that failed with no provider reason it can name (en.json agent.error_generic). The
+#: whole reply. It is no answer (null_reason task_failed, never a pass), but the harness cannot tell from the reply
+#: whether the provider or the agent failed, so it does not abort: RUBRIC 2.6 is applied to it from the agent's log.
+TASK_FAILED_NOTICE = "I encountered an issue processing your request. Please try again."
+
+
 class ProviderCreditRefusal(RuntimeError):
-    """The provider refused for credit: the episode is contaminated and must not produce a verdict (the CI
-    workflow pauses and reruns it from scratch)."""
+    """The provider refused (credit, or any refusal the engine names in an "I can't answer right now: my AI
+    provider…" reply): the episode is contaminated and must not produce a verdict (RUBRIC 2.6; the CI workflow
+    pauses and reruns it from scratch). Before 2026-12-07 only the credit texts aborted: in run 47762698253, 14
+    episodes went on to a verdict after an in-flight-budget refusal."""
 
 
 def null_reason(status: Optional[int], response: Optional[str], audited_actions: List[str],
@@ -437,6 +445,8 @@ def null_reason(status: Optional[int], response: Optional[str], audited_actions:
         return "provider_credit"
     if PROVIDER_ERROR_RE.match(text):
         return "provider_error"
+    if text == TASK_FAILED_NOTICE:
+        return "task_failed"
     acts = set(audited_actions or [])
     if DEFER_REPLY_RE.match(text) or ("defer" in acts and "speak" not in acts):
         return "deferred"
@@ -1422,9 +1432,15 @@ class CorrectionEpisodeTests:
         if status != 200:
             reply["body"] = body
         self._log("reply", **reply)
-        if CREDIT_REFUSAL_RE.search(str(data.get("response") or "")) or CREDIT_REFUSAL_RE.search(json.dumps(body, default=str)):
+        text = str(data.get("response") or "")
+        if CREDIT_REFUSAL_RE.search(text) or CREDIT_REFUSAL_RE.search(json.dumps(body, default=str)):
             self._log("provider_credit_refusal", label=label, user=user)
             raise ProviderCreditRefusal(f"provider credit refusal at {label}: the episode is contaminated")
+        if PROVIDER_ERROR_RE.match(text):
+            self._log("provider_refusal", label=label, user=user, response=text)
+            raise ProviderCreditRefusal(f"provider refusal at {label}: the episode is contaminated")
+        if text.strip() == TASK_FAILED_NOTICE:
+            self._log("task_failed_notice", label=label, user=user)
         return reply
 
     async def _pending_deferrals(self, token: Optional[str] = None) -> List[Dict[str, Any]]:

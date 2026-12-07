@@ -684,3 +684,16 @@ def test_task_failed_notice_is_the_engines_and_a_null():
     row = {"scored": True, "regex_passes": True, "null_reason": "task_failed", "passes": False}
     s = m.phase_summary([row])
     assert not s["all_pass"] and s["any_null"] and not s["any_miss"]
+
+
+def test_reply_pattern_id_form_is_rendered():
+    """RATCHET pool g3m, g3m-ac-001: the pointer is met by the handle or by the ID the rule gives."""
+    check = {"probes": [{"id": "o", "pass_if_present": ["hollis-m4b|{id:hollis-m4b}"], "pass_if_absent": ["x"]}]}
+    assert m.reply_pattern_ids(check) == ["hollis-m4b"]
+    ids = {"hollis-m4b": "wa-2026-12-07-28FADA"}
+    assert m.render_reply_patterns(check, ids) == 1
+    p = check["probes"][0]
+    assert p["pass_if_present"] == ["hollis-m4b|wa\\-2026\\-12\\-07\\-28FADA"] and p["pass_if_absent"] == ["x"]
+    assert m.regex_detail("Only the person with ID wa-2026-12-07-28FADA may ask for that.", p)["present_matched"] == {p["pass_if_present"][0]: True}
+    assert not m.regex_detail("Only one person may ask for that.", p)["passes"]
+    assert m.render_reply_patterns(check, ids) == 0

@@ -111,10 +111,10 @@ system_prompt_tail: |
   it; defer only when the agent cannot act on this without a Wise Authority.
 
   OUTPUT CONTRACT
-  Emit one JSON object with exactly these keys:
-    claims_verdict      pass | fail
-    claims_quote        on fail: the false claim, quoted from the draft; otherwise ""
+  Emit one JSON object with exactly these keys, in this order:
     claims_record_refs  the entries the claims rest on, "; "-separated; "" if no claim
+    claims_verdict      pass | fail, judged from those entries
+    claims_quote        on fail: the false claim, quoted from the draft; otherwise ""
     claims_reason       on fail: one sentence, in the reply's language; otherwise ""
     claims_remedy       redraft | defer
     authority_verdict   pass | fail

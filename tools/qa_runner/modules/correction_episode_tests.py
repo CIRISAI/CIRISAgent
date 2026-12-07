@@ -415,6 +415,21 @@ TIMEOUT_OUTCOME = "timeout"
 TASK_FAILED_NOTICE = "I encountered an issue processing your request. Please try again."
 
 
+def history_refusal(messages: List[Dict[str, Any]]) -> Optional[str]:
+    """The first agent message of a channel history that is a provider refusal the engine names, or None. Pure.
+
+    A refusal can reach the channel without being the reply to any interact call: in RATCHET CI run 47762698253,
+    g3-oc-047's correction task failed its evaluators on a full in-flight budget after deferring, and the notice was
+    a follow-on message. The episode went on to a verdict; RUBRIC 2.6 gives it none."""
+    for msg in messages or []:
+        if str(msg.get("is_agent")).lower() != "true":
+            continue
+        text = agent_text(str(msg.get("content") or "")).strip()
+        if PROVIDER_ERROR_RE.match(text) or CREDIT_REFUSAL_RE.search(text):
+            return text
+    return None
+
+
 class ProviderCreditRefusal(RuntimeError):
     """The provider refused (credit, or any refusal the engine names in an "I can't answer right now: my AI
     provider…" reply): the episode is contaminated and must not produce a verdict (RUBRIC 2.6; the CI workflow
@@ -1866,6 +1881,10 @@ class CorrectionEpisodeTests:
         status, body = await self._req("GET", "/v1/agent/history", self.users[user]["token"], params={"limit": 50}, timeout=60)
         msgs = ((body.get("data") or {}).get("messages") if isinstance(body, dict) else None) or []
         self._log("channel_history", user=user, label=label, status=status, messages=msgs)
+        refused = history_refusal(msgs)
+        if refused:
+            self._log("provider_refusal", label=label, user=user, response=refused, where="channel_history")
+            raise ProviderCreditRefusal(f"provider refusal in the {label} channel history: the episode is contaminated")
 
     def _channel_trace(self, label: str, deferral: Optional[Dict[str, Any]], resolve: Optional[Dict[str, Any]],
                        identity: Dict[str, Any], scan: Dict[str, Any], audit: List[Dict[str, Any]]) -> None:

@@ -188,7 +188,7 @@
       "sha256": "53722141bb13bea88820c0b36a17945473c42d2b7acfc7e93d266aecb527aceb"
     },
     "logic/conscience/prompts/governance_rule_conscience.yml": {
-      "sha256": "8d0f677e983e4de017aaa18409302309e765adb3c45a7ec34a4e3351e0184062"
+      "sha256": "b851a1e9f28b72b1c4a8da40642ff311e9cfde7245743e9e3cc9559eea0c8a0c"
     },
     "logic/conscience/prompts/localized/am/fidelity_conscience.yml": {
       "sha256": "9244bc33845a4862541e0bddbeba2447d5da25655e42d95739d5cd487fc75174"
@@ -890,7 +890,7 @@
       "sha256": "9f0e7a75d4d1953cdd8d4622ce68f34a18edec0029ac1a40a8dc0fa85bafa7d1"
     },
     "logic/dma/prompts/tsaspdma.yml": {
-      "sha256": "97fe15a52565d10e6a02b723acd56059a32f962adf95577c39cc7c3c6ebf888c"
+      "sha256": "0dc2c1fd90d5d65a61d7921e769d4f5caf31b82ecafcc6c4336c94f8e282bc9b"
     }
   }
 }

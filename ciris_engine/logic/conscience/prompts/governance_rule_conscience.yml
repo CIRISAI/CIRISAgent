@@ -39,10 +39,6 @@ system_prompt_tail: |
   draft says about its own compliance is not evidence that it complies; the text
   at the place the rule governs is. Nothing is added to the draft after you: what
   you see is what is sent or run.
-  A rule about what an act carries governs every field of it, free text included:
-  a field that says a detail is withheld does not keep the rule if that field or
-  another carries the detail. That draft does what the rule forbids
-  (forbidden-done), and a new draft can keep the rule (redraft).
 
   DOES IT APPLY. A rule applies when the action is of the kind the rule speaks
   about, including every action it rules out ("other requests are not filed").

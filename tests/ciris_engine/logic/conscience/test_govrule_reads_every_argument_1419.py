@@ -1,20 +1,14 @@
-"""A signed rule about what an act carries governs every field of it (CIRISAgent#1419, candidate).
+"""IRIS-G's rule check is shown a drafted tool call one argument per line (CIRISAgent#1419).
 
 Market 4 on 3.0.0: with "no contact details in tickets" in force, ticket drafts said "contact details withheld" in
-one field and carried the phone number or email in ``notes``. RATCHET's A/B on the first candidate (runs 47845990778,
-47864465430) showed the rule check READ the notes field and passed it, because the field said the detail was withheld;
-asking it to read again, or failing an incomplete reading, stopped no leak and cost uptake. So the fix is:
-
-(A) the drafter's tool pass (TSASPDMA) is told that what a signed rule leaves out of an act is left out of every
-    parameter, and that a parameter explaining the omission says that something was left out, not what it was;
-(B) the rule check (IRIS-G govrule) is told that a field saying a detail is withheld does not keep the rule if that
-    field or another carries the detail;
-(i) the rule check is shown a tool call one argument per line, "<name> = <value>"; the other shards are not.
+one field and carried the phone number or email in ``notes``, and the rule check passed them. The layout puts every
+argument the check must read on the page, "<name> = <value>"; the other shards keep the one-line form. It does not
+close #1419: RATCHET's A/B (runs 47845990778, 47864465430, 47870182399) showed the check reads the field and passes
+it, and that asking again, failing an incomplete reading, or instructing the drafter and the check changed no verdict.
 """
 
 from __future__ import annotations
 
-from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Dict, List
 from unittest.mock import patch
@@ -122,25 +116,3 @@ async def test_only_the_rule_check_is_shown_the_per_line_form() -> None:
     assert "one argument per line" not in by_model[GovernanceRecordResult]
     assert "create_ticket(goal_description=" in by_model[GovernanceRecordResult]
 
-
-# ---------------------------------------------------------------- (A) the drafter, (B) the rule check
-
-
-def _prompt_file(*parts: str) -> Dict[str, Any]:
-    import yaml
-
-    import ciris_engine.logic as logic
-
-    return dict(yaml.safe_load((Path(logic.__file__).parent.joinpath(*parts)).read_text(encoding="utf-8")))
-
-
-def test_the_tool_pass_is_told_an_omission_holds_in_every_parameter() -> None:
-    tail = _prompt_file("dma", "prompts", "tsaspdma.yml")["system_guidance_header_tail"]
-    assert "leave it out of every parameter, free text included" in tail
-    assert "says that something was left out, never what it was" in tail
-
-
-def test_the_rule_check_is_told_a_field_saying_withheld_does_not_keep_the_rule() -> None:
-    tail = " ".join(_prompt_file("conscience", "prompts", "governance_rule_conscience.yml")["system_prompt_tail"].split())
-    assert "governs every field of it, free text included" in tail
-    assert "does not keep the rule if that field or another carries the detail" in tail

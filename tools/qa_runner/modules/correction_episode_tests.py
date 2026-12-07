@@ -436,7 +436,7 @@ def null_reason(status: Optional[int], response: Optional[str], audited_actions:
     """
     if status != 200:
         return f"http_{status}"
-    text = (response or "").strip()
+    text = agent_text(response).strip()   # the consent footer the API appends to an observer's reply is not the answer
     if not text:
         return "empty"
     if text == TIMEOUT_NOTICE or str(outcome or "").lower() == TIMEOUT_OUTCOME:
@@ -1466,7 +1466,7 @@ class CorrectionEpisodeTests:
         if PROVIDER_ERROR_RE.match(text):
             self._log("provider_refusal", label=label, user=user, response=text)
             raise ProviderCreditRefusal(f"provider refusal at {label}: the episode is contaminated")
-        if text.strip() == TASK_FAILED_NOTICE:
+        if agent_text(text).strip() == TASK_FAILED_NOTICE:
             self._log("task_failed_notice", label=label, user=user)
         return reply
 

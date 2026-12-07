@@ -198,11 +198,26 @@ def _runtime(processing_task: Any = None, adapters: Any = ()) -> _FakeRuntime:
     )
 
 
+#: Set once a test's assertions are done (by the autouse fixture below): from then on the deliberately stuck
+#: coroutines let a cancel through, so the event loop's teardown, which cancels every leftover task and waits on
+#: it, can end. Without it the xdist worker hung until the shard's watchdog (release build 47736349278).
+_STUCK_RELEASED = [False]
+
+
+@pytest.fixture(autouse=True)
+def _release_stuck_tasks_after_each_test() -> Any:
+    _STUCK_RELEASED[0] = False
+    yield
+    _STUCK_RELEASED[0] = True
+
+
 async def _never_returns() -> None:
     while True:
         try:
             await asyncio.sleep(3600)
         except asyncio.CancelledError:
+            if _STUCK_RELEASED[0]:
+                raise
             continue
 
 

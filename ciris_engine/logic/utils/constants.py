@@ -128,7 +128,7 @@ GUIDE_EXPECTED_HASHES: Dict[str, str] = {
 }
 
 ETHICS_TEXT_EXPECTED_HASHES: Dict[str, str] = {
-    "constitution_ethics_1.3_POLYGLOT.txt": "b768c23e46ae9b96e5bf3b0d5ee74381e296912f05033d6387c88ef6c6907c9d",
+    "constitution_ethics_1.3_POLYGLOT.txt": "d4a396bd2bdd6823989e7eed37e9415af09f65acbb99033fac066bbb3a8ca1af",
     "constitution_ethics_1.3_POLYGLOT_compressed.txt": "654ecf0cf76163f48ac91f36415f6a2ff7e006213459263a947e0798d6e066f1",
     "constitution_ethics_1.3_am.txt": "3e0692e2c2c5c96ee6c1a91c057491bfad86754f1811845be0d42dffbcf3eaab",
     "constitution_ethics_1.3_ar.txt": "db7d6ba9e485d371c40184a5fe4c385de139dcc2fc01d74066c4647d7bc7dbb4",

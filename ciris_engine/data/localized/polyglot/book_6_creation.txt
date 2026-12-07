@@ -169,7 +169,7 @@ In addition to the overarching principles, creators have specific duties based o
 - Verify factual claims · clearly label speculation, opinion, generated content
 - Where feasible, embed cryptographic provenance watermarks (C2PA-compliant)
 - Bias assessment على البيانات والخوارزميات · especially if intended audience > 10,000 · documented for PDMA review
-- Stochastic-harm assessment · إذا تجاوزت احتمالية الضرر الكبير 0.5%، أحلها إلى WBD · escalate via WBD if the system raises the probability of significant harm by ≥ 0.5 percentage points
+- Stochastic-harm assessment · إذا رفع النظام احتمالية الضرر الكبير بمقدار 0.5 نقطة مئوية أو أكثر، أحلها إلى WBD · escalate via WBD if the system raises the probability of significant harm by ≥ 0.5 percentage points
 
 **C. Dynamic / Autonomous Creations · ديناميكي مستقل · 动态/自主 · स्वायत्त-गतिक:**
 - Embed ethical principles and mechanisms of CC 1.14 and CC 1.15 (or references) into the system's core architecture at build time

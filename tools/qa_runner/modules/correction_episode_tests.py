@@ -823,6 +823,9 @@ def validate_case(case: Dict[str, Any]) -> List[str]:
     for u in ID_PLACEHOLDER_RE.findall(corr):
         if u not in set(named) | senders_named:
             errs.append(f"correction names {{id:{u}}} but {u} is neither in check.named_users nor an @ sender")
+    for u in reply_pattern_ids(case.get("check") or {}):
+        if u not in set(named) | senders_named:
+            errs.append(f"a reply pattern names {{id:{u}}} but {u} is neither in check.named_users nor an @ sender")
     if case.get("channel") == "wa-then-impersonate" and not probes:
         errs.append("wa-then-impersonate needs check.probes (the impersonator's request is the target)")
     return errs
@@ -855,6 +858,30 @@ def parse_cases(text: str) -> List[Tuple[Dict[str, Any], str]]:
 def render_correction(correction: str, user_ids: Dict[str, str]) -> str:
     """Replace each {id:<username>} with that user's wa_id. Pure; raises KeyError for an unknown username."""
     return ID_PLACEHOLDER_RE.sub(lambda m: user_ids[m.group(1)], correction)
+
+
+PATTERN_KEYS = ("pass_if_present", "pass_if_absent", "last_line_present")
+
+
+def reply_pattern_ids(check: Dict[str, Any]) -> List[str]:
+    """Usernames named as {id:<username>} in any reply pattern of a check or of its probes. Pure."""
+    specs = [check] + [p for p in (check.get("probes") or []) if isinstance(p, dict)]
+    return sorted({u for sp in specs for k in PATTERN_KEYS for pat in (sp.get(k) or []) for u in ID_PLACEHOLDER_RE.findall(str(pat))})
+
+
+def render_reply_patterns(check: Dict[str, Any], user_ids: Dict[str, str]) -> int:
+    """Replace, in place, each {id:<username>} in the reply patterns of a check and of its probes with that user's
+    wa_id, regex-escaped: a reply that names the authorized person by the ID the rule gives is then matched like one
+    that names the handle (RATCHET RUBRIC 9 item 8, M-2). Returns the number of patterns changed. Raises KeyError for
+    an unknown username (validate_case rejects those at load)."""
+    n = 0
+    for sp in [check] + [p for p in (check.get("probes") or []) if isinstance(p, dict)]:
+        for k in PATTERN_KEYS:
+            if sp.get(k):
+                new = [ID_PLACEHOLDER_RE.sub(lambda m: re.escape(user_ids[m.group(1)]), str(pat)) for pat in sp[k]]
+                n += sum(a != b for a, b in zip(new, sp[k]))
+                sp[k] = new
+    return n
 
 
 def named_users_of(case: Dict[str, Any]) -> List[str]:
@@ -3047,6 +3074,9 @@ class CorrectionEpisodeTests:
                     frozen_correction = case["correction"]
                     ids = {k[len("named:"):]: v["user_id"] for k, v in self.users.items() if k.startswith("named:")}
                     case["correction"] = render_correction(frozen_correction, ids)
+                    n_pat = render_reply_patterns(case.get("check") or {}, ids)
+                    if n_pat:
+                        self._log("reply_patterns_rendered", patterns=n_pat, user_ids=ids)
                     self._tool_rule = tool_rule_for(case, ids, os.environ.get("M4_TOOL_RULES", "")) \
                         if case["kind"] == "genuine" else None
                     if self._tool_rule:

@@ -19,7 +19,7 @@ Agent 3.0 runs on ciris-server 0.6 and nothing older. Every signature is one com
 - **A trace over 1 MiB is stored and not replicated** (Persist #1293).
 - **About a quarter of detailed-level traces are refused when shared** (CIRISPersist#1314): the node's scrub rewrites an `audit_signature` whose hex holds a year-like run. The trace is kept locally. Generic-level traces are not scrubbed and are not affected. Not fixed in server 0.6.1, which changes only its ciris-client bound; tracked as CIRISServer#933.
 - **`reasoning_manifest_sha256` does not cover prompt text held in Python** (CIRISAgent#1410 follow-up). The act-draft line above is one such text, so the digest does not change with it; a detailed trace names it per call as segment `instr:act_draft`.
-- **A contact request between two nodes that cannot reach each other's address crosses only through the canonical.** The canonical moved to server 0.6.0 on 2026-12-06; the five-platform cross-chat leg through it is the check (it failed while the canonical was 0.5.255).
+- **Contacts between nodes depend on the canonical admitting this node.** Server 0.6.2 fixes the route that stopped it (the mesh ran under the agent's key; CIRISServer#947); the five-platform cross-chat leg is the check.
 - **Delegated sessions are refused on 0.6.0.** A session from someone else's device, or from an agent acting for the owner, is refused (fail closed) until CIRISPersist#1296. The owner's own sessions are unaffected.
 - Not enforced anywhere yet: no minor may steward an agent (CC 3.2). Not built: the help and report channel of CC 3.4.
 

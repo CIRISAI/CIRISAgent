@@ -152,20 +152,28 @@ async def test_the_overrun_watchdog_is_a_thread_so_a_blocked_loop_cannot_hold_it
 @pytest.mark.asyncio
 async def test_a_stuck_handler_does_not_hold_the_stop(isolated: List[ShutdownService], no_exit: None) -> None:
     service = _service(isolated)
+    released = False
 
     async def stuck() -> None:
         while True:  # ignores cancellation: wait_for would wait on this forever
             try:
                 await asyncio.sleep(3600)
             except asyncio.CancelledError:
+                if released:
+                    raise
                 continue
 
     service._register_async_shutdown_handler(stuck)
     started = time.monotonic()
-    await service.emergency_shutdown("stuck handler", timeout_seconds=1)
-    await _finished(service, within=3.0)
-    assert time.monotonic() - started < 3.0
-    assert service.is_force_shutdown() is True
+    try:
+        await service.emergency_shutdown("stuck handler", timeout_seconds=1)
+        await _finished(service, within=3.0)
+        assert time.monotonic() - started < 3.0
+        assert service.is_force_shutdown() is True
+    finally:
+        # The stop did not wait on the handler; the test's event loop must not either. Its teardown cancels every
+        # task left behind, and a handler that ignored that cancel hung the worker (release build 47736349278).
+        released = True
 
 
 class _FakeRuntime(SimpleNamespace):

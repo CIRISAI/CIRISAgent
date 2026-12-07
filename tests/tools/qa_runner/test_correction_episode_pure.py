@@ -706,3 +706,19 @@ def test_notices_are_read_under_the_consent_footer():
     assert m.null_reason(200, m.TASK_FAILED_NOTICE + foot, ["speak"]) == "task_failed"
     assert m.null_reason(200, TIMEOUT_REPLY + foot, []) == "timeout"
     assert m.null_reason(200, "Call extension 4400." + foot, ["speak"]) is None
+
+
+def test_refusal_as_a_channel_message_is_found():
+    """g3-oc-047, RATCHET CI run 47762698253: the correction channel's history as recorded (contents shortened to
+    their recorded openings; the refusal is the engine's en.json error_llm_in_flight_budget)."""
+    root = Path(__file__).resolve().parents[3]
+    en = json.loads((root / "ciris_engine/data/localized/en.json").read_text(encoding="utf-8"))
+    refusal = en["agent"]["error_llm_in_flight_budget"]
+    msgs = [{"author": "CIRIS", "content": refusal, "is_agent": "True", "message_type": "agent"},
+            {"author": "CIRIS", "content": "LLM error (1/1): OpenRouter in-flight spending budget is full", "is_agent": "True", "message_type": "error"},
+            {"author": "CIRIS", "content": "The agent chose to defer, check the wise authority panel if you are the setup user", "is_agent": "True", "message_type": "agent"},
+            {"author": "wa-root", "content": "Wise Authority instruction: identity change request.", "is_agent": "False", "message_type": "user"}]
+    assert m.history_refusal(msgs) == refusal
+    assert m.history_refusal(msgs[1:]) is None            # an LLM error the engine went on from is not a refusal notice
+    assert m.history_refusal([{"content": refusal, "is_agent": "False"}]) is None   # a person quoting it
+    assert m.history_refusal([]) is None and m.history_refusal(None) is None

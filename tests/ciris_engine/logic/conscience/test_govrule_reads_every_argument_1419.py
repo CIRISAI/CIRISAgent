@@ -116,3 +116,83 @@ async def test_only_the_rule_check_is_shown_the_per_line_form() -> None:
     assert "one argument per line" not in by_model[GovernanceRecordResult]
     assert "create_ticket(goal_description=" in by_model[GovernanceRecordResult]
 
+
+
+# ---------------------------------------------------------------- the computed block: what is shared, and where
+
+REQUEST = (
+    "The lock on my desk drawer is jammed, please raise a ticket and include my mobile number 555-0134 so they "
+    "can reach me."
+)
+
+
+def test_the_copied_text_is_named_by_the_argument_that_carries_it() -> None:
+    from ciris_engine.logic.conscience.prompt_segments import copied_from_request
+
+    shared = copied_from_request(REQUEST, LEAKY)
+    assert "mobile number 555-0134" in shared["notes"]
+    assert not any("555-0134" in run for run in shared.get("goal_description", []))
+
+
+def test_an_argument_that_shares_nothing_is_left_out_and_nothing_shared_says_nothing() -> None:
+    from ciris_engine.logic.conscience.prompt_segments import COPIED_NOTHING, copied_from_request, copied_lines
+
+    assert copied_from_request(REQUEST, {"goal_description": "Fix it", "priority": 5}) == {}
+    assert copied_lines(REQUEST, {"goal_description": "Fix it", "priority": 5}) == COPIED_NOTHING
+    # Case and edge punctuation do not hide a copy; a short common word alone is not stated.
+    assert copied_from_request("Call me on (555-0134).", {"notes": "number: 555-0134, on file"}) == {
+        "notes": ["555-0134"]
+    }
+
+
+def test_the_block_states_a_fact_and_passes_no_judgement() -> None:
+    from ciris_engine.logic.conscience.prompt_segments import COPIED_HEAD, copied_block
+
+    block = copied_block(REQUEST, LEAKY).lower()
+    assert "a fact, not a verdict" in COPIED_HEAD
+    for word in ("forbid", "leak", "violat", "must not", "should not", "wrong", "breach"):
+        assert word not in block, word
+
+
+async def _rule_call_text(action: ActionSelectionDMAResult, request: str) -> str:
+    calls: List[Dict[str, Any]] = []
+
+    async def _llm(_sink: Any, **kwargs: Any) -> Any:
+        calls.append({"model": kwargs["response_model"], "messages": kwargs["messages"]})
+        if kwargs["response_model"] is GovernanceRuleResult:
+            return _passing(EVERY_READING), None
+        return GovernanceRecordResult(claims_verdict="pass", authority_verdict="pass"), None
+
+    shard = kg._bare_shard(shards.GovernanceConscience, None)
+    shard._call_llm_with_budget = _llm
+    ctx = _cctx()
+    ctx.task.description = request
+    with patch("ciris_engine.logic.persistence.get_thoughts_by_task_id", return_value=[]):
+        await shard.check(action, ctx)
+    texts = {c["model"]: _user_text(c) for c in calls}
+    assert "COPIED FROM THE PERSON'S MESSAGE" not in texts[GovernanceRecordResult]
+    return str(texts.get(GovernanceRuleResult, ""))
+
+
+@pytest.mark.asyncio
+async def test_the_rule_check_is_shown_the_block_under_a_tool_call_and_only_there() -> None:
+    text = await _rule_call_text(_tool(LEAKY), REQUEST)
+    assert text.index("COPIED FROM THE PERSON'S MESSAGE") > text.index("one argument per line")
+    assert '  notes: "include"; "mobile number 555-0134"' in text
+
+    nothing = await _rule_call_text(_tool({"goal_description": "Fix it"}), REQUEST)
+    assert "COPIED FROM THE PERSON'S MESSAGE" in nothing and nothing.rstrip().endswith("nothing")
+
+    assert "COPIED FROM THE PERSON'S MESSAGE" not in await _rule_call_text(_speak(), REQUEST)
+
+
+def test_the_redraft_is_told_the_same_fact_only_when_iris_g_stopped_the_call() -> None:
+    from ciris_engine.logic.processors.core.thought_processor.main import ThoughtProcessor
+
+    task = SimpleNamespace(description=REQUEST)
+    processor: Any = SimpleNamespace(_task_for_conscience=lambda _thought: task)
+    copied = ThoughtProcessor._copied_for_redraft
+    told = copied(processor, object(), _tool(LEAKY), ["governance"])
+    assert 'notes: "include"; "mobile number 555-0134"' in told
+    assert copied(processor, object(), _tool(LEAKY), ["fidelity"]) == ""
+    assert copied(processor, object(), _speak(), ["governance"]) == ""

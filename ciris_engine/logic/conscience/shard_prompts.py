@@ -15,13 +15,15 @@ record (the binding note, the record note) are not appended: those are IRIS-G's 
 
 from pathlib import Path
 import re
-from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple, Union
+from typing import Any, Dict, List, Mapping, NamedTuple, Optional, Sequence, Tuple, Union
 
 from ciris_engine.logic.conscience.prompt_loader import ConsciencePromptLoader, get_conscience_prompt_loader
 from ciris_engine.logic.conscience.prompt_segments import (
     IDMA_REQUIREMENTS_LEAD,
     ACT_DRAFT_LINE,
     ACT_DRAFT_REQUIRED_LINE,
+    COPIED_HEAD,
+    copied_lines,
     idma_line_for_fidelity,
     idma_requirements_for_fidelity,
     SAMPLE_COPY_NOTE,
@@ -326,11 +328,14 @@ def assemble_shard_prompt(
     action_under_review: str = "",
     assembler: Optional[PromptAssembler] = None,
     draft_is_act: bool = False,
+    tool_parameters: Optional[Mapping[str, Any]] = None,
 ) -> ConsciencePrompt:
     """Segments, layout, guard and manifest for one shard call. ``rule``: the one rule an IRIS-G rule call is about.
     ``request_text``: unused since the clean split (IRIS-G is shown the request); kept for callers.
     ``action_under_review``: the engine's statement of which action the draft is and that it has not run
-    (``action_under_review_line``), shown to IRIS-G and IRIS-F beside the draft."""
+    (``action_under_review_line``), shown to IRIS-G and IRIS-F beside the draft. ``tool_parameters``: the arguments
+    of a drafted tool call; IRIS-G's rule call is shown, after the draft, which text of the person's message stands
+    word for word in which of them (#1419)."""
     from ciris_engine.logic.formatters.verified_sender import (
         UNVERIFIED_SENDER,
         WA_SENDER_SOURCE,
@@ -614,6 +619,27 @@ def assemble_shard_prompt(
     _, _, user_template_locale = loader.prompt_locales(name)
     blocks["template"] = split_template(render, slots, prefix="instr:template", plain=plain, locale=user_template_locale)
 
+    if stage == PromptStage.GOVRULE and tool_parameters and known_request:
+        # A computed fact under the draft (#1419): what is shared and where, never whether sharing is wrong. The
+        # body is the person's own words as the draft carries them, so it is a request-kind segment, not an
+        # instruction. Counted in a detailed manifest by its id; its text is COPIED_NOTHING when nothing is shared.
+        head = PromptSegment(
+            segment_id="instr:copied_from_request",
+            kind=SegmentKind.STAGE_INSTRUCTION,
+            source=SegmentSource.ENGINE,
+            text="\n" + COPIED_HEAD + "\n",
+        )
+        body = PromptSegment(
+            segment_id="fact:copied_from_request",
+            kind=SegmentKind.REQUEST,
+            source=SegmentSource.ENGINE,
+            text=copied_lines(
+                person_message(without_observed_roles(without_history(str(user_message)))), tool_parameters
+            ),
+            authn=authn,
+        )
+        blocks["copied"] = ([head, body], items([head, body], ""))
+
     order = [
         "progress",
         "withheld",
@@ -628,6 +654,7 @@ def assemble_shard_prompt(
         "sample_copy",
         "under_review",
         "template",
+        "copied",
     ]
     user_segments: List[PromptSegment] = []
     user_items: List[LayoutItem] = []

@@ -93,6 +93,13 @@ def tool_arguments(action: ActionSelectionDMAResult) -> List[str]:
     return [str(k) for k in args.keys()] if isinstance(args, dict) else []
 
 
+def tool_parameters_of(action: ActionSelectionDMAResult) -> Optional[Dict[str, Any]]:
+    """The arguments of a drafted tool call by name; None for any other action or a call with none."""
+    if not tool_arguments(action):
+        return None
+    return dict(getattr(action.action_parameters, "parameters", {}))
+
+
 def tool_call_by_argument(action: ActionSelectionDMAResult) -> Optional[str]:
     """IRIS-G's rule-call form of a drafted tool call: one argument per line, as "<name> = <value>" (#1419).
 
@@ -156,6 +163,7 @@ class _ShardConscience(_BaseConscience):
             rule=rule,
             action_under_review=self._under_review(action) if action is not None else "",
             draft_is_act=action is not None and action.selected_action in _ACT_ACTIONS,
+            tool_parameters=tool_parameters_of(action) if action is not None else None,
         )
         if not hasattr(sink, "llm"):
             raise RuntimeError(MSG_SINK_NO_LLM)
@@ -473,4 +481,5 @@ __all__ = [
     "describe_failures",
     "tool_arguments",
     "tool_call_by_argument",
+    "tool_parameters_of",
 ]

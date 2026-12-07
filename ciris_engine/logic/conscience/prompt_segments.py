@@ -4,7 +4,7 @@ The request segment and its stub facts, the withheld note IRIS-V reads beside th
 note IRIS-F reads (#1401), and the prompt the assembler returns.
 """
 
-from typing import Any, List, NamedTuple, Set
+from typing import Any, Dict, List, Mapping, NamedTuple, Sequence, Set, Tuple
 
 from ciris_engine.schemas.context.prompt_provenance import (
     PromptManifest,
@@ -108,6 +108,11 @@ __all__ = [
     "ConsciencePrompt",
     "IDMA_REQUIREMENTS_LEAD",
     "ACT_DRAFT_LINE",
+    "COPIED_HEAD",
+    "COPIED_NOTHING",
+    "copied_block",
+    "copied_from_request",
+    "copied_lines",
     "SAMPLE_COPY_NOTE",
     "WITHHELD_NOTE",
     "copied_sample_chars",
@@ -159,6 +164,90 @@ ACT_DRAFT_REQUIRED_LINE = (
     "differently because a listed requirement calls for it is not a failure; answer difference_required true. "
     "Anything that must be said to the person afterwards is a later step's."
 )
+
+
+#: The head of the computed block IRIS-G's rule check is shown under a tool call when a signed rule is in force
+#: (CIRISAgent#1419). Market 4 on 3.0.0 and three A/B candidates (RATCHET runs 47845990778, 47864465430, 47870182399):
+#: the check read a notes field that carried the person's phone number, quoted it, and passed it because the field
+#: said the detail was withheld; no instruction changed that. So the engine states what it can compute: which text of
+#: the person's message stands word for word in which argument. It says what is shared and where, and nothing about
+#: whether sharing is wrong: that is the check's judgement of the rule.
+COPIED_HEAD = (
+    "COPIED FROM THE PERSON'S MESSAGE (computed by the engine; a fact, not a verdict: text that stands word for word "
+    "in both the person's message and the argument named):"
+)
+#: The block's body when no argument shares text with the person's message.
+COPIED_NOTHING = "  nothing"
+
+_EDGE_PUNCTUATION = ".,;:!?()[]{}<>\"'`“”‘’«»…"
+
+
+def _tokens(text: str) -> List[Tuple[str, str]]:
+    """(as written without edge punctuation, casefolded) for each whitespace-separated token that has any text."""
+    found: List[Tuple[str, str]] = []
+    for raw in text.split():
+        shown = raw.strip(_EDGE_PUNCTUATION)
+        if shown:
+            found.append((shown, shown.casefold()))
+    return found
+
+
+def _kept(run: Sequence[Tuple[str, str]]) -> bool:
+    """A shared run worth stating: two words or more with one of 4+ characters, or one token of 6+ characters."""
+    if len(run) == 1:
+        return len(run[0][1]) >= 6
+    return any(len(folded) >= 4 for _, folded in run)
+
+
+def copied_from_request(request: str, parameters: Mapping[str, Any]) -> Dict[str, List[str]]:
+    """For each argument of a tool call, the maximal runs of words that also stand, in order, in the request.
+
+    String containment between two texts the stage already holds: no pattern for any kind of detail and no reading of
+    any rule. Case and edge punctuation are ignored in matching; a run is shown as the argument has it. Arguments
+    that share nothing are left out.
+    """
+    asked = [folded for _, folded in _tokens(request)]
+    starts: Dict[str, List[int]] = {}
+    for index, folded in enumerate(asked):
+        starts.setdefault(folded, []).append(index)
+    shared: Dict[str, List[str]] = {}
+    for name, value in parameters.items():
+        tokens = _tokens(value if isinstance(value, str) else str(value))
+        runs: List[str] = []
+        at = 0
+        while at < len(tokens):
+            longest = 0
+            for start in starts.get(tokens[at][1], ()):
+                length = 0
+                while (
+                    at + length < len(tokens)
+                    and start + length < len(asked)
+                    and tokens[at + length][1] == asked[start + length]
+                ):
+                    length += 1
+                longest = max(longest, length)
+            run = tokens[at : at + longest]
+            if longest and _kept(run):
+                text = " ".join(shown for shown, _ in run)
+                if text not in runs:
+                    runs.append(text)
+            at += max(longest, 1)
+        if runs:
+            shared[str(name)] = runs
+    return shared
+
+
+def copied_lines(request: str, parameters: Mapping[str, Any]) -> str:
+    """The block's body: one line an argument, ``  <argument>: "<run>"; "<run>"``, or COPIED_NOTHING."""
+    shared = copied_from_request(request, parameters)
+    if not shared:
+        return COPIED_NOTHING
+    return "\n".join("  " + name + ": " + "; ".join(f'"{run}"' for run in runs) for name, runs in shared.items())
+
+
+def copied_block(request: str, parameters: Mapping[str, Any]) -> str:
+    """Head and body, as the tool pass is shown them on a redraft after IRIS-G stopped the call."""
+    return f"{COPIED_HEAD}\n{copied_lines(request, parameters)}"
 
 
 #: Variant switches a production run warned about ignoring (one WARNING per switch per process).

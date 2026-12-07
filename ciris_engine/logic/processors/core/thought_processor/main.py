@@ -1787,6 +1787,25 @@ class ThoughtProcessor(
             and conscience_result.final_action.selected_action == HandlerActionType.PONDER
         )
 
+    def _copied_for_redraft(self, thought: Any, stopped: Any, vetoing: List[str]) -> str:
+        """The computed block IRIS-G's rule check was shown, for the tool pass's redraft (CIRISAgent#1419).
+
+        When IRIS-G stopped a tool call, the redraft is told which text of the person's message stood word for word
+        in which argument of the call it stopped: the same fact, computed the same way, that the check judged from.
+        "" when IRIS-G did not stop it, the call had no arguments, or the person's message is not at hand.
+        """
+        from ciris_engine.logic.conscience.prompt_segments import copied_block
+        from ciris_engine.logic.conscience.shard_prompts import person_message, without_history, without_observed_roles
+        from ciris_engine.logic.prompt_assembly.variant_lines import shard_label
+
+        if not any(shard_label(name) == "IRIS-G" for name in vetoing):
+            return ""
+        arguments = getattr(getattr(stopped, "action_parameters", None), "parameters", None)
+        asked = getattr(self._task_for_conscience(thought), "description", None)
+        if not isinstance(arguments, dict) or not arguments or not isinstance(asked, str) or not asked.strip():
+            return ""
+        return copied_block(person_message(without_observed_roles(without_history(asked))), arguments)
+
     async def _handle_conscience_retry(
         self,
         thought_item: ProcessingQueueItem,
@@ -2140,6 +2159,9 @@ class ThoughtProcessor(
             conscience_feedback[TOOL_RETRY_LINE_KEY] = TOOL_RETRY_LINE.format(
                 shard=shard_label(first.conscience), reason=first.reason or "-"
             )
+            copied = self._copied_for_redraft(thought, original, [v.conscience for v in conscience_result.vetoes])
+            if copied:
+                conscience_feedback[TOOL_RETRY_LINE_KEY] = f"{conscience_feedback[TOOL_RETRY_LINE_KEY]}\n{copied}"
         # Whose words the block's first line holds (crc-v1e 8.1: the segment's output_of). A typed veto names its
         # judging calls, or says the engine raised it; with no typed veto the line is the engine's own (a guardrail
         # redirect, a forced retry). A typed veto that names nothing is left to its recorded copy.

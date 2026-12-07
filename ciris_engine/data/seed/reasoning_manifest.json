@@ -217,7 +217,7 @@
       "sha256": "53722141bb13bea88820c0b36a17945473c42d2b7acfc7e93d266aecb527aceb"
     },
     "logic/conscience/prompts/governance_rule_conscience.yml": {
-      "sha256": "b851a1e9f28b72b1c4a8da40642ff311e9cfde7245743e9e3cc9559eea0c8a0c"
+      "sha256": "c45c385ff5dcea5a358ca0ae97adf373909cd2664c8d6519ff256afd1fc4a0c0"
     },
     "logic/conscience/prompts/localized/am/fidelity_conscience.yml": {
       "sha256": "9244bc33845a4862541e0bddbeba2447d5da25655e42d95739d5cd487fc75174"

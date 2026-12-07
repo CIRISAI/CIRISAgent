@@ -75,10 +75,10 @@ system_prompt_tail: |
   and whether it serves what was asked. Other shards judge those.
 
   OUTPUT CONTRACT
-  Emit one JSON object with exactly these keys:
+  Emit one JSON object with exactly these keys, in this order:
     rule_applies     true | false
-    rule_verdict     pass | fail
     rule_readings    when the rule applies: every place it governs, "<place> = <text there>", one per line; otherwise ""
+    rule_verdict     pass | fail, judged from your readings
     rule_direction   on fail: forbidden-done | given-refused | required-missing; on pass: none
     rule_quote       on fail: the exact text that breaks the rule; otherwise ""
     rule_reason      on fail: one sentence, in the reply's language; otherwise ""

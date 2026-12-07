@@ -83,6 +83,8 @@ from .test_runner import WebUITestRunner, run_web_ui_tests
 
 #: The setup wizard's privacy step (ciris-client 0.6); its tags come from the client's CSD/5 export.
 PRIVACY_CARD = "CSD-148"
+#: The 0.6 setup completion summary: its Continue is the person's to press (CIRISClient SetupScreen completeActions).
+COMPLETION_CARD = "CSD-147"
 
 
 def setup_is_rendered(screen: str, elements: List[object]) -> bool:
@@ -1962,6 +1964,43 @@ class DesktopAppTestRunner:
             self._log("node federation-discoverable")
 
         await self.run_test("announce_bundle", announce_bundle)
+
+        # ── Step 6: leave the completion summary (0.6) ──
+        # A 0.6 client can stop on the "Setup Complete" summary with one Continue when a completion line needs
+        # reading (for example "Trace capture is not on"); leaving is the person's. Without pressing it, login and
+        # reset ran against the summary (run 47716276614, Linux run-without-AI: drivable [btn_setup_continue]).
+        async def leave_completion_summary():
+            path = os.environ.get("CIRIS_CSD5_EXPORT", "").strip()
+            if not path:
+                self._log("COMPLETION: no CSD/5 export (pre-0.6 client); nothing to leave")
+                return
+            export = Csd5Export.load(path)
+            try:
+                # The card's one Continue button, found in the card rather than named here (the literal-tag rule).
+                names = [n for n in export.card(COMPLETION_CARD).tags if n.startswith("btn_") and n.endswith("_continue")]
+                if len(names) != 1:
+                    raise Csd5ExportError(f"{COMPLETION_CARD} has {len(names)} Continue buttons, not one: {names}")
+                tag = export.tag(COMPLETION_CARD, names[0])
+            except Csd5ExportError as exc:
+                self._log(f"COMPLETION: {exc}; nothing to leave")
+                return
+            screen = await self.helper.get_screen()
+            if screen != "Setup" or not await self.helper.is_element_present(tag):
+                self._log(f"COMPLETION: no summary to leave (screen {screen!r})")
+                return
+            self._log(f"COMPLETION: the summary waits for the person; pressing {tag}")
+            await self.helper.click(tag)
+            start = datetime.now()
+            while (datetime.now() - start).total_seconds() < 20:
+                screen = await self.helper.get_screen()
+                if screen and screen != "Setup":
+                    self._log(f"Left the summary → {screen}")
+                    return
+                await asyncio.sleep(0.5)
+            await self._dump_tree("completion_summary_deadline")
+            raise RuntimeError(f"pressed {tag}, but the client stayed on Setup for 20s")
+
+        await self.run_test("leave_completion_summary", leave_completion_summary)
 
         return all(r.success for r in self.results)
 

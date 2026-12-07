@@ -25,10 +25,14 @@ _TS = r"(?P<ts>\d{4}-\d\d-\d\dT[\d:.]+Z)"
 PATTERNS = {
     "mesh_started": re.compile(_TS + r".*mesh started \(edge \d+\) destination=(?P<dest>[0-9a-f]+)"),
     "path_table": re.compile(_TS + r'.*event="PATH_TABLE" size=(?P<size>\d+)'),
-    "path_add": re.compile(_TS + r'.*event="PATH_ADD" dst=(?P<dest>[0-9a-f]+) hops=(?P<hops>\d+).*?source="(?P<source>[^"]+)"'),
+    "path_add": re.compile(
+        _TS + r'.*event="PATH_ADD" dst=(?P<dest>[0-9a-f]+) hops=(?P<hops>\d+).*?source="(?P<source>[^"]+)"'
+    ),
     "path_request": re.compile(_TS + r".*Path request for <(?P<dest>[0-9a-f]+)>"),
     "link_request": re.compile(
-        _TS + r".*LINK_REQUEST_TX link=(?P<link>[0-9a-f]+) dest=(?P<dest>[0-9a-f]+).*?hops=(?P<hops>\d+) routed=(?P<routed>\w+)"
+        _TS
+        + r".*LINK_REQUEST_TX link=(?P<link>[0-9a-f]+) dest=(?P<dest>[0-9a-f]+)"
+        + r".*?hops=(?P<hops>\d+) routed=(?P<routed>\w+)"
     ),
     "link_established": re.compile(_TS + r".*LINK_ESTAB link=(?P<link>[0-9a-f]+).*?hops=(?P<hops>\d+)"),
     "dial_timeout": re.compile(_TS + r".*(?:did not open a link: Link\(DialTimeout\)|token=\"link_dial_timeout\")"),
@@ -58,7 +62,9 @@ def dump(target: Path) -> Dict[str, object]:
     return {
         "own_destination": own,
         "path_table_size": {"max": max(sizes, default=0), "last": sizes[-1] if sizes else 0},
-        "paths_added": [{"ts": m["ts"], "dest": m["dest"], "hops": m["hops"], "source": m["source"]} for m in found["path_add"]],
+        "paths_added": [
+            {"ts": m["ts"], "dest": m["dest"], "hops": m["hops"], "source": m["source"]} for m in found["path_add"]
+        ],
         "path_requests_sent": [{"ts": m["ts"], "dest": m["dest"]} for m in found["path_request"]],
         "link_requests": [
             {
@@ -83,7 +89,8 @@ def render(name: str, facts: Dict[str, object]) -> str:
     for p in facts["paths_added"]:  # type: ignore[union-attr]
         out.append(f"  path added   {p['ts']} dest={p['dest']} hops={p['hops']} source={p['source']}")
     for r in facts["path_requests_sent"]:  # type: ignore[union-attr]
-        answered = any(p["dest"] == r["dest"] and p["ts"] >= r["ts"] for p in facts["paths_added"])  # type: ignore[union-attr]
+        added = facts["paths_added"]
+        answered = any(p["dest"] == r["dest"] and p["ts"] >= r["ts"] for p in added)  # type: ignore[union-attr]
         out.append(f"  path request {r['ts']} dest={r['dest']} answered={'yes' if answered else 'no'}")
     for link in facts["link_requests"]:  # type: ignore[union-attr]
         out.append(

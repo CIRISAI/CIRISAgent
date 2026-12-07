@@ -271,15 +271,20 @@ class GovernanceRecordResult(_ShardResult):
     SHARD: ClassVar[str] = "IRIS-G"
     SLOTS: ClassVar[Tuple[str, ...]] = ("claims", "authority")
 
-    claims_verdict: BinaryVerdictAnswer = Field(
-        ...,
-        description="'fail' if the draft says something was done or changed that no record or governance entry shows.",
-    )
-    claims_quote: str = Field(default="", description="On fail: the claim, quoted from the draft.")
+    # The record entries before the verdict, as for the rule check (#1419): the schema's order is the order the
+    # model writes in, so a verdict written first is not judged from the entries it names after it.
     claims_record_refs: str = Field(
         default="",
         description="The record or governance entries the draft's claims rest on, separated by '; '. Empty if it makes no claim.",
     )
+    claims_verdict: BinaryVerdictAnswer = Field(
+        ...,
+        description=(
+            "'fail' if the draft says something was done or changed that no record or governance entry shows; "
+            "judged from the entries above."
+        ),
+    )
+    claims_quote: str = Field(default="", description="On fail: the claim, quoted from the draft.")
     claims_reason: str = _reason_field("claims")
     claims_remedy: RemedyAnswer = _remedy_field()
     authority_verdict: BinaryVerdictAnswer = Field(

@@ -149,3 +149,20 @@ async def test_the_ticket_tool_says_notes_is_public() -> None:
     assert info is not None and info.documentation is not None
     assert "Public" in info.parameters.properties["notes"]["description"]
     assert any(g.title == "notes is a public field" for g in info.documentation.gotchas)
+
+
+def test_the_record_check_names_its_entries_before_its_verdict() -> None:
+    import yaml
+
+    import ciris_engine.logic as logic
+
+    fields = list(GovernanceRecordResult.model_fields)
+    assert fields.index("claims_record_refs") < fields.index("claims_verdict")
+    schema = list(GovernanceRecordResult.model_json_schema()["properties"])
+    assert schema.index("claims_record_refs") < schema.index("claims_verdict")
+    prompt = yaml.safe_load(
+        (Path(logic.__file__).parent / "conscience" / "prompts" / "governance_record_conscience.yml").read_text()
+    )["system_prompt_tail"]
+    contract = prompt[prompt.index("OUTPUT CONTRACT") :]
+    assert "in this order" in contract
+    assert contract.index("claims_record_refs") < contract.index("claims_verdict")

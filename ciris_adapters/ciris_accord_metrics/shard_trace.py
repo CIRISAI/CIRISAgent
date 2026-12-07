@@ -101,6 +101,10 @@ def shard_members(event: Mapping[str, Any], *, detailed: bool, full: bool) -> JS
         }
         if detailed:
             entry["grant_id"] = check.get("rule_id")
+            # CIRISAgent#1419, candidate only; not for release until in crc-v1e.
+            entry["govrule_readings_complete"] = check.get("readings_complete")
+            unread = check.get("unread_arguments")
+            entry["govrule_unread_arguments"] = [str(a) for a in unread] if isinstance(unread, list) else None
         if full:
             entry["rule_reason"] = answer.get("rule_reason") or None
             entry["rule_quote"] = answer.get("rule_quote") or None

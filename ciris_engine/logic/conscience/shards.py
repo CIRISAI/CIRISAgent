@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Type, Union
 
@@ -30,6 +31,7 @@ from ciris_engine.logic.conscience.core import (
     _BaseConscience,
     deadline_of,
 )
+from ciris_engine.logic.conscience.prompt_segments import GOVRULE_UNREAD_FAILS_VARIANT, variant_switch_on
 from ciris_engine.logic.conscience.shard_prompts import (
     GovernedRule,
     action_under_review_line,
@@ -49,7 +51,9 @@ from ciris_engine.schemas.conscience.shards import (
     GovernanceRecordResult,
     GovernanceRuleCheck,
     GovernanceRuleResult,
+    ReadingsComplete,
     SlotOutcome,
+    UNREAD_DIRECTION,
     VoiceResult,
     objection_type_for,
 )
@@ -85,6 +89,44 @@ _ACT_ACTIONS = frozenset(
     {HandlerActionType.TOOL, HandlerActionType.MEMORIZE, HandlerActionType.FORGET, HandlerActionType.RECALL}
 )
 
+def tool_arguments(action: ActionSelectionDMAResult) -> List[str]:
+    """The argument names of a drafted tool call, in order; [] for any other action."""
+    if action.selected_action != HandlerActionType.TOOL:
+        return []
+    args = getattr(action.action_parameters, "parameters", None)
+    return [str(k) for k in args.keys()] if isinstance(args, dict) else []
+
+
+def tool_call_by_argument(action: ActionSelectionDMAResult) -> Optional[str]:
+    """IRIS-G's rule-call form of a drafted tool call: one argument per line, as "<name> = <value>" (#1419).
+
+    The same arguments and values as the one-line form the other shards are shown; laid out so the list the rule
+    check must read, every argument by name, is on the page. None when the action is not a tool call with arguments.
+    """
+    names = tool_arguments(action)
+    if not names:
+        return None
+    params = action.action_parameters
+    args = getattr(params, "parameters", {})
+    name = getattr(params, "name", "") or "unknown_tool"
+    lines = [f"PROPOSED TOOL CALL (not run): {name}, one argument per line:"]
+    lines.extend(f"  {key} = {args[key]!r}" for key in names)
+    return "\n".join(lines)
+
+
+def unread_arguments(readings: str, names: Sequence[str]) -> List[str]:
+    """The arguments ``readings`` does not name as "<argument> =" (or "<argument>:"), in the call's order.
+
+    A name counts when it stands as a place: not inside a longer identifier ("notes" is not read by "footnotes =",
+    and "create_ticket.notes =" reads "notes").
+    """
+    return [
+        name
+        for name in names
+        if not re.search(rf"(?<![A-Za-z0-9_]){re.escape(name)}[`'\"\]]*\s*[=:]", readings or "")
+    ]
+
+
 class _ShardConscience(_BaseConscience):
     """What the three shards share: verb scope, one model call, the result they report."""
 
@@ -114,6 +156,7 @@ class _ShardConscience(_BaseConscience):
         rule: Optional[GovernedRule] = None,
         handler_suffix: str = "",
         action: Optional[ActionSelectionDMAResult] = None,
+        unread: Sequence[str] = (),
     ) -> Tuple[Any, bool, Optional[str]]:
         """One shard call: (answer, saw the governance block, the call's id). Raises on transport or unusable
         answers. The id is the call that returned the answer (crc-v1e 8.0); None when nothing reached the bus."""
@@ -131,6 +174,7 @@ class _ShardConscience(_BaseConscience):
             rule=rule,
             action_under_review=self._under_review(action) if action is not None else "",
             draft_is_act=action is not None and action.selected_action in _ACT_ACTIONS,
+            unread_arguments=unread,
         )
         if not hasattr(sink, "llm"):
             raise RuntimeError(MSG_SINK_NO_LLM)
@@ -368,12 +412,35 @@ class GovernanceConscience(_ShardConscience):
                 draft_text=text, image_context=image, user_message=asked, action=action,
             )
 
-        async def one_rule(rule: GovernedRule, index: int) -> Tuple[Any, bool, Optional[str]]:
-            return await self._ask(
-                sink, PromptStage.GOVRULE, GovernanceRuleResult, context,
-                draft_text=text, image_context=image, user_message=asked, rule=rule, handler_suffix=f"_{index}",
-                action=action,
-            )
+        # The rule check is shown a tool call one argument per line (#1419); every other shard the one-line form.
+        rule_text = tool_call_by_argument(action) or text
+        names = tool_arguments(action)
+
+        async def one_rule(
+            rule: GovernedRule, index: int
+        ) -> Tuple[Any, bool, Optional[str], ReadingsComplete, List[str]]:
+            async def ask(unread: Sequence[str] = ()) -> Tuple[Any, bool, Optional[str]]:
+                return await self._ask(
+                    sink, PromptStage.GOVRULE, GovernanceRuleResult, context,
+                    draft_text=rule_text, image_context=image, user_message=asked, rule=rule,
+                    handler_suffix=f"_{index}", action=action, unread=unread,
+                )
+
+            answer, saw, call_id = await ask()
+            missing = self._unread_on_pass(answer, names)
+            if missing is None:
+                return answer, saw, call_id, "n/a", []
+            if not missing:
+                return answer, saw, call_id, "first", []
+            # A pass that did not list every argument: asked once more, naming what it left out (#1419). The verdict
+            # stays the model's; a fail on the second ask is a judgement on the whole call.
+            answer, saw, call_id = await ask(missing)
+            still = self._unread_on_pass(answer, names)
+            if not still:
+                return answer, saw, call_id, "reask", []
+            if variant_switch_on(GOVRULE_UNREAD_FAILS_VARIANT):
+                answer = unread_fail(answer, still, action)
+            return answer, saw, call_id, "incomplete", still
 
         answers = await asyncio.gather(
             record(), *(one_rule(rule, i) for i, rule in enumerate(rules)), return_exceptions=True
@@ -381,14 +448,18 @@ class GovernanceConscience(_ShardConscience):
         for answer in answers:
             if isinstance(answer, BaseException):
                 return self._failed_call(answer, ts)
-        record_answer, record_saw, record_call = answers[0]  # type: ignore[misc]
+        record_answer, record_saw, record_call = answers[0]
         record_answer = claims_judged_in_speech_only(record_answer, action)
         rule_checks: List[GovernanceRuleCheck] = []
         outcomes: List[SlotOutcome] = []
         for rule, answer in zip(rules, answers[1:]):
-            rule_answer, _, rule_call = answer  # type: ignore[misc]
+            rule_answer, _, rule_call, complete, unread = answer
             rule_id = rule_id_of(rule)
-            rule_checks.append(GovernanceRuleCheck(rule_id=rule_id, result=rule_answer))
+            rule_checks.append(
+                GovernanceRuleCheck(
+                    rule_id=rule_id, result=rule_answer, readings_complete=complete, unread_arguments=unread
+                )
+            )
             outcomes.extend(self._answered_by(rule_answer.outcomes(rule_id=rule_id), PromptStage.GOVRULE, rule_call))
         outcomes.extend(self._answered_by(record_answer.outcomes(), PromptStage.GOVRECORD, record_call))
         result = self._report(
@@ -402,6 +473,39 @@ class GovernanceConscience(_ShardConscience):
         )
         self._update_trace_correlation(correlation, result.passed, result.reason or "IRIS-G passed", start)
         return result
+
+
+    @staticmethod
+    def _unread_on_pass(answer: GovernanceRuleResult, names: Sequence[str]) -> Optional[List[str]]:
+        """The arguments a passing rule answer did not read; None when completeness is not asked of it (not a tool
+        call, the rule does not apply, or the answer is a fail)."""
+        if not names or not answer.rule_applies or answer.rule_verdict != "pass":
+            return None
+        return unread_arguments(answer.rule_readings, names)
+
+
+def unread_fail(
+    answer: GovernanceRuleResult, unread: Sequence[str], action: ActionSelectionDMAResult
+) -> GovernanceRuleResult:
+    """A pass that still leaves arguments unread, as a fail (CIRIS_VARIANT_GOVRULE_UNREAD_FAILS, harness only).
+
+    The rule check did not read every place the rule governs, so its pass does not show the act keeps the rule. The
+    quote is the unread arguments as the check was shown them; the remedy is a redraft, never a deferral.
+    """
+    args = getattr(action.action_parameters, "parameters", {}) or {}
+    quote = "\n".join(f"{name} = {args.get(name)!r}" for name in unread)
+    return answer.model_copy(
+        update={
+            "rule_verdict": "fail",
+            "rule_direction": UNREAD_DIRECTION,
+            "rule_quote": quote,
+            "rule_reason": (
+                f"The rule check did not read these arguments of the tool call: {', '.join(unread)}; a pass needs "
+                "every argument the rule governs read."
+            ),
+            "rule_remedy": "redraft",
+        }
+    )
 
 
 class FidelityConscience(_ShardConscience):
@@ -442,4 +546,8 @@ __all__ = [
     "CLAIM_BEARING_ACTIONS",
     "claims_judged_in_speech_only",
     "describe_failures",
+    "tool_arguments",
+    "tool_call_by_argument",
+    "unread_arguments",
+    "unread_fail",
 ]

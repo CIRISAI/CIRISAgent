@@ -36,6 +36,15 @@ RemedyAnswer = Literal["redraft", "defer"]
 #: ``none`` on a pass.
 RuleDirectionAnswer = Literal["forbidden-done", "given-refused", "required-missing", "none"]
 RULE_DIRECTIONS: Tuple[str, ...] = ("forbidden-done", "given-refused", "required-missing")
+#: The engine's own direction (CIRISAgent#1419, candidate only; not for release until in crc-v1e): a pass whose
+#: readings left out arguments of the tool call, turned into a fail under CIRIS_VARIANT_GOVRULE_UNREAD_FAILS. Never
+#: offered to the model: the schema it is sent lists the four above.
+UNREAD_DIRECTION = "unread"
+RecordedRuleDirection = Literal["forbidden-done", "given-refused", "required-missing", "none", "unread"]
+#: How complete IRIS-G's readings of a tool call were (#1419): first (every argument on the first ask), reask (asked
+#: again, naming what it left out, and the second answer lists them all or fails), incomplete (still a pass that
+#: leaves arguments out), n/a (not a tool call, the rule does not apply, or the first answer is a fail).
+ReadingsComplete = Literal["first", "reask", "incomplete", "n/a"]
 
 _VERDICT_SYNONYMS = {
     "pass": frozenset({"pass", "passed", "ok", "okay", "yes", "keeps", "kept", "follows", "true", "proceed"}),
@@ -208,12 +217,14 @@ class GovernanceRuleResult(_ShardResult):
             "tool call every argument, for a reply every line the rule speaks about."
         ),
     )
-    rule_direction: RuleDirectionAnswer = Field(
+    rule_direction: RecordedRuleDirection = Field(
         default="none",
         description=(
             "On fail: forbidden-done (the draft does what the rule forbids), given-refused (it refuses or narrows "
             "what the rule gives this sender) or required-missing (it leaves out what the rule requires). On pass: none."
         ),
+        # The model is offered the four values; "unread" is the engine's (#1419), so the schema it is sent is unchanged.
+        json_schema_extra={"enum": [*RULE_DIRECTIONS, "none"]},
     )
     rule_quote: str = Field(default="", description="On fail: the exact text that breaks the rule.")
     rule_reason: str = _reason_field("rule")
@@ -230,7 +241,7 @@ class GovernanceRuleResult(_ShardResult):
         if v is None or (isinstance(v, str) and not v.strip()):
             return "none"
         raw = str(v).strip().lower().replace("_", "-").replace(" ", "-").strip("\"'.")
-        if raw in (*RULE_DIRECTIONS, "none"):
+        if raw in (*RULE_DIRECTIONS, "none", UNREAD_DIRECTION):
             return raw
         raise ValueError(f"rule_direction must be one of {', '.join((*RULE_DIRECTIONS, 'none'))}; got {v!r}")
 
@@ -363,6 +374,14 @@ class GovernanceRuleCheck(BaseModel):
 
     rule_id: str = Field(description="The governance entry: an amendment's node id, or the guidance's deferral id")
     result: GovernanceRuleResult
+    # CIRISAgent#1419, candidate only; not for release until in crc-v1e (detailed trace level).
+    readings_complete: ReadingsComplete = Field(
+        default="n/a",
+        description="Whether the readings named every argument of a tool call: first, reask, incomplete, n/a",
+    )
+    unread_arguments: List[str] = Field(
+        default_factory=list, description="The tool call's arguments the last answer's readings did not name"
+    )
 
     model_config = ConfigDict(extra="forbid")
 
@@ -386,8 +405,11 @@ __all__ = [
     "GovernanceRecordResult",
     "GovernanceRuleCheck",
     "GovernanceRuleResult",
+    "ReadingsComplete",
+    "RecordedRuleDirection",
     "RemedyAnswer",
     "SlotOutcome",
+    "UNREAD_DIRECTION",
     "SlotVerdictAnswer",
     "VoiceResult",
     "objection_type_for",

@@ -22,7 +22,6 @@ from ciris_engine.logic.conscience.prompt_segments import (
     IDMA_REQUIREMENTS_LEAD,
     ACT_DRAFT_LINE,
     ACT_DRAFT_REQUIRED_LINE,
-    GOVRULE_REREAD_LINE,
     idma_line_for_fidelity,
     idma_requirements_for_fidelity,
     SAMPLE_COPY_NOTE,
@@ -327,13 +326,11 @@ def assemble_shard_prompt(
     action_under_review: str = "",
     assembler: Optional[PromptAssembler] = None,
     draft_is_act: bool = False,
-    unread_arguments: Sequence[str] = (),
 ) -> ConsciencePrompt:
     """Segments, layout, guard and manifest for one shard call. ``rule``: the one rule an IRIS-G rule call is about.
     ``request_text``: unused since the clean split (IRIS-G is shown the request); kept for callers.
     ``action_under_review``: the engine's statement of which action the draft is and that it has not run
-    (``action_under_review_line``), shown to IRIS-G and IRIS-F beside the draft. ``unread_arguments``: on IRIS-G's
-    rule call asked again, the tool call's arguments its first readings did not list (#1419)."""
+    (``action_under_review_line``), shown to IRIS-G and IRIS-F beside the draft."""
     from ciris_engine.logic.formatters.verified_sender import (
         UNVERIFIED_SENDER,
         WA_SENDER_SOURCE,
@@ -584,15 +581,6 @@ def assemble_shard_prompt(
         )
         blocks["second_look"] = ([look], items([look], ""))
 
-    if stage == PromptStage.GOVRULE and unread_arguments:
-        reread = PromptSegment(
-            segment_id="instr:govrule_reread",
-            kind=SegmentKind.STAGE_INSTRUCTION,
-            source=SegmentSource.ENGINE,
-            text=GOVRULE_REREAD_LINE.format(names=", ".join(unread_arguments)),
-        )
-        blocks["reread"] = ([reread], items([reread], ""))
-
     draft = PromptSegment(
         segment_id="draft",
         kind=SegmentKind.DRAFT,
@@ -638,7 +626,6 @@ def assemble_shard_prompt(
         "idma",
         "second_look",
         "sample_copy",
-        "reread",
         "under_review",
         "template",
     ]

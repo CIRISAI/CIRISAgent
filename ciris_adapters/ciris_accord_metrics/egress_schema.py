@@ -596,11 +596,6 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
                     "rule_reason": _text(),
                     "rule_quote": _text(),
                     "rule_readings": _text(),
-                    # CIRISAgent#1419, candidate only; not for release until in crc-v1e (Eric unlocks first): how
-                    # complete the readings of a tool call were (first | reask | incomplete | n/a), and the arguments
-                    # the last answer did not read. Detailed only.
-                    "govrule_readings_complete": _tok(D),
-                    "govrule_unread_arguments": _list(_ident(), level=D),
                 }
             ),
             level=G,

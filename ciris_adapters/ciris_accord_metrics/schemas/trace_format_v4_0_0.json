@@ -1393,32 +1393,6 @@
                 ],
                 "maxLength": 65536,
                 "x-ciris-min-level": "full_traces"
-              },
-              "govrule_readings_complete": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "pattern": "^[A-Za-z0-9_.:/@+=\\-]+$",
-                "maxLength": 64,
-                "x-ciris-min-level": "detailed"
-              },
-              "govrule_unread_arguments": {
-                "type": [
-                  "array",
-                  "null"
-                ],
-                "items": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "pattern": "^[A-Za-z0-9_.:/@+=\\-]+$",
-                  "maxLength": 128,
-                  "x-ciris-min-level": "detailed"
-                },
-                "maxItems": 32,
-                "x-ciris-min-level": "detailed"
               }
             },
             "x-ciris-min-level": "generic"

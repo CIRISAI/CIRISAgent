@@ -161,19 +161,6 @@ ACT_DRAFT_REQUIRED_LINE = (
 )
 
 
-#: IRIS-G's rule call asked again when its pass left arguments of a tool call out of its readings (CIRISAgent#1419,
-#: Market 4 on 3.0.0: in nine drafts govrule read the one field that said "withheld" and not the notes field that
-#: carried the detail). The verdict stays the model's; this line names only what it did not list.
-GOVRULE_REREAD_LINE = (
-    "Your reading of this draft did not list every argument of the tool call. Not listed: {names}. Read every "
-    "argument, these included, write each one down as \"<argument> = <text there>\", and answer again."
-)
-
-#: The harness-only switch that turns a pass still leaving arguments unread after the second ask into a fail with
-#: rule_direction "unread" (#1419, candidate only). Off, and in production always, the pass stands.
-GOVRULE_UNREAD_FAILS_VARIANT = "CIRIS_VARIANT_GOVRULE_UNREAD_FAILS"
-
-
 #: Variant switches a production run warned about ignoring (one WARNING per switch per process).
 _variant_ignored_warned: Set[str] = set()
 

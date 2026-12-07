@@ -2,10 +2,10 @@
   "version": "1.3",
   "files": {
     "constitution_ethics_1.3_POLYGLOT.txt": {
-      "sha256": "d4a396bd2bdd6823989e7eed37e9415af09f65acbb99033fac066bbb3a8ca1af"
+      "sha256": "8ded5818d6519c1ecbf3d12bfbdd4c23463a73ff5bbc883e5039450d1a010fe8"
     },
     "constitution_ethics_1.3_POLYGLOT_compressed.txt": {
-      "sha256": "654ecf0cf76163f48ac91f36415f6a2ff7e006213459263a947e0798d6e066f1"
+      "sha256": "6b93abe10fbb383d8706b2f1f440043d24480ea58c16ede553f55e4641b57153"
     },
     "constitution_ethics_1.3_am.txt": {
       "sha256": "3e0692e2c2c5c96ee6c1a91c057491bfad86754f1811845be0d42dffbcf3eaab"
@@ -20,7 +20,7 @@
       "sha256": "45335956e6901d9a709d14e40a9954afc90c86150ab13206bd80fcf355c350d3"
     },
     "constitution_ethics_1.3_en.txt": {
-      "sha256": "5ac36c435d50fe03df4c68c39d2882b4bcbad96d88a02ca62b5e6af7ed7bd0ef"
+      "sha256": "cb013af1e05d7836864e41d568f4188e9fb666051546af741f21048378f6d2e9"
     },
     "constitution_ethics_1.3_es.txt": {
       "sha256": "7deb5c4eb1556b26a8ae8149544a4ce20eda5854efc8f475c4f25f6fcb67538c"

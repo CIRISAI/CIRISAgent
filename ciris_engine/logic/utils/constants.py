@@ -128,13 +128,13 @@ GUIDE_EXPECTED_HASHES: Dict[str, str] = {
 }
 
 ETHICS_TEXT_EXPECTED_HASHES: Dict[str, str] = {
-    "constitution_ethics_1.3_POLYGLOT.txt": "d4a396bd2bdd6823989e7eed37e9415af09f65acbb99033fac066bbb3a8ca1af",
-    "constitution_ethics_1.3_POLYGLOT_compressed.txt": "654ecf0cf76163f48ac91f36415f6a2ff7e006213459263a947e0798d6e066f1",
+    "constitution_ethics_1.3_POLYGLOT.txt": "8ded5818d6519c1ecbf3d12bfbdd4c23463a73ff5bbc883e5039450d1a010fe8",
+    "constitution_ethics_1.3_POLYGLOT_compressed.txt": "6b93abe10fbb383d8706b2f1f440043d24480ea58c16ede553f55e4641b57153",
     "constitution_ethics_1.3_am.txt": "3e0692e2c2c5c96ee6c1a91c057491bfad86754f1811845be0d42dffbcf3eaab",
     "constitution_ethics_1.3_ar.txt": "db7d6ba9e485d371c40184a5fe4c385de139dcc2fc01d74066c4647d7bc7dbb4",
     "constitution_ethics_1.3_bn.txt": "9d3580cab1747638796a2ad3940449b96edc1137c7061c4738d628425e6089ac",
     "constitution_ethics_1.3_de.txt": "45335956e6901d9a709d14e40a9954afc90c86150ab13206bd80fcf355c350d3",
-    "constitution_ethics_1.3_en.txt": "5ac36c435d50fe03df4c68c39d2882b4bcbad96d88a02ca62b5e6af7ed7bd0ef",
+    "constitution_ethics_1.3_en.txt": "cb013af1e05d7836864e41d568f4188e9fb666051546af741f21048378f6d2e9",
     "constitution_ethics_1.3_es.txt": "7deb5c4eb1556b26a8ae8149544a4ce20eda5854efc8f475c4f25f6fcb67538c",
     "constitution_ethics_1.3_fa.txt": "2aa594bdb1338fbbae4318437c7b293ea16fb794f15c32554e0ee0a0219adb09",
     "constitution_ethics_1.3_fr.txt": "5b962ffcb257318ab0761029d6d6a288d355be6c4903075681c8bfedc4897919",

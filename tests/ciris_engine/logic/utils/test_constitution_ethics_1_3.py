@@ -133,9 +133,9 @@ PRESENT: List[Tuple[str, str, Tuple[str, ...]]] = [
     # Book IX is the steward's ethics-cascade text (Eric's ruling, "Re-anchor on the cascade").
     ("book-ix-cascade", r"Everything descends from one goal|One goal, nothing beside it", ALL),
     ("book-ix-under-uncertainty", r"under_uncertainty", ALL),
-    # "the wire" is defined once, in the text's own prose (Book II's introduction);
-    # the per-volume inline gloss was removed by ruling, so no volume is checked for one.
-    ("wire-definition", r"In this text, \*the wire\* means the signed records that nodes exchange with one another; those records alone decide conformance", NO_COMP),
+    # Since rc23 the text says "the signed records" and never "the wire" (Eric, 2026-12-07: make the English
+    # clear); what they are is said once, in Book II's introduction.
+    ("signed-records-defined", r"Conformance is decided by the signed records that nodes exchange with one another, and by those records alone", NO_COMP),
     # CC rc12 (CIRISConstitution @ bb726ff): English clarity where the translators stalled.
     ("rc12-no-signing-key", r"issues it no signing key, and gives it no right to the CIRIS name", NO_COMP),
     ("rc12-publication-numbers", r"the two numbers, 100 000 users and 180 days, are thresholds the Constitution sets for itself", NO_COMP),
@@ -160,8 +160,10 @@ def test_row_present_in_1_3_files(row_id: str, pattern: str, files: Tuple[str, .
 
 @pytest.mark.parametrize("name", NO_COMP)
 def test_wire_is_defined_once(name: str) -> None:
-    """One definition of "the wire" (Book II); no inline gloss repeats it."""
-    assert _read(FILES_13[name]).count("the signed records that nodes exchange with one another") == 1
+    """What the signed records are is said once (Book II); no inline gloss repeats it, and "the wire" is gone."""
+    text = _read(FILES_13[name])
+    assert text.count("the signed records that nodes exchange with one another") == 1
+    assert "the wire" not in text.lower()
 
 
 # ---------------------------------------------------------------------------

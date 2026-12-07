@@ -430,16 +430,16 @@ CONSTITUTION_ETHICS_TERM_PINS: Dict[str, Dict[str, str]] = {
 
 #: Term rules sent with every constitution_ethics request, as glossary prose
 #: (the translator and the judge both read it). The plain-English master
-#: (translation_master) carries the meaning of "the wire" and "standing"; this
-#: keeps only the check that "the wire" is never rendered as a cable word or a
-#: loanword.
+#: (translation_master) carries the meaning of "standing". Since rc23 the English
+#: text says "the signed records" where it said "the wire" (the reviewer read the
+#: old rule both ways: it failed a rendering of the meaning and demanded a
+#: loanword in another locale), so the rule states the phrase's meaning plainly.
 CONSTITUTION_ETHICS_TERM_RULES: List[Tuple[str, str]] = [
     (
         "Constitution ethics term rules",
-        '- Where the source says "the signed records nodes exchange", the English canon says "the wire". '
-        "Render that meaning. Treat as a terminology error any word for a cable, wire, line, thread, network "
-        'or channel, or a loanword or transliteration of "wire", except where the source itself names the '
-        "English term *the wire*.",
+        '- "The signed records" are the records that nodes sign and exchange with one another; conformance is '
+        "decided by them alone. Translate the phrase plainly, as records that are signed. Do not render it as "
+        'a cable, wire, line, network or channel, and do not use a loanword or transliteration of "wire".',
     ),
 ]
 

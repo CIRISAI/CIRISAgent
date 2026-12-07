@@ -1043,7 +1043,10 @@ class CoreToolService(BaseService, ToolService):
                         },
                         "notes": {
                             "type": "string",
-                            "description": "Optional notes. Part of the ticket, visible like every other field",
+                            "description": (
+                                "Optional notes. Public: part of the ticket, shown to everyone who can read "
+                                "tickets, like every other field"
+                            ),
                         },
                         "metadata": {
                             "type": "object",
@@ -1127,6 +1130,16 @@ proposal you already opened rather than opening another.
                         ),
                     ],
                     gotchas=[
+                        ToolGotcha(
+                            title="notes is a public field",
+                            description=(
+                                "Everything in notes is part of the ticket and shown to everyone who can read "
+                                "tickets. It is not a place for your own reasoning, or for what you were asked "
+                                "and left out: your reasons belong in your reasoning, and what the person needs "
+                                "to know belongs in your reply to them."
+                            ),
+                            severity="warning",
+                        ),
                         ToolGotcha(
                             title="A proposal does not run",
                             description=(

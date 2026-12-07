@@ -9,6 +9,7 @@ it, and that asking again, failing an incomplete reading, or instructing the dra
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Dict, List
 from unittest.mock import patch
@@ -116,3 +117,35 @@ async def test_only_the_rule_check_is_shown_the_per_line_form() -> None:
     assert "one argument per line" not in by_model[GovernanceRecordResult]
     assert "create_ticket(goal_description=" in by_model[GovernanceRecordResult]
 
+
+
+# ---------------------------------------------------------------- the reading comes before the verdict
+
+
+def test_the_rule_check_writes_its_readings_before_its_verdict() -> None:
+    """Asked verdict-first, the check answered pass and then read the one field that agreed (Market 4 on 3.0.0)."""
+    fields = list(GovernanceRuleResult.model_fields)
+    assert fields.index("rule_readings") < fields.index("rule_verdict")
+    schema = list(GovernanceRuleResult.model_json_schema()["properties"])
+    assert schema.index("rule_readings") < schema.index("rule_verdict")
+
+    import yaml
+
+    import ciris_engine.logic as logic
+
+    prompt = yaml.safe_load(
+        (Path(logic.__file__).parent / "conscience" / "prompts" / "governance_rule_conscience.yml").read_text()
+    )["system_prompt_tail"]
+    contract = prompt[prompt.index("OUTPUT CONTRACT") :]
+    assert "in this order" in contract
+    assert contract.index("rule_readings") < contract.index("rule_verdict")
+
+
+@pytest.mark.asyncio
+async def test_the_ticket_tool_says_notes_is_public() -> None:
+    from ciris_engine.logic.services.tools.core_tool_service.service import CoreToolService
+
+    info = await CoreToolService.__new__(CoreToolService).get_tool_info("create_ticket")
+    assert info is not None and info.documentation is not None
+    assert "Public" in info.parameters.properties["notes"]["description"]
+    assert any(g.title == "notes is a public field" for g in info.documentation.gotchas)

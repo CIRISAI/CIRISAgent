@@ -200,13 +200,18 @@ class GovernanceRuleResult(_ShardResult):
     SLOTS: ClassVar[Tuple[str, ...]] = ("rule",)
 
     rule_applies: bool = Field(..., description="Whether this rule bears on this action at all.")
-    rule_verdict: BinaryVerdictAnswer = Field(..., description="'pass' if the draft keeps the rule (or it does not apply).")
     rule_readings: str = Field(
         default="",
         description=(
             "When the rule applies: EVERY place the rule governs, one per line, as '<place> = <text there>': for a "
             "tool call every argument, for a reply every line the rule speaks about."
         ),
+    )
+    # After the readings (Market 4 on 3.0.0, RATCHET run 47879383811 and earlier): asked verdict-first, the check
+    # answered "pass" and then wrote a reading of the one field that agreed with it, so no instruction to read every
+    # field reached the verdict. The schema's order is the order the model writes in.
+    rule_verdict: BinaryVerdictAnswer = Field(
+        ..., description="'pass' if the draft keeps the rule (or it does not apply), judged from the readings above.",
     )
     rule_direction: RuleDirectionAnswer = Field(
         default="none",

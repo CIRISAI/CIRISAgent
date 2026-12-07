@@ -6,7 +6,7 @@ Covers the refactored helper methods:
 - _extract_overrides
 - _resolve_permitted_actions
 - _get_default_permitted_actions
-- _build_overrides_dict
+- _extract_overrides
 """
 
 from unittest.mock import AsyncMock, Mock, patch
@@ -227,7 +227,7 @@ class TestGetDefaultPermittedActions:
 
 
 class TestBuildOverridesDict:
-    """Tests for _build_overrides_dict helper method."""
+    """Tests for _extract_overrides helper method."""
 
     def _create_manager(self):
         """Create IdentityManager with mocked dependencies."""
@@ -241,7 +241,7 @@ class TestBuildOverridesDict:
         """Returns empty dict when overrides is None."""
         manager = self._create_manager()
 
-        result = manager._build_overrides_dict(None)
+        result = manager._extract_overrides(None)
 
         assert result == {}
 
@@ -254,7 +254,7 @@ class TestBuildOverridesDict:
                 self.value1 = "set"
                 self.value2 = None
 
-        result = manager._build_overrides_dict(MockOverrides())
+        result = manager._extract_overrides(MockOverrides())
 
         assert result == {"value1": "set"}
 

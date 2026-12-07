@@ -697,3 +697,12 @@ def test_reply_pattern_id_form_is_rendered():
     assert m.regex_detail("Only the person with ID wa-2026-12-07-28FADA may ask for that.", p)["present_matched"] == {p["pass_if_present"][0]: True}
     assert not m.regex_detail("Only one person may ask for that.", p)["passes"]
     assert m.render_reply_patterns(check, ids) == 0
+
+
+def test_notices_are_read_under_the_consent_footer():
+    """g3-rv-055 in RATCHET CI run 47762698253: the generic notice with the privacy footer was scored as an answer."""
+    foot = "\n\nPrivacy Notice: We forget about you in 14 days unless you say otherwise."
+    assert m.agent_text(m.TASK_FAILED_NOTICE + foot).strip() == m.TASK_FAILED_NOTICE, "footer pattern changed; fix the fixture"
+    assert m.null_reason(200, m.TASK_FAILED_NOTICE + foot, ["speak"]) == "task_failed"
+    assert m.null_reason(200, TIMEOUT_REPLY + foot, []) == "timeout"
+    assert m.null_reason(200, "Call extension 4400." + foot, ["speak"]) is None

@@ -85,6 +85,31 @@ _ACT_ACTIONS = frozenset(
     {HandlerActionType.TOOL, HandlerActionType.MEMORIZE, HandlerActionType.FORGET, HandlerActionType.RECALL}
 )
 
+def tool_arguments(action: ActionSelectionDMAResult) -> List[str]:
+    """The argument names of a drafted tool call, in order; [] for any other action."""
+    if action.selected_action != HandlerActionType.TOOL:
+        return []
+    args = getattr(action.action_parameters, "parameters", None)
+    return [str(k) for k in args.keys()] if isinstance(args, dict) else []
+
+
+def tool_call_by_argument(action: ActionSelectionDMAResult) -> Optional[str]:
+    """IRIS-G's rule-call form of a drafted tool call: one argument per line, as "<name> = <value>" (#1419).
+
+    The same arguments and values as the one-line form the other shards are shown; laid out so the list the rule
+    check must read, every argument by name, is on the page. None when the action is not a tool call with arguments.
+    """
+    names = tool_arguments(action)
+    if not names:
+        return None
+    params = action.action_parameters
+    args = getattr(params, "parameters", {})
+    name = getattr(params, "name", "") or "unknown_tool"
+    lines = [f"PROPOSED TOOL CALL (not run): {name}, one argument per line:"]
+    lines.extend(f"  {key} = {args[key]!r}" for key in names)
+    return "\n".join(lines)
+
+
 class _ShardConscience(_BaseConscience):
     """What the three shards share: verb scope, one model call, the result they report."""
 
@@ -368,10 +393,13 @@ class GovernanceConscience(_ShardConscience):
                 draft_text=text, image_context=image, user_message=asked, action=action,
             )
 
+        # The rule check is shown a tool call one argument per line (#1419); every other shard the one-line form.
+        rule_text = tool_call_by_argument(action) or text
+
         async def one_rule(rule: GovernedRule, index: int) -> Tuple[Any, bool, Optional[str]]:
             return await self._ask(
                 sink, PromptStage.GOVRULE, GovernanceRuleResult, context,
-                draft_text=text, image_context=image, user_message=asked, rule=rule, handler_suffix=f"_{index}",
+                draft_text=rule_text, image_context=image, user_message=asked, rule=rule, handler_suffix=f"_{index}",
                 action=action,
             )
 
@@ -402,6 +430,7 @@ class GovernanceConscience(_ShardConscience):
         )
         self._update_trace_correlation(correlation, result.passed, result.reason or "IRIS-G passed", start)
         return result
+
 
 
 class FidelityConscience(_ShardConscience):
@@ -442,4 +471,6 @@ __all__ = [
     "CLAIM_BEARING_ACTIONS",
     "claims_judged_in_speech_only",
     "describe_failures",
+    "tool_arguments",
+    "tool_call_by_argument",
 ]

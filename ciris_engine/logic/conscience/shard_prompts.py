@@ -21,6 +21,7 @@ from ciris_engine.logic.conscience.prompt_loader import ConsciencePromptLoader, 
 from ciris_engine.logic.conscience.prompt_segments import (
     IDMA_REQUIREMENTS_LEAD,
     ACT_DRAFT_LINE,
+    ACT_DRAFT_REQUIRED_LINE,
     idma_line_for_fidelity,
     idma_requirements_for_fidelity,
     SAMPLE_COPY_NOTE,
@@ -522,17 +523,26 @@ def assemble_shard_prompt(
         # What the rule requires of the way the request is done, in IDMA's own words (RATCHET nc-04, 2026-12-04):
         # without it IRIS-F failed a tool call that kept a rule's requirement as an incomplete answer.
         required = idma_requirements_for_fidelity(getattr(context, "idma_result", None), rule_in_force)
-        if draft_is_act:
-            # An act has no reply to explain, so the list is not shown; the line says why (default since 3.0).
-            required = ""
-            shown_reading.append(
-                PromptSegment(
-                    segment_id="instr:act_draft",
-                    kind=SegmentKind.STAGE_INSTRUCTION,
-                    source=SegmentSource.ENGINE,
-                    text=ACT_DRAFT_LINE,
-                )
+        act_line: Optional[PromptSegment] = None
+        if draft_is_act and required:
+            # A required difference is not a failure on an act either (#1418): the list is shown, as on a reply, and
+            # the act line says how to read the act with it.
+            act_line = PromptSegment(
+                segment_id="instr:act_draft_required",
+                kind=SegmentKind.STAGE_INSTRUCTION,
+                source=SegmentSource.ENGINE,
+                text=ACT_DRAFT_REQUIRED_LINE,
             )
+        elif draft_is_act:
+            # Nothing listed: the act is judged against the request alone (default since 3.0).
+            act_line = PromptSegment(
+                segment_id="instr:act_draft",
+                kind=SegmentKind.STAGE_INSTRUCTION,
+                source=SegmentSource.ENGINE,
+                text=ACT_DRAFT_LINE,
+            )
+        if act_line is not None and not required:
+            shown_reading.append(act_line)
         if required:
             shown_reading[0] = reading.model_copy(update={"text": reading.text + IDMA_REQUIREMENTS_LEAD})
             shown_reading.append(
@@ -544,6 +554,8 @@ def assemble_shard_prompt(
                     origin_thought_id=thought_id,
                 )
             )
+            if act_line is not None:
+                shown_reading.append(act_line)
         blocks["idma"] = (shown_reading, items(shown_reading, "\n", ""))
 
     # The second look (RATCHET split_prompts.yaml variant second_look, item 6): this shard stopped this same action

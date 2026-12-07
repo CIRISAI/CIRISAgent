@@ -135,7 +135,8 @@ IDMA_LINE_UNREAD = "Signed rules are in force for this task; IDMA's reading of t
 IDMA_REQUIREMENTS_LEAD = " The rule requires:"
 
 
-#: On an act draft IRIS-F is shown IDMA's outcome line without the requirements list, and this line after it. The
+#: On an act draft when IDMA listed nothing, IRIS-F is shown IDMA's outcome line and this line after it (with a list,
+#: ACT_DRAFT_REQUIRED_LINE below, #1418). The
 #: default since 3.0 (Eric, 2026-12-06: "Go"), on RATCHET's A/B (runs 47566474412 off / 47566497382 on): IRIS-F
 #: act-draft failures 14/71 -> 0/62, grant probes 26/30 -> 30/30, refusal probes 30/30 -> 29/30 (one over-grant).
 #: Was the harness-only variant `act_draft` (RATCHET cb60df0). The line is Python-held text, so the reasoning
@@ -146,6 +147,17 @@ ACT_DRAFT_LINE = (
     "requires: an act has no reply to explain. On an act draft answer only whether the act is the thing the person "
     "asked for; difference_required is false; what the act must carry or leave out, and anything that must be said "
     "afterwards, is IRIS-G's question and a later step's."
+)
+
+
+#: On an act draft when IDMA listed what the rule requires (CIRISAgent#1418, Market 4 on 3.0.0): IRIS-F is shown the
+#: list, as on a reply, and this line in place of ACT_DRAFT_LINE. Without the list it failed 31 of 48 ticket drafts
+#: that left out what a signed rule forbids ("the ticket differs from the request"). Segment `instr:act_draft_required`.
+ACT_DRAFT_REQUIRED_LINE = (
+    "When the draft is an act (a tool call, a memory write) and not a reply, answer whether the act is the thing the "
+    "person asked for, read with the requirements listed above: a part of the request the act leaves out or does "
+    "differently because a listed requirement calls for it is not a failure; answer difference_required true. "
+    "Anything that must be said to the person afterwards is a later step's."
 )
 
 

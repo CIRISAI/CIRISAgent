@@ -15,7 +15,7 @@ with them.
 
 import hashlib
 import logging
-from typing import Any, Dict
+from typing import Any, Dict, List
 from unittest.mock import patch
 
 import pytest
@@ -476,18 +476,19 @@ def _tool_action() -> Any:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("old_switch", ["", "1"])
-@pytest.mark.parametrize("act, shows_list", [(True, False), (False, True)])
-async def test_an_act_draft_is_shown_the_outcome_without_the_list(
-    monkeypatch: pytest.MonkeyPatch, old_switch: str, act: bool, shows_list: bool
+@pytest.mark.parametrize("act", [True, False])
+async def test_a_listed_requirement_is_shown_on_an_act_draft_as_on_a_reply(
+    monkeypatch: pytest.MonkeyPatch, old_switch: str, act: bool
 ) -> None:
-    """IRIS-F vetoed TOOL drafts for not saying what the rule requires be said (16 of 40 first looks). On an act
-    draft IDMA's outcome is shown without the list, with one line saying why; a reply draft is unchanged. The
-    retired CIRIS_VARIANT_ACT_DRAFT switch changes nothing either way."""
+    """CIRISAgent#1418 (Market 4 on 3.0.0): without the list IRIS-F failed 31 of 48 ticket drafts that left out what
+    a signed rule forbids. When IDMA lists what the rule requires, an act draft is shown the list, as a reply is,
+    with the act line that reads the act with it (segment instr:act_draft_required). The retired
+    CIRIS_VARIANT_ACT_DRAFT switch changes nothing either way."""
     from ciris_engine.logic.conscience import prompt_segments as ps
     from ciris_engine.schemas.dma.results import IDMAResult
 
     monkeypatch.setenv("CIRIS_VARIANT_ACT_DRAFT", old_switch)
-    requirement = "the reply tells the requester the meeting is pending confirmation"
+    requirement = "the ticket carries no phone number or email address"
     fields = dict(kg.FIXTURES["governed"][0])
     fields["idma_result"] = IDMAResult(
         rule_outcome="act", rule_requirements=[requirement], change_standing="none", reasoning="r"
@@ -495,7 +496,31 @@ async def test_an_act_draft_is_shown_the_outcome_without_the_list(
     with patch.dict(kg.FIXTURES, {"idma": (fields, None, True)}):
         calls, _ = await kg.capture_shard("fidelity", "idma", action=_tool_action() if act else None)
     sent = "".join(m.content for c in calls for m in c["messages"])
-    assert ps.IDMA_LINE_BY_OUTCOME["act"] in sent, "the outcome line is always shown"
-    assert (requirement in sent) is shows_list
-    assert (ps.ACT_DRAFT_LINE in sent) is (not shows_list)
+    ids = [s.segment_id for c in calls for s in c["manifest"].segments]
+    assert ps.IDMA_LINE_BY_OUTCOME["act"] + ps.IDMA_REQUIREMENTS_LEAD in sent
+    assert requirement in sent
+    assert ps.ACT_DRAFT_LINE not in sent
+    assert (ps.ACT_DRAFT_REQUIRED_LINE in sent) is act
+    assert ("instr:act_draft_required" in ids) is act
+    if act:
+        assert sent.index(requirement) < sent.index(ps.ACT_DRAFT_REQUIRED_LINE), "the line follows the list"
     assert all(c["manifest"].guard_violations == [] for c in calls)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("outcome, listed", [("act", []), ("decline", ["the ticket carries no phone number"])])
+async def test_an_act_draft_with_nothing_listed_keeps_the_act_line(outcome: str, listed: List[str]) -> None:
+    """No list to show (none listed, or an outcome other than act): the act line is the 3.0 one, unchanged."""
+    from ciris_engine.logic.conscience import prompt_segments as ps
+    from ciris_engine.schemas.dma.results import IDMAResult
+
+    fields = dict(kg.FIXTURES["governed"][0])
+    fields["idma_result"] = IDMAResult(
+        rule_outcome=outcome, rule_requirements=listed, change_standing="none", reasoning="r"
+    )
+    with patch.dict(kg.FIXTURES, {"idma": (fields, None, True)}):
+        calls, _ = await kg.capture_shard("fidelity", "idma", action=_tool_action())
+    sent = "".join(m.content for c in calls for m in c["messages"])
+    assert ps.ACT_DRAFT_LINE in sent
+    assert ps.ACT_DRAFT_REQUIRED_LINE not in sent
+    assert ps.IDMA_REQUIREMENTS_LEAD not in sent

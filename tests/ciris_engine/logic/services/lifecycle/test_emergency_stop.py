@@ -155,13 +155,14 @@ async def test_a_stuck_handler_does_not_hold_the_stop(isolated: List[ShutdownSer
     released = False
 
     async def stuck() -> None:
-        while True:  # ignores cancellation: wait_for would wait on this forever
+        # Ignores cancellation (wait_for would wait on it), but only for STUCK_SECONDS: see _stubborn.
+        deadline = time.monotonic() + STUCK_SECONDS
+        while time.monotonic() < deadline:
             try:
-                await asyncio.sleep(3600)
+                await asyncio.sleep(0.1)
             except asyncio.CancelledError:
                 if released:
                     raise
-                continue
 
     service._register_async_shutdown_handler(stuck)
     started = time.monotonic()
@@ -223,14 +224,26 @@ async def _release_stuck() -> None:
         await asyncio.wait(left, timeout=2.0)
 
 
-async def _never_returns() -> None:
-    while True:
+#: How long a deliberately stuck coroutine ignores cancellation. Far past every stop bound these tests assert
+#: (3-5 s), and short enough that a task the code under test abandoned ends on its own: the event loop's teardown
+#: cancels every leftover task and WAITS for it, which hung whole xdist workers (release builds 47736349278,
+#: 47743697205) when the helper ignored cancellation forever.
+STUCK_SECONDS = 15.0
+
+
+async def _stubborn() -> None:
+    """Ignores cancellation (as a stuck handler, thought or adapter would) until STUCK_SECONDS, then ends."""
+    deadline = time.monotonic() + STUCK_SECONDS
+    while time.monotonic() < deadline:
         try:
-            await asyncio.sleep(3600)
+            await asyncio.sleep(0.1)
         except asyncio.CancelledError:
             if _STUCK_RELEASED[0]:
                 raise
-            continue
+
+
+async def _never_returns() -> None:
+    await _stubborn()
 
 
 @pytest.mark.asyncio

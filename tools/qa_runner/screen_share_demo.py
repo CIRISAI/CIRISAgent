@@ -55,6 +55,10 @@ TEST_SERVER_LOCAL_PORT = 19091
 #: Words on Android's screen-capture consent prompt (API 33-35), clicked in this order when present.
 CONSENT_PICK = ("Entire screen", "Share entire screen")
 CONSENT_GO = ("Start now", "Start", "Share screen", "Next")
+#: Android's runtime-permission prompt (camera / microphone / notifications), for a grant pm did not cover.
+PERMISSION_ALLOW = ("While using the app", "Only this time", "Allow")
+#: What a call needs before its controls show (run 48170842617: the call screen sat on call_asking).
+CALL_PERMISSIONS = ("android.permission.CAMERA", "android.permission.RECORD_AUDIO", "android.permission.POST_NOTIFICATIONS")
 
 
 @dataclass
@@ -260,6 +264,9 @@ class Demo:
         shared = False
         try:
             time.sleep(3)
+            for perm in CALL_PERMISSIONS:
+                r = self.adb("shell", "pm", "grant", a.package, perm)
+                self.log(f"pm grant {perm.rsplit('.', 1)[-1]}: {'ok' if r.returncode == 0 else (r.stderr or r.stdout).strip()[:120]}")
             if not self.app_login():
                 return 1
             r = self.linux_call("POST", f"/v1/chat/{a.room}/call", {"video": True})
@@ -277,7 +284,15 @@ class Demo:
                 self.log("the ring never showed an answer control in the app (see trees/)")
                 return 1
             self.click(answer)
-            share = self.wait_tag("in-call", lambda t: t == "btn_call_share", 45)
+            share = None
+            end = time.time() + 60
+            while share is None and time.time() < end:
+                share = self.wait_tag("in-call", lambda t: t == "btn_call_share", 6)
+                if share is None:
+                    root = self.ui_dump()
+                    allowed = self.tap_text(root, PERMISSION_ALLOW) if root is not None else None
+                    if allowed:
+                        self.log(f"permission prompt: tapped '{allowed}'")
             if share is None:
                 self.log("btn_call_share never appeared in the call (see trees/)")
                 return 1

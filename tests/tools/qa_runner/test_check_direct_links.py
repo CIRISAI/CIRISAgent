@@ -59,3 +59,64 @@ def test_a_later_time_quoted_in_a_line_does_not_extend_the_peer() -> None:
     quoted = "2026-11-04T10:02:30Z INFO grant expires_at=2026-12-04T10:00:00Z"
     assert verdict(read_node([MUTUAL, EST, bad]), read_node([MUTUAL, EST, quoted])) == []
 
+
+
+# ---- server 0.6.6: ``link`` is each node's own table number, so the two ends are matched by ``peer``
+
+KEY_A = "urn:ietf:params:oauth:ckt:sha-256:nodeA"
+KEY_B = "urn:ietf:params:oauth:ckt:sha-256:nodeB"
+
+
+def _node(own: str, *lines: str) -> list:
+    registered = "2026-12-08T04:00:00Z INFO ciris_server::node_key: node key registered (identity_type=node)"
+    return [f"{registered} node_key_id={own}", *lines]
+
+
+def _est(peer: str, link: str, at: str = "2026-12-08T04:02:00Z") -> str:
+    return f"{at} INFO direct link ESTABLISHED link={link} peer={peer} proposed_by_us=true took_ms=812"
+
+
+ACCEPT_6 = "2026-12-08T04:01:00Z INFO contact_trace: CONTACT accept owner=b contact=a request=addressed_owner_binding"
+MUTUAL_6 = "2026-12-08T04:01:00Z INFO contact_trace: CONTACT mutual owner=a contact=b node=x"
+
+
+def test_two_ends_with_different_link_numbers_match_by_peer() -> None:
+    a = read_node(_node(KEY_A, MUTUAL_6, _est(KEY_B, "00000000000000a1")))
+    b = read_node(_node(KEY_B, ACCEPT_6, _est(KEY_A, "00000000000000f7")))
+    assert verdict(a, b) == []
+
+
+def test_a_link_toward_some_other_node_does_not_count() -> None:
+    a = read_node(_node(KEY_A, MUTUAL_6, _est("urn:other", "00000000000000a1")))
+    b = read_node(_node(KEY_B, ACCEPT_6, _est(KEY_A, "00000000000000f7")))
+    assert any("one-sided" in p and "node a" in p for p in verdict(a, b))
+
+
+def test_one_side_established_by_peer_is_one_sided() -> None:
+    a = read_node(_node(KEY_A, MUTUAL_6, _est(KEY_B, "00000000000000a1")))
+    b = read_node(_node(KEY_B, ACCEPT_6))
+    assert any("one-sided" in p and "node b" in p for p in verdict(a, b))
+
+
+def test_going_direct_before_acceptance_fails_by_peer_too() -> None:
+    a = read_node(_node(KEY_A, _est(KEY_B, "00000000000000a1", "2026-12-08T04:00:30Z"), MUTUAL_6))
+    b = read_node(_node(KEY_B, ACCEPT_6, _est(KEY_A, "00000000000000f7")))
+    assert any("before the contact was accepted" in p for p in verdict(a, b))
+
+
+def test_a_failed_punch_is_its_own_outcome_not_a_missing_one() -> None:
+    failed = "2026-12-08T04:02:00Z WARN direct link not established peer=x failure=symmetric_nat retry_in_ms=3600000"
+    a = read_node(_node(KEY_A, MUTUAL_6, failed))
+    b = read_node(_node(KEY_B, ACCEPT_6))
+    (problem,) = verdict(a, b)
+    assert "tried and failed" in problem and "symmetric_nat" in problem
+    untried = verdict(read_node(_node(KEY_A, MUTUAL_6)), read_node(_node(KEY_B, ACCEPT_6)))
+    assert untried == ["no direct link established"]
+
+
+def test_a_refused_first_proposal_then_a_link_passes() -> None:
+    """Before mutual the added side refuses the adder's proposal; the link comes up when it proposes itself."""
+    refused = "2026-12-08T04:01:05Z INFO direct link not established peer=b failure=refused retry_in_ms=60000"
+    a = read_node(_node(KEY_A, MUTUAL_6, refused, _est(KEY_B, "00000000000000a1", "2026-12-08T04:01:40Z")))
+    b = read_node(_node(KEY_B, ACCEPT_6, _est(KEY_A, "00000000000000f7", "2026-12-08T04:01:40Z")))
+    assert verdict(a, b) == []

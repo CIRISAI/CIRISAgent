@@ -84,12 +84,16 @@ for i in "${!names[@]}"; do
   # does the same, tools/qa_runner/run_kind.py). A reused home keeps its keys and gets no end. Until 2026-12-08
   # the mesh nodes set none, so each cross-NAT pair left two nodes' rows on the seat with no stated end.
   ttl_env=()
+  # MESH_EXTRA_ENV: space-separated KEY=VALUE pairs for the node (a harness run's own settings, e.g. direct links off).
+  extra_env=()
+  for kv in ${MESH_EXTRA_ENV:-}; do extra_env+=(-e "$kv"); done
   [ "${MESH_REUSE:-0}" = 1 ] || ttl_env=(-e "CIRIS_NODE_IDENTITY_TTL_S=${CIRIS_NODE_IDENTITY_TTL_S:-86400}")
   docker run -d --name "ciris-$n" --user "$(id -u):$(id -g)" ${ttl_env[@]+"${ttl_env[@]}"} \
     -e HOME=/mesh/home -e CIRIS_HOME=/mesh/home/ciris -e MESH_LABEL="qa-node-$(date +%s)$i" \
     -e RUST_LOG="${RUST_LOG:-info,ciris_edge::replication::bridge=debug}" -v "$key_file:/run/mesh/llm_key:ro" \
     -e CIRIS_SUBSTRATE_LOG_SINK=file \
     -e CIRIS_QA_CALLS="${CIRIS_QA_CALLS:-}" \
+    "${extra_env[@]}" \
     -e MESH_LLM_MODEL="${MESH_LLM_MODEL:-google/gemma-4-31B-it}" \
     -e MESH_LLM_BASE_URL="${MESH_LLM_BASE_URL:-https://api.together.xyz/v1}" \
     -e MESH_LLM_PROVIDER="${MESH_LLM_PROVIDER:-openai}" \

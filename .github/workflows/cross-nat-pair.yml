@@ -63,6 +63,8 @@ jobs:
           jq -r '.add_by // "code"' .nat-peer/request.json | sed 's/^/ADD_BY=/' >> "$GITHUB_ENV"
           jq -r '.server_wheel_url // ""' .nat-peer/request.json | sed 's/^/WHEEL_URL=/' >> "$GITHUB_ENV"
           jq -r '.server_wheel_sha256 // ""' .nat-peer/request.json | sed 's/^/WHEEL_SHA256=/' >> "$GITHUB_ENV"
+          jq -r '(.node_env // []) | join(" ")' .nat-peer/request.json | sed 's/^/MESH_EXTRA_ENV=/' >> "$GITHUB_ENV"
+          jq -r '(.long_calls // []) | join(",")' .nat-peer/request.json | sed 's/^/LONG_CALLS=/' >> "$GITHUB_ENV"
           echo "public address of this runner: $(curl -s -m 10 https://api.ipify.org || echo unknown)"
 
       - name: Fetch the server wheel the request names
@@ -210,8 +212,10 @@ jobs:
           rc=0
           docker exec -w /app "ciris-$NAME" python -m tools.qa_runner.nat_peer calls \
             --node "$NAME=http://127.0.0.1:8080" --role "$ROLE" --peers /mesh/home/peers.json \
-            --nonce "$NONCE" --result /mesh/home/result.json --out /mesh/home/calls.json || rc=$?
+            --nonce "$NONCE" --result /mesh/home/result.json --out /mesh/home/calls.json \
+            ${LONG_CALLS:+--long "$LONG_CALLS"} || rc=$?
           cp "$RUNNER_TEMP/mesh/$NAME/calls.json" results/ 2>/dev/null || true
+          cp "$RUNNER_TEMP/mesh/$NAME/long-calls.json" results/ 2>/dev/null || true
           jq -r '.[] | "\(.step): \(.ok) \(.detail)"' results/calls.json 2>/dev/null || true
           exit $rc
 

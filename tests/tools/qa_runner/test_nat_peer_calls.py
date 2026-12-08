@@ -222,3 +222,38 @@ def test_a_side_with_the_peers_media_says_so_in_its_own_audio() -> None:
     assert "peer confirmed mine: not seen" in detail
     _, my_ack, _ = half._call_payloads("a")
     assert any(frame.endswith(my_ack) for frame in fake.sockets[0].sent)
+
+
+def _long_frame(half: PeerHalf, seq: int, sent_ms: int, size: int) -> bytes:
+    from tools.qa_runner.nat_peer import LONG_FRAME_HEADER
+
+    tag = f"ciris-long-{half.peer.name}-{half.nonce}|".encode()
+    body = tag + LONG_FRAME_HEADER.pack(seq, sent_ms)
+    return _incoming(xc.CALL_CODEC_AV1, body + b"\x5a" * (size - len(body)))
+
+
+def test_a_long_call_streams_at_its_rate_and_reports_loss_rate_and_latency() -> None:
+    """Eric's relayed-video cost test: a sustained stream each way, with what arrived measured on this side."""
+    from tools.qa_runner.nat_peer import LongCall
+
+    half, fake, clock = _half(ROLE_REQUESTER)
+    fake.joins = ["call-A"]
+    spec = LongCall.parse("20:10:1000")
+    # The peer's frames 0..199 sent at the instant + n/10 s, every fifth one lost, each arriving 80 ms later.
+    start_ms = int((1000.0 + CALL_LEAD_S) * 1000)
+    fake.peer_frames = [_long_frame(half, n, start_ms + n * 100 - 80, 1000) for n in range(200) if n % 5]
+    detail = half.call_one_side(ROOM, crossed=False, long=spec, index=1)
+    stats = half.long_stats[0]
+    assert stats["received_unique"] == 160 and stats["peer_highest_seq"] == 199 and stats["loss"] == 0.2
+    assert 190 <= stats["sent_frames"] <= 201, stats
+    assert "20s at 10 fps x 1000 B (80 kbit/s each way)" in detail and "20.0% lost" in detail
+    times = half.long_times[0]
+    assert times["call"] == "call:long1" and times["ended_utc"].endswith("Z")
+
+
+def test_long_call_specs_are_bounded() -> None:
+    from tools.qa_runner.nat_peer import LongCall
+
+    with pytest.raises(ValueError):
+        LongCall.parse("3600:30:16384")
+    assert LongCall.parse("300:15:4096").kbps == pytest.approx(491.52)

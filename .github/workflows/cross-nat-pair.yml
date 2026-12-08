@@ -14,6 +14,8 @@ name: Cross-NAT pair
 # Each node's mesh is dumped after its half (tools/qa_runner/mesh_dump.py): path table, path requests sent and
 # whether they were answered, every link dial with routed= and its outcome.
 #
+# `nat_peer pair --add-by both`: each side adds the other by code (two people who have not announced connect this
+# way; Eric 2026-11-06, CIRISPersist#1140). Pair it with `--node-env MESH_NO_ANNOUNCE=1`.
 # `nat_peer pair --add-by id`: the requester adds by the person's key id alone and is never given the contact code;
 # the "asked the linked nodes … answers=" line in the contact-crossing capture says who served the binding.
 #
@@ -143,7 +145,8 @@ jobs:
           rc=0
           docker exec -w /app "ciris-$NAME" python -m tools.qa_runner.nat_peer half \
             --node "$NAME=http://127.0.0.1:8080" --role "$ROLE" --peers /mesh/home/peers.json \
-            --nonce "$NONCE" --out /mesh/home/result.json --summary /mesh/home/summary.md || rc=$?
+            --nonce "$NONCE" --out /mesh/home/result.json --summary /mesh/home/summary.md \
+            $([ "$ADD_BY" = both ] && echo --both-add) || rc=$?
           cp "$RUNNER_TEMP/mesh/$NAME/result.json" results/ 2>/dev/null || true
           cat "$RUNNER_TEMP/mesh/$NAME/summary.md" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
           exit $rc

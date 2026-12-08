@@ -169,6 +169,9 @@ class PeerHalf(CrossChatStage):
         self.wall: Callable[[], float] = time.time
         self.long_stats: List[Dict[str, object]] = []
         self.long_times: List[Dict[str, object]] = []
+        #: add_by=both: EACH side adds the other by its code, as two people who have not announced do
+        #: (Eric 2026-11-06, CIRISPersist#1140). No request crosses on a one-sided add between them.
+        self.both_add = False
 
     def _add_step(self) -> Tuple[str, str, Callable[[], str]]:
         """The requester's add: by the peer's contact code, or, when this half was given no code, by the person's
@@ -805,7 +808,7 @@ class PeerHalf(CrossChatStage):
             (f"ready:{me.name}", LAYER_LOCAL_API, lambda: self.ready(me)),
             (f"code:{me.name}", LAYER_CONTACTS, lambda: self.contact_code(me)),
         ]
-        if self.role == ROLE_REQUESTER:
+        if self.role == ROLE_REQUESTER or self.both_add:
             plan += [
                 self._add_step(),
                 (f"mutual:{me.name}", LAYER_CONTACTS, lambda: self.mutual(me, peer)),
@@ -868,7 +871,9 @@ def contact_of(node: Node) -> PeerContact:
     return PeerContact(node.name, str(node.fed_id), str(node.code))
 
 
-def run_halves(me_spec: str, peers: List[PeerContact], role: str, nonce: str, username: str, password: str) -> List[HalfReport]:
+def run_halves(
+    me_spec: str, peers: List[PeerContact], role: str, nonce: str, username: str, password: str, both_add: bool = False
+) -> List[HalfReport]:
     """One half per peer, concurrently, each with its own owner session on `me`."""
     out: Dict[str, HalfReport] = {}
     lock = threading.Lock()
@@ -880,7 +885,9 @@ def run_halves(me_spec: str, peers: List[PeerContact], role: str, nonce: str, us
             with lock:
                 print(f"[{me.name}<->{peer.name}] {line}", flush=True)
 
-        out[peer.name] = PeerHalf(me, peer, role, nonce, log=log).run_half()
+        half = PeerHalf(me, peer, role, nonce, log=log)
+        half.both_add = both_add
+        out[peer.name] = half.run_half()
 
     threads = [threading.Thread(target=one, args=(p,), daemon=True) for p in peers]
     for t in threads:
@@ -1055,7 +1062,8 @@ def pair(
     ``wheel_url`` + ``wheel_sha256``: a manylinux x86_64 ciris_server wheel to run instead of the pin, so a server
     candidate runs before it is on PyPI. The workflow refuses a download whose sha256 differs.
     ``add_by``: "code" (the requester adds by the responder's contact code) or "id" (by the person's key id alone;
-    the requester's node is never given the code).
+    the requester's node is never given the code), or "both" (each side adds the other by code, as two people who
+    have not announced do; no request crosses on a one-sided add between them).
     """
     if bool(wheel_url) != bool(wheel_sha256):
         raise SystemExit("--server-wheel-url and --server-wheel-sha256 go together")
@@ -1167,6 +1175,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     h.add_argument("--nonce", required=True)
     h.add_argument("--out", type=Path, default=None)
     h.add_argument("--summary", type=Path, default=None)
+    h.add_argument("--both-add", action="store_true", help="this side adds the peer by code too (unannounced people)")
     t = sub.add_parser("direct-timed", help="one timed round trip after the link went direct")
     t.add_argument("--node", required=True)
     t.add_argument("--role", choices=[ROLE_REQUESTER, ROLE_RESPONDER], required=True)
@@ -1200,7 +1209,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     pr.add_argument("--server-tag", default="")
     pr.add_argument("--server-wheel-url", default="", help="a manylinux x86_64 ciris_server wheel to run (with its sha256)")
     pr.add_argument("--server-wheel-sha256", default="")
-    pr.add_argument("--add-by", choices=["code", "id"], default="code",
+    pr.add_argument("--add-by", choices=["code", "id", "both"], default="code",
                     help="how the requester adds the responder: its contact code, or the person's key id alone")
     pr.add_argument("--ref", default="main")
     pr.add_argument("--node-env", action="append", default=[], help="KEY=VALUE for both nodes (repeatable)")
@@ -1257,7 +1266,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 0 if step.ok else 1
     if args.cmd == "half":
         peers = [PeerContact(**p) for p in json.loads(args.peers.read_text())]
-        reports = run_halves(args.node, peers, args.role, args.nonce, args.username, args.password)
+        reports = run_halves(args.node, peers, args.role, args.nonce, args.username, args.password, args.both_add)
         _write(args.out, reports)
         if args.summary:
             lines = []

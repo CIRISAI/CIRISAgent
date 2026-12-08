@@ -257,3 +257,18 @@ def test_long_call_specs_are_bounded() -> None:
     with pytest.raises(ValueError):
         LongCall.parse("3600:30:16384")
     assert LongCall.parse("300:15:4096").kbps == pytest.approx(491.52)
+
+
+def test_add_by_both_makes_the_responder_add_by_code_instead_of_waiting_for_a_request(monkeypatch) -> None:
+    """Two unannounced people connect by EACH adding the other's code (CIRISPersist#1140); no request crosses."""
+    half, _fake, _clock = _half("responder")
+    half.both_add = True
+    ran: list = []
+    monkeypatch.setattr(PeerHalf, "_step", lambda self, name, layer, fn: ran.append(name) or type("R", (), {"ok": False})())
+    half.run_half()
+    assert ran == [f"ready:{half.me.name}"]  # the first failing step stops the plan; check the plan itself below
+    ran.clear()
+    monkeypatch.setattr(PeerHalf, "_step", lambda self, name, layer, fn: ran.append(name) or type("R", (), {"ok": name != "room"})())
+    half.run_half()
+    assert any(n.startswith(("add:", "add-by-id:")) for n in ran) and any(n.startswith("mutual:") for n in ran)
+    assert not any(n.startswith(("request:", "accept:", "cleared:")) for n in ran)

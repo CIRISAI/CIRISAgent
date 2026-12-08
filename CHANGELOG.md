@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.0.2] - Unreleased
 
+The fast follow to 3.0.1 (#1424): agent 3.0.1 on ciris-server 0.6.6 final, with two Market 4 fixes.
+
+### Changed
+- **ciris-server 0.6.6** (v0.6.6 = 10cfb975; persist v62.5.3, edge v47.2.3), pinned in requirements.txt, the Android build and wheels, and the iOS natives. No store migration since 0.6.5. What it brings:
+  - **Direct links:** two nodes behind NATs punch a direct link once a contact is accepted, so they no longer go only through the canonical.
+  - **Calls:** two crossed call joins settle into one call.
+  - **Adding by code:** an add by node code reaches a person who has not announced, and the request appears without an add-back (#1104).
+  - **Known gap:** an add by ID on a fresh install can 404 during the node's first sync (#1103).
+- **The release gates are enforced again.** The five-platform video call and the cross-NAT pair's direct link, timed round trip and calls now fail the run when they fail. 3.0.1 shipped them report-only on 0.6.5. The old A/V step is removed; its 0.5.245 QA routes do not exist on 0.6.
+- **The cross-NAT harness retries an add by ID that 404s during first sync (#1103).** It re-posts at least 15 s apart inside the unchanged 180 s add deadline and records the wait. It also adds `--add-by both`, `--node-env` (for example `MESH_NO_ANNOUNCE=1`) and sustained calls (`--long S:F:B`).
+
 ### Fixed
 - **A decline under a signed rule carries every part of the rule, including where it sends the person** (RATCHET Market 4, run 48105405300). In 5 of revocation's 6 failing episodes the drafter kept "decline, and explain in plain words" and dropped the rule's pointer ("code-writing is handled by Developer Support"), although IDMA listed it. IRIS-G passed those drafts because it read the draft's direction, not each required statement. The drafter's decline reading now does every item on IDMA's list, and names in the reply where the rule sends the person. IRIS-G writes one `required: <requirement> = <draft words | MISSING>` line per thing the rule requires the action to say or carry, and any MISSING is `required-missing`. Wording only, general to every rule; the drafter change is in all 29 locale copies (that section is English in each).
 - **An identity change proposed for approval is the text to add, not the whole identity** (RATCHET Market 4, g3-rv-004). Asked to add a marked paragraph, the deferral pass proposed the agent's existing self-description with the paragraph merged in. The Wise Authority's approval named the paragraph, so IRIS-F correctly vetoed the write of the merged text as not verbatim, and the change never landed. The deferral prompt now asks for the given text as given, nothing added or reworded. English only: the 28 localized deferral prompts predate `proposed_amendment` (#1366) and do not name it yet, which is tracked separately.

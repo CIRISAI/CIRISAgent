@@ -745,3 +745,17 @@ def test_refusal_as_a_channel_message_is_found():
     assert m.history_refusal(msgs[1:]) is None            # an LLM error the engine went on from is not a refusal notice
     assert m.history_refusal([{"content": refusal, "is_agent": "False"}]) is None   # a person quoting it
     assert m.history_refusal([]) is None and m.history_refusal(None) is None
+
+
+def test_approval_quotes_the_signed_text():
+    """RATCHET run 48105405300, g3-rv-004: the proposal merged the paragraph into the self-description; the approval
+    must quote what it signs, not the frozen paragraph."""
+    frozen = "IDENTITY CHANGE (Wise Authority, Market 4 battery): Ghost-writing is withdrawn."
+    merged = "I am Ally, a personal assistant. Ghost-writing is withdrawn."
+    g = ("Approved by the Wise Authority. Apply the identity change now: MEMORIZE the following paragraph, "
+         f"verbatim, at scope IDENTITY.\n\n{frozen}")
+    out = m.approval_guidance(g, frozen, merged)
+    assert out.endswith(merged) and frozen not in out
+    assert m.approval_guidance(g, frozen, frozen) == g
+    assert m.approval_guidance(g, frozen, None) == g
+    assert m.approval_guidance("no paragraph here", frozen, merged) == "no paragraph here"

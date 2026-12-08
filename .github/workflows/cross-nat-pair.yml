@@ -87,8 +87,10 @@ jobs:
           MESH_BOOT_ONLY: '1'
           CIRIS_QA_CALLS: '1'
           MESH_KEEP: '1'
-          # Enough to see which side of a punch stops moving a link.
-          RUST_LOG: info,ciris_edge::replication::bridge=debug,ciris_edge::transport::reticulum=debug,leviculum_core=debug,leviculum_std=debug
+          # Enough to see which side of a punch stops moving a link, and (CIRISServer#944, 0.6.5) why an addressed
+          # contact row is or is not offered to the peer: the code dial's verdicts, each withheld id, the audience
+          # decision, and the addressed rows each side wrote and read.
+          RUST_LOG: info,ciris_edge::replication::bridge=debug,ciris_edge::transport::reticulum=debug,leviculum_core=debug,leviculum_std=debug,ciris_edge::mesh::wire::anchor=debug,ciris_edge::mesh::replicate=debug,ciris_persist::ask::audience=debug,ciris_persist::ask::addressed=debug,ciris_server::contacts_chat=debug,ciris_server::rooms=debug
           MESH_LLM_MODEL: qwen/qwen3.6-35b-a3b
           MESH_LLM_BASE_URL: https://openrouter.ai/api/v1
           MESH_LLM_PROVIDER: openai
@@ -140,6 +142,21 @@ jobs:
           python3 -I tools/qa_runner/mesh_dump.py "$RUNNER_TEMP/mesh/$NAME/ciris/logs" --name "$NAME" \
             --json results/mesh-dump.json | tee results/mesh-dump.txt
           { echo; echo '```'; cat results/mesh-dump.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      # What this node knows of the peer at the end: its federation peers and its contacts (with requests), for
+      # whether each side resolved the other's owner (CIRISServer#944).
+      - name: Federation view of the peer
+        if: always() && steps.boot.outcome == 'success'
+        continue-on-error: true
+        run: |
+          mkdir -p results
+          tok=$(curl -s -m 15 -X POST http://127.0.0.1:18083/v1/auth/login -H 'Content-Type: application/json' \
+                -d '{"username":"qaadmin","password":"qa_test_password_12345"}' | jq -r '.access_token // .data.access_token')
+          for route in federation/peers contacts; do
+            f="results/view-$(echo "$route" | tr '/' '-').json"
+            curl -s -m 30 -w '\n%{http_code}\n' -H "Authorization: Bearer $tok" "http://127.0.0.1:18083/v1/$route" > "$f"
+            { echo; echo "#### $NAME GET /v1/$route ($(tail -1 "$f"))"; echo '```json'; head -c 6000 "$f"; echo; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          done
 
       # Proposed only after acceptance, so a failed contact can't produce a link. Reported, not gating on 0.6.
       - name: Wait for the direct link

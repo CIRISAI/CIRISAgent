@@ -1364,11 +1364,11 @@ jobs:
             --video-call-report-only \
             --out "$out/result.json" --summary "${GITHUB_STEP_SUMMARY:-/dev/null}" || rc=$?
           # --video-call-report-only (3.0.1, Eric 2026-12-08: ship with it stated as a limit): on ciris-server
-          # 0.6.5 a video call between two nodes that reach each other only through the canonical does not
-          # connect (run 47992730840: both sides joined, both frame sockets open, call_ended no_answer after
-          # 50 s). 0.6 has no direct links yet, and the seat was shedding relayed video under its own CPU load.
-          # The call still runs and its result is in the step summary. REMOVE THE FLAG with ciris-server 0.6.6
-          # (direct links): the call gates again there.
+          # 0.6.5 two joins that cross (the second before the first one's ring has arrived) each open their own
+          # call and never meet. This stage joins both sides at once, and through the canonical the ring is slow
+          # enough that it always crosses (run 47992730840: joined 26 ms apart, call_ended no_answer after 50 s,
+          # no media link ever asked for). The call still runs and its result is in the step summary.
+          # REMOVE THE FLAG with ciris-server 0.6.6, which settles two crossed calls into one: it gates again there.
 
           # Both nodes' own logs, whatever happened.
           cp -r "${RUNNER_TEMP}/ciris-linux/logs" "$out/logs/linux" 2>/dev/null

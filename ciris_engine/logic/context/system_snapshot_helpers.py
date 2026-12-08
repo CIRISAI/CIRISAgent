@@ -17,7 +17,7 @@ import json
 import logging
 import re
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, FrozenSet, List, Optional, Set, Tuple
 
 from pydantic import BaseModel
 
@@ -1328,6 +1328,23 @@ async def _execute_enrichment_tool(
     return tool_key, None
 
 
+def _enrichment_grant(subject: Optional[Any]) -> Optional[FrozenSet[str]]:
+    """The tool names the subject's task envelope grants, or None when there is no task envelope to read.
+
+    None keeps the path as it was: every enrichment tool goes to the dispatch gate, which decides. With an
+    envelope, enrichment reads the grant BEFORE the cache and before dispatch, and leaves out a tool the task
+    was not granted (CIRISAgent#1425). This is the same set the gate checks (`effective_grant`), so nothing
+    the gate would allow is left out, and the gate still decides every call that is made.
+    """
+    from ciris_engine.logic.infrastructure.authorization.dispatch_gate import effective_grant
+    from ciris_engine.schemas.runtime.task_envelope import TaskEnvelope
+
+    envelope = getattr(subject, "envelope", None)
+    if not isinstance(envelope, TaskEnvelope) or not getattr(subject, "is_task_bound", False):
+        return None
+    return effective_grant(envelope)
+
+
 async def _run_context_enrichment_tools(
     runtime: Optional[Any],
     available_tools: Dict[str, List[ToolInfo]],
@@ -1372,9 +1389,20 @@ async def _run_context_enrichment_tools(
     tool_bus = getattr(bus_manager, "tool", None) if bus_manager is not None else None
     cache_hits = 0
     cache_misses = 0
+    # The grant is read first, before the cache. A task's envelope names the tools enabled when the task was
+    # created; an adapter loaded since then registers its enrichment tools at once, and this loop lists every
+    # tool registered NOW. Without this check such a tool was either attempted and denied by the gate at ERROR
+    # (a denied tool call in the incident log that the agent never chose; it failed the v3.0.1 release build's
+    # incidents gate), or, while another task's result was cached, shown to a task that was not granted it,
+    # with no gate decision at all.
+    granted = _enrichment_grant(subject)
+    not_granted: List[str] = []
 
     for adapter_type, tool in enrichment_tools:
         tool_key = f"{adapter_type}:{tool.name}"
+        if granted is not None and tool.name not in granted:
+            not_granted.append(tool_key)
+            continue
         try:
             # Check cache first (fast path)
             cached_result = cache.get(tool_key)
@@ -1401,6 +1429,13 @@ async def _run_context_enrichment_tools(
             logger.error(f"[CONTEXT_ENRICHMENT] Failed to execute {tool_key}: {e}")
             enrichment_results[tool_key] = {"error": str(e)}
 
+    if not_granted:
+        logger.info(
+            "[CONTEXT_ENRICHMENT] Left out %d tool(s) this task's envelope does not grant: %s (not attempted, and "
+            "no cached result shown; a task created after the tool's adapter loaded is granted it)",
+            len(not_granted),
+            ", ".join(not_granted),
+        )
     logger.info(
         f"[CONTEXT_ENRICHMENT] Collected {len(enrichment_results)} enrichment results "
         f"(cache: {cache_hits} hits, {cache_misses} misses)"

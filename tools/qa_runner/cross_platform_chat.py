@@ -597,6 +597,10 @@ def creator_of(a: Node, b: Node) -> Tuple[Node, Node]:
 # ── The stage ───────────────────────────────────────────────────────────────
 
 
+#: The edge counters kept across a call (Edge's list, 2026-12-08): media links, calls, dials, links.
+CALL_COUNTER = re.compile(r"^(mesh_media_|call_|mesh_dial_|mesh_node_dial_|mesh_link_|link_|direct_link)")
+
+
 class CrossChatStage:
     def __init__(
         self,
@@ -656,6 +660,40 @@ class CrossChatStage:
                 self.log(f"[cross-chat]   likely: {line}")
         self.report.steps.append(result)
         return result
+
+    def mesh_counters(self, node: Node) -> Optional[Dict[str, int]]:
+        """The node's edge counters that say what a call did on the mesh, from GET /v1/federation/metrics
+        (`metrics_totals`): media links, calls, dials and links. None when the node did not answer."""
+        r = self._call(node, "GET", "/v1/federation/metrics")
+        p = _payload(r.body) if r.ok else None
+        totals = p.get("metrics_totals") if isinstance(p, dict) else None
+        if not isinstance(totals, dict):
+            return None
+        return {k: int(v) for k, v in totals.items() if CALL_COUNTER.match(k) and isinstance(v, (int, float))}
+
+    def _record_call_counters(
+        self, before: Dict[str, Optional[Dict[str, int]]], after: Dict[str, Optional[Dict[str, int]]]
+    ) -> None:
+        """One report-only step: what moved on each node across the call, and what did not exist to move.
+
+        Edge, 2026-12-08 (the 3.0.1 gate's call ended no_answer with `media_links=0` and every media token flat on
+        the one node that logged): a call that asks for no media link says nothing, so the gate reads both nodes'
+        counters before and after and keeps the difference, on a pass as on a fail."""
+        lines: List[str] = []
+        for name in before:
+            was, now = before[name], after.get(name)
+            if was is None or now is None:
+                lines.append(f"{name}: counters unreadable ({'before' if was is None else 'after'} the call)")
+                continue
+            moved = {k: now[k] - was.get(k, 0) for k in sorted(now) if now[k] != was.get(k, 0)}
+            media = sorted(k for k in now if k.startswith("mesh_media_"))
+            lines.append(
+                f"{name}: moved {moved or 'nothing'}; mesh_media_* present after: "
+                f"{ {k: now[k] for k in media} or 'none'}"
+            )
+        for line in lines:
+            self.log(f"[cross-chat] video_call counters: {line}")
+        self.report.steps.append(StepResult("video_call:counters", True, LAYER_CALL, " | ".join(lines), enforced=False))
 
     def _fail(self, step: str, layer: str, detail: str, evidence: Optional[List[str]] = None) -> StepFailed:
         return StepFailed(StepResult(step, False, layer, detail, evidence=list(evidence or [])))
@@ -1415,7 +1453,9 @@ class CrossChatStage:
             # Enforced unless the caller reports it only (see --video-call-report-only): a failed call is then
             # printed and recorded as a step, and does not fail the stage or stop the steps after it.
             enforced = not self.video_call_report_only
+            before = {n.name: self.mesh_counters(n) for n in (a, b)}
             ok = self._step("video_call", LAYER_CALL, lambda: self.video_call(a, b, cid), enforced=enforced).ok
+            self._record_call_counters(before, {n.name: self.mesh_counters(n) for n in (a, b)})
             if not ok and enforced:
                 return self._finish()
         self._step("timed", LAYER_MESSAGE, lambda: self.timed_exchange(a, b, cid), enforced=False)

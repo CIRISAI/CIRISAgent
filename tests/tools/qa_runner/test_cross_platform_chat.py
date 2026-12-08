@@ -753,3 +753,34 @@ def test_a_report_only_video_call_is_recorded_as_failed_and_does_not_fail_the_st
 
     enforced, _ = _stage_with_call(drop_video=True)
     assert not enforced.run().ok
+
+
+class _CountingTransport(_CallHttpTransport):
+    """A node whose edge counters are read before and after the call: `mesh_dial_started` moves, no media token does."""
+
+    reads = 0
+
+    def request(self, method, path, body=None, token=None):
+        if path == "/v1/federation/metrics":
+            type(self).reads += 1
+            started = 1 if type(self).reads <= 2 else 3  # two nodes read before the call, two after
+            totals = {"mesh_dial_started": started, "mesh_media_dial_failed": 0, "mesh_row_received": 900}
+            return xc.HttpResult(200, {"data": {"metrics_totals": totals}})
+        return super().request(method, path, body, token)
+
+
+def test_both_nodes_call_counters_are_kept_across_the_call():
+    """Edge, 2026-12-08: a call that asks for no media link says nothing, so the gate keeps what moved on each node."""
+    clock = FakeClock()
+    net = FakeNet(clock=clock, fed={"linux": "alice-aaaa", "android": "bob-bbbb"})
+    bus = _FakeCallBus({"linux": "node-1111", "android": "node-2222"})
+    _CountingTransport.reads = 0
+    a = xc.Node("linux", _CountingTransport(net, "linux"), "u", "p", call_transport=_FakeCallTransport(bus, "linux"))
+    b = xc.Node("android", _CountingTransport(net, "android"), "u", "p", call_transport=_FakeCallTransport(bus, "android"))
+    rep = xc.CrossChatStage(a, b, clock=clock, log=lambda _: None).run()
+    counters = _step(rep, "video_call:counters")
+    assert counters.ok and not counters.enforced
+    assert "linux: moved {'mesh_dial_started': 2}" in counters.detail
+    assert "android: moved {'mesh_dial_started': 2}" in counters.detail
+    assert "mesh_media_dial_failed" in counters.detail and "mesh_row_received" not in counters.detail
+    assert rep.ok, rep.to_json()

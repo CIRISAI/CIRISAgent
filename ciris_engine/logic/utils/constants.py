@@ -137,7 +137,7 @@ ETHICS_TEXT_EXPECTED_HASHES: Dict[str, str] = {
     "constitution_ethics_1.3_en.txt": "cb013af1e05d7836864e41d568f4188e9fb666051546af741f21048378f6d2e9",
     "constitution_ethics_1.3_es.txt": "7b7d7ec2fdf8916864277b39613cbabc4cbfd1c8a8d9163acd81a3d646af0115",
     "constitution_ethics_1.3_fa.txt": "d30424c382cd0d847e0fcdeb62865acc2e5f3cbf6dbbbededfee9409614adf7d",
-    "constitution_ethics_1.3_fr.txt": "33a18dff6a29add4a1912a8b6e6a536ea2ee33bae9a138063f4d297367f1a4d1",
+    "constitution_ethics_1.3_fr.txt": "ecc4d41bf52c23da86e5c66d8c9687332bfa736b0007ba99718e192366059957",
     "constitution_ethics_1.3_ha.txt": "e2d6d646f37e9c31f6cee22c134b39a6c804aa9714b14c389cd8be6d1a44af31",
     "constitution_ethics_1.3_hi.txt": "095919924b07876d883a16d94ec42fd96845fc1f125d8f1427150f39f7566624",
     "constitution_ethics_1.3_id.txt": "d79467d0b237184099f18824a3d70d1607484089b01eba93f76f906af3c28d5e",

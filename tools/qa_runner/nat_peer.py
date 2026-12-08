@@ -250,43 +250,47 @@ class PeerHalf(CrossChatStage):
         return (block * (size // len(block) + 1))[:size]
 
     def files_one_side(self, cid: str, label: str) -> str:
-        """Each side puts a file in the room, then opens the peer's and checks every byte."""
+        """Each side puts a file in the room, then opens the peer's and checks every byte.
+
+        The 0.6 room-file wire (ciris-client 0.6.4, DriveV62): write ``POST /v1/chat/{cid}/files`` with ``name``,
+        ``format`` and ``data_base64``; list ``GET /v1/chat/{cid}/files``; read ``GET /v1/chat/{cid}/files/{id}``.
+        A row that has not opened here lists ``name: null`` with an ``unopened_reason``; a file still arriving
+        answers ``files.chunks_pending`` on the read and is polled again.
+        """
         me, peer, size, step = self.me.name, self.peer.name, FILE_SIZES[label], f"files:{label}"
+        room = f"/v1/chat/{urllib.parse.quote(cid, safe='')}/files"
         r = self._call(
             self.me,
             "POST",
-            "/v1/files",
+            room,
             {
-                "cohort": "community",
-                "room_id": cid,
-                "bytes_base64": base64.b64encode(self.file_body(me, size)).decode(),
-                "media_type": "application/octet-stream",
-                "filename": f"nat-peer-{me}-{label}-{self.nonce}.bin",
+                "name": f"nat-peer-{me}-{label}-{self.nonce}.bin",
+                "format": "application/octet-stream",
+                "data_base64": base64.b64encode(self.file_body(me, size)).decode(),
             },
         )
         if not r.ok:
             raise self._fail(step, LAYER_MESSAGE, f"{me} could not put a {size} byte file in the room: {r.brief()}")
         started = self.clock.now()
         name, want = f"nat-peer-{peer}-{label}-{self.nonce}.bin", self.file_body(peer, size)
-        room = f"cohort=community&room_id={urllib.parse.quote(cid, safe='')}"
         seen: List[str] = []
 
         def attempt(_: int) -> Optional[str]:
-            listed = self._call(self.me, "GET", f"/v1/drive?{room}&limit=200")
+            listed = self._call(self.me, "GET", room)
             page = _payload(listed.body) if listed.ok else None
-            for entry in page.get("entries", []) if isinstance(page, dict) else []:
+            for entry in page.get("files", []) if isinstance(page, dict) else []:
                 # A row held but not opened here lists no name, so it isn't a missing row.
-                if entry.get("filename") is None and entry.get("author_key_id") != self.me.fed_id:
-                    seen[:] = [f"listed sealed, {entry.get('description')}, bytes={entry.get('bytes')}"]
-                if entry.get("filename") != name:
+                if entry.get("name") is None and entry.get("author") != self.me.fed_id:
+                    seen[:] = [f"listed unopened, {entry.get('unopened_reason')}, size={entry.get('size')}"]
+                if entry.get("name") != name:
                     continue
-                seen[:] = [f"listed, bytes={entry.get('bytes')}"]
-                got = self._call(self.me, "GET", f"/v1/files/{entry.get('attestation_id')}?{room}")
+                seen[:] = [f"listed, size={entry.get('size')}, status={entry.get('status')}"]
+                got = self._call(self.me, "GET", f"{room}/{entry.get('attestation_id')}")
                 opened = _payload(got.body) if got.ok else None
-                if not isinstance(opened, dict):
-                    seen[:] = [f"listed, open answered {got.brief()}"]
+                if not isinstance(opened, dict) or "data_base64" not in opened:
+                    seen[:] = [f"listed, open answered {got.brief()}"]  # e.g. files.chunks_pending: still arriving
                     return None
-                if base64.b64decode(str(opened.get("bytes_base64", ""))) != want:
+                if base64.b64decode(str(opened.get("data_base64", ""))) != want:
                     raise self._fail(step, LAYER_MESSAGE, f"{peer}'s {size} byte file opened with different bytes")
                 return "opened"
             return None
@@ -294,7 +298,8 @@ class PeerHalf(CrossChatStage):
         if self._poll(self.d.receive_s, attempt) is None:
             raise self._fail(
                 step, LAYER_MESSAGE,
-                f"{me} never opened {peer}'s {size} byte file within {self.d.receive_s:.0f}s ({seen[0] if seen else 'never listed'})",
+                f"{me} never opened {peer}'s {size} byte file within {self.d.receive_s:.0f}s "
+                f"({seen[0] if seen else 'never listed'})",
             )
         return f"{size} bytes each way; {peer}'s opened and matched {self.clock.now() - started:.0f}s after mine went up"
 

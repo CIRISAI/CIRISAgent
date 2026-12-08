@@ -166,6 +166,24 @@ class Demo:
         self.log(f"click {tag}: {'ok' if ok else f'FAILED ({status} {body})'}")
         return ok
 
+    def tag_present(self, tag: str, visible: Optional[bool] = None) -> bool:
+        status, body = self.app("GET", "/tree")
+        if status != 200:
+            return False
+        for e in body.get("elements", []):
+            if e.get("testTag") == tag and (visible is None or bool(e.get("visible", True)) == visible):
+                return True
+        return False
+
+    def screen_px(self) -> Tuple[int, int]:
+        out = self.adb("shell", "wm", "size").stdout or ""
+        size = out.strip().rsplit(" ", 1)[-1]
+        w, _, h = size.partition("x")
+        try:
+            return int(w), int(h)
+        except ValueError:
+            return 1080, 2400
+
     def screen(self) -> str:
         status, body = self.app("GET", "/screen")
         return str(body.get("screen") or "") if status == 200 else ""
@@ -288,6 +306,16 @@ class Demo:
             end = time.time() + 60
             while share is None and time.time() < end:
                 share = self.wait_tag("in-call", lambda t: t == "btn_call_share", 6)
+                if share is None and self.tag_present("btn_call_share"):
+                    # Run 48175688797: the control is in the tree but scrolled out of view, below the call's
+                    # chat panel (card_call_chat) -- close that panel and scroll the call card up.
+                    if self.tag_present("card_call_chat", visible=True):
+                        self.click("btn_call_chat")
+                        time.sleep(2)
+                    w, h = self.screen_px()
+                    self.adb("shell", "input", "swipe", str(w // 2), str(h * 6 // 10), str(w // 2), str(h * 3 // 10), "400")
+                    time.sleep(2)
+                    continue
                 if share is None:
                     root = self.ui_dump()
                     allowed = self.tap_text(root, PERMISSION_ALLOW) if root is not None else None
@@ -298,18 +326,32 @@ class Demo:
                 return 1
             time.sleep(4)  # a moment of the plain call on the recording
             self.click(share)
-            for _ in range(10):
+            picked_whole = False
+            for _ in range(12):
                 time.sleep(2)
                 root = self.ui_dump()
                 if root is None:
                     continue
-                picked = self.tap_text(root, CONSENT_PICK)
-                if picked:
-                    self.log(f"consent prompt: picked '{picked}'")
-                    continue
+                if not picked_whole:
+                    # Android 14+ opens on "Share one app"; Next there leads to an app picker, not a share
+                    # (local run 2026-12-08). Open the dropdown, choose the entire screen, then start.
+                    whole = self.tap_text(root, CONSENT_PICK)
+                    if whole:
+                        picked_whole = True
+                        self.log(f"consent prompt: picked '{whole}'")
+                        continue
+                    if self.tap_text(root, ("Share one app",)):
+                        self.log("consent prompt: opened the share-mode menu")
+                        continue
+                    if self.tap_text(root, ("CIRIS DEBUG", "CIRIS")):
+                        self.log("consent prompt: app picker -- chose the CIRIS app")
+                        shared = True
+                        break
                 went = self.tap_text(root, CONSENT_GO)
                 if went:
                     self.log(f"consent prompt: tapped '{went}'")
+                    if not picked_whole:
+                        continue
                     shared = True
                     break
             if not shared:
@@ -405,7 +447,7 @@ class Demo:
 def write_ivf(path: Path, frames: List[Tuple[int, bytes]], width: int = 1280, height: int = 720) -> None:
     """AV1 temporal units in an IVF container (ffmpeg reads the real size from the sequence header)."""
     with path.open("wb") as fh:
-        fh.write(struct.pack("<4sHH4sHHIII", b"DKIF", 0, 32, b"AV01", width, height, 1000, 1, len(frames), 0))
+        fh.write(struct.pack("<4sHH4sHHIIII", b"DKIF", 0, 32, b"AV01", width, height, 1000, 1, len(frames), 0))
         base = frames[0][0] if frames else 0
         for i, (ts, payload) in enumerate(frames):
             pts = ts - base if ts >= base else i

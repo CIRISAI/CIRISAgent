@@ -310,6 +310,11 @@ class Deadlines:
     send_s: float = 120.0
     receive_s: float = 180.0
     call_ready_s: float = 90.0
+    #: How long the callee waits for the caller's ring. A ring the person cannot see inside the node's own ring
+    #: timeout (about 50 s) is a call nobody can answer, so this is not a number to raise.
+    call_ring_s: float = 45.0
+    #: How long two crossed calls have to settle into one (ciris-server 0.6.6; a few seconds locally).
+    call_settle_s: float = 30.0
     call_media_s: float = 45.0
     poll_s: float = 10.0
     #: Re-POST a converging add every N polls (the add is idempotent).
@@ -672,7 +677,7 @@ class CrossChatStage:
         return {k: int(v) for k, v in totals.items() if CALL_COUNTER.match(k) and isinstance(v, (int, float))}
 
     def _record_call_counters(
-        self, before: Dict[str, Optional[Dict[str, int]]], after: Dict[str, Optional[Dict[str, int]]]
+        self, step: str, before: Dict[str, Optional[Dict[str, int]]], after: Dict[str, Optional[Dict[str, int]]]
     ) -> None:
         """One report-only step: what moved on each node across the call, and what did not exist to move.
 
@@ -692,8 +697,82 @@ class CrossChatStage:
                 f"{ {k: now[k] for k in media} or 'none'}"
             )
         for line in lines:
-            self.log(f"[cross-chat] video_call counters: {line}")
-        self.report.steps.append(StepResult("video_call:counters", True, LAYER_CALL, " | ".join(lines), enforced=False))
+            self.log(f"[cross-chat] {step} counters: {line}")
+        self.report.steps.append(StepResult(f"{step}:counters", True, LAYER_CALL, " | ".join(lines), enforced=False))
+
+    def _ring_for(self, node: Node, cid: str, trail: List[str]) -> Optional[str]:
+        """The call id of a ring this node is showing for the room, or None. `GET /v1/calls/ringing` answers
+        `{"ringing": [{"room", "call_id", "by", "video", "since_ms"}, …]}`; a ring is where a person sees a call."""
+        r = self._call(node, "GET", "/v1/calls/ringing")
+        p = _payload(r.body) if r.ok else None
+        rings = p.get("ringing") if isinstance(p, dict) else None
+        if not isinstance(rings, list):
+            trail.append(r.trail(f"{node.name} GET /v1/calls/ringing"))
+            return None
+        for ring in rings:
+            if isinstance(ring, dict) and ring.get("room") == cid:
+                trail.append(f"{node.name} is rung for the room: call_id={ring.get('call_id')} by={ring.get('by')}")
+                return str(ring.get("call_id") or "ring")
+        return None
+
+    def _joined_call(self, node: Node, cid: str) -> Tuple[str, int]:
+        """(call id, number of attendees) of the call this node has joined in the room; ("", 0) when none."""
+        r = self._call(node, "GET", f"/v1/chat/{cid}/call")
+        p = _payload(r.body) if r.ok else None
+        joined = p.get("joined") if isinstance(p, dict) else None
+        if not isinstance(joined, dict):
+            return "", 0
+        attendees = joined.get("attendees")
+        return str(joined.get("call_id") or ""), len(attendees) if isinstance(attendees, list) else 0
+
+    def _settle_crossed_calls(
+        self,
+        step: str,
+        a: Node,
+        b: Node,
+        cid: str,
+        opened: Dict[str, str],
+        join: Callable[[Node], str],
+        trail: List[str],
+    ) -> str:
+        """Both sides joined at once. Wait until both are in ONE call with two attendees, and give the side whose
+        call gave way a ticket for the call that survived. Returns the opening words of the step's detail."""
+        seen: Dict[str, Tuple[str, int]] = {}
+
+        def one_call(_: int) -> Optional[str]:
+            for node in (a, b):
+                seen[node.name] = self._joined_call(node, cid)
+            (ida, na), (idb, nb) = seen[a.name], seen[b.name]
+            return ida if ida and ida == idb and na == 2 and nb == 2 else None
+
+        started = self.clock.now()
+        settled = self._poll(self.d.call_settle_s, one_call)
+        if settled is None:
+            raise self._fail(
+                step,
+                LAYER_CALL,
+                f"two crossed joins never became one call within {self.d.call_settle_s:.0f}s: "
+                f"{a.name} opened {opened[a.name] or '?'} and is in {seen[a.name]}, "
+                f"{b.name} opened {opened[b.name] or '?'} and is in {seen[b.name]} (call id, attendees)",
+                trail[-8:],
+            )
+        took = self.clock.now() - started
+        gave_way = [n for n in (a, b) if opened[n.name] and opened[n.name] != settled]
+        for node in gave_way:
+            # Its first ticket was for the call it opened and left. Asking to join again is how it gets one for the
+            # call that survived; the answer must name that call.
+            again = join(node)
+            if again and again != settled:
+                raise self._fail(
+                    step,
+                    LAYER_CALL,
+                    f"{node.name} gave way to call {settled} and its next join answered call {again}",
+                    trail[-8:],
+                )
+        if opened[a.name] == opened[b.name]:
+            return f"both joins answered one call {settled}; "
+        who = ", ".join(n.name for n in gave_way) or "neither side"
+        return f"crossed joins opened {opened[a.name]} and {opened[b.name]}, one call {settled} after {took:.0f}s ({who} gave way); "
 
     def _fail(self, step: str, layer: str, detail: str, evidence: Optional[List[str]] = None) -> StepFailed:
         return StepFailed(StepResult(step, False, layer, detail, evidence=list(evidence or [])))
@@ -1179,8 +1258,16 @@ class CrossChatStage:
             timings.append(f"{src.name}->{dst.name} {self.clock.now() - started:.1f}s")
         return "after the direct-link window: " + ", ".join(timings) + " (relayed baseline ~10 s each way)"
 
-    def video_call(self, a: Node, b: Node, cid: str) -> str:
+    def video_call(self, a: Node, b: Node, cid: str, crossed: bool = False) -> str:
         """Two-node live video + audio call over the pair room's call frames WebSocket.
+
+        Two ways in, and they are different tests (CIRISAgent#1424):
+
+        * ring, then answer (the default; what two people do): ``a`` calls, ``b`` waits until its node shows the
+          ring (``GET /v1/calls/ringing`` names the room) and then joins. The answer must carry the caller's call id.
+        * ``crossed``: both join at once, each before the other's ring can have arrived. Each node opens its own
+          call. ciris-server 0.6.6 settles the two into one (the higher call id gives way); 0.6.5 left each side
+          alone in its own call until its ring timed out, which is how the 3.0.1 gate's call ended ``no_answer``.
 
         Both sides join with ``video: true``, open ``frames_socket?ticket=...``
         (Linux through the agent's :8080 WS proxy; Android via :4243), wait for
@@ -1189,15 +1276,17 @@ class CrossChatStage:
         exercising ciris-server 0.5.254 frame fragmentation) in both directions
         and assert byte-exact arrival with the sender's fedID and ``frame_seq``.
         """
-        step = "video_call"
+        step = "video_call_crossed" if crossed else "video_call"
         assert a.call_transport is not None and b.call_transport is not None
         trail: List[str] = []
         sockets: Dict[str, CallSocket] = {}
         joined: List[Node] = []
+        how = ""
         try:
             # 1. Both sides join the room's call with video enabled.
             join_info: Dict[str, JsonObject] = {}
-            for node in (a, b):
+
+            def join(node: Node) -> str:
                 r = self._call(node, "POST", f"/v1/chat/{cid}/call", {"video": True})
                 trail.append(r.trail(f"{node.name} POST /v1/chat/{cid}/call"))
                 p = _payload(r.body)
@@ -1210,7 +1299,38 @@ class CrossChatStage:
                 if not ticket:
                     raise self._fail(step, LAYER_CALL, f"{node.name} join response carried no frames_ticket", trail[-6:])
                 join_info[node.name] = {"frames_socket": fsock, "frames_ticket": ticket}
-                joined.append(node)
+                if node not in joined:
+                    joined.append(node)
+                call_id = str(p.get("call_id") or "")
+                trail.append(f"{node.name} joined call_id={call_id or '(not given)'} opened={p.get('opened')}")
+                return call_id
+
+            if crossed:
+                ids = {node.name: join(node) for node in (a, b)}
+                how = self._settle_crossed_calls(step, a, b, cid, ids, join, trail)
+            else:
+                caller_id = join(a)
+                rung_at = self.clock.now()
+                ring = self._poll(self.d.call_ring_s, lambda _: self._ring_for(b, cid, trail))
+                if ring is None:
+                    raise self._fail(
+                        step,
+                        LAYER_CALL,
+                        f"{b.name} was never shown {a.name}'s ring within {self.d.call_ring_s:.0f}s "
+                        f"(GET /v1/calls/ringing never named the room)",
+                        trail[-8:],
+                    )
+                waited = self.clock.now() - rung_at
+                answer_id = join(b)
+                if caller_id and answer_id and caller_id != answer_id:
+                    raise self._fail(
+                        step,
+                        LAYER_CALL,
+                        f"{b.name} answered the ring and got call {answer_id}, not {a.name}'s call {caller_id}: "
+                        "two calls in one room",
+                        trail[-8:],
+                    )
+                how = f"{b.name} saw the ring after {waited:.0f}s and answered call {caller_id or ring}; "
 
             # 2. Both sides open their frames WebSocket.
             for node in (a, b):
@@ -1391,7 +1511,7 @@ class CrossChatStage:
                     trail[-8:],
                 )
             return (
-                f"both sides joined with video (fragmenting=true) and exchanged audio + "
+                f"{how}both sides joined with video (fragmenting=true) and exchanged audio + "
                 f"{CALL_VIDEO_FRAME_BYTES}-byte AV1 video frames byte-exact "
                 f"({a.name} rx audio={got_audio[a.name]}/video={got_video[a.name]}, "
                 f"{b.name} rx audio={got_audio[b.name]}/video={got_video[b.name]})"
@@ -1453,11 +1573,15 @@ class CrossChatStage:
             # Enforced unless the caller reports it only (see --video-call-report-only): a failed call is then
             # printed and recorded as a step, and does not fail the stage or stop the steps after it.
             enforced = not self.video_call_report_only
-            before = {n.name: self.mesh_counters(n) for n in (a, b)}
-            ok = self._step("video_call", LAYER_CALL, lambda: self.video_call(a, b, cid), enforced=enforced).ok
-            self._record_call_counters(before, {n.name: self.mesh_counters(n) for n in (a, b)})
-            if not ok and enforced:
-                return self._finish()
+            # Two calls, two tests (#1424): one person rings and the other answers, then both join at once.
+            for name, crossed in (("video_call", False), ("video_call_crossed", True)):
+                before = {n.name: self.mesh_counters(n) for n in (a, b)}
+                ok = self._step(
+                    name, LAYER_CALL, lambda crossed=crossed: self.video_call(a, b, cid, crossed), enforced=enforced
+                ).ok
+                self._record_call_counters(name, before, {n.name: self.mesh_counters(n) for n in (a, b)})
+                if not ok and enforced:
+                    return self._finish()
         self._step("timed", LAYER_MESSAGE, lambda: self.timed_exchange(a, b, cid), enforced=False)
         return self._finish()
 

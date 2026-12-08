@@ -838,6 +838,9 @@ class CrossChatStage:
             )
         return got
 
+    #: Re-POST a by-ID add that 404'd no sooner than this (#1103), inside the add deadline.
+    BY_ID_RETRY_S = 15.0
+
     def add(self, adder: Node, target: Node, key_id: Optional[str] = None, step: Optional[str] = None) -> str:
         """Add `target` by its code, or by `key_id` (a request's `accept` names the fedID)."""
         step = step or f"add:{adder.name}->{target.name}"
@@ -845,13 +848,32 @@ class CrossChatStage:
         assert code and target_fed
         trail: List[str] = []
         state = {"awaiting": False}
+        #: By ID only: when the first 404 came, and when we last POSTed after it (#1103).
+        unknown: Dict[str, float] = {}
+
+        def waited() -> str:
+            if "first" not in unknown:
+                return ""
+            return f"; by-ID 404 for {self.clock.now() - unknown['first']:.0f}s first (fresh-install sync, #1103)"
 
         def attempt(i: int) -> Optional[str]:
-            if i == 0 or (state["awaiting"] and i % self.d.repost_every == 0) or not state["awaiting"]:
+            if "first" in unknown:
+                post = self.clock.now() - unknown["last"] >= self.BY_ID_RETRY_S
+            else:
+                post = i == 0 or not state["awaiting"] or i % self.d.repost_every == 0
+            if post:
                 r = self._call(adder, "POST", "/v1/contacts", {"key_id": code})
                 trail.append(r.trail("POST /v1/contacts"))
                 if r.status == 200:
-                    return f"added ({'after awaiting the key body' if state['awaiting'] else 'immediately'})"
+                    how = "after awaiting the key body" if state["awaiting"] else "immediately"
+                    return f"added ({how}{waited()})"
+                if r.status == 404 and key_id:
+                    # A fresh node may not know the person yet: the by-ID lookup 404s until its first sync
+                    # lands (#1103). Retry inside the same add deadline, and record the wait.
+                    now = self.clock.now()
+                    unknown.setdefault("first", now)
+                    unknown["last"] = now
+                    return None
                 if r.status == 202:
                     state["awaiting"] = True
                 elif r.status == 0 or r.status >= 500:
@@ -860,11 +882,19 @@ class CrossChatStage:
                     raise self._fail(step, LAYER_CONTACTS, f"the add was refused: {r.brief()}", trail)
             listed = self._call(adder, "GET", "/v1/contacts")
             if listed.ok and target_fed in contact_key_ids(listed.body):
-                return "added (listed by GET /v1/contacts after awaiting the key body)"
+                return f"added (listed by GET /v1/contacts after awaiting the key body{waited()})"
             return None
 
         got = self._poll(self.d.add_s, attempt)
         if got is None:
+            if "first" in unknown and not state["awaiting"]:
+                raise self._fail(
+                    step,
+                    LAYER_CONTACTS,
+                    f"the by-ID add still 404s after {self.clock.now() - unknown['first']:.0f}s "
+                    f"(retried every {self.BY_ID_RETRY_S:.0f}s; #1103 sync never found the person)",
+                    trail[-6:],
+                )
             why = (
                 "stuck in 202 contacts.awaiting_key_body: the target's key body never arrived over the mesh "
                 "(a deep edge_recovery_queue on the node's KEY FETCH STALLED line is the starved missing-signer "

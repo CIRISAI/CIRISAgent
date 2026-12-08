@@ -875,3 +875,54 @@ def test_two_crossed_joins_that_never_settle_fail_naming_both_calls():
     detail = _step(rep, "video_call_crossed").detail
     assert "never became one call within 30s" in detail
     assert "linux opened call-2-linux" in detail and "android opened call-3-android" in detail
+
+
+class _ByIdSync:
+    """POST /v1/contacts by ID 404s until `known_after` seconds (a fresh node's first sync, #1103)."""
+
+    def __init__(self, clock: FakeClock, known_after: Optional[float]) -> None:
+        self.clock, self.known_after, self.posts = clock, known_after, []
+
+    def request(self, method, path, body=None, token=None):
+        if path == "/v1/contacts" and method == "POST":
+            self.posts.append(self.clock.now())
+            if self.known_after is None or self.clock.now() < self.known_after:
+                return xc.HttpResult(404, {"reason_id": "contacts.unknown_person"})
+            return xc.HttpResult(200, {"key_id": "bob-bbbb"})
+        if path == "/v1/contacts":
+            return xc.HttpResult(200, {"contacts": [], "total": 0})
+        return xc.HttpResult(404, {"detail": "no route"})
+
+
+def _by_id_add(known_after: Optional[float]):
+    clock = FakeClock()
+    t = _ByIdSync(clock, known_after)
+    a = xc.Node("linux", t, "u", "p", fed_id="alice-aaaa")
+    b = xc.Node("android", t, "u", "p", fed_id="bob-bbbb")
+    stage = xc.CrossChatStage(a, b, clock=clock, log=lambda _: None)
+    return stage, a, b, t, clock
+
+
+def test_a_by_id_add_that_404s_during_first_sync_retries_and_records_the_wait():
+    stage, a, b, t, _ = _by_id_add(known_after=70.0)
+    detail = stage.add(a, b, key_id="bob-bbbb", step="add-by-id:linux->android")
+    assert detail.startswith("added (immediately; by-ID 404 for")
+    assert "#1103" in detail
+    gaps = [y - x for x, y in zip(t.posts, t.posts[1:])]
+    assert gaps and min(gaps) >= xc.CrossChatStage.BY_ID_RETRY_S
+
+
+def test_negative_a_by_id_add_that_404s_for_the_whole_deadline_fails_naming_1103():
+    stage, a, b, t, clock = _by_id_add(known_after=None)
+    with pytest.raises(xc.StepFailed) as e:
+        stage.add(a, b, key_id="bob-bbbb", step="add-by-id:linux->android")
+    assert "still 404s" in e.value.result.detail and "#1103" in e.value.result.detail
+    assert clock.now() <= xc.Deadlines().add_s + xc.Deadlines().poll_s
+
+
+def test_negative_a_code_add_that_404s_still_fails_fast():
+    stage, a, b, t, _ = _by_id_add(known_after=None)
+    b.code = "CODE-bob"
+    with pytest.raises(xc.StepFailed):
+        stage.add(a, b)
+    assert len(t.posts) == 1

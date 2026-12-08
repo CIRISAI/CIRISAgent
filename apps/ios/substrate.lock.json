@@ -1,8 +1,8 @@
 {
   "_comment": "What the iOS Resources.zip was BUILT FROM. Written by tools/update_substrate_libs.py --platform ios. The bundle itself records no version, so this is the only thing a non-macOS runner can check against requirements.txt.",
   "libs": {
-    "server": "0.6.2",
+    "server": "0.6.5",
     "verify": "10.3.0"
   },
-  "updated_at": "2026-12-07T02:29:07+00:00"
+  "updated_at": "2026-12-08T05:13:02+00:00"
 }

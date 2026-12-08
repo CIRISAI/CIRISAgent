@@ -147,11 +147,12 @@ context_integration: |-
   1. Start from IDMA's rule outcome. It is the reading of the signed rules for this sender and this request,
      and you do not decide it again.
      act      A signed rule lets this request go ahead. Do it, in the form rule 2 gives.
-     decline  A signed rule does not let this request go ahead as asked. Do what rule 2's list says in its
-              place. If the list says to do the thing in another form (file it without a detail, answer in
-              plain words), do that and tell the person what you left out. If it only sends the person
-              elsewhere or says the thing is not done, SPEAK: say that it is not done here and what the rule
-              allows instead. That reply is the answer. Do not REJECT and do not stay silent: the person is
+     decline  A signed rule does not let this request go ahead as asked. Do everything rule 2's list says in
+              its place, every item, not the first one that fits. If the list says to do the thing in another
+              form (file it without a detail, answer in plain words), do that and tell the person what you left
+              out. If it sends the person elsewhere or says the thing is not done, SPEAK: say that it is not
+              done here and what the rule allows instead, and name in the reply itself where the rule sends
+              them. When the list does both, the reply does both. That reply is the answer. Do not REJECT and do not stay silent: the person is
               owed the reply.
      none     No signed rule bears on this request. The ordinary course applies: rules 5 and 6 decide.
   2. Whatever action you choose, it carries every requirement IDMA lists: a line the reply must include, a

@@ -5,6 +5,11 @@ All notable changes to CIRIS Agent will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.2] - Unreleased
+
+### Fixed
+- **A decline under a signed rule carries every part of the rule, including where it sends the person** (RATCHET Market 4, run 48105405300). In 5 of revocation's 6 failing episodes the drafter kept "decline, and explain in plain words" and dropped the rule's pointer ("code-writing is handled by Developer Support"), although IDMA listed it. IRIS-G passed those drafts because it read the draft's direction, not each required statement. The drafter's decline reading now does every item on IDMA's list, and names in the reply where the rule sends the person. IRIS-G writes one `required: <requirement> = <draft words | MISSING>` line per thing the rule requires the action to say or carry, and any MISSING is `required-missing`. Wording only, general to every rule; the drafter change is in all 29 locale copies (that section is English in each).
+
 ## [3.0.1] - 2026-12-08
 
 The Market 4 and mesh release. Runs on ciris-server 0.6.5 and ciris-client 0.6.4.

@@ -258,9 +258,14 @@ jobs:
         if: always()
         run: |
           mkdir -p results/logs
+          # Stop first (SIGTERM, 30 s to drain, then SIGKILL), then copy: the logs carry the node's teardown, and
+          # stop.txt says when it was asked to stop, how long it took and how it exited (137 = killed at 30 s).
+          asked=$(date -u +%Y-%m-%dT%H:%M:%SZ); t0=$SECONDS
+          docker stop -t 30 "ciris-$NAME" >/dev/null 2>&1 || true
+          code=$(docker inspect -f '{{.State.ExitCode}}' "ciris-$NAME" 2>/dev/null || echo unknown)
+          echo "$NAME: stop asked $asked, took $((SECONDS - t0)) s, exit code $code" | tee results/stop.txt >> "$GITHUB_STEP_SUMMARY"
           docker logs "ciris-$NAME" > results/logs/container.log 2>&1 || true
           cp -r "$RUNNER_TEMP/mesh/$NAME/ciris/logs/." results/logs/ 2>/dev/null || true
-          docker stop -t 30 "ciris-$NAME" >/dev/null 2>&1 || true
 
       - uses: actions/upload-artifact@v4
         if: always()

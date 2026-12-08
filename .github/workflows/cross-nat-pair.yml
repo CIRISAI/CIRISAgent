@@ -14,6 +14,9 @@ name: Cross-NAT pair
 # Each node's mesh is dumped after its half (tools/qa_runner/mesh_dump.py): path table, path requests sent and
 # whether they were answered, every link dial with routed= and its outcome.
 #
+# `nat_peer pair --add-by id`: the requester adds by the person's key id alone and is never given the contact code;
+# the "asked the linked nodes … answers=" line in the contact-crossing capture says who served the binding.
+#
 # A server candidate runs before PyPI: `nat_peer pair --server-wheel-url <manylinux x86_64 wheel>
 # --server-wheel-sha256 <hex>`. The wheel is fetched here and refused if its sha256 differs.
 #
@@ -57,6 +60,7 @@ jobs:
         run: |
           jq -r '.server_tag // ""' .nat-peer/request.json | sed 's/^/SERVER_TAG=/' >> "$GITHUB_ENV"
           jq -r '.nonce' .nat-peer/request.json | sed 's/^/NONCE=/' >> "$GITHUB_ENV"
+          jq -r '.add_by // "code"' .nat-peer/request.json | sed 's/^/ADD_BY=/' >> "$GITHUB_ENV"
           jq -r '.server_wheel_url // ""' .nat-peer/request.json | sed 's/^/WHEEL_URL=/' >> "$GITHUB_ENV"
           jq -r '.server_wheel_sha256 // ""' .nat-peer/request.json | sed 's/^/WHEEL_SHA256=/' >> "$GITHUB_ENV"
           echo "public address of this runner: $(curl -s -m 10 https://api.ipify.org || echo unknown)"
@@ -120,7 +124,14 @@ jobs:
             sleep 10
           done
           gh run download "$RUN_ID" -R "$REPO" -n "contact-$OTHER" -D "$RUNNER_TEMP/other"
-          jq -s '.' "$RUNNER_TEMP/other/contact.json" > "$RUNNER_TEMP/mesh/$NAME/peers.json"
+          # add_by=id (CIRISServer#944): the requester is given the person's key id and NOT the contact code, so its
+          # node has never held a code for that person and the binding has to come from the canonical on request.
+          if [ "$ADD_BY" = "id" ] && [ "$ROLE" = "requester" ]; then
+            jq -s 'map(del(.code))' "$RUNNER_TEMP/other/contact.json" > "$RUNNER_TEMP/mesh/$NAME/peers.json"
+            echo "add_by=id: the contact code is withheld from $NAME"
+          else
+            jq -s '.' "$RUNNER_TEMP/other/contact.json" > "$RUNNER_TEMP/mesh/$NAME/peers.json"
+          fi
           jq -r '.[] | "peer \(.name): \(.key_id)"' "$RUNNER_TEMP/mesh/$NAME/peers.json"
 
       - name: This node's half of the chat

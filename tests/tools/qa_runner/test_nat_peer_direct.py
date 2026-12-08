@@ -301,3 +301,23 @@ def test_av_summary_reads_the_leg_from_the_mid_call_sample() -> None:
     assert "streams: direct(parent_changes=0)" in av_summary(at_stop, 1800, streams_from=mid)
     assert "streams: none(parent_changes=0)" in av_summary(at_stop, 1800)
     assert "streams: none(parent_changes=0)" in av_summary(at_stop, 1800, streams_from={})
+
+
+def test_with_no_code_the_requester_adds_by_the_persons_key_id_alone() -> None:
+    """`pair --add-by id` withholds the contact code from the requester (CIRISServer#944)."""
+    by_code = _half(ROLE_REQUESTER, _Clock())
+    by_code.peer.code = "the-contact-code"
+    assert by_code._add_step()[0].startswith("add:")
+    by_id = _half(ROLE_REQUESTER, _Clock())  # built with no code, as the workflow gives it
+    assert not by_id.peer.code
+    posted: List[object] = []
+
+    def call(node: Node, method: str, path: str, body: Optional[object] = None) -> _Answer:
+        posted.append((method, path, body))
+        return _Answer({})
+
+    by_id._call = call  # type: ignore[method-assign,assignment]
+    name, _layer, run = by_id._add_step()
+    assert name.startswith("add-by-id:")
+    run()
+    assert posted[0] == ("POST", "/v1/contacts", {"key_id": by_id.peer.fed_id})

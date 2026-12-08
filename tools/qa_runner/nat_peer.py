@@ -116,6 +116,15 @@ class PeerHalf(CrossChatStage):
         self.report = StageReport(pair=[me.name, peer.name])
         self.av_record: Dict[str, object] = {}
 
+    def _add_step(self) -> Tuple[str, str, Callable[[], str]]:
+        """The requester's add: by the peer's contact code, or, when this half was given no code, by the person's
+        key id alone (CIRISServer#944: the binding then has to come from the canonical group on request)."""
+        me, peer = self.me, self.peer
+        if peer.code:
+            return f"add:{me.name}->{peer.name}", LAYER_CONTACTS, lambda: self.add(me, peer)
+        step = f"add-by-id:{me.name}->{peer.name}"
+        return step, LAYER_CONTACTS, lambda: self.add(me, peer, key_id=str(peer.fed_id), step=step)
+
     # -- one-sided steps the two-node stage does not have --
 
     def room_one_side(self) -> str:
@@ -431,7 +440,7 @@ class PeerHalf(CrossChatStage):
         ]
         if self.role == ROLE_REQUESTER:
             plan += [
-                (f"add:{me.name}->{peer.name}", LAYER_CONTACTS, lambda: self.add(me, peer)),
+                self._add_step(),
                 (f"mutual:{me.name}", LAYER_CONTACTS, lambda: self.mutual(me, peer)),
             ]
         else:
@@ -670,17 +679,21 @@ def _wait_for_run(run_id: str, poll_s: float = 30.0) -> None:
         time.sleep(poll_s)
 
 
-def pair(server_tag: str, ref: str, out: Path, wheel_url: str = "", wheel_sha256: str = "") -> int:
+def pair(
+    server_tag: str, ref: str, out: Path, wheel_url: str = "", wheel_sha256: str = "", add_by: str = "code"
+) -> int:
     """Both nodes in CI (cross-nat-pair.yml), each on its own runner; collect both sides.
 
     ``wheel_url`` + ``wheel_sha256``: a manylinux x86_64 ciris_server wheel to run instead of the pin, so a server
     candidate runs before it is on PyPI. The workflow refuses a download whose sha256 differs.
+    ``add_by``: "code" (the requester adds by the responder's contact code) or "id" (by the person's key id alone;
+    the requester's node is never given the code).
     """
     if bool(wheel_url) != bool(wheel_sha256):
         raise SystemExit("--server-wheel-url and --server-wheel-sha256 go together")
     nonce = secrets.token_hex(4)
     branch = f"nat-pair/{nonce}"
-    request: Dict[str, object] = {"nonce": nonce, "server_tag": server_tag}
+    request: Dict[str, object] = {"nonce": nonce, "server_tag": server_tag, "add_by": add_by}
     if wheel_url:
         request.update({"server_wheel_url": wheel_url, "server_wheel_sha256": wheel_sha256.lower()})
     _push_request(ref, branch, request)
@@ -740,14 +753,17 @@ def contact_times(halves: Sequence[dict]) -> str:
 
 
 def pair_repeated(
-    server_tag: str, ref: str, out: Path, repeat: int, parallel: int = 1, wheel_url: str = "", wheel_sha256: str = ""
+    server_tag: str, ref: str, out: Path, repeat: int, parallel: int = 1, wheel_url: str = "", wheel_sha256: str = "",
+    add_by: str = "code",
 ) -> int:
     """One sample can't give a rate: run every pair, and fail if any of them did."""
     if repeat <= 1:
-        return pair(server_tag, ref, out, wheel_url, wheel_sha256)
+        return pair(server_tag, ref, out, wheel_url, wheel_sha256, add_by)
     with ThreadPoolExecutor(max_workers=max(parallel, 1)) as pool:
         codes = list(
-            pool.map(lambda n: pair(server_tag, ref, out / f"run-{n}", wheel_url, wheel_sha256), range(1, repeat + 1))
+            pool.map(
+                lambda n: pair(server_tag, ref, out / f"run-{n}", wheel_url, wheel_sha256, add_by), range(1, repeat + 1)
+            )
         )
     print(f"[pair] {codes.count(0)} of {repeat} passed: {codes}")
     return 0 if not any(codes) else 1
@@ -793,6 +809,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     pr.add_argument("--server-tag", default="")
     pr.add_argument("--server-wheel-url", default="", help="a manylinux x86_64 ciris_server wheel to run (with its sha256)")
     pr.add_argument("--server-wheel-sha256", default="")
+    pr.add_argument("--add-by", choices=["code", "id"], default="code",
+                    help="how the requester adds the responder: its contact code, or the person's key id alone")
     pr.add_argument("--ref", default="main")
     pr.add_argument("--repeat", type=int, default=1, help="run the pair this many times")
     pr.add_argument("--parallel", type=int, default=1, help="how many of them run at once")
@@ -839,7 +857,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 0 if reports and all(r.ok for r in reports) else 1
     if args.cmd == "pair":
         return pair_repeated(
-            args.server_tag, args.ref, args.out, args.repeat, args.parallel, args.server_wheel_url, args.server_wheel_sha256
+            args.server_tag, args.ref, args.out, args.repeat, args.parallel, args.server_wheel_url,
+            args.server_wheel_sha256, args.add_by,
         )
     return drive(args.node, args.server_tag, args.ref, args.out, args.username, args.password)
 

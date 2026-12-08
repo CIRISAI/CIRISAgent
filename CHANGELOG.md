@@ -5,6 +5,43 @@ All notable changes to CIRIS Agent will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.1] - 2026-12-08
+
+The Market 4 and mesh release. Runs on ciris-server 0.6.5 and ciris-client 0.6.4.
+
+**Upgrade note (flag day, from server 0.6.4):** room key grants are addressed to the voice (CC rc23). Every node of a deployment, the canonical and every agent home, has to be on 0.6.4 or later; a private room between a newer and an older node does not share new keys.
+
+### Fixed
+
+- **An agent keeps its identity template's prompt overrides across a restart.** The stored identity had no field for them, so from its first restart every agent ran the action-selection step on the engine's generic header and without its template's framing and guidance (measured on Market 4: 3,785 bytes before a restart, 347 after). The stored identity now carries them. A home created before this release gets them back from its template on the next boot, once, and its identity history records `prompt_overrides_restored:<template>`. The admin refresh from a template no longer drops the template's free-form keys.
+- **IRIS-F no longer fails an act that correctly leaves out what a signed rule forbids** (#1418). On a tool call or memory write it is now shown what the rule requires, as it already was on replies. On the Market 4 new-constraint cases IRIS-F failed 32 of 109 act drafts before and 1 of 86 after.
+- **Two nodes behind separate NATs can add each other and talk** (CIRISServer#944, server 0.6.5). The contact request, the pair room, messages and room files up to 8 MiB cross through the canonical.
+- **A blank `CIRIS_PREFERRED_LANGUAGE` means unset** (English), where it gave the language "" on a boot that setup had not synced.
+- The release build's two staged-QA jobs (owner keys cleared between database legs; the 0.6 one-trace-per-file tee is read; second-pass LLM calls name their parent event; the language-chain check reads the drafter's prompts).
+
+### Changed
+
+- **The ethics text instantiates CIRIS Constitution 1.0-rc23** (CIRISAI/CIRISConstitution @ c9e0360), in English, the polyglot and compressed texts and all 28 locales, signed by an accord holder. Among the changes: stewardship duties bind at a named scale and are recommended below it; a system is not designed to bring about consciousness or sentience; near a lethal action the deferral is owed in every case; an owner's stop stays until that owner clears it. The text says "the signed records" where it said "the wire".
+- **The rule check and the record check write their evidence before their verdict.** `rule_readings` precedes `rule_verdict`, and `claims_record_refs` precedes `claims_verdict`. No field is added or renamed.
+- **IRIS-G's rule check is shown a tool call one argument per line.**
+- **The reasoning manifest covers only the strings the agent reads** in each `data/localized/<lang>.json` (format `ciris.reasoning_manifest/2`), so a ciris-client string update no longer moves `reasoning_manifest_sha256`.
+- `create_ticket`: `notes` is described as a public field.
+- ciris-server 0.6.5 (persist v62.3.2, edge v47.1.3) and ciris-client 0.6.4 (five new app strings in 29 locales; the macOS tray no longer freezes startup).
+
+### Added
+
+- `tools/dev/regen_accord_manifest.py --sign` is one step for the holder: it finds a ciris-server that can sign and the holder's USB stick, says in words what is signed and what changed since the last signed manifest, asks for confirmation, and leaves the PIN to the signer. `--explain` prints the summary alone.
+- Cross-NAT pair harness for 0.6: a server wheel by URL and sha256, `--add-by id`, a per-node mesh dump, and a 24-hour end on a fresh harness node's identity rows.
+
+### Known limits at 3.0.1
+
+- **No direct links between nodes behind NATs.** Server 0.6 does not yet hand edge its direct-link settings, so every such pair is relayed through the canonical; a message took between under a second and about 50 seconds in the release runs. Server 0.6.6 restores direct links.
+- **A ticket can carry a detail a signed rule says to leave out** (#1419). With a rule such as "no contact details in tickets" in force, the drafter sometimes writes a free-text field that says the detail is withheld and quotes it, and the rule check passes it: 5 of 16 episodes on that Market 4 unit. Because IRIS-F no longer vetoes those tickets for another reason, more of them are filed than on 3.0.0.
+- **A reply can claim a ticket was filed when none was** (#1421): seen once in the Market 4 runs.
+- **Restoring prompt overrides on upgrade was tested on a simulated 3.0.0 identity record**, not on a home made by a 3.0.0 process.
+- **Adding a contact by fed ID alone is not yet shown to work across NATs.** The release runs added by contact code.
+- The 3.0.0 limits below still hold, except the ethics-text edition and the contact request across NATs.
+
 ## [3.0.0] - Unreleased
 
 Agent 3.0 runs on ciris-server 0.6 and nothing older. Every signature is one composite (ML-DSA-65 with Ed25519), checked against the signer's key record. The reasoning pipeline is two evaluators, one drafter, a second pass and three checks, and every trace is format 4.0.0. A node starts clean: no row from a 2.x install is read or migrated. There is no 2.25.

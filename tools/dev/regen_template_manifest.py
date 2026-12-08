@@ -16,8 +16,11 @@ an addition cannot silently fall out of coverage.
     python3 tools/dev/regen_template_manifest.py --prepare [dir] --as-is  # preimage for the bytes on disk, unchanged
     python3 tools/dev/regen_template_manifest.py --attach <signed.json|-> --preimage <file>
     python3 tools/dev/regen_template_manifest.py --check-signature
-    python3 tools/dev/regen_template_manifest.py --sign --server-bin <ciris-server> --mldsa-seed <path> \
-        [--key-id A1|B1|C1] [--piv-slot 9c] [--module <libykcs11>] [--pin-stdin]
+    python3 tools/dev/regen_template_manifest.py --sign      # the holder's one step: finds the signer and the
+                                                             # holder's USB stick, says what is signed, asks, signs
+    python3 tools/dev/regen_template_manifest.py --explain   # that summary alone, signing nothing
+    (overrides for --sign: --server-bin <ciris-server> or CIRIS_SERVER_BIN, --mldsa-seed <file> or --usb <dir>,
+     --key-id A1|B1|C1, --piv-slot 9c, --module <libykcs11>, --pin-stdin, --yes)
 
 The signature is the release step that PRE-APPROVES the shipped templates (Eric, 2026-11-20: "the template ships
 pre-approved"): one composite signature by an accord holder under the domain ciris.identity_template.v1, made with
@@ -121,7 +124,7 @@ def regen(out_dir: pathlib.Path | None = None, key_label: str = "A1") -> int:
         print(
             f"FAIL: {RETIRED_KEY_ENV} is set, but the classical root is retired and nothing signs with it. "
             "An accord holder signs the manifest (one ML-DSA-65-Ed25519 composite): unset it and run --prepare, "
-            "then --attach, or --sign with --server-bin and --mldsa-seed."
+            "then --attach, or --sign on the holder's machine."
         )
         return 1
     if "--as-is" in sys.argv:
@@ -163,6 +166,10 @@ def main() -> int:
     if refused is not None:
         return refused
     key_label = holder_signing.opt("--key-id") or "A1"
+    if "--explain" in sys.argv:
+        signer = holder_signing._hms().ACCORD_HOLDERS[key_label]
+        holder_signing.explain(DOMAIN, MANIFEST, HYBRID, key_label, signer)
+        return 0
     if "--sign" in sys.argv:
         return sign_manifest()
     if "--check-signature" in sys.argv:

@@ -646,8 +646,11 @@ class DesktopAppTestRunner:
                 if not await _poll_for_reply():
                     fresh_now = [m for m in last_seen if m.get("id") not in baseline_ids]
                     if any(
-                        m.get("message_type") in ("error", "system")
-                        and "rate limit" in (m.get("content") or "").lower()
+                        (
+                            m.get("message_type") in ("error", "system")
+                            and "rate limit" in (m.get("content") or "").lower()
+                        )
+                        or (_failure_notice_key(m.get("content") or "") or "").startswith("agent.error_llm_rate_limited")
                         for m in fresh_now
                     ):
                         self._log(
@@ -675,7 +678,9 @@ class DesktopAppTestRunner:
                 fresh = [m for m in last_seen if m.get("id") not in baseline_ids]
                 self._log(f"Conversation at failure: {len(last_seen)} message(s), {len(fresh)} new:")
                 for m in fresh[-8:]:
-                    self._log(f"    | [{m.get('message_type', '?')}] {(m.get('content') or '')[:110]}")
+                    notice = _failure_notice_key(m.get("content") or "")
+                    flag = f"  <- the agent's TASK-FAILED notice {notice}, not an answer" if notice else ""
+                    self._log(f"    | [{m.get('message_type', '?')}] {(m.get('content') or '')[:110]}{flag}")
                 if not fresh:
                     self._log("    | <nothing new — the message never reached the agent>")
                 errored = [m for m in fresh if m.get("message_type") in ("error", "system")]
@@ -3965,6 +3970,40 @@ def _kill_iproxy_children() -> None:
 RESPONSE_DEADLINE_SECONDS = int(os.environ.get("CIRIS_QA_RESPONSE_DEADLINE", "150"))
 
 
+_LOCALIZED_DIR = Path(__file__).resolve().parents[4] / "ciris_engine" / "data" / "localized"
+_FAILURE_NOTICES_CACHE: Optional[Dict[str, str]] = None
+
+
+def _task_failure_notices() -> Dict[str, str]:
+    """Every text the agent posts when a task FAILED, in every locale: text -> its key.
+
+    WorkProcessor._notify_task_failed sends ``agent.error_generic`` (or a provider-specific
+    ``agent.error_llm_*``) through the communication bus as an ordinary agent message, so in
+    /v1/agent/history it is message_type "agent", exactly like an answer. Without this list the
+    gate read "I encountered an issue processing your request" as the agent answering.
+    """
+    global _FAILURE_NOTICES_CACHE
+    if _FAILURE_NOTICES_CACHE is None:
+        notices: Dict[str, str] = {}
+        for f in sorted(_LOCALIZED_DIR.glob("*.json")):
+            try:
+                agent = json.loads(f.read_text(encoding="utf-8")).get("agent", {})
+            except (OSError, ValueError, AttributeError):
+                continue
+            if not isinstance(agent, dict):
+                continue
+            for key, text in agent.items():
+                if key.startswith("error_") and isinstance(text, str) and text.strip():
+                    notices[text.strip()] = f"agent.{key} ({f.stem})"
+        _FAILURE_NOTICES_CACHE = notices
+    return _FAILURE_NOTICES_CACHE
+
+
+def _failure_notice_key(content: str) -> Optional[str]:
+    """The locale key when ``content`` is one of the agent's task-failed notices, else None."""
+    return _task_failure_notices().get((content or "").strip())
+
+
 def _is_new_agent_reply(msg: dict, baseline_ids: set, sent: str) -> bool:
     """Is this history row a NEW answer from the agent to the message we sent?
 
@@ -3979,13 +4018,15 @@ def _is_new_agent_reply(msg: dict, baseline_ids: set, sent: str) -> bool:
         is_agent accepts the error text emitted when processing FAILED as
         proof that it succeeded — green exactly when the product broke.
       * non-empty, and not the echo of what we sent.
+      * not a task-failed notice ("I encountered an issue processing your request"): that is
+        posted as message_type "agent" too, and is the product failing, not answering.
     """
     if msg.get("id") in baseline_ids:
         return False
     if msg.get("message_type") != "agent":
         return False
     content = (msg.get("content") or "").strip()
-    return bool(content) and content != sent
+    return bool(content) and content != sent and _failure_notice_key(content) is None
 
 
 def qa_log_dir() -> Path:

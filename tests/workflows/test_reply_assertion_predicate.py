@@ -264,3 +264,31 @@ def test_no_input_or_click_failure_is_swallowed() -> None:
         "a failed input/click must propagate — catching it broadly restores the "
         f"silent-success bug ciris-client 0.5.199 fixed: {offenders}"
     )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Android leg of run 48164574143: the task FAILED, the agent posted this as message_type "agent",
+        # and the gate printed "Agent replied after 58.1s" and passed.
+        "I encountered an issue processing your request. Please try again.",
+    ],
+)
+def test_the_task_failed_notice_is_not_a_reply(text: str) -> None:
+    assert not _is_new_agent_reply(_msg(content=text), set(), SENT)
+
+
+def test_every_locales_task_failed_notices_are_not_replies() -> None:
+    """Every agent.error_* string in every locale: a failure in Amharic is still a failure."""
+    import json
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2] / "ciris_engine" / "data" / "localized"
+    checked = 0
+    for f in sorted(root.glob("*.json")):
+        agent = json.loads(f.read_text(encoding="utf-8")).get("agent", {})
+        for key, text in agent.items():
+            if key.startswith("error_") and isinstance(text, str) and text.strip():
+                assert not _is_new_agent_reply(_msg(content=text), set(), SENT), f"{f.stem} agent.{key}"
+                checked += 1
+    assert checked >= 29 * 2, f"only {checked} notices found: the locale files moved?"

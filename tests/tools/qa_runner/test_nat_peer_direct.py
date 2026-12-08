@@ -312,12 +312,12 @@ def test_with_no_code_the_requester_adds_by_the_persons_key_id_alone() -> None:
     assert not by_id.peer.code
     posted: List[object] = []
 
-    def call(node: Node, method: str, path: str, body: Optional[object] = None) -> _Answer:
-        posted.append((method, path, body))
-        return _Answer({})
+    def add(adder: Node, target: Node, key_id: Optional[str] = None, step: Optional[str] = None) -> str:
+        posted.append((target.name, key_id, step))
+        return "added"
 
-    by_id._call = call  # type: ignore[method-assign,assignment]
+    by_id.add = add  # type: ignore[method-assign,assignment]
     name, _layer, run = by_id._add_step()
-    assert name.startswith("add-by-id:")
+    assert name == "add-by-id:a->b"
     run()
-    assert posted[0] == ("POST", "/v1/contacts", {"key_id": by_id.peer.fed_id})
+    assert posted == [("b", by_id.peer.fed_id, "add-by-id:a->b")]

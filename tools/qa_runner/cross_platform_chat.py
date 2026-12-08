@@ -614,6 +614,8 @@ class CrossChatStage:
         self.log = log
         self.nonce = nonce or secrets.token_hex(4)
         self.report = StageReport(pair=[a.name, b.name])
+        #: Run the video call and record it, without failing the stage on it (--video-call-report-only).
+        self.video_call_report_only = False
 
     # -- plumbing --
 
@@ -643,6 +645,8 @@ class CrossChatStage:
             self.log(f"[cross-chat] {name}: OK ({result.elapsed_s:.0f}s) {detail}")
         except StepFailed as exc:
             result = exc.result
+            # A failed step keeps what the caller said of it: a report-only step that fails does not fail the stage.
+            result.enforced = enforced
             result.elapsed_s = round(self.clock.now() - started, 1)
             result.diagnosis = diagnose([result.detail, *result.evidence])
             self.log(f"[cross-chat] {name}: FAILED [{result.layer}] after {result.elapsed_s:.0f}s: {result.detail}")
@@ -1408,7 +1412,11 @@ class CrossChatStage:
             if not self._step(name, layer, fn).ok:
                 return self._finish()
         if a.call_transport is not None and b.call_transport is not None:
-            if not self._step("video_call", LAYER_CALL, lambda: self.video_call(a, b, cid)).ok:
+            # Enforced unless the caller reports it only (see --video-call-report-only): a failed call is then
+            # printed and recorded as a step, and does not fail the stage or stop the steps after it.
+            enforced = not self.video_call_report_only
+            ok = self._step("video_call", LAYER_CALL, lambda: self.video_call(a, b, cid), enforced=enforced).ok
+            if not ok and enforced:
                 return self._finish()
         self._step("timed", LAYER_MESSAGE, lambda: self.timed_exchange(a, b, cid), enforced=False)
         return self._finish()
@@ -1526,6 +1534,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         help="Optional NAME=WS_BASE_URL override for the call frames WebSocket (defaults to --node URL as ws://)",
     )
     run.add_argument("--no-video-call", action="store_true", help="Skip the live cross-platform video call check")
+    run.add_argument(
+        "--video-call-report-only",
+        action="store_true",
+        help="Run the video call and record its result, but do not fail the run on it. For a server that has no "
+        "media path between two relayed nodes (ciris-server 0.6.5: no direct links; the release gate of 3.0.1).",
+    )
     run.add_argument("--username", required=True)
     run.add_argument("--password", required=True)
     run.add_argument("--out", type=Path, default=None, help="write the JSON report here")
@@ -1577,6 +1591,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         for s in args.node
     )
     stage = CrossChatStage(a, b, deadlines=Deadlines(poll_s=args.poll_secs))
+    stage.video_call_report_only = bool(args.video_call_report_only)
     rep = stage.run()
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)

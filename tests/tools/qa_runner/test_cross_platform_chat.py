@@ -738,3 +738,18 @@ def test_cross_platform_video_call_fails_when_video_frames_never_arrive():
     rep = stage.run()
     assert not rep.ok and rep.failed_step == "video_call" and rep.failed_layer == xc.LAYER_CALL
     assert "missing 16384-byte video" in _step(rep, "video_call").detail
+
+
+def test_a_report_only_video_call_is_recorded_as_failed_and_does_not_fail_the_stage():
+    """--video-call-report-only (3.0.1 on ciris-server 0.6.5): the call runs, its failure is on the record, the
+    stage passes on its enforced steps and the steps after the call still run. Without the flag it fails."""
+    stage, _ = _stage_with_call(drop_video=True)
+    stage.video_call_report_only = True
+    rep = stage.run()
+    call = _step(rep, "video_call")
+    assert not call.ok and not call.enforced and "missing 16384-byte video" in call.detail
+    assert rep.ok, rep.to_json()
+    assert _step(rep, "timed") is not None
+
+    enforced, _ = _stage_with_call(drop_video=True)
+    assert not enforced.run().ok

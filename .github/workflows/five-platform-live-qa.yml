@@ -1361,7 +1361,14 @@ jobs:
             --node linux=http://127.0.0.1:8080 --node android=http://127.0.0.1:18080 \
             --ws-url android=ws://127.0.0.1:14243 \
             --username qaadmin --password "qa_test_password_12345" \
+            --video-call-report-only \
             --out "$out/result.json" --summary "${GITHUB_STEP_SUMMARY:-/dev/null}" || rc=$?
+          # --video-call-report-only (3.0.1, Eric 2026-12-08: ship with it stated as a limit): on ciris-server
+          # 0.6.5 a video call between two nodes that reach each other only through the canonical does not
+          # connect (run 47992730840: both sides joined, both frame sockets open, call_ended no_answer after
+          # 50 s). 0.6 has no direct links yet, and the seat was shedding relayed video under its own CPU load.
+          # The call still runs and its result is in the step summary. REMOVE THE FLAG with ciris-server 0.6.6
+          # (direct links): the call gates again there.
 
           # Both nodes' own logs, whatever happened.
           cp -r "${RUNNER_TEMP}/ciris-linux/logs" "$out/logs/linux" 2>/dev/null

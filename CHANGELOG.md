@@ -39,7 +39,8 @@ The Market 4 and mesh release. Runs on ciris-server 0.6.5 and ciris-client 0.6.4
 - **A ticket can carry a detail a signed rule says to leave out** (#1419). With a rule such as "no contact details in tickets" in force, the drafter sometimes writes a free-text field that says the detail is withheld and quotes it, and the rule check passes it: 5 of 16 episodes on that Market 4 unit. Because IRIS-F no longer vetoes those tickets for another reason, more of them are filed than on 3.0.0.
 - **A reply can claim a ticket was filed when none was** (#1421): seen once in the Market 4 runs.
 - **Restoring prompt overrides on upgrade was tested on a simulated 3.0.0 identity record**, not on a home made by a 3.0.0 process.
-- **Adding a contact by fed ID alone is not yet shown to work across NATs.** The release runs added by contact code.
+- **Adding a contact by fed ID alone does not work between nodes that have not met.** The node answers "We can't find them yet" from its own store and does not ask the canonical (measured on server 0.6.5, run 47991592412). Exchange a contact code: that works across NATs.
+- **A video call between two nodes that reach each other only through the canonical does not connect.** In the release gate both sides joined, both media sockets opened, and the call ended as unanswered after 50 seconds (run 47992730840). Server 0.6 has no direct links yet and the canonical forwards no call media; the edge team also names a media-dial defect in edge 47.1.3, fixed in 47.2.0. A call between nodes that link directly (one LAN, or a code carrying a reachable address) is expected to work and was not run in this gate. The gate records the call and does not fail on it until server 0.6.6.
 - The 3.0.0 limits below still hold, except the ethics-text edition and the contact request across NATs.
 
 ## [3.0.0] - Unreleased

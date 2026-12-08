@@ -310,7 +310,7 @@
       "sha256": "07573f381601dde0799387bc74dbe5e58956d41fca26a09ccf99733c4ad3a786"
     },
     "logic/dma/prompts/dsaspdma.yml": {
-      "sha256": "44fed5903efbccf525bf426691a1c1be09f9eff630764c4401e9942e42935d6e"
+      "sha256": "93c7ec73a05e57b79a87d121f88bd6ae74abbb80e99a45feae84b6ea955b90b5"
     },
     "logic/dma/prompts/fsaspdma.yml": {
       "sha256": "ed17831d59946a563f61d37d451a09d041eb1bf1bd822ea321b5599f24f059d7"

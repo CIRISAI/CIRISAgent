@@ -162,6 +162,44 @@ class Demo:
         self.log(f"click {tag}: {'ok' if ok else f'FAILED ({status} {body})'}")
         return ok
 
+    def screen(self) -> str:
+        status, body = self.app("GET", "/screen")
+        return str(body.get("screen") or "") if status == 200 else ""
+
+    def app_login(self) -> bool:
+        """Sign the Android UI in with the local owner account when it sits on Login.
+
+        The five-platform leg ends with Stop everything and the cross-chat stage relaunches the app, which then opens
+        on Login (run 48164574143: 37 ring polls, every one "screen": "Login"). A logged-out app has no call to answer.
+        """
+        for _ in range(3):
+            screen = self.screen()
+            self.log(f"app screen: {screen or '(unknown)'}")
+            if screen and screen != "Login":
+                return True
+            tags = self.visible_tags("login")
+            if "input_username" not in tags and "btn_local_login" in tags:
+                self.click("btn_local_login")
+                time.sleep(2)
+            if not self.wait_tag("login-form", lambda t: t == "input_username", 15):
+                continue
+            # KMP text fields commit through a StateFlow: give each field a moment (apps/ios/CLAUDE.md).
+            self.app("POST", "/input", {"testTag": "input_username", "text": self.a.username, "clearFirst": True})
+            time.sleep(2)
+            self.app("POST", "/input", {"testTag": "input_password", "text": self.a.password, "clearFirst": True})
+            time.sleep(2)
+            self.click("btn_login_submit")
+            end = time.time() + 45
+            while time.time() < end:
+                time.sleep(3)
+                screen = self.screen()
+                if screen and screen != "Login":
+                    self.log(f"app signed in, on {screen}")
+                    time.sleep(5)
+                    return True
+        self.log("the app is still on Login after three sign-in attempts (see trees/)")
+        return False
+
     # -- the Linux side --
 
     def linux_call(self, method: str, path: str, body: Optional[dict] = None):  # type: ignore[no-untyped-def]
@@ -222,6 +260,8 @@ class Demo:
         shared = False
         try:
             time.sleep(3)
+            if not self.app_login():
+                return 1
             r = self.linux_call("POST", f"/v1/chat/{a.room}/call", {"video": True})
             p = _payload(r.body)
             if not (r.ok and isinstance(p, dict) and p.get("frames_ticket")):

@@ -4537,7 +4537,10 @@
     "community_confirm_signs_node": "본인의 키로 직접 서명합니다. 이 노드는 룸의 규칙을 실행하며, 룸의 구성원들이 결정합니다.",
     "community_write_not_served": "이 노드는 그 변경을 지원하지 않습니다.",
     "community_removal_held": "서명이 전송되었습니다. 제명은 룸의 규칙에 따라 대기 중입니다.",
-    "community_add_key_needed": "먼저 그 사람의 키를 입력하거나 선택하세요."
+    "community_add_key_needed": "먼저 그 사람의 키를 입력하거나 선택하세요.",
+    "setup_complete_desc_no_agent": "이 기기가 설정되어 사용할 준비가 되었습니다.",
+    "files_bytes_arriving": "이 파일은 아직 도착 중입니다",
+    "files_arriving_body": "파일이 커서 이 기기에 여러 부분으로 나뉘어 전송되며, 일부는 아직 전송 중입니다. 전송은 스스로 완료되니, 잠시 후 다시 확인하세요."
   },
   "prompts": {
     "formatters": {
@@ -7290,7 +7293,9 @@
     "custody_of_a_stream": "큰 파일은 여러 부분으로 나뉘어 보관되므로, 보관자의 단일 목록이 없습니다.",
     "custody_read_failed": "이 기기는 누가 이 파일의 사본을 보유하고 있는지 읽을 수 없었습니다.",
     "not_yours": "파일을 공유한 사람만이 그것을 철회할 수 있습니다.",
-    "revision_awaits_persist": "파일 이름 변경, 이동 또는 교체는 아직 사용할 수 없습니다."
+    "revision_awaits_persist": "파일 이름 변경, 이동 또는 교체는 아직 사용할 수 없습니다.",
+    "chunks_pending": "이 파일의 조각들이 아직 모두 이 기기에 도착하지 않았습니다. 모두 도착하면 열리니, 잠시 후 다시 시도하세요.",
+    "chunk_did_not_open": "이 파일의 일부를 이 기기에서 열 수 없어, 파일이 열리지 않았습니다."
   },
   "call_room_has_no_key": "공개 방에서의 통화는 조정을 기다립니다.",
   "files_chunked_not_served": "1MB를 초과하는 파일은 아직 전송할 수 없습니다.",

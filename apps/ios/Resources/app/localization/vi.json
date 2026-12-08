@@ -4872,7 +4872,10 @@
     "approve_device_shown": "Đã hiển thị {secs} giây trước",
     "files_other_devices": "Tập tin này có thể chưa mở được trên các thiết bị khác.",
     "chat_no_answer": "Thiết bị này không trả lời. Hãy kiểm tra CIRIS đang chạy, rồi làm mới.",
-    "common_try_again": "Thử lại"
+    "common_try_again": "Thử lại",
+    "setup_complete_desc_no_agent": "Thiết bị này đã được thiết lập và sẵn sàng sử dụng.",
+    "files_bytes_arriving": "Tệp này vẫn đang đến",
+    "files_arriving_body": "Tệp này lớn, nên nó đến thiết bị này theo từng phần, và một số phần vẫn đang trên đường đến. Nó sẽ tự hoàn tất; hãy kiểm tra lại sau một lát."
   },
   "network": {
     "title": "Mạng",
@@ -7290,7 +7293,9 @@
     "custody_of_a_stream": "Một tệp lớn được giữ theo từng phần, nên không có một danh sách duy nhất về ai đang giữ nó.",
     "custody_read_failed": "Thiết bị này không thể đọc được ai đang giữ các bản sao của tập tin này.",
     "not_yours": "Chỉ người đã chia sẻ một tệp mới có thể rút lại nó.",
-    "revision_awaits_persist": "Việc đổi tên, di chuyển hoặc thay thế một tệp chưa khả dụng."
+    "revision_awaits_persist": "Việc đổi tên, di chuyển hoặc thay thế một tệp chưa khả dụng.",
+    "chunks_pending": "Các phần của tệp này chưa đến đầy đủ trên thiết bị này. Tệp sẽ mở khi chúng đến; hãy thử lại sau ít lâu.",
+    "chunk_did_not_open": "Một phần của tệp này không thể mở được trên thiết bị này, nên tệp đã không được mở."
   },
   "call_room_has_no_key": "Cuộc gọi trong phòng công khai chờ kiểm duyệt.",
   "files_chunked_not_served": "Các tập tin trên 1 MB chưa thể được gửi.",

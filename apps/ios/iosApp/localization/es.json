@@ -4537,7 +4537,10 @@
     "setup_privacy_next_start": "Tus opciones se guardan cuando continúas. Comienzan a aplicarse la próxima vez que CIRIS se inicie en este dispositivo. Las conexiones ya abiertas permanecen abiertas hasta entonces.",
     "setup_privacy_not_known": "No pudimos saber si tus opciones se guardaron. Pulsa Siguiente para intentarlo de nuevo. Si sigue sin haber respuesta, la configuración continúa y las envía cuando termine.",
     "setup_privacy_refused_generic": "Tus opciones no se guardaron. Cámbialas y vuelve a intentarlo.",
-    "setup_privacy_back_to_join": "Volver a unirse"
+    "setup_privacy_back_to_join": "Volver a unirse",
+    "setup_complete_desc_no_agent": "Este dispositivo está configurado y listo para usar.",
+    "files_bytes_arriving": "Este archivo todavía está llegando",
+    "files_arriving_body": "Es grande, así que llega a este dispositivo en partes, y algunas todavía están en camino. Termina por su cuenta; comprueba de nuevo en un momento."
   },
   "prompts": {
     "formatters": {
@@ -7315,7 +7318,9 @@
     "custody_of_a_stream": "Un archivo grande se guarda en partes, así que no hay una sola lista de quién lo guarda.",
     "custody_read_failed": "Este dispositivo no pudo leer quién guarda copias de este archivo.",
     "not_yours": "Solo la persona que compartió un archivo puede retirarlo.",
-    "revision_awaits_persist": "Renombrar, mover o reemplazar un archivo no está disponible todavía."
+    "revision_awaits_persist": "Renombrar, mover o reemplazar un archivo no está disponible todavía.",
+    "chunks_pending": "No todas las partes de este archivo están todavía en este dispositivo. Se abrirá en cuanto lleguen; inténtalo de nuevo en breve.",
+    "chunk_did_not_open": "Parte de este archivo no se pudo abrir en este dispositivo, así que el archivo no se abrió."
   },
   "call_room_has_no_key": "Las llamadas en salas públicas esperan moderación.",
   "files_chunked_not_served": "Los archivos de más de 1 MB todavía no se pueden enviar.",

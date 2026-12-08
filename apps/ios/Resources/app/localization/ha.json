@@ -4635,7 +4635,10 @@
     "child_safety_restate_unanswered": "Ba a san ko an rubuta tsakanin shekarunku ba. Ana sake karanta matsayin da ke sama.",
     "child_safety_restate_recorded_minor": "An saita tsakanin shekarunku. Tsarin kariya na asali yana aiki.",
     "child_safety_restate_recorded_adult": "An saita tsakanin shekarunku.",
-    "child_safety_write_unanswered": "Ba a san ko an yi wannan canjin ba. Ana sake karanta jerin da ke ƙasa."
+    "child_safety_write_unanswered": "Ba a san ko an yi wannan canjin ba. Ana sake karanta jerin da ke ƙasa.",
+    "setup_complete_desc_no_agent": "An saita wannan na'ura kuma tana shirye don amfani.",
+    "files_bytes_arriving": "Wannan fayil har yanzu yana zuwa.",
+    "files_arriving_body": "Ya yi girma, don haka yana zuwa kan wannan na'ura a sassa, kuma wasu har yanzu suna kan hanya. Yana ƙarewa da kansa; sake dubawa nan da ƴan lokaci."
   },
   "conscience": {
     "ponder_attempted": "Na yi ƙoƙarin {action}",
@@ -7290,7 +7293,9 @@
     "custody_of_a_stream": "Babban fayil ana ajiye shi a sassa, don haka babu jerin guda ɗaya na wanda ke riƙe da shi.",
     "custody_read_failed": "Wannan na'urar ta kasa karanta wanda ke ajiye kwafin wannan fayil.",
     "not_yours": "Mutumin da ya raba fayil ne kaɗai zai iya janye shi.",
-    "revision_awaits_persist": "Sake suna, matsarwa, ko maye gurbin fayil ba ya samuwa tukuna."
+    "revision_awaits_persist": "Sake suna, matsarwa, ko maye gurbin fayil ba ya samuwa tukuna.",
+    "chunks_pending": "Ba duk sassan wannan fayil ne suka isa wannan na'ura ba tukuna. Zai buɗe da zarar sun isa; ku sake gwadawa ba da daɗewa ba.",
+    "chunk_did_not_open": "An kasa buɗe wani sashe na wannan fayil a wannan na'urar, don haka ba a buɗe fayil ɗin ba."
   },
   "call_room_has_no_key": "Kiraye-kiraye a ɗakunan jama'a suna jiran tantancewa.",
   "files_chunked_not_served": "Ba za a iya aika fayilolin da suka fi 1 MB ba tukuna.",

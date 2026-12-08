@@ -4537,7 +4537,10 @@
     "constitutional_family_unknown": "ያልታወቀ",
     "constitutional_holders_error": "የስምምነት ያዦቹን ማንበብ አልተቻለም። ይህ ምንም የሉም ማለት አይደለም።",
     "constitutional_holders_refused": "ይህ ኖድ የስምምነት ያዦቹን መዘርዘር አልተቀበለም። ይህ ምንም የሉም ማለት አይደለም።",
-    "constitutional_holders_not_on_node": "ይህ ኖድ የስምምነት ያዦቹን አይዘረዝርም።"
+    "constitutional_holders_not_on_node": "ይህ ኖድ የስምምነት ያዦቹን አይዘረዝርም።",
+    "setup_complete_desc_no_agent": "ይህ መሣሪያ ተዋቅሯል እና ለአገልግሎት ዝግጁ ነው።",
+    "files_bytes_arriving": "ይህ ፋይል አሁንም እየደረሰ ነው",
+    "files_arriving_body": "ትልቅ ስለሆነ ወደዚህ መሣሪያ በክፍሎች ይመጣል፣ አንዳንዶቹም አሁንም በመንገድ ላይ ናቸው። በራሱ ያጠናቅቃል፤ ከጥቂት ጊዜ በኋላ እንደገና ያረጋግጡ።"
   },
   "prompts": {
     "formatters": {
@@ -7290,7 +7293,9 @@
     "custody_of_a_stream": "ትልቅ ፋይል በክፍሎች ተከፍሎ ይቀመጣል፣ ስለዚህ ማን እንደሚይዘው አንድ ነጠላ ዝርዝር የለም።",
     "custody_read_failed": "ይህ መሣሪያ የዚህን ፋይል ቅጂዎች ማን እንደያዘ ማንበብ አልቻለም።",
     "not_yours": "ፋይል ያጋራው ሰው ብቻ ነው ሊያነሳው የሚችለው።",
-    "revision_awaits_persist": "ፋይል እንደገና መሰየም፣ ማዛወር ወይም መተካት ገና አይገኝም።"
+    "revision_awaits_persist": "ፋይል እንደገና መሰየም፣ ማዛወር ወይም መተካት ገና አይገኝም።",
+    "chunks_pending": "የዚህ ፋይል ክፍሎች በሙሉ ገና በዚህ መሣሪያ ላይ የሉም። ሲደርሱ ይከፈታል፤ ከጥቂት ጊዜ በኋላ እንደገና ይሞክሩ።",
+    "chunk_did_not_open": "የዚህ ፋይል ክፍል በዚህ መሣሪያ ላይ ሊከፈት አልቻለም፣ ስለዚህ ፋይሉ አልተከፈተም።"
   },
   "call_room_has_no_key": "በህዝብ ክፍሎች ውስጥ ያሉ ጥሪዎች መቆጣጠርን ይጠብቃሉ።",
   "files_chunked_not_served": "ከ1 ሜባ በላይ የሆኑ ፋይሎች እስካሁን ሊላኩ አይችሉም።",

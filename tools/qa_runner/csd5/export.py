@@ -12,7 +12,7 @@ The rules, from the export's schema_doc:
   checked.
 
     from tools.qa_runner.csd5.export import Csd5Export
-    export = Csd5Export.load(path, client_version="0.6.0")
+    export = Csd5Export.load(path, client_version="0.6.4")
     export.tag("CSD-010", "btn_interact_attach")            # -> the tag to click
     export.tag("CSD-091", "btn_chat_attachment_open.<message>", key="m1")
     export.seen("CSD-091", "btn_chat_attachment_open.<message>", ui_tags)   # -> the drawn tags that match

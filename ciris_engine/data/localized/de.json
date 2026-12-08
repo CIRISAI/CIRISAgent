@@ -4537,7 +4537,10 @@
     "community_confirm_signs_node": "Sie, mit Ihrem eigenen Schlüssel. Dieser Knoten führt die Regel des Raums aus, und die Personen im Raum entscheiden.",
     "community_write_not_served": "Dieser Knoten unterstützt diese Änderung nicht.",
     "community_removal_held": "Ihre Signatur wurde gesendet. Die Entfernung wartet auf die Regel des Raums.",
-    "community_add_key_needed": "Geben Sie zuerst den Schlüssel der Person ein oder wählen Sie ihn aus."
+    "community_add_key_needed": "Geben Sie zuerst den Schlüssel der Person ein oder wählen Sie ihn aus.",
+    "setup_complete_desc_no_agent": "Dieses Gerät ist eingerichtet und einsatzbereit.",
+    "files_bytes_arriving": "Diese Datei trifft noch ein",
+    "files_arriving_body": "Diese Datei ist groß, daher kommt sie in Teilen auf dieses Gerät, und einige sind noch unterwegs. Der Vorgang schließt von selbst ab; prüfen Sie es in Kürze erneut."
   },
   "prompts": {
     "formatters": {
@@ -7290,7 +7293,9 @@
     "custody_of_a_stream": "Eine große Datei wird in Teilen aufbewahrt, daher gibt es keine einzelne Liste darüber, wer sie aufbewahrt.",
     "custody_read_failed": "Dieses Gerät konnte nicht lesen, wer Kopien dieser Datei aufbewahrt.",
     "not_yours": "Nur die Person, die eine Datei geteilt hat, kann sie zurückziehen.",
-    "revision_awaits_persist": "Das Umbenennen, Verschieben oder Ersetzen einer Datei ist noch nicht verfügbar."
+    "revision_awaits_persist": "Das Umbenennen, Verschieben oder Ersetzen einer Datei ist noch nicht verfügbar.",
+    "chunks_pending": "Die Teile dieser Datei sind noch nicht alle auf diesem Gerät angekommen. Die Datei öffnet sich, sobald alle Teile angekommen sind; versuchen Sie es in Kürze erneut.",
+    "chunk_did_not_open": "Ein Teil dieser Datei konnte auf diesem Gerät nicht geöffnet werden, daher wurde die Datei nicht geöffnet."
   },
   "call_room_has_no_key": "Anrufe in öffentlichen Räumen warten auf Moderation.",
   "files_chunked_not_served": "Dateien über 1 MB können noch nicht gesendet werden.",

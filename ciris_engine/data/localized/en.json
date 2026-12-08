@@ -4660,7 +4660,10 @@
     "approve_device_shown": "Shown {secs} s ago",
     "files_other_devices": "This file may not open on other devices yet.",
     "chat_no_answer": "This device didn't answer. Check that CIRIS is running, then refresh.",
-    "common_try_again": "Try again"
+    "common_try_again": "Try again",
+    "setup_complete_desc_no_agent": "This device is set up and ready to use.",
+    "files_bytes_arriving": "This file is still arriving",
+    "files_arriving_body": "It is large, so it comes to this device in parts, and some are still on the way. It finishes on its own; check again in a moment."
   },
   "conscience": {
     "repeated_speak_guidance": "You already spoke in response to this task, do not speak twice unless your first utterance was so grossly inadequate you must correct yourself, and if so, start with, 'I apologize'",
@@ -7315,7 +7318,9 @@
     "custody_of_a_stream": "A large file is kept in parts, so there's no single list of who keeps it.",
     "custody_read_failed": "This device couldn't read who keeps copies of this file.",
     "not_yours": "Only the person who shared a file can withdraw it.",
-    "revision_awaits_persist": "Renaming, moving or replacing a file isn't available yet."
+    "revision_awaits_persist": "Renaming, moving or replacing a file isn't available yet.",
+    "chunks_pending": "This file's parts aren't all on this device yet. It opens once they arrive; try again shortly.",
+    "chunk_did_not_open": "Part of this file couldn't be opened on this device, so the file wasn't opened."
   },
   "call_room_has_no_key": "Calls in public rooms wait on moderation.",
   "files_chunked_not_served": "Files over 1 MB can't be sent yet.",

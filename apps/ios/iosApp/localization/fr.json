@@ -4537,7 +4537,10 @@
     "community_removal_held": "Votre signature a été envoyée. L'exclusion attend l'application de la règle du salon.",
     "community_add_key_needed": "Saisissez ou sélectionnez d'abord la clé de la personne.",
     "child_safety_no_answer_title": "Aucune réponse du nœud",
-    "child_safety_restate_unanswered": "On ne sait pas si votre tranche d'âge a été enregistrée. La configuration ci-dessus est relue."
+    "child_safety_restate_unanswered": "On ne sait pas si votre tranche d'âge a été enregistrée. La configuration ci-dessus est relue.",
+    "setup_complete_desc_no_agent": "Cet appareil est configuré et prêt à l'emploi.",
+    "files_bytes_arriving": "Ce fichier est encore en train d'arriver",
+    "files_arriving_body": "Il est volumineux, il arrive donc sur cet appareil en plusieurs parties, et certaines sont encore en chemin. Le transfert se termine automatiquement ; vérifiez à nouveau dans un instant."
   },
   "prompts": {
     "formatters": {
@@ -7315,7 +7318,9 @@
     "custody_of_a_stream": "Un fichier volumineux est conservé en plusieurs parties, il n'existe donc pas de liste unique de qui le conserve.",
     "custody_read_failed": "Cet appareil n'a pas pu lire qui conserve des copies de ce fichier.",
     "not_yours": "Seule la personne qui a partagé un fichier peut le retirer.",
-    "revision_awaits_persist": "Renommer, déplacer ou remplacer un fichier n'est pas encore disponible."
+    "revision_awaits_persist": "Renommer, déplacer ou remplacer un fichier n'est pas encore disponible.",
+    "chunks_pending": "Les parties de ce fichier ne sont pas toutes encore sur cet appareil. Il s'ouvrira dès qu'elles seront arrivées ; réessayez dans un instant.",
+    "chunk_did_not_open": "Une partie de ce fichier n'a pas pu être ouverte sur cet appareil, le fichier n'a donc pas été ouvert."
   },
   "call_room_has_no_key": "Les appels dans les salons publics attendent la modération.",
   "files_chunked_not_served": "Les fichiers de plus de 1 Mo ne peuvent pas encore être envoyés.",

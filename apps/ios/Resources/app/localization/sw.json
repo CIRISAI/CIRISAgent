@@ -4537,7 +4537,10 @@
     "child_safety_restate_recorded_minor": "Wigo wako wa umri umewekwa. Mipangilio chaguomsingi ya ulinzi inatumika.",
     "child_safety_restate_recorded_adult": "Wigo wako wa umri umewekwa.",
     "child_safety_write_unanswered": "Hajulikani kama mabadiliko haya yalifanyika. Orodha iliyo chini inasomwa tena.",
-    "chat_file_added_unread": "{who} aliongeza faili ambalo nodi hii haiwezi kufungua"
+    "chat_file_added_unread": "{who} aliongeza faili ambalo nodi hii haiwezi kufungua",
+    "setup_complete_desc_no_agent": "Kifaa hiki kimesanidiwa na kiko tayari kutumika.",
+    "files_bytes_arriving": "Faili hii bado inawasili",
+    "files_arriving_body": "Ni kubwa, kwa hivyo inakuja kwenye kifaa hiki katika sehemu, na baadhi bado ziko njiani. Inakamilika yenyewe; angalia tena baada ya muda mfupi."
   },
   "prompts": {
     "formatters": {
@@ -7290,7 +7293,9 @@
     "custody_of_a_stream": "Faili kubwa huhifadhiwa katika sehemu, kwa hivyo hakuna orodha moja ya wanaoihifadhi.",
     "custody_read_failed": "Kifaa hiki hakikuweza kusoma ni nani anayehifadhi nakala za faili hili.",
     "not_yours": "Ni mtu aliyeshiriki faili pekee anayeweza kuliondoa.",
-    "revision_awaits_persist": "Kubadilisha jina, kuhamisha au kubadilisha faili haipatikani bado."
+    "revision_awaits_persist": "Kubadilisha jina, kuhamisha au kubadilisha faili haipatikani bado.",
+    "chunks_pending": "Sehemu za faili hili hazipo zote kwenye kifaa hiki bado. Linafunguka zitakapofika; jaribu tena baada ya muda mfupi.",
+    "chunk_did_not_open": "Sehemu ya faili hili haikuweza kufunguliwa kwenye kifaa hiki, kwa hivyo faili halikufunguliwa."
   },
   "call_room_has_no_key": "Simu katika vyumba vya jamii hungoja usimamizi.",
   "files_chunked_not_served": "Faili zinazozidi 1 MB haziwezi kutumwa bado.",

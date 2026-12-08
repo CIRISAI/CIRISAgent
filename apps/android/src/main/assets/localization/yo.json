@@ -4635,7 +4635,10 @@
     "child_safety_restate_recorded_minor": "A ti tò ààlà ọjọ́orí rẹ. Àwọn ìṣètò ààbò àkọ́kọ́ ń ṣiṣẹ́.",
     "child_safety_restate_recorded_adult": "A ti tò ààlà ọjọ́orí rẹ.",
     "child_safety_write_unanswered": "A kò mọ̀ bóyá a ṣe àyípadà yìí. A tún ka àkójọ tí ó wà nísàlẹ̀.",
-    "chat_file_added_unread": "{who} fi fáìlì kún èyí tí nódù yìí kò lè ṣí"
+    "chat_file_added_unread": "{who} fi fáìlì kún èyí tí nódù yìí kò lè ṣí",
+    "setup_complete_desc_no_agent": "Ẹ̀rọ yìí ti ṣètò tán, ó sì ti ṣetán fún lílò.",
+    "files_bytes_arriving": "Fáìlì yìí ṣì ń dé.",
+    "files_arriving_body": "Ó tóbi, nítorí náà ó ń dé ẹ̀rọ yìí ní ẹ̀yà-ẹ̀yà, apá kan sì ṣì ń bọ̀. Ó máa parí fúnra rẹ̀; ṣàyẹ̀wò lẹ́ẹ̀kansi láìpẹ́."
   },
   "conscience": {
     "ponder_attempted": "Mo gbìyànjú láti {action}",
@@ -7290,7 +7293,9 @@
     "custody_of_a_stream": "A máa ń pa fáìlì ńlá mọ́ ní àwọn ẹ̀yà, nítorí náà kò sí àtòjọ kan ṣoṣo ti ẹni tí ó pa á mọ́.",
     "custody_read_failed": "Ẹ̀rọ yìí kò lè ka ẹni tí ó tọ́jú àwọn àdàkọ fáìlì yìí.",
     "not_yours": "Ẹni tí ó pín fáìlì kan nìkan ni ó lè yọ ọ́ kúrò.",
-    "revision_awaits_persist": "Àtúnsọ orúkọ, gbígbé tàbí ìyípadà fáìlì kò tíì wà."
+    "revision_awaits_persist": "Àtúnsọ orúkọ, gbígbé tàbí ìyípadà fáìlì kò tíì wà.",
+    "chunks_pending": "Kì í ṣe gbogbo àwọn apá fáìlì yìí ni ó ti dé ẹ̀rọ yìí síi. Yóò ṣí nígbà tí wọ́n bá dé; gbìyànjú lẹ́ẹ̀kansi láìpẹ́.",
+    "chunk_did_not_open": "Apá kan nínú fáìlì yìí kò lè ṣí sílẹ̀ lórí ẹ̀rọ yìí, nítorí náà a kò ṣí fáìlì náà."
   },
   "call_room_has_no_key": "Àwọn ìpè nínú àwọn yàrá ìlú gbangba ń dúró de àmójútó.",
   "files_chunked_not_served": "A kò tíì lè fi àwọn fáìlì tí ó ju 1 MB ránṣẹ́.",

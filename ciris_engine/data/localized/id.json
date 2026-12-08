@@ -4635,7 +4635,10 @@
     "child_safety_restate_recorded_adult": "Rentang usia Anda telah ditetapkan.",
     "child_safety_write_unanswered": "Tidak diketahui apakah perubahan ini dilakukan. Daftar di bawah ini dibaca ulang.",
     "chat_file_added_unread": "{who} menambahkan berkas yang tidak dapat dibuka oleh node ini",
-    "call_chat": "Obrolan"
+    "call_chat": "Obrolan",
+    "setup_complete_desc_no_agent": "Perangkat ini sudah disiapkan dan siap digunakan.",
+    "files_bytes_arriving": "Berkas ini masih dalam perjalanan",
+    "files_arriving_body": "Berkas ini berukuran besar, sehingga sampai ke perangkat ini secara bertahap, dan sebagian masih dalam perjalanan. Proses ini akan selesai dengan sendirinya; periksa lagi sebentar lagi."
   },
   "conscience": {
     "ponder_attempted": "Saya mencoba untuk {action}",
@@ -7290,7 +7293,9 @@
     "custody_of_a_stream": "Berkas besar disimpan dalam beberapa bagian, sehingga tidak ada satu daftar tunggal tentang siapa yang menyimpannya.",
     "custody_read_failed": "Perangkat ini tidak dapat membaca siapa yang menyimpan salinan file ini.",
     "not_yours": "Hanya orang yang membagikan berkas yang dapat menariknya kembali.",
-    "revision_awaits_persist": "Mengganti nama, memindahkan, atau mengganti berkas belum tersedia."
+    "revision_awaits_persist": "Mengganti nama, memindahkan, atau mengganti berkas belum tersedia.",
+    "chunks_pending": "Bagian-bagian berkas ini belum semuanya ada di perangkat ini. Berkas akan terbuka setelah semuanya tiba; coba lagi sebentar lagi.",
+    "chunk_did_not_open": "Sebagian dari berkas ini tidak dapat dibuka di perangkat ini, sehingga berkas tidak dibuka."
   },
   "call_room_has_no_key": "Panggilan di ruang publik menunggu moderasi.",
   "files_chunked_not_served": "File di atas 1 MB belum dapat dikirim.",

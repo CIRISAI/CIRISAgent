@@ -4537,7 +4537,10 @@
     "approve_device_shown": "{secs} 秒前显示",
     "files_other_devices": "此文件可能尚无法在其他设备上打开。",
     "chat_no_answer": "本设备未作出响应。请检查 CIRIS 是否正在运行，然后刷新。",
-    "common_try_again": "重试"
+    "common_try_again": "重试",
+    "files_bytes_arriving": "此文件仍在送达中",
+    "files_arriving_body": "该文件较大，因此会分块送达本设备，其中一些仍在途中。它会自行完成；请稍后再次检查。",
+    "setup_complete_desc_no_agent": "此设备已设置完成，可以使用。"
   },
   "prompts": {
     "formatters": {
@@ -7290,7 +7293,9 @@
     "custody_of_a_stream": "大型文件分块保存，因此不存在统一的保管者列表。",
     "custody_read_failed": "此设备无法读取谁持有此文件的副本。",
     "not_yours": "只有分享文件的人才能撤回该文件。",
-    "revision_awaits_persist": "重命名、移动或替换文件的功能尚不可用。"
+    "revision_awaits_persist": "重命名、移动或替换文件的功能尚不可用。",
+    "chunks_pending": "此文件的各部分尚未全部到达此设备。待其送达后即可打开；请稍后重试。",
+    "chunk_did_not_open": "此文件的部分内容无法在此设备上打开，因此该文件未能打开。"
   },
   "call_room_has_no_key": "公共房间中的通话需等待审核。",
   "files_chunked_not_served": "尚不支持发送超过 1 MB 的文件。",

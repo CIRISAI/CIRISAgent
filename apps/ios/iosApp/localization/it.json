@@ -4537,7 +4537,10 @@
     "child_safety_restate_recorded_minor": "La tua fascia d'età è impostata. Le impostazioni predefinite di protezione sono attive.",
     "child_safety_restate_recorded_adult": "La tua fascia d'età è impostata.",
     "child_safety_write_unanswered": "Non si sa se questa modifica sia stata effettuata. L'elenco qui sotto viene letto di nuovo.",
-    "call_chat": "Chat"
+    "call_chat": "Chat",
+    "setup_complete_desc_no_agent": "Questo dispositivo è configurato e pronto all'uso.",
+    "files_bytes_arriving": "Questo file sta ancora arrivando",
+    "files_arriving_body": "È di grandi dimensioni, quindi arriva su questo dispositivo in più parti, e alcune sono ancora in arrivo. Si completa da solo; controlla di nuovo tra poco."
   },
   "prompts": {
     "formatters": {
@@ -7315,7 +7318,9 @@
     "custody_of_a_stream": "Un file di grandi dimensioni viene conservato in parti, quindi non esiste un unico elenco di chi lo conserva.",
     "custody_read_failed": "Questo dispositivo non è riuscito a leggere chi detiene copie di questo file.",
     "not_yours": "Solo la persona che ha condiviso un file può ritirarlo.",
-    "revision_awaits_persist": "Rinominare, spostare o sostituire un file non è ancora disponibile."
+    "revision_awaits_persist": "Rinominare, spostare o sostituire un file non è ancora disponibile.",
+    "chunks_pending": "Le parti di questo file non sono ancora tutte su questo dispositivo. Si aprirà non appena arriveranno; riprova a breve.",
+    "chunk_did_not_open": "Una parte di questo file non ha potuto essere aperta su questo dispositivo, quindi il file non è stato aperto."
   },
   "call_room_has_no_key": "Le chiamate nelle stanze pubbliche attendono la moderazione.",
   "files_chunked_not_served": "I file superiori a 1 MB non possono ancora essere inviati.",

@@ -4537,7 +4537,10 @@
     "approve_device_shown": "Mostrado há {secs} s",
     "files_other_devices": "Este arquivo pode ainda não abrir em outros dispositivos.",
     "chat_no_answer": "Este dispositivo não respondeu. Verifique se o CIRIS está executando, depois atualize.",
-    "common_try_again": "Tentar novamente"
+    "common_try_again": "Tentar novamente",
+    "setup_complete_desc_no_agent": "Este dispositivo está configurado e pronto para usar.",
+    "files_bytes_arriving": "Este arquivo ainda está chegando",
+    "files_arriving_body": "Ele é grande, então chega a este dispositivo em partes, e algumas ainda estão a caminho. Ele termina por conta própria; verifique novamente daqui a pouco."
   },
   "prompts": {
     "formatters": {
@@ -7315,7 +7318,9 @@
     "custody_of_a_stream": "Um arquivo grande é mantido em partes, portanto não há uma única lista de quem o mantém.",
     "custody_read_failed": "Este dispositivo não conseguiu ler quem mantém cópias deste arquivo.",
     "not_yours": "Somente a pessoa que compartilhou um arquivo pode retirá-lo.",
-    "revision_awaits_persist": "Renomear, mover ou substituir um arquivo ainda não está disponível."
+    "revision_awaits_persist": "Renomear, mover ou substituir um arquivo ainda não está disponível.",
+    "chunks_pending": "Nem todas as partes deste arquivo estão neste dispositivo ainda. Ele abre assim que elas chegarem; tente novamente em breve.",
+    "chunk_did_not_open": "Parte deste arquivo não pôde ser aberta neste dispositivo, portanto o arquivo não foi aberto."
   },
   "call_room_has_no_key": "As chamadas em salas públicas aguardam moderação.",
   "files_chunked_not_served": "Arquivos com mais de 1 MB ainda não podem ser enviados.",

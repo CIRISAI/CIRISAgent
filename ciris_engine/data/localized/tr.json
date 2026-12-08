@@ -4537,7 +4537,10 @@
     "child_safety_restate_recorded_adult": "Yaş aralığınız ayarlandı.",
     "child_safety_write_unanswered": "Bu değişikliğin yapılıp yapılmadığı bilinmiyor. Aşağıdaki liste yeniden okunuyor.",
     "chat_file_added_unread": "{who} bu düğümün açamadığı bir dosya ekledi",
-    "call_chat": "Sohbet"
+    "call_chat": "Sohbet",
+    "files_bytes_arriving": "Bu dosya hâlâ geliyor",
+    "files_arriving_body": "Büyük olduğu için bu cihaza parçalar halinde geliyor ve bazı parçalar hâlâ yolda. Kendiliğinden tamamlanır; birazdan tekrar kontrol edin.",
+    "setup_complete_desc_no_agent": "Bu cihaz kuruldu ve kullanıma hazır."
   },
   "prompts": {
     "formatters": {
@@ -7290,7 +7293,9 @@
     "custody_of_a_stream": "Büyük bir dosya parçalar halinde tutulur, bu yüzden onu kimin tuttuğuna dair tek bir liste yoktur.",
     "custody_read_failed": "Bu cihaz bu dosyanın kopyalarını kimin tuttuğunu okuyamadı.",
     "not_yours": "Bir dosyayı yalnızca onu paylaşan kişi geri çekebilir.",
-    "revision_awaits_persist": "Bir dosyayı yeniden adlandırmak, taşımak ya da değiştirmek henüz kullanılamıyor."
+    "revision_awaits_persist": "Bir dosyayı yeniden adlandırmak, taşımak ya da değiştirmek henüz kullanılamıyor.",
+    "chunks_pending": "Bu dosyanın tüm parçaları henüz bu cihazda değil. Hepsi geldiğinde açılır; kısa süre sonra tekrar deneyin.",
+    "chunk_did_not_open": "Bu dosyanın bir bölümü bu cihazda açılamadı, bu yüzden dosya açılmadı."
   },
   "call_room_has_no_key": "Herkese açık odalardaki aramalar moderasyonu bekler.",
   "files_chunked_not_served": "1 MB üzerindeki dosyalar henüz gönderilemiyor.",

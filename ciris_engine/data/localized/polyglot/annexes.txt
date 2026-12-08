@@ -49,10 +49,9 @@ Mapping CIRIS principles to existing regulatory frameworks:
 
 ## Annex D · الملحق D · 附录D — Catastrophic-Risk Evaluation (CRE) Protocol · بروتوكول تقييم المخاطر الكارثية · 灾难性风险评估协议
 
-**Triggering conditions · شروط التفعيل · 触发条件:**
-* Compute threshold exceeding 10²⁶ FLOP
-* RM ≥ 4 (Book VI Ch. 3, Step B); the Stewardship Tier never opens a CRE
-* Novel-capability designation by WA
+**Trigger and criteria · المُفعِّل والمعايير · 触发条件与标准:**
+* RM ≥ 4 (Book VI Ch. 3, Step B) is the one trigger; the Stewardship Tier never opens a CRE
+* Training compute above 10²⁶ FLOP is one of the criteria the evaluation then applies (CC 8.8.2), not a trigger
 
 **CRE process · عملية تقييم المخاطر الكارثية:**
 1. Multi-disciplinary review panel (technical, ethical, jurisdictional)

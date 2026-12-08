@@ -168,6 +168,18 @@ def test_the_installed_server_is_reported_honestly() -> None:
 # ------------------------------------------------------------------------------------------- the two tools
 
 
+@pytest.fixture(autouse=True)
+def _no_real_signer_or_stick(tmp_path, monkeypatch):
+    """`--sign` looks for a ciris-server and for a holder's USB stick. A test must never find the real ones: this
+    machine may have a holder's stick mounted."""
+    empty = tmp_path / "no-volumes"
+    empty.mkdir()
+    monkeypatch.setattr(holder_signing, "MOUNT_ROOTS", (str(empty),))
+    monkeypatch.setattr(holder_signing, "BUILT_SERVER_GLOBS", ())
+    monkeypatch.setattr("shutil.which", lambda _name: None)
+    monkeypatch.delenv("CIRIS_SERVER_BIN", raising=False)
+
+
 def _fake_server(tmp_path: Path, engine_secret_ref: str = A1, *, exit_code: int = 0, sha: str = "") -> Path:
     """A stand-in `ciris-server`: checks the verb and flags, signs the file's bytes as read (the fixture composite)."""
     script = tmp_path / "fake-ciris-server"
@@ -176,6 +188,8 @@ def _fake_server(tmp_path: Path, engine_secret_ref: str = A1, *, exit_code: int 
 import base64, hashlib, hmac, json, sys
 args = sys.argv[1:]
 assert args[:2] == ["accord", "sign-bytes"], args
+if len(args) == 2:  # the tool's probe: a server that has the verb prints its usage and signs nothing
+    sys.exit("usage: ciris-server accord sign-bytes --key-id <holder> --usb <dir> --in <file>")
 ref = args[args.index("--identity-ref") + 1]
 assert args[args.index("--key-id") + 1] in ("A1", "B1", "C1") and "--mldsa-seed" in args, args
 data = open(args[args.index("--in") + 1], "rb").read()
@@ -206,7 +220,8 @@ def accord_tool(tmp_path, monkeypatch):
 
 def _sign(tool, monkeypatch, server: Path, tmp_path: Path, *extra: str) -> int:
     seed = tmp_path / "seed-never-read"
-    monkeypatch.setattr(sys, "argv", ["x", "--sign", "--server-bin", str(server), "--mldsa-seed", str(seed), *extra])
+    argv = ["x", "--sign", "--yes", "--server-bin", str(server), "--mldsa-seed", str(seed), *extra]
+    monkeypatch.setattr(sys, "argv", argv)
     return tool.main()
 
 
@@ -227,9 +242,11 @@ def test_accord_sign_failure_restores_the_previous_files(accord_tool, monkeypatc
 
 
 def test_accord_sign_without_the_composite_path_changes_nothing(accord_tool, monkeypatch, capsys) -> None:
+    """`--sign` alone looks for the signer and the holder's stick; finding neither, it says so and changes nothing."""
     monkeypatch.setattr(sys, "argv", ["x", "--sign"])
     assert accord_tool.main() == 1
-    assert accord_tool.MANIFEST.read_bytes() == b'{"files":{},"old":true}\n' and "usage" in capsys.readouterr().out
+    assert accord_tool.MANIFEST.read_bytes() == b'{"files":{},"old":true}\n'
+    assert "no ciris-server with `accord sign-bytes`" in capsys.readouterr().out
 
 
 def test_another_holder_signs_with_key_id(accord_tool, monkeypatch, tmp_path) -> None:
@@ -290,7 +307,7 @@ def test_template_sign_without_the_composite_path_fails_clearly(template_tool, m
     monkeypatch.setattr(sys, "argv", ["x", "--sign"])
     assert template_tool.main() == 1
     out = capsys.readouterr().out
-    assert "--server-bin" in out and "--mldsa-seed" in out and not template_tool.HYBRID.exists()
+    assert "--server-bin" in out and "CIRIS_SERVER_BIN" in out and not template_tool.HYBRID.exists()
     assert not template_tool.MANIFEST.exists(), "the failed run restores what was there: nothing"
 
 

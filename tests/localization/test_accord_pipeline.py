@@ -592,6 +592,9 @@ def test_translation_master_substitutes_only_the_two_terms_of_art() -> None:
         "the signed records nodes exchange judge conformance"
     )
     assert m("The wire carries it: consent") == "The signed records nodes exchange carry it: consent"
+    assert m("never a promise. The wire enforces only the single-owner invariant") == (
+        "never a promise. The signed records nodes exchange enforce only the single-owner invariant"
+    )
     assert m("In this text, *the wire* means the signed records") == (
         "In this text, the English term *the wire* means the signed records"
     )

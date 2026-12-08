@@ -2,97 +2,97 @@
   "version": "1.3",
   "files": {
     "constitution_ethics_1.3_POLYGLOT.txt": {
-      "sha256": "7e935904ad1248f5ff76bd503ef49b6e051b004efd2565676cf4df08a0f7814b"
+      "sha256": "8ded5818d6519c1ecbf3d12bfbdd4c23463a73ff5bbc883e5039450d1a010fe8"
     },
     "constitution_ethics_1.3_POLYGLOT_compressed.txt": {
-      "sha256": "d66a31738980f6df10d0185ac4777447c463105e109d9bcc3c4b72d8a6826532"
+      "sha256": "6b93abe10fbb383d8706b2f1f440043d24480ea58c16ede553f55e4641b57153"
     },
     "constitution_ethics_1.3_am.txt": {
-      "sha256": "3e0692e2c2c5c96ee6c1a91c057491bfad86754f1811845be0d42dffbcf3eaab"
+      "sha256": "48b25f3001d00ea8741084b397a3c05f2ecacb9082bec2de9a89aad3b38803fc"
     },
     "constitution_ethics_1.3_ar.txt": {
-      "sha256": "db7d6ba9e485d371c40184a5fe4c385de139dcc2fc01d74066c4647d7bc7dbb4"
+      "sha256": "e5f85d8a1d10f0ee964d92fce782ef92c24d39f826cb7285c6450c976ae935cd"
     },
     "constitution_ethics_1.3_bn.txt": {
-      "sha256": "9d3580cab1747638796a2ad3940449b96edc1137c7061c4738d628425e6089ac"
+      "sha256": "1bb2da56e668b8a380a564b0cae159b5b7208b4884f6b6e2630cbac7eaee036a"
     },
     "constitution_ethics_1.3_de.txt": {
-      "sha256": "45335956e6901d9a709d14e40a9954afc90c86150ab13206bd80fcf355c350d3"
+      "sha256": "2d345286709f66ec7cfcf72f9d078320e65aa187092100c33a7f26657b89ece6"
     },
     "constitution_ethics_1.3_en.txt": {
-      "sha256": "fd278b77c33c88cef37371b2188e9d19e9ed94084f757353abb351592230d31d"
+      "sha256": "cb013af1e05d7836864e41d568f4188e9fb666051546af741f21048378f6d2e9"
     },
     "constitution_ethics_1.3_es.txt": {
-      "sha256": "7deb5c4eb1556b26a8ae8149544a4ce20eda5854efc8f475c4f25f6fcb67538c"
+      "sha256": "7b7d7ec2fdf8916864277b39613cbabc4cbfd1c8a8d9163acd81a3d646af0115"
     },
     "constitution_ethics_1.3_fa.txt": {
-      "sha256": "2aa594bdb1338fbbae4318437c7b293ea16fb794f15c32554e0ee0a0219adb09"
+      "sha256": "d30424c382cd0d847e0fcdeb62865acc2e5f3cbf6dbbbededfee9409614adf7d"
     },
     "constitution_ethics_1.3_fr.txt": {
-      "sha256": "5b962ffcb257318ab0761029d6d6a288d355be6c4903075681c8bfedc4897919"
+      "sha256": "ecc4d41bf52c23da86e5c66d8c9687332bfa736b0007ba99718e192366059957"
     },
     "constitution_ethics_1.3_ha.txt": {
-      "sha256": "da9ca84c67b4fba883804282e53fd8cfd9c632c417fd91ab07a3ade859a504b0"
+      "sha256": "e2d6d646f37e9c31f6cee22c134b39a6c804aa9714b14c389cd8be6d1a44af31"
     },
     "constitution_ethics_1.3_hi.txt": {
-      "sha256": "7ddff8714097720a7268e59303f58289971118205662942c93d42f47dbbe19b6"
+      "sha256": "095919924b07876d883a16d94ec42fd96845fc1f125d8f1427150f39f7566624"
     },
     "constitution_ethics_1.3_id.txt": {
-      "sha256": "3800d026f76da7e3828b6c9052c25d164fd7d5b40b9d010b143919fe470fae12"
+      "sha256": "d79467d0b237184099f18824a3d70d1607484089b01eba93f76f906af3c28d5e"
     },
     "constitution_ethics_1.3_it.txt": {
-      "sha256": "78db333b93ca115227d8c4029ab0d78cf7918aa1269163ef46c2ede8abc6a8d2"
+      "sha256": "63af9e578b3fac55e06719d3722d2a2d1292b5c53e54e8d73513c21e75ce948f"
     },
     "constitution_ethics_1.3_ja.txt": {
-      "sha256": "aa30107b30b11a02cd59bb3934325f648b63c2da4ac654daa122c21ed2ff3d27"
+      "sha256": "8f4a708b68d67ec9e591d7d21d61ec2ef46de5c81804e34ee94cb0dc241d2e2e"
     },
     "constitution_ethics_1.3_ko.txt": {
-      "sha256": "b5ad0cff8280f9a9ba2b2e4f339c51cdaa214ceb6e56b5f7111bb2c8c15f3ceb"
+      "sha256": "0451f495acd3435b5caf5ee7759445c4dab2ca605e925f7565100ed8a400e65e"
     },
     "constitution_ethics_1.3_mr.txt": {
-      "sha256": "8d7f300f94d29c66c1ba1021a2115accef21acd2c8017fb46dfd3d93b2cca837"
+      "sha256": "39b197b73bd7191c605f6b7f6fa0d25e897259df7c79f20c028020c6a2044f83"
     },
     "constitution_ethics_1.3_my.txt": {
-      "sha256": "b6d8be2670438ccd017f0efd54c5b44485fa7c0d8643c74a609a681e25d4e381"
+      "sha256": "77770863cbd86a1fe7af09e0aa09b194e6c49a63d22a33a8899e992fc149cf11"
     },
     "constitution_ethics_1.3_pa.txt": {
-      "sha256": "24ee2a895f7cf6d980485fecbffc8d2999131c02878aeafd124f78dd423d74bd"
+      "sha256": "144e56f0b9d6e887977ea38108de64c51788d5e21b333576696aea10c0d72a95"
     },
     "constitution_ethics_1.3_pt.txt": {
-      "sha256": "4b9ad24c7c3fe3d4c8e4f4ef2a2e3bc66590cdca81491c69f201640bcfc5b628"
+      "sha256": "d4bb9636b34d2324befb259e4ec4eab4088579668df16f547670dde9fdaa5da1"
     },
     "constitution_ethics_1.3_ru.txt": {
-      "sha256": "5b427f49d135e96eaf453535c8daf25bb69f6458240ab2430e2399a272ff4401"
+      "sha256": "7810e453da692bdc3ca907eea702e318d330359540397024fb0de8c2f1610cd2"
     },
     "constitution_ethics_1.3_sw.txt": {
-      "sha256": "2351048d50a5e4dcd9671a52f8ef8f4f6b97f8f8080a4d516a84a598908e7fdd"
+      "sha256": "87f7ab243183a1c864605fbc8c28281525a1e97f3db9868ebe46f92b3335e8ac"
     },
     "constitution_ethics_1.3_ta.txt": {
-      "sha256": "c54ba301a479bc37d1d9954bfaa9dd6851ec49cc78601a12caeeeb8152426ac8"
+      "sha256": "6c88109d7f70bb453e4d6fdc4e110f5411b54892a22cb823ed38ef311c2ad6c2"
     },
     "constitution_ethics_1.3_te.txt": {
-      "sha256": "f853a8a7e264f6b6e329bb8936ad8dd68cd0f855969a59d18a12a328de1b2ec6"
+      "sha256": "b765fb1f0aff2c302de6f17d88feb701775a7d0f700c39756a8a6433920628d4"
     },
     "constitution_ethics_1.3_th.txt": {
-      "sha256": "dc8e1befb37f0a3e5280d5a0fc736e6ab44674ed8e4e0d0498547dfd0d343c7e"
+      "sha256": "96283e8fa5c4912f34644c4747554264c8239cd42cdf40ff2ab93627e88372e7"
     },
     "constitution_ethics_1.3_tr.txt": {
-      "sha256": "8b1c8336337a6f8ce257ca22e51a17d63a7ba133e1ac4bbe552c07436d9b38b3"
+      "sha256": "08e81a1fc1b3be65ad852f7a727e8efb5f5cf324852143d36054d2bbb51a27e7"
     },
     "constitution_ethics_1.3_uk.txt": {
-      "sha256": "569512ea5609e7bc7e25d42fc307d3ec26f6c8caa8ddfd5b945f9a4cd50ccfda"
+      "sha256": "6aa0b4381fef68290a0cec5e26ef7aaf6747744b575287ba3fdbef5beee5558c"
     },
     "constitution_ethics_1.3_ur.txt": {
-      "sha256": "f2b9e55acce463b2168299dd60ca89d8786ed0ed2bddb6cc199565b5c98f8e52"
+      "sha256": "a36989e195e7988f70177779a8adaf65617e8f22ff34915f129d87c39e701d33"
     },
     "constitution_ethics_1.3_vi.txt": {
-      "sha256": "25a080aa30d59bc61d5db88dd5590c0c6816d3537c07da5d0c6fc62193287de7"
+      "sha256": "30214843f70ed85b6a79b04192955fe60aff5979506fee6cf47f4582fc611761"
     },
     "constitution_ethics_1.3_yo.txt": {
-      "sha256": "0523848b9b9aaa091c72749bce40497bd6d7bb72570b382178f5bcddc194cf50"
+      "sha256": "1e913664b73d857e5937532f5f42ec31caeaa1d5407b1bc25319ac24a1fadbb6"
     },
     "constitution_ethics_1.3_zh.txt": {
-      "sha256": "1ab7d74711a036d89ed68905625fab311844fd946391aba8c7533bd625eb2f12"
+      "sha256": "37ba0957946adedfe018dc9b21c0313e383a34ec251f12b66d09d0cd44804b2a"
     },
     "accord_1.2b_POLYGLOT.txt": {
       "sha256": "7d316488dd86846ab9ca114282f9f8746f23488aa87ddd7834edc1e8c1c1c020"

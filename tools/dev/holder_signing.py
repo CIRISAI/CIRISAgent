@@ -21,7 +21,7 @@ import pathlib
 import subprocess
 import sys
 import tempfile
-from typing import Any, List, Optional
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
@@ -81,8 +81,11 @@ def sign_command(key_label: str, signer: str, preimage_path: pathlib.Path, serve
             "--in", str(preimage_path), "--identity-ref", signer]
 
 
-def prepare(domain: str, manifest: pathlib.Path, preimage_path: pathlib.Path, key_label: str = "A1") -> int:
-    """Write the BINARY preimage file (no trailing newline) and print everything the holder needs to check it."""
+def prepare(
+    domain: str, manifest: pathlib.Path, preimage_path: pathlib.Path, key_label: str = "A1", quiet: bool = False
+) -> int:
+    """Write the BINARY preimage file (no trailing newline) and print everything the holder needs to check it.
+    ``quiet``: write the file and print only the two digests (--sign has already said what is signed)."""
     hms = _hms()
     signer = hms.ACCORD_HOLDERS.get(key_label)
     if signer is None:
@@ -98,6 +101,10 @@ def prepare(domain: str, manifest: pathlib.Path, preimage_path: pathlib.Path, ke
     preimage = hms.signing_preimage(domain, message)
     preimage_path.parent.mkdir(parents=True, exist_ok=True)
     preimage_path.write_bytes(preimage)
+    if quiet:
+        print(f"bytes to sign: {len(preimage)} bytes, sha256 {hashlib.sha256(preimage).hexdigest()} "
+              f"(the statement's digest {message.hex()})", file=sys.stderr)
+        return 0
     print(f"manifest:      {manifest}")
     print(f"  sha256:      {sha256_hex}")
     print(f"  size:        {size}")
@@ -265,7 +272,7 @@ def check_signature(domain: str, manifest: pathlib.Path, sig_path: pathlib.Path)
 
 KNOWN_FLAGS = frozenset(
     {"--check", "--check-signature", "--prepare", "--as-is", "--attach", "--preimage", "--sign", "--key-id",
-     "--server-bin", "--mldsa-seed", "--usb", "--piv-slot", "--module", "--pin-stdin"}
+     "--server-bin", "--mldsa-seed", "--usb", "--piv-slot", "--module", "--pin-stdin", "--yes", "--explain"}
 )
 
 
@@ -291,18 +298,241 @@ def opt(name: str) -> Optional[str]:
     return None
 
 
+#: Where a removable volume is mounted (Linux desktop, older Linux, macOS).
+MOUNT_ROOTS = ("/media", "/run/media", "/mnt", "/Volumes")
+#: A built ciris-server beside a CIRISServer checkout, when the one on PATH is too old for the verb.
+BUILT_SERVER_GLOBS = ("CIRISServer*/target/release/ciris-server", "CIRISServer*/target/debug/ciris-server")
+
+
+def server_knows_the_verb(server_bin: str) -> bool:
+    """Whether this ciris-server has `accord sign-bytes`. Asked with no arguments: it prints its usage and exits
+    before any key or PIN is touched; an older build answers "unknown serve arg". Run in an empty temporary home."""
+    with tempfile.TemporaryDirectory(prefix="sign-bytes-probe-") as home:
+        try:
+            proc = subprocess.run(
+                [server_bin, *SIGN_VERB], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30,
+                env={**os.environ, "CIRIS_HOME": home},
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+    return "accord sign-bytes" in (proc.stderr + proc.stdout) and "unknown serve arg" not in proc.stderr
+
+
+def find_server_bin(given: Optional[str]) -> Tuple[Optional[str], List[str]]:
+    """(a ciris-server that has the signing verb, what was tried). Order: --server-bin, $CIRIS_SERVER_BIN, the one
+    on PATH, then the newest built binary beside a CIRISServer checkout in the home directory."""
+    import shutil
+
+    tried: List[str] = []
+    candidates: List[str] = [c for c in (given, os.environ.get("CIRIS_SERVER_BIN"), shutil.which("ciris-server")) if c]
+    built = [b for pattern in BUILT_SERVER_GLOBS for b in pathlib.Path.home().glob(pattern) if os.access(b, os.X_OK)]
+    candidates += [str(b) for b in sorted(built, key=lambda b: b.stat().st_mtime, reverse=True)]
+    for candidate in dict.fromkeys(candidates):
+        if server_knows_the_verb(candidate):
+            return candidate, tried
+        tried.append(candidate)
+        if given and candidate == given:
+            break  # a named binary that lacks the verb is an answer, not something to route around
+    return None, tried
+
+
+#: The folder a holder's real seed sits in on the stick (`GENESIS-2026-11-21`). A stick also carries rehearsal
+#: seeds under the same file name (`REHEARSAL-…`, `REHEARSAL2-…`): those derive another identity, so the signer
+#: would refuse them, and they are never picked.
+GENESIS_DIR_PREFIX = "GENESIS-"
+
+
+def find_seed_files(key_label: str, roots: Optional[Sequence[str]] = None) -> List[pathlib.Path]:
+    """The holder's ML-DSA-65 seed files on mounted removable volumes, found BY NAME (`<holder>-mldsa65.seed`, the
+    11-21 genesis layout: `<volume>/GENESIS-2026-11-21/A1-mldsa65.seed`). Nothing is opened or read here."""
+    name = f"{key_label}-mldsa65.seed"
+    found: List[pathlib.Path] = []
+    for root in MOUNT_ROOTS if roots is None else roots:
+        base = pathlib.Path(root)
+        if not base.is_dir():
+            continue
+        for pattern in (f"*/{name}", f"*/*/{name}", f"*/*/*/{name}"):
+            try:
+                found += [hit for hit in base.glob(pattern) if hit.is_file()]
+            except OSError:
+                continue  # a volume this user may not list
+    return sorted(set(found))
+
+
+def _genesis_first(found: Sequence[pathlib.Path]) -> List[pathlib.Path]:
+    """Only the seeds in a genesis folder. One seed that sits directly in the folder asked for is taken as it is."""
+    genesis = [hit for hit in found if hit.parent.name.startswith(GENESIS_DIR_PREFIX)]
+    return genesis if genesis or len(found) != 1 else list(found)
+
+
+def resolve_holder_material(key_label: str, seed: Optional[str], usb: Optional[str]) -> Tuple[List[str], str]:
+    """(the signer's flag for the ML-DSA-65 half, a line saying where it came from). Raises ValueError with what to
+    do when it cannot be settled without guessing."""
+    name = f"{key_label}-mldsa65.seed"
+    if seed and usb:
+        raise ValueError("give --mldsa-seed or --usb, not both")
+    if usb:
+        return ["--usb", usb], f"USB-wrapped key in {usb} (--usb)"
+    if seed:
+        given = pathlib.Path(seed)
+        if given.is_dir():
+            inside = _genesis_first(
+                sorted(hit for pattern in (name, f"*/{name}", f"*/*/{name}") for hit in given.glob(pattern))
+            )
+            if len(inside) != 1:
+                raise ValueError(
+                    f"--mldsa-seed {seed} is a directory holding {len(inside)} genesis file(s) named {name}; "
+                    "give the seed file itself, or --usb <dir> for a USB-wrapped key"
+                )
+            return ["--mldsa-seed", str(inside[0])], f"seed file {inside[0]} (found under --mldsa-seed {seed})"
+        # A named file is passed through as given, never opened, created or checked here: the signer reads it.
+        return ["--mldsa-seed", seed], f"seed file {seed} (--mldsa-seed)"
+    every = find_seed_files(key_label)
+    found = _genesis_first(every)
+    if len(found) == 1:
+        return ["--mldsa-seed", str(found[0])], f"seed file {found[0]} (found on a mounted volume)"
+    if not found:
+        names = ", ".join(map(str, every))
+        other = f" ({len(every)} under other folders were not taken: {names})" if every else ""
+        raise ValueError(
+            f"no {GENESIS_DIR_PREFIX}*/{name} on a mounted volume under {', '.join(MOUNT_ROOTS)}{other}. Plug in "
+            f"and mount {key_label}'s USB stick, or pass --mldsa-seed <file> / --usb <dir>"
+        )
+    listed = ", ".join(map(str, found))
+    raise ValueError(f"{len(found)} files named {name} are mounted; pass one with --mldsa-seed: {listed}")
+
+
+def _hashes(manifest_bytes: bytes) -> Dict[str, str]:
+    """name -> digest for every entry of a manifest (accord: files.<name>.sha256; template: templates.<name>…)."""
+    try:
+        doc = json.loads(manifest_bytes)
+    except ValueError:
+        return {}
+    out: Dict[str, str] = {}
+    for section in ("files", "templates"):
+        for name, entry in (doc.get(section) or {}).items():
+            out[name] = json.dumps(entry, sort_keys=True) if isinstance(entry, dict) else str(entry)
+    return out
+
+
+def last_signed(manifest: pathlib.Path, sig_path: pathlib.Path) -> Tuple[Optional[str], Optional[bytes]]:
+    """(commit, manifest bytes) of the newest commit in which this manifest had its signature file beside it."""
+    def git(*args: str) -> Optional[bytes]:
+        proc = subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True)
+        return proc.stdout if proc.returncode == 0 else None
+
+    try:
+        rel_sig, rel_manifest = sig_path.relative_to(ROOT).as_posix(), manifest.relative_to(ROOT).as_posix()
+    except ValueError:
+        return None, None  # not a file of this repository: there is no history to compare with
+    commits = (git("log", "--format=%H", "-n", "40", "--", rel_sig) or b"").decode().split()
+    for commit in commits:
+        if git("cat-file", "-e", f"{commit}:{rel_sig}") is not None:
+            return commit, git("show", f"{commit}:{rel_manifest}")
+    return None, None
+
+
+def explain(domain: str, manifest: pathlib.Path, sig_path: pathlib.Path, key_label: str, signer: str) -> str:
+    """What the holder is about to sign, in words: the statement, what the manifest covers, and what changed since
+    the last manifest a holder signed. Returns the manifest's sha256 (the caller asks the holder to confirm it)."""
+    body = manifest.read_bytes()
+    sha256_hex = hashlib.sha256(body).hexdigest()
+    now = _hashes(body)
+    commit, before_bytes = last_signed(manifest, sig_path)
+    before = _hashes(before_bytes) if before_bytes else {}
+    changed = sorted(n for n in now if n in before and now[n] != before[n])
+    added, removed = sorted(set(now) - set(before)), sorted(set(before) - set(now))
+    say = lambda line="": print(line, file=sys.stderr)  # noqa: E731 - stdout is kept for results
+    say()
+    say("=" * 78)
+    say(f"WHAT YOU ARE SIGNING  ({key_label}, accord holder)")
+    say("=" * 78)
+    say(f"One statement: \"I, {key_label}, vouch for this exact manifest file.\"")
+    shown = manifest.relative_to(ROOT) if manifest.is_relative_to(ROOT) else manifest
+    say(f"  manifest : {shown}")
+    say(f"  sha256   : {sha256_hex}")
+    say(f"  size     : {len(body)} bytes, {len(now)} entries")
+    say(f"  domain   : {domain}")
+    say(f"  signer   : {signer}")
+    say()
+    say("What the manifest is: a list of files and their sha256. A CIRIS agent built from this tree refuses to")
+    say("start unless each listed file has exactly that hash and this signature verifies under your key.")
+    say("Your signature covers the list, and through it the bytes of every listed file. It covers nothing else")
+    say("(no code, no other data), and it cannot be reused for another manifest: the manifest's hash, its size,")
+    say("the domain and your identity are all inside the signed statement.")
+    say()
+    if commit is None:
+        say("Compared with the last signed manifest: none found in this repository's history, so every entry is new.")
+    else:
+        say(f"Compared with the last manifest a holder signed (commit {commit[:9]}):")
+        say(f"  {len(changed)} changed, {len(added)} added, {len(removed)} removed, "
+            f"{len(now) - len(changed) - len(added)} unchanged")
+        for label, names in (("changed", changed), ("added", added), ("removed", removed)):
+            for name in names[:40]:
+                say(f"    {label:8} {name}")
+            if len(names) > 40:
+                say(f"    … and {len(names) - 40} more {label}")
+        if commit and (changed or added or removed):
+            say(f"  To read the changes themselves: git diff {commit[:9]} -- {shown.parent.parent.as_posix()}")
+    say()
+    say("How: your YubiKey signs the Ed25519 half (PIN, then a touch) and the seed on your USB stick the ML-DSA-65")
+    say("half, as one composite signature. The signer asks for the PIN itself, on the terminal, without echo; this")
+    say("tool never sees the PIN, the seed or either key. Only the public signature is written to disk.")
+    say("=" * 78)
+    return sha256_hex
+
+
+def confirm(sha256_hex: str) -> bool:
+    """The holder types the first eight characters of the manifest's sha256. No terminal, no signing."""
+    if "--yes" in sys.argv:
+        return True
+    try:
+        # Two handles: a terminal is not seekable, and Python refuses to open one for reading AND writing as text
+        # ("r+" raised here on 2026-12-08, in a real terminal, and read as "no terminal").
+        with open("/dev/tty", "w", encoding="utf-8") as ask, open("/dev/tty", "r", encoding="utf-8") as answer:
+            ask.write(
+                f"To sign, type the first 8 characters of the sha256 above ({sha256_hex[:8]}…), or Enter to stop: "
+            )
+            ask.flush()
+            return answer.readline().strip().lower() == sha256_hex[:8]
+    except OSError:
+        print("FAIL: no terminal to confirm on (run this in a terminal, or pass --yes after reading the summary)")
+        return False
+
+
 def sign_here(domain: str, manifest: pathlib.Path, sig_path: pathlib.Path, preimage_path: pathlib.Path) -> int:
-    """prepare, run sign-bytes on this machine, attach, check. Needs --server-bin and --mldsa-seed (passed through, never read)."""
-    server_bin, seed, usb, key_label = opt("--server-bin"), opt("--mldsa-seed"), opt("--usb"), opt("--key-id") or "A1"
-    if not server_bin or bool(seed) == bool(usb):
-        print("usage: --sign --server-bin <ciris-server> (--mldsa-seed <path> | --usb <dir>) [--key-id A1|B1|C1] [--piv-slot 9c] [--module <libykcs11>] [--pin-stdin]")
-        print("  (the ML-DSA-65 half: the genesis seed file, or a USB-wrapped key; exactly one. Ed25519 is the YubiKey)")
-        print("  (without them: --prepare, run the printed command yourself, then --attach)")
+    """The whole ceremony on the holder's machine: find the signer and the holder's material, say what is signed,
+    ask, run `ciris-server accord sign-bytes` (which asks for the PIN itself), attach, verify.
+
+    Nothing here reads the seed, the PIN or a key: the paths are passed to the signer and the terminal is left to
+    it. Every step that cannot be settled without guessing stops with what to do.
+    """
+    key_label = opt("--key-id") or "A1"
+    signer = _hms().ACCORD_HOLDERS.get(key_label)
+    if signer is None:
+        print(f"FAIL: {key_label!r} is not an accord holder {sorted(_hms().ACCORD_HOLDERS)}")
         return 1
-    if prepare(domain, manifest, preimage_path, key_label) != 0:
+    server_bin, tried = find_server_bin(opt("--server-bin"))
+    if server_bin is None:
+        print("FAIL: no ciris-server with `accord sign-bytes` (server 0.6) was found.")
+        print("  Tried: " + (", ".join(tried) or "none"))
+        print("  Pass one with --server-bin <path>, or set CIRIS_SERVER_BIN. A 0.5 ciris-server answers")
+        print("  \"unknown serve arg: accord\"; ciris-server 0.6 from pip or a built CIRISServer binary has the verb.")
         return 1
-    signer = _hms().ACCORD_HOLDERS[key_label]
-    half = ["--mldsa-seed", seed] if seed else ["--usb", str(usb)]
+    try:
+        half, where = resolve_holder_material(key_label, opt("--mldsa-seed"), opt("--usb"))
+    except ValueError as exc:
+        print(f"FAIL: {exc}")
+        return 1
+    print(f"signer program : {server_bin}", file=sys.stderr)
+    print(f"ML-DSA-65 half : {where}", file=sys.stderr)
+    print("Ed25519 half   : the YubiKey (plug it in now if it is not)", file=sys.stderr)
+    sha256_hex = explain(domain, manifest, sig_path, key_label, signer)
+    if not confirm(sha256_hex):
+        print("stopped: nothing was signed")
+        return 1
+    if prepare(domain, manifest, preimage_path, key_label, quiet=True) != 0:
+        return 1
     cmd = [server_bin, *SIGN_VERB, "--key-id", key_label, *half, "--in", str(preimage_path), "--identity-ref", signer]
     for flag in ("--module", "--piv-slot"):
         val = opt(flag)
@@ -310,15 +540,16 @@ def sign_here(domain: str, manifest: pathlib.Path, sig_path: pathlib.Path, preim
             cmd += [flag, val]
     if "--pin-stdin" in sys.argv:
         cmd.append("--pin-stdin")
-    print(f"{key_label} signs next: enter the YubiKey PIN and touch the key when asked", file=sys.stderr)
+    print(f"\n{key_label} signs next. The signer will ask for the YubiKey PIV PIN (not shown as you type); then touch "
+          "the YubiKey when it blinks.", file=sys.stderr)
     try:
-        # stdin and stderr stay on the terminal for the PIN prompt; only the JSON comes back.
+        # stdin and stderr stay on the terminal: the PIN goes from the keyboard to the signer and nowhere else.
         proc = subprocess.run(cmd, stdout=subprocess.PIPE, text=True, timeout=600)
     except (OSError, subprocess.TimeoutExpired) as exc:
         print(f"FAIL: could not run the signer ({type(exc).__name__})")
         return 1
     if proc.returncode != 0:
-        print(f"FAIL: the signer exited {proc.returncode}")
+        print(f"FAIL: the signer exited {proc.returncode}; its own message is above. Nothing was written.")
         return 1
     if attach(domain, manifest, sig_path, preimage_path, proc.stdout, key_label) != 0:
         return 1

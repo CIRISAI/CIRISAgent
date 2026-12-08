@@ -25,12 +25,22 @@ test_accord_manifest_line_endings.py` holds that line.
     python3 tools/dev/regen_accord_manifest.py --attach <signed.json|-> --preimage <file>
     python3 tools/dev/regen_accord_manifest.py --check-signature   # a real 0.6 engine verifies the written file
 
-An accord holder (A1, B1 or C1) signs on the holder's own machine. --prepare prints the exact
-`ciris-server accord sign-bytes` command; the holder runs it and hands its JSON to --attach. Or in one step, where
-the server binary and the holder's key are on this machine:
+An accord holder (A1, B1 or C1) signs on the holder's own machine, in one step:
 
-    python3 tools/dev/regen_accord_manifest.py --sign --server-bin <ciris-server> --mldsa-seed <path> \
-        [--key-id A1|B1|C1] [--piv-slot 9c] [--module <libykcs11>] [--pin-stdin]
+    python3 tools/dev/regen_accord_manifest.py --sign
+
+It finds a ciris-server that has `accord sign-bytes` (the one on PATH, else a built CIRISServer binary) and the
+holder's ML-DSA-65 seed by its file name on a mounted USB stick (`<stick>/GENESIS-*/A1-mldsa65.seed`), prints in
+words what is being signed and what changed since the last signed manifest, and asks the holder to confirm by
+typing the first characters of the manifest's sha256. The signer then asks for the YubiKey PIN itself, on the
+terminal and without echo, and waits for a touch. The signature is checked and written beside the manifest; a
+failure restores the previous files. To see the summary without signing: `--explain`.
+
+Overrides, when the defaults do not find what they need: --server-bin <ciris-server> (or CIRIS_SERVER_BIN),
+--mldsa-seed <file> or --usb <dir>, --key-id A1|B1|C1, --piv-slot 9c, --module <libykcs11>, --pin-stdin, --yes.
+
+Or by hand: --prepare prints the exact `ciris-server accord sign-bytes` command; the holder runs it and hands its
+JSON to --attach.
 
 This tool never reads the seed or the key. What is signed: tools/dev/holder_signing.py.
 """
@@ -179,6 +189,10 @@ def main() -> int:
     if refused is not None:
         return refused
     key_label = holder_signing.opt("--key-id") or "A1"
+    if "--explain" in sys.argv:
+        signer = holder_signing._hms().ACCORD_HOLDERS[key_label]
+        holder_signing.explain(DOMAIN, MANIFEST, HYBRID, key_label, signer)
+        return 0
     if "--sign" in sys.argv:
         return sign_manifest()
     if "--check" in sys.argv:

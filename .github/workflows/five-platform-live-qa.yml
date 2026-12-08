@@ -1361,14 +1361,9 @@ jobs:
             --node linux=http://127.0.0.1:8080 --node android=http://127.0.0.1:18080 \
             --ws-url android=ws://127.0.0.1:14243 \
             --username qaadmin --password "qa_test_password_12345" \
-            --video-call-report-only \
             --out "$out/result.json" --summary "${GITHUB_STEP_SUMMARY:-/dev/null}" || rc=$?
-          # --video-call-report-only (3.0.1, Eric 2026-12-08: ship with it stated as a limit): on ciris-server
-          # 0.6.5 two joins that cross (the second before the first one's ring has arrived) each open their own
-          # call and never meet. This stage joins both sides at once, and through the canonical the ring is slow
-          # enough that it always crosses (run 47992730840: joined 26 ms apart, call_ended no_answer after 50 s,
-          # no media link ever asked for). The call still runs and its result is in the step summary.
-          # REMOVE THE FLAG with ciris-server 0.6.6, which settles two crossed calls into one: it gates again there.
+          # The video call gates again on ciris-server 0.6.6 (3.0.2), which settles two crossed joins into one call;
+          # 3.0.1 shipped it report-only on 0.6.5 (run 47992730840: crossed joins never met).
 
           # Both nodes' own logs, whatever happened.
           cp -r "${RUNNER_TEMP}/ciris-linux/logs" "$out/logs/linux" 2>/dev/null

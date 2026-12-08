@@ -174,11 +174,10 @@ jobs:
             { echo; echo "#### $NAME GET /v1/$route ($(tail -1 "$f"))"; echo '```json'; head -c 6000 "$f"; echo; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           done
 
-      # Proposed only after acceptance, so a failed contact can't produce a link. Reported, not gating on 0.6.
+      # Proposed only after acceptance, so a failed contact can't produce a link. Gating from ciris-server 0.6.6.
       - name: Wait for the direct link
         id: direct
         if: always() && steps.half.outcome == 'success'
-        continue-on-error: true
         run: |
           # Proposed only after the contact is accepted, then retried on a backoff.
           deadline=$((SECONDS + 300))
@@ -196,7 +195,6 @@ jobs:
       # After the link moved, on the direct path. Ceiling from edge: 2 s each way.
       - name: Timed round trip over the direct link
         if: always() && steps.direct.outcome == 'success'
-        continue-on-error: true
         run: |
           rc=0
           docker exec -w /app "ciris-$NAME" python -m tools.qa_runner.nat_peer direct-timed \
@@ -207,10 +205,9 @@ jobs:
 
       # Two calls in the pair room, this side of each (#1424): one side rings and the other answers once its node
       # shows the ring, then both join at one instant (crossed joins, which ciris-server 0.6.6 settles into one call).
-      # Each exchanges audio and 16 KB video, byte-exact. Not gating until 0.6.6 is the pin; `pair` prints the result.
+      # Each exchanges audio and 16 KB video, byte-exact. Gating from ciris-server 0.6.6; `pair` prints the result.
       - name: Calls (ring then answer, then crossed joins)
         if: always() && steps.half.outcome == 'success'
-        continue-on-error: true
         run: |
           rc=0
           docker exec -w /app "ciris-$NAME" python -m tools.qa_runner.nat_peer calls \
@@ -220,20 +217,6 @@ jobs:
           cp "$RUNNER_TEMP/mesh/$NAME/calls.json" results/ 2>/dev/null || true
           cp "$RUNNER_TEMP/mesh/$NAME/long-calls.json" results/ 2>/dev/null || true
           jq -r '.[] | "\(.step): \(.ok) \(.detail)"' results/calls.json 2>/dev/null || true
-          exit $rc
-
-      # Server 0.5.245's QA call routes: a 60 s call, one generated stream each
-      # way. Not gating yet (join needs edge 44.1); `pair` prints its result.
-      - name: A/V call
-        if: always() && steps.half.outcome == 'success'
-        continue-on-error: true
-        run: |
-          rc=0
-          docker exec -w /app "ciris-$NAME" python -m tools.qa_runner.nat_peer av \
-            --node "$NAME=http://127.0.0.1:8080" --role "$ROLE" --peers /mesh/home/peers.json \
-            --nonce "$NONCE" --result /mesh/home/result.json --out /mesh/home/av.json || rc=$?
-          cp "$RUNNER_TEMP/mesh/$NAME/av.json" results/ 2>/dev/null || true
-          jq -r '"av: \(.ok) \(.detail)"' results/av.json 2>/dev/null || true
           exit $rc
 
       - name: Trace admitted to this node
@@ -315,7 +298,6 @@ jobs:
     name: Direct link, both sides
     needs: node
     if: always()
-    continue-on-error: true   # reported, not gating on 0.6: the canonical relays (CIRISServer#944)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

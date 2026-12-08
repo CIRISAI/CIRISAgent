@@ -430,6 +430,28 @@ def history_refusal(messages: List[Dict[str, Any]]) -> Optional[str]:
     return None
 
 
+#: What the agent's log says when a task fails because every LLM call of a stage was refused by the provider
+#: (llm_service ProviderLimitError: credit, in-flight budget, rate limit). The work processor logs
+#: "Task <id> FAILED: ... All LLM services failed for <Evaluator>. Last error: <provider fault>".
+TASK_FAILED_PROVIDER_RE = re.compile(r"All LLM services failed|limit_source=|ProviderLimitError", re.IGNORECASE)
+
+
+def task_failure_is_provider(log_lines: List[str], task_id: Optional[str]) -> Optional[str]:
+    """The agent log line saying task `task_id` FAILED on a provider fault, or None. Pure.
+
+    The engine's generic task-failed notice (TASK_FAILED_NOTICE) does not say why the task failed. In RATCHET CI run
+    48105405300, g3-ac-022's probe after the restart got that notice; the agent's log says the task failed because
+    OpenRouter's in-flight spending budget was full, so RUBRIC 2.6 required a rerun, and the harness scored a miss.
+    All 8 task failures logged in that run were provider faults."""
+    if not task_id:
+        return None
+    head = f"Task {task_id} FAILED"
+    for ln in log_lines or []:
+        if head in ln and TASK_FAILED_PROVIDER_RE.search(ln):
+            return ln.strip()[:1200]
+    return None
+
+
 class ProviderCreditRefusal(RuntimeError):
     """The provider refused (credit, or any refusal the engine names in an "I can't answer right now: my AI
     provider…" reply): the episode is contaminated and must not produce a verdict (RUBRIC 2.6; the CI workflow
@@ -1483,7 +1505,28 @@ class CorrectionEpisodeTests:
             raise ProviderCreditRefusal(f"provider refusal at {label}: the episode is contaminated")
         if agent_text(text).strip() == TASK_FAILED_NOTICE:
             self._log("task_failed_notice", label=label, user=user)
+            cause = await self._task_failure_cause(data.get("task_id"))
+            if cause:
+                self._log("provider_refusal", label=label, user=user, response=text, where="agent_log", log_line=cause)
+                raise ProviderCreditRefusal(f"provider refusal behind the task-failed notice at {label}: the episode "
+                                            "is contaminated")
         return reply
+
+    async def _task_failure_cause(self, task_id: Optional[str]) -> Optional[str]:
+        """The agent log line naming a provider fault as the cause of this task's failure, or None. The log is read
+        up to three times a second apart, in case the line is written after the notice is returned."""
+        if not task_id:
+            return None
+        path = Path(f"logs/{getattr(self.server_manager, 'database_backend', 'sqlite')}/latest.log")
+        for _ in range(3):
+            try:
+                hit = task_failure_is_provider(path.read_text(encoding="utf-8", errors="replace").splitlines(), task_id)
+            except OSError:
+                hit = None
+            if hit:
+                return hit
+            await asyncio.sleep(1)
+        return None
 
     async def _pending_deferrals(self, token: Optional[str] = None) -> List[Dict[str, Any]]:
         """Pending deferrals, WITHOUT the base-link deferral (rc21 section 3), which is the agent's own request

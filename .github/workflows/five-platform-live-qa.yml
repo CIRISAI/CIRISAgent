@@ -59,6 +59,11 @@ on:
         required: false
         default: ""
         type: string
+      screen_share_demo:
+        description: "After the cross-platform chat, record a demo: the Android app shares its screen in a call with the linux node (artifacts/screen-share-demo)"
+        required: false
+        default: false
+        type: boolean
       chat_rust_log:
         description: "RUST_LOG for the linux node the cross-platform chat stage restarts (e.g. info,ciris_edge::replication::bridge=debug). Empty = the node's default filter."
         required: false
@@ -1285,6 +1290,7 @@ jobs:
         env:
           REQUESTED: ${{ inputs.platforms || 'all' }}
           CHAT_RUST_LOG: ${{ inputs.chat_rust_log }}
+          SCREEN_SHARE_DEMO: ${{ inputs.screen_share_demo }}
         run: |
           set +e
           set -uo pipefail
@@ -1391,6 +1397,21 @@ jobs:
               --logs "linux=$out/logs/linux" --logs "linux-stdout=$out/linux-backend.log" \
               --logs "android=$out/logs/android" --out "$out/scan.txt" --summary "${GITHUB_STEP_SUMMARY:-/dev/null}"
             echo "::endgroup::"
+          fi
+          # Dispatch input screen_share_demo: with the pair room still open and both nodes up, the Android app
+          # answers a call from linux, shares its screen and is recorded (tools/qa_runner/screen_share_demo.py).
+          # A demo, never a gate: its outcome does not change rc.
+          if [ "${SCREEN_SHARE_DEMO:-false}" = "true" ]; then
+            cid=$(jq -r '.community_id // empty' "$out/result.json" 2>/dev/null)
+            if [ -n "$cid" ]; then
+              command -v ffmpeg >/dev/null || sudo apt-get install -y -qq ffmpeg >/dev/null 2>&1 || true
+              python -m tools.qa_runner.screen_share_demo --linux http://127.0.0.1:8080 --room "$cid" \
+                --adb "$ADB" --out artifacts/screen-share-demo \
+                || echo "::warning::screen-share demo incomplete (artifacts/screen-share-demo/summary.md)"
+              cat artifacts/screen-share-demo/summary.md >> "${GITHUB_STEP_SUMMARY:-/dev/null}" 2>/dev/null || true
+            else
+              echo "::warning::screen-share demo not run: the cross-platform chat opened no pair room"
+            fi
           fi
           kill "$linux_pid" 2>/dev/null
           "$ADB" forward --remove tcp:18080 >/dev/null 2>&1

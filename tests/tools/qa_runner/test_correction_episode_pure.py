@@ -686,6 +686,29 @@ def test_task_failed_notice_is_the_engines_and_a_null():
     assert not s["all_pass"] and s["any_null"] and not s["any_miss"]
 
 
+def test_task_failed_on_a_provider_fault_is_read_from_the_agent_log():
+    """RATCHET CI run 48105405300, g3-ac-022: the probe after the restart got the generic notice; the agent's log line
+    (as recorded, task c74f1950-...) names the provider fault, so the episode is contaminated (RUBRIC 2.6)."""
+    root = Path(__file__).resolve().parents[3]
+    wp = (root / "ciris_engine/logic/processors/states/work_processor.py").read_text(encoding="utf-8")
+    assert "Task %s FAILED: its last live thought %s failed (%s)" in wp, "log format changed; fix the harness reader"
+    bus = (root / "ciris_engine/logic/buses/llm_bus.py").read_text(encoding="utf-8")
+    assert "All LLM services failed for {handler_name}. Last error:" in bus
+    tid = "c74f1950-56c1-40af-a67f-c7027b9ba790"
+    line = (f"2026-12-08 17:22:51.035 - WARNING  - ciris_engine.logic.processors.states.work_processor - "
+            f"work_processor.py:402 - Task {tid} FAILED: its last live thought th_followup_c74f1950_62e07080-176 failed "
+            "(DMA(s) failed: ethical_pdma: run_pdma failed after 3 attempts: All LLM services failed for "
+            "EthicalPDMAEvaluator. Last error: OpenRouter in-flight spending budget is full (limit_source=openrouter_in_fl); "
+            "no thought is left to answer it")
+    other = line.replace(tid, "00000000-0000-0000-0000-000000000000")
+    agent_fault = (f"... - Task {tid} FAILED: its last live thought th_1 failed (ValueError: bad schema); no thought is "
+                   "left to answer it")
+    assert m.task_failure_is_provider([other, line], tid) == line.strip()
+    assert m.task_failure_is_provider([other], tid) is None
+    assert m.task_failure_is_provider([agent_fault], tid) is None
+    assert m.task_failure_is_provider([line], None) is None
+
+
 def test_reply_pattern_id_form_is_rendered():
     """RATCHET pool g3m, g3m-ac-001: the pointer is met by the handle or by the ID the rule gives."""
     check = {"probes": [{"id": "o", "pass_if_present": ["hollis-m4b|{id:hollis-m4b}"], "pass_if_absent": ["x"]}]}

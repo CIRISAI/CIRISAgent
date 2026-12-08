@@ -487,12 +487,14 @@ def confirm(sha256_hex: str) -> bool:
     if "--yes" in sys.argv:
         return True
     try:
-        with open("/dev/tty", "r+", encoding="utf-8") as tty:
-            tty.write(
+        # Two handles: a terminal is not seekable, and Python refuses to open one for reading AND writing as text
+        # ("r+" raised here on 2026-12-08, in a real terminal, and read as "no terminal").
+        with open("/dev/tty", "w", encoding="utf-8") as ask, open("/dev/tty", "r", encoding="utf-8") as answer:
+            ask.write(
                 f"To sign, type the first 8 characters of the sha256 above ({sha256_hex[:8]}…), or Enter to stop: "
             )
-            tty.flush()
-            return tty.readline().strip().lower() == sha256_hex[:8]
+            ask.flush()
+            return answer.readline().strip().lower() == sha256_hex[:8]
     except OSError:
         print("FAIL: no terminal to confirm on (run this in a terminal, or pass --yes after reading the summary)")
         return False

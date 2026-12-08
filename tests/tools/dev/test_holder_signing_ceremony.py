@@ -158,3 +158,35 @@ def test_the_signer_is_never_run_when_the_holder_does_not_confirm(
     monkeypatch.setattr(sys, "argv", ["tool", "--sign"])
     assert hs.sign_here("ciris.accord_manifest.v2", tmp_path / "m.json", tmp_path / "s.json", tmp_path / "p.bin") == 1
     assert ran == []
+
+
+def _confirm_in_a_terminal(typed: bytes) -> tuple:
+    """Run ``confirm`` in a child whose controlling terminal is a real pseudo-terminal; (exit code, what it showed)."""
+    import pty
+    import time
+
+    pid, fd = pty.fork()
+    if pid == 0:  # the child: its /dev/tty is the pty
+        sys.argv = ["tool", "--sign"]
+        os._exit(0 if hs.confirm("938f4e7c" + "0" * 56) else 3)
+    time.sleep(1.0)
+    os.write(fd, typed)
+    shown = b""
+    while True:
+        try:
+            chunk = os.read(fd, 4096)
+        except OSError:
+            break
+        if not chunk:
+            break
+        shown += chunk
+    return os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]), shown.decode(errors="replace")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs a pseudo-terminal")
+def test_the_holder_is_asked_on_a_real_terminal_and_only_the_digest_confirms() -> None:
+    """2026-12-08: opened "r+", a real terminal raised (not seekable) and the tool said there was no terminal."""
+    code, shown = _confirm_in_a_terminal(b"938f4e7c\n")
+    assert code == 0 and "To sign, type the first 8 characters" in shown and "no terminal" not in shown
+    assert _confirm_in_a_terminal(b"\n")[0] == 3
+    assert _confirm_in_a_terminal(b"deadbeef\n")[0] == 3

@@ -90,7 +90,7 @@ jobs:
           # Enough to see which side of a punch stops moving a link, and (CIRISServer#944, 0.6.5) why an addressed
           # contact row is or is not offered to the peer: the code dial's verdicts, each withheld id, the audience
           # decision, and the addressed rows each side wrote and read.
-          RUST_LOG: info,ciris_edge::replication::bridge=debug,ciris_edge::transport::reticulum=debug,leviculum_core=debug,leviculum_std=debug,ciris_edge::mesh::wire::anchor=debug,ciris_edge::mesh::replicate=debug,ciris_persist::ask::audience=debug,ciris_persist::ask::addressed=debug,ciris_server::contacts_chat=debug,ciris_server::rooms=debug
+          RUST_LOG: info,ciris_edge::replication::bridge=debug,ciris_edge::transport::reticulum=debug,leviculum_core=debug,leviculum_std=debug,ciris_edge::mesh::wire::anchor=debug,ciris_edge::mesh::replicate=debug,ciris_persist::ask::audience=debug,ciris_persist::ask::addressed=debug,ciris_server=debug
           MESH_LLM_MODEL: qwen/qwen3.6-35b-a3b
           MESH_LLM_BASE_URL: https://openrouter.ai/api/v1
           MESH_LLM_PROVIDER: openai
@@ -232,6 +232,27 @@ jobs:
           curl -s -m 30 -w '\n%{http_code}\n' -H "Authorization: Bearer $tok" \
                http://127.0.0.1:18083/v1/federation/metrics > results/edge-metrics.json
           tail -1 results/edge-metrics.json
+
+      # For Edge (CIRISServer#944, second 0.6.5 candidate): the counters of the on-request fetch, the sealed mail
+      # through the canonical and the dials edge no longer makes, and the server's own lines about the contact's rows.
+      - name: Contact-crossing counters and lines
+        if: always() && steps.boot.outcome == 'success'
+        continue-on-error: true
+        run: |
+          mkdir -p results
+          {
+            echo "### contact crossing: $NAME"
+            echo '```'
+            head -1 results/edge-metrics.json 2>/dev/null \
+              | jq -r '.data.metrics_totals // {} | to_entries[]
+                       | select(.key | test("^(mesh_dial_announced_not_dialled|mesh_row_late_accepted|mesh_row_unsolicited|mesh_wire_mail_claim_|mesh_mail_|link_dial_|mesh_node_dial_|mesh_advertise_withheld|mesh_row_held)"))
+                       | "\(.key) = \(.value)"' || echo "(no edge metrics)"
+            echo '---'
+            sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/mesh/$NAME/ciris/logs/"ciris-server.log.* 2>/dev/null \
+              | grep -E 'contacts: asked the linked nodes|went sealed|mesh: the peers this node needs|CONTACT |dial by its code|contact_requests' \
+              | cut -c1-600 | tail -60 || true
+            echo '```'
+          } | tee results/contact-crossing.txt >> "$GITHUB_STEP_SUMMARY"
 
       - name: Collect logs
         if: always()

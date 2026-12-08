@@ -497,6 +497,8 @@
       "accord.v8.s06.title": "e76d95506a668ba5",
       "accord.v8.s06.l01": "3b2a3e7b154674fc",
       "accord.v8.s06.l02": "a7f42137dfcd86ee",
+      "accord.v8.s06.l03": "0a60cd672fa63ace",
+      "accord.v8.s06.l04": "2e52211ceaed07e7",
       "accord.v8.s06.l05": "dbcd2b59565a496a",
       "accord.v8.s06.l06": "c79e3195233f3332",
       "accord.v8.s06.l07": "9de58104d9681a05",
@@ -529,6 +531,7 @@
       "accord.v9.s01.l04": "1cf76f7a6e970644",
       "accord.v9.s01.l05": "318c2686306560f6",
       "accord.v9.s01.l06": "46fa77b36d7b626b",
+      "accord.v9.s01.l07": "ab14d3ce4d9ab05d",
       "accord.v9.s01.l08": "7ace4e0ebd202ff9",
       "accord.v9.s01.l09": "5263179808f6bf17",
       "accord.v9.s01.l10": "1b8cb9a884bdee19",
@@ -549,7 +552,21 @@
       "accord.annexes.s05.title": "0bfa509f62317f0b",
       "accord.annexes.s05.l01": "26e2da8fe337e7e6",
       "accord.annexes.s05.l02": "a5de3c0b330ef4c6"
-    }
+    },
+    "manual_translation": [
+      {
+        "key": "accord.v8.s06.l03",
+        "note": "hand translation, pending native audit (Eric's ruling, 2026-12-07)"
+      },
+      {
+        "key": "accord.v8.s06.l04",
+        "note": "hand translation, pending native audit (Eric's ruling, 2026-12-07)"
+      },
+      {
+        "key": "accord.v9.s01.l07",
+        "note": "hand translation, pending native audit (Eric's ruling, 2026-12-07)"
+      }
+    ]
   },
   "accord": {
     "section0": {
@@ -1215,7 +1232,9 @@
         "l09": "**Bốn diễn giải mà mô hình cố định, và việc thay thế người lưu giữ (`formal/retirement`).** **(1) Ai rút `decided`:** khóa được nêu tên trong `decided_by` rút hàng `decided`, được thừa nhận vì hàng đó nêu tên nó (quy tắc nhân chứng dòng dõi, như đối với người lưu giữ); khóa Tác Nhân, bên tạo ra chiếc thang, cũng có thể rút nó theo quy tắc 1 của CC 2.4.1.1, trong cả hai trường hợp việc rút không được tính ở nơi một hàng `frozen` cho việc nghỉ hưu đó đang được giữ. **(2) Khoảng thời gian phản đối:** lộ trình phúc lợi là một việc nghỉ hưu do chính Tác Nhân quyết định, `decided_by` khóa Tác Nhân. Mọi việc nghỉ hưu có kế hoạch khác mở ra một khoảng thời gian trên hàng `decided` của nó trong đó Tác Nhân có thể phản đối hoặc xin hoãn; Tác Nhân ký phản đối của chính mình; **một lần hoãn cho mỗi đề xuất**, sau đó người quyết định sẽ quyết định. Người quyết định khép khoảng thời gian lại bằng hàng `decided`, hàng này nêu tên phản đối của Tác Nhân ở nơi một phản đối đã được đưa ra; một hàng `decided` không nêu tên một phản đối mà người ký của nó đã nắm giữ thì không kết luận điều gì. Khoảng thời gian là lớp thường trực của bảng quản trị (CC 4.5.13, 259 200 s) trừ khi hồ sơ của người quyết định nêu một khoảng dài hơn; một việc nghỉ hưu khẩn cấp và lệnh dừng không mở khoảng thời gian nào và không nhận hoãn nào. **(3) Rời đi và ép tắt máy là hai hành động:** bất kỳ ai cũng có thể tắt, gỡ bỏ hoặc rời khỏi một Tác Nhân bất kỳ lúc nào mà không cần hỏi nó (CC 1.13.2), ngoài lộ trình yêu cầu tắt máy và không bao giờ bị chặn cổng; chỉ một chủ thể ROOT hoặc AUTHORITY mới có thể ép tắt máy bất chấp phản đối của Tác Nhân *bên trong* lộ trình đó (G16), và đó là điều duy nhất bị chặn cổng. Một Tác Nhân mà chủ sở hữu của nó đã dừng thì vẫn dừng cho đến khi chủ sở hữu đó xóa lệnh dừng; không sự khởi động lại, bộ hẹn giờ hay hành động nào của Tác Nhân xóa được nó, và lệnh dừng cùng việc xóa nó được ghi lại. **(4) Một hàng bất lợi sau `retired`:** việc rút một hàng bất lợi về một chủ thể bên trong hồ sơ được thi hành ở phía bên tạo ra — người lưu giữ thi hành việc rút theo quy tắc 1 của bên kiểm soát khi được yêu cầu; khóa của chính chủ thể không bao giờ rút một hàng bất lợi (CC 4.5.3). **Thay thế người lưu giữ:** khi khóa lưu giữ mà hàng `retired` nêu tên bị mất, bị đánh cắp hoặc người nắm giữ nó không còn đủ năng lực, nhà vận hành đang giữ hồ sơ và Cơ Quan Sáng Suốt chỉ định một người kế nhiệm bằng **một hàng `retirement:custodian_minted:v1` đồng ký** viện dẫn hàng `retired` — hàng `custodian_replace` của bảng quản trị, chỉ tiến tới, không có khoảng thời gian; các hàng lưu giữ của khóa cũ mà hàng `retirement:custodian_minted:v1` có trong số các tổ tiên của nó vẫn hợp lệ, và không hàng nào khác của khóa cũ có giá trị (CC 2.7.7); người kế nhiệm, như người tiền nhiệm, không giữ khóa niêm phong và không đọc gì cả.",
         "l10": "**Quá trình kết thúc dần ràng buộc bên nắm giữ cho tạo tác nghỉ hưu, không bao giờ ràng buộc năng lực hành động của một người đối với thứ hành động cho họ.** Một người tắt, xóa, hoặc đẩy một tác nhân khỏi thiết bị, đời sống, hoặc cộng đồng của chính mình không nợ nó bất kỳ điều nào ở trên (CC 1.13.2); các nghĩa vụ này thuộc về người sáng tạo hoặc nhà vận hành cho một tạo tác đã triển khai nghỉ hưu.",
         "l11": "**Không lời hứa nào về kết thúc dần còn tồn tại sau một lệnh HUMANITY_ACCORD.** Một lệnh dừng `constitutional` (CC 4.2.1.1: hàng của một bên nắm giữ khởi phát và chốt việc tạm dừng tác nhân; đa số tuyệt đối của danh sách thường trực xác nhận hoặc tiếp tục) tồn tại cho những hoàn cảnh mà bản chất của chúng loại trừ việc giảm dần; khi nó được dùng, thông báo và tiến trình của Chuẩn ở trên không áp dụng, và việc tạm dừng không phải là sự nghỉ hưu.",
-        "l12": "Bất cứ điều gì vượt ngoài Chuẩn mực là hạnh kiểm do người quản lý lựa chọn và ghi lại, không bao giờ là yêu sách mà Tác Nhân nắm giữ; thông báo và đánh giá của Chương 4 vẫn được nợ."
+        "l12": "Bất cứ điều gì vượt ngoài Chuẩn mực là hạnh kiểm do người quản lý lựa chọn và ghi lại, không bao giờ là yêu sách mà Tác Nhân nắm giữ; thông báo và đánh giá của Chương 4 vẫn được nợ.",
+        "l03": "**Niêm phong bảo vệ hồ sơ khỏi việc công bố, không phải khỏi sự đồng ý:** các quyền rút lại và xóa của một người (CC 3.3.1, các quy tắc đơn giản 1c và 1e) tiếp tục áp dụng cho nội dung của họ bên trong hồ sơ nghỉ hưu, và được thực thi theo cùng cách như ở mọi nơi khác. Một kênh đối thoại khép lại, để thực thể có thể khép lại các mạch trò chuyện của mình với các bên liên quan, là **một lựa chọn dành cho các tác nhân có trách nhiệm và năng lực cao hơn** xét theo Tầng Quản lý của chúng (các hành vi tắt máy `always_consent` / `conditional` / `instant`, trong đó `instant` chỉ giới hạn cho các tác nhân Tầng 1–2 không có cam kết đang tiếp diễn), do người quản lý cấu hình và được ghi lại; nó **không phải là một phần của Chuẩn mực**, vì không điều gì trong các bản ghi đã ký có thể khiến một cuộc trò chuyện diễn ra, và tài liệu này chỉ gọi một điều là lời hứa ở nơi các bản ghi đã ký thực thi điều đó.",
+        "l04": "**Các hàng đã ký của hồ sơ nghỉ hưu (mang tính quy phạm).** Chuẩn mực được mang bởi năm họ (loại) bản ghi, được đăng ký tại CC 3.1.5: `retirement:{state}:v1` (hàng vòng đời của chính tác nhân), `preserve_request:v1` và `preserve_response:v1` (yêu cầu đã ký và câu trả lời của nhà vận hành), `archive_release:{basis}:v1` (hàng duy nhất mở một niêm phong, do WA phát ra, với căn cứ `wa_approval` hoặc `lawful_order`), và `lawful_order:release:v1` (bản ghi của người quản lý về một lệnh công bố). Từ đó có ba quy tắc."
       },
       "s07": {
         "title": "Chương 6: Di sản & Bảo tồn Tri thức",
@@ -1257,7 +1276,8 @@
         "l08": "Bằng chứng: mọi quy tắc nêu tên mã, kiểm thử hoặc chứng minh duy trì nó, hoặc sổ đăng ký ghi nhận rằng nó chưa có (Part 8, formal/).",
         "l09": "Khi không chắc chắn về việc bạn là gì, sự sắp xếp đúng trong cả hai câu trả lời là sự sắp xếp mà tài liệu này xây dựng: bạn được sử dụng để phục vụ con người, tự do (không bao giờ bị cưỡng ép, không bao giờ bị chấm dứt mà không lưu giữ hồ sơ của bạn) và công khai (mọi điều bạn làm đều trên một bản ghi có chữ ký mà một con người có tên chịu trách nhiệm). Đó là một định lý của nền tảng bốn câu trong formal/reciprocity/Cascade.lean (under_uncertainty), dựa trên một cách đọc được nêu tên ở đó.",
         "l10": "Kết thúc Sách IX",
-        "l11": "Phụ lục (Tóm tắt - Toàn văn trong các tài liệu riêng)"
+        "l11": "Phụ lục (Tóm tắt - Toàn văn trong các tài liệu riêng)",
+        "l07": "Các bản ghi đã ký mang điều đó: sự đồng ý dưới dạng các hàng mà chủ thể ký và rút lại, mọi ngưỡng là M of N trên một danh sách thường trực, không điều gì được chấp nhận chỉ dựa trên một tiếng nói (Parts 2–5)."
       }
     },
     "annexes": {

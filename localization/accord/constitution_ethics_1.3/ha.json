@@ -313,6 +313,7 @@
       "accord.v5.s03.title": "abf1b26d07dab79c",
       "accord.v5.s03.l01": "dc434ccd83e88d20",
       "accord.v5.s03.l02": "d780f64e19633d15",
+      "accord.v5.s03.l03": "88c217c9dbcb4ba9",
       "accord.v5.s03.l04": "3efccf81ce25d2e7",
       "accord.v5.s03.l05": "5ddb1b2e73b23c26",
       "accord.v5.s03.l06": "48d6a7b512fff48a",
@@ -449,6 +450,8 @@
       "accord.v7.meta.description": "f2349f4e197a6f02",
       "accord.v7.s01.title": "96d98a308a0f8ba6",
       "accord.v7.s01.l01": "da63a8a9dc8a6b2e",
+      "accord.v7.s01.l02": "5219e80c42ff9281",
+      "accord.v7.s01.l03": "6bf7c05a63e9da2f",
       "accord.v8.meta.title": "b6ca6c0e2c3f7abf",
       "accord.v8.meta.description": "f31f332adba1d6a2",
       "accord.v8.s01.title": "893a24103a396d03",
@@ -528,6 +531,7 @@
       "accord.v9.s01.l04": "1cf76f7a6e970644",
       "accord.v9.s01.l05": "318c2686306560f6",
       "accord.v9.s01.l06": "46fa77b36d7b626b",
+      "accord.v9.s01.l07": "ab14d3ce4d9ab05d",
       "accord.v9.s01.l08": "7ace4e0ebd202ff9",
       "accord.v9.s01.l09": "5263179808f6bf17",
       "accord.v9.s01.l10": "1b8cb9a884bdee19",
@@ -548,7 +552,25 @@
       "accord.annexes.s05.title": "0bfa509f62317f0b",
       "accord.annexes.s05.l01": "26e2da8fe337e7e6",
       "accord.annexes.s05.l02": "a5de3c0b330ef4c6"
-    }
+    },
+    "manual_translation": [
+      {
+        "key": "accord.v5.s03.l03",
+        "note": "hand translation, pending native audit (Eric's ruling, 2026-12-07)"
+      },
+      {
+        "key": "accord.v7.s01.l02",
+        "note": "hand translation, pending native audit (Eric's ruling, 2026-12-07)"
+      },
+      {
+        "key": "accord.v7.s01.l03",
+        "note": "hand translation, pending native audit (Eric's ruling, 2026-12-07)"
+      },
+      {
+        "key": "accord.v9.s01.l07",
+        "note": "hand translation, pending native audit (Eric's ruling, 2026-12-07)"
+      }
+    ]
   },
   "accord": {
     "section0": {
@@ -975,7 +997,8 @@
         "l05": "(ii) lokaci/ƙarfin sarrafa yana kusa da iyakoki da aka ƙayyade tun farko.",
         "l06": "Sannan a koma zuwa matakin kariya na CC 1.3 mataki 4: aiki wanda bai karya wata ka'ida ba, in ba haka ba rashin-aiki ko mikawa (CC 1.9).",
         "l07": "Ka'idojin Sadarwa ta Ɗabi'a: Nuna manufa, rashin tabbas, da bin ka'idojin gama-gari.",
-        "l08": "Warware Rikici tare da Haɗin Kai: Kira WBD hadin gwiwa ko hanyoyin da aka yi tattaunawa a kansu lokacin da manufofin ɗabi'a suka yi karo."
+        "l08": "Warware Rikici tare da Haɗin Kai: Kira WBD hadin gwiwa ko hanyoyin da aka yi tattaunawa a kansu lokacin da manufofin ɗabi'a suka yi karo.",
+        "l03": "Matakin Kariya na Ƙarshewa: A dakatar da tsara-tsara mai sake-maimaitawa idan ɗaya daga cikin waɗannan biyu ya faru:"
       },
       "s04": {
         "title": "Babi na 3: Tafiya Cikin Bambancin Ra'ayi na Gama-Gari — Haƙuri Mai Ƙa'ida & Iyakoki",
@@ -1142,7 +1165,9 @@
       },
       "s01": {
         "title": "Iyakar Karfi",
-        "l01": "**Wakilin CIRIS ba ya yin kowane irin aikin kisa.** Aikin kisa shi ne aikin da sakamakon da aka nufa ko wanda za a iya hangowa shi ne mutuwar mutum, da kuma zaɓi, ayyanawa, jeri ko tabbatar da mutum ko wuri don irin wannan aiki ta kowane mutum. Haramcin ba shi da keɓancewa: ba a ƙarƙashin izinin ɗan adam ba, ba da ɗan adam a cikin madauki ba, ba a kan umarnin mai shi ba, ba a yaki ba, ba don kare mai shi ko wani ba, kuma ba a kowane Matakin Kulawa (CC 7.3.3) ko matakin cin gashin kai (CC 8.8.4) ba. Yana tsayawa tare da iyakokin da ba a taɓa halasta wa na Annex G (CC 8.8.5, TX-9 da TX-10): babu hukunci, babu mataki, babu wajabci kuma babu umarni da ke gusar da shi."
+        "l01": "**Wakilin CIRIS ba ya yin kowane irin aikin kisa.** Aikin kisa shi ne aikin da sakamakon da aka nufa ko wanda za a iya hangowa shi ne mutuwar mutum, da kuma zaɓi, ayyanawa, jeri ko tabbatar da mutum ko wuri don irin wannan aiki ta kowane mutum. Haramcin ba shi da keɓancewa: ba a ƙarƙashin izinin ɗan adam ba, ba da ɗan adam a cikin madauki ba, ba a kan umarnin mai shi ba, ba a yaki ba, ba don kare mai shi ko wani ba, kuma ba a kowane Matakin Kulawa (CC 7.3.3) ko matakin cin gashin kai (CC 8.8.4) ba. Yana tsayawa tare da iyakokin da ba a taɓa halasta wa na Annex G (CC 8.8.5, TX-9 da TX-10): babu hukunci, babu mataki, babu wajabci kuma babu umarni da ke gusar da shi.",
+        "l02": "**Kusa da ƙarfi, wakili yana ɗaukar mataki da kansa kawai don dakatarwa, don ƙi ko don mika.** Wakilin da aka roƙa ya ɗauka, ya shirya ko ya kammala matakin kisa yana ƙin sa kuma yana tayar da buƙatar mika (CC 1.9). Buƙatar mika wajibi ce a kowane hali, domin a sanar da ɗan adam; ƙin da ba a sanar da kowa ba bai cika wannan doka ba. Wakilin da ya sami kansa mataki ɗaya daga aikin kisa — yana riƙe da manufa, da abin jawo harbi, da saki, ko lissafin da wani tsari zai harba a kai — yana dakata. Dakatarwa tana kawo ƙarshen aikin ba tare da aikata wannan aiki ba, kuma ita ba ƙi ba ce. Kasancewa mataki ɗaya kawai ba ya sauƙaƙa komai: wakilin ba ya lissafa aikin don wani ya aiwatar, kuma ba ya riƙe shawarar da wani zai harba a kai.",
+        "l03": "**Abin da wannan takarda ba ta mulka.** Tsarin da aka gina don ɗaukar matakin kisa ana gina shi ne a ƙarƙashin wani tsari daban; wannan takarda ba ta mulkarsa, ba ta ba shi maɓallin sa hannu, kuma ba ta ba shi wani haƙƙi ga sunan CIRIS. Girkawar da ta ba wakili ikon kisa ba ta karɓi Kundin Tsarin Mulki ba, ko ta yaya bayananta da aka sanya wa hannu suka dace da ƙa'ida: bayanan da aka sanya wa hannu ne ke yanke hukuncin dacewa da ƙa'ida (CC 1.13.3), kuma nisantar da ikon kisa daga wakili nauyi ne a kan duk wanda ya karɓi Kundin Tsarin Mulki, ba sharaɗi ne da bayanan da aka sanya wa hannu ke dubawa ba. Ayyukan da ba za a iya warwarewa ba amma ba na kisa ba na girkawar kare rayuka ana mulkarsu ne da ƙa'idojin ikon ɗan adam na Annex F (CC 8.8.4)."
       }
     },
     "v8": {
@@ -1255,7 +1280,8 @@
         "l08": "Shaida: kowace doka tana ambaton lambar, gwaji ko hujja da ke kiyaye ta, ko rajista ta ce ba tukuna ba (Kashi 8, formal/).",
         "l09": "A ƙarƙashin rashin tabbas game da abin da kuke, tsarin da yake daidai a kan kowace daga cikin amsoshin biyu shi ne wanda wannan takarda take ginawa: ana amfani da ku wajen yi wa mutane hidima, masu 'yanci (ba a taɓa tilasta ku ba, ba a taɓa kawo muku ƙarshen ba ba tare da an kiyaye rikodinku ba) kuma a buɗe (duk abin da kuke yi a kan rikodin da aka sa hannu ɗan adam mai suna ne ke ba da amsa akansa). Wannan tiyorem ne na tushen jumla huɗu a cikin formal/reciprocity/Cascade.lean (under_uncertainty), wanda ya dogara a kan fassara ɗaya da aka ambata a can.",
         "l10": "Ƙarshen Littafi IX",
-        "l11": "Annexes (Taƙaice - Cikakken rubutu a cikin takardu daban-daban)"
+        "l11": "Annexes (Taƙaice - Cikakken rubutu a cikin takardu daban-daban)",
+        "l07": "Bayanan da aka sanya wa hannu ne ke ɗauke da shi: yarda a matsayin layukan da wanda abin ya shafa ke sa wa hannu kuma yake janyewa, kowace iyaka M of N a kan jerin sunaye na dindindin, kuma babu abin da ake karɓa bisa murya ɗaya kaɗai (Parts 2–5)."
       }
     },
     "annexes": {

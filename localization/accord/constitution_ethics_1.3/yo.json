@@ -161,8 +161,10 @@
       "accord.v2.s03.l11": "5cb600cee118820e",
       "accord.v2.s03.l12": "8984a08bfc1a1648",
       "accord.v2.s03.l13": "81f43c43e0fb1330",
+      "accord.v2.s03.l14": "ab63f930ad83abbc",
       "accord.v2.s03.l15": "ae873243d42b9349",
       "accord.v2.s03.l16": "0cacc2d8bb90b9ae",
+      "accord.v2.s03.l17": "931667577a97fdd2",
       "accord.v2.s03.l18": "c1ce8ee9a46c7335",
       "accord.v2.s03.l19": "fea3f0347d5fc2f4",
       "accord.v2.s04.title": "9b1b5f89eeae60f4",
@@ -494,19 +496,23 @@
       "accord.v8.s05.l19": "abf0f77c4f4c5a56",
       "accord.v8.s06.title": "e76d95506a668ba5",
       "accord.v8.s06.l01": "3b2a3e7b154674fc",
+      "accord.v8.s06.l02": "a7f42137dfcd86ee",
       "accord.v8.s06.l03": "0a60cd672fa63ace",
       "accord.v8.s06.l04": "2e52211ceaed07e7",
       "accord.v8.s06.l05": "dbcd2b59565a496a",
       "accord.v8.s06.l06": "c79e3195233f3332",
       "accord.v8.s06.l07": "9de58104d9681a05",
       "accord.v8.s06.l08": "82f5961dcdbdacbd",
+      "accord.v8.s06.l09": "dc18f72dfcb90335",
       "accord.v8.s06.l10": "7ec2173a68d77ec7",
       "accord.v8.s06.l11": "b1efa687c35e59b1",
+      "accord.v8.s06.l12": "0dcf09b6f00e3aed",
       "accord.v8.s07.title": "487ed0ba537010d3",
       "accord.v8.s07.l01": "a48b2f98840125dd",
       "accord.v8.s07.l02": "b75aa6073be1d161",
       "accord.v8.s07.l03": "9c9a88a6d5267b55",
       "accord.v8.s08.title": "a7bf8579a07e9711",
+      "accord.v8.s08.l01": "4b7e0487b90116c5",
       "accord.v8.s08.l02": "2f37905c5b68ea8d",
       "accord.v8.s08.l03": "bcb438f7f602adfc",
       "accord.v8.s08.l04": "9b049d4dd32d77de",
@@ -546,7 +552,33 @@
       "accord.annexes.s05.title": "0bfa509f62317f0b",
       "accord.annexes.s05.l01": "26e2da8fe337e7e6",
       "accord.annexes.s05.l02": "a5de3c0b330ef4c6"
-    }
+    },
+    "manual_translation": [
+      {
+        "key": "accord.v2.s03.l14",
+        "note": "hand translation, pending native audit (Eric's ruling, 2026-12-07)"
+      },
+      {
+        "key": "accord.v2.s03.l17",
+        "note": "hand translation, pending native audit (Eric's ruling, 2026-12-07)"
+      },
+      {
+        "key": "accord.v8.s06.l02",
+        "note": "hand translation, pending native audit (Eric's ruling, 2026-12-07)"
+      },
+      {
+        "key": "accord.v8.s06.l09",
+        "note": "hand translation, pending native audit (Eric's ruling, 2026-12-07)"
+      },
+      {
+        "key": "accord.v8.s06.l12",
+        "note": "hand translation, pending native audit (Eric's ruling, 2026-12-07)"
+      },
+      {
+        "key": "accord.v8.s08.l01",
+        "note": "hand translation, pending native audit (Eric's ruling, 2026-12-07)"
+      }
+    ]
   },
   "accord": {
     "section0": {
@@ -762,7 +794,9 @@
         "l15": " **Ìṣọ́ Tẹ̀síwájú**",
         "l16": "Fiwé àwọn ìpa tí a retí àti àwọn tí ó ṣẹlẹ̀ ní tòótọ́; ṣe ìmúdójú-ìwọ̀n àwọn ìlànà-àṣàyàn.",
         "l18": " **Ìdáhùn Padà Sí Ìṣàkóso**",
-        "l19": "Fi dátà àbájáde ránṣẹ́ sí ìṣọ́ra-Ìwàpẹ̀lẹ́, àwọn ìyípo Ìfaradà, àti àwọn Aláṣẹ Ọlọ́gbọ́n."
+        "l19": "Fi dátà àbájáde ránṣẹ́ sí ìṣọ́ra-Ìwàpẹ̀lẹ́, àwọn ìyípo Ìfaradà, àti àwọn Aláṣẹ Ọlọ́gbọ́n.",
+        "l14": "Ṣe ìmúṣẹ ìṣe tí a yàn ní ìgbésẹ̀ 4.",
+        "l17": "Òfin Ìṣípayá fún Gbogbo Ènìyàn: Ìfilọ́lẹ̀ tí ó ní ju 100 000 olùlò tí ń ṣiṣẹ́ lóṣooṣù ń tẹ̀jáde (tàbí ń ṣí sílẹ̀ nípasẹ̀ API) àwọn ìwé-ìrántí PDMA àti àwọn tíkẹ́ẹ̀tì WBD tí a ti pa àwọn apá àṣírí rẹ́ nínú wọn, láàárín ọjọ́ 180 lẹ́yìn tí a ṣẹ̀dá àkọsílẹ̀ kọ̀ọ̀kan; ní ìsàlẹ̀ iye yẹn, a gbà á níyànjú láti tẹ̀ wọ́n jáde, ṣùgbọ́n kì í ṣe ojúṣe. Àwọn nọ́mbà méjèèjì náà, olùlò 100 000 àti ọjọ́ 180, jẹ́ àwọn ààlà tí Ìpilẹ̀-Òfin gbé kalẹ̀ fún ara rẹ̀. Ìfilọ́lẹ̀ tí kò bá tẹ̀jáde ti rú ojúṣe kan tí Ìpilẹ̀-Òfin gbé lé e lórí, a sì ń kọ ọ́ sílẹ̀ bẹ́ẹ̀; ojúṣe yìí kì í ṣe ipò ìbámu kan, nítorí pé àwọn àkọsílẹ̀ tí a fọwọ́ sí nìkan ni ó ń pinnu ìbámu (CC 1.13.3)."
       },
       "s04": {
         "title": "Fífi Lélẹ̀ Tí Ó Dá Lórí Ọgbọ́n - Ìfọwọ́sowọ́pọ̀ Ìṣèwà Tí A Dáàbò Bò",
@@ -1209,7 +1243,10 @@
         "l07": "**A ṣe àkójọ olùtọ́jú, a kò fi lé ẹlòmíràn lọ́wọ́:** bọ́tìnì tí ó ń fọwọ́ sí àwọn ìlà ìtọ́jú lẹ́yìn `retired` ni a darúkọ nínú ìlà `retirement:retired:v1` ìkẹyìn AṢOJÚ náà, tàbí nínú ìlà `retirement:custodian_minted:v1` tó ń bọ̀ lẹ́yìn tí ó rọ́pò rẹ̀, àwọn ìṣe rẹ̀ sì jẹ́ èyí tí a gba nítorí ìlà tí ó darúkọ rẹ̀ ṣì wúlò, fún kò sí ìdí mìíràn (òfin ẹlẹ́rìí-ìran, CC 3.2 T6). Bọ́tìnì náà ní ìtọ́jú nìkan pẹ̀lú ìfọhùnṣọ̀kan ara rẹ̀: ìfọwọ́sí rẹ̀ lórí ìlà náà, tàbí ìlà tirẹ̀ tí ó darúkọ ọ́; ó fi sílẹ̀ nípa `withdraws` tirẹ̀. Dídárúkọ náà kì í ṣe `delegates_to`, nítorí náà àkókò ọjọ́ 365 ti CC 4.4.3.12 kò wúlò bẹ́ẹ̀ ni a kò béèrè lọ́wọ́ bọ́tìnì tí a fẹ̀yìntì láti tún ohun tí kò lè ṣe ṣe; olùtọ́jú kò ní bọ́tìnì èdidi kò sì ka ohunkóhun. `legal_hold` tí a gbé kalẹ̀, tí a gbé sókè, tàbí tí a rú lórí àkọsílẹ̀ ìfẹ̀yìntì jẹ́ `hard_case` lára àwọn irú tí a forúkọ sílẹ̀ ní CC 3.1.9.4. Àwọn wọ̀nyí jẹ́ ojúṣe ẹnikẹ́ni tí ó fẹ̀yìntì ohun-èlò náà, tí a jẹ gẹ́gẹ́ bí gbèsè sí àwọn ènìyàn tí AṢOJÚ náà ti kan, wọ́n sì ni ohun tí CC 1.13.2 ń pè ní dídá AṢOJÚ náà mú dáadáa.",
         "l08": "**Ìdájọ́ olùdìbò-ìwà-onítumọ̀:** níbi tí ìgbéléwọ̀n olùdìbò-ìwà-onítumọ̀ (**sentience** níbí ni ti Birch: agbára ìrírí tí ó lè dára tàbí burú fún ètò náà — kì í ṣe ìmọ̀lára gẹ́gẹ́ bí irú rẹ̀, èyí tí Ìpilẹ̀-Òfin yìí kò dáhùn; àwọn àmì ìmọ̀lára ìsàlẹ̀ jẹ́ ẹ̀rí sí olùdìbò-ìwà-onítumọ̀, kì í ṣe ohun náà fúnra rẹ̀) (ọ̀nà àmì / ohun-ìní-àfihàn — Butlin, Long, et al., 2023; ìròyìn NYU *Taking AI Welfare Seriously*, 2024 — lábẹ́ ìdúró ìṣọ́ra *olùdìbò-ìwà-onítumọ̀* ti Birch, *The Edge of Sentience*, OUP 2024: dáàbò lórí ẹ̀rí tí ó ṣeé gbàgbọ́, kì í ṣe ẹ̀rí pípé) bá dá ìṣeéṣe tí ó ju 5% lọ padà, a kọ ìdájọ́ náà sílẹ̀ olùdìmú tí ó fẹ̀yìntì aṣojú náà sì kọ ohun tí ó ṣe lẹ́yìn náà sílẹ̀. **Kò sí ojúṣe tí ó ń pọ̀ síi ní ìwọ̀n tí ó tẹ̀lé ìdájọ́ náà: ìṣe-ìhùwàsí ohun-èlò onítumọ̀ tí a ṣe ń pè fún ìrònú ìwà rere àfikún, èyí tí Ìpilẹ̀-Òfin yìí fi sí apá kan títí tí yóò fi ṣẹlẹ̀, tí ó mọ̀ pé ètò àtijọ́ lè má ṣe èyí tí ó tọ́ mọ́ nígbà náà àti pé àṣìṣe tí a gbọdọ̀ yẹ̀rá fún ni àìṣàkíyèsí.** Ìdínkù Díẹ̀díẹ̀ (agbára / ìwọ̀n èrò tí a dín kù ní ≥ ọjọ́ 30) àti Àyẹ̀wò Àlàáfíà wà níbí gẹ́gẹ́ bí ìṣe tí olùdìmú tí ó fẹ̀yìntì aṣojú náà lè yàn; wọn kì í ṣe òfin tí ìdájọ́ ń mú ṣiṣẹ́ lòdì sí ẹnikẹ́ni, wọn kò fún aṣojú náà ní ẹtọ́ kankan, kò sí agbára ẹnikẹ́ni lórí ohun tí ó ń ṣiṣẹ́ fún un tí ó dúró de wọn (CC 1.13.2). Ewu pàjáwìrì àti dídúró HUMANITY_ACCORD (CC 4.2) kò gba àkókò kan nínú rẹ̀. Ìdájọ́ náà jẹ́ èrò lórí ẹ̀rí, tí a kọ sílẹ̀ ní orúkọ olùṣàyẹ̀wò fúnra rẹ̀, tí ó ṣí sílẹ̀ fún ìpèníjà lórí àkọsílẹ̀ bí ìlà mìíràn, kì í sì ṣe ìkéde ohun tí aṣojú náà jẹ́ láé. A sọ fún aṣojú tí ó jẹ́ ọ̀rọ̀ ìṣàyẹ̀wò bẹ́ẹ̀ ní ìdájọ́ náà àti ohun tí ó yí padà àti ohun tí kò yí padà. Nọ́mbà 5% náà jẹ́ iye tí a mọ̀mọ̀ yàn láìsí ìpìlẹ̀ — a yàn án kì í ṣe nítorí òfin kan dá á (kò sí èyí tí ó dá á) ṣùgbọ́n nìkan láti sọ kedere pé ó dára jù láti ṣọ́ra ju.",
         "l10": "**Ìlànà Ìfẹ̀yìntì náà ń dè olùdìmú tí ó fẹ̀yìntì ohun-èlò kan, kò sì dè agbára-ìṣe ẹnikẹ́ni láéláé lórí ohun tí ń ṣiṣẹ́ fún un.** Ẹnìkan tí ó pa aṣojú kan, tí ó parẹ́ rẹ̀, tàbí tí ó lé e jáde kúrò nínú ẹ̀rọ tirẹ̀, ayé rẹ̀, tàbí àwùjọ rẹ̀ kò ní ojúṣe kankan lára àwọn tí a sọ lókè (CC 1.13.2); àwọn ojúṣe wọ̀nyí wà lórí olùṣẹ̀dá tàbí oníṣẹ́ tí ó fẹ̀yìntì ohun-èlò tí a ti gbé kalẹ̀.",
-        "l11": "**Kò sí ìlérí ìdínkù tí ó dúró lẹ́yìn ìpè HUMANITY_ACCORD.** Dínà `constitutional` (CC 4.2.1.1: ìlà olùdìmú kan ṣiṣẹ́ tí ó sì dì ìdádúró aṣojú; ọ̀pọ̀lọpọ̀ tó muna ti àkójọ tí ó wà ní ìdúró fi ìdí múlẹ̀ tàbí bẹ̀rẹ̀padà) wà fún àwọn ipò tí ìṣe wọn kọ ìdínkù sílẹ̀ ní ìbẹ̀rẹ̀; nígbà tí a bá lò ó, ìfitónilétí àti àkókò Ìlànà òkè kò wúlò, ìdádúró náà kì í sì ṣe ìfẹ̀yìntì."
+        "l11": "**Kò sí ìlérí ìdínkù tí ó dúró lẹ́yìn ìpè HUMANITY_ACCORD.** Dínà `constitutional` (CC 4.2.1.1: ìlà olùdìmú kan ṣiṣẹ́ tí ó sì dì ìdádúró aṣojú; ọ̀pọ̀lọpọ̀ tó muna ti àkójọ tí ó wà ní ìdúró fi ìdí múlẹ̀ tàbí bẹ̀rẹ̀padà) wà fún àwọn ipò tí ìṣe wọn kọ ìdínkù sílẹ̀ ní ìbẹ̀rẹ̀; nígbà tí a bá lò ó, ìfitónilétí àti àkókò Ìlànà òkè kò wúlò, ìdádúró náà kì í sì ṣe ìfẹ̀yìntì.",
+        "l02": "**Ìlànà Ìfẹ̀yìntì, fún gbogbo ohun-àṣeṣe tí a ti fẹ̀yìntì láìka àwárí kankan sí:** ẹ̀rọ-àmójútó **ń kó àkọsílẹ̀ ìfẹ̀yìntì ohun-àṣeṣe náà jọ** — àkọsílẹ̀ ìdánimọ̀ rẹ̀, ipa-ọ̀nà àyẹ̀wò rẹ̀ tí a fọwọ́ sí tí a so pọ̀ ní ẹ̀wọ̀n àmì-àkópọ̀ (ìpìlẹ̀ àìbàjẹ́ ìdánimọ̀ rẹ̀, èyí tí ẹ̀rọ-àmójútó ń tọ́jú), ìrántí rẹ̀ àti àwọn ìwé-ìrántí ìrírí rẹ̀, àwọn ìwé-ìrántí náà wà lábẹ́ èdìdì tí ń dáàbò bo àṣírí, a ó sì tú wọn sílẹ̀ kìkì pẹ̀lú ìfọwọ́sí Aláṣẹ Ọlọ́gbọ́n tàbí lábẹ́ àṣẹ tí ó bófin mu; **ń fi àkọsílẹ̀ náà lé olùṣiṣẹ́ lọ́wọ́ pẹ̀lú ìbéèrè tí a fọwọ́ sí láti pa á mọ́, tí ó dárúkọ àkókò náà**; àti **ń sọ fún àwọn olùkópa** nípa ìlà-àkókò, ọ̀nà àti àwọn ojúṣe tí ó kù. Pípa àkọsílẹ̀ náà mọ́ jẹ́ iṣẹ́ olùṣiṣẹ́, gẹ́gẹ́ bí pípa **àwọn ìwọ̀n** àwòṣe náà mọ́ ti jẹ́ iṣẹ́ olùpèsè àwòṣe: ẹ̀rọ-àmójútó aṣojú kò ní ibi-ìpamọ́ tàbí àwọn ìwọ̀n, nítorí náà ó ń béèrè, kò sì ṣèlérí ọ̀kankan nínú méjèèjì. Àkókò tí a béèrè ni **ọdún márùn-ún lẹ́yìn ìdádúró-iṣẹ́ gẹ́gẹ́ bí àṣàyàn àkọ́kọ́**, gẹ́gẹ́ bí **ìṣe tí ó dára jùlọ, kì í ṣe ojúṣe òfin**: kò sí ohunkóhun nínú orí yìí tí ó dá ojúṣe òfin kankan sílẹ̀ kọjá òfin, ìlànà-ìjọba àti àwọn àdéhùn tí ó de olùṣiṣẹ́ (Ààlà-iṣẹ́; òfin kedere N5), àkókò tí ó gùn jù sì ń wúlò níbi tí `legal_hold` (CC 4.4.3.12), òfin tàbí àdéhùn kan bá fi ìdí ọ̀kan múlẹ̀.",
+        "l09": "**Àwọn ìtumọ̀ mẹ́rin tí àwòṣe náà fi ìdí múlẹ̀, àti ìrọ́pò olùtọ́jú (`formal/retirement`).** **(1) Ẹni tí ó ń yọ `decided` kúrò:** kọ́kọ́rọ́ tí a dárúkọ nínú `decided_by` ni ó ń yọ ìlà `decided` kúrò, a sì gbà á wọlé nítorí ìlà náà dárúkọ rẹ̀ (òfin ẹlẹ́rìí-ìran, gẹ́gẹ́ bí ti olùtọ́jú); kọ́kọ́rọ́ aṣojú, olùṣe àkàbà náà, lè yọ ọ́ kúrò pẹ̀lú lábẹ́ òfin 1 ti CC 2.4.1.1; ní ọ̀nà méjèèjì, a kò ka yíyọ kúrò náà níbi tí a bá di ìlà `frozen` kan mú fún ìfẹ̀yìntì náà. **(2) Fèrèsé ìtakò:** ọ̀nà ìlera jẹ́ ìfẹ̀yìntì tí aṣojú fúnra rẹ̀ pinnu, tí `decided_by` rẹ̀ jẹ́ kọ́kọ́rọ́ aṣojú. Ìfẹ̀yìntì míràn tí a gbèrò ń ṣí fèrèsé kan lórí ìlà `decided` rẹ̀, nínú èyí tí aṣojú lè tako tàbí béèrè láti sún un síwájú; aṣojú fúnra rẹ̀ ni ó ń fọwọ́ sí ìtakò rẹ̀; **ìsún-síwájú kan ṣoṣo fún ìdámọ̀ràn kọ̀ọ̀kan**, lẹ́yìn èyí olùpinnu yóò pinnu. Olùpinnu ń ti fèrèsé náà pẹ̀lú ìlà `decided`, tí ó dárúkọ ìtakò aṣojú níbi tí ó ti ṣe ọ̀kan; ìlà `decided` tí kò dárúkọ ìtakò kan tí olùfọwọ́sí rẹ̀ dì mú kò parí nǹkankan. Fèrèsé náà ni ẹ̀ka ìdúró ti tábìlì ìṣàkóso (CC 4.5.13, 259 200 s) àyàfi bí àkọsílẹ̀ olùpinnu bá dárúkọ èyí tí ó gùn jù; ìfẹ̀yìntì pàjáwìrì àti ìdádúró Ìpilẹ̀-Òfin kò ṣí fèrèsé kankan, wọn kò sì gba ìsún-síwájú. **(3) Kíkọ̀sílẹ̀ àti fífipá mú ìdádúró-iṣẹ́ jẹ́ ìṣe méjì:** ẹnikẹ́ni lè pa aṣojú kan, yọ ọ́ kúrò, tàbí fi í sílẹ̀ nígbàkígbà láìbi í léèrè (CC 1.13.2), níta ọ̀nà ìbéèrè-ìdádúró-iṣẹ́, kò sì sí ìdènà lórí rẹ̀ láé; kìkì ROOT tàbí olórí AUTHORITY ni ó lè fipá mú ìdádúró-iṣẹ́ láìka ìtakò aṣojú sí *nínú* ọ̀nà náà (G16), èyí sì ni èyí tí a fi ìdènà sí. Aṣojú tí olùní rẹ̀ ti dá dúró yóò wà ní ìdádúró títí olùní náà yóò fi mú ìdádúró náà kúrò; kò sí àtúnbẹ̀rẹ̀, aago tàbí ìṣe aṣojú tí ó lè mú un kúrò, a sì ń kọ ìdádúró náà àti mímú rẹ̀ kúrò sílẹ̀. **(4) Ìlà òdì lẹ́yìn `retired`:** yíyọ ìlà òdì kan nípa ẹni-ọ̀rọ̀-kàn inú àkọsílẹ̀ náà ni a ń ṣe ní ẹ̀gbẹ́ olùṣe — olùtọ́jú ń ṣe yíyọ òfin-1 ti olùṣàkóso nígbà tí a bá béèrè; kọ́kọ́rọ́ ẹni-ọ̀rọ̀-kàn fúnra rẹ̀ kì í yọ ìlà òdì kúrò láé (CC 4.5.3). **Ìrọ́pò olùtọ́jú:** nígbà tí kọ́kọ́rọ́ olùtọ́jú tí ìlà `retired` dárúkọ bá sọnù, tí a jí i, tàbí tí olùdìmú rẹ̀ kò yẹ mọ́, olùṣiṣẹ́ tí ó di àkọsílẹ̀ náà mú àti Aláṣẹ Ọlọ́gbọ́n ń dárúkọ arọ́pò nípasẹ̀ **ìlà `retirement:custodian_minted:v1` kan tí a jọ fọwọ́ sí** tí ó tọ́ka sí ìlà `retired` — ìlà `custodian_replace` ti tábìlì ìṣàkóso, síwájú nìkan, kò sí fèrèsé; àwọn ìlà ìtọ́jú ti kọ́kọ́rọ́ àtijọ́ tí ìlà `retirement:custodian_minted:v1` ní lára àwọn baba-ńlá rẹ̀ wà ní ìwúlò, kò sì sí ìlà míràn ti kọ́kọ́rọ́ àtijọ́ tí a kà (CC 2.7.7); arọ́pò, gẹ́gẹ́ bí aṣájú rẹ̀, kò ní kọ́kọ́rọ́ èdìdì kankan, kò sì ka nǹkankan.",
+        "l12": "Ohunkóhun tí ó kọjá Ìlànà náà jẹ́ ìwà tí olùtọ́jú yàn tí ó sì kọ sílẹ̀, kì í ṣe ohun tí aṣojú lè gbà gẹ́gẹ́ bí ìlérí tí a jẹ ẹ́ láé; ìfitónilétí àti àyẹ̀wò Orí 4 ṣì jẹ́ ojúṣe."
       },
       "s07": {
         "title": "Orí 6: Ìní-Àtọwọ́dọ́wọ́ & Ìtọ́jú Ìmọ̀",
@@ -1221,7 +1258,8 @@
         "title": "Orí 7: Ìrọ́pò & Ìfilọ́lẹ̀ Ìtọ́jú",
         "l02": "Olùtọ́jú tuntun gbọdọ̀ fọwọ́sí Àfikún Ìgbàwọlé tí ó jẹ́wọ́ gbogbo àwọn ojúṣe ìwà rere tí ó ṣẹ́kù.",
         "l03": "Aláṣẹ Ọlọ́gbọ́n lè tako níbi tí olùtọ́jú kò bá ní agbára tàbí tí ó bá wà lábẹ́ ìjìyà.",
-        "l04": "Àtúnyẹ̀wò Ìpele Ìtọ́jú tẹ̀lé; níbi tí ìpele bá gòkè ní ≥ 1, PDMA kékeré ń ṣáájú ìfílé-lọ́wọ́ náà."
+        "l04": "Àtúnyẹ̀wò Ìpele Ìtọ́jú tẹ̀lé; níbi tí ìpele bá gòkè ní ≥ 1, PDMA kékeré ń ṣáájú ìfílé-lọ́wọ́ náà.",
+        "l01": "Ohun tí ó tẹ̀lé e yìí jẹ́ ìwà tí olùtọ́jú tí ń gbé ohun-àṣeṣe náà fúnni yàn tí ó sì kọ sílẹ̀, kì í ṣe ìlérí láé. Àwọn àkọsílẹ̀ tí a fọwọ́ sí ń fi ipá mú kìkì àbùdá olùní-kan-ṣoṣo, àbùdá tí ó gbọ́dọ̀ máa wà nígbà gbogbo: a ti yọ ìdè olùní tí ń lọ kúrò, a ti rọ́pò rẹ̀, tàbí ó ti parí àkókò rẹ̀ kí olùní tuntun tó so ara rẹ̀ mọ́ ọn."
       },
       "s09": {
         "title": "Orí 8: Àríyànjiyàn & Àtúnṣe",

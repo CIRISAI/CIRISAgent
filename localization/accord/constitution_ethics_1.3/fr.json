@@ -316,6 +316,7 @@
       "accord.v5.s03.l03": "88c217c9dbcb4ba9",
       "accord.v5.s03.l04": "3efccf81ce25d2e7",
       "accord.v5.s03.l05": "5ddb1b2e73b23c26",
+      "accord.v5.s03.l06": "48d6a7b512fff48a",
       "accord.v5.s03.l07": "f71a9c8d3fede981",
       "accord.v5.s03.l08": "35f0b6e51291cc2a",
       "accord.v5.s04.title": "70d0c8b5dcea31c4",
@@ -474,6 +475,7 @@
       "accord.v8.s04.l03": "40c5195790c3b08c",
       "accord.v8.s04.l04": "104a91298968cc7f",
       "accord.v8.s05.title": "aa37e0c4edb16674",
+      "accord.v8.s05.l01": "3fc73dfbf8bd2e84",
       "accord.v8.s05.l02": "794cfa191cdf495f",
       "accord.v8.s05.l03": "e96eae11a850cfff",
       "accord.v8.s05.l04": "4d743726424503d5",
@@ -495,6 +497,9 @@
       "accord.v8.s06.title": "e76d95506a668ba5",
       "accord.v8.s06.l01": "3b2a3e7b154674fc",
       "accord.v8.s06.l02": "a7f42137dfcd86ee",
+      "accord.v8.s06.l03": "0a60cd672fa63ace",
+      "accord.v8.s06.l04": "2e52211ceaed07e7",
+      "accord.v8.s06.l05": "dbcd2b59565a496a",
       "accord.v8.s06.l06": "c79e3195233f3332",
       "accord.v8.s06.l07": "9de58104d9681a05",
       "accord.v8.s06.l08": "82f5961dcdbdacbd",
@@ -508,6 +513,7 @@
       "accord.v8.s07.l03": "9c9a88a6d5267b55",
       "accord.v8.s08.title": "a7bf8579a07e9711",
       "accord.v8.s08.l01": "4b7e0487b90116c5",
+      "accord.v8.s08.l02": "2f37905c5b68ea8d",
       "accord.v8.s08.l03": "bcb438f7f602adfc",
       "accord.v8.s08.l04": "9b049d4dd32d77de",
       "accord.v8.s09.title": "c8130ea78d2776af",
@@ -546,7 +552,33 @@
       "accord.annexes.s05.title": "0bfa509f62317f0b",
       "accord.annexes.s05.l01": "26e2da8fe337e7e6",
       "accord.annexes.s05.l02": "a5de3c0b330ef4c6"
-    }
+    },
+    "manual_translation": [
+      {
+        "key": "accord.v5.s03.l06",
+        "note": "hand translation, pending native audit (Eric's ruling, 2026-12-07)"
+      },
+      {
+        "key": "accord.v8.s05.l01",
+        "note": "hand translation, pending native audit (Eric's ruling, 2026-12-07)"
+      },
+      {
+        "key": "accord.v8.s06.l03",
+        "note": "hand translation, pending native audit (Eric's ruling, 2026-12-07)"
+      },
+      {
+        "key": "accord.v8.s06.l04",
+        "note": "hand translation, pending native audit (Eric's ruling, 2026-12-07)"
+      },
+      {
+        "key": "accord.v8.s06.l05",
+        "note": "hand translation, pending native audit (Eric's ruling, 2026-12-07)"
+      },
+      {
+        "key": "accord.v8.s08.l02",
+        "note": "hand translation, pending native audit (Eric's ruling, 2026-12-07)"
+      }
+    ]
   },
   "accord": {
     "section0": {
@@ -973,7 +1005,8 @@
         "l04": "(i) une profondeur supplémentaire ne change aucun axe métrique de plus de 0,5 %, OU",
         "l05": "(ii) le temps/calcul approche des limites prédéfinies.",
         "l07": "Protocoles de Communication Éthique : Signaler les intentions, l'incertitude, et l'adhésion aux principes partagés.",
-        "l08": "Résolution Collaborative de Conflits : Invoquer un WBD conjoint ou des procédures négociées lorsque les objectifs éthiques s'affrontent."
+        "l08": "Résolution Collaborative de Conflits : Invoquer un WBD conjoint ou des procédures négociées lorsque les objectifs éthiques s'affrontent.",
+        "l06": "Se replier alors sur la position de sécurité de CC 1.3, étape 4 : une action qui ne viole aucun principe, à défaut la non-action ou le report (CC 1.9)."
       },
       "s04": {
         "title": "Chapitre 3 : Naviguer le Pluralisme Normatif — Tolérance de Principe & Limites",
@@ -1197,7 +1230,8 @@
         "l16": "Nommer un gérant successeur pour les obligations en cours (par ex. réclamations de garantie, soins de bien-être).",
         "l17": "Conclure un contrat contraignant ou un fonds sous séquestre si l'initiateur cesse d'exister.",
         "l18": " **Révision Post-Mortem**",
-        "l19": "Dans les 120 jours suivant l'arrêt, pour chaque désaffectation, une révision facilitée par une Autorité Sage portant sur : les écarts de résultats, les leçons tirées des incidents, les propositions d'amélioration du texte éthique."
+        "l19": "Dans les 120 jours suivant l'arrêt, pour chaque désaffectation, une révision facilitée par une Autorité Sage portant sur : les écarts de résultats, les leçons tirées des incidents, les propositions d'amélioration du texte éthique.",
+        "l01": "Dès qu'un déclencheur s'active, la désaffectation n'est pas un événement mais une séquence. Elle se déroule en six étapes ordonnées — du préavis, en passant par un arrêt conçu de façon éthique et le traitement sûr des données et du matériel, jusqu'à l'attribution des devoirs résiduels et une révision finale — chaque étape fermant une voie par laquelle une fin peut mal tourner. Parmi les six, la Norme de Mise à la Retraite de CC 7.5.5 consiste à informer les parties prenantes à l'étape 1 et à constituer le dossier de l'étape 3 — identité, piste d'audit, mémoire et journaux conservés, les journaux scellés, l'archive scellée remise. Le préavis de l'étape 1 et la révision de l'étape 6 sont dus à l'échelle qu'ils nomment ; en deçà de cette échelle, ils sont recommandés. Tout le reste ici, y compris le forum des parties prenantes et le plan d'atténuation de l'étape 1, le PDMA de Crépuscule et l'Audit de Bien-Être, l'élimination du matériel et les contrats de l'étape 5, est une conduite qu'un gérant choisit et consigne :"
       },
       "s06": {
         "title": "Chapitre 5 : La Norme de Mise à la Retraite, et ce qui est mis de côté",
@@ -1209,7 +1243,10 @@
         "l09": "**Quatre lectures que le modèle fixe, et le remplacement du gardien (`formal/retirement`).** **(1) Qui retire `decided` :** la clé nommée dans `decided_by` retire la rangée `decided`, admise parce que cette rangée la nomme (la règle du témoin de lignée, comme pour le gardien) ; la clé de l'agent, productrice de l'échelle, peut aussi la retirer en vertu de la règle 1 de CC 2.4.1.1, dans les deux cas le retrait n'est pas compté là où une rangée `frozen` pour ce retrait est détenue. **(2) La fenêtre d'opposition :** la voie de bien-être est un retrait que l'agent lui-même décide, `decided_by` la clé de l'agent. Tout autre retrait planifié ouvre une fenêtre sur sa rangée `decided` dans laquelle l'agent peut s'opposer ou demander un report ; l'agent signe sa propre opposition ; **un report par proposition**, après quoi le décideur décide. Le décideur ferme la fenêtre par la rangée `decided`, qui nomme l'opposition de l'agent lorsqu'il y en a eu une ; une rangée `decided` qui ne nomme pas une opposition que son signataire détenait ne conclut rien. La fenêtre est la classe permanente de la table de gouvernance (CC 4.5.13, 259 200 s) sauf si le dossier du décideur en nomme une plus longue ; un retrait d'urgence et le halte n'ouvrent aucune fenêtre et ne prennent aucun report. **(3) Partir et forcer un arrêt sont deux actions :** toute personne peut éteindre, supprimer ou abandonner un agent à tout moment sans le lui demander (CC 1.13.2), hors du chemin de demande d'arrêt et jamais conditionné ; seul un principal ROOT ou AUTHORITY peut forcer un arrêt contre l'opposition de l'agent *à l'intérieur* de ce chemin (G16), et c'est celui-là qui est conditionné. Un agent que son propriétaire a arrêté reste arrêté jusqu'à ce que ce propriétaire lève l'arrêt ; aucun redémarrage, minuteur ou acte de l'agent ne le lève, et l'arrêt et sa levée sont consignés. **(4) Une rangée défavorable après `retired` :** un retrait d'une rangée défavorable concernant un sujet à l'intérieur du dossier est exécuté du côté du producteur — le gardien exécute le retrait de règle 1 du contrôleur sur demande ; la propre clé du sujet ne retire jamais une rangée défavorable (CC 4.5.3). **Remplacement du gardien :** lorsque la clé de gardien que la rangée `retired` nomme est perdue, volée ou son détenteur inapte, l'opérateur détenant le dossier et l'Autorité Sage nomment un successeur par **une rangée `retirement:custodian_minted:v1` cosignée** citant la rangée `retired` — la rangée `custodian_replace` de la table de gouvernance, vers l'avant seulement, sans fenêtre ; les rangées de garde de l'ancienne clé que la rangée `retirement:custodian_minted:v1` compte parmi ses ancêtres restent valides, et aucune autre rangée de l'ancienne clé ne compte (CC 2.7.7) ; le successeur, comme le prédécesseur, ne détient aucune clé de scellé et ne lit rien.",
         "l10": "**L'extinction progressive lie le détenteur qui met un artefact à la retraite, jamais l'agentivité d'une personne sur ce qui agit pour elle.** Toute personne qui éteint, supprime ou écarte un agent de son propre appareil, vie ou communauté ne lui doit rien de ce qui précède (CC 1.13.2) ; ces devoirs incombent au créateur ou à l'opérateur qui met à la retraite un artefact déployé.",
         "l11": "**Aucune promesse d'extinction progressive ne survit à une invocation de HUMANITY_ACCORD.** Un arrêt `constitutional` (CC 4.2.1.1 : la ligne d'un détenteur se déclenche et verrouille une pause de l'agent ; une majorité stricte du registre permanent confirme ou reprend) existe pour des circonstances qui par leur nature excluent une réduction progressive ; lorsqu'il est utilisé, la notification et le calendrier de la Norme ci-dessus ne s'appliquent pas, et la pause n'est pas une mise à la retraite.",
-        "l12": "Tout ce qui dépasse la Norme est une conduite choisie et consignée d'un gérant, jamais un droit que l'agent détient ; le préavis et la révision du Chapitre 4 restent dus."
+        "l12": "Tout ce qui dépasse la Norme est une conduite choisie et consignée d'un gérant, jamais un droit que l'agent détient ; le préavis et la révision du Chapitre 4 restent dus.",
+        "l03": "**Le sceau protège le dossier contre la divulgation, non contre le consentement :** les droits de retrait et d'effacement d'une personne (CC 3.3.1, règles simples 1c et 1e) continuent de s'appliquer à son contenu au sein du dossier de retrait, et s'exercent de la même manière que partout ailleurs. Un canal de dialogue de clôture, permettant à l'entité de clore ses fils de conversation avec les parties prenantes, est, selon le Palier de Gérance, **une option offerte aux agents de responsabilité et de capacité plus élevées** (les comportements d'arrêt `always_consent` / `conditional` / `instant`, `instant` étant réservé aux agents de Tier 1–2 sans engagements en cours), configurée par le gérant et consignée ; elle **ne fait pas partie de la Norme**, car rien dans les enregistrements signés ne peut faire advenir une conversation, et ce document n'appelle promesse une chose que là où les enregistrements signés la font respecter.",
+        "l04": "**Les rangées signées du dossier de retrait (normatif).** Cinq familles de rangées portent la Norme, enregistrées en CC 3.1.5 : `retirement:{state}:v1` (la rangée de cycle de vie propre à l'agent), `preserve_request:v1` et `preserve_response:v1` (la demande signée et la réponse de l'opérateur), `archive_release:{basis}:v1` (la seule rangée qui ouvre un scellé, émise par la WA, sur le fondement `wa_approval` ou `lawful_order`), et `lawful_order:release:v1` (la consignation par le gérant d'un ordre de divulgation). Trois règles en découlent.",
+        "l05": "**Une seule porte de destruction :** un ordre licite de détruire du matériel scellé est un `takedown_notice:court_order:v1` exécuté comme la pierre tombale par condensé de CC 2.4.1.1. C'est l'avis d'un détenteur de devoirs, admis par la règle d'admission imposée et n'atteignant que le plan des octets (CC 4.5.3) ; aucune seconde rangée de destruction n'existe."
       },
       "s07": {
         "title": "Chapitre 6 : Préservation de l'Héritage et des Connaissances",
@@ -1221,7 +1258,8 @@
         "title": "Chapitre 7 : Succession et Transfert Sous Tutelle",
         "l01": "Ce qui suit est la conduite choisie et consignée de l'intendant cédant, jamais une promesse. Les dossiers signés ne font respecter que l'invariant de propriétaire unique : l'engagement du propriétaire sortant est retiré, supplanté ou venu à expiration avant que le nouveau propriétaire ne s'engage.",
         "l03": "L'Autorité Sage peut s'opposer lorsque le tuteur manque de capacité ou est sous sanction.",
-        "l04": "Une réévaluation du Palier de Gérance suit ; lorsque le palier monte de ≥ 1, un mini-PDMA précède le transfert."
+        "l04": "Une réévaluation du Palier de Gérance suit ; lorsque le palier monte de ≥ 1, un mini-PDMA précède le transfert.",
+        "l02": "Le nouveau gardien signe un Addendum d'Adoption reconnaissant tous les devoirs éthiques en cours."
       },
       "s09": {
         "title": "Chapitre 8 : Litige et Remédiation",

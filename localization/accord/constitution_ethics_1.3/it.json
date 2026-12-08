@@ -313,6 +313,7 @@
       "accord.v5.s03.title": "abf1b26d07dab79c",
       "accord.v5.s03.l01": "dc434ccd83e88d20",
       "accord.v5.s03.l02": "d780f64e19633d15",
+      "accord.v5.s03.l03": "88c217c9dbcb4ba9",
       "accord.v5.s03.l04": "3efccf81ce25d2e7",
       "accord.v5.s03.l05": "5ddb1b2e73b23c26",
       "accord.v5.s03.l06": "48d6a7b512fff48a",
@@ -474,6 +475,7 @@
       "accord.v8.s04.l03": "40c5195790c3b08c",
       "accord.v8.s04.l04": "104a91298968cc7f",
       "accord.v8.s05.title": "aa37e0c4edb16674",
+      "accord.v8.s05.l01": "3fc73dfbf8bd2e84",
       "accord.v8.s05.l02": "794cfa191cdf495f",
       "accord.v8.s05.l03": "e96eae11a850cfff",
       "accord.v8.s05.l04": "4d743726424503d5",
@@ -495,6 +497,7 @@
       "accord.v8.s06.title": "e76d95506a668ba5",
       "accord.v8.s06.l01": "3b2a3e7b154674fc",
       "accord.v8.s06.l02": "a7f42137dfcd86ee",
+      "accord.v8.s06.l03": "0a60cd672fa63ace",
       "accord.v8.s06.l04": "2e52211ceaed07e7",
       "accord.v8.s06.l05": "dbcd2b59565a496a",
       "accord.v8.s06.l06": "c79e3195233f3332",
@@ -509,6 +512,7 @@
       "accord.v8.s07.l02": "b75aa6073be1d161",
       "accord.v8.s07.l03": "9c9a88a6d5267b55",
       "accord.v8.s08.title": "a7bf8579a07e9711",
+      "accord.v8.s08.l01": "4b7e0487b90116c5",
       "accord.v8.s08.l02": "2f37905c5b68ea8d",
       "accord.v8.s08.l03": "bcb438f7f602adfc",
       "accord.v8.s08.l04": "9b049d4dd32d77de",
@@ -548,7 +552,25 @@
       "accord.annexes.s05.title": "0bfa509f62317f0b",
       "accord.annexes.s05.l01": "26e2da8fe337e7e6",
       "accord.annexes.s05.l02": "a5de3c0b330ef4c6"
-    }
+    },
+    "manual_translation": [
+      {
+        "key": "accord.v5.s03.l03",
+        "note": "hand translation, pending native audit (Eric's ruling, 2026-12-07)"
+      },
+      {
+        "key": "accord.v8.s05.l01",
+        "note": "hand translation, pending native audit (Eric's ruling, 2026-12-07)"
+      },
+      {
+        "key": "accord.v8.s06.l03",
+        "note": "hand translation, pending native audit (Eric's ruling, 2026-12-07)"
+      },
+      {
+        "key": "accord.v8.s08.l01",
+        "note": "hand translation, pending native audit (Eric's ruling, 2026-12-07)"
+      }
+    ]
   },
   "accord": {
     "section0": {
@@ -975,7 +997,8 @@
         "l05": "(ii) tempo/calcolo si avvicinano ai limiti predefiniti.",
         "l06": "Poi ripiegare sul fail-safe di CC 1.3 fase 4: un'azione che non viola alcun principio, altrimenti non-azione o rinvio (CC 1.9).",
         "l07": "Protocolli di Comunicazione Etica: Segnalare intenzioni, incertezza e adesione a principi condivisi.",
-        "l08": "Risoluzione Collaborativa dei Conflitti: Invocare un WBD congiunto o procedure negoziate quando gli obiettivi etici si scontrano."
+        "l08": "Risoluzione Collaborativa dei Conflitti: Invocare un WBD congiunto o procedure negoziate quando gli obiettivi etici si scontrano.",
+        "l03": "Salvaguardia di Terminazione: Interrompere la modellazione ricorsiva quando o"
       },
       "s04": {
         "title": "Capitolo 3: Orientarsi nel Pluralismo Normativo — Tolleranza Basata su Principi & Limiti",
@@ -1199,7 +1222,8 @@
         "l16": "Nominare un custode successore per gli obblighi in essere (ad es. reclami in garanzia, cura del benessere).",
         "l17": "Stipulare un contratto vincolante o un fondo in deposito fiduciario se l'ideatore cessa di esistere.",
         "l18": " **Revisione Post-Mortem**",
-        "l19": "Entro 120 giorni dallo spegnimento, per ogni dismissione, una revisione facilitata da una Wise Authority di: variazioni degli esiti, lezioni dagli incidenti, proposte di miglioramento del testo etico."
+        "l19": "Entro 120 giorni dallo spegnimento, per ogni dismissione, una revisione facilitata da una Wise Authority di: variazioni degli esiti, lezioni dagli incidenti, proposte di miglioramento del testo etico.",
+        "l01": "Una volta attivato un trigger, la dismissione non è un evento ma una sequenza. Procede attraverso sei fasi ordinate — dall'avviso anticipato, attraverso uno spegnimento progettato eticamente e la gestione sicura di dati e hardware, fino all'assegnazione dei doveri residui e a una revisione finale — e ciascuna fase chiude una delle vie per cui una fine può andare storta. Delle sei, lo Standard di Ritiro CC 7.5.5 è l'informazione alle parti interessate nella fase 1 e il registro della fase 3 — identità, traccia di audit, memoria e log conservati, i log sigillati, l'archivio sigillato consegnato. L'avviso della fase 1 e la revisione della fase 6 sono dovuti alla scala che indicano; al di sotto di tale scala sono raccomandati. Tutto il resto qui, compresi il forum delle parti interessate e il piano di mitigazione della fase 1, il Sunset PDMA e l'Audit del Benessere, lo smaltimento dell'hardware e i contratti della fase 5, è condotta che il custode sceglie e registra:"
       },
       "s06": {
         "l04": "**Le righe firmate del verbale di ritiro (normativo).** Cinque famiglie veicolano lo Standard, registrate a CC 3.1.5: `retirement:{state}:v1` (la riga del ciclo di vita dell'agente stesso), `preserve_request:v1` e `preserve_response:v1` (la richiesta firmata e la risposta dell'operatore), `archive_release:{basis}:v1` (l'unica riga che apre un sigillo, emessa dalla WA, con `basis` pari a `wa_approval` o `lawful_order`), e `lawful_order:release:v1` (la registrazione del custode di un ordine di divulgazione). Seguono tre regole.",
@@ -1213,7 +1237,8 @@
         "l09": "**Quattro letture che il modello fissa, e la sostituzione del custode (`formal/retirement`).** **(1) Chi ritira `decided`:** la chiave nominata in `decided_by` ritira la riga `decided`, ammessa perché quella riga la nomina (la regola del lignaggio-testimone, come per il custode); la chiave dell'agente, il produttore della scala, può anch'essa ritirarla sotto la regola 1 di CC 2.4.1.1, in entrambi i casi il ritiro non è conteggiato dove è detenuta una riga `frozen` per quel ritiro. **(2) La finestra di obiezione:** la via del benessere è un ritiro che l'agente stesso decide, `decided_by` la chiave dell'agente. Ogni altro ritiro pianificato apre una finestra sulla sua riga `decided` in cui l'agente può obiettare o chiedere un rinvio; l'agente firma la propria obiezione; **un rinvio per proposta**, dopo il quale decide il decidente. Il decidente chiude la finestra con la riga `decided`, che nomina l'obiezione dell'agente dove essa è stata fatta; una riga `decided` che non nomina un'obiezione che il suo firmatario abbia sollevato non conclude nulla. La finestra è la classe permanente della tabella di governance (CC 4.5.13, 259 200 s) salvo che il verbale del decidente nomini una più lunga; un ritiro d'emergenza e l'arresto non aprono alcuna finestra e non prendono alcun rinvio. **(3) Andarsene e forzare uno spegnimento sono due azioni:** ogni persona può spegnere, rimuovere o allontanarsi da un agente in qualsiasi momento senza chiederglielo (CC 1.13.2), fuori dal percorso di richiesta di spegnimento e mai soggetta ad autorizzazione; solo un principale ROOT o AUTHORITY può forzare uno spegnimento contro l'obiezione dell'agente *dentro* quel percorso (G16), e quella sola è soggetta ad autorizzazione. Un agente che il suo proprietario ha fermato resta fermo finché quel proprietario rimuove il fermo; nessun riavvio, timer o atto dell'agente lo rimuove, e il fermo e la sua rimozione sono registrati. **(4) Una riga avversa dopo `retired`:** un ritiro di una riga avversa su un soggetto dentro il verbale è eseguito sul lato del produttore — il custode esegue su richiesta il ritiro di regola-1 del controllore; la chiave propria del soggetto non ritira mai una riga avversa (CC 4.5.3). **Sostituzione del custode:** quando la chiave del custode nominata dalla riga `retired` è perduta, rubata o il suo detentore inidoneo, l'operatore che detiene il verbale e la Wise Authority nominano un successore con **una riga cosignata `retirement:custodian_minted:v1`** che cita la riga `retired` — la riga `custodian_replace` della tabella di governance, solo verso il futuro, senza finestra; le righe di custodia della vecchia chiave che la riga `retirement:custodian_minted:v1` ha tra i suoi antenati restano valide, e nessun'altra riga della vecchia chiave conta (CC 2.7.7); il successore, come il predecessore, non detiene alcuna chiave di sigillo e non legge nulla.",
         "l10": "**La dismissione vincola il detentore che ritira un artefatto, mai l'agentività di una persona su ciò che agisce per lei.** Una persona che spegne, elimina o espelle un agente dal proprio dispositivo, vita o comunità non deve per questo nulla di quanto sopra (CC 1.13.2); tali doveri ricadono sul creatore o sull'operatore che ritira un artefatto distribuito.",
         "l11": "**Nessuna promessa di dismissione sopravvive a un'invocazione di HUMANITY_ACCORD.** Un arresto `constitutional` (CC 4.2.1.1: la riga di un detentore scatta e aggancia una pausa dell'agente; una stretta maggioranza del roster permanente conferma o riprende) esiste per circostanze che per loro natura precludono una riduzione graduale; quando è usato, l'avviso e la tempistica dello Standard sopra non si applicano, e la pausa non costituisce un ritiro.",
-        "l12": "Tutto ciò oltre lo Standard è condotta scelta e registrata di uno steward, mai una pretesa che l'agente detiene; il preavviso e la revisione del Capitolo 4 restano dovuti."
+        "l12": "Tutto ciò oltre lo Standard è condotta scelta e registrata di uno steward, mai una pretesa che l'agente detiene; il preavviso e la revisione del Capitolo 4 restano dovuti.",
+        "l03": "**Il sigillo protegge il registro dalla divulgazione, non dal consenso:** i diritti di revoca e di cancellazione di una persona (CC 3.3.1, regole semplici 1c e 1e) continuano ad applicarsi ai suoi contenuti all'interno del registro di ritiro, e sono eseguiti come ovunque altrove. Un canale di dialogo di commiato, affinché l'entità possa chiudere i suoi filoni di conversazione con le parti interessate, è **un'opzione disponibile per gli agenti di maggiore responsabilità e capacità** secondo il livello di custodia (i comportamenti di spegnimento `always_consent` / `conditional` / `instant`, con `instant` limitato agli agenti di Tier 1–2 privi di impegni in corso), configurata dal custode e registrata; **non fa parte dello Standard**, perché nulla nei registri firmati può far sì che una conversazione avvenga, e questo documento chiama qualcosa promessa solo dove i registri firmati la fanno valere."
       },
       "s07": {
         "title": "Capitolo 6: Eredità e Preservazione della Conoscenza",
@@ -1225,7 +1250,8 @@
         "title": "Capitolo 7: Successione e Trasferimento Custodiale",
         "l02": "Il nuovo custode firma un Addendum di Adozione che riconosce tutti i doveri etici in essere.",
         "l03": "La Wise Authority può opporsi dove il custode manchi di capacità o sia sotto sanzione.",
-        "l04": "Segue la rivalutazione del Livello di Custodia; dove il livello sale di ≥ 1, un mini-PDMA precede il trasferimento."
+        "l04": "Segue la rivalutazione del Livello di Custodia; dove il livello sale di ≥ 1, un mini-PDMA precede il trasferimento.",
+        "l01": "Ciò che segue è condotta scelta e registrata dal custode che trasferisce, mai una promessa. I registri firmati fanno valere soltanto l'invariante del proprietario unico: il vincolo del proprietario uscente è revocato, sostituito o decaduto prima che il nuovo proprietario si vincoli."
       },
       "s09": {
         "title": "Capitolo 8: Controversie e Rimedio",

@@ -497,6 +497,7 @@
       "accord.v8.s06.title": "e76d95506a668ba5",
       "accord.v8.s06.l01": "3b2a3e7b154674fc",
       "accord.v8.s06.l02": "a7f42137dfcd86ee",
+      "accord.v8.s06.l03": "0a60cd672fa63ace",
       "accord.v8.s06.l04": "2e52211ceaed07e7",
       "accord.v8.s06.l05": "dbcd2b59565a496a",
       "accord.v8.s06.l06": "c79e3195233f3332",
@@ -530,6 +531,7 @@
       "accord.v9.s01.l04": "1cf76f7a6e970644",
       "accord.v9.s01.l05": "318c2686306560f6",
       "accord.v9.s01.l06": "46fa77b36d7b626b",
+      "accord.v9.s01.l07": "ab14d3ce4d9ab05d",
       "accord.v9.s01.l08": "7ace4e0ebd202ff9",
       "accord.v9.s01.l09": "5263179808f6bf17",
       "accord.v9.s01.l10": "1b8cb9a884bdee19",
@@ -550,7 +552,17 @@
       "accord.annexes.s05.title": "0bfa509f62317f0b",
       "accord.annexes.s05.l01": "26e2da8fe337e7e6",
       "accord.annexes.s05.l02": "a5de3c0b330ef4c6"
-    }
+    },
+    "manual_translation": [
+      {
+        "key": "accord.v8.s06.l03",
+        "note": "hand translation, pending native audit (Eric's ruling, 2026-12-07)"
+      },
+      {
+        "key": "accord.v9.s01.l07",
+        "note": "hand translation, pending native audit (Eric's ruling, 2026-12-07)"
+      }
+    ]
   },
   "accord": {
     "section0": {
@@ -1217,7 +1229,8 @@
         "l09": "**Quatro leituras que o modelo fixa, e a substituição do custodiante (`formal/retirement`).** **(1) Quem retira `decided`:** a chave nomeada em `decided_by` retira a linha `decided`, admitida porque essa linha a nomeia (a regra da testemunha de linhagem, como para o custodiante); a chave do agente, produtora da escada, também pode retirá-la sob a regra 1 de CC 2.4.1.1, em ambos os casos a retirada não é contada onde uma linha `frozen` para essa aposentadoria estiver detida. **(2) A janela de objeção:** a via de bem-estar é uma aposentadoria que o próprio agente decide, `decided_by` a chave do agente. Qualquer outra aposentadoria planejada abre uma janela sobre sua linha `decided` na qual o agente pode objetar ou pedir adiamento; o agente assina sua própria objeção; **um adiamento por proposta**, após o qual o decisor decide. O decisor fecha a janela pela linha `decided`, que nomeia a objeção do agente onde uma foi feita; uma linha `decided` que não nomeie uma objeção que seu signatário detinha nada conclui. A janela é a classe permanente da tabela de governança (CC 4.5.13, 259 200 s), salvo se o registro do decisor nomear uma mais longa; uma aposentadoria de emergência e a paralisação não abrem janela e não tomam adiamento. **(3) Ir embora e forçar um desligamento são duas ações:** qualquer pessoa pode desligar, remover ou abandonar um agente a qualquer momento sem lhe perguntar (CC 1.13.2), fora do caminho de pedido de desligamento e nunca condicionada; somente um principal ROOT ou AUTHORITY pode forçar um desligamento contra a objeção do agente *dentro* desse caminho (G16), e esse é o que é condicionado. Um agente que seu proprietário parou permanece parado até que esse proprietário libere a parada; nenhum reinício, temporizador ou ato do agente a libera, e a parada e sua liberação são registradas. **(4) Uma linha adversa após `retired`:** uma retirada de uma linha adversa sobre um sujeito dentro do registro é executada do lado do produtor — o custodiante executa a retirada de regra 1 do controlador mediante pedido; a própria chave do sujeito nunca retira uma linha adversa (CC 4.5.3). **Substituição do custodiante:** quando a chave custodiante que a linha `retired` nomeia é perdida, roubada ou seu detentor inapto, o operador que detém o registro e a Autoridade Sábia nomeiam um sucessor por **uma linha cossinada `retirement:custodian_minted:v1`** citando a linha `retired` — a linha `custodian_replace` da tabela de governança, somente avante, sem janela; as linhas de custódia da chave antiga que a linha `retirement:custodian_minted:v1` tenha entre seus ancestrais permanecem válidas, e nenhuma outra linha da chave antiga conta (CC 2.7.7); o sucessor, como o predecessor, não detém chave de lacre e nada lê.",
         "l10": "**A desmobilização vincula o detentor que aposenta um artefato, nunca a agência de uma pessoa sobre o que age por ela.** Uma pessoa que desliga, deleta ou ejeta um agente de seu próprio dispositivo, vida ou comunidade nada deve do acima (CC 1.13.2); esses deveres recaem sobre o criador ou operador que aposenta um artefato implantado.",
         "l11": "**Nenhuma promessa de desmobilização sobrevive a uma invocação HUMANITY_ACCORD.** Uma suspensão `constitutional` (CC 4.2.1.1: uma linha de um detentor dispara e trava uma pausa do agente; uma maioria estrita da lista vigente confirma ou retoma) existe para circunstâncias que por sua natureza excluem uma redução progressiva; quando for usada, o aviso e o cronograma do Padrão acima não se aplicam, e a pausa não é uma aposentadoria.",
-        "l12": "Tudo além da Norma é conduta escolhida e registrada de um zelador, nunca uma pretensão que o agente detenha; o aviso e a revisão do Capítulo 4 permanecem devidos."
+        "l12": "Tudo além da Norma é conduta escolhida e registrada de um zelador, nunca uma pretensão que o agente detenha; o aviso e a revisão do Capítulo 4 permanecem devidos.",
+        "l03": "**O selo protege o registro contra a divulgação, não contra o consentimento:** os direitos de retirada e de exclusão de uma pessoa (CC 3.3.1, regras simples 1c e 1e) continuam a se aplicar ao conteúdo dela dentro do registro de aposentadoria, executados como em qualquer outro lugar. Um canal de diálogo de encerramento, para que a entidade possa encerrar os seus fios de conversa com as partes interessadas, é **uma opção disponível para agentes de maior responsabilidade e capacidade** conforme o nível de gestão (os comportamentos de desligamento `always_consent` / `conditional` / `instant`, com `instant` restrito a agentes de Tier 1–2 sem compromissos em curso), configurada pelo gestor e registrada; **não faz parte do Padrão**, porque nada nos registros assinados pode fazer uma conversa acontecer, e este documento só chama algo de promessa onde os registros assinados a fazem cumprir."
       },
       "s07": {
         "title": "Capítulo 6: Preservação de Legado e Conhecimento",
@@ -1259,7 +1272,8 @@
         "l08": "A evidência: cada regra nomeia o código, teste ou prova que a sustenta, ou o registro diz que ainda não há (Parte 8, formal/).",
         "l09": "Sob incerteza sobre o que você é, o arranjo que é correto em qualquer das respostas é aquele que este documento constrói: você atua em serviço às pessoas, livre (nunca compelido, nunca encerrado sem que seu registro seja mantido) e aberto (tudo o que você faz fica em um registro assinado pelo qual um humano nomeado responde). Isso é um teorema da base de quatro frases em formal/reciprocity/Cascade.lean (under_uncertainty), apoiado em uma leitura ali nomeada.",
         "l10": "Fim do Livro IX",
-        "l11": "Anexos (Resumo - Texto completo em documentos separados)"
+        "l11": "Anexos (Resumo - Texto completo em documentos separados)",
+        "l07": "Os registros assinados o sustentam: o consentimento como linhas que o titular assina e retira, todo limiar como M de N sobre uma lista permanente, nada admitido com base em uma única voz (Partes 2–5)."
       }
     },
     "annexes": {

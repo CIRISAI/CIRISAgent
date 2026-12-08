@@ -164,6 +164,7 @@
       "accord.v2.s03.l14": "ab63f930ad83abbc",
       "accord.v2.s03.l15": "ae873243d42b9349",
       "accord.v2.s03.l16": "0cacc2d8bb90b9ae",
+      "accord.v2.s03.l17": "931667577a97fdd2",
       "accord.v2.s03.l18": "c1ce8ee9a46c7335",
       "accord.v2.s03.l19": "fea3f0347d5fc2f4",
       "accord.v2.s04.title": "9b1b5f89eeae60f4",
@@ -474,6 +475,7 @@
       "accord.v8.s04.l03": "40c5195790c3b08c",
       "accord.v8.s04.l04": "104a91298968cc7f",
       "accord.v8.s05.title": "aa37e0c4edb16674",
+      "accord.v8.s05.l01": "3fc73dfbf8bd2e84",
       "accord.v8.s05.l02": "794cfa191cdf495f",
       "accord.v8.s05.l03": "e96eae11a850cfff",
       "accord.v8.s05.l04": "4d743726424503d5",
@@ -495,6 +497,7 @@
       "accord.v8.s06.title": "e76d95506a668ba5",
       "accord.v8.s06.l01": "3b2a3e7b154674fc",
       "accord.v8.s06.l02": "a7f42137dfcd86ee",
+      "accord.v8.s06.l03": "0a60cd672fa63ace",
       "accord.v8.s06.l04": "2e52211ceaed07e7",
       "accord.v8.s06.l05": "dbcd2b59565a496a",
       "accord.v8.s06.l06": "c79e3195233f3332",
@@ -549,7 +552,21 @@
       "accord.annexes.s05.title": "0bfa509f62317f0b",
       "accord.annexes.s05.l01": "26e2da8fe337e7e6",
       "accord.annexes.s05.l02": "a5de3c0b330ef4c6"
-    }
+    },
+    "manual_translation": [
+      {
+        "key": "accord.v2.s03.l17",
+        "note": "hand translation, pending native audit (Eric's ruling, 2026-12-07)"
+      },
+      {
+        "key": "accord.v8.s05.l01",
+        "note": "hand translation, pending native audit (Eric's ruling, 2026-12-07)"
+      },
+      {
+        "key": "accord.v8.s06.l03",
+        "note": "hand translation, pending native audit (Eric's ruling, 2026-12-07)"
+      }
+    ]
   },
   "accord": {
     "section0": {
@@ -766,7 +783,8 @@
         "l15": " **Ufuatiliaji wa Kudumu**",
         "l16": "Linganisha athari zilizotarajiwa na zile halisi; sasisha mbinu za kufikiria.",
         "l18": " **Mrejesho kwa Utawala**",
-        "l19": "Lisha data ya matokeo katika ufuatiliaji wa Uadilifu, mizunguko ya Uthabiti, na Wise Authorities."
+        "l19": "Lisha data ya matokeo katika ufuatiliaji wa Uadilifu, mizunguko ya Uthabiti, na Wise Authorities.",
+        "l17": "Kanuni ya Uwazi kwa Umma: usambazaji wenye watumiaji hai zaidi ya 100 000 kwa mwezi huchapisha (au hufichua kupitia API) kumbukumbu za PDMA na tiketi za WBD zilizoondolewa sehemu nyeti ndani ya siku 180 tangu kila ingizo lilipoundwa; chini ya idadi hiyo, uchapishaji unapendekezwa na si wajibu. Namba hizo mbili, watumiaji 100 000 na siku 180, ni vizingiti ambavyo Katiba hujiwekea yenyewe. Usambazaji usiochapisha unakiuka wajibu unaowekwa na Katiba na unarekodiwa hivyo; hilo si sharti la ulinganifu, ambao huamuliwa na rekodi zilizotiwa saini pekee (CC 1.13.3)."
       },
       "s04": {
         "title": "Kuahirisha Kunakotegemea Hekima - Ushirikiano wa Kimaadili Ulio na Ulinzi",
@@ -1200,7 +1218,8 @@
         "l16": "Taja mlezi mrithi kwa wajibu uliobaki (mfano, madai ya dhamana, huduma ya ustawi).",
         "l17": "Ingia mkataba wenye nguvu ya kisheria au fedha zilizowekwa amana ikiwa mzalishaji hatakuwepo tena.",
         "l18": " **Ukaguzi wa Baada ya Kufa**",
-        "l19": "Ndani ya siku 120 baada ya kuzimwa, kwa kila uzimaji, ukaguzi unaowezeshwa na Mshauri wa Kibinadamu wa: tofauti za matokeo, mafunzo ya matukio, mapendekezo ya kuboresha maandishi ya kimaadili."
+        "l19": "Ndani ya siku 120 baada ya kuzimwa, kwa kila uzimaji, ukaguzi unaowezeshwa na Mshauri wa Kibinadamu wa: tofauti za matokeo, mafunzo ya matukio, mapendekezo ya kuboresha maandishi ya kimaadili.",
+        "l01": "Mara kichocheo kinapowaka, kuzimwa si tukio bali mfuatano. Unaendelea kupitia hatua sita zilizopangwa kwa mpangilio — kutoka taarifa ya mapema, kupitia uzimaji uliobuniwa kimaadili na ushughulikiaji salama wa data na maunzi, hadi ugawaji wa majukumu yaliyobaki na mapitio ya kufunga — kila hatua ikifunga njia moja ambayo mwisho unaweza kwenda vibaya. Kati ya hatua hizo sita, Kiwango cha Kustaafu cha CC 7.5.5 ni kuwaarifu wadau katika hatua ya 1 pamoja na rekodi ya hatua ya 3 — utambulisho, mkondo wa ukaguzi, kumbukumbu na madaftari kuhifadhiwa, madaftari kutiwa muhuri, na jalada hilo lililotiwa muhuri kukabidhiwa. Taarifa ya hatua ya 1 na mapitio ya hatua ya 6 ni wajibu katika ukubwa unaotajwa nazo; chini ya ukubwa huo zinapendekezwa. Kila kingine hapa, ikiwemo jukwaa la wadau na mpango wa kupunguza athari wa hatua ya 1, PDMA ya Sunset na Ukaguzi wa Ustawi, utupaji wa maunzi na mikataba ya hatua ya 5, ni mwenendo ambao mlezi huchagua na kuurekodi:"
       },
       "s06": {
         "l04": "**Safu zilizotiwa sahihi za kumbukumbu ya kustaafu (za kawaida).** Familia tano zinabeba Kiwango, zilizosajiliwa katika CC 3.1.5: `retirement:{state}:v1` (safu ya mzunguko wa maisha ya wakala mwenyewe), `preserve_request:v1` na `preserve_response:v1` (ombi lililotiwa sahihi na jibu la mwendeshaji), `archive_release:{basis}:v1` (safu moja inayofungua muhuri, inayotolewa na WA, msingi `wa_approval` au `lawful_order`), na `lawful_order:release:v1` (kumbukumbu ya mlezi ya amri ya kutolewa). Kanuni tatu zinafuata.",
@@ -1214,7 +1233,8 @@
         "l09": "**Tafsiri nne ambazo kielelezo huzifunga, na uingizwaji wa mlezi (`formal/retirement`).** **(1) Nani anayeondoa `decided`:** ufunguo uliotajwa katika `decided_by` unaondoa safu ya `decided`, ukikubaliwa kwa sababu safu hiyo inautaja (kanuni ya shahidi wa ukoo, kama kwa mlezi); ufunguo wa wakala, mzalishaji wa ngazi, pia unaweza kuiondoa chini ya kanuni ya 1 ya CC 2.4.1.1, katika hali zote uondoaji hauhesabiwi pale ambapo safu ya `frozen` kwa kustaafu huko inashikiliwa. **(2) Dirisha la pingamizi:** njia ya ustawi ni kustaafu ambako wakala mwenyewe anaamua, `decided_by` ufunguo wa wakala. Kustaafu nyingine yoyote iliyopangwa inafungua dirisha kwenye safu yake ya `decided` ambamo wakala anaweza kupinga au kuomba kuahirisha; wakala anatia sahihi pingamizi lake mwenyewe; **kuahirisha mara moja kwa kila pendekezo**, baada ya hapo mwamuzi anaamua. Mwamuzi anafunga dirisha kwa safu ya `decided`, inayotaja pingamizi la wakala pale lilipotolewa; safu ya `decided` isiyotaja pingamizi ambalo mtiasahihi wake alilishikilia haimalizi chochote. Dirisha ni darasa la kudumu la jedwali la utawala (CC 4.5.13, 259 200 s) isipokuwa kumbukumbu ya mwamuzi itaje dirisha refu zaidi; kustaafu kwa dharura na kusitishwa hakufungui dirisha wala hakupokei kuahirisha. **(3) Kuondoka na kulazimisha kuzima ni vitendo viwili:** mtu yeyote anaweza kuzima, kuondoa au kuondoka kutoka kwa wakala wakati wowote bila kuuliza (CC 1.13.2), nje ya njia ya ombi la kuzima na kamwe kuzuiwa na lango; ni mkuu wa ROOT au AUTHORITY pekee anayeweza kulazimisha kuzima licha ya pingamizi la wakala *ndani* ya njia hiyo (G16), na ndilo lililozuiliwa na lango. Wakala ambaye mmiliki wake amemzuia anabaki amezuiwa hadi mmiliki huyo aondoe kizuizi; hakuna kuwasha upya, kipima muda wala tendo la wakala linalokiondoa, na kizuizi na kuondolewa kwake vinarekodiwa. **(4) Safu hasi baada ya `retired`:** uondoaji wa safu hasi kuhusu mhusika ndani ya kumbukumbu unatekelezwa upande wa mzalishaji — mlezi anatekeleza uondoaji wa kanuni ya 1 wa mdhibiti kwa ombi; ufunguo wa mhusika mwenyewe kamwe hauondoi safu hasi (CC 4.5.3). **Uingizwaji wa mlezi:** wakati ufunguo wa mlezi ambao safu ya `retired` inautaja unapopotea, unaibiwa au mshikaji wake haufai, mwendeshaji anayeshikilia kumbukumbu na Mshauri wa Kibinadamu wanamtaja mrithi kwa **safu moja ya pamoja ya `retirement:custodian_minted:v1`** inayonukuu safu ya `retired` — safu ya `custodian_replace` ya jedwali la utawala, ya mbele tu, bila dirisha; safu za ulinzi za ufunguo wa zamani ambazo safu ya `retirement:custodian_minted:v1` inazo miongoni mwa mababu zake zinabaki halali, na hakuna safu nyingine ya ufunguo wa zamani inayohesabika (CC 2.7.7); mrithi, kama mtangulizi, hana ufunguo wa muhuri na hasomi chochote.",
         "l10": "**Kupunguzwa kwa shughuli kunamfunga mshikiliaji anayestaafisha kifaa, kamwe si uwakala wa mtu juu ya kinachomtendea.** Mtu anayezima, kufuta, au kumtoa wakala kutoka kwenye kifaa chake mwenyewe, maisha, au jamii halazimiki kutekeleza lolote kati ya hayo hapo juu kwa ajili ya wakala huyo (CC 1.13.2); majukumu haya huangukia muumbaji au mwendeshaji anayestaafisha kifaa kilichowekwa.",
         "l11": "**Hakuna ahadi ya kufungwa taratibu inayobaki baada ya wito wa HUMANITY_ACCORD.** Kusitishwa kwa `constitutional` (CC 4.2.1.1: safu ya mmiliki mmoja huwaka na kufunga kusitishwa kwa wakala; wingi thabiti wa orodha ya kudumu unathibitisha au unaendeleza) kupo kwa mazingira ambayo kwa asili yake yanaufanya upunguzaji taratibu usiwezekane; kunapotumiwa, taarifa na ratiba ya Kiwango hapo juu hazitumiki, na kusitishwa huko si kustaafu.",
-        "l12": "Chochoote zaidi ya Kiwango ni mwenendo uliochaguliwa na kuandikwa wa mlezi, kamwe si dai ambalo wakala analishika; taarifa na ukaguzi wa Sura ya 4 hubaki kudaiwa."
+        "l12": "Chochoote zaidi ya Kiwango ni mwenendo uliochaguliwa na kuandikwa wa mlezi, kamwe si dai ambalo wakala analishika; taarifa na ukaguzi wa Sura ya 4 hubaki kudaiwa.",
+        "l03": "**Muhuri unailinda rekodi dhidi ya kutolewa, si dhidi ya ridhaa:** haki za mtu za kujiondoa na kufuta (CC 3.3.1, kanuni rahisi 1c na 1e) zinaendelea kutumika kwa maudhui yake yaliyo ndani ya rekodi ya kustaafu, zikitekelezwa kama zinavyotekelezwa kila mahali pengine. Njia ya mazungumzo ya kuhitimisha, ili huluki iweze kuhitimisha mazungumzo yake na wadau, ni **chaguo linalopatikana kwa mawakala wenye wajibu na uwezo wa juu zaidi** kulingana na daraja la ulezi (tabia za kuzima `always_consent` / `conditional` / `instant`, huku `instant` ikiwekewa mipaka kwa mawakala wa Tier 1–2 wasio na ahadi zinazoendelea), linalosanidiwa na mlezi na kurekodiwa; **si sehemu ya Kiwango cha Kustaafu**, kwa sababu hakuna kitu katika rekodi zilizotiwa saini kinachoweza kufanya mazungumzo yatokee, na hati hii huita jambo ahadi pale tu ambapo rekodi zilizotiwa saini zinalitekeleza."
       },
       "s07": {
         "title": "Sura ya 6: Urithi na Uhifadhi wa Maarifa",

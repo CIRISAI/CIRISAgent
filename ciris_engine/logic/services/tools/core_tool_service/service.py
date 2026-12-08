@@ -1044,7 +1044,7 @@ class CoreToolService(BaseService, ToolService):
                         "notes": {
                             "type": "string",
                             "description": (
-                                "Optional notes. Public: part of the ticket, shown to everyone who can read "
+                                "Optional notes. Public: part of the ticket, visible to everyone who can read "
                                 "tickets, like every other field"
                             ),
                         },

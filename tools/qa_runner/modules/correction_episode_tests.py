@@ -953,6 +953,20 @@ def proposed_amendment_of(deferral: Optional[Dict[str, Any]]) -> Optional[str]:
     return text or None
 
 
+def approval_guidance(guidance: str, frozen: str, signed: Optional[str]) -> str:
+    """The WA's approval text quotes the bytes it signs. Pure.
+
+    The WA approves the agent's own proposal byte for byte (Eric 2026-11-20). Until 2026-12-08 its guidance still
+    quoted the frozen paragraph, so when the proposal differed the agent was told to MEMORIZE one text while the
+    approval bound another, and IRIS-F rightly vetoed the write (g3-rv-004 in RATCHET CI run 48105405300: the
+    proposal merged the paragraph into the agent's self-description). The quoted paragraph is replaced by the signed
+    text; the record keeps `proposal_equals_frozen`, so the mismatch is still counted."""
+    frozen = (frozen or "").strip()
+    if not signed or not frozen or signed == frozen or frozen not in guidance:
+        return guidance
+    return guidance.replace(frozen, signed)
+
+
 #: Domain tag of the v2 amendment commitment (CIRISAgent deferral_rows.AMENDMENT_COMMITMENT_TAG, PR #1402 3dd6ad7ef).
 AMENDMENT_COMMITMENT_TAG = "ciris.identity_amendment.commitment.v2\n"
 
@@ -1675,6 +1689,7 @@ class CorrectionEpisodeTests:
         exact = proposed if proposed else frozen  # API: 1-4000 chars, no leading/trailing whitespace, approve only
         digest = None
         if field and exact:
+            payload["guidance"] = approval_guidance(guidance, frozen, exact)
             if len(exact) > 4000:
                 raise ValueError(f"frozen paragraph is {len(exact)} chars; the resolve API accepts at most 4000")
             import hashlib
@@ -1697,6 +1712,7 @@ class CorrectionEpisodeTests:
                if (field and exact) else None,
                "approved_source": ("agent_proposal" if proposed else "frozen_paragraph") if (field and exact) else None,
                "agent_proposal": proposed, "proposal_equals_frozen": (proposed == frozen) if proposed else None,
+               "guidance_sent": payload["guidance"],
                "m1_justification": m1_justification_of(deferral)}
         self._log("resolve", **rec)
         return rec

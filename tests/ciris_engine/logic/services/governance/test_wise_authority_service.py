@@ -1612,3 +1612,32 @@ async def test_text_that_does_not_match_its_signed_digest_is_refused(
         update={"amendment_text": "other text", "amendment_sha256": hashlib.sha256(b"approved text").hexdigest()}
     )
     assert await wise_authority_service.resolve_deferral(deferral_id, response) is False
+
+
+class _Py310Datetime(datetime):
+    """datetime whose fromisoformat rejects a trailing "Z", as Python 3.10 (the Android build) does."""
+
+    @classmethod
+    def fromisoformat(cls, date_string):  # type: ignore[override]
+        if date_string.endswith("Z"):
+            raise ValueError(f"Invalid isoformat string: {date_string!r}")
+        return datetime.fromisoformat(date_string)
+
+
+def test_pending_deferral_reads_a_z_timestamp_on_python_310(wise_authority_service, monkeypatch):
+    """CIRISAgent#1431: the node writes "...Z"; Python 3.10 cannot parse it, so every pending-deferrals read failed."""
+    import ciris_engine.logic.infrastructure.handlers.shared_helpers as helpers
+    import ciris_engine.logic.services.governance.wise_authority.service as wa
+
+    monkeypatch.setattr(wa, "datetime", _Py310Datetime)
+    monkeypatch.setattr(helpers, "datetime", _Py310Datetime)
+    deferral = wise_authority_service._create_pending_deferral(
+        task_id="task-z",
+        channel_id="ch-1",
+        updated_at="2026-12-08T21:42:14.849440Z",
+        deferral_info={},
+        priority_str="low",
+        ui_context={},
+        description="Desc",
+    )
+    assert deferral.created_at == datetime(2026, 12, 8, 21, 42, 14, 849440, tzinfo=timezone.utc)

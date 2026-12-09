@@ -15,6 +15,7 @@ import logging
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional, Union
 
+from ciris_engine.logic.infrastructure.handlers.shared_helpers import parse_iso_timestamp
 from ciris_engine.logic.config import get_sqlite_db_full_path
 from ciris_engine.logic.persistence.db.dialect import get_adapter
 from ciris_engine.logic.services.base_service import BaseService
@@ -423,7 +424,9 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
         deferral_context = deferral_info.get("context", {})
         user_id = deferral_context.get("user_id") if isinstance(deferral_context, dict) else None
 
-        created_at_dt = datetime.fromisoformat(updated_at.replace(" ", "T")) if updated_at else self._now()
+        # A trailing "Z" (written by the node, e.g. the BASE_LINK task) is not ISO to Python 3.10's fromisoformat,
+        # which the Android build runs: every pending-deferrals read failed and returned [] (CIRISAgent#1431).
+        created_at_dt = parse_iso_timestamp(updated_at.replace(" ", "T") if updated_at else None) or self._now()
         timeout_dt = created_at_dt + timedelta(days=7)
         request_row = request_row_of(deferral_info)
 

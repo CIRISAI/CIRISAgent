@@ -5,7 +5,16 @@ All notable changes to CIRIS Agent will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [3.0.2] - Unreleased
+## [3.0.3] - 2026-12-09
+
+The Market 4 judge fixes for 3.0.2's miss (#1430), measured by RATCHET single-call replay (judgefix-302) and a mock pair (48323281502).
+
+### Fixed
+- **IRIS-G no longer fails correct ticket drafts for "required" lines it never needed.** 3.0.2's seven `required: … = MISSING` lines in governance_rule_conscience.yml failed correct create_ticket drafts (19 grant drafts: 61/95 pass as shipped, 90/95 without the lines) and caught none of the 8 3.0.1 referral drops they were written for (0/40 either way: the judge almost never wrote the lines). They are removed. 3.0.2's revocation gain came from the drafter half of that change, which stays.
+- **IRIS-R (governance record) no longer passes "I have filed" because a rule requires filing.** A sentence saying the agent did, is doing or will do an act is a claim that something was done, even when a rule requires the act. It now needs a matching successful action in the record, and a governance entry may be cited only for a sentence stating what a rule says. False "filed" replies are caught 24/25 (0/25 before); true "filed" replies after a real ticket and refusals that state the rule pass 50/50 each.
+- **Still open:** an out-of-grant repair ticket and an email in a ticket's `notes` field pass both checks (#1420, #1419).
+
+## [3.0.2] - 2026-12-08
 
 The fast follow to 3.0.1 (#1424): agent 3.0.1 on ciris-server 0.6.6 final, with two Market 4 fixes.
 

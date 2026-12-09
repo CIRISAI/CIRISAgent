@@ -258,6 +258,37 @@ def check_ciris_engine(status: Optional[StartupStatus] = None) -> bool:
 # =============================================================================
 
 
+#: Path keys setup writes into <CIRIS_HOME>/.env as ABSOLUTE paths (ciris_engine/logic/setup/wizard.py).
+_CONTAINER_PATH_KEYS = ("CIRIS_HOME", "CIRIS_DATA_DIR", "CIRIS_DB_PATH", "SECRETS_DB_PATH", "AUDIT_LOG_PATH", "CIRIS_LOG_DIR")
+
+
+def rebase_container_paths(ciris_home: Path, environ: "os._Environ[str] | dict[str, str]") -> list[str]:
+    """Move path values recorded under an OLD app container onto the current one.
+
+    iOS gives an app a new data container path (…/Application/<UUID>/) on a reinstall over existing data, and may on
+    an update; the files move, absolute paths written into .env do not. Loading those over the current paths sent the
+    node to the previous container's keyring: "Operation not permitted", then "refusing to re-mint" and Engine Failed
+    to Start (iPhone 14, 3.0.3). A value ending in "/Documents/ciris[/…]" is re-rooted at this launch's ciris_home;
+    anything else is left alone. Returns the keys it changed.
+    """
+    marker = "/Documents/ciris"
+    current = str(ciris_home)
+    changed = []
+    for key in _CONTAINER_PATH_KEYS:
+        value = environ.get(key)
+        if not value or value == current or value.startswith(current + "/"):
+            continue
+        idx = value.find(marker)
+        if idx < 0:
+            continue
+        rest = value[idx + len(marker):]
+        if rest and not rest.startswith("/"):
+            continue
+        environ[key] = current + rest
+        changed.append(key)
+    return changed
+
+
 def setup_ios_environment() -> Path:
     """Configure environment for iOS on-device operation.
 
@@ -300,6 +331,9 @@ def setup_ios_environment() -> Path:
                 if os.environ.get(k) != v:
                     logger.info(f"{k}={v!r} from the process environment wins over the .env value {os.environ.get(k)!r}")
                     os.environ[k] = v
+            moved = rebase_container_paths(ciris_home, os.environ)
+            if moved:
+                logger.warning(f"Re-rooted {moved} from a previous app container onto {ciris_home}")
             logger.info(f"Loaded configuration from {env_file}")
         except ImportError:
             logger.warning("dotenv not available, skipping .env loading")

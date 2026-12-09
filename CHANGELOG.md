@@ -5,7 +5,10 @@ All notable changes to CIRIS Agent will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [3.0.4] - unreleased
+## [3.0.4] - 2026-12-09
+
+### Changed
+- ciris-server 0.6.7 (display names for people, contacts and rooms; pending room seats answer retry-later; invitee seated after a link re-forms) and ciris-client 0.6.5 (Sign in with Apple control, Child Safety reads the stated age band, the iOS no-AI start gate, served names).
 
 ### Fixed
 - iOS: an install set up "Without an AI assistant" failed on every launch after the first ("Engine Failed to Start"). Mobile setup recorded the data dir as `<home>` while the node keeps its store and sealed seed under `<home>/data`; setup now records `<home>/data`, and iOS/Android re-assert it after loading `.env`, so installs already set up recover with nothing moved.

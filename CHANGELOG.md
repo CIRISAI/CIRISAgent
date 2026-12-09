@@ -5,6 +5,15 @@ All notable changes to CIRIS Agent will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.4] - unreleased
+
+### Fixed
+- iOS: an install set up "Without an AI assistant" failed on every launch after the first ("Engine Failed to Start"). Mobile setup recorded the data dir as `<home>` while the node keeps its store and sealed seed under `<home>/data`; setup now records `<home>/data`, and iOS/Android re-assert it after loading `.env`, so installs already set up recover with nothing moved.
+- iOS: paths recorded under a previous app container (a reinstall over existing data) are re-rooted onto the current one.
+- iOS: the start-up health check accepts the node alone (`:4243/v1/health`), which is all a run-without-AI install serves.
+- Pending deferrals failed to load on Python 3.10 (the Android build) when a task timestamp ended in `Z` (#1431).
+- `apps/ios/scripts/rebuild_and_deploy.sh` installs the newest build, not the first DerivedData dir it finds.
+
 ## [3.0.3] - 2026-12-09
 
 The Market 4 judge fixes for 3.0.2's miss (#1430), measured by RATCHET single-call replay (judgefix-302) and a mock pair (48323281502).

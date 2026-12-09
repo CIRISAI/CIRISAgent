@@ -307,7 +307,7 @@ def setup_ios_environment() -> Path:
     # Configure CIRIS environment - use standard paths
     # CIRIS_HOME is used by path_resolution.py for iOS-aware path detection
     os.environ.setdefault("CIRIS_HOME", str(ciris_home))
-    os.environ.setdefault("CIRIS_DATA_DIR", str(ciris_home))
+    os.environ["CIRIS_DATA_DIR"] = str(ciris_home / "data")
     os.environ.setdefault("CIRIS_DB_PATH", str(ciris_home / "databases" / "ciris.db"))
     os.environ.setdefault("CIRIS_LOG_DIR", str(ciris_home / "logs"))
 
@@ -332,6 +332,10 @@ def setup_ios_environment() -> Path:
                     logger.info(f"{k}={v!r} from the process environment wins over the .env value {os.environ.get(k)!r}")
                     os.environ[k] = v
             moved = rebase_container_paths(ciris_home, os.environ)
+            # The data dir is <home>/data on every launch, whatever .env says: installs set up before 3.0.4
+            # recorded <home> there, which points the keyring away from the sealed seed (same rule as
+            # path_resolution.ensure_ciris_home_env, which the no-AI node path never reaches).
+            os.environ["CIRIS_DATA_DIR"] = str(ciris_home / "data")
             if moved:
                 logger.warning(f"Re-rooted {moved} from a previous app container onto {ciris_home}")
             logger.info(f"Loaded configuration from {env_file}")

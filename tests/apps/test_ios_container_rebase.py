@@ -43,3 +43,17 @@ def test_current_container_and_unrelated_paths_are_left_alone():
     before = dict(env)
     assert ios_main.rebase_container_paths(NEW, env) == []
     assert env == before
+
+
+def test_setup_ios_environment_data_dir_is_home_data_whatever_env_says(tmp_path, monkeypatch):
+    """A pre-3.0.4 .env records CIRIS_DATA_DIR=<home>; the launch must still use <home>/data (where the seed is)."""
+    home = tmp_path / "Documents" / "ciris"
+    home.mkdir(parents=True)
+    (home / ".env").write_text(f'CIRIS_DATA_DIR="{home}"\nCIRIS_DB_PATH="{home}/ciris_engine.db"\n')
+    monkeypatch.setattr(ios_main.Path, "home", classmethod(lambda cls: tmp_path))
+    for k in ("CIRIS_HOME", "CIRIS_DATA_DIR", "CIRIS_DB_PATH", "CIRIS_LOG_DIR"):
+        monkeypatch.delenv(k, raising=False)
+    import os
+
+    ios_main.setup_ios_environment()
+    assert os.environ["CIRIS_DATA_DIR"] == str(home / "data")

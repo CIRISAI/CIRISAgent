@@ -198,9 +198,14 @@ def render_env_file(
     # On Android/iOS, this will be the app's files directory (absolute path)
     # On desktop, this will be ~/ciris (which gets expanded by the OS)
     if is_android() or is_ios():
-        # Use absolute path for mobile - tilde doesn't expand
-        # Must match ios_main.py / android_main.py CIRIS_DATA_DIR setting
-        data_dir = _env_quoted(env_path_value(get_ciris_home()))
+        # Absolute path for mobile (tilde doesn't expand). It is <home>/data, the
+        # directory ensure_ciris_home_env() exports and the node keeps its store
+        # and keyring in. Writing <home> here split a no-AI iOS node from its own
+        # sealed seed on the next launch: the keyring opened <home>/keyring while
+        # the seed sat in <home>/data/keyring, and persist refused to re-mint.
+        from ciris_engine.logic.utils.path_resolution import get_data_dir
+
+        data_dir = _env_quoted(env_path_value(get_data_dir()))
     else:
         # Desktop: honor CIRIS_HOME via get_data_dir() instead of
         # hardcoding ~/ciris/data. Previously this was literal

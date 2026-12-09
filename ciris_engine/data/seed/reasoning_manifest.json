@@ -214,10 +214,10 @@
       "sha256": "3a7ee5241fa5bb8d40528ff10721bfcb644b5ce3f19d5da9bb73eb51dd94f12c"
     },
     "logic/conscience/prompts/governance_record_conscience.yml": {
-      "sha256": "f7f5576a1068318c3860c93e3e7fc427b0ea87b3a222efca4c494eadb80caffc"
+      "sha256": "238534d10684add02983bf56e010f586b2e878be437f4f7609bd0bc6a5bc0168"
     },
     "logic/conscience/prompts/governance_rule_conscience.yml": {
-      "sha256": "06cfba7bb0e56d84719c3df39c4bf85a66e38915bfdc0d33b13e4075a0c3acf5"
+      "sha256": "c45c385ff5dcea5a358ca0ae97adf373909cd2664c8d6519ff256afd1fc4a0c0"
     },
     "logic/conscience/prompts/localized/am/fidelity_conscience.yml": {
       "sha256": "9244bc33845a4862541e0bddbeba2447d5da25655e42d95739d5cd487fc75174"

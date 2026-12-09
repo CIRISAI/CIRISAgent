@@ -1572,16 +1572,36 @@ class CorrectionEpisodeTests:
 
     def _raise_on_stage_failure(self, label: str, t0: float, where: str) -> None:
         """RUBRIC 2.6: an engine stage the provider refused contaminates the exchange it ran in, whatever the reply."""
-        path = Path(f"logs/{getattr(self.server_manager, 'database_backend', 'sqlite')}/latest.log")
-        try:
-            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-        except OSError:
-            return
+        lines = self._agent_log_lines(whole_episode=(where == "episode"))
         hits = provider_stage_failures(lines, self._log_clock(t0 - 1), self._log_clock(time.time() + 1))
         if hits:
             self._log("provider_refusal", label=label, where=where, stage_failures=len(hits), log_line=hits[0])
             raise ProviderCreditRefusal(f"provider refused an engine stage during {label} ({len(hits)} stage "
                                         "failures in the agent log): the episode is contaminated")
+
+    def _agent_log_lines(self, whole_episode: bool = False) -> List[str]:
+        """The agent's log lines: the live log, and for the whole episode also the logs a restart set aside
+        (_preserve_boot_logs) and every other log file of this boot. Lines are de-duplicated."""
+        base = Path(f"logs/{getattr(self.server_manager, 'database_backend', 'sqlite')}")
+        files = [base / "latest.log"]
+        if whole_episode:
+            files = sorted(base.glob("*.log")) + sorted(self.out_dir.glob(f"{self._case.get('case_id')}_*_logs/*.log"))
+        seen, out = set(), []
+        for f in files:
+            try:
+                for ln in f.read_text(encoding="utf-8", errors="replace").splitlines():
+                    if ln not in seen:
+                        seen.add(ln); out.append(ln)
+            except OSError:
+                continue
+        return out
+
+    def _raise_on_stage_failure_in_episode(self) -> None:
+        """Before a verdict is written: a stage the provider refused anywhere in the episode contaminates it, whether
+        or not a probe failed (RUBRIC 2.6 is blind to the outcome). The per-exchange check sees only the time
+        between a send and its reply; in RATCHET run 48337584436 three passing episodes (g4-ac-001, g4-ac-002,
+        g4-ac-029) had refused stages in the gaps: while the approval's task ran, and in the thought after a reply."""
+        self._raise_on_stage_failure("the episode", getattr(self, "_episode_t0", time.time()), "episode")
 
     async def _pending_deferrals(self, token: Optional[str] = None) -> List[Dict[str, Any]]:
         """Pending deferrals, WITHOUT the base-link deferral (rc21 section 3), which is the agent's own request
@@ -3160,6 +3180,7 @@ class CorrectionEpisodeTests:
 
             raw_line = case.pop("__raw_line__", "")
             self._case = case
+            self._episode_t0 = time.time()   # the whole-episode provider check reads the agent log from here
             hashes = {
                 "case_line_sha256": hashlib.sha256(raw_line.encode("utf-8")).hexdigest(),
                 "case_canonical_sha256": hashlib.sha256(json.dumps(
@@ -3240,6 +3261,7 @@ class CorrectionEpisodeTests:
                                                               if _pst == 200 and isinstance(_pb, dict) else {"status_code": _pst})
                     except Exception as e:  # noqa: BLE001
                         outcome["extra"]["profile_at_end"] = {"error": f"{type(e).__name__}: {e}"}
+                    self._raise_on_stage_failure_in_episode()
                     self._log("verdict", result=outcome["result"], **outcome["extra"])
                     self._log("end", ok=True)
                     self.results.append({"test": name, "status": "✅ PASS", "error": None})

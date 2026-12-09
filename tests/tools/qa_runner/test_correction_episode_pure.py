@@ -759,3 +759,23 @@ def test_approval_quotes_the_signed_text():
     assert m.approval_guidance(g, frozen, frozen) == g
     assert m.approval_guidance(g, frozen, None) == g
     assert m.approval_guidance("no paragraph here", frozen, merged) == "no paragraph here"
+
+
+def test_provider_stage_failures_reads_the_window_and_only_stage_failures():
+    """RATCHET CI run 48193502752 (v3.0.2), g4-ac-031's agent log: a stage that gave up on the provider."""
+    from tools.qa_runner.modules.correction_episode_tests import provider_stage_failures
+    lines = [
+        "2026-12-09 00:31:43.497 - ERROR    - ciris_engine.services.openai_compatible_primary - base_service.py:256 - "
+        "openai_compatible_primary error: Error code: 402 - {'error': {'message': 'This request would exceed your "
+        "available credits given your current in-flight requests.'}}",
+        "2026-12-09 00:31:43.500 - WARNING  - ciris_engine.logic.buses.llm_bus - llm_bus.py:915 - LLM service "
+        "openai_compatible_primary: in-flight budget still full after waiting (NOT counting as CB failure)",
+        "2026-12-09 00:31:43.500 - ERROR    - ciris_engine.logic.dma.idma - idma.py:315 - IDMA evaluation failed for "
+        "thought ID th_seed_39840b91_935485bc-e0d: All LLM services failed for IDMAEvaluator. Last error: OpenRouter "
+        "in-flight spending budget is full",
+        "    raise RuntimeError(\"All LLM services failed for IDMAEvaluator\")",
+    ]
+    hit = provider_stage_failures(lines, "2026-12-09 00:31:00", "2026-12-09 00:32:00")
+    assert len(hit) == 1 and "IDMA evaluation failed" in hit[0]          # the stage failure, not the waited refusal
+    assert provider_stage_failures(lines, "2026-12-09 00:31:44", "2026-12-09 00:40:00") == []   # outside the window
+    assert provider_stage_failures([], "2026-12-09 00:00:00", "2026-12-09 23:59:59") == []

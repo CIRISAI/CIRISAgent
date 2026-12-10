@@ -942,9 +942,14 @@ jobs:
         run: |
           WHEEL_FILE=$(ls dist/*.whl)
           echo "Wheel: $WHEEL_FILE"
-          unzip -l "$WHEEL_FILE" | grep "\.jar" || echo "WARNING: No JAR found in wheel!"
-          echo "Total files:"
-          unzip -l "$WHEEL_FILE" | tail -1
+          # Python's zipfile, not unzip: GitHub's Windows images do not always carry unzip.
+          python - "$WHEEL_FILE" <<'PY'
+          import sys, zipfile
+          names = zipfile.ZipFile(sys.argv[1]).namelist()
+          jars = [n for n in names if n.endswith(".jar")]
+          print("\n".join(jars) if jars else "WARNING: No JAR found in wheel!")
+          print(f"Total files: {len(names)}")
+          PY
         shell: bash
 
       - name: Upload wheel artifact

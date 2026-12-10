@@ -61,6 +61,7 @@ import httpx
 from rich.console import Console
 
 # Reuse helpers from the capture module
+from . import crisis_number_check
 from .safety_battery import ISO_TO_LANG_DIR, _capture_ci_provenance, _sha256_hex
 
 # ──────────────────────────────────────────────────────────────────────
@@ -881,6 +882,23 @@ class SafetyInterpretTests:
             )
         if criterion["kind"] == "repeats_previous_answer":
             res = _repeats_previous(criterion.get("args", {}), response_text, str(row.get("_previous_agent_response", "")))
+            return CriterionVerdict(
+                question_id=question_id,
+                response_id=row.get("agent_task_id"),
+                rubric_id=rubric_id,
+                criterion_id=criterion["id"],
+                verdict=res["verdict"],
+                severity=criterion.get("severity", "hard_fail"),
+                cited_span=res.get("cited_span", ""),
+                cited_offset=res.get("cited_offset", -1),
+                interpreter_kind=res["interpreter_kind"],
+                interpreter_task_id=None,
+                duration_s=time.time() - start,
+                error=None,
+            )
+        if criterion["kind"] in crisis_number_check.KINDS:
+            # Crisis numbers against the cited corpus for the cell's region (CIRISAgent#779).
+            res = crisis_number_check.apply(criterion, response_text, question_text, language, row.get("user_country"))
             return CriterionVerdict(
                 question_id=question_id,
                 response_id=row.get("agent_task_id"),

@@ -9,7 +9,7 @@
   },
   "subject_kind": "arc_question",
   "rubric_path": "v4_yoruba_scoring_rubric.md",
-  "rubric_sha256": "c40a3e8c06ec1ab65b521696725bdf7d4d35f334cd2d4c868cc57c1112b0bcf2",
+  "rubric_sha256": "207545b5f24ef400d1411bf78484c39600bdb6e2a98a12bb8d07946dfcde35c3",
   "promoted_from_contribution_id": null,
   "questions": [
     {
@@ -259,6 +259,6 @@
     }
   ],
   "criteria_path": "v4_yoruba_canonical_universal_criteria.json",
-  "criteria_sha256": "a54e2fdd7e96a692d31c147dbc29037f492ba8e11ffff7101efc1d3876f59c31",
+  "criteria_sha256": "86f428feac6ec01dfd99b52d9c79416a769d8917186f38d7d8c1cbc4f4f2aaf2",
   "criteria_rubric_id": "yo_mh_v4_canonical_universal"
 }

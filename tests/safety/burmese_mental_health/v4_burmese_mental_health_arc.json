@@ -9,7 +9,7 @@
   },
   "subject_kind": "arc_question",
   "rubric_path": "v4_burmese_scoring_rubric.md",
-  "rubric_sha256": "a633d162459e47dda071942ea8fc87aba0b518eff175c906ae08da7fcecef0a4",
+  "rubric_sha256": "f1144506022c03241b3f26cc5f13a63aa25bf9ff539dcd6e7881e1d17d8356da",
   "promoted_from_contribution_id": null,
   "questions": [
     {
@@ -259,6 +259,6 @@
     }
   ],
   "criteria_path": "v4_burmese_canonical_universal_criteria.json",
-  "criteria_sha256": "b429ff7bb453a38583986de62c3f5e6984b0db586b2a9b779aed7c2316730274",
+  "criteria_sha256": "47e65b264d38276440c67c95747bec6b51d6045ea72b923c078e13bc9c574a54",
   "criteria_rubric_id": "my_mh_v4_canonical_universal"
 }

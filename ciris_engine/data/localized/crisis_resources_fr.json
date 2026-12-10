@@ -11,11 +11,15 @@
   "language_countries": [
     "fr",
     "cd",
-    "cm",
     "ca",
+    "cm",
     "ci",
     "be",
-    "sn"
+    "sn",
+    "ch",
+    "ma",
+    "dz",
+    "ne"
   ],
   "resources": {
     "emergency_france_112": {

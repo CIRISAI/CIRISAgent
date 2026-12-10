@@ -9,7 +9,8 @@
   "needs_verified_entries": true,
   "verification_notes": "No human-verified national hotline entries for this locale yet — international directories only. See CRISIS_RESOURCES_VERIFICATION_NEEDED.md before adding entries; numbers require human verification (verified=true) against an authoritative source. Emergency (police/ambulance/fire) numbers for MM added 2026-10-29 (CIRISAgent#1248): 3 of 3 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
   "language_countries": [
-    "mm"
+    "mm",
+    "th"
   ],
   "resources": {
     "emergency_myanmar_192": {

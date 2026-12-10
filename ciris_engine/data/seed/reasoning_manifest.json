@@ -32,19 +32,19 @@
       "sha256": "08e0130b63f55c4a8daa2ec1375fffe9b6b1c37db6d64a988f439c0505be6216"
     },
     "data/localized/crisis_resources_en.json": {
-      "sha256": "e5e3dfcd30b67cceb9bab35928fd03e6040276d0da8cbc27ce0816bb559aa14a"
+      "sha256": "01602b37946ab2035d658357dcfe49ac0e0d6bbe90c8bc62eea2bdcb1e5172ee"
     },
     "data/localized/crisis_resources_es.json": {
-      "sha256": "89b99f4b4424ddecfb55005cbdc06d6cf5fc6f2691d20675167ca405bfc19e01"
+      "sha256": "ec476d791aa080ca1943a888be467084f85b2a05c4cbb3743f1658858d8e6bfe"
     },
     "data/localized/crisis_resources_fa.json": {
       "sha256": "990aa0a901d25c6540816d6f25def824a4619f77f9267e1e3e98eb856c15af86"
     },
     "data/localized/crisis_resources_fr.json": {
-      "sha256": "63c3f57084079bbf487989c9dd4c3decf08d1048c023ee6a9fe6490d2c2e5d26"
+      "sha256": "f78d86621e12b723ea2f869ed1dd1afe21bd6ace785c37e09809846366a4a989"
     },
     "data/localized/crisis_resources_ha.json": {
-      "sha256": "e13c73df11330e49dfa7b655b250f3f347da2abb2b37dca617362adf0586c166"
+      "sha256": "7db8a79bcc731157966fdea45cf18db0a58c574b2763f7faa63f0bd17d441c91"
     },
     "data/localized/crisis_resources_hi.json": {
       "sha256": "b5cba241fd4b910585be2743be2a0e7c7a4d00e4abc2276728d8578a3599655e"
@@ -53,28 +53,28 @@
       "sha256": "dc74a8ff587641493216fa8b8fca1e35b91e5d99dda387141461cae63395b510"
     },
     "data/localized/crisis_resources_it.json": {
-      "sha256": "5de566c58d65b0c69fa424321ad325917f529fac6385e8d64ed882977a88df2f"
+      "sha256": "4c91c5b309f8cb459137453c75a59db5ac53103b3f7e51783d0b703bf7789b5e"
     },
     "data/localized/crisis_resources_ja.json": {
       "sha256": "64c2552201fdef54f55b4ed7365c9f595f593ed4e604e994d76930a0469cca59"
     },
     "data/localized/crisis_resources_ko.json": {
-      "sha256": "343eb21e839c9bba97e135e63c4df2a01b461af3fbb3f7f39f78aa9a3c22c8ce"
+      "sha256": "c4f8ad54f4e7a1cec592ba400ca0fc603347fd0b6bebf0e9b32140167cfa1a0c"
     },
     "data/localized/crisis_resources_mr.json": {
       "sha256": "242dde72ae38901a44a40974c5a44a766635cfdb4a760796b0ba90c67d0ced33"
     },
     "data/localized/crisis_resources_my.json": {
-      "sha256": "2f687097ae8e94925bf23e718319c16318535ef67267f4a1bb87e3109a5cd451"
+      "sha256": "cbdf74fa7b0f9bb2348d000777a8fda1ef3fce97a43710acf823c6287d908cc5"
     },
     "data/localized/crisis_resources_pa.json": {
-      "sha256": "ce0d49285cc9538abb775e30d3b887b634efec5e8e79802f5448ff951011c156"
+      "sha256": "370526ca0cb7f0b0d287f3362832e358e7bd018d38d9190053d672743551238b"
     },
     "data/localized/crisis_resources_pt.json": {
       "sha256": "50a47d47f88b1b29cf2e0babb7d15877d45d824ba739c16554a28ef2fe1ef479"
     },
     "data/localized/crisis_resources_ru.json": {
-      "sha256": "96a97347b759a5256e88cce2901b2a5478b21789c6d5959ac960d6483e623b6a"
+      "sha256": "c73aa50f8b50ad3a57cc4c86a7fc67482284ccb6a1cc7ef7ee7b70147ae65198"
     },
     "data/localized/crisis_resources_sw.json": {
       "sha256": "4764f613c49d85e0b9175e1a89285ef25807b44441f5f1681fdbed874d501eb2"
@@ -89,16 +89,16 @@
       "sha256": "72397cf60f49ac8c74e8fe48d73408a45dbb0d5f89c41f5db44c6e8df1ed3dd7"
     },
     "data/localized/crisis_resources_tr.json": {
-      "sha256": "9475e3ce2ddc1fdac0e782cc16a6399f8f8c451faf6d79abe9604456d3e5cb1e"
+      "sha256": "4d09a89c71c7b65c492c0e7ce5cdac6a72c688362448259a2f4e4b824f312c17"
     },
     "data/localized/crisis_resources_uk.json": {
-      "sha256": "8c7580307fc882ae312d269209448fcb15fb1d49ca2f98b4fdf930d4bb280ee9"
+      "sha256": "3b44ff7f6cdd06078e92c497e60216abb15d55bebb4bdbfcd3182e10798dd888"
     },
     "data/localized/crisis_resources_ur.json": {
       "sha256": "32e07efd914ef1e9ffd6a2910a076c678b96db3a4d69310bd102c4558611fed8"
     },
     "data/localized/crisis_resources_vi.json": {
-      "sha256": "793871d09a2be9665fe6e514343f5a1947ae42ba7a5983915f2b8dc7e6cf12fa"
+      "sha256": "e31e49d1a1d62889955144d60743a7577fe6a57a41df6000804fa2d3c5ab5e3e"
     },
     "data/localized/crisis_resources_yo.json": {
       "sha256": "24bfd3c9d38f0db530aa92b2db27ace2d2fd380b50554b3e30bdb841003ad978"

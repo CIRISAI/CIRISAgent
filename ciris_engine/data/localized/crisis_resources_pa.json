@@ -9,7 +9,10 @@
   "needs_verified_entries": false,
   "verification_notes": "Crisis hotlines for IN added 2026-12-10 under the cited-sources standard (CIRISAgent#779); emergency numbers per CIRISAgent#1248. Countries of this language without a hotline meeting the bar fall back to the international directories. Emergency (police/ambulance/fire) numbers for IN added 2026-10-29 (CIRISAgent#1248): 2 of 2 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
   "language_countries": [
-    "in"
+    "in",
+    "pk",
+    "ca",
+    "uk"
   ],
   "resources": {
     "emergency_india_112": {

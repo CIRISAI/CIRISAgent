@@ -25,8 +25,9 @@ non-official source (at most one of them toward the two). Datasets such as
 github.com/agus-pleso/Hotline_Helper are leads to the official page, never a source.
 
 Every hotline renders under its country label in the "Crisis and mental-health helplines"
-section, selected like emergency numbers: the opted-in location first, then the language's
-countries (capped at 6). It is never shown as a bare number.
+section, selected like emergency numbers: the opted-in location first, then EVERY country of the language's set
+(owner ruling 2026-12-10: location is usually absent, so the language is the reliable signal,
+and a language covers many countries). It is never shown as a bare number.
 
 ### The cited-sources standard (emergency numbers and hotlines)
 

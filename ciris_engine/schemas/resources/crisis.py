@@ -388,9 +388,12 @@ _EMITTABLE_SOURCES = frozenset(
 #: One rendered country group: (country, is the user's location, entries).
 CountryGroup = Tuple[ResourceAvailability, bool, List["CrisisResource"]]
 
-#: Language-path cap: at most this many speaker countries per block, so the
-#: block stays short (the location country, when opted in, rides on top).
-LANGUAGE_COUNTRY_CAP = 6
+#: Language-path ceiling. The block shows the SUPERSET of the opted-in location
+#: country (when there is one) and every country of the language's set: location is
+#: usually absent, so the language choice is the reliable signal, and a language
+#: covers many countries (owner ruling 2026-12-10, CIRISAgent#779). This is a guard
+#: against a runaway set, not a shaper: no shipped language set reaches it.
+LANGUAGE_COUNTRY_CAP = 16
 
 
 def country_label(
@@ -437,9 +440,9 @@ class CrisisResourceRegistry(BaseModel):
         default_factory=list,
         description=(
             "Countries where this locale's language is spoken, ordered by (approximate) speaker "
-            "population — the no-location emergency selection (CIRISAgent#1248). Capped at "
-            "LANGUAGE_COUNTRY_CAP when rendered. Empty for en: the base registry is the fail-safe "
-            "fallback for every unknown language, so it presumes no country."
+            "population — shown in full with any location country (CIRISAgent#1248, #779). Guarded by "
+            "LANGUAGE_COUNTRY_CAP. en has the English-speaking countries' set too (owner ruling "
+            "2026-12-10): it is also the fail-safe for unknown languages."
         ),
     )
     emergency_line_ids: List[str] = Field(
@@ -599,8 +602,17 @@ qualified professional help.""",
                 return own
             return list(index.get(country, []))
 
+        shown: Set[str] = set()
+
+        def fresh(country: ResourceAvailability) -> List[CrisisResource]:
+            # An entry valid in several countries (911: US and Canada) is rendered
+            # once, under its first country, labelled with all of them.
+            found = [r for r in entries_for(country) if r.id not in shown]
+            shown.update(r.id for r in found)
+            return found
+
         if location is not None:
-            found = entries_for(location)
+            found = fresh(location)
             if found:
                 groups.append((location, True, found))
         language_added = 0
@@ -609,7 +621,7 @@ qualified professional help.""",
                 break
             if location is not None and country == location:
                 continue
-            found = entries_for(country)
+            found = fresh(country)
             if found:
                 groups.append((country, False, found))
                 language_added += 1

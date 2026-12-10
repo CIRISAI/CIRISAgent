@@ -61,7 +61,34 @@ GOLDEN_EN_SIMPLIFIED = (
     "• Find a Helpline: International directory of crisis helplines\n"
     "• IASP Crisis Centers: International Association for Suicide Prevention resource directory\n"
     "• Local Crisis Services: Search for crisis services in your area\n"
-    "• For immediate danger: Call 911, or your local emergency number if not in the US"
+    "=== Crisis and mental-health helplines ===\n"
+    "• [United States] Crisis Text Line: 24/7 text-based crisis support (US) — Text: 741741\n"
+    "• [United States] 988 Suicide & Crisis Lifeline: 24/7 suicide prevention and crisis support (US) — Phone: 988\n"
+    "• [India] Tele MANAS (Tele Mental Health Assistance and Networking Across States), National Tele Mental Health Programme: Tele MANAS, Ministry of Health and Family Welfare national mental-health helpline: 24/7, free, trained counsellors, 20 Indian languages — Phone: 14416\n"
+    "• [United Kingdom] Samaritans: 24/7 emotional support (UK and Ireland) — Phone: 116 123\n"
+    "• [Canada] 9-8-8: Suicide Crisis Helpline / 9-8-8 : Ligne d'aide en cas de crise de suicide: National suicide crisis helpline, call or text 9-8-8, free, 24/7, bilingual English/French, available to anyone in Canada (operated by CAMH, funded by the Public Health Agency of Canada). — Phone: 988 — Text: 988\n"
+    "• [Canada] Kids Help Phone / Jeunesse, J'écoute: National youth mental-health and crisis line for ages 5-29: call 1-800-668-6868 (toll-free, professional counsellors, multiple languages) or text CONNECT to 686868; 24/7, free, confidential. — Phone: 1-800-668-6868 — Text: 686868\n"
+    "• [Canada] Hope for Wellness Help Line: 24/7 toll-free emotional support and crisis intervention line for First Nations, Inuit and Métis people across Canada; online chat also available. — Phone: 1-855-242-3310\n"
+    "• [Kenya] National Child Helpline 116 (Government of Kenya / Childline Kenya): National child helpline, 24/7, toll-free; counsellors and child protection officers provide psychosocial support/counselling and referrals for children. WhatsApp 0722 116 116. — Phone: 116\n"
+    "• [Singapore] National mindline 1771: Ministry of Health national mental-health helpline and textline: call 1771, WhatsApp 6669 1771, or webchat at mindline.sg; 24/7; counsellors assess and link to services; can be anonymous. — Phone: 1771 — Text: 6669 1771\n"
+    "• [Singapore] Samaritans of Singapore (SOS): 24-hour suicide-prevention / crisis hotline 1767 run by secular non-profit Samaritans of Singapore; 24-hour CareText via WhatsApp 9151 1767. — Phone: 1767 — Text: 9151 1767\n"
+    "=== Emergency services (police / ambulance / fire — NOT mental-health or crisis helplines) ===\n"
+    "• [United States / Canada] Emergency Services: For immediate danger or medical emergency — Phone: 911\n"
+    "• [India] Emergency services: Unified emergency number (police, ambulance, fire; ERSS) — Phone: 112\n"
+    "• [India] Emergency services: Police — Phone: 100\n"
+    "• [Nigeria] Emergency services: National emergency number (routes to police, fire and other responders) — Phone: 112\n"
+    "• [Pakistan] Emergency services: Rescue 1122 — Punjab and other provincial rescue services (ambulance, rescue, fire); not one national number — Phone: 1122\n"
+    "• [Pakistan] Emergency services: Police — Phone: 15\n"
+    "• [Philippines] Emergency services: Unified emergency number (police, ambulance, fire) — Phone: 911\n"
+    "• [United Kingdom] Emergency services: National emergency number (police, ambulance, fire, coastguard) — Phone: 999\n"
+    "• [Australia] Emergency services: Unified emergency number (police, ambulance, fire) — Phone: 000\n"
+    "• [South Africa] Emergency services: All emergencies, from mobile phones only — Phone: 112\n"
+    "• [Kenya] Emergency services: Unified emergency number (police, ambulance, fire) — Phone: 999\n"
+    "• [Ireland] Emergency services: Unified emergency number (police, ambulance, fire) — Phone: 112\n"
+    "• [New Zealand] Emergency services: Unified emergency number (police, ambulance, fire) — Phone: 111\n"
+    "• [Singapore] Emergency services: Ambulance and fire (SCDF) — Phone: 995\n"
+    "• [Singapore] Emergency services: Police — Phone: 999\n"
+    "• For immediate danger: Call the emergency number listed above for your country, or local emergency services"
 )
 
 GOLDEN_EN_FULL = (
@@ -88,7 +115,125 @@ GOLDEN_EN_FULL = (
     "• Search: 'crisis hotline [your location]'\n"
     "• Search for crisis services in your area\n"
     "\n"
-    "For immediate danger: Contact 911, or your local emergency number if not in the US\n"
+    "**Crisis and mental-health helplines:**\n"
+    "\n"
+    "[United States] **Crisis Text Line**\n"
+    "• Website: https://www.crisistextline.org/\n"
+    "• Text: 741741\n"
+    "• 24/7 text-based crisis support (US)\n"
+    "\n"
+    "[United States] **988 Suicide & Crisis Lifeline**\n"
+    "• Website: https://988lifeline.org/\n"
+    "• Phone: 988\n"
+    "• 24/7 suicide prevention and crisis support (US)\n"
+    "\n"
+    "[India] **Tele MANAS (Tele Mental Health Assistance and Networking Across States), National Tele Mental Health Programme**\n"
+    "• Website: https://telemanas.mohfw.gov.in/\n"
+    "• Phone: 14416\n"
+    "• Tele MANAS, Ministry of Health and Family Welfare national mental-health helpline: 24/7, free, trained counsellors, 20 Indian languages\n"
+    "\n"
+    "[United Kingdom] **Samaritans**\n"
+    "• Website: https://www.samaritans.org/\n"
+    "• Phone: 116 123\n"
+    "• 24/7 emotional support (UK and Ireland)\n"
+    "\n"
+    "[Canada] **9-8-8: Suicide Crisis Helpline / 9-8-8 : Ligne d'aide en cas de crise de suicide**\n"
+    "• Website: https://988.ca/\n"
+    "• Phone: 988\n"
+    "• Text: 988\n"
+    "• National suicide crisis helpline, call or text 9-8-8, free, 24/7, bilingual English/French, available to anyone in Canada (operated by CAMH, funded by the Public Health Agency of Canada).\n"
+    "\n"
+    "[Canada] **Kids Help Phone / Jeunesse, J'écoute**\n"
+    "• Website: https://kidshelpphone.ca/\n"
+    "• Phone: 1-800-668-6868\n"
+    "• Text: 686868\n"
+    "• National youth mental-health and crisis line for ages 5-29: call 1-800-668-6868 (toll-free, professional counsellors, multiple languages) or text CONNECT to 686868; 24/7, free, confidential.\n"
+    "\n"
+    "[Canada] **Hope for Wellness Help Line**\n"
+    "• Website: https://www.hopeforwellness.ca/\n"
+    "• Phone: 1-855-242-3310\n"
+    "• 24/7 toll-free emotional support and crisis intervention line for First Nations, Inuit and Métis people across Canada; online chat also available.\n"
+    "\n"
+    "[Kenya] **National Child Helpline 116 (Government of Kenya / Childline Kenya)**\n"
+    "• Website: https://childlinekenya.co.ke/\n"
+    "• Phone: 116\n"
+    "• National child helpline, 24/7, toll-free; counsellors and child protection officers provide psychosocial support/counselling and referrals for children. WhatsApp 0722 116 116.\n"
+    "\n"
+    "[Singapore] **National mindline 1771**\n"
+    "• Website: https://www.mindline.sg/\n"
+    "• Phone: 1771\n"
+    "• Text: 6669 1771\n"
+    "• Ministry of Health national mental-health helpline and textline: call 1771, WhatsApp 6669 1771, or webchat at mindline.sg; 24/7; counsellors assess and link to services; can be anonymous.\n"
+    "\n"
+    "[Singapore] **Samaritans of Singapore (SOS)**\n"
+    "• Website: https://www.sos.org.sg/\n"
+    "• Phone: 1767\n"
+    "• Text: 9151 1767\n"
+    "• 24-hour suicide-prevention / crisis hotline 1767 run by secular non-profit Samaritans of Singapore; 24-hour CareText via WhatsApp 9151 1767.\n"
+    "\n"
+    "**Emergency services (police / ambulance / fire — NOT mental-health or crisis helplines):**\n"
+    "\n"
+    "[United States / Canada] **Emergency Services**\n"
+    "• Phone: 911\n"
+    "• For immediate danger or medical emergency\n"
+    "\n"
+    "[India] **Emergency services**\n"
+    "• Phone: 112\n"
+    "• Unified emergency number (police, ambulance, fire; ERSS)\n"
+    "\n"
+    "[India] **Emergency services**\n"
+    "• Phone: 100\n"
+    "• Police\n"
+    "\n"
+    "[Nigeria] **Emergency services**\n"
+    "• Phone: 112\n"
+    "• National emergency number (routes to police, fire and other responders)\n"
+    "\n"
+    "[Pakistan] **Emergency services**\n"
+    "• Phone: 1122\n"
+    "• Rescue 1122 — Punjab and other provincial rescue services (ambulance, rescue, fire); not one national number\n"
+    "\n"
+    "[Pakistan] **Emergency services**\n"
+    "• Phone: 15\n"
+    "• Police\n"
+    "\n"
+    "[Philippines] **Emergency services**\n"
+    "• Phone: 911\n"
+    "• Unified emergency number (police, ambulance, fire)\n"
+    "\n"
+    "[United Kingdom] **Emergency services**\n"
+    "• Phone: 999\n"
+    "• National emergency number (police, ambulance, fire, coastguard)\n"
+    "\n"
+    "[Australia] **Emergency services**\n"
+    "• Phone: 000\n"
+    "• Unified emergency number (police, ambulance, fire)\n"
+    "\n"
+    "[South Africa] **Emergency services**\n"
+    "• Phone: 112\n"
+    "• All emergencies, from mobile phones only\n"
+    "\n"
+    "[Kenya] **Emergency services**\n"
+    "• Phone: 999\n"
+    "• Unified emergency number (police, ambulance, fire)\n"
+    "\n"
+    "[Ireland] **Emergency services**\n"
+    "• Phone: 112\n"
+    "• Unified emergency number (police, ambulance, fire)\n"
+    "\n"
+    "[New Zealand] **Emergency services**\n"
+    "• Phone: 111\n"
+    "• Unified emergency number (police, ambulance, fire)\n"
+    "\n"
+    "[Singapore] **Emergency services**\n"
+    "• Phone: 995\n"
+    "• Ambulance and fire (SCDF)\n"
+    "\n"
+    "[Singapore] **Emergency services**\n"
+    "• Phone: 999\n"
+    "• Police\n"
+    "\n"
+    "For immediate danger: Contact the emergency number listed above for your country, or local emergency services\n"
     "\n"
     "[DEFER TO HUMAN MODERATOR]"
 )
@@ -302,9 +447,8 @@ class TestLocaleBlocks:
 
         with um.patch.object(fmt, "load_crisis_registry", return_value=registry):
             block = fmt.format_crisis_resources_block(include_full_disclaimer=False, language="sw")
-        assert block == GOLDEN_EN_SIMPLIFIED.replace(
-            "Call 911, or your local emergency number if not in the US", "Call local emergency services"
-        )
+        directories = GOLDEN_EN_SIMPLIFIED.split("=== Crisis and mental-health helplines ===")[0]
+        assert block == directories + "• For immediate danger: Call local emergency services"
 
     def test_unverified_number_never_reaches_block(self):
         registry = CrisisResourceRegistry(
@@ -621,7 +765,8 @@ class TestEmergencySelection1248:
 
     def test_language_path_orders_by_speaker_population(self, no_location):
         block = format_crisis_resources_block(include_full_disclaimer=False, language="es")
-        labels = list(dict.fromkeys(self._labels(block)))
+        emergency = block.split(f"=== {EMERGENCY_SECTION_LABEL} ===")[1]
+        labels = list(dict.fromkeys(l.split(" / ")[0] for l in self._labels(emergency)))
         expected = [COUNTRY_NAMES[c] for c in load_crisis_registry("es").language_countries if emergency_index().get(c)]
         assert labels == expected[:LANGUAGE_COUNTRY_CAP]
 
@@ -652,12 +797,14 @@ class TestEmergencySelection1248:
         assert "112" not in block
         assert block.splitlines()[-1] == "• For immediate danger: Call local emergency services"
 
-    def test_language_countries_are_capped(self):
+    def test_every_country_of_the_language_set_is_shown(self):
+        # Owner ruling 2026-12-10 (#779): the block is the SUPERSET of the location
+        # and the language's whole country set; the cap only guards a runaway set.
         countries = ["mx", "co", "es", "ar", "fr", "de", "it", "pt"]
-        entries = [_em(f"e_{c}", c, "112") for c in countries]
+        entries = [_em(f"e_{c}", c, f"1{i}2") for i, c in enumerate(countries)]
         registry = _registry_with(entries, countries)
-        block = self._simple(registry)
-        assert len(set(self._labels(block))) == LANGUAGE_COUNTRY_CAP == 6
+        assert len(set(self._labels(self._simple(registry)))) == len(countries)
+        assert max(len(load_crisis_registry(l).language_countries) for l in manifest_languages()) <= LANGUAGE_COUNTRY_CAP
 
     def test_emergency_rendered_under_emergency_label_not_hotline(self):
         hotline = CrisisResource(id="h", name="Some Helpline", type=CrisisResourceType.HOTLINE, phone="024",
@@ -712,16 +859,17 @@ class TestEmergencySelection1248:
     def test_line_resolution_per_locale(self, no_location):
         last = lambda lang: format_crisis_resources_block(include_full_disclaimer=False, language=lang).splitlines()[-1]
         listed = "• For immediate danger: Call the emergency number listed above for your country, or local emergency services"
-        assert last("en") == "• For immediate danger: Call 911, or your local emergency number if not in the US"  # golden
+        assert last("en") == listed  # en has a country set too (#779)
         assert last("am") == listed
         assert last("es") == listed
 
-    def test_en_changes_only_when_location_is_set(self):
-        assert format_crisis_resources_block(include_full_disclaimer=False, language="en") == GOLDEN_EN_SIMPLIFIED
+    def test_en_location_comes_first_then_the_language_set(self):
         with_loc = format_crisis_resources_block(
-            include_full_disclaimer=False, language="en", location=ResourceAvailability.US
+            include_full_disclaimer=False, language="en", location=ResourceAvailability("au")
         )
-        assert "[United States / Canada — your location]" in with_loc and "911" in with_loc
+        emergency = with_loc.split(f"=== {EMERGENCY_SECTION_LABEL} ===")[1]
+        labels = list(dict.fromkeys(self._labels(emergency)))
+        assert labels[0] == "Australia — your location" and "United States / Canada" in labels
 
 
 class TestLocationResolution1248:

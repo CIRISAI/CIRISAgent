@@ -9,7 +9,8 @@
   "needs_verified_entries": false,
   "verification_notes": "Crisis hotlines for UA added 2026-12-10 under the cited-sources standard (CIRISAgent#779); emergency numbers per CIRISAgent#1248. Countries of this language without a hotline meeting the bar fall back to the international directories. Emergency (police/ambulance/fire) numbers for UA added 2026-10-29 (CIRISAgent#1248): 3 of 3 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
   "language_countries": [
-    "ua"
+    "ua",
+    "de"
   ],
   "resources": {
     "emergency_ukraine_103": {

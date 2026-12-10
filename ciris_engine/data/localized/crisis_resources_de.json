@@ -6,8 +6,8 @@
     "schema": "ciris_engine.schemas.resources.crisis.CrisisResourceRegistry"
   },
   "locale": "de",
-  "needs_verified_entries": true,
-  "verification_notes": "No human-verified national hotline entries for this locale yet — international directories only. See CRISIS_RESOURCES_VERIFICATION_NEEDED.md before adding entries; numbers require human verification (verified=true) against an authoritative source. Emergency (police/ambulance/fire) numbers for DE, AT, CH added 2026-10-29 (CIRISAgent#1248): 8 of 8 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
+  "needs_verified_entries": false,
+  "verification_notes": "Crisis hotlines for AT, CH, DE added 2026-12-10 under the cited-sources standard (CIRISAgent#779); emergency numbers per CIRISAgent#1248. Countries of this language without a hotline meeting the bar fall back to the international directories. Emergency (police/ambulance/fire) numbers for DE, AT, CH added 2026-10-29 (CIRISAgent#1248): 8 of 8 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
   "language_countries": [
     "de",
     "at",
@@ -319,6 +319,204 @@
       "verified": true,
       "snapshot_date": "2026-08-02",
       "source_url": null
+    },
+    "helpline_ch_143": {
+      "id": "helpline_ch_143",
+      "name": "Die Dargebotene Hand / La Main Tendue / Telefono Amico — 143",
+      "type": "hotline",
+      "url": "https://www.143.ch",
+      "phone": "143",
+      "text_number": null,
+      "search_term": null,
+      "description": "National emotional/crisis support line for adults, 24/7, anonymous and confidential; also mail and chat; German, French, Italian (also reachable from Liechtenstein).",
+      "availability": [
+        "ch"
+      ],
+      "languages": [
+        "de",
+        "fr",
+        "it"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: Bundesamt für Gesundheit BAG (Federal Office of Public Health) — Hilfsangebote zur psychischen Gesundheit: \"Erwachsene: Dargebotene Hand ... Telefon (rund um die Uhr): 143 ... Mail und Chat: www.143.ch\" (https://www.bag.admin.ch/de/hilfsangebote-zur-psychischen-gesundheit) | Die Dargebotene Hand (operator): \"143 anrufen ... Ein Gespräch von Mensch zu Mensch. ... Wir sind immer für Sie da. Persönlich, anonym und vertraulich.\" (https://www.143.ch/) | findahelpline.com (ThroughLine): \"143.ch - Die Dargebotene Hand — 143 — Available in German, French or Italian and from Liechtenstein.\" (https://findahelpline.com/countries/ch). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: Cost not stated on fetched operator page; widely described as free (low/flat fee historically) — not verified here.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://www.bag.admin.ch/de/hilfsangebote-zur-psychischen-gesundheit",
+      "source_urls": [
+        "https://www.143.ch/",
+        "https://findahelpline.com/countries/ch"
+      ]
+    },
+    "helpline_ch_147": {
+      "id": "helpline_ch_147",
+      "name": "147 — Pro Juventute (children and young people)",
+      "type": "hotline",
+      "url": "https://www.147.ch",
+      "phone": "147",
+      "text_number": null,
+      "search_term": null,
+      "description": "National helpline for children and young people, 24/7, free, confidential, not shown on phone bill; also WhatsApp, mail, peer chat.",
+      "availability": [
+        "ch"
+      ],
+      "languages": [
+        "de",
+        "fr",
+        "it"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: Bundesamt für Gesundheit BAG — Hilfsangebote zur psychischen Gesundheit: \"Kinder und Jugendliche: Pro Juventute ... Telefon (rund um die Uhr): 147\" (https://www.bag.admin.ch/de/hilfsangebote-zur-psychischen-gesundheit) | Pro Juventute (operator): \"147 unterstützt junge Menschen, wenn sie kleine oder grosse Sorgen, Probleme oder Fragen haben. ... Wir sind für dich da, rund um die Uhr, kostenlos und vertraulich. ... Dein Anruf ist kostenlos und erscheint nicht auf der Telefonrechnung.\" (https://www.147.ch/de/) | findahelpline.com (ThroughLine): \"147.ch — 147 — We are open 24 hours a day, every day of the week.\" (https://findahelpline.com/countries/ch). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: Languages assumed from national service (de/fr/it sites); not explicitly quoted — treat languages as unverified.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://www.bag.admin.ch/de/hilfsangebote-zur-psychischen-gesundheit",
+      "source_urls": [
+        "https://www.147.ch/de/",
+        "https://findahelpline.com/countries/ch"
+      ]
+    },
+    "helpline_ch_0800143000": {
+      "id": "helpline_ch_0800143000",
+      "name": "Heart2Heart — Die Dargebotene Hand English line",
+      "type": "hotline",
+      "url": "https://www.143.ch/en/",
+      "phone": "0800 143 000",
+      "text_number": null,
+      "search_term": null,
+      "description": "English-language emotional/crisis support line run by Die Dargebotene Hand, daily 18:00–23:00 only.",
+      "availability": [
+        "ch"
+      ],
+      "languages": [
+        "en"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: Bundesamt für Gesundheit BAG — Action plan on suicide prevention: \"Dargebotene Hand now offers an English service: Tel 0800 143 000 (6 - 11 pm)\" (https://www.bag.admin.ch/en/action-plan-on-suicide-prevention) | Die Dargebotene Hand (operator): \"Support in English: Call 0800 143 000\" (https://www.143.ch/) | findahelpline.com (ThroughLine): \"Heart2Heart English Hotline — 0800 143 000 — ... Available in English.\" (https://findahelpline.com/countries/ch). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: Evening hours only (18–23). Use 143 outside these hours.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://www.bag.admin.ch/en/action-plan-on-suicide-prevention",
+      "source_urls": [
+        "https://www.143.ch/",
+        "https://findahelpline.com/countries/ch"
+      ]
+    },
+    "helpline_de_08001110111": {
+      "id": "helpline_de_08001110111",
+      "name": "TelefonSeelsorge",
+      "type": "hotline",
+      "url": "https://www.telefonseelsorge.de",
+      "phone": "0800 111 0 111",
+      "text_number": null,
+      "search_term": null,
+      "description": "National emotional/crisis support line, 24/7, free, anonymous; alternate numbers 0800 111 0 222 and 116 123; also chat and e-mail.",
+      "availability": [
+        "de"
+      ],
+      "languages": [
+        "de"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: Freie und Hansestadt Hamburg, Sozialbehörde (state health/social authority): \"Anonyme Beratung - persönlich, am Telefon, im Chat oder per Mail - 24 Stunden am Tag, kostenlos aus ganz Deutschland: Tel. 0800 - 111 0 111 / Tel. 0800 - 111 0 222 / Tel. 116 123\" (https://www.hamburg.de/politik-und-verwaltung/behoerden/sozialbehoerde/themen/gesundheit/seelische-gesundheit/krisenhilfe) | TelefonSeelsorge Deutschland (operator): \"0800/1110111 · 0800/1110222 · 116123 ... Tag und Nacht erreichbar ... Ihr Anruf ist kostenfrei.\" (https://www.telefonseelsorge.de/) | findahelpline.com (ThroughLine): \"TelefonSeelsorge: 0800 111 0 111 — TelefonSeelsorge is a 24/7 hotline for all German-speaking people living at home and abroad\" (https://findahelpline.com/countries/de). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: Official source is a Land (Hamburg) health authority page listing the line as nationwide. The federal BMG suicide-prevention page cited by the Hotline_Helper lead now 404s (bundesgesundheitsministerium.de/themen/praevention/suizidpraevention). All three numbers reach the same service.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://www.hamburg.de/politik-und-verwaltung/behoerden/sozialbehoerde/themen/gesundheit/seelische-gesundheit/krisenhilfe",
+      "source_urls": [
+        "https://www.telefonseelsorge.de/",
+        "https://findahelpline.com/countries/de"
+      ]
+    },
+    "helpline_de_116111": {
+      "id": "helpline_de_116111",
+      "name": "Nummer gegen Kummer — Kinder- und Jugendtelefon (children and youth line)",
+      "type": "hotline",
+      "url": "https://www.nummergegenkummer.de",
+      "phone": "116 111",
+      "text_number": null,
+      "search_term": null,
+      "description": "Support line for children and young people, Mon–Sat 14:00–20:00, free and confidential (Saturdays answered by young peer counsellors).",
+      "availability": [
+        "de"
+      ],
+      "languages": [
+        "de"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: Bundesministerium für Bildung, Familie, Senioren, Frauen und Jugend (federal ministry), suicide-prevention page: \"das Kinder- und Jugendtelefon der \"Nummer gegen Kummer\" unter 116 111 wenden\" (https://www.bmbfsfj.bund.de/bmbfsfj/themen/kinder-und-jugend/kinder-und-jugendgesundheit/suizidpraevention-258282) | Nummer gegen Kummer e.V. (operator): \"Ruf uns an unter 116 111 ... Montags bis samstags von 14-20 Uhr kannst du mit jemanden aus dem Beratungsteam am Kinder- und Jugendtelefon sprechen. ... Der Anruf kostet nichts und alles bleibt geheim.\" (https://www.nummergegenkummer.de/) | findahelpline.com (ThroughLine): \"Nummer gegen Kummer, Kinder- und Jugendtelefon: 116111 — Alone with your problems? We are here for you!\" (https://findahelpline.com/countries/de). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: Youth-only and NOT 24/7 (Mon–Sat 14–20). Listed on the federal ministry's suicide-prevention page. Not a substitute for TelefonSeelsorge outside hours.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://www.bmbfsfj.bund.de/bmbfsfj/themen/kinder-und-jugend/kinder-und-jugendgesundheit/suizidpraevention-258282",
+      "source_urls": [
+        "https://www.nummergegenkummer.de/",
+        "https://findahelpline.com/countries/de"
+      ]
+    },
+    "helpline_at_142": {
+      "id": "helpline_at_142",
+      "name": "TelefonSeelsorge — Notruf 142",
+      "type": "hotline",
+      "url": "https://www.telefonseelsorge.at",
+      "phone": "142",
+      "text_number": null,
+      "search_term": null,
+      "description": "National crisis/emotional support line, 24/7, free and confidential, not shown on phone bill; also chat and e-mail.",
+      "availability": [
+        "at"
+      ],
+      "languages": [
+        "de"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: Gesundheitsportal Österreich (gesundheit.gv.at, government health portal) — Notrufnummern bei Krise und Suizidgefahr: \"Telefonseelsorge ... Tel.: 142 (Notruf), täglich 0–24 Uhr.\" (https://www.gesundheit.gv.at/leben/suizidpraevention/anlaufstellen/notrufnummern.html) | TelefonSeelsorge Österreich (operator): \"Notrufnummer 142 – rund um die Uhr, jeden Tag für Sie da. Kostenlos und vertraulich.\" (https://www.telefonseelsorge.at/). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: Dial 142 without area code.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://www.gesundheit.gv.at/leben/suizidpraevention/anlaufstellen/notrufnummern.html",
+      "source_urls": [
+        "https://www.telefonseelsorge.at/"
+      ]
+    },
+    "helpline_at_147": {
+      "id": "helpline_at_147",
+      "name": "147 Rat auf Draht",
+      "type": "hotline",
+      "url": "https://www.rataufdraht.at",
+      "phone": "147",
+      "text_number": null,
+      "search_term": null,
+      "description": "National helpline for children and young people (and parents), 24/7, free, anonymous, confidential.",
+      "availability": [
+        "at"
+      ],
+      "languages": [
+        "de"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: Gesundheitsportal Österreich (gesundheit.gv.at) — Notrufnummern bei Krise und Suizidgefahr: \"Rat auf Draht ... Tel.: 147.\" (https://www.gesundheit.gv.at/leben/suizidpraevention/anlaufstellen/notrufnummern.html) | Rat auf Draht / SOS-Kinderdorf (operator): \"Rat auf Draht ist die österreichische Notrufnummer für Kinder & Jugendliche. ... Rund um die Uhr - 147 ... kostenlos und vertraulich\" (https://www.rataufdraht.at/). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: Youth-focused. Same gov page also lists Ö3 Kummernummer 116 123 (daily 16–24) and many regional crisis lines; not verified against a second source here.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://www.gesundheit.gv.at/leben/suizidpraevention/anlaufstellen/notrufnummern.html",
+      "source_urls": [
+        "https://www.rataufdraht.at/"
+      ]
     }
   }
 }

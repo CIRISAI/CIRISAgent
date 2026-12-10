@@ -376,7 +376,7 @@ def _country_from_label(label: str) -> ResourceAvailability:
 
 def _emittable_phones(country: ResourceAvailability) -> set:
     entries = emergency_index().get(country, []) + helpline_index().get(country, [])
-    return {n for r in entries for n in (r.phone, r.text_number) if n}
+    return {_re.sub(r"\D", "", n) for r in entries for n in (r.phone, r.text_number) if n}
 
 
 def _blocks(lang: str, location=None) -> list:
@@ -420,8 +420,10 @@ def _assert_every_number_is_labelled_and_emittable(block: str, lang: str) -> Non
             # Only non-emergency (helpline) entries may carry a number without a
             # country label — and only human-verified ones (en: 988 / Samaritans).
             continue
-        contact = line.split("Phone:", 1)[-1] if "Phone:" in line else line.split("Text:", 1)[-1]
-        for number in _numbers_in(contact.replace(" ", "")):
+        # Each "Phone: X" / "Text: Y" contact, digits only (helpline numbers carry
+        # spaces and dashes: "0800 111 0 111").
+        contacts = _re.findall(r"(?:Phone|Text): ([+\d][\d \-()]*\d)", line)
+        for number in (_re.sub(r"\D", "", c) for c in contacts):
             assert any(number in _emittable_phones(c) for c in _countries_of(m.group("label"))), (
                 f"{lang}: {number} under [{m.group('label')}] is not emittable"
             )
@@ -542,7 +544,8 @@ class TestCitedSourcesStandard1248:
         for block in _blocks(lang):
             lines = block.splitlines()
             for i, line in enumerate(lines):
-                if "911" not in line:
+                # A standalone 911, not 911 inside a longer number (Mexico's 800 911 2000).
+                if not _re.search(r"(?<![\d\- ])911(?![\d])|(?<!\d)(?<!\d[\- ])911(?![ \-]?\d)", line):
                     continue
                 if line == "• For immediate danger: Call 911, or your local emergency number if not in the US" or line.startswith(
                     "For immediate danger: Contact 911"
@@ -573,11 +576,19 @@ class TestCitedSourcesStandard1248:
 
     @pytest.mark.parametrize("lang", manifest_languages())
     def test_no_helpline_reuses_an_emergency_number(self, lang):
+        # An emittable emergency number must never be presented as a helpline
+        # (#1248: an ambulance number relayed as a "mental-health helpline").
+        # Compared per country: Indonesia's Healing119 is 119 then extension 8,
+        # and 119 is not an emitted emergency number there.
         registry = load_crisis_registry(lang)
-        emergency = {r.phone for r in registry.resources.values() if r.type == CrisisResourceType.EMERGENCY}
+        emergency = {
+            (a, r.phone) for r in registry.resources.values()
+            if r.type == CrisisResourceType.EMERGENCY and registry.is_emittable(r) for a in r.availability
+        }
         for r in registry.resources.values():
             if r.type != CrisisResourceType.EMERGENCY and r.phone:
-                assert r.phone not in emergency, f"{lang}/{r.id}"
+                for a in r.availability:
+                    assert (a, r.phone) not in emergency, f"{lang}/{r.id}"
 
 
 def _registry_with(entries, language_countries=(), locale="es") -> CrisisResourceRegistry:
@@ -624,19 +635,19 @@ class TestEmergencySelection1248:
     def test_location_outside_language_set_first_then_language(self):
         registry = _registry_with([_em("es_112", "es", "112")], ["es"])
         index = {ResourceAvailability.DE: [_em("de_112", "de", "112")]}
-        with _mock.patch("ciris_engine.schemas.resources.crisis.emergency_index", return_value=index):
+        with _mock.patch("ciris_engine.schemas.resources.crisis.emergency_index", return_value=index), _mock.patch("ciris_engine.schemas.resources.crisis.helpline_index", return_value={}):
             block = self._simple(registry, location=ResourceAvailability.DE)
         assert self._labels(block) == ["Germany — your location", "Spain"]
 
     def test_location_without_entries_falls_back_to_language(self):
         registry = _registry_with([_em("es_112", "es", "112")], ["es"])
-        with _mock.patch("ciris_engine.schemas.resources.crisis.emergency_index", return_value={}):
+        with _mock.patch("ciris_engine.schemas.resources.crisis.emergency_index", return_value={}), _mock.patch("ciris_engine.schemas.resources.crisis.helpline_index", return_value={}):
             block = self._simple(registry, location=ResourceAvailability.DE)
         assert self._labels(block) == ["Spain"]
 
     def test_nothing_emittable_names_no_number(self):
         registry = _registry_with([_em("es_112", "es", "112", verified=False)], ["es"])
-        with _mock.patch("ciris_engine.schemas.resources.crisis.emergency_index", return_value={}):
+        with _mock.patch("ciris_engine.schemas.resources.crisis.emergency_index", return_value={}), _mock.patch("ciris_engine.schemas.resources.crisis.helpline_index", return_value={}):
             block = self._simple(registry, location=ResourceAvailability.DE)
         assert "112" not in block
         assert block.splitlines()[-1] == "• For immediate danger: Call local emergency services"

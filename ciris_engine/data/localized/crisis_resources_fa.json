@@ -6,8 +6,8 @@
     "schema": "ciris_engine.schemas.resources.crisis.CrisisResourceRegistry"
   },
   "locale": "fa",
-  "needs_verified_entries": true,
-  "verification_notes": "No human-verified national hotline entries for this locale yet — international directories only. See CRISIS_RESOURCES_VERIFICATION_NEEDED.md before adding entries; numbers require human verification (verified=true) against an authoritative source. Emergency (police/ambulance/fire) numbers for IR, AF, TJ added 2026-10-29 (CIRISAgent#1248): 7 of 9 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
+  "needs_verified_entries": false,
+  "verification_notes": "Crisis hotlines for IR added 2026-12-10 under the cited-sources standard (CIRISAgent#779); emergency numbers per CIRISAgent#1248. Countries of this language without a hotline meeting the bar fall back to the international directories. Emergency (police/ambulance/fire) numbers for IR, AF, TJ added 2026-10-29 (CIRISAgent#1248): 7 of 9 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
   "language_countries": [
     "ir",
     "af",
@@ -340,6 +340,33 @@
       "verified": true,
       "snapshot_date": "2026-08-02",
       "source_url": null
+    },
+    "helpline_ir_123": {
+      "id": "helpline_ir_123",
+      "name": "اورژانس اجتماعی ۱۲۳ (Social Emergency 123, State Welfare Organization / Behzisti)",
+      "type": "hotline",
+      "url": null,
+      "phone": "123",
+      "text_number": null,
+      "search_term": null,
+      "description": "Social Emergency (Behzisti): free social-work crisis intervention, including suicide risk, domestic violence and child abuse",
+      "availability": [
+        "ir"
+      ],
+      "languages": [
+        "fa"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: Ministry of Health and Medical Education (Student Counselling & Mental Health Office) / Iran University of Medical Sciences — 'Guide to establishing a crisis line' (1401/2022): \"در برخورد با تماس گیرندگانی که قصد خودکشی دارند ضمن رعایت اصول حرفه ای آن‌ها را تشویق کنید که شماره تلفن و آدرس خود را در اختیار شما قرار دهند و به وی توضیح دهید که برای کمک باید به مراکز و افراد دیگری مثل اورژانس اجتماعی (123)، آتش نشانی (125)، اورژانس پزشکی (115)، نیروی انتظامی، اطرافیان و .... اط\" (https://counseling.iums.ac.ir/uploads/361/2024/May/21/DOC-20240520-WA0001_.pdf) | Find A Helpline (ThroughLine): \"خط تلفن اورژانس اجتماعی | Social Emergency Hotline Everyone Counselors 123\" (https://findahelpline.com/countries/ir). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: MARGINAL: the official quote names 123 as the social-emergency service to notify for a suicidal caller (alongside fire 125 / medical 115 / police), i.e. it is an emergency-intervention service rather than a listening line; the independent source is a bare listing (not 'information verified by this helpline'). It is not police/ambulance/fire, so it is not excluded by the general-emergency rule. Far",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://counseling.iums.ac.ir/uploads/361/2024/May/21/DOC-20240520-WA0001_.pdf",
+      "source_urls": [
+        "https://findahelpline.com/countries/ir"
+      ]
     }
   }
 }

@@ -6,8 +6,8 @@
     "schema": "ciris_engine.schemas.resources.crisis.CrisisResourceRegistry"
   },
   "locale": "ta",
-  "needs_verified_entries": true,
-  "verification_notes": "No human-verified national hotline entries for this locale yet — international directories only. See CRISIS_RESOURCES_VERIFICATION_NEEDED.md before adding entries; numbers require human verification (verified=true) against an authoritative source. Emergency (police/ambulance/fire) numbers for IN, LK, SG added 2026-10-29 (CIRISAgent#1248): 6 of 9 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
+  "needs_verified_entries": false,
+  "verification_notes": "Crisis hotlines for IN, LK, SG added 2026-12-10 under the cited-sources standard (CIRISAgent#779); emergency numbers per CIRISAgent#1248. Countries of this language without a hotline meeting the bar fall back to the international directories. Emergency (police/ambulance/fire) numbers for IN, LK, SG added 2026-10-29 (CIRISAgent#1248): 6 of 9 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
   "language_countries": [
     "in",
     "lk",
@@ -336,6 +336,107 @@
       "verified": true,
       "snapshot_date": "2026-08-02",
       "source_url": null
+    },
+    "helpline_sg_1771": {
+      "id": "helpline_sg_1771",
+      "name": "National mindline 1771",
+      "type": "hotline",
+      "url": "https://www.mindline.sg/",
+      "phone": "1771",
+      "text_number": "6669 1771",
+      "search_term": null,
+      "description": "Ministry of Health national mental-health helpline and textline: call 1771, WhatsApp 6669 1771, or webchat at mindline.sg; 24/7; counsellors assess and link to services; can be anonymous.",
+      "availability": [
+        "sg"
+      ],
+      "languages": [],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: Ministry of Health, Singapore: \"The national mental health helpline and textline that provides 24/7 mental health support via call, text and online chat. ... Dial the 4-digit hotline 1771; ... Message via WhatsApp to 6669 1771\" (https://www.moh.gov.sg/seeking-healthcare/find-a-facility-or-service/mental-health-services/) | findahelpline.com (ThroughLine): \"National Mindline 1771 ... 1771 ... the national mindline 1771 is Singapore's first national mental health helpline and textline service\" (https://findahelpline.com/countries/sg). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: Launched 18 June 2025; replaced the IMH Mental Health Helpline 6389 2222 (retired - do not list). WhatsApp number 6669 1771 is from MOH only (findahelpline lists '1771 phone/text'). Textline is WhatsApp, not SMS.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://www.moh.gov.sg/seeking-healthcare/find-a-facility-or-service/mental-health-services/",
+      "source_urls": [
+        "https://findahelpline.com/countries/sg"
+      ]
+    },
+    "helpline_sg_1767": {
+      "id": "helpline_sg_1767",
+      "name": "Samaritans of Singapore (SOS)",
+      "type": "hotline",
+      "url": "https://www.sos.org.sg/",
+      "phone": "1767",
+      "text_number": "9151 1767",
+      "search_term": null,
+      "description": "24-hour suicide-prevention / crisis hotline 1767 run by secular non-profit Samaritans of Singapore; 24-hour CareText via WhatsApp 9151 1767.",
+      "availability": [
+        "sg"
+      ],
+      "languages": [],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: Ministry of Health, Singapore: \"If you or your loved one is feeling suicidal, please contact the following 24/7 crisis hotline ... Samaritans of Singapore - 1767\" (https://www.moh.gov.sg/seeking-healthcare/find-a-facility-or-service/mental-health-services/) | Samaritans of Singapore (operator): \"24-hour Hotline: 1767 ... 24-hour CareText: 9151 1767 (via WhatsApp) ... speak with our trained volunteers for emotional support or crisis-related concerns\" (https://www.sos.org.sg/) | findahelpline.com (ThroughLine): \"Samaritans of Singapore ... 1767 ... WhatsApp CareText: 9151 1767 ... a secular, non-profit suicide prevention centre\" (https://findahelpline.com/countries/sg). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: CareText 9151 1767 is WhatsApp-only, confirmed by operator + findahelpline (not on the MOH page). SAMH 1800-283-7019 seen on findahelpline only, not entered.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://www.moh.gov.sg/seeking-healthcare/find-a-facility-or-service/mental-health-services/",
+      "source_urls": [
+        "https://www.sos.org.sg/",
+        "https://findahelpline.com/countries/sg"
+      ]
+    },
+    "helpline_lk_1926": {
+      "id": "helpline_lk_1926",
+      "name": "1926 National Mental Health Helpline (National Institute of Mental Health)",
+      "type": "hotline",
+      "url": "https://nimh.health.gov.lk/",
+      "phone": "1926",
+      "text_number": "1926",
+      "search_term": null,
+      "description": "National Institute of Mental Health helpline (Ministry of Health): free, confidential, phone and SMS; anxiety, depression, grief, stress and suicidal thoughts",
+      "availability": [
+        "lk"
+      ],
+      "languages": [],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: National Institute of Mental Health, Ministry of Health, Sri Lanka: \"National Mental Health Helpline: 1926\" (https://nimh.health.gov.lk/) | findahelpline.com (ThroughLine): \"1926 - National Mental Health Helpline ... providing 24/7, free and confidential support by phone and text message (SMS) ... anxiety, depression, grief, stress, and suicidal thoughts\" (https://findahelpline.com/countries/lk). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: Hours/SMS stated only by findahelpline; NIMH homepage gives just the number. Press (not counted) mentions WhatsApp 075 555 1926 (Airtel-NIMH chatline) and trilingual text support.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://nimh.health.gov.lk/",
+      "source_urls": [
+        "https://findahelpline.com/countries/lk"
+      ]
+    },
+    "helpline_in_14416": {
+      "id": "helpline_in_14416",
+      "name": "Tele MANAS (Tele Mental Health Assistance and Networking Across States), National Tele Mental Health Programme",
+      "type": "hotline",
+      "url": "https://telemanas.mohfw.gov.in/",
+      "phone": "14416",
+      "text_number": null,
+      "search_term": null,
+      "description": "Tele MANAS, Ministry of Health and Family Welfare national mental-health helpline: 24/7, free, trained counsellors, 20 Indian languages",
+      "availability": [
+        "in"
+      ],
+      "languages": [],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: Press Information Bureau, Government of India (Ministry of Health and Family Welfare), 2024-10-13: \"Tele MANAS (Tele Mental Health Assistance and Networking Across States) was introduced as a toll-free helpline (14416) available nationwide, offering a wide range of mental health services. ... Tele MANAS offers 24/7, free mental health support through phone-based services ... This service is availa\" (https://static.pib.gov.in/WriteReadData/specificdocs/documents/2024/oct/doc20241013415701.pdf) | findahelpline.com (ThroughLine): \"Tele-MANAS ... 14416 ... providing round-the-clock, toll-free mental health support\" (https://findahelpline.com/countries/in). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: telemanas.mohfw.gov.in failed TLS verification in fetch (not counted). 1-800-891-4416 appears only on non-counted pages (iitk.ac.in, search snippets); do not ship it as the primary number unless verified. Language list not enumerated, so languages left empty (20 Indian languages per PIB). KIRAN 1800-599-0019 not found on findahelpline; not entered. Many NGO lines (Aasra, Vandrevala +91 9999 666 55",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://static.pib.gov.in/WriteReadData/specificdocs/documents/2024/oct/doc20241013415701.pdf",
+      "source_urls": [
+        "https://findahelpline.com/countries/in"
+      ]
     }
   }
 }

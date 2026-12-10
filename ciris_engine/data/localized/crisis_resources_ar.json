@@ -6,8 +6,8 @@
     "schema": "ciris_engine.schemas.resources.crisis.CrisisResourceRegistry"
   },
   "locale": "ar",
-  "needs_verified_entries": true,
-  "verification_notes": "No human-verified national hotline entries for this locale yet — international directories only. See CRISIS_RESOURCES_VERIFICATION_NEEDED.md before adding entries; numbers require human verification (verified=true) against an authoritative source. Emergency (police/ambulance/fire) numbers for EG, SA, MA, IQ, DZ added 2026-10-29 (CIRISAgent#1248): 9 of 22 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
+  "needs_verified_entries": false,
+  "verification_notes": "Crisis hotlines for SA added 2026-12-10 under the cited-sources standard (CIRISAgent#779); emergency numbers per CIRISAgent#1248. Countries of this language without a hotline meeting the bar fall back to the international directories. Emergency (police/ambulance/fire) numbers for EG, SA, MA, IQ, DZ added 2026-10-29 (CIRISAgent#1248): 9 of 22 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
   "language_countries": [
     "eg",
     "dz",
@@ -669,6 +669,34 @@
       "verified": true,
       "snapshot_date": "2026-08-02",
       "source_url": null
+    },
+    "helpline_sa_920033360": {
+      "id": "helpline_sa_920033360",
+      "name": "مركز الاستشارات النفسية — المركز الوطني لتعزيز الصحة النفسية (National Center for Mental Health Promotion psychological counselling call centre)",
+      "type": "hotline",
+      "url": "https://ncmh.org.sa",
+      "phone": "920033360",
+      "text_number": null,
+      "search_term": null,
+      "description": "Kingdom-wide telephone psychological counselling by mental-health specialists (Ministry of Health); not 24/7 (8:00-20:00); shared-cost number",
+      "availability": [
+        "sa"
+      ],
+      "languages": [
+        "ar"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: Ministry of Health, Saudi Arabia (moh.gov.sa): \"The center operates 12 hours a day (from 8:00 a.m. to 8: 00 p. m.), except on Saturdays from 1:00 p.m. to 8:00 p.m. Besides, the call center receives, via its number: 920033360, calls from all society members at anywhere across the Kingdom; to provide them with all psychological consultations by tra\" (https://www.moh.gov.sa/en/ministry/information-and-services/pages/psychiatry.aspx) | Ministry of Health, Saudi Arabia — Arabic version (same publisher; not counted separately): \"يستقبل مركز الاتصال جميع الاستشارات النفسية بكافة أنواعها من خلال الرقم 920033360، وبالإمكان طلب الاستشارات النفسية الهاتفية من جميع مناطق المملكة ولجميع فئات المجتمع. ويتم الرد على الاستشارات النفسية من قبل مختصين نفسيين مدربين وذوي خبرة في الصحة النفسية.\" (https://www.moh.gov.sa/Ministry/Information-and-services/Pages/psychiatry.aspx) | University of Colorado Colorado Springs, Dean of Students — Saudi Arabia resources sheet (independent, non-official): \"Mental Health Support Mental Health Promotion Call Center 920033360 https://ncmh.org.sa/view/10/2th\" (https://dos.uccs.edu/sites/default/files/2026-03/Saudi%20Arabia%20Resources%20%28English%29.pdf). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: MARGINAL: the only independent source that loaded is a US university resource sheet (not on the brief's excluded list, but weak). The operator's site ncmh.org.sa is a JS app and no fetch returned the number; findahelpline has no Saudi page (404). Hours conflict across sources (MOH 8-20; search snippets attribute Sun-Thu 09:00-15:00 to NCMH; unverified). It is a counselling line, not a 24/7 crisis",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://www.moh.gov.sa/en/ministry/information-and-services/pages/psychiatry.aspx",
+      "source_urls": [
+        "https://www.moh.gov.sa/Ministry/Information-and-services/Pages/psychiatry.aspx",
+        "https://dos.uccs.edu/sites/default/files/2026-03/Saudi%20Arabia%20Resources%20%28English%29.pdf"
+      ]
     }
   }
 }

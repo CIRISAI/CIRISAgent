@@ -6,8 +6,8 @@
     "schema": "ciris_engine.schemas.resources.crisis.CrisisResourceRegistry"
   },
   "locale": "it",
-  "needs_verified_entries": true,
-  "verification_notes": "No human-verified national hotline entries for this locale yet — international directories only. See CRISIS_RESOURCES_VERIFICATION_NEEDED.md before adding entries; numbers require human verification (verified=true) against an authoritative source. Emergency (police/ambulance/fire) numbers for IT added 2026-10-29 (CIRISAgent#1248): 2 of 2 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
+  "needs_verified_entries": false,
+  "verification_notes": "Crisis hotlines for IT added 2026-12-10 under the cited-sources standard (CIRISAgent#779); emergency numbers per CIRISAgent#1248. Countries of this language without a hotline meeting the bar fall back to the international directories. Emergency (police/ambulance/fire) numbers for IT added 2026-10-29 (CIRISAgent#1248): 2 of 2 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
   "language_countries": [
     "it"
   ],
@@ -148,6 +148,61 @@
       "verified": true,
       "snapshot_date": "2026-08-02",
       "source_url": null
+    },
+    "helpline_it_0223272327": {
+      "id": "helpline_it_0223272327",
+      "name": "Telefono Amico Italia",
+      "type": "hotline",
+      "url": "https://www.telefonoamico.it",
+      "phone": "02 2327 2327",
+      "text_number": null,
+      "search_term": null,
+      "description": "National volunteer emotional-support and suicide-prevention listening line; Milan number, normal call charges may apply; hours vary",
+      "availability": [
+        "it"
+      ],
+      "languages": [
+        "it"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: Commissario straordinario del Governo (Bagnoli-Coroglio), Presidenza del Consiglio dei Ministri — event page: \"Telefono Amico è un'associazione di volontariato nata per la prevenzione del suicidio ... Contatti utili Telefono Amico Italia: 📞 02 2327 2327 (numero nazionale, attivo tutti i giorni 9:00–24:00)\" (https://commissari.gov.it/bagnoli/comunicazione/eventi/ascolto_umanita/) | Telefono Amico Italia (operator): \"Chiamaci al numero 02 2327 2327, tutti i giorni 24 ore su 24 ... in modo completamente gratuito\" (https://www.telefonoamico.it/) | findahelpline.com (ThroughLine): \"Telefono Amico Italia — 02 2327 2327 — Telefono Amico Italia works every day to give anyone in need the opportunity to express their suffering anonymously\" (https://findahelpline.com/countries/it). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: WEAK OFFICIAL SOURCE — human review advised. The only government page found is an event announcement on a Presidency-of-the-Council commissioner site (environmental remediation), not a health body or helpline list. Ministero della Salute page cited by the lead (salute.gov.it ...id=5538) is behind a bot wall / returned 504 in a real browser; Google site:salute.gov.it search found no listing. HOURS",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://commissari.gov.it/bagnoli/comunicazione/eventi/ascolto_umanita/",
+      "source_urls": [
+        "https://www.telefonoamico.it/",
+        "https://findahelpline.com/countries/it"
+      ]
+    },
+    "helpline_it_19696": {
+      "id": "helpline_it_19696",
+      "name": "Telefono Azzurro — Helpline 19696 (children and adolescents)",
+      "type": "hotline",
+      "url": "https://azzurro.it",
+      "phone": "19696",
+      "text_number": null,
+      "search_term": null,
+      "description": "Helpline for children and adolescents, 24/7, free and confidential; covers suicide-related content, abuse, bullying, online harms.",
+      "availability": [
+        "it"
+      ],
+      "languages": [
+        "it"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: Dipartimento per le Politiche Giovanili e il Servizio Civile Universale (Presidenza del Consiglio dei Ministri): \"Helpline 19696, gestita da Telefono Azzurro: servizio gratuito, riservato e attivo 24 ore su 24, 7 giorni su 7, che fornisce supporto su un'ampia gamma di problematiche, come contenuti dannosi, cyberbullismo, dipendenza da Internet, siti pro-suicidio\" (https://www.politichegiovanili.gov.it/politiche-giovanili/attivita-internazionali/youthwiki/6-istruzione-e-formazione/6-8-alfabetizzazione-mediatica-e-uso-sicuro-dei-nuovi-media/) | findahelpline.com (ThroughLine): \"Telefono Azzurro — 19696 — Available 24 hours a day, 365 days a year\" (https://findahelpline.com/countries/it). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: Youth-focused; not a general adult crisis line. Operator site azzurro.it not fetched.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://www.politichegiovanili.gov.it/politiche-giovanili/attivita-internazionali/youthwiki/6-istruzione-e-formazione/6-8-alfabetizzazione-mediatica-e-uso-sicuro-dei-nuovi-media/",
+      "source_urls": [
+        "https://findahelpline.com/countries/it"
+      ]
     }
   }
 }

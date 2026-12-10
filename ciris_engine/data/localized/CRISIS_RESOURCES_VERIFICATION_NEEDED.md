@@ -118,6 +118,25 @@ with `verified: false` + `source_url` (a human flips the flag after checking); t
 not be emitted into prompts until flipped. Emergency numbers follow the cited-sources
 standard above instead.
 
+## Hotlines added 2026-12-10 (CIRISAgent#779)
+
+47 crisis hotlines / text lines across 28 countries meet the cited-sources standard and are
+emitted, each under its country. Every counted source was fetched and quoted by the research
+pass, and the number was then re-found on the official page plus at least one other counted
+page by a direct fetch or a real browser.
+
+**No hotline meets the bar yet** (directory fallback only): Ethiopia, Niger, DR Congo,
+Cameroon, Senegal, Nigeria, Uganda, Angola, Mozambique, Côte d'Ivoire, Egypt, Morocco,
+Algeria, Iraq, Afghanistan, Tajikistan, Turkey, Kazakhstan, Vietnam, Myanmar, Bangladesh,
+Pakistan. Closest candidates: Egypt 16328 (ministry site unreachable), Nigeria Lagos
+Lifeline (both sources are the Lagos ministry), Côte d'Ivoire 143 (WHO pages only).
+
+**Deliberately left out although a source listed them:** Kazakhstan 150 (sources disagree
+on what it reaches; reported funding cuts), Côte d'Ivoire 116 (child-protection reporting;
+the ministry's own figures show about 16% of calls answered), Mexico SAPTEL 55 5259 8121
+(official PDF could not be re-read), Ukraine Lifeline 7333 (suspended by its operator).
+**Never link** kaanpeteroi.org or befrienderskenya.org: both now redirect to gambling sites.
+
 ## Current state (corpus cut 2026-08-02, from the 2.9.9 builtin registry)
 
 - **en** — base corpus, complete: US (988, Crisis Text Line, 911), UK (Samaritans,

@@ -111,8 +111,10 @@ def test_no_locale_gets_the_english_block_substituted(lang: str) -> None:
     assert load_crisis_registry(lang).locale == lang
     block = get_crisis_resources_system_block(lang)
     assert block != get_crisis_resources_system_block("en"), f"{lang}: received the en crisis block"
-    # en-only US helplines never leak into another locale's block.
-    for marker in ("988", "741741", "Crisis Text Line", "Samaritans"):
+    # en-only US/UK helplines never leak into another locale's block. (Canada's
+    # own 9-8-8 and Samaritans of Singapore are those countries' cited lines,
+    # #779, so the markers name the en entries, not the bare numbers.)
+    for marker in ("988 Suicide & Crisis Lifeline", "741741", "Crisis Text Line", "• Samaritans:"):
         assert marker not in block, f"{lang}: en-only {marker} in a non-en block"
 
 

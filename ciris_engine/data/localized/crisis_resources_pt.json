@@ -6,8 +6,8 @@
     "schema": "ciris_engine.schemas.resources.crisis.CrisisResourceRegistry"
   },
   "locale": "pt",
-  "needs_verified_entries": true,
-  "verification_notes": "No human-verified national hotline entries for this locale yet — international directories only. See CRISIS_RESOURCES_VERIFICATION_NEEDED.md before adding entries; numbers require human verification (verified=true) against an authoritative source. Emergency (police/ambulance/fire) numbers for BR, PT, AO, MZ added 2026-10-29 (CIRISAgent#1248): 6 of 15 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
+  "needs_verified_entries": false,
+  "verification_notes": "Crisis hotlines for BR, PT added 2026-12-10 under the cited-sources standard (CIRISAgent#779); emergency numbers per CIRISAgent#1248. Countries of this language without a hotline meeting the bar fall back to the international directories. Emergency (police/ambulance/fire) numbers for BR, PT, AO, MZ added 2026-10-29 (CIRISAgent#1248): 6 of 15 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
   "language_countries": [
     "br",
     "ao",
@@ -488,6 +488,89 @@
       "verified": true,
       "snapshot_date": "2026-08-02",
       "source_url": null
+    },
+    "helpline_pt_1411": {
+      "id": "helpline_pt_1411",
+      "name": "Linha 1411 — Linha de Prevenção do Suicídio e Apoio Psicológico SNS 24 (national suicide prevention line)",
+      "type": "hotline",
+      "url": "https://www.sns24.gov.pt/servico/linha-nacional-de-prevencao-do-suicidio/",
+      "phone": "1411",
+      "text_number": null,
+      "search_term": null,
+      "description": "National Health Service suicide-prevention and self-harm support line, 24/7/365, free; answered by mental-health professionals (clinical psychologists, mental-health nurses).",
+      "availability": [
+        "pt"
+      ],
+      "languages": [
+        "pt"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: SNS 24 (Serviço Nacional de Saúde, Portugal): \"um serviço telefónico de apoio a situações relacionadas com ideação suicida e comportamentos autolesivos ... O número 1411 funciona 24h por dia, todos os dias do ano. ... A linha é gratuita? Sim. ... Os serviços da linha 1411 são oferecidos por profissionais com formação em saúde mental.\" (https://www.sns24.gov.pt/servico/linha-nacional-de-prevencao-do-suicidio/) | findahelpline.com (ThroughLine): \"Linha de Prevenção do Suicídio e Apoio Psicológico (SNS 24) — 1411 — Operating 24/7, year-round\" (https://findahelpline.com/countries/pt). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: Operator is SNS (government); findahelpline is the independent source.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://www.sns24.gov.pt/servico/linha-nacional-de-prevencao-do-suicidio/",
+      "source_urls": [
+        "https://findahelpline.com/countries/pt"
+      ]
+    },
+    "helpline_pt_213544545": {
+      "id": "helpline_pt_213544545",
+      "name": "SOS Voz Amiga",
+      "type": "hotline",
+      "url": "https://www.sosvozamiga.org",
+      "phone": "213 544 545",
+      "text_number": null,
+      "search_term": null,
+      "description": "Volunteer emotional-support and suicide-prevention listening line, daily 15:30–00:30, anonymous; mobile alternatives 912 802 669 / 963 524 660.",
+      "availability": [
+        "pt"
+      ],
+      "languages": [
+        "pt"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: gov.pt (Portuguese government services portal) — Linhas de apoio e outros contactos úteis: \"Linha SOS voz amiga. Linha de apoio emocional e prevenção ao suicídio: 213 544 545 / 912 802 669 / 963 524 660 (diariamente das 15h30 às 00h30)\" (https://www.gov.pt/guias/linhas-de-apoio-e-outros-contactos-uteis) | SOS Voz Amiga (operator): \"213 544 545* / 912 802 669** / 963 524 660** / 930 712 500** ... Diariamente das 15h30 às 00h30 ... Ligue-nos. Nós escutamos.\" (https://www.sosvozamiga.org/) | findahelpline.com (ThroughLine): \"SOS Voz Amiga — 213 544 545 [description summarised by fetch tool]\" (https://findahelpline.com/countries/pt). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: Not 24/7. Calls billed at normal fixed/mobile rates (operator marks numbers as national fixed/mobile). Operator also lists 930 712 500, not on gov.pt.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://www.gov.pt/guias/linhas-de-apoio-e-outros-contactos-uteis",
+      "source_urls": [
+        "https://www.sosvozamiga.org/",
+        "https://findahelpline.com/countries/pt"
+      ]
+    },
+    "helpline_br_188": {
+      "id": "helpline_br_188",
+      "name": "CVV – Centro de Valorização da Vida (Center for the Valorization of Life)",
+      "type": "hotline",
+      "url": "https://cvv.org.br",
+      "phone": "188",
+      "text_number": null,
+      "search_term": null,
+      "description": "National emotional-support and suicide-prevention line answered by trained volunteers; dial 188, free call, 24/7 nationwide; also chat and e-mail.",
+      "availability": [
+        "br"
+      ],
+      "languages": [
+        "pt"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: Ministério da Saúde (Brazil Ministry of Health), gov.br: \"Onde buscar ajuda: CAPS e Unidades Básicas de Saúde (Saúde da família, Postos e Centros de Saúde); UPA 24H, SAMU 192, Pronto Socorro; Hospitais; Centro de Valorização da Vida – 188 (ligação gratuita). Centro de Valorização da Vida – CVV O CVV – Centro de Valorização da Vida realiza apoio emocional e\" (https://www.gov.br/saude/pt-br/assuntos/saude-de-a-a-z/s/suicidio-prevencao) | CVV (operator site): \"Converse gratuitamente com um dos nossos voluntários, em todo o Brasil, 24 horas por dia LIGUE 188\" (https://cvv.org.br/) | Find A Helpline (ThroughLine): \"Our helpline is available 24 hours a day, 7 days a week, 365 days a year. We are always ready to support you. Volunteers 188 cvv.org.br\" (https://findahelpline.com/countries/br). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: Language 'pt' inferred from the Portuguese-only operator site and national scope; no source states the language explicitly. The Hotline_Helper lead URL (/s/suicidio) 404s; the live Ministry page is /s/suicidio-prevencao.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://www.gov.br/saude/pt-br/assuntos/saude-de-a-a-z/s/suicidio-prevencao",
+      "source_urls": [
+        "https://cvv.org.br/",
+        "https://findahelpline.com/countries/br"
+      ]
     }
   }
 }

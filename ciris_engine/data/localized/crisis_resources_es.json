@@ -6,8 +6,8 @@
     "schema": "ciris_engine.schemas.resources.crisis.CrisisResourceRegistry"
   },
   "locale": "es",
-  "needs_verified_entries": true,
-  "verification_notes": "No human-verified national hotline entries for this locale yet — international directories only. See CRISIS_RESOURCES_VERIFICATION_NEEDED.md before adding entries; numbers require human verification (verified=true) against an authoritative source. Emergency (police/ambulance/fire) numbers for ES, MX, CO, AR added 2026-10-29 (CIRISAgent#1248): 7 of 8 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
+  "needs_verified_entries": false,
+  "verification_notes": "Crisis hotlines for AR, CO, ES, MX added 2026-12-10 under the cited-sources standard (CIRISAgent#779); emergency numbers per CIRISAgent#1248. Countries of this language without a hotline meeting the bar fall back to the international directories. Emergency (police/ambulance/fire) numbers for ES, MX, CO, AR added 2026-10-29 (CIRISAgent#1248): 7 of 8 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
   "language_countries": [
     "mx",
     "co",
@@ -317,6 +317,172 @@
       "verified": true,
       "snapshot_date": "2026-08-02",
       "source_url": null
+    },
+    "helpline_es_024": {
+      "id": "helpline_es_024",
+      "name": "Línea 024 — Línea de atención a la conducta suicida (suicidal-behaviour helpline)",
+      "type": "hotline",
+      "url": "https://www.sanidad.gob.es/linea024/home.htm",
+      "phone": "024",
+      "text_number": null,
+      "search_term": null,
+      "description": "Government national helpline for people with suicidal thoughts or risk and their relatives, 24/7/365, free, confidential; sign-language video access available.",
+      "availability": [
+        "es"
+      ],
+      "languages": [
+        "es"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: Ministerio de Sanidad (Spain): \"Se trata de una línea telefónica de ayuda a las personas con pensamientos, ideaciones o riesgo de conducta suicida ... disponible las 24 horas del día, los 365 días del año ... es un servicio de alcance nacional (accesible desde todo el territorio nacional), gratuito, confidencial\" (https://www.sanidad.gob.es/linea024/home.htm) | findahelpline.com (ThroughLine): \"Ministerio de Sanidad - Línea 024 — 024 — in operation 24 hours a day, 7 days a week, every day of the year.\" (https://findahelpline.com/countries/es) | Ministerio de Sanidad — Plan Nacional sobre Drogas leaflet (2024): \"Si tiene pensamientos, ideaciones o riesgo de conducta suicida, o es familiar o allegado a personas que se encuentran en esta situación llame a: Línea de atención a la conducta suicida 024\" (https://pnsd.sanidad.gob.es/profesionales/sistemasInformacion/sistemaInformacion/pdf/2024_FolletoInformacionAdiccionesSuicidio.pdf). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: Operator is the Ministry itself, so findahelpline is the independent source. Co-official languages (ca/gl/eu) claimed by the lead dataset but not stated on the fetched page.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://www.sanidad.gob.es/linea024/home.htm",
+      "source_urls": [
+        "https://findahelpline.com/countries/es",
+        "https://pnsd.sanidad.gob.es/profesionales/sistemasInformacion/sistemaInformacion/pdf/2024_FolletoInformacionAdiccionesSuicidio.pdf"
+      ]
+    },
+    "helpline_es_717003717": {
+      "id": "helpline_es_717003717",
+      "name": "Teléfono de la Esperanza — Teléfono de Atención en Crisis",
+      "type": "hotline",
+      "url": "https://telefonodelaesperanza.org",
+      "phone": "717 003 717",
+      "text_number": null,
+      "search_term": null,
+      "description": "Volunteer crisis / emotional-support line (NGO), listed by the Ministry of Health for suicidal thoughts; call charged at caller's normal rate (not free); also chat.",
+      "availability": [
+        "es"
+      ],
+      "languages": [
+        "es"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: Ministerio de Sanidad — Plan Nacional sobre Drogas leaflet (2024): \"Si tiene pensamientos, ideaciones o riesgo de conducta suicida ... llame a: Línea de atención a la conducta suicida 024 / Teléfono de la esperanza 717 003 717 / 914590055* ... *El coste de la llamada a estos números será el estipulado por la compañía de servicios de telecomunicaciones que tenga cont\" (https://pnsd.sanidad.gob.es/profesionales/sistemasInformacion/sistemaInformacion/pdf/2024_FolletoInformacionAdiccionesSuicidio.pdf) | Asociación Internacional Teléfono de la Esperanza (operator; fetched in a browser, page is JS-rendered): \"Teléfono de Atención en Crisis:717 003 717\" (https://telefonodelaesperanza.org/). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: NOT free: ministry leaflet says calls are billed at the caller's normal tariff. Hours (24h) only from a Spanish Foreign Ministry consulate page found in search results, not fetched. Prefer 024.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://pnsd.sanidad.gob.es/profesionales/sistemasInformacion/sistemaInformacion/pdf/2024_FolletoInformacionAdiccionesSuicidio.pdf",
+      "source_urls": [
+        "https://telefonodelaesperanza.org/"
+      ]
+    },
+    "helpline_ar_08009990091": {
+      "id": "helpline_ar_08009990091",
+      "name": "Línea Nacional de Orientación y Apoyo en la Urgencia de Salud Mental (Dispositivo 0800) — National Mental Health Emergency Guidance and Support Line",
+      "type": "hotline",
+      "url": "https://www.argentina.gob.ar/dispositivo-0800",
+      "phone": "0800-999-0091",
+      "text_number": null,
+      "search_term": null,
+      "description": "National Ministry of Health line (Hospital Nacional Laura Bonaparte) for mental-health crises incl. suicide risk; free, confidential, 24/7/365, nationwide, answered by trained professionals (psychologists).",
+      "availability": [
+        "ar"
+      ],
+      "languages": [
+        "es"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: Ministerio de Salud de la Nación — Hospital Nacional Laura Bonaparte (argentina.gob.ar): \"Orientación y Apoyo en la Urgencia de Salud Mental 0800-999-0091 , funciona las 24 horas de los 365 días del año El 0800-999-0091 brinda atención gratuita y confidencial ante situaciones de urgencia de salud mental en todo el país. El servicio está a cargo de profesionales capacitados para orientar,\" (https://www.argentina.gob.ar/dispositivo-0800) | Ministerio de Salud de la Nación suicide-prevention leaflet (same government; not counted as independent): \"comunicarte las 24 horas al ... Pensamientos y deseos de quitarse la vida, es decir, ideas o planes suicidas ... 0800 999 0091\" (https://argentina.gob.ar/sites/default/files/bancos/2023-10/sui_diptico_pob_gral.pdf) | Find A Helpline (ThroughLine): \"Dispositivo Nacional de Orientación y Apoyo en la Urgencia de Salud Mental Everyone Counselors 0800-999-0091 argentina.gob.ar\" (https://findahelpline.com/countries/ar). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: Best national 24/7 line for Argentina. Spanish inferred (no source states language). The Hotline_Helper lead page (/salud/mental-y-adicciones/suicidio) lists no numbers.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://www.argentina.gob.ar/dispositivo-0800",
+      "source_urls": [
+        "https://argentina.gob.ar/sites/default/files/bancos/2023-10/sui_diptico_pob_gral.pdf",
+        "https://findahelpline.com/countries/ar"
+      ]
+    },
+    "helpline_ar_135": {
+      "id": "helpline_ar_135",
+      "name": "Centro de Asistencia al Suicida (CAS) — Línea 135 (Suicide Assistance Centre)",
+      "type": "hotline",
+      "url": "https://www.asistenciaalsuicida.org.ar",
+      "phone": "135",
+      "text_number": null,
+      "search_term": null,
+      "description": "Volunteer suicide-prevention line (Centro de Asistencia al Suicida); free only from Buenos Aires city and Greater Buenos Aires; not staffed 24/7",
+      "availability": [
+        "ar"
+      ],
+      "languages": [
+        "es"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: Secretaría de Comunicaciones Resolución 398/2001 (Boletín Oficial), hosted by Ministerio de Salud legislative database: \"Artículo 1° - Asígnase dentro del grupo de servicios a la comunidad creado por Resolución de la SECRETARIA DE COMUNICACIONES N° 8880 de fecha 9 de abril de 1999, el indicativo de servicios especiales \"135\" para la atención de llamados relacionados con la ASISTENCIA AL SUICIDA.\" (https://e-legis-ar.msal.gov.ar/htdocs/legisalud/migration/pdf/4489.pdf) | Municipalidad de Goya (Corrientes) — municipal government (official, not counted as independent): \"Línea nacional de Orientación y Apoyo en la Urgencia de Salud Mental: 0800-999-0091 También hablamos, te escucho, no estás solo: 135 SEDRONAR: 141\" (https://www.goya.gob.ar/sites/default/files/buenas_practicas.pdf) | Centro de Asistencia al Suicida (operator site): \"Llámenos: 135 (línea gratuita desde Capital y Gran Buenos Aires) (011) 5275-1135 o 0800 345 1435 (desde todo el país) Su llamado es personal, confidencial y anónimo. Al realizar nuestra tarea en base al trabajo voluntario, aún no estamos en condiciones de cubrir todos los horarios.\" (https://www.asistenciaalsuicida.org.ar/ayuda). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: 135 meets the bar only as a code assigned nationally to suicide assistance + operator confirmation; the operator says it is free from CABA/Gran Buenos Aires — reachability of 135 elsewhere is NOT confirmed (the 2001 resolution was prompted by requests from several provinces/localities, so 135 may route to different local services or nowhere). Not 24/7. The national alternative numbers (011) 5275-1",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://e-legis-ar.msal.gov.ar/htdocs/legisalud/migration/pdf/4489.pdf",
+      "source_urls": [
+        "https://www.goya.gob.ar/sites/default/files/buenas_practicas.pdf",
+        "https://www.asistenciaalsuicida.org.ar/ayuda"
+      ]
+    },
+    "helpline_co_106": {
+      "id": "helpline_co_106",
+      "name": "Línea 106 — Línea Nacional de Salud Mental (Ministerio de Salud y Protección Social)",
+      "type": "hotline",
+      "url": "https://minsalud.gov.co/salud/publica/salud-mental/Paginas/linea-106.aspx",
+      "phone": "106",
+      "text_number": null,
+      "search_term": null,
+      "description": "Ministry of Health mental-health line: emotional support, crisis intervention and psychological first aid by mental-health professionals; free, confidential, 24/7, from landline or mobile.",
+      "availability": [
+        "co"
+      ],
+      "languages": [
+        "es"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: Ministerio de Salud y Protección Social de Colombia (MinSalud): \"La Línea 106 es un servicio de orientación en salud mental que brinda información, apoyo inicial y acompañamiento frente a situaciones que pueden afectar el bienestar emocional. Cómo comunicarse Tome su teléfono. Puede comunicarse desde teléfono fijo o celular. Marque 106. ... Llama a la 106 siempre\" (https://minsalud.gov.co/salud/publica/salud-mental/Paginas/linea-106.aspx) | Find A Helpline (ThroughLine): \"Línea 106 Nacional de Salud Mental Everyone Counselors 106 minsalud.gov.co\" (https://findahelpline.com/countries/co). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: The independent source only gives name + number + 'Everyone/Counselors' (not 'information verified by this helpline'); it agrees on number and that it is the national mental-health line. Historically 106 was a Bogotá (Secretaría Distrital de Salud) youth line; the MinSalud page now presents it as the national line but does not explicitly say every department routes 106 — a human may want to confir",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://minsalud.gov.co/salud/publica/salud-mental/Paginas/linea-106.aspx",
+      "source_urls": [
+        "https://findahelpline.com/countries/co"
+      ]
+    },
+    "helpline_mx_8009112000": {
+      "id": "helpline_mx_8009112000",
+      "name": "Línea de la Vida (Life Line) — CONASAMA, Secretaría de Salud",
+      "type": "hotline",
+      "url": "https://www.gob.mx/conasama",
+      "phone": "800 911 2000",
+      "text_number": null,
+      "search_term": null,
+      "description": "Federal Ministry of Health line (Línea de la Vida) for suicide prevention, emotional support, mental health and substance use; free, confidential",
+      "availability": [
+        "mx"
+      ],
+      "languages": [
+        "es"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: Gobierno de México / Secretaría de Salud (CONADIC) infographic, gob.mx: \"El Suicidio se puede prevenir Comunícate a la Línea de la vida, queremos escucharte 800 911 2000 gob.mx/salud/conadic\" (https://www.gob.mx/cms/uploads/attachment/file/757863/09sept_infografi_a2_instagram.pdf) | INMEGEN (Instituto Nacional de Medicina Genómica, federal health institute) — official, same government; not counted as independent: \"Líneas de ayuda: Red de apoyo y bienestar Línea de la vida: 800 911 2000.\" (https://www.inmegen.gob.mx/media/filer_public/26/05/21/sns_infografia5.pdf) | Find A Helpline (ThroughLine): \"Línea de la Vida Information verified by this helpline Everyone Línea De La Vida is dedicated to providing 24/7, free and confidential support by phone. We exist to help everyone in Mexico who may need emotional support ... we are available 24 hours a day, every day of the week. Counselors 800 911 2\" (https://findahelpline.com/countries/mx). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: CONADIC was folded into CONASAMA (Comisión Nacional de Salud Mental y Adicciones); the Hotline_Helper lead URL gob.mx/salud/conadic/acciones-y-programas/linea-de-la-vida now 404s. Hours: 24/7 per ThroughLine; an IMSS guide (image PDF, not quotable) is reported by search to give 7:00-23:00 — unverified conflict. Language es inferred (Spanish-only government line).",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://www.gob.mx/cms/uploads/attachment/file/757863/09sept_infografi_a2_instagram.pdf",
+      "source_urls": [
+        "https://www.inmegen.gob.mx/media/filer_public/26/05/21/sns_infografia5.pdf",
+        "https://findahelpline.com/countries/mx"
+      ]
     }
   }
 }

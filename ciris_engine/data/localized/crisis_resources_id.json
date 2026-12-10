@@ -6,8 +6,8 @@
     "schema": "ciris_engine.schemas.resources.crisis.CrisisResourceRegistry"
   },
   "locale": "id",
-  "needs_verified_entries": true,
-  "verification_notes": "No human-verified national hotline entries for this locale yet — international directories only. See CRISIS_RESOURCES_VERIFICATION_NEEDED.md before adding entries; numbers require human verification (verified=true) against an authoritative source. Emergency (police/ambulance/fire) numbers for ID added 2026-10-29 (CIRISAgent#1248): 3 of 5 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
+  "needs_verified_entries": false,
+  "verification_notes": "Crisis hotlines for ID added 2026-12-10 under the cited-sources standard (CIRISAgent#779); emergency numbers per CIRISAgent#1248. Countries of this language without a hotline meeting the bar fall back to the international directories. Emergency (police/ambulance/fire) numbers for ID added 2026-10-29 (CIRISAgent#1248): 3 of 5 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
   "language_countries": [
     "id"
   ],
@@ -226,6 +226,32 @@
       "verified": true,
       "snapshot_date": "2026-08-02",
       "source_url": null
+    },
+    "helpline_id_119": {
+      "id": "helpline_id_119",
+      "name": "Healing119.id (Layanan Hotline Kesehatan Mental dan Bunuh Diri, Kementerian Kesehatan) / Healing119.id Mental Health and Suicide Hotline, Ministry of Health",
+      "type": "hotline",
+      "url": "https://healing119.id/",
+      "phone": "119",
+      "text_number": null,
+      "search_term": null,
+      "description": "Ministry of Health mental-health line (Healing119.id): dial 119, then press 8 to reach a counsellor; free",
+      "availability": [
+        "id"
+      ],
+      "languages": [],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: Kementerian Kesehatan RI (Direktorat Kesehatan Primer dan Komunitas): \"Hubungi 119 ekstensi 8 dari ponsel Anda lalu ikuti panduan untuk berbicara dengan konselor. ... disediakan secara gratis ... akan beroperasi dari pagi hingga malam hari\" (https://kesprimkom.kemkes.go.id/konten/158/151/0/cegah-bunuh-diri-dukung-kesehatan-jiwa-kenali-layanan-healing119-id) | findahelpline.com (ThroughLine): \"Healing119.id Hotline ... 119, extension 8 ... Mental health crisis support service provided by the Ministry of Health of the Republic of Indonesia ... offers initial psychological support to people experiencing mental health crises\" (https://findahelpline.com/countries/id) | Healing119.id (operated by Kemenkes; not counted as independent): \"Layanan Hotline Kesehatan Mental dan Bunuh Diri Kementerian Kesehatan ... Hubungi 119 ext. 8 untuk darurat bunuh diri\" (https://healing119.id/). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: Hours conflict: Kemenkes page says it operates morning to night (expanding as counselors join); findahelpline says 24/7. Do not claim 24/7. 119 itself is the national emergency call centre (ambulance) base; the crisis line is extension 8. komdigi.go.id lead page returned 403/DNS failure, not counted. healing119.id is the ministry's own operator site, so not counted as independent.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://kesprimkom.kemkes.go.id/konten/158/151/0/cegah-bunuh-diri-dukung-kesehatan-jiwa-kenali-layanan-healing119-id",
+      "source_urls": [
+        "https://findahelpline.com/countries/id",
+        "https://healing119.id/"
+      ]
     }
   }
 }

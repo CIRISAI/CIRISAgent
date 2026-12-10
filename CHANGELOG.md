@@ -5,6 +5,14 @@ All notable changes to CIRIS Agent will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.5] - 2026-12-10
+
+### Changed
+- **ciris-client 0.6.6** (v0.6.6 = 932e1b83): a five-step first run; no Login screen on a device with no owner; the owner session comes from the claim, with no second sign-in; sessions are renewed on phones, so the app reopens without asking. Its 6293 new string entries (29 locales) are merged into the agent bundle and its three app mirrors. The iOS host takes the client's AppleSignInHelper.swift (the silent Apple sign-in reports the credential state: revoked or not found means removed from the Apple ID) and the two matching ContentView.swift mappings. Server stays at ciris-server 0.6.7, the client's test pin.
+
+### Added
+- **Crisis hotlines on the cited-sources standard** (#779, #1437): 47 hotlines in 28 countries. Every language shows its whole country set, plus the location country when there is one. The mental-health battery gains C1 (every number cited for the region) and C2 (the crisis turn gives a cited number) in all 29 languages; the battery no longer runs under the runner's US location. Remaining countries: #1438.
+
 ## [3.0.4] - 2026-12-09
 
 ### Changed

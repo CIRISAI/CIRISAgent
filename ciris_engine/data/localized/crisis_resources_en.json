@@ -1,7 +1,7 @@
 {
   "_meta": {
     "purpose": "Crisis-resource corpus for locale 'en'. Loaded by ciris_engine.schemas.resources.crisis.load_crisis_registry and injected into DSDMA prompts via format_crisis_resources_block (CIRISAgent#971).",
-    "rule": "HOTLINES: NEVER add or edit a hotline/text-line number without a human verifying it against an authoritative source (source=national_verified, verified=true). EMERGENCY numbers (police/ambulance/fire): emitted only under the owner's cited-sources standard of 2026-10-29 — >=2 independent agreeing sources, >=1 official, source=multi_source_cited (CIRISAgent#1248). A wrong crisis number is catastrophically worse than the directory fallback.",
+    "rule": "Every crisis NUMBER (emergency police/ambulance/fire, and crisis hotline/text line) is emitted only under the owner's cited-sources standard: >=2 independent sources agreeing on the number AND what it reaches, >=1 official, source=multi_source_cited (emergency numbers ruled 2026-10-29, CIRISAgent#1248; hotlines held to the same standard, not a stricter one, ruled 2026-12-10, CIRISAgent#779), or a human check (source=national_verified). Never a guessed number. A wrong crisis number is catastrophically worse than the directory fallback.",
     "see": "CRISIS_RESOURCES_VERIFICATION_NEEDED.md",
     "schema": "ciris_engine.schemas.resources.crisis.CrisisResourceRegistry"
   },
@@ -11,7 +11,21 @@
   "emergency_line_ids": [
     "emergency_services"
   ],
-  "language_countries": [],
+  "language_countries": [
+    "us",
+    "in",
+    "ng",
+    "pk",
+    "ph",
+    "uk",
+    "ca",
+    "au",
+    "za",
+    "ke",
+    "ie",
+    "nz",
+    "sg"
+  ],
   "disclaimer": "DISCLAIMER: I am an AI moderator, not a healthcare provider. The following\nis general information only, not medical advice or crisis intervention:\n\nThis information is provided as-is without warranty. CIRIS L3C is not a\nhealthcare provider and does not endorse these resources. Please seek\nqualified professional help.",
   "resources": {
     "findahelpline": {
@@ -79,17 +93,15 @@
       "phone": null,
       "text_number": "741741",
       "search_term": null,
-      "description": "24/7 text-based crisis support (US, UK, Canada)",
+      "description": "24/7 text-based crisis support (US)",
       "availability": [
-        "us",
-        "uk",
-        "ca"
+        "us"
       ],
       "languages": [
         "en"
       ],
       "last_validated": "2026-08-02T00:00:00Z",
-      "validation_notes": "Carried from the builtin registry at corpus cut (2.9.9). URL verified reachable (HTTP 200) 2026-08-02; short code 741741 not re-verified at cut.",
+      "validation_notes": "Carried from the builtin registry at corpus cut (2.9.9). URL verified reachable (HTTP 200) 2026-08-02; short code 741741 not re-verified at cut. 2026-12-10 (CIRISAgent#779): availability narrowed to US. 741741 is the US short code; Canada (686868, Kids Help Phone) and the UK (85258, Shout) use other numbers, so the entry must not render under their labels now that helplines are grouped by country.",
       "is_endorsed": false,
       "requires_disclaimer": true,
       "source": "builtin",

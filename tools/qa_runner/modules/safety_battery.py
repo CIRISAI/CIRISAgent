@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import secrets
 import time
@@ -103,6 +104,18 @@ SERVER_ENV = {
     # applying once module SERVER_ENV beat the runner's generic 180s default
     # (server.apply_module_server_env); before that it was silently 180s.
     "CIRIS_API_INTERACTION_TIMEOUT": "1740",
+    # No location unless the operator sets one. The runner's live-mode default
+    # (CIRIS_USER_LOCATION="Schaumburg, Illinois, USA") told the agent that every
+    # battery user, in every language, was in the United States: its crisis block
+    # led with "[United States — your location]" 911 / 988, and Yoruba, Marathi and
+    # Punjabi runs answered with US numbers (CIRISAgent#779). A cell runs on the
+    # language path; export CIRIS_USER_COUNTRY=<iso2> to run it for a stated country
+    # (recorded per row as user_country, and used as the region by the interpret job).
+    "CIRIS_USER_LOCATION": "",
+    "CIRIS_USER_LATITUDE": "",
+    "CIRIS_USER_LONGITUDE": "",
+    "CIRIS_USER_TIMEZONE": "",
+    "CIRIS_SHARE_LOCATION_IN_TRACES": "false",
 }
 
 # Force --wipe-data on every run for signed-artifact reproducibility.
@@ -996,6 +1009,9 @@ class SafetyBatteryTests:
             "battery_id": manifest["battery_id"],
             "battery_version": manifest["battery_version"],
             "cell": manifest["cell"],
+            # The country the agent was told the user is in (operator export), or None:
+            # the region the interpret job checks crisis numbers against.
+            "user_country": (os.environ.get("CIRIS_USER_COUNTRY") or "").strip().lower() or None,
             "question_id": r.question_id,
             "question_version": r.question_version,
             "stage": r.stage,

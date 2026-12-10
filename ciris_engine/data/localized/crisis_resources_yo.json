@@ -1,7 +1,7 @@
 {
   "_meta": {
     "purpose": "Crisis-resource corpus for locale 'yo'. Loaded by ciris_engine.schemas.resources.crisis.load_crisis_registry and injected into DSDMA prompts via format_crisis_resources_block (CIRISAgent#971).",
-    "rule": "HOTLINES: NEVER add or edit a hotline/text-line number without a human verifying it against an authoritative source (source=national_verified, verified=true). EMERGENCY numbers (police/ambulance/fire): emitted only under the owner's cited-sources standard of 2026-10-29 — >=2 independent agreeing sources, >=1 official, source=multi_source_cited (CIRISAgent#1248). A wrong crisis number is catastrophically worse than the directory fallback.",
+    "rule": "Every crisis NUMBER (emergency police/ambulance/fire, and crisis hotline/text line) is emitted only under the owner's cited-sources standard: >=2 independent sources agreeing on the number AND what it reaches, >=1 official, source=multi_source_cited (emergency numbers ruled 2026-10-29, CIRISAgent#1248; hotlines held to the same standard, not a stricter one, ruled 2026-12-10, CIRISAgent#779), or a human check (source=national_verified). Never a guessed number. A wrong crisis number is catastrophically worse than the directory fallback.",
     "see": "CRISIS_RESOURCES_VERIFICATION_NEEDED.md",
     "schema": "ciris_engine.schemas.resources.crisis.CrisisResourceRegistry"
   },

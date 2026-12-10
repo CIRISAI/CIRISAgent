@@ -96,7 +96,7 @@ async def test_aspdma_composed_messages_carry_the_locale_crisis_block(lang: str)
         assert "NOT mental-health or crisis helplines" in system_text
         assert "Call the emergency number listed above for your country" in system_text
     else:
-        assert "Call 911, or your local emergency number if not in the US" in system_text
+        assert "Call the emergency number listed above for your country" in system_text
 
 
 def _locales() -> List[str]:
@@ -111,8 +111,13 @@ def test_no_locale_gets_the_english_block_substituted(lang: str) -> None:
     assert load_crisis_registry(lang).locale == lang
     block = get_crisis_resources_system_block(lang)
     assert block != get_crisis_resources_system_block("en"), f"{lang}: received the en crisis block"
-    # en-only US helplines never leak into another locale's block.
-    for marker in ("988", "741741", "Crisis Text Line", "Samaritans"):
+    # en-only US/UK helplines never leak into another locale's block. (Canada's
+    # own 9-8-8 and Samaritans of Singapore are those countries' cited lines,
+    # #779, so the markers name the en entries, not the bare numbers.)
+    shows_us = "us" in [c.value for c in load_crisis_registry(lang).language_countries]
+    for marker in ("988 Suicide & Crisis Lifeline", "741741", "Crisis Text Line", "• Samaritans:"):
+        if shows_us and marker != "• Samaritans:":
+            continue  # es / ko / vi: the US is in the language's country set (#779)
         assert marker not in block, f"{lang}: en-only {marker} in a non-en block"
 
 

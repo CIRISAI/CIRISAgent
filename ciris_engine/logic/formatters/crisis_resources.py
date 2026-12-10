@@ -14,6 +14,7 @@ from typing import List, Optional
 
 from ciris_engine.schemas.resources.crisis import (
     EMERGENCY_SECTION_LABEL,
+    HELPLINE_SECTION_LABEL,
     CrisisResource,
     ResourceAvailability,
     country_label,
@@ -81,12 +82,21 @@ def format_crisis_resources_block(
     # unverified number never reaches a prompt on ANY path. en keeps the legacy
     # global-3 cap (byte-frozen); a locale corpus is already curated, so its
     # full set is shown.
-    support, groups = registry.emergency_render_groups(
+    support, helplines, groups = registry.emergency_render_groups(
         resource_ids=resource_ids, regions=regions, location=location, limit=3
     )
 
     for resource in support:
         lines.append(_simplified_resource_line(resource))
+
+    # CIRISAgent#779: crisis hotlines by country, location first, then the
+    # language's countries — every number under the country it works in.
+    if helplines:
+        lines.append(f"=== {HELPLINE_SECTION_LABEL} ===")
+        for country, is_location, entries in helplines:
+            for resource in entries:
+                label = country_label(country, is_location, resource)
+                lines.append(_simplified_resource_line(resource).replace("• ", f"• [{label}] ", 1))
 
     # CIRISAgent#1248: emergency numbers under their own label, never in the
     # helpline list — an ambulance number listed beside crisis lines was

@@ -6,21 +6,34 @@ injected into DSDMA prompts via `format_crisis_resources_block` (CIRISAgent#971)
 
 ## The rules
 
-### Hotlines (suicide / crisis / mental-health lines): the absolute rule
+### One standard for every crisis number
 
-**NEVER add, edit, or machine-generate a crisis HOTLINE number.** A wrong suicide-hotline
-number is catastrophically worse than the international-directory fallback. Every
-hotline / text-line entry must be verified by a human against an authoritative source
-before `verified` is set `true` (`source: national_verified`), and the loader **never
-emits** a phone-carrying entry with `verified: false` into a prompt. The schema refuses the
-cited-sources standard below on any entry that is not `type: emergency`.
+**Never guess a crisis number.** A wrong suicide-hotline number is catastrophically worse
+than the international-directory fallback, and the loader **never emits** a number-carrying
+entry with `verified: false` into a prompt.
 
-### Emergency numbers (police / ambulance / fire): the cited-sources standard
+A number reaches a prompt in one of two ways:
+- **The cited-sources standard below** (`source: multi_source_cited`). The repo owner ruled it
+  for emergency numbers on 2026-10-29 (CIRISAgent#1248) and, on 2026-12-10, held crisis
+  hotlines and text lines to the **same** standard rather than a stricter one
+  (CIRISAgent#779). The schema accepts it on `emergency`, `hotline` and `text_line` entries.
+- **A human check** against an authoritative source (`source: national_verified`).
+
+For hotlines, the operator's own website counts as an independent non-official source, and
+findahelpline.com (ThroughLine), IASP and Befrienders Worldwide count as one independent
+non-official source (at most one of them toward the two). Datasets such as
+github.com/agus-pleso/Hotline_Helper are leads to the official page, never a source.
+
+Every hotline renders under its country label in the "Crisis and mental-health helplines"
+section, selected like emergency numbers: the opted-in location first, then the language's
+countries (capped at 6). It is never shown as a bare number.
+
+### The cited-sources standard (emergency numbers and hotlines)
 
 **Ruled by the repo owner (Eric) on 2026-10-29 (CIRISAgent#1248)**, replacing per-number
-human verification for EMERGENCY numbers only:
+human verification for emergency numbers, and extended to hotlines on 2026-12-10 (#779):
 
-1. An emergency number is emitted (`verified: true`, `source: multi_source_cited`) only when
+1. A number is emitted (`verified: true`, `source: multi_source_cited`) only when
    **at least two independent sources agree on the number AND what it reaches**, and **at
    least one of them is official**: a government, national regulator, national police /
    health / civil-protection service, the ITU, the EU 112 page, UK FCDO travel advice
@@ -42,8 +55,9 @@ human verification for EMERGENCY numbers only:
    `verified: false` with the reason in `validation_notes` (`BELOW the cited-sources bar:
    ...`), never emitted. With nothing emittable the block says "local emergency services"
    with no number.
-6. `needs_verified_entries` stays `true` for every non-en locale: it tracks HOTLINES, which
-   are still human-verified.
+6. `needs_verified_entries` tracks HOTLINES: it is `true` while the locale has no emittable
+   hotline or text line, and `false` once it has one (checked by
+   `test_needs_verified_entries_tracks_hotlines`).
 
 ### How emergency numbers are selected (CIRISAgent#1248)
 

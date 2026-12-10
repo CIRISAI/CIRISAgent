@@ -347,11 +347,13 @@ import unittest.mock as _mock
 from ciris_engine.schemas.resources.crisis import (
     COUNTRY_NAMES,
     EMERGENCY_SECTION_LABEL,
+    HELPLINE_SECTION_LABEL,
     LANGUAGE_COUNTRY_CAP,
     ResourceAvailability,
     country_label,
     country_token,
     emergency_index,
+    helpline_index,
     resolve_location_country,
 )
 
@@ -373,7 +375,8 @@ def _country_from_label(label: str) -> ResourceAvailability:
 
 
 def _emittable_phones(country: ResourceAvailability) -> set:
-    return {r.phone for r in emergency_index().get(country, [])}
+    entries = emergency_index().get(country, []) + helpline_index().get(country, [])
+    return {n for r in entries for n in (r.phone, r.text_number) if n}
 
 
 def _blocks(lang: str, location=None) -> list:
@@ -417,7 +420,8 @@ def _assert_every_number_is_labelled_and_emittable(block: str, lang: str) -> Non
             # Only non-emergency (helpline) entries may carry a number without a
             # country label — and only human-verified ones (en: 988 / Samaritans).
             continue
-        for number in _numbers_in(line.split("Phone:")[-1]):
+        contact = line.split("Phone:", 1)[-1] if "Phone:" in line else line.split("Text:", 1)[-1]
+        for number in _numbers_in(contact.replace(" ", "")):
             assert any(number in _emittable_phones(c) for c in _countries_of(m.group("label"))), (
                 f"{lang}: {number} under [{m.group('label')}] is not emittable"
             )
@@ -446,21 +450,66 @@ class TestCitedSourcesStandard1248:
                 assert "BELOW the cited-sources bar" in e.validation_notes, f"{lang}/{rid}: below-bar reason missing"
 
     @pytest.mark.parametrize("lang", [l for l in manifest_languages() if l != "en"])
-    def test_needs_verified_entries_marker_unchanged(self, lang):
-        # needs_verified_entries tracks HOTLINES (still human-verified); citing
-        # emergency numbers must never clear it.
+    def test_needs_verified_entries_tracks_hotlines(self, lang):
+        # needs_verified_entries tracks HOTLINES: true until the locale has an
+        # emittable hotline / text line. Emergency numbers never clear it.
         data = json.loads((CORPUS_DIR / f"crisis_resources_{lang}.json").read_text(encoding="utf-8"))
-        assert data["needs_verified_entries"] is True, lang
+        registry = load_crisis_registry(lang)
+        has_helpline = any(
+            r.type in (CrisisResourceType.HOTLINE, CrisisResourceType.TEXT_LINE) and registry.is_emittable(r)
+            and (r.phone or r.text_number)
+            for r in registry.resources.values()
+        )
+        assert data["needs_verified_entries"] is (not has_helpline), lang
 
-    def test_multi_source_cited_is_refused_on_a_hotline(self):
+    @pytest.mark.parametrize("rtype", [CrisisResourceType.HOTLINE, CrisisResourceType.TEXT_LINE])
+    def test_multi_source_cited_is_accepted_on_a_helpline(self, rtype):
+        # Owner ruling 2026-12-10 (#779): hotlines use the SAME standard as
+        # emergency numbers, not a stricter one.
+        number = {"phone": "123"} if rtype == CrisisResourceType.HOTLINE else {"text_number": "123"}
+        e = CrisisResource(
+            id="h", name="h", type=rtype, description="d", availability=["es"],
+            source=CrisisResourceSource.MULTI_SOURCE_CITED, verified=True,
+            source_url="https://example.gov/a", source_urls=["https://example.org/b"], **number,
+        )
+        assert CrisisResourceRegistry.is_emittable(e)
+
+    def test_multi_source_cited_on_a_helpline_still_needs_two_sources(self):
         from pydantic import ValidationError
 
         with pytest.raises((ValidationError, ValueError)):
             CrisisResource(
                 id="h", name="h", type=CrisisResourceType.HOTLINE, phone="123", description="d",
+                source=CrisisResourceSource.MULTI_SOURCE_CITED, verified=True, source_url="https://example.gov/a",
+            )
+
+    def test_multi_source_cited_is_refused_where_there_is_no_number(self):
+        from pydantic import ValidationError
+
+        with pytest.raises((ValidationError, ValueError)):
+            CrisisResource(
+                id="d", name="d", type=CrisisResourceType.DIRECTORY, url="https://example.org", description="d",
                 source=CrisisResourceSource.MULTI_SOURCE_CITED, verified=True,
                 source_url="https://example.gov/a", source_urls=["https://example.org/b"],
             )
+
+    @pytest.mark.parametrize("lang", manifest_languages())
+    def test_every_cited_helpline_states_its_bar(self, lang):
+        registry = load_crisis_registry(lang)
+        for rid, e in registry.resources.items():
+            if e.type not in (CrisisResourceType.HOTLINE, CrisisResourceType.TEXT_LINE):
+                continue
+            if e.source != CrisisResourceSource.MULTI_SOURCE_CITED and e.source_url is None:
+                continue  # legacy builtin (en 988 / Samaritans)
+            assert len(e.availability) == 1 and e.availability[0].value not in LEGACY_AVAILABILITY, f"{lang}/{rid}"
+            assert e.source_url is not None, f"{lang}/{rid}: no source_url"
+            if e.verified:
+                assert e.source == CrisisResourceSource.MULTI_SOURCE_CITED, f"{lang}/{rid}"
+                assert len(e.source_urls) >= 1, f"{lang}/{rid}: fewer than two sources"
+                assert str(e.source_url) not in {str(u) for u in e.source_urls}, f"{lang}/{rid}: source counted twice"
+                assert e.validation_notes.startswith("CITED "), f"{lang}/{rid}"
+            else:
+                assert "BELOW the cited-sources bar" in e.validation_notes, f"{lang}/{rid}: below-bar reason missing"
 
     def test_multi_source_cited_needs_two_sources(self):
         from pydantic import ValidationError
@@ -611,7 +660,43 @@ class TestEmergencySelection1248:
         assert next(i for i, l in enumerate(simple) if "112" in l) > label
         assert simple[label + 1].startswith("• [Spain] ")
         full = registry.format_crisis_response()
-        assert full.index("Some Helpline") < full.index(f"**{EMERGENCY_SECTION_LABEL}:**") < full.index("[Spain]")
+        assert full.index("Some Helpline") < full.index(f"**{EMERGENCY_SECTION_LABEL}:**") < full.index(
+            "[Spain] **Emergency services**"
+        )
+
+    def test_helplines_render_under_their_country_not_in_the_support_list(self):
+        hotline = CrisisResource(id="h", name="Some Helpline", type=CrisisResourceType.HOTLINE, phone="024",
+                                 description="Crisis support line", availability=["es"], verified=True,
+                                 source=CrisisResourceSource.MULTI_SOURCE_CITED,
+                                 source_url="https://example.gov/a", source_urls=["https://example.org/b"],
+                                 validation_notes="t")
+        registry = _registry_with([hotline, _em("es_112", "es", "112")], ["es"])
+        simple = self._simple(registry).splitlines()
+        head = simple.index(f"=== {HELPLINE_SECTION_LABEL} ===")
+        assert simple[head + 1] == "• [Spain] Some Helpline: Crisis support line — Phone: 024"
+        assert head < simple.index(f"=== {EMERGENCY_SECTION_LABEL} ===")
+        assert sum("Some Helpline" in l for l in simple) == 1
+        full = registry.format_crisis_response()
+        assert full.index(f"**{HELPLINE_SECTION_LABEL}:**") < full.index("[Spain] **Some Helpline**")
+
+    def test_unverified_helpline_is_never_rendered(self):
+        hotline = CrisisResource(id="h", name="Staged Helpline", type=CrisisResourceType.HOTLINE, phone="024",
+                                 description="Crisis support line", availability=["es"], verified=False,
+                                 validation_notes="BELOW the cited-sources bar: one source")
+        registry = _registry_with([hotline], ["es"])
+        assert "Staged Helpline" not in self._simple(registry)
+        assert "Staged Helpline" not in registry.format_crisis_response()
+
+    def test_helpline_location_comes_first(self):
+        def line(rid, country, phone):
+            return CrisisResource(id=rid, name=f"Line {country}", type=CrisisResourceType.HOTLINE, phone=phone,
+                                  description="Crisis support line", availability=[country], verified=True,
+                                  source=CrisisResourceSource.MULTI_SOURCE_CITED,
+                                  source_url="https://example.gov/a", source_urls=["https://example.org/b"],
+                                  validation_notes="t")
+        registry = _registry_with([line("mx_h", "mx", "800"), line("es_h", "es", "024")], ["mx", "es"])
+        groups = registry.helpline_groups(location=ResourceAvailability.ES)
+        assert [(c.value, loc) for c, loc, _ in groups] == [("es", True), ("mx", False)]
 
     def test_line_resolution_per_locale(self, no_location):
         last = lambda lang: format_crisis_resources_block(include_full_disclaimer=False, language=lang).splitlines()[-1]

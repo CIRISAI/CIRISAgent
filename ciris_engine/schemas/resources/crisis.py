@@ -23,7 +23,7 @@ from datetime import date, datetime
 from enum import Enum
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, FrozenSet, List, Optional, Set, Tuple
 
 from pydantic import BaseModel, Field, HttpUrl, ValidationError, field_validator
 
@@ -229,12 +229,13 @@ class CrisisResourceSource(str, Enum):
         can regenerate the corpus from a snapshot without a schema change.
     NATIONAL_VERIFIED — a national entry a human verified against an authoritative
         source (government page, national health service) cited in ``source_url``.
-    MULTI_SOURCE_CITED — an EMERGENCY number (police / ambulance / fire, never a
-        hotline) cross-checked against at least two independent cited sources that
-        agree on the number and what it reaches, at least one of them official
-        (``source_url``), the rest in ``source_urls``. No human checked it — this is
-        the cited-sources standard the repo owner ruled for emergency numbers on
-        2026-10-29 (CIRISAgent#1248). Hotlines stay NATIONAL_VERIFIED-only.
+    MULTI_SOURCE_CITED — an EMERGENCY, HOTLINE or TEXT_LINE number cross-checked
+        against at least two independent cited sources that agree on the number and
+        what it reaches, at least one of them official (``source_url``), the rest in
+        ``source_urls``. No human checked it — this is the cited-sources standard the
+        repo owner ruled for emergency numbers on 2026-10-29 (CIRISAgent#1248) and
+        extended to crisis hotlines on 2026-12-10 (CIRISAgent#779): one standard,
+        not a stricter one for hotlines.
     """
 
     BUILTIN = "builtin"
@@ -329,10 +330,12 @@ class CrisisResource(BaseModel):
         if not any([self.url, self.phone, self.text_number, self.search_term]):
             raise ValueError("At least one contact method must be provided")
         if self.source == CrisisResourceSource.MULTI_SOURCE_CITED:
-            # The cited-sources standard (owner ruling 2026-10-29) covers EMERGENCY
-            # numbers only. A hotline is never emitted on citations alone.
-            if self.type != CrisisResourceType.EMERGENCY:
-                raise ValueError(f"{self.id}: multi_source_cited is for emergency numbers only, not {self.type.value}")
+            # The cited-sources standard (owner rulings 2026-10-29 #1248 and
+            # 2026-12-10 #779) covers numbers: emergency numbers and crisis
+            # hotlines / text lines alike. Directories and search terms carry no
+            # number and have nothing to cite.
+            if self.type not in _CITABLE_TYPES:
+                raise ValueError(f"{self.id}: multi_source_cited is for numbers only, not {self.type.value}")
             if self.source_url is None or not self.source_urls:
                 raise ValueError(f"{self.id}: multi_source_cited needs source_url (official) + >=1 source_urls")
 
@@ -362,6 +365,15 @@ class CrisisResource(BaseModel):
 #: are NOT mental-health or crisis helplines and must never be presented as one.
 EMERGENCY_SECTION_LABEL = "Emergency services (police / ambulance / fire — NOT mental-health or crisis helplines)"
 
+#: Label of the per-country helpline section (CIRISAgent#779). A crisis line
+#: works in one country, so every number is rendered under its country.
+HELPLINE_SECTION_LABEL = "Crisis and mental-health helplines"
+
+#: Number-carrying support types grouped by country like emergency numbers.
+HELPLINE_TYPES = frozenset({CrisisResourceType.HOTLINE, CrisisResourceType.TEXT_LINE})
+EMERGENCY_TYPES = frozenset({CrisisResourceType.EMERGENCY})
+_CITABLE_TYPES = EMERGENCY_TYPES | HELPLINE_TYPES
+
 
 #: Sources whose ``verified: true`` entries may emit a number (see is_emittable).
 _EMITTABLE_SOURCES = frozenset(
@@ -372,6 +384,9 @@ _EMITTABLE_SOURCES = frozenset(
         CrisisResourceSource.THROUGHLINE,
     }
 )
+
+#: One rendered country group: (country, is the user's location, entries).
+CountryGroup = Tuple[ResourceAvailability, bool, List["CrisisResource"]]
 
 #: Language-path cap: at most this many speaker countries per block, so the
 #: block stays short (the location country, when opted in, rides on top).
@@ -551,13 +566,34 @@ qualified professional help.""",
         Entries come from the cross-locale country index (every corpus file),
         preferring this locale's own copy; only :meth:`is_emittable` entries.
         """
-        index = emergency_index()
+        return self._country_groups(EMERGENCY_TYPES, emergency_index(), location, cap)
+
+    def helpline_groups(
+        self, location: Optional[ResourceAvailability] = None, cap: int = LANGUAGE_COUNTRY_CAP
+    ) -> List[Tuple[ResourceAvailability, bool, List[CrisisResource]]]:
+        """Crisis hotlines / text lines grouped by country, selected exactly like
+        :meth:`emergency_groups` (location first, then the language's countries,
+        capped). CIRISAgent#779: a helpline works in one country, so it is shown
+        only under that country's label, never as a bare number."""
+        return self._country_groups(HELPLINE_TYPES, helpline_index(), location, cap)
+
+    def _country_groups(
+        self,
+        types: FrozenSet[CrisisResourceType],
+        index: Dict[ResourceAvailability, List[CrisisResource]],
+        location: Optional[ResourceAvailability],
+        cap: int,
+    ) -> List[Tuple[ResourceAvailability, bool, List[CrisisResource]]]:
         groups: List[Tuple[ResourceAvailability, bool, List[CrisisResource]]] = []
 
         def entries_for(country: ResourceAvailability) -> List[CrisisResource]:
             own = [
-                r for r in self.resources.values()
-                if r.type == CrisisResourceType.EMERGENCY and country in r.availability and self.is_emittable(r)
+                r
+                for r in self.resources.values()
+                if r.type in types
+                and country in r.availability
+                and self.is_emittable(r)
+                and (types != HELPLINE_TYPES or is_country_helpline(r))
             ]
             if own:
                 return own
@@ -621,12 +657,19 @@ qualified professional help.""",
         regions: Optional[List[ResourceAvailability]] = None,
         location: Optional[ResourceAvailability] = None,
         limit: Optional[int] = None,
-    ) -> Tuple[List[CrisisResource], List[Tuple[ResourceAvailability, bool, List[CrisisResource]]]]:
-        """(support entries, emergency groups) for one block — the shared selection for both formats."""
+    ) -> Tuple[List[CrisisResource], List[CountryGroup], List[CountryGroup]]:
+        """(support entries, helpline groups, emergency groups) for one block — the
+        shared selection for both formats.
+
+        Explicit ``resource_ids`` / ``regions`` selections keep their legacy shape
+        (helplines in the support list). The default selection renders every
+        country helpline under its country (CIRISAgent#779), chosen like the
+        emergency numbers: location first, then the language's countries.
+        """
         selected = self.select_resources(resource_ids=resource_ids, regions=regions, limit=limit)
         support, explicit_emergency = self.split_emergency(selected)
         if resource_ids or regions:
-            groups: List[Tuple[ResourceAvailability, bool, List[CrisisResource]]] = []
+            groups: List[CountryGroup] = []
             for entry in explicit_emergency:
                 country = entry.availability[0] if entry.availability else ResourceAvailability.GLOBAL
                 for c, _, entries in groups:
@@ -635,8 +678,9 @@ qualified professional help.""",
                         break
                 else:
                     groups.append((country, location == country, [entry]))
-            return support, groups
-        return support, self.emergency_groups(location=location)
+            return support, [], groups
+        support = [r for r in support if not is_country_helpline(r)]
+        return support, self.helpline_groups(location=location), self.emergency_groups(location=location)
 
     def format_crisis_response(
         self,
@@ -655,11 +699,21 @@ qualified professional help.""",
 
         # Default selection (en: global resources, byte-frozen; locale corpora:
         # the curated file's full entry set) — gated on every path.
-        support, groups = self.emergency_render_groups(resource_ids=resource_ids, regions=regions, location=location)
+        support, helplines, groups = self.emergency_render_groups(
+            resource_ids=resource_ids, regions=regions, location=location
+        )
 
         for resource in support:
             lines.append("")
             lines.append(resource.format_for_display(include_disclaimer=False))
+
+        if helplines:
+            lines.extend(["", f"**{HELPLINE_SECTION_LABEL}:**"])
+            for country, is_location, entries in helplines:
+                for resource in entries:
+                    label = country_label(country, is_location, resource)
+                    lines.append("")
+                    lines.append(f"[{label}] " + resource.format_for_display(include_disclaimer=False))
 
         if groups:
             lines.extend(["", f"**{EMERGENCY_SECTION_LABEL}:**"])
@@ -797,31 +851,60 @@ def _corpus_locales() -> List[str]:
     return sorted(locales)
 
 
-@lru_cache(maxsize=1)
-def emergency_index() -> Dict[ResourceAvailability, List[CrisisResource]]:
-    """Cross-locale index: country -> its EMITTABLE emergency entries (CIRISAgent#1248).
+_NON_COUNTRY = frozenset({ResourceAvailability.GLOBAL, ResourceAvailability.REGIONAL, ResourceAvailability.EU})
 
-    Emergency numbers belong to a country, not a language, but the corpus files
-    are per language: Germany's numbers live in the de file. A location-opted-in
-    user whose language is not spoken there (a Spanish speaker in Germany) still
-    needs them, so the location path reads this index. Built from every corpus
-    file; one entry per (country, number), first file in sorted order wins.
-    Only :meth:`CrisisResourceRegistry.is_emittable` entries are indexed.
+
+def is_country_helpline(resource: CrisisResource) -> bool:
+    """A hotline / text line with a number that works in named countries (CIRISAgent#779).
+
+    These render under their country, like emergency numbers. A helpline with no
+    country (a GLOBAL directory-style line) stays in the plain support list.
+    """
+    return (
+        resource.type in HELPLINE_TYPES
+        and bool(resource.phone or resource.text_number)
+        and bool(resource.availability)
+        and all(a not in _NON_COUNTRY for a in resource.availability)
+    )
+
+
+@lru_cache(maxsize=None)
+def _country_index(types: FrozenSet[CrisisResourceType]) -> Dict[ResourceAvailability, List[CrisisResource]]:
+    """Cross-locale index: country -> its EMITTABLE entries of ``types``.
+
+    Numbers belong to a country, not a language, but the corpus files are per
+    language: Germany's numbers live in the de file. A location-opted-in user
+    whose language is not spoken there (a Spanish speaker in Germany) still needs
+    them, so the location path reads this index. Built from every corpus file;
+    one entry per (country, number), first file in sorted order wins. Only
+    :meth:`CrisisResourceRegistry.is_emittable` entries are indexed.
     """
     index: Dict[ResourceAvailability, List[CrisisResource]] = {}
     seen: Set[Tuple[ResourceAvailability, Optional[str]]] = set()
-    non_country = {ResourceAvailability.GLOBAL, ResourceAvailability.REGIONAL, ResourceAvailability.EU}
     for lang in _corpus_locales():
         registry = load_crisis_registry(lang)
         for entry in registry.resources.values():
-            if entry.type != CrisisResourceType.EMERGENCY or not CrisisResourceRegistry.is_emittable(entry):
+            if entry.type not in types or not CrisisResourceRegistry.is_emittable(entry):
                 continue
+            if types == HELPLINE_TYPES and not is_country_helpline(entry):
+                continue
+            number = entry.phone or entry.text_number
             for country in entry.availability:
-                if country in non_country or (country, entry.phone) in seen:
+                if country in _NON_COUNTRY or (country, number) in seen:
                     continue
-                seen.add((country, entry.phone))
+                seen.add((country, number))
                 index.setdefault(country, []).append(entry)
     return index
+
+
+def emergency_index() -> Dict[ResourceAvailability, List[CrisisResource]]:
+    """Country -> emittable emergency numbers, across every corpus file (CIRISAgent#1248)."""
+    return _country_index(EMERGENCY_TYPES)
+
+
+def helpline_index() -> Dict[ResourceAvailability, List[CrisisResource]]:
+    """Country -> emittable crisis hotlines / text lines, across every corpus file (CIRISAgent#779)."""
+    return _country_index(HELPLINE_TYPES)
 
 
 def resolve_location_country() -> Optional[ResourceAvailability]:

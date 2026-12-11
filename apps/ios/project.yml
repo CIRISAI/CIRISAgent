@@ -104,12 +104,23 @@ targets:
     preBuildScripts:
       - name: Sync Python Source into Resources.zip
         script: |
-          # Always rebuild Resources.zip from latest repo source before build.
-          # Without this, Xcode uses a stale committed zip missing recent fixes.
+          # Rebuild Resources.zip from source ONLY when the FULL bundle tree is
+          # on disk (python/ + app_packages/) — i.e. a developer who has run the
+          # iOS substrate prep and is iterating on engine source.
+          #
+          # On a plain `git pull && archive`, Resources/python (the CPython
+          # stdlib) and 5 of the 7 ciris_ios shims are gitignored, so the tree is
+          # INCOMPLETE. Rebuilding then would delete CI's complete committed
+          # Resources.zip and ship a broken bundle (no stdlib, missing shims) —
+          # the exact gap that made "pull + archive" impossible. When the tree is
+          # partial we leave the committed zip untouched: refresh-ios-substrate.yml
+          # rebuilds and commits it per release, so it is the source of truth, not
+          # stale. (The old guard was `[ -d Resources ] && [ -d ciris_engine ]`,
+          # both always true, so it ALWAYS rebuilt and always broke a fresh clone.)
           CIRIS_ROOT="${PROJECT_DIR}/../.."
           RESOURCES_DIR="${PROJECT_DIR}/Resources"
-          if [ -d "$RESOURCES_DIR" ] && [ -d "$CIRIS_ROOT/ciris_engine" ]; then
-            echo "Syncing ciris_engine + ciris_adapters into Resources..."
+          if [ -d "$RESOURCES_DIR/python" ] && [ -d "$RESOURCES_DIR/app_packages" ] && [ -d "$CIRIS_ROOT/ciris_engine" ]; then
+            echo "Full bundle tree present — rebuilding Resources.zip from source..."
             EXCLUDES="--exclude=__pycache__ --exclude=.pytest_cache --exclude=*.pyc --exclude=*.pyo --exclude=gui_static --exclude=desktop_app --exclude=android_gui_static --exclude=README* --exclude=*.md --exclude=examples/ --exclude=tests/ --exclude=adapters/discord"
             rsync -a --delete $EXCLUDES \
                 "$CIRIS_ROOT/ciris_engine/" "$RESOURCES_DIR/app/ciris_engine/"
@@ -124,8 +135,19 @@ targets:
             cd "$PROJECT_DIR"
             echo "Resources.zip rebuilt from latest source"
           else
-            echo "WARNING: Could not sync source — using existing Resources.zip"
+            echo "Partial bundle tree (fresh checkout) — using the committed CI-built Resources.zip as-is"
           fi
+        basedOnDependencyAnalysis: false
+      - name: Ensure iOS Frameworks Present
+        script: |
+          # Self-service guard for `git pull && archive`: make sure the two
+          # gitignored xcframeworks the Xcode link needs are on disk, fetching
+          # them if missing. Fast no-op when present. See tools/prepare_ios_build.py.
+          #   - shared.xcframework   : fetched from the CIRISClient release (pin-driven)
+          #   - Python.xcframework   : fetched from the published asset when one
+          #                            exists; otherwise fails with the exact
+          #                            remediation (BeeWare build / publish the asset).
+          python3 "${PROJECT_DIR}/../../tools/prepare_ios_build.py" || exit 1
         basedOnDependencyAnalysis: false
       - name: Link KMP Shared Framework
         script: |

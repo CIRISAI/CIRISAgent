@@ -257,6 +257,36 @@ mobile/iosApp/
 
 ## Build Process
 
+### Release upload: `git pull` + Archive (no manual prep)
+
+The intended path for an App Store build is: `git pull` on `main` (which carries
+the tagged release), open `apps/ios/iosApp.xcodeproj`, **Product → Archive**,
+upload from the Organizer. Two mechanisms make this self-service:
+
+- **`Resources.zip` is CI-built and committed.** `refresh-ios-substrate.yml`
+  rebuilds it per release from the pinned substrate (server/verify) and commits
+  it. The **"Sync Python Source into Resources.zip"** build phase only *rebuilds*
+  it when the FULL bundle tree is on disk (`Resources/python` + `Resources/app_packages`,
+  i.e. a developer who ran the substrate prep). On a plain `pull` those are
+  gitignored/absent, so the phase leaves the committed CI zip untouched. (The old
+  guard rebuilt unconditionally and shipped a broken zip on a fresh clone — no
+  stdlib, missing `ciris_ios` shims.)
+- **The two gitignored xcframeworks are auto-fetched.** The **"Ensure iOS
+  Frameworks Present"** phase runs `tools/prepare_ios_build.py`, which fetches
+  `shared.xcframework` for the `requirements.txt` ciris-client pin (via
+  `fetch_client_artifacts.py`) and ensures `Python.xcframework` is present. It is
+  a fast no-op when both are already correct. Run it by hand anytime:
+  `python3 tools/prepare_ios_build.py` (`--check` to report without fetching).
+
+**Release-eng TODO (Python.xcframework):** unlike `shared.xcframework`, the
+BeeWare CPython runtime has no published fetch asset yet, so a *fresh* machine
+without it still can't fully auto-prep. Publish the BeeWare-built
+`Python.xcframework.zip` to a `CIRISAI/CIRISAgent` release tagged
+`ios-python-3.10`; `prepare_ios_build.py` will then fetch it automatically.
+Until then it fails with the exact remediation (BeeWare build, or copy from a
+machine that has it). `CIRISVerify.xcframework` and the server
+`_native.abi3.so` are committed, so they need no fetch.
+
 ### For Simulator
 
 ```bash

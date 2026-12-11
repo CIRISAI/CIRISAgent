@@ -1,8 +1,8 @@
 # Build Information
-Code Hash: 4534cb34a1d7
-Build Time: 2026-10-16T09:19:25.349196
-Git Commit: ef02367832c82b88278be7eb67a2200dd7629b44
-Git Branch: fix/ios-2.16.1-l10n-sync-and-build
+Code Hash: d5a40fbaa40e
+Build Time: 2026-12-11T07:45:22.817596
+Git Commit: 67a477d103e5a999f508372f9c52f47e87818586
+Git Branch: fix/ios-selfservice-build-artifacts
 
 This hash is a SHA-256 of all Python source files in the repository.
 It provides a deterministic version identifier based on the actual code content.

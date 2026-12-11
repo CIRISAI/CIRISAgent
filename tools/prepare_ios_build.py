@@ -38,8 +38,9 @@ REQUIREMENTS = ROOT / "requirements.txt"
 # Python.xcframework is the BeeWare CPython runtime Xcode links/embeds. It is
 # gitignored (too large for git) and fetched straight from the upstream BeeWare
 # support release — the SAME source CIRISClient's iOS CI uses, so the two runtimes
-# stay byte-identical. Keep this pin in lockstep with CIRISClient's
-# Python-Apple-support pin (coordinated with the cirisclient session, 2026-12-11).
+# stay byte-identical. Keep PY_SUPPORT_TAG in lockstep with CIRISClient's PY_TAG
+# in .github/actions/ios-sim-app/action.yml — whoever bumps one bumps the other
+# (bidirectional note, coordinated with the cirisclient session 2026-12-11).
 PY_VER = "3.10"
 PY_SUPPORT_REPO = "beeware/Python-Apple-support"
 PY_SUPPORT_TAG = "3.10-b14"

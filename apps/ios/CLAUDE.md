@@ -282,8 +282,9 @@ upload from the Organizer. Two mechanisms make this self-service:
 
 `Python.xcframework` comes straight from BeeWare — the **same source CIRISClient's
 iOS CI uses** — so the two repos' runtimes stay byte-identical; keep
-`PY_SUPPORT_TAG` in `prepare_ios_build.py` in lockstep with CIRISClient's
-Python-Apple-support pin. No CIRISAgent-published asset is needed.
+`PY_SUPPORT_TAG` in `prepare_ios_build.py` in lockstep with CIRISClient's `PY_TAG`
+in `.github/actions/ios-sim-app/action.yml` (each side's note points at the
+other). No CIRISAgent-published asset is needed.
 `CIRISVerify.xcframework` and the server `_native.abi3.so` are committed, so they
 need no fetch. A fresh machine with network + an authenticated `gh` now fully
 self-preps for `pull`+Archive.

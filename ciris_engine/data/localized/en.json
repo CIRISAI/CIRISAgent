@@ -4875,7 +4875,11 @@
     "setup_apply_not_served": "This device doesn't take this yet.",
     "setup_apply_skipped_minor": "Not sent: an adult needs to say yes first.",
     "setup_private_summary_shaping": "Activity: {choice}",
-    "setup_apply_title_partial": "Nearly there"
+    "setup_apply_title_partial": "Nearly there",
+    "auth_oauth_hold_expired": "Your sign-in expired before it was used. Sign in again.",
+    "auth_oauth_hold_unknown": "Your sign-in was already used, or this device restarted. Sign in again.",
+    "auth_oauth_hold_wrong_provider": "That sign-in was made with a different provider. Sign in again.",
+    "auth_oauth_intent_invalid": "That sign-in link was not valid. Sign in again."
   },
   "conscience": {
     "repeated_speak_guidance": "You already spoke in response to this task, do not speak twice unless your first utterance was so grossly inadequate you must correct yourself, and if so, start with, 'I apologize'",
@@ -6752,7 +6756,11 @@
       "state_invalid": "invalid or expired oauth state",
       "store_unavailable": "This device could not read its identity store, so sign-in could not be completed. This is a problem with this device, not with your account.",
       "unsafe_redirect": "unsafe redirect_uri",
-      "flow_unknown": "Your browser never reached the sign-in page, so nothing was changed. Try again."
+      "flow_unknown": "Your browser never reached the sign-in page, so nothing was changed. Try again.",
+      "hold_expired": "Your sign-in expired before it was used. Sign in again.",
+      "hold_unknown": "Your sign-in was already used, or this device restarted. Sign in again.",
+      "hold_wrong_provider": "That sign-in was made with a different provider. Sign in again.",
+      "intent_invalid": "That sign-in link was not valid. Sign in again."
     },
     "oauth_link": {
       "already_has_identity": "That account already has a linked sign-in identity. Remove it first if you mean to replace it.",

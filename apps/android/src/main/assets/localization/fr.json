@@ -4752,7 +4752,11 @@
     "setup_apply_not_served": "Cet appareil ne prend pas encore cela en charge.",
     "setup_apply_skipped_minor": "Non envoyé : un adulte doit d'abord dire oui.",
     "setup_private_summary_shaping": "Activité : {choice}",
-    "setup_apply_title_partial": "Presque terminé"
+    "setup_apply_title_partial": "Presque terminé",
+    "auth_oauth_hold_expired": "Votre connexion a expiré avant d'être utilisée. Reconnectez-vous.",
+    "auth_oauth_hold_unknown": "Votre connexion a déjà été utilisée, ou cet appareil a redémarré. Reconnectez-vous.",
+    "auth_oauth_hold_wrong_provider": "Cette connexion a été faite avec un autre fournisseur. Reconnectez-vous.",
+    "auth_oauth_intent_invalid": "Ce lien de connexion n'était pas valide. Reconnectez-vous."
   },
   "prompts": {
     "formatters": {
@@ -6750,7 +6754,11 @@
       "state_invalid": "état oauth invalide ou expiré",
       "store_unavailable": "Cet appareil n'a pas pu lire son magasin d'identité, la connexion n'a donc pas pu être effectuée. Il s'agit d'un problème lié à cet appareil, pas à votre compte.",
       "unsafe_redirect": "redirect_uri non sécurisé",
-      "flow_unknown": "Votre navigateur n'a jamais atteint la page de connexion, aucune modification n'a donc été effectuée. Réessayez."
+      "flow_unknown": "Votre navigateur n'a jamais atteint la page de connexion, aucune modification n'a donc été effectuée. Réessayez.",
+      "hold_expired": "Votre connexion a expiré avant d'être utilisée. Reconnectez-vous.",
+      "hold_unknown": "Votre connexion a déjà été utilisée, ou cet appareil a redémarré. Reconnectez-vous.",
+      "hold_wrong_provider": "Cette connexion a été faite avec un autre fournisseur. Reconnectez-vous.",
+      "intent_invalid": "Ce lien de connexion n'était pas valide. Reconnectez-vous."
     },
     "oauth_link": {
       "already_has_identity": "Ce compte possède déjà une identité de connexion liée. Supprimez-la d'abord si vous souhaitez la remplacer.",

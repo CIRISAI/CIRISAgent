@@ -274,18 +274,19 @@ upload from the Organizer. Two mechanisms make this self-service:
 - **The two gitignored xcframeworks are auto-fetched.** The **"Ensure iOS
   Frameworks Present"** phase runs `tools/prepare_ios_build.py`, which fetches
   `shared.xcframework` for the `requirements.txt` ciris-client pin (via
-  `fetch_client_artifacts.py`) and ensures `Python.xcframework` is present. It is
-  a fast no-op when both are already correct. Run it by hand anytime:
-  `python3 tools/prepare_ios_build.py` (`--check` to report without fetching).
+  `fetch_client_artifacts.py`) and `Python.xcframework` from the upstream BeeWare
+  support release (`beeware/Python-Apple-support` `3.10-b14`, asset
+  `Python-3.10-iOS-support.b14.tar.gz`). It is a fast no-op when both are already
+  correct. Run it by hand anytime: `python3 tools/prepare_ios_build.py`
+  (`--check` to report without fetching).
 
-**Release-eng TODO (Python.xcframework):** unlike `shared.xcframework`, the
-BeeWare CPython runtime has no published fetch asset yet, so a *fresh* machine
-without it still can't fully auto-prep. Publish the BeeWare-built
-`Python.xcframework.zip` to a `CIRISAI/CIRISAgent` release tagged
-`ios-python-3.10`; `prepare_ios_build.py` will then fetch it automatically.
-Until then it fails with the exact remediation (BeeWare build, or copy from a
-machine that has it). `CIRISVerify.xcframework` and the server
-`_native.abi3.so` are committed, so they need no fetch.
+`Python.xcframework` comes straight from BeeWare — the **same source CIRISClient's
+iOS CI uses** — so the two repos' runtimes stay byte-identical; keep
+`PY_SUPPORT_TAG` in `prepare_ios_build.py` in lockstep with CIRISClient's
+Python-Apple-support pin. No CIRISAgent-published asset is needed.
+`CIRISVerify.xcframework` and the server `_native.abi3.so` are committed, so they
+need no fetch. A fresh machine with network + an authenticated `gh` now fully
+self-preps for `pull`+Archive.
 
 ### For Simulator
 

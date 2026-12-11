@@ -23,28 +23,27 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import json
 import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
-import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 IOS_FRAMEWORKS = ROOT / "apps" / "ios" / "Frameworks"
 REQUIREMENTS = ROOT / "requirements.txt"
 
-# Convention for the (to-be-)published Python.xcframework asset. RELEASE ENG:
-# publish the BeeWare-built `Python.xcframework.zip` on a CIRISAgent release
-# tagged `ios-python-<pyver>` so a fresh machine can fetch it the same way it
-# fetches the client xcframework. Until that asset exists this script reports the
-# exact remediation instead of letting the archive ship with no Python runtime.
+# Python.xcframework is the BeeWare CPython runtime Xcode links/embeds. It is
+# gitignored (too large for git) and fetched straight from the upstream BeeWare
+# support release — the SAME source CIRISClient's iOS CI uses, so the two runtimes
+# stay byte-identical. Keep this pin in lockstep with CIRISClient's
+# Python-Apple-support pin (coordinated with the cirisclient session, 2026-12-11).
 PY_VER = "3.10"
-PY_ASSET_TAG = f"ios-python-{PY_VER}"
-PY_ASSET_NAME = "Python.xcframework.zip"
-PY_ASSET_REPO = "CIRISAI/CIRISAgent"
+PY_SUPPORT_REPO = "beeware/Python-Apple-support"
+PY_SUPPORT_TAG = "3.10-b14"
+PY_SUPPORT_ASSET = "Python-3.10-iOS-support.b14.tar.gz"  # contains Python.xcframework/ at the root
 
 
 def client_pin() -> str:
@@ -85,54 +84,47 @@ def ensure_shared(check_only: bool) -> None:
 
 def _python_missing_msg() -> str:
     return (
-        "prepare_ios_build: Python.xcframework is MISSING and no published asset was found.\n"
-        f"  It is the BeeWare CPython {PY_VER} runtime Xcode links/embeds; it is gitignored\n"
-        "  (too large for git). To unblock the build, ANY of:\n"
-        f"    1. Release eng publishes it: upload {PY_ASSET_NAME} (BeeWare build) to a\n"
-        f"       {PY_ASSET_REPO} release tagged {PY_ASSET_TAG}; this script then fetches it\n"
-        "       automatically on the next run.\n"
+        "prepare_ios_build: Python.xcframework is MISSING and could not be fetched.\n"
+        f"  It is the BeeWare CPython {PY_VER} runtime Xcode links/embeds (gitignored).\n"
+        f"  It is normally fetched from {PY_SUPPORT_REPO} release {PY_SUPPORT_TAG}\n"
+        f"  (asset {PY_SUPPORT_ASSET}). If that failed (offline, or `gh` not authed), ANY of:\n"
+        "    1. Re-run with network and an authenticated `gh` (or GH_TOKEN) available.\n"
         "    2. Build locally: run apps/ios/scripts/prepare_python_bundle.sh with BEEWARE_ROOT\n"
         "       pointing at a briefcase iOS build.\n"
         "    3. Copy apps/ios/Frameworks/Python.xcframework from a machine that already has it.\n"
     )
 
 
-def _try_fetch_python_asset() -> bool:
-    """Best-effort fetch of the conventional published asset via gh.
+def _try_fetch_python_support() -> bool:
+    """Fetch Python.xcframework from the upstream BeeWare support release.
 
-    Returns False (not fatal) when gh is unavailable or the asset/tag does not
-    exist yet, so the caller can print actionable remediation.
+    Same source as CIRISClient's iOS CI, so the two runtimes stay byte-identical.
+    Returns False (not fatal) on any failure so the caller can print remediation.
     """
     try:
-        view = subprocess.run(
-            ["gh", "release", "view", PY_ASSET_TAG, "--repo", PY_ASSET_REPO, "--json", "assets"],
-            capture_output=True,
-            text=True,
-        )
-        if view.returncode != 0:
-            return False
-        assets = json.loads(view.stdout or "{}").get("assets", [])
-        if not any(a.get("name") == PY_ASSET_NAME for a in assets):
-            return False
         with tempfile.TemporaryDirectory() as td:
             subprocess.run(
                 [
                     "gh",
                     "release",
                     "download",
-                    PY_ASSET_TAG,
+                    PY_SUPPORT_TAG,
                     "--repo",
-                    PY_ASSET_REPO,
+                    PY_SUPPORT_REPO,
                     "--pattern",
-                    PY_ASSET_NAME,
+                    PY_SUPPORT_ASSET,
                     "--dir",
                     td,
                 ],
                 check=True,
             )
-            staging = Path(td) / "unzip"
-            with zipfile.ZipFile(Path(td) / PY_ASSET_NAME) as z:
-                z.extractall(staging)
+            staging = Path(td) / "unpack"
+            staging.mkdir()
+            with tarfile.open(Path(td) / PY_SUPPORT_ASSET) as tf:
+                try:
+                    tf.extractall(staging, filter="data")  # py3.12+ safe extraction
+                except TypeError:
+                    tf.extractall(staging)  # older Python: no filter kwarg
             src = staging / "Python.xcframework"
             if not src.is_dir():
                 src = next(staging.rglob("Python.xcframework"), None)  # type: ignore[assignment]
@@ -144,7 +136,7 @@ def _try_fetch_python_asset() -> bool:
             shutil.move(str(src), str(dest))
         return (IOS_FRAMEWORKS / "Python.xcframework" / "ios-arm64").is_dir()
     except Exception as e:  # noqa: BLE001 - best-effort; fall back to instructions
-        print(f"prepare_ios_build: Python.xcframework asset fetch failed ({e}); see remediation below")
+        print(f"prepare_ios_build: Python.xcframework fetch failed ({e}); see remediation below")
         return False
 
 
@@ -152,9 +144,9 @@ def ensure_python(check_only: bool) -> None:
     if (IOS_FRAMEWORKS / "Python.xcframework" / "ios-arm64").is_dir():
         print("prepare_ios_build: Python.xcframework OK")
         return
-    if check_only or not _try_fetch_python_asset():
+    if check_only or not _try_fetch_python_support():
         raise SystemExit(_python_missing_msg())
-    print("prepare_ios_build: fetched Python.xcframework from the published asset")
+    print(f"prepare_ios_build: fetched Python.xcframework from {PY_SUPPORT_REPO} {PY_SUPPORT_TAG}")
 
 
 def main() -> int:

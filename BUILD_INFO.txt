@@ -1,7 +1,7 @@
 # Build Information
-Code Hash: d5a40fbaa40e
-Build Time: 2026-12-11T07:45:22.817596
-Git Commit: 67a477d103e5a999f508372f9c52f47e87818586
+Code Hash: ed90b65f88a4
+Build Time: 2026-12-11T11:56:54.977499
+Git Commit: 357bad01a84a28f7cfb61bbd8d2cde1c65832215
 Git Branch: fix/ios-selfservice-build-artifacts
 
 This hash is a SHA-256 of all Python source files in the repository.

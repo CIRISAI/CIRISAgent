@@ -4752,7 +4752,11 @@
     "setup_apply_not_served": "이 기기는 아직 이 기능을 지원하지 않습니다.",
     "setup_apply_skipped_minor": "전송되지 않음: 먼저 성인이 동의해야 합니다.",
     "setup_private_summary_shaping": "활동: {choice}",
-    "setup_apply_title_partial": "거의 다 되었습니다"
+    "setup_apply_title_partial": "거의 다 되었습니다",
+    "auth_oauth_hold_expired": "로그인이 사용되기 전에 만료되었습니다. 다시 로그인하세요.",
+    "auth_oauth_hold_unknown": "로그인이 이미 사용되었거나 이 기기가 다시 시작되었습니다. 다시 로그인하세요.",
+    "auth_oauth_hold_wrong_provider": "그 로그인은 다른 제공업체로 이루어졌습니다. 다시 로그인하세요.",
+    "auth_oauth_intent_invalid": "그 로그인 링크는 유효하지 않았습니다. 다시 로그인하세요."
   },
   "prompts": {
     "formatters": {
@@ -6725,7 +6729,11 @@
       "state_invalid": "유효하지 않거나 만료된 oauth 상태",
       "store_unavailable": "이 기기는 신원 저장소를 읽을 수 없어 로그인을 완료할 수 없었습니다. 이는 계정 문제가 아니라 이 기기의 문제입니다.",
       "unsafe_redirect": "안전하지 않은 redirect_uri",
-      "flow_unknown": "브라우저가 로그인 페이지에 도달하지 못해 변경된 내용이 없습니다. 다시 시도하세요."
+      "flow_unknown": "브라우저가 로그인 페이지에 도달하지 못해 변경된 내용이 없습니다. 다시 시도하세요.",
+      "hold_expired": "로그인이 사용되기 전에 만료되었습니다. 다시 로그인하세요.",
+      "hold_unknown": "로그인이 이미 사용되었거나 이 기기가 다시 시작되었습니다. 다시 로그인하세요.",
+      "hold_wrong_provider": "그 로그인은 다른 제공업체로 이루어졌습니다. 다시 로그인하세요.",
+      "intent_invalid": "그 로그인 링크는 유효하지 않았습니다. 다시 로그인하세요."
     },
     "oauth_link": {
       "already_has_identity": "해당 계정에는 이미 연결된 로그인 ID가 있습니다. 교체하려면 먼저 삭제하세요.",

@@ -4850,7 +4850,11 @@
     "setup_apply_not_served": "Ẹ̀rọ yìí kò tíì gba èyí.",
     "setup_apply_skipped_minor": "A kò fi ránṣẹ́: àgbàlagbà gbọ́dọ̀ kọ́kọ́ sọ bẹ́ẹ̀ni.",
     "setup_private_summary_shaping": "Iṣẹ́ṣe: {choice}",
-    "setup_apply_title_partial": "Ó fẹ́rẹ̀ẹ́ parí"
+    "setup_apply_title_partial": "Ó fẹ́rẹ̀ẹ́ parí",
+    "auth_oauth_hold_expired": "Ìwọlé rẹ ti pé àsìkò kí wọ́n tó lò ó. Tún wọlé.",
+    "auth_oauth_hold_unknown": "Wọ́n ti lo ìwọlé rẹ tẹ́lẹ̀, tàbí ẹ̀rọ yìí tún bẹ̀rẹ̀. Tún wọlé.",
+    "auth_oauth_hold_wrong_provider": "Ìwọlé yẹn ni a fi olùpèsè mìíràn ṣe. Tún wọlé.",
+    "auth_oauth_intent_invalid": "Ìjápọ̀ ìwọlé yẹn kò wúlò. Tún wọlé."
   },
   "conscience": {
     "ponder_attempted": "Mo gbìyànjú láti {action}",
@@ -6725,7 +6729,11 @@
       "state_invalid": "ipò oauth tí kò tọ́ tàbí tí ó ti pé àsìkò",
       "store_unavailable": "Ẹ̀rọ yìí kò lè ka ibi-ìpamọ́ ìdánimọ̀ rẹ̀, nítorí náà a kò lè parí ìwọlé. Èyí jẹ́ ìṣòro pẹ̀lú ẹ̀rọ yìí, kì í ṣe pẹ̀lú àkàǹtì rẹ.",
       "unsafe_redirect": "redirect_uri tí kò ní ààbò",
-      "flow_unknown": "Aṣàwákiri rẹ kò tíì dé ojú-ìwé ìwọlé rí, nítorí náà kò sí ohun tí a yípadà. Gbìyànjú lẹ́ẹ̀kan sí i."
+      "flow_unknown": "Aṣàwákiri rẹ kò tíì dé ojú-ìwé ìwọlé rí, nítorí náà kò sí ohun tí a yípadà. Gbìyànjú lẹ́ẹ̀kan sí i.",
+      "hold_expired": "Ìwọlé rẹ ti pé àsìkò kí wọ́n tó lò ó. Tún wọlé.",
+      "hold_unknown": "Wọ́n ti lo ìwọlé rẹ tẹ́lẹ̀, tàbí ẹ̀rọ yìí tún bẹ̀rẹ̀. Tún wọlé.",
+      "hold_wrong_provider": "Ìwọlé yẹn ni a fi olùpèsè mìíràn ṣe. Tún wọlé.",
+      "intent_invalid": "Ìjápọ̀ ìwọlé yẹn kò wúlò. Tún wọlé."
     },
     "oauth_link": {
       "already_has_identity": "Àkàǹtì yẹn ti ní ìdánimọ̀ ìwọlé tí a so mọ́ ọn. Yọ ọ́ kúrò lákọ̀ọ́kọ́ bí o bá fẹ́ fi mìíràn rọ́pò rẹ̀.",

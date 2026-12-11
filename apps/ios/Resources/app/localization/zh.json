@@ -4752,7 +4752,11 @@
     "setup_apply_not_served": "此设备尚不支持此操作。",
     "setup_apply_skipped_minor": "未发送：需先有成年人同意。",
     "setup_private_summary_shaping": "活动状态：{choice}",
-    "setup_apply_title_partial": "即将完成"
+    "setup_apply_title_partial": "即将完成",
+    "auth_oauth_hold_expired": "你的登录在使用前已过期。请重新登录。",
+    "auth_oauth_hold_unknown": "你的登录已被使用，或此设备已重新启动。请重新登录。",
+    "auth_oauth_hold_wrong_provider": "该登录使用的是其他提供方。请重新登录。",
+    "auth_oauth_intent_invalid": "该登录链接无效。请重新登录。"
   },
   "prompts": {
     "formatters": {
@@ -6725,7 +6729,11 @@
       "state_invalid": "OAuth state 无效或已过期",
       "store_unavailable": "此设备无法读取其身份存储，因此无法完成登录。这是此设备的问题，与您的账户无关。",
       "unsafe_redirect": "不安全的 redirect_uri",
-      "flow_unknown": "您的浏览器未能打开登录页面，因此未做任何更改。请重试。"
+      "flow_unknown": "您的浏览器未能打开登录页面，因此未做任何更改。请重试。",
+      "hold_expired": "你的登录在使用前已过期。请重新登录。",
+      "hold_unknown": "你的登录已被使用，或此设备已重新启动。请重新登录。",
+      "hold_wrong_provider": "该登录使用的是其他提供方。请重新登录。",
+      "intent_invalid": "该登录链接无效。请重新登录。"
     },
     "oauth_link": {
       "already_has_identity": "该账号已关联登录身份。如需替换，请先移除现有身份。",

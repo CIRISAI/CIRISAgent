@@ -4752,7 +4752,11 @@
     "setup_apply_not_served": "Bu cihaz bunu henüz kabul etmiyor.",
     "setup_apply_skipped_minor": "Gönderilmedi: önce bir yetişkinin onay vermesi gerekiyor.",
     "setup_private_summary_shaping": "Etkinlik: {choice}",
-    "setup_apply_title_partial": "Neredeyse bitti"
+    "setup_apply_title_partial": "Neredeyse bitti",
+    "auth_oauth_hold_expired": "Oturum açma işleminizin süresi, kullanılmadan önce doldu. Yeniden oturum açın.",
+    "auth_oauth_hold_unknown": "Oturum açma işleminiz zaten kullanıldı ya da bu cihaz yeniden başlatıldı. Yeniden oturum açın.",
+    "auth_oauth_hold_wrong_provider": "Bu oturum açma başka bir sağlayıcıyla yapıldı. Yeniden oturum açın.",
+    "auth_oauth_intent_invalid": "Bu oturum açma bağlantısı geçerli değildi. Yeniden oturum açın."
   },
   "prompts": {
     "formatters": {
@@ -6725,7 +6729,11 @@
       "state_invalid": "geçersiz veya süresi dolmuş oauth durumu",
       "store_unavailable": "Bu cihaz kimlik deposunu okuyamadı, bu nedenle oturum açma tamamlanamadı. Bu, hesabınızla değil, bu cihazla ilgili bir sorun.",
       "unsafe_redirect": "güvenli olmayan redirect_uri",
-      "flow_unknown": "Tarayıcınız oturum açma sayfasına hiç ulaşmadı, bu nedenle hiçbir şey değiştirilmedi. Tekrar deneyin."
+      "flow_unknown": "Tarayıcınız oturum açma sayfasına hiç ulaşmadı, bu nedenle hiçbir şey değiştirilmedi. Tekrar deneyin.",
+      "hold_expired": "Oturum açma işleminizin süresi, kullanılmadan önce doldu. Yeniden oturum açın.",
+      "hold_unknown": "Oturum açma işleminiz zaten kullanıldı ya da bu cihaz yeniden başlatıldı. Yeniden oturum açın.",
+      "hold_wrong_provider": "Bu oturum açma başka bir sağlayıcıyla yapıldı. Yeniden oturum açın.",
+      "intent_invalid": "Bu oturum açma bağlantısı geçerli değildi. Yeniden oturum açın."
     },
     "oauth_link": {
       "already_has_identity": "Bu hesabın zaten bağlı bir oturum açma kimliği var. Değiştirmek istiyorsanız önce onu kaldırın.",

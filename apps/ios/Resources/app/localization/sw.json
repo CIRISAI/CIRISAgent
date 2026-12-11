@@ -4752,7 +4752,11 @@
     "add_device_contact_hint_7": "Kwenye kifaa chako kingine, fungua Ongeza kifaa kisha uchague Kubali maombi mapya. Skani msimbo wa QR unaoonyeshwa, au bandika msimbo wake hapa.",
     "add_device_send_self": "Ikiwa kifaa hiki hakiwezi kuskani, tumia Shiriki au Nakili karibu na msimbo kwenye kifaa chako kingine ili kujitumia wewe mwenyewe, kisha bonyeza Bandika.",
     "add_device_paste": "Bandika",
-    "add_device_paste_empty": "Hakuna kitu cha kubandika bado. Nakili msimbo kwenye kifaa chako kingine kwanza."
+    "add_device_paste_empty": "Hakuna kitu cha kubandika bado. Nakili msimbo kwenye kifaa chako kingine kwanza.",
+    "auth_oauth_hold_expired": "Kuingia kwako kuliisha muda wake kabla ya kutumika. Ingia tena.",
+    "auth_oauth_hold_unknown": "Kuingia kwako kumeshatumika, au kifaa hiki kilianzishwa upya. Ingia tena.",
+    "auth_oauth_hold_wrong_provider": "Kuingia huko kulifanywa kwa mtoa huduma mwingine. Ingia tena.",
+    "auth_oauth_intent_invalid": "Kiungo hicho cha kuingia hakikuwa halali. Ingia tena."
   },
   "prompts": {
     "formatters": {
@@ -6725,7 +6729,11 @@
       "state_invalid": "hali ya oauth si sahihi au imeisha muda",
       "store_unavailable": "Kifaa hiki hakikuweza kusoma hifadhi yake ya utambulisho, kwa hivyo kuingia hakukuweza kukamilika. Hili ni tatizo la kifaa hiki, si la akaunti yako.",
       "unsafe_redirect": "redirect_uri isiyo salama",
-      "flow_unknown": "Kivinjari chako hakikufika kwenye ukurasa wa kuingia, kwa hivyo hakuna kilichobadilishwa. Jaribu tena."
+      "flow_unknown": "Kivinjari chako hakikufika kwenye ukurasa wa kuingia, kwa hivyo hakuna kilichobadilishwa. Jaribu tena.",
+      "hold_expired": "Kuingia kwako kuliisha muda wake kabla ya kutumika. Ingia tena.",
+      "hold_unknown": "Kuingia kwako kumeshatumika, au kifaa hiki kilianzishwa upya. Ingia tena.",
+      "hold_wrong_provider": "Kuingia huko kulifanywa kwa mtoa huduma mwingine. Ingia tena.",
+      "intent_invalid": "Kiungo hicho cha kuingia hakikuwa halali. Ingia tena."
     },
     "oauth_link": {
       "already_has_identity": "Akaunti hiyo tayari ina utambulisho wa kuingia uliounganishwa. Iondoe kwanza ikiwa unakusudia kuibadilisha.",

@@ -4752,7 +4752,11 @@
     "setup_apply_not_served": "Dieses Gerät nimmt das noch nicht an.",
     "setup_apply_skipped_minor": "Nicht gesendet: Ein Erwachsener muss zuerst zustimmen.",
     "setup_private_summary_shaping": "Aktivität: {choice}",
-    "setup_apply_title_partial": "Fast geschafft"
+    "setup_apply_title_partial": "Fast geschafft",
+    "auth_oauth_hold_expired": "Ihre Anmeldung ist abgelaufen, bevor sie verwendet wurde. Melden Sie sich erneut an.",
+    "auth_oauth_hold_unknown": "Ihre Anmeldung wurde bereits verwendet, oder dieses Gerät wurde neu gestartet. Melden Sie sich erneut an.",
+    "auth_oauth_hold_wrong_provider": "Diese Anmeldung erfolgte bei einem anderen Anbieter. Melden Sie sich erneut an.",
+    "auth_oauth_intent_invalid": "Dieser Anmeldelink war ungültig. Melden Sie sich erneut an."
   },
   "prompts": {
     "formatters": {
@@ -6725,7 +6729,11 @@
       "state_invalid": "ungültiger oder abgelaufener OAuth-State",
       "store_unavailable": "Dieses Gerät konnte seinen Identitätsspeicher nicht lesen, daher konnte die Anmeldung nicht abgeschlossen werden. Dies ist ein Problem dieses Geräts, nicht Ihres Kontos.",
       "unsafe_redirect": "unsichere redirect_uri",
-      "flow_unknown": "Ihr Browser hat die Anmeldeseite nie erreicht, daher wurde nichts geändert. Versuchen Sie es erneut."
+      "flow_unknown": "Ihr Browser hat die Anmeldeseite nie erreicht, daher wurde nichts geändert. Versuchen Sie es erneut.",
+      "hold_expired": "Ihre Anmeldung ist abgelaufen, bevor sie verwendet wurde. Melden Sie sich erneut an.",
+      "hold_unknown": "Ihre Anmeldung wurde bereits verwendet, oder dieses Gerät wurde neu gestartet. Melden Sie sich erneut an.",
+      "hold_wrong_provider": "Diese Anmeldung erfolgte bei einem anderen Anbieter. Melden Sie sich erneut an.",
+      "intent_invalid": "Dieser Anmeldelink war ungültig. Melden Sie sich erneut an."
     },
     "oauth_link": {
       "already_has_identity": "Für dieses Konto ist bereits eine Anmeldeidentität verknüpft. Entfernen Sie sie zuerst, wenn Sie sie ersetzen möchten.",

@@ -4752,7 +4752,11 @@
     "signin_lock_off_title": "Disattiva l'accesso ogni volta",
     "signin_lock_off_body": "Accedi una volta per disattivare questa opzione.",
     "setup_review_traces_scored": "Sì, e valutate",
-    "setup_apply_not_served": "Questo dispositivo non lo supporta ancora."
+    "setup_apply_not_served": "Questo dispositivo non lo supporta ancora.",
+    "auth_oauth_hold_expired": "Il tuo accesso è scaduto prima di essere usato. Accedi di nuovo.",
+    "auth_oauth_hold_unknown": "Il tuo accesso è già stato usato, oppure questo dispositivo si è riavviato. Accedi di nuovo.",
+    "auth_oauth_hold_wrong_provider": "Quell'accesso è stato fatto con un altro provider. Accedi di nuovo.",
+    "auth_oauth_intent_invalid": "Quel link di accesso non era valido. Accedi di nuovo."
   },
   "prompts": {
     "formatters": {
@@ -6750,7 +6754,11 @@
       "state_invalid": "stato oauth non valido o scaduto",
       "store_unavailable": "Questo dispositivo non è riuscito a leggere il proprio archivio delle identità, quindi non è stato possibile completare l'accesso. Questo è un problema di questo dispositivo, non del tuo account.",
       "unsafe_redirect": "redirect_uri non sicuro",
-      "flow_unknown": "Il browser non ha mai raggiunto la pagina di accesso, quindi non è stato modificato nulla. Riprova."
+      "flow_unknown": "Il browser non ha mai raggiunto la pagina di accesso, quindi non è stato modificato nulla. Riprova.",
+      "hold_expired": "Il tuo accesso è scaduto prima di essere usato. Accedi di nuovo.",
+      "hold_unknown": "Il tuo accesso è già stato usato, oppure questo dispositivo si è riavviato. Accedi di nuovo.",
+      "hold_wrong_provider": "Quell'accesso è stato fatto con un altro provider. Accedi di nuovo.",
+      "intent_invalid": "Quel link di accesso non era valido. Accedi di nuovo."
     },
     "oauth_link": {
       "already_has_identity": "Quell'account ha già un'identità di accesso collegata. Rimuovila prima, se intendi sostituirla.",

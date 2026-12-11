@@ -5,6 +5,12 @@ All notable changes to CIRIS Agent will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.6] - 2026-12-10
+
+### Changed
+- **ciris-server 0.6.8** (v0.6.8 = 775fd259): a held web sign-in (CIRISServer#980). The node verifies a Google or Apple identity and hands back a held token, with no session and no claim, so the desktop first run can hold the sign-in until Apply.
+- **ciris-client 0.6.7** (v0.6.7 = 18d95939): desktop Google sign-in is back (CIRISClient#402). It is offered when the node's signin-state lists the held web sign-in, held until Apply, then claims. Hosted AI is offered from the held Google credential on desktop. The client bundle now carries client strings only (#397). Next on a wizard step decides on the answers at the press. 232 new string entries are merged into the agent bundle and its three app mirrors; agent-owned sections are unchanged.
+
 ## [3.0.5] - 2026-12-10
 
 ### Changed

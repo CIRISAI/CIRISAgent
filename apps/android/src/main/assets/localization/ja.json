@@ -4752,7 +4752,11 @@
     "setup_apply_not_served": "このデバイスはまだこれに対応していません。",
     "setup_apply_skipped_minor": "未送信：先に大人が同意する必要があります。",
     "setup_private_summary_shaping": "アクティビティ：{choice}",
-    "setup_apply_title_partial": "もう少しです"
+    "setup_apply_title_partial": "もう少しです",
+    "auth_oauth_hold_expired": "サインインは使用される前に有効期限が切れました。もう一度サインインしてください。",
+    "auth_oauth_hold_unknown": "サインインはすでに使用されたか、このデバイスが再起動しました。もう一度サインインしてください。",
+    "auth_oauth_hold_wrong_provider": "そのサインインは別のプロバイダーで行われました。もう一度サインインしてください。",
+    "auth_oauth_intent_invalid": "そのサインインリンクは無効でした。もう一度サインインしてください。"
   },
   "prompts": {
     "formatters": {
@@ -6725,7 +6729,11 @@
       "state_invalid": "OAuthのstateが無効または期限切れです",
       "store_unavailable": "このデバイスはIDストアを読み取れなかったため、サインインを完了できませんでした。これはお客様のアカウントの問題ではなく、このデバイスの問題です。",
       "unsafe_redirect": "安全でない redirect_uri です",
-      "flow_unknown": "ブラウザがサインインページに到達しなかったため、変更は行われませんでした。もう一度お試しください。"
+      "flow_unknown": "ブラウザがサインインページに到達しなかったため、変更は行われませんでした。もう一度お試しください。",
+      "hold_expired": "サインインは使用される前に有効期限が切れました。もう一度サインインしてください。",
+      "hold_unknown": "サインインはすでに使用されたか、このデバイスが再起動しました。もう一度サインインしてください。",
+      "hold_wrong_provider": "そのサインインは別のプロバイダーで行われました。もう一度サインインしてください。",
+      "intent_invalid": "そのサインインリンクは無効でした。もう一度サインインしてください。"
     },
     "oauth_link": {
       "already_has_identity": "そのアカウントには既にサインインIDが連携されています。置き換える場合は、先に解除してください。",

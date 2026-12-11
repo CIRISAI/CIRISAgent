@@ -4850,7 +4850,11 @@
     "signin_lock_fixed_web": "A mai bincike kuna shiga kowane lokaci da kuka buɗe manhajar.",
     "signin_lock_fixed_remote": "Wannan manhajar tana amfani da kumburi a wata na'urar, don haka kuna shiga kowane lokaci da kuka buɗe ta.",
     "signin_lock_off_title": "Kashe shiga kowane lokaci",
-    "signin_lock_off_body": "Ku shiga sau ɗaya don kashe wannan."
+    "signin_lock_off_body": "Ku shiga sau ɗaya don kashe wannan.",
+    "auth_oauth_hold_expired": "Shigarka ya ƙare kafin a yi amfani da shi. Sake shiga.",
+    "auth_oauth_hold_unknown": "An riga an yi amfani da shigarka, ko kuma wannan na'urar ta sake farawa. Sake shiga.",
+    "auth_oauth_hold_wrong_provider": "An yi wannan shigar da wani mai bayarwa daban. Sake shiga.",
+    "auth_oauth_intent_invalid": "Wannan hanyar shiga ba ta da inganci. Sake shiga."
   },
   "conscience": {
     "ponder_attempted": "Na yi ƙoƙarin {action}",
@@ -6725,7 +6729,11 @@
       "state_invalid": "yanayin oauth mara inganci ko wanda ya ƙare",
       "store_unavailable": "Wannan na'urar ta kasa karanta ma'adanar shaidarta, don haka ba a iya kammala shiga ba. Wannan matsala ce ta wannan na'urar, ba ta asusunku ba.",
       "unsafe_redirect": "redirect_uri mara aminci",
-      "flow_unknown": "Burauzarka bai taɓa kaiwa shafin shiga ba, don haka ba a canza komai ba. Sake gwadawa."
+      "flow_unknown": "Burauzarka bai taɓa kaiwa shafin shiga ba, don haka ba a canza komai ba. Sake gwadawa.",
+      "hold_expired": "Shigarka ya ƙare kafin a yi amfani da shi. Sake shiga.",
+      "hold_unknown": "An riga an yi amfani da shigarka, ko kuma wannan na'urar ta sake farawa. Sake shiga.",
+      "hold_wrong_provider": "An yi wannan shigar da wani mai bayarwa daban. Sake shiga.",
+      "intent_invalid": "Wannan hanyar shiga ba ta da inganci. Sake shiga."
     },
     "oauth_link": {
       "already_has_identity": "Wannan asusun ya riga yana da shaidar shiga da aka haɗa. Ka fara cire ta idan kana son maye gurbinta.",

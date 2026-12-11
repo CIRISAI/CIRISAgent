@@ -4752,7 +4752,11 @@
     "setup_apply_not_served": "Este dispositivo todavía no acepta esto.",
     "setup_apply_skipped_minor": "No enviado: un adulto necesita decir que sí primero.",
     "setup_private_summary_shaping": "Actividad: {choice}",
-    "setup_apply_title_partial": "Casi listo"
+    "setup_apply_title_partial": "Casi listo",
+    "auth_oauth_hold_expired": "Tu inicio de sesión caducó antes de usarse. Vuelve a iniciar sesión.",
+    "auth_oauth_hold_unknown": "Tu inicio de sesión ya se usó, o este dispositivo se reinició. Vuelve a iniciar sesión.",
+    "auth_oauth_hold_wrong_provider": "Ese inicio de sesión se hizo con otro proveedor. Vuelve a iniciar sesión.",
+    "auth_oauth_intent_invalid": "Ese enlace de inicio de sesión no era válido. Vuelve a iniciar sesión."
   },
   "prompts": {
     "formatters": {
@@ -6750,7 +6754,11 @@
       "state_invalid": "estado de oauth no válido o caducado",
       "store_unavailable": "Este dispositivo no pudo leer su almacén de identidad, así que no se pudo completar el inicio de sesión. Este es un problema de este dispositivo, no de tu cuenta.",
       "unsafe_redirect": "redirect_uri no seguro",
-      "flow_unknown": "Tu navegador nunca llegó a la página de inicio de sesión, así que no se cambió nada. Vuelve a intentarlo."
+      "flow_unknown": "Tu navegador nunca llegó a la página de inicio de sesión, así que no se cambió nada. Vuelve a intentarlo.",
+      "hold_expired": "Tu inicio de sesión caducó antes de usarse. Vuelve a iniciar sesión.",
+      "hold_unknown": "Tu inicio de sesión ya se usó, o este dispositivo se reinició. Vuelve a iniciar sesión.",
+      "hold_wrong_provider": "Ese inicio de sesión se hizo con otro proveedor. Vuelve a iniciar sesión.",
+      "intent_invalid": "Ese enlace de inicio de sesión no era válido. Vuelve a iniciar sesión."
     },
     "oauth_link": {
       "already_has_identity": "Esa cuenta ya tiene una identidad de inicio de sesión vinculada. Elimínala primero si quieres reemplazarla.",

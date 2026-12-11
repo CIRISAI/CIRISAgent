@@ -4850,7 +4850,11 @@
     "setup_apply_not_served": "Perangkat ini belum mendukung hal ini.",
     "setup_apply_skipped_minor": "Tidak dikirim: seorang dewasa perlu mengatakan ya terlebih dahulu.",
     "setup_private_summary_shaping": "Aktivitas: {choice}",
-    "setup_apply_title_partial": "Hampir selesai"
+    "setup_apply_title_partial": "Hampir selesai",
+    "auth_oauth_hold_expired": "Proses masuk Anda kedaluwarsa sebelum digunakan. Masuk lagi.",
+    "auth_oauth_hold_unknown": "Proses masuk Anda sudah digunakan, atau perangkat ini dimulai ulang. Masuk lagi.",
+    "auth_oauth_hold_wrong_provider": "Proses masuk itu dilakukan dengan penyedia lain. Masuk lagi.",
+    "auth_oauth_intent_invalid": "Tautan masuk itu tidak valid. Masuk lagi."
   },
   "conscience": {
     "ponder_attempted": "Saya mencoba untuk {action}",
@@ -6725,7 +6729,11 @@
       "state_invalid": "status oauth tidak valid atau telah kedaluwarsa",
       "store_unavailable": "Perangkat ini tidak dapat membaca penyimpanan identitasnya, sehingga proses masuk tidak dapat diselesaikan. Ini adalah masalah pada perangkat ini, bukan pada akun Anda.",
       "unsafe_redirect": "redirect_uri tidak aman",
-      "flow_unknown": "Peramban Anda tidak pernah mencapai halaman masuk, jadi tidak ada yang diubah. Coba lagi."
+      "flow_unknown": "Peramban Anda tidak pernah mencapai halaman masuk, jadi tidak ada yang diubah. Coba lagi.",
+      "hold_expired": "Proses masuk Anda kedaluwarsa sebelum digunakan. Masuk lagi.",
+      "hold_unknown": "Proses masuk Anda sudah digunakan, atau perangkat ini dimulai ulang. Masuk lagi.",
+      "hold_wrong_provider": "Proses masuk itu dilakukan dengan penyedia lain. Masuk lagi.",
+      "intent_invalid": "Tautan masuk itu tidak valid. Masuk lagi."
     },
     "oauth_link": {
       "already_has_identity": "Akun tersebut sudah memiliki identitas masuk yang tertaut. Hapus dulu jika Anda ingin menggantinya.",

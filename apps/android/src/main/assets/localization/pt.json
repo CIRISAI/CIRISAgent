@@ -4752,7 +4752,11 @@
     "setup_you_minor_body": "Alguém com 18 anos ou mais, como um dos pais ou responsável, diz sim no próprio dispositivo. Até que isso aconteça, sua conta fica pausada e segura.",
     "setup_you_minor_now": "Este pedido sai agora, antes da última etapa, porque o adulto responde no próprio dispositivo.",
     "setup_you_minor_handoff": "Mostre isto ao adulto. Ele abre o link no próprio dispositivo e digita o PIN.",
-    "setup_you_minor_waiting": "Sua conta fica pausada até o adulto dizer sim. Você pode terminar a configuração agora."
+    "setup_you_minor_waiting": "Sua conta fica pausada até o adulto dizer sim. Você pode terminar a configuração agora.",
+    "auth_oauth_hold_expired": "Seu login expirou antes de ser usado. Faça login novamente.",
+    "auth_oauth_hold_unknown": "Seu login já foi usado, ou este dispositivo foi reiniciado. Faça login novamente.",
+    "auth_oauth_hold_wrong_provider": "Esse login foi feito com outro provedor. Faça login novamente.",
+    "auth_oauth_intent_invalid": "Esse link de login não era válido. Faça login novamente."
   },
   "prompts": {
     "formatters": {
@@ -6750,7 +6754,11 @@
       "state_invalid": "estado oauth inválido ou expirado",
       "store_unavailable": "Este dispositivo não conseguiu ler seu repositório de identidade, portanto o início de sessão não pôde ser concluído. Este é um problema deste dispositivo, não da sua conta.",
       "unsafe_redirect": "redirect_uri não seguro",
-      "flow_unknown": "Seu navegador nunca chegou à página de início de sessão, portanto nada foi alterado. Tente novamente."
+      "flow_unknown": "Seu navegador nunca chegou à página de início de sessão, portanto nada foi alterado. Tente novamente.",
+      "hold_expired": "Seu login expirou antes de ser usado. Faça login novamente.",
+      "hold_unknown": "Seu login já foi usado, ou este dispositivo foi reiniciado. Faça login novamente.",
+      "hold_wrong_provider": "Esse login foi feito com outro provedor. Faça login novamente.",
+      "intent_invalid": "Esse link de login não era válido. Faça login novamente."
     },
     "oauth_link": {
       "already_has_identity": "Essa conta já tem uma identidade de início de sessão vinculada. Remova-a primeiro se quiser substituí-la.",

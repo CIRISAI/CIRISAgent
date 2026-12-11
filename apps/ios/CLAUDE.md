@@ -257,6 +257,38 @@ mobile/iosApp/
 
 ## Build Process
 
+### Release upload: `git pull` + Archive (no manual prep)
+
+The intended path for an App Store build is: `git pull` on `main` (which carries
+the tagged release), open `apps/ios/iosApp.xcodeproj`, **Product → Archive**,
+upload from the Organizer. Two mechanisms make this self-service:
+
+- **`Resources.zip` is CI-built and committed.** `refresh-ios-substrate.yml`
+  rebuilds it per release from the pinned substrate (server/verify) and commits
+  it. The **"Sync Python Source into Resources.zip"** build phase only *rebuilds*
+  it when the FULL bundle tree is on disk (`Resources/python` + `Resources/app_packages`,
+  i.e. a developer who ran the substrate prep). On a plain `pull` those are
+  gitignored/absent, so the phase leaves the committed CI zip untouched. (The old
+  guard rebuilt unconditionally and shipped a broken zip on a fresh clone — no
+  stdlib, missing `ciris_ios` shims.)
+- **The two gitignored xcframeworks are auto-fetched.** The **"Ensure iOS
+  Frameworks Present"** phase runs `tools/prepare_ios_build.py`, which fetches
+  `shared.xcframework` for the `requirements.txt` ciris-client pin (via
+  `fetch_client_artifacts.py`) and `Python.xcframework` from the upstream BeeWare
+  support release (`beeware/Python-Apple-support` `3.10-b14`, asset
+  `Python-3.10-iOS-support.b14.tar.gz`). It is a fast no-op when both are already
+  correct. Run it by hand anytime: `python3 tools/prepare_ios_build.py`
+  (`--check` to report without fetching).
+
+`Python.xcframework` comes straight from BeeWare — the **same source CIRISClient's
+iOS CI uses** — so the two repos' runtimes stay byte-identical; keep
+`PY_SUPPORT_TAG` in `prepare_ios_build.py` in lockstep with CIRISClient's `PY_TAG`
+in `.github/actions/ios-sim-app/action.yml` (each side's note points at the
+other). No CIRISAgent-published asset is needed.
+`CIRISVerify.xcframework` and the server `_native.abi3.so` are committed, so they
+need no fetch. A fresh machine with network + an authenticated `gh` now fully
+self-preps for `pull`+Archive.
+
 ### For Simulator
 
 ```bash

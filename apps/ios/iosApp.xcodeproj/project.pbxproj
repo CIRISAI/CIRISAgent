@@ -233,6 +233,7 @@
 			buildConfigurationList = 29DCA9F0B3A40325067EB163 /* Build configuration list for PBXNativeTarget "iosApp" */;
 			buildPhases = (
 				49D0FE2182C399B078FFBC95 /* Sync Python Source into Resources.zip */,
+				223B7E35BB85331EBBFD5C7A /* Ensure iOS Frameworks Present */,
 				FF5E9869DAEE8D326CA9527D /* Link KMP Shared Framework */,
 				297B59D9CE634556D6007C40 /* Sources */,
 				3D4F1A18C954E39A6135F5F2 /* Embed Python Native Modules */,
@@ -329,6 +330,25 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		223B7E35BB85331EBBFD5C7A /* Ensure iOS Frameworks Present */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Ensure iOS Frameworks Present";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# Self-service guard for `git pull && archive`: make sure the two\n# gitignored xcframeworks the Xcode link needs are on disk, fetching\n# them if missing. Fast no-op when present. See tools/prepare_ios_build.py.\n#   - shared.xcframework   : fetched from the CIRISClient release (pin-driven)\n#   - Python.xcframework   : fetched from the published asset when one\n#                            exists; otherwise fails with the exact\n#                            remediation (BeeWare build / publish the asset).\npython3 \"${PROJECT_DIR}/../../tools/prepare_ios_build.py\" || exit 1\n";
+		};
 		3D4F1A18C954E39A6135F5F2 /* Embed Python Native Modules */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
@@ -365,7 +385,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# Always rebuild Resources.zip from latest repo source before build.\n# Without this, Xcode uses a stale committed zip missing recent fixes.\nCIRIS_ROOT=\"${PROJECT_DIR}/../..\"\nRESOURCES_DIR=\"${PROJECT_DIR}/Resources\"\nif [ -d \"$RESOURCES_DIR\" ] && [ -d \"$CIRIS_ROOT/ciris_engine\" ]; then\n  echo \"Syncing ciris_engine + ciris_adapters into Resources...\"\n  EXCLUDES=\"--exclude=__pycache__ --exclude=.pytest_cache --exclude=*.pyc --exclude=*.pyo --exclude=gui_static --exclude=desktop_app --exclude=android_gui_static --exclude=README* --exclude=*.md --exclude=examples/ --exclude=tests/ --exclude=adapters/discord\"\n  rsync -a --delete $EXCLUDES \\\n      \"$CIRIS_ROOT/ciris_engine/\" \"$RESOURCES_DIR/app/ciris_engine/\"\n  rsync -a --delete $EXCLUDES \\\n      \"$CIRIS_ROOT/ciris_adapters/\" \"$RESOURCES_DIR/app/ciris_adapters/\"\n  find \"$RESOURCES_DIR\" -type d -name \"__pycache__\" -exec rm -rf {} + 2>/dev/null || true\n  find \"$RESOURCES_DIR\" \\( -name \"README*\" -o -name \"*.md\" \\) -delete 2>/dev/null || true\n  find \"$RESOURCES_DIR/app\" -type d -name \"examples\" -exec rm -rf {} + 2>/dev/null || true\n  cd \"$RESOURCES_DIR\"\n  rm -f \"$PROJECT_DIR/Resources.zip\"\n  zip -q -r \"$PROJECT_DIR/Resources.zip\" .\n  cd \"$PROJECT_DIR\"\n  echo \"Resources.zip rebuilt from latest source\"\nelse\n  echo \"WARNING: Could not sync source — using existing Resources.zip\"\nfi\n";
+			shellScript = "# Rebuild Resources.zip from source ONLY when the FULL bundle tree is\n# on disk (python/ + app_packages/) — i.e. a developer who has run the\n# iOS substrate prep and is iterating on engine source.\n#\n# On a plain `git pull && archive`, Resources/python (the CPython\n# stdlib) and 5 of the 7 ciris_ios shims are gitignored, so the tree is\n# INCOMPLETE. Rebuilding then would delete CI's complete committed\n# Resources.zip and ship a broken bundle (no stdlib, missing shims) —\n# the exact gap that made \"pull + archive\" impossible. When the tree is\n# partial we leave the committed zip untouched: refresh-ios-substrate.yml\n# rebuilds and commits it per release, so it is the source of truth, not\n# stale. (The old guard was `[ -d Resources ] && [ -d ciris_engine ]`,\n# both always true, so it ALWAYS rebuilt and always broke a fresh clone.)\nCIRIS_ROOT=\"${PROJECT_DIR}/../..\"\nRESOURCES_DIR=\"${PROJECT_DIR}/Resources\"\nif [ -d \"$RESOURCES_DIR/python\" ] && [ -d \"$RESOURCES_DIR/app_packages\" ] && [ -d \"$CIRIS_ROOT/ciris_engine\" ]; then\n  echo \"Full bundle tree present — rebuilding Resources.zip from source...\"\n  EXCLUDES=\"--exclude=__pycache__ --exclude=.pytest_cache --exclude=*.pyc --exclude=*.pyo --exclude=gui_static --exclude=desktop_app --exclude=android_gui_static --exclude=README* --exclude=*.md --exclude=examples/ --exclude=tests/ --exclude=adapters/discord\"\n  rsync -a --delete $EXCLUDES \\\n      \"$CIRIS_ROOT/ciris_engine/\" \"$RESOURCES_DIR/app/ciris_engine/\"\n  rsync -a --delete $EXCLUDES \\\n      \"$CIRIS_ROOT/ciris_adapters/\" \"$RESOURCES_DIR/app/ciris_adapters/\"\n  find \"$RESOURCES_DIR\" -type d -name \"__pycache__\" -exec rm -rf {} + 2>/dev/null || true\n  find \"$RESOURCES_DIR\" \\( -name \"README*\" -o -name \"*.md\" \\) -delete 2>/dev/null || true\n  find \"$RESOURCES_DIR/app\" -type d -name \"examples\" -exec rm -rf {} + 2>/dev/null || true\n  cd \"$RESOURCES_DIR\"\n  rm -f \"$PROJECT_DIR/Resources.zip\"\n  zip -q -r \"$PROJECT_DIR/Resources.zip\" .\n  cd \"$PROJECT_DIR\"\n  echo \"Resources.zip rebuilt from latest source\"\nelse\n  echo \"Partial bundle tree (fresh checkout) — using the committed CI-built Resources.zip as-is\"\nfi\n";
 		};
 		4E704BE952FCDC0FA32FE65D /* Remove Static shared.framework from Frameworks */ = {
 			isa = PBXShellScriptBuildPhase;

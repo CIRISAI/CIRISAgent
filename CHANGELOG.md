@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A group chat of three or more can't add a new contact whose node isn't announced or reachable. Two-person chats work.
 - Adding a contact by short code, on a device that was itself added by code, can hang for about 30 seconds.
 - Two contacts may see each other as "Someone you haven't named yet".
+- On a first setup with the local (SQLite) database, setup can sometimes stop at the end, right after you claim your node. If that happens, quit CIRIS, remove its data folder (`data/` inside your CIRIS home, by default `~/ciris/data`), and run setup again. Nothing is lost on a first setup. The fix is coming in the next release (ciris-server 0.6.11).
 
 ## [3.0.6] - 2026-12-10
 

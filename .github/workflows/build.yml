@@ -683,6 +683,22 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
 
+      # The node's own store, so a stuck claim can be read row by row (the
+      # 3.0.7 SQLite "no owner" after a successful claim, 1 of 4 legs: the
+      # failed leg's home was gone with the runner and Persist could not name
+      # the row). sqlite runs LAST, so data/ is the sqlite leg's home. Every
+      # key in it is a throwaway QA identity minted for this run.
+      - name: Upload the node data dir on failure
+        uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: staged-qa-node-data-${{ matrix.subset }}
+          path: |
+            data/
+            claim_pin
+          retention-days: 7
+          if-no-files-found: warn
+
   # Combine coverage and run SonarQube after all shards complete
   test-summary:
     name: Test Summary

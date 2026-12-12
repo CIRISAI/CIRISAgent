@@ -26,20 +26,32 @@ on:
       target:     {type: string, default: "", description: "mode run: new_id or new_id_with_agent"}
       model:      {type: string, default: mock, description: "mock | <provider>:<model id>"}
       duration_minutes: {type: number, default: 20}
+  # A pull request that touches the harness wiring runs the linux bring-up with the defaults. This is also how the
+  # caller first ran: GitHub refuses a workflow_dispatch of a workflow file that is not yet on the default branch.
+  pull_request:
+    paths:
+      - ciris-harness.json
+      - tools/qa_runner/harness_*.py
+      - tools/qa_runner/harness_legs.yaml
+      - tools/qa_runner/harness_runs/**
+      - tools/qa_runner/expected_incidents.json
+      - tools/dev/harness_build.py
+      - .github/actions/harness-platform/**
+      - .github/workflows/harness-five-platform.yml
 permissions: {contents: read}
 jobs:
   harness:
     uses: CIRISAI/CIRISHarness/.github/workflows/harness.yml@v0.5.1
     permissions: {contents: read}
     with:
-      spec: ${{ inputs.spec }}
-      mode: ${{ inputs.mode }}
-      target: ${{ inputs.target }}
-      platforms: ${{ inputs.platforms }}
+      spec: ${{ inputs.spec || 'five_platform_bringup' }}
+      mode: ${{ inputs.mode || 'suite' }}
+      target: ${{ inputs.target || '' }}
+      platforms: ${{ inputs.platforms || 'linux' }}
       agent: none
       client: pin
       server: pin
-      model: ${{ inputs.model }}
-      duration_minutes: ${{ inputs.duration_minutes }}
+      model: ${{ inputs.model || 'mock' }}
+      duration_minutes: ${{ inputs.duration_minutes || 20 }}
     secrets:
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}

@@ -5,6 +5,40 @@ All notable changes to CIRIS Agent will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.7] - 2026-12-12
+
+### Changed
+- **ciris-server 0.6.10** (v0.6.10 = 9b5c1808; persist 62.8.0, edge 47.4.0; 0.6.9 was skipped): contacts, devices and chat on an account with more than one device (CIRISServer#985). A device added to an account gets the room keys of its own chats, its announce is idempotent, and it asks the first device (the one holding the person key) to address the person's device rows to a new contact, so invitations from a joined device no longer fail with `membership.invitee_has_no_binding_key`. Also: the person's name and the short code on a joined device, and the age read.
+- **ciris-client 0.6.8**:
+  - Share my ID and Devices & keys show your name and every form of your ID to copy, with rename (CIRISClient#405).
+  - Names replace raw keys and URNs in chat titles, senders, Chats rows and accept sheets. A contact you already have, found by federation ID, is that contact (#406, #414).
+  - On a computer whose node runs on it, "Require sign-in every time" can be turned off (#407).
+  - A device added to your account by code ends up signed in, or is told why at sign-in (#408).
+  - A contact code from a newer CIRIS says "update CIRIS". A truncated code says it didn't come through whole (#409).
+  - A shipped template's base link is approved quietly and never shown as a decision (#410).
+  - A message the node refuses stays in the chat as "Not sent", with the reason, Try again and Remove. "Not yet" refusals retry by themselves (#371).
+  - After you leave or are removed from a room, the room and any held message say so and stop retrying.
+  - You can rename a contact and rename a room of more than two. An incoming call names the caller, and two people with the same name are told apart (#380).
+  - The People row no longer says "No messages yet" for a contact you are chatting with (#372).
+  - Desktop: each CIRIS home keeps its own sign-in, so a second install no longer signs the first one out (#413).
+  - Setup asks your age with two answers. Under 18 is refused before anything is created or sent, and you can change your answer (#357).
+  - Child Safety on a 0.6 node reads your own age declaration (#379).
+  - Hosted AI is offered only to an owner signed in with Google or Apple (#389).
+  - Download logs names the case where the node is up but the agent isn't answering (#374).
+  - Android calls: in-call chat sits below the video, and Share screen stays in view (#370).
+  - Linux video calls no longer crash when two streams start or stop together, or freeze on a damaged frame (#416).
+
+### Fixed
+- **Windows: the installer's agent wheel is built from an LF checkout** (#1444). The desktop payload built on windows-latest checked text files out with CRLF, so every shipped file's hash differed from the signed manifest and the integrity check failed on every Windows install. `.gitattributes` now forces LF (CRLF only for .bat/.cmd/.ps1), and `tools/dev/check_wheel_line_endings.py` fails the build if any text member of the wheel carries CRLF.
+
+### Upgrading
+- If you added a device to your account before this update, update that device first. Until it is updated, the messages it sends in group and private chats won't show on devices that have already updated. Nothing is lost: they appear once it updates.
+
+### Known issues (to be fixed in ciris-server 0.6.11)
+- A group chat of three or more can't add a new contact whose node isn't announced or reachable. Two-person chats work.
+- Adding a contact by short code, on a device that was itself added by code, can hang for about 30 seconds.
+- Two contacts may see each other as "Someone you haven't named yet".
+
 ## [3.0.6] - 2026-12-10
 
 ### Changed

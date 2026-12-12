@@ -28,11 +28,24 @@
 # content files, so those get CRLF'd and fail their hash check independently of
 # the signature failing on the manifest itself.
 #
-# Wheel installs were never affected — a wheel extracts bytes verbatim — which is
-# why real users never saw it and why it took a Windows CI runner to surface.
-
-# Sensible default: normalise text in the repo, let checkout decide locally.
-* text=auto
+# Wheel installs were not affected by that one -- a wheel extracts bytes
+# verbatim -- as long as the wheel was built on Linux or macOS.
+#
+# THE SECOND TIME (3.0.6, 2026-12-11). The Windows installer's payload builds
+# the agent wheel ON a windows runner (desktop-payload.yml), from a checkout
+# where `* text=auto` let autocrlf turn every .py/.yaml/.json into CRLF. The
+# wheel carried those bytes verbatim to every installer user, so the shipped
+# identity template no longer matched its checksum in the signed template
+# manifest ("shipped template not verified (template_not_in_manifest)"), the
+# owner's base link could not be pre-approved, and it surfaced as a deferral.
+# The same CRLF bytes failed every file in the integrity manifest.
+#
+# So text is LF in every checkout, on every OS. Only files Windows itself must
+# read as CRLF say so below. check_wheel_line_endings.py guards the built wheel.
+* text=auto eol=lf
+*.bat                                     text eol=crlf
+*.cmd                                     text eol=crlf
+*.ps1                                     text eol=crlf
 
 # ── SIGNED / HASHED ARTIFACTS — byte-exact, never translated ────────────────
 # The manifest and A1's hybrid signature over it (seed/ moved into the package

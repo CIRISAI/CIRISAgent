@@ -104,6 +104,10 @@ jobs:
         shell: bash
         run: python -m build --wheel --outdir "$RUNNER_TEMP/agentwheel"
 
+      - name: The wheel ships LF text (hashes are of the LF bytes)
+        shell: bash
+        run: python tools/dev/check_wheel_line_endings.py "$RUNNER_TEMP"/agentwheel/*.whl
+
       - name: Stage the payload
         shell: bash
         run: python tools/dev/build_desktop_payload.py stage --target "$TARGET" --wheel "$RUNNER_TEMP/agentwheel" --out dist-payload

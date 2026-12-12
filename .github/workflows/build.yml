@@ -938,6 +938,10 @@ jobs:
           ls -lh dist/
         shell: bash
 
+      - name: The wheel ships LF text (hashes are of the LF bytes)
+        shell: bash
+        run: python tools/dev/check_wheel_line_endings.py dist/*.whl
+
       - name: Check wheel contents
         run: |
           WHEEL_FILE=$(ls dist/*.whl)

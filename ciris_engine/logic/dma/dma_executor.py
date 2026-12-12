@@ -3,7 +3,7 @@ import logging
 import sys
 import time
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING, Any, AsyncGenerator, Awaitable, Callable, Dict, List, Optional, Union
+from typing import TYPE_CHECKING, Any, AsyncGenerator, Awaitable, Callable, Dict, List, Optional, TypeVar, Union
 
 # Python 3.10 compatibility: asyncio.timeout was added in Python 3.11
 if sys.version_info >= (3, 11):
@@ -53,8 +53,6 @@ from ciris_engine.logic.utils import hedging
 from ciris_engine.schemas.dma.faculty import EnhancedDMAInputs
 from ciris_engine.schemas.dma.results import (
     ActionSelectionDMAResult,
-    CSDMAResult,
-    DSDMAResult,
     EthicalDMAResult,
     IDMAResult,
 )
@@ -71,14 +69,13 @@ from ciris_engine.schemas.telemetry.core import (
 from ciris_engine.schemas.types import JSONDict
 
 from .action_selection_pdma import ActionSelectionPDMAEvaluator
-from .csdma import CSDMAEvaluator
 from .dsaspdma import DSASPDMAEvaluator
-from .dsdma_base import BaseDSDMA
 from .exceptions import DMAFailure
 from .idma import IDMAEvaluator
 from .fsaspdma import FSASPDMAEvaluator
 from .msaspdma import MSASPDMAEvaluator
 from .rsaspdma import RSASPDMAEvaluator
+from .tkaspdma import TKASPDMAEvaluator, TKASPDMALLMResult
 from .pdma import EthicalPDMAEvaluator
 from .tsaspdma import TSASPDMAEvaluator
 
@@ -379,205 +376,11 @@ async def run_pdma(
                 correlation_id=correlation.correlation_id,
                 response_data={
                     "success": "true",
-                    "result_summary": f"Ethical evaluation completed: action={result.action.value}, weight_alignment={result.weight_alignment_score:.2f}, ethical_alignment={result.ethical_alignment_score:.2f}",
-                    "execution_time_ms": str((end_time - start_time).total_seconds() * 1000),
-                    "response_timestamp": end_time.isoformat(),
-                },
-                status=ServiceCorrelationStatus.COMPLETED,
-                metric_value=None,
-                tags=None,
-            )
-            persistence.update_correlation(update_req, time_service)
-
-        return result
-
-    except Exception as e:
-        # Update correlation with failure
-        if time_service:
-            end_time = time_service.now()
-            update_req = CorrelationUpdateRequest(
-                correlation_id=correlation.correlation_id,
-                response_data={
-                    "success": "false",
-                    "error_message": str(e),
-                    "execution_time_ms": str((end_time - start_time).total_seconds() * 1000),
-                    "response_timestamp": end_time.isoformat(),
-                },
-                status=ServiceCorrelationStatus.FAILED,
-                metric_value=None,
-                tags=None,
-            )
-            persistence.update_correlation(update_req, time_service)
-        raise
-
-
-async def run_csdma(
-    evaluator: CSDMAEvaluator,
-    thought: ProcessingQueueItem,
-    context: Optional[Any] = None,  # Accept Any - CSDMA handles its own context internally
-    time_service: Optional["TimeServiceProtocol"] = None,
-) -> CSDMAResult:
-    """Run the CSDMA for the given thought."""
-    if not time_service:
-        raise RuntimeError("TimeService is required for DMA execution")
-    start_time = time_service.now()
-
-    # Create trace for CSDMA execution
-    trace_id = f"task_{thought.source_task_id or 'unknown'}_{thought.thought_id}"
-    span_id = f"csdma_{thought.thought_id}"
-    parent_span_id = f"thought_processor_{thought.thought_id}"
-
-    trace_context = TraceContext(
-        trace_id=trace_id,
-        span_id=span_id,
-        parent_span_id=parent_span_id,
-        span_name="run_csdma",
-        span_kind="internal",
-        baggage={"thought_id": thought.thought_id, "task_id": thought.source_task_id or "", "dma_type": "csdma"},
-    )
-
-    correlation = ServiceCorrelation(
-        correlation_id=f"trace_{span_id}_{start_time.timestamp()}",
-        correlation_type=CorrelationType.TRACE_SPAN,
-        service_type="dma",
-        handler_name="CSDMAEvaluator",
-        action_type="evaluate_thought",
-        created_at=start_time,
-        updated_at=start_time,
-        timestamp=start_time,
-        trace_context=trace_context,
-        tags={
-            "thought_id": thought.thought_id,
-            "task_id": thought.source_task_id or "",
-            "component_type": "dma",
-            "dma_type": "csdma",
-            "trace_depth": "3",
-        },
-        request_data=None,
-        response_data=None,
-        status=ServiceCorrelationStatus.PENDING,
-        metric_data=None,
-        log_data=None,
-        retention_policy="raw",
-        ttl_seconds=None,
-        parent_correlation_id=None,
-    )
-
-    # Add correlation
-    if time_service:
-        persistence.add_correlation(correlation, time_service)
-
-    try:
-        # Pass context through to CSDMA evaluate() - it handles its own context internally
-        result = await evaluator.evaluate(thought, context=context)
-
-        # Update correlation with success
-        if time_service:
-            end_time = time_service.now()
-            update_req = CorrelationUpdateRequest(
-                correlation_id=correlation.correlation_id,
-                response_data={
-                    "success": "true",
-                    "result_summary": "CSDMA evaluation completed",
-                    "execution_time_ms": str((end_time - start_time).total_seconds() * 1000),
-                    "response_timestamp": end_time.isoformat(),
-                },
-                status=ServiceCorrelationStatus.COMPLETED,
-                metric_value=None,
-                tags=None,
-            )
-            persistence.update_correlation(update_req, time_service)
-
-        return result
-
-    except Exception as e:
-        # Update correlation with failure
-        if time_service:
-            end_time = time_service.now()
-            update_req = CorrelationUpdateRequest(
-                correlation_id=correlation.correlation_id,
-                response_data={
-                    "success": "false",
-                    "error_message": str(e),
-                    "execution_time_ms": str((end_time - start_time).total_seconds() * 1000),
-                    "response_timestamp": end_time.isoformat(),
-                },
-                status=ServiceCorrelationStatus.FAILED,
-                metric_value=None,
-                tags=None,
-            )
-            persistence.update_correlation(update_req, time_service)
-        raise
-
-
-async def run_dsdma(
-    dsdma: BaseDSDMA,
-    thought: ProcessingQueueItem,
-    context: Optional[JSONDict] = None,
-    time_service: Optional["TimeServiceProtocol"] = None,
-) -> DSDMAResult:
-    """Run the domain-specific DMA using profile-driven configuration."""
-    if not time_service:
-        raise RuntimeError("TimeService is required for DMA execution")
-    start_time = time_service.now()
-
-    # Create trace for DSDMA execution
-    trace_id = f"task_{thought.source_task_id or 'unknown'}_{thought.thought_id}"
-    span_id = f"dsdma_{thought.thought_id}"
-    parent_span_id = f"thought_processor_{thought.thought_id}"
-
-    trace_context = TraceContext(
-        trace_id=trace_id,
-        span_id=span_id,
-        parent_span_id=parent_span_id,
-        span_name="run_dsdma",
-        span_kind="internal",
-        baggage={"thought_id": thought.thought_id, "task_id": thought.source_task_id or "", "dma_type": "dsdma"},
-    )
-
-    correlation = ServiceCorrelation(
-        correlation_id=f"trace_{span_id}_{start_time.timestamp()}",
-        correlation_type=CorrelationType.TRACE_SPAN,
-        service_type="dma",
-        handler_name="BaseDSDMA",
-        action_type="evaluate",
-        created_at=start_time,
-        updated_at=start_time,
-        timestamp=start_time,
-        trace_context=trace_context,
-        tags={
-            "thought_id": thought.thought_id,
-            "task_id": thought.source_task_id or "",
-            "component_type": "dma",
-            "dma_type": "dsdma",
-            "trace_depth": "3",
-        },
-        request_data=None,
-        response_data=None,
-        status=ServiceCorrelationStatus.PENDING,
-        metric_data=None,
-        log_data=None,
-        retention_policy="raw",
-        ttl_seconds=None,
-        parent_correlation_id=None,
-    )
-
-    # Add correlation
-    if time_service:
-        persistence.add_correlation(correlation, time_service)
-
-    try:
-        # Use evaluate method which handles JSONDict to DMAInputData conversion
-        result = await dsdma.evaluate(thought, current_context=context)
-
-        # Update correlation with success
-        if time_service:
-            end_time = time_service.now()
-            update_req = CorrelationUpdateRequest(
-                correlation_id=correlation.correlation_id,
-                response_data={
-                    "success": "true",
-                    "result_summary": "DSDMA evaluation completed",
+                    "result_summary": (
+                        f"Ethical weighing completed: ethical_alignment={result.ethical_alignment_score:.2f}, "
+                        f"plausibility={result.plausibility_score:.2f}, domain_alignment={result.domain_alignment:.2f}, "
+                        f"weight_alignment={result.weight_alignment_score:.2f}"
+                    ),
                     "execution_time_ms": str((end_time - start_time).total_seconds() * 1000),
                     "response_timestamp": end_time.isoformat(),
                 },
@@ -614,15 +417,12 @@ async def run_idma(
     thought: ProcessingQueueItem,
     context: Optional[Any] = None,
     time_service: Optional["TimeServiceProtocol"] = None,
-    ethical_result: Optional[EthicalDMAResult] = None,
-    csdma_result: Optional[CSDMAResult] = None,
-    dsdma_result: Optional[DSDMAResult] = None,
 ) -> IDMAResult:
     """Run the Intuition Decision Making Algorithm (IDMA) for the given thought.
 
-    IDMA applies Coherence Collapse Analysis (CCA) principles to evaluate
-    source independence (k_eff), correlation risk (ρ), and epistemic phase
-    to detect fragile reasoning patterns.
+    IDMA runs in the first pass beside PDMA and is shown no other evaluator's output. It reads what the signed
+    rules in force give this sender for this request, what the reply or act must carry, whether a requested change
+    is signed or only stated, what has already run in this task, and what is missing.
     """
     if not time_service:
         raise RuntimeError("TimeService is required for DMA execution")
@@ -674,14 +474,7 @@ async def run_idma(
         persistence.add_correlation(correlation, time_service)
 
     try:
-        # Pass prior DMA results for context analysis
-        result = await evaluator.evaluate(
-            thought,
-            context=context,
-            ethical_result=ethical_result,
-            csdma_result=csdma_result,
-            dsdma_result=dsdma_result,
-        )
+        result = await evaluator.evaluate(thought, context=context)
 
         # Update correlation with success
         if time_service:
@@ -690,7 +483,10 @@ async def run_idma(
                 correlation_id=correlation.correlation_id,
                 response_data={
                     "success": "true",
-                    "result_summary": f"IDMA completed: k_eff={result.k_eff:.2f}, phase={result.phase}, fragile={result.fragility_flag}",
+                    "result_summary": (
+                        f"IDMA completed: rule_outcome={result.rule_outcome}, "
+                        f"change_standing={result.change_standing}, missing={len(result.missing)}"
+                    ),
                     "execution_time_ms": str((end_time - start_time).total_seconds() * 1000),
                     "response_timestamp": end_time.isoformat(),
                 },
@@ -798,8 +594,7 @@ async def run_action_selection_pdma(
             enhanced_inputs = EnhancedDMAInputs(
                 original_thought=triaged_inputs["original_thought"],
                 ethical_pdma_result=triaged_inputs["ethical_pdma_result"],
-                csdma_result=triaged_inputs["csdma_result"],
-                dsdma_result=triaged_inputs.get("dsdma_result"),
+                idma_result=triaged_inputs.get("idma_result"),
                 current_thought_depth=triaged_inputs["current_thought_depth"],
                 max_rounds=triaged_inputs["max_rounds"],
                 processing_context=triaged_inputs.get("processing_context"),
@@ -965,15 +760,19 @@ async def run_dsaspdma(
         raise
 
 
+#: What a second pass returns: an action (the memory verbs) or the task-complete survey's answer.
+_SecondPassResult = TypeVar("_SecondPassResult", ActionSelectionDMAResult, TKASPDMALLMResult)
+
+
 async def _run_memory_second_pass(
     name: str,
-    evaluate: Callable[..., Awaitable[ActionSelectionDMAResult]],
+    evaluate: Callable[..., Awaitable[_SecondPassResult]],
     aspdma_result: ActionSelectionDMAResult,
     original_thought: ProcessingQueueItem,
     context: Optional[Any] = None,
     time_service: Optional["TimeServiceProtocol"] = None,
     conscience_feedback: Optional["ConscienceFeedback"] = None,
-) -> ActionSelectionDMAResult:
+) -> _SecondPassResult:
     """Run one memory verb's second pass under a trace span.
 
     MSASPDMA, RSASPDMA and FSASPDMA differ in the evaluator and the verb, not in
@@ -1045,7 +844,7 @@ async def _run_memory_second_pass(
             correlation_id=correlation.correlation_id,
             response_data={
                 "success": "true",
-                "result_summary": f"{name.upper()} completed: action={result.selected_action}",
+                "result_summary": f"{name.upper()} completed: {_second_pass_summary(result)}",
                 "execution_time_ms": str((end_time - start_time).total_seconds() * 1000),
                 "response_timestamp": end_time.isoformat(),
             },
@@ -1072,6 +871,33 @@ async def _run_memory_second_pass(
         )
         persistence.update_correlation(update_req, time_service)
         raise
+
+
+def _second_pass_summary(result: Union[ActionSelectionDMAResult, TKASPDMALLMResult]) -> str:
+    """One line for the trace span: the action a second pass settled on, or that the survey answered."""
+    if isinstance(result, TKASPDMALLMResult):
+        return "survey answered"
+    return f"action={result.selected_action}"
+
+
+async def run_tkaspdma(
+    evaluator: TKASPDMAEvaluator,
+    aspdma_result: ActionSelectionDMAResult,
+    original_thought: ProcessingQueueItem,
+    context: Optional[Any] = None,
+    time_service: Optional["TimeServiceProtocol"] = None,
+    conscience_feedback: Optional["ConscienceFeedback"] = None,
+) -> TKASPDMALLMResult:
+    """Run the task-complete survey (TKASPDMA). It returns its answer, never an action."""
+    return await _run_memory_second_pass(
+        "tkaspdma",
+        evaluator.survey_completed_task,
+        aspdma_result,
+        original_thought,
+        context,
+        time_service,
+        conscience_feedback,
+    )
 
 
 async def run_msaspdma(

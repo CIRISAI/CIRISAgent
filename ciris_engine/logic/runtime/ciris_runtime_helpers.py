@@ -706,15 +706,130 @@ def handle_runtime_task_failures(runtime: Any, done_tasks: Set[Any], excluded_ta
                 runtime.request_shutdown(f"Task {task_name} failed: {task.exception()}")
 
 
+#: How long the run loop waits for cancelled lifecycle tasks to finish their own
+#: stop paths before it moves on to runtime shutdown regardless.
+ADAPTER_LIFECYCLE_STOP_TIMEOUT_SECONDS = 15.0
+
+
 async def finalize_runtime_execution(runtime: Any, pending_tasks: Set[Any]) -> None:
-    """Finalize runtime execution by cleaning up tasks and handlers."""
-    # Await all pending tasks
-    if pending_tasks:
-        await asyncio.wait(pending_tasks, return_when=asyncio.ALL_COMPLETED)
+    """Finalize runtime execution: end the still-running tasks, then run shutdown handlers.
+
+    The loop only gets here when it is leaving (shutdown requested, or the agent
+    task ended). The agent processor finishes on its own terms; every other
+    task still pending is told to stop: an adapter
+    lifecycle that ignores the shutdown event (CIRISVerify's refresh loop sleeps
+    150 s at a time) would otherwise hold the process open forever, and runtime
+    shutdown, which releases the node fold's ports, would never run. Cancelling
+    runs each lifecycle's own finally/stop path; one that ignores cancellation
+    is left behind after the bound instead of holding shutdown.
+    """
+    # The agent processor is never cancelled here: it may still be running the
+    # SHUTDOWN negotiation, which ends on its own terms. It is awaited first.
+    agent_tasks = {t for t in pending_tasks if t.get_name() == "AgentProcessorTask"}
+    emergency = is_emergency_stop(runtime)
+    if agent_tasks and emergency:
+        # An emergency stop does not wait on the agent: no SHUTDOWN negotiation,
+        # and a stuck thought is cancelled and, past the bound, left behind.
+        for task in agent_tasks:
+            task.cancel()
+        _, stuck = await asyncio.wait(agent_tasks, timeout=EMERGENCY_PROCESSOR_STOP_SECONDS)
+        if stuck:
+            logger.critical("Emergency stop: agent processor task ignored cancellation; continuing without it")
+    elif agent_tasks:
+        await asyncio.wait(agent_tasks, return_when=asyncio.ALL_COMPLETED)
+    others = set(pending_tasks) - agent_tasks
+    if others:
+        for task in others:
+            if not task.done():
+                task.cancel()
+        _, still_pending = await asyncio.wait(others, timeout=ADAPTER_LIFECYCLE_STOP_TIMEOUT_SECONDS)
+        for task in still_pending:
+            logger.warning(
+                "Task %s did not stop within %.0fs of cancellation; continuing shutdown without it",
+                task.get_name() if hasattr(task, "get_name") else task,
+                ADAPTER_LIFECYCLE_STOP_TIMEOUT_SECONDS,
+            )
 
     # Execute any pending global shutdown handlers
     if (runtime._shutdown_event and runtime._shutdown_event.is_set()) or is_global_shutdown_requested():
-        await runtime._shutdown_manager.execute_async_handlers()
+        if emergency:
+            await run_bounded(
+                "shutdown handlers", runtime._shutdown_manager.execute_async_handlers(), EMERGENCY_HANDLER_SECONDS
+            )
+        else:
+            await runtime._shutdown_manager.execute_async_handlers()
+
+
+# ============================================================================
+# EMERGENCY STOP: no negotiation, every step bounded
+# ============================================================================
+
+EMERGENCY_PROCESSOR_STOP_SECONDS = 5.0
+EMERGENCY_HANDLER_SECONDS = 5.0
+EMERGENCY_ADAPTER_STOP_SECONDS = 15.0
+EMERGENCY_SERVICE_STOP_SECONDS = 15.0
+
+
+def is_emergency_stop(runtime: Any) -> bool:
+    """True when the shutdown in hand is an emergency stop (`ShutdownService.emergency_shutdown`)."""
+    manager = getattr(runtime, "_shutdown_manager", None)
+    return manager is not None and manager.is_force_shutdown() is True
+
+
+async def run_bounded(label: str, awaitable: Any, seconds: float) -> bool:
+    """Run one stop step for at most `seconds`; a step that overruns is cancelled and LEFT BEHIND.
+
+    Not `asyncio.wait_for`: that waits for the cancelled step to finish, and a
+    step that ignores cancellation would hold the stop forever. Returns True
+    when the step finished in time. Never raises.
+    """
+    task = asyncio.ensure_future(awaitable)
+    _, pending = await asyncio.wait({task}, timeout=seconds)
+    if pending:
+        task.cancel()
+        logger.critical("Emergency stop: %s did not finish within %.0fs; continuing without it", label, seconds)
+        return False
+    if not task.cancelled() and task.exception() is not None:
+        logger.error("Emergency stop: %s failed: %s", label, task.exception())
+    return True
+
+
+async def halt_agent_processor(runtime: Any) -> None:
+    """Stop the processing loop without the cognitive SHUTDOWN state and without asking the agent."""
+    processor = getattr(runtime, "agent_processor", None)
+    if processor is None:
+        return
+    stop_event = getattr(processor, "_stop_event", None)
+    if stop_event is not None:
+        stop_event.set()
+    task = getattr(processor, "_processing_task", None)
+    if isinstance(task, asyncio.Task) and not task.done():
+        task.cancel()
+        await asyncio.wait({task}, timeout=EMERGENCY_PROCESSOR_STOP_SECONDS)
+
+
+async def execute_emergency_stop_sequence(runtime: Any) -> None:
+    """The runtime's side of an emergency stop: processor, listeners, services, node, in that order.
+
+    Skips what a graceful shutdown does for the agent's benefit (final
+    maintenance, consolidation, continuity, the SHUTDOWN negotiation). Ends
+    with the runtime marked shut down whatever any step did. It does not exit
+    or signal anything: `run()` returns to whoever called it.
+    """
+    logger.critical("EMERGENCY STOP: stopping the runtime without negotiation")
+    runtime._ensure_shutdown_event()
+    if runtime._shutdown_event:
+        runtime._shutdown_event.set()
+    try:
+        await run_bounded("agent processor", halt_agent_processor(runtime), EMERGENCY_PROCESSOR_STOP_SECONDS + 1.0)
+        await run_bounded("adapters", handle_adapter_shutdown_cleanup(runtime), EMERGENCY_ADAPTER_STOP_SECONDS)
+        await run_bounded("services", execute_service_shutdown_sequence(runtime), EMERGENCY_SERVICE_STOP_SECONDS)
+        await runtime._release_substrate()  # bounded inside: node fold 35 s, edge 15 s
+        await run_bounded("shutdown handlers", finalize_shutdown_logging(runtime), EMERGENCY_HANDLER_SECONDS)
+        await run_bounded("resources", cleanup_runtime_resources(runtime), EMERGENCY_HANDLER_SECONDS)
+    finally:
+        validate_shutdown_completion(runtime)
+    logger.critical("EMERGENCY STOP: runtime stopped")
 
 
 # ============================================================================

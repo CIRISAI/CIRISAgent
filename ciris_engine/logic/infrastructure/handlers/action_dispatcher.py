@@ -2,30 +2,35 @@ import datetime
 import inspect
 import json
 import logging
-from typing import Any, Awaitable, Callable, Dict, Optional, Tuple
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
 from ciris_engine.logic import persistence
 from ciris_engine.logic.infrastructure.authorization.reasoning_scope import reasoning_scope
 from ciris_engine.logic.processors.core.step_decorators import step_point, streaming_step
 from ciris_engine.logic.processors.support.processing_queue import ProcessingQueueItem
+from ciris_engine.logic.utils import emergency_stop
 from ciris_engine.logic.utils.halt_latch import agent_act_scope, exempt_act_for, exempt_act_scope, read_halt_latch
 from ciris_engine.logic.utils.node_ownership import node_owned
 from ciris_engine.logic.utils.round_timing import RoundPhase, timed_phase
 from ciris_engine.protocols.services.graph.telemetry import TelemetryServiceProtocol
 from ciris_engine.schemas.dma.results import ActionSelectionDMAResult
 from ciris_engine.schemas.runtime.accord_halt import ACCORD_HALT_REFUSAL, AccordHaltState
+from ciris_engine.schemas.runtime.agent_conditions import AgentConditionKind
 from ciris_engine.schemas.runtime.audit import AuditActionContext
 from ciris_engine.schemas.runtime.contexts import DispatchContext
-from ciris_engine.schemas.runtime.enums import HandlerActionType, ThoughtStatus
+from ciris_engine.schemas.runtime.enums import HandlerActionType, TaskStatus, ThoughtStatus
 from ciris_engine.schemas.runtime.models import Thought
 from ciris_engine.schemas.runtime.node_ownership import NODE_UNCLAIMED_ERROR, NodeOwnership
-from ciris_engine.schemas.services.runtime_control import ActionResponse, StepPoint
+from ciris_engine.schemas.services.runtime_control import ActionResponse, RequesterFacts, StepPoint
 from ciris_engine.schemas.types import JSONDict
 
-from . import BaseActionHandler
+from . import BaseActionHandler, requester
 from .shared_helpers import extract_audit_parameters
 
 logger = logging.getLogger(__name__)
+
+#: The refusal an act gets while the owner's emergency stop stands: the condition's own id.
+OWNER_STOP_REFUSAL = AgentConditionKind.STOPPED_BY_OWNER.value
 
 
 class ActionDispatcher:
@@ -80,42 +85,40 @@ class ActionDispatcher:
     async def _action_complete_step(
         self, thought_item: ProcessingQueueItem, dispatch_result: Any, **kwargs: Any
     ) -> Any:
-        """Step 10: Action execution completed - streaming decorator for visibility.
-
-        Accepts _coherence_data via kwargs for propagation to CIRISLens traces.
-        """
+        """Step 10: Action execution completed - streaming decorator for visibility."""
+        # Every response the dispatcher reports (ran, refused, failed) carries this dispatch's requester facts.
+        facts = requester.current()
+        if facts is not None and isinstance(dispatch_result, ActionResponse):
+            dispatch_result.requester = facts
+        if isinstance(dispatch_result, ActionResponse):
+            dispatch_result.task_status_after, dispatch_result.task_thought_ids = self._task_after(thought_item)
         return dispatch_result
 
-    @staticmethod
-    def _extract_coherence_data(action_selection_result: Any) -> Dict[str, Any]:
-        """Extract coherence data from ConscienceApplicationResult for trace propagation.
+    #: The statuses a handler leaves a task in when its thought ended the task (RATCHET crc-v1e section 8.2).
+    ENDED_TASK_STATUSES = frozenset({TaskStatus.COMPLETED, TaskStatus.REJECTED, TaskStatus.DEFERRED})
 
-        Returns a dict with coherence/entropy check results, or empty dict for exempt actions
-        or non-ConscienceApplicationResult inputs.
+    @classmethod
+    def _task_after(cls, thought_item: Any) -> Tuple[Optional[str], Optional[List[str]]]:
+        """(the task's status now the handler has returned, the task's thought ids when that status ended it).
+
+        The trace of an ending thought carries one digest over every thought of its task; the trace builder emits
+        it only when it holds all of the ids read here. Unreadable is (None, None): a trace fact never stops an
+        action, and an unknown task is not sealed as a whole.
         """
-        coherence_data: Dict[str, Any] = {}
+        task_id = getattr(thought_item, "source_task_id", None)
+        if not isinstance(task_id, str) or not task_id:
+            return None, None
+        try:
+            task = persistence.get_task_by_id_any_occurrence(task_id)
+            if task is None:
+                return None, None
+            if task.status not in cls.ENDED_TASK_STATUSES:
+                return task.status.value, None
+            return task.status.value, persistence.get_thought_ids_of_task(task_id)
+        except Exception as e:  # noqa: BLE001 - a trace fact never stops an action
+            logger.warning(f"Could not read task {task_id} after its action: {e}")
+            return None, None
 
-        # Check if this is a ConscienceApplicationResult with conscience check data
-        if not hasattr(action_selection_result, "coherence_check"):
-            return coherence_data
-
-        # Extract coherence check results
-        coherence_check = getattr(action_selection_result, "coherence_check", None)
-        if coherence_check:
-            coherence_data["coherence_passed"] = getattr(coherence_check, "passed", None)
-            coherence_data["coherence_score"] = getattr(coherence_check, "coherence_score", None)
-            coherence_data["coherence_threshold"] = getattr(coherence_check, "threshold", None)
-            coherence_data["coherence_reason"] = getattr(coherence_check, "message", None)
-
-        # Extract entropy check results
-        entropy_check = getattr(action_selection_result, "entropy_check", None)
-        if entropy_check:
-            coherence_data["entropy_passed"] = getattr(entropy_check, "passed", None)
-            coherence_data["entropy_score"] = getattr(entropy_check, "entropy_score", None)
-            coherence_data["entropy_threshold"] = getattr(entropy_check, "threshold", None)
-            coherence_data["entropy_reason"] = getattr(entropy_check, "message", None)
-
-        return coherence_data
 
     async def dispatch(
         self,
@@ -135,7 +138,25 @@ class ActionDispatcher:
             thought_id=thought.thought_id,
             phase="action_dispatch",
         ):
-            return await self._dispatch_inner(action_selection_result, thought, dispatch_context)
+            token = requester.set_current(
+                await self._requester_facts(action_selection_result, thought, dispatch_context)
+            )
+            try:
+                return await self._dispatch_inner(action_selection_result, thought, dispatch_context)
+            finally:
+                requester.reset_current(token)
+
+    @staticmethod
+    async def _requester_facts(
+        action_selection_result: Any, thought: Thought, dispatch_context: DispatchContext
+    ) -> Optional[RequesterFacts]:
+        """Who asked for this task and whether the consciences released the action; None if it could not be read."""
+        try:
+            task = persistence.get_task_by_id(dispatch_context.task_id, thought.agent_occurrence_id)
+            return await requester.read_requester_facts(action_selection_result, thought, task)
+        except Exception as e:  # noqa: BLE001 - a trace fact never stops an action
+            logger.warning(f"Could not read the requester facts for thought {thought.thought_id}: {e}")
+            return None
 
     async def _dispatch_inner(
         self,
@@ -186,6 +207,27 @@ class ActionDispatcher:
                 action_type,
                 thought_item,
                 action_selection_result,
+            )
+
+        # THE OWNER'S EMERGENCY STOP: nothing acts or speaks while its record
+        # stands, a thought already in flight included. Read for THIS act. After
+        # the halt, so a halted agent answers with its halt. No act is exempt:
+        # the stop is the owner's own word, and a deferral is still an act.
+        if emergency_stop.stop_standing():
+            return await self._refuse_act(
+                refusal=OWNER_STOP_REFUSAL,
+                refused_token=OWNER_STOP_REFUSAL,
+                gate="Owner's emergency stop",
+                reading=OWNER_STOP_REFUSAL,
+                extra={"agent_condition": OWNER_STOP_REFUSAL},
+                metric="owner_stop_refused_acts_total",
+                handler=handler,
+                final_action_result=final_action_result,
+                thought=thought,
+                dispatch_context=dispatch_context,
+                action_type=action_type,
+                thought_item=thought_item,
+                action_selection_result=action_selection_result,
             )
 
         # EVERY NODE IS ALWAYS CLAIMED: no act on an unowned node, read fresh for
@@ -453,8 +495,20 @@ class ActionDispatcher:
             logger.error(f"{gate}: could not return thought {thought.thought_id} to PENDING: {e}")
 
         refused_params = self._extract_action_params_dict(final_action_result)
+        from ciris_engine.logic.infrastructure.handlers import action_chain
+
+        # A refused act produced no effect; its parameters still have sources.
+        _refused_effects, refused_sources = action_chain.take(
+            thought.thought_id, action_chain.as_json(refused_params)
+        )
         refused_params.update(extra)
+        from ciris_engine.logic.utils.action_digest import action_sha256
+
         response = ActionResponse(
+            parameter_sources=refused_sources,
+            executed_action_sha256=action_sha256(
+                final_action_result.selected_action, getattr(final_action_result, "action_parameters", None)
+            ),
             success=False,
             handler=handler.__class__.__name__,
             action_type=action_type.value,
@@ -464,9 +518,7 @@ class ActionDispatcher:
             audit_data=audit_result,
             error=refusal,
         )
-        await self._action_complete_step(
-            thought_item, response, _coherence_data=self._extract_coherence_data(action_selection_result)
-        )
+        await self._action_complete_step(thought_item, response)
         if self.telemetry_service:
             await self.telemetry_service.record_metric(
                 metric,
@@ -601,7 +653,19 @@ class ActionDispatcher:
 
         # Build response
         action_params_dict = self._extract_action_params_dict(final_action_result)
+        from ciris_engine.logic.infrastructure.handlers import action_chain
+
+        effect_refs, parameter_sources = action_chain.take(
+            thought.thought_id, action_chain.as_json(action_params_dict)
+        )
+        from ciris_engine.logic.utils.action_digest import action_sha256
+
         dispatch_result = ActionResponse(
+            effect_refs=effect_refs,
+            parameter_sources=parameter_sources,
+            executed_action_sha256=action_sha256(
+                final_action_result.selected_action, getattr(final_action_result, "action_parameters", None)
+            ),
             success=not handler_failed,
             handler=handler.__class__.__name__,
             action_type=action_type.value,
@@ -614,9 +678,7 @@ class ActionDispatcher:
             ),
         )
 
-        # Extract coherence data from conscience result for CIRISLens trace propagation
-        coherence_data = self._extract_coherence_data(action_selection_result)
-        await self._action_complete_step(thought_item, dispatch_result, _coherence_data=coherence_data)
+        await self._action_complete_step(thought_item, dispatch_result)
         self._log_completion(handler, action_type, thought, follow_up_thought_id)
         await self._record_handler_completion(action_type)
 
@@ -692,9 +754,7 @@ class ActionDispatcher:
             audit_data=audit_result,
         )
 
-        # Extract coherence data from conscience result for CIRISLens trace propagation
-        coherence_data = self._extract_coherence_data(action_selection_result)
-        await self._action_complete_step(thought_item, dispatch_result, _coherence_data=coherence_data)
+        await self._action_complete_step(thought_item, dispatch_result)
         await self._record_handler_error(action_type)
         self._update_thought_status_on_error(thought, handler, error, action_selection_result)
 

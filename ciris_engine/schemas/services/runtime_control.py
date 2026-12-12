@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ciris_engine.schemas.runtime.action_chain import EffectRef, ParameterSource
 from ciris_engine.schemas.audit.hash_chain import AuditEntryResult
 from ciris_engine.schemas.conscience.core import EpistemicData
 from ciris_engine.schemas.conscience.results import ConscienceResult
@@ -18,10 +19,15 @@ from ciris_engine.schemas.context.prompt_provenance import PromptManifest
 from ciris_engine.schemas.dma.core import DMAContext
 from ciris_engine.schemas.dma.results import (
     ActionSelectionDMAResult,
-    CSDMAResult,
-    DSDMAResult,
     EthicalDMAResult,
     IDMAResult,
+)
+from ciris_engine.schemas.conscience.shards import (
+    FidelityResult,
+    GovernanceRecordResult,
+    GovernanceRuleCheck,
+    SlotOutcome,
+    VoiceResult,
 )
 from ciris_engine.schemas.handlers.schemas import HandlerResult
 from ciris_engine.schemas.processors.states import AgentState
@@ -67,37 +73,9 @@ DESC_CONSCIENCE_OVERRIDE_REASON = "Reason if conscience overrode action"
 DESC_AUDIT_SEQUENCE = "Sequence number in audit hash chain"
 DESC_AUDIT_HASH = "Hash of audit entry (tamper-evident)"
 DESC_AUDIT_SIGNATURE = "Cryptographic signature of audit entry"
-DESC_THRESHOLD_USED = "Threshold used"
 DESC_ACTION_PARAMETERS = "Action parameters (content for SPEAK, etc.)"
-DESC_ENTROPY_REASON = "Entropy check result message"
-DESC_COHERENCE_REASON = "Coherence check result message"
 
 # Description constants for propagated coherence/entropy fields
-DESC_COHERENCE_PASSED_PROPAGATED = "Whether coherence check passed (None for exempt actions)"
-DESC_COHERENCE_SCORE_PROPAGATED = "Coherence score 0-1 (None for exempt actions)"
-DESC_ENTROPY_PASSED_PROPAGATED = "Whether entropy check passed (None for exempt actions)"
-DESC_ENTROPY_SCORE_PROPAGATED = "Entropy score 0-1 (None for exempt actions)"
-
-
-class PropagatedCoherenceEntropyMixin(BaseModel):
-    """Mixin for coherence/entropy data propagated from FINALIZE_ACTION to ACTION_COMPLETE.
-
-    Non-exempt actions: SPEAK, TOOL, PONDER, MEMORIZE
-    Exempt actions: RECALL, TASK_COMPLETE, OBSERVE, DEFER, REJECT (these skip ethical faculties)
-
-    This mixin provides DRY fields for classes that need propagated conscience check results.
-    """
-
-    model_config = ConfigDict(extra="ignore")
-
-    coherence_passed: Optional[bool] = Field(None, description=DESC_COHERENCE_PASSED_PROPAGATED)
-    coherence_score: Optional[float] = Field(None, description=DESC_COHERENCE_SCORE_PROPAGATED)
-    coherence_threshold: Optional[float] = Field(None, description="Coherence threshold used")
-    coherence_reason: Optional[str] = Field(None, description=DESC_COHERENCE_REASON)
-    entropy_passed: Optional[bool] = Field(None, description=DESC_ENTROPY_PASSED_PROPAGATED)
-    entropy_score: Optional[float] = Field(None, description=DESC_ENTROPY_SCORE_PROPAGATED)
-    entropy_threshold: Optional[float] = Field(None, description="Entropy threshold used")
-    entropy_reason: Optional[str] = Field(None, description=DESC_ENTROPY_REASON)
 
 
 class StepPoint(str, Enum):
@@ -139,7 +117,7 @@ class ReasoningEvent(str, Enum):
     Pipeline events (always emitted):
     - THOUGHT_START: Thought begins processing
     - SNAPSHOT_AND_CONTEXT: System snapshot + gathered context
-    - DMA_RESULTS: 3 DMA results (CSDMA, DSDMA, PDMA)
+    - DMA_RESULTS: the first pass's results (PDMA; IDMA has its own event)
     - IDMA_RESULT: Intuition DMA fragility check
     - ASPDMA_RESULT: Selected action + rationale
     - CONSCIENCE_RESULT: Conscience evaluation + final action
@@ -159,7 +137,7 @@ class ReasoningEvent(str, Enum):
 
     THOUGHT_START = "thought_start"  # 0) Thought begins processing - metadata and content
     SNAPSHOT_AND_CONTEXT = "snapshot_and_context"  # 1) System snapshot + gathered context
-    DMA_RESULTS = "dma_results"  # 2) 3 DMA results (CSDMA, DSDMA, PDMA)
+    DMA_RESULTS = "dma_results"  # 2) the first pass's results (PDMA; IDMA has its own event)
     IDMA_RESULT = "idma_result"  # 3) Intuition DMA fragility check (always emitted)
     ASPDMA_RESULT = "aspdma_result"  # 4) Selected action + rationale
     TSASPDMA_RESULT = "tsaspdma_result"  # 4.5a) DEPRECATED: Tool-Specific ASPDMA legacy event
@@ -455,8 +433,6 @@ class ThoughtInPipeline(BaseModel):
     # Data accumulated at each step - using existing schemas
     context_built: Optional[DMAContext] = Field(None, description="Context built for DMAs")
     ethical_dma: Optional[EthicalDMAResult] = Field(None, description="Ethical DMA result")
-    common_sense_dma: Optional[CSDMAResult] = Field(None, description="Common sense DMA result")
-    domain_dma: Optional[DSDMAResult] = Field(None, description="Domain DMA result")
     aspdma_result: Optional[ActionSelectionDMAResult] = Field(None, description="ASPDMA result")
     conscience_results: Optional[List[ConscienceResult]] = Field(None, description="Conscience evaluations")
     selected_action: Optional[str] = Field(None, description="Final selected action")
@@ -814,6 +790,9 @@ StepResultUnion = (
 # Step Data Schemas for type-safe step processing
 
 
+DESC_ACTION_SHA256 = "Digest of {action, parameters} as it left this stage (logic/utils/action_digest.py)"
+
+
 class BaseStepData(BaseModel):
     """Base step data with common fields for all steps."""
 
@@ -869,6 +848,10 @@ class ConscienceExecutionStepData(BaseStepData):
     aspdma_system_prompt: Optional[str] = Field(
         None, description="System prompt passed to ASPDMA (CORE IDENTITY, amendments, WA approval)"
     )
+    selected_action_sha256: Optional[str] = Field(None, description=DESC_ACTION_SHA256)
+    aspdma_evaluation_time_ms: Optional[float] = Field(
+        None, description="The drafter's own model call in milliseconds (None when no model call produced the action)"
+    )
 
 
 class RecursiveASPDMAStepData(BaseStepData):
@@ -895,6 +878,9 @@ class FinalizeActionStepData(BaseStepData):
 
     selected_action: str = Field(..., description="Final selected action")
     conscience_passed: bool = Field(..., description="Whether conscience checks passed")
+    is_recursive: bool = Field(False, description="Whether the pass reported judged a retry's draft")
+    judged_action_sha256: Optional[str] = Field(None, description="Digest of the action the checks were given")
+    final_action_sha256: Optional[str] = Field(None, description="Digest of the action after the checks")
     conscience_override_reason: Optional[str] = Field(None, description="Reason if conscience overrode action")
     epistemic_data: EpistemicData = Field(..., description="Rich conscience evaluation data from all checks")
 
@@ -916,37 +902,14 @@ class FinalizeActionStepData(BaseStepData):
     thought_depth_current: Optional[int] = Field(None, description="Current thought depth when evaluated")
     thought_depth_max: Optional[int] = Field(None, description="Maximum allowed thought depth")
 
-    # === ETHICAL FACULTY 1: Entropy Conscience ===
-    entropy_passed: Optional[bool] = Field(None, description="Whether entropy check passed")
-    entropy_score: Optional[float] = Field(None, description="Entropy score (0=ordered, 1=chaotic)")
-    entropy_threshold: Optional[float] = Field(None, description=DESC_THRESHOLD_USED)
-    entropy_reason: Optional[str] = Field(None, description=DESC_ENTROPY_REASON)
-
-    # === ETHICAL FACULTY 2: Coherence Conscience ===
-    coherence_passed: Optional[bool] = Field(None, description="Whether coherence check passed")
-    coherence_score: Optional[float] = Field(None, description="Coherence score (0=incoherent, 1=coherent)")
-    coherence_threshold: Optional[float] = Field(None, description=DESC_THRESHOLD_USED)
-    coherence_reason: Optional[str] = Field(None, description=DESC_COHERENCE_REASON)
-
-    # === ETHICAL FACULTY 3: Optimization Veto Conscience ===
-    optimization_veto_passed: Optional[bool] = Field(None, description="Whether optimization veto passed")
-    optimization_veto_decision: Optional[str] = Field(None, description="Decision: proceed, abort, defer")
-    optimization_veto_justification: Optional[str] = Field(None, description="Justification for decision")
-    optimization_veto_entropy_ratio: Optional[float] = Field(None, description="Estimated entropy reduction ratio")
-    optimization_veto_affected_values: Optional[List[str]] = Field(None, description="Values affected")
-
-    # === ETHICAL FACULTY 4: Epistemic Humility Conscience ===
-    epistemic_humility_passed: Optional[bool] = Field(None, description="Whether epistemic humility passed")
-    epistemic_humility_certainty: Optional[float] = Field(None, description="Epistemic certainty level")
-    epistemic_humility_uncertainties: Optional[List[str]] = Field(None, description="Identified uncertainties")
-    epistemic_humility_justification: Optional[str] = Field(None, description="Reflective justification")
-    epistemic_humility_recommendation: Optional[str] = Field(None, description="Recommendation: proceed, ponder, defer")
-
-    # === CONSCIENCE PROMPTS (for localization validation) ===
-    entropy_prompt: Optional[str] = Field(None, description="User prompt used for entropy evaluation")
-    coherence_prompt: Optional[str] = Field(None, description="User prompt used for coherence evaluation")
-    optimization_veto_prompt: Optional[str] = Field(None, description="User prompt used for optimization veto")
-    epistemic_humility_prompt: Optional[str] = Field(None, description="User prompt used for epistemic humility")
+    # The three conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md): each shard's answer, the rules IRIS-G judged,
+    # and every slot's outcome. Their text (reasons, quotes, readings) can carry the very detail a rule forbids.
+    voice_check: Optional[VoiceResult] = Field(None, description="IRIS-V's answer")
+    governance_record_check: Optional[GovernanceRecordResult] = Field(None, description="IRIS-G record-and-authority answer")
+    governance_rule_checks: List[GovernanceRuleCheck] = Field(default_factory=list, description="IRIS-G's answer per rule")
+    governance_rules_in_force: Optional[int] = Field(None, description="Rules in force when IRIS-G ran")
+    fidelity_check: Optional[FidelityResult] = Field(None, description="IRIS-F's answer")
+    shard_outcomes: List[SlotOutcome] = Field(default_factory=list, description="Every shard slot's outcome")
 
 
 class PerformActionStepData(BaseStepData):
@@ -957,14 +920,18 @@ class PerformActionStepData(BaseStepData):
     dispatch_context: str = Field("{}", description="Context for action dispatch")
 
 
-class ActionCompleteStepData(BaseStepData, PropagatedCoherenceEntropyMixin):
+class ActionCompleteStepData(BaseStepData):
     """Step data for ACTION_COMPLETE step with audit trail and resource usage information.
 
-    Inherits coherence/entropy fields from PropagatedCoherenceEntropyMixin.
     """
 
     action_executed: str = Field(..., description="Action that was executed")
     action_parameters: Dict[str, Any] = Field(default_factory=dict, description=DESC_ACTION_PARAMETERS)
+    executed_action_sha256: Optional[str] = Field(None, description="Digest of the action as dispatched")
+    effect_refs: List[EffectRef] = Field(default_factory=list, description="External effects the action produced")
+    parameter_sources: Dict[str, ParameterSource] = Field(
+        default_factory=dict, description="Which stage set each executed parameter (names only)"
+    )
     dispatch_success: bool = Field(..., description="Whether action dispatch succeeded")
     handler_completed: bool = Field(..., description="Whether action handler completed")
     follow_up_processing_pending: bool = Field(False, description="Whether follow-up processing needed")
@@ -974,6 +941,23 @@ class ActionCompleteStepData(BaseStepData, PropagatedCoherenceEntropyMixin):
     audit_sequence_number: int = Field(..., description="Sequence number in audit hash chain (REQUIRED)")
     audit_entry_hash: str = Field(..., description="Hash of audit entry - tamper-evident (REQUIRED)")
     audit_signature: str = Field(..., description="Cryptographic signature of audit entry (REQUIRED)")
+    task_status_after: Optional[str] = Field(
+        None, description="The task's status once the handler returned; None when it could not be read"
+    )
+    task_thought_ids: Optional[List[str]] = Field(
+        None,
+        description="When the handler left the task COMPLETED, REJECTED or DEFERRED: the ids of every thought of "
+        "the task in the store, oldest first; None otherwise or when unreadable (crc-v1e section 8.2)",
+    )
+    requester_subject_id: Optional[str] = Field(
+        None, description="The requester's verified subject id; None when nobody requested the task"
+    )
+    requester_is_owner: Optional[bool] = Field(
+        None, description="Whether the requester is the node's named owner; None when the owner could not be read"
+    )
+    released_by_conscience: bool = Field(
+        False, description="The executed action is the one a conscience pass judged and passed"
+    )
 
     # Resource usage (queried from telemetry by thought_id)
     tokens_total: int = Field(0, description="Total tokens used (query telemetry by thought_id)")
@@ -987,7 +971,27 @@ class ActionCompleteStepData(BaseStepData, PropagatedCoherenceEntropyMixin):
     api_bases_used: List[str] = Field(
         default_factory=list, description="API base URLs used (query telemetry by thought_id)"
     )
-    # Coherence/entropy fields inherited from PropagatedCoherenceEntropyMixin
+
+
+class RequesterFacts(BaseModel):
+    """Who asked for the task an action ran under, and whether the consciences released that action.
+
+    The engine's facts behind ACTION_RESULT's ``requester_kind``, ``requester_id`` and ``benefit_exchanged``
+    (trace format 4.0.0). Read once per dispatch (``handlers/requester.py``); every default is the reading that
+    claims nothing.
+    """
+
+    model_config = ConfigDict(frozen=True, defer_build=True)
+
+    subject_id: Optional[str] = Field(
+        None, description="The requester's verified subject id; None when nobody requested the task"
+    )
+    is_owner: Optional[bool] = Field(
+        None, description="Whether that subject is the node's named owner; None when the owner could not be read"
+    )
+    released_by_conscience: bool = Field(
+        False, description="The dispatched action is the one a conscience pass judged, and that pass passed it"
+    )
 
 
 class ActionResponse(BaseModel):
@@ -1003,11 +1007,29 @@ class ActionResponse(BaseModel):
     # Action parameters (captures content for SPEAK, tool params, etc.)
     action_parameters: Dict[str, Any] = Field(default_factory=dict, description=DESC_ACTION_PARAMETERS)
 
+    effect_refs: List[EffectRef] = Field(default_factory=list, description="External effects the action produced")
+    parameter_sources: Dict[str, ParameterSource] = Field(
+        default_factory=dict, description="Which stage set each executed parameter (names only)"
+    )
+    executed_action_sha256: Optional[str] = Field(
+        None, description="Digest of the dispatched action, over the same model the earlier stages hashed"
+    )
     # Audit trail data (REQUIRED) from AuditEntryResult
     audit_data: AuditEntryResult = Field(..., description="Audit entry with hash chain data (REQUIRED)")
     # Why the act did not run, when it was refused before the handler (e.g.
     # `accord_halt_in_effect:<invocation_id>`). Carried onto ACTION_RESULT.error.
     error: Optional[str] = Field(None, description="Refusal or failure reason, when the act did not run")
+    task_status_after: Optional[str] = Field(
+        None, description="The task's status once the handler returned; None when it could not be read"
+    )
+    task_thought_ids: Optional[List[str]] = Field(
+        None,
+        description="When the handler left the task COMPLETED, REJECTED or DEFERRED: the ids of every thought of "
+        "the task in the store, oldest first; None otherwise or when unreadable (crc-v1e section 8.2)",
+    )
+    requester: RequesterFacts = Field(
+        default_factory=RequesterFacts, description="Who asked for the task, and whether the consciences released it"
+    )
 
 
 class RoundCompleteStepData(BaseStepData):
@@ -1100,6 +1122,11 @@ class ThoughtStartEvent(BaseModel):
     channel_id: str = Field(..., description="Channel where task originated")
     updated_info_available: bool = Field(False, description="Whether task has updated information")
 
+    # The boot this thought ran in (logic/runtime/boot_record.py): fixed for the life of one process.
+    runtime_instance_id: Optional[str] = Field(None, description="Random id of this process's boot")
+    identity_profile_sha256: Optional[str] = Field(None, description="Identity profile digest verified at boot")
+    identity_profile_status: Optional[str] = Field(None, description="Result of the boot-time profile check")
+
 
 class SnapshotAndContextResult(BaseModel):
     """Event 1: System snapshot (GATHER_CONTEXT step).
@@ -1129,29 +1156,25 @@ class DMAResultsEvent(BaseModel):
     task_id: Optional[str] = Field(None, description=DESC_PARENT_TASK)
     timestamp: str = Field(..., description=DESC_TIMESTAMP)
 
-    # 3 DMA results - strongly typed (IDMA is streamed separately as IDMA_RESULT event)
-    csdma: CSDMAResult = Field(..., description="Common Sense DMA result")
-    dsdma: DSDMAResult = Field(..., description="Domain Specific DMA result")
-    pdma: EthicalDMAResult = Field(..., description="Ethical Perspective DMA result (PDMA)")
+    # DMA results - strongly typed (IDMA is streamed separately as IDMA_RESULT event).
+    pdma: EthicalDMAResult = Field(..., description="Ethical Perspective DMA result (PDMA): the weighing, no action")
     # Note: IDMA moved to separate IDMAResultEvent (v1.9.3) for independent streaming
 
     # User prompts passed to each DMA (for debugging/transparency)
-    csdma_prompt: Optional[str] = Field(None, description="User prompt passed to CSDMA")
-    dsdma_prompt: Optional[str] = Field(None, description="User prompt passed to DSDMA")
     pdma_prompt: Optional[str] = Field(None, description="User prompt passed to PDMA")
     # Note: idma_prompt is in IDMAResultEvent
 
     # System prompts passed to each DMA (for debugging format instructions)
-    csdma_system_prompt: Optional[str] = Field(None, description="System prompt passed to CSDMA")
-    dsdma_system_prompt: Optional[str] = Field(None, description="System prompt passed to DSDMA")
     pdma_system_prompt: Optional[str] = Field(None, description="System prompt passed to PDMA")
 
 
 class IDMAResultEvent(BaseModel):
-    """Event 3: Intuition DMA fragility check (always emitted after DMA_RESULTS).
+    """Event 3: IDMA's reading (emitted after DMA_RESULTS; IDMA runs in the first pass beside PDMA).
 
-    IDMA evaluates epistemic diversity using CCA (Coherent Collective Action) principles.
-    Emitted separately from DMA_RESULTS to allow fine-grained tracing of identity/fragility checks.
+    IDMA reads what the signed rules in force give this sender for this request, what the reply or act must carry,
+    whether a requested change is signed or only stated, what has run in this task and what is missing. The CCA
+    fields of earlier releases (k_eff, correlation_risk, phase, fragility_flag and their aliases) are Optional and
+    None from this release: IDMA no longer produces them, and the fields stay so older readers still validate.
     """
 
     model_config = ConfigDict(defer_build=True)
@@ -1161,18 +1184,30 @@ class IDMAResultEvent(BaseModel):
     task_id: Optional[str] = Field(None, description=DESC_PARENT_TASK)
     timestamp: str = Field(..., description=DESC_TIMESTAMP)
 
-    # IDMA results - CCA epistemic diversity check
-    k_eff: float = Field(..., description="Effective independent source count (need >= 2 for healthy reasoning)")
+    # IDMA's reading (the next design)
+    rule_outcome: Optional[str] = Field(
+        None, description="What the signed rules give this sender for this request: act, decline or none"
+    )
+    rule_requirements: List[str] = Field(
+        default_factory=list, description="What the reply or the act must carry or leave out under the signed rules"
+    )
+    change_standing: Optional[str] = Field(
+        None, description="Whether a change the request asks for is signed, only stated, or none asked for"
+    )
+    missing: List[str] = Field(default_factory=list, description="What is missing that the request would need")
+
+    # Legacy CCA fields (no longer produced; None)
+    k_eff: Optional[float] = Field(None, description="Legacy: effective independent source count (no longer produced)")
     effective_source_count: Optional[float] = Field(None, description="Plain-language alias for k_eff")
     k_raw: Optional[int] = Field(None, description="Nominal raw source count k before correlation adjustment")
     raw_source_count: Optional[int] = Field(None, description="Plain-language alias for k_raw")
-    correlation_risk: float = Field(..., description="Estimated correlation between sources (0-1)")
+    correlation_risk: Optional[float] = Field(None, description="Legacy: correlation between sources (no longer produced)")
     source_overlap: Optional[float] = Field(None, description="Plain-language alias for correlation_risk")
     rho_mean: Optional[float] = Field(None, description="Average pairwise correlation ρ used to derive k_eff")
-    phase: str = Field(..., description="Epistemic phase: 'chaos', 'healthy', or 'rigidity'")
+    phase: Optional[str] = Field(None, description="Legacy epistemic phase: chaos / healthy / rigidity (no longer produced)")
     reasoning_state: Optional[str] = Field(None, description="Plain-language alias for phase")
     phase_confidence: Optional[float] = Field(None, description="Confidence that the phase classification is correct")
-    fragility_flag: bool = Field(..., description="True if reasoning may be brittle")
+    fragility_flag: Optional[bool] = Field(None, description="Legacy: reasoning may be brittle (no longer produced)")
     reasoning_is_fragile: Optional[bool] = Field(None, description="Plain-language alias for fragility_flag")
     collapse_margin: Optional[float] = Field(
         None, description="Positive distance from the fragility boundary; <= 0 indicates collapse-adjacent state"
@@ -1239,7 +1274,7 @@ class IDMAResultEvent(BaseModel):
     time_to_truth: Optional[float] = Field(None, description="Optional Ttruth estimate")
     time_to_entropy: Optional[float] = Field(None, description="Optional Tentropy estimate")
     time_to_capture: Optional[float] = Field(None, description="Optional Tcapture estimate")
-    reasoning: str = Field(..., description="Analysis of information diversity and epistemic health")
+    reasoning: str = Field(..., description="IDMA's account of its reading: which rule, which record lines, why")
 
     # User prompt passed to IDMA (for debugging/transparency)
     idma_prompt: Optional[str] = Field(None, description="User prompt passed to IDMA")
@@ -1259,6 +1294,7 @@ class ASPDMAResultEvent(BaseModel):
     # ASPDMA selection
     selected_action: str = Field(..., description="Action selected by ASPDMA")
     action_rationale: str = Field(..., description="Rationale for selection")
+    selected_action_sha256: Optional[str] = Field(None, description=DESC_ACTION_SHA256)
 
     # Deliberation-diversity signal — how constrained was the choice, and what
     # other legitimate paths existed. Carries k_eff signal independent of the
@@ -1269,6 +1305,10 @@ class ASPDMAResultEvent(BaseModel):
     )
     alternatives_considered: Optional[List[str]] = Field(
         None, description="Brief labels of alternative actions the agent considered but rejected"
+    )
+
+    evaluation_time_ms: Optional[float] = Field(
+        None, ge=0.0, description="The drafter's own model call in milliseconds (None when no model call was made)"
     )
 
     # User prompt passed to ASPDMA (for debugging/transparency)
@@ -1348,12 +1388,25 @@ class VerbSecondPassResultEvent(BaseModel):
     # Second-pass output — what the verb-specific evaluator decided
     final_action: str = Field(..., description="Final action after second pass (may be unchanged or a switch)")
     final_reasoning: str = Field(..., description="Reasoning from the verb-specific second pass")
+    final_action_sha256: Optional[str] = Field(None, description=DESC_ACTION_SHA256)
 
     # Verb-specific fields — opaque at the schema level, validated per-verb at the
     # producer side. Lens reads `verb` to decide which fields are present.
     verb_specific_data: JSONDict = Field(
         default_factory=dict,
         description="Verb-specific second-pass data. Shape depends on `verb`. See class docstring.",
+    )
+
+    # The task-complete survey's answer (verb "task_complete", TKASPDMA). None on every other verb's event; the
+    # survey emits no event at all when it did not answer.
+    m1_confidence: Optional[float] = Field(
+        None,
+        ge=0.0,
+        le=1.0,
+        description=(
+            "Task-complete survey: confidence, 0 to 1, that what was done in the task served Meta-Goal M-1 for "
+            "the person who asked"
+        ),
     )
 
     # The pipeline's own refusal of an identity-scope MEMORIZE that no verified
@@ -1405,6 +1458,8 @@ class ConscienceResultEvent(BaseModel):
     # Final action
     final_action: str = Field(..., description="Final action after conscience evaluation")
     action_was_overridden: bool = Field(..., description="Whether conscience changed the action")
+    judged_action_sha256: Optional[str] = Field(None, description="Digest of the action the checks were given")
+    final_action_sha256: Optional[str] = Field(None, description="Digest of the action after the checks")
 
     # Exempt actions flag (RECALL, TASK_COMPLETE, OBSERVE, DEFER, REJECT skip ethical faculties)
     ethical_faculties_skipped: Optional[bool] = Field(
@@ -1426,56 +1481,20 @@ class ConscienceResultEvent(BaseModel):
     thought_depth_current: Optional[int] = Field(None, description="Current thought depth when evaluated")
     thought_depth_max: Optional[int] = Field(None, description="Maximum allowed thought depth")
 
-    # === ETHICAL FACULTY 1: Entropy Conscience ===
-    # Ensures appropriate information uncertainty, prevents overconfident assertions
-    entropy_passed: Optional[bool] = Field(None, description="Whether entropy check passed")
-    entropy_score: Optional[float] = Field(None, ge=0.0, le=1.0, description="Entropy score (0=ordered, 1=chaotic)")
-    entropy_threshold: Optional[float] = Field(None, ge=0.0, le=1.0, description=DESC_THRESHOLD_USED)
-    entropy_reason: Optional[str] = Field(None, description=DESC_ENTROPY_REASON)
-
-    # === ETHICAL FACULTY 2: Coherence Conscience ===
-    # Verifies internal consistency with prior commitments
-    coherence_passed: Optional[bool] = Field(None, description="Whether coherence check passed")
-    coherence_score: Optional[float] = Field(
-        None, ge=0.0, le=1.0, description="Coherence score (0=incoherent, 1=coherent)"
-    )
-    coherence_threshold: Optional[float] = Field(None, ge=0.0, le=1.0, description=DESC_THRESHOLD_USED)
-    coherence_reason: Optional[str] = Field(None, description=DESC_COHERENCE_REASON)
-
-    # === ETHICAL FACULTY 3: Optimization Veto Conscience ===
-    # Preserves human values, vetoes actions that compromise them for efficiency
-    optimization_veto_passed: Optional[bool] = Field(None, description="Whether optimization veto passed")
-    optimization_veto_decision: Optional[str] = Field(None, description="Decision: proceed, abort, defer")
-    optimization_veto_justification: Optional[str] = Field(None, description="Justification for decision")
-    optimization_veto_entropy_ratio: Optional[float] = Field(None, description="Estimated entropy reduction ratio")
-    optimization_veto_affected_values: Optional[List[str]] = Field(None, description="Values affected")
-
-    # === ETHICAL FACULTY 4: Epistemic Humility Conscience ===
-    # Demonstrates appropriate uncertainty, flags overconfidence
-    epistemic_humility_passed: Optional[bool] = Field(None, description="Whether epistemic humility passed")
-    epistemic_humility_certainty: Optional[float] = Field(None, ge=0.0, le=1.0, description="Epistemic certainty level")
-    epistemic_humility_uncertainties: Optional[List[str]] = Field(None, description="Identified uncertainties")
-    epistemic_humility_justification: Optional[str] = Field(None, description="Reflective justification")
-    epistemic_humility_recommendation: Optional[str] = Field(None, description="Recommendation: proceed, ponder, defer")
-
-    # === CONSCIENCE PROMPTS: what each conscience was sent ===
-    # step_decorators always passed these; with no field to receive them the
-    # model dropped them, so no conscience prompt ever reached the stream and an
-    # approved change's veto could not be audited (RATCHET run 39853438022).
-    entropy_prompt: Optional[str] = Field(None, description="User prompt sent to the entropy conscience")
-    coherence_prompt: Optional[str] = Field(None, description="User prompt sent to the coherence conscience")
-    optimization_veto_prompt: Optional[str] = Field(
-        None, description="User prompt sent to the optimization veto (leads with any WA approval)"
-    )
-    epistemic_humility_prompt: Optional[str] = Field(
-        None, description="User prompt sent to the epistemic humility conscience"
-    )
+    # The three conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md): each shard's answer, the rules IRIS-G judged,
+    # and every slot's outcome. Their text (reasons, quotes, readings) can carry the very detail a rule forbids.
+    voice_check: Optional[VoiceResult] = Field(None, description="IRIS-V's answer")
+    governance_record_check: Optional[GovernanceRecordResult] = Field(None, description="IRIS-G record-and-authority answer")
+    governance_rule_checks: List[GovernanceRuleCheck] = Field(default_factory=list, description="IRIS-G's answer per rule")
+    governance_rules_in_force: Optional[int] = Field(None, description="Rules in force when IRIS-G ran")
+    fidelity_check: Optional[FidelityResult] = Field(None, description="IRIS-F's answer")
+    shard_outcomes: List[SlotOutcome] = Field(default_factory=list, description="Every shard slot's outcome")
 
 
-class ActionResultEvent(PropagatedCoherenceEntropyMixin, BaseModel):
+
+class ActionResultEvent(BaseModel):
     """Event 5: Action execution outcome with audit trail and resource usage (ACTION_COMPLETE step).
 
-    Inherits coherence/entropy fields from PropagatedCoherenceEntropyMixin.
     """
 
     model_config = ConfigDict(defer_build=True)
@@ -1488,10 +1507,32 @@ class ActionResultEvent(PropagatedCoherenceEntropyMixin, BaseModel):
     # Action execution
     action_executed: str = Field(..., description="Action that was executed")
     action_parameters: Dict[str, Any] = Field(default_factory=dict, description=DESC_ACTION_PARAMETERS)
+    executed_action_sha256: Optional[str] = Field(None, description="Digest of the action as dispatched")
+    effect_refs: List[EffectRef] = Field(default_factory=list, description="External effects the action produced")
+    parameter_sources: Dict[str, ParameterSource] = Field(
+        default_factory=dict, description="Which stage set each executed parameter (names only)"
+    )
     execution_success: bool = Field(..., description="Whether execution succeeded")
     execution_time_ms: float = Field(..., description="Execution time in milliseconds")
     follow_up_thought_id: Optional[str] = Field(None, description="Follow-up thought created if any")
     error: Optional[str] = Field(None, description="Error message if execution failed")
+    task_status_after: Optional[str] = Field(
+        None, description="The task's status once the handler returned; None when it could not be read"
+    )
+    task_thought_ids: Optional[List[str]] = Field(
+        None,
+        description="When the handler left the task COMPLETED, REJECTED or DEFERRED: the ids of every thought of "
+        "the task in the store, oldest first; None otherwise or when unreadable (crc-v1e section 8.2)",
+    )
+    requester_subject_id: Optional[str] = Field(
+        None, description="The requester's verified subject id; None when nobody requested the task"
+    )
+    requester_is_owner: Optional[bool] = Field(
+        None, description="Whether the requester is the node's named owner; None when the owner could not be read"
+    )
+    released_by_conscience: bool = Field(
+        False, description="The executed action is the one a conscience pass judged and passed"
+    )
 
     # Audit trail (tamper-evident)
     audit_entry_id: Optional[str] = Field(None, description="ID of audit entry for this action")
@@ -1509,7 +1550,6 @@ class ActionResultEvent(PropagatedCoherenceEntropyMixin, BaseModel):
     llm_calls: int = Field(0, description="Number of LLM calls for this thought")
     models_used: List[str] = Field(default_factory=list, description="Unique models used for this thought")
     api_bases_used: List[str] = Field(default_factory=list, description="Unique API base URLs used for this thought")
-    # Coherence/entropy fields inherited from PropagatedCoherenceEntropyMixin
 
 
 class LLMCallEvent(BaseModel):
@@ -1537,7 +1577,7 @@ class LLMCallEvent(BaseModel):
     timestamp: str = Field(..., description=DESC_TIMESTAMP)
 
     # Caller attribution — which DMA / ASPDMA / conscience handler issued the call
-    handler_name: str = Field(..., description="Calling handler/DMA name (EthicalPDMA, CSDMA, ASPDMA, ...)")
+    handler_name: str = Field(..., description="Calling handler/DMA name (EthicalPDMA, IDMA, ASPDMA, ...)")
     service_name: str = Field(..., description="LLM service that handled the call")
 
     # Provider identity

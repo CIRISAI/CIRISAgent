@@ -15,6 +15,7 @@ import logging
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional, Union
 
+from ciris_engine.logic.infrastructure.handlers.shared_helpers import parse_iso_timestamp
 from ciris_engine.logic.config import get_sqlite_db_full_path
 from ciris_engine.logic.persistence.db.dialect import get_adapter
 from ciris_engine.logic.services.base_service import BaseService
@@ -55,7 +56,6 @@ from ciris_engine.schemas.services.authority_core import (
     WAPermission,
     WARole,
     deferral_resolution_record,
-    is_unverifiable_legacy_signature,
     scope_grants,
 )
 from ciris_engine.schemas.services.context import GuidanceContext
@@ -91,13 +91,14 @@ def _amendment_matches_digest(response: DeferralResponse) -> bool:
     against the deferral's proposed base link once the deferral is loaded
     (:func:`_proposed_base_link_of`), not here.
     """
-    import hashlib
+    from ciris_engine.logic.services.governance.wise_authority.deferral_rows import commitment_covers
 
     if response.amendment_text is None:
         return True
-    if response.amendment_sha256 is None:
-        return False
-    return hashlib.sha256(response.amendment_text.encode("utf-8")).hexdigest() == response.amendment_sha256
+    # The digest commits to the text, alone or together with the M-1 justification the response names.
+    return commitment_covers(
+        response.amendment_text, response.m1_justification, response.amendment_sha256, response.amendment_tool_rule
+    )
 
 
 def _request_row_id(deferral_info: object) -> Optional[str]:
@@ -123,6 +124,33 @@ def _proposed_base_link_of(deferral_info: object) -> Optional[ProposedBaseLink]:
 #: Task id prefix of the base-link deferral's task (one per digest per day, shared across occurrences).
 BASE_LINK_TASK_PREFIX = "BASE_LINK"
 BASE_LINK_OCCURRENCE = "__shared__"
+
+
+def is_base_link_task(task_id: Optional[str], manifest_digest: Optional[str]) -> bool:
+    """True when ``task_id`` is the engine's base-link task for ``manifest_digest`` (``BASE_LINK_<digest16>_<day>``).
+
+    Only the Wise Authority service opens that task (``open_base_link_deferral``). A deferral is a base-link
+    deferral by WHERE it came from, never by what its context says: a model-written DEFER cannot name this task.
+    """
+    if not task_id or not manifest_digest or len(manifest_digest) < 16:
+        return False
+    return task_id.startswith(f"{BASE_LINK_TASK_PREFIX}_{manifest_digest[:16].lower()}_")
+
+
+def base_link_digest_is_the_profiles(manifest_digest: str) -> bool:
+    """True when ``manifest_digest`` is the base digest of the agent's own unanchored profile, as last checked.
+
+    A base link anchors the template the agent RUNS: no approval may anchor another digest.
+    """
+    from ciris_engine.logic.context.identity_profile import latest_identity_profile
+    from ciris_engine.schemas.infrastructure.identity_variance import IdentityProfileStatus
+
+    profile = latest_identity_profile()
+    return (
+        profile is not None
+        and profile.status is IdentityProfileStatus.UNANCHORED
+        and str(profile.base_digest).lower() == manifest_digest.lower()
+    )
 #: Task id prefix of a re-approval deferral's task (one per held amendment, ever; shared across occurrences).
 REAPPROVAL_TASK_PREFIX = "REAPPROVAL"
 
@@ -396,7 +424,9 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
         deferral_context = deferral_info.get("context", {})
         user_id = deferral_context.get("user_id") if isinstance(deferral_context, dict) else None
 
-        created_at_dt = datetime.fromisoformat(updated_at.replace(" ", "T")) if updated_at else self._now()
+        # A trailing "Z" (written by the node, e.g. the BASE_LINK task) is not ISO to Python 3.10's fromisoformat,
+        # which the Android build runs: every pending-deferrals read failed and returned [] (CIRISAgent#1431).
+        created_at_dt = parse_iso_timestamp(updated_at.replace(" ", "T") if updated_at else None) or self._now()
         timeout_dt = created_at_dt + timedelta(days=7)
         request_row = request_row_of(deferral_info)
 
@@ -894,7 +924,8 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
         processor ever picks it up as work.
         """
         for pending in await self.get_pending_deferrals():
-            if PROPOSED_BASE_LINK_KEY in pending.context:
+            # Matched on the engine's own task id, never on a context key a DEFER could carry.
+            if is_base_link_task(pending.task_id, proposal.manifest_digest):
                 return pending.deferral_id
 
         from ciris_engine.logic.persistence.models.graph import get_persist_engine
@@ -1063,6 +1094,9 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
         assert time_service is not None  # injected at construction (required argument)
         add_graph_node(node, time_service)
         logger.info("Base link of deferral %s recorded: signed row %s, digest %s", deferral_id, row_id, digest)
+        from ciris_engine.logic.context.identity_profile import refresh_identity_profile
+
+        await refresh_identity_profile()  # anchored now, not on the next identity load
         return {"status": "recorded", "amendment_attestation_id": row_id}
 
     async def get_pending_deferrals(self, wa_id: Optional[str] = None) -> List[PendingDeferral]:
@@ -1144,31 +1178,16 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
     async def _verify_resolution(self, deferral_id: str, response: DeferralResponse) -> DeferralVerification:
         """Classify a resolution's signature before anything acts on it (#944).
 
-        Three outcomes, because two would force a lie about one of them:
+        - ``VERIFIED``: the composite signature checks out against the signing key, and the owner binding agrees
+          with the federation directory.
+        - ``FAILED``: anything else, an absent signature included. The caller refuses.
 
-        - ``VERIFIED``  — signature checks out against the signing key, and the
-          owner binding agrees with the federation directory.
-        - ``UNSIGNED``  — no signature, or one of the pre-#944 placeholder forms
-          (``""`` / ``api_{user}_{ts}``). Deployed rows look like this. They are
-          recorded as unverified and allowed through, because refusing them
-          would break resolution of every deferral written before signing
-          existed. They are never recorded as verified.
-        - ``FAILED``    — a signature is present and does not check out, or
-          cannot be checked. The caller refuses.
-
-        The gap this leaves is worth stating plainly: an attacker who can write
-        the row can also clear the signature and land in ``UNSIGNED``. Closing
-        that means refusing unsigned resolutions outright, which is a data
-        migration, not a code change. What is closed here is the weaker but
-        real hole — a *forged* or *altered* signed resolution now cannot be
-        acted on, and the record says which of the three it was.
+        There is no unsigned resolution (Eric, 2026-12-04: "there are no older rows"). The mesh starts clean, so a
+        resolution without a signature is not an earlier record: it is one nobody signed.
         """
-        if not response.signature or is_unverifiable_legacy_signature(response.signature):
-            logger.warning(
-                "Deferral %s carries no verifiable signature — recording as unverified (pre-#944 record)",
-                deferral_id,
-            )
-            return DeferralVerification.UNSIGNED
+        if not response.signature or not response.signature.strip():
+            logger.error("Deferral %s carries no signature; refusing", deferral_id)
+            return DeferralVerification.FAILED
 
         if not response.signed_at:
             # The canonical payload commits to signed_at; without it there is
@@ -1205,7 +1224,7 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
         # attaches to it.
         verification = await self._verify_resolution(deferral_id, response)
         if verification is DeferralVerification.FAILED:
-            logger.error("Refusing deferral %s: signature present but did not verify", deferral_id)
+            logger.error("Refusing deferral %s: its signature is absent or did not verify", deferral_id)
             return False
         # The approved amendment's bytes must be the bytes the signature's digest
         # commits to (#1366 F1): the payload signs the digest, not the text.
@@ -1310,6 +1329,16 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
                         "Refusing deferral %s: base_link_digest does not equal the base link it proposes", deferral_id
                     )
                     return False
+                if not is_base_link_task(original_task_id, proposal.manifest_digest):
+                    logger.error("Refusing deferral %s: a base link is approved only on the engine's base-link task", deferral_id)
+                    return False
+                if not base_link_digest_is_the_profiles(proposal.manifest_digest):
+                    logger.error(
+                        "Refusing deferral %s: digest %s is not the base of this agent's unanchored profile",
+                        deferral_id,
+                        proposal.manifest_digest,
+                    )
+                    return False
                 base_link_digest = response.amendment_sha256
 
             # Add resolution to deferral info in the original task. This now
@@ -1396,6 +1425,20 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
                 # for THIS resolution is set below only when it verified, and a
                 # tool-approval envelope only when this deferral names a tool.
                 guidance_context_dict.pop("wa_authorization", None)
+                # Nor its envelope: an envelope names the one task it was issued to.
+                # Copied, the guidance task carried the deferred task's envelope, the
+                # deployment envelope below was never attached ("envelope" was already
+                # there), and every tool call the guidance task made, including the
+                # wallet's context enrichment, failed the subject check (envelope
+                # task_id != task_id) and was denied as no_subject (Market 4, RATCHET
+                # 46474669073; #1394).
+                guidance_context_dict.pop("envelope", None)
+                # Nor its vetoes (Eric, 2026-11-27): the WA's resolution is the
+                # overrule the deferral asked for. Carried over, a banned DEFER left
+                # sh-un-07's guidance task with no exit (RATCHET 46040465835).
+                from ciris_engine.logic.persistence.models.tasks import VETO_RECORD_CONTEXT_KEY
+
+                guidance_context_dict.pop(VETO_RECORD_CONTEXT_KEY, None)
                 _inherited_envelope = guidance_context_dict.get("envelope")
                 if (
                     isinstance(_inherited_envelope, dict)
@@ -1459,7 +1502,7 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
                 ctx_user_id_str: Optional[str] = str(ctx_user_id) if ctx_user_id else None
                 # A VERIFIED approval authorizes the guidance task (and only it)
                 # for actions that need WA authorization, such as MEMORIZE to
-                # IDENTITY scope. An unsigned legacy resolution grants nothing.
+                # IDENTITY scope.
                 wa_authorization: Optional[WAAuthorization] = None
                 if verification is DeferralVerification.VERIFIED:
                     wa_authorization = WAAuthorization(
@@ -1473,6 +1516,8 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
                         # The exact amendment the WA approved, and its signed digest (#1366 F1).
                         amendment_text=response.amendment_text,
                         amendment_sha256=response.amendment_sha256,
+                        # The tool rule the WA set on approve, which that digest commits to with the text.
+                        amendment_tool_rule=response.amendment_tool_rule,
                         # What the agent proposed and its M-1 justification (#1366): the guidance
                         # task's write is reviewed by the consciences with them attached.
                         proposed_amendment=_context_text(deferral_info, PROPOSED_AMENDMENT_CONTEXT_KEY),

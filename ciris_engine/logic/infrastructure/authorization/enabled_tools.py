@@ -24,6 +24,7 @@ not go live until priming is guaranteed at runtime bootstrap.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from typing import Any, FrozenSet, List, Optional, Protocol, runtime_checkable
@@ -133,10 +134,36 @@ def cached_enabled_tools() -> Optional[FrozenSet[str]]:
     return _CACHED_TOOLS
 
 
+_REFRESH_TASK: Optional["asyncio.Task[FrozenSet[str]]"] = None
+
+
+def refresh_enabled_tools_soon(ttl_seconds: float = DEFAULT_TTL_SECONDS) -> None:
+    """Re-sweep the registry in the background when the cached set is older than the TTL.
+
+    For the synchronous issuance path, which cannot await a sweep: before this,
+    only the async path ever refreshed the cache, so a set resolved before a tool
+    service registered stayed in every synchronously issued envelope until some
+    async issuance happened to run. The envelope issued now still carries the
+    cached set; the ones after the sweep carry the fresh one. No running loop, a
+    fresh cache, or a sweep already in flight: nothing to do.
+    """
+    global _REFRESH_TASK
+    if _CACHED_TOOLS is not None and _cache_is_fresh(ttl_seconds):
+        return
+    if _REFRESH_TASK is not None and not _REFRESH_TASK.done():
+        return
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return
+    _REFRESH_TASK = loop.create_task(prime_enabled_tools(ttl_seconds=ttl_seconds), name="refresh_enabled_tools")
+
+
 def reset_enabled_tools_cache() -> None:
     """Clear cache and registered source. For tests and runtime teardown."""
-    global _CACHED_TOOLS, _CACHED_AT, _REGISTERED_SOURCE
+    global _CACHED_TOOLS, _CACHED_AT, _REGISTERED_SOURCE, _REFRESH_TASK
     _CACHED_TOOLS = None
+    _REFRESH_TASK = None
     _CACHED_AT = 0.0
     _REGISTERED_SOURCE = None
 
@@ -146,6 +173,7 @@ __all__ = [
     "ToolNameSource",
     "cached_enabled_tools",
     "prime_enabled_tools",
+    "refresh_enabled_tools_soon",
     "register_tool_name_source",
     "reset_enabled_tools_cache",
 ]

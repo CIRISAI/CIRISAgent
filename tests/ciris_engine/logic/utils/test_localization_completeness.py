@@ -347,14 +347,23 @@ class TestDMAPromptCompleteness:
 
     @pytest.mark.parametrize("lang_code", SUPPORTED_LANGUAGES)
     def test_dma_prompts_complete(self, prompts_dir: Path, english_prompt_files: list, lang_code: str):
-        """Test that all English prompt files exist in localized directory."""
+        """Every English prompt file exists in the localized directory, except the two that are one file for every
+        locale (``UNIVERSAL_DMA_PROMPTS``: PDMA and IDMA), which must NOT
+        have a copy there."""
+        from ciris_engine.logic.dma.prompt_loader import UNIVERSAL_DMA_PROMPTS
+
         localized_dir = prompts_dir / "localized" / lang_code
 
         if not localized_dir.exists():
             pytest.skip(f"DMA prompts directory for {lang_code} does not exist yet")
 
+        universal = {f"{name}.yml" for name in UNIVERSAL_DMA_PROMPTS}
+        assert universal == {"pdma_ethical.yml", "idma.yml"}
+        assert universal <= set(english_prompt_files)
         localized_files = [f.name for f in localized_dir.glob("*.yml")]
-        missing = set(english_prompt_files) - set(localized_files)
+        shadowing = universal & set(localized_files)
+        assert not shadowing, f"{lang_code} copies of universal DMA prompts would shadow the one file: {shadowing}"
+        missing = set(english_prompt_files) - universal - set(localized_files)
 
         # Filter out test/example files that may not need translation
         missing = {f for f in missing if not f.startswith("test_")}
@@ -363,13 +372,14 @@ class TestDMAPromptCompleteness:
 
 
 class TestConsciencePromptCompleteness:
-    """Every conscience prompt the i18n lane translates exists in every locale.
+    """Every prompt file the i18n lane writes exists in every locale, and no conscience prompt is among them.
 
     The ``prompts`` lane target covers the DMA and the conscience roots
     (``localization/prompt_localize.py``, ``PROMPT_ROOTS``). It can only write a
-    field into a locale file that exists, so a missing file is a conscience that
-    never leaves English. The polyglot optimization veto is the exception: one
-    universal prompt, and a per-locale mirror would shadow it.
+    field into a locale file that exists, so a missing file is a stage that
+    never leaves English. Of the conscience prompts only IRIS-F (``fidelity_conscience``) is the lane's: IRIS-V
+    is one polyglot prompt and IRIS-G engine English (``UNIVERSAL_CONSCIENCE_PROMPTS``), as PDMA and IDMA are one
+    file for every locale (``UNIVERSAL_DMA_PROMPTS``), and a per-locale mirror of any of those would shadow it.
     """
 
     @pytest.fixture(scope="class")
@@ -385,14 +395,18 @@ class TestConsciencePromptCompleteness:
     def test_every_lane_owned_prompt_file_exists(self, lane, lang_code: str):
         paths = lane.locale_rel_paths(lang_code)
         conscience = [p for p in paths if p.startswith(lane.CONSCIENCE_PROMPTS_REL + "/")]
-        assert len(conscience) == 3, conscience  # coherence, entropy, epistemic humility
+        assert [p.rsplit("/", 1)[1] for p in conscience] == ["fidelity_conscience.yml"], conscience
+        names = {p.rsplit("/", 1)[1] for p in paths}
+        assert {"action_selection_pdma.yml", "tsaspdma.yml"} <= names  # the drafter and second passes are localized
+        assert not {"pdma_ethical.yml", "idma.yml"} & names
         missing = [p for p in paths if not (PROJECT_ROOT / p).is_file()]
         assert missing == [], f"{lang_code}: the prompts lane cannot write {missing}"
 
     @pytest.mark.parametrize("lang_code", SUPPORTED_LANGUAGES)
     def test_no_polyglot_conscience_is_mirrored(self, lane, lang_code: str):
-        localized = lane.CONSCIENCE_PROMPTS / "localized" / lang_code
-        assert not [t for t in lane.POLYGLOT_TEMPLATES if (localized / f"{t}.yml").exists()]
+        for root in lane.PROMPT_ROOTS:  # IRIS-V and IRIS-G, and PDMA and IDMA in the DMA root
+            localized = root / "localized" / lang_code
+            assert not [t for t in lane.POLYGLOT_TEMPLATES if (localized / f"{t}.yml").exists()], root
 
 
 class TestGlossaryCompleteness:

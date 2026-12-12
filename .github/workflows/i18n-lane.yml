@@ -130,6 +130,11 @@ on:
         required: false
         default: false
         type: boolean
+      resplit:
+        description: "target=prompts: headers re-split with their _tail (space-separated template.field); both re-translated from the split English and written as a pair. Select both fields in keys."
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: write
@@ -159,6 +164,7 @@ jobs:
       LANGS: ${{ inputs.langs }}
       MAX_KEYS: ${{ inputs.max_keys }}
       OVERWRITE: ${{ inputs.overwrite }}
+      RESPLIT: ${{ inputs.resplit }}
       MODE: ${{ inputs.mode }}
       SHARDS: ${{ inputs.shards }}
     steps:
@@ -295,6 +301,7 @@ jobs:
       SHARD: ${{ matrix.shard }}
       MAX_KEYS: ${{ inputs.max_keys }}
       OVERWRITE: ${{ inputs.overwrite }}
+      RESPLIT: ${{ inputs.resplit }}
       MODE: ${{ inputs.mode }}
     steps:
       - uses: actions/checkout@v4
@@ -495,10 +502,19 @@ jobs:
             if [ "$STEM" = "accord" ]; then STAGE="$ACCORD_VERSION"; else STAGE="${STEM}_${ACCORD_VERSION}"; fi
             git add --all -- "localization/accord/$STAGE" ciris_engine/data/localized
           elif [ "$TARGET" = "prompts" ]; then
-            git add --all -- ciris_engine/logic/dma/prompts/localized ciris_engine/logic/conscience/prompts/localized
+            # No conscience prompt is localized since 3.0.0 (all four are one file for every locale), so that
+            # directory may not exist; a pathspec that matches nothing fails the add.
+            for d in ciris_engine/logic/dma/prompts/localized ciris_engine/logic/conscience/prompts/localized; do
+              if [ -d "$d" ]; then git add --all -- "$d"; fi
+            done
           else
             git add --all -- ciris_engine/data/localized
           fi
+          # The reasoning manifest names the localized prompts and strings by sha256 (crc-v1e section 10). Unsigned
+          # until CIRISAgent#1410, so the lane brings it up to the files it changed; once A1 signs it, a change to a
+          # covered file is a re-sign and this must become a --check that fails.
+          python3 tools/dev/regen_reasoning_manifest.py
+          git add ciris_engine/data/seed/reasoning_manifest.json
           if git diff --cached --quiet; then
             echo "nothing to commit"
             exit 0

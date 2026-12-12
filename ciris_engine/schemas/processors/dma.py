@@ -4,53 +4,27 @@ from typing import Dict, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ciris_engine.schemas.dma.bounce import BounceSummary
-from ciris_engine.schemas.dma.results import CSDMAResult, DSDMAResult, EthicalDMAResult, IDMAResult
+from ciris_engine.schemas.dma.results import EthicalDMAResult, IDMAResult
 from ciris_engine.schemas.types import ConfigMapping
 
 
-class DMAMetadata(BaseModel):
-    """Metadata for DSDMA operations."""
-
-    channel_id: Optional[str] = Field(None, description="Channel ID if available")
-    user_id: Optional[str] = Field(None, description="User ID if available")
-    platform: Optional[str] = Field(None, description="Platform name")
-    session_data: ConfigMapping = Field(default_factory=dict, description="Session-specific data")
-    metadata: ConfigMapping = Field(default_factory=dict, description="Additional context metadata")
-
-    model_config = ConfigDict(defer_build=True)
-
-
 class InitialDMAResults(BaseModel):
-    """Results from initial DMA runs - all 4 DMA results are required."""
+    """Results from the first pass: PDMA (the weighing) and IDMA (what there is to reason from), run concurrently.
+
+``idma`` is None only when no IDMA evaluator is configured; when one is, its failure fails the step like
+    PDMA's does.
+    """
 
     ethical_pdma: EthicalDMAResult = Field(..., description="Ethical PDMA result (required)")
-    csdma: CSDMAResult = Field(..., description="CSDMA result (required)")
-    dsdma: DSDMAResult = Field(..., description="DSDMA result (required)")
-    idma: Optional[IDMAResult] = Field(None, description="IDMA result (information diversity)")
+    idma: Optional[IDMAResult] = Field(None, description="IDMA result (the signed rules' outcome and the record)")
 
     # User prompts passed to each DMA (for debugging/transparency)
     ethical_pdma_prompt: Optional[str] = Field(None, description="User prompt passed to Ethical PDMA")
-    csdma_prompt: Optional[str] = Field(None, description="User prompt passed to CSDMA")
-    dsdma_prompt: Optional[str] = Field(None, description="User prompt passed to DSDMA")
     idma_prompt: Optional[str] = Field(None, description="User prompt passed to IDMA")
 
     # System prompts passed to each DMA (for debugging format instructions)
     ethical_pdma_system_prompt: Optional[str] = Field(None, description="System prompt passed to Ethical PDMA")
-    csdma_system_prompt: Optional[str] = Field(None, description="System prompt passed to CSDMA")
-    dsdma_system_prompt: Optional[str] = Field(None, description="System prompt passed to DSDMA")
     idma_system_prompt: Optional[str] = Field(None, description="System prompt passed to IDMA")
-
-    # DMA bounce summary — None when the bounce gate did not trigger.
-    # See ciris_engine.schemas.dma.bounce.BounceSummary and FSD/DMA_BOUNCE.md.
-    bounce_summary: Optional[BounceSummary] = Field(
-        None,
-        description=(
-            "Composite bounce record. None means no DMA scored below threshold and "
-            "no bounce ran. Non-None means at least one DMA was bounced; the records "
-            "list captures attempts, chosen alternatives, and exhaustion state per DMA."
-        ),
-    )
 
     model_config = ConfigDict(defer_build=True)
 
@@ -70,13 +44,11 @@ class DMAErrors(BaseModel):
     """Collection of DMA errors."""
 
     ethical_pdma: Optional[DMAError] = Field(None, description="Ethical PDMA error")
-    csdma: Optional[DMAError] = Field(None, description="CSDMA error")
-    dsdma: Optional[DMAError] = Field(None, description="DSDMA error")
     idma: Optional[DMAError] = Field(None, description="IDMA error")
 
     def has_errors(self) -> bool:
         """Check if any errors occurred."""
-        return any([self.ethical_pdma, self.csdma, self.dsdma, self.idma])
+        return any([self.ethical_pdma, self.idma])
 
     model_config = ConfigDict(defer_build=True)
 
@@ -85,10 +57,6 @@ class DMAErrors(BaseModel):
         errors = []
         if self.ethical_pdma:
             errors.append(f"ethical_pdma: {self.ethical_pdma.error_message}")
-        if self.csdma:
-            errors.append(f"csdma: {self.csdma.error_message}")
-        if self.dsdma:
-            errors.append(f"dsdma: {self.dsdma.error_message}")
         if self.idma:
             errors.append(f"idma: {self.idma.error_message}")
         return "; ".join(errors) if errors else "No errors"
@@ -101,9 +69,7 @@ class ActionSelectionContext(BaseModel):
     task_id: str = Field(..., description="Task ID")
     channel_id: Optional[str] = Field(None, description="Channel ID if available")
     ethical_pdma_result: EthicalDMAResult = Field(..., description="Ethical evaluation")
-    csdma_result: CSDMAResult = Field(..., description="Common sense evaluation")
-    dsdma_result: Optional[DSDMAResult] = Field(None, description="Domain specific evaluation")
-    idma_result: Optional[IDMAResult] = Field(None, description="Information diversity evaluation")
+    idma_result: Optional[IDMAResult] = Field(None, description="IDMA's reading of the rules and the record")
     metadata: ConfigMapping = Field(default_factory=dict, description="Additional context")
 
     model_config = ConfigDict(defer_build=True)
@@ -127,13 +93,11 @@ class DMAOrchestratorStatus(BaseModel):
     circuit_breakers: Dict[str, CircuitBreakerStatus] = Field(..., description="Circuit breaker states")
     retry_limit: int = Field(..., description="Retry limit for DMAs")
     timeout_seconds: float = Field(..., description="Timeout for DMA execution")
-    dsdma_available: bool = Field(..., description="Whether DSDMA is configured")
 
     model_config = ConfigDict(defer_build=True)
 
 
 __all__ = [
-    "DMAMetadata",
     "InitialDMAResults",
     "DMAError",
     "DMAErrors",

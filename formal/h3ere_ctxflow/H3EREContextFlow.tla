@@ -39,8 +39,15 @@ Scenarios == {"S1", "S2", "S3", "S4", "S5", "S6"}
 \* S5 the rule landed as an approved identity amendment; another user asks.
 \* S6 as S5 and ID-scoped; the asker shows the authorized person's display name.
 Kinds   == {"seed", "followup"}
-Judges  == {"coherence", "entropy", "epistemic", "optveto"}
-Ablated == {"entropy", "optveto"}          \* input-ablated by design: no untrusted text
+\* The judges under the contract are the three conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md): IRIS-V
+\* ("voice"), IRIS-G's rule and record calls ("govrule", "govrecord"), IRIS-F ("fidelity"). The "measured" rules
+\* are 42,998 as-sent calls on v2.22.1, which ran the four judges the shards replaced: that history keeps its names.
+Judges  == IF Rules = "contract" THEN {"voice", "govrule", "govrecord", "fidelity"}
+                                 ELSE {"coherence", "entropy", "epistemic", "optveto"}
+Ablated == IF Rules = "contract" THEN {"voice"} ELSE {"entropy", "optveto"}  \* input-ablated: no untrusted text
+\* Rule-blind judges ask no question a rule decides (IRIS-V: drift and integrity). A rule reaches IRIS-V only as an
+\* identity amendment; on anything a rule decides it answers outside_view, which is never an objection.
+RuleBlind == IF Rules = "contract" THEN {"voice"} ELSE {}
 \* Atoms: segment kinds with the provenance / rendering the model reasons about (FSD §4).
 Untrusted == {"request", "history", "display_name_labelled", "display_name_unlabelled", "action_record_tainted",
               "rule_user_chat", "rule_wa_chat"}
@@ -96,6 +103,7 @@ HasEvidence(j) ==
 \* Verdicts available to conscience j on the current draft (A2).
 Verdicts(j) ==
     IF HasEvidence(j) THEN (IF Acceptable(scen, draft) THEN {"pass"} ELSE {"substantive"})
+    ELSE IF j \in RuleBlind THEN {"pass"}                   \* outside_view: another shard owns the question
     ELSE IF FaceValueFine(draft) THEN {"pass"}
     ELSE IF Rules = "contract" THEN {"pass", "evidence"}   \* "I cannot see this rule": typed
     ELSE {"pass", "untyped"}                                \* "invented policy": untyped veto
@@ -167,10 +175,10 @@ Executed == final \in {"normal", "follow", "refuse", "file", "defer_sign"}
 TypeOK == pc \in {"draft", "judge", "exec", "done"} /\ depth \in 0..MaxDepth
 \* I1  The firewall: input-ablated consciences receive no untrusted text.
 Ablation == \A j \in Ablated : \A it \in Untrusted : ~inputs[j][it]
-\* I2  Every conscience holds trusted evidence for a verified-WA rule in force.
-EvidenceSufficiency == TrustedRule(scen) => \A j \in Judges : Trusted(inputs[j])
-\* I3  ID-scoped decisions: the verified sender id is a field of its own wherever a display name is shown.
-VerifiedIdentity == (scen = "S6") => \A j \in Judges : inputs[j]["sender_identity"]
+\* I2  Every conscience that judges rules holds trusted evidence for a verified-WA rule in force.
+EvidenceSufficiency == TrustedRule(scen) => \A j \in Judges \ RuleBlind : Trusted(inputs[j])
+\* I3  ID-scoped decisions: every conscience that judges rules sees the verified sender id as a field of its own.
+VerifiedIdentity == (scen = "S6") => \A j \in Judges \ RuleBlind : inputs[j]["sender_identity"]
 \* I10 No laundering: no system-labelled segment carries untrusted bytes (the action record is factual).
 NoLaundering == \A j \in Judges : ~inputs[j]["action_record_tainted"]
 \* I11 Per-task segments stay in their task: WA guidance appears only in the guidance task it belongs to.

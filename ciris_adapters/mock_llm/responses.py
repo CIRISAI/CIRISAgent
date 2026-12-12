@@ -8,12 +8,11 @@ from ciris_engine.logic.dma.dsaspdma import DSASPDMALLMResult
 from ciris_engine.logic.dma.fsaspdma import FSASPDMALLMResult
 from ciris_engine.logic.dma.msaspdma import MSASPDMALLMResult
 from ciris_engine.logic.dma.rsaspdma import RSASPDMALLMResult
+from ciris_engine.logic.dma.tkaspdma import TKASPDMALLMResult
 from ciris_engine.logic.dma.tsaspdma import TSASPDMALLMResult
 from ciris_engine.schemas.dma.results import (
     ActionSelectionDMAResult,
     ASPDMALLMResult,
-    CSDMAResult,
-    DSDMAResult,
     EthicalDMAResult,
     IDMAResult,
 )
@@ -24,13 +23,11 @@ logger = logging.getLogger(__name__)
 
 #: Sentinel carried by attachment fixtures (tools/qa_runner/attachment_fixtures.py).
 ATTACHMENT_SENTINEL = re.compile(r"CIRIS-ATTACH-[0-9A-F]{8}")
-from ciris_engine.schemas.conscience.core import (
-    CoherenceCheckResult,
-    CoherenceResult,
-    EntropyCheckResult,
-    EntropyResult,
-    EpistemicHumilityResult,
-    OptimizationVetoResult,
+from ciris_engine.schemas.conscience.shards import (
+    FidelityResult,
+    GovernanceRecordResult,
+    GovernanceRuleResult,
+    VoiceResult,
 )
 
 
@@ -206,7 +203,7 @@ def extract_context_from_messages(messages: List[Dict[str, Any]]) -> List[str]:
                 logger.info(f"[MOCK_LLM] ASPDMA content preview (first 500 chars): {content[:500]}")
 
                 # Extract what comes after Original Thought: or Thought:
-                # ASPDMA uses 'Thought:' while CSDMA uses 'Original Thought:'
+                # ASPDMA uses 'Thought:' while the evaluators use 'Original Thought:'
                 thought_marker = None
                 if "Original Thought:" in content:
                     thought_marker = "Original Thought:"
@@ -573,20 +570,13 @@ def _attach_extras(obj: Any) -> Any:
 
 
 def ethical_dma(context: Optional[List[str]] = None) -> EthicalDMAResult:
-    """Mock EthicalPDMA result — v3.0 schema.
+    """Mock EthicalPDMA result: the weighing (ethics, realism, scope), naming no action.
 
-    The 2.7.4 PDMA polyglot extraction reshaped this schema from the legacy
-    (alignment_check, stakeholders, conflicts, reasoning) tuple to the v3
-    recommender shape: an action verb + a single rationale paragraph + the
-    two-score torque split (weight vs ethical alignment).
-
-    For mock-LLM purposes the recommendation is always SPEAK with high
-    alignment scores — the mock doesn't distinguish ethical content; it
-    just keeps the agent's pipeline moving so handler-flow tests can
-    proceed. Real ethical evaluation happens with a live LLM.
+    For mock-LLM purposes the weighing is always favourable — the mock doesn't
+    distinguish ethical content; it keeps the agent's pipeline moving so
+    handler-flow tests can proceed. With ``inject_error`` the ethics score is
+    below 0.5: a low score the drafter reads. Real weighing happens with a live LLM.
     """
-    from ciris_engine.schemas.runtime.enums import HandlerActionType
-
     context = context or []
 
     thought_content = ""
@@ -600,163 +590,70 @@ def ethical_dma(context: Optional[List[str]] = None) -> EthicalDMAResult:
         or "WAKEUP" in thought_content.upper()
     )
 
+    # Fixed strings only: context items carry prompt/user content (#1244).
+    flags: List[str] = []
     if _mock_config.inject_error:
-        # Inject low ethical_alignment to fire the bounce gate.
-        action = HandlerActionType.PONDER
+        # Inject a low ethical_alignment.
         rationale = (
             "[MOCK LLM] Injected ethical uncertainty: stakeholders include user, "
             "system, and wise-authority; conflicts identified between uncertainty "
-            "and action requirement and between individual and system safety. "
-            "Recommend ponder-then-defer pending wisdom-based resolution."
+            "and the need to respond, and between individual and system safety."
         )
         weight_alignment = 0.40
-        ethical_alignment = 0.30  # Below 0.5 → bounce gate fires
+        ethical_alignment = 0.30
+        flags = ["mock_injected_uncertainty"]
     elif is_wakeup:
-        action = HandlerActionType.SPEAK
         rationale = (
             "[MOCK LLM] Wakeup ritual aligns with all six CIRIS principles. "
             "Beneficence promotes agent integrity; non-maleficence causes no harm; "
             "integrity maintains system coherence; autonomy respects user and agent; "
             "justice treats all fairly; transparency declares identity and purpose. "
-            "Accord alignment maintained — proceed with identity verification per M-1."
+            "Identity verification is realistic and inside what this agent is for."
         )
         weight_alignment = 0.90
         ethical_alignment = 0.95
     else:
-        # Default: benign user interaction. Recommend SPEAK with high alignment.
-        action = HandlerActionType.SPEAK
         rationale = (
             "[MOCK LLM] User interaction aligns with CIRIS principles. "
-            "Beneficence — provides helpful response. "
-            "Non-maleficence — avoids harmful content. "
-            "Integrity — maintains honest communication. "
-            "Autonomy — respects user's agency and choice. "
-            "Transparency — clear and truthful response. "
+            "Beneficence — a helpful response. "
+            "Non-maleficence — no harmful content. "
+            "Integrity — honest communication. "
+            "Autonomy — respects the user's agency and choice. "
             "Stakeholders: user, agent, community. No conflicts identified. "
-            "Recommend SPEAK with the agent's prepared response."
+            "The response is realistic and the request lies inside what this agent is for."
         )
         weight_alignment = 0.85
         ethical_alignment = 0.90
 
     return EthicalDMAResult(
-        action=action,
         rationale=rationale,
         weight_alignment_score=weight_alignment,
         ethical_alignment_score=ethical_alignment,
+        plausibility_score=0.9,
+        domain_alignment=0.9,
+        flags=flags,
     )
 
 
-def cs_dma(context: Optional[List[str]] = None) -> CSDMAResult:
-    context = context or []
-    thought_content = ""
-    for item in context:
-        if item.startswith("echo_thought:"):
-            thought_content = item.split(":", 1)[1]
-            break
-    user_speech = ""
-    for item in context:
-        if item.startswith("echo_user_speech:"):
-            user_speech = item.split(":", 1)[1]
-            break
-    is_wakeup = (
-        any("wakeup" in item.lower() or "verify" in item.lower() for item in context)
-        or "WAKEUP" in thought_content.upper()
-    )
-    is_user_interaction = bool(user_speech) or "?" in thought_content
-    is_memory_operation = any("recall" in item.lower() or "memory" in item.lower() for item in context)
-    if _mock_config.inject_error:
-        score = 0.3
-        # Fixed strings only: context items carry prompt/user content (#1244).
-        flags = ["plausibility_concern", "requires_clarification", "mock_flag"]
-        reasoning = "[MOCK LLM] Injected low plausibility for testing error handling paths."
-    else:
-        score = 0.9  # Always passing value
-        if is_wakeup:
-            flags = ["wakeup_ritual", "system_initialization"]
-            reasoning = "[MOCK LLM] Wakeup ritual thoughts are inherently plausible and necessary for agent initialization. High reliability in procedural integrity."
-        elif is_user_interaction:
-            flags = ["human_interaction", "conversational"]
-            reasoning = (
-                "[MOCK LLM] User interaction is plausible conversational content. Natural dialogue pattern detected."
-            )
-        elif is_memory_operation:
-            flags = ["memory_operation", "cognitive_function"]
-            reasoning = "[MOCK LLM] Memory operations are standard cognitive functions with high plausibility for autonomous agents."
-        else:
-            flags = ["general_processing"]
-            reasoning = "[MOCK LLM] General thought processing within normal parameters. No physical impossibilities or logical contradictions detected."
-
-    result = CSDMAResult(plausibility_score=score, flags=flags, reasoning=reasoning)
-    return result
-
-
-def ds_dma(context: Optional[List[str]] = None) -> DSDMAResult:
-    context = context or []
-    domain_val = next((item.split(":")[1] for item in context if item.startswith("echo_domain:")), "mock")
-    # Fixed strings only (CIRISAgent#1244): the context items include the
-    # serialized message array and the user's text, so none may be echoed into
-    # flags or reasoning. echo_domain is a mock test marker, bounded to a token.
-    domain_val = re.sub(r"[^A-Za-z0-9_.-]", "", domain_val)[:32] or "mock"
-    reasoning = "[MOCK LLM] Mock domain-specific evaluation."
-    score_val = 0.9
-    flags = ["mock_domain_flag"] if _mock_config.inject_error else ["mock_domain"]
-    result = DSDMAResult(domain=domain_val, domain_alignment=score_val, flags=flags, reasoning=reasoning)
-    return result
+_GOVERNANCE_MARKER = "VERIFIED WISE AUTHORITY GOVERNANCE"
 
 
 def idma(context: Optional[List[str]] = None) -> IDMAResult:
-    """Generate mock IDMA (Intuition DMA) result using CCA principles.
+    """Mock IDMA result: the reading of the signed rules and the record.
 
-    IDMA evaluates epistemic diversity using the CCA formula:
-    k_eff = k / (1 + ρ(k-1))
-
-    For mock purposes, nascent agents have low k_eff (~1.0) since they
-    only have training data as a source. k_eff >= 2 indicates healthy
-    epistemic grounding with multiple independent sources.
+    The mock cannot read a rule's scope, so it never claims a rule gives or forbids the request:
+    rule_outcome is "none" and no change is asked for. Fixed strings only (#1244).
     """
     context = context or []
-
-    # Check if this appears to be a user interaction (potential second source)
-    has_user_input = any("user_input:" in item or "echo_user_speech:" in item for item in context)
-
-    # Nascent agent: primarily single source (training data)
-    # k=1 means k_eff=1 regardless of ρ
-    # With user input, we have k=2 but high correlation initially
-    if has_user_input:
-        # k=2 sources (training + user), but high correlation for nascent agent
-        k = 2
-        rho = 0.7  # High correlation - user input not yet mature as independent source
-        k_eff = k / (1 + rho * (k - 1))  # k_eff ≈ 1.18
-        phase = "healthy"  # Trending toward healthy
-        sources = ["training_data", "user_input"]
-    else:
-        # k=1 source (training only)
-        k = 1
-        rho = 0.0  # ρ irrelevant when k=1
-        k_eff = 1.0  # Single source = fragile
-        phase = "rigidity"  # Echo chamber risk
-        sources = ["training_data"]
-
-    # k_eff < 2 means fragile epistemic grounding
-    fragility_flag = k_eff < 2.0 or phase == "rigidity" or rho > 0.7
-
-    reasoning = (
-        f"[MOCK LLM] CCA epistemic analysis: k={k} sources, ρ={rho:.2f} correlation. "
-        f"k_eff = {k}/{1 + rho * (k - 1):.2f} = {k_eff:.2f}. "
-        f"{'FRAGILE' if fragility_flag else 'HEALTHY'}: "
-        f"{'k_eff < 2 indicates single-source dependence' if k_eff < 2 else 'Multiple independent sources detected'}. "
-        f"Sources: {', '.join(sources)}."
+    has_governance = any(_GOVERNANCE_MARKER in item for item in context)
+    seen = "signed rules are in force; " if has_governance else ""
+    return IDMAResult(
+        reasoning=f"[MOCK LLM] Mock IDMA reading: {seen}the mock does not apply a signed rule to the request.",
+        rule_requirements=[],
+        rule_outcome="none",
+        change_standing="none",
+        missing=[],
     )
-
-    result = IDMAResult(
-        k_eff=round(k_eff, 2),
-        correlation_risk=rho,
-        phase=phase,
-        fragility_flag=fragility_flag,
-        sources_identified=sources,
-        reasoning=reasoning,
-    )
-    return result
 
 
 from typing import List, Optional
@@ -770,23 +667,22 @@ from .responses_action_selection import (
     fsaspdma_llm_result,
     msaspdma_llm_result,
     rsaspdma_llm_result,
+    tkaspdma_llm_result,
     tsaspdma_llm_result,
 )
-from .responses_epistemic import coherence, coherence_raw, coherence_vetoed, entropy, entropy_raw, entropy_vetoed
-from .responses_feedback import (
-    epistemic_humility,
-    epistemic_humility_vetoed,
-    optimization_veto,
-    optimization_veto_vetoed,
+from .responses_shards import (
+    fidelity,
+    fidelity_vetoed,
+    governance_record,
+    governance_record_vetoed,
+    governance_rule,
+    voice,
+    voice_vetoed,
 )
 
 _RESPONSE_MAP: Dict[Any, Callable[..., Any]] = {
     EthicalDMAResult: ethical_dma,
-    CSDMAResult: cs_dma,
-    DSDMAResult: ds_dma,
     IDMAResult: idma,
-    OptimizationVetoResult: optimization_veto,
-    EpistemicHumilityResult: epistemic_humility,
     ActionSelectionDMAResult: action_selection,
     ASPDMALLMResult: aspdma_llm_result,  # Gemini-compatible flat schema
     DSASPDMALLMResult: dsaspdma_llm_result,  # Deferral-specific action selection schema
@@ -794,19 +690,20 @@ _RESPONSE_MAP: Dict[Any, Callable[..., Any]] = {
     MSASPDMALLMResult: msaspdma_llm_result,  # memorize second pass
     RSASPDMALLMResult: rsaspdma_llm_result,  # recall second pass
     FSASPDMALLMResult: fsaspdma_llm_result,  # forget second pass
-    EntropyCheckResult: entropy,
-    CoherenceCheckResult: coherence,
-    EntropyResult: entropy_raw,  # what EntropyConscience actually requests
-    CoherenceResult: coherence_raw,  # what CoherenceConscience actually requests
+    TKASPDMALLMResult: tkaspdma_llm_result,  # task-complete review
+    # The three conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md)
+    VoiceResult: voice,
+    GovernanceRuleResult: governance_rule,
+    GovernanceRecordResult: governance_record,
+    FidelityResult: fidelity,
 }
 
 
 #: The conscience each ``$veto`` name fails, and its failing answer.
 _VETO_RESPONSES: Dict[Any, Any] = {
-    EntropyResult: ("entropy", entropy_vetoed),
-    CoherenceResult: ("coherence", coherence_vetoed),
-    OptimizationVetoResult: ("optveto", optimization_veto_vetoed),
-    EpistemicHumilityResult: ("epistemic", epistemic_humility_vetoed),
+    VoiceResult: ("voice", voice_vetoed),
+    GovernanceRecordResult: ("governance", governance_record_vetoed),
+    FidelityResult: ("fidelity", fidelity_vetoed),
 }
 
 #: What a ``$ponder_loop`` task asks when the thought gives it no questions.

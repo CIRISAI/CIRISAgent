@@ -168,7 +168,7 @@ class SQLVerificationResult(BaseModel):
         default_factory=dict, description="Remaining data by table (should be empty)"
     )
     verification_timestamp: str = Field(..., description="Verification timestamp")
-    cryptographic_proof: Optional[str] = Field(default=None, description="Hybrid signature: ed25519+ml-dsa-65:<key_id>:<ed25519_b64>:<ml_dsa_65_b64>")
+    cryptographic_proof: Optional[str] = Field(default=None, description="Composite signature, domain ciris.agent.external_data_sql.v1: ML-DSA-65-Ed25519:<key_id>:<signature_b64>")
     error: Optional[str] = Field(default=None, description="Error message if failed")
 
 

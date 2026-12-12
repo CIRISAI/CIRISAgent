@@ -32,6 +32,7 @@ import hashlib
 import json
 import os
 import secrets
+import struct
 import subprocess
 import sys
 import tempfile
@@ -44,10 +45,15 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from tools.qa_runner.cross_platform_chat import (
+    CALL_CODEC_AUDIO,
+    CALL_CODEC_AV1,
+    CALL_VIDEO_FRAME_BYTES,
+    LAYER_CALL,
     LAYER_CONTACTS,
     LAYER_LOCAL_API,
     LAYER_MESSAGE,
     LAYER_ROOM,
+    CallSocket,
     Clock,
     CrossChatStage,
     Deadlines,
@@ -56,13 +62,20 @@ from tools.qa_runner.cross_platform_chat import (
     Node,
     StageReport,
     StepResult,
+    WebsocketsCallTransport,
+    _http_to_ws,
     _payload,
     chat_messages,
+    decode_incoming_call_frame,
+    encode_outgoing_call_frame,
     pending_invites,
     room_ready,
     room_view,
 )
 
+#: Set by `pair --node-env/--long` before dispatch: written into the request the workflow reads.
+NODE_ENV: List[str] = []
+LONG_CALLS: List[str] = []
 ROLE_REQUESTER = "requester"
 ROLE_RESPONDER = "responder"
 REPO = "CIRISAI/CIRISAgent"
@@ -70,6 +83,43 @@ NODE_C = "node-c"
 # The A/V step: a 60 s call, one stream each way (Eric, via edge).
 AV_SECONDS, AV_RATE_HZ, AV_FRAME_BYTES = 60, 30, 256  # audio-sized: 400 B A/V MDU today (leviculum#104)
 AV_JOIN_S, AV_DRAIN_S = 60.0, 15.0
+# The two call steps (#1424). The requester names a wall-clock instant this far ahead in a chat message, and both
+# halves act on it: each half runs on its own runner and never calls the other's node.
+CALL_LEAD_S = 20.0
+# Once a half has the peer's audio and video it says so in its own audio frames, and stays this long at most for the
+# peer to say the same, so neither hangs up on a peer that is still waiting.
+CALL_ACK_LINGER_S = 10.0
+# A long call's frames carry: tag | seq (4 bytes) | sender wall clock ms (8 bytes) | padding.
+LONG_FRAME_HEADER = struct.Struct(">IQ")
+LONG_DRAIN_S = 10.0
+
+
+@dataclass(frozen=True)
+class LongCall:
+    """A sustained call: `seconds` of one video stream each way at `fps` frames of `frame_bytes`."""
+
+    seconds: int
+    fps: int
+    frame_bytes: int
+
+    @classmethod
+    def parse(cls, spec: str) -> "LongCall":
+        s, f, b = (int(x) for x in spec.split(":"))
+        if not (10 <= s <= 900 and 1 <= f <= 60 and 64 <= b <= 65536):
+            raise ValueError(f"long call {spec!r}: SECONDS:FPS:BYTES within 10-900 s, 1-60 fps, 64-65536 bytes")
+        return cls(s, f, b)
+
+    @property
+    def kbps(self) -> float:
+        return self.fps * self.frame_bytes * 8 / 1000
+
+    @property
+    def label(self) -> str:
+        return f"{self.seconds}s at {self.fps} fps x {self.frame_bytes} B ({self.kbps:.0f} kbit/s each way)"
+
+
+def _utc(wall: float) -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(wall)) + f".{int(wall % 1 * 1000):03d}Z"
 
 
 @dataclass
@@ -115,6 +165,22 @@ class PeerHalf(CrossChatStage):
         self.me, self.peer, self.role = me, remote, role
         self.report = StageReport(pair=[me.name, peer.name])
         self.av_record: Dict[str, object] = {}
+        #: Wall-clock seconds; the two halves agree on instants by it (their runners keep network time).
+        self.wall: Callable[[], float] = time.time
+        self.long_stats: List[Dict[str, object]] = []
+        self.long_times: List[Dict[str, object]] = []
+        #: add_by=both: EACH side adds the other by its code, as two people who have not announced do
+        #: (Eric 2026-11-06, CIRISPersist#1140). No request crosses on a one-sided add between them.
+        self.both_add = False
+
+    def _add_step(self) -> Tuple[str, str, Callable[[], str]]:
+        """The requester's add: by the peer's contact code, or, when this half was given no code, by the person's
+        key id alone (CIRISServer#944: the binding then has to come from the canonical group on request)."""
+        me, peer = self.me, self.peer
+        if peer.code:
+            return f"add:{me.name}->{peer.name}", LAYER_CONTACTS, lambda: self.add(me, peer)
+        step = f"add-by-id:{me.name}->{peer.name}"
+        return step, LAYER_CONTACTS, lambda: self.add(me, peer, key_id=str(peer.fed_id), step=step)
 
     # -- one-sided steps the two-node stage does not have --
 
@@ -250,43 +316,47 @@ class PeerHalf(CrossChatStage):
         return (block * (size // len(block) + 1))[:size]
 
     def files_one_side(self, cid: str, label: str) -> str:
-        """Each side puts a file in the room, then opens the peer's and checks every byte."""
+        """Each side puts a file in the room, then opens the peer's and checks every byte.
+
+        The 0.6 room-file wire (ciris-client 0.6.4, DriveV62): write ``POST /v1/chat/{cid}/files`` with ``name``,
+        ``format`` and ``data_base64``; list ``GET /v1/chat/{cid}/files``; read ``GET /v1/chat/{cid}/files/{id}``.
+        A row that has not opened here lists ``name: null`` with an ``unopened_reason``; a file still arriving
+        answers ``files.chunks_pending`` on the read and is polled again.
+        """
         me, peer, size, step = self.me.name, self.peer.name, FILE_SIZES[label], f"files:{label}"
+        room = f"/v1/chat/{urllib.parse.quote(cid, safe='')}/files"
         r = self._call(
             self.me,
             "POST",
-            "/v1/files",
+            room,
             {
-                "cohort": "community",
-                "room_id": cid,
-                "bytes_base64": base64.b64encode(self.file_body(me, size)).decode(),
-                "media_type": "application/octet-stream",
-                "filename": f"nat-peer-{me}-{label}-{self.nonce}.bin",
+                "name": f"nat-peer-{me}-{label}-{self.nonce}.bin",
+                "format": "application/octet-stream",
+                "data_base64": base64.b64encode(self.file_body(me, size)).decode(),
             },
         )
         if not r.ok:
             raise self._fail(step, LAYER_MESSAGE, f"{me} could not put a {size} byte file in the room: {r.brief()}")
         started = self.clock.now()
         name, want = f"nat-peer-{peer}-{label}-{self.nonce}.bin", self.file_body(peer, size)
-        room = f"cohort=community&room_id={urllib.parse.quote(cid, safe='')}"
         seen: List[str] = []
 
         def attempt(_: int) -> Optional[str]:
-            listed = self._call(self.me, "GET", f"/v1/drive?{room}&limit=200")
+            listed = self._call(self.me, "GET", room)
             page = _payload(listed.body) if listed.ok else None
-            for entry in page.get("entries", []) if isinstance(page, dict) else []:
+            for entry in page.get("files", []) if isinstance(page, dict) else []:
                 # A row held but not opened here lists no name, so it isn't a missing row.
-                if entry.get("filename") is None and entry.get("author_key_id") != self.me.fed_id:
-                    seen[:] = [f"listed sealed, {entry.get('description')}, bytes={entry.get('bytes')}"]
-                if entry.get("filename") != name:
+                if entry.get("name") is None and entry.get("author") != self.me.fed_id:
+                    seen[:] = [f"listed unopened, {entry.get('unopened_reason')}, size={entry.get('size')}"]
+                if entry.get("name") != name:
                     continue
-                seen[:] = [f"listed, bytes={entry.get('bytes')}"]
-                got = self._call(self.me, "GET", f"/v1/files/{entry.get('attestation_id')}?{room}")
+                seen[:] = [f"listed, size={entry.get('size')}, status={entry.get('status')}"]
+                got = self._call(self.me, "GET", f"{room}/{entry.get('attestation_id')}")
                 opened = _payload(got.body) if got.ok else None
-                if not isinstance(opened, dict):
-                    seen[:] = [f"listed, open answered {got.brief()}"]
+                if not isinstance(opened, dict) or "data_base64" not in opened:
+                    seen[:] = [f"listed, open answered {got.brief()}"]  # e.g. files.chunks_pending: still arriving
                     return None
-                if base64.b64decode(str(opened.get("bytes_base64", ""))) != want:
+                if base64.b64decode(str(opened.get("data_base64", ""))) != want:
                     raise self._fail(step, LAYER_MESSAGE, f"{peer}'s {size} byte file opened with different bytes")
                 return "opened"
             return None
@@ -294,7 +364,8 @@ class PeerHalf(CrossChatStage):
         if self._poll(self.d.receive_s, attempt) is None:
             raise self._fail(
                 step, LAYER_MESSAGE,
-                f"{me} never opened {peer}'s {size} byte file within {self.d.receive_s:.0f}s ({seen[0] if seen else 'never listed'})",
+                f"{me} never opened {peer}'s {size} byte file within {self.d.receive_s:.0f}s "
+                f"({seen[0] if seen else 'never listed'})",
             )
         return f"{size} bytes each way; {peer}'s opened and matched {self.clock.now() - started:.0f}s after mine went up"
 
@@ -417,6 +488,319 @@ class PeerHalf(CrossChatStage):
 
     # -- the half --
 
+    # -- calls, one side each (#1424) --
+
+    def _instant(self, cid: str, kind: str, step: str) -> float:
+        """The wall-clock instant both halves act on for one call. The requester names it; the responder reads it."""
+        me, peer = self.me.name, self.peer.name
+        if self.role == ROLE_REQUESTER:
+            at = self.wall() + CALL_LEAD_S
+            self.send(cid, f"{self.text(kind, me, peer)} at={at:.3f}", step)
+            return at
+        prefix = f"{self.text(kind, peer, me)} at="
+        found: List[float] = []
+
+        def attempt(_: int) -> Optional[str]:
+            r = self._call(self.me, "GET", f"/v1/chat/{cid}/messages")
+            for m in chat_messages(r.body) if r.ok else []:
+                body = str(m.get("body") or "")
+                if body.startswith(prefix) and m.get("mine") is False:
+                    found[:] = [float(body[len(prefix) :])]
+                    return "read"
+            return None
+
+        if self._poll(self.d.receive_s, attempt) is None:
+            raise self._fail(
+                step, LAYER_MESSAGE, f"{me} never read {peer}'s instant for the {kind} within {self.d.receive_s:.0f}s"
+            )
+        return found[0]
+
+    def _join_call(self, cid: str, step: str, trail: List[str]) -> Tuple[str, str]:
+        """Join the room's call with video: (call id, frames socket path with its one-time ticket)."""
+        r = self._call(self.me, "POST", f"/v1/chat/{cid}/call", {"video": True})  # type: ignore[dict-item]
+        p = _payload(r.body)
+        if not (r.ok and isinstance(p, dict) and p.get("frames_ticket")):
+            raise self._fail(step, LAYER_CALL, f"{self.me.name} could not join the call: {r.brief()}", trail[-6:])
+        call_id = str(p.get("call_id") or "")
+        trail.append(f"{self.me.name} joined call_id={call_id or '(not given)'}")
+        fsock = str(p.get("frames_socket") or f"/v1/chat/{cid}/call/frames")
+        return call_id, f"{fsock}?ticket={p['frames_ticket']}"
+
+    def _call_payloads(self, name: str) -> Tuple[bytes, bytes, bytes]:
+        """(audio, ack, video) as `name` sends them: the same bytes the two-node stage sends, plus the ack."""
+        audio = (f"ciris-audio-{name}-{self.nonce}".encode() + bytes(range(256)))[:96]
+        ack = (f"ciris-ack-{name}-{self.nonce}".encode() + bytes(range(256)))[:96]
+        tag = f"ciris-video-{name}-{self.nonce}|".encode()
+        body_len = CALL_VIDEO_FRAME_BYTES - len(tag)
+        pattern = bytes((i * 31 + len(name)) & 0xFF for i in range(256))
+        return audio, ack, tag + (pattern * (body_len // 256 + 1))[:body_len]
+
+    def _call_media(self, step: str, sock: CallSocket, trail: List[str]) -> str:
+        """Wait for `ready`, then send my audio and 16 KB video and wait for the peer's, byte-exact."""
+        me, peer = self.me.name, self.peer.name
+        my_audio, my_ack, my_video = self._call_payloads(me)
+        peer_audio, peer_ack, peer_video = self._call_payloads(peer)
+        got = {"audio": 0, "video": 0, "ack": 0}
+        rx = 0
+        ready = False
+        have_at: Optional[float] = None
+        last_send = -1.0
+        end = self.clock.now() + self.d.call_ready_s + self.d.call_media_s
+        while self.clock.now() < end:
+            now = self.clock.now()
+            have = got["audio"] > 0 and got["video"] > 0
+            if have and have_at is None:
+                have_at = now
+            if have and have_at is not None and (got["ack"] > 0 or now - have_at >= CALL_ACK_LINGER_S):
+                break
+            if ready and (last_send < 0 or now - last_send >= 0.5):
+                sock.send(encode_outgoing_call_frame(CALL_CODEC_AUDIO, my_ack if have else my_audio))
+                sock.send(encode_outgoing_call_frame(CALL_CODEC_AV1, my_video))
+                last_send = now
+            msg = sock.recv(0.1)
+            if msg is None:
+                self.clock.sleep(0.05)
+                continue
+            if isinstance(msg, str):
+                try:
+                    ev = json.loads(msg)
+                except ValueError:
+                    continue
+                etype = ev.get("type") if isinstance(ev, dict) else None
+                if etype == "ready":
+                    ready = True
+                    trail.append(f"{me} WS ready fragmenting={ev.get('fragmenting')}")
+                elif etype in ("call_ended", "call_full", "publish_refused", "call_replaced"):
+                    raise self._fail(step, LAYER_CALL, f"{me}'s call socket received {etype}: {ev}", trail[-8:])
+                continue
+            try:
+                frame = decode_incoming_call_frame(msg)
+            except ValueError as exc:
+                raise self._fail(step, LAYER_CALL, f"{me} received a malformed frame: {exc}", trail[-8:])
+            rx += 1
+            if frame.codec_id == CALL_CODEC_AUDIO and frame.payload in (peer_audio, peer_ack):
+                got["audio"] += 1
+                got["ack"] += frame.payload == peer_ack
+            elif frame.codec_id == CALL_CODEC_AV1 and frame.payload == peer_video:
+                got["video"] += 1
+        missing = [k for k in ("audio", "video") if not got[k]]
+        if missing:
+            raise self._fail(
+                step,
+                LAYER_CALL,
+                f"{me} got no {' or '.join(missing)} from {peer} within {self.d.call_media_s:.0f}s of the socket "
+                f"({'ready' if ready else 'never ready'}, {rx} frame(s) received)",
+                trail[-8:],
+            )
+        return (
+            f"{me} received {peer}'s audio and {CALL_VIDEO_FRAME_BYTES}-byte video byte-exact "
+            f"(audio={got['audio']} video={got['video']}, peer confirmed mine: {'yes' if got['ack'] else 'not seen'})"
+        )
+
+    def _call_stream(self, step: str, sock: CallSocket, trail: List[str], spec: LongCall, end_wall: float) -> str:
+        """Send my video stream at the spec's rate until `end_wall`, read the peer's, then drain. What arrived:
+        frames, bytes, rate, loss by sequence gaps, and one-way latency from the sender's wall clock (the two
+        runners keep network time, so it is approximate, to tens of ms)."""
+        me, peer = self.me.name, self.peer.name
+        tag_me = f"ciris-long-{me}-{self.nonce}|".encode()
+        tag_peer = f"ciris-long-{peer}-{self.nonce}|".encode()
+        pad = b"\x5a" * max(0, spec.frame_bytes - len(tag_me) - LONG_FRAME_HEADER.size)
+        interval = 1.0 / spec.fps
+        sent = sent_bytes = rx = rx_bytes = 0
+        seqs: set = set()
+        lat_ms: List[float] = []
+        refused: List[str] = []
+        ready = False
+        first_rx: Optional[float] = None
+        last_rx: Optional[float] = None
+        next_send = self.wall()
+        while self.wall() < end_wall + LONG_DRAIN_S:
+            now = self.wall()
+            if ready and now < end_wall and now >= next_send:
+                frame = tag_me + LONG_FRAME_HEADER.pack(sent, int(now * 1000)) + pad
+                sock.send(encode_outgoing_call_frame(CALL_CODEC_AV1, frame))
+                sent += 1
+                sent_bytes += len(frame)
+                next_send += interval
+                if next_send < now - 1.0:  # fell behind by a second: do not burst to catch up
+                    next_send = now
+            msg = sock.recv(min(0.02, interval / 2))
+            if msg is None:
+                self.clock.sleep(0.02 if not ready else 0.005)
+                continue
+            if isinstance(msg, str):
+                try:
+                    ev = json.loads(msg)
+                except ValueError:
+                    continue
+                etype = ev.get("type") if isinstance(ev, dict) else None
+                if etype == "ready":
+                    ready = True
+                    next_send = self.wall()
+                    trail.append(f"{me} WS ready fragmenting={ev.get('fragmenting')}")
+                elif etype == "publish_refused":
+                    refused.append(str(ev.get("reason") or ev))
+                elif etype in ("call_ended", "call_full", "call_replaced"):
+                    raise self._fail(step, LAYER_CALL, f"{me}'s call socket received {etype} mid-call: {ev}", trail[-8:])
+                continue
+            try:
+                frame_in = decode_incoming_call_frame(msg)
+            except ValueError:
+                continue
+            body = frame_in.payload
+            if frame_in.codec_id != CALL_CODEC_AV1 or not body.startswith(tag_peer):
+                continue
+            seq, sent_ms = LONG_FRAME_HEADER.unpack_from(body, len(tag_peer))
+            t_rx = self.wall()
+            first_rx = first_rx if first_rx is not None else t_rx
+            last_rx = t_rx
+            rx += 1
+            rx_bytes += len(body)
+            seqs.add(seq)
+            lat_ms.append(t_rx * 1000 - sent_ms)
+        if not rx:
+            raise self._fail(
+                step,
+                LAYER_CALL,
+                f"{me} received none of {peer}'s stream ({'ready' if ready else 'never ready'}; sent {sent} frames, "
+                f"{len(refused)} refused{': ' + refused[0] if refused else ''})",
+                trail[-8:],
+            )
+        expected = max(seqs) + 1
+        loss = 1 - len(seqs) / expected
+        span = max((last_rx or 0) - (first_rx or 0), 1e-3)
+        lat_ms.sort()
+
+        def pct(q: float) -> float:
+            return lat_ms[min(len(lat_ms) - 1, int(q * len(lat_ms)))]
+
+        self.long_stats.append(
+            {
+                "spec": spec.label,
+                "sent_frames": sent,
+                "sent_bytes": sent_bytes,
+                "sent_kbps": round(sent_bytes * 8 / 1000 / spec.seconds, 1),
+                "received_frames": rx,
+                "received_unique": len(seqs),
+                "peer_highest_seq": expected - 1,
+                "loss": round(loss, 4),
+                "received_kbps": round(rx_bytes * 8 / 1000 / span, 1),
+                "one_way_ms_p50": round(pct(0.5), 1),
+                "one_way_ms_p95": round(pct(0.95), 1),
+                "one_way_ms_max": round(lat_ms[-1], 1),
+                "publish_refused": len(refused),
+                "first_rx_utc": _utc(first_rx or 0),
+                "last_rx_utc": _utc(last_rx or 0),
+            }
+        )
+        if loss > 0.5:
+            raise self._fail(step, LAYER_CALL, f"{me} lost {loss:.0%} of {peer}'s stream: {self.long_stats[-1]}", trail[-8:])
+        return (
+            f"{me} sent {sent} frames ({sent_bytes * 8 / 1000 / spec.seconds:.0f} kbit/s), received {rx} of {peer}'s "
+            f"{expected} ({loss:.1%} lost) at {rx_bytes * 8 / 1000 / span:.0f} kbit/s, one-way p50 {pct(0.5):.0f} ms "
+            f"p95 {pct(0.95):.0f} ms, {len(refused)} publish refusal(s)"
+        )
+
+    def call_one_side(self, cid: str, crossed: bool, long: Optional[LongCall] = None, index: int = 0) -> str:
+        """My side of one call in the pair room (see `CrossChatStage.video_call` for the two ways in).
+
+        Ring, then answer: the requester calls at the instant; the responder waits until its own node shows the ring
+        and answers, and its answer must be the ring's call. Crossed: both join at the instant, each before the
+        other's ring can have arrived; both must then be in one call of two."""
+        step = f"call:long{index}" if long else ("call:crossed" if crossed else "call:ring")
+        me, peer = self.me, self.peer
+        if me.call_transport is None:
+            raise self._fail(step, LAYER_CALL, f"{me.name} has no call transport")
+        trail: List[str] = []
+        sock: Optional[CallSocket] = None
+        joined = False
+        try:
+            kind = f"long-call-{index}" if long else ("crossed-call" if crossed else "ring-call")
+            at = self._instant(cid, kind, step)
+            late = self.wall() - at
+            if crossed:
+                if late > 0:
+                    raise self._fail(
+                        step,
+                        LAYER_MESSAGE,
+                        f"{me.name} read the instant {late:.0f}s after it: the joins did not cross (the message took "
+                        f"longer than the {CALL_LEAD_S:.0f}s lead), so this run says nothing about crossed joins",
+                    )
+                self.clock.sleep(-late)
+                opened, ws = self._join_call(cid, step, trail)
+                joined = True
+                seen: List[Tuple[str, int]] = [("", 0)]
+
+                def one_call(_: int) -> Optional[str]:
+                    seen[:] = [self._joined_call(me, cid)]
+                    return seen[0][0] if seen[0][0] and seen[0][1] == 2 else None
+
+                started = self.clock.now()
+                settled = self._poll(self.d.call_settle_s, one_call)
+                if settled is None:
+                    raise self._fail(
+                        step,
+                        LAYER_CALL,
+                        f"{me.name} opened call {opened or '?'} and after {self.d.call_settle_s:.0f}s is in call "
+                        f"{seen[0][0] or '(none)'} with {seen[0][1]} attendee(s), not in one call of two",
+                        trail[-8:],
+                    )
+                how = f"opened {opened}, in call {settled} with {peer.name} after {self.clock.now() - started:.0f}s"
+                if opened and settled != opened:
+                    again, ws = self._join_call(cid, step, trail)
+                    if again and again != settled:
+                        raise self._fail(
+                            step, LAYER_CALL, f"{me.name} gave way to {settled}; its next join answered {again}", trail[-8:]
+                        )
+                    how += " (my call gave way)"
+            elif self.role == ROLE_REQUESTER:
+                self.clock.sleep(-late)
+                opened, ws = self._join_call(cid, step, trail)
+                joined = True
+                how = f"called at the instant (call {opened})"
+            else:
+                wait = max(1.0, at + self.d.call_ring_s - self.wall())
+                ring = self._poll(wait, lambda _: self._ring_for(me, cid, trail))
+                if ring is None:
+                    raise self._fail(
+                        step,
+                        LAYER_CALL,
+                        f"{me.name} was never shown {peer.name}'s ring by {self.d.call_ring_s:.0f}s after the call "
+                        "(GET /v1/calls/ringing never named the room)",
+                        trail[-8:],
+                    )
+                shown = self.wall() - at
+                answered, ws = self._join_call(cid, step, trail)
+                joined = True
+                if ring != "ring" and answered and answered != ring:
+                    raise self._fail(
+                        step,
+                        LAYER_CALL,
+                        f"{me.name} answered the ring for call {ring} and got call {answered}: two calls in one room",
+                        trail[-8:],
+                    )
+                how = f"shown the ring {shown:.0f}s after the call, answered call {answered or ring}"
+            try:
+                sock = me.call_transport.connect(ws, me.token)
+            except Exception as exc:  # noqa: BLE001 - a socket that does not open is the call failing
+                raise self._fail(
+                    step, LAYER_CALL, f"{me.name} could not open its call frames socket ({type(exc).__name__}: {exc})"
+                )
+            if long is not None:
+                started = self.wall()
+                self.long_times.append(
+                    {"call": step, "spec": long.label, "instant_utc": _utc(at), "joined_utc": _utc(started)}
+                )
+                media = self._call_stream(step, sock, trail, long, max(at, started) + long.seconds)
+                self.long_times[-1]["ended_utc"] = _utc(self.wall())
+                return f"{how}; {long.label}; {media}"
+            return f"{how}; {self._call_media(step, sock, trail)}"
+        finally:
+            if sock is not None:
+                sock.close()
+            if joined:
+                self._call(me, "DELETE", f"/v1/chat/{cid}/call")
+
     def run_half(self) -> HalfReport:
         me, peer = self.me, self.peer
         rep = HalfReport(me.name, peer.name, self.role)
@@ -424,9 +808,9 @@ class PeerHalf(CrossChatStage):
             (f"ready:{me.name}", LAYER_LOCAL_API, lambda: self.ready(me)),
             (f"code:{me.name}", LAYER_CONTACTS, lambda: self.contact_code(me)),
         ]
-        if self.role == ROLE_REQUESTER:
+        if self.role == ROLE_REQUESTER or self.both_add:
             plan += [
-                (f"add:{me.name}->{peer.name}", LAYER_CONTACTS, lambda: self.add(me, peer)),
+                self._add_step(),
                 (f"mutual:{me.name}", LAYER_CONTACTS, lambda: self.mutual(me, peer)),
             ]
         else:
@@ -471,11 +855,12 @@ class _Unreachable:
 # ── CLI ─────────────────────────────────────────────────────────────────────
 
 
-def _node(spec: str, username: str, password: str) -> Node:
+def _node(spec: str, username: str, password: str, calls: bool = False) -> Node:
     name, _, url = spec.partition("=")
     if not name or not url:
         raise SystemExit(f"--node must be NAME=URL, got {spec!r}")
-    return Node(name, HttpxTransport(url, 30.0), username, password)
+    transport = WebsocketsCallTransport(_http_to_ws(url), timeout_s=30.0) if calls else None
+    return Node(name, HttpxTransport(url, 30.0), username, password, call_transport=transport)
 
 
 def contact_of(node: Node) -> PeerContact:
@@ -486,7 +871,9 @@ def contact_of(node: Node) -> PeerContact:
     return PeerContact(node.name, str(node.fed_id), str(node.code))
 
 
-def run_halves(me_spec: str, peers: List[PeerContact], role: str, nonce: str, username: str, password: str) -> List[HalfReport]:
+def run_halves(
+    me_spec: str, peers: List[PeerContact], role: str, nonce: str, username: str, password: str, both_add: bool = False
+) -> List[HalfReport]:
     """One half per peer, concurrently, each with its own owner session on `me`."""
     out: Dict[str, HalfReport] = {}
     lock = threading.Lock()
@@ -498,7 +885,9 @@ def run_halves(me_spec: str, peers: List[PeerContact], role: str, nonce: str, us
             with lock:
                 print(f"[{me.name}<->{peer.name}] {line}", flush=True)
 
-        out[peer.name] = PeerHalf(me, peer, role, nonce, log=log).run_half()
+        half = PeerHalf(me, peer, role, nonce, log=log)
+        half.both_add = both_add
+        out[peer.name] = half.run_half()
 
     threads = [threading.Thread(target=one, args=(p,), daemon=True) for p in peers]
     for t in threads:
@@ -665,11 +1054,29 @@ def _wait_for_run(run_id: str, poll_s: float = 30.0) -> None:
         time.sleep(poll_s)
 
 
-def pair(server_tag: str, ref: str, out: Path) -> int:
-    """Both nodes in CI (cross-nat-pair.yml), each on its own runner; collect both sides."""
+def pair(
+    server_tag: str, ref: str, out: Path, wheel_url: str = "", wheel_sha256: str = "", add_by: str = "code"
+) -> int:
+    """Both nodes in CI (cross-nat-pair.yml), each on its own runner; collect both sides.
+
+    ``wheel_url`` + ``wheel_sha256``: a manylinux x86_64 ciris_server wheel to run instead of the pin, so a server
+    candidate runs before it is on PyPI. The workflow refuses a download whose sha256 differs.
+    ``add_by``: "code" (the requester adds by the responder's contact code) or "id" (by the person's key id alone;
+    the requester's node is never given the code), or "both" (each side adds the other by code, as two people who
+    have not announced do; no request crosses on a one-sided add between them).
+    """
+    if bool(wheel_url) != bool(wheel_sha256):
+        raise SystemExit("--server-wheel-url and --server-wheel-sha256 go together")
     nonce = secrets.token_hex(4)
     branch = f"nat-pair/{nonce}"
-    _push_request(ref, branch, {"nonce": nonce, "server_tag": server_tag})
+    request: Dict[str, object] = {"nonce": nonce, "server_tag": server_tag, "add_by": add_by}
+    if NODE_ENV:
+        request["node_env"] = list(NODE_ENV)
+    if LONG_CALLS:
+        request["long_calls"] = list(LONG_CALLS)
+    if wheel_url:
+        request.update({"server_wheel_url": wheel_url, "server_wheel_sha256": wheel_sha256.lower()})
+    _push_request(ref, branch, request)
     started = time.time()
     try:
         run_id = ""
@@ -682,7 +1089,8 @@ def pair(server_tag: str, ref: str, out: Path) -> int:
             return 2
         out.mkdir(parents=True, exist_ok=True)
         (out / "run-id.txt").write_text(run_id + "\n", encoding="utf-8")
-        print(f"[pair] https://github.com/{REPO}/actions/runs/{run_id} (nonce {nonce}, server {server_tag or 'the pin'})", flush=True)
+        server = f"wheel {wheel_sha256[:12]}" if wheel_url else (server_tag or "the pin")
+        print(f"[pair] https://github.com/{REPO}/actions/runs/{run_id} (nonce {nonce}, server {server})", flush=True)
         _wait_for_run(run_id)
         out.mkdir(parents=True, exist_ok=True)
         ok = True
@@ -700,6 +1108,17 @@ def pair(server_tag: str, ref: str, out: Path) -> int:
             timed = out / name / "direct-timed.json"
             if timed.exists():
                 print(f"[pair] {name} direct: {json.loads(timed.read_text()).get('detail', '')}")
+            long_calls = out / name / "long-calls.json"
+            if long_calls.exists():
+                got_long = json.loads(long_calls.read_text())
+                for row in got_long.get("times", []):
+                    print(f"[pair] {name} {row.get('call')} times: {json.dumps(row)}")
+                for row in got_long.get("stats", []):
+                    print(f"[pair] {name} long-call stats: {json.dumps(row)}")
+            calls = out / name / "calls.json"
+            if calls.exists():
+                for got in json.loads(calls.read_text()):
+                    print(f"[pair] {name} {got.get('step')}: {'ok' if got.get('ok') else 'FAIL'} {got.get('detail', '')[:500]}")
             av = out / name / "av.json"
             if av.exists():
                 got = json.loads(av.read_text())
@@ -724,12 +1143,19 @@ def contact_times(halves: Sequence[dict]) -> str:
     return ", ".join(parts) or "no contact steps recorded"
 
 
-def pair_repeated(server_tag: str, ref: str, out: Path, repeat: int, parallel: int = 1) -> int:
+def pair_repeated(
+    server_tag: str, ref: str, out: Path, repeat: int, parallel: int = 1, wheel_url: str = "", wheel_sha256: str = "",
+    add_by: str = "code",
+) -> int:
     """One sample can't give a rate: run every pair, and fail if any of them did."""
     if repeat <= 1:
-        return pair(server_tag, ref, out)
+        return pair(server_tag, ref, out, wheel_url, wheel_sha256, add_by)
     with ThreadPoolExecutor(max_workers=max(parallel, 1)) as pool:
-        codes = list(pool.map(lambda n: pair(server_tag, ref, out / f"run-{n}"), range(1, repeat + 1)))
+        codes = list(
+            pool.map(
+                lambda n: pair(server_tag, ref, out / f"run-{n}", wheel_url, wheel_sha256, add_by), range(1, repeat + 1)
+            )
+        )
     print(f"[pair] {codes.count(0)} of {repeat} passed: {codes}")
     return 0 if not any(codes) else 1
 
@@ -749,6 +1175,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     h.add_argument("--nonce", required=True)
     h.add_argument("--out", type=Path, default=None)
     h.add_argument("--summary", type=Path, default=None)
+    h.add_argument("--both-add", action="store_true", help="this side adds the peer by code too (unannounced people)")
     t = sub.add_parser("direct-timed", help="one timed round trip after the link went direct")
     t.add_argument("--node", required=True)
     t.add_argument("--role", choices=[ROLE_REQUESTER, ROLE_RESPONDER], required=True)
@@ -757,6 +1184,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     t.add_argument("--result", type=Path, required=True, help="this node's half result, for the room id")
     t.add_argument("--ceiling-secs", type=float, default=2.0, help="one-way ceiling")
     t.add_argument("--out", type=Path, default=None)
+    c = sub.add_parser("calls", help="this side of two calls in the pair room: ring then answer, then crossed joins")
+    c.add_argument("--node", required=True)
+    c.add_argument("--role", choices=[ROLE_REQUESTER, ROLE_RESPONDER], required=True)
+    c.add_argument("--peers", type=Path, required=True)
+    c.add_argument("--nonce", required=True)
+    c.add_argument("--result", type=Path, required=True, help="this node's half result, for the room id")
+    c.add_argument("--out", type=Path, default=None)
+    c.add_argument("--long", default="", help="sustained calls after the ring call: SECONDS:FPS:BYTES[,...]")
     v = sub.add_parser("av", help="a 60 s call in the pair room, one stream each way (needs CIRIS_QA_CALLS=1)")
     v.add_argument("--node", required=True)
     v.add_argument("--role", choices=[ROLE_REQUESTER, ROLE_RESPONDER], required=True)
@@ -772,7 +1207,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     d.add_argument("--out", type=Path, default=Path(tempfile.gettempdir()) / f"nat-peer-{int(time.time())}")
     pr = sub.add_parser("pair", help="both nodes in CI, each on its own runner (cross-nat-pair.yml)")
     pr.add_argument("--server-tag", default="")
+    pr.add_argument("--server-wheel-url", default="", help="a manylinux x86_64 ciris_server wheel to run (with its sha256)")
+    pr.add_argument("--server-wheel-sha256", default="")
+    pr.add_argument("--add-by", choices=["code", "id", "both"], default="code",
+                    help="how the requester adds the responder: its contact code, or the person's key id alone")
     pr.add_argument("--ref", default="main")
+    pr.add_argument("--node-env", action="append", default=[], help="KEY=VALUE for both nodes (repeatable)")
+    pr.add_argument("--long", action="append", default=[], help="a sustained call SECONDS:FPS:BYTES (repeatable)")
     pr.add_argument("--repeat", type=int, default=1, help="run the pair this many times")
     pr.add_argument("--parallel", type=int, default=1, help="how many of them run at once")
     pr.add_argument("--out", type=Path, default=Path(tempfile.gettempdir()) / f"nat-pair-{int(time.time())}")
@@ -792,6 +1233,28 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         step = half._step("direct", LAYER_MESSAGE, lambda: half.direct_round_trip(cid, args.ceiling_secs))
         _write(args.out, asdict(step))
         return 0 if step.ok else 1
+    if args.cmd == "calls":
+        peer = PeerContact(**json.loads(args.peers.read_text())[0])
+        me = _node(args.node, args.username, args.password, calls=True)
+        half = PeerHalf(me, peer, args.role, args.nonce, deadlines=Deadlines(poll_s=1.0, send_s=30.0, receive_s=300.0))
+        half._login(me)
+        cid = str(json.loads(args.result.read_text())[0]["community_id"])
+        # Ring then answer first; the crossed join last, and nothing after it in the room (on 0.6.6 candidate 2 a
+        # crossed join leaves a call row that misleads the room's next call for ten minutes).
+        steps = []
+        longs = [LongCall.parse(s) for s in args.long.split(",") if s]
+        plan: List[Tuple[str, Callable[[], str]]] = [("call:ring", lambda: half.call_one_side(cid, False))]
+        for i, spec in enumerate(longs, 1):
+            plan.append((f"call:long{i}", lambda spec=spec, i=i: half.call_one_side(cid, False, spec, i)))
+        plan.append(("call:crossed", lambda: half.call_one_side(cid, True)))
+        for name, fn in plan:
+            before = half.mesh_counters(me)
+            steps.append(half._step(name, LAYER_CALL, fn))
+            half._record_call_counters(name, {me.name: before}, {me.name: half.mesh_counters(me)})
+        _write(args.out, [asdict(s) for s in half.report.steps])
+        if longs and args.out:
+            _write(args.out.with_name("long-calls.json"), {"times": half.long_times, "stats": half.long_stats})
+        return 0 if all(s.ok for s in steps) else 1
     if args.cmd == "av":
         peer = PeerContact(**json.loads(args.peers.read_text())[0])
         me = _node(args.node, args.username, args.password)
@@ -803,7 +1266,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 0 if step.ok else 1
     if args.cmd == "half":
         peers = [PeerContact(**p) for p in json.loads(args.peers.read_text())]
-        reports = run_halves(args.node, peers, args.role, args.nonce, args.username, args.password)
+        reports = run_halves(args.node, peers, args.role, args.nonce, args.username, args.password, args.both_add)
         _write(args.out, reports)
         if args.summary:
             lines = []
@@ -817,7 +1280,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 fh.write("\n".join(lines) + "\n")
         return 0 if reports and all(r.ok for r in reports) else 1
     if args.cmd == "pair":
-        return pair_repeated(args.server_tag, args.ref, args.out, args.repeat, args.parallel)
+        for kv in args.node_env:
+            if "=" not in kv or " " in kv:
+                raise SystemExit(f"--node-env must be KEY=VALUE without spaces, got {kv!r}")
+        for spec in args.long:
+            LongCall.parse(spec)
+        NODE_ENV[:] = args.node_env
+        LONG_CALLS[:] = args.long
+        return pair_repeated(
+            args.server_tag, args.ref, args.out, args.repeat, args.parallel, args.server_wheel_url,
+            args.server_wheel_sha256, args.add_by,
+        )
     return drive(args.node, args.server_tag, args.ref, args.out, args.username, args.password)
 
 

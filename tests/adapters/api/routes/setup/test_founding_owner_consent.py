@@ -238,7 +238,7 @@ async def test_unclaimed_refusal_is_409_at_the_route(
     from fastapi import HTTPException
 
     from ciris_engine.logic.persistence.models import graph
-    from ciris_engine.schemas.runtime.node_ownership import NODE_UNCLAIMED_ERROR, NodeOwnership, NodeOwnershipReading
+    from ciris_engine.schemas.runtime.node_ownership import NODE_UNCLAIMED_ERROR, OwnerStanding
 
     config = tmp_path / ".env"
 
@@ -246,19 +246,12 @@ async def test_unclaimed_refusal_is_409_at_the_route(
         config.write_text('CIRIS_CONFIGURED="true"\n', encoding="utf-8")
         return config
 
-    async def owned(*, fresh: bool = False) -> NodeOwnership:
-        # The node reports an owner, but none this setup can name.
-        from datetime import datetime, timezone
-
-        return NodeOwnership(
-            reading=NodeOwnershipReading.OWNED,
-            owner_key_id="k",
-            read_at=datetime.now(timezone.utc),
-            claim_pin_file=str(tmp_path / "claim_pin"),
-        )
+    async def binding() -> OwnerStanding:
+        # The node reports a verifiable owner, but none this setup can name.
+        return OwnerStanding(identity_ref="k", verifiable=True)
 
     monkeypatch.setattr(C, "_save_and_reload_config", save)
-    monkeypatch.setattr(C, "node_owned", owned)
+    monkeypatch.setattr(C, "binding_in_place", binding)
     monkeypatch.setattr(C, "_schedule_runtime_resume", AsyncMock())
     monkeypatch.setattr(C, "get_sqlite_db_full_path", lambda cfg: str(tmp_path / "ciris_engine.db"))
     monkeypatch.setattr(C, "_try_get_ingress_user", AsyncMock(return_value=(None, None, None)))

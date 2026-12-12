@@ -538,11 +538,35 @@ def _handle_runtime_error(e: Exception, restart_count: int) -> tuple[bool, int]:
     return False, restart_count
 
 
+def _node_only_chosen_this_session() -> bool:
+    """True when the owner chose "run without AI" during this session: stop restarting the runtime.
+
+    The wizard records the choice and stops :8080, and the node serves from the
+    next APP LAUNCH (main() checks the flag before this loop). It cannot start
+    in this process: the parked runtime's Edge still holds :4242 here
+    (CIRISAgent#1152), so restarting the runtime failed every time with
+    "Edge transport ports are held" (client five-platform iOS leg, runs
+    45832940789 and 46225725643). Stop instead, and say what to do.
+    """
+    from ciris_engine import node_only
+
+    if node_only.node_only_config() is None:
+        return False
+    _log.warning(
+        "Run without AI was chosen in this session: not restarting the agent runtime. "
+        "Close and reopen the app; the node then serves on :4243 (CIRISAgent#1152)."
+    )
+    write_status_file({"phase": "STOPPED", "status": "node_only_relaunch_required"})
+    return True
+
+
 def _run_main_loop(max_restarts: int) -> int:
     """Run the main restart loop. Returns final restart count."""
     restart_count = 0
 
     while restart_count < max_restarts:
+        if restart_count > 0 and _node_only_chosen_this_session():
+            break
         try:
             should_continue, clean_exit = _run_runtime_iteration(restart_count)
             if clean_exit:

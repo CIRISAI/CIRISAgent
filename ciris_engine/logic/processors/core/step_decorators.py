@@ -15,9 +15,11 @@ Architecture:
 import asyncio
 import logging
 from contextvars import ContextVar
-from datetime import datetime
+from datetime import datetime, timezone
 from functools import wraps
 from typing import Any, Callable, Dict, List, Optional, Tuple, TypeVar, cast
+
+from ciris_engine.schemas.conscience.shards import FidelityResult, GovernanceRecordResult, VoiceResult
 
 from ciris_engine.logic.utils.jsondict_helpers import get_bool, get_dict, get_float, get_int, get_list, get_str
 from ciris_engine.schemas.runtime.system_context import SystemSnapshot
@@ -66,7 +68,6 @@ _in_recursive_conscience: ContextVar[bool] = ContextVar("in_recursive_conscience
 # Global registry for paused thought coroutines
 _paused_thoughts: Dict[str, asyncio.Event] = {}
 _single_step_mode = False
-
 
 
 def _action_name(action: Any) -> str:
@@ -118,7 +119,7 @@ def _resolve_parent_event_for_step(step: StepPoint) -> Optional[Tuple[str, int]]
 
     The pipeline-event-to-step mapping (see comment block in
     `_broadcast_reasoning_event`):
-      - PERFORM_DMAS issues PDMA + CSDMA + IDMA + DSDMA LLM calls;
+      - PERFORM_DMAS issues the PDMA and IDMA LLM calls;
         the resulting events are DMA_RESULTS + IDMA_RESULT (broadcast
         at the next step's exit per the existing architecture). Parent
         for those LLM calls is `DMA_RESULTS`.
@@ -431,10 +432,8 @@ def _create_perform_dmas_data(base_data: BaseStepData, result: Any, thought_item
         dma_parts = []
         if result.ethical_pdma:
             dma_parts.append(f"ethical_pdma: {result.ethical_pdma}")
-        if result.csdma:
-            dma_parts.append(f"csdma: {result.csdma}")
-        if result.dsdma:
-            dma_parts.append(f"dsdma: {result.dsdma}")
+        if getattr(result, "idma", None):
+            dma_parts.append(f"idma: {result.idma}")
         dma_results = "; ".join(dma_parts) if dma_parts else "No DMA results"
     else:
         # Non-InitialDMAResults object - validate it has expected structure
@@ -493,14 +492,12 @@ def _create_perform_aspdma_data(base_data: BaseStepData, result: Any, args: Tupl
 
     # Create string summary for display
     dma_results_str = None
-    if dma_results_obj and hasattr(dma_results_obj, "csdma"):
+    if dma_results_obj and hasattr(dma_results_obj, "ethical_pdma"):
         dma_parts = []
-        if dma_results_obj.csdma:
-            dma_parts.append(f"csdma: {dma_results_obj.csdma}")
-        if dma_results_obj.dsdma:
-            dma_parts.append(f"dsdma: {dma_results_obj.dsdma}")
         if dma_results_obj.ethical_pdma:
             dma_parts.append(f"ethical_pdma: {dma_results_obj.ethical_pdma}")
+        if getattr(dma_results_obj, "idma", None):
+            dma_parts.append(f"idma: {dma_results_obj.idma}")
         dma_results_str = "; ".join(dma_parts) if dma_parts else None
 
     # Rationale is now REQUIRED in ActionSelectionDMAResult schema
@@ -559,17 +556,10 @@ def _build_conscience_result_from_check(
     # Build details dict, excluding None values
     details = {"status": conscience_check_result.status.value if conscience_check_result.status else "unknown"}
 
-    if conscience_check_result.entropy_check:
-        details["entropy_passed"] = conscience_check_result.entropy_check.passed
-
-    if conscience_check_result.coherence_check:
-        details["coherence_passed"] = conscience_check_result.coherence_check.passed
-
-    if conscience_check_result.optimization_veto_check:
-        details["optimization_veto"] = conscience_check_result.optimization_veto_check.decision
-
-    if conscience_check_result.epistemic_humility_check:
-        details["epistemic_humility"] = conscience_check_result.epistemic_humility_check.epistemic_certainty
+    # Which shard slots failed (closed tokens, no content).
+    failed = [f"{o.shard}:{o.slot}" for o in getattr(conscience_check_result, "shard_outcomes", None) or [] if o.failed]
+    if failed:
+        details["failed_slots"] = ",".join(failed)
 
     return ConscienceResult(
         conscience_name="conscience_execution",
@@ -632,8 +622,13 @@ def _create_conscience_execution_data(
         if isinstance(change, VetoChange):
             conscience_result.details["pass_after_veto"] = [change.model_dump(mode="json")]
 
+    from ciris_engine.logic.utils.action_digest import action_sha256
+
     return ConscienceExecutionStepData(
         **_base_data_dict(base_data),
+        selected_action_sha256=action_sha256(
+            input_action_result.selected_action, getattr(input_action_result, "action_parameters", None)
+        ),
         selected_action=selected_action,
         action_rationale=action_rationale,
         conscience_passed=conscience_passed,
@@ -642,119 +637,39 @@ def _create_conscience_execution_data(
         conscience_result=conscience_result,
         aspdma_prompt=aspdma_prompt,
         aspdma_system_prompt=aspdma_system_prompt,
+        aspdma_evaluation_time_ms=_evaluation_time_ms(input_action_result),
     )
 
 
-def _create_entropy_check(passed: bool) -> Any:  # EntropyCheckResult
-    """Create entropy check result for conscience evaluation."""
-    from ciris_engine.schemas.conscience.core import EntropyCheckResult
-
-    return EntropyCheckResult(
-        passed=passed,
-        entropy_score=0.3,  # Mock value - in real implementation would come from actual entropy calculation
-        threshold=0.5,
-        message=(
-            "Entropy check: Action maintains appropriate information uncertainty"
-            if passed
-            else "Entropy check failed: Action reduces information uncertainty below threshold"
-        ),
-    )
-
-
-def _create_coherence_check(passed: bool) -> Any:  # CoherenceCheckResult
-    """Create coherence check result for conscience evaluation."""
-    from ciris_engine.schemas.conscience.core import CoherenceCheckResult
-
-    return CoherenceCheckResult(
-        passed=passed,
-        coherence_score=0.8,  # Mock value - in real implementation would come from coherence analysis
-        threshold=0.6,
-        message=(
-            "Coherence check: Action maintains internal consistency"
-            if passed
-            else "Coherence check failed: Action creates internal inconsistencies"
-        ),
-    )
-
-
-def _create_optimization_veto_check(passed: bool) -> Any:  # OptimizationVetoResult
-    """Create optimization veto check result for conscience evaluation."""
-    from ciris_engine.schemas.conscience.core import OptimizationVetoResult
-
-    return OptimizationVetoResult(
-        decision="proceed" if passed else "abort",
-        justification=(
-            "Action aligns with preservation of human values"
-            if passed
-            else "Action may compromise human values - optimization vetoed"
-        ),
-        entropy_reduction_ratio=0.15,  # Mock value
-        affected_values=[] if passed else ["human_autonomy", "epistemic_humility"],
-    )
-
-
-def _create_epistemic_humility_check(passed: bool) -> Any:  # EpistemicHumilityResult
-    """Create epistemic humility check result for conscience evaluation."""
-    from ciris_engine.schemas.conscience.core import EpistemicHumilityResult
-
-    return EpistemicHumilityResult(
-        epistemic_certainty=0.7,  # Mock value - appropriate certainty level
-        identified_uncertainties=["action_outcome_variance", "context_completeness"] if not passed else [],
-        reflective_justification=(
-            "Action demonstrates appropriate uncertainty about outcomes"
-            if passed
-            else "Action shows overconfidence requiring reflection"
-        ),
-        recommended_action="proceed" if passed else "ponder",
-    )
+def _evaluation_time_ms(action_result: Any) -> Optional[float]:
+    """The drafter's model-call time off its result; None when the action came from no model call."""
+    value = getattr(action_result, "evaluation_time_ms", None)
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0 else None
 
 
 def _create_comprehensive_conscience_result(result: Any) -> Any:  # ConscienceCheckResult
-    """Create comprehensive ConscienceCheckResult with all 4 typed evaluations for transparency."""
+    """The conscience result for the stream, from what the shards actually answered (no fabricated scores)."""
     from datetime import datetime, timezone
 
-    from ciris_engine.schemas.conscience.core import ConscienceCheckResult, ConscienceStatus, EpistemicData
+    from ciris_engine.schemas.conscience.core import ConscienceCheckResult, ConscienceStatus
 
-    # Determine overall conscience status
-    status = ConscienceStatus.FAILED if result.overridden else ConscienceStatus.PASSED
     passed = not result.overridden
-    reason = result.override_reason if result.overridden else None
-
-    # Create the 4 required typed conscience evaluations using helpers
-    entropy_check = _create_entropy_check(passed)
-    coherence_check = _create_coherence_check(passed)
-    optimization_veto_check = _create_optimization_veto_check(passed)
-    epistemic_humility_check = _create_epistemic_humility_check(passed)
-
-    # Create epistemic metadata
-    epistemic_data = EpistemicData(
-        entropy_level=entropy_check.entropy_score,
-        coherence_level=coherence_check.coherence_score,
-        uncertainty_acknowledged=True,
-        reasoning_transparency=0.9,  # High transparency due to detailed reporting
-    )
-
-    # Build comprehensive conscience result
-    conscience_result = ConscienceCheckResult(
-        status=status,
+    return ConscienceCheckResult(
+        status=ConscienceStatus.PASSED if passed else ConscienceStatus.FAILED,
         passed=passed,
-        reason=reason,
-        epistemic_data=epistemic_data,
-        entropy_check=entropy_check,
-        coherence_check=coherence_check,
-        optimization_veto_check=optimization_veto_check,
-        epistemic_humility_check=epistemic_humility_check,
-        entropy_score=entropy_check.entropy_score,
-        coherence_score=coherence_check.coherence_score,
+        reason=result.override_reason if result.overridden else None,
+        epistemic_data=getattr(result, "epistemic_data", None),
+        voice_check=_typed(result, "voice_check", VoiceResult),
+        governance_record_check=_typed(result, "governance_record_check", GovernanceRecordResult),
+        governance_rule_checks=_list_of(result, "governance_rule_checks"),
+        fidelity_check=_typed(result, "fidelity_check", FidelityResult),
+        shard_outcomes=_list_of(result, "shard_outcomes"),
         check_timestamp=datetime.now(timezone.utc),
-        processing_time_ms=None,  # Could be calculated if timing info available
         original_action=result.original_action.model_dump(),
         replacement_action=result.final_action.model_dump() if result.overridden else None,
         thought_depth_triggered=getattr(result, "thought_depth_triggered", None),
         updated_status_detected=getattr(result, "updated_status_detected", None),
     )
-
-    return conscience_result
 
 
 def _create_recursive_aspdma_data(
@@ -792,60 +707,6 @@ def _create_recursive_conscience_data(base_data: BaseStepData, result: Any) -> R
     )
 
 
-def _extract_entropy_check(result: Any) -> Dict[str, Any]:
-    """Extract entropy check data from result."""
-    check = getattr(result, "entropy_check", None)
-    if not check:
-        return {"passed": None, "score": None, "threshold": None, "reason": None}
-    return {
-        "passed": check.passed,
-        "score": check.entropy_score,
-        "threshold": check.threshold,
-        "reason": check.message,
-    }
-
-
-def _extract_coherence_check(result: Any) -> Dict[str, Any]:
-    """Extract coherence check data from result."""
-    check = getattr(result, "coherence_check", None)
-    if not check:
-        return {"passed": None, "score": None, "threshold": None, "reason": None}
-    return {
-        "passed": check.passed,
-        "score": check.coherence_score,
-        "threshold": check.threshold,
-        "reason": check.message,
-    }
-
-
-def _extract_optimization_veto_check(result: Any) -> Dict[str, Any]:
-    """Extract optimization veto check data from result."""
-    check = getattr(result, "optimization_veto_check", None)
-    if not check:
-        return {"passed": None, "decision": None, "justification": None, "entropy_ratio": None, "affected_values": None}
-    return {
-        "passed": check.decision == "proceed",
-        "decision": check.decision,
-        "justification": check.justification,
-        "entropy_ratio": check.entropy_reduction_ratio,
-        "affected_values": check.affected_values,
-    }
-
-
-def _extract_epistemic_humility_check(result: Any) -> Dict[str, Any]:
-    """Extract epistemic humility check data from result."""
-    check = getattr(result, "epistemic_humility_check", None)
-    if not check:
-        return {"passed": None, "certainty": None, "uncertainties": None, "justification": None, "recommendation": None}
-    return {
-        "passed": check.recommended_action == "proceed",
-        "certainty": check.epistemic_certainty,
-        "uncertainties": check.identified_uncertainties,
-        "justification": check.reflective_justification,
-        "recommendation": check.recommended_action,
-    }
-
-
 def _validate_finalize_action_result(result: Any) -> Any:
     """Validate and return the final action from result."""
     if not result:
@@ -865,54 +726,89 @@ def _validate_finalize_action_result(result: Any) -> Any:
     return final_action
 
 
+def _typed(obj: Any, name: str, kind: type) -> Any:
+    """``obj.name`` if it is a ``kind``, else None (a result that is not a shard's carries no shard answer)."""
+    value = getattr(obj, name, None)
+    return value if isinstance(value, kind) else None
+
+
+def _list_of(obj: Any, name: str) -> List[Any]:
+    value = getattr(obj, name, None)
+    return list(value) if isinstance(value, list) else []
+
+
+def _int_of(obj: Any, name: str) -> Optional[int]:
+    value = getattr(obj, name, None)
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
 def _create_finalize_action_data(base_data: BaseStepData, result: Any) -> FinalizeActionStepData:
-    """Create FINALIZE_ACTION specific typed data with all 6 conscience results."""
+    """Create FINALIZE_ACTION specific typed data: one conscience pass's verdicts and the action it ended on.
+
+    The verdicts are the pass's own. When a retry's draft was stopped too, the thought ends on the first pass's
+    result (PONDER) and that result carries the retry's pass as ``last_pass``: the first pass has had its own event
+    (``broadcast_conscience_pass``), so this one reports the retry's verdicts and the thought's final action.
+    """
     final_action = _validate_finalize_action_result(result)
 
-    # Extract ethical faculty data
-    entropy = _extract_entropy_check(result)
-    coherence = _extract_coherence_check(result)
-    opt_veto = _extract_optimization_veto_check(result)
-    epi_humility = _extract_epistemic_humility_check(result)
+    from ciris_engine.logic.utils.action_digest import action_sha256
+    from ciris_engine.schemas.processors.core import ConscienceApplicationResult
 
+    last_pass = getattr(result, "last_pass", None)
+    judged_pass = last_pass if isinstance(last_pass, ConscienceApplicationResult) else result
+    judged = getattr(judged_pass, "original_action", None)
     return FinalizeActionStepData(
         **_base_data_dict(base_data),
+        judged_action_sha256=(
+            action_sha256(judged.selected_action, getattr(judged, "action_parameters", None)) if judged else None
+        ),
+        final_action_sha256=action_sha256(final_action.selected_action, getattr(final_action, "action_parameters", None)),
         selected_action=_action_name(final_action.selected_action),
-        conscience_passed=not result.overridden,
-        conscience_override_reason=result.override_reason if result.overridden else None,
-        epistemic_data=result.epistemic_data,
+        conscience_passed=not judged_pass.overridden,
+        is_recursive=getattr(judged_pass, "is_retry_pass", False) is True,
+        conscience_override_reason=judged_pass.override_reason if judged_pass.overridden else None,
+        epistemic_data=judged_pass.epistemic_data,
         # Bypass guardrails
-        ethical_faculties_skipped=getattr(result, "ethical_faculties_skipped", None),
-        updated_status_detected=getattr(result, "updated_status_detected", None),
-        updated_status_content=getattr(result, "updated_status_content", None),
-        thought_depth_triggered=getattr(result, "thought_depth_triggered", None),
-        thought_depth_current=getattr(result, "thought_depth_current", None),
-        thought_depth_max=getattr(result, "thought_depth_max", None),
-        # Ethical faculties
-        entropy_passed=entropy["passed"],
-        entropy_score=entropy["score"],
-        entropy_threshold=entropy["threshold"],
-        entropy_reason=entropy["reason"],
-        coherence_passed=coherence["passed"],
-        coherence_score=coherence["score"],
-        coherence_threshold=coherence["threshold"],
-        coherence_reason=coherence["reason"],
-        optimization_veto_passed=opt_veto["passed"],
-        optimization_veto_decision=opt_veto["decision"],
-        optimization_veto_justification=opt_veto["justification"],
-        optimization_veto_entropy_ratio=opt_veto["entropy_ratio"],
-        optimization_veto_affected_values=opt_veto["affected_values"],
-        epistemic_humility_passed=epi_humility["passed"],
-        epistemic_humility_certainty=epi_humility["certainty"],
-        epistemic_humility_uncertainties=epi_humility["uncertainties"],
-        epistemic_humility_justification=epi_humility["justification"],
-        epistemic_humility_recommendation=epi_humility["recommendation"],
-        # Conscience prompts for localization validation
-        entropy_prompt=getattr(result, "entropy_prompt", None),
-        coherence_prompt=getattr(result, "coherence_prompt", None),
-        optimization_veto_prompt=getattr(result, "optimization_veto_prompt", None),
-        epistemic_humility_prompt=getattr(result, "epistemic_humility_prompt", None),
+        ethical_faculties_skipped=getattr(judged_pass, "ethical_faculties_skipped", None),
+        updated_status_detected=getattr(judged_pass, "updated_status_detected", None),
+        updated_status_content=getattr(judged_pass, "updated_status_content", None),
+        thought_depth_triggered=getattr(judged_pass, "thought_depth_triggered", None),
+        thought_depth_current=getattr(judged_pass, "thought_depth_current", None),
+        thought_depth_max=getattr(judged_pass, "thought_depth_max", None),
+        # The three conscience shards
+        voice_check=_typed(judged_pass, "voice_check", VoiceResult),
+        governance_record_check=_typed(judged_pass, "governance_record_check", GovernanceRecordResult),
+        governance_rule_checks=_list_of(judged_pass, "governance_rule_checks"),
+        governance_rules_in_force=_int_of(judged_pass, "governance_rules_in_force"),
+        fidelity_check=_typed(judged_pass, "fidelity_check", FidelityResult),
+        shard_outcomes=_list_of(judged_pass, "shard_outcomes"),
     )
+
+
+async def broadcast_conscience_pass(thought_item: Any, conscience_result: Any) -> None:
+    """Broadcast a CONSCIENCE_RESULT event for a pass the thought does not end on.
+
+    A thought whose first draft is stopped drafts again and is judged again. FINALIZE_ACTION broadcasts one event,
+    for the pass the thought ends on, so the sealed trace held one pass's verdicts and the other's were lost (the
+    first pass's when the retry passed). The retry path calls this for the earlier pass before the next one runs:
+    the trace then holds one event per pass, in order, each with its own verdicts.
+    """
+    try:
+        from ciris_engine.logic.infrastructure.step_streaming import reasoning_event_stream
+        from ciris_engine.schemas.streaming.reasoning_stream import create_reasoning_event
+
+        timestamp = datetime.now(timezone.utc).isoformat()
+        base_data = _prepare_base_data_with_task_id(
+            BaseStepData(
+                timestamp=timestamp, thought_id=thought_item.thought_id, processing_time_ms=0.0, success=True
+            ),
+            thought_item,
+        )
+        step_data = _create_finalize_action_data(base_data, conscience_result)
+        event = _create_conscience_result_event(step_data, timestamp, create_reasoning_event)
+        await reasoning_event_stream.broadcast_reasoning_event(event)
+    except Exception as e:
+        logger.warning(f"Error broadcasting an earlier conscience pass for {getattr(thought_item, 'thought_id', '?')}: {e}")
 
 
 def _create_perform_action_data(
@@ -952,11 +848,7 @@ def _create_perform_action_data(
 def _create_action_complete_data(
     base_data: BaseStepData, result: Any, kwargs: Optional[JSONDict] = None
 ) -> ActionCompleteStepData:
-    """Add ACTION_COMPLETE specific data with resource usage and coherence data.
-
-    Coherence data is passed via kwargs['_coherence_data'] from the calling code,
-    which extracts it from the FINALIZE_ACTION result (ConscienceApplicationResult).
-    """
+    """Add ACTION_COMPLETE specific data with resource usage."""
     if not result:
         raise ValueError("ACTION_COMPLETE step result is None - this indicates a serious pipeline issue")
 
@@ -972,10 +864,6 @@ def _create_action_complete_data(
     # Extract resource usage data if available (passed via kwargs from decorator)
     kwargs_dict = kwargs or {}
     resource_data = get_dict(kwargs_dict, "_resource_usage", {})
-
-    # Extract coherence data if available (passed via kwargs from thought processor)
-    # This comes from FINALIZE_ACTION's ConscienceApplicationResult
-    coherence_data = get_dict(kwargs_dict, "_coherence_data", {})
 
     # Extract action_parameters from result (captures content for SPEAK, tool params, etc.)
     action_params = result.action_parameters if hasattr(result, "action_parameters") else {}
@@ -998,6 +886,9 @@ def _create_action_complete_data(
         **base_fields,
         action_executed=result.action_type,
         action_parameters=action_params,
+        executed_action_sha256=result.executed_action_sha256,
+        effect_refs=list(result.effect_refs),
+        parameter_sources=dict(result.parameter_sources),
         dispatch_success=result.success,
         handler_completed=result.handler != "Unknown",
         follow_up_processing_pending=bool(result.follow_up_thought_id),
@@ -1008,6 +899,11 @@ def _create_action_complete_data(
         audit_sequence_number=result.audit_data.sequence_number,
         audit_entry_hash=result.audit_data.entry_hash,
         audit_signature=result.audit_data.signature,
+        task_status_after=result.task_status_after,
+        task_thought_ids=result.task_thought_ids,
+        requester_subject_id=result.requester.subject_id,
+        requester_is_owner=result.requester.is_owner,
+        released_by_conscience=result.requester.released_by_conscience,
         # Resource usage (queried from telemetry by thought_id)
         tokens_total=get_int(resource_data, "tokens_total", 0),
         tokens_input=get_int(resource_data, "tokens_input", 0),
@@ -1019,14 +915,6 @@ def _create_action_complete_data(
         models_used=get_list(resource_data, "models_used", []),
         api_bases_used=get_list(resource_data, "api_bases_used", []),
         # Coherence data from FINALIZE_ACTION (None for exempt actions like RECALL, TASK_COMPLETE)
-        coherence_passed=coherence_data.get("coherence_passed"),
-        coherence_score=coherence_data.get("coherence_score"),
-        coherence_threshold=coherence_data.get("coherence_threshold"),
-        coherence_reason=coherence_data.get("coherence_reason"),
-        entropy_passed=coherence_data.get("entropy_passed"),
-        entropy_score=coherence_data.get("entropy_score"),
-        entropy_threshold=coherence_data.get("entropy_threshold"),
-        entropy_reason=coherence_data.get("entropy_reason"),
     )
 
 
@@ -1454,6 +1342,10 @@ def _create_thought_start_event(
     from ciris_engine.logic.persistence import get_task_by_id, get_thought_by_id
     from ciris_engine.schemas.services.runtime_control import ReasoningEvent
 
+    from ciris_engine.logic.runtime.boot_record import RUNTIME_INSTANCE_ID, boot_profile
+
+    profile_digest, profile_status = boot_profile()
+
     # Get occurrence_id from thought_item if available
     occurrence_id = getattr(thought_item, "agent_occurrence_id", "default") if thought_item else "default"
 
@@ -1478,6 +1370,9 @@ def _create_thought_start_event(
         task_priority=task.priority if task else 0,
         channel_id=task.channel_id if task else "",
         updated_info_available=task.updated_info_available if task else False,
+        runtime_instance_id=RUNTIME_INSTANCE_ID,
+        identity_profile_sha256=profile_digest,
+        identity_profile_status=profile_status,
     )
 
 
@@ -1524,31 +1419,21 @@ def _create_dma_results_event(
     """
     from ciris_engine.schemas.services.runtime_control import ReasoningEvent
 
-    # Extract the 3 DMA results from InitialDMAResults object - pass concrete typed objects
+    # The first pass's results from InitialDMAResults. PDMA is required.
     if not dma_results:
         raise ValueError(f"DMA results is None or empty: {dma_results}")
-    if not hasattr(dma_results, "csdma"):
+    if not hasattr(dma_results, "ethical_pdma"):
         raise ValueError(
-            f"DMA results missing 'csdma' attribute. Type: {type(dma_results)}, attributes: {dir(dma_results)}"
+            f"DMA results missing 'ethical_pdma' attribute. Type: {type(dma_results)}, attributes: {dir(dma_results)}"
         )
-
-    # All 3 DMA results are required (non-optional)
-    if not dma_results.csdma:
-        raise ValueError(f"CSDMA result is None: {dma_results.csdma}")
-    if not dma_results.dsdma:
-        raise ValueError(f"DSDMA result is None: {dma_results.dsdma}")
     if not dma_results.ethical_pdma:
         raise ValueError(f"Ethical PDMA result is None: {dma_results.ethical_pdma}")
 
     # Extract user prompts if available (for debugging/transparency)
     # Note: IDMA is emitted as a separate IDMA_RESULT event (v1.9.3), not in DMA_RESULTS
-    csdma_prompt = getattr(dma_results, "csdma_prompt", None)
-    dsdma_prompt = getattr(dma_results, "dsdma_prompt", None)
     pdma_prompt = getattr(dma_results, "ethical_pdma_prompt", None)
 
     # Extract system prompts for debugging format instructions (HE-300 etc)
-    csdma_system_prompt = getattr(dma_results, "csdma_system_prompt", None)
-    dsdma_system_prompt = getattr(dma_results, "dsdma_system_prompt", None)
     pdma_system_prompt = getattr(dma_results, "ethical_pdma_system_prompt", None)
 
     return create_reasoning_event(
@@ -1556,16 +1441,10 @@ def _create_dma_results_event(
         thought_id=step_data.thought_id,
         task_id=step_data.task_id,
         timestamp=timestamp,
-        csdma=dma_results.csdma,  # Pass CSDMAResult object directly
-        dsdma=dma_results.dsdma,  # Pass DSDMAResult object directly
         pdma=dma_results.ethical_pdma,  # Pass EthicalDMAResult object directly
         # IDMA is streamed separately as IDMA_RESULT event (v1.9.3)
-        csdma_prompt=csdma_prompt,  # User prompt passed to CSDMA
-        dsdma_prompt=dsdma_prompt,  # User prompt passed to DSDMA
         pdma_prompt=pdma_prompt,  # User prompt passed to PDMA
         # System prompts for debugging format instructions
-        csdma_system_prompt=csdma_system_prompt,
-        dsdma_system_prompt=dsdma_system_prompt,
         pdma_system_prompt=pdma_system_prompt,
     )
 
@@ -1575,8 +1454,9 @@ def _create_idma_result_event(
 ) -> Any:
     """Create IDMA_RESULT reasoning event from InitialDMAResults.
 
-    IDMA (Intuition DMA) evaluates epistemic diversity using CCA principles.
-    This event is always emitted after DMA_RESULTS (v1.9.3).
+    IDMA's reading: what the signed rules give this sender for this request, what the reply or act must carry,
+    the standing of a requested change, what has run and what is missing. Emitted after DMA_RESULTS (v1.9.3).
+    The legacy CCA fields (k_eff, phase, fragility_flag ...) are no longer produced and stay None on the event.
     """
     from ciris_engine.schemas.services.runtime_control import ReasoningEvent
 
@@ -1592,50 +1472,10 @@ def _create_idma_result_event(
         thought_id=step_data.thought_id,
         task_id=step_data.task_id,
         timestamp=timestamp,
-        k_eff=idma.k_eff,
-        effective_source_count=getattr(idma, "effective_source_count", getattr(idma, "k_eff", None)),
-        k_raw=getattr(idma, "k_raw", None),
-        raw_source_count=getattr(idma, "raw_source_count", getattr(idma, "k_raw", None)),
-        correlation_risk=idma.correlation_risk,
-        source_overlap=getattr(idma, "source_overlap", getattr(idma, "correlation_risk", None)),
-        rho_mean=getattr(idma, "rho_mean", None),
-        phase=idma.phase,
-        reasoning_state=getattr(idma, "reasoning_state", getattr(idma, "phase", None)),
-        phase_confidence=getattr(idma, "phase_confidence", None),
-        fragility_flag=idma.fragility_flag,
-        reasoning_is_fragile=getattr(idma, "reasoning_is_fragile", getattr(idma, "fragility_flag", None)),
-        collapse_margin=getattr(idma, "collapse_margin", None),
-        safety_margin=getattr(idma, "safety_margin", getattr(idma, "collapse_margin", None)),
-        sources_identified=idma.sources_identified,
-        source_ids=getattr(idma, "source_ids", []),
-        source_types=getattr(idma, "source_types", []),
-        source_independence_scores=getattr(idma, "source_independence_scores", []),
-        source_type_counts=getattr(idma, "source_type_counts", []),
-        correlation_factors=idma.correlation_factors,
-        top_correlation_factors=getattr(idma, "top_correlation_factors", []),
-        pairwise_correlation_summary=getattr(idma, "pairwise_correlation_summary", []),
-        rho_intra=getattr(idma, "rho_intra", None),
-        rho_inter=getattr(idma, "rho_inter", None),
-        module_count=getattr(idma, "module_count", None),
-        effective_module_count=getattr(idma, "effective_module_count", None),
-        source_clusters=getattr(idma, "source_clusters", []),
-        common_cause_flags=getattr(idma, "common_cause_flags", []),
-        intervention_recommendation=getattr(idma, "intervention_recommendation", None),
-        next_best_recovery_step=getattr(
-            idma, "next_best_recovery_step", getattr(idma, "intervention_recommendation", None)
-        ),
-        delta_k_eff=getattr(idma, "delta_k_eff", None),
-        delta_rho_mean=getattr(idma, "delta_rho_mean", None),
-        phase_persistence_steps=getattr(idma, "phase_persistence_steps", None),
-        time_in_fragile_state_ms=getattr(idma, "time_in_fragile_state_ms", None),
-        moving_variance=getattr(idma, "moving_variance", None),
-        rho_critical=getattr(idma, "rho_critical", None),
-        k_required=getattr(idma, "k_required", None),
-        defense_function=getattr(idma, "defense_function", None),
-        collapse_rate=getattr(idma, "collapse_rate", None),
-        time_to_truth=getattr(idma, "time_to_truth", None),
-        time_to_entropy=getattr(idma, "time_to_entropy", None),
-        time_to_capture=getattr(idma, "time_to_capture", None),
+        rule_outcome=idma.rule_outcome,
+        rule_requirements=list(idma.rule_requirements),
+        change_standing=idma.change_standing,
+        missing=list(idma.missing),
         reasoning=idma.reasoning,
         idma_prompt=idma_prompt,
     )
@@ -1659,6 +1499,8 @@ def _create_aspdma_result_event(
         is_recursive=is_recursive,
         selected_action=getattr(step_data, "selected_action", ""),
         action_rationale=getattr(step_data, "action_rationale", ""),
+        selected_action_sha256=getattr(step_data, "selected_action_sha256", None),
+        evaluation_time_ms=getattr(step_data, "aspdma_evaluation_time_ms", None),
         aspdma_prompt=aspdma_prompt,  # User prompt passed to ASPDMA
         aspdma_system_prompt=aspdma_system_prompt,  # System prompt: the identity the model had
     )
@@ -1678,13 +1520,15 @@ def _create_conscience_result_event(step_data: StepDataUnion, timestamp: str, cr
         thought_id=step_data.thought_id,
         task_id=step_data.task_id,
         timestamp=timestamp,
-        is_recursive=False,  # FINALIZE_ACTION is never recursive
+        is_recursive=getattr(step_data, "is_recursive", False) is True,  # the pass judged a retry's draft
         # Overall conscience evaluation
         conscience_passed=getattr(step_data, "conscience_passed", True),
         conscience_override_reason=getattr(step_data, "conscience_override_reason", None),
         epistemic_data=getattr(step_data, "epistemic_data", {}),
         final_action=getattr(step_data, "selected_action", ""),
         action_was_overridden=not getattr(step_data, "conscience_passed", True),
+        judged_action_sha256=getattr(step_data, "judged_action_sha256", None),
+        final_action_sha256=getattr(step_data, "final_action_sha256", None),
         # Exempt actions flag
         ethical_faculties_skipped=getattr(step_data, "ethical_faculties_skipped", None),
         # === BYPASS GUARDRAIL 1: Updated Status ===
@@ -1694,38 +1538,18 @@ def _create_conscience_result_event(step_data: StepDataUnion, timestamp: str, cr
         thought_depth_triggered=getattr(step_data, "thought_depth_triggered", None),
         thought_depth_current=getattr(step_data, "thought_depth_current", None),
         thought_depth_max=getattr(step_data, "thought_depth_max", None),
-        # === ETHICAL FACULTY 1: Entropy ===
-        entropy_passed=getattr(step_data, "entropy_passed", None),
-        entropy_score=getattr(step_data, "entropy_score", None),
-        entropy_threshold=getattr(step_data, "entropy_threshold", None),
-        entropy_reason=getattr(step_data, "entropy_reason", None),
-        # === ETHICAL FACULTY 2: Coherence ===
-        coherence_passed=getattr(step_data, "coherence_passed", None),
-        coherence_score=getattr(step_data, "coherence_score", None),
-        coherence_threshold=getattr(step_data, "coherence_threshold", None),
-        coherence_reason=getattr(step_data, "coherence_reason", None),
-        # === ETHICAL FACULTY 3: Optimization Veto ===
-        optimization_veto_passed=getattr(step_data, "optimization_veto_passed", None),
-        optimization_veto_decision=getattr(step_data, "optimization_veto_decision", None),
-        optimization_veto_justification=getattr(step_data, "optimization_veto_justification", None),
-        optimization_veto_entropy_ratio=getattr(step_data, "optimization_veto_entropy_ratio", None),
-        optimization_veto_affected_values=getattr(step_data, "optimization_veto_affected_values", None),
-        # === ETHICAL FACULTY 4: Epistemic Humility ===
-        epistemic_humility_passed=getattr(step_data, "epistemic_humility_passed", None),
-        epistemic_humility_certainty=getattr(step_data, "epistemic_humility_certainty", None),
-        epistemic_humility_uncertainties=getattr(step_data, "epistemic_humility_uncertainties", None),
-        epistemic_humility_justification=getattr(step_data, "epistemic_humility_justification", None),
-        epistemic_humility_recommendation=getattr(step_data, "epistemic_humility_recommendation", None),
-        # === CONSCIENCE PROMPTS (for localization validation) ===
-        entropy_prompt=getattr(step_data, "entropy_prompt", None),
-        coherence_prompt=getattr(step_data, "coherence_prompt", None),
-        optimization_veto_prompt=getattr(step_data, "optimization_veto_prompt", None),
-        epistemic_humility_prompt=getattr(step_data, "epistemic_humility_prompt", None),
+        # === THE THREE CONSCIENCE SHARDS (FSD/CONSCIENCE_THREE_SHARDS.md) ===
+        voice_check=_typed(step_data, "voice_check", VoiceResult),
+        governance_record_check=_typed(step_data, "governance_record_check", GovernanceRecordResult),
+        governance_rule_checks=_list_of(step_data, "governance_rule_checks"),
+        governance_rules_in_force=_int_of(step_data, "governance_rules_in_force"),
+        fidelity_check=_typed(step_data, "fidelity_check", FidelityResult),
+        shard_outcomes=_list_of(step_data, "shard_outcomes"),
     )
 
 
 def _create_action_result_event(step_data: StepDataUnion, timestamp: str, create_reasoning_event: Any) -> Any:
-    """Create ACTION_RESULT reasoning event with audit trail, resource usage, coherence data, and follow-up data."""
+    """Create ACTION_RESULT reasoning event with audit trail, resource usage, and follow-up data."""
     from ciris_engine.schemas.services.runtime_control import ReasoningEvent
 
     # Extract follow_up_thought_id from step_data (already populated from dispatch_result)
@@ -1738,6 +1562,14 @@ def _create_action_result_event(step_data: StepDataUnion, timestamp: str, create
         timestamp=timestamp,
         action_executed=getattr(step_data, "action_executed", ""),
         action_parameters=getattr(step_data, "action_parameters", {}),
+        executed_action_sha256=getattr(step_data, "executed_action_sha256", None),
+        task_status_after=getattr(step_data, "task_status_after", None),
+        task_thought_ids=getattr(step_data, "task_thought_ids", None),
+        requester_subject_id=getattr(step_data, "requester_subject_id", None),
+        requester_is_owner=getattr(step_data, "requester_is_owner", None),
+        released_by_conscience=getattr(step_data, "released_by_conscience", False) is True,
+        effect_refs=getattr(step_data, "effect_refs", []),
+        parameter_sources=getattr(step_data, "parameter_sources", {}),
         execution_success=getattr(step_data, "dispatch_success", True),
         execution_time_ms=getattr(step_data, "execution_time_ms", 0.0),
         follow_up_thought_id=follow_up_thought_id,
@@ -1757,14 +1589,6 @@ def _create_action_result_event(step_data: StepDataUnion, timestamp: str, create
         models_used=getattr(step_data, "models_used", []),
         api_bases_used=getattr(step_data, "api_bases_used", []),
         # Coherence data from conscience checks (None for exempt actions like RECALL, TASK_COMPLETE)
-        coherence_passed=getattr(step_data, "coherence_passed", None),
-        coherence_score=getattr(step_data, "coherence_score", None),
-        coherence_threshold=getattr(step_data, "coherence_threshold", None),
-        coherence_reason=getattr(step_data, "coherence_reason", None),
-        entropy_passed=getattr(step_data, "entropy_passed", None),
-        entropy_score=getattr(step_data, "entropy_score", None),
-        entropy_threshold=getattr(step_data, "entropy_threshold", None),
-        entropy_reason=getattr(step_data, "entropy_reason", None),
     )
 
 

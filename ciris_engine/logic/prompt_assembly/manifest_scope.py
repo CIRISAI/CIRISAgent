@@ -12,6 +12,10 @@ The bus reads the manifest when it emits the ``llm_call`` reasoning event and at
   here by running instructor's own request preparation on a copy of the messages, and recorded as
   ``schema_instruction`` segments with source ``provider_lib``.
 
+- ``call_id`` as sent (RATCHET crc-v1e section 8.0): the assembler's id with the ordinal of the call among the
+  calls the thought has sent, so every sent call has its own id. The call goes into the call ledger, and the scope
+  hands the stage the id of the call that answered it (``SentCalls.call_id``).
+
 A ContextVar, like ``buses/llm_call_context``: each asyncio task has its own, so concurrent stages never see
 each other's manifest, and no LLM call signature changes.
 """
@@ -26,6 +30,7 @@ from typing import Any, Iterator, List, Optional, Sequence, Tuple, Type
 
 from pydantic import BaseModel
 
+from ciris_engine.logic.prompt_assembly.call_ledger import LEDGER, SentCall, SentCalls, call_identity
 from ciris_engine.schemas.context.prompt_provenance import (
     Lifecycle,
     PromptManifest,
@@ -40,6 +45,7 @@ from ciris_engine.schemas.types import JSONDict
 logger = logging.getLogger(__name__)
 
 _current_manifest: ContextVar[Optional[PromptManifest]] = ContextVar("_current_prompt_manifest", default=None)
+_current_sent: ContextVar[Optional[SentCalls]] = ContextVar("_current_sent_calls", default=None)
 
 
 def messages_text(messages: Sequence[JSONDict]) -> str:
@@ -56,12 +62,15 @@ def messages_sha256(messages: Sequence[JSONDict]) -> str:
 
 
 @contextmanager
-def prompt_manifest_scope(manifest: PromptManifest) -> Iterator[None]:
-    """Bind ``manifest`` to every LLM call issued inside the block."""
+def prompt_manifest_scope(manifest: PromptManifest) -> Iterator[SentCalls]:
+    """Bind ``manifest`` to every LLM call issued inside the block; yields the calls the block sends."""
+    sent = SentCalls()
     token = _current_manifest.set(manifest)
+    sent_token = _current_sent.set(sent)
     try:
-        yield
+        yield sent
     finally:
+        _current_sent.reset(sent_token)
         _current_manifest.reset(token)
 
 
@@ -153,6 +162,31 @@ def capture_provider_additions(
     return ProviderCapture.CAPTURED, records, kwargs_added
 
 
+def mark_sent(manifest: PromptManifest, *, ordinal: int, returned: bool) -> PromptManifest:
+    """The manifest with its ``call_id`` as sent (crc-v1e section 8.0), recorded in the ledger and in the scope.
+
+    ``ordinal``: the call's place among the calls its thought has sent (``LEDGER.next_ordinal``). ``returned``:
+    whether the call answered; a failed attempt is a sent call with its own id and no output.
+    """
+    call_id = call_identity(
+        manifest.stage, manifest.task_id, manifest.thought_id, manifest.retry_index, manifest.messages_sha256, ordinal
+    )
+    call = SentCall(
+        call_id=call_id,
+        stage=manifest.stage,
+        task_id=manifest.task_id,
+        thought_id=manifest.thought_id,
+        retry_index=manifest.retry_index,
+        ordinal=ordinal,
+        returned=returned,
+    )
+    LEDGER.record(call)
+    sent = _current_sent.get()
+    if sent is not None:
+        sent.calls.append(call)
+    return manifest.model_copy(update={"call_id": call_id})
+
+
 def finalize_manifest_for_call(
     manifest: PromptManifest,
     *,
@@ -187,6 +221,7 @@ __all__ = [
     "capture_provider_additions",
     "current_prompt_manifest",
     "finalize_manifest_for_call",
+    "mark_sent",
     "messages_sha256",
     "messages_text",
     "prompt_manifest_scope",

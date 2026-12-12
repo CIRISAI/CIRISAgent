@@ -89,6 +89,10 @@ def _aspdma_result(verb: str, addressed: bool = False) -> ActionSelectionDMAResu
         action = HandlerActionType.DEFER
     elif verb == "rs":
         params, action = RecallParams(channel_id="golden-channel", query="favorite color"), HandlerActionType.RECALL
+    elif verb == "tk":
+        from ciris_engine.schemas.actions.parameters import TaskCompleteParams
+
+        params, action = TaskCompleteParams(completion_reason="Golden fixture: done."), HandlerActionType.TASK_COMPLETE
     else:
         node = GraphNode(id="user/wa-user-0eve", type=NodeType.USER, scope=GraphScope.LOCAL, attributes={})
         params, action = ForgetParams(channel_id="golden-channel", node=node, reason="asked"), HandlerActionType.FORGET
@@ -102,8 +106,10 @@ def _dma(verb: str, captured: Dict[str, Any]) -> Any:
     from ciris_engine.logic.dma.fsaspdma import FSASPDMAEvaluator, FSASPDMALLMResult
     from ciris_engine.logic.dma.msaspdma import MSASPDMAEvaluator, MSASPDMALLMResult
     from ciris_engine.logic.dma.rsaspdma import RSASPDMAEvaluator, RSASPDMALLMResult
+    from ciris_engine.logic.dma.tkaspdma import TKASPDMAEvaluator, TKASPDMALLMResult
 
     cls, result = {
+        "tk": (TKASPDMAEvaluator, TKASPDMALLMResult(m1_confidence=0.5, reasoning="Golden.")),
         "ms": (MSASPDMAEvaluator, MSASPDMALLMResult(final_action="PONDER", questions=["Golden?"])),
         "rs": (RSASPDMAEvaluator, RSASPDMALLMResult(final_action="PONDER", questions=["Golden?"])),
         "fs": (FSASPDMAEvaluator, FSASPDMALLMResult(final_action="PONDER", questions=["Golden?"])),
@@ -133,7 +139,7 @@ def _dma(verb: str, captured: Dict[str, Any]) -> Any:
 
 
 async def capture(name: str, captured: Optional[Dict[str, Any]] = None) -> List[JSONDict]:
-    """``name`` is ``<verb>_<fixture>``: verb ms / rs / fs / ds; fixture plain, full or (ms, ds) addressed_full."""
+    """``name`` is ``<verb>_<fixture>``: verb ms / rs / fs / ds / tk; fixture plain, full or (ms, ds) addressed_full."""
     captured = {} if captured is None else captured
     verb, fixture = name.split("_", 1)
     dma = _dma(verb, captured)

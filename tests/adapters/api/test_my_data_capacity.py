@@ -271,30 +271,25 @@ def test_community_grant_edge_no_engine() -> None:
         assert _community_grant_edge() is False
 
 
-def test_reachable_peer_edge_via_list_peers() -> None:
-    edge = MagicMock(spec=["list_peers"])
-    edge.list_peers.return_value = ["peer-1"]
-    with patch("ciris_engine.logic.runtime.edge_runtime.try_get_edge", return_value=edge):
-        assert _reachable_peer_edge() is True
+@pytest.mark.parametrize(
+    "peers, reachable",
+    [([{"peer": "p1"}], True), ([], False), (None, False)],
+)
+def test_reachable_peer_edge_reads_the_nodes_peer_list(monkeypatch: pytest.MonkeyPatch, peers, reachable) -> None:
+    import ciris_server  # type: ignore[import-not-found, import-untyped, unused-ignore]
+
+    monkeypatch.setattr(ciris_server, "list_peers", lambda: peers, raising=False)
+    assert _reachable_peer_edge() is reachable
 
 
-def test_reachable_peer_edge_via_metrics_snapshot() -> None:
-    edge = MagicMock(spec=["metrics_snapshot"])
-    edge.metrics_snapshot.return_value = {"peers": 2}
-    with patch("ciris_engine.logic.runtime.edge_runtime.try_get_edge", return_value=edge):
-        assert _reachable_peer_edge() is True
+def test_reachable_peer_edge_survives_a_failing_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    import ciris_server  # type: ignore[import-not-found, import-untyped, unused-ignore]
 
+    def boom():  # type: ignore[no-untyped-def]
+        raise RuntimeError("no engine")
 
-def test_reachable_peer_edge_zero_peers() -> None:
-    edge = MagicMock(spec=["list_peers"])
-    edge.list_peers.return_value = []
-    with patch("ciris_engine.logic.runtime.edge_runtime.try_get_edge", return_value=edge):
-        assert _reachable_peer_edge() is False
-
-
-def test_reachable_peer_edge_no_edge_runtime() -> None:
-    with patch("ciris_engine.logic.runtime.edge_runtime.try_get_edge", return_value=None):
-        assert _reachable_peer_edge() is False
+    monkeypatch.setattr(ciris_server, "list_peers", boom, raising=False)
+    assert _reachable_peer_edge() is False
 
 
 def test_occurrence_trust_edge_prefers_community_grant() -> None:

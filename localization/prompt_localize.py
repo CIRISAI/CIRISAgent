@@ -33,7 +33,7 @@ there, so it is not staged and the translate lane's default selection --
 commit English copies in the 28 locale folders (``test_localization_completeness``
 requires the files to exist), then dispatch the lane.
 
-Three fields are English in every locale on purpose (#974 routed them out of
+Two fields are English in every locale on purpose (#974 routed them out of
 inline Python, where they were compiled-in English) and are never staged; see
 ``ENGLISH_BY_DESIGN``.
 
@@ -58,7 +58,7 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 from types import ModuleType
-from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+from typing import Any, Dict, FrozenSet, List, Optional, Sequence, Tuple, Union
 
 try:  # PyYAML is not on a bare CI runner. lane_shards imports this module for
     # every target (it only needs template_names), so the import must not fail
@@ -86,11 +86,38 @@ PROMPT_ROOT_RELS: Tuple[str, ...] = (PROMPTS_REL, CONSCIENCE_PROMPTS_REL)
 #: One prompt root, or several (the default: all of ``PROMPT_ROOTS``).
 Roots = Union[Path, Sequence[Path]]
 
-#: Templates that are polyglot by design: one universal prompt read in every
-#: locale, with no per-locale copy (a copy would shadow the polyglot base; see
-#: ``ciris_engine/data/localized/polyglot/CLAUDE.md`` and
+#: Templates that are one prompt for every locale by design, with no per-locale copy (a copy would shadow the
+#: universal base): the conscience loader's own list (IRIS-V's polyglot prompt, IRIS-G's engine text; see
 #: ``tests/test_conscience_prompt_coverage.py``). Never staged, never required.
-POLYGLOT_TEMPLATES = frozenset({"optimization_veto_conscience"})
+# Read from the loader's source, never imported: the lane's runner installs no engine dependencies (pydantic), and
+# importing ciris_engine there failed both 2026-12-01 dispatches at plan.
+def _universal_conscience_prompts() -> frozenset:
+    import ast
+
+    source = REPO_ROOT / "ciris_engine" / "logic" / "conscience" / "prompt_loader.py"
+    for node in ast.parse(source.read_text(encoding="utf-8")).body:
+        target = node.target if isinstance(node, ast.AnnAssign) else (node.targets[0] if isinstance(node, ast.Assign) else None)
+        if isinstance(target, ast.Name) and target.id == "UNIVERSAL_CONSCIENCE_PROMPTS":
+            call = node.value
+            if isinstance(call, ast.Call) and call.args:
+                return frozenset(ast.literal_eval(call.args[0]))
+    raise SystemExit(f"UNIVERSAL_CONSCIENCE_PROMPTS not found in {source}")
+
+
+def _universal_dma_prompts() -> frozenset:
+    """The DMA prompts that are one file for every locale (the DMA loader's ``UNIVERSAL_DMA_PROMPTS`` keys)."""
+    import ast
+
+    source = REPO_ROOT / "ciris_engine" / "logic" / "dma" / "prompt_loader.py"
+    for node in ast.parse(source.read_text(encoding="utf-8")).body:
+        target = node.target if isinstance(node, ast.AnnAssign) else (node.targets[0] if isinstance(node, ast.Assign) else None)
+        if isinstance(target, ast.Name) and target.id == "UNIVERSAL_DMA_PROMPTS" and node.value is not None:
+            return frozenset(ast.literal_eval(node.value))
+    raise SystemExit(f"UNIVERSAL_DMA_PROMPTS not found in {source}")
+
+
+#: Never staged, never required: the conscience prompts (all universal) and PDMA and IDMA.
+POLYGLOT_TEMPLATES = _universal_conscience_prompts() | _universal_dma_prompts()
 UI_MANIFEST = REPO_ROOT / "ciris_engine" / "data" / "localized" / "manifest.json"
 
 #: Top-level fields that are identifiers or settings, not prose.
@@ -105,7 +132,6 @@ ENGLISH_BY_DESIGN = frozenset(
     {
         "action_selection_pdma.action_params_defer_guidance",
         "action_selection_pdma.context_integration",
-        "dsdma_base.context_integration",
     }
 )
 
@@ -127,6 +153,20 @@ ENGLISH_BY_DESIGN = frozenset(
 #: loader agrees: a locale file without ``system_prompt_tail`` renders it empty,
 #: and one without ``pipeline_position`` gets the English paragraph.
 SPLIT_PENDING_SUFFIX = "_tail"
+
+#: Headers being RE-SPLIT this run (``--resplit template.field``, e.g.
+#: ``entropy_conscience.system_prompt``). For each, the header and its tail are
+#: both staged as missing, translated together from the current split English,
+#: and written as a pair or not at all. That is what un-pends a tail: the locale
+#: header is replaced by a translation of the split English head, so the tail's
+#: text is in the prompt once. Set by ``main``; empty means the default rule.
+RESPLIT: FrozenSet[str] = frozenset()
+
+
+def _resplit_header(template: str, field: str) -> Optional[str]:
+    """The header ``field`` re-splits with (itself, or the field its tail belongs to), if re-split this run."""
+    header = field[: -len(SPLIT_PENDING_SUFFIX)] if field.endswith(SPLIT_PENDING_SUFFIX) else field
+    return header if f"{template}.{header}" in RESPLIT else None
 
 #: The conscience fields the loader passes through ``str.format``
 #: (``ConsciencePromptLoader.get_user_prompt``). Its system prompt, pipeline
@@ -255,7 +295,7 @@ def translatable(template: str, doc: Dict[str, Any]) -> Dict[str, str]:
         if isinstance(value, str)
         and value.strip()
         and field not in NOT_TRANSLATED
-        and not field.endswith(SPLIT_PENDING_SUFFIX)
+        and (not field.endswith(SPLIT_PENDING_SUFFIX) or _resplit_header(template, field) is not None)
         and f"{template}.{field}" not in ENGLISH_BY_DESIGN
     }
 
@@ -269,10 +309,21 @@ def locale_bundle(lang: str, en: Dict[str, Dict[str, str]], prompts: Roots = PRO
     out: Dict[str, Dict[str, str]] = {}
     for template, fields in en.items():
         doc = read_template(locale_path(prompts, lang, template))
+
+        def pending_resplit(f: str) -> bool:
+            # A re-split pair is redone from the split English (staged as missing)
+            # until this locale holds a translated tail; then the pair is done.
+            header = _resplit_header(template, f)
+            if header is None:
+                return False
+            tail = header + SPLIT_PENDING_SUFFIX
+            have_tail = doc.get(tail)
+            return not (isinstance(have_tail, str) and have_tail.strip() and have_tail != fields.get(tail))
+
         have = {
             f: doc[f]
             for f, english in fields.items()
-            if isinstance(doc.get(f), str) and doc[f].strip() and doc[f] != english
+            if isinstance(doc.get(f), str) and doc[f].strip() and doc[f] != english and not pending_resplit(f)
         }
         if have:
             out[template] = have
@@ -314,9 +365,15 @@ def _formats(text: str) -> Optional[str]:
     return None
 
 
-def _count(text: str, token: str) -> int:
-    """Occurrences of a Latin token not embedded in a longer Latin word (MEMORIZE, not MEMORIZED)."""
-    return len(re.findall(rf"(?<![A-Za-z0-9_]){re.escape(token)}(?![A-Za-z0-9_])", text))
+def _count(text: str, token: str, *, english: bool = False) -> int:
+    """Occurrences of a Latin token not embedded in a longer Latin word (MEMORIZE, not MEMORIZED).
+
+    ``english``: in the English source, a token that opens an upper-case compound (the heading TOOL-SPECIFIC ACTION
+    SELECTION) is prose a locale translates, not the verb, and is not counted. A locale's own compounds
+    (TOOL-Aktion) are the verb and are counted.
+    """
+    tail = r"(?![A-Za-z0-9_]|-[A-Z])" if english else r"(?![A-Za-z0-9_])"
+    return len(re.findall(rf"(?<![A-Za-z0-9_]){re.escape(token)}{tail}", text))
 
 
 def prompt_problems(english: str, value: str, *, formatted: bool = True) -> List[str]:
@@ -347,8 +404,8 @@ def prompt_problems(english: str, value: str, *, formatted: bool = True) -> List
         added = sorted(set(_JSON_FIELD.findall(value)) - set(_JSON_FIELD.findall(english)))
         problems.append(f"JSON field names differ (lost {lost}, added {added})")
     for verb in ACTION_VERBS:
-        if _count(value, verb) < _count(english, verb):
-            problems.append(f"{verb} appears {_count(value, verb)}x, source {_count(english, verb)}x")
+        if _count(value, verb) < _count(english, verb, english=True):
+            problems.append(f"{verb} appears {_count(value, verb)}x, source {_count(english, verb, english=True)}x")
     for span in sorted(set(_BACKTICKED.findall(english))):
         if f"`{span}`" not in value:
             problems.append(f"lost `{span}`")
@@ -464,8 +521,37 @@ def write_back(
                 value = (staged.get(template) or {}).get(field)
                 if not isinstance(value, str) or value == current.get(field):
                     continue
+                header = _resplit_header(template, field)
+                if header is not None:
+                    # Header and tail land together or not at all.
+                    tail_field = header + SPLIT_PENDING_SUFFIX
+                    pair = {f: (staged.get(template) or {}).get(f) for f in (header, tail_field)}
+                    # A half that equals what the locale already holds was not
+                    # translated in this run: the stage mirrors a withheld
+                    # (rejected) key's old value. Landing its partner beside it
+                    # mixes two English versions in one prompt (run 46840801364).
+                    missing_pair = [
+                        f
+                        for f, v in pair.items()
+                        if not isinstance(v, str) or not v.strip() or (f != field and v == current.get(f))
+                    ]
+                    if missing_pair:
+                        rejected[f"{lang}:{template}.{field}"] = [
+                            f"re-split {template}.{header}: {', '.join(missing_pair)} was not translated in this run; "
+                            "header and tail are written together or not at all"
+                        ]
+                        continue
+                    pair_problems = {
+                        f: prompt_problems(fields[f], v, formatted=is_format_string(prompts, template, f))
+                        for f, v in pair.items()
+                    }
+                    if any(pair_problems.values()):
+                        rejected[f"{lang}:{template}.{field}"] = [
+                            f"re-split {template}.{header}: {f}: {'; '.join(pr)}" for f, pr in pair_problems.items() if pr
+                        ]
+                        continue
                 tail = field + SPLIT_PENDING_SUFFIX
-                if tail in english_doc and tail not in current:
+                if header is None and tail in english_doc and tail not in current:
                     # A pre-split locale: its header still holds the tail's
                     # translation, and the loader renders a missing tail empty.
                     # A translation of the split English head would drop it.
@@ -536,7 +622,12 @@ def verify(prompts: Roots = PROMPT_ROOTS, *, changed_only: bool = False) -> Tupl
             path = locale_path(prompts, lang, template)
             name = f"{lang}/{template}"
             if not path.is_file():
-                blocking.append(f"{name}.yml: missing")
+                # With changed_only, a file that HEAD lacks too is standing debt (a template no lane has
+                # translated yet, e.g. a new conscience prompt), not something this run wrote.
+                if changed_only and not _committed(path):
+                    standing.append(f"{name}.yml: missing")
+                else:
+                    blocking.append(f"{name}.yml: missing")
                 continue
             try:
                 doc = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -765,6 +856,58 @@ def refuse_batch_mode(argv: Sequence[str]) -> None:
         prev = a
 
 
+def unwritable_locale_files(
+    patterns: Sequence[str], langs: Sequence[str], en: Dict[str, Dict[str, str]]
+) -> List[str]:
+    """Locale files a run would draft for and then fail to write: they do not exist.
+
+    The writer refuses a template whose ``localized/<lang>/`` copy is missing. Run 46814469407 (2026-12-01)
+    translated and reviewed IRIS-F for all 28 locales ($3.05) and wrote nothing that way, so check before spending.
+    """
+    import fnmatch
+
+    selected = sorted(
+        {t for t, fields in en.items() for f in fields if not patterns or any(fnmatch.fnmatch(f"{t}.{f}", p) for p in patterns)}
+    )
+    return [
+        f"localized/{lang}/{t}.yml"
+        for lang in langs
+        for t in selected
+        if not locale_path(PROMPT_ROOTS, lang, t).is_file()
+    ]
+
+
+def kept_without_overwrite(
+    stage: Path, patterns: Sequence[str], langs: Sequence[str], en: Dict[str, Dict[str, str]]
+) -> Dict[str, List[str]]:
+    """``{lang: keys}`` a translate run would draft and review, then KEEP (they already have a value).
+
+    With ``--keys`` and no ``--overwrite``, localize.py translates and reviews every selected key, then
+    keeps the existing value: paid for, never written. Run 46093145549 (2026-11-28) spent $22.07 that way
+    and wrote nothing. A selection like that is refused before anything is spent.
+    """
+    import fnmatch
+
+    keys = sorted(k for k in flat(en) if any(fnmatch.fnmatch(k, p) for p in patterns))
+    out: Dict[str, List[str]] = {}
+    for lang in langs:
+        path = stage / f"{lang}.json"
+        have = flat(json.loads(path.read_text(encoding="utf-8"))) if path.is_file() else {}
+        kept = [k for k in keys if k in have]
+        if kept:
+            out[lang] = kept
+    return out
+
+
+def _selected(rest: Sequence[str]) -> Tuple[List[str], bool]:
+    """The ``--keys`` patterns and ``--overwrite`` flag passed through to localize.py."""
+    p = argparse.ArgumentParser(add_help=False)
+    p.add_argument("--keys", action="append", default=[])
+    p.add_argument("--overwrite", action="store_true")
+    known, _ = p.parse_known_args(list(rest))
+    return list(known.keys), bool(known.overwrite)
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else None)
     ap.add_argument("--verify", action="store_true", help="gate the committed locale prompts, then exit")
@@ -789,7 +932,23 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         help="a ciris-website or CIRISClient checkout whose translated strings become terminology anchors "
         "(repeatable; the agent's own UI bundle is always read)",
     )
+    ap.add_argument(
+        "--resplit",
+        action="append",
+        default=[],
+        metavar="TEMPLATE.FIELD",
+        help="re-split this header with its _tail: both re-translated from the split English, written as a pair "
+        "(select both with --keys; e.g. entropy_conscience.system_prompt)",
+    )
     args, rest = ap.parse_known_args(argv)
+    global RESPLIT
+    RESPLIT = frozenset(args.resplit)
+    for key in sorted(RESPLIT):
+        template, _, field = key.partition(".")
+        english = read_template(locale_path(PROMPT_ROOTS, "en", template)) if template in templates() else {}
+        if not isinstance(english.get(field), str) or not isinstance(english.get(field + SPLIT_PENDING_SUFFIX), str):
+            print(f"[refuse] --resplit {key}: the English template has no {field} with a {field}{SPLIT_PENDING_SUFFIX}")
+            return 2
 
     if args.verify:
         blocking, standing = verify(changed_only=args.changed)
@@ -804,7 +963,29 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     refuse_batch_mode(rest)
     with tempfile.TemporaryDirectory(prefix="ciris-prompt-stage-") as tmp:
         stage = args.stage or Path(tmp)
-        build_stage(stage)
+        en = build_stage(stage)
+        patterns, overwrite = _selected(rest)
+        if args.lane == "translate" and patterns and not overwrite and not args.check:
+            kept = kept_without_overwrite(stage, patterns, args.lang or languages()[1:], en)
+            if kept:
+                n = sum(len(v) for v in kept.values())
+                sample = "; ".join(f"{lang}: {', '.join(keys[:3])}" for lang, keys in list(kept.items())[:3])
+                print(
+                    f"[refuse] {n} selected key-value(s) already have a translation ({sample}"
+                    f"{' ...' if len(kept) > 3 else ''}). Without --overwrite the lane would translate and review "
+                    "them, then keep the old values: paid for, never written. Pass --overwrite (workflow input "
+                    "overwrite: true) to replace them, or narrow --keys / --lang to what is missing."
+                )
+                return 2
+        if args.lane in ("translate", "repair") and not args.check:
+            unwritable = unwritable_locale_files(patterns, args.lang or languages()[1:], en)
+            if unwritable:
+                print(
+                    f"[refuse] {len(unwritable)} selected locale file(s) do not exist, so nothing drafted for them "
+                    f"could be written ({', '.join(unwritable[:4])}{' ...' if len(unwritable) > 4 else ''}). "
+                    "Commit an English copy (language: <code>) first."
+                )
+                return 2
         L = import_localize(stage)
         # The agent's own UI strings are always in reach; the website and the
         # client need a checkout (CI pins both, see i18n-lane.yml).

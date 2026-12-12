@@ -942,9 +942,14 @@ jobs:
         run: |
           WHEEL_FILE=$(ls dist/*.whl)
           echo "Wheel: $WHEEL_FILE"
-          unzip -l "$WHEEL_FILE" | grep "\.jar" || echo "WARNING: No JAR found in wheel!"
-          echo "Total files:"
-          unzip -l "$WHEEL_FILE" | tail -1
+          # Python's zipfile, not unzip: GitHub's Windows images do not always carry unzip.
+          python - "$WHEEL_FILE" <<'PY'
+          import sys, zipfile
+          names = zipfile.ZipFile(sys.argv[1]).namelist()
+          jars = [n for n in names if n.endswith(".jar")]
+          print("\n".join(jars) if jars else "WARNING: No JAR found in wheel!")
+          print(f"Total files: {len(names)}")
+          PY
         shell: bash
 
       - name: Upload wheel artifact
@@ -954,161 +959,40 @@ jobs:
           path: dist/*.whl
           retention-days: 30
 
-  # Windows fat installer: PyInstaller-bundled ciris-agent.exe + jlink-trimmed
-  # JRE + Compose desktop JAR + libciris_verify.dll, all wrapped in a single
-  # Inno Setup .exe. Solves the "Python install path issues" + "Java not
-  # installed" pain points for non-technical Windows users (2.7.6 install
-  # initiative). Output uploaded as a CI artifact and attached to GitHub
-  # Releases on tagged main pushes.
+  # Desktop payload: a relocatable Python (python-build-standalone, pinned in
+  # installers/payload/python.json) with this commit's agent and the pinned
+  # server + client installed from a hash-locked payload.lock. ciris-server's
+  # per-OS shells (Inno now, dmg/deb next) unpack it into the install prefix;
+  # the agent owns this half (agreed 2026-11-27). Unsigned for now (Eric,
+  # 2026-11-27). Each leg builds its own agent wheel with its own target's
+  # desktop JAR, so macos-x86_64 does not depend on the hand-built Intel wheel.
+  # linux-aarch64 is headless: ciris-client ships no aarch64 desktop wheel.
   #
-  # See installers/windows/README.md for the full pipeline rationale and
-  # how to build locally for testing without a CI run.
-  build-windows-installer:
-    name: Build Windows Installer
-    # Runs in parallel with tests; produces a CI artifact for human download.
-    # No downstream job depends on it, so test-summary is not a prerequisite.
-    runs-on: windows-latest
-    timeout-minutes: 30
+  # Not on a stable tag: there desktop-installers (below) builds the payloads
+  # itself, through this same workflow, and a second build in the same run
+  # would collide on the desktop-payload-<target> artifact names.
+  build-desktop-payload:
+    name: Desktop Payload
+    if: ${{ !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && endsWith(github.ref, '-stable')) }}
+    uses: ./.github/workflows/desktop-payload.yml
     permissions:
       contents: read
-    steps:
-      - uses: actions/checkout@v5
 
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-
-      - name: Set up Java 17 (for jlink + desktop JAR build)
-        # CIRISAgent#875 — Liberica, NOT Temurin: the jlink runtime trimmed
-        # here ships inside the Windows installer, and Temurin 17 dropped
-        # Windows 7 support. BellSoft Liberica JDK 17 officially supports
-        # Win7 SP1, so the bundled runtime launches on the supported floor.
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'liberica'
-          java-version: '17'
-
-      - name: Set up Gradle (with distribution + dependency cache)
-        # 2.8.11 Tier 2 CI hardening — see equivalent step in build-wheel
-        # matrix above for rationale.
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          cache-read-only: false
-
-      - name: Install Python dependencies
-        # Retry-wrapped per 2.8.11 CI hardening.
-        uses: nick-fields/retry@v4
-        with:
-          timeout_minutes: 10
-          max_attempts: 3
-          retry_wait_seconds: 30
-          shell: bash
-          command: |
-            python -m pip install --upgrade pip
-            pip install -r requirements.txt
-            pip install pyinstaller
-
-      - name: Vendor the CIRIS Desktop UberJar from the client wheel
-        # Same source as the matrix wheel build: the installer needs the jar
-        # whether or not the wheel job ran in this workflow. No gradle here any
-        # more -- :desktopApp is gone, and the jar comes from the pinned
-        # ciris-client wheel. That also retires the retry wrapper, which existed
-        # for gradle's distribution download; pip has its own retries.
-        shell: bash
-        run: |
-          set -euo pipefail
-          CLIENT_VERSION=$(grep -oE '^ciris-client==[0-9.]+' requirements.txt | cut -d= -f3)
-          [ -n "$CLIENT_VERSION" ] || { echo "::error::no ciris-client== pin in requirements.txt"; exit 1; }
-          python -m pip download "ciris-client==${CLIENT_VERSION}" --no-deps -d /tmp/clientwheel
-          python tools/dev/vendor_desktop_jar.py /tmp/clientwheel ciris_engine/desktop_app "$CLIENT_VERSION"
-          ls -lh ciris_engine/desktop_app/
-
-      - name: Build PyInstaller bundle
-        run: |
-          cd installers/windows
-          pyinstaller ciris-agent.spec --noconfirm
-          ls dist/ciris-agent/ | head -20
-        shell: bash
-
-      - name: Locate desktop JAR for installer
-        # PyInstaller's --onedir lands the bundle at
-        #   installers/windows/dist/ciris-agent/
-        # but Inno Setup's .iss expects the bundle at
-        #   dist/ciris-agent/ (repo-root-relative).
-        # Move it up + ensure the desktop JAR is at the path the .iss
-        # references.
-        run: |
-          mkdir -p dist
-          mv installers/windows/dist/ciris-agent dist/
-          # The desktop jar now lives in ciris_engine/desktop_app/, vendored
-          # from the ciris-client wheel above; the .iss path was updated to match.
-          ls dist/ciris-agent/ | head -10
-        shell: bash
-
-      - name: Trim JRE via jlink
-        run: |
-          $jar = Get-ChildItem -Path 'ciris_engine\desktop_app' -Filter 'CIRIS-*.jar' | Select-Object -First 1
-          if (-not $jar) { Write-Error "No CIRIS-windows-*.jar found"; exit 1 }
-          .\installers\windows\bundle-jre.ps1 -JarPath $jar.FullName -OutputDir dist\runtime
-        shell: pwsh
-
-      - name: Fetch Universal CRT redist (Windows 7 prerequisite, best-effort)
-        # CIRISAgent#875 — Win7 needs KB2999226 for the api-ms-win-crt-*
-        # import-sets the bundled Rust/Python binaries carry. Best-effort:
-        # the .iss bundles it with skipifsourcedoesntexist, so a failed/rot
-        # download never breaks the build (Win8.1+ ignores it; Win7 users
-        # can hand-provision per installers/windows/README.md).
-        continue-on-error: true
-        run: |
-          $dst = "installers/windows/redist"
-          New-Item -ItemType Directory -Force -Path $dst | Out-Null
-          $url = "https://download.microsoft.com/download/5/B/C/5BC5DBB3-652D-4DCE-B14A-475AB85EEF6E/Windows6.1-KB2999226-x64.msu"
-          try {
-            Invoke-WebRequest -Uri $url -OutFile "$dst/Windows6.1-KB2999226-x64.msu" -UseBasicParsing -TimeoutSec 120
-            Write-Host "UCRT redist fetched."
-          } catch {
-            Write-Warning "UCRT redist fetch failed ($_); installer will build without it (Win7 users hand-provision)."
-          }
-        shell: pwsh
-
-      - name: Install Inno Setup
-        # Retry-wrapped per 2.8.11 CI hardening: chocolatey CDN can return
-        # transient HTTP 503 / connection-reset; one bad fetch shouldn't
-        # tank the entire installer build.
-        uses: nick-fields/retry@v4
-        with:
-          timeout_minutes: 10
-          max_attempts: 3
-          retry_wait_seconds: 30
-          shell: pwsh
-          command: choco install innosetup -y --no-progress
-
-      - name: Build installer with Inno Setup
-        # Pass the version explicitly so the installer name and metadata
-        # match what the bundled binaries report. Read from constants.py
-        # to keep one source of truth.
-        run: |
-          # Read CIRIS_VERSION without importing the `ciris_engine`
-          # package — the package's __init__ pulls full runtime + deps
-          # not installed in this job (only ciris-verify is). exec()'ing
-          # constants.py directly runs only its stdlib imports +
-          # constant assignments. Strip "-stable" suffix to match the
-          # installer-name convention.
-          $version = python -c "exec(open('ciris_engine/constants.py').read()); print(CIRIS_VERSION.replace('-stable',''))"
-          Write-Host "Building installer for CIRIS $version"
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" `
-              "/DCirisVersion=$version" `
-              installers\windows\ciris-installer.iss
-          Get-ChildItem dist\*.exe
-        shell: pwsh
-
-      - name: Upload installer artifact
-        uses: actions/upload-artifact@v6
-        with:
-          name: windows-installer
-          path: dist/CIRIS-Setup-*.exe
-          retention-days: 30
+  # The per-OS installers are agent release assets (Eric, 2026-11-29).
+  # ciris-server owns the shells (Inno Setup .exe, .dmg, Linux tarball) and its
+  # desktop-installers workflow wraps the payload our desktop-payload.yml builds
+  # from this tag. It uploads desktop-payload-<target> and
+  # ciris-installer-<target> artifacts into THIS run; publish-desktop-payload
+  # attaches both. Replaces the agent's own Inno Setup build (retired after
+  # CIRISServer run 46286456648 passed the 2.23.2 -> 2.24.0 running upgrade).
+  desktop-installers:
+    name: Desktop Installers
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && endsWith(github.ref, '-stable') && github.repository == 'CIRISAI/CIRISAgent'
+    uses: CIRISAI/CIRISServer/.github/workflows/desktop-installers.yml@main
+    with:
+      agent_ref: ${{ github.ref_name }}
+    permissions:
+      contents: read
 
   # Headless wheel (no desktop JAR) for server-only deployments.
   # Tagged py3-none-any so it's a universal fallback.
@@ -1843,13 +1727,15 @@ jobs:
           echo "CIRISManager will handle the deployment orchestration."
           echo "Agents will be notified based on the canary deployment strategy."
 
-  # Build Android debug APK + attach Windows installer, create the GitHub
-  # release for the pushed tag. Single release per version with both APK and
-  # Windows .exe as assets. The tag already exists (it triggered this run), so
+  # Build the Android debug APK and create the GitHub release for the pushed
+  # tag. Windows installs come from ciris-server's installer, which wraps the
+  # desktop payload attached below; the agent's own Inno Setup build retired
+  # after the server's windows-upgrade leg passed FROM=2.23.2 TO=2.24.0
+  # (CIRISServer run 46286456648). The tag already exists (it triggered this run), so
   # the release attaches to it rather than minting one on github.sha.
   android-release:
-    name: Publish Release (Android APK + Windows Installer)
-    needs: [release-gate, build, register-build, build-windows-installer]
+    name: Publish Release (Android APK)
+    needs: [release-gate, build, register-build]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && endsWith(github.ref, '-stable') && github.repository == 'CIRISAI/CIRISAgent'
@@ -1932,12 +1818,6 @@ jobs:
 
           ls -lh android/build/outputs/apk/debug/
 
-      - name: Download Windows installer artifact
-        uses: actions/download-artifact@v7
-        with:
-          name: windows-installer
-          path: dist-windows/
-
       - name: Create GitHub Release
         uses: softprops/action-gh-release@26994186c0ac3ef5cae75ac16aa32e8153525f77  # v1
         with:
@@ -1948,6 +1828,53 @@ jobs:
           generate_release_notes: true
           files: |
             apps/android/build/outputs/apk/debug/CIRIS-${{ steps.version.outputs.version }}-debug.apk
-            dist-windows/CIRIS-Setup-*.exe
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Attaches whichever desktop payloads and installers built to the release
+  # android-release created. One leg failing (macOS Intel runner capacity, say)
+  # must not hold back the others, hence always() plus explicit results for the
+  # gates.
+  publish-desktop-payload:
+    name: Attach Desktop Payloads and Installers to the Release
+    needs: [release-gate, android-release, desktop-installers]
+    if: always() && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && endsWith(github.ref, '-stable') && github.repository == 'CIRISAI/CIRISAgent' && needs.release-gate.result == 'success' && needs.android-release.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Download payload artifacts
+        uses: actions/download-artifact@v7
+        with:
+          pattern: desktop-payload-*
+          path: dist-payload/
+          merge-multiple: true
+
+      - name: Download installer artifacts
+        uses: actions/download-artifact@v7
+        with:
+          pattern: ciris-installer-*
+          path: dist-installers/
+          merge-multiple: true
+
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          # A failed installer leg leaves no dist-installers/ at all; the payloads
+          # must still be attached (v2.24.1: ls on the missing dir exited 2).
+          mkdir -p dist-payload dist-installers
+          ls -lh dist-payload/ dist-installers/
+          installers=(dist-installers/*)
+          if [ ${#installers[@]} -gt 0 ]; then
+            version="${GITHUB_REF_NAME#v}"; version="${version%-stable}"
+            (cd dist-installers && sha256sum -- * > "../CIRIS-${version}-installers.SHA256SUMS")
+            cat "CIRIS-${version}-installers.SHA256SUMS"
+            installers+=("CIRIS-${version}-installers.SHA256SUMS")
+          else
+            echo "::warning::no installers built; the release has payloads only"
+          fi
+          gh release upload "$GITHUB_REF_NAME" dist-payload/* "${installers[@]}" --clobber -R "$GITHUB_REPOSITORY"

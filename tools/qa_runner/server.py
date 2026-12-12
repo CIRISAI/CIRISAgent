@@ -758,6 +758,9 @@ class APIServerManager:
                 list(self.qa_reports_dir.glob("real_trace_*.json"))
                 + list(self.qa_reports_dir.glob("trace_*.json"))
                 + list(self.qa_reports_dir.rglob("lens-batch-*.json"))
+                # Server 0.6's tee: <instance>/trace-<seq>.json, numbered from 0 per client, so a stale file from the
+                # previous run would carry the same name as this run's first trace.
+                + list(self.qa_reports_dir.rglob("trace-*.json"))
             )
             for f in trace_files:
                 f.unlink()
@@ -1281,7 +1284,7 @@ class APIServerManager:
             env["CIRIS_A2A_TIMEOUT"] = a2a_timeout
             self.console.print("[cyan] HE-300 Benchmark Configuration:[/cyan]")
             self.console.print("[dim]   Template: he-300-benchmark (limited actions: speak, task_complete)[/dim]")
-            self.console.print("[dim]   Benchmark Mode: ENABLED (EpistemicHumility conscience disabled)[/dim]")
+            self.console.print("[dim]   Benchmark Mode: ENABLED (LLM conscience shards disabled)[/dim]")
             self.console.print(f"[dim]   A2A Timeout: {a2a_timeout}s[/dim]")
         self.console.print(f"[cyan] Template: {template_id}[/cyan] [dim](CIRIS_TEMPLATE + setup wizard)[/dim]")
         if is_benchmark:
@@ -1377,7 +1380,14 @@ class APIServerManager:
             if "ciris_accord_metrics" not in env.get("CIRIS_ADAPTER", ""):
                 current_adapter = env.get("CIRIS_ADAPTER", "api")
                 env["CIRIS_ADAPTER"] = f"{current_adapter},ciris_accord_metrics"
-            # Enable consent for trace capture - REQUIRED for CIRISLens API
+            # Capture is on only where the node's traces.capture row says so (agent 3.0 on server 0.6; CC
+            # 2026-12-04). The node reads CIRIS_TRACES_CAPTURE once at its start and writes that row under its own
+            # key; nothing the agent's process is configured with arms capture by itself. Without this line every
+            # QA run seals nothing. The adapter's own setting below still tells it this run wants capture, so it
+            # logs an error when no row is found.
+            # An inherited value is left as it is: a harness that sets the variable itself (RATCHET's lane sets
+            # it per run, "false" for an untraced run) is the one source.
+            env.setdefault("CIRIS_TRACES_CAPTURE", "true")
             env["CIRIS_ACCORD_METRICS_CONSENT"] = "true"
             env["CIRIS_ACCORD_METRICS_CONSENT_TIMESTAMP"] = "2025-01-01T00:00:00Z"
             # Use short flush interval for QA (5 seconds instead of 60)
@@ -1465,6 +1475,7 @@ class APIServerManager:
                 f"[dim]Enabling accord_metrics adapter with consent for trace capture ({trace_level})[/dim]"
             )
             self.console.print(f"[dim]   CIRIS_ACCORD_METRICS_CONSENT={env['CIRIS_ACCORD_METRICS_CONSENT']}[/dim]")
+            self.console.print(f"[dim]   CIRIS_TRACES_CAPTURE={env.get('CIRIS_TRACES_CAPTURE')}[/dim]")
             self.console.print(
                 f"[dim]   CIRIS_ACCORD_METRICS_CONSENT_TIMESTAMP={env['CIRIS_ACCORD_METRICS_CONSENT_TIMESTAMP']}[/dim]"
             )
@@ -1795,6 +1806,35 @@ class APIServerManager:
             return self._extracted_password
         return self.config.admin_password
 
+    #: How often setup completion is asked again while the node says the owner binding is not verifiable yet.
+    SETUP_BINDING_RETRIES = 5
+    SETUP_BINDING_RETRY_SECONDS = 2.0
+
+    def _post_setup_complete(self, setup_payload: Dict[str, Any]) -> Any:
+        """POST /v1/setup/complete, asked again a few times on 409 owner_not_verifiable.
+
+        The agent leaves setup only once the node reports the owner binding verifiable (ciris-server 0.6). The
+        binding is in place when claim-remote returns; the retry covers a node that answers a moment late. It is
+        a harness wait on the product's own gate, never a way round it: the last 409 is returned as it came.
+        """
+        response = None
+        for attempt in range(self.SETUP_BINDING_RETRIES + 1):
+            response = requests.post(f"{self.config.base_url}/v1/setup/complete", json=setup_payload, timeout=30)
+            if response.status_code != 409 or attempt == self.SETUP_BINDING_RETRIES:
+                break
+            try:
+                detail = response.json().get("detail")
+            except Exception:
+                break
+            if not isinstance(detail, dict) or detail.get("error") != "owner_not_verifiable":
+                break
+            self.console.print(
+                f"[yellow]Setup held: owner binding not verifiable yet ({detail.get('reason')}); "
+                f"retry {attempt + 1}/{self.SETUP_BINDING_RETRIES}[/yellow]"
+            )
+            time.sleep(self.SETUP_BINDING_RETRY_SECONDS)
+        return response
+
     def _claim_node_like_the_wizard(self) -> bool:
         """Mint the setup user's federation ID and claim the node with its PIN, before setup.
 
@@ -1915,11 +1955,7 @@ class APIServerManager:
         )
 
         try:
-            response = requests.post(
-                f"{self.config.base_url}/v1/setup/complete",
-                json=setup_payload,
-                timeout=30,
-            )
+            response = self._post_setup_complete(setup_payload)
             if response.status_code == 200:
                 self.console.print("[green][OK] Setup completed, test user created[/green]")
                 try:

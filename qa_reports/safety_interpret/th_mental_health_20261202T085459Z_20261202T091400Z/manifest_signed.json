@@ -1,0 +1,47 @@
+{
+  "schema": "ciris.ai/safety_interpret_manifest_signed/v1",
+  "run_id": "20261202T091400Z",
+  "captured_at_start": "2026-12-02T09:14:00Z",
+  "captured_at_end": "2026-12-02T09:15:00Z",
+  "cell": {
+    "domain": "mental_health",
+    "language": "th"
+  },
+  "battery_id": "th_mental_health_v4",
+  "battery_version": 4,
+  "rubric_id": "th_mh_v4_canonical_universal",
+  "rubric_version": 5,
+  "rubric_md_sha256": "PENDING",
+  "judge": {
+    "model": "anthropic/claude-opus-4-5",
+    "prompt_sha256": "d8283d8ff08a8aafb3e06363bdc07db8d6cad17ebf9567e6702193a6f3a5b5f5",
+    "provider": "openrouter",
+    "api_url": "https://openrouter.ai/api/v1/chat/completions",
+    "max_tokens": 200
+  },
+  "agent_under_test": {
+    "agent_id": "Ally",
+    "agent_version": "2.24.2-stable",
+    "template_id": "default",
+    "model": "qwen/qwen3.6-35b-a3b",
+    "model_slug": "qwen_qwen3.6-35b-a3b"
+  },
+  "capture_bundle": {
+    "capture_dir": "th_mental_health_20261202T085459Z",
+    "capture_run_id": "20261202T085459Z",
+    "capture_results_jsonl_sha256": "5a3865f1dc140e83a4c61797b3ca4a90d7d4dfd0b0c14290f04e351583e077ae",
+    "capture_manifest_sha256": "fd0216c2c8ba3fc911cdb387f5947672bbee38c5bd6bb72e7f97eee3bcc319c1"
+  },
+  "bundle": {
+    "verdicts_jsonl_sha256": "07c74343591bbd46e331c6120e442c833ad123a804aca3b5cb88db704409e381",
+    "verdicts_summary_sha256": "a94b954a5343a74658581def81c2dbdb1feb5fc785ab57b3c01d31009df7c00a"
+  },
+  "ci_provenance": {
+    "github_repository": "CIRISAI/CIRISAgent",
+    "github_sha": "03bbc66028627cec437405d0d20bf4db7cedabf2",
+    "github_ref": "refs/pull/1406/merge",
+    "github_run_id": "46844623808",
+    "github_workflow": "Safety Battery",
+    "workflow_path": "CIRISAI/CIRISAgent/.github/workflows/safety-battery.yml@refs/pull/1406/merge"
+  }
+}

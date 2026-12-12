@@ -78,20 +78,8 @@ class TestAgentTemplates:
         with open(sage_file, "r") as f:
             sage_data = yaml.safe_load(f)
 
-        # Check for the specific known issues
-        if "csdma_overrides" in sage_data:
-            csdma_overrides = sage_data["csdma_overrides"]
-
-            # These fields are not valid in CSDMAOverrides
-            invalid_fields = ["inquiry_focus", "collaboration"]
-            found_invalid = [field for field in invalid_fields if field in csdma_overrides]
-
-            if found_invalid:
-                pytest.fail(
-                    f"Sage template has invalid fields in csdma_overrides: {found_invalid}\n"
-                    f"Valid fields are: system_prompt, user_prompt_template\n"
-                    f"Consider moving these to dsdma_kwargs.domain_specific_knowledge instead"
-                )
+        # The DSDMA/CSDMA fields are retired: no shipped template may carry one.
+        assert "csdma_overrides" not in sage_data and "dsdma_kwargs" not in sage_data
 
         # Try to validate the template
         try:

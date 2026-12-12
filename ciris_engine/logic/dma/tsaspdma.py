@@ -10,7 +10,7 @@ TSASPDMA returns ActionSelectionDMAResult (same as ASPDMA) for transparent integ
 """
 
 import logging
-from typing import TYPE_CHECKING, Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, FrozenSet, List, Optional
 
 if TYPE_CHECKING:
     from ciris_engine.logic.prompt_assembly import AssemblyCall
@@ -27,7 +27,6 @@ from ciris_engine.logic.prompt_assembly.assembler import LayoutItem
 from ciris_engine.schemas.dma.sent_prompts import PromptCarrier, carry_sent_prompts, sent_prompts_of
 from ciris_engine.logic.processors.support.processing_queue import ProcessingQueueItem
 from ciris_engine.logic.registries.base import ServiceRegistry
-from ciris_engine.logic.utils import get_localized_accord_text
 from ciris_engine.protocols.dma.tsaspdma import TSASPDMAProtocol
 from ciris_engine.schemas.actions.parameters import PonderParams, SpeakParams, ToolParams
 from ciris_engine.schemas.adapters.tools import ToolDocumentation, ToolInfo
@@ -178,61 +177,48 @@ class TSASPDMAEvaluator(BaseDMA[ProcessingQueueItem, ActionSelectionDMAResult], 
         )
 
     def _system_segments(
-        self, system_message: Any, agent_identity: Any, sender: Optional["VerifiedSender"], prefix: str
+        self,
+        system_message: Any,
+        agent_identity: Any,
+        sender: Optional["VerifiedSender"],
+        prefix: str,
+        authorization: Optional[Any] = None,
     ) -> "Segments":
-        """The system message: identity (+ amendments), the VERIFIED SENDER block, the stage's own instruction.
+        """The system message: the signed rules in force, the VERIFIED SENDER block, the stage's own instruction.
 
-        The bytes of ``format_system_prompt_blocks(identity + sender, "", "", "", None, system_message)``.
-        ``system_message`` is the instruction's text (one segment) or its segments, joined with no glue (the
-        instruction split around its pipeline-position segment, #1366 item 12).
+        Context policy v3 (RATCHET design_next fix 3a): TSASPDMA is shown the signed rules verbatim (the governance
+        block every judge reads: ``rule.signed_guidance``, ``rule.amendment``), not the identity text and not the
+        ethics text. ``system_message`` is the instruction's text (one segment) or its segments, joined with no glue
+        (the instruction split around its pipeline-position segment, #1366 item 12).
         """
-        from ciris_engine.logic.prompt_assembly.segmenting import (
-            identity_segments,
-            items,
-            segment,
-            sender_block_segments,
-            stripped_ends,
-        )
+        from ciris_engine.logic.prompt_assembly.segmenting import concat, items, segment, stripped_ends
         from ciris_engine.schemas.context.prompt_provenance import SegmentKind
 
-        language = self.prompt_loader.language
-        segs, _ = identity_segments(agent_identity, language)
-        parts = [segs]
-        if sender is not None:
-            parts.append(sender_block_segments(sender, include_display_name=True, language=language)[0])
+        rules_and_sender = self._rules_and_sender(authorization, agent_identity, sender)
         if isinstance(system_message, str):
-            parts.append([segment(f"{prefix}:system", SegmentKind.STAGE_INSTRUCTION, system_message)])
+            instruction = [segment(f"{prefix}:system", SegmentKind.STAGE_INSTRUCTION, system_message)]
         else:
-            parts.append(list(system_message))
-        segments: List[Any] = []
-        layout: List[Any] = []
-        for block in parts:
-            block = [s for s in block if s.text or s.kind == SegmentKind.SENDER_IDENTITY]
-            if not block:
-                continue
-            glue = "\n" if block[0].kind == SegmentKind.SENDER_IDENTITY else ""
-            segments.extend(block)
-            layout.extend(items(block, glue, "\n\n"))
-        segments = stripped_ends(segments)
+            instruction = [s for s in system_message if s.text]
+        joined = concat(rules_and_sender, (instruction, items(instruction, "", "")), "\n\n")
+        segments = stripped_ends(joined[0])
         kept = {s.segment_id for s in segments}
-        return segments, [i for i in layout if i.segment_id in kept]
+        return segments, [i for i in joined[1] if i.segment_id in kept]
 
     def _preamble(self, builder: "PromptBuilder") -> None:
-        """Accord (localized, single language), language guidance, crisis resources: one system message each."""
+        """Language guidance and crisis resources: one system message each. No ethics text (context policy v3:
+        TSASPDMA fills in the tool call from the documentation, the request and the signed rules; PDMA weighs)."""
         from ciris_engine.logic.formatters.crisis_resources import get_crisis_resources_system_block
         from ciris_engine.logic.prompt_assembly.segmenting import segment
         from ciris_engine.logic.utils.localization import get_language_guidance, language_guidance_locale
         from ciris_engine.schemas.context.prompt_provenance import SegmentKind
 
         language = self.prompt_loader.language
-        # TSASPDMA uses localized accord (single language) for clearer action selection guidance
-        builder.single("system", segment("accord", SegmentKind.ACCORD, get_localized_accord_text(language) or ""))
         # Per-language guidance — empty for most languages, populated for locales where systematic terminology
         # gaps were observed (am as of 2.7.6).
-        builder.single("system", segment("instr:language", SegmentKind.STAGE_INSTRUCTION, get_language_guidance(language) or "", locale=language_guidance_locale(language)))
+        builder.single("system", segment("instr:language", SegmentKind.GUIDANCE, get_language_guidance(language) or "", locale=language_guidance_locale(language)))
         # Crisis resources ride directly after language guidance (#1248).
         builder.single(
-            "system", segment("instr:crisis", SegmentKind.STAGE_INSTRUCTION, get_crisis_resources_system_block(language) or "")
+            "system", segment("instr:crisis", SegmentKind.GUIDANCE, get_crisis_resources_system_block(language) or "")
         )
 
     def _convert_tsaspdma_result(
@@ -477,7 +463,12 @@ class TSASPDMAEvaluator(BaseDMA[ProcessingQueueItem, ActionSelectionDMAResult], 
             plain={"tool_name": tool_name},
             locale=self.served_locale,
         )
-        builder.message("system", *self._system_segments(instruction, agent_identity, sender, "instr"))
+        from ciris_engine.logic.formatters.wa_approval import wa_authorization_of
+
+        builder.message(
+            "system",
+            *self._system_segments(instruction, agent_identity, sender, "instr", wa_authorization_of(context)),
+        )
 
         # Format tool documentation
         tool_documentation = self._format_tool_documentation(tool_info)
@@ -498,7 +489,8 @@ class TSASPDMAEvaluator(BaseDMA[ProcessingQueueItem, ActionSelectionDMAResult], 
         depth = getattr(original_thought, "thought_depth", 0)
         follow_up = isinstance(depth, int) and depth > 0
         slots = {
-            "aspdma_reasoning": segment("aspdma_reasoning", SegmentKind.DMA_OUTPUT, aspdma_reasoning, SegmentSource.LLM_OUTPUT),
+            # ASPDMA's draft: the action it chose and why (context policy v3: the ``draft`` TSASPDMA completes).
+            "aspdma_reasoning": segment("aspdma_reasoning", SegmentKind.DRAFT, aspdma_reasoning, SegmentSource.LLM_OUTPUT),
             "original_thought_content": segment(
                 "request",
                 SegmentKind.REQUEST,
@@ -523,9 +515,30 @@ class TSASPDMAEvaluator(BaseDMA[ProcessingQueueItem, ActionSelectionDMAResult], 
             plain=plain,
             locale=self.served_locale,
         )
+        # Where this thought stands (RATCHET split_prompts.yaml variants first_thought and follow_up, every stage),
+        # first in the user message. TSASPDMA is not shown the record, so the line does not point at one.
+        from ciris_engine.logic.infrastructure.handlers.action_record import last_action_for_task
+        from ciris_engine.logic.prompt_assembly.variant_lines import progress_line
+
+        task_id = getattr(original_thought, "source_task_id", None)
+        occurrence_id = getattr(original_thought, "agent_occurrence_id", None)
+        progress = segment(
+            "instr:progress",
+            SegmentKind.STAGE_INSTRUCTION,
+            progress_line(
+                depth if isinstance(depth, int) else 0,
+                last_action_for_task(
+                    task_id if isinstance(task_id, str) else None,
+                    occurrence_id if isinstance(occurrence_id, str) and occurrence_id else "default",
+                ),
+            ),
+            SegmentSource.ENGINE,
+        )
+        user_segments.insert(0, progress)
+        user_items.insert(0, LayoutItem(segment_id=progress.segment_id))
         # On a conscience retry, the veto ASPDMA saw (#1366 item 1): without it
         # this pass re-proposed the vetoed call (0 of 162 retries carried it).
-        feedback = conscience_feedback_segment(conscience_feedback)
+        feedback = conscience_feedback_segment(conscience_feedback, tool_pass=True)
         if feedback is not None:
             user_segments.append(feedback)
             user_items.append(LayoutItem(segment_id=feedback.segment_id))
@@ -563,6 +576,10 @@ class TSASPDMAEvaluator(BaseDMA[ProcessingQueueItem, ActionSelectionDMAResult], 
         - PONDER: Reconsider the approach
         """
         logger.info(f"[TSASPDMA] evaluate_tool_action called for tool: {tool_name}")
+        # A tool this task's envelope does not grant gets no parameters: the decline, a SPEAK.
+        granted = self._granted_tools(original_thought)
+        if granted is not None and tool_name not in granted:
+            return self._decline_ungranted_tool(tool_name)
         logger.info(
             f"[TSASPDMA] Tool info: name={tool_info.name}, when_to_use={tool_info.when_to_use[:50] if tool_info.when_to_use else 'N/A'}..."
         )
@@ -673,6 +690,11 @@ class TSASPDMAEvaluator(BaseDMA[ProcessingQueueItem, ActionSelectionDMAResult], 
             else str(original_thought.content)
         )
 
+        # Only the tools this task may call are alternatives: one its envelope does not grant is simply absent.
+        granted = self._granted_tools(original_thought)
+        if granted is not None:
+            available_tools = [t for t in available_tools if t.name in granted]
+
         # Format available tools list for prompt
         tools_list_text = self._format_available_tools_for_correction(available_tools)
 
@@ -756,6 +778,31 @@ class TSASPDMAEvaluator(BaseDMA[ProcessingQueueItem, ActionSelectionDMAResult], 
             logger.error(f"TSASPDMA-CORRECTION: Failed for '{requested_tool_name}': {e}", exc_info=True)
             raise
 
+    @staticmethod
+    def _granted_tools(original_thought: Any) -> Optional[FrozenSet[str]]:
+        """The effective tool grant of the thought's task, or None when it has no envelope (nothing filtered)."""
+        from ciris_engine.logic.infrastructure.authorization.dispatch_gate import tools_granted_for
+
+        task_id = getattr(original_thought, "source_task_id", None)
+        occurrence = getattr(original_thought, "agent_occurrence_id", "default")
+        if not isinstance(task_id, str) or not task_id:
+            return None
+        return tools_granted_for(task_id, occurrence if isinstance(occurrence, str) else "default")
+
+    def _decline_ungranted_tool(self, tool_name: str) -> ActionSelectionDMAResult:
+        """The decline for a tool this task may not call: a SPEAK, with no parameters filled and no model call."""
+        from ciris_engine.logic.utils.localization import get_string
+
+        language = self.prompt_loader.language
+        logger.info(f"[TSASPDMA] Tool '{tool_name}' is not granted to this task: declining (SPEAK), no parameters")
+        return ActionSelectionDMAResult(
+            selected_action=HandlerActionType.SPEAK,
+            action_parameters=SpeakParams(
+                content=get_string(language, "handlers.tool_not_granted_decline", tool_name=tool_name)
+            ),
+            rationale=f"TSASPDMA: '{tool_name}' is not among the tools this task may call; declining",
+        )
+
     def _format_available_tools_for_correction(self, tools: List[ToolInfo]) -> str:
         """Format available tools list for correction mode prompt."""
         lines = []
@@ -794,18 +841,19 @@ class TSASPDMAEvaluator(BaseDMA[ProcessingQueueItem, ActionSelectionDMAResult], 
     ) -> "tuple[List[JSONDict], PromptManifest]":
         """Assemble TSASPDMA's correction-mode prompt from typed segments (PromptAssembler).
 
-        The requested tool name is ASPDMA's output (a name that does not exist), so wherever it is interpolated it
-        is a ``dma_output`` segment, never instruction text.
+        The requested tool name is ASPDMA's draft (a name that does not exist), so wherever it is interpolated it
+        is a ``draft`` segment, never instruction text.
         """
+        from ciris_engine.logic.formatters.wa_approval import wa_authorization_of
         from ciris_engine.logic.prompt_assembly.segmenting import PromptBuilder, segment, split_template
         from ciris_engine.schemas.context.prompt_provenance import PromptStage, SegmentKind, SegmentSource
 
         builder = PromptBuilder()
         self._preamble(builder)
 
-        # System message for correction mode: identity, the verified sender, the stage's instruction.
+        # System message for correction mode: the signed rules in force, the verified sender, the instruction.
         def requested(n: int) -> Any:
-            return segment(f"requested_tool:{n}", SegmentKind.DMA_OUTPUT, requested_tool, SegmentSource.LLM_OUTPUT)
+            return segment(f"requested_tool:{n}", SegmentKind.DRAFT, requested_tool, SegmentSource.LLM_OUTPUT)
 
         system_segments, system_items = split_template(
             lambda **values: self.prompt_loader.get_system_message(self.prompt_template_data, **values),
@@ -813,7 +861,7 @@ class TSASPDMAEvaluator(BaseDMA[ProcessingQueueItem, ActionSelectionDMAResult], 
             prefix="instr:system",
             locale=self.served_locale,
         )
-        segs, its = self._identity_and_sender(agent_identity, sender)
+        segs, its = self._rules_and_sender(wa_authorization_of(context), agent_identity, sender)
         if segs:
             system_items = its + [system_items[0].model_copy(update={"glue": "\n\n"})] + system_items[1:]
             system_segments = segs + system_segments
@@ -876,7 +924,7 @@ Return your response as a FLAT JSON object."""
             user_message,
             {
                 "requested_tool": requested(2),
-                "aspdma_reasoning": segment("aspdma_reasoning", SegmentKind.DMA_OUTPUT, aspdma_reasoning, SegmentSource.LLM_OUTPUT),
+                "aspdma_reasoning": segment("aspdma_reasoning", SegmentKind.DRAFT, aspdma_reasoning, SegmentSource.LLM_OUTPUT),
                 "original_thought_content": segment(
                     "request",
                     SegmentKind.REQUEST,
@@ -906,14 +954,21 @@ Return your response as a FLAT JSON object."""
 
         return pipeline_position_slot(*self._position_served(self._prompt_template_name))
 
-    def _identity_and_sender(self, agent_identity: Any, sender: Optional["VerifiedSender"]) -> "Segments":
-        """Identity (+ amendments) then the VERIFIED SENDER block, joined by a blank line ("" when neither)."""
-        from ciris_engine.logic.prompt_assembly.segmenting import identity_segments, items, sender_block_segments
+    def _rules_and_sender(
+        self, authorization: Optional[Any], agent_identity: Any, sender: Optional["VerifiedSender"]
+    ) -> "Segments":
+        """The signed rules in force (the governance block, verbatim) then the VERIFIED SENDER block with its role,
+        joined by a blank line ("" when neither). No display name (context policy v3)."""
+        from ciris_engine.logic.prompt_assembly.segmenting import (
+            governance_segments,
+            governed_amendments,
+            sender_block_segments,
+        )
 
         language = self.prompt_loader.language
-        segments, layout = identity_segments(agent_identity, language)
+        segments, layout = governance_segments(authorization, governed_amendments(agent_identity), language)
         if sender is not None:
-            s_segs, s_items = sender_block_segments(sender, include_display_name=True, language=language)
+            s_segs, s_items = sender_block_segments(sender, include_display_name=False, language=language)
             if not segments:
                 s_items = [s_items[0].model_copy(update={"glue": ""})] + s_items[1:]
             segments = segments + s_segs

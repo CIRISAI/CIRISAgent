@@ -1,13 +1,13 @@
 {
   "_meta": {
     "purpose": "Crisis-resource corpus for locale 'ur'. Loaded by ciris_engine.schemas.resources.crisis.load_crisis_registry and injected into DSDMA prompts via format_crisis_resources_block (CIRISAgent#971).",
-    "rule": "HOTLINES: NEVER add or edit a hotline/text-line number without a human verifying it against an authoritative source (source=national_verified, verified=true). EMERGENCY numbers (police/ambulance/fire): emitted only under the owner's cited-sources standard of 2026-10-29 — >=2 independent agreeing sources, >=1 official, source=multi_source_cited (CIRISAgent#1248). A wrong crisis number is catastrophically worse than the directory fallback.",
+    "rule": "Every crisis NUMBER (emergency police/ambulance/fire, and crisis hotline/text line) is emitted only under the owner's cited-sources standard: >=2 independent sources agreeing on the number AND what it reaches, >=1 official, source=multi_source_cited (emergency numbers ruled 2026-10-29, CIRISAgent#1248; hotlines held to the same standard, not a stricter one, ruled 2026-12-10, CIRISAgent#779), or a human check (source=national_verified). Never a guessed number. A wrong crisis number is catastrophically worse than the directory fallback.",
     "see": "CRISIS_RESOURCES_VERIFICATION_NEEDED.md",
     "schema": "ciris_engine.schemas.resources.crisis.CrisisResourceRegistry"
   },
   "locale": "ur",
-  "needs_verified_entries": true,
-  "verification_notes": "No human-verified national hotline entries for this locale yet — international directories only. See CRISIS_RESOURCES_VERIFICATION_NEEDED.md before adding entries; numbers require human verification (verified=true) against an authoritative source. Emergency (police/ambulance/fire) numbers for PK, IN added 2026-10-29 (CIRISAgent#1248): 4 of 4 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
+  "needs_verified_entries": false,
+  "verification_notes": "Crisis hotlines for IN added 2026-12-10 under the cited-sources standard (CIRISAgent#779); emergency numbers per CIRISAgent#1248. Countries of this language without a hotline meeting the bar fall back to the international directories. Emergency (police/ambulance/fire) numbers for PK, IN added 2026-10-29 (CIRISAgent#1248): 4 of 4 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
   "language_countries": [
     "pk",
     "in"
@@ -205,6 +205,31 @@
       "verified": true,
       "snapshot_date": "2026-08-02",
       "source_url": null
+    },
+    "helpline_in_14416": {
+      "id": "helpline_in_14416",
+      "name": "Tele MANAS (Tele Mental Health Assistance and Networking Across States), National Tele Mental Health Programme",
+      "type": "hotline",
+      "url": "https://telemanas.mohfw.gov.in/",
+      "phone": "14416",
+      "text_number": null,
+      "search_term": null,
+      "description": "Tele MANAS, Ministry of Health and Family Welfare national mental-health helpline: 24/7, free, trained counsellors, 20 Indian languages",
+      "availability": [
+        "in"
+      ],
+      "languages": [],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: Press Information Bureau, Government of India (Ministry of Health and Family Welfare), 2024-10-13: \"Tele MANAS (Tele Mental Health Assistance and Networking Across States) was introduced as a toll-free helpline (14416) available nationwide, offering a wide range of mental health services. ... Tele MANAS offers 24/7, free mental health support through phone-based services ... This service is availa\" (https://static.pib.gov.in/WriteReadData/specificdocs/documents/2024/oct/doc20241013415701.pdf) | findahelpline.com (ThroughLine): \"Tele-MANAS ... 14416 ... providing round-the-clock, toll-free mental health support\" (https://findahelpline.com/countries/in). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: telemanas.mohfw.gov.in failed TLS verification in fetch (not counted). 1-800-891-4416 appears only on non-counted pages (iitk.ac.in, search snippets); do not ship it as the primary number unless verified. Language list not enumerated, so languages left empty (20 Indian languages per PIB). KIRAN 1800-599-0019 not found on findahelpline; not entered. Many NGO lines (Aasra, Vandrevala +91 9999 666 55",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://static.pib.gov.in/WriteReadData/specificdocs/documents/2024/oct/doc20241013415701.pdf",
+      "source_urls": [
+        "https://findahelpline.com/countries/in"
+      ]
     }
   }
 }

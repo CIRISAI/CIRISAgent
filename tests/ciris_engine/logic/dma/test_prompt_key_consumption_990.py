@@ -111,7 +111,6 @@ KNOWN_UNWIRED: Dict[str, str] = {
 #: at parse and they rendered for nobody in any release. Removed on that
 #: structural proof, not on "nothing references them".
 KNOWN_LOCALE_ORPHANS: Dict[str, str] = {
-    "csdma_common_sense.hi.language_rules": "CIRISAgent#992 — no base key, no schema field",
     "tsaspdma.hi.language_rules": "CIRISAgent#992 — no base key, no schema field",
     "tsaspdma.ja.language_rules": "CIRISAgent#992 — no base key, no schema field",
     "action_selection_pdma.it.language_rules_guidance": "CIRISAgent#992 — no base key, no schema field",

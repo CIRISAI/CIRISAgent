@@ -20,9 +20,12 @@ from datetime import datetime, timedelta, timezone
 from typing import Annotated, Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from ciris_engine.logic.persistence.db.paging import next_page_cursor
+
+from ciris_engine.logic.services.governance.consent.trace_sharing import OWNER_SWITCHES_ON_NODE, capture_refusal
+from ciris_engine.schemas.consent.trace_sharing import CaptureSwitchRefusalBody
 
 from ..auth import get_current_user
 from ..models import StandardResponse, TokenData
@@ -39,6 +42,23 @@ router = APIRouter(prefix="/my-data", tags=["My Data"])
 # ---------------------------------------------------------------------------
 
 
+class FederationConsents(BaseModel):
+    """What stands for this agent's traces. The agent authors no grant: the owner grants on the node."""
+
+    capture: Optional[bool] = Field(None, description="The local capture switch is on (null = unreadable)")
+    stance: Optional[str] = Field(
+        None,
+        description="The owner's analyze:capacity stance read from the node: granted | revoked | expired | "
+        "unspecified | single_key (null = unreadable)",
+    )
+    analyze: Optional[bool] = Field(None, description="stance == 'granted' (null when the stance is unreadable)")
+    aligned: bool = Field(
+        False,
+        description="capture is on AND stance is 'granted': traces sealed here are offered for sharing. False in "
+        "every other case, an unreadable capture or stance included; traces then stay on this node.",
+    )
+
+
 class LensIdentifierResponse(BaseModel):
     """Response containing the user's lens identifier and accord metrics status."""
 
@@ -48,13 +68,9 @@ class LensIdentifierResponse(BaseModel):
     agent_id: str = Field(..., description="Raw agent ID (so user can verify the hash)")
     consent_given: bool = Field(..., description="Whether accord metrics consent is currently active")
     consent_timestamp: Optional[str] = Field(None, description="When consent was last granted/revoked")
-    # CONSENT DRY (v22): the resolved federation consent set — capture alone
-    # does not ship or score traces. None = resolver unavailable on this wheel.
-    federation_consents: Optional[Dict[str, Any]] = Field(
-        None,
-        description="Resolved v22 consent set {capture, replication, analyze, canonical, aligned} "
-        "via the engine's own readers; 'aligned' False => the Manage Consent card should "
-        "offer a one-tap confirm (authorFederationConsent).",
+    # Capture alone does not share traces: the owner's grant on the node does.
+    federation_consents: Optional[FederationConsents] = Field(
+        None, description="What stands for this agent's traces (null when it could not be read at all)"
     )
     trace_level: Optional[str] = Field(None, description="Current trace detail level (generic/detailed/full_traces)")
     traces_sent: int = Field(0, description="Approximate number of trace events sent this session")
@@ -87,7 +103,8 @@ class LensDeletionResponse(BaseModel):
     )
     local_consent_revoked: bool = Field(
         False,
-        description="Whether local accord metrics consent was also revoked",
+        description="Always false: trace capture is the owner's switch on the node (traces.capture), "
+        "which this route cannot write",
     )
 
 
@@ -101,7 +118,8 @@ class AccordSettingsUpdate(BaseModel):
     )
     consent_given: Optional[bool] = Field(
         None,
-        description="Update consent state. Setting to false stops all trace collection.",
+        description="Not settable here: any value is refused with 409 capture_switch_is_node_config and nothing "
+        "is changed. Trace capture is the owner's switch on the node (PUT /v1/config/traces.capture).",
     )
 
 
@@ -159,6 +177,58 @@ class CapacityResponse(BaseModel):
         None, description="This occurrence's own capacity score in [0, 1]; null when scope=fleet."
     )
     local_category: Optional[str] = Field(None, description="This occurrence's category; null when scope=fleet.")
+
+
+class AccordSettings(BaseModel):
+    """GET /accord-settings. The named members are always present; the adapter's own counters ride beside them."""
+
+    model_config = ConfigDict(extra="allow")
+
+    agent_name: Optional[str] = None
+    agent_id_hash: Optional[str] = None
+    consent_given: bool = False
+    consent_timestamp: Optional[str] = None
+    services_registered: bool = False
+    trace_level: Optional[str] = None
+    endpoint_url: Optional[str] = None
+    adapter_started: Optional[bool] = None
+    session_active: Optional[bool] = None
+
+
+class AccordSettingsChanges(BaseModel):
+    """PUT /accord-settings: what was changed, one ``name=value`` entry per setting."""
+
+    changes: List[str] = Field(default_factory=list)
+
+
+class LensIdentifierEnvelope(StandardResponse):
+    data: Optional[LensIdentifierResponse] = None
+
+
+class LensDeletionEnvelope(StandardResponse):
+    data: Optional[LensDeletionResponse] = None
+
+
+class AccordSettingsEnvelope(StandardResponse):
+    data: Optional[AccordSettings] = None
+
+
+#: The declared 409 of a route asked to turn trace capture on or off (the body is ``{"detail": CaptureSwitchRefusal}``).
+CAPTURE_SWITCH_409: Dict[int | str, Dict[str, Any]] = {
+    409: {
+        "model": CaptureSwitchRefusalBody,
+        "description": "Trace capture is the owner's switch on the node (node configuration, traces.capture). "
+        "Nothing was changed.",
+    }
+}
+
+
+class AccordSettingsChangesEnvelope(StandardResponse):
+    data: Optional[AccordSettingsChanges] = None
+
+
+class CapacityEnvelope(StandardResponse):
+    data: Optional[CapacityResponse] = None
 
 
 # ---------------------------------------------------------------------------
@@ -335,61 +405,6 @@ def _get_agent_id(request: Request) -> Optional[str]:
     return None
 
 
-def _update_env_consent(consent_given: bool) -> None:
-    """Update CIRIS_ACCORD_METRICS_CONSENT in the .env file.
-
-    This persists consent changes so they survive app restarts.
-
-    Args:
-        consent_given: New consent state to persist
-    """
-    import os
-    import re
-    from pathlib import Path
-
-    # Find the .env file (same logic as setup wizard)
-    config_dir = Path(os.environ.get("CIRIS_CONFIG_DIR", "."))
-    env_path = config_dir / ".env"
-
-    if not env_path.exists():
-        logger.warning(f"Cannot persist consent: .env file not found at {env_path}")
-        return
-
-    # Read current contents
-    with open(env_path) as f:
-        content = f.read()
-
-    consent_value = "true" if consent_given else "false"
-    timestamp = datetime.now(timezone.utc).isoformat()
-
-    # Update CIRIS_ACCORD_METRICS_CONSENT
-    if "CIRIS_ACCORD_METRICS_CONSENT=" in content:
-        content = re.sub(r"CIRIS_ACCORD_METRICS_CONSENT=\w+", f"CIRIS_ACCORD_METRICS_CONSENT={consent_value}", content)
-    else:
-        # Add if not present
-        content += f"\nCIRIS_ACCORD_METRICS_CONSENT={consent_value}\n"
-
-    # Update CIRIS_ACCORD_METRICS_CONSENT_TIMESTAMP
-    if "CIRIS_ACCORD_METRICS_CONSENT_TIMESTAMP=" in content:
-        content = re.sub(
-            r"CIRIS_ACCORD_METRICS_CONSENT_TIMESTAMP=[^\n]+",
-            f"CIRIS_ACCORD_METRICS_CONSENT_TIMESTAMP={timestamp}",
-            content,
-        )
-    else:
-        content += f"CIRIS_ACCORD_METRICS_CONSENT_TIMESTAMP={timestamp}\n"
-
-    # Write back
-    with open(env_path, "w", encoding="utf-8") as f:
-        f.write(content)
-
-    # Also update the current process environment
-    os.environ["CIRIS_ACCORD_METRICS_CONSENT"] = consent_value
-    os.environ["CIRIS_ACCORD_METRICS_CONSENT_TIMESTAMP"] = timestamp
-
-    logger.info(f"Updated .env: CIRIS_ACCORD_METRICS_CONSENT={consent_value}")
-
-
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
@@ -397,6 +412,7 @@ def _update_env_consent(consent_given: bool) -> None:
 
 @router.get(
     "/lens-identifier",
+    response_model=LensIdentifierEnvelope,
     responses={
         404: {"description": "Accord metrics adapter not loaded or agent ID unavailable"},
     },
@@ -453,13 +469,11 @@ async def get_lens_identifier(
     if not agent_id_hash:
         agent_id_hash = _compute_agent_id_hash_from_signer()
 
-    # CONSENT DRY: resolve the full v22 consent set through the engine's own
-    # readers so the card can offer the one-tap confirm when misaligned.
+    # What stands: the owner's capture switch and the owner's analyze:capacity stance,
+    # both read from the node. The owner sets both on the node; the card only reports them.
     _fed_consents = None
     try:
-        from ciris_engine.logic.services.governance.consent.attestation import (
-            federation_consent_status,
-        )
+        from ciris_engine.logic.services.governance.consent.trace_sharing import federation_consent_status
 
         _fed_consents = federation_consent_status()
     except Exception:  # noqa: BLE001 — advisory only
@@ -470,7 +484,7 @@ async def get_lens_identifier(
         agent_id=agent_id,
         consent_given=consent_given,
         consent_timestamp=consent_timestamp,
-        federation_consents=_fed_consents,
+        federation_consents=FederationConsents.model_validate(_fed_consents) if _fed_consents else None,
         trace_level=trace_level,
         traces_sent=traces_sent,
         endpoint_url=endpoint_url,
@@ -489,6 +503,7 @@ async def get_lens_identifier(
 
 @router.delete(
     "/lens-traces",
+    response_model=LensDeletionEnvelope,
     responses={
         400: {"description": "Confirmation not provided"},
         404: {"description": "Agent identity or accord adapter not available"},
@@ -506,8 +521,10 @@ async def delete_lens_traces(
     This endpoint:
     1. Computes your agent_id_hash from your authenticated identity
     2. Sends a signed deletion request to the CIRISLens API
-    3. Revokes local accord metrics consent (stops future trace collection)
-    4. Records the request in the audit trail
+    3. Records the request in the audit trail
+
+    It does not turn trace capture off. Capture is the owner's switch on the node
+    (node configuration, traces.capture); `local_consent_revoked` is always false.
 
     The deletion is irreversible. CIRISLens will remove all traces
     associated with your agent_id_hash.
@@ -547,31 +564,10 @@ async def delete_lens_traces(
         svc = adapter.metrics_service
         lens_accepted, lens_message = await _send_lens_deletion_request(svc, agent_id_hash, deletion.reason)
 
-    # Step 2: Revoke local consent (stops future collection)
-    # If the direct lens API call failed, use request_lens_deletion=True so the
-    # deletion event is queued in the event buffer and retried on the next flush.
+    # Step 2: capture is NOT turned off here. The switch is node configuration and the owner's to write
+    # (traces.capture); the agent has no write verb for it and records no revocation of its own. The answer
+    # says so, so nobody reads "deleted" as "stopped".
     local_revoked = False
-    if adapter:
-        adapter.update_consent(False, request_lens_deletion=not lens_accepted)
-        local_revoked = True
-        logger.info(f"Local accord consent revoked for agent {agent_id_hash} via DSAR self-service")
-
-    # CEG-native: "Revoke and Delete" is a RECANT (mistake / delete my data) — the
-    # structural primitive that triggers the DSAR deletion cascade (the lens
-    # deletion above). Emit + promote the recants attestation so the withdrawal
-    # is federation-announceable. Best-effort + flag-gated.
-    try:
-        from ciris_engine.logic.services.governance.consent.attestation import (
-            RevocationIntent,
-            current_community_grant_id,
-            emit_community_consent_revocation,
-        )
-
-        target = current_community_grant_id()
-        if target:
-            emit_community_consent_revocation(RevocationIntent.RECANT, target, reason=deletion.reason)
-    except Exception as e:  # never break the deletion flow
-        logger.debug(f"consent-CEG: recant emit skipped: {e}")
 
     # Step 3: Audit trail
     logger.info(
@@ -599,7 +595,8 @@ async def delete_lens_traces(
         message=(
             "Deletion request processed. "
             + ("CIRISLens accepted the request. " if lens_accepted else "")
-            + ("Local consent revoked — no further traces will be sent." if local_revoked else "")
+            + "Trace capture was not changed: "
+            + OWNER_SWITCHES_ON_NODE
         ),
         metadata={
             "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -610,6 +607,7 @@ async def delete_lens_traces(
 
 @router.get(
     "/accord-settings",
+    response_model=AccordSettingsEnvelope,
     responses={
         404: {"description": "Accord metrics adapter not loaded"},
     },
@@ -670,45 +668,6 @@ async def get_accord_settings(
     )
 
 
-def _apply_consent_change(adapter: Any, consent_given: bool) -> None:
-    """Apply a consent flip: adapter state + .env persistence + CEG artifact.
-
-    CEG-native consent object (#869): grant on opt-in; the switch-off is a
-    WITHDRAW (stop going forward, retain history) — NOT a recant/delete.
-    Both side-channels are best-effort and never break the settings update.
-    """
-    adapter.update_consent(consent_given)
-
-    # CRITICAL: Persist consent change to .env file so it survives restart
-    try:
-        _update_env_consent(consent_given)
-        logger.info(f"Persisted consent={consent_given} to .env file")
-    except Exception as e:
-        logger.warning(f"Failed to persist consent to .env: {e}")
-
-    # The post-wizard opt-in goes through the one trace-sharing handle, so this
-    # card grants BOTH the capture gate and the ship gate. It used to emit the
-    # community-trust grant alone, which left traces sealing locally forever
-    # while the card reported sharing as on.
-    #
-    # require_opt_in=False: the toggle IS the owner's act, and _update_env_consent
-    # above has already written it — but the grant must not depend on that write
-    # having succeeded (it is best-effort and logs its own failure).
-    try:
-        from ciris_engine.logic.services.governance.consent.trace_sharing import (
-            grant_trace_sharing,
-            revoke_trace_sharing,
-        )
-        from ciris_engine.schemas.consent.trace_sharing import TraceConsentSource
-
-        if consent_given:
-            grant_trace_sharing(TraceConsentSource.DATA_CARD, require_opt_in=False)
-        else:
-            revoke_trace_sharing(TraceConsentSource.DATA_CARD)
-    except Exception as e:
-        logger.debug(f"consent-CEG: accord-settings emit skipped: {e}")
-
-
 def _substrate_can_scrub() -> bool:
     """Delegates to the shared probe — see `utils/substrate_caps`.
 
@@ -753,9 +712,11 @@ def _apply_trace_level_change(adapter: Any, trace_level: str) -> None:
 
 @router.put(
     "/accord-settings",
+    response_model=AccordSettingsChangesEnvelope,
     responses={
         400: {"description": "Invalid settings"},
         404: {"description": "Accord metrics adapter not loaded"},
+        **CAPTURE_SWITCH_409,
     },
 )
 async def update_accord_settings(
@@ -767,11 +728,20 @@ async def update_accord_settings(
     Update accord metrics adapter settings.
 
     Allows changing:
-    - consent_given: Enable/disable trace collection
     - trace_level: Change detail level (generic/detailed/full_traces)
+
+    `consent_given` is refused with 409 and nothing in the request is applied: trace
+    capture is the owner's switch on the node (node configuration, traces.capture).
 
     Changes take effect immediately for new traces.
     """
+    if settings.consent_given is not None:
+        # Before anything else, so a request carrying both fields changes nothing.
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=capture_refusal(settings.consent_given).model_dump(mode="json"),
+        )
+
     adapter = _get_accord_adapter(request)
     if not adapter:
         raise HTTPException(
@@ -780,10 +750,6 @@ async def update_accord_settings(
         )
 
     changes: list[str] = []
-
-    if settings.consent_given is not None:
-        _apply_consent_change(adapter, settings.consent_given)
-        changes.append(f"consent_given={settings.consent_given}")
 
     if settings.trace_level is not None and hasattr(adapter, "metrics_service"):
         _apply_trace_level_change(adapter, settings.trace_level)
@@ -921,10 +887,8 @@ def _newest_community_trust_row(engine: Any, key_id: str) -> Optional[Dict[str, 
     ``_community_grant_edge`` discounts anyway (a self-authored row with no
     counterparty is the solipsism τ exists to discount), so the "None here"
     path and the old "sentinel excluded" path collapse to the same verdict.
-    Contrast ``current_community_grant_id`` in consent/attestation.py, which
-    MUST keep the fetch-fold to stay local-tier-visible for revocation
-    targeting (list_scores would silently fail to find the interim grant and
-    break consent withdrawal — CIRISPersist ask: local-tier dimension seek).
+    The agent writes no such row on ciris-server 0.6 (capture is node configuration);
+    a row found here was written by an earlier build or by the owner's side.
     """
     import json as _json
 
@@ -950,10 +914,6 @@ def _community_grant_edge() -> bool:
     try:
         from ciris_engine.logic.persistence.models.graph import get_persist_engine
         from ciris_engine.logic.runtime.edge_runtime import get_federation_address
-        from ciris_engine.logic.services.governance.consent.attestation import (
-            _PENDING_COMMUNITY_SENTINEL,
-        )
-
         engine = get_persist_engine()
         key_id = get_federation_address()
         if engine is None or not key_id:
@@ -962,31 +922,18 @@ def _community_grant_edge() -> bool:
         if newest is None or newest.get("attestation_type") not in ("scores", "supersedes"):
             return False
         claim = ((newest.get("attestation_envelope") or {}).get("claim")) or {}
-        return claim.get("user_id") != _PENDING_COMMUNITY_SENTINEL
+        # The interim row older builds wrote while the canonical community key was unpublished.
+        return claim.get("user_id") != "ciris:canonical-community:pending"
     except Exception as e:
         logger.debug(f"[capacity.trust] community-grant probe failed: {type(e).__name__}: {e}")
         return False
 
 
 def _reachable_peer_edge() -> bool:
-    """True when the edge runtime can see at least one federation peer."""
-    try:
-        from ciris_engine.logic.runtime.edge_runtime import try_get_edge
+    """True when the node's mesh holds at least one keyed peer link."""
+    from ciris_engine.logic.runtime.edge_runtime import federation_peer_count
 
-        edge = try_get_edge()
-        if edge is None:
-            return False
-        peers = getattr(edge, "list_peers", None)
-        if callable(peers):
-            return len(peers() or []) > 0
-        snapshot = getattr(edge, "metrics_snapshot", None)
-        if callable(snapshot):
-            metrics = snapshot() or {}
-            return isinstance(metrics, dict) and int(metrics.get("peers", 0) or 0) > 0
-        return False
-    except Exception as e:
-        logger.debug(f"[capacity.trust] peer probe failed: {type(e).__name__}: {e}")
-        return False
+    return federation_peer_count() > 0
 
 
 def _occurrence_trust_edge(request: Request) -> Tuple[bool, str]:
@@ -1297,6 +1244,7 @@ async def _fetch_capacity_from_lens(template: str) -> Dict[str, Any]:
 
 @router.get(
     "/capacity",
+    response_model=CapacityEnvelope,
     responses={
         404: {"description": "Agent template unavailable"},
         502: {"description": "CIRISLens unreachable or returned an error"},

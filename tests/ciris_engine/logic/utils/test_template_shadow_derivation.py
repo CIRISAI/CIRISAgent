@@ -75,12 +75,11 @@ def test_pdma_system_guidance_header_is_not_shadowed() -> None:
 def test_genuine_replacements_are_still_refused() -> None:
     """Loosening the map must not disarm it.
 
-    CSDMA and ASPDMA really do replace one static field each. Those conflicts are
+    ASPDMA really does replace one static field. That conflict is
     real and must keep being refused, or the manifest is silently beaten — the
     failure the gate exists to prevent.
     """
     shadows = _template_override_shadows()
-    assert shadows["csdma_overrides"][1] == {"system_prompt": ("system_guidance_header",)}
     assert shadows["action_selection_pdma_overrides"][1] == {"system_prompt": ("system_header",)}
 
 

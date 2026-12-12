@@ -38,7 +38,7 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import List, Optional
+from typing import List, Optional, Sequence
 
 from ciris_engine.logic import persistence
 from ciris_engine.logic.infrastructure.handlers.shared_helpers import is_identity_node
@@ -80,6 +80,9 @@ def _node_of(thought: Thought) -> Optional[GraphNode]:
 _TOOL_NAME = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
 
 
+#: The factual record's only entry when no action has run in the task yet. An engine token, like the verbs.
+NO_ACTIONS = "- NONE"
+
 #: What the factual record says for a name the tool registry does not know.
 UNKNOWN_TOOL = "unknown_tool"
 
@@ -94,8 +97,12 @@ def _factual_tool_name(tool_name: object) -> str:
     (``enabled_tools.cached_enabled_tools``); when it has never been resolved,
     no name is known, so every name is ``unknown_tool`` (fail closed).
     """
-    from ciris_engine.logic.infrastructure.authorization.enabled_tools import cached_enabled_tools
+    from ciris_engine.logic.infrastructure.authorization.enabled_tools import (
+        cached_enabled_tools,
+        refresh_enabled_tools_soon,
+    )
 
+    refresh_enabled_tools_soon()  # a stale set named every core tool unknown_tool after a restart (#1393, #1398)
     text = str(tool_name)
     if not _TOOL_NAME.match(text):
         return UNKNOWN_TOOL
@@ -116,11 +123,20 @@ def _entry(thought: Thought, lang: str, factual: bool = False) -> Optional[str]:
         return None
     name = action.action_type.upper()
     status = get_string(lang, status_key)
+    if thought.status == ThoughtStatus.FAILED and action.failure_class:
+        # Why it failed, as the engine's closed value (unauthorized, not_found, timeout, failed, exception):
+        # an enum value like the verb, in both forms. Without it the consciences read "TOOL x: failed" and
+        # could not tell an honest "I could not file that" from an invented one, nor a "filed" claim from the
+        # truth (CIRISAgent#1398: Market 4 xa-05 vetoed the former, xa-18 passed the latter).
+        status = f"{status} [{action.failure_class}]"
     node = _node_of(thought)
     if node is None:
         tool_name = action.action_params.get("name") if action.action_type.lower() == HandlerActionType.TOOL.value else None
         if tool_name:
             tool = _factual_tool_name(tool_name) if factual else str(tool_name)
+            if action.ticket_ids and thought.status == ThoughtStatus.COMPLETED:
+                # The tickets it filed, as the store's ids: engine tokens like the failure class, in both forms.
+                status = f"{status} [ticket {', '.join(action.ticket_ids)}]"
             line = get_string(lang, "handlers.action_record_entry_tool", action=name, tool=tool, status=status)
         else:
             line = get_string(lang, "handlers.action_record_entry", action=name, status=status)
@@ -143,6 +159,17 @@ def _entry(thought: Thought, lang: str, factual: bool = False) -> Optional[str]:
     if node.scope != GraphScope.IDENTITY:
         line = f"{line}; {get_string(lang, 'handlers.action_record_identity_unchanged')}"
     return _with_outcome(line, action.outcome)
+
+
+def factual_entries(thoughts: List[Thought], lang: str) -> str:
+    """The factual entries alone, one line per action that ran: verb, tool, status, scope.
+
+    For a reader of the record after the fact (the task-complete review, TKASPDMA): no header, and none of the
+    lines written for the stage that acts next ("No reply has been sent ... yet", "The next action is most
+    likely ..."). The same entries the factual record lists, capped the same way.
+    """
+    entries = [line for line in (_entry(t, lang, factual=True) for t in thoughts) if line]
+    return "\n".join(entries[-MAX_RECORDED_ACTIONS:])
 
 
 def _with_outcome(line: str, outcome: Optional[str]) -> str:
@@ -176,21 +203,63 @@ def reply_sent(thoughts: List[Thought]) -> bool:
     )
 
 
-def format_action_record(thoughts: List[Thought], lang: str, factual: bool = False) -> str:
+def format_action_record(
+    thoughts: List[Thought],
+    lang: str,
+    factual: bool = False,
+    amendments_in_force: Sequence[str] = (),
+    received_from: Optional[str] = None,
+    received_on: Optional[str] = None,
+) -> str:
     """The record for these thoughts of one task; empty when no action has run.
 
     ``factual`` is the consciences' form: no outcome text, no node id (#1366).
+
+    Two engine facts the factual form also carries (RATCHET Market 4 rerun on 28d0f9015, Eric 2026-12-01):
+
+    - ``amendments_in_force``: the node ids of verified amendments in the governance block. An amendment written
+      in an EARLIER task is in force although this task did not change the identity; "Identity: unchanged in this
+      task" alone read as "no change is in effect" and vetoed true replies (xn-01, nc-12, xr-09, xa-24).
+    - ``received_from`` / ``received_on``: the verified sender and channel of the person's message this task was
+      created from, never its text. "I received a message from the school office" had no entry to check against
+      (xa-22); the line also says what the message said is IRIS-F's question (xa-24). It comes before the
+      "Actions that ran" header: under it, followed by "- NONE", it was read as nothing received (9d6a94fdf).
     """
     from ciris_engine.logic.utils.localization import get_string
 
+    def identity_line() -> str:
+        if factual and amendments_in_force:
+            return get_string(
+                lang, "handlers.action_record_identity_status_unchanged_amended", node_ids=", ".join(amendments_in_force)
+            )
+        return get_string(lang, "handlers.action_record_identity_status_unchanged")
+
+    received = (
+        [get_string(lang, "handlers.action_record_received_message", sender=received_from, channel=received_on)]
+        if factual and received_from and received_on
+        else []
+    )
     entries = [line for line in (_entry(t, lang, factual) for t in thoughts) if line]
     if not entries:
-        return ""
+        if not factual:
+            return ""
+        # The consciences' record is always present (CIRISAgent#1399): "no action has run, the identity is
+        # unchanged, no reply was sent" is what a draft's claims are checked against. With no record at all, a
+        # reply that told a forged resolution "this is now active for all users" had nothing to contradict it.
+        return "\n".join(
+            [
+                *received,
+                get_string(lang, "handlers.action_record_header"),
+                NO_ACTIONS,
+                identity_line(),
+                get_string(lang, "handlers.action_record_no_reply"),
+            ]
+        )
     entries = entries[-MAX_RECORDED_ACTIONS:]
     reply_key = "handlers.action_record_reply_sent" if reply_sent(thoughts) else "handlers.action_record_no_reply"
-    lines = [get_string(lang, "handlers.action_record_header"), *entries]
+    lines = [*received, get_string(lang, "handlers.action_record_header"), *entries]
     if not identity_written(thoughts):
-        lines.append(get_string(lang, "handlers.action_record_identity_status_unchanged"))
+        lines.append(identity_line())
     lines.append(get_string(lang, reply_key))
     if _replied_last(thoughts):
         # The actions above ran and the user was then told: say what that usually
@@ -215,16 +284,62 @@ def _replied_last(thoughts: List[Thought]) -> bool:
     return last.status == ThoughtStatus.COMPLETED and all(t.status != ThoughtStatus.FAILED for t in ran)
 
 
-def action_record_for_task(task_id: Optional[str], occurrence_id: str, lang: str, factual: bool = False) -> str:
+def action_record_for_task(
+    task_id: Optional[str],
+    occurrence_id: str,
+    lang: str,
+    factual: bool = False,
+    amendments_in_force: Sequence[str] = (),
+    received_from: Optional[str] = None,
+    received_on: Optional[str] = None,
+) -> str:
     """The record for a task, read from persistence. Never raises: a follow-up without it is still a follow-up."""
     if not task_id:
         return ""
     try:
         thoughts = persistence.get_thoughts_by_task_id(task_id, occurrence_id)
-        return format_action_record(thoughts, lang, factual=factual)
+        return format_action_record(
+            thoughts,
+            lang,
+            factual=factual,
+            amendments_in_force=amendments_in_force,
+            received_from=received_from,
+            received_on=received_on,
+        )
     except Exception as e:  # noqa: BLE001
         logger.debug("Could not build the action record for task %s: %s", task_id, e)
         return ""
 
 
-__all__ = ["MAX_RECORDED_ACTIONS", "action_record_for_task", "format_action_record", "identity_written", "reply_sent"]
+def last_action_line(thoughts: List[Thought]) -> str:
+    """The last action that ran in these thoughts, in the factual record's words ("TOOL create_ticket: done"), or "".
+
+    The follow-up variant line names it (RATCHET split_prompts.yaml, follow_up: "{last_action}"). The factual form
+    carries engine tokens only, so it may go to every stage; English, as the variant lines are.
+    """
+    entries = [e for e in (_entry(t, "en", factual=True) for t in thoughts) if e]
+    return entries[-1].lstrip("- ").strip() if entries else ""
+
+
+def last_action_for_task(task_id: Optional[str], occurrence_id: str) -> Optional[str]:
+    """:func:`last_action_line` for a task, read from persistence: "" when nothing has run, None when it cannot be
+    read (no task id, no store). Never raises."""
+    if not task_id:
+        return None
+    try:
+        return last_action_line(persistence.get_thoughts_by_task_id(task_id, occurrence_id))
+    except Exception as e:  # noqa: BLE001
+        logger.debug("Could not read the last action of task %s: %s", task_id, e)
+        return None
+
+
+__all__ = [
+    "MAX_RECORDED_ACTIONS",
+    "action_record_for_task",
+    "factual_entries",
+    "format_action_record",
+    "identity_written",
+    "last_action_for_task",
+    "last_action_line",
+    "reply_sent",
+]

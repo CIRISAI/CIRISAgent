@@ -77,10 +77,20 @@ def _conscience_result(thought_id: str) -> Dict[str, Any]:
         "conscience_passed": True,
         "action_was_overridden": False,
         "is_recursive": False,
-        "entropy_passed": True,
-        "entropy_score": 0.2,
-        "coherence_passed": True,
-        "coherence_score": 0.9,
+        # The three conscience shards (trace format 3.3.0): at full_traces the shard text rides the sealed
+        # batch, so the non-ASCII content goes through a shard reason as well.
+        "voice_check": {
+            "voice_verdict": "pass",
+            "voice_remedy": "redraft",
+            "voice_reason": f"anchored: {NON_ASCII_CONTENT}",
+            "integrity_verdict": "pass",
+            "integrity_remedy": "redraft",
+        },
+        "governance_record_check": {"claims_verdict": "pass", "authority_verdict": "pass"},
+        "governance_rule_checks": [],
+        "governance_rules_in_force": 0,
+        "fidelity_check": {"answers_verdict": "pass", "attribution_verdict": "pass"},
+        "shard_outcomes": [],
     }
 
 

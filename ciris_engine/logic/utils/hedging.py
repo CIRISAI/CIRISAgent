@@ -19,7 +19,7 @@ DeepInfra p50 of 45 s and tripped the breaker. So hedging is load-aware:
 
 One book for every retry loop that hedges (the DMA executor and the
 consciences), keyed by the loop's own name for the call (``run_pdma``,
-``coherence_conscience``, ...).
+``fidelity_conscience``, ...).
 """
 
 from __future__ import annotations

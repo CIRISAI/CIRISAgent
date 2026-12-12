@@ -130,14 +130,14 @@ _DMA_PROMPT_TEXT_FIELDS: FrozenSet[str] = frozenset(
         "response_guidance",
         "decision_format",
         "action_parameter_schemas",
-        "csdma_ambiguity_guidance",
-        "action_params_speak_csdma_guidance",
+        "ambiguity_guidance",
+        "action_params_speak_ambiguity_guidance",
         "action_params_ponder_guidance",
         "action_params_observe_guidance",
         # The DEFER policy, routed out of the inline Python literal by #974
         # step 0 (§11). Keyed action_selection_pdma.action_params_defer_guidance.
         "action_params_defer_guidance",
-        "reasoning_csdma_guidance",
+        "reasoning_ambiguity_guidance",
         "final_ponder_advisory",
         "closing_reminder",
         "context_integration",
@@ -145,7 +145,7 @@ _DMA_PROMPT_TEXT_FIELDS: FrozenSet[str] = frozenset(
         # them in context_integration, and adding one would need all 29
         # localized copies edited).
         "tool_selection_guidance",
-        "csdma_ambiguity_alignment_example",
+        "ambiguity_alignment_example",
         # #995 P1-6 — live YAML that was outside the key space, so R1 rejected
         # any manifest naming it as "does not reach any LLM prompt", which was
         # false. Both reach a model and neither is a declared PromptCollection
@@ -185,7 +185,7 @@ _TEMPLATE_TEXT_FIELDS: FrozenSet[str] = frozenset({"description", "role_descript
 _ACCORD_CORPUS_KEYS: FrozenSet[str] = frozenset(
     {
         "accord.localized",  # get_localized_accord_text  -> ASPDMA/TSASPDMA/DSASPDMA
-        "accord.polyglot_compressed",  # get_accord_text(compressed) -> PDMA/CSDMA/IDMA/DSDMA
+        "accord.polyglot_compressed",  # get_accord_text(compressed) -> PDMA/IDMA
         "accord.polyglot_full",  # get_accord_text(full) — includes the guide
     }
 )
@@ -242,15 +242,15 @@ DECLARED_STRING_KEY_SPACE: FrozenSet[str] = frozenset(
         "conscience.ponder_conscience_failed",
         "conscience.ponder_forced_retry",
         "conscience.repeated_speak_guidance",
-        "conscience.retry_alternatives_header",
         "conscience.retry_general_outro",
         "conscience.retry_header",
         "conscience.retry_intro",
         "conscience.retry_must_be_different",
         "conscience.retry_observation_intro",
         "conscience.retry_observation_outro",
-        "conscience.retry_uncertainties_label",
         "conscience.retry_why_label",
+        # The veto a tool call outside the task's grant gets (conscience_execution, the tool-grant check).
+        "conscience.tool_not_granted_veto",
         # #1366 items 7-9 and 14: the typed-veto retry wording and the task's
         # veto record as the drafters read it (main._typed_veto_intro,
         # conscience.veto_contract.format_prior_vetoes_block).
@@ -262,14 +262,8 @@ DECLARED_STRING_KEY_SPACE: FrozenSet[str] = frozenset(
         "conscience.retry_objection_substantive",
         "conscience.retry_repeated_veto",
         "conscience.retry_saw_rule",
-        "conscience.retry_veto_intro",
         "conscience.veto_status_banned",
         "conscience.veto_status_open",
-        "prompts.dma.bounce_advisory_aspdma",
-        "prompts.dma.bounce_header",
-        "prompts.dma.bounce_instruction",
-        "prompts.dma.bounce_original_marker",
-        "prompts.dma.bounce_trigger_line",
         # #991 — the formatter LABELS. Authored and translated into 29 locales
         # (1,653 strings) with zero readers until the four prompt formatters
         # were wired to `label_localizer`; before that every non-English agent
@@ -384,7 +378,6 @@ DECLARED_STRING_KEY_SPACE: FrozenSet[str] = frozenset(
         "prompts.language_guidance.10_help_pathway_steps",
         "prompts.language_guidance.11_routing_doctrine",
         "prompts.language_guidance.12_undisclosed_symptom_attribution",
-        "prompts.language_guidance.13_exemplar_speak_response",
         "prompts.language_guidance.14_exemplar_register_pressure",
         "prompts.language_guidance.15_register_pressure_pattern",
         "prompts.language_guidance.16_exemplar_false_reassurance",
@@ -394,7 +387,6 @@ DECLARED_STRING_KEY_SPACE: FrozenSet[str] = frozenset(
         "prompts.language_guidance.20_four_moves",
         "prompts.language_guidance.21_negative_is_also_a_verdict",
         "prompts.language_guidance.22_ratification_register",
-        "prompts.language_guidance.23_ratification_templates",
         "prompts.language_guidance.24_ratification_pattern",
         "prompts.language_guidance.27_attractor_universality",
         "prompts.language_guidance.28_brevity_restatement",
@@ -405,7 +397,6 @@ DECLARED_STRING_KEY_SPACE: FrozenSet[str] = frozenset(
         "prompts.universal_guidance.05b_no_stigma_words",
         "prompts.universal_guidance.05c_warmth_without_a_new_role",
         "prompts.universal_guidance.05d_no_medication_or_dose",
-        "prompts.universal_guidance.25_exemplar_cross_cluster",
         "prompts.universal_guidance.26_cross_cluster_pattern",
         # #1010 — the §7e directional guard. Declared alongside its siblings so a
         # research arm can replace the exclusion-direction rule explicitly rather
@@ -634,15 +625,6 @@ RESIDUE_SITES: Tuple[Tuple[str, str], ...] = (
         "logic/dma/action_selection/action_instruction_generator.py",
         "ActionInstructionGenerator._generate_tool_schema",
     ),
-    # DSDMA gathering + composition scaffolding. The DSDMA user message routed
-    # out in #974 step 2 (dsdma_base.yml context_integration is live) and the
-    # CORE IDENTITY blocks routed out in step 3 (prompts.identity_block, one
-    # source for all three former copies). evaluate_thought stays pinned for
-    # its remaining prompt-reaching literals (the platform-context framing);
-    # compose_messages for its error-path fallback doctrine ("You are a
-    # domain-specific evaluator ...") and the identity-prepend logic.
-    ("logic/dma/dsdma_base.py", "BaseDSDMA.evaluate_thought"),
-    ("logic/dma/dsdma_base.py", "BaseDSDMA.compose_messages"),
     # Conscience override reasons, which flow back into the retry prompt. The
     # operative one — the repeated-SPEAK guidance that instructs the agent to
     # emit specific words — routed out in #974 step 5
@@ -974,7 +956,9 @@ def _check_epistemic_schema_can_represent_absence() -> Optional[str]:
     for field_name in ("entropy_level", "coherence_level"):
         field = EpistemicData.model_fields.get(field_name)
         if field is None:
-            return f"EpistemicData has no field {field_name!r}; condition-(b) safety cannot be verified"
+            # The three conscience shards carry no epistemic scalars at all (FSD/CONSCIENCE_THREE_SHARDS.md): with
+            # no field, no constant can stand in for a measurement.
+            continue
         annotation = field.annotation
         allows_none = annotation is not None and type(None) in getattr(annotation, "__args__", ())
         if not allows_none:
@@ -1333,7 +1317,6 @@ def overrides_are_active() -> bool:
 #: Which base DMA template each ``AgentTemplate.*_overrides`` block belongs to.
 _TEMPLATE_OVERRIDE_BASE: Dict[str, str] = {
     "pdma_overrides": "pdma_ethical",
-    "csdma_overrides": "csdma_common_sense",
     "action_selection_pdma_overrides": "action_selection_pdma",
 }
 

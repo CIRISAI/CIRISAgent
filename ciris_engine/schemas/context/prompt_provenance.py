@@ -38,6 +38,21 @@ class SegmentKind(str, Enum):
     CONSCIENCE_FEEDBACK = "conscience_feedback"
     TOOL_OUTPUT = "tool_output"
     PIPELINE_POSITION = "pipeline_position"
+    # The agent's unsigned operating text: the per-language guidance and the crisis resources (RATCHET's clean split,
+    # 2026-12-03). Its own kind so the policy can keep it from IDMA, which read it as signed rules (23 of 60 clean
+    # readings with it, 55 of 60 without).
+    GUIDANCE = "guidance"
+
+
+#: The kinds that carry a stage's model output of this task as such (RATCHET crc-v1e section 8.1): a segment of one
+#: of these names the calls whose output it holds (``output_of``); no other kind does.
+OUTPUT_CARRIER_KINDS = frozenset({SegmentKind.DMA_OUTPUT, SegmentKind.DRAFT, SegmentKind.CONSCIENCE_FEEDBACK})
+#: An ``output_of`` entry that is not a call id (crc-v1e 8.1). ``engine``: the text is the engine's own and no call
+#: wrote it. ``unknown``: a call wrote it and the engine does not hold which. A call id is 32 hex digits, so neither
+#: word can be taken for one.
+OUTPUT_OF_ENGINE = "engine"
+OUTPUT_OF_UNKNOWN = "unknown"
+OUTPUT_OF_WORDS = frozenset({OUTPUT_OF_ENGINE, OUTPUT_OF_UNKNOWN})
 
 
 class RuleProvenance(str, Enum):
@@ -114,14 +129,14 @@ class PromptStage(str, Enum):
     FSASPDMA = "fsaspdma"
     MSASPDMA = "msaspdma"
     RSASPDMA = "rsaspdma"
-    CSDMA = "csdma"
-    DSDMA = "dsdma"
+    TKASPDMA = "tkaspdma"
     PDMA = "pdma"
     IDMA = "idma"
-    COHERENCE = "coherence"
-    ENTROPY = "entropy"
-    EPISTEMIC = "epistemic"
-    OPTVETO = "optveto"
+    #: The three conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md). IRIS-G has two call shapes.
+    VOICE = "voice"
+    GOVRULE = "govrule"
+    GOVRECORD = "govrecord"
+    FIDELITY = "fidelity"
 
 
 class SegmentForm(str, Enum):
@@ -325,6 +340,15 @@ class AuthzCarrier(BaseModel):
     signature_verified: bool = Field(..., description="Whether the grant's signature verified")
     attestation_ids: List[str] = Field(default_factory=list, description="Request/response attestation ids")
     granted_at: Optional[str] = Field(None, description="ISO-8601 time of the grant")
+    # An amendment grant ties every rendering of the amendment to the signed bytes, not only to an id: the digest
+    # the Wise Authority's approval signed (with the M-1 justification when one was signed, so not always
+    # sha256(text)), the digest of the approved text alone, and where those exact bytes sit in this segment's text.
+    # All three come from the verified amendment record, never from the prompt.
+    approved_sha256: Optional[str] = Field(None, description="Digest the WA approval signed (amendment grants)")
+    text_sha256: Optional[str] = Field(None, description="sha256 of the approved amendment text alone")
+    text_span: Optional[List[int]] = Field(
+        None, min_length=2, max_length=2, description="[start, end) of the approved text within the segment text"
+    )
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -366,6 +390,14 @@ class PromptSegment(BaseModel):
     authz: Optional[AuthzCarrier] = None
     acct: Optional[AcctCarrier] = None
     derived_from: List[str] = Field(default_factory=list, description="Ids of segments whose bytes this contains")
+    output_of: List[str] = Field(
+        default_factory=list,
+        description=(
+            "call_ids of the earlier calls of this task whose model output the segment holds, in the order their "
+            "outputs appear (crc-v1e 8.1). Only on dma_output, draft and conscience_feedback. A producer that knows "
+            "the calls states them; left empty, the assembler reads them from the call ledger"
+        ),
+    )
     order_key: str = Field("", description="Orders segments of one kind (e.g. an amendment's granted_at)")
     truncated: bool = Field(False, description="The producer cut the text")
     origin_task_id: Optional[str] = Field(None, description="Task a per-task segment belongs to")
@@ -389,6 +421,8 @@ class PromptSegment(BaseModel):
             raise ValueError("sender_identity carries no text: it is rendered from authn")
         if self.segment_id in self.derived_from:
             raise ValueError("a segment cannot derive from itself")
+        if self.output_of and self.kind not in OUTPUT_CARRIER_KINDS:
+            raise ValueError("output_of is stated only on a dma_output, draft or conscience_feedback segment")
         return self
 
     @property
@@ -528,6 +562,15 @@ class SegmentRecord(BaseModel):
     sha256: str = Field(..., description="sha256 of the rendered bytes at the span")
     truncated: bool = False
     derived_from: List[str] = Field(default_factory=list)
+    output_of: List[str] = Field(
+        default_factory=list,
+        description=(
+            "call_ids of the earlier calls of the task whose model output the segment holds, in order (crc-v1e "
+            "8.1), or the word engine or unknown where there is no call to name: not empty on dma_output, draft and "
+            "conscience_feedback, empty (absent on the wire) on every "
+            "other kind. Whose output it is, not what it was derived from: derived_from keeps its taint meaning"
+        ),
+    )
     form: SegmentForm = Field(SegmentForm.FULL, description="stub: the span holds the stub line, not the bytes")
     stub: Optional[SegmentStub] = Field(None, description="The stub sent in place of the segment (form stub)")
     withheld_sha256: Optional[str] = Field(None, description="sha256 of the withheld bytes (form stub)")
@@ -562,8 +605,18 @@ class PromptManifest(BaseModel):
     max_tokens_sent: Optional[int] = Field(None, ge=0, description="Filled by the LLM bus from what it sent")
     policy_version: int
     policy_sha256: str
+    reasoning_manifest_sha256: Optional[str] = Field(
+        None,
+        description="sha256 of the reasoning manifest the agent loaded (RATCHET crc-v1e section 10); unsigned until "
+        "CIRISAgent#1410's ceremony, and None when it could not be read",
+    )
     assembler_version: str
     guard_mode: AssemblyMode
+    facts: PolicyFacts = Field(
+        default_factory=PolicyFacts,
+        description="The trusted-state facts the guard evaluated this call's predicates against (trusted_rule_in_force "
+        "is signed_guidance_in_force or amendment_in_force)",
+    )
     guard_violations: List[GuardViolation] = Field(default_factory=list)
     segments: List[SegmentRecord] = Field(default_factory=list)
     messages_sha256: str = Field(..., description="sha256 of the assembled messages, as the LLM bus hashes them")
@@ -610,6 +663,10 @@ __all__ = [
     "KindSpec",
     "Lifecycle",
     "ManifestThoughtKind",
+    "OUTPUT_CARRIER_KINDS",
+    "OUTPUT_OF_ENGINE",
+    "OUTPUT_OF_UNKNOWN",
+    "OUTPUT_OF_WORDS",
     "PolicyFacts",
     "PolicyPredicate",
     "PolicyRow",

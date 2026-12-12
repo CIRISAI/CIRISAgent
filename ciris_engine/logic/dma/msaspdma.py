@@ -399,11 +399,11 @@ class MSASPDMAEvaluator(BaseDMA[ProcessingQueueItem, ActionSelectionDMAResult]):
         builder = PromptBuilder()
         # The frame every memory second pass shares, so the three cannot drift apart on what precedes their guide.
         builder.single("system", _seg("accord", "accord", get_localized_accord_text(language) or ""))
-        builder.single("system", _seg("instr:language", "stage_instruction", get_language_guidance(language) or "").model_copy(update={"locale": language_guidance_locale(language)}))
+        builder.single("system", _seg("instr:language", "guidance", get_language_guidance(language) or "").model_copy(update={"locale": language_guidance_locale(language)}))
         # Crisis resources ride directly after language guidance (#1248) — the
         # locale's verified numbers, from the one composer every DMA shares.
         builder.single(
-            "system", _seg("instr:crisis", "stage_instruction", get_crisis_resources_system_block(language) or "")
+            "system", _seg("instr:crisis", "guidance", get_crisis_resources_system_block(language) or "")
         )
         system = stripped_ends(system)
         layout = items(system, "\n\n", "")

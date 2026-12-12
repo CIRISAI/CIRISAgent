@@ -585,3 +585,344 @@ def test_negative_a_disagreeing_or_self_reordered_transcript_fails(knob, why):
     rep = stage.run()
     assert not rep.ok and rep.failed_step == "conversation", rep.to_json()
     assert why in _step(rep, "conversation").detail
+
+
+# ── Cross-platform live video call tests ────────────────────────────────────
+
+
+def _encode_incoming(
+    codec_id: int,
+    publisher: str,
+    payload: bytes,
+    frame_seq: Optional[int],
+    layer: Tuple[int, int, int] = (0, 0, 0),
+) -> bytes:
+    import struct
+
+    pub = publisher.encode("utf-8")
+    flags = xc.CALL_FLAG_FRAME_SEQ if frame_seq is not None else 0
+    return (
+        struct.pack(">BBBBBH", xc.CALL_FRAME_VERSION, codec_id, layer[0], layer[1], layer[2], len(pub))
+        + pub
+        + (b"\x11" * 32)
+        + struct.pack(">QQQBI", 1, 1, 1_700_000_000_000, flags, frame_seq or 0)
+        + payload
+    )
+
+
+class _FakeCallBus:
+    def __init__(
+        self,
+        fed: Dict[str, str],
+        *,
+        fragmenting: bool = True,
+        drop_video: bool = False,
+        refuse_video: bool = False,
+    ) -> None:
+        self.fed = fed
+        self.fragmenting = fragmenting
+        self.drop_video = drop_video
+        self.refuse_video = refuse_video
+        self.queues: Dict[str, List[object]] = {k: [] for k in fed}
+        self.seq: Dict[str, int] = {k: 0 for k in fed}
+        self.closed: List[str] = []
+
+    def connect(self, name: str) -> "_FakeCallSocket":
+        self.queues[name].append(
+            json.dumps({"type": "ready", "frame_budget_bytes": 1200, "fragmenting": self.fragmenting})
+        )
+        return _FakeCallSocket(self, name)
+
+    def forward(self, sender: str, raw: bytes) -> None:
+        codec_id = raw[1]
+        payload = raw[5:]
+        if codec_id == xc.CALL_CODEC_AV1 and self.refuse_video:
+            self.queues[sender].append(json.dumps({"type": "publish_refused", "reason": "over_budget"}))
+            return
+        if codec_id == xc.CALL_CODEC_AV1 and self.drop_video:
+            return
+        frame_seq = None
+        if codec_id != xc.CALL_CODEC_AUDIO:
+            self.seq[sender] += 1
+            frame_seq = self.seq[sender]
+        encoded = _encode_incoming(codec_id, self.fed[sender], payload, frame_seq)
+        for peer in self.fed:
+            if peer != sender:
+                self.queues[peer].append(encoded)
+
+
+class _FakeCallSocket:
+    def __init__(self, bus: _FakeCallBus, name: str) -> None:
+        self.bus = bus
+        self.name = name
+
+    def recv(self, timeout_s: float) -> Optional[object]:
+        q = self.bus.queues[self.name]
+        return q.pop(0) if q else None
+
+    def send(self, data: bytes) -> None:
+        self.bus.forward(self.name, data)
+
+    def close(self) -> None:
+        self.bus.closed.append(self.name)
+
+
+class _FakeCallTransport:
+    def __init__(self, bus: _FakeCallBus, name: str) -> None:
+        self.bus = bus
+        self.name = name
+
+    def connect(self, path_and_query: str, token: Optional[str] = None) -> _FakeCallSocket:
+        assert "ticket=" in path_and_query
+        return self.bus.connect(self.name)
+
+
+class _Calls:
+    """The room's calls as a node pair keeps them: who is in which call, and who has been shown a ring.
+
+    A join by a node that has been shown the other's ring answers that call. A join by a node that has not opens
+    a new call of its own (two joins that cross). With `settles`, two calls in one room become one, the higher id
+    giving way (ciris-server 0.6.6); without it each side stays alone in its own call (0.6.5)."""
+
+    def __init__(self, ring_arrives: bool = True, settles: bool = True) -> None:
+        self.ring_arrives, self.settles = ring_arrives, settles
+        self.joined: Dict[str, str] = {}
+        self.rung: set = set()
+        self.opened = 0
+
+    def join(self, name: str) -> Tuple[str, bool]:
+        others = [cid for n, cid in self.joined.items() if n != name]
+        if name in self.joined:
+            return self.joined[name], False
+        if name in self.rung and others:
+            self.joined[name] = others[0]
+            return others[0], False
+        self.opened += 1
+        self.joined[name] = f"call-{self.opened}-{name}"
+        return self.joined[name], True
+
+    def ringing(self, name: str, room: str) -> List[Dict[str, object]]:
+        others = [cid for n, cid in self.joined.items() if n != name]
+        if not (self.ring_arrives and others) or name in self.joined:
+            return []
+        self.rung.add(name)
+        return [{"room": room, "call_id": others[0], "by": {"node": "other"}, "video": True, "since_ms": 5}]
+
+    def state(self, name: str) -> Dict[str, object]:
+        if self.settles and len(set(self.joined.values())) == 2:
+            survivor = min(self.joined.values())
+            self.joined = {n: survivor for n in self.joined}
+        mine = self.joined.get(name)
+        attendees = [n for n, cid in self.joined.items() if cid == mine]
+        return {"legs": [{"peer": "other"}], "joined": {"call_id": mine, "attendees": attendees}}
+
+    def leave(self, name: str) -> None:
+        self.joined.pop(name, None)
+        self.rung.discard(name)
+
+
+class _CallHttpTransport(FakeTransport):
+    def request(self, method, path, body=None, token=None):
+        calls = self.net.call_state
+        if self.net.room and path == f"/v1/chat/{self.net.room}/call" and method == "POST":
+            call_id, opened = calls.join(self.name)
+            return xc.HttpResult(
+                200,
+                {
+                    "video_allowed": True,
+                    "call_id": call_id,
+                    "opened": opened,
+                    "frames_socket": f"/v1/chat/{self.net.room}/call/frames",
+                    "frames_ticket": f"tkt-{self.name}-{call_id}",
+                },
+            )
+        if path == "/v1/calls/ringing" and method == "GET":
+            return xc.HttpResult(200, {"ringing": calls.ringing(self.name, self.net.room or "")})
+        if self.net.room and path == f"/v1/chat/{self.net.room}/call" and method == "GET":
+            return xc.HttpResult(200, calls.state(self.name))
+        if self.net.room and path == f"/v1/chat/{self.net.room}/call" and method == "DELETE":
+            calls.leave(self.name)
+            return xc.HttpResult(200, {"left": "left"})
+        return super().request(method, path, body, token)
+
+
+def _stage_with_call(ring_arrives: bool = True, settles: bool = True, **bus_kwargs):
+    clock = FakeClock()
+    fed = {"linux": "alice-aaaa", "android": "bob-bbbb"}
+    # Production frames carry the node key_id as publisher, distinct from owner fed_id.
+    node_keys = {"linux": "cirisagent-desktop-node-1111", "android": "cirisagent-android-node-2222"}
+    net = FakeNet(clock=clock, fed=fed)
+    net.call_state = _Calls(ring_arrives=ring_arrives, settles=settles)
+    bus = _FakeCallBus(node_keys, **bus_kwargs)
+    a = xc.Node("linux", _CallHttpTransport(net, "linux"), "u", "p", call_transport=_FakeCallTransport(bus, "linux"))
+    b = xc.Node(
+        "android", _CallHttpTransport(net, "android"), "u", "p", call_transport=_FakeCallTransport(bus, "android")
+    )
+    return xc.CrossChatStage(a, b, clock=clock, log=lambda _: None), bus
+
+
+def test_cross_platform_video_call_exchanges_audio_and_16kb_video_both_ways():
+    stage, bus = _stage_with_call()
+    rep = stage.run()
+    assert rep.ok, rep.to_json()
+    st = _step(rep, "video_call")
+    assert st.ok and st.layer == xc.LAYER_CALL
+    assert "16384-byte AV1 video frames byte-exact" in st.detail
+    assert set(bus.closed) == {"linux", "android"}
+
+
+def test_cross_platform_video_call_fails_without_fragmenting():
+    stage, _ = _stage_with_call(fragmenting=False)
+    rep = stage.run()
+    assert not rep.ok and rep.failed_step == "video_call" and rep.failed_layer == xc.LAYER_CALL
+    assert "fragmenting=False" in _step(rep, "video_call").detail
+
+
+def test_cross_platform_video_call_fails_on_publish_refused():
+    stage, _ = _stage_with_call(refuse_video=True)
+    rep = stage.run()
+    assert not rep.ok and rep.failed_step == "video_call" and rep.failed_layer == xc.LAYER_CALL
+    assert "publish_refused" in _step(rep, "video_call").detail
+
+
+def test_cross_platform_video_call_fails_when_video_frames_never_arrive():
+    stage, _ = _stage_with_call(drop_video=True)
+    rep = stage.run()
+    assert not rep.ok and rep.failed_step == "video_call" and rep.failed_layer == xc.LAYER_CALL
+    assert "missing 16384-byte video" in _step(rep, "video_call").detail
+
+
+def test_a_report_only_video_call_is_recorded_as_failed_and_does_not_fail_the_stage():
+    """--video-call-report-only (3.0.1 on ciris-server 0.6.5): the call runs, its failure is on the record, the
+    stage passes on its enforced steps and the steps after the call still run. Without the flag it fails."""
+    stage, _ = _stage_with_call(drop_video=True)
+    stage.video_call_report_only = True
+    rep = stage.run()
+    call = _step(rep, "video_call")
+    assert not call.ok and not call.enforced and "missing 16384-byte video" in call.detail
+    assert rep.ok, rep.to_json()
+    assert _step(rep, "timed") is not None
+
+    enforced, _ = _stage_with_call(drop_video=True)
+    assert not enforced.run().ok
+
+
+class _CountingTransport(_CallHttpTransport):
+    """A node whose edge counters are read before and after the call: `mesh_dial_started` moves, no media token does."""
+
+    reads = 0
+
+    def request(self, method, path, body=None, token=None):
+        if path == "/v1/federation/metrics":
+            type(self).reads += 1
+            started = 1 if type(self).reads <= 2 else 3  # two nodes read before the first call, then after it
+            totals = {"mesh_dial_started": started, "mesh_media_dial_failed": 0, "mesh_row_received": 900}
+            return xc.HttpResult(200, {"data": {"metrics_totals": totals}})
+        return super().request(method, path, body, token)
+
+
+def test_both_nodes_call_counters_are_kept_across_the_call():
+    """Edge, 2026-12-08: a call that asks for no media link says nothing, so the gate keeps what moved on each node."""
+    clock = FakeClock()
+    net = FakeNet(clock=clock, fed={"linux": "alice-aaaa", "android": "bob-bbbb"})
+    net.call_state = _Calls()
+    bus = _FakeCallBus({"linux": "node-1111", "android": "node-2222"})
+    _CountingTransport.reads = 0
+    a = xc.Node("linux", _CountingTransport(net, "linux"), "u", "p", call_transport=_FakeCallTransport(bus, "linux"))
+    b = xc.Node("android", _CountingTransport(net, "android"), "u", "p", call_transport=_FakeCallTransport(bus, "android"))
+    rep = xc.CrossChatStage(a, b, clock=clock, log=lambda _: None).run()
+    counters = _step(rep, "video_call:counters")
+    assert counters.ok and not counters.enforced
+    assert "linux: moved {'mesh_dial_started': 2}" in counters.detail
+    assert "android: moved {'mesh_dial_started': 2}" in counters.detail
+    assert "mesh_media_dial_failed" in counters.detail and "mesh_row_received" not in counters.detail
+    assert rep.ok, rep.to_json()
+
+
+def test_the_callee_answers_only_after_it_is_shown_the_ring_and_gets_the_callers_call():
+    """#1424: one person rings, the other answers. The answer carries the caller's call id: one call in the room."""
+    stage, _ = _stage_with_call()
+    rep = stage.run()
+    assert rep.ok, rep.to_json()
+    call = _step(rep, "video_call")
+    assert "android saw the ring after" in call.detail and "answered call call-1-linux" in call.detail
+
+
+def test_a_ring_that_never_reaches_the_callee_fails_the_call_by_name():
+    stage, _ = _stage_with_call(ring_arrives=False)
+    rep = stage.run()
+    assert not rep.ok and rep.failed_step == "video_call"
+    assert "was never shown linux's ring within 45s" in _step(rep, "video_call").detail
+
+
+def test_two_crossed_joins_settle_into_one_call_and_the_side_that_gave_way_gets_its_ticket():
+    """ciris-server 0.6.6: both join at once, each opens a call, the higher id gives way and media flows."""
+    stage, _ = _stage_with_call()
+    rep = stage.run()
+    crossed = _step(rep, "video_call_crossed")
+    assert crossed.ok, crossed.detail
+    assert "crossed joins opened call-2-linux and call-3-android, one call call-2-linux" in crossed.detail
+    assert "(android gave way)" in crossed.detail and "16384-byte AV1 video frames byte-exact" in crossed.detail
+    assert _step(rep, "video_call_crossed:counters") is not None
+
+
+def test_two_crossed_joins_that_never_settle_fail_naming_both_calls():
+    """ciris-server 0.6.5, the 3.0.1 gate: each side sat alone in its own call. The ring-then-answer call passes."""
+    stage, _ = _stage_with_call(settles=False)
+    rep = stage.run()
+    assert _step(rep, "video_call").ok
+    assert not rep.ok and rep.failed_step == "video_call_crossed"
+    detail = _step(rep, "video_call_crossed").detail
+    assert "never became one call within 30s" in detail
+    assert "linux opened call-2-linux" in detail and "android opened call-3-android" in detail
+
+
+class _ByIdSync:
+    """POST /v1/contacts by ID 404s until `known_after` seconds (a fresh node's first sync, #1103)."""
+
+    def __init__(self, clock: FakeClock, known_after: Optional[float]) -> None:
+        self.clock, self.known_after, self.posts = clock, known_after, []
+
+    def request(self, method, path, body=None, token=None):
+        if path == "/v1/contacts" and method == "POST":
+            self.posts.append(self.clock.now())
+            if self.known_after is None or self.clock.now() < self.known_after:
+                return xc.HttpResult(404, {"reason_id": "contacts.unknown_person"})
+            return xc.HttpResult(200, {"key_id": "bob-bbbb"})
+        if path == "/v1/contacts":
+            return xc.HttpResult(200, {"contacts": [], "total": 0})
+        return xc.HttpResult(404, {"detail": "no route"})
+
+
+def _by_id_add(known_after: Optional[float]):
+    clock = FakeClock()
+    t = _ByIdSync(clock, known_after)
+    a = xc.Node("linux", t, "u", "p", fed_id="alice-aaaa")
+    b = xc.Node("android", t, "u", "p", fed_id="bob-bbbb")
+    stage = xc.CrossChatStage(a, b, clock=clock, log=lambda _: None)
+    return stage, a, b, t, clock
+
+
+def test_a_by_id_add_that_404s_during_first_sync_retries_and_records_the_wait():
+    stage, a, b, t, _ = _by_id_add(known_after=70.0)
+    detail = stage.add(a, b, key_id="bob-bbbb", step="add-by-id:linux->android")
+    assert detail.startswith("added (immediately; by-ID 404 for")
+    assert "#1103" in detail
+    gaps = [y - x for x, y in zip(t.posts, t.posts[1:])]
+    assert gaps and min(gaps) >= xc.CrossChatStage.BY_ID_RETRY_S
+
+
+def test_negative_a_by_id_add_that_404s_for_the_whole_deadline_fails_naming_1103():
+    stage, a, b, t, clock = _by_id_add(known_after=None)
+    with pytest.raises(xc.StepFailed) as e:
+        stage.add(a, b, key_id="bob-bbbb", step="add-by-id:linux->android")
+    assert "still 404s" in e.value.result.detail and "#1103" in e.value.result.detail
+    assert clock.now() <= xc.Deadlines().add_s + xc.Deadlines().poll_s
+
+
+def test_negative_a_code_add_that_404s_still_fails_fast():
+    stage, a, b, t, _ = _by_id_add(known_after=None)
+    b.code = "CODE-bob"
+    with pytest.raises(xc.StepFailed):
+        stage.add(a, b)
+    assert len(t.posts) == 1

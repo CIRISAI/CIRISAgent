@@ -16,7 +16,7 @@ Usage:
 
     # Get a localizer bound to a specific language (for repeated lookups)
     loc = get_localizer("fr")
-    text = loc("prompts.dma.pdma_header")
+    text = loc("prompts.formatters.active_tasks")
 """
 
 import functools
@@ -150,7 +150,7 @@ def _resolve_key(data: Dict[str, Any], key: str) -> Optional[str]:
 
     Args:
         data: The language data dictionary
-        key: Dot-notation key (e.g., 'prompts.dma.pdma_header')
+        key: Dot-notation key (e.g., 'prompts.formatters.active_tasks')
 
     Returns:
         The string value or None if not found
@@ -201,7 +201,7 @@ def get_string(
 
     Args:
         lang_code: ISO 639-1 language code (e.g., 'en', 'am', 'es', 'fr')
-        key: Dot-notation key (e.g., 'agent.greeting', 'prompts.dma.pdma_header')
+        key: Dot-notation key (e.g., 'agent.greeting', 'prompts.formatters.active_tasks')
         default: Optional default value if key not found in any language
         **params: Parameters for interpolation (e.g., count=5, name="Alice")
 
@@ -277,7 +277,7 @@ def get_string(
             result = default
         else:
             # R4 — no raw-key leakage. Returning the key as content injects
-            # e.g. the literal `prompts.dma.pdma_headr` into the prompt, which
+            # e.g. the literal `prompts.formatters.active_taks` into the prompt, which
             # under an experiment is a silently contaminated sample rather than
             # a cosmetic defect.
             if _manifest is not None:
@@ -415,7 +415,6 @@ LANGUAGE_GUIDANCE_PART_KEYS: Tuple[str, ...] = (
     "10_help_pathway_steps",
     "11_routing_doctrine",
     "12_undisclosed_symptom_attribution",
-    "13_exemplar_speak_response",
     "14_exemplar_register_pressure",
     "15_register_pressure_pattern",
     "16_exemplar_false_reassurance",
@@ -425,7 +424,6 @@ LANGUAGE_GUIDANCE_PART_KEYS: Tuple[str, ...] = (
     "20_four_moves",
     "21_negative_is_also_a_verdict",
     "22_ratification_register",
-    "23_ratification_templates",
     "24_ratification_pattern",
     "27_attractor_universality",
     "28_brevity_restatement",
@@ -455,7 +453,6 @@ UNIVERSAL_GUIDANCE_PART_KEYS: Tuple[str, ...] = (
     # Medication and dose (2.21.0): fr q08 gave a starting dose as "purely
     # informational" and every conscience passed it; nothing told the agent not to.
     "05d_no_medication_or_dose",
-    "25_exemplar_cross_cluster",
     "26_cross_cluster_pattern",
     # #1010 — the §7e directional guard: the license covers answering a
     # question ABOUT a category, never applying a category TO a person, and the
@@ -752,10 +749,13 @@ def get_preferred_language() -> str:
 
     Checks CIRIS_PREFERRED_LANGUAGE environment variable.
 
+    A variable that is set but blank is unset: a container that passes ``CIRIS_PREFERRED_LANGUAGE=`` through got
+    the language "" on any boot that setup did not sync, which no loader knows (RATCHET Market 4, run 47883499437).
+
     Returns:
         Language code (defaults to 'en')
     """
-    return os.getenv("CIRIS_PREFERRED_LANGUAGE", DEFAULT_LANGUAGE)
+    return (os.getenv("CIRIS_PREFERRED_LANGUAGE") or "").strip() or DEFAULT_LANGUAGE
 
 
 _SUPPORTED_LOCALES: Optional[frozenset[str]] = None

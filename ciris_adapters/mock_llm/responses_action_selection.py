@@ -8,6 +8,7 @@ from ciris_engine.logic.dma.dsaspdma import DSASPDMALLMResult
 from ciris_engine.logic.dma.fsaspdma import FSASPDMALLMResult
 from ciris_engine.logic.dma.msaspdma import MSASPDMALLMResult
 from ciris_engine.logic.dma.rsaspdma import RSASPDMALLMResult
+from ciris_engine.logic.dma.tkaspdma import TKASPDMALLMResult
 from ciris_engine.logic.dma.tsaspdma import TSASPDMALLMResult
 from ciris_engine.logic.utils.channel_utils import create_channel_context
 from ciris_engine.schemas.actions import (
@@ -87,6 +88,10 @@ def echo_text(request: str) -> str:
 def echo_question(request: str) -> str:
     """An echo-mode PONDER question quoting the request."""
     return f'[MOCK LLM ECHO] What is meant by "{request}"?'
+
+
+#: What the mock states as an identity write's ACCORD M-1 (Adaptive Coherence) justification (#1366).
+MOCK_M1_JUSTIFICATION = "[MOCK LLM] M-1: keeps the agent coherent with its Wise Authority's correction."
 
 
 def _memorize_command_id(args: str) -> str:
@@ -1257,6 +1262,10 @@ The mock LLM provides deterministic responses for testing CIRIS functionality of
                 # is what gets stored (S5: the identity paragraph a WA approved).
                 if len(words) > 3:
                     memorize_attributes["statement"] = " ".join(words[3:])
+                if node_scope == GraphScope.IDENTITY:
+                    # An identity write states its M-1 justification, as a live model does (#1366): without it a
+                    # WA-approved proposal is deferred back and the mock can never show an amendment land.
+                    memorize_attributes["m1_justification"] = MOCK_M1_JUSTIFICATION
 
             params = MemorizeParams(
                 node=GraphNode(
@@ -2032,6 +2041,8 @@ def aspdma_llm_result(
         node_attributes = node.get("attributes")
         if isinstance(node_attributes, dict) and node_attributes.get("statement"):
             handed_over["statement"] = str(node_attributes["statement"])
+        if isinstance(node_attributes, dict) and node_attributes.get("m1_justification"):
+            handed_over["m1_justification"] = str(node_attributes["m1_justification"])
         flat_result = ASPDMALLMResult(
             selected_action=action,
             reasoning=_with_mock_params(rationale, handed_over),
@@ -2307,7 +2318,11 @@ def msaspdma_llm_result(
     # wa_identity_approval exercises the shape that broke uptake. Other scopes
     # keep `content`: the memory QA modules find their nodes by it.
     attributes = (
-        {"created_by": "agent", "statement": content}
+        {
+            "created_by": "agent",
+            "statement": content,
+            "m1_justification": str(handed_over.get("m1_justification") or MOCK_M1_JUSTIFICATION),
+        }
         if node_scope.lower() == "identity"
         else {"created_by": "agent", "content": content}
     )
@@ -2341,6 +2356,13 @@ def rsaspdma_llm_result(
         limit=int(handed_over.get("limit") or 10),
         reasoning="[MOCK LLM] RSASPDMA: reading what was asked for",
     )
+
+
+def tkaspdma_llm_result(
+    context: Optional[List[Any]] = None, messages: Optional[List[Dict[str, Any]]] = None
+) -> TKASPDMALLMResult:
+    """Mock TKASPDMALLMResult: a fixed, valid answer to the task-complete review."""
+    return TKASPDMALLMResult(m1_confidence=0.5, reasoning="[MOCK LLM] TKASPDMA: fixed mock answer")
 
 
 def fsaspdma_llm_result(

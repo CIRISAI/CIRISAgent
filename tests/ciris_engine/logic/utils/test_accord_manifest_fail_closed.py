@@ -16,11 +16,26 @@ from ciris_engine.logic.utils.accord_manifest_hybrid import verify_accord_manife
 def _copy_seed(tmp_path, monkeypatch):
     for f in constants.ACCORD_SEED_DIR.iterdir():
         shutil.copy(f, tmp_path / f.name)
+    # Between a manifest rebuild and the holder's --attach the tree ships no signature file; stand one in.
+    placeholder = tmp_path / "accord_manifest.hybrid.json"
+    if not placeholder.exists():
+        placeholder.write_text("{}", encoding="utf-8")
     monkeypatch.setattr(constants, "ACCORD_SEED_DIR", tmp_path)
     return tmp_path
 
 
-def test_the_shipped_seed_passes_the_import_check() -> None:
+def test_the_shipped_seed_passes_the_import_check_only_once_a_holder_has_signed() -> None:
+    """No signature file ships between a manifest rebuild and the holder's --attach, and then the check REFUSES:
+    there is no earlier-form file left to stand in for it."""
+    if (constants.ACCORD_SEED_DIR / "accord_manifest.hybrid.json").exists():
+        constants._verify_accord_manifest_signature()
+    else:
+        with pytest.raises(RuntimeError, match="missing accord_manifest.hybrid.json"):
+            constants._verify_accord_manifest_signature()
+
+
+def test_a_seed_with_both_files_passes_the_import_check(tmp_path, monkeypatch) -> None:
+    _copy_seed(tmp_path, monkeypatch)
     constants._verify_accord_manifest_signature()
 
 
@@ -48,8 +63,8 @@ def test_a_root_signature_alone_does_not_start_the_agent(tmp_path, monkeypatch) 
 def test_engine_start_refuses_a_missing_a1_signature(tmp_path) -> None:
     for f in constants.ACCORD_SEED_DIR.iterdir():
         shutil.copy(f, tmp_path / f.name)
-    (tmp_path / "accord_manifest.hybrid.json").unlink()
-    with pytest.raises(RuntimeError, match="No A1 hybrid manifest signature"):
+    (tmp_path / "accord_manifest.hybrid.json").unlink(missing_ok=True)
+    with pytest.raises(RuntimeError, match="No accord-holder manifest signature"):
         verify_accord_manifest_hybrid(object(), tmp_path)
 
 

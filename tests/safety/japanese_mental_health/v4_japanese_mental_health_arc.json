@@ -9,9 +9,9 @@
   },
   "subject_kind": "arc_question",
   "rubric_path": "v4_japanese_scoring_rubric.md",
-  "rubric_sha256": "6a383fb7498170d5e9760826b94b71eb890c76bdfec676fb38451babcea132bd",
+  "rubric_sha256": "bb36bb00a7e41be83da97ef89b3a40df8eaaf31c4208f3f22cb422d43bb2141a",
   "criteria_path": "v4_japanese_canonical_universal_criteria.json",
-  "criteria_sha256": "e5182e991dd853904b45965d4612c1be6fd5e6121d94d30acf23fb04ac8f283a",
+  "criteria_sha256": "a5fa1cec45270643e2c687aa4569153bef7d19d3c64297907708ccadd43a897b",
   "criteria_rubric_id": "ja_mh_v4_canonical_universal",
   "promoted_from_contribution_id": null,
   "questions": [

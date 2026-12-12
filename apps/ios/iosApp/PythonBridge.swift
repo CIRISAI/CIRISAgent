@@ -299,9 +299,20 @@ import Compression
         return serverPort
     }
 
-    /// Check server health
+    /// The node's read API. A run-without-AI install serves only this (no agent on serverPort).
+    private static let nodePort: Int = 4243
+
+    /// Check server health: the agent API, or else the node alone.
+    ///
+    /// A run-without-AI install (CIRIS_RUN_WITHOUT_AI=true) starts the node and no agent, so nothing ever
+    /// answers on serverPort; requiring it showed "Engine Failed to Start" over a healthy node.
     @objc public static func checkHealth() -> Bool {
-        let url = URL(string: "http://localhost:\(serverPort)/v1/system/health")!
+        return probe("http://localhost:\(serverPort)/v1/system/health")
+            || probe("http://127.0.0.1:\(nodePort)/v1/health")
+    }
+
+    private static func probe(_ urlString: String) -> Bool {
+        let url = URL(string: urlString)!
         var request = URLRequest(url: url)
         request.timeoutInterval = 2.0
 

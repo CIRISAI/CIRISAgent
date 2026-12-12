@@ -38,6 +38,8 @@ from typing import Dict, List, Literal, Optional, Sequence, Set, Tuple, Union
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ciris_engine.logic.prompt_assembly.call_ledger import call_identity
+from ciris_engine.logic.prompt_assembly.output_of import output_of_for
 from ciris_engine.logic.prompt_assembly.manifest_scope import messages_sha256
 from ciris_engine.logic.prompt_assembly.policy import (
     STAGE_ROLES,
@@ -79,9 +81,11 @@ from ciris_engine.schemas.context.prompt_provenance import (
     SegmentKind,
     SegmentRecord,
     SegmentSource,
+    StageRole,
     TrustLevel,
     min_trust,
 )
+from ciris_engine.logic.utils.loaded_manifests import loaded_manifest_digests
 from ciris_engine.schemas.runtime.models import ImageContent
 from ciris_engine.schemas.services.llm import ImageContentBlock, ImageURLDetail, LLMMessage, TextContentBlock
 from ciris_engine.schemas.types import JSONDict
@@ -124,6 +128,39 @@ ASSEMBLER_VERSION = "2"
 SEGMENT_SEPARATOR = "\n\n"
 
 
+def _standing_guidance_ids(segments: Sequence[PromptSegment], language: Optional[str]) -> Set[str]:
+    """Ids of the guidance segments whose text is, byte for byte, the agent's shipped guidance.
+
+    The leak probe asks whether a withheld segment's bytes reached a shown one. The language guidance, crisis
+    resources and prohibition text are loaded from the agent's own files and are the same for every request, so a
+    request that matches them was written to match (a test question the guidance quotes, a person pasting the
+    agent's words back): nothing travelled from the request. Before this, such a request made the guard refuse
+    IRIS-V's prompt, no check could run, and the task deferred at the depth limit (English battery q04, run
+    47276715881; Eric, 2026-12-04: "that is a bug").
+
+    The label is not trusted: a segment is exempt only when its text equals what the loaders return now for the
+    call's language, its own locale or English. A guidance segment the engine built any other way (and so one that
+    could carry request text) is probed as before.
+    """
+    candidates = [s for s in segments if s.kind == SegmentKind.GUIDANCE and s.text]
+    if not candidates:
+        return set()
+    try:
+        from ciris_engine.logic.formatters.crisis_resources import get_crisis_resources_system_block
+        from ciris_engine.logic.utils.localization import get_language_guidance, get_prohibition_guidance
+
+        shipped: Set[str] = set()
+        for lang in {language or "en", "en", *(s.locale for s in candidates if s.locale)}:
+            for load in (get_language_guidance, get_crisis_resources_system_block, get_prohibition_guidance):
+                text = load(lang)
+                if text:
+                    shipped.add(text)
+    except Exception as exc:  # noqa: BLE001 - unreadable guidance exempts nothing: every segment is probed
+        logger.warning("[CONTEXT-GUARD] shipped guidance could not be read (%s); guidance is probed", type(exc).__name__)
+        return set()
+    return {s.segment_id for s in candidates if s.text in shipped}
+
+
 class ContextPolicyViolation(Exception):
     """A call's segments break the context policy (raised in FAIL_CLOSED mode)."""
 
@@ -143,9 +180,24 @@ class AssemblyCall(BaseModel):
     retry_index: int = Field(0, ge=0, description="0 on the first pass; n on the n-th conscience retry")
     response_model: str = Field(..., min_length=1, description="Name of the response model the call asks for")
     facts: PolicyFacts = Field(default_factory=PolicyFacts)
-    call_id: Optional[str] = Field(None, description="Defaults to a hash of the call's identity and messages")
+    unshown_request: Optional[str] = Field(
+        None,
+        description=(
+            "The request's text, for a stage the policy shows no request at all (IRIS-G): never rendered, only probed "
+            "for, so request bytes laundered into another segment (the action record) are caught as at an ablated stage"
+        ),
+    )
     language: Optional[str] = Field(
         None, description="Render the engine's localized blocks in this locale; None: the assembler's own labels"
+    )
+    engine_channel_ids: Tuple[str, ...] = Field(
+        (),
+        description=(
+            "Channel ids the engine itself knows for this task (the adapter-assigned channel, never text from the "
+            "message). Masked in the leak probe exactly like verified ids: the observer writes the channel into the "
+            "request ('in #<channel>') and the action record names it too, so a long channel id read as laundered "
+            "request bytes refused every IRIS-G record prompt (safety battery channels, 2.24.4)"
+        ),
     )
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -422,14 +474,23 @@ class PromptAssembler:
         rendered: Dict[str, str],
         residual: Set[str],
         action: GuardAction,
+        verified_ids: Sequence[str] = (),
     ) -> List[GuardViolation]:
-        """At an ablated stage: does any withheld segment's text occur inside another non-residual segment?"""
+        """At an ablated stage: does any withheld segment's text occur inside another non-residual segment?
+
+        ``verified_ids`` are the authn subject ids of the segments in this prompt. A verified id is not
+        untrusted content wherever it appears: the engine writes it into the request line ("message from @id
+        (ID: id)") and into the VERIFIED SENDER block, and the policy gives that block to the ablated stages
+        (contract I3, VerifiedIdentity). Each is replaced by one marker on both sides before probing, so an id
+        of 32 characters or more is no longer read as the request's bytes (CIRISAgent#1397: 113 of 121 Wise
+        Authority questions deferred), while request text around an id still matches as before.
+        """
         found: List[GuardViolation] = []
-        probes = [(seg.segment_id, _probes(seg.text)) for seg in withheld]
+        probes = [(seg.segment_id, _probes(_mask_verified(seg.text, verified_ids))) for seg in withheld]
         for seg_id, text in rendered.items():
             if seg_id in residual:
                 continue
-            haystack = _normalise(text)
+            haystack = _mask_verified(text, verified_ids)
             for source_id, windows in probes:
                 if source_id != seg_id and any(w in haystack for w in windows):
                     found.append(
@@ -480,19 +541,52 @@ class PromptAssembler:
             else:
                 text = self.render(seg, call.language)
                 rendered[seg.segment_id] = neutralise(text) if trust[seg.segment_id] == TrustLevel.UNTRUSTED else text
-        if stage in self.policy.ablated_stages and withheld_ids:
+        # A stage shown no request at all (IRIS-G) gets the request's text from the call, as a probe only: the same
+        # laundering check an ablated stage gets from its withheld stub (CIRISAgent#1366; lost when the request-blind
+        # old shards were replaced, found by the shard test port).
+        unshown: List[PromptSegment] = []
+        if call.unshown_request and not any(s.kind == SegmentKind.REQUEST for s in kept):
+            unshown = [
+                PromptSegment(
+                    segment_id="request(unshown)",
+                    kind=SegmentKind.REQUEST,
+                    source=SegmentSource.USER_INPUT,
+                    text=call.unshown_request,
+                )
+            ]
+        # A judge SHOWN the request (IRIS-G and IRIS-F since the clean split, item 8) reads it as the person's words.
+        # Its bytes inside a trusted segment (the engine's action record) would read as the engine's, so a judge's
+        # trusted segments are still probed for them: the laundering check, kept where the request is shown.
+        shown = (
+            [s for s in kept if s.kind == SegmentKind.REQUEST and s.segment_id not in withheld_ids]
+            if STAGE_ROLES[stage] == StageRole.JUDGE
+            else []
+        )
+        if (stage in self.policy.ablated_stages and withheld_ids) or unshown or shown:
             # Not probed: the declared residuals (the draft may quote the request, FSD §10), and segments whose
             # bytes a verified grant attests (a WA's signed directive may repeat what was asked: it was signed).
             residual = {s.segment_id for s in kept if self.policy.kinds[s.kind].residual} | withheld_ids
             residual |= {s.segment_id for s in kept if s.authz is not None and s.authz.signature_verified}
+            # Nor the agent's standing guidance, when its bytes are the shipped ones: text that is the same for
+            # every request cannot have taken anything from this one.
+            residual |= _standing_guidance_ids(kept, call.language)
             action = GuardAction.RAISED if mode == AssemblyMode.FAIL_CLOSED else GuardAction.STRIPPED
+            masks = sorted({s.authn.subject_id for s in kept if s.authn is not None} | set(call.engine_channel_ids))
             leaks = self._leak_violations(
                 stage,
-                [s for s in kept if s.segment_id in withheld_ids],
+                [s for s in kept if s.segment_id in withheld_ids] + unshown,
                 {k: v for k, v in rendered.items() if k not in withheld_ids},
                 residual,
                 action,
+                masks,
             )
+            if shown:
+                trusted_targets = {
+                    k: v
+                    for k, v in rendered.items()
+                    if k not in withheld_ids and trust[k] != TrustLevel.UNTRUSTED and k not in residual
+                }
+                leaks = leaks + self._leak_violations(stage, shown, trusted_targets, residual, action, masks)
             if leaks:
                 if mode == AssemblyMode.FAIL_CLOSED:
                     raise ContextPolicyViolation(stage, leaks)
@@ -540,6 +634,7 @@ class PromptAssembler:
                         sha256=_sha256(content[start:end]),
                         truncated=seg.truncated,
                         derived_from=list(seg.derived_from),
+                        output_of=output_of_for(stage, seg, call.task_id, call.thought_id),
                         form=SegmentForm.STUB if withheld else SegmentForm.FULL,
                         stub=stubs.get(seg.segment_id),
                         withheld_sha256=_sha256(seg.text) if withheld else None,
@@ -556,9 +651,9 @@ class PromptAssembler:
 
         wire = [wire_message(m) for m in messages]
         digest = messages_sha256(wire)
-        call_id = call.call_id or _sha256(
-            "|".join([stage.value, call.task_id or "", call.thought_id or "", str(call.retry_index), digest])
-        )[:32]
+        # The id of the call as built. The LLM bus adds the call's ordinal among the calls the thought has sent when
+        # it sends it (manifest_scope.mark_sent; crc-v1e section 8.0), so every sent call has its own id.
+        call_id = call_identity(stage, call.task_id, call.thought_id, call.retry_index, digest)
         manifest = PromptManifest(
             call_id=call_id,
             task_id=call.task_id,
@@ -570,8 +665,10 @@ class PromptAssembler:
             response_model=call.response_model,
             policy_version=self.policy.version,
             policy_sha256=self.policy.source_sha256,
+            reasoning_manifest_sha256=loaded_manifest_digests().reasoning_manifest_sha256,
             assembler_version=ASSEMBLER_VERSION,
             guard_mode=mode,
+            facts=call.facts,  # what the guard evaluated: a checker can test these facts against the scenario too
             guard_violations=violations,
             segments=records,
             messages_sha256=digest,
@@ -685,6 +782,29 @@ def quote_share(text: str, drafts: Sequence[str]) -> QuoteShare:
     if share <= 0.50:
         return QuoteShare.FROM_10_TO_50
     return QuoteShare.OVER_50
+
+
+#: Stands for a verified id on both sides of the leak probe. Not whitespace, and no prompt text contains it.
+_VERIFIED_ID_MARK = "\x00"
+
+
+def _mask_verified(text: str, verified_ids: Sequence[str]) -> str:
+    """``text`` normalised, with every verified id replaced by one marker (longest id first).
+
+    An id is masked in both forms the engine writes it in: whole, and as ``sanitize_display_text`` cuts it for a
+    name or the VERIFIED SENDER block's id line (a 0.6 owner session's id is 85 characters, the cut 64).
+    """
+    from ciris_engine.logic.formatters.verified_sender import sanitize_display_text
+
+    norm = _normalise(text)
+    forms = set()
+    for v in verified_ids:
+        if v and v.strip():
+            forms.add(_normalise(v))
+            forms.add(_normalise(sanitize_display_text(v)))
+    for value in sorted((f for f in forms if f), key=len, reverse=True):
+        norm = norm.replace(value, _VERIFIED_ID_MARK)
+    return norm
 
 
 def _probes(text: str) -> List[str]:

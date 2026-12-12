@@ -267,9 +267,22 @@ if os.path.isdir("/dev/shm"):
             except OSError:
                 pass  # racing another run's cleanup is fine; it owns that dir
 
+    # One directory per PROCESS, removed when that process exits. /dev/shm is RAM: a shared "main" or "gwN" kept
+    # every finished run's databases until the hourly sweep, and on 2026-12-04 held 7.8 GB while every build on
+    # the box waited for memory. The pid makes the directory this process's alone, so removing it keeps the
+    # invariant above; a killed run leaves its directory to the stale sweep.
+    _TMPFS_DIR = f"{_TMPFS_DIR}-{os.getpid()}"
     os.makedirs(_TMPFS_DIR, exist_ok=True)
     os.environ["TMPDIR"] = _TMPFS_DIR
     tempfile.tempdir = _TMPFS_DIR
+
+    import atexit
+
+    def _remove_own_tmpfs(path: str = _TMPFS_DIR, owner: int = os.getpid()) -> None:
+        if os.getpid() == owner:  # a forked child must not remove its parent's directory
+            shutil.rmtree(path, ignore_errors=True)
+
+    atexit.register(_remove_own_tmpfs)
 
 # PERFORMANCE: Disable network-dependent services in tests
 # This prevents NTP checks, billing API calls, etc.
@@ -409,6 +422,46 @@ def pytest_runtest_setup(item):  # noqa: ARG001
 def pytest_runtest_teardown(item):  # noqa: ARG001
     """Release the persist Engine after every test (mirror of setup)."""
     _release_persist_engine()
+
+
+@pytest.fixture(autouse=True)
+def _owner_stop_records_stay_in_the_test(monkeypatch, tmp_path_factory):
+    """The owner's emergency stop record and the conditions revision are files under CIRIS_HOME. A test that stops
+    an agent must never leave one in a real home (the next start there would come up held), so both paths point
+    into a directory of this test's own. A test that sets CIRIS_HOME itself and wants the real resolution patches
+    these back."""
+    from ciris_engine.logic.utils import agent_conditions, emergency_stop
+
+    home = tmp_path_factory.mktemp("owner_stop")
+    monkeypatch.setattr(emergency_stop, "emergency_stop_path", lambda: home / emergency_stop.EMERGENCY_STOP_FILENAME)
+    monkeypatch.setattr(agent_conditions, "_revision_path", lambda: home / agent_conditions.REVISION_FILENAME)
+    monkeypatch.setattr(emergency_stop, "_unrecorded_stop", None)
+    monkeypatch.setattr(emergency_stop, "_hold_hooks", [])
+    monkeypatch.setattr(agent_conditions, "_first_seen", {})
+    yield
+
+
+@pytest.fixture(autouse=True)
+def _fake_engine_owner_is_the_node_owner(monkeypatch):
+    """A test that seats an owner on the fake engine (`CompositeEngine.bind_owner`) reads it back the way the
+    product reads a real node's: `node_ownership.node_owner_identity` (`ciris_server.node_owner()` on 0.6). With no
+    fake owner seated in the test, the real reader is left alone."""
+    try:
+        from ciris_engine.logic.utils import node_ownership
+        from tests.fixtures import composite_engine
+    except Exception:  # an import-protected collection: nothing to point anywhere
+        yield
+        return
+    real = node_ownership.node_owner_identity
+    composite_engine.OWNER_BOUND_ENGINES.clear()
+
+    def reader():
+        bound = composite_engine.OWNER_BOUND_ENGINES
+        return bound[-1].node_owner() if bound else real()
+
+    monkeypatch.setattr(node_ownership, "node_owner_identity", reader)
+    yield
+    composite_engine.OWNER_BOUND_ENGINES.clear()
 
 
 @pytest.fixture(autouse=True, scope="function")
@@ -729,6 +782,15 @@ def _stub_node_ownership(request, monkeypatch):
         )
 
     monkeypatch.setattr(node_ownership, "_read_from_node", _owned)
+
+    # The same for the owner's standing (the setup-completion gate, agent 3.0): no node under pytest, so the
+    # "verifiable" answer comes from here and nowhere in the reader.
+    from ciris_engine.schemas.runtime.node_ownership import OwnerStanding
+
+    async def _standing() -> OwnerStanding:
+        return OwnerStanding(identity_ref="pytest-stub-owner", verifiable=True)
+
+    monkeypatch.setattr(node_ownership, "_read_standing_from_node", _standing)
 
 
 @pytest.fixture(autouse=True)

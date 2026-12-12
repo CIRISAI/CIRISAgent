@@ -80,6 +80,77 @@ class NodeOwnership(BaseModel):
         )
 
 
+#: The error token when setup completion is refused because the owner's signature would not verify now.
+OWNER_NOT_VERIFIABLE_ERROR = "owner_not_verifiable"
+
+#: The first ciris-server that exposes ``owner_standing()``.
+OWNER_STANDING_MIN_SERVER = "0.6.0"
+
+#: Reasons the agent supplies when the node gave no reading (persist's own tokens are passed through as they are).
+OWNER_STANDING_UNAVAILABLE = "owner_standing_unavailable"  # the server has no owner_standing(): too old
+OWNER_STANDING_UNREADABLE = "owner_standing_unreadable"  # the read raised or timed out: could not check yet
+OWNER_STANDING_NO_NODE = "no_node"  # CIRIS_NODE_FOLD=false
+
+
+class SetupRefusal(BaseModel):
+    """The ``detail`` of a 409 from setup completion: the node has no owner, or its owner's signature would not
+    verify now. Nothing was written; setup stays open."""
+
+    error: str = Field(..., description="node_unclaimed | owner_not_verifiable")
+    message: str = Field(..., description="For logs; a client draws its own text from error and reason")
+    reason: Optional[str] = Field(
+        None,
+        description="owner_not_verifiable only: the node's own token, or owner_standing_unreadable (ask again), "
+        "owner_standing_unavailable (server older than 0.6.0: asking again cannot succeed), no_node (same)",
+    )
+    checked: Optional[bool] = Field(None, description="owner_not_verifiable only: false when the node was not asked")
+    owner_identity_ref: Optional[str] = Field(None, description="owner_not_verifiable only: the owner, when known")
+    claim_pin_file: Optional[str] = Field(None, description="node_unclaimed only")
+    claim_route: Optional[str] = Field(None, description="node_unclaimed only")
+    upgrade_claim_routes: Optional[List[str]] = Field(None, description="node_unclaimed only")
+
+
+class SetupRefusalBody(BaseModel):
+    detail: SetupRefusal
+
+
+class OwnerStanding(BaseModel):
+    """Whether the node's owner binding is in place and usable now, as ``ciris_server.owner_standing()`` reports it.
+
+    Eric, 2026-12-04: "agent only comes out of setup after a binding is in place". ``verifiable`` is True only when
+    the node has a live owner binding AND persist's composite verification would accept that owner's signature now.
+    Anything else keeps setup open. ``checked`` is False when the node could not be asked (the read raised, timed
+    out, or the server is too old to have the read): that is "not yet", never a yes and never a settled no.
+    """
+
+    identity_ref: Optional[str] = Field(None, description="The owner's identity reference; None on an unclaimed node")
+    verifiable: bool = Field(..., description="The owner binding is live and the owner's signature would verify now")
+    reason: Optional[str] = Field(None, description="Why not: persist's token (e.g. node_unclaimed), or the agent's")
+    checked: bool = Field(True, description="False when the node could not be asked; the answer is then 'not yet'")
+    detail: Optional[str] = Field(None, description="What went wrong when the node could not be asked")
+    claim_message: Optional[str] = Field(
+        None, description="How to claim the node, set only when the ownership read itself found no owner"
+    )
+
+    def refusal_message(self) -> str:
+        """What is missing, with the reason token first."""
+        if self.claim_message:
+            return self.claim_message
+        token = self.reason or OWNER_NOT_VERIFIABLE_ERROR
+        if self.reason == OWNER_STANDING_UNAVAILABLE:
+            return (
+                f"{token}: this ciris-server has no owner_standing(); agent 3.0 needs ciris-server "
+                f">= {OWNER_STANDING_MIN_SERVER}. Setup stays open."
+            )
+        if not self.checked:
+            return f"{token}: could not check the owner's standing yet ({self.detail or 'no answer'}). Setup stays open; try again."
+        who = self.identity_ref or "no owner"
+        return (
+            f"{token}: the node's owner binding is not in place or the owner's signature would not verify now "
+            f"(owner: {who}). Setup stays open until it is."
+        )
+
+
 class NodeOwnerRecord(BaseModel):
     """The node-claimed owner, as `ciris_server.owner_record()` reports it (CIRISServer 0.5.234).
 
@@ -103,6 +174,14 @@ __all__ = [
     "CLAIM_PIN_FILE_NAME",
     "CLAIM_ROUTE",
     "NODE_UNCLAIMED_ERROR",
+    "OWNER_NOT_VERIFIABLE_ERROR",
+    "OWNER_STANDING_MIN_SERVER",
+    "OWNER_STANDING_NO_NODE",
+    "OWNER_STANDING_UNAVAILABLE",
+    "OWNER_STANDING_UNREADABLE",
+    "OwnerStanding",
+    "SetupRefusal",
+    "SetupRefusalBody",
     "UPGRADE_CLAIM_ROUTES",
     "NodeOwnerRecord",
     "NodeOwnership",

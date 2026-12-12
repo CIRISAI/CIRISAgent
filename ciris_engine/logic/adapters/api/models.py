@@ -24,6 +24,7 @@ class TokenData(BaseModel):
     """Token data for authenticated users."""
 
     username: str = Field(..., description="Username")
+    user_id: Optional[str] = Field(None, description="The verified user id (wa_id); what ownership is checked on")
     email: Optional[str] = Field(None, description="User email")
     role: str = Field("OBSERVER", description="User role (OBSERVER, ADMIN, AUTHORITY, SYSTEM_ADMIN)")
     exp: Optional[datetime] = Field(None, description="Token expiration")

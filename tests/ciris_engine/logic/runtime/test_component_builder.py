@@ -74,7 +74,7 @@ class TestBuildAllComponentsValidation:
 
         builder = ComponentBuilder(mock_runtime)
 
-        with pytest.raises(RuntimeError, match="Cannot create DSDMA"):
+        with pytest.raises(RuntimeError, match="no agent identity loaded"):
             await builder.build_all_components()
 
 

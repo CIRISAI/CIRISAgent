@@ -19,21 +19,45 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, status
 from ciris_engine.logic.config.db_paths import get_sqlite_db_full_path
 from ciris_engine.logic.setup.wizard import render_env_file
 from ciris_engine.logic.utils.env_file import env_line, write_env_file
-from ciris_engine.logic.utils.node_ownership import claim_pin_file, node_owned
+from ciris_engine.logic.utils.node_ownership import binding_in_place, claim_pin_file
 from ciris_engine.schemas.api.responses import SuccessResponse
-from ciris_engine.schemas.runtime.node_ownership import CLAIM_ROUTE, NODE_UNCLAIMED_ERROR, UPGRADE_CLAIM_ROUTES
+from ciris_engine.schemas.consent.trace_sharing import CaptureSwitch, CaptureSwitchRefusal
+from ciris_engine.schemas.runtime.node_ownership import (
+    CLAIM_ROUTE,
+    NODE_UNCLAIMED_ERROR,
+    OWNER_NOT_VERIFIABLE_ERROR,
+    UPGRADE_CLAIM_ROUTES,
+    OwnerStanding,
+    SetupRefusalBody,
+)
 
 from .._common import RESPONSES_400_403_500
+
+#: The declared 409 of setup completion (the body is ``{"detail": SetupRefusal}``).
+SETUP_REFUSAL_409: Dict[int | str, Dict[str, Any]] = {
+    409: {
+        "model": SetupRefusalBody,
+        "description": "The node has no owner, or its owner binding is not verifiable yet. Nothing was written.",
+    }
+}
 from .dependencies import SetupOnlyDep
 from .helpers import _validate_system_admin_password
 from .llm_validation import _get_provider_base_url
-from .models import SetupCompleteRequest
+from .models import SetupCompleteRequest, SetupCompleteResponse
 
 logger = logging.getLogger(__name__)
 
 
 class _NodeUnclaimedRefusal(Exception):
     """Setup completion on a node with no owner: refused with 409, never minted."""
+
+
+class _OwnerNotVerifiableRefusal(Exception):
+    """Setup completion while the owner binding is not in place and verifiable: refused with 409, setup stays open."""
+
+    def __init__(self, standing: OwnerStanding) -> None:
+        super().__init__(standing.refusal_message())
+        self.standing = standing
 
 
 router = APIRouter()
@@ -581,62 +605,28 @@ def _write_verify_config(f: Any, setup: SetupCompleteRequest) -> None:
     f.write(f"CIRIS_VERIFY_REQUIRE_HARDWARE={require_hw}\n")
 
 
-def _emit_accord_metrics_consent(setup: SetupCompleteRequest) -> None:
-    """Accord-traces opt-in at setup → the CEG consent wire artifact.
+def _trace_capture_choice(setup: SetupCompleteRequest) -> Optional[CaptureSwitchRefusal]:
+    """What setup's answer says about the wizard's "send traces" choice, or None when there is nothing to say.
 
-    2.9.6 (#866 LensCore fold): the adapter is bootstrap-required, so the
-    setup checkbox no longer controls loading and no longer writes
-    CIRIS_ACCORD_METRICS_CONSENT* env vars (those survive only as a
-    QA-runner override). Opt-in IS the CEG promotion event: a
-    `consent:community_trust:v1` grant attestation written to the local
-    persist tier, which lens-core's consent gate resolves (newest-wins)
-    at every trace seal. Revocation later writes withdraws/recants via
-    the my-data routes — the same dimension, the same gate.
-
-    Best-effort: a failed emit must never break setup completion — the
-    user can re-grant from Data & Privacy settings (the accord-settings
-    PUT emits the identical artifact).
-
-    Goes through the one trace-sharing handle so the wizard grants the
-    SHIP gate too. Granting capture alone was the silent failure: traces
-    sealed, the node reported healthy, and nothing ever left it because
-    no ``consent:replication`` grant named the canonical.
-
-    ``require_opt_in=False``: the checkbox IS the owner's act (this only
-    runs when the user selected it), and the env var it normally lands in
-    has not been written yet at this point in completion.
-
-    ``analyze`` is the wizard's own toggle, not a constant. The substrate
-    marks the be-scored dimension ``required: false`` with named costs;
-    hardcoding it True granted a dimension the owner was never asked about.
+    The checkbox cannot turn trace capture on: the switch is node configuration (``traces.capture``), written by
+    the owner on the node, and the agent has no write verb for it. Setup never fails over it. When the wizard
+    asked for traces and the node's switch is not on, the answer carries the same body the settings route refuses
+    with, so the client can say the choice was not applied and where the owner sets it. ``trace_analyze`` is not
+    acted on either: the grant to share is the owner's, signed on the node.
     """
     if "ciris_accord_metrics" not in setup.enabled_adapters:
-        return
-    try:
-        from ciris_engine.logic.services.governance.consent.trace_sharing import grant_trace_sharing
-        from ciris_engine.schemas.consent.trace_sharing import TraceConsentSource
+        return None
+    from ciris_engine.logic.services.governance.consent.trace_sharing import capture_refusal
 
-        result = grant_trace_sharing(
-            TraceConsentSource.SETUP_WIZARD,
-            require_opt_in=False,
-            analyze=setup.trace_analyze,
-        )
-        if result.complete:
-            logger.info(
-                f"[SETUP] Accord-traces consent granted: capture={result.capture_grant_id} "
-                f"ship={result.peers_authored}"
-            )
-        else:
-            # Not necessarily wrong: pre-root there is no canonical peer to name
-            # yet, and the delivery probe retries the ship grant after the claim.
-            logger.warning(
-                f"[SETUP] Accord-traces opt-in INCOMPLETE: capture="
-                f"{result.capture_grant_id or 'MISSING'} ship={result.peers_authored or 'MISSING'} "
-                f"errors={result.errors} — the delivery probe retries the ship grant once a "
-                f"canonical peer roots; user can also re-grant from Data & Privacy settings"
-            )
-    except Exception as e:
-        logger.warning(f"[SETUP] Accord-traces CEG grant emit failed (non-fatal): {e}")
+    choice = capture_refusal(True)
+    if choice.switch is CaptureSwitch.ON:
+        logger.info("[SETUP] Traces requested in the wizard; the node's capture switch is already on")
+        return None
+    logger.info(
+        f"[SETUP] Traces requested in the wizard, NOT applied (the node's switch reads {choice.switch.value}): "
+        f"{choice.message}"
+    )
+    return choice
 
 
 #: Providers that run without an API key — on-device inference and local
@@ -839,6 +829,9 @@ def _save_setup_config(setup: SetupCompleteRequest) -> Path:
         llm_base_url=llm_base_url,
         llm_model=setup.llm_model or "",
         agent_port=setup.agent_port,
+        # Both callers of this function ask node_ownership.binding_in_place BEFORE they call it: a no writes
+        # nothing.
+        configured=True,
     )
 
     # ONE PUBLISH. The file is composed in memory and replaced in one step, so a
@@ -872,9 +865,6 @@ def _save_setup_config(setup: SetupCompleteRequest) -> Path:
         _write_verify_config(f, setup)
         write_env_file(config_path, f.getvalue())
 
-    # After the publish, not inside it: the consent grants are substrate calls
-    # that took 7 s on the 2.18.0 gate, and nothing they do touches this file.
-    _emit_accord_metrics_consent(setup)
     return config_path
 
 
@@ -1086,10 +1076,14 @@ async def _try_get_ingress_user(request: Request) -> tuple[Optional[str], Option
     return None, None, None
 
 
-@router.post("/complete", responses=RESPONSES_400_403_500, dependencies=[SetupOnlyDep])
+@router.post(
+    "/complete",
+    responses={**RESPONSES_400_403_500, **SETUP_REFUSAL_409},
+    dependencies=[SetupOnlyDep],
+)
 async def complete_setup(
     setup: SetupCompleteRequest, request: Request, background_tasks: BackgroundTasks
-) -> SuccessResponse[Dict[str, str]]:
+) -> SuccessResponse[SetupCompleteResponse]:
     """Complete initial setup.
 
     Saves configuration and creates initial admin user.
@@ -1114,6 +1108,24 @@ async def complete_setup(
 
     config_path: Optional[Path] = None
     try:
+        # EVERY NODE IS ALWAYS CLAIMED. Setup mints a ROOT WA, and a node that
+        # sees a ROOT mints no claim PIN, so completing on an unowned node would
+        # suppress the deployer's PIN.
+        #
+        # THE AGENT COMES OUT OF SETUP ONLY AFTER A BINDING IS IN PLACE (Eric, 2026-12-04). One decision
+        # (node_ownership.binding_in_place): the node has an owner, and the node reports that persist's composite
+        # verification would accept that owner's signature now. Anything else, a failed read and a server too old
+        # to answer included, keeps setup open. The agent seeds and fetches no key record.
+        #
+        # ASKED BEFORE ANYTHING IS WRITTEN. The decision reads the node only (its owner, its key, its fold): it
+        # needs neither the .env nor the agent's persist engine. So a no leaves nothing on disk, and a process
+        # killed at any point before the yes cannot leave CIRIS_CONFIGURED published on an agent with no owner.
+        standing = await binding_in_place()
+        if standing.verifiable is not True:
+            if standing.claim_message:
+                raise _NodeUnclaimedRefusal(standing.claim_message)
+            raise _OwnerNotVerifiableRefusal(standing)
+
         # Save configuration and reload environment variables
         config_path = _save_and_reload_config(setup)
 
@@ -1189,13 +1201,6 @@ async def complete_setup(
                 },
             )
 
-        # EVERY NODE IS ALWAYS CLAIMED. Setup mints a ROOT WA, and a node that
-        # sees a ROOT mints no claim PIN, so completing on an unowned node would
-        # suppress the deployer's PIN. Read here, once the engine is wired.
-        ownership = await node_owned(fresh=True)
-        if ownership.unclaimed:
-            raise _NodeUnclaimedRefusal(ownership.unclaimed_message())
-
         # Audit the key initialization - ensures audit_log table exists.
         # Attestation verifies audit_log exists, so we must have at least one
         # entry before attestation runs post-setup.
@@ -1263,6 +1268,8 @@ async def complete_setup(
             await auth_service.reload_users_from_db()
             logger.info("[OK] User cache reloaded - new users now visible to authentication")
 
+        capture_choice = _trace_capture_choice(setup)
+
         # Build next steps message
         next_steps = "Configuration completed. The agent is now starting. You can log in immediately."
         if setup.system_admin_password:
@@ -1283,15 +1290,40 @@ async def complete_setup(
             await _schedule_runtime_resume(runtime)
 
         return SuccessResponse(
-            data={
-                "status": "completed",
-                "message": "Setup completed successfully. Starting agent processor...",
-                "config_path": str(config_path),
-                "username": setup.admin_username,
-                "next_steps": next_steps,
-            }
+            data=SetupCompleteResponse(
+                message="Setup completed successfully. Starting agent processor...",
+                config_path=str(config_path),
+                username=setup.admin_username,
+                next_steps=next_steps,
+                # Present only when the wizard asked for traces and the node's capture switch is not on: the
+                # choice was not applied, and this says where the owner sets it. Setup completed regardless.
+                # An OBJECT (CaptureSwitchRefusal): typed as str it failed response validation, and setup that had
+                # completed answered 500 (CIRISClient run on 39f092c0e).
+                trace_capture_not_applied=capture_choice,
+            )
         )
 
+    except _OwnerNotVerifiableRefusal as not_verifiable:
+        # Roll back as for an unclaimed node: the next attempt is still a first run.
+        logger.warning(f"Setup completion refused: {not_verifiable}")
+        if config_path is not None:
+            try:
+                config_path.unlink(missing_ok=True)
+            except OSError as unlink_err:
+                logger.warning(f"[Setup Complete] Could not roll back {config_path}: {unlink_err}")
+        if setup.run_without_ai:
+            _retract_run_without_ai(config_path)
+        standing_read = not_verifiable.standing
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "error": OWNER_NOT_VERIFIABLE_ERROR,
+                "reason": standing_read.reason,
+                "checked": standing_read.checked,
+                "owner_identity_ref": standing_read.identity_ref,
+                "message": str(not_verifiable),
+            },
+        )
     except _NodeUnclaimedRefusal as refusal:
         # Roll back like the signing failure above, so the next attempt is
         # still a first run: the deployer claims the node, then completes.

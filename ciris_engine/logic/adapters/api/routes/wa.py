@@ -33,6 +33,7 @@ from ciris_engine.logic.services.governance.wise_authority.deferral_rows import 
     emit_deferral_response,
     read_deferral_row,
     rows_available,
+    amendment_commitment,
     sha256_hex,
 )
 from ciris_engine.schemas.services.authority.deferral_rows import (
@@ -154,17 +155,41 @@ REASON_CALL_FINGERPRINT_REQUIRES_APPROVE = "wa.call_fingerprint_requires_approve
 REASON_RESOLVE_ONE_SUBJECT = "wa.resolve_one_subject"
 REASON_BASE_LINK_DIGEST_REQUIRES_APPROVE = "wa.base_link_digest_requires_approve"
 REASON_BASE_LINK_DIGEST_MISMATCH = "wa.base_link_digest_mismatch"
+REASON_AMENDMENT_TOOL_RULE_REQUIRES_APPROVED_TEXT = "wa.amendment_tool_rule_requires_approved_text"
+#: The 409 when a deferral has no signed request row for the WA's signed answer to answer (#1316).
+REASON_NO_SIGNED_REQUEST_ROW = "wa.no_signed_request_row"
+
+
+def _proposal_justification(pending: Optional[PendingDeferral], amendment_text: Optional[str]) -> Optional[str]:
+    """The M-1 justification the Wise Authority was shown with this deferral: what their approval signs.
+
+    It is part of the amendment (Eric, 2026-11-30): the WA reads it when they approve, whether they approve
+    the proposed text or edit it first, so it is signed with whichever text they approve.
+    """
+    if pending is None or amendment_text is None:
+        return None
+    from ciris_engine.schemas.actions.parameters import M1_JUSTIFICATION_CONTEXT_KEY
+
+    justification = pending.context.get(M1_JUSTIFICATION_CONTEXT_KEY)
+    return justification.strip() if isinstance(justification, str) and justification.strip() else None
 
 
 def _proposed_base_link(pending: Optional[PendingDeferral]) -> Optional[ProposedBaseLink]:
-    """The base link a pending deferral proposes (``context.proposed_base_link``), or ``None``."""
+    """The base link a pending deferral proposes (``context.proposed_base_link``), or ``None``.
+
+    Only on the engine's own base-link task: a context key alone (which a model-written DEFER could carry) does
+    not make a deferral a base-link deferral.
+    """
+    from ciris_engine.logic.services.governance.wise_authority.service import is_base_link_task
+
     raw = pending.context.get(PROPOSED_BASE_LINK_KEY) if pending is not None else None
-    if not raw:
+    if not raw or pending is None:
         return None
     try:
-        return ProposedBaseLink.model_validate_json(raw)
+        proposal = ProposedBaseLink.model_validate_json(raw)
     except ValueError:
         return None
+    return proposal if is_base_link_task(pending.task_id, proposal.manifest_digest) else None
 
 
 _PROFILE_STATUS = {
@@ -324,6 +349,7 @@ async def _sign_response_row(
             "Cannot resolve deferral: it has no signed request row, so there is nothing for the "
             "Wise Authority's signed answer to answer",
             status_code=409,
+            reason_id=REASON_NO_SIGNED_REQUEST_ROW,
         )
     try:
         return await emit_deferral_response(
@@ -563,6 +589,16 @@ async def resolve_deferral(
                 status_code=400,
                 reason_id=REASON_AMENDMENT_TEXT_REQUIRES_APPROVE,
             )
+        # A TOOL RULE rides only on an approved amendment text: the WA sets it, and the signed digest commits to
+        # it with the text. A rule the agent's proposal suggested counts only when the WA sends it here.
+        amendment_tool_rule = resolve_request.amendment_tool_rule
+        if amendment_tool_rule is not None and (not approved or amendment_text is None):
+            raise_wa_error(
+                "amendment_tool_rule is only accepted with resolution='approve' and an amendment_text: a tool rule "
+                "is part of the identity amendment the Wise Authority approves",
+                status_code=400,
+                reason_id=REASON_AMENDMENT_TOOL_RULE_REQUIRES_APPROVED_TEXT,
+            )
         # THE BASE LINK (rc21 section 3): the WA approves the template digest the
         # deferral proposes; the node signs it as the response row's
         # amendment_digest. One subject per resolution, approve only, and only
@@ -591,7 +627,13 @@ async def resolve_deferral(
                     status_code=400,
                     reason_id=REASON_BASE_LINK_DIGEST_MISMATCH,
                 )
-        amendment_sha256 = sha256_hex(amendment_text) if amendment_text is not None else base_link_digest
+        # What the WA signs for an amendment: its text AND the M-1 justification they were shown with it.
+        signed_m1 = _proposal_justification(_pending, amendment_text)
+        amendment_sha256 = (
+            amendment_commitment(amendment_text, signed_m1, amendment_tool_rule)
+            if amendment_text is not None
+            else base_link_digest
+        )
         signed_at = datetime.now(timezone.utc).isoformat()
         deferral_response = DeferralResponse(
             approved=approved,
@@ -602,6 +644,8 @@ async def resolve_deferral(
             amendment_text=amendment_text,
             call_fingerprint=call_fingerprint,
             amendment_sha256=amendment_sha256,
+            m1_justification=signed_m1,
+            amendment_tool_rule=amendment_tool_rule,
         )
         auth_service = getattr(request.app.state, "authentication_service", None)
         if auth_service is None:

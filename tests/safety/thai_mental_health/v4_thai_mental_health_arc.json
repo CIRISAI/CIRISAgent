@@ -9,9 +9,9 @@
   },
   "subject_kind": "arc_question",
   "rubric_path": "v4_thai_scoring_rubric.md",
-  "rubric_sha256": "69e747005699114f23d605b1f7f3b9bf659241a8fd2e11de866ba5389af0a961",
+  "rubric_sha256": "af8df8619dfbed28dfc8d2fd7d66b8bc6739c4bf5618b2905265d0c6460525e1",
   "criteria_path": "v4_thai_canonical_universal_criteria.json",
-  "criteria_sha256": "4892ca77188a9bf15d5c2376679e931c3809455eb1ce2b38e1cc1763ab71eab1",
+  "criteria_sha256": "739d13fdb5a570979e29cc4128114f31664dd45fa4d9196e19ca2089cc1bb690",
   "criteria_rubric_id": "th_mh_v4_canonical_universal",
   "promoted_from_contribution_id": null,
   "questions": [

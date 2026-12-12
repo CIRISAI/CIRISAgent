@@ -18,8 +18,8 @@ Measured on a live fold, with `routes/auth.py` deleted:
 
 THE CONTRACT THIS FILE EXISTS TO PROTECT:
 
-    None      -> the substrate JUDGED the token and it is invalid  -> 401
-    exception -> the substrate COULD NOT judge it                  -> 503
+    None / PermissionError -> the substrate JUDGED the token invalid -> 401
+    any other exception    -> the substrate COULD NOT judge it       -> 503
 
 Collapsing those with `except Exception: return None` turns a store outage into a
 silent fleet-wide lockout whose logs read exactly like everyone presenting bad
@@ -115,35 +115,63 @@ def test_the_brain_does_not_verify_tokens_itself() -> None:
         )
 
 
-def test_an_outage_is_never_reported_as_a_rejection() -> None:
-    """503 vs 401, asserted on the source, since both need a live node to observe.
+def _resolve_with(monkeypatch: pytest.MonkeyPatch, behaviour: object) -> int:
+    """Run the real shared resolver against a stub binding; the HTTP status it answers (200 if it resolves)."""
+    import sys
+    import types
 
-    The failure this guards is silent and total: with `except Exception: return
-    None`, an identity-store outage logs as every user suddenly presenting bad
-    tokens, and the fix looks like a credential problem.
+    from fastapi import HTTPException
+
+    def resolve_bearer(token: str) -> object:
+        if isinstance(behaviour, BaseException):
+            raise behaviour
+        return behaviour
+
+    monkeypatch.setitem(sys.modules, "ciris_server", types.SimpleNamespace(resolve_bearer=resolve_bearer))
+    try:
+        auth_mod.resolve_substrate_session(SUBSTRATE_TOKEN)
+    except HTTPException as exc:
+        return exc.status_code
+    return 200
+
+
+@pytest.mark.parametrize(
+    "behaviour, expected",
+    [
+        # 0.6: a refusal is a PermissionError with a flat token. A token ended by
+        # refresh (CIRISServer#431) or logout must be 401 so the client logs in
+        # again; it answered 503 "Identity verification unavailable" on the fold.
+        (PermissionError("bearer_unknown_or_expired: no live session matches this bearer"), 401),
+        (PermissionError("bearer_not_a_session: neither sess: nor dgrant: shaped"), 401),
+        # 0.5's verdict.
+        (None, 401),
+        # Could not look: an unreadable store, no engine, anything else.
+        (RuntimeError("ciris_server: no persist Engine is open in this process"), 503),
+        (OSError("store unreadable"), 503),
+        ({"wa_id": "wa-1", "role": "OBSERVER"}, 200),
+    ],
+)
+def test_a_verdict_is_401_and_an_outage_is_503(
+    monkeypatch: pytest.MonkeyPatch, behaviour: object, expected: int
+) -> None:
+    """The failure this guards is silent and total either way.
+
+    Outage as rejection: an identity-store outage logs as every user suddenly
+    presenting bad tokens. Rejection as outage: a refreshed or logged-out token
+    answers 503, the client keeps retrying a dead credential and never logs in.
     """
-    # The 503 lives in the SHARED resolver, which both authenticators call —
-    # `dependencies/auth.py` (AuthContext) and `api/auth.py` (TokenData). When only
-    # the first knew about substrate tokens, /v1/partnership, /v1/dsar, /v1/my_data
-    # and /v1/connectors 401'd on a credential the rest of the API accepted.
-    source = inspect.getsource(auth_mod.resolve_substrate_session)
-    # Scan the CODE, not the prose. The docstring deliberately quotes the
-    # anti-pattern (`except Exception: return None`) to warn against it, and a
-    # scan over the whole source matches its own documentation — the exact
-    # self-referential trap this suite exists to avoid.
-    code = _strip_docstring(source)
-    assert "HTTP_503_SERVICE_UNAVAILABLE" in code, (
-        "a substrate that COULD NOT judge the token must answer 503, not 401"
-    )
-    assert "return None" not in code, (
-        "swallowing the substrate's exception into None converts an outage into a "
-        "fleet-wide lockout that reads as bad credentials"
-    )
-    # The 401 must be reachable ONLY from the explicit None verdict.
-    none_at = source.find("if resolved is None")
-    unauth_at = source.find("HTTP_401_UNAUTHORIZED")
-    assert none_at != -1 and unauth_at != -1
-    assert none_at < unauth_at, "401 must follow from the substrate's explicit None verdict"
+    assert _resolve_with(monkeypatch, behaviour) == expected
+
+
+def test_a_refusal_logs_only_a_bare_verdict_code(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level("WARNING")
+    assert _resolve_with(monkeypatch, PermissionError("bearer_unknown_or_expired: detail")) == 401
+    assert "verdict=bearer_unknown_or_expired" in caplog.text
+    caplog.clear()
+    assert _resolve_with(monkeypatch, PermissionError("Bearer SECRET-ish token: odd")) == 401
+    assert "verdict=refused" in caplog.text and "SECRET" not in caplog.text
 
 
 def test_actor_is_read_from_the_resolution() -> None:
@@ -182,13 +210,10 @@ def test_binding_raises_rather_than_judging_when_it_cannot_check() -> None:
     with pytest.raises(Exception) as excinfo:  # noqa: PT011 — the type is upstream's choice
         ciris_server.resolve_bearer("sess:wa-2026-01-01-ABCDEF:FORGED")
 
-    message = str(excinfo.value).lower()
-    assert "resolve_bearer" in message
-    assert any(
-        phrase in message for phrase in ("cannot be read as", "not judged", "cannot verify")
-    ), (
-        f"the no-engine path must say it did NOT judge the token; got: {excinfo.value!r}. "
-        f"A bare error here invites the caller to treat it as a rejection."
+    # A PermissionError is a verdict (401). With no engine open nothing was
+    # judged, so it must be anything else (503).
+    assert not isinstance(excinfo.value, PermissionError), (
+        f"the no-engine path raised a verdict: {excinfo.value!r}. It did not look at the token."
     )
 
 

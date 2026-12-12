@@ -64,7 +64,7 @@ async def audit_service(memory_bus, temp_db, time_service):
     # A3 cutover / 2.9.7 second-signer removal: wire a real persist engine
     # WITH a local signing identity (mirroring db/core.py's _construct_engine)
     # pointed at a temp DB. The audit service signs entries via
-    # engine.local_sign under engine.local_derived_key_id() — no CIRISVerify
+    # engine.audit_seal_entry under engine.local_derived_key_id() — no CIRISVerify
     # mock is needed.
     #
     # IMPORTANT: this fixture mutates the module-global `_engine` in
@@ -94,6 +94,9 @@ async def audit_service(memory_bus, temp_db, time_service):
         local_pqc_key_id="test-audit-key-pqc",
         local_pqc_key_path=pqc_seed_path,
     )
+    # On 0.6 the store verifies every signature against the signer's key record; an engine whose key has none is
+    # refused (verify_unknown_key). The agent writes it at boot (persistence/db/core.py, _register_agent_key).
+    persist_engine.register_self_federation_key("agent")
     set_persist_engine(persist_engine, dsn=f"sqlite:///{persist_db_path}")
 
     # Create a temporary directory for export

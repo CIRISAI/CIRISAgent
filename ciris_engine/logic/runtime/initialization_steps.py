@@ -124,63 +124,6 @@ async def verify_database_integrity() -> bool:
         return False
 
 
-async def init_edge_runtime(runtime: Any) -> None:
-    """Initialize the CIRISEdge federation runtime.
-
-    REQUIRED foundation layer for 2.9.4+, alongside persist + verify.
-    The signer_key_id() exposed by Edge is part of the agent's identity
-    and must exist before any cognitive state runs. Failure to initialize
-    blocks boot — same treatment as a failed persist init.
-
-    Cohabitation (CIRISEdge#16): Edge consumes the SAME ciris_persist
-    Engine; one keyring identity per host. Must run AFTER init_database.
-
-    Test escape: PYTEST_CURRENT_TEST or CIRIS_EDGE_DISABLED=true.
-
-    Before invoking ``initialize_edge_runtime``, seed the AgentModeBroker
-    from EssentialConfig.agent_mode (which honors the AGENT_MODE env var)
-    so Edge sees the configured mode instead of the broker's PROXY default.
-    """
-    from ciris_engine.logic.runtime import edge_runtime
-    from ciris_engine.logic.utils.agent_mode_broker import get_agent_mode_broker
-    from ciris_engine.logic.utils.path_resolution import get_data_dir
-
-    config = _ensure_config(runtime)
-    get_agent_mode_broker().set_mode_sync(config.agent_mode)
-    # CIRISAgent#1244: a mock LLM named only in the module list must be
-    # known before any federation path starts (modules may be mutated
-    # after construction, so re-check immediately before edge init).
-    from ciris_engine.logic.utils.mock_llm_guard import latch_if_mock_llm_module
-
-    latch_if_mock_llm_module(getattr(runtime, "modules_to_load", None) or [], "pre-edge")
-    # Reticulum identity lives in the agent's data dir, NOT per-occurrence —
-    # multi-occurrence agents share the same federation identity.
-    identity_dir = get_data_dir() / "edge"
-    edge_runtime.initialize_edge_runtime(identity_dir)
-
-
-async def verify_edge_runtime() -> bool:
-    """Verify Edge runtime is healthy and the federation address is queryable."""
-    from ciris_engine.logic.runtime import edge_runtime
-
-    if not edge_runtime.is_available():
-        # Disabled (pytest or CIRIS_EDGE_DISABLED) is an explicit opt-out,
-        # NOT a failure — return True so boot continues.
-        if edge_runtime._edge_disabled():
-            logger.info("Edge runtime verification skipped (disabled)")
-            return True
-        logger.error("Edge runtime not available after init")
-        return False
-
-    addr = edge_runtime.get_federation_address()
-    if not addr:
-        logger.error("Edge runtime up but get_federation_address() returned empty")
-        return False
-
-    logger.info("Edge runtime verified: federation_address=%s", addr)
-    return True
-
-
 async def initialize_memory_service(runtime: Any) -> None:
     """Initialize memory service early for identity storage."""
     config = _ensure_config(runtime)
@@ -724,7 +667,7 @@ async def initialize_maintenance_service(runtime: Any) -> None:
     await runtime._perform_startup_maintenance()
 
 
-async def prime_tool_envelope_grant(runtime: Any) -> None:
+async def prime_tool_envelope_grant(runtime: Any, after_setup: bool = False) -> None:
     """Resolve the enabled-tool set every task envelope enumerates, or fail startup.
 
     FSD/TASK_ENVELOPE.md §8 "cold-cache issuance": a task issued before the
@@ -734,8 +677,11 @@ async def prime_tool_envelope_grant(runtime: Any) -> None:
     processors can create a task. An empty sweep here means the registry is
     not wired, never "this deployment enabled nothing" (the core secrets tool
     is always registered): startup fails rather than issue empty envelopes.
+
+    ``after_setup`` is the resume path after the setup wizard: the boot was
+    first-run and skipped this step, and now the agent is about to run tasks.
     """
-    if _first_run_this_boot(runtime):
+    if not after_setup and _first_run_this_boot(runtime):
         logger.info("First-run mode: tool envelope grant not primed (no tasks run before setup)")
         return
     from ciris_engine.logic.infrastructure.authorization.enabled_tools import prime_enabled_tools

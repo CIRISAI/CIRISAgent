@@ -315,6 +315,13 @@ def create_app(runtime: Any = None, adapter_config: Any = None) -> FastAPI:
             )
         return response
 
+    # The owner's emergency stop: an explicit allowlist of what is still served
+    # (middleware/held_allowlist.py). Registered before the routes exist, so it
+    # holds from the first request the listener accepts after a restart.
+    from .middleware.held_allowlist import held_allowlist
+
+    app.middleware("http")(held_allowlist)
+
     # Add cache-control headers for static files to prevent stale WASM cache
     # This fixes the "hard reload required" issue in Home Assistant ingress
     @app.middleware("http")
@@ -389,6 +396,9 @@ def create_app(runtime: Any = None, adapter_config: Any = None) -> FastAPI:
     # /v1/setup is split across brain and node (list-models here, claim-remote
     # there) and no single address answered both, which is what broke desktop
     # BYOK. See routes/node_proxy.py.
+    # The emergency routes under /v1 as well, BEFORE the catch-all: the folded
+    # node forwards /v1/emergency/* to this listener unchanged.
+    app.include_router(emergency.router, prefix="/v1")
     app.include_router(node_proxy.router, prefix="/v1")
 
     # Emergency shutdown at root level (no /v1 prefix): a seated-WA hybrid
@@ -403,7 +413,52 @@ def create_app(runtime: Any = None, adapter_config: Any = None) -> FastAPI:
 
     print("[STARTUP] API application ready")
     set_api_status("api_ready")
+    _declare_held_refusal(app)
     return app
+
+
+def _declare_held_refusal(app: FastAPI) -> None:
+    """Put the owner's-stop refusal (423) into the OpenAPI of every route that can give it.
+
+    The refusal comes from the ``held_allowlist`` middleware, not from the routes, so no route declares it. A
+    client's route check reads the contract from the OpenAPI; this is where the contract says it.
+    """
+    from ciris_engine.schemas.runtime.agent_conditions import AgentConditionRefusal
+
+    from .middleware.held_allowlist import HELD_HTTP_STATUS, served_while_stopped
+
+    generate = app.openapi
+
+    def openapi() -> dict[str, Any]:
+        if app.openapi_schema is not None:
+            return app.openapi_schema
+        spec = generate()
+        schemas = spec.setdefault("components", {}).setdefault("schemas", {})
+        schemas.setdefault(
+            "AgentConditionRefusal", AgentConditionRefusal.model_json_schema(ref_template="#/components/schemas/{model}")
+        )
+        schemas.setdefault(
+            "HeldRefusalBody",
+            {
+                "type": "object",
+                "required": ["detail"],
+                "properties": {"detail": {"$ref": "#/components/schemas/AgentConditionRefusal"}},
+            },
+        )
+        held = {
+            "description": "The agent is stopped by its owner (answered to a caller with a valid session only).",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/HeldRefusalBody"}}},
+        }
+        for path, operations in spec.get("paths", {}).items():
+            if served_while_stopped(path):
+                continue
+            for operation in operations.values():
+                if isinstance(operation, dict) and "responses" in operation:
+                    operation["responses"].setdefault(str(HELD_HTTP_STATUS), held)
+        app.openapi_schema = spec
+        return spec
+
+    app.openapi = openapi  # type: ignore[method-assign]
 
 
 # For running standalone (development)

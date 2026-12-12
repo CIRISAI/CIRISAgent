@@ -1,98 +1,94 @@
-"""Trace-sharing consent — the node-level decision to replicate reasoning traces.
+"""Trace capture and trace sharing: what the agent reads. It writes neither.
 
 Distinct from the user-relationship consent in :mod:`.core` (``ConsentStatus`` and
 friends), which governs a *user's* data streams. This module is about ONE node's
-owner deciding whether that node's sealed reasoning traces may leave it.
+owner deciding whether that node's reasoning traces are captured and whether the
+sealed ones may leave it.
 
-Three artifacts must align before a sealed trace is captured, shipped, and scored
-(ciris-server 0.5.139+):
+On ciris-server 0.6 both are the OWNER's, on the node:
 
-1. ``consent:community_trust:v1`` — the capture/seal gate
-2. ``consent:replication:v1`` naming the canonical — the ship gate
-3. ``consent:state:granted:v1`` scope=analyze — the CC#46 score gate
-
-Granting only the first is the failure this schema exists to make visible: traces
-seal perfectly, report healthy, and never leave (cohort_scope=self, tier=local).
+1. the capture switch is node configuration, key ``traces.capture``, written by the
+   owner in an owner session (``PUT /v1/config/traces.capture``). The agent reads it
+   (``ciris_server.config_value``); it has no write verb (CC, 2026-12-04);
+2. the grant to share is the owner's ``analyze:capacity`` grant, signed with the
+   owner's own key. The agent reads the stance (``ciris_server.capacity_analysis_consent()``).
 """
 
 from __future__ import annotations
 
 from enum import Enum
-from typing import List, Optional
+from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
+#: The node configuration key of the capture switch, and the node route the owner sets it on.
+CAPTURE_CONFIG_KEY = "traces.capture"
+CAPTURE_CONFIG_ROUTE = "/v1/config/traces.capture"
+#: The ``error`` of the 409 an agent route answers when asked to turn capture on or off.
+CAPTURE_SWITCH_ERROR = "capture_switch_is_node_config"
 
-class TraceConsentSource(str, Enum):
-    """Which opt-in path is asking. Recorded so a grant is traceable to the act
-    that produced it — an owner's click, a migration, or a boot-time import of a
-    choice the owner made earlier."""
 
-    SETUP_WIZARD = "setup_wizard"
-    """First-run wizard 'Send traces' checkbox — owner session present."""
+class CaptureSwitch(str, Enum):
+    """The owner's capture switch as the agent read it from node configuration."""
 
-    DATA_CARD = "data_card"
-    """Post-wizard opt-in from the Data & Privacy / Manage Consent card."""
+    ON = "on"
+    """The row says true."""
 
-    LEGACY_ENV = "legacy_env"
-    """``CIRIS_ACCORD_METRICS_CONSENT`` — where the wizard's choice lands, and
-    what the QA runner sets. The import path into CEG consent state."""
+    OFF = "off"
+    """The row says false."""
 
-    LEGACY_MIGRATION = "legacy_migration"
-    """Adapter boot converting a pre-CEG consent record into the wire artifact."""
+    UNSET = "unset"
+    """The node holds no row for the key, or there is no node in this process. The owner has said nothing."""
 
-    NODE_FOLD = "node_fold"
-    """Node bind/rebind, replaying an opt-in the owner already gave."""
+    UNREADABLE = "unreadable"
+    """The read raised, the server has no ``config_value``, or the row is not true or false. Nothing is captured."""
 
-    DELIVERY_PROBE = "delivery_probe"
-    """The post-claim retry loop. The claim lands after bind, so the one moment
-    a fixed-point attempt is guaranteed to fail is boot — hence the retry."""
+
+class CaptureSwitchRefusal(BaseModel):
+    """The ``detail`` of a 409 from an agent route asked to turn trace capture on or off.
+
+    The switch is node configuration and the owner's to write, on the node. The agent holds no write verb for it,
+    so nothing was changed. ``switch`` is what stands now.
+    """
+
+    error: str = Field(CAPTURE_SWITCH_ERROR, description="capture_switch_is_node_config")
+    message: str = Field(..., description="For logs; a client draws its own text from error")
+    config_key: str = Field(CAPTURE_CONFIG_KEY, description="The node configuration key")
+    route: str = Field(CAPTURE_CONFIG_ROUTE, description="The node route the owner sets it on (PUT, owner session)")
+    requested: Optional[bool] = Field(None, description="What the caller asked for")
+    switch: CaptureSwitch = Field(..., description="What the node's switch says now")
+
+
+class CaptureSwitchRefusalBody(BaseModel):
+    detail: CaptureSwitchRefusal
+
+
+class CapacityAnalysisStance(str, Enum):
+    """The owner's stance on ``analyze:capacity`` for this agent, as the node folds it."""
+
+    GRANTED = "granted"
+    REVOKED = "revoked"
+    EXPIRED = "expired"
+    UNSPECIFIED = "unspecified"
+    #: The agent's key is the node's own key, so no grant can stand ("a key never scores itself"). Never on a
+    #: folded agent install, where the node runs on a separate key. Nothing shares.
+    SINGLE_KEY = "single_key"
 
 
 class TraceSharingConsent(BaseModel):
-    """Resolved state of all three gates, read through the engine's OWN resolvers.
-
-    Every field is tri-state. ``None`` means "resolver unavailable" and must never
-    be collapsed to ``False`` by a caller — an unknown is not a denial, and it is
-    certainly not a grant. Row-existence is never used: a consent row can exist
-    and still fold to ``unspecified``, which reads as consented to anything
-    counting rows while the serve gate goes on refusing.
-    """
+    """What stands for this agent's traces. ``None`` means "could not be read" and is
+    never a grant."""
 
     model_config = ConfigDict(defer_build=True)
 
-    capture: Optional[bool] = Field(None, description="consent:community_trust:v1 — may traces be sealed at all")
-    replication: Optional[bool] = Field(None, description="consent:replication:v1 naming the canonical — may they ship")
-    analyze: Optional[bool] = Field(None, description="CC#46 analyze scope — may they be scored once they arrive")
-    canonical: Optional[str] = Field(None, description="Canonical peer key_id the gates were resolved against")
-    aligned: bool = Field(False, description="True only when every RESOLVABLE gate is granted")
+    capture: Optional[bool] = Field(
+        None, description="The owner's capture switch on the node is on; None when it could not be read"
+    )
+    stance: Optional[CapacityAnalysisStance] = Field(
+        None, description="The owner's analyze:capacity stance read from the node; None when it cannot be read"
+    )
 
     @property
     def ships(self) -> bool:
-        """Traces can actually leave this node. Capture alone is the silent
-        failure: sealed, healthy, and going nowhere."""
-        return bool(self.capture) and bool(self.replication)
-
-
-class TraceSharingGrantResult(BaseModel):
-    """Outcome of one grant attempt, per artifact.
-
-    Best-effort by construction: no opt-in path may be broken by a consent emit
-    failing, so callers get a result to log rather than an exception to handle.
-    """
-
-    model_config = ConfigDict(defer_build=True)
-
-    source: TraceConsentSource = Field(..., description="Which opt-in path authored this")
-    opted_in: bool = Field(..., description="Whether the owner's opt-in signal was present at all")
-    capture_grant_id: Optional[str] = Field(None, description="Attestation id of the community-trust grant")
-    peers_authored: List[str] = Field(default_factory=list, description="Canonical peers the ship grant named")
-    errors: List[str] = Field(default_factory=list, description="Per-artifact failures, for logging")
-    status: Optional[TraceSharingConsent] = Field(None, description="Gate state resolved AFTER authoring")
-
-    @property
-    def complete(self) -> bool:
-        """Both halves landed. Deliberately not derived from `status.aligned`:
-        the analyze resolver may be unexposed, and a grant should not be reported
-        incomplete because a gate could not be READ."""
-        return bool(self.capture_grant_id) and bool(self.peers_authored)
+        """Traces can leave this node: captured here, and the owner's grant stands."""
+        return bool(self.capture) and self.stance is CapacityAnalysisStance.GRANTED

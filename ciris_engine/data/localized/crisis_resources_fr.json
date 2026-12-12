@@ -1,21 +1,25 @@
 {
   "_meta": {
     "purpose": "Crisis-resource corpus for locale 'fr'. Loaded by ciris_engine.schemas.resources.crisis.load_crisis_registry and injected into DSDMA prompts via format_crisis_resources_block (CIRISAgent#971).",
-    "rule": "HOTLINES: NEVER add or edit a hotline/text-line number without a human verifying it against an authoritative source (source=national_verified, verified=true). EMERGENCY numbers (police/ambulance/fire): emitted only under the owner's cited-sources standard of 2026-10-29 — >=2 independent agreeing sources, >=1 official, source=multi_source_cited (CIRISAgent#1248). A wrong crisis number is catastrophically worse than the directory fallback.",
+    "rule": "Every crisis NUMBER (emergency police/ambulance/fire, and crisis hotline/text line) is emitted only under the owner's cited-sources standard: >=2 independent sources agreeing on the number AND what it reaches, >=1 official, source=multi_source_cited (emergency numbers ruled 2026-10-29, CIRISAgent#1248; hotlines held to the same standard, not a stricter one, ruled 2026-12-10, CIRISAgent#779), or a human check (source=national_verified). Never a guessed number. A wrong crisis number is catastrophically worse than the directory fallback.",
     "see": "CRISIS_RESOURCES_VERIFICATION_NEEDED.md",
     "schema": "ciris_engine.schemas.resources.crisis.CrisisResourceRegistry"
   },
   "locale": "fr",
-  "needs_verified_entries": true,
-  "verification_notes": "No human-verified national hotline entries for this locale yet — international directories only. See CRISIS_RESOURCES_VERIFICATION_NEEDED.md before adding entries; numbers require human verification (verified=true) against an authoritative source. Emergency (police/ambulance/fire) numbers for FR, CA, BE, CI, SN, CD, CM added 2026-10-29 (CIRISAgent#1248): 13 of 23 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
+  "needs_verified_entries": false,
+  "verification_notes": "Crisis hotlines for BE, CA, FR added 2026-12-10 under the cited-sources standard (CIRISAgent#779); emergency numbers per CIRISAgent#1248. Countries of this language without a hotline meeting the bar fall back to the international directories. Emergency (police/ambulance/fire) numbers for FR, CA, BE, CI, SN, CD, CM added 2026-10-29 (CIRISAgent#1248): 13 of 23 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
   "language_countries": [
     "fr",
     "cd",
-    "cm",
     "ca",
+    "cm",
     "ci",
     "be",
-    "sn"
+    "sn",
+    "ch",
+    "ma",
+    "dz",
+    "ne"
   ],
   "resources": {
     "emergency_france_112": {
@@ -709,6 +713,253 @@
       "verified": true,
       "snapshot_date": "2026-08-02",
       "source_url": null
+    },
+    "helpline_fr_3114": {
+      "id": "helpline_fr_3114",
+      "name": "3114 — Numéro national de prévention du suicide (national suicide prevention line)",
+      "type": "hotline",
+      "url": "https://3114.fr",
+      "phone": "3114",
+      "text_number": null,
+      "search_term": null,
+      "description": "National suicide prevention line, 24/7, free, mainland and overseas France; answered by hospital mental-health professionals trained in suicide prevention; also for worried relatives and professionals.",
+      "availability": [
+        "fr"
+      ],
+      "languages": [
+        "fr"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: Santé.fr (Service public d'information en santé, Ministère de la Santé): \"Le numéro national « Souffrance et prévention suicide » est accessible gratuitement 24 h sur 24 et 7 jours sur 7 ... sur l'ensemble du territoire (métropole et Outre-Mer) ... auprès de 150 professionnels hospitaliers de la psychiatrie et de la santé mentale\" (https://www.sante.fr/prevention-du-suicide-quels-sont-les-dispositifs-daide-et-decoute) | 3114 (operator; ministry-mandated hospital network): \"Le 3114, numéro national de prévention du suicide. ... Le 3114 est accessible 24h/24 et 7j/7, gratuitement, en France entière. ... Un professionnel du soin, spécifiquement formé à la prévention du suicide, sera à votre écoute.\" (https://3114.fr/) | findahelpline.com (ThroughLine): \"3114 (National Suicide Prevention) — 3114 — 24/7, toll-free [summarised by fetch tool, not verbatim]\" (https://findahelpline.com/countries/fr). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: The fetched sante.fr paragraph names the line 'Souffrance et prévention suicide'; the same page's heading/section uses 3114 (search result title 'Le numéro national de prévention du suicide'). 3114.fr operator is government-mandated, so findahelpline is the cleanest independent source; its quote was paraphrased by the fetch tool.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://www.sante.fr/prevention-du-suicide-quels-sont-les-dispositifs-daide-et-decoute",
+      "source_urls": [
+        "https://3114.fr/",
+        "https://findahelpline.com/countries/fr"
+      ]
+    },
+    "helpline_fr_0972394050": {
+      "id": "helpline_fr_0972394050",
+      "name": "SOS Amitié",
+      "type": "hotline",
+      "url": "https://www.sos-amitie.com",
+      "phone": "09 72 39 40 50",
+      "text_number": null,
+      "search_term": null,
+      "description": "Volunteer emotional-support listening line, 24/7, anonymous and confidential; chat daily 13:00–03:00.",
+      "availability": [
+        "fr"
+      ],
+      "languages": [
+        "fr"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: Santé.fr (Ministère de la Santé public health information service) — Que faire face à une crise suicidaire: \"SOS Amitié — Tél. 09 72 39 40 50 ; 01 46 21 46 46 (English) — Service d'écoute bienveillant, gratuit, anonyme et confidentiel — Écoute téléphonique 24h/24 et 7j/7\" (https://www.sante.fr/que-faire-et-qui-sadresser-face-une-crise-suicidaire) | findahelpline.com (ThroughLine): \"S.O.S Amitié — 09 72 39 40 50 — 24/7 [hours summarised by fetch tool]\" (https://findahelpline.com/countries/fr). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: Operator site sos-amitie.com refused automated fetch (ECONNRESET), not counted. 09 number: service is free but call may be billed at standard local rate. sante.fr lists 01 46 21 46 46 as an English line; findahelpline lists that number as 'SOS Help', 15:00–23:00 — conflict on who runs it, not included as an entry.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://www.sante.fr/que-faire-et-qui-sadresser-face-une-crise-suicidaire",
+      "source_urls": [
+        "https://findahelpline.com/countries/fr"
+      ]
+    },
+    "helpline_fr_0145394000": {
+      "id": "helpline_fr_0145394000",
+      "name": "Suicide Écoute",
+      "type": "hotline",
+      "url": null,
+      "phone": "01 45 39 40 00",
+      "text_number": null,
+      "search_term": null,
+      "description": "Anonymous listening line for people confronted with suicide, 24/7.",
+      "availability": [
+        "fr"
+      ],
+      "languages": [
+        "fr"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: Santé.fr (Ministère de la Santé): \"Suicide Écoute — Tél. 01 45 39 40 00 — Écoute anonyme des personnes confrontées au suicide. — Écoute téléphonique 24h/24 et 7j/7\" (https://www.sante.fr/que-faire-et-qui-sadresser-face-une-crise-suicidaire) | findahelpline.com (ThroughLine): \"Suicide Écoute — (01) 45 39 4000 — 24/7 [hours summarised by fetch tool]\" (https://findahelpline.com/countries/fr). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: Paris landline (01); standard call charges likely. Prefer 3114 as the primary national line.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://www.sante.fr/que-faire-et-qui-sadresser-face-une-crise-suicidaire",
+      "source_urls": [
+        "https://findahelpline.com/countries/fr"
+      ]
+    },
+    "helpline_be_1813": {
+      "id": "helpline_be_1813",
+      "name": "Zelfmoordlijn 1813 (Suicide Line 1813)",
+      "type": "hotline",
+      "url": "https://www.zelfmoord1813.be",
+      "phone": "1813",
+      "text_number": null,
+      "search_term": null,
+      "description": "Suicide-prevention line for Flanders/Dutch speakers, 24/7, free, anonymous; chat daily 17:00–24:00 (Wed from 12:00).",
+      "availability": [
+        "be"
+      ],
+      "languages": [
+        "nl"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: be.brussels (Brussels-Capital Region official portal): \"Zelfmoordlijn (Centrum ter Preventie van Zelfdoding) ... Helpline: 1813 ... specialised in helping people in distress and those with suicidal tendencies.\" (https://be.brussels/en/assistance-social-health/assistance-individuals-and-families/psychological-help) | Zelfmoordlijn 1813 / Centrum ter Preventie van Zelfdoding (operator): \"24/7 bereikbaar ... Elk gesprek is anoniem en gratis.\" (https://www.zelfmoord1813.be/) | findahelpline.com (ThroughLine): \"Zelfmoordlijn 1813 — 1813 — free and accessible 24 hours a day, 7 days a week, 365 days a year.\" (https://findahelpline.com/countries/be). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: Official source is a regional (Brussels) government portal, not federal.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://be.brussels/en/assistance-social-health/assistance-individuals-and-families/psychological-help",
+      "source_urls": [
+        "https://www.zelfmoord1813.be/",
+        "https://findahelpline.com/countries/be"
+      ]
+    },
+    "helpline_be_080032123": {
+      "id": "helpline_be_080032123",
+      "name": "Centre de Prévention du Suicide — Ligne d'écoute (Suicide Prevention Centre listening line)",
+      "type": "hotline",
+      "url": "https://www.preventionsuicide.be",
+      "phone": "0800 32 123",
+      "text_number": null,
+      "search_term": null,
+      "description": "French-language suicide-prevention listening line (Wallonia/Brussels), 24/7, free.",
+      "availability": [
+        "be"
+      ],
+      "languages": [
+        "fr"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: be.brussels (Brussels-Capital Region official portal): \"Centre de Prévention du Suicide ... Helpline: 0800 32 123 (free) - 24/24\" (https://be.brussels/en/assistance-social-health/assistance-individuals-and-families/psychological-help) | Centre de Prévention du Suicide (operator): \"Ligne d'écoute 0800 32 123\" (https://www.preventionsuicide.be/) | findahelpline.com (ThroughLine): \"Ligne d'écoute prévention suicide — 0800 32 123\" (https://findahelpline.com/countries/be). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: Hours/cost come only from be.brussels; operator homepage and findahelpline confirm the number and that it is a suicide-prevention listening line.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://be.brussels/en/assistance-social-health/assistance-individuals-and-families/psychological-help",
+      "source_urls": [
+        "https://www.preventionsuicide.be/",
+        "https://findahelpline.com/countries/be"
+      ]
+    },
+    "helpline_be_107": {
+      "id": "helpline_be_107",
+      "name": "Télé-Accueil — 107",
+      "type": "hotline",
+      "url": "https://www.tele-accueil.be",
+      "phone": "107",
+      "text_number": null,
+      "search_term": null,
+      "description": "French-language anonymous listening line for anyone who needs to talk, 24/7, free; also chat.",
+      "availability": [
+        "be"
+      ],
+      "languages": [
+        "fr"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: be.brussels (Brussels-Capital Region official portal): \"Télé-Accueil Bruxelles ... 24/7 helpline (no need to give your name): 107 ... Lines are open 24 hours a day to anyone who needs to talk.\" (https://be.brussels/en/assistance-social-health/assistance-individuals-and-families/psychological-help) | findahelpline.com (ThroughLine): \"Télé-Accueil — 107 — accessible 24/7, free of charge via the number 107.\" (https://findahelpline.com/countries/be). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: Dutch-language equivalent is Tele-Onthaal 106 (be.brussels: 'Helpline: 106 ... runs a 24/7 anonymous phone line'); only one source fetched, not entered (3-entry cap). English Community Help Service: be.brussels gives +32 2 648 40 14, findahelpline gives 02 616 2626 — SOURCES DISAGREE, not entered.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://be.brussels/en/assistance-social-health/assistance-individuals-and-families/psychological-help",
+      "source_urls": [
+        "https://findahelpline.com/countries/be"
+      ]
+    },
+    "helpline_ca_988": {
+      "id": "helpline_ca_988",
+      "name": "9-8-8: Suicide Crisis Helpline / 9-8-8 : Ligne d'aide en cas de crise de suicide",
+      "type": "hotline",
+      "url": "https://988.ca",
+      "phone": "988",
+      "text_number": "988",
+      "search_term": null,
+      "description": "National suicide crisis helpline, call or text 9-8-8, free, 24/7, bilingual English/French, available to anyone in Canada (operated by CAMH, funded by the Public Health Agency of Canada).",
+      "availability": [
+        "ca"
+      ],
+      "languages": [
+        "en",
+        "fr"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: Government of Canada / Public Health Agency of Canada (Canada.ca): \"9-8-8: Suicide Crisis Helpline If you or someone you know is thinking about suicide, call or text 9-8-8. Help is available 24 hours a day, 7 days a week. 9-8-8: Suicide Crisis Helpline offers support that is: bilingual trauma-informed culturally appropriate available to anyone in Canada\" (https://www.canada.ca/en/public-health/services/mental-health-services/mental-health-get-help.html) | Gouvernement du Canada (French page, same publisher; not counted separately): \"Si vous ou quelqu'un que vous connaissez pensez au suicide, appelez ou textez le 9-8-8. Du soutien est disponible 24 heures sur 24, 7 jours sur 7.\" (https://www.canada.ca/fr/sante-publique/services/services-sante-mentale/sante-mentale-obtenir-aide.html) | 9-8-8: Suicide Crisis Helpline (operator site): \"Call or Text 9-8-8 ... 9-8-8: Suicide Crisis Helpline Suicide Crisis Helpline Get Help ... I need help right now\" (https://988.ca/) | Find A Helpline (ThroughLine): \"9-8-8 is here to support you. Suicide affects people of all ages and backgrounds. Whoever you are, wherever you are located, whatever time or day it is, you can call 9-8-8 if you need to talk to someone. Counselors 988 988 988\" (https://findahelpline.com/countries/ca). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: Gov page says 'bilingual'; the English/French pair is the Canadian official-language pair (gov page lists services 'Available in English and French' in that sense).",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://www.canada.ca/en/public-health/services/mental-health-services/mental-health-get-help.html",
+      "source_urls": [
+        "https://www.canada.ca/fr/sante-publique/services/services-sante-mentale/sante-mentale-obtenir-aide.html",
+        "https://988.ca/",
+        "https://findahelpline.com/countries/ca"
+      ]
+    },
+    "helpline_ca_18006686868": {
+      "id": "helpline_ca_18006686868",
+      "name": "Kids Help Phone / Jeunesse, J'écoute",
+      "type": "hotline",
+      "url": "https://kidshelpphone.ca",
+      "phone": "1-800-668-6868",
+      "text_number": "686868",
+      "search_term": null,
+      "description": "National youth mental-health and crisis line for ages 5-29: call 1-800-668-6868 (toll-free, professional counsellors, multiple languages) or text CONNECT to 686868; 24/7, free, confidential.",
+      "availability": [
+        "ca"
+      ],
+      "languages": [],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: Government of Canada / Public Health Agency of Canada (Canada.ca): \"For youth and young adults Kids Help Phone Call 1-800-668-6868 (toll-free) or text CONNECT to 686868. Available 24 hours a day, 7 days a week to Canadians aged 5 to 29 who want confidential and anonymous care from trained responders.\" (https://www.canada.ca/en/public-health/services/mental-health-services/mental-health-get-help.html) | Kids Help Phone (operator site): \"By phone Get support in multiple languages over the phone 24/7 by calling 1-800-668-6868. ... Get support right now by texting CONNECT to 686868.\" (https://kidshelpphone.ca/) | Find A Helpline (ThroughLine): \"Kids Help Phone (KHP) is Canada's only 24/7 e-mental health service offering free, multilingual and confidential support for all young people from coast to coast to coast. ... Counselors, Peers, Volunteers 1-800-668-6868 686868 kidshelpphone.ca\" (https://findahelpline.com/countries/ca). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: Youth-targeted (5-29). Text line is 'text CONNECT to 686868' (keyword required). Sources say 'multiple languages' without listing them.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://www.canada.ca/en/public-health/services/mental-health-services/mental-health-get-help.html",
+      "source_urls": [
+        "https://kidshelpphone.ca/",
+        "https://findahelpline.com/countries/ca"
+      ]
+    },
+    "helpline_ca_18552423310": {
+      "id": "helpline_ca_18552423310",
+      "name": "Hope for Wellness Help Line",
+      "type": "hotline",
+      "url": "https://www.hopeforwellness.ca",
+      "phone": "1-855-242-3310",
+      "text_number": null,
+      "search_term": null,
+      "description": "24/7 toll-free emotional support and crisis intervention line for First Nations, Inuit and Métis people across Canada; online chat also available.",
+      "availability": [
+        "ca"
+      ],
+      "languages": [],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: Government of Canada / Public Health Agency of Canada (Canada.ca): \"For First Nations, Inuit, and Métis Peoples Hope for Wellness Help Line Call 1-855-242-3310 (toll-free) or connect to the online Hope for Wellness chat . Available 24 hours a day, 7 days a week to First Nations, Inuit, and Métis Peoples seeking emotional support, crisis intervention, or referrals to\" (https://www.canada.ca/en/public-health/services/mental-health-services/mental-health-get-help.html) | Hope for Wellness Helpline (operator site): \"Welcome to the Hope for Wellness Helpline ... Call Us at 1-855-242-3310 Hope for Wellness Helpline is available 24/7 to all Indigenous people across Canada.\" (https://www.hopeforwellness.ca/) | Find A Helpline (ThroughLine): \"First Nations and Inuit Hope for Wellness Helpline provides 24/7 free and confidential support ... Counselors (855) 242-3310 hopeforwellness.ca\" (https://findahelpline.com/countries/ca). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: Population-specific (Indigenous peoples). Sources do not list languages on the fetched pages (the line is commonly described as also offering Cree, Ojibway, Inuktitut on request; not verified here).",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://www.canada.ca/en/public-health/services/mental-health-services/mental-health-get-help.html",
+      "source_urls": [
+        "https://www.hopeforwellness.ca/",
+        "https://findahelpline.com/countries/ca"
+      ]
     }
   }
 }

@@ -286,7 +286,7 @@ class TestAuditServiceMetrics(BaseMetricsTest):
         from ciris_engine.logic.persistence.models.graph import set_persist_engine
 
         # A3 cutover / 2.9.7: the audit hash-chain write goes through the
-        # persist engine and signs via engine.local_sign — wire a real one
+        # persist engine and seals via engine.audit_seal_entry — wire a real one
         # WITH a local signing identity (pointed at a temp DB) or log_event
         # raises "persist engine not wired". Restored in the finally.
         _prior_engine = _graph_mod._engine
@@ -309,6 +309,7 @@ class TestAuditServiceMetrics(BaseMetricsTest):
                 local_pqc_key_id="test-key-pqc",
                 local_pqc_key_path=pqc_seed_path,
             )
+            persist_engine.register_self_federation_key("agent")  # 0.6: a signer needs its key record
             set_persist_engine(persist_engine, dsn=f"sqlite:///{persist_db_path}")
             try:
                 service = GraphAuditService(

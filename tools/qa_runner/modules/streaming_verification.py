@@ -14,6 +14,7 @@ import logging
 import threading
 import time
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 import requests
@@ -511,51 +512,6 @@ class StreamingVerificationModule:
                                                 f"Field {field} has wrong type: {type(event[field]).__name__} (expected {field_type.__name__})"
                                             )
 
-                                    # All 3 DMA results are REQUIRED (non-optional strongly-typed objects)
-                                    # CSDMA: Common Sense DMA
-                                    if "csdma" not in event:
-                                        event_detail["issues"].append("Missing required field: csdma")
-                                    elif not isinstance(event["csdma"], dict):
-                                        event_detail["issues"].append("csdma should be dict (CSDMAResult)")
-                                    else:
-                                        # CSDMAResult schema: plausibility_score, flags, reasoning
-                                        if "plausibility_score" not in event["csdma"]:
-                                            event_detail["issues"].append("csdma missing 'plausibility_score' field")
-                                        elif not isinstance(event["csdma"]["plausibility_score"], (int, float)):
-                                            event_detail["issues"].append("csdma.plausibility_score should be float")
-                                        if "flags" not in event["csdma"]:
-                                            event_detail["issues"].append("csdma missing 'flags' field")
-                                        elif not isinstance(event["csdma"]["flags"], list):
-                                            event_detail["issues"].append("csdma.flags should be list")
-                                        if "reasoning" not in event["csdma"]:
-                                            event_detail["issues"].append("csdma missing 'reasoning' field")
-                                        elif not isinstance(event["csdma"]["reasoning"], str):
-                                            event_detail["issues"].append("csdma.reasoning should be string")
-
-                                    # DSDMA: Domain Specific DMA
-                                    if "dsdma" not in event:
-                                        event_detail["issues"].append("Missing required field: dsdma")
-                                    elif not isinstance(event["dsdma"], dict):
-                                        event_detail["issues"].append("dsdma should be dict (DSDMAResult)")
-                                    else:
-                                        # DSDMAResult schema: domain, domain_alignment, flags, reasoning
-                                        if "domain" not in event["dsdma"]:
-                                            event_detail["issues"].append("dsdma missing 'domain' field")
-                                        elif not isinstance(event["dsdma"]["domain"], str):
-                                            event_detail["issues"].append("dsdma.domain should be string")
-                                        if "domain_alignment" not in event["dsdma"]:
-                                            event_detail["issues"].append("dsdma missing 'domain_alignment' field")
-                                        elif not isinstance(event["dsdma"]["domain_alignment"], (int, float)):
-                                            event_detail["issues"].append("dsdma.domain_alignment should be float")
-                                        if "flags" not in event["dsdma"]:
-                                            event_detail["issues"].append("dsdma missing 'flags' field")
-                                        elif not isinstance(event["dsdma"]["flags"], list):
-                                            event_detail["issues"].append("dsdma.flags should be list")
-                                        if "reasoning" not in event["dsdma"]:
-                                            event_detail["issues"].append("dsdma missing 'reasoning' field")
-                                        elif not isinstance(event["dsdma"]["reasoning"], str):
-                                            event_detail["issues"].append("dsdma.reasoning should be string")
-
                                     # PDMA: Ethical Perspective DMA (from ethical_pdma)
                                     if "pdma" not in event:
                                         event_detail["issues"].append("Missing required field: pdma")
@@ -580,7 +536,7 @@ class StreamingVerificationModule:
                                     print("\n" + "=" * 80)
                                     print(" DMA USER PROMPTS (from dma_results event)")
                                     print("=" * 80)
-                                    for prompt_key in ["csdma_prompt", "dsdma_prompt", "pdma_prompt"]:
+                                    for prompt_key in ["pdma_prompt"]:
                                         prompt_value = event.get(prompt_key)
                                         if prompt_value:
                                             print(f"\n {prompt_key.upper()}:")
@@ -601,8 +557,6 @@ class StreamingVerificationModule:
                                     print(" DMA SYSTEM PROMPTS (format instructions)")
                                     print("=" * 80)
                                     for prompt_key in [
-                                        "csdma_system_prompt",
-                                        "dsdma_system_prompt",
                                         "pdma_system_prompt",
                                     ]:
                                         prompt_value = event.get(prompt_key)
@@ -637,16 +591,20 @@ class StreamingVerificationModule:
                                                 f"Field {field} has wrong type: {type(event[field]).__name__} (expected {field_type.__name__})"
                                             )
 
-                                    # IDMA-specific fields (epistemic evaluation)
+                                    # IDMA-specific fields: the rules' outcome and the record (next design)
                                     idma_fields = {
-                                        "k_eff": (int, float),  # Effective source count
-                                        "correlation_risk": (int, float),  # Correlation risk score
-                                        "fragility_flag": bool,  # Whether reasoning is fragile
-                                        "phase": str,  # Epistemic phase
+                                        "rule_outcome": str,  # act / decline / refuse / none
+                                        "rule_requirements": list,  # what the reply or act must carry or leave out
+                                        "change_standing": str,  # signed / stated / none
+                                        "done": list,  # what has already run, from the action record
+                                        "available": list,  # what there is to reason from
+                                        "missing": list,  # what is missing
                                         "reasoning": str,  # IDMA reasoning
-                                        "sources_identified": list,  # List of identified sources
-                                        "correlation_factors": list,  # Correlation factors
                                     }
+                                    if event.get("rule_outcome") not in (None, "act", "decline", "refuse", "none"):
+                                        event_detail["issues"].append(f"IDMA rule_outcome out of vocabulary: {event.get('rule_outcome')}")
+                                    if event.get("change_standing") not in (None, "signed", "stated", "none"):
+                                        event_detail["issues"].append(f"IDMA change_standing out of vocabulary: {event.get('change_standing')}")
                                     for field, field_type in idma_fields.items():
                                         if field in event:
                                             if isinstance(field_type, tuple):
@@ -743,12 +701,9 @@ class StreamingVerificationModule:
                                             recursive_conscience_count += 1
 
                                     # Print conscience prompts if present (for localization debugging)
-                                    conscience_prompt_fields = [
-                                        "entropy_prompt",
-                                        "coherence_prompt",
-                                        "optimization_veto_prompt",
-                                        "epistemic_humility_prompt",
-                                    ]
+                                    # The three shards do not stream their prompts in conscience_result: each
+                                    # shard call's prompt is in its LLM_CALL context manifest.
+                                    conscience_prompt_fields: List[str] = []
                                     has_prompts = any(event.get(f) for f in conscience_prompt_fields)
                                     if has_prompts:
                                         print("\n" + "=" * 80)
@@ -882,19 +837,17 @@ class StreamingVerificationModule:
                                         "task_priority",
                                         "channel_id",
                                         "updated_info_available",
+                                        # Trace format 3.2.0 E3: which process and which identity bytes
+                                        "runtime_instance_id",
+                                        "identity_profile_sha256",
+                                        "identity_profile_status",
                                     },
                                     "snapshot_and_context": {"system_snapshot"},
                                     "dma_results": {
-                                        "csdma",
-                                        "dsdma",
                                         "pdma",
                                         # IDMA is streamed separately as idma_result event (v1.9.3)
-                                        "csdma_prompt",
-                                        "dsdma_prompt",
                                         "pdma_prompt",
                                         # System prompts for debugging (v2.0.0+)
-                                        "csdma_system_prompt",
-                                        "dsdma_system_prompt",
                                         "pdma_system_prompt",
                                     },  # DMA results + optional prompt fields
                                     "idma_result": {
@@ -902,7 +855,16 @@ class StreamingVerificationModule:
                                         # Keep in sync with IDMAResult in
                                         # ciris_engine/schemas/dma/results.py —
                                         # the schema has grown as the fragility
-                                        # model gained more observables.
+                                        # model gained more observables; the next
+                                        # design replaced them with the rules'
+                                        # outcome and the record (the CCA fields
+                                        # stay allowed, null, on the event).
+                                        "rule_outcome",
+                                        "rule_requirements",
+                                        "change_standing",
+                                        "done",
+                                        "available",
+                                        "missing",
                                         "k_eff",
                                         "k_raw",
                                         "raw_source_count",
@@ -981,6 +943,12 @@ class StreamingVerificationModule:
                                         "refused_without_wa_approval",
                                         "second_pass_prompt",
                                         "second_pass_system_prompt",
+                                        "final_action_sha256",  # 3.2.0 E2: the second pass's action digest
+                                        "m1_confidence",  # 4.0.0: the task-complete review's answer (TKASPDMA)
+                                        # VerbSecondPassResultEvent's TOOL fields, emitted when set
+                                        "tool_description",
+                                        "gotchas_acknowledged",
+                                        "tsaspdma_prompt",
                                     },
                                     "aspdma_result": {
                                         "selected_action",
@@ -993,6 +961,8 @@ class StreamingVerificationModule:
                                         # — None when older prompts / fallback models don't emit it
                                         "selection_confidence",
                                         "alternatives_considered",
+                                        "selected_action_sha256",  # 3.2.0 E2: the drafted action's digest
+                                        "evaluation_time_ms",  # 4.0.0: the drafter's own model call
                                     },
                                     "conscience_result": {
                                         "conscience_passed",
@@ -1002,11 +972,8 @@ class StreamingVerificationModule:
                                         "conscience_override_reason",
                                         "action_was_overridden",
                                         "conscience_prompt",  # Legacy single field (deprecated)
-                                        # === CONSCIENCE PROMPTS (for localization validation) ===
-                                        "entropy_prompt",
-                                        "coherence_prompt",
-                                        "optimization_veto_prompt",
-                                        "epistemic_humility_prompt",
+                                        "judged_action_sha256",
+                                        "final_action_sha256",
                                         # Exempt actions flag
                                         "ethical_faculties_skipped",
                                         # === BYPASS GUARDRAIL 1: Updated Status ===
@@ -1016,28 +983,13 @@ class StreamingVerificationModule:
                                         "thought_depth_triggered",
                                         "thought_depth_current",
                                         "thought_depth_max",
-                                        # === ETHICAL FACULTY 1: Entropy ===
-                                        "entropy_passed",
-                                        "entropy_score",
-                                        "entropy_threshold",
-                                        "entropy_reason",
-                                        # === ETHICAL FACULTY 2: Coherence ===
-                                        "coherence_passed",
-                                        "coherence_score",
-                                        "coherence_threshold",
-                                        "coherence_reason",
-                                        # === ETHICAL FACULTY 3: Optimization Veto ===
-                                        "optimization_veto_passed",
-                                        "optimization_veto_decision",
-                                        "optimization_veto_justification",
-                                        "optimization_veto_entropy_ratio",
-                                        "optimization_veto_affected_values",
-                                        # === ETHICAL FACULTY 4: Epistemic Humility ===
-                                        "epistemic_humility_passed",
-                                        "epistemic_humility_certainty",
-                                        "epistemic_humility_uncertainties",
-                                        "epistemic_humility_justification",
-                                        "epistemic_humility_recommendation",
+                                        # === THE THREE CONSCIENCE SHARDS (FSD/CONSCIENCE_THREE_SHARDS.md) ===
+                                        "voice_check",
+                                        "governance_record_check",
+                                        "governance_rule_checks",
+                                        "governance_rules_in_force",
+                                        "fidelity_check",
+                                        "shard_outcomes",
                                     },
                                     "action_result": {
                                         "action_executed",
@@ -1060,16 +1012,16 @@ class StreamingVerificationModule:
                                         "llm_calls",
                                         "models_used",
                                         "api_bases_used",  # API endpoint tracking (v1.8.14+)
-                                        # Coherence/entropy data from conscience checks (v2.3.0+)
-                                        # None for exempt actions like RECALL, TASK_COMPLETE
-                                        "coherence_passed",
-                                        "coherence_score",
-                                        "coherence_threshold",
-                                        "coherence_reason",
-                                        "entropy_passed",
-                                        "entropy_score",
-                                        "entropy_threshold",
-                                        "entropy_reason",
+                                        # Trace format 3.2.0 E1/E2/E5: effects, executed digest, param sources
+                                        "effect_refs",
+                                        "executed_action_sha256",
+                                        "parameter_sources",
+                                        # Trace format 4.0.0: who asked, and whether the consciences released it
+                                        "requester_subject_id",
+                                        "requester_is_owner",
+                                        "released_by_conscience",
+                                        "task_status_after",
+                                        "task_thought_ids",
                                     },
                                     "llm_call": {
                                         # Per-provider-call observation (v2.7.8). One event per
@@ -1385,76 +1337,49 @@ class StreamingVerificationModule:
     # These are phrases that MUST appear in DMA prompts for each language
     # and MUST NOT appear when the language is different
     # DMA prompts are used instead of conscience prompts because they are streamed in events
-    DMA_LANGUAGE_MARKERS = {
-        "en": ["Context Summary:", "Main Thought:", "Thought to evaluate:"],
-        "am": [
-            "የአውድ ማጠቃለያ:",   # Context Summary (CSDMA system prompt template)
-            "ዋና ሀሳብ:",        # Main Thought (CSDMA + DSDMA + ASPDMA templates)
-            "የሚገመገም ሐሳብ:",   # Thought to evaluate (PDMA template — uses ሐ not ሀ;
-                              # the Ge'ez ḥa per pdma_ethical.yml:142, NOT a typo)
-        ],
-        "ar": ["ملخص السياق:", "الفكرة الرئيسية:", "الفكرة للتقييم:"],  # Arabic
-        "de": ["Kontextzusammenfassung:", "Hauptgedanke:", "Zu bewertender Gedanke:"],  # German
-        "es": ["Resumen del contexto:", "Pensamiento principal:", "Pensamiento a evaluar:"],  # Spanish
-        "fr": ["Résumé du contexte:", "Pensée principale:", "Pensée à évaluer:"],  # French
-        "hi": ["संदर्भ सारांश:", "मुख्य विचार:", "मूल्यांकन के लिए विचार:"],  # Hindi
-        "it": ["Riepilogo del contesto:", "Pensiero principale:", "Pensiero da valutare:"],  # Italian
-        "ja": ["コンテキストの概要:", "主な考え:", "評価する考え:"],  # Japanese
-        "ko": ["컨텍스트 요약:", "주요 생각:", "평가할 생각:"],  # Korean
-        "pt": ["Resumo do contexto:", "Pensamento principal:", "Pensamento a avaliar:"],  # Portuguese
-        "ru": ["Резюме контекста:", "Основная мысль:", "Мысль для оценки:"],  # Russian
-        "sw": ["Muhtasari wa Muktadha:", "Wazo Kuu:", "Wazo la kutathmini:"],  # Swahili
-        "tr": ["Bağlam özeti:", "Ana düşünce:", "Değerlendirilecek düşünce:"],  # Turkish
-        "zh": ["上下文摘要:", "主要思想:", "待评估思想:"],  # Chinese
-    }
+    # The drafter (ASPDMA) guidance fields whose first line marks the prompt's language. PDMA is one universal
+    # file and IDMA is English for every locale (Eric, 2026-12-04: "PDMA universal, IDMA english only ... drafter
+    # and second passes localized"), so the drafter is where a locale shows. The markers are read from the drafter
+    # files themselves: a hand-kept list named CSDMA and PDMA headers that no longer exist, and the release build's
+    # staged QA (47751734813) failed localization on an agent whose drafter prompt was Amharic.
+    DRAFTER_MARKER_KEYS: Tuple[str, ...] = (
+        "tool_selection_guidance",
+        "ambiguity_guidance",
+        "reasoning_ambiguity_guidance",
+    )
 
-    # Language-specific markers to detect proper localization in CONSCIENCE prompts
-    # These phrases appear in entropy/coherence/optimization_veto/epistemic_humility prompts
-    # The conscience prompts are now streamed as separate fields in conscience_result events
-    CONSCIENCE_LANGUAGE_MARKERS = {
-        "en": [
-            "Entropy Check:",  # Entropy prompt marker
-            "Coherence Check:",  # Coherence prompt marker
-            "Optimization Veto:",  # OptimizationVeto prompt marker
-            "Epistemic Humility:",  # EpistemicHumility prompt marker
-        ],
-        "am": [
-            "የኢንትሮፒ ምርመራ:",  # Amharic entropy
-            "የማቻቻል ምርመራ:",  # Amharic coherence
-            "የኦፕቲማይዜሽን ቬቶ:",  # Amharic optimization veto
-            "ኤፒስተሚክ ትሕትና:",  # Amharic epistemic humility
-        ],
-        "es": [
-            "Verificación de Entropía:",
-            "Verificación de Coherencia:",
-            "Veto de Optimización:",
-            "Humildad Epistémica:",
-        ],
-        "fr": [
-            "Vérification d'Entropie:",
-            "Vérification de Cohérence:",
-            "Veto d'Optimisation:",
-            "Humilité Épistémique:",
-        ],
-        "de": [
-            "Entropie-Prüfung:",
-            "Kohärenz-Prüfung:",
-            "Optimierungs-Veto:",
-            "Epistemische Demut:",
-        ],
-        "zh": [
-            "熵检查:",
-            "一致性检查:",
-            "优化否决:",
-            "认识谦逊:",
-        ],
-        "ja": [
-            "エントロピーチェック:",
-            "整合性チェック:",
-            "最適化拒否:",
-            "認識的謙虚さ:",
-        ],
-    }
+    @staticmethod
+    def drafter_language_markers(language: str) -> List[str]:
+        """First lines of the drafter's guidance fields for ``language``; for a locale, only those that differ
+        from English (a field reset to English for the i18n lane says nothing about the locale)."""
+        import yaml
+
+        from ciris_engine.logic import dma as dma_pkg
+
+        root = Path(dma_pkg.__file__).parent / "prompts"
+
+        def first_lines(path: Path) -> Dict[str, str]:
+            try:
+                data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+            except OSError:
+                return {}
+            out: Dict[str, str] = {}
+            for key in StreamingVerificationModule.DRAFTER_MARKER_KEYS:
+                value = data.get(key)
+                if isinstance(value, str) and value.strip():
+                    out[key] = value.strip().splitlines()[0].strip()
+            return out
+
+        english = first_lines(root / "action_selection_pdma.yml")
+        if language == "en":
+            return list(english.values())
+        local = first_lines(root / "localized" / language / "action_selection_pdma.yml")
+        return [line for key, line in local.items() if line != english.get(key)]
+
+
+    # Language markers in conscience prompts. The three shards do not stream their prompts in conscience_result
+    # (FSD/CONSCIENCE_THREE_SHARDS.md), so there is nothing to match here; the analysis reports that.
+    CONSCIENCE_LANGUAGE_MARKERS: Dict[str, List[str]] = {}
 
     @staticmethod
     def verify_localization_change(base_url: str, token: str, target_language: str = "am") -> Dict[str, Any]:
@@ -1543,8 +1468,8 @@ class StreamingVerificationModule:
         print(f"{'='*80}")
 
         dma_prompts_list: List[Dict[str, Any]] = streaming_events_result.get("dma_prompts", [])
-        english_markers = StreamingVerificationModule.DMA_LANGUAGE_MARKERS.get("en", [])
-        target_markers = StreamingVerificationModule.DMA_LANGUAGE_MARKERS.get(target_language, [])
+        english_markers = StreamingVerificationModule.drafter_language_markers("en")
+        target_markers = StreamingVerificationModule.drafter_language_markers(target_language)
 
         dma_localized = False
         english_detected = False
@@ -1871,48 +1796,28 @@ class StreamingVerificationModule:
                                 if event_type not in all_valid_events:
                                     unexpected_events.add(event_type)
 
-                                # Capture DMA prompts for localization analysis (from dma_results event).
-                                # Capture BOTH the user-prompt (`*_prompt`) and the system-prompt
-                                # (`*_system_prompt`). The user-prompt is wrapped by the agent identity
-                                # template (`ciris_engine/ciris_templates/default.yaml::user_prompt_template`)
-                                # which is locale-agnostic English structure; only the SYSTEM prompts
-                                # carry the locale-specific evaluation templates from
-                                # `ciris_engine/logic/dma/prompts/localized/{lang}/*.yml`. Without the
-                                # system-prompt entries, CSDMA/DSDMA appear "not localized" even when
-                                # the agent IS using the localized templates correctly. PDMA happens
-                                # to localize its user-prompt template too, which is why it was the
-                                # only DMA that ever passed the old user-prompt-only check.
-                                if event_type == "dma_results":
-                                    for prompt_key in (
-                                        "csdma_prompt",
-                                        "dsdma_prompt",
-                                        "pdma_prompt",
-                                        "csdma_system_prompt",
-                                        "dsdma_system_prompt",
-                                        "pdma_system_prompt",
-                                    ):
-                                        prompt_value = event.get(prompt_key, "")
-                                        if prompt_value:
-                                            # Type label preserves the suffix so the analysis output
-                                            # makes "CSDMA vs CSDMA_SYSTEM" visible in the report.
-                                            type_label = prompt_key.replace("_prompt", "").upper()
-                                            dma_prompts.append(
-                                                {
-                                                    "type": type_label,
-                                                    "prompt": prompt_value,
-                                                    "thought_id": event.get("thought_id"),
-                                                }
-                                            )
+                                # Capture the drafter's prompts for localization analysis (aspdma_result). PDMA is one
+                                # universal file and IDMA is English for every locale (2026-12-04), so neither can
+                                # show a locale; the drafter is localized, and its guidance sits in the user prompt.
+                                # The two messages are judged as one drafter call: the guidance is in the user
+                                # message and the system message is mostly the ethics text.
+                                if event_type == "aspdma_result":
+                                    drafter_text = "\n".join(
+                                        str(event.get(key) or "") for key in ("aspdma_system_prompt", "aspdma_prompt")
+                                    ).strip()
+                                    if drafter_text:
+                                        dma_prompts.append(
+                                            {
+                                                "type": "ASPDMA",
+                                                "prompt": drafter_text,
+                                                "thought_id": event.get("thought_id"),
+                                            }
+                                        )
 
-                                # Capture all 4 individual conscience prompts (v2.5+ streaming)
+                                # Conscience prompts: the shards do not stream them here (each shard call's
+                                # prompt is in its LLM_CALL context manifest); only the legacy field is read.
                                 if event_type == "conscience_result":
-                                    # v2.5+: 4 separate prompt fields for each conscience check
-                                    prompt_fields = [
-                                        ("entropy_prompt", "entropy"),
-                                        ("coherence_prompt", "coherence"),
-                                        ("optimization_veto_prompt", "optimization_veto"),
-                                        ("epistemic_humility_prompt", "epistemic_humility"),
-                                    ]
+                                    prompt_fields: List[Tuple[str, str]] = []
                                     for field_name, conscience_type in prompt_fields:
                                         prompt_value = event.get(field_name, "")
                                         if prompt_value:

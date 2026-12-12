@@ -96,8 +96,7 @@ class SecurityConfig(BaseModel):
             "resolutions (SPEAK + TASK_COMPLETE) cap at depth 5, depth 6 chains spoke "
             "without completing (anomalous), and depth 7 chains all DEFERred anyway. "
             "Setting the ceiling at 5 means the agent DEFERs ~30% sooner on the genuinely "
-            "hard cases and the d=6 'spoke without closing' anomaly disappears. See "
-            "FSD/DMA_BOUNCE.md for the bounce gate that lands in the same release. The "
+            "hard cases and the d=6 'spoke without closing' anomaly disappears. The "
             "schema still accepts thoughts with depth up to 7 so in-flight chains from "
             "earlier agent versions can drain cleanly during the rollout window."
         ),

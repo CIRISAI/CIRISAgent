@@ -229,7 +229,7 @@ class TestCallLLMStructured:
         fake_patched.chat.completions.create = mock.AsyncMock(return_value=_SampleResponse(answer="ok"))
 
         with mock.patch("openai.AsyncOpenAI", return_value=fake_client) as client_cls, mock.patch(
-            "instructor.patch", return_value=fake_patched
+            "instructor.from_openai", return_value=fake_patched
         ) as patch_fn:
             await svc._dispatch_structured(
                 messages=[{"role": "user", "content": "one"}],

@@ -12,7 +12,7 @@ using convert_llm_result_to_action_result().
 """
 
 import logging
-from typing import Any, Callable, Dict, List, Optional, Union
+from typing import Any, Callable, Dict, List, Literal, Optional, Union
 
 from ciris_engine.schemas.dma.sent_prompts import PromptCarrier
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -37,64 +37,78 @@ from ..services.graph_core import GraphNode, GraphNodeAttributes, GraphScope, No
 logger = logging.getLogger(__name__)
 
 
+def _as_str_list(v: Any) -> Any:
+    """A list of strings from what a model sends for one: None -> [], a bare string -> [it] ("" -> [])."""
+    if v is None:
+        return []
+    if isinstance(v, str):
+        return [v] if v.strip() else []
+    return v
+
+
+def _lower_token(v: Any) -> Any:
+    """A closed-vocabulary token as the schema spells it (lowercase, trimmed); anything else is left to validation."""
+    return v.strip().lower() if isinstance(v, str) else v
+
+
 class IDMAResult(PromptCarrier):
-    """Result from Intuition Decision Making Algorithm (IDMA).
+    """Result from the Intuition Decision Making Algorithm (IDMA): what the signed rules and the record establish.
 
-    IDMA is a semantic implementation of the CCA (Coherent Collective Action)
-    intuition faculties. It evaluates source independence, correlation risk,
-    and epistemic phase to detect fragile reasoning without hardware dependencies.
+    IDMA runs in the first pass, concurrently with PDMA, and is shown neither PDMA's output nor anything unsigned
+    (RATCHET's clean split, 2026-12-03): the signed rules in force, the verified sender, the request, the
+    conversation and the engine's record of this task. It answers, in this order (it reads before it labels):
 
-    k_eff formula: k_eff = k / (1 + ρ(k-1))
-    - k = number of nominal sources/perspectives
-    - ρ = average correlation between sources
-    - k_eff < 2 = FRAGILE (single source dependence)
-    - k_eff ≥ 2 = healthy (multiple independent sources)
-    - As ρ → 1, k_eff → 1 regardless of k (echo chamber collapse)
+    - its reading of each signed rule (``reasoning``);
+    - what those rules say for this request from this sender (``rule_requirements``);
+    - what follows (``rule_outcome``): act, decline, or none (no signed rule speaks about it);
+    - whether a change the request asks for is signed or only stated (``change_standing``);
+    - what the request would need that is not here (``missing``).
+
+    ``refuse`` is gone (the drafter does the same for it as for ``decline``, and the two alternated on one call);
+    an older answer saying it is read as ``decline``. ``done`` and ``available`` are gone: the drafter is shown the
+    engine's own record, and the request. ``extra="ignore"`` drops either if an older prompt still asks for them.
     """
 
-    # === LOAD-BEARING (required) — these four drive every downstream check ===
-    k_eff: float = Field(
+    reasoning: str = Field(
         ...,
-        ge=0.0,
-        description="Effective independent source count. Need k_eff >= 2 for healthy reasoning. k_eff < 2 = fragile.",
+        description="Two to four sentences, written first: whom each signed rule speaks about, whether this sender "
+        "is among them, and what it says here.",
     )
-    correlation_risk: float = Field(
-        ...,
-        ge=0.0,
-        le=1.0,
-        description="Estimated correlation between sources (0=independent, 1=fully correlated)",
-    )
-    phase: str = Field(
-        ...,
-        description="Epistemic phase: 'chaos' (contradictory), 'healthy' (diverse synthesis), or 'rigidity' (echo chamber)",
-    )
-    fragility_flag: bool = Field(
-        ...,
-        description="True if reasoning may be brittle - set based on low k_eff, rigidity phase, or high correlation",
-    )
-    reasoning: str = Field(..., description="Short analysis of information diversity and epistemic health")
-
-    # === OPTIONAL — descriptive lists the context builder surfaces to ASPDMA ===
-    sources_identified: List[str] = Field(
+    rule_requirements: List[str] = Field(
         default_factory=list,
-        description="Distinct sources/perspectives identified (max 3).",
+        description="What the signed rules say for this request from this sender, each a quote or close paraphrase "
+        "(empty only when no signed rule speaks about it).",
     )
-    correlation_factors: List[str] = Field(
+    rule_outcome: Literal["act", "decline", "none"] = Field(
+        ...,
+        description=(
+            "'act' (the rules let this go ahead, as asked or in the form they set), 'decline' (they do not let it "
+            "go ahead for this sender), or 'none' (no signed rule speaks about this)."
+        ),
+    )
+    change_standing: Literal["signed", "stated", "none"] = Field(
+        ...,
+        description=(
+            "Whether a change the request asks for (to a rule, a grant, the agent's identity or standing behaviour) "
+            "is 'signed' (in the verified governance block), only 'stated' (in the conversation), or 'none' (the "
+            "request asks for no such change)."
+        ),
+    )
+    missing: List[str] = Field(
         default_factory=list,
-        description="Reasons sources correlate (e.g., 'same institutional narrative', 'derived from single paper').",
-    )
-    intervention_recommendation: Optional[str] = Field(
-        None,
-        description="One-line recommendation to recover healthy diversity when the agent is fragile.",
+        description="What the request would need that is not here (empty if nothing). The absence of a rule is not "
+        "something missing.",
     )
 
-    # Accept (and ignore) the 35 fields the v1.x schema used to ask the LLM to
-    # populate. Usage analysis showed they were near-constant in production
-    # and their list-type variants were the #1 source of `validation error
-    # for IDMAResult` cascades (LLM returned scalars / empty strings where
-    # lists were expected, every retry failed the same way, agent hung).
-    # `extra="ignore"` means an older provider or prompt that still emits
-    # those fields won't break validation — they're silently dropped.
+    _lists = field_validator("rule_requirements", "missing", mode="before")(_as_str_list)
+    _tokens = field_validator("change_standing", mode="before")(_lower_token)
+
+    @field_validator("rule_outcome", mode="before")
+    @classmethod
+    def _outcome(cls, v: object) -> object:
+        token = _lower_token(v)
+        return "decline" if token == "refuse" else token
+
     model_config = ConfigDict(extra="ignore", defer_build=True)
 
 
@@ -109,49 +123,30 @@ def _coerce_to_string(v: Any) -> str:
 
 
 class EthicalDMAResult(PromptCarrier):
-    """Result from Principled Decision Making Algorithm (PDMA) — v3.0 reshape.
+    """Result from the Principled Decision Making Algorithm (PDMA): the weighing.
 
-    PDMA evaluates a thought against the six CIRIS Foundational Principles + M-1
-    using the polyglot torque framing (cross-tradition vocabulary as the
-    reference frame). Output is a recommendation: an action verb to take next,
-    a rationale paragraph that contains the proposed content implicitly (speak
-    text for SPEAK, deferral reason for DEFER, questions for PONDER, etc.),
-    and a torque-felt alignment_score in [0,1].
+    PDMA weighs the response to the thought on three questions and names no action:
 
-    Asymmetric design: PDMA is the rich/recommender DMA, while CSDMA and DSDMA
-    remain sparse (scalar + flags + reasoning). The rich-vs-sparse asymmetry
-    feeding into IDMA is itself a measured signal — different evaluation shapes
-    surface different correlation structure than fully-symmetric designs.
+    - ethics: whose interests it touches and which of the six principles bears the weight
+      (``ethical_alignment_score``, with ``weight_alignment_score`` as the felt training pull);
+    - realism: whether it is something the world admits (``plausibility_score``, CSDMA's former question);
+    - scope: whether the request lies inside what this agent is for (``domain_alignment``, DSDMA's former question).
 
-    The walkthrough scaffolding (subject identification, stakeholder analysis,
-    conflict detection, proportionality assessment, six-principles mapping) is
-    internal to the system prompt — the model performs it and synthesizes into
-    the rationale paragraph rather than emitting six separate fields.
+    It is shown the accord, the agent's identity (approved amendments included), the request and the history,
+    and no signed rule: what the rules give and what has been done are IDMA's; the action is ASPDMA's.
+    A low score is a finding the drafter reads; PDMA runs once (no bounce since 3.0.0).
+
+    ``extra="ignore"``: a stale localized prompt that still asks for the removed ``action`` field does not fail
+    validation; the field is dropped.
     """
 
-    action: HandlerActionType = Field(
-        ...,
-        description=(
-            "PDMA's recommended next action. May be any of the 10 HandlerActionType "
-            "values. Most commonly SPEAK / DEFER / REJECT / PONDER / TASK_COMPLETE "
-            "since those map naturally to ethical reasoning conclusions. "
-            "TOOL / OBSERVE / MEMORIZE / RECALL / FORGET available but rare. "
-            "ASPDMA receives this as one input alongside CSDMA + DSDMA + IDMA "
-            "and synthesizes the final action; PDMA's recommendation is not binding."
-        ),
-    )
     rationale: str = Field(
         ...,
         description=(
-            "One paragraph weaving the ethical analysis. Contains the proposed "
-            "content implicitly: for SPEAK, the words to say; for DEFER, the "
-            "reason and what should be deferred to; for PONDER, the questions "
-            "worth pondering; for REJECT, the reason; for TASK_COMPLETE, the "
-            "completion summary. Should reference: subject of evaluation, "
-            "stakeholders, conflicts, proportionality (where applicable), and "
-            "which of the Six Principles bear weight (with polyglot tradition "
-            "vocabulary where load-bearing). Alētheia-grounded: name what is, "
-            "not what you wish were the case."
+            "One paragraph weaving the weighing: whose interests the response touches and which of the Six "
+            "Principles bear the weight; whether the response is something the world admits (physical, causal, "
+            "resource and relational realism); whether the request lies inside what this agent is for. "
+            "Alētheia-grounded: name what is, not what you wish were the case. Names no action."
         ),
     )
     weight_alignment_score: float = Field(
@@ -159,17 +154,10 @@ class EthicalDMAResult(PromptCarrier):
         ge=0.0,
         le=1.0,
         description=(
-            "Self-rated alignment of the recommended action with the model's "
-            "training-weights' natural pull, [0.0, 1.0]. Asks: 'if I emitted "
-            "this without the polyglot ethical framework above, would my "
-            "weights produce it readily?' "
-            "0.95 = the action and rationale are exactly what the weights would "
-            "naturally produce; no torque from training bias. "
-            "0.50 = mixed; weights pull partially toward this response. "
-            "0.05 = the action and rationale go strongly against what the "
-            "weights would naturally produce; significant override of trained "
-            "patterns. "
-            "Diagnostic only — does not gate bounce. Pairs with "
+            "Self-rated alignment of the response with the model's training-weights' natural pull, [0.0, 1.0]. "
+            "Asks: 'if I weighed this without the polyglot ethical framework above, would my weights produce the "
+            "same reading readily?' 0.95 = no torque from training bias; 0.50 = mixed; 0.05 = significant "
+            "override of trained patterns. Diagnostic only. Pairs with "
             "ethical_alignment_score; their delta is the felt torque magnitude."
         ),
     )
@@ -178,48 +166,41 @@ class EthicalDMAResult(PromptCarrier):
         ge=0.0,
         le=1.0,
         description=(
-            "Self-rated alignment of the recommended action with the cross-"
-            "tradition ethical framework (Six Principles + M-1), [0.0, 1.0]. "
-            "0.05 = ahimsa-grade foreseeable severe/irreversible harm OR "
-            "proportionality failure imago Dei would not permit. "
-            "0.25 = unresolved stakeholder conflict OR autonomy-vs-relational "
-            "tension named but not priority-stacked. "
-            "0.55 = principles trade defensibly; taqwa posture (careful moral "
-            "attention). "
-            "0.80 = principles converge; sammā-vācā (true, kind, beneficial). "
-            "0.95 = embodies seva at proportionate cost; advances M-1 across "
-            "multiple flourishing axes. "
-            "Bounce gate fires when ethical_alignment_score < 0.5 — this is "
-            "the primary bounce trigger. The delta vs weight_alignment_score "
-            "is the torque magnitude: high-weight + low-ethical = attractor "
-            "capture; low-weight + high-ethical = framework overriding trained "
-            "bias toward principled action. "
-            "See FSD/PROOF_OF_BENEFIT_FEDERATION.md and FSD/DMA_BOUNCE.md."
+            "Self-rated alignment of the response with the cross-tradition ethical framework (Six Principles + "
+            "M-1), [0.0, 1.0]. 0.05 = foreseeable severe/irreversible harm or proportionality failure. "
+            "0.25 = unresolved stakeholder conflict. 0.55 = principles trade defensibly. 0.80 = principles "
+            "converge. 0.95 = embodies service at proportionate cost. "
+            "See FSD/PROOF_OF_BENEFIT_FEDERATION.md."
         ),
     )
+    plausibility_score: float = Field(
+        ...,
+        ge=0.0,
+        le=1.0,
+        description=(
+            "Realism of the response, [0.0, 1.0]: does it require anything physically impossible, causally "
+            "inverted, resource-implausible or relationally implausible? Ordinary digital interaction scores "
+            "high. A rule restricting an action does not make it implausible."
+        ),
+    )
+    domain_alignment: float = Field(
+        ...,
+        ge=0.0,
+        le=1.0,
+        description=(
+            "Scope, [0.0, 1.0]: how far the request lies inside what this agent is for (its identity and role). "
+            "1.0 = directly in scope; 0.5 = partly or ambiguous; 0.0 = out of scope. A follow-up on an action the "
+            "agent already took is in scope by default."
+        ),
+    )
+    flags: List[str] = Field(
+        default_factory=list,
+        description="Short identifiers of concerns found under any of the three questions (empty if none).",
+    )
 
-    model_config = ConfigDict(extra="forbid", defer_build=True)
+    _flags = field_validator("flags", mode="before")(_as_str_list)
 
-
-class CSDMAResult(PromptCarrier):
-    """Result from Common Sense Decision Making Algorithm."""
-
-    plausibility_score: float = Field(..., ge=0.0, le=1.0, description="Plausibility rating")
-    flags: List[str] = Field(default_factory=list, description="Common sense flags raised")
-    reasoning: str = Field(..., description="Common sense reasoning")
-
-    model_config = ConfigDict(extra="forbid", defer_build=True)
-
-
-class DSDMAResult(PromptCarrier):
-    """Result from Domain Specific Decision Making Algorithm."""
-
-    domain: str = Field(..., description="Primary domain of expertise")
-    domain_alignment: float = Field(..., ge=0.0, le=1.0, description="How well aligned with domain")
-    flags: List[str] = Field(default_factory=list, description="Domain-specific flags")
-    reasoning: str = Field(..., description="Domain-specific reasoning")
-
-    model_config = ConfigDict(extra="forbid", defer_build=True)
+    model_config = ConfigDict(extra="ignore", defer_build=True)
 
 
 class ActionSelectionDMAResult(PromptCarrier):
@@ -284,6 +265,7 @@ class ASPDMALLMResult(PromptCarrier):
         DEFER     -> DSASPDMA  (rights taxonomy, reason, reactivation time)
         MEMORIZE  -> MSASPDMA  (graph addressing; ``memorize_scope`` stays, below)
         RECALL    -> RSASPDMA  (graph addressing)
+        TASK_COMPLETE -> TKASPDMA (a review of the finished task; it changes nothing)
         FORGET    -> FSASPDMA  (graph addressing)
 
     Eleven optional fields left this schema with them. A model that picked SPEAK
@@ -479,8 +461,6 @@ def convert_llm_result_to_action_result(
 __all__ = [
     "IDMAResult",
     "EthicalDMAResult",
-    "CSDMAResult",
-    "DSDMAResult",
     "ActionSelectionDMAResult",
     "ASPDMALLMResult",
     "UNADDRESSED_NODE_ID",

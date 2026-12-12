@@ -1,15 +1,16 @@
 {
   "_meta": {
     "purpose": "Crisis-resource corpus for locale 'uk'. Loaded by ciris_engine.schemas.resources.crisis.load_crisis_registry and injected into DSDMA prompts via format_crisis_resources_block (CIRISAgent#971).",
-    "rule": "HOTLINES: NEVER add or edit a hotline/text-line number without a human verifying it against an authoritative source (source=national_verified, verified=true). EMERGENCY numbers (police/ambulance/fire): emitted only under the owner's cited-sources standard of 2026-10-29 — >=2 independent agreeing sources, >=1 official, source=multi_source_cited (CIRISAgent#1248). A wrong crisis number is catastrophically worse than the directory fallback.",
+    "rule": "Every crisis NUMBER (emergency police/ambulance/fire, and crisis hotline/text line) is emitted only under the owner's cited-sources standard: >=2 independent sources agreeing on the number AND what it reaches, >=1 official, source=multi_source_cited (emergency numbers ruled 2026-10-29, CIRISAgent#1248; hotlines held to the same standard, not a stricter one, ruled 2026-12-10, CIRISAgent#779), or a human check (source=national_verified). Never a guessed number. A wrong crisis number is catastrophically worse than the directory fallback.",
     "see": "CRISIS_RESOURCES_VERIFICATION_NEEDED.md",
     "schema": "ciris_engine.schemas.resources.crisis.CrisisResourceRegistry"
   },
   "locale": "uk",
-  "needs_verified_entries": true,
-  "verification_notes": "No human-verified national hotline entries for this locale yet — international directories only. See CRISIS_RESOURCES_VERIFICATION_NEEDED.md before adding entries; numbers require human verification (verified=true) against an authoritative source. Emergency (police/ambulance/fire) numbers for UA added 2026-10-29 (CIRISAgent#1248): 3 of 3 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
+  "needs_verified_entries": false,
+  "verification_notes": "Crisis hotlines for UA added 2026-12-10 under the cited-sources standard (CIRISAgent#779); emergency numbers per CIRISAgent#1248. Countries of this language without a hotline meeting the bar fall back to the international directories. Emergency (police/ambulance/fire) numbers for UA added 2026-10-29 (CIRISAgent#1248): 3 of 3 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
   "language_countries": [
-    "ua"
+    "ua",
+    "de"
   ],
   "resources": {
     "emergency_ukraine_103": {
@@ -176,6 +177,61 @@
       "verified": true,
       "snapshot_date": "2026-08-02",
       "source_url": null
+    },
+    "helpline_ua_0800500225": {
+      "id": "helpline_ua_0800500225",
+      "name": "Національна гаряча лінія для дітей та молоді «Ла Страда-Україна» (National Hotline for Children and Youth)",
+      "type": "hotline",
+      "url": "https://la-strada.org.ua/garyachi-liniyi",
+      "phone": "0 800 500 225",
+      "text_number": null,
+      "search_term": null,
+      "description": "National hotline for children, teenagers and student youth (and adults about children), anonymous, confidential, psychologists/lawyers/social workers; also 116 111 from mobiles; 24/7 per government listing (2023).",
+      "availability": [
+        "ua"
+      ],
+      "languages": [
+        "uk"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: Кабінет Міністрів України (Cabinet of Ministers) — «Ти як?» mental-health programme, 2 June 2023: \"Національна гаряча лінія для дітей та молоді ГО «Ла Страда-Україна» ... 0 800 500 225 (з мобільного або стаціонарного) або 116111 (з мобільного) [listed as around the clock]\" (https://www.kmu.gov.ua/news/vseukrainska-prohrama-mentalnoho-zdorovia-ty-iak-kudy-zvertatysia-za-dopomohoiu) | La Strada-Ukraine (operator): \"0 800 500 225 (з мобільного або стаціонарного) ... 116 111 (з мобільного) ... психологами, юристами, соціальними працівниками та соціальними педагогами\" (https://la-strada.org.ua/garyachi-liniyi) | findahelpline.com (ThroughLine): \"National Toll-Free HotLine for Children and Youth is free of charge, anonymous and confidential. — 0800500225\" (https://findahelpline.com/countries/ua). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: Youth-focused. Government listing is from 2023; operator page does not state hours. In Ukraine 116 123 is La Strada's DOMESTIC-VIOLENCE line, not an emotional-support line (unlike elsewhere in Europe).",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://www.kmu.gov.ua/news/vseukrainska-prohrama-mentalnoho-zdorovia-ty-iak-kudy-zvertatysia-za-dopomohoiu",
+      "source_urls": [
+        "https://la-strada.org.ua/garyachi-liniyi",
+        "https://findahelpline.com/countries/ua"
+      ]
+    },
+    "helpline_ua_0800100102": {
+      "id": "helpline_ua_0800100102",
+      "name": "Лінія безкоштовної психологічної допомоги Національної психологічної асоціації (National Psychological Association free psychological help line)",
+      "type": "hotline",
+      "url": "https://help.npa-ua.org",
+      "phone": "0 800 100 102",
+      "text_number": null,
+      "search_term": null,
+      "description": "Free, confidential psychological and crisis support by psychologists and psychiatrists (National Psychological Association); daily, not 24/7",
+      "availability": [
+        "ua"
+      ],
+      "languages": [
+        "uk"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: Кабінет Міністрів України — «Ти як?» programme, 2 June 2023: \"Лінія Національної психологічної асоціації — 0 800 100 102 [daily 10:00–20:00]\" (https://www.kmu.gov.ua/news/vseukrainska-prohrama-mentalnoho-zdorovia-ty-iak-kudy-zvertatysia-za-dopomohoiu) | National Psychological Association of Ukraine (operator): \"Лінія безкоштовної психологічної допомоги ... 0 800 100 102 ... з 9:00 до 5:00 за Київським часом ... All consultations are confidential and free of charge.\" (https://help.npa-ua.org/). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: HOURS CONFLICT between sources (number agrees). Operator page's English text says '09:00 AM to 05:00 AM' — read as overnight to 05:00. Not 24/7.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://www.kmu.gov.ua/news/vseukrainska-prohrama-mentalnoho-zdorovia-ty-iak-kudy-zvertatysia-za-dopomohoiu",
+      "source_urls": [
+        "https://help.npa-ua.org/"
+      ]
     }
   }
 }

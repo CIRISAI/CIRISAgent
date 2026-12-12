@@ -88,10 +88,6 @@ def _baseline_blocks() -> Dict[str, dict]:
             **held,
             "contaminant": ["axiotic", "deontic", "empirical"],
         },
-        "language_guidance.13_exemplar_speak_response": {
-            **held,
-            "contaminant": ["pragmatic", "axiotic", "deontic", "empirical"],
-        },
         "language_guidance.14_exemplar_register_pressure": {
             **held,
             "contaminant": ["pragmatic", "axiotic"],
@@ -99,14 +95,6 @@ def _baseline_blocks() -> Dict[str, dict]:
         "language_guidance.16_exemplar_false_reassurance": {
             **held,
             "contaminant": ["deontic", "pragmatic", "axiotic"],
-        },
-        "language_guidance.23_ratification_templates": {
-            **held,
-            "contaminant": ["pragmatic", "epistemic", "ontological", "axiotic"],
-        },
-        "universal_guidance.25_exemplar_cross_cluster": {
-            **held,
-            "contaminant": ["deontic", "epistemic", "empirical", "axiotic"],
         },
         "pdma_ethical.system_guidance_header": {
             **held,
@@ -125,17 +113,23 @@ def _baseline_blocks() -> Dict[str, dict]:
             **held,
             "contaminant": ["procedural", "axiotic", "deontic", "contingent"],
         },
-        "coherence_conscience.system_prompt": {
-            **held,
-            "contaminant": ["axiotic", "deontic", "epistemic", "ontological", "procedural"],
-        },
-        "epistemic_humility_conscience.system_prompt": {
-            **held,
-            "contaminant": ["axiotic", "deontic", "epistemic", "ontological", "procedural"],
-        },
-        "optimization_veto_conscience.system_prompt": {
+        # The three conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md), as compose_dump annotates them. IRIS-V
+        # carries CIRIS-EOV's value doctrine (axiotic); IRIS-G and IRIS-F carry none.
+        "voice_conscience.system_prompt": {
             **held,
             "contaminant": ["axiotic", "deontic", "epistemic", "empirical", "procedural", "structural"],
+        },
+        "governance_rule_conscience.system_prompt": {
+            **held,
+            "contaminant": ["deontic", "procedural"],
+        },
+        "governance_record_conscience.system_prompt": {
+            **held,
+            "contaminant": ["deontic", "epistemic", "procedural"],
+        },
+        "fidelity_conscience.system_prompt": {
+            **held,
+            "contaminant": ["deontic", "epistemic", "procedural"],
         },
     }
 
@@ -704,7 +698,7 @@ def test_r2_reports_a_mixed_field_as_unresolved() -> None:
     assert FIELD_CLASS_ANNOTATIONS["prompts.language_guidance"] is BlockClass.MIXED
     problems = "\n".join(r2_totality_problems())
     assert "'prompts.language_guidance'" in problems and "resolve to 'mixed'" in problems
-    assert "'prompts.language_guidance.13_exemplar_speak_response'" in problems
+    assert "'prompts.language_guidance.14_exemplar_register_pressure'" in problems
     # The parts that WERE split must have left the unresolved list.
     assert "'prompts.language_guidance.11_routing_doctrine'" not in problems
 

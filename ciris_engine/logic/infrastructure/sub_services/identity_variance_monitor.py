@@ -775,15 +775,9 @@ class IdentityVarianceMonitor(BaseScheduledService):
         return boundaries
 
     def _extract_trust_parameters(self, identity: AgentIdentityRoot) -> Dict[str, str]:
-        """Extract trust parameters from identity."""
-        # Extract from CSDMA overrides and other trust-related settings
-        trust_params = {}
-
-        if identity.core_profile.csdma_overrides:
-            for key, value in identity.core_profile.csdma_overrides.items():
-                trust_params[key] = str(value)
-
-        return trust_params
+        """The baseline's trust parameters. The stored identity carries none of its own: the current ones are read
+        from the config nodes (`_extract_current_trust_parameters`)."""
+        return {}
 
     def _extract_current_trust_parameters(self, config_nodes: List[GraphNode]) -> JSONDict:
         """Extract current trust parameters from config nodes."""

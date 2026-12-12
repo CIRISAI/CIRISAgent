@@ -326,8 +326,6 @@ class MinimalDreamProcessor(BaseProcessor):
                 overridden=True,
                 override_reason=f"Dream state sleepwalk prevention: {selected_action.value} not allowed",
                 epistemic_data=EpistemicData(
-                    entropy_level=0.3,
-                    coherence_level=0.8,
                     uncertainty_acknowledged=True,
                     reasoning_transparency=1.0,
                 ),

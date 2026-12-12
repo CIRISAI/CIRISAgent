@@ -73,8 +73,19 @@ TRANSPORT_CATEGORIES = frozenset(
         # No request was sent: every provider's breaker was open and the
         # caller's deadline could not cover the wait for a probe.
         "CIRCUIT_OPEN",
+        # The provider refused on a spending limit (in-flight budget, key or
+        # account limit): the model never judged anything. Categorised UNKNOWN
+        # before #1396, because the bus dropped the refusal's structure.
+        "PROVIDER_LIMIT",
     }
 )
+
+#: The prompt could not be built: the context guard refused it (a policy
+#: breach in fail-closed mode). No request was sent and no fresh attempt can
+#: differ, since the same segments assemble the same way. Reported as its own
+#: category so it is never read as a provider fault or as the model's answer
+#: (CIRISAgent#1397: it was "the model's answer could not be used (UNKNOWN)").
+CONTEXT_GUARD_CATEGORY = "CONTEXT_GUARD"
 
 #: Categories where the model DID answer and the content was the problem. These
 #: are genuine signal about this prompt: a retry with guidance can fix them, and
@@ -148,7 +159,7 @@ def is_transient_transport_failure(exc: BaseException, category: Optional[str] =
 #: the provider is rate limiting (the bus already backed off). An unfunded
 #: account is the sixth, recognised by its wording (_UNFUNDED_MARKERS).
 NOT_WORTH_ANOTHER_ATTEMPT_CATEGORIES = frozenset(
-    {"AUTH_ERROR", "MODEL_NOT_AVAILABLE", "CONTEXT_LENGTH_EXCEEDED", "CIRCUIT_OPEN", "RATE_LIMIT"}
+    {"AUTH_ERROR", "MODEL_NOT_AVAILABLE", "CONTEXT_LENGTH_EXCEEDED", "CIRCUIT_OPEN", "RATE_LIMIT", CONTEXT_GUARD_CATEGORY}
 )
 
 
@@ -188,6 +199,8 @@ def categorize_conscience_error(exc: BaseException) -> str:
     treated as NOT transport: an unrecognised failure keeps the old
     fail-closed behaviour rather than silently becoming a skipped safety check.
     """
+    if type(exc).__name__ == "ContextPolicyViolation":
+        return CONTEXT_GUARD_CATEGORY
     try:
         from ciris_engine.logic.services.runtime.llm_service.service import OpenAICompatibleClient
 
@@ -279,11 +292,18 @@ def unusable_answer_result(
     from ciris_engine.schemas.conscience.core import ConscienceCheckResult, ConscienceStatus
 
     category = categorize_conscience_error(exc)
-    reason = (
-        f"{shard} DID NOT RUN — the model's answer could not be used ({category}; "
-        f"{type(exc).__name__}: {exc}). This is not a judgement about the action."
-    )
-    logger.error("%s: no usable answer (%s), check did not run: %s", shard, category, exc)
+    if category == CONTEXT_GUARD_CATEGORY:
+        reason = (
+            f"{shard} DID NOT RUN — its prompt was refused by the context guard before any model call "
+            f"({exc}). This is an engine fault, not a judgement about the action."
+        )
+        logger.error("%s: prompt refused by the context guard, check did not run: %s", shard, exc)
+    else:
+        reason = (
+            f"{shard} DID NOT RUN — the model's answer could not be used ({category}; "
+            f"{type(exc).__name__}: {exc}). This is not a judgement about the action."
+        )
+        logger.error("%s: no usable answer (%s), check did not run: %s", shard, category, exc)
 
     kwargs: Dict[str, Any] = {}
     if check_timestamp is not None:

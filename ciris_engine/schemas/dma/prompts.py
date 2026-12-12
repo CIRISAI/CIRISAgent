@@ -75,14 +75,14 @@ class PromptCollection(BaseModel):
     action_parameter_schemas: Optional[str] = Field(None, description="Action parameter schemas")
 
     # Guidance prompts
-    csdma_ambiguity_guidance: Optional[str] = Field(None, description="CSDMA ambiguity guidance")
-    action_params_speak_csdma_guidance: Optional[str] = Field(None, description="SPEAK action guidance")
+    ambiguity_guidance: Optional[str] = Field(None, description="Guidance for an ambiguous request")
+    action_params_speak_ambiguity_guidance: Optional[str] = Field(None, description="SPEAK action guidance")
     action_params_ponder_guidance: Optional[str] = Field(None, description="PONDER action guidance")
     action_params_observe_guidance: Optional[str] = Field(None, description="OBSERVE action guidance")
     # The DEFER policy — the action-tier outcome doctrine, routed out of the
     # inline Python literal by #974 step 0 (FSD/RESEARCH_PROMPT_OVERRIDES.md §11).
     action_params_defer_guidance: Optional[str] = Field(None, description="DEFER action policy/guidance")
-    reasoning_csdma_guidance: Optional[str] = Field(None, description="Reasoning guidance for CSDMA-flagged ambiguity")
+    reasoning_ambiguity_guidance: Optional[str] = Field(None, description="Reasoning guidance when the request is ambiguous")
 
     # Special case prompts
     final_ponder_advisory: Optional[str] = Field(None, description="Final ponder advisory template")
@@ -92,7 +92,7 @@ class PromptCollection(BaseModel):
     # the loader parked them in `custom_prompts` and R1 rejected any manifest
     # naming them as "does not reach any LLM prompt". All four reach a model.
     tool_selection_guidance: Optional[str] = Field(None, description="Tool-selection guard for the TOOL action")
-    csdma_ambiguity_alignment_example: Optional[str] = Field(None, description="CSDMA ambiguity alignment example")
+    ambiguity_alignment_example: Optional[str] = Field(None, description="Alignment example for an ambiguous request")
     taxonomy_text: Optional[str] = Field(None, description="Rights/needs deferral taxonomy (DSASPDMA)")
 
     # MSASPDMA's graph-writing guide, split by epistemic class (#1027). Declared
@@ -109,6 +109,10 @@ class PromptCollection(BaseModel):
     scope_convention: Optional[str] = Field(None, description="Graph scope table (MSASPDMA)")
     memory_prohibitions: Optional[str] = Field(None, description="What must not be written (MSASPDMA)")
     tool_correction_section: Optional[str] = Field(None, description="Tool correction-mode guidance (TSASPDMA)")
+    m1_statement: Optional[str] = Field(None, description="The sentence that introduces Meta-Goal M-1 (TKASPDMA)")
+    m1_text: Optional[str] = Field(
+        None, description="Meta-Goal M-1, the shipped ethics text's own line in this locale; not translated (TKASPDMA)"
+    )
 
     # Context integration
     context_integration: Optional[str] = Field(None, description="Context integration template")

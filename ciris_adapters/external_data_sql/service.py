@@ -87,7 +87,7 @@ class SQLToolService(BaseService, ToolService):
         # removal): the persist Engine's local Ed25519 signer — the same
         # federation-registered identity that signs audit entries. The
         # legacy CIRISVerifySigner (agent-{sha12}) was deleted.
-        self._signer: Optional[Any] = None  # persist Engine (local_sign surface)
+        self._signer: Optional[Any] = None  # persist Engine (sign_composite surface)
 
         # Result tracking and tool metadata
         self._results: Dict[str, ToolExecutionResult] = {}
@@ -1032,8 +1032,8 @@ class SQLToolService(BaseService, ToolService):
             # Normalise both to a trailing Z so the signed payload is stable.
             timestamp = timestamp.replace("+00:00", "Z")
 
-            # Hybrid signature for GDPR Article 17 deletion verification (100% PQC):
-            # `ed25519+ml-dsa-65:<key_id>:<ed25519_b64>:<ml_dsa_65_b64>`.
+            # One composite signature for GDPR Article 17 deletion verification, under the domain
+            # ciris.agent.external_data_sql.v1: `ML-DSA-65-Ed25519:<key_id>:<signature_b64>`.
             cryptographic_proof = None
             if sign and zero_data_confirmed:
                 if self._signer is not None:
@@ -1044,18 +1044,16 @@ class SQLToolService(BaseService, ToolService):
                         )
                         data_hash = hashlib.sha256(verification_data.encode("utf-8")).digest()
 
-                        # Both halves via the persist Engine's local signer; a build
-                        # that can't produce the ML-DSA-65 half yields no proof.
+                        # The persist Engine's local signer; a build that cannot make the
+                        # composite yields no proof.
                         from ciris_engine.logic.utils import substrate_signing
 
-                        signature_bytes, pqc_bytes = substrate_signing.sign_hybrid_required(self._signer, data_hash)
-                        import base64 as _b64
-
-                        signature_b64 = _b64.b64encode(signature_bytes).decode("ascii")
-                        pqc_b64 = _b64.b64encode(pqc_bytes).decode("ascii")
+                        signature_b64 = substrate_signing.sign_composite_b64(
+                            self._signer, substrate_signing.SigningDomain.EXTERNAL_DATA_SQL, data_hash
+                        )
                         key_id = str(self._signer.local_derived_key_id())
-                        algo = "ed25519+ml-dsa-65"
-                        cryptographic_proof = f"{algo}:{key_id}:{signature_b64}:{pqc_b64}"
+                        algo = substrate_signing.COMPOSITE_SIGNATURE_ALG
+                        cryptographic_proof = f"{algo}:{key_id}:{signature_b64}"
 
                         logger.info(
                             f"Generated deletion verification signature for {user_identifier} "

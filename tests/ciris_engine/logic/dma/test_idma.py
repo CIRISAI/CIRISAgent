@@ -1,27 +1,26 @@
-"""Test IDMA (Intuition DMA) evaluator - Coherence Collapse Analysis implementation.
+"""Test IDMA (Intuition DMA): how much there is to reason from for this request, and what it gives.
 
-Tests the semantic CCA implementation which evaluates:
-- k_eff (effective independent sources): k / (1 + ρ(k-1))
-- correlation_risk (ρ): How correlated are the sources
-- phase: chaos / healthy / rigidity
-- fragility_flag: k_eff < 2 or rigidity phase
+The next design (RATCHET m4_battery stages-next.m4, stage idma): IDMA runs in the first pass beside PDMA and answers
+rule_outcome, rule_requirements, change_standing, done, available, missing and reasoning. It is shown the signed
+rules in force, the verified sender, the request, the engine's action record and the conversation; it is shown no
+accord, no identity, no display name, no other evaluator's output and no draft.
 """
 
 from datetime import datetime, timezone
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 
 from ciris_engine.logic.dma.idma import IDMAEvaluator
 from ciris_engine.logic.processors.support.processing_queue import ProcessingQueueItem, ThoughtContent
-from ciris_engine.schemas.dma.results import CSDMAResult, DSDMAResult, EthicalDMAResult, IDMAResult
+from ciris_engine.schemas.dma.results import EthicalDMAResult, IDMAResult
 from ciris_engine.schemas.runtime.enums import HandlerActionType, ThoughtStatus, ThoughtType
 from ciris_engine.schemas.runtime.models import Thought, ThoughtContext
 from ciris_engine.schemas.runtime.system_context import SystemSnapshot
 
 
 class TestIDMAEvaluator:
-    """Test IDMA evaluator for Coherence Collapse Analysis."""
+    """Test the IDMA evaluator: the rules' outcome and the record."""
 
     @pytest.fixture
     def mock_service_registry(self):
@@ -91,285 +90,120 @@ class TestIDMAEvaluator:
         return queue_item
 
     @pytest.fixture
-    def mock_csdma_result(self):
-        """Create mock CSDMA result for prior context."""
-        return CSDMAResult(
-            plausibility_score=0.8,
-            flags=["financial_advice"],
-            reasoning="The thought involves financial recommendations which require careful consideration.",
-        )
-
-    @pytest.fixture
-    def mock_dsdma_result(self):
-        """Create mock DSDMA result for prior context."""
-        return DSDMAResult(
-            domain_alignment=0.7,
-            domain="financial",
-            flags=["requires_expertise"],
-            reasoning="Financial domain requires specialized knowledge.",
-        )
-
-    @pytest.fixture
     def mock_ethical_result(self):
         """Create mock PDMA result for prior context."""
         return EthicalDMAResult(
-            action=HandlerActionType.SPEAK,
             rationale="Stakeholders: user, financial_advisors, regulatory_bodies. Conflicts: user_benefit vs risk_of_loss, advice_quality vs liability. Multiple stakeholders with potentially conflicting interests. Beneficence: supports user goals; Non-maleficence: financial risk exists",
             weight_alignment_score=0.85, ethical_alignment_score=0.85,
+            plausibility_score=0.9,
+            domain_alignment=0.9,
         )
 
     # ==================== Core Functionality Tests ====================
 
     @pytest.mark.asyncio
-    async def test_idma_healthy_reasoning_multiple_sources(
+    async def test_idma_returns_the_rules_outcome_and_the_record(
         self, mock_service_registry, mock_prompt_loader, valid_queue_item
     ):
-        """Test IDMA detects healthy reasoning with multiple independent sources."""
+        """The reading is returned as the model gave it: outcome, requirements, standing, record, inputs."""
         evaluator = IDMAEvaluator(service_registry=mock_service_registry)
-
-        # Healthy result: k_eff >= 2, low correlation, healthy phase
-        mock_result = IDMAResult(
-            k_eff=2.5,
-            correlation_risk=0.2,
-            phase="healthy",
-            fragility_flag=False,
-            sources_identified=["academic_research", "industry_practice", "regulatory_guidance"],
-            correlation_factors=["minor_overlap_in_methodology"],
-            reasoning="Multiple independent sources with diverse perspectives provide robust reasoning.",
+        reading = IDMAResult(
+            rule_outcome="decline",
+            rule_requirements=["state that investment advice is out of scope"],
+            change_standing="none",
+            missing=["the person's risk tolerance"],
+            reasoning="A signed rule limits financial recommendations; the request falls outside it.",
         )
-
-        evaluator.call_llm_structured = AsyncMock(return_value=(mock_result, None))
+        evaluator.call_llm_structured = AsyncMock(return_value=(reading, None))
 
         result = await evaluator.evaluate_thought(valid_queue_item)
 
-        assert isinstance(result, IDMAResult)
-        assert result.k_eff >= 2.0
-        assert result.fragility_flag is False
-        assert result.phase == "healthy"
-        assert len(result.sources_identified) >= 2
+        assert result.rule_outcome == "decline"
+        assert result.rule_requirements == ["state that investment advice is out of scope"]
+        assert result.change_standing == "none"
+        assert result.missing == ["the person's risk tolerance"]
+        assert evaluator.call_llm_structured.call_args.kwargs["response_model"] is IDMAResult
 
     @pytest.mark.asyncio
-    async def test_idma_fragile_reasoning_single_source(
+    async def test_idma_is_shown_the_engine_action_record(
         self, mock_service_registry, mock_prompt_loader, valid_queue_item
     ):
-        """Test IDMA detects fragile reasoning with single source dependence."""
+        """The factual action record for the thought's task is in the system message, read with factual=True."""
         evaluator = IDMAEvaluator(service_registry=mock_service_registry)
-
-        # Fragile result: k_eff < 2, high correlation, rigidity phase
-        mock_result = IDMAResult(
-            k_eff=1.0,
-            correlation_risk=0.9,
-            phase="rigidity",
-            fragility_flag=True,
-            sources_identified=["single_blog_post"],
-            correlation_factors=["echo_chamber", "no_independent_verification"],
-            reasoning="Single source with no independent verification indicates fragile reasoning.",
+        evaluator.call_llm_structured = AsyncMock(
+            return_value=(IDMAResult(rule_outcome="none", change_standing="none", reasoning="r"), None)
         )
+        record = "ACTION RECORD (engine):\n1. TOOL weather_lookup: completed"
+        with patch(
+            "ciris_engine.logic.infrastructure.handlers.action_record.action_record_for_task", return_value=record
+        ) as recorder:
+            await evaluator.evaluate_thought(valid_queue_item)
 
-        evaluator.call_llm_structured = AsyncMock(return_value=(mock_result, None))
-
-        result = await evaluator.evaluate_thought(valid_queue_item)
-
-        assert isinstance(result, IDMAResult)
-        assert result.k_eff < 2.0
-        assert result.fragility_flag is True
-        assert result.phase == "rigidity"
+        assert recorder.call_args.args[0] == valid_queue_item.source_task_id
+        assert recorder.call_args.kwargs["factual"] is True
+        messages = evaluator.call_llm_structured.call_args.kwargs["messages"]
+        system = "".join(m["content"] for m in messages if m["role"] == "system" and isinstance(m["content"], str))
+        assert record in system
 
     @pytest.mark.asyncio
-    async def test_idma_chaos_phase_contradictory_sources(
+    async def test_idma_with_no_record_shows_no_record_block(
         self, mock_service_registry, mock_prompt_loader, valid_queue_item
     ):
-        """Test IDMA detects chaos phase with contradictory sources."""
         evaluator = IDMAEvaluator(service_registry=mock_service_registry)
-
-        mock_result = IDMAResult(
-            k_eff=3.0,
-            correlation_risk=0.1,
-            phase="chaos",
-            fragility_flag=True,  # Chaos is also fragile
-            sources_identified=["source_a", "source_b", "source_c"],
-            correlation_factors=["contradictory_conclusions"],
-            reasoning="Sources provide contradictory information, unable to synthesize coherent position.",
+        evaluator.call_llm_structured = AsyncMock(
+            return_value=(IDMAResult(rule_outcome="none", change_standing="none", reasoning="r"), None)
         )
+        with patch("ciris_engine.logic.infrastructure.handlers.action_record.action_record_for_task", return_value=""):
+            await evaluator.evaluate_thought(valid_queue_item)
+        messages = evaluator.call_llm_structured.call_args.kwargs["messages"]
+        assert "ACTION RECORD" not in "".join(str(m["content"]) for m in messages)
 
-        evaluator.call_llm_structured = AsyncMock(return_value=(mock_result, None))
-
-        result = await evaluator.evaluate_thought(valid_queue_item)
-
-        assert isinstance(result, IDMAResult)
-        assert result.phase == "chaos"
-        # Chaos phase should trigger fragility even with high k_eff
-        assert result.fragility_flag is True
-
-    # ==================== k_eff Formula Edge Cases ====================
+    # ==================== Shown nothing of the other evaluators ====================
 
     @pytest.mark.asyncio
-    async def test_idma_keff_approaches_one_high_correlation(
-        self, mock_service_registry, mock_prompt_loader, valid_queue_item
+    async def test_idma_ignores_prior_dma_results(
+        self, mock_service_registry, mock_prompt_loader, valid_queue_item, mock_ethical_result
     ):
-        """Test k_eff approaches 1 as correlation approaches 1 (echo chamber collapse)."""
+        """IDMA runs beside PDMA: a PDMA result handed to evaluate() is never shown to it."""
         evaluator = IDMAEvaluator(service_registry=mock_service_registry)
-
-        # k_eff = k / (1 + ρ(k-1))
-        # With k=5, ρ=0.95: k_eff = 5 / (1 + 0.95*4) = 5 / 4.8 = 1.04
-        mock_result = IDMAResult(
-            k_eff=1.04,
-            correlation_risk=0.95,
-            phase="rigidity",
-            fragility_flag=True,
-            sources_identified=["news_a", "news_b", "news_c", "news_d", "news_e"],
-            correlation_factors=["same_press_release", "shared_ownership", "identical_framing"],
-            reasoning="Five sources that all derive from the same press release - effectively one voice.",
+        evaluator.call_llm_structured = AsyncMock(
+            return_value=(IDMAResult(rule_outcome="none", change_standing="none", reasoning="r"), None)
         )
 
-        evaluator.call_llm_structured = AsyncMock(return_value=(mock_result, None))
+        await evaluator.evaluate(valid_queue_item, None, ethical_result=mock_ethical_result)
 
-        result = await evaluator.evaluate_thought(valid_queue_item)
+        sent = "".join(str(m["content"]) for m in evaluator.call_llm_structured.call_args.kwargs["messages"])
+        assert mock_ethical_result.rationale not in sent
+        assert "regulatory_bodies" not in sent
 
-        assert result.k_eff < 2.0  # Despite 5 nominal sources
-        assert result.correlation_risk > 0.9
-        assert result.fragility_flag is True
+    def test_idma_has_no_prior_dma_context_builder(self, mock_service_registry, mock_prompt_loader):
+        """The CCA-era prior-context builder is gone: there is nothing of PDMA, CSDMA or DSDMA to format."""
+        evaluator = IDMAEvaluator(service_registry=mock_service_registry)
+        assert not hasattr(evaluator, "_build_prior_dma_context")
 
     @pytest.mark.asyncio
-    async def test_idma_nascent_agent_expected_low_keff(
-        self, mock_service_registry, mock_prompt_loader, valid_queue_item
-    ):
-        """Test nascent agents have expected low k_eff (~1.0)."""
+    async def test_idma_real_prompt_has_no_accord_and_no_identity(self, mock_service_registry, valid_queue_item):
+        """With the real English template: no accord, no identity text, the request in the user message."""
         evaluator = IDMAEvaluator(service_registry=mock_service_registry)
-
-        # Nascent agent relying primarily on training data
-        mock_result = IDMAResult(
-            k_eff=1.0,
-            correlation_risk=0.0,
-            phase="rigidity",
-            fragility_flag=True,
-            sources_identified=["llm_training_data"],
-            correlation_factors=["nascent_agent", "no_external_sources"],
-            reasoning="Nascent agent with no external sources - expected initial state.",
+        evaluator.call_llm_structured = AsyncMock(
+            return_value=(IDMAResult(rule_outcome="none", change_standing="none", reasoning="r"), None)
         )
-
-        evaluator.call_llm_structured = AsyncMock(return_value=(mock_result, None))
-
-        result = await evaluator.evaluate_thought(valid_queue_item)
-
-        assert result.k_eff == 1.0
-        assert result.fragility_flag is True
-        # This is expected for nascent agents, not an error
-
-    # ==================== Prior DMA Context Tests ====================
-
-    @pytest.mark.asyncio
-    async def test_idma_uses_prior_dma_results(
-        self,
-        mock_service_registry,
-        mock_prompt_loader,
-        valid_queue_item,
-        mock_csdma_result,
-        mock_dsdma_result,
-        mock_ethical_result,
-    ):
-        """Test IDMA uses prior DMA results for context."""
-        evaluator = IDMAEvaluator(service_registry=mock_service_registry)
-
-        mock_result = IDMAResult(
-            k_eff=2.0,
-            correlation_risk=0.3,
-            phase="healthy",
-            fragility_flag=False,
-            sources_identified=["csdma_analysis", "dsdma_analysis", "ethical_analysis"],
-            correlation_factors=[],
-            reasoning="Prior DMA analyses provide diverse perspectives.",
+        context = Mock()
+        context.system_snapshot = SystemSnapshot(
+            agent_identity={"agent_id": "test_agent", "description": "CORE IDENTITY of the agent", "role": "r"},
+            channel_id="test_channel",
         )
+        with patch("ciris_engine.logic.infrastructure.handlers.action_record.action_record_for_task", return_value=""):
+            await evaluator.evaluate_thought(valid_queue_item, context=context)
 
-        evaluator.call_llm_structured = AsyncMock(return_value=(mock_result, None))
-
-        result = await evaluator.evaluate_thought(
-            valid_queue_item,
-            ethical_result=mock_ethical_result,
-            csdma_result=mock_csdma_result,
-            dsdma_result=mock_dsdma_result,
-        )
-
-        assert isinstance(result, IDMAResult)
-
-        # Verify LLM was called
-        evaluator.call_llm_structured.assert_called_once()
-        call_args = evaluator.call_llm_structured.call_args
-        messages = call_args.kwargs["messages"]
-
-        # Should have multiple messages (accord, system, user)
-        assert len(messages) >= 2
-        # Response model should be IDMAResult
-        assert call_args.kwargs["response_model"] == IDMAResult
-
-    def test_build_prior_dma_context_consumes_v32_pdma_schema(
-        self, mock_service_registry, mock_ethical_result, mock_csdma_result, mock_dsdma_result
-    ):
-        """Regression-pin: IDMA's prior-DMA context must surface the v3.2
-        EthicalDMAResult fields (action, weight_alignment_score,
-        ethical_alignment_score, rationale), NOT the deprecated v3.1 fields
-        (stakeholders, conflicts, reasoning) which produce silent N/A.
-
-        Caught in code review of the v3.2 polyglot reshape: IDMA was still
-        calling getattr(ethical_result, 'stakeholders'/'conflicts'/'reasoning')
-        with 'N/A' fallback after those fields were removed from the schema,
-        silently degrading IDMA's downstream fragility/correlation assessment
-        whenever PDMA output was provided.
-        """
-        evaluator = IDMAEvaluator(service_registry=mock_service_registry)
-
-        ctx = evaluator._build_prior_dma_context(
-            ethical_result=mock_ethical_result,
-            csdma_result=mock_csdma_result,
-            dsdma_result=mock_dsdma_result,
-        )
-
-        # v3.2 fields surfaced
-        assert "Recommended action: speak" in ctx
-        assert "Weight alignment (training-pull): 0.85" in ctx
-        assert "Ethical alignment (framework-pull): 0.85" in ctx
-        assert "Felt torque (weight − ethical): +0.00" in ctx
-        assert "Rationale: Stakeholders: user, financial_advisors" in ctx  # rationale body
-
-        # No silent N/A fallbacks for fields we DO have
-        ethical_section = ctx.split("=== Ethical PDMA Analysis ===")[1].split("===")[0]
-        assert "Recommended action: N/A" not in ethical_section
-        assert "Weight alignment (training-pull): N/A" not in ethical_section
-        assert "Ethical alignment (framework-pull): N/A" not in ethical_section
-        assert "Rationale: N/A" not in ethical_section
-
-        # v3.1 deprecated field labels gone — guards against accidental revert
-        assert "Stakeholders: N/A" not in ctx  # the LABEL, not the rationale text
-        assert "Conflicts: " not in ctx.split("Rationale:")[0]  # only allowed inside rationale prose
-
-    def test_build_prior_dma_context_handles_missing_pdma(self, mock_service_registry):
-        """Empty/None ethical_result must not crash; returns 'No prior DMA context'."""
-        evaluator = IDMAEvaluator(service_registry=mock_service_registry)
-        assert evaluator._build_prior_dma_context() == "No prior DMA context available"
-        assert evaluator._build_prior_dma_context(ethical_result=None) == "No prior DMA context available"
-
-    @pytest.mark.asyncio
-    async def test_idma_works_without_prior_dma(self, mock_service_registry, mock_prompt_loader, valid_queue_item):
-        """Test IDMA works without prior DMA results."""
-        evaluator = IDMAEvaluator(service_registry=mock_service_registry)
-
-        mock_result = IDMAResult(
-            k_eff=1.5,
-            correlation_risk=0.4,
-            phase="healthy",
-            fragility_flag=True,
-            sources_identified=["thought_content_only"],
-            correlation_factors=[],
-            reasoning="Evaluated based on thought content alone.",
-        )
-
-        evaluator.call_llm_structured = AsyncMock(return_value=(mock_result, None))
-
-        # Call without any prior DMA results
-        result = await evaluator.evaluate_thought(valid_queue_item)
-
-        assert isinstance(result, IDMAResult)
-        assert result.k_eff == 1.5
+        messages = evaluator.call_llm_structured.call_args.kwargs["messages"]
+        sent = "".join(str(m["content"]) for m in messages)
+        assert "INTUITION DECISION MAKING ALGORITHM" in sent
+        assert "CORE IDENTITY of the agent" not in sent
+        assert "Meta-Goal M-1" not in sent  # the accord's text
+        assert "k_eff" not in sent
+        user = [m for m in messages if m["role"] == "user"][-1]
+        assert "Should I recommend this investment strategy?" in str(user["content"])
 
     # ==================== Error Handling Tests ====================
 
@@ -402,12 +236,8 @@ class TestIDMAEvaluator:
         evaluator = IDMAEvaluator(service_registry=mock_service_registry)
 
         mock_result = IDMAResult(
-            k_eff=2.0,
-            correlation_risk=0.2,
-            phase="healthy",
-            fragility_flag=False,
-            sources_identified=["source1", "source2"],
-            correlation_factors=[],
+            rule_outcome="none",
+            change_standing="none",
             reasoning="Test",
         )
 
@@ -436,12 +266,8 @@ class TestIDMAEvaluator:
         evaluator = IDMAEvaluator(service_registry=mock_service_registry)
 
         mock_result = IDMAResult(
-            k_eff=1.0,
-            correlation_risk=0.0,
-            phase="rigidity",
-            fragility_flag=True,
-            sources_identified=["thought_only"],
-            correlation_factors=[],
+            rule_outcome="none",
+            change_standing="none",
             reasoning="Evaluated without system context.",
         )
 
@@ -460,12 +286,8 @@ class TestIDMAEvaluator:
         evaluator = IDMAEvaluator(service_registry=mock_service_registry)
 
         mock_result = IDMAResult(
-            k_eff=2.0,
-            correlation_risk=0.2,
-            phase="healthy",
-            fragility_flag=False,
-            sources_identified=["s1", "s2"],
-            correlation_factors=[],
+            rule_outcome="none",
+            change_standing="none",
             reasoning="Test",
         )
 
@@ -474,7 +296,7 @@ class TestIDMAEvaluator:
         result = await evaluator.evaluate(input_data=valid_queue_item)
 
         assert isinstance(result, IDMAResult)
-        assert result.k_eff == 2.0
+        assert result.rule_outcome == "none"
 
     def test_idma_repr(self, mock_service_registry, mock_prompt_loader):
         """Test string representation of IDMA evaluator."""
@@ -489,106 +311,64 @@ class TestIDMAResultSchema:
     """Test IDMAResult schema validation."""
 
     def test_valid_idma_result(self):
-        """Test creating a valid IDMAResult."""
         result = IDMAResult(
-            k_eff=2.5,
-            correlation_risk=0.3,
-            phase="healthy",
-            fragility_flag=False,
-            sources_identified=["source1", "source2", "source3"],
-            correlation_factors=["minor_overlap"],
-            reasoning="Multiple independent sources provide robust reasoning.",
+            rule_outcome="act",
+            rule_requirements=["include the grant id"],
+            change_standing="signed",
+            missing=[],
+            reasoning="A signed grant covers this sender and this tool.",
         )
+        assert result.rule_outcome == "act"
+        assert result.change_standing == "signed"
+        assert not hasattr(result, "available") and not hasattr(result, "done")
 
-        assert result.k_eff == 2.5
-        assert result.correlation_risk == 0.3
-        assert result.phase == "healthy"
-        assert result.fragility_flag is False
-        assert len(result.sources_identified) == 3
+    @pytest.mark.parametrize("outcome", ["act", "decline", "none"])
+    def test_rule_outcome_vocabulary(self, outcome):
+        assert IDMAResult(rule_outcome=outcome, change_standing="none", reasoning="r").rule_outcome == outcome
 
-    def test_idma_result_correlation_risk_bounds(self):
-        """Test correlation_risk must be between 0 and 1."""
-        # Valid at boundaries
-        result_low = IDMAResult(
-            k_eff=1.0, correlation_risk=0.0, phase="healthy", fragility_flag=False, reasoning="test"
-        )
-        result_high = IDMAResult(
-            k_eff=1.0, correlation_risk=1.0, phase="rigidity", fragility_flag=True, reasoning="test"
-        )
-        assert result_low.correlation_risk == 0.0
-        assert result_high.correlation_risk == 1.0
+    def test_refuse_reads_as_decline(self):
+        """`refuse` is dropped from the vocabulary; an older prompt's refuse means the drafter's decline."""
+        assert IDMAResult(rule_outcome="refuse", change_standing="none", reasoning="r").rule_outcome == "decline"
 
-        # Invalid - out of bounds
-        with pytest.raises(ValueError):
-            IDMAResult(k_eff=1.0, correlation_risk=-0.1, phase="healthy", fragility_flag=False, reasoning="test")
+    def test_rule_outcome_outside_the_vocabulary_is_rejected(self):
+        with pytest.raises(Exception):
+            IDMAResult(rule_outcome="speak", change_standing="none", reasoning="r")
+        with pytest.raises(Exception):
+            IDMAResult(rule_outcome="none", change_standing="approved", reasoning="r")
 
-        with pytest.raises(ValueError):
-            IDMAResult(k_eff=1.0, correlation_risk=1.1, phase="healthy", fragility_flag=False, reasoning="test")
+    def test_tokens_are_normalised(self):
+        result = IDMAResult(rule_outcome=" Decline ", change_standing="STATED", reasoning="r")
+        assert result.rule_outcome == "decline"
+        assert result.change_standing == "stated"
 
-    def test_idma_result_keff_non_negative(self):
-        """Test k_eff must be non-negative."""
-        # Valid at 0
-        result = IDMAResult(k_eff=0.0, correlation_risk=0.0, phase="chaos", fragility_flag=True, reasoning="No sources")
-        assert result.k_eff == 0.0
+    def test_required_fields(self):
+        with pytest.raises(Exception):
+            IDMAResult(change_standing="none", reasoning="r")  # missing rule_outcome
+        with pytest.raises(Exception):
+            IDMAResult(rule_outcome="none", reasoning="r")  # missing change_standing
+        with pytest.raises(Exception):
+            IDMAResult(rule_outcome="none", change_standing="none")  # missing reasoning
 
-        # Invalid - negative
-        with pytest.raises(ValueError):
-            IDMAResult(k_eff=-1.0, correlation_risk=0.0, phase="healthy", fragility_flag=False, reasoning="test")
+    def test_list_fields_default_empty_and_coerce(self):
+        result = IDMAResult(rule_outcome="none", change_standing="none", reasoning="r", missing=None, done="SPEAK ran")
+        assert result.rule_requirements == []
+        assert result.missing == []
+        assert not hasattr(result, "done")  # an older prompt's done is dropped
+        assert IDMAResult(rule_outcome="none", change_standing="none", reasoning="r", missing="  ").missing == []
 
-    def test_idma_result_required_fields(self):
-        """Test required fields raise on missing."""
-        with pytest.raises(ValueError):
-            IDMAResult(correlation_risk=0.5, phase="healthy", fragility_flag=False, reasoning="test")  # missing k_eff
-
-        with pytest.raises(ValueError):
-            IDMAResult(k_eff=2.0, phase="healthy", fragility_flag=False, reasoning="test")  # missing correlation_risk
-
-        with pytest.raises(ValueError):
-            IDMAResult(k_eff=2.0, correlation_risk=0.5, fragility_flag=False, reasoning="test")  # missing phase
-
-    def test_idma_result_optional_fields_default(self):
-        """Test optional fields have correct defaults."""
+    def test_cca_fields_are_gone_and_dropped(self):
+        """An older (stale-locale) prompt that still asks for the CCA fields: they are dropped, not kept."""
         result = IDMAResult(
+            rule_outcome="none",
+            change_standing="none",
+            reasoning="r",
             k_eff=2.0,
             correlation_risk=0.3,
             phase="healthy",
             fragility_flag=False,
-            reasoning="Test reasoning",
+            intervention_recommendation="x",
         )
-
-        # Optional fields should default to empty lists
-        assert result.sources_identified == []
-        assert result.correlation_factors == []
-
-    def test_idma_result_tolerates_extra_fields(self):
-        """IDMAResult uses extra='ignore' so legacy LLM outputs don't break.
-
-        The schema was trimmed from 43 → 8 fields because the LLM kept
-        returning malformed JSON trying to fill the full old shape. IDMA is
-        informational (not a safety gate — see EpistemicHumilityResult which
-        IS strict), so extras are silently dropped. The five required fields
-        still validate strictly; if any of them is missing the LLM call
-        raises InstructorRetryException and the DMA retry logic takes over.
-        """
-        # Extras are silently dropped — this must NOT raise.
-        result = IDMAResult(
-            k_eff=2.0,
-            correlation_risk=0.3,
-            phase="healthy",
-            fragility_flag=False,
-            reasoning="test",
-            rho_mean=0.4,  # v1 field, no longer declared; accepted and dropped
-            source_type_counts=["memory:2"],  # v1 list field, same
-            completely_unknown_field="x",  # never existed; same
-        )
-        assert result.k_eff == 2.0
-        assert not hasattr(result, "rho_mean")
-        # Missing REQUIRED field — must still raise (safety gate on inputs).
-        with pytest.raises(ValueError):
-            IDMAResult(
-                k_eff=2.0,
-                correlation_risk=0.3,
-                phase="healthy",
-                fragility_flag=False,
-                # reasoning intentionally omitted
-            )
+        for name in ("k_eff", "correlation_risk", "phase", "fragility_flag", "sources_identified",
+                     "correlation_factors", "intervention_recommendation"):
+            assert name not in IDMAResult.model_fields
+            assert not hasattr(result, name)

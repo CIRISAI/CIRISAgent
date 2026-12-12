@@ -231,13 +231,14 @@ class TestDeleteLensTraces:
 
         assert response.status_code == 200
         data = response.json()["data"]
-        assert data["local_consent_revoked"] is True
         assert data["lens_request_accepted"] is True
-        # Lens accepted → request_lens_deletion=False (no retry needed)
-        mock_accord_adapter.update_consent.assert_called_with(False, request_lens_deletion=False)
+        # Capture is the owner's switch on the node: the route turns nothing off and says so.
+        assert data["local_consent_revoked"] is False
+        assert "traces.capture" in response.json()["message"]
+        mock_accord_adapter.update_consent.assert_not_called()
 
-    def test_deletion_queues_retry_on_lens_failure(self, client, mock_accord_adapter):
-        """When CIRISLens API fails, deletion event should be queued for retry."""
+    def test_deletion_reports_a_lens_failure(self, client, mock_accord_adapter):
+        """When the CIRISLens API fails the answer says so; nothing local is changed."""
         with patch(
             "ciris_engine.logic.adapters.api.routes.my_data._send_lens_deletion_request",
             return_value=(False, "Could not connect to CIRISLens."),
@@ -251,8 +252,8 @@ class TestDeleteLensTraces:
         assert response.status_code == 200
         data = response.json()["data"]
         assert data["lens_request_accepted"] is False
-        # Lens rejected → request_lens_deletion=True (queue for retry)
-        mock_accord_adapter.update_consent.assert_called_with(False, request_lens_deletion=True)
+        assert data["local_consent_revoked"] is False
+        mock_accord_adapter.update_consent.assert_not_called()
 
     def test_deletion_without_adapter(self, client_no_adapter):
         response = client_no_adapter.request(
@@ -292,13 +293,28 @@ class TestAccordSettings:
         response = client_no_adapter.get("/v1/my-data/accord-settings")
         assert response.status_code == 404
 
-    def test_update_consent(self, client, mock_accord_adapter):
-        response = client.put(
-            "/v1/my-data/accord-settings",
-            json={"consent_given": False},
-        )
-        assert response.status_code == 200
-        mock_accord_adapter.update_consent.assert_called_with(False)
+    @pytest.mark.parametrize("asked", [True, False])
+    def test_turning_capture_on_or_off_is_refused(self, client, mock_accord_adapter, asked):
+        """The switch is node configuration, the owner's to write on the node (CC, 2026-12-04)."""
+        response = client.put("/v1/my-data/accord-settings", json={"consent_given": asked})
+        assert response.status_code == 409
+        detail = response.json()["detail"]
+        assert detail["error"] == "capture_switch_is_node_config"
+        assert detail["config_key"] == "traces.capture"
+        assert detail["route"] == "/v1/config/traces.capture"
+        assert detail["requested"] is asked
+        assert detail["switch"] in {"on", "off", "unset", "unreadable"}
+        mock_accord_adapter.update_consent.assert_not_called()
+
+    def test_a_refused_request_changes_nothing_else(self, client, mock_accord_adapter):
+        before = mock_accord_adapter.metrics_service._trace_level
+        response = client.put("/v1/my-data/accord-settings", json={"consent_given": True, "trace_level": "detailed"})
+        assert response.status_code == 409
+        assert mock_accord_adapter.metrics_service._trace_level is before
+
+    def test_the_refusal_is_declared(self, client):
+        spec = client.app.openapi()["paths"]["/v1/my-data/accord-settings"]["put"]["responses"]
+        assert "409" in spec and "CaptureSwitchRefusalBody" in str(spec["409"])
 
     def test_update_trace_level(self, client, mock_accord_adapter):
         response = client.put(
@@ -325,7 +341,7 @@ class TestAccordSettings:
     def test_update_no_adapter_returns_404(self, client_no_adapter):
         response = client_no_adapter.put(
             "/v1/my-data/accord-settings",
-            json={"consent_given": True},
+            json={"trace_level": "detailed"},
         )
         assert response.status_code == 404
 
@@ -349,79 +365,6 @@ class TestHashConsistency:
             expected = hashlib.sha256(agent_id.encode()).hexdigest()[:16]
             assert _compute_agent_id_hash(agent_id) == expected
 
-
-class TestConsentRevocationDeletionHook:
-    """Consent revocation deletion hook — post-fold (CIRISAgent#866) the
-    method is LOG-ONLY: deletion is CEG-native (the recant cascade owns the
-    lens-side purge; the consent gate hard-stops every subsequent seal).
-    The method remains for the my_data.py call-contract."""
-
-    def test_queue_lens_deletion_on_revoke_is_log_only(self, caplog):
-        """The hook must not raise and must record the request locally."""
-        import logging
-
-        from ciris_adapters.ciris_accord_metrics.services import AccordMetricsService
-
-        svc = AccordMetricsService.__new__(AccordMetricsService)
-        svc._agent_id_hash = "abc123def456"
-
-        with caplog.at_level(logging.INFO, logger="ciris_adapters.ciris_accord_metrics.services"):
-            svc.queue_lens_deletion_on_revoke()
-
-        assert any("abc123def456" in rec.message for rec in caplog.records)
-        assert any("recant cascade" in rec.message for rec in caplog.records)
-
-    def test_queue_deletion_no_agent_id_does_not_raise(self):
-        """Without an agent_id_hash the hook still completes (logs 'unknown')."""
-        from ciris_adapters.ciris_accord_metrics.services import AccordMetricsService
-
-        svc = AccordMetricsService.__new__(AccordMetricsService)
-        svc._agent_id_hash = None
-
-        svc.queue_lens_deletion_on_revoke()  # must not raise
-
-
-class TestLateConsentInitialization:
-    """Granting consent after start rebuilds the substrate LensClient
-    (post-fold there is no HTTP session — the handle freezes its
-    config-fallback consent_timestamp at construction, so a consent
-    change rebuilds it)."""
-
-    def test_set_consent_true_rebuilds_lens_client_when_started(self):
-        """set_consent(True) on a started service rebuilds the client."""
-        from ciris_adapters.ciris_accord_metrics.services import AccordMetricsService
-
-        svc = AccordMetricsService.__new__(AccordMetricsService)
-        svc._consent_given = False
-        svc._consent_timestamp = None
-        svc._lens = MagicMock()  # started: substrate handle exists
-
-        new_lens = MagicMock()
-        svc._build_lens_client = MagicMock(return_value=new_lens)
-
-        svc.set_consent(True)
-
-        assert svc._consent_given is True
-        assert svc._consent_timestamp is not None
-        svc._build_lens_client.assert_called_once()
-        assert svc._lens is new_lens
-
-    def test_set_consent_before_start_does_not_build_client(self):
-        """Before start() there is no handle to rebuild — set_consent only
-        flips the flags (start() constructs the REQUIRED client)."""
-        from ciris_adapters.ciris_accord_metrics.services import AccordMetricsService
-
-        svc = AccordMetricsService.__new__(AccordMetricsService)
-        svc._consent_given = True
-        svc._consent_timestamp = None
-        svc._lens = None
-        svc._build_lens_client = MagicMock()
-
-        svc.set_consent(False)
-
-        assert svc._consent_given is False
-        svc._build_lens_client.assert_not_called()
-        assert svc._lens is None
 
 
 # =============================================================================
@@ -659,95 +602,6 @@ class TestGetAgentId:
             result = _get_agent_id(mock_request)
             assert result is None
 
-
-class TestUpdateEnvConsent:
-    """Test _update_env_consent function."""
-
-    def test_env_file_not_found(self):
-        """Test handling when .env file doesn't exist."""
-        import tempfile
-
-        from ciris_engine.logic.adapters.api.routes.my_data import _update_env_consent
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            with patch.dict("os.environ", {"CIRIS_CONFIG_DIR": tmpdir}):
-                # Should not raise, just log warning
-                _update_env_consent(True)
-
-    def test_updates_existing_consent(self):
-        """Test updating existing CIRIS_ACCORD_METRICS_CONSENT."""
-        import tempfile
-        from pathlib import Path
-
-        from ciris_engine.logic.adapters.api.routes.my_data import _update_env_consent
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            env_path = Path(tmpdir) / ".env"
-            env_path.write_text("CIRIS_ACCORD_METRICS_CONSENT=true\nOTHER_VAR=value\n")
-
-            with patch.dict("os.environ", {"CIRIS_CONFIG_DIR": tmpdir}):
-                _update_env_consent(False)
-
-            content = env_path.read_text()
-            assert "CIRIS_ACCORD_METRICS_CONSENT=false" in content
-            assert "OTHER_VAR=value" in content
-
-    def test_adds_consent_if_not_present(self):
-        """Test adding consent var if not already present."""
-        import tempfile
-        from pathlib import Path
-
-        from ciris_engine.logic.adapters.api.routes.my_data import _update_env_consent
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            env_path = Path(tmpdir) / ".env"
-            env_path.write_text("OTHER_VAR=value\n")
-
-            with patch.dict("os.environ", {"CIRIS_CONFIG_DIR": tmpdir}):
-                _update_env_consent(True)
-
-            content = env_path.read_text()
-            assert "CIRIS_ACCORD_METRICS_CONSENT=true" in content
-            assert "CIRIS_ACCORD_METRICS_CONSENT_TIMESTAMP=" in content
-
-    def test_updates_timestamp(self):
-        """Test that timestamp is updated."""
-        import tempfile
-        from pathlib import Path
-
-        from ciris_engine.logic.adapters.api.routes.my_data import _update_env_consent
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            env_path = Path(tmpdir) / ".env"
-            env_path.write_text(
-                "CIRIS_ACCORD_METRICS_CONSENT=false\n" "CIRIS_ACCORD_METRICS_CONSENT_TIMESTAMP=2020-01-01T00:00:00\n"
-            )
-
-            with patch.dict("os.environ", {"CIRIS_CONFIG_DIR": tmpdir}):
-                _update_env_consent(True)
-
-            content = env_path.read_text()
-            assert "CIRIS_ACCORD_METRICS_CONSENT=true" in content
-            # Timestamp should be updated (not 2020)
-            assert "2020-01-01" not in content
-
-    def test_updates_process_environment(self):
-        """Test that process environment is also updated."""
-        import os
-        import tempfile
-        from pathlib import Path
-
-        from ciris_engine.logic.adapters.api.routes.my_data import _update_env_consent
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            env_path = Path(tmpdir) / ".env"
-            env_path.write_text("")
-
-            with patch.dict("os.environ", {"CIRIS_CONFIG_DIR": tmpdir}):
-                _update_env_consent(True)
-
-                assert os.environ.get("CIRIS_ACCORD_METRICS_CONSENT") == "true"
-                assert "CIRIS_ACCORD_METRICS_CONSENT_TIMESTAMP" in os.environ
 
 
 class TestSendLensDeletionRequest:

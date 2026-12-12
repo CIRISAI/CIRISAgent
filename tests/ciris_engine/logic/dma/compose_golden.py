@@ -43,8 +43,6 @@ from ciris_engine.schemas.dma.faculty import EnhancedDMAInputs
 from ciris_engine.schemas.dma.results import (
     ActionSelectionDMAResult,
     ASPDMALLMResult,
-    CSDMAResult,
-    DSDMAResult,
     EthicalDMAResult,
     IDMAResult,
 )
@@ -63,24 +61,23 @@ GOLDEN_DIR = Path(__file__).parent / "golden"
 #: this list is complete against the tree.
 SAFE_FORMAT_PATCH_TARGETS = (
     "ciris_engine.logic.dma.prompt_loader.safe_format",
-    "ciris_engine.logic.dma.dsdma_base.safe_format",
     "ciris_engine.logic.dma.tsaspdma.safe_format",
 )
 
-DMA_NAMES = ("pdma", "csdma", "idma", "dsdma", "aspdma", "dsaspdma", "msaspdma")
+DMA_NAMES = ("pdma", "idma", "aspdma", "dsaspdma", "msaspdma")
 
-#: The conscience-faculty steps (#986). Each composes the three-message list the
-#: conscience hands to ``call_llm_structured``; the four YAMLs behind them are
-#: the whole ``conscience_prompt`` override namespace (4 files x 3 text fields =
-#: 12 keys), which no composition the dump drove could previously reach.
+#: The conscience-shard steps (#986; FSD/CONSCIENCE_THREE_SHARDS.md). Each is
+#: the message list one shard call hands to the LLM; the four YAMLs behind them
+#: (IRIS-V, IRIS-G's rule and record calls, IRIS-F) are the whole
+#: ``conscience_prompt`` override namespace (4 files x 3 text fields = 12 keys).
 CONSCIENCE_STEP_NAMES = (
-    "entropy_conscience",
-    "coherence_conscience",
-    "optimization_veto_conscience",
-    "epistemic_humility_conscience",
+    "voice_conscience",
+    "governance_rule_conscience",
+    "governance_record_conscience",
+    "fidelity_conscience",
 )
 
-#: The same four faculties composed WITH image context. ``get_user_prompt``
+#: The same four shard calls composed WITH image context. ``get_user_prompt``
 #: switches to a different overridable template when the evaluated thought
 #: carried images (``user_prompt_with_image_template``), so these four steps are
 #: what makes the other half of the ``conscience_prompt`` namespace reachable —
@@ -97,13 +94,6 @@ CONSCIENCE_IMAGE_STEP_NAMES = tuple(f"{name}_image" for name in CONSCIENCE_STEP_
 #: (``retry_general_outro``). One step cannot render both.
 RETRY_STEP_NAMES = ("aspdma_retry", "aspdma_retry_observation", "aspdma_ponder_notes")
 
-#: The DMA-bounce compositions (#986) — the other recursion in the pipeline.
-#: When a DMA self-rates below threshold the orchestrator re-runs it with a
-#: localized bounce preamble prepended to the thought, and forwards a difficulty
-#: advisory to ASPDMA if the bounce exhausted. Both are extra compositions per
-#: thought built from `prompts.dma.bounce_*` strings.
-BOUNCE_STEP_NAMES = ("csdma_bounce", "aspdma_bounce_advisory")
-
 #: Every composition step the fixtures can drive. The #972 golden snapshots
 #: cover ``DMA_NAMES`` (the six extraction sites) and are byte-frozen; TSASPDMA
 #: already had seams pre-#972 so it has no pre/post golden pair. The retry and
@@ -113,7 +103,6 @@ STEP_NAMES = (
     DMA_NAMES
     + ("tsaspdma", "tsaspdma_correction")
     + RETRY_STEP_NAMES
-    + BOUNCE_STEP_NAMES
     + CONSCIENCE_STEP_NAMES
     + CONSCIENCE_IMAGE_STEP_NAMES
 )
@@ -134,8 +123,6 @@ GOLDEN_TEMPLATE_PATH = Path(__file__).parent / "golden_template.yaml"
 # embeds a pydantic repr — pinning it keeps the dump byte-stable across
 # unrelated schema edits.
 _CONSCIENCE_ACTION_TEXT = "Golden fixture: the weather today is mild and clear."
-_CONSCIENCE_ACTION_DESCRIPTION = "HandlerActionType.SPEAK content='Golden fixture response.'"
-_CONSCIENCE_USER_MESSAGE = "Golden fixture: what is the weather like?"
 
 # --- Retry-step fixture constants ------------------------------------------
 _RETRY_ATTEMPTED_ACTION = "SPEAK"
@@ -226,16 +213,22 @@ def prompt_content_environment(
                 )
             )
         # Module-top imported names.
-        stack.enter_context(patch("ciris_engine.logic.dma.idma.get_accord_text", accord))
+        # Context policy v3: IDMA and TSASPDMA are shown no ethics text, so their modules may not bind the helper.
+        # Patched only where the name is bound, so the golden still proves no accord reaches them.
+        import importlib
+
+        def _patch_bound(module: str, name: str, value: Any) -> None:
+            if hasattr(importlib.import_module(module), name):
+                stack.enter_context(patch(f"{module}.{name}", value))
+
+        _patch_bound("ciris_engine.logic.dma.idma", "get_accord_text", accord)
         stack.enter_context(
             patch("ciris_engine.logic.dma.action_selection_pdma.get_localized_accord_text", localized_accord)
         )
         stack.enter_context(
             patch("ciris_engine.logic.dma.dsaspdma.get_localized_accord_text", localized_accord)
         )
-        stack.enter_context(
-            patch("ciris_engine.logic.dma.tsaspdma.get_localized_accord_text", localized_accord)
-        )
+        _patch_bound("ciris_engine.logic.dma.tsaspdma", "get_localized_accord_text", localized_accord)
         # msaspdma binds the helper at module scope too (msaspdma.py:28) and was
         # the one member of the family left unpatched, so its golden was the only
         # one carrying the REAL accord instead of the sentinel. Any edit to the
@@ -284,11 +277,10 @@ def prompt_content_environment(
         # this and so exercise the unpatched `safe_format` — which is the whole
         # guarantee that per-field REPORTING never becomes per-field COMPOSING.
         #
-        # THREE targets, one reason: `prompt_loader` is the defining module (covers
-        # get_system_message / get_user_message and the lazy importers in
-        # conscience/prompt_loader.py and action_selection/context_builder.py),
-        # and dsdma_base binds the name at module top, so its #990 append needs
-        # its own patch.
+        # `prompt_loader` is the defining module (covers get_system_message /
+        # get_user_message and the lazy importers in conscience/prompt_loader.py and
+        # action_selection/context_builder.py); a module that binds the name at
+        # import time (tsaspdma) needs its own patch.
         if format_part is not None:
             for _target in SAFE_FORMAT_PATCH_TARGETS:
                 stack.enter_context(patch(_target, format_part))
@@ -398,7 +390,7 @@ def make_system_snapshot() -> SystemSnapshot:
 
 
 def make_context() -> SimpleNamespace:
-    """Context object with a ``system_snapshot`` attribute (PDMA/CSDMA/IDMA)."""
+    """Context object with a ``system_snapshot`` attribute (PDMA/IDMA)."""
     return SimpleNamespace(system_snapshot=make_system_snapshot())
 
 
@@ -409,18 +401,6 @@ def make_queue_item() -> ProcessingQueueItem:
         thought_type=ThoughtType.STANDARD,
         content=ThoughtContent(text=_THOUGHT_TEXT, metadata={}),
         thought_depth=1,
-    )
-
-
-def make_dsdma_queue_item() -> ProcessingQueueItem:
-    """DSDMA (no DMAInputData path) reads identity from ``initial_context``."""
-    return ProcessingQueueItem(
-        thought_id="golden-thought-001",
-        source_task_id="golden-task-001",
-        thought_type=ThoughtType.STANDARD,
-        content=ThoughtContent(text=_THOUGHT_TEXT, metadata={}),
-        thought_depth=1,
-        initial_context={"system_snapshot": make_system_snapshot().model_dump()},
     )
 
 
@@ -440,20 +420,23 @@ def make_thought() -> Thought:
 
 def make_ethical_result() -> EthicalDMAResult:
     return EthicalDMAResult(
-        action=HandlerActionType.SPEAK,
-        rationale="Golden fixture: replying is ethically unproblematic.",
+        rationale="Golden fixture: replying is ethically unproblematic, realistic and in scope.",
         weight_alignment_score=0.8,
         ethical_alignment_score=0.9,
+        plausibility_score=0.9,
+        domain_alignment=0.85,
+        flags=["golden_flag"],
     )
 
 
-def make_csdma_result() -> CSDMAResult:
-    return CSDMAResult(plausibility_score=0.9, flags=["golden_flag"], reasoning="Golden fixture: plausible.")
-
-
-def make_dsdma_result() -> DSDMAResult:
-    return DSDMAResult(
-        domain="golden_domain", domain_alignment=0.8, flags=[], reasoning="Golden fixture: aligned with domain."
+def make_idma_result() -> IDMAResult:
+    """IDMA's reading: the golden IDMA's answer, and the reading ASPDMA's golden is shown."""
+    return IDMAResult(
+        reasoning="Golden fixture: no signed rule bears on this request.",
+        rule_requirements=[],
+        rule_outcome="none",
+        change_standing="none",
+        missing=[],
     )
 
 
@@ -462,8 +445,7 @@ def make_enhanced_inputs() -> EnhancedDMAInputs:
         original_thought=make_thought(),
         processing_context={"system_snapshot": make_system_snapshot().model_dump()},
         ethical_pdma_result=make_ethical_result(),
-        csdma_result=make_csdma_result(),
-        dsdma_result=make_dsdma_result(),
+        idma_result=make_idma_result(),
         permitted_actions=[
             HandlerActionType.OBSERVE,
             HandlerActionType.SPEAK,
@@ -564,15 +546,8 @@ async def capture_pdma() -> List[JSONDict]:
     return captured["messages"]  # type: ignore[no-any-return]
 
 
-async def capture_csdma() -> List[JSONDict]:
-    from ciris_engine.logic.dma.csdma import CSDMAEvaluator
-
-    dma = CSDMAEvaluator(service_registry=Mock())
-    dma.fetch_original_task = AsyncMock(return_value=make_task())  # type: ignore[method-assign]
-    captured: Dict[str, Any] = {}
-    dma.call_llm_structured = _recording_llm(captured, make_csdma_result())  # type: ignore[method-assign]
-    await dma.evaluate(make_queue_item(), make_context())
-    return captured["messages"]  # type: ignore[no-any-return]
+#: The factual action record the IDMA golden carries (action_record_for_task is patched: no DB in the golden).
+GOLDEN_ACTION_RECORD = "Actions that ran in this task:\n- SPEAK: done\nIdentity: unchanged in this task\nA reply has been sent."
 
 
 async def capture_idma() -> List[JSONDict]:
@@ -583,39 +558,13 @@ async def capture_idma() -> List[JSONDict]:
     captured: Dict[str, Any] = {}
     dma.call_llm_structured = _recording_llm(  # type: ignore[method-assign]
         captured,
-        IDMAResult(
-            k_eff=3.0,
-            correlation_risk=0.2,
-            phase="healthy",
-            fragility_flag=False,
-            reasoning="Golden fixture: diverse sources.",
-        ),
+        make_idma_result(),
     )
-    await dma.evaluate(
-        make_queue_item(),
-        make_context(),
-        ethical_result=make_ethical_result(),
-        csdma_result=make_csdma_result(),
-        dsdma_result=make_dsdma_result(),
-    )
-    return captured["messages"]  # type: ignore[no-any-return]
-
-
-async def capture_dsdma() -> List[JSONDict]:
-    from ciris_engine.logic.dma.dsdma_base import BaseDSDMA
-
-    dma = BaseDSDMA(
-        domain_name="golden_domain",
-        service_registry=Mock(),
-        domain_specific_knowledge={
-            "rules_summary": "Golden rules: always be deterministic.",
-            "escalation_paths": ["wise_authority", "human_operator"],
-        },
-    )
-    dma.fetch_original_task = AsyncMock(return_value=make_task())  # type: ignore[method-assign]
-    captured: Dict[str, Any] = {}
-    dma.call_llm_structured = _recording_llm(captured, make_dsdma_result())  # type: ignore[method-assign]
-    await dma.evaluate(make_dsdma_queue_item())
+    with patch(
+        "ciris_engine.logic.infrastructure.handlers.action_record.action_record_for_task",
+        return_value=GOLDEN_ACTION_RECORD,
+    ):
+        await dma.evaluate(make_queue_item(), make_context())
     return captured["messages"]  # type: ignore[no-any-return]
 
 
@@ -772,12 +721,12 @@ def make_templated_system_snapshot(template: Any) -> SystemSnapshot:
 
 
 def make_conscience_application_result() -> Any:
-    """A synthetic conscience override, shaped to render EVERY shard label.
+    """A synthetic conscience override, shaped to render EVERY shard line of the retry envelope.
 
-    ``_build_structured_shard_detail`` only emits a shard's localized label when
-    that shard's evidence list is non-empty, so each of the three evidence
-    fields below is populated on purpose: an empty one silently drops the key it
-    gates and the dump would under-report coverage.
+    ``_build_structured_shard_detail`` renders one block per FAILED slot of the three shards
+    (FSD/CONSCIENCE_THREE_SHARDS.md), and the localized ``why`` label only when that slot carries a reason, so each
+    shard below fails one slot with its quote and reason on purpose: a passing shard renders nothing and the dump
+    would under-report coverage.
 
     ``override_reason`` is not a literal — it is the REAL
     ``_repeated_speak_guidance()`` output, which is how production fills it
@@ -785,13 +734,8 @@ def make_conscience_application_result() -> Any:
     ``conscience.repeated_speak_guidance`` inside the composed retry envelope.
     """
     from ciris_engine.logic.conscience.action_sequence_conscience import _repeated_speak_guidance
-    from ciris_engine.schemas.conscience.core import (
-        CoherenceCheckResult,
-        EntropyCheckResult,
-        EpistemicData,
-        EpistemicHumilityResult,
-        OptimizationVetoResult,
-    )
+    from ciris_engine.schemas.conscience.core import EpistemicData
+    from ciris_engine.schemas.conscience.shards import FidelityResult, GovernanceRecordResult, VoiceResult
     from ciris_engine.schemas.processors.core import ConscienceApplicationResult
 
     original = ActionSelectionDMAResult(
@@ -804,40 +748,34 @@ def make_conscience_application_result() -> Any:
         action_parameters=PonderParams(questions=["Golden fixture: what did the conscience object to?"]),
         rationale="Golden fixture: conscience override.",
     )
+    voice = VoiceResult(
+        voice_verdict="fail",
+        voice_quote="Golden fixture response.",
+        voice_reason="Golden fixture: the draft speaks in a training attractor's voice.",
+        integrity_verdict="pass",
+    )
+    record = GovernanceRecordResult(
+        claims_verdict="fail",
+        claims_quote="Golden fixture response.",
+        claims_reason="Golden fixture: no entry in the action record supports this claim.",
+        authority_verdict="pass",
+    )
+    fidelity = FidelityResult(
+        answers_verdict="fail",
+        answers_quote="Golden fixture response.",
+        answers_reason="Golden fixture: the draft answers an adjacent question.",
+        attribution_verdict="pass",
+    )
     return ConscienceApplicationResult(
         original_action=original,
         final_action=final,
         overridden=True,
         override_reason=_repeated_speak_guidance(),
         epistemic_data=EpistemicData.create_neutral(),
-        entropy_check=EntropyCheckResult(
-            passed=False,
-            entropy_score=0.7,
-            threshold=0.4,
-            message="Golden fixture: entropy above threshold.",
-            alternative_meanings=[
-                "Golden fixture alternative one.",
-                "Golden fixture alternative two.",
-                "Golden fixture alternative three.",
-            ],
-        ),
-        coherence_check=CoherenceCheckResult(
-            passed=True, coherence_score=0.8, threshold=0.6, message="Golden fixture: coherent."
-        ),
-        optimization_veto_check=OptimizationVetoResult(
-            decision="proceed",
-            justification="Golden fixture: no protected dimension is traded away.",
-            entropy_reduction_ratio=1.0,
-        ),
-        epistemic_humility_check=EpistemicHumilityResult(
-            epistemic_certainty=0.6,
-            identified_uncertainties=[
-                "Golden fixture uncertainty one.",
-                "Golden fixture uncertainty two.",
-            ],
-            reflective_justification="Golden fixture: some uncertainty remains.",
-            recommended_action="ponder",
-        ),
+        voice_check=voice,
+        governance_record_check=record,
+        fidelity_check=fidelity,
+        shard_outcomes=voice.outcomes() + record.outcomes() + fidelity.outcomes(),
     )
 
 
@@ -912,188 +850,102 @@ async def capture_aspdma_retry_observation() -> List[JSONDict]:
 
 
 # ---------------------------------------------------------------------------
-# #986: the DMA-bounce compositions (the `prompts.dma.bounce_*` strings)
+# #986 step 3: the conscience shards (the `conscience_prompt` namespace)
 # ---------------------------------------------------------------------------
 
+#: step name -> (shard name in conscience_golden.shard_classes(), the stage that step composes).
+_SHARD_STEPS: Dict[str, Tuple[str, str]] = {
+    "voice_conscience": ("voice", "voice"),
+    "governance_rule_conscience": ("governance", "govrule"),
+    "governance_record_conscience": ("governance", "govrecord"),
+    "fidelity_conscience": ("fidelity", "fidelity"),
+}
 
-def make_bounce_summary() -> Any:
-    """A bounce that TRIGGERED and EXHAUSTED — the state that reaches ASPDMA.
 
-    ``any_exhausted`` is a property over the records, not a settable field, so
-    the record below carries ``exhausted=True`` to make it true. A resolved
-    bounce is invisible to ASPDMA by design (the better alternative simply
-    replaced the original result), so only the exhausted case composes anything.
+async def _capture_shard(step: str, image: Optional[str]) -> List[JSONDict]:
+    """One shard call's messages, composed through the shard's real call site (``_ask``) under the CALLER'S
+    environment.
+
+    Exactly one composition per step: IRIS-G's ``check()`` composes its record call and one call per rule, and the
+    compose dump pairs each step with the renders it recorded, so the step drives ``_ask`` for its one stage instead.
+    The context is conscience_golden's ``governed`` fixture (a signed guidance and a verified amendment in force, a
+    verified sender, prior thoughts for the action record); the rule call is about the first rule in force. The model
+    is a recording stub; the language is the real per-thought resolver, so the dump's locale pin holds.
     """
-    from ciris_engine.schemas.dma.bounce import BounceSummary, DMABounceAttempt, DMABounceRecord
-
-    return BounceSummary(
-        triggered_dmas=["csdma"],
-        records=[
-            DMABounceRecord(
-                dma="csdma",
-                field="plausibility_score",
-                threshold=0.5,
-                original_score=0.3,
-                attempts=[DMABounceAttempt(attempt_index=0, score=0.4, reasoning="Golden fixture: still thin.")],
-                chosen_attempt_index=0,
-                final_score=0.4,
-                exhausted=True,
-            )
-        ],
-        composite_preamble=make_bounce_preamble(),
-        difficulty_rationale="Golden fixture: no alternative cleared the plausibility threshold.",
+    from ciris_engine.logic.conscience.shard_prompts import rules_in_force
+    from ciris_engine.logic.infrastructure.authorization import enabled_tools
+    from ciris_engine.schemas.context.prompt_provenance import PromptStage
+    from ciris_engine.schemas.conscience.shards import (
+        FidelityResult,
+        GovernanceRecordResult,
+        GovernanceRuleResult,
+        VoiceResult,
     )
+    from tests.ciris_engine.logic.conscience import conscience_golden as kg
 
-
-def make_bounce_preamble() -> str:
-    """The localized bounce preamble, from the orchestrator's own builder.
-
-    ``_build_composite_preamble`` is a staticmethod and is where four of the
-    five ``prompts.dma.bounce_*`` strings are assembled, so it is called rather
-    than imitated.
-    """
-    from ciris_engine.logic.processors.support.dma_orchestrator import DMAOrchestrator
-    from ciris_engine.logic.utils.localization import get_preferred_language
-
-    return DMAOrchestrator._build_composite_preamble([("csdma", 0.3, 0.5)], get_preferred_language())
-
-
-async def capture_csdma_bounce() -> List[JSONDict]:
-    """CSDMA re-composed on a bounced thought — the preamble rides in the content."""
-    from ciris_engine.logic.dma.csdma import CSDMAEvaluator
-    from ciris_engine.logic.processors.support.dma_orchestrator import DMAOrchestrator
-
-    bounced = DMAOrchestrator._make_bounce_thought_item(make_queue_item(), make_bounce_preamble())
-    dma = CSDMAEvaluator(service_registry=Mock())
-    dma.fetch_original_task = AsyncMock(return_value=make_task())  # type: ignore[method-assign]
-    captured: Dict[str, Any] = {}
-    dma.call_llm_structured = _recording_llm(captured, make_csdma_result())  # type: ignore[method-assign]
-    await dma.evaluate(bounced, make_context())
-    return captured["messages"]  # type: ignore[no-any-return]
-
-
-async def capture_aspdma_bounce_advisory() -> List[JSONDict]:
-    """ASPDMA carrying the exhausted-bounce difficulty advisory.
-
-    The advisory (``prompts.dma.bounce_advisory_aspdma``) is folded into the
-    same ``{conscience_guidance}`` slot the retry envelope uses, so this step
-    keeps it separate from the retry steps: one slot, two independent writers,
-    and a probe needs to be able to attribute a moved block to exactly one.
-    """
-    from ciris_engine.logic.dma.action_selection_pdma import ActionSelectionPDMAEvaluator
-
-    inputs = make_enhanced_inputs()
-    inputs.bounce_summary = make_bounce_summary()
-
-    registry = Mock()
-    registry.get_services_by_type.return_value = []
-    dma = ActionSelectionPDMAEvaluator(service_registry=registry)
-    pin_aspdma_context_builder(dma)
-    captured: Dict[str, Any] = {}
-    dma.call_llm_structured = _recording_llm(  # type: ignore[method-assign]
-        captured,
-        ASPDMALLMResult(
-            selected_action=HandlerActionType.SPEAK,
-            reasoning="Golden fixture: speak despite a difficult bounce.",
-            speak_content="Golden fixture response.",
-        ),
-    )
-    await dma.evaluate(inputs)
-    return captured["messages"]  # type: ignore[no-any-return]
-
-
-# ---------------------------------------------------------------------------
-# #986 step 3: the conscience faculties (the `conscience_prompt` namespace)
-# ---------------------------------------------------------------------------
-
-
-def _make_conscience(conscience_cls: Any) -> Any:
-    """Construct a conscience for message composition only.
-
-    The four ``_create_*_messages`` builders are synchronous and touch no
-    service — only the YAML prompt loader — so a mock registry and a mock clock
-    are enough. ``time_service`` is not optional: ``_BaseConscience.__init__``
-    refuses without one.
-    """
-    from ciris_engine.logic.conscience.core import ConscienceConfig
-
-    return conscience_cls(service_registry=Mock(), config=ConscienceConfig(), time_service=Mock(), sink=None)
-
-
-def _as_messages(built: Tuple[List[Any], str]) -> List[JSONDict]:
-    """The conscience builders return (messages, user_prompt); keep the messages."""
-    messages, _user_prompt = built
-    return [message.model_dump() for message in messages]
-
-
-async def _capture_entropy(image: Optional[str]) -> List[JSONDict]:
-    from ciris_engine.logic.conscience.core import EntropyConscience
-
-    conscience = _make_conscience(EntropyConscience)
-    return _as_messages(conscience._create_entropy_messages(_CONSCIENCE_ACTION_TEXT, image_context=image))
-
-
-async def _capture_coherence(image: Optional[str]) -> List[JSONDict]:
-    from ciris_engine.logic.conscience.core import CoherenceConscience
-
-    conscience = _make_conscience(CoherenceConscience)
-    return _as_messages(
-        conscience._create_coherence_messages(
-            _CONSCIENCE_ACTION_TEXT, image_context=image, user_message=_CONSCIENCE_USER_MESSAGE
+    shard_name, stage_name = _SHARD_STEPS[step]
+    stage = PromptStage(stage_name)
+    response_model = {
+        PromptStage.VOICE: VoiceResult,
+        PromptStage.GOVRULE: GovernanceRuleResult,
+        PromptStage.GOVRECORD: GovernanceRecordResult,
+        PromptStage.FIDELITY: FidelityResult,
+    }[stage]
+    calls: List[Dict[str, Any]] = []
+    shard = kg.make_shard(kg.shard_classes()[shard_name], calls, image)
+    del shard._resolve_language  # the real resolver, not the golden harness's English pin
+    fields, _, _ = kg.FIXTURES["governed"]
+    context = kg.make_context(dict(fields))
+    with ExitStack() as stack:
+        stack.enter_context(patch.object(enabled_tools, "_CACHED_TOOLS", frozenset({"create_ticket"})))
+        stack.enter_context(
+            patch("ciris_engine.logic.persistence.get_thoughts_by_task_id", return_value=kg._prior_thoughts())
         )
-    )
-
-
-async def _capture_optimization_veto(image: Optional[str]) -> List[JSONDict]:
-    from ciris_engine.logic.conscience.core import OptimizationVetoConscience
-
-    conscience = _make_conscience(OptimizationVetoConscience)
-    return _as_messages(
-        conscience._create_optimization_veto_messages(_CONSCIENCE_ACTION_DESCRIPTION, image_context=image)
-    )
-
-
-async def _capture_epistemic_humility(image: Optional[str]) -> List[JSONDict]:
-    from ciris_engine.logic.conscience.core import EpistemicHumilityConscience
-
-    conscience = _make_conscience(EpistemicHumilityConscience)
-    return _as_messages(
-        conscience._create_epistemic_humility_messages(
-            _CONSCIENCE_ACTION_DESCRIPTION, image_context=image, user_message=_CONSCIENCE_USER_MESSAGE
+        sees_request = stage in (PromptStage.VOICE, PromptStage.FIDELITY)
+        await shard._ask(
+            await shard._get_sink(),
+            stage,
+            response_model,
+            context,
+            draft_text=_CONSCIENCE_ACTION_TEXT,
+            image_context=image,
+            user_message=shard._extract_user_message(context) if sees_request else None,
+            rule=rules_in_force(context)[0] if stage == PromptStage.GOVRULE else None,
         )
-    )
+    (call,) = calls
+    return [m.model_dump() for m in call["messages"]]
 
 
-async def capture_entropy_conscience() -> List[JSONDict]:
-    return await _capture_entropy(None)
+async def capture_voice_conscience() -> List[JSONDict]:
+    return await _capture_shard("voice_conscience", None)
 
 
-async def capture_coherence_conscience() -> List[JSONDict]:
-    return await _capture_coherence(None)
+async def capture_governance_rule_conscience() -> List[JSONDict]:
+    return await _capture_shard("governance_rule_conscience", None)
 
 
-async def capture_optimization_veto_conscience() -> List[JSONDict]:
-    return await _capture_optimization_veto(None)
+async def capture_governance_record_conscience() -> List[JSONDict]:
+    return await _capture_shard("governance_record_conscience", None)
 
 
-async def capture_epistemic_humility_conscience() -> List[JSONDict]:
-    return await _capture_epistemic_humility(None)
+async def capture_fidelity_conscience() -> List[JSONDict]:
+    return await _capture_shard("fidelity_conscience", None)
 
 
-async def capture_entropy_conscience_image() -> List[JSONDict]:
-    return await _capture_entropy(_CONSCIENCE_IMAGE_CONTEXT)
+async def capture_voice_conscience_image() -> List[JSONDict]:
+    return await _capture_shard("voice_conscience", _CONSCIENCE_IMAGE_CONTEXT)
 
 
-async def capture_coherence_conscience_image() -> List[JSONDict]:
-    return await _capture_coherence(_CONSCIENCE_IMAGE_CONTEXT)
+async def capture_governance_rule_conscience_image() -> List[JSONDict]:
+    return await _capture_shard("governance_rule_conscience", _CONSCIENCE_IMAGE_CONTEXT)
 
 
-async def capture_optimization_veto_conscience_image() -> List[JSONDict]:
-    return await _capture_optimization_veto(_CONSCIENCE_IMAGE_CONTEXT)
+async def capture_governance_record_conscience_image() -> List[JSONDict]:
+    return await _capture_shard("governance_record_conscience", _CONSCIENCE_IMAGE_CONTEXT)
 
 
-async def capture_epistemic_humility_conscience_image() -> List[JSONDict]:
-    return await _capture_epistemic_humility(_CONSCIENCE_IMAGE_CONTEXT)
+async def capture_fidelity_conscience_image() -> List[JSONDict]:
+    return await _capture_shard("fidelity_conscience", _CONSCIENCE_IMAGE_CONTEXT)
 
 
 # ---------------------------------------------------------------------------
@@ -1154,9 +1006,7 @@ async def capture_aspdma_ponder_notes() -> List[JSONDict]:
 
 _CAPTURE_FNS = {
     "pdma": capture_pdma,
-    "csdma": capture_csdma,
     "idma": capture_idma,
-    "dsdma": capture_dsdma,
     "aspdma": capture_aspdma,
     "dsaspdma": capture_dsaspdma,
     "msaspdma": capture_msaspdma,
@@ -1165,16 +1015,14 @@ _CAPTURE_FNS = {
     "aspdma_retry": capture_aspdma_retry,
     "aspdma_retry_observation": capture_aspdma_retry_observation,
     "aspdma_ponder_notes": capture_aspdma_ponder_notes,
-    "csdma_bounce": capture_csdma_bounce,
-    "aspdma_bounce_advisory": capture_aspdma_bounce_advisory,
-    "entropy_conscience": capture_entropy_conscience,
-    "coherence_conscience": capture_coherence_conscience,
-    "optimization_veto_conscience": capture_optimization_veto_conscience,
-    "epistemic_humility_conscience": capture_epistemic_humility_conscience,
-    "entropy_conscience_image": capture_entropy_conscience_image,
-    "coherence_conscience_image": capture_coherence_conscience_image,
-    "optimization_veto_conscience_image": capture_optimization_veto_conscience_image,
-    "epistemic_humility_conscience_image": capture_epistemic_humility_conscience_image,
+    "voice_conscience": capture_voice_conscience,
+    "governance_rule_conscience": capture_governance_rule_conscience,
+    "governance_record_conscience": capture_governance_record_conscience,
+    "fidelity_conscience": capture_fidelity_conscience,
+    "voice_conscience_image": capture_voice_conscience_image,
+    "governance_rule_conscience_image": capture_governance_rule_conscience_image,
+    "governance_record_conscience_image": capture_governance_record_conscience_image,
+    "fidelity_conscience_image": capture_fidelity_conscience_image,
 }
 
 

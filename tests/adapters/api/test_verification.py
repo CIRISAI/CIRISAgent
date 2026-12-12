@@ -1,10 +1,11 @@
-"""Tests for deletion verification API endpoints (substrate Ed25519 surface).
+"""Tests for deletion verification API endpoints (one composite signature, agent 3.0).
 
-The 2.9.7 DRY purge deleted the homegrown RSA-PSS signer; deletion proofs
-are now signed/verified via the persist Engine's local Ed25519 identity
-(``Engine.local_sign`` / ``Engine.verify_hybrid``) over RFC 8785 (JCS)
-canonical bytes. These tests wire a real persist Engine (shared
-``persist_engine`` fixture) and drive the full HTTP surface.
+Deletion proofs are signed and verified through the persist Engine: one
+ML-DSA-65-Ed25519 composite under the domain ``ciris.agent.dsar_proof.v1`` over
+the RFC 8785 (JCS) canonical bytes. No wheel with persist 62's signing surface
+is installed here yet, so these drive the full HTTP surface over
+``tests/fixtures/composite_engine`` (that surface and nothing else). Rerun
+against the real Engine when the 0.6 wheel exists.
 """
 
 from datetime import datetime, timezone
@@ -15,6 +16,34 @@ from fastapi.testclient import TestClient
 
 from ciris_engine.logic.adapters.api.app import create_app
 from ciris_engine.logic.adapters.api.routes.verification import DeletionProof, sign_deletion_proof
+from tests.fixtures.composite_engine import CompositeEngine
+
+
+class _Engine(CompositeEngine):
+    def local_public_key_b64(self) -> str:
+        """The key-download route's source. Not confirmed present on persist 62: check with the wheel."""
+        return "RklYVFVSRS1FRDI1NTE5LUhBTEY="
+
+
+@pytest.fixture
+def test_db():
+    """No real database: this file drives the route over the persist 62 signing surface only. (The real-engine
+    boot behind the shared fixture stops on the shipped accord manifest signature until it is re-signed.)"""
+    return None
+
+
+@pytest.fixture
+def persist_engine():
+    """The persist 62 signing surface, wired as the process engine (shadows the real-engine fixture)."""
+    import ciris_engine.logic.persistence.models.graph as graph_mod
+
+    prior_engine, prior_dsn = graph_mod._engine, graph_mod._engine_dsn
+    fake = _Engine("node-key-1")
+    graph_mod._engine, graph_mod._engine_dsn = fake, "sqlite:///:memory:"
+    try:
+        yield fake
+    finally:
+        graph_mod._engine, graph_mod._engine_dsn = prior_engine, prior_dsn
 
 
 @pytest.fixture
@@ -175,7 +204,6 @@ class TestManualSignatureVerification:
             "deleted_at": proof.deleted_at,
             "signature": proof.signature,
             "public_key_id": proof.public_key_id,
-            "signature_pqc": proof.signature_pqc,
         }
 
     def test_manual_verification_success(self, client, valid_deletion_proof):
@@ -213,7 +241,8 @@ class TestGetCurrentPublicKeyInfo:
         assert data["success"] is True
         assert data["data"]["public_key_id"] == persist_engine.local_derived_key_id()
         assert data["data"]["download_url"].endswith(".pub")
-        assert "Ed25519" in data["data"]["algorithm"]
+        assert "ML-DSA-65-Ed25519" in data["data"]["algorithm"]
+        assert "ciris.agent.dsar_proof.v1" in data["data"]["algorithm"]
 
 
 class TestVerificationIntegration:
@@ -258,35 +287,34 @@ class TestVerificationIntegration:
                 "deleted_at": proof.deleted_at,
                 "signature": proof.signature,
                 "public_key_id": proof.public_key_id,
-                "signature_pqc": proof.signature_pqc,
-            },
+                },
         )
         assert manual_response.status_code == status.HTTP_200_OK
         assert manual_response.json()["data"]["valid"] is True
 
-    def test_proof_verifiable_offline_with_published_key(self, client, valid_deletion_proof):
-        """The downloaded key + JCS canonical bytes verify the proof independently."""
+    def test_a_proof_naming_another_signer_is_invalid(self, client, persist_engine, valid_deletion_proof):
+        """The route attests THIS node's deletions: another held identity's valid signature is not a proof."""
         import base64
 
-        from ciris_adapters.ciris_verify.ffi_bindings import jcs_canonicalize
+        from ciris_engine.logic.adapters.api.routes.verification import _canonical_proof_bytes
 
-        key_id = valid_deletion_proof.public_key_id
-        key_response = client.get(f"/v1/verification/keys/{key_id}.pub")
-        assert key_response.status_code == status.HTTP_200_OK
-
-        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-
-        public_key = Ed25519PublicKey.from_public_bytes(base64.b64decode(key_response.text))
-        canonical = jcs_canonicalize(
-            {
-                "deletion_id": valid_deletion_proof.deletion_id,
-                "user_identifier": valid_deletion_proof.user_identifier,
-                "sources_deleted": valid_deletion_proof.sources_deleted,
-                "deleted_at": valid_deletion_proof.deleted_at,
+        persist_engine.hold("someone-else")
+        canonical = _canonical_proof_bytes(
+            valid_deletion_proof.deletion_id,
+            valid_deletion_proof.user_identifier,
+            valid_deletion_proof.sources_deleted,
+            valid_deletion_proof.deleted_at,
+        )
+        forged = valid_deletion_proof.model_copy(
+            update={
+                "public_key_id": "someone-else",
+                "signature": base64.b64encode(
+                    persist_engine.sign_as("someone-else", "ciris.agent.dsar_proof.v1", canonical)
+                ).decode(),
             }
         )
-        # Raises InvalidSignature on failure
-        public_key.verify(base64.b64decode(valid_deletion_proof.signature), canonical)
+        response = client.post("/v1/verification/deletion", json={"deletion_proof": forged.model_dump()})
+        assert response.json()["data"]["valid"] is False
 
 
 class TestVerificationErrorHandling:
@@ -317,14 +345,42 @@ class TestVerificationErrorHandling:
         assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
 
 
-class TestHybridRequired:
-    """CIRISAgent#1348: a proof verifies only with its ML-DSA-65 half."""
+class TestOneCompositeSignature:
+    """Eric, 2026-12-04: one composite signature everywhere."""
 
-    def test_a_proof_carries_both_halves(self, valid_deletion_proof):
-        assert valid_deletion_proof.signature_pqc
+    def test_a_proof_carries_one_signature_and_names_its_algorithm(self, persist_engine, valid_deletion_proof):
+        import base64
 
-    def test_a_proof_without_its_pqc_half_is_invalid(self, client, valid_deletion_proof):
-        stripped = valid_deletion_proof.model_copy(update={"signature_pqc": None})
-        response = client.post("/v1/verification/deletion", json={"deletion_proof": stripped.model_dump()})
+        assert "signature_pqc" not in DeletionProof.model_fields
+        assert valid_deletion_proof.signature_alg == "ML-DSA-65-Ed25519"
+        assert len(base64.b64decode(valid_deletion_proof.signature)) == 3373
+        assert [d for d, _ in persist_engine.sign_calls] == ["ciris.agent.dsar_proof.v1"]
+
+    def test_a_lone_ed25519_signature_is_invalid(self, client, valid_deletion_proof):
+        import base64
+
+        lone = valid_deletion_proof.model_copy(update={"signature": base64.b64encode(b"\x01" * 64).decode()})
+        response = client.post("/v1/verification/deletion", json={"deletion_proof": lone.model_dump()})
         assert response.status_code == status.HTTP_200_OK
+        assert response.json()["data"]["valid"] is False
+
+    def test_a_signature_made_under_another_domain_is_invalid(self, client, persist_engine, valid_deletion_proof):
+        import base64
+
+        from ciris_engine.logic.adapters.api.routes.verification import _canonical_proof_bytes
+
+        canonical = _canonical_proof_bytes(
+            valid_deletion_proof.deletion_id,
+            valid_deletion_proof.user_identifier,
+            valid_deletion_proof.sources_deleted,
+            valid_deletion_proof.deleted_at,
+        )
+        other = persist_engine.sign_composite("ciris.agent.external_data_sql.v1", canonical)
+        moved = valid_deletion_proof.model_copy(update={"signature": base64.b64encode(other).decode()})
+        response = client.post("/v1/verification/deletion", json={"deletion_proof": moved.model_dump()})
+        assert response.json()["data"]["valid"] is False
+
+    def test_another_algorithm_name_is_invalid(self, client, valid_deletion_proof):
+        named = valid_deletion_proof.model_copy(update={"signature_alg": "Ed25519"})
+        response = client.post("/v1/verification/deletion", json={"deletion_proof": named.model_dump()})
         assert response.json()["data"]["valid"] is False

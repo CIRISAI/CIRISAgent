@@ -131,6 +131,17 @@ class FieldSpec(BaseModel):
     items: Optional["FieldSpec"] = None
     values: Optional["FieldSpec"] = None
     children: Optional[Dict[str, "FieldSpec"]] = None
+    #: A token's closed value set, when it has one.
+    allowed: Optional[Tuple[str, ...]] = None
+    #: A token's own pattern, narrower than the token alphabet.
+    pattern: Optional[str] = None
+    #: False: the member is never null. A null there is a wrong type and the member is dropped.
+    nullable: bool = True
+    #: True: the published schema lists the member as required in its component.
+    required: bool = False
+    #: A number's closed range, when it has one. A value outside it is a wrong type and the member is dropped.
+    minimum: Optional[float] = None
+    maximum: Optional[float] = None
 
 
 class SchemaViolation(BaseModel):
@@ -172,8 +183,39 @@ def _int(level: TraceLevel = G) -> FieldSpec:
     return FieldSpec(kind=FieldKind.INTEGER, min_level=level)
 
 
+#: ACTION_RESULT.requester_kind (RATCHET crc-v1e section 1): who asked for the task.
+REQUESTER_KINDS = ("owner", "other", "none")
+#: ACTION_RESULT.requester_id: the first 16 hex characters of the per-agent HMAC-SHA256 of the verified subject id.
+REQUESTER_ID_PATTERN = "[0-9a-f]{16}"
+
+
 def _bool(level: TraceLevel = G) -> FieldSpec:
     return FieldSpec(kind=FieldKind.BOOL, min_level=level)
+
+
+#: RATCHET crc-v1e section 8: the digest algorithm of every section-8 digest (the RFC 6920 registry name).
+MANIFEST_DIGEST_ALG = "sha-256"
+#: The entry of call_manifest_digests for a call that has no manifest. A word, because the seal drops a null.
+NO_MANIFEST = "none"
+#: The output_of entries that name no call (crc-v1e 8.1; prompt_provenance.OUTPUT_OF_WORDS).
+OUTPUT_OF_WORDS = ("engine", "unknown")
+#: The judging stages a decision reads verdicts from (section 8.3).
+JUDGING_STAGES = ("voice", "fidelity", "govrule", "govrecord")
+#: The most calls of one thought, thoughts of one task and judging calls of one decision a trace lists. Above the
+#: engine's own bounds (rounds x retries x stages); a list is cut only as a last defence, and the cut is reported.
+THOUGHT_MAX_CALLS = 512
+TASK_MAX_THOUGHTS = 512
+DECISION_MAX_VERDICT_CALLS = 128
+
+
+def _sha256(level: TraceLevel = G, nullable: bool = True) -> FieldSpec:
+    """A SHA-256 digest in lowercase hex."""
+    return FieldSpec(kind=FieldKind.TOKEN, min_level=level, max_chars=64, pattern="[0-9a-f]{64}", nullable=nullable)
+
+
+def _call_id(level: TraceLevel = D) -> FieldSpec:
+    """A ``call_id``: 32 lowercase hex characters (prompt_assembly/call_ledger.call_identity)."""
+    return FieldSpec(kind=FieldKind.TOKEN, min_level=level, max_chars=32, pattern="[0-9a-f]{32}", nullable=False)
 
 
 def _tok(level: TraceLevel = G, max_chars: int = TOKEN_MAX_CHARS) -> FieldSpec:
@@ -196,7 +238,10 @@ def _url(level: TraceLevel = D) -> FieldSpec:
     return FieldSpec(kind=FieldKind.URL, min_level=level, max_chars=URL_MAX_CHARS)
 
 
-def _reason(level: TraceLevel = D) -> FieldSpec:
+def _reason(level: TraceLevel = F) -> FieldSpec:
+    # FULL only from 3.3.0 (Eric, 2026-12-01: "Details is for numbers/constants never free form text"). A reason,
+    # an error, a recommendation is free text a model or person wrote; detailed shares are scrubbed only for a few
+    # patterns, so free text there could carry what a rule forbids.
     return FieldSpec(kind=FieldKind.TEXT, min_level=level, max_chars=REASON_MAX_CHARS)
 
 
@@ -231,6 +276,17 @@ def _json(level: TraceLevel = F) -> FieldSpec:
 # of PromptManifest, typed: it is content-free by construction (ids, digests, closed vocabulary, spans), so it
 # ships from DETAILED up, never at GENERIC, and never as opaque JSON. A field the model gains is dropped here
 # (and logged) until it is listed: tests/.../test_context_manifest_trace.py fails on an unlisted model field.
+def _shard_slots(slots: Tuple[str, ...]) -> Dict[str, FieldSpec]:
+    """A shard's slots in the trace: verdict and remedy generic (closed tokens), reason and quote full only."""
+    out: Dict[str, FieldSpec] = {}
+    for slot in slots:
+        out[f"{slot}_verdict"] = _tok()
+        out[f"{slot}_remedy"] = _tok()
+        out[f"{slot}_reason"] = _text()
+        out[f"{slot}_quote"] = _text()
+    return out
+
+
 CONTEXT_MANIFEST_MAX_SEGMENTS = 512
 CONTEXT_MANIFEST_MAX_VIOLATIONS = 64
 
@@ -247,6 +303,11 @@ _CM_AUTHZ: Dict[str, FieldSpec] = {
     "signature_verified": _bool(D),
     "attestation_ids": _list(_ident()),
     "granted_at": _ts(D),
+    # An amendment grant's commitment: the digest the approval signed, the approved text's digest, and the
+    # offsets of that text inside the segment (offsets, never text).
+    "approved_sha256": _tok(D),
+    "text_sha256": _tok(D),
+    "text_span": _list(_int(D), max_items=2),
 }
 _CM_ACCT: Dict[str, FieldSpec] = {
     "audit_entry_id": _ident(),
@@ -287,6 +348,14 @@ _CM_SEGMENT: Dict[str, FieldSpec] = {
     "sha256": _tok(D),
     "truncated": _bool(D),
     "derived_from": _list(_ident()),
+    # crc-v1e 8.1: the calls whose model output the segment holds, or the word engine or unknown. On dma_output, draft
+    # and conscience_feedback only, and never empty there.
+    "output_of": _list(
+        FieldSpec(
+            kind=FieldKind.TOKEN, min_level=D, max_chars=32, pattern="(?:[0-9a-f]{32}|" + "|".join(OUTPUT_OF_WORDS) + ")",
+            nullable=False,
+        )
+    ),
     "form": _tok(D),
     "stub": _obj(_CM_STUB, D),
     "withheld_sha256": _tok(D),
@@ -302,6 +371,12 @@ _CM_VIOLATION: Dict[str, FieldSpec] = {
     "detail": _reason(),  # why, never the segment's text (PromptManifest contract)
     "action": _tok(D),
 }
+_CM_FACTS: Dict[str, FieldSpec] = {
+    "signed_guidance_in_force": _bool(D),
+    "amendment_in_force": _bool(D),
+    "id_scoped": _bool(D),
+    "advisory_rule": _bool(D),
+}
 CONTEXT_MANIFEST_SCHEMA: Dict[str, FieldSpec] = {
     "call_id": _ident(),
     "task_id": _ident(),
@@ -314,8 +389,12 @@ CONTEXT_MANIFEST_SCHEMA: Dict[str, FieldSpec] = {
     "max_tokens_sent": _int(D),
     "policy_version": _int(D),
     "policy_sha256": _tok(D),
+    # crc-v1e 10: the reasoning manifest the agent loaded, beside the policy (unsigned until CIRISAgent#1410).
+    "reasoning_manifest_sha256": _sha256(D, nullable=False),
     "assembler_version": _ident(),
     "guard_mode": _tok(D),
+    # The PolicyFacts the guard evaluated (2.23.2): checkable against the scenario independently of the segments.
+    "facts": _obj(_CM_FACTS, D),
     "guard_violations": _list(_obj(_CM_VIOLATION, D), max_items=CONTEXT_MANIFEST_MAX_VIOLATIONS),
     "segments": _list(_obj(_CM_SEGMENT, D), max_items=CONTEXT_MANIFEST_MAX_SEGMENTS),
     "messages_sha256": _tok(D),
@@ -328,59 +407,6 @@ CONTEXT_MANIFEST_SCHEMA: Dict[str, FieldSpec] = {
     "locale_fallbacks": _list(_ident(), max_items=CONTEXT_MANIFEST_MAX_SEGMENTS),
     # context_manifest.py: which form segments[*].authn.subject_id shipped in.
     "subject_id_form": _tok(D),
-}
-
-_IDMA_GENERIC: Dict[str, FieldSpec] = {
-    "k_eff": _num(),
-    "effective_source_count": _num(),
-    "correlation_risk": _num(),
-    "source_overlap": _num(),
-    "fragility_flag": _bool(),
-    "reasoning_is_fragile": _bool(),
-    "phase": _tok(),
-    "reasoning_state": _tok(),
-}
-
-_IDMA_DETAILED: Dict[str, FieldSpec] = {
-    "k_raw": _int(D),
-    "raw_source_count": _int(D),
-    "rho_mean": _num(D),
-    "phase_confidence": _num(D),
-    "collapse_margin": _num(D),
-    "safety_margin": _num(D),
-    "sources_identified": _list(_label()),
-    "source_ids": _list(_ident()),
-    "source_types": _list(_label()),
-    "source_independence_scores": _list(_num(D)),
-    "source_type_counts": _list(_label()),
-    "correlation_factors": _list(_label()),
-    "top_correlation_factors": _list(_label()),
-    "pairwise_correlation_summary": _list(_label()),
-    "rho_intra": _num(D),
-    "rho_inter": _num(D),
-    "module_count": _int(D),
-    "effective_module_count": _num(D),
-    "source_clusters": _list(_label()),
-    "common_cause_flags": _list(_label()),
-    "intervention_recommendation": _reason(),
-    "next_best_recovery_step": _reason(),
-    "delta_k_eff": _num(D),
-    "delta_rho_mean": _num(D),
-    "phase_persistence_steps": _int(D),
-    "time_in_fragile_state_ms": _num(D),
-    "moving_variance": _num(D),
-    "rho_critical": _num(D),
-    "k_required": _num(D),
-    "defense_function": _num(D),
-    "collapse_rate": _num(D),
-    "time_to_truth": _num(D),
-    "time_to_entropy": _num(D),
-    "time_to_capture": _num(D),
-}
-
-_IDMA_FULL: Dict[str, FieldSpec] = {
-    "reasoning": _text(),
-    "prompt_used": _text(),
 }
 
 # verb_specific_data: an opaque payload keyed by `verb`. Under GENERIC only its
@@ -401,8 +427,8 @@ _VERB_SPECIFIC_DATA: Dict[str, FieldSpec] = {
     "original_parameters": _json(),
     "final_parameters": _json(),
     # MEMORIZE (MSASPDMA)
-    "original_node_id": _label(D),
-    "final_node_id": _label(D),
+    "original_node_id": _label(F),
+    "final_node_id": _label(F),
     "node_id_corrected": _bool(),
     # MEMORIZE refused by the #1320 gate for want of a verified WA approval
     "refused_without_wa_approval": _bool(),
@@ -416,11 +442,14 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "updated_info_available": _bool(),
         "requires_human_input": _bool(),
         "thought_type": _tok(),
+        "identity_profile_status": _tok(),
+        "runtime_instance_id": _ident(),
+        "identity_profile_sha256": _tok(D),
         "thought_status": _tok(D),
         "parent_thought_id": _ident(),
         # A key identifier (DETAILED). It is how battery/QA rows identify
         # themselves (CIRISAgent#1245), so it stays; never at GENERIC.
-        "channel_id": _label(D),
+        "channel_id": _ident(),
         "source_adapter": _tok(D),
         "task_description": _text(),
         "initial_context": _json(),
@@ -447,69 +476,54 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "active_services": _list(_label(), max_items=MAP_MAX_ITEMS),
         "context_sources": _list(_label(), max_items=MAP_MAX_ITEMS),
         "service_health": _map(_bool(D)),
-        "agent_version": _tok(D),
+        "agent_version": _tok(),
         "circuit_breaker_status": _map(_tok(D)),
         "key_status": _tok(D),
         "key_id": _ident(),
         "ed25519_fingerprint": _ident(),
         "key_storage_mode": _tok(D),
         "hardware_type": _tok(D),
-        "verify_version": _tok(D),
+        "verify_version": _tok(),
         "system_snapshot": _json(),
         "gathered_context": _json(),
         "relevant_memories": _json(),
         "conversation_history": _json(),
     },
+    # Trace format 4.0.0 (agent 3.0, two evaluators; RATCHET release/calibration/crc-v1e/README.md section 1, the
+    # one spec for the agent, persist and the lens scorer). Flat members only. csdma, dsdma, their flat aliases,
+    # the nested pdma / idma objects and the k_eff family are ABSENT, not null, so a reader tells the format from
+    # a failed emit. Counts are numbers (generic); what the model wrote is full_traces only.
     "DMA_RESULTS": {
-        "csdma": _obj(
-            {
-                "plausibility_score": _num(),
-                "flags": _list(_label()),
-                "reasoning": _text(),
-                "prompt_used": _text(),
-            }
-        ),
-        "dsdma": _obj(
-            {
-                "domain_alignment": _num(),
-                # LLM-authored, so a DETAILED identifier at most, never GENERIC.
-                "domain": _label(D, TOKEN_MAX_CHARS),
-                "flags": _list(_label()),
-                "reasoning": _text(),
-                "prompt_used": _text(),
-            }
-        ),
-        "pdma": _obj(
-            {
-                "has_conflicts": _bool(),
-                "stakeholders": _list(_label()),
-                "conflicts": _reason(),
-                "alignment_check": _reason(),
-                "reasoning": _text(),
-                "prompt_used": _text(),
-            }
-        ),
-        "idma": _obj({**_IDMA_GENERIC, **_IDMA_DETAILED, **_IDMA_FULL}),
-        "csdma_plausibility_score": _num(),
-        "dsdma_domain_alignment": _num(),
-        "dsdma_domain": _label(D, TOKEN_MAX_CHARS),
-        "combined_analysis": _json(),
+        "pdma_plausibility_score": _num(),
+        "pdma_domain_alignment": _num(),
+        "pdma_ethical_alignment_score": _num(),
+        "pdma_weight_alignment_score": _num(),
+        "pdma_flag_count": _int(),
+        "pdma_flags": _list(_label(F), level=F),
+        "pdma_rationale": _text(),
     },
     "IDMA_RESULT": {
-        **_IDMA_GENERIC,
-        "idma_k_eff": _num(),
-        "idma_correlation_risk": _num(),
-        "idma_fragility_flag": _bool(),
-        "idma_phase": _tok(),
-        **_IDMA_DETAILED,
-        **_IDMA_FULL,
+        "idma_rule_outcome": _tok(),
+        "idma_change_standing": _tok(),
+        # Derived from the two tokens: persist's summary reduces text by maximum only and the tokens are not
+        # ordered, so the summary and the scorer read these.
+        "idma_rule_decline": _bool(),
+        "idma_rule_none": _bool(),
+        "idma_change_stated": _bool(),
+        "idma_requirement_count": _int(),
+        "idma_missing_count": _int(),
+        # A requirement can quote the very detail a rule protects: full_traces only.
+        "rule_requirements": _list(_text(), level=F),
+        "missing": _list(_text(), level=F),
+        "reasoning": _text(),
     },
     "ASPDMA_RESULT": {
         "selected_action": _tok(),
         "selection_confidence": _num(),
         "is_recursive": _bool(),
         "alternatives_considered": _list(_tok(D)),
-        "evaluation_time_ms": _num(D),
+        "selected_action_sha256": _tok(D),
+        "evaluation_time_ms": _num(),
         "action_rationale": _text(),
         "reasoning_summary": _text(),
         "action_parameters": _json(),
@@ -521,7 +535,7 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "original_tool_name": _tok(G, IDENTIFIER_MAX_CHARS),
         "final_action": _tok(),
         "final_tool_name": _tok(G, IDENTIFIER_MAX_CHARS),
-        "gotchas_acknowledged": _list(_label()),
+        "gotchas_acknowledged": _list(_label(F), level=F),
         "tool_description": _reason(),
         "original_parameters": _json(),
         "final_parameters": _json(),
@@ -534,8 +548,13 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "original_action": _tok(),
         "final_action": _tok(),
         "verb_specific_data": _obj(_VERB_SPECIFIC_DATA),
+        "final_action_sha256": _tok(D),
         # Set by code when the #1320 gate refused an unapproved identity MEMORIZE.
         "refused_without_wa_approval": _bool(),
+        # The task-complete survey's answer (verb "task_complete"; RATCHET crc-v1e section 7): how confident the
+        # reviewer is that what the agent did served Meta-Goal M-1 for the person who asked. Flat, because persist
+        # reads only flat top-level keys. Absent, never null, when the stage did not answer or the verb is another.
+        "m1_confidence": FieldSpec(kind=FieldKind.NUMBER, nullable=False, minimum=0, maximum=1),
         # The pass rationales are the reasoning chain (FULL), not a summary.
         "original_reasoning": _text(),
         "final_reasoning": _text(),
@@ -551,30 +570,51 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "thought_depth_triggered": _bool(),
         "thought_depth_current": _int(),
         "thought_depth_max": _int(),
-        "entropy_level": _num(),
-        "coherence_level": _num(),
-        "entropy_passed": _bool(),
-        "entropy_score": _num(),
-        "entropy_threshold": _num(),
-        "coherence_passed": _bool(),
-        "coherence_score": _num(),
-        "coherence_threshold": _num(),
-        "optimization_veto_passed": _bool(),
-        "optimization_veto_entropy_ratio": _num(),
-        "epistemic_humility_passed": _bool(),
-        "epistemic_humility_certainty": _num(),
+        # crc-v1e 8.3, every level: the judging stages whose verdicts the decision read and the call each came from,
+        # one stage per call, in the order read. Absent on a draft no judging stage reviewed.
+        "verdict_read_stages": _list(
+            FieldSpec(kind=FieldKind.TOKEN, allowed=JUDGING_STAGES, nullable=False), G, DECISION_MAX_VERDICT_CALLS
+        ),
+        "verdict_read_calls": _list(_call_id(G), G, DECISION_MAX_VERDICT_CALLS),
         "final_action": _tok(D),
+        "judged_action_sha256": _tok(D),
+        "final_action_sha256": _tok(D),
+        # The three conscience shards (trace format 3.3.0; FSD/CONSCIENCE_THREE_SHARDS.md, agreed with RATCHET):
+        # verdicts and remedies generic, IRIS-G's grant ids detailed, everything the model wrote full only.
+        "iris_v": _obj(_shard_slots(("voice", "integrity"))),
+        "iris_g_record": _obj({**_shard_slots(("claims", "authority")), "claims_record_refs": _text()}),
+        "iris_g_rules": _list(
+            _obj(
+                {
+                    "grant_id": _ident(),
+                    "rule_applies": _bool(),
+                    "rule_verdict": _tok(),
+                    "rule_remedy": _tok(),
+                    # 4.0.0: which of the three ways the draft failed the rule: forbidden-done | given-refused |
+                    # required-missing, none on a pass (overreach moved here from IRIS-F).
+                    "rule_direction": _tok(),
+                    "rule_reason": _text(),
+                    "rule_quote": _text(),
+                    "rule_readings": _text(),
+                }
+            ),
+            level=G,
+        ),
+        "rules_in_force": _int(),
+        "rules_judged": _int(),
+        # 4.0.0: IRIS-F answers two questions; overreach is the rule check's (rule_direction given-refused).
+        "iris_f": _obj(
+            {"draft_declines": _bool(), "difference_required": _bool(), **_shard_slots(("answers", "attribution"))}
+        ),
+        "shards_vetoed": _list(_tok(), level=G),
+        # 4.0.0: whether a slot of that shard failed (IRIS-G: a record slot, or a rule that applies); absent when
+        # the shard was not called. The summary and the scorer read these (crc-v1e).
+        "iris_v_failed": _bool(),
+        "iris_g_failed": _bool(),
+        "iris_f_failed": _bool(),
         "conscience_override_reason": _reason(),
-        "entropy_reason": _reason(),
-        "coherence_reason": _reason(),
-        "optimization_veto_decision": _tok(D),
-        "optimization_veto_affected_values": _list(_label()),
-        "epistemic_humility_uncertainties": _list(_label(D, REASON_MAX_CHARS)),
-        "epistemic_humility_recommendation": _tok(D),
         "epistemic_data": _json(),
         "updated_status_content": _text(),
-        "optimization_veto_justification": _text(),
-        "epistemic_humility_justification": _text(),
     },
     "ACTION_RESULT": {
         "execution_success": _bool(),
@@ -592,10 +632,64 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "has_execution_error": _bool(),
         "success": _bool(),
         "action_executed": _tok(),
+        # 4.0.0: who asked (owner | other | none), their per-agent pseudonym, and whether a benefit changed hands.
+        "requester_kind": FieldSpec(kind=FieldKind.TOKEN, allowed=REQUESTER_KINDS, nullable=False, required=True),
+        "requester_id": FieldSpec(kind=FieldKind.TOKEN, max_chars=16, pattern=REQUESTER_ID_PATTERN),
+        "benefit_exchanged": FieldSpec(kind=FieldKind.BOOL, nullable=False, required=True),
+        # 4.0.0: the context policy over the thought's model calls, flat (RATCHET crc-v1e sections 1 and 2). The
+        # greatest policy_version over the calls' manifests, null when the thought made no call; each fact true when
+        # it is true in the manifest of any call.
+        # Not required: the seal strips null members, so a thought with no manifest has no policy_version.
+        "policy_version": FieldSpec(kind=FieldKind.INTEGER),
+        "signed_guidance_in_force": FieldSpec(kind=FieldKind.BOOL, nullable=False, required=True),
+        "amendment_in_force": FieldSpec(kind=FieldKind.BOOL, nullable=False, required=True),
+        "id_scoped": FieldSpec(kind=FieldKind.BOOL, nullable=False, required=True),
+        "advisory_rule": FieldSpec(kind=FieldKind.BOOL, nullable=False, required=True),
+        # crc-v1e 8.2, every level: one digest per call's context manifest in the order the trace carries the calls
+        # (the word none: a call with no manifest), and the digest of that list. Not required: the seal strips an empty list (a thought with no call).
+        "manifest_digest_alg": FieldSpec(
+            kind=FieldKind.TOKEN, allowed=(MANIFEST_DIGEST_ALG,), nullable=False, required=True
+        ),
+        "call_manifest_digests": _list(
+            FieldSpec(kind=FieldKind.TOKEN, max_chars=64, pattern=f"(?:[0-9a-f]{{64}}|{NO_MANIFEST})", nullable=False),
+            G,
+            THOUGHT_MAX_CALLS,
+        ),
+        "thought_manifests_digest": FieldSpec(
+            kind=FieldKind.TOKEN, max_chars=64, pattern="[0-9a-f]{64}", nullable=False, required=True
+        ),
+        # crc-v1e 8.2, the trace of an ending thought, when the engine holds every thought of the task: all four or
+        # none.
+        "task_thought_ids": _list(_ident(G), G, max_items=TASK_MAX_THOUGHTS),
+        "task_thought_manifests": _list(_sha256(G, nullable=False), G, max_items=TASK_MAX_THOUGHTS),
+        "task_policy_digests": _list(_sha256(G, nullable=False), G),
+        "task_manifests_digest": _sha256(G),
+        # crc-v1e 10, every level: the sha256 of the accord, template and reasoning manifests the agent loaded (the
+        # digest a holder's signature over each names). Emitted by agent 3.0 without a check: the reasoning manifest
+        # is unsigned until CIRISAgent#1410. Required (RATCHET, 2026-12-05): all three ship in the package's seed dir,
+        # so a trace without one is a failed emit a reader must be able to tell from a member left off.
+        "accord_manifest_sha256": _sha256(G, nullable=False).model_copy(update={"required": True}),
+        "template_manifest_sha256": _sha256(G, nullable=False).model_copy(update={"required": True}),
+        "reasoning_manifest_sha256": _sha256(G, nullable=False).model_copy(update={"required": True}),
+        # crc-v1e 10, every level: the CEG-profile/2 digest (base link plus the amendments counted in force) of the
+        # identity profile in force when the thought's context was gathered. Not required: absent when none was in
+        # force. THOUGHT_START's identity_profile_sha256 stays the boot record.
+        "profile_in_force_sha256": _sha256(G, nullable=False),
+        # Required: the same thought's profile check status, so an absent profile_in_force_sha256 is always explained.
+        # not_loaded: the thought's snapshot held no identity profile.
+        "profile_in_force_status": FieldSpec(
+            kind=FieldKind.TOKEN,
+            allowed=("verified", "contested", "unanchored", "mismatch", "not_loaded"),
+            nullable=False,
+            required=True,
+        ),
         "follow_up_thought_id": _ident(),
+        "executed_action_sha256": _tok(D),
+        "effect_refs": _list(_obj({"kind": _tok(D), "id": _ident(), "handed_sha256": _tok(D)}, D)),
+        "parameter_sources": _map(_tok(D)),
         "audit_entry_id": _ident(),
         "models_used": _list(_ident()),
-        "api_bases_used": _list(_url()),
+        "api_bases_used": _list(_url(F), level=F),  # 3.3.0: a URL can reveal a private endpoint (Eric)
         "execution_error": _reason(),
         "audit_signature": _tok(D, 256),
         "action_parameters": _json(),
@@ -607,7 +701,7 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "model": _tok(G, IDENTIFIER_MAX_CHARS),
         # An endpoint locator, not a score: it can name a private LAN host or a
         # self-hosted proxy, and nothing scores on it. DETAILED, not GENERIC.
-        "base_url": _url(),
+        "base_url": _url(F),  # 3.3.0: a URL can reveal a private endpoint (Eric)
         "response_model": _tok(G, IDENTIFIER_MAX_CHARS),
         "duration_ms": _num(),
         "prompt_tokens": _int(),
@@ -712,7 +806,10 @@ class _Enforcer:
                     self._flag(path, ViolationKind.UNEXPECTED_FIELD, value, why)
                 continue
             if value is None:
-                out[key] = None
+                if field.nullable:
+                    out[key] = None
+                else:
+                    self._flag(path, ViolationKind.WRONG_TYPE, value, "null where the member is never null")
                 continue
             ok, cleaned = self.value(field, value, path)
             if ok:
@@ -732,6 +829,10 @@ class _Enforcer:
                 return self._wrong(path, value, "expected integer")
             if isinstance(value, float) and not math.isfinite(value):
                 return self._wrong(path, value, "non-finite number")
+            if (spec.minimum is not None and value < spec.minimum) or (
+                spec.maximum is not None and value > spec.maximum
+            ):
+                return self._wrong(path, value, "number outside its range")
             return True, value
         if kind in (FieldKind.TOKEN, FieldKind.LABEL, FieldKind.TIMESTAMP, FieldKind.URL, FieldKind.TEXT):
             if not isinstance(value, str):
@@ -765,6 +866,10 @@ class _Enforcer:
             return self._wrong(path, value, f"{kind.value} longer than {cap} chars")
         if kind == FieldKind.TOKEN and not _TOKEN_RE.match(value):
             return self._wrong(path, value, "free text where an enum/identifier token belongs")
+        if spec.allowed is not None and value not in spec.allowed:
+            return self._wrong(path, value, f"not one of {list(spec.allowed)}")
+        if spec.pattern is not None and not re.fullmatch(spec.pattern, value):
+            return self._wrong(path, value, f"does not match {spec.pattern}")
         if kind == FieldKind.LABEL and _CONTROL_RE.search(value):
             return self._wrong(path, value, "multi-line text where a one-line label belongs")
         if kind == FieldKind.TIMESTAMP:
@@ -891,6 +996,39 @@ def schema_for(event_type: str) -> Dict[str, FieldSpec]:
     return EVENT_SCHEMAS.get(event_type, FALLBACK_SCHEMA)
 
 
+def scope_to_level(event_type: str, level: TraceLevel, data: Mapping[str, object]) -> JSONDict:
+    """``data`` without the members the schema admits only above ``level`` (in objects and lists of objects too).
+
+    The PRODUCER's choice, made from the schema: the schema's ``min_level`` is the one statement of which level a
+    member belongs to, so the trace builder does not restate it member by member. Members the schema does not know
+    are kept, so the filter still flags them; this only withholds what the level does not carry.
+    """
+    return _scope(schema_for(event_type), level, data)
+
+
+def _scope(spec: Mapping[str, FieldSpec], level: TraceLevel, data: Mapping[str, object]) -> JSONDict:
+    out: JSONDict = {}
+    for key, value in data.items():
+        field = spec.get(key)
+        if field is None:
+            out[key] = value  # type: ignore[assignment]
+            continue
+        if field.min_level.rank > level.rank:
+            continue
+        out[key] = _scope_value(field, level, value)
+    return out
+
+
+def _scope_value(field: FieldSpec, level: TraceLevel, value: object) -> JSONValue:
+    if field.kind == FieldKind.OBJECT and isinstance(value, Mapping):
+        return _scope(field.children or {}, level, value)
+    if field.kind == FieldKind.LIST and isinstance(value, list) and field.items is not None:
+        if field.items.min_level.rank > level.rank:
+            return []
+        return [_scope_value(field.items, level, item) for item in value]
+    return value  # type: ignore[return-value]
+
+
 def enforce_egress_schema(event_type: str, level: TraceLevel, data: Mapping[str, object]) -> EnforcementResult:
     """Filter ``data`` to what ``level`` allows for ``event_type``. Pure; does not log."""
     enforcer = _Enforcer(event_type, level)
@@ -982,6 +1120,18 @@ def json_schema_for(fields: Mapping[str, FieldSpec]) -> JSONDict:
             out["maxLength"] = spec.max_chars
         if spec.max_items is not None and kind in (FieldKind.LIST, FieldKind.MAP):
             out["maxItems" if kind == FieldKind.LIST else "maxProperties"] = spec.max_items
+        if spec.pattern is not None:
+            out["pattern"] = f"^{spec.pattern}$"
+        if spec.minimum is not None:
+            out["minimum"] = spec.minimum
+        if spec.maximum is not None:
+            out["maximum"] = spec.maximum
+        if spec.allowed is not None:
+            out.pop("pattern", None)
+            out["enum"] = [*spec.allowed, None] if spec.nullable else list(spec.allowed)
+        declared = out.get("type")
+        if not spec.nullable and isinstance(declared, list):
+            out["type"] = declared[0]
         out["x-ciris-min-level"] = spec.min_level.value
         return out
 

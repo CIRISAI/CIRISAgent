@@ -78,17 +78,16 @@ async def test_idma_carries_the_rule_without_a_grant() -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "capture",
-    [
-        cg.capture_entropy_conscience,
-        cg.capture_coherence_conscience,
-        cg.capture_optimization_veto_conscience,
-        cg.capture_epistemic_humility_conscience,
-    ],
-)
-async def test_no_conscience_prompt_carries_the_rule(capture: Any) -> None:
-    assert _rule() not in _plain(await capture())
+@pytest.mark.parametrize("fixture", ["plain", "governed"])
+@pytest.mark.parametrize("shard", ["voice", "governance", "fidelity"])
+async def test_no_conscience_prompt_carries_the_rule(shard: str, fixture: str) -> None:
+    """The three conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md), with and without a grant in force: every call."""
+    from tests.ciris_engine.logic.conscience import conscience_golden as kg
+
+    calls, _ = await kg.capture_shard(shard, fixture)
+    assert calls
+    for call in calls:
+        assert _rule() not in _plain([m.model_dump() for m in call["messages"]])
 
 
 @pytest.mark.asyncio

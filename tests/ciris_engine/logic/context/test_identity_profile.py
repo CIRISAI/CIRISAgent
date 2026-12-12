@@ -209,12 +209,17 @@ def test_an_unverified_link_does_not_join_the_chain() -> None:
 
 
 @pytest.mark.asyncio
-async def test_the_loader_reads_refs_prev_and_the_base_link_from_the_signed_rows(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("v62", [False, True], ids=["node-0.5-envelope", "node-0.6-flat"])
+async def test_the_loader_reads_refs_prev_and_the_base_link_from_the_signed_rows(
+    monkeypatch: pytest.MonkeyPatch, v62: bool
+) -> None:
+    """Both row shapes a node answers. The 0.6 flat shape read as the 0.5 one left every row unheld, and no base
+    link or amendment verified (RATCHET run 47563328615)."""
     from ciris_engine.logic.context import identity_amendments as ia
     from ciris_engine.schemas.services.graph_core import GraphNode, GraphScope, NodeType
-    from tests.fixtures.deferral_rows import FakeRow, install_fake_node
+    from tests.fixtures.deferral_rows import FakeNode, FakeRow, install_fake_node
 
-    fake = install_fake_node(monkeypatch)
+    fake = install_fake_node(monkeypatch, FakeNode(v62=v62))
     fake.rows += [
         FakeRow("resp-base", "deferral:response:approved:v1", envelope={"amendment_digest": DEFAULT_SHA}),
         FakeRow("row-base", "identity_amendment:v1", envelope={"amendment_digest": DEFAULT_SHA, "authorized_by": "resp-base"}),
@@ -249,45 +254,164 @@ async def test_the_loader_reads_refs_prev_and_the_base_link_from_the_signed_rows
 # ---------------------------------------------- bootstrap: the shipped template
 
 
-def _signed_manifest(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, verifies: bool = True) -> None:
-    """A copy of the shipped manifest under a fake root-WA hybrid signature, with a directory record."""
-    manifest_bytes = (Path(ip.MANIFEST_DIRS[1]) / ip.TEMPLATE_MANIFEST_FILE).read_bytes()
+def _signed_manifest(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    verifies: bool = True,
+    signing_domain: str = "ciris.identity_template.v1",
+    signs: str = "preimage",
+) -> None:
+    """A copy of the shipped manifest under a fixture accord holder's composite signature (A1, in force)."""
+    import base64
+
+    from ciris_engine.logic.utils import holder_manifest_signature as hms
+    from tests.fixtures.composite_engine import CompositeEngine, domain_preimage
+
+    a1, b1 = hms.ACCORD_HOLDERS["A1"], hms.ACCORD_HOLDERS["B1"]
+    manifest_bytes = (Path(ip.MANIFEST_DIRS[0]) / ip.TEMPLATE_MANIFEST_FILE).read_bytes()
     (tmp_path / ip.TEMPLATE_MANIFEST_FILE).write_bytes(manifest_bytes)
+    engine = CompositeEngine("node-key").seat_holder(a1)
+    signed_as = a1 if verifies else b1  # B1's signature under A1's name does not verify
+    message = hms.mirror_message(signing_domain, hashlib.sha256(manifest_bytes).hexdigest(), len(manifest_bytes), a1)
+    signed = domain_preimage(signing_domain, message) if signs == "preimage" else message
+    signature = engine.sign_bytes_as(signed_as, signed)
     (tmp_path / ip.TEMPLATE_MANIFEST_SIGNATURE_FILE).write_text(
         json.dumps(
             {
-                "signer_key_id": "A1",
                 "domain": ip.TEMPLATE_MANIFEST_DOMAIN,
+                "signer_identity": a1,
                 "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
                 "manifest_size": len(manifest_bytes),
-                "ed25519_sig": "ZWQ=",
-                "ml_dsa_65_sig": "cHFj",
+                "signature_alg": "ML-DSA-65-Ed25519",
+                "signature": base64.b64encode(signature).decode(),
             }
         ),
         encoding="utf-8",
     )
     monkeypatch.setattr(ip, "MANIFEST_DIRS", (tmp_path,))
-    record = {"identity_type": "accord_holder", "pubkey_ed25519_base64": "ZWQ=", "pubkey_ml_dsa_65_base64": "cHFj"}
-    engine = SimpleNamespace(lookup_public_key=lambda key_id: json.dumps(record) if key_id == "A1" else None)
     from ciris_engine.logic.persistence.models import graph as graph_store
-    from ciris_engine.logic.utils import substrate_signing
 
     monkeypatch.setattr(graph_store, "get_persist_engine", lambda: engine)
 
-    def _verify(*_: Any) -> None:
-        if not verifies:
-            raise ValueError("bad signature")
 
-    monkeypatch.setattr(substrate_signing, "verify_hybrid_required", _verify)
-    monkeypatch.setattr(ip, "_signed_statement_bytes", lambda manifest, signer: b"stmt" + signer.encode())
+def test_a_template_signature_over_the_bare_message_does_not_pre_approve(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The holder verifier applies no domain: the holder signs the 86-byte preimage, never the 32-byte message."""
+    _signed_manifest(monkeypatch, tmp_path, signs="message")
+    assert ip.shipped_template_verified("default", DEFAULT_SHA) == (False, ip.REASON_BAD_SIGNATURE)
+
+
+def test_a_holders_signature_under_the_accord_manifest_domain_does_not_pre_approve_templates(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """One purpose per signature: the template manifest is signed under ciris.identity_template.v1 only."""
+    _signed_manifest(monkeypatch, tmp_path, signing_domain="ciris.accord_manifest.v2")
+    assert ip.shipped_template_verified("default", DEFAULT_SHA) == (False, ip.REASON_BAD_SIGNATURE)
+
+
+def test_the_shipped_templates_are_pre_approved_only_once_a_holder_has_signed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Between a manifest rebuild and the holder's --attach no signature file ships: the shipped template is then
+    NOT pre-approved (it asks a Wise Authority for its base link). No earlier-form file is left to be read."""
+    import hashlib
+
+    seed = Path(ip.MANIFEST_DIRS[0])
+    manifest = (seed / ip.TEMPLATE_MANIFEST_FILE).read_bytes()
+    for retired in (b"root_public_key", b"root_signature", b"created_at"):
+        assert retired not in manifest
+    path = seed / ip.TEMPLATE_MANIFEST_SIGNATURE_FILE
+    if path.exists():
+        shipped = json.loads(path.read_text(encoding="utf-8"))
+        assert "ed25519_sig" not in shipped and shipped["domain"] == "ciris.identity_template.v1"
+        assert shipped["manifest_sha256"] == hashlib.sha256(manifest).hexdigest()
+        return
+    default = hashlib.sha256((Path(ip.__file__).resolve().parents[2] / "ciris_templates" / "default.yaml").read_bytes())
+    approved, reason = ip.shipped_template_verified("default", default.hexdigest())
+    assert approved is False and reason == ip.REASON_NO_SIGNATURE
 
 
 def test_the_shipped_template_is_checked_against_the_root_signed_manifest(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    """A verified shipped template still needs its base-link ROW (CC 2.7.11; persist 62's refs.prev names a row).
+
+    Eric, 2026-12-05: "Owner approves at claim". The profile is unanchored until then, and the proposal says the
+    template is the root-signed manifest's, so the client may fold the approval into the claim.
+    """
     _signed_manifest(monkeypatch, tmp_path)
     _, profile = ip.check_identity_profile(_base_of("default"), [])
     assert profile.status == IdentityProfileStatus.UNANCHORED and profile.template_verified is True
+    assert profile.base_row_id is None
+    proposal = ip.proposed_base_link(profile)
+    assert proposal is not None and proposal.pre_approved is True and proposal.manifest_digest == DEFAULT_SHA
+
+
+def test_a_verified_shipped_template_never_hands_out_a_template_prev(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The 0.6 node refuses prev="template:<sha>" (RATCHET rv-01, ac-01): with no base row there is no head."""
+    _signed_manifest(monkeypatch, tmp_path)
+    _, profile = ip.check_identity_profile(_base_of("default"), [])
+    ip._latest_profile = profile
+    try:
+        head, why = ip.chain_head_row_id()
+        assert head is None and why.startswith(ip.REASON_NO_CHAIN_HEAD)
+    finally:
+        ip._latest_profile = None
+
+
+def test_the_first_amendment_after_the_claims_base_link_names_that_row(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _signed_manifest(monkeypatch, tmp_path)
+    _, profile = ip.check_identity_profile(_base_of("default"), [_base_link()])
+    ip._latest_profile = profile
+    try:
+        assert profile.status == IdentityProfileStatus.VERIFIED
+        assert ip.chain_head_row_id() == ("row-base", "")
+    finally:
+        ip._latest_profile = None
+
+
+def test_a_chain_a_05_node_wrote_off_the_template_still_counts(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Read-only compatibility: 0.5.252-0.5.255 wrote prev="template:<sha>"; those homes keep their amendments."""
+    _signed_manifest(monkeypatch, tmp_path)
+    first = _link("row-1", "I answer to Dana Reyes.", prev=ip.template_base_ref(DEFAULT_SHA))
+    second = _link("row-2", "I keep replies short.", prev="row-1")
+    amendments, profile = ip.check_identity_profile(_base_of("default"), [first, second])
+    assert profile.status == IdentityProfileStatus.VERIFIED
+    assert profile.chain_row_ids == ["row-1", "row-2"]
+    assert all(a.verified for a in amendments)
+    ip._latest_profile = profile
+    try:
+        assert ip.chain_head_row_id() == ("row-2", "")
+    finally:
+        ip._latest_profile = None
+
+
+def test_the_template_sentinel_is_the_templates_checksum_not_the_manifests(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """A release re-signs the manifest; only a change to the template's own bytes may break the chain."""
+    _signed_manifest(monkeypatch, tmp_path)
+    manifest_sha = hashlib.sha256((tmp_path / ip.TEMPLATE_MANIFEST_FILE).read_bytes()).hexdigest()
+    stray = _link("row-1", "I answer to Dana Reyes.", prev=f"template:{manifest_sha}")
+    _, profile = ip.check_identity_profile(_base_of("default"), [stray])
+    assert profile.chain_row_ids == [] and profile.waiting_row_ids == ["row-1"]
+
+
+def test_a_base_row_still_wins_over_the_derived_base(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """A template a WA approved by hand (2.23.1) keeps its row as the base."""
+    _signed_manifest(monkeypatch, tmp_path)
+    _, profile = ip.check_identity_profile(_base_of("default"), [_base_link()])
+    assert profile.status == IdentityProfileStatus.VERIFIED and profile.base_row_id == "row-base"
+
+
+def test_an_unsigned_or_custom_template_still_asks_a_wise_authority(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    (tmp_path / ip.TEMPLATE_MANIFEST_FILE).write_bytes((Path(ip.MANIFEST_DIRS[0]) / ip.TEMPLATE_MANIFEST_FILE).read_bytes())
+    monkeypatch.setattr(ip, "MANIFEST_DIRS", (tmp_path,))
+    _, profile = ip.check_identity_profile(_base_of("default"), [])
+    assert profile.status == IdentityProfileStatus.UNANCHORED
+    proposal = ip.proposed_base_link(profile)
+    assert proposal is not None and proposal.pre_approved is False, "a custom template is a WA's to review"
 
 
 @pytest.mark.parametrize("verifies", [False])
@@ -304,7 +428,7 @@ def test_a_manifest_edited_after_signing_is_not_verified(monkeypatch: pytest.Mon
 
 
 def test_today_the_manifest_has_no_root_wa_hybrid_signature(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    (tmp_path / ip.TEMPLATE_MANIFEST_FILE).write_bytes((Path(ip.MANIFEST_DIRS[1]) / ip.TEMPLATE_MANIFEST_FILE).read_bytes())
+    (tmp_path / ip.TEMPLATE_MANIFEST_FILE).write_bytes((Path(ip.MANIFEST_DIRS[0]) / ip.TEMPLATE_MANIFEST_FILE).read_bytes())
     monkeypatch.setattr(ip, "MANIFEST_DIRS", (tmp_path,))
     assert ip.shipped_template_verified("default", DEFAULT_SHA) == (False, ip.REASON_NO_SIGNATURE)
 

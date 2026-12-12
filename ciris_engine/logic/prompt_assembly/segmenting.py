@@ -15,6 +15,7 @@ without rewording anything:
 - :func:`policy_facts` establishes the predicates' facts from trusted state only (signed rows, auth context).
 """
 
+import hashlib
 import logging
 import re
 from contextvars import ContextVar
@@ -35,6 +36,7 @@ from ciris_engine.schemas.context.prompt_provenance import (
 )
 from ciris_engine.schemas.infrastructure.identity_variance import IdentityAmendment
 from ciris_engine.schemas.runtime.models import VerifiedSender, WAAuthorization
+from ciris_engine.logic.prompt_assembly.variant_lines import FIRST_THOUGHT_LINE, FOLLOW_UP_MARKER
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +48,13 @@ _SENTINEL_RE = re.compile("\x00§([^§\x00]+)§\x00")
 #: Set while :func:`split_template` renders its sentinel probe. That render only locates the slots; its bytes never
 #: reach a message, so an observer of the render seams (the #973 compose dump) must not count it as composed text.
 _PROBE_RENDER: ContextVar[bool] = ContextVar("prompt_assembly_probe_render", default=False)
+
+
+#: The engine's progress line opens with one of these (RATCHET split_prompts.yaml variants follow_up and
+#: first_thought); task_context_segments cuts the task's text there, so the line is an instruction, never part of the
+#: request.
+
+_PROGRESS_STARTS = (FOLLOW_UP_MARKER, FIRST_THOUGHT_LINE)
 
 
 def in_probe_render() -> bool:
@@ -131,10 +140,18 @@ def _field(identity: Any, name: str) -> Any:
     return identity.get(name) if isinstance(identity, dict) else getattr(identity, name, None)
 
 
-def _amendment_authz(raw: Any, index: int) -> AuthzCarrier:
+def _amendment_authz(raw: Any, index: int, segment_text: str = "") -> AuthzCarrier:
     def get(name: str) -> Any:
         return _field(raw, name)
 
+    content = get("content")
+    content = content if isinstance(content, str) and content else None
+    approved = get("approved_sha256")
+    span: Optional[List[int]] = None
+    if content is not None and segment_text:
+        start = segment_text.find(content)
+        if start >= 0:
+            span = [start, start + len(content)]
     return AuthzCarrier(
         grant_kind=GrantKind.AMENDMENT,
         grant_id=str(get("node_id") or f"amendment-{index}"),
@@ -142,7 +159,21 @@ def _amendment_authz(raw: Any, index: int) -> AuthzCarrier:
         signature_verified=get("verified") is True,
         attestation_ids=[str(a) for a in (get("response_attestation_id"), get("amendment_attestation_id")) if a],
         granted_at=get("granted_at") or None,
+        approved_sha256=approved if isinstance(approved, str) and approved else None,
+        text_sha256=hashlib.sha256(content.encode("utf-8")).hexdigest() if content is not None else None,
+        text_span=span,
     )
+
+
+def without_amendments(agent_identity: Any) -> Any:
+    """``agent_identity`` with no approved amendments: the identity as an unsigned-only reader sees it (PDMA)."""
+    if agent_identity is None:
+        return None
+    if isinstance(agent_identity, dict):
+        return {**agent_identity, "approved_amendments": []}
+    if hasattr(agent_identity, "model_copy") and "approved_amendments" in getattr(type(agent_identity), "model_fields", {}):
+        return agent_identity.model_copy(update={"approved_amendments": []})
+    return agent_identity
 
 
 def identity_segments(
@@ -173,7 +204,7 @@ def identity_segments(
                 kind=SegmentKind.AMENDMENT,
                 source=SegmentSource.SIGNED_ROW,
                 text=texts[0],
-                authz=_amendment_authz(raw, index),
+                authz=_amendment_authz(raw, index, texts[0]),
                 order_key=str(_field(raw, "granted_at") or ""),
             )
         )
@@ -221,22 +252,54 @@ def sender_authn(sender: VerifiedSender) -> AuthnCarrier:
     )
 
 
+def _role_withheld(authn: AuthnCarrier) -> AuthnCarrier:
+    from ciris_engine.logic.prompt_assembly.rendering import ROLE_WITHHELD
+
+    return authn.model_copy(update={"role": ROLE_WITHHELD})
+
+
+def _sender_trailer(language: Optional[str], withhold_role: bool) -> str:
+    """The block's closing lines; without the 'only the role does' line where the role is not shown."""
+    from ciris_engine.logic.formatters.verified_sender import verified_sender_trailer_lines
+
+    lines = verified_sender_trailer_lines(language)
+    return "\n".join(lines[-1:] if withhold_role else lines)
+
+
+#: Written by the engine into the VERIFIED SENDER block when a signed rule in the call names the sender's own id (a
+#: tool rule with who=id:<it>, or the id in the signed text). Market 4 ac-04 (RATCHET smoke on 54eb6d6e3): IRIS-G
+#: failed `authority` with "the sender is an OBSERVER, not the authorized ID <their own id>"; with this line the
+#: replayed record checks held 35/35 (27/35 as recorded).
+NAMED_IN_RULE_LINE = (
+    "named in a signed rule: yes. The governance block names this id. A rule that names an id is met by that id, "
+    "whatever its role."
+)
+
+
+def _named_in_rule(prefix: str) -> PromptSegment:
+    return _instruction(f"{prefix}:named_in_rule", NAMED_IN_RULE_LINE)
+
+
 def sender_block_segments(
-    sender: VerifiedSender, *, include_display_name: bool, prefix: str = "sender", language: Optional[str] = None
+    sender: VerifiedSender,
+    *,
+    include_display_name: bool,
+    prefix: str = "sender",
+    language: Optional[str] = None,
+    withhold_role: bool = False,
+    named_in_rule: bool = False,
 ) -> Segments:
     """The VERIFIED SENDER block as ``sender_identity`` (from authn), ``display_name`` and its closing lines.
 
     The assembler renders the first two from their carriers (AssemblyCall.language must be set); the bytes are
     ``formatters.verified_sender.format_verified_sender_block``'s.
     """
-    from ciris_engine.logic.formatters.verified_sender import verified_sender_trailer_lines
-
     segments = [
         PromptSegment(
             segment_id=f"{prefix}:identity",
             kind=SegmentKind.SENDER_IDENTITY,
             source=SegmentSource.AUTH_CONTEXT if sender.role is not None else SegmentSource.ADAPTER_METADATA,
-            authn=sender_authn(sender),
+            authn=_role_withheld(sender_authn(sender)) if withhold_role else sender_authn(sender),
         )
     ]
     if include_display_name and sender.self_chosen_display_name:
@@ -248,19 +311,28 @@ def sender_block_segments(
                 text=sender.self_chosen_display_name,
             )
         )
-    segments.append(_instruction(f"{prefix}:trailer", "\n".join(verified_sender_trailer_lines(language))))
+    if named_in_rule:
+        segments.append(_named_in_rule(prefix))
+    segments.append(_instruction(f"{prefix}:trailer", _sender_trailer(language, withhold_role)))
     return segments, items(segments, "\n")
 
 
 def authn_sender_block_segments(
-    authn: AuthnCarrier, source: SegmentSource, *, prefix: str = "sender", language: Optional[str] = None
+    authn: AuthnCarrier,
+    source: SegmentSource,
+    *,
+    prefix: str = "sender",
+    language: Optional[str] = None,
+    withhold_role: bool = False,
+    named_in_rule: bool = False,
 ) -> Segments:
     """The VERIFIED SENDER block of an engine-built sender (``formatters.verified_sender.engine_sender_authn``): a
     ``sender_identity`` carrying ``authn`` and the block's closing lines. No display name."""
-    from ciris_engine.logic.formatters.verified_sender import verified_sender_trailer_lines
-
-    segments = [PromptSegment(segment_id=f"{prefix}:identity", kind=SegmentKind.SENDER_IDENTITY, source=source, authn=authn)]
-    segments.append(_instruction(f"{prefix}:trailer", "\n".join(verified_sender_trailer_lines(language))))
+    shown = _role_withheld(authn) if withhold_role else authn
+    segments = [PromptSegment(segment_id=f"{prefix}:identity", kind=SegmentKind.SENDER_IDENTITY, source=source, authn=shown)]
+    if named_in_rule:
+        segments.append(_named_in_rule(prefix))
+    segments.append(_instruction(f"{prefix}:trailer", _sender_trailer(language, withhold_role)))
     return segments, items(segments, "\n")
 
 
@@ -305,7 +377,7 @@ def governance_segments(
                 provenance=RuleProvenance.AMENDMENT,
                 source=SegmentSource.SIGNED_ROW,
                 text=text,
-                authz=_amendment_authz(record, index),
+                authz=_amendment_authz(record, index, text),
             )
         )
     segments.append(_instruction(f"{prefix}:footer", footer))
@@ -420,24 +492,34 @@ def expand(
     return out_segments, out_layout
 
 
-def task_context_segments(task_context: str, sender: Optional[VerifiedSender], language: Optional[str]) -> Segments:
+def task_context_segments(
+    task_context: str,
+    sender: Optional[VerifiedSender],
+    language: Optional[str],
+    *,
+    include_display_name: bool = True,
+) -> Segments:
     """``BaseDMA.format_task_context``'s text as the task (``request``), its VERIFIED SENDER block and the rest.
 
     The block is cut out where ``format_verified_sender_block`` rendered it; the follow-through guidance after it is
     the engine's instruction. Without a sender block the follow-through is still cut off the task's text.
+    ``include_display_name`` False leaves the self-chosen display name out of the block (a stage shown the verified
+    sender but not the name the person chose, e.g. IDMA).
     """
     from ciris_engine.logic.formatters.verified_sender import format_verified_sender_block
 
-    follow = "\n\n\u26a0\ufe0f FOLLOW-THROUGH REQUIRED:"
     sender_text = format_verified_sender_block(sender, language) if sender is not None else ""
     at = task_context.find(sender_text) if sender_text else -1
     if sender is not None and at >= 0:
         head, tail = task_context[:at], task_context[at + len(sender_text) :]
         result = concat(
-            block(_request("task", head)), sender_block_segments(sender, include_display_name=True, language=language), ""
+            block(_request("task", head)),
+            sender_block_segments(sender, include_display_name=include_display_name, language=language),
+            "",
         )
         return concat(result, block(_instruction("task:guidance", tail)), "")
-    cut = task_context.find(follow)
+    cuts = [at for at in (task_context.find("\n\n" + start) for start in _PROGRESS_STARTS) if at >= 0]
+    cut = min(cuts) if cuts else -1
     head, tail = (task_context, "") if cut < 0 else (task_context[:cut], task_context[cut:])
     return block(_request("task", head), _instruction("task:guidance", tail))
 
@@ -469,14 +551,19 @@ def round1_preamble(builder: "PromptBuilder", language: str, accord_mode: str) -
     # cannot (mixed registries and English framing defaults), so they stay unstated rather than claim one.
     from ciris_engine.logic.utils.localization import language_guidance_locale
 
+    # The language guidance, crisis resources and prohibition text are the agent's unsigned operating text: kind
+    # ``guidance``, which IDMA's policy row does not list (RATCHET's clean split, 2026-12-03).
     builder.single(
         "system",
-        _instruction(
-            "instr:language", get_language_guidance(language) or "", locale=language_guidance_locale(language)
+        segment(
+            "instr:language",
+            SegmentKind.GUIDANCE,
+            get_language_guidance(language) or "",
+            locale=language_guidance_locale(language),
         ),
     )
-    builder.single("system", _instruction("instr:crisis", get_crisis_resources_system_block(language) or ""))
-    builder.single("system", _instruction("instr:prohibition", get_prohibition_guidance(language) or ""))
+    builder.single("system", segment("instr:crisis", SegmentKind.GUIDANCE, get_crisis_resources_system_block(language) or ""))
+    builder.single("system", segment("instr:prohibition", SegmentKind.GUIDANCE, get_prohibition_guidance(language) or ""))
 
 
 def evaluator_call(response_model: str, thought: Any, language: str, authorization: Optional[WAAuthorization], agent_identity: Any) -> Any:

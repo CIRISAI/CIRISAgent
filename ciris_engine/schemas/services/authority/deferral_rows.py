@@ -151,3 +151,8 @@ __all__ = [
     "DeferralRowStatus",
     "DeferralRowView",
 ]
+
+
+#: Key, inside an amendment node's ``wa_amendment`` provenance, of the M-1 justification its approval signed
+#: together with the text (``deferral_rows.amendment_commitment``).
+SIGNED_M1_PROVENANCE_KEY = "signed_m1_justification"

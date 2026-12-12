@@ -48,7 +48,7 @@ class TestTimeServiceMetrics(BaseMetricsTest):
         "uptime_requests",
         "total_requests",
         "days_running",
-        "time_drift_ms",
+        "time_drift_measured",
         "ntp_check_count",
         "ntp_failures",
         "timezone_offset",
@@ -89,7 +89,7 @@ class TestTimeServiceMetrics(BaseMetricsTest):
         # Check v1.4.3 metrics - different names
         assert metrics["time_queries_total"] >= 4.0  # now() called 4 times total
         assert metrics["time_sync_operations"] >= 0.0
-        assert metrics["time_drift_ms"] >= 0.0
+        assert metrics["time_drift_measured"] in (0.0, 1.0)
         assert metrics["time_uptime_seconds"] >= 0.0
 
     def test_time_service_ntp_metrics_with_ntplib(self):
@@ -115,22 +115,52 @@ class TestTimeServiceMetrics(BaseMetricsTest):
             assert "ntp_check_count" in metrics
             assert "ntp_failures" in metrics
             assert metrics["time_drift_ms"] == 50.0  # 0.05 seconds = 50ms
+            assert metrics["time_drift_measured"] == 1.0
 
     def test_time_service_ntp_metrics_without_ntplib(self):
         """Test NTP metrics when ntplib is not available."""
         with patch.dict("sys.modules", {"ntplib": None}):
             service = TimeService()
-            # Force NTP check - should fall back to simulation
+            # Force NTP check: no ntplib, so no measurement
             service._update_ntp_offset()
 
             metrics = service._collect_custom_metrics()
 
-            # Should still have drift metrics (simulated)
-            assert "time_drift_ms" in metrics
+            # A missing measurement is reported as absent, never simulated
+            assert "time_drift_ms" not in metrics
+            assert metrics["time_drift_measured"] == 0.0
             assert "ntp_check_count" in metrics
             assert "ntp_failures" in metrics
-            # Simulated drift should be based on uptime
-            assert metrics["time_drift_ms"] >= 0.0
+            assert service.get_ntp_offset() is None
+
+    def test_a_failed_ntp_check_keeps_the_last_real_measurement(self):
+        mock_ntplib = MagicMock()
+        mock_client = MagicMock()
+        mock_client.request.return_value = MagicMock(offset=0.05)
+        mock_ntplib.NTPClient.return_value = mock_client
+        with patch.dict("sys.modules", {"ntplib": mock_ntplib}):
+            service = TimeService()
+            service._update_ntp_offset()
+            mock_client.request.side_effect = OSError("unreachable")
+            service._update_ntp_offset()
+            metrics = service._collect_custom_metrics()
+        assert metrics["time_drift_ms"] == 50.0, "the last real measurement, not a simulated one"
+
+    def test_adjusted_time_adds_the_offset(self):
+        """ntplib's offset is server - local: positive means the local clock is BEHIND, so adjusted = now + offset."""
+        from datetime import timedelta
+
+        mock_ntplib = MagicMock()
+        mock_client = MagicMock()
+        mock_client.request.return_value = MagicMock(offset=2.0)
+        mock_ntplib.NTPClient.return_value = mock_client
+        with patch.dict("sys.modules", {"ntplib": mock_ntplib}):
+            service = TimeService()
+            service._update_ntp_offset()
+            service._check_ntp_drift_if_needed = lambda: None  # type: ignore[method-assign]
+            fixed = service.now()
+            service.now = lambda: fixed  # type: ignore[method-assign]
+            assert service.get_adjusted_time() == fixed + timedelta(seconds=2.0)
 
 
 class TestShutdownServiceMetrics(BaseMetricsTest):
@@ -191,26 +221,21 @@ class TestShutdownServiceMetrics(BaseMetricsTest):
         """Test ShutdownService metrics in emergency mode."""
         service = ShutdownService()
 
-        # Mock sys.exit to prevent actual shutdown
-        with patch("sys.exit") as mock_exit:
-            # Start emergency shutdown (but don't wait for completion)
-            emergency_task = asyncio.create_task(service.emergency_shutdown("Test emergency", timeout_seconds=1))
+        from ciris_engine.logic.utils import shutdown_manager
 
-            # Give it a moment to set flags
-            await asyncio.sleep(0.1)
-
-            metrics = service._collect_metrics()
-
-            # Should show emergency mode
-            assert metrics["emergency_mode"] == 1.0
-            assert metrics["shutdown_requested"] == 1.0
-
-            # Cancel the emergency task to prevent actual shutdown
-            emergency_task.cancel()
+        # The emergency stop returns; it never exits the process (unowned here, so no kill either).
+        # It would write the stopped record and mark the process-wide service: keep both out of other tests.
+        with patch("ciris_engine.logic.utils.emergency_stop.record_emergency_stop"):
             try:
-                await emergency_task
-            except asyncio.CancelledError:
-                pass
+                await service.emergency_shutdown("Test emergency", timeout_seconds=1)
+                await asyncio.sleep(0.1)
+                metrics = service._collect_metrics()
+                assert metrics["emergency_mode"] == 1.0
+                assert metrics["shutdown_requested"] == 1.0
+            finally:
+                if service._emergency_watchdog is not None:
+                    service._emergency_watchdog.cancel()
+                shutdown_manager.reset_global_shutdown_service()
 
 
 class TestInitializationServiceMetrics(BaseMetricsTest):

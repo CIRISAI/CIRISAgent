@@ -207,7 +207,7 @@ Available modules:
     parser.add_argument(
         "--federation-delivery",
         action="store_true",
-        help="Boot the QA server with CEG federation delivery enabled (dials the canonical peer) and, after the run, verify traces reached canonical-server-1 (rooting + delivery metrics).",
+        help="Boot the QA server with CEG federation delivery enabled (dials the canonical peer) and, after the run, report trace admission on this node (sealed, shared). Reach to another node is not asserted on ciris-server 0.6.",
     )
     parser.add_argument(
         "--canonical-peer",
@@ -541,13 +541,20 @@ def main():
                 print(f" [WARN] Failed to wipe data directory: {e}")
         else:
             print(f" [INFO] Data directory does not exist: {data_dir}")
+        from tools.qa_runner.node_claim import clear_owner_keys
+
+        try:
+            for path in clear_owner_keys(Path("."), args.username):
+                print(f" [OK] Owner key cleared: {path}")
+        except OSError as e:
+            print(f" [WARN] Failed to clear the owner's keys: {e}")
 
     # HE-300 benchmark module-specific defaults
     is_he300 = QAModule.HE300_BENCHMARK in modules
     if is_he300:
         print(" HE-300 Benchmark Mode:")
         print(" Template: he-300-benchmark (speak + task_complete only)")
-        print(" Benchmark Mode: CIRIS_BENCHMARK_MODE=true (disables EpistemicHumility conscience)")
+        print(" Benchmark Mode: CIRIS_BENCHMARK_MODE=true (disables the LLM conscience shards)")
         # Auto-enable --wipe-data for clean state (do it now since wipe already ran above)
         if not args.wipe_data:
             print(" [INFO] Auto-wiping data for clean benchmark state")
@@ -649,6 +656,15 @@ def main():
                 print(" [OK] Data directory cleared")
             except Exception as e:
                 print(f" [WARN] Failed to wipe data directory: {e}")
+        # The owner's keys live beside data/, in identity/; a home that keeps them cannot mint the owner again
+        # (server 0.6: 409 self_identity.alias_held), so a second run here could not claim its node.
+        from tools.qa_runner.node_claim import clear_owner_keys
+
+        try:
+            for path in clear_owner_keys(Path("."), args.username):
+                print(f" [OK] Owner key cleared: {path}")
+        except OSError as e:
+            print(f" [WARN] Failed to clear the owner's keys: {e}")
         args.wipe_data = True
 
     # Staged-env preparation (if requested) — must happen BEFORE config

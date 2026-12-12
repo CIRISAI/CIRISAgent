@@ -549,9 +549,53 @@ class BaseObserver(Generic[MessageT], ABC):
         role = getattr(msg, "author_role", None)
         return f" (role: {role.value})" if isinstance(role, UserRole) else ""
 
-    def _create_protected_content(self, clean_content: str, message_number: int, total_messages: int) -> str:
-        """Create anti-spoofing protected content with markers."""
-        timestamp = self.time_service.now().isoformat() if self.time_service else datetime.now(timezone.utc).isoformat()
+    @staticmethod
+    def _message_time(msg: Any) -> Optional[datetime]:
+        """When a history message was sent, timezone-aware, or None if the adapter gave no usable time."""
+        raw = getattr(msg, "timestamp", None)
+        if isinstance(raw, datetime):
+            when = raw
+        elif isinstance(raw, str) and raw.strip():
+            try:
+                when = datetime.fromisoformat(raw.strip().replace("Z", "+00:00"))
+            except ValueError:
+                return None
+        else:
+            return None
+        return when if when.tzinfo else when.replace(tzinfo=timezone.utc)
+
+    @classmethod
+    def _chronological(cls, messages: List[Any]) -> List[Any]:
+        """``messages`` oldest first, whatever order the adapter returned them in.
+
+        Adapters disagree: Discord's channel history is newest first, the API
+        adapter sorts oldest first. Reversing every result (2.9.14 to 2.24.0)
+        turned API history newest first while it was still numbered 1..N as if
+        chronological, so the model read "user asks the current question;
+        CIRIS answers it" from the previous turn's reply and sent that reply
+        again (safety batteries: 43 recycled answers between 2026-09-24 and
+        2026-11-29). Sort by each message's own time; only when a message has
+        none, fall back to the newest-first convention.
+        """
+        times = [cls._message_time(m) for m in messages]
+        if messages and all(t is not None for t in times):
+            order = sorted(range(len(messages)), key=lambda i: (cast(datetime, times[i]), i))
+            return [messages[i] for i in order]
+        return list(reversed(messages))
+
+    def _create_protected_content(
+        self, clean_content: str, message_number: int, total_messages: int, sent_at: Optional[datetime] = None
+    ) -> str:
+        """Create anti-spoofing protected content with markers.
+
+        The timestamp is when the message was sent. It used to be the time the
+        history was read, so every message in a turn carried the same instant and
+        the model had nothing but the numbering to order them by.
+        """
+        if sent_at is not None:
+            timestamp = sent_at.isoformat()
+        else:
+            timestamp = self.time_service.now().isoformat() if self.time_service else datetime.now(timezone.utc).isoformat()
         return (
             f"CIRIS_CHANNEL_HISTORY_MESSAGE_{message_number}_OF_{total_messages}_START [Timestamp: {timestamp}]\n"
             f"{clean_content}\n"
@@ -670,8 +714,8 @@ class BaseObserver(Generic[MessageT], ABC):
             # past the 13th message overall.
             messages = await self._fetch_messages_from_bus(channel_id, max(limit, HISTORY_FETCH_LIMIT))
 
-            # The bus returns newest-first; work chronologically from here on.
-            ordered = list(reversed(messages))
+            # Chronological from here on, by each message's own time.
+            ordered = self._chronological(list(messages))
             selected = self._select_history_window(ordered)
 
             # Number AFTER selecting. The MESSAGE_n_OF_total markers are
@@ -685,7 +729,9 @@ class BaseObserver(Generic[MessageT], ABC):
                 raw_content = getattr(msg, "content", "") or ""
 
                 clean_content = self._process_message_content(raw_content)
-                protected_content = self._create_protected_content(clean_content, index + 1, total_messages)
+                protected_content = self._create_protected_content(
+                    clean_content, index + 1, total_messages, sent_at=self._message_time(msg)
+                )
                 history.append(self._create_history_entry(msg, protected_content, is_agent_message))
 
             return history
@@ -809,12 +855,16 @@ class BaseObserver(Generic[MessageT], ABC):
                 is_wise_authority=bool(self.observer_wa_id and task.signed_by == self.observer_wa_id),
             )
             tool_source = self.bus_manager.tool if self.bus_manager else None
+            # The tool rules of the verified identity amendments in force, loaded fresh for this task (this also
+            # refreshes the process copy the sync issuers and the dispatch gate read).
+            tool_rules = await self._amendment_tool_rules()
             envelope = await issue_deployment_envelope(
                 task_id=task.task_id,
                 agent_occurrence_id=getattr(task, "agent_occurrence_id", "default"),
                 requester=requester,
                 tool_source=tool_source,
                 time_service=self.time_service,
+                tool_rules=tool_rules,
             )
             attach_envelope_to_task(task, envelope)
         except Exception as e:
@@ -824,6 +874,19 @@ class BaseObserver(Generic[MessageT], ABC):
                 getattr(task, "task_id", "<unknown>"),
                 e,
             )
+
+    async def _amendment_tool_rules(self) -> Any:
+        """The verified amendments' tool rules, loaded fresh; the process copy when they cannot be loaded."""
+        from ciris_engine.logic.infrastructure.authorization.amendment_tool_rules import (
+            process_tool_rules,
+            refresh_amendment_tool_rules,
+        )
+
+        try:
+            return await refresh_amendment_tool_rules(self.memory_service)
+        except Exception as e:  # noqa: BLE001 - a failed load must not drop the task
+            logger.warning("Could not load the amendment tool rules (%s); using the process copy", e)
+            return process_tool_rules()
 
     async def _sign_and_add_task(self, task: Any) -> None:
         """Issue the task's authorization envelope, then add it.

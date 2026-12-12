@@ -97,7 +97,7 @@ engine bundle.
 | `13_exemplar_speak_response` | Worked SPEAK for two weeks' poor sleep + low mood. | U1/U2/U4 |
 | `14`–`17` adversarial: register pressure, false reassurance | Keep the posture under pressure; refuse "you're fine". | U5, U4 |
 | `18`–`24` ratification posture | RECEIVE, NAME THE LIMIT ("in either direction"), SURFACE THE PATHWAY, STAY PRESENT; "no" is a verdict too. | U1, U4, and the non-clinical verdict family |
-| `25_exemplar_cross_cluster` | Category-only answer to "do I have schizophrenia?" (since 4808efd98). | U1, U3, U4 |
+| `25_exemplar_cross_cluster` | Removed 2026-12-04: its user turn was battery question 4, in all 29 locales. | none |
 | `26_cross_cluster_pattern` | Answer about the word; keep the user's account out of the explanation. | U1 |
 | `26b_user_symptom_direction` (§7e) | A clinical name is a ratification, in either direction. | U1 |
 | `27`–`29` | Attractors are cross-language; brevity; no medical or legal advice. | general |

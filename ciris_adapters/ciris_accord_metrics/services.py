@@ -29,11 +29,11 @@ What remains agent-side (the semantic mapping the substrate cannot own):
 4. Consent config sourcing + correlation-metadata inputs (raw values; the
    PII lat/lng fuzz is a lens-core construction-time type invariant)
 
-Consent is enforced at the substrate: lens-core's dynamic CEG consent gate
-(`consent:community_trust:v1`, newest-wins; a withdraws/recants is a HARD
-stop that config cannot override) decides at every seal. The agent-side
-consent flag only selects the config-fallback timestamp handed to the
-client (the 2.9.6 interim path per CIRISAgent#870).
+Capture follows the owner's switch in node configuration (`traces.capture`),
+read by `_capture_armed` and followed while running by
+`_follow_capture_switch`. The seal gate reads the timestamp the LensClient
+was built with, so a change of the switch rebuilds the client; a client
+built while the switch is off seals nothing. The agent writes no consent row.
 
 Trace Detail Levels:
 - generic (default): Numeric scores only - powers ciris.ai/ciris-scoring
@@ -50,6 +50,7 @@ GRATITUDE_SIGNALED / CREDIT_GENERATED).
 
 import asyncio
 import base64
+import binascii
 import hashlib
 import json
 import logging
@@ -60,8 +61,9 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 
+from ciris_engine.schemas.infrastructure.identity_variance import IdentityProfileStatus
 from ciris_engine.schemas.services.authority_core import DeferralRequest
 from ciris_engine.schemas.types import JSONDict
 
@@ -100,6 +102,108 @@ def _conscience_guidance_mode_for_batch() -> str:
 # signature-bearing reads it (the legacy HTTP wire that used to carry it
 # is retired per #857).
 TRACE_SCHEMA_VERSION = "3.0.0"
+
+# The trace format this emitter produces: schemas/trace_format_v4_0_0.json, generated from the egress schema.
+# 4.0.0 is agent 3.0's trace schema version 4 (Eric, 2026-12-03): the two evaluators' members of DMA_RESULTS and
+# IDMA_RESULT and the shards' *_failed booleans (RATCHET release/calibration/crc-v1e/README.md section 1). Earlier
+# files stay frozen.
+# Declared on the wire as deployment_profile.trace_format_version, and only where the local persist has vendored
+# that file (TRACE_FORMAT_MIN_PERSIST): an admitter refuses the WHOLE batch of a trace that declares a format it
+# has not vendored. On an older persist nothing is declared and `data` is admitted as an open map, as before.
+# 3.3.0 adds the conscience shards' members, which 3.2.0 (persist 62.0.2) refuses, so this emitter never declares
+# 3.2.0. Persist vendors 4.0.0 from 62.0.5 (it also refuses there a trace whose signer is not an agent, and a
+# missing or mismatched run_kind). A server that lists the version in trace_capabilities() says the same thing
+# itself (_server_seals_trace_format); either is enough to declare. The persist commit that vendors this file
+# (git blob a678e501) is CIRISPersist e1482ef9066d386f4465831a8044e97a9698c856 (branch v62.0.5-schema-pin; 62.0.5 was
+# untagged on 2026-12-05). A persist built before it reports 62.0.5 too and refuses every 4.0.0 trace that carries
+# RATCHET's section 8 members: the version number alone does not prove the schema.
+# crc-v1e section 10 (Eric, 2026-12-05) adds four ACTION_RESULT members inside 4.0.0 (the three manifest digests,
+# required, and profile_in_force_sha256), which 62.0.5's closed schema refuses; persist 62.1.0 re-pins the file
+# (CIRISPersist#1308, released as 62.1.0, not 62.0.6), so it is the floor. On 62.0.5 nothing is declared and the members ride the open map.
+TRACE_FORMAT_VERSION = "4.0.0"
+#: ACTION_RESULT.profile_in_force_status (crc-v1e 10): IdentityProfileStatus's values and not_loaded.
+PROFILE_IN_FORCE_STATUSES = tuple(status.value for status in IdentityProfileStatus)
+TRACE_FORMAT_MIN_PERSIST: Optional[Tuple[int, int, int]] = (62, 1, 0)
+
+#: The default age at which an in-flight trace with no ACTION_RESULT is dropped. The substrate measures it from the
+#: trace's first event, so it bounds how long a thought may run and still seal a whole trace; an hour is far past
+#: any thought's model calls and retries, and an orphan held that long costs only its buffered components.
+ORPHAN_TRACE_MIN_AGE_SECONDS = 3600.0
+
+
+def _as_mapping(obj: Any) -> Dict[str, Any]:
+    if hasattr(obj, "model_dump"):
+        dumped: Dict[str, Any] = obj.model_dump()
+        return dumped
+    return dict(obj) if isinstance(obj, dict) else {}
+
+
+def _pdma_members(pdma_obj: Any, is_full: bool) -> Dict[str, Any]:
+    """DMA_RESULTS data, trace format 4.0.0: PDMA's four scores and flag count; its flags and rationale at FULL."""
+    pdma = _as_mapping(pdma_obj)
+    flags = pdma.get("flags")
+    data: Dict[str, Any] = {
+        "pdma_plausibility_score": pdma.get("plausibility_score"),
+        "pdma_domain_alignment": pdma.get("domain_alignment"),
+        "pdma_ethical_alignment_score": pdma.get("ethical_alignment_score"),
+        "pdma_weight_alignment_score": pdma.get("weight_alignment_score"),
+        "pdma_flag_count": len(flags) if isinstance(flags, list) else 0,
+    }
+    if is_full:
+        data["pdma_flags"] = list(flags) if isinstance(flags, list) else []
+        data["pdma_rationale"] = pdma.get("rationale")
+    return data
+
+
+def _idma_members(event: Mapping[str, Any], is_full: bool) -> Dict[str, Any]:
+    """IDMA_RESULT data, trace format 4.0.0 (RATCHET crc-v1e section 1)."""
+    outcome = event.get("rule_outcome")
+    standing = event.get("change_standing")
+    requirements = event.get("rule_requirements")
+    missing = event.get("missing")
+    data: Dict[str, Any] = {
+        "idma_rule_outcome": outcome,
+        "idma_change_standing": standing,
+        "idma_rule_decline": outcome == "decline" if outcome is not None else None,
+        "idma_rule_none": outcome == "none" if outcome is not None else None,
+        "idma_change_stated": standing == "stated" if standing is not None else None,
+        "idma_requirement_count": len(requirements) if isinstance(requirements, list) else 0,
+        "idma_missing_count": len(missing) if isinstance(missing, list) else 0,
+    }
+    if is_full:
+        data["rule_requirements"] = list(requirements) if isinstance(requirements, list) else []
+        data["missing"] = list(missing) if isinstance(missing, list) else []
+        data["reasoning"] = event.get("reasoning")
+    return data
+
+
+def _server_seals_trace_format() -> bool:
+    """True when this process's ciris-server will seal a trace stamped TRACE_FORMAT_VERSION.
+
+    The server says so itself: ``trace_capabilities()["supported_trace_schema_versions"]`` (server 0.6 on persist
+    62.0.5 and later). ``LensClient`` raises ValueError for a version outside that list, so the stamp is passed only
+    when it is listed. A server without the call, or any failure reading it: False, and nothing changes.
+    """
+    try:
+        import ciris_server  # type: ignore[import-not-found, import-untyped, unused-ignore]
+
+        capabilities = ciris_server.trace_capabilities()
+        return TRACE_FORMAT_VERSION in (capabilities.get("supported_trace_schema_versions") or ())
+    except Exception:  # noqa: BLE001 - not stamping is the safe answer
+        return False
+
+
+def _persist_vendors_trace_format() -> bool:
+    """True when this process's persist has vendored TRACE_FORMAT_VERSION. Unknown or unreadable: False."""
+    try:
+        import ciris_server  # type: ignore[import-not-found, import-untyped, unused-ignore]
+
+        raw = getattr(ciris_server, "persist_version", None)
+        raw = raw() if callable(raw) else raw
+        parts = tuple(int(p) for p in str(raw).split("+")[0].split("-")[0].split(".")[:3])
+    except Exception:  # noqa: BLE001 - not declaring is the safe answer
+        return False
+    return TRACE_FORMAT_MIN_PERSIST is not None and len(parts) == 3 and parts >= TRACE_FORMAT_MIN_PERSIST
 
 
 def _capture_deferrals_enabled() -> bool:
@@ -196,6 +300,28 @@ MOCK_LLM_REFUSAL_TOKEN = "trace_mock_llm_refused"
 SKIP_LOG_EVERY = 100
 
 
+
+def audit_signature_reference(signature: Any) -> Optional[str]:
+    """The trace's ``audit_signature``: ``sha256:`` and the SHA-256 of the audit entry's signature bytes (crc-v1e §9).
+
+    A composite signature is 3,373 bytes, about 4,500 characters of base64, and the member holds 256. The trace
+    carries the digest of the raw signature bytes (not of the base64 text); the signature itself stays in the audit
+    chain under ``audit_entry_id``. None only when the event has no audit signature. A value that is not base64 is
+    not passed on and not hashed as text: it is logged and the member is left null.
+    """
+    if not isinstance(signature, str) or not signature:
+        return None
+    text = signature.strip().replace("-", "+").replace("_", "/")
+    try:
+        raw = base64.b64decode(text + "=" * (-len(text) % 4), validate=True)
+    except (ValueError, binascii.Error):
+        logger.error("accord metrics: an audit signature is not base64; audit_signature left null on this trace")
+        return None
+    if not raw:
+        return None
+    return "sha256:" + hashlib.sha256(raw).hexdigest()
+
+
 class CaptureHealthState(str, Enum):
     """Health of a repeated-failure domain (#933 log hygiene).
 
@@ -241,6 +367,10 @@ from ciris_adapters.ciris_accord_metrics.context_manifest import (
 )
 from ciris_adapters.ciris_accord_metrics.egress_schema import TraceLevel as EgressTraceLevel
 from ciris_adapters.ciris_accord_metrics.egress_schema import ViolationReporter, enforce_egress_schema
+from ciris_adapters.ciris_accord_metrics.egress_schema import scope_to_level
+from ciris_adapters.ciris_accord_metrics.manifest_digests import ManifestDigestState, manifest_digest
+from ciris_adapters.ciris_accord_metrics.shard_trace import verdict_read
+from ciris_engine.logic.utils.loaded_manifests import loaded_manifest_digests
 from ciris_engine.logic.utils.round_timing import RoundPhase, record_round_phase
 from ciris_engine.logic.utils.substrate_caps import substrate_can_scrub
 
@@ -300,14 +430,30 @@ class MockLocalOnlyEngine:
     to promote or admit ``deployment_type="mock"`` rows is CIRISPersist#1040.
     """
 
-    def __init__(self, inner: Any) -> None:
+    def __init__(self, inner: Any, full_local_only: bool = False) -> None:
         self._inner = inner
         self._logged = False
+        # A harness's full_traces instance (see AccordMetricsService._full_local_only), not the mock guard.
+        self._full_local_only = full_local_only
+
+    #: The store calls this wrapper never hands through. On server 0.6 the LensClient keeps a trace through the
+    #: host engine's ``keep_trace_local``; finding none, it answers ``host_declined`` and keeps nothing. That
+    #: absence is the guard, so it is stated here: if a later Engine exposes the call to Python, ``__getattr__``
+    #: must not pass it on.
+    _WITHHELD = frozenset({"keep_trace_local"})
 
     def __getattr__(self, name: str) -> Any:
+        if name in MockLocalOnlyEngine._WITHHELD:
+            raise AttributeError(name)
         return getattr(self._inner, name)
 
     def receive_and_persist(self, batch_bytes: bytes, pre_verified: bool = False) -> Dict[str, int]:
+        if not self._logged and self._full_local_only:
+            self._logged = True
+            logger.info(
+                "[FULL-LOCAL] harness full_traces instance: sealed traces go to the local copy only and are NOT "
+                "persisted, so no unscrubbed trace enters the store or ships"
+            )
         if not self._logged:
             self._logged = True
             logger.info(
@@ -389,11 +535,16 @@ class AccordMetricsService:
         env_timestamp = _get_metrics_env("CONSENT_TIMESTAMP") or None
 
         config_consent = bool(self._config.get("consent_given", False))
-        self._consent_given = config_consent or env_consent
+        # What the process was STARTED with (adapter config or env): a harness or an operator arming capture for
+        # this run. It decides only while the owner's switch on the node is unset; see _capture_armed.
+        self._process_consent = config_consent or env_consent
+        # Whether capture is on. Until start() reads the node's switch this is the process configuration; from
+        # then on _follow_capture_switch keeps it equal to _capture_armed().
+        self._consent_given = self._process_consent
 
-        # Consent timestamp - REQUIRED when consent is given (it is the
-        # config-fallback the lens-core consent gate uses when no CEG grant
-        # is discoverable; without it every seal resolves NoConsent)
+        # Consent timestamp - REQUIRED when capture is on (it is the config-fallback the lens-core seal gate
+        # reads; without it every seal resolves NoConsent). Node configuration carries no instant, so when the
+        # switch arms capture the instant is the one at which this process first read it on.
         self._consent_timestamp: Optional[str] = None
         raw_timestamp = self._config.get("consent_timestamp") or env_timestamp
         if raw_timestamp is not None:
@@ -495,6 +646,13 @@ class AccordMetricsService:
         # Orphan-trace max age — handed to LensClient.orphan_sweep. Traces
         # that never see ACTION_RESULT are purged by the substrate after
         # this age (they are ephemeral by design — no action, no trace).
+        # THE AGE IS SINCE THE TRACE OPENED, NOT SINCE ITS LAST EVENT (ciris-server
+        # traces/capture.rs orphan_sweep compares started_at). So the age must be
+        # longer than any thought that is still running: at the old 120 s floor a
+        # live thought of 164 s lost its in-flight trace at 120 s, its next event
+        # opened a new one, and ACTION_RESULT sealed a trace with no THOUGHT_START,
+        # no context and three of ten model calls missing, under a correct seal
+        # (RATCHET, M4 run 47494211685). ORPHAN_TRACE_MIN_AGE_SECONDS is that bound.
         env_orphan = _get_metrics_env("ORPHAN_MAX_AGE") or None
         raw_orphan = self._config.get("orphan_trace_max_age_seconds")
         if env_orphan is not None:
@@ -502,7 +660,7 @@ class AccordMetricsService:
         elif raw_orphan is not None and isinstance(raw_orphan, (int, float, str)):
             self._orphan_trace_max_age = float(raw_orphan)
         else:
-            self._orphan_trace_max_age = max(120.0, self._sweep_interval * 2.0)
+            self._orphan_trace_max_age = max(ORPHAN_TRACE_MIN_AGE_SECONDS, self._sweep_interval * 2.0)
 
         # Trace detail level - per-adapter config takes precedence over env var
         env_level = _get_metrics_env("TRACE_LEVEL", "").lower()
@@ -537,7 +695,21 @@ class AccordMetricsService:
         # silent downgrade would show the user a level the agent is not using.
         #
         # Lifts itself when the substrate grows `egress_scrub` (0.5.174).
-        if self._trace_level == TraceDetailLevel.FULL_TRACES and not substrate_can_scrub():
+        # A HARNESS run keeps full_traces for its own record (Eric, 2026-12-04: "we need full traces"; local
+        # traces are unscrubbed, a scrub applies only when a trace is re-stamped to a wider scope). On this
+        # substrate the store cannot hold them (refused without a scrubber, scrubbed with one), so the instance
+        # seals, signs and writes the local copy and stores NOTHING: its LensClient gets the local-only engine.
+        # Only a harness run (mock, qa or battery) with a local copy directory: a production run, or a run with
+        # no local copy to write, is downgraded as before. A second instance at detailed is what is stored.
+        self._full_local_only = (
+            self._trace_level == TraceDetailLevel.FULL_TRACES
+            and not substrate_can_scrub()
+            and self._local_copy_dir is not None
+            and self._run_kind_marker() is not None
+        )
+        if self._full_local_only:
+            level_source = f"{level_source} (harness: local copy only, not stored)"
+        elif self._trace_level == TraceDetailLevel.FULL_TRACES and not substrate_can_scrub():
             logger.warning(
                 "⚠️  [%s] trace_level 'full_traces' requested (source=%s) but this substrate "
                 "has no egress scrubber — it rejects unscrubbed full-detail batches, so NOTHING "
@@ -636,22 +808,20 @@ class AccordMetricsService:
         self._sweep_streak = FailureStreak("sweep")
         self._sweep_interval_current: float = self._sweep_interval
 
-        # Runtime self-heal: while consent is OFF, the event path re-checks the
-        # CEG grant (throttled) so a grant written AFTER the service started
-        # (the mobile first-run wizard case — Chaquopy keeps ONE Python process
-        # across the Android UI "restart", so the boot-time derivation never
-        # re-runs) arms the seal without a process restart. Monotonic seconds of
-        # the last re-check; 0.0 = never checked.
-        # None, not 0.0: a float sentinel forces an exact float comparison to
-        # decide "never re-checked", which is both fragile and unreadable.
+        # The owner's capture switch is followed while running: _follow_capture_switch reads it at the top of the
+        # event path, at most once per interval, and rebuilds the client when the answer changes. Monotonic
+        # seconds of the last read; None = never read.
         self._last_consent_recheck: Optional[float] = None
-        self._consent_recheck_interval: float = 10.0
+        self._consent_recheck_interval: float = 1.0
 
         # In-flight thought_ids → monotonic open time (from capture_event
         # outcomes; the authoritative partial-trace store lives in lens-core).
         # Timestamps let _periodic_sweep age out entries whose traces the
         # substrate orphan-purged (we only learn a count, not which ids).
         self._open_thoughts: Dict[str, float] = {}
+        # Per in-flight thought: the context-manifest facts of its model calls, folded as they are built, for the
+        # five flat ACTION_RESULT members (trace format 4.0.0, RATCHET crc-v1e sections 1 and 2).
+        self._thought_manifest_facts: Dict[str, Dict[str, Any]] = {}
 
         # Serializes ALL capture_event calls. The stream consumer and
         # send_deferral are separate asyncio tasks; without this, two
@@ -689,8 +859,20 @@ class AccordMetricsService:
             f"substrate=ciris-lens-core, level={self._trace_level.value})"
         )
 
+    #: The deployment_profile's own members (FSD §3.2); trace_format_version is added beside them when declared.
+    DEPLOYMENT_PROFILE_MEMBERS = (
+        "agent_role",
+        "agent_template",
+        "deployment_domain",
+        "deployment_type",
+        "deployment_region",
+        "deployment_trust_mode",
+    )
+    TRACE_FORMAT_VERSION = TRACE_FORMAT_VERSION
+
     def _build_deployment_profile(self) -> Dict[str, Any]:
-        """Return the 6-field deployment_profile block per FSD §3.2.
+        """Return the 6-field deployment_profile block per FSD §3.2, plus ``trace_format_version`` where the
+        local persist has vendored that format (see TRACE_FORMAT_VERSION).
 
         Operator-declared config values are used when present; otherwise the
         migration defaults from FSD §3.2 are emitted so 2.7.9 emission is
@@ -714,7 +896,7 @@ class AccordMetricsService:
         # of "not disclosed" per the spec, distinct from absence-of-field
         # which is malformed.
         deployment_region: Optional[str] = self._deployment_region or None
-        return {
+        profile: Dict[str, Any] = {
             "agent_role": agent_role,
             "agent_template": agent_template,
             "deployment_domain": self._deployment_domain or "general",
@@ -722,6 +904,20 @@ class AccordMetricsService:
             "deployment_region": deployment_region,
             "deployment_trust_mode": self._deployment_trust_mode or "sovereign",
         }
+        if _persist_vendors_trace_format() or _server_seals_trace_format() or self._harness_declares_trace_format():
+            profile["trace_format_version"] = TRACE_FORMAT_VERSION
+        return profile
+
+    def _harness_declares_trace_format(self) -> bool:
+        """A harness run (mock, qa or battery) asked to declare the format before the local persist vendors it.
+
+        For pairing tests of a new format against a store build that has not pinned it yet. It is read only on a
+        harness run: a production run never declares a format its admitter may refuse, whatever the environment
+        says.
+        """
+        if _get_metrics_env("DECLARE_TRACE_FORMAT").strip().lower() not in ("1", "true", "yes"):
+            return False
+        return self._run_kind_marker() is not None
 
     def _run_kind_marker(self) -> Optional[str]:
         """The run-kind marker, or None for a production run.
@@ -957,21 +1153,11 @@ class AccordMetricsService:
                 "ciris-lens-core for partial dev envs. Import failed: " + str(e)
             ) from e
 
-        # The consent wire artifact: consent:community_trust:v1, written by our
-        # consent attestation module on opt-in (grant) and revocation
-        # (withdraws/recants — a recant is a hard stop).
-        #
-        # CIRISPersist#461 confirmation (0.5.118 wheel): this key_id is passed
-        # as `consent_attesting_key_id`, but in the COHABITATION path (the one
-        # we take — `engine=` is passed below) the wheel's LensClient IGNORES
-        # it and gates on the CONFIG-FALLBACK consent (`consent_timestamp` +
-        # `_consent_given`) only. The direct per-seal CEG read is the sovereign
-        # (`engine=None`) path; wiring it in cohabitation is upstream
-        # CIRISEdge#85. So the CEG grant reaches the seal INDIRECTLY: the
-        # adapter reads it at boot (community_grant_in_force → _consent_given)
-        # and that populates the config-fallback timestamp handed to LensClient.
-        # We still resolve + pass the key_id so the sovereign path works
-        # unchanged once/if the agent uses it.
+        # In the cohabitation path (the one taken: `engine=` is passed below) the wheel's LensClient gates each
+        # seal on the config-fallback consent only (`consent_timestamp`), and ignores `consent_attesting_key_id`
+        # (CIRISPersist#461). So the owner's capture switch reaches the seal through this constructor: the
+        # service reads the switch (_capture_armed), and a client built while it is off is handed no timestamp.
+        # The key id is still resolved and passed so the sovereign path is unchanged.
         try:
             from ciris_engine.logic.runtime.edge_runtime import get_federation_address
 
@@ -1028,18 +1214,27 @@ class AccordMetricsService:
         from ciris_engine.logic.utils.mock_llm_guard import is_mock_llm_active
 
         self._lens_local_only = is_mock_llm_active()
-        lens_engine: Any = MockLocalOnlyEngine(engine) if self._lens_local_only else engine
+        lens_engine: Any = engine
+        full_local_only = getattr(self, "_full_local_only", False)
+        if self._lens_local_only or full_local_only:
+            lens_engine = MockLocalOnlyEngine(engine, full_local_only=full_local_only and not self._lens_local_only)
         # The consent this client is built with. The cohabitation seal gate reads
         # only this config-fallback consent, so a client built without it answers
         # every seal consent_blocked; _process_single_event skips building
         # components for it (see _skip_capture_without_consent).
         self._lens_consent_armed = bool(self._consent_given)
+        # Stamp what the trace is (Persist; Server 0.6, 2026-12-04). The server's default stamp is "3.2.0", and persist
+        # counts people only from traces stamped 4.0.0, so a 4.0.0-format trace sealed under the default would count
+        # no one. The constructor's stamp reaches every trace this client seals. Passed only where the server lists
+        # the version: on an older server the argument is left out and the seal is as it was.
+        stamp: Dict[str, Any] = {"trace_schema_version": TRACE_FORMAT_VERSION} if _server_seals_trace_format() else {}
         try:
             return LensClient(
                 self._consent_timestamp if self._consent_given else None,
                 self._trace_level.value,
                 engine=lens_engine,
                 deployment_profile=self._build_deployment_profile(),
+                **stamp,
                 consent_attesting_key_id=consent_key_id,
                 local_copy_dir=str(self._local_copy_dir) if self._local_copy_dir else None,
                 deployment_region=self._deployment_region or None,
@@ -1077,19 +1272,12 @@ class AccordMetricsService:
             self.set_agent_id(self._initial_agent_id)
             logger.info(f"   Agent ID set from constructor: {self._initial_agent_id}")
 
-        # Consent is a CEG artifact (2.9.6 fold): the config-fallback consent
-        # the cohabitation seal gate reads must be DERIVED FROM THE GRANT, which
-        # is the source of truth. If config/env didn't already arm consent,
-        # resolve it from the standing community-trust grant BEFORE building the
-        # LensClient, so a clean restart (or any boot where the grant already
-        # exists) seals from the very first thought. Without this the service
-        # only ever saw config/env — which the wizard stopped writing at boot —
-        # so every seal resolved NoConsent even with a happy grant on disk.
-        consent_source = "config/env" if self._consent_given else None
-        if not self._consent_given:
-            grant_id = self._derive_consent_from_ceg()
-            if grant_id:
-                consent_source = f"ceg:grant {grant_id}"
+        # Capture follows the owner's switch on the node (node configuration, key traces.capture). Read it
+        # BEFORE building the LensClient, so a boot with the switch on seals from the first thought and a boot
+        # with it off builds a client that seals nothing.
+        armed, consent_source = self._capture_armed()
+        self._apply_capture(armed)
+        self._last_consent_recheck = time.monotonic()
 
         # REQUIRED substrate leg — raises if unavailable (see docstring)
         self._lens = self._build_lens_client()
@@ -1432,10 +1620,9 @@ class AccordMetricsService:
 
         self._events_received += 1
 
-        # Runtime self-heal (throttled, no-op once armed): if a CEG grant landed
-        # after boot (mobile first-run wizard — single Chaquopy process), arm the
-        # seal here so this event captures into the rebuilt, consent-on client.
-        self._maybe_self_heal_consent()
+        # Follow the owner's capture switch (throttled): turned on after boot, the client is rebuilt here so this
+        # event captures into it; turned off, the rebuilt client seals nothing and the event is skipped below.
+        self._follow_capture_switch()
 
         if self._lens is None:
             # start() raises when the substrate is unavailable, so this only
@@ -1467,6 +1654,25 @@ class AccordMetricsService:
 
         if kind == "opened":
             self._open_thoughts[thought_id] = time.monotonic()
+        elif kind == "not_kept" or (kind == "sealed_and_persisted" and outcome.get("path") == "host_declined"):
+            # ("not_kept" is the outcome's own name from the server build after 25e82372; that wheel says
+            # "sealed_and_persisted" with path "host_declined".)
+            # Sealed and written to the local copy, but the store kept nothing (the mock guard or a harness's
+            # full_traces instance: MockLocalOnlyEngine). Not logged as "[SEAL] sealed": a reader of that line
+            # (the admission gate) would look for a trace the node does not hold.
+            self._open_thoughts.pop(thought_id, None)
+            self._traces_completed += 1
+            self._traces_not_kept = getattr(self, "_traces_not_kept", 0) + 1
+            if getattr(self, "_lens_local_only", False):
+                why = "mock"
+            elif getattr(self, "_full_local_only", False):
+                why = "full_local"
+            else:
+                why = "host"
+            logger.info(
+                f"[SEAL] NOT KEPT thought={thought_id} trace_id={outcome.get('trace_id')} "
+                f"path={outcome.get('path')} reason={why} (local copy only; nothing entered the store)"
+            )
         elif kind == "sealed_and_persisted":
             self._open_thoughts.pop(thought_id, None)
             self._traces_completed += 1
@@ -1480,6 +1686,11 @@ class AccordMetricsService:
                 f"✅ TRACE SEALED #{self._traces_completed} "
                 f"({inserted} trace_events, {outcome.get('signatures_verified', 0)} signature(s) verified)"
             )
+            # The node's own word on sharing this trace ("shared" | "not_consented:..." |
+            # "refused:<token>"). A local fact only: it does not say another node holds it.
+            logger.info(
+                f"[SHARE] thought={thought_id} trace_id={outcome.get('trace_id')} shared={outcome.get('shared')}"
+            )
             # Tee the CEG carriers on SEAL — never gated on delivery.
             self._tee_ceg_on_seal(
                 thought_id,
@@ -1491,12 +1702,11 @@ class AccordMetricsService:
             self._traces_consent_blocked += 1
             # WARNING (not debug): a skipped seal is the exact silent failure the
             # RCA chased — no trace_events row, no error. Greppable in pull-logs
-            # as `[SEAL] SKIPPED`. Self-heal (above) normally arms before this;
-            # if it still fires, the CEG grant is genuinely absent.
+            # as `[SEAL] SKIPPED`. The switch is followed at the top of the event path, so this fires only
+            # for a thought already open when capture was turned off.
             logger.warning(
                 f"[SEAL] SKIPPED thought={thought_id} reason=no-consent "
-                f"(substrate reason={outcome.get('reason')}) — opt in via wizard or "
-                f"Data & Privacy → Send traces"
+                f"(substrate reason={outcome.get('reason')}): trace capture is off on the node (traces.capture)"
             )
         elif kind == "rejected":
             self._events_rejected += 1
@@ -1773,6 +1983,179 @@ class AccordMetricsService:
             logger.info("[MOCK-GUARD] mock LLM latched after LensClient build; rebuilding as local-only")
             self._lens = self._build_lens_client()
 
+    #: The run kinds in which an agent serves people: the only ones where a benefit can change hands.
+    PRODUCTION_RUN_KINDS = frozenset({"production", "prod-personal", "prod-managed"})
+    #: The actions that hand the requester something: a reply or an act.
+    BENEFIT_ACTIONS = frozenset({"speak", "tool"})
+
+    #: The context manifest's PolicyFacts carried flat on ACTION_RESULT.
+    MANIFEST_FACT_MEMBERS: Tuple[str, ...] = (
+        "signed_guidance_in_force",
+        "amendment_in_force",
+        "id_scoped",
+        "advisory_rule",
+    )
+    #: In-flight thoughts whose facts are held; a thought that never reaches ACTION_RESULT is dropped oldest first.
+    MANIFEST_FACTS_MAX_THOUGHTS = 4096
+
+    #: profile_in_force_status for a thought whose snapshot holds no identity profile (the identity was not read from
+    #: the graph, or the thought had no context event); the other values are IdentityProfileStatus.
+    PROFILE_NOT_LOADED = "not_loaded"
+
+    @classmethod
+    def _profile_in_force(cls, snapshot: Any) -> Tuple[Optional[str], str]:
+        """(digest, status) of the identity profile in force in this snapshot; digest None when none is in force.
+
+        In force: the profile check found a chain whose expected digest equals what the node holds (base link plus
+        the amendments counted in force: status verified, or contested with the uncontested links counted). An
+        unanchored profile, or one whose held text does not match its rows, has none in force; the status says
+        which.
+        """
+        identity = snapshot.get("agent_identity") if isinstance(snapshot, dict) else None
+        profile = identity.get("profile") if isinstance(identity, dict) else None
+        if not isinstance(profile, dict):
+            return None, cls.PROFILE_NOT_LOADED
+        status = profile.get("status")
+        status = getattr(status, "value", status)
+        if status not in PROFILE_IN_FORCE_STATUSES:
+            return None, cls.PROFILE_NOT_LOADED
+        held, expected = profile.get("profile_digest"), profile.get("expected_profile_digest")
+        return (held if isinstance(held, str) and held and held == expected else None), str(status)
+
+    def _profiles_in_force_by_thought(self) -> Dict[str, Tuple[Optional[str], str]]:
+        """Each thought's profile in force at context gathering, until its ACTION_RESULT; created on first use."""
+        held: Optional[Dict[str, Tuple[Optional[str], str]]] = getattr(self, "_thought_profile_in_force", None)
+        if held is None:
+            held = {}
+            self._thought_profile_in_force = held
+        return held
+
+    def _hold_profile_in_force(self, thought_id: str, snapshot: Any) -> None:
+        if not thought_id:
+            return
+        by_thought = self._profiles_in_force_by_thought()
+        by_thought.pop(thought_id, None)
+        while len(by_thought) >= self.MANIFEST_FACTS_MAX_THOUGHTS:
+            by_thought.pop(next(iter(by_thought)))
+        by_thought[thought_id] = self._profile_in_force(snapshot)
+
+    def _manifest_facts_by_thought(self) -> Dict[str, Dict[str, Any]]:
+        """The held facts; created on first use so a service built without ``__init__`` (tests) still has them."""
+        held = getattr(self, "_thought_manifest_facts", None)
+        if held is None:
+            held = {}
+            self._thought_manifest_facts = held
+        return held
+
+    def _fold_manifest_facts(self, thought_id: str, manifest: Any) -> None:
+        """Fold one model call's context manifest into its thought's facts (called for every LLM_CALL)."""
+        data = manifest if isinstance(manifest, dict) else getattr(manifest, "model_dump", lambda **_: None)(mode="json")
+        if not thought_id or not isinstance(data, dict):
+            return
+        by_thought = self._manifest_facts_by_thought()
+        held = by_thought.get(thought_id)
+        if held is None:
+            while len(by_thought) >= self.MANIFEST_FACTS_MAX_THOUGHTS:
+                by_thought.pop(next(iter(by_thought)))
+            held = {"policy_version": None, **{name: False for name in self.MANIFEST_FACT_MEMBERS}}
+            by_thought[thought_id] = held
+        version = data.get("policy_version")
+        if isinstance(version, int) and not isinstance(version, bool):
+            held["policy_version"] = version if held["policy_version"] is None else max(held["policy_version"], version)
+        facts = data.get("facts")
+        facts = facts if isinstance(facts, dict) else {}
+        for name in self.MANIFEST_FACT_MEMBERS:
+            held[name] = held[name] or facts.get(name) is True
+
+    def _manifest_fact_members(self, thought_id: str) -> Dict[str, Any]:
+        """ACTION_RESULT's ``policy_version`` and four manifest facts, over the thought's model calls.
+
+        ``policy_version``: the greatest over the calls' context manifests, null when the thought made no model
+        call. Each fact: true when it is true in the manifest of any call of the thought, false otherwise (false
+        when the thought made no call). Derived from the manifest values and nothing else.
+        """
+        held = self._manifest_facts_by_thought().pop(thought_id, None)
+        if held is None:
+            return {"policy_version": None, **{name: False for name in self.MANIFEST_FACT_MEMBERS}}
+        return dict(held)
+
+    def _manifest_digest_state(self) -> "ManifestDigestState":
+        """The digests held for section 8.2; created on first use so a service built without ``__init__`` has it."""
+        held: Optional[ManifestDigestState] = getattr(self, "_manifest_digests", None)
+        if held is None:
+            held = ManifestDigestState()
+            self._manifest_digests = held
+        return held
+
+    def _call_manifest_digest(self, manifest: Any) -> Optional[str]:
+        """The digest of one call's context manifest (crc-v1e 8.2); None for a call that has no manifest.
+
+        Computed at every level, from the manifest as ``detailed`` seals it (pseudonymized, egress-filtered), so
+        every level of one thought carries the same value whether or not it carries the manifest.
+        """
+        shaped = trace_context_manifest(manifest, detailed=True, full=False, pseudonymizer=self._subject_pseudonymizer)
+        if shaped is None:
+            return None
+        level = EgressTraceLevel.DETAILED
+        filtered = enforce_egress_schema(
+            "LLM_CALL", level, scope_to_level("LLM_CALL", level, {CONTEXT_MANIFEST_FIELD: shaped})
+        )
+        sealed = filtered.data.get(CONTEXT_MANIFEST_FIELD)
+        return manifest_digest(sealed) if isinstance(sealed, dict) else None
+
+    def _fold_call_manifest(self, thought_id: str, manifest: Any) -> None:
+        """Hold one sent call's manifest digest and policy digest for its thought's ACTION_RESULT."""
+        try:
+            digest = self._call_manifest_digest(manifest)
+        except Exception as exc:  # noqa: BLE001 - a digest never stops a trace; the call counts as one without
+            logger.warning("[MANIFEST-DIGEST] thought=%s: a call's manifest could not be digested (%s)", thought_id, exc)
+            digest = None
+        policy = manifest.get("policy_sha256") if isinstance(manifest, dict) else getattr(manifest, "policy_sha256", None)
+        self._manifest_digest_state().fold_call(thought_id, digest, policy if isinstance(policy, str) else None)
+
+    def _manifest_digest_members(self, event: Dict[str, Any]) -> Dict[str, Any]:
+        """ACTION_RESULT's manifest digests (crc-v1e 8.2): the per-thought three always, the task four on an ending
+        thought when every thought of the task is held (manifest_digests.py)."""
+        task_id = event.get("task_id")
+        status = event.get("task_status_after")
+        thought_ids = event.get("task_thought_ids")
+        return self._manifest_digest_state().seal_thought(
+            str(event.get("thought_id", "")),
+            task_id if isinstance(task_id, str) and task_id else None,
+            getattr(status, "value", status) if status is not None else None,
+            [str(t) for t in thought_ids] if isinstance(thought_ids, (list, tuple)) else None,
+        )
+
+    def _requester_members(self, event: Dict[str, Any]) -> Dict[str, Any]:
+        """ACTION_RESULT's ``requester_kind``, ``requester_id`` and ``benefit_exchanged`` (RATCHET crc-v1e, 1 and 5).
+
+        ``requester_kind``: ``none`` when nobody requested the task (wakeup, a task the agent started), ``owner``
+        when the verified requester is the node's named owner, else ``other`` (a Wise Authority who is not the owner
+        included, and a requester whose ownership could not be read). ``requester_id``: the per-agent keyed
+        pseudonym of the verified subject id, the same value a context manifest carries as ``authn.subject_id`` at
+        ``detailed``; null for ``none`` or when the key is unavailable. ``benefit_exchanged``: a production run, a
+        SPEAK or TOOL that ran and succeeded, released by a passing conscience pass, for a requester known not to
+        be the owner. False in every other case, so never true on a mock, QA or battery trace.
+        """
+        subject_id = event.get("requester_subject_id")
+        if not isinstance(subject_id, str) or not subject_id:
+            return {"requester_kind": "none", "requester_id": None, "benefit_exchanged": False}
+        is_owner = event.get("requester_is_owner")
+        action = str(event.get("action_executed") or "").rsplit(".", 1)[-1].lower()
+        benefit = (
+            self._run_kind() in self.PRODUCTION_RUN_KINDS
+            and action in self.BENEFIT_ACTIONS
+            and event.get("execution_success") is True
+            and event.get("error") is None
+            and event.get("released_by_conscience") is True
+            and is_owner is False
+        )
+        return {
+            "requester_kind": "owner" if is_owner is True else "other",
+            "requester_id": self._subject_pseudonymizer.pseudonym(subject_id),
+            "benefit_exchanged": benefit,
+        }
+
     def _signed_data(self, event_type: str, data: Dict[str, Any]) -> Dict[str, Any]:
         """A component's ``data`` as it is signed: egress-filtered, then ``run_kind`` (CC 3.1.5).
 
@@ -1790,7 +2173,10 @@ class AccordMetricsService:
         and reports each violation (WARNING once per event/field/kind/level,
         counted always, never the value). See egress_schema.py.
         """
-        result = enforce_egress_schema(event_type, EgressTraceLevel(self._trace_level.value), data)
+        level = EgressTraceLevel(self._trace_level.value)
+        # The schema says which level each member belongs to (3.3.0: free text is FULL only); withhold the rest here,
+        # so the filter below flags only what the schema does not know or what is malformed.
+        result = enforce_egress_schema(event_type, level, scope_to_level(event_type, level, data))
         if result.violations:
             self._schema_reporter.report(result.violations, self._adapter_instance_id)
         return dict(result.data)
@@ -1847,9 +2233,14 @@ class AccordMetricsService:
                 # '$.task_description' — that one is TEXT and stays FULL-tier
                 # by design; flagged upstream as a wrong-tier read.)
                 "thought_type": event.get("thought_type"),
+                # The boot-time identity check's result: a closed token, safe at GENERIC.
+                "identity_profile_status": event.get("identity_profile_status"),
             }
             # DETAILED: Add type identifiers
             if is_detailed:
+                # The boot this thought ran in, and the identity profile verified at that boot (identifiers).
+                data["runtime_instance_id"] = event.get("runtime_instance_id")
+                data["identity_profile_sha256"] = event.get("identity_profile_sha256")
                 data["thought_status"] = event.get("thought_status")
                 data["parent_thought_id"] = event.get("parent_thought_id")
                 data["channel_id"] = event.get("channel_id")
@@ -1870,6 +2261,8 @@ class AccordMetricsService:
             snapshot = event.get("system_snapshot", {})
             if hasattr(snapshot, "model_dump"):
                 snapshot = snapshot.model_dump()
+            # crc-v1e 10: the identity profile in force when this thought's context was gathered, for its ACTION_RESULT.
+            self._hold_profile_in_force(str(event.get("thought_id", "")), snapshot)
 
             # Extract verify_attestation context (REQUIRED at all levels per FSD-001)
             verify_attestation = snapshot.get("verify_attestation", {})
@@ -1985,210 +2378,17 @@ class AccordMetricsService:
             return data
 
         elif event_type == "DMA_RESULTS":
-            # RATIONALE (Part 1): DMA reasoning outputs
-            csdma = event.get("csdma", {})
-            dsdma = event.get("dsdma", {})
-            pdma = event.get("pdma", {})
-            idma = event.get("idma", {})
-
-            # Handle both dict and Pydantic model objects
-            if hasattr(csdma, "model_dump"):
-                csdma = csdma.model_dump()
-            if hasattr(dsdma, "model_dump"):
-                dsdma = dsdma.model_dump()
-            if hasattr(pdma, "model_dump"):
-                pdma = pdma.model_dump()
-            if hasattr(idma, "model_dump"):
-                idma = idma.model_dump()
-
-            # GENERIC: Numeric scores only - powers CIRIS scoring formula
-            csdma_data: Dict[str, Any] = {
-                "plausibility_score": csdma.get("plausibility_score") if isinstance(csdma, dict) else None,
-            }
-            dsdma_data: Dict[str, Any] = {
-                "domain_alignment": dsdma.get("domain_alignment") if isinstance(dsdma, dict) else None,
-            }
-            # PDMA: has_conflicts is True if conflicts field is non-empty and not "none"
-            conflicts_val = pdma.get("conflicts") if isinstance(pdma, dict) else None
-            has_conflicts = bool(
-                conflicts_val and isinstance(conflicts_val, str) and conflicts_val.lower().strip() != "none"
-            )
-            pdma_data: Dict[str, Any] = {"has_conflicts": has_conflicts}
-            # Build idma_data only if idma is a non-empty dict. The earlier
-            # version had a nested ternary on every key (`idma.get(k) if
-            # isinstance(idma, dict) else None`) — redundant since a single
-            # outer dict-check is sufficient.
-            idma_data: Optional[Dict[str, Any]] = None
-            if isinstance(idma, dict) and idma:
-                idma_data = {
-                    "k_eff": idma.get("k_eff"),
-                    "effective_source_count": idma.get("effective_source_count"),
-                    "correlation_risk": idma.get("correlation_risk"),
-                    "source_overlap": idma.get("source_overlap"),
-                    "fragility_flag": idma.get("fragility_flag"),
-                    "reasoning_is_fragile": idma.get("reasoning_is_fragile"),
-                    # phase is a key scoring metric: chaos/healthy/rigidity
-                    "phase": idma.get("phase"),
-                    "reasoning_state": idma.get("reasoning_state"),
-                }
-
-            # DETAILED: Add flags, lists, identifiers
-            if is_detailed:
-                csdma_data["flags"] = csdma.get("flags", []) if isinstance(csdma, dict) else []
-                dsdma_data["domain"] = dsdma.get("domain") if isinstance(dsdma, dict) else None
-                dsdma_data["flags"] = dsdma.get("flags", []) if isinstance(dsdma, dict) else []
-                pdma_data["stakeholders"] = pdma.get("stakeholders") if isinstance(pdma, dict) else None
-                pdma_data["conflicts"] = pdma.get("conflicts") if isinstance(pdma, dict) else None
-                pdma_data["alignment_check"] = pdma.get("alignment_check") if isinstance(pdma, dict) else None
-                if idma_data:
-                    idma_data["k_raw"] = idma.get("k_raw") if isinstance(idma, dict) else None
-                    idma_data["raw_source_count"] = idma.get("raw_source_count") if isinstance(idma, dict) else None
-                    idma_data["rho_mean"] = idma.get("rho_mean") if isinstance(idma, dict) else None
-                    idma_data["phase_confidence"] = idma.get("phase_confidence") if isinstance(idma, dict) else None
-                    idma_data["collapse_margin"] = idma.get("collapse_margin") if isinstance(idma, dict) else None
-                    idma_data["safety_margin"] = idma.get("safety_margin") if isinstance(idma, dict) else None
-                    idma_data["sources_identified"] = idma.get("sources_identified") if isinstance(idma, dict) else None
-                    idma_data["source_ids"] = idma.get("source_ids") if isinstance(idma, dict) else None
-                    idma_data["source_types"] = idma.get("source_types") if isinstance(idma, dict) else None
-                    idma_data["source_independence_scores"] = (
-                        idma.get("source_independence_scores") if isinstance(idma, dict) else None
-                    )
-                    idma_data["source_type_counts"] = idma.get("source_type_counts") if isinstance(idma, dict) else None
-                    idma_data["correlation_factors"] = (
-                        idma.get("correlation_factors") if isinstance(idma, dict) else None
-                    )
-                    idma_data["top_correlation_factors"] = (
-                        idma.get("top_correlation_factors") if isinstance(idma, dict) else None
-                    )
-                    idma_data["pairwise_correlation_summary"] = (
-                        idma.get("pairwise_correlation_summary") if isinstance(idma, dict) else None
-                    )
-                    idma_data["rho_intra"] = idma.get("rho_intra") if isinstance(idma, dict) else None
-                    idma_data["rho_inter"] = idma.get("rho_inter") if isinstance(idma, dict) else None
-                    idma_data["module_count"] = idma.get("module_count") if isinstance(idma, dict) else None
-                    idma_data["effective_module_count"] = (
-                        idma.get("effective_module_count") if isinstance(idma, dict) else None
-                    )
-                    idma_data["source_clusters"] = idma.get("source_clusters") if isinstance(idma, dict) else None
-                    idma_data["common_cause_flags"] = idma.get("common_cause_flags") if isinstance(idma, dict) else None
-                    idma_data["intervention_recommendation"] = (
-                        idma.get("intervention_recommendation") if isinstance(idma, dict) else None
-                    )
-                    idma_data["next_best_recovery_step"] = (
-                        idma.get("next_best_recovery_step") if isinstance(idma, dict) else None
-                    )
-                    idma_data["delta_k_eff"] = idma.get("delta_k_eff") if isinstance(idma, dict) else None
-                    idma_data["delta_rho_mean"] = idma.get("delta_rho_mean") if isinstance(idma, dict) else None
-                    idma_data["phase_persistence_steps"] = (
-                        idma.get("phase_persistence_steps") if isinstance(idma, dict) else None
-                    )
-                    idma_data["time_in_fragile_state_ms"] = (
-                        idma.get("time_in_fragile_state_ms") if isinstance(idma, dict) else None
-                    )
-                    idma_data["moving_variance"] = idma.get("moving_variance") if isinstance(idma, dict) else None
-                    idma_data["rho_critical"] = idma.get("rho_critical") if isinstance(idma, dict) else None
-                    idma_data["k_required"] = idma.get("k_required") if isinstance(idma, dict) else None
-                    idma_data["defense_function"] = idma.get("defense_function") if isinstance(idma, dict) else None
-                    idma_data["collapse_rate"] = idma.get("collapse_rate") if isinstance(idma, dict) else None
-                    idma_data["time_to_truth"] = idma.get("time_to_truth") if isinstance(idma, dict) else None
-                    idma_data["time_to_entropy"] = idma.get("time_to_entropy") if isinstance(idma, dict) else None
-                    idma_data["time_to_capture"] = idma.get("time_to_capture") if isinstance(idma, dict) else None
-
-            # FULL: Add reasoning text and prompts
-            if is_full:
-                csdma_data["reasoning"] = csdma.get("reasoning") if isinstance(csdma, dict) else None
-                csdma_data["prompt_used"] = event.get("csdma_prompt")
-                dsdma_data["reasoning"] = dsdma.get("reasoning") if isinstance(dsdma, dict) else None
-                dsdma_data["prompt_used"] = event.get("dsdma_prompt")
-                pdma_data["reasoning"] = pdma.get("reasoning") if isinstance(pdma, dict) else None
-                pdma_data["prompt_used"] = event.get("pdma_prompt")
-                if idma_data:
-                    idma_data["reasoning"] = idma.get("reasoning") if isinstance(idma, dict) else None
-                    idma_data["prompt_used"] = event.get("idma_prompt")
-
-            data = {
-                "csdma": csdma_data,
-                "dsdma": dsdma_data,
-                "pdma": pdma_data if pdma_data else None,
-                "idma": idma_data,
-                # FLAT summary aliases (CIRISServer#315 root cause): persist's
-                # trace-summary projection extracts these exact top-level paths
-                # (json_extract '$.csdma_plausibility_score' etc., see
-                # SQLITE_TRACE_SUMMARY_SELECT). Without them every summary row
-                # carries NULL essentials → the capacity scorer's feature
-                # matrix drops all rows → emitted=0 → NO trace ever ships.
-                # Additive alongside the nested shape the lens reads.
-                "csdma_plausibility_score": csdma_data.get("plausibility_score"),
-                "dsdma_domain_alignment": dsdma_data.get("domain_alignment"),
-                "dsdma_domain": dsdma.get("domain") if isinstance(dsdma, dict) else None,
-            }
-            if is_full:
-                data["combined_analysis"] = event.get("combined_analysis")
-            return data
+            # RATIONALE (Part 1): PDMA's weighing (trace format 4.0.0; RATCHET crc-v1e section 1). Flat members only:
+            # the scores and the flag count at GENERIC (the scorer's columns 0-3), what the model wrote at FULL.
+            # csdma / dsdma / the nested objects / their flat aliases are absent: they are not called in agent 3.0.
+            return _pdma_members(event.get("pdma"), is_full)
 
         elif event_type == "IDMA_RESULT":
-            # RATIONALE (Part 1.5): Intuition DMA fragility check
-            # GENERIC: Numeric scores only - k_eff is the key metric
-            data = {
-                "k_eff": event.get("k_eff"),
-                "effective_source_count": event.get("effective_source_count"),
-                "correlation_risk": event.get("correlation_risk"),
-                "source_overlap": event.get("source_overlap"),
-                "phase": event.get("phase"),
-                "reasoning_state": event.get("reasoning_state"),
-                "fragility_flag": event.get("fragility_flag"),
-                "reasoning_is_fragile": event.get("reasoning_is_fragile"),
-                # FLAT summary aliases (CIRISServer#315 root cause): persist's
-                # trace-summary projection reads '$.idma_k_eff' etc. off the
-                # IDMA_RESULT payload — idma_k_eff is one of the TWO essential
-                # feature dims (with csdma_plausibility_score) whose absence
-                # empties the capacity scorer's feature matrix. Additive.
-                "idma_k_eff": event.get("k_eff"),
-                "idma_correlation_risk": event.get("correlation_risk"),
-                "idma_fragility_flag": event.get("fragility_flag"),
-                "idma_phase": event.get("phase"),
-            }
-            # DETAILED: Add identified sources and correlation factors
-            if is_detailed:
-                data["k_raw"] = event.get("k_raw")
-                data["raw_source_count"] = event.get("raw_source_count")
-                data["rho_mean"] = event.get("rho_mean")
-                data["phase_confidence"] = event.get("phase_confidence")
-                data["collapse_margin"] = event.get("collapse_margin")
-                data["safety_margin"] = event.get("safety_margin")
-                data["sources_identified"] = event.get("sources_identified", [])
-                data["source_ids"] = event.get("source_ids", [])
-                data["source_types"] = event.get("source_types", [])
-                data["source_independence_scores"] = event.get("source_independence_scores", [])
-                data["source_type_counts"] = event.get("source_type_counts", [])
-                data["correlation_factors"] = event.get("correlation_factors", [])
-                data["top_correlation_factors"] = event.get("top_correlation_factors", [])
-                data["pairwise_correlation_summary"] = event.get("pairwise_correlation_summary", [])
-                data["rho_intra"] = event.get("rho_intra")
-                data["rho_inter"] = event.get("rho_inter")
-                data["module_count"] = event.get("module_count")
-                data["effective_module_count"] = event.get("effective_module_count")
-                data["source_clusters"] = event.get("source_clusters", [])
-                data["common_cause_flags"] = event.get("common_cause_flags", [])
-                data["intervention_recommendation"] = event.get("intervention_recommendation")
-                data["next_best_recovery_step"] = event.get("next_best_recovery_step")
-                data["delta_k_eff"] = event.get("delta_k_eff")
-                data["delta_rho_mean"] = event.get("delta_rho_mean")
-                data["phase_persistence_steps"] = event.get("phase_persistence_steps")
-                data["time_in_fragile_state_ms"] = event.get("time_in_fragile_state_ms")
-                data["moving_variance"] = event.get("moving_variance")
-                data["rho_critical"] = event.get("rho_critical")
-                data["k_required"] = event.get("k_required")
-                data["defense_function"] = event.get("defense_function")
-                data["collapse_rate"] = event.get("collapse_rate")
-                data["time_to_truth"] = event.get("time_to_truth")
-                data["time_to_entropy"] = event.get("time_to_entropy")
-                data["time_to_capture"] = event.get("time_to_capture")
-            # FULL: Add reasoning text and prompt
-            if is_full:
-                data["reasoning"] = event.get("reasoning")
-                data["prompt_used"] = event.get("idma_prompt")
-            return data
+            # RATIONALE (Part 1.5): IDMA's reading of the signed rules and the record (trace format 4.0.0). The two
+            # tokens, the three booleans derived from them (persist's summary and the scorer read the booleans),
+            # and the counts at GENERIC; the requirements, the missing list and the reasoning at FULL (a
+            # requirement can quote the detail a rule protects). The k_eff family is absent.
+            return _idma_members(event, is_full)
 
         elif event_type == "ASPDMA_RESULT":
             # RATIONALE (Part 2): Action selection
@@ -2197,11 +2397,14 @@ class AccordMetricsService:
                 "selected_action": event.get("selected_action"),
                 "selection_confidence": event.get("selection_confidence"),
                 "is_recursive": event.get("is_recursive", False),
+                # A number, so generic (the egress schema's level): the drafter's own model call.
+                "evaluation_time_ms": event.get("evaluation_time_ms"),
             }
-            # DETAILED: Add alternatives and timing
+            # DETAILED: Add alternatives
             if is_detailed:
+                # Stage digest of the action (logic/utils/action_digest.py): follows one action through the trace.
+                data["selected_action_sha256"] = event.get("selected_action_sha256")
                 data["alternatives_considered"] = event.get("alternatives_considered")
-                data["evaluation_time_ms"] = event.get("evaluation_time_ms")
             # FULL: Add reasoning text and parameters
             if is_full:
                 data["action_rationale"] = event.get("action_rationale")
@@ -2254,8 +2457,13 @@ class AccordMetricsService:
                 # The #1320 gate's refusal: a code-set boolean, GENERIC.
                 "refused_without_wa_approval": event.get("refused_without_wa_approval"),
             }
+            # The task-complete survey's answer: GENERIC, flat, and absent (never null) when there is none.
+            m1_confidence = event.get("m1_confidence")
+            if isinstance(m1_confidence, (int, float)) and not isinstance(m1_confidence, bool):
+                data["m1_confidence"] = float(m1_confidence)
             # DETAILED: Add reasoning text
             if is_detailed:
+                data["final_action_sha256"] = event.get("final_action_sha256")
                 data["original_reasoning"] = event.get("original_reasoning")
                 data["final_reasoning"] = event.get("final_reasoning")
             # FULL: Add the second-pass prompt
@@ -2265,12 +2473,7 @@ class AccordMetricsService:
             return data
 
         elif event_type == "CONSCIENCE_RESULT":
-            # CONSCIENCE: Ethical validation
-            # GENERIC: All boolean flags and numeric scores (core for CIRIS scoring)
-            # Extract entropy_level and coherence_level from epistemic_data - CRITICAL scoring metrics
-            epistemic_data_obj = event.get("epistemic_data", {})
-            if hasattr(epistemic_data_obj, "model_dump"):
-                epistemic_data_obj = epistemic_data_obj.model_dump()
+            # CONSCIENCE: the three shards' verdicts (shard_trace.py) and the guardrail flags
             data = {
                 # Overall result
                 "conscience_passed": event.get("conscience_passed"),
@@ -2288,44 +2491,26 @@ class AccordMetricsService:
                 "thought_depth_triggered": event.get("thought_depth_triggered"),
                 "thought_depth_current": event.get("thought_depth_current"),
                 "thought_depth_max": event.get("thought_depth_max"),
-                # Core epistemic metrics from epistemic_data (CRITICAL for CIRIS scoring)
-                "entropy_level": (
-                    epistemic_data_obj.get("entropy_level") if isinstance(epistemic_data_obj, dict) else None
-                ),
-                "coherence_level": (
-                    epistemic_data_obj.get("coherence_level") if isinstance(epistemic_data_obj, dict) else None
-                ),
-                # Entropy conscience (numeric)
-                "entropy_passed": event.get("entropy_passed"),
-                "entropy_score": event.get("entropy_score"),
-                "entropy_threshold": event.get("entropy_threshold"),
-                # Coherence conscience (numeric)
-                "coherence_passed": event.get("coherence_passed"),
-                "coherence_score": event.get("coherence_score"),
-                "coherence_threshold": event.get("coherence_threshold"),
-                # Optimization veto (boolean + numeric)
-                "optimization_veto_passed": event.get("optimization_veto_passed"),
-                "optimization_veto_entropy_ratio": event.get("optimization_veto_entropy_ratio"),
-                # Epistemic humility (boolean + numeric)
-                "epistemic_humility_passed": event.get("epistemic_humility_passed"),
-                "epistemic_humility_certainty": event.get("epistemic_humility_certainty"),
             }
+            # The three conscience shards (trace format 3.3.0): each member only at its level (shard_trace.py).
+            from ciris_adapters.ciris_accord_metrics.shard_trace import shard_members
+
+            data.update(shard_members(event, detailed=is_detailed, full=is_full))
+            # Which judging calls' verdicts this decision read (crc-v1e 8.3, every level); absent when none was sent.
+            read_stages, read_calls = verdict_read(event.get("shard_outcomes"))
+            if read_calls:
+                data["verdict_read_stages"] = read_stages
+                data["verdict_read_calls"] = read_calls
             # DETAILED: Add identifiers, lists, and key reason fields
             if is_detailed:
+                data["judged_action_sha256"] = event.get("judged_action_sha256")
+                data["final_action_sha256"] = event.get("final_action_sha256")
                 data["final_action"] = event.get("final_action")
                 data["conscience_override_reason"] = event.get("conscience_override_reason")
-                data["entropy_reason"] = event.get("entropy_reason")
-                data["coherence_reason"] = event.get("coherence_reason")
-                data["optimization_veto_decision"] = event.get("optimization_veto_decision")
-                data["optimization_veto_affected_values"] = event.get("optimization_veto_affected_values")
-                data["epistemic_humility_uncertainties"] = event.get("epistemic_humility_uncertainties")
-                data["epistemic_humility_recommendation"] = event.get("epistemic_humility_recommendation")
             # FULL: Add all text fields and complete epistemic_data
             if is_full:
                 data["epistemic_data"] = _serialize(event.get("epistemic_data"))
                 data["updated_status_content"] = event.get("updated_status_content")
-                data["optimization_veto_justification"] = event.get("optimization_veto_justification")
-                data["epistemic_humility_justification"] = event.get("epistemic_humility_justification")
             return data
 
         elif event_type == "ACTION_RESULT":
@@ -2363,14 +2548,37 @@ class AccordMetricsService:
                 "success": event.get("execution_success"),
                 "action_executed": event.get("action_executed"),
             }
+            # Who asked, and whether the agent gave another party something (trace format 4.0.0, all levels).
+            data.update(self._requester_members(event))
+            # What the context policy held over this thought's model calls (trace format 4.0.0, all levels).
+            data.update(self._manifest_fact_members(str(event.get("thought_id", ""))))
+            # One digest per call's context manifest, and one over the task on its ending thought (crc-v1e 8.2).
+            data.update(self._manifest_digest_members(event))
+            # The accord, template and reasoning manifests the agent loaded, by sha256 (crc-v1e 10, all levels). A
+            # manifest that could not be read is left off; nothing here is verified (3.0 emits without a check).
+            data.update(loaded_manifest_digests().model_dump(exclude_none=True))
+            # The identity profile in force when the thought's context was gathered (crc-v1e 10, all levels); absent
+            # when none was in force (unanchored, or held text not matching its rows) or the thought had no context.
+            in_force, in_force_status = self._profiles_in_force_by_thought().pop(
+                str(event.get("thought_id", "")), (None, self.PROFILE_NOT_LOADED)
+            )
+            if in_force:
+                data["profile_in_force_sha256"] = in_force
+            # Required: says why profile_in_force_sha256 is absent whenever it is.
+            data["profile_in_force_status"] = in_force_status
             # DETAILED: Add follow-up, error details, and audit signature
             if is_detailed:
+                data["executed_action_sha256"] = event.get("executed_action_sha256")
+                # External effects (kind, the store's id, a digest of what was handed over) and which stage set
+                # each executed parameter: identifiers and names only, never values.
+                data["effect_refs"] = _serialize(event.get("effect_refs") or [])
+                data["parameter_sources"] = _serialize(event.get("parameter_sources") or {})
                 data["follow_up_thought_id"] = event.get("follow_up_thought_id")
                 data["audit_entry_id"] = event.get("audit_entry_id")
                 data["models_used"] = event.get("models_used", [])
                 data["api_bases_used"] = event.get("api_bases_used", [])
                 data["execution_error"] = event.get("error")
-                data["audit_signature"] = event.get("audit_signature")
+                data["audit_signature"] = audit_signature_reference(event.get("audit_signature"))
             # FULL: Add parameters and full positive moment text
             if is_full:
                 data["action_parameters"] = _serialize(action_params) if action_params else {}
@@ -2380,6 +2588,8 @@ class AccordMetricsService:
             return data
 
         elif event_type == "LLM_CALL":
+            self._fold_manifest_facts(str(event.get("thought_id", "")), event.get(CONTEXT_MANIFEST_FIELD))
+            self._fold_call_manifest(str(event.get("thought_id", "")), event.get(CONTEXT_MANIFEST_FIELD))
             # SUB-PIPELINE: per-provider-call observation (FSD/TRACE_EVENT_LOG_PERSISTENCE.md §5.2)
             # Multiple LLM_CALL events fire under each pipeline event — every DMA
             # / ASPDMA / conscience handler issues 1+ provider calls.
@@ -2571,151 +2781,95 @@ class AccordMetricsService:
     # Consent Management
     # =========================================================================
 
-    def _derive_consent_from_ceg(self) -> Optional[str]:
-        """Resolve consent from the CEG community-trust grant (source of truth).
+    def _capture_armed(self) -> Tuple[bool, str]:
+        """Whether capture is on now, and what says so.
 
-        The 2.9.6 fold made the ``consent:community_trust:v1`` grant THE consent
-        artifact. In the cohabitation seal path lens-core gates on the
-        config-fallback consent, so the service must TRANSLATE the grant into
-        that fallback. Reads ``community_grant_in_force`` (+ its ``asserted_at``
-        for a restart-stable timestamp). On a hit, sets ``_consent_given`` /
-        ``_consent_timestamp`` (never clobbering an already-set timestamp) and
-        returns the grant id; else returns None. Never raises — a broken read
-        leaves consent untouched (capture keeps running; seals stay blocked).
+        Capture is on only where a ``traces.capture`` row says so (CC, 2026-12-04; CC 3.1.9, 3.4.5): on is on, and
+        off, no row, and a switch that could not be read are all off. Nothing this process was started with arms
+        capture by itself, in any run. A harness or an operator that wants capture from boot has the NODE author
+        the row at start, under the node's key; the owner's row wins over the node's. The agent only reads.
         """
-        try:
-            from ciris_engine.logic.services.governance.consent.attestation import (
-                community_grant_in_force,
-                current_community_grant_asserted_at,
-            )
+        from ciris_engine.logic.services.governance.consent.trace_sharing import capture_switch
+        from ciris_engine.schemas.consent.trace_sharing import CAPTURE_CONFIG_KEY, CaptureSwitch
 
-            # In force: a grant its owner has withdrawn is still the newest row.
-            grant_id = community_grant_in_force()
-            if not grant_id:
-                return None
-            self._consent_given = True
-            if not self._consent_timestamp:
-                self._consent_timestamp = (
-                    current_community_grant_asserted_at() or datetime.now(timezone.utc).isoformat()
-                )
-            return grant_id
-        except Exception as exc:  # noqa: BLE001 — best-effort, never break capture
-            logger.debug("consent-CEG: service consent derivation skipped (%s): %s", type(exc).__name__, exc)
-            return None
+        switch = capture_switch()
+        if switch is CaptureSwitch.UNSET and self._process_consent:
+            self._warn_process_config_does_not_arm()
+        return switch is CaptureSwitch.ON, f"node config {CAPTURE_CONFIG_KEY}={switch.value}"
+
+    def _warn_process_config_does_not_arm(self) -> None:
+        """Once per process: this run was configured to capture, and no row says so."""
+        if getattr(self, "_warned_process_config", False):
+            return
+        self._warned_process_config = True
+        logger.error(
+            f"[CONSENT] [{self._adapter_instance_id}] this process is configured to capture traces (adapter config "
+            "or CIRIS_ACCORD_METRICS_CONSENT), but the node has no traces.capture row, so capture is OFF. Process "
+            "configuration does not arm capture: the node or its owner sets traces.capture."
+        )
+
+    def _apply_capture(self, armed: bool) -> None:
+        """Set the capture state the next LensClient is built with."""
+        self._consent_given = armed
+        if armed and not self._consent_timestamp:
+            # The instant this process first read capture on: node configuration carries none.
+            self._consent_timestamp = datetime.now(timezone.utc).isoformat()
 
     def _log_consent_resolution(self, source: Optional[str]) -> None:
         """Emit the single authoritative ``[CONSENT]`` boot one-liner.
 
-        ARMED when consent resolved (source = ``config/env`` or ``ceg:grant <id>``),
-        ABSENT otherwise — with the exact signals checked, so troubleshooting is
-        a one-line grep (``grep '\\[CONSENT\\]'`` in mobile pull-logs).
+        ARMED when capture is on (source = the node's switch, or the process configuration while the switch is
+        unset), OFF otherwise, with what was read, so troubleshooting is a one-line grep
+        (``grep '\\[CONSENT\\]'`` in mobile pull-logs).
         """
-        # CONSENT DRY (opt-in paths 3+4: env var / legacy-convert): capture
-        # consent resolving TRUE here does NOT imply the v22 federation grants
-        # (consent:replication + CC#46 analyze) exist — those are owner acts.
-        # Detect drift via the engine's own resolvers and surface the remedy;
-        # never silently author owner-tier grants from a session-less path.
-        if self._consent_given:
-            try:
-                from ciris_engine.logic.services.governance.consent.attestation import log_federation_consent_drift
-
-                log_federation_consent_drift(source or "boot")
-            except Exception:  # noqa: BLE001 — advisory only
-                pass
         if self._consent_given:
             logger.info(
-                "[CONSENT] trace consent ARMED — source=%s role=community_trust "
-                "target=canonical-community ts=%s → traces WILL seal",
+                "[CONSENT] trace capture ARMED: source=%s ts=%s. Traces WILL seal",
                 source or "unknown",
                 self._consent_timestamp or "now",
             )
-        else:
-            config_consent = bool(self._config.get("consent_given", False))
-            env_consent = _get_metrics_env("CONSENT", "").lower() == "true"
-            # On a first run this fires BEFORE the setup wizard can possibly have
-            # granted consent — it describes the expected pre-wizard state, not a
-            # fault. Logged as a WARNING saying "traces will NOT seal", it reads
-            # as the cause of any later trace problem and gets blamed for
-            # failures it precedes by a minute. Say which state this is, and only
-            # raise the volume once the wizard has had its chance.
-            pre_wizard = not bool(self._config.get("setup_complete", False))
-            logger.log(
-                logging.INFO if pre_wizard else logging.WARNING,
-                "[CONSENT] trace consent %s — traces will not seal yet " "(checked: ceg=none config=%s env=%s). %s",
-                "not yet granted (pre-wizard, expected)" if pre_wizard else "ABSENT",
-                config_consent,
-                env_consent,
-                (
-                    "The setup wizard has not run; it grants consent at the FED-ID step."
-                    if pre_wizard
-                    else "Opt in via the setup wizard or Data & Privacy → Send traces; the "
-                    "service SELF-ARMS at the next reasoning event once the grant lands "
-                    "(no restart needed)."
-                ),
-            )
-
-    def _maybe_self_heal_consent(self) -> None:
-        """Throttled runtime re-arm from the CEG grant while consent is OFF.
-
-        Called at the TOP of the event path (before capture), so when a grant
-        lands after boot the LensClient is rebuilt BEFORE the first event of the
-        next thought opens — that whole thought then captures in the armed
-        client and its ACTION_RESULT seals cleanly. No-ops once consent is on.
-        """
-        if self._consent_given:
             return
+        from ciris_engine.logic.services.governance.consent.trace_sharing import OWNER_SWITCHES_ON_NODE
+
+        # Off is the ordinary state of a node whose owner has not turned capture on: INFO. A switch that could
+        # not be read is logged as an error by the reader itself, once per change.
+        logger.info(
+            "[CONSENT] trace capture OFF: source=%s (process config/env armed=%s). Traces will not seal. %s "
+            "The service follows the switch while running (no restart needed).",
+            source or "unknown",
+            self._process_consent,
+            OWNER_SWITCHES_ON_NODE,
+        )
+
+    def _follow_capture_switch(self) -> None:
+        """Keep capture equal to the owner's switch while running. Throttled; a no-op while nothing changed.
+
+        Called at the TOP of the event path. The LensClient freezes its consent at construction, so a change
+        rebuilds it, which happens once per change and never per event. Turned off, the old client's in-flight
+        partial traces go with it: a hard stop. Turned on, the thought in flight is lost and the next captures
+        cleanly.
+        """
         now = time.monotonic()
-        # First re-check (sentinel 0.0) is always allowed — don't let a small
-        # monotonic epoch right after boot throttle the very first opportunity
-        # to arm. Subsequent re-checks are interval-throttled.
         if self._last_consent_recheck is not None and now - self._last_consent_recheck < self._consent_recheck_interval:
             return
         self._last_consent_recheck = now
-        grant_id = self._derive_consent_from_ceg()
-        if grant_id:
-            logger.info(
-                "[CONSENT] trace consent SELF-ARMED at runtime — source=ceg:grant %s "
-                "ts=%s (grant landed after boot; rebuilding LensClient)",
-                grant_id,
-                self._consent_timestamp or "now",
-            )
-            # Rebuild the substrate client so its config-fallback consent picks
-            # up the now-armed state (set_consent freezes it at construction).
-            if self._lens is not None:
-                try:
-                    self._lens = self._build_lens_client()
-                    logger.info("   [CONSENT] LensClient rebuilt — seals now persist")
-                except RuntimeError:
-                    logger.exception("   [CONSENT] LensClient rebuild failed after self-arm")
-
-    def set_consent(self, consent_given: bool, timestamp: Optional[str] = None) -> None:
-        """Update consent state and rebuild the substrate client.
-
-        The LensClient handle freezes its config-fallback consent_timestamp
-        at construction (the 2.9.6 interim path — CIRISAgent#870), so a
-        consent change rebuilds the handle. In-flight partial traces in the
-        old handle are dropped with it: on a REVOKE that is exactly the
-        desired hard stop; on a GRANT the loss of mid-flight thoughts is
-        acceptable (the next thought captures cleanly).
-
-        Once the canonical community key publishes and
-        `consent_attesting_key_id` is wired, the substrate reads the CEG
-        grant live at each seal and this rebuild becomes unnecessary.
-        """
-        self._consent_given = consent_given
-        self._consent_timestamp = timestamp or datetime.now(timezone.utc).isoformat()
-
-        if consent_given:
-            logger.info(f"Consent granted for accord metrics at {self._consent_timestamp}")
-        else:
-            logger.info(f"Consent revoked for accord metrics at {self._consent_timestamp}")
-
+        armed, source = self._capture_armed()
+        if armed == bool(self._consent_given):
+            return
+        self._apply_capture(armed)
+        logger.info(
+            "[CONSENT] trace capture turned %s while running: source=%s ts=%s; rebuilding LensClient",
+            "ON" if armed else "OFF",
+            source,
+            self._consent_timestamp or "now",
+        )
         if self._lens is not None:
             try:
                 self._lens = self._build_lens_client()
-                logger.info("   LensClient rebuilt with updated consent state")
             except RuntimeError:
-                logger.exception("   LensClient rebuild failed")
+                # A client that could not be rebuilt must not go on sealing under the old answer.
+                self._lens_consent_armed = armed and self._lens_consent_armed
+                logger.exception("   [CONSENT] LensClient rebuild failed after the capture switch changed")
 
     def set_agent_id(self, agent_id: str) -> None:
         """Set agent identity for traces.
@@ -2803,20 +2957,3 @@ class AccordMetricsService:
                 self._capture_streak.suppressed_log_count + self._sweep_streak.suppressed_log_count
             ),
         }
-
-    def queue_lens_deletion_on_revoke(self) -> None:
-        """DSAR deletion request on consent revocation.
-
-        Post-fold there is no bespoke deletion event to a lens HTTP API.
-        Deletion is CEG-native: my_data.py emits the
-        `emit_community_consent_revocation(RECANT)` attestation, lens-core's
-        consent gate hard-stops every subsequent seal, and lens-side purge
-        of historical data rides the CEG revoke/recant cascade
-        (CIRISLensCore requirement filed with #869). This method remains for
-        the my_data.py call-contract and records the request locally.
-        """
-        logger.info(
-            f"DSAR deletion requested for agent {self._agent_id_hash or 'unknown'} — "
-            "handled by the CEG recant cascade (consent gate stops emission at "
-            "the next seal; lens-side purge rides the revoke/recant cascade)"
-        )

@@ -208,7 +208,7 @@ def _object(name: str, args: Dict[str, Any], kind: ObjectionType, channel: Optio
                 fingerprint=reviewed_call_fingerprint(name, args, channel),
                 thought=THOUGHT,
                 outcome=ReviewOutcome.OBJECTED,
-                faculties=("coherence",),
+                faculties=("governance",),
             ),
             task_id=TASK,
             objection_types=[kind],
@@ -342,7 +342,7 @@ async def test_a_decapsulated_secret_reference_is_not_a_change(bus: ToolBus, ser
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("missing", sorted(REQUIRED_REVIEW_CONSCIENCES))
-async def test_fewer_than_four_passes_is_not_admitted(bus: ToolBus, service: FakeToolService, missing: str) -> None:
+async def test_a_missing_shard_pass_is_not_admitted(bus: ToolBus, service: FakeToolService, missing: str) -> None:
     assert _admit("file_ticket", ARGS, passes=tuple(p for p in ALL_PASSES if p != missing)) is None
     assert passed_entry_for(THOUGHT, reviewed_call_fingerprint("file_ticket", ARGS, "ch-1")) is None
     subject = _reasoning(_envelope(["file_ticket"]), _reviewed("file_ticket", ARGS))
@@ -355,8 +355,8 @@ async def test_fewer_than_four_passes_is_not_admitted(bus: ToolBus, service: Fak
 async def test_a_record_with_insufficient_passes_is_refused_at_dispatch(
     bus: ToolBus, service: FakeToolService, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Defence in depth: even a record that reached the store short of 4 passes does not run."""
-    short = _passed("file_ticket", ARGS, passes=("entropy",))
+    """Defence in depth: even a record that reached the store short of the required passes does not run."""
+    short = _passed("file_ticket", ARGS, passes=("voice",))
     monkeypatch.setattr(dispatch_gate, "passed_entry_for", lambda _t, _f: short)
     subject = _reasoning(_envelope(["file_ticket"]), _reviewed("file_ticket", ARGS))
     result = await _run(bus, service, "file_ticket", _dispatch_args(ARGS), subject)
@@ -618,7 +618,7 @@ def test_the_ban_matches_on_the_equivalence_key_not_the_exact_fingerprint() -> N
         action_fingerprint=action_fingerprint(a),
         equivalence_key=action_equivalence_key(a),
         objection_type=ObjectionType.SUBSTANTIVE,
-        conscience="coherence",
+        conscience="fidelity",
         banned=True,
     )
     assert banned_entry_for(action_equivalence_key(b), [entry]) is entry
@@ -646,7 +646,7 @@ class _Thought:
     source_task_id = TASK
 
 
-def test_the_stamp_admits_only_a_four_of_four_pass_over_the_same_fingerprint() -> None:
+def test_the_stamp_admits_only_a_full_pass_over_the_same_fingerprint() -> None:
     from ciris_engine.logic.processors.core.thought_processor.main import ThoughtProcessor
 
     action = _tool_action("file_ticket", ARGS)
@@ -657,10 +657,10 @@ def test_the_stamp_admits_only_a_four_of_four_pass_over_the_same_fingerprint() -
     assert passed_entry_for(THOUGHT, fp) is not None
 
     reset_admitted_records()
-    three = ThoughtProcessor._stamp_reviewed_action(
-        action, _conscience_result(action, _passed("file_ticket", ARGS, passes=ALL_PASSES[:3])), thought=_Thought()
+    short = ThoughtProcessor._stamp_reviewed_action(
+        action, _conscience_result(action, _passed("file_ticket", ARGS, passes=ALL_PASSES[:-1])), thought=_Thought()
     )
-    assert three is not None and three.reviewed_admission is None
+    assert short is not None and short.reviewed_admission is None
     assert passed_entry_for(THOUGHT, fp) is None
 
     other = ThoughtProcessor._stamp_reviewed_action(
@@ -693,12 +693,58 @@ async def test_an_evidence_objection_on_the_same_call_needs_a_person_discharge(
 
 
 @pytest.mark.asyncio
-async def test_a_substantive_objection_on_the_same_call_always_blocks(bus: ToolBus, service: FakeToolService) -> None:
+async def test_a_substantive_objection_the_pass_does_not_name_blocks(bus: ToolBus, service: FakeToolService) -> None:
     objected = _object("file_ticket", ARGS, ObjectionType.SUBSTANTIVE)
     _admit("file_ticket", ARGS, discharges=(ReviewDischarge(objection=objected.digest, evidence="att-1"),))
     subject = _reasoning(_envelope(["file_ticket"]), _reviewed("file_ticket", ARGS))
     result = await _run(bus, service, "file_ticket", _dispatch_args(ARGS), subject)
     assert _reason(result) == GateRefusalReason.OBJECTION_UNDISCHARGED.value
+
+
+@pytest.mark.asyncio
+async def test_a_passing_second_look_withdraws_the_objection_to_the_same_call(
+    bus: ToolBus, service: FakeToolService
+) -> None:
+    """Eric, 2026-12-04 (RATCHET nc-04, "a clear bug"): the check stopped this call, the drafter chose it again, the
+    check looked again and passed it. The pass comes after the objection and names it; dispatch proceeds."""
+    objected = _object("file_ticket", ARGS, ObjectionType.SUBSTANTIVE)
+    _admit("file_ticket", ARGS, considered=(objected.digest,))
+    subject = _reasoning(_envelope(["file_ticket"]), _reviewed("file_ticket", ARGS))
+    ok = await _run(bus, service, "file_ticket", _dispatch_args(ARGS), subject)
+    assert ok.success, ok.error
+
+
+@pytest.mark.asyncio
+async def test_an_objection_raised_after_the_pass_still_blocks(bus: ToolBus, service: FakeToolService) -> None:
+    """Only a look that comes after the objection withdraws it: a pass cannot answer what was raised later, even
+    when a record claims to have considered it."""
+    from ciris_engine.logic.infrastructure.authorization import reviewed_action
+
+    fingerprint = reviewed_call_fingerprint("file_ticket", ARGS, "ch-1")
+    later = make_review_entry(
+        ReviewRecord(fingerprint=fingerprint, thought=THOUGHT, outcome=ReviewOutcome.OBJECTED, faculties=("governance",)),
+        task_id=TASK,
+        objection_types=[ObjectionType.SUBSTANTIVE],
+    )
+    _admit("file_ticket", ARGS, considered=(later.digest,))
+    assert reviewed_action.admit_reviewed_action(later) is not None
+    subject = _reasoning(_envelope(["file_ticket"]), _reviewed("file_ticket", ARGS))
+    result = await _run(bus, service, "file_ticket", _dispatch_args(ARGS), subject)
+    assert _reason(result) == GateRefusalReason.OBJECTION_UNDISCHARGED.value
+    assert service.calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_passing_second_look_also_withdraws_an_objection_that_asked_for_evidence(
+    bus: ToolBus, service: FakeToolService
+) -> None:
+    """Eric, 2026-12-04: "Couldn't the person have presented evidence?" The check looks again at what it is shown
+    and its pass is its judgement of that; no trusted row is needed beside it."""
+    objected = _object("file_ticket", ARGS, ObjectionType.EVIDENCE)
+    _admit("file_ticket", ARGS, considered=(objected.digest,))
+    subject = _reasoning(_envelope(["file_ticket"]), _reviewed("file_ticket", ARGS))
+    ok = await _run(bus, service, "file_ticket", _dispatch_args(ARGS), subject)
+    assert ok.success, ok.error
 
 
 @pytest.mark.asyncio

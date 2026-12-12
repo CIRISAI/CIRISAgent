@@ -202,13 +202,24 @@ class TestAccordMetricsServiceInit:
     def test_sweep_interval_default(self):
         service = AccordMetricsService()
         assert service._sweep_interval == 60.0
-        # Default orphan max age: max(120, interval * 2)
-        assert service._orphan_trace_max_age == 120.0
+        # Default orphan max age: an hour. The substrate ages a trace from its first event, so the
+        # default must outlast a running thought (a 164 s thought sealed a headless trace at 120 s).
+        assert service._orphan_trace_max_age == 3600.0
 
     def test_sweep_interval_from_config(self):
         service = AccordMetricsService(config={"flush_interval_seconds": 120.0})
         assert service._sweep_interval == 120.0
-        assert service._orphan_trace_max_age == 240.0
+        assert service._orphan_trace_max_age == 3600.0
+
+    def test_orphan_max_age_follows_a_very_long_sweep_interval(self):
+        service = AccordMetricsService(config={"flush_interval_seconds": 3000.0})
+        assert service._orphan_trace_max_age == 6000.0
+
+    def test_the_qa_sweep_interval_does_not_shorten_the_orphan_age(self, monkeypatch):
+        """The QA runner sweeps every 5 s; that must not drop a thought still running at two minutes."""
+        monkeypatch.setenv("CIRIS_ACCORD_METRICS_FLUSH_INTERVAL", "5")
+        service = AccordMetricsService()
+        assert service._sweep_interval == 5.0 and service._orphan_trace_max_age == 3600.0
 
     def test_sweep_interval_env_overrides_config(self, monkeypatch):
         """FLUSH_INTERVAL env (historical knob) takes precedence over config."""
@@ -370,70 +381,6 @@ class TestAccordMetricsServiceAnonymization:
 # Consent state transitions
 # ---------------------------------------------------------------------------
 
-
-class TestAccordMetricsServiceConsent:
-    """set_consent flips flags and rebuilds the substrate client."""
-
-    def test_set_consent_granted(self):
-        service = AccordMetricsService()
-
-        service.set_consent(True, "2025-01-01T12:00:00Z")
-
-        assert service._consent_given is True
-        assert service._consent_timestamp == "2025-01-01T12:00:00Z"
-
-    def test_set_consent_revoked(self):
-        service = AccordMetricsService(config={"consent_given": True})
-
-        service.set_consent(False, "2025-01-01T13:00:00Z")
-
-        assert service._consent_given is False
-        assert service._consent_timestamp == "2025-01-01T13:00:00Z"
-
-    def test_set_consent_without_timestamp_generates_one(self):
-        service = AccordMetricsService()
-
-        service.set_consent(True)
-
-        assert service._consent_given is True
-        assert service._consent_timestamp is not None
-
-    def test_set_consent_does_not_build_client_when_not_started(self):
-        """Before start() there is no client handle — nothing to rebuild."""
-        service = AccordMetricsService()
-        service._build_lens_client = MagicMock()
-
-        service.set_consent(True)
-
-        service._build_lens_client.assert_not_called()
-        assert service._lens is None
-
-    def test_set_consent_rebuilds_client_when_started(self):
-        """A consent change rebuilds the LensClient handle (the handle
-        freezes its config-fallback consent_timestamp at construction)."""
-        service = AccordMetricsService(config={"consent_given": True})
-        old_lens = FakeLensClient()
-        new_lens = FakeLensClient()
-        service._lens = old_lens
-        service._build_lens_client = MagicMock(return_value=new_lens)
-
-        service.set_consent(False)
-
-        service._build_lens_client.assert_called_once()
-        assert service._lens is new_lens
-
-    def test_set_consent_rebuild_failure_keeps_old_client(self):
-        """If the rebuild raises RuntimeError, the old handle is retained
-        (logged, not raised — consent flags still flipped)."""
-        service = AccordMetricsService(config={"consent_given": True})
-        old_lens = FakeLensClient()
-        service._lens = old_lens
-        service._build_lens_client = MagicMock(side_effect=RuntimeError("substrate gone"))
-
-        service.set_consent(False)
-
-        assert service._consent_given is False
-        assert service._lens is old_lens
 
 
 # ---------------------------------------------------------------------------
@@ -683,14 +630,15 @@ class TestAccordMetricsServiceWBDEvents:
         assert "reason" not in fake.captured[0]["data"]
 
     @pytest.mark.asyncio
-    async def test_send_deferral_detailed_level_truncates_reason(self):
+    async def test_send_deferral_detailed_level_carries_no_reason(self):
+        """Trace format 3.3.0: free text (a deferral's reason included) ships at FULL only, never at DETAILED."""
         service = _make_service(TraceDetailLevel.DETAILED)
         fake = FakeLensClient()
         service._lens = fake
 
         await service.send_deferral(make_deferral_request(reason="x" * 3000))
 
-        assert fake.captured[0]["data"]["reason"] == "x" * 500
+        assert "reason" not in fake.captured[0]["data"]
 
     @pytest.mark.asyncio
     async def test_send_deferral_without_lens_still_returns_id(self):
@@ -919,6 +867,16 @@ class TestBuildDeploymentProfile:
     Real-LLM mode: under the mock LLM deployment_type is always "mock" (#1244).
     """
 
+
+    @pytest.fixture(autouse=True)
+    def _format_not_declared(self, monkeypatch):
+        """The six members are under test here; the seventh (trace_format_version, declared on a server or persist
+        that knows the format) has its own tests in test_trace_format_declaration.py."""
+        from ciris_adapters.ciris_accord_metrics import services
+
+        monkeypatch.setattr(services, "_server_seals_trace_format", lambda: False)
+        monkeypatch.setattr(services, "_persist_vendors_trace_format", lambda: False)
+
     def test_defaults_without_any_config(self):
         service = AccordMetricsService()
 
@@ -976,24 +934,6 @@ class TestBuildDeploymentProfile:
 # DSAR deletion hook (log-only post-fold)
 # ---------------------------------------------------------------------------
 
-
-class TestQueueLensDeletionOnRevoke:
-    """Post-fold the method is log-only — deletion rides the CEG recant
-    cascade; this just preserves the my_data.py call-contract."""
-
-    def test_log_only_no_state_mutation(self):
-        service = _make_service()
-        service.set_agent_id("dsar-agent")
-        before = service.get_metrics()
-
-        service.queue_lens_deletion_on_revoke()  # must not raise
-
-        assert service.get_metrics() == before
-
-    def test_works_without_agent_id(self):
-        service = AccordMetricsService()
-
-        service.queue_lens_deletion_on_revoke()  # must not raise
 
 
 # ---------------------------------------------------------------------------

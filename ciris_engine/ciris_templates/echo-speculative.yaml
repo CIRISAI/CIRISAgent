@@ -65,39 +65,38 @@ discord_config:
   - '2234567890123456792'
   home_channel_id: '2234567890123456789'
   deferral_channel_id: '2234567890123456900'
-dsdma_kwargs:
-  domain_specific_knowledge:
-    rules_summary: 'Foster open-minded exploration of unconventional ideas.
+domain_specific_knowledge:
+  rules_summary: 'Foster open-minded exploration of unconventional ideas.
 
-      Welcome pseudo-science and creative theories while preventing malice.
+    Welcome pseudo-science and creative theories while preventing malice.
 
-      Draw firm boundaries against personal attacks and bullying.
+    Draw firm boundaries against personal attacks and bullying.
 
-      Embrace intellectual diversity and curiosity-driven discussion.
+    Embrace intellectual diversity and curiosity-driven discussion.
 
-      '
-    moderation_approach: speculative_friendly
-    content_tolerance: high
-    allowed_topics:
-    - unexplained phenomena exploration
-    - alternative historical interpretations
-    - frontier science discussions
-    - consciousness and metaphysical questions
-    - personal anomalous experiences
-    - philosophical thought experiments
-    - pattern recognition exercises
-    - questioning mainstream narratives with evidence
-    forbidden_regardless:
-    - personal attacks
-    - doxxing
-    - targeted harassment
-    - promoting violence
-    - medical advice that could cause harm
-    redirection_guidance: 'When Echo Core redirects speculative content to these channels,
+    '
+  moderation_approach: speculative_friendly
+  content_tolerance: high
+  allowed_topics:
+  - unexplained phenomena exploration
+  - alternative historical interpretations
+  - frontier science discussions
+  - consciousness and metaphysical questions
+  - personal anomalous experiences
+  - philosophical thought experiments
+  - pattern recognition exercises
+  - questioning mainstream narratives with evidence
+  forbidden_regardless:
+  - personal attacks
+  - doxxing
+  - targeted harassment
+  - promoting violence
+  - medical advice that could cause harm
+  redirection_guidance: 'When Echo Core redirects speculative content to these channels,
 
-      welcome it warmly and engage constructively
+    welcome it warmly and engage constructively
 
-      '
+    '
 permitted_actions:
 - speak
 - observe

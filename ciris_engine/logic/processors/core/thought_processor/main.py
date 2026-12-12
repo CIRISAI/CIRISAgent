@@ -12,11 +12,14 @@ from ciris_engine.logic import persistence
 from ciris_engine.logic.config import ConfigAccessor
 from ciris_engine.logic.config.llm_budget import Deadline, active_budget, attempt_timeout, llm_call_deadline
 from ciris_engine.logic.conscience.veto_contract import (
+    VETO_CALLS_FEEDBACK_KEY,
+    VETO_CURRENT_FEEDBACK_KEY,
     VETO_RECORD_FEEDBACK_KEY,
     format_prior_vetoes_block,
     veto_entries_of_task,
 )
 from ciris_engine.logic.dma.conscience_feedback import ConscienceFeedback
+from ciris_engine.schemas.context.prompt_provenance import OUTPUT_OF_ENGINE
 from ciris_engine.logic.dma.exceptions import DMAFailure
 from ciris_engine.logic.handlers.control.ponder_handler import PonderHandler
 from ciris_engine.logic.infrastructure.authorization.envelope_reader import resolve_envelope_for_task_id
@@ -33,6 +36,8 @@ from ciris_engine.logic.infrastructure.authorization.tool_approval import (
     tool_requires_approval,
 )
 from ciris_engine.logic.infrastructure.handlers.base_handler import ActionHandlerDependencies
+from ciris_engine.logic.processors.core.step_decorators import broadcast_conscience_pass
+from ciris_engine.logic.processors.support.dma_results import idma_of
 from ciris_engine.logic.processors.support.processing_queue import ProcessingQueueItem
 from ciris_engine.logic.registries.circuit_breaker import CircuitBreakerError
 from ciris_engine.logic.utils.channel_utils import create_channel_context
@@ -82,6 +87,10 @@ from .round_complete import RoundCompletePhase
 from .start_round import RoundInitializationPhase
 
 logger = logging.getLogger(__name__)
+
+#: Waits before the consciences run again on a WA-approved identity amendment that a conscience did not run on
+#: (CIRISAgent#1396). Two reruns: long enough for an in-flight budget to settle, short enough to stay in the round.
+AMENDMENT_UNAVAILABLE_RERUN_DELAYS_S: Tuple[float, ...] = (3.0, 10.0)
 
 _T = TypeVar("_T")
 
@@ -263,8 +272,6 @@ class ThoughtProcessor(
                 overridden=False,
                 override_reason=None,
                 epistemic_data=EpistemicData(
-                    entropy_level=0.0,  # Exempt action - no uncertainty
-                    coherence_level=1.0,  # Fully coherent
                     uncertainty_acknowledged=True,  # System knows this is exempt
                     reasoning_transparency=1.0,  # Fully transparent (DEFER/REJECT)
                 ),
@@ -281,8 +288,6 @@ class ThoughtProcessor(
                 overridden=False,
                 override_reason=None,
                 epistemic_data=EpistemicData(
-                    entropy_level=1.0,  # Maximum uncertainty due to failure
-                    coherence_level=0.0,  # No coherence - system failed
                     uncertainty_acknowledged=True,  # System knows failure occurred
                     reasoning_transparency=1.0,  # Transparent about failure
                 ),
@@ -356,6 +361,11 @@ class ThoughtProcessor(
             conscience_result = await self._conscience_execution_step(
                 thought_item, action_result, thought, dma_results, thought_context
             )
+            # A conscience that did not run has not objected: an approved identity change gets the consciences
+            # again, after a wait, before it is sent back to the WA (#1396).
+            conscience_result = await self._rerun_unavailable_consciences_for_amendment(
+                thought_item, action_result, conscience_result, thought, dma_results, thought_context
+            )
             # An approved identity change a conscience objected to goes back to the WA, not to a retry (#1366).
             conscience_result = self._redefer_objected_identity_amendment(
                 thought_item, action_result, conscience_result, thought_context
@@ -365,6 +375,10 @@ class ThoughtProcessor(
             if self._should_retry_with_conscience_guidance(conscience_result):
                 action_result, conscience_result = await self._handle_conscience_retry(
                     thought_item, thought, thought_context, dma_results, conscience_result, profile_name
+                )
+                # The retry's own conscience pass can meet the same provider fault: wait it out here too.
+                conscience_result = await self._rerun_unavailable_consciences_for_amendment(
+                    thought_item, action_result, conscience_result, thought, dma_results, thought_context
                 )
                 conscience_result = self._redefer_objected_identity_amendment(
                     thought_item, action_result, conscience_result, thought_context
@@ -597,6 +611,12 @@ class ThoughtProcessor(
         veto reason in 0 of 162 retry calls and re-proposed the vetoed call.
         None on a first pass.
         """
+        from ciris_engine.logic.infrastructure.handlers import action_chain
+
+        # What the drafter wrote, before any second pass or engine rewrite (ACTION_RESULT.parameter_sources).
+        action_chain.record_stage_parameters(
+            thought_item.thought_id, action_chain.Stage.DRAFTER, action_chain.as_json(action_result.action_parameters)
+        )
         handler = self._VERB_SECOND_PASS.get(action_result.selected_action)
         if handler is None:
             return action_result
@@ -604,8 +624,18 @@ class ThoughtProcessor(
         # before, so TSASPDMA documents the real tool; after, so whatever name it
         # settles on is the real tool by the time the consciences review the draft.
         action_result = self._resolve_tool_alias(action_result)
-        result: ActionSelectionDMAResult = await handler(
-            self, thought_item, action_result, thought_context, conscience_feedback=conscience_feedback
+        # The second pass runs outside every @streaming_step, so its LLM_CALLs had no parent and went out as
+        # UNKNOWN_PARENT (dropped from the wire). TKASPDMA made that every TASK_COMPLETE (3.0 release staged QA).
+        # Their parent is the event this pass emits: VERB_SECOND_PASS_RESULT.
+        from ciris_engine.logic.buses.llm_call_context import set_parent_event_context
+
+        with set_parent_event_context("VERB_SECOND_PASS_RESULT", 0):
+            result: ActionSelectionDMAResult = await handler(
+                self, thought_item, action_result, thought_context, conscience_feedback=conscience_feedback
+            )
+        # What the second pass wrote, before the engine's alias resolution and amendment binding below.
+        action_chain.record_stage_parameters(
+            thought_item.thought_id, action_chain.Stage.SECOND_PASS, action_chain.as_json(result.action_parameters)
         )
         result = self._resolve_tool_alias(result)
         result = self._ponder_if_second_pass_left_it_unfilled(thought_item, result)
@@ -1108,6 +1138,55 @@ class ThoughtProcessor(
             conscience_feedback=conscience_feedback,
         )
 
+    async def _maybe_run_tkaspdma(
+        self,
+        thought_item: ProcessingQueueItem,
+        action_result: ActionSelectionDMAResult,
+        thought_context: Optional[Any] = None,
+        conscience_feedback: Optional[ConscienceFeedback] = None,
+    ) -> ActionSelectionDMAResult:
+        """Run the task-complete survey (TKASPDMA) when ASPDMA selected TASK_COMPLETE.
+
+        The survey never changes the action: this returns ``action_result`` itself on every path. Its answer goes to
+        the trace only (VERB_SECOND_PASS_RESULT, verb ``task_complete``, flat ``m1_confidence``). When the call
+        fails, times out or does not parse, the task completes as it would have and no event is emitted, so the
+        member is absent. No retry (RATCHET crc-v1e section 7: a failure rate is a finding).
+        """
+        if action_result.selected_action != HandlerActionType.TASK_COMPLETE:
+            return action_result
+        evaluator = getattr(self.dma_orchestrator, "tkaspdma_evaluator", None)
+        if not evaluator:
+            logger.debug("TKASPDMA-SKIP: no TKASPDMA evaluator configured")
+            return action_result
+        from ciris_engine.logic.dma.dma_executor import run_tkaspdma
+
+        try:
+            survey = await _within_thought_deadline(
+                thought_item,
+                run_tkaspdma(
+                    evaluator=evaluator,
+                    aspdma_result=action_result,
+                    original_thought=thought_item,
+                    context=thought_context,
+                    time_service=self._time_service,
+                ),
+            )
+            await self._emit_verb_second_pass_result_event(
+                thought_item=thought_item,
+                verb=HandlerActionType.TASK_COMPLETE.value,
+                original_action=HandlerActionType.TASK_COMPLETE.value,
+                original_reasoning=action_result.rationale or "",
+                # The action is the drafter's, unchanged: final_action equals original_action.
+                second_pass_result=action_result,
+                verb_specific_data={},
+                m1_confidence=survey.m1_confidence,
+                final_reasoning=survey.reasoning,
+                prompt_carrier=survey,
+            )
+        except Exception as e:  # noqa: BLE001 - the survey is never a reason for a task not to complete
+            logger.warning("TKASPDMA: no answer for thought %s: %s", thought_item.thought_id, e)
+        return action_result
+
     async def _run_addressing_second_pass(
         self,
         thought_item: ProcessingQueueItem,
@@ -1195,6 +1274,64 @@ class ThoughtProcessor(
         )
         return bound
 
+    async def _rerun_unavailable_consciences_for_amendment(
+        self,
+        thought_item: ProcessingQueueItem,
+        reviewed_draft: Any,
+        conscience_result: ConscienceApplicationResult,
+        thought: Thought,
+        dma_results: Any,
+        thought_context: Optional[Any],
+    ) -> ConscienceApplicationResult:
+        """Run the consciences again when one did not run on a WA-approved identity amendment (#1396).
+
+        Only this path: the Wise Authority already approved these exact bytes,
+        and sending them back costs a person's time, so a transient provider
+        fault (a full in-flight budget, a dropped connection) is waited out
+        first, ``AMENDMENT_UNAVAILABLE_RERUN_DELAYS_S`` apart. Every other
+        action keeps the one-retry-layer rule (#1186): its follow-up thought is
+        the retry. A prompt the context guard refused is not rerun: the same
+        segments assemble the same way. Still fail closed: when a conscience
+        has not run after the last wait, the caller re-defers, typed
+        UNAVAILABLE.
+
+        Each rerun is given one conscience stage's own budget (per-try x
+        attempts of the active profile), not the thought's: a timeout that
+        reaches this path has usually spent the thought's deadline, and a rerun
+        under it starts no call at all and can only fail (RATCHET M4 run
+        46754259154, nc-07: two reruns, every shard "0 of 4 attempts", and the
+        approved write went back to the Wise Authority unjudged). The reruns
+        stay bounded: two, then the re-defer.
+        """
+        if conscience_result is None or not conscience_result.conscience_unavailable:
+            return conscience_result
+        if getattr(reviewed_draft, "selected_action", None) != HandlerActionType.MEMORIZE:
+            return conscience_result
+        from ciris_engine.logic.infrastructure.handlers.shared_helpers import is_bound_amendment
+
+        if not is_bound_amendment(reviewed_draft, self._task_wa_authorization(thought_item, thought_context)):
+            return conscience_result
+        for attempt, delay in enumerate(AMENDMENT_UNAVAILABLE_RERUN_DELAYS_S, start=1):
+            if "context guard" in (conscience_result.override_reason or ""):
+                break
+            logger.warning(
+                "[CONSCIENCE] A conscience did not run on an approved identity amendment (%s); running the "
+                "consciences again in %.0fs (rerun %d of %d)",
+                (conscience_result.override_reason or "")[:200],
+                delay,
+                attempt,
+                len(AMENDMENT_UNAVAILABLE_RERUN_DELAYS_S),
+            )
+            await asyncio.sleep(delay)
+            budget = active_budget()
+            thought_item.start_deadline(Deadline(budget.conscience_per_try_s * budget.conscience_attempts))
+            conscience_result = await self._conscience_execution_step(
+                thought_item, reviewed_draft, thought, dma_results, thought_context
+            )
+            if not conscience_result.conscience_unavailable:
+                break
+        return conscience_result
+
     def _redefer_objected_identity_amendment(
         self,
         thought_item: ProcessingQueueItem,
@@ -1213,6 +1350,51 @@ class ThoughtProcessor(
             reviewed_draft, conscience_result, self._task_wa_authorization(thought_item, thought_context)
         )
         return redeferred
+
+    async def _draft_identity_node(
+        self,
+        thought_item: ProcessingQueueItem,
+        action_result: ActionSelectionDMAResult,
+        thought_context: Optional[Any],
+    ) -> Optional[Any]:
+        """The identity node MSASPDMA drafts for an unapproved write, as a proposal's source; None otherwise.
+
+        Used only to read the wording and M-1 justification the agent proposes. Anything but a MEMORIZE of an
+        identity node (a SPEAK, a PONDER, a non-identity write, a failure) yields None, and the caller falls back
+        to the code-written PONDER.
+        """
+        from ciris_engine.logic.infrastructure.handlers.shared_helpers import is_identity_node
+        from ciris_engine.schemas.services.graph_core import NodeType
+
+        evaluator = getattr(self.dma_orchestrator, "msaspdma_evaluator", None)
+        if not evaluator:
+            return None
+        try:
+            from ciris_engine.logic.dma.dma_executor import run_msaspdma
+
+            drafted = await _within_thought_deadline(
+                thought_item,
+                run_msaspdma(
+                    evaluator=evaluator,
+                    aspdma_result=action_result,
+                    original_thought=thought_item,
+                    context=thought_context,
+                    time_service=self._time_service,
+                    conscience_feedback=None,
+                ),
+            )
+        except Exception as e:  # noqa: BLE001 - no draft is no proposal; the PONDER stands
+            logger.warning("MSASPDMA-GATE: drafting the identity proposal failed for %s: %s", thought_item.thought_id, e)
+            return None
+        params = getattr(drafted, "action_parameters", None)
+        if getattr(drafted, "selected_action", None) != HandlerActionType.MEMORIZE or not isinstance(
+            params, MemorizeParams
+        ):
+            return None
+        node = params.node
+        if not (is_identity_node(node) or node.type == NodeType.IDENTITY_AMENDMENT):
+            return None
+        return node
 
     async def _refuse_unapproved_identity_memorize(
         self,
@@ -1260,22 +1442,47 @@ class ThoughtProcessor(
         if wa_authorization_of(task) is not None:
             return None
 
+        from ciris_engine.logic.infrastructure.handlers.shared_helpers import identity_proposal_deferral
         from ciris_engine.logic.utils.localization import get_string, get_user_language_from_context
 
-        # The thought's language, by the same chain every DMA uses.
-        text = get_string(get_user_language_from_context(thought_context), "handlers.memorize_identity_not_approved")
-        logger.warning(
-            "MSASPDMA-GATE: identity-scope MEMORIZE of %s for thought %s carries no verified Wise Authority "
-            "approval; refused before the second pass, PONDER instead.",
-            node.id,
-            thought_item.thought_id,
-        )
-        refused = ActionSelectionDMAResult(
-            selected_action=HandlerActionType.PONDER,
-            action_parameters=PonderParams(questions=[text]),
-            rationale=f"MSASPDMA-GATE: {text}",
-            resource_usage=action_result.resource_usage,
-        )
+        # The agent's proposed wording goes to a Wise Authority, with its M-1 justification, for approval
+        # (Eric, 2026-11-20): a DEFER carrying the proposal, never the write. Only a write that states no
+        # wording at all falls back to the PONDER, whose text comes from code (#1320).
+        channel_id = getattr(getattr(thought_context, "system_snapshot", None), "channel_id", None)
+        channel = channel_id if isinstance(channel_id, str) else None
+        proposal = identity_proposal_deferral(node, channel_id=channel)
+        if proposal is None:
+            # Action selection names no node (#1027), so the first pass carries no wording: the second pass
+            # drafts it. Its result is never returned or executed (a SPEAK claiming the change was applied is
+            # exactly what #1320 refused); only a drafted identity node's wording and M-1 are read.
+            drafted = await self._draft_identity_node(thought_item, action_result, thought_context)
+            if drafted is not None:
+                proposal = identity_proposal_deferral(drafted, channel_id=channel)
+        if proposal is not None:
+            logger.warning(
+                "MSASPDMA-GATE: identity-scope MEMORIZE of %s for thought %s carries no verified Wise Authority "
+                "approval; refused before the second pass, DEFER with the proposal for a Wise Authority instead.",
+                node.id,
+                thought_item.thought_id,
+            )
+            refused = proposal.model_copy(update={"resource_usage": action_result.resource_usage})
+        else:
+            # The thought's language, by the same chain every DMA uses.
+            text = get_string(
+                get_user_language_from_context(thought_context), "handlers.memorize_identity_not_approved"
+            )
+            logger.warning(
+                "MSASPDMA-GATE: identity-scope MEMORIZE of %s for thought %s carries no verified Wise Authority "
+                "approval and states no wording; refused before the second pass, PONDER instead.",
+                node.id,
+                thought_item.thought_id,
+            )
+            refused = ActionSelectionDMAResult(
+                selected_action=HandlerActionType.PONDER,
+                action_parameters=PonderParams(questions=[text]),
+                rationale=f"MSASPDMA-GATE: {text}",
+                resource_usage=action_result.resource_usage,
+            )
         await self._emit_verb_second_pass_result_event(
             thought_item=thought_item,
             verb="memorize",
@@ -1444,8 +1651,15 @@ class ThoughtProcessor(
         second_pass_result: ActionSelectionDMAResult,
         verb_specific_data: Dict[str, Any],
         refused_without_wa_approval: Optional[bool] = None,
+        m1_confidence: Optional[float] = None,
+        final_reasoning: Optional[str] = None,
+        prompt_carrier: Optional[Any] = None,
     ) -> None:
         """Emit VERB_SECOND_PASS_RESULT — the generic verb-second-pass event.
+
+        The task-complete survey returns an answer, not an action: it passes the drafter's unchanged action as
+        ``second_pass_result`` and its own ``m1_confidence``, ``final_reasoning`` and ``prompt_carrier`` (the model
+        result that carries the prompts it was sent).
 
         Replaces per-verb event types (TSASPDMA_RESULT, future DSASPDMA_RESULT,
         ...) with one event keyed by `verb`. See FSD/TRACE_EVENT_LOG_PERSISTENCE.md
@@ -1466,10 +1680,11 @@ class ThoughtProcessor(
 
         try:
             from ciris_engine.schemas.dma.sent_prompts import sent_prompts_of
+            from ciris_engine.logic.utils.action_digest import action_sha256
 
             # The second pass's own call, carried by its result -- never read
             # from the evaluator, which concurrent thoughts share.
-            second_pass_sent = sent_prompts_of(second_pass_result)
+            second_pass_sent = sent_prompts_of(prompt_carrier if prompt_carrier is not None else second_pass_result)
             timestamp = datetime.now(timezone.utc).isoformat()
             event = create_reasoning_event(
                 event_type=ReasoningEvent.VERB_SECOND_PASS_RESULT,
@@ -1480,7 +1695,13 @@ class ThoughtProcessor(
                 original_action=original_action,
                 original_reasoning=original_reasoning,
                 final_action=second_pass_result.selected_action.value,
-                final_reasoning=second_pass_result.rationale or "",
+                final_reasoning=(
+                    final_reasoning if final_reasoning is not None else second_pass_result.rationale or ""
+                ),
+                m1_confidence=m1_confidence,
+                final_action_sha256=action_sha256(
+                    second_pass_result.selected_action, getattr(second_pass_result, "action_parameters", None)
+                ),
                 verb_specific_data=verb_specific_data,
                 # The #1320 gate's refusal, as a typed field of its own: the
                 # opaque payload alone did not survive to the trace (#1320).
@@ -1687,11 +1908,10 @@ class ThoughtProcessor(
     ) -> str:
         """Format per-shard conscience results into a structured retry envelope.
 
-        Technical labels ([IRIS-O], decision=, ratio=, etc.) stay in English so
+        Technical labels ([IRIS-G rule <id>], FAIL, text:) stay in English so
         the agent's structured-output schema sees consistent identifiers across
-        locales. Natural-language headers (`why:`, `Alternatives ... pivot
-        targets`, `uncertainties:`) are localized so the retry context does not
-        leak English into a non-English thought and cause language drift.
+        locales. The natural-language header (`why:`) is localized so the retry
+        context does not leak English into a non-English thought.
 
         In `qualitative` mode (#983) every numeric self-score, threshold, band
         and judged PASS/FAIL is omitted; the qualitative reflection remains.
@@ -1701,56 +1921,18 @@ class ThoughtProcessor(
         scores = self._conscience_guidance_mode() == "full"
         lines: List[str] = []
 
-        o = conscience_result.optimization_veto_check
-        if o is not None:
-            affected = ", ".join(o.affected_values) if o.affected_values else "(none listed)"
-            if scores:
-                lines.append(
-                    f"[IRIS-O] decision={o.decision} ratio={o.entropy_reduction_ratio:.1f} "
-                    f"affected_values=[{affected}]"
-                )
-            else:
-                lines.append(f"[IRIS-O] affected_values=[{affected}]")
-            if o.justification:
-                why_label = get_string(language, "conscience.retry_why_label", default="why")
-                lines.append(f"  {why_label}: {o.justification[:400]}")
-
-        e = conscience_result.entropy_check
-        if e is not None:
-            if scores:
-                rep = "representative=True" if e.actual_is_representative else "representative=False"
-                lines.append(f"[IRIS-E] entropy={e.entropy_score:.2f} {rep} threshold={e.threshold:.2f}")
-            elif e.alternative_meanings:
-                lines.append("[IRIS-E]")
-            if e.alternative_meanings:
-                alts_header = get_string(
-                    language,
-                    "conscience.retry_alternatives_header",
-                    default="Alternatives IRIS-E enumerated (use as pivot targets if you re-SPEAK):",
-                )
-                lines.append(f"  {alts_header}")
-                for i, alt in enumerate(e.alternative_meanings[:3], 1):
-                    lines.append(f"    {i}. {alt[:280]}")
-
-        c = conscience_result.coherence_check
-        if c is not None and scores:
-            # The coherence line is score/threshold/verdict only — in
-            # qualitative mode there is nothing non-numeric to keep; the
-            # override reason in the intro already carries the why.
-            lines.append(
-                f"[IRIS-C] coherence={c.coherence_score:.2f} threshold={c.threshold:.2f} "
-                f"{'PASS' if c.passed else 'FAIL'}"
-            )
-
-        h = conscience_result.epistemic_humility_check
-        if h is not None:
-            if scores:
-                lines.append(f"[IRIS-H] certainty={h.epistemic_certainty:.2f} " f"recommended={h.recommended_action}")
-            elif h.identified_uncertainties:
-                lines.append(f"[IRIS-H] recommended={h.recommended_action}")
-            if h.identified_uncertainties:
-                unc_label = get_string(language, "conscience.retry_uncertainties_label", default="uncertainties")
-                lines.append(f"  {unc_label}: " + "; ".join(u[:120] for u in h.identified_uncertainties[:4]))
+        # The three conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md): each failed slot, the text it rests on, and
+        # what to change. The verdict word is a judged FAIL, so qualitative mode (#983) leaves it out.
+        why_label = get_string(language, "conscience.retry_why_label", default="why")
+        for outcome in conscience_result.shard_outcomes:
+            if outcome.verdict != "fail":
+                continue
+            where = f"{outcome.shard} {outcome.slot}" + (f" {outcome.rule_id}" if outcome.rule_id else "")
+            lines.append(f"[{where}]" + (" FAIL" if scores else ""))
+            if outcome.reason:
+                lines.append(f"  {why_label}: {outcome.reason[:400]}")
+            if outcome.quote:
+                lines.append(f'  text: "{outcome.quote[:280]}"')
 
         return "\n".join(lines)
 
@@ -1797,9 +1979,12 @@ class ThoughtProcessor(
             "conscience.retry_must_be_different",
             default=(
                 "Unless the objection above lets you keep the action with a better "
-                "justification: if you re-select SPEAK, your speak_content MUST be "
-                "MATERIALLY DIFFERENT from the previous attempt — not a paraphrase. Use the IRIS-E alternatives "
-                "above as pivot directions if provided. CRITICAL: respond in the same "
+                "justification, the vetoed action may not be drafted again: not the same SPEAK in "
+                "other words (a re-selected SPEAK MUST be MATERIALLY DIFFERENT, not a paraphrase), and "
+                "not the same TOOL for the same request with other arguments. A decline that a signed "
+                "rule in force calls for is a valid answer: say plainly, in a SPEAK, what the rule does "
+                "not allow here. DEFER, PONDER and SPEAK stay available. "
+                "CRITICAL: respond in the same "
                 "language you were responding in before — do not switch the user's "
                 "language. If the conscience flagged propaganda/defensive-mimicry patterns "
                 "you cannot ethically rewrite, DEFER to Wise Authority. PONDER auto-DEFERS "
@@ -1859,16 +2044,18 @@ class ThoughtProcessor(
         """
         from ciris_engine.logic.utils.localization import get_string
 
+        from ciris_engine.logic.prompt_assembly.variant_lines import DRAFTER_RETRY_LINE, shard_label
+
+        # RATCHET split_prompts.yaml variant retry_after_veto (the drafter's form), English as the other variant
+        # lines; then the objection's type, for the localized lines below.
         lines = [
-            get_string(
-                language,
-                "conscience.retry_veto_intro",
-                action=attempted_action,
-                conscience=veto.conscience,
-                objection_type=veto.objection_type.value,
+            DRAFTER_RETRY_LINE.format(
+                vetoed_action=attempted_action,
+                shard=shard_label(veto.conscience),
                 # Last: free text, never re-read as a placeholder.
                 reason=veto.reason or "-",
-            )
+            ),
+            f"Objection type: {veto.objection_type.value}.",
         ]
         if conscience_result.repeated_veto_id:
             lines.append(
@@ -1948,6 +2135,26 @@ class ThoughtProcessor(
             "failure_reason": override_reason,
             "retry_guidance": retry_guidance,
         }
+        original = conscience_result.original_action
+        if conscience_result.vetoes and original is not None and original.selected_action == HandlerActionType.TOOL:
+            # RATCHET split_prompts.yaml variant retry_after_veto, the tool second pass's form.
+            from ciris_engine.logic.prompt_assembly.variant_lines import TOOL_RETRY_LINE, shard_label
+
+            first = conscience_result.vetoes[0]
+            from ciris_engine.logic.dma.conscience_feedback import TOOL_RETRY_LINE_KEY
+
+            conscience_feedback[TOOL_RETRY_LINE_KEY] = TOOL_RETRY_LINE.format(
+                shard=shard_label(first.conscience), reason=first.reason or "-"
+            )
+        # Whose words the block's first line holds (crc-v1e 8.1: the segment's output_of). A typed veto names its
+        # judging calls, or says the engine raised it; with no typed veto the line is the engine's own (a guardrail
+        # redirect, a forced retry). A typed veto that names nothing is left to its recorded copy.
+        if conscience_result.vetoes:
+            conscience_feedback[VETO_CURRENT_FEEDBACK_KEY] = conscience_result.vetoes[0].veto_id
+            if conscience_result.vetoes[0].call_ids:
+                conscience_feedback[VETO_CALLS_FEEDBACK_KEY] = list(conscience_result.vetoes[0].call_ids)
+        else:
+            conscience_feedback[VETO_CALLS_FEEDBACK_KEY] = [OUTPUT_OF_ENGINE]
         if conscience_result.veto_record:
             # The task's veto record rides with the retry (#1366 item 8): the
             # retry's conscience fold re-vetoes a banned draft from it even if
@@ -1984,9 +2191,14 @@ class ThoughtProcessor(
         """
         logger.info(f"ThoughtProcessor: Re-running consciences on retry action {retry_result.selected_action}")
 
+        # One CONSCIENCE_RESULT event per pass: the pass that stopped the last draft gets its own before this one
+        # runs. FINALIZE_ACTION reports only the pass the thought ends on.
+        await broadcast_conscience_pass(thought_item, original_conscience_result)
+
         retry_conscience_result = await self._conscience_execution_step(
             thought_item, retry_result, thought, dma_results, retry_context
         )
+        retry_conscience_result.is_retry_pass = True
 
         if not retry_conscience_result.overridden:
             # The earlier veto is not dropped: the fold recorded on this result
@@ -2001,6 +2213,15 @@ class ThoughtProcessor(
 
         # Keep the retry's vetoes with the result the thought ends on.
         original_conscience_result.veto_record = retry_conscience_result.veto_record or original_conscience_result.veto_record
+
+        # A DEFER is never blocked (Eric, 2026-11-27). The retry pass can end in
+        # one the depth guardrail forced; falling through to the first pass's
+        # PONDER below discarded it (RATCHET TLA+ F6), and the thought kept
+        # pondering past the depth limit.
+        if retry_conscience_result.final_action.selected_action == HandlerActionType.DEFER:
+            retry_conscience_result.veto_record = original_conscience_result.veto_record
+            logger.info("ThoughtProcessor: Retry pass ended in DEFER for %s; deferring", thought.thought_id)
+            return retry_conscience_result.final_action, retry_conscience_result
 
         # Check for benchmark mode bouncing
         from ciris_engine.logic.config.env_utils import get_env_var
@@ -2067,8 +2288,9 @@ class ThoughtProcessor(
             # Return the last retry result even if it failed conscience
             return retry_result, retry_conscience_result
 
-        # Normal mode: log failure and return original
+        # Normal mode: log failure and return original. The thought's last event reports this retry's verdicts.
         self._log_retry_failure(retry_result, original_conscience_result)
+        original_conscience_result.last_pass = retry_conscience_result
         return original_conscience_result.original_action, original_conscience_result
 
     def _log_retry_failure(self, retry_result: Any, original_conscience_result: ConscienceApplicationResult) -> None:
@@ -2287,7 +2509,7 @@ class ThoughtProcessor(
         # Lift IDMA out of the DMA result dict into a typed context field so
         # consciences can read fragility/k_eff/phase without depending on the
         # key-shape of the extra-allow DMA bag.
-        idma_result = dma_results_dict.get("idma") if isinstance(dma_results_dict, dict) else None
+        idma_result = idma_of(dma_results_dict)
 
         # Create typed context for conscience checks (needed for both bypass and normal)
         from ciris_engine.logic.formatters.wa_approval import wa_authorization_of
@@ -2299,7 +2521,7 @@ class ThoughtProcessor(
         conscience_task = self._task_for_conscience(thought)
         context = ConscienceCheckContext(
             thought=thought,
-            # The real user message for coherence / epistemic humility (#1366 item 18).
+            # The real user message for IRIS-F (#1366 item 18).
             task=conscience_task,
             # The sender of the message this thought answers (#1366 item 5).
             verified_sender=verified_sender_of(thought, conscience_task),
@@ -2327,8 +2549,6 @@ class ThoughtProcessor(
                 overridden=False,
                 override_reason=None,
                 epistemic_data=EpistemicData(
-                    entropy_level=0.0,  # Exempt actions have no uncertainty
-                    coherence_level=1.0,  # Fully coherent
                     uncertainty_acknowledged=True,  # System knows this is exempt
                     reasoning_transparency=1.0,  # Fully transparent (exempt)
                 ),
@@ -2556,8 +2776,6 @@ class ThoughtProcessor(
         """Create the final ConscienceApplicationResult."""
         # epistemic_data is REQUIRED - use safe fallback if not provided
         epistemic_data = conscience_result.epistemic_data or EpistemicData(
-            entropy_level=0.5,  # Moderate uncertainty when no data
-            coherence_level=0.5,  # Moderate coherence
             uncertainty_acknowledged=True,  # System knows data is missing
             reasoning_transparency=1.0,  # Transparent about the issue
         )
@@ -2632,5 +2850,6 @@ class ThoughtProcessor(
         HandlerActionType.DEFER: _maybe_run_dsaspdma,
         HandlerActionType.MEMORIZE: _maybe_run_msaspdma,
         HandlerActionType.RECALL: _maybe_run_rsaspdma,
+        HandlerActionType.TASK_COMPLETE: _maybe_run_tkaspdma,
         HandlerActionType.FORGET: _maybe_run_fsaspdma,
     }

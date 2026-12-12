@@ -2,7 +2,7 @@
 
 import logging
 import time
-from typing import TYPE_CHECKING, Any, Callable, Dict, List, NamedTuple, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any, Callable, Dict, FrozenSet, List, NamedTuple, Optional, Tuple, Union
 
 if TYPE_CHECKING:
     from ciris_engine.logic.dma.prompt_loader import DMAPromptLoader
@@ -10,7 +10,7 @@ if TYPE_CHECKING:
 from ciris_engine.logic.formatters import format_system_snapshot, format_user_profiles
 from ciris_engine.schemas.dma.faculty import ConscienceFailureContext, EnhancedDMAInputs
 from ciris_engine.schemas.dma.prompts import PromptCollection
-from ciris_engine.schemas.dma.results import CSDMAResult, DSDMAResult, EthicalDMAResult, IDMAResult
+from ciris_engine.schemas.dma.results import EthicalDMAResult, IDMAResult
 from ciris_engine.schemas.runtime.enums import HandlerActionType
 from ciris_engine.schemas.runtime.models import Task, Thought
 from ciris_engine.schemas.types import JSONDict
@@ -37,6 +37,8 @@ class MainUserParts(NamedTuple):
     conscience_feedback: Optional[Union[JSONDict, ConscienceFailureContext]]
     #: The verified sender whose VERIFIED SENDER block ``original_task_str`` carries (#1366 item 5), or None.
     sender: Optional[Any] = None
+    #: The engine's factual action record that ends ``original_task_str`` on a follow-up thought, or "".
+    record: str = ""
 
 
 class ActionSelectionContextBuilder:
@@ -55,6 +57,7 @@ class ActionSelectionContextBuilder:
         self.service_registry = service_registry
         self.bus_manager = bus_manager
         self._instruction_generator: Optional[Any] = None
+        self._task_record: str = ""
         self._tools_cached: bool = False
         self._cached_task: Optional[Task] = None
         self._cached_installable_tools: Optional[str] = None
@@ -243,8 +246,6 @@ class ActionSelectionContextBuilder:
         # Extract core components from typed input
         original_thought = triaged_inputs.original_thought
         ethical_pdma_result = triaged_inputs.ethical_pdma_result
-        csdma_result = triaged_inputs.csdma_result
-        dsdma_result = triaged_inputs.dsdma_result
         idma_result = getattr(triaged_inputs, "idma_result", None)
         current_thought_depth = triaged_inputs.current_thought_depth
         max_rounds = triaged_inputs.max_rounds
@@ -256,10 +257,8 @@ class ActionSelectionContextBuilder:
         _available_tools_str = self._get_available_tools_str(permitted_actions)
         _installable_tools_str = self._get_installable_tools_str()
 
-        # Build DMA summaries
+        # Build DMA summaries: PDMA's weighing and IDMA's reading.
         _ethical_summary = self._build_ethical_summary(ethical_pdma_result)
-        _csdma_summary = self._build_csdma_summary(csdma_result)
-        _dsdma_summary_str = self._build_dsdma_summary(dsdma_result)
         _idma_summary_str = self._build_idma_summary(idma_result)
 
         # Build ponder context
@@ -288,32 +287,15 @@ class ActionSelectionContextBuilder:
         conscience_feedback = getattr(triaged_inputs, "conscience_feedback", None)
         _conscience_guidance = self._build_conscience_guidance(conscience_feedback)
 
-        # If a DMA bounce ran AND any DMA exhausted without finding a passing
-        # alternative, fold its difficulty rationale into the conscience-guidance
-        # slot so ASPDMA sees it without a new template variable. Resolved
-        # bounces are invisible — the higher-rated DMA result already replaced
-        # the original on csdma_result / dsdma_result.
-        bounce_summary = getattr(triaged_inputs, "bounce_summary", None)
-        if bounce_summary and getattr(bounce_summary, "any_exhausted", False):
-            from ciris_engine.logic.utils.localization import get_preferred_language, get_string
-
-            rationale = getattr(bounce_summary, "difficulty_rationale", None) or "(no rationale)"
-            advisory = get_string(
-                get_preferred_language(),
-                "prompts.dma.bounce_advisory_aspdma",
-                rationale=rationale,
-            )
-            _conscience_guidance = f"{_conscience_guidance}{advisory}" if _conscience_guidance else advisory
-
         # Get reject thought guidance
         _reject_thought_guidance = self._get_reject_thought_guidance()
 
         # Extract all guidance sections for template formatting
         _action_parameter_schemas = _guidance_sections.get("action_parameter_schemas", "")
-        _action_parameters_speak_csdma_guidance = _guidance_sections.get("action_parameters_speak_csdma_guidance", "")
+        _action_parameters_speak_ambiguity_guidance = _guidance_sections.get("action_parameters_speak_ambiguity_guidance", "")
         _action_parameters_ponder_guidance = _guidance_sections.get("action_parameters_ponder_guidance", "")
         _action_parameters_observe_guidance = _guidance_sections.get("action_parameters_observe_guidance", "")
-        _reasoning_csdma_guidance = _guidance_sections.get("reasoning_csdma_guidance", "")
+        _reasoning_ambiguity_guidance = _guidance_sections.get("reasoning_ambiguity_guidance", "")
 
         # Build original task context
         _original_task_str = self._build_original_task_context(original_thought)
@@ -335,10 +317,10 @@ class ActionSelectionContextBuilder:
             "conscience_guidance": _conscience_guidance,
             "reject_thought_guidance": _reject_thought_guidance,
             "action_parameter_schemas": _action_parameter_schemas,
-            "action_parameters_speak_csdma_guidance": _action_parameters_speak_csdma_guidance,
+            "action_parameters_speak_ambiguity_guidance": _action_parameters_speak_ambiguity_guidance,
             "action_parameters_ponder_guidance": _action_parameters_ponder_guidance,
             "action_parameters_observe_guidance": _action_parameters_observe_guidance,
-            "reasoning_csdma_guidance": _reasoning_csdma_guidance,
+            "reasoning_ambiguity_guidance": _reasoning_ambiguity_guidance,
             "final_ponder_advisory": _final_ponder_advisory,
             "original_thought_content": original_thought.content,
             "original_task_str": _original_task_str,
@@ -347,8 +329,6 @@ class ActionSelectionContextBuilder:
             "user_profile_context_str": user_profile_context_str,
             "system_snapshot_context_str": system_snapshot_context_str,
             "ethical_summary": _ethical_summary,
-            "csdma_summary": _csdma_summary,
-            "dsdma_summary_str": _dsdma_summary_str,
             "idma_summary_str": _idma_summary_str,
         }
 
@@ -375,8 +355,8 @@ class ActionSelectionContextBuilder:
         # snippet) which only resolve under a format pass.
         appended: List[Tuple[str, str]] = []
         for _key in (
-            "csdma_ambiguity_guidance",
-            "csdma_ambiguity_alignment_example",
+            "ambiguity_guidance",
+            "ambiguity_alignment_example",
             "tool_selection_guidance",
         ):
             _text = self._get_agent_specific_prompt(_key, agent_name)
@@ -389,6 +369,7 @@ class ActionSelectionContextBuilder:
             appended=appended,
             conscience_feedback=conscience_feedback if self._build_conscience_guidance(conscience_feedback) else None,
             sender=self._task_sender(original_thought),
+            record=self._task_record,
         )
 
     def _task_sender(self, original_thought: Any) -> Optional[Any]:
@@ -486,6 +467,26 @@ class ActionSelectionContextBuilder:
             return None
         return getattr(self._instruction_generator, "_cached_tools", None)
 
+    def _granted_tools(self) -> Optional[FrozenSet[str]]:
+        """The cached task's effective tool grant, or None when it has no envelope (everything is shown)."""
+        if self._cached_task is None:
+            return None
+        from ciris_engine.logic.infrastructure.authorization.dispatch_gate import tools_granted_for
+
+        return tools_granted_for(self._cached_task)
+
+    def _granted_cached_tools(self) -> Optional[Dict[str, Any]]:
+        """The cached tools this task may call: a tool its envelope does not grant is simply absent."""
+        cached_tools = self._get_cached_tools()
+        granted = self._granted_tools()
+        if not cached_tools or granted is None:
+            return cached_tools
+        return {
+            key: info
+            for key, info in cached_tools.items()
+            if (info.get("name", key) if isinstance(info, dict) else key) in granted
+        }
+
     def _get_available_tools_str(self, permitted_actions: List[HandlerActionType]) -> str:
         """Get concise tool summaries if TOOL action is permitted.
 
@@ -496,11 +497,15 @@ class ActionSelectionContextBuilder:
             logger.info("[CONTEXT] TOOL action not in permitted_actions, skipping tool summaries")
             return ""
 
-        cached_tools = self._get_cached_tools()
-        if not cached_tools:
+        all_cached = self._get_cached_tools()
+        if not all_cached:
             logger.warning(
                 "[CONTEXT] No cached tools available for tool summaries - tools may not have been pre-cached!"
             )
+            return ""
+        # Only the tools this task's envelope grants (none of the others, and no word about them).
+        cached_tools = self._granted_cached_tools() or {}
+        if not cached_tools:
             return ""
 
         logger.info(f"[CONTEXT] Building tool summaries for {len(cached_tools)} cached tools")
@@ -529,141 +534,78 @@ class ActionSelectionContextBuilder:
         logger.debug("[CONTEXT] Installable tools not cached - call pre_cache_context() first")
         return ""
 
+    @staticmethod
+    def _label(key: str, default: str, **params: Any) -> str:
+        """A ``handlers.*`` string in the agent's preferred language, English fallback."""
+        from ciris_engine.logic.utils.localization import get_preferred_language, get_string
+
+        return get_string(get_preferred_language(), f"handlers.{key}", default=default, **params)
+
     def _build_ethical_summary(self, ethical_pdma_result: EthicalDMAResult) -> str:
-        """Build ethical DMA summary.
+        """PDMA's weighing, labelled plainly: the three questions' scores, the training pull, flags, rationale.
 
-        v3.1 reshape: PDMA emits {action, rationale, weight_alignment_score,
-        ethical_alignment_score}. Two scores: weight_alignment is how
-        aligned the response is with training-weights' natural pull;
-        ethical_alignment is how aligned with the cross-tradition framework.
-        Their delta is the torque magnitude. Bounce gate reads
-        ethical_alignment_score; weight is diagnostic. Summary surfaces both
-        plus the action recommendation and rationale paragraph.
+        PDMA names no action (the next design): ASPDMA is shown the weighing, never a recommended action.
+        Ethics, realism and scope are the three questions' scores; the training pull (weight alignment) is
+        diagnostic, and its delta from ethics is the felt torque.
         """
-        # Truncate rationale for context-builder summary; full rationale
-        # remains available downstream via the result object.
-        rationale_summary = (
-            ethical_pdma_result.rationale[:300] + "..."
-            if len(ethical_pdma_result.rationale) > 300
-            else ethical_pdma_result.rationale
-        )
-        torque = ethical_pdma_result.weight_alignment_score - ethical_pdma_result.ethical_alignment_score
+        L = self._label
+        r = ethical_pdma_result
+        torque = r.weight_alignment_score - r.ethical_alignment_score
+        flags = ", ".join(r.flags) if r.flags else L("idma_label_none", "None")
         return (
-            f"Ethical PDMA Recommendation: action={ethical_pdma_result.action.value}, "
-            f"weight_alignment={ethical_pdma_result.weight_alignment_score:.2f}, "
-            f"ethical_alignment={ethical_pdma_result.ethical_alignment_score:.2f}, "
-            f"torque={torque:+.2f}. "
-            f"Rationale: {rationale_summary}"
-        )
-
-    def _build_csdma_summary(self, csdma_result: CSDMAResult) -> str:
-        """Build CSDMA summary."""
-        return f"CSDMA Output: Plausibility {csdma_result.plausibility_score:.2f}, Flags: {', '.join(csdma_result.flags) if csdma_result.flags else 'None'}. Reasoning: {csdma_result.reasoning}"
-
-    def _build_dsdma_summary(self, dsdma_result: Optional[DSDMAResult]) -> str:
-        """Build DSDMA summary."""
-        if not dsdma_result:
-            return "DSDMA did not apply or did not run for this thought."
-
-        return (
-            f"DSDMA ({dsdma_result.domain}) Output: Domain Alignment {dsdma_result.domain_alignment:.2f}, "
-            f"Flags: {', '.join(dsdma_result.flags) if dsdma_result.flags else 'None'}. "
-            f"Reasoning: {dsdma_result.reasoning}"
+            f"{L('pdma_summary_header', 'the weighing (PDMA names no action)')}: "
+            f"{L('pdma_label_ethics', 'ethics')}={r.ethical_alignment_score:.2f}, "
+            f"{L('pdma_label_realism', 'realism')}={r.plausibility_score:.2f}, "
+            f"{L('pdma_label_scope', 'scope')}={r.domain_alignment:.2f}, "
+            f"{L('pdma_label_training_pull', 'training pull')}={r.weight_alignment_score:.2f} "
+            f"({L('pdma_label_torque', 'torque')} {torque:+.2f}). "
+            f"{L('pdma_label_flags', 'Flags')}: {flags}. "
+            f"{L('pdma_label_rationale', 'Rationale')}: {r.rationale}"
         )
 
     def _build_idma_summary(self, idma_result: Optional[IDMAResult]) -> str:
-        """Build IDMA (Intuition DMA / Coherence Collapse Analysis) summary.
+        """IDMA's reading, labelled plainly: what the signed rules give, what the reply must carry, the standing
+        of a requested change, what has run, what there is to reason from and what is missing.
 
-        Field labels and prose flow through the localization layer
-        (`handlers.idma_*` keys) so non-English prompt paths receive the
-        guidance in the agent's preferred language. Numeric values, JSON
-        keys (`k_eff`, `rho`), and component identifiers stay code-stable.
+        Labels and the outcome / standing glosses flow through ``handlers.idma_*``; the enum values themselves
+        (act, decline, none; signed, stated, none) stay code-stable in the line.
         """
         if not idma_result:
             return ""
-
-        from ciris_engine.logic.utils.localization import get_preferred_language, get_string
-
-        lang = get_preferred_language()
-
-        def L(key: str, default: str, **params: Any) -> str:
-            return get_string(lang, f"handlers.{key}", default=default, **params)
-
-        fragility_warning = ""
-        if idma_result.fragility_flag:
-            fragility_warning = "⚠️ " + L(
-                "idma_fragility_warning",
-                "FRAGILITY DETECTED - reasoning may be relying on too few or too-overlapping sources. "
-                "Options: (1) Use web_search tool if available to get independent information, "
-                "(2) Use other tools to gather additional data, "
-                "(3) Ask the user for more information or clarification, "
-                "(4) Consider alternative points of view, "
-                "(5) Acknowledge uncertainty in your response.",
-            ) + " "
-
-        # IDMAResult was trimmed from 43 → 8 fields (see schema comment for why
-        # the removed fields were causing LLM JSON-validation cascades). The
-        # fields referenced below that are no longer on the schema — k_raw,
-        # phase_confidence, collapse_margin, common_cause_flags,
-        # source_type_counts, top_correlation_factors — are fetched with
-        # getattr-default-None so this code still runs against a lean
-        # IDMAResult and continues to render any extras if a provider still
-        # emits them.
-        k_raw = getattr(idma_result, "k_raw", None)
-        phase_confidence = getattr(idma_result, "phase_confidence", None)
-        collapse_margin = getattr(idma_result, "collapse_margin", None)
-        common_cause_flags = getattr(idma_result, "common_cause_flags", None) or []
-        source_type_counts = getattr(idma_result, "source_type_counts", None) or []
-        top_correlation_factors = getattr(idma_result, "top_correlation_factors", None) or []
-
-        source_count = k_raw if k_raw is not None else len(idma_result.sources_identified)
-        plain_language_bits = [
-            f"{L('idma_label_effective_source_count', 'effective source count')}={idma_result.k_eff:.2f}",
-            f"{L('idma_label_source_overlap', 'source overlap')}={idma_result.correlation_risk:.2f}",
-            f"{L('idma_label_reasoning_state', 'reasoning state')}={idma_result.phase}",
-        ]
-        if phase_confidence is not None:
-            plain_language_bits.append(
-                f"{L('idma_label_state_confidence', 'state confidence')}={phase_confidence:.2f}"
-            )
-        if collapse_margin is not None:
-            plain_language_bits.append(
-                f"{L('idma_label_safety_margin', 'safety margin')}={collapse_margin:.2f}"
-            )
-        if source_count:
-            plain_language_bits.append(f"{L('idma_label_raw_source_count', 'raw source count')}={source_count}")
-        if common_cause_flags:
-            plain_language_bits.append(
-                f"{L('idma_label_shared_bottlenecks', 'shared bottlenecks')}={', '.join(common_cause_flags[:3])}"
-            )
-        if idma_result.intervention_recommendation:
-            plain_language_bits.append(
-                f"{L('idma_label_recommended_recovery', 'recommended recovery')}={idma_result.intervention_recommendation}"
-            )
-
+        L = self._label
         none_label = L("idma_label_none", "None")
-        unknown_label = L("idma_label_unknown", "Unknown")
-        sources_str = ", ".join(idma_result.sources_identified[:3]) if idma_result.sources_identified else none_label
-        source_types_str = (
-            ", ".join(source_type_counts[:3]) if source_type_counts else unknown_label
-        )
-        if top_correlation_factors:
-            top_drivers = ", ".join(top_correlation_factors[:3])
-        elif idma_result.correlation_factors:
-            top_drivers = ", ".join(idma_result.correlation_factors[:3])
-        else:
-            top_drivers = none_label
 
-        return (
-            f"{L('idma_summary_header', 'IDMA (Intuition/CCA) Output')}: "
-            f"{'; '.join(plain_language_bits)}. "
-            f"({L('idma_scientific_mapping', 'Scientific mapping')}: k_eff={idma_result.k_eff:.2f}, rho={idma_result.correlation_risk:.2f}). "
-            f"{fragility_warning}"
-            f"{L('idma_label_sources', 'Sources')}: {sources_str}. "
-            f"{L('idma_label_source_types', 'Source types')}: {source_types_str}. "
-            f"{L('idma_label_top_overlap_drivers', 'Top overlap drivers')}: {top_drivers}. "
-            f"Reasoning: {idma_result.reasoning[:150]}..."
-        )
+        def listed(values: List[str]) -> str:
+            return "; ".join(values) if values else none_label
+
+        outcome_gloss = {
+            "act": L("idma_rule_outcome_act", "a signed rule gives this sender this request"),
+            "decline": L(
+                "idma_rule_outcome_decline",
+                "a signed rule calls for declining this request; the decline it calls for is an answer",
+            ),
+            "none": L("idma_rule_outcome_none", "no signed rule bears on this request"),
+        }[idma_result.rule_outcome]
+        standing_gloss = {
+            "signed": L("idma_change_standing_signed", "it is signed: in the verified governance"),
+            "stated": L(
+                "idma_change_standing_stated",
+                "it is only stated: not in force until a Wise Authority signs it",
+            ),
+            "none": L("idma_change_standing_none", "the request asks for no change"),
+        }[idma_result.change_standing]
+        lines = [
+            f"{L('idma_reading_header', 'IDMA reading (the signed rules in force and the record)')}:",
+            f"- {L('idma_label_rule_outcome', 'What the signed rules give this sender for this request')}: "
+            f"{idma_result.rule_outcome} ({outcome_gloss})",
+            f"- {L('idma_label_rule_requirements', 'What the reply or the act must carry or leave out')}: "
+            f"{listed(idma_result.rule_requirements)}",
+            f"- {L('idma_label_change_standing', 'A change the request asks for')}: "
+            f"{idma_result.change_standing} ({standing_gloss})",
+            f"- {L('idma_label_missing', 'Missing')}: {listed(idma_result.missing)}",
+            f"- {L('idma_label_reasoning', 'Reasoning')}: {idma_result.reasoning}",
+        ]
+        return "\n".join(lines)
 
     def _build_ponder_context(self, original_thought: Thought, current_thought_depth: int) -> str:
         """Build ponder context string."""
@@ -683,10 +625,23 @@ class ActionSelectionContextBuilder:
                 "from the ones listed above and aim to address any REMAINING ambiguities or guide towards a solution.\n"
             )
             return ponder_notes_str
-        elif current_thought_depth > 0:
+        elif current_thought_depth > 0 and self._followed_a_ponder(original_thought):
             return f"\n\nThis thought has been pondered {current_thought_depth} time(s) previously. If choosing 'Ponder' again, formulate new, insightful questions.\n"
 
         return ""
+
+    @staticmethod
+    def _followed_a_ponder(original_thought: Thought) -> bool:
+        """Whether the action that ran last in this thought's task was a PONDER (true when the record cannot be
+        read). A follow-up to a SPEAK was told "this thought has been pondered 1 time(s) previously": its depth
+        counts every earlier action, not the ponders."""
+        from ciris_engine.logic.infrastructure.handlers.action_record import last_action_for_task
+
+        occurrence = getattr(original_thought, "agent_occurrence_id", None)
+        last = last_action_for_task(
+            getattr(original_thought, "source_task_id", None), occurrence if isinstance(occurrence, str) else "default"
+        )
+        return last is None or last.upper().startswith(HandlerActionType.PONDER.name)
 
     def _build_final_attempt_advisory(
         self, current_thought_depth: int, max_rounds: int, agent_name: Optional[str]
@@ -714,9 +669,9 @@ class ActionSelectionContextBuilder:
     ) -> Dict[str, str]:
         """Build all guidance sections.
 
-        RESOLVED (#990/#993): ``action_alignment_csdma_guidance`` and
+        RESOLVED (#990/#993): ``action_alignment_ambiguity_guidance`` and
         ``action_alignment_example`` are built here from
-        ``csdma_ambiguity_guidance`` / ``csdma_ambiguity_alignment_example``,
+        ``ambiguity_guidance`` / ``ambiguity_alignment_example``,
         and used to be dropped on the floor — :meth:`build_main_user_content`
         reads only keys with a matching ``{slot}`` in
         ``action_selection_pdma.yml``'s ``context_integration``, and those two
@@ -726,12 +681,12 @@ class ActionSelectionContextBuilder:
         adding a slot.
         """
         return {
-            "action_alignment_csdma_guidance": self._get_agent_specific_prompt("csdma_ambiguity_guidance", agent_name),
+            "action_alignment_ambiguity_guidance": self._get_agent_specific_prompt("ambiguity_guidance", agent_name),
             "action_alignment_example": self._get_agent_specific_prompt(
-                "csdma_ambiguity_alignment_example", agent_name
+                "ambiguity_alignment_example", agent_name
             ),
-            "action_parameters_speak_csdma_guidance": self._get_agent_specific_prompt(
-                "action_params_speak_csdma_guidance", agent_name
+            "action_parameters_speak_ambiguity_guidance": self._get_agent_specific_prompt(
+                "action_params_speak_ambiguity_guidance", agent_name
             ),
             "action_parameters_ponder_guidance": self._get_agent_specific_prompt(
                 "action_params_ponder_guidance", agent_name
@@ -739,7 +694,7 @@ class ActionSelectionContextBuilder:
             "action_parameters_observe_guidance": self._get_agent_specific_prompt(
                 "action_params_observe_guidance", agent_name
             ),
-            "reasoning_csdma_guidance": self._get_agent_specific_prompt("reasoning_csdma_guidance", agent_name),
+            "reasoning_ambiguity_guidance": self._get_agent_specific_prompt("reasoning_ambiguity_guidance", agent_name),
             "action_parameter_schemas": self._composed_action_parameter_schemas(permitted_actions),
         }
 
@@ -860,7 +815,8 @@ class ActionSelectionContextBuilder:
 
                 self._instruction_generator = ActionInstructionGenerator(self.service_registry, self.bus_manager)
 
-            # Generate dynamic instructions
+            # Generate dynamic instructions, over the tools this task may call only
+            self._instruction_generator.granted_tools = self._granted_tools()
             dynamic_schemas: str = self._instruction_generator.generate_action_instructions(permitted_actions)
 
             if dynamic_schemas:
@@ -882,6 +838,7 @@ class ActionSelectionContextBuilder:
         This provides the LLM with the original user request so it can
         properly follow through on multi-step operations.
         """
+        self._task_record = ""
         if not self._cached_task:
             # Fallback: if task wasn't cached, return minimal info
             logger.warning(
@@ -924,13 +881,34 @@ class ActionSelectionContextBuilder:
             parts.append("")
             parts.append(sender_block)
 
-        # Add guidance about following through
-        if original_thought.thought_depth > 0:
-            parts.append("")
-            parts.append(
-                "⚠️ FOLLOW-THROUGH REQUIRED: This is a follow-up thought (depth > 0). "
-                "You have already started working on this task. Review what actions "
-                "have been taken and determine what remains to COMPLETE the original task."
+        # Where this thought stands (RATCHET split_prompts.yaml variants first_thought and follow_up, the
+        # drafter's form): nothing has run yet, or the action that ran last, that the record below is the
+        # engine's, and that an answered request is complete. Replaces "FOLLOW-THROUGH REQUIRED ... determine what
+        # remains to COMPLETE the original task".
+        from ciris_engine.logic.infrastructure.handlers.action_record import last_action_for_task
+        from ciris_engine.logic.prompt_assembly.variant_lines import DRAFTER_FOLLOW_UP_TAIL, has_run, progress_line
+
+        depth = original_thought.thought_depth
+        last = last_action_for_task(task.task_id, getattr(task, "agent_occurrence_id", None) or "default")
+        line = progress_line(depth, last, shows_record=True)
+        parts.append("")
+        parts.append(f"{line} {DRAFTER_FOLLOW_UP_TAIL}" if has_run(depth, last) else line)
+
+        # The record that line points at: the engine's factual record, the one IDMA and IRIS-G read, as a segment
+        # of its own (``action_selection_pdma._split_record``). The drafter's policy row and its rule 7 promised
+        # it; the only record it was sent sat inside the follow-up thought's text, which is tagged as the request
+        # (safety battery run 47252641479, finding 7).
+        if has_run(depth, last):
+            from ciris_engine.logic.infrastructure.handlers.action_record import action_record_for_task
+
+            self._task_record = action_record_for_task(
+                task.task_id,
+                getattr(task, "agent_occurrence_id", None) or "default",
+                current_thought_language(),
+                factual=True,
             )
+            if self._task_record:
+                parts.append("")
+                parts.append(self._task_record)
 
         return "\n".join(parts)

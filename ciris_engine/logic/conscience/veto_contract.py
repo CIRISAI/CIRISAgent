@@ -37,6 +37,7 @@ from typing import Any, Iterable, List, Optional
 from pydantic import BaseModel
 
 from ciris_engine.logic.formatters.wa_approval import approved_amendments_of, wa_authorization_of
+from ciris_engine.schemas.context.prompt_provenance import OUTPUT_OF_ENGINE, OUTPUT_OF_UNKNOWN
 from ciris_engine.schemas.runtime.enums import HandlerActionType
 from ciris_engine.schemas.runtime.models import WAAuthorization
 from ciris_engine.schemas.runtime.veto_record import ObjectionType, VetoRecordEntry
@@ -46,6 +47,10 @@ from ciris_engine.schemas.runtime.veto_record import ObjectionType, VetoRecordEn
 #: ``retry_guidance``). The record rides beside it so the fold of the next pass
 #: sees vetoes a failed task write would otherwise lose.
 VETO_RECORD_FEEDBACK_KEY = "veto_record"
+#: The feedback key holding the call_ids of the judging calls whose objection the retry line quotes (crc-v1e 8.1).
+VETO_CALLS_FEEDBACK_KEY = "veto_call_ids"
+#: The feedback key holding the veto_id of the veto that caused this retry (so its recorded copy is named once).
+VETO_CURRENT_FEEDBACK_KEY = "veto_id_current"
 
 #: How many earlier vetoes the drafters are shown (most recent last).
 MAX_PRIOR_VETOES_SHOWN = 8
@@ -161,6 +166,51 @@ def veto_entries_of_feedback(feedback: Any) -> List[VetoRecordEntry]:
     return _entries(raw)
 
 
+def _distinct(values: Iterable[Optional[str]]) -> List[str]:
+    seen: List[str] = []
+    for value in values:
+        if value and value not in seen:
+            seen.append(value)
+    return seen
+
+
+def objecting_call_ids(outcomes: Any) -> List[str]:
+    """The call_ids of the judging calls that objected: the failed slots' calls, distinct, in the order read."""
+    return _distinct(getattr(o, "call_id", None) for o in (outcomes or []) if getattr(o, "failed", False))
+
+
+def veto_call_ids_of_feedback(feedback: Any) -> List[str]:
+    """The objecting calls a thought's conscience feedback names (dict or object form); [] when it names none."""
+    if feedback is None:
+        return []
+    raw = feedback.get(VETO_CALLS_FEEDBACK_KEY) if isinstance(feedback, dict) else getattr(feedback, VETO_CALLS_FEEDBACK_KEY, None)
+    return _distinct(v for v in (raw if isinstance(raw, list) else []) if isinstance(v, str))
+
+
+def objection_writers(outcomes: Any) -> List[str]:
+    """What a veto's ``call_ids`` hold: the judging calls that objected, or the word ``engine`` when no call did
+    (a veto the engine raised from a check that sent none)."""
+    return objecting_call_ids(outcomes) or [OUTPUT_OF_ENGINE]
+
+
+def feedback_output_of(feedback: Any) -> List[str]:
+    """The ``output_of`` of a retry's conscience feedback block (crc-v1e 8.1): never empty.
+
+    In the order the block holds them: the veto that caused this retry (its line comes first), then the task's
+    recorded vetoes that are shown (:func:`format_prior_vetoes_block`). Each is its judging calls, or a word:
+    ``engine`` for a veto the engine raised itself (the veto says so in its ``call_ids``), ``unknown`` for a
+    recorded veto that names nothing (written before calls were named) and for a block that names no veto at all.
+    """
+    current = veto_call_ids_of_feedback(feedback)
+    current_id = feedback.get(VETO_CURRENT_FEEDBACK_KEY) if isinstance(feedback, dict) else None
+    recorded: List[str] = []
+    for entry in veto_entries_of_feedback(feedback)[-MAX_PRIOR_VETOES_SHOWN:]:
+        if current and entry.veto_id == current_id:
+            continue  # this retry's own veto, already named first
+        recorded.extend(entry.call_ids or [OUTPUT_OF_UNKNOWN])
+    return _distinct(current + recorded) or [OUTPUT_OF_UNKNOWN]
+
+
 def veto_entries_of_task(task: Any) -> List[VetoRecordEntry]:
     """The veto record a task carries."""
     return _entries(getattr(task, "veto_record", None))
@@ -189,8 +239,11 @@ def banned_entry_for(
     A banned evidence veto stops applying once trusted state holds evidence the
     objecting conscience did not have (a WA has since signed): the draft then
     goes back to the consciences, and the discharge is recorded there. A
-    substantive veto is never discharged by evidence.
+    substantive veto is never discharged by evidence. A DEFER is never banned
+    (Eric, 2026-11-27): the Wise Authority it reaches can always overrule a veto.
     """
+    if equivalence_key.startswith(f"{HandlerActionType.DEFER.value}:"):
+        return None  # a DEFER is never banned: it is how a veto reaches a Wise Authority
     available = set(available_evidence_ids)
     for entry in entries:
         if entry_equivalence_key(entry) != equivalence_key or not entry.banned or entry.discharged_by:
@@ -231,10 +284,16 @@ def format_prior_vetoes_block(entries: List[VetoRecordEntry], language: str) -> 
 
 __all__ = [
     "MAX_PRIOR_VETOES_SHOWN",
+    "VETO_CALLS_FEEDBACK_KEY",
+    "VETO_CURRENT_FEEDBACK_KEY",
+    "objection_writers",
     "VETO_RECORD_FEEDBACK_KEY",
+    "objecting_call_ids",
+    "veto_call_ids_of_feedback",
     "action_equivalence_key",
     "action_fingerprint",
     "entry_equivalence_key",
+    "feedback_output_of",
     "authorization_evidence_id",
     "banned_entry_for",
     "format_prior_vetoes_block",

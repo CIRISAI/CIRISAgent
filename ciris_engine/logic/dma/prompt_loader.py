@@ -38,6 +38,19 @@ DEFAULT_LANGUAGE = "en"
 POLYGLOT_PATTERN = re.compile(r"^(?P<indent>[ \t]*)\{\{POLYGLOT_(?P<name>[A-Z0-9_]+)\}\}[ \t]*$", re.MULTILINE)
 POLYGLOT_DIR = Path(__file__).resolve().parent.parent.parent / "data" / "localized" / "polyglot"
 
+#: DMA prompts that are ONE file for every locale, and the locale that file is recorded as (Eric, 2026-12-04:
+#: "PDMA universal IDMA english only ... drafter and second passes localized").
+#:   pdma_ethical  "mul": it weighs against the ethics text, and its framing is the polyglot block
+#:                 ({{POLYGLOT_PDMA_FRAMING}}), woven from many languages and loaded for every locale.
+#:   idma          "en": it reads the signed rules, the verified sender and the record, which are engine text in
+#:                 English for every locale, as IRIS-G does.
+#: A per-locale copy would shadow the one file (data/localized/polyglot/CLAUDE.md section 6), so none exists and
+#: none is read. Every other DMA prompt is localized.
+UNIVERSAL_DMA_PROMPTS: Dict[str, str] = {
+    "pdma_ethical": "mul",
+    "idma": "en",
+}
+
 # Detects identifier-style placeholders that survived `.format()` — i.e. the
 # template referenced a variable that was never passed to format(). Identifier-
 # only intentionally: matches `{user_id}` and `{full_context_str}` but NOT JSON
@@ -364,9 +377,13 @@ class DMAPromptLoader:
             yaml.YAMLError: If the YAML file is malformed
         """
         template_path = None
+        universal_locale = UNIVERSAL_DMA_PROMPTS.get(template_name)
+        if universal_locale is not None:
+            # One file for every locale: no localized copy is looked for, and this is not a fallback.
+            template_path = self.prompts_dir / f"{template_name}.yml"
 
         # Try localized version first if not English
-        if self.language != DEFAULT_LANGUAGE and self.localized_dir.exists():
+        if template_path is None and self.language != DEFAULT_LANGUAGE and self.localized_dir.exists():
             localized_path = self.localized_dir / f"{template_name}.yml"
             if localized_path.exists():
                 template_path = localized_path
@@ -438,7 +455,7 @@ class DMAPromptLoader:
                     prompt_collection.custom_prompts[key] = value
 
             # The locale of the file read; _apply_research_overrides clears it when it replaces any field.
-            prompt_collection.served_language = (
+            prompt_collection.served_language = universal_locale or (
                 self.language if template_path.parent == self.localized_dir else DEFAULT_LANGUAGE
             )
             return _apply_research_overrides(template_name, prompt_collection)

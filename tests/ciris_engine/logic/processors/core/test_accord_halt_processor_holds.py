@@ -239,6 +239,22 @@ async def test_single_step_refuses_while_halted(latch, processor):
 
 
 @pytest.mark.asyncio
+async def test_single_step_refuses_while_stopped_by_the_owner(latch, processor, monkeypatch, tmp_path):
+    """An owner's stop holds a stepped round too: the API route is behind the allowlist, any other caller is not."""
+    from ciris_engine.logic.utils import emergency_stop
+
+    monkeypatch.setenv("CIRIS_HOME", str(tmp_path))
+    monkeypatch.setattr(emergency_stop, "_unrecorded_stop", None)
+    latch.state = NOT_HALTED
+    await processor.pause_processing()
+    processor._pipeline_controller.execute_single_step_point = AsyncMock()
+    emergency_stop.record_emergency_stop("owner said stop", "owner-1")
+    with pytest.raises(RuntimeError, match="stopped by its owner"):
+        await processor.single_step()
+    processor._pipeline_controller.execute_single_step_point.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_control_service_refuses_resume_and_single_step(latch):
     from ciris_engine.logic.services.runtime.control_service.service import RuntimeControlService
 

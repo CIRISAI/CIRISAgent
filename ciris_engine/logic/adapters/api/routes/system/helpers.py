@@ -457,17 +457,18 @@ def validate_runtime_action(action: str) -> None:
         raise HTTPException(status_code=400, detail=f"Invalid action. Must be one of: {', '.join(valid_actions)}")
 
 
-async def execute_pause_action(runtime_control: Any, reason: Optional[str]) -> bool:
-    """Execute pause action and return success status."""
-    import inspect
+async def execute_pause_action(runtime_control: Any, reason: Optional[str], actor: Optional[str] = None) -> bool:
+    """Execute pause action and return success status.
 
-    sig = inspect.signature(runtime_control.pause_processing)
-    if len(sig.parameters) > 0:  # API runtime control service
-        success: bool = await runtime_control.pause_processing(reason or "API request")
-    else:  # Main runtime control service
-        control_response = await runtime_control.pause_processing()
-        success = control_response.success
-    return success
+    The main RuntimeControlService records the owner's pause (survives a restart,
+    audited with the caller); the API fallback service only pauses in memory.
+    """
+    from ciris_engine.logic.adapters.api.api_runtime_control import APIRuntimeControlService
+
+    if isinstance(runtime_control, APIRuntimeControlService):
+        return await runtime_control.pause_processing(reason or "API request")
+    control_response = await runtime_control.pause_processing(reason=reason, actor=actor)
+    return bool(control_response.success)
 
 
 def _get_pipeline_controller(request: Request) -> Optional[Any]:
@@ -559,10 +560,15 @@ def create_pause_response(
     return result
 
 
-async def execute_resume_action(runtime_control: Any) -> RuntimeControlResponse:
+async def execute_resume_action(runtime_control: Any, actor: Optional[str] = None) -> RuntimeControlResponse:
     """Execute resume action."""
+    from ciris_engine.logic.adapters.api.api_runtime_control import APIRuntimeControlService
+
     # Check if the service returns a control response or just boolean
-    resume_result = await runtime_control.resume_processing()
+    if isinstance(runtime_control, APIRuntimeControlService):
+        resume_result = await runtime_control.resume_processing()
+    else:
+        resume_result = await runtime_control.resume_processing(actor=actor)
     if hasattr(resume_result, "success"):  # Main runtime control service
         success = resume_result.success
     else:  # API runtime control service
@@ -868,8 +874,9 @@ async def audit_shutdown_request(
 async def execute_shutdown(shutdown_service: Any, runtime: Any, force: bool, reason: str) -> None:
     """Execute the shutdown with appropriate method based on force flag."""
     if force:
-        # Forced shutdown: bypass thought processing, immediate termination
-        await shutdown_service.emergency_shutdown(reason, timeout_seconds=5)
+        # Forced shutdown: no negotiation. Armed, not started: the caller's response
+        # goes out first, and the stop starts by itself after the grace period.
+        shutdown_service.arm_emergency_stop(reason, timeout_seconds=5)
     else:
         # Normal shutdown: allow thoughtful consideration via runtime
         # The runtime's request_shutdown will call the shutdown service AND set global flags
@@ -940,29 +947,23 @@ def determine_server_state(runtime: Any, shutdown_in_progress: bool, resume_in_p
     return "INITIALIZING"
 
 
-def initiate_force_shutdown(runtime: Any, reason: str) -> None:
-    """Initiate forced shutdown with background exit thread.
+def initiate_force_shutdown(runtime: Any, reason: str) -> Any:
+    """Accept a local stop and return the shutdown service so the route can release it once it has answered.
 
-    Args:
-        runtime: The runtime instance
-        reason: Shutdown reason string
+    The runtime is stopped and its listeners closed without negotiation, the
+    way an emergency stop does it, and then `run()` returns. Nothing here
+    exits or signals the process: on a phone the process is the app's, not the
+    agent's. An owned process (desktop, server) ends the way it does after any
+    shutdown. No stopped record is written: the caller is about to start the
+    runtime again.
+
+    The stop starts on its own after the response grace if the route never
+    releases it.
     """
-    import os
-    import threading
-
     runtime._shutdown_in_progress = True
-
-    def _force_exit() -> None:
-        """Force process exit after brief delay to allow response to be sent."""
-        time.sleep(0.5)
-        logger.warning("[LOCAL_SHUTDOWN] Force exiting process NOW")
-        os._exit(0)
-
-    exit_thread = threading.Thread(target=_force_exit, daemon=True)
-    exit_thread.start()
-
-    # Also request normal shutdown in case force exit fails
-    runtime.request_shutdown(reason)
+    shutdown_service = runtime.shutdown_service
+    shutdown_service.arm_emergency_stop(reason)
+    return shutdown_service
 
 
 # ============================================================================

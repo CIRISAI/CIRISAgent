@@ -51,6 +51,28 @@ class FakeRow:
 ROOM_FIELD = "community_key_id"
 
 
+def stored_v62(row: "FakeRow") -> Dict[str, object]:
+    """The row as a 0.6 node answers ``deferral_rows`` (CIRISServer ``agent_deferral::deferral_rows``): flat."""
+    env = row.envelope
+    refs = env.get("refs") if isinstance(env.get("refs"), dict) else {}
+    authorized_by = env.get("authorized_by")
+    return {
+        "row": row.attestation_id,
+        "dimension": row.dimension,
+        "iss": AGENT,
+        "sub": AGENT,
+        "author": row.attesting_key_id,
+        "asserted_at_ms": 1796500000000,
+        "deferral_id": env.get("deferral_id"),
+        "reason_digest": env.get("reason_digest"),
+        "amendment_digest": env.get("amendment_digest"),
+        "answers": env.get("references_attestation_id"),
+        "cites": [authorized_by] if authorized_by else [],
+        "prev": refs.get("prev"),
+        "room": ROOM,
+    }
+
+
 @dataclass
 class FakeNode:
     """Stands in for ciris_server.emit_deferral_request / _response / emit_identity_amendment / deferral_rows."""
@@ -67,6 +89,8 @@ class FakeNode:
     #: rc21 profile chain (persist v62 / verify 23): ``emit_identity_amendment`` takes ``prev`` and writes
     #: ``refs.prev``. False = an older node whose function has no ``prev``.
     chain: bool = True
+    #: Answer ``deferral_rows`` in a 0.6 node's flat shape instead of the 0.5 envelope shape.
+    v62: bool = False
 
     def _row(self, row_id: str) -> Optional[FakeRow]:
         return next((r for r in self.rows if r.attestation_id == row_id), None)
@@ -154,7 +178,7 @@ class FakeNode:
         out = []
         for row_id in ids:
             row = self._row(row_id)
-            out.append(row.stored() if row is not None else None)
+            out.append((stored_v62(row) if self.v62 else row.stored()) if row is not None else None)
         return json.dumps(out)
 
     def lookup(self, name: str) -> Optional[Callable[..., object]]:

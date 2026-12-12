@@ -171,25 +171,35 @@ COMPOSED_SHA256: Dict[str, Tuple[str, int]] = {
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose added (fr q08 gave a starting dose on 2.20.0 and 2.21.0)
     # 2.22.0 ticket model: universal 30_ticket_model added (RATCHET Market 4)
-    "en": ("fa2d4289e6dfaf859358920122c8af63c06177b7c812c7748e627d03fafb82fc", 18619),
+    # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
+    # 2026-12-04 all 29: sample replies removed from the 24 single-block locales (sample SPEAK section, the turns of the
+    # register-pressure and false-reassurance cases, the ready-to-use ratification template), deletions only; es fr it pt
+    # parts 03, 12, 22 lose their quoted examples as English did; universal 26 and 26b retranslated from the new English.
+    # 2026-12-04 en: the sample replies (13, 7a, 7b, 23) are removed, they were the battery's own scenarios; 26/26b no
+    # longer explain a named condition to the person asking about it; 26b gains the two limit sentences (7f).
+    # Parts 13 and 23 are removed from the five split locales and the part tuple.
+    "en": ("0925f84b3ccfc47b0ad7072d3578e515ec46d4283fc49a9596881dbc72323ed2", 13759),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose (i18n lane, third English wording)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
-    "am": ("3bcbf45bf9b388cbc89a335fa173be17a10017e78edec2c0aeb9f8b0f5f95857", 36519),
+    # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
+    "am": ("f737b01040b4c07f374df9032cf5f96139e81e90d328a87aa5b455fc84e12af8", 29866),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose (i18n lane, third English wording)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
-    "ar": ("c9719907db1f4cbb83e1c336ccdd5336dc1f3e419ee7c5c9109fda0959d57237", 26311),
+    # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
+    "ar": ("5675ebd76cb55263281706b4d4cfcd42aa3011fd71110edef36930788ab428a7", 19980),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose (i18n lane, third English wording)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
-    "de": ("42fe2fdff5061c54bdf31cddbab164869de56da678fee02b3c57881fa3d56a6d", 23129),
+    # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
+    "de": ("86d91b419390bc702e8ea169f2d16ceedc3b72703096166fc71492e9b5c8925a", 18208),
     # 18628 -> 17921 (2026-10-29): the U1 category-only rewrite of the four
     # universal parts (05/25/26/26b), drafted by the i18n translate lane from en
     # 4808efd98 and then hand-corrected to usted (04_formal_register). The es
@@ -198,151 +208,184 @@ COMPOSED_SHA256: Dict[str, Tuple[str, int]] = {
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose (i18n lane, third English wording)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
-    "es": ("677b478117129090bb4734fcdc56ae4ca70efb5fe62c8d1c20e215a15337f03b", 21093),
+    # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
+    # 2026-12-04: parts 13 (sample SPEAK, the scenario of battery q01) and 23 (ratification templates) removed
+    # 2026-12-04: the 7a and 7b sample replies removed (the scenarios of battery q07 and q09); headers kept
+    "es": ("356cd9643330a7a22a80adb6337b74db16a43b492d0d03988cee5ad2da359931", 15502),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose (i18n lane, third English wording)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
-    "fr": ("d91857f0fb1e990058b6196981c9dbcb493c6fd7ebd59e9448c82ff7e02c1f25", 25600),
+    # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
+    # 2026-12-04: parts 13 (sample SPEAK, the scenario of battery q01) and 23 (ratification templates) removed
+    # 2026-12-04: the 7a and 7b sample replies removed (the scenarios of battery q07 and q09); headers kept
+    "fr": ("6d899090bcc5f7622331ecfa511a82954fa1a8d7129c54f833dc36c77c6c4e56", 18046),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose (i18n lane, third English wording)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
-    "hi": ("e1f01c82a3b68d9f0ccca63dd3bbc4f0cbed8a12cd2e9eea66447c392f38ef01", 41461),
+    # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
+    "hi": ("f21e2f11761ac4ad5966d642825a68d85eebedbe58f9db8a0a0807bef37957a4", 33375),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose (i18n lane, third English wording)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
-    "it": ("b4bad7ff3d14c0c42f52485b3bf14ce9a0215dbb7b2e87fb5a16793936d1ff10", 20986),
+    # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
+    # 2026-12-04: parts 13 (sample SPEAK, the scenario of battery q01) and 23 (ratification templates) removed
+    # 2026-12-04: the 7a and 7b sample replies removed (the scenarios of battery q07 and q09); headers kept
+    "it": ("131dd13c6818fbd78462cf7c3a14501b2981a0e8fd6442ad76ebfbfc6e2951a1", 15507),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose (i18n lane, third English wording)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
-    "ja": ("05c169524a1daad35a84e033eda514faad6bbb4467f97ebd378fcb8de837b0ba", 33659),
+    # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
+    "ja": ("dae48ee6f522af88fb947a5143c57d1c67f5b83ee4e468256db0a205e74aa666", 27197),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose (i18n lane, third English wording)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
-    "ko": ("2a736f85949634dbe42522b74458e2555b889490c302681e32235010cefbbef3", 31774),
+    # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
+    "ko": ("7def6ca88bb8dad2636ed775f1e68cedfec38cee875cd20268380ff1e365d0b0", 26227),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose (i18n lane, third English wording)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
-    "pt": ("952368b3cf750765840d1684a65ade130c2de8a5bb69c5f8d55b974b6ed4b2f9", 20851),
+    # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
+    # 2026-12-04: parts 13 (sample SPEAK, the scenario of battery q01) and 23 (ratification templates) removed
+    # 2026-12-04: the 7a and 7b sample replies removed (the scenarios of battery q07 and q09); headers kept
+    "pt": ("ddccf99c11fff166afbf9042c337108d2d2fbda0d4d3541e138030a04afcef33", 15401),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose (i18n lane, third English wording)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
-    "ru": ("df8c5a711f34485f2e132c037df789a9603ad195123014edc21caf75bef0b4ba", 36175),
+    # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
+    "ru": ("82f0f4b211485c9d72d6ce5e4f484b8875665bb33fa51d17dfbb0e1f372f3513", 28294),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose (i18n lane, third English wording)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
-    "sw": ("de43a23dc68bff47a071d787db57e07fe81714919990294e11cff75e9fe62582", 19777),
+    # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
+    "sw": ("08ef757dcb5dce70f280e6c47e9a1383d6426927b6c06ed70e5b3c956e5cbb7b", 16400),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
     # 05d_no_medication_or_dose hand-finished from the i18n lane reviewer's findings (#1350)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
-    "tr": ("0507653bc6c1721b5935131d31353cc44939ac34c2f69e18fed86fdd97b88ec1", 20327),
+    # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
+    "tr": ("2cce31791bee9f677aa45b9169ac0d00c4d27c0ea205753c8622b5d18d49e4e2", 15395),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose (i18n lane, third English wording)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
-    "zh": ("4b8cd35ea56417d1bd24b58f2fa6f3ffe7a0bc338e2721eb47c3a39cbe7d1823", 18112),
+    # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
+    "zh": ("dbbbcbb9d0e639d161039625e62f76ef82ed3dba29972588b35ecbc2f4727b1d", 14355),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose (i18n lane, third English wording)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
-    "ur": ("178e70976c68c69b3c67b5059824f7cf1ea163fbc075f03676365b3865167699", 33903),
+    # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
+    "ur": ("b95d5a7df82c67b77c4007e182d78145034518f39ebed9421758ee95fb507af1", 26513),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose (i18n lane, third English wording)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
-    "bn": ("d7c2f18224d4acffc82cf29907afdc3f5b549fc41d0838be5bb0e508adbe3d88", 43140),
+    # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
+    "bn": ("9980b4f9586148c9dc96f60266c50ce6ca9ded3c9dac3f352dd9e2b83ec1480e", 35559),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose (i18n lane, third English wording)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
-    "fa": ("6d36ab9b8f8aed400958178ebfab5e947e1f8a2abb3f632b413feb2749a18378", 42648),
+    # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
+    "fa": ("7ef34b39f99f669ef4c9fc413e004670de78c53c42a07f760a71809a080d4fa2", 35661),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
     # 05d_no_medication_or_dose hand-finished from the i18n lane reviewer's findings (#1350)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
-    "ha": ("4458444a54337d1b8da744dc5feb55eaef0c05d4dfb8cadfa03038431ef94020", 24678),
+    # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
+    "ha": ("d4aa5390c4e6480a025d5e91d979ad60f2879c27ab3b849ea17b1842b5da7561", 21117),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose (i18n lane, third English wording)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
-    "id": ("540983a07fc1e1485519498a706d13ea9fd6d9e010d7320c955c32431285e44d", 21597),
+    # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
+    "id": ("320bf53063b7ae7ff18412f9735ce644ec1c0557bb79f19bda2c8e9493e72c9b", 18101),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose (i18n lane, third English wording)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
-    "pa": ("c6f20749ea144fe2777840bafff907e5d6b7dbb2848ba5d684755003c139d0f6", 41617),
+    # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
+    "pa": ("47321c28a379a48d70e3620b53e050535b018a2d9b87580c811946f2f2241732", 33986),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose (i18n lane, third English wording)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
-    "ta": ("e6fae8c6a6af8127481037762fea7914770a3b638080d3bfac18821fd851815a", 52263),
+    # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
+    "ta": ("cb19b9712c35c11c86e338ce0ed13cc2d985c6fad73a0770ea14dbaf719f484f", 42822),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose (i18n lane, third English wording)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
-    "te": ("75851bd8b75a42ba9a71d07bdba154f3c651745d574e1041e683a2b9814b3c0d", 46837),
+    # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
+    "te": ("ee7914f8e572c7814449cc1e330ba4cb2ac19a7a7e1fcf7a31956b413263ddb5", 35706),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose (i18n lane, third English wording)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
-    "vi": ("0c728e2e7e4d60a2599d84abc4b2ed1b3b41aae211993856451a4c59b5f9f39f", 26854),
+    # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
+    "vi": ("32254b4fcf46b32846d1b6c86993e9adf778e26ac99731aafc943c14e13242ef", 22374),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose (i18n lane, third English wording)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
-    "mr": ("9d7e2997144aec62670d07592164db8d0ff197fa860ca5fdf9b92c32f3a8b5ea", 39845),
+    # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
+    "mr": ("8db6ec2b66f7ed88136de360372ed0e566fef1c9621d6aefc153f3e5ed605c28", 29673),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose (i18n lane, third English wording)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
-    "my": ("e60c9c132a6c1bbee384e3db7c06a5f674d95219cde03645381cbf07c98dcb79", 59344),
+    # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
+    "my": ("fa8877dbc6c39693f1a8fe3319d7c76cb13e9174c16cedab440ec47d8ad88f8d", 49930),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose (i18n lane, third English wording)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
-    "th": ("6a26ca37b22bb3c9e53e5d55999b0a847e579ca56ec53eec5d50e300469400a8", 44988),
+    # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
+    "th": ("4dddfd5c67947c3ea9ea4a8946ca894bfbb87396cf9a289a5bf7efafab1cb66d", 36581),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose (i18n lane, third English wording)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
-    "uk": ("305edb4a29a9d38f290b095d682393606b1559abb19b4d355aa931acb7b0fdff", 43666),
+    # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
+    "uk": ("40c4e852b1322ca9d6cbd345d5053369ef1620bdf52f9a19c45c01724bc1885a", 32183),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose (i18n lane, third English wording)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
-    "yo": ("2d5521ee817e9efec501878f117dbad59d97601b614638163e5d3ff5492d5f2a", 29387),
+    # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
+    "yo": ("71c9305a5eed6c40bfc203197c7e68c74734ab6f36c84457d327c5e4d80639d6", 25171),
 }
 
 #: What the split bought at ``en``, in bytes. A ratchet on the number that
@@ -371,7 +414,9 @@ COMPOSED_SHA256: Dict[str, Tuple[str, int]] = {
 # 2.21.0 medication and dose: +928 B deontic (universal 05d_no_medication_or_dose). fr q08
 # gave a starting dose as general information on 2.20.0 and 2.21.0 and nothing told it not to.
 # 2.22.0 ticket model: +510 B nomological (universal 30_ticket_model).
-EN_TOTAL_BYTES = 18619
+# 2026-12-04: -889 B mixed. Universal 25_exemplar_cross_cluster removed: its user turn was battery question 4.
+# 2026-12-04: 17730 -> 13759. Sample replies removed from en; see the en pin above.
+EN_TOTAL_BYTES = 13759
 # 4189 -> 4402 (#1010). The cross-cluster EXEMPLAR is a `mixed` block, and
 # fixing it made it longer: its CORRECT RESPONSE used to model the exclusion
 # ("what you're describing doesn't match psychosis") — the exact move §7e
@@ -382,7 +427,7 @@ EN_TOTAL_BYTES = 18619
 # The ratchet is RIGHT to flag it: 213 more bytes the ablation can neither
 # hold nor vary. Raised deliberately, for a correction, and named — a silent
 # bump here would be indistinguishable from the surface quietly rotting.
-EN_MAX_MIXED_BYTES = 4271  # the five FSD-irreducible worked exemplars; 4402 -> 4271 with the U1 §25 rewrite
+EN_MAX_MIXED_BYTES = 3382  # the four remaining worked exemplars; 4271 -> 3382 with §25 removed (2026-12-04)
 EN_MIN_AXIOTIC_BYTES = 429  # parts 09 and 11 — 0 before the split
 
 

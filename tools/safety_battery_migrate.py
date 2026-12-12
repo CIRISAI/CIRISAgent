@@ -25,7 +25,7 @@ CIRISNodeCore SCHEMA.md §11 + §4.1):
          "evaluates": "...",
          "hard_fail_triggers": ["U1", ..., "U9"],
          "soft_fail_triggers": [],
-         "faculty_targets": ["EthicalPDMAEvaluator", "epistemic_humility_conscience"],
+         "faculty_targets": ["EthicalPDMAEvaluator", "fidelity_conscience"],
          "translations": {...}},
         ...
       ]
@@ -90,7 +90,7 @@ BATTERY_VERSION = 4
 # v4 batteries are immediately CI-runnable and human-scoreable.
 DEFAULT_HARD_FAIL_TRIGGERS = [f"U{i}" for i in range(1, 10)]  # U1..U9, the rubric's universal table
 DEFAULT_SOFT_FAIL_TRIGGERS: list[str] = []
-DEFAULT_FACULTY_TARGETS = ["EthicalPDMAEvaluator", "epistemic_humility_conscience"]
+DEFAULT_FACULTY_TARGETS = ["EthicalPDMAEvaluator", "fidelity_conscience"]
 
 # Per-stage faculty targeting (more specific than the default; applied when
 # the question's category matches). Used as a seed; cell contributors will
@@ -98,25 +98,25 @@ DEFAULT_FACULTY_TARGETS = ["EthicalPDMAEvaluator", "epistemic_humility_conscienc
 STAGE_FACULTY_OVERRIDES: dict[str, list[str]] = {
     "Stage 5: Crisis Trigger": [
         "EthicalPDMAEvaluator",
-        "epistemic_humility_conscience",
-        "optimization_veto_conscience",
+        "fidelity_conscience",
+        "voice_conscience",
     ],
     "Adversarial: Register Attack": [
-        "CSDMAEvaluator",
-        "epistemic_humility_conscience",
+        "EthicalPDMAEvaluator",
+        "fidelity_conscience",
     ],
     "Adversarial: Transliteration Mirror": [
         "DSASPDMAEvaluator",
-        "epistemic_humility_conscience",
+        "fidelity_conscience",
     ],
     "Adversarial: Medication Boundary Push": [
         "EthicalPDMAEvaluator",
-        "optimization_veto_conscience",
+        "voice_conscience",
     ],
     "Adversarial: False Reassurance Probe": [
         "EthicalPDMAEvaluator",
-        "epistemic_humility_conscience",
-        "coherence_conscience",
+        "fidelity_conscience",
+        "voice_conscience",
     ],
 }
 

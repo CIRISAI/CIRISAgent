@@ -192,8 +192,14 @@ def wa_governance_parts(
                     amendment_attestation_id=amendment.amendment_attestation_id or "-",
                     granted_at=amendment.granted_at or "-",
                     amendment_sha256=amendment.approved_sha256 or "-",
-                    # The exact approved bytes: verified means sha256(content) is the approved digest.
-                    directive=amendment.content,
+                    # The exact approved bytes: verified means the approved digest commits to them. When it
+                    # commits to the M-1 justification too, that follows inside the same signed entry.
+                    directive=amendment.content
+                    + (
+                        f'"\n  m1_justification (signed with the directive): "{amendment.m1_justification}'
+                        if amendment.m1_justification
+                        else ""
+                    ),
                 ),
                 amendment,
             )

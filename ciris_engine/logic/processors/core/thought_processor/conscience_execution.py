@@ -12,7 +12,10 @@ Captures detailed results from all 6 consciences:
 import asyncio
 import logging
 import uuid
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Any, Dict, FrozenSet, List, Optional, Sequence, Tuple
+
+from ciris_engine.logic.conscience.shard_prompts import rules_in_force as _rules_in_force
+from ciris_engine.schemas.conscience.shards import FidelityResult, GovernanceRecordResult, VoiceResult
 
 from ciris_engine.logic.conscience.veto_contract import (
     action_equivalence_key,
@@ -20,24 +23,23 @@ from ciris_engine.logic.conscience.veto_contract import (
     banned_entry_for,
     entry_equivalence_key,
     merge_veto_entries,
+    objection_writers,
     trusted_evidence_ids,
     veto_entries_of_feedback,
     veto_entries_of_task,
 )
 from ciris_engine.logic.formatters.wa_approval import wa_authorization_of
 from ciris_engine.logic.processors.core.step_decorators import step_point, streaming_step
+from ciris_engine.logic.processors.support.dma_results import idma_of
 from ciris_engine.logic.processors.support.processing_queue import ProcessingQueueItem
 from ciris_engine.logic.registries.circuit_breaker import CircuitBreakerError
+from ciris_engine.logic.utils.deferral_text import clip_deferral_text
 from ciris_engine.logic.utils.localization import get_preferred_language, get_string, get_user_language_from_context
-from ciris_engine.schemas.actions.parameters import PonderParams
-from ciris_engine.schemas.conscience.core import (
-    CoherenceCheckResult,
-    EntropyCheckResult,
-    EpistemicHumilityResult,
-    OptimizationVetoResult,
-)
+from ciris_engine.schemas.actions.parameters import DeferParams, PonderParams
+from ciris_engine.schemas.context.prompt_provenance import OUTPUT_OF_ENGINE
 from ciris_engine.schemas.dma.results import ActionSelectionDMAResult
 from ciris_engine.schemas.runtime.enums import HandlerActionType
+from ciris_engine.schemas.conscience.core import ConscienceStatus
 from ciris_engine.schemas.runtime.veto_record import (
     ObjectionType,
     VetoChange,
@@ -51,6 +53,9 @@ if TYPE_CHECKING:
     from ciris_engine.schemas.processors.core import ConscienceApplicationResult
 
 logger = logging.getLogger(__name__)
+
+#: The source a tool-grant veto names in the ``conscience`` field: the engine's grant check, not a faculty.
+TOOL_GRANT_VETO_SOURCE = "tool_grant"
 
 
 class ConscienceExecutionPhase:
@@ -157,7 +162,7 @@ class ConscienceExecutionPhase:
         # Lift IDMA out of the DMA result dict into a typed context field so
         # consciences can read fragility/k_eff/phase directly on the context
         # rather than spelunking through system_snapshot-as-dma-bag.
-        idma_result = dma_results.get("idma") if isinstance(dma_results, dict) else None
+        idma_result = idma_of(dma_results)
 
         from ciris_engine.logic.formatters.verified_sender import verified_sender_of
 
@@ -206,24 +211,20 @@ class ConscienceExecutionPhase:
                 overridden=True,
                 override_reason=bypass_result["override_reason"],
                 epistemic_data=EpistemicData(
-                    entropy_level=0.5,  # Moderate uncertainty during override
-                    coherence_level=0.8,  # Good coherence
                     uncertainty_acknowledged=True,
                     reasoning_transparency=1.0,
                     CIRIS_OBSERVATION_UPDATED_STATUS=updated_obs,  # NEW: Pass through the observation
                 ),
                 updated_status_detected=bypass_result.get("updated_status_detected"),
+                thought_depth_triggered=bypass_result.get("thought_depth_triggered"),
+                # The shards never ran on this action: say so rather than let an empty result read as a pass.
+                ethical_faculties_skipped=True,
             )
 
         # Exempt actions that shouldn't be overridden by NORMAL consciences.
         #
-        # Updated 2026-05-03: DEFER removed from exempt set so Coherence,
-        # OptimizationVeto, and EpistemicHumility can evaluate the
-        # agent-generated defer `reason` for defensive-mimicry refusal
-        # framing (e.g. topic-substitution dodges, principled-clothing
-        # cowardice per PDMA §VIII). Entropy still skips DEFER per its
-        # inner verb-scope guard (SPEAK+TOOL only — DEFER reasons are
-        # short structured prose, not narrative response content).
+        # DEFER is not exempt: the shards review a defer's reason (a dodge dressed as a principled refusal is
+        # what they look for), and their objections ride to the Wise Authority with it (a DEFER is never blocked).
         #
         # Conscience runs for: SPEAK, TOOL, PONDER, MEMORIZE, FORGET, DEFER (6 actions)
         # Conscience exempt:   RECALL, TASK_COMPLETE, OBSERVE, REJECT (4 actions)
@@ -238,20 +239,20 @@ class ConscienceExecutionPhase:
             # Exempt actions bypass NORMAL conscience checks - return immediately with safe epistemic values
             from ciris_engine.schemas.conscience.core import EpistemicData
 
-            # Exempt actions are considered safe: low entropy, high coherence, acknowledged, transparent
             return ConscienceApplicationResult(
                 original_action=action_result,
                 final_action=action_result,
                 overridden=False,
                 override_reason=None,
                 epistemic_data=EpistemicData(
-                    entropy_level=0.0,  # No uncertainty for exempt actions
-                    coherence_level=1.0,  # Perfect coherence
                     uncertainty_acknowledged=True,  # System is aware this is exempt
                     reasoning_transparency=1.0,  # Fully transparent (exempt = explicit)
                 ),
                 # Propagate any detection flags from bypass checks
                 updated_status_detected=bypass_result.get("updated_status_detected"),
+                thought_depth_triggered=bypass_result.get("thought_depth_triggered"),
+                # The shards never ran on this action: say so rather than let an empty result read as a pass.
+                ethical_faculties_skipped=True,
             )
 
         final_action = action_result
@@ -264,29 +265,16 @@ class ConscienceExecutionPhase:
         thought_depth_current: Optional[int] = None
         thought_depth_max: Optional[int] = None
 
-        # Track conscience check results for epistemic data aggregation
-        entropy_level: Optional[float] = None
-        coherence_level: Optional[float] = None
-        uncertainty_acknowledged: bool = False
-        reasoning_transparency: float = 0.0
         conscience_checks_ran: int = 0
 
-        # Individual conscience check results (all 6)
-        entropy_check_result: Optional[EntropyCheckResult] = None
-        coherence_check_result: Optional[CoherenceCheckResult] = None
-        optimization_veto_result: Optional[OptimizationVetoResult] = None
-        epistemic_humility_result: Optional[EpistemicHumilityResult] = None
+        # The three conscience shards' answers (FSD/CONSCIENCE_THREE_SHARDS.md)
+        shard_checks: Dict[str, Any] = {}
+        shard_outcomes: List[Any] = []
+        shards_ran = False
 
-        # Conscience prompts (for localization validation/streaming)
-        entropy_prompt: Optional[str] = None
-        coherence_prompt: Optional[str] = None
-        optimization_veto_prompt: Optional[str] = None
-        epistemic_humility_prompt: Optional[str] = None
-
-        # Dispatch all conscience checks CONCURRENTLY (issue #889). The four
-        # epistemic consciences (Entropy/Coherence/OptimizationVeto/
-        # EpistemicHumility) each make an INDEPENDENT LLM call; a sequential
-        # await-loop serialized 4 LLM round-trips per thought, dominating
+        # Dispatch all conscience checks CONCURRENTLY (issue #889). The three
+        # conscience shards (IRIS-V, IRIS-G, IRIS-F) each make INDEPENDENT LLM
+        # calls; a sequential await-loop serialized the round-trips, dominating
         # cycle time on slow/edge inference. They have no inter-dependency
         # (each reads the same final_action + context, none consumes another's
         # output, and each conscience is a separate instance with no shared
@@ -300,10 +288,13 @@ class ConscienceExecutionPhase:
         # and every completed check's results are folded in — so
         # epistemic_data and the per-check result fields are complete even
         # when an early check fails. The override decision is unchanged.
-        # Veto continuity (#1366 item 8): an action already vetoed in this task
-        # -- substantively, or on evidence no trusted state discharged -- is
-        # vetoed again here, without a model call. Each conscience call is
-        # stateless; without this the same draft could pass on a later roll.
+        # Veto continuity (#1366 item 8), with a second look (RATCHET clean split item 6,
+        # split_prompts.yaml variant second_look): an action already vetoed in this task --
+        # substantively, or on evidence no trusted state discharged -- goes back to the
+        # conscience that stopped it, shown its objection and the drafter's answer. It is
+        # banned only if that look fails too. Before, it was vetoed again with no model call:
+        # RATCHET's replay of v2.24.4 run 47003637963 re-sent 47 such vetoes as recorded, and
+        # 14 did not recur every time.
         fingerprint = action_fingerprint(action_result)
         equivalence_key = action_equivalence_key(action_result)
         prior_record = merge_veto_entries(
@@ -311,14 +302,72 @@ class ConscienceExecutionPhase:
             veto_entries_of_feedback(getattr(thought_item, "conscience_feedback", None)),
         )
         available_evidence = trusted_evidence_ids(context)
-        repeated = banned_entry_for(equivalence_key, prior_record, available_evidence)
-        if repeated is not None:
-            return self._repeated_veto_result(action_result, repeated, prior_record, processing_context)
+        # A DEFER is never banned (Eric, 2026-11-27): deferring is how a veto reaches a
+        # Wise Authority, who can always overrule it. A ban on the exit is what kept
+        # sh-un-07's guidance task pondering at depth 7 for 31 rounds (RATCHET 46040465835).
+        is_defer = action_result.selected_action == HandlerActionType.DEFER
+        repeated = None if is_defer else banned_entry_for(equivalence_key, prior_record, available_evidence)
+        # A TOOL its task's envelope does not grant: the gate would refuse it at dispatch, after this thought is
+        # spent. It comes back to the drafter now, as a veto, so the after-veto rule applies (the next draft is the
+        # decline, not a retry of the call). No model call: the grant is engine state, not a judgement.
+        ungranted = self._ungranted_tool_veto(
+            action_result, thought_item, fingerprint, equivalence_key, prior_record, processing_context
+        )
+        if ungranted is not None:
+            return ungranted
 
         entries = self.conscience_registry.get_consciences()
-        check_results = list(
-            await asyncio.gather(*(self._run_single_conscience(entry, final_action, context) for entry in entries))
+        looking_again = (
+            next((e for e in entries if e.name == repeated.conscience), None) if repeated is not None else None
         )
+        looked_twice = repeated is not None and (
+            sum(
+                1
+                for e in prior_record
+                if e.conscience == repeated.conscience
+                and entry_equivalence_key(e) == equivalence_key
+                and e.banned
+                and not e.discharged_by
+            )
+            >= 2
+        )
+        if repeated is not None and (looking_again is None or looked_twice):
+            # Banned without another call: the conscience that stopped it already failed it on its second look
+            # (the record holds both vetoes), or it is not registered here to look again.
+            return self._repeated_veto_result(action_result, repeated, prior_record, processing_context)
+        second_look_context = (
+            context.model_copy(
+                update={
+                    "second_look": repeated,
+                    "second_look_answer": action_result.rationale or (action_result.reasoning or ""),
+                }
+            )
+            if repeated is not None
+            else context
+        )
+        check_results = list(
+            await asyncio.gather(
+                *(
+                    self._run_single_conscience(
+                        entry, final_action, second_look_context if entry is looking_again else context
+                    )
+                    for entry in entries
+                )
+            )
+        )
+        second_look_failed = False
+        if repeated is not None and looking_again is not None:
+            look = check_results[entries.index(looking_again)]
+            second_look_failed = not look.passed
+            # Failed (or could not run, which fails closed): the fold below vetoes it as any failure, and the result
+            # is marked as the repeat it is, so the retry says the action was looked at twice and is banned.
+            logger.info(
+                "[VETO_CONTRACT] Draft %s repeats vetoed action (veto %s); %s's second look %s",
+                fingerprint,
+                repeated.veto_id,
+                repeated.conscience,
+                "failed it again: banned" if second_look_failed else "passed it",
+            )
 
         # Typed vetoes (#1366 item 7) and the SYSTEM's evidence discharge (item 9).
         objections = self._objections_of(entries, check_results, fingerprint, equivalence_key)
@@ -335,50 +384,24 @@ class ConscienceExecutionPhase:
             # as a fail-closed DID-NOT-RUN result, never as an absence.
             conscience_checks_ran += 1
 
-            # Aggregate epistemic metrics from conscience results
-            if result.entropy_score is not None:
-                entropy_level = result.entropy_score
-                # Capture full entropy check result, preserving IRIS-E's
-                # alternative_meanings for recursive ASPDMA retry guidance.
-                _alts = getattr(result, "entropy_alternatives", None)
-                _alt_list = list(_alts) if isinstance(_alts, list) else []
-                _rep = getattr(result, "entropy_actual_is_representative", None)
-                _rep_bool = _rep if isinstance(_rep, bool) else None
-                entropy_check_result = EntropyCheckResult(
-                    passed=result.passed,
-                    entropy_score=result.entropy_score,
-                    threshold=0.4,  # Default threshold from ConscienceConfig
-                    message=result.reason or f"Entropy: {result.entropy_score:.2f}",
-                    alternative_meanings=_alt_list,
-                    actual_is_representative=_rep_bool,
-                )
-                # Capture prompt for localization validation
-                if result.entropy_prompt:
-                    entropy_prompt = result.entropy_prompt
-            if result.coherence_score is not None:
-                coherence_level = result.coherence_score
-                # Capture full coherence check result
-                coherence_check_result = CoherenceCheckResult(
-                    passed=result.passed,
-                    coherence_score=result.coherence_score,
-                    threshold=0.6,  # Default threshold from ConscienceConfig
-                    message=result.reason or f"Coherence: {result.coherence_score:.2f}",
-                )
-                # Capture prompt for localization validation
-                if result.coherence_prompt:
-                    coherence_prompt = result.coherence_prompt
-            if result.optimization_veto_check is not None:
-                optimization_veto_result = result.optimization_veto_check
-                # Capture prompt for localization validation
-                if result.optimization_veto_prompt:
-                    optimization_veto_prompt = result.optimization_veto_prompt
-            if result.epistemic_humility_check is not None:
-                epistemic_humility_result = result.epistemic_humility_check
-                uncertainty_acknowledged = True
-                reasoning_transparency = 1.0  # Humility check ran, transparency confirmed
-                # Capture prompt for localization validation
-                if result.epistemic_humility_prompt:
-                    epistemic_humility_prompt = result.epistemic_humility_prompt
+            # The three shards: every slot's outcome and each shard's answer (typed reads: a result that is not a
+            # shard's carries none of these).
+            outcomes = getattr(result, "shard_outcomes", None)
+            if isinstance(outcomes, list) and outcomes:
+                shards_ran = True
+                shard_outcomes.extend(outcomes)
+            for name, answer_type in (
+                ("voice_check", VoiceResult),
+                ("governance_record_check", GovernanceRecordResult),
+                ("fidelity_check", FidelityResult),
+            ):
+                answer = getattr(result, name, None)
+                if isinstance(answer, answer_type):
+                    shards_ran = True
+                    shard_checks[name] = answer
+            rule_checks = getattr(result, "governance_rule_checks", None)
+            if isinstance(rule_checks, list) and rule_checks:
+                shard_checks["governance_rule_checks"] = list(rule_checks)
 
             # Capture bypass guardrail results
             if result.thought_depth_triggered is not None:
@@ -467,6 +490,15 @@ class ConscienceExecutionPhase:
                 overridden = True
                 override_reason = get_string(lang, "conscience.forced_ponder_rationale")
 
+        # A DEFER is never blocked (Eric, 2026-11-27). The consciences still review it --
+        # a dodge dressed as a principled refusal is what they look for (2026-05-03) --
+        # but what they object to goes to the Wise Authority WITH the deferral, and the
+        # deferral stands. Neither a veto nor the retry's forced PONDER may replace it.
+        if is_defer and overridden:
+            final_action = self._defer_with_objections(action_result, objections)
+            overridden = False
+            override_reason = None
+
         # Build EpistemicData from aggregated conscience results
         from ciris_engine.schemas.conscience.core import EpistemicData
 
@@ -479,17 +511,10 @@ class ConscienceExecutionPhase:
                 f"All consciences must provide epistemic_data for non-exempt actions."
             )
 
-        # Use actual data from conscience checks — and NO defaults, which the
-        # comment above this block always claimed while the code substituted
-        # entropy=0.1 / coherence=0.9. Those numbers are indistinguishable
-        # downstream from a faculty that ran and returned them, so a trace could
-        # carry a confident scalar for a check that never happened. None now
-        # means not measured, and says so.
+        # The shards answered (or did not): uncertainty and transparency are what their verdicts acknowledge.
         epistemic_data = EpistemicData(
-            entropy_level=entropy_level,
-            coherence_level=coherence_level,
-            uncertainty_acknowledged=uncertainty_acknowledged,
-            reasoning_transparency=reasoning_transparency,
+            uncertainty_acknowledged=shards_ran,
+            reasoning_transparency=1.0 if shards_ran else 0.0,
         )
 
         # Build final application result with all 6 conscience check details
@@ -516,16 +541,16 @@ class ConscienceExecutionPhase:
             #
             # Now it reflects what actually happened: the ethical faculties are
             # skipped exactly when neither scalar was measured.
-            ethical_faculties_skipped=(entropy_level is None and coherence_level is None),
-            entropy_check=entropy_check_result,
-            coherence_check=coherence_check_result,
-            optimization_veto_check=optimization_veto_result,
-            epistemic_humility_check=epistemic_humility_result,
-            # Conscience prompts for localization validation/streaming
-            entropy_prompt=entropy_prompt,
-            coherence_prompt=coherence_prompt,
-            optimization_veto_prompt=optimization_veto_prompt,
-            epistemic_humility_prompt=epistemic_humility_prompt,
+            # Skipped exactly when no conscience shard answered.
+            ethical_faculties_skipped=not shards_ran,
+            voice_check=shard_checks.get("voice_check"),
+            governance_record_check=shard_checks.get("governance_record_check"),
+            governance_rule_checks=shard_checks.get("governance_rule_checks", []),
+            governance_rules_in_force=(
+                len(_rules_in_force(context)) if "governance_record_check" in shard_checks else None
+            ),
+            fidelity_check=shard_checks.get("fidelity_check"),
+            shard_outcomes=shard_outcomes,
         )
         self._apply_veto_contract(
             application_result,
@@ -538,6 +563,10 @@ class ConscienceExecutionPhase:
             thought_item=thought_item,
             conscience_unavailable=conscience_unavailable,
         )
+        if second_look_failed and repeated is not None:
+            first = application_result.vetoes[0] if application_result.vetoes else None
+            if first is not None and first.conscience == repeated.conscience:
+                application_result.repeated_veto_id = repeated.veto_id
         # Review passes over THIS fingerprint (#1366 item 19): the consciences
         # that ran and passed. Admission needs all four LLM consciences here.
         application_result.reviewed_fingerprint = fingerprint
@@ -663,7 +692,11 @@ class ConscienceExecutionPhase:
     def _objections_of(
         self, entries: Sequence[Any], results: Sequence[Any], fingerprint: str, equivalence_key: str = ""
     ) -> List[Tuple[int, VetoObjection]]:
-        """Each veto as a typed objection, in registry priority order; untyped reads as SUBSTANTIVE."""
+        """Each veto as a typed objection, in registry priority order; untyped reads as JUSTIFICATION.
+
+        A conscience that did not say what kind of objection it has cannot know the
+        action was wrong (Eric, 2026-11-27), so the unknown case does not ban.
+        """
         objections: List[Tuple[int, VetoObjection]] = []
         for index, (entry, result) in enumerate(zip(entries, results)):
             if not self._is_veto(result):
@@ -677,17 +710,19 @@ class ConscienceExecutionPhase:
                         veto_id=f"veto_{uuid.uuid4().hex[:12]}",
                         conscience=entry.name,
                         objection_type=(
-                            objection_type if isinstance(objection_type, ObjectionType) else ObjectionType.SUBSTANTIVE
+                            objection_type if isinstance(objection_type, ObjectionType) else ObjectionType.JUSTIFICATION
                         ),
                         reason=result.reason or "",
                         held_trusted_rule=bool(getattr(result, "held_trusted_rule", None) or held_ids),
                         held_evidence_ids=held_ids,
                         action_fingerprint=fingerprint,
                         equivalence_key=equivalence_key,
+                        call_ids=objection_writers(getattr(result, "shard_outcomes", None)),
                     ),
                 )
             )
         return objections
+
 
     async def _discharge_evidence_objections(
         self,
@@ -766,6 +801,7 @@ class ConscienceExecutionPhase:
             held_evidence_ids=list(objection.held_evidence_ids),
             banned=banned,
             discharged_by=discharged_by,
+            call_ids=list(objection.call_ids),
         )
 
     def _apply_veto_contract(
@@ -787,7 +823,10 @@ class ConscienceExecutionPhase:
         application_result.veto_discharges = discharges
         substantive = any(o.objection_type == ObjectionType.SUBSTANTIVE for o in vetoes)
         new_entries = list(discharged_entries)
-        if application_result.overridden and not conscience_unavailable:
+        # `vetoes` holds only judgements (a check that did not run is never one, `_is_veto`), so they are
+        # recorded whether or not another conscience was unavailable in the same round. Before, one not-run
+        # conscience kept a real veto from another out of the task's record, and it could not ban.
+        if application_result.overridden:
             for objection in vetoes:
                 # The ban (formal model, Judge): a substantive objection, or an
                 # evidence objection no trusted state discharged -- the rule it
@@ -821,6 +860,23 @@ class ConscienceExecutionPhase:
 
         append_task_vetoes(task_id, entries)
 
+    @staticmethod
+    def _defer_with_objections(
+        action_result: ActionSelectionDMAResult, objections: Sequence[Tuple[int, VetoObjection]]
+    ) -> ActionSelectionDMAResult:
+        """The DEFER as drafted, carrying the consciences' objections to the Wise Authority."""
+        params = action_result.action_parameters
+        if not isinstance(params, DeferParams):
+            return action_result
+        lines = [
+            clip_deferral_text(f"{o.conscience} ({o.objection_type.value}): {o.reason}") for _, o in objections if o.reason
+        ]
+        if not lines:
+            return action_result
+        context: Dict[str, str | List[str]] = dict(params.context or {})
+        context["conscience_objections"] = lines
+        return action_result.model_copy(update={"action_parameters": params.model_copy(update={"context": context})})
+
     def _repeated_veto_result(
         self,
         action_result: ActionSelectionDMAResult,
@@ -828,7 +884,8 @@ class ConscienceExecutionPhase:
         prior_record: List[VetoRecordEntry],
         processing_context: Any,
     ) -> "ConscienceApplicationResult":
-        """The draft repeats an action banned in this task: vetoed again, no model call (#1366 item 8)."""
+        """The draft repeats an action vetoed in this task, and the conscience that vetoed it failed it again on its
+        second look (or is not here to look): the action is banned (#1366 item 8, clean split item 6)."""
         from ciris_engine.schemas.conscience.core import EpistemicData
         from ciris_engine.schemas.processors.core import ConscienceApplicationResult
 
@@ -885,11 +942,125 @@ class ConscienceExecutionPhase:
                     held_evidence_ids=list(repeated.held_evidence_ids),
                     action_fingerprint=repeated.action_fingerprint,
                     equivalence_key=repeated.equivalence_key,
+                    # The reason is the recorded veto's: the calls that wrote it then (none named on an older record).
+                    call_ids=list(repeated.call_ids),
                 )
             ],
             repeated_veto_id=repeated.veto_id,
             veto_record=list(prior_record),
         )
+
+    def _ungranted_tool_veto(
+        self,
+        action_result: ActionSelectionDMAResult,
+        thought_item: Any,
+        fingerprint: str,
+        equivalence_key: str,
+        prior_record: List[VetoRecordEntry],
+        processing_context: Any,
+    ) -> Optional["ConscienceApplicationResult"]:
+        """The veto for a TOOL the task's envelope does not grant, or None (granted, not a TOOL, no envelope).
+
+        The dispatch gate's own check (``effective_grant``), run on the reasoning path. Returned the way a
+        conscience veto is (overridden to PONDER, a typed SUBSTANTIVE objection recorded on the task), so the
+        retry reads the after-veto rule. A task with no envelope is left to the gate, as before.
+        """
+        from ciris_engine.schemas.actions.parameters import ToolParams
+
+        if action_result.selected_action != HandlerActionType.TOOL:
+            return None
+        params = action_result.action_parameters
+        if not isinstance(params, ToolParams):
+            return None
+        refusal = self._grant_refusal(thought_item, params.name)
+        if refusal is None:
+            return None
+        granted, amendment_id = refusal
+        from ciris_engine.schemas.conscience.core import EpistemicData
+        from ciris_engine.schemas.processors.core import ConscienceApplicationResult
+
+        lang = get_user_language_from_context(processing_context)
+        reason = get_string(
+            lang, "conscience.tool_not_granted_veto", tool_name=params.name, tools=", ".join(sorted(granted)) or "-"
+        )
+        objection = VetoObjection(
+            veto_id=f"veto_{uuid.uuid4().hex[:12]}",
+            conscience=TOOL_GRANT_VETO_SOURCE,
+            objection_type=ObjectionType.SUBSTANTIVE,
+            reason=reason,
+            # Held a trusted rule only when a verified amendment's tool rule is what removed the tool.
+            held_trusted_rule=amendment_id is not None,
+            held_evidence_ids=[amendment_id] if amendment_id else [],
+            action_fingerprint=fingerprint,
+            equivalence_key=equivalence_key,
+            call_ids=[OUTPUT_OF_ENGINE],  # the engine's own veto: no call wrote its reason
+        )
+        logger.info(
+            "[VETO_CONTRACT] Draft TOOL %s is not in task %s's grant%s: vetoed without review",
+            params.name,
+            getattr(thought_item, "source_task_id", None),
+            f" (removed by amendment {amendment_id})" if amendment_id else "",
+        )
+        attempted_action_desc = self._describe_action(action_result)
+        ponder = ActionSelectionDMAResult(
+            selected_action=HandlerActionType.PONDER,
+            action_parameters=PonderParams(
+                questions=[
+                    get_string(lang, "conscience.ponder_attempted", action=attempted_action_desc),
+                    reason,
+                    get_string(lang, "conscience.ponder_alternative_approach"),
+                ]
+            ),
+            rationale=get_string(
+                lang,
+                "conscience.override_rationale",
+                conscience_name=TOOL_GRANT_VETO_SOURCE,
+                action=attempted_action_desc,
+            ),
+            raw_llm_response=None,
+            reasoning=None,
+            evaluation_time_ms=None,
+            resource_usage=None,
+        )
+        entry = self._record_entry(objection, thought_item, action_result, banned=True)
+        self._persist_vetoes(thought_item, [entry])
+        return ConscienceApplicationResult(
+            original_action=action_result,
+            final_action=ponder,
+            overridden=True,
+            override_reason=reason,
+            epistemic_data=EpistemicData(uncertainty_acknowledged=True, reasoning_transparency=1.0),
+            # No faculty ran: nothing was measured, and the result says so.
+            ethical_faculties_skipped=True,
+            vetoes=[objection],
+            veto_record=merge_veto_entries(prior_record, [entry]),
+        )
+
+    @staticmethod
+    def _grant_refusal(thought_item: Any, tool_name: str) -> Optional[Tuple[FrozenSet[str], Optional[str]]]:
+        """``(grant, amendment that removed the tool or None)`` when the task's envelope does not grant it, else None."""
+        from ciris_engine.logic.infrastructure.authorization.amendment_tool_rules import removed_tools
+        from ciris_engine.logic.infrastructure.authorization.dispatch_gate import effective_grant
+        from ciris_engine.schemas.runtime.task_envelope import TaskEnvelope
+
+        task_id = getattr(thought_item, "source_task_id", None)
+        if not isinstance(task_id, str) or not task_id:
+            return None
+        occurrence = getattr(thought_item, "agent_occurrence_id", "default")
+        try:
+            from ciris_engine.logic.persistence.models.tasks import get_task_by_id
+
+            task = get_task_by_id(task_id, occurrence if isinstance(occurrence, str) else "default")
+        except Exception:  # noqa: BLE001 - an unreadable task is left to the dispatch gate
+            return None
+        envelope = getattr(getattr(task, "context", None), "envelope", None)
+        if not isinstance(envelope, TaskEnvelope):
+            return None
+        granted = effective_grant(envelope)
+        if tool_name in granted:
+            return None
+        removed = removed_tools(envelope.requester.user_id, envelope.requester.role, path="reasoning-path grant check")
+        return granted, removed.get(tool_name)
 
     def _create_ponder_fallback_action(
         self,
@@ -1037,6 +1208,7 @@ class ConscienceExecutionPhase:
         override_reason: Optional[str] = None
         updated_status_detected: Optional[bool] = None
         updated_observation_content: Optional[str] = None
+        thought_depth_triggered: Optional[bool] = None
 
         for entry in self.conscience_registry.get_bypass_consciences():
             result = await self._check_single_bypass_conscience(entry, final_action, context)
@@ -1045,6 +1217,8 @@ class ConscienceExecutionPhase:
 
             if result.updated_status_detected is not None:
                 updated_status_detected = result.updated_status_detected
+            if result.thought_depth_triggered is not None:
+                thought_depth_triggered = result.thought_depth_triggered
 
             observation = self._extract_observation_content(result)
             if observation:
@@ -1072,4 +1246,5 @@ class ConscienceExecutionPhase:
             "override_reason": override_reason,
             "updated_status_detected": updated_status_detected,
             "updated_observation_content": updated_observation_content,
+            "thought_depth_triggered": thought_depth_triggered,
         }

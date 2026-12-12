@@ -31,11 +31,13 @@ import uuid
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, FrozenSet, Iterable, Optional, Tuple
 
+from ciris_engine.logic.infrastructure.authorization.amendment_tool_rules import AmendmentToolRules, narrow_grant
 from ciris_engine.logic.infrastructure.authorization.deployment import resolve_deployment_scope
 from ciris_engine.logic.infrastructure.authorization.enabled_tools import (
     ToolNameSource,
     cached_enabled_tools,
     prime_enabled_tools,
+    refresh_enabled_tools_soon,
 )
 from ciris_engine.logic.infrastructure.authorization.reasoning_scope import (
     current_reasoning_scope,
@@ -132,6 +134,7 @@ async def issue_deployment_envelope(
     requester: Optional[RequesterAuthorization] = None,
     tool_source: Optional[ToolNameSource] = None,
     time_service: Optional["TimeServiceProtocol"] = None,
+    tool_rules: Optional[AmendmentToolRules] = None,
 ) -> TaskEnvelope:
     """Mint the deployment-resolved envelope for a newly created task.
 
@@ -145,6 +148,11 @@ async def issue_deployment_envelope(
     Their control is the conscience layer and Wisdom-Based Deferral, which
     judge the specific content; the envelope must not preempt that judgement.
 
+    The one narrowing policy: the tool rules of the verified identity
+    amendments in force (``tool_rules``; None reads the process copy) remove
+    tools for this requester (``amendment_tool_rules.narrow_grant``). Only
+    removal: the grant is never wider than the enabled set.
+
     Raises:
         EnvelopeIssuanceForbidden: if called from inside the reasoning loop.
     """
@@ -153,14 +161,25 @@ async def issue_deployment_envelope(
     granted_tools = await prime_enabled_tools(tool_source)
     if not granted_tools:
         _warn_cold_cache(task_id, "async issuance path")
+    requester = requester or RequesterAuthorization()
+    envelope_id = _new_envelope_id()
+    granted_tools = narrow_grant(
+        granted_tools,
+        requester.user_id,
+        requester.role,
+        tool_rules,
+        envelope_id=envelope_id,
+        task_id=task_id,
+        path="async issuance path",
+    )
 
     return TaskEnvelope(
-        envelope_id=_new_envelope_id(),
+        envelope_id=envelope_id,
         task_id=task_id,
         issued_at=_now_iso(time_service),
         issuer=EnvelopeIssuer(kind=EnvelopeIssuerKind.DEPLOYMENT_RESOLVED),
         deployment=resolve_deployment_scope(agent_occurrence_id),
-        requester=requester or RequesterAuthorization(),
+        requester=requester,
         granted_tools=granted_tools,
         # CIRISAgent declares the full effect-class set: with a near-total tool
         # grant, claiming a narrower effect summary would be false. Verticals
@@ -175,6 +194,7 @@ def issue_deployment_envelope_from_cache(
     agent_occurrence_id: str = "default",
     requester: Optional[RequesterAuthorization] = None,
     time_service: Optional["TimeServiceProtocol"] = None,
+    tool_rules: Optional[AmendmentToolRules] = None,
 ) -> TaskEnvelope:
     """Synchronous sibling of :func:`issue_deployment_envelope`.
 
@@ -183,23 +203,39 @@ def issue_deployment_envelope_from_cache(
     registry has never been observed the grant is empty and a warning names the
     task.
 
+    Narrowed like :func:`issue_deployment_envelope`, by the process copy of the
+    amendment tool rules unless ``tool_rules`` is given (a cold copy narrows
+    nothing, logged once).
+
     Raises:
         EnvelopeIssuanceForbidden: if called from inside the reasoning loop.
     """
     _forbid_in_reasoning_scope("issue_deployment_envelope_from_cache")
 
     granted_tools = cached_enabled_tools()
+    refresh_enabled_tools_soon()
     if granted_tools is None:
         _warn_cold_cache(task_id, "sync issuance path")
         granted_tools = frozenset()
+    requester = requester or RequesterAuthorization()
+    envelope_id = _new_envelope_id()
+    granted_tools = narrow_grant(
+        granted_tools,
+        requester.user_id,
+        requester.role,
+        tool_rules,
+        envelope_id=envelope_id,
+        task_id=task_id,
+        path="sync issuance path",
+    )
 
     return TaskEnvelope(
-        envelope_id=_new_envelope_id(),
+        envelope_id=envelope_id,
         task_id=task_id,
         issued_at=_now_iso(time_service),
         issuer=EnvelopeIssuer(kind=EnvelopeIssuerKind.DEPLOYMENT_RESOLVED),
         deployment=resolve_deployment_scope(agent_occurrence_id),
-        requester=requester or RequesterAuthorization(),
+        requester=requester,
         granted_tools=granted_tools,
         capabilities=ALL_TOOL_CAPABILITIES,
     )
@@ -314,8 +350,9 @@ def attenuate_envelope(
     :meth:`TaskEnvelope.attenuate` raises ``EnvelopeWideningError`` on any
     superset argument.
 
-    CIRISAgent ships **no narrowing policy** — nothing in the product path
-    calls this. It exists for the typed-task verticals (CIRISMedical,
+    Nothing in the product path calls this. CIRISAgent's one narrowing policy
+    (the amendment tool rules) is applied at issuance instead, so the envelope
+    is born narrow. This exists for the typed-task verticals (CIRISMedical,
     CIRISFinancial) where task purpose is knowable at creation.
     """
     return envelope.attenuate(

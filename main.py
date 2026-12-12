@@ -785,6 +785,11 @@ def main(
     num_rounds: Optional[int],
 ) -> None:
     """Unified CIRIS agent entry point."""
+    # This process exists to run the agent (`ciris-agent`, `main.py`): an
+    # emergency stop may end it. The phone apps never come through here.
+    from ciris_engine.logic.utils.emergency_stop import mark_process_owned
+
+    mark_process_owned()
     # "Run without AI" (CIRISAgent#1149): with the flag recorded by the wizard,
     # this process is a ciris-server node and nothing else. Decided before any
     # logging or runtime import; CIRIS_RUN_WITHOUT_AI=false in the environment

@@ -1,19 +1,18 @@
-"""The accord manifest's hybrid signature, checked once the persist engine is up.
+"""The accord manifest's signature, checked once the persist engine is up.
 
-Eric's decision (2026-11-08, via the CC; widened 2026-11-09): an accord holder
-(A1, B1 or C1, the HUMANITY_ACCORD family) signs the accord manifest in the bound hybrid form of CC 5.3.2.4.3.1, over sha256 of a short JCS
-statement of the manifest's size and sha256 (``accord_manifest_signed_bytes``).
-Ed25519 covers those 32 bytes; ML-DSA-65 covers them followed by the Ed25519
-signature.
+Eric's decision (2026-11-08, via the CC; widened 2026-11-09): an accord holder (A1, B1 or C1, the HUMANITY_ACCORD
+family) signs the accord manifest. Since agent 3.0 (Eric, 2026-12-04: one composite signature everywhere) that is
+ONE composite signature (ML-DSA-65-Ed25519, CC 2.6.1.7) under the domain ``ciris.accord_manifest.v2``; the earlier
+two-signature form is not read. What is signed, who may sign and the verifier are in
+``holder_manifest_signature``, shared with the template manifest.
 
-The check can't run at import: nothing there verifies ML-DSA-65. It runs as
-soon as the engine is wired (``initialize_database``), which is before any
-decision, and that ordering is what the CC asks for. The holder's key comes from the
-federation directory, where persist's genesis bundle seeds it as a hybrid key
-record, so a record without its ML-DSA-65 half fails.
+The check can't run at import: nothing there verifies the composite. It runs as soon as the engine is wired
+(``initialize_database``), which is before any decision, and that ordering is what the CC asks for.
 
-There is no fallback: the 2025 WA root that signed ``accord_manifest.sig``
-is retired, and a missing signature stops startup (CC 3.1.2).
+There is no fallback: a missing signature, or one in the earlier form, stops startup (CC 3.1.2). So does a
+file the signed manifest lists that is missing or changed, and an ethics text that loaded empty. The file keeps its
+name, ``accord_manifest.hybrid.json``; its shape is ``{"domain", "signer_identity", "manifest_sha256",
+"manifest_size", "signature_alg", "signature"}``, with ``signer_identity`` the holder's identity reference.
 """
 
 from __future__ import annotations
@@ -22,103 +21,112 @@ import hashlib
 import json
 import logging
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 from ciris_engine.logic.utils.constants import ACCORD_SEED_DIR
+from ciris_engine.logic.utils.holder_manifest_signature import (
+    ACCORD_MANIFEST_DOMAIN,
+    SIGNATURE_ALG,
+    manifest_message,
+    manifest_statement,
+    verify_holder_signature,
+)
 
 logger = logging.getLogger(__name__)
 
-#: Keys allowed to sign the accord manifest: any HUMANITY_ACCORD holder (Eric,
-#: 2026-11-09: "It can be anyone in the humanity accord family"). The ids are
-#: pinned here AND the directory record must say identity_type "accord_holder"
-#: (persist's baked genesis roster), so a stray record named B1 can't pass.
-ACCORD_MANIFEST_SIGNERS = ("A1", "B1", "C1")
-ACCORD_HOLDER_IDENTITY_TYPE = "accord_holder"
-
-#: What a holder signs is a short typed statement of the manifest's digest, not the
-#: file. A holder's Ed25519 half lives on a YubiKey, whose PKCS#11 EdDSA is single-part
-#: and refuses multi-KB inputs (CKR_DATA_LEN_RANGE, CIRISVerify#113). The form is
-#: the CC's own (3.1.2, SkillImportManifest canonical bytes v2): a JCS object with
-#: a pinned "domain", lowercase-hex digests (2.6.3), the blob's size (5.3.2.5) and
-#: "signer_identity"; the signed bytes are sha256(JCS(object)).
-ACCORD_MANIFEST_DOMAIN = "ciris.accord_manifest.v1"
-
 
 def accord_manifest_statement(manifest_bytes: bytes, signer: str) -> Dict[str, Any]:
-    return {
-        "domain": ACCORD_MANIFEST_DOMAIN,
-        "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
-        "manifest_size": len(manifest_bytes),
-        "signer_identity": signer,
-    }
+    return manifest_statement(ACCORD_MANIFEST_DOMAIN, hashlib.sha256(manifest_bytes).hexdigest(), len(manifest_bytes), signer)
 
 
-def accord_manifest_signed_bytes(manifest_bytes: bytes, signer: str) -> bytes:
-    """The 32 bytes the holder signs: sha256 of the statement's JCS.
+def accord_manifest_message(engine: Any, manifest_bytes: bytes, signer: str) -> bytes:
+    """The 32-byte message for the accord manifest (``holder_manifest_signature.manifest_message``).
 
-    signer_identity is inside them, so the signature can't be re-attributed to
-    another holder.
+    signer_identity is inside it, so the signature can't be re-attributed to another holder.
     """
-    from ciris_adapters.ciris_verify.ffi_bindings import jcs_canonicalize
-
-    return hashlib.sha256(jcs_canonicalize(accord_manifest_statement(manifest_bytes, signer))).digest()
+    return manifest_message(
+        engine, ACCORD_MANIFEST_DOMAIN, hashlib.sha256(manifest_bytes).hexdigest(), len(manifest_bytes), signer
+    )
 
 
 def hybrid_signature_path(seed_dir: Optional[Path] = None) -> Path:
     return (seed_dir or ACCORD_SEED_DIR) / "accord_manifest.hybrid.json"
 
 
-def _signer_keys(engine: Any, signer: str) -> Tuple[str, str]:
-    raw = engine.lookup_public_key(signer)
-    record = json.loads(raw) if raw else None
-    if not isinstance(record, dict):
-        raise RuntimeError(f"[ACCORD] {signer} is not in the federation directory")
-    if record.get("identity_type") != ACCORD_HOLDER_IDENTITY_TYPE:
-        raise RuntimeError(f"[ACCORD] {signer}'s directory record is not an accord holder ({record.get('identity_type')!r})")
-    ed, pqc = record.get("pubkey_ed25519_base64"), record.get("pubkey_ml_dsa_65_base64")
-    if not (isinstance(ed, str) and ed and isinstance(pqc, str) and pqc):
-        raise RuntimeError(f"[ACCORD] {signer}'s key record has no ML-DSA-65 half; hybrid resolution fails closed")
-    return ed, pqc
+def listed_file_problems(manifest_bytes: bytes, data_dir: Path) -> List[str]:
+    """What is wrong with the files the SIGNED manifest lists, as found under ``data_dir``. Empty when nothing is.
 
-
-def verify_accord_manifest_hybrid(engine: Any, seed_dir: Optional[Path] = None) -> bool:
-    """Verify the manifest's hybrid signature strictly; returns True or raises.
-
-    Raises RuntimeError on a missing signature, one that fails, a signer outside
-    the pinned set, or a signer with no hybrid key record: startup stops.
+    The signature covers the manifest's bytes, and the manifest names each canon text by sha256; without this
+    walk nothing at run time read that list, so a text changed together with its Python pin started "verified"
+    under an untouched signature. A listed file lives in ``data_dir`` (the polyglot texts) or in
+    ``data_dir/localized`` (the per-locale texts and the guides); it must be there and its bytes must hash to
+    the listed value. The texts are stored without line-ending conversion (.gitattributes), so the bytes on
+    disk are the bytes that were signed on every platform.
     """
-    from ciris_engine.logic.utils import substrate_signing
+    try:
+        files = json.loads(manifest_bytes).get("files")
+    except ValueError as exc:
+        return [f"the manifest is not JSON ({exc})"]
+    if not isinstance(files, dict) or not files:
+        return ["the manifest lists no files"]
+    problems: List[str] = []
+    for name, entry in files.items():
+        expected = entry.get("sha256") if isinstance(entry, dict) else None
+        if not isinstance(expected, str) or Path(name).name != name:
+            problems.append(f"{name}: not a file name with a sha256")
+            continue
+        found = [p for p in (data_dir / name, data_dir / "localized" / name) if p.is_file()]
+        if not found:
+            problems.append(f"{name}: listed by the signed manifest and missing")
+        for path in found:
+            if hashlib.sha256(path.read_bytes()).hexdigest() != expected.lower():
+                problems.append(f"{name}: differs from the signed manifest")
+    return problems
 
+
+def verify_accord_manifest_hybrid(
+    engine: Any, seed_dir: Optional[Path] = None, data_dir: Optional[Path] = None, accord_text: Optional[str] = None
+) -> bool:
+    """Verify the manifest's composite signature strictly, then the files it lists; returns True or raises.
+
+    Raises RuntimeError on a missing signature, one in the earlier two-signature form, one that fails, a signer
+    that is not a pinned holder reference, or a holder not in force; on a listed file that is missing or whose
+    bytes differ from the signed manifest (``listed_file_problems``); and on an ethics text that loaded empty
+    (the import-time loader logs a tampered or missing text and carries on with ""). Startup stops.
+
+    ``data_dir`` is where the listed files are read (default: the package's ``data`` directory, whatever
+    ``seed_dir`` is); ``accord_text`` is the loaded text (default: ``constants.ACCORD_TEXT``).
+    """
     sig_path = hybrid_signature_path(seed_dir)
     if not sig_path.exists():
-        # No fallback: the 2025 WA root is retired (CC 3.1.2 — a missing signature stops the agent).
-        raise RuntimeError(f"[ACCORD] No A1 hybrid manifest signature at {sig_path}; refusing to run on unverified accord text")
-    manifest = sig_path.parent / "accord_manifest.json"
+        # No fallback (CC 3.1.2 — a missing signature stops the agent).
+        raise RuntimeError(f"[ACCORD] No accord-holder manifest signature at {sig_path}; refusing to run on unverified accord text")
+    manifest_bytes = (sig_path.parent / "accord_manifest.json").read_bytes()
     try:
-        doc = json.loads(sig_path.read_text(encoding="utf-8"))
-        signer = str(doc["signer_key_id"])
-        ed_sig, pqc_sig = str(doc["ed25519_sig"]), str(doc["ml_dsa_65_sig"])
-    except (OSError, ValueError, KeyError, TypeError) as exc:
-        raise RuntimeError(f"[ACCORD] Unreadable hybrid manifest signature: {type(exc).__name__}") from exc
-    if signer not in ACCORD_MANIFEST_SIGNERS:
-        raise RuntimeError(f"[ACCORD] {signer!r} is not a pinned accord manifest signer")
-    if doc.get("domain") != ACCORD_MANIFEST_DOMAIN:
-        raise RuntimeError(f"[ACCORD] Hybrid manifest signature names domain {doc.get('domain')!r}, not {ACCORD_MANIFEST_DOMAIN!r}")
-    manifest_bytes = manifest.read_bytes()
-    # Size first, then digest (CC 5.3.2.5); the statement is always rebuilt from
-    # the shipped bytes, never taken from the signature file.
-    if doc.get("manifest_size") != len(manifest_bytes):
-        raise RuntimeError(f"[ACCORD] HYBRID MANIFEST SIGNATURE FAILED ({signer}): manifest is {len(manifest_bytes)} bytes, signed for {doc.get('manifest_size')}")
-    if doc.get("manifest_sha256") != hashlib.sha256(manifest_bytes).hexdigest():
-        raise RuntimeError(f"[ACCORD] HYBRID MANIFEST SIGNATURE FAILED ({signer}): manifest sha256 differs from the signed statement")
-    ed_pub, pqc_pub = _signer_keys(engine, signer)
-    try:
-        signed = accord_manifest_signed_bytes(manifest_bytes, signer)
-        substrate_signing.verify_hybrid_required(engine, signed, ed_sig, pqc_sig, ed_pub, pqc_pub)
+        label = verify_holder_signature(engine, ACCORD_MANIFEST_DOMAIN, manifest_bytes, sig_path)
     except Exception as exc:
+        text = str(exc)
+        if isinstance(exc, RuntimeError):
+            lead = "Manifest signature NOT judged: "
+        else:
+            lead = "MANIFEST " if text.startswith("SIGNATURE FAILED") else "Manifest signature refused: "
+        raise RuntimeError(f"[ACCORD] {lead}{text}. Refusing to run on unverified accord text.") from exc
+    logger.info("[ACCORD] Manifest signature verified (%s, %s)", label, SIGNATURE_ALG)
+    problems = listed_file_problems(manifest_bytes, data_dir or ACCORD_SEED_DIR.parent)
+    if problems:
+        shown = "; ".join(problems[:5]) + (f"; and {len(problems) - 5} more" if len(problems) > 5 else "")
         raise RuntimeError(
-            f"[ACCORD] HYBRID MANIFEST SIGNATURE FAILED ({signer}): {type(exc).__name__}: {exc}. "
+            f"[ACCORD] {len(problems)} file(s) do not match the holder-signed manifest: {shown}. "
             "Refusing to run on unverified accord text."
-        ) from exc
-    logger.info("[ACCORD] Manifest hybrid signature verified (%s, Ed25519 + ML-DSA-65)", signer)
+        )
+    if accord_text is None:
+        from ciris_engine.logic.utils import constants
+
+        accord_text = constants.ACCORD_TEXT
+    if not accord_text.strip():
+        raise RuntimeError(
+            "[ACCORD] The ethics text loaded EMPTY (see the [ACCORD] error logged at import). "
+            "Refusing to run without the accord text."
+        )
+    logger.info("[ACCORD] Every file the signed manifest lists matches it")
     return True

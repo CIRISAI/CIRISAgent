@@ -98,6 +98,7 @@ jobs:
       upload_only: true
       always_upload: true
       build_sim_natives: true
+      server_release_tag: ${{ inputs.server_preview_tag || '' }}
     secrets: inherit
 
   live-qa:
@@ -231,9 +232,42 @@ jobs:
             echo "CIRIS_CLIENT_VERSION=$CLIENT_VERSION" >> "$GITHUB_ENV"
             echo "CIRIS_CLIENT_RELEASE_TAG=$PREVIEW" >> "$GITHUB_ENV"
             echo "::warning::TESTING A CLIENT PREVIEW: $CLIENT_VERSION from tag $PREVIEW, NOT the requirements.txt pin"
+            # THE CSD/5 TAG EXPORT (CIRISClient packaging/check_csd5.py --export). A 0.6 client
+            # attaches csd5-export.json to its preview; the scenarios take a card's tag from it
+            # (tools/qa_runner/csd5/export.py) instead of holding the tag as their own string.
+            # A 0.6+ preview WITHOUT the export is an error, not a fallback to literals: the
+            # literals are the 0.5 tags. The loader refuses an export cut for another client
+            # version (the wheel's version without its +local segment); that check runs
+            # after the wheel install below, where the reader's imports exist.
+            EXPORT_DIR="${RUNNER_TEMP}/csd5"
+            mkdir -p "$EXPORT_DIR"
+            if gh release download "$PREVIEW" --repo CIRISAI/CIRISClient \
+                 --pattern 'csd5-export.json' --dir "$EXPORT_DIR"; then
+              echo "CIRIS_CSD5_EXPORT=$EXPORT_DIR/csd5-export.json" >> "$GITHUB_ENV"
+            else
+              case "$CLIENT_VERSION" in
+                0.[0-5].*) echo "::warning::$PREVIEW carries no csd5-export.json (a pre-0.6 client); scenarios use their own tags" ;;
+                *) echo "::error::$PREVIEW (client $CLIENT_VERSION) carries no csd5-export.json; a 0.6+ client is driven by its exported tags"; exit 1 ;;
+              esac
+            fi
           else
             CLIENT_VERSION=$(grep -oE '^ciris-client==[0-9.]+' requirements.txt | cut -d= -f3)
             python -m pip download "ciris-client==${CLIENT_VERSION}" --no-deps -d "${RUNNER_TEMP}/clientwheel"
+            # THE PINNED CLIENT'S EXPORT TOO, from its GitHub release v<pin>. Only the preview
+            # path fetched it, so a run on the 0.6.0 pin skipped the privacy step and every
+            # wizard stopped on that screen (run 47714282937). Same rule: 0.6+ without it fails.
+            EXPORT_DIR="${RUNNER_TEMP}/csd5"
+            mkdir -p "$EXPORT_DIR"
+            echo "CIRIS_CLIENT_VERSION=$CLIENT_VERSION" >> "$GITHUB_ENV"
+            if gh release download "v$CLIENT_VERSION" --repo CIRISAI/CIRISClient \
+                 --pattern 'csd5-export.json' --dir "$EXPORT_DIR"; then
+              echo "CIRIS_CSD5_EXPORT=$EXPORT_DIR/csd5-export.json" >> "$GITHUB_ENV"
+            else
+              case "$CLIENT_VERSION" in
+                0.[0-5].*) echo "::warning::client v$CLIENT_VERSION has no csd5-export.json (a pre-0.6 client); scenarios use their own tags" ;;
+                *) echo "::error::client release v$CLIENT_VERSION carries no csd5-export.json; a 0.6+ client is driven by its exported tags"; exit 1 ;;
+              esac
+            fi
           fi
           python3 tools/dev/vendor_desktop_jar.py "${RUNNER_TEMP}/clientwheel" ciris_engine/desktop_app "$CLIENT_VERSION"
 
@@ -263,10 +297,18 @@ jobs:
               echo "no preview wheel vendored on this runner (no requested platform here); leaving the pinned client"
             fi
           fi
+          # The CSD/5 export fetched by the vendor step: read it now (the reader needs the
+          # installed dependencies) and refuse one cut for another client version.
+          if [ -n "${CIRIS_CSD5_EXPORT:-}" ]; then
+            python3 -c "import sys; from tools.qa_runner.csd5.export import Csd5Export; e = Csd5Export.load(sys.argv[1], client_version=sys.argv[2].split('+')[0]); print('CSD/5 export: client', e.client_version, 'cards', len(e.document.cards), 'not gated', len(e.document.not_gated), 'failing', len(e.document.failing))" \
+              "$CIRIS_CSD5_EXPORT" "$CIRIS_CLIENT_VERSION"
+          fi
 
       # A SERVER PRERELEASE, for testing a fix before it is on PyPI. Linux gets the manylinux wheel
       # forced over the pinned server; Android gets the android_24_* wheels in
-      # apps/android/wheels and Gradle's install line pointed at that version.
+      # apps/android/wheels and Gradle's install line pointed at that version;
+      # macOS and Windows get their own wheel (missing = error); iOS gets the
+      # tag's iOS tarball through the ios-bundle job (server_release_tag).
       # Nothing here runs without the input, and the run says loudly that it is
       # not testing the pin.
       - name: Substitute a ciris-server PRERELEASE (server_preview_tag)
@@ -275,6 +317,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SERVER_PREVIEW: ${{ inputs.server_preview_tag }}
+          ANDROID_ASKED: ${{ contains(matrix.platforms, 'android') && (inputs.platforms == '' || inputs.platforms == 'all' || contains(inputs.platforms, 'android')) }}
         run: |
           set -euo pipefail
           dl="${RUNNER_TEMP}/serverwheel"
@@ -295,9 +338,26 @@ jobs:
               sed -i -E "s/install \"ciris-server==[0-9.]+\"/install \"ciris-server==$ver\"/" apps/android/build.gradle
               grep -n 'install "ciris-server==' apps/android/build.gradle
               ls -1 apps/android/wheels/ciris_server-*.whl
+            elif [ "$ANDROID_ASKED" = "true" ]; then
+              # A missing wheel is an error, as on macOS and Windows: an Android leg left on the pinned server
+              # would pass or fail for a server the run is not about.
+              echo "::error::$SERVER_PREVIEW has no android_24 ciris_server wheels and the android leg was asked for"
+              exit 1
             else
-              echo "::warning::$SERVER_PREVIEW has no android_24 wheels; the android leg keeps the pinned server"
+              echo "::warning::$SERVER_PREVIEW has no android_24 wheels; android is not in this run"
             fi
+          elif [ "${RUNNER_OS}" = "macOS" ]; then
+            # macos-15 runners are arm64. A missing wheel is an error, never a quiet fallback to the pin: a 3.0 agent
+            # on the pinned 0.5 server fails for a reason that is not the one under test.
+            mw=$(ls "$dl"/ciris_server-*macosx*arm64.whl 2>/dev/null | head -1 || true)
+            [ -n "$mw" ] || { echo "::error::$SERVER_PREVIEW has no macOS arm64 ciris_server wheel"; exit 1; }
+            python -m pip install --force-reinstall --no-deps "$mw"
+            python -c "import importlib.metadata as m; print('server in use:', m.version('ciris-server'))"
+          elif [ "${RUNNER_OS}" = "Windows" ]; then
+            ww=$(ls "$dl"/ciris_server-*win_amd64.whl 2>/dev/null | head -1 || true)
+            [ -n "$ww" ] || { echo "::error::$SERVER_PREVIEW has no win_amd64 ciris_server wheel"; exit 1; }
+            python -m pip install --force-reinstall --no-deps "$ww"
+            python -c "import importlib.metadata as m; print('server in use:', m.version('ciris-server'))"
           fi
 
       # ── Linux desktop needs a display. `/screenshot` is AWT Robot, which

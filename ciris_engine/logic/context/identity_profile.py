@@ -53,12 +53,12 @@ logger = logging.getLogger(__name__)
 
 #: The first member of the profile array (rc21 wire, section 3).
 PROFILE_DIGEST_DOMAIN = "CEG-profile/2"
-#: Domain of the statement a root WA signs over the template manifest (bootstrap check).
-TEMPLATE_MANIFEST_DOMAIN = "ciris.template_manifest.v1"
-#: The root-WA hybrid signature over the template manifest, beside it. Signers
-#: are the pinned root roster that signs the accord manifest
-#: (``accord_manifest_hybrid.ACCORD_MANIFEST_SIGNERS``, accord-holder records in
-#: the federation directory). The manifest's own classical ``root_signature`` is
+#: Domain of the statement an accord holder signs over the template manifest (bootstrap check); also the signing domain.
+TEMPLATE_MANIFEST_DOMAIN = "ciris.identity_template.v1"
+#: The accord holder's composite signature over the template manifest, beside it. Signers
+#: are the pinned accord holders that sign the accord manifest
+#: (``holder_manifest_signature.ACCORD_HOLDERS``, in force by persist's holder
+#: verifier). The manifest's own classical ``root_signature`` is
 #: by the 2025 root retired in 2.20.0 (100% PQC) and is never accepted here.
 TEMPLATE_MANIFEST_SIGNATURE_FILE = "pre-approved-templates.hybrid.json"
 TEMPLATE_MANIFEST_FILE = "pre-approved-templates.json"
@@ -164,19 +164,6 @@ def held_base_digest(base: IdentityBase, templates_dir: Optional[Path] = None) -
 # ------------------------------------------------ bootstrap: the shipped template
 
 
-def _signed_statement_bytes(manifest_bytes: bytes, signer: str) -> bytes:
-    """The 32 bytes a root WA signs: sha256 of the JCS statement of the manifest (CC 5.3.2.5 form)."""
-    from ciris_adapters.ciris_verify.ffi_bindings import jcs_canonicalize
-
-    statement = {
-        "domain": TEMPLATE_MANIFEST_DOMAIN,
-        "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
-        "manifest_size": len(manifest_bytes),
-        "signer_identity": signer,
-    }
-    return hashlib.sha256(jcs_canonicalize(statement)).digest()
-
-
 class _ManifestVerdict(BaseModel):
     templates: Optional[Dict[str, Dict[str, str]]] = None
     reason: str
@@ -187,49 +174,31 @@ _cache_lock = threading.Lock()
 
 
 def _verify_manifest_signature(manifest_bytes: bytes, sig_path: Path) -> Optional[str]:
-    """None when a root WA's hybrid signature over the manifest verifies; else the reason id."""
-    from ciris_engine.logic.persistence.models.graph import get_persist_engine
-    from ciris_engine.logic.utils import substrate_signing
-    from ciris_engine.logic.utils.accord_manifest_hybrid import (
-        ACCORD_HOLDER_IDENTITY_TYPE,
-        ACCORD_MANIFEST_SIGNERS,
-    )
+    """None when an accord holder's composite signature over the manifest verifies; else the reason id.
 
-    try:
-        doc = json.loads(sig_path.read_text(encoding="utf-8"))
-        signer = str(doc["signer_key_id"])
-        ed_sig, pqc_sig = str(doc["ed25519_sig"]), str(doc["ml_dsa_65_sig"])
-    except (OSError, ValueError, KeyError, TypeError):
-        return REASON_BAD_SIGNATURE
-    if (
-        signer not in ACCORD_MANIFEST_SIGNERS
-        or doc.get("domain") != TEMPLATE_MANIFEST_DOMAIN
-        or doc.get("manifest_size") != len(manifest_bytes)
-        or doc.get("manifest_sha256") != hashlib.sha256(manifest_bytes).hexdigest()
-    ):
-        return REASON_BAD_SIGNATURE
+    The one verifier for holder-signed manifests (``holder_manifest_signature.verify_holder_signature``), under
+    the domain ``ciris.identity_template.v1``. A signature file in the earlier two-signature form does not verify.
+    """
+    from ciris_engine.logic.persistence.models.graph import get_persist_engine
+    from ciris_engine.logic.utils.holder_manifest_signature import verify_holder_signature
+
     engine = get_persist_engine()
     if engine is None:
         return REASON_NO_ENGINE
     try:
-        raw = engine.lookup_public_key(signer)
-        record = json.loads(raw) if raw else None
-        if not isinstance(record, dict) or record.get("identity_type") != ACCORD_HOLDER_IDENTITY_TYPE:
-            return REASON_BAD_SIGNATURE
-        ed_pub, pqc_pub = record.get("pubkey_ed25519_base64"), record.get("pubkey_ml_dsa_65_base64")
-        if not (isinstance(ed_pub, str) and ed_pub and isinstance(pqc_pub, str) and pqc_pub):
-            return REASON_BAD_SIGNATURE
-        substrate_signing.verify_hybrid_required(
-            engine, _signed_statement_bytes(manifest_bytes, signer), ed_sig, pqc_sig, ed_pub, pqc_pub
-        )
+        verify_holder_signature(engine, TEMPLATE_MANIFEST_DOMAIN, manifest_bytes, sig_path)
+    except RuntimeError as exc:
+        # NOT judged (no verifier, or it could not read its roots yet): asked again next time, never cached.
+        logger.warning(f"template manifest: accord-holder signature not judged ({exc})")
+        return REASON_NO_ENGINE
     except Exception as exc:  # noqa: BLE001 - any failure to verify is "not verified"
-        logger.warning(f"template manifest: root-WA signature did not verify ({type(exc).__name__})")
+        logger.warning(f"template manifest: accord-holder signature did not verify ({type(exc).__name__}: {exc})")
         return REASON_BAD_SIGNATURE
     return None
 
 
 def verified_template_manifest(manifest_dirs: Optional[Sequence[Path]] = None) -> _ManifestVerdict:
-    """The template manifest's entries when a root WA's hybrid signature over it verifies.
+    """The template manifest's entries when an accord holder's composite signature over it verifies.
 
     Cached per manifest and signature file state, so the check runs once per
     change, not once per snapshot. A verdict that waited on the engine is not
@@ -288,21 +257,42 @@ def shipped_template_verified(template: Optional[str], base_digest: str) -> Tupl
 # ------------------------------------------------------------------------ chain
 
 
+#: The ``refs.prev`` a first amendment named, on a 0.5 node, when its base was a pre-approved shipped template. READ
+#: ONLY since 0.6: persist 62's ``refs.prev`` names a row, and CC 2.7.11 makes the base link a row approved by the
+#: person seated over the agent. Eric (2026-12-05): "Owner approves at claim" -- a shipped template's base link is
+#: an ordinary base-link deferral, which the owner approves once at claim with no separate prompt
+#: (``ProposedBaseLink.pre_approved`` tells the client it may). A held chain whose first link names this
+#: reference still counts, so a 0.5 home keeps its amendments; nothing new is written against it. The hex is the template file's own sha256 (its manifest checksum), never the
+#: manifest's: a release re-signs the manifest, and only a change to the template's bytes should break the chain.
+TEMPLATE_BASE_PREFIX = "template:"
+
+
+def template_base_ref(template_digest: str) -> str:
+    """The derived base's reference for a pre-approved shipped template: ``template:<64 lowercase hex>``."""
+    return f"{TEMPLATE_BASE_PREFIX}{_bare_hex(template_digest).lower()}"
+
+
 class ProfileChain(BaseModel):
     """The signed chain as the rows name it: the base, the counted links, and what does not count."""
 
     base: Optional[IdentityAmendment] = None
+    #: A pre-approved shipped template's base (``template:<digest>``), when no base row exists.
+    derived_base: Optional[str] = None
     links: List[IdentityAmendment] = []
     contested_row_ids: List[str] = []
     waiting_row_ids: List[str] = []
 
 
-def build_chain(amendments: Sequence[IdentityAmendment]) -> ProfileChain:
+def build_chain(amendments: Sequence[IdentityAmendment], derived_base: Optional[str] = None) -> ProfileChain:
     """Order the verified links by what they name (``refs.prev``), from the base.
 
     Only links whose own rows verified take part. Two links naming one slot
     (one ``prev``, or two bases) are concurrent: neither counts, and the chain
     stops before them. A link whose ``prev`` is not in the chain waits.
+
+    ``derived_base`` (``template:<digest>``) is a pre-approved shipped template's base: used when no base ROW
+    exists, so the first amendment names it as its ``prev``. A base row (a Wise Authority approved this
+    template by hand) still takes precedence.
     """
     linked = [a for a in amendments if a.verified and a.amendment_attestation_id and a.approved_sha256]
     bases = [a for a in linked if a.base and a.amendment_row_prev is None]
@@ -312,11 +302,15 @@ def build_chain(amendments: Sequence[IdentityAmendment]) -> ProfileChain:
             children.setdefault(a.amendment_row_prev, []).append(a)
     if len(bases) > 1:
         return ProfileChain(contested_row_ids=sorted(str(b.amendment_attestation_id) for b in bases))
-    if not bases:
+    if not bases and derived_base is None:
         return ProfileChain(waiting_row_ids=sorted(str(a.amendment_attestation_id) for a in linked if not a.base))
-    chain = ProfileChain(base=bases[0])
-    placed = {str(bases[0].amendment_attestation_id)}
-    cursor = str(bases[0].amendment_attestation_id)
+    if bases:
+        chain = ProfileChain(base=bases[0])
+        cursor = str(bases[0].amendment_attestation_id)
+    else:
+        chain = ProfileChain(derived_base=derived_base)
+        cursor = str(derived_base)
+    placed = {cursor}
     while cursor in children:
         nxt = children[cursor]
         if len(nxt) > 1:
@@ -333,10 +327,16 @@ def build_chain(amendments: Sequence[IdentityAmendment]) -> ProfileChain:
 
 
 def expected_profile_digest(chain: ProfileChain) -> Optional[str]:
-    """SHA-256 over the chain's SIGNED digests: d0 the base link's, then each link's; None with no base."""
-    if chain.base is None or not chain.base.approved_sha256:
-        return None
-    return profile_digest(chain.base.approved_sha256, [str(a.approved_sha256) for a in chain.links])
+    """SHA-256 over the chain's SIGNED digests: d0 the base's, then each link's; None with no base.
+
+    For a derived base d0 is the template digest the holder-signed manifest records (in ``template:<digest>``).
+    """
+    links = [str(a.approved_sha256) for a in chain.links]
+    if chain.base is not None and chain.base.approved_sha256:
+        return profile_digest(chain.base.approved_sha256, links)
+    if chain.derived_base is not None:
+        return profile_digest(chain.derived_base[len(TEMPLATE_BASE_PREFIX) :], links)
+    return None
 
 
 # ------------------------------------------------------------------------- check
@@ -377,8 +377,21 @@ def check_identity_profile(
     """
     base_digest, template = held_base_digest(base)
     template_ok, template_reason = shipped_template_verified(template, base_digest)
-    chain = build_chain(amendments)
-    held_digests = [hashlib.sha256(a.content.encode("utf-8")).hexdigest() for a in chain.links]
+    # The base is a ROW (CC 2.7.11; Eric 2026-12-05, "Owner approves at claim"). A derived ``template:`` base is
+    # honoured only for a chain a 0.5 node already wrote against it, and only over a template the root-signed
+    # manifest verifies; otherwise the profile is unanchored and asks for its base link.
+    template_ref = template_base_ref(base_digest)
+    legacy_derived = template_ok and any(
+        a.verified and not a.base and a.amendment_row_prev == template_ref for a in amendments
+    )
+    chain = build_chain(amendments, derived_base=template_ref if legacy_derived else None)
+    # What the node HOLDS for each link, hashed the way its approval was signed: the text, and with it the
+    # M-1 justification when the approval signed one (kept on the amendment only after verification). Hashing
+    # the text alone made every amendment with a signed justification a profile mismatch, and none counted
+    # (RATCHET mock run 46558836977 at 05161c873).
+    from ciris_engine.logic.services.governance.wise_authority.deferral_rows import amendment_commitment
+
+    held_digests = [amendment_commitment(a.content, a.m1_justification, a.tool_rule) for a in chain.links]
     held = profile_digest(base_digest, held_digests)
     expected = expected_profile_digest(chain)
     if expected is None:
@@ -401,16 +414,19 @@ def check_identity_profile(
         template=template,
         template_verified=template_ok,
         base_digest=_bare_hex(base_digest),
-        base_row_id=chain.base.amendment_attestation_id if chain.base else None,
+        base_row_id=chain.base.amendment_attestation_id if chain.base else chain.derived_base,
         chain_row_ids=[str(a.amendment_attestation_id) for a in counted],
         amendment_digests=[str(a.approved_sha256) for a in counted],
         contested_row_ids=chain.contested_row_ids,
         waiting_row_ids=chain.waiting_row_ids,
     )
-    if status != IdentityProfileStatus.VERIFIED:
+    if status == IdentityProfileStatus.UNANCHORED and template_ok:
+        # A verified shipped template waiting for the owner's approval at claim: expected on every first boot.
+        logger.info("identity profile unanchored: shipped template %s awaits its base link at claim", template)
+    elif status != IdentityProfileStatus.VERIFIED:
         _report_incident(profile)
     keep = {id(a) for a in counted}
-    if counted or (status == IdentityProfileStatus.VERIFIED and chain.base is not None):
+    if chain.base is not None and (counted or status == IdentityProfileStatus.VERIFIED):
         keep.add(id(chain.base))
     return [a if id(a) in keep or not a.verified else a.model_copy(update={"verified": False}) for a in amendments], profile
 
@@ -461,6 +477,35 @@ def set_base_link_opener(opener: Optional[BaseLinkOpener]) -> None:
     _base_link_opener = opener
 
 
+#: What re-runs the whole-profile check (the runtime's boot check, same load path as the context builders).
+ProfileRefresher = Callable[[], Awaitable[None]]
+_profile_refresher: Optional[ProfileRefresher] = None
+
+
+def set_profile_refresher(refresher: Optional[ProfileRefresher]) -> None:
+    """Register (or clear) what re-checks the profile. The runtime, once its memory service is up."""
+    global _profile_refresher
+    _profile_refresher = refresher
+
+
+async def refresh_identity_profile() -> bool:
+    """Re-check the profile now; True when a refresher ran. Never raises.
+
+    Called when a base link is recorded, so the profile reads anchored at once (the deferral list, the client's
+    approve gate) instead of on the next identity load (RATCHET run 44854632378: still "unanchored" 30 s after
+    the base link was recorded).
+    """
+    refresher = _profile_refresher
+    if refresher is None:
+        return False
+    try:
+        await refresher()
+    except Exception as exc:  # noqa: BLE001 - the next identity load re-checks
+        logger.warning(f"identity profile: re-check after a base link failed ({type(exc).__name__})")
+        return False
+    return True
+
+
 def _template_manifest_version(manifest_dirs: Optional[Sequence[Path]] = None) -> Optional[str]:
     for directory in manifest_dirs or MANIFEST_DIRS:
         manifest = directory / TEMPLATE_MANIFEST_FILE
@@ -487,6 +532,7 @@ def proposed_base_link(profile: IdentityProfile) -> Optional[ProposedBaseLink]:
         template_name=profile.template,
         template_version=_template_manifest_version(),
         manifest_digest=_bare_hex(profile.base_digest),
+        pre_approved=profile.template_verified,
     )
 
 
@@ -560,7 +606,8 @@ def chain_head_row_id() -> Tuple[Optional[str], str]:
     if profile.status is not IdentityProfileStatus.VERIFIED:
         return None, f"{REASON_NO_CHAIN_HEAD} ({profile.reason})"
     head = _appended_head or (profile.chain_row_ids[-1] if profile.chain_row_ids else profile.base_row_id)
-    if not head:
+    if not head or head.startswith(TEMPLATE_BASE_PREFIX):
+        # A derived template base is not a row (persist 62): nothing new is written against it.
         return None, f"{REASON_NO_CHAIN_HEAD} (verified profile names no base row)"
     return head, ""
 

@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from ciris_engine.logic.buses import BusManager
     from ciris_engine.logic.services.governance.consent import ConsentService
     from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
+    from ciris_engine.schemas.dma.results import ActionSelectionDMAResult
     from ciris_engine.schemas.runtime.models import WAAuthorization
 
 logger = logging.getLogger(__name__)
@@ -276,13 +277,15 @@ def approved_amendment_text(authorization: "WAAuthorization") -> Optional[str]:
     None also when the text does not hash to the digest the signed resolution
     committed to: bytes that are not the approved bytes are not approved.
     """
-    import hashlib
+    from ciris_engine.logic.services.governance.wise_authority.deferral_rows import commitment_covers
 
     text = authorization.amendment_text
     digest = authorization.amendment_sha256
     if not text or not digest:
         return None
-    if hashlib.sha256(text.encode("utf-8")).hexdigest() != digest:
+    # The digest commits to the text, alone or with the proposal's M-1 justification (amendment_commitment), and
+    # to exactly the tool rule the WA set (none when it set none).
+    if not commitment_covers(text, authorization.m1_justification, digest, authorization.amendment_tool_rule):
         return None
     return text
 
@@ -349,7 +352,12 @@ def as_identity_amendment(node: GraphNode, authorization: "WAAuthorization", app
     """
     import hashlib
 
-    digest = hashlib.sha256(approved_text.encode("utf-8")).hexdigest()
+    # The node id keeps its form: derived from the text. The recorded digest is the one the approval SIGNED
+    # (text, or text and M-1 justification: amendment_commitment), the same one the response row and the
+    # amendment row carry. Recording sha256(text) here while the rows carried the signed commitment left every
+    # new amendment unverified (RATCHET mock run 46555303243 at c3b2bbfc1).
+    text_digest = hashlib.sha256(approved_text.encode("utf-8")).hexdigest()
+    digest = authorization.amendment_sha256 or text_digest
     attributes: Dict[str, Any] = {
         "content": approved_text,
         # The M-1 justification the consciences reviewed the write with (#1366).
@@ -362,8 +370,13 @@ def as_identity_amendment(node: GraphNode, authorization: "WAAuthorization", app
             "approved_sha256": digest,
         },
     }
+    if authorization.amendment_tool_rule is not None:
+        from ciris_engine.schemas.runtime.tool_rule import TOOL_RULE_PROVENANCE_KEY
+
+        # The tool rule the approval signed with the text: from the verified approval, never from the draft.
+        attributes["wa_amendment"][TOOL_RULE_PROVENANCE_KEY] = authorization.amendment_tool_rule.canonical()
     return GraphNode(
-        id=f"{CORE_IDENTITY_NODE_ID}/amendment/{authorization.deferral_id}/{digest[:8]}",
+        id=f"{CORE_IDENTITY_NODE_ID}/amendment/{authorization.deferral_id}/{text_digest[:8]}",
         type=NodeType.IDENTITY_AMENDMENT,
         scope=GraphScope.IDENTITY,
         attributes=attributes,
@@ -529,6 +542,71 @@ def identity_redeferral(
     )
 
 
+#: The node attributes an identity-scope write carries its proposed wording in, in the order read.
+IDENTITY_PROPOSAL_TEXT_ATTRIBUTES = ("statement", "content")
+
+
+def proposed_identity_text(node: GraphNode) -> Optional[str]:
+    """The wording an unapproved identity-scope write proposes, stripped; None when it states none."""
+    attributes = _attributes_dict(node)
+    for key in IDENTITY_PROPOSAL_TEXT_ATTRIBUTES:
+        value = attributes.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return None
+
+
+def identity_proposal_deferral(
+    node: GraphNode, *, channel_id: Optional[str] = None
+) -> Optional["ActionSelectionDMAResult"]:
+    """A DEFER asking a Wise Authority to approve the identity change this write proposes; None if it states none.
+
+    The agent's proposed wording goes to the WA in a deferral, with its M-1 justification, for approval
+    (Eric, 2026-11-20). An identity write that no verified approval covers is never stored and its second pass
+    never runs (#1320); it becomes this proposal instead of a PONDER, so the WA can approve these exact bytes.
+    The summary is code-written: nothing tells the user the change was applied.
+    """
+    text = proposed_identity_text(node)
+    if text is None:
+        return None
+    from ciris_engine.schemas.actions.parameters import (
+        IDENTITY_CHANGE_CONTEXT_KEY,
+        M1_JUSTIFICATION_CONTEXT_KEY,
+        PROPOSED_AMENDMENT_CONTEXT_KEY,
+        DeferParams,
+    )
+    from ciris_engine.schemas.api.wa import IdentityChangeKind, IdentityChangeProposal
+    from ciris_engine.schemas.dma.results import ActionSelectionDMAResult
+    from ciris_engine.schemas.services.deferral_taxonomy import DeferralNeedCategory, DeferralOperationalReason
+
+    justification = reviewed_justification(node)
+    proposal = IdentityChangeProposal(
+        kind=IdentityChangeKind.AMENDMENT,
+        summary="The agent proposes an identity change for a Wise Authority to approve",
+        proposed_text=text,
+        m1_justification=justification,
+    )
+    context: Dict[str, Any] = {
+        PROPOSED_AMENDMENT_CONTEXT_KEY: text,
+        IDENTITY_CHANGE_CONTEXT_KEY: proposal.model_dump_json(),
+    }
+    if justification is not None:
+        context[M1_JUSTIFICATION_CONTEXT_KEY] = justification
+    return ActionSelectionDMAResult(
+        selected_action=HandlerActionType.DEFER,
+        action_parameters=DeferParams(
+            channel_id=channel_id,
+            reason=proposal.summary,
+            context=context,
+            reason_code=DeferralOperationalReason.CONSENT_OR_AUTHORITY_REQUIRED,
+            needs_category=DeferralNeedCategory.GENERAL_HUMAN_OVERSIGHT,
+            proposed_amendment=text,
+            m1_justification=justification,
+        ),
+        rationale="IDENTITY-CHANGE-PROPOSAL: an identity write with no verified approval goes to a Wise Authority",
+    )
+
+
 def identity_objection_of(conscience_result: Any) -> Optional[Any]:
     """The typed objection that overrode a conscience pass, as the WA is shown it; None when there was none.
 
@@ -553,6 +631,15 @@ def identity_objection_of(conscience_result: Any) -> Optional[Any]:
             )
     if getattr(conscience_result, "updated_status_detected", None):
         return None
+    if getattr(conscience_result, "conscience_unavailable", False):
+        # Nobody objected: a conscience did not run (provider outage, spending budget, context guard). The
+        # write still does not apply, but the WA is told that, not that their approval was objected to
+        # (CIRISAgent#1396: "conscience objected (substantive): EntropyConscience DID NOT RUN").
+        return IdentityChangeObjection(
+            conscience="conscience",
+            objection_type=ObjectionType.UNAVAILABLE,
+            reason=str(getattr(conscience_result, "override_reason", "") or "a conscience did not run"),
+        )
     return IdentityChangeObjection(
         conscience="conscience",
         objection_type=ObjectionType.SUBSTANTIVE,
@@ -580,6 +667,8 @@ def redefer_objected_amendment(
         return conscience_result
     node = reviewed_draft.action_parameters.node
     text = str(_attributes_dict(node).get("content"))
+    from ciris_engine.schemas.runtime.veto_record import ObjectionType
+
     logger.warning(
         "Approved identity amendment of deferral %s NOT written: %s objected (%s): %s. Deferring back to the "
         "Wise Authority.",
@@ -592,7 +681,12 @@ def redefer_objected_amendment(
         authorization,
         text,
         reviewed_justification(node),
-        reason=f"{objection.conscience} objected ({objection.objection_type.value}): {objection.reason}",
+        reason=(
+            "The approved change was NOT applied because a conscience did not run; no conscience objected to it. "
+            f"Approve again to retry. {objection.reason}"
+            if objection.objection_type == ObjectionType.UNAVAILABLE
+            else f"{objection.conscience} objected ({objection.objection_type.value}): {objection.reason}"
+        ),
         objection=objection,
         channel_id=reviewed_draft.action_parameters.channel_id,
     )
@@ -921,6 +1015,7 @@ async def fetch_connected_nodes(
     node: GraphNode,
     bus_manager: "BusManager",
     handler_name: str,
+    channel_id: Optional[str] = None,
 ) -> List[ConnectedNodeInfo]:
     """Fetch connected nodes for a recalled node via edges.
 
@@ -928,6 +1023,8 @@ async def fetch_connected_nodes(
         node: Node to get connections for
         bus_manager: Bus manager for memory operations
         handler_name: Name of calling handler
+        channel_id: The room the recall happens in; a connected node learned in another room is withheld
+            (CC 1.13.3.4)
 
     Returns:
         List of connected node info
@@ -952,6 +1049,10 @@ async def fetch_connected_nodes(
                 )
                 if connected_results:
                     connected_node = connected_results[0]
+                    from ciris_engine.logic.context.room_audience import visible_in
+
+                    if not visible_in(connected_node, channel_id):
+                        continue
                     connected_attrs = serialize_attributes_to_json(connected_node.attributes)
 
                     connected_node_info = ConnectedNodeInfo(

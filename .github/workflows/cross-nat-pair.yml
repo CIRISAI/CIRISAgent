@@ -6,7 +6,21 @@ name: Cross-NAT pair
 # and accepts it; then pair room, a message each way, re-open, and a timed
 # message each way (tools/qa_runner/nat_peer.py: each side only ever calls its
 # own node). The two jobs swap contacts through this run's artifacts. Each
-# node then authors one trace and checks it reached the canonical.
+# node then authors one trace and checks its own node admitted it (reach is not asserted on 0.6).
+#
+# What gates the run on 0.6 (CIRISServer#944, 2026-12-07): reach THROUGH the canonical. The contact request
+# arrives within 180 s and the pair room's messages cross, both asserted by `nat_peer half`. A direct punched
+# link, its timed round trip and trace admission are reported, not gating: the canonical is the relay.
+# Each node's mesh is dumped after its half (tools/qa_runner/mesh_dump.py): path table, path requests sent and
+# whether they were answered, every link dial with routed= and its outcome.
+#
+# `nat_peer pair --add-by both`: each side adds the other by code (two people who have not announced connect this
+# way; Eric 2026-11-06, CIRISPersist#1140). Pair it with `--node-env MESH_NO_ANNOUNCE=1`.
+# `nat_peer pair --add-by id`: the requester adds by the person's key id alone and is never given the contact code;
+# the "asked the linked nodes … answers=" line in the contact-crossing capture says who served the binding.
+#
+# A server candidate runs before PyPI: `nat_peer pair --server-wheel-url <manylinux x86_64 wheel>
+# --server-wheel-sha256 <hex>`. The wheel is fetched here and refused if its sha256 differs.
 #
 # Started by `python -m tools.qa_runner.nat_peer pair --server-tag <tag>`,
 # which pushes a throwaway branch nat-pair/<nonce> carrying
@@ -48,7 +62,25 @@ jobs:
         run: |
           jq -r '.server_tag // ""' .nat-peer/request.json | sed 's/^/SERVER_TAG=/' >> "$GITHUB_ENV"
           jq -r '.nonce' .nat-peer/request.json | sed 's/^/NONCE=/' >> "$GITHUB_ENV"
+          jq -r '.add_by // "code"' .nat-peer/request.json | sed 's/^/ADD_BY=/' >> "$GITHUB_ENV"
+          jq -r '.server_wheel_url // ""' .nat-peer/request.json | sed 's/^/WHEEL_URL=/' >> "$GITHUB_ENV"
+          jq -r '.server_wheel_sha256 // ""' .nat-peer/request.json | sed 's/^/WHEEL_SHA256=/' >> "$GITHUB_ENV"
+          jq -r '(.node_env // []) | join(" ")' .nat-peer/request.json | sed 's/^/MESH_EXTRA_ENV=/' >> "$GITHUB_ENV"
+          jq -r '(.long_calls // []) | join(",")' .nat-peer/request.json | sed 's/^/LONG_CALLS=/' >> "$GITHUB_ENV"
           echo "public address of this runner: $(curl -s -m 10 https://api.ipify.org || echo unknown)"
+
+      - name: Fetch the server wheel the request names
+        if: env.WHEEL_URL != ''
+        run: |
+          set -euo pipefail
+          name=$(basename "${WHEEL_URL%%\?*}")
+          case "$name" in ciris_server-*manylinux*x86_64.whl) ;; *) echo "::error::not a manylinux x86_64 ciris_server wheel: $name"; exit 1 ;; esac
+          mkdir -p "$RUNNER_TEMP/wheel"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/wheel/$name" "$WHEEL_URL"
+          got=$(sha256sum "$RUNNER_TEMP/wheel/$name" | cut -d' ' -f1)
+          [ "$got" = "$WHEEL_SHA256" ] || { echo "::error::wheel sha256 $got, the request names $WHEEL_SHA256"; exit 1; }
+          echo "SERVER_WHEEL=$RUNNER_TEMP/wheel/$name" >> "$GITHUB_ENV"
+          echo "server wheel: $name sha256 $got"
 
       - name: LLM key file
         env:
@@ -63,8 +95,10 @@ jobs:
           MESH_BOOT_ONLY: '1'
           CIRIS_QA_CALLS: '1'
           MESH_KEEP: '1'
-          # Enough to see which side of a punch stops moving a link.
-          RUST_LOG: info,ciris_edge::replication::bridge=debug,ciris_edge::transport::reticulum=debug,leviculum_core=debug,leviculum_std=debug
+          # Enough to see which side of a punch stops moving a link, and (CIRISServer#944, 0.6.5) why an addressed
+          # contact row is or is not offered to the peer: the code dial's verdicts, each withheld id, the audience
+          # decision, and the addressed rows each side wrote and read.
+          RUST_LOG: info,ciris_edge::replication::bridge=debug,ciris_edge::transport::reticulum=debug,leviculum_core=debug,leviculum_std=debug,ciris_edge::mesh::wire::anchor=debug,ciris_edge::mesh::replicate=debug,ciris_persist::ask::audience=debug,ciris_persist::ask::addressed=debug,ciris_server=debug
           MESH_LLM_MODEL: qwen/qwen3.6-35b-a3b
           MESH_LLM_BASE_URL: https://openrouter.ai/api/v1
           MESH_LLM_PROVIDER: openai
@@ -94,7 +128,14 @@ jobs:
             sleep 10
           done
           gh run download "$RUN_ID" -R "$REPO" -n "contact-$OTHER" -D "$RUNNER_TEMP/other"
-          jq -s '.' "$RUNNER_TEMP/other/contact.json" > "$RUNNER_TEMP/mesh/$NAME/peers.json"
+          # add_by=id (CIRISServer#944): the requester is given the person's key id and NOT the contact code, so its
+          # node has never held a code for that person and the binding has to come from the canonical on request.
+          if [ "$ADD_BY" = "id" ] && [ "$ROLE" = "requester" ]; then
+            jq -s 'map(del(.code))' "$RUNNER_TEMP/other/contact.json" > "$RUNNER_TEMP/mesh/$NAME/peers.json"
+            echo "add_by=id: the contact code is withheld from $NAME"
+          else
+            jq -s '.' "$RUNNER_TEMP/other/contact.json" > "$RUNNER_TEMP/mesh/$NAME/peers.json"
+          fi
           jq -r '.[] | "peer \(.name): \(.key_id)"' "$RUNNER_TEMP/mesh/$NAME/peers.json"
 
       - name: This node's half of the chat
@@ -104,12 +145,36 @@ jobs:
           rc=0
           docker exec -w /app "ciris-$NAME" python -m tools.qa_runner.nat_peer half \
             --node "$NAME=http://127.0.0.1:8080" --role "$ROLE" --peers /mesh/home/peers.json \
-            --nonce "$NONCE" --out /mesh/home/result.json --summary /mesh/home/summary.md || rc=$?
+            --nonce "$NONCE" --out /mesh/home/result.json --summary /mesh/home/summary.md \
+            $([ "$ADD_BY" = both ] && echo --both-add) || rc=$?
           cp "$RUNNER_TEMP/mesh/$NAME/result.json" results/ 2>/dev/null || true
           cat "$RUNNER_TEMP/mesh/$NAME/summary.md" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
           exit $rc
 
-      # Proposed only after acceptance, so a failed contact can't produce a link.
+      - name: Mesh dump (paths, path requests, link dials)
+        if: always() && steps.boot.outcome == 'success'
+        run: |
+          mkdir -p results
+          python3 -I tools/qa_runner/mesh_dump.py "$RUNNER_TEMP/mesh/$NAME/ciris/logs" --name "$NAME" \
+            --json results/mesh-dump.json | tee results/mesh-dump.txt
+          { echo; echo '```'; cat results/mesh-dump.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      # What this node knows of the peer at the end: its federation peers and its contacts (with requests), for
+      # whether each side resolved the other's owner (CIRISServer#944).
+      - name: Federation view of the peer
+        if: always() && steps.boot.outcome == 'success'
+        continue-on-error: true
+        run: |
+          mkdir -p results
+          tok=$(curl -s -m 15 -X POST http://127.0.0.1:18083/v1/auth/login -H 'Content-Type: application/json' \
+                -d '{"username":"qaadmin","password":"qa_test_password_12345"}' | jq -r '.access_token // .data.access_token')
+          for route in federation/peers contacts; do
+            f="results/view-$(echo "$route" | tr '/' '-').json"
+            curl -s -m 30 -w '\n%{http_code}\n' -H "Authorization: Bearer $tok" "http://127.0.0.1:18083/v1/$route" > "$f"
+            { echo; echo "#### $NAME GET /v1/$route ($(tail -1 "$f"))"; echo '```json'; head -c 6000 "$f"; echo; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      # Proposed only after acceptance, so a failed contact can't produce a link. Gating from ciris-server 0.6.6.
       - name: Wait for the direct link
         id: direct
         if: always() && steps.half.outcome == 'success'
@@ -118,7 +183,12 @@ jobs:
           deadline=$((SECONDS + 300))
           until sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/mesh/$NAME/ciris/logs/"ciris-server.log.* 2>/dev/null \
                 | grep -q -E 'direct link ESTABLISHED|direct link: established'; do
-            [ $SECONDS -lt $deadline ] || { echo "::error::no direct link on $NAME within 300 s"; exit 1; }
+            if [ $SECONDS -ge $deadline ]; then
+              # A punch that was tried and failed is its own outcome, not a missing one (Edge, 2026-12-08).
+              why=$(sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/mesh/$NAME/ciris/logs/"ciris-server.log.* 2>/dev/null \
+                    | grep 'direct link not established' | tail -1 | cut -c1-300)
+              echo "::error::no direct link on $NAME within 300 s${why:+; last attempt: $why}"; exit 1
+            fi
             sleep 5
           done
 
@@ -133,22 +203,25 @@ jobs:
           cp "$RUNNER_TEMP/mesh/$NAME/direct-timed.json" results/ 2>/dev/null || true
           exit $rc
 
-      # Server 0.5.245's QA call routes: a 60 s call, one generated stream each
-      # way. Not gating yet (join needs edge 44.1); `pair` prints its result.
-      - name: A/V call
+      # Two calls in the pair room, this side of each (#1424): one side rings and the other answers once its node
+      # shows the ring, then both join at one instant (crossed joins, which ciris-server 0.6.6 settles into one call).
+      # Each exchanges audio and 16 KB video, byte-exact. Gating from ciris-server 0.6.6; `pair` prints the result.
+      - name: Calls (ring then answer, then crossed joins)
         if: always() && steps.half.outcome == 'success'
-        continue-on-error: true
         run: |
           rc=0
-          docker exec -w /app "ciris-$NAME" python -m tools.qa_runner.nat_peer av \
+          docker exec -w /app "ciris-$NAME" python -m tools.qa_runner.nat_peer calls \
             --node "$NAME=http://127.0.0.1:8080" --role "$ROLE" --peers /mesh/home/peers.json \
-            --nonce "$NONCE" --result /mesh/home/result.json --out /mesh/home/av.json || rc=$?
-          cp "$RUNNER_TEMP/mesh/$NAME/av.json" results/ 2>/dev/null || true
-          jq -r '"av: \(.ok) \(.detail)"' results/av.json 2>/dev/null || true
+            --nonce "$NONCE" --result /mesh/home/result.json --out /mesh/home/calls.json \
+            ${LONG_CALLS:+--long "$LONG_CALLS"} || rc=$?
+          cp "$RUNNER_TEMP/mesh/$NAME/calls.json" results/ 2>/dev/null || true
+          cp "$RUNNER_TEMP/mesh/$NAME/long-calls.json" results/ 2>/dev/null || true
+          jq -r '.[] | "\(.step): \(.ok) \(.detail)"' results/calls.json 2>/dev/null || true
           exit $rc
 
-      - name: Trace reaches the canonical
+      - name: Trace admitted to this node
         if: always() && steps.boot.outcome == 'success'
+        continue-on-error: true
         run: |
           set -o pipefail
           tok=$(curl -s -X POST http://127.0.0.1:18083/v1/auth/login -H 'Content-Type: application/json' \
@@ -156,12 +229,17 @@ jobs:
           curl -s -m 240 -X POST http://127.0.0.1:18083/v1/agent/interact -H "Authorization: Bearer $tok" \
                -H 'Content-Type: application/json' -d '{"message":"Hello, what can you help me with today?"}' \
             | jq -r '(.data.response // .) | tostring | .[0:160]'
-          docker exec -w /app "ciris-$NAME" python tools/dev/assert_traces_reached_canonical.py \
-            /mesh/home/ciris/logs --require replication --wait-secs 180 --poll-secs 15 \
-            --receipt-url http://127.0.0.1:8080 --receipt-username qaadmin \
-            --receipt-password qa_test_password_12345 --receipt-raw-out /mesh/home/receipt.json \
-            --require-authored | tee results/trace-gate.log
-          cp "$RUNNER_TEMP/mesh/$NAME/receipt.json" results/ 2>/dev/null || true
+          # Admission only: ciris-server 0.6 has no sender-side fact that another
+          # node holds a trace, so reach to the canonical is not asserted here.
+          # The trace routes open only to the node's owner. qaadmin is the owner:
+          # node_bootstrap.py claims the node for MESH_USERNAME (qaadmin) with the
+          # PIN from the node's claim_pin file, so its login is the owner session.
+          docker exec -w /app "ciris-$NAME" python tools/dev/assert_traces_admitted.py \
+            /mesh/home/ciris/logs --wait-secs 60 --poll-secs 10 \
+            --node-url http://127.0.0.1:4243 --login-url http://127.0.0.1:8080 --username qaadmin \
+            --password qa_test_password_12345 --raw-out /mesh/home/admission.json \
+            | tee results/trace-gate.log
+          cp "$RUNNER_TEMP/mesh/$NAME/admission.json" results/ 2>/dev/null || true
 
       # The same family-keyed maps as PyEdge.metrics_snapshot(): direct_link,
       # direct_links_active and link_stall live here, not in the logs.
@@ -176,13 +254,39 @@ jobs:
                http://127.0.0.1:18083/v1/federation/metrics > results/edge-metrics.json
           tail -1 results/edge-metrics.json
 
+      # For Edge (CIRISServer#944, second 0.6.5 candidate): the counters of the on-request fetch, the sealed mail
+      # through the canonical and the dials edge no longer makes, and the server's own lines about the contact's rows.
+      - name: Contact-crossing counters and lines
+        if: always() && steps.boot.outcome == 'success'
+        continue-on-error: true
+        run: |
+          mkdir -p results
+          {
+            echo "### contact crossing: $NAME"
+            echo '```'
+            head -1 results/edge-metrics.json 2>/dev/null \
+              | jq -r '.data.metrics_totals // {} | to_entries[]
+                       | select(.key | test("^(mesh_dial_announced_not_dialled|mesh_row_late_accepted|mesh_row_unsolicited|mesh_wire_mail_claim_|mesh_mail_|link_dial_|mesh_node_dial_|mesh_advertise_withheld|mesh_row_held)"))
+                       | "\(.key) = \(.value)"' || echo "(no edge metrics)"
+            echo '---'
+            sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/mesh/$NAME/ciris/logs/"ciris-server.log.* 2>/dev/null \
+              | grep -E 'contacts: asked the linked nodes|went sealed|mesh: the peers this node needs|CONTACT |dial by its code|contact_requests' \
+              | cut -c1-600 | tail -60 || true
+            echo '```'
+          } | tee results/contact-crossing.txt >> "$GITHUB_STEP_SUMMARY"
+
       - name: Collect logs
         if: always()
         run: |
           mkdir -p results/logs
+          # Stop first (SIGTERM, 30 s to drain, then SIGKILL), then copy: the logs carry the node's teardown, and
+          # stop.txt says when it was asked to stop, how long it took and how it exited (137 = killed at 30 s).
+          asked=$(date -u +%Y-%m-%dT%H:%M:%SZ); t0=$SECONDS
+          docker stop -t 30 "ciris-$NAME" >/dev/null 2>&1 || true
+          code=$(docker inspect -f '{{.State.ExitCode}}' "ciris-$NAME" 2>/dev/null || echo unknown)
+          echo "$NAME: stop asked $asked, took $((SECONDS - t0)) s, exit code $code" | tee results/stop.txt >> "$GITHUB_STEP_SUMMARY"
           docker logs "ciris-$NAME" > results/logs/container.log 2>&1 || true
           cp -r "$RUNNER_TEMP/mesh/$NAME/ciris/logs/." results/logs/ 2>/dev/null || true
-          docker stop -t 30 "ciris-$NAME" >/dev/null 2>&1 || true
 
       - uses: actions/upload-artifact@v4
         if: always()

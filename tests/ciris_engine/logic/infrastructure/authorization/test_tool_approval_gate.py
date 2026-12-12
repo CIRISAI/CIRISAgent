@@ -148,8 +148,6 @@ def _tool_selection(tool: str) -> ConscienceApplicationResult:
         overridden=False,
         override_reason=None,
         epistemic_data=EpistemicData(
-            entropy_level=0.1,
-            coherence_level=0.9,
             uncertainty_acknowledged=True,
             reasoning_transparency=1.0,
         ),
@@ -299,8 +297,6 @@ async def test_non_tool_actions_pass_through() -> None:
         overridden=False,
         override_reason=None,
         epistemic_data=EpistemicData(
-            entropy_level=0.1,
-            coherence_level=0.9,
             uncertainty_acknowledged=True,
             reasoning_transparency=1.0,
         ),

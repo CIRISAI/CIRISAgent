@@ -50,7 +50,6 @@ MIRRORS: Tuple[str, ...] = (
 )
 PARTS: Tuple[str, ...] = (
     "05_no_wellness_confirmation",
-    "25_exemplar_cross_cluster",
     "26_cross_cluster_pattern",
     "26b_user_symptom_direction",
 )

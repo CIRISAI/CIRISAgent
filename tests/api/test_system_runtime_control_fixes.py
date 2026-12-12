@@ -136,8 +136,10 @@ class TestRuntimeControlServiceFallback:
         assert "paused" in result.data.message.lower()
         assert result.data.processor_state == "paused"
 
-        # Verify main service was called (no parameters because it's the main service)
-        mock_main_runtime_control_service.pause_processing.assert_called_once_with()
+        # The main service records the owner's pause: it is told why and by whom (d993c28d6).
+        mock_main_runtime_control_service.pause_processing.assert_called_once_with(
+            reason="Test reason", actor=mock_admin_auth_context.user_id
+        )
 
     @pytest.mark.asyncio
     async def test_pause_with_api_service_fallback(
@@ -160,44 +162,33 @@ class TestRuntimeControlServiceFallback:
         mock_api_runtime_control_service.pause_processing.assert_called_once_with("Test reason")
 
     @pytest.mark.asyncio
-    async def test_pause_parameter_detection(self, mock_request, mock_admin_auth_context, mock_body):
-        """Test the inspection-based parameter detection for pause methods."""
-        # Setup mock service with parameter-based pause method
+    async def test_the_main_service_is_told_why_and_by_whom(self, mock_request, mock_admin_auth_context, mock_body):
+        """The owner's pause is recorded (d993c28d6): the main service gets the reason and the caller."""
+        seen = {}
+
+        async def pause(*, reason, actor):
+            seen.update(reason=reason, actor=actor)
+            return MagicMock(success=True)
+
         mock_runtime_control = AsyncMock()
-
-        # Create a mock pause method that accepts a parameter
-        async def mock_pause_with_param(reason):
-            return True
-
-        mock_runtime_control.pause_processing = mock_pause_with_param
+        mock_runtime_control.pause_processing = pause
         mock_request.app.state.main_runtime_control_service = mock_runtime_control
 
-        # Execute
         result = await control_runtime("pause", mock_request, mock_body, mock_admin_auth_context)
 
-        # Verify the inspection worked and the method was called with parameter
         assert result.data.success is True
+        assert seen == {"reason": "Test reason", "actor": mock_admin_auth_context.user_id}
 
     @pytest.mark.asyncio
-    async def test_pause_no_parameter_detection(self, mock_request, mock_admin_auth_context, mock_body):
-        """Test parameter detection for parameterless pause methods."""
-        # Setup mock service with parameterless pause method
+    async def test_a_refused_pause_is_reported_as_not_paused(self, mock_request, mock_admin_auth_context, mock_body):
+        """The main service's own answer decides success; a refused pause is not reported as paused."""
         mock_runtime_control = AsyncMock()
-        mock_control_response = MagicMock()
-        mock_control_response.success = True
-
-        # Create a mock pause method that accepts no parameters
-        async def mock_pause_no_param():
-            return mock_control_response
-
-        mock_runtime_control.pause_processing = mock_pause_no_param
+        mock_runtime_control.pause_processing = AsyncMock(return_value=MagicMock(success=False))
         mock_request.app.state.main_runtime_control_service = mock_runtime_control
 
-        # Execute
         result = await control_runtime("pause", mock_request, mock_body, mock_admin_auth_context)
 
-        # Verify the inspection worked and returned control response
-        assert result.data.success is True
+        assert result.data.success is False
 
     @pytest.mark.asyncio
     async def test_resume_with_control_response(
@@ -475,7 +466,9 @@ class TestServiceNotAvailableHandling:
         # Execute
         result = await control_runtime("pause", mock_request, mock_body, mock_admin_auth_context)
 
-        # Verify main service was used (no parameter call)
+        # Verify main service was used, told why and by whom
         assert result.data.success is True
-        mock_main_runtime_control_service.pause_processing.assert_called_once_with()
+        mock_main_runtime_control_service.pause_processing.assert_called_once_with(
+            reason="Test reason", actor=mock_admin_auth_context.user_id
+        )
         mock_api_runtime_control_service.pause_processing.assert_not_called()

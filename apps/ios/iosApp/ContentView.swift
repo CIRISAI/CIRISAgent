@@ -1236,8 +1236,13 @@ struct ComposeViewWithAuth: UIViewControllerRepresentable {
 
                     case .failure(let error):
                         NSLog("[ComposeViewWithAuth] Silent sign-in not available: \(error.localizedDescription)")
-                        // For silent sign-in failures, we return an error to indicate sign-in is required
-                        callback(AppleSignInResultBridge.companion.error(message: "4: SIGN_IN_REQUIRED"))
+                        // For silent sign-in failures, we return an error to indicate sign-in is required.
+                        // APPLE_ID_REMOVED lets the app say why (CIRISClient#388; auth/SessionSignIn.kt).
+                        if (error as? AppleSignInHelper.AppleSignInError) == .removedFromAppleID {
+                            callback(AppleSignInResultBridge.companion.error(message: "4: APPLE_ID_REMOVED"))
+                        } else {
+                            callback(AppleSignInResultBridge.companion.error(message: "4: SIGN_IN_REQUIRED"))
+                        }
                     }
                 }
             }
@@ -1314,7 +1319,12 @@ struct ComposeViewWithAuthAndStore: UIViewControllerRepresentable {
 
                     case .failure(let error):
                         NSLog("[ComposeViewWithAuthAndStore] Silent sign-in not available: \(error.localizedDescription)")
-                        callback(AppleSignInResultBridge.companion.error(message: "4: SIGN_IN_REQUIRED"))
+                        // APPLE_ID_REMOVED lets the app say why (CIRISClient#388; auth/SessionSignIn.kt).
+                        if (error as? AppleSignInHelper.AppleSignInError) == .removedFromAppleID {
+                            callback(AppleSignInResultBridge.companion.error(message: "4: APPLE_ID_REMOVED"))
+                        } else {
+                            callback(AppleSignInResultBridge.companion.error(message: "4: SIGN_IN_REQUIRED"))
+                        }
                     }
                 }
             },

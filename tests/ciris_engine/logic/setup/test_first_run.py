@@ -690,7 +690,8 @@ class TestSetupWizard:
         assert 'OPENAI_API_KEY="sk-test123"' in content
         assert "SECRETS_MASTER_KEY=" in content
         assert "TELEMETRY_ENCRYPTION_KEY=" in content
-        assert 'CIRIS_CONFIGURED="true"' in content
+        # The file is marked configured only on the answer of node_ownership.binding_in_place (Eric, 2026-12-04).
+        assert "CIRIS_CONFIGURED" not in content
 
         # Verify encryption keys are different
         lines = content.split("\n")

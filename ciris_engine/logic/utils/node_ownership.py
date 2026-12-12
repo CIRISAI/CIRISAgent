@@ -10,10 +10,9 @@ setup completion (`routes/setup/complete.py`) and health all call
 `node_owned()` and nothing else.
 
 THE SOURCE is the node's own owner-binding, read in process: the node key is
-the one `provision_node_identity` minted at boot (`edge_runtime.get_node_key_id()`,
-the key a claim binds: upgrade-owner answers with this same `node_key_id`), and
-the persist engine's single-owner resolver answers who owns it (`Engine.owner_of_json`, the resolver the
-substrate says consumers MUST use for "who owns this node"). The same binding
+the node's own identity (`ciris_server.signer_key_id()`, the key a claim binds),
+and `ciris_server.node_owner()` answers who owns it: persist's owner reading,
+which the node composes and owns (server 0.6). The same binding
 the node checks when it refuses peering, consent and erasure on an unowned node.
 
 FAIL CLOSED. No node key yet, no engine, a read error (including the
@@ -31,7 +30,6 @@ explicit "owned" answer in tests/conftest.py, the way the halt latch is stubbed.
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import time
 from datetime import datetime, timezone
@@ -39,9 +37,14 @@ from typing import Optional
 
 from ciris_engine.schemas.runtime.node_ownership import (
     CLAIM_PIN_FILE_NAME,
+    NODE_UNCLAIMED_ERROR,
     NodeOwnerRecord,
     NodeOwnership,
     NodeOwnershipReading,
+    OWNER_STANDING_NO_NODE,
+    OWNER_STANDING_UNAVAILABLE,
+    OWNER_STANDING_UNREADABLE,
+    OwnerStanding,
 )
 
 logger = logging.getLogger(__name__)
@@ -78,22 +81,35 @@ def _state(reading: NodeOwnershipReading, **fields: Optional[str]) -> NodeOwners
     return NodeOwnership(reading=reading, read_at=_now(), claim_pin_file=claim_pin_file(), **fields)
 
 
+def node_owner_identity() -> Optional[str]:
+    """The owner's identity reference from this node's owner binding, or None on an unclaimed node.
+
+    ``ciris_server.node_owner()`` (0.6: persist's owner reading). ``Engine.owner_of_json`` is not the reader any
+    more: the 0.6.0 engine refuses it with ``federation_ops_proxy_unsupported``, which read as "no owner" and
+    turned every owner-signed emergency command into ``signer_not_owner`` (0.6.0 candidate, real engine,
+    2026-12-04). Raises when the binding cannot be read: a read not made is not "unclaimed".
+    """
+    import ciris_server  # type: ignore[import-untyped,import-not-found,unused-ignore]
+
+    owner = ciris_server.node_owner()
+    return owner if isinstance(owner, str) and owner else None
+
+
 def _read_owner_sync() -> NodeOwnership:
-    """One uncached read of the node's owner-binding. Blocking; never call on the event loop."""
-    # NOT `ciris_server.node_identity()`: on the embedded fold its `key_id`
-    # stays null for the whole run (seen on 0.5.226), which would hold an owned
-    # agent forever.
-    from ciris_engine.logic.persistence.models.graph import get_persist_engine
+    """One uncached read of the node's owner-binding. Blocking; never call on the event loop.
+
+    The node's own answer (server 0.6): `ciris_server.signer_key_id()` names the
+    node and `ciris_server.node_owner()` is persist's owner reading for it, None
+    on an unclaimed node. The agent no longer resolves `owner_of` itself.
+    """
+    import ciris_server  # type: ignore[import-not-found, import-untyped, unused-ignore]
+
     from ciris_engine.logic.runtime.edge_runtime import get_node_key_id
 
     node_key_id = get_node_key_id()
     if not node_key_id:
-        return _state(NodeOwnershipReading.NO_NODE_KEY, read_error="the node key is not provisioned yet")
-    engine = get_persist_engine()
-    owner_of_json = getattr(engine, "owner_of_json", None)
-    if owner_of_json is None:
-        return _state(NodeOwnershipReading.NO_ENGINE, node_key_id=node_key_id, read_error="no persist engine")
-    owner = json.loads(owner_of_json(node_key_id))
+        return _state(NodeOwnershipReading.NO_NODE_KEY, read_error="the node has not named its key yet")
+    owner = ciris_server.node_owner()
     if isinstance(owner, str) and owner:
         return _state(NodeOwnershipReading.OWNED, node_key_id=node_key_id, owner_key_id=owner)
     return _state(NodeOwnershipReading.UNOWNED, node_key_id=node_key_id)
@@ -179,11 +195,11 @@ async def node_owned(*, fresh: bool = False) -> NodeOwnership:
 
 
 async def hold_until_node_owned(stop_event: Optional[asyncio.Event] = None) -> bool:
-    """Hold until the node is owned. False when `stop_event` is set or shutdown is requested first."""
+    """Hold until the binding is in place (:func:`binding_in_place`). False when stopped or shut down first."""
     from ciris_engine.logic.utils.shutdown_manager import is_global_shutdown_requested
 
     while True:
-        if not (await node_owned()).unclaimed:
+        if (await binding_in_place(fresh=False)).verifiable is True:
             return True
         if is_global_shutdown_requested() or (stop_event is not None and stop_event.is_set()):
             return False
@@ -194,6 +210,94 @@ async def hold_until_node_owned(stop_event: Optional[asyncio.Event] = None) -> b
             await asyncio.wait_for(stop_event.wait(), timeout=NODE_OWNERSHIP_HOLD_TICK_SECONDS)
         except asyncio.TimeoutError:
             pass
+
+
+def _read_owner_standing_sync() -> OwnerStanding:
+    """One read of ``ciris_server.owner_standing()``. Blocking; never call on the event loop.
+
+    The node answers; the agent seeds and fetches no key record. A server without the read (older than 0.6.0)
+    is a reading of its own, not verifiable. A raise propagates to the caller, which reports "could not check yet".
+    """
+    import ciris_server  # type: ignore[import-untyped,import-not-found,unused-ignore]
+
+    read = getattr(ciris_server, "owner_standing", None)
+    if read is None:
+        return OwnerStanding(verifiable=False, reason=OWNER_STANDING_UNAVAILABLE, checked=False)
+    answer = read()
+    if not isinstance(answer, dict) or not isinstance(answer.get("verifiable"), bool):
+        raise RuntimeError("owner_standing() did not return {identity_ref, verifiable, reason}")
+    identity_ref, reason = answer.get("identity_ref"), answer.get("reason")
+    return OwnerStanding(
+        identity_ref=identity_ref if isinstance(identity_ref, str) and identity_ref else None,
+        # Only the literal True is a yes.
+        verifiable=answer["verifiable"] is True,
+        reason=reason if isinstance(reason, str) and reason else None,
+    )
+
+
+async def _read_standing_from_node() -> OwnerStanding:
+    """One uncached read. A failure is "could not check yet" (``checked`` False), never an exception and never a yes."""
+    from ciris_engine.logic.runtime.node_fold import fold_status
+
+    if fold_status() is None:
+        return OwnerStanding(
+            verifiable=False,
+            reason=OWNER_STANDING_NO_NODE,
+            checked=False,
+            detail="no node in this deployment (CIRIS_NODE_FOLD=false)",
+        )
+    try:
+        from ciris_engine.logic.utils.gate_reads import run_gate_read
+
+        return await asyncio.wait_for(
+            run_gate_read(_read_owner_standing_sync), timeout=NODE_OWNERSHIP_READ_TIMEOUT_SECONDS
+        )
+    except asyncio.TimeoutError:
+        detail = f"no answer in {NODE_OWNERSHIP_READ_TIMEOUT_SECONDS}s"
+    except Exception as e:  # noqa: BLE001 - a raise is "not yet"
+        detail = f"{type(e).__name__}: {e}"
+    return OwnerStanding(verifiable=False, reason=OWNER_STANDING_UNREADABLE, checked=False, detail=detail)
+
+
+async def owner_standing() -> OwnerStanding:
+    """Whether the owner binding is in place and the owner's signature would verify now. Always read fresh.
+
+    The setup-completion gate (Eric, 2026-12-04). Not cached: it is asked once, at the decision.
+    """
+    standing = await _read_standing_from_node()
+    if not standing.verifiable:
+        logger.warning("Owner standing: %s", standing.refusal_message())
+    return standing
+
+
+async def binding_in_place(*, fresh: bool = True) -> OwnerStanding:
+    """THE decision: may the agent come out of setup, be marked configured, or start processing?
+
+    Eric, 2026-12-04: "agent only comes out of setup after a binding is in place". One function for every path
+    that asks: setup completion (POST /v1/setup/complete), a configuration rewrite (PUT /v1/setup/config), the CLI
+    wizard, and the processor start hold. Yes only when the node has an owner AND the node reports that owner's
+    signature would verify now. ``fresh`` re-reads ownership past the cache; the standing is always read fresh.
+    """
+    ownership = await node_owned(fresh=fresh)
+    if ownership.unclaimed:
+        return OwnerStanding(
+            verifiable=False,
+            reason=NODE_UNCLAIMED_ERROR,
+            checked=ownership.reading == NodeOwnershipReading.UNOWNED,
+            detail=ownership.read_error,
+            claim_message=ownership.unclaimed_message(),
+        )
+    return await owner_standing()
+
+
+def binding_in_place_blocking() -> OwnerStanding:
+    """:func:`binding_in_place` for a caller with no event loop (the CLI wizard). A failure to ask is "not yet"."""
+    try:
+        return asyncio.run(binding_in_place())
+    except Exception as e:  # noqa: BLE001 - a raise is "not yet", never a yes
+        return OwnerStanding(
+            verifiable=False, reason=OWNER_STANDING_UNREADABLE, checked=False, detail=f"{type(e).__name__}: {e}"
+        )
 
 
 def _read_owner_record_sync() -> Optional[NodeOwnerRecord]:
@@ -229,6 +333,48 @@ async def read_owner_record() -> Optional[NodeOwnerRecord]:
     )
 
 
+#: A node session of the owner carries this before the owner's key reference as its user id (CIRISServer 0.6).
+OWNER_SESSION_PREFIX = "wa-root-"
+
+
+def names_owner(user_id: str, owner_ref: Optional[str], record: Optional[NodeOwnerRecord]) -> bool:
+    """Whether ``user_id`` names the owner, given the binding's key reference and the owner record.
+
+    The owner is named three ways: the record's ``wa_id`` (a session's user id), the bound key reference itself,
+    and, on 0.6, ``wa-root-`` followed by that reference, which is what an owner session carries.
+    """
+    if not user_id:
+        return False
+    refs = {r for r in (owner_ref, record.owner_key_id if record is not None else None) if r}
+    if record is not None and user_id == record.wa_id:
+        return True
+    return any(user_id == ref or user_id == OWNER_SESSION_PREFIX + ref for ref in refs)
+
+
+async def is_node_owner(user_id: str) -> Optional[bool]:
+    """Whether ``user_id`` is this node's owner; None when neither the binding nor the record could be read.
+
+    Either source saying yes is yes. "No" needs an owner named by one of them; an unread owner is unknown.
+    """
+    owner_ref: Optional[str] = None
+    record: Optional[NodeOwnerRecord] = None
+    try:
+        owner_ref = await asyncio.wait_for(
+            asyncio.to_thread(node_owner_identity), timeout=NODE_OWNERSHIP_READ_TIMEOUT_SECONDS
+        )
+    except Exception as exc:  # noqa: BLE001 - the record may still answer
+        logger.debug("owner check: the binding could not be read (%s)", type(exc).__name__)
+    try:
+        record = await read_owner_record()
+    except Exception as exc:  # noqa: BLE001 - the binding may have answered
+        logger.debug("owner check: the owner record could not be read (%s)", type(exc).__name__)
+    if names_owner(user_id, owner_ref, record):
+        return True
+    if owner_ref is None and record is None:
+        return None  # nothing names an owner (unread, unclaimed, or no node here): unknown
+    return False
+
+
 def invalidate_node_ownership_cache() -> None:
     """Force the next read to ask the node; a failed read then holds the agent."""
     global _cached_at, _last_owned
@@ -241,6 +387,8 @@ __all__ = [
     "NODE_OWNERSHIP_HOLD_TICK_SECONDS",
     "NODE_OWNERSHIP_READ_TIMEOUT_SECONDS",
     "claim_pin_file",
+    "binding_in_place",
+    "binding_in_place_blocking",
     "hold_until_node_owned",
     "invalidate_node_ownership_cache",
     "node_owned",

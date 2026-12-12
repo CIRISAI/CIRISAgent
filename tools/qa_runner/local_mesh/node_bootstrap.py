@@ -157,6 +157,16 @@ async def first_run(username: str, password: str, label: str, launched_at: float
         token = await _login(client, username, password, 180.0)
         if token is None:
             raise RuntimeError("could not log in as the owner after setup")
+        if os.environ.get("MESH_NO_ANNOUNCE") == "1":
+            # An unannounced person (CIRISEdge#1104, 2026-12-08): two phones behind NAT whose people never
+            # announced, reachable only through the canonical. The node is claimed and set up, never announced.
+            _log("announce: skipped (MESH_NO_ANNOUNCE=1: this person stays unannounced)")
+            return {
+                "owner": claimed.owner,
+                "federation_key_id": claimed.federation_key_id,
+                "label": label,
+                "announce": {"skipped": True},
+            }
         announce = await check_announce_bundle(client, NODE, {"Authorization": f"Bearer {token}"})
         _log(f"announce: {announce.status} {getattr(announce, 'message', '')}")
         return {

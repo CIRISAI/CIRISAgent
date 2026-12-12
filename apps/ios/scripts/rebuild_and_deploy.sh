@@ -368,13 +368,15 @@ if [ ${PIPESTATUS[0]} -ne 0 ]; then
 fi
 ok "Build succeeded"
 
-# Step 6: Find the built app
+# Step 6: Find the built app: the NEWEST iosApp.app (an old DerivedData dir otherwise wins `find | head -1`)
 if $IS_DEVICE; then
     APP_PATH=$(find ~/Library/Developer/Xcode/DerivedData/iosApp-* \
-        -name "iosApp.app" -path "*Debug-iphoneos*" -not -path "*/Index.noindex/*" -type d 2>/dev/null | head -1)
+        -name "iosApp.app" -path "*Debug-iphoneos*" -not -path "*/Index.noindex/*" -type d \
+        -exec stat -f '%m %N' {} + 2>/dev/null | sort -rn | head -1 | cut -d' ' -f2-)
 else
     APP_PATH=$(find ~/Library/Developer/Xcode/DerivedData/iosApp-* \
-        -name "iosApp.app" -path "*Debug-iphonesimulator*" -not -path "*/Index.noindex/*" -type d 2>/dev/null | head -1)
+        -name "iosApp.app" -path "*Debug-iphonesimulator*" -not -path "*/Index.noindex/*" -type d \
+        -exec stat -f '%m %N' {} + 2>/dev/null | sort -rn | head -1 | cut -d' ' -f2-)
 fi
 
 if [ -z "$APP_PATH" ]; then

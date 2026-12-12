@@ -196,6 +196,17 @@ class SpeakHandler(BaseActionHandler):
         """Create service correlation for SPEAK action tracking."""
         now = self.time_service.now()
 
+        correlation_id = str(uuid.uuid4())
+        if success:
+            from ciris_engine.logic.infrastructure.handlers import action_chain
+
+            # The message handed to the adapter (ACTION_RESULT.effect_refs): an id and a digest, never the text.
+            action_chain.record_effect(
+                thought.thought_id,
+                action_chain.EffectRef(
+                    kind=action_chain.EffectKind.MESSAGE, id=correlation_id, handed_sha256=action_chain.digest(content)
+                ),
+            )
         request_data = ServiceRequestData(
             service_type="communication",
             method_name="send_message",
@@ -214,7 +225,7 @@ class SpeakHandler(BaseActionHandler):
         )
 
         correlation = ServiceCorrelation(
-            correlation_id=str(uuid.uuid4()),
+            correlation_id=correlation_id,
             service_type="handler",
             handler_name="SpeakHandler",
             action_type="speak_action",
@@ -283,7 +294,13 @@ class SpeakHandler(BaseActionHandler):
         final_status = ThoughtStatus.COMPLETED if success else ThoughtStatus.FAILED
 
         follow_up_thought_id = self.complete_thought_and_create_followup(
-            thought=thought, follow_up_content=follow_up_text, action_result=result, status=final_status
+            thought=thought,
+            follow_up_content=follow_up_text,
+            action_result=result,
+            status=final_status,
+            # A delivered SPEAK records no outcome text: the record's own "SPEAK: done" and "A reply has been sent"
+            # say it. The default (the follow-up's first paragraph) put the whole next-step note on the entry.
+            outcome="" if success else None,
         )
 
         if not follow_up_thought_id:

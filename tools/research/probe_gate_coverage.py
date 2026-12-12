@@ -85,7 +85,7 @@ SUBSPLITS: Tuple[Tuple[str, str], ...] = (
 #: different denominator and must be re-derived, not silently passed.
 #:
 #: ``dma_prompt`` 36 -> 40 in 2.9.10: four live YAML fields joined the key space
-#: (``tool_selection_guidance`` and ``csdma_ambiguity_alignment_example`` became
+#: (``tool_selection_guidance`` and ``ambiguity_alignment_example`` became
 #: composable in #993; ``taxonomy_text`` and ``tool_correction_section`` were
 #: live all along but sat outside the inventory, so R1 rejected any manifest
 #: naming them — #995 P1-6). The denominator moved, so the floor below is
@@ -150,7 +150,10 @@ EXPECTED_KEY_COUNTS: Dict[str, int] = {
     # 56 -> 75 (#1366 item 12): `<template>.pipeline_position` at all ten DMA
     # templates and `<template>.system_guidance_header_tail` at the nine whose
     # header the paragraph was split out of.
-    "dma_prompt": 75,
+    # 75 -> 80 (2026-12-04): TKASPDMA, the task-complete review: system_guidance_header, pipeline_position,
+    # m1_statement, evaluation_steps, response_format.
+    # 80 -> 69 (2026-12-04): the eleven keys of csdma_common_sense and dsdma_base left with the two evaluators.
+    "dma_prompt": 69,
     # 143 -> 155 (#1366): the verified-WA governance block (4) and the
     # verified-sender block (8).
     # 155 -> 166 (#1366 items 7-9, 14): the typed-veto retry wording (9) and
@@ -158,7 +161,15 @@ EXPECTED_KEY_COUNTS: Dict[str, int] = {
     # 166 -> 167 (#1366, 694f04dc1): ``prompts.identity_amendment_unverified``,
     # rendered only when the identity carries an unverified amendment. No golden
     # fixture does, so it is dark -- a FIXTURE gap; the floor does not move.
-    "string": 167,
+    # 167 -> 165 (FSD/CONSCIENCE_THREE_SHARDS.md): ``conscience.retry_alternatives_header``
+    # (the coherence conscience's alternatives) and ``conscience.retry_uncertainties_label``
+    # (epistemic humility's uncertainties) retired with the four old consciences: no shard's
+    # retry composes them, so they left the declared key space.
+    # 165 -> 162 (2026-12-04): guidance parts universal 25, language 13 and 23 left (the battery's own scenarios),
+    # conscience.retry_veto_intro left, conscience.tool_not_granted_veto joined.
+    # 162 -> 157 (2026-12-04): the five ``prompts.dma.bounce_*`` strings left with the PDMA bounce, which nothing
+    # called (Eric: "clean up all leftovers, they are saved in git history").
+    "string": 157,
     # 12 -> 20 (#1366 item 12): `<conscience>.pipeline_position` and
     # `<conscience>.system_prompt_tail` at all four.
     "conscience_prompt": 20,
@@ -195,8 +206,8 @@ EXPECTED_KEY_COUNTS: Dict[str, int] = {
 #:       thought's last permitted round (``current_thought_depth >= max_rounds
 #:       - 1``); the fixture drives depth 0-2 of 5, so no composition reaches it.
 #:       A fixture gap, closable by composing a final-attempt variant.
-#:     - ``action_selection_pdma.csdma_ambiguity_guidance`` is built into
-#:       ``_build_guidance_sections`` as ``action_alignment_csdma_guidance`` and
+#:     - ``action_selection_pdma.ambiguity_guidance`` is built into
+#:       ``_build_guidance_sections`` as ``action_alignment_ambiguity_guidance`` and
 #:       then never extracted; ``context_integration`` has no slot for it.
 #:     - ``dsdma_base.response_format``, ``idma.closing_reminder``,
 #:       ``tsaspdma.closing_reminder``: no composer read them. DEADNESS IS
@@ -263,7 +274,11 @@ GATED_FLOOR: Dict[str, int] = {
 #: envelope was wholly dark before #986 and a single 46-key row would hide it
 #: regressing back there.
 SUBSPLIT_GATED_FLOOR: Dict[str, int] = {
-    "string:conscience.*": 13,
+    # 13 -> 11 of 26 (FSD/CONSCIENCE_THREE_SHARDS.md): the two gated keys
+    # ``conscience.retry_alternatives_header`` and ``conscience.retry_uncertainties_label``
+    # were retired with the coherence and epistemic-humility consciences, so the
+    # denominator and the gated count fell together. No composed key went dark.
+    "string:conscience.*": 11,
     # 29 -> 58 in 2.9.10: the #997 language_guidance split, plus the parent key
     # becoming performable again. Nothing in this sub-namespace is dark.
     # 58 -> 63 of 115. Same story: the denominator grew by the 57 formatter keys.

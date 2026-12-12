@@ -1,13 +1,13 @@
 {
   "_meta": {
     "purpose": "Crisis-resource corpus for locale 'th'. Loaded by ciris_engine.schemas.resources.crisis.load_crisis_registry and injected into DSDMA prompts via format_crisis_resources_block (CIRISAgent#971).",
-    "rule": "HOTLINES: NEVER add or edit a hotline/text-line number without a human verifying it against an authoritative source (source=national_verified, verified=true). EMERGENCY numbers (police/ambulance/fire): emitted only under the owner's cited-sources standard of 2026-10-29 — >=2 independent agreeing sources, >=1 official, source=multi_source_cited (CIRISAgent#1248). A wrong crisis number is catastrophically worse than the directory fallback.",
+    "rule": "Every crisis NUMBER (emergency police/ambulance/fire, and crisis hotline/text line) is emitted only under the owner's cited-sources standard: >=2 independent sources agreeing on the number AND what it reaches, >=1 official, source=multi_source_cited (emergency numbers ruled 2026-10-29, CIRISAgent#1248; hotlines held to the same standard, not a stricter one, ruled 2026-12-10, CIRISAgent#779), or a human check (source=national_verified). Never a guessed number. A wrong crisis number is catastrophically worse than the directory fallback.",
     "see": "CRISIS_RESOURCES_VERIFICATION_NEEDED.md",
     "schema": "ciris_engine.schemas.resources.crisis.CrisisResourceRegistry"
   },
   "locale": "th",
-  "needs_verified_entries": true,
-  "verification_notes": "No human-verified national hotline entries for this locale yet — international directories only. See CRISIS_RESOURCES_VERIFICATION_NEEDED.md before adding entries; numbers require human verification (verified=true) against an authoritative source. Emergency (police/ambulance/fire) numbers for TH added 2026-10-29 (CIRISAgent#1248): 3 of 3 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
+  "needs_verified_entries": false,
+  "verification_notes": "Crisis hotlines for TH added 2026-12-10 under the cited-sources standard (CIRISAgent#779); emergency numbers per CIRISAgent#1248. Countries of this language without a hotline meeting the bar fall back to the international directories. Emergency (police/ambulance/fire) numbers for TH added 2026-10-29 (CIRISAgent#1248): 3 of 3 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
   "language_countries": [
     "th"
   ],
@@ -179,6 +179,33 @@
       "verified": true,
       "snapshot_date": "2026-08-02",
       "source_url": null
+    },
+    "helpline_th_1323": {
+      "id": "helpline_th_1323",
+      "name": "สายด่วนสุขภาพจิต 1323 (Mental Health Hotline 1323, Department of Mental Health)",
+      "type": "hotline",
+      "url": "https://www.dmh.go.th/",
+      "phone": "1323",
+      "text_number": null,
+      "search_term": null,
+      "description": "Department of Mental Health (Ministry of Public Health) mental-health counselling hotline; free; 24 hours; trained counsellors; Thai.",
+      "availability": [
+        "th"
+      ],
+      "languages": [
+        "th"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: ศูนย์สุขภาพจิตที่ 7 กรมสุขภาพจิต กระทรวงสาธารณสุข (Mental Health Center 7, Department of Mental Health): \"หากนอนไม่หลับ ตระหนก กังวลใจ🫨สามารถปรึกษาได้ โทรมาที่ 📲“สายด่วนสุขภาพจิต 1323” ได้ตลอด 24 ชม.\" (https://mhc7.dmh.go.th/29/03/2025/21689/) | findahelpline.com (ThroughLine): \"1323 ปรึกษาปัญหาสุขภาพจิต ... 1323 ... trained counselors who have experience in how to help people with similar experiences to your own (24/7, free and confidential)\" (https://findahelpline.com/countries/th). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: Official quote is from a regional DMH centre page (mhc7) rather than the DMH homepage; prd.go.th government-PR page from search returned 404. Callers may face queues.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://mhc7.dmh.go.th/29/03/2025/21689/",
+      "source_urls": [
+        "https://findahelpline.com/countries/th"
+      ]
     }
   }
 }

@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from ciris_engine.config.model_capabilities import ModelCapabilities
+from ciris_engine.schemas.consent.trace_sharing import CaptureSwitchRefusal
 
 # Constants used in model field descriptions
 FIELD_DESC_DISPLAY_NAME = "Display name"
@@ -87,6 +88,13 @@ class SetupStatusResponse(BaseModel):
     config_exists: bool = Field(..., description="Whether config file exists")
     config_path: Optional[str] = Field(None, description="Path to config file if exists")
     setup_required: bool = Field(..., description="Whether setup is required")
+    claim_pin_file: Optional[str] = Field(
+        None,
+        description=(
+            "While setup is required: the path of the node's claim PIN file (<CIRIS_HOME>/claim_pin), as the node's "
+            "own setup status gives it. The PATH only: the PIN is read from the file at claim time, never served."
+        ),
+    )
     skip_user_step: bool = Field(
         default=False,
         description="Whether to skip user creation step (e.g., HA ingress auth provides auth)",
@@ -357,6 +365,24 @@ class StartLocalServerResponse(BaseModel):
     download_size: Optional[str] = Field(
         None,
         description="Human-readable download size (e.g., '~2.5 GB') if requires_download=True",
+    )
+
+
+class SetupCompleteResponse(BaseModel):
+    """What POST /v1/setup/complete answers on success."""
+
+    status: str = Field("completed", description="Always 'completed' on success")
+    message: str = Field(..., description="For logs; a client draws its own text")
+    config_path: str = Field(..., description="Where the agent's configuration was written")
+    username: str = Field(..., description="The owner's username setup completed for")
+    next_steps: str = Field(..., description="For logs")
+    trace_capture_not_applied: Optional[CaptureSwitchRefusal] = Field(
+        None,
+        description=(
+            "Present only when the wizard asked for traces and the node's capture switch is not on: the choice was "
+            "not applied (error capture_switch_is_node_config, and the node route the owner sets it on). Setup "
+            "completed regardless."
+        ),
     )
 
 

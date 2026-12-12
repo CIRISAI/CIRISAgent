@@ -193,11 +193,50 @@ def effective_grant(envelope: TaskEnvelope) -> FrozenSet[str]:
     An approval envelope (WA / node owner) is minted NARROW on purpose — only
     the approved tool — so that ``requires_approval`` is not widened. On the
     tool-name axis it is unioned with the deployment grant (tool_approval.py
-    §2), otherwise a guidance task could use no ordinary tool at all.
+    §2), otherwise a guidance task could use no ordinary tool at all. That
+    deployment set is first narrowed for the envelope's requester by the tool
+    rules of the verified identity amendments in force (the process copy), as
+    a deployment envelope is at issuance, so the union never re-adds a tool an
+    amendment removed. The tool the approval itself names stays granted.
     """
     if envelope.issuer.kind in _APPROVAL_ISSUERS:
-        return envelope.granted_tools | (cached_enabled_tools() or frozenset())
+        from ciris_engine.logic.infrastructure.authorization.amendment_tool_rules import narrow_grant
+
+        deployment = narrow_grant(
+            cached_enabled_tools() or frozenset(),
+            envelope.requester.user_id,
+            envelope.requester.role,
+            envelope_id=envelope.envelope_id,
+            task_id=envelope.task_id,
+            path="approval envelope union",
+            log_level=logging.DEBUG,
+        )
+        return envelope.granted_tools | deployment
     return envelope.granted_tools
+
+
+def tools_granted_for(task_or_id: Any, agent_occurrence_id: str = "default") -> Optional[FrozenSet[str]]:
+    """The task's effective tool grant (:func:`effective_grant` of its envelope); None when it has no envelope.
+
+    Takes a task, or a task id to look up. What the reasoning stages are offered: a tool outside this set is
+    not shown to them. None (no envelope, or no such task) keeps today's behaviour: every tool is shown, and
+    the gate denies the envelope-less task as before.
+    """
+    task = task_or_id
+    if isinstance(task_or_id, str):
+        if not task_or_id:
+            return None
+        try:
+            from ciris_engine.logic.persistence.models.tasks import get_task_by_id
+
+            task = get_task_by_id(task_or_id, agent_occurrence_id)
+        except Exception as exc:  # noqa: BLE001 - an unreadable task is shown as it was before
+            logger.debug("tools_granted_for: task %s unreadable (%s)", task_or_id, exc)
+            return None
+    envelope = getattr(getattr(task, "context", None), "envelope", None)
+    if not isinstance(envelope, TaskEnvelope):
+        return None
+    return effective_grant(envelope)
 
 
 def _contains_secret_ref(value: Any) -> bool:
@@ -422,6 +461,7 @@ __all__ = [
     "authorize_dispatch",
     "effective_grant",
     "gated_dispatch",
+    "tools_granted_for",
     "register_principal_restriction_source",
     "reset_principal_restriction_sources",
     "ungated_refusal",

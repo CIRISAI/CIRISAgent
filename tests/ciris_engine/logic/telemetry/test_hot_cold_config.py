@@ -165,8 +165,7 @@ class TestModuleConfigs:
 
         assert config.module_name == "dma"
         assert "EthicalDMAResult" in config.hot_types
-        assert "CSDMAResult" in config.hot_types
-        assert "DSDMAResult" in config.hot_types
+        assert "IDMAResult" in config.hot_types
         assert "DMAMetrics" in config.cold_types
         assert "evaluate" in config.critical_functions
 

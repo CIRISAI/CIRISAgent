@@ -62,8 +62,7 @@ class RedressDisposition(str, Enum):
     """What the corrective act says about the original action.
 
     Closed enumeration. Four of the five members project onto the CEG
-    four-primitive retraction family already used in-repo by
-    :class:`~ciris_engine.logic.services.governance.consent.attestation.RevocationIntent`
+    four-primitive retraction family
     (``recants`` / ``withdraws`` / ``supersedes``); see :attr:`ceg_primitive`.
     We reuse that vocabulary rather than inventing verbs, because
     ``compliance/D24_reconsideration.md`` already commits CIRIS to landing

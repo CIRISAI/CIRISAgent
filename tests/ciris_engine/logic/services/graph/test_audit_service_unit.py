@@ -48,7 +48,7 @@ class TestGraphAuditService:
         # A3 cutover / 2.9.7 second-signer removal: wire a real persist
         # engine WITH a local signing identity (mirroring db/core.py's
         # _construct_engine) pointed at a temp DB. The audit service signs
-        # via engine.local_sign — no CIRISVerify mock is needed. Same
+        # via engine.audit_seal_entry — no CIRISVerify mock is needed. Same
         # pattern as test_audit_service.py — capture+restore module-globals
         # on teardown so cross-test isolation is preserved.
         import ciris_engine.logic.persistence.models.graph as _graph_mod
@@ -75,6 +75,9 @@ class TestGraphAuditService:
             local_pqc_key_id="test-audit-key-pqc",
             local_pqc_key_path=pqc_seed_path,
         )
+        # persist 62: audit_record_entry verifies the entry's composite signature under the signer's held
+        # key:record, the node's own included. A node places its own record at boot; the fixture does it here.
+        persist_engine.register_self_federation_key("agent")
         set_persist_engine(persist_engine, dsn=f"sqlite:///{persist_db_path}")
 
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -125,6 +128,28 @@ class TestGraphAuditService:
         audit_service._started = False
         # Service should be stopped
         assert audit_service._started is False
+
+    @pytest.mark.asyncio
+    async def test_log_event_keeps_who_did_what_and_why(
+        self, audit_service: GraphAuditService, mock_memory_bus: Mock
+    ) -> None:
+        """0.6 end-to-end run: the owner's stop and resume were signed into the audit chain with actor "system",
+        entity "unknown", reason "event_logged" and no metadata, because the event was rebuilt from members an
+        AuditEventData does not have."""
+        await audit_service.start()
+        event_data = AuditEventData(
+            entity_id="runtime",
+            actor="urn:ietf:params:oauth:ckt:sha-256:owner",
+            action="agent_stopped_by_owner",
+            resource="processor",
+            reason="drill",
+            metadata={"paused_at": "2026-12-05T04:51:00+00:00"},
+        )
+        await audit_service.log_event(event_type="agent_stopped_by_owner", event_data=event_data)
+
+        dumped = str(mock_memory_bus.memorize.call_args[1]["node"].model_dump())
+        assert "urn:ietf:params:oauth:ckt:sha-256:owner" in dumped
+        assert "event_logged" not in dumped and "unknown" not in dumped
 
     @pytest.mark.asyncio
     async def test_log_event(self, audit_service: GraphAuditService, mock_memory_bus: Mock) -> None:

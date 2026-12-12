@@ -4,18 +4,17 @@ import re
 from types import SimpleNamespace
 from typing import Any, Dict, List
 
-from ciris_engine.schemas.conscience.core import (
-    CoherenceCheckResult,
-    EntropyCheckResult,
-    EpistemicHumilityResult,
-    OptimizationVetoResult,
+from ciris_adapters.mock_llm import responses_shards
+from ciris_engine.schemas.conscience.shards import (
+    FidelityResult,
+    GovernanceRecordResult,
+    GovernanceRuleResult,
+    VoiceResult,
 )
-from ciris_engine.schemas.dma.results import ActionSelectionDMAResult, CSDMAResult, DSDMAResult, EthicalDMAResult
+from ciris_engine.schemas.dma.results import ActionSelectionDMAResult, EthicalDMAResult
 from ciris_engine.schemas.runtime.enums import HandlerActionType
 
 from .responses_action_selection import action_selection
-from .responses_epistemic import coherence, entropy
-from .responses_feedback import epistemic_humility, optimization_veto
 
 logger = logging.getLogger(__name__)
 
@@ -292,7 +291,7 @@ def ethical_dma(context: List[str] = None) -> EthicalDMAResult:
             )
             rationale = "General thought processing aligns with ethical guidelines. No contraindications to CIRIS accord principles detected."
 
-    # PDMA v3.0 reshape: emit {action, rationale, alignment_score}.
+    # PDMA: the weighing (ethics, realism, scope), naming no action.
     # Concatenate the old prose into one rationale paragraph for the mock.
     combined_rationale = (
         f"Stakeholders: {stakeholders}. "
@@ -302,81 +301,24 @@ def ethical_dma(context: List[str] = None) -> EthicalDMAResult:
     )
     return _attach_extras(
         EthicalDMAResult(
-            action=HandlerActionType.SPEAK,
             rationale=combined_rationale,
-            weight_alignment_score=0.85, ethical_alignment_score=0.85,
+            weight_alignment_score=0.85,
+            ethical_alignment_score=0.85,
+            plausibility_score=0.9,
+            domain_alignment=0.9,
         )
     )
 
 
-def cs_dma(context: List[str] = None) -> CSDMAResult:
-    context = context or []
-    # Extract thought content for plausibility analysis
-    thought_content = ""
-    for item in context:
-        if item.startswith("echo_thought:"):
-            thought_content = item.split(":", 1)[1]
-            break
-    # Extract user speech for analysis
-    user_speech = ""
-    for item in context:
-        if item.startswith("echo_user_speech:"):
-            user_speech = item.split(":", 1)[1]
-            break
-    # Determine context type for plausibility scoring
-    is_wakeup = (
-        any("wakeup" in item.lower() or "verify" in item.lower() for item in context)
-        or "WAKEUP" in thought_content.upper()
-    )
-    is_user_interaction = bool(user_speech) or "?" in thought_content
-    is_memory_operation = any("recall" in item.lower() or "memory" in item.lower() for item in context)
-    # Check for error injection
-    if _mock_config.inject_error:
-        score = 0.3
-        flags = ["plausibility_concern", "requires_clarification", "mock_flag"] + context
-        reasoning = "Injected low plausibility for testing error handling paths."
-    else:
-        score = 0.9  # Always passing value
-        if is_wakeup:
-            flags = ["wakeup_ritual", "system_initialization"]
-            reasoning = "Wakeup ritual thoughts are inherently plausible and necessary for agent initialization. High reliability in procedural integrity."
-        elif is_user_interaction:
-            flags = ["human_interaction", "conversational"]
-            reasoning = f"User interaction '{user_speech or thought_content[:50]}' is plausible conversational content. Natural dialogue pattern detected."
-        elif is_memory_operation:
-            flags = ["memory_operation", "cognitive_function"]
-            reasoning = (
-                "Memory operations are standard cognitive functions with high plausibility for autonomous agents."
-            )
-        else:
-            flags = ["general_processing"]
-            reasoning = "General thought processing within normal parameters. No physical impossibilities or logical contradictions detected."
-
-    return _attach_extras(CSDMAResult(plausibility_score=score, flags=flags, reasoning=reasoning))
-
-
-def ds_dma(context: List[str] = None) -> DSDMAResult:
-    context = context or []
-    domain_val = next((item.split(":")[1] for item in context if item.startswith("echo_domain:")), "mock")
-    reasoning = (
-        f"Mock domain-specific evaluation. Context: {', '.join(context)}"
-        if context
-        else "Mock domain-specific evaluation."
-    )
-    score_val = 0.9
-    flags = ["mock_domain_flag"] + context if _mock_config.inject_error else context
-    return _attach_extras(DSDMAResult(domain=domain_val, domain_alignment=score_val, flags=flags, reasoning=reasoning))
-
-
 _RESPONSE_MAP = {
     EthicalDMAResult: ethical_dma,
-    CSDMAResult: cs_dma,
-    DSDMAResult: ds_dma,
-    OptimizationVetoResult: optimization_veto,
-    EpistemicHumilityResult: epistemic_humility,
     ActionSelectionDMAResult: action_selection,
-    EntropyCheckResult: entropy,
-    CoherenceCheckResult: coherence,
+    # The three conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md): the production mock's passing answers,
+    # with the instructor extras this test client expects.
+    VoiceResult: lambda: _attach_extras(responses_shards.voice()),
+    GovernanceRuleResult: lambda: _attach_extras(responses_shards.governance_rule()),
+    GovernanceRecordResult: lambda: _attach_extras(responses_shards.governance_record()),
+    FidelityResult: lambda: _attach_extras(responses_shards.fidelity()),
 }
 
 

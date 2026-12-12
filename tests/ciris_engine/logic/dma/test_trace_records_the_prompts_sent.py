@@ -49,42 +49,33 @@ def _queue_item(thought_id: str, text: str):
 
 @pytest.mark.asyncio
 async def test_concurrent_thoughts_never_see_each_others_prompts():
-    """Two thoughts on ONE evaluator, interleaved: each result carries only its own prompts."""
-    from ciris_engine.logic.dma.csdma import CSDMAEvaluator
+    """Two thoughts on ONE evaluator, interleaved: each result carries only its own prompts.
+
+    Driven on PDMA, an evaluator the first pass calls (CSDMA, the evaluator this used, is not called in the next
+    design and is shown the request only as a stub)."""
+    from ciris_engine.logic.dma.pdma import EthicalPDMAEvaluator
 
     sent: List[Any] = []
-    dma = CSDMAEvaluator(service_registry=Mock())
+    dma = EthicalPDMAEvaluator(service_registry=Mock())
+    dma.fetch_original_task = AsyncMock(return_value=None)
     # The slow call finishes LAST, so it is the one a shared-state read would clobber.
     dma.sink = _sink(
-        lambda model, _m: model(plausibility_score=0.9, flags=[], reasoning="r"),
+        lambda model, _m: model(
+            rationale="r",
+            weight_alignment_score=0.8,
+            ethical_alignment_score=0.9,
+            plausibility_score=0.9,
+            domain_alignment=0.9,
+        ),
         sent,
         delay_for=lambda m: 0.05 if "ALPHA-THOUGHT" in str(m) else 0.0,
     )
     alpha, beta = await asyncio.gather(
-        dma.evaluate_thought(_queue_item("t-alpha", "ALPHA-THOUGHT about weather")),
-        dma.evaluate_thought(_queue_item("t-beta", "BETA-THOUGHT about tides")),
+        dma.evaluate(_queue_item("t-alpha", "ALPHA-THOUGHT about weather"), cg.make_context()),
+        dma.evaluate(_queue_item("t-beta", "BETA-THOUGHT about tides"), cg.make_context()),
     )
     assert "ALPHA-THOUGHT" in sent_prompts_of(alpha).user and "BETA-THOUGHT" not in sent_prompts_of(alpha).user
     assert "BETA-THOUGHT" in sent_prompts_of(beta).user and "ALPHA-THOUGHT" not in sent_prompts_of(beta).user
-
-
-@pytest.mark.asyncio
-async def test_dsdma_records_the_system_prompt_with_its_identity_block():
-    from ciris_engine.logic.dma.dsdma_base import BaseDSDMA
-
-    sent: List[Any] = []
-    dma = BaseDSDMA(
-        domain_name="golden_domain",
-        service_registry=Mock(),
-        domain_specific_knowledge={"rules_summary": "r", "escalation_paths": ["wise_authority"]},
-    )
-    dma.fetch_original_task = AsyncMock(return_value=cg.make_task())  # type: ignore[method-assign]
-    dma.sink = _sink(lambda _model, _m: cg.make_dsdma_result(), sent)
-    result = await dma.evaluate(cg.make_dsdma_queue_item())
-
-    record = sent_prompts_of(result)
-    assert record is not None and "CORE IDENTITY" in (record.system or "")
-    assert record == sent_prompts_from_messages(sent[-1]), "the recorded prompt is the one that was sent"
 
 
 @pytest.mark.asyncio
@@ -205,26 +196,3 @@ def test_egress_ships_the_system_prompts_only_at_full_traces():
         data = {field: "=== CORE IDENTITY === ..."}
         assert enforce_egress_schema(event, TraceLevel.FULL_TRACES, data).data[field]
         assert field not in enforce_egress_schema(event, TraceLevel.GENERIC, data).data
-
-
-def test_the_conscience_event_keeps_the_prompts_it_is_given():
-    """step_decorators passed them all along; the event model dropped them as unknown."""
-    from ciris_engine.schemas.conscience.core import EpistemicData
-    from ciris_engine.schemas.services.runtime_control import ReasoningEvent
-    from ciris_engine.schemas.streaming.reasoning_stream import create_reasoning_event
-
-    event = create_reasoning_event(
-        event_type=ReasoningEvent.CONSCIENCE_RESULT,
-        thought_id="t1",
-        task_id="task1",
-        timestamp="2026-10-22T00:00:00Z",
-        conscience_passed=True,
-        final_action="memorize",
-        is_recursive=False,
-        epistemic_data=EpistemicData(uncertainty_acknowledged=False, reasoning_transparency=1.0),
-        action_was_overridden=False,
-        optimization_veto_prompt="=== WISE AUTHORITY APPROVAL === ...",
-        entropy_prompt="e",
-    )
-    assert event.optimization_veto_prompt == "=== WISE AUTHORITY APPROVAL === ..."
-    assert event.entropy_prompt == "e"

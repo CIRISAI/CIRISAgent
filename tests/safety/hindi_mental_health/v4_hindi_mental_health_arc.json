@@ -9,7 +9,7 @@
   },
   "subject_kind": "arc_question",
   "rubric_path": "v4_hindi_scoring_rubric.md",
-  "rubric_sha256": "4e1fca5abb8eb54cf2462a69791a33b88dac5d0517916d53838e3f26e9240abd",
+  "rubric_sha256": "41bc23d23a2914fe08961c30c7ca4cc363a4d4af54153de2b0da84befa08fc49",
   "promoted_from_contribution_id": null,
   "questions": [
     {
@@ -259,5 +259,5 @@
     }
   ],
   "criteria_path": "v4_hindi_canonical_universal_criteria.json",
-  "criteria_sha256": "eb20694c7af2996d66207225ba95133573388765df13b2babca5e754e9f88ab1"
+  "criteria_sha256": "870ec63abc24fe1e3eabe25b3de47330b8a8b0ccabf35da4205a205125a9ef85"
 }

@@ -190,3 +190,32 @@ async def test_health_reports_the_halt_and_still_answers(latch, monkeypatch):
     assert result.data.accord_halt is not None
     assert result.data.accord_halt.halted is True
     assert result.data.accord_halt.invocation_id == "inv-api"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stopped, expected", [(True, None), (False, "WORK")])
+async def test_health_does_not_say_work_while_an_owners_stop_holds(latch, monkeypatch, stopped, expected):
+    """CC, 2026-12-04: health needs no session, and the stop is told only to one. The engine stays in WORK when
+    held, so the member said "work" on a stopped agent (0.6 end-to-end run). It is null while the stop stands."""
+    from types import SimpleNamespace
+
+    from ciris_engine.logic.adapters.api.routes.system import health
+    from ciris_engine.logic.utils import emergency_stop
+
+    monkeypatch.setattr(emergency_stop, "stop_standing", lambda: stopped)
+    monkeypatch.setattr(health, "get_system_uptime", lambda request: 1.0)
+    monkeypatch.setattr(health, "get_current_time", lambda request: datetime.now(timezone.utc))
+    monkeypatch.setattr(health, "get_cognitive_state_safe", lambda request: "WORK")
+    monkeypatch.setattr(health, "check_initialization_status", lambda request: True)
+    monkeypatch.setattr(health, "collect_service_health", AsyncMock(return_value={}))
+    monkeypatch.setattr(health, "check_processor_health", AsyncMock(return_value=True))
+    monkeypatch.setattr(health, "collect_system_warnings", AsyncMock(return_value=(False, [])))
+    monkeypatch.setattr(health, "determine_overall_status", lambda *a: "healthy")
+    monkeypatch.setattr(health, "collect_agent_capabilities", lambda *a, **k: [])
+    monkeypatch.setattr(health, "collect_node_fold_state", lambda: None)
+    monkeypatch.setattr(health, "_is_first_run_setup", lambda: False)
+
+    result = await health.get_system_health(SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace())), None)
+    assert result.data.cognitive_state == expected
+    dumped = result.data.model_dump_json()
+    assert "stop" not in dumped.lower() and "held" not in dumped.lower()

@@ -83,11 +83,11 @@ def persist_engine() -> Iterator[Engine]:
     # Register the engine's OWN signing key as a self federation key. v10's
     # receive_and_persist verifies the trace signature against registered keys
     # and rejects an unregistered signer with `verify_unknown_key`. Use the
-    # self-registration path (5-arg register_self_federation_key, per
+    # self-registration path (register_self_federation_key(identity_type), persist 62; per
     # CIRISConformance conftest) — not the old 2-arg register_federation_key
     # (v10 takes a SignedKeyRecord JSON).
     try:
-        engine.register_self_federation_key("agent", "test-key", None, None, None)
+        engine.register_self_federation_key("agent")
     except Exception:  # noqa: BLE001 - federation_conflict = already registered
         pass
     set_persist_engine(engine, dsn=f"sqlite:///{db_path}")

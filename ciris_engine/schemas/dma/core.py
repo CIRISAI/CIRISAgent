@@ -15,7 +15,7 @@ from ciris_engine.schemas.runtime.core import AgentIdentityRoot
 from ciris_engine.schemas.runtime.models import Thought
 from ciris_engine.schemas.runtime.system_context import SystemSnapshot, ThoughtState
 
-from .results import CSDMAResult, DSDMAResult, EthicalDMAResult
+from .results import EthicalDMAResult
 
 
 class DMAInputData(BaseModel):
@@ -27,8 +27,6 @@ class DMAInputData(BaseModel):
 
     # DMA results (from parallel execution)
     ethical_pdma_result: Optional[EthicalDMAResult] = Field(None, description="Ethical evaluation result")
-    csdma_result: Optional[CSDMAResult] = Field(None, description="Common sense evaluation result")
-    dsdma_result: Optional[DSDMAResult] = Field(None, description="Domain-specific evaluation result")
 
     # Processing metadata
     current_thought_depth: int = Field(0, description="Number of times pondered")
@@ -107,7 +105,7 @@ class DMAContext(BaseModel):
 class DMADecision(BaseModel):
     """A decision made by a DMA."""
 
-    dma_type: str = Field(..., description="Type of DMA: PDMA, CSDMA, DSDMA, ActionSelection")
+    dma_type: str = Field(..., description="Type of DMA: PDMA, IDMA, ActionSelection")
     decision: str = Field(..., description="The decision: approve, reject, defer, etc.")
     reasoning: str = Field(..., description="Explanation of the decision")
     timestamp: datetime = Field(..., description="Decision timestamp")

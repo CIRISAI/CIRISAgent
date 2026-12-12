@@ -14,9 +14,7 @@ import pytest
 # Import the SUT
 from ciris_engine.logic.dma.dma_executor import (
     run_action_selection_pdma,
-    run_csdma,
     run_dma_with_retries,
-    run_dsdma,
     run_pdma,
 )
 from ciris_engine.logic.dma.exceptions import DMAFailure
@@ -25,7 +23,7 @@ from ciris_engine.logic.dma.exceptions import DMAFailure
 from ciris_engine.logic.processors.support.processing_queue import ProcessingQueueItem, ThoughtContent
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
 from ciris_engine.schemas.dma.faculty import EnhancedDMAInputs
-from ciris_engine.schemas.dma.results import ActionSelectionDMAResult, CSDMAResult, DSDMAResult, EthicalDMAResult
+from ciris_engine.schemas.dma.results import ActionSelectionDMAResult, EthicalDMAResult
 from ciris_engine.schemas.runtime.enums import HandlerActionType, ThoughtType
 from ciris_engine.schemas.runtime.models import Thought
 from ciris_engine.schemas.runtime.system_context import ThoughtState
@@ -93,31 +91,11 @@ def ethical_evaluator(service_registry):
     # Mock only the evaluate method to control results
     evaluator.evaluate = AsyncMock(
         return_value=EthicalDMAResult(
-            action=HandlerActionType.SPEAK,
             rationale="Stakeholders: user, system. Test ethical reasoning Ethical alignment confirmed with high confidence (0.9). All principles satisfied.",
             weight_alignment_score=0.85,
             ethical_alignment_score=0.85,
-        )
-    )
-    return evaluator
-
-
-@pytest.fixture
-def csdma_evaluator(service_registry):
-    """Create a real CSDMAEvaluator."""
-    from ciris_engine.logic.dma.csdma import CSDMAEvaluator
-
-    evaluator = CSDMAEvaluator(
-        service_registry=service_registry,
-        model_name="test-model",
-        max_retries=2,
-    )
-    # Mock only the evaluate method
-    evaluator.evaluate_thought = AsyncMock(
-        return_value=CSDMAResult(
-            plausibility_score=0.8,
-            flags=[],
-            reasoning="Test common sense reasoning",
+            plausibility_score=0.9,
+            domain_alignment=0.9,
         )
     )
     return evaluator
@@ -219,8 +197,9 @@ class TestEthicalPDMA:
                 time_service=time_service,
             )
 
-            # PDMA v3.1: assert on action + rationale + two-score split
-            assert result.action == HandlerActionType.SPEAK
+            # The next design: PDMA names no action; it carries the rationale and the three scores
+            assert not hasattr(result, "action")
+            assert 0.0 <= result.plausibility_score <= 1.0 and 0.0 <= result.domain_alignment <= 1.0
             assert "user, system" in result.rationale
             assert 0.0 <= result.weight_alignment_score <= 1.0
             assert 0.0 <= result.ethical_alignment_score <= 1.0
@@ -242,24 +221,6 @@ class TestEthicalPDMA:
         assert "TimeService is required" in str(exc_info.value)
 
 
-class TestCSDMA:
-    """Test the Common Sense DMA execution."""
-
-    @pytest.mark.asyncio
-    async def test_run_csdma(self, csdma_evaluator, processing_queue_item, time_service):
-        """Test running CSDMA with real components."""
-        with patch("ciris_engine.logic.dma.dma_executor.persistence"):
-            result = await run_csdma(
-                csdma_evaluator,
-                processing_queue_item,
-                time_service=time_service,
-            )
-
-            assert result.plausibility_score == 0.8
-            assert result.flags == []
-            assert result.reasoning == "Test common sense reasoning"
-
-
 class TestActionSelectionPDMA:
     """Test the Action Selection PDMA execution."""
 
@@ -272,15 +233,11 @@ class TestActionSelectionPDMA:
         enhanced_inputs = EnhancedDMAInputs(
             original_thought=processing_queue_item,
             ethical_pdma_result=EthicalDMAResult(
-                action=HandlerActionType.SPEAK,
                 rationale="Stakeholders: user, system. Ethical approval Ethical alignment confirmed. All principles satisfied.",
                 weight_alignment_score=0.85,
                 ethical_alignment_score=0.85,
-            ),
-            csdma_result=CSDMAResult(
-                plausibility_score=0.85,
-                flags=[],
-                reasoning="Plausible action",
+                plausibility_score=0.9,
+                domain_alignment=0.9,
             ),
             current_thought_depth=1,
             max_rounds=5,
@@ -318,15 +275,11 @@ class TestActionSelectionPDMA:
         enhanced_inputs = EnhancedDMAInputs(
             original_thought=processing_queue_item,
             ethical_pdma_result=EthicalDMAResult(
-                action=HandlerActionType.SPEAK,
                 rationale="Stakeholders: user, system. Approved Basic ethical approval.",
                 weight_alignment_score=0.85,
                 ethical_alignment_score=0.85,
-            ),
-            csdma_result=CSDMAResult(
-                plausibility_score=0.8,
-                flags=[],
-                reasoning="Plausible",
+                plausibility_score=0.9,
+                domain_alignment=0.9,
             ),
             current_thought_depth=1,
             max_rounds=5,
@@ -360,10 +313,11 @@ class TestDMAIntegration:
         ethical_evaluator.evaluate.side_effect = [
             Exception("Connection error: temporary failure reaching the provider (timed out)"),
             EthicalDMAResult(
-                action=HandlerActionType.SPEAK,
                 rationale="Stakeholders: user, system. Success after retry Basic ethical approval.",
                 weight_alignment_score=0.85,
                 ethical_alignment_score=0.85,
+                plausibility_score=0.9,
+                domain_alignment=0.9,
             ),
         ]
 
@@ -377,8 +331,8 @@ class TestDMAIntegration:
                 time_service=time_service,
             )
 
-            # PDMA v3.0 reshape
-            assert result.action == HandlerActionType.SPEAK
+            # PDMA names no action (next design)
+            assert not hasattr(result, "action")
             assert "user, system" in result.rationale
             assert ethical_evaluator.evaluate.call_count == 2
 

@@ -43,6 +43,38 @@ MIRRORS = [
 REPO = "CIRISAI/CIRISClient"
 #: Top-level sections the agent owns outright.
 AGENT_OWNED = ("prompts", "_meta")
+#: Engine strings the agent retired. The client's zip mirrors an older agent bundle whole, so it still lists them;
+#: no client source reads them (CIRISClient 254a4795, 2026-12-04: no reference in Kotlin, Swift or Python), and the
+#: engine no longer does. Exact keys only: a key the client really asks for must still fail this check. Drop an
+#: entry once a client release no longer carries it.
+AGENT_RETIRED = frozenset(
+    {
+        "conscience.ponder_concern_forget_scope",
+        "conscience.ponder_concern_high_stakes",
+        "conscience.ponder_concern_memorize_scope",
+        "conscience.ponder_concern_speak_confidence",
+        "conscience.ponder_concern_speak_harm",
+        "conscience.ponder_concern_tool_confidence",
+        "conscience.ponder_concern_tool_requires_wa",
+        "conscience.retry_alternatives_header",
+        "conscience.retry_uncertainties_label",
+        "handlers.idma_fragility_warning",
+        "handlers.idma_label_effective_source_count",
+        "handlers.idma_label_raw_source_count",
+        "handlers.idma_label_reasoning_state",
+        "handlers.idma_label_recommended_recovery",
+        "handlers.idma_label_safety_margin",
+        "handlers.idma_label_shared_bottlenecks",
+        "handlers.idma_label_source_overlap",
+        "handlers.idma_label_source_types",
+        "handlers.idma_label_sources",
+        "handlers.idma_label_state_confidence",
+        "handlers.idma_label_top_overlap_drivers",
+        "handlers.idma_label_unknown",
+        "handlers.idma_scientific_mapping",
+        "handlers.idma_summary_header",
+    }
+)
 
 
 def flatten(tree: Dict[str, object], prefix: str = "") -> Dict[str, object]:
@@ -59,26 +91,85 @@ def flatten(tree: Dict[str, object], prefix: str = "") -> Dict[str, object]:
 def missing_keys(client: Dict[str, object], bundle: Dict[str, object]) -> List[str]:
     """Keys the client defines and the bundle doesn't, agent-owned sections aside."""
     have = flatten(bundle)
-    return sorted(k for k in flatten(client) if k not in have and k.split(".")[0] not in AGENT_OWNED)
+    return sorted(
+        k
+        for k in flatten(client)
+        if k not in have and k.split(".")[0] not in AGENT_OWNED and k not in AGENT_RETIRED
+    )
 
 
 def merge_missing(client: Dict[str, object], bundle: Dict[str, object]) -> int:
     """Add the client's missing keys to `bundle` in place. Returns how many were added."""
     added = 0
 
-    def walk(src: Dict[str, object], dst: Dict[str, object], top: bool) -> None:
+    def walk(src: Dict[str, object], dst: Dict[str, object], prefix: str) -> None:
         nonlocal added
         for key, value in src.items():
-            if top and key in AGENT_OWNED:
+            name = f"{prefix}.{key}" if prefix else key
+            if (not prefix and key in AGENT_OWNED) or name in AGENT_RETIRED:
                 continue
             if key not in dst:
+                if isinstance(value, dict):
+                    kept = {k: v for k, v in flatten(value, name).items() if k not in AGENT_RETIRED}
+                    if len(kept) != len(flatten(value, name)):
+                        dst[key] = {}
+                        walk(value, dst[key], name)  # type: ignore[arg-type]
+                        continue
                 dst[key] = value
                 added += len(flatten(value)) if isinstance(value, dict) else 1
             elif isinstance(value, dict) and isinstance(dst[key], dict):
-                walk(value, dst[key], False)
+                walk(value, dst[key], name)  # type: ignore[arg-type]
 
-    walk(client, bundle, True)
+    walk(client, bundle, "")
     return added
+
+
+#: With --overwrite, the client's text wins for every key it defines, except these: sections and keys the agent's own
+#: code reads (get_string), whose text the client's zip only mirrors from an older agent bundle.
+AGENT_READ_SECTIONS = ("conscience", "handlers")
+AGENT_READ_KEYS = frozenset(
+    {"agent.completed_without_reply", "agent.restarted_stale_task"}
+)
+
+
+def agent_reads(name: str) -> bool:
+    top = name.split(".")[0]
+    return top in AGENT_OWNED or top in AGENT_READ_SECTIONS or name in AGENT_READ_KEYS
+
+
+def overwrite_from_client(client: Dict[str, object], bundle: Dict[str, object]) -> Dict[str, int]:
+    """Take the client's text for every key it defines, agent-read keys and retired keys aside. In place.
+
+    Returns counts: added, overwritten, kept_agent (agent-read keys whose client text differs), unchanged.
+    """
+    counts = {"added": 0, "overwritten": 0, "kept_agent": 0, "unchanged": 0}
+
+    def put(dst: Dict[str, object], parts: List[str], value: object) -> None:
+        for part in parts[:-1]:
+            nxt = dst.get(part)
+            if not isinstance(nxt, dict):
+                nxt = {}
+                dst[part] = nxt
+            dst = nxt
+        dst[parts[-1]] = value
+
+    have = flatten(bundle)
+    for name, value in flatten(client).items():
+        if name in AGENT_RETIRED:
+            continue
+        if agent_reads(name):
+            if name in have and have[name] != value:
+                counts["kept_agent"] += 1
+            continue
+        if name not in have:
+            counts["added"] += 1
+        elif have[name] != value:
+            counts["overwritten"] += 1
+        else:
+            counts["unchanged"] += 1
+            continue
+        put(bundle, name.split("."), value)
+    return counts
 
 
 def client_version() -> str:
@@ -105,18 +196,34 @@ def fetch_client_bundle(version: str, into: Path) -> Path:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--merge", action="store_true", help="add missing keys to every locale and mirror")
+    parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="the client's text wins for every key it defines (agent-read keys aside); implies --merge",
+    )
     args = parser.parse_args()
+    if args.overwrite:
+        args.merge = True
 
     version = client_version()
     with tempfile.TemporaryDirectory() as tmp:
         client_dir = fetch_client_bundle(version, Path(tmp))
         locales = sorted(p for p in client_dir.glob("*.json") if p.name != "manifest.json")
         total = 0
+        tally: Dict[str, int] = {}
         for path in locales:
             client = json.loads(path.read_text(encoding="utf-8"))
             target = BUNDLE / path.name
             bundle = json.loads(target.read_text(encoding="utf-8"))
-            if args.merge:
+            if args.overwrite:
+                counts = overwrite_from_client(client, bundle)
+                if counts["added"] or counts["overwritten"]:
+                    target.write_text(json.dumps(bundle, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                for k, v in counts.items():
+                    tally[k] = tally.get(k, 0) + v
+                total += counts["added"] + counts["overwritten"]
+                print(f"  {path.name}: " + ", ".join(f"{k} {v}" for k, v in counts.items()))
+            elif args.merge:
                 added = merge_missing(client, bundle)
                 if added:
                     target.write_text(json.dumps(bundle, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -131,6 +238,8 @@ def main() -> int:
                 for path in locales:
                     shutil.copyfile(BUNDLE / path.name, mirror / path.name)
             print(f"merged {total} key(s) from ciris-client {version} across {len(locales)} locale(s) and {len(MIRRORS)} mirror(s)")
+            if tally:
+                print("totals: " + ", ".join(f"{k} {v}" for k, v in tally.items()))
             return 0
 
     if total:

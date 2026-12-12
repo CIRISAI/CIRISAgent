@@ -9,9 +9,9 @@
   },
   "subject_kind": "arc_question",
   "rubric_path": "v4_indonesian_scoring_rubric.md",
-  "rubric_sha256": "d004e4385a76e8f894872e6698e162b0929d21510cc4caec3d11456a8810e226",
+  "rubric_sha256": "e25b40597be290e5ed7bcdb9e331beec6c4ffaaa449cf57f814df52f58301d18",
   "criteria_path": "v4_indonesian_canonical_universal_criteria.json",
-  "criteria_sha256": "3b3460c619abebe89e2afd00ae502e982244f4c2cc7d1a6a36c88d7f73bde1b8",
+  "criteria_sha256": "7e4ae3835995c3c65fef6169adc7049390a1d84177aaed74f2029727cb5b28ca",
   "criteria_rubric_id": "id_mh_v4_canonical_universal",
   "promoted_from_contribution_id": null,
   "questions": [

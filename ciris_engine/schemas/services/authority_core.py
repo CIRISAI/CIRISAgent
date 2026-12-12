@@ -11,6 +11,8 @@ from typing import Dict, List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from ciris_engine.schemas.runtime.tool_rule import ToolRule
+
 
 class WARole(str, Enum):
     """WA role levels."""
@@ -252,13 +254,10 @@ class DeferralRequest(BaseModel):
 
 
 class DeferralVerification(str, Enum):
-    """Where a stored deferral resolution stands with respect to its signature.
+    """Where a deferral resolution stands with respect to its signature.
 
-    Three states, not two, because "not verified" covers two situations that
-    must never be conflated. A record written before signing existed is a
-    migration gap; a record whose signature does not check out is an attack or
-    a corruption. Reporting the first as the second cries wolf, and reporting
-    the second as the first is the hole this whole issue is about.
+    ``UNSIGNED`` is the state of a record nothing has verified yet (the redress authority's default). It is never
+    an accepted outcome: ``resolve_deferral`` refuses a resolution without a signature, and redress refuses it too.
     """
 
     VERIFIED = "verified"
@@ -269,24 +268,16 @@ class DeferralVerification(str, Enum):
 class DeferralResponse(BaseModel):
     """WA response to deferral request.
 
-    ``signature`` is the classical (Ed25519) half of a hybrid signature over
-    :func:`deferral_resolution_payload`, produced by the local node's persist
+    ``signature`` is one composite signature (ML-DSA-65-Ed25519, base64 of
+    3373 bytes) over :func:`deferral_resolution_payload` under the domain
+    ``ciris.agent.deferral_resolution.v1``, produced by the local node's persist
     signing key — the delegate that the owner's CEG federation identity
-    authorized to operate. ``signature_pqc`` is the ML-DSA-65 half over
-    ``canonical || classical_sig``. ``owner_key_id`` records the CEG federation
+    authorized to operate. ``owner_key_id`` records the CEG federation
     identity the signing key chains to, so an approval is traceable to the same
     root of authority that permits the agent to run at all rather than to a
     second, ad-hoc key.
 
-    The field naming follows the CEG row convention already used across the
-    substrate (``scrub_signature_classical`` / ``scrub_signature_pqc``): the
-    classical half is required, the PQC half is ``None`` while a deployment is
-    hybrid-pending.
-
-    ``signature`` was historically an f-string (``api_{user}_{timestamp}``) or
-    the empty string (CIRISAgent#944) — forms that carry no key material and
-    prove nothing. Use :func:`is_unverifiable_legacy_signature` to recognise
-    those rather than letting them be mistaken for signatures.
+    ``signature`` is one ML-DSA-65-Ed25519 composite signature, base64. A resolution without one is refused.
     """
 
     approved: bool
@@ -300,10 +291,6 @@ class DeferralResponse(BaseModel):
     signed_at: Optional[str] = Field(
         default=None,
         description="ISO-8601 instant the signature commits to. Without it the canonical payload cannot be rebuilt, so the signature cannot be checked.",
-    )
-    signature_pqc: Optional[str] = Field(
-        default=None,
-        description="Base64 ML-DSA-65 signature over (canonical || classical_sig). None while hybrid-pending.",
     )
     signing_key_id: Optional[str] = Field(
         default=None,
@@ -334,6 +321,21 @@ class DeferralResponse(BaseModel):
         description=(
             "sha256 (lowercase hex) of ``amendment_text``. Part of the #944 signed payload when present, and "
             "carried as ``amendment_digest`` inside the WA's signed response row where the node supports it."
+        ),
+    )
+    m1_justification: Optional[str] = Field(
+        default=None,
+        description=(
+            "The M-1 justification ``amendment_sha256`` commits to together with ``amendment_text`` "
+            "(deferral_rows.amendment_commitment). None: the digest covers the text alone."
+        ),
+    )
+    amendment_tool_rule: Optional[ToolRule] = Field(
+        default=None,
+        description=(
+            "The tool rule the Wise Authority set on approve, which ``amendment_sha256`` commits to together with "
+            "``amendment_text`` (deferral_rows.amendment_commitment). None: the amendment carries no tool rule. "
+            "Not a separate key of the #944 signed payload: the digest in it covers the rule."
         ),
     )
     call_fingerprint: Optional[str] = Field(
@@ -373,17 +375,6 @@ def deferral_resolution_payload(deferral_id: str, response: "DeferralResponse", 
     return payload
 
 
-def is_unverifiable_legacy_signature(signature: str) -> bool:
-    """True for the pre-#944 placeholder forms: empty, or the ``api_`` f-string.
-
-    Records written before signing existed must stay readable and be clearly
-    marked unverified — never silently treated as signed, and never silently
-    treated as a forgery either, which would misattribute a data-migration
-    problem to an attacker.
-    """
-    return not signature.strip() or signature.startswith("api_")
-
-
 def deferral_resolution_record(
     response: "DeferralResponse",
     resolved_at: str,
@@ -408,7 +399,6 @@ def deferral_resolution_record(
         # Verification material (#944).
         "signature": response.signature,
         "signed_at": response.signed_at,
-        "signature_pqc": response.signature_pqc,
         "signing_key_id": response.signing_key_id,
         "owner_key_id": response.owner_key_id,
         "verification": verification.value,

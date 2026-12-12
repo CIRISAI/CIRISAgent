@@ -39,28 +39,6 @@ class EthicalAssessment(BaseModel):
     model_config = ConfigDict(extra="forbid", defer_build=True)
 
 
-class CSDMAAssessment(BaseModel):
-    """Common sense evaluation results."""
-
-    makes_sense: bool = Field(..., description="Whether action makes sense")
-    practicality_score: float = Field(..., ge=0.0, le=1.0)
-    flags: List[str] = Field(default_factory=list, description="Common sense flags")
-    reasoning: str = Field(..., description="Explanation")
-
-    model_config = ConfigDict(extra="forbid", defer_build=True)
-
-
-class DSDMAAssessment(BaseModel):
-    """Domain-specific evaluation results."""
-
-    domain: str = Field(..., description="Domain of expertise")
-    alignment_score: float = Field(..., ge=0.0, le=1.0)
-    recommendations: List[str] = Field(default_factory=list)
-    reasoning: str = Field(..., description="Explanation")
-
-    model_config = ConfigDict(extra="forbid", defer_build=True)
-
-
 class ActionHistoryItem(BaseModel):
     """A single action in history."""
 
@@ -106,8 +84,6 @@ class DeferralPackage(BaseModel):
 
     # Assessments (no Dict[str, Any]!)
     ethical_assessment: Optional[EthicalAssessment] = Field(None)
-    csdma_assessment: Optional[CSDMAAssessment] = Field(None)
-    dsdma_assessment: Optional[DSDMAAssessment] = Field(None)
 
     # Context
     user_profiles: Dict[str, str] = Field(default_factory=dict, description="User profile data as strings")
@@ -180,8 +156,6 @@ class DeferralResolution(BaseModel):
 __all__ = [
     "DeferralReason",
     "EthicalAssessment",
-    "CSDMAAssessment",
-    "DSDMAAssessment",
     "ActionHistoryItem",
     "DeferralPackage",
     "TransportData",

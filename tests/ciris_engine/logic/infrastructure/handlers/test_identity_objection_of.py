@@ -16,18 +16,18 @@ def test_no_result_or_not_overridden_is_no_objection() -> None:
 
 
 def test_first_veto_in_priority_order_is_the_objection() -> None:
-    first = _veto("coherence", ObjectionType.JUSTIFICATION, "unclear")
-    second = _veto("entropy", ObjectionType.SUBSTANTIVE, "noisy")
+    first = _veto("voice", ObjectionType.JUSTIFICATION, "unclear")
+    second = _veto("fidelity", ObjectionType.SUBSTANTIVE, "noisy")
     out = identity_objection_of(SimpleNamespace(overridden=True, vetoes=[first, second]))
-    assert (out.conscience, out.objection_type, out.reason) == ("coherence", ObjectionType.JUSTIFICATION, "unclear")
+    assert (out.conscience, out.objection_type, out.reason) == ("voice", ObjectionType.JUSTIFICATION, "unclear")
 
 
 def test_repeated_draft_reports_the_record_entry_it_repeats() -> None:
-    entry = _veto("epistemic_humility", ObjectionType.EVIDENCE, "no authority seen")
+    entry = _veto("governance", ObjectionType.EVIDENCE, "no authority seen")
     out = identity_objection_of(
         SimpleNamespace(overridden=True, vetoes=[], repeated_veto_id=entry.veto_id, veto_record=[entry])
     )
-    assert out.conscience == "epistemic_humility" and out.objection_type == ObjectionType.EVIDENCE
+    assert out.conscience == "governance" and out.objection_type == ObjectionType.EVIDENCE
 
 
 def test_new_message_override_is_not_an_objection() -> None:
@@ -37,3 +37,18 @@ def test_new_message_override_is_not_an_objection() -> None:
 def test_shard_that_could_not_judge_fails_closed_as_substantive() -> None:
     out = identity_objection_of(SimpleNamespace(overridden=True, vetoes=None, override_reason="timeout"))
     assert out.objection_type == ObjectionType.SUBSTANTIVE and out.reason == "timeout"
+
+
+def test_a_conscience_that_did_not_run_is_unavailable_not_an_objection() -> None:
+    """CIRISAgent#1396: the WA was told "conscience objected (substantive): <shard> DID NOT RUN"."""
+    reason = "VoiceConscience DID NOT RUN — PROVIDER_LIMIT reaching the model. This is not a judgement about the action."
+    out = identity_objection_of(
+        SimpleNamespace(overridden=True, vetoes=[], conscience_unavailable=True, override_reason=reason)
+    )
+    assert out.objection_type == ObjectionType.UNAVAILABLE and out.reason == reason
+
+
+def test_a_real_veto_still_wins_over_a_conscience_that_did_not_run() -> None:
+    veto = _veto("voice", ObjectionType.SUBSTANTIVE, "contradicts the accord")
+    out = identity_objection_of(SimpleNamespace(overridden=True, vetoes=[veto], conscience_unavailable=True))
+    assert out.objection_type == ObjectionType.SUBSTANTIVE

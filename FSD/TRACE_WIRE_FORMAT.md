@@ -22,7 +22,7 @@ the rest correct the text.
 | Topic | As shipped | Where |
 |---|---|---|
 | Transport (§1, §2) | No HTTP shipping and no key registration. The agent hands each component to `ciris-lens-core` (`LensClient.capture_event`), which assembles, seals (JCS), signs with the persist Engine's federation signer and persists; delivery to the canonical is federation replication. §1–§2 describe the retired pre-2.9.6 wire (#857). | `services.py` `_build_and_capture` |
-| Schema version | `3.0.0`, stamped by lens-core at seal time; JCS (RFC 8785) canonical bytes. `3.1.0` from server 0.6 / persist v62.0. The `2.7.x` values below are history. | §8; `schemas/trace_format_v3_1_0.json` |
+| Schema version | `3.0.0`, stamped by lens-core at seal time; JCS (RFC 8785) canonical bytes. `3.1.0` / `3.1.1` from server 0.6 / persist v62 (3.1.1 adds the context manifest's `facts`; each label has its own pinned file).0. The `2.7.x` values below are history. | §8; `schemas/trace_format_v3_1_0.json` |
 | `trace_id` | Assigned by the substrate at seal; equals the `thought_id`. Not `trace-<thought_id>-<ts>`. | lens-core seal |
 | Envelope members | Also `pqc_key_id`, `pubkey_ml_dsa_65`, `signature_ml_dsa_65`: every trace signature is hybrid Ed25519 + ML-DSA-65 (100% PQC). | lens-core seal |
 | `agent_id_hash` | `sha256(signer pubkey)[:16]` only. **changed:** with no signing engine the component is refused (`events_refused_unkeyed_agent`), never captured under `sha256(name)` or `"unknown"`. | `services.py` `_capture_agent_id_hash` |
@@ -33,6 +33,10 @@ the rest correct the text.
 | Reasoning text | Reasoning chains (`action_rationale`, `reasoning_summary`, DMA `reasoning`, second-pass `original_reasoning` / `final_reasoning`) are `full_traces`. `detailed` carries short reasons only (override and conscience reasons, defer reason, capped at 500 chars). | `egress_schema.py` |
 | `base_url`, `dsdma_domain` | `detailed`, not `generic`. | `egress_schema.py` |
 | LLM_CALL members | Also `sent_temperature`, `sent_seed`, `sent_max_tokens`, `served_by`, `served_model` (generic), and `context_manifest` (detailed+, §5.10.1). | `services.py` LLM_CALL builder |
+| `call_id` (RATCHET crc-v1e 8.0) | One id per sent call: the hash of stage, task, thought, `retry_index`, the digest of the messages and the ordinal of the call among the calls its thought has sent (from 0; every LLM_CALL takes one, a failed attempt included). A stage asked again with the same messages has its own id. A provider-level resend inside one call is not a new call. | `prompt_assembly/call_ledger.py`, `llm_bus._context_manifest_for` |
+| Segment `output_of` (crc-v1e 8.1) | On a `context_manifest` segment of kind `dma_output`, `draft` or `conscience_feedback`: the `call_id`s of the earlier calls of the task whose model output the segment holds, in the order their outputs appear. Absent on every other kind. `derived_from` is unchanged. Never empty on a carrier: where there is no call to name the entry is the word `engine` (the text is the engine's own: a stage's fallback text, a veto the engine raised itself, a retry no typed veto caused) or `unknown` (a call wrote it and the engine does not hold which: a restart, ponder notes carried on a thought, legacy faculty insights, a veto recorded before calls were named). | `prompt_assembly/output_of.py`; §5.10.1 |
+| Manifest digests (crc-v1e 8.2) | ACTION_RESULT, every level: `manifest_digest_alg` (`sha-256`), `call_manifest_digests` (one per LLM_CALL of the thought in the order the trace carries them, the word `none` for a call with no manifest; absent means the empty list), `thought_manifests_digest`. On a thought whose handler left the task COMPLETED, REJECTED or DEFERRED, and only when the emitter holds every thought of the task: `task_thought_ids`, `task_thought_manifests`, `task_policy_digests`, `task_manifests_digest`. | `manifest_digests.py`; §5.9 |
+| Read of the verdicts (crc-v1e 8.3) | CONSCIENCE_RESULT, every level: `verdict_read_stages` and `verdict_read_calls`, one stage per judging call in the order the decision read them. Absent when no judging call was sent. | `shard_trace.verdict_read`; §5.8 |
 | Parent link | `parent_event_type` is omitted when the issuing step is unknown (the `UNKNOWN_PARENT` sentinel never reaches the wire; persist's column is an optional enum). | `services.py` LLM_CALL builder |
 | `selected_action`, `final_action` | The action's value, e.g. `speak`. **changed:** these carried `HandlerActionType.SPEAK` (`str(enum)`) before #1370. | `step_decorators._action_name` |
 | `thought_type` | `ThoughtType` values: `standard`, `follow_up`, `error`, `observation`, `memory`, `deferred`, `ponder`, `feedback`, `guidance`, and others in the enum. Not `seed` / `retry`. | `schemas/runtime/enums.py` |
@@ -150,7 +154,7 @@ The `<CompleteTrace>` shape (`ciris_adapters/ciris_accord_metrics/services.py:12
 | `started_at` | ISO-8601 | yes | When the first component event arrived at the adapter. |
 | `completed_at` | ISO-8601 | yes (post-seal) | When `ACTION_RESULT` fired. **A trace is only sealed and shipped when ACTION_RESULT fires** — no action means it never happened (see §10). |
 | `trace_level` | enum | yes | `generic`, `detailed`, or `full_traces`. Same value as the batch envelope. |
-| `trace_schema_version` | string | yes | `"3.0.0"` as shipped, `"3.1.0"` from server 0.6 (§0). Version-gate consumers on this. |
+| `trace_schema_version` | string | yes | `"3.0.0"` as shipped, `"3.1.0"` or `"3.1.1"` from server 0.6 (§0). Version-gate consumers on this. |
 | `deployment_profile` | object | **yes at 2.7.9+** | Cohort taxonomy block — 6 fields declaring agent identity / operator design choices. See §3.2 for full enums + migration defaults. Persistence MUST reject 2.7.9-shaped traces missing this block; agents lacking explicit operator config emit migration defaults (§3.2). |
 | `components` | array | yes | Ordered components — see §4. |
 | `signature` | base64 | yes | Ed25519 signature over the canonical payload (§8). |
@@ -429,11 +433,12 @@ The `component_type → event_type` mapping is fixed in
 | `ACTION_RESULT` | `action` |
 | `LLM_CALL` *(2.7.8+)* | `llm_call` |
 
-Empty fields are stripped before signing and shipping (the
-`_strip_empty` helper in `services.py:99-114` removes `None`, empty
-strings, empty lists, empty dicts recursively from `data`). The lens
-must treat absent fields as "not emitted at this trace level," not
-"emitted as null."
+Signed traces carry no empty values, but the agent does not remove them: its
+egress filter (`egress_schema.py`) keeps `None` and empty lists, and the
+sealing step in the substrate omits them (RATCHET measured empty arrays absent
+in every signed v2.24.2 manifest). The `_strip_empty` helper this section used
+to cite went with the retired HTTP wire (#857). A consumer must treat an
+absent field as "not emitted, or empty," not as "emitted as null."
 
 **`event_type` vs `step_point` naming.** This spec and `ciris-persist
 v0.1.2+` use `event_type` as the canonical discriminator; the alias
@@ -553,7 +558,7 @@ the nested `system_snapshot` (FULL only) into per-field columns for
 queryability — every flat field above is already that shape.
 
 If `system_snapshot` is empty (e.g. follow-up thoughts that skip context
-re-gathering), the entire field is stripped by `_strip_empty`. Treat its
+re-gathering), the sealed trace omits the field (see the empty-value note above). Treat its
 absence as "no snapshot at this point in the thought," not as a missing
 field.
 
@@ -982,6 +987,10 @@ those bytes, any stub sent in its place, the locale it was rendered in (§8.1 th
 violation. It is **content-free by construction**: ids, digests, closed vocabulary and spans, never segment
 text. (`guard_violations[].detail` says why, never the segment's text.)
 
+A stub's `quote_share` is `0` / `lt10` / `10to50` / `gt50` in the trace: token-safe names for the prompt's
+`0` / `<10%` / `10-50%` / `>50%` (the reasoning stream keeps the prompt form). Until v2.24.3 every share but `0`
+was dropped from signed traces with a `dropped_wrong_type` mark.
+
 Always named `context_manifest`. The constitution's `trace_manifest:v1` is a different object: the carrier for
 a trace too large to send inline.
 
@@ -1007,12 +1016,45 @@ and ships as it is.
 opaque JSON. A field `PromptManifest` gains is dropped at egress (and logged) until it is listed there, and a
 test fails on any unlisted model field.
 
+**Who wrote a carrier segment: `output_of` (RATCHET crc-v1e 8.1).** A policy row names the carrier a stage is
+shown (`dma_output`, `draft`, `conscience_feedback`), not the stage that wrote it. Each segment of those three
+kinds carries `output_of`: the `call_id`s of the earlier calls of the same task whose model output it holds.
+
+| segment | `output_of` |
+|---|---|
+| `draft` at a judging stage | the drafter's latest call of the thought, then the second pass that completed it |
+| `draft` and `dma_output` at a second pass | the drafter's latest call |
+| the drafter's `slot:ethical_summary`, `slot:idma_summary_str` | PDMA's, IDMA's latest call |
+| IRIS-F's `idma_line`, `idma_requirements` | IDMA's latest call |
+| `conscience_feedback` on a retry | the judging calls whose slots failed in the veto the block quotes, then those of the task's recorded vetoes it lists; `engine` for a veto the engine raised itself |
+| `second_look` | the shard's earlier objecting call(s), then the drafter's latest call (its answer) |
+
+"Latest" is the latest call of that stage in the thought that returned. The engine reads these from an in-memory
+ledger of sent calls (4096 thoughts); a judge's objection is carried with the veto (`VetoObjection.call_ids`,
+kept on the task's veto record), because the rule checks run at once. Nothing is guessed: with no call to name,
+the entry is `engine` or `unknown` (see §0). The drafter's ponder slot is a carrier only when the thought holds ponder
+notes; otherwise it is the engine's own line and ships as `stage_instruction`.
+
+**Manifest digests (crc-v1e 8.2).** The digest of one call's manifest is the SHA-256 of the RFC 8785 bytes of the
+`context_manifest` object *as sealed*, with its top-level `subject_id_form`, every segment's `authn.subject_id`
+and every guard violation's `detail` (carried at `full_traces` only) removed. As sealed: the seal drops every null, `""`, `[]` and `{}` member, so the digest is taken over that reduced
+object and a holder of either level recomputes it from what it holds. The emitter computes it from the `detailed`
+form at every level. ACTION_RESULT lists the digests of the thought's calls and the digest of that list; the
+ACTION_RESULT of a thought that ended its task also carries one digest over every thought of the task
+(`{"alg","task_id","policy_sha256","thought_ids","thought_manifests"}`). The per-task state is in memory in the
+emitter (4096 tasks, 512 thoughts a task; a DEFERRED task is kept so a reactivated one is sealed again from its
+first thought) and the task members are whole or absent: they ship only when the thoughts held are exactly the
+thoughts the store lists for the task. A call with no manifest is listed as
+the word `none`, because the seal drops a `null` array element; it also drops an empty list, so a thought with no
+call seals `thought_manifests_digest` (the digest of `[]`) and no `call_manifest_digests`.
+
 **Schema version.** The member rides additively under `trace_schema_version "3.0.0"` today: persist keeps
-component `data` verbatim and verifies the signature over it. `"3.1.0"` names it. lens-core stamps it from
-server 0.6, and persist v62.0 adds it to the accepted list. The published schema is
-`ciris_adapters/ciris_accord_metrics/schemas/trace_format_v3_1_0.json`. Its `LlmCallData` and
-`ContextManifest` definitions are generated from the enforced egress schema
-(`egress_schema.json_schema_for`), and a test compares them, so the document cannot drift from what ships.
+component `data` verbatim and verifies the signature over it. `"3.1.0"` names the member (v2.23.0); `"3.1.1"` (v2.23.2) adds the manifest's `facts`, the PolicyFacts the guard
+evaluated. Every definition is closed, so a new member takes a new label: an admitter selects the pinned file by it
+(CC 3.1.5). lens-core stamps the label from server 0.6, and persist v62.0 accepts both. Each label has its own
+frozen file: `schemas/trace_format_v3_1_0.json` (the v2.23.0 bytes) and `schemas/trace_format_v3_1_1.json`. The
+current file's `LlmCallData` and `ContextManifest` definitions are generated from the enforced egress schema
+(`tools/dev/gen_trace_format_schema.py`), and a test compares them, so the document cannot drift from what ships.
 
 **Size** (measured through the real assembler at `detailed`, egress-filtered, 0 violations): evaluators and
 drafters 5.7–11.6 KB per call (pdma 7.6, csdma 8.3, dsdma 7.6, idma 7.2, aspdma 8.8, aspdma retry 9.7, tsaspdma

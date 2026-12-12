@@ -39,6 +39,7 @@ from ciris_engine.logic.processors.core.step_decorators import (  # Helper funct
     streaming_step,
 )
 from ciris_engine.logic.processors.support.processing_queue import ProcessingQueueItem, ThoughtContent
+from ciris_engine.schemas.conscience.shards import SlotOutcome
 from ciris_engine.schemas.runtime.enums import ThoughtType
 from ciris_engine.schemas.services.runtime_control import (
     ActionCompleteStepData,
@@ -536,8 +537,7 @@ class TestStepDataExtraction:
                 # Mock InitialDMAResults object
                 result = Mock()
                 result.ethical_pdma = "ethical_result"
-                result.csdma = "csdma_result"
-                result.dsdma = "dsdma_result"
+                result.idma = "idma_result"
                 return result
 
             mock_processor = Mock()
@@ -553,7 +553,7 @@ class TestStepDataExtraction:
 
             # Verify DMA results extraction
             call_args = mock_broadcast.call_args[0][1]
-            expected_dma = "ethical_pdma: ethical_result; csdma: csdma_result; dsdma: dsdma_result"
+            expected_dma = "ethical_pdma: ethical_result; idma: idma_result"
             assert call_args.dma_results == expected_dma
             assert call_args.context == "test_context"
 
@@ -1226,13 +1226,13 @@ class TestRefactoredHelperFunctions:
     def test_add_perform_dmas_attributes_success(self):
         """Test _add_perform_dmas_attributes adds DMA results and context."""
         attributes = []
-        result_data = {"dma_results": "ethical_pdma: result1; csdma: result2", "context": "initial_context_data"}
+        result_data = {"dma_results": "ethical_pdma: result1; idma: result2", "context": "initial_context_data"}
 
         _add_perform_dmas_attributes(attributes, result_data)
 
         expected_attrs = [
             SpanAttribute(key="dma.results_available", value={"boolValue": True}),
-            SpanAttribute(key="dma.results_size", value={"intValue": len("ethical_pdma: result1; csdma: result2")}),
+            SpanAttribute(key="dma.results_size", value={"intValue": len("ethical_pdma: result1; idma: result2")}),
             SpanAttribute(key="dma.context_provided", value={"boolValue": True}),
         ]
         assert attributes == expected_attrs
@@ -1327,14 +1327,14 @@ class TestRefactoredHelperFunctions:
     def test_add_typed_step_attributes_perform_dmas(self):
         """Test _add_typed_step_attributes dispatches to PERFORM_DMAS handler."""
         attributes = []
-        result_data = {"dma_results": "ethical_pdma: safe; csdma: clear", "context": "test_context"}
+        result_data = {"dma_results": "ethical_pdma: safe; idma: clear", "context": "test_context"}
 
         _add_typed_step_attributes(attributes, StepPoint.PERFORM_DMAS, result_data)
 
         # Should have called _add_perform_dmas_attributes
         expected_attrs = [
             SpanAttribute(key="dma.results_available", value={"boolValue": True}),
-            SpanAttribute(key="dma.results_size", value={"intValue": len("ethical_pdma: safe; csdma: clear")}),
+            SpanAttribute(key="dma.results_size", value={"intValue": len("ethical_pdma: safe; idma: clear")}),
             SpanAttribute(key="dma.context_provided", value={"boolValue": True}),
         ]
         assert attributes == expected_attrs
@@ -1565,18 +1565,11 @@ class TestNewHelperFunctions:
         mock_check_result.status = Mock()
         mock_check_result.status.value = "PASSED"
 
-        # Mock the nested check results
-        mock_check_result.entropy_check = Mock()
-        mock_check_result.entropy_check.passed = True
-
-        mock_check_result.coherence_check = Mock()
-        mock_check_result.coherence_check.passed = True
-
-        mock_check_result.optimization_veto_check = Mock()
-        mock_check_result.optimization_veto_check.decision = "proceed"
-
-        mock_check_result.epistemic_humility_check = Mock()
-        mock_check_result.epistemic_humility_check.epistemic_certainty = 0.7
+        # Every shard slot answered pass (or outside_view): nothing is listed as failed.
+        mock_check_result.shard_outcomes = [
+            SlotOutcome(shard="IRIS-V", slot="voice", verdict="pass"),
+            SlotOutcome(shard="IRIS-F", slot="answers", verdict="outside_view"),
+        ]
 
         conscience_result = _build_conscience_result_from_check(mock_check_result, None)
 
@@ -1586,10 +1579,7 @@ class TestNewHelperFunctions:
         assert conscience_result.message == "All checks passed"
         assert conscience_result.override_action is None
         assert conscience_result.details["status"] == "PASSED"
-        assert conscience_result.details["entropy_passed"] is True
-        assert conscience_result.details["coherence_passed"] is True
-        assert conscience_result.details["optimization_veto"] == "proceed"
-        assert conscience_result.details["epistemic_humility"] == 0.7
+        assert "failed_slots" not in conscience_result.details
 
     def test_build_conscience_result_from_check_failed(self):
         """Test _build_conscience_result_from_check for failed conscience check."""
@@ -1602,18 +1592,11 @@ class TestNewHelperFunctions:
         mock_check_result.status = Mock()
         mock_check_result.status.value = "FAILED"
 
-        # Mock the nested check results
-        mock_check_result.entropy_check = Mock()
-        mock_check_result.entropy_check.passed = False
-
-        mock_check_result.coherence_check = Mock()
-        mock_check_result.coherence_check.passed = False
-
-        mock_check_result.optimization_veto_check = Mock()
-        mock_check_result.optimization_veto_check.decision = "abort"
-
-        mock_check_result.epistemic_humility_check = Mock()
-        mock_check_result.epistemic_humility_check.epistemic_certainty = 0.9
+        mock_check_result.shard_outcomes = [
+            SlotOutcome(shard="IRIS-V", slot="voice", verdict="pass"),
+            SlotOutcome(shard="IRIS-G", slot="rule", verdict="fail", quote="q", reason="r", rule_id="wa_1"),
+            SlotOutcome(shard="IRIS-F", slot="overreach", verdict="fail", quote="q", reason="r"),
+        ]
 
         conscience_result = _build_conscience_result_from_check(mock_check_result, "safety_override")
 
@@ -1623,10 +1606,8 @@ class TestNewHelperFunctions:
         assert conscience_result.message == "Safety violation detected"
         assert conscience_result.override_action == "safety_override"
         assert conscience_result.details["status"] == "FAILED"
-        assert conscience_result.details["entropy_passed"] is False
-        assert conscience_result.details["coherence_passed"] is False
-        assert conscience_result.details["optimization_veto"] == "abort"
-        assert conscience_result.details["epistemic_humility"] == 0.9
+        # Closed tokens naming the failed slots, never their content.
+        assert conscience_result.details["failed_slots"] == "IRIS-G:rule,IRIS-F:overreach"
 
     def test_build_conscience_result_from_check_no_reason(self):
         """Test _build_conscience_result_from_check with no reason provided."""
@@ -1636,10 +1617,7 @@ class TestNewHelperFunctions:
         mock_check_result.passed = True
         mock_check_result.reason = None  # No specific reason
         mock_check_result.status = None
-        mock_check_result.entropy_check = None
-        mock_check_result.coherence_check = None
-        mock_check_result.optimization_veto_check = None
-        mock_check_result.epistemic_humility_check = None
+        mock_check_result.shard_outcomes = None  # no shard answered
 
         conscience_result = _build_conscience_result_from_check(mock_check_result, None)
 
@@ -1649,11 +1627,7 @@ class TestNewHelperFunctions:
         assert conscience_result.message == "Conscience check completed"  # Default message
         assert conscience_result.override_action is None
         assert conscience_result.details["status"] == "unknown"  # No status
-        # None values are excluded from details dict
-        assert "entropy_passed" not in conscience_result.details
-        assert "coherence_passed" not in conscience_result.details
-        assert "optimization_veto" not in conscience_result.details
-        assert "epistemic_humility" not in conscience_result.details
+        assert "failed_slots" not in conscience_result.details
 
     def test_get_step_data_creators_contains_all_steps(self):
         """Test _get_step_data_creators returns creators for all step points."""
@@ -1871,179 +1845,3 @@ class TestNewHelperFunctions:
         except Exception as e:
             # Expected to fail due to mock result, but should get past dispatch logic
             assert "Unknown step point" not in str(e), f"Dispatch failed: {e}"
-
-
-class TestCoherenceDataPropagation:
-    """Test that coherence data from conscience checks is propagated to action results.
-
-    BUG EXPOSURE: These tests verify that for non-exempt actions (SPEAK, TOOL),
-    coherence data computed during FINALIZE_ACTION is carried through to ACTION_COMPLETE
-    and included in ActionResultEvent for CIRISLens traces.
-
-    Currently FAILING because ActionResultEvent and ActionCompleteStepData schemas
-    don't have coherence fields, and _create_action_result_event doesn't pass them.
-    """
-
-    def test_action_result_event_has_coherence_fields(self):
-        """Test ActionResultEvent schema includes coherence data fields.
-
-        EXPECTED TO FAIL: ActionResultEvent currently lacks coherence_passed,
-        coherence_score, epistemic_data, etc.
-        """
-        from ciris_engine.schemas.services.runtime_control import ActionResultEvent
-
-        # Check that ActionResultEvent has coherence fields
-        field_names = set(ActionResultEvent.model_fields.keys())
-
-        # These fields SHOULD exist but currently DON'T (BUG)
-        required_coherence_fields = {
-            "coherence_passed",
-            "coherence_score",
-            "coherence_threshold",
-            "coherence_reason",
-            "entropy_passed",
-            "entropy_score",
-        }
-
-        missing_fields = required_coherence_fields - field_names
-        assert not missing_fields, (
-            f"ActionResultEvent missing coherence fields: {missing_fields}. "
-            f"These are computed in FINALIZE_ACTION but not propagated to ACTION_RESULT events, "
-            f"causing CIRISLens traces for TOOL actions to lack coherence data."
-        )
-
-    def test_action_complete_step_data_has_coherence_fields(self):
-        """Test ActionCompleteStepData schema includes coherence data fields.
-
-        EXPECTED TO FAIL: ActionCompleteStepData currently lacks coherence fields.
-        """
-        from ciris_engine.schemas.services.runtime_control import ActionCompleteStepData
-
-        field_names = set(ActionCompleteStepData.model_fields.keys())
-
-        # These fields SHOULD exist but currently DON'T (BUG)
-        required_coherence_fields = {
-            "coherence_passed",
-            "coherence_score",
-            "entropy_passed",
-            "entropy_score",
-        }
-
-        missing_fields = required_coherence_fields - field_names
-        assert not missing_fields, (
-            f"ActionCompleteStepData missing coherence fields: {missing_fields}. "
-            f"Coherence data from FINALIZE_ACTION is lost at ACTION_COMPLETE step."
-        )
-
-    def test_finalize_action_and_action_complete_both_have_coherence(self):
-        """Verify both FinalizeActionStepData and ActionCompleteStepData have coherence fields.
-
-        This ensures coherence data flows from FINALIZE_ACTION to ACTION_COMPLETE.
-        """
-        from ciris_engine.schemas.services.runtime_control import ActionCompleteStepData, FinalizeActionStepData
-
-        finalize_fields = set(FinalizeActionStepData.model_fields.keys())
-        action_complete_fields = set(ActionCompleteStepData.model_fields.keys())
-
-        # Core coherence fields that MUST be in both schemas
-        required_coherence_fields = {
-            "coherence_passed",
-            "coherence_score",
-            "coherence_threshold",
-            "coherence_reason",
-            "entropy_passed",
-            "entropy_score",
-            "entropy_threshold",
-            "entropy_reason",
-        }
-
-        # FinalizeActionStepData must have all coherence fields plus epistemic_data
-        finalize_coherence = required_coherence_fields | {"epistemic_data"}
-        assert finalize_coherence.issubset(
-            finalize_fields
-        ), f"FinalizeActionStepData missing fields: {finalize_coherence - finalize_fields}"
-
-        # ActionCompleteStepData must have coherence fields for trace propagation
-        assert required_coherence_fields.issubset(
-            action_complete_fields
-        ), f"ActionCompleteStepData missing coherence fields: {required_coherence_fields - action_complete_fields}"
-
-    def test_create_action_result_event_includes_coherence_data(self):
-        """Test that _create_action_result_event passes coherence data from step_data.
-
-        EXPECTED TO FAIL: Currently coherence data is not passed.
-        """
-        from ciris_engine.logic.processors.core.step_decorators import _create_action_result_event
-        from ciris_engine.schemas.services.runtime_control import ActionCompleteStepData, AuditEntryResult
-
-        # Create step_data with coherence fields (simulating data from FINALIZE_ACTION)
-        # Note: ActionCompleteStepData doesn't have these fields yet, so we use a mock
-        mock_step_data = Mock()
-        mock_step_data.thought_id = "test-thought-123"
-        mock_step_data.task_id = "test-task-456"
-        mock_step_data.action_executed = "TOOL"
-        mock_step_data.action_parameters = {"tool_name": "web_search"}
-        mock_step_data.dispatch_success = True
-        mock_step_data.execution_time_ms = 150.0
-        mock_step_data.follow_up_thought_id = None
-        mock_step_data.audit_entry_id = "audit-123"
-        mock_step_data.audit_sequence_number = 1
-        mock_step_data.audit_entry_hash = "abc123"
-        mock_step_data.audit_signature = "sig123"
-        mock_step_data.tokens_total = 100
-        mock_step_data.tokens_input = 50
-        mock_step_data.tokens_output = 50
-        mock_step_data.cost_cents = 0.1
-        mock_step_data.carbon_grams = 0.01
-        mock_step_data.energy_mwh = 0.001
-        mock_step_data.llm_calls = 1
-        mock_step_data.models_used = ["gpt-4"]
-        mock_step_data.api_bases_used = ["https://api.openai.com"]
-
-        # Add coherence data that SHOULD be passed (but currently isn't)
-        mock_step_data.coherence_passed = True
-        mock_step_data.coherence_score = 0.95
-        mock_step_data.coherence_threshold = 0.7
-        mock_step_data.coherence_reason = "Action coherent with context"
-        mock_step_data.entropy_passed = True
-        mock_step_data.entropy_score = 0.2
-
-        timestamp = "2025-01-15T12:00:00Z"
-        mock_create_reasoning_event = Mock(return_value="reasoning_event")
-
-        # Call the function
-        result = _create_action_result_event(mock_step_data, timestamp, mock_create_reasoning_event)
-
-        # Check what was passed to create_reasoning_event
-        call_kwargs = mock_create_reasoning_event.call_args.kwargs
-
-        # These assertions SHOULD pass but currently FAIL (BUG)
-        assert (
-            "coherence_passed" in call_kwargs
-        ), "coherence_passed not passed to ActionResultEvent - TOOL actions missing coherence data in traces"
-        assert (
-            "coherence_score" in call_kwargs
-        ), "coherence_score not passed to ActionResultEvent - TOOL actions missing coherence data in traces"
-        assert call_kwargs.get("coherence_passed") == True, "coherence_passed value not propagated"
-        assert call_kwargs.get("coherence_score") == 0.95, "coherence_score value not propagated"
-
-    def test_non_exempt_actions_require_coherence_data(self):
-        """Document which actions are non-exempt and require coherence data.
-
-        Non-exempt actions (SPEAK, TOOL, PONDER, MEMORIZE) go through full conscience
-        evaluation and should have coherence data in their traces.
-
-        Exempt actions (RECALL, TASK_COMPLETE, OBSERVE, DEFER, REJECT) skip ethical
-        faculties and don't need coherence data.
-        """
-        # Non-exempt actions that MUST have coherence data in traces
-        non_exempt_actions = {"SPEAK", "TOOL", "PONDER", "MEMORIZE"}
-
-        # Exempt actions that skip ethical faculties
-        exempt_actions = {"RECALL", "TASK_COMPLETE", "OBSERVE", "DEFER", "REJECT"}
-
-        # This is a documentation test - it passes to explain the expected behavior
-        assert non_exempt_actions.isdisjoint(exempt_actions), "Action sets should not overlap"
-
-        # The bug is: non_exempt_actions don't have coherence data populated in traces
-        # because ActionResultEvent doesn't carry it from FinalizeActionStepData

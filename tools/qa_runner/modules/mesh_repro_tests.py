@@ -55,7 +55,7 @@ Artifacts: full harness output and the parsed verdict JSON are written to
 the harness's evidence dump without a KEEP=1 rerun.
 
 Verifier follow-through (#924 §3): the runner stashes this module's parsed
-``HarnessVerdict``; ``QARunner._verify_federation_delivery`` reuses it to
+``HarnessVerdict``; ``QARunner._verify_trace_admission`` quotes it to
 assert the trace-delta against the LOCAL harness canonical (stage 6 ``arrive``
 is a direct trace_events DB count; stage 8 ``score`` is the capacity
 attestation authored by a distinct identity) instead of the historical
@@ -173,7 +173,7 @@ class MeshReproTests:
         self.client = client
         self.console = console
         self.results: List[Dict[str, Any]] = []
-        # Consumed by QARunner._verify_federation_delivery (#924 §3).
+        # Consumed by QARunner._verify_trace_admission (#924 §3).
         self.harness_verdict: Optional[HarnessVerdict] = None
 
     # ── result bookkeeping ──────────────────────────────────────────────

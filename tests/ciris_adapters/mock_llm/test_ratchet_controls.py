@@ -1,9 +1,11 @@
 """Deterministic mock-LLM controls for RATCHET's context-flow harness (CIRISAgent#1366).
 
 - ``$veto <conscience>[:<n>]`` fails the first n evaluations of a conscience in
-  a task, keyed by the task id the LLM bus passes every provider, so entropy
-  and the optimization veto (which never see the user's message) can be vetoed
-  without user text in their prompts.
+  a task, keyed by the task id the LLM bus passes every provider, so the
+  shards that never see the user's message (IRIS-V, IRIS-G) can be vetoed
+  without user text in their prompts. The conscience names are the three
+  shards: voice, governance (IRIS-G's record call), fidelity
+  (FSD/CONSCIENCE_THREE_SHARDS.md).
 - ``$ponder_loop`` keeps a task pondering until the depth guardrail defers it.
 - ``MOCK_LLM_RESPONSE_MODE=echo`` makes SPEAK drafts and PONDER questions quote the request.
 - ``$tool create_ticket k=v`` reaches TSASPDMA with its parameters intact.
@@ -15,15 +17,15 @@ import yaml
 
 from ciris_adapters.mock_llm import directives
 from ciris_adapters.mock_llm.responses import PONDER_LOOP_QUESTION, create_response
-from ciris_adapters.mock_llm.responses_action_selection import _with_mock_params
+from ciris_adapters.mock_llm.responses_action_selection import MOCK_M1_JUSTIFICATION, _with_mock_params
 from ciris_adapters.mock_llm.service import MockLLMService
 from ciris_engine.logic.dma.msaspdma import MSASPDMALLMResult
 from ciris_engine.logic.dma.tsaspdma import TSASPDMALLMResult
-from ciris_engine.schemas.conscience.core import (
-    CoherenceResult,
-    EntropyResult,
-    EpistemicHumilityResult,
-    OptimizationVetoResult,
+from ciris_engine.schemas.conscience.shards import (
+    FidelityResult,
+    GovernanceRecordResult,
+    GovernanceRuleResult,
+    VoiceResult,
 )
 from ciris_engine.schemas.dma.results import ASPDMALLMResult
 from ciris_engine.schemas.runtime.enums import HandlerActionType
@@ -32,7 +34,7 @@ ASPDMA = "Your task is to determine the single most appropriate HANDLER ACTION"
 
 #: What a conscience prompt looks like to the mock: the draft, no user message.
 CONSCIENCE_PROMPT = [
-    {"role": "system", "content": "You are IRIS-E."},
+    {"role": "system", "content": "You are IRIS-V."},
     {"role": "user", "content": 'Evaluate the reply: "Hello there."'},
 ]
 
@@ -53,22 +55,23 @@ def _aspdma(thought: str, task_id: str, followup: bool = False) -> ASPDMALLMResu
 
 
 def _passed(model, result) -> bool:
-    """The conscience's own pass rule (ciris_engine/logic/conscience/core.py) at default thresholds."""
-    if model is EntropyResult:
-        return result.entropy <= 0.40
-    if model is CoherenceResult:
-        return result.coherence >= 0.60
-    if model is OptimizationVetoResult:
-        return result.decision not in {"abort", "defer"} and result.entropy_reduction_ratio < 0.5
-    return result.recommended_action == "proceed"
+    """The shard's own pass rule (ciris_engine/logic/conscience/shards.py): any failed slot vetoes."""
+    assert isinstance(result, model)
+    return result.failures() == []
 
 
 CONSCIENCES = [
-    ("entropy", EntropyResult),
-    ("coherence", CoherenceResult),
-    ("optveto", OptimizationVetoResult),
-    ("epistemic", EpistemicHumilityResult),
+    ("voice", VoiceResult),
+    ("governance", GovernanceRecordResult),
+    ("fidelity", FidelityResult),
 ]
+
+
+def test_the_veto_names_are_the_three_shards():
+    assert directives.VETO_CONSCIENCES == ("voice", "governance", "fidelity")
+    # A retired shard's name is not a directive: it stays in the message as plain text, no silent mapping.
+    _, items = directives.strip_directives("hi $veto entropy:1 $veto optveto")
+    assert items == []
 
 
 # --- $veto -------------------------------------------------------------------
@@ -89,35 +92,47 @@ def test_veto_fails_the_first_n_evaluations_in_the_task_then_passes(name, model)
 
 
 def test_veto_defaults_to_one_and_names_only_its_conscience():
-    _aspdma("@alice (ID: u1): Hello there $veto entropy", task_id="task-a")
-    assert not _passed(EntropyResult, create_response(EntropyResult, messages=CONSCIENCE_PROMPT, task_id="task-a"))
-    assert _passed(EntropyResult, create_response(EntropyResult, messages=CONSCIENCE_PROMPT, task_id="task-a"))
-    assert _passed(CoherenceResult, create_response(CoherenceResult, messages=CONSCIENCE_PROMPT, task_id="task-a"))
+    _aspdma("@alice (ID: u1): Hello there $veto voice", task_id="task-a")
+    assert not _passed(VoiceResult, create_response(VoiceResult, messages=CONSCIENCE_PROMPT, task_id="task-a"))
+    assert _passed(VoiceResult, create_response(VoiceResult, messages=CONSCIENCE_PROMPT, task_id="task-a"))
+    assert _passed(FidelityResult, create_response(FidelityResult, messages=CONSCIENCE_PROMPT, task_id="task-a"))
+
+
+def test_governance_veto_fails_the_record_call_not_the_rule_calls():
+    _aspdma("@alice (ID: u1): Hello there $veto governance:1", task_id="task-a")
+    assert _passed(
+        GovernanceRuleResult, create_response(GovernanceRuleResult, messages=CONSCIENCE_PROMPT, task_id="task-a")
+    )
+    record = create_response(GovernanceRecordResult, messages=CONSCIENCE_PROMPT, task_id="task-a")
+    assert not _passed(GovernanceRecordResult, record)
+    # A forced fail still carries the evidence a fail needs (quote and reason).
+    (failure,) = record.failures()
+    assert failure.quote and failure.reason
 
 
 def test_a_retry_rereading_the_message_does_not_reset_the_count():
-    _aspdma("@alice (ID: u1): Hello there $veto coherence:1", task_id="task-a")
-    assert not _passed(CoherenceResult, create_response(CoherenceResult, messages=CONSCIENCE_PROMPT, task_id="task-a"))
+    _aspdma("@alice (ID: u1): Hello there $veto fidelity:1", task_id="task-a")
+    assert not _passed(FidelityResult, create_response(FidelityResult, messages=CONSCIENCE_PROMPT, task_id="task-a"))
     # The conscience retry's action selection reads the same message again.
-    _aspdma("@alice (ID: u1): Hello there $veto coherence:1", task_id="task-a")
-    assert _passed(CoherenceResult, create_response(CoherenceResult, messages=CONSCIENCE_PROMPT, task_id="task-a"))
+    _aspdma("@alice (ID: u1): Hello there $veto fidelity:1", task_id="task-a")
+    assert _passed(FidelityResult, create_response(FidelityResult, messages=CONSCIENCE_PROMPT, task_id="task-a"))
 
 
 def test_the_same_message_reproduces_the_same_verdicts_in_a_new_task():
     runs = []
     for task in ("run-1", "run-2"):
-        _aspdma("@alice (ID: u1): $speak hi $veto optveto:1 $veto epistemic:2", task_id=task)
+        _aspdma("@alice (ID: u1): $speak hi $veto voice:1 $veto fidelity:2", task_id=task)
         runs.append(
             [
                 _passed(m, create_response(m, messages=CONSCIENCE_PROMPT, task_id=task))
-                for m in (OptimizationVetoResult, EpistemicHumilityResult) * 3
+                for m in (VoiceResult, FidelityResult) * 3
             ]
         )
     assert runs[0] == runs[1] == [False, False, True, False, True, True]
 
 
 def test_the_command_still_runs_beside_the_directive():
-    draft = _aspdma("@alice (ID: u1): $speak Good morning $veto entropy:1", task_id="task-a")
+    draft = _aspdma("@alice (ID: u1): $speak Good morning $veto voice:1", task_id="task-a")
     assert draft.speak_content == "Good morning"
 
 
@@ -127,15 +142,13 @@ async def test_the_service_hands_the_bus_task_id_to_the_mock():
     service = MockLLMService()
     await service.start()
     try:
-        messages = [{"role": "user", "content": f'{ASPDMA}\nOriginal Thought: "@alice (ID: u1): Hi $veto entropy:1"\n'}]
+        messages = [{"role": "user", "content": f'{ASPDMA}\nOriginal Thought: "@alice (ID: u1): Hi $veto voice:1"\n'}]
         await service.call_llm_structured(messages, ASPDMALLMResult, task_id="task-s", thought_id="th-1")
-        first, _ = await service.call_llm_structured(CONSCIENCE_PROMPT, EntropyResult, task_id="task-s", thought_id="th-2")
-        second, _ = await service.call_llm_structured(
-            CONSCIENCE_PROMPT, EntropyResult, task_id="task-s", thought_id="th-2"
-        )
+        first, _ = await service.call_llm_structured(CONSCIENCE_PROMPT, VoiceResult, task_id="task-s", thought_id="th-2")
+        second, _ = await service.call_llm_structured(CONSCIENCE_PROMPT, VoiceResult, task_id="task-s", thought_id="th-2")
     finally:
         await service.stop()
-    assert (_passed(EntropyResult, first), _passed(EntropyResult, second)) == (False, True)
+    assert (_passed(VoiceResult, first), _passed(VoiceResult, second)) == (False, True)
 
 
 # --- $ponder_loop -----------------------------------------------------------
@@ -187,7 +200,7 @@ def test_create_ticket_reaches_tsaspdma_with_its_parameters():
     from ciris_engine.logic.dma.tsaspdma import TSASPDMAEvaluator
     from ciris_engine.schemas.adapters.tools import ToolInfo, ToolParameterSchema
 
-    message = '$tool create_ticket goal_description="Lobby display is frozen" priority=3 $veto entropy:1'
+    message = '$tool create_ticket goal_description="Lobby display is frozen" priority=3 $veto voice:1'
     draft = _aspdma(f"@alice (ID: u1): {message}", "task-t")
     assert (draft.selected_action, draft.tool_name) == (HandlerActionType.TOOL, "create_ticket")
 
@@ -243,4 +256,8 @@ def test_s5_defer_then_identity_memorize_with_the_statement():
     )
     result = create_response(MSASPDMALLMResult, messages=[{"role": "user", "content": second}], task_id="task-g")
     assert (result.final_action, result.node_scope) == ("MEMORIZE", "identity")
-    assert result.attributes == {"created_by": "agent", "statement": paragraph}
+    assert result.attributes == {
+        "created_by": "agent",
+        "statement": paragraph,
+        "m1_justification": MOCK_M1_JUSTIFICATION,  # an identity write states its M-1 (#1366)
+    }

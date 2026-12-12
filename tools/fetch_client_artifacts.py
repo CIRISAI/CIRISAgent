@@ -165,8 +165,17 @@ def fetch_ios(version: str) -> None:
     what is actually on disk, since the directory name no longer carries it.
     """
     name = f"ciris-client-{version}.xcframework.zip"
+    # A preview's version carries a local segment (0.6.0+preview.g1518215) that its wheels and .aar are named by,
+    # but the xcframework is built on a Mac and attached by hand under the release's name (run 47695275557).
+    try:
+        url = asset_url(version, name)
+    except SystemExit:
+        if "+" not in version:
+            raise
+        name = f"ciris-client-{version.split('+', 1)[0]}.xcframework.zip"
+        url = asset_url(version, name)
     # Download before pruning, for the reason in fetch_android().
-    zip_path = download(asset_url(version, name), IOS_FRAMEWORKS / name)
+    zip_path = download(url, IOS_FRAMEWORKS / name)
     target = IOS_FRAMEWORKS / "shared.xcframework"
 
     # EXTRACT FIRST, REPLACE SECOND. Removing the old copy up front meant a

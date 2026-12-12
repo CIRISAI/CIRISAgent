@@ -69,8 +69,6 @@ class IdentityContext(BaseModel):
     )
     permitted_actions: List[HandlerActionType] = Field(..., description="Allowed actions as enums")
     restricted_capabilities: List[str] = Field(default_factory=list)
-    dsdma_prompt_template: Optional[str] = Field(None)
-    csdma_overrides: Dict[str, str] = Field(default_factory=dict, description="CSDMA overrides")
     action_selection_pdma_overrides: Dict[str, str] = Field(
         default_factory=dict, description="Action selection overrides"
     )

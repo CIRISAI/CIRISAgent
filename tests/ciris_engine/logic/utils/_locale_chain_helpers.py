@@ -147,7 +147,7 @@ TOKEN_WHITELIST = {
     "SPEAK", "PONDER", "DEFER", "TOOL", "REJECT", "OBSERVE",
     "MEMORIZE", "RECALL", "FORGET", "TASK_COMPLETE",
     # IRIS shard identifiers
-    "IRIS-E", "IRIS-C", "IRIS-O", "IRIS-H", "IRIS-EH", "IRIS-EOV",
+    "IRIS-V", "IRIS-G", "IRIS-F",
     # DMA / engine identifiers
     "ASPDMA", "TSASPDMA", "DSASPDMA", "PDMA", "CSDMA", "DSDMA", "IDMA",
     "CIRIS", "ACCORD", "CONSCIENCE",
@@ -266,8 +266,39 @@ STOPWORD_DENSITY_MAX = 0.35
 # varying per locale). The other tests in this module (canonical verbs,
 # identifier tokens, label-placeholder, [EN] residuals) still run.
 POLYGLOT_PROMPT_FILENAMES: frozenset[str] = frozenset({
-    "optimization_veto_conscience.yml",  # v2.0+
+    "voice_conscience.yml",  # IRIS-V: CIRIS-EOV's polyglot encoding carried forward
 })
+
+
+# Localized DMA prompts that are English byte copies of a changed English template, waiting for the translate lane
+# (localization/prompt_localize.py: "commit English copies in the 28 locale folders ... then dispatch the lane"; a field
+# identical to English counts as missing). The checks that flag English text in a locale file are xfail(strict=True)
+# for exactly these files: a strict xfail turns red the moment the lane translates one, so the entry is removed then.
+# None is named. pdma_ethical.yml and idma.yml were, until 2026-12-04, when they became one file for every locale
+# (UNIVERSAL_DMA_PROMPTS) and their copies were deleted.
+PENDING_LANE: frozenset[str] = frozenset()
+#: The same, for conscience prompt files. None is named either: IRIS-F's copies (fidelity_conscience.yml, the one
+#: localized conscience prompt) are English seeds until the lane translates them, and the English-text checks are
+#: left RED for them rather than marked, so the gap is seen and nothing here needs editing when the lane lands.
+PENDING_LANE_CONSCIENCE: frozenset[str] = frozenset()
+PENDING_LANE_XFAIL = pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "English copy of the m4-next template until the translate lane (localization/prompt_localize.py) "
+        "translates it"
+    ),
+)
+
+
+def _lane_params(files: List[Path]) -> List[Any]:
+    """``files`` as parametrize values, the PENDING_LANE DMA prompts marked xfail(strict=True)."""
+    return [
+        pytest.param(fp, marks=PENDING_LANE_XFAIL)
+        if (fp.name in PENDING_LANE and fp.parent.parent.parent.name == "prompts" and "dma" in fp.parts)
+        or (fp.name in PENDING_LANE_CONSCIENCE and "conscience" in fp.parts)
+        else fp
+        for fp in files
+    ]
 
 
 # Canonical wire-protocol tokens. These MUST appear in every locale's prompt
@@ -286,14 +317,14 @@ ACTION_VERB_TOKENS = (
     "MEMORIZE", "RECALL", "FORGET", "TASK_COMPLETE",
 )
 SOFT_IDENTITY_TOKENS = (
-    "IRIS-E", "IRIS-C", "IRIS-O", "IRIS-H",
+    "IRIS-V", "IRIS-G", "IRIS-F",
     "PDMA", "CSDMA", "DSDMA", "IDMA", "ASPDMA", "TSASPDMA", "DSASPDMA",
     "CIRIS",
 )
 SOFT_ALLOWED_LOSS = 1  # institutional names: lose ≤1 mention per file
 
 
-def _count_token(text: str, token: str) -> int:
+def _count_token(text: str, token: str, *, base: bool = False) -> int:
     """Count a canonical Latin token, ignoring what script follows it.
 
     `\b` is a boundary between a word char and a non-word char, and Korean,
@@ -309,7 +340,11 @@ def _count_token(text: str, token: str) -> int:
     Base counts are unaffected (the base file is English); locale counts can
     only rise, so this removes false failures without weakening the check.
     """
-    return len(re.findall(rf"(?<![A-Za-z0-9_]){re.escape(token)}(?![A-Za-z0-9_])", text))
+    # In the English base, a token that opens an upper-case compound (the heading TOOL-SPECIFIC) is prose a locale
+    # translates, not the token: the same rule as localization/prompt_localize._count. A locale's own compounds
+    # (TOOL-Aktion) are counted.
+    tail = r"(?![A-Za-z0-9_]|-[A-Z])" if base else r"(?![A-Za-z0-9_])"
+    return len(re.findall(rf"(?<![A-Za-z0-9_]){re.escape(token)}{tail}", text))
 
 
 # Catches lines like
@@ -421,12 +456,17 @@ def register_locale_tests(globals_dict: Dict[str, Any], locale: str) -> None:
 
     def test_localized_dirs_exist() -> None:
         assert DMA_DIR.is_dir(), f"missing DMA {locale} locale dir: {DMA_DIR}"
-        assert CONS_DIR.is_dir(), f"missing conscience {locale} locale dir: {CONS_DIR}"
         assert LOC_JSON.is_file(), f"missing localization JSON: {LOC_JSON}"
 
     def test_at_least_one_dma_and_conscience_file_present() -> None:
+        """The DMAs ship locale copies. Of the conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md) only IRIS-F does
+        (through the i18n lane): IRIS-V is one polyglot prompt and IRIS-G engine English, so a locale copy of either
+        would shadow the one file every locale must read."""
+        from ciris_engine.logic.conscience.prompt_loader import UNIVERSAL_CONSCIENCE_PROMPTS
+
         assert len(DMA_FILES) >= 6, f"expected ≥6 DMA YAMLs in {DMA_DIR}, found {len(DMA_FILES)}"
-        assert len(CONS_FILES) >= 1, f"expected ≥1 conscience YAML, found {len(CONS_FILES)}"
+        shadowing = [p.name for p in CONS_FILES if p.stem in UNIVERSAL_CONSCIENCE_PROMPTS]
+        assert not shadowing, f"locale copies of universal conscience prompts in {CONS_DIR}: {shadowing}"
 
     if ALL_FILES:
         @pytest.mark.parametrize("fp", ALL_FILES, ids=lambda p: f"{p.parent.parent.name}/{p.name}")
@@ -444,7 +484,7 @@ def register_locale_tests(globals_dict: Dict[str, Any], locale: str) -> None:
         test_no_en_placeholder_residuals_in_yml = _test_no_en_placeholder_no_files  # type: ignore[assignment]
 
     if spec.is_latin and ALL_FILES:
-        @pytest.mark.parametrize("fp", ALL_FILES, ids=lambda p: f"{p.parent.parent.name}/{p.name}")
+        @pytest.mark.parametrize("fp", _lane_params(ALL_FILES), ids=lambda p: f"{p.parent.parent.name}/{p.name}")
         def test_natural_language_strings_are_in_target_language(fp: Path) -> None:
             """Latin-script locale: long strings dominated by English stopwords
             indicate English text leaked through. Allow some English (CIRIS,
@@ -479,7 +519,7 @@ def register_locale_tests(globals_dict: Dict[str, Any], locale: str) -> None:
                 f"by English (should be in {spec.name}):\n" + "\n".join(violations)
             )
     elif not spec.is_latin and ALL_FILES:
-        @pytest.mark.parametrize("fp", ALL_FILES, ids=lambda p: f"{p.parent.parent.name}/{p.name}")
+        @pytest.mark.parametrize("fp", _lane_params(ALL_FILES), ids=lambda p: f"{p.parent.parent.name}/{p.name}")
         def test_natural_language_strings_are_in_target_script(fp: Path) -> None:
             """Non-Latin locale: each natural-language string must be ≥30%
             target-script characters (after stripping technical tokens) so
@@ -592,7 +632,7 @@ def register_locale_tests(globals_dict: Dict[str, Any], locale: str) -> None:
             loc_text = fp.read_text(encoding="utf-8")
             violations = []
             for tok in ACTION_VERB_TOKENS:
-                base_n = _count_token(base_text, tok)
+                base_n = _count_token(base_text, tok, base=True)
                 if base_n == 0:
                     continue
                 loc_n = _count_token(loc_text, tok)
@@ -609,7 +649,7 @@ def register_locale_tests(globals_dict: Dict[str, Any], locale: str) -> None:
 
         @pytest.mark.parametrize("fp", ALL_FILES, ids=lambda p: f"{p.parent.parent.name}/{p.name}")
         def test_canonical_identifier_tokens_mostly_preserved(fp: Path) -> None:
-            """Engine identifiers (IRIS-E/C/O/H, PDMA/CSDMA/DSDMA/IDMA/ASPDMA/
+            """Engine identifiers (IRIS-V/G/F, PDMA/CSDMA/DSDMA/IDMA/ASPDMA/
             TSASPDMA, CIRIS) appear mostly in prose context. They aren't
             wire-protocol critical, but losing more than one occurrence per
             file means the agent over-translated and the LLM may forget the
@@ -626,7 +666,7 @@ def register_locale_tests(globals_dict: Dict[str, Any], locale: str) -> None:
             loc_text = fp.read_text(encoding="utf-8")
             violations = []
             for tok in SOFT_IDENTITY_TOKENS:
-                base_n = _count_token(base_text, tok)
+                base_n = _count_token(base_text, tok, base=True)
                 if base_n == 0:
                     continue
                 loc_n = _count_token(loc_text, tok)
@@ -642,7 +682,7 @@ def register_locale_tests(globals_dict: Dict[str, Any], locale: str) -> None:
             )
 
     if ALL_FILES:
-        @pytest.mark.parametrize("fp", ALL_FILES, ids=lambda p: f"{p.parent.parent.name}/{p.name}")
+        @pytest.mark.parametrize("fp", _lane_params(ALL_FILES), ids=lambda p: f"{p.parent.parent.name}/{p.name}")
         def test_label_placeholder_lines_translated(fp: Path) -> None:
             """No English `Label: {placeholder}` line in the base prompt
             may survive untranslated into a localized file.

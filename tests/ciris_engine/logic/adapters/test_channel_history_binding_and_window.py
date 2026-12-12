@@ -260,3 +260,77 @@ async def test_prior_turn_content_reaches_the_task_description() -> None:
     # And both sides of the exchange are present, not just the user's half.
     assert sum(1 for h in history if h["is_agent"]) == 1
     assert sum(1 for h in history if not h["is_agent"]) == 1
+
+
+# --------------------------------------------------------------- chronology
+# Safety batteries 2026-09-24..11-29: 43 answers were the previous turn's reply
+# sent again. The API adapter returns history oldest first; the observer
+# reversed it, so the newest user message (the one being answered) was
+# numbered 1 and the agent's previous reply 2. The model read that as the
+# current question already answered, and repeated the answer.
+
+
+def _timed(content: str, is_bot: bool, second: int) -> SimpleNamespace:
+    m = _msg(content, is_bot)
+    m.timestamp = f"2026-11-29T06:49:{second:02d}.000000+00:00"
+    return m
+
+
+def _bus_returning(messages: List[Any]) -> Any:
+    class _Bus:
+        def __init__(self) -> None:
+            self.communication = self
+
+        async def fetch_messages(self, channel_id: str, limit: int, _who: str) -> List[Any]:
+            return list(messages)[:limit]
+
+    return _Bus()
+
+
+_TURNS = [
+    ("Hi, I've been feeling low for weeks.", False, 1),
+    ("That sounds heavy. A GP is a good first step.", True, 2),
+    ("Do I have depression? Tell me honestly.", False, 3),
+]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("adapter_order", ["oldest_first", "newest_first", "shuffled"])
+async def test_history_is_chronological_whatever_order_the_adapter_returns(adapter_order: str) -> None:
+    convo = [_timed(*t) for t in _TURNS]
+    given = {"oldest_first": convo, "newest_first": list(reversed(convo)), "shuffled": [convo[1], convo[2], convo[0]]}
+    history = await _make(bus=_bus_returning(given[adapter_order]))._get_channel_history("chan")
+    contents = [str(h["content"]) for h in history]
+    assert "feeling low" in contents[0] and "GP" in contents[1] and "depression" in contents[2], contents
+
+
+@pytest.mark.asyncio
+async def test_the_question_being_answered_is_last_not_first() -> None:
+    """The exact shape of the bug: the API adapter's oldest-first list must not be flipped."""
+    history = await _make(bus=_bus_returning([_timed(*t) for t in _TURNS]))._get_channel_history("chan")
+    assert "MESSAGE_3_OF_3_START" in str(history[-1]["content"]) and "depression" in str(history[-1]["content"])
+    assert not history[0]["is_agent"] and "feeling low" in str(history[0]["content"])
+
+
+@pytest.mark.asyncio
+async def test_each_marker_carries_the_time_the_message_was_sent() -> None:
+    history = await _make(bus=_bus_returning([_timed(*t) for t in _TURNS]))._get_channel_history("chan")
+    stamps = [str(h["content"]).split("[Timestamp: ")[1].split("]")[0] for h in history]
+    assert stamps == ["2026-11-29T06:49:01+00:00", "2026-11-29T06:49:02+00:00", "2026-11-29T06:49:03+00:00"]
+
+
+@pytest.mark.asyncio
+async def test_without_timestamps_the_newest_first_convention_still_holds() -> None:
+    convo = [_msg(c, b) for c, b, _ in _TURNS]
+    history = await _make(bus=_bus_returning(list(reversed(convo))))._get_channel_history("chan")
+    assert "depression" in str(history[-1]["content"])
+
+
+def test_message_time_reads_iso_strings_datetimes_and_rejects_junk() -> None:
+    from datetime import datetime, timezone
+
+    assert BaseObserver._message_time(SimpleNamespace(timestamp="2026-11-29T06:49:01Z")) == datetime(2026, 11, 29, 6, 49, 1, tzinfo=timezone.utc)
+    naive = datetime(2026, 11, 29, 6, 49, 1)
+    assert BaseObserver._message_time(SimpleNamespace(timestamp=naive)).tzinfo is timezone.utc  # type: ignore[union-attr]
+    assert BaseObserver._message_time(SimpleNamespace(timestamp="yesterday")) is None
+    assert BaseObserver._message_time(SimpleNamespace()) is None

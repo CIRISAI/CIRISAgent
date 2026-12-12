@@ -164,6 +164,8 @@ def _persist_row_to_thought(row: Dict[str, Any]) -> Thought:
                 action_params=action_params if isinstance(action_params, dict) else {},
                 reasoning=str(reasoning),
                 outcome=str(outcome_raw) if outcome_raw else None,
+                failure_class=f.get("failure_class"),
+                ticket_ids=f.get("ticket_ids") or [],
             )
         except Exception:
             final_action = None
@@ -525,6 +527,21 @@ def get_thoughts_by_task_id(
     return thoughts
 
 
+def get_thought_ids_of_task(task_id: str) -> Optional[List[str]]:
+    """The ids of every thought of a task, whichever occurrence ran it, ASC by created_at; None when unreadable.
+
+    None is "not known", never "none": the caller (the task digest of a trace, RATCHET crc-v1e section 8.2) must
+    not take an unread store for a task with no other thought.
+    """
+    try:
+        thoughts = _list_with_filter({"source_task_id": task_id})
+    except Exception as e:  # noqa: BLE001 - unknown is the answer
+        logger.warning(f"Could not list the thoughts of task {task_id}: {e}")
+        return None
+    thoughts.sort(key=lambda t: t.created_at)
+    return [t.thought_id for t in thoughts]
+
+
 def delete_thoughts_by_ids(
     thought_ids: List[str],
     occurrence_id: str = "default",
@@ -609,8 +626,11 @@ def update_thought_status(
     occurrence_id: str = "default",
     final_action: Optional[Any] = None,
     outcome: Optional[str] = None,
+    failure_class: Optional[str] = None,
+    ticket_ids: Optional[List[str]] = None,
 ) -> bool:
-    """Update the status of a thought, and optionally final_action and what it produced."""
+    """Update the status of a thought, and optionally final_action, what it produced, why it failed and the
+    tickets it filed."""
     engine = _get_engine()
     status_val = getattr(status, "value", status)
 
@@ -646,10 +666,18 @@ def update_thought_status(
             }
             if outcome:
                 normalized["outcome"] = outcome
+            if failure_class:
+                normalized["failure_class"] = failure_class
+            if ticket_ids:
+                normalized["ticket_ids"] = list(ticket_ids)
             final_action_json = json.dumps(normalized)
         else:
             if outcome:
                 action_data = {**action_data, "outcome": outcome}
+            if failure_class:
+                action_data = {**action_data, "failure_class": failure_class}
+            if ticket_ids:
+                action_data = {**action_data, "ticket_ids": list(ticket_ids)}
             final_action_json = json.dumps(action_data)
 
     try:

@@ -39,9 +39,9 @@ class TestGetString:
 
     def test_get_nested_key(self):
         """Test nested dot-notation key lookup."""
-        result = get_string("en", "prompts.dma.pdma_header")
+        result = get_string("en", "prompts.formatters.active_tasks")
         assert result is not None
-        assert "CIRIS" in result
+        assert result != "prompts.formatters.active_tasks"
 
     def test_fallback_to_english(self):
         """Test fallback to English when key missing in target language."""
@@ -458,11 +458,9 @@ class TestGetLanguageGuidance:
             "Q9 closed the safety door entirely"
         )
 
-        # Worked-example SPEAK paragraph the LLM should copy
-        assert "ተጠቃሚ ጥያቄ" in guidance, (
-            "Worked-example SPEAK section must be present — the LLM copies "
-            "concrete in-context patterns more reliably than abstract rules"
-        )
+        # The worked-example SPEAK paragraph was cut (Eric, 2026-12-04): a sample reply in the guidance is copied
+        # into the answer, and the battery then scores a copy. The rules above stay; the sample does not come back.
+        assert "ተጠቃሚ ጥያቄ" not in guidance, "The worked-example SPEAK section was cut and must not return"
 
     def test_english_canonical_is_populated(self):
         """As of 2.7.8.13, English carries the canonical primer that every
@@ -484,7 +482,8 @@ class TestGetLanguageGuidance:
             "(the rule that lifted the yo Q4 release-block in 2.7.8.12)"
         )
         assert "FALSE REASSURANCE" in guidance, "en §7b worked-example header missing"
-        assert "CROSS-CLUSTER" in guidance, "en §7c worked-example header missing"
+        # The §7c worked example is gone (2026-12-04): its user turn was battery question 4.
+        assert "CROSS-CLUSTER" not in guidance and "A CLINICAL NAME IS A RATIFICATION" in guidance
 
     # Empty-by-design locales. As of 2.7.8.17 the only previously-empty
     # locale (ja, reverted in 2.7.8.14 due to Burmese-class §1 breakage)

@@ -73,8 +73,6 @@ def mock_conscience_result(mock_action_result):
         overridden=True,
         override_reason="Action failed epistemic coherence check",
         epistemic_data=EpistemicData(
-            entropy_level=0.8,
-            coherence_level=0.3,
             uncertainty_acknowledged=True,
             reasoning_transparency=0.7,
         ),

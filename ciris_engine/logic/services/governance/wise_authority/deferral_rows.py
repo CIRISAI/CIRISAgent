@@ -39,6 +39,7 @@ member ``dimension``, never in ``attestation_type``.
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import asyncio
 import hashlib
 import json
@@ -55,6 +56,7 @@ from ciris_engine.schemas.services.authority.deferral_rows import (
     DeferralRowRefusalKind,
     DeferralRowView,
 )
+from ciris_engine.schemas.runtime.tool_rule import ToolRule
 
 logger = logging.getLogger(__name__)
 
@@ -118,6 +120,70 @@ def rows_available() -> bool:
 def sha256_hex(text: str) -> str:
     """Lowercase hex SHA-256 of the UTF-8 text: the digest form every row carries."""
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+#: Domain tag of the digest that commits to an amendment's text AND its M-1 justification.
+AMENDMENT_COMMITMENT_TAG = "ciris.identity_amendment.commitment.v2\n"
+
+
+def amendment_commitment(
+    text: str, m1_justification: Optional[str] = None, tool_rule: Optional[ToolRule] = None
+) -> str:
+    """The digest a Wise Authority's approval signs for an identity amendment (Eric, 2026-11-30).
+
+    With a justification: sha256 over a tagged canonical JSON of the text and the M-1 justification the
+    Wise Authority was shown, so the approval signs the reason with the rule. Before, the digest covered the
+    text only, and the justification was stored unsigned and never shown again: a conscience that later
+    judged the rule had no reason for it in front of it (Market 4 ac-02, ac-03).
+
+    With a tool rule (the structured ``{who, tool, effect}`` the Wise Authority set on approve): its canonical
+    JSON is folded into the same tagged payload under ``tool_rule``, ONLY when present, so every digest without
+    one is byte-identical to before. A stored rule the digest does not commit to leaves the amendment
+    unverified, so it narrows nothing.
+
+    Without either (a text the Wise Authority edited, whose justification the agent writes afterwards; every
+    approval before this change): sha256 of the text, as it always was. The node treats the digest as
+    opaque: it only checks that the response row and the amendment row carry the same one.
+    """
+    justification = (m1_justification or "").strip()
+    if not justification and tool_rule is None:
+        return sha256_hex(text)
+    body: Dict[str, object] = {"amendment_text": text}
+    if justification:
+        body["m1_justification"] = justification
+    if tool_rule is not None:
+        body["tool_rule"] = tool_rule.canonical()
+    payload = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return sha256_hex(AMENDMENT_COMMITMENT_TAG + payload)
+
+
+def signed_justification(
+    text: str, m1_justification: Optional[str], digest: Optional[str], tool_rule: Optional[ToolRule] = None
+) -> Optional[str]:
+    """The justification ``digest`` commits to together with ``text`` (and ``tool_rule``, when given), or None.
+
+    None when there is none, when the digest covers the text alone, or when it matches neither.
+    """
+    justification = (m1_justification or "").strip()
+    if not digest or not justification:
+        return None
+    return justification if amendment_commitment(text, justification, tool_rule) == digest else None
+
+
+def commitment_covers(
+    text: str, m1_justification: Optional[str], digest: Optional[str], tool_rule: Optional[ToolRule] = None
+) -> bool:
+    """True when ``digest`` commits to ``text`` and to exactly ``tool_rule`` (None: no rule).
+
+    With this justification, or without one. A rule the digest does not commit to is not covered, and neither
+    is a digest that commits to a rule when ``tool_rule`` is None.
+    """
+    if not digest:
+        return False
+    return (
+        signed_justification(text, m1_justification, digest, tool_rule) is not None
+        or amendment_commitment(text, None, tool_rule) == digest
+    )
 
 
 def deferral_room_id() -> Optional[str]:
@@ -243,7 +309,9 @@ PREV_PARAM = "prev"
 REASON_PREV_UNSUPPORTED = "deferral.identity_amendment_prev_unsupported"
 
 
-async def emit_identity_amendment(approved_text: str, authorized_by: str, request_id: str, prev: str) -> str:
+async def emit_identity_amendment(
+    approved_text: str, authorized_by: str, request_id: str, prev: str, amendment_digest: Optional[str] = None
+) -> str:
     """Sign ``identity_amendment:v1`` citing the approved response to ``request_id``, this agent's deferral.
 
     ``approved_text`` is the EXACT text the Wise Authority approved (#1366 F1),
@@ -270,7 +338,13 @@ async def emit_identity_amendment(approved_text: str, authorized_by: str, reques
             )
         )
     return await _call_kw(
-        "emit_identity_amendment", sha256_hex(approved_text), authorized_by, request_id, **{PREV_PARAM: prev}
+        # The digest the approval signed (text, or text and M-1 justification): the caller holds it. The node
+        # checks it equals the response row's.
+        "emit_identity_amendment",
+        amendment_digest or sha256_hex(approved_text),
+        authorized_by,
+        request_id,
+        **{PREV_PARAM: prev},
     )
 
 
@@ -322,6 +396,8 @@ def _view(item: object) -> Optional[DeferralRowView]:
     """One stored row as a typed view, or None when it is not one of the deferral rows."""
     if not isinstance(item, dict):
         return None
+    if "attestation_envelope" not in item and "row" in item:
+        return _view_v62(item)
     envelope = item.get("attestation_envelope")
     env: Dict[str, object] = envelope if isinstance(envelope, dict) else {}
 
@@ -353,6 +429,46 @@ def _view(item: object) -> Optional[DeferralRowView]:
         evidence_refs=evidence,
         room_id=text("community_key_id"),
         prev=str(prev) if isinstance(prev, str) and prev else None,
+    )
+
+
+def _view_v62(item: Dict[str, object]) -> Optional[DeferralRowView]:
+    """A 0.6 node's row (persist 62, CIRISServer ``agent_deferral::deferral_rows``): flat members, digests in hex.
+
+    ``{row, dimension, iss, sub, author, asserted_at_ms, deferral_id, reason_digest, amendment_digest, answers,
+    cites, prev, room}``. Read as the 0.5 envelope shape was, the dimension was never found and every row read as
+    not held: on 0.6 no base link and no amendment verified (RATCHET run 47563328615, rv-01 and ac-01).
+    """
+
+    def text(key: str) -> Optional[str]:
+        value = item.get(key)
+        return str(value) if isinstance(value, str) and value else None
+
+    dimension = text("dimension")
+    if dimension not in DEFERRAL_ROW_DIMENSIONS:
+        return None
+    raw_cites = item.get("cites")
+    cites = [str(c) for c in raw_cites if isinstance(c, str) and c] if isinstance(raw_cites, list) else []
+    millis = item.get("asserted_at_ms")
+    asserted_at = (
+        datetime.fromtimestamp(millis / 1000, tz=timezone.utc).isoformat() if isinstance(millis, (int, float)) else ""
+    )
+    return DeferralRowView(
+        attestation_id=str(item.get("row", "")),
+        dimension=str(dimension),
+        attestation_type="",
+        attesting_key_id=text("author") or text("iss") or "",
+        attested_key_id=text("sub") or "",
+        asserted_at=asserted_at,
+        deferral_id=text("deferral_id"),
+        reason_digest=text("reason_digest"),
+        references_attestation_id=text("answers"),
+        amendment_digest=text("amendment_digest"),
+        # persist 62's identity_amendment cites exactly one row, the approving response (refs.also.cites).
+        authorized_by=cites[0] if len(cites) == 1 else None,
+        evidence_refs=cites,
+        room_id=text("room"),
+        prev=text("prev"),
     )
 
 

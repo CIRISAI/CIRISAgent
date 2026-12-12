@@ -43,8 +43,6 @@ class TestPromptBraceEscaping:
         """Verify base prompt files exist."""
         expected_prompts = [
             "pdma_ethical.yml",
-            "csdma_common_sense.yml",
-            "dsdma_base.yml",
             "idma.yml",
             "action_selection_pdma.yml",
             "tsaspdma.yml",

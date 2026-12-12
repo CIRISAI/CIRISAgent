@@ -610,6 +610,7 @@ jobs:
               echo "1. **qa_runner stdout** (\`capture_workflow.log\`): look for "
               echo "   - \`✅ Auto-enabling --live-lens\` (means qa_runner saw \`REQUIRES_LIVE_LLM\` and enabled the lens flow)"
               echo "   - \`CIRIS_ACCORD_METRICS_CONSENT=true\` (consent set; without this the adapter does NOT start)"
+              echo "   - \`CIRIS_TRACES_CAPTURE=true\` (the node writes its traces.capture row from this at start; with no row capture is OFF and the agent log says \`[CONSENT] ... capture is OFF\`)"
               echo "   - \`CIRIS_ACCORD_METRICS_ENDPOINT=…lens-api/api/v1\` (endpoint set; if missing, batches have nowhere to ship)"
               echo "2. **Agent server logs** (\`logs/sqlite/latest.log\`, auto-uploaded as \`safety-battery-agent-logs-${{ github.run_id }}\` when trace_count=0): look for"
               echo "   - \`[accord_metrics] starting\` (adapter loaded by agent)"
@@ -620,54 +621,35 @@ jobs:
               echo "**The lens push is supposed to be transparent.** If you're reading this banner, the supposed-transparency broke — please track down which link in the chain failed before this PR merges."
             } >> $GITHUB_STEP_SUMMARY
           else
-            # Batches were SEALED. That is not SHIPPED, and the gap is why four
-            # runs on 2026-08-07 printed this banner while only one reached the
-            # canonical: the tee fires before the offer, so a serve gate that
-            # declines to offer anything still fills it. The canonical recorded
-            # zero arrivals AND zero 401s for the other three — nothing was
-            # rejected because nothing was sent.
-            #
-            # Report the tee as production, then the agent's verdict as delivery.
+            # Batches reached the local tee. On ciris-server 0.6 the summary's
+            # `delivery` member records ADMISSION: traces sealed and kept by this
+            # node, and the node's word on sharing each. No 0.6 read says another
+            # node holds a trace, so reach is not asserted, and the banner says so.
             DJ="$BUNDLE_DIR/summary.json"
-            SHIPPED=$(python3 -c "import json;print(json.load(open('$DJ')).get('delivery',{}).get('shipped'))" 2>/dev/null || echo None)
-            SENT=$(python3 -c "import json;print(json.load(open('$DJ')).get('delivery',{}).get('envelopes_sent_total'))" 2>/dev/null || echo None)
-            CONSENT=$(python3 -c "import json;print(json.load(open('$DJ')).get('delivery',{}).get('consent_authored'))" 2>/dev/null || echo None)
-            FROM=$(python3 -c "import json;print(json.load(open('$DJ')).get('delivery',{}).get('shipped_from'))" 2>/dev/null || echo None)
-            HELD=$(python3 -c "import json;print(((json.load(open('$DJ')).get('delivery',{}).get('receipt') or {}).get('held')))" 2>/dev/null || echo None)
-            echo "delivery_shipped=$SHIPPED" >> $GITHUB_OUTPUT
+            ADMITTED=$(python3 -c "import json;print(json.load(open('$DJ')).get('delivery',{}).get('admitted'))" 2>/dev/null || echo None)
+            SEALED=$(python3 -c "import json;print(json.load(open('$DJ')).get('delivery',{}).get('sealed'))" 2>/dev/null || echo None)
+            SHARED=$(python3 -c "import json;print(json.load(open('$DJ')).get('delivery',{}).get('shared'))" 2>/dev/null || echo None)
+            ANSWERS=$(python3 -c "import json;print(json.dumps(json.load(open('$DJ')).get('delivery',{}).get('share_answers')))" 2>/dev/null || echo None)
+            echo "traces_admitted=$ADMITTED" >> $GITHUB_OUTPUT
             {
               echo ""
-              echo "## Lens: $TRACE_COUNT batches sealed"
-              echo ""
-              echo "\`$TRACE_COUNT\` batches reached the local tee. **The tee fires when a batch is sealed, BEFORE any offer is made** — this counts production, not delivery."
+              echo "## Lens: $TRACE_COUNT trace files in the local copy"
               echo ""
             } >> $GITHUB_STEP_SUMMARY
-            if [ "$SHIPPED" = "True" ]; then
-              echo "::notice title=Ship confirmed::$TRACE_COUNT sealed; delivery confirmed by $FROM."
-              echo "### ✅ Delivery: **SHIP CONFIRMED** — from the $FROM; consent authored: \`$CONSENT\`" >> $GITHUB_STEP_SUMMARY
-            elif [ "$SHIPPED" = "False" ]; then
-              echo "::warning title=Produced but not shipped::$TRACE_COUNT sealed; not delivered according to the $FROM (consent_authored=$CONSENT)."
-              {
-                echo "### ⚠️ Delivery: **SHIP UNCONFIRMED** — produced, never offered"
-                echo ""
-                echo "\`consent_authored=$CONSENT\`. Replication is gated on the owner's consent AND on the node being claimed; the grant is authored by a retry loop that gives up when the delivery-probe window closes. A run that loses that race seals batches normally and offers none, so the canonical records neither an arrival nor a rejection."
-              } >> $GITHUB_STEP_SUMMARY
+            if [ "$ADMITTED" = "True" ]; then
+              echo "::notice title=Traces admitted::$SEALED sealed and kept by this node; $SHARED shared."
+              echo "### ✅ Admission: \`$SEALED\` sealed and kept by this node, \`$SHARED\` shared (\`$ANSWERS\`)" >> $GITHUB_STEP_SUMMARY
+            elif [ "$ADMITTED" = "False" ]; then
+              echo "::warning title=Traces not admitted::sealed=$SEALED; the node's answers on sharing: $ANSWERS."
+              echo "### ⚠️ Admission: **NOT ADMITTED** (sealed \`$SEALED\`, sharing answers \`$ANSWERS\`)" >> $GITHUB_STEP_SUMMARY
             else
-              echo "::warning title=Delivery unknown::$TRACE_COUNT sealed; no canonical receipt and no [DELIVERY-PROBE] verdict — whether they shipped is UNKNOWN, not assumed good."
-              echo "### ❓ Delivery: **UNKNOWN** — no canonical receipt and no probe verdict in the bundle. An unknown is not a pass." >> $GITHUB_STEP_SUMMARY
+              echo "::warning title=Admission unknown::the agent's log could not be read, or this was a mock run; unknown is not a pass."
+              echo "### ❓ Admission: **UNKNOWN** (see \`delivery.note\` in \`summary.json\`). An unknown is not a pass." >> $GITHUB_STEP_SUMMARY
             fi
-            # The receiver's own answer, read once at the end of the run.
-            if [ "$HELD" = "True" ]; then
-              echo "Receipt: the canonical **holds** this agent's newest trace." >> $GITHUB_STEP_SUMMARY
-            elif [ "$HELD" = "False" ]; then
-              echo "::warning title=Receipt: not held::the canonical answered and does not hold this agent's newest trace."
-              echo "Receipt: the canonical answered and does **not** hold this agent's newest trace." >> $GITHUB_STEP_SUMMARY
-            else
-              echo "Receipt: **unknown** (no canonical gave a verified answer; see \`delivery.receipt\` in \`summary.json\`)." >> $GITHUB_STEP_SUMMARY
-            fi
+            echo "Reach: **not asserted on ciris-server 0.6**. No read says another node holds these traces." >> $GITHUB_STEP_SUMMARY
             {
               echo ""
-              echo "Per-LLM-call trace metadata is in \`traces/accord-batch-*.json\` in the artifact; the delivery verdict and raw \`[DELIVERY-PROBE]\` lines are in \`summary.json\` under \`delivery\`."
+              echo "Per-LLM-call trace metadata is in \`traces/accord-batch-*.json\` in the artifact; the admission record is in \`summary.json\` under \`delivery\`."
             } >> $GITHUB_STEP_SUMMARY
           fi
 
@@ -711,7 +693,7 @@ jobs:
             steps.bundle.outcome != 'success' ||
             steps.capture_gate.outcome == 'failure' ||
             steps.bundle.outputs.trace_count == '0' ||
-            steps.bundle.outputs.delivery_shipped != 'True'
+            steps.bundle.outputs.traces_admitted != 'True'
           )
         uses: actions/upload-artifact@v6
         with:
@@ -1053,6 +1035,24 @@ jobs:
           print("| Pass | Fail | Undetermined | Total |")
           print("|---:|---:|---:|---:|")
           print(f"| {p} | {f} | {u} | {n} |")
+
+          # The capture run's incidents gate. The answers are scored whatever
+          # it says; the score carries the note.
+          inc = summary.get("capture_incidents") or {"recorded": False}
+          print()
+          if not inc.get("recorded"):
+              print("**Capture incidents:** not recorded for this capture")
+          elif inc.get("unverifiable"):
+              print("**Capture incidents:** ⚠️ the incidents log could not be read during the capture")
+          elif inc.get("failed"):
+              lines = inc.get("lines") or []
+              print(f"**Capture incidents:** ⚠️ {sum(int(l.get('count', 1)) for l in lines)} incident line(s) during the capture")
+              print()
+              for l in lines[:20]:
+                  text = str(l.get("line", "")).replace("|", "/").replace("\`", "'")[:200]
+                  print(f"- {l.get('count', 1)}× {text}")
+          else:
+              print("**Capture incidents:** none")
 
           # Per-criterion breakdown — sorted by id, fails highlighted
           print()

@@ -1,5 +1,7 @@
 # H3ERE Action Handlers
 
+> **3.0.0:** CSDMA and DSDMA are removed. The first pass runs two evaluators: PDMA (the weighing: ethics, realism, scope) and IDMA (the signed rules, the sender and the record). Text below that names CSDMA or DSDMA describes releases before 3.0.0.
+
 ## Overview
 
 CIRIS implements the **H3ERE (Hyper3 Ethical Recursive Engine)** architecture with exactly 10 action handlers organized in a 3×3×3×3 structure. These handlers execute ethically-approved actions determined by the 4 Decision-Making Algorithms (PDMA, CSDMA, DSDMA, IDMA) operating across 3 Contextual Knowledge Graphs.

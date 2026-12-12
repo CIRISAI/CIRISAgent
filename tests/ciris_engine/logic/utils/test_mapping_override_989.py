@@ -30,8 +30,8 @@ FORMERLY_IMMUNE = (
     "action_selection_pdma.closing_reminder",
     "action_selection_pdma.action_params_observe_guidance",
     "action_selection_pdma.action_params_ponder_guidance",
-    "action_selection_pdma.action_params_speak_csdma_guidance",
-    "action_selection_pdma.reasoning_csdma_guidance",
+    "action_selection_pdma.action_params_speak_ambiguity_guidance",
+    "action_selection_pdma.reasoning_ambiguity_guidance",
 )
 
 
@@ -90,7 +90,7 @@ def test_only_the_named_template_is_touched(tmp_path, monkeypatch: pytest.Monkey
     in the fix for a silent-wrong-value bug."""
     _activate(tmp_path, monkeypatch, {"action_selection_pdma.system_header": "ASPDMA-ONLY"})
     try:
-        other = apply_research_overrides_to_mapping("csdma_common_sense", {"system_header": "mine"})
+        other = apply_research_overrides_to_mapping("idma", {"system_header": "mine"})
         assert other["system_header"] == "mine"
     finally:
         ro.reset_research_overrides()

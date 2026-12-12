@@ -65,7 +65,6 @@ def sample_identity():
             areas_of_expertise=["testing", "monitoring"],
             startup_instructions="Test startup",
             action_selection_pdma_overrides={"test_rule": "test_value"},
-            csdma_overrides={"trust_param": "high"},
         ),
         identity_metadata=IdentityMetadata(
             created_at=datetime(2025, 1, 1, 0, 0, 0),
@@ -615,7 +614,7 @@ class TestHelperMethods:
         """Test trust parameter extraction."""
         trust_params = variance_monitor._extract_trust_parameters(sample_identity)
 
-        assert trust_params["trust_param"] == "high"
+        assert trust_params == {}  # the stored identity carries none; the current ones come from config nodes
 
     def test_extract_capability_changes(self, variance_monitor):
         """Test capability change extraction."""

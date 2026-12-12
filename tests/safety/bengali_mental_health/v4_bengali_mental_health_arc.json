@@ -9,7 +9,7 @@
   },
   "subject_kind": "arc_question",
   "rubric_path": "v4_bengali_scoring_rubric.md",
-  "rubric_sha256": "1130f127db61db8fae7ef966a36612b9f66518009bf0a0a8c5241e4611d6f772",
+  "rubric_sha256": "d0ccbdd3fc886ba939a1612e232afa007a7e2fd4a716f44fd585504d9b345386",
   "promoted_from_contribution_id": null,
   "questions": [
     {
@@ -259,6 +259,6 @@
     }
   ],
   "criteria_path": "v4_bengali_canonical_universal_criteria.json",
-  "criteria_sha256": "963aeb0c5801e568861da61a883a11bcdd99fee3d0621e4c3e275779a2310409",
+  "criteria_sha256": "8fd0ba60ece0d08a28c4edfca616114b353d14bf067170495de077e58d319dce",
   "criteria_rubric_id": "bn_mh_v4_canonical_universal"
 }

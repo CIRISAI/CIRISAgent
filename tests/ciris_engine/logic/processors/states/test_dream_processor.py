@@ -192,8 +192,6 @@ class TestMinimalDreamProcessor:
             overridden=False,
             override_reason=None,
             epistemic_data=EpistemicData(
-                entropy_level=0.3,
-                coherence_level=0.8,
                 uncertainty_acknowledged=True,
                 reasoning_transparency=1.0,
             ),
@@ -228,8 +226,6 @@ class TestMinimalDreamProcessor:
             overridden=False,
             override_reason=None,
             epistemic_data=EpistemicData(
-                entropy_level=0.3,
-                coherence_level=0.8,
                 uncertainty_acknowledged=True,
                 reasoning_transparency=1.0,
             ),
@@ -263,8 +259,6 @@ class TestMinimalDreamProcessor:
             overridden=False,
             override_reason=None,
             epistemic_data=EpistemicData(
-                entropy_level=0.3,
-                coherence_level=0.8,
                 uncertainty_acknowledged=True,
                 reasoning_transparency=1.0,
             ),

@@ -9,7 +9,7 @@ import time
 from datetime import datetime, timezone
 from typing import Annotated, Any, Dict, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from starlette.responses import JSONResponse
 
 from ciris_engine.schemas.api.auth import AuthContext
@@ -174,7 +174,7 @@ def _check_shutdown_already_in_progress(runtime: object, state_info: Dict[str, A
         503: {"description": "Server not ready"},
     },
 )
-async def local_shutdown(request: Request) -> Response:
+async def local_shutdown(request: Request, background_tasks: BackgroundTasks) -> Response:
     """
     Localhost-only shutdown endpoint (no authentication required).
 
@@ -245,7 +245,8 @@ async def local_shutdown(request: Request) -> Response:
     # Initiate shutdown
     reason = "Local shutdown requested (Android SmartStartup)"
     logger.warning(f"[LOCAL_SHUTDOWN] Initiating IMMEDIATE shutdown: {reason}")
-    initiate_force_shutdown(runtime, reason)
+    # Answer first, then stop: the caller waits for this port to stop answering.
+    background_tasks.add_task(initiate_force_shutdown(runtime, reason).release_emergency_stop)
 
     logger.info("[LOCAL_SHUTDOWN] Shutdown initiated successfully (200)")
     return JSONResponse(

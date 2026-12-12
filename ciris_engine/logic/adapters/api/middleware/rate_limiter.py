@@ -160,6 +160,10 @@ class RateLimitMiddleware:
             "/docs",
             "/redoc",
             "/emergency/shutdown",  # The signature is the auth; never rate limited out of a shutdown
+            "/emergency/resume",
+            "/v1/emergency/shutdown",
+            "/v1/emergency/resume",
+            "/v1/agent/conditions",  # Why the agent is held: read on demand by the node
             "/v1/system/health",  # Health checks should not be rate limited
             "/v1/system/adapters",  # Adapter listing for mobile app
             "/v1/setup/adapter-types",  # Adapter type listing for add adapter dialog

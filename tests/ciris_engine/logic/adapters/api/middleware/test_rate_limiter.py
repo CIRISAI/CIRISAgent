@@ -285,7 +285,21 @@ class TestRateLimitMiddlewareInitialization:
         """Test middleware initializes with defaults."""
         middleware = RateLimitMiddleware()
         assert middleware.limiter.rate == 60
-        assert len(middleware.exempt_paths) == 7  # docs, openapi, redoc, emergency, health, adapters, adapter-types
+        # docs, openapi, redoc; the signed emergency stop and resume, at both prefixes; why the agent is held;
+        # health, adapters, adapter-types (the emergency and conditions paths since d993c28d6).
+        assert middleware.exempt_paths == {
+            "/openapi.json",
+            "/docs",
+            "/redoc",
+            "/emergency/shutdown",
+            "/emergency/resume",
+            "/v1/emergency/shutdown",
+            "/v1/emergency/resume",
+            "/v1/agent/conditions",
+            "/v1/system/health",
+            "/v1/system/adapters",
+            "/v1/setup/adapter-types",
+        }
 
     def test_custom_rate_middleware_initialization(self):
         """Test middleware with custom rate."""

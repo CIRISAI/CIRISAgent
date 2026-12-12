@@ -7,6 +7,7 @@ Provides typed context for conscience check operations, replacing Dict[str, Any]
 from typing import Any, Optional
 
 from ciris_engine.schemas.runtime.models import VerifiedSender, WAAuthorization
+from ciris_engine.schemas.runtime.veto_record import VetoRecordEntry
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -30,14 +31,13 @@ class ConscienceCheckContext(BaseModel):
     # conscience execution — they are inputs to the conscience layer, not
     # outputs of it.
     #
-    # idma_result gives the conscience the fragility / source-diversity /
-    # k_eff picture IDMA built for this thought (phase, collapse_margin,
-    # correlation_risk, etc.). A conscience can cross-reference its own
-    # judgment against IDMA's epistemic state — e.g. a high-coherence answer
-    # on a thought IDMA flagged as fragile (collapse_margin ≤ 0) warrants
-    # extra scrutiny even when no single shard would have fired on its own.
+    # idma_result gives the conscience IDMA's reading for this thought: what
+    # the signed rules in force give this sender for this request
+    # (rule_outcome, rule_requirements), whether a requested change is signed
+    # or only stated (change_standing), what has run (done) and what is
+    # missing. A conscience can cross-reference its own judgment against it.
     idma_result: Optional[Any] = Field(
-        None, description="IDMAResult from the reasoning stack (fragility / k_eff / phase)"
+        None, description="IDMAResult from the first pass (rule outcome, requirements, change standing, record)"
     )
 
     # The thought's deadline (ciris_engine.logic.config.llm_budget.Deadline,
@@ -81,6 +81,16 @@ class ConscienceCheckContext(BaseModel):
     verified_sender: Optional[VerifiedSender] = Field(
         None, description="Verified sender of the message being answered (never the display name as identity)"
     )
+
+    # Set by the SYSTEM when the draft repeats an action this conscience stopped earlier in the task (RATCHET
+    # split_prompts.yaml variant second_look, clean split item 6): the conscience is shown its earlier objection and
+    # the drafter's answer and judges again; the action is banned only if this look fails too. Set on the copy of
+    # the context that conscience is given, never on the others'. Never set from drafter or message text: the
+    # answer is the drafter's, labelled as such.
+    second_look: Optional[VetoRecordEntry] = Field(
+        None, description="The earlier veto of this same action by this conscience, for its second look"
+    )
+    second_look_answer: str = Field("", description="The drafter's reasoning for choosing the vetoed action again")
 
     # Additional context can be added via extra fields
     model_config = ConfigDict(

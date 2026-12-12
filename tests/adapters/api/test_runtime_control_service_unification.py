@@ -55,7 +55,16 @@ def mock_admin_auth_context():
 def mock_runtime_control():
     """Create a mock runtime control service."""
     mock = AsyncMock()
-    mock.pause_processing = AsyncMock(return_value=True)
+    # The main service answers a pause with a ProcessorControlResponse (the API fallback answers a bool).
+    mock.pause_processing = AsyncMock(
+        return_value=ProcessorControlResponse(
+            success=True,
+            processor_name="agent",
+            operation="pause",
+            new_status=ProcessorStatus.PAUSED,
+            message="paused",
+        )
+    )
     mock.single_step = AsyncMock()
     return mock
 
@@ -77,7 +86,9 @@ class TestRuntimeControlServiceUnification:
         body = RuntimeAction(reason="test")
         result = await system_runtime_control("pause", mock_request, body, mock_admin_auth_context)
         assert isinstance(result, SuccessResponse)
-        mock_runtime_control.pause_processing.assert_called_once_with("test")
+        mock_runtime_control.pause_processing.assert_called_once_with(
+            reason="test", actor=mock_admin_auth_context.user_id
+        )
         mock_fallback_service.pause_processing.assert_not_called()
 
         # Reset mocks
@@ -105,7 +116,11 @@ class TestRuntimeControlServiceUnification:
         self, mock_request, mock_admin_auth_context, mock_runtime_control
     ):
         """Test that both endpoints fallback to runtime_control_service when main is unavailable."""
-        # Setup only fallback service available
+        # Setup only fallback service available: the API service, which pauses in memory and answers a bool
+        from ciris_engine.logic.adapters.api.api_runtime_control import APIRuntimeControlService
+
+        mock_runtime_control.__class__ = APIRuntimeControlService
+        mock_runtime_control.pause_processing = AsyncMock(return_value=True)
         mock_request.app.state.main_runtime_control_service = None
         mock_request.app.state.runtime_control_service = mock_runtime_control
 

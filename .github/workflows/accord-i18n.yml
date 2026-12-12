@@ -197,7 +197,7 @@ jobs:
             echo
             echo '```bash'
             echo "git fetch origin $BR && git checkout $BR"
-            echo "python3 tools/dev/regen_accord_manifest.py --sign-hybrid --server-bin <ciris-server> --usb <A1 usb dir>"
+            echo "python3 tools/dev/regen_accord_manifest.py --sign --server-bin <ciris-server> --usb <A1 usb dir>"
             echo "git commit -am 'accord: A1 re-signs the manifest over the refreshed texts'"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

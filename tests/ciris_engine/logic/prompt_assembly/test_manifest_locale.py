@@ -40,7 +40,7 @@ def segments(instr_locale):
 
 def build(instr_locale, language):
     call = AssemblyCall(response_model="Verdict", task_id="t", thought_id="th", facts=PolicyFacts(), language=language)
-    return PromptAssembler().build(PromptStage.COHERENCE, segments(instr_locale), QA, call=call)
+    return PromptAssembler().build(PromptStage.VOICE, segments(instr_locale), QA, call=call)
 
 
 def test_manifest_records_the_call_language_and_each_segments_locale():
@@ -87,23 +87,52 @@ def test_split_template_records_the_served_locale_on_instruction_pieces_only():
 
 @pytest.mark.parametrize("language,expected", [("en", "en"), ("am", "am")])
 def test_dma_loader_reports_the_locale_it_served(language, expected):
-    collection = DMAPromptLoader(language=language).load_prompt_template("csdma_common_sense")
+    collection = DMAPromptLoader(language=language).load_prompt_template("action_selection_pdma")
     assert collection.served_language == expected
+
+
+@pytest.mark.parametrize("language", ["en", "am", "es", "zh"])
+@pytest.mark.parametrize(
+    "template,expected",
+    [("pdma_ethical", "mul"), ("idma", "en")],
+)
+def test_dma_loader_reports_a_universal_templates_own_locale_for_every_language(template, expected, language):
+    """PDMA and IDMA are one file for every locale (UNIVERSAL_DMA_PROMPTS): polyglot "mul" and engine "en"."""
+    from ciris_engine.logic.dma.prompt_loader import UNIVERSAL_DMA_PROMPTS
+
+    assert UNIVERSAL_DMA_PROMPTS == {
+        "pdma_ethical": "mul",
+        "idma": "en",
+    }
+    loader = DMAPromptLoader(language=language)
+    assert not (loader.localized_dir / f"{template}.yml").exists()
+    assert loader.load_prompt_template(template).served_language == expected
 
 
 def test_dma_loader_reports_english_when_the_locale_has_no_file(tmp_path):
     loader = DMAPromptLoader(language="am")
     loader.localized_dir = tmp_path  # an empty locale directory: every template falls back
-    assert loader.load_prompt_template("csdma_common_sense").served_language == "en"
+    assert loader.load_prompt_template("action_selection_pdma").served_language == "en"
 
 
-def test_conscience_locales_mark_the_polyglot_veto_as_mul():
+def test_conscience_locales_mark_the_polyglot_voice_shard_as_mul():
+    """IRIS-V carries CIRIS-EOV's polyglot prompt (FSD/CONSCIENCE_THREE_SHARDS.md §2.1): its system prompt is "mul" in
+    every locale. The other shards' system prompts report the locale actually served: "en" for IRIS-G's one
+    engine-text file; for IRIS-F the locale's own copy once translated, "en" while that copy is the lane's seed."""
+    from ciris_engine.logic.conscience import prompt_loader as cpl
+
     loader = ConsciencePromptLoader(language="am")
-    system, _, user = loader.prompt_locales("optimization_veto_conscience")
+    system, _, user = loader.prompt_locales("voice_conscience")
     assert system == "mul"
     assert user in ("am", "en")
-    system, _, _ = loader.prompt_locales("coherence_conscience")
-    assert system == loader.load_prompts("coherence_conscience").served_language
+    for name in ("governance_rule_conscience", "governance_record_conscience", "fidelity_conscience"):
+        system, _, _ = loader.prompt_locales(name)
+        assert system == loader.load_prompts(name).served_language and system != "mul"
+        if name in cpl.UNIVERSAL_CONSCIENCE_PROMPTS:
+            assert system == "en"
+        else:
+            seed = cpl._untranslated_copy(loader.localized_dir / f"{name}.yml", loader.prompts_dir / f"{name}.yml")
+            assert system == ("en" if seed else "am")
 
 
 # ------------------------------------------------------------------------------------------------ review of #1368
@@ -114,9 +143,9 @@ def test_research_overrides_clear_the_served_locale(monkeypatch):
 
     from ciris_engine.logic.utils import research_overrides
 
-    fake = SimpleNamespace(overrides=SimpleNamespace(dma_prompt={"csdma_common_sense.closing_reminder": "X"}))
+    fake = SimpleNamespace(overrides=SimpleNamespace(dma_prompt={"idma.closing_reminder": "X"}))
     monkeypatch.setattr(research_overrides, "get_active_overrides", lambda: fake)
-    collection = DMAPromptLoader(language="en").load_prompt_template("csdma_common_sense")
+    collection = DMAPromptLoader(language="en").load_prompt_template("idma")
     assert collection.closing_reminder == "X"
     assert collection.served_language is None
 
@@ -125,17 +154,17 @@ def test_a_locale_copy_without_the_pipeline_position_serves_it_in_english(tmp_pa
     import yaml
 
     loader = DMAPromptLoader(language="am")
-    source = loader.localized_dir / "csdma_common_sense.yml"
+    source = loader.localized_dir / "action_selection_pdma.yml"
     data = yaml.safe_load(source.read_text(encoding="utf-8"))
     data.pop("pipeline_position", None)
-    (tmp_path / "csdma_common_sense.yml").write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
+    (tmp_path / "action_selection_pdma.yml").write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
     loader.localized_dir = tmp_path
-    text, locale = loader.pipeline_position_served("csdma_common_sense")
+    text, locale = loader.pipeline_position_served("action_selection_pdma")
     assert text and locale == "en"
-    assert DMAPromptLoader(language="am").pipeline_position_served("csdma_common_sense")[1] == "am"
+    assert DMAPromptLoader(language="am").pipeline_position_served("action_selection_pdma")[1] == "am"
     # Recorded as declared English in an Amharic call: listed as a fallback.
     _, manifest = PromptAssembler().build(
-        PromptStage.COHERENCE,
+        PromptStage.VOICE,
         [
             seg("instr", SegmentKind.STAGE_INSTRUCTION, "ትዕዛዝ", locale="am"),
             seg("accord", SegmentKind.ACCORD, "ACCORD"),
@@ -184,14 +213,14 @@ def test_conscience_research_overrides_clear_the_locale_and_the_polyglot_mark(mo
     from ciris_engine.logic.utils import research_overrides
 
     fake = SimpleNamespace(
-        overrides=SimpleNamespace(conscience_prompt={"optimization_veto_conscience.system_prompt": "X"})
+        overrides=SimpleNamespace(conscience_prompt={"voice_conscience.system_prompt": "X"})
     )
     monkeypatch.setattr(research_overrides, "get_active_overrides", lambda: fake)
     loader = ConsciencePromptLoader(language="en")
-    prompts = loader.load_prompts("optimization_veto_conscience")
+    prompts = loader.load_prompts("voice_conscience")
     assert prompts.system_prompt == "X"
     assert prompts.served_language is None and prompts.polyglot_system_prompt is False
-    system, _, user = loader.prompt_locales("optimization_veto_conscience")
+    system, _, user = loader.prompt_locales("voice_conscience")
     assert system is None and user is None  # unknown, never "mul" or the requested language
 
 

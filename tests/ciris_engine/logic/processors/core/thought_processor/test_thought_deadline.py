@@ -70,9 +70,9 @@ def _overridden() -> ConscienceApplicationResult:
             rationale="conscience override",
         ),
         overridden=True,
-        override_reason="entropy too high",
+        override_reason="IRIS-V voice: drift",
         epistemic_data=EpistemicData(
-            entropy_level=0.8, coherence_level=0.5, uncertainty_acknowledged=True, reasoning_transparency=1.0
+            uncertainty_acknowledged=True, reasoning_transparency=1.0
         ),
     )
 
@@ -125,7 +125,7 @@ async def test_conscience_retry_spends_the_remainder_not_a_fresh_budget() -> Non
             final_action=_speak(),
             overridden=False,
             epistemic_data=EpistemicData(
-                entropy_level=0.1, coherence_level=0.9, uncertainty_acknowledged=True, reasoning_transparency=1.0
+                uncertainty_acknowledged=True, reasoning_transparency=1.0
             ),
         )
 
@@ -158,7 +158,7 @@ async def test_conscience_stage_hands_the_thought_deadline_to_every_shard() -> N
     step = ConscienceExecutionPhase._conscience_execution_step.__wrapped__.__wrapped__  # below the streaming envelope
     recorders = [_Recorder(), _Recorder()]
     registry = conscienceRegistry()
-    for priority, (name, rec) in enumerate(zip(["entropy", "coherence"], recorders)):
+    for priority, (name, rec) in enumerate(zip(["voice", "governance"], recorders)):
         registry.register_conscience(name=name, conscience=rec, priority=priority)
     phase = ConscienceExecutionPhase.__new__(ConscienceExecutionPhase)
     phase.conscience_registry = registry
@@ -179,7 +179,7 @@ async def test_conscience_stage_without_a_deadline_passes_none() -> None:
     step = ConscienceExecutionPhase._conscience_execution_step.__wrapped__.__wrapped__
     rec = _Recorder()
     registry = conscienceRegistry()
-    registry.register_conscience(name="entropy", conscience=rec, priority=0)
+    registry.register_conscience(name="voice", conscience=rec, priority=0)
     phase = ConscienceExecutionPhase.__new__(ConscienceExecutionPhase)
     phase.conscience_registry = registry
     phase._describe_action = MagicMock(return_value="speak")  # type: ignore[method-assign]

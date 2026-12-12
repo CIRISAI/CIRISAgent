@@ -217,7 +217,9 @@ async def _read_owner_record_or_503() -> Optional[NodeOwnerRecord]:
 
 def _is_owner_id(user_id: str, record: NodeOwnerRecord) -> bool:
     """The owner is named by its wa_id (a substrate session's user_id) or, when bound, its fedID."""
-    return user_id == record.wa_id or (record.owner_key_id is not None and user_id == record.owner_key_id)
+    from ciris_engine.logic.utils.node_ownership import names_owner
+
+    return names_owner(user_id, None, record)
 
 
 def _owner_as_user(record: NodeOwnerRecord, auth_service: APIAuthService) -> User:

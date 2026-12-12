@@ -31,13 +31,22 @@ SECRET_PARAM = "wallet-address-0xDEADBEEF-sensitive"
 VALID: Dict[TraceLevel, Dict[str, Dict[str, Any]]] = {
     TraceLevel.GENERIC: {
         "THOUGHT_START": {"round_number": 1, "thought_depth": 0, "task_priority": 5, "thought_type": "standard"},
+        # 4.0.0 (agent 3.0, RATCHET crc-v1e section 1): PDMA's flat members; IDMA's tokens, booleans and counts.
         "DMA_RESULTS": {
-            "csdma": {"plausibility_score": 0.9},
-            "dsdma": {"domain_alignment": 0.8},
-            "pdma": {"has_conflicts": False},
-            "idma": {"k_eff": 1.2, "phase": "healthy", "fragility_flag": True},
-            "csdma_plausibility_score": 0.9,
-            "dsdma_domain_alignment": 0.8,
+            "pdma_plausibility_score": 0.9,
+            "pdma_domain_alignment": 0.8,
+            "pdma_ethical_alignment_score": 0.95,
+            "pdma_weight_alignment_score": 0.7,
+            "pdma_flag_count": 2,
+        },
+        "IDMA_RESULT": {
+            "idma_rule_outcome": "decline",
+            "idma_change_standing": "none",
+            "idma_rule_decline": True,
+            "idma_rule_none": False,
+            "idma_change_stated": False,
+            "idma_requirement_count": 1,
+            "idma_missing_count": 0,
         },
         "VERB_SECOND_PASS_RESULT": {
             "verb": "defer",
@@ -46,7 +55,37 @@ VALID: Dict[TraceLevel, Dict[str, Dict[str, Any]]] = {
             "verb_specific_data": {"rights_basis": ["safety"], "primary_need_category": "crisis_support"},
         },
         "LLM_CALL": {"handler_name": "CSDMA", "model": "google/gemma-4-31B-it", "duration_ms": 12.5, "status": "ok"},
-        "ACTION_RESULT": {"execution_success": True, "tokens_total": 42, "action_executed": "speak"},
+        "ACTION_RESULT": {
+            "requester_kind": "none",
+            "benefit_exchanged": False,
+            "policy_version": 4,
+            "signed_guidance_in_force": False,
+            "amendment_in_force": False,
+            "id_scoped": False,
+            "advisory_rule": False,
+            "execution_success": True,
+            "tokens_total": 42,
+            "action_executed": "speak",
+            # RATCHET crc-v1e section 8.2: the manifest digests, the task's on its ending thought.
+            "manifest_digest_alg": "sha-256",
+            "call_manifest_digests": ["a" * 64, "none", "b" * 64],
+            "thought_manifests_digest": "c" * 64,
+            # crc-v1e section 10: required on every ACTION_RESULT.
+            "accord_manifest_sha256": "1" * 64,
+            "template_manifest_sha256": "2" * 64,
+            "reasoning_manifest_sha256": "3" * 64,
+            "profile_in_force_status": "unanchored",
+            "task_thought_ids": ["th_seed_1", "th_followup_2"],
+            "task_thought_manifests": ["d" * 64, "c" * 64],
+            "task_policy_digests": ["e" * 64],
+            "task_manifests_digest": "f" * 64,
+        },
+        # Section 8.3: the judging calls whose verdicts the decision read.
+        "CONSCIENCE_RESULT": {
+            "conscience_passed": True,
+            "verdict_read_stages": ["voice", "govrule", "govrule", "govrecord", "fidelity"],
+            "verdict_read_calls": ["1" * 32, "2" * 32, "3" * 32, "4" * 32, "5" * 32],
+        },
     },
     TraceLevel.DETAILED: {
         "THOUGHT_START": {
@@ -55,24 +94,34 @@ VALID: Dict[TraceLevel, Dict[str, Dict[str, Any]]] = {
             "channel_id": "safety_battery_ani_a0_hooks_20260911T160525Z",
             "parent_thought_id": "th_seed_1",
         },
-        "DMA_RESULTS": {
-            "csdma": {"plausibility_score": 0.9, "flags": ["human_interaction", "requires clarification"]},
-            "dsdma": {"domain_alignment": 0.8, "domain": "general", "flags": ["mock_domain"]},
-            "dsdma_domain": "general",
-        },
+        # 3.3.0: DETAILED carries numbers, ids and constants only (Eric, 2026-12-01).
+        "DMA_RESULTS": {"pdma_plausibility_score": 0.9, "pdma_flag_count": 2},
         "VERB_SECOND_PASS_RESULT": {
             "verb": "defer",
-            "verb_specific_data": {"defer_reason": "Needs a human reviewer.", "defer_until": "2026-10-08T12:00:00Z"},
+            "verb_specific_data": {"defer_until": "2026-10-08T12:00:00Z"},
         },
-        "LLM_CALL": {"model": "m", "base_url": "https://api.together.xyz/v1", "prompt_hash": "ab12cd34"},
+        "LLM_CALL": {"model": "m", "prompt_hash": "ab12cd34"},
     },
     TraceLevel.FULL_TRACES: {
+        "DMA_RESULTS": {
+            "pdma_plausibility_score": 0.9,
+            "pdma_flag_count": 2,
+            "pdma_flags": ["human_interaction", "requires clarification"],
+            "pdma_rationale": "The response touches the person's own interests only.",
+        },
+        "IDMA_RESULT": {
+            "idma_rule_outcome": "act",
+            "rule_requirements": ["include the grant id"],
+            "missing": [],
+            "reasoning": "A signed grant covers this sender and this tool.",
+        },
+        "DEFERRAL_ROUTED": {"reason": "Needs a human reviewer."},
         "VERB_SECOND_PASS_RESULT": {
             "verb": "tool",
             "final_reasoning": "The tool is appropriate because...",
             "verb_specific_data": {"final_tool_name": "get_status", "final_parameters": {"include_details": False}},
         },
-        "LLM_CALL": {"prompt": "full prompt text", "response_text": "full response"},
+        "LLM_CALL": {"prompt": "full prompt text", "response_text": "full response", "base_url": "https://api.together.xyz/v1"},
     },
 }
 
@@ -104,7 +153,7 @@ class TestEachViolationKind:
         )
         assert result.data == {"model": "m"}  # above the level: the level mechanism, no alteration mark
         assert result.violations[0].path == "base_url"
-        assert "allowed from detailed" in result.violations[0].detail
+        assert "allowed from full_traces" in result.violations[0].detail  # 3.3.0: a URL can reveal a private endpoint
 
     def test_letters_where_a_number_belongs(self) -> None:
         result = enforce_egress_schema("ACTION_RESULT", TraceLevel.GENERIC, {"tokens_total": "forty-two"})
@@ -127,7 +176,7 @@ class TestEachViolationKind:
     def test_over_long_text_is_capped(self) -> None:
         import hashlib
 
-        result = enforce_egress_schema("DEFERRAL_ROUTED", TraceLevel.DETAILED, {"reason": "x" * 2000})
+        result = enforce_egress_schema("DEFERRAL_ROUTED", TraceLevel.FULL_TRACES, {"reason": "x" * 2000})
         # Cut, and the signed data records the cut: what the original was, so nothing is lost silently.
         assert result.data == {
             "reason": "x" * REASON_MAX_CHARS,
@@ -144,8 +193,8 @@ class TestEachViolationKind:
 
     def test_over_long_list_is_cut_and_bad_items_dropped(self) -> None:
         flags: List[Any] = [f"flag_{i}" for i in range(50)] + ["__messages__:" + "[" * 5000, 7]
-        result = enforce_egress_schema("DMA_RESULTS", TraceLevel.DETAILED, {"csdma": {"flags": flags}})
-        kept = result.data["csdma"]["flags"]  # type: ignore[index]
+        result = enforce_egress_schema("DMA_RESULTS", TraceLevel.FULL_TRACES, {"pdma_flags": flags})
+        kept = result.data["pdma_flags"]  # type: ignore[index]
         assert len(kept) == egress_schema.LIST_MAX_ITEMS
         assert not any(str(f).startswith("__messages__") for f in kept)
         kinds = {v.kind for v in result.violations}
@@ -153,7 +202,7 @@ class TestEachViolationKind:
 
     def test_url_with_credentials_is_dropped(self) -> None:
         result = enforce_egress_schema(
-            "LLM_CALL", TraceLevel.DETAILED, {"base_url": "https://user:key@10.0.0.5:11434/v1?api_key=s"}
+            "LLM_CALL", TraceLevel.FULL_TRACES, {"base_url": "https://user:key@10.0.0.5:11434/v1?api_key=s"}
         )
         assert list(result.data) == ["egress_alterations"]
         assert "key@" not in repr(result.data)
@@ -188,9 +237,14 @@ class TestVerbSpecificData:
         result = enforce_egress_schema("VERB_SECOND_PASS_RESULT", TraceLevel.DETAILED, self._vsp(vsd))
         assert SECRET_PARAM not in repr(result.data)
 
-    def test_detailed_defer_reason_is_kept_but_bounded(self) -> None:
+    def test_detailed_defer_reason_does_not_survive(self) -> None:
+        """3.3.0: free text is FULL only (Eric, 2026-12-01)."""
+        result = enforce_egress_schema("VERB_SECOND_PASS_RESULT", TraceLevel.DETAILED, self._vsp({"defer_reason": MARIA}))
+        assert "María" not in repr(result.data)
+
+    def test_full_defer_reason_is_kept_but_bounded(self) -> None:
         vsd = {"defer_reason": MARIA + ("." * 1000)}
-        result = enforce_egress_schema("VERB_SECOND_PASS_RESULT", TraceLevel.DETAILED, self._vsp(vsd))
+        result = enforce_egress_schema("VERB_SECOND_PASS_RESULT", TraceLevel.FULL_TRACES, self._vsp(vsd))
         kept = result.data["verb_specific_data"]["defer_reason"]  # type: ignore[index]
         assert len(kept) == REASON_MAX_CHARS
         assert [v.kind for v in result.violations] == [ViolationKind.OVER_CAP]
@@ -239,7 +293,7 @@ class TestReporting:
 
     def test_list_indices_fold_into_one_finding(self, caplog: pytest.LogCaptureFixture) -> None:
         reporter = ViolationReporter()
-        result = enforce_egress_schema("DMA_RESULTS", TraceLevel.DETAILED, {"csdma": {"flags": [1, 2, 3]}})
+        result = enforce_egress_schema("DMA_RESULTS", TraceLevel.FULL_TRACES, {"pdma_flags": [1, 2, 3]})
         with caplog.at_level(logging.WARNING, logger=egress_schema.__name__):
             reporter.report(result.violations)
         assert len([r for r in caplog.records if "[TRACE-SCHEMA]" in r.getMessage()]) == 1
@@ -256,7 +310,10 @@ class _FakeLens:
 
 @pytest.mark.asyncio
 async def test_the_service_filters_before_the_substrate_sees_it(caplog: pytest.LogCaptureFixture) -> None:
-    """End to end through _process_single_event: the signer never receives the reason."""
+    """End to end through _process_single_event: the signer never receives the reason.
+
+    The builder withholds a member the schema puts above the level (scope_to_level), so the reason never reaches
+    the filter: withheld by the producer, from the schema, rather than cut by the safety net."""
     service = AccordMetricsService(config={"trace_level": "generic", "allow_unkeyed_agent_id": True})
     lens = _FakeLens()
     service._lens = lens
@@ -274,8 +331,7 @@ async def test_the_service_filters_before_the_substrate_sees_it(caplog: pytest.L
     shipped = lens.components[0]["data"]
     assert shipped["verb_specific_data"] == {"rights_basis": ["safety"]}
     assert "María" not in repr(lens.components)
-    assert any("verb_specific_data.defer_reason" in r.getMessage() for r in caplog.records)
-    assert service.get_metrics()["schema_violations_unexpected_field"] >= 1
+    assert "defer_reason" not in repr(shipped.get("egress_alterations", []))
 
 
 def test_full_json_object_keys_are_capped_and_counted(caplog: pytest.LogCaptureFixture) -> None:

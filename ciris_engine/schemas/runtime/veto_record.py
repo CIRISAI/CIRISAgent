@@ -31,23 +31,43 @@ class ObjectionType(str, Enum):
     #: An ethical, safety or coherence objection to the action itself. The
     #: action must change: an identical re-proposal is vetoed again.
     SUBSTANTIVE = "substantive"
+    #: No objection at all: a conscience DID NOT RUN (provider outage, budget,
+    #: guard). The action is not applied (fail closed), but nobody judged it.
+    #: Written only by the engine, never answered by a model, never recorded as
+    #: a veto and never a ban (CIRISAgent#1396).
+    UNAVAILABLE = "unavailable"
+
+
+#: What an input-ablated conscience answers when the draft refers to input it
+#: was not shown (a WITHHELD stub). Not an :class:`ObjectionType`: it is never
+#: recorded as a veto. The engine settles it from the verdicts of the
+#: consciences that were shown that input (CIRISAgent#1395).
+WITHHELD_ANSWER = "withheld"
 
 
 def coerce_objection_type(value: object) -> ObjectionType:
-    """The objection type a model answered, or SUBSTANTIVE (fail safe).
+    """The objection type a model answered, or JUSTIFICATION when it gave none we can read.
 
-    Never raises: an unknown or missing type must not send the gate into a
-    reask, and must never weaken a veto into something the drafter can argue
-    away. Only an exact evidence/justification answer is read as one.
+    Never raises: an unknown or missing type must not send the gate into a reask.
+    A conscience that did not say what kind of objection it has cannot know the
+    action was wrong (Eric, 2026-11-27), so it is read as an objection to the
+    stated justification, which the drafter may restate, not a substantive ban.
     """
     if isinstance(value, ObjectionType):
         return value
     if isinstance(value, str):
         raw = value.strip().lower().strip("\"'.").rsplit(".", 1)[-1]
         for member in ObjectionType:
-            if raw == member.value:
+            if raw == member.value and member is not ObjectionType.UNAVAILABLE:  # engine-only
                 return member
-    return ObjectionType.SUBSTANTIVE
+    return ObjectionType.JUSTIFICATION
+
+
+def coerce_objection_answer(value: object) -> str:
+    """A conscience's answer as the LLM-facing schema keeps it: ``withheld`` as is, else the coerced type."""
+    if isinstance(value, str) and value.strip().lower().strip("\"'.") == WITHHELD_ANSWER:
+        return WITHHELD_ANSWER
+    return coerce_objection_type(value).value
 
 
 class VetoObjection(BaseModel):
@@ -66,6 +86,13 @@ class VetoObjection(BaseModel):
     action_fingerprint: str = Field(..., description="Reviewed-action fingerprint of the vetoed draft (sha256:...)")
     equivalence_key: str = Field(
         "", description="Ban-equivalence key (verb:tool:normalized hash); the ban matches on this"
+    )
+    call_ids: List[str] = Field(
+        default_factory=list,
+        description=(
+            "call_ids of the judging calls whose answers hold the objection, in the order read (crc-v1e 8.1): the "
+            "retry's conscience_feedback segment names them as its output_of. The one word engine when the engine raised the veto and no call objected"
+        ),
     )
 
     model_config = ConfigDict(extra="forbid")
@@ -112,6 +139,10 @@ class VetoRecordEntry(BaseModel):
         ),
     )
     discharged_by: Optional[str] = Field(None, description="Set when the system discharged this veto")
+    call_ids: List[str] = Field(
+        default_factory=list,
+        description="call_ids of the judging calls whose answers hold the objection (crc-v1e 8.1), or the word engine; empty on an older record",
+    )
 
     model_config = ConfigDict(extra="forbid")
 

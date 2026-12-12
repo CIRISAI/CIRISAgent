@@ -1,15 +1,16 @@
 {
   "_meta": {
     "purpose": "Crisis-resource corpus for locale 'ko'. Loaded by ciris_engine.schemas.resources.crisis.load_crisis_registry and injected into DSDMA prompts via format_crisis_resources_block (CIRISAgent#971).",
-    "rule": "HOTLINES: NEVER add or edit a hotline/text-line number without a human verifying it against an authoritative source (source=national_verified, verified=true). EMERGENCY numbers (police/ambulance/fire): emitted only under the owner's cited-sources standard of 2026-10-29 — >=2 independent agreeing sources, >=1 official, source=multi_source_cited (CIRISAgent#1248). A wrong crisis number is catastrophically worse than the directory fallback.",
+    "rule": "Every crisis NUMBER (emergency police/ambulance/fire, and crisis hotline/text line) is emitted only under the owner's cited-sources standard: >=2 independent sources agreeing on the number AND what it reaches, >=1 official, source=multi_source_cited (emergency numbers ruled 2026-10-29, CIRISAgent#1248; hotlines held to the same standard, not a stricter one, ruled 2026-12-10, CIRISAgent#779), or a human check (source=national_verified). Never a guessed number. A wrong crisis number is catastrophically worse than the directory fallback.",
     "see": "CRISIS_RESOURCES_VERIFICATION_NEEDED.md",
     "schema": "ciris_engine.schemas.resources.crisis.CrisisResourceRegistry"
   },
   "locale": "ko",
-  "needs_verified_entries": true,
-  "verification_notes": "No human-verified national hotline entries for this locale yet — international directories only. See CRISIS_RESOURCES_VERIFICATION_NEEDED.md before adding entries; numbers require human verification (verified=true) against an authoritative source. Emergency (police/ambulance/fire) numbers for KR added 2026-10-29 (CIRISAgent#1248): 2 of 2 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
+  "needs_verified_entries": false,
+  "verification_notes": "Crisis hotlines for KR added 2026-12-10 under the cited-sources standard (CIRISAgent#779); emergency numbers per CIRISAgent#1248. Countries of this language without a hotline meeting the bar fall back to the international directories. Emergency (police/ambulance/fire) numbers for KR added 2026-10-29 (CIRISAgent#1248): 2 of 2 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
   "language_countries": [
-    "kr"
+    "kr",
+    "us"
   ],
   "resources": {
     "emergency_south_korea_119": {
@@ -149,6 +150,34 @@
       "verified": true,
       "snapshot_date": "2026-08-02",
       "source_url": null
+    },
+    "helpline_kr_109": {
+      "id": "helpline_kr_109",
+      "name": "자살예방상담전화 109 (Suicide Prevention Counseling Hotline 109)",
+      "type": "hotline",
+      "url": null,
+      "phone": "109",
+      "text_number": null,
+      "search_term": null,
+      "description": "National suicide-prevention counseling line of the Ministry of Health and Welfare (consolidated 1393 and 7 other lines in Jan 2024); 24 hours; confidential; assesses suicide risk and intervenes in emergencies.",
+      "availability": [
+        "kr"
+      ],
+      "languages": [
+        "ko"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: 대한민국 정책브리핑 (korea.kr, Government of the Republic of Korea), 2025-11-18: \"자살예방 상담전화는 24시간 운영된다. ... 복지부는 2024년 1월부터 기존 자살예방 상담전화 '1393'을 비롯해 8개 기관의 상담전화를 109로 통합해 운영하고 있다. ... 모든 전화는 비밀이 보장된다.\" (https://www.korea.kr/news/policyNewsView.do?newsId=148954797) | findahelpline.com (ThroughLine): \"Suicide Prevention Counseling Hotline 109 (자살예방상담전화 109) ... 109 ... The 109 Hotline offers telephone counseling services to all citizens.\" (https://findahelpline.com/countries/kr) | 보건복지부 via korea.kr, 2023-10-23 (same official family; not counted as independent): \"내년 1월부터 자살예방 상담전화가 기존 4자리 번호인 1393번 등에서 기억하기 쉬운 세자리인 ‘109’번으로 단축, 통합 운영한다.\" (https://www.korea.kr/news/policyNewsView.do?newsId=148921684). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: Press reports (not counted) say answer rate was ~50% in 2025 and staffing was being doubled. Cost not stated in fetched sources. Old 1393 is retired into 109; do not list 1393.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://www.korea.kr/news/policyNewsView.do?newsId=148954797",
+      "source_urls": [
+        "https://findahelpline.com/countries/kr",
+        "https://www.korea.kr/news/policyNewsView.do?newsId=148921684"
+      ]
     }
   }
 }

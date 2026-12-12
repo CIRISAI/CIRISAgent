@@ -9,18 +9,16 @@ substrate (LensClient: capture → seal → Ed25519-sign → receive_and_persist
 composing against the required persist Engine + edge runtime (both block
 boot in their own init paths).
 
-CONSENT MODEL (the load-bearing distinction):
-1. Capture is constitutive — traces are the agent's local self-witness
-   ledger (CEG cohort_scope: self), like the audit trail. Nobody opts in
-   to having an audit trail.
-2. Consent governs SHARING and is a CEG WIRE ARTIFACT, not config: the
-   accord-traces opt-in writes a `consent:community_trust:v1` grant
-   attestation (the CEG promotion event self → community — agreement to
-   share with the canonical CIRIS community + trusted peers advertising
-   `observer`); revocation writes withdraws/recants. lens-core's gate
-   resolves that dimension (newest-wins) at EVERY seal — a recant is a
-   hard stop config cannot override. The CIRIS_ACCORD_METRICS_CONSENT*
-   env vars survive only as a QA-runner override.
+CONSENT MODEL on ciris-server 0.6 (the agent writes no consent row):
+1. CAPTURE is the owner's switch in node configuration, key
+   `traces.capture`, set by the owner on the node
+   (PUT /v1/config/traces.capture). The service reads it at boot and
+   follows it while running; unreadable means nothing is captured.
+2. SHARING is the owner's `analyze:capacity` grant, signed with the
+   owner's own key on the node. The agent reads the stance.
+   The CIRIS_ACCORD_METRICS_CONSENT* env vars and the adapter's
+   `consent_given` arm capture for a run only while the owner's switch
+   is unset (a harness or an operator); an owner's off overrides them.
 
 Example importing for custom usage:
     from ciris_adapters.ciris_accord_metrics import (

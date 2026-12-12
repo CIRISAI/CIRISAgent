@@ -24,10 +24,9 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import requests
-from pydantic import BaseModel, ConfigDict
 from rich.console import Console
 from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
@@ -223,62 +222,6 @@ def _is_non_failing(status: str) -> bool:
     breaking the run; it just stopped looking like it was the reason.
     """
     return "PASS" in status or "SKIP" in status
-
-
-class TracePlaneStanding(BaseModel):
-    """The node's own answer to "is the trace plane alive", from `node_state()`.
-
-    ASK THE SUBSTRATE. The first version of this harness tried to answer the
-    question itself and got it wrong three separate ways: counting `kind=Trace`
-    on the wire (no such envelope kind exists — carriers ride the Attestation
-    plane), a loose `LIKE '%trace:%'` over the attestations (which read 4
-    against a true 3, and at a 1:1 carrier ratio that inflation is enough to
-    report carriers on a node holding none), and `trace_events.cohort_scope`
-    (a read-time projection in a different table, downstream of the
-    attestation's — 71 rows at `federation` there is entirely consistent with
-    the carriers sitting at `self`).
-
-    `ciris_server.node_state()` carries `trace_plane` verbatim from persist's
-    `Engine.storage_summary()`: banded live / quiet / dark, with `standing`
-    separating an unreadable corpus from one that holds traces none of which
-    are recent. That is the value the node itself acts on, so it is the value
-    a verdict should quote.
-
-    THESE FOUR FIELDS AND NO OTHERS. An earlier version modelled `carriers`,
-    which `trace_plane` does not return — the substring appears nowhere in the
-    0.5.188 extension, while `standing`, `band`, `last_admitted_at` and
-    `age_seconds` all do. Because the model ignores extras and defaults to
-    None, every real payload validated and the verdict printed `carriers=?`
-    forever: a diagnostic that could never produce a reading. A carrier count
-    needs a surface that actually exposes one.
-    """
-
-    standing: Optional[str] = None
-    band: Optional[str] = None
-    last_admitted_at: Optional[str] = None
-    age_seconds: Optional[float] = None
-
-    model_config = ConfigDict(extra="ignore")
-
-
-class CanonicalPeerState(BaseModel):
-    """One peer entry from `ciris_server.delivery_status()`.
-
-    Typed rather than a raw dict because the verdict above turns these three
-    booleans into a claim about whether traces can flow, and a silently absent
-    or renamed field would read as False — which is the exact failure mode this
-    whole change is correcting.
-
-    Every field is Optional: the node omits what it does not yet know, and
-    "unknown" must stay distinguishable from "false" all the way through.
-    """
-
-    key_id: Optional[str] = None
-    knows_peer: Optional[bool] = None
-    kex_present: Optional[bool] = None
-    deliverable: Optional[bool] = None
-
-    model_config = ConfigDict(extra="ignore")
 
 
 class QARunner:
@@ -704,6 +647,7 @@ class QARunner:
 
         # Check if any incidents occurred during testing
         has_incidents = self._has_incidents_occurred()
+        self._note_incidents_in_battery_bundle()
 
         # Generate reports
         self._generate_reports()
@@ -713,10 +657,9 @@ class QARunner:
             self._filter_helper.stop_monitoring()
             self.console.print("[cyan]⏹ SSE monitoring stopped[/cyan]")
 
-        # Verify CEG trace delivery to canonical-server-1 BEFORE stopping the
-        # server (needs the live edge + API). Only when --federation-delivery.
+        # Report trace admission before stopping the server. Only when --federation-delivery.
         if self.config.federation_delivery:
-            self._verify_federation_delivery()
+            self._verify_trace_admission()
 
         # Stop server if we started it
         if self.config.auto_start_server:
@@ -1108,6 +1051,21 @@ class QARunner:
         if self._incident_reason_counts[key] == 1:
             self._incident_reasons.append(key)
 
+    def _note_incidents_in_battery_bundle(self) -> None:
+        """Put the gate's verdict beside a safety-battery capture, so its score can carry it.
+
+        A capture with incidents is still scored (Eric, 2026-12-04: "we never throw away data, still score it but
+        note the incident in the score"); the interpret summary reads this file.
+        """
+        try:
+            from .modules.safety_battery import SafetyBatteryTests, write_incidents_gate
+
+            path = write_incidents_gate(SafetyBatteryTests.last_results_dir, self.incident_gate_report())
+            if path is not None:
+                self.console.print(f"[dim]incidents gate recorded in the capture bundle: {path}[/dim]")
+        except Exception as e:
+            self.console.print(f"[bold red]could not record the incidents gate in the capture bundle: {e!r}[/bold red]")
+
     def incident_gate_report(self) -> Dict[str, Any]:
         """The incidents gate's verdict and the lines behind it (for the JSON report and the CI summary)."""
         return {
@@ -1196,332 +1154,86 @@ class QARunner:
             self.console.print(f"[red]Authentication error: {e}[/red]")
             return False
 
-    def _verify_federation_delivery(self) -> bool:
-        """Verify CEG delivery preconditions to canonical-server-1 (log-based).
+    def _verify_trace_admission(self) -> bool:
+        """Report what the agent's log says about sealing and sharing traces in this run.
 
-        TWO delivery paths (CIRISServer#260 RCA):
-          - keys + attestations ride the anti-entropy ROUNDS (Key / Attestation /
-            IdentityOccurrence) — green once the canonical roots; confirmed by
-            round completions on the peer, not by any envelope counter.
-          - CEG traces ride SEALED ENVELOPES (start_federation_delivery), which
-            are KEX-gated: resolve_peer_kex_pubkeys(canonical) must be Some.
+        On ciris-server 0.6 the only true local facts are admission facts: the agent's seal returns after the
+        node kept the trace (``[SEAL] sealed``), and the node's own word on sharing it (``[SHARE] ... shared=``).
+        There is no sender-side fact that another node holds a trace, so this says nothing about reach. The
+        former verdict parsed probe lines and a status call that the 0.6 agent and node no longer have.
 
-        The old HTTP probes (/v1/federation/peers, /v1/federation/metrics) are
-        gone — the Python federation routes were substrate-deleted in 2.9.7 and
-        the node does not expose delivery counters over HTTP yet (upstream ask in
-        CIRISServer#260). AUTHORITATIVE signals are log-based: the
-        [DELIVERY-PROBE] line carries rooting (edge.knows_peer) + the post-root
-        KEX poll verdict. Best-effort + non-fatal — reports, never crashes the run.
+        Best-effort and non-fatal: it reports, never fails the run. The gate that fails a release is
+        ``tools/dev/assert_traces_admitted.py``, which also reads the node's trace list.
         """
+        from tools.dev.assert_traces_admitted import REACH_NOT_ASSERTED, SHARED, parse_seal_log
+
         self.console.print("\n" + "=" * 60)
-        self.console.print("[bold cyan] Federation delivery verification (canonical-server-1)[/bold cyan]")
+        self.console.print("[bold cyan] Trace admission (this node)[/bold cyan]")
         self.console.print("=" * 60)
 
-        # Transport rooting + KEX from the [DELIVERY-PROBE] line the server logs
-        # once the canonical roots (or times out).
         backend = self.database_backends[0] if getattr(self, "database_backends", None) else "sqlite"
+        log_path = Path(f"logs/{backend}/latest.log")
+        if not log_path.exists():
+            # In containerized runs the latest.log symlink may not be created.
+            candidates = sorted(Path(f"logs/{backend}").glob("ciris_agent_*.log"))
+            if candidates:
+                log_path = candidates[-1]
+        try:
+            text = log_path.read_text(errors="ignore")
+        except OSError as exc:
+            verdict = f"Trace admission UNKNOWN: the runtime log {log_path} could not be read ({type(exc).__name__})."
+            self.console.print(f"[bold yellow]{verdict}[/bold yellow]")
+            logger.warning("[TRACE-ADMISSION] %s", verdict)
+            return False
 
-        def _read_probe_log() -> str:
-            """Read the runtime log, tolerating a missing latest.log symlink.
+        seal_log = parse_seal_log(text)
+        sealed = len(seal_log.sealed)
+        shared = sum(1 for t in seal_log.sealed.values() if t.shared == SHARED)
+        refused = sorted({t.shared for t in seal_log.sealed.values() if t.shared and t.shared.startswith("refused:")})
+        self.console.print(f"  sealed traces       : {sealed}")
+        self.console.print(f"  shared              : {shared}")
+        self.console.print(f"  skipped (capture off): {seal_log.skipped_no_consent}")
+        self.console.print(f"  not kept by the store: {seal_log.not_kept_by_reason() or 0}")
+        self.console.print(f"  reach               : {REACH_NOT_ASSERTED}")
 
-            In containerized/sandboxed runs the latest.log symlink may not be
-            created — fall back to the newest ciris_agent_*.log. A missing
-            symlink previously produced a FALSE-NEGATIVE verdict ("probe
-            verdict not found" / knows_peer=false) on a run whose real log
-            showed ROOTED + KEX PRESENT.
-            """
-            p = Path(f"logs/{backend}/latest.log")
-            if not p.exists():
-                candidates = sorted(Path(f"logs/{backend}").glob("ciris_agent_*.log"))
-                if candidates:
-                    p = candidates[-1]
-            try:
-                return p.read_text(errors="ignore") if p.exists() else ""
-            except Exception:  # noqa: BLE001
-                return ""
-
-        transport_rooted: Optional[bool] = None  # None = probe verdict not yet available
-        kex_state = "unknown"
-        canonical_key = None
-        for _attempt in range(12):  # ~12 * 8s — give the 120s probe time to land its verdict
-            text = _read_probe_log()
-            probe_lines = [ln for ln in text.splitlines() if "[DELIVERY-PROBE]" in ln]
-            if probe_lines:
-                last = probe_lines[-1]
-                if "ROOTED" in last:
-                    transport_rooted = True
-                    kex_state = "PRESENT" if "=PRESENT" in last else ("None" if "=None" in last else "unknown")
-                    m = re.search(r"canonical (\S+)", last)
-                    canonical_key = m.group(1) if m else None
-                    break
-                if "did not root" in last:
-                    transport_rooted = False
-                    m = re.search(r"canonical (\S+)", last)
-                    canonical_key = m.group(1) if m else None
-                    break
-            time.sleep(8)
-
-        # THE PROBE LINE IS NOT THE ONLY WITNESS. When it never lands — the probe
-        # is best-effort and its line has moved before — `delivery_status()`
-        # still carries the same facts per peer (knows_peer / kex_present /
-        # deliverable), and it is the value the node itself acts on. Reading it
-        # here is what keeps a missing probe line from being reported as a dead
-        # transport: a live run with 300 anti-entropy rounds, 50 inbound
-        # envelopes and zero dropped frames was declared "NOT transport-rooted
-        # (edge.knows_peer=false)" purely because this verdict was absent.
-        fallback: Optional[CanonicalPeerState] = None
-        if transport_rooted is None:
-            fallback = self._peer_state_from_delivery_status(_read_probe_log)
-            if fallback is not None:
-                transport_rooted = fallback.knows_peer
-                # DELIVERABLE IS THE NODE'S OWN VERDICT, and it is not implied by
-                # rooting plus KEX: delivery may not have started, or the edge may
-                # be down, and the peer still reports both of those true. Treating
-                # rooted+KEX as green there would print "trace envelopes can seal"
-                # AND skip _diagnose_delivery_status — whose decision tree is the
-                # one thing that would have named deliverable=false.
-                # GREEN NEEDS AN AFFIRMATIVE DELIVERABLE. `is not False` let the
-                # unknown case through — and unknown is a state this very model
-                # exists to preserve, so a status snapshot that simply omitted
-                # the field printed "trace envelopes can seal" and skipped the
-                # diagnosis, on no evidence at all.
-                if fallback.kex_present is True and fallback.deliverable is True:
-                    kex_state = "PRESENT"
-                elif fallback.kex_present is False:
-                    kex_state = "None"
-                elif fallback.deliverable is False:
-                    kex_state = "not-deliverable"
-                elif fallback.kex_present is True:
-                    kex_state = "kex-yes-deliverable-unknown"
-                canonical_key = canonical_key or fallback.key_id
-                self.console.print(
-                    "  [dim](probe line absent — verdict taken from delivery_status(), "
-                    "which is what the node itself acts on)[/dim]"
-                )
-
-        self.console.print(f"  canonical peer      : {canonical_key or '<from probe>'}")
-        rooted_str = (
-            "✅ YES" if transport_rooted else ("❌ NO" if transport_rooted is False else "❓ probe verdict not found")
-        )
-        self.console.print(f"  transport-rooted    : {rooted_str}  (edge.knows_peer — authoritative)")
-        self.console.print(f"  peer KEX resolvable : {kex_state}  (gates the sealed-envelope TRACE path)")
-
-        # WHAT THE NODE SAYS ABOUT ITS OWN PLANE, rather than what this harness
-        # can infer about it. Carriers ride the Attestation plane, so no wire
-        # histogram and no trace_events count can answer "do I hold offerable
-        # carriers" — persist's storage_summary can, and node_state carries it.
-        plane = self._trace_plane_from_node_state(_read_probe_log)
-        if plane is not None:
-            self.console.print(
-                f"  trace plane         : standing={plane.standing or '?'} band={plane.band or '?'} "
-                f"last_admitted={plane.last_admitted_at or 'never'} "
-                f"age={f'{plane.age_seconds:.0f}s' if plane.age_seconds is not None else '?'}"
-                "  (node_state().trace_plane)"
-            )
-        else:
-            self.console.print(
-                "  trace plane         : (no [TRACE-PLANE] line — agent older than this probe, "
-                "or the delivery window never opened)"
-            )
-        logger.info(
-            "[FEDERATION-DELIVERY] canonical=%s transport_rooted=%s kex=%s",
-            canonical_key,
-            transport_rooted,
-            kex_state,
-        )
-
-        rooted = bool(transport_rooted)
-
-        # Trace-delta assert (#924 §3): when the mesh_repro stage ran in this
-        # invocation, its harness verdict already proves (or refutes) the
-        # trace-delta at the LOCAL harness canonical — stage `arrive` is a
-        # direct trace_events DB count there, and stage `score` is a capacity
-        # attestation authored ABOUT the agent BY a distinct identity. Reuse
-        # that verdict rather than re-probing; the manual Node-A note remains
-        # the fallback when the harness didn't run.
+        # The mesh_repro stage (#924 section 3), when it ran in this invocation, is a separate proof at its own
+        # local harness canonical; it is quoted, not re-derived.
         _mesh = getattr(self, "_mesh_repro_verdict", None)
-        if _mesh is not None and _mesh.success and _mesh.stage_counts.get("arrive", 0) > 0:
-            trace_note = (
-                "Trace-delta PROVEN at the LOCAL harness canonical (mesh_repro: "
-                f"arrive={_mesh.stage_counts.get('arrive')} trace_events, "
-                f"summarize={_mesh.stage_counts.get('summarize', 0)}, "
-                f"score={_mesh.stage_counts.get('score', 0)} — capacity attestation authored)."
-            )
-        elif _mesh is not None:
-            trace_note = (
-                "mesh_repro harness ran and did NOT prove the trace-delta "
-                f"(exit={_mesh.exit_code}, broken_at={_mesh.broken_stage or 'unknown'}) — "
-                "see qa_reports/mesh_repro/ for the harness evidence."
-            )
-        else:
-            trace_note = (
-                "Confirm trace arrival via Node A trace_events / the mesh-repro trace gate "
-                "(CIRISServer#260) — or run the mesh_repro QA stage to prove it locally."
-            )
-
-        if transport_rooted and kex_state == "PRESENT":
-            verdict = (
-                "✅ Federation delivery preconditions GREEN — canonical rooted (edge.knows_peer) and "
-                "peer KEX resolvable: attestations replicate via rounds AND trace envelopes can seal. "
-                f"{trace_note}"
-            )
-            self.console.print(f"[bold green]{verdict}[/bold green]")
-            logger.info("[FEDERATION-DELIVERY] %s", verdict)
-        elif transport_rooted:
-            verdict = (
-                "⚠️  Canonical rooted — attestation/key delivery (anti-entropy rounds) is live, but "
-                f"peer KEX resolvable={kex_state}: the sealed-envelope TRACE path cannot seal until "
-                "resolve_peer_kex_pubkeys(canonical) returns Some (CIRISServer#260)."
-            )
-            self.console.print(f"[bold yellow]{verdict}[/bold yellow]")
-            logger.warning("[FEDERATION-DELIVERY] %s", verdict)
-        elif transport_rooted is False:
-            verdict = (
-                "❌ Canonical NOT transport-rooted (edge.knows_peer=false) — neither rounds nor "
-                "trace envelopes can flow. Check the canonical boot-prime + bootstrap dial."
-            )
-            self.console.print(f"[bold red]{verdict}[/bold red]")
-            logger.warning("[FEDERATION-DELIVERY] %s", verdict)
-        else:
-            # UNKNOWN IS NOT FALSE. Saying "edge.knows_peer=false" when nothing
-            # ever reported knows_peer sends the reader to the boot-prime and
-            # the bootstrap dial — both of which were fine — and it contradicts
-            # the delivery_status line printed immediately below, which said
-            # deliverable=true. An absent verdict is its own outcome.
-            #
-            # AND THE TWO WAYS OF NOT KNOWING ARE DIFFERENT. "No peer entry"
-            # and "an entry that omits knows_peer" send a reader to different
-            # places, and the second one printed a canonical key two lines
-            # above — so claiming there was no entry contradicts the output
-            # immediately preceding it.
-            if fallback is None:
-                why = (
-                    "no probe verdict and no canonical peer entry in delivery_status() — the "
-                    "canonical may not be admitted yet, or no canonical target is named at all"
-                )
-            else:
-                why = (
-                    "the canonical peer entry exists but reports no knows_peer, so the snapshot "
-                    "is incomplete rather than absent — give it another round"
-                )
-            verdict = (
-                f"❓ Federation delivery UNVERIFIED — {why}. Rooting could not be established "
-                "either way. This is not evidence of a broken transport; check the node log for "
-                "`canonical boot prime: rooted` and for anti-entropy rounds before concluding "
-                "anything."
-            )
-            self.console.print(f"[bold yellow]{verdict}[/bold yellow]")
-            logger.warning("[FEDERATION-DELIVERY] %s", verdict)
-
-        # Not fully green → surface delivery_status() (CIRISServer#294, >=0.5.125)
-        # and its decision tree, so a stalled gate is one query, not archaeology.
-        if not (transport_rooted and kex_state == "PRESENT"):
-            self._diagnose_delivery_status(_read_probe_log)
-        return rooted
-
-    def _trace_plane_from_node_state(self, read_probe_log: Callable[[], str]) -> Optional[TracePlaneStanding]:
-        """The node's `[TRACE-PLANE]` line, or None when it never logged one.
-
-        READ, DO NOT CALL. `node_state()` is in-process to the server, and this
-        runner boots that server as a SUBPROCESS — so calling it here returns
-        nothing no matter how healthy the node is, which is exactly the
-        "unavailable" this printed on its first outing. The node logs the value
-        instead (edge_runtime `_log_trace_plane`), the same in-process-accessor
-        → logged-surface pattern `[DELIVERY-STATUS]` already uses.
-        """
-        import json as _json
-
-        try:
-            lines = [ln for ln in read_probe_log().splitlines() if "[TRACE-PLANE]" in ln]
-            if not lines:
-                return None
-            m = re.search(r"\[TRACE-PLANE\]\s+phase=\S+\s+(\{.*\})", lines[-1])
-            if not m:
-                return None
-            return TracePlaneStanding.model_validate(_json.loads(m.group(1)))
-        except Exception as exc:  # noqa: BLE001 — diagnostics never break a run
-            logger.debug("[FEDERATION-DELIVERY] trace-plane line unreadable: %s", exc)
-            return None
-
-    def _peer_state_from_delivery_status(self, read_probe_log: Callable[[], str]) -> Optional["CanonicalPeerState"]:
-        """The canonical peer's entry from the last [DELIVERY-STATUS] line.
-
-        Same source `_diagnose_delivery_status` renders, read as data instead of
-        prose so the verdict above can use it when the probe line is missing.
-        Best-effort; returns None when there is nothing to read.
-        """
-        import json as _json
-
-        try:
-            lines = [ln for ln in read_probe_log().splitlines() if "[DELIVERY-STATUS]" in ln]
-            if not lines:
-                return None
-            m = re.search(r"\[DELIVERY-STATUS\]\s+phase=(\S+)\s+(\{.*\})", lines[-1])
-            if not m:
-                return None
-            st = _json.loads(m.group(2))
-            peers = st.get("peers") or []
-            targets = st.get("canonical_targets") or []
-            # A NAMED TARGET IS THE ONLY THING THAT IDENTIFIES THE CANONICAL.
-            # Two ways this used to guess, and both could report an unrelated
-            # rooted, KEX-ready federation peer as the canonical's own
-            # preconditions — GREEN, under exactly the missing-canonical
-            # condition the diagnosis exists to surface: matching no target and
-            # falling back to peers[0], and having no targets named at all and
-            # taking peers[0] anyway. Neither is an answer about the canonical.
-            if not targets:
-                return None
-            peer = next((p for p in peers if p.get("key_id") in targets), None)
-            return CanonicalPeerState.model_validate(peer) if peer else None
-        except Exception:  # noqa: BLE001 — diagnostics must never break the run
-            return None
-
-    def _diagnose_delivery_status(self, read_probe_log: Callable[[], str]) -> None:
-        """Print the ciris_server.delivery_status() snapshot + the #926 decision
-        tree from the [DELIVERY-STATUS] line the edge probe logs. Collapses a
-        stalled delivery gate into one structured read (leviculum#25 frame-loss
-        vs never-primed vs no-KEX). Best-effort; never raises."""
-        import json as _json
-
-        try:
-            lines = [ln for ln in read_probe_log().splitlines() if "[DELIVERY-STATUS]" in ln]
-            if not lines:
-                self.console.print(
-                    "  delivery_status     : (no [DELIVERY-STATUS] line — ciris_server <0.5.125 or probe not run)"
-                )
-                return
-            m = re.search(r"\[DELIVERY-STATUS\]\s+phase=(\S+)\s+(\{.*\})", lines[-1])
-            if not m:
-                self.console.print(f"  delivery_status     : {lines[-1][-160:]}")
-                return
-            phase, blob = m.group(1), m.group(2)
-            st = _json.loads(blob)
+        if _mesh is not None:
             self.console.print(
-                f"  delivery_status     : phase={phase} started={st.get('delivery_started')} edge_up={st.get('edge_up')} targets={st.get('canonical_targets')}"
+                f"  mesh_repro harness  : success={_mesh.success} arrive={_mesh.stage_counts.get('arrive', 0)} "
+                f"broken_at={_mesh.broken_stage or '-'}"
             )
-            hint = "  → "
-            if not st.get("delivery_started"):
-                hint += "delivery_started=false — prime never ran/re-fired (call reprime_federation_delivery(); #288)"
-            else:
-                peers = st.get("peers") or []
-                canon = next(
-                    (p for p in peers if p.get("key_id") in (st.get("canonical_targets") or [])),
-                    peers[0] if peers else None,
-                )
-                if canon is None:
-                    hint += "no peers in status — canonical not admitted yet"
-                elif not canon.get("knows_peer"):
-                    hint += "knows_peer=false — not promoted to a KEX'd delivery target (advisory-link exchange incomplete; #363/prime)"
-                elif not canon.get("kex_present"):
-                    hint += "kex_present=false — IdentityOccurrence enc-keys not replicated yet; give it a round"
-                elif canon.get("deliverable"):
-                    hint += "deliverable=true but trace not landing → driver-layer frame loss: grep node log for edge FramesDropped WARN (leviculum#25)"
-                else:
-                    hint += "deliverable=false with kex present — inspect the peer entry"
-            self.console.print(f"[dim]{hint}[/dim]")
-            logger.info("[FEDERATION-DELIVERY] delivery_status phase=%s %s", phase, st)
-        except Exception as exc:  # noqa: BLE001
-            self.console.print(f"  delivery_status     : (diagnosis error, non-fatal: {exc})")
+
+        declined = seal_log.declined()
+        if declined:
+            verdict = f"The store DECLINED {len(declined)} trace(s) it should have kept: {sorted(declined)[:5]}."
+            self.console.print(f"[bold red]{verdict}[/bold red]")
+            logger.warning("[TRACE-ADMISSION] %s", verdict)
+            return False
+        if sealed == 0 and seal_log.is_mock_run():
+            verdict = "Mock run: mock traces are kept in the local copy only, by design; no trace was admitted or expected."
+            self.console.print(f"[bold cyan]{verdict}[/bold cyan]")
+            logger.info("[TRACE-ADMISSION] %s", verdict)
+            return True
+        if sealed == 0:
+            why = "trace capture is off on the node (traces.capture)" if seal_log.skipped_no_consent else "no [SEAL] line"
+            verdict = f"No trace was sealed in this run: {why}."
+            self.console.print(f"[bold red]{verdict}[/bold red]")
+            logger.warning("[TRACE-ADMISSION] %s", verdict)
+            return False
+        if refused:
+            verdict = f"{sealed} trace(s) sealed; the node REFUSED the signed row for some: {', '.join(refused)}."
+            self.console.print(f"[bold red]{verdict}[/bold red]")
+            logger.warning("[TRACE-ADMISSION] %s", verdict)
+            return False
+        verdict = (
+            f"{sealed} trace(s) sealed and kept by this node, {shared} shared. Reach to another node is not "
+            "asserted on 0.6 (no sender-side fact exists)."
+        )
+        self.console.print(f"[bold green]{verdict}[/bold green]")
+        logger.info("[TRACE-ADMISSION] %s", verdict)
+        return True
 
     def _setup_oauth_test_user(self) -> bool:
         """Create/verify OAuth test user in database for billing integration tests."""
@@ -2003,9 +1715,7 @@ class QARunner:
                 results = await test_instance.run()
 
                 # mesh_repro (#924 §3): stash the parsed harness verdict so
-                # _verify_federation_delivery can assert the trace-delta
-                # against the LOCAL harness canonical (stage arrive/score)
-                # instead of the "confirm at Node A manually" note.
+                # _verify_trace_admission can quote it beside the admission facts.
                 if module == QAModule.MESH_REPRO:
                     self._mesh_repro_verdict = getattr(test_instance, "harness_verdict", None)
                 # Real wall time for this SDK module (accumulate — a module

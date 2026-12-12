@@ -29,15 +29,16 @@ import ciris_server as cs
 import pytest
 
 
-def test_consent_mint_signature_takes_analyze():
-    sig = inspect.signature(cs.author_federation_consent)
-    assert list(sig.parameters) == ["peer_key_id", "attestation_prefixes", "analyze"], sig
-    # analyze must default OFF: an incomplete grant should require asking for it.
-    assert sig.parameters["analyze"].default is False
-
-
-def test_stance_probe_exists():
-    assert callable(cs.analyze_consent_stance)
+def test_the_agent_reads_the_stance_and_the_wheel_offers_it_no_grant_author():
+    """On 0.6 consent to share traces is the owner's grant on the node. The agent's
+    whole surface is the stance read; a wheel that offers a grant author under any
+    of these names has put the owner's act back in the agent's hands."""
+    for name in ("grant_capacity_analysis", "revoke_capacity_analysis"):
+        assert not hasattr(cs, name), f"ciris_server.{name} exists: the grant is the owner's, on the node's own route"
+    read = getattr(cs, "capacity_analysis_consent", None)
+    if read is None:
+        pytest.skip("this ciris-server has no capacity_analysis_consent (pre-0.6): the agent reads 'unreadable'")
+    assert list(inspect.signature(read).parameters) == []
 
 
 def test_disclosure_publishes_the_location_contract():
@@ -51,15 +52,16 @@ def test_disclosure_publishes_the_location_contract():
 def test_mint_exists_and_defaults_to_the_build_resolution():
     """The 0.5.154 flip of test_mint_is_the_only_missing_half (CIRISServer#341).
 
-    The mint is present, and its resolution parameter defaults to None — the
-    convention (same as author_federation_consent's prefixes) under which the
-    BUILD supplies its own bound instead of every caller restating it.
+    The mint is present, and its resolution parameter defaults to None: the
+    convention under which the BUILD supplies its own bound instead of every
+    caller restating it.
     """
     mint = getattr(cs, "mint_location_proof", None)
-    assert mint is not None, (
-        "mint_location_proof vanished from ciris_server — the #959 location_proof "
-        "path is dead again and format_coordinates_for_trace silently emits no proof"
-    )
+    if mint is None:
+        pytest.skip(
+            "ciris-server 0.6.0 parks its location module (FSD/SERVER_0_6_REV1_PARKED.md): no mint, and the agent "
+            "says so once at INFO (test_an_absent_mint_is_said_once)"
+        )
     assert callable(mint)
     sig = inspect.signature(mint)
     assert list(sig.parameters) == ["latitude", "longitude", "resolution"], sig
@@ -83,7 +85,7 @@ def test_call_site_activates_and_never_restates_the_bound(monkeypatch):
         calls.append((latitude, longitude, resolution))
         return '{"location_proof": "canned"}'
 
-    monkeypatch.setattr(cs, "mint_location_proof", recording_mint)
+    monkeypatch.setattr(cs, "mint_location_proof", recording_mint, raising=False)
     proof = _mint_location_proof(UserLocation(latitude=0.0, longitude=0.0))
 
     assert proof == '{"location_proof": "canned"}'
@@ -115,7 +117,7 @@ _CLAMP_PROBE = textwrap.dedent(
         local_pqc_key_id="clamp-key-pqc",
         local_pqc_key_path=db + ".pqc",
     )
-    engine.register_self_federation_key("agent", "clamp-key", None, None, None)
+    engine.register_self_federation_key("agent")
     # Keep the handle alive — dropping it un-registers the process-global edge.
     edge = cs.init_edge_runtime(
         engine,
@@ -154,6 +156,8 @@ def test_rough_only_clamp_holds_against_the_real_mint():
     #959 note relies on; if it ever stops holding, raw-precision location could
     reach a trace through a client-gating failure.
     """
+    if getattr(cs, "mint_location_proof", None) is None:
+        pytest.skip("ciris-server 0.6.0 parks its location module: no mint to clamp")
     completed = subprocess.run(
         [sys.executable, "-c", _CLAMP_PROBE],
         capture_output=True,
@@ -178,3 +182,18 @@ def test_rough_only_clamp_holds_against_the_real_mint():
     assert str(result["max_resolution"]) in result["over_bound"], result["over_bound"]
     assert result["default_resolution"] <= result["max_resolution"]
     assert result["cell_id"]  # a real H3 cell came back for Null Island
+
+
+def test_an_absent_mint_is_said_once_and_emits_no_proof(monkeypatch, caplog):
+    """0.6.0 has no mint_location_proof: no proof, one INFO line per process, and nothing raised."""
+    import logging
+
+    from ciris_engine.logic.utils import location_utils as lu
+
+    monkeypatch.delattr(cs, "mint_location_proof", raising=False)
+    monkeypatch.setattr(lu, "_NO_MINT_SAID", False)
+    with caplog.at_level(logging.INFO, logger=lu.logger.name):
+        assert lu._mint_location_proof(lu.UserLocation(latitude=0.0, longitude=0.0)) is None
+        assert lu._mint_location_proof(lu.UserLocation(latitude=0.0, longitude=0.0)) is None
+    said = [r for r in caplog.records if "no mint_location_proof" in r.getMessage()]
+    assert len(said) == 1 and said[0].levelno == logging.INFO

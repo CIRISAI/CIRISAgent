@@ -37,9 +37,11 @@ from ciris_engine.logic.services.governance.wise_authority.deferral_rows import 
 from ciris_engine.schemas.actions import DreamConsolidationParams, MemorizeParams
 from ciris_engine.schemas.dma.results import ActionSelectionDMAResult
 from ciris_engine.schemas.runtime.contexts import DispatchContext
+from ciris_engine.schemas.runtime.tool_rule import TOOL_RULE_PROVENANCE_KEY
 from ciris_engine.schemas.runtime.enums import HandlerActionType, ThoughtStatus
 from ciris_engine.schemas.runtime.models import Thought, WAAuthorization
 from ciris_engine.schemas.services.authority.deferral_rows import (
+    SIGNED_M1_PROVENANCE_KEY,
     REASON_MODEL_PROVENANCE,
     REASON_NO_APPROVED_TEXT,
     REASON_NO_REQUEST_ROW,
@@ -60,6 +62,13 @@ NO_APPROVED_TEXT_NOTICE = "the Wise Authority approved no exact amendment text; 
 
 #: An identity-scope write that is not the engine-bound, conscience-reviewed approved text (#1366).
 REASON_NOT_REVIEWED = "identity_amendment.not_conscience_reviewed"
+
+
+def _dispatch_channel_id(dispatch_context: DispatchContext) -> Optional[str]:
+    """The channel this act happens in, or ``None`` when the dispatch names none."""
+    channel = getattr(dispatch_context, "channel_context", None)
+    channel_id = getattr(channel, "channel_id", None)
+    return channel_id if isinstance(channel_id, str) and channel_id else None
 
 
 class MemorizeHandler(BaseActionHandler):
@@ -266,6 +275,7 @@ class MemorizeHandler(BaseActionHandler):
         # The link this amendment follows (rc21 section 3): the verified profile chain's head.
         from ciris_engine.logic.context.identity_profile import chain_head_row_id, note_chain_link
 
+        await self._refresh_unverified_profile()
         prev, no_head = chain_head_row_id()
         if prev is None:
             self.logger.warning(
@@ -273,7 +283,9 @@ class MemorizeHandler(BaseActionHandler):
             )
             return self._refuse_amendment(thought, result, no_head, name_reason=True)
         try:
-            amendment_id = await emit_identity_amendment(approved, response_id, request_id, prev)
+            amendment_id = await emit_identity_amendment(
+                approved, response_id, request_id, prev, amendment_digest=authorization.amendment_sha256
+            )
         except DeferralRowsUnavailable:
             return self._refuse_amendment(thought, result, REASON_ROWS_UNAVAILABLE, name_reason=True)
         except DeferralRowRefused as refused:
@@ -295,10 +307,43 @@ class MemorizeHandler(BaseActionHandler):
         provenance["amendment_attestation_id"] = amendment_id
         provenance["response_attestation_id"] = authorization.response_attestation_id
         provenance["request_attestation_id"] = authorization.request_attestation_id
+        # The justification the approval signed with the text (amendment_commitment), kept with the record of
+        # that approval. The node's own m1_justification attribute is what the consciences reviewed for this
+        # write, which for a text the WA edited is the agent's justification of the edit.
+        if authorization.m1_justification:
+            provenance[SIGNED_M1_PROVENANCE_KEY] = authorization.m1_justification
+        # The tool rule the approval signed with the text (amendment_commitment), from the approval alone.
+        if authorization.amendment_tool_rule is not None:
+            provenance[TOOL_RULE_PROVENANCE_KEY] = authorization.amendment_tool_rule.canonical()
+        else:
+            provenance.pop(TOOL_RULE_PROVENANCE_KEY, None)
         attributes["wa_amendment"] = provenance
         note_chain_link(amendment_id)
         self.logger.info(f"Identity amendment {node.id}: signed row {amendment_id} (prev {prev})")
         return node.model_copy(update={"attributes": attributes})
+
+    async def _refresh_unverified_profile(self) -> None:
+        """Re-check the identity profile before reading its chain head, unless the last check was VERIFIED.
+
+        The head comes from the newest profile check, and a check runs on each context build. A base link the
+        Wise Authority approved after this thought's context was built would otherwise leave the head reading
+        the stale unanchored check, and the approved amendment would be refused for having no head (RATCHET runs
+        44776804283, 44780287540: the base link landed 0.3 s after the boot check). A VERIFIED check is kept: the
+        appended head (``note_chain_link``) already tracks links written since. Best effort.
+        """
+        from ciris_engine.logic.context.identity_profile import latest_identity_profile
+        from ciris_engine.schemas.infrastructure.identity_variance import IdentityProfileStatus
+
+        cached = latest_identity_profile()
+        if cached is not None and cached.status is IdentityProfileStatus.VERIFIED:
+            return
+        try:
+            from ciris_engine.logic.context.system_snapshot_helpers import _extract_agent_identity
+
+            memory: Any = self.bus_manager.memory  # the bus answers recall() as the context builders' service does
+            await _extract_agent_identity(memory)
+        except Exception as exc:  # noqa: BLE001 - the cached check stands; chain_head_row_id says why
+            self.logger.warning(f"identity profile re-check before an amendment failed ({type(exc).__name__})")
 
     def _refuse_amendment(
         self, thought: Thought, result: ActionSelectionDMAResult, reason_id: str, *, name_reason: bool
@@ -437,6 +482,11 @@ class MemorizeHandler(BaseActionHandler):
     ) -> Optional[str]:
         """Execute the memorize operation through the bus."""
         thought_id = thought.thought_id
+        if not is_identity_node(node) and not is_config_node(node):
+            # The room it was learned in, stamped by the engine, never the draft (CC 1.13.3.4): recalled only there.
+            from ciris_engine.logic.context.room_audience import stamp_room
+
+            node = stamp_room(node, _dispatch_channel_id(dispatch_context))
 
         try:
             memory_result = await self.bus_manager.memory.memorize(node=node, handler_name=self.__class__.__name__)

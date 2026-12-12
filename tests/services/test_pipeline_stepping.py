@@ -456,8 +456,6 @@ class TestStepResultSchemas:
             selection_reasoning="Test reasoning",
             conscience_passed=True,
             epistemic_data=EpistemicData(
-                entropy_level=0.1,
-                coherence_level=0.9,
                 uncertainty_acknowledged=True,
                 reasoning_transparency=1.0,
             ),
@@ -486,26 +484,14 @@ class TestStepResultSchemas:
 
     def test_step_result_perform_dmas(self):
         """Test StepResultPerformDMAs schema."""
-        from ciris_engine.schemas.dma.results import CSDMAResult, DSDMAResult, EthicalDMAResult
+        from ciris_engine.schemas.dma.results import EthicalDMAResult
 
         # Create proper DMA result objects
         ethical_result = EthicalDMAResult(
-            action=HandlerActionType.SPEAK,
             rationale="Stakeholders: user, system. Action aligns with ethical principles Benevolence and integrity principles satisfied. Action aligns with ethical guidelines.",
             weight_alignment_score=0.85, ethical_alignment_score=0.85,
-        )
-
-        csdma_result = CSDMAResult(
             plausibility_score=0.9,
-            flags=[],
-            reasoning="Action makes practical sense",
-        )
-
-        dsdma_result = DSDMAResult(
-            domain="general",
-            domain_alignment=0.8,
-            flags=[],
-            reasoning="No specific domain expertise required",
+            domain_alignment=0.9,
         )
 
         result = StepResultPerformDMAs(

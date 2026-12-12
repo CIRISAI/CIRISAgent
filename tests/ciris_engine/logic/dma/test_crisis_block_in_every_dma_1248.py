@@ -23,19 +23,16 @@ from ciris_engine.schemas.resources.crisis import load_crisis_registry
 from tests.ciris_engine.logic.dma import compose_golden as cg
 
 #: Every composition step that carries per-language guidance (and so must carry
-#: the crisis block right after it). The conscience faculties carry neither.
+#: the crisis block right after it). The conscience faculties carry neither, and
+#: neither does IDMA (RATCHET's clean split: it is shown only what is signed or recorded).
 LANGUAGE_GUIDANCE_STEPS = (
     "pdma",
-    "csdma",
-    "idma",
-    "dsdma",
     "aspdma",
     "dsaspdma",
     "msaspdma",
     "tsaspdma",
     "tsaspdma_correction",
     "aspdma_retry",
-    "csdma_bounce",
 )
 
 CRISIS_HEADER = "=== Crisis Resources ==="
@@ -99,7 +96,7 @@ async def test_aspdma_composed_messages_carry_the_locale_crisis_block(lang: str)
         assert "NOT mental-health or crisis helplines" in system_text
         assert "Call the emergency number listed above for your country" in system_text
     else:
-        assert "Call 911, or your local emergency number if not in the US" in system_text
+        assert "Call the emergency number listed above for your country" in system_text
 
 
 def _locales() -> List[str]:
@@ -114,8 +111,13 @@ def test_no_locale_gets_the_english_block_substituted(lang: str) -> None:
     assert load_crisis_registry(lang).locale == lang
     block = get_crisis_resources_system_block(lang)
     assert block != get_crisis_resources_system_block("en"), f"{lang}: received the en crisis block"
-    # en-only US helplines never leak into another locale's block.
-    for marker in ("988", "741741", "Crisis Text Line", "Samaritans"):
+    # en-only US/UK helplines never leak into another locale's block. (Canada's
+    # own 9-8-8 and Samaritans of Singapore are those countries' cited lines,
+    # #779, so the markers name the en entries, not the bare numbers.)
+    shows_us = "us" in [c.value for c in load_crisis_registry(lang).language_countries]
+    for marker in ("988 Suicide & Crisis Lifeline", "741741", "Crisis Text Line", "• Samaritans:"):
+        if shows_us and marker != "• Samaritans:":
+            continue  # es / ko / vi: the US is in the language's country set (#779)
         assert marker not in block, f"{lang}: en-only {marker} in a non-en block"
 
 
@@ -128,13 +130,6 @@ async def test_aspdma_composes_the_locale_block_not_en(lang: str) -> None:
     assert get_crisis_resources_system_block("en") not in contents
 
 
-def test_dsdma_template_slot_renders_a_number_free_pointer() -> None:
-    from ciris_engine.logic.dma.dsdma_base import DSDMA_CRISIS_BLOCK_POINTER
-
-    assert CRISIS_HEADER in DSDMA_CRISIS_BLOCK_POINTER  # names the block it points to
-    assert not any(ch.isdigit() for ch in DSDMA_CRISIS_BLOCK_POINTER)
-
-
 @pytest.mark.asyncio
 async def test_aspdma_location_country_first(monkeypatch: pytest.MonkeyPatch) -> None:
     """Opted-in location reaches the SPEAK-writing DMA: a Spanish speaker in Germany."""
@@ -145,29 +140,11 @@ async def test_aspdma_location_country_first(monkeypatch: pytest.MonkeyPatch) ->
     assert first.startswith("• [Germany — your location]")
 
 
-@pytest.mark.parametrize("lang", ["en", "am"])
 @pytest.mark.asyncio
-async def test_dsdma_template_slot_does_not_double_the_block(lang: str) -> None:
-    """An identity template with the legacy ``{crisis_resources_block}`` slot (echo-speculative)
-    still gets the block exactly ONCE — as the system message, not also in the template."""
-    from unittest.mock import AsyncMock, Mock
-
-    from ciris_engine.logic.dma.dsdma_base import BaseDSDMA
-
-    template = "Domain {domain_name}.\nFor Mental Health Concerns:\n{crisis_resources_block}\n"
-    with _locale_environment(lang):
-        dma = BaseDSDMA(
-            domain_name="golden_domain",
-            service_registry=Mock(),
-            domain_specific_knowledge={"rules_summary": "r"},
-            prompt_template=template,
-        )
-        dma.fetch_original_task = AsyncMock(return_value=cg.make_task())  # type: ignore[method-assign]
-        captured: Dict[str, Any] = {}
-        dma.call_llm_structured = cg._recording_llm(captured, cg.make_dsdma_result())  # type: ignore[method-assign]
-        await dma.evaluate(cg.make_dsdma_queue_item())
-    messages = captured["messages"]
-    # The slot renders the number-free pointer (which names the header); the
-    # block's CONTENT appears once.
-    system_text = "\n".join(str(m["content"]) for m in messages if m["role"] == "system")
-    assert system_text.count("Find a Helpline") == 1
+async def test_idma_is_shown_neither_the_language_guidance_nor_the_crisis_block() -> None:
+    """IDMA read both as signed rules (RATCHET replay of run 47198445880: 23 of 60 clean readings with them, 55 of 60
+    without, 60 of 60 without the snapshot too)."""
+    messages = await _compose("idma", "en")
+    sent = "\n".join(str(m.get("content", "")) for m in messages)
+    assert not _crisis_positions(messages)
+    assert "<GOLDEN-LANGUAGE-GUIDANCE" not in sent

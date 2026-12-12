@@ -233,6 +233,12 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
         # which is what coalesces the missed fires.
         if (await read_halt_latch(fresh=True)).halted:
             return
+        # The owner's emergency stop holds the scheduler the same way: a due
+        # task stays due and fires once after the owner's RESUME.
+        from ciris_engine.logic.utils import emergency_stop
+
+        if emergency_stop.stop_standing():
+            return
 
         # Check for due tasks
         now = self._time_service.now() if self._time_service else datetime.now(timezone.utc)

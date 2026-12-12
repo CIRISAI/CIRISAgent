@@ -100,6 +100,22 @@ class DatabaseInitializationTimeout(TimeoutError):
     """
 
 
+def _register_agent_key(engine: Any) -> None:
+    """Write this engine's own key record with identity ``agent`` (persist 62 / server 0.6). Never raises.
+
+    Nothing else writes it: the server registers only ``node`` keys. Until the record stands, the agent's own
+    signatures read ``verify_unknown_key`` and the trace seal refuses every trace (``trace_signer_not_agent``).
+    Self-signed and idempotent; the call returns the key's identity reference. There is no older engine to
+    allow for (agent 3.0 runs on server 0.6 only): ANY failure, a missing call included, is logged as an error.
+    """
+    try:
+        identity_ref = engine.register_self_federation_key("agent")
+    except Exception as exc:  # noqa: BLE001 - a start must not fail on it; the refusals above name the cause later
+        logger.error("[AGENT-KEY] the agent's key record was NOT written: %s: %s", type(exc).__name__, exc)
+        return
+    logger.info("[AGENT-KEY] agent key record in place: %s", identity_ref)
+
+
 def _redact_dsn(dsn: str) -> str:
     """Strip credentials from a DSN so it is safe to log.
 
@@ -541,8 +557,8 @@ def _bootstrap_persist_engine(db_path: Optional[str]) -> None:
     #        ciris-agent-bootstrap.master.key          (32 B)
     #        ml_dsa_65.seed                            ABSENT
     #
-    # Without the PQC half, persist's `sign_hybrid` — which `audit_record_entry`
-    # uses for the Merkle chain — refuses to sign. The agent then cannot write
+    # Without the PQC half persist cannot make the composite signature the audit
+    # chain's sealer (`audit_seal_entry`) needs, and refuses to sign. The agent then cannot write
     # the audit chain, which cascades exactly as it always did: "Failed to add
     # to persist audit chain" -> "Hash chain data not generated for action
     # speak" -> no ACTION_RESULT events -> no traces captured at all.
@@ -740,6 +756,7 @@ def _bootstrap_persist_engine(db_path: Optional[str]) -> None:
             raise
     # #937 — redacted: the raw DSN carries the Postgres password.
     logger.info("ciris-persist Engine constructed (dsn=%s)", _redact_dsn(dsn))
+    _register_agent_key(engine)
 
     # A0a graph migration + A0b audit bridge. Both run once, sentinel-gated.
     if sentinel_dir is not None:

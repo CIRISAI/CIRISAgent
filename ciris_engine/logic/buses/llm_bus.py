@@ -185,16 +185,20 @@ def _context_manifest_for(ctx: LLMCallEventContext, max_tokens_sent: Optional[in
     """The prompt manifest bound to this call (FSD/PROMPT_CONTEXT_PROVENANCE.md §8), finished with what the bus
     sent; None outside prompt_manifest_scope. Never raises: the trace must not break the call."""
     try:
+        from ciris_engine.logic.prompt_assembly.call_ledger import LEDGER
         from ciris_engine.logic.prompt_assembly.manifest_scope import (
             current_prompt_manifest,
             finalize_manifest_for_call,
+            mark_sent,
         )
 
+        # Every sent call takes an ordinal among its thought's calls, with a manifest or without (crc-v1e 8.0).
+        ordinal = LEDGER.next_ordinal(ctx.thought_id)
         manifest = current_prompt_manifest()
         if manifest is None:
             return None
         return finalize_manifest_for_call(
-            manifest,
+            mark_sent(manifest, ordinal=ordinal, returned=ctx.success),
             messages=ctx.messages,
             response_model=ctx.response_model,
             selected_service=ctx.selected_service,
@@ -564,8 +568,8 @@ class LLMBus(BaseBus[LLMService]):
         Env vars:
           CIRIS_LLM_CAPTURE_HANDLER  comma-separated list of handler
                                      names to match against handler_name
-                                     (e.g. 'optimization_veto_conscience'
-                                     or 'entropy_conscience,EthicalPDMA
+                                     (e.g. 'voice_conscience'
+                                     or 'voice_conscience,EthicalPDMA
                                      Evaluator'), or '*' for all. Unset =
                                      disabled. Whitespace around list
                                      items is stripped.
@@ -1436,7 +1440,12 @@ class LLMBus(BaseBus[LLMService]):
         # dma_orchestrator and work_processor — so one un-flattened string became
         # 217 physical lines. Collapsing it here fixes all four at once.
         _last = " ".join(str(last_error).split())[:300]
-        raise RuntimeError(f"All LLM services failed for {handler_name}. Last error: {_last}")
+        # `from last_error`: callers classify by structure (a provider spending-limit refusal is read from its
+        # cause chain, never from the message). Without the cause, an in-flight budget refusal was categorised
+        # UNKNOWN and a conscience that never ran was reported as an unusable answer (CIRISAgent#1396).
+        raise RuntimeError(f"All LLM services failed for {handler_name}. Last error: {_last}") from (
+            last_error if isinstance(last_error, BaseException) else None
+        )
 
     def _service_side_breaker(self, service: Any) -> Optional[CircuitBreaker]:
         """The provider's own breaker (the LLM service keeps one), when it exposes a real one."""

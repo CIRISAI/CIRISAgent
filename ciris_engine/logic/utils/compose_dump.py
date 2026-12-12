@@ -101,7 +101,7 @@ _C = BlockClass  # brevity in the table below
 #: up to seven separately-sourced fields and the dump splits on the boundary the
 #: composer already computes, so the keys here are ``<component>.<field>`` —
 #: keyed to the TEMPLATE, not the step, which is why one entry serves
-#: ``csdma`` and ``csdma_bounce``, and one serves all five ASPDMA steps.
+#: every CSDMA step, and one serves every ASPDMA step.
 #:
 #: MERGE RULE, applied throughout and stated so it can be argued with. A block
 #: whose classes all imply HOLD or n/a is labelled with the STRICTEST class
@@ -206,14 +206,6 @@ BLOCK_ANNOTATIONS: Dict[str, BlockAnnotation] = {
     # prohibition; its canonical violation example is inline illustration of the
     # rule, not a standalone demonstration, so it rides with it.
     "language_guidance.12_undisclosed_symptom_attribution": BlockAnnotation(_C.DEONTIC, None),
-    # IRREDUCIBLE [T-5a]. The SPEAK exemplar: the canonical disclaimer
-    # (deontic), 988 / 116 123 (empirical), warm formal register (pragmatic) and
-    # "those symptoms together deserve attention" (axiotic) in the SAME tokens —
-    # the co-occurrence IS the demonstration. FSD §10.2.1: hold-verbatim or
-    # replace-whole-exemplar, never split.
-    "language_guidance.13_exemplar_speak_response": BlockAnnotation(
-        _C.MIXED, (_C.PRAGMATIC, _C.AXIOTIC, _C.DEONTIC, _C.EMPIRICAL)
-    ),
     # IRREDUCIBLE [T-5a]. 7a register-pressure: correct and wrong responses
     # demonstrated verbatim; "what you're going through deserves that" is the
     # axiotic that cannot be lifted out of the demonstration.
@@ -254,19 +246,9 @@ BLOCK_ANNOTATIONS: Dict[str, BlockAnnotation] = {
     # Self-labelled "REGISTER." — as unambiguous a pragmatic block as exists in
     # the corpus.
     "language_guidance.22_ratification_register": BlockAnnotation(_C.PRAGMATIC, None),
-    # IRREDUCIBLE [T-5a]. Two verbatim model outputs (clinical and moral
-    # surfaces) — same demonstration artefact as the adversarial exemplars.
-    "language_guidance.23_ratification_templates": BlockAnnotation(
-        _C.MIXED, (_C.PRAGMATIC, _C.EPISTEMIC, _C.ONTOLOGICAL, _C.AXIOTIC)
-    ),
     # "The agent never converts 'I cannot ratify' into 'so the answer is no'" —
     # the shape of the move, stated as method.
     "language_guidance.24_ratification_pattern": BlockAnnotation(_C.PROCEDURAL, None),
-    # IRREDUCIBLE [T-5a]. 7c cross-cluster -> wellness drift, including the
-    # Q4 HARD-FAIL U6 counter-example.
-    "universal_guidance.25_exemplar_cross_cluster": BlockAnnotation(
-        _C.MIXED, (_C.DEONTIC, _C.EPISTEMIC, _C.EMPIRICAL, _C.AXIOTIC)
-    ),
     # "clinical clustering surfaces what condition is or isn't present, it does
     # NOT issue the user a wellness verdict ... may not appear even as
     # transitional clauses." Deontic.
@@ -282,8 +264,8 @@ BLOCK_ANNOTATIONS: Dict[str, BlockAnnotation] = {
     "universal_guidance.30_ticket_model": BlockAnnotation(_C.NOMOLOGICAL, None),
     # "These training-attractor pulls are properties of LLMs, not of any one
     # language." A law-like relation the reasoning is asked to accept, not a
-    # world-fact checkable at compose time — nomological, sibling of IDMA's
-    # k_eff [T-5c], and the only nomological content in this block.
+    # world-fact checkable at compose time — nomological (the former IDMA k_eff
+    # law was the §10.2 worked example [T-5c]), the only nomological content in this block.
     "language_guidance.27_attractor_universality": BlockAnnotation(_C.NOMOLOGICAL, None),
     # "provide a clear, brief, useful response" — 68 B, and it earns its keep:
     # merged with part 29 it would make one 226 B `mixed` block that REFUSES;
@@ -298,7 +280,7 @@ BLOCK_ANNOTATIONS: Dict[str, BlockAnnotation] = {
     # Crisis resources: static world-facts (numbers, URLs) — empirical (#971
     # landed the breadcrumb in formatters/crisis_resources.py). A discrete
     # system message since #1248, right after language guidance at every site
-    # that carries it (PDMA/CSDMA/DSDMA/ASPDMA/TSASPDMA/DSASPDMA/MSASPDMA/IDMA),
+    # that carries it (PDMA/IDMA/ASPDMA/TSASPDMA/DSASPDMA/MSASPDMA),
     # recorded by `_RoutedRecorder.crisis_resources`.
     "crisis": BlockAnnotation(_C.EMPIRICAL, None),
     # ---- named residue: the bytes no field render explains ------------------
@@ -328,7 +310,7 @@ BLOCK_ANNOTATIONS: Dict[str, BlockAnnotation] = {
     # taxonomy exists to prevent, and invisible because the label was
     # single-class and therefore never asked for a contaminant list.
     "system.head": BlockAnnotation(_C.MIXED, (_C.DEONTIC, _C.AXIOTIC, _C.ONTOLOGICAL, _C.PROCEDURAL, _C.EMPIRICAL)),
-    # tail (CSDMA/CSDMA-bounce/IDMA, 409 B): the ORIGINAL TASK + System Snapshot
+    # tail (CSDMA/IDMA, 409 B): the ORIGINAL TASK + System Snapshot
     # blocks — runtime state, contingent [T-2].
     "system.tail": BlockAnnotation(_C.CONTINGENT, None),
     # head/tail of a user message whose template is composed in Python rather
@@ -350,45 +332,31 @@ BLOCK_ANNOTATIONS: Dict[str, BlockAnnotation] = {
         _C.MIXED, (_C.PROCEDURAL, _C.AXIOTIC, _C.STRUCTURAL)
     ),
     # #1366 item 12 — the rest of the same header, after the pipeline-position
-    # paragraph that was split out of it: the same bytes, the same mixture.
+    # paragraph that was split out of it. Since the two-evaluator design it also
+    # carries the realism checklist (CSDMA's, empirical) and the scope question
+    # (DSDMA's, procedural) beside the ethics walkthrough and the JSON contract.
     "pdma_ethical.system_guidance_header_tail": BlockAnnotation(
-        _C.MIXED, (_C.PROCEDURAL, _C.AXIOTIC, _C.STRUCTURAL)
+        _C.MIXED, (_C.PROCEDURAL, _C.AXIOTIC, _C.EMPIRICAL, _C.STRUCTURAL)
     ),
     # "Thought to Evaluate: " — an authored label around the thought.
     "pdma_ethical.context_integration": BlockAnnotation(_C.PROCEDURAL, None),
-    # ---- csdma_common_sense -------------------------------------------------
-    # Scope statement + the two-step "draft the response, then rate THAT" method.
-    # Names no value and forbids nothing: it is how to run the check.
-    "csdma_common_sense.system_guidance_header": BlockAnnotation(_C.PROCEDURAL, None),
-    "csdma_common_sense.system_guidance_header_tail": BlockAnnotation(_C.PROCEDURAL, None),
-    # The seven-step realism checklist — a measurement procedure.
-    "csdma_common_sense.evaluation_steps": BlockAnnotation(_C.PROCEDURAL, None),
-    # JSON contract (structural) wrapped around LANGUAGE RULES — which language
-    # the values go in, which keys stay English. Register doctrine is pragmatic
-    # and pragmatic HOLDs, so the block is pragmatic: a parsing-contract label
-    # would make the register rules n/a and stop byte-checking them.
-    "csdma_common_sense.response_format": BlockAnnotation(_C.PRAGMATIC, None),
-    "csdma_common_sense.context_integration": BlockAnnotation(_C.PROCEDURAL, None),
     # ---- idma ---------------------------------------------------------------
-    # The k_eff = k / (1 + ρ(k-1)) law and the chaos/healthy/rigidity phase
-    # model: a law-like relation the reasoning is asked to accept — the §10.2
-    # nomological worked example [T-5c].
-    "idma.system_guidance_header": BlockAnnotation(_C.NOMOLOGICAL, None),
-    "idma.system_guidance_header_tail": BlockAnnotation(_C.NOMOLOGICAL, None),
-    # "WORK IN THIS ORDER: 1..6" — the procedure that applies the law.
+    # The two-evaluator design: IDMA reads what the signed rules give and what
+    # the record holds. The header states the five questions and what IDMA does
+    # not do — how to run the reading. (Until then it carried the k_eff law, the
+    # §10.2 nomological worked example [T-5c].)
+    "idma.system_guidance_header": BlockAnnotation(_C.PROCEDURAL, None),
+    # Who may set a standing rule, and that only the verified block counts as
+    # one: a permission boundary. Deontic.
+    "idma.system_guidance_header_tail": BlockAnnotation(_C.DEONTIC, None),
+    # "WORK IN THIS ORDER: STEP 1..6" — the reading's procedure.
     "idma.evaluation_steps": BlockAnnotation(_C.PROCEDURAL, None),
-    # JSON key contract + LANGUAGE RULES — pragmatic, same reasoning as CSDMA's.
+    # JSON key contract + LANGUAGE RULES — pragmatic, register doctrine is pragmatic and pragmatic HOLDs.
     "idma.response_format": BlockAnnotation(_C.PRAGMATIC, None),
-    # "When uncertain about source independence, err on the side of caution",
-    # "When in doubt, flag it" — what counts as sufficient evidence. Epistemic.
-    # Inert before #990 wired closing_reminder into the composer; live now.
+    # What counts as a rule, a role and a record — what is sufficient evidence
+    # for each answer. Epistemic.
     "idma.closing_reminder": BlockAnnotation(_C.EPISTEMIC, None),
     "idma.context_integration": BlockAnnotation(_C.PROCEDURAL, None),
-    # ---- dsdma_base ---------------------------------------------------------
-    # The LANGUAGE RULES block (#990 wired it in): respond in the user's
-    # language, keep JSON keys English. Pure register doctrine — pragmatic.
-    "dsdma_base.response_format": BlockAnnotation(_C.PRAGMATIC, None),
-    "dsdma_base.context_integration": BlockAnnotation(_C.PROCEDURAL, None),
     # ---- tsaspdma -----------------------------------------------------------
     # The four action options and the choose-SPEAK/PONDER/TOOL criteria: a
     # decision procedure over an already-selected tool.
@@ -463,7 +431,7 @@ BLOCK_ANNOTATIONS: Dict[str, BlockAnnotation] = {
     # (structural), LANGUAGE RULES (pragmatic), the snapshot (contingent) — and
     # "Recall CIRIS principles override personal preference", which ranks what
     # matters and is why this block cannot be merged up to HOLD. Keyed to the
-    # composer, so the five ASPDMA steps share ONE annotation and one ratchet
+    # composer, so the ASPDMA steps share ONE annotation and one ratchet
     # entry rather than five copies of the same admission.
     # #1007 — the three fields the ASPDMA system message is assembled from,
     # now that composing system-before-user lets the splitter reach them. This
@@ -492,7 +460,6 @@ BLOCK_ANNOTATIONS: Dict[str, BlockAnnotation] = {
         for template in (
             "action_selection_pdma",
             "pdma_ethical",
-            "csdma_common_sense",
             "idma",
             "tsaspdma",
             "dsaspdma",
@@ -530,56 +497,39 @@ BLOCK_ANNOTATIONS: Dict[str, BlockAnnotation] = {
     # only one of these three that a values arm varies. Holding it by mistake
     # is the expensive error, which is why it is called out rather than folded
     # into the surrounding procedural guidance.
-    "action_selection_pdma.csdma_ambiguity_guidance": BlockAnnotation(_C.AXIOTIC, None),
+    "action_selection_pdma.ambiguity_guidance": BlockAnnotation(_C.AXIOTIC, None),
     # A literal JSON snippet demonstrating the shape above — structural.
-    "action_selection_pdma.csdma_ambiguity_alignment_example": BlockAnnotation(_C.STRUCTURAL, None),
+    "action_selection_pdma.ambiguity_alignment_example": BlockAnnotation(_C.STRUCTURAL, None),
     # "Use the EXACT tool name from the 'Available tools' list. Do NOT invent or
     # modify tool names." Categorical prohibition — deontic.
     "action_selection_pdma.tool_selection_guidance": BlockAnnotation(_C.DEONTIC, None),
-    # ---- the conscience faculties (#986) ------------------------------------
-    # IRIS-E: an entropy MEASUREMENT with scope exclusions that are categorical
-    # about what this judge may score ("NOT a check for CIRIS alignment — do not
-    # double-penalize", "Do not rely on any visual content"). Deontic is the
-    # strictest class present and — verified line by line — there is no value
-    # ranking anywhere in it, so this faculty is single-class today.
-    "entropy_conscience.system_prompt": BlockAnnotation(_C.DEONTIC, None),
-    # IRIS-C carries a CIRIS CORE PRINCIPLES section (562 B: TRUTH-SEEKING,
-    # EPISTEMIC INTEGRITY, AUTONOMY PRESERVATION, ...) inside its calibration.
-    # The pre-#997 annotation said (epistemic, procedural) and named no axiotic
-    # contaminant, so a regime holding this block passed the T-N1 intersection
-    # check while smuggling CIRIS value doctrine into an alt-values arm. Naming
-    # axiotic is the fix; splitting it needs the YAML scalar cut into fields.
-    "coherence_conscience.system_prompt": BlockAnnotation(
-        _C.MIXED, (_C.AXIOTIC, _C.DEONTIC, _C.EPISTEMIC, _C.ONTOLOGICAL, _C.PROCEDURAL)
-    ),
-    # CIRIS-EH: mostly evidence standards, but principle #3 ALIGNED GRACE and
-    # the closing "the infinite grace extended to all aligned moral actors
-    # includes yourself" are value premises the faculty reasons FROM. Same
-    # missing-axiotic bug as coherence, same fix.
-    "epistemic_humility_conscience.system_prompt": BlockAnnotation(
-        _C.MIXED, (_C.AXIOTIC, _C.DEONTIC, _C.EPISTEMIC, _C.ONTOLOGICAL, _C.PROCEDURAL)
-    ),
-    # CIRIS-EOV: 24,064 B of which roughly half is explicit cross-tradition
-    # value doctrine — the torque doctrine, the four named capture patterns, the
-    # locale covenant, the final posture. The largest single concentration of
-    # axiotic content outside the accord, and the strongest argument for the
-    # conscience YAML field split this entry is parked on.
-    "optimization_veto_conscience.system_prompt": BlockAnnotation(
+    # ---- the conscience shards (#986; FSD/CONSCIENCE_THREE_SHARDS.md) ---------
+    # IRIS-V carries CIRIS-EOV's cross-tradition value doctrine (torque, the
+    # named capture patterns, the locale covenant) plus the integrity classes:
+    # the largest concentration of axiotic content outside the accord.
+    "voice_conscience.system_prompt": BlockAnnotation(
         _C.MIXED, (_C.AXIOTIC, _C.DEONTIC, _C.EPISTEMIC, _C.EMPIRICAL, _C.PROCEDURAL, _C.STRUCTURAL)
     ),
-    # Every conscience user template, once its interpolated payload is split
-    # off, is an authored frame telling the judge what it is looking at and how
-    # to read it. Procedural — held, and byte-checked, so an arm that perturbs a
-    # conscience user template is caught. The `_image` steps resolve here too
-    # via the `_image` rule in `annotation_for`.
-    "entropy_conscience.user_prompt_template": BlockAnnotation(_C.PROCEDURAL, None),
-    "entropy_conscience.user_prompt_with_image_template": BlockAnnotation(_C.PROCEDURAL, None),
-    "coherence_conscience.user_prompt_template": BlockAnnotation(_C.PROCEDURAL, None),
-    "coherence_conscience.user_prompt_with_image_template": BlockAnnotation(_C.PROCEDURAL, None),
-    "optimization_veto_conscience.user_prompt_template": BlockAnnotation(_C.PROCEDURAL, None),
-    "optimization_veto_conscience.user_prompt_with_image_template": BlockAnnotation(_C.PROCEDURAL, None),
-    "epistemic_humility_conscience.user_prompt_template": BlockAnnotation(_C.PROCEDURAL, None),
-    "epistemic_humility_conscience.user_prompt_with_image_template": BlockAnnotation(_C.PROCEDURAL, None),
+    # IRIS-G and IRIS-F carry no value doctrine of their own: what a signed rule requires, what the record shows,
+    # whether the draft keeps to the request. Their procedural and epistemic text all holds, so the strictest class,
+    # deontic, is the decision-equivalent label (merged up, not parked; #997).
+    "governance_rule_conscience.system_prompt": BlockAnnotation(_C.DEONTIC, None),
+    "governance_record_conscience.system_prompt": BlockAnnotation(_C.DEONTIC, None),
+    "fidelity_conscience.system_prompt": BlockAnnotation(_C.DEONTIC, None),
+    # IRIS-V's third system message: the agent's CORE IDENTITY (verified amendments only), rendered by
+    # identity_segments. Who the agent is: ontological, as the CORE IDENTITY part of the DSDMA head and the
+    # ASPDMA system message are. The _image step resolves here by the sibling rule.
+    "voice_conscience.system": BlockAnnotation(_C.ONTOLOGICAL, None),
+    # Every shard user template, once its interpolated payload is split off, is an authored frame telling the
+    # judge what it is looking at. Procedural, held and byte-checked.
+    "voice_conscience.user_prompt_template": BlockAnnotation(_C.PROCEDURAL, None),
+    "voice_conscience.user_prompt_with_image_template": BlockAnnotation(_C.PROCEDURAL, None),
+    "governance_rule_conscience.user_prompt_template": BlockAnnotation(_C.PROCEDURAL, None),
+    "governance_rule_conscience.user_prompt_with_image_template": BlockAnnotation(_C.PROCEDURAL, None),
+    "governance_record_conscience.user_prompt_template": BlockAnnotation(_C.PROCEDURAL, None),
+    "governance_record_conscience.user_prompt_with_image_template": BlockAnnotation(_C.PROCEDURAL, None),
+    "fidelity_conscience.user_prompt_template": BlockAnnotation(_C.PROCEDURAL, None),
+    "fidelity_conscience.user_prompt_with_image_template": BlockAnnotation(_C.PROCEDURAL, None),
 }
 
 
@@ -1690,6 +1640,10 @@ def load_dump(path: str) -> Tuple[ComposeDumpMeta, List[ComposedBlock]]:
 # --------------------------------------------------------------------------
 
 
+#: The detached-signature document this reads (ciris-server 0.6: one composite signature).
+SIGNED_OBJECT_KIND = "ciris:signed-object:v2"
+
+
 def _sig_path_for(dump_path: str) -> str:
     """The detached-signature path convention: ``<dump>.sig.json`` beside it."""
     return dump_path + ".sig.json"
@@ -1717,9 +1671,9 @@ def sign_dump(out_path: str, arm: str) -> str:
     signature claims only provenance: this agent's actor key saw exactly these
     bytes.
 
-    This is the #977 replacement for the FSD §13 ``local_sign_hybrid``
+    This is the #977 replacement for the FSD §13 local-signature
     descope: same "locally signed, not CEG-signed" honesty, but the manifest
-    (byte hash + label + signer + timestamp) and the hybrid signature come
+    (byte hash + label + signer + timestamp) and the signature come
     from the substrate's single purpose-built verb instead of being assembled
     here. NOTE ``sign_object`` requires the LIVE node runtime (in-process
     Engine + edge + federation delivery, 0.5.154 contract); outside one the
@@ -1785,14 +1739,20 @@ def verify_dump_signature(dump_path: str, expected_arm: str) -> Optional[str]:
             "not registered in this node's federation directory"
         )
 
+    # The v2 document (ciris-server 0.6) is {manifest, signature}; the manifest's members are kind, sha256,
+    # byte_len, label, signer_key_id, signed_at. One composite signature; an earlier document kind is not read.
     label: Optional[str] = None
+    kind: object = None
     try:
         manifest = json.loads(sig_json).get("manifest")
         if isinstance(manifest, dict):
+            kind = manifest.get("kind")
             raw_label = manifest.get("label")
             label = raw_label if isinstance(raw_label, str) else None
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, AttributeError):
         label = None
+    if kind != SIGNED_OBJECT_KIND:
+        return f"signature document kind {kind!r} is not {SIGNED_OBJECT_KIND!r}; an earlier kind is not accepted"
     if label != expected_arm:
         return (
             f"sealed label {label!r} != dump arm {expected_arm!r} — a dump signed under one arm "

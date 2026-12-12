@@ -159,6 +159,18 @@ def _get_audit_service(request: Request) -> AuditServiceProtocol:
     return audit_service  # type: ignore[no-any-return]
 
 
+def _payload_actor(payload_str: object) -> str:
+    """The `actor` the audit service wrote into a chain row's payload, or "" when it has none."""
+    if not isinstance(payload_str, str) or not payload_str:
+        return ""
+    try:
+        payload = json.loads(payload_str)
+    except (ValueError, TypeError):
+        return ""
+    actor = payload.get("actor") if isinstance(payload, dict) else None
+    return actor if isinstance(actor, str) else ""
+
+
 def _persist_audit_row_to_legacy(row: dict[str, Any]) -> dict[str, object]:
     """Map a persist `cirislens_audit_log` row to the legacy `audit_log` row shape.
 
@@ -173,7 +185,11 @@ def _persist_audit_row_to_legacy(row: dict[str, Any]) -> dict[str, object]:
         "event_id": row.get("entry_id", ""),
         "event_timestamp": row.get("recorded_at", ""),
         "event_type": row.get("action_type", "audit_event"),
-        "originator_id": row.get("actor_id", ""),
+        # persist sets actor_id to the SEALING engine's key, so it is the agent on every row. Who acted is the
+        # payload's `actor` (written by the audit service); the subject is `subject_id`.
+        "originator_id": _payload_actor(payload_str) or row.get("actor_id", ""),
+        "sealed_by": row.get("actor_id", ""),
+        "subject_id": row.get("subject_id", ""),
         "event_payload": payload_str,
         "sequence_number": row.get("sequence_number", 0),
         "previous_hash": row.get("prev_hash", ""),
@@ -527,6 +543,19 @@ def _process_graph_entries(
         entry_id = getattr(entry, "id", f"audit_{entry.timestamp.isoformat()}_{entry.actor}")
         has_metadata = _entry_has_additional_metadata(entry)
 
+        # The same entry in the chain: the graph node's id is "audit_" + the chain entry's id. Matched by id
+        # first, because the timestamp key cannot match it: the chain stores the kind ("system_event") as its
+        # event type and the graph the event's own name, so every such event was listed twice (0.6 run).
+        chain_id = entry_id[len("audit_") :] if isinstance(entry_id, str) and entry_id.startswith("audit_") else None
+        if chain_id and chain_id in merged:
+            twin = merged[chain_id]
+            if has_metadata:
+                _merge_graph_metadata_into_entry(twin, entry.context)
+            if "graph" not in twin.sources:
+                twin.sources.append("graph")
+            twin.entry.action = entry.action  # the event's own name, not the chain's kind
+            continue
+
         if dedup_key in seen_timestamps:
             _handle_duplicate_graph_entry(merged, entry, dedup_key, has_metadata, logger)
             continue
@@ -634,7 +663,7 @@ def _add_new_sqlite_entry(
 
     context = AuditContext(
         description=description,
-        entity_id=get_str_optional(sqlite_entry, "originator_id"),
+        entity_id=get_str_optional(sqlite_entry, "subject_id") or get_str_optional(sqlite_entry, "originator_id"),
         outcome=outcome,
         metadata=metadata if metadata else None,
     )
@@ -677,7 +706,17 @@ def _process_jsonl_entries(
         timestamp_str = get_str(jsonl_entry, "timestamp", "") or get_str(jsonl_entry, "event_timestamp", "")
         actor_str = get_str(jsonl_entry, "actor", "")
         action = get_str_optional(jsonl_entry, "action") or get_str(jsonl_entry, "event_type", "unknown")
-        entry_id = get_str_optional(jsonl_entry, "id") or f"audit_{timestamp_str}_{actor_str}"
+        # The export writes AuditRequest, whose id is `entry_id`: the same id as the chain row (event_id), so the
+        # twin is found by id and not by a timestamp the chain truncates and writes with another suffix.
+        entry_id = (
+            get_str_optional(jsonl_entry, "id")
+            or get_str_optional(jsonl_entry, "entry_id")
+            or f"audit_{timestamp_str}_{actor_str}"
+        )
+        if entry_id in merged:
+            if "jsonl" not in merged[entry_id].sources:
+                merged[entry_id].sources.append("jsonl")
+            continue
 
         # Check timestamp-based deduplication - add source to existing entry
         # Normalize timestamp format for consistent matching with SQLite
@@ -776,6 +815,47 @@ async def _merge_audit_sources(
     return result
 
 
+def _entry_matches(
+    entry: AuditEntryResponse,
+    *,
+    actor: Optional[str],
+    event_type: Optional[str],
+    entity_id: Optional[str],
+    search: Optional[str],
+    severity: Optional[str],
+    outcome: Optional[str],
+) -> bool:
+    """Whether a merged entry passes the request's filters.
+
+    The chain and file sources are read by time range only, so the filters are applied here, to every source alike.
+    Before this, ``event_type`` and ``search`` returned the unfiltered list (0.6 end-to-end run). A chain entry's
+    action is the stored kind ("system_event") and its event type, actor, severity and outcome sit in the
+    description's JSON, so each filter looks at the entry's own member and at that text. The signature is not
+    searched.
+    """
+    context = entry.context
+    text = " ".join(
+        str(v) for v in (entry.action, entry.actor, context.model_dump_json(exclude_none=True))
+    ).lower()
+
+    def named(member: str, value: str) -> bool:
+        return f'"{member}":"{value.lower()}"' in text.replace('\\"', '"').replace('": "', '":"')
+
+    if event_type and entry.action != event_type and not named("event_type", event_type):
+        return False
+    if actor and entry.actor != actor and not named("actor", actor):
+        return False
+    if entity_id and getattr(context, "entity_id", None) != entity_id and not named("entity_id", entity_id):
+        return False
+    if outcome and getattr(context, "outcome", None) != outcome and not named("outcome", outcome):
+        return False
+    if severity and not named("severity", severity):
+        return False
+    if search and search.lower() not in text:
+        return False
+    return True
+
+
 # Endpoints
 
 
@@ -860,6 +940,13 @@ async def query_audit_entries(
 
         # Merge all sources and track storage locations
         response_entries = await _merge_audit_sources(graph_entries, sqlite_entries, jsonl_entries)
+        response_entries = [
+            e
+            for e in response_entries
+            if _entry_matches(
+                e, actor=actor, event_type=event_type, entity_id=entity_id, search=search, severity=severity, outcome=outcome
+            )
+        ]
 
         # Apply final pagination after merging
         paginated_entries = response_entries[offset : offset + limit]

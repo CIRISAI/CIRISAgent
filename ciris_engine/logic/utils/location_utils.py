@@ -200,6 +200,10 @@ def format_coordinates_for_trace(location: UserLocation) -> Optional[Dict[str, A
     return result if result else None
 
 
+#: Whether this process has said, once, that the substrate exposes no location mint.
+_NO_MINT_SAID = False
+
+
 def _mint_location_proof(location: UserLocation) -> Optional[str]:
     """Ask the SUBSTRATE for a signed LocationProof. Never mint one here.
 
@@ -228,15 +232,19 @@ def _mint_location_proof(location: UserLocation) -> Optional[str]:
 
         mint = getattr(ciris_server, "mint_location_proof", None)
         if mint is None:
-            logger.debug(
-                "location: coordinates present, no location_proof emitted — the substrate "
-                "exposes no mint yet (CIRISServer#341). Rough-only holds; regional "
-                "membership stays unavailable, which is the correct degradation."
-            )
+            # ciris-server 0.6.0 parks its location module (FSD/SERVER_0_6_REV1_PARKED.md: "geo class, not day
+            # one"), so no trace carries a location proof. Said once: this degradation is a release fact, not an
+            # incident. It turns back on by itself if a later wheel exposes the mint again.
+            global _NO_MINT_SAID
+            if not _NO_MINT_SAID:
+                _NO_MINT_SAID = True
+                logger.info(
+                    "location: this ciris-server exposes no mint_location_proof (parked in 0.6.0), so traces carry "
+                    "no location_proof. Rough-only holds; regional membership is unavailable."
+                )
             return None
 
-        # resolution=None => the build's own default, the same convention
-        # author_federation_consent(peer, None, True) uses for prefixes.
+        # resolution=None => the build's own default.
         proof = mint(location.latitude, location.longitude, None)
         logger.info("location: signed location_proof minted by the substrate (rough-only, build default)")
         return str(proof)

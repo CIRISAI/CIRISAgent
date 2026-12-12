@@ -199,25 +199,14 @@ class CIRISRuntime(ServicePropertyMixin):
         if not self.agent_identity:
             return None
 
-        from ciris_engine.schemas.config.agent import AgentTemplate, DSDMAConfiguration
-
-        dsdma_config = None
-        if (
-            self.agent_identity.core_profile.domain_specific_knowledge
-            or self.agent_identity.core_profile.dsdma_prompt_template
-        ):
-            dsdma_config = DSDMAConfiguration(
-                domain_specific_knowledge=self.agent_identity.core_profile.domain_specific_knowledge,
-                prompt_template=self.agent_identity.core_profile.dsdma_prompt_template,
-            )
+        from ciris_engine.schemas.config.agent import AgentTemplate
 
         return AgentTemplate(
             name=self.agent_identity.agent_id,
             description=self.agent_identity.core_profile.description,
             role_description=self.agent_identity.core_profile.role_description,
             permitted_actions=self.agent_identity.permitted_actions,
-            dsdma_kwargs=dsdma_config,
-            csdma_overrides=self.agent_identity.core_profile.csdma_overrides,
+            domain_specific_knowledge=self.agent_identity.core_profile.domain_specific_knowledge or None,
             action_selection_pdma_overrides=self.agent_identity.core_profile.action_selection_pdma_overrides,
         )
 
@@ -402,6 +391,9 @@ class CIRISRuntime(ServicePropertyMixin):
         from ciris_engine.logic.utils.shutdown_manager import reset_global_shutdown_service_if_stale
 
         reset_global_shutdown_service_if_stale()
+        # An owner's emergency stop does not refuse the start: the runtime comes
+        # up HELD (API and auth answering, so the owner's resume has a listener)
+        # and the processor reads the record before it dispatches anything.
         if self._initialized:
             return
 
@@ -542,20 +534,13 @@ class CIRISRuntime(ServicePropertyMixin):
         )
 
         # Phase 1 (post-database): CIRISEdge federation runtime.
-        # Consumes the persist Engine from the previous step (CIRISEdge#16
-        # cohabitation). A failure here is a boot failure: session auth cannot
-        # run without it (#1101). When Edge is DISABLED by env the step is a no-op;
-        # `GET /v1/system/federation` then returns `{available: false}`.
+        # The node owns the mesh (server 0.6): this step no longer starts an Edge
+        # transport. It seeds the agent mode and latches the mock-LLM guard before
+        # anything federation-facing runs.
         init_manager.register_step(
             phase=InitializationPhase.DATABASE,
-            name="Initialize Edge Runtime",
-            handler=self._init_edge_runtime,
-            verifier=self._verify_edge_runtime,
-            # CRITICAL (CIRISAgent#1101): every `sess:` bearer is judged by the
-            # in-process substrate. With Edge down the API answered 503 to every
-            # session while health stayed green. The step is skipped cleanly when
-            # Edge is disabled by env (pytest / CIRIS_EDGE_DISABLED), and the
-            # PyO3-cohabitation branch still degrades rather than raising.
+            name="Seed Agent Mode",
+            handler=self._seed_agent_mode,
             critical=True,
         )
 
@@ -630,16 +615,6 @@ class CIRISRuntime(ServicePropertyMixin):
             timeout=adapter_load_timeout,
         )
 
-        # Resolve the enabled-tool grant before any task can be created
-        # (#1366 item 19, FSD/TASK_ENVELOPE.md §8 cold-cache issuance). CRITICAL:
-        # with the dispatch gate enforcing, an empty grant denies every tool.
-        init_manager.register_step(
-            phase=InitializationPhase.SERVICES,
-            name="Prime Tool Envelope Grant",
-            handler=self._prime_tool_envelope_grant,
-            critical=True,
-        )
-
         # Warm the context-enrichment cache before the first thought needs it.
         # Shipped in 2.4.2 (#669) but only ever registered by the dead duplicate
         # registrar in initialization_steps.py, so it never ran at boot: every
@@ -666,6 +641,21 @@ class CIRISRuntime(ServicePropertyMixin):
             phase=InitializationPhase.COMPONENTS,
             name="Build Components",
             handler=self._build_components,
+            critical=True,
+        )
+
+        # Resolve the enabled-tool grant before any task can be created
+        # (#1366 item 19, FSD/TASK_ENVELOPE.md §8 cold-cache issuance). CRITICAL:
+        # with the dispatch gate enforcing, a tool missing from the grant is denied.
+        # It runs AFTER Build Components, which is where the core tool services
+        # (create_ticket, the secrets tools, the consent tools) join the registry,
+        # and before Start Adapter Connections lets any message create a task.
+        # In the SERVICES phase it resolved only the adapters' tools, and every
+        # task after a restart was refused create_ticket (Market 4, RATCHET 46474669073).
+        init_manager.register_step(
+            phase=InitializationPhase.COMPONENTS,
+            name="Prime Tool Envelope Grant",
+            handler=self._prime_tool_envelope_grant,
             critical=True,
         )
 
@@ -772,56 +762,21 @@ class CIRISRuntime(ServicePropertyMixin):
             logger.error(f"Database integrity check failed: {e}")
             return False
 
-    async def _init_edge_runtime(self) -> None:
-        """Initialize CIRISEdge federation runtime (foundation dep, post-database).
+    async def _seed_agent_mode(self) -> None:
+        """Seed the AgentModeBroker from EssentialConfig and latch the mock-LLM guard.
 
-        Currently best-effort due to Edge v0.9.1's PyO3 cross-crate PyClass
-        identity bug — the cohabitation handoff of persist's Engine fails
-        with `TypeError: argument 'engine': 'Engine' object is not an
-        instance of 'Engine'`. The edge_runtime module catches this
-        specific failure and logs a warning, leaving the Edge singleton
-        unset. When the Edge team ships v0.9.2+ with the fix (tracked at
-        CIRISEdge#22 issuecomment-4560383149), flip the register_step
-        above to critical=True.
-
-        Before invoking ``initialize_edge_runtime``, seed the
-        ``AgentModeBroker`` from ``EssentialConfig.agent_mode``. The broker
-        defaults to ``AgentMode.PROXY`` at module import; without this seed
-        the ``AGENT_MODE`` env var (parsed into EssentialConfig.agent_mode
-        by ``load_env_vars``) would be ignored by Edge, which reads the
-        mode through ``get_agent_mode_broker().current_mode()``. Use the
-        sync setter because ConfigService is not yet wired at this phase.
+        The broker defaults to ``AgentMode.PROXY`` at import; without this seed
+        the ``AGENT_MODE`` env var (parsed into EssentialConfig.agent_mode) would
+        be ignored. The sync setter, because ConfigService is not wired yet.
+        A mock LLM named only in the module list must be known before any
+        federation-facing path runs (CIRISAgent#1244).
         """
-        from ciris_engine.logic.runtime import edge_runtime
         from ciris_engine.logic.utils.agent_mode_broker import get_agent_mode_broker
-        from ciris_engine.logic.utils.path_resolution import get_data_dir
+        from ciris_engine.logic.utils.mock_llm_guard import latch_if_mock_llm_module
 
         config = self._ensure_config()
         get_agent_mode_broker().set_mode_sync(config.agent_mode)
-
-        # CIRISAgent#1244: a mock LLM named only in the module list must be
-        # known before any federation path starts (modules may be mutated
-        # after construction, so re-check immediately before edge init).
-        from ciris_engine.logic.utils.mock_llm_guard import latch_if_mock_llm_module
-
         latch_if_mock_llm_module(getattr(self, "modules_to_load", None) or [], "pre-edge")
-        identity_dir = get_data_dir() / "edge"
-        edge_runtime.initialize_edge_runtime(identity_dir)
-
-    async def _verify_edge_runtime(self) -> bool:
-        """Verify Edge runtime status — passes regardless of degraded state."""
-        from ciris_engine.logic.runtime import edge_runtime
-
-        if edge_runtime.is_available():
-            addr = edge_runtime.get_federation_address()
-            logger.info("Edge runtime verified: federation_address=%s", addr)
-        elif edge_runtime._edge_disabled():
-            logger.info("Edge runtime disabled via env — skipping verification")
-        else:
-            logger.warning(
-                "Edge runtime not available (degraded). GET /v1/system/federation will report available=false."
-            )
-        return True  # Non-critical: always pass.
 
     async def _initialize_memory_service(self) -> None:
         """Initialize memory service early for identity storage."""
@@ -1078,12 +1033,27 @@ class CIRISRuntime(ServicePropertyMixin):
         (``_extract_agent_identity`` -> ``load_identity_profile`` -> ``maybe_open_base_link``), so it asks at most
         once per digest. Best effort: a failure is logged and the first thought checks again.
         """
+        from ciris_engine.logic.context.identity_profile import set_profile_refresher
+
+        refresh_memory: Any = self.memory_service
+
+        async def _refresh() -> None:  # what a recorded base link asks for: anchored at once
+            from ciris_engine.logic.context.system_snapshot_helpers import _extract_agent_identity
+
+            identity, _summary = await _extract_agent_identity(refresh_memory)
+            if identity.profile is not None:
+                logger.info("[IDENTITY-PROFILE] re-checked: %s (%s)", identity.profile.status.value, identity.profile.reason)
+
+        set_profile_refresher(_refresh)
         try:
             from ciris_engine.logic.context.system_snapshot_helpers import _extract_agent_identity
 
             memory: Any = self.memory_service  # the runtime's protocol view of the LocalGraphMemoryService
             identity, _summary = await _extract_agent_identity(memory)
             if identity.profile is not None:
+                from ciris_engine.logic.runtime.boot_record import record_boot_profile
+
+                record_boot_profile(identity.profile.profile_digest, identity.profile.status.value)
                 logger.info(
                     "[IDENTITY-PROFILE] checked at boot: %s (%s)", identity.profile.status.value, identity.profile.reason
                 )
@@ -1253,11 +1223,11 @@ class CIRISRuntime(ServicePropertyMixin):
 
         await load_saved_adapters_from_graph(self)
 
-    async def _prime_tool_envelope_grant(self) -> None:
+    async def _prime_tool_envelope_grant(self, after_setup: bool = False) -> None:
         """Resolve the enabled-tool set task envelopes enumerate, or fail startup."""
         from ciris_engine.logic.runtime.initialization_steps import prime_tool_envelope_grant
 
-        await prime_tool_envelope_grant(self)
+        await prime_tool_envelope_grant(self, after_setup=after_setup)
 
     async def _populate_context_enrichment_cache(self) -> None:
         """Pre-run context-enrichment tools so the first thought does not pay for them.
@@ -1560,6 +1530,9 @@ class CIRISRuntime(ServicePropertyMixin):
         log_step(13, total_steps, "Building cognitive components...")
         await self._build_components()
         log_step(13, total_steps, "Cognitive components built")
+        # The boot ran as first-run and skipped the grant step; every tool service
+        # is registered now, so resolve the grant before the processor makes a task.
+        await self._prime_tool_envelope_grant(after_setup=True)
 
         # Step 14: Create agent processor task
         log_step(14, total_steps, "Creating agent processor task...")
@@ -1910,11 +1883,13 @@ class CIRISRuntime(ServicePropertyMixin):
         """Gracefully shutdown all services with continuity awareness."""
         from .ciris_runtime_helpers import (
             cleanup_runtime_resources,
+            execute_emergency_stop_sequence,
             execute_final_maintenance_tasks,
             execute_service_shutdown_sequence,
             finalize_shutdown_logging,
             handle_adapter_shutdown_cleanup,
             handle_agent_processor_shutdown,
+            is_emergency_stop,
             prepare_shutdown_maintenance_tasks,
             preserve_critical_system_state,
             validate_shutdown_completion,
@@ -1922,6 +1897,10 @@ class CIRISRuntime(ServicePropertyMixin):
         )
 
         if not validate_shutdown_preconditions(self):
+            return
+
+        if is_emergency_stop(self):
+            await execute_emergency_stop_sequence(self)
             return
 
         logger.info("Shutting down CIRIS Runtime...")
@@ -1955,12 +1934,9 @@ class CIRISRuntime(ServicePropertyMixin):
         timeout is logged, never raised -- the process must still exit, and the
         next boot's Edge init now names a held port in its own words (#1101).
         """
-        from ciris_engine.logic.runtime import edge_runtime, node_fold
+        from ciris_engine.logic.runtime import node_fold
 
-        for label, fn, budget in (
-            ("node fold", lambda: node_fold.stop_node_fold(timeout_secs=30.0), 35.0),
-            ("edge runtime", lambda: edge_runtime.close_edge_runtime(), 15.0),
-        ):
+        for label, fn, budget in (("node fold", lambda: node_fold.stop_node_fold(timeout_secs=30.0), 35.0),):
             try:
                 result = await asyncio.wait_for(asyncio.to_thread(fn), timeout=budget)
                 logger.info("Substrate release: %s -> %s", label, result)

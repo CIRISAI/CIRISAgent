@@ -2,7 +2,7 @@
 
 ``golden/aspdma_assembly_messages.json`` was captured BEFORE ASPDMA moved onto PromptAssembler (run
 ``python3 -m tests.ciris_engine.logic.dma.aspdma_golden`` on that tree): the #972/#986 compose fixtures (first
-pass, conscience retry, exhausted bounce, ponder notes) plus a governed thought (verified amendment, a verified
+pass, conscience retry, ponder notes) plus a governed thought (verified amendment, a verified
 WA grant, the format-retry block, an image). The migrated path must send the same bytes.
 """
 
@@ -88,7 +88,6 @@ CAPTURES: Dict[str, Callable[[], Awaitable[List[JSONDict]]]] = {
     "first_pass": cg.capture_aspdma,
     "retry": cg.capture_aspdma_retry,
     "retry_observation": cg.capture_aspdma_retry_observation,
-    "bounce_advisory": cg.capture_aspdma_bounce_advisory,
     "ponder_notes": cg.capture_aspdma_ponder_notes,
     "governed": capture_governed,
 }

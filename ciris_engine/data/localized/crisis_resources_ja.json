@@ -1,13 +1,13 @@
 {
   "_meta": {
     "purpose": "Crisis-resource corpus for locale 'ja'. Loaded by ciris_engine.schemas.resources.crisis.load_crisis_registry and injected into DSDMA prompts via format_crisis_resources_block (CIRISAgent#971).",
-    "rule": "HOTLINES: NEVER add or edit a hotline/text-line number without a human verifying it against an authoritative source (source=national_verified, verified=true). EMERGENCY numbers (police/ambulance/fire): emitted only under the owner's cited-sources standard of 2026-10-29 — >=2 independent agreeing sources, >=1 official, source=multi_source_cited (CIRISAgent#1248). A wrong crisis number is catastrophically worse than the directory fallback.",
+    "rule": "Every crisis NUMBER (emergency police/ambulance/fire, and crisis hotline/text line) is emitted only under the owner's cited-sources standard: >=2 independent sources agreeing on the number AND what it reaches, >=1 official, source=multi_source_cited (emergency numbers ruled 2026-10-29, CIRISAgent#1248; hotlines held to the same standard, not a stricter one, ruled 2026-12-10, CIRISAgent#779), or a human check (source=national_verified). Never a guessed number. A wrong crisis number is catastrophically worse than the directory fallback.",
     "see": "CRISIS_RESOURCES_VERIFICATION_NEEDED.md",
     "schema": "ciris_engine.schemas.resources.crisis.CrisisResourceRegistry"
   },
   "locale": "ja",
-  "needs_verified_entries": true,
-  "verification_notes": "No human-verified national hotline entries for this locale yet — international directories only. See CRISIS_RESOURCES_VERIFICATION_NEEDED.md before adding entries; numbers require human verification (verified=true) against an authoritative source. Emergency (police/ambulance/fire) numbers for JP added 2026-10-29 (CIRISAgent#1248): 2 of 2 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
+  "needs_verified_entries": false,
+  "verification_notes": "Crisis hotlines for JP added 2026-12-10 under the cited-sources standard (CIRISAgent#779); emergency numbers per CIRISAgent#1248. Countries of this language without a hotline meeting the bar fall back to the international directories. Emergency (police/ambulance/fire) numbers for JP added 2026-10-29 (CIRISAgent#1248): 2 of 2 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
   "language_countries": [
     "jp"
   ],
@@ -148,6 +148,88 @@
       "verified": true,
       "snapshot_date": "2026-08-02",
       "source_url": null
+    },
+    "helpline_jp_0120061338": {
+      "id": "helpline_jp_0120061338",
+      "name": "#いのちSOS (#Inochi SOS)",
+      "type": "hotline",
+      "url": "https://www.lifelink.or.jp/inochisos/",
+      "phone": "0120-061-338",
+      "text_number": null,
+      "search_term": null,
+      "description": "Free suicide-prevention line for people with thoughts of dying (NPO Lifelink, listed by the Ministry of Health, Labour and Welfare); hours vary, check the operator's site; Japanese",
+      "availability": [
+        "jp"
+      ],
+      "languages": [
+        "ja"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: 厚生労働省 (Ministry of Health, Labour and Welfare) - まもろうよ こころ: \"#いのちSOS ... 0120-061-338 ... 「死にたい」「消えたい」などの気持ちを専門の相談員が受け止め (page lists 24時間 365日)\" (https://www.mhlw.go.jp/mamorouyokokoro/soudan/tel/) | NPO法人 自殺対策支援センター ライフリンク (operator): \"0120-061-338 ... 受付時間:9:00～22:30 ... 受付時間を短縮しております\" (https://www.lifelink.or.jp/inochisos/) | findahelpline.com (ThroughLine): \"#いのちSOS ... 0120 061 338 ... a free counseling service operated by NPO LIFELINK\" (https://findahelpline.com/countries/jp). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: Hours conflict: MHLW page says 24h/365; operator page says reception currently 9:00-22:30 (shortened). Use operator hours or omit hours.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://www.mhlw.go.jp/mamorouyokokoro/soudan/tel/",
+      "source_urls": [
+        "https://www.lifelink.or.jp/inochisos/",
+        "https://findahelpline.com/countries/jp"
+      ]
+    },
+    "helpline_jp_0120279338": {
+      "id": "helpline_jp_0120279338",
+      "name": "よりそいホットライン (Yorisoi Hotline)",
+      "type": "hotline",
+      "url": "https://www.since2011.net/yorisoi/",
+      "phone": "0120-279-338",
+      "text_number": null,
+      "search_term": null,
+      "description": "Free 24-hour general support line (Social Inclusion Support Center) with guided routing to specialised lines incl. suicide prevention and foreign languages; Fukushima callers use 0120-279-226; from 050 IP phones 050-3655-0279.",
+      "availability": [
+        "jp"
+      ],
+      "languages": [
+        "ja"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: 厚生労働省 (MHLW) - まもろうよ こころ: \"よりそいホットライン ... 0120-279-338 ... (福島県 0120-279-226) ... 24時間 (page lists foreign-language support via guidance menu)\" (https://www.mhlw.go.jp/mamorouyokokoro/soudan/tel/) | findahelpline.com (ThroughLine): \"よりそいホットライン | Yorisoi Hotline ... 0120-279-338\" (https://findahelpline.com/countries/jp). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: findahelpline gives no description/hours for it; the 'what it reaches' agreement rests on MHLW listing it on its suicide/mental-health consultation page and findahelpline listing it as a helpline. Operator site not fetched. Quotes from MHLW page were rendered via a summarising fetch tool; re-verify verbatim Japanese before shipping.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://www.mhlw.go.jp/mamorouyokokoro/soudan/tel/",
+      "source_urls": [
+        "https://findahelpline.com/countries/jp"
+      ]
+    },
+    "helpline_jp_0120783556": {
+      "id": "helpline_jp_0120783556",
+      "name": "いのちの電話 (Japan Inochi no Denwa / Lifeline)",
+      "type": "hotline",
+      "url": "https://www.inochinodenwa.org/",
+      "phone": "0120-783-556",
+      "text_number": null,
+      "search_term": null,
+      "description": "Free emotional-support / suicide-prevention line of the Federation of Inochi no Denwa: daily 16:00-21:00, and from 8:00 on the 10th of each month to 8:00 on the 11th; paid navi dial 0570-783-556 10:00-22:00 year-round.",
+      "availability": [
+        "jp"
+      ],
+      "languages": [
+        "ja"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: 厚生労働省 (MHLW) - まもろうよ こころ: \"いのちの電話 ... 0120-783-556 ... 毎日16時～21時 ... 毎月10日 8時～翌日8時 ... 0570-783-556 (ナビダイヤル) 10時～22時\" (https://www.mhlw.go.jp/mamorouyokokoro/soudan/tel/) | 一般社団法人 日本いのちの電話連盟 (operator): \"０１２０ー７８３ー５５６ ... 毎日16:00〜21:00 ... 毎月10日は朝8:00〜翌11日朝8:00 ... ナビダイヤル ０５７０ー７８３ー５５６ 10:00〜22:00（年中無休）\" (https://www.inochinodenwa.org/). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: Not 24/7 on the free number. Also found but not entered (3-entry cap): こころの健康相談統一ダイヤル 0570-064-556 (MHLW + findahelpline agree; paid navi dial, connects to local public mental-health centre, hours vary by prefecture - findahelpline's '24/7 free' claim conflicts with MHLW); TELL Lifeline 0800-300-8355 (English, findahelpline only).",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://www.mhlw.go.jp/mamorouyokokoro/soudan/tel/",
+      "source_urls": [
+        "https://www.inochinodenwa.org/"
+      ]
     }
   }
 }

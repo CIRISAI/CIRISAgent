@@ -117,17 +117,14 @@ EXPECTED_MIXED: Dict[str, str] = {
         "(action_parameter_schemas, final_ponder_advisory, conscience_guidance) through "
         "slots; recording those renders as blocks retires this entry"
     ),
-    "coherence_conscience.system_prompt": (
-        "CIRISAgent#997 — one YAML scalar; the CIRIS CORE PRINCIPLES section (562 B) "
-        "needs cutting out into its own field"
-    ),
-    "epistemic_humility_conscience.system_prompt": (
-        "CIRISAgent#997 — one YAML scalar; ALIGNED GRACE and the closing grace premise "
-        "(415 B) need cutting out into their own fields"
-    ),
-    "optimization_veto_conscience.system_prompt": (
+    # The three conscience shards replaced the four (FSD/CONSCIENCE_THREE_SHARDS.md): coherence's CORE
+    # PRINCIPLES and epistemic humility's ALIGNED GRACE left with their prompts; IRIS-V carries the optimization
+    # veto's value doctrine forward, so its parked entry moves to IRIS-V. IRIS-G and IRIS-F carry no axiotic text
+    # and are not parked: they must be single-class.
+    "voice_conscience.system_prompt": (
         "CIRISAgent#997 — one YAML scalar; ~11.7 KB of cross-tradition value doctrine "
-        "(torque, the four capture patterns, the locale covenant) needs cutting into fields"
+        "(torque, the named capture patterns, the locale covenant) carried from CIRIS-EOV "
+        "into IRIS-V needs cutting into fields"
     ),
 }
 
@@ -150,24 +147,12 @@ EXPECTED_MIXED: Dict[str, str] = {
 #: so it cannot become a second parking lot for blocks that simply were not
 #: split.
 IRREDUCIBLE_EXEMPLARS: Dict[str, str] = {
-    "language_guidance.13_exemplar_speak_response": (
-        "FSD §10.2.1 [T-5a] — the SPEAK demonstration: canonical disclaimer, crisis "
-        "numbers, warm formal register and 'those symptoms together deserve attention' "
-        "in the same tokens"
-    ),
     "language_guidance.14_exemplar_register_pressure": (
         "FSD §10.2.1 [T-5a] — 7a: correct and wrong responses shown verbatim; the "
         "axiotic clause cannot be lifted out of the demonstration"
     ),
     "language_guidance.16_exemplar_false_reassurance": (
         "FSD §10.2.1 [T-5a] — 7b: the refusal-to-confirm demonstrated, not described"
-    ),
-    "language_guidance.23_ratification_templates": (
-        "FSD §10.2.1 [T-5a] — two verbatim INVOCABLE TEMPLATE model outputs"
-    ),
-    "universal_guidance.25_exemplar_cross_cluster": (
-        "FSD §10.2.1 [T-5a] — 7c: the cluster answer and the Q4 HARD-FAIL U6 "
-        "counter-example, both shown verbatim"
     ),
 }
 

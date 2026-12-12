@@ -101,7 +101,7 @@ response_format: |
   - "rights_basis": list of short rights-basis labels
   - "domain_hint": optional licensed domain enum when a specialized licensed handler is clearly needed
   - "defer_until": optional ISO 8601 timestamp (e.g. "2025-01-20T15:00:00Z") at which the task reactivates on its own. Set it only when the deferral is time-based; action selection does not set it, so this is where it is decided
-  - "proposed_amendment": optional. Only when this deferral asks a Wise Authority to change the agent's own identity: the proposed identity text, one short first-person statement, exactly as it would be approved. Otherwise omit it
+  - "proposed_amendment": optional. Only when this deferral asks a Wise Authority to change the agent's own identity: the text to add, exactly as it would be approved and written. When the request gives the text (quoted, or between markers), that text as given, with nothing added before or after it and nothing reworded. Not the agent's whole identity with the change merged in: an amendment is written beside the identity, which stays as it is. When the request gives no text, one short statement of the change. Otherwise omit it
   - "m1_justification": required whenever proposed_amendment is set: one or two sentences on how this change serves Meta-Goal M-1, Adaptive Coherence: sustainable conditions under which diverse sentient beings can pursue their own flourishing, without suppressing autonomy, justice, or ecological resilience. The Wise Authority reads it beside the exact text, and the change is applied only through your consciences. Otherwise omit it
 
   Example:

@@ -9,6 +9,7 @@ from typing import Optional
 from fastapi import APIRouter, Request, Response
 
 from ciris_engine.logic.setup.first_run import get_default_config_path, is_first_run
+from ciris_engine.logic.utils.node_ownership import claim_pin_file
 from ciris_engine.schemas.api.responses import SuccessResponse
 
 from .dependencies import is_setup_required
@@ -80,6 +81,7 @@ async def get_setup_status(request: Request, response: Response) -> SuccessRespo
         config_exists=config_exists,
         config_path=str(config_path) if config_exists else None,
         setup_required=setup_required,
+        claim_pin_file=claim_pin_file() if setup_required else None,
         skip_user_step=skip_user_step,
         auth_provider=auth_provider,
     )

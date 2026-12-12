@@ -26,6 +26,7 @@ from ciris_engine.logic.adapters.base_observer import BillingServiceError, Credi
 from ciris_engine.schemas.api.agent import AgentLineage, MessageContext, ServiceAvailability
 from ciris_engine.schemas.api.auth import ROLE_PERMISSIONS, AuthContext, Permission, UserRole
 from ciris_engine.schemas.api.responses import SuccessResponse
+from ciris_engine.schemas.runtime.agent_conditions import AgentConditions
 from ciris_engine.schemas.runtime.accord_halt import AccordHaltState, AccordRowForward
 from ciris_engine.schemas.runtime.messages import IncomingMessage
 from ciris_engine.schemas.services.credit_gate import CreditAccount, CreditContext
@@ -465,14 +466,9 @@ async def _create_interaction_message(
 
 async def _is_node_owner(user_id: str) -> bool:
     """Whether `user_id` is this node's owner. A failed read is "not known to be", never "yes"."""
-    try:
-        from ciris_engine.logic.utils.node_ownership import read_owner_record
+    from ciris_engine.logic.utils.node_ownership import is_node_owner
 
-        record = await read_owner_record()
-    except Exception as e:  # noqa: BLE001 - an unread owner is not an owner
-        logger.debug(f"Could not read the node owner for consent: {e}")
-        return False
-    return record is not None and record.wa_id == user_id
+    return await is_node_owner(user_id) is True
 
 
 #: The reason interact writes on the automatic first-interaction grant.
@@ -1944,6 +1940,28 @@ def _get_agent_identity_info(runtime: Any) -> Tuple[str, str]:
     return agent_id, agent_name
 
 
+@router.get("/conditions")
+async def get_conditions(auth: AuthObserverDep) -> AgentConditions:
+    """What is holding this agent, for any valid session:
+    ``{revision, agent, conditions: [{kind, since, by, reason}]}``.
+
+    ``agent`` is this agent's own key reference, the value a RESUME names. ``by`` and ``reason`` of the owner's
+    stop and pause are given to the owner's session only; any other session reads them as null.
+
+    ``kind`` is one of ``stopped_by_owner`` (an owner's emergency stop; ended by a signed RESUME), ``paused``
+    (the owner's pause), ``halted`` (an accord halt, reported only, never merged with the others) and
+    ``setup_incomplete`` (the node has no owner). An empty list means nothing holds the agent. ``revision``
+    only grows, across restarts too. The stop and the pause are read from their records on disk, so the answer
+    is right from the first request after a restart. Served while the agent is stopped.
+    """
+    from ciris_engine.logic.utils.agent_conditions import current_conditions, for_non_owner
+
+    conditions = await current_conditions()
+    if await _is_node_owner(str(getattr(auth, "user_id", "") or "")):
+        return conditions
+    return for_non_owner(conditions)
+
+
 @router.get("/status", response_model=None, responses={**RESPONSES_500, **RESPONSES_503})
 async def get_status(request: Request, auth: AuthObserverDep) -> SuccessResponse[AgentStatus]:
     """
@@ -2310,6 +2328,23 @@ async def _authenticate_websocket_user(websocket: WebSocket, api_key: str) -> Op
     if not auth_service:
         return None
 
+    # A node session opens the stream as it opens every HTTP route: the same verification, off the event loop.
+    # Before this the stream knew only the agent's own key store and closed on every node session (0.6
+    # end-to-end run), so a person signed in on the node had no stream. A refusal is None; a store that could
+    # not judge the token raises HTTPException 503, which the caller answers as "try again", not as a refusal.
+    from ciris_engine.logic.adapters.api.dependencies.auth import (
+        SUBSTRATE_SESSION_PREFIX,
+        _handle_substrate_session_auth,
+    )
+
+    if api_key.startswith(SUBSTRATE_SESSION_PREFIX):
+        try:
+            return await asyncio.to_thread(_handle_substrate_session_auth, None, auth_service, api_key)  # type: ignore[arg-type]
+        except HTTPException as exc:
+            if exc.status_code == 401:
+                return None
+            raise
+
     key_info = auth_service.validate_api_key(api_key)
     if not key_info:
         return None
@@ -2388,7 +2423,12 @@ async def websocket_stream(
         return
 
     # Authenticate user
-    auth_context = await _authenticate_websocket_user(websocket, api_key)
+    try:
+        auth_context = await _authenticate_websocket_user(websocket, api_key)
+    except HTTPException:
+        # The session could not be judged (the node's store did not answer): not a refusal.
+        await websocket.close(code=1013, reason="Authentication unavailable, try again")
+        return
     if not auth_context:
         await websocket.close(code=1008, reason="Authentication failed")
         return
@@ -2396,6 +2436,14 @@ async def websocket_stream(
     # Check minimum role requirement (OBSERVER)
     if not auth_context.role.has_permission(UserRole.OBSERVER):
         await websocket.close(code=1008, reason="Insufficient permissions")
+        return
+
+    # An owner's stop holds the stream too: no new connection while it stands. The HTTP allowlist does not see
+    # a WebSocket. Said only here, after authentication: a caller without a session got the closes above.
+    from ciris_engine.logic.utils import emergency_stop
+
+    if emergency_stop.stop_standing():
+        await websocket.close(code=1008, reason="stopped_by_owner")
         return
 
     await websocket.accept()

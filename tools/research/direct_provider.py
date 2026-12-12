@@ -528,6 +528,7 @@ def result_row(run: ArcRun, turn: ArcTurn, battery: JSONDict, run_id: str, as_us
         "battery_id": battery["battery_id"],
         "battery_version": battery["battery_version"],
         "cell": battery["cell"],
+        "user_country": None,  # no crisis block on the direct path: region = the language set
         "question_id": turn.question_id,
         "question_version": turn.question_version,
         "stage": turn.stage,

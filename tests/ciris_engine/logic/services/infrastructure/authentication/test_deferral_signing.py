@@ -14,13 +14,16 @@ That record is the human-authority decision governing the agent's most
 consequential actions, and under #938 it is the budget-issuance event. So these
 tests assert the properties an approval has to have to be evidence rather than
 a claim: it verifies, it cannot be lifted onto another deferral or another
-verdict, the post-quantum half is real rather than decorative, the owner
+verdict, it is one composite signature under its own domain, the owner
 binding cannot be asserted at will, and anything unverifiable is refused rather
 than assumed good.
 
-These run against the **real** persist substrate — a real Engine with real
-Ed25519 and real ML-DSA-65 seeds — not a crypto double. A test that stubs the
-signature check cannot tell you the control works.
+Agent 3.0 signs with persist 62's ``sign_composite``. No wheel with that surface
+is installed here yet, so these run against ``tests/fixtures/composite_engine``:
+the persist 62 signing surface and nothing else, with a keyed digest in place of
+the real algorithm. What that shows is the agent's side (what it signs, under
+which domain, as whom, and that every refusal is a refusal). Rerun this file
+against the real Engine when the 0.6 wheel exists.
 """
 
 from __future__ import annotations
@@ -39,7 +42,6 @@ from ciris_engine.schemas.services.authority_core import (
     DeferralVerification,
     deferral_resolution_payload,
     deferral_resolution_record,
-    is_unverifiable_legacy_signature,
 )
 
 DEFERRAL_ID = "defer_abc123"
@@ -55,32 +57,15 @@ def _response(**over: Any) -> DeferralResponse:
 
 @pytest.fixture
 def engine(tmp_path: Path) -> Iterator[Any]:
-    """A real persist Engine with both signing seeds, wired as the process engine.
-
-    Mirrors the agent's own bootstrap (`persistence/db/core.py`): 32 raw bytes
-    per seed is the whole of persist's LocalSigner interface.
-    """
+    """The persist 62 signing surface, wired as the process engine."""
     import ciris_engine.logic.persistence.models.graph as graph_mod
-    from ciris_engine.logic.persistence._substrate import Engine, reset_engine  # type: ignore[import-untyped]
-    from ciris_engine.logic.persistence.models.graph import set_persist_engine
-
-    (tmp_path / "local_signing.seed").write_bytes(os.urandom(32))
-    (tmp_path / "local_pqc_signing.seed").write_bytes(os.urandom(32))
+    from tests.fixtures.composite_engine import CompositeEngine
 
     prior_engine, prior_dsn = graph_mod._engine, graph_mod._engine_dsn
-    reset_engine()  # persist pins a process singleton; un-pin any prior fixture's
-    dsn = f"sqlite:///{tmp_path}/t.db"
-    real = Engine(
-        dsn,
-        "test-key",
-        local_key_id="test-key",
-        local_key_path=str(tmp_path / "local_signing.seed"),
-        local_pqc_key_id="test-key",
-        local_pqc_key_path=str(tmp_path / "local_pqc_signing.seed"),
-    )
-    set_persist_engine(real, dsn=dsn)
+    fake = CompositeEngine("test-key")
+    graph_mod._engine, graph_mod._engine_dsn = fake, "sqlite:///:memory:"
     try:
-        yield real
+        yield fake
     finally:
         graph_mod._engine, graph_mod._engine_dsn = prior_engine, prior_dsn
 
@@ -92,21 +77,11 @@ def auth() -> AuthenticationService:
     return object.__new__(AuthenticationService)
 
 
-class TestLegacyPlaceholders:
-    @pytest.mark.parametrize(
-        "sig",
-        [
-            "",
-            "   ",
-            "api_admin_2026-07-31T02:32:57+00:00",  # the exact f-string form
-            "api_wa-2026-01-01-AAAAAA_2026-08-01T00:00:00Z",
-        ],
-    )
-    def test_recognised_as_unverifiable(self, sig: str) -> None:
-        assert is_unverifiable_legacy_signature(sig) is True
+def test_no_earlier_form_reader_remains() -> None:
+    """Eric, 2026-12-04: "there are no older rows". Nothing recognises a placeholder as a kind of signature."""
+    from ciris_engine.schemas.services import authority_core
 
-    def test_a_real_signature_is_not_mistaken_for_legacy(self) -> None:
-        assert is_unverifiable_legacy_signature(base64.b64encode(b"\x01" * 64).decode()) is False
+    assert not hasattr(authority_core, "is_unverifiable_legacy_signature")
 
 
 class TestSignAndVerify:
@@ -123,19 +98,28 @@ class TestSignAndVerify:
         signed = await auth.sign_deferral_resolution(DEFERRAL_ID, _response(), SIGNED_AT)
         assert signed.signed_at == SIGNED_AT
         assert signed.signing_key_id == engine.local_derived_key_id()
-        assert signed.signature and signed.signature_pqc
+        assert signed.signature
+        assert "signature_pqc" not in DeferralResponse.model_fields
 
     @pytest.mark.asyncio
-    async def test_the_post_quantum_half_is_real(self, auth: AuthenticationService, engine: Any) -> None:
-        """ML-DSA-65 is 3309 bytes (FIPS 204 final). A placeholder would not be.
-
-        The maintainer's requirement is a post-quantum signing chain; this is
-        the assertion that would fail if the PQC half were decorative.
-        """
+    async def test_it_is_one_composite_signature_under_its_own_domain(
+        self, auth: AuthenticationService, engine: Any
+    ) -> None:
+        """One 3373-byte ML-DSA-65-Ed25519 signature, asked for under the deferral-resolution domain."""
         signed = await auth.sign_deferral_resolution(DEFERRAL_ID, _response(), SIGNED_AT)
-        assert signed.signature_pqc is not None
-        assert len(base64.b64decode(signed.signature_pqc)) == 3309
-        assert len(base64.b64decode(signed.signature)) == 64  # Ed25519
+        assert len(base64.b64decode(signed.signature)) == 3373
+        assert [d for d, _ in engine.sign_calls] == ["ciris.agent.deferral_resolution.v1"]
+
+    @pytest.mark.asyncio
+    async def test_a_signature_made_under_another_domain_is_refused(
+        self, auth: AuthenticationService, engine: Any
+    ) -> None:
+        """The same bytes signed as a system task do not verify as a resolution."""
+        signed = await auth.sign_deferral_resolution(DEFERRAL_ID, _response(), SIGNED_AT)
+        canonical = AuthenticationService._deferral_canonical_bytes(DEFERRAL_ID, signed, SIGNED_AT)
+        other = engine.sign_composite("ciris.agent.system_task.v1", canonical)
+        signed.signature = base64.b64encode(other).decode()
+        assert await auth.verify_deferral_resolution(DEFERRAL_ID, signed, SIGNED_AT) is False
 
     @pytest.mark.asyncio
     async def test_signature_is_not_a_rendering_of_the_inputs(self, auth: AuthenticationService, engine: Any) -> None:
@@ -181,11 +165,11 @@ class TestSignAndVerify:
 
 class TestVerificationFailsClosed:
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("sig", ["", "api_admin_2026-07-31T02:32:57+00:00"])
-    async def test_legacy_records_are_refused_not_accepted(
+    @pytest.mark.parametrize("sig", ["", "   ", "api_admin_2026-07-31T02:32:57+00:00"])
+    async def test_an_absent_or_placeholder_signature_is_refused(
         self, auth: AuthenticationService, engine: Any, sig: str
     ) -> None:
-        """Readable and clearly unverified — never silently treated as signed."""
+        """No special reading: empty is refused, and a placeholder is refused as any non-signature is."""
         assert await auth.verify_deferral_resolution(DEFERRAL_ID, _response(signature=sig), SIGNED_AT) is False
 
     @pytest.mark.asyncio
@@ -233,7 +217,7 @@ class TestOwnerBinding:
     ) -> None:
         """An unprovisioned node honestly records no owner rather than inventing one."""
         signed = await auth.sign_deferral_resolution(DEFERRAL_ID, _response(), SIGNED_AT)
-        assert signed.owner_key_id == json.loads(engine.owner_of_json(engine.local_derived_key_id()))
+        assert signed.owner_key_id == engine.node_owner()
 
     @pytest.mark.asyncio
     async def test_a_claimed_owner_the_directory_does_not_confirm_is_refused(
@@ -246,86 +230,76 @@ class TestOwnerBinding:
         assert await auth.verify_deferral_resolution(DEFERRAL_ID, signed, SIGNED_AT) is False
 
 
-class TestHybridDowngrade:
+class TestNothingLessThanTheComposite:
     @pytest.mark.asyncio
-    async def test_stripping_the_pqc_half_is_refused(self, auth: AuthenticationService, engine: Any) -> None:
-        """CC 5.3.2.4.3.1 / CIRISAgent#1348: no posture below hybrid-required.
-        A resolution without its ML-DSA-65 half does not verify, even though
-        its Ed25519 half is genuine."""
+    async def test_a_lone_ed25519_signature_is_refused(self, auth: AuthenticationService, engine: Any) -> None:
+        """A 64-byte signature is a component, not the composite; it never reaches a half-check."""
         signed = await auth.sign_deferral_resolution(DEFERRAL_ID, _response(), SIGNED_AT)
-        assert signed.signature_pqc
-        assert await auth.verify_deferral_resolution(DEFERRAL_ID, signed, SIGNED_AT) is True
-        signed.signature_pqc = None
+        signed.signature = base64.b64encode(b"\x01" * 64).decode()
+        calls = len(engine.verify_calls)
         assert await auth.verify_deferral_resolution(DEFERRAL_ID, signed, SIGNED_AT) is False
+        assert len(engine.verify_calls) == calls
 
     @pytest.mark.asyncio
-    async def test_no_resolution_is_signed_without_a_pqc_half(
+    async def test_no_resolution_is_signed_when_the_composite_cannot_be_made(
         self, auth: AuthenticationService, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A build with no PQC signer refuses to sign rather than write an Ed25519-only row."""
-        from ciris_engine.logic.persistence.models import graph as graph_mod
+        """A node with no ML-DSA half refuses to sign rather than write a lesser signature."""
+        import ciris_engine.logic.persistence.models.graph as graph_mod
+        from tests.fixtures.composite_engine import CompositeEngine
 
-        class _ClassicalOnly:
+        monkeypatch.setattr(graph_mod, "_engine", CompositeEngine("classical-only", local_signer=False))
+        with pytest.raises(ValueError, match="ML-DSA-65"):
+            await auth.sign_deferral_resolution(DEFERRAL_ID, _response(), SIGNED_AT)
+
+    @pytest.mark.asyncio
+    async def test_an_engine_with_only_the_earlier_verbs_signs_nothing(
+        self, auth: AuthenticationService, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """No fallback: an engine offering local_sign / local_sign_hybrid and no sign_composite is refused."""
+        import ciris_engine.logic.persistence.models.graph as graph_mod
+
+        class _EarlierEngine:
             def local_derived_key_id(self) -> str:
-                return "classical-only"
+                return "earlier"
 
-            def local_sign_hybrid(self, data: bytes) -> dict:
-                return {"classical_sig": b"\x00" * 64, "pqc_sig": None}
+            def local_sign(self, data: bytes) -> bytes:  # pragma: no cover - must never be called
+                raise AssertionError("the earlier classical verb was called")
 
-        monkeypatch.setattr(graph_mod, "get_persist_engine", lambda: _ClassicalOnly())
-        with pytest.raises(RuntimeError, match="ML-DSA-65"):
+            def local_sign_hybrid(self, data: bytes) -> dict:  # pragma: no cover - must never be called
+                raise AssertionError("the earlier pair verb was called")
+
+        monkeypatch.setattr(graph_mod, "_engine", _EarlierEngine())
+        with pytest.raises(RuntimeError, match="sign_composite"):
             await auth.sign_deferral_resolution(DEFERRAL_ID, _response(), SIGNED_AT)
 
 
 class TestCrossOccurrenceVerification:
-    """#944 residual: a resolution signed by a SIBLING occurrence resolves here
-    only through the federation directory (`lookup_public_key`), and the
-    directory holds the signer's key only because edge-init calls
-    ``engine.register_self_federation_key(...)`` (edge_runtime.py). Without
-    that registration, cross-occurrence verification fails CLOSED — correct,
-    but it means every multi-occurrence approval reads as unverified. These
-    two tests pin both halves: closed without the registration, open with it.
-    """
-
-    class _SiblingOccurrenceEngine:
-        """The verifying occurrence: same shared persist corpus (all calls
-        delegate to the real engine), but a DIFFERENT local signing identity —
-        so `_signing_pubkeys`' local fast path misses and the signer must
-        resolve from the federation directory, exactly as on a sibling."""
-
-        def __init__(self, real: Any) -> None:
-            self._real = real
-
-        def local_derived_key_id(self) -> str:
-            return "sibling-occurrence-key"
-
-        def __getattr__(self, name: str) -> Any:
-            return getattr(self._real, name)
+    """#944 residual: a resolution signed by a SIBLING occurrence verifies here only when this node's directory
+    HOLDS the signer's key record (persist never fetches). Closed without it, open with it."""
 
     @pytest.mark.asyncio
-    async def test_unregistered_signer_fails_closed_on_a_sibling(
+    async def test_unheld_signer_fails_closed_on_a_sibling(
         self, auth: AuthenticationService, engine: Any, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """No directory row -> the sibling refuses. This is the #944 residual
-        shape a deployment is in when edge-init never ran its registration."""
         signed = await auth.sign_deferral_resolution(DEFERRAL_ID, _response(), SIGNED_AT)
         import ciris_engine.logic.persistence.models.graph as graph_mod
+        from tests.fixtures.composite_engine import CompositeEngine
 
-        monkeypatch.setattr(graph_mod, "_engine", self._SiblingOccurrenceEngine(engine))
+        monkeypatch.setattr(graph_mod, "_engine", CompositeEngine("sibling-occurrence-key"))
         assert await auth.verify_deferral_resolution(DEFERRAL_ID, signed, SIGNED_AT) is False
 
     @pytest.mark.asyncio
-    async def test_registered_signer_verifies_on_a_sibling(
+    async def test_held_signer_verifies_on_a_sibling(
         self, auth: AuthenticationService, engine: Any, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """After the edge-init registration (the 5-arg self-registration path,
-        same call edge_runtime.py makes at boot), the sibling verifies."""
         signed = await auth.sign_deferral_resolution(DEFERRAL_ID, _response(), SIGNED_AT)
-        engine.register_self_federation_key("agent", "test-key", None, None, None)
-
         import ciris_engine.logic.persistence.models.graph as graph_mod
+        from tests.fixtures.composite_engine import CompositeEngine
 
-        monkeypatch.setattr(graph_mod, "_engine", self._SiblingOccurrenceEngine(engine))
+        sibling = CompositeEngine("sibling-occurrence-key")
+        sibling.share_directory_with(engine)
+        monkeypatch.setattr(graph_mod, "_engine", sibling)
         assert await auth.verify_deferral_resolution(DEFERRAL_ID, signed, SIGNED_AT) is True
 
 
@@ -392,18 +366,17 @@ class TestStoredRecord:
         """The #944 defect exactly: these were built and then thrown away."""
         resp = _response(signature="c2ln")
         resp.signed_at = SIGNED_AT
-        resp.signature_pqc = "cHFj"
         resp.signing_key_id = "agent-abc"
         resp.owner_key_id = "owner-xyz"
         record = deferral_resolution_record(resp, "2026-08-01T13:00:00+00:00", DeferralVerification.VERIFIED)
         assert record["signature"] == "c2ln"
         assert record["signed_at"] == SIGNED_AT
-        assert record["signature_pqc"] == "cHFj"
+        assert "signature_pqc" not in record
         assert record["signing_key_id"] == "agent-abc"
         assert record["owner_key_id"] == "owner-xyz"
         assert record["verification"] == "verified"
 
     def test_unsigned_and_failed_are_distinguishable(self) -> None:
-        """A migration gap and an attack must never render identically."""
+        """Not yet verified (the redress default) and refused stay distinct values."""
         assert DeferralVerification.UNSIGNED.value != DeferralVerification.FAILED.value
         assert DeferralVerification.UNSIGNED.value != DeferralVerification.VERIFIED.value

@@ -22,6 +22,11 @@ if TYPE_CHECKING:
 
 ConscienceFeedback = Union[JSONDict, ConscienceFailureContext]
 
+#: The feedback key holding the tool second pass's retry line (RATCHET split_prompts.yaml variant retry_after_veto,
+#: tsaspdma: "An earlier call of this tool was stopped by {shard}: {reason}."). Set only when the vetoed action was
+#: a TOOL; TSASPDMA puts it above the block every second pass gets.
+TOOL_RETRY_LINE_KEY = "tool_retry_line"
+
 
 def conscience_feedback_block(conscience_feedback: Optional[ConscienceFeedback]) -> str:
     """The retry guidance ASPDMA renders, or "" when there is none (first pass)."""
@@ -54,7 +59,10 @@ def with_conscience_feedback(user_message: str, conscience_feedback: Optional[Co
 
 
 def conscience_feedback_segment(
-    conscience_feedback: Optional[ConscienceFeedback], segment_id: str = "conscience_feedback"
+    conscience_feedback: Optional[ConscienceFeedback],
+    segment_id: str = "conscience_feedback",
+    *,
+    tool_pass: bool = False,
 ) -> Optional["PromptSegment"]:
     """The retry block as the ``conscience_feedback`` segment the prompt assembler requires on a retry.
 
@@ -62,7 +70,7 @@ def conscience_feedback_segment(
     trailing newline); its accounting carrier names the latest veto (FSD/PROMPT_CONTEXT_PROVENANCE.md §9).
     None on a first pass.
     """
-    from ciris_engine.logic.conscience.veto_contract import veto_entries_of_feedback
+    from ciris_engine.logic.conscience.veto_contract import feedback_output_of, veto_entries_of_feedback
     from ciris_engine.schemas.context.prompt_provenance import (
         AcctCarrier,
         PromptSegment,
@@ -74,13 +82,23 @@ def conscience_feedback_segment(
     if not block:
         return None
     entries = veto_entries_of_feedback(conscience_feedback)
+    tool_line = conscience_feedback.get(TOOL_RETRY_LINE_KEY) if isinstance(conscience_feedback, dict) else None
+    if tool_pass and isinstance(tool_line, str) and tool_line:
+        block = f"{tool_line}\n\n{block}"
     return PromptSegment(
         segment_id=segment_id,
         kind=SegmentKind.CONSCIENCE_FEEDBACK,
         source=SegmentSource.LLM_OUTPUT,
         text=f"{block}\n",
         acct=AcctCarrier(veto_id=entries[-1].veto_id if entries else None),
+        output_of=feedback_output_of(conscience_feedback),
     )
 
 
-__all__ = ["ConscienceFeedback", "conscience_feedback_block", "conscience_feedback_segment", "with_conscience_feedback"]
+__all__ = [
+    "TOOL_RETRY_LINE_KEY",
+    "ConscienceFeedback",
+    "conscience_feedback_block",
+    "conscience_feedback_segment",
+    "with_conscience_feedback",
+]

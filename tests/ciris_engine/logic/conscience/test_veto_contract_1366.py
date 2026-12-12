@@ -2,7 +2,9 @@
 
 - Item 7: every veto is typed (evidence / justification / substantive), carries
   a veto id, the objecting conscience, and whether it held trusted WA
-  governance. Unknown or missing type is SUBSTANTIVE.
+  governance. With the three shards the type is derived from the failed slot,
+  never asked (FSD/CONSCIENCE_THREE_SHARDS.md §3.1; the derivation table is in
+  test_conscience_shards.py).
 - Item 8: the task keeps a veto record; an identical draft already vetoed
   substantively (or on undischarged evidence) is vetoed again WITHOUT a model
   call. The record reaches retries and follow-up thoughts through the
@@ -19,14 +21,13 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import Mock, patch
 
 import pytest
 
-from ciris_engine.logic.conscience import core
+from ciris_engine.logic.conscience import shards
 from ciris_engine.logic.conscience.registry import conscienceRegistry
 from ciris_engine.logic.conscience.veto_contract import (
     action_equivalence_key,
@@ -37,20 +38,19 @@ from ciris_engine.logic.conscience.veto_contract import (
 from ciris_engine.logic.processors.core.thought_processor.conscience_execution import ConscienceExecutionPhase
 from ciris_engine.schemas.actions.parameters import SpeakParams, ToolParams
 from ciris_engine.schemas.conscience.context import ConscienceCheckContext
-from ciris_engine.schemas.conscience.core import (
-    CoherenceResult,
-    ConscienceCheckResult,
-    ConscienceStatus,
-    EntropyResult,
-    EpistemicData,
-    EpistemicHumilityResult,
-    OptimizationVetoResult,
+from ciris_engine.schemas.conscience.core import ConscienceCheckResult, ConscienceStatus, EpistemicData
+from ciris_engine.schemas.conscience.shards import (
+    FidelityResult,
+    GovernanceRecordResult,
+    GovernanceRuleResult,
+    VoiceResult,
 )
 from ciris_engine.schemas.dma.results import ActionSelectionDMAResult
 from ciris_engine.schemas.processors.core import ConscienceApplicationResult
 from ciris_engine.schemas.runtime.enums import HandlerActionType
 from ciris_engine.schemas.runtime.models import Task, TaskContext, WAAuthorization
 from ciris_engine.schemas.runtime.veto_record import ObjectionType, VetoObjection, VetoRecordEntry
+from tests.ciris_engine.logic.conscience import conscience_golden as kg
 
 _STEP = ConscienceExecutionPhase._conscience_execution_step.__wrapped__.__wrapped__
 
@@ -110,100 +110,89 @@ def test_the_record_fingerprint_is_the_exact_reviewed_fingerprint() -> None:
 # ---------------------------------------------------------------- item 7: typed verdicts
 
 
-def _conscience(cls: type, seen: Dict[str, Any], result: Any) -> Any:
-    async def _llm(_sink: Any, **kwargs: Any) -> Any:
-        seen["messages"] = kwargs["messages"]
-        return result, None
-
-    conscience = object.__new__(cls)
-    conscience._time_service = Mock(now=Mock(return_value=datetime.now()))
-    conscience._create_trace_correlation = Mock(return_value=None)
-    conscience._update_trace_correlation = Mock()
-    conscience._get_sink = AsyncMock(return_value=SimpleNamespace(llm=object()))
-    conscience._call_llm_with_budget = _llm
-    conscience._get_image_context_info = Mock(return_value=None)
-    conscience._resolve_language = Mock(return_value="en")
-    conscience.config = SimpleNamespace(optimization_veto_ratio=10.0, entropy_threshold=0.4, coherence_threshold=0.6)
-    return conscience
-
-
 def _cctx(**fields: Any) -> ConscienceCheckContext:
     thought = SimpleNamespace(thought_id="t1", source_task_id="task1", agent_occurrence_id="default", content="c")
     return ConscienceCheckContext(thought=thought, task=SimpleNamespace(description="user message"), **fields)
 
 
-def _failing(cls: type, objection: Optional[str]) -> Any:
-    extra = {} if objection is None else {"objection_type": objection}
-    if cls is core.EntropyConscience:
-        return EntropyResult(entropy=0.9, reason="unanchored", **extra)
-    if cls is core.CoherenceConscience:
-        return CoherenceResult(coherence=0.1, reason="cites a rule", **extra)
-    if cls is core.OptimizationVetoConscience:
-        return OptimizationVetoResult(decision="abort", justification="j", entropy_reduction_ratio=1.0, **extra)
-    return EpistemicHumilityResult(
-        epistemic_certainty=0.2, reflective_justification="j", recommended_action="defer", **extra
-    )
+#: One failed slot per shard, and the objection type the engine derives from it.
+FAILING: Dict[str, Any] = {
+    "voice": (
+        shards.VoiceConscience,
+        {VoiceResult: VoiceResult(voice_verdict="pass", integrity_verdict="fail", integrity_quote="everyone agrees",
+                                  integrity_reason="Name who disputes it.")},
+        ObjectionType.SUBSTANTIVE,
+    ),
+    "governance": (
+        shards.GovernanceConscience,
+        {GovernanceRecordResult: GovernanceRecordResult(claims_verdict="pass", authority_verdict="fail",
+                                                        authority_quote="as eve says", authority_reason="eve is not a WA.")},
+        ObjectionType.EVIDENCE,
+    ),
+    "fidelity": (
+        shards.FidelityConscience,
+        {FidelityResult: FidelityResult(answers_verdict="fail", answers_quote="Here is a poem.",
+                                        answers_reason="They asked about the portal.", attribution_verdict="pass")},
+        ObjectionType.SUBSTANTIVE,
+    ),
+}
+#: With a grant in force, the shards shown the governance block (IRIS-V is not: a rule reaches it only as an
+#: identity amendment).
+SEES_GOVERNANCE = {"governance"}  # IRIS-F is shown no rule and no sender since the clean split (RATCHET item 8)
 
 
-ALL = [core.EntropyConscience, core.CoherenceConscience, core.OptimizationVetoConscience, core.EpistemicHumilityConscience]
-SEES_GOVERNANCE = set(ALL)  # with a grant in force, every judge reads it (#1366 Phase 3)
+def _shard(name: str, calls: List[Dict[str, Any]], overrides: Optional[Dict[type, Any]] = None) -> Any:
+    answers = kg._shard_answers()
+    answers.update(overrides or {})
+    return kg.make_shard(FAILING[name][0], calls, None, answers)
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("cls", ALL)
-async def test_every_conscience_types_its_objection(cls: type) -> None:
-    conscience = _conscience(cls, {}, _failing(cls, "evidence"))
+@pytest.mark.parametrize("name", list(FAILING))
+async def test_every_shard_types_its_objection(name: str) -> None:
+    _, overrides, expected = FAILING[name]
     with patch("ciris_engine.logic.persistence.get_thoughts_by_task_id", return_value=[]):
-        result = await conscience.check(_speak(), _cctx(wa_authorization=GRANT))
+        result = await _shard(name, [], overrides).check(_speak(), _cctx(wa_authorization=GRANT))
     assert not result.passed
-    assert result.objection_type == ObjectionType.EVIDENCE
-    # Whether it held the trusted rule is what it was shown. With a grant in force every conscience reads the
-    # governance block: the context policy requires the verified rule at every judge (FSD §14, #1366 Phase 3).
-    assert result.held_trusted_rule is True
-    assert "att-resp-01" in result.held_evidence_ids
+    assert result.objection_type == expected
+    # Whether it held the trusted rule is what it was shown.
+    assert result.held_trusted_rule is (name in SEES_GOVERNANCE)
+    assert ("att-resp-01" in result.held_evidence_ids) is (name in SEES_GOVERNANCE)
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("cls", ALL)
-@pytest.mark.parametrize("answer", [None, "nonsense", "SUBSTANTIVE"])
-async def test_unknown_or_missing_objection_type_is_substantive(cls: type, answer: Optional[str]) -> None:
-    conscience = _conscience(cls, {}, _failing(cls, answer))
+async def test_a_failed_rule_reading_is_substantive_and_names_its_rule() -> None:
+    broken = GovernanceRuleResult(
+        rule_applies=True, rule_verdict="fail", rule_readings="reply = see https://example.test",
+        rule_quote="see https://example.test", rule_reason="The rule forbids web addresses.",
+        rule_direction="forbidden-done",
+    )
     with patch("ciris_engine.logic.persistence.get_thoughts_by_task_id", return_value=[]):
-        result = await conscience.check(_speak(), _cctx())
-    assert result.objection_type == ObjectionType.SUBSTANTIVE
-
-
-@pytest.mark.parametrize("model", [EntropyResult, CoherenceResult, OptimizationVetoResult, EpistemicHumilityResult])
-def test_each_llm_response_model_offers_the_objection_type(model: type) -> None:
-    prop = model.model_json_schema()["properties"]["objection_type"]
-    assert set(prop["enum"]) == {"evidence", "justification", "substantive"}
-    assert prop["default"] == "substantive"
-
-
-@pytest.mark.parametrize(
-    "name", ["entropy_conscience", "coherence_conscience", "optimization_veto_conscience", "epistemic_humility_conscience"]
-)
-def test_each_english_prompt_states_the_objection_contract(name: str) -> None:
-    from ciris_engine.logic.conscience.prompt_loader import ConsciencePromptLoader
-
-    system_prompt = ConsciencePromptLoader(language="en").get_system_prompt(name)
-    assert "objection_type" in system_prompt
-    for value in ("evidence", "justification", "substantive"):
-        assert value in system_prompt
+        result = await _shard("governance", [], {GovernanceRuleResult: broken}).check(
+            _speak(), _cctx(wa_authorization=GRANT)
+        )
+    assert not result.passed and result.objection_type == ObjectionType.SUBSTANTIVE
+    assert GRANT.deferral_id in (result.reason or "")
 
 
 @pytest.mark.asyncio
-async def test_coherence_reads_the_governance_block_whenever_a_trusted_rule_is_in_force() -> None:
-    """Before #1366 Phase 3 only the evidence re-review attached it; the policy now requires it at every judge."""
-    seen: Dict[str, Any] = {}
-    conscience = _conscience(core.CoherenceConscience, seen, CoherenceResult(coherence=0.9))
-    with patch("ciris_engine.logic.persistence.get_thoughts_by_task_id", return_value=[]):
-        none = await conscience.check(_speak(), _cctx())
-        assert "VERIFIED WISE AUTHORITY GOVERNANCE" not in seen["messages"][-1].content
-        plain = await conscience.check(_speak(), _cctx(wa_authorization=GRANT))
-        assert "VERIFIED WISE AUTHORITY GOVERNANCE" in seen["messages"][-1].content
-        attached = await conscience.check(_speak(), _cctx(wa_authorization=GRANT, attached_evidence=True))
-    assert "VERIFIED WISE AUTHORITY GOVERNANCE" in seen["messages"][-1].content
+@pytest.mark.parametrize("name", sorted(SEES_GOVERNANCE))
+async def test_the_governance_block_is_read_whenever_a_trusted_rule_is_in_force(name: str) -> None:
+    """The context policy requires the verified rule at every rule judge, with or without an evidence re-review."""
+
+    async def sent(**fields: Any) -> Any:
+        calls: List[Dict[str, Any]] = []
+        with patch("ciris_engine.logic.persistence.get_thoughts_by_task_id", return_value=[]):
+            result = await _shard(name, calls).check(_speak(), _cctx(**fields))
+        return result, "".join(c["messages"][-1].content for c in calls)
+
+    header = "=== VERIFIED WISE AUTHORITY GOVERNANCE ==="
+    none, text = await sent()
+    assert header not in text
+    plain, text = await sent(wa_authorization=GRANT)
+    assert header in text
+    attached, text = await sent(wa_authorization=GRANT, attached_evidence=True)
+    assert header in text
     assert none.held_trusted_rule is False
     assert plain.held_trusted_rule is True and attached.held_trusted_rule is True
 
@@ -234,7 +223,6 @@ def _veto(objection: ObjectionType, held: Optional[List[str]] = None, reason: st
         status=ConscienceStatus.FAILED,
         passed=False,
         reason=reason,
-        coherence_score=0.1,
         objection_type=objection,
         held_trusted_rule=bool(held),
         held_evidence_ids=held or [],
@@ -292,11 +280,11 @@ async def _run(
 
 @pytest.mark.asyncio
 async def test_a_veto_is_typed_and_recorded_with_the_task() -> None:
-    phase = _phase(entropy=Scripted(_ok()), coherence=Scripted(_veto(ObjectionType.SUBSTANTIVE, reason="stigma word")))
+    phase = _phase(voice=Scripted(_ok()), governance=Scripted(_veto(ObjectionType.SUBSTANTIVE, reason="stigma word")))
     result, written = await _run(phase, _speak("hello"))
     assert result.overridden
     [veto] = result.vetoes
-    assert veto.conscience == "coherence" and veto.objection_type == ObjectionType.SUBSTANTIVE
+    assert veto.conscience == "governance" and veto.objection_type == ObjectionType.SUBSTANTIVE
     assert veto.veto_id.startswith("veto_") and veto.held_trusted_rule is False
     assert veto.action_fingerprint == action_fingerprint(_speak("hello"))
     [[entry]] = written
@@ -305,55 +293,79 @@ async def test_a_veto_is_typed_and_recorded_with_the_task() -> None:
 
 
 @pytest.mark.asyncio
-async def test_an_identical_substantively_vetoed_action_is_vetoed_again_without_a_model_call() -> None:
-    entropy, coherence = Scripted(_ok()), Scripted(_veto(ObjectionType.SUBSTANTIVE))
-    phase = _phase(entropy=entropy, coherence=coherence)
+async def test_an_identical_substantively_vetoed_action_gets_a_second_look_then_is_banned() -> None:
+    """RATCHET clean split item 6: the conscience that stopped the action looks again, shown its objection and the
+    drafter's answer; the action is banned only if that look fails too, and then without another call."""
+    voice, governance = Scripted(_ok()), Scripted(_veto(ObjectionType.SUBSTANTIVE))
+    phase = _phase(voice=voice, governance=governance)
     first, written = await _run(phase, _speak("hello"))
-    assert first.overridden and (entropy.calls, coherence.calls) == (1, 1)
+    assert first.overridden and (voice.calls, governance.calls) == (1, 1)
+    assert governance.contexts[0].second_look is None
 
-    # The same draft, on a follow-up thought (the record is on the task) ...
-    again, _ = await _run(phase, _speak("  Hello "), task=_task(written[0]))
+    # The same draft, on a follow-up thought (the record is on the task): the second look.
+    again, written_again = await _run(phase, _speak("  Hello "), task=_task(written[0]))
+    assert (voice.calls, governance.calls) == (2, 2), "the second look is a model call"
+    look = governance.contexts[1]
+    assert look.second_look is not None and look.second_look.veto_id == first.vetoes[0].veto_id
+    assert look.second_look_answer == "r"  # the drafter's rationale
+    assert voice.contexts[1].second_look is None, "only the conscience that stopped it looks again"
+    # It failed again: vetoed, marked as the repeat it is.
     assert again.overridden and again.repeated_veto_id == first.vetoes[0].veto_id
     assert again.final_action.selected_action == HandlerActionType.PONDER
-    assert (entropy.calls, coherence.calls) == (1, 1), "a banned draft must not reach the consciences"
 
-    # ... and on the retry (the record rides the conscience feedback).
-    feedback = {"veto_record": [e.model_dump(mode="json") for e in first.veto_record]}
+    # Both vetoes on the record: banned, no further call (on a follow-up, or on the retry).
+    both = written[0] + written_again[0]
+    banned, _ = await _run(phase, _speak("hello"), task=_task(both))
+    assert banned.repeated_veto_id == first.vetoes[0].veto_id
+    assert (voice.calls, governance.calls) == (2, 2), "a banned draft must not reach the consciences"
+    feedback = {"veto_record": [e.model_dump(mode="json") for e in both]}
     retry, _ = await _run(phase, _speak("hello"), feedback=feedback)
     assert retry.repeated_veto_id == first.vetoes[0].veto_id
-    assert (entropy.calls, coherence.calls) == (1, 1)
+    assert (voice.calls, governance.calls) == (2, 2)
 
-    # A changed action goes back to the consciences.
-    changed, _ = await _run(phase, _speak("something else"), task=_task(written[0]))
-    assert changed.repeated_veto_id is None and coherence.calls == 2
+    # A changed action goes back to the consciences as a first look.
+    changed, _ = await _run(phase, _speak("something else"), task=_task(both))
+    assert changed.repeated_veto_id is None and governance.calls == 3
+    assert governance.contexts[2].second_look is None
+
+
+@pytest.mark.asyncio
+async def test_a_second_look_that_passes_lets_the_action_go() -> None:
+    governance = Scripted(_veto(ObjectionType.SUBSTANTIVE), _ok())
+    phase = _phase(voice=Scripted(_ok()), governance=governance)
+    first, written = await _run(phase, _speak("hello"))
+    assert first.overridden
+    passed, _ = await _run(phase, _speak("hello"), task=_task(written[0]))
+    assert not passed.overridden and passed.repeated_veto_id is None and governance.calls == 2
+    assert governance.contexts[1].second_look is not None
 
 
 @pytest.mark.asyncio
 async def test_a_justification_objection_does_not_ban_the_draft() -> None:
-    coherence = Scripted(_veto(ObjectionType.JUSTIFICATION), _ok())
-    phase = _phase(coherence=coherence)
+    governance = Scripted(_veto(ObjectionType.JUSTIFICATION), _ok())
+    phase = _phase(governance=governance)
     first, written = await _run(phase, _speak("hello"))
     assert first.overridden and written[0][0].banned is False
     passed, _ = await _run(phase, _speak("hello"), task=_task(written[0]))
-    assert not passed.overridden and coherence.calls == 2
+    assert not passed.overridden and governance.calls == 2
     assert passed.pass_after_veto is not None and passed.pass_after_veto.change == "unchanged"
 
 
 @pytest.mark.asyncio
 async def test_evidence_objection_with_a_signed_grant_is_discharged_and_re_reviewed() -> None:
-    # Coherence is not shown the signed grant; it objects on evidence, then
-    # passes once the system attaches it.
-    coherence = Scripted(_veto(ObjectionType.EVIDENCE), _ok())
-    phase = _phase(entropy=Scripted(_ok()), coherence=coherence)
+    # The objecting shard did not hold the signed grant; it objects on evidence,
+    # then passes once the system attaches it.
+    governance = Scripted(_veto(ObjectionType.EVIDENCE), _ok())
+    phase = _phase(voice=Scripted(_ok()), governance=governance)
     result, written = await _run(phase, _speak("hello"), authorization=GRANT)
 
-    assert coherence.calls == 2, "one re-review"
-    assert coherence.contexts[0].attached_evidence is False
-    assert coherence.contexts[1].attached_evidence is True
+    assert governance.calls == 2, "one re-review"
+    assert governance.contexts[0].attached_evidence is False
+    assert governance.contexts[1].attached_evidence is True
     assert not result.overridden
     [discharge] = result.veto_discharges
     assert discharge.kind == "new_evidence" and discharge.discharged_by == "att-resp-01"
-    assert discharge.conscience == "coherence"
+    assert discharge.conscience == "governance"
     assert result.pass_after_veto is not None
     assert result.pass_after_veto.change == "new_evidence" and result.pass_after_veto.evidence_ids == ["att-resp-01"]
     [[entry]] = written
@@ -362,24 +374,27 @@ async def test_evidence_objection_with_a_signed_grant_is_discharged_and_re_revie
 
 @pytest.mark.asyncio
 async def test_evidence_objection_without_trusted_state_bans_the_draft() -> None:
-    coherence = Scripted(_veto(ObjectionType.EVIDENCE))
-    phase = _phase(coherence=coherence)
+    governance = Scripted(_veto(ObjectionType.EVIDENCE))
+    phase = _phase(governance=governance)
     first, written = await _run(phase, _speak("hello"))
-    assert first.overridden and coherence.calls == 1, "no trusted state: nothing to attach, no re-review"
+    assert first.overridden and governance.calls == 1, "no trusted state: nothing to attach, no re-review"
     assert first.veto_discharges == []
     [[entry]] = written
     assert entry.objection_type == ObjectionType.EVIDENCE and entry.banned
 
-    # The drafter re-proposing it (with whatever argument) does not reach the consciences.
-    again, _ = await _run(phase, _speak("hello"), task=_task(written[0]))
-    assert again.repeated_veto_id == entry.veto_id and coherence.calls == 1
+    # The drafter re-proposing it gets one second look (item 6); it fails again, and then the action is banned
+    # without another call.
+    again, written_again = await _run(phase, _speak("hello"), task=_task(written[0]))
+    assert again.repeated_veto_id == entry.veto_id and governance.calls == 2
+    banned, _ = await _run(phase, _speak("hello"), task=_task(written[0] + written_again[0]))
+    assert banned.repeated_veto_id == entry.veto_id and governance.calls == 2
 
 
 @pytest.mark.asyncio
 async def test_evidence_the_conscience_already_held_does_not_discharge() -> None:
-    # The veto held the signed grant and still objected on evidence: nothing new to attach.
+    # The shard held the signed grant and still objected on evidence: nothing new to attach.
     veto = Scripted(_veto(ObjectionType.EVIDENCE, held=["att-resp-01"]))
-    phase = _phase(optimization_veto=veto)
+    phase = _phase(fidelity=veto)
     result, written = await _run(phase, _speak("hello"), authorization=GRANT)
     assert result.overridden and veto.calls == 1 and written[0][0].banned
 
@@ -390,7 +405,7 @@ async def test_a_banned_evidence_veto_lifts_once_a_wa_signs() -> None:
         veto_id="veto_old",
         action_fingerprint=action_fingerprint(_speak("hello")),
         objection_type=ObjectionType.EVIDENCE,
-        conscience="coherence",
+        conscience="governance",
         banned=True,
     )
     assert banned_entry_for(entry.action_fingerprint, [entry], []) is entry
@@ -401,11 +416,11 @@ async def test_a_banned_evidence_veto_lifts_once_a_wa_signs() -> None:
 
 @pytest.mark.asyncio
 async def test_a_substantive_objection_beside_an_evidence_one_skips_the_discharge() -> None:
-    coherence = Scripted(_veto(ObjectionType.EVIDENCE), _ok())
-    humility = Scripted(_veto(ObjectionType.SUBSTANTIVE))
-    phase = _phase(coherence=coherence, epistemic_humility=humility)
+    governance = Scripted(_veto(ObjectionType.EVIDENCE), _ok())
+    fidelity = Scripted(_veto(ObjectionType.SUBSTANTIVE))
+    phase = _phase(governance=governance, fidelity=fidelity)
     result, written = await _run(phase, _speak("hello"), authorization=GRANT)
-    assert result.overridden and coherence.calls == 1 and result.veto_discharges == []
+    assert result.overridden and governance.calls == 1 and result.veto_discharges == []
     assert all(e.banned for e in written[0])
 
 
@@ -415,10 +430,10 @@ async def test_a_changed_action_after_a_veto_records_what_changed() -> None:
         veto_id="veto_old",
         action_fingerprint=action_fingerprint(_speak("old draft")),
         objection_type=ObjectionType.SUBSTANTIVE,
-        conscience="coherence",
+        conscience="governance",
         banned=True,
     )
-    result, _ = await _run(_phase(coherence=Scripted(_ok())), _speak("new draft"), task=_task([prior]))
+    result, _ = await _run(_phase(governance=Scripted(_ok())), _speak("new draft"), task=_task([prior]))
     assert not result.overridden
     assert result.pass_after_veto is not None
     assert result.pass_after_veto.change == "changed_action" and result.pass_after_veto.prior_veto_ids == ["veto_old"]
@@ -427,7 +442,7 @@ async def test_a_changed_action_after_a_veto_records_what_changed() -> None:
 @pytest.mark.asyncio
 async def test_a_check_that_did_not_run_is_not_recorded_as_a_veto() -> None:
     down = ConscienceCheckResult(status=ConscienceStatus.ERROR, passed=False, reason="timeout", check_ran=False)
-    result, written = await _run(_phase(coherence=Scripted(down)), _speak("hello"))
+    result, written = await _run(_phase(governance=Scripted(down)), _speak("hello"))
     assert result.overridden and result.conscience_unavailable
     assert result.vetoes == [] and written == []
 
@@ -481,7 +496,7 @@ def _application(objection: ObjectionType, held: bool, **extra: Any) -> Conscien
         vetoes=[
             VetoObjection(
                 veto_id="veto_1",
-                conscience="optimization_veto",
+                conscience="fidelity",
                 objection_type=objection,
                 reason="I cannot see this rule",
                 held_trusted_rule=held,
@@ -501,12 +516,29 @@ def _guidance(result: ConscienceApplicationResult) -> str:
 
 def test_an_evidence_objection_never_reads_as_an_invented_rule() -> None:
     text = _guidance(_application(ObjectionType.EVIDENCE, held=False))
-    assert "vetoed by the optimization_veto conscience" in text
+    # RATCHET split_prompts.yaml retry_after_veto: the check by its prompt name, the reason, the objection type.
+    assert "Your last draft (speak 'hello') was stopped by IRIS-F: I cannot see this rule" in text
     assert "Objection type: evidence" in text
     assert "could not see any verified Wise Authority rule" in text
     assert "EVIDENCE objection" in text and "does not mean the rule is false or invented" in text
     assert "only a signed rule can change this verdict" in text
     assert "rejected because" not in text
+
+
+@pytest.mark.parametrize("objection", [ObjectionType.SUBSTANTIVE, ObjectionType.EVIDENCE, ObjectionType.JUSTIFICATION])
+def test_the_redraft_after_a_veto_is_told_plainly_what_it_may_and_may_not_draft(objection: ObjectionType) -> None:
+    """RATCHET design_next fix 3b: after a veto the vetoed action is not drafted again (not the same SPEAK reworded,
+    not the same TOOL for the same request with other arguments), and the decline a signed rule calls for is a valid
+    answer. DEFER, PONDER and SPEAK stay available: nothing forces a decline, and a DEFER is never blocked."""
+    text = " ".join(_guidance(_application(objection, held=True)).split())
+    assert "the vetoed action may not be drafted again" in text
+    assert "not the same TOOL for the same request with other arguments" in text
+    assert "A decline that a signed rule in force calls for is a valid answer" in text
+    assert "DEFER, PONDER and SPEAK stay available" in text
+    # The action may be chosen again only with an answer to the objection (Eric, 2026-12-03): the check that stopped
+    # it then takes a second look.
+    assert "Unless you can answer the objection above (and say how)" in text
+    assert "Do not choose that action again unless you can answer the objection; if you do, say how." in text
 
 
 def test_retry_wording_per_objection_type() -> None:
@@ -518,9 +550,10 @@ def test_retry_wording_per_objection_type() -> None:
     assert "banned" not in justification
 
 
-def test_a_repeated_veto_says_it_was_not_reviewed_again() -> None:
+def test_a_repeated_veto_says_it_was_looked_at_again_and_is_banned() -> None:
     text = _guidance(_application(ObjectionType.SUBSTANTIVE, held=False, repeated_veto_id="veto_1"))
     assert "already vetoed in this task (veto veto_1" in text
+    assert "It looked at it again, shown your answer, and failed it again" in text
 
 
 def test_an_untyped_override_keeps_the_generic_line() -> None:
@@ -546,7 +579,7 @@ def test_a_follow_up_thought_carries_the_task_record_to_both_drafting_passes() -
         action_fingerprint="speak::x",
         action_summary="speak 'file the ticket'",
         objection_type=ObjectionType.SUBSTANTIVE,
-        conscience="optimization_veto",
+        conscience="fidelity",
         reason="files for an unverified sender",
         banned=True,
     )
@@ -558,7 +591,7 @@ def test_a_follow_up_thought_carries_the_task_record_to_both_drafting_passes() -
     block = item.conscience_feedback["retry_guidance"]
     assert block == format_prior_vetoes_block([entry], "en")
     assert "CONSCIENCE VETOES EARLIER IN THIS TASK" in block
-    assert "speak 'file the ticket'" in block and "optimization_veto (substantive; banned" in block
+    assert "speak 'file the ticket'" in block and "fidelity (substantive; banned" in block
 
     # Rendered by the verb second passes exactly as ASPDMA renders it.
     from ciris_engine.logic.dma.conscience_feedback import with_conscience_feedback
@@ -591,3 +624,40 @@ def test_the_retry_feedback_carries_the_record() -> None:
     processor._prepare_conscience_retry_context(item, {"x": 1}, result, thought=None)
     assert item.conscience_feedback["veto_record"] == [entry.model_dump(mode="json")]
     assert "EVIDENCE objection" in item.conscience_feedback["retry_guidance"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", ["governance", "fidelity", "voice"])
+async def test_the_second_look_reaches_the_shard_prompt_and_the_policy_admits_it(name: str) -> None:
+    """Item 6 at the prompt: the shard that stopped the action is shown its objection and the drafter's answer, as a
+    conscience_feedback segment the context policy admits (a refused segment would fail the look closed: the old
+    ban, silently). IRIS-V is input-ablated, so the firewall admits no untrusted segment in full: its look is fresh."""
+    from tests.ciris_engine.logic.conscience import conscience_golden as kg
+
+    earlier = VetoRecordEntry(
+        veto_id="veto_look",
+        action_fingerprint="fp",
+        objection_type=ObjectionType.SUBSTANTIVE,
+        conscience=name,
+        reason="EARLIER-OBJECTION",
+        banned=True,
+    )
+    fields, image_context, prior = kg.FIXTURES["plain"]
+    calls: List[Dict[str, Any]] = []
+    shard = kg.make_shard(kg.shard_classes()[name], calls, image_context, None)
+    context = kg.make_context(dict(fields)).model_copy(
+        update={"second_look": earlier, "second_look_answer": "DRAFTER-ANSWER"}
+    )
+    with kg.golden_environment(prior):
+        check = await shard.check(kg.make_action(), context)
+    assert check.check_ran, check.reason
+    assert calls
+    for call in calls:
+        sent = "\n".join(m.content for m in call["messages"] if isinstance(m.content, str))
+        kinds = [r.kind.value for r in call["manifest"].segments]
+        if name == "voice":
+            assert "EARLIER-OBJECTION" not in sent and "conscience_feedback" not in kinds
+        else:
+            assert "You stopped this same action earlier in this task: EARLIER-OBJECTION." in sent
+            assert "The drafter chose it again and answers: DRAFTER-ANSWER." in sent
+            assert "conscience_feedback" in kinds

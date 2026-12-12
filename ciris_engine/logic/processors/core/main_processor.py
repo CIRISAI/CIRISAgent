@@ -56,6 +56,9 @@ from ciris_engine.schemas.config.cognitive_state_behaviors import CognitiveState
 
 logger = logging.getLogger(__name__)
 
+#: How often a paused processor re-checks for a shutdown while it waits for a resume.
+PAUSE_SHUTDOWN_POLL_SECONDS = 0.5
+
 
 class AgentProcessor:
     """
@@ -285,6 +288,11 @@ class AgentProcessor:
             self._stop_event.clear()
         logger.info(f"Starting agent processing (rounds: {num_rounds or 'infinite'})")
 
+        # The owner's pause survives a restart (utils/owner_pause.py): read it
+        # before anything is dispatched, wakeup included, and come up paused.
+        # Only the owner's resume releases it.
+        await self._come_up_paused_if_owner_paused()
+
         # EVERY NODE IS ALWAYS CLAIMED: no WAKEUP or WORK on an unowned node.
         # Held here, re-reading on a tick, until the deployer claims it.
         if not await hold_until_node_owned(self._stop_event):
@@ -332,6 +340,16 @@ class AgentProcessor:
                 and not (self._stop_event is not None and self._stop_event.is_set())
                 and (num_rounds is None or self.current_round_number < num_rounds)
             ):
+                # The owner's pause holds wakeup too: nothing is created or
+                # advanced until the owner resumes (or a shutdown is requested).
+                if self._is_paused:
+                    await self._check_pause_state()
+                    if is_global_shutdown_requested() or (self._stop_event is not None and self._stop_event.is_set()):
+                        logger.info("Shutdown requested while wakeup is held by the owner's pause; stopping")
+                        await self.state_manager.transition_to(AgentState.SHUTDOWN)
+                        return
+                    continue
+
                 # CC 4.2.1.1: a standing constitutional halt holds wakeup too.
                 # Fail closed, so this also holds the boot window until the
                 # node answers. Nothing is created or advanced while held.
@@ -874,6 +892,14 @@ class AgentProcessor:
             logger.warning(f"Operator resume refused: {halt.refusal_reason()}")
             return False
 
+        # The owner's emergency stop is stronger than a pause: a pause resume
+        # does not lift it. Only the verified RESUME command clears the record.
+        from ciris_engine.logic.utils import emergency_stop
+
+        if emergency_stop.stop_standing():
+            logger.warning("Resume refused: the agent is stopped by its owner (stopped_by_owner)")
+            return False
+
         if not self._is_paused:
             logger.info("AgentProcessor not paused")
             logger.debug(f"[DEBUG] Returning False from resume_processing, _is_paused: {self._is_paused}")
@@ -918,6 +944,12 @@ class AgentProcessor:
 
         if not self._is_paused:
             raise RuntimeError("Cannot single-step unless processor is paused")
+
+        # An owner's stop holds every round, a stepped one included (CC 7.5.5): no model call while it stands.
+        from ciris_engine.logic.utils import emergency_stop
+
+        if emergency_stop.stop_standing():
+            raise RuntimeError("Cannot single-step while the agent is stopped by its owner")
 
         # Single-step would advance a thought past the round hold (CC 4.2.1.1).
         halt = await read_halt_latch()
@@ -998,20 +1030,113 @@ class AgentProcessor:
 
         Returns:
             True if processing should continue, False if should skip this round
+
+        A paused processor wakes for a resume (or single step) AND for a stop or a
+        requested shutdown: anyone may turn the agent off, paused or not. Before
+        this the wait saw only the resume, so a SIGTERM to a paused agent hung
+        until killed — and an owner's pause now survives restarts, so a paused
+        agent is an ordinary state to stop from. The round that follows moves to
+        SHUTDOWN, and the shutdown processor skips its closing dialogue under the
+        pause (an effectful act the pause does not exempt).
         """
         if not self._is_paused:
             return True
 
-        logger.debug("Processor is paused, waiting for resume or single-step")
-        if self._pause_event and isinstance(self._pause_event, asyncio.Event):
-            await self._pause_event.wait()
-            # Reset the event for next pause
-            self._pause_event.clear()
-        else:
+        logger.debug("Processor is paused, waiting for resume, single-step or shutdown")
+        if self._pause_event is None or not isinstance(self._pause_event, asyncio.Event):
             # Safety fallback - wait a bit and check again
             await asyncio.sleep(0.1)
             return False
+        while self._is_paused:
+            if is_global_shutdown_requested() or (self._stop_event is not None and self._stop_event.is_set()):
+                return True
+            try:
+                await asyncio.wait_for(self._pause_event.wait(), timeout=PAUSE_SHUTDOWN_POLL_SECONDS)
+            except asyncio.TimeoutError:
+                continue
+            # Reset the event for next pause
+            self._pause_event.clear()
+            return True
         return True
+
+    async def _come_up_paused_if_owner_paused(self) -> None:
+        """At start: a standing owner's pause is honoured before anything runs, and the audit log says so."""
+        from ciris_engine.logic.utils.owner_pause import (
+            AUDIT_HELD_ACROSS_START,
+            audit_owner_pause,
+            read_owner_pause,
+        )
+
+        await self._come_up_held_if_stopped_by_owner()
+        record = read_owner_pause()
+        if record is None:
+            return
+        await self.pause_processing()
+        logger.warning(
+            f"[OWNER_PAUSE] coming up PAUSED: paused by {record.paused_by} at {record.paused_at.isoformat()}"
+            f"{' (record unreadable, held paused)' if record.unreadable else ''}. Only the owner's resume releases it."
+        )
+        await audit_owner_pause(
+            getattr(self.services, "audit_service", None),
+            AUDIT_HELD_ACROSS_START,
+            actor=record.paused_by,
+            reason=record.reason,
+            step=record.step,
+            paused_at=record.paused_at,
+        )
+
+    async def _come_up_held_if_stopped_by_owner(self) -> None:
+        """At start: bind the hold for a stop that lands later, and honour one already standing.
+
+        The owner's emergency stop holds the processor the way the owner's pause
+        does (nothing is created or advanced, wakeup included), and its record
+        survives a restart. Only the verified RESUME command releases it.
+        """
+        from ciris_engine.logic.utils import emergency_stop
+        from ciris_engine.logic.utils.owner_pause import audit_owner_pause
+
+        emergency_stop.bind_hold_hook(self.hold_for_owner_stop)
+        record = emergency_stop.read_emergency_stop()
+        if record is None:
+            return
+        await self.pause_processing()
+        logger.critical(
+            f"[EMERGENCY] coming up HELD: stopped by owner {record.stopped_by or 'unknown'} at "
+            f"{record.stopped_at.isoformat()}. Only the owner's signed RESUME releases it."
+        )
+        await audit_owner_pause(
+            getattr(self.services, "audit_service", None),
+            emergency_stop.AUDIT_STOP_HELD_ACROSS_START,
+            actor=record.stopped_by or "unknown",
+            reason=record.reason,
+            paused_at=record.stopped_at,
+        )
+
+    async def hold_for_owner_stop(self) -> None:
+        """The owner's stop landed on a running agent: hold the processor and write the audit entry."""
+        from ciris_engine.logic.utils import emergency_stop
+        from ciris_engine.logic.utils.owner_pause import audit_owner_pause
+
+        await self.pause_processing()
+        record = emergency_stop.read_emergency_stop()
+        await audit_owner_pause(
+            getattr(self.services, "audit_service", None),
+            emergency_stop.AUDIT_STOP,
+            actor=(record.stopped_by if record else None) or "unknown",
+            reason=record.reason if record else None,
+            paused_at=record.stopped_at if record else None,
+        )
+
+    async def release_owner_stop(self) -> bool:
+        """After the record is cleared: resume, unless the owner's pause still stands. True when the processor runs."""
+        from ciris_engine.logic.utils.owner_pause import read_owner_pause
+
+        if read_owner_pause() is not None:
+            logger.warning("[EMERGENCY] stop released; the owner's pause still stands, so the processor stays paused")
+            return False
+        if not self._is_paused:
+            return True
+        return await self.resume_processing()
 
     async def _hold_for_accord_halt(self, *, let_shutdown_through: bool) -> bool:
         """Hold one round under a standing constitutional halt (CC 4.2.1.1).

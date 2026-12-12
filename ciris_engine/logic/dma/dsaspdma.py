@@ -14,7 +14,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ciris_engine.logic.dma.conscience_feedback import ConscienceFeedback
 from ciris_engine.logic.prompt_assembly import prompt_manifest_scope
@@ -31,6 +31,7 @@ from ciris_engine.schemas.actions.parameters import (
 from ciris_engine.schemas.dma.prompts import PromptCollection
 from ciris_engine.schemas.dma.results import ActionSelectionDMAResult
 from ciris_engine.schemas.runtime.enums import HandlerActionType
+from ciris_engine.schemas.runtime.tool_rule import ToolRule
 from ciris_engine.schemas.services.agent_credits import DomainCategory
 from ciris_engine.schemas.services.deferral_taxonomy import (
     DeferralNeedCategory,
@@ -51,6 +52,19 @@ if TYPE_CHECKING:
     from ciris_engine.schemas.dma.prompts import PromptCollection
 
 logger = logging.getLogger(__name__)
+
+
+class SuggestedToolRule(BaseModel):
+    """A tool rule as the model writes it: plain strings, checked afterwards (:func:`_proposed_tool_rule`).
+
+    Loose on purpose: a malformed suggestion is dropped, it never fails the deferral (a DEFER is never blocked).
+    """
+
+    who: str = Field("", description="'everyone', 'role:<role>' or 'id:<id>'")
+    tool: str = Field("", description="The tool name, exactly as registered")
+    effect: str = Field("", description="'withdraw' (no one may cause it; who must be 'everyone') or 'restrict' (only who may)")
+
+    model_config = ConfigDict(extra="forbid")
 
 
 class DSASPDMALLMResult(PromptCarrier):
@@ -89,6 +103,14 @@ class DSASPDMALLMResult(PromptCarrier):
         None,
         description="With proposed_amendment: why the change serves ACCORD Meta-Goal M-1 (Adaptive Coherence)",
     )
+    proposed_tool_rule: Optional[SuggestedToolRule] = Field(
+        None,
+        description=(
+            "Only with proposed_amendment, and only when the change is about who may cause a tool: a suggested "
+            "{who, tool, effect}. who: 'everyone', 'role:<role>' or 'id:<id>'; effect: 'withdraw' (no one; who 'everyone') or "
+            "'restrict' (only who). A suggestion for the Wise Authority, who sets the rule that counts"
+        ),
+    )
 
     model_config = ConfigDict(extra="forbid")
 
@@ -120,8 +142,24 @@ def _m1_justification(text: Optional[str]) -> Optional[str]:
     return value or None
 
 
+def _proposed_tool_rule(suggested: Optional[SuggestedToolRule]) -> Optional[ToolRule]:
+    """The model's suggested tool rule as a valid :class:`ToolRule`, or None (dropped with a warning when malformed)."""
+    if suggested is None:
+        return None
+    try:
+        return ToolRule.model_validate(
+            {"who": suggested.who.strip(), "tool": suggested.tool.strip(), "effect": suggested.effect.strip()}
+        )
+    except ValidationError as exc:
+        logger.warning("DSASPDMA: suggested tool rule is malformed; not attached (%s)", exc.error_count())
+        return None
+
+
 def _identity_change_context(
-    reason_summary: str, proposed_amendment: str, m1_justification: Optional[str]
+    reason_summary: str,
+    proposed_amendment: str,
+    m1_justification: Optional[str],
+    proposed_tool_rule: Optional[ToolRule] = None,
 ) -> Dict[str, str | List[str]]:
     """The deferral context a proposed identity amendment carries to the WA (GET /v1/wa/deferrals).
 
@@ -136,6 +174,8 @@ def _identity_change_context(
         summary=reason_summary,
         proposed_text=proposed_amendment,
         m1_justification=m1_justification,
+        # Model-written, a suggestion only: the Wise Authority sets the rule that counts on resolve.
+        proposed_tool_rule=proposed_tool_rule,
     )
     context: Dict[str, str | List[str]] = {
         PROPOSED_AMENDMENT_CONTEXT_KEY: proposed_amendment,
@@ -273,10 +313,10 @@ class DSASPDMAEvaluator(BaseDMA[ProcessingQueueItem, ActionSelectionDMAResult]):
         builder.single("system", segment("accord", SegmentKind.ACCORD, get_localized_accord_text(language) or ""))
         # Per-language guidance — empty for most languages, populated for locales where systematic terminology
         # gaps were observed (am as of 2.7.6).
-        builder.single("system", segment("instr:language", SegmentKind.STAGE_INSTRUCTION, get_language_guidance(language) or "", locale=language_guidance_locale(language)))
+        builder.single("system", segment("instr:language", SegmentKind.GUIDANCE, get_language_guidance(language) or "", locale=language_guidance_locale(language)))
         # Crisis resources ride directly after language guidance (#1248).
         builder.single(
-            "system", segment("instr:crisis", SegmentKind.STAGE_INSTRUCTION, get_crisis_resources_system_block(language) or "")
+            "system", segment("instr:crisis", SegmentKind.GUIDANCE, get_crisis_resources_system_block(language) or "")
         )
         # The pipeline position is its own segment, from its own template field (#1366 item 12).
         guide = [
@@ -465,7 +505,12 @@ class DSASPDMAEvaluator(BaseDMA[ProcessingQueueItem, ActionSelectionDMAResult]):
             if m1_justification is None:
                 logger.warning("DSASPDMA: proposed identity amendment states no M-1 justification")
             merged_context.update(
-                _identity_change_context(llm_result.reason_summary, proposed_amendment, m1_justification)
+                _identity_change_context(
+                    llm_result.reason_summary,
+                    proposed_amendment,
+                    m1_justification,
+                    _proposed_tool_rule(llm_result.proposed_tool_rule),
+                )
             )
 
         params = DeferParams(
@@ -542,6 +587,7 @@ class DSASPDMAEvaluator(BaseDMA[ProcessingQueueItem, ActionSelectionDMAResult]):
                 defer_until=llm_result.defer_until,
                 proposed_amendment=llm_result.proposed_amendment,
                 m1_justification=llm_result.m1_justification,
+                proposed_tool_rule=llm_result.proposed_tool_rule,
             )
 
         result = self._convert_result(llm_result, current_params, resource_usage=resource_usage)

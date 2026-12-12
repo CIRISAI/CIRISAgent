@@ -6,15 +6,15 @@ import pytest
 from pydantic import ValidationError
 
 from ciris_engine.schemas.dma.results import EthicalDMAResult
-from ciris_engine.schemas.runtime.enums import HandlerActionType
 
 
 def _make(**overrides: object) -> EthicalDMAResult:
     base: dict[str, object] = {
-        "action": HandlerActionType.SPEAK,
         "rationale": "Principled response.",
         "weight_alignment_score": 0.5,
         "ethical_alignment_score": 0.8,
+        "plausibility_score": 0.9,
+        "domain_alignment": 1.0,
     }
     base.update(overrides)
     return EthicalDMAResult.model_validate(base)

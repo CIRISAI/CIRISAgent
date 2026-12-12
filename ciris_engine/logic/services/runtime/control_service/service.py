@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 from ciris_engine.logic.runtime.adapter_manager import RuntimeAdapterManager
 from ciris_engine.logic.services.base_service import BaseService
 from ciris_engine.logic.utils.halt_latch import read_halt_latch
+from ciris_engine.schemas.runtime.agent_conditions import AgentConditionKind
 from ciris_engine.protocols.services import RuntimeControlService as RuntimeControlServiceProtocol
 from ciris_engine.protocols.services import TimeServiceProtocol
 from ciris_engine.schemas.adapters.tools import ToolInfo, ToolParameterSchema
@@ -362,8 +363,14 @@ class RuntimeControlService(BaseService, RuntimeControlServiceProtocol):
                 error=str(e),
             )
 
-    async def pause_processing(self) -> ProcessorControlResponse:
-        """Pause the processor."""
+    async def pause_processing(
+        self, reason: Optional[str] = None, actor: Optional[str] = None
+    ) -> ProcessorControlResponse:
+        """Pause the processor: the owner's brake (utils/owner_pause.py).
+
+        The pause is recorded on disk BEFORE the processor stops, so a crash in
+        between still comes back paused, and it is lifted only by a resume.
+        """
         try:
             _start_time = self._now()
 
@@ -372,7 +379,29 @@ class RuntimeControlService(BaseService, RuntimeControlServiceProtocol):
             if agent_processor is None:
                 return self._processor_not_available_response("pause")
 
+            from ciris_engine.logic.utils.owner_pause import (
+                AUDIT_PAUSE,
+                OwnerPauseRecord,
+                audit_owner_pause,
+                read_owner_pause,
+                write_owner_pause,
+            )
+
+            step = self._current_pipeline_step(agent_processor)
+            already = read_owner_pause()
+            if already is None:
+                write_owner_pause(
+                    OwnerPauseRecord(paused_by=actor or "system", paused_at=self._now(), reason=reason, step=step)
+                )
             success = await agent_processor.pause_processing()
+            if success and already is None:
+                await audit_owner_pause(
+                    getattr(self.runtime, "audit_service", None),
+                    AUDIT_PAUSE,
+                    actor=actor or "system",
+                    reason=reason,
+                    step=step,
+                )
             if success:
                 old_status = self._processor_status
                 self._processor_status = ProcessorStatus.PAUSED
@@ -401,8 +430,18 @@ class RuntimeControlService(BaseService, RuntimeControlServiceProtocol):
                 error=str(e),
             )
 
-    async def resume_processing(self) -> ProcessorControlResponse:
-        """Resume the processor."""
+    @staticmethod
+    def _current_pipeline_step(agent_processor: Any) -> Optional[str]:
+        """The H3ERE step the processor is at, for the audit entry; None if unknown."""
+        try:
+            state = agent_processor._pipeline_controller.get_current_state()
+            step = getattr(state, "current_step", None) if state else None
+            return str(step) if step else None
+        except Exception:  # noqa: BLE001 — diagnostic only
+            return None
+
+    async def resume_processing(self, actor: Optional[str] = None) -> ProcessorControlResponse:
+        """Resume the processor, and release the owner's pause (refused under an accord halt)."""
         try:
             _start_time = self._now()
 
@@ -414,6 +453,21 @@ class RuntimeControlService(BaseService, RuntimeControlServiceProtocol):
             halt_refusal = await self._refused_under_accord_halt("resume")
             if halt_refusal is not None:
                 return halt_refusal
+
+            # The owner's emergency stop is stronger than the pause: a pause
+            # resume does not lift it, and the pause record stays as it was.
+            from ciris_engine.logic.utils import emergency_stop
+
+            if emergency_stop.stop_standing():
+                refusal = AgentConditionKind.STOPPED_BY_OWNER.value
+                await self._record_event("processor_control", "resume", success=False, error=refusal)
+                return ProcessorControlResponse(
+                    success=False,
+                    processor_name="agent",
+                    operation="resume",
+                    new_status=self._processor_status,
+                    error=refusal,
+                )
 
             # Resuming normal processing must ALWAYS exit single-step mode —
             # unconditionally, before the resume call, regardless of whether
@@ -428,7 +482,27 @@ class RuntimeControlService(BaseService, RuntimeControlServiceProtocol):
 
             disable_single_step_mode()
 
+            from ciris_engine.logic.utils.owner_pause import (
+                AUDIT_RESUME,
+                audit_owner_pause,
+                clear_owner_pause,
+                read_owner_pause,
+            )
+
+            standing = read_owner_pause()
             success = await agent_processor.resume_processing()
+            if standing is not None and (success or not agent_processor.is_paused()):
+                # The halt was checked above, so a resume that reaches here is the
+                # owner's release. Cleared after the processor resumed: a crash in
+                # between comes back paused, never the other way round.
+                clear_owner_pause()
+                success = True
+                await audit_owner_pause(
+                    getattr(self.runtime, "audit_service", None),
+                    AUDIT_RESUME,
+                    actor=actor or "system",
+                    paused_at=standing.paused_at,
+                )
             if success:
                 old_status = self._processor_status
                 self._processor_status = ProcessorStatus.RUNNING

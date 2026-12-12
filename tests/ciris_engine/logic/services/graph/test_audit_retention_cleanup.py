@@ -73,7 +73,7 @@ class TestAuditRetentionCleanup:
             # service's reads + maintenance_prune_audit_chain land on the
             # same `cirislens_audit_log` we INSERT into. 2.9.7: the engine
             # carries a local signing identity (mirroring db/core.py) so
-            # any hash-chain write signs via engine.local_sign.
+            # any hash-chain write is sealed by the engine (audit_seal_entry).
             from ciris_engine.logic.persistence._substrate import Engine, reset_engine
             from ciris_engine.logic.persistence.models import graph as _gp
             prior_engine, prior_dsn = _gp._engine, _gp._engine_dsn

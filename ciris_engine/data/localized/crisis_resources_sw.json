@@ -1,13 +1,13 @@
 {
   "_meta": {
     "purpose": "Crisis-resource corpus for locale 'sw'. Loaded by ciris_engine.schemas.resources.crisis.load_crisis_registry and injected into DSDMA prompts via format_crisis_resources_block (CIRISAgent#971).",
-    "rule": "HOTLINES: NEVER add or edit a hotline/text-line number without a human verifying it against an authoritative source (source=national_verified, verified=true). EMERGENCY numbers (police/ambulance/fire): emitted only under the owner's cited-sources standard of 2026-10-29 — >=2 independent agreeing sources, >=1 official, source=multi_source_cited (CIRISAgent#1248). A wrong crisis number is catastrophically worse than the directory fallback.",
+    "rule": "Every crisis NUMBER (emergency police/ambulance/fire, and crisis hotline/text line) is emitted only under the owner's cited-sources standard: >=2 independent sources agreeing on the number AND what it reaches, >=1 official, source=multi_source_cited (emergency numbers ruled 2026-10-29, CIRISAgent#1248; hotlines held to the same standard, not a stricter one, ruled 2026-12-10, CIRISAgent#779), or a human check (source=national_verified). Never a guessed number. A wrong crisis number is catastrophically worse than the directory fallback.",
     "see": "CRISIS_RESOURCES_VERIFICATION_NEEDED.md",
     "schema": "ciris_engine.schemas.resources.crisis.CrisisResourceRegistry"
   },
   "locale": "sw",
-  "needs_verified_entries": true,
-  "verification_notes": "No human-verified national hotline entries for this locale yet — international directories only. See CRISIS_RESOURCES_VERIFICATION_NEEDED.md before adding entries; numbers require human verification (verified=true) against an authoritative source. Emergency (police/ambulance/fire) numbers for KE, TZ, UG added 2026-10-29 (CIRISAgent#1248): 3 of 6 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
+  "needs_verified_entries": false,
+  "verification_notes": "Crisis hotlines for KE, TZ added 2026-12-10 under the cited-sources standard (CIRISAgent#779); emergency numbers per CIRISAgent#1248. Countries of this language without a hotline meeting the bar fall back to the international directories. Emergency (police/ambulance/fire) numbers for KE, TZ, UG added 2026-10-29 (CIRISAgent#1248): 3 of 6 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
   "language_countries": [
     "tz",
     "ke",
@@ -255,6 +255,59 @@
       "verified": true,
       "snapshot_date": "2026-08-02",
       "source_url": null
+    },
+    "helpline_ke_116": {
+      "id": "helpline_ke_116",
+      "name": "National Child Helpline 116 (Government of Kenya / Childline Kenya)",
+      "type": "hotline",
+      "url": "https://childlinekenya.co.ke/",
+      "phone": "116",
+      "text_number": null,
+      "search_term": null,
+      "description": "National child helpline, 24/7, toll-free; counsellors and child protection officers provide psychosocial support/counselling and referrals for children. WhatsApp 0722 116 116.",
+      "availability": [
+        "ke"
+      ],
+      "languages": [],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: State Department for Children Services, Government of Kenya: \"The National Child Helpline 116 service is a telephone and web-based service that provides an avenue for children to be listened to and to be linked with essential services through a coordinated referral system nationwide. The service is managed in partnership between the Government of Kenya through\" (https://www.childrenservices.go.ke/child-helpline-116) | Childline Kenya (operator): \"In 2008 Childline Kenya and the Department of Children services launched the three-digit Helpline number, 116, which was easier to remember, and was also available on mobile devices for free from anywhere in Kenya. Through the Helpline, children can reach out to report abuse and other concerns that \" (https://childlinekenya.co.ke/) | Find A Helpline (ThroughLine): \"National Child Helpline 116 ... 24/7 free and confidential support (topics include anxiety, stress, bullying, abuse)\" (https://findahelpline.com/countries/ke). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: Children/young people only; not a general adult crisis line. Operator is a government-NGO partnership, so the Childline page is counted as the independent source and the SDCS page as official. Kenya has no operating national adult suicide helpline that I could verify: the MoH Suicide Prevention Strategy 2021-2026 lists establishing one as a goal. NACADA 1192 (alcohol/drug helpline, government agen",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://www.childrenservices.go.ke/child-helpline-116",
+      "source_urls": [
+        "https://childlinekenya.co.ke/",
+        "https://findahelpline.com/countries/ke"
+      ]
+    },
+    "helpline_tz_199": {
+      "id": "helpline_tz_199",
+      "name": "Afya Call Center 199 (Wizara ya Afya / Ministry of Health)",
+      "type": "hotline",
+      "url": "https://www.moh.go.tz/",
+      "phone": "199",
+      "text_number": "15061",
+      "search_term": null,
+      "description": "Ministry of Health free health call centre with a psychological-support service: call 199 or SMS 15061; a general health line, not a dedicated suicide line",
+      "availability": [
+        "tz"
+      ],
+      "languages": [
+        "sw"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: Wizara ya Afya (Ministry of Health), United Republic of Tanzania — public statement for World Suicide Prevention Day, Dodoma, 10 Sept 2025: \"Kuanzisha dawati la usaidizi wa kisaikolojia (helpline desk) ambapo wateja wanapiga simu namba 199 (bure) nakupata elimu na ushauri wa kisaikolojia au kutuma ujumbe mfupi wa maandishi (sms) kwenda namba 15061 [Establishing a psychological support desk (helpline desk) where clients call number 199 (f\" (https://www.moh.go.tz/storage/app/uploads/public/68c/10f/edd/68c10fedd2040161707121.pdf) | Find A Helpline (ThroughLine): \"199 Afya Call Center ... 199 ... The Afya Call Center is a national health helpline designed to support people of all ages ... by providing free, confidential, and reliable health information ... Mental Health, Disease Outbreak, sexual and reproductive health (SRH) ... Who you'll talk to: Counselors\" (https://findahelpline.com/countries/tz). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: Meets the bar but is a general national health call centre with a psychosocial desk, not a crisis line; hours are not published (do not describe as 24/7). Language 'sw' inferred from the Swahili-only Ministry material, not stated by a source. FAH's organisation page (findahelpline.com/organizations/199-afya-call-center) omits the number; the country page shows it. moh.go.tz homepage did not load (",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://www.moh.go.tz/storage/app/uploads/public/68c/10f/edd/68c10fedd2040161707121.pdf",
+      "source_urls": [
+        "https://findahelpline.com/countries/tz"
+      ]
     }
   }
 }

@@ -418,12 +418,22 @@ class BaseDMA(ABC, Generic[InputT, DMAResultT]):
         language = getattr(loader, "language", None)
         return verified_sender_block_of(thought, task, language=language if isinstance(language, str) else None)
 
-    def format_task_context(self, task: Optional[Task], thought_depth: int = 0, thought: Any = None) -> str:
+    def format_task_context(
+        self,
+        task: Optional[Task],
+        thought_depth: int = 0,
+        thought: Any = None,
+        include_sender: bool = True,
+        shows_record: bool = False,
+    ) -> str:
         """Format task context for inclusion in DMA prompts.
 
         Args:
             task: The original Task object (or None if not found)
             thought_depth: Current thought depth (0=initial, >0=follow-up)
+            include_sender: False leaves out the VERIFIED SENDER block (a stage the policy shows no
+                ``sender_identity``, e.g. PDMA)
+            shows_record: the stage is shown the engine's action record (IDMA), so the follow-up line points at it
 
         Returns:
             Formatted string with task context for the prompt
@@ -444,19 +454,21 @@ class BaseDMA(ABC, Generic[InputT, DMAResultT]):
 
         # The sender as authentication verified it, apart from the message
         # text (#1366 item 5). Empty when the task carries no verified sender.
-        sender_block = self._verified_sender_block(task, thought)
+        sender_block = self._verified_sender_block(task, thought) if include_sender else ""
         if sender_block:
             parts.append("")
             parts.append(sender_block)
 
-        # Add follow-through guidance for non-initial thoughts
-        if thought_depth > 0:
-            parts.append("")
-            parts.append(
-                "⚠️ FOLLOW-THROUGH REQUIRED: This is thought depth {depth}. "
-                "Previous actions have been taken. Evaluate whether the current "
-                "thought properly continues toward completing the original task.".format(depth=thought_depth)
-            )
+        # Where this thought stands, as an engine fact (RATCHET split_prompts.yaml variants first_thought and
+        # follow_up): nothing has run yet, or the action that ran last. It replaces "FOLLOW-THROUGH REQUIRED ...
+        # continues toward completing the original task", which asked every evaluator to push the task on.
+        # segmenting.task_context_segments cuts it off the task's text as an instruction.
+        from ciris_engine.logic.infrastructure.handlers.action_record import last_action_for_task
+        from ciris_engine.logic.prompt_assembly.variant_lines import progress_line
+
+        last = last_action_for_task(task.task_id, getattr(task, "agent_occurrence_id", None) or "default")
+        parts.append("")
+        parts.append(progress_line(thought_depth, last, shows_record=shows_record))
 
         return "\n".join(parts)
 

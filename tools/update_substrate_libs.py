@@ -375,6 +375,15 @@ def get_pinned_version_from_text(req_text: str, pypi_package: str) -> Optional[s
     return None
 
 
+#: --release-tag: download from this tag instead of ``v{version}`` (a prerelease such as ``test-0.6.0-<sha>``, whose
+#: assets carry the version in their names as a release does). None = the release tag of the version.
+RELEASE_TAG_OVERRIDE: Optional[str] = None
+
+
+def _release_tag(version: str) -> str:
+    return RELEASE_TAG_OVERRIDE or f"v{version}"
+
+
 def download_release_tarball(lib: SubstrateLib, version: str, platform_suffix: str, dest_dir: Path) -> Optional[Path]:
     """Download a platform tarball from the GitHub Release.
 
@@ -382,7 +391,7 @@ def download_release_tarball(lib: SubstrateLib, version: str, platform_suffix: s
     `{prefix}-{version}-{platform}.tar.gz` (release-asset naming conventions
     vary between repos).
     """
-    tag = f"v{version}"
+    tag = _release_tag(version)
     patterns = [
         f"{lib.tarball_prefix}-v{version}-{platform_suffix}.tar.gz",
         f"{lib.tarball_prefix}-{version}-{platform_suffix}.tar.gz",
@@ -421,7 +430,7 @@ def verify_tarball_checksum(lib: SubstrateLib, version: str, tarball: Path, skip
     if skip:
         print("  (checksum verification skipped via --skip-checksums)")
         return True
-    tag = f"v{version}"
+    tag = _release_tag(version)
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
         run_cmd(
@@ -660,7 +669,7 @@ def install_android_wheels(lib: SubstrateLib, version: str, skip_checksums: bool
     print(f"\n  Installing Android wheels for {lib.name}...")
     if lib.android_wheels_from_pypi:
         return _install_android_wheels_from_pypi(lib, version)
-    tag = f"v{version}"
+    tag = _release_tag(version)
     pattern = f"{lib.tarball_prefix}-v{version}-android-wheels.tar.gz"
     with tempfile.TemporaryDirectory() as tmp:
         dl_dir = Path(tmp)
@@ -1236,6 +1245,20 @@ def update_python_bindings_ios(lib: SubstrateLib, version: str) -> bool:
         )
 
         wheel = next((f for f in tmpdir.iterdir() if f.suffix == ".whl"), None)
+        if not wheel and RELEASE_TAG_OVERRIDE:
+            # A prerelease under test is not on PyPI. Its release carries the same version's wheels, whose Python
+            # files are the same in every platform's wheel; take the iOS device wheel, else any.
+            stem = lib.pypi_package.replace("-", "_")
+            print(f"  {lib.pypi_package}=={version} is not on PyPI; taking its wheel from {RELEASE_TAG_OVERRIDE}")
+            for pattern in (f"{stem}-{version}-*iphoneos.whl", f"{stem}-{version}-*.whl"):
+                run_cmd(
+                    ["gh", "release", "download", RELEASE_TAG_OVERRIDE, "--repo", lib.github_repo,
+                     "--pattern", pattern, "--dir", str(tmpdir), "--skip-existing"],
+                    check=False,
+                )
+                wheel = next((f for f in sorted(tmpdir.iterdir()) if f.suffix == ".whl"), None)
+                if wheel:
+                    break
         if not wheel:
             print(f"  WARNING: No wheel found for {lib.pypi_package}=={version}")
             return False
@@ -1762,11 +1785,18 @@ def main(argv: Optional[List[str]] = None) -> None:
     )
     parser.add_argument("--skip-checksums", action="store_true", help="Skip SHA256SUMS verification")
     parser.add_argument(
+        "--release-tag",
+        help="Download the tarballs from this release tag instead of v<version> (a prerelease under test). "
+        "The version argument is still the version the assets are named for.",
+    )
+    parser.add_argument(
         "--requirements-note",
         help="With --lib and an explicit version: also rewrite the requirements.txt pin to "
         "`pkg==VERSION  # VERSION <note>. Previously: <old note>`",
     )
     args = parser.parse_args(argv)
+    global RELEASE_TAG_OVERRIDE
+    RELEASE_TAG_OVERRIDE = args.release_tag or None
 
     do_android = args.platform in ("android", "all")
     do_ios = args.platform in ("ios", "all")

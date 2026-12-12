@@ -149,7 +149,7 @@ def _tiles(root: Path) -> List[Tile]:
             if traces is False:
                 detail += " · traces not confirmed (not enforced)"
             elif traces is True:
-                detail += " · traces reached canonical"
+                detail += " · traces admitted to this node"
             else:
                 # null — the substrate exposes no replication counter at all
                 # (CIRISServer#518). Distinct from False on purpose: "we looked

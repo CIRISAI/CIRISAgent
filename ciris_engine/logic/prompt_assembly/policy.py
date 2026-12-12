@@ -10,6 +10,7 @@ Unknown names are errors: every value must parse into the closed enums of ``sche
 """
 
 import hashlib
+import logging
 from functools import lru_cache
 from pathlib import Path
 from typing import Dict, List, Mapping, Optional, Tuple
@@ -34,6 +35,8 @@ from ciris_engine.schemas.context.prompt_provenance import (
     TrustLevel,
 )
 
+logger = logging.getLogger(__name__)
+
 DEFAULT_POLICY_PATH = Path(__file__).resolve().parents[2] / "data" / "context_policy.yaml"
 
 #: The part each stage plays (FSD §3). The judges are gen_contract_policy.JUDGES.
@@ -44,14 +47,13 @@ STAGE_ROLES: Dict[PromptStage, StageRole] = {
     PromptStage.FSASPDMA: StageRole.SECOND_PASS,
     PromptStage.MSASPDMA: StageRole.SECOND_PASS,
     PromptStage.RSASPDMA: StageRole.SECOND_PASS,
-    PromptStage.CSDMA: StageRole.EVALUATOR,
-    PromptStage.DSDMA: StageRole.EVALUATOR,
+    PromptStage.TKASPDMA: StageRole.SECOND_PASS,
     PromptStage.PDMA: StageRole.EVALUATOR,
     PromptStage.IDMA: StageRole.EVALUATOR,
-    PromptStage.COHERENCE: StageRole.JUDGE,
-    PromptStage.ENTROPY: StageRole.JUDGE,
-    PromptStage.EPISTEMIC: StageRole.JUDGE,
-    PromptStage.OPTVETO: StageRole.JUDGE,
+    PromptStage.VOICE: StageRole.JUDGE,
+    PromptStage.GOVRULE: StageRole.JUDGE,
+    PromptStage.GOVRECORD: StageRole.JUDGE,
+    PromptStage.FIDELITY: StageRole.JUDGE,
 }
 
 #: Predicates under which a row's segment is REQUIRED when the predicate holds, not merely allowed. The TLA+
@@ -255,9 +257,40 @@ def load_context_policy(path: Optional[Path] = None) -> ContextPolicy:
     return parse_context_policy(Path(path).read_bytes())
 
 
+#: Which file each policy version names (context_policy_ledger.json): ``{"canonical": {version: sha256}}``.
+POLICY_LEDGER_PATH = DEFAULT_POLICY_PATH.with_name("context_policy_ledger.json")
+
+
+def canonical_policy_digest(version: int, ledger_path: Optional[Path] = None) -> Optional[str]:
+    """The sha256 the ledger records for ``version``, or None when the ledger has no entry for it."""
+    import json
+
+    try:
+        ledger = json.loads((ledger_path or POLICY_LEDGER_PATH).read_text(encoding="utf-8"))
+        digest = ledger["canonical"].get(str(version))
+    except (OSError, ValueError, KeyError, AttributeError):
+        return None
+    return str(digest) if isinstance(digest, str) else None
+
+
+def policy_is_its_version(policy: ContextPolicy, ledger_path: Optional[Path] = None) -> bool:
+    """True when the ledger's canonical file for ``policy.version`` is these bytes (a version names one file)."""
+    return canonical_policy_digest(policy.version, ledger_path) == policy.source_sha256
+
+
 @lru_cache(maxsize=1)
 def _default_policy() -> ContextPolicy:
-    return parse_context_policy(DEFAULT_POLICY_PATH.read_bytes())
+    policy = parse_context_policy(DEFAULT_POLICY_PATH.read_bytes())
+    if not policy_is_its_version(policy):
+        # Loud, not fatal: the trace still carries policy_sha256, which is the file's identity.
+        logger.error(
+            "context policy version %s is not the ledger's file for that version (sha256 %s, ledger %s): "
+            "a changed policy must take a new version and a ledger entry",
+            policy.version,
+            policy.source_sha256,
+            canonical_policy_digest(policy.version) or "none",
+        )
+    return policy
 
 
 def declared_trust(policy: ContextPolicy, kind: SegmentKind, provenance: Optional[RuleProvenance]) -> TrustLevel:

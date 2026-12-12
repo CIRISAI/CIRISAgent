@@ -34,6 +34,7 @@ from .helpers import (
 )
 from .schemas import (
     FederationAddressResponse,
+    InstallInfo,
     StartupStatusResponse,
     SystemHealthResponse,
     SystemTimeResponse,
@@ -788,34 +789,6 @@ def _stale_shared_task_warnings(request: Request) -> list[SystemWarning]:
     ]
 
 
-def _edge_runtime_warnings() -> list[SystemWarning]:
-    """The Edge runtime is down and session auth with it (CIRISAgent#1101).
-
-    Every `sess:` bearer is judged by the in-process substrate. When Edge did
-    not come up, every session answers 503 -- an outage, correctly not a 401 --
-    and until this warning existed health stayed green through it. Disabled by
-    env is not an outage (pytest / CIRIS_EDGE_DISABLED) and is not reported.
-    """
-    try:
-        from ciris_engine.logic.runtime import edge_runtime
-
-        if edge_runtime.is_available() or edge_runtime._edge_disabled():
-            return []
-        why = edge_runtime.get_init_error()
-    except Exception:  # noqa: BLE001 -- health must answer
-        return []
-    return [
-        SystemWarning(
-            code="edge_runtime_unavailable",
-            message=(
-                "Edge runtime not initialized -- session auth (sess: tokens) unavailable, every session answers 503"
-                + (f": {why}" if why else "")
-            ),
-            severity="error",
-        )
-    ]
-
-
 async def _node_unclaimed_warnings() -> list[SystemWarning]:
     """The node has no owner, so the agent is held (EVERY NODE IS ALWAYS CLAIMED).
 
@@ -850,9 +823,38 @@ async def collect_system_warnings(request: Request, can_manage: bool = True) -> 
     warnings.extend(_stale_shared_task_warnings(request))
     warnings.extend(_rejected_wakeup_warnings(request))
     warnings.extend(_claim_persistence_warnings(request))
-    warnings.extend(_edge_runtime_warnings())
     warnings.extend(await _node_unclaimed_warnings())
     return not has_working_llm, warnings
+
+
+def collect_install_info(signed_in: bool) -> Optional[InstallInfo]:
+    """Describe the answering install. Paths and commands only for a signed-in caller."""
+    import platform
+    from importlib import metadata
+
+    def _dist(name: str) -> Optional[str]:
+        try:
+            return metadata.version(name)
+        # A missing or unreadable dist is null, not an error.
+        except Exception:  # noqa: BLE001
+            return None
+
+    try:
+        from ciris_engine.upgrade import console_python, upgrade_argv, upgrade_command
+
+        return InstallInfo(
+            agent_version=CIRIS_VERSION,
+            server_version=_dist("ciris-server"),
+            client_version=_dist("ciris-client"),
+            python_version=platform.python_version(),
+            python_executable=console_python() if signed_in else None,
+            upgrade_argv=upgrade_argv() if signed_in else None,
+            upgrade_command=upgrade_command() if signed_in else None,
+        )
+    # Health must answer even if this cannot.
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[HEALTH] install info unavailable: %s", type(exc).__name__)
+        return None
 
 
 @router.get("/health")
@@ -954,6 +956,16 @@ async def get_system_health(
 
     accord_halt = await read_halt_latch()
 
+    # While an owner's stop holds the agent, the state is not said here (CC, 2026-12-04). This answer needs no
+    # session and the stop is told only to one; the engine's state machine does not leave WORK when held, so the
+    # member read "work", which was false. Null says nothing false and nothing about why: /v1/agent/conditions
+    # carries the stop to a session. No other member names the stop (no held flag, no last-act instant; uptime is
+    # the process's, and a restart is visible to anyone who watches the port).
+    from ciris_engine.logic.utils.emergency_stop import stop_standing
+
+    if stop_standing():
+        cognitive_state = None
+
     response = SystemHealthResponse(
         status=status,
         accord_halt=accord_halt,
@@ -969,6 +981,7 @@ async def get_system_health(
         degraded_mode=degraded_mode,
         agent_capabilities=agent_capabilities,
         agent=node_fold_state,
+        install=collect_install_info(signed_in=auth is not None),
     )
 
     return SuccessResponse(data=response)
@@ -986,19 +999,17 @@ async def get_federation_address(_auth: AuthObserverDep) -> SuccessResponse[Fede
     """
     from ciris_engine.logic.runtime import edge_runtime
 
-    if not edge_runtime.is_available():
-        return SuccessResponse(data=FederationAddressResponse(available=False, key_id=None, edge_version=None))
-
-    # TRANSPORT: this is the address an operator hands a peer to dial us, so it
-    # must be the NODE key the edge actually carries — not the actor id, which
-    # authors rows and is not a routable identity.
-    key_id = edge_runtime.get_node_key_id() or edge_runtime.get_federation_address()
+    # TRANSPORT: the address an operator hands a peer to dial us is the NODE key
+    # the node's mesh carries, not the actor id, which authors rows. The node
+    # owns the mesh (server 0.6), so the version is the server crate's.
+    key_id = edge_runtime.get_node_key_id()
     edge_version: Optional[str] = None
     try:
-        edge = edge_runtime.get_edge()
-        edge_version = edge.crate_version()
-    except Exception as e:
-        logger.debug("Edge crate_version() unavailable: %s", e)
+        import ciris_server  # type: ignore[import-not-found, import-untyped, unused-ignore]
+
+        edge_version = ciris_server.crate_version()
+    except Exception as e:  # noqa: BLE001
+        logger.debug("server crate_version() unavailable: %s", e)
 
     return SuccessResponse(
         data=FederationAddressResponse(

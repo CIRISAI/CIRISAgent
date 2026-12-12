@@ -64,8 +64,6 @@ class IdentityRoot(BaseModel):
 
     # Capabilities and Configuration
     permitted_actions: List[HandlerActionType] = Field(..., description="Definitive list of allowed actions")
-    dsdma_overrides: Dict[str, str] = Field(default_factory=dict, description="DSDMA overrides")
-    csdma_overrides: Dict[str, str] = Field(default_factory=dict, description="CSDMA overrides")
     action_selection_pdma_overrides: Dict[str, str] = Field(
         default_factory=dict, description="Action selection overrides"
     )

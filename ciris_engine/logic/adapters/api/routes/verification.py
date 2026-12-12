@@ -2,17 +2,17 @@
 
 Provides public verification of DSAR deletion proofs.
 
-Proofs carry a hybrid (Ed25519 + ML-DSA-65) signature by the substrate's local
-signing identity over the RFC 8785 (JCS) canonical bytes of the deletion data,
-and verify hybrid-required (CIRISAgent#1348): a proof without its ML-DSA-65
-half does not verify.
+Proofs carry one composite signature (ML-DSA-65-Ed25519, CC 2.6.1.7) by the
+substrate's local signing identity over the RFC 8785 (JCS) canonical bytes of
+the deletion data, under the domain ``ciris.agent.dsar_proof.v1``. A lone
+Ed25519 signature does not verify.
 The homegrown RSA-PSS signer was deleted in the 2.9.7 DRY purge.
 """
 
 import base64
 import logging
 from datetime import datetime, timezone
-from typing import Any, Dict, Optional
+from typing import Any, Dict
 
 from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, PlainTextResponse
@@ -27,20 +27,24 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/verification", tags=["Verification"])
 
 
+#: The one signature algorithm a proof carries (substrate_signing.COMPOSITE_SIGNATURE_ALG).
+_SIGNATURE_ALG = "ML-DSA-65-Ed25519"
+
+
 class DeletionProof(BaseModel):
-    """Cryptographically signed proof of data deletion (hybrid Ed25519 + ML-DSA-65)."""
+    """Cryptographically signed proof of data deletion (one composite signature)."""
 
     deletion_id: str = Field(..., description="Unique deletion request ID")
     user_identifier: str = Field(..., description="User identifier for deleted data")
     sources_deleted: Dict[str, Any] = Field(..., description="Sources and records deleted")
     deleted_at: str = Field(..., description="ISO 8601 deletion timestamp")
-    signature: str = Field(..., description="Ed25519 signature (base64) over JCS canonical deletion data")
-    public_key_id: str = Field(..., description="Derived key ID of the local signing identity")
-    signature_pqc: Optional[str] = Field(
-        None,
-        description="ML-DSA-65 signature (base64) over canonical || Ed25519 signature. Required to verify; "
-        "optional here only so a proof without it parses and is reported invalid.",
+    signature: str = Field(
+        ...,
+        description="Composite signature (base64 of 3373 bytes) over the JCS canonical deletion data, "
+        "domain ciris.agent.dsar_proof.v1",
     )
+    public_key_id: str = Field(..., description="Identity reference of the signing node (its derived key ID)")
+    signature_alg: str = Field(_SIGNATURE_ALG, description="Signature algorithm: ML-DSA-65-Ed25519")
 
 
 class SignatureVerificationResult(BaseModel):
@@ -69,9 +73,8 @@ class ManualSignatureVerificationRequest(BaseModel):
     user_identifier: str = Field(..., description="User identifier")
     sources_deleted: Dict[str, Any] = Field(..., description="Sources and records deleted")
     deleted_at: str = Field(..., description="ISO 8601 deletion timestamp")
-    signature: str = Field(..., description="Base64-encoded Ed25519 signature")
-    public_key_id: str = Field(..., description="Public key ID used for signing")
-    signature_pqc: Optional[str] = Field(None, description="Base64-encoded ML-DSA-65 signature; required to verify")
+    signature: str = Field(..., description="Base64-encoded composite signature (ML-DSA-65-Ed25519)")
+    public_key_id: str = Field(..., description="Identity reference of the signing node")
 
 
 def _require_engine() -> Any:
@@ -113,15 +116,16 @@ def _canonical_proof_bytes(
 def sign_deletion_proof(
     deletion_id: str, user_identifier: str, sources_deleted: Dict[str, Any], deleted_at: datetime
 ) -> DeletionProof:
-    """Create a deletion proof signed by the substrate's local Ed25519 identity."""
+    """Create a deletion proof signed by the substrate's local identity (one composite signature)."""
     engine = _require_engine()
     deleted_at_iso = deleted_at.isoformat()
     canonical = _canonical_proof_bytes(deletion_id, user_identifier, sources_deleted, deleted_at_iso)
     try:
-        # Both halves: the proof's verifier is hybrid-required (CIRISAgent#1348).
         from ciris_engine.logic.utils import substrate_signing
 
-        signature_bytes, pqc_bytes = substrate_signing.sign_hybrid_required(engine, canonical)
+        signature_b64 = substrate_signing.sign_composite_b64(
+            engine, substrate_signing.SigningDomain.DSAR_PROOF, canonical
+        )
         public_key_id = engine.local_derived_key_id()
     except ValueError as e:
         raise HTTPException(
@@ -134,29 +138,27 @@ def sign_deletion_proof(
         user_identifier=user_identifier,
         sources_deleted=sources_deleted,
         deleted_at=deleted_at_iso,
-        signature=base64.b64encode(signature_bytes).decode("ascii"),
+        signature=signature_b64,
         public_key_id=public_key_id,
-        signature_pqc=base64.b64encode(pqc_bytes).decode("ascii"),
     )
 
 
 def _verify_proof(proof: DeletionProof) -> SignatureVerificationResult:
-    """Verify a deletion proof against the substrate's local Ed25519 identity."""
+    """Verify a deletion proof: this node's composite signature under ``ciris.agent.dsar_proof.v1``.
+
+    A proof naming any signer but this node is invalid: the route attests this node's deletions, not that some
+    identity the directory holds signed something.
+    """
     engine = _require_engine()
     verified_at = datetime.now(timezone.utc).isoformat()
 
     try:
-        public_key_b64 = engine.local_public_key_b64()
+        local_key_id = str(engine.local_derived_key_id())
     except ValueError as e:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"Local signing identity not configured: {e}",
         )
-
-    try:
-        pqc_public_key_b64: Optional[str] = engine.local_pqc_public_key_b64()
-    except Exception:
-        pqc_public_key_b64 = None  # no ML-DSA-65 key: nothing here verifies hybrid-required
 
     canonical = _canonical_proof_bytes(
         proof.deletion_id, proof.user_identifier, proof.sources_deleted, proof.deleted_at
@@ -165,8 +167,12 @@ def _verify_proof(proof: DeletionProof) -> SignatureVerificationResult:
     try:
         from ciris_engine.logic.utils import substrate_signing
 
-        substrate_signing.verify_hybrid_required(
-            engine, canonical, proof.signature, proof.signature_pqc, public_key_b64, pqc_public_key_b64
+        if proof.public_key_id != local_key_id:
+            raise ValueError("verify_unknown_key: the proof names a signer that is not this node")
+        if proof.signature_alg != _SIGNATURE_ALG:
+            raise ValueError(f"verify_composite_invalid: unsupported signature algorithm {proof.signature_alg!r}")
+        substrate_signing.verify_composite(
+            engine, substrate_signing.SigningDomain.DSAR_PROOF, canonical, proof.signature, local_key_id
         )
         valid = True
         message = "Deletion proof verified - signature valid"
@@ -206,7 +212,7 @@ async def verify_deletion_proof(
     NO AUTHENTICATION REQUIRED - Public verification endpoint.
 
     Users can verify that their data was actually deleted by checking
-    the Ed25519 signature on the deletion proof.
+    the composite signature (ML-DSA-65-Ed25519) on the deletion proof.
 
     Returns verification result with signature validity.
     """
@@ -327,14 +333,15 @@ async def public_verification_page(
             <ol>
                 <li>You should have received a signed deletion proof JSON file</li>
                 <li>POST the deletion proof to <code>/v1/verification/deletion</code></li>
-                <li>The API will verify the Ed25519 signature</li>
+                <li>The API will verify the ML-DSA-65-Ed25519 composite signature</li>
                 <li>A valid signature proves the deletion was performed by CIRIS</li>
             </ol>
 
             <div class="warning">
                 <p><strong>⚠️ Manual Verification</strong></p>
                 <p>For maximum transparency, you can also verify the signature manually: canonicalize the
-                deletion data per RFC 8785 (JCS) and verify the Ed25519 signature using the public key
+                deletion data per RFC 8785 (JCS) and verify the composite signature (domain
+                ciris.agent.dsar_proof.v1) against the signing node's key record. Its Ed25519 half is
                 available at:</p>
                 <p><code>GET /v1/verification/keys/{{key_id}}.pub</code></p>
             </div>
@@ -366,7 +373,7 @@ async def download_public_key(
     req: Request,
 ) -> PlainTextResponse:
     """
-    Download the local Ed25519 public key (base64, raw 32 bytes).
+    Download the Ed25519 half of the local signing identity (base64, raw 32 bytes).
 
     NO AUTHENTICATION REQUIRED - Public keys are public by design.
 
@@ -413,7 +420,7 @@ async def manual_signature_verification(
 
     Users can verify signatures manually by:
     1. Canonicalizing deletion data per RFC 8785 (JCS)
-    2. Verifying both halves: Ed25519, then ML-DSA-65 over canonical || Ed25519 signature
+    2. Verifying the composite signature (ML-DSA-65-Ed25519) under the domain ciris.agent.dsar_proof.v1
     3. Comparing with this endpoint's result
     """
     deletion_proof = DeletionProof(
@@ -423,7 +430,6 @@ async def manual_signature_verification(
         deleted_at=request.deleted_at,
         signature=request.signature,
         public_key_id=request.public_key_id,
-        signature_pqc=request.signature_pqc,
     )
 
     verification_result = _verify_proof(deletion_proof)
@@ -470,7 +476,7 @@ async def get_current_public_key_info(
         data={
             "public_key_id": key_id,
             "download_url": f"/v1/verification/keys/{key_id}.pub",
-            "algorithm": "Ed25519 over RFC 8785 (JCS) canonical bytes",
+            "algorithm": "ML-DSA-65-Ed25519 composite over RFC 8785 (JCS) canonical bytes, domain ciris.agent.dsar_proof.v1",
         },
         message="Current public key information",
         metadata={

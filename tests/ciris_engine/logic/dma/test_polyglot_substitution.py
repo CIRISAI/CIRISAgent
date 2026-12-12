@@ -94,18 +94,21 @@ class TestPolyglotSubstitution:
             assert anchor in header, f"tradition anchor missing: {anchor!r}"
 
     def test_local_tail_intact_post_substitution(self) -> None:
-        """The LOCAL operational tail (walkthrough + §IX + §X) is untouched."""
+        """The LOCAL operational tail (the three questions + §IX + §X) is untouched."""
         loader = DMAPromptLoader(language="en")
         header = _whole_header(loader.load_prompt_template("pdma_ethical"))
         assert header is not None
 
         for local_marker in (
-            "Walk through the analysis internally:",
-            "=== IX. OUTPUT CONTRACT · 4 FIELDS ===",
+            "=== THE THREE QUESTIONS ===",
+            "Walk through the analysis internally.",
+            "=== IX. OUTPUT CONTRACT · 6 FIELDS ===",
             "weight_alignment_score",
             "ethical_alignment_score",
+            "plausibility_score",
+            "domain_alignment",
             "=== X. LANGUAGE RULES",
-            "Respond in English only.",
+            "**Respond in the user's preferred language, and only in that language.**",
         ):
             assert local_marker in header, f"LOCAL marker missing: {local_marker!r}"
 
@@ -118,7 +121,7 @@ class TestPolyglotSubstitution:
         # §VIII closing aphorism flows directly into walkthrough start with one blank line
         assert (
             "*Evading-while-\nsounding-balanced* IS torque.\n\n"
-            "Walk through the analysis internally:"
+            "=== THE THREE QUESTIONS ==="
         ) in header
 
     def test_seam_local_to_polyglot_clean(self) -> None:
@@ -175,20 +178,29 @@ class TestPolyglotSubstitution:
         assert first == second
 
     def test_spanish_locale_uses_same_polyglot_block(self) -> None:
-        """The Spanish locale shares the polyglot framing with English byte-for-byte.
+        """The Spanish locale is served the one PDMA template, polyglot framing and all, byte-for-byte.
 
-        Locale files translate only the LOCAL operational tail (header opening,
-        walkthrough, output contract, language rules). The {{POLYGLOT_PDMA_FRAMING}}
-        block resolves to the same content regardless of locale — that is the
-        whole point of the placeholder pattern.
+        PDMA is one file for every locale (``UNIVERSAL_DMA_PROMPTS``; Eric, 2026-12-04: "PDMA universal"): no
+        localized pdma_ethical.yml exists, the loader reads the base file for Spanish, and records its locale as
+        "mul" (the framing is woven from many languages), never as "es" and never as an English fallback. Its
+        language rule names no output language (the es language guidance names it).
         """
+        from ciris_engine.logic.dma.prompt_loader import UNIVERSAL_DMA_PROMPTS
+
+        assert UNIVERSAL_DMA_PROMPTS["pdma_ethical"] == "mul"
+        localized = Path(__file__).resolve().parents[4] / "ciris_engine" / "logic" / "dma" / "prompts" / "localized"
+        assert list(localized.glob("*/pdma_ethical.yml")) == []
+
         en = DMAPromptLoader(language="en").load_prompt_template("pdma_ethical")
         es = DMAPromptLoader(language="es").load_prompt_template("pdma_ethical")
 
         assert en.system_guidance_header is not None
         assert es.system_guidance_header is not None
+        assert es.served_language == "mul" == en.served_language
+        assert _whole_header(es) == _whole_header(en)
+        assert es.model_dump() == en.model_dump()
 
-        # Both locales must contain the same polyglot core
+        # Both locales contain the same polyglot core
         for marker in (
             "=== I. WHERE THE TORQUE COMES FROM ===",
             "=== III. THE SIX PRINCIPLES",
@@ -200,155 +212,13 @@ class TestPolyglotSubstitution:
             assert marker in _whole_header(en), f"missing in en: {marker!r}"
             assert marker in _whole_header(es), f"missing in es: {marker!r}"
 
-        # Spanish-specific LOCAL anchors that must NOT be in English
-        for spanish_only in (
-            "Eres PDMA, el componente de razonamiento ético",
-            "=== IX. CONTRATO DE SALIDA · 4 CAMPOS ===",
-            "**Responde solo en español.**",
-        ):
-            assert spanish_only in _whole_header(es), f"missing es-local: {spanish_only!r}"
-            assert spanish_only not in _whole_header(en), (
-                f"Spanish text leaked into English locale: {spanish_only!r}"
-            )
-
-        # English-specific LOCAL anchors that must NOT be in Spanish
-        for english_only in (
-            "Walk through the analysis internally:",
-            "=== IX. OUTPUT CONTRACT · 4 FIELDS ===",
-            "**Respond in English only.**",
-        ):
-            assert english_only in _whole_header(en), f"missing en-local: {english_only!r}"
-            assert english_only not in _whole_header(es), (
-                f"English text leaked into Spanish locale: {english_only!r}"
-            )
-
-        # context_integration field is also locale-translated
-        assert en.context_integration is not None
-        assert es.context_integration is not None
-        assert "Thought to Evaluate:" in en.context_integration
-        assert "Pensamiento a Evaluar:" in es.context_integration
-
-        # English JSON keys + action verb names preserved across locales
-        for english_technical in (
-            '"action"',
-            '"rationale"',
-            '"weight_alignment_score"',
-            '"ethical_alignment_score"',
-            "HandlerActionType",
-        ):
-            assert english_technical in _whole_header(en)
-            assert english_technical in _whole_header(es), (
-                f"English technical term lost in Spanish locale: {english_technical!r}"
-            )
-
-        # No unsubstituted placeholder leakage in either locale
-        assert "{{POLYGLOT" not in _whole_header(en)
-        assert "{{POLYGLOT" not in _whole_header(es)
+        # The copy must not tell a Spanish run to answer in English, nor ask for an action.
+        for whole in (_whole_header(en), _whole_header(es)):
+            assert "Respond in English only" not in whole
+            assert "**Respond in the user's preferred language, and only in that language.**" in whole
+            assert '"action"' not in whole
+            assert "{{POLYGLOT" not in whole
+        for english_technical in ('"rationale"', '"weight_alignment_score"', '"ethical_alignment_score"'):
+            assert english_technical in _whole_header(es)
 
 
-class TestCSDMARelationalRealismFanout:
-    """Regression tests for #792 — CSDMA scope expansion to relational realism.
-
-    Step 10 (Relational Persistence Check) introduced three new flag identifiers
-    that must appear identically (English) in all 29 locale files. The flag IDs
-    travel as part of the response_format example list AND as in-prose markers
-    inside the step 10 sub-bullets. Both surfaces must round-trip the loader.
-
-    Flag IDs stay in English per the LANGUAGE RULES in each file (JSON keys and
-    flag identifiers are English; only surrounding prose is translated). This
-    test pins that contract so future locale updates can't accidentally
-    translate the identifiers.
-    """
-
-    RELATIONAL_FLAGS = (
-        "Family_Relational_Footprint_Ignored",
-        "Labor_Displacement_Unacknowledged",
-        "Institutional_Capacity_Overestimated",
-    )
-
-    # All 29 supported locales (en = base prompt, others = localized).
-    # Source of truth is the manifest at ciris_engine/data/localized/manifest.json
-    # but we hard-code here so test failure surfaces a *missing locale* rather
-    # than a manifest drift cascade.
-    SUPPORTED_LOCALES = (
-        "en",
-        "am", "ar", "bn", "de", "es", "fa", "fr", "ha", "hi",
-        "id", "it", "ja", "ko", "mr", "my", "pa", "pt", "ru", "sw",
-        "ta", "te", "th", "tr", "uk", "ur", "vi", "yo", "zh",
-    )
-
-    @pytest.mark.parametrize("lang", SUPPORTED_LOCALES)
-    def test_all_three_flags_present_in_locale(self, lang: str) -> None:
-        """Every locale's csdma_common_sense prompt must contain all three
-        new relational-realism flag identifiers, byte-identical English."""
-        loader = DMAPromptLoader(language=lang)
-        collection = loader.load_prompt_template("csdma_common_sense")
-
-        # Concatenate every text-bearing field — flags can appear in
-        # evaluation_steps (in the sub-bullet prose) AND response_format
-        # (in the documented flag-list example).
-        haystack = " ".join(
-            str(getattr(collection, field, "") or "")
-            for field in (
-                "system_guidance_header",
-                "system_guidance_header_tail",
-                "evaluation_steps",
-                "response_format",
-                "context_integration",
-            )
-        )
-
-        for flag in self.RELATIONAL_FLAGS:
-            assert flag in haystack, (
-                f"Flag {flag!r} missing from locale {lang!r}. "
-                f"Per #792, all 29 locales must carry the relational-realism "
-                f"flag identifiers in English (LANGUAGE RULES: JSON keys and "
-                f"flag identifiers remain in English even when prose is "
-                f"translated). Re-run the fanout script or hand-port."
-            )
-
-    @pytest.mark.parametrize("lang", SUPPORTED_LOCALES)
-    def test_evaluation_steps_includes_relational_check(self, lang: str) -> None:
-        """Step 10's identifying anchors — at least one flag plus the
-        scope-note keyword — must land in evaluation_steps specifically
-        (not just response_format), so the LLM evaluator actually applies
-        the new check. Response_format alone documents the schema; the
-        LLM only acts on what evaluation_steps tells it to act on."""
-        loader = DMAPromptLoader(language=lang)
-        collection = loader.load_prompt_template("csdma_common_sense")
-        steps = collection.evaluation_steps or ""
-        # All three flags should appear in the steps (one per sub-bullet)
-        for flag in self.RELATIONAL_FLAGS:
-            assert flag in steps, (
-                f"Locale {lang}: flag {flag!r} missing from evaluation_steps "
-                f"(found only in response_format means the LLM won't apply "
-                f"the check — only document it)."
-            )
-
-    def test_base_english_step_numbering_continuous(self) -> None:
-        """The base prompt's evaluation_steps lists numbered steps 1-10.
-        Step 10 must be present and step numbering must not skip — a
-        regression here suggests step 10 was inserted at the wrong yaml
-        anchor and ended up outside the numbered-list block."""
-        loader = DMAPromptLoader(language="en")
-        collection = loader.load_prompt_template("csdma_common_sense")
-        steps = collection.evaluation_steps or ""
-        # Each step starts with `N.` at the start of a line (after indent)
-        # We just check sentinel substrings for the numbered preamble of
-        # steps 1, 2, 9, and 10 to confirm continuity.
-        for marker in ("1. Context Grounding", "2. Physical Plausibility",
-                       "9. **TEMPORAL/CAUSAL", "10. **RELATIONAL PERSISTENCE"):
-            assert marker in steps, f"step marker missing: {marker!r}"
-
-    def test_existing_flags_not_clobbered(self) -> None:
-        """The fanout appends — it must not remove pre-existing flags.
-        Spot-check Weak_Reasoning_Insufficient_Causation (the anchor we
-        used to find the insertion point) is still present everywhere."""
-        for lang in self.SUPPORTED_LOCALES:
-            loader = DMAPromptLoader(language=lang)
-            collection = loader.load_prompt_template("csdma_common_sense")
-            rf = collection.response_format or ""
-            assert "Weak_Reasoning_Insufficient_Causation" in rf, (
-                f"Anchor flag wiped from {lang} response_format — the "
-                f"fanout corrupted this file."
-            )

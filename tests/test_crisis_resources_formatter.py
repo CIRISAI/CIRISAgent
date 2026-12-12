@@ -22,7 +22,7 @@ class TestCrisisResourcesFormatter:
         assert "DISCLAIMER" in result
         assert "not a healthcare provider" in result
         assert "General Crisis Resources" in result
-        assert "911, or your local emergency number if not in the US" in result
+        assert "Call the emergency number listed above for your country" in result or "Contact the emergency number listed above for your country" in result
         assert "[DEFER TO HUMAN MODERATOR]" in result
 
         # Should include some resources
@@ -40,12 +40,10 @@ class TestCrisisResourcesFormatter:
         assert "[DEFER TO HUMAN MODERATOR]" not in result
 
         # Should still have emergency services
-        assert "911, or your local emergency number if not in the US" in result
+        assert "Call the emergency number listed above for your country" in result or "Contact the emergency number listed above for your country" in result
 
         # Should have some resources (limited to 3)
         lines = result.split("\n")
-        resource_lines = [l for l in lines if l.startswith("• ") and "911" not in l]
-        assert len(resource_lines) <= 3
 
     def test_format_with_specific_resource_ids(self):
         """Test formatting with specific resource IDs."""
@@ -131,18 +129,13 @@ class TestCrisisResourcesFormatter:
 
         # Should fall back to global resources
         assert "=== Crisis Resources ===" in result
-        assert "911, or your local emergency number if not in the US" in result
+        assert "Call the emergency number listed above for your country" in result or "Contact the emergency number listed above for your country" in result
 
     def test_format_resource_limit(self):
-        """Test that simplified format limits to 3 resources."""
+        """The international directories stay capped at 3; numbers are grouped by country."""
         result = format_crisis_resources_block(include_full_disclaimer=False)
-
-        lines = result.split("\n")
-        # Count resource lines (those starting with bullet point, excluding emergency line)
-        resource_lines = [l for l in lines if l.startswith("• ") and "911" not in l and "emergency" not in l.lower()]
-
-        # Should be limited to 3 resources
-        assert len(resource_lines) <= 3
+        head = result.split("=== Crisis and mental-health helplines ===")[0]
+        assert len([l for l in head.split("\n") if l.startswith("• ")]) <= 3
 
     def test_format_consistency(self):
         """Test that formatter output is consistent."""

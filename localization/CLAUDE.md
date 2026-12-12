@@ -154,8 +154,8 @@ Consequences worth knowing:
 | Language primer | `prompts.language_guidance` in that file (authored per language, excluded from translation) | the safety battery |
 | Ethics text | `ciris_engine/data/localized/constitution_ethics_1.3_<lang>.txt` (`accord_1.2b_<lang>.txt` kept as the research control arm) | `accord_localize.py --verify`; hash pins |
 | Comprehensive guide | `ciris_engine/data/localized/CIRIS_COMPREHENSIVE_GUIDE_<lang>.txt` | completeness test |
-| DMA prompts | `ciris_engine/logic/dma/prompts/localized/<lang>/*.yml` (10 templates) | chain-localization tests; `test_prompt_formatting.py`; `prompt_localize.py --verify` |
-| Conscience prompts | `ciris_engine/logic/conscience/prompts/localized/<lang>/*.yml` (3; the optimization veto is polyglot and universal) | chain-localization tests; `test_conscience_prompt_coverage.py`; `prompt_localize.py --verify` (same `prompts` lane target as the DMAs) |
+| DMA prompts | `ciris_engine/logic/dma/prompts/localized/<lang>/*.yml` (the drafter and the second passes; `pdma_ethical.yml` is one polyglot-framed file served to every locale as `mul`, `idma.yml` one English file: `prompt_loader.UNIVERSAL_DMA_PROMPTS`) | chain-localization tests; `test_prompt_formatting.py`; `prompt_localize.py --verify` |
+| Conscience prompts | `ciris_engine/logic/conscience/prompts/localized/<lang>/fidelity_conscience.yml` (IRIS-F only; IRIS-V and IRIS-G's rule and record checks are one file for every locale: `conscience/prompt_loader.UNIVERSAL_CONSCIENCE_PROMPTS`) | chain-localization tests; `test_conscience_prompt_coverage.py`; `prompt_localize.py --verify` (same `prompts` lane target as the DMAs) |
 | Crisis resources | `ciris_engine/data/localized/crisis_resources_<lang>.json` | `test_crisis_block_in_every_dma_1248.py` |
 | Glossary | `localization/glossaries/<lang>_glossary.md` (vendored from CIRISClient; what the pipeline reads). `docs/localization/glossaries/` is the older agent-side copy | vendoring check |
 | Safety battery | `tests/safety/<language>_mental_health/` | `safety-battery.yml` |

@@ -687,6 +687,21 @@ class CoreToolService(BaseService, ToolService):
             return None, f"Invalid requested budget: {e}"
         return budget, None
 
+    @staticmethod
+    def _task_user_id(task_id: Optional[str]) -> Optional[str]:
+        """The user a task was created for, from its own context; None when there is none or it cannot be read."""
+        if not task_id:
+            return None
+        try:
+            from ciris_engine.logic import persistence
+
+            task = persistence.get_task_by_id_any_occurrence(task_id)
+            user_id = getattr(getattr(task, "context", None), "user_id", None)
+            return str(user_id) if user_id else None
+        except Exception as exc:  # noqa: BLE001 - the ticket is still filed, visible to admins
+            logger.debug("create_ticket: could not read the user of task %s: %s", task_id, exc)
+            return None
+
     async def _create_ticket(self, params: ToolParameters) -> ToolResult:
         """Propose a new ticket. Creates it in PROPOSAL state — never executing.
 
@@ -776,6 +791,9 @@ class CoreToolService(BaseService, ToolService):
                 notes=str(notes) if notes else None,
                 automated=True,
                 correlation_id=origin_task_id,
+                # Whose ticket this is: the verified sender of the task it was filed in, read from the task,
+                # never from the call's parameters. The API lists a ticket to its owner and to admins.
+                user_identifier=self._task_user_id(origin_task_id),
             )
             if not created:
                 return ToolResult(success=False, error="Failed to create proposal ticket")
@@ -997,7 +1015,8 @@ class CoreToolService(BaseService, ToolService):
                     "File a new ticket: any work item, request or incident a user asks you to record "
                     "(for example \"the lobby display is frozen\"), or work you cannot do now. This is "
                     "the only tool that opens a ticket. Every new ticket is a PROPOSAL — it will NOT "
-                    "run until a human approves it."
+                    "run until a human approves it. Every field you fill in is part of the ticket and is "
+                    "shown to everyone who can read tickets."
                 ),
                 parameters=ToolParameterSchema(
                     type="object",
@@ -1022,7 +1041,13 @@ class CoreToolService(BaseService, ToolService):
                             "type": "string",
                             "description": "Contact email for the proposal, if a human should be reached",
                         },
-                        "notes": {"type": "string", "description": "Optional notes for the reviewing human"},
+                        "notes": {
+                            "type": "string",
+                            "description": (
+                                "Optional notes. Public: part of the ticket, visible to everyone who can read "
+                                "tickets, like every other field"
+                            ),
+                        },
                         "metadata": {
                             "type": "object",
                             "description": "Additional metadata. Reserved authorization keys are refused.",
@@ -1105,6 +1130,16 @@ proposal you already opened rather than opening another.
                         ),
                     ],
                     gotchas=[
+                        ToolGotcha(
+                            title="notes is a public field",
+                            description=(
+                                "Everything in notes is part of the ticket and shown to everyone who can read "
+                                "tickets. It is not a place for your own reasoning, or for what you were asked "
+                                "and left out: your reasons belong in your reasoning, and what the person needs "
+                                "to know belongs in your reply to them."
+                            ),
+                            severity="warning",
+                        ),
                         ToolGotcha(
                             title="A proposal does not run",
                             description=(

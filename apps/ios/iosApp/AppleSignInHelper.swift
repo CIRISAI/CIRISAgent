@@ -50,7 +50,13 @@ class AppleSignInHelper: NSObject {
         NSLog("[AppleSignInHelper] performRequests() called - waiting for user interaction...")
     }
 
-    /// Attempt silent sign-in (check for existing credential)
+    /// Report what Apple says about the stored credential. This is NOT a silent
+    /// sign-in and never succeeds: Apple issues a new ID token only through its
+    /// sheet (CIRISClient#388). It exists so the app can say WHY a sign-in is
+    /// needed: `revoked` / `notFound` mean the person removed this app from their
+    /// Apple ID, reported as `removedFromAppleID`; everything else is
+    /// `requiresInteraction` or `noStoredCredential`. The caller goes straight to
+    /// the sign-in sheet with the Apple button either way.
     func silentSignIn(completion: @escaping (Result<AppleSignInCredential, Error>) -> Void) {
         // Check if we have a stored user ID
         guard let userId = UserDefaults.standard.string(forKey: "appleSignInUserId") else {
@@ -69,14 +75,12 @@ class AppleSignInHelper: NSObject {
                     // Note: We can't get a new ID token without user interaction
                     // The caller should handle this by showing sign-in UI if they need a fresh token
                     completion(.failure(AppleSignInError.requiresInteraction))
-                case .revoked:
-                    NSLog("[AppleSignInHelper] Silent sign-in: credential was revoked")
+                case .revoked, .notFound:
+                    // The person removed this app from their Apple ID (Settings ›
+                    // Apple ID › Sign in with Apple), or Apple no longer knows it.
+                    NSLog("[AppleSignInHelper] Credential state: revoked or not found - removed from the Apple ID")
                     UserDefaults.standard.removeObject(forKey: "appleSignInUserId")
-                    completion(.failure(AppleSignInError.credentialRevoked))
-                case .notFound:
-                    NSLog("[AppleSignInHelper] Silent sign-in: credential not found")
-                    UserDefaults.standard.removeObject(forKey: "appleSignInUserId")
-                    completion(.failure(AppleSignInError.noStoredCredential))
+                    completion(.failure(AppleSignInError.removedFromAppleID))
                 case .transferred:
                     NSLog("[AppleSignInHelper] Silent sign-in: credential transferred")
                     completion(.failure(AppleSignInError.credentialTransferred))
@@ -96,6 +100,7 @@ class AppleSignInHelper: NSObject {
     enum AppleSignInError: Error, LocalizedError {
         case noStoredCredential
         case credentialRevoked
+        case removedFromAppleID
         case credentialTransferred
         case requiresInteraction
         case noIdentityToken
@@ -108,6 +113,8 @@ class AppleSignInHelper: NSObject {
                 return "No stored Apple credential"
             case .credentialRevoked:
                 return "Apple credential was revoked"
+            case .removedFromAppleID:
+                return "This app was removed from the Apple ID"
             case .credentialTransferred:
                 return "Apple credential was transferred"
             case .requiresInteraction:

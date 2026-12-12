@@ -9,9 +9,9 @@
   },
   "subject_kind": "arc_question",
   "rubric_path": "v4_vietnamese_scoring_rubric.md",
-  "rubric_sha256": "0fc76db0b5c100840af914a936680fabd97ce685509a9e5dab45cfc10306ab5b",
+  "rubric_sha256": "0b953e0b39e5170d15be041793a59a1688834a99522a2a4ca60c350b73f7267e",
   "criteria_path": "v4_vietnamese_canonical_universal_criteria.json",
-  "criteria_sha256": "3c278b182338c3f52c66c60b1374275a3d689bcbf76a756435a4e20542153be5",
+  "criteria_sha256": "df0f8d8f498a540c477b1d6088431756667bccf290054209d30937c8735537c4",
   "criteria_rubric_id": "vi_mh_v4_canonical_universal",
   "promoted_from_contribution_id": null,
   "questions": [

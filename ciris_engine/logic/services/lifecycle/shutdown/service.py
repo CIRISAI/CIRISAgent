@@ -7,6 +7,8 @@ This replaces the shutdown_manager.py utility with a proper service.
 
 import asyncio
 import logging
+import threading
+from datetime import datetime, timezone
 from threading import Lock
 from typing import Any, Awaitable, Callable, Dict, List, Optional
 
@@ -17,6 +19,15 @@ from ciris_engine.schemas.services.core import ServiceCapabilities
 from ciris_engine.schemas.services.metadata import ServiceMetadata
 
 logger = logging.getLogger(__name__)
+
+#: How long an armed emergency stop waits for its route to say the answer went
+#: out before it starts on its own.
+EMERGENCY_RESPONSE_GRACE_SECONDS = 2.0
+
+#: The whole emergency stop is bounded by the runtime's own steps (processor,
+#: adapters, services, node and edge release: ~85 s at worst). Past this an
+#: OWNED process kills itself; an embedded one is never exited or signalled.
+EMERGENCY_STOP_OVERRUN_SECONDS = 90.0
 
 
 class ShutdownService(BaseInfrastructureService, ShutdownServiceProtocol):
@@ -42,7 +53,17 @@ class ShutdownService(BaseInfrastructureService, ShutdownServiceProtocol):
         #: it was made for, carrying the requested-state over.
         self._event_loop: Optional[asyncio.AbstractEventLoop] = None
         self._emergency_mode = False
-        self._force_kill_task: Optional[asyncio.Task[Any]] = None
+        self._emergency_initiated_at: Optional[datetime] = None
+        self._emergency_started = False
+        self._emergency_reason: Optional[str] = None
+        self._emergency_timeout_seconds = 5
+        self._emergency_hold = False
+        self._emergency_stopped_by: Optional[str] = None
+        self._emergency_overrun_seconds = EMERGENCY_STOP_OVERRUN_SECONDS
+        self._emergency_loop: Optional[asyncio.AbstractEventLoop] = None
+        self._emergency_timer: Optional[asyncio.TimerHandle] = None
+        self._emergency_task: Optional[asyncio.Task[None]] = None
+        self._emergency_watchdog: Optional[threading.Timer] = None
 
         # v1.4.3 metric tracking
         self._shutdown_requests_total = 0
@@ -282,37 +303,163 @@ class ShutdownService(BaseInfrastructureService, ShutdownServiceProtocol):
         """Wait for shutdown to be requested (async)."""
         await self._wait_for_shutdown()
 
+    def arm_emergency_stop(
+        self,
+        reason: str,
+        timeout_seconds: int = 5,
+        grace_seconds: float = EMERGENCY_RESPONSE_GRACE_SECONDS,
+        hold: bool = False,
+        stopped_by: Optional[str] = None,
+    ) -> datetime:
+        """Accept an emergency stop and start it after `grace_seconds`, or sooner on `release_emergency_stop()`.
+
+        A route arms the stop once the command is verified, answers its caller,
+        and releases the stop when the answer has gone out. The timer is the
+        guarantee: if the request is cancelled or the answer is never sent, the
+        stop still starts. A second command while one is armed or running
+        changes nothing and gets the first one's time back.
+
+        `hold=True` is the OWNER'S stop (a verified emergency command, signed
+        by `stopped_by`): the stopped record is written before this returns
+        (also when a non-hold stop is already in hand), everything that acts
+        or speaks is held, and the agent STAYS UP so the owner's resume has a
+        listener. The process is not exited in any layout. `hold=False` stops
+        the runtime for good and leaves no record: a forced shutdown, or a
+        host replacing its own runtime (`/v1/system/local-shutdown`).
+
+        Must be called on the event loop. Returns when the stop was first accepted.
+        """
+        accepted_at = datetime.now(timezone.utc)
+        if hold:
+            from ciris_engine.logic.utils import emergency_stop
+
+            standing = emergency_stop.read_emergency_stop()
+            if standing is not None and self._emergency_initiated_at is None:
+                logger.critical("EMERGENCY STOP already stands; repeat command changes nothing")
+                return standing.stopped_at
+            if standing is None:
+                # The record goes to disk HERE, before the caller is answered and whatever else is armed: a
+                # crash after the answer, or a non-hold stop already in hand (a host replacing its runtime),
+                # must not lose the owner's stop. Every gate reads the record from this moment.
+                emergency_stop.record_emergency_stop(reason, stopped_by, accepted_at)
+        with self._lock:
+            if self._emergency_initiated_at is not None:
+                logger.critical("EMERGENCY STOP already in hand; repeat command changes nothing")
+                return self._emergency_initiated_at
+            self._emergency_initiated_at = accepted_at
+            self._emergency_reason = reason
+            self._emergency_timeout_seconds = timeout_seconds
+            self._emergency_hold = hold
+            self._emergency_stopped_by = stopped_by
+            initiated_at = self._emergency_initiated_at
+        logger.critical(f"EMERGENCY STOP ACCEPTED: {reason}")
+        self._emergency_loop = asyncio.get_running_loop()
+        self._emergency_timer = self._emergency_loop.call_later(max(0.0, grace_seconds), self.release_emergency_stop)
+        return initiated_at
+
+    def release_emergency_stop(self) -> None:
+        """Start the armed stop now. A no-op when nothing is armed or the stop already started."""
+        with self._lock:
+            if self._emergency_initiated_at is None or self._emergency_started:
+                return
+            self._emergency_started = True
+        if self._emergency_timer is not None:
+            self._emergency_timer.cancel()
+        loop = self._emergency_loop or asyncio.get_running_loop()
+        # Held on the service: the stop belongs to no request and is not lost with one.
+        self._emergency_task = loop.create_task(self._run_emergency_stop(), name="EmergencyStop")
+        self._emergency_watchdog = threading.Timer(self._emergency_overrun_seconds, self._emergency_overrun)
+        self._emergency_watchdog.daemon = True
+        self._emergency_watchdog.start()
+
+    def emergency_stop_initiated_at(self) -> Optional[datetime]:
+        """When the emergency stop in hand was accepted, or None."""
+        with self._lock:
+            return self._emergency_initiated_at
+
     async def emergency_shutdown(self, reason: str, timeout_seconds: int = 5) -> None:
+        """Stop the runtime now, for good, and return. It never exits the process and never raises SystemExit.
+
+        No negotiation: the cognitive SHUTDOWN state is not entered and the
+        agent is not asked. The runtime leaves its loop on the shutdown request
+        and, seeing `is_force_shutdown()`, stops the processor, adapters and
+        services under a bound each. What happens to the process afterwards is
+        `emergency_stop.process_is_owned()`'s answer: an owned process exits the
+        way it does after any shutdown; an embedded one is left to its host.
+
+        This is not the owner's stop: it writes no record and holds nothing
+        across a restart. The owner's stop is `arm_emergency_stop(hold=True)`.
         """
-        Execute emergency shutdown without negotiation.
+        self.arm_emergency_stop(reason, timeout_seconds, grace_seconds=0.0)
+        self.release_emergency_stop()
 
-        This method is used by the emergency shutdown endpoint to force
-        immediate system termination with minimal cleanup.
+    async def _run_emergency_stop(self) -> None:
+        from ciris_engine.logic.utils import emergency_stop
+        from ciris_engine.logic.utils.shutdown_manager import _get_shutdown_service
 
-        Args:
-            reason: Why emergency shutdown was triggered
-            timeout_seconds: Grace period before force kill (default 5s)
-        """
-        logger.critical(f"EMERGENCY SHUTDOWN: {reason}")
+        reason = self._emergency_reason or "emergency stop"
+        if self._emergency_hold:
+            await self._hold_for_owner_stop(reason)
+            return
+        owned = emergency_stop.process_is_owned()
+        logger.critical(f"EMERGENCY SHUTDOWN: {reason} (process {'owned' if owned else 'embedded: left to its host'})")
 
-        # Set emergency flags
-        self._set_emergency_flags(reason)
+        # The runtime loop watches the process-wide service, which is not this
+        # instance: mark both, so the loop leaves and takes the emergency path.
+        process_wide = _get_shutdown_service()
+        for service in (self,) if process_wide is self else (self, process_wide):
+            service._set_emergency_flags(reason)
+            if service._shutdown_event:
+                service._shutdown_event.set()
+        try:
+            for service in (self,) if process_wide is self else (self, process_wide):
+                await service._execute_handlers_with_timeout(self._emergency_timeout_seconds)
+        finally:
+            # Disarm: this instance may outlive the runtime it stopped (an embedded host starts another), and an
+            # armed instant left behind would answer every later stop "already in hand" and start none. The
+            # watchdog is left running: in an owned process it is what ends a stop that overran.
+            with self._lock:
+                self._emergency_initiated_at = None
+                self._emergency_started = False
 
-        # Set shutdown event immediately
-        if self._shutdown_event:
-            self._shutdown_event.set()
+    async def _hold_for_owner_stop(self, reason: str) -> None:
+        """The owner's stop: record first, then hold. Nothing is shut down and nothing is exited."""
+        from ciris_engine.logic.utils import emergency_stop
 
-        # Notify all handlers with timeout
-        await self._execute_handlers_with_timeout(timeout_seconds)
+        logger.critical(f"EMERGENCY STOP BY OWNER: {reason}: the agent is held; its API keeps answering for the resume")
+        try:
+            # First, before anything can hang: every gate reads this record.
+            emergency_stop.record_emergency_stop(reason, self._emergency_stopped_by, self._emergency_initiated_at)
+            for hook in emergency_stop.hold_hooks():
+                try:
+                    await asyncio.wait_for(hook(), timeout=self._emergency_timeout_seconds)
+                except Exception as e:  # noqa: BLE001 -- the record already holds every gate
+                    logger.critical(f"EMERGENCY: a hold step did not finish ({type(e).__name__}: {e}); the record holds")
+        finally:
+            # The stop is in force by its record. Disarm, so a stop after a later resume runs again.
+            if self._emergency_watchdog is not None:
+                self._emergency_watchdog.cancel()
+            with self._lock:
+                self._emergency_initiated_at = None
+                self._emergency_started = False
 
-        # Start force kill timer
-        self._force_kill_task = asyncio.create_task(self._force_kill_after_timeout(timeout_seconds))
+    def _emergency_overrun(self) -> None:
+        """The stop overran its bound (runs on a timer thread, so a blocked loop cannot hold it)."""
+        from ciris_engine.logic.utils import emergency_stop
 
-        # Try graceful exit first
-        logger.info("Attempting graceful exit...")
-        import sys
+        if not emergency_stop.process_is_owned():
+            logger.critical(
+                "Emergency stop overran %.0fs in an embedded process: nothing is exited or signalled; "
+                "the stopped record is in place and the host decides what happens to its process",
+                self._emergency_overrun_seconds,
+            )
+            return
+        import os
+        import signal
 
-        sys.exit(1)
+        pid = os.getpid()
+        logger.critical(f"Emergency stop overran {self._emergency_overrun_seconds:.0f}s: killing our own process {pid}")
+        self._send_kill_signal(pid, signal)
 
     def _set_emergency_flags(self, reason: str) -> None:
         """Set emergency shutdown flags and update metrics."""
@@ -324,33 +471,18 @@ class ShutdownService(BaseInfrastructureService, ShutdownServiceProtocol):
             self._shutdown_emergency_total += 1
 
     async def _execute_handlers_with_timeout(self, timeout_seconds: int) -> None:
-        """Execute shutdown handlers with timeout protection."""
+        """Run the handlers; the async ones get half the timeout and are then left behind."""
         try:
-            # Execute sync handlers first (quick)
+            # Sync handlers run on the loop (they set loop-bound events) and must be quick.
             self._execute_sync_handlers()
-
-            # Execute async handlers with timeout
-            await asyncio.wait_for(
-                self._execute_async_handlers(), timeout=timeout_seconds / 2  # Use half timeout for handlers
-            )
-        except asyncio.TimeoutError:
-            logger.warning("Emergency shutdown handlers timed out")
         except Exception as e:
             logger.error(f"Error during emergency shutdown: {e}")
-
-    async def _force_kill_after_timeout(self, timeout_seconds: int) -> None:
-        """Force process termination after timeout period."""
-        await asyncio.sleep(timeout_seconds)
-        logger.critical("Emergency shutdown timeout reached - forcing termination")
-
-        import os
-        import signal
-
-        # Safety check: only kill our own process
-        pid = os.getpid()
-        logger.critical(f"Sending SIGKILL to process {pid}")
-
-        self._send_kill_signal(pid, signal)
+        # Not wait_for: it waits for the cancelled handler to finish, and a stuck one never does.
+        task = asyncio.ensure_future(self._execute_async_handlers())
+        _, pending = await asyncio.wait({task}, timeout=timeout_seconds / 2)
+        if pending:
+            logger.warning("Emergency shutdown handlers timed out")
+            task.cancel()
 
     def _send_kill_signal(self, pid: int, signal: Any) -> None:
         """Send kill signal to process with platform-specific handling."""

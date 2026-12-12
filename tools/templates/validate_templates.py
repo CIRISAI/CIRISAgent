@@ -121,7 +121,7 @@ def main():
     needs_signing = [name for name, success, msg in results if success and "NEEDS" in msg]
     if needs_signing:
         print(f"\nTemplates needing signatures: {', '.join(needs_signing)}")
-        print("Run: CIRIS_ROOT_WA_KEY=<key> python tools/dev/regen_template_manifest.py")
+        print("Run: python tools/dev/regen_template_manifest.py (then an accord holder signs: --prepare, --attach)")
 
     invalid = [name for name, success, _ in results if not success]
     if invalid:

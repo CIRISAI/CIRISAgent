@@ -231,8 +231,6 @@ class ThoughtState(BaseModel):
 
     # DMA results (stored as JSON strings for flexibility)
     pdma_result: Optional[str] = Field(None, description="PDMA evaluation JSON")
-    csdma_result: Optional[str] = Field(None, description="CSDMA evaluation JSON")
-    dsdma_result: Optional[str] = Field(None, description="DSDMA evaluation JSON")
 
     # Decision
     selected_action: Optional[str] = Field(None, description="Action selected")

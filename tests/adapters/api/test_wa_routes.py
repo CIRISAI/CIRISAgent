@@ -74,7 +74,6 @@ def wa_client(monkeypatch):
         return response.model_copy(
             update={
                 "signature": "c2lnbmF0dXJlLWJ5dGVz",
-                "signature_pqc": "cHFjLXNpZ25hdHVyZQ==",
                 "signed_at": signed_at,
                 "signing_key_id": "agent-testkey01",
                 "owner_key_id": "owner-testkey01",
@@ -251,7 +250,6 @@ class TestResolveDeferralEndpoint:
         # And the signed resolution reaches the WA service intact — dropping any
         # of this is what made after-the-fact verification impossible.
         assert recorded.signed_at
-        assert recorded.signature_pqc == "cHFjLXNpZ25hdHVyZQ=="
         assert recorded.signing_key_id == "agent-testkey01"
         assert recorded.owner_key_id == "owner-testkey01"
         assert recorded.response_attestation_id == "att-response-1"

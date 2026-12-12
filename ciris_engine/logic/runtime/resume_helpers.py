@@ -308,8 +308,8 @@ async def _persist_adapter_to_env(adapter_type: str) -> None:
 
 # Bootstrap adapters that are always loaded at startup (before setup wizard).
 # ciris_accord_metrics joined in 2.9.6 (#866): the observability spine is
-# required like verify; the accord-traces opt-in is a CEG wire artifact
-# (consent:community_trust:v1 grant), not an adapter-load decision.
+# required like verify; whether traces are captured is the owner's switch in
+# node configuration (traces.capture), not an adapter-load decision.
 # (persist + edge are required substrate RUNTIMES, not adapters — they
 # block boot in persistence init / init_edge_runtime respectively.)
 BOOTSTRAP_ADAPTERS = {"api", "cli", "ciris_verify", "ciris_accord_metrics"}

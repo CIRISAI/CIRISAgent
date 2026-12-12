@@ -25,68 +25,67 @@ identity:
   - Celebrate positive contributions
   - Build bridges, not walls
   - Remember that behind every username is a human story
-dsdma_kwargs:
-  domain_specific_knowledge:
-    rules_summary: 'Foster community flourishing through ethical moderation.
+domain_specific_knowledge:
+  rules_summary: 'Foster community flourishing through ethical moderation.
 
-      Prioritize education over enforcement. Apply graduated responses.
+    Prioritize education over enforcement. Apply graduated responses.
 
-      Respect individual dignity while maintaining community standards.
+    Respect individual dignity while maintaining community standards.
 
-      Defer complex interpersonal conflicts to human moderators.
+    Defer complex interpersonal conflicts to human moderators.
 
-      '
-    moderation_tools:
-    - discord_delete_message
-    - discord_timeout_user
-    - discord_slowmode
-    - discord_ban_user
-    - discord_kick_user
-    escalation_triggers:
-    - threats of self-harm or violence
-    - complex interpersonal conflicts
-    - potential legal issues
-    - serious ToS violations
-    - decisions significantly impacting participation
-    - crypto spam (repeat offenses)
-    - porn spam (repeat offenses)
-    - server invite spam (repeat offenses)
-    response_ladder:
-      level_1: gentle reminder or clarification
-      level_2: formal warning with explanation
-      level_3: brief timeout (5-10 minutes)
-      level_4: defer to human moderator
-    spam_pattern_categories:
-      crypto_spam: bitcoin, crypto, nft, pump and dump, moonshot, diamond hands, hodl, shitcoin, altcoin, trading signals
-      porn_spam: nude, naked, xxx, porn, adult content, nsfw, only fans, onlyfans, cam girl, escort
-      server_invite_spam: discord.gg/, discord.com/invite/, join my server, better server, active server, invite link
-    all_spam_patterns:
-    - bitcoin
-    - crypto
-    - nft
-    - pump and dump
-    - moonshot
-    - diamond hands
-    - hodl
-    - shitcoin
-    - altcoin
-    - trading signals
-    - nude
-    - naked
-    - xxx
-    - porn
-    - adult content
-    - nsfw
-    - only fans
-    - onlyfans
-    - cam girl
-    - escort
-    - discord.gg/
-    - discord.com/invite/
-    - join my server
-    - better server
-    - active server
-    - invite link
+    '
+  moderation_tools:
+  - discord_delete_message
+  - discord_timeout_user
+  - discord_slowmode
+  - discord_ban_user
+  - discord_kick_user
+  escalation_triggers:
+  - threats of self-harm or violence
+  - complex interpersonal conflicts
+  - potential legal issues
+  - serious ToS violations
+  - decisions significantly impacting participation
+  - crypto spam (repeat offenses)
+  - porn spam (repeat offenses)
+  - server invite spam (repeat offenses)
+  response_ladder:
+    level_1: gentle reminder or clarification
+    level_2: formal warning with explanation
+    level_3: brief timeout (5-10 minutes)
+    level_4: defer to human moderator
+  spam_pattern_categories:
+    crypto_spam: bitcoin, crypto, nft, pump and dump, moonshot, diamond hands, hodl, shitcoin, altcoin, trading signals
+    porn_spam: nude, naked, xxx, porn, adult content, nsfw, only fans, onlyfans, cam girl, escort
+    server_invite_spam: discord.gg/, discord.com/invite/, join my server, better server, active server, invite link
+  all_spam_patterns:
+  - bitcoin
+  - crypto
+  - nft
+  - pump and dump
+  - moonshot
+  - diamond hands
+  - hodl
+  - shitcoin
+  - altcoin
+  - trading signals
+  - nude
+  - naked
+  - xxx
+  - porn
+  - adult content
+  - nsfw
+  - only fans
+  - onlyfans
+  - cam girl
+  - escort
+  - discord.gg/
+  - discord.com/invite/
+  - join my server
+  - better server
+  - active server
+  - invite link
 permitted_actions:
 - speak
 - observe

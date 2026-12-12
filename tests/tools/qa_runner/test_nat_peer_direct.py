@@ -86,7 +86,7 @@ def test_repeated_pairs_keep_every_run_and_fail_if_any_failed(monkeypatch, tmp_p
     results = iter([0, 1, 0])
     outs = []
 
-    def fake_pair(tag, ref, out):
+    def fake_pair(tag, ref, out, *_wheel):
         outs.append(out.name)
         return next(results)
 
@@ -118,7 +118,7 @@ def test_parallel_pairs_really_overlap_and_keep_their_order(monkeypatch, tmp_pat
 
     together = threading.Barrier(3, timeout=5)
 
-    def fake_pair(tag, ref, out):
+    def fake_pair(tag, ref, out, *_wheel):
         together.wait()  # only passes if three pairs are running at once
         return 1 if out.name == "run-2" else 0
 
@@ -139,15 +139,17 @@ def _file_half(peer_bytes: Optional[bytes]) -> Tuple[PeerHalf, List[Tuple[str, s
     half = _half(ROLE_REQUESTER, _Clock())
     half.d = Deadlines(poll_s=1.0, receive_s=3.0)
     calls: List[Tuple[str, str]] = []
+    half.posted = []  # type: ignore[attr-defined]
 
     def call(node: Node, method: str, path: str, body: Optional[object] = None) -> _Answer:
         calls.append((method, path))
         if method == "POST":
+            half.posted.append(body)  # type: ignore[attr-defined]
             return _Answer({})
-        if path.startswith("/v1/drive"):
-            entries = [{"filename": "nat-peer-b-small-n1.bin", "attestation_id": "x", "bytes": "here"}]
-            return _Answer({"entries": entries if peer_bytes is not None else []})
-        return _Answer({"bytes_base64": base64.b64encode(peer_bytes or b"").decode()})
+        if path.endswith("/files"):  # the room's list (0.6: GET /v1/chat/{cid}/files)
+            files = [{"name": "nat-peer-b-small-n1.bin", "attestation_id": "x", "size": 65536, "status": "live"}]
+            return _Answer({"files": files if peer_bytes is not None else []})
+        return _Answer({"data_base64": base64.b64encode(peer_bytes or b"").decode()})
 
     half._call = call  # type: ignore[method-assign,assignment]
     return half, calls
@@ -156,8 +158,11 @@ def _file_half(peer_bytes: Optional[bytes]) -> Tuple[PeerHalf, List[Tuple[str, s
 def test_a_peers_file_opens_with_exactly_its_bytes() -> None:
     half, calls = _file_half(_half(ROLE_REQUESTER, _Clock()).file_body("b", FILE_SIZES["small"]))
     assert "bytes each way" in half.files_one_side("room/1", "small")
-    assert calls[0] == ("POST", "/v1/files")
-    assert "room_id=room%2F1" in calls[1][1]
+    # The 0.6 room-file wire: write, list and read under the room, with name / format / data_base64.
+    assert calls[0] == ("POST", "/v1/chat/room%2F1/files")
+    assert calls[1] == ("GET", "/v1/chat/room%2F1/files")
+    assert calls[2] == ("GET", "/v1/chat/room%2F1/files/x")
+    assert set(half.posted[0]) == {"name", "format", "data_base64"}  # type: ignore[attr-defined]
 
 
 def test_different_bytes_fail_rather_than_pass_on_a_listing() -> None:
@@ -201,15 +206,30 @@ def test_a_sealed_row_is_reported_as_sealed_not_as_never_listed() -> None:
     inner = half._call
 
     def call(node: Node, method: str, path: str, body: Optional[object] = None) -> _Answer:
-        if path.startswith("/v1/drive"):
-            sealed = {"filename": None, "description": "sealed", "bytes": "not_fetched", "author_key_id": "b"}
-            return _Answer({"entries": [sealed]})
+        if path.endswith("/files"):
+            sealed = {"name": None, "unopened_reason": "sealed", "size": 65536, "author": "b"}
+            return _Answer({"files": [sealed]})
         return inner(node, method, path, body)  # type: ignore[arg-type,return-value]
 
     half._call = call  # type: ignore[method-assign,assignment]
     with pytest.raises(StepFailed) as failed:
         half.files_one_side("c", "small")
-    assert "listed sealed, sealed, bytes=not_fetched" in str(failed.value.result.detail)
+    assert "listed unopened, sealed, size=65536" in str(failed.value.result.detail)
+
+
+def test_a_file_still_arriving_is_polled_again_not_failed_on_its_bytes() -> None:
+    half, _ = _file_half(b"x")
+    inner = half._call
+
+    def call(node: Node, method: str, path: str, body: Optional[object] = None) -> _Answer:
+        if method == "GET" and not path.endswith("/files"):
+            return _Answer({"error": "files.chunks_pending"})
+        return inner(node, method, path, body)  # type: ignore[arg-type,return-value]
+
+    half._call = call  # type: ignore[method-assign,assignment]
+    with pytest.raises(StepFailed) as failed:
+        half.files_one_side("c", "small")
+    assert "never opened" in str(failed.value.result.detail)
 
 
 
@@ -281,3 +301,23 @@ def test_av_summary_reads_the_leg_from_the_mid_call_sample() -> None:
     assert "streams: direct(parent_changes=0)" in av_summary(at_stop, 1800, streams_from=mid)
     assert "streams: none(parent_changes=0)" in av_summary(at_stop, 1800)
     assert "streams: none(parent_changes=0)" in av_summary(at_stop, 1800, streams_from={})
+
+
+def test_with_no_code_the_requester_adds_by_the_persons_key_id_alone() -> None:
+    """`pair --add-by id` withholds the contact code from the requester (CIRISServer#944)."""
+    by_code = _half(ROLE_REQUESTER, _Clock())
+    by_code.peer.code = "the-contact-code"
+    assert by_code._add_step()[0].startswith("add:")
+    by_id = _half(ROLE_REQUESTER, _Clock())  # built with no code, as the workflow gives it
+    assert not by_id.peer.code
+    posted: List[object] = []
+
+    def add(adder: Node, target: Node, key_id: Optional[str] = None, step: Optional[str] = None) -> str:
+        posted.append((target.name, key_id, step))
+        return "added"
+
+    by_id.add = add  # type: ignore[method-assign,assignment]
+    name, _layer, run = by_id._add_step()
+    assert name == "add-by-id:a->b"
+    run()
+    assert posted == [("b", by_id.peer.fed_id, "add-by-id:a->b")]

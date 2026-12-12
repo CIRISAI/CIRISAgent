@@ -70,6 +70,7 @@ from typing import Dict, List, Optional
 
 import requests
 
+from tools.qa_runner.csd5.export import Csd5Export, Csd5ExportError
 from tools.qa_runner.platform_procs import temp_path
 
 from .browser_helper import BrowserConfig, ensure_playwright_installed
@@ -79,6 +80,11 @@ from .server_manager import ServerConfig
 from .shell_nav import CIRCLES_ROUTES, circles_elements, detect_shell
 from .test_cases import WebUITestConfig
 from .test_runner import WebUITestRunner, run_web_ui_tests
+
+#: The setup wizard's privacy step (ciris-client 0.6); its tags come from the client's CSD/5 export.
+PRIVACY_CARD = "CSD-148"
+#: The 0.6 setup completion summary: its Continue is the person's to press (CIRISClient SetupScreen completeActions).
+COMPLETION_CARD = "CSD-147"
 
 
 def setup_is_rendered(screen: str, elements: List[object]) -> bool:
@@ -131,6 +137,27 @@ class DesktopAppTestRunner:
         """Log a message if verbose mode is enabled."""
         if self.verbose:
             print(f"  {msg}")
+
+    async def _click_next(self) -> bool:
+        """Press the wizard's advance button (one tag for every step)."""
+        return bool(await self.helper.click("btn_next"))
+
+    def _privacy_card(self) -> Optional[Csd5Export]:
+        """The client's CSD/5 export when it carries the setup privacy card, else None (a pre-0.6 client).
+
+        CIRIS_CSD5_EXPORT names the export the five-platform workflow fetched with the client preview. An export
+        that is named but cannot be read is an error, not "no privacy step": a silent None would skip the step.
+        """
+        path = os.environ.get("CIRIS_CSD5_EXPORT", "").strip()
+        if not path:
+            return None
+        export = Csd5Export.load(path)
+        try:
+            export.card(PRIVACY_CARD)
+        except Csd5ExportError as exc:
+            self._log(f"PRIVACY: {exc}")
+            return None
+        return export
 
     async def _dump_tree(self, label: str) -> None:
         """Print every testTag currently composed, for a failed element wait.
@@ -429,6 +456,33 @@ class DesktopAppTestRunner:
 
         # Return overall success
         return all(r.success for r in self.results)
+
+    async def test_stop_everything(self, api_port: int = 8080) -> bool:
+        """Press the client's "Stop everything" and check from outside that the agent stopped. Ends the agent."""
+        from tools.qa_runner.modules.web_ui.stop_everything import press_stop_everything
+
+        print("\n Testing Stop everything (this ends the agent: last step of a leg)")
+        if not self.helper:
+            raise RuntimeError("Test runner not started")
+        helper = self.helper
+        api_base = f"http://127.0.0.1:{api_port}"
+
+        async def press() -> None:
+            result = await press_stop_everything(
+                api_base,
+                click=lambda tag: helper.click(tag),
+                wait_for=lambda tag, timeout: helper.wait_for_element(tag, timeout=timeout),
+                is_present=lambda tag: helper.is_element_present(tag),
+            )
+            print(f"   stop everything: {result.model_dump_json()}")
+            if not result.stopped:
+                raise RuntimeError(
+                    f"the agent still answered health {result.health_after} "
+                    f"{len(result.samples)} read(s) after the confirm; sheet outcome {result.sheet_outcome}"
+                )
+
+        outcome = await self.run_test("stop_everything_stops_the_agent", press)
+        return bool(outcome.success)
 
     async def test_chat_flow(self, message: str = "Hello, can you hear me?") -> bool:
         """Test the chat interaction flow on the desktop app."""
@@ -1200,7 +1254,7 @@ class DesktopAppTestRunner:
           - `trace_consent_yes` / `trace_consent_no` — send traces
                                           (consent:replication:v1); REQUIRED, no default
           - `toggle_trace_analyze`      — be scored (CC#46 analyze)
-          - `toggle_share_location`     — rough location, OFF by default
+          - `toggle_share_location`     — rough location (pre-0.6 clients only; removed in 0.6, CIRISAgent#1411)
 
         Requires the desktop app to be sitting on the Setup wizard (backend
         in first-run mode). Use `desktop-setup --launch` to bring that up.
@@ -1389,7 +1443,7 @@ class DesktopAppTestRunner:
                 await self.helper.input_text("input_fedid_label", fed_label)
 
             await asyncio.sleep(0.3)
-            if not await self.helper.click("btn_next"):
+            if not await self._click_next():
                 raise RuntimeError("Failed to click btn_next on screen 1 (YOU)")
 
             # VERIFY IT ACTUALLY ADVANCED. A click that lands but does not move
@@ -1462,11 +1516,50 @@ class DesktopAppTestRunner:
             if not await self.helper.click("trace_consent_yes" if trace_opt_in else "trace_consent_no"):
                 raise RuntimeError("failed to answer the send-traces question on screen 2")
             await asyncio.sleep(0.3)
-            if not await self.helper.click("btn_next"):
+            if not await self._click_next():
                 raise RuntimeError("Failed to click btn_next on screen 2 (JOIN_FEDERATION)")
             await asyncio.sleep(0.5)
 
         await self.run_test("join_federation", consent_step)
+
+        # ── PRIVACY (ciris-client 0.6: card CSD-148, between JOIN and AI) ─────
+        # Driven by the client's CSD/5 export, never by a tag of our own. The step
+        # reads GET /v1/setup/options on open and writes them once on Next; nothing
+        # has to be chosen and the node's defaults stand, so the script waits for
+        # the options to be read and goes on. REQUIRED when the export has the card:
+        # a 0.6 wizard that skips its privacy step has not asked the question.
+        # With no export (a pre-0.6 client) there is no such step, and it says so.
+        privacy = self._privacy_card()
+        if privacy is None:
+            self._log("PRIVACY: no CSD/5 export with card CSD-148 (pre-0.6 client); the wizard has no privacy step")
+        else:
+
+            async def privacy_step():
+                # The options block is the card's state root that can be `populated`; its name is the card's.
+                roots = [r for r, b in privacy.card(PRIVACY_CARD).state_roots.items() if "populated" in b.states]
+                if len(roots) != 1:
+                    raise RuntimeError(f"{PRIVACY_CARD} gives {len(roots)} state roots with a populated state, not one")
+                root = roots[0]
+                deadline = time.monotonic() + 30
+                value: Optional[str] = None
+                while time.monotonic() < deadline:
+                    element = await self.helper.get_element(root)
+                    value = element.text if element is not None else None
+                    if element is not None and privacy.state_holds(PRIVACY_CARD, root, "populated", True, value):
+                        break
+                    if element is not None and privacy.state_root(PRIVACY_CARD, root).compare_value and value == "error":
+                        await self._dump_tree("privacy:options-error")
+                        raise RuntimeError("the privacy step could not read GET /v1/setup/options (state error)")
+                    await asyncio.sleep(0.5)
+                else:
+                    await self._dump_tree("privacy:no-options")
+                    raise RuntimeError(f"{root} did not reach populated in 30s (last value {value!r})")
+                self._log(f"PRIVACY: options read ({root}={value!r}); leaving the node's defaults")
+                if not await self._click_next():
+                    raise RuntimeError("Failed to click btn_next on the PRIVACY step")
+                await asyncio.sleep(0.5)
+
+            await self.run_test("privacy", privacy_step)
 
         # ── Screen 3: AI (agent build only; final step there) ─────────
         async def ai_step():
@@ -1526,7 +1619,7 @@ class DesktopAppTestRunner:
             await asyncio.sleep(0.3)
             # On the agent build this is the FINAL step: btn_next self-claims and
             # advances to COMPLETE.
-            if not await self.helper.click("btn_next"):
+            if not await self._click_next():
                 raise RuntimeError("Failed to click btn_next (finish) on the AI screen")
             await asyncio.sleep(1.0)
 
@@ -1872,6 +1965,43 @@ class DesktopAppTestRunner:
 
         await self.run_test("announce_bundle", announce_bundle)
 
+        # ── Step 6: leave the completion summary (0.6) ──
+        # A 0.6 client can stop on the "Setup Complete" summary with one Continue when a completion line needs
+        # reading (for example "Trace capture is not on"); leaving is the person's. Without pressing it, login and
+        # reset ran against the summary (run 47716276614, Linux run-without-AI: drivable [btn_setup_continue]).
+        async def leave_completion_summary():
+            path = os.environ.get("CIRIS_CSD5_EXPORT", "").strip()
+            if not path:
+                self._log("COMPLETION: no CSD/5 export (pre-0.6 client); nothing to leave")
+                return
+            export = Csd5Export.load(path)
+            try:
+                # The card's one Continue button, found in the card rather than named here (the literal-tag rule).
+                names = [n for n in export.card(COMPLETION_CARD).tags if n.startswith("btn_") and n.endswith("_continue")]
+                if len(names) != 1:
+                    raise Csd5ExportError(f"{COMPLETION_CARD} has {len(names)} Continue buttons, not one: {names}")
+                tag = export.tag(COMPLETION_CARD, names[0])
+            except Csd5ExportError as exc:
+                self._log(f"COMPLETION: {exc}; nothing to leave")
+                return
+            screen = await self.helper.get_screen()
+            if screen != "Setup" or not await self.helper.is_element_present(tag):
+                self._log(f"COMPLETION: no summary to leave (screen {screen!r})")
+                return
+            self._log(f"COMPLETION: the summary waits for the person; pressing {tag}")
+            await self.helper.click(tag)
+            start = datetime.now()
+            while (datetime.now() - start).total_seconds() < 20:
+                screen = await self.helper.get_screen()
+                if screen and screen != "Setup":
+                    self._log(f"Left the summary → {screen}")
+                    return
+                await asyncio.sleep(0.5)
+            await self._dump_tree("completion_summary_deadline")
+            raise RuntimeError(f"pressed {tag}, but the client stayed on Setup for 20s")
+
+        await self.run_test("leave_completion_summary", leave_completion_summary)
+
         return all(r.success for r in self.results)
 
     async def test_catchup_add_fedid_flow(
@@ -2088,6 +2218,7 @@ Examples:
             "desktop-login",
             "desktop-chat",
             "desktop-setup",
+            "desktop-stop-everything",
             "desktop-reset",
             "desktop-catchup",
             "desktop-up",
@@ -5141,6 +5272,11 @@ async def run_desktop_tests(args: argparse.Namespace) -> int:
                 password=args.password or "qa_test_password_12345",
                 run_without_ai=getattr(args, "run_without_ai", False),
             )
+            runner.print_summary()
+            return 0 if success else 1
+
+        elif args.command == "desktop-stop-everything":
+            success = await runner.test_stop_everything(api_port=getattr(args, "api_port", None) or 8080)
             runner.print_summary()
             return 0 if success else 1
 

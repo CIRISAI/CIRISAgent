@@ -61,3 +61,43 @@ async def test_the_retry_veto_and_the_governed_carriers() -> None:
     (amendment,) = [r for r in segments if r.kind == SegmentKind.AMENDMENT]
     assert amendment.authz is not None and amendment.authz.grant_id == ag.AMENDMENT.node_id
     assert messages[-1]["content"][1]["type"] == "image_url"  # the image after the text block
+
+
+@pytest.mark.asyncio
+async def test_aspdma_is_shown_the_signed_rules_verbatim() -> None:
+    """RATCHET design_next fix 3a (option C): ASPDMA is shown the signed rules in force, verbatim, as the governance
+    block every judge reads: the WA's resolution as ``rule.signed_guidance`` and each approved amendment's text as
+    ``rule.amendment``, each with its grant. No computed scope line."""
+    with _qa():
+        messages = await ag.capture("governed")
+    segments = ag.LAST["manifest"].segments
+    rules = [r for r in segments if r.kind == SegmentKind.RULE and r.segment_id.startswith("governance:entry:")]
+    assert [r.provenance for r in rules] == [RuleProvenance.SIGNED_GUIDANCE, RuleProvenance.AMENDMENT]
+    assert all(r.authz is not None and r.authz.signature_verified for r in rules)
+    (amendment,) = [r for r in rules if r.provenance == RuleProvenance.AMENDMENT]
+    body = _text(messages[amendment.message_index]["content"])[amendment.span_start : amendment.span_end]
+    assert ag.AMENDMENT.content in body
+    with _qa():
+        plain = await ag.capture("first_pass")
+    assert not [r for r in ag.LAST["manifest"].segments if r.segment_id.startswith("governance:")]
+    assert "=== VERIFIED WISE AUTHORITY GOVERNANCE ===" not in "".join(_text(m["content"]) for m in plain)
+
+
+def test_aspdma_prompt_names_neither_csdma_nor_dsdma_nor_a_recommended_action() -> None:
+    """The ask (design_next): the signed rules, IDMA's reading and PDMA's weighing; after a veto the vetoed action is
+    not drafted again, and the decline a rule calls for is an answer."""
+    from pathlib import Path
+
+    import yaml
+
+    from ciris_engine.logic.dma import action_selection_pdma
+
+    data = yaml.safe_load((Path(action_selection_pdma.__file__).parent / "prompts" / "action_selection_pdma.yml").read_text())
+    shown = {k: v for k, v in data.items() if isinstance(v, str)}
+    for key, text in shown.items():
+        assert "CSDMA" not in text and "DSDMA" not in text, key
+        assert "PDMA Recommendation" not in text and "recommended action" not in text.lower(), key
+    assert "Given the signed rules in force, IDMA's reading" in shown["system_header"]
+    contract = " ".join(shown["stage_contract"].split())
+    assert "do not draft the vetoed action again" in contract
+    assert "A decline that a signed rule calls for is a valid answer. DEFER, PONDER and SPEAK stay available." in contract

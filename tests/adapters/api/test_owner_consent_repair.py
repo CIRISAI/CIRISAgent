@@ -82,7 +82,7 @@ def _owner_is(monkeypatch: pytest.MonkeyPatch, wa_id: Optional[str], fails: bool
     async def read():
         if fails:
             raise TimeoutError("substrate did not answer")
-        return SimpleNamespace(wa_id=wa_id) if wa_id else None
+        return SimpleNamespace(wa_id=wa_id, owner_key_id=None) if wa_id else None
 
     monkeypatch.setattr("ciris_engine.logic.utils.node_ownership.read_owner_record", read)
 

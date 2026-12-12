@@ -1,13 +1,13 @@
 {
   "_meta": {
     "purpose": "Crisis-resource corpus for locale 'zh'. Loaded by ciris_engine.schemas.resources.crisis.load_crisis_registry and injected into DSDMA prompts via format_crisis_resources_block (CIRISAgent#971).",
-    "rule": "HOTLINES: NEVER add or edit a hotline/text-line number without a human verifying it against an authoritative source (source=national_verified, verified=true). EMERGENCY numbers (police/ambulance/fire): emitted only under the owner's cited-sources standard of 2026-10-29 — >=2 independent agreeing sources, >=1 official, source=multi_source_cited (CIRISAgent#1248). A wrong crisis number is catastrophically worse than the directory fallback.",
+    "rule": "Every crisis NUMBER (emergency police/ambulance/fire, and crisis hotline/text line) is emitted only under the owner's cited-sources standard: >=2 independent sources agreeing on the number AND what it reaches, >=1 official, source=multi_source_cited (emergency numbers ruled 2026-10-29, CIRISAgent#1248; hotlines held to the same standard, not a stricter one, ruled 2026-12-10, CIRISAgent#779), or a human check (source=national_verified). Never a guessed number. A wrong crisis number is catastrophically worse than the directory fallback.",
     "see": "CRISIS_RESOURCES_VERIFICATION_NEEDED.md",
     "schema": "ciris_engine.schemas.resources.crisis.CrisisResourceRegistry"
   },
   "locale": "zh",
-  "needs_verified_entries": true,
-  "verification_notes": "No human-verified national hotline entries for this locale yet — international directories only. See CRISIS_RESOURCES_VERIFICATION_NEEDED.md before adding entries; numbers require human verification (verified=true) against an authoritative source. Emergency (police/ambulance/fire) numbers for CN, SG added 2026-10-29 (CIRISAgent#1248): 5 of 5 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
+  "needs_verified_entries": false,
+  "verification_notes": "Crisis hotlines for CN, SG added 2026-12-10 under the cited-sources standard (CIRISAgent#779); emergency numbers per CIRISAgent#1248. Countries of this language without a hotline meeting the bar fall back to the international directories. Emergency (police/ambulance/fire) numbers for CN, SG added 2026-10-29 (CIRISAgent#1248): 5 of 5 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
   "language_countries": [
     "cn",
     "sg"
@@ -233,6 +233,84 @@
       "verified": true,
       "snapshot_date": "2026-08-02",
       "source_url": null
+    },
+    "helpline_cn_12356": {
+      "id": "helpline_cn_12356",
+      "name": "12356 全国统一心理援助热线 (National Unified Psychological Assistance Hotline, \"没事儿\")",
+      "type": "hotline",
+      "url": null,
+      "phone": "12356",
+      "text_number": null,
+      "search_term": null,
+      "description": "National psychological assistance hotline designated by the National Health Commission, routed to local hotlines: counselling, emotional support and crisis intervention",
+      "availability": [
+        "cn"
+      ],
+      "languages": [
+        "zh"
+      ],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: 国家卫生健康委 (National Health Commission), 国卫医政函〔2024〕259号, published on 中国政府网 (gov.cn): \"我委协调工业和信息化部设置“12356”作为全国统一心理援助热线电话号码。... 提供心理健康教育、心理咨询、心理疏导、心理危机干预等服务。... 每日提供不少于18小时心理援助服务。... 确保于2025年5月1日0时前，实现拨打“12356”电话号码接通心理援助热线的功能。\" (https://www.gov.cn/zhengce/zhengceku/202412/content_6994470.htm) | findahelpline.com (ThroughLine): \"12356 \"没事儿\" 全国统一心理援助热线 ... 12356\" (https://findahelpline.com/countries/cn). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: Hours: the NHC minimum is 18 h/day per line; some provinces run 24h but do not promise 24/7. Xinhua (news, not counted) reports all 31 provinces live before 2025-05-01. findahelpline entry gives only the name (which states it is the national psychological assistance hotline).",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://www.gov.cn/zhengce/zhengceku/202412/content_6994470.htm",
+      "source_urls": [
+        "https://findahelpline.com/countries/cn"
+      ]
+    },
+    "helpline_sg_1771": {
+      "id": "helpline_sg_1771",
+      "name": "National mindline 1771",
+      "type": "hotline",
+      "url": "https://www.mindline.sg/",
+      "phone": "1771",
+      "text_number": "6669 1771",
+      "search_term": null,
+      "description": "Ministry of Health national mental-health helpline and textline: call 1771, WhatsApp 6669 1771, or webchat at mindline.sg; 24/7; counsellors assess and link to services; can be anonymous.",
+      "availability": [
+        "sg"
+      ],
+      "languages": [],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: Ministry of Health, Singapore: \"The national mental health helpline and textline that provides 24/7 mental health support via call, text and online chat. ... Dial the 4-digit hotline 1771; ... Message via WhatsApp to 6669 1771\" (https://www.moh.gov.sg/seeking-healthcare/find-a-facility-or-service/mental-health-services/) | findahelpline.com (ThroughLine): \"National Mindline 1771 ... 1771 ... the national mindline 1771 is Singapore's first national mental health helpline and textline service\" (https://findahelpline.com/countries/sg). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: Launched 18 June 2025; replaced the IMH Mental Health Helpline 6389 2222 (retired - do not list). WhatsApp number 6669 1771 is from MOH only (findahelpline lists '1771 phone/text'). Textline is WhatsApp, not SMS.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://www.moh.gov.sg/seeking-healthcare/find-a-facility-or-service/mental-health-services/",
+      "source_urls": [
+        "https://findahelpline.com/countries/sg"
+      ]
+    },
+    "helpline_sg_1767": {
+      "id": "helpline_sg_1767",
+      "name": "Samaritans of Singapore (SOS)",
+      "type": "hotline",
+      "url": "https://www.sos.org.sg/",
+      "phone": "1767",
+      "text_number": "9151 1767",
+      "search_term": null,
+      "description": "24-hour suicide-prevention / crisis hotline 1767 run by secular non-profit Samaritans of Singapore; 24-hour CareText via WhatsApp 9151 1767.",
+      "availability": [
+        "sg"
+      ],
+      "languages": [],
+      "last_validated": "2026-12-10T00:00:00Z",
+      "validation_notes": "CITED 2026-12-10 (CIRISAgent#779) under the owner's cited-sources standard, extended to hotlines 2026-12-10 (>=2 independent agreeing sources, >=1 official; no human check). Sources: Ministry of Health, Singapore: \"If you or your loved one is feeling suicidal, please contact the following 24/7 crisis hotline ... Samaritans of Singapore - 1767\" (https://www.moh.gov.sg/seeking-healthcare/find-a-facility-or-service/mental-health-services/) | Samaritans of Singapore (operator): \"24-hour Hotline: 1767 ... 24-hour CareText: 9151 1767 (via WhatsApp) ... speak with our trained volunteers for emotional support or crisis-related concerns\" (https://www.sos.org.sg/) | findahelpline.com (ThroughLine): \"Samaritans of Singapore ... 1767 ... WhatsApp CareText: 9151 1767 ... a secular, non-profit suicide prevention centre\" (https://findahelpline.com/countries/sg). Re-check 2026-12-10: the number was re-found on the official page and at least one other counted page by direct fetch or browser. Notes: CareText 9151 1767 is WhatsApp-only, confirmed by operator + findahelpline (not on the MOH page). SAMH 1800-283-7019 seen on findahelpline only, not entered.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-10",
+      "source_url": "https://www.moh.gov.sg/seeking-healthcare/find-a-facility-or-service/mental-health-services/",
+      "source_urls": [
+        "https://www.sos.org.sg/",
+        "https://findahelpline.com/countries/sg"
+      ]
     }
   }
 }

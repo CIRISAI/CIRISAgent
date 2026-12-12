@@ -151,8 +151,7 @@ class FacultyIntegration:
         enhanced_inputs = EnhancedDMAInputs(
             original_thought=triaged_inputs["original_thought"],
             ethical_pdma_result=triaged_inputs["ethical_pdma_result"],
-            csdma_result=triaged_inputs["csdma_result"],
-            dsdma_result=triaged_inputs.get("dsdma_result"),
+            idma_result=triaged_inputs.get("idma_result"),
             current_thought_depth=triaged_inputs["current_thought_depth"],
             max_rounds=triaged_inputs["max_rounds"],
             processing_context=triaged_inputs["processing_context"],

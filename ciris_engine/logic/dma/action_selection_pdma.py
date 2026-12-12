@@ -1,6 +1,7 @@
 """Refactored Action Selection PDMA - Modular and Clean."""
 
 import logging
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Union, cast
 
@@ -97,8 +98,6 @@ _MAIN_USER_SLOT_KINDS: Dict[str, "tuple[str, str]"] = {
     "user_profile_context_str": ("history", "engine"),
     "system_snapshot_context_str": ("history", "engine"),
     "ethical_summary": ("dma_output", "llm_output"),
-    "csdma_summary": ("dma_output", "llm_output"),
-    "dsdma_summary_str": ("dma_output", "llm_output"),
     "idma_summary_str": ("dma_output", "llm_output"),
 }
 
@@ -106,11 +105,10 @@ _MAIN_USER_SLOT_KINDS: Dict[str, "tuple[str, str]"] = {
 def _typed_main_user_slots(input_data: EnhancedDMAInputs, parts: Any) -> "tuple[Dict[str, Any], Dict[str, Any]]":
     """(typed slot segments, plain slot values) for the ASPDMA main user template.
 
-    ``conscience_guidance`` is the retry veto (``conscience_feedback``) when the thought carries one, else the
-    exhausted-bounce advisory alone (a DMA's rationale, ``dma_output``). A follow-up thought's content is model
+    ``conscience_guidance`` is the retry veto (``conscience_feedback``) when the thought carries one. A follow-up thought's content is model
     text, so its request segment's source is ``llm_output``.
     """
-    from ciris_engine.logic.conscience.veto_contract import veto_entries_of_feedback
+    from ciris_engine.logic.conscience.veto_contract import feedback_output_of, veto_entries_of_feedback
     from ciris_engine.schemas.context.prompt_provenance import AcctCarrier
 
     typed: Dict[str, Any] = {}
@@ -123,15 +121,20 @@ def _typed_main_user_slots(input_data: EnhancedDMAInputs, parts: Any) -> "tuple[
             kind, source = _MAIN_USER_SLOT_KINDS[name]
             if name == "original_thought_content" and follow_up:
                 source = "llm_output"
+            if name == "ponder_notes_str" and not getattr(input_data.original_thought, "ponder_notes", None):
+                # With no ponder notes on the thought the slot is the engine's own line ("this thought has been
+                # pondered N time(s) previously"): it holds no stage's output, so it is not a dma_output carrier
+                # (RATCHET crc-v1e 8.1: every carrier names the calls whose output it holds).
+                kind, source = "stage_instruction", "engine"
             typed[name] = _segment(f"slot:{name}", kind, text, source)
-        elif name == "conscience_guidance" and text:
-            if parts.conscience_feedback is not None:
-                entries = veto_entries_of_feedback(parts.conscience_feedback)
-                typed[name] = _segment("conscience_feedback", "conscience_feedback", text, "llm_output").model_copy(
-                    update={"acct": AcctCarrier(veto_id=entries[-1].veto_id if entries else None)}
-                )
-            else:
-                typed[name] = _segment("slot:bounce_advisory", "dma_output", text, "llm_output")
+        elif name == "conscience_guidance" and text and parts.conscience_feedback is not None:
+            entries = veto_entries_of_feedback(parts.conscience_feedback)
+            typed[name] = _segment("conscience_feedback", "conscience_feedback", text, "llm_output").model_copy(
+                update={
+                    "acct": AcctCarrier(veto_id=entries[-1].veto_id if entries else None),
+                    "output_of": feedback_output_of(parts.conscience_feedback),
+                }
+            )
         else:
             plain[name] = value
     return typed, plain
@@ -171,6 +174,31 @@ def _split_sender(segments: List[Any], layout: List["LayoutItem"], sender: Any, 
             new.append(note)
             new_items.append(LayoutItem(segment_id=note.segment_id, glue=""))
         return segments[:index] + new + segments[index + 1 :], layout[:index] + new_items + layout[index + 1 :]
+    return segments, layout
+
+
+def _split_record(segments: List[Any], layout: List["LayoutItem"], record: str, task_id: Any) -> "Segments":
+    """Cut the engine's factual action record off the end of the original-task text into an ``action_record``
+    segment. Same bytes: the text before it keeps its segment, the record follows with no glue."""
+    if not record:
+        return segments, layout
+    from ciris_engine.schemas.context.prompt_provenance import PromptSegment, SegmentKind, SegmentSource
+
+    for index, seg in enumerate(segments):
+        if seg.segment_id not in ("slot:original_task_str", "instr:task_followthrough") or not seg.text.endswith(record):
+            continue
+        rec = PromptSegment(
+            segment_id="action_record",
+            kind=SegmentKind.ACTION_RECORD,
+            source=SegmentSource.ENGINE,
+            text=record,
+            origin_task_id=task_id if isinstance(task_id, str) else None,
+        )
+        head = seg.model_copy(update={"text": seg.text[: -len(record)]})
+        return (
+            segments[:index] + [head, rec] + segments[index + 1 :],
+            layout[: index + 1] + [LayoutItem(segment_id=rec.segment_id, glue="")] + layout[index + 1 :],
+        )
     return segments, layout
 
 
@@ -247,8 +275,8 @@ class ActionSelectionPDMAEvaluator(BaseDMA[EnhancedDMAInputs, ActionSelectionDMA
     """
     Modular Action Selection PDMA Evaluator.
 
-    Takes outputs from PDMA, CSDMA, DSDMA, and IDMA (which evaluates their reasoning)
-    and selects a concrete handler action using the Principled Decision-Making Algorithm.
+    Takes the signed rules in force, IDMA's reading of what they give and of what has been done, and PDMA's
+    weighing, and selects one concrete handler action (RATCHET design_next).
 
     Features:
     - Modular component architecture
@@ -471,6 +499,9 @@ class ActionSelectionPDMAEvaluator(BaseDMA[EnhancedDMAInputs, ActionSelectionDMA
             locale=parts.template_data.served_language if isinstance(parts.template_data, PromptCollection) else None,
         )
         segments, layout = _split_sender(segments, layout, parts.sender, current_thought_language())
+        segments, layout = _split_record(
+            segments, layout, parts.record, getattr(input_data.original_thought, "source_task_id", None)
+        )
 
         if template_user_override:
             thought_content = str(input_data.original_thought.content) if input_data.original_thought else ""
@@ -492,10 +523,8 @@ class ActionSelectionPDMAEvaluator(BaseDMA[EnhancedDMAInputs, ActionSelectionDMA
             # was absent was the entire integration layer:
             #
             #   Ethical PDMA summary                        axiotic
-            #   CSDMA plausibility                          empirical
-            #   DSDMA domain alignment                      empirical
             #   IDMA k_eff/rho fragility                    epistemic
-            #   conscience retry guidance + bounce advisory epistemic
+            #   conscience retry guidance                   epistemic
             #   ponder notes                                epistemic
             #   final-attempt advisory                      deontic
             #   original task context                       contingent
@@ -555,7 +584,7 @@ class ActionSelectionPDMAEvaluator(BaseDMA[EnhancedDMAInputs, ActionSelectionDMA
         """Build accord text with thought type metadata (uses LOCALIZED ACCORD for ASPDMA).
 
         ASPDMA uses the localized accord (single language) for clearer action selection guidance.
-        Other DMAs (PDMA, CSDMA, IDMA, DSDMA) use the polyglot accord for cross-cultural depth.
+        PDMA uses the polyglot accord for cross-cultural depth.
         """
         return _joined(*self._accord_segments(original_thought, processing_context))
 
@@ -592,6 +621,7 @@ class ActionSelectionPDMAEvaluator(BaseDMA[EnhancedDMAInputs, ActionSelectionDMA
 
         # Use Gemini-compatible flat schema (no Union types)
         # This enables compatibility with providers that don't support Union (Google Gemini)
+        llm_started = time.perf_counter()
         with prompt_manifest_scope(manifest):
             result_tuple = await self.call_llm_structured(
                 messages=messages,
@@ -601,6 +631,9 @@ class ActionSelectionPDMAEvaluator(BaseDMA[EnhancedDMAInputs, ActionSelectionDMA
                 thought_id=input_data.original_thought.thought_id,
                 task_id=input_data.original_thought.source_task_id,
             )
+
+        # The drafter's own model call, in milliseconds: the trace's ASPDMA_RESULT.evaluation_time_ms.
+        evaluation_time_ms = round((time.perf_counter() - llm_started) * 1000.0, 1)
 
         # Extract the LLM result and convert to typed ActionSelectionDMAResult
         llm_result = cast(ASPDMALLMResult, result_tuple[0])
@@ -614,7 +647,7 @@ class ActionSelectionPDMAEvaluator(BaseDMA[EnhancedDMAInputs, ActionSelectionDMA
             llm_result=llm_result,
             channel_id=channel_id,
             raw_llm_response=None,  # Set if needed for debugging
-            evaluation_time_ms=None,  # Set from metrics if available
+            evaluation_time_ms=evaluation_time_ms,
             resource_usage=None,  # Set from metrics if available
             # From THIS call's result, never from the evaluator: one evaluator
             # serves every concurrent thought (schemas/dma/sent_prompts.py).
@@ -692,10 +725,10 @@ class ActionSelectionPDMAEvaluator(BaseDMA[EnhancedDMAInputs, ActionSelectionDMA
         # English crisis numbers here while coherence judged the reply in bn
         # (2.18.0 bn battery, q04/q06/q07).
         _lang = self._working_language(input_data.original_thought, input_data.processing_context)
-        builder.single("system", _segment("instr:language", "stage_instruction", get_language_guidance(_lang) or "").model_copy(update={"locale": language_guidance_locale(_lang)}))
+        builder.single("system", _segment("instr:language", "guidance", get_language_guidance(_lang) or "").model_copy(update={"locale": language_guidance_locale(_lang)}))
         # Crisis resources ride directly after language guidance (#1248) — the
         # locale's verified numbers, from the one composer every DMA shares.
-        builder.single("system", _segment("instr:crisis", "stage_instruction", get_crisis_resources_system_block(_lang) or ""))
+        builder.single("system", _segment("instr:crisis", "guidance", get_crisis_resources_system_block(_lang) or ""))
         builder.message("system", system_segments, system_layout)
         builder.message("user", user_segments, user_layout, images=input_images)
         return builder.assemble(PromptStage.ASPDMA, self._assembly_call(input_data, _lang, builder))
@@ -823,6 +856,29 @@ class ActionSelectionPDMAEvaluator(BaseDMA[EnhancedDMAInputs, ActionSelectionDMA
             if approval_block and authorization is not None:
                 approval = _approval_segments(approval_block, authorization, current_thought_language())
                 identity, identity_layout = _concat((identity, identity_layout), approval, "\n\n")
+
+            # The signed rules in force, verbatim, each with its grant: the same governance block IDMA and the
+            # IRIS-G/IRIS-F judges read (rule.signed_guidance, rule.amendment). The drafter chooses the action
+            # knowing exactly what the rules give, and to whom (RATCHET design_next fix 3a, option C: the rule's
+            # own text, no computed scope).
+            from ciris_engine.logic.prompt_assembly.segmenting import governance_segments, governed_amendments
+            from ciris_engine.logic.prompt_assembly.variant_lines import drafter_rules_line
+
+            amendments = governed_amendments(
+                _get_value(system_snapshot, "agent_identity") if system_snapshot else None
+            )
+            # The variant line (RATCHET split_prompts.yaml, rule_in_force / no_rule_in_force): how many signed rules
+            # are in force, counted from the governance block's own sources, just above it.
+            count = _segment(
+                "instr:rules_in_force",
+                "stage_instruction",
+                drafter_rules_line((1 if authorization is not None else 0) + len(amendments)),
+            )
+            identity, identity_layout = _concat(
+                (identity, identity_layout), ([count], items([count], "")), "\n\n"
+            )
+            governance = governance_segments(authorization, amendments, current_thought_language())
+            identity, identity_layout = _concat((identity, identity_layout), governance, "\n\n")
 
         # Always, grant or not: with no grant, the fact that there is none; then
         # the rule that an approval exists only as the verified block above, and

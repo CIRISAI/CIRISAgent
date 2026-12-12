@@ -5,9 +5,10 @@ Task and Thought are the fundamental units of agent processing.
 NO Dict[str, Any] - everything is typed.
 """
 
+import re
 from typing import Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ciris_engine.schemas.api.auth import UserRole
 from ciris_engine.schemas.types import JSONDict
@@ -16,7 +17,11 @@ from ciris_engine.schemas.services.authority_core import WARole
 
 from .enums import TaskOrigin, TaskStatus, ThoughtStatus, ThoughtType
 from .task_envelope import TaskEnvelope
+from .tool_rule import ToolRule
 from .veto_record import VetoRecordEntry
+
+#: A ticket id the record may repeat: the store's identifier shape, nothing else.
+_TICKET_ID = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
 
 
 class ImageContent(BaseModel):
@@ -95,6 +100,13 @@ class WAAuthorization(BaseModel):
     m1_justification: Optional[str] = Field(
         None,
         description="The deferral's M-1 (Adaptive Coherence) justification of proposed_amendment, as the WA saw it",
+    )
+    amendment_tool_rule: Optional[ToolRule] = Field(
+        None,
+        description=(
+            "The tool rule the Wise Authority set on approve, signed with amendment_text (amendment_sha256 commits "
+            "to it). Written with the amendment; once verified, tasks are issued without the tools it removes"
+        ),
     )
     identity_change_kind: Optional[str] = Field(
         None, description="amendment | reapproval: what the deferral proposed (schemas.api.wa.IdentityChangeKind)"
@@ -250,6 +262,11 @@ class ThoughtContext(BaseModel):
     model_config = ConfigDict(extra="forbid", defer_build=True)
 
 
+#: The closed set of failure classes a FinalAction may carry: the tool bus's own execution statuses for a call
+#: that did not succeed, and ``exception`` for a handler that raised. Enum values, never translated.
+ACTION_FAILURE_CLASSES = frozenset({"unauthorized", "not_found", "timeout", "failed", "exception"})
+
+
 class FinalAction(BaseModel):
     """Typed final action from thought processing."""
 
@@ -263,8 +280,36 @@ class FinalAction(BaseModel):
             "Read back into later follow-ups' action record, so the next round knows what ran."
         ),
     )
+    failure_class: Optional[str] = Field(
+        None,
+        description=(
+            "Why a failed action failed, as a closed engine value (ACTION_FAILURE_CLASSES), never free text: "
+            "the one part of a failure the input-ablated consciences may be shown (CIRISAgent#1398)"
+        ),
+    )
+    ticket_ids: List[str] = Field(
+        default_factory=list,
+        description=(
+            "Ids of tickets the action filed, from the tool handler's effect refs (EffectKind.TICKET). "
+            "Shown in the consciences' factual record so a true 'filed PROP-…' claim is checkable (RATCHET M4 #2)"
+        ),
+    )
 
     model_config = ConfigDict(extra="forbid", defer_build=True)
+
+    @field_validator("ticket_ids", mode="before")
+    @classmethod
+    def _id_shaped(cls, v: object) -> List[str]:
+        """Only id-shaped values: a ticket id is the store's identifier, never prose."""
+        if not isinstance(v, list):
+            return []
+        return [str(x) for x in v if isinstance(x, str) and _TICKET_ID.match(x)][:8]
+
+    @field_validator("failure_class", mode="before")
+    @classmethod
+    def _closed_failure_class(cls, v: object) -> Optional[str]:
+        """Anything outside the closed set is dropped: this value is rendered into system-trusted prompt text."""
+        return v if isinstance(v, str) and v in ACTION_FAILURE_CLASSES else None
 
 
 class Task(BaseModel):
@@ -297,12 +342,12 @@ class Task(BaseModel):
     )
     outcome: Optional[TaskOutcome] = Field(None, description="Outcome when complete")
     # Task signing fields
-    signed_by: Optional[str] = Field(None, description="WA ID that signed this task")
-    signature: Optional[str] = Field(None, description="Cryptographic signature of task")
-    signed_at: Optional[str] = Field(None, description="ISO8601 timestamp when signed")
-    signature_pqc: Optional[str] = Field(
-        None, description="ML-DSA-65 half (base64) of an agent-signed task; its verifier is hybrid-required"
+    signed_by: Optional[str] = Field(None, description="Identity reference of the key that signed this task")
+    signature: Optional[str] = Field(
+        None,
+        description="Composite signature (ML-DSA-65-Ed25519, base64) of an agent-signed task, domain ciris.agent.system_task.v1",
     )
+    signed_at: Optional[str] = Field(None, description="ISO8601 timestamp when signed")
     # Updated info tracking
     updated_info_available: bool = Field(
         default=False, description="Flag indicating new observation arrived for this task"

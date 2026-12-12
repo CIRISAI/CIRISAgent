@@ -920,6 +920,11 @@ def setup_android_environment():
             if os.environ.get(k) != v:
                 logger.info(f"{k}={v!r} from the process environment wins over the .env value {os.environ.get(k)!r}")
                 os.environ[k] = v
+        # The data dir is <home>/data, whatever .env says: setup before 3.0.4 recorded <home> there, which
+        # points the node's keyring away from its sealed seed (the iOS no-AI start failure).
+        if os.environ.get("CIRIS_DATA_DIR") != str(data_dir):
+            logger.info(f"CIRIS_DATA_DIR {os.environ.get('CIRIS_DATA_DIR')!r} from .env replaced by {str(data_dir)!r}")
+            os.environ["CIRIS_DATA_DIR"] = str(data_dir)
         logger.info(f"Loaded .env - OPENAI_API_KEY set: {bool(os.environ.get('OPENAI_API_KEY'))}")
         logger.info(f"Loaded .env - OPENAI_API_BASE: {os.environ.get('OPENAI_API_BASE', 'NOT SET')}")
     else:
@@ -1188,6 +1193,8 @@ def main():
     except KeyboardInterrupt:
         logger.info("Server stopped by user")
     except Exception as e:
+        # An emergency stop does not raise: the agent stays up HELD until the owner resumes it
+        # (ciris_engine/logic/utils/emergency_stop.py). Anything that reaches here is a real failure.
         logger.error(f"Server error: {e}", exc_info=True)
         # Output fatal error in a format the mobile UI can detect and display
         error_msg = str(e)

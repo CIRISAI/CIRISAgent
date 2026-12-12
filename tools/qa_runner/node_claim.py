@@ -39,6 +39,48 @@ CLAIM_PIN_FILE = "claim_pin"
 QA_HARNESS_USER = "qa-harness-user"
 
 
+def owner_key_alias(label: str) -> str:
+    """The keystore alias the node mints a label under (CIRISServer identity.rs `slug_alias`)."""
+    out: List[str] = []
+    last_dash = False
+    for ch in label.strip():
+        if ch.isascii() and ch.isalnum():
+            out.append(ch.lower())
+            last_dash = False
+        elif not last_dash and out:
+            out.append("-")
+            last_dash = True
+    return "".join(out).rstrip("-")
+
+
+def clear_owner_keys(home: Path, label: str) -> List[Path]:
+    """Remove the QA owner's keys from a QA home, so the next wizard-order mint is a first mint.
+
+    Server 0.6 refuses a mint under an alias the home already holds (409 ``self_identity.alias_held``, rev 17:
+    before it, a second mint silently replaced the owner's key). The QA runner wipes ``data/`` for a clean first
+    run but the owner's key lives beside it, in ``<home>/identity/user/`` with its sealed post-quantum half in
+    ``<home>/identity/keys/`` (or the legacy ``<home>/keys/``). A second run in the same home, such as the
+    release build's sqlite leg after its postgres leg, then could not claim its node (release build 47751734813).
+
+    Only the owner's keys go: the node's own key stays, as it did when only ``data/`` was wiped. Returns what was
+    removed.
+    """
+    import shutil
+
+    removed: List[Path] = []
+    user_dir = home / "identity" / "user"
+    if user_dir.is_dir():
+        shutil.rmtree(user_dir)
+        removed.append(user_dir)
+    alias = owner_key_alias(label)
+    if alias:
+        for keys_dir in (home / "identity" / "keys", home / "keys"):
+            for path in sorted(keys_dir.glob(f"{alias}.*")) if keys_dir.is_dir() else []:
+                path.unlink()
+                removed.append(path)
+    return removed
+
+
 @dataclass
 class ClaimOutcome:
     """What one wizard-order claim did. `ok` only when the node answered 200 to the claim."""
@@ -242,6 +284,8 @@ async def claim_like_the_wizard(
 __all__ = [
     "CLAIM_PIN_FILE",
     "ClaimOutcome",
+    "clear_owner_keys",
+    "owner_key_alias",
     "QA_HARNESS_USER",
     "claim_like_the_wizard",
     "claim_node",

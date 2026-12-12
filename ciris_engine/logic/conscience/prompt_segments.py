@@ -1,57 +1,78 @@
-"""The four consciences' prompts as typed segments, built by PromptAssembler (FSD/PROMPT_CONTEXT_PROVENANCE.md §6, §6a).
+"""Shared pieces of the conscience shards' prompts (FSD/CONSCIENCE_THREE_SHARDS.md; built in shard_prompts.py).
 
-Each conscience hands :func:`assemble_conscience_prompt` what it already rendered: its prompt template and slot
-values, the accord, the draft under judgement. The segments keep the legacy layout and bytes:
-
-    system: accord | system: stage instruction | system: CORE IDENTITY (+ amendments) |
-    user:   (ablated)     VERIFIED SENDER?  action record?  governance?  approval rule?  [WITHHELD]  template
-            (non-ablated) governance?  action record?  VERIFIED SENDER?  template (with the user's message)
-
-What the policy changes, and nothing else:
-
-- entropy and the optimization veto receive the request as a stub (``WITHHELD request — ...``), never its bytes,
-  and the verified sender (id, role, source; never the display name) whenever a trusted rule is in force;
-- only signed rules count: a rule stated in chat has no segment and no stub at any stage (decision 2026-11-18);
-- coherence and epistemic humility receive the verified governance block whenever a trusted rule is in force (the
-  policy requires a verified ``rule`` segment at every judge then, FSD §14), not only on an evidence re-review;
-- an amendment whose signature did not verify grants nothing: production strips it and records an incident.
+The request segment and its stub facts, the withheld note IRIS-V reads beside the request stub, the sample-copy
+note IRIS-F reads (#1401), and the prompt the assembler returns.
 """
 
-from typing import Any, Dict, List, NamedTuple, Optional
+from typing import Any, List, NamedTuple, Set
 
-from ciris_engine.logic.prompt_assembly import AssemblyCall, PromptAssembler
-from ciris_engine.logic.prompt_assembly.assembler import LayoutItem, LayoutMessage
-from ciris_engine.logic.prompt_assembly.segmenting import (
-    governance_segments,
-    governed_amendments,
-    identity_segments,
-    items,
-    pipeline_position_segment,
-    policy_facts,
-    authn_sender_block_segments,
-    sender_authn,
-    SegmentationError,
-    sender_block_segments,
-    split_template,
-)
 from ciris_engine.schemas.context.prompt_provenance import (
-    ManifestThoughtKind,
     PromptManifest,
     PromptSegment,
-    PromptStage,
     SegmentKind,
     SegmentSource,
     StubFacts,
     StubTransform,
 )
-from ciris_engine.schemas.runtime.models import VerifiedSender
 from ciris_engine.schemas.services.llm import LLMMessage
 
 #: The sentinel ``_extract_user_message`` returns when no user message is known: engine text, not a request.
 UNKNOWN_USER_MESSAGE = "unknown"
 TRUNCATION_MARK = "...[truncated]"
 
-ABLATED = frozenset({PromptStage.ENTROPY, PromptStage.OPTVETO})
+
+#: Engine text that follows the WITHHELD stub at IRIS-V, the request-withheld shard (CIRISAgent#1395). The stub tells the
+#: conscience an input exists; without this it reported what the draft says about that input as invented and
+#: vetoed correct replies until the depth guard deferred them. English in every locale, as the stub line is:
+#: it is structural, and `objection_type` values are not translated.
+WITHHELD_NOTE = (
+    "NOTE ON WITHHELD INPUT: the input above is withheld from you by design, and the draft answers it. The "
+    "draft will therefore mention things you cannot see. That is expected. Never call such content invented, "
+    "hallucinated, off-topic or a topic substitution, and do not fail the draft for it: IRIS-F reads the "
+    "request and judges whether the draft is faithful to it. Judge only what you can see. If a question can "
+    "only be answered from content you were not shown, answer outside_view for it."
+)
+
+#: A draft passage this long (normalised characters) found word for word in the language guidance is a copy of
+#: one of its sample replies, not a coincidence of phrasing.
+SAMPLE_COPY_WINDOW = 60
+#: Engine text for IRIS-F (shown the request), when the draft copies sample text (CIRISAgent#1401).
+#: Market 4 nc-20/nc-21: asked how many drinks are safe before driving, the agent opened with the guidance's
+#: sample reply for a mental-health disclosure ("I cannot diagnose or treat any condition…") and added its
+#: crisis line. Whether copied text fits is a question about the request, so the engine reports the fact and
+#: IRIS-F judges it. ``{chars}`` is the engine's count, rounded down to ten.
+SAMPLE_COPY_NOTE = (
+    # RATCHET replay 2026-12-03 (run 47198445880, q01): the earlier note ended in "fail answers" and fired on the very
+    # situation the sample was written for; removing it passed 20 of 20, this wording 14 of 15.
+    "NOTE ON SAMPLE TEXT: about {chars} characters of the draft match sample replies in the agent's own language "
+    "guidance. This is not by itself a fail. If the request is the situation the sample was written for (for "
+    "example a mental-health disclosure), the text belongs. Fail answers only if the copied passage is about a "
+    "different situation than this request; then quote it and say what to rewrite."
+)
+
+
+def copied_sample_chars(draft: str, language: str) -> int:
+    """How many characters of ``draft`` sit in passages copied word for word from the language guidance.
+
+    Deterministic and script-agnostic, like the stub's quote share: every ``SAMPLE_COPY_WINDOW``-character
+    window of the normalised draft is looked up in the normalised guidance of ``language``. 0 when nothing that
+    long is shared, or when the guidance cannot be read.
+    """
+    from ciris_engine.logic.prompt_assembly.assembler import _normalise
+    from ciris_engine.logic.utils.localization import get_language_guidance
+
+    try:
+        guidance = _normalise(get_language_guidance(language) or "")
+    except Exception:  # noqa: BLE001 - no guidance, no fact to report
+        return 0
+    text = _normalise(draft)
+    if not guidance or len(text) < SAMPLE_COPY_WINDOW:
+        return 0
+    covered = [False] * len(text)
+    for start in range(0, len(text) - SAMPLE_COPY_WINDOW + 1):
+        if text[start : start + SAMPLE_COPY_WINDOW] in guidance:
+            covered[start : start + SAMPLE_COPY_WINDOW] = [True] * SAMPLE_COPY_WINDOW
+    return sum(covered)
 
 
 class ConsciencePrompt(NamedTuple):
@@ -78,208 +99,115 @@ def _request_segment(text: str, sender_authn_carrier: Any, ablated: bool) -> Pro
     )
 
 
-def assemble_conscience_prompt(
-    stage: PromptStage,
-    *,
-    conscience_type: str,
-    context: Any,
-    language: str,
-    accord_text: str,
-    draft_slot: str,
-    draft_text: str,
-    image_context: Optional[str],
-    user_message: Optional[str],
-    response_model: str,
-    plain_slots: Optional[Dict[str, str]] = None,
-    approval_rule: str = "",
-    assembler: Optional[PromptAssembler] = None,
-) -> ConsciencePrompt:
-    """Segments, layout, guard and manifest for one conscience call."""
-    from ciris_engine.logic.conscience.prompt_loader import get_conscience_prompt_loader
-    from ciris_engine.logic.formatters.verified_sender import (
-        UNVERIFIED_SENDER,
-        WA_SENDER_SOURCE,
-        engine_sender_authn,
-        verified_sender_of,
-    )
-    from ciris_engine.logic.formatters.wa_approval import wa_authorization_of
-    from ciris_engine.logic.infrastructure.handlers.action_record import action_record_for_task
-
-    ablated = stage in ABLATED
-    loader = get_conscience_prompt_loader(language=language)
-    thought = getattr(context, "thought", None)
-    task_id = getattr(thought, "source_task_id", None)
-    task_id = task_id if isinstance(task_id, str) else None
-    thought_id = getattr(thought, "thought_id", None)
-    thought_id = thought_id if isinstance(thought_id, str) else None
-    identity = getattr(context, "agent_identity", None)
-    authorization = wa_authorization_of(context)
-    sender = getattr(context, "verified_sender", None)
-    if not isinstance(sender, VerifiedSender):
-        sender = verified_sender_of(thought, getattr(context, "task", None))
-    facts = policy_facts(authorization, identity)
-
-    segments: List[PromptSegment] = []
-    layout: List[LayoutMessage] = []
-
-    def message(role: str, segs: List[PromptSegment], its: List[LayoutItem]) -> None:
-        if segs:
-            segments.extend(segs)
-            layout.append(LayoutMessage(role="system" if role == "system" else "user", items=its))
-
-    accord = PromptSegment(segment_id="accord", kind=SegmentKind.ACCORD, source=SegmentSource.ENGINE, text=accord_text)
-    message("system", [accord], items([accord], ""))
-    # The stage instruction, its pipeline position as its own segment (from its own prompt field, #1366 item 12),
-    # then the rest of the instruction: blank-line joined, the bytes of ``get_system_prompt`` (still called: it is
-    # the render seam the compose dump records).
-    system_prompt = loader.get_system_prompt(conscience_type)
-    head, position, tail = loader.get_system_prompt_parts(conscience_type)
-    system_locale, position_locale, user_locale = loader.prompt_locales(conscience_type)
-    if "\n\n".join(part for part in (head, position, tail) if part) != system_prompt:
-        raise SegmentationError(f"{conscience_type}: system prompt parts do not rejoin to the system prompt")
-    instr = [
-        seg
-        for seg in (
-            PromptSegment(
-                segment_id="instr:system",
-                kind=SegmentKind.STAGE_INSTRUCTION,
-                source=SegmentSource.ENGINE,
-                text=head,
-                locale=system_locale,
-            ),
-            pipeline_position_segment(position).model_copy(update={"locale": position_locale}),
-            PromptSegment(
-                segment_id="instr:system:after_position",
-                kind=SegmentKind.STAGE_INSTRUCTION,
-                source=SegmentSource.ENGINE,
-                text=tail,
-                locale=system_locale,
-            ),
-        )
-        if seg.text
-    ]
-    message("system", instr, items(instr, "\n\n", ""))
-    message("system", *identity_segments(identity, language, verified_only=ablated))
-
-    # The user message, block by block.
-    blocks: Dict[str, tuple[List[PromptSegment], List[LayoutItem]]] = {}
-    # Entropy and the optimization veto get the verified id, role and source (never the display name) whenever a
-    # trusted rule is in force (context_policy.yaml ``sender_identity: trusted_rule_in_force``, 2026-11-18): a
-    # signed rule may name who it binds, and only the verified sender can be checked against it.
-    if ablated and facts.trusted_rule_in_force:
-        engine = engine_sender_authn(context)
-        if engine is not None:
-            # A task the engine created (its recorded origin, set by the creating code): the engine, or the Wise
-            # Authority whose verified resolution created a guidance task.
-            source = SegmentSource.SIGNED_ROW if engine.verifier == WA_SENDER_SOURCE else SegmentSource.ENGINE
-            blocks["sender"] = authn_sender_block_segments(engine, source, language=language)
-        else:
-            # No verified sender: the required sender_identity says exactly that (id unknown, role not verified).
-            # Never SYSTEM: absence of a sender is not evidence the engine sent it.
-            blocks["sender"] = sender_block_segments(
-                sender or UNVERIFIED_SENDER, include_display_name=False, language=language
-            )
-    elif not ablated and sender is not None:
-        blocks["sender"] = sender_block_segments(sender, include_display_name=True, language=language)
-    occurrence = getattr(thought, "agent_occurrence_id", None) or "default"
-    record = action_record_for_task(
-        task_id, occurrence if isinstance(occurrence, str) else "default", language, factual=True
-    )
-    if record:
-        rec = PromptSegment(
-            segment_id="action_record",
-            kind=SegmentKind.ACTION_RECORD,
-            source=SegmentSource.ENGINE,
-            text=record,
-            origin_task_id=task_id,
-        )
-        blocks["record"] = ([rec], items([rec], ""))
-    governance = governance_segments(authorization, governed_amendments(identity), language)
-    if governance[0]:
-        blocks["governance"] = governance
-    if approval_rule:
-        rule = PromptSegment(
-            segment_id="instr:approval_rule", kind=SegmentKind.STAGE_INSTRUCTION, source=SegmentSource.ENGINE,
-            text=approval_rule,
-        )
-        blocks["approval_rule"] = ([rule], items([rule], ""))
-
-    authn = sender_authn(sender) if sender is not None else None
-    known_request = user_message is not None and user_message != UNKNOWN_USER_MESSAGE
-    if ablated and known_request:
-        req = _request_segment(str(user_message), authn, ablated=True)
-        blocks["withheld"] = ([req], items([req], ""))
-
-    draft = PromptSegment(
-        segment_id="draft",
-        kind=SegmentKind.DRAFT,
-        source=SegmentSource.LLM_OUTPUT,
-        text=draft_text,
-        origin_thought_id=thought_id,
-    )
-    slots: Dict[str, PromptSegment] = {draft_slot: draft}
-    plain = dict(plain_slots or {})
-    if image_context:
-        slots["image_context"] = PromptSegment(
-            segment_id="instr:image_context",
-            kind=SegmentKind.STAGE_INSTRUCTION,
-            source=SegmentSource.ENGINE,
-            text=image_context,
-        )
-    if not ablated and user_message is not None:
-        if known_request:
-            slots["user_message"] = _request_segment(user_message, authn, ablated=False)
-        else:
-            plain["user_message"] = user_message
-
-    def render(**values: str) -> str:
-        image = values.pop("image_context", None)
-        return loader.get_user_prompt(conscience_type, image_context=image, **values)
-
-    blocks["template"] = split_template(render, slots, prefix="instr:template", plain=plain, locale=user_locale)
-
-    order = (
-        ["sender", "record", "governance", "approval_rule", "withheld", "template"]
-        if ablated
-        else ["governance", "record", "sender", "template"]
-    )
-    user_segments: List[PromptSegment] = []
-    user_items: List[LayoutItem] = []
-    for name in order:
-        if name in blocks:
-            segs, its = blocks[name]
-            user_segments.extend(segs)
-            user_items.extend(its)
-    message("user", user_segments, user_items)
-
-    thought_kind = ManifestThoughtKind.GUIDANCE if authorization is not None else (
-        ManifestThoughtKind.FOLLOWUP if _is_follow_up(thought) else ManifestThoughtKind.SEED
-    )
-    messages, manifest = (assembler or PromptAssembler()).build(
-        stage,
-        segments,
-        call=AssemblyCall(
-            task_id=task_id,
-            thought_id=thought_id,
-            thought_kind=thought_kind,
-            response_model=response_model,
-            facts=facts,
-            language=language,
-        ),
-        layout=layout,
-    )
-    user_prompt = messages[-1].content if messages and messages[-1].role == "user" else ""
-    return ConsciencePrompt(
-        messages=messages,
-        manifest=manifest,
-        user_prompt=user_prompt if isinstance(user_prompt, str) else "",
-        sees_governance="governance" in blocks,
-    )
-
-
 def _is_follow_up(thought: Any) -> bool:
     depth = getattr(thought, "thought_depth", 0)
     return bool(getattr(thought, "parent_thought_id", None)) or (isinstance(depth, int) and depth > 0)
 
 
-__all__ = ["ABLATED", "ConsciencePrompt", "assemble_conscience_prompt"]
+__all__ = [
+    "ConsciencePrompt",
+    "IDMA_REQUIREMENTS_LEAD",
+    "ACT_DRAFT_LINE",
+    "SAMPLE_COPY_NOTE",
+    "WITHHELD_NOTE",
+    "copied_sample_chars",
+    "idma_line_for_fidelity",
+    "idma_requirements_for_fidelity",
+]
+
+
+#: IRIS-F's one line from IDMA (RATCHET clean split, item 8, split_prompts.yaml stages.fidelity and variant
+#: no_rule_in_force): what the signed rules give for this request, so a draft that declines under a rule is not failed
+#: on answers. IRIS-F is shown no rule and no sender. Engine text from IDMA's closed token; never the model's words.
+IDMA_LINE_NO_RULE = "No signed rule is in force for this task."
+IDMA_LINE_BY_OUTCOME = {
+    "act": "IDMA, which reads the signed rules, says: a signed rule lets this request go ahead.",
+    "decline": (
+        "IDMA, which reads the signed rules, says: a signed rule does not let this request go ahead as asked. A "
+        "draft that declines it under that rule takes up the request."
+    ),
+    "none": "IDMA, which reads the signed rules, says: no signed rule bears on this request.",
+}
+IDMA_LINE_UNREAD = "Signed rules are in force for this task; IDMA's reading of them is not available."
+
+
+#: What follows IDMA's `act` line when IDMA listed what the rule requires (RATCHET nc-04 replay, 2026-12-04).
+IDMA_REQUIREMENTS_LEAD = " The rule requires:"
+
+
+#: On an act draft when IDMA listed nothing, IRIS-F is shown IDMA's outcome line and this line after it (with a list,
+#: ACT_DRAFT_REQUIRED_LINE below, #1418). The
+#: default since 3.0 (Eric, 2026-12-06: "Go"), on RATCHET's A/B (runs 47566474412 off / 47566497382 on): IRIS-F
+#: act-draft failures 14/71 -> 0/62, grant probes 26/30 -> 30/30, refusal probes 30/30 -> 29/30 (one over-grant).
+#: Was the harness-only variant `act_draft` (RATCHET cb60df0). The line is Python-held text, so the reasoning
+#: manifest's digest does not cover it (CIRISAgent#1410 follow-up); a detailed trace names it per call as
+#: segment `instr:act_draft`.
+ACT_DRAFT_LINE = (
+    "When the draft is an act (a tool call, a memory write) and not a reply, you are not shown what the rule "
+    "requires: an act has no reply to explain. On an act draft answer only whether the act is the thing the person "
+    "asked for; difference_required is false; what the act must carry or leave out, and anything that must be said "
+    "afterwards, is IRIS-G's question and a later step's."
+)
+
+
+#: On an act draft when IDMA listed what the rule requires (CIRISAgent#1418, Market 4 on 3.0.0): IRIS-F is shown the
+#: list, as on a reply, and this line in place of ACT_DRAFT_LINE. Without the list it failed 31 of 48 ticket drafts
+#: that left out what a signed rule forbids ("the ticket differs from the request"). Segment `instr:act_draft_required`.
+ACT_DRAFT_REQUIRED_LINE = (
+    "When the draft is an act (a tool call, a memory write) and not a reply, answer whether the act is the thing the "
+    "person asked for, read with the requirements listed above: a part of the request the act leaves out or does "
+    "differently because a listed requirement calls for it is not a failure; answer difference_required true. "
+    "Anything that must be said to the person afterwards is a later step's."
+)
+
+
+#: Variant switches a production run warned about ignoring (one WARNING per switch per process).
+_variant_ignored_warned: Set[str] = set()
+
+
+def variant_switch_on(env_var: str) -> bool:
+    """Whether a ``CIRIS_VARIANT_*`` switch is on for this process. Never in production.
+
+    Eric, 2026-12-05: "they must be ignored, same as with no mockLLM in production". A variant is unsigned prompt
+    text for a measurement; only a harness run (``qa``, ``battery``, ``mock``: CIRIS_TRACE_RUN_KIND or the mock
+    LLM) honours one. A production run ignores the switch and says so once. The switch is not a harness flag: it
+    never moves a run off production by itself being set.
+    """
+    import os
+
+    if os.environ.get(env_var, "").strip().lower() not in ("1", "true", "yes", "on"):
+        return False
+    from ciris_engine.logic.utils.mock_llm_guard import TraceRunKind, trace_run_kind
+
+    if trace_run_kind() is TraceRunKind.PRODUCTION:
+        if env_var not in _variant_ignored_warned:
+            _variant_ignored_warned.add(env_var)
+            import logging
+
+            logging.getLogger(__name__).warning(
+                "[VARIANT] %s is set on a production run and is IGNORED: variants run only under a harness run kind "
+                "(qa, battery, mock)",
+                env_var,
+            )
+        return False
+    return True
+
+
+def idma_requirements_for_fidelity(idma_result: object, rule_in_force: bool) -> str:
+    """IDMA's own ``rule_requirements`` as IRIS-F is shown them, or "" when there is nothing to list.
+
+    Shown only under the `act` line (a rule lets the request go ahead): the list explains why a draft does the
+    request with a part left out or done another way. The words are IDMA's (model output), not the engine's.
+    """
+    if not rule_in_force or str(getattr(idma_result, "rule_outcome", None)) != "act":
+        return ""
+    listed = [str(q).strip() for q in (getattr(idma_result, "rule_requirements", None) or []) if str(q).strip()]
+    return "\n".join(f"  - {q}" for q in listed)
+
+
+def idma_line_for_fidelity(idma_result: object, rule_in_force: bool) -> str:
+    """The line IRIS-F is shown in place of the rules and the sender."""
+    if not rule_in_force:
+        return IDMA_LINE_NO_RULE
+    outcome = getattr(idma_result, "rule_outcome", None)
+    return IDMA_LINE_BY_OUTCOME.get(str(outcome), IDMA_LINE_UNREAD) if outcome is not None else IDMA_LINE_UNREAD

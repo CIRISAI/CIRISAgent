@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from ciris_engine.schemas.api.responses import SuccessResponse
 
 from .._common import RESPONSES_401_500, RESPONSES_403, RESPONSES_500, AuthAdminDep
+from .complete import SETUP_REFUSAL_409
 from .helpers import _is_setup_allowed_without_auth
 from .models import SetupCompleteRequest, SetupConfigResponse
 
@@ -344,7 +345,7 @@ async def get_current_config(request: Request) -> SuccessResponse[SetupConfigRes
 
 @router.put(
     "/config",
-    responses={**RESPONSES_403, **RESPONSES_500},
+    responses={**RESPONSES_403, **RESPONSES_500, **SETUP_REFUSAL_409},
 )
 async def update_config(
     setup: SetupCompleteRequest,
@@ -359,6 +360,24 @@ async def update_config(
 
     # Note: Admin role check is performed by AuthAdminDep dependency
     _ = auth  # Used for auth enforcement
+
+    # This write marks the agent configured, so it asks the one decision first (Eric, 2026-12-04: the agent comes
+    # out of setup only after a binding is in place).
+    from ciris_engine.logic.utils.node_ownership import binding_in_place
+    from ciris_engine.schemas.runtime.node_ownership import NODE_UNCLAIMED_ERROR, OWNER_NOT_VERIFIABLE_ERROR
+
+    standing = await binding_in_place()
+    if standing.verifiable is not True:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "error": NODE_UNCLAIMED_ERROR if standing.claim_message else OWNER_NOT_VERIFIABLE_ERROR,
+                "reason": standing.reason,
+                "checked": standing.checked,
+                "owner_identity_ref": standing.identity_ref,
+                "message": standing.refusal_message(),
+            },
+        )
 
     try:
         # Save updated configuration (path determined internally)

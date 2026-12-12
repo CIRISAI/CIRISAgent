@@ -233,7 +233,7 @@ class TestHarnessFlagBackstop:
 
 
 class TestBootstrapModulesLatchBeforeEdge:
-    """Codex P1: a mock named only in RuntimeBootstrapConfig.modules must latch before edge init."""
+    """Codex P1: a mock named only in RuntimeBootstrapConfig.modules must latch at boot."""
 
     @pytest.mark.parametrize("modules", [["mock_llm"], ["modular:mockllm"], ["ciris_adapters.mock_llm"]])
     def test_constructor_check_latches_from_modules(self, real_llm_mode: None, modules: list) -> None:
@@ -249,29 +249,15 @@ class TestBootstrapModulesLatchBeforeEdge:
         assert not is_mock_llm_active()
 
     @pytest.mark.asyncio
-    async def test_edge_init_step_sees_the_latch(self, real_llm_mode: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def test_the_boot_seed_step_latches_a_module_named_mock(self, real_llm_mode: None) -> None:
+        """The node owns the mesh now; the boot step still latches before anything federation-facing."""
         from types import SimpleNamespace
 
-        from ciris_engine.logic.runtime import edge_runtime, initialization_steps
-
-        seen: list = []
-        monkeypatch.setattr(edge_runtime, "initialize_edge_runtime", lambda _dir: seen.append(is_mock_llm_active()))
-        runtime = SimpleNamespace(modules_to_load=["mock_llm"], essential_config=_essential_config())
-        await initialization_steps.init_edge_runtime(runtime)
-        assert seen == [True], "the edge initialized before the bootstrap mock module was latched"
-
-    @pytest.mark.asyncio
-    async def test_runtime_edge_init_sees_the_latch(self, real_llm_mode: None, monkeypatch: pytest.MonkeyPatch) -> None:
-        from types import SimpleNamespace
-
-        from ciris_engine.logic.runtime import edge_runtime
         from ciris_engine.logic.runtime.ciris_runtime import CIRISRuntime
 
-        seen: list = []
-        monkeypatch.setattr(edge_runtime, "initialize_edge_runtime", lambda _dir: seen.append(is_mock_llm_active()))
         fake = SimpleNamespace(modules_to_load=["mock_llm"], _ensure_config=_essential_config)
-        await CIRISRuntime._init_edge_runtime(fake)  # type: ignore[arg-type]
-        assert seen == [True]
+        await CIRISRuntime._seed_agent_mode(fake)  # type: ignore[arg-type]
+        assert is_mock_llm_active()
 
 
 def _essential_config():  # type: ignore[no-untyped-def]

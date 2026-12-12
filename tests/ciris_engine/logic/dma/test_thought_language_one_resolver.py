@@ -38,7 +38,7 @@ from ciris_engine.logic.utils.localization import (
 from ciris_engine.logic.utils.task_thought_factory import create_seed_thought_for_task, create_task
 from ciris_engine.schemas.conscience.context import ConscienceCheckContext
 from ciris_engine.schemas.context.prompt_provenance import PromptStage
-from ciris_engine.schemas.dma.results import CSDMAResult, DSDMAResult, EthicalDMAResult
+from ciris_engine.schemas.dma.results import EthicalDMAResult
 from ciris_engine.schemas.runtime.enums import HandlerActionType, TaskStatus
 from ciris_engine.schemas.runtime.messages import IncomingMessage
 from ciris_engine.schemas.runtime.models import Task
@@ -47,8 +47,6 @@ from ciris_engine.schemas.runtime.system_context import SystemSnapshot, UserProf
 from ciris_engine.schemas.types import JSONDict
 from tests.ciris_engine.logic.dma.compose_golden import (
     deterministic_prompt_environment,
-    make_csdma_result,
-    make_dsdma_result,
     make_ethical_result,
     pin_aspdma_context_builder,
 )
@@ -142,17 +140,6 @@ async def _pdma(task: Task, item: ProcessingQueueItem, evaluator: Any = None) ->
     return captured["messages"]  # type: ignore[no-any-return]
 
 
-async def _csdma(task: Task, item: ProcessingQueueItem) -> List[JSONDict]:
-    from ciris_engine.logic.dma.csdma import CSDMAEvaluator
-
-    dma = CSDMAEvaluator(service_registry=Mock())
-    captured: Dict[str, Any] = {}
-    dma.fetch_original_task = AsyncMock(return_value=task)
-    dma.call_llm_structured = _recording_llm(captured, make_csdma_result())
-    await dma.evaluate(item, _processing_context(task))
-    return captured["messages"]  # type: ignore[no-any-return]
-
-
 async def _idma(task: Task, item: ProcessingQueueItem) -> List[JSONDict]:
     from ciris_engine.logic.dma.idma import IDMAEvaluator
     from ciris_engine.schemas.dma.results import IDMAResult
@@ -161,36 +148,14 @@ async def _idma(task: Task, item: ProcessingQueueItem) -> List[JSONDict]:
     captured: Dict[str, Any] = {}
     dma.fetch_original_task = AsyncMock(return_value=task)
     dma.call_llm_structured = _recording_llm(
-        captured, IDMAResult(k_eff=3.0, correlation_risk=0.2, phase="healthy", fragility_flag=False, reasoning="ok")
+        captured, IDMAResult(rule_outcome="none", change_standing="none", reasoning="ok")
     )
-    await dma.evaluate(
-        item,
-        _processing_context(task),
-        ethical_result=make_ethical_result(),
-        csdma_result=make_csdma_result(),
-        dsdma_result=make_dsdma_result(),
-    )
-    return captured["messages"]  # type: ignore[no-any-return]
-
-
-async def _dsdma(task: Task, item: ProcessingQueueItem) -> List[JSONDict]:
-    from ciris_engine.logic.dma.dsdma_base import BaseDSDMA
-    from ciris_engine.schemas.processors.dma import DMAMetadata
-
-    dma = BaseDSDMA(domain_name="lang_domain", service_registry=Mock(), domain_specific_knowledge={})
-    captured: Dict[str, Any] = {}
-    dma.fetch_original_task = AsyncMock(return_value=task)
-    dma.call_llm_structured = _recording_llm(captured, make_dsdma_result())
-    # DSDMA's no-DMAInputData path reads the snapshot off the thought's initial context.
-    initial = item.initial_context.model_dump() if hasattr(item.initial_context, "model_dump") else {}
-    dsdma_item = item.model_copy(update={"initial_context": {**initial, "system_snapshot": _snapshot().model_dump()}})
-    await dma.evaluate(dsdma_item, DMAMetadata())
+    await dma.evaluate(item, _processing_context(task))  # IDMA is shown no other evaluator's output
     return captured["messages"]  # type: ignore[no-any-return]
 
 
 async def _aspdma(task: Task, item: ProcessingQueueItem) -> List[JSONDict]:
     from ciris_engine.logic.dma.action_selection_pdma import ActionSelectionPDMAEvaluator
-    from ciris_engine.schemas.dma.faculty import EnhancedDMAInputs
     from ciris_engine.schemas.dma.results import ASPDMALLMResult
 
     registry = Mock()
@@ -201,24 +166,39 @@ async def _aspdma(task: Task, item: ProcessingQueueItem) -> List[JSONDict]:
     dma.call_llm_structured = _recording_llm(
         captured, ASPDMALLMResult(selected_action=HandlerActionType.SPEAK, reasoning="ok", speak_content="ok")
     )
-    inputs = EnhancedDMAInputs(
-        original_thought=item,
-        processing_context=_processing_context(task),
-        ethical_pdma_result=make_ethical_result(),
-        csdma_result=make_csdma_result(),
-        dsdma_result=make_dsdma_result(),
-        permitted_actions=[HandlerActionType.SPEAK, HandlerActionType.PONDER, HandlerActionType.TASK_COMPLETE],
-    )
-    await dma.evaluate(inputs)
+    await dma.evaluate(_aspdma_inputs(task, item))
     return captured["messages"]  # type: ignore[no-any-return]
 
 
-STAGES = {"pdma": _pdma, "csdma": _csdma, "dsdma": _dsdma, "idma": _idma, "aspdma": _aspdma}
+def _aspdma_inputs(task: Task, item: ProcessingQueueItem) -> Any:
+    from ciris_engine.schemas.dma.faculty import EnhancedDMAInputs
+
+    return EnhancedDMAInputs(
+        original_thought=item,
+        processing_context=_processing_context(task),
+        ethical_pdma_result=make_ethical_result(),
+        permitted_actions=[HandlerActionType.SPEAK, HandlerActionType.PONDER, HandlerActionType.TASK_COMPLETE],
+    )
+
+
+STAGES = {"pdma": _pdma, "idma": _idma, "aspdma": _aspdma}
+
+
+#: PDMA and IDMA are ONE file for every locale (``UNIVERSAL_DMA_PROMPTS``; Eric, 2026-12-04: "PDMA universal IDMA
+#: english only ... drafter and second passes localized"): stage name -> its template. Every other
+#: stage is localized.
+UNIVERSAL_STAGES = {"pdma": "pdma_ethical", "idma": "idma"}
+
+
+def test_the_universal_stages_are_the_loaders() -> None:
+    from ciris_engine.logic.dma.prompt_loader import UNIVERSAL_DMA_PROMPTS
+
+    assert set(UNIVERSAL_STAGES.values()) == set(UNIVERSAL_DMA_PROMPTS)
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("stage", sorted(STAGES))
-async def test_message_language_reaches_every_dma(stage: str) -> None:
+@pytest.mark.parametrize("stage", sorted(set(STAGES) - set(UNIVERSAL_STAGES)))
+async def test_message_language_reaches_every_localized_dma(stage: str) -> None:
     """Message metadata "am", profile "en", deployment default "en": the stage renders its am template."""
     with deterministic_prompt_environment():
         assert get_preferred_language() == "en"
@@ -226,64 +206,75 @@ async def test_message_language_reaches_every_dma(stage: str) -> None:
         messages = await STAGES[stage](task, item)
     system = _text(messages, "system")
     assert _ethiopic(system) > _AM_SYSTEM_FLOOR, f"{stage}: system prompt rendered without the am template"
-    # dsdma_base's localized user template is base-verbatim (no translation to carry yet).
-    if stage != "dsdma":
-        user = _text(messages, "user")
-        assert _ethiopic(user) > 0, f"{stage}: user prompt rendered without the am template"
+    user = _text(messages, "user")
+    assert _ethiopic(user) > 0, f"{stage}: user prompt rendered without the am template"
 
 
-CONSCIENCES = {
-    "entropy": ("EntropyConscience", PromptStage.ENTROPY, "entropy_conscience", "text"),
-    "coherence": ("CoherenceConscience", PromptStage.COHERENCE, "coherence_conscience", "text"),
-    "optimization_veto": (
-        "OptimizationVetoConscience",
-        PromptStage.OPTVETO,
-        "optimization_veto_conscience",
-        "action_description",
-    ),
-    "epistemic_humility": (
-        "EpistemicHumilityConscience",
-        PromptStage.EPISTEMIC,
-        "epistemic_humility_conscience",
-        "action_description",
-    ),
-}
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stage", sorted(UNIVERSAL_STAGES))
+async def test_a_universal_dma_renders_its_one_template_for_an_am_thought(stage: str) -> None:
+    """A universal stage has no am template: an am thought is rendered from the one base file, as an en thought is."""
+    from ciris_engine.logic.dma.prompt_loader import UNIVERSAL_DMA_PROMPTS, DMAPromptLoader
 
+    template = UNIVERSAL_STAGES[stage]
+    am = DMAPromptLoader(language="am")
+    assert not (am.localized_dir / f"{template}.yml").exists()
+    served = am.load_prompt_template(template)
+    assert served.served_language == UNIVERSAL_DMA_PROMPTS[template]
+    position = am.pipeline_position(template)
+    assert position and position == DMAPromptLoader(language="en").pipeline_position(template)
 
-@pytest.mark.parametrize("name", sorted(CONSCIENCES))
-def test_message_language_reaches_every_conscience(name: str) -> None:
-    from ciris_engine.logic.conscience import core
-    from ciris_engine.logic.conscience.core import ConscienceConfig
-
-    cls_name, stage, conscience_type, draft_slot = CONSCIENCES[name]
     with deterministic_prompt_environment():
         task, item = _thought_from_message("am")
-        conscience = getattr(core, cls_name)(
-            service_registry=Mock(), config=ConscienceConfig(), time_service=Mock(), sink=None
-        )
+        am_system = _text(await STAGES[stage](task, item), "system")
+        task, item = _thought_from_message("en", "en")
+        en_system = _text(await STAGES[stage](task, item), "system")
+    # The base file's own paragraph ...
+    assert position in am_system and position in en_system
+    # ... and its own instructions: every line of the base template the en thought's prompt carries, the am
+    # thought's carries too. (What differs between the two prompts is rendered around the template: the sender's
+    # lines and the record, which follow the thought's language.)
+    template_lines = [
+        line.strip()
+        for field in ("system_guidance_header", "system_guidance_header_tail")
+        for line in (getattr(served, field, None) or "").splitlines()
+        if len(line.strip()) > 20 and "{" not in line
+    ]
+    carried = [line for line in template_lines if line in en_system]
+    assert len(carried) >= 5, f"{stage}: the en prompt carries too little of {template}.yml to compare"
+    assert [line for line in carried if line not in am_system] == []
+
+
+#: The three conscience shards (FSD/CONSCIENCE_THREE_SHARDS.md): name in conscience_golden.shard_classes().
+CONSCIENCES = ("voice", "governance", "fidelity")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", CONSCIENCES)
+async def test_message_language_reaches_every_conscience(name: str) -> None:
+    """Every shard resolves the thought's language with the DMAs' one resolver, and renders every call for it.
+
+    IRIS-V is one polyglot prompt and IRIS-G engine English (one file for every locale), and IRIS-F's am copy is
+    the lane's English seed until translated, so the check is the resolved language each call was assembled for,
+    plus IRIS-V's locale slot, not Ethiopic template text.
+    """
+    from tests.ciris_engine.logic.conscience import conscience_golden as kg
+
+    calls: List[Dict[str, Any]] = []
+    with deterministic_prompt_environment():
+        task, item = _thought_from_message("am")
+        shard = kg.make_shard(kg.shard_classes()[name], calls, None)
+        del shard._resolve_language  # the real resolver, not the golden harness's English pin
         context = ConscienceCheckContext(thought=item, task=task, system_snapshot=_snapshot())
-        language = conscience._resolve_language(context)
-        assert language == "am"
-        # As OptimizationVetoConscience.check passes it (its one universal prompt carries the locale as a slot).
-        plain_slots = {"user_locale": language} if name == "optimization_veto" else None
-        prompt = conscience._assemble(
-            stage,
-            context,
-            conscience_type=conscience_type,
-            draft_slot=draft_slot,
-            draft_text="The weather today is mild.",
-            image_context=None,
-            response_model=EthicalDMAResult,
-            user_message="What should I know about the weather today?",
-            plain_slots=plain_slots,
-        )
-    if name == "optimization_veto":
-        # One universal polyglot prompt by design (no localized copies); the thought's locale rides its slot.
-        user = "\n".join(str(m.content) for m in prompt.messages if m.role == "user")
+        assert shard._resolve_language(context) == "am"
+        await shard.check(kg.make_action(), context)
+    assert calls, f"{name}: no model call"
+    for call in calls:
+        assert call["manifest"] is not None and call["manifest"].language == "am", (name, call["handler"])
+    if name == "voice":
+        (call,) = calls
+        user = "\n".join(str(m.content) for m in call["messages"] if m.role == "user")
         assert "User's preferred locale: am" in user
-        return
-    system = "\n".join(str(m.content) for m in prompt.messages if m.role == "system")
-    assert _ethiopic(system) > _AM_SYSTEM_FLOOR, f"{name}: conscience rendered without the am template"
 
 
 def test_profile_en_and_message_am_resolve_am() -> None:
@@ -298,51 +289,67 @@ def test_profile_en_and_message_am_resolve_am() -> None:
 
 @pytest.mark.asyncio
 async def test_concurrent_thoughts_in_different_languages_do_not_bleed() -> None:
-    """One shared PDMA evaluator, an am and an es thought interleaved across awaits."""
-    from ciris_engine.logic.dma.pdma import EthicalPDMAEvaluator
+    """One shared drafter, an am and an es thought interleaved across awaits.
+
+    The drafter (ASPDMA) is the stage to ask this of: its template is localized. PDMA's and IDMA's are one file for
+    every locale, so two languages' prompts for them have no template text to tell apart.
+    """
+    from ciris_engine.logic.dma.action_selection_pdma import ActionSelectionPDMAEvaluator
     from ciris_engine.logic.dma.prompt_loader import DMAPromptLoader
+    from ciris_engine.schemas.dma.results import ASPDMALLMResult
 
-    def header_lines(language: str) -> List[str]:
-        header = DMAPromptLoader(language=language).load_prompt_template("pdma_ethical").system_guidance_header or ""
-        return [line.strip() for line in header.splitlines() if len(line.strip()) > 20 and "{" not in line]
+    def template_lines(language: str) -> set:
+        template = DMAPromptLoader(language=language).load_prompt_template("action_selection_pdma")
+        assert template.served_language == language
+        return {
+            line.strip()
+            for value in template.model_dump().values()
+            if isinstance(value, str)
+            for line in value.splitlines()
+            if len(line.strip()) > 20 and "{" not in line
+        }
 
-    am_lines, es_lines = header_lines("am"), header_lines("es")
-    # A line of each locale's own header that the other locale does not carry (the first is polyglot).
-    am_position = next(line for line in am_lines if line not in es_lines)
-    es_position = next(line for line in es_lines if line not in am_lines)
+    # The lines only each locale's own drafter template carries (not the other locale's, not the English one's).
+    am_only = template_lines("am") - template_lines("es") - template_lines("en")
+    es_only = template_lines("es") - template_lines("am") - template_lines("en")
 
     with deterministic_prompt_environment():
-        dma = EthicalPDMAEvaluator(service_registry=Mock())
+        registry = Mock()
+        registry.get_services_by_type.return_value = []
+        dma = ActionSelectionPDMAEvaluator(service_registry=registry)
+        pin_aspdma_context_builder(dma)
         am_task, am_item = _thought_from_message("am", "am")
         es_task, es_item = _thought_from_message("es", "es")
         gate = asyncio.Event()
         captured: Dict[str, List[JSONDict]] = {}
 
-        async def fetch(task_id: str, _occ: str = "default") -> Task:
-            if task_id == am_task.task_id:
+        async def pre_cache(thought: Any) -> int:
+            # Awaited inside each thought's language scope, before its prompt is composed.
+            if thought.thought_id == am_item.thought_id:
                 await gate.wait()  # the am thought resumes only after the es thought has composed
-                return am_task
-            return es_task
+            return 0
 
         async def record(**kwargs: Any) -> Tuple[Any, Any]:
             captured[kwargs["thought_id"]] = kwargs["messages"]
             if kwargs["thought_id"] == es_item.thought_id:
                 gate.set()
                 await asyncio.sleep(0)  # still in flight while the am thought composes
-            return (make_ethical_result(), None)
+            return (ASPDMALLMResult(selected_action=HandlerActionType.SPEAK, reasoning="ok", speak_content="ok"), None)
 
-        dma.fetch_original_task = fetch  # type: ignore[method-assign]
+        dma.context_builder.pre_cache_context = pre_cache
         dma.call_llm_structured = AsyncMock(side_effect=record)  # type: ignore[method-assign]
         await asyncio.gather(
-            dma.evaluate(am_item, _processing_context(am_task)),
-            dma.evaluate(es_item, _processing_context(es_task)),
+            dma.evaluate(_aspdma_inputs(am_task, am_item)),
+            dma.evaluate(_aspdma_inputs(es_task, es_item)),
         )
 
     am_system = _text(captured[am_item.thought_id], "system")
     es_system = _text(captured[es_item.thought_id], "system")
-    assert am_position in am_system and es_position not in am_system
-    assert es_position in es_system and am_position not in es_system
-    assert _ethiopic(es_system) < _AM_SYSTEM_FLOOR
+    assert len([line for line in am_only if line in am_system]) >= 3, "the am prompt lacks the am template"
+    assert len([line for line in es_only if line in es_system]) >= 3, "the es prompt lacks the es template"
+    assert [line for line in es_only if line in am_system] == []
+    assert [line for line in am_only if line in es_system] == []
+    assert _ethiopic(am_system) > _AM_SYSTEM_FLOOR > _ethiopic(es_system)
     assert dma.thought_language == get_preferred_language(), "the evaluator kept a thought's language"
 
 

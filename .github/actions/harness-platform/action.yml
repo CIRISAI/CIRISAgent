@@ -1,0 +1,20 @@
+# CIRISAgent's setup hook for CIRISHarness platform legs (run by the harness's `platform` job, when present, before
+# the leg's build; docs/platform-legs.md). Only what an Action must do on the runner: the PlatformHost
+# (tools/qa_runner/harness_adapters.py) and the build line (tools/qa_runner/harness_legs.yaml) do the rest.
+name: harness-platform
+description: CIRISAgent's per-platform runner setup for CIRISHarness legs
+inputs:
+  platform:
+    description: linux | windows | macos | android | ios
+    required: true
+runs:
+  using: composite
+  steps:
+    # The Compose desktop needs a display; the host launches the jar under xvfb-run.
+    - name: Install xvfb (Linux)
+      if: inputs.platform == 'linux'
+      shell: bash
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq xvfb
+        command -v xvfb-run

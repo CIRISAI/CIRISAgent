@@ -1,0 +1,21 @@
+# CIRISAgent: the agent's app brought up on each declared platform leg, and nothing driven.
+# Mode `suite` (.github/workflows/harness-five-platform.yml). The PlatformHost (tools/qa_runner/harness_adapters.py)
+# boots, installs, starts the agent, launches the desktop app in test mode, and reaches its entry screen; the one suite
+# then reads four facts (tools/qa_runner/harness_probe.py): the agent healthy and still first-run, the app answering
+# and on Setup. The log gate (tools/qa_runner/expected_incidents.json) reads the agent's incidents log on every leg.
+#
+# This is the bring-up proof until the cards reach this repo (ciris-harness.json, `cards_bundle`); then the runs
+# move to mode `run` with target `new_id` (five_platform_modular.yaml).
+harness_run: 1
+run: five_platform_bringup
+says: "the agent's app up on each platform leg, healthy, on its first-run screen, with a clean incidents log"
+components: {agent: none, client: pin, server: pin}
+duration_minutes: 20
+suites:
+  bringup:
+    says: "the agent answers and is still first-run; the app answers and shows Setup"
+    legs: all
+    cmd: "{python} -m tools.qa_runner.harness_probe --node-url {node_url} --test-url {test_url} --report {evidence}/bringup.json"
+    report: "{evidence}/bringup.json"
+    format: json
+    timeout_minutes: 5

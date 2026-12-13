@@ -97,6 +97,30 @@ def rss_bytes() -> int:
         return 0
 
 
+def own_memory_bytes() -> int:
+    """Memory that is this process's alone: resident pages that are not file-backed or shared.
+
+    The pressure gauge counts this, not RSS. RSS also counts every page of a
+    mapped file the process has touched (the store, the libraries, the app
+    package) and every page shared with other processes. The kernel takes
+    those back on its own when memory is short, and nothing the agent sheds
+    gives them up, so a gauge that counts them can only refuse work for no
+    gain. Seen on a phone on 3.0.8: RSS 1262 MB a few seconds after start and
+    2062 MB four minutes later while the process's own memory was about
+    620 MB; the 1024 MB phone limit held the agent in SHED from its first
+    minute.
+
+    `/proc/self/statm` gives both numbers in one read (resident, then shared =
+    file-backed + shmem). Where it is absent (macOS, Windows) this is RSS.
+    """
+    try:
+        with open("/proc/self/statm", encoding="utf-8") as handle:
+            fields = handle.read().split()
+        return max(0, int(fields[1]) - int(fields[2])) * os.sysconf("SC_PAGE_SIZE")
+    except (OSError, ValueError, IndexError):
+        return rss_bytes()
+
+
 def _release_bionic(libc: ctypes.CDLL) -> str:
     if not hasattr(libc, "mallopt"):
         return "unavailable:no mallopt"

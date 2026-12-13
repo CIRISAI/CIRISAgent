@@ -10,7 +10,7 @@ from fastapi.security import HTTPBearer
 from .models import TokenData
 from ciris_engine.logic.adapters.api.dependencies.auth import (
     SUBSTRATE_SESSION_PREFIX,
-    resolve_substrate_session,
+    resolve_substrate_session_off_loop,
 )
 
 # HTTP Bearer token security scheme
@@ -147,7 +147,7 @@ async def get_current_user(request: Request, token: Optional[str] = Depends(secu
     # tokens these answered 401 "Invalid or expired token" for a credential the
     # rest of the API accepted. Same resolver, so the two cannot drift.
     if token_str.startswith(SUBSTRATE_SESSION_PREFIX):
-        resolved = resolve_substrate_session(token_str)
+        resolved = await resolve_substrate_session_off_loop(token_str)
         return TokenData(
             username=resolved.get("name") or resolved["wa_id"],
             user_id=resolved["wa_id"],

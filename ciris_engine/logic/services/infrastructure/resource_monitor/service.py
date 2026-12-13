@@ -15,6 +15,7 @@ from pydantic import ValidationError
 
 from ciris_engine.constants import SERVER_MINIMUM_DISK_BYTES
 from ciris_engine.logic.services.base_scheduled_service import BaseScheduledService
+from ciris_engine.logic.utils.memory_release import own_memory_bytes
 from ciris_engine.logic.utils.memory_release import release_memory as _release_process_memory
 from ciris_engine.logic.utils.round_timing import round_phase_timer
 from ciris_engine.protocols.services.graph.config import GraphConfigServiceProtocol
@@ -203,11 +204,8 @@ class ResourceMonitorService(BaseScheduledService, ResourceMonitorServiceProtoco
             self._last_tick_end = time.monotonic()
 
     async def _update_snapshot(self) -> None:
-        if psutil and self._process:
-            mem_info = self._process.memory_info()
-            self.snapshot.memory_mb = mem_info.rss // 1024 // 1024
-        else:
-            self.snapshot.memory_mb = 0
+        # The process's own memory, not RSS: see own_memory_bytes().
+        self.snapshot.memory_mb = own_memory_bytes() // 1024 // 1024
         self.snapshot.memory_percent = self.snapshot.memory_mb * 100 // self.budget.memory_mb.limit
 
         if psutil and self._process:

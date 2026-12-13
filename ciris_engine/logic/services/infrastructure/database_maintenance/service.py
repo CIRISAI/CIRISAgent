@@ -1,4 +1,5 @@
 import json
+import asyncio
 import logging
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -113,8 +114,13 @@ class DatabaseMaintenanceService(BaseScheduledService, DatabaseMaintenanceServic
     async def _invoke_persist_maintenance(self) -> None:
         """Call engine.maintain() — persist's umbrella for vacuum +
         archive-expired across telemetry, incidents, federation_keys,
-        secrets_access_log. Idempotent + non-blocking; logs the stats
-        payload at INFO so the maintenance window is observable.
+        secrets_access_log. Idempotent; logs the stats payload at INFO so
+        the maintenance window is observable.
+
+        The call blocks until the vacuum and the archive are done, so it
+        runs on a worker thread: on the event loop it stopped every API
+        answer for the whole pass (2.1 s on a phone on 3.0.8, caught by
+        the stall watchdog with this frame on the loop thread).
 
         Graceful skip if persist engine isn't wired yet (e.g., early
         boot or test fixtures that bypass initialize_database).
@@ -131,7 +137,7 @@ class DatabaseMaintenanceService(BaseScheduledService, DatabaseMaintenanceServic
 
             # engine.maintain() returns a JSON string with vacuum +
             # archive stats per module.
-            blob = engine.maintain()
+            blob = await asyncio.to_thread(engine.maintain)
             stats = _json.loads(blob) if isinstance(blob, str) else blob
             logger.info(
                 "persist.maintain() complete: vacuum_ms=%s archive_total=%s elapsed_ms=%s",

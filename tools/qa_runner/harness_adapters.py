@@ -497,7 +497,7 @@ class AgentDesktopHost:
         time.sleep(min(3.0, timeout_s / 10))
         if proc.poll() is not None:
             raise LegFailed(f"the desktop app exited ({proc.returncode}) at launch: {_tail(paths.app_log)}")
-        return f"{' '.join(argv[:-3]) or 'java'} -jar {jar.name}, test mode on {leg.test_url}, the agent at " \
+        return f"{' '.join([*argv[:-3], 'java'])} -jar {jar.name}, test mode on {leg.test_url}, the agent at " \
                f"{leg.vars['agent_url']}"
 
     def app_argv(self, java: str, jar: Path) -> List[str]:

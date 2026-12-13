@@ -29,7 +29,17 @@
 #     service back, and :8080/v1/system/health and :4243 answering;
 #   - NOT a restart: the same pid with the same kernel start time, no new agent
 #     log file, and no new once-per-boot line ("File logging initialized
-#     successfully", CIRISRuntime._initialize_infrastructure) in the agent logs.
+#     successfully", CIRISRuntime._initialize_infrastructure) in the agent logs;
+#   - NOT A SECOND SCREEN: exactly one MainActivity record after the return. The
+#     return is made the way a person makes it, by the launcher's intent, never
+#     by repeating this script's own start. A return that repeats the start
+#     always matches the task and resumes it; that is how a real phone showed a
+#     restart (a second MainActivity stacked on the first, replaying the startup
+#     sequence for about 10 s) while the pid, the node's lines and the boot
+#     marker all said "resumed" (2026-12-13; fixed by launchMode singleTop,
+#     CIRISAgent#1456). Where the manifest has that fix the app is first started
+#     by a plain adb intent, the start the launcher's intent does NOT match;
+#     where it does not, by the launcher's own intent (see FIRST_START below).
 # The CIRISHarness cycle (CIRISHarness#47) is the same proof on Android and iOS
 # after a card first run, and adds the signed-in session; until a harness
 # release carries it, this is the one that runs.
@@ -98,6 +108,13 @@ boots() { agent_logs | grep -c -- "$BOOT_MARKER"; }
 started() { adb exec-out run-as "$PKG" cat "/proc/$1/stat" 2>/dev/null | sed 's/^.*) //' | awk '{print $20}'; }
 service_up() { adb shell dumpsys activity services "$PKG" | grep -q "$SVC"; }
 answers() { curl -fsS -m 5 -o /dev/null "$1" 2>/dev/null; }
+# How many MainActivity records the system holds for the app (each record is one screen in the task).
+main_activities() {
+  adb shell dumpsys activity activities 2>/dev/null \
+    | grep -oE "ActivityRecord\{[0-9a-f]+ u[0-9]+ $PKG/[A-Za-z0-9_.]*MainActivity" | sort -u | wc -l | tr -d ' '
+}
+# The launcher's intent, resolved by the system: what a tap on the app's icon sends.
+launcher_return() { adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; }
 fail2() { all_logs > "$OUT/scenario2-logs.txt" 2>&1; fail "scenario 2: $*"; }
 
 adb shell am force-stop "$PKG"
@@ -105,8 +122,21 @@ adb shell setprop debug.ciris.sleep_in_background true || fail2 "could not set d
 adb forward tcp:8080 tcp:8080 >/dev/null || fail2 "adb forward 8080"
 adb forward tcp:4243 tcp:4243 >/dev/null || fail2 "adb forward 4243"
 adb logcat -c
-adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$PKG/ai.ciris.mobile.MainActivity" >/dev/null \
-  || fail2 "launch failed"
+# FIRST_START. With launchMode singleTop in the manifest (CIRISAgent#1456) the app is started by a plain
+# intent, as adb, an installer or the store's Open button start it: the launcher's intent does not match
+# that task, and only singleTop keeps the return from stacking a second screen. Without the fix that
+# start would fail the one-screen check below for a reason this branch does not change, so the app is
+# started by the launcher's own intent, which the return does match. The check is made either way.
+MANIFEST="$(dirname "$0")/../../apps/android/src/main/AndroidManifest.xml"
+if grep -q 'android:launchMode="singleTop"' "$MANIFEST" 2>/dev/null; then
+  FIRST_START=plain
+  adb shell am start -W -n "$PKG/ai.ciris.mobile.MainActivity" >/dev/null || fail2 "launch failed"
+else
+  FIRST_START=launcher
+  adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$PKG/ai.ciris.mobile.MainActivity" >/dev/null \
+    || fail2 "launch failed"
+fi
+say "first start: $FIRST_START intent"
 up=0
 for _ in $(seq 1 200); do
   if answers http://127.0.0.1:8080/v1/system/health && answers http://127.0.0.1:4243/v1/setup/status; then up=1; break; fi
@@ -121,6 +151,8 @@ boots_before=$(boots)
 files_before=$(log_files)
 [ "$boots_before" -ge 1 ] || fail2 "the once-per-boot line '$BOOT_MARKER' is not in the agent logs, so 'no second start' could not be told"
 [ "$(count 'LIFECYCLE background')" = 0 ] || fail2 "a LIFECYCLE background line before the app was backgrounded"
+screens_before=$(main_activities)
+[ "$screens_before" = 1 ] || fail2 "$screens_before MainActivity record(s) before the background, expected 1 (the one-screen check could not be made)"
 say "up: pid $pid_before (start $start_before), $boots_before boot line(s), logs: $files_before"
 
 say "background the app (HOME); the node must sleep after ${GRACE_S}s"
@@ -140,9 +172,8 @@ for _ in $(seq 1 10); do if service_up; then sleep 2; else gone=1; break; fi; do
 [ "$gone" = 1 ] || fail2 "the foreground service is still running after the node slept"
 [ "$(adb shell pidof "$PKG" | tr -d '\r')" = "$pid_before" ] || fail2 "the process did not survive the sleep (pid $pid_before is gone)"
 
-say "bring the app back; the node must wake and nothing may restart"
-adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$PKG/ai.ciris.mobile.MainActivity" >/dev/null \
-  || fail2 "could not bring the app back"
+say "bring the app back as a person does (the launcher's intent); the node must wake and nothing may restart"
+launcher_return || fail2 "could not bring the app back with the launcher's intent"
 t1=$(date +%s)
 woke=0
 for _ in $(seq 1 15); do   # 30 s
@@ -160,6 +191,9 @@ pid_after=$(adb shell pidof "$PKG" | tr -d '\r')
 start_after=$(started "$pid_after")
 [ "$pid_after" = "$pid_before" ] && [ "$start_after" = "$start_before" ] \
   || fail2 "restarted: pid $pid_before (start $start_before) -> $pid_after (start $start_after)"
+screens_after=$(main_activities)
+[ "$screens_after" = 1 ] \
+  || fail2 "$screens_after MainActivity records after the return (first start: $FIRST_START intent): a second screen was stacked on the first and runs the startup sequence again; the person sees a restart"
 sleep 10   # a second runtime start, if one was begun on the return, has opened its log by now
 boots_after=$(boots)
 files_after=$(log_files)
@@ -170,4 +204,4 @@ if adb logcat -b crash -d 2>/dev/null | grep -q "Process: $PKG"; then
 fi
 all_logs > "$OUT/scenario2-logs.txt" 2>&1
 adb shell setprop debug.ciris.sleep_in_background '""' >/dev/null 2>&1 || true
-say "PASS: slept ${waited}s after the background, woke on return, same process (pid $pid_after), no second start"
+say "PASS: slept ${waited}s after the background, woke on the launcher's return, same process (pid $pid_after), one MainActivity (first start: $FIRST_START), no second start"

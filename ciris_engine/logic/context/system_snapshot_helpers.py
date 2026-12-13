@@ -49,7 +49,7 @@ logger = logging.getLogger(__name__)
 
 # Module-level cache for context enrichment results
 # This prevents re-executing tools on every thought, providing instant access
-# to cached data like wallet balances, HA entities, etc.
+# to cached data like HA entities, etc.
 
 
 class EnrichmentCacheEntry(BaseModel):
@@ -1001,7 +1001,6 @@ def _derive_adapter_name_from_class(class_name: str) -> str:
     class_name_mappings = {
         "HA": "home_assistant",
         "HomeAssistant": "home_assistant",
-        "Wallet": "wallet",
         "Weather": "weather",
     }
     for key, name in class_name_mappings.items():
@@ -1103,11 +1102,11 @@ async def _get_tool_info_safely(tool_service: Any, tool_name: str, adapter_id: s
 def _extract_adapter_type(adapter_id: str) -> str:
     """Extract adapter type from adapter_id.
 
-    Now that we get proper adapter names from metadata (e.g., 'home_assistant', 'wallet'),
-    we just return the name as-is. Only strip numeric suffixes if present (e.g., 'wallet_12345' -> 'wallet').
+    Now that we get proper adapter names from metadata (e.g., 'home_assistant', 'weather'),
+    we just return the name as-is. Only strip numeric suffixes if present (e.g., 'weather_12345' -> 'weather').
     """
     # Known adapter names that should not be split
-    known_adapters = {"home_assistant", "wallet", "navigation", "weather", "ciris_hosted_tools", "ciris_accord_metrics"}
+    known_adapters = {"home_assistant", "navigation", "weather", "ciris_hosted_tools", "ciris_accord_metrics"}
     if adapter_id in known_adapters:
         return adapter_id
 
@@ -1196,7 +1195,7 @@ async def _find_tool_service(tool_providers: List[tuple[Any, str]], adapter_type
 
     Args:
         tool_providers: List of (instance, adapter_name) tuples from _get_tool_providers
-        adapter_type: Adapter type to match (e.g., "home_assistant", "wallet")
+        adapter_type: Adapter type to match (e.g., "home_assistant", "weather")
         tool_name: Name of the tool to find
 
     Returns:

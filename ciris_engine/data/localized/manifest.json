@@ -18,7 +18,6 @@
     "handlers": "Handler follow-up thought messages injected into LLM context",
     "errors": "API and service error messages shown to users",
     "discord": "Discord embed field labels and deferral messages",
-    "adapters.wallet": "Wallet adapter tool descriptions, documentation, error messages (send_money, request_money, get_statement)",
     "adapters.navigation": "Navigation adapter tool descriptions (geocode, reverse geocode, route calculation)",
     "adapters.weather": "Weather adapter tool descriptions (current, forecast, alerts) and disclaimers",
     "mobile": "Kotlin Multiplatform mobile UI strings (setup wizard, interaction screen, action labels, validation errors)"

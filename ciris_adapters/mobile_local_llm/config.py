@@ -277,7 +277,7 @@ def _env_variant(name: str, default: ModelVariant) -> ModelVariant:
 def load_config_from_env() -> MobileLocalLLMConfig:
     """Build a config instance from environment variables.
 
-    This mirrors the pattern used by the wallet and mock_llm adapters: the
+    This mirrors the pattern used by the mock_llm adapter: the
     interactive configurable adapter writes env vars, and the service reads
     them here. Anything unset falls back to the defaults on the model.
     """

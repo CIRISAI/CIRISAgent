@@ -352,7 +352,7 @@ def test_run_tree_verify_failed_files_captured(tmp_path):
 def test_run_tree_verify_missing_files_separate_from_failed(tmp_path):
     """TreeVerifyResult.missing_files lands in `missing_modules`, not
     `failed_modules`. The platform-asymmetric build artifact case
-    (e.g., `_build_secrets.py` shipped only by mobile bundles) reports here
+    (a file shipped only by one platform's bundle) reports here
     as soft / informational rather than as a hard L4-gating failure.
     CIRISVerify#15 → CIRISAgent#742.
     """
@@ -360,7 +360,7 @@ def test_run_tree_verify_missing_files_separate_from_failed(tmp_path):
         valid=True,
         files_passed=119,
         failed_files=[],
-        missing_files=[{"path": "ciris_adapters/wallet/providers/_build_secrets.py", "kind": "missing"}],
+        missing_files=[{"path": "ciris_adapters/example/platform_only.py", "kind": "missing"}],
     )
     with patch.object(tree_verify, "_ffi_verify_tree", MagicMock(return_value=fake_result)):
         result = tree_verify.run_tree_verify(agent_version="2.8.7", agent_root=str(tmp_path))
@@ -371,7 +371,7 @@ def test_run_tree_verify_missing_files_separate_from_failed(tmp_path):
     assert result["failed_modules"] == {}
     # Missing landed in the soft bucket.
     assert result["modules_missing"] == 1
-    assert result["missing_modules"] == {"ciris_adapters/wallet/providers/_build_secrets.py": "missing"}
+    assert result["missing_modules"] == {"ciris_adapters/example/platform_only.py": "missing"}
 
 
 def test_run_tree_verify_tolerates_absent_file_buckets(tmp_path):

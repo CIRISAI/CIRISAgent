@@ -80,9 +80,9 @@ def test_zero_external_adapters_is_an_error_not_a_warning() -> None:
     nobody. That must not be reported at `warning` severity.
     """
     runtime = SimpleNamespace(
-        # ciris_verify / wallet / ciris_accord_metrics always auto-load; none of
-        # them is a communication adapter.
-        adapters=[_Adapter("ciris_verify"), _Adapter("wallet"), _Adapter("ciris_accord_metrics")],
+        # ciris_verify / ciris_accord_metrics always auto-load; neither is a
+        # communication adapter.
+        adapters=[_Adapter("ciris_verify"), _Adapter("ciris_accord_metrics")],
         adapter_load_failures=[
             AdapterLoadFailure(
                 adapter_type=t, adapter_id=t, error="boom", error_type="ValueError", is_missing_module=True

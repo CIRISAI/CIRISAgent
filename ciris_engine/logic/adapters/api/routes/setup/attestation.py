@@ -126,7 +126,6 @@ class VerifyStatusResponse(BaseModel):
     # =========================================================================
     # CIRISVerify 1.2.x: Hardware Trust Detection
     # =========================================================================
-    # THE KEY FLAG for wallet operations - when True, wallet is receive-only
     hardware_trust_degraded: bool = Field(
         default=False,
         description="True if hardware security is compromised (vulnerable SoC, rooted, emulator)",

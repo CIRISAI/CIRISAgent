@@ -7,12 +7,12 @@ deliberately counts as NOT healthy (#943), because the aggregate test is
 help manufacture a 100% score.
 
 That default is right, and it makes a missing method expensive. Four adapter
-services had none:
+services had none (three are still in the tree; the fourth was the wallet
+adapter's tool service):
 
     AccordMetricsService    registered for wise_authority
     CIRISHostedToolService  registered for tool
     CIRISVerifyService      registered for tool
-    WalletToolService       registered for tool
 
 so a fully working Android agent sat at 15/19 healthy services — 0.789, just
 under the 0.8 threshold — and reported overall status **critical**, with
@@ -38,7 +38,6 @@ REGISTERED_ADAPTER_SERVICES = [
     ("ciris_adapters.ciris_accord_metrics.services", "AccordMetricsService"),
     ("ciris_adapters.ciris_hosted_tools.services", "CIRISHostedToolService"),
     ("ciris_adapters.ciris_verify.service", "CIRISVerifyService"),
-    ("ciris_adapters.wallet.tool_service", "WalletToolService"),
 ]
 
 
@@ -97,15 +96,15 @@ def test_is_healthy_reports_state_rather_than_a_constant(
 @pytest.mark.asyncio
 async def test_an_unstarted_service_reports_unhealthy() -> None:
     """End to end on the one with the clearest lifecycle."""
-    from ciris_adapters.wallet.tool_service import WalletToolService
+    from ciris_adapters.ciris_verify.service import CIRISVerifyService
 
-    svc = WalletToolService.__new__(WalletToolService)
-    svc._started = False
-    svc._providers = {}
+    svc = CIRISVerifyService.__new__(CIRISVerifyService)
+    svc._initialized = False
+    svc._client = None
     assert await svc.is_healthy() is False
 
-    svc._started = True
-    assert await svc.is_healthy() is False, "started with zero providers is not healthy"
+    svc._initialized = True
+    assert await svc.is_healthy() is False, "initialized with no client is not healthy"
 
-    svc._providers = {"p": object()}
+    svc._client = object()
     assert await svc.is_healthy() is True

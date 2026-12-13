@@ -510,7 +510,6 @@ class QARunner:
             QAModule.FILTERS,
             QAModule.HANDLERS,
             QAModule.DEFERRAL,
-            QAModule.WALLET,
             QAModule.DEGRADED_MODE,
             QAModule.MODEL_EVAL,
             QAModule.PARALLEL_LOCALES,
@@ -1497,7 +1496,6 @@ class QARunner:
         from .modules.vision_tests import VisionTests
         from .modules.wa_identity_approval_tests import WAIdentityApprovalTests
         from .modules.attachments_tests import AttachmentsTests
-        from .modules.wallet_tests import WalletTests
 
         all_passed = True
 
@@ -1540,7 +1538,6 @@ class QARunner:
             QAModule.FILTERS: FilterTestModule,
             QAModule.HANDLERS: HandlerTestModule,
             QAModule.DEFERRAL: DeferralTestModule,
-            QAModule.WALLET: WalletTests,
             QAModule.DEGRADED_MODE: DegradedModeTests,
             QAModule.MODEL_EVAL: ModelEvalTests,
             QAModule.PARALLEL_LOCALES: ParallelLocalesTests,

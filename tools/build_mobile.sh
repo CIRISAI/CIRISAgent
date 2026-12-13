@@ -2,8 +2,8 @@
 #
 # Clean build for all CIRIS mobile platforms.
 #
-# Syncs Python code + localization, generates build secrets,
-# rebuilds Resources.zip, and compiles KMP frameworks + desktop JAR.
+# Syncs Python code + localization, rebuilds Resources.zip, and
+# compiles KMP frameworks + desktop JAR.
 #
 # Usage:
 #   tools/build_mobile.sh              # Full build (debug + release)
@@ -47,24 +47,7 @@ ok "Project version: $VERSION"
 [[ -f "client/gradlew" ]] || fail "client/gradlew not found"
 
 # ============================================================================
-# 2. Generate build secrets
-# ============================================================================
-step "Generating build secrets"
-
-python3 tools/generate_ios_secrets.py
-if [[ ! -f "ciris_adapters/wallet/providers/_build_secrets.py" ]]; then
-    fail "_build_secrets.py was not generated"
-fi
-
-# Verify the generated file has actual content (not empty getters)
-if grep -q "data = \[\]" ciris_adapters/wallet/providers/_build_secrets.py; then
-    warn "Some secrets are empty — check ~/.coinbase_paymaster_url and ~/.etherspot_android_key"
-else
-    ok "Build secrets generated with all keys"
-fi
-
-# ============================================================================
-# 3. Sync Python code to iOS Resources
+# 2. Sync Python code to iOS Resources
 # ============================================================================
 step "Syncing Python code to iOS Resources"
 
@@ -72,18 +55,15 @@ rsync -a --delete --exclude='__pycache__' --exclude='*.pyc' \
     ciris_engine/ apps/ios/Resources/app/ciris_engine/
 ok "ciris_engine synced"
 
-rsync -a --delete --exclude='__pycache__' --exclude='*.pyc' \
+# Never bundle a stale local _build_secrets.py (same rule as
+# apps/ios/scripts/rebuild_resources_zip.sh).
+rsync -a --delete --exclude='__pycache__' --exclude='*.pyc' --exclude='*_build_secrets*' \
     ciris_adapters/ apps/ios/Resources/app/ciris_adapters/
+find apps/ios/Resources/app -name '*_build_secrets*' -delete
 ok "ciris_adapters synced"
 
-# Ensure build secrets landed in Resources (rsync from source which has it)
-if [[ ! -f "apps/ios/Resources/app/ciris_adapters/wallet/providers/_build_secrets.py" ]]; then
-    fail "_build_secrets.py missing from iOS Resources after sync"
-fi
-ok "Build secrets in iOS Resources"
-
 # ============================================================================
-# 4. Sync localization to all targets
+# 3. Sync localization to all targets
 # ============================================================================
 step "Syncing localization files"
 
@@ -100,7 +80,7 @@ cp "$LOCALIZED_SRC"/*.json apps/android/src/main/assets/localization/
 ok "$LANG_COUNT language files synced from $LOCALIZED_SRC to 5 targets"
 
 # ============================================================================
-# 5. Rebuild Resources.zip
+# 4. Rebuild Resources.zip
 # ============================================================================
 step "Pruning iOS Resources (removing desktop/test/Linux artifacts)"
 
@@ -134,7 +114,7 @@ ok "Resources.zip: $(echo "$ZIP_SIZE" | awk '{printf "%.1f MB", $1/1048576}')"
 cd "$PROJECT_ROOT"
 
 # ============================================================================
-# 6. Build KMP frameworks
+# 5. Build KMP frameworks
 # ============================================================================
 # Repo layout moved mobile/ → client/ — gradlew lives at client/gradlew
 cd client
@@ -154,7 +134,7 @@ if [[ "$MODE" == "all" || "$MODE" == "release" ]]; then
 fi
 
 # ============================================================================
-# 7. Build desktop JAR
+# 6. Build desktop JAR
 # ============================================================================
 if [[ "$MODE" == "all" || "$MODE" == "release" ]]; then
     step "Building desktop JAR"
@@ -167,7 +147,7 @@ fi
 cd "$PROJECT_ROOT"
 
 # ============================================================================
-# 8. Optional: iOS deploy
+# 7. Optional: iOS deploy
 # ============================================================================
 if [[ "$MODE" == "ios-deploy" ]]; then
     step "Building iOS app (xcodebuild)"

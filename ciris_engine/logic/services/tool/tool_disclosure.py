@@ -301,7 +301,7 @@ async def _disclose_discovered_adapters(skip_ids: Set[str]) -> List[AdapterToolD
         )
 
     # AdapterDiscoveryService drops an adapter entirely when its tool service
-    # cannot be constructed without live collaborators (wallet, home_assistant),
+    # cannot be constructed without live collaborators (home_assistant),
     # so those never appear in either list. Silently omitting them is the same
     # failure as disclosing an empty tool list: the operator would conclude the
     # adapter grants nothing. Disclose them as unknown instead.

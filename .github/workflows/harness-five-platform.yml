@@ -6,10 +6,10 @@
 #   tools/qa_runner/expected_incidents.json  the log gate, generated from EXPECTED_QA_INCIDENT_PATTERNS
 #   .github/actions/harness-platform      the setup hook (xvfb)
 #
-# TODAY: mode `suite` with five_platform_bringup, which proves the bring-up (boot, install, node, launch, health,
-# entry) and reads four facts without driving the wizard. Once CIRISHarness 0.6.0's `cards_bundle` reaches the manifest
-# (its TODO), dispatch spec five_platform_modular with mode `run` and target `new_id` (model mock) or
-# `new_id_with_agent` (a live model, once the host has an `ai` part).
+# The default is mode `suite` with five_platform_bringup: the bring-up (boot, install, node, launch, health, entry)
+# and four facts, nothing driven. With the manifest's `cards_bundle` (CIRISHarness >= 0.6.0) the card first run works:
+# dispatch spec five_platform_modular with mode `run` and target `new_id` (model mock), or `new_id_with_agent` (a
+# live model, once the host has an `ai` part).
 #
 # `agent: none` on purpose: the agent here IS the consumer's checkout, built and installed on each leg by
 # tools/dev/harness_build.py. The harness's `agent: build` takes a manifest `build.agent` whose output is one
@@ -41,7 +41,7 @@ on:
 permissions: {contents: read}
 jobs:
   harness:
-    uses: CIRISAI/CIRISHarness/.github/workflows/harness.yml@v0.5.1
+    uses: CIRISAI/CIRISHarness/.github/workflows/harness.yml@v0.6.0
     permissions: {contents: read}
     with:
       spec: ${{ inputs.spec || 'five_platform_bringup' }}

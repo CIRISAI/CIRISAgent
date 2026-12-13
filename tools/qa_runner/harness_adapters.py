@@ -295,6 +295,9 @@ class AgentDesktopHost:
             "CIRIS_HOME": str(paths.home),
             **leg.node_env,
         })
+        # The agent's app embeds the agent, so its wizard draws the "Your agent" step: the card context's mode is
+        # `agent` (CSD-083), with or without a model. The engine reads it for mode `run`; a caller's own value wins.
+        os.environ.setdefault("HARNESS_CARD_MODE", "agent")
         argv = ["xvfb-run", "-a", "-s", "-screen 0 1600x1200x24", java, "-jar", str(jar)]
         proc = _start(argv, env, paths.app_log, Path(leg.work) / APP_PID, Path(leg.work).parent)
         leg.test_url = f"http://127.0.0.1:{TEST_PORT}"

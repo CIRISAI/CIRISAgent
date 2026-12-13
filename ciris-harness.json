@@ -1,9 +1,10 @@
 {
   "harness": 2,
-  "$comment": "CIRISAgent's CIRISHarness manifest (CIRISAgent#1446). Members: host, adapters, runs, platform_legs, log_gate. TODO(cards_bundle): CIRISHarness 0.6.0 adds the member `cards_bundle` (the repository and a version; `pin` = requirements.txt `ciris-client==`), which fetches and sha256-checks ciris-client-<v>-cards.zip (CIRISClient#431) in resolve, gate, the legs and the planner. Add it then, and move the platform runs from mode `suite` (harness_runs/five_platform_bringup.yaml) to mode `run` with target `new_id` (mock) and `new_id_with_agent` (a live model, once the PlatformHost has an `ai` part): harness_runs/five_platform_modular.yaml. No card files are vendored in this repository (CIRISClient's check_csd5.py alone is 389 KB, over the 250 KB pre-commit limit). The log gate is GENERATED from EXPECTED_QA_INCIDENT_PATTERNS: python3 -m tools.qa_runner.harness_log_gate.",
+  "$comment": "CIRISAgent's CIRISHarness manifest (CIRISAgent#1446). Members: host, adapters, runs, platform_legs, log_gate, and cards_bundle (CIRISHarness >= 0.6.0): the card bundle ciris-client-<v>-cards.zip from CIRISClient's release (CIRISClient#431), `pin` read from requirements.txt `ciris-client==`, fetched and sha256-checked by resolve, gate, the legs and the planner. No card files are vendored in this repository. The log gate is GENERATED from EXPECTED_QA_INCIDENT_PATTERNS: python3 -m tools.qa_runner.harness_log_gate.",
   "host": "CIRISAgent",
   "adapters": "tools.qa_runner.harness_adapters",
   "runs": "tools/qa_runner/harness_runs",
   "platform_legs": "tools/qa_runner/harness_legs.yaml",
-  "log_gate": "tools/qa_runner/expected_incidents.json"
+  "log_gate": "tools/qa_runner/expected_incidents.json",
+  "cards_bundle": {"repo": "CIRISAI/CIRISClient", "version": "pin", "pin_from": "requirements.txt:^ciris-client==([0-9][0-9A-Za-z.+-]*)"}
 }

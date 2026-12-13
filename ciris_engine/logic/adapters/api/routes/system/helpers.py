@@ -410,10 +410,42 @@ async def check_processor_health(request: Request) -> bool:
     return False
 
 
+class _EmptyRegistryNotice:
+    """When the empty-registry answer is worth a WARNING.
+
+    `/health` is polled (a phone's app polls it every second while it starts), so a WARNING on every
+    empty-registry answer flooded the incidents log during a slow start: 52 identical lines on one
+    iOS boot, which the harness's log gate rightly failed. Warn the FIRST time in a process; after
+    that, DEBUG, until services have registered at least once. An empty registry AFTER services had
+    registered is the real signal (#943/#965: services that were there are gone), so it warns again.
+    The health answer itself is unchanged: 'critical' every time.
+    """
+
+    def __init__(self) -> None:
+        self.warned = False
+        self.seen_services = False
+
+    def services_present(self) -> None:
+        self.seen_services = True
+
+    def empty(self) -> None:
+        if not self.warned or self.seen_services:
+            how = "after services had registered" if self.warned else "first time in this process"
+            logger.warning(f"No services registered — reporting 'critical' rather than a vacuous 'healthy' ({how})")
+            self.warned, self.seen_services = True, False
+        else:
+            logger.debug("No services registered — still reporting 'critical' (warned once already)")
+
+
+_empty_registry_notice = _EmptyRegistryNotice()
+
+
 def determine_overall_status(init_complete: bool, processor_healthy: bool, services: Dict[str, Dict[str, int]]) -> str:
     """Determine overall system status based on components."""
     total_services = sum(s.get("available", 0) for s in services.values())
     healthy_services = sum(s.get("healthy", 0) for s in services.values())
+    if total_services > 0:
+        _empty_registry_notice.services_present()
 
     if not init_complete:
         return "initializing"
@@ -425,7 +457,7 @@ def determine_overall_status(init_complete: bool, processor_healthy: bool, servi
         # "healthy" (#943). Nothing has been verified in that case — it is the
         # same absence-reads-as-success shape, one level up from the provider
         # check. An agent with zero registered services is not well.
-        logger.warning("No services registered — reporting 'critical' rather than a vacuous 'healthy'")
+        _empty_registry_notice.empty()
         return "critical"
     elif healthy_services == total_services:
         return "healthy"

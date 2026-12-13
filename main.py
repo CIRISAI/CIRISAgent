@@ -832,6 +832,10 @@ def main(
         from ciris_engine.logic.config.env_utils import get_env_var
         from ciris_engine.logic.runtime.adapter_loader import AdapterLoader
         from ciris_engine.logic.setup.first_run import is_first_run
+        from ciris_engine.logic.utils import win_asyncio
+
+        # Windows: a client resetting its socket is not an agent error (win_asyncio).
+        win_asyncio.install(asyncio.get_running_loop())
 
         # Check for CIRIS_MOCK_LLM environment variable
         if not mock_llm and _check_mock_llm_env():

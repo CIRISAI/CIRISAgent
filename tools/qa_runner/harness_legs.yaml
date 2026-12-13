@@ -1,0 +1,30 @@
+# CIRISAgent's platform legs for CIRISHarness (manifest member `platform_legs`; ciris_harness/platform_leg.py).
+# The setup hook (.github/actions/harness-platform) does what only an Action can: here, xvfb on Linux.
+#
+# The desktop legs build nothing themselves: the agent wheel (with the desktop jar inside) is the manifest's
+# `build.agent`, built by the harness's build job (tools/dev/harness_build.py wheel) and installed by the host
+# (tools/qa_runner/harness_adapters.py `install`) from HARNESS_AGENT_WHEEL into a venv of the leg's own.
+#
+# macOS and Windows: AgentDesktopHost runs them (no xvfb; on Windows a process group stopped with taskkill /T).
+# The wheel is platform-tagged by the jar inside it, so it is built on each OS: ciris-harness.json
+# `build.agent.runs_on` (CIRISHarness >= 0.7.2), a map of runner OS to label:
+# {"linux": "ubuntu-latest", "macos": "macos-15", "windows": "windows-latest"}.
+#
+# android: the setup hook links Chaquopy's Python 3.10, fetches the pinned client .aar and installs the emulator with
+# its AVD proven; the build line below builds the debug APK on the leg's runner; AndroidHost boots the AVD and starts
+# the app at `node` with debug.ciris.* properties in place of an environment (mobile_main.apply_harness_properties
+# reads them on a debuggable build: the identity TTL, the mock model).
+#
+# ios: the setup hook builds the simulator app from this checkout (the substrate's simulator slice, the simulator
+# natives via apps/ios/scripts/build_sim_natives.sh, Resources and Python.xcframework, the client xcframeworks, then
+# apps/ios/scripts/rebuild_and_deploy.sh --quick --no-launch) and exports HARNESS_IOS_APP; IOSHost installs and
+# launches it. The app embeds its agent, so `node` launches the app: its limit covers the embedded Python's first
+# start (Resources extraction and 22 services), which the engine's iOS default (120 s) does not.
+harness_legs: 1
+java: "17"
+legs:
+  linux:   {build: null, why: "the agent wheel is the manifest's build.agent (the build job); the host installs it from HARNESS_AGENT_WHEEL"}
+  macos:   {build: null, why: "the agent wheel is the manifest's build.agent (the build job, on a macOS runner); the host installs it from HARNESS_AGENT_WHEEL"}
+  android: {build: "python3 tools/dev/harness_build.py android", limits: {boot: 1200, node: 600}, why: "the debug APK, built on the leg's runner with the client .aar the hook fetched"}
+  ios:     {build: null, limits: {node: 600}, why: "the setup hook builds and installs the simulator app (HARNESS_IOS_APP); the host launches it at `node`"}
+  windows: {build: null, why: "the agent wheel is the manifest's build.agent (the build job, on a Windows runner); the host installs it from HARNESS_AGENT_WHEEL"}

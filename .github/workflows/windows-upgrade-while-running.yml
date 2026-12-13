@@ -33,11 +33,13 @@ jobs:
       fail-fast: false
       matrix:
         mode: [pip-under-desktop, pip-under-server, upgrade-verb-desktop, upgrade-verb-server]
+    # Every pin below must still be on PyPI (2.19.x/0.5.24x were yanked from the
+    # index and the job failed before CIRIS was installed). Refreshed for 3.0.8.
     env:
       MODE: ${{ matrix.mode }}
       PYTHONUTF8: '1'
-      BASE: '2.19.1'
-      TARGET: '2.19.0'
+      BASE: '3.0.7'
+      TARGET: '3.0.6'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -57,7 +59,7 @@ jobs:
           New-Item -ItemType Directory -Force out | Out-Null
           $sp = python -c "import site; print(site.getsitepackages()[-1])"
           python -m pip install -q "ciris-agent==$env:BASE" 2>&1 | Select-Object -Last 2
-          python -m pip install -q --no-deps 'ciris-client==0.5.236' 'ciris-server==0.5.242' 2>&1 | Select-Object -Last 2
+          python -m pip install -q --no-deps 'ciris-client==0.6.7' 'ciris-server==0.6.8' 2>&1 | Select-Object -Last 2
           foreach ($f in 'ciris_engine\cli.py','ciris_engine\desktop_launcher.py','ciris_engine\upgrade.py','ciris_engine\_upgrade_helper.py','main.py') { Copy-Item "branch\$f" (Join-Path $sp $f) -Force }
 
           function Wait-Health($secs) {
@@ -78,7 +80,7 @@ jobs:
           if (Get-Process -Name 'ciris-agent' -ErrorAction SilentlyContinue) { $failed += 'ciris-agent.exe is still running: the launcher did not hand off' }
 
           if ($env:MODE -like 'pip-*') {
-            python -m pip install --force-reinstall --no-deps 'ciris-client==0.5.237' 'ciris-server==0.5.243' "ciris-agent==$env:TARGET" 2>&1 | Tee-Object out\pip.txt | Select-String -Pattern 'Successfully installed|ERROR|WinError' | ForEach-Object { $_.Line.Substring(0, [Math]::Min(190, $_.Line.Length)) }
+            python -m pip install --force-reinstall --no-deps 'ciris-client==0.6.8' 'ciris-server==0.6.10' "ciris-agent==$env:TARGET" 2>&1 | Tee-Object out\pip.txt | Select-String -Pattern 'Successfully installed|ERROR|WinError' | ForEach-Object { $_.Line.Substring(0, [Math]::Min(190, $_.Line.Length)) }
             if ($LASTEXITCODE -ne 0) { $failed += "pip exited $LASTEXITCODE under a running CIRIS" }
           } else {
             & $exe upgrade --to $env:TARGET 2>&1 | Out-File out\verb.txt

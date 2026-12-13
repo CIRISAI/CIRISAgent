@@ -4800,7 +4800,28 @@
     "chat_not_sent": "전송되지 않음",
     "community_applied_create": "방이 생성되었습니다.",
     "community_row_secondary_one": "멤버 1명 · 사용자의 역할: {role}",
-    "chat_subtitle_members_one": "멤버 1명 · 커뮤니티 범위"
+    "chat_subtitle_members_one": "멤버 1명 · 커뮤니티 범위",
+    "signin_link_refused": "노드가 사용자의 로그인을 소유자로 연결하지 않았습니다.",
+    "signin_link_link_taken": "이 로그인은 사용자의 CIRIS ID에 추가할 수 없습니다: 이미 다른 계정에 연결되어 있습니다.",
+    "signin_link_hold_expired": "사용자의 로그인이 연결되기 전에 만료되어, 나중에 이 로그인으로 로그인해도 소유자로서 사용자에게 도달하지 않을 수 있습니다.",
+    "signin_link_hold_unknown": "사용자의 로그인이 이미 사용되었거나 노드가 재시작되어 연결할 수 없었습니다. 나중에 이 로그인으로 로그인해도 소유자로서 사용자에게 도달하지 않을 수 있습니다.",
+    "signin_link_hold_wrong_provider": "해당 로그인은 다른 제공업체에서 이루어져 연결되지 않았습니다.",
+    "signin_link_native_token_invalid": "제공업체가 사용자의 로그인을 확인할 수 없어 연결되지 않았습니다. 다시 로그인하여 새로운 로그인을 받으세요.",
+    "signin_link_owner_pending": "이 노드에는 아직 소유자가 없어 사용자의 로그인을 연결할 수 없었습니다. 노드에 소유자가 지정되면 연결됩니다.",
+    "signin_link_not_owner": "이 기기는 소유자로 로그인되어 있지 않아 로그인을 연결할 수 없었습니다.",
+    "signin_link_invalid_session": "로그인이 연결되기 전에 소유자의 세션이 종료되었습니다. 소유자로 로그인한 후 다시 시도하세요.",
+    "signin_link_missing_bearer": "이 기기는 소유자로 로그인되어 있지 않아 로그인을 연결할 수 없었습니다.",
+    "signin_link_loopback_only": "로그인은 노드가 실행 중인 컴퓨터나 휴대폰에서만 연결할 수 있으며, 네트워크를 통해서는 연결할 수 없습니다.",
+    "signin_link_too_short": "그 비밀번호는 너무 짧습니다. 8자 이상을 사용하세요.",
+    "signin_link_username_taken": "그 사용자 이름은 이 노드에서 이미 사용 중입니다. 다른 이름을 선택하세요.",
+    "signin_not_linked_to_owner": "그 로그인은 이 기기의 소유자와 연결되어 있지 않아, 다른 사람으로 로그인되는 대신 로그아웃 상태로 유지됩니다. 이 기기를 설정할 때 사용했던 방법으로 로그인하세요.",
+    "signin_held_until_owner": "사용자의 로그인은 당분간 보류됩니다. 이 노드에는 아직 소유자가 없습니다: 설정을 완료하면 로그인이 소유자의 것이 됩니다.",
+    "signin_link_owner_has_one": "사용자의 CIRIS ID는 이미 다른 계정으로 로그인되어 있습니다. 두 번째 계정 추가 기능은 이후 업데이트에서 제공됩니다.",
+    "signin_link_missing_proof": "연결할 로그인이 없었습니다: 보류된 로그인과 제공업체 토큰이 모두 없었습니다.",
+    "signin_link_bad_request": "노드가 요청을 읽을 수 없어 아무것도 연결되지 않았습니다.",
+    "signin_link_store_unavailable": "노드가 지금 계정을 사용할 수 없어 로그인이 연결되지 않았습니다. 다시 시도하세요.",
+    "setup_apply_link": "로그인이 소유자인 사용자에게 도달하도록 설정하세요",
+    "setup_apply_owner_password": "이 기기의 소유자로서 사용할 비밀번호를 설정하세요"
   },
   "prompts": {
     "formatters": {
@@ -6777,7 +6798,14 @@
       "hold_expired": "이 로그인은 너무 오래 기다려 만료되었습니다. 다시 로그인하세요.",
       "hold_unknown": "이 로그인은 여기에 보관되어 있지 않습니다. 이미 사용되었거나 노드가 다시 시작되었습니다. 다시 로그인하세요.",
       "hold_wrong_provider": "이 로그인은 제출된 제공업체와 다른 제공업체로 이루어졌습니다.",
-      "intent_invalid": "그 로그인 링크는 유효하지 않았습니다. 다시 로그인하세요."
+      "intent_invalid": "그 로그인 링크는 유효하지 않았습니다. 다시 로그인하세요.",
+      "owner_pending": "이 노드에는 아직 소유자가 없습니다. 노드가 실행 중인 기기에서 설정을 완료한 후 로그인하세요.",
+      "link_bad_request": "연결 요청을 읽을 수 없었습니다.",
+      "link_missing_proof": "연결 요청에는 보류된 로그인 또는 제공업체 ID 토큰이 필요합니다.",
+      "link_not_owner": "소유자만 소유자 계정에 로그인을 연결할 수 있습니다.",
+      "link_owner_has_one": "소유자 계정에는 이미 다른 로그인이 연결되어 있습니다.",
+      "link_store_unavailable": "이 노드는 지금 계정을 사용할 수 없었습니다.",
+      "link_taken": "해당 로그인은 이미 이 노드의 다른 계정에 속해 있습니다."
     },
     "oauth_link": {
       "already_has_identity": "해당 계정에는 이미 연결된 로그인 ID가 있습니다. 교체하려면 먼저 삭제하세요.",
@@ -6826,7 +6854,21 @@
     "self_login_awaits_persist": "이런 방식의 로그인은 아직 이 기기에서 사용할 수 없습니다.",
     "signed_request_awaits_persist": "이 기기는 아직 서명된 요청을 확인할 수 없습니다.",
     "attestation_unavailable": "이런 종류의 진술은 아직 이 기기에서 기록할 수 없습니다.",
-    "delegation_unavailable": "타인을 대신하여 행동하는 기능은 아직 이 노드에서 사용할 수 없습니다."
+    "delegation_unavailable": "타인을 대신하여 행동하는 기능은 아직 이 노드에서 사용할 수 없습니다.",
+    "owner_password": {
+      "bad_request": "요청을 읽을 수 없었습니다.",
+      "not_owner": "소유자만 소유자의 비밀번호를 설정할 수 있습니다.",
+      "too_short": "비밀번호는 최소 8자 이상이어야 합니다.",
+      "username_taken": "해당 로그인 이름은 여기서 다른 계정에 속해 있습니다."
+    },
+    "remember": {
+      "account_inactive": "이 기기가 로그인되어 있던 계정이 사라졌거나 비활성화되었습니다.",
+      "bad_request": "요청을 읽을 수 없었습니다.",
+      "delegated": "위임된 권한 부여는 로그인 상태를 유지할 수 없습니다.",
+      "session_invalid": "유효하지 않거나 만료된 세션",
+      "store_unavailable": "이 노드는 지금 로그인 상태를 유지할 수 없습니다(봉인된 세션 저장소가 열려 있지 않습니다).",
+      "unknown": "이 기기는 더 이상 로그인 상태가 유지되지 않습니다. 다시 로그인하세요."
+    }
   },
   "setup_validation_age_required": "연령대를 선택하세요",
   "setup_validation_username_reserved": "사용자 이름 'admin'은 예약되어 있습니다. 다른 사용자 이름을 선택하세요.",

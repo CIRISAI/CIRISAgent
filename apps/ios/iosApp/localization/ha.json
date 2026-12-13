@@ -4898,7 +4898,28 @@
     "chat_not_sent": "Ba a aika ba",
     "community_applied_create": "An ƙirƙiri ɗakin.",
     "community_row_secondary_one": "Memba 1 · matsayinku: {role}",
-    "chat_subtitle_members_one": "memba 1 · iyakar al'umma"
+    "chat_subtitle_members_one": "memba 1 · iyakar al'umma",
+    "setup_apply_link": "Sa shigarku ya kai ku a matsayin mai na'urar",
+    "setup_apply_owner_password": "Saita kalmar sirrinku a matsayin mai wannan na'urar",
+    "signin_link_refused": "Kumburin bai haɗa shigarku da ku a matsayin mai na'urar ba.",
+    "signin_link_link_taken": "Ba a iya ƙara wannan shigar zuwa CIRIS ID ɗinku ba: an riga an haɗa ta da wani asusu.",
+    "signin_link_hold_expired": "Shigarku ta ƙare kafin a haɗa ta da ku, don haka shiga da ita daga baya na iya kasa kai muku a matsayin mai na'urar.",
+    "signin_link_hold_unknown": "An riga an yi amfani da shigarku, ko kuma kumburin ya sake kunnawa, don haka ba a iya haɗa ta da ku ba. Shiga da ita daga baya na iya kasa kai muku a matsayin mai na'urar.",
+    "signin_link_hold_wrong_provider": "An yi wannan shigar da wani mai ba da sabis daban, don haka ba a haɗa ta ba.",
+    "signin_link_native_token_invalid": "Mai ba da sabis ɗin bai iya tabbatar da shigarku ba, don haka ba a haɗa ta ba. Ku sake shiga domin samun sabuwa.",
+    "signin_link_owner_pending": "Wannan kumburi ba shi da mai shi tukuna, don haka ba a iya haɗa shigarku ba. Za a haɗa ta ne lokacin da kumburin ya sami mai shi.",
+    "signin_link_not_owner": "Wannan na'urar ba ta shiga a matsayin mai na'urar ba, don haka ba a iya haɗa shigar ba.",
+    "signin_link_invalid_session": "Zaman mai na'urar ya ƙare kafin a haɗa shigar. Ku shiga a matsayin mai na'urar sannan ku sake gwadawa.",
+    "signin_link_missing_bearer": "Wannan na'urar ba a shiga mata a matsayin mai na'urar ba, don haka ba a iya haɗa shigar ba.",
+    "signin_link_loopback_only": "Ana iya haɗa shiga ne kawai a kwamfutar ko wayar da kumburin yake gudana a kai, ba ta hanyar sadarwa ba.",
+    "signin_link_too_short": "Wannan kalmar sirri gajeriya ce sosai. Yi amfani da aƙalla haruffa 8.",
+    "signin_link_username_taken": "An riga an ɗauki wannan sunan mai amfani a wannan kumburi. Zaɓi wani.",
+    "signin_not_linked_to_owner": "Wannan shigar ba a haɗa ta da mai wannan na'urar ba, don haka za ku kasance a waje maimakon ku shiga a matsayin wani. Ku shiga yadda kuka yi lokacin da kuka kafa wannan na'urar.",
+    "signin_held_until_owner": "An ajiye shigarku na ɗan lokaci. Wannan kumburi ba shi da mai shi tukuna: ku gama kafa shi, sai shigar ta zama ta mai shi.",
+    "signin_link_owner_has_one": "CIRIS ID ɗinku ya riga yana shiga da wani asusu dabam. Ƙara na biyu zai zo a sabuntawa ta gaba.",
+    "signin_link_missing_proof": "Babu shiga da za a haɗa: shigar da aka riƙe da alamar shiga ta mai ba da sabis duka sun ɓace.",
+    "signin_link_bad_request": "Kumburin ya kasa karanta buƙatar, don haka ba a haɗa komai ba.",
+    "signin_link_store_unavailable": "Kumburin ya kasa amfani da asusuwansa yanzu, don haka ba a haɗa shigar ba. Sake gwadawa."
   },
   "conscience": {
     "ponder_attempted": "Na yi ƙoƙarin {action}",
@@ -6777,7 +6798,14 @@
       "hold_expired": "Wannan shigar ya jira da yawa kuma ya ƙare. Sake shiga.",
       "hold_unknown": "Ba a riƙe wannan shigar a nan ba: an riga an yi amfani da shi, ko kuma node ɗin ya sake farawa. Sake shiga.",
       "hold_wrong_provider": "An yi wannan shigar da wani mai bayarwa daban da wanda aka gabatar masa da shi.",
-      "intent_invalid": "Wannan hanyar shiga ba ta da inganci. Sake shiga."
+      "intent_invalid": "Wannan hanyar shiga ba ta da inganci. Sake shiga.",
+      "owner_pending": "Wannan kumburi ba shi da mai shi tukuna. Ku gama kafa shi a na'urar da kumburin yake gudana a kai, sannan ku shiga.",
+      "link_bad_request": "Ba a iya karanta buƙatar haɗin ba.",
+      "link_missing_proof": "Buƙatar haɗin tana buƙatar shiga da aka riƙe ko alamar shiga ta ID daga mai ba da sabis.",
+      "link_not_owner": "Mai mallaka kawai zai iya haɗa shiga da asusun mai mallaka.",
+      "link_owner_has_one": "Asusun mai mallaka ya riga ya ɗauki wata shiga dabam.",
+      "link_store_unavailable": "Wannan kumburi ya kasa amfani da asusuwansa yanzu.",
+      "link_taken": "Wannan shiga ta riga ta kasance ta wani asusu dabam a kan wannan kumburi."
     },
     "oauth_link": {
       "already_has_identity": "Wannan asusun ya riga yana da shaidar shiga da aka haɗa. Ka fara cire ta idan kana son maye gurbinta.",
@@ -6826,7 +6854,21 @@
     "self_login_awaits_persist": "Shiga ta wannan hanyar ba ta samuwa a wannan na'urar tukuna.",
     "signed_request_awaits_persist": "Wannan na'urar ba za ta iya bincika buƙatun da aka sanya wa hannu ba tukuna.",
     "attestation_unavailable": "Wannan irin bayani ba za a iya rubuta shi a kan wannan na'ura ba tukuna.",
-    "delegation_unavailable": "Aiki a madadin wani ba ya samuwa a kan wannan kumburi tukuna."
+    "delegation_unavailable": "Aiki a madadin wani ba ya samuwa a kan wannan kumburi tukuna.",
+    "owner_password": {
+      "bad_request": "Ba a iya karanta buƙatar ba.",
+      "not_owner": "Mai mallaka kawai zai iya saita kalmar sirrin mai mallaka.",
+      "too_short": "Kalmar sirri tana buƙatar aƙalla haruffa 8.",
+      "username_taken": "Wannan sunan shiga na wani asusu dabam ne a nan."
+    },
+    "remember": {
+      "account_inactive": "Asusun da wannan na'ura ta shiga ciki ya ɓace ko an kashe shi.",
+      "bad_request": "Ba a iya karanta buƙatar ba.",
+      "delegated": "Ba za a iya riƙe izinin wakilci cikin shiga ba.",
+      "session_invalid": "zama marar inganci ko wanda ya ƙare",
+      "store_unavailable": "Wannan kumburi ba zai iya riƙe shiga a yanzu ba (ma'adanar zamansa da aka rufe ba a buɗe take ba).",
+      "unknown": "Ba a ƙara riƙe wannan na'ura cikin shiga ba. Sake shiga."
+    }
   },
   "setup_validation_age_required": "Don Allah ku zaɓi kewayon shekarunku.",
   "setup_validation_username_reserved": "An tanadi sunan mai amfani 'admin'. Don Allah ku zaɓi wani sunan mai amfani na daban.",

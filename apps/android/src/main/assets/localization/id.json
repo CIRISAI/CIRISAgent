@@ -4898,7 +4898,28 @@
     "chat_not_sent": "Tidak dikirim",
     "community_applied_create": "Ruangan telah dibuat.",
     "community_row_secondary_one": "1 anggota · peran Anda: {role}",
-    "chat_subtitle_members_one": "1 anggota · lingkup komunitas"
+    "chat_subtitle_members_one": "1 anggota · lingkup komunitas",
+    "setup_apply_link": "Jadikan proses masuk Anda sampai kepada Anda sebagai pemilik",
+    "setup_apply_owner_password": "Atur kata sandi Anda sebagai pemilik perangkat ini",
+    "signin_link_refused": "Node ini tidak menautkan proses masuk Anda kepada Anda sebagai pemilik.",
+    "signin_link_link_taken": "Proses masuk ini tidak dapat ditambahkan ke CIRIS ID Anda: ini sudah ditautkan ke sebuah akun.",
+    "signin_link_hold_expired": "Proses masuk Anda kedaluwarsa sebelum dapat ditautkan kepada Anda, sehingga masuk dengannya nanti mungkin tidak akan sampai kepada Anda sebagai pemilik.",
+    "signin_link_hold_unknown": "Proses masuk Anda sudah digunakan, atau node telah dimulai ulang, sehingga tidak dapat ditautkan kepada Anda. Masuk dengannya nanti mungkin tidak akan sampai kepada Anda sebagai pemilik.",
+    "signin_link_hold_wrong_provider": "Proses masuk itu dilakukan dengan penyedia yang berbeda, sehingga tidak ditautkan.",
+    "signin_link_native_token_invalid": "Penyedia tidak dapat mengonfirmasi proses masuk Anda, sehingga tidak ditautkan. Masuklah lagi untuk mendapatkan yang baru.",
+    "signin_link_owner_pending": "Node ini belum memiliki pemilik, sehingga proses masuk Anda tidak dapat ditautkan. Proses masuk akan ditautkan saat node mendapatkan pemiliknya.",
+    "signin_link_not_owner": "Perangkat ini tidak masuk sebagai pemilik, sehingga proses masuk tidak dapat ditautkan.",
+    "signin_link_invalid_session": "Sesi pemilik berakhir sebelum proses masuk dapat ditautkan. Masuklah sebagai pemilik dan coba lagi.",
+    "signin_link_missing_bearer": "Perangkat ini tidak masuk sebagai pemilik, sehingga proses masuk tidak dapat ditautkan.",
+    "signin_link_loopback_only": "Proses masuk hanya dapat ditautkan di komputer atau ponsel tempat node berjalan, bukan melalui jaringan.",
+    "signin_link_too_short": "Kata sandi itu terlalu pendek. Gunakan setidaknya 8 karakter.",
+    "signin_link_username_taken": "Nama pengguna itu sudah digunakan di node ini. Pilih yang lain.",
+    "signin_not_linked_to_owner": "Proses masuk itu tidak tertaut dengan pemilik perangkat ini, sehingga Anda tetap keluar alih-alih masuk sebagai orang lain. Masuklah dengan cara yang sama seperti saat Anda menyiapkan perangkat ini.",
+    "signin_held_until_owner": "Proses masuk Anda dipertahankan untuk saat ini. Node ini belum memiliki pemilik: selesaikan penyiapannya, dan proses masuk ini akan menjadi milik pemilik.",
+    "signin_link_owner_has_one": "CIRIS ID Anda sudah masuk dengan akun lain. Penambahan akun kedua akan hadir di pembaruan mendatang.",
+    "signin_link_missing_proof": "Tidak ada proses masuk untuk ditautkan: proses masuk yang ditahan maupun token dari penyedia sama-sama tidak ada.",
+    "signin_link_bad_request": "Node tidak dapat membaca permintaan tersebut, sehingga tidak ada yang ditautkan.",
+    "signin_link_store_unavailable": "Node tidak dapat menggunakan akunnya saat ini, sehingga proses masuk tidak ditautkan. Coba lagi."
   },
   "conscience": {
     "ponder_attempted": "Saya mencoba untuk {action}",
@@ -6777,7 +6798,14 @@
       "hold_expired": "Proses masuk ini menunggu terlalu lama dan sudah kedaluwarsa. Masuk lagi.",
       "hold_unknown": "Proses masuk ini tidak disimpan di sini: sudah digunakan, atau node dimulai ulang. Masuk lagi.",
       "hold_wrong_provider": "Proses masuk ini dilakukan dengan penyedia yang berbeda dari penyedia tempat ia diajukan.",
-      "intent_invalid": "Tautan masuk itu tidak valid. Masuk lagi."
+      "intent_invalid": "Tautan masuk itu tidak valid. Masuk lagi.",
+      "owner_pending": "Node ini belum memiliki pemilik. Selesaikan penyiapannya di perangkat tempat node ini berjalan, lalu masuk.",
+      "link_bad_request": "Permintaan tautan tidak dapat dibaca.",
+      "link_missing_proof": "Permintaan tautan memerlukan proses masuk yang ditahan atau token ID dari penyedia.",
+      "link_not_owner": "Hanya pemilik yang dapat menautkan proses masuk ke akun pemilik.",
+      "link_owner_has_one": "Akun pemilik sudah memiliki proses masuk yang berbeda.",
+      "link_store_unavailable": "Node ini tidak dapat menggunakan akunnya saat ini.",
+      "link_taken": "Proses masuk itu sudah dimiliki oleh akun lain di node ini."
     },
     "oauth_link": {
       "already_has_identity": "Akun tersebut sudah memiliki identitas masuk yang tertaut. Hapus dulu jika Anda ingin menggantinya.",
@@ -6826,7 +6854,21 @@
     "self_login_awaits_persist": "Masuk dengan cara ini belum tersedia di perangkat ini.",
     "signed_request_awaits_persist": "Perangkat ini belum dapat memeriksa permintaan yang ditandatangani.",
     "attestation_unavailable": "Jenis pernyataan ini belum dapat dicatat di perangkat ini.",
-    "delegation_unavailable": "Bertindak atas nama orang lain belum tersedia di perangkat ini."
+    "delegation_unavailable": "Bertindak atas nama orang lain belum tersedia di perangkat ini.",
+    "owner_password": {
+      "bad_request": "Permintaan tidak dapat dibaca.",
+      "not_owner": "Hanya pemilik yang dapat mengatur kata sandi pemilik.",
+      "too_short": "Kata sandi memerlukan setidaknya 8 karakter.",
+      "username_taken": "Nama masuk itu dimiliki oleh akun lain di sini."
+    },
+    "remember": {
+      "account_inactive": "Akun tempat perangkat ini masuk sudah tidak ada atau telah dinonaktifkan.",
+      "bad_request": "Permintaan tidak dapat dibaca.",
+      "delegated": "Izin yang didelegasikan tidak dapat dipertahankan tetap masuk.",
+      "session_invalid": "sesi tidak valid atau telah kedaluwarsa",
+      "store_unavailable": "Node ini tidak dapat mempertahankan proses masuk saat ini (penyimpanan sesi tersegelnya tidak terbuka).",
+      "unknown": "Perangkat ini tidak lagi dipertahankan tetap masuk. Masuk kembali."
+    }
   },
   "setup_validation_age_required": "Silakan pilih rentang usia Anda.",
   "setup_validation_username_reserved": "Nama pengguna 'admin' sudah dicadangkan. Silakan pilih nama pengguna lain.",

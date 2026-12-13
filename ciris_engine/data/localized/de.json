@@ -4800,7 +4800,28 @@
     "chat_not_sent": "Nicht gesendet",
     "community_applied_create": "Der Raum wurde erstellt.",
     "community_row_secondary_one": "1 Mitglied · Ihre Rolle: {role}",
-    "chat_subtitle_members_one": "1 Mitglied · Community-Bereich"
+    "chat_subtitle_members_one": "1 Mitglied · Community-Bereich",
+    "setup_apply_owner_password": "Legen Sie Ihr Passwort als Eigentümer dieses Geräts fest",
+    "signin_link_refused": "Der Knoten hat Ihre Anmeldung nicht mit Ihnen als Eigentümer verknüpft.",
+    "signin_link_link_taken": "Diese Anmeldung kann nicht zu Ihrer CIRIS-ID hinzugefügt werden: Sie ist bereits mit einem Konto verknüpft.",
+    "signin_link_hold_expired": "Ihre Anmeldung ist abgelaufen, bevor sie mit Ihnen verknüpft werden konnte. Eine spätere Anmeldung damit erreicht Sie möglicherweise nicht als Eigentümer.",
+    "signin_link_hold_unknown": "Ihre Anmeldung wurde bereits verwendet, oder der Knoten wurde neu gestartet, sodass sie nicht mit Ihnen verknüpft werden konnte. Eine spätere Anmeldung damit erreicht Sie möglicherweise nicht als Eigentümer.",
+    "signin_link_hold_wrong_provider": "Diese Anmeldung erfolgte mit einem anderen Anbieter und wurde daher nicht verknüpft.",
+    "signin_link_native_token_invalid": "Der Anbieter konnte Ihre Anmeldung nicht bestätigen, daher wurde sie nicht verknüpft. Melden Sie sich erneut an, um eine neue zu erhalten.",
+    "signin_link_owner_pending": "Dieser Knoten hat noch keinen Eigentümer, daher konnte Ihre Anmeldung nicht verknüpft werden. Sie wird verknüpft, sobald der Knoten seinen Eigentümer erhält.",
+    "signin_link_not_owner": "Dieses Gerät ist nicht als Eigentümer angemeldet, daher konnte die Anmeldung nicht verknüpft werden.",
+    "signin_link_invalid_session": "Die Sitzung des Eigentümers wurde beendet, bevor die Anmeldung verknüpft werden konnte. Melden Sie sich als Eigentümer an und versuchen Sie es erneut.",
+    "signin_link_missing_bearer": "Dieses Gerät war nicht als Eigentümer angemeldet, daher konnte die Anmeldung nicht verknüpft werden.",
+    "signin_link_loopback_only": "Anmeldungen können nur auf dem Computer oder Telefon, auf dem der Knoten läuft, verknüpft werden, nicht über das Netzwerk.",
+    "signin_link_too_short": "Dieses Passwort ist zu kurz. Verwenden Sie mindestens 8 Zeichen.",
+    "signin_link_username_taken": "Dieser Benutzername ist auf diesem Knoten bereits vergeben. Wählen Sie einen anderen.",
+    "signin_not_linked_to_owner": "Diese Anmeldung ist nicht mit dem Eigentümer dieses Geräts verknüpft, daher bleiben Sie abgemeldet, anstatt als jemand anderes angemeldet zu werden. Melden Sie sich so an, wie Sie es bei der Einrichtung dieses Geräts getan haben.",
+    "signin_held_until_owner": "Ihre Anmeldung wird vorerst aufbewahrt. Dieser Knoten hat noch keinen Eigentümer: Schließen Sie die Einrichtung ab, und die Anmeldung wird dem Eigentümer zugeordnet.",
+    "signin_link_owner_has_one": "Ihre CIRIS-ID meldet sich bereits mit einem anderen Konto an. Das Hinzufügen eines zweiten Kontos folgt in einem späteren Update.",
+    "signin_link_missing_proof": "Es gab keine Anmeldung zum Verknüpfen: Sowohl die vorgehaltene Anmeldung als auch das Token des Anbieters fehlten.",
+    "signin_link_bad_request": "Der Knoten konnte die Anfrage nicht lesen, daher wurde nichts verknüpft.",
+    "signin_link_store_unavailable": "Der Knoten konnte seine Konten gerade nicht verwenden, daher wurde die Anmeldung nicht verknüpft. Versuchen Sie es erneut.",
+    "setup_apply_link": "Dafür sorgen, dass Ihre Anmeldung Sie als Eigentümer erreicht"
   },
   "prompts": {
     "formatters": {
@@ -6777,7 +6798,14 @@
       "hold_expired": "Diese Anmeldung hat zu lange gewartet und ist abgelaufen. Melden Sie sich erneut an.",
       "hold_unknown": "Diese Anmeldung wird hier nicht vorgehalten: Sie wurde bereits verwendet, oder der Knoten wurde neu gestartet. Melden Sie sich erneut an.",
       "hold_wrong_provider": "Diese Anmeldung erfolgte bei einem anderen Anbieter als dem, bei dem sie vorgelegt wurde.",
-      "intent_invalid": "Dieser Anmeldelink war ungültig. Melden Sie sich erneut an."
+      "intent_invalid": "Dieser Anmeldelink war ungültig. Melden Sie sich erneut an.",
+      "owner_pending": "Dieser Knoten hat noch keinen Eigentümer. Schließen Sie die Einrichtung auf dem Gerät ab, auf dem der Knoten läuft, und melden Sie sich dann an.",
+      "link_bad_request": "Die Verknüpfungsanfrage konnte nicht gelesen werden.",
+      "link_missing_proof": "Die Verknüpfungsanfrage benötigt eine vorgehaltene Anmeldung oder ein ID-Token des Anbieters.",
+      "link_not_owner": "Nur der Eigentümer kann eine Anmeldung mit dem Eigentümerkonto verknüpfen.",
+      "link_owner_has_one": "Das Eigentümerkonto verfügt bereits über eine andere Anmeldung.",
+      "link_store_unavailable": "Dieser Knoten konnte seine Konten gerade nicht verwenden.",
+      "link_taken": "Diese Anmeldung gehört bereits zu einem anderen Konto auf diesem Knoten."
     },
     "oauth_link": {
       "already_has_identity": "Für dieses Konto ist bereits eine Anmeldeidentität verknüpft. Entfernen Sie sie zuerst, wenn Sie sie ersetzen möchten.",
@@ -6826,7 +6854,21 @@
     "self_login_awaits_persist": "Die Anmeldung auf diese Weise ist auf diesem Gerät noch nicht verfügbar.",
     "signed_request_awaits_persist": "Dieses Gerät kann signierte Anfragen noch nicht überprüfen.",
     "attestation_unavailable": "Diese Art von Kontoauszug kann auf diesem Gerät noch nicht aufgezeichnet werden.",
-    "delegation_unavailable": "Das Handeln im Auftrag einer anderen Person ist auf diesem Knoten noch nicht verfügbar."
+    "delegation_unavailable": "Das Handeln im Auftrag einer anderen Person ist auf diesem Knoten noch nicht verfügbar.",
+    "owner_password": {
+      "bad_request": "Die Anfrage konnte nicht gelesen werden.",
+      "not_owner": "Nur der Eigentümer kann das Passwort des Eigentümers festlegen.",
+      "too_short": "Das Passwort muss mindestens 8 Zeichen lang sein.",
+      "username_taken": "Dieser Anmeldename gehört hier zu einem anderen Konto."
+    },
+    "remember": {
+      "account_inactive": "Das Konto, bei dem dieses Gerät angemeldet war, existiert nicht mehr oder wurde deaktiviert.",
+      "bad_request": "Die Anfrage konnte nicht gelesen werden.",
+      "delegated": "Eine delegierte Berechtigung kann nicht dauerhaft angemeldet bleiben.",
+      "session_invalid": "ungültige oder abgelaufene Sitzung",
+      "store_unavailable": "Dieser Knoten kann gerade keine Anmeldung aufrechterhalten (sein versiegelter Sitzungsspeicher ist nicht geöffnet).",
+      "unknown": "Dieses Gerät bleibt nicht mehr dauerhaft angemeldet. Melden Sie sich erneut an."
+    }
   },
   "setup_validation_age_required": "Bitte wählen Sie Ihre Altersgruppe.",
   "setup_validation_username_reserved": "Der Benutzername „admin“ ist reserviert. Bitte wählen Sie einen anderen Benutzernamen.",

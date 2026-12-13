@@ -4800,7 +4800,28 @@
     "chat_not_sent": "No enviado",
     "community_applied_create": "La sala está creada.",
     "community_row_secondary_one": "1 miembro · tu rol: {role}",
-    "chat_subtitle_members_one": "1 miembro · ámbito de comunidad"
+    "chat_subtitle_members_one": "1 miembro · ámbito de comunidad",
+    "setup_apply_link": "Haz que tu inicio de sesión llegue a ti como propietario",
+    "setup_apply_owner_password": "Establece tu contraseña como propietario de este dispositivo",
+    "signin_link_refused": "El nodo no vinculó tu inicio de sesión a ti como propietario.",
+    "signin_link_link_taken": "Este inicio de sesión no se puede añadir a tu ID de CIRIS: ya está vinculado a una cuenta.",
+    "signin_link_hold_expired": "Tu inicio de sesión caducó antes de poder vincularse a ti, así que iniciar sesión con él más tarde podría no llegar a ti como propietario.",
+    "signin_link_hold_unknown": "Tu inicio de sesión ya se usó, o el nodo se reinició, así que no se pudo vincular a ti. Iniciar sesión con él más tarde podría no llegar a ti como propietario.",
+    "signin_link_hold_wrong_provider": "Ese inicio de sesión se hizo con un proveedor distinto, así que no se vinculó.",
+    "signin_link_native_token_invalid": "El proveedor no pudo confirmar tu inicio de sesión, así que no se vinculó. Vuelve a iniciar sesión para obtener uno nuevo.",
+    "signin_link_owner_pending": "Este nodo todavía no tiene propietario, así que tu inicio de sesión no se pudo vincular. Se vinculará cuando el nodo obtenga su propietario.",
+    "signin_link_not_owner": "Este dispositivo no ha iniciado sesión como propietario, así que el inicio de sesión no se pudo vincular.",
+    "signin_link_invalid_session": "La sesión del propietario terminó antes de que el inicio de sesión pudiera vincularse. Inicia sesión como propietario y vuelve a intentarlo.",
+    "signin_link_missing_bearer": "Este dispositivo no había iniciado sesión como propietario, así que el inicio de sesión no se pudo vincular.",
+    "signin_link_loopback_only": "Los inicios de sesión solo se pueden vincular en el equipo o teléfono donde se ejecuta el nodo, no a través de la red.",
+    "signin_link_too_short": "Esa contraseña es demasiado corta. Usa al menos 8 caracteres.",
+    "signin_link_username_taken": "Ese nombre de usuario ya está en uso en este nodo. Elige otro.",
+    "signin_not_linked_to_owner": "Ese inicio de sesión no está vinculado al propietario de este dispositivo, así que permaneces desconectado en lugar de iniciar sesión como otra persona. Inicia sesión de la misma forma en que lo hiciste al configurar este dispositivo.",
+    "signin_held_until_owner": "Tu inicio de sesión se conserva por ahora. Este nodo todavía no tiene propietario: finaliza su configuración y el inicio de sesión pasará a ser del propietario.",
+    "signin_link_owner_has_one": "Tu ID de CIRIS ya inicia sesión con otra cuenta. Añadir una segunda llegará en una actualización posterior.",
+    "signin_link_missing_proof": "No había ningún inicio de sesión para vincular: faltaban tanto el inicio de sesión retenido como el token del proveedor.",
+    "signin_link_bad_request": "El nodo no pudo leer la solicitud, así que no se vinculó nada.",
+    "signin_link_store_unavailable": "El nodo no pudo usar sus cuentas en este momento, así que el inicio de sesión no se vinculó. Vuelve a intentarlo."
   },
   "prompts": {
     "formatters": {
@@ -6802,7 +6823,14 @@
       "hold_expired": "Este inicio de sesión esperó demasiado y caducó. Vuelve a iniciar sesión.",
       "hold_unknown": "Este inicio de sesión no se guarda aquí: ya se usó, o el nodo se reinició. Vuelve a iniciar sesión.",
       "hold_wrong_provider": "Este inicio de sesión se hizo con un proveedor distinto del que lo recibió.",
-      "intent_invalid": "Ese enlace de inicio de sesión no era válido. Vuelve a iniciar sesión."
+      "intent_invalid": "Ese enlace de inicio de sesión no era válido. Vuelve a iniciar sesión.",
+      "owner_pending": "Este nodo todavía no tiene propietario. Finaliza su configuración en el dispositivo donde se ejecuta el nodo y, después, inicia sesión.",
+      "link_bad_request": "La solicitud de vinculación no pudo leerse.",
+      "link_missing_proof": "La solicitud de vinculación necesita un inicio de sesión retenido o un token de ID del proveedor.",
+      "link_not_owner": "Solo el propietario puede vincular un inicio de sesión a la cuenta del propietario.",
+      "link_owner_has_one": "La cuenta del propietario ya tiene un inicio de sesión diferente.",
+      "link_store_unavailable": "Este nodo no pudo usar sus cuentas en este momento.",
+      "link_taken": "Ese inicio de sesión ya pertenece a otra cuenta en este nodo."
     },
     "oauth_link": {
       "already_has_identity": "Esa cuenta ya tiene una identidad de inicio de sesión vinculada. Elimínala primero si quieres reemplazarla.",
@@ -6851,7 +6879,21 @@
     "self_login_awaits_persist": "Iniciar sesión de esta manera todavía no está disponible en este dispositivo.",
     "signed_request_awaits_persist": "Este dispositivo todavía no puede verificar solicitudes firmadas.",
     "attestation_unavailable": "Este tipo de declaración todavía no se puede registrar en este dispositivo.",
-    "delegation_unavailable": "Actuar en nombre de otra persona no está disponible en este dispositivo todavía."
+    "delegation_unavailable": "Actuar en nombre de otra persona no está disponible en este dispositivo todavía.",
+    "owner_password": {
+      "bad_request": "La solicitud no pudo leerse.",
+      "not_owner": "Solo el propietario puede establecer la contraseña del propietario.",
+      "too_short": "La contraseña necesita al menos 8 caracteres.",
+      "username_taken": "Ese nombre de inicio de sesión pertenece a otra cuenta aquí."
+    },
+    "remember": {
+      "account_inactive": "La cuenta con la que este dispositivo había iniciado sesión ya no existe o está desactivada.",
+      "bad_request": "La solicitud no pudo leerse.",
+      "delegated": "Una concesión delegada no puede mantenerse con la sesión iniciada.",
+      "session_invalid": "sesión no válida o caducada",
+      "store_unavailable": "Este nodo no puede mantener un inicio de sesión en este momento (su almacén sellado de sesiones no está abierto).",
+      "unknown": "Este dispositivo ya no mantiene la sesión iniciada. Vuelve a iniciar sesión."
+    }
   },
   "setup_validation_age_required": "Por favor, elige tu rango de edad.",
   "setup_validation_username_reserved": "El nombre de usuario «admin» está reservado. Elige un nombre de usuario diferente.",

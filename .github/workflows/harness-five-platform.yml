@@ -43,9 +43,9 @@ jobs:
     with:
       spec: ${{ inputs.spec || 'five_platform_first_run' }}
       mode: ${{ inputs.mode || 'run' }}
-      platforms: ${{ inputs.platforms || 'ios' }}
-      target: ${{ inputs.target || (inputs.mode == 'suite' && '' || 'new_id') }}
-      model: ${{ inputs.model || 'mock' }}
+      platforms: ${{ inputs.platforms || 'linux' }}
+      target: ${{ inputs.target || (inputs.mode == 'suite' && '' || 'new_id_with_agent') }}
+      model: ${{ inputs.model || 'mock:llm' }}
       agent: build:${{ github.sha }}
       client: pin
       server: pin

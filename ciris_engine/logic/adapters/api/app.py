@@ -433,7 +433,8 @@ def _declare_held_refusal(app: FastAPI) -> None:
         spec = generate()
         schemas = spec.setdefault("components", {}).setdefault("schemas", {})
         schemas.setdefault(
-            "AgentConditionRefusal", AgentConditionRefusal.model_json_schema(ref_template="#/components/schemas/{model}")
+            "AgentConditionRefusal",
+            AgentConditionRefusal.model_json_schema(ref_template="#/components/schemas/{model}"),
         )
         schemas.setdefault(
             "HeldRefusalBody",

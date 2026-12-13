@@ -6,6 +6,7 @@ the FFI seam (``tree_verify._ffi_verify_tree`` for the mapping layer,
 ``tree_verify._load_verify_ffi_lib`` / a fake CDLL for the ctypes layer) to
 keep the suite hermetic and fast.
 """
+
 from __future__ import annotations
 
 import ctypes
@@ -17,7 +18,6 @@ from typing import Any, Dict, List, Optional
 from unittest.mock import MagicMock, patch
 
 from ciris_engine.logic.services.infrastructure.authentication.attestation import tree_verify
-
 
 # ---------------------------------------------------------------------------
 # get_default_agent_version
@@ -308,9 +308,7 @@ def test_run_tree_verify_project_is_parameterizable(tmp_path):
     fake_ffi = MagicMock(return_value=_stub_verify_tree_result(project="ciris-lens-core"))
 
     with patch.object(tree_verify, "_ffi_verify_tree", fake_ffi):
-        result = tree_verify.run_tree_verify(
-            agent_version="0.4.1", agent_root=str(tmp_path), project="ciris-lens-core"
-        )
+        result = tree_verify.run_tree_verify(agent_version="0.4.1", agent_root=str(tmp_path), project="ciris-lens-core")
 
     assert result is not None
     # The override flows straight into the FFI request...

@@ -57,9 +57,7 @@ def test_service_exposes_is_healthy(module_path: str, class_name: str) -> None:
 
 
 @pytest.mark.parametrize("module_path,class_name", REGISTERED_ADAPTER_SERVICES)
-def test_is_healthy_returns_a_bool_not_a_coroutine_of_none(
-    module_path: str, class_name: str
-) -> None:
+def test_is_healthy_returns_a_bool_not_a_coroutine_of_none(module_path: str, class_name: str) -> None:
     """Signature conformance: awaited or not, the answer must be a real bool."""
     cls = _load(module_path, class_name)
     fn = cls.is_healthy
@@ -67,15 +65,15 @@ def test_is_healthy_returns_a_bool_not_a_coroutine_of_none(
     sig = inspect.signature(fn)
     assert list(sig.parameters)[:1] == ["self"], f"{class_name}.is_healthy must be a method"
     ret = sig.return_annotation
-    assert ret in (bool, "bool", inspect.Signature.empty), (
-        f"{class_name}.is_healthy should return bool, annotated {ret!r}"
-    )
+    assert ret in (
+        bool,
+        "bool",
+        inspect.Signature.empty,
+    ), f"{class_name}.is_healthy should return bool, annotated {ret!r}"
 
 
 @pytest.mark.parametrize("module_path,class_name", REGISTERED_ADAPTER_SERVICES)
-def test_is_healthy_reports_state_rather_than_a_constant(
-    module_path: str, class_name: str
-) -> None:
+def test_is_healthy_reports_state_rather_than_a_constant(module_path: str, class_name: str) -> None:
     """A method that always returns True is the unaskable case with extra steps.
 
     The point of asking is to get an answer that can be no. Reading the source is

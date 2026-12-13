@@ -8,9 +8,9 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Union
 
 from ciris_engine.logic import persistence
+from ciris_engine.logic.context.identity_profile import IdentityBase, load_identity_profile
 from ciris_engine.logic.infrastructure.authorization.envelope_reader import resolve_envelope_for_task_id
 from ciris_engine.logic.utils.halt_latch import accord_pause_notice
-from ciris_engine.logic.context.identity_profile import IdentityBase, load_identity_profile
 from ciris_engine.schemas.infrastructure.identity_variance import IdentityData
 from ciris_engine.schemas.runtime.models import Task
 from ciris_engine.schemas.runtime.system_context import ContinuitySummary, SystemSnapshot, TaskSummary, TelemetrySummary

@@ -141,9 +141,7 @@ def missing_keys(client: Dict[str, object], bundle: Dict[str, object]) -> List[s
     """Keys the client defines and the bundle doesn't, agent-owned sections aside."""
     have = flatten(bundle)
     return sorted(
-        k
-        for k in flatten(client)
-        if k not in have and k.split(".")[0] not in AGENT_OWNED and k not in AGENT_RETIRED
+        k for k in flatten(client) if k not in have and k.split(".")[0] not in AGENT_OWNED and k not in AGENT_RETIRED
     )
 
 
@@ -176,9 +174,7 @@ def merge_missing(client: Dict[str, object], bundle: Dict[str, object]) -> int:
 #: With --overwrite, the client's text wins for every key it defines, except these: sections and keys the agent's own
 #: code reads (get_string), whose text the client's zip only mirrors from an older agent bundle.
 AGENT_READ_SECTIONS = ("conscience", "handlers")
-AGENT_READ_KEYS = frozenset(
-    {"agent.completed_without_reply", "agent.restarted_stale_task"}
-)
+AGENT_READ_KEYS = frozenset({"agent.completed_without_reply", "agent.restarted_stale_task"})
 
 
 def agent_reads(name: str) -> bool:
@@ -225,7 +221,9 @@ def client_version() -> str:
     override = os.environ.get("CIRIS_CLIENT_VERSION", "").strip()
     if override:
         return override
-    found = re.search(r"^ciris-client==([0-9.]+)", (ROOT / "requirements.txt").read_text(encoding="utf-8"), re.MULTILINE)
+    found = re.search(
+        r"^ciris-client==([0-9.]+)", (ROOT / "requirements.txt").read_text(encoding="utf-8"), re.MULTILINE
+    )
     if not found:
         raise SystemExit("no ciris-client pin in requirements.txt")
     return found.group(1)
@@ -286,7 +284,9 @@ def main() -> int:
             for mirror in MIRRORS:
                 for path in locales:
                     shutil.copyfile(BUNDLE / path.name, mirror / path.name)
-            print(f"merged {total} key(s) from ciris-client {version} across {len(locales)} locale(s) and {len(MIRRORS)} mirror(s)")
+            print(
+                f"merged {total} key(s) from ciris-client {version} across {len(locales)} locale(s) and {len(MIRRORS)} mirror(s)"
+            )
             if tally:
                 print("totals: " + ", ".join(f"{k} {v}" for k, v in tally.items()))
             return 0

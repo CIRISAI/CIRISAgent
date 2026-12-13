@@ -265,9 +265,7 @@ def run_tree_verify(
         agent_root = resolve_install_root()
 
     if not agent_version or not agent_root:
-        logger.warning(
-            f"[tree_verify] missing inputs: agent_version={agent_version!r} agent_root={agent_root!r}"
-        )
+        logger.warning(f"[tree_verify] missing inputs: agent_version={agent_version!r} agent_root={agent_root!r}")
         return None
 
     include_roots, exempt_dirs, exempt_extensions = _canonical_tree_walk_rules()

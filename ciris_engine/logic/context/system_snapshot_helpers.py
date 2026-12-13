@@ -2027,9 +2027,7 @@ async def _enrich_user_profiles(
     for user_id in user_ids:
         logger.debug(f"[USER EXTRACTION] Processing user {user_id}")
         certificates[user_id] = await _lookup_wa_certificate(user_id, auth_service)
-        memory_profile = await _enrich_single_user_profile(
-            user_id, memory_service, channel_id, certificates[user_id]
-        )
+        memory_profile = await _enrich_single_user_profile(user_id, memory_service, channel_id, certificates[user_id])
 
         if not memory_profile:
             continue

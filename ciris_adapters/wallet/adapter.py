@@ -379,8 +379,12 @@ class WalletAdapter(Service):
         self._wallet_initializing = True
 
         # Initialize providers (deferred from __init__ so logging captures everything)
+        # On a worker thread: _init_providers polls CIRISVerify for its key with time.sleep,
+        # up to 15 s while attestation runs. On the event loop that stopped every API answer
+        # for the whole wait (4.2 s on a phone, with this frame on the loop thread in
+        # logs/stall_stacks.log). Nothing may wait on the verify checks.
         logger.info("[WALLET_INIT] Calling _init_providers()")
-        self._init_providers()
+        await asyncio.to_thread(self._init_providers)
         logger.info(f"[WALLET_INIT] _init_providers() complete, loaded: {list(self._providers.keys())}")
 
         # Mark initialization complete

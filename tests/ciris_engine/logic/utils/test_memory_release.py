@@ -304,3 +304,44 @@ def test_load_libc_tries_ucrtbase_then_msvcrt_on_windows(monkeypatch):
     monkeypatch.setattr(memory_release.sys, "platform", "win32")
     assert memory_release._load_libc() is not None
     assert seen == ["ucrtbase", "msvcrt"]
+
+
+class TestOwnMemory:
+    """The pressure gauge counts the process's own memory, not RSS (3.0.8 phone SHED)."""
+
+    def test_file_backed_and_shared_pages_are_not_counted(self, monkeypatch):
+        import builtins
+        import io
+
+        page = 4096
+        # size resident shared text lib data dt -- the 3.0.8 phone: RSS 2062 MB, 1442 MB of it file-backed/shared.
+        statm = f"900000 {2062 * 256} {1442 * 256} 1 0 1 0\n"
+        real_open = builtins.open
+
+        def fake_open(path, *args, **kwargs):
+            if path == "/proc/self/statm":
+                return io.StringIO(statm)
+            return real_open(path, *args, **kwargs)
+
+        monkeypatch.setattr(builtins, "open", fake_open)
+        monkeypatch.setattr(memory_release.os, "sysconf", lambda name: page)
+        assert memory_release.rss_bytes() // (1024 * 1024) == 2062
+        assert memory_release.own_memory_bytes() // (1024 * 1024) == 620
+
+    def test_without_proc_it_is_rss(self, monkeypatch):
+        import builtins
+
+        real_open = builtins.open
+
+        def fake_open(path, *args, **kwargs):
+            if path == "/proc/self/statm":
+                raise OSError("no /proc here")
+            return real_open(path, *args, **kwargs)
+
+        monkeypatch.setattr(builtins, "open", fake_open)
+        monkeypatch.setattr(memory_release, "rss_bytes", lambda: 123 * 1024 * 1024)
+        assert memory_release.own_memory_bytes() == 123 * 1024 * 1024
+
+    def test_on_this_machine_it_is_positive_and_no_more_than_rss(self):
+        own = memory_release.own_memory_bytes()
+        assert 0 < own <= memory_release.rss_bytes()

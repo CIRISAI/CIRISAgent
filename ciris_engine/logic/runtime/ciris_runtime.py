@@ -389,6 +389,11 @@ class CIRISRuntime(ServicePropertyMixin):
         # service from the run that just ended; shed it if it belongs to a dead
         # loop, or the new runtime exits at birth / wedges on its Event (#1122).
         from ciris_engine.logic.utils.shutdown_manager import reset_global_shutdown_service_if_stale
+        from ciris_engine.logic.utils.path_resolution import get_logs_dir
+        from ciris_engine.logic.utils.stall_watchdog import install as install_stall_watchdog
+
+        # Armed first, so a stall during startup is caught too.
+        install_stall_watchdog(get_logs_dir())
 
         reset_global_shutdown_service_if_stale()
         # An owner's emergency stop does not refuse the start: the runtime comes

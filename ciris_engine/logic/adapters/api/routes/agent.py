@@ -2332,14 +2332,11 @@ async def _authenticate_websocket_user(websocket: WebSocket, api_key: str) -> Op
     # Before this the stream knew only the agent's own key store and closed on every node session (0.6
     # end-to-end run), so a person signed in on the node had no stream. A refusal is None; a store that could
     # not judge the token raises HTTPException 503, which the caller answers as "try again", not as a refusal.
-    from ciris_engine.logic.adapters.api.dependencies.auth import (
-        SUBSTRATE_SESSION_PREFIX,
-        _handle_substrate_session_auth,
-    )
+    from ciris_engine.logic.adapters.api.dependencies.auth import SUBSTRATE_SESSION_PREFIX, substrate_session_auth
 
     if api_key.startswith(SUBSTRATE_SESSION_PREFIX):
         try:
-            return await asyncio.to_thread(_handle_substrate_session_auth, None, auth_service, api_key)  # type: ignore[arg-type]
+            return await substrate_session_auth(None, auth_service, api_key)
         except HTTPException as exc:
             if exc.status_code == 401:
                 return None

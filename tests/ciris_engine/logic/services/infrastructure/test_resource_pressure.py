@@ -885,3 +885,62 @@ def test_budget_keys_follow_the_config_naming_and_are_not_sensitive():
     for key in TOKEN_BUDGET_CONFIG_KEYS:
         assert not ConfigSecurity.is_sensitive(key)  # settable by an ADMIN through PUT /v1/config/{key}
         assert not key.startswith("system.")
+
+
+# --- the active-thought count must not hold the event loop for a slow store ---------------------------
+
+
+class _SlowCountMonitor:
+    """The two methods under test, with the store read replaced by one that blocks its thread."""
+
+    from ciris_engine.logic.services.infrastructure.resource_monitor.service import ResourceMonitorService as _S
+
+    _count_active_thoughts_off_loop = _S._count_active_thoughts_off_loop
+
+    def __init__(self, hold_s: float, answer: int) -> None:
+        import threading
+        from types import SimpleNamespace
+
+        self.snapshot = SimpleNamespace(thoughts_active=3)
+        self.hold_s, self.answer, self.calls = hold_s, answer, 0
+        self.release = threading.Event()
+        self.threads: list[int] = []
+
+    def _count_active_thoughts(self) -> int:
+        import threading
+
+        self.calls += 1
+        self.threads.append(threading.get_ident())
+        self.release.wait(self.hold_s)
+        return self.answer
+
+
+@pytest.mark.asyncio
+async def test_a_slow_store_count_does_not_stop_the_loop_and_keeps_the_last_count(monkeypatch, caplog):
+    import asyncio
+    import threading
+    import time
+
+    from ciris_engine.logic.services.infrastructure.resource_monitor import service as monitor_mod
+
+    monkeypatch.setattr(monitor_mod, "ACTIVE_THOUGHTS_READ_WAIT_SECONDS", 0.2)
+    monitor = _SlowCountMonitor(hold_s=30, answer=9)
+    try:
+        with caplog.at_level("WARNING", logger=monitor_mod.__name__):
+            worst = 0.0
+            for _ in range(3):  # three ticks while the store is not answering
+                tick = asyncio.ensure_future(monitor._count_active_thoughts_off_loop())
+                last = time.monotonic()
+                while not tick.done():
+                    await asyncio.sleep(0.01)
+                    now = time.monotonic()
+                    worst, last = max(worst, now - last), now
+                assert await tick == 3, "a late read cleared the count the gate stands on"
+        assert worst < 0.15, f"the loop stopped for {worst:.2f} s on the store count"
+        assert monitor.calls == 1, "each tick started another read behind the slow one"
+        assert monitor.threads[0] != threading.get_ident()
+        assert sum("keeping the last count" in r.message for r in caplog.records) == 1, "one warning, not one per tick"
+    finally:
+        monitor.release.set()
+    await asyncio.sleep(0.1)
+    assert await monitor._count_active_thoughts_off_loop() == 9 and monitor.calls == 2, "the next tick reads afresh"

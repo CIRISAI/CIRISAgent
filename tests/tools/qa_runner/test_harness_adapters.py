@@ -24,11 +24,11 @@ def test_manifest_names_only_existing_paths() -> None:
     assert "cards_bundle" in doc["$comment"], "the TODO for CIRISHarness 0.6.0's cards_bundle is gone"
 
 
-def test_every_platform_has_a_host_and_android_is_not_ported() -> None:
+def test_every_platform_has_a_host() -> None:
     assert isinstance(ha.platform("linux"), ha.AgentDesktopHost)
     assert isinstance(ha.platform("macos"), ha.AgentDesktopHost)
     assert isinstance(ha.platform("ios"), ha.IOSHost)
-    assert isinstance(ha.platform("android"), ha.NotPortedHost)
+    assert isinstance(ha.platform("android"), ha.AndroidHost)
     with pytest.raises(ha.LegFailed):
         ha.platform("plan9")
 
@@ -36,7 +36,9 @@ def test_every_platform_has_a_host_and_android_is_not_ported() -> None:
 def test_teardown_of_a_leg_that_never_started_is_quiet(tmp_path) -> None:
     assert ha._stop(tmp_path / "agent.pid") == "none started"
     assert ha._copy_logs(ha.LegPaths(tmp_path / "work", tmp_path / "ev")) == "no agent logs"
-    assert ha.NotPortedHost("android").teardown(None, 1.0) == "nothing was started"  # type: ignore[arg-type]
+    leg = _Leg(tmp_path)
+    assert "nothing was started" not in ha.AndroidHost().teardown(leg, 1.0)  # type: ignore[arg-type]
+    assert ha.IOSHost().teardown(leg, 1.0) == "nothing was started"  # type: ignore[arg-type]
 
 
 def test_leg_paths_put_the_incidents_log_in_the_leg_home(tmp_path) -> None:
@@ -67,7 +69,7 @@ def test_resolved_form_reads_the_run_components() -> None:
 
 
 def test_build_refuses_a_platform_it_does_not_build() -> None:
-    assert hb.main(["android"]) == hb.NOT_YET
+    assert hb.main(["ios"]) == hb.NOT_YET
 
 
 def test_probe_reads_setup_required() -> None:
@@ -164,12 +166,13 @@ def test_boot_needs_xvfb_only_on_linux(tmp_path, monkeypatch) -> None:
         assert leg.vars["incidents_log"].endswith("incidents_latest.log")
 
 
-def test_legs_declare_the_three_desktops_and_ios() -> None:
+def test_legs_declare_all_five() -> None:
     import yaml
 
     doc = yaml.safe_load((ROOT / "tools/qa_runner/harness_legs.yaml").read_text(encoding="utf-8"))
-    assert set(doc["legs"]) == {"linux", "macos", "windows", "ios"}
-    assert all(leg["build"] is None and leg["why"] for leg in doc["legs"].values())
+    assert set(doc["legs"]) == {"linux", "macos", "windows", "ios", "android"}
+    assert doc["legs"]["android"]["build"] == "python3 tools/dev/harness_build.py android"
+    assert all(leg["build"] is None and leg["why"] for p, leg in doc["legs"].items() if p != "android")
     # the app embeds its agent: `node` launches it, and the embedded Python's first start outlasts the default
     assert doc["legs"]["ios"]["limits"]["node"] >= 300
 
@@ -196,3 +199,27 @@ def test_ios_install_without_the_hooks_app_fails_by_name(tmp_path, monkeypatch) 
 def test_the_node_and_app_run_without_the_checkout_on_pythonpath(monkeypatch) -> None:
     monkeypatch.setenv("PYTHONPATH", str(ROOT))
     assert "PYTHONPATH" not in ha._agent_env()
+
+
+def test_android_props_carry_the_ttl_the_mock_and_the_run_kind() -> None:
+    props = dict(ha.android_props({"CIRIS_NODE_IDENTITY_TTL_S": "2700"}, "qa"))
+    assert props == {
+        "debug.CIRIS_TEST_MODE": "true",
+        "debug.ciris.mock_llm": "true",
+        "debug.ciris.trace_run_kind": "qa",
+        "debug.ciris.node_identity_ttl_s": "2700",
+    }
+
+
+def test_android_props_refuse_a_node_env_the_app_cannot_read() -> None:
+    with pytest.raises(ha.LegFailed, match="CIRIS_SOMETHING_NEW"):
+        ha.android_props({"CIRIS_SOMETHING_NEW": "1"}, "qa")
+
+
+def test_the_android_mirror_keeps_the_last_copy_on_a_failed_read(tmp_path) -> None:
+    from tools.qa_runner import harness_android_mirror as mirror
+
+    out = tmp_path / "incidents_latest.log"
+    out.write_text("kept")
+    assert mirror.pull(str(tmp_path / "no-adb"), "emulator-5554", "pkg", "f", out) is False
+    assert out.read_text() == "kept"

@@ -2,7 +2,7 @@
 """The agent's build for CIRISHarness: the manifest's `build.agent` (ciris-harness.json) runs this.
 
     python3 tools/dev/harness_build.py wheel       # the agent wheel, the desktop jar inside, in dist/
-    python3 tools/dev/harness_build.py android     # not yet: exits 3 with the reason
+    python3 tools/dev/harness_build.py android     # the debug APK (the android leg's build line, on its runner)
 
 WHEEL is what build.yml does for a desktop wheel, as one argv (the harness's build job runs `build.agent.cmd` without
 a shell, at the checkout's root, and takes the one file `dist/*.whl` leaves):
@@ -17,6 +17,11 @@ a shell, at the checkout's root, and takes the one file `dist/*.whl` leaves):
 THE VERSIONS THE RUN RESOLVED. The harness's `resolve` job writes every component's identity into
 $HARNESS_COMPONENTS. A client or server other than the pin (a preview, a candidate) is refused here by name for now:
 building the pin while the record says a preview would be a run that tests something other than what it names.
+
+ANDROID is the android leg's build line (tools/qa_runner/harness_legs.yaml), run on the leg's own runner after the
+setup hook (.github/actions/harness-platform) fetched the pinned client .aar into apps/android/libs and linked the
+Python 3.10 Chaquopy builds with: `./gradlew :android:assembleDebug` in apps/, the debug APK (ai.ciris.mobile.debug,
+the build that honours the harness's debug.ciris.* properties) in apps/android/build/outputs/apk/debug/.
 
 Exit codes: 0 built, 1 a step failed (its output is above), 3 this platform is not built by this script yet.
 """
@@ -37,6 +42,8 @@ from typing import List, Optional
 ROOT = Path(__file__).resolve().parents[2]
 REQUIREMENTS = ROOT / "requirements.txt"
 DESKTOP_APP = ROOT / "ciris_engine" / "desktop_app"
+APPS = ROOT / "apps"
+APK_DIR = APPS / "android" / "build" / "outputs" / "apk" / "debug"
 NOT_YET = 3
 
 
@@ -100,21 +107,34 @@ def build_wheel(dist: Path = ROOT / "dist") -> str:
     return f"{wheels[0].name}, with {jars[-1].name} (ciris-client {client_version})"
 
 
+def build_android() -> str:
+    for component in ("client", "server"):
+        form = resolved_form(component)
+        if form not in ("pin", "none"):
+            raise BuildFailed(f"the run resolved {component} to form {form!r}; the APK links only the pinned client")
+    aars = sorted((APPS / "android" / "libs").glob("*.aar"))
+    if not aars:
+        raise BuildFailed("no client .aar in apps/android/libs (the setup hook runs "
+                          "tools/fetch_client_artifacts.py --platform android)")
+    run(["./gradlew", ":android:assembleDebug", "--no-daemon", "--stacktrace"], cwd=APPS)
+    apks = sorted(APK_DIR.glob("*-debug.apk"))
+    if len(apks) != 1:
+        raise BuildFailed(f"the build left {len(apks)} debug APKs in {APK_DIR}: {[a.name for a in apks]}")
+    return f"{apks[0].relative_to(ROOT)} ({apks[0].stat().st_size // (1 << 20)} MB), with {aars[-1].name}"
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("kind", choices=["wheel", "android", "ios"])
     args = ap.parse_args(argv)
-    if args.kind != "wheel":
-        print(
-            f"harness_build: {args.kind} is not built by this script yet (five-platform-modular-qa.yml still "
-            "carries that build); the leg is not declared in tools/qa_runner/harness_legs.yaml",
-            file=sys.stderr,
-        )
+    if args.kind == "ios":
+        print("harness_build: ios is built by the leg's setup hook (apps/ios/scripts/rebuild_and_deploy.sh), not "
+              "by this script", file=sys.stderr)
         return NOT_YET
     try:
-        print(f"harness_build: {build_wheel()}")
+        print(f"harness_build: {build_wheel() if args.kind == 'wheel' else build_android()}")
     except BuildFailed as e:
-        print(f"::error::harness_build wheel: {e}", file=sys.stderr)
+        print(f"::error::harness_build {args.kind}: {e}", file=sys.stderr)
         return 1
     return 0
 

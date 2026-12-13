@@ -8,8 +8,8 @@ imported inside the function that needs it, so registering costs nothing.
   screen     harness_screen.AutomationScreen: the app's automation server (the CIRISClient app's, same routes, same
              tags), which the card first run drives (the cards from ciris-harness.json `cards_bundle`)
   navigator  the app's own /navigate route, then a wait for that screen
-  platform   AgentDesktopHost on linux, macos and windows; IOSHost on ios (the simulator; its docstring); android
-             raises the engine's StepUnimplemented at `boot`, by name, until its bring-up is ported
+  platform   AgentDesktopHost on linux, macos and windows; IOSHost on ios (the simulator) and AndroidHost on
+             android (the emulator): their docstrings say what each step does
 
 THE DESKTOP LEGS (what five-platform-modular-qa.yml's desktop bring-up does, in the engine's order). macOS and
 Windows differ from Linux only in the display (their runners have a desktop session, so no xvfb-run) and in
@@ -643,6 +643,8 @@ class IOSHost:
     """
 
     platform = "ios"
+    #: how the mock model reaches the app's embedded agent (named in the record)
+    MOCK_HOW = "SIMCTL_CHILD_CIRIS_MOCK_LLM"
 
     def _udid(self, leg: LegLike) -> str:
         udid = leg.vars.get("udid", "")
@@ -759,13 +761,13 @@ class IOSHost:
         provider = str(leg.model.get("provider", ""))
         if provider != MOCK_PROVIDER:
             raise _unimplemented(f"a with-AI first run on provider {provider!r} needs the app's agent configured "
-                                 "with that provider's key; this host launches it with CIRIS_MOCK_LLM only")
+                                 f"with that provider's key; this host starts it with the mock model only ({self.MOCK_HOW})")
         agent = leg.vars.get("agent_url", "")
         if not agent or not _http_ok(f"{agent}/v1/system/health"):
             raise LegFailed(f"the app's agent at {agent or '(not launched)'} does not answer /v1/system/health")
         leg.agent_url = agent
-        leg.info["model_answered"] = f"mock:{leg.model.get('id', '')} (the app's CIRIS_MOCK_LLM)"
-        return f"the app's agent at {agent} runs the mock model (SIMCTL_CHILD_CIRIS_MOCK_LLM)"
+        leg.info["model_answered"] = f"mock:{leg.model.get('id', '')} (the app's CIRIS_MOCK_LLM, by {self.MOCK_HOW})"
+        return f"the app's agent at {agent} runs the mock model ({self.MOCK_HOW})"
 
     def teardown(self, leg: LegLike, timeout_s: float) -> str:
         notes: List[str] = []
@@ -791,39 +793,206 @@ class IOSHost:
         return "; ".join(notes) or "nothing was started"
 
 
-class NotPortedHost:
-    """A platform whose bring-up is not ported yet: StepUnimplemented at `boot`, nothing to tear down."""
+#: The debug APK's package and activity, the AVD the setup hook proved, and the app's files inside its private
+#: storage (relative to `run-as`'s working directory, the app's data dir).
+ANDROID_PACKAGE = "ai.ciris.mobile.debug"
+ANDROID_ACTIVITY = "ai.ciris.mobile.MainActivity"
+ANDROID_AVD = "ciris_qa"
+ANDROID_LOGS = "files/ciris/logs"
+MIRROR_PID, EMULATOR_PID = "mirror.pid", "emulator.pid"
+#: The harness's debug.ciris.* properties: mobile_main.apply_harness_properties maps them into the embedded
+#: Python's environment on a debuggable build (the run kind: mock_llm_guard.ANDROID_RUN_KIND_PROP).
+ANDROID_PROPS = {"CIRIS_NODE_IDENTITY_TTL_S": "debug.ciris.node_identity_ttl_s"}
 
-    WHY = {
-        "android": "the emulator, the APK with the client .aar, `adb install`, and the identity TTL into the app (am "
-                   "start takes no environment: a system property or sentinel is needed)",
-    }
 
-    def __init__(self, platform: str) -> None:
-        self.platform = platform
+def android_props(node_env: dict[str, str], run_kind: str) -> List[Tuple[str, str]]:
+    """The `setprop`s the app reads at start, in place of the environment a desktop agent gets: test mode, the
+    mock model, the run kind and the identity TTL the engine derived (leg.node_env)."""
+    props = [("debug.CIRIS_TEST_MODE", "true"), ("debug.ciris.mock_llm", "true"),
+             ("debug.ciris.trace_run_kind", run_kind or "qa")]
+    props += [(ANDROID_PROPS[k], v) for k, v in node_env.items() if k in ANDROID_PROPS]
+    unknown = sorted(set(node_env) - set(ANDROID_PROPS))
+    if unknown:
+        raise LegFailed(f"leg.node_env carries {unknown}, which the Android app has no property for")
+    return props
+
+
+class AndroidHost:
+    """The agent's Android app (the debug APK) on an emulator (the Linux runner). The setup hook installed the
+    emulator and proved the AVD; the leg's build line built the APK from this checkout with the pinned client .aar
+    (tools/dev/harness_build.py android).
+
+      boot      the AVD headless (swiftshader), registered with the engine's teardown, to sys.boot_completed
+      install   `adb install -r` of the APK; {incidents_log} is a runner file mirrored from the app (run-as), set
+                before the clock
+      node      the app embeds its agent and the agent its node, so `node` STARTS THE APP: the debug.ciris.*
+                properties first (an app takes no environment from `am start`), the forwards (:8080, :4243 and the
+                automation port), `am start`, the incidents mirror; then the agent and the node answer
+      launch    the app is up; the automation server's address and the card mode
+      health    the automation server answers and has composed a UI; the agent is healthy
+      entry     the app on an entry screen, an `adb screencap` in the evidence
+      teardown  the mirror's last copy, the app's logs and logcat into the evidence, the forwards and the emulator
+    """
+
+    platform = "android"
+    MOCK_HOW = "the debug.ciris.mock_llm property"
+
+    def __init__(self) -> None:
+        sdk = Path(os.environ.get("ANDROID_SDK_ROOT") or os.environ.get("ANDROID_HOME") or "/usr/local/lib/android/sdk")
+        self.adb = str(sdk / "platform-tools" / "adb")
+        self.emulator = str(sdk / "emulator" / "emulator")
+
+    def _adb(self, leg: LegLike, args: List[str], timeout_s: float = 60) -> "subprocess.CompletedProcess[str]":
+        serial = leg.vars.get("serial", "")
+        argv = [self.adb, *(["-s", serial] if serial else []), *args]
+        try:
+            return subprocess.run(argv, capture_output=True, text=True, timeout=timeout_s)
+        except subprocess.TimeoutExpired:
+            return subprocess.CompletedProcess(argv, 124, "", f"timed out after {timeout_s:.0f}s")
 
     def boot(self, leg: LegLike, timeout_s: float) -> str:
-        raise _unimplemented(f"the agent's {self.platform} leg is not ported to the harness yet: "
-                             f"{self.WHY.get(self.platform, 'no bring-up')}")
+        if not Path(self.emulator).is_file():
+            raise LegFailed(f"no emulator at {self.emulator} (the setup hook installs it and proves the AVD)")
+        work = Path(leg.work)
+        log = Path(leg.evidence) / "emulator.log"
+        argv = [self.emulator, "-avd", ANDROID_AVD, "-no-snapshot-save", "-no-audio", "-no-boot-anim", "-no-window",
+                "-gpu", "swiftshader_indirect"]
+        proc = _start(argv, dict(os.environ), log, work / EMULATOR_PID, work.parent, cwd=work)
+        deadline = time.monotonic() + timeout_s - 10
+        serial = ""
+        while time.monotonic() < deadline:
+            if proc.poll() is not None:
+                raise LegFailed(f"the emulator exited ({proc.returncode}): {_tail(log)}")
+            if not serial:
+                lines = self._adb(leg, ["devices"], 15).stdout.splitlines()[1:]
+                serial = next((ln.split()[0] for ln in lines if ln.startswith("emulator-") and ln.split()[-1] == "device"), "")
+                leg.vars["serial"] = serial
+            elif self._adb(leg, ["shell", "getprop", "sys.boot_completed"], 15).stdout.strip() == "1":
+                leg.vars["llm_args"] = "--mock-llm"
+                leg.info["emulator"] = f"{ANDROID_AVD} ({serial})"
+                return f"AVD {ANDROID_AVD} booted as {serial}"
+            time.sleep(3)
+        raise LegFailed(f"the emulator did not finish booting in {timeout_s:.0f}s (serial {serial or 'none'}): {_tail(log)}")
 
-    def _never(self, leg: LegLike, timeout_s: float) -> str:
-        raise LegFailed("unreachable: boot is unimplemented on this platform")
+    def install(self, leg: LegLike, timeout_s: float) -> str:
+        apks = sorted((ROOT / "apps" / "android" / "build" / "outputs" / "apk" / "debug").glob("*-debug.apk"))
+        if len(apks) != 1:
+            raise LegFailed(f"{len(apks)} debug APKs built (the leg's build line: tools/dev/harness_build.py android)")
+        self._adb(leg, ["shell", "am", "force-stop", ANDROID_PACKAGE], 30)
+        self._adb(leg, ["uninstall", ANDROID_PACKAGE], 60)  # a fresh data dir: a fresh home
+        r = self._adb(leg, ["install", "-r", str(apks[0])], max(60.0, timeout_s - 60))
+        if "Success" not in r.stdout:
+            raise LegFailed(f"adb install {apks[0].name}: {_said(r)}")
+        mirror = Path(leg.work) / "android-mirror" / "incidents_latest.log"
+        mirror.parent.mkdir(parents=True, exist_ok=True)
+        mirror.write_bytes(b"")
+        leg.vars["incidents_log"] = str(mirror)
+        leg.info.update({"apk": apks[0].name, "agent_commit": os.environ.get("HARNESS_AGENT_BUILT", "")})
+        return f"{apks[0].name} ({apks[0].stat().st_size >> 20} MB, built from this checkout) on {leg.vars['serial']}"
 
-    install = node = launch = health = entry = _never
+    def node(self, leg: LegLike, timeout_s: float) -> str:
+        free, said = _free_ports(min(60.0, timeout_s / 4), "harness node")
+        if not free:
+            raise LegFailed(f"ports {list(PORTS)} are still held, so the forwards would not reach this run's app: {said}")
+        props = android_props(leg.node_env, os.environ.get("CIRIS_TRACE_RUN_KIND", ""))
+        for prop, value in props:
+            r = self._adb(leg, ["shell", "setprop", prop, value], 15)
+            if r.returncode != 0:
+                raise LegFailed(f"setprop {prop}: {_said(r)}")
+        for port in (AGENT_PORT, NODE_PORT, IOS_TEST_PORT):
+            r = self._adb(leg, ["forward", f"tcp:{port}", f"tcp:{port}"], 15)
+            if r.returncode != 0:
+                raise LegFailed(f"adb forward tcp:{port}: {_said(r)}")
+        self._adb(leg, ["shell", "am", "force-stop", ANDROID_PACKAGE], 30)
+        r = self._adb(leg, ["shell", "am", "start", "-n", f"{ANDROID_PACKAGE}/{ANDROID_ACTIVITY}",
+                            "--es", "CIRIS_TEST_MODE", "true"], 60)
+        if r.returncode != 0 or "Error" in r.stdout:
+            raise LegFailed(f"am start: {_said(r)} {r.stdout.strip()[-300:]}")
+        _start([sys.executable, str(ROOT / "tools" / "qa_runner" / "harness_android_mirror.py"), "--adb", self.adb,
+                "--serial", leg.vars["serial"], "--package", ANDROID_PACKAGE,
+                "--remote", f"{ANDROID_LOGS}/incidents_latest.log", "--out", leg.vars["incidents_log"]],
+               dict(os.environ), Path(leg.evidence) / "mirror.log", Path(leg.work) / MIRROR_PID, Path(leg.work).parent,
+               cwd=Path(leg.work))
+        agent = f"http://127.0.0.1:{AGENT_PORT}"
+        node = f"http://127.0.0.1:{NODE_PORT}"
+        leg.vars["agent_url"] = agent
+        leg.node_url = node
+        waits = {"agent": f"{agent}/v1/system/health", "node": f"{node}/v1/setup/status"}
+        deadline = time.monotonic() + timeout_s - 5
+        while time.monotonic() < deadline:
+            waits = {k: u for k, u in waits.items() if not _http_ok(u)}
+            if not waits:
+                return (f"the app's embedded agent serves {agent} and its node {node} (properties "
+                        f"{', '.join(f'{p}={v}' for p, v in props)})")
+            time.sleep(3)
+        raise LegFailed(f"the app's embedded backend never served within {timeout_s:.0f}s: {sorted(waits.values())}")
+
+    def launch(self, leg: LegLike, timeout_s: float) -> str:
+        pid = self._adb(leg, ["shell", "pidof", ANDROID_PACKAGE], 15).stdout.strip()
+        if not pid:
+            raise LegFailed(f"{ANDROID_PACKAGE} is not running: it served at `node` and has exited since")
+        os.environ.setdefault("HARNESS_CARD_MODE", "agent")
+        leg.test_url = f"http://127.0.0.1:{IOS_TEST_PORT}"
+        return f"{ANDROID_PACKAGE} runs (pid {pid}, started at `node`); automation at {leg.test_url} (adb forward)"
+
+    health = IOSHost.health
+    ai = IOSHost.ai
+
+    def entry(self, leg: LegLike, timeout_s: float) -> str:
+        drv = AutomationScreen(base_url=leg.test_url)
+        try:
+            landed = drv.wait_for_any_screen(ENTRY_SCREENS, timeout=max(5.0, timeout_s - 30))
+        except ScreenError as e:
+            raise LegFailed(str(e)) from None
+        shot = Path(leg.evidence) / "entry.png"
+        shot.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            png = subprocess.run([self.adb, "-s", leg.vars["serial"], "exec-out", "screencap", "-p"],
+                                 capture_output=True, timeout=60).stdout
+        except (OSError, subprocess.SubprocessError):
+            png = b""
+        if png:
+            shot.write_bytes(png)
+        tags = sorted(e.test_tag for e in drv.tree() if e.test_tag)
+        leg.info.update({"entry_screen": landed, "entry_tags": ", ".join(tags[:60])})
+        return f"entry {landed} ({len(tags)} tags drawn; screenshot {'taken' if png else 'failed'})"
 
     def teardown(self, leg: LegLike, timeout_s: float) -> str:
-        return "nothing was started"
+        notes: List[str] = []
+        work, ev = Path(leg.work), Path(leg.evidence)
+        notes.append(f"mirror: {_stop(work / MIRROR_PID, grace_s=5)}")
+        if leg.vars.get("serial") and leg.vars.get("incidents_log"):
+            from tools.qa_runner.harness_android_mirror import pull  # noqa: PLC0415
+
+            ok = pull(self.adb, leg.vars["serial"], ANDROID_PACKAGE, f"{ANDROID_LOGS}/incidents_latest.log",
+                      Path(leg.vars["incidents_log"]))
+            notes.append(f"incidents: last copy {'ok' if ok else 'failed'}")
+            ev.mkdir(parents=True, exist_ok=True)
+            try:
+                tar = subprocess.run([self.adb, "-s", leg.vars["serial"], "exec-out", "run-as", ANDROID_PACKAGE,
+                                      "tar", "-cf", "-", ANDROID_LOGS], capture_output=True, timeout=120).stdout
+                (ev / "agent-logs.tar").write_bytes(tar)
+                notes.append(f"logs: {len(tar) >> 10} KiB tar")
+            except (OSError, subprocess.SubprocessError) as e:
+                notes.append(f"logs: {type(e).__name__}")
+            cat = self._adb(leg, ["logcat", "-d", "-v", "time"], 120)
+            (ev / "logcat.txt").write_text(cat.stdout or cat.stderr or "", encoding="utf-8")
+            notes.append(f"logcat: {len((cat.stdout or '').splitlines())} lines")
+            self._adb(leg, ["forward", "--remove-all"], 15)
+            self._adb(leg, ["emu", "kill"], 30)
+        notes.append(f"emulator: {_stop(work / EMULATOR_PID)}")
+        return "; ".join(notes)
 
 
 # ─── the ports ────────────────────────────────────────────────────────────────
 
 
-def platform(name: str) -> "AgentDesktopHost | IOSHost | NotPortedHost":
+def platform(name: str) -> "AgentDesktopHost | IOSHost | AndroidHost":
     if name not in PLATFORMS:
         raise LegFailed(f"CIRISAgent has no {name!r} leg")
     if name in DESKTOP:
         return AgentDesktopHost(name)
-    return IOSHost() if name == "ios" else NotPortedHost(name)
+    return IOSHost() if name == "ios" else AndroidHost()
 
 
 def screen(base_url: str) -> AutomationScreen:

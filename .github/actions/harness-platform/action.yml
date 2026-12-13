@@ -19,6 +19,53 @@ runs:
         sudo apt-get install -y -qq xvfb
         command -v xvfb-run
 
+    # ─── Android (the Linux runner): Chaquopy's Python, the client .aar, the emulator ──────────────────────────
+    # What five-platform-modular-qa.yml's android steps did. The leg's build line then builds the debug APK
+    # (tools/dev/harness_build.py android); the harness enables KVM itself; AndroidHost boots the AVD.
+    # Chaquopy wants Python 3.10 at /usr/bin/python3.10 (apps/android/build.gradle `buildPython`). update-environment
+    # false: the harness runs on 3.12, and 3.10 first on PATH would swap the interpreter under it.
+    - id: py310a
+      if: inputs.platform == 'android'
+      uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      with: {python-version: "3.10", update-environment: false}
+    - name: Python 3.10 for Chaquopy, and the client .aar (Android)
+      if: inputs.platform == 'android'
+      shell: bash
+      env:
+        PY: ${{ steps.py310a.outputs.python-path }}
+      run: |
+        set -euo pipefail
+        [ -n "$PY" ] || { echo "::error::setup-python reported no interpreter path"; exit 1; }
+        sudo ln -sf "$PY" /usr/bin/python3.10
+        /usr/bin/python3.10 --version
+        # apps/settings.gradle.kts resolves the client from a flatDir at android/libs; nothing else puts it there.
+        python3 tools/fetch_client_artifacts.py --platform android
+        ls -la apps/android/libs
+    - name: The Android emulator and its AVD, proven (Android)
+      if: inputs.platform == 'android'
+      shell: bash
+      env:
+        IMAGE: "system-images;android-34;google_apis;x86_64"
+      run: |
+        set -euo pipefail
+        SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+        SDKMAN="$SDK/cmdline-tools/latest/bin/sdkmanager"
+        AVDMAN="$SDK/cmdline-tools/latest/bin/avdmanager"
+        # PIN THE AVD HOME: avdmanager and the emulator resolve it independently, and they disagreed once
+        # (created, then `-list-avds` empty). The host reads the same value from the environment.
+        export ANDROID_AVD_HOME="$HOME/.android/avd"
+        mkdir -p "$ANDROID_AVD_HOME"
+        echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+        echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+        yes | "$SDKMAN" --licenses > /dev/null 2>&1 || true
+        "$SDKMAN" "platform-tools" "emulator" "$IMAGE" 2>&1 | grep -v "^\[" | tail -5
+        echo no | "$AVDMAN" create avd -n ciris_qa -k "$IMAGE" --force 2>&1 | grep -v "^\[" | tail -5
+        # PROVE THE AVD, NOT JUST THE BINARY.
+        test -x "$SDK/emulator/emulator" || { echo "::error::emulator missing after install"; exit 1; }
+        AVDS=$("$SDK/emulator/emulator" -list-avds 2>/dev/null || true)
+        echo "avds: ${AVDS:-<none>}"
+        echo "$AVDS" | grep -qx ciris_qa || { echo "::error::ciris_qa was created and the emulator cannot see it"; ls -la "$ANDROID_AVD_HOME"; exit 1; }
+
     # ─── iOS (the macOS runner): the simulator app, built from this checkout ───────────────────────────────────
     # What five-platform-modular-qa.yml's ios-bundle job (refresh-ios-substrate.yml, upload_only, build_sim_natives)
     # and its macos-ios steps did, in one place: a hook cannot call a reusable workflow. The order matters: the

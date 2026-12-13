@@ -10,10 +10,10 @@
 # `build.agent.runs_on` (CIRISHarness >= 0.7.2), a map of runner OS to label:
 # {"linux": "ubuntu-latest", "macos": "macos-15", "windows": "windows-latest"}.
 #
-# A platform not declared here is `unimplemented` on its leg, by name. What each needs before it is declared:
-#   android: {build: "python3 tools/dev/harness_build.py android", limits: {boot: 1200}}
-#            the APK with the client .aar, the emulator, the identity TTL into the app (no env through `am start`)
-# five-platform-modular-qa.yml still carries that bring-up.
+# android: the setup hook links Chaquopy's Python 3.10, fetches the pinned client .aar and installs the emulator with
+# its AVD proven; the build line below builds the debug APK on the leg's runner; AndroidHost boots the AVD and starts
+# the app at `node` with debug.ciris.* properties in place of an environment (mobile_main.apply_harness_properties
+# reads them on a debuggable build: the identity TTL, the mock model).
 #
 # ios: the setup hook builds the simulator app from this checkout (the substrate's simulator slice, the simulator
 # natives via apps/ios/scripts/build_sim_natives.sh, Resources and Python.xcframework, the client xcframeworks, then
@@ -25,5 +25,6 @@ java: "17"
 legs:
   linux:   {build: null, why: "the agent wheel is the manifest's build.agent (the build job); the host installs it from HARNESS_AGENT_WHEEL"}
   macos:   {build: null, why: "the agent wheel is the manifest's build.agent (the build job, on a macOS runner); the host installs it from HARNESS_AGENT_WHEEL"}
+  android: {build: "python3 tools/dev/harness_build.py android", limits: {boot: 1200, node: 600}, why: "the debug APK, built on the leg's runner with the client .aar the hook fetched"}
   ios:     {build: null, limits: {node: 600}, why: "the setup hook builds and installs the simulator app (HARNESS_IOS_APP); the host launches it at `node`"}
   windows: {build: null, why: "the agent wheel is the manifest's build.agent (the build job, on a Windows runner); the host installs it from HARNESS_AGENT_WHEEL"}

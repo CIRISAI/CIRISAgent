@@ -6,8 +6,7 @@
     "{incidents_log}"
   ],
   "deny": [
-    "ERROR",
-    "CRITICAL"
+    " - (ERROR|CRITICAL)\\s+- "
   ],
   "flood": {
     "match": "WARNING",

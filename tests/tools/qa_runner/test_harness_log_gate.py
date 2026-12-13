@@ -44,6 +44,28 @@ def test_a_real_incident_is_not_allowed() -> None:
     assert not any(re.search(a, line) for a in gate["allow"])
 
 
+def _denied(gate: dict, line: str) -> bool:
+    return any(re.search(d, line) for d in gate["deny"]) and not any(re.search(a, line) for a in gate["allow"])
+
+
+def test_the_incidents_banner_is_not_a_deny_line() -> None:
+    """The first harness run (CIRISAgent run 49043072810) failed on the log's own banner and nothing else."""
+    gate = json.loads(hlg.OUT.read_text(encoding="utf-8"))
+    assert not _denied(gate, "=== This file contains WARNING and ERROR messages captured as incidents ===")
+    assert not _denied(gate, "=== Incident Log Started at 2026-12-13T00:45:58.798556+00:00 ===")
+
+
+def test_level_field_lines_are_judged_as_the_qa_runner_judges_them() -> None:
+    gate = json.loads(hlg.OUT.read_text(encoding="utf-8"))
+    # from the same run: shutdown lines at teardown, allowed by the list
+    assert not _denied(gate, "2026-12-13 00:46:28.894 - CRITICAL - __main__ - main.py:166 - [SIGNAL] SIGTERM received "
+                             "(PID=2884), requesting graceful shutdown...")
+    # a real one, at either level and with the padded level field the logger writes
+    assert _denied(gate, "2026-12-13 00:46:29.001 - ERROR    - db.core - core.py:88 - database is locked")
+    assert _denied(gate, "2026-12-13 00:46:29.001 - CRITICAL - ciris_runtime - x.py:1 - Runtime initialization failed")
+    assert not _denied(gate, "2026-12-13 00:46:29.001 - WARNING  - x - x.py:1 - an ERROR mentioned in a warning")
+
+
 def test_gate_names_the_leg_log_slot() -> None:
     gate = json.loads(hlg.OUT.read_text(encoding="utf-8"))
     assert gate["legs"] == ["{incidents_log}"]

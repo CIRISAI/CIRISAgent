@@ -33,6 +33,12 @@ from tools.qa_runner.runner import EXPECTED_QA_INCIDENT_PATTERNS
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "tools" / "qa_runner" / "expected_incidents.json"
 GATE_VERSION = 1
+#: A deny line is one whose LEVEL field is ERROR or CRITICAL (`<date> <time> - ERROR    - <logger> - ...`), not any
+#: line holding the word. The incidents log opens with a banner, "=== This file contains WARNING and ERROR messages
+#: captured as incidents ===", which the qa_runner never reads (it starts after startup) and the harness does (it reads
+#: everything written after the node started, and the file is new). The first harness run failed on that banner alone
+#: (CIRISAgent run 49043072810).
+DENY = (r" - (ERROR|CRITICAL)\s+- ",)
 
 
 class FloodRule(BaseModel):
@@ -79,7 +85,7 @@ def build_gate(patterns: List[str]) -> HarnessLogGate:
         },
         says="no new ERROR or CRITICAL line in the agent's incidents log, outside the incidents QA drives on purpose",
         legs=["{incidents_log}"],
-        deny=["ERROR", "CRITICAL"],
+        deny=list(DENY),
         flood=FloodRule(),
         allow=[_escape(p) for p in patterns],
     )

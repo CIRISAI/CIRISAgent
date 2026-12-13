@@ -1,7 +1,6 @@
 # CIRISAgent: the modular QA runner against the backend each platform's app brought up, after the card first run.
-# NOT RUNNABLE YET: mode `run` needs the cards, which reach this repo through CIRISHarness 0.6.0's `cards_bundle`
-# (ciris-harness.json TODO; CIRISClient#431). Then the caller dispatches this spec with mode `run` and target `new_id`
-# (model mock), or `new_id_with_agent` (a live model, once the PlatformHost has an `ai` part).
+# Dispatch with mode `run` and target `new_id` (model mock). The cards come from the manifest's `cards_bundle`
+# (CIRISClient#431). `new_id_with_agent` waits for CIRISHarness 0.6.1 and an `ai` part in the PlatformHost.
 #
 # The first run (the engine's, by card) sets the agent up through the real wizard with the engine's texts
 # (ciris_harness.first_run.DEFAULT_TEXTS: qaadmin / QaAdmin!2345), so the modular suite signs in with those.

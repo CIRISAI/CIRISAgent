@@ -54,8 +54,45 @@ env:
   CIRIS_TRACE_RUN_KIND: qa
 
 jobs:
+  # DID THIS PUSH TOUCH THE PATHS ABOVE? `on.pull_request.paths` only says the
+  # PR has, at some point. tools/ci/changed_scope.py holds the same list (a test
+  # fails on any drift) and answers for the files changed since this PR's last
+  # green run of this workflow. Fail open: a release-branch PR, a dispatch, the
+  # `ci:full` label, a force-push, an API error or a failed scope job all run
+  # the job below. Skipped here means it ran green on an earlier commit of the
+  # PR, or this push cannot affect it.
+  scope:
+    name: Scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read        # this PR's earlier runs of this workflow
+      pull-requests: read  # the ci:full label, read live
+      issues: read
+    outputs:
+      affected: ${{ steps.scope.outputs.upgrade_longjump }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: tools/ci
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Decide whether this push can affect this workflow
+        id: scope
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if python3 tools/ci/changed_scope.py --workflow upgrade-longjump.yml; then
+            :
+          else
+            echo "::warning title=ci-scope::scope detection failed; the job runs"
+          fi
+
   longjump:
     name: Boot against an old database
+    needs: scope
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.affected != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:

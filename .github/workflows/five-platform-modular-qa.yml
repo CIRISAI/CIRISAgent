@@ -113,6 +113,10 @@ jobs:
       # NEVER fail-fast. The entire point is a five-way comparison; killing the
       # matrix on the first red destroys the gallery that makes it reviewable.
       fail-fast: false
+      # A ceiling, not a cut: three legs of up to 75 minutes on three different
+      # runner pools (ubuntu, macOS, Windows). One at a time would triple the
+      # wall-clock of the gate without sparing the macOS pool its one leg.
+      max-parallel: 3
       matrix:
         include:
           - label: linux-android

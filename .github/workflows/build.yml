@@ -29,9 +29,78 @@ concurrency:
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
+  # WHICH JOBS CAN THIS PUSH AFFECT?
+  #
+  # Every job below used to run on every push of every pull request: 23 runners
+  # (17 ubuntu, 1 ubuntu-arm, 2 Windows, 3 macOS) for a one-line Android manifest
+  # change or a docs fix, with the organisation's runners queueing for an hour.
+  # tools/ci/changed_scope.py now decides, per push, which job groups the changed
+  # files can reach, and the jobs read its outputs:
+  #
+  #   unit     Type Check, Test (8 shards), Test Summary
+  #   backend  Test (persist backend = postgres)
+  #   product  Staged QA, Build Wheel (3 + headless), Desktop Payload (5)
+  #   image    Build Docker Images
+  #
+  # A RELEASE BUILD RUNS EVERYTHING, AS BEFORE: a v*-stable tag, a PR whose head
+  # or base is a release/** branch, and anything the script is unsure about (no
+  # `before`, a force-push, an API error, a path it does not recognise, a change
+  # under .github/). A PR labelled `ci:full` runs everything too: add the label
+  # and re-run the run, or push again.
+  #
+  # FAIL OPEN, IN THE YAML AS WELL. Each job tests `!= 'false'`, never
+  # `== 'true'`, and also runs when this job did not succeed, so a crashed or
+  # timed-out scope job runs everything instead of skipping everything.
+  # tests/tools/test_ci_changed_scope.py holds every job to that shape.
+  #
+  # A push to main runs everything unless the script can prove the merged PR's
+  # run already built this exact tree green; `unit` and `image` run on main
+  # regardless (SonarCloud's main-branch analysis, the :main image).
+  scope:
+    name: Scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read        # this PR's earlier runs; on main, the merged PR's run
+      checks: read         # that run's scope notice (the tree it tested)
+      pull-requests: read  # the ci:full label, read live
+      issues: read
+    outputs:
+      run_all: ${{ steps.scope.outputs.run_all }}
+      unit: ${{ steps.scope.outputs.unit }}
+      backend: ${{ steps.scope.outputs.backend }}
+      product: ${{ steps.scope.outputs.product }}
+      image: ${{ steps.scope.outputs.image }}
+      test_max_parallel: ${{ steps.scope.outputs.test_max_parallel }}
+      reason: ${{ steps.scope.outputs.reason }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: tools/ci
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Decide which job groups this push can affect
+        id: scope
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # Gate on the script's exit status inside `if`: under `shell: bash`
+        # (-eo pipefail) a bare failure would fail this job, and a failed scope
+        # job on a release tag would hold back the publish jobs. With no outputs
+        # written, every job below runs.
+        run: |
+          if python3 tools/ci/changed_scope.py --workflow build.yml; then
+            :
+          else
+            echo "::warning title=ci-scope::scope detection failed; every job runs"
+          fi
+
   # Run mypy in parallel with tests for faster feedback
   typecheck:
     name: Type Check
+    needs: scope
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.unit != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -131,6 +200,8 @@ jobs:
   # Sharded test execution - 8 parallel jobs for ~8x speedup
   test:
     name: Test (shard ${{ matrix.shard }}/8)
+    needs: scope
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.unit != 'false') }}
     runs-on: ubuntu-latest
     # 30 -> 60: THE JOB CLOCK INCLUDES CHECKOUT, AND CHECKOUT GOT SLOW.
     #
@@ -157,6 +228,12 @@ jobs:
       pull-requests: read
     strategy:
       fail-fast: false
+      # Four shards at a time, eight on a release build (the scope job says
+      # which). Eight ~30-minute ubuntu runners per push was the largest single
+      # burst this repository made; two waves of four hold half as many at once
+      # for the same runner-minutes. A release keeps all eight so its wall-clock
+      # is unchanged. The `|| '8'` is the fail-open: no scope output, no limit.
+      max-parallel: ${{ fromJSON(needs.scope.outputs.test_max_parallel || '8') }}
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
@@ -343,6 +420,8 @@ jobs:
   # Phases 2-4 finish migrating raw-SQL callers to persist substrate.
   test-postgres:
     name: Test (persist backend = postgres)
+    needs: scope
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.backend != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -425,6 +504,8 @@ jobs:
   # cheap to gate releases on.
   staged-qa:
     name: Staged QA (${{ matrix.subset }})
+    needs: scope
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.product != 'false') }}
     runs-on: ubuntu-latest
     # Matrix-split: all_1 / all_2 run as parallel jobs, each dual-backend
     # (sqlite + postgres, parallel). fail-fast off so one leg's failure
@@ -440,6 +521,9 @@ jobs:
     timeout-minutes: 55
     strategy:
       fail-fast: false
+      # A ceiling, not a cut: two ~7-minute legs. Running them one at a time
+      # would stack two queue waits and could outlast the test shards.
+      max-parallel: 2
       matrix:
         subset: [all_1, all_2]
     permissions:
@@ -703,6 +787,10 @@ jobs:
   test-summary:
     name: Test Summary
     needs: [typecheck, test]
+    # Spelled out because the implicit success() also looks at `scope`, two
+    # levels up: with it, a failed scope job (which makes typecheck and test RUN)
+    # would still skip this job and the SonarCloud scan with it.
+    if: ${{ !cancelled() && needs.typecheck.result == 'success' && needs.test.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -859,11 +947,17 @@ jobs:
   # test-summary to have passed before any wheel is uploaded.
   build-wheel:
     name: Build Wheel (${{ matrix.name }})
+    needs: scope
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.product != 'false') }}
     timeout-minutes: 25
     permissions:
       contents: read
     strategy:
       fail-fast: false  # Don't cancel other builds if one fails/is cancelled
+      # A ceiling, not a cut: three ~1-minute legs on three different runner
+      # pools. max-parallel cannot hold back one pool, so a lower number would
+      # only queue the macOS leg behind the Linux one.
+      max-parallel: 3
       matrix:
         include:
           # macos-15 (Apple Silicon): GitHub is browning out macos-14 ahead of its
@@ -993,7 +1087,8 @@ jobs:
   # would collide on the desktop-payload-<target> artifact names.
   build-desktop-payload:
     name: Desktop Payload
-    if: ${{ !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && endsWith(github.ref, '-stable')) }}
+    needs: scope
+    if: ${{ !cancelled() && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && endsWith(github.ref, '-stable')) && (needs.scope.result != 'success' || needs.scope.outputs.product != 'false') }}
     uses: ./.github/workflows/desktop-payload.yml
     permissions:
       contents: read
@@ -1018,6 +1113,8 @@ jobs:
   # Tagged py3-none-any so it's a universal fallback.
   build-wheel-headless:
     name: Build Wheel (Headless)
+    needs: scope
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.product != 'false') }}
     # Runs in parallel with tests; gated downstream by `publish-wheels`.
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1175,6 +1272,8 @@ jobs:
 
   build:
     name: Build Docker Images
+    needs: scope
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.image != 'false') }}
     # Runs in parallel with tests; gated downstream by `register-build`
     # (which needs both this job and `publish-wheels`, and `publish-wheels`
     # carries the test-summary gate).

@@ -286,6 +286,9 @@ jobs:
       # One shard failing (fail-closed rejections, a provider outage) must not
       # cancel the others: their accepted work is still banked by collect.
       fail-fast: false
+      # The `shards` input goes up to 28; seven is its documented default, so the
+      # default run is unchanged and a wider one takes seven runners at a time.
+      max-parallel: 7
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
       TARGET: ${{ inputs.target }}

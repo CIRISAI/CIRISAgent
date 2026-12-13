@@ -31,6 +31,9 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
+      # Four legs, all on windows-latest, two at a time: this matrix alone could
+      # otherwise hold four Windows runners for up to 40 minutes each.
+      max-parallel: 2
       matrix:
         mode: [pip-under-desktop, pip-under-server, upgrade-verb-desktop, upgrade-verb-server]
     # Every pin below must still be on PyPI (2.19.x/0.5.24x were yanked from the

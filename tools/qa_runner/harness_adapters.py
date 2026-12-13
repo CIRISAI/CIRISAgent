@@ -23,6 +23,8 @@ THE LINUX LEG (what five-platform-modular-qa.yml's linux bring-up does, in the e
             that venv as five-platform-modular-qa.yml's desktop-setup did (`-m main --adapter api`, a fresh
             CIRIS_HOME in the leg's work directory, CIRIS_TESTING_MODE, the identity TTL the engine derived, and
             --mock-llm), outside the checkout and without its PYTHONPATH. The ports are proven free first.
+            The engine's node_url is the node the agent folds in (:4243): it keeps serving after a run-without-AI
+            first run hands the process to it and :8080 goes away. The app, the suites and leg.agent_url use :8080.
   launch    the wheel's desktop jar under xvfb-run with CIRIS_TEST_MODE, the automation server on :8091,
             CIRIS_API_URL and CIRIS_NODE_URL at the agent (desktop_launcher.desktop_app_env), the same CIRIS_HOME.
   health    the automation server answers and has composed a UI, and GET :8080/v1/system/health answers.
@@ -59,6 +61,9 @@ if TYPE_CHECKING:  # the engine is installed in the harness's jobs, not in the a
 
 ROOT = Path(__file__).resolve().parents[2]
 AGENT_PORT = 8080
+#: The node the agent folds in (ciris-server's read API). After a run-without-AI first run the agent hands its
+#: process to the node and :8080 goes away ([RUN-WITHOUT-AI], CIRISAgent#1149); the node stays here throughout.
+NODE_PORT = 4243
 TEST_PORT = 8091
 #: Every port a previous app, agent or node may still hold (five-platform-modular-qa.yml's teardown list).
 PORTS = (AGENT_PORT, 9091, TEST_PORT, 4242, 4243)
@@ -414,16 +419,23 @@ class AgentDesktopHost:
                 *leg.vars.get("llm_args", "--mock-llm").split()]
         proc = _start(argv, env, paths.agent_log, Path(leg.work) / AGENT_PID, Path(leg.work).parent,
                       cwd=Path(leg.work))
-        leg.node_url = f"http://127.0.0.1:{AGENT_PORT}"
-        url = f"{leg.node_url}/v1/system/health"
+        agent = f"http://127.0.0.1:{AGENT_PORT}"
+        node = f"http://127.0.0.1:{NODE_PORT}"
+        leg.vars["agent_url"] = agent
+        # The engine's `node_url` is the node: the destination's holds are the node's (setup status, owned nodes),
+        # and the node outlives :8080 on the run-without-AI path. The app and the suites talk to the agent.
+        leg.node_url = node
+        waits = {"agent": f"{agent}/v1/system/health", "node": f"{node}/v1/setup/status"}
         deadline = time.monotonic() + timeout_s - 5
         while time.monotonic() < deadline:
             if proc.poll() is not None:
                 raise LegFailed(f"the agent exited ({proc.returncode}) before it served: {_tail(paths.agent_log)}")
-            if _http_ok(url):
-                return f"the agent serves {url} (home {paths.home}, {' '.join(argv[2:])}, TTL {leg.node_env})"
+            waits = {k: u for k, u in waits.items() if not _http_ok(u)}
+            if not waits:
+                return (f"the agent serves {agent} and its node {node} (home {paths.home}, {' '.join(argv[2:])}, "
+                        f"TTL {leg.node_env})")
             time.sleep(2)
-        raise LegFailed(f"the agent never served {url} within {timeout_s:.0f}s: {_tail(paths.agent_log)}")
+        raise LegFailed(f"never served within {timeout_s:.0f}s: {sorted(waits.values())}: {_tail(paths.agent_log)}")
 
     # launch
 
@@ -433,7 +445,7 @@ class AgentDesktopHost:
         java = leg.vars.get("java", "")
         if jar is None or not jar.is_file() or not java:
             raise LegFailed(f"jar {jar}, java {java!r}: install and boot found both, and one is gone")
-        env = _installed_app_env(Path(leg.vars["agent_python"]), leg.node_url, {
+        env = _installed_app_env(Path(leg.vars["agent_python"]), leg.vars["agent_url"], {
             **_agent_env(),
             "CIRIS_TEST_MODE": "true",
             "CIRIS_TEST_PORT": str(TEST_PORT),
@@ -450,7 +462,7 @@ class AgentDesktopHost:
         time.sleep(min(3.0, timeout_s / 10))
         if proc.poll() is not None:
             raise LegFailed(f"the desktop app exited ({proc.returncode}) at launch: {_tail(paths.app_log)}")
-        return f"{jar.name} under xvfb-run, test mode on {leg.test_url}, the agent at {leg.node_url}"
+        return f"{jar.name} under xvfb-run, test mode on {leg.test_url}, the agent at {leg.vars['agent_url']}"
 
     # health
 
@@ -467,8 +479,9 @@ class AgentDesktopHost:
         if n == 0:
             raise LegFailed(f"the automation server answers and the app composed nothing in {left:.0f}s: "
                             f"{_tail(paths.app_log)}")
-        if not _http_ok(f"{leg.node_url}/v1/system/health"):
-            raise LegFailed(f"the agent stopped answering {leg.node_url}/v1/system/health: {_tail(paths.agent_log)}")
+        agent = leg.vars["agent_url"]
+        if not _http_ok(f"{agent}/v1/system/health"):
+            raise LegFailed(f"the agent stopped answering {agent}/v1/system/health: {_tail(paths.agent_log)}")
         return f"the automation server answers at {leg.test_url} ({n} elements drawn); the agent is healthy"
 
     # entry
@@ -497,9 +510,10 @@ class AgentDesktopHost:
             )
         if "--mock-llm" not in leg.vars.get("llm_args", "").split():
             raise LegFailed(f"the mock model was asked for and the agent was started with {leg.vars.get('llm_args')!r}")
-        if not _http_ok(f"{leg.node_url}/v1/system/health"):
-            raise LegFailed(f"the agent at {leg.node_url} does not answer /v1/system/health")
-        leg.agent_url = leg.node_url
+        agent = leg.vars.get("agent_url", "")
+        if not agent or not _http_ok(f"{agent}/v1/system/health"):
+            raise LegFailed(f"the agent at {agent or '(not started)'} does not answer /v1/system/health")
+        leg.agent_url = agent
         leg.info["model_answered"] = f"mock:{leg.model.get('id', '')} (the agent's --mock-llm)"
         return f"the agent at {leg.agent_url} runs the mock model (--mock-llm); the with-AI first run reads it there"
 

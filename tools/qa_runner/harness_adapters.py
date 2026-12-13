@@ -56,7 +56,7 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, List, Optional, Protocol, Tuple
+from typing import TYPE_CHECKING, List, Optional, Protocol, Tuple, Union
 
 from tools.qa_runner import harness_lifecycle as lifecycle_part
 from tools.qa_runner.harness_screen import ENTRY_SCREENS, AutomationScreen, ScreenError
@@ -1053,18 +1053,54 @@ class NavigateFn(Protocol):
 
 
 #: One for the process: the session it signs in before a cycle is the one it presents after it.
-app_lifecycle = lifecycle_part.AppLifecycle()
+app_lifecycle = lifecycle_part.PhoneLifecycle(lifecycle_part.AppLifecycle())
+
+#: The card input that is a fact of the device and not a choice of the person (CIRISClient CSD-083), and the member
+#: of the app's `GET /state` that says it.
+ON_DEVICE_FACT = "device.on_device"
+ON_DEVICE_STATE_KEY = "onDeviceModel"
+
+
+class StateScreen(Protocol):
+    """As much of the engine's Screen as `facts` reads."""
+
+    def state(self) -> dict[str, object]: ...
+
+
+def facts(device: str, drv: StateScreen) -> dict[str, Union[str, bool]]:
+    """The engine's `facts` part (CIRISHarness v0.9.0, facts.py): what is true of this device and not a choice.
+
+    One fact: `device.on_device`, as the app itself reports it (`GET /state` `onDeviceModel`): a phone offers a
+    model on the device and a desktop does not, and the plan to `new_id_with_agent` differs by it. It is asked once,
+    after the app is up and before the plan, and sits UNDER every explicit answer (default < fact < observed <
+    spec < asked).
+
+    ONLY THAT KEY, and only when the app says it. The engine refuses, by name and before any step, a key the cards
+    do not declare, and the cards and the app come from one client release: an app that reports the member has cards
+    that declare the input, and one that does not (a client before the member existed, a desktop) offers no fact,
+    so its plan is what it was before there were facts. An app that does not answer `/state` offers none either.
+    """
+    try:
+        value = drv.state().get(ON_DEVICE_STATE_KEY)
+    except ScreenError:
+        return {}
+    if isinstance(value, (bool, str)):
+        return {ON_DEVICE_FACT: value}
+    return {}
 
 
 def host_parts(host_fields: "set[str] | frozenset[str]") -> dict[str, object]:
     """The parts this host registers with an engine whose Host has `host_fields`.
 
-    `lifecycle` (CIRISHarness#47) is offered only to an engine that has the part: `harness_ports.register` refuses
-    a part it does not know, so offering it to an older engine (v0.7.2) would fail every run of every leg.
+    `lifecycle` (cycles) and `facts` are offered only to an engine that has the part: `harness_ports.register`
+    refuses a part it does not know, so offering either to an older engine (the pinned v0.7.2) would fail every run
+    of every leg.
     """
     parts: dict[str, object] = {"screen": screen, "navigator": navigator, "platform": platform}
     if "lifecycle" in host_fields:
         parts["lifecycle"] = app_lifecycle
+    if "facts" in host_fields:
+        parts["facts"] = facts
     return parts
 
 

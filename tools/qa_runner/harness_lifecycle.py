@@ -1,12 +1,16 @@
-"""CIRISAgent's `lifecycle` host part for CIRISHarness cycles (CIRISHarness#47): background the phone app, bring it
-back, and give the engine what it needs to judge that the app RESUMED and did not restart.
+"""CIRISAgent's `lifecycle` host part for CIRISHarness cycles (CIRISHarness#47, the v0.9.0 contract: the engine's
+cycles.py): background the phone app, bring it back, and give the engine what it needs to judge that the app RESUMED
+and did not restart.
 
 The product behaviour under test (branch feat/phone-sleeps-30s-after-background): 30 s after the app goes to the
 background the node is put to sleep, and on return it is woken, in the same process and the same Python runtime.
 
 The engine owns the judgement and the run spec owns the product's words (tools/qa_runner/harness_runs/
 five_platform_sleep_resume.yaml: the node's two LIFECYCLE lines, the once-per-boot line that must not reappear, the
-probe names). This module is only the six reads and actions the issue names, each `(device, screen[, since_s])`:
+probe names). This module is only the six reads and actions the engine names, each `(device, screen[, since_s])`.
+The engine always calls `background` and `foreground`; each of the other four only when the spec's `expect` needs
+it. `foreground` is called once after any `background` that did not answer false, on error paths too, so it
+answers in any state and never raises:
 
   background  send the app to the background, WITHOUT stopping it
               android: KEYCODE_HOME                 ios: launch Settings over it (simctl has no "home")
@@ -21,13 +25,16 @@ probe names). This module is only the six reads and actions the issue names, eac
               (GET /v1/auth/me), and the app itself must not have fallen back to Login or Setup
   probe       {"agent_api", "node_api", "app"}: :8080/v1/system/health, :4243/v1/health, the automation server
 
-WHICH DEVICE. The part is given a device name and a Screen, not the leg. The PlatformHost that brought the phone up
-(harness_adapters.AndroidHost / IOSHost, at `node`) exports it as HARNESS_LIFECYCLE_LEG in the process environment,
-which the engine's child processes inherit (as HARNESS_CARD_MODE already does). No phone leg exported means a
-desktop leg: every action is `unimplemented`, by name.
+WHICH DEVICE. A cycle runs inside the leg's first run, which is a CHILD of the process that brought the phone up,
+and the part is given a device name and a Screen, not the leg. The PlatformHost (harness_adapters.AndroidHost /
+IOSHost, at `node`) exports the phone as HARNESS_LIFECYCLE_LEG in its environment, which the first run inherits (as
+HARNESS_CARD_MODE already is). What is registered is `PhoneLifecycle`: it has the six methods only while a phone
+leg is exported, so on a desktop leg the engine finds a part with none of them and the cycle is `unimplemented`,
+by name, and not an `error` from a method that raised.
 
-`since_s`: CIRISHarness#47 says "a time on the engine's clock" and had not settled which clock when this was
-written. `since_epoch()` is the ONE place that says what it is (wall-clock seconds since the epoch).
+`since_s` is a WALL-CLOCK EPOCH FLOAT: `time.time()` on the RUNNER, read just before the engine called `background`
+or `foreground` (it passes only those two values). `since_epoch()` is the one place that reads it. A phone's clock
+is not the runner's, so `log` never compares the two directly: see AppLifecycle.log.
 """
 
 from __future__ import annotations
@@ -66,6 +73,12 @@ ANDROID_SLEEP_PROP = "debug.ciris.sleep_in_background"
 IOS_SLEEP_ENV = "CIRIS_SLEEP_IN_BACKGROUND"
 
 PROBES = ("agent_api", "node_api", "app")
+#: The engine's names for the part's methods (cycles.METHODS).
+METHODS = ("background", "foreground", "process", "log", "session", "probe")
+#: Seconds a device's log cut-off is moved EARLIER, so a line is kept and not lost. The cut-off is already free of
+#: clock skew (AppLifecycle.log); this covers what is left: the device's `date` reads whole seconds, and its answer
+#: is a few tens of milliseconds old when it arrives.
+DEVICE_CUTOFF_SLACK_S = 2.0
 #: Screens that mean the app holds no session.
 SIGNED_OUT_SCREENS = frozenset({"Login", "Setup"})
 #: The engine's first-run texts when it cannot be asked (ciris_harness.first_run.DEFAULT_TEXTS).
@@ -157,12 +170,9 @@ def exported_leg(environ: Mapping[str, str] = os.environ) -> PhoneLeg:
 
 
 def since_epoch(since_s: float) -> float:
-    """THE ONE PLACE that says what the engine's `since_s` is: wall-clock seconds since the epoch (`time.time()`).
-
-    CIRISHarness#47 calls it "a time on the engine's clock" and had not said which clock when this was written. If
-    it ships as anything else (a monotonic reading, "seconds ago"), convert it to the epoch here: `log` reads
-    `since_s` through this function and nowhere else.
-    """
+    """THE ONE PLACE that reads the engine's `since_s`: wall-clock seconds since the epoch, `time.time()` on the
+    runner, read just before the engine called `background` or `foreground` (CIRISHarness v0.9.0, cycles.py).
+    `log` reads `since_s` through this function and nowhere else."""
     return float(since_s)
 
 
@@ -254,12 +264,19 @@ class AppLifecycle:
 
     def foreground(self, device: str, screen: Optional[ScreenLike]) -> bool:
         """The running instance back in front. Nothing here stops the app first: a stop would make every return a
-        restart, which is the defect the cycle exists to catch."""
-        leg = self._leg()
-        if leg.platform == "android":
-            r = self._adb(leg, list(ANDROID_START), 60)
-            return r.returncode == 0 and "Error" not in r.stdout
-        return self._simctl(["launch", leg.device_id, IOS_BUNDLE]).returncode == 0
+        restart, which is the defect the cycle exists to catch.
+
+        The engine calls this once after any `background` that did not answer false, on its error paths too, so it
+        answers in ANY state and never raises: an app already in front stays there (the same intent returns the
+        running task), an app that died is started, and a device that cannot be reached is `False`."""
+        try:
+            leg = self._leg()
+            if leg.platform == "android":
+                r = self._adb(leg, list(ANDROID_START), 60)
+                return r.returncode == 0 and "Error" not in r.stdout
+            return self._simctl(["launch", leg.device_id, IOS_BUNDLE]).returncode == 0
+        except Exception:  # noqa: BLE001 - the way back never adds a failure of its own
+            return False
 
     # ── the process's identity ──
 
@@ -290,8 +307,14 @@ class AppLifecycle:
     # ── the log ──
 
     def log(self, device: str, screen: Optional[ScreenLike], since_s: float) -> List[str]:
-        """The agent's (and its node's) log lines since `since_s`. Android: the app's log files and logcat, their
-        stamps in the DEVICE's local time, so the cut-off is taken on the device's clock."""
+        """The agent's (and its node's) log lines since `since_s` (the runner's wall clock).
+
+        CLOCK SKEW. A phone's clock is not the runner's, and a line stamped by a phone two seconds behind would be
+        dropped if its stamp were compared with `since_s`. So on Android the two clocks are never compared: the
+        runner says how long ago `since_s` was (its own clock, both ends), the device says what time it is now, and
+        the cut-off is the device's now minus that long, on the device's clock and in its time zone, which is what
+        the lines are stamped with. Skew cancels whatever its size. DEVICE_CUTOFF_SLACK_S earlier covers the rest.
+        An iOS simulator's processes are the runner's own: one clock, so the stamp is compared as it is."""
         leg = self._leg()
         since = since_epoch(since_s)
         if leg.platform == "ios":
@@ -309,13 +332,18 @@ class AppLifecycle:
             device_now = datetime.strptime(now.stdout.strip(), "%Y-%m-%d %H:%M:%S")
         except ValueError:
             raise LifecycleFailed(f"the device did not say what time it is ({_said(now)})") from None
-        # `date` reads whole seconds: one second of slack, so a line is kept rather than lost
-        cutoff = device_now - timedelta(seconds=self._clock() - since) - timedelta(seconds=1)
+        ago = self._clock() - since  # read after the device answered: its answer is older, so the cut-off is earlier
+        cutoff = device_now - timedelta(seconds=ago) - timedelta(seconds=DEVICE_CUTOFF_SLACK_S)
         # one string to adb: the device's shell parses it, and the glob must expand as the app's user (run-as)
         files = self._adb(
             leg, ["exec-out", f"run-as {ANDROID_PACKAGE} sh -c 'cat {ANDROID_LOGS}/{AGENT_LOG_GLOB} 2>/dev/null'"], 60
         )
-        logcat = self._adb(leg, ["logcat", "-d", "-v", "year"], 60)
+        # the engine reads the log twice a second while it waits for a line: ask logcat only for what is new
+        # (one string, for the device's shell, because the time has a space in it); all of it if that is refused
+        stamp = cutoff.strftime("%Y-%m-%d %H:%M:%S.") + f"{cutoff.microsecond // 1000:03d}"
+        logcat = self._adb(leg, ["shell", f"logcat -d -v year -T '{stamp}'"], 60)
+        if logcat.returncode != 0:
+            logcat = self._adb(leg, ["shell", "logcat -d -v year"], 60)
         return lines_since(files.stdout.splitlines(), cutoff) + lines_since(logcat.stdout.splitlines(), cutoff)
 
     # ── the session ──
@@ -359,3 +387,19 @@ class AppLifecycle:
             "node_api": self._http(f"{NODE_URL}/v1/health")[0] == 200,
             "app": app,
         }
+
+
+class PhoneLifecycle:
+    """What the host registers as `lifecycle`. It has the engine's six methods only while a phone leg is exported
+    (LEG_ENV), looked up when the engine asks: the engine calls a cycle `unimplemented`, by name, when the part
+    lacks a method the cycle needs, which is the truth on a desktop leg. (A method that raised would be an `error`.)
+    """
+
+    def __init__(self, part: AppLifecycle, environ: Mapping[str, str] = os.environ) -> None:
+        self._part = part
+        self._environ = environ
+
+    def __getattr__(self, name: str) -> object:
+        if name in METHODS and self._environ.get(LEG_ENV, "").strip():
+            return getattr(self._part, name)
+        raise AttributeError(name)

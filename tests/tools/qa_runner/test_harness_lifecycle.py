@@ -1,15 +1,20 @@
-"""The `lifecycle` host part for CIRISHarness cycles (CIRISHarness#47): background, foreground, process, log,
-session, probe. No device here: adb, simctl and HTTP are fakes, and what is pinned is what each one is ASKED and
-how its answer is read. The cycle itself is proven by the engine on a runner."""
+"""The `lifecycle` and `facts` host parts for CIRISHarness v0.9.0 (cycles.py, facts.py): background, foreground,
+process, log, session, probe; and the device's one fact. No device here: adb, simctl and HTTP are fakes, and what is
+pinned is what each one is ASKED and how its answer is read.
+
+The tests from "the engine's own judge" down run the part under the ENGINE's cycles.Runner, against a phone that
+keeps its own clock. They need an engine that has cycles (v0.9.0): they are skipped under the pinned v0.7.2 and
+where no engine is installed."""
 
 from __future__ import annotations
 
 import json
 import re
 import subprocess
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from types import SimpleNamespace
+from typing import Callable, Dict, List, Optional, Tuple
 
 import pytest
 import yaml
@@ -85,7 +90,7 @@ def test_the_leg_round_trips_through_the_environment() -> None:
     assert hl.exported_leg(_env(ANDROID)) == ANDROID
 
 
-def test_no_phone_leg_is_unimplemented_by_name_and_does_nothing() -> None:
+def test_no_phone_leg_does_nothing_and_says_which_variable_is_missing() -> None:
     run = Runner()
     part = hl.AppLifecycle(run=run, http=Http({}), environ={})
     with pytest.raises(Exception, match=hl.LEG_ENV):
@@ -93,6 +98,18 @@ def test_no_phone_leg_is_unimplemented_by_name_and_does_nothing() -> None:
     with pytest.raises(Exception, match=hl.LEG_ENV):
         part.process("app", None)
     assert run.calls == []
+
+
+def test_the_registered_part_has_its_methods_only_on_a_phone_leg() -> None:
+    """The engine calls a cycle `unimplemented`, by name, when the part lacks a method it needs (cycles.Runner.run:
+    `callable(getattr(part, m, None))`). That is the truth on a desktop leg; a method that raised would be `error`."""
+    env: Dict[str, str] = {}
+    registered = hl.PhoneLifecycle(hl.AppLifecycle(run=Runner(), http=Http({}), environ=env), environ=env)
+    assert [m for m in hl.METHODS if callable(getattr(registered, m, None))] == []
+    hl.export_leg(ANDROID, env)  # what AndroidHost.node does, later than registration
+    assert [m for m in hl.METHODS if callable(getattr(registered, m, None))] == list(hl.METHODS)
+    assert registered.background("app", None) is True
+    assert not hasattr(registered, "restart")
 
 
 @pytest.mark.parametrize("raw", ["not json", "[]", '{"platform": "linux", "device_id": "x"}', '{"platform": "ios"}'])
@@ -125,6 +142,26 @@ def test_the_host_starts_the_app_with_the_intent_the_part_returns_it_with() -> N
     manifest = (ROOT / "apps" / "android" / "src" / "main" / "AndroidManifest.xml").read_text(encoding="utf-8")
     activity = manifest.split('android:name=".MainActivity"', 1)[1].split("</activity>", 1)[0]
     assert "launchMode" not in activity, "MainActivity has a launch mode now: re-read ANDROID_START's reason"
+
+
+def test_foreground_answers_in_any_state_and_never_raises() -> None:
+    """The engine calls it once after any `background` that did not answer false, on its error paths too."""
+    # already in front: the same intent again, and Android only warns
+    warned = Runner([(("am", "start"), 0, "Warning: Activity not started, its current task has been brought to the front")])
+    assert _part(ANDROID, warned).foreground("app", None) is True
+    # no phone leg at all, a leg that is not one, adb that cannot be run
+    assert hl.AppLifecycle(run=Runner(), http=Http({}), environ={}).foreground("app", None) is False
+    assert hl.AppLifecycle(run=Runner(), http=Http({}), environ={hl.LEG_ENV: "not json"}).foreground("app", None) is False
+
+    def broken(argv: List[str], timeout_s: float) -> "subprocess.CompletedProcess[str]":
+        raise RuntimeError("adb fell over")
+
+    assert hl.AppLifecycle(run=broken, http=Http({}), environ=_env(ANDROID)).foreground("app", None) is False
+    # and twice in a row is two plain starts, nothing else
+    run = Runner()
+    part = _part(ANDROID, run)
+    assert part.foreground("app", None) is True and part.foreground("app", None) is True
+    assert run.calls == [["/sdk/adb", "-s", "emulator-5554", *hl.ANDROID_START]] * 2
 
 
 def test_a_refused_action_is_false_not_true() -> None:
@@ -241,6 +278,23 @@ def test_android_log_cuts_on_the_devices_clock_not_the_runners() -> None:
     cat = run.said("exec-out", "run-as")[0]
     assert cat[-1] == f"run-as {hl.ANDROID_PACKAGE} sh -c 'cat {hl.ANDROID_LOGS}/{hl.AGENT_LOG_GLOB} 2>/dev/null'"
     assert run.said("logcat", "-v", "year"), "logcat without the year has no stamp this reads"
+    # only what is new is asked of logcat (the engine reads twice a second), as ONE string for the device's shell
+    (asked,) = run.said("logcat")
+    assert asked[-2:] == ["shell", "logcat -d -v year -T '2026-12-13 10:04:18.000'"]
+
+
+def test_logcat_that_refuses_the_time_is_asked_for_everything() -> None:
+    line = "2026-12-13 10:04:50.000  1  1 I NodeLifecycle: woke"
+    run = Runner(
+        [
+            (("shell", "date"), 0, "2026-12-13 10:05:00\n"),
+            (("logcat", "-T"), 1, "Invalid filter expression"),
+            (("logcat -d -v year",), 0, line),
+        ]
+    )
+    now = 1_000_000.0
+    assert _part(ANDROID, run, now=now).log("app", None, now - 40) == [line]
+    assert [c[-1] for c in run.said("logcat")][-1] == "logcat -d -v year"
 
 
 def test_since_s_is_read_in_exactly_one_place(monkeypatch) -> None:
@@ -339,14 +393,24 @@ def test_probe_answers_every_name_the_spec_may_ask_for() -> None:
 # ─── registration ─────────────────────────────────────────────────────────────
 
 
-def test_lifecycle_is_offered_only_to_an_engine_that_has_the_part() -> None:
+V072_HOST = frozenset(
+    {"name", "screen", "navigator", "failure", "node_reader", "still", "platform", "display_name", "record"}
+)
+
+
+def test_lifecycle_and_facts_are_offered_only_to_an_engine_that_has_them(monkeypatch) -> None:
     """harness_ports.register refuses a part it does not know: the pinned v0.7.2 would fail every leg."""
-    v072 = {"name", "screen", "navigator", "failure", "node_reader", "still", "platform", "display_name", "record"}
-    assert set(ha.host_parts(v072)) == {"screen", "navigator", "platform"}
-    with_47 = ha.host_parts(v072 | {"lifecycle"})
-    assert with_47["lifecycle"] is ha.app_lifecycle
-    for name in ("background", "foreground", "process", "log", "session", "probe"):
-        assert callable(getattr(ha.app_lifecycle, name)), f"CIRISHarness#47 names `{name}`"
+    assert set(ha.host_parts(V072_HOST)) == {"screen", "navigator", "platform"}
+    assert set(ha.host_parts(V072_HOST | {"lifecycle"})) == {"screen", "navigator", "platform", "lifecycle"}
+    assert set(ha.host_parts(V072_HOST | {"facts"})) == {"screen", "navigator", "platform", "facts"}
+    v090 = ha.host_parts(V072_HOST | {"quiet", "lifecycle", "facts"})
+    assert v090["lifecycle"] is ha.app_lifecycle and v090["facts"] is ha.facts
+    assert isinstance(ha.app_lifecycle, hl.PhoneLifecycle)
+    env: Dict[str, str] = {}
+    hl.export_leg(ANDROID, env)
+    monkeypatch.setenv(hl.LEG_ENV, env[hl.LEG_ENV])
+    for name in hl.METHODS:
+        assert callable(getattr(ha.app_lifecycle, name)), f"the engine names `{name}`"
 
 
 def test_the_host_switches_the_sleep_on_before_it_starts_the_app() -> None:
@@ -386,7 +450,7 @@ def _cycle() -> dict:
     return cycle  # type: ignore[no-any-return]
 
 
-def test_the_cycle_is_the_shape_the_issue_gives() -> None:
+def test_the_cycle_is_the_shape_the_engine_reads() -> None:
     cycle = _cycle()
     assert set(cycle) == {"name", "kind", "device", "after", "hold_s", "resume_within_s", "expect"}
     assert cycle["kind"] == "background" and cycle["after"] == "end"
@@ -394,9 +458,18 @@ def test_the_cycle_is_the_shape_the_issue_gives() -> None:
     assert cycle["expect"]["same_process"] is True and cycle["expect"]["session"] is True
 
 
-def test_the_hold_outlasts_the_grace_and_the_sleep() -> None:
+#: Eric's phone, 2026-12-13: the node's LIFECYCLE background line 36.7 s after the background (30 s grace + 5.3 s
+#: sleep, the whole 5 s deadline used); the foreground line 1 s after the return.
+MEASURED_BACKGROUND_LINE_S = 36.7
+MEASURED_FOREGROUND_LINE_S = 1.0
+
+
+def test_the_hold_outlasts_the_grace_and_the_sleep_with_room() -> None:
+    cycle = _cycle()
     # 30 s callback grace + the longer of the two sleep deadlines (iOS, 10 s)
-    assert _cycle()["hold_s"] >= 30 + 10
+    assert cycle["hold_s"] >= 30 + 10
+    assert cycle["hold_s"] - MEASURED_BACKGROUND_LINE_S >= 10, "under 10 s of margin on what a real phone took"
+    assert cycle["resume_within_s"] >= 10 * MEASURED_FOREGROUND_LINE_S
 
 
 def test_the_expected_lines_are_the_nodes_own_words() -> None:
@@ -427,3 +500,337 @@ def test_every_absent_line_is_one_a_runtime_start_really_writes() -> None:
 
 def test_the_spec_asks_only_for_probes_the_host_answers() -> None:
     assert set(_cycle()["expect"]["probes"]) <= set(hl.PROBES)
+
+
+# ─── the device's fact ────────────────────────────────────────────────────────
+
+
+class StateScreen:
+    def __init__(self, state: Optional[dict] = None, dead: bool = False) -> None:
+        self._state, self.dead, self.reads = state or {}, dead, 0
+
+    def state(self) -> dict:
+        self.reads += 1
+        if self.dead:
+            raise ha.ScreenError("GET /state: no answer")
+        return dict(self._state)
+
+
+@pytest.mark.parametrize("value", [True, False, "true"])
+def test_facts_is_what_the_app_says_of_its_own_device(value: object) -> None:
+    drv = StateScreen({"screen": "Setup", "onDeviceModel": value, "clientMode": "AGENT"})
+    assert ha.facts("app", drv) == {"device.on_device": value}
+    assert drv.reads == 1
+
+
+@pytest.mark.parametrize(
+    "state", [{}, {"screen": "Setup"}, {"onDeviceModel": None}, {"onDeviceModel": 1}, {"onDeviceModel": ["yes"]}]
+)
+def test_an_app_that_does_not_say_offers_no_fact(state: dict) -> None:
+    """A desktop, or a client from before the member existed: nothing is made up, and no other key is offered."""
+    assert ha.facts("app", StateScreen(state)) == {}
+
+
+def test_an_app_that_does_not_answer_state_offers_no_fact_and_does_not_raise() -> None:
+    assert ha.facts("app", StateScreen(dead=True)) == {}
+
+
+def test_facts_never_names_a_second_input() -> None:
+    """The engine refuses a key the cards do not declare, by name, before any step: everything else the app's
+    state holds stays out."""
+    state = {"onDeviceModel": True, "screen": "Setup", "clientMode": "AGENT", "device.kind": "phone", "isFirstRun": True}
+    assert set(ha.facts("app", StateScreen(state))) == {ha.ON_DEVICE_FACT}
+
+
+# ─── the verdict ──────────────────────────────────────────────────────────────
+
+
+def test_our_workflow_leaves_the_verdict_to_the_engine() -> None:
+    """There is no verdict step of ours to read the leg's `cycles` row: the one job is the engine's reusable
+    workflow, whose own verdict job merges the leg records. Nothing here may let a red verdict pass."""
+    text = (ROOT / ".github" / "workflows" / "harness-five-platform.yml").read_text(encoding="utf-8")
+    doc = yaml.safe_load(text)
+    assert list(doc["jobs"]) == ["qa"]
+    assert re.fullmatch(r"CIRISAI/CIRISHarness/\.github/workflows/harness\.yml@v[0-9.]+", doc["jobs"]["qa"]["uses"])
+    assert "continue-on-error" not in text
+    assert "if:" not in text, "a condition on the one job could skip the verdict with it"
+
+
+#: A cycle's row as the engine writes it (cycles.Runner._row), failed the way a cold boot fails.
+FAILED_ROW = {
+    "name": "sleep_resume", "kind": "background", "device": "app", "after": "end", "step": 12, "status": "fail",
+    "why": "restarted: pid 6381 → 7002 (started 24262 → 31877)", "hold_s": 50, "resume_within_s": 20,
+    "held_s": 50.0, "background_line_s": 36.7, "foreground_line_s": None, "probes_s": 3.5,
+    "process_before": {"pid": 6381, "started": "24262"}, "process_after": {"pid": 7002, "started": "31877"},
+    "probes": ["agent_api", "node_api", "app"], "background_at": 1797188000.0, "foreground_at": 1797188050.0,
+    "seconds": 73.5,
+}
+
+
+@pytest.mark.parametrize("status, verdict, exit_code", [("fail", "fail", 1), ("error", "error", 1), ("pass", "pass", 0)])
+def test_a_failed_cycle_row_fails_the_verdict(tmp_path, status: str, verdict: str, exit_code: int) -> None:
+    """The contract: a failed cycle does not change the first run's exit code; it reaches the verdict through the
+    leg's `cycles` row. From the first run's record to the exit code of the engine's verdict job, with the first
+    run itself GREEN."""
+    cy = pytest.importorskip("ciris_harness.cycles")
+    from ciris_harness import platform_leg as pl
+    from ciris_harness import run_spec
+    from ciris_harness import verdict as vd
+
+    row = {**FAILED_ROW, "status": status, "why": "" if status == "pass" else FAILED_ROW["why"]}
+    first_run = tmp_path / "first_run-android.json"
+    first_run.write_text(json.dumps({"command": "run", "verdict": "pass", "ok": True, "cycles": [row]}))
+    wanted = cy.from_spec(run_spec.validate(yaml.safe_load(SPEC.read_text(encoding="utf-8")), str(SPEC)), "app")
+    cycles_row = cy.leg_row(first_run, wanted, "pass")
+    assert cycles_row["name"] == "cycles" and cycles_row["verdict"] == verdict
+    assert set(FAILED_ROW) <= set(cycles_row["cycles"][0]), "a row member the contract names is missing"
+
+    # the leg's own verdict, by the engine's own rule, over a green first run and that row
+    green_first_run = {"name": "first run new_id_with_agent", "verdict": "pass", "detail": "exit 0"}
+    leg = SimpleNamespace(steps=[], mode=[green_first_run, cycles_row], current="")
+    leg_verdict, why = pl.LegRun.verdict(leg)  # type: ignore[arg-type]
+    assert leg_verdict == verdict
+    if status != "pass":
+        assert "restarted: pid 6381 → 7002" in (why or "")
+
+    records = tmp_path / "records"
+    records.mkdir()
+    (records / "platform-android.json").write_text(
+        json.dumps({"command": "platform", "verdict": leg_verdict, "ok": leg_verdict == "pass", "failure": why})
+    )
+    assert vd.merge(records)["verdict"] == verdict
+    assert vd.main(["--merge", str(records), "--out", str(tmp_path / "run-record.json")]) == exit_code
+
+
+def test_a_first_run_that_passed_and_left_no_row_is_not_a_pass(tmp_path) -> None:
+    cy = pytest.importorskip("ciris_harness.cycles")
+    from ciris_harness import run_spec
+
+    first_run = tmp_path / "first_run-ios.json"
+    first_run.write_text(json.dumps({"command": "run", "verdict": "pass", "ok": True}))
+    wanted = cy.from_spec(run_spec.validate(yaml.safe_load(SPEC.read_text(encoding="utf-8")), str(SPEC)), "app")
+    assert cy.leg_row(first_run, wanted, "pass")["verdict"] == "error"
+
+
+# ─── the engine's own judge, over this part and this spec ─────────────────────
+
+EPOCH = 1_797_188_000.0
+BOOT_LINE = "ciris_engine.logic.runtime.ciris_runtime - INFO - [_initialize_infrastructure] File logging initialized successfully"
+SECOND_RUNTIME_LINE = "ciris_engine.logic.runtime.ciris_runtime - INFO - Initializing CIRIS Runtime..."
+
+
+def _stamp(epoch: float) -> str:
+    at = datetime.fromtimestamp(epoch)
+    return at.strftime("%Y-%m-%d %H:%M:%S.") + f"{at.microsecond // 1000:03d}"
+
+
+class Phone:
+    """An Android phone as adb and HTTP show it, with ITS OWN CLOCK (`skew_s` from the runner's), an app that puts
+    its node to sleep `SLEEPS_AFTER_S` after it is backgrounded and wakes it `WAKES_AFTER_S` after it returns (the
+    figures measured on a real phone), and the ways that can go wrong."""
+
+    SLEEPS_AFTER_S, WAKES_AFTER_S, WHOLE_AFTER_S = 36.7, 1.0, 1.5
+
+    def __init__(self, skew_s: float = 0.0, sleeps: bool = True, wakes: bool = True, cold_boots: bool = False,
+                 second_runtime: bool = False, loses_session: bool = False) -> None:
+        self.t = 0.0  # the runner's clock: engine `now`, and `wall` is EPOCH + t
+        self.skew_s = skew_s
+        self.sleeps, self.wakes, self.cold_boots = sleeps, wakes, cold_boots
+        self.second_runtime, self.loses_session = second_runtime, loses_session
+        self.pid, self.started = 6381, 24262
+        self.back_at: Optional[float] = None
+        self.front_at: Optional[float] = None
+        self.adb_calls: List[str] = []
+        #: (when on the runner's clock, where, text); stamped with the DEVICE's clock when read
+        self.lines: List[Tuple[float, str, str]] = [(-10.0, "file", BOOT_LINE)]  # the boot, before the cycle
+
+    # the clocks
+    def now(self) -> float:
+        return self.t
+
+    def wall(self) -> float:
+        return EPOCH + self.t
+
+    def sleep(self, s: float) -> None:
+        self.t += s
+
+    def _device_epoch(self, t: float) -> float:
+        return EPOCH + t + self.skew_s
+
+    def _log(self, where: str) -> str:
+        return "\n".join(f"{_stamp(self._device_epoch(t))} - {text}" for t, w, text in self.lines if w == where and t <= self.t)
+
+    # adb
+    def run(self, argv: List[str], timeout_s: float) -> "subprocess.CompletedProcess[str]":
+        said = " ".join(argv)
+        self.adb_calls.append(said)
+        self.t += 0.02  # an adb round trip
+        out = ""
+        if "KEYCODE_HOME" in said:
+            self.back_at = self.t
+            if self.sleeps:
+                self.lines.append((self.t + self.SLEEPS_AFTER_S, "file", "ciris_node.ciris_server - INFO - " + NODE_SAID_BACKGROUND))
+        elif "am start" in said:
+            if self.front_at is None and self.back_at is not None:
+                self.front_at = self.t
+                if self.cold_boots:
+                    self.pid, self.started = 7002, 31877
+                    self.lines.append((self.t + 0.8, "file", BOOT_LINE))
+                elif self.sleeps and self.wakes:
+                    self.lines.append((self.t + self.WAKES_AFTER_S, "file", "ciris_node.ciris_server - INFO - " + NODE_SAID_FOREGROUND))
+                    self.lines.append((self.t + 0.1, "logcat", " 6381  6381 I NodeLifecycle: back in the foreground"))
+                if self.second_runtime:
+                    self.lines.append((self.t + 0.9, "logcat", " 6381  6400 I python.stdout: " + SECOND_RUNTIME_LINE))
+        elif "pidof" in said:
+            out = f"{self.pid}\n"
+        elif "/stat" in said:
+            out = _stat(self.pid, self.started)
+        elif "shell date" in said:
+            out = datetime.fromtimestamp(int(self._device_epoch(self.t))).strftime("%Y-%m-%d %H:%M:%S") + "\n"
+        elif "ciris_agent_" in said:
+            out = self._log("file")
+        elif "logcat" in said:
+            out = self._log("logcat")
+        return subprocess.CompletedProcess(argv, 0, out, "")
+
+    # HTTP
+    def http(self, url: str, token: str = "", body: Optional[Dict[str, str]] = None, timeout: float = 5.0) -> Tuple[int, str]:
+        back = self.front_at is not None
+        whole = self.back_at is None or (back and self.t >= (self.front_at or 0) + self.WHOLE_AFTER_S)
+        if "/v1/auth/login" in url:
+            return 200, json.dumps({"access_token": f"session-of-pid-{self.pid}"})
+        if "/v1/auth/me" in url:
+            lost = back and (self.loses_session or self.cold_boots)
+            return (401, "") if lost else (200, "{}")
+        return (200, "{}") if whole else (0, "")
+
+
+def _judged(phone: Phone) -> dict:
+    """One run of the spec's cycle by the ENGINE's cycles.Runner, over this host's part, on `phone`."""
+    cy = pytest.importorskip("ciris_harness.cycles")
+    from ciris_harness import run_spec
+
+    spec = run_spec.validate(yaml.safe_load(SPEC.read_text(encoding="utf-8")), str(SPEC))
+    env = _env(ANDROID)
+    part = hl.PhoneLifecycle(hl.AppLifecycle(run=phone.run, http=phone.http, environ=env, clock=phone.wall), environ=env)
+    runner = cy.Runner(cy.from_spec(spec, "app"), {"app": Screen("Interact")}, default="app", part=part,
+                       sleep=phone.sleep, now=phone.now, wall=phone.wall)
+    runner.after_step(SimpleNamespace(device="app", n=12))
+    (row,) = runner.finish(True)
+    return row  # type: ignore[no-any-return]
+
+
+#: A phone 2.5 s behind the runner, one on time, and one 15 s ahead.
+SKEWS = [-2.5, 0.0, 15.0]
+
+
+@pytest.mark.parametrize("skew_s", SKEWS)
+def test_a_phone_that_sleeps_and_resumes_passes_whatever_its_clock_says(skew_s: float) -> None:
+    phone = Phone(skew_s=skew_s)
+    row = _judged(phone)
+    assert (row["status"], row["why"]) == ("pass", "")
+    assert 36.5 <= row["background_line_s"] <= 38.0, "the node's line was dropped, or found early"
+    assert 0.9 <= row["foreground_line_s"] <= 2.5
+    assert row["probes_s"] is not None and row["probes_s"] <= 3.0
+    assert row["process_before"] == row["process_after"] == {"pid": 6381, "started": "24262"}
+    assert 50.0 <= row["held_s"] < 51.0
+    # the app was never stopped: one HOME, one start, and nothing that ends a process
+    assert sum("KEYCODE_HOME" in c for c in phone.adb_calls) == 1
+    assert sum("am start" in c for c in phone.adb_calls) == 1
+    assert not [c for c in phone.adb_calls if "force-stop" in c or " kill" in c]
+
+
+@pytest.mark.parametrize("skew_s", SKEWS)
+def test_the_boot_before_the_cycle_is_not_a_second_start(skew_s: float) -> None:
+    """The boot line is 10 s older than the background call. A phone 15 s ahead stamps it AFTER the runner's
+    `since_s`: compared clock to clock it would be a second start that never happened."""
+    assert _judged(Phone(skew_s=skew_s))["status"] == "pass"
+
+
+@pytest.mark.parametrize("skew_s", SKEWS)
+def test_nobody_tells_the_node_to_sleep(skew_s: float) -> None:
+    row = _judged(Phone(skew_s=skew_s, sleeps=False))
+    assert row["status"] == "fail" and row["background_line_s"] is None
+    assert "background_line /LIFECYCLE background/ was not seen" in row["why"]
+
+
+@pytest.mark.parametrize("skew_s", SKEWS)
+def test_nobody_wakes_the_node(skew_s: float) -> None:
+    row = _judged(Phone(skew_s=skew_s, wakes=False))
+    assert row["status"] == "fail" and row["foreground_line_s"] is None
+    assert "foreground_line /LIFECYCLE foreground/ was not seen" in row["why"]
+    assert "background_line" not in row["why"], "the sleep itself happened"
+
+
+@pytest.mark.parametrize("skew_s", SKEWS)
+def test_a_cold_boot_on_return_is_a_restart(skew_s: float) -> None:
+    row = _judged(Phone(skew_s=skew_s, cold_boots=True))
+    assert row["status"] == "fail"
+    assert "restarted: pid 6381 → 7002" in row["why"]
+    assert "absent[0] /File logging initialized successfully/ matched" in row["why"]
+    assert "lifecycle.session answered false after the return" in row["why"]
+
+
+@pytest.mark.parametrize("skew_s", SKEWS)
+def test_a_second_runtime_in_the_same_process_is_caught_by_its_own_line(skew_s: float) -> None:
+    row = _judged(Phone(skew_s=skew_s, second_runtime=True))
+    assert row["status"] == "fail"
+    assert row["process_before"] == row["process_after"], "the same process: only the log tells"
+    assert "restarted" not in row["why"]
+    assert "/Initializing CIRIS Runtime/ matched" in row["why"]
+
+
+def test_a_session_the_resume_lost_fails_the_cycle() -> None:
+    row = _judged(Phone(loses_session=True))
+    assert row["status"] == "fail"
+    assert row["why"] == (
+        "the host's lifecycle.session answered false after the return: the session the first run made no longer works"
+    )
+
+
+def test_a_desktop_leg_is_unimplemented_by_name_not_an_error() -> None:
+    cy = pytest.importorskip("ciris_harness.cycles")
+    from ciris_harness import run_spec
+
+    spec = run_spec.validate(yaml.safe_load(SPEC.read_text(encoding="utf-8")), str(SPEC))
+    run = Runner()
+    part = hl.PhoneLifecycle(hl.AppLifecycle(run=run, http=Http({}), environ={}), environ={})
+    runner = cy.Runner(cy.from_spec(spec, "app"), {"app": Screen()}, default="app", part=part, sleep=lambda s: None)
+    runner.after_step(SimpleNamespace(device="app", n=3))
+    (row,) = runner.finish(True)
+    assert row["status"] == "unimplemented" and "`lifecycle` part has no" in row["why"]
+    assert run.calls == [], "nothing was sent to a device that is not there"
+
+
+def test_the_engine_takes_this_spec_on_the_phone_legs() -> None:
+    pytest.importorskip("ciris_harness.cycles")
+    from ciris_harness import resolve, run_spec
+
+    spec = run_spec.validate(yaml.safe_load(SPEC.read_text(encoding="utf-8")), str(SPEC))
+    plan = resolve.cycle_checks({"mode": "run"}, spec, ["android", "ios"], spec["duration_minutes"], None)
+    assert plan is not None
+    assert plan["legs"] == {
+        "android": {"device": "app", "cycles": ["sleep_resume"], "waits_s": 70.0},
+        "ios": {"device": "app", "cycles": ["sleep_resume"], "waits_s": 70.0},
+    }
+    with pytest.raises(resolve.ResolveFailure, match="mode run"):
+        resolve.cycle_checks({"mode": "suite"}, spec, ["android"], 20, None)
+
+
+def test_the_engine_registers_both_parts_and_reads_the_fact() -> None:
+    pytest.importorskip("ciris_harness.cycles")
+    fx = pytest.importorskip("ciris_harness.facts")
+    from ciris_harness import harness_ports as ports
+
+    try:
+        host = ha.register_host()
+        assert host.lifecycle is ha.app_lifecycle and host.facts is ha.facts
+        said = fx.read("app", StateScreen({"onDeviceModel": True}))
+        assert said == {"status": fx.READ, "said": {"device.on_device": True}, "why": ""}
+        assert fx.undeclared(said["said"], ["device.on_device", "you.age"]) == ""
+        assert fx.read("app", StateScreen({"screen": "Setup"}))["said"] == {}
+        # weakest first: default, fact, observed, spec, asked
+        answers, sources = fx.layer(fact=said["said"], asked={"device.on_device": False})
+        assert (answers, sources) == ({"device.on_device": False}, {"device.on_device": "asked"})
+    finally:
+        ports.reset()

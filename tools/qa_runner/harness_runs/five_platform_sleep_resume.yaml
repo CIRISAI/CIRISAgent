@@ -1,26 +1,30 @@
 # CIRISAgent: the phone's node sleeps after the app is backgrounded, and a return is a RESUME, not a restart
 # (Eric, 2026-12-13: "it should sleep 30 seconds after being backgrounded", and "use the harness to make sure
-# sleep/resume works correctly, not doing a full restart"). Phone legs only: platforms `android ios`.
+# sleep/resume works correctly, not doing a full restart"). Phone legs only: platforms `android ios`, mode `run`
+# (a cycle runs inside a platform leg's first run and nowhere else).
 #
-# NOT RUNNABLE ON THE PINNED ENGINE. `cycles` is CIRISHarness#47; v0.7.2 (the pin in
-# .github/workflows/harness-five-platform.yml) refuses the key by name. It is run by naming it (input `spec`), so no
-# run picks it up until someone does. When the engine that has #47 is tagged: move the workflow's pin, and run
-# spec five_platform_sleep_resume, mode run, platforms "android ios".
+# NOT RUNNABLE ON THE PINNED ENGINE. `cycles` is CIRISHarness v0.9.0 (cycles.py); v0.7.2 (the pin in
+# .github/workflows/harness-five-platform.yml) refuses the key by name. A spec is run by naming it (input `spec`),
+# so no run picks this one up until someone does. When v0.9.0 is tagged: move the workflow's pin, and run spec
+# five_platform_sleep_resume, mode run, platforms "android ios".
 #
-# The run: the card first run makes the agent's owner through the real wizard (as five_platform_first_run), then one
-# cycle on the app that run left open:
+# The run: the card first run makes the agent's owner through the real wizard (as five_platform_first_run; the
+# destination is the workflow's `target` input), then one cycle on the app that run left open:
 #
 #   background   the host's `lifecycle` part (tools/qa_runner/harness_lifecycle.py) sends the app back. The host
 #                started the app with the sleep switched on (debug.ciris.sleep_in_background on Android,
 #                CIRIS_SLEEP_IN_BACKGROUND on iOS): a test-mode build does not sleep without it.
-#   hold 45 s    the app's callback grace is 30 s (NodeLifecycle.kt CALLBACK_GRACE_MS; on iOS it is shortened to fit
+#   hold 50 s    the app's callback grace is 30 s (NodeLifecycle.kt CALLBACK_GRACE_MS; on iOS it is shortened to fit
 #                the system's background allowance), then the node is told to sleep, with up to 5 s (Android) or
-#                10 s (iOS) to quiesce: 45 s covers both.
+#                10 s (iOS) to quiesce. Measured on a real phone (2026-12-13): the node's line 36.7 s after the
+#                background (30 s grace + 5.3 s sleep, the whole 5 s deadline used). 50 s leaves about 13 s.
+#   resume 20 s  on that phone the foreground line came 1 s after the return.
 #   expect       the lines are the NODE's own, written by ciris_server.enter_background / enter_foreground
 #                ("ciris_server::node_lifecycle: LIFECYCLE background — every periodic loop is paused ...",
 #                "LIFECYCLE foreground — every periodic loop resumes ..."), so the host saying it asked is not
 #                enough: the node has to have done it.
-#   absent       what a second start of the runtime writes, and a resume must not:
+#   absent       searched over the WHOLE cycle, from the background call to the end of the resume wait: what a
+#                second start of the runtime writes, and a resume must not:
 #                  "File logging initialized successfully"   CIRISRuntime._initialize_infrastructure, once per
 #                                                            runtime start, into the agent's log file
 #                  "Starting CIRIS on-device runtime"        mobile_main.start_mobile_runtime (Android), once per
@@ -32,27 +36,28 @@
 #   session      the session signed in before the cycle still answers after it, with no new sign-in
 #   probes       agent_api  :8080/v1/system/health     node_api  :4243/v1/health     app  the automation server
 #
-# HOW IT FAILS
-#   the grace ends and nobody tells the node         no background_line within hold_s
-#   the app returns and nobody wakes the node        no foreground_line within resume_within_s
-#   the return cold-boots (the OS killed the app,    "restarted: pid A -> B" (same_process), and the boot line
-#     or the service started a second runtime)        among the `absent` matches
+# HOW IT FAILS (each is a `fail` in the leg's `cycles` row, which the engine's verdict job merges: the first run's
+# own exit code does not change)
+#   the grace ends and nobody tells the node         background_line was not seen in the 50 s
+#   the app returns and nobody wakes the node        foreground_line was not seen within 20 s of the return
+#   the return cold-boots (the OS killed the app,    "restarted: pid A → B" (same_process), and the boot line
+#     or the service started a second runtime)        quoted among the `absent` matches
 #   the return starts a second runtime in the        same pid, and an `absent` line is quoted
 #     same process
-#   the session did not survive                      session false
+#   the session did not survive                      lifecycle.session answered false after the return
 harness_run: 1
 run: five_platform_sleep_resume
 says: "the phone app goes to the background, its node sleeps after the 30 s callback grace, and the return resumes the same process and session"
 components: {agent: build, client: pin, server: pin}
 duration_minutes: 20
 devices:
-  app: {destination: new_id_with_agent}
+  app: {}
 cycles:
   - name: sleep_resume
     kind: background
     device: app
     after: end
-    hold_s: 45
+    hold_s: 50
     resume_within_s: 20
     expect:
       background_line: "LIFECYCLE background"

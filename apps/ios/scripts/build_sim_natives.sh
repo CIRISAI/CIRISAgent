@@ -8,6 +8,11 @@
 # (default: python3.10 on PATH). Per-module failures are reported, not fatal: the workflow step's comment says why.
 PY="${PY:-$(command -v python3.10 || true)}"
 [ -n "$PY" ] || { echo "::error::no CPython 3.10 (set PY)"; exit 1; }
+# pydantic-core's build.rs runs generate_self_schema.py with the `python3` on PATH (or $PYTHON), not PYO3_PYTHON:
+# PY first on PATH, so the typing_extensions installed below is the one it imports. The workflow had 3.10 first on
+# PATH by setup-python; the harness hook keeps 3.12 there (harness run 49082600589: No module named 'typing_extensions').
+export PATH="$(dirname "$PY"):$PATH"
+export PYTHON="$PY"
 PY_TAG="${PY_TAG:-3.10-b14}"
 PY_ASSET="${PY_ASSET:-Python-3.10-iOS-support.b14.tar.gz}"
 BEEWARE_INDEX="${BEEWARE_INDEX:-https://pypi.anaconda.org/beeware/simple}"

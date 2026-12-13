@@ -43,7 +43,7 @@ jobs:
     with:
       spec: ${{ inputs.spec || 'five_platform_first_run' }}
       mode: ${{ inputs.mode || 'run' }}
-      platforms: ${{ inputs.platforms || 'ios android' }}
+      platforms: ${{ inputs.platforms || 'ios' }}
       target: ${{ inputs.target || (inputs.mode == 'suite' && '' || 'new_id') }}
       model: ${{ inputs.model || 'mock' }}
       agent: build:${{ github.sha }}

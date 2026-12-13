@@ -1149,6 +1149,26 @@ def on_trim_memory(level: str) -> str:
     return result.model_dump_json()
 
 
+def node_enter_background(deadline_secs: float = 5.0) -> str:
+    """The app has been in the background past the callback grace: put the node to sleep.
+
+    Called by the Kotlin shell (NodeLifecycle) on its one lifecycle thread, in
+    the order the lifecycle events happened; blocks for up to the deadline.
+    Everything that matters is in ciris_engine.logic.utils.node_lifecycle,
+    which never raises. Returns the result as JSON.
+    """
+    from ciris_engine.logic.utils.node_lifecycle import sleep_node
+
+    return sleep_node(float(deadline_secs), "host:android").model_dump_json()
+
+
+def node_enter_foreground() -> str:
+    """The app is in use again: wake the node, if it was put to sleep. Same thread, same rules."""
+    from ciris_engine.logic.utils.node_lifecycle import wake_node
+
+    return wake_node("host:android").model_dump_json()
+
+
 def main():
     """Main entrypoint for Android app."""
     import concurrent.futures

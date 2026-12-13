@@ -15,6 +15,7 @@
 		40ED78CC391B58FEED543A87 /* PythonInit.m in Sources */ = {isa = PBXBuildFile; fileRef = FE5DE9AED4DF76F07B0E1091 /* PythonInit.m */; };
 		414E873AF0F5AB3035E6FFBE /* ko.json in Resources */ = {isa = PBXBuildFile; fileRef = B01B283DC417F03B7803D5E3 /* ko.json */; };
 		49E475AB2B339B9760DED60C /* PythonBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAA9BDE339934CB14814355D /* PythonBridge.swift */; };
+		239C1A515CFE49CB639E2891 /* NodeLifecycle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CA6317A67EA1083D0E4C096 /* NodeLifecycle.swift */; };
 		4A23539E03B1795BF31CBF28 /* AuthenticationServices.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 586A12FFC8277FCB5AAE67EA /* AuthenticationServices.framework */; };
 		56B0305B5D3847FC6B326502 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE8509E5A49E4A5CAAEB3ADB /* ContentView.swift */; };
 		5EB4F07CB01E340B9059815E /* my.json in Resources */ = {isa = PBXBuildFile; fileRef = 35795EA018A7C41AB463A1C0 /* my.json */; };
@@ -112,6 +113,7 @@
 		D877192FC1CED4F20293AC75 /* ta.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ta.json; sourceTree = "<group>"; };
 		D9EC29C90D90D8EE53102764 /* pa.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = pa.json; sourceTree = "<group>"; };
 		DAA9BDE339934CB14814355D /* PythonBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PythonBridge.swift; sourceTree = "<group>"; };
+		6CA6317A67EA1083D0E4C096 /* NodeLifecycle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NodeLifecycle.swift; sourceTree = "<group>"; };
 		DEC7B34FCF90CCCC26E8B1DF /* fr.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = fr.json; sourceTree = "<group>"; };
 		E805AC5C75138F5ACE082017 /* iosApp-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "iosApp-Bridging-Header.h"; sourceTree = "<group>"; };
 		E8B29C709AD6D0538972B327 /* DeviceCheck.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = DeviceCheck.framework; path = System/Library/Frameworks/DeviceCheck.framework; sourceTree = SDKROOT; };
@@ -151,6 +153,7 @@
 				C49B0B02429FBBC9F867DDE1 /* iosApp.entitlements */,
 				404608725152C3067E7030FA /* iosAppApp.swift */,
 				DAA9BDE339934CB14814355D /* PythonBridge.swift */,
+				6CA6317A67EA1083D0E4C096 /* NodeLifecycle.swift */,
 				ECBEC7804965D6227702FBC1 /* PythonInit.h */,
 				FE5DE9AED4DF76F07B0E1091 /* PythonInit.m */,
 				EC688A47713DC269281F526D /* StoreKitManager.swift */,
@@ -436,6 +439,7 @@
 				E3702892E761DFE128D48B0D /* AppleSignInHelper.swift in Sources */,
 				56B0305B5D3847FC6B326502 /* ContentView.swift in Sources */,
 				49E475AB2B339B9760DED60C /* PythonBridge.swift in Sources */,
+				239C1A515CFE49CB639E2891 /* NodeLifecycle.swift in Sources */,
 				40ED78CC391B58FEED543A87 /* PythonInit.m in Sources */,
 				D4EF14070E1BB23B1DAAFBCB /* StoreKitManager.swift in Sources */,
 				DBF2178339A7B6A37F096AF1 /* iosAppApp.swift in Sources */,

@@ -302,6 +302,29 @@ def start_memory_pressure_thread():
     return thread
 
 
+# ---------------------------------------------------------------------------
+# Sleep and wake: the app has been in the background past the callback grace
+# ---------------------------------------------------------------------------
+#
+# The Swift shell (NodeLifecycle.swift) puts the node to sleep 30 s after the
+# app goes to the background and wakes it when the app is in use again. It
+# speaks the way the memory-pressure signal does, with files, because both
+# calls block and neither may run on the event loop: one request file per
+# call, handled in order by one plain thread and answered. All of it is
+# ciris_engine.logic.utils.node_lifecycle; this only starts the thread.
+# Started before the run-without-AI branch: a node-only install sleeps too.
+
+
+def start_node_lifecycle_thread():
+    try:
+        from ciris_engine.logic.utils.node_lifecycle import start_host_request_thread
+    except ImportError as e:
+        # A bundle whose engine predates the module: the shell's requests go unanswered and it carries on.
+        _log.warning(f"Node sleep/wake unavailable ({type(e).__name__}: {e}); the node stays awake in the background")
+        return None
+    return start_host_request_thread(_get_ciris_dir(), "host:ios")
+
+
 def start_watchdog_thread():
     """Start the watchdog thread as a daemon."""
     import threading
@@ -608,6 +631,7 @@ def main():
     from ciris_engine import node_only
 
     start_memory_pressure_thread()
+    start_node_lifecycle_thread()
 
     _node_only = node_only.node_only_config()
     if _node_only is not None:

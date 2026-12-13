@@ -1,6 +1,8 @@
-import json
 import asyncio
+import json
 import logging
+import os
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
@@ -30,6 +32,54 @@ from ciris_engine.schemas.runtime.accord_halt import AgentSendSurface
 from ciris_engine.schemas.runtime.enums import ServiceType, TaskStatus, ThoughtStatus
 
 logger = logging.getLogger(__name__)
+
+#: At most this often does the service ask persist for its maintenance pass. Persist's pass on
+#: SQLite is a full `VACUUM; ANALYZE;` (persist 62): it rewrites the whole store through the WAL
+#: and holds the store's one writer for as long as that takes, 3.5 s for a 300 MB store on a
+#: phone. It used to run 60 s after every start and then hourly, so a phone, which starts the
+#: agent on every launch, rewrote its store while the person was looking at the first screen.
+#: `CIRIS_PERSIST_MAINTAIN_INTERVAL_S` overrides it; 0 runs the pass on every cycle.
+PERSIST_MAINTAIN_INTERVAL_SECONDS = 24 * 3600.0
+_PERSIST_MAINTAIN_ENV = "CIRIS_PERSIST_MAINTAIN_INTERVAL_S"
+_PERSIST_MAINTAIN_STAMP = ".persist_maintained"
+
+
+def persist_maintain_interval_seconds() -> float:
+    raw = os.environ.get(_PERSIST_MAINTAIN_ENV, "").strip()
+    if not raw:
+        return PERSIST_MAINTAIN_INTERVAL_SECONDS
+    try:
+        return max(0.0, float(raw))
+    except ValueError:
+        logger.warning("%s=%r is not a number of seconds; using the default", _PERSIST_MAINTAIN_ENV, raw)
+        return PERSIST_MAINTAIN_INTERVAL_SECONDS
+
+
+def persist_maintenance_due(stamp: Path, interval_s: float, now: Optional[float] = None) -> bool:
+    """Whether persist's pass is due, by the stamp file's age. The stamp outlives the process:
+    an agent that restarts ten times a day still runs one pass.
+
+    No stamp is a store this build has not yet maintained: the stamp is made and the pass
+    waits one interval, since a new store has nothing to reclaim. A stamp that cannot be read
+    or written means the pass runs (the old behaviour), never that it is skipped for good.
+    """
+    if interval_s <= 0:
+        return True
+    now = time.time() if now is None else now
+    try:
+        age = now - stamp.stat().st_mtime
+    except FileNotFoundError:
+        try:
+            stamp.parent.mkdir(parents=True, exist_ok=True)
+            stamp.touch()
+        except OSError as exc:
+            logger.warning("persist maintenance stamp %s cannot be written (%s); running the pass", stamp, exc)
+            return True
+        return False
+    except OSError as exc:
+        logger.warning("persist maintenance stamp %s cannot be read (%s); running the pass", stamp, exc)
+        return True
+    return age >= interval_s or age < 0  # a stamp from the future (clock set back) does not hold the pass off
 
 
 class DatabaseMaintenanceService(BaseScheduledService, DatabaseMaintenanceServiceProtocol):
@@ -132,6 +182,14 @@ class DatabaseMaintenanceService(BaseScheduledService, DatabaseMaintenanceServic
             logger.debug("persist engine not wired; skipping engine.maintain()")
             return
 
+        from ciris_engine.logic.utils.path_resolution import get_data_dir
+
+        stamp = get_data_dir() / _PERSIST_MAINTAIN_STAMP
+        interval_s = persist_maintain_interval_seconds()
+        if not persist_maintenance_due(stamp, interval_s):
+            logger.info("persist.maintain() not due: it runs at most every %.0f h (stamp %s)", interval_s / 3600, stamp)
+            return
+
         try:
             import json as _json
 
@@ -145,6 +203,10 @@ class DatabaseMaintenanceService(BaseScheduledService, DatabaseMaintenanceServic
                 stats.get("archive", {}).get("total_removed"),
                 stats.get("elapsed_ms"),
             )
+            try:
+                stamp.touch()
+            except OSError as exc:
+                logger.warning("persist maintenance stamp %s cannot be written: %s", stamp, exc)
         except Exception as exc:
             logger.warning(
                 "persist.maintain() failed (non-fatal — agent cleanup still runs): %s",

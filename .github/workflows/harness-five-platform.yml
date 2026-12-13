@@ -1,0 +1,54 @@
+# Five-platform QA on CIRISHarness (CIRISAgent#1446): the caller. The work is in the reusable workflow; what is the
+# agent's is in ciris-harness.json and what it names:
+#   tools/qa_runner/harness_adapters.py   the PlatformHost per platform (linux today; the others `unimplemented`)
+#   tools/qa_runner/harness_legs.yaml     the platform legs (the setup hook; no per-leg build)
+#   tools/qa_runner/harness_runs/         the run specs
+#   tools/qa_runner/expected_incidents.json  the log gate, generated from EXPECTED_QA_INCIDENT_PATTERNS
+#   tools/dev/harness_build.py            build.agent: the agent wheel with the desktop jar inside
+#   .github/actions/harness-platform      the setup hook (xvfb)
+#
+# `agent: build:<this commit>`: the harness's build job builds the agent wheel once (ciris-harness.json build.agent),
+# and each leg's host installs it. The default is the card first run with AI on the agent's mock model: spec
+# five_platform_first_run, mode `run`, target `new_id_with_agent`, model `mock:llm`. Target `new_id` with model
+# `mock` is the first run with "no assistant". Mode `suite` with spec five_platform_bringup is the bring-up alone.
+#
+# A pull_request run gives every input its default (docs/reference.md, "Callers: running before the caller is on the
+# default branch"): GitHub refuses a workflow_dispatch of a workflow file that is not yet on the default branch.
+#
+# The existing five-platform-live-qa.yml and five-platform-modular-qa.yml stay until every leg is ported.
+name: harness-five-platform
+on:
+  workflow_dispatch:
+    inputs:
+      platforms:  {type: string, default: linux, description: "linux macos windows android ios, or all"}
+      spec:       {type: string, default: five_platform_first_run, description: "a run spec in tools/qa_runner/harness_runs"}
+      mode:       {type: string, default: run, description: "run (card first run) | suite (bring-up only)"}
+      target:     {type: string, default: new_id_with_agent, description: "mode run: new_id_with_agent | new_id"}
+      model:      {type: string, default: "mock:llm", description: "mock:llm (with AI, the mock model) | mock (no AI) | <provider>:<model id>"}
+      duration_minutes: {type: number, default: 20}
+  pull_request:
+    paths:
+      - ciris-harness.json
+      - "tools/qa_runner/harness_*"
+      - tools/qa_runner/harness_runs/**
+      - tools/qa_runner/expected_incidents.json
+      - tools/dev/harness_build.py
+      - .github/actions/harness-platform/**
+      - .github/workflows/harness-five-platform.yml
+permissions: {contents: read}
+jobs:
+  qa:
+    uses: CIRISAI/CIRISHarness/.github/workflows/harness.yml@v0.9.0
+    permissions: {contents: read}
+    with:
+      spec: ${{ inputs.spec || 'five_platform_first_run' }}
+      mode: ${{ inputs.mode || 'run' }}
+      platforms: ${{ inputs.platforms || 'linux' }}
+      target: ${{ inputs.target || (inputs.mode == 'suite' && '' || 'new_id_with_agent') }}
+      model: ${{ inputs.model || 'mock:llm' }}
+      agent: build:${{ github.sha }}
+      client: pin
+      server: pin
+      duration_minutes: ${{ inputs.duration_minutes || 20 }}
+    secrets:
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}

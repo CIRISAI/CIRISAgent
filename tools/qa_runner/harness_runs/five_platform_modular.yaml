@@ -1,0 +1,21 @@
+# CIRISAgent: the modular QA runner against the backend each platform's app brought up, after the card first run.
+# Dispatch with mode `run` and target `new_id` (model mock). The cards come from the manifest's `cards_bundle`
+# (CIRISClient#431). Target `new_id_with_agent` with model `mock:llm` runs the first run with the mock model.
+#
+# The first run (the engine's, by card) sets the agent up through the real wizard with the engine's texts
+# (ciris_harness.first_run.DEFAULT_TEXTS: qaadmin / QaAdmin!2345), so the modular suite signs in with those.
+# `{incidents_log}` is a leg var the PlatformHost sets at boot.
+harness_run: 1
+run: five_platform_modular
+says: "the agent's API modules against the backend each platform brought up, after a card first run through its UI"
+components: {agent: build, client: pin, server: pin}
+duration_minutes: 45
+suites:
+  modular:
+    says: "the agent's API modules against :8080, the qa_runner's incidents gate closed (a missing log fails)"
+    legs: all
+    cmd: "{agent_python} -m tools.qa_runner auth agent system memory audit tools guidance telemetry extended_api --no-auto-start --port 8080 --username qaadmin --password QaAdmin!2345 --incidents-log {incidents_log} --proceed-anyway --json --report-dir {evidence}/qa -v"
+    report: "{evidence}/qa/qa_report_*.json"
+    format: agent
+    redact: [password]
+    timeout_minutes: 40

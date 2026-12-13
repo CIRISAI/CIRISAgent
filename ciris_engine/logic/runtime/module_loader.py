@@ -16,11 +16,30 @@ from ciris_engine.schemas.runtime.manifest import ModuleLoadResult, ServiceManif
 logger = logging.getLogger(__name__)
 
 
+def default_modules_dir() -> Path:
+    """The `ciris_adapters` package this process imports, wherever it is installed.
+
+    Never the working directory. The default used to be the relative path
+    `ciris_adapters`, which only exists when the agent is started from a
+    source checkout's root. An installed wheel started anywhere else (a user's
+    `ciris-agent`, the harness's linux leg) found no
+    `ciris_adapters/mock_llm/manifest.json`, so `--mock-llm` was not seen as
+    a mock LLM module at resume, and setup's resume built the real LLM client
+    and tripped its mock guard (CRITICAL BUG ... while mock LLM is enabled).
+    """
+    try:
+        import ciris_adapters
+
+        return Path(ciris_adapters.__file__).resolve().parent
+    except ImportError:
+        return Path("ciris_adapters")
+
+
 class ModuleLoader:
     """Loads modules with MOCK safety enforcement."""
 
     def __init__(self, modules_dir: Optional[Path] = None) -> None:
-        self.modules_dir = modules_dir or Path("ciris_adapters")
+        self.modules_dir = modules_dir or default_modules_dir()
         self.loaded_modules: Dict[str, ServiceManifest] = {}
         self.mock_modules: Set[str] = set()
         self.disabled_service_types: Set[ServiceType] = set()

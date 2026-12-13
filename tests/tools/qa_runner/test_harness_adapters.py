@@ -185,6 +185,7 @@ def test_ios_launch_env_reaches_the_app_only_through_simctl_child() -> None:
     assert env["SIMCTL_CHILD_CIRIS_TEST_MODE"] == "true"
     assert env["SIMCTL_CHILD_CIRIS_TEST_PORT"] == str(ha.IOS_TEST_PORT)
     assert env["SIMCTL_CHILD_CIRIS_TRACE_RUN_KIND"] == "qa"
+    assert env["SIMCTL_CHILD_CIRIS_SLEEP_IN_BACKGROUND"] == "true"
     assert "CIRIS_NODE_IDENTITY_TTL_S" not in env  # simctl itself would get it, never the app
 
 
@@ -207,6 +208,7 @@ def test_android_props_carry_the_ttl_the_mock_and_the_run_kind() -> None:
         "debug.CIRIS_TEST_MODE": "true",
         "debug.ciris.mock_llm": "true",
         "debug.ciris.trace_run_kind": "qa",
+        "debug.ciris.sleep_in_background": "true",
         "debug.ciris.node_identity_ttl_s": "2700",
     }
 

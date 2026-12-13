@@ -158,8 +158,11 @@ def _tail(path: Path, chars: int = 800) -> str:
 
 def _agent_env() -> dict[str, str]:
     """The runner's environment without the checkout on PYTHONPATH (the harness's jobs put it there): the installed
-    wheel, not this source tree, is what runs."""
-    return {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    wheel, not this source tree, is what runs. Every process the host starts is a harness run, so it carries a run
+    kind (CIRIS_TRACE_RUN_KIND, CIRISAgent#1245): the harness job's own (`qa`), else `qa`."""
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    env["CIRIS_TRACE_RUN_KIND"] = env.get("CIRIS_TRACE_RUN_KIND", "").strip() or "qa"
+    return env
 
 
 @dataclass(frozen=True)
@@ -782,8 +785,9 @@ class IOSHost:
             (ev / "ios-oslog.txt").write_text(r.stdout or r.stderr or "", encoding="utf-8")
             notes.append(f"os_log: {len((r.stdout or '').splitlines())} lines")
             notes.append(f"app: terminate exit {_simctl(['terminate', udid, IOS_BUNDLE], 60).returncode}")
-        home = Path(leg.vars.get("ciris_home", ""))
-        if str(home) and (home / "logs").is_dir():
+        given = leg.vars.get("ciris_home", "")
+        home = Path(given)
+        if given and (home / "logs").is_dir():
             shutil.copytree(home / "logs", ev / "agent-logs", dirs_exist_ok=True, ignore_dangling_symlinks=True)
             notes.append("logs: copied")
         built = os.environ.get("HARNESS_IOS_BUILD_LOGS", "")

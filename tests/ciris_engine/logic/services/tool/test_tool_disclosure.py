@@ -390,10 +390,10 @@ async def test_no_discovered_adapter_is_silently_omitted() -> None:
     """Every adapter manifest on disk must reach the disclosure somehow.
 
     ``AdapterDiscoveryService`` drops an adapter entirely when its tool service
-    cannot be constructed without live collaborators -- ``wallet`` (send_money)
-    and ``home_assistant`` (device control) both fall out this way. Omitting them
-    is the same failure as disclosing an empty list: the operator would conclude
-    the adapter grants nothing. They must appear, marked unknown.
+    cannot be constructed without live collaborators -- ``home_assistant``
+    (device control) falls out this way. Omitting such an adapter is the same
+    failure as disclosing an empty list: the operator would conclude the adapter
+    grants nothing. It must appear, marked unknown.
     """
     from ciris_engine.logic.services.tool.discovery_service import AdapterDiscoveryService
 

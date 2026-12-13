@@ -75,7 +75,6 @@ Under the **CEG-native agent** (CIRISAgent#840, `FSD/CEG_NATIVE_AGENT.md`), the 
     - Mobile two-phase attestation: pending state while waiting for device token (`ciris_engine/schemas/services/attestation.py:47`).
 - **Hardware-trust degradation on known vulnerabilities**:
     - `ciris_engine/schemas/services/attestation.py:175-219` — detects vulnerable SoCs (e.g. CVE-2026-20435 MediaTek); flags `hardware_trust_degraded`, populates reason and advisories with patch levels. This degrades L2 specifically (the hardware-rooted level), and because every higher level requires L2 to pass, L3–L5 also become UNVERIFIED.
-    - When trust is degraded, wallet operations auto-downgrade to receive-only (policy enforced by the wallet adapter).
 - **Startup attestation budget**:
     - The agent will not transition out of WAKEUP until attestation completes or a 15-second budget expires.
 
@@ -95,7 +94,7 @@ If you want to verify the agent's attestation claim, you can re-run the same che
 ## Current limitations & next steps
 
 - **L2 device-attestation reach** — Android (Google Play Integrity) and desktop (TPM PCR quote) cover most of the install base. iOS App Attest is staged (`device_attestation` schema at `ciris_engine/schemas/services/attestation.py:52-56`); the wire shape is specified (`IOSAttestation` proto with `app_attest_assertion` + `device_check_token`). On iOS today the L2 hardware-rooted check still passes via Secure Enclave key storage; the App Attest token piece is the next iOS-side step.
-- **Hardware-trust-degraded warning on system health** — when the verifier flags `hardware_trust_degraded` (e.g. CVE-affected SoC), the wallet auto-downgrades but no top-level warning surfaces on `/v1/system/health`. Operators have to read the advisory list directly today. Tracked at `CIRISAgent#814`.
+- **Hardware-trust-degraded warning on system health** — when the verifier flags `hardware_trust_degraded` (e.g. CVE-affected SoC), no top-level warning surfaces on `/v1/system/health`. Operators have to read the advisory list directly today. Tracked at `CIRISAgent#814`.
 - **End-to-end L2 test on real TPM hardware** — CI today uses software-only fallback. A fixture exercising L2 on TPM-equipped hardware (real PCR quote, real EK certificate chain) is next.
 - **`/v1/system/federation` endpoint** — coming next; federation status is currently inferred from the auth service and verifier state per request.
 - **ASEAN attestation absent** — D18 has zero ASEAN attestations because ASEAN frames in normative-principles + risk-assessment language rather than an attestation-ladder vocabulary; the seed marks accountability-tier composition as the functional analogue.

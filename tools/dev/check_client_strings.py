@@ -73,6 +73,55 @@ AGENT_RETIRED = frozenset(
         "handlers.idma_label_unknown",
         "handlers.idma_scientific_mapping",
         "handlers.idma_summary_header",
+        # The wallet adapter's tool strings, read only by its tool service (get_string). The adapter is removed
+        # for now; at CIRISClient v0.6.9 no Kotlin, Swift or Python source reads any `adapters.wallet.*` key. The
+        # client's own wallet screen strings (`mobile.wallet_*`, `nav.surface.wallet`) are NOT retired: the pinned
+        # client still draws that screen, so they stay in the bundle until a client release drops it.
+        "adapters.wallet.currency_etb",
+        "adapters.wallet.currency_kes",
+        "adapters.wallet.currency_mapping",
+        "adapters.wallet.currency_ngn",
+        "adapters.wallet.currency_usdc",
+        "adapters.wallet.dma_ethical",
+        "adapters.wallet.dma_when_not",
+        "adapters.wallet.error_invalid_address",
+        "adapters.wallet.error_invalid_amount",
+        "adapters.wallet.error_missing_params",
+        "adapters.wallet.error_no_provider",
+        "adapters.wallet.error_no_signing",
+        "adapters.wallet.error_unsupported_currency",
+        "adapters.wallet.error_wallet_not_init",
+        "adapters.wallet.gotcha_attestation",
+        "adapters.wallet.gotcha_irreversible",
+        "adapters.wallet.gotcha_verify",
+        "adapters.wallet.recipient_crypto",
+        "adapters.wallet.recipient_ethiopian",
+        "adapters.wallet.recipient_kenyan",
+        "adapters.wallet.request_crypto_note",
+        "adapters.wallet.request_detail",
+        "adapters.wallet.request_dma",
+        "adapters.wallet.request_fiat_note",
+        "adapters.wallet.request_gotcha",
+        "adapters.wallet.request_quick_start",
+        "adapters.wallet.request_returns",
+        "adapters.wallet.request_use_cases",
+        "adapters.wallet.send_detail",
+        "adapters.wallet.send_quick_start",
+        "adapters.wallet.spending_attestation",
+        "adapters.wallet.spending_daily",
+        "adapters.wallet.spending_per_tx",
+        "adapters.wallet.spending_session",
+        "adapters.wallet.statement_balance",
+        "adapters.wallet.statement_detail",
+        "adapters.wallet.statement_dma",
+        "adapters.wallet.statement_history",
+        "adapters.wallet.statement_privacy",
+        "adapters.wallet.statement_provider_select",
+        "adapters.wallet.statement_quick_start",
+        "adapters.wallet.tool_request_desc",
+        "adapters.wallet.tool_send_desc",
+        "adapters.wallet.tool_statement_desc",
+        "adapters.wallet.tx_flow",
     }
 )
 
@@ -92,9 +141,7 @@ def missing_keys(client: Dict[str, object], bundle: Dict[str, object]) -> List[s
     """Keys the client defines and the bundle doesn't, agent-owned sections aside."""
     have = flatten(bundle)
     return sorted(
-        k
-        for k in flatten(client)
-        if k not in have and k.split(".")[0] not in AGENT_OWNED and k not in AGENT_RETIRED
+        k for k in flatten(client) if k not in have and k.split(".")[0] not in AGENT_OWNED and k not in AGENT_RETIRED
     )
 
 
@@ -127,9 +174,7 @@ def merge_missing(client: Dict[str, object], bundle: Dict[str, object]) -> int:
 #: With --overwrite, the client's text wins for every key it defines, except these: sections and keys the agent's own
 #: code reads (get_string), whose text the client's zip only mirrors from an older agent bundle.
 AGENT_READ_SECTIONS = ("conscience", "handlers")
-AGENT_READ_KEYS = frozenset(
-    {"agent.completed_without_reply", "agent.restarted_stale_task"}
-)
+AGENT_READ_KEYS = frozenset({"agent.completed_without_reply", "agent.restarted_stale_task"})
 
 
 def agent_reads(name: str) -> bool:
@@ -176,7 +221,9 @@ def client_version() -> str:
     override = os.environ.get("CIRIS_CLIENT_VERSION", "").strip()
     if override:
         return override
-    found = re.search(r"^ciris-client==([0-9.]+)", (ROOT / "requirements.txt").read_text(encoding="utf-8"), re.MULTILINE)
+    found = re.search(
+        r"^ciris-client==([0-9.]+)", (ROOT / "requirements.txt").read_text(encoding="utf-8"), re.MULTILINE
+    )
     if not found:
         raise SystemExit("no ciris-client pin in requirements.txt")
     return found.group(1)
@@ -237,7 +284,9 @@ def main() -> int:
             for mirror in MIRRORS:
                 for path in locales:
                     shutil.copyfile(BUNDLE / path.name, mirror / path.name)
-            print(f"merged {total} key(s) from ciris-client {version} across {len(locales)} locale(s) and {len(MIRRORS)} mirror(s)")
+            print(
+                f"merged {total} key(s) from ciris-client {version} across {len(locales)} locale(s) and {len(MIRRORS)} mirror(s)"
+            )
             if tally:
                 print("totals: " + ", ".join(f"{k} {v}" for k, v in tally.items()))
             return 0

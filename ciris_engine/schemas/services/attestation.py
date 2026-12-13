@@ -233,11 +233,10 @@ class AttestationResult(BaseModel):
     # =========================================================================
     # Detects SoC-level vulnerabilities that compromise TEE trust (e.g., CVE-2026-20435)
 
-    # Hardware trust status (THE KEY FLAG for wallet operations)
+    # Hardware trust status
     hardware_trust_degraded: bool = Field(
         default=False,
-        description="True if hardware security is compromised (vulnerable SoC, rooted, emulator). "
-        "When true, wallet operations should be receive-only.",
+        description="True if hardware security is compromised (vulnerable SoC, rooted, emulator).",
     )
     trust_degradation_reason: Optional[str] = Field(
         default=None,

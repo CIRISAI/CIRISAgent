@@ -510,7 +510,6 @@ class QARunner:
             QAModule.FILTERS,
             QAModule.HANDLERS,
             QAModule.DEFERRAL,
-            QAModule.WALLET,
             QAModule.DEGRADED_MODE,
             QAModule.MODEL_EVAL,
             QAModule.PARALLEL_LOCALES,
@@ -1071,9 +1070,7 @@ class QARunner:
         return {
             "failed": bool(self._incident_reasons) or bool(getattr(self, "_incidents_unverifiable", False)),
             "unverifiable": bool(getattr(self, "_incidents_unverifiable", False)),
-            "lines": [
-                {"line": r, "count": self._incident_reason_counts.get(r, 1)} for r in self._incident_reasons
-            ],
+            "lines": [{"line": r, "count": self._incident_reason_counts.get(r, 1)} for r in self._incident_reasons],
         }
 
     def _assert_token_valid(self, after_label: str) -> bool:
@@ -1212,12 +1209,16 @@ class QARunner:
             logger.warning("[TRACE-ADMISSION] %s", verdict)
             return False
         if sealed == 0 and seal_log.is_mock_run():
-            verdict = "Mock run: mock traces are kept in the local copy only, by design; no trace was admitted or expected."
+            verdict = (
+                "Mock run: mock traces are kept in the local copy only, by design; no trace was admitted or expected."
+            )
             self.console.print(f"[bold cyan]{verdict}[/bold cyan]")
             logger.info("[TRACE-ADMISSION] %s", verdict)
             return True
         if sealed == 0:
-            why = "trace capture is off on the node (traces.capture)" if seal_log.skipped_no_consent else "no [SEAL] line"
+            why = (
+                "trace capture is off on the node (traces.capture)" if seal_log.skipped_no_consent else "no [SEAL] line"
+            )
             verdict = f"No trace was sealed in this run: {why}."
             self.console.print(f"[bold red]{verdict}[/bold red]")
             logger.warning("[TRACE-ADMISSION] %s", verdict)
@@ -1464,6 +1465,7 @@ class QARunner:
         from .modules.adapter_config_tests import AdapterConfigTests
         from .modules.adapter_manifest_tests import AdapterManifestTests
         from .modules.agent_mode_tests import AgentModeTests
+        from .modules.attachments_tests import AttachmentsTests
         from .modules.billing_integration_tests import BillingIntegrationTests
         from .modules.cognitive_state_api_tests import CognitiveStateAPITests
         from .modules.context_enrichment_tests import ContextEnrichmentTests
@@ -1496,8 +1498,6 @@ class QARunner:
         from .modules.utility_adapters_tests import UtilityAdaptersTests
         from .modules.vision_tests import VisionTests
         from .modules.wa_identity_approval_tests import WAIdentityApprovalTests
-        from .modules.attachments_tests import AttachmentsTests
-        from .modules.wallet_tests import WalletTests
 
         all_passed = True
 
@@ -1540,7 +1540,6 @@ class QARunner:
             QAModule.FILTERS: FilterTestModule,
             QAModule.HANDLERS: HandlerTestModule,
             QAModule.DEFERRAL: DeferralTestModule,
-            QAModule.WALLET: WalletTests,
             QAModule.DEGRADED_MODE: DegradedModeTests,
             QAModule.MODEL_EVAL: ModelEvalTests,
             QAModule.PARALLEL_LOCALES: ParallelLocalesTests,

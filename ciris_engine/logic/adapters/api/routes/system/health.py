@@ -559,9 +559,9 @@ def _adapter_load_failure_warnings(request: Request) -> list[SystemWarning]:
 
     live = len(getattr(runtime, "adapters", []) or [])
     # Communication adapters the operator asked for, ignoring the internal ones
-    # (ciris_verify / wallet / ciris_accord_metrics) that always auto-load — an
+    # (ciris_verify / ciris_accord_metrics) that always auto-load — an
     # agent with only those is not talking to anyone.
-    _INTERNAL = {"ciris_verify", "wallet", "ciris_accord_metrics"}
+    _INTERNAL = {"ciris_verify", "ciris_accord_metrics"}
     external_live = len(
         [a for a in (getattr(runtime, "adapters", []) or []) if getattr(a, "adapter_type", "") not in _INTERNAL]
     )

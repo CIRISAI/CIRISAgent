@@ -10,7 +10,7 @@ Credits function as governance weight: deferral routing priority, domain
 certification, WA consensus voting weight, anti-sybil policy votes, dispute
 resolution, luxury goods distribution, and discovery preference.
 
-USDC (wallet adapter) is completely separate — for paying for services only.
+Credits are not money, and no credit is ever a payment.
 
 See FSD/COMMONS_CREDITS.md for the full specification.
 See CCA paper (Zenodo 18217688) for the k_eff quality measurement.

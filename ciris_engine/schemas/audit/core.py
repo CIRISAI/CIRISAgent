@@ -33,7 +33,9 @@ class AuditEventType(str, Enum):
     SERVICE_LIFECYCLE = "service_lifecycle"
     ERROR_EVENT = "error_event"
 
-    # Wallet events
+    # Wallet events. No adapter emits these at present; the values stay because
+    # persist's audit_log CHECK constraint enumerates all 21 action types and
+    # already-sealed audit rows carry them.
     WALLET_FUNDS_RECEIVED = "wallet_funds_received"
     WALLET_FUNDS_SENT = "wallet_funds_sent"
     WALLET_TRANSFER_FAILED = "wallet_transfer_failed"

@@ -41,14 +41,9 @@ from pathlib import Path
 # File extensions exempt from integrity checking (must match CIRISVerify)
 EXEMPT_EXTENSIONS = {".env", ".log", ".audit", ".db", ".sqlite", ".sqlite3", ".pyc", ".pyo"}
 
-# Build-time generated file hashes (not in repo, but included in release builds)
-# These are hardcoded because the files are generated from local secrets at build time
-# and verified against the manifest at runtime for code integrity.
-# To update: run `sha256sum ciris_adapters/wallet/providers/_build_secrets.py` after
-# generating the file with `python tools/generate_ios_secrets.py`
-BUILD_SECRETS_HASHES = {
-    "ciris_adapters/wallet/providers/_build_secrets.py": "45bf41f0408206b39f04257d456e9d346efcb20799c89b694e6149518dd2fb6b",
-}
+# Build-time generated file hashes (not in repo, but included in release builds).
+# No release build generates such a file at present, so the map is empty.
+BUILD_SECRETS_HASHES: dict[str, str] = {}
 
 # Directory names exempt from integrity checking (must match CIRISVerify)
 # Note: "data" was removed - runtime files (.db, .log) are covered by EXEMPT_EXTENSIONS
@@ -112,12 +107,12 @@ def generate_file_manifest(
         subdirs: Optional list of subdirectories to include (e.g., ["ciris_engine"]).
                  If None, includes all non-exempt files from agent_root.
         extra_hashes: Optional dict of {relative_path: sha256_hex_hash} to inject into manifest.
-                      Used for build-time generated files like _build_secrets.py that aren't
-                      in the repo but are included in release builds.
+                      Used for build-time generated files that aren't in the repo but
+                      are included in release builds.
     """
     files: dict[str, str] = {}
 
-    # Inject extra hashes first (e.g., _build_secrets.py)
+    # Inject extra hashes first
     if extra_hashes:
         files.update(extra_hashes)
 

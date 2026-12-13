@@ -700,7 +700,7 @@ async def prime_tool_envelope_grant(runtime: Any, after_setup: bool = False) -> 
 async def populate_context_enrichment_cache(runtime: Any) -> None:
     """Populate the context enrichment cache at startup.
 
-    This pre-runs context enrichment tools (like ha_list_entities, get_statement)
+    This pre-runs context enrichment tools (like ha_list_entities)
     so their results are cached and immediately available for the first thought.
     This prevents startup latency where the first thought has to wait 200-400ms
     for each enrichment tool.

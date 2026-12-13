@@ -156,7 +156,7 @@ important one.
    regression would not fail anything here. Treat the six credited facets as verified *as of* the
    cited runs.
 3. **These documents describe the agent, not a deployment.** Whether a given control is active
-   depends on which adapters an operator loaded, whether a wallet is configured, whether a WA
+   depends on which adapters an operator loaded, whether a WA
    signing key exists, and which platform the runtime is on. Several claims are conditional in ways
    the prose does not always foreground.
 4. **"Known gaps" sections are not an exhaustive threat model.** They record gaps against each

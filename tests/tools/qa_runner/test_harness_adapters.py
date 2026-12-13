@@ -89,8 +89,13 @@ def test_manifest_pins_read_one_version_each_from_requirements() -> None:
         assert path == "requirements.txt"
         found = re.findall(regex, req, re.M)
         assert found == [hb.pinned(dist)], f"pins.{component} reads {found}"
-    assert doc["build"]["agent"] == {"cmd": "python tools/dev/harness_build.py wheel", "output": "dist/*.whl",
-                                     "kind": "wheel"}
+    assert doc["build"]["agent"] == {
+        "cmd": "python tools/dev/harness_build.py wheel",
+        "output": "dist/*.whl",
+        "kind": "wheel",
+        # one wheel per OS: the jar inside tags it for the platform it was built on
+        "runs_on": {"linux": "ubuntu-latest", "macos": "macos-15", "windows": "windows-latest"},
+    }
 
 
 class _Leg:

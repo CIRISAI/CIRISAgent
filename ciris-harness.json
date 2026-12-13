@@ -1,13 +1,13 @@
 {
   "harness": 2,
-  "$comment": "CIRISAgent's CIRISHarness manifest (CIRISAgent#1446). Members: host, adapters, runs, platform_legs, log_gate; cards_bundle (CIRISHarness >= 0.6.0): the card bundle ciris-client-<v>-cards.zip from CIRISClient's release (CIRISClient#431), `pin` read from requirements.txt `ciris-client==`, so no card files are vendored here; build.agent (>= 0.6.1): the agent wheel with the desktop jar inside (tools/dev/harness_build.py wheel), which the leg's host installs from HARNESS_AGENT_WHEEL; pins (>= 0.6.1): what `pin` means for the server and the client, read from requirements.txt, so resolve never imports the adapters module. The log gate is GENERATED from EXPECTED_QA_INCIDENT_PATTERNS: python3 -m tools.qa_runner.harness_log_gate.",
+  "$comment": "CIRISAgent's CIRISHarness manifest (CIRISAgent#1446). Members: host, adapters, runs, platform_legs, log_gate; cards_bundle (CIRISHarness >= 0.6.0): the card bundle ciris-client-<v>-cards.zip from CIRISClient's release (CIRISClient#431), `pin` read from requirements.txt `ciris-client==`, so no card files are vendored here; build.agent (>= 0.6.1; runs_on per OS >= 0.7.2, Android taking the linux build and iOS the macos one): the agent wheel with the desktop jar inside (tools/dev/harness_build.py wheel), built on each OS because the jar tags it, which the leg's host installs from HARNESS_AGENT_WHEEL; pins (>= 0.6.1): what `pin` means for the server and the client, read from requirements.txt, so resolve never imports the adapters module. The log gate is GENERATED from EXPECTED_QA_INCIDENT_PATTERNS: python3 -m tools.qa_runner.harness_log_gate.",
   "host": "CIRISAgent",
   "adapters": "tools.qa_runner.harness_adapters",
   "runs": "tools/qa_runner/harness_runs",
   "platform_legs": "tools/qa_runner/harness_legs.yaml",
   "log_gate": "tools/qa_runner/expected_incidents.json",
   "cards_bundle": {"repo": "CIRISAI/CIRISClient", "version": "pin", "pin_from": "requirements.txt:^ciris-client==([0-9][0-9A-Za-z.+-]*)"},
-  "build": {"agent": {"cmd": "python tools/dev/harness_build.py wheel", "output": "dist/*.whl", "kind": "wheel"}},
+  "build": {"agent": {"cmd": "python tools/dev/harness_build.py wheel", "output": "dist/*.whl", "kind": "wheel", "runs_on": {"linux": "ubuntu-latest", "macos": "macos-15", "windows": "windows-latest"}}},
   "pins": {
     "server": "requirements.txt:^ciris-server==([0-9]+\\.[0-9]+\\.[0-9]+)",
     "client": "requirements.txt:^ciris-client==([0-9]+\\.[0-9]+\\.[0-9]+)"

@@ -6,8 +6,8 @@
 # (tools/qa_runner/harness_adapters.py `install`) from HARNESS_AGENT_WHEEL into a venv of the leg's own.
 #
 # macOS and Windows: AgentDesktopHost runs them (no xvfb; on Windows a process group stopped with taskkill /T).
-# The wheel is platform-tagged by the jar inside it, so a linux-built wheel is `unimplemented` on them until the
-# build runs on each OS: CIRISHarness 0.7.2's per-platform `build.agent.runs_on` map (ciris-harness.json), e.g.
+# The wheel is platform-tagged by the jar inside it, so it is built on each OS: ciris-harness.json
+# `build.agent.runs_on` (CIRISHarness >= 0.7.2), a map of runner OS to label:
 # {"linux": "ubuntu-latest", "macos": "macos-15", "windows": "windows-latest"}.
 #
 # A platform not declared here is `unimplemented` on its leg, by name. What each needs before it is declared:

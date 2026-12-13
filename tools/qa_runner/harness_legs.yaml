@@ -1,11 +1,15 @@
 # CIRISAgent's platform legs for CIRISHarness (manifest member `platform_legs`; ciris_harness/platform_leg.py).
-# One argv per platform, run at the repository root without a shell. The setup hook
-# (.github/actions/harness-platform) does what only an Action can: here, xvfb on Linux.
+# The setup hook (.github/actions/harness-platform) does what only an Action can: here, xvfb on Linux.
 #
-# A platform not declared here is `unimplemented` on its leg, by name. The host (tools/qa_runner/harness_adapters.py)
-# already has a slot for each; what each needs before it is declared:
-#   macos:   {build: "python3 tools/dev/harness_build.py desktop"}   AgentDesktopHost without xvfb-run
-#   windows: {build: "python tools/dev/harness_build.py desktop"}    AgentDesktopHost: process groups and paths on Windows
+# The desktop legs build nothing themselves: the agent wheel (with the desktop jar inside) is the manifest's
+# `build.agent`, built once by the harness's build job (tools/dev/harness_build.py wheel) and installed by the host
+# (tools/qa_runner/harness_adapters.py `install`) from HARNESS_AGENT_WHEEL into a venv of the leg's own.
+#
+# A platform not declared here is `unimplemented` on its leg, by name. The host already has a slot for each; what
+# each needs before it is declared:
+#   macos:   AgentDesktopHost without xvfb-run, and a wheel built on a macOS runner (the wheel is platform-tagged
+#            by the jar inside it, so a linux-built wheel is `unimplemented` there)
+#   windows: AgentDesktopHost with process groups and paths on Windows, and a Windows-built wheel
 #   android: {build: "python3 tools/dev/harness_build.py android", limits: {boot: 1200}}
 #            the APK with the client .aar, the emulator, the identity TTL into the app (no env through `am start`)
 #   ios:     {build: null, why: "the hook builds and deploys the app (apps/ios/scripts/rebuild_and_deploy.sh --quick --no-launch)"}
@@ -13,4 +17,4 @@
 harness_legs: 1
 java: "17"
 legs:
-  linux: {build: "python3 tools/dev/harness_build.py desktop"}
+  linux: {build: null, why: "the agent wheel is the manifest's build.agent (the build job); the host installs it from HARNESS_AGENT_WHEEL"}

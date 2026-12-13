@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -78,3 +79,64 @@ def test_probe_reads_setup_required() -> None:
 def test_probe_against_nothing_fails_every_fact() -> None:
     rep = hp.probe("http://127.0.0.1:9", "http://127.0.0.1:9")
     assert rep.tests and all(c.status != "passed" for c in rep.tests)
+
+
+def test_manifest_pins_read_one_version_each_from_requirements() -> None:
+    doc = json.loads((ROOT / "ciris-harness.json").read_text(encoding="utf-8"))
+    req = (ROOT / "requirements.txt").read_text(encoding="utf-8")
+    for component, dist in (("server", "ciris-server"), ("client", "ciris-client")):
+        path, regex = doc["pins"][component].split(":", 1)
+        assert path == "requirements.txt"
+        found = re.findall(regex, req, re.M)
+        assert found == [hb.pinned(dist)], f"pins.{component} reads {found}"
+    assert doc["build"]["agent"] == {"cmd": "python tools/dev/harness_build.py wheel", "output": "dist/*.whl",
+                                     "kind": "wheel"}
+
+
+class _Leg:
+    def __init__(self, tmp: Path, provider: str = "mock", llm_args: str = "--mock-llm") -> None:
+        self.platform = "linux"
+        self.work = tmp / "work"
+        self.evidence = tmp / "ev"
+        self.test_url = ""
+        self.node_url = "http://127.0.0.1:9"
+        self.node_env: dict[str, str] = {}
+        self.vars = {"llm_args": llm_args}
+        self.info: dict[str, str] = {}
+        self.model = {"provider": provider, "id": "llm"}
+        self.agent_url = ""
+        self.builds: dict[str, dict[str, object]] = {}
+
+
+def test_ai_on_the_mock_model_needs_the_agent_started_with_mock_llm(tmp_path) -> None:
+    host = ha.AgentDesktopHost("linux")
+    with pytest.raises(ha.LegFailed, match="started with"):
+        host.ai(_Leg(tmp_path, llm_args=""), 5.0)  # type: ignore[arg-type]
+    leg = _Leg(tmp_path)
+    with pytest.raises(ha.LegFailed, match="does not answer"):
+        host.ai(leg, 5.0)  # type: ignore[arg-type]
+    assert leg.agent_url == ""
+
+
+def test_ai_on_a_real_provider_is_unimplemented(tmp_path) -> None:
+    pl = pytest.importorskip("ciris_harness.platform_leg")
+    with pytest.raises(pl.StepUnimplemented):
+        ha.AgentDesktopHost("linux").ai(_Leg(tmp_path, provider="openrouter"), 5.0)  # type: ignore[arg-type]
+
+
+def test_the_agent_wheel_comes_from_the_run_build(tmp_path, monkeypatch) -> None:
+    monkeypatch.delenv("HARNESS_AGENT_WHEEL", raising=False)
+    wheel = tmp_path / "ciris_agent-2.0.0-py3-none-linux_x86_64.whl"
+    wheel.write_bytes(b"")
+    leg = _Leg(tmp_path)
+    leg.builds = {"agent": {"wheel": str(wheel)}}
+    assert ha.agent_wheel(leg) == wheel  # type: ignore[arg-type]
+    leg.builds = {}
+    monkeypatch.setenv("HARNESS_AGENT_WHEEL", str(tmp_path / "gone.whl"))
+    with pytest.raises(ha.LegFailed, match="not a file"):
+        ha.agent_wheel(leg)  # type: ignore[arg-type]
+
+
+def test_the_node_and_app_run_without_the_checkout_on_pythonpath(monkeypatch) -> None:
+    monkeypatch.setenv("PYTHONPATH", str(ROOT))
+    assert "PYTHONPATH" not in ha._agent_env()

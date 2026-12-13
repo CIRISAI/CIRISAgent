@@ -8,9 +8,10 @@
 # "no assistant" on that step, drives the wizard, and reads the destination's holds on the agent (:8080): setup no
 # longer required, the node names its owner, the age recorded. The log gate reads the agent's incidents log.
 #
-# `new_id_with_agent` waits for CIRISHarness 0.6.1 (mock as a with-AI provider) and an `ai` part in the host.
+# Target `new_id_with_agent` with model `mock:llm` (CIRISHarness >= 0.6.1) is the with-AI first run on the agent's
+# mock model: the host's `ai` part hands the engine the agent already running with --mock-llm (leg.agent_url).
 harness_run: 1
 run: five_platform_first_run
 says: "a new CIRIS ID made through the agent app's real first-run wizard, driven from the cards, on each platform leg"
-components: {agent: none, client: pin, server: pin}
+components: {agent: build, client: pin, server: pin}
 duration_minutes: 20

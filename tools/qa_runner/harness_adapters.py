@@ -1,43 +1,46 @@
 """CIRISAgent's implementations of the CIRISHarness ports (ciris_harness.harness_ports). Not engine: this stays here.
 
 The manifest (`ciris-harness.json`, member `adapters`) names this module. The engine imports it the first time it
-needs a host part and calls `register_host()`; the resolve job calls `pins()`. Everything heavy is imported inside
-the function that needs it, so registering costs nothing.
+needs a host part and calls `register_host()`. What `pin` means for the server and the client is the manifest's
+`pins` member (read from requirements.txt), so the resolve job never imports this module. Everything heavy is
+imported inside the function that needs it, so registering costs nothing.
 
   screen     harness_screen.AutomationScreen: the app's automation server (the CIRISClient app's, same routes, same
-             tags), for the card first run once the cards reach this repo (see ciris-harness.json, `cards_bundle`)
+             tags), which the card first run drives (the cards from ciris-harness.json `cards_bundle`)
   navigator  the app's own /navigate route, then a wait for that screen
   platform   AgentDesktopHost on linux; every other platform raises the engine's StepUnimplemented at `boot`, by
              name, until its bring-up is ported (five-platform-modular-qa.yml still carries it)
-  pins()     what `pin` means here for the reusable workflow's `resolve`: the ciris-server and ciris-client versions
-             requirements.txt pins, each mapped to the commit of its release tag
 
 THE LINUX LEG (what five-platform-modular-qa.yml's linux bring-up does, in the engine's order):
 
   boot      nothing to boot; the display wrapper (`xvfb-run`, which the setup hook .github/actions/harness-platform
             installs) and a Java 17+ must exist. Sets leg.vars incidents_log / llm_args, before the mesh clock,
             because the log gate measures {incidents_log} as the clock starts.
-  install   the agent wheel tools/dev/harness_build.py built and installed, with the client uber-jar vendored in;
-            checked here (the jar, ciris_engine importable) and named in the record.
+  install   the run's own agent wheel (`agent: build`; the manifest's build.agent, HARNESS_AGENT_WHEEL), the desktop
+            jar inside it, pip-installed into a venv under the leg's work directory: the wheel a user receives, not
+            this checkout. Its versions and jar are read from that venv and named in the record.
   node      the agent's app EMBEDS its backend: the agent API on :8080 (which also proxies the node), started from
-            this checkout as five-platform-modular-qa.yml's desktop-setup did (main.py --adapter api, a fresh
-            CIRIS_HOME in the leg's work directory, CIRIS_TESTING_MODE, the identity TTL the engine derived, and the
-            LLM flags: --mock-llm unless the run names a model). The ports are proven free first (free_ports.py).
-  launch    the desktop jar under xvfb-run with CIRIS_TEST_MODE, the automation server on :8091, CIRIS_API_URL and
-            CIRIS_NODE_URL at the agent (desktop_launcher.desktop_app_env), and the same CIRIS_HOME.
+            that venv as five-platform-modular-qa.yml's desktop-setup did (`-m main --adapter api`, a fresh
+            CIRIS_HOME in the leg's work directory, CIRIS_TESTING_MODE, the identity TTL the engine derived, and
+            --mock-llm), outside the checkout and without its PYTHONPATH. The ports are proven free first.
+  launch    the wheel's desktop jar under xvfb-run with CIRIS_TEST_MODE, the automation server on :8091,
+            CIRIS_API_URL and CIRIS_NODE_URL at the agent (desktop_launcher.desktop_app_env), the same CIRIS_HOME.
   health    the automation server answers and has composed a UI, and GET :8080/v1/system/health answers.
   entry     the app reached an entry screen (Setup for a fresh home), a screenshot in the evidence.
   teardown  the app and the agent stopped by their process groups (pidfiles, so a fresh instance can do it), the
             ports freed, the agent's logs and the app's log copied into the evidence. Safe twice, and on a leg that
             never started.
 
-With-AI (`ai`) is not here yet: a with-AI leg is `unimplemented` by name (the engine's rule), never a mock run.
+  ai        (a with-AI first run) the mock model (`model: mock:<name>`): the agent `node` started already runs with
+            --mock-llm, so this hands the engine that agent (leg.agent_url). A real provider is `unimplemented` by
+            name until the agent is started with that provider's key; it never falls back to mock.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -62,6 +65,8 @@ PORTS = (AGENT_PORT, 9091, TEST_PORT, 4242, 4243)
 PLATFORMS = ("linux", "windows", "macos", "android", "ios")
 DESKTOP = ("linux", "windows", "macos")
 AGENT_PID, APP_PID = "agent.pid", "app.pid"
+#: The harness's mock-model provider (ciris_harness.with_ai.MOCK): `mock:<name>` is a with-AI run on the mock model.
+MOCK_PROVIDER = "mock"
 
 
 class LegFailed(RuntimeError):
@@ -79,6 +84,9 @@ class LegLike(Protocol):
     node_env: dict[str, str]
     vars: dict[str, str]
     info: dict[str, str]
+    model: dict[str, str]
+    agent_url: str
+    builds: dict[str, dict[str, object]]
 
 
 def _unimplemented(why: str) -> Exception:
@@ -104,6 +112,14 @@ class LegPaths:
         return self.home / "logs" / "incidents_latest.log"
 
     @property
+    def venv(self) -> Path:
+        return self.work / "agent-venv"
+
+    @property
+    def python(self) -> Path:
+        return self.venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+
+    @property
     def agent_log(self) -> Path:
         return self.evidence / "agent.log"
 
@@ -115,7 +131,7 @@ class LegPaths:
 def _http_ok(url: str, timeout: float = 3.0) -> bool:
     try:
         with urllib.request.urlopen(url, timeout=timeout) as r:
-            return 200 <= r.status < 300
+            return bool(200 <= r.status < 300)
     except (urllib.error.URLError, TimeoutError, OSError):
         return False
 
@@ -130,13 +146,127 @@ def _tail(path: Path, chars: int = 800) -> str:
 # ─── processes ────────────────────────────────────────────────────────────────
 
 
-def _start(argv: List[str], env: dict[str, str], log: Path, pidfile: Path, work_root: Path) -> "subprocess.Popen[bytes]":
+def _agent_env() -> dict[str, str]:
+    """The runner's environment without the checkout on PYTHONPATH (the harness's jobs put it there): the installed
+    wheel, not this source tree, is what runs."""
+    return {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+
+
+@dataclass(frozen=True)
+class InstalledAgent:
+    """What the installed wheel says about itself, read with its own interpreter."""
+
+    agent: str
+    server: str
+    client: str
+    jar: str
+
+
+#: Run by the venv's interpreter: the three versions and the jar the installed ciris_engine finds.
+_FACTS = (
+    "import json\n"
+    "from importlib import metadata\n"
+    "from ciris_engine.desktop_launcher import find_desktop_jar\n"
+    "def v(d):\n"
+    "    try:\n"
+    "        return metadata.version(d)\n"
+    "    except metadata.PackageNotFoundError:\n"
+    "        return ''\n"
+    "jar = find_desktop_jar()\n"
+    "print(json.dumps({'agent': v('ciris-agent'), 'server': v('ciris-server'), 'client': v('ciris-client'),"
+    " 'jar': str(jar) if jar else ''}))\n"
+)
+
+
+def _installed_facts(python: Path, timeout_s: float) -> InstalledAgent:
+    r = subprocess.run([str(python), "-c", _FACTS], capture_output=True, text=True, env=_agent_env(),
+                       cwd=str(python.parent), timeout=timeout_s)
+    if r.returncode != 0:
+        raise LegFailed(f"the installed agent could not say what it is (exit {r.returncode}): {r.stderr[-600:]}")
+    try:
+        doc = json.loads(r.stdout.strip().splitlines()[-1])
+        facts = InstalledAgent(agent=str(doc["agent"]), server=str(doc["server"]), client=str(doc["client"]),
+                               jar=str(doc["jar"]))
+    except (ValueError, KeyError, IndexError):
+        raise LegFailed(f"the installed agent answered {r.stdout[-300:]!r}, not its facts") from None
+    missing = [n for n, v in (("ciris-agent", facts.agent), ("ciris-server", facts.server),
+                              ("ciris-client", facts.client)) if not v]
+    if missing:
+        raise LegFailed(f"the agent wheel installed without {missing}")
+    return facts
+
+
+#: Run by the venv's interpreter: desktop_launcher.desktop_app_env (the ONE definition of the app's environment) of
+#: the base environment on stdin, for the node URL in argv[1].
+_APP_ENV = (
+    "import json, sys\n"
+    "from ciris_engine.desktop_launcher import desktop_app_env\n"
+    "print(json.dumps(desktop_app_env(sys.argv[1], json.load(sys.stdin))))\n"
+)
+
+
+def _installed_app_env(python: Path, node_url: str, base: dict[str, str]) -> dict[str, str]:
+    """The app's environment as the installed agent defines it. The host's own process never imports ciris_engine:
+    the harness's Python has the harness and PyYAML, not the agent's dependencies."""
+    r = subprocess.run([str(python), "-c", _APP_ENV, node_url], input=json.dumps(base), capture_output=True,
+                       text=True, env=_agent_env(), cwd=str(python.parent), timeout=60)
+    if r.returncode != 0:
+        raise LegFailed(f"the installed agent's desktop_app_env failed (exit {r.returncode}): {r.stderr[-600:]}")
+    try:
+        doc = json.loads(r.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        raise LegFailed(f"desktop_app_env answered {r.stdout[-300:]!r}, not an environment") from None
+    if not isinstance(doc, dict):
+        raise LegFailed(f"desktop_app_env answered {type(doc).__name__}, not an environment")
+    return {str(k): str(v) for k, v in doc.items()}
+
+
+def find_java() -> str:
+    """JAVA_HOME's java (the declaration's `java: "17"` sets it up), else `java` on PATH; "" when neither."""
+    home = os.environ.get("JAVA_HOME", "")
+    if home:
+        exe = Path(home) / "bin" / ("java.exe" if os.name == "nt" else "java")
+        if exe.is_file():
+            return str(exe)
+    return shutil.which("java") or ""
+
+
+def java_major(java: str) -> Tuple[int, str]:
+    """(major version, the `java -version` line that says it); (0, what it said) when it says none."""
+    try:
+        r = subprocess.run([java, "-version"], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return 0, str(e)
+    out = r.stderr or r.stdout
+    for line in out.splitlines():
+        m = re.search(r'version "(\d+)', line)
+        if m:
+            return int(m.group(1)), line.strip()
+    return 0, out.strip()[:200]
+
+
+def agent_wheel(leg: "LegLike") -> Path:
+    """The run's own agent wheel: the engine's leg.builds["agent"], else HARNESS_AGENT_WHEEL. A leg without one is
+    `unimplemented`: this host installs the agent the run built (`agent: build`), never this checkout."""
+    built = (getattr(leg, "builds", None) or {}).get("agent") or {}
+    path = str(built.get("wheel") or "") or os.environ.get("HARNESS_AGENT_WHEEL", "")
+    if not path:
+        raise _unimplemented("the agent desktop leg installs the run's own agent wheel, and this run built none "
+                             "(the caller's `agent` is not `build`; ciris-harness.json build.agent)")
+    wheel = Path(path)
+    if not wheel.is_file():
+        raise LegFailed(f"the run's agent wheel {wheel} is not a file")
+    return wheel
+
+
+def _start(argv: List[str], env: dict[str, str], log: Path, pidfile: Path, work_root: Path,
+           cwd: Path = ROOT) -> "subprocess.Popen[bytes]":
     """A process in its own group, its output in `log`, its pid in `pidfile`, registered with the engine's teardown."""
     log.parent.mkdir(parents=True, exist_ok=True)
     pidfile.parent.mkdir(parents=True, exist_ok=True)
     with log.open("wb") as fh:
         proc = subprocess.Popen(
-            argv, cwd=str(ROOT), stdin=subprocess.DEVNULL, stdout=fh, stderr=subprocess.STDOUT, env=env,
+            argv, cwd=str(cwd), stdin=subprocess.DEVNULL, stdout=fh, stderr=subprocess.STDOUT, env=env,
             start_new_session=True,
         )
     pidfile.write_text(str(proc.pid), encoding="utf-8")
@@ -212,44 +342,56 @@ class AgentDesktopHost:
         if not shutil.which("xvfb-run"):
             raise LegFailed("xvfb-run is not installed; the Compose desktop needs a display and a runner has none "
                             "(the setup hook .github/actions/harness-platform installs xvfb)")
-        from ciris_engine.desktop_launcher import _check_java_version, find_java  # noqa: PLC0415
-
         java = find_java()
         if not java:
             raise LegFailed("no Java found (the declaration's `java: \"17\"` sets one up)")
-        ok, version = _check_java_version(java)
-        if not ok:
-            raise LegFailed(f"Java 17+ is required, found {version} at {java}")
+        major, version = java_major(java)
+        if major < 17:
+            raise LegFailed(f"Java 17+ is required, found {version!r} at {java}")
         paths = LegPaths(Path(leg.work), Path(leg.evidence))
         # Set before the mesh clock: the log gate measures {incidents_log} as the clock starts (the `node` step).
         leg.vars.update({"incidents_log": str(paths.incidents_log), "llm_args": "--mock-llm",
-                         "ciris_home": str(paths.home)})
+                         "ciris_home": str(paths.home), "java": java})
         leg.info["java"] = f"{java} ({version})"
         return f"no device: the desktop app runs on the runner itself (xvfb-run; Java {version})"
 
     # install
 
     def install(self, leg: LegLike, timeout_s: float) -> str:
-        from importlib import metadata  # noqa: PLC0415
-
-        from ciris_engine.desktop_launcher import find_desktop_jar  # noqa: PLC0415
-
-        jar = find_desktop_jar()
-        if jar is None:
-            raise LegFailed("no CIRIS-*.jar in ciris_engine/desktop_app/: tools/dev/harness_build.py desktop "
-                            "vendors it from the pinned ciris-client wheel")
-        versions = {}
-        for dist in ("ciris-agent", "ciris-server", "ciris-client"):
-            try:
-                versions[dist] = metadata.version(dist)
-            except metadata.PackageNotFoundError:
-                raise LegFailed(f"{dist} is not installed: tools/dev/harness_build.py desktop installs the agent "
-                                "wheel, which requires it") from None
-        leg.info.update({"jar": jar.name, **versions, "agent_commit": os.environ.get("GITHUB_SHA", "")})
+        wheel = agent_wheel(leg)
         paths = LegPaths(Path(leg.work), Path(leg.evidence))
+        deadline = time.monotonic() + timeout_s - 10
+        steps = [
+            [sys.executable, "-m", "venv", str(paths.venv)],
+            [str(paths.python), "-m", "pip", "install", "--quiet", "--disable-pip-version-check", str(wheel)],
+        ]
+        log = Path(leg.evidence) / "agent-install.log"
+        log.parent.mkdir(parents=True, exist_ok=True)
+        for argv in steps:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise LegFailed(f"the install ran out of its {timeout_s:.0f}s before `{' '.join(argv)}`")
+            with log.open("ab") as out:
+                out.write(f"+ {' '.join(argv)}\n".encode())
+                out.flush()
+                try:
+                    rc = subprocess.run(argv, stdout=out, stderr=subprocess.STDOUT, env=_agent_env(), timeout=left,
+                                        cwd=str(leg.work)).returncode
+                except subprocess.TimeoutExpired:
+                    raise LegFailed(f"`{' '.join(argv)}` did not finish within the install's limit") from None
+            if rc != 0:
+                raise LegFailed(f"exit {rc}: {' '.join(argv)}: {_tail(log)}")
+        facts = _installed_facts(paths.python, timeout_s=max(10.0, deadline - time.monotonic()))
+        if not facts.jar:
+            raise LegFailed(f"{wheel.name} installed no CIRIS-*.jar in ciris_engine/desktop_app/: the build vendors "
+                            "it before the wheel (tools/dev/harness_build.py wheel)")
+        leg.vars.update({"agent_python": str(paths.python), "agent_jar": facts.jar})
+        leg.info.update({"agent_wheel": wheel.name, "jar": Path(facts.jar).name, "ciris-agent": facts.agent,
+                         "ciris-server": facts.server, "ciris-client": facts.client,
+                         "agent_commit": os.environ.get("HARNESS_AGENT_BUILT", "")})
         paths.home.mkdir(parents=True, exist_ok=True)
-        return f"ciris-agent {versions['ciris-agent']} (server {versions['ciris-server']}, client " \
-               f"{versions['ciris-client']}), {jar.name}; home {paths.home}"
+        return (f"{wheel.name} into {paths.venv}: ciris-agent {facts.agent} (server {facts.server}, client "
+                f"{facts.client}), {Path(facts.jar).name}; home {paths.home}")
 
     # node
 
@@ -258,16 +400,20 @@ class AgentDesktopHost:
         free, said = _free_ports(min(60.0, timeout_s / 3), "harness node")
         if not free:
             raise LegFailed(f"ports {list(PORTS)} are still held, so an agent started now would not be this run's: {said}")
+        python = leg.vars.get("agent_python", "")
+        if not python or not Path(python).is_file():
+            raise LegFailed(f"no installed agent ({python or 'install did not run'})")
         env = {
-            **os.environ,
+            **_agent_env(),
             "PYTHONUNBUFFERED": "1",
             "CIRIS_HOME": str(paths.home),
             "CIRIS_TESTING_MODE": "true",
             **leg.node_env,
         }
-        argv = [sys.executable, str(ROOT / "main.py"), "--adapter", "api", "--port", str(AGENT_PORT),
+        argv = [python, "-m", "main", "--adapter", "api", "--port", str(AGENT_PORT),
                 *leg.vars.get("llm_args", "--mock-llm").split()]
-        proc = _start(argv, env, paths.agent_log, Path(leg.work) / AGENT_PID, Path(leg.work).parent)
+        proc = _start(argv, env, paths.agent_log, Path(leg.work) / AGENT_PID, Path(leg.work).parent,
+                      cwd=Path(leg.work))
         leg.node_url = f"http://127.0.0.1:{AGENT_PORT}"
         url = f"{leg.node_url}/v1/system/health"
         deadline = time.monotonic() + timeout_s - 5
@@ -282,14 +428,13 @@ class AgentDesktopHost:
     # launch
 
     def launch(self, leg: LegLike, timeout_s: float) -> str:
-        from ciris_engine.desktop_launcher import desktop_app_env, find_desktop_jar, find_java  # noqa: PLC0415
-
         paths = LegPaths(Path(leg.work), Path(leg.evidence))
-        jar, java = find_desktop_jar(), find_java()
-        if jar is None or java is None:
-            raise LegFailed(f"jar {jar}, java {java}: install and boot checked both, and one is gone")
-        env = desktop_app_env(leg.node_url, {
-            **os.environ,
+        jar = Path(leg.vars["agent_jar"]) if leg.vars.get("agent_jar") else None
+        java = leg.vars.get("java", "")
+        if jar is None or not jar.is_file() or not java:
+            raise LegFailed(f"jar {jar}, java {java!r}: install and boot found both, and one is gone")
+        env = _installed_app_env(Path(leg.vars["agent_python"]), leg.node_url, {
+            **_agent_env(),
             "CIRIS_TEST_MODE": "true",
             "CIRIS_TEST_PORT": str(TEST_PORT),
             "CIRIS_HOME": str(paths.home),
@@ -299,7 +444,8 @@ class AgentDesktopHost:
         # `agent` (CSD-083), with or without a model. The engine reads it for mode `run`; a caller's own value wins.
         os.environ.setdefault("HARNESS_CARD_MODE", "agent")
         argv = ["xvfb-run", "-a", "-s", "-screen 0 1600x1200x24", java, "-jar", str(jar)]
-        proc = _start(argv, env, paths.app_log, Path(leg.work) / APP_PID, Path(leg.work).parent)
+        proc = _start(argv, env, paths.app_log, Path(leg.work) / APP_PID, Path(leg.work).parent,
+                      cwd=Path(leg.work))
         leg.test_url = f"http://127.0.0.1:{TEST_PORT}"
         time.sleep(min(3.0, timeout_s / 10))
         if proc.poll() is not None:
@@ -339,6 +485,23 @@ class AgentDesktopHost:
         tags = sorted(e.test_tag for e in drv.tree() if e.test_tag)
         leg.info.update({"entry_screen": landed, "entry_tags": ", ".join(tags[:60])})
         return f"entry {landed} ({len(tags)} tags drawn; screenshot {'taken' if took else 'declined'})"
+
+    # ai (the with-AI first run)
+
+    def ai(self, leg: LegLike, timeout_s: float) -> str:
+        provider = str(leg.model.get("provider", ""))
+        if provider != MOCK_PROVIDER:
+            raise _unimplemented(
+                f"a with-AI first run on provider {provider!r} needs the agent started with that provider's key; "
+                "this host starts it with --mock-llm only, so only `mock:<name>` is a with-AI run here"
+            )
+        if "--mock-llm" not in leg.vars.get("llm_args", "").split():
+            raise LegFailed(f"the mock model was asked for and the agent was started with {leg.vars.get('llm_args')!r}")
+        if not _http_ok(f"{leg.node_url}/v1/system/health"):
+            raise LegFailed(f"the agent at {leg.node_url} does not answer /v1/system/health")
+        leg.agent_url = leg.node_url
+        leg.info["model_answered"] = f"mock:{leg.model.get('id', '')} (the agent's --mock-llm)"
+        return f"the agent at {leg.agent_url} runs the mock model (--mock-llm); the with-AI first run reads it there"
 
     # teardown
 
@@ -439,37 +602,9 @@ def register_host() -> "Host":
     return ports.register("CIRISAgent", screen=screen, navigator=navigator, platform=platform)
 
 
-# ─── pins ─────────────────────────────────────────────────────────────────────
-
-#: requirements.txt name -> (harness component, the repository whose release tag carries the version)
-PINNED = {"ciris-server": ("server", "CIRISAI/CIRISServer"), "ciris-client": ("client", "CIRISAI/CIRISClient")}
-
-
-def _requirement_pin(name: str) -> str:
-    from tools.dev.harness_build import pinned  # noqa: PLC0415
-
-    return pinned(name, ROOT / "requirements.txt")
-
-
-def pins() -> dict[str, Tuple[str, str]]:
-    """{component: (label, commit)}: each pin requirements.txt records, as the release tag `v<version>` of its
-    repository and that tag's commit (read with `gh`, the resolve job's GH_TOKEN)."""
-    from ciris_harness import components as comp  # noqa: PLC0415
-
-    out: dict[str, Tuple[str, str]] = {}
-    for dist, (component, repo) in PINNED.items():
-        tag = f"v{_requirement_pin(dist)}"
-        out[component] = (tag, comp.gh_commit(repo, tag))
-    return out
-
-
 def main(argv: Optional[List[str]] = None) -> int:
-    """`python3 -m tools.qa_runner.harness_adapters pins`: print what `pin` resolves to (needs `gh` and the engine)."""
-    args = argv if argv is not None else sys.argv[1:]
-    if args[:1] == ["pins"]:
-        print(json.dumps(pins(), indent=1))
-        return 0
-    print("usage: python3 -m tools.qa_runner.harness_adapters pins", file=sys.stderr)
+    print("this module is CIRISHarness's adapters for CIRISAgent (ciris-harness.json `adapters`); it has no CLI",
+          file=sys.stderr)
     return 2
 
 

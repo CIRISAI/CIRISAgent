@@ -118,3 +118,40 @@ class TestOverallStatus:
         """One unaskable provider among two keeps the ratio below 100%."""
         services: Dict[str, Dict[str, int]] = {"llm": {"available": 2, "healthy": 1}}
         assert determine_overall_status(True, True, services) != "healthy"
+
+
+class TestEmptyRegistryWarnsOnceNotPerPoll:
+    """`/health` is polled; the empty-registry WARNING once flooded an iOS boot's incidents log (52 lines).
+
+    It warns the first time in a process and again only if the registry empties AFTER services had
+    registered (the #965 signal). The answer stays 'critical' on every call.
+    """
+
+    @pytest.fixture(autouse=True)
+    def fresh_notice(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from ciris_engine.logic.adapters.api.routes.system import helpers
+
+        monkeypatch.setattr(helpers, "_empty_registry_notice", helpers._EmptyRegistryNotice())
+
+    @staticmethod
+    def _warnings(caplog: pytest.LogCaptureFixture) -> int:
+        return sum(1 for r in caplog.records if r.levelname == "WARNING" and "No services registered" in r.getMessage())
+
+    def test_many_polls_of_an_empty_registry_warn_once(self, caplog: pytest.LogCaptureFixture) -> None:
+        with caplog.at_level("DEBUG"):
+            answers = [determine_overall_status(True, True, {}) for _ in range(10)]
+        assert answers == ["critical"] * 10
+        assert self._warnings(caplog) == 1
+
+    def test_an_empty_registry_after_services_had_registered_warns_again(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        up: Dict[str, Dict[str, int]] = {"llm": {"available": 1, "healthy": 1}}
+        with caplog.at_level("DEBUG"):
+            assert determine_overall_status(True, True, {}) == "critical"
+            assert determine_overall_status(True, True, {}) == "critical"
+            assert determine_overall_status(True, True, up) == "healthy"
+            assert determine_overall_status(True, True, {}) == "critical"
+            assert determine_overall_status(True, True, {}) == "critical"
+        assert self._warnings(caplog) == 2
+        assert any("after services had registered" in r.getMessage() for r in caplog.records)

@@ -8,8 +8,8 @@ imported inside the function that needs it, so registering costs nothing.
   screen     harness_screen.AutomationScreen: the app's automation server (the CIRISClient app's, same routes, same
              tags), which the card first run drives (the cards from ciris-harness.json `cards_bundle`)
   navigator  the app's own /navigate route, then a wait for that screen
-  platform   AgentDesktopHost on linux, macos and windows; android and ios raise the engine's StepUnimplemented
-             at `boot`, by name, until their bring-up is ported (five-platform-modular-qa.yml still carries it)
+  platform   AgentDesktopHost on linux, macos and windows; IOSHost on ios (the simulator; its docstring); android
+             raises the engine's StepUnimplemented at `boot`, by name, until its bring-up is ported
 
 THE DESKTOP LEGS (what five-platform-modular-qa.yml's desktop bring-up does, in the engine's order). macOS and
 Windows differ from Linux only in the display (their runners have a desktop session, so no xvfb-run) and in
@@ -591,14 +591,212 @@ def _copy_logs(paths: LegPaths) -> str:
     return f"{sum(1 for p in dest.rglob('*') if p.is_file())} file(s) to {dest.name}/"
 
 
+#: The iOS app's bundle id, its CIRIS_HOME inside the data container, and its automation server's port (the
+#: simulator shares the runner's loopback, so no forwards: :8080, :4243 and this answer on 127.0.0.1).
+IOS_BUNDLE = "ai.ciris.mobile"
+IOS_HOME = "Documents/ciris"
+IOS_TEST_PORT = 9091
+
+
+def _simctl(args: List[str], timeout_s: float, env: Optional[dict[str, str]] = None) -> "subprocess.CompletedProcess[str]":
+    try:
+        return subprocess.run(["xcrun", "simctl", *args], capture_output=True, text=True, timeout=timeout_s, env=env)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(["xcrun", "simctl", *args], 124, "", f"timed out after {timeout_s:.0f}s")
+
+
+def _said(r: "subprocess.CompletedProcess[str]") -> str:
+    return f"exit {r.returncode}: {(r.stderr or r.stdout or '').strip()[-400:]}"
+
+
+def ios_launch_env(node_env: dict[str, str], base: dict[str, str]) -> dict[str, str]:
+    """`simctl launch`'s environment: simctl forwards into the app only what is prefixed SIMCTL_CHILD_.
+
+    The app embeds its agent (and the agent its node) in the app's own process, so what a desktop agent gets on
+    its command line or environment arrives here: test mode, the mock model (CIRIS_MOCK_LLM, which CIRISRuntime
+    reads: bootstrap_helpers), the run kind, and the identity TTL the engine derived (leg.node_env)."""
+    child = {
+        "CIRIS_TEST_MODE": "true",
+        "CIRIS_TEST_PORT": str(IOS_TEST_PORT),
+        "CIRIS_TESTING_MODE": "true",
+        "CIRIS_MOCK_LLM": "true",
+        "CIRIS_TRACE_RUN_KIND": base.get("CIRIS_TRACE_RUN_KIND") or "qa",
+        **node_env,
+    }
+    return {**base, **{f"SIMCTL_CHILD_{k}": v for k, v in child.items()}}
+
+
+class IOSHost:
+    """The agent's iOS app on a simulator (the macOS runner). The setup hook built it from this checkout and
+    installed it without launching it (apps/ios/scripts/rebuild_and_deploy.sh --quick --no-launch, HARNESS_IOS_APP).
+
+      boot      the simulator the hook booted (else an available iPhone), `bootstatus -b`
+      install   `simctl uninstall` then `install` of HARNESS_IOS_APP: a fresh data container, so a fresh home; sets
+                {incidents_log} in that container, before the clock (the log gate measures it there)
+      node      the app embeds its agent and the agent its node, so `node` LAUNCHES THE APP (the clock starts with
+                the node): SIMCTL_CHILD_ test mode, the mock model and the identity TTL; then the agent on :8080
+                and the node on :4243 answer. node_url is the node, as on the desktop (run-without-AI)
+      launch    the app is up; the automation server's address and the card mode
+      health    the automation server answers and has composed a UI; the agent is healthy
+      entry     the app on an entry screen, a `simctl io screenshot` in the evidence
+      teardown  terminate the app, copy the container's logs and the hook's build logs into the evidence
+    """
+
+    platform = "ios"
+
+    def _udid(self, leg: LegLike) -> str:
+        udid = leg.vars.get("udid", "")
+        if not udid:
+            raise LegFailed("no simulator (boot did not run)")
+        return udid
+
+    def boot(self, leg: LegLike, timeout_s: float) -> str:
+        if not shutil.which("xcrun"):
+            raise LegFailed("no Xcode toolchain (xcrun) on this runner")
+        listing = _simctl(["list", "devices", "available", "-j"], 60)
+        if listing.returncode != 0:
+            raise LegFailed(f"simctl list: {_said(listing)}")
+        devices = [d for rt in (json.loads(listing.stdout).get("devices") or {}).values() for d in rt]
+        booted = [d for d in devices if d.get("state") == "Booted"]
+        phones = [d for d in devices if "iPhone" in str(d.get("name", ""))]
+        pick = (booted or phones or [{}])[0]
+        udid = str(pick.get("udid", ""))
+        if not udid:
+            raise LegFailed("no available iOS simulator on this runner")
+        if not booted:
+            b = _simctl(["boot", udid], 180)
+            if b.returncode != 0 and "current state: Booted" not in (b.stderr or ""):
+                raise LegFailed(f"simctl boot {udid}: {_said(b)}")
+        status = _simctl(["bootstatus", udid, "-b"], max(30.0, timeout_s - 60))
+        if status.returncode != 0:
+            raise LegFailed(f"the simulator {udid} never finished booting: {_said(status)}")
+        leg.vars.update({"udid": udid, "llm_args": "--mock-llm"})
+        leg.info["simulator"] = f"{pick.get('name', '?')} {udid}"
+        return f"simulator {pick.get('name', '?')} ({udid}) booted"
+
+    def install(self, leg: LegLike, timeout_s: float) -> str:
+        udid = self._udid(leg)
+        given = os.environ.get("HARNESS_IOS_APP", "").strip()
+        app = Path(given)
+        if not given or not app.is_dir():
+            raise LegFailed(f"no simulator app at HARNESS_IOS_APP={given!r}: the setup hook "
+                            "(.github/actions/harness-platform) builds it with rebuild_and_deploy.sh")
+        _simctl(["terminate", udid, IOS_BUNDLE], 60)
+        _simctl(["uninstall", udid, IOS_BUNDLE], 120)  # a fresh data container: a fresh home
+        r = _simctl(["install", udid, str(app)], max(60.0, timeout_s - 120))
+        if r.returncode != 0:
+            raise LegFailed(f"simctl install {app.name}: {_said(r)}")
+        box = _simctl(["get_app_container", udid, IOS_BUNDLE, "data"], 60)
+        root = (box.stdout or "").strip().splitlines()
+        if box.returncode != 0 or not root:
+            raise LegFailed(f"no data container for {IOS_BUNDLE} after install: {_said(box)}")
+        home = Path(root[0]) / IOS_HOME
+        leg.vars.update({"ciris_home": str(home), "incidents_log": str(home / "logs" / "incidents_latest.log")})
+        leg.info.update({"ios_app": str(app), "agent_commit": os.environ.get("HARNESS_AGENT_BUILT", "")})
+        return f"{app.name} installed on {udid} (built from this checkout); home {home}"
+
+    def node(self, leg: LegLike, timeout_s: float) -> str:
+        udid = self._udid(leg)
+        free, said = _free_ports(min(60.0, timeout_s / 4), "harness node")
+        if not free:
+            raise LegFailed(f"ports {list(PORTS)} are still held, so the app's backend would not be this run's: {said}")
+        _simctl(["terminate", udid, IOS_BUNDLE], 60)
+        r = _simctl(["launch", udid, IOS_BUNDLE], 120, env=ios_launch_env(leg.node_env, dict(os.environ)))
+        if r.returncode != 0:
+            raise LegFailed(f"simctl launch {IOS_BUNDLE}: {_said(r)}")
+        agent = f"http://127.0.0.1:{AGENT_PORT}"
+        node = f"http://127.0.0.1:{NODE_PORT}"
+        leg.vars["agent_url"] = agent
+        leg.node_url = node
+        waits = {"agent": f"{agent}/v1/system/health", "node": f"{node}/v1/setup/status"}
+        deadline = time.monotonic() + timeout_s - 5
+        while time.monotonic() < deadline:
+            waits = {k: u for k, u in waits.items() if not _http_ok(u)}
+            if not waits:
+                return f"the app's embedded agent serves {agent} and its node {node} (TTL {leg.node_env}, mock model)"
+            time.sleep(3)
+        raise LegFailed(f"the app's embedded backend never served within {timeout_s:.0f}s: {sorted(waits.values())}: "
+                        f"{_tail(Path(leg.vars.get('ciris_home', '.')) / 'logs' / 'kmp_runtime.log')}")
+
+    def launch(self, leg: LegLike, timeout_s: float) -> str:
+        udid = self._udid(leg)
+        running = _simctl(["spawn", udid, "launchctl", "list"], 30)
+        if running.returncode == 0 and IOS_BUNDLE not in running.stdout:
+            raise LegFailed(f"{IOS_BUNDLE} is not running on {udid}: it served at `node` and has exited since")
+        os.environ.setdefault("HARNESS_CARD_MODE", "agent")
+        leg.test_url = f"http://127.0.0.1:{IOS_TEST_PORT}"
+        return f"{IOS_BUNDLE} runs on {udid} in test mode (launched at `node`); automation at {leg.test_url}"
+
+    def health(self, leg: LegLike, timeout_s: float) -> str:
+        drv = AutomationScreen(base_url=leg.test_url)
+        start = time.monotonic()
+        try:
+            drv.wait_for_server(timeout=timeout_s * 0.6)
+        except ScreenError as e:
+            raise LegFailed(str(e)) from None
+        left = max(5.0, timeout_s - (time.monotonic() - start) - 5)
+        n = drv.wait_for_ui(timeout=left)
+        if n == 0:
+            raise LegFailed(f"the automation server answers and the app composed nothing in {left:.0f}s")
+        if not _http_ok(f"{leg.vars['agent_url']}/v1/system/health"):
+            raise LegFailed(f"the app's agent stopped answering {leg.vars['agent_url']}/v1/system/health")
+        return f"the automation server answers at {leg.test_url} ({n} elements drawn); the agent is healthy"
+
+    def entry(self, leg: LegLike, timeout_s: float) -> str:
+        drv = AutomationScreen(base_url=leg.test_url)
+        try:
+            landed = drv.wait_for_any_screen(ENTRY_SCREENS, timeout=max(5.0, timeout_s - 30))
+        except ScreenError as e:
+            raise LegFailed(str(e)) from None
+        shot = Path(leg.evidence) / "entry.png"
+        shot.parent.mkdir(parents=True, exist_ok=True)
+        took = _simctl(["io", self._udid(leg), "screenshot", str(shot)], 60).returncode == 0
+        tags = sorted(e.test_tag for e in drv.tree() if e.test_tag)
+        leg.info.update({"entry_screen": landed, "entry_tags": ", ".join(tags[:60])})
+        return f"entry {landed} ({len(tags)} tags drawn; screenshot {'taken' if took else 'failed'})"
+
+    def ai(self, leg: LegLike, timeout_s: float) -> str:
+        provider = str(leg.model.get("provider", ""))
+        if provider != MOCK_PROVIDER:
+            raise _unimplemented(f"a with-AI first run on provider {provider!r} needs the app's agent configured "
+                                 "with that provider's key; this host launches it with CIRIS_MOCK_LLM only")
+        agent = leg.vars.get("agent_url", "")
+        if not agent or not _http_ok(f"{agent}/v1/system/health"):
+            raise LegFailed(f"the app's agent at {agent or '(not launched)'} does not answer /v1/system/health")
+        leg.agent_url = agent
+        leg.info["model_answered"] = f"mock:{leg.model.get('id', '')} (the app's CIRIS_MOCK_LLM)"
+        return f"the app's agent at {agent} runs the mock model (SIMCTL_CHILD_CIRIS_MOCK_LLM)"
+
+    def teardown(self, leg: LegLike, timeout_s: float) -> str:
+        notes: List[str] = []
+        ev = Path(leg.evidence)
+        udid = leg.vars.get("udid", "")
+        if udid:
+            r = _simctl(["spawn", udid, "log", "show", "--last", "30m", "--style", "compact", "--predicate",
+                         'process == "iosApp"'], 120)
+            ev.mkdir(parents=True, exist_ok=True)
+            (ev / "ios-oslog.txt").write_text(r.stdout or r.stderr or "", encoding="utf-8")
+            notes.append(f"os_log: {len((r.stdout or '').splitlines())} lines")
+            notes.append(f"app: terminate exit {_simctl(['terminate', udid, IOS_BUNDLE], 60).returncode}")
+        home = Path(leg.vars.get("ciris_home", ""))
+        if str(home) and (home / "logs").is_dir():
+            shutil.copytree(home / "logs", ev / "agent-logs", dirs_exist_ok=True, ignore_dangling_symlinks=True)
+            notes.append("logs: copied")
+        built = os.environ.get("HARNESS_IOS_BUILD_LOGS", "")
+        if built and Path(built).is_dir():
+            shutil.copytree(built, ev / "ios-build", dirs_exist_ok=True)
+            notes.append("build logs: copied")
+        if udid:
+            notes.append(f"ports: {(_free_ports(30.0, 'harness teardown')[1].splitlines() or [''])[-1]}")
+        return "; ".join(notes) or "nothing was started"
+
+
 class NotPortedHost:
     """A platform whose bring-up is not ported yet: StepUnimplemented at `boot`, nothing to tear down."""
 
     WHY = {
         "android": "the emulator, the APK with the client .aar, `adb install`, and the identity TTL into the app (am "
                    "start takes no environment: a system property or sentinel is needed)",
-        "ios": "the simulator app built by apps/ios/scripts/rebuild_and_deploy.sh, `simctl install`, SIMCTL_CHILD_* "
-               "test mode, and the substrate bundle",
     }
 
     def __init__(self, platform: str) -> None:
@@ -620,10 +818,12 @@ class NotPortedHost:
 # ─── the ports ────────────────────────────────────────────────────────────────
 
 
-def platform(name: str) -> "AgentDesktopHost | NotPortedHost":
+def platform(name: str) -> "AgentDesktopHost | IOSHost | NotPortedHost":
     if name not in PLATFORMS:
         raise LegFailed(f"CIRISAgent has no {name!r} leg")
-    return AgentDesktopHost(name) if name in DESKTOP else NotPortedHost(name)
+    if name in DESKTOP:
+        return AgentDesktopHost(name)
+    return IOSHost() if name == "ios" else NotPortedHost(name)
 
 
 def screen(base_url: str) -> AutomationScreen:

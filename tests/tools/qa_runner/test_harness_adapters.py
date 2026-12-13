@@ -24,11 +24,11 @@ def test_manifest_names_only_existing_paths() -> None:
     assert "cards_bundle" in doc["$comment"], "the TODO for CIRISHarness 0.6.0's cards_bundle is gone"
 
 
-def test_every_platform_has_a_host_and_only_desktops_bring_up() -> None:
+def test_every_platform_has_a_host_and_android_is_not_ported() -> None:
     assert isinstance(ha.platform("linux"), ha.AgentDesktopHost)
     assert isinstance(ha.platform("macos"), ha.AgentDesktopHost)
+    assert isinstance(ha.platform("ios"), ha.IOSHost)
     assert isinstance(ha.platform("android"), ha.NotPortedHost)
-    assert isinstance(ha.platform("ios"), ha.NotPortedHost)
     with pytest.raises(ha.LegFailed):
         ha.platform("plan9")
 
@@ -36,7 +36,7 @@ def test_every_platform_has_a_host_and_only_desktops_bring_up() -> None:
 def test_teardown_of_a_leg_that_never_started_is_quiet(tmp_path) -> None:
     assert ha._stop(tmp_path / "agent.pid") == "none started"
     assert ha._copy_logs(ha.LegPaths(tmp_path / "work", tmp_path / "ev")) == "no agent logs"
-    assert ha.NotPortedHost("ios").teardown(None, 1.0) == "nothing was started"  # type: ignore[arg-type]
+    assert ha.NotPortedHost("android").teardown(None, 1.0) == "nothing was started"  # type: ignore[arg-type]
 
 
 def test_leg_paths_put_the_incidents_log_in_the_leg_home(tmp_path) -> None:
@@ -164,12 +164,33 @@ def test_boot_needs_xvfb_only_on_linux(tmp_path, monkeypatch) -> None:
         assert leg.vars["incidents_log"].endswith("incidents_latest.log")
 
 
-def test_legs_declare_the_three_desktops() -> None:
+def test_legs_declare_the_three_desktops_and_ios() -> None:
     import yaml
 
     doc = yaml.safe_load((ROOT / "tools/qa_runner/harness_legs.yaml").read_text(encoding="utf-8"))
-    assert set(doc["legs"]) == {"linux", "macos", "windows"}
+    assert set(doc["legs"]) == {"linux", "macos", "windows", "ios"}
     assert all(leg["build"] is None and leg["why"] for leg in doc["legs"].values())
+    # the app embeds its agent: `node` launches it, and the embedded Python's first start outlasts the default
+    assert doc["legs"]["ios"]["limits"]["node"] >= 300
+
+
+def test_ios_launch_env_reaches_the_app_only_through_simctl_child() -> None:
+    env = ha.ios_launch_env({"CIRIS_NODE_IDENTITY_TTL_S": "2700"}, {"PATH": "/bin", "CIRIS_TRACE_RUN_KIND": "qa"})
+    assert env["PATH"] == "/bin"
+    assert env["SIMCTL_CHILD_CIRIS_NODE_IDENTITY_TTL_S"] == "2700"
+    assert env["SIMCTL_CHILD_CIRIS_MOCK_LLM"] == "true"
+    assert env["SIMCTL_CHILD_CIRIS_TEST_MODE"] == "true"
+    assert env["SIMCTL_CHILD_CIRIS_TEST_PORT"] == str(ha.IOS_TEST_PORT)
+    assert env["SIMCTL_CHILD_CIRIS_TRACE_RUN_KIND"] == "qa"
+    assert "CIRIS_NODE_IDENTITY_TTL_S" not in env  # simctl itself would get it, never the app
+
+
+def test_ios_install_without_the_hooks_app_fails_by_name(tmp_path, monkeypatch) -> None:
+    monkeypatch.delenv("HARNESS_IOS_APP", raising=False)
+    leg = _Leg(tmp_path)
+    leg.vars["udid"] = "SIM-1"
+    with pytest.raises(ha.LegFailed, match="HARNESS_IOS_APP"):
+        ha.IOSHost().install(leg, 30.0)  # type: ignore[arg-type]
 
 
 def test_the_node_and_app_run_without_the_checkout_on_pythonpath(monkeypatch) -> None:

@@ -13,11 +13,17 @@
 # A platform not declared here is `unimplemented` on its leg, by name. What each needs before it is declared:
 #   android: {build: "python3 tools/dev/harness_build.py android", limits: {boot: 1200}}
 #            the APK with the client .aar, the emulator, the identity TTL into the app (no env through `am start`)
-#   ios:     {build: null, why: "the hook builds and deploys the app (apps/ios/scripts/rebuild_and_deploy.sh --quick --no-launch)"}
-# five-platform-modular-qa.yml still carries those two bring-ups.
+# five-platform-modular-qa.yml still carries that bring-up.
+#
+# ios: the setup hook builds the simulator app from this checkout (the substrate's simulator slice, the simulator
+# natives via apps/ios/scripts/build_sim_natives.sh, Resources and Python.xcframework, the client xcframeworks, then
+# apps/ios/scripts/rebuild_and_deploy.sh --quick --no-launch) and exports HARNESS_IOS_APP; IOSHost installs and
+# launches it. The app embeds its agent, so `node` launches the app: its limit covers the embedded Python's first
+# start (Resources extraction and 22 services), which the engine's iOS default (120 s) does not.
 harness_legs: 1
 java: "17"
 legs:
   linux:   {build: null, why: "the agent wheel is the manifest's build.agent (the build job); the host installs it from HARNESS_AGENT_WHEEL"}
   macos:   {build: null, why: "the agent wheel is the manifest's build.agent (the build job, on a macOS runner); the host installs it from HARNESS_AGENT_WHEEL"}
+  ios:     {build: null, limits: {node: 600}, why: "the setup hook builds and installs the simulator app (HARNESS_IOS_APP); the host launches it at `node`"}
   windows: {build: null, why: "the agent wheel is the manifest's build.agent (the build job, on a Windows runner); the host installs it from HARNESS_AGENT_WHEEL"}

@@ -42,6 +42,7 @@ processes on Windows (a process group stopped with `taskkill /T`; the venv's `Sc
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import re
@@ -49,6 +50,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tarfile
 import time
 import urllib.error
 import urllib.request
@@ -971,9 +973,18 @@ class AndroidHost:
             try:
                 tar = subprocess.run([self.adb, "-s", leg.vars["serial"], "exec-out", "run-as", ANDROID_PACKAGE,
                                       "tar", "-cf", "-", ANDROID_LOGS], capture_output=True, timeout=120).stdout
-                (ev / "agent-logs.tar").write_bytes(tar)
-                notes.append(f"logs: {len(tar) >> 10} KiB tar")
-            except (OSError, subprocess.SubprocessError) as e:
+                # unpacked into text files: the evidence gate ships only what the scrub could read, and a tar it
+                # cannot is deleted (run 49076667805 lost its logs that way)
+                dest = ev / "agent-logs"
+                dest.mkdir(parents=True, exist_ok=True)
+                with tarfile.open(fileobj=io.BytesIO(tar)) as tf:
+                    files = [m for m in tf.getmembers() if m.isfile()]
+                    for m in files:
+                        src = tf.extractfile(m)
+                        if src is not None:
+                            (dest / Path(m.name).name).write_bytes(src.read())
+                notes.append(f"logs: {len(files)} file(s) to agent-logs/")
+            except (OSError, subprocess.SubprocessError, tarfile.TarError) as e:
                 notes.append(f"logs: {type(e).__name__}")
             cat = self._adb(leg, ["logcat", "-d", "-v", "time"], 120)
             (ev / "logcat.txt").write_text(cat.stdout or cat.stderr or "", encoding="utf-8")

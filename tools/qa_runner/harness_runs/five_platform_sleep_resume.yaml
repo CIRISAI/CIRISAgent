@@ -32,9 +32,20 @@
 #                  "Initializing CIRIS Runtime"              CIRISRuntime.initialize, once per runtime
 #                  "RESTART SIGNAL DETECTED"                 the iOS watchdog (kmp_main) taking the in-process
 #                                                            restart that a dead server gets
+#                and what a second START OF THE SCREEN writes, in a process that never restarted:
+#                  "startCIRIS() CALLED"                     the client's StartupViewModel, once per run of its
+#                                                            startup sequence. A logcat line (tag
+#                                                            StartupViewModel), so it is seen on the Android leg,
+#                                                            whose log read includes logcat; the iOS leg's log is
+#                                                            the agent's files only and this line is never in them
 #   same_process the app's pid and start time are the ones it had before it went back
 #   session      the session signed in before the cycle still answers after it, with no new sign-in
 #   probes       agent_api  :8080/v1/system/health     node_api  :4243/v1/health     app  the automation server
+#                same_screen  the screen the app showed just before it went back is the one it shows now
+#                not_startup  for 12 s from the return the app never showed its `Startup` screen (looked at every
+#                             half second; the probe is not true before the 12 s are over)
+#                The return itself is the launcher's intent on Android, as a person's is, not a repeat of the
+#                harness's own start (harness_lifecycle.ANDROID_RETURN says what the repeat hid).
 #
 # HOW IT FAILS (each is a `fail` in the leg's `cycles` row, which the engine's verdict job merges: the first run's
 # own exit code does not change)
@@ -45,6 +56,11 @@
 #   the return starts a second runtime in the        same pid, and an `absent` line is quoted
 #     same process
 #   the session did not survive                      lifecycle.session answered false after the return
+#   the return puts a second screen on the first     same pid, node awake, no second runtime, session alive, and:
+#     (seen on a real phone 2026-12-13; needs          probe `not_startup` was not true (the startup sequence ran
+#     launchMode singleTop, CIRISAgent#1456: on a      again), and on Android "startCIRIS() CALLED" quoted among
+#     tree without it this cycle FAILS, correctly)     the `absent` matches
+#   the return lands on another screen               probe `same_screen` was not true
 harness_run: 1
 run: five_platform_sleep_resume
 says: "the phone app goes to the background, its node sleeps after the 30 s callback grace, and the return resumes the same process and session"
@@ -67,6 +83,7 @@ cycles:
         - "Starting CIRIS on-device runtime"
         - "Initializing CIRIS Runtime"
         - "RESTART SIGNAL DETECTED"
+        - 'startCIRIS\(\) CALLED'
       same_process: true
       session: true
-      probes: [agent_api, node_api, app]
+      probes: [agent_api, node_api, app, same_screen, not_startup]

@@ -73,6 +73,31 @@ class Screen:
         return self.name
 
 
+class Clock:
+    """The part's clock, moved by hand."""
+
+    def __init__(self, t: float = 1_000_000.0) -> None:
+        self.t = t
+
+    def __call__(self) -> float:
+        return self.t
+
+
+class Showing:
+    """A screen that shows the names it is given, one per look, and the last one from then on."""
+
+    def __init__(self, *names: str) -> None:
+        self.names = list(names)
+        self.looks = 0
+
+    def screen(self) -> str:
+        name = self.names[min(self.looks, len(self.names) - 1)]
+        self.looks += 1
+        if name == "<no answer>":
+            raise RuntimeError("no answer")
+        return name
+
+
 def _env(leg: hl.PhoneLeg) -> Dict[str, str]:
     env: Dict[str, str] = {}
     hl.export_leg(leg, env)
@@ -127,21 +152,37 @@ def test_android_background_presses_home_on_this_device() -> None:
     assert run.calls == [["/sdk/adb", "-s", "emulator-5554", "shell", "input", "keyevent", "KEYCODE_HOME"]]
 
 
-def test_android_foreground_is_the_start_intent_and_never_a_stop() -> None:
+LAUNCHER_RETURN = [
+    "/sdk/adb", "-s", "emulator-5554", "shell", "am", "start",
+    "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-f", "0x10200000",
+    "-n", "ai.ciris.mobile.debug/ai.ciris.mobile.MainActivity",
+]  # fmt: skip
+
+
+def test_android_foreground_is_the_launchers_intent_and_never_a_stop() -> None:
     run = Runner()
     assert _part(ANDROID, run).foreground("app", None) is True
-    assert run.calls == [["/sdk/adb", "-s", "emulator-5554", *hl.ANDROID_START]]
+    assert run.calls == [LAUNCHER_RETURN]
     assert not run.said("force-stop") and not run.said("kill")
 
 
-def test_the_host_starts_the_app_with_the_intent_the_part_returns_it_with() -> None:
-    """MainActivity is `standard`: only an intent equal to the one that made the task brings it back untouched."""
+def test_the_return_is_what_a_person_sends_and_not_the_harness_start() -> None:
+    """A return that repeats the harness's own start always matches the task and resumes it: that is what hid a
+    second MainActivity stacked on the first, on a real phone, behind a green pid and a green node."""
+    assert hl.ANDROID_RETURN != hl.ANDROID_START
+    said = " ".join(hl.ANDROID_RETURN)
+    assert "-a android.intent.action.MAIN" in said and "-c android.intent.category.LAUNCHER" in said
+    assert "--es" not in hl.ANDROID_RETURN and "CIRIS_TEST_MODE" not in said, "an extra is the harness's, not a person's"
+    # the launcher's flags: NEW_TASK | RESET_TASK_IF_NEEDED
+    assert int(hl.ANDROID_RETURN[hl.ANDROID_RETURN.index("-f") + 1], 16) == 0x10000000 | 0x00200000
+    # the start is still the plain one, in one place, and it is the START only
+    assert "-a" not in hl.ANDROID_START and "-c" not in hl.ANDROID_START
     source = (ROOT / "tools" / "qa_runner" / "harness_adapters.py").read_text(encoding="utf-8")
     assert "self._adb(leg, list(lifecycle_part.ANDROID_START), 60)" in source
     assert source.count('"am", "start"') == 0, "a second, different start intent in the host"
-    manifest = (ROOT / "apps" / "android" / "src" / "main" / "AndroidManifest.xml").read_text(encoding="utf-8")
-    activity = manifest.split('android:name=".MainActivity"', 1)[1].split("</activity>", 1)[0]
-    assert "launchMode" not in activity, "MainActivity has a launch mode now: re-read ANDROID_START's reason"
+    assert "ANDROID_RETURN" not in source
+    part = (ROOT / "tools" / "qa_runner" / "harness_lifecycle.py").read_text(encoding="utf-8")
+    assert part.count("list(ANDROID_RETURN)") == 1 and "list(ANDROID_START)" not in part
 
 
 def test_foreground_answers_in_any_state_and_never_raises() -> None:
@@ -157,11 +198,11 @@ def test_foreground_answers_in_any_state_and_never_raises() -> None:
         raise RuntimeError("adb fell over")
 
     assert hl.AppLifecycle(run=broken, http=Http({}), environ=_env(ANDROID)).foreground("app", None) is False
-    # and twice in a row is two plain starts, nothing else
+    # and twice in a row is two launcher returns, nothing else
     run = Runner()
     part = _part(ANDROID, run)
     assert part.foreground("app", None) is True and part.foreground("app", None) is True
-    assert run.calls == [["/sdk/adb", "-s", "emulator-5554", *hl.ANDROID_START]] * 2
+    assert run.calls == [LAUNCHER_RETURN] * 2
 
 
 def test_a_refused_action_is_false_not_true() -> None:
@@ -382,12 +423,123 @@ def test_a_sign_in_that_fails_is_no_session(answer: Tuple[int, str]) -> None:
 # ─── the probes ───────────────────────────────────────────────────────────────
 
 
+UP = {":8080/v1/system/health": (200, "{}"), ":4243/v1/health": (200, "{}")}
+
+
 def test_probe_answers_every_name_the_spec_may_ask_for() -> None:
-    http = Http({":8080/v1/system/health": (200, "{}"), ":4243/v1/health": (200, "{}")})
-    assert _part(ANDROID, http=http).probe("app", Screen()) == {"agent_api": True, "node_api": True, "app": True}
+    answer = _part(ANDROID, http=Http(UP)).probe("app", Screen())
+    assert answer == {"agent_api": True, "node_api": True, "app": True, "same_screen": False, "not_startup": False}
     assert set(_part(ANDROID).probe("app", None)) == set(hl.PROBES)
     down = _part(ANDROID, http=Http({":8080/v1/system/health": (200, "{}")})).probe("app", Screen(dead=True))
-    assert down == {"agent_api": True, "node_api": False, "app": False}
+    assert (down["agent_api"], down["node_api"], down["app"]) == (True, False, False)
+
+
+def _returned(screen: object, clock: Clock, before: object = None):
+    """A part that was sent back while `before` showed, and has just been brought back."""
+    part = hl.AppLifecycle(run=Runner(), http=Http(UP), environ=_env(ANDROID), clock=clock)
+    assert part.background("app", before if before is not None else Screen("Interact")) is True  # type: ignore[arg-type]
+    clock.t += 50
+    assert part.foreground("app", screen) is True  # type: ignore[arg-type]
+    return part
+
+
+def _poll(part, screen: object, clock: Clock, seconds: float, every: float = 0.5) -> List[Dict[str, bool]]:
+    """What the engine does while it waits: one `probe` every `every` seconds."""
+    answers = []
+    for _ in range(int(seconds / every) + 1):
+        answers.append(part.probe("app", screen))
+        clock.t += every
+    return answers
+
+
+def test_a_clean_return_is_the_same_screen_and_not_startup_once_the_watch_is_over() -> None:
+    clock, screen = Clock(), Showing("Interact")
+    part = _returned(screen, clock)
+    answers = _poll(part, screen, clock, hl.STARTUP_WATCH_S + 1)
+    assert all(a["same_screen"] for a in answers)
+    # not before the watch is over: the engine stops reading at the first all-true answer
+    early = [a["not_startup"] for a in answers[: int(hl.STARTUP_WATCH_S / 0.5)]]
+    assert early and not any(early)
+    assert answers[-1] == {"agent_api": True, "node_api": True, "app": True, "same_screen": True, "not_startup": True}
+
+
+@pytest.mark.parametrize("replay_looks", [1, 4, 20])
+def test_a_startup_screen_after_the_return_is_never_forgotten(replay_looks: int) -> None:
+    """The phone's case: `Startup` for a while, then the screen the person left. One look at the end sees only
+    the second, and `same_screen` is true by then: only the watch knows the startup sequence ran again."""
+    clock = Clock()
+    screen = Showing(*["Startup"] * replay_looks, "Interact")
+    part = _returned(screen, clock)
+    answers = _poll(part, screen, clock, 30)
+    assert not any(a["not_startup"] for a in answers)
+    assert answers[-1]["same_screen"] is True and answers[-1]["app"] is True
+    assert part.probe("app", Screen("Interact"))["not_startup"] is False, "seen once is seen for the whole cycle"
+
+
+def test_a_startup_screen_that_comes_late_in_the_watch_is_seen() -> None:
+    clock = Clock()
+    screen = Showing(*["Interact"] * 20, "Startup", "Interact")  # 10 s in
+    part = _returned(screen, clock)
+    assert not any(a["not_startup"] for a in _poll(part, screen, clock, 30))
+
+
+def test_another_screen_after_the_return_is_not_the_same_screen() -> None:
+    clock, screen = Clock(), Showing("Login")
+    part = _returned(screen, clock, before=Screen("Interact"))
+    answers = _poll(part, screen, clock, hl.STARTUP_WATCH_S + 1)
+    assert not any(a["same_screen"] for a in answers)
+    assert answers[-1]["not_startup"] is True and answers[-1]["app"] is True, "only same_screen tells this one"
+
+
+def test_the_screen_before_is_read_at_background_and_not_at_the_return() -> None:
+    clock = Clock()
+    before = Showing("Adapters")
+    part = hl.AppLifecycle(run=Runner(), http=Http(UP), environ=_env(ANDROID), clock=clock)
+    part.background("app", before)
+    assert before.looks == 1
+    part.foreground("app", before)
+    assert before.looks == 1, "the return itself does not look: what it showed before is what was recorded"
+    assert part.probe("app", Screen("Adapters"))["same_screen"] is True
+    assert part.probe("app", Screen("Interact"))["same_screen"] is False
+
+
+def test_an_app_that_did_not_say_where_it_was_cannot_be_on_the_same_screen() -> None:
+    clock = Clock()
+    part = _returned(Screen("Interact"), clock, before=Screen(dead=True))
+    clock.t += hl.STARTUP_WATCH_S + 1
+    assert part.probe("app", Screen("Interact"))["same_screen"] is False
+
+
+def test_an_app_that_does_not_answer_was_not_seen_to_be_free_of_the_startup_screen() -> None:
+    clock, screen = Clock(), Showing("<no answer>")
+    part = _returned(screen, clock)
+    answers = _poll(part, screen, clock, hl.STARTUP_WATCH_S + 5)
+    assert not any(a["not_startup"] or a["same_screen"] or a["app"] for a in answers)
+    # two looks that answered are not enough either
+    clock, screen = Clock(), Showing("Interact", "Interact", "<no answer>")
+    part = _returned(screen, clock)
+    assert hl.STARTUP_MIN_LOOKS == 3
+    assert not any(a["not_startup"] for a in _poll(part, screen, clock, hl.STARTUP_WATCH_S + 5))
+
+
+def test_the_watch_is_of_one_return_and_starts_again_with_the_next() -> None:
+    clock = Clock()
+    screen = Showing("Startup", "Interact")
+    part = _returned(screen, clock)
+    assert not any(a["not_startup"] for a in _poll(part, screen, clock, hl.STARTUP_WATCH_S + 1))
+    # a second cycle on the same part: what the first one saw is not carried over, and neither is its watch
+    clean = Showing("Interact")
+    part.background("app", clean)
+    assert part.probe("app", clean)["not_startup"] is False and part.probe("app", clean)["same_screen"] is False
+    clock.t += 50
+    part.foreground("app", clean)
+    assert part.probe("app", clean)["not_startup"] is False, "the new watch has only begun"
+    assert _poll(part, clean, clock, hl.STARTUP_WATCH_S + 1)[-1]["not_startup"] is True
+
+
+def test_the_startup_screen_is_the_clients_own_name_for_it() -> None:
+    """CIRISClient ComposedScreenReport: the first frame, and Setup holding on StartupScreen, are `Startup` on /screen."""
+    assert hl.STARTUP_SCREEN == "Startup"
 
 
 # ─── registration ─────────────────────────────────────────────────────────────
@@ -464,6 +616,14 @@ MEASURED_BACKGROUND_LINE_S = 36.7
 MEASURED_FOREGROUND_LINE_S = 1.0
 
 
+def test_the_resume_wait_is_longer_than_the_watch_for_the_startup_screen() -> None:
+    """`not_startup` is not true before the watch is over: a wait no longer than the watch could never pass."""
+    cycle = _cycle()
+    assert {"same_screen", "not_startup"} <= set(cycle["expect"]["probes"])
+    assert cycle["resume_within_s"] >= hl.STARTUP_WATCH_S + 5
+    assert hl.STARTUP_WATCH_S >= 10 + 2, "the replay seen on a real phone lasted about 10 s"
+
+
 def test_the_hold_outlasts_the_grace_and_the_sleep_with_room() -> None:
     cycle = _cycle()
     # 30 s callback grace + the longer of the two sleep deadlines (iOS, 10 s)
@@ -480,7 +640,14 @@ def test_the_expected_lines_are_the_nodes_own_words() -> None:
     assert not re.search(expect["foreground_line"], NODE_SAID_BACKGROUND)
 
 
-def test_every_absent_line_is_one_a_runtime_start_really_writes() -> None:
+#: `absent` lines the CLIENT writes, as logcat shows them. They are not in this repository, so each is held here
+#: as the line the pinned client logs (CIRISClient client/shared/.../viewmodels/StartupViewModel.kt, startCIRIS():
+#: `PlatformLogger.w(TAG, "[STARTUP][0ms] === startCIRIS() CALLED ===")`, TAG "StartupViewModel").
+CLIENT_SAID_STARTUP = "12-13 13:53:37.412 23927 23927 W StartupViewModel: [STARTUP][0ms] === startCIRIS() CALLED ==="
+CLIENT_LINES = {r"startCIRIS\(\) CALLED": CLIENT_SAID_STARTUP}
+
+
+def test_every_absent_line_is_one_a_start_really_writes() -> None:
     """A regex nothing ever writes can never match: the check would pass on a cold boot."""
     sources = "\n".join(
         (ROOT / p).read_text(encoding="utf-8")
@@ -493,9 +660,32 @@ def test_every_absent_line_is_one_a_runtime_start_really_writes() -> None:
     logged = [ln for ln in sources.splitlines() if re.search(r"\b\w*log\w*\.(info|warning|error)\(", ln)]
     absent = _cycle()["expect"]["absent"]
     assert len(absent) >= 2
+    assert set(CLIENT_LINES) <= set(absent), "the second start of the SCREEN is not looked for"
     for pattern in absent:
-        assert [ln for ln in logged if re.search(pattern, ln)], f"nothing logs {pattern!r}"
+        if pattern in CLIENT_LINES:
+            assert re.search(pattern, CLIENT_LINES[pattern]), f"{pattern!r} does not match the client's own line"
+        else:
+            assert [ln for ln in logged if re.search(pattern, ln)], f"nothing logs {pattern!r}"
         assert not re.search(pattern, NODE_SAID_BACKGROUND) and not re.search(pattern, NODE_SAID_FOREGROUND)
+
+
+def test_the_android_log_read_includes_the_apps_logcat_where_the_clients_line_is() -> None:
+    """`startCIRIS() CALLED` is a logcat line of the app; it is never in the agent's log file."""
+    now = datetime(2026, 12, 13, 13, 53, 40)
+    line = f"2026-12-13 13:53:37.412 23927 23927 W StartupViewModel: [STARTUP][0ms] === startCIRIS() CALLED ==="
+    run = Runner(
+        [
+            (("shell", "date"), 0, now.strftime("%Y-%m-%d %H:%M:%S") + "\n"),
+            (("ciris_agent_",), 0, "2026-12-13 13:53:38.000 - ciris_node.ciris_server - INFO - " + NODE_SAID_FOREGROUND),
+            (("logcat",), 0, "2026-12-13 13:50:00.000 23927 23927 W StartupViewModel: old\n" + line),
+        ]
+    )
+    part = hl.AppLifecycle(run=run, http=Http({}), environ=_env(ANDROID), clock=lambda: 1_000_000.0)
+    lines = part.log("app", None, 1_000_000.0 - 10)
+    (pattern,) = CLIENT_LINES
+    assert [ln for ln in lines if re.search(pattern, ln)] == [line]
+    assert any("LIFECYCLE foreground" in ln for ln in lines) and not any(ln.endswith(": old") for ln in lines)
+    assert run.said("logcat"), "logcat was not read"
 
 
 def test_the_spec_asks_only_for_probes_the_host_answers() -> None:
@@ -632,11 +822,16 @@ class Phone:
     SLEEPS_AFTER_S, WAKES_AFTER_S, WHOLE_AFTER_S = 36.7, 1.0, 1.5
 
     def __init__(self, skew_s: float = 0.0, sleeps: bool = True, wakes: bool = True, cold_boots: bool = False,
-                 second_runtime: bool = False, loses_session: bool = False) -> None:
+                 second_runtime: bool = False, loses_session: bool = False, replays_startup_s: float = 0.0,
+                 logs_startup: bool = False, lands_on: str = "Interact") -> None:
         self.t = 0.0  # the runner's clock: engine `now`, and `wall` is EPOCH + t
         self.skew_s = skew_s
         self.sleeps, self.wakes, self.cold_boots = sleeps, wakes, cold_boots
         self.second_runtime, self.loses_session = second_runtime, loses_session
+        #: a second MainActivity stacked on the first: the startup screen for this long after the return, and the
+        #: client's line in logcat; and the screen the app is on once it has settled
+        self.replays_startup_s, self.logs_startup, self.lands_on = replays_startup_s, logs_startup, lands_on
+        self.returned_with: List[str] = []
         self.pid, self.started = 6381, 24262
         self.back_at: Optional[float] = None
         self.front_at: Optional[float] = None
@@ -652,7 +847,9 @@ class Phone:
         return EPOCH + self.t
 
     def sleep(self, s: float) -> None:
-        self.t += s
+        # no real sleep returns in no time: the engine's last nap before a deadline can be a rounding error long,
+        # and a clock that did not move for it would never reach the deadline
+        self.t += max(s, 0.001)
 
     def _device_epoch(self, t: float) -> float:
         return EPOCH + t + self.skew_s
@@ -671,8 +868,11 @@ class Phone:
             if self.sleeps:
                 self.lines.append((self.t + self.SLEEPS_AFTER_S, "file", "ciris_node.ciris_server - INFO - " + NODE_SAID_BACKGROUND))
         elif "am start" in said:
+            self.returned_with.append(said)
             if self.front_at is None and self.back_at is not None:
                 self.front_at = self.t
+                if self.logs_startup:
+                    self.lines.append((self.t + 0.3, "logcat", " 6381  6381 W StartupViewModel: [STARTUP][0ms] === startCIRIS() CALLED ==="))
                 if self.cold_boots:
                     self.pid, self.started = 7002, 31877
                     self.lines.append((self.t + 0.8, "file", BOOT_LINE))
@@ -705,6 +905,20 @@ class Phone:
         return (200, "{}") if whole else (0, "")
 
 
+class PhoneScreen:
+    """GET /screen on `phone`: where the person left it, the startup screen while a second screen replays it, and
+    then where the app settles."""
+
+    def __init__(self, phone: Phone) -> None:
+        self.phone = phone
+
+    def screen(self) -> str:
+        p = self.phone
+        if p.front_at is None:
+            return "Interact"
+        return "Startup" if p.t < p.front_at + p.replays_startup_s else p.lands_on
+
+
 def _judged(phone: Phone) -> dict:
     """One run of the spec's cycle by the ENGINE's cycles.Runner, over this host's part, on `phone`."""
     cy = pytest.importorskip("ciris_harness.cycles")
@@ -713,7 +927,7 @@ def _judged(phone: Phone) -> dict:
     spec = run_spec.validate(yaml.safe_load(SPEC.read_text(encoding="utf-8")), str(SPEC))
     env = _env(ANDROID)
     part = hl.PhoneLifecycle(hl.AppLifecycle(run=phone.run, http=phone.http, environ=env, clock=phone.wall), environ=env)
-    runner = cy.Runner(cy.from_spec(spec, "app"), {"app": Screen("Interact")}, default="app", part=part,
+    runner = cy.Runner(cy.from_spec(spec, "app"), {"app": PhoneScreen(phone)}, default="app", part=part,
                        sleep=phone.sleep, now=phone.now, wall=phone.wall)
     runner.after_step(SimpleNamespace(device="app", n=12))
     (row,) = runner.finish(True)
@@ -731,13 +945,17 @@ def test_a_phone_that_sleeps_and_resumes_passes_whatever_its_clock_says(skew_s: 
     assert (row["status"], row["why"]) == ("pass", "")
     assert 36.5 <= row["background_line_s"] <= 38.0, "the node's line was dropped, or found early"
     assert 0.9 <= row["foreground_line_s"] <= 2.5
-    assert row["probes_s"] is not None and row["probes_s"] <= 3.0
+    # the probes are not all true before the watch for the startup screen is over, and are soon after it
+    assert row["probes_s"] is not None and hl.STARTUP_WATCH_S <= row["probes_s"] <= hl.STARTUP_WATCH_S + 1.5
     assert row["process_before"] == row["process_after"] == {"pid": 6381, "started": "24262"}
     assert 50.0 <= row["held_s"] < 51.0
     # the app was never stopped: one HOME, one start, and nothing that ends a process
     assert sum("KEYCODE_HOME" in c for c in phone.adb_calls) == 1
     assert sum("am start" in c for c in phone.adb_calls) == 1
     assert not [c for c in phone.adb_calls if "force-stop" in c or " kill" in c]
+    # and it came back as a person brings it back
+    (returned,) = phone.returned_with
+    assert "android.intent.category.LAUNCHER" in returned and "CIRIS_TEST_MODE" not in returned
 
 
 @pytest.mark.parametrize("skew_s", SKEWS)
@@ -778,6 +996,41 @@ def test_a_second_runtime_in_the_same_process_is_caught_by_its_own_line(skew_s: 
     assert row["process_before"] == row["process_after"], "the same process: only the log tells"
     assert "restarted" not in row["why"]
     assert "/Initializing CIRIS Runtime/ matched" in row["why"]
+
+
+@pytest.mark.parametrize("skew_s", SKEWS)
+def test_a_second_screen_stacked_on_the_first_fails_though_everything_else_resumed(skew_s: float) -> None:
+    """Eric's phone, 2026-12-13: same pid, node awake, no second runtime, session alive, and the person watched
+    the startup sequence run again for about 10 s before the screen they had left came back."""
+    row = _judged(Phone(skew_s=skew_s, replays_startup_s=10.0, logs_startup=True))
+    assert row["status"] == "fail"
+    assert row["process_before"] == row["process_after"] and "restarted" not in row["why"]
+    assert row["foreground_line_s"] is not None and "foreground_line" not in row["why"]
+    assert "session answered false" not in row["why"]
+    assert "probe(s) ['not_startup'] were not true within 20 s of the return" in row["why"]
+    assert '"same_screen": true' in row["why"], "the screen was the same again by the end: one late look sees nothing"
+    assert "/startCIRIS\\(\\) CALLED/ matched" in row["why"]
+
+
+def test_the_startup_screen_alone_fails_the_cycle_without_the_log_line() -> None:
+    """iOS has no logcat: there the screen is the only witness."""
+    row = _judged(Phone(replays_startup_s=3.0))
+    assert row["status"] == "fail" and "startCIRIS" not in row["why"]
+    assert "probe(s) ['not_startup'] were not true" in row["why"]
+
+
+def test_the_clients_line_alone_fails_the_cycle_without_a_look_at_the_startup_screen() -> None:
+    """A replay shorter than the gap between two looks: the line is the witness that needs no look."""
+    row = _judged(Phone(logs_startup=True))
+    assert row["status"] == "fail" and "probe(s)" not in row["why"]
+    assert "/startCIRIS\\(\\) CALLED/ matched" in row["why"]
+
+
+def test_a_return_to_another_screen_fails_the_cycle() -> None:
+    row = _judged(Phone(lands_on="Adapters"))
+    assert row["status"] == "fail"
+    assert "probe(s) ['same_screen'] were not true within 20 s of the return" in row["why"]
+    assert "startCIRIS" not in row["why"] and "restarted" not in row["why"]
 
 
 def test_a_session_the_resume_lost_fails_the_cycle() -> None:

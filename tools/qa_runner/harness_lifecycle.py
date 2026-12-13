@@ -14,8 +14,9 @@ answers in any state and never raises:
 
   background  send the app to the background, WITHOUT stopping it
               android: KEYCODE_HOME                 ios: launch Settings over it (simctl has no "home")
-  foreground  bring the SAME app instance back, never a fresh start
-              android: the intent it was started with (no force-stop)   ios: `simctl launch` (no terminate)
+  foreground  bring the SAME app instance back, never a fresh start, THE WAY A PERSON DOES
+              android: the launcher's intent, NOT the harness's own start (ANDROID_RETURN; no force-stop)
+              ios: `simctl launch` (no terminate)
   process     {"pid", "started"}: the app process's identity
               android: pidof + /proc/<pid>/stat field 22     ios: launchd's pid + the runner's `ps -o lstart=`
   log         the agent's log lines (the node's tracing lands in them as ciris_node.* records) since a time;
@@ -24,6 +25,22 @@ answers in any state and never raises:
               first run's credentials and keeps the token; every later call only presents that token
               (GET /v1/auth/me), and the app itself must not have fallen back to Login or Setup
   probe       {"agent_api", "node_api", "app"}: :8080/v1/system/health, :4243/v1/health, the automation server
+              {"same_screen", "not_startup"}: what the PERSON sees after the return (see "A RESUME THE PERSON SEES")
+
+A RESUME THE PERSON SEES. On a real phone (2026-12-13) the app "restarted instead of resuming" while every other
+answer here said it had resumed: the same pid, the node awake in 7 ms, no second runtime, the session alive. The
+launcher's intent had not matched the task adb started, MainActivity had the default launch mode, and a SECOND
+MainActivity was put on top of the first; it ran the client's startup sequence again and sat about 10 s on
+"LOADING SERVICES 0 / 22" (fixed by launchMode singleTop, CIRISAgent#1456). Three things here exist for that:
+  - `foreground` returns with the launcher's intent. A return that repeats the harness's own start always matches
+    the task and resumes it cleanly, which is exactly what hid the defect;
+  - `same_screen`: the screen `background` saw just before it sent the app back is the screen the app shows now;
+  - `not_startup`: from `foreground` on, for STARTUP_WATCH_S, the app never showed the `Startup` screen. The engine
+    reads `probe` every half second until every probe is true, so each read is one look at the screen, and
+    `not_startup` is false until the watch is over: a replay that had finished by a single late look is still
+    seen. Once `Startup` is seen the answer stays false.
+The run spec adds the client's own line (`startCIRIS() CALLED`, logcat) to `absent`, a witness that does not depend
+on how often the screen was read.
 
 WHICH DEVICE. A cycle runs inside the leg's first run, which is a CHILD of the process that brought the phone up,
 and the part is given a device name and a Screen, not the leg. The PlatformHost (harness_adapters.AndroidHost /
@@ -56,10 +73,22 @@ NODE_URL = "http://127.0.0.1:4243"
 ANDROID_PACKAGE = "ai.ciris.mobile.debug"
 ANDROID_ACTIVITY = "ai.ciris.mobile.MainActivity"
 ANDROID_LOGS = "files/ciris/logs"
-#: How the app is started (harness_adapters.AndroidHost.node) AND how it is brought back. MainActivity's launch mode
-#: is `standard`, so Android brings the existing task forward untouched only for an intent equal to the one that
-#: made it (extras do not count); any other intent puts a NEW MainActivity on top, which resets the UI.
+#: How the harness STARTS the app (harness_adapters.AndroidHost.node): a plain intent to the component, with the
+#: test-mode extra. Never how it is brought back: see ANDROID_RETURN.
 ANDROID_START = ["shell", "am", "start", "-n", f"{ANDROID_PACKAGE}/{ANDROID_ACTIVITY}", "--es", "CIRIS_TEST_MODE", "true"]
+#: How the app is BROUGHT BACK: what a tap on its icon sends (action MAIN, category LAUNCHER, the launcher's flags
+#: NEW_TASK | RESET_TASK_IF_NEEDED). It is deliberately NOT ANDROID_START. Android brings a task forward untouched
+#: only for an intent equal to the one that made it (extras do not count), so a return that repeats the harness's
+#: own start resumes cleanly on any build. A person's return does not equal it, and on a build whose MainActivity
+#: stacks a second copy for an unequal intent the person sees the startup sequence again. Returning as the person
+#: does is what lets `same_screen`, `not_startup` and the spec's `absent` line see that.
+ANDROID_RETURN = [
+    "shell", "am", "start",
+    "-a", "android.intent.action.MAIN",
+    "-c", "android.intent.category.LAUNCHER",
+    "-f", "0x10200000",
+    "-n", f"{ANDROID_PACKAGE}/{ANDROID_ACTIVITY}",
+]  # fmt: skip
 IOS_BUNDLE = "ai.ciris.mobile"
 #: An app every simulator has; launching it puts ours in the background.
 IOS_OTHER_APP = "com.apple.Preferences"
@@ -72,7 +101,16 @@ LEG_ENV = "HARNESS_LIFECYCLE_LEG"
 ANDROID_SLEEP_PROP = "debug.ciris.sleep_in_background"
 IOS_SLEEP_ENV = "CIRIS_SLEEP_IN_BACKGROUND"
 
-PROBES = ("agent_api", "node_api", "app")
+PROBES = ("agent_api", "node_api", "app", "same_screen", "not_startup")
+#: The client's name for the screen its startup sequence shows (GET /screen; CIRISClient ComposedScreenReport).
+STARTUP_SCREEN = "Startup"
+#: How long after `foreground` the screen is watched for STARTUP_SCREEN before `not_startup` may be true. The replay
+#: seen on a real phone lasted about 10 s and began with the return. The spec's `resume_within_s` must be longer
+#: than this (a test holds the two together), or the probe could never be true.
+STARTUP_WATCH_S = 12.0
+#: The fewest looks at the screen, inside the watch, for `not_startup` to be true: an app that did not answer was
+#: not seen to be free of the startup screen.
+STARTUP_MIN_LOOKS = 3
 #: The engine's names for the part's methods (cycles.METHODS).
 METHODS = ("background", "foreground", "process", "log", "session", "probe")
 #: Seconds a device's log cut-off is moved EARLIER, so a line is kept and not lost. The cut-off is already free of
@@ -222,6 +260,16 @@ def _first_run_credentials() -> Tuple[str, str]:
         return FIRST_RUN_USERNAME, FIRST_RUN_PASSWORD
 
 
+def _screen_name(screen: Optional[ScreenLike]) -> str:
+    """The screen the app says it shows; "" when there is no screen to ask or it did not answer."""
+    if screen is None:
+        return ""
+    try:
+        return str(screen.screen() or "")
+    except Exception:  # noqa: BLE001 - no answer is the answer
+        return ""
+
+
 # ─── the part ─────────────────────────────────────────────────────────────────
 
 
@@ -242,6 +290,13 @@ class AppLifecycle:
         #: the session made before the sleep (the first `session` call); never replaced
         self._token: Optional[str] = None
         self.sign_ins = 0
+        #: the screen the app showed just before `background` sent it back; None when it did not say
+        self._screen_before: Optional[str] = None
+        #: the part's clock when `foreground` was called; None until it is (nothing has returned yet)
+        self._returned_at: Optional[float] = None
+        #: looks at the screen since `foreground` that got an answer, and whether any of them was STARTUP_SCREEN
+        self._looks = 0
+        self._startup_seen = False
 
     # ── helpers ──
 
@@ -258,6 +313,9 @@ class AppLifecycle:
 
     def background(self, device: str, screen: Optional[ScreenLike]) -> bool:
         leg = self._leg()
+        # what the person was looking at, read before the app is sent back; and nothing has returned yet
+        self._screen_before = _screen_name(screen) or None
+        self._returned_at, self._looks, self._startup_seen = None, 0, False
         if leg.platform == "android":
             return self._adb(leg, ["shell", "input", "keyevent", "KEYCODE_HOME"]).returncode == 0
         return self._simctl(["launch", leg.device_id, IOS_OTHER_APP]).returncode == 0
@@ -266,13 +324,17 @@ class AppLifecycle:
         """The running instance back in front. Nothing here stops the app first: a stop would make every return a
         restart, which is the defect the cycle exists to catch.
 
+        On Android the return is the LAUNCHER's intent (ANDROID_RETURN), as a person's tap on the icon is, and not
+        the intent the harness started the app with: see ANDROID_RETURN for what a repeat of the start hides.
+
         The engine calls this once after any `background` that did not answer false, on its error paths too, so it
-        answers in ANY state and never raises: an app already in front stays there (the same intent returns the
-        running task), an app that died is started, and a device that cannot be reached is `False`."""
+        answers in ANY state and never raises: an app already in front stays there, an app that died is started,
+        and a device that cannot be reached is `False`. The watch for the startup screen begins here."""
         try:
+            self._returned_at, self._looks, self._startup_seen = self._clock(), 0, False
             leg = self._leg()
             if leg.platform == "android":
-                r = self._adb(leg, list(ANDROID_START), 60)
+                r = self._adb(leg, list(ANDROID_RETURN), 60)
                 return r.returncode == 0 and "Error" not in r.stdout
             return self._simctl(["launch", leg.device_id, IOS_BUNDLE]).returncode == 0
         except Exception:  # noqa: BLE001 - the way back never adds a failure of its own
@@ -376,16 +438,20 @@ class AppLifecycle:
     # ── the probes ──
 
     def probe(self, device: str, screen: Optional[ScreenLike]) -> dict[str, bool]:
-        app = False
-        if screen is not None:
-            try:
-                app = bool(screen.screen())
-            except Exception:  # noqa: BLE001 - no answer is the answer
-                app = False
+        """One look at the app and its two APIs. `same_screen` and `not_startup` are about a RETURN: both are
+        false when `background` recorded no screen, or `foreground` was never called."""
+        now_showing = _screen_name(screen)  # "" when the app did not say
+        if self._returned_at is not None and now_showing:
+            self._looks += 1
+            if now_showing == STARTUP_SCREEN:
+                self._startup_seen = True  # and it stays seen: the replay ends by itself, the defect does not
+        watched = self._returned_at is not None and self._clock() - self._returned_at >= STARTUP_WATCH_S
         return {
             "agent_api": self._http(f"{AGENT_URL}/v1/system/health")[0] == 200,
             "node_api": self._http(f"{NODE_URL}/v1/health")[0] == 200,
-            "app": app,
+            "app": bool(now_showing),
+            "same_screen": bool(now_showing) and self._returned_at is not None and now_showing == self._screen_before,
+            "not_startup": watched and not self._startup_seen and self._looks >= STARTUP_MIN_LOOKS,
         }
 
 

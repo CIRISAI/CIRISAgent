@@ -368,19 +368,21 @@ class MobileTestRunner:
             print("      Force-stopping app (--force-stop)")
             self.adb.force_stop_app(self.config.package_name)
         else:
-            # Not force-stopping is NOT enough: once the app falls to the
-            # BACKGROUND, PythonRuntimeService's ~3-minute background timeout
-            # stops the runtime — killing the node mid-delivery even though the
-            # process survives. Re-foreground the activity at teardown so it
-            # stays RESUMED (isAppInForeground=true → the background timeout
-            # never arms) and the federation-delivery loop keeps running long
-            # enough to dispatch the sealed trace. On the (user-less) emulator
-            # nothing backgrounds it afterward, so a single launch holds it.
+            # Not force-stopping is NOT enough: 30 s after the app falls to the
+            # BACKGROUND (the callback grace) NodeLifecycle puts the node to
+            # sleep and stops the foreground service, which would pause the
+            # delivery loops even though the process survives. A QA build
+            # (TEST_MODE_ENABLED) skips that sleep unless
+            # debug.ciris.sleep_in_background is set, and re-foregrounding the
+            # activity at teardown keeps it RESUMED either way (the grace never
+            # starts), so the federation-delivery loop runs long enough to
+            # dispatch the sealed trace. On the (user-less) emulator nothing
+            # backgrounds it afterward, so a single launch holds it.
             print("      Keeping app FOREGROUNDED (re-launching activity so the runtime survives the delivery window)")
             try:
                 self.adb.launch_app(self.config.package_name, "ai.ciris.mobile.MainActivity")
             except Exception as e:
-                print(f"      [WARN] could not re-foreground app ({e}) — runtime may hit its background timeout")
+                print(f"      [WARN] could not re-foreground app ({e}) — the node may be put to sleep after the 30 s callback grace")
 
     def run_tests(self, tests: Optional[List[str]] = None) -> MobileTestSuite:
         """

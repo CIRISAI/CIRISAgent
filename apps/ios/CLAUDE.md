@@ -366,6 +366,30 @@ rm -f Resources.zip && cd Resources && zip -q -r ../Resources.zip . && cd ..
 # 4. Build, install, launch (see CLI commands above)
 ```
 
+## The node sleeps 30 s after the app is backgrounded
+
+`NodeLifecycle.swift` (Android: `NodeLifecycle.kt`). The 30 s are the **callback grace**: they exist so an
+OAuth or purchase callback can finish, and for nothing else.
+
+1. `scenePhase == .background`: a background task (`CIRISCallbackGrace`) and the grace timer start. iOS gives a
+   backgrounded app about 30 s in all and the sleep needs up to 10 of them, so the grace ends early enough for
+   the sleep to fit (`graceFitting`), never later than 30 s.
+2. Grace over, app still in the background: the node is told to sleep (`ciris_server.enter_background`, deadline
+   10 s) and the background task ends when that call returns.
+3. `scenePhase == .active`: if the node was put to sleep it is told to wake (`enter_foreground`) **before** the
+   server's health is read (below), so a sleeping node is never taken for a dead server and restarted.
+
+Swift has no direct call into Python, so both requests are files in `Documents/ciris/.node_lifecycle/`
+(`<seq>.background.req`, `<seq>.foreground.req`, answered by `<seq>.ack`), handled in order by one Python thread:
+`ciris_engine/logic/utils/node_lifecycle.py` (`watch_host_requests`, started by `kmp_main`). The rules the node
+sets (a wake after every sleep, one call at a time, in order) are kept and tested there:
+`tests/ciris_engine/logic/utils/test_node_lifecycle.py`. The witness is the node's own `LIFECYCLE background` /
+`LIFECYCLE foreground` line in the agent log.
+
+A test-mode launch (`CIRIS_TEST_MODE=true`) of a DEBUG build does not sleep unless it is also given
+`CIRIS_SLEEP_IN_BACKGROUND=true` (`SIMCTL_CHILD_CIRIS_SLEEP_IN_BACKGROUND` under simctl). A Release build reads
+neither and always sleeps.
+
 ## Sleep/Wake Recovery
 
 The app implements automatic recovery from iOS background suspension:

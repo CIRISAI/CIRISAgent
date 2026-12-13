@@ -16,6 +16,23 @@
 #
 # A scenario passes only on a positive observation that it ran: the service was
 # seen running before the kill, and the process was seen dead after it.
+#
+# SCENARIO 2: the node sleeps 30 s after the app is backgrounded, and a return
+# is a RESUME, not a restart (NodeLifecycle.kt; CIRISAgent#1131).
+# The app is started with debug.ciris.sleep_in_background (a QA build does not
+# sleep without it), sent to the background, and brought back. Each of these is
+# a positive observation, and each fails the scenario when it is missing:
+#   - after the 30 s callback grace: the NODE's own "LIFECYCLE background" line
+#     (ciris-server logs it inside enter_background; nothing in the app shell
+#     can write it), and the foreground service gone;
+#   - after the return: the node's "LIFECYCLE foreground" line, the foreground
+#     service back, and :8080/v1/system/health and :4243 answering;
+#   - NOT a restart: the same pid with the same kernel start time, no new agent
+#     log file, and no new once-per-boot line ("File logging initialized
+#     successfully", CIRISRuntime._initialize_infrastructure) in the agent logs.
+# The CIRISHarness cycle (CIRISHarness#47) is the same proof on Android and iOS
+# after a card first run, and adds the signed-in session; until a harness
+# release carries it, this is the one that runs.
 set -u
 APK="$1"
 OUT="$2"
@@ -62,3 +79,95 @@ for _ in $(seq 1 60); do
 done
 adb logcat -d > "$OUT/logcat.txt" 2>&1
 say "PASS: killed in the background, no restart scheduled, no crash in 120 s"
+
+# ─── SCENARIO 2: sleep 30 s after the background, resume without a restart ───
+GRACE_S=30
+LOGS=files/ciris/logs
+BOOT_MARKER='File logging initialized successfully'
+say "scenario 2: sleep after the ${GRACE_S}s callback grace, then resume"
+
+# Everything the agent and its node logged: the app's log files (the node's tracing lands in them as
+# ciris_node.* records) and logcat (the substrate's stdout, the Kotlin shell).
+# One string to adb: the device's shell parses it, and the glob must expand as the app's user (inside run-as).
+agent_logs() { adb exec-out "run-as $PKG sh -c 'cat $LOGS/ciris_agent_*.log 2>/dev/null'"; }
+all_logs() { agent_logs; adb logcat -d 2>/dev/null; }
+log_files() { adb exec-out "run-as $PKG sh -c 'ls $LOGS/ciris_agent_*.log 2>/dev/null'" | tr -d '\r' | sort | tr '\n' ' '; }
+count() { all_logs | grep -c -- "$1"; }
+boots() { agent_logs | grep -c -- "$BOOT_MARKER"; }
+# The process's identity: its pid and the kernel's start time for it (/proc/<pid>/stat field 22).
+started() { adb exec-out run-as "$PKG" cat "/proc/$1/stat" 2>/dev/null | sed 's/^.*) //' | awk '{print $20}'; }
+service_up() { adb shell dumpsys activity services "$PKG" | grep -q "$SVC"; }
+answers() { curl -fsS -m 5 -o /dev/null "$1" 2>/dev/null; }
+fail2() { all_logs > "$OUT/scenario2-logs.txt" 2>&1; fail "scenario 2: $*"; }
+
+adb shell am force-stop "$PKG"
+adb shell setprop debug.ciris.sleep_in_background true || fail2 "could not set debug.ciris.sleep_in_background"
+adb forward tcp:8080 tcp:8080 >/dev/null || fail2 "adb forward 8080"
+adb forward tcp:4243 tcp:4243 >/dev/null || fail2 "adb forward 4243"
+adb logcat -c
+adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$PKG/ai.ciris.mobile.MainActivity" >/dev/null \
+  || fail2 "launch failed"
+up=0
+for _ in $(seq 1 200); do
+  if answers http://127.0.0.1:8080/v1/system/health && answers http://127.0.0.1:4243/v1/setup/status; then up=1; break; fi
+  sleep 3
+done
+[ "$up" = 1 ] || fail2 "the agent (:8080) and the node (:4243) never answered (no positive observation; scenario did not run)"
+service_up || fail2 "the runtime service is not running before the background"
+pid_before=$(adb shell pidof "$PKG" | tr -d '\r')
+start_before=$(started "$pid_before")
+[ -n "$pid_before" ] && [ -n "$start_before" ] || fail2 "could not read the app's pid and start time (pid '$pid_before', start '$start_before')"
+boots_before=$(boots)
+files_before=$(log_files)
+[ "$boots_before" -ge 1 ] || fail2 "the once-per-boot line '$BOOT_MARKER' is not in the agent logs, so 'no second start' could not be told"
+[ "$(count 'LIFECYCLE background')" = 0 ] || fail2 "a LIFECYCLE background line before the app was backgrounded"
+say "up: pid $pid_before (start $start_before), $boots_before boot line(s), logs: $files_before"
+
+say "background the app (HOME); the node must sleep after ${GRACE_S}s"
+adb shell input keyevent KEYCODE_HOME
+t0=$(date +%s)
+slept=0
+for _ in $(seq 1 45); do   # grace 30 s + the 5 s sleep deadline + slack: 90 s
+  if [ "$(count 'LIFECYCLE background')" -ge 1 ]; then slept=1; break; fi
+  sleep 2
+done
+waited=$(( $(date +%s) - t0 ))
+[ "$slept" = 1 ] || fail2 "no 'LIFECYCLE background' line from the node ${waited}s after the app was backgrounded: enter_background was not called"
+[ "$waited" -ge $(( GRACE_S - 5 )) ] || fail2 "the node slept ${waited}s after the background, before the ${GRACE_S}s callback grace was over"
+say "the node slept ${waited}s after the background: $(all_logs | grep -m1 'LIFECYCLE background' | cut -c1-200)"
+gone=0
+for _ in $(seq 1 10); do if service_up; then sleep 2; else gone=1; break; fi; done
+[ "$gone" = 1 ] || fail2 "the foreground service is still running after the node slept"
+[ "$(adb shell pidof "$PKG" | tr -d '\r')" = "$pid_before" ] || fail2 "the process did not survive the sleep (pid $pid_before is gone)"
+
+say "bring the app back; the node must wake and nothing may restart"
+adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$PKG/ai.ciris.mobile.MainActivity" >/dev/null \
+  || fail2 "could not bring the app back"
+t1=$(date +%s)
+woke=0
+for _ in $(seq 1 15); do   # 30 s
+  if [ "$(count 'LIFECYCLE foreground')" -ge 1 ]; then woke=1; break; fi
+  sleep 2
+done
+[ "$woke" = 1 ] || fail2 "no 'LIFECYCLE foreground' line from the node $(( $(date +%s) - t1 ))s after the app returned: enter_foreground was not called, the node is still asleep"
+whole=0
+for _ in $(seq 1 15); do
+  if answers http://127.0.0.1:8080/v1/system/health && answers http://127.0.0.1:4243/v1/setup/status && service_up; then whole=1; break; fi
+  sleep 2
+done
+[ "$whole" = 1 ] || fail2 "30 s after the return: :8080 health $(answers http://127.0.0.1:8080/v1/system/health && echo ok || echo NO), :4243 $(answers http://127.0.0.1:4243/v1/setup/status && echo ok || echo NO), service $(service_up && echo up || echo DOWN)"
+pid_after=$(adb shell pidof "$PKG" | tr -d '\r')
+start_after=$(started "$pid_after")
+[ "$pid_after" = "$pid_before" ] && [ "$start_after" = "$start_before" ] \
+  || fail2 "restarted: pid $pid_before (start $start_before) -> $pid_after (start $start_after)"
+sleep 10   # a second runtime start, if one was begun on the return, has opened its log by now
+boots_after=$(boots)
+files_after=$(log_files)
+[ "$boots_after" = "$boots_before" ] || fail2 "a second runtime start: '$BOOT_MARKER' $boots_before -> $boots_after time(s) across the sleep"
+[ "$files_after" = "$files_before" ] || fail2 "a second runtime start: the agent's log files changed across the sleep ($files_before -> $files_after)"
+if adb logcat -b crash -d 2>/dev/null | grep -q "Process: $PKG"; then
+  fail2 "the app crashed: $(adb logcat -b crash -d | grep -m1 -E 'Exception|Error')"
+fi
+all_logs > "$OUT/scenario2-logs.txt" 2>&1
+adb shell setprop debug.ciris.sleep_in_background '""' >/dev/null 2>&1 || true
+say "PASS: slept ${waited}s after the background, woke on return, same process (pid $pid_after), no second start"

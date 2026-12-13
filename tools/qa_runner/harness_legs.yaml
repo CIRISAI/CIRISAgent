@@ -2,19 +2,22 @@
 # The setup hook (.github/actions/harness-platform) does what only an Action can: here, xvfb on Linux.
 #
 # The desktop legs build nothing themselves: the agent wheel (with the desktop jar inside) is the manifest's
-# `build.agent`, built once by the harness's build job (tools/dev/harness_build.py wheel) and installed by the host
+# `build.agent`, built by the harness's build job (tools/dev/harness_build.py wheel) and installed by the host
 # (tools/qa_runner/harness_adapters.py `install`) from HARNESS_AGENT_WHEEL into a venv of the leg's own.
 #
-# A platform not declared here is `unimplemented` on its leg, by name. The host already has a slot for each; what
-# each needs before it is declared:
-#   macos:   AgentDesktopHost without xvfb-run, and a wheel built on a macOS runner (the wheel is platform-tagged
-#            by the jar inside it, so a linux-built wheel is `unimplemented` there)
-#   windows: AgentDesktopHost with process groups and paths on Windows, and a Windows-built wheel
+# macOS and Windows: AgentDesktopHost runs them (no xvfb; on Windows a process group stopped with taskkill /T).
+# The wheel is platform-tagged by the jar inside it, so a linux-built wheel is `unimplemented` on them until the
+# build runs on each OS: CIRISHarness 0.7.2's per-platform `build.agent.runs_on` map (ciris-harness.json), e.g.
+# {"linux": "ubuntu-latest", "macos": "macos-15", "windows": "windows-latest"}.
+#
+# A platform not declared here is `unimplemented` on its leg, by name. What each needs before it is declared:
 #   android: {build: "python3 tools/dev/harness_build.py android", limits: {boot: 1200}}
 #            the APK with the client .aar, the emulator, the identity TTL into the app (no env through `am start`)
 #   ios:     {build: null, why: "the hook builds and deploys the app (apps/ios/scripts/rebuild_and_deploy.sh --quick --no-launch)"}
-# five-platform-modular-qa.yml still carries those four bring-ups.
+# five-platform-modular-qa.yml still carries those two bring-ups.
 harness_legs: 1
 java: "17"
 legs:
-  linux: {build: null, why: "the agent wheel is the manifest's build.agent (the build job); the host installs it from HARNESS_AGENT_WHEEL"}
+  linux:   {build: null, why: "the agent wheel is the manifest's build.agent (the build job); the host installs it from HARNESS_AGENT_WHEEL"}
+  macos:   {build: null, why: "the agent wheel is the manifest's build.agent (the build job, on a macOS runner); the host installs it from HARNESS_AGENT_WHEEL"}
+  windows: {build: null, why: "the agent wheel is the manifest's build.agent (the build job, on a Windows runner); the host installs it from HARNESS_AGENT_WHEEL"}

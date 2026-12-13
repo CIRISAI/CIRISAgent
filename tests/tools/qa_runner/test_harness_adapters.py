@@ -137,6 +137,36 @@ def test_the_agent_wheel_comes_from_the_run_build(tmp_path, monkeypatch) -> None
         ha.agent_wheel(leg)  # type: ignore[arg-type]
 
 
+def test_only_linux_wraps_the_app_in_xvfb() -> None:
+    jar = Path("CIRIS.jar")
+    assert ha.AgentDesktopHost("linux").app_argv("java", jar)[0] == "xvfb-run"
+    assert ha.AgentDesktopHost("macos").app_argv("java", jar) == ["java", "-jar", "CIRIS.jar"]
+    assert ha.AgentDesktopHost("windows").app_argv("java", jar) == ["java", "-jar", "CIRIS.jar"]
+
+
+def test_boot_needs_xvfb_only_on_linux(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(ha, "find_java", lambda: "/opt/java/bin/java")
+    monkeypatch.setattr(ha, "java_major", lambda java: (17, 'openjdk version "17.0.1"'))
+    real_which = ha.shutil.which
+    monkeypatch.setattr(ha.shutil, "which", lambda name: None if name == "xvfb-run" else real_which(name))
+    with pytest.raises(ha.LegFailed, match="xvfb-run"):
+        ha.AgentDesktopHost("linux").boot(_Leg(tmp_path), 5.0)  # type: ignore[arg-type]
+    for platform in ("macos", "windows"):
+        leg = _Leg(tmp_path)
+        said = ha.AgentDesktopHost(platform).boot(leg, 5.0)  # type: ignore[arg-type]
+        assert "desktop session" in said
+        assert leg.vars["java"] == "/opt/java/bin/java"
+        assert leg.vars["incidents_log"].endswith("incidents_latest.log")
+
+
+def test_legs_declare_the_three_desktops() -> None:
+    import yaml
+
+    doc = yaml.safe_load((ROOT / "tools/qa_runner/harness_legs.yaml").read_text(encoding="utf-8"))
+    assert set(doc["legs"]) == {"linux", "macos", "windows"}
+    assert all(leg["build"] is None and leg["why"] for leg in doc["legs"].values())
+
+
 def test_the_node_and_app_run_without_the_checkout_on_pythonpath(monkeypatch) -> None:
     monkeypatch.setenv("PYTHONPATH", str(ROOT))
     assert "PYTHONPATH" not in ha._agent_env()

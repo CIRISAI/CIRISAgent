@@ -8,13 +8,15 @@ imported inside the function that needs it, so registering costs nothing.
   screen     harness_screen.AutomationScreen: the app's automation server (the CIRISClient app's, same routes, same
              tags), which the card first run drives (the cards from ciris-harness.json `cards_bundle`)
   navigator  the app's own /navigate route, then a wait for that screen
-  platform   AgentDesktopHost on linux; every other platform raises the engine's StepUnimplemented at `boot`, by
-             name, until its bring-up is ported (five-platform-modular-qa.yml still carries it)
+  platform   AgentDesktopHost on linux, macos and windows; android and ios raise the engine's StepUnimplemented
+             at `boot`, by name, until their bring-up is ported (five-platform-modular-qa.yml still carries it)
 
-THE LINUX LEG (what five-platform-modular-qa.yml's linux bring-up does, in the engine's order):
+THE DESKTOP LEGS (what five-platform-modular-qa.yml's desktop bring-up does, in the engine's order). macOS and
+Windows differ from Linux only in the display (their runners have a desktop session, so no xvfb-run) and in
+processes on Windows (a process group stopped with `taskkill /T`; the venv's `Scripts\\python.exe`):
 
-  boot      nothing to boot; the display wrapper (`xvfb-run`, which the setup hook .github/actions/harness-platform
-            installs) and a Java 17+ must exist. Sets leg.vars incidents_log / llm_args, before the mesh clock,
+  boot      nothing to boot; a Java 17+ must exist, and on Linux the display wrapper (`xvfb-run`, which the setup
+            hook .github/actions/harness-platform installs). Sets leg.vars incidents_log / llm_args, before the mesh clock,
             because the log gate measures {incidents_log} as the clock starts.
   install   the run's own agent wheel (`agent: build`; the manifest's build.agent, HARNESS_AGENT_WHEEL), the desktop
             jar inside it, pip-installed into a venv under the leg's work directory: the wheel a user receives, not
@@ -25,7 +27,7 @@ THE LINUX LEG (what five-platform-modular-qa.yml's linux bring-up does, in the e
             --mock-llm), outside the checkout and without its PYTHONPATH. The ports are proven free first.
             The engine's node_url is the node the agent folds in (:4243): it keeps serving after a run-without-AI
             first run hands the process to it and :8080 goes away. The app, the suites and leg.agent_url use :8080.
-  launch    the wheel's desktop jar under xvfb-run with CIRIS_TEST_MODE, the automation server on :8091,
+  launch    the wheel's desktop jar (under xvfb-run on Linux) with CIRIS_TEST_MODE, the automation server on :8091,
             CIRIS_API_URL and CIRIS_NODE_URL at the agent (desktop_launcher.desktop_app_env), the same CIRIS_HOME.
   health    the automation server answers and has composed a UI, and GET :8080/v1/system/health answers.
   entry     the app reached an entry screen (Setup for a fresh home), a screenshot in the evidence.
@@ -70,6 +72,7 @@ PORTS = (AGENT_PORT, 9091, TEST_PORT, 4242, 4243)
 PLATFORMS = ("linux", "windows", "macos", "android", "ios")
 DESKTOP = ("linux", "windows", "macos")
 AGENT_PID, APP_PID = "agent.pid", "app.pid"
+IS_WINDOWS = os.name == "nt"
 #: The harness's mock-model provider (ciris_harness.with_ai.MOCK): `mock:<name>` is a with-AI run on the mock model.
 MOCK_PROVIDER = "mock"
 
@@ -266,21 +269,32 @@ def agent_wheel(leg: "LegLike") -> Path:
 
 def _start(argv: List[str], env: dict[str, str], log: Path, pidfile: Path, work_root: Path,
            cwd: Path = ROOT) -> "subprocess.Popen[bytes]":
-    """A process in its own group, its output in `log`, its pid in `pidfile`, registered with the engine's teardown."""
+    """A process in its own group, its output in `log`, its pid in `pidfile`, registered with the engine's teardown.
+
+    POSIX: a new session (its pgid is its pid), registered with the engine's teardown, which stops process groups.
+    Windows: a new process group (CREATE_NEW_PROCESS_GROUP), not registered: the engine's teardown has no killpg
+    there and says the job's end stops them. Our own teardown stops the tree with `taskkill /T` (`_stop`)."""
     log.parent.mkdir(parents=True, exist_ok=True)
     pidfile.parent.mkdir(parents=True, exist_ok=True)
     with log.open("wb") as fh:
-        proc = subprocess.Popen(
-            argv, cwd=str(cwd), stdin=subprocess.DEVNULL, stdout=fh, stderr=subprocess.STDOUT, env=env,
-            start_new_session=True,
-        )
+        if IS_WINDOWS:
+            proc = subprocess.Popen(
+                argv, cwd=str(cwd), stdin=subprocess.DEVNULL, stdout=fh, stderr=subprocess.STDOUT, env=env,
+                creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
+            )
+        else:
+            proc = subprocess.Popen(
+                argv, cwd=str(cwd), stdin=subprocess.DEVNULL, stdout=fh, stderr=subprocess.STDOUT, env=env,
+                start_new_session=True,
+            )
     pidfile.write_text(str(proc.pid), encoding="utf-8")
-    try:
-        from ciris_harness import teardown as engine_teardown  # noqa: PLC0415
+    if not IS_WINDOWS:
+        try:
+            from ciris_harness import teardown as engine_teardown  # noqa: PLC0415
 
-        engine_teardown.register_process(work_root, os.getpgid(proc.pid))
-    except ImportError:
-        pass  # outside the harness (a unit test): our own teardown still stops it by its pidfile
+            engine_teardown.register_process(work_root, os.getpgid(proc.pid))
+        except ImportError:
+            pass  # outside the harness (a unit test): our own teardown still stops it by its pidfile
     return proc
 
 
@@ -293,6 +307,8 @@ def _stop(pidfile: Path, grace_s: float = 20.0) -> str:
     except ValueError:
         pidfile.unlink(missing_ok=True)
         return "unreadable pidfile removed"
+    if IS_WINDOWS:
+        return _stop_windows(pidfile, pid, grace_s)
     try:
         pgid = os.getpgid(pid)
     except ProcessLookupError:
@@ -315,6 +331,28 @@ def _stop(pidfile: Path, grace_s: float = 20.0) -> str:
     return f"pid {pid} killed after {grace_s:.0f}s"
 
 
+def _windows_alive(pid: int) -> bool:
+    r = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True, timeout=30)
+    return str(pid) in r.stdout
+
+
+def _stop_windows(pidfile: Path, pid: int, grace_s: float) -> str:
+    """The process tree under `pid`: `taskkill /T` (asks each window to close), then `/T /F` after `grace_s`."""
+    if not _windows_alive(pid):
+        pidfile.unlink(missing_ok=True)
+        return f"pid {pid} already gone"
+    subprocess.run(["taskkill", "/T", "/PID", str(pid)], capture_output=True, timeout=30)
+    deadline = time.monotonic() + grace_s
+    while time.monotonic() < deadline:
+        if not _windows_alive(pid):
+            pidfile.unlink(missing_ok=True)
+            return f"pid {pid} stopped"
+        time.sleep(0.5)
+    subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], capture_output=True, timeout=30)
+    pidfile.unlink(missing_ok=True)
+    return f"pid {pid} killed (taskkill /T /F) after {grace_s:.0f}s"
+
+
 def _free_ports(timeout_s: float, label: str) -> Tuple[bool, str]:
     r = subprocess.run(
         [sys.executable, str(ROOT / "tools" / "dev" / "free_ports.py"), *map(str, PORTS),
@@ -328,8 +366,9 @@ def _free_ports(timeout_s: float, label: str) -> Tuple[bool, str]:
 
 
 class AgentDesktopHost:
-    """The agent's desktop app on one runner. Linux only for now; macOS and Windows raise StepUnimplemented at
-    `boot` until their differences (no xvfb; the Windows process and path rules) are ported and proven."""
+    """The agent's desktop app on one runner: Linux, macOS or Windows. One class; the differences are the display
+    (Linux has none, so the jar runs under xvfb-run; macOS and Windows runners have a desktop session) and processes
+    (Windows: a process group, `taskkill /T` to stop it, `Scripts\\python.exe` in the venv)."""
 
     def __init__(self, platform: str) -> None:
         if platform not in DESKTOP:
@@ -339,12 +378,7 @@ class AgentDesktopHost:
     # boot
 
     def boot(self, leg: LegLike, timeout_s: float) -> str:
-        if self.platform != "linux":
-            raise _unimplemented(
-                f"the agent's {self.platform} desktop leg is not ported to the harness yet "
-                "(five-platform-modular-qa.yml still runs it)"
-            )
-        if not shutil.which("xvfb-run"):
+        if self.platform == "linux" and not shutil.which("xvfb-run"):
             raise LegFailed("xvfb-run is not installed; the Compose desktop needs a display and a runner has none "
                             "(the setup hook .github/actions/harness-platform installs xvfb)")
         java = find_java()
@@ -358,7 +392,8 @@ class AgentDesktopHost:
         leg.vars.update({"incidents_log": str(paths.incidents_log), "llm_args": "--mock-llm",
                          "ciris_home": str(paths.home), "java": java})
         leg.info["java"] = f"{java} ({version})"
-        return f"no device: the desktop app runs on the runner itself (xvfb-run; Java {version})"
+        display = "xvfb-run" if self.platform == "linux" else "the runner's desktop session"
+        return f"no device: the desktop app runs on the runner itself ({display}; Java {version})"
 
     # install
 
@@ -455,14 +490,20 @@ class AgentDesktopHost:
         # The agent's app embeds the agent, so its wizard draws the "Your agent" step: the card context's mode is
         # `agent` (CSD-083), with or without a model. The engine reads it for mode `run`; a caller's own value wins.
         os.environ.setdefault("HARNESS_CARD_MODE", "agent")
-        argv = ["xvfb-run", "-a", "-s", "-screen 0 1600x1200x24", java, "-jar", str(jar)]
+        argv = self.app_argv(java, jar)
         proc = _start(argv, env, paths.app_log, Path(leg.work) / APP_PID, Path(leg.work).parent,
                       cwd=Path(leg.work))
         leg.test_url = f"http://127.0.0.1:{TEST_PORT}"
         time.sleep(min(3.0, timeout_s / 10))
         if proc.poll() is not None:
             raise LegFailed(f"the desktop app exited ({proc.returncode}) at launch: {_tail(paths.app_log)}")
-        return f"{jar.name} under xvfb-run, test mode on {leg.test_url}, the agent at {leg.vars['agent_url']}"
+        return f"{' '.join(argv[:-3]) or 'java'} -jar {jar.name}, test mode on {leg.test_url}, the agent at " \
+               f"{leg.vars['agent_url']}"
+
+    def app_argv(self, java: str, jar: Path) -> List[str]:
+        """The desktop app's command line: under xvfb-run on Linux (no display), as is on macOS and Windows."""
+        wrap = ["xvfb-run", "-a", "-s", "-screen 0 1600x1200x24"] if self.platform == "linux" else []
+        return [*wrap, java, "-jar", str(jar)]
 
     # health
 

@@ -36,10 +36,18 @@
         android:usesCleartextTraffic="true"
         tools:targetApi="31">
 
-        <!-- Main Activity (Compose) -->
+        <!-- Main Activity (Compose).
+             launchMode singleTop: there is ONE main screen. Without it, any start that does not
+             match the task's first intent (a tap on the "CIRIS running" notification, the store's
+             Open button, the launcher after an adb or installer start) put a SECOND MainActivity
+             on top of the first. The second one ran the whole startup sequence again over a
+             backend that was already serving, and waited about 10 s on "LOADING SERVICES 0 / 22"
+             for service lines a running backend never prints: a return that looked like a restart.
+             With singleTop the start is delivered to the screen that is already there. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:theme="@style/Theme.CIRIS"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:windowSoftInputMode="adjustResize">

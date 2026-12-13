@@ -10,14 +10,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.wifi.WifiManager
 import android.os.Build
-import android.os.Handler
 import android.os.IBinder
-import android.os.Looper
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import androidx.lifecycle.DefaultLifecycleObserver
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.ProcessLifecycleOwner
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
 import kotlinx.coroutines.CoroutineScope
@@ -25,37 +20,60 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Foreground service that runs the CIRIS Python runtime.
- * Keeps the FastAPI server alive when app is in background for OAuth/purchase callbacks.
+ * Foreground service that starts the CIRIS Python runtime and keeps the process
+ * in the foreground class while the app is in use, plus the 30-second callback
+ * grace after it is backgrounded (so an OAuth or purchase callback can finish).
  *
- * Background timeout behavior:
- * - When app goes to background, a 3-minute timeout starts
- * - If app returns to foreground before timeout, timer is cancelled
- * - If timeout expires while app is still in background, service stops to save battery
- * - This allows OAuth/purchase flows to complete while preventing indefinite background running
+ * The grace, the node's sleep at the end of it and the wake on return are
+ * [NodeLifecycle]'s, which is process-scoped: it stops this service once the
+ * node is asleep ([stopForSleep]) and starts it again when the app returns. The
+ * Python runtime outlives this service (its thread stays in the process), so a
+ * second instance ATTACHES to it and never starts another ([startServer]).
  */
-class PythonRuntimeService : Service(), DefaultLifecycleObserver {
+class PythonRuntimeService : Service() {
 
     companion object {
         private const val TAG = "PythonRuntimeService"
         private const val CHANNEL_ID = "ciris_runtime_channel"
         private const val NOTIFICATION_ID = 1001
 
-        /** Background timeout for OAuth/purchase flows (3 minutes) */
-        private const val BACKGROUND_TIMEOUT_MS = 180_000L
-
         var isRunning = false
             private set
+
+        @Volatile
+        private var instance: PythonRuntimeService? = null
+
+        /**
+         * True from the moment `mobile_main.main()` is entered in this process
+         * until it returns. Process-scoped: a service instance started after a
+         * sleep finds it set and attaches instead of starting a second runtime
+         * (a resume must never be a restart).
+         */
+        private val runtimeEntered = AtomicBoolean(false)
+
+        /** Stop the running service because the node is asleep. False when there is none. Main thread. */
+        fun stopForSleep(): Boolean {
+            val service = instance ?: return false
+            Log.i(TAG, "Stopping: the node is asleep (the app has been in the background past the callback grace)")
+            // Now, not at onDestroy: a return to the foreground before the destroy is delivered must see
+            // "not running" and start the service again (NodeLifecycle.ensureServiceRunning).
+            isRunning = false
+            service.stopSelf()
+            return true
+        }
+
+        /** Update the ongoing notification's text, when the service is running. */
+        fun showStatus(text: String) {
+            val service = instance ?: return
+            if (isRunning) service.updateNotification(text)
+        }
     }
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var serverStarted = false
-
-    private val mainHandler = Handler(Looper.getMainLooper())
-    private var backgroundTimeoutRunnable: Runnable? = null
-    private var isAppInForeground = true
 
     /**
      * Wi-Fi multicast lock held for the lifetime of the embedded backend.
@@ -71,21 +89,19 @@ class PythonRuntimeService : Service(), DefaultLifecycleObserver {
     private var multicastLock: WifiManager.MulticastLock? = null
 
     override fun onCreate() {
-        super<Service>.onCreate()
+        super.onCreate()
         Log.i(TAG, "Service created")
+        instance = this
         createNotificationChannel()
-
-        // Register for app lifecycle events on main thread
-        mainHandler.post {
-            ProcessLifecycleOwner.get().lifecycle.addObserver(this)
-        }
     }
 
     /**
-     * Started by MainActivity, in the foreground, and only then.
+     * Started in the foreground, and only then: by MainActivity, and by
+     * NodeLifecycle when the app returns after the node slept.
      *
-     * NOT STICKY. This service lives while the app is in use plus a 3-minute
-     * grace for OAuth/purchase callbacks. START_STICKY made the system restart it
+     * NOT STICKY. This service lives while the app is in use plus the 30-second
+     * callback grace (NodeLifecycle), and is started again from the foreground
+     * when the app returns after a sleep. START_STICKY made the system restart it
      * after the process was killed for memory, and that restart arrives with a
      * null intent while the app is in the background, where Android 12+ refuses
      * startForeground(): ForegroundServiceStartNotAllowedException, a crash, and
@@ -173,84 +189,15 @@ class PythonRuntimeService : Service(), DefaultLifecycleObserver {
     }
 
     override fun onDestroy() {
-        super<Service>.onDestroy()
-        Log.i(TAG, "Service destroyed")
+        super.onDestroy()
+        Log.i(TAG, "Service destroyed (the Python runtime, if started, stays in this process)")
         isRunning = false
         serverStarted = false
+        if (instance === this) instance = null
 
         releaseMulticastLock()
 
-        // Cancel timeout and remove lifecycle observer
-        cancelBackgroundTimeout()
-        mainHandler.post {
-            ProcessLifecycleOwner.get().lifecycle.removeObserver(this)
-        }
-
         serviceScope.cancel()
-    }
-
-    // ========================================================================
-    // Lifecycle Observer - App Foreground/Background Detection
-    // ========================================================================
-
-    override fun onStart(owner: LifecycleOwner) {
-        // App came to foreground
-        isAppInForeground = true
-        Log.i(TAG, "App entered foreground - cancelling background timeout")
-        cancelBackgroundTimeout()
-        updateNotification("CIRIS running")
-    }
-
-    override fun onStop(owner: LifecycleOwner) {
-        // App went to background
-        isAppInForeground = false
-        Log.i(TAG, "App entered background - starting ${BACKGROUND_TIMEOUT_MS / 1000}s timeout for OAuth/purchase flows")
-        startBackgroundTimeout()
-        updateNotification("CIRIS running (background - ${BACKGROUND_TIMEOUT_MS / 1000}s timeout)")
-    }
-
-    // ========================================================================
-    // Background Timeout Management
-    // ========================================================================
-
-    /**
-     * Start the background timeout timer.
-     * When expired, the service will stop if the app is still in background.
-     */
-    private fun startBackgroundTimeout() {
-        cancelBackgroundTimeout()
-
-        backgroundTimeoutRunnable = Runnable {
-            if (isAppInForeground) {
-                Log.i(TAG, "Background timeout expired but app is now in foreground - continuing")
-            } else if (BuildConfig.TEST_MODE_ENABLED) {
-                // QA/dev build: DON'T stop on the background timeout. The mobile
-                // node must stay alive so the federation-delivery loop can
-                // dispatch a sealed trace even while the app is backgrounded —
-                // the emulator churns foreground/background under adb, and a
-                // stop here strands the trace mid-delivery (the recurring
-                // ship-unconfirmed / node-unreachable-after-run). Production
-                // (release, TEST_MODE_ENABLED=false) still stops to save battery.
-                Log.i(TAG, "Background timeout expired but TEST_MODE — keeping runtime alive for federation delivery")
-            } else {
-                Log.i(TAG, "Background timeout expired (${BACKGROUND_TIMEOUT_MS / 1000}s) - stopping service to save battery")
-                stopSelf()
-            }
-        }
-
-        mainHandler.postDelayed(backgroundTimeoutRunnable!!, BACKGROUND_TIMEOUT_MS)
-        Log.i(TAG, "Background timeout timer started (${BACKGROUND_TIMEOUT_MS / 1000}s)")
-    }
-
-    /**
-     * Cancel the background timeout timer.
-     */
-    private fun cancelBackgroundTimeout() {
-        backgroundTimeoutRunnable?.let {
-            mainHandler.removeCallbacks(it)
-            backgroundTimeoutRunnable = null
-            Log.d(TAG, "Background timeout timer cancelled")
-        }
     }
 
     // ========================================================================
@@ -271,23 +218,37 @@ class PythonRuntimeService : Service(), DefaultLifecycleObserver {
             return
         }
 
-        // SmartStartup: Check for existing server from previous instance
-        if (isOrphanServerRunning()) {
-            Log.i(TAG, "[SmartStartup] Detected existing server on :8080 - attaching to it")
+        // A RESUME IS NOT A RESTART. `mobile_main.main()` blocks for the life of
+        // the runtime, on a thread that outlives this service, so a service
+        // started again after the node slept finds the runtime already entered
+        // in this process and attaches to it. Asking :8080 (below) is not enough
+        // on its own: a runtime still booting, or a slow answer on return, would
+        // have looked like "no server" and started a second runtime beside the first.
+        if (!runtimeEntered.compareAndSet(false, true)) {
+            Log.i(TAG, "[SmartStartup] The Python runtime is already running in this process - attaching, not starting a second one")
             serverStarted = true
             return
         }
 
         try {
+            // SmartStartup: a server this process did not start (a previous instance)
+            if (isOrphanServerRunning()) {
+                Log.i(TAG, "[SmartStartup] Detected existing server on :8080 - attaching to it")
+                serverStarted = true
+                return
+            }
+
             val py = Python.getInstance()
             val mobileMain = py.getModule("mobile_main")
-            // Call main() which starts the full CIRIS runtime
+            // Call main() which starts the full CIRIS runtime; it returns when the runtime ends
             mobileMain.callAttr("main")
             serverStarted = true
             Log.i(TAG, "CIRIS server started on localhost:8080")
         } catch (e: Exception) {
             Log.e(TAG, "Failed to start CIRIS server", e)
             throw e
+        } finally {
+            runtimeEntered.set(false)
         }
     }
 

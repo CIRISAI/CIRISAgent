@@ -41,6 +41,11 @@ class CIRISApplication : Application() {
 
         // Extract bundled llama-server binary for on-device LLM inference
         extractLlamaServerBinary()
+
+        // The node sleeps 30 s after the app is backgrounded and wakes on return.
+        // Process-scoped: the foreground service is stopped while the node
+        // sleeps, so the observer that wakes it cannot live in the service.
+        NodeLifecycle.install(this)
     }
 
     /**

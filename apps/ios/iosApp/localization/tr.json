@@ -4800,7 +4800,28 @@
     "chat_not_sent": "Gönderilmedi",
     "community_applied_create": "Oda oluşturuldu.",
     "community_row_secondary_one": "1 üye · rolünüz: {role}",
-    "chat_subtitle_members_one": "1 üye · topluluk kapsamı"
+    "chat_subtitle_members_one": "1 üye · topluluk kapsamı",
+    "setup_apply_link": "Oturum açmanızın size sahip olarak ulaşmasını sağlayın",
+    "setup_apply_owner_password": "Bu cihazın sahibi olarak şifrenizi belirleyin",
+    "signin_link_refused": "Düğüm, oturum açmanızı size sahip olarak bağlamadı.",
+    "signin_link_link_taken": "Bu oturum açma CIRIS kimliğinize eklenemez: zaten bir hesaba bağlı.",
+    "signin_link_hold_expired": "Oturum açmanız size bağlanmadan önce süresi doldu, bu nedenle onunla daha sonra oturum açmak size sahip olarak ulaşmayabilir.",
+    "signin_link_hold_unknown": "Oturum açmanız zaten kullanılmış ya da düğüm yeniden başlatılmış, bu nedenle size bağlanamadı. Onunla daha sonra oturum açmak size sahip olarak ulaşmayabilir.",
+    "signin_link_hold_wrong_provider": "Bu oturum açma farklı bir sağlayıcı ile yapıldı, bu nedenle bağlanmadı.",
+    "signin_link_native_token_invalid": "Sağlayıcı oturum açmanızı doğrulayamadı, bu nedenle bağlanmadı. Yeni bir tane almak için tekrar oturum açın.",
+    "signin_link_owner_pending": "Bu düğümün henüz bir sahibi yok, bu nedenle oturum açmanız bağlanamadı. Düğüm sahibine kavuştuğunda bağlanacaktır.",
+    "signin_link_not_owner": "Bu cihazda sahip olarak oturum açılmamış, bu nedenle oturum açma bağlanamadı.",
+    "signin_link_invalid_session": "Oturum açma bağlanmadan önce sahibin oturumu sona erdi. Sahip olarak oturum açın ve tekrar deneyin.",
+    "signin_link_missing_bearer": "Bu cihazda sahip olarak oturum açılmamıştı, bu nedenle oturum açma bağlanamadı.",
+    "signin_link_loopback_only": "Oturum açmalar yalnızca düğümün çalıştığı bilgisayar veya telefonda bağlanabilir, ağ üzerinden bağlanamaz.",
+    "signin_link_too_short": "Bu şifre çok kısa. En az 8 karakter kullanın.",
+    "signin_link_username_taken": "Bu kullanıcı adı bu düğümde zaten alınmış. Başka bir tane seçin.",
+    "signin_not_linked_to_owner": "Bu oturum açma bu cihazın sahibine bağlı değil, bu nedenle başka biri olarak oturum açmak yerine oturum dışı kalırsınız. Bu cihazı kurarken yaptığınız şekilde oturum açın.",
+    "signin_held_until_owner": "Oturum açmanız şimdilik saklanıyor. Bu düğümün henüz bir sahibi yok: kurulumu tamamlayın, oturum açma sahibe ait olacak.",
+    "signin_link_owner_has_one": "CIRIS kimliğiniz zaten başka bir hesapla oturum açıyor. İkinci bir hesap eklemek daha sonraki bir güncellemede gelecek.",
+    "signin_link_missing_proof": "Bağlanacak bir oturum açma yoktu: hem tutulan oturum açma hem de sağlayıcının token'ı eksikti.",
+    "signin_link_bad_request": "Düğüm isteği okuyamadı, bu yüzden hiçbir şey bağlanmadı.",
+    "signin_link_store_unavailable": "Düğüm şu anda hesaplarını kullanamadı, bu yüzden oturum açma bağlanmadı. Tekrar deneyin."
   },
   "prompts": {
     "formatters": {
@@ -6777,7 +6798,14 @@
       "hold_expired": "Bu oturum açma çok uzun süre bekledi ve süresi doldu. Yeniden oturum açın.",
       "hold_unknown": "Bu oturum açma burada tutulmuyor: zaten kullanıldı ya da düğüm yeniden başlatıldı. Yeniden oturum açın.",
       "hold_wrong_provider": "Bu oturum açma, sunulduğu sağlayıcıdan farklı bir sağlayıcıyla yapıldı.",
-      "intent_invalid": "Bu oturum açma bağlantısı geçerli değildi. Yeniden oturum açın."
+      "intent_invalid": "Bu oturum açma bağlantısı geçerli değildi. Yeniden oturum açın.",
+      "owner_pending": "Bu düğümün henüz bir sahibi yok. Düğümün çalıştığı cihazda kurulumu tamamlayın, ardından oturum açın.",
+      "link_bad_request": "Bağlama isteği okunamadı.",
+      "link_missing_proof": "Bağlama isteği, tutulan bir oturum açma ya da sağlayıcı kimlik token'ı gerektirir.",
+      "link_not_owner": "Yalnızca sahip, bir oturum açmayı sahip hesabına bağlayabilir.",
+      "link_owner_has_one": "Sahip hesabı zaten farklı bir oturum açma taşıyor.",
+      "link_store_unavailable": "Bu düğüm şu anda hesaplarını kullanamadı.",
+      "link_taken": "Bu oturum açma, bu düğümde zaten başka bir hesaba ait."
     },
     "oauth_link": {
       "already_has_identity": "Bu hesabın zaten bağlı bir oturum açma kimliği var. Değiştirmek istiyorsanız önce onu kaldırın.",
@@ -6826,7 +6854,21 @@
     "self_login_awaits_persist": "Bu şekilde oturum açma bu cihazda henüz kullanılamıyor.",
     "signed_request_awaits_persist": "Bu cihaz henüz imzalı istekleri kontrol edemiyor.",
     "attestation_unavailable": "Bu tür bir beyan bu düğümde henüz kaydedilemiyor.",
-    "delegation_unavailable": "Başkası adına hareket etmek bu düğümde henüz kullanılamıyor."
+    "delegation_unavailable": "Başkası adına hareket etmek bu düğümde henüz kullanılamıyor.",
+    "owner_password": {
+      "bad_request": "İstek okunamadı.",
+      "not_owner": "Yalnızca sahip, sahibin parolasını ayarlayabilir.",
+      "too_short": "Parola en az 8 karakter içermelidir.",
+      "username_taken": "Bu oturum açma adı burada başka bir hesaba ait."
+    },
+    "remember": {
+      "account_inactive": "Bu cihazın oturum açtığı hesap artık yok ya da kapatılmış.",
+      "bad_request": "İstek okunamadı.",
+      "delegated": "Devredilen bir yetki oturumda tutulamaz.",
+      "session_invalid": "geçersiz ya da süresi dolmuş oturum",
+      "store_unavailable": "Bu düğüm şu anda bir oturum açmayı tutamıyor (mühürlü oturum deposu açık değil).",
+      "unknown": "Bu cihaz artık oturum açık tutulmuyor. Tekrar oturum açın."
+    }
   },
   "setup_validation_age_required": "Lütfen yaş aralığınızı seçin.",
   "setup_validation_username_reserved": "\"admin\" kullanıcı adı ayrılmıştır. Lütfen farklı bir kullanıcı adı seçin.",

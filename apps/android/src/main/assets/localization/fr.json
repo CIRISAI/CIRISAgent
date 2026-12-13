@@ -4800,7 +4800,28 @@
     "chat_not_sent": "Non envoyé",
     "community_applied_create": "Le salon est créé.",
     "community_row_secondary_one": "1 membre · votre rôle : {role}",
-    "chat_subtitle_members_one": "1 membre · portée communautaire"
+    "chat_subtitle_members_one": "1 membre · portée communautaire",
+    "setup_apply_link": "Faire en sorte que votre connexion vous atteigne en tant que propriétaire",
+    "setup_apply_owner_password": "Définir votre mot de passe en tant que propriétaire de cet appareil",
+    "signin_link_refused": "Le nœud n'a pas lié votre connexion à vous en tant que propriétaire.",
+    "signin_link_link_taken": "Cette connexion ne peut pas être ajoutée à votre identifiant CIRIS : elle est déjà liée à un compte.",
+    "signin_link_hold_expired": "Votre connexion a expiré avant de pouvoir être liée à vous ; vous reconnecter avec elle plus tard pourrait donc ne pas vous atteindre en tant que propriétaire.",
+    "signin_link_hold_unknown": "Votre connexion a déjà été utilisée, ou le nœud a redémarré, elle n'a donc pas pu être liée à vous. Vous reconnecter avec elle plus tard pourrait ne pas vous atteindre en tant que propriétaire.",
+    "signin_link_hold_wrong_provider": "Cette connexion a été effectuée avec un fournisseur différent, elle n'a donc pas été liée.",
+    "signin_link_native_token_invalid": "Le fournisseur n'a pas pu confirmer votre connexion, elle n'a donc pas été liée. Reconnectez-vous pour en obtenir une nouvelle.",
+    "signin_link_owner_pending": "Ce nœud n'a pas encore de propriétaire, votre connexion n'a donc pas pu être liée. Elle sera liée lorsque le nœud obtiendra son propriétaire.",
+    "signin_link_not_owner": "Cet appareil n'est pas connecté en tant que propriétaire, la connexion n'a donc pas pu être liée.",
+    "signin_link_invalid_session": "La session du propriétaire s'est terminée avant que la connexion ne puisse être liée. Connectez-vous en tant que propriétaire et réessayez.",
+    "signin_link_missing_bearer": "Cet appareil n'était pas connecté en tant que propriétaire, la connexion n'a donc pas pu être liée.",
+    "signin_link_loopback_only": "Les connexions ne peuvent être liées que sur l'ordinateur ou le téléphone sur lequel le nœud s'exécute, et non via le réseau.",
+    "signin_link_too_short": "Ce mot de passe est trop court. Utilisez au moins 8 caractères.",
+    "signin_link_username_taken": "Ce nom d'utilisateur est déjà utilisé sur ce nœud. Choisissez-en un autre.",
+    "signin_not_linked_to_owner": "Cette connexion n'est pas liée au propriétaire de cet appareil ; vous restez donc déconnecté plutôt que d'être connecté en tant que quelqu'un d'autre. Connectez-vous de la même manière que lors de la configuration de cet appareil.",
+    "signin_held_until_owner": "Votre connexion est conservée pour le moment. Ce nœud n'a pas encore de propriétaire : terminez sa configuration, et la connexion deviendra celle du propriétaire.",
+    "signin_link_owner_has_one": "Votre identifiant CIRIS se connecte déjà avec un autre compte. L'ajout d'un second compte arrivera dans une prochaine mise à jour.",
+    "signin_link_missing_proof": "Il n'y avait aucune connexion à lier : la connexion en attente et le jeton du fournisseur étaient tous deux absents.",
+    "signin_link_bad_request": "Le nœud n'a pas pu lire la demande, rien n'a donc été lié.",
+    "signin_link_store_unavailable": "Le nœud n'a pas pu utiliser ses comptes pour le moment, la connexion n'a donc pas été liée. Réessayez."
   },
   "prompts": {
     "formatters": {
@@ -6802,7 +6823,14 @@
       "hold_expired": "Cette connexion a attendu trop longtemps et a expiré. Reconnectez-vous.",
       "hold_unknown": "Cette connexion n'est pas conservée ici : elle a déjà été utilisée, ou le nœud a redémarré. Reconnectez-vous.",
       "hold_wrong_provider": "Cette connexion a été faite avec un autre fournisseur que celui auquel elle a été présentée.",
-      "intent_invalid": "Ce lien de connexion n'était pas valide. Reconnectez-vous."
+      "intent_invalid": "Ce lien de connexion n'était pas valide. Reconnectez-vous.",
+      "owner_pending": "Ce nœud n'a pas encore de propriétaire. Terminez sa configuration sur l'appareil sur lequel le nœud s'exécute, puis connectez-vous.",
+      "link_bad_request": "La demande de liaison n'a pas pu être lue.",
+      "link_missing_proof": "La demande de liaison nécessite une connexion en attente ou un jeton d'identité du fournisseur.",
+      "link_not_owner": "Seul le propriétaire peut lier une connexion au compte du propriétaire.",
+      "link_owner_has_one": "Le compte du propriétaire est déjà associé à une connexion différente.",
+      "link_store_unavailable": "Ce nœud n'a pas pu utiliser ses comptes pour le moment.",
+      "link_taken": "Cette connexion appartient déjà à un autre compte sur ce nœud."
     },
     "oauth_link": {
       "already_has_identity": "Ce compte possède déjà une identité de connexion liée. Supprimez-la d'abord si vous souhaitez la remplacer.",
@@ -6851,7 +6879,21 @@
     "self_login_awaits_persist": "Se connecter de cette façon n'est pas encore disponible sur cet appareil.",
     "signed_request_awaits_persist": "Cet appareil ne peut pas encore vérifier les requêtes signées.",
     "attestation_unavailable": "Ce type de déclaration ne peut pas encore être enregistré sur cet appareil.",
-    "delegation_unavailable": "Agir au nom de quelqu'un n'est pas encore disponible sur ce nœud."
+    "delegation_unavailable": "Agir au nom de quelqu'un n'est pas encore disponible sur ce nœud.",
+    "owner_password": {
+      "bad_request": "La demande n'a pas pu être lue.",
+      "not_owner": "Seul le propriétaire peut définir le mot de passe du propriétaire.",
+      "too_short": "Le mot de passe doit comporter au moins 8 caractères.",
+      "username_taken": "Ce nom de connexion appartient à un autre compte ici."
+    },
+    "remember": {
+      "account_inactive": "Le compte auquel cet appareil était connecté a été supprimé ou désactivé.",
+      "bad_request": "La demande n'a pas pu être lue.",
+      "delegated": "Une autorisation déléguée ne peut pas être maintenue connectée.",
+      "session_invalid": "session invalide ou expirée",
+      "store_unavailable": "Ce nœud ne peut pas conserver une connexion pour le moment (son magasin de sessions scellé n'est pas ouvert).",
+      "unknown": "Cet appareil n'est plus maintenu connecté. Reconnectez-vous."
+    }
   },
   "setup_validation_age_required": "Veuillez choisir votre tranche d'âge.",
   "setup_validation_username_reserved": "Le nom d'utilisateur « admin » est réservé. Veuillez choisir un autre nom d'utilisateur.",

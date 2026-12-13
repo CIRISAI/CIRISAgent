@@ -4923,7 +4923,28 @@
     "chat_not_sent": "Not sent",
     "community_applied_create": "The room is created.",
     "community_row_secondary_one": "1 member · your role: {role}",
-    "chat_subtitle_members_one": "1 member · community scope"
+    "chat_subtitle_members_one": "1 member · community scope",
+    "setup_apply_link": "Make your sign-in reach you as the owner",
+    "setup_apply_owner_password": "Set your password as the owner of this device",
+    "signin_link_refused": "The node did not link your sign-in to you as the owner.",
+    "signin_link_link_taken": "This sign-in can't be added to your CIRIS ID: it is already linked to an account.",
+    "signin_link_hold_expired": "Your sign-in expired before it could be linked to you, so signing in with it later may not reach you as the owner.",
+    "signin_link_hold_unknown": "Your sign-in was already used, or the node restarted, so it could not be linked to you. Signing in with it later may not reach you as the owner.",
+    "signin_link_hold_wrong_provider": "That sign-in was made with a different provider, so it was not linked.",
+    "signin_link_native_token_invalid": "The provider could not confirm your sign-in, so it was not linked. Sign in again to get a fresh one.",
+    "signin_link_owner_pending": "This node has no owner yet, so your sign-in could not be linked. It is linked when the node gets its owner.",
+    "signin_link_not_owner": "This device is not signed in as the owner, so the sign-in could not be linked.",
+    "signin_link_invalid_session": "The owner's session ended before the sign-in could be linked. Sign in as the owner and try again.",
+    "signin_link_missing_bearer": "This device was not signed in as the owner, so the sign-in could not be linked.",
+    "signin_link_loopback_only": "Sign-ins can only be linked on the computer or phone the node runs on, not over the network.",
+    "signin_link_too_short": "That password is too short. Use at least 8 characters.",
+    "signin_link_username_taken": "That username is already taken on this node. Choose another.",
+    "signin_not_linked_to_owner": "That sign-in is not linked to the owner of this device, so you stay signed out rather than signed in as someone else. Sign in the way you did when you set this device up.",
+    "signin_held_until_owner": "Your sign-in is kept for now. This node has no owner yet: finish setting it up, and the sign-in becomes the owner's.",
+    "signin_link_owner_has_one": "Your CIRIS ID already signs in with another account. Adding a second one comes in a later update.",
+    "signin_link_missing_proof": "There was no sign-in to link: the held sign-in and the provider's token were both missing.",
+    "signin_link_bad_request": "The node couldn't read the request, so nothing was linked.",
+    "signin_link_store_unavailable": "The node couldn't use its accounts just now, so the sign-in was not linked. Try again."
   },
   "conscience": {
     "repeated_speak_guidance": "You already spoke in response to this task, do not speak twice unless your first utterance was so grossly inadequate you must correct yourself, and if so, start with, 'I apologize'",
@@ -6804,7 +6825,14 @@
       "hold_expired": "This sign-in waited too long and has expired. Sign in again.",
       "hold_unknown": "This sign-in is not held here: it was already used, or the node restarted. Sign in again.",
       "hold_wrong_provider": "This sign-in was made with a different provider than the one it was presented to.",
-      "intent_invalid": "That sign-in link was not valid. Sign in again."
+      "intent_invalid": "That sign-in link was not valid. Sign in again.",
+      "owner_pending": "This node has no owner yet, so the sign-in is kept as the owner's: it reaches the owner as soon as this node is claimed or joined to you.",
+      "link_bad_request": "The link request couldn't be read.",
+      "link_missing_proof": "The link request needs a held sign-in or a provider ID token.",
+      "link_not_owner": "Only the owner can link a sign-in to the owner account.",
+      "link_owner_has_one": "The owner account already carries a different sign-in.",
+      "link_store_unavailable": "This node couldn't use its accounts right now.",
+      "link_taken": "That sign-in already belongs to another account on this node."
     },
     "oauth_link": {
       "already_has_identity": "That account already has a linked sign-in identity. Remove it first if you mean to replace it.",
@@ -6853,7 +6881,21 @@
     "self_login_awaits_persist": "Signing in this way isn't available on this device yet.",
     "signed_request_awaits_persist": "This device can't check signed requests yet.",
     "attestation_unavailable": "This kind of statement can't be recorded on this device yet.",
-    "delegation_unavailable": "Acting on someone's behalf is not available on this device yet."
+    "delegation_unavailable": "Acting on someone's behalf is not available on this device yet.",
+    "owner_password": {
+      "bad_request": "The request couldn't be read.",
+      "not_owner": "Only the owner can set the owner's password.",
+      "too_short": "The password needs at least 8 characters.",
+      "username_taken": "That sign-in name belongs to another account here."
+    },
+    "remember": {
+      "account_inactive": "The account this device was signed in to is gone or turned off.",
+      "bad_request": "The request couldn't be read.",
+      "delegated": "A delegated grant can't be kept signed in.",
+      "session_invalid": "invalid or expired session",
+      "store_unavailable": "This node can't keep a sign-in right now (its sealed session store is not open).",
+      "unknown": "This device is no longer kept signed in. Sign in again."
+    }
   },
   "setup_validation_proxy_needs_token": "This sign-in did not return a token the CIRIS proxy can use. Choose another AI option.",
   "accord": {

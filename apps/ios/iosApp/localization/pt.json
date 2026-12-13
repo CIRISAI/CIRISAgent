@@ -4800,7 +4800,28 @@
     "chat_not_sent": "Não enviado",
     "community_applied_create": "A sala foi criada.",
     "community_row_secondary_one": "1 membro · seu papel: {role}",
-    "chat_subtitle_members_one": "1 membro · âmbito de comunidade"
+    "chat_subtitle_members_one": "1 membro · âmbito de comunidade",
+    "setup_apply_owner_password": "Defina sua senha como o proprietário deste dispositivo",
+    "signin_link_refused": "O nó não vinculou seu login a você como proprietário.",
+    "signin_link_link_taken": "Este login não pode ser adicionado à sua CIRIS ID: ele já está vinculado a uma conta.",
+    "signin_link_hold_expired": "Seu login expirou antes de poder ser vinculado a você, portanto entrar com ele mais tarde pode não alcançar você como proprietário.",
+    "signin_link_hold_unknown": "Seu login já foi usado, ou o nó reiniciou, portanto não pôde ser vinculado a você. Entrar com ele mais tarde pode não alcançar você como proprietário.",
+    "signin_link_hold_wrong_provider": "Esse login foi feito com um provedor diferente, portanto não foi vinculado.",
+    "signin_link_native_token_invalid": "O provedor não conseguiu confirmar seu login, portanto ele não foi vinculado. Entre novamente para obter um novo.",
+    "signin_link_owner_pending": "Este nó ainda não tem proprietário, portanto seu login não pôde ser vinculado. Ele será vinculado quando o nó tiver seu proprietário.",
+    "signin_link_not_owner": "Este dispositivo não está conectado como proprietário, portanto o login não pôde ser vinculado.",
+    "signin_link_invalid_session": "A sessão do proprietário terminou antes que o login pudesse ser vinculado. Entre como proprietário e tente novamente.",
+    "signin_link_missing_bearer": "Este dispositivo não estava conectado como proprietário, portanto o login não pôde ser vinculado.",
+    "signin_link_loopback_only": "Logins só podem ser vinculados no computador ou telefone onde o nó é executado, não pela rede.",
+    "signin_link_too_short": "Essa senha é muito curta. Use pelo menos 8 caracteres.",
+    "signin_link_username_taken": "Esse nome de usuário já está em uso neste nó. Escolha outro.",
+    "signin_not_linked_to_owner": "Esse login não está vinculado ao proprietário deste dispositivo, portanto você permanece desconectado em vez de conectado como outra pessoa. Entre da mesma forma que fez ao configurar este dispositivo.",
+    "signin_held_until_owner": "Seu login é mantido por enquanto. Este nó ainda não tem proprietário: conclua a configuração, e o login se tornará do proprietário.",
+    "signin_link_owner_has_one": "Sua CIRIS ID já entra com outra conta. Adicionar uma segunda vem em uma atualização futura.",
+    "signin_link_missing_proof": "Não havia login para vincular: o login retido e o token do provedor estavam ambos ausentes.",
+    "signin_link_bad_request": "O nó não conseguiu ler a solicitação, portanto nada foi vinculado.",
+    "signin_link_store_unavailable": "O nó não conseguiu usar suas contas agora, portanto o login não foi vinculado. Tente novamente.",
+    "setup_apply_link": "Faça seu login alcançar você como proprietário"
   },
   "prompts": {
     "formatters": {
@@ -6802,7 +6823,14 @@
       "hold_expired": "Este login esperou demais e expirou. Faça login novamente.",
       "hold_unknown": "Este login não está guardado aqui: já foi usado, ou o nó foi reiniciado. Faça login novamente.",
       "hold_wrong_provider": "Este login foi feito com um provedor diferente daquele a que foi apresentado.",
-      "intent_invalid": "Esse link de login não era válido. Faça login novamente."
+      "intent_invalid": "Esse link de login não era válido. Faça login novamente.",
+      "owner_pending": "Este nó ainda não tem proprietário. Conclua a configuração no dispositivo onde o nó é executado e então entre.",
+      "link_bad_request": "A solicitação de vinculação não pôde ser lida.",
+      "link_missing_proof": "A solicitação de vinculação precisa de um login retido ou de um token de ID do provedor.",
+      "link_not_owner": "Somente o proprietário pode vincular um login à conta do proprietário.",
+      "link_owner_has_one": "A conta do proprietário já possui um login diferente.",
+      "link_store_unavailable": "Este nó não conseguiu usar suas contas no momento.",
+      "link_taken": "Esse login já pertence a outra conta neste nó."
     },
     "oauth_link": {
       "already_has_identity": "Essa conta já tem uma identidade de início de sessão vinculada. Remova-a primeiro se quiser substituí-la.",
@@ -6851,7 +6879,21 @@
     "self_login_awaits_persist": "Entrar dessa forma ainda não está disponível neste dispositivo.",
     "signed_request_awaits_persist": "Este dispositivo ainda não consegue verificar solicitações assinadas.",
     "attestation_unavailable": "Este tipo de declaração ainda não pode ser registrado neste dispositivo.",
-    "delegation_unavailable": "Agir em nome de outra pessoa ainda não está disponível neste dispositivo."
+    "delegation_unavailable": "Agir em nome de outra pessoa ainda não está disponível neste dispositivo.",
+    "owner_password": {
+      "bad_request": "A solicitação não pôde ser lida.",
+      "not_owner": "Somente o proprietário pode definir a senha do proprietário.",
+      "too_short": "A senha precisa ter pelo menos 8 caracteres.",
+      "username_taken": "Esse nome de login pertence a outra conta aqui."
+    },
+    "remember": {
+      "account_inactive": "A conta à qual este dispositivo estava conectado não existe mais ou foi desativada.",
+      "bad_request": "A solicitação não pôde ser lida.",
+      "delegated": "Uma concessão delegada não pode permanecer conectada.",
+      "session_invalid": "sessão inválida ou expirada",
+      "store_unavailable": "Este nó não pode manter um login no momento (seu repositório de sessões selado não está aberto).",
+      "unknown": "Este dispositivo não está mais mantido conectado. Entre novamente."
+    }
   },
   "setup_validation_age_required": "Por favor, escolha sua faixa etária.",
   "setup_validation_username_reserved": "O nome de usuário \"admin\" é reservado. Escolha outro nome de usuário.",

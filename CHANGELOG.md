@@ -5,6 +5,26 @@ All notable changes to CIRIS Agent will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.8] - 2026-12-13
+
+### Changed
+- **ciris-server 0.6.11** (persist 62.8.0, edge 47.4.0):
+  - The owner keeps their way in (CIRISServer#992). A sign-in made on a personal node before it has an owner no longer creates an account: it is held and written onto the owner when the node is claimed or joined by add-device. A node already left with a stray first-run account is mended at start: that account hands its sign-in to the owner and is turned off (verified on an upgrade from 0.6.10, CIRISServer harness owner_upgrade).
+  - Stay signed in on a local node: one-use remember tokens that last 90 days and survive restarts.
+  - The three 0.6.10 known gaps (CIRISServer#991): a group chat of three or more can add a contact whose node isn't announced; adding a contact by short code on a device added by code no longer hangs; contacts see each other's names.
+- **ciris-client 0.6.9**:
+  - Stay signed in on a computer whose node runs on it (CIRISClient#437). A sign-in from Google or Apple on a claimed node never replaces your owner session with a lesser one, and a device added by code can set the owner password.
+  - After you choose "no assistant" during setup, the app moves to the node straight away instead of getting stuck (#435).
+  - Setup with AI works on phones (#440).
+  - Android: the People row (#430).
+
+### Fixed
+- **Locked out of your own desktop after a day** (CIRISServer#992, CIRISClient#437). A desktop added to your account by code lost its owner sign-in after 24 hours, and signing in with Google then opened an account without owner rights (no contacts, chats or calls). If your Google sign-in landed on such an account, it is repaired automatically the first time CIRIS starts on 3.0.8: open the app and sign in with Google if asked. **Do not remove your data folder before upgrading: the repair needs your existing data.**
+- **Windows upgrade test fixture**: refreshed to versions still on PyPI (the previous ones were removed from the index, so the test failed before it installed anything).
+
+### Known issues
+- On a brand-new install only: a FIRST setup with the local (SQLite) database can sometimes stop at the end, right after you claim your node. Only in that case (a first setup that stopped, with nothing in it yet) quit CIRIS, remove its data folder (`data/` inside your CIRIS home, by default `~/ciris/data`), and run setup again. Never remove the data folder of a node you are already using, and never before upgrading. The fix needs a new storage release and is not in ciris-server 0.6.11.
+
 ## [3.0.7] - 2026-12-12
 
 ### Changed

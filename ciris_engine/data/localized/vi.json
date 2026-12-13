@@ -5135,7 +5135,28 @@
     "chat_not_sent": "Chưa gửi",
     "community_applied_create": "Phòng đã được tạo.",
     "community_row_secondary_one": "1 thành viên · vai trò của bạn: {role}",
-    "chat_subtitle_members_one": "1 thành viên · phạm vi cộng đồng"
+    "chat_subtitle_members_one": "1 thành viên · phạm vi cộng đồng",
+    "setup_apply_link": "Đảm bảo lần đăng nhập của bạn đến được bạn với tư cách chủ sở hữu",
+    "setup_apply_owner_password": "Đặt mật khẩu của bạn với tư cách chủ sở hữu thiết bị này",
+    "signin_link_refused": "Nút đã không liên kết lần đăng nhập của bạn với bạn với tư cách chủ sở hữu.",
+    "signin_link_link_taken": "Không thể thêm đăng nhập này vào CIRIS ID của bạn: nó đã được liên kết với một tài khoản.",
+    "signin_link_hold_expired": "Đăng nhập của bạn đã hết hạn trước khi có thể được liên kết với bạn, nên việc đăng nhập bằng nó sau này có thể không công nhận bạn là chủ sở hữu.",
+    "signin_link_hold_unknown": "Đăng nhập của bạn đã được sử dụng trước đó, hoặc nút đã khởi động lại, nên không thể liên kết với bạn. Việc đăng nhập bằng nó sau này có thể không công nhận bạn là chủ sở hữu.",
+    "signin_link_hold_wrong_provider": "Lượt đăng nhập đó được thực hiện bằng một nhà cung cấp khác, nên không được liên kết.",
+    "signin_link_native_token_invalid": "Nhà cung cấp không thể xác nhận đăng nhập của bạn, nên nó không được liên kết. Hãy đăng nhập lại để có một lượt đăng nhập mới.",
+    "signin_link_owner_pending": "Nút này chưa có chủ sở hữu, nên đăng nhập của bạn không thể được liên kết. Nó sẽ được liên kết khi nút có chủ sở hữu.",
+    "signin_link_not_owner": "Thiết bị này không đăng nhập với tư cách chủ sở hữu, nên không thể liên kết đăng nhập.",
+    "signin_link_invalid_session": "Phiên của chủ sở hữu đã kết thúc trước khi đăng nhập có thể được liên kết. Hãy đăng nhập với tư cách chủ sở hữu và thử lại.",
+    "signin_link_missing_bearer": "Thiết bị này chưa đăng nhập với tư cách chủ sở hữu, nên không thể liên kết đăng nhập.",
+    "signin_link_loopback_only": "Đăng nhập chỉ có thể được liên kết trên máy tính hoặc điện thoại mà nút đang chạy, không thể qua mạng.",
+    "signin_link_too_short": "Mật khẩu đó quá ngắn. Hãy dùng ít nhất 8 ký tự.",
+    "signin_link_username_taken": "Tên người dùng đó đã được sử dụng trên nút này. Hãy chọn tên khác.",
+    "signin_not_linked_to_owner": "Đăng nhập đó không được liên kết với chủ sở hữu của thiết bị này, nên bạn vẫn ở trạng thái chưa đăng nhập thay vì đăng nhập với tư cách người khác. Hãy đăng nhập theo cách bạn đã làm khi thiết lập thiết bị này.",
+    "signin_held_until_owner": "Lần đăng nhập của bạn tạm thời được giữ lại. Nút này chưa có chủ sở hữu: hãy hoàn tất thiết lập nó, và lần đăng nhập đó sẽ trở thành lần đăng nhập của chủ sở hữu.",
+    "signin_link_owner_has_one": "CIRIS ID của bạn đã đăng nhập bằng một tài khoản khác. Việc thêm tài khoản thứ hai sẽ có trong một bản cập nhật sau.",
+    "signin_link_missing_proof": "Không có đăng nhập nào để liên kết: cả đăng nhập đang được giữ và token của nhà cung cấp đều bị thiếu.",
+    "signin_link_bad_request": "Nút không thể đọc yêu cầu, nên không có gì được liên kết.",
+    "signin_link_store_unavailable": "Nút không thể sử dụng các tài khoản của nó vào lúc này, nên đăng nhập chưa được liên kết. Hãy thử lại."
   },
   "network": {
     "title": "Mạng",
@@ -6777,7 +6798,14 @@
       "hold_expired": "Lần đăng nhập này đã chờ quá lâu và đã hết hạn. Hãy đăng nhập lại.",
       "hold_unknown": "Lần đăng nhập này không được giữ ở đây: nó đã được dùng, hoặc nút đã khởi động lại. Hãy đăng nhập lại.",
       "hold_wrong_provider": "Lần đăng nhập này dùng một nhà cung cấp khác với nhà cung cấp mà nó được trình cho.",
-      "intent_invalid": "Liên kết đăng nhập đó không hợp lệ. Hãy đăng nhập lại."
+      "intent_invalid": "Liên kết đăng nhập đó không hợp lệ. Hãy đăng nhập lại.",
+      "owner_pending": "Nút này chưa có chủ sở hữu. Hãy hoàn tất thiết lập trên thiết bị mà nút đang chạy, sau đó đăng nhập.",
+      "link_bad_request": "Không thể đọc yêu cầu liên kết.",
+      "link_missing_proof": "Yêu cầu liên kết cần một đăng nhập đang được giữ hoặc một token ID từ nhà cung cấp.",
+      "link_not_owner": "Chỉ chủ sở hữu mới có thể liên kết một đăng nhập với tài khoản chủ sở hữu.",
+      "link_owner_has_one": "Tài khoản chủ sở hữu đã mang một đăng nhập khác.",
+      "link_store_unavailable": "Nút này hiện không thể sử dụng các tài khoản của nó.",
+      "link_taken": "Đăng nhập đó đã thuộc về một tài khoản khác trên nút này."
     },
     "oauth_link": {
       "already_has_identity": "Tài khoản đó đã có danh tính đăng nhập được liên kết. Hãy gỡ bỏ trước nếu bạn muốn thay thế.",
@@ -6826,7 +6854,21 @@
     "self_login_awaits_persist": "Đăng nhập theo cách này chưa khả dụng trên thiết bị này.",
     "signed_request_awaits_persist": "Thiết bị này chưa thể kiểm tra các yêu cầu đã ký.",
     "attestation_unavailable": "Loại lời xác nhận này chưa thể được ghi lại trên thiết bị này.",
-    "delegation_unavailable": "Việc hành động thay mặt cho ai đó chưa khả dụng trên nút này."
+    "delegation_unavailable": "Việc hành động thay mặt cho ai đó chưa khả dụng trên nút này.",
+    "owner_password": {
+      "bad_request": "Không thể đọc yêu cầu.",
+      "not_owner": "Chỉ chủ sở hữu mới có thể đặt mật khẩu của chủ sở hữu.",
+      "too_short": "Mật khẩu cần ít nhất 8 ký tự.",
+      "username_taken": "Tên đăng nhập đó thuộc về một tài khoản khác ở đây."
+    },
+    "remember": {
+      "account_inactive": "Tài khoản mà thiết bị này đã đăng nhập vào không còn tồn tại hoặc đã bị tắt.",
+      "bad_request": "Không thể đọc yêu cầu.",
+      "delegated": "Một khoản cấp quyền được ủy nhiệm không thể được giữ ở trạng thái đăng nhập.",
+      "session_invalid": "phiên không hợp lệ hoặc đã hết hạn",
+      "store_unavailable": "Nút này hiện không thể giữ đăng nhập (kho lưu trữ phiên được niêm phong của nó chưa được mở).",
+      "unknown": "Thiết bị này không còn được giữ ở trạng thái đăng nhập. Hãy đăng nhập lại."
+    }
   },
   "setup_validation_age_required": "Vui lòng chọn độ tuổi của bạn",
   "setup_validation_username_reserved": "Tên người dùng 'admin' được dành riêng cho hệ thống. Vui lòng chọn một tên người dùng khác.",

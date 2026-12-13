@@ -4800,7 +4800,28 @@
     "chat_not_sent": "未发送",
     "community_applied_create": "聊天室已创建。",
     "community_row_secondary_one": "1 位成员 · 您的角色：{role}",
-    "chat_subtitle_members_one": "1 位成员 · 社区范围"
+    "chat_subtitle_members_one": "1 位成员 · 社区范围",
+    "setup_apply_owner_password": "以此设备所有者的身份设置您的密码",
+    "signin_link_refused": "节点未将您的登录以所有者身份关联到您。",
+    "signin_link_link_taken": "此登录无法添加到您的 CIRIS ID：它已关联到某个账户。",
+    "signin_link_hold_expired": "您的登录在关联到您之前已过期，因此之后使用它登录可能无法以所有者身份归属于您。",
+    "signin_link_hold_unknown": "您的登录已被使用，或节点已重启，因此未能与您关联。之后使用它登录可能无法以所有者身份归属于您。",
+    "signin_link_hold_wrong_provider": "该登录使用了不同的提供方，因此未进行关联。",
+    "signin_link_native_token_invalid": "提供方无法确认您的登录，因此未进行关联。请重新登录以获取新的登录凭证。",
+    "signin_link_owner_pending": "此节点尚无所有者，因此您的登录无法关联。待节点确定所有者后，该登录即会被关联。",
+    "signin_link_not_owner": "此设备未以所有者身份登录，因此无法关联该登录。",
+    "signin_link_invalid_session": "所有者的会话在登录关联完成之前已结束。请以所有者身份登录后重试。",
+    "signin_link_missing_bearer": "此设备未以所有者身份登录，因此无法关联该登录。",
+    "signin_link_loopback_only": "登录只能在节点运行所在的计算机或手机上进行关联，无法通过网络进行。",
+    "signin_link_too_short": "该密码过短。请使用至少 8 个字符。",
+    "signin_link_username_taken": "该用户名在此节点上已被占用。请选择其他用户名。",
+    "signin_not_linked_to_owner": "该登录未与此设备的所有者关联，因此系统让您保持未登录状态，而不是以他人身份登录。请使用您设置此设备时所用的方式登录。",
+    "signin_held_until_owner": "您的登录信息暂时被保留。此节点尚无所有者：请完成设置，该登录将成为所有者的登录。",
+    "signin_link_owner_has_one": "您的 CIRIS ID 已使用另一个账户登录。添加第二个账户的功能将在后续更新中提供。",
+    "signin_link_missing_proof": "没有可供关联的登录：已保留的登录和提供方的令牌均缺失。",
+    "signin_link_bad_request": "节点无法读取该请求，因此未关联任何内容。",
+    "signin_link_store_unavailable": "节点目前无法使用其账户，因此未关联该登录。请重试。",
+    "setup_apply_link": "让您的登录以所有者身份归属于您"
   },
   "prompts": {
     "formatters": {
@@ -6777,7 +6798,14 @@
       "hold_expired": "此登录等待时间过长，已过期。请重新登录。",
       "hold_unknown": "此处未保存此登录：它已被使用，或节点已重新启动。请重新登录。",
       "hold_wrong_provider": "此登录使用的提供方与其提交到的提供方不同。",
-      "intent_invalid": "该登录链接无效。请重新登录。"
+      "intent_invalid": "该登录链接无效。请重新登录。",
+      "owner_pending": "此节点尚无所有者。请在该节点运行的设备上完成设置，然后再登录。",
+      "link_bad_request": "该关联请求无法被读取。",
+      "link_missing_proof": "该关联请求需要一个已保留的登录或提供方的 ID 令牌。",
+      "link_not_owner": "只有所有者才能将登录关联到所有者账户。",
+      "link_owner_has_one": "所有者账户已关联了另一个登录。",
+      "link_store_unavailable": "此节点目前无法使用其账户。",
+      "link_taken": "该登录已属于此节点上的另一个账户。"
     },
     "oauth_link": {
       "already_has_identity": "该账号已关联登录身份。如需替换，请先移除现有身份。",
@@ -6826,7 +6854,21 @@
     "self_login_awaits_persist": "此设备尚不支持以此方式登录。",
     "signed_request_awaits_persist": "此设备尚不能检查已签名的请求。",
     "attestation_unavailable": "此类声明尚无法在此设备上记录。",
-    "delegation_unavailable": "代表他人行事在本节点尚不可用。"
+    "delegation_unavailable": "代表他人行事在本节点尚不可用。",
+    "owner_password": {
+      "bad_request": "该请求无法被读取。",
+      "not_owner": "只有所有者才能设置所有者的密码。",
+      "too_short": "密码至少需要 8 个字符。",
+      "username_taken": "该登录名已属于此处的另一个账户。"
+    },
+    "remember": {
+      "account_inactive": "此设备曾登录的账户已不存在或已被停用。",
+      "bad_request": "该请求无法被读取。",
+      "delegated": "委托授权无法保持登录状态。",
+      "session_invalid": "会话无效或已过期",
+      "store_unavailable": "此节点目前无法保持登录状态（其密封会话存储未打开）。",
+      "unknown": "此设备不再保持登录状态。请重新登录。"
+    }
   },
   "setup_validation_age_required": "请选择您的年龄段",
   "setup_validation_username_reserved": "用户名 admin 已被保留。请选择其他用户名。",

@@ -56,6 +56,9 @@ _PRESSURE_SIGNALS = (
 
 logger = logging.getLogger(__name__)
 
+#: How long a monitor tick waits for the store's count of active thoughts before keeping the last one.
+ACTIVE_THOUGHTS_READ_WAIT_SECONDS = 1.0
+
 
 
 def _usable_cores(process: object) -> int:
@@ -246,7 +249,7 @@ class ResourceMonitorService(BaseScheduledService, ResourceMonitorServiceProtoco
         day_ago = now - timedelta(days=1)
         self.snapshot.tokens_used_hour = sum(tokens for ts, tokens in self._token_history if ts > hour_ago)
         self.snapshot.tokens_used_day = sum(tokens for ts, tokens in self._token_history if ts > day_ago)
-        self.snapshot.thoughts_active = self._count_active_thoughts()
+        self.snapshot.thoughts_active = await self._count_active_thoughts_off_loop()
 
     async def _check_limits(self) -> None:
         self.snapshot.warnings.clear()
@@ -654,13 +657,42 @@ class ResourceMonitorService(BaseScheduledService, ResourceMonitorServiceProtoco
             self._last_credit_error = str(exc)
             raise
 
+    async def _count_active_thoughts_off_loop(self) -> int:
+        """`_count_active_thoughts` without holding the event loop for a slow store.
+
+        The count is two store reads, made every tick. On the loop, a store that was slow to
+        answer stopped every API answer with it: 6.5 s on a phone while the store was being
+        vacuumed (logs/stall_stacks.log named this frame). So the read runs on a worker thread
+        and the tick waits at most `ACTIVE_THOUGHTS_READ_WAIT_SECONDS` for it. A read that is
+        late leaves the last count standing (the gate keeps its last answer, it is not
+        cleared), and no second read is started while one is out.
+        """
+        read = getattr(self, "_active_thoughts_read", None)
+        if read is None or read.done():
+            read = asyncio.get_running_loop().run_in_executor(None, self._count_active_thoughts)
+            self._active_thoughts_read = read
+        try:
+            count = int(await asyncio.wait_for(asyncio.shield(read), timeout=ACTIVE_THOUGHTS_READ_WAIT_SECONDS))
+        except asyncio.TimeoutError:
+            if not getattr(self, "_active_thoughts_read_late", False):
+                self._active_thoughts_read_late = True
+                logger.warning(
+                    "The store has not answered the active-thought count in %.0f s; keeping the last count (%s) "
+                    "until it does.",
+                    ACTIVE_THOUGHTS_READ_WAIT_SECONDS,
+                    self.snapshot.thoughts_active,
+                )
+            return int(self.snapshot.thoughts_active)
+        self._active_thoughts_read_late = False
+        return count
+
     def _count_active_thoughts(self) -> int:
         """Count this occurrence's thoughts in pending/processing status via persist substrate."""
         try:
             from ciris_engine.logic.persistence.models.thoughts import count_thoughts_by_status
             from ciris_engine.schemas.runtime.enums import ThoughtStatus
 
-            # Counted, not materialized: this runs every tick, on the loop.
+            # Counted, not materialized: this runs every tick (on a worker thread).
             pending = count_thoughts_by_status(ThoughtStatus.PENDING, self.agent_occurrence_id)
             processing = count_thoughts_by_status(ThoughtStatus.PROCESSING, self.agent_occurrence_id)
             return pending + processing

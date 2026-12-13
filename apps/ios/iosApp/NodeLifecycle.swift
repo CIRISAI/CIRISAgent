@@ -33,10 +33,27 @@ import UIKit
 /// ends early enough for the sleep to fit (`graceFitting`), never later than
 /// 30 s after the app was backgrounded.
 ///
-/// A live call: `enter_background` leaves it. ciris-server 0.6.11 cannot say
-/// whether one is up, so the node sleeps anyway; the question is asked in one
-/// place, `node_lifecycle.live_calls()`. A sleep held back for a call comes
-/// back `skipped: call_live` and the grace starts again here.
+/// CALLS KEEP THE SESSION ALIVE (Eric, 2026-12-13), AND ON iOS THIS APP CANNOT
+/// YET DO THAT. `enter_background` leaves a live call, so the node is not put to
+/// sleep under one: the question is asked in one place,
+/// `node_lifecycle.live_call_counts()` (ciris-server 0.6.12), and a sleep held
+/// off for a call comes back `skipped: call_live`. What happens next is iOS's
+/// to decide, not this class's. The app declares NO background mode
+/// (`UIBackgroundModes` is absent from Info.plist), so iOS suspends it about
+/// 30 s after it was backgrounded whatever a timer here does, and a call does
+/// not survive a suspended app. So:
+///  - while iOS's allowance still has room for one more look, the grace starts
+///    again and the call is asked about once more (a call that ended in the
+///    meantime is followed by a short sleep, sized to what is left);
+///  - when it has not, nothing more can be done: the background task is held to
+///    its end so the call lasts as long as iOS allows, the log says that iOS
+///    will suspend the app and the call will not survive it, and the node is
+///    NOT put to sleep (it was not asked to; it is frozen with the process).
+/// Meeting the ruling on iOS needs a background mode that keeps the app running
+/// during a call (`audio` for a joined call; `voip` with PushKit/CallKit for a
+/// ring while the app is suspended). Adding either is the owner's decision, and
+/// this class is NOT ready for it as written: the background task's expiration
+/// handler cancels the grace, so the re-asking would stop when the task expires.
 final class NodeLifecycle {
     static let shared = NodeLifecycle()
 
@@ -45,6 +62,9 @@ final class NodeLifecycle {
 
     /// How long the sleep may wait for the node's running passes (the node's figure for iOS).
     static let sleepDeadlineSeconds: TimeInterval = 10
+
+    /// The shortest sleep worth asking for when iOS's allowance is nearly spent (a second look after a call).
+    private static let shortestSleepSeconds: TimeInterval = 3
 
     /// Past the deadline, how long the answer may take to be written and read.
     private static let answerMarginSeconds: TimeInterval = 3
@@ -60,6 +80,8 @@ final class NodeLifecycle {
     private var backgroundedAt = Date()
     /// A sleep was handed to the node and no wake has been handed to it since.
     private var sleepSent = false
+    /// The last sleep asked for in this background was held off for a live call.
+    private var callLive = false
     private var seq: UInt64 = UInt64(Date().timeIntervalSince1970 * 1000)
 
     private init() {}
@@ -95,10 +117,15 @@ final class NodeLifecycle {
     /// The app went to the background: keep it running for the callback grace, then put the node to sleep.
     func appEnteredBackground() {
         backgroundedAt = Date()
+        callLive = false
         guard keepAliveTask == .invalid else { return }
         keepAliveTask = UIApplication.shared.beginBackgroundTask(withName: "CIRISCallbackGrace") { [weak self] in
             // iOS is about to suspend the app before the node could be told. The whole process stops with it.
-            NSLog("[NodeLifecycle] iOS background time ran out - ending the background task")
+            if self?.callLive == true {
+                NSLog("[NodeLifecycle] iOS background time ran out with a call live - iOS suspends the app now and the call does NOT survive it. The node was not put to sleep.")
+            } else {
+                NSLog("[NodeLifecycle] iOS background time ran out - ending the background task")
+            }
             self?.cancelGrace()
             self?.endKeepAlive()
         }
@@ -108,6 +135,7 @@ final class NodeLifecycle {
     /// The app is in use again. Wakes the node if it was put to sleep, then calls `then` on the main
     /// thread (at once when there is nothing to wake). Read the server's health only from `then`.
     func appBecameActive(then: @escaping () -> Void) {
+        callLive = false
         cancelGrace()
         endKeepAlive()
         guard sleepSent else {
@@ -127,14 +155,24 @@ final class NodeLifecycle {
 
     // MARK: - The callback grace
 
-    private func startGrace() {
+    /// `afterCall`: a sleep was just held off for a live call, and this is the wait before asking again.
+    private func startGrace(afterCall: Bool = false) {
         cancelGrace()
-        guard let seconds = graceFitting() else {
+        let sleep = afterCall ? Self.shortestSleepSeconds : Self.sleepDeadlineSeconds
+        guard let seconds = graceFitting(sleep: sleep) else {
+            if afterCall {
+                // No room for another look. The background task is NOT ended: the call lasts as long as iOS
+                // allows, and the task's own expiration ends it. Nothing here is "keeping CIRIS awake".
+                NSLog("[NodeLifecycle] A call is live and iOS will suspend the app \(Self.allowance()): the call will NOT survive it (the app has no background mode that keeps it running during a call). The node was not put to sleep.")
+                return
+            }
             NSLog("[NodeLifecycle] No background time left for the node to sleep in - ending the background task")
             endKeepAlive()
             return
         }
-        if Self.sleepEnabled {
+        if afterCall {
+            NSLog("[NodeLifecycle] Asking about the call again in \(Int(seconds))s. iOS suspends the app \(Self.allowance()), whether or not the call is still up.")
+        } else if Self.sleepEnabled {
             NSLog("[NodeLifecycle] App in the background - callback grace started: the node sleeps in \(Int(seconds))s unless the app returns")
         } else {
             NSLog("[NodeLifecycle] App in the background - test mode: the node stays awake (CIRIS_SLEEP_IN_BACKGROUND=true to sleep after \(Int(seconds))s)")
@@ -144,13 +182,21 @@ final class NodeLifecycle {
         }
     }
 
-    /// The grace, shortened when iOS's allowance cannot hold grace + sleep; nil when no sleep fits at all.
-    private func graceFitting() -> TimeInterval? {
-        let needed = Self.sleepDeadlineSeconds + Self.answerMarginSeconds
+    /// The grace, shortened when iOS's allowance cannot hold grace + a sleep of `sleep` seconds; nil when
+    /// not even that sleep fits.
+    private func graceFitting(sleep: TimeInterval) -> TimeInterval? {
+        let needed = sleep + Self.answerMarginSeconds
         let remaining = UIApplication.shared.backgroundTimeRemaining  // huge while the app is not in the background
         if remaining >= Self.grace + needed { return Self.grace }
         let fitting = remaining - needed
         return fitting >= 1 ? min(Self.grace, fitting) : nil
+    }
+
+    /// What is left of iOS's background allowance, for a log line. (The figure is not finite while the app
+    /// is not in the background, and a Double that large must not be turned into an Int.)
+    private static func allowance() -> String {
+        let remaining = UIApplication.shared.backgroundTimeRemaining
+        return remaining < 3600 ? "in about \(Int(max(0, remaining)))s" : "at a time it has not said"
     }
 
     private func cancelGrace() {
@@ -169,10 +215,13 @@ final class NodeLifecycle {
         }
         sleepSent = true
         let n = nextSeq()
-        NSLog("[NodeLifecycle] Callback grace over (\(inBackground)s in the background) - putting the node to sleep")
+        // The node's figure for iOS (10 s) when there is room for it; what is left of iOS's allowance when not.
+        let room = UIApplication.shared.backgroundTimeRemaining - Self.answerMarginSeconds
+        let deadline = max(1, min(Self.sleepDeadlineSeconds, room))
+        NSLog("[NodeLifecycle] Callback grace over (\(inBackground)s in the background) - putting the node to sleep (up to \(Int(deadline))s)")
         queue.async {
-            let answer = Self.ask(seq: n, verb: "background", text: String(Self.sleepDeadlineSeconds),
-                                  waitSeconds: Self.sleepDeadlineSeconds + Self.answerMarginSeconds)
+            let answer = Self.ask(seq: n, verb: "background", text: String(deadline),
+                                  waitSeconds: deadline + Self.answerMarginSeconds)
             NSLog("[NodeLifecycle] sleep -> %@", answer ?? "no answer in time")
             DispatchQueue.main.async { self.afterSleep(answer) }
         }
@@ -182,11 +231,15 @@ final class NodeLifecycle {
     private func afterSleep(_ answer: String?) {
         guard UIApplication.shared.applicationState != .active else { return }  // the wake is queued behind it
         if Self.skipped(answer) == "call_live" {
-            sleepSent = false  // nothing was sent to the node
-            NSLog("[NodeLifecycle] A call is live on this device - not sleeping; asking again after another grace")
-            startGrace()
+            // Calls keep the session alive: nothing was sent to the node. Whether the app keeps running is iOS's
+            // to say (see the type's comment); `startGrace(afterCall:)` says in the log which it is.
+            sleepSent = false
+            callLive = true
+            NSLog("[NodeLifecycle] A call is live on this device - the node was not put to sleep")
+            startGrace(afterCall: true)
             return
         }
+        callLive = false
         endKeepAlive()
     }
 

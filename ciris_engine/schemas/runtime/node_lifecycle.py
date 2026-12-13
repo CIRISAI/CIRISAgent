@@ -35,5 +35,11 @@ class NodeLifecycleResult(BaseModel):
     transport_suspended: Optional[bool] = Field(default=None, description="The mesh transport closed too")
     transport: Optional[str] = Field(default=None, description="suspended, not_quiescent or none_registered")
     calls_left: Optional[int] = Field(default=None, description="Live calls on this device the sleep left")
+    calls_joined: Optional[int] = Field(
+        default=None, description="skipped=call_live: calls this device has joined, or is joining, that held the sleep off"
+    )
+    calls_ringing: Optional[int] = Field(
+        default=None, description="skipped=call_live: incoming rings on this device that held the sleep off"
+    )
 
     model_config = ConfigDict(extra="forbid")

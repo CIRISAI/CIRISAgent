@@ -32,12 +32,29 @@ The node logs one `LIFECYCLE background` / `LIFECYCLE foreground` line per call
 (logger `ciris_node.ciris_server`, in `latest.log`): that line, not anything
 logged here, is the witness that it slept or woke.
 
-`enter_background` leaves this device's live calls (`calls_left` in its answer),
-and a call that should stay up must not be slept under. `live_calls()` is the
-one place that question is asked: a sleep with a call live is not sent
-(`skipped="call_live"`) and the host asks again after another grace.
-ciris-server 0.6.11 has no read that answers it, so `live_calls()` says none
-and the sleep goes ahead; `calls_left` is logged at WARNING when it is not zero.
+CALLS KEEP THE SESSION ALIVE (Eric, 2026-12-13). `enter_background` leaves this
+device's live calls (`calls_left` in its answer), so the node is not put to
+sleep under one. `live_call_counts()` is the one place that question is asked:
+`ciris_server.calls_joined()` (calls this device has joined or is joining) plus
+`ciris_server.calls_ringing()` (incoming rings), both from ciris-server 0.6.12.
+While the sum is above zero a sleep is not sent (`skipped="call_live"`, with the
+two counts, and a log line saying which of them held it) and the host asks again
+after another grace, for as long as the call lasts; the count returns to zero by
+itself when the call ends, is declined, or the other party of a two-person call
+leaves, and the node then sleeps within one grace.
+
+What the read cannot do is said once, and never silently:
+
+* **A wheel without the reads** (0.6.11 has neither): this build cannot see a
+  call, so a call does NOT hold the sleep off. One WARNING per process says so
+  and names the server version needed. A wheel with only one of the two uses
+  the one it has.
+* **A read that raises, or answers something that is not a count** is "cannot
+  tell", and is treated as NO CALL: the node sleeps. A phone that can never
+  sleep because a read is broken is the worse failure (it is every background,
+  not the rare one with a call up), and the miss is not silent: the read's
+  failure is a WARNING with the exception type, and a call the sleep then
+  leaves is the `calls_left` WARNING.
 """
 
 from __future__ import annotations
@@ -49,7 +66,7 @@ import re
 import threading
 import time
 from pathlib import Path
-from typing import List, Mapping, Optional
+from typing import List, Mapping, NamedTuple, Optional
 
 from ciris_engine.schemas.runtime.node_lifecycle import NodeLifecycleAction, NodeLifecycleResult
 
@@ -131,19 +148,83 @@ def _int(report: Mapping[str, object], key: str) -> Optional[int]:
 #: `NodeLifecycleResult.skipped` when a sleep was held back for a live call; the hosts re-arm their grace on it.
 SKIPPED_CALL_LIVE = "call_live"
 
+#: The first ciris-server whose wheel can say a call is live (`calls_joined`, `calls_ringing`).
+CALL_READS_SINCE = "0.6.12"
+#: The two reads, in the order they are logged, and what each one means in a log line.
+CALL_READS = (("calls_joined", "a call is joined"), ("calls_ringing", "a call is ringing"))
+
+_call_reads_missing_warned = False
+
+
+class LiveCallCounts(NamedTuple):
+    """What holds a sleep off: calls this device has joined (or is joining), and incoming rings."""
+
+    joined: int = 0
+    ringing: int = 0
+
+    @property
+    def total(self) -> int:
+        return self.joined + self.ringing
+
+    def why(self) -> str:
+        """Which of the two holds the sleep, in the words the log uses; "" when neither does."""
+        said = [words for (_, words), count in zip(CALL_READS, self) if count > 0]
+        return " and ".join(said)
+
+
+def _count(server: object, name: str) -> Optional[int]:
+    """One read of the wheel: its count, 0 when it cannot tell, None when the wheel has no such read."""
+    read = getattr(server, name, None)
+    if read is None:
+        return None
+    try:
+        value: object = read()
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise TypeError(f"{name}() answered {value!r}, not a count")
+    except Exception as e:  # noqa: BLE001 - "cannot tell" is treated as no call: see the module docstring
+        logger.warning(
+            "[NODE-LIFECYCLE] ciris_server.%s() cannot tell whether a call is live (%s); treated as none, so it "
+            "does not hold the sleep off",
+            name,
+            _describe(e),
+        )
+        return 0
+    return max(0, value)
+
+
+def live_call_counts() -> LiveCallCounts:
+    """The calls live on this device, by kind. THE ONE PLACE "do not sleep under a call" is asked.
+
+    Both reads are in-process, take no bearer and never wait on the node; each
+    is used only if the installed wheel has it. Never raises.
+    """
+    global _call_reads_missing_warned
+    try:
+        import ciris_server  # type: ignore[import-not-found, import-untyped, unused-ignore]
+    except Exception as e:  # noqa: BLE001 - no node: no call. The sleep itself reports the import.
+        logger.debug("[NODE-LIFECYCLE] no ciris_server to ask about calls: %s", _describe(e))
+        return LiveCallCounts()
+    counts = [_count(ciris_server, name) for name, _ in CALL_READS]
+    missing = [name for (name, _), count in zip(CALL_READS, counts) if count is None]
+    if missing and not _call_reads_missing_warned:
+        _call_reads_missing_warned = True
+        if len(missing) == len(CALL_READS):
+            cannot = "this build cannot see a live call, so a call will NOT hold the sleep off"
+        else:
+            cannot = "this build cannot see " + " or ".join(f"what {name}() counts" for name in missing)
+        logger.warning(
+            "[NODE-LIFECYCLE] ciris-server %s has no %s: %s. Needs ciris-server >= %s. (Said once per process.)",
+            getattr(ciris_server, "__version__", "(version unknown)"),
+            " or ".join(f"{name}()" for name in missing),
+            cannot,
+            CALL_READS_SINCE,
+        )
+    return LiveCallCounts(joined=counts[0] or 0, ringing=counts[1] or 0)
+
 
 def live_calls() -> int:
-    """How many calls are live on this device. THE SEAM for "do not sleep under a call".
-
-    ciris-server 0.6.11 has no node-wide read: a call is readable per room only
-    (`GET /v1/chat/{room}/call`), and `enter_background` reports `calls_left`
-    only after it has left them. So this says none, and the node sleeps at the
-    end of the grace whether or not a call is up. When the node grows the read
-    (promised as `ciris_server.calls_joined() -> int`), it goes here and nothing
-    else changes: `sleep_node` already holds the sleep back on a non-zero answer
-    and both hosts already ask again after another grace.
-    """
-    return 0
+    """How many calls are live on this device: joined or joining, plus ringing."""
+    return live_call_counts().total
 
 
 def sleep_node(deadline_secs: float = ANDROID_SLEEP_DEADLINE_S, trigger: str = "host") -> NodeLifecycleResult:
@@ -161,13 +242,30 @@ def sleep_node(deadline_secs: float = ANDROID_SLEEP_DEADLINE_S, trigger: str = "
         return NodeLifecycleResult(action=action, trigger=trigger, duration_ms=_ms(start), called=False, ok=False, skipped="on_event_loop")
 
     try:
-        calls = int(live_calls())
-    except Exception as e:  # noqa: BLE001 - an unreadable answer is not a call
+        calls = live_call_counts()
+    except Exception as e:  # noqa: BLE001 - "cannot tell" is no call: the node sleeps (module docstring)
         logger.warning("[NODE-LIFECYCLE] live calls unreadable, sleeping anyway: %s", _describe(e))
-        calls = 0
-    if calls > 0:
-        logger.info("[NODE-LIFECYCLE] sleep held back: %d call(s) live on this device (trigger=%s)", calls, trigger)
-        return NodeLifecycleResult(action=action, trigger=trigger, duration_ms=_ms(start), called=False, ok=True, skipped=SKIPPED_CALL_LIVE)
+        calls = LiveCallCounts()
+    if calls.total > 0:
+        # Calls keep the session alive: nothing is sent to the node, and the host asks again after another grace.
+        logger.info(
+            "[NODE-LIFECYCLE] sleep held off: %s on this device (joined=%d ringing=%d, trigger=%s); the host asks "
+            "again after another grace",
+            calls.why(),
+            calls.joined,
+            calls.ringing,
+            trigger,
+        )
+        return NodeLifecycleResult(
+            action=action,
+            trigger=trigger,
+            duration_ms=_ms(start),
+            called=False,
+            ok=True,
+            skipped=SKIPPED_CALL_LIVE,
+            calls_joined=calls.joined,
+            calls_ringing=calls.ringing,
+        )
 
     deadline = _clamp_deadline(deadline_secs)
     with _lock:

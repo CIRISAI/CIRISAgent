@@ -42,11 +42,17 @@ import java.util.concurrent.Executors
  *    main thread (where ProcessLifecycleOwner delivers its events in order);
  *  - the sleep may wait [SLEEP_DEADLINE_S] for the passes already running.
  *
- * A live call: `enter_background` leaves it. ciris-server 0.6.11 cannot say
- * whether one is up, so the node sleeps anyway; the question is asked in one
- * place, `node_lifecycle.live_calls()`. When that can answer, a sleep held back
- * for a call comes back `skipped: call_live` and [afterSleep] already asks
- * again after another grace.
+ * CALLS KEEP THE SESSION ALIVE (Eric, 2026-12-13). `enter_background` leaves a
+ * live call, so the node is not put to sleep under one. The question is asked
+ * in one place, `node_lifecycle.live_call_counts()` (calls joined or joining,
+ * plus incoming rings; ciris-server 0.6.12). While a call is live the sleep
+ * comes back `skipped: call_live`: nothing was sent to the node, the foreground
+ * service STAYS UP, the notification says a call is keeping CIRIS awake, and
+ * [afterSleep] asks again after another grace, for as long as the call lasts
+ * (a 40 minute call is 80 graces). The count returns to zero by itself when the
+ * call ends, so the node sleeps within one grace of that. On ciris-server
+ * 0.6.11 the wheel cannot see a call: the Python side says so once, at WARNING,
+ * and the node sleeps at the end of the first grace.
  */
 object NodeLifecycle : DefaultLifecycleObserver {
 
@@ -73,6 +79,10 @@ object NodeLifecycle : DefaultLifecycleObserver {
     const val PROP_CALLBACK_GRACE_S = "debug.ciris.callback_grace_s"
 
     private const val SKIPPED_CALL_LIVE = "call_live"
+
+    /** The ongoing notification's text while a call holds the sleep off. */
+    const val STATUS_CALL_JOINED = "A call is keeping CIRIS awake"
+    const val STATUS_CALL_RINGING = "An incoming call is keeping CIRIS awake"
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -197,18 +207,31 @@ object NodeLifecycle : DefaultLifecycleObserver {
             Log.i(TAG, "The app returned while the node was going to sleep - the service stays, the wake is queued")
             return
         }
-        if (skippedFor(result) == SKIPPED_CALL_LIVE) {
-            sleepSent = false // nothing was sent to the node
-            Log.i(TAG, "A call is live on this device - not sleeping; asking again in ${graceMs() / 1000}s")
+        val call = heldForCall(result)
+        if (call != null) {
+            // Calls keep the session alive. Nothing was sent to the node, and the foreground service is NOT
+            // stopped: it is what keeps this process, and the call, running in the background.
+            sleepSent = false
+            val inBackgroundS = (System.currentTimeMillis() - backgroundedAtMs) / 1000
+            Log.i(TAG, "A call holds the sleep off (joined=${call.joined} ringing=${call.ringing}, ${inBackgroundS}s in the background) - the node stays awake and the service stays up; asking again in ${graceMs() / 1000}s")
+            PythonRuntimeService.showStatus(if (call.joined > 0) STATUS_CALL_JOINED else STATUS_CALL_RINGING)
             startGrace(graceMs())
             return
         }
         stopServiceForSleep()
     }
 
-    /** The result's `skipped` member (ciris_engine NodeLifecycleResult, as JSON); null when absent or null. */
-    private fun skippedFor(result: String?): String? = try {
-        result?.let { JSONObject(it) }?.takeIf { !it.isNull("skipped") }?.getString("skipped")
+    /** What held a sleep off: the calls this device has joined (or is joining) and its incoming rings. */
+    private data class HeldForCall(val joined: Int, val ringing: Int)
+
+    /**
+     * The result (ciris_engine NodeLifecycleResult, as JSON) when its `skipped` is `call_live`; null for
+     * every other result, and for one that cannot be read (the node is then taken to have been told to sleep).
+     */
+    private fun heldForCall(result: String?): HeldForCall? = try {
+        result?.let { JSONObject(it) }
+            ?.takeIf { !it.isNull("skipped") && it.getString("skipped") == SKIPPED_CALL_LIVE }
+            ?.let { HeldForCall(joined = it.optInt("calls_joined", 0), ringing = it.optInt("calls_ringing", 0)) }
     } catch (e: Exception) {
         null
     }

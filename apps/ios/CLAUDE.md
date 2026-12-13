@@ -390,6 +390,34 @@ A test-mode launch (`CIRIS_TEST_MODE=true`) of a DEBUG build does not sleep unle
 `CIRIS_SLEEP_IN_BACKGROUND=true` (`SIMCTL_CHILD_CIRIS_SLEEP_IN_BACKGROUND` under simctl). A Release build reads
 neither and always sleeps.
 
+### Calls keep the session alive: NOT met on iOS (open item for the owner)
+
+The ruling (Eric, 2026-12-13) is that a live call holds the sleep off until the call ends. The node side of it is
+built and shared with Android: `node_lifecycle.live_call_counts()` reads `ciris_server.calls_joined()` and
+`ciris_server.calls_ringing()` (ciris-server 0.6.12; on 0.6.11 neither exists, one WARNING says so, and a call
+does not hold the sleep off), and a sleep asked for with a call live comes back `skipped: call_live` with
+nothing sent to the node.
+
+**The ruling is NOT met on iOS by that, and cannot be by any timer in this app.** The app declares no background
+mode: `UIBackgroundModes` is absent from `iosApp/Info.plist`, and `iosApp.entitlements` holds Sign in with Apple
+only. So iOS suspends the app about 30 s after it is backgrounded, whatever `NodeLifecycle.swift` does, and a
+call does not survive a suspended app. What the class does with a call live:
+
+1. First look (about 17 s in, by the arithmetic of `graceFitting`; not measured on a device): the node is not put
+   to sleep. If iOS's allowance has room, the call is asked about
+   once more a few seconds later; a call that ended in between is followed by a short sleep (3 s deadline).
+2. No room left: nothing more is asked. The background task is held to its end so the call lasts as long as iOS
+   allows, and the log says `iOS will suspend the app in about Ns: the call will NOT survive it`. The node is not
+   put to sleep; it is frozen with the process. Nothing in the app says a call is "keeping CIRIS awake".
+3. Return to the foreground: nothing was slept, so nothing is woken; the server's health is read as before.
+
+What meeting the ruling needs, and nobody has added: the `audio` background mode for a joined call (with an
+active audio session), and `voip` with PushKit and CallKit for a ring to reach a suspended app. Both are the
+owner's decision (App Review asks what each is for). `NodeLifecycle.swift` is not ready for either as written:
+its background task's expiration handler cancels the grace, so the re-asking would stop when the task expires.
+`tests/ciris_engine/logic/utils/test_node_lifecycle.py` fails when `UIBackgroundModes` appears, so that the class
+and this section are changed with it.
+
 ## Sleep/Wake Recovery
 
 The app implements automatic recovery from iOS background suspension:

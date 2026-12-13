@@ -15,12 +15,12 @@ import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
-from typing import List
+from typing import Callable, List
 
 import pytest
 
 from ciris_engine.logic.utils import node_lifecycle as nl
-from ciris_engine.schemas.runtime.node_lifecycle import NodeLifecycleAction
+from ciris_engine.schemas.runtime.node_lifecycle import NodeLifecycleAction, NodeLifecycleResult
 
 ROOT = Path(__file__).resolve().parents[4]
 
@@ -87,6 +87,7 @@ def node(monkeypatch: pytest.MonkeyPatch) -> FakeNode:
     fake = FakeNode()
     monkeypatch.setitem(sys.modules, "ciris_server", fake)
     monkeypatch.setattr(nl, "_sleep_requested", False)
+    monkeypatch.setattr(nl, "_call_reads_missing_warned", False)
     return fake
 
 
@@ -210,22 +211,181 @@ def test_the_deadline_is_kept_inside_what_a_host_can_wait(node: FakeNode, asked:
 # ── the live-call seam ───────────────────────────────────────────────────────
 
 
-def test_the_node_has_no_live_call_read_today_so_the_seam_says_none() -> None:
-    assert nl.live_calls() == 0
+# ── calls keep the session alive ─────────────────────────────────────────────
+#
+# `FakeNode` as it stands is ciris-server 0.6.11: it has neither read. A test
+# that wants a wheel with one gives the fake that attribute and nothing more.
 
 
-def test_a_live_call_holds_the_sleep_back_and_leaves_nothing_to_wake(
-    node: FakeNode, monkeypatch: pytest.MonkeyPatch
+def _reads(node: FakeNode, **answers: Callable[[], object]) -> None:
+    """Give the fake wheel `calls_joined` and/or `calls_ringing` (ciris-server 0.6.12)."""
+    for name, read in answers.items():
+        assert name in dict(nl.CALL_READS)
+        setattr(node, name, read)
+
+
+def _warnings(caplog: pytest.LogCaptureFixture, needle: str) -> List[str]:
+    return [r.getMessage() for r in caplog.records if r.levelname == "WARNING" and needle in r.getMessage()]
+
+
+def test_a_wheel_with_no_call_read_sleeps_and_says_so_once(node: FakeNode, caplog: pytest.LogCaptureFixture) -> None:
+    """0.6.11: a call cannot be seen, so it does not hold the sleep off. Said once per process, never silently."""
+    with caplog.at_level("DEBUG"):
+        for _ in range(3):
+            assert nl.live_calls() == 0
+            assert nl.sleep_node(5.0).called is True
+            assert nl.wake_node().called is True
+    assert node.calls == ["background:5.0", "foreground"] * 3
+    said = _warnings(caplog, "calls_joined()")
+    assert len(said) == 1, said
+    assert "calls_ringing()" in said[0]
+    assert "cannot see a live call" in said[0] and "NOT hold the sleep off" in said[0]
+    assert f">= {nl.CALL_READS_SINCE}" in said[0] and nl.CALL_READS_SINCE == "0.6.12"
+
+
+def test_a_joined_call_holds_the_sleep_off_and_the_node_sleeps_once_it_ends(
+    node: FakeNode, caplog: pytest.LogCaptureFixture
 ) -> None:
-    monkeypatch.setattr(nl, "live_calls", lambda: 1)
-    held = nl.sleep_node(5.0)
-    assert node.calls == []
+    answers = iter([2, 0])
+    _reads(node, calls_joined=lambda: next(answers), calls_ringing=lambda: 0)
+    with caplog.at_level("INFO"):
+        held = nl.sleep_node(5.0, "host:android")
+    assert node.calls == []  # nothing was sent to the node
     assert (held.called, held.ok, held.skipped) == (False, True, nl.SKIPPED_CALL_LIVE)
+    assert (held.calls_joined, held.calls_ringing) == (2, 0)
+    assert "a call is joined on this device" in caplog.text and "ringing on this device" not in caplog.text
+    assert "joined=2 ringing=0" in caplog.text
+    # nothing was slept, so there is nothing to wake
     assert not nl.sleep_was_requested()
     assert nl.wake_node().skipped == "no_sleep_before"
+    assert node.calls == []
     # the call ended: the next grace sleeps
-    monkeypatch.setattr(nl, "live_calls", lambda: 0)
+    slept = nl.sleep_node(5.0, "host:android")
+    assert (slept.called, slept.skipped) == (True, None)
+    assert (slept.calls_joined, slept.calls_ringing) == (None, None)
+    assert node.calls == ["background:5.0"]
+    assert _warnings(caplog, "") == []  # a wheel with both reads has nothing to warn about
+
+
+def test_a_ringing_call_holds_the_sleep_off(node: FakeNode, caplog: pytest.LogCaptureFixture) -> None:
+    _reads(node, calls_joined=lambda: 0, calls_ringing=lambda: 1)
+    with caplog.at_level("INFO"):
+        held = nl.sleep_node(5.0)
+    assert node.calls == []
+    assert (held.skipped, held.calls_joined, held.calls_ringing) == (nl.SKIPPED_CALL_LIVE, 0, 1)
+    assert "a call is ringing on this device" in caplog.text and "joined on this device" not in caplog.text
+    assert nl.live_calls() == 1
+
+
+def test_a_joined_call_and_a_ring_together_are_both_named(node: FakeNode, caplog: pytest.LogCaptureFixture) -> None:
+    _reads(node, calls_joined=lambda: 1, calls_ringing=lambda: 2)
+    with caplog.at_level("INFO"):
+        held = nl.sleep_node(5.0)
+    assert node.calls == []
+    assert (held.skipped, held.calls_joined, held.calls_ringing) == (nl.SKIPPED_CALL_LIVE, 1, 2)
+    assert "a call is joined and a call is ringing on this device" in caplog.text
+    assert nl.live_call_counts() == nl.LiveCallCounts(joined=1, ringing=2)
+    assert nl.live_calls() == 3
+
+
+@pytest.mark.parametrize(("has", "lacks"), [("calls_joined", "calls_ringing"), ("calls_ringing", "calls_joined")])
+def test_a_wheel_with_only_one_of_the_reads_uses_the_one_it_has(
+    node: FakeNode, caplog: pytest.LogCaptureFixture, has: str, lacks: str
+) -> None:
+    live = [1]
+    _reads(node, **{has: lambda: live[0]})
+    with caplog.at_level("INFO"):
+        for _ in range(3):
+            held = nl.sleep_node(5.0)
+            assert held.skipped == nl.SKIPPED_CALL_LIVE
+            assert (held.calls_joined, held.calls_ringing) == ((1, 0) if has == "calls_joined" else (0, 1))
+        assert node.calls == []
+        live[0] = 0
+        assert nl.sleep_node(5.0).called is True
+    assert node.calls == ["background:5.0"]
+    said = _warnings(caplog, "has no")
+    assert len(said) == 1, said
+    assert f"{lacks}()" in said[0] and f"{has}()" not in said[0]
+    assert "cannot see a live call" not in said[0]  # it can see one kind of call, and says which it cannot
+
+
+@pytest.mark.parametrize("broken", ["calls_joined", "calls_ringing"])
+def test_a_read_that_raises_is_cannot_tell_and_the_node_sleeps(
+    node: FakeNode, caplog: pytest.LogCaptureFixture, broken: str
+) -> None:
+    """A phone that can never sleep on a broken read is the worse failure. The miss is a WARNING naming the type."""
+
+    def boom() -> int:
+        raise ConnectionResetError("node gone")
+
+    _reads(node, calls_joined=lambda: 0, calls_ringing=lambda: 0)
+    _reads(node, **{broken: boom})
+    with caplog.at_level("INFO"):
+        slept = nl.sleep_node(5.0)
+    assert (slept.called, slept.ok, slept.skipped) == (True, True, None)
+    assert node.calls == ["background:5.0"]
+    said = _warnings(caplog, "cannot tell")
+    assert len(said) == 1 and f"ciris_server.{broken}()" in said[0] and "ConnectionResetError: node gone" in said[0]
+
+
+def test_one_read_raising_does_not_hide_a_call_the_other_read_sees(node: FakeNode, caplog: pytest.LogCaptureFixture) -> None:
+    def boom() -> int:
+        raise RuntimeError("no")
+
+    _reads(node, calls_joined=boom, calls_ringing=lambda: 1)
+    with caplog.at_level("WARNING"):
+        held = nl.sleep_node(5.0)
+    assert node.calls == []
+    assert (held.skipped, held.calls_joined, held.calls_ringing) == (nl.SKIPPED_CALL_LIVE, 0, 1)
+    assert "RuntimeError" in caplog.text
+
+
+@pytest.mark.parametrize("answer", [None, "2", 2.0, True, [1]])
+def test_an_answer_that_is_not_a_count_is_cannot_tell(node: FakeNode, caplog: pytest.LogCaptureFixture, answer: object) -> None:
+    _reads(node, calls_joined=lambda: answer, calls_ringing=lambda: 0)
+    with caplog.at_level("WARNING"):
+        assert nl.sleep_node(5.0).called is True
+    assert len(_warnings(caplog, "cannot tell")) == 1 and "TypeError" in caplog.text
+
+
+def test_a_count_below_zero_is_no_call(node: FakeNode) -> None:
+    _reads(node, calls_joined=lambda: -1, calls_ringing=lambda: 0)
+    assert nl.live_call_counts() == nl.LiveCallCounts(0, 0)
     assert nl.sleep_node(5.0).called is True
+
+
+def test_a_forty_minute_call_is_eighty_graces_with_nothing_sent_then_one_sleep(node: FakeNode) -> None:
+    """The host asks once per grace for as long as the call lasts; the first ask after it ends sleeps."""
+    asked = [0]
+    graces_in_the_call = 40 * 60 // nl.CALLBACK_GRACE_S
+
+    def joined() -> int:
+        asked[0] += 1
+        return 1 if asked[0] <= graces_in_the_call else 0
+
+    _reads(node, calls_joined=joined, calls_ringing=lambda: 0)
+    results = [nl.sleep_node(5.0, "host:android") for _ in range(graces_in_the_call)]
+    assert graces_in_the_call == 80
+    assert {r.skipped for r in results} == {nl.SKIPPED_CALL_LIVE}
+    assert node.calls == [] and not nl.sleep_was_requested()
+    assert nl.sleep_node(5.0, "host:android").called is True  # within one grace of the call ending
+    assert node.calls == ["background:5.0"]
+    assert nl.wake_node().called is True
+
+
+def test_no_node_at_all_is_no_call_and_not_a_second_warning(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    monkeypatch.setitem(sys.modules, "ciris_server", None)  # `import ciris_server` raises ImportError
+    monkeypatch.setattr(nl, "_call_reads_missing_warned", False)
+    with caplog.at_level("WARNING"):
+        assert nl.live_call_counts() == nl.LiveCallCounts(0, 0)
+    assert caplog.records == []
+
+
+def test_a_held_sleep_tells_the_host_which_kind_of_call_in_the_json_it_reads(node: FakeNode) -> None:
+    """Android reads `skipped`, `calls_joined` and `calls_ringing` from this JSON (NodeLifecycle.heldForCall)."""
+    _reads(node, calls_joined=lambda: 0, calls_ringing=lambda: 1)
+    doc = json.loads(nl.sleep_node(5.0).model_dump_json())
+    assert (doc["skipped"], doc["calls_joined"], doc["calls_ringing"]) == ("call_live", 0, 1)
 
 
 def test_calls_the_sleep_left_are_a_warning(node: FakeNode, caplog: pytest.LogCaptureFixture) -> None:
@@ -267,6 +427,21 @@ def test_a_sleep_the_process_was_suspended_before_reading_is_not_dropped(node: F
     nl.handle_host_requests(tmp_path)
     assert node.calls == ["background:10.0", "foreground", "background:10.0"]
     assert nl.sleep_was_requested()
+
+
+def test_a_sleep_request_with_a_call_live_is_answered_call_live_and_nothing_is_sent(node: FakeNode, tmp_path: Path) -> None:
+    node.calls_joined = lambda: 1  # type: ignore[attr-defined]
+    node.calls_ringing = lambda: 0  # type: ignore[attr-defined]
+    _ask(tmp_path, 7, "background", "3.0")
+    assert len(nl.handle_host_requests(tmp_path)) == 1
+    ack = _ack(tmp_path, 7)
+    assert (ack["skipped"], ack["called"], ack["calls_joined"]) == ("call_live", False, 1)
+    assert node.calls == []
+    # the short sleep iOS has room for after a second look
+    node.calls_joined = lambda: 0  # type: ignore[attr-defined]
+    _ask(tmp_path, 8, "background", "3.0")
+    nl.handle_host_requests(tmp_path)
+    assert node.calls == ["background:3.0"]
 
 
 def test_a_background_request_with_no_readable_deadline_gets_the_ios_one(node: FakeNode, tmp_path: Path) -> None:
@@ -358,3 +533,54 @@ def test_both_shells_reach_this_module_and_nothing_else_for_the_node_verbs() -> 
     assert "start_host_request_thread" in ios
     for text in (android, ios):
         assert "ciris_server.enter_background" not in text and "ciris_server.enter_foreground" not in text
+
+
+def _block(text: str, opening: str) -> str:
+    """The brace-delimited block that starts at `opening` (which ends with its `{`)."""
+    start = text.index(opening) + len(opening)
+    depth, i = 1, start
+    while depth:
+        depth += {"{": 1, "}": -1}.get(text[i], 0)
+        i += 1
+    return text[start : i - 1]
+
+
+def test_android_keeps_the_service_up_and_asks_again_while_a_call_is_live() -> None:
+    """A call held the sleep off: the foreground service is what keeps the process, and the call, running."""
+    kotlin = (KOTLIN / "NodeLifecycle.kt").read_text(encoding="utf-8")
+    after_sleep = _block(kotlin, "private fun afterSleep(result: String?) {")
+    held = _block(after_sleep, "if (call != null) {")
+    assert "stopServiceForSleep" not in held and "stopForSleep" not in held
+    assert "sleepSent = false" in held  # nothing was sent, so the return to the foreground has nothing to wake
+    assert "startGrace(graceMs())" in held and held.rstrip().endswith("return")  # asks again, every grace
+    assert "PythonRuntimeService.showStatus(if (call.joined > 0) STATUS_CALL_JOINED else STATUS_CALL_RINGING)" in held
+    assert re.search(r'const val STATUS_CALL_JOINED = "A call is keeping CIRIS awake"', kotlin)
+    assert re.search(r'const val STATUS_CALL_RINGING = "An incoming call is keeping CIRIS awake"', kotlin)
+    # a result that is not call_live still ends with the service stopped
+    assert after_sleep.rstrip().endswith("stopServiceForSleep()")
+    # the three names the Python result carries
+    for name in ("skipped", "calls_joined", "calls_ringing"):
+        assert f'"{name}"' in kotlin and name in NodeLifecycleResult.model_fields
+    assert f'SKIPPED_CALL_LIVE = "{nl.SKIPPED_CALL_LIVE}"' in kotlin
+
+
+def test_ios_declares_no_background_mode_and_does_not_claim_to_keep_a_call_up() -> None:
+    """Calls keep the session alive is NOT met on iOS: with no background mode iOS suspends the app anyway.
+
+    If this fails because `UIBackgroundModes` was added: that is the owner's decision, and NodeLifecycle.swift
+    (its expiration handler cancels the grace), apps/ios/CLAUDE.md and this test all have to change with it.
+    """
+    declared = [
+        f.relative_to(ROOT).as_posix()
+        for f in [SWIFT / "Info.plist", SWIFT / "iosApp.entitlements", SWIFT.parent / "project.yml"]
+        if f.exists() and "UIBackgroundModes" in f.read_text(encoding="utf-8")
+    ]
+    assert declared == []
+    swift = (SWIFT / "NodeLifecycle.swift").read_text(encoding="utf-8")
+    logged = [line for line in swift.splitlines() if "NSLog(" in line]
+    assert not [line for line in logged if re.search(r"keeping CIRIS awake|stays awake for the call", line)]
+    assert len([line for line in logged if "call" in line and "NOT survive" in line]) == 2
+    held = _block(swift, 'if Self.skipped(answer) == "call_live" {')
+    assert "sleepSent = false" in held and "startGrace(afterCall: true)" in held and "endKeepAlive" not in held
+    guide = (SWIFT.parent / "CLAUDE.md").read_text(encoding="utf-8")
+    assert "UIBackgroundModes" in guide and "NOT met on iOS" in guide

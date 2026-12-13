@@ -230,7 +230,9 @@ object NodeLifecycle : DefaultLifecycleObserver {
      */
     private fun heldForCall(result: String?): HeldForCall? = try {
         result?.let { JSONObject(it) }
-            ?.takeIf { !it.isNull("skipped") && it.getString("skipped") == SKIPPED_CALL_LIVE }
+            // optString, not getString: a JSON read spelled getString("…") is read by the UI-strings
+            // guard (tests/logic/test_ui_strings_are_real.py) as a localization key.
+            ?.takeIf { !it.isNull("skipped") && it.optString("skipped") == SKIPPED_CALL_LIVE }
             ?.let { HeldForCall(joined = it.optInt("calls_joined", 0), ringing = it.optInt("calls_ringing", 0)) }
     } catch (e: Exception) {
         null

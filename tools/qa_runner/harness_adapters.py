@@ -58,6 +58,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, List, Optional, Protocol, Tuple
 
+from tools.qa_runner import harness_lifecycle as lifecycle_part
 from tools.qa_runner.harness_screen import ENTRY_SCREENS, AutomationScreen, ScreenError
 
 if TYPE_CHECKING:  # the engine is installed in the harness's jobs, not in the agent's own environment
@@ -626,6 +627,10 @@ def ios_launch_env(node_env: dict[str, str], base: dict[str, str]) -> dict[str, 
         "CIRIS_TESTING_MODE": "true",
         "CIRIS_MOCK_LLM": "true",
         "CIRIS_TRACE_RUN_KIND": base.get("CIRIS_TRACE_RUN_KIND") or "qa",
+        # A test-mode build does not put its node to sleep in the background unless it is told to (NodeLifecycle.swift,
+        # DEBUG builds only). The harness tells it: the app is in front for the whole of every other run, so this
+        # changes only a run that backgrounds it (a `cycles` run spec, CIRISHarness#47).
+        lifecycle_part.IOS_SLEEP_ENV: "true",
         **node_env,
     }
     return {**base, **{f"SIMCTL_CHILD_{k}": v for k, v in child.items()}}
@@ -711,6 +716,10 @@ class IOSHost:
         r = _simctl(["launch", udid, IOS_BUNDLE], 120, env=ios_launch_env(leg.node_env, dict(os.environ)))
         if r.returncode != 0:
             raise LegFailed(f"simctl launch {IOS_BUNDLE}: {_said(r)}")
+        # the `lifecycle` part is handed a device name, not this leg: tell it which simulator and which home
+        lifecycle_part.export_leg(
+            lifecycle_part.PhoneLeg(platform="ios", device_id=udid, home=leg.vars.get("ciris_home", ""))
+        )
         agent = f"http://127.0.0.1:{AGENT_PORT}"
         node = f"http://127.0.0.1:{NODE_PORT}"
         leg.vars["agent_url"] = agent
@@ -815,7 +824,11 @@ def android_props(node_env: dict[str, str], run_kind: str) -> List[Tuple[str, st
     """The `setprop`s the app reads at start, in place of the environment a desktop agent gets: test mode, the
     mock model, the run kind and the identity TTL the engine derived (leg.node_env)."""
     props = [("debug.CIRIS_TEST_MODE", "true"), ("debug.ciris.mock_llm", "true"),
-             ("debug.ciris.trace_run_kind", run_kind or "qa")]
+             ("debug.ciris.trace_run_kind", run_kind or "qa"),
+             # A test-mode build does not put its node to sleep in the background unless this is set (NodeLifecycle.kt,
+             # debuggable builds only). The app is in front for the whole of every other run, so it changes only a
+             # run that backgrounds it (a `cycles` run spec, CIRISHarness#47).
+             (lifecycle_part.ANDROID_SLEEP_PROP, "true")]
     props += [(ANDROID_PROPS[k], v) for k, v in node_env.items() if k in ANDROID_PROPS]
     unknown = sorted(set(node_env) - set(ANDROID_PROPS))
     if unknown:
@@ -910,10 +923,14 @@ class AndroidHost:
             if r.returncode != 0:
                 raise LegFailed(f"adb forward tcp:{port}: {_said(r)}")
         self._adb(leg, ["shell", "am", "force-stop", ANDROID_PACKAGE], 30)
-        r = self._adb(leg, ["shell", "am", "start", "-n", f"{ANDROID_PACKAGE}/{ANDROID_ACTIVITY}",
-                            "--es", "CIRIS_TEST_MODE", "true"], 60)
+        # the same intent the `lifecycle` part brings the app back with: an equal intent returns the running task
+        r = self._adb(leg, list(lifecycle_part.ANDROID_START), 60)
         if r.returncode != 0 or "Error" in r.stdout:
             raise LegFailed(f"am start: {_said(r)} {r.stdout.strip()[-300:]}")
+        # the `lifecycle` part is handed a device name, not this leg: tell it which device
+        lifecycle_part.export_leg(
+            lifecycle_part.PhoneLeg(platform="android", device_id=leg.vars["serial"], adb=self.adb)
+        )
         _start([sys.executable, str(ROOT / "tools" / "qa_runner" / "harness_android_mirror.py"), "--adb", self.adb,
                 "--serial", leg.vars["serial"], "--package", ANDROID_PACKAGE,
                 "--remote", f"{ANDROID_LOGS}/incidents_latest.log", "--out", leg.vars["incidents_log"]],
@@ -1035,10 +1052,29 @@ class NavigateFn(Protocol):
     def __call__(self, drv: AutomationScreen, other: dict[str, str]) -> Optional[str]: ...
 
 
+#: One for the process: the session it signs in before a cycle is the one it presents after it.
+app_lifecycle = lifecycle_part.AppLifecycle()
+
+
+def host_parts(host_fields: "set[str] | frozenset[str]") -> dict[str, object]:
+    """The parts this host registers with an engine whose Host has `host_fields`.
+
+    `lifecycle` (CIRISHarness#47) is offered only to an engine that has the part: `harness_ports.register` refuses
+    a part it does not know, so offering it to an older engine (v0.7.2) would fail every run of every leg.
+    """
+    parts: dict[str, object] = {"screen": screen, "navigator": navigator, "platform": platform}
+    if "lifecycle" in host_fields:
+        parts["lifecycle"] = app_lifecycle
+    return parts
+
+
 def register_host() -> "Host":
+    import dataclasses  # noqa: PLC0415
+
     from ciris_harness import harness_ports as ports  # noqa: PLC0415
 
-    return ports.register("CIRISAgent", screen=screen, navigator=navigator, platform=platform)
+    fields = frozenset(f.name for f in dataclasses.fields(ports.Host))
+    return ports.register("CIRISAgent", **host_parts(fields))
 
 
 def main(argv: Optional[List[str]] = None) -> int:

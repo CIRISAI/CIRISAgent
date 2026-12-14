@@ -95,6 +95,10 @@ class InferenceServerManager:
         server and we simply probe it for readiness. Either way we block
         until the ``/health`` endpoint responds successfully or
         ``ready_timeout_seconds`` elapses.
+
+        Callers on the boot path must not await this directly:
+        :class:`MobileLocalLLMService` runs it in a background task so the
+        agent never waits on the inference server to reach WORK.
         """
         if self._started:
             logger.debug("Inference server already started; ignoring duplicate start()")
@@ -203,7 +207,6 @@ class InferenceServerManager:
         timeout = self._config.ready_timeout_seconds
         deadline = asyncio.get_event_loop().time() + timeout
         interval = 0.5
-        last_error: Optional[str] = None
         while True:
             if self._owned_process and self._process is not None and self._process.returncode is not None:
                 self._last_exit_code = self._process.returncode
@@ -212,10 +215,16 @@ class InferenceServerManager:
                 return
             if asyncio.get_event_loop().time() >= deadline:
                 raise InferenceServerError(
-                    f"Inference server did not become ready within {timeout:.1f}s"
-                    + (f": {last_error}" if last_error else "")
+                    f"Inference server did not become ready within {timeout:.1f}s: "
+                    f"nothing answered {self._config.health_url()} ({self._startup_mode()})"
                 )
             await asyncio.sleep(interval)
+
+    def _startup_mode(self) -> str:
+        """How this manager expected a server to appear, for the not-ready error."""
+        if self._owned_process:
+            return f"spawned {self._config.server_binary}"
+        return "no server_binary configured: attached to a server this adapter does not start"
 
     async def _probe_health(self, *, timeout: float) -> bool:
         url = self._config.health_url()

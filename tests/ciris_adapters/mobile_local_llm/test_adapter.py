@@ -121,6 +121,7 @@ class TestAdapterLifecycle:
         await adapter.start()
         try:
             assert adapter._running is True  # type: ignore[attr-defined]
+            assert await adapter.llm_service.wait_for_startup(timeout=5.0) is True
             assert adapter.llm_service.available is True
             assert adapter._health_task is not None  # type: ignore[attr-defined]
         finally:
@@ -216,6 +217,8 @@ class TestAdapterLifecycle:
         cfg = MobileLocalLLMConfig(health_interval_seconds=0.05)
         adapter = MobileLocalLLMAdapter(runtime=None, adapter_config=cfg)
         adapter._running = True  # type: ignore[attr-defined]
+        # The loop probes only a server that came up; stand in for one.
+        adapter.llm_service._available = True  # type: ignore[attr-defined]
 
         health_task = asyncio.create_task(adapter._health_loop())  # type: ignore[attr-defined]
         await asyncio.sleep(0)

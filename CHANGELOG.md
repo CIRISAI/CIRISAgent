@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Phones no longer refuse new work for lack of memory when they have plenty** (#1454). The memory reading counted files the system keeps mapped as if CIRIS had used that memory, so every phone looked over its limit from the start. It now counts only what CIRIS itself uses.
 - **The store clean-up runs at most once a day** instead of a minute after every launch and then every hour (#1454). On a phone it rewrote the whole store under the first screen.
 - **Android: coming back to CIRIS shows the screen you left** (#1456). Tapping the "CIRIS running" notification, the launcher icon after an install, or the store's Open button could put a second copy of the main screen on top of the first, which sat on "LOADING SERVICES" for about 10 seconds and looked like a restart.
+- **An install using the on-device model no longer waits up to 30 seconds for that model at startup** (#1461).
 
 ### Added
 - **Phones: the node sleeps 30 seconds after you leave the app** (#1455). This saves battery and data while CIRIS is in the background. While CIRIS sleeps in the background its notification reads 'CIRIS is asleep', and returning wakes it without a restart.

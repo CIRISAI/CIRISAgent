@@ -94,7 +94,6 @@ async def test_one_signal_swaps_each_proxy_service_once_in_a_session_that_ran_se
     monkeypatch.setattr("ciris_engine.logic.runtime.billing_helpers.create_billing_provider", lambda token: billing)
     await reinitialize_billing_provider(runtime)
 
-    monkeypatch.delenv("OPENAI_API_BASE")  # the base URL is not what this is about
     monkeypatch.setenv("CIRIS_BILLING_GOOGLE_ID_TOKEN", "fresh.jwt.value")
     await bus.emit("token_refreshed", "openai_api_key")
 

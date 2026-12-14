@@ -14,7 +14,22 @@ import sys
 import time
 from enum import Enum
 from json import JSONDecodeError
-from typing import Any, Awaitable, Callable, Dict, List, NoReturn, Optional, Set, Tuple, Type, Union, cast
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Awaitable,
+    Callable,
+    Dict,
+    List,
+    NoReturn,
+    Optional,
+    Sequence,
+    Set,
+    Tuple,
+    Type,
+    Union,
+    cast,
+)
 from urllib.parse import urlparse
 
 import httpx
@@ -41,6 +56,7 @@ class LLMProvider(str, Enum):
     OPENAI_COMPATIBLE = "openai_compatible"  # For OpenRouter, Groq, Together, etc.
 
 
+from ciris_engine.config.ciris_services import is_ciris_proxy_url
 from ciris_engine.logic.config.llm_budget import LOCAL_PROVIDER_IDS, classify_provider, resolve_budget
 from ciris_engine.logic.registries.circuit_breaker import CircuitBreaker, CircuitBreakerConfig, CircuitBreakerError
 from ciris_engine.logic.services.base_service import BaseService
@@ -1151,6 +1167,39 @@ def _get_api_key_for_provider(provider: LLMProvider) -> str:
         return _env("OPENAI_API_KEY")
 
 
+#: The environment variables the PRIMARY service's base URL and model are read from, in the order they are
+#: read. Boot (ServiceInitializer) and a reload (`handle_token_refreshed`) both read these and no others, so
+#: a reload cannot resolve the primary's settings differently from the start that built it.
+PRIMARY_BASE_URL_ENV: Tuple[str, ...] = ("OPENAI_API_BASE",)
+PRIMARY_MODEL_ENV: Tuple[str, ...] = ("CIRIS_LLM_MODEL_NAME", "OPENAI_MODEL_NAME", "OPENAI_MODEL", "LLM_MODEL")
+
+
+def first_env(names: Sequence[str]) -> str:
+    """The first non-empty value among these environment variables, in order; "" when none is set."""
+    for name in names:
+        value = os.environ.get(name) or ""
+        if value:
+            return value
+    return ""
+
+
+def provider_api_key_from_env(provider: LLMProvider) -> str:
+    """The key the environment holds for a service of this provider that was built from the environment.
+
+    The provider's own variable, then the two OpenAI names kept for backward compatibility. Boot and a reload
+    both call this, so an Anthropic primary is never handed whatever OPENAI_API_KEY happens to hold.
+    """
+    return (
+        _get_api_key_for_provider(provider)
+        or os.environ.get("CIRIS_OPENAI_API_KEY")
+        or os.environ.get("OPENAI_API_KEY")
+        or ""
+    )
+
+
+if TYPE_CHECKING:
+    from ciris_engine.logic.services.infrastructure.resource_monitor import ResourceSignalBus
+
 logger = logging.getLogger(__name__)
 
 # Error pattern constants (DRY principle)
@@ -1223,6 +1272,20 @@ class OpenAICompatibleClient(BaseService, LLMServiceProtocol):
     # Type annotations for client attributes - actual type varies by provider
     client: Any  # AsyncOpenAI, AsyncAnthropic, or genai module
     instruct_client: Any  # Instructor-wrapped client
+
+    #: THIS service's own settings source: the environment variables its base URL and model were read from,
+    #: and the value each had when it was last applied. Empty: the service was not built from the environment,
+    #: and a reload leaves its base URL, its model and (off the proxy) its key exactly as they are.
+    #:
+    #: A reload re-reads a service's OWN source and nothing else. It used to apply OPENAI_API_BASE and
+    #: OPENAI_MODEL, the primary's settings, to every service that heard the signal: on a phone the EU
+    #: secondary was moved onto the primary's US URL at the first hourly token refresh, and the two-region
+    #: failover was one region from then on. See `follow_env_settings`.
+    _base_url_env: Tuple[str, ...] = ()
+    _model_env: Tuple[str, ...] = ()
+    _base_url_setting: str = ""
+    _model_setting: str = ""
+    _built_from_env: bool = False
 
     def __init__(
         self,
@@ -1733,15 +1796,27 @@ class OpenAICompatibleClient(BaseService, LLMServiceProtocol):
         )
 
     def update_base_url(self, new_base_url: str) -> None:
-        """Update the base URL on the OpenAI client.
+        """Move this service to a new base URL: its own setting changed.
 
-        Called when .env migration has updated OPENAI_API_BASE to new infrastructure URLs.
+        Called for a service built from the environment when the variable its base URL came from holds a new
+        value (a settings change, or a .env migration to new infrastructure URLs). The config follows, so
+        the next "is this the proxy" test is made on the URL the service now calls; and the failover list
+        follows, so a later rotation cannot carry the service back to the endpoints of the URL it left.
         """
-        old_base_url = str(self.client.base_url) if self.client.base_url else "None"
+        old_base_url = str(self.client.base_url) if getattr(self.client, "base_url", None) else "None"
 
-        self.client.base_url = new_base_url
+        if hasattr(self.client, "base_url"):
+            self.client.base_url = new_base_url
         if hasattr(self.instruct_client, "client") and hasattr(self.instruct_client.client, "base_url"):
             self.instruct_client.client.base_url = new_base_url
+        self.openai_config.base_url = new_base_url
+
+        endpoints = [url.rstrip("/") for url in getattr(self, "_endpoint_urls", [])]
+        if new_base_url.rstrip("/") in endpoints:
+            self._current_endpoint_index = endpoints.index(new_base_url.rstrip("/"))
+        else:
+            self._endpoint_urls = [new_base_url]
+            self._current_endpoint_index = 0
 
         logger.info(
             "[LLM_TOKEN] Base URL updated:\n" "  Old URL: %s\n" "  New URL: %s",
@@ -1749,13 +1824,95 @@ class OpenAICompatibleClient(BaseService, LLMServiceProtocol):
             new_base_url,
         )
 
+    def follow_env_settings(self, base_url_env: Sequence[str], model_env: Sequence[str]) -> None:
+        """Declare that this service was built from the process environment, and from which variables.
+
+        Called by whoever built it, with the names it read. Today that is the primary (and its replicas, which
+        share its config): `PUT /v1/setup/llm-config` rewrites the primary's key, base URL and model in .env
+        and then writes `.config_reload`, and the reload is how the running primary takes them up. Every other
+        service is built from something a reload does not touch, and keeps what it was built with.
+
+        The values are remembered as read NOW. A reload applies a setting when the VARIABLE changed, not when
+        the client happens to be on another URL: a primary that failed over to its second region is not
+        pulled back to the first by every hourly token refresh.
+        """
+        self._base_url_env = tuple(base_url_env)
+        self._model_env = tuple(model_env)
+        self._base_url_setting = first_env(self._base_url_env)
+        self._model_setting = first_env(self._model_env)
+        self._built_from_env = True
+
+    def _apply_own_settings(self, name: str) -> None:
+        """Take up a change to THIS service's base URL or model. A service with no source of its own: nothing."""
+        new_base_url = first_env(self._base_url_env)
+        if new_base_url and new_base_url.rstrip("/") != self._base_url_setting.rstrip("/"):
+            self._base_url_setting = new_base_url
+            self.update_base_url(new_base_url)
+
+        new_model = first_env(self._model_env)
+        if new_model and new_model != self._model_setting:
+            self._model_setting = new_model
+            if new_model != self.model_name:
+                old_model = self.model_name
+                self.model_name = new_model
+                self.openai_config.model_name = new_model
+                logger.info(
+                    "[LLM_TOKEN] %s model updated:\n  Old model: %s\n  New model: %s", name, old_model, new_model
+                )
+                # Reset circuit breaker since we're switching models
+                self.circuit_breaker.reset()
+
+    def listen_for_token_refresh(self, signal_bus: "ResourceSignalBus") -> bool:
+        """Register this service's own handler for `token_refreshed`, if a refresh has anything to give it.
+
+        EVERY place that builds a service calls this, whatever the service is; the service decides. It listens
+        when it is on the CIRIS proxy (its credential is the hour-lived ID token) or when it was built from
+        the environment (`follow_env_settings`). Any other service holds a key no refresh replaces, and is
+        not registered. Returns whether it is registered.
+
+        ONE HANDLER PER SERVICE. `handle_token_refreshed` is the only thing that swaps a service's key on a
+        refresh, and the signal bus ignores a second registration of the same handler.
+
+        THE BOOT WINDOW. The client renews its token at launch and may answer (`.config_reload`) while the
+        services are still being built: the watcher reloads .env and emits to whoever is registered by then.
+        A proxy service built from the env as it was before that answer, and registered after it, would hold
+        the old token until the next refresh. The same goes for one restored from a provider record that
+        stored the token of the day it was added. So a proxy service is given the token the environment
+        selects NOW: the key only, never the base URL or the model.
+        """
+        base_url = getattr(self.openai_config, "base_url", None) or ""
+        on_proxy = is_ciris_proxy_url(base_url)
+        if not on_proxy and not self._built_from_env:
+            return False
+
+        signal_bus.register("token_refreshed", self.handle_token_refreshed)
+
+        held = getattr(self.openai_config, "api_key", None)
+        if on_proxy and isinstance(held, str):
+            from ciris_engine.logic.utils.token_handshake import has_proxy_token, read_proxy_token
+
+            current, source = read_proxy_token() if has_proxy_token() else ("", "")
+            if current and current != held:
+                logger.info(
+                    "[TOKEN_HANDSHAKE] %s was built with a different token from the one selected now (%s); "
+                    "updating it",
+                    getattr(self, "service_name", type(self).__name__),
+                    source,
+                )
+                self.update_api_key(current)
+        return True
+
     async def handle_token_refreshed(self, signal: str, resource: str) -> None:
-        """Handle token_refreshed signal from ResourceMonitor.
+        """Handle the token_refreshed signal: take the new credential, and nothing that is not this service's.
 
-        Called when Android's TokenRefreshManager has updated .env with a fresh
-        Google ID token and the ResourceMonitor has reloaded environment variables.
+        The client wrote a fresh ID token into .env and the ResourceMonitor reloaded the environment. This is
+        the handler each service registers for itself (`listen_for_token_refresh`).
 
-        This is the signal handler registered with ResourceMonitor.signal_bus.
+        WHAT A REFRESH CHANGES:
+        - On the CIRIS proxy: the key, to the token the handshake selects. Every proxy service shares it.
+        - Built from the environment (`follow_env_settings`, the primary): its OWN base URL and model, when
+          the variable each came from changed; and, off the proxy, its own key.
+        - Anything else: nothing. A service is never given another service's base URL, model or key.
 
         Args:
             signal: The signal name ("token_refreshed")
@@ -1766,11 +1923,15 @@ class OpenAICompatibleClient(BaseService, LLMServiceProtocol):
         name = getattr(self, "service_name", type(self).__name__)
         logger.info("[LLM_TOKEN] %s received token_refreshed signal: %s for %s", name, signal, resource)
 
-        # Check if this service uses CIRIS proxy (JWT auth via Google/Apple ID token)
-        base_url = getattr(self.openai_config, "base_url", "") or ""
-        is_ciris_proxy = any(domain in base_url for domain in ("ciris.ai", "ciris-services"))
+        # Its own settings first, so the credential below is the one for the URL it will now call.
+        self._apply_own_settings(name)
 
-        # Read fresh API key from appropriate environment variable
+        # Is this service on the CIRIS proxy (JWT auth via Google/Apple ID token)? The one predicate, the
+        # same one that decided what the service was built with and whether it listens at all.
+        base_url = getattr(self.openai_config, "base_url", "") or ""
+        is_ciris_proxy = is_ciris_proxy_url(base_url)
+
+        source_var = ""
         if is_ciris_proxy:
             # CIRIS proxy uses JWT auth (Google/Apple ID token).
             #
@@ -1790,12 +1951,19 @@ class OpenAICompatibleClient(BaseService, LLMServiceProtocol):
             from ciris_engine.logic.utils.token_handshake import read_proxy_token
 
             new_api_key, source_var = read_proxy_token(current=self.openai_config.api_key or "")
+        elif self._built_from_env:
+            # Off the proxy and built from the environment: the key the environment holds for ITS provider,
+            # resolved as boot resolved it. This read plain OPENAI_API_KEY for every service, whatever its
+            # provider and whatever it was built from.
+            new_api_key = provider_api_key_from_env(self.openai_config.provider)
         else:
-            # Standard OpenAI-compatible service uses OPENAI_API_KEY
-            new_api_key = os.environ.get("OPENAI_API_KEY", "")
+            # Off the proxy with a key of its own (a secondary's CIRIS_OPENAI_API_KEY_2, a provider record).
+            # Nothing a token refresh rewrote is this service's.
+            logger.info("[LLM_TOKEN] %s is not on the CIRIS proxy and keeps its own key", name)
+            return
 
         if not new_api_key:
-            env_var = "CIRIS_BILLING_*_ID_TOKEN" if is_ciris_proxy else "OPENAI_API_KEY"
+            env_var = "CIRIS_BILLING_*_ID_TOKEN" if is_ciris_proxy else "API key for this provider"
             logger.warning("[LLM_TOKEN] No %s found in environment after refresh", env_var)
             return
 
@@ -1821,27 +1989,6 @@ class OpenAICompatibleClient(BaseService, LLMServiceProtocol):
                 )
             else:
                 logger.info("[LLM_TOKEN] API key unchanged after refresh - resetting circuit breaker")
-            self.circuit_breaker.reset()
-
-        # Also check if base URL changed (e.g. .env migration from legacy URLs)
-        new_base_url = os.environ.get("OPENAI_API_BASE", "")
-        if new_base_url and hasattr(self.client, "base_url"):
-            current_base_url = str(self.client.base_url).rstrip("/") if self.client.base_url else ""
-            if new_base_url.rstrip("/") != current_base_url:
-                self.update_base_url(new_base_url)
-
-        # Check if model changed (e.g. user changed model in Settings)
-        new_model = os.environ.get("OPENAI_MODEL", "")
-        if new_model and new_model != self.model_name:
-            old_model = self.model_name
-            self.model_name = new_model
-            self.openai_config.model_name = new_model
-            logger.info(
-                "[LLM_TOKEN] Model updated:\n  Old model: %s\n  New model: %s",
-                old_model,
-                new_model,
-            )
-            # Reset circuit breaker since we're switching models
             self.circuit_breaker.reset()
 
         logger.info("[LLM_TOKEN] Token refresh complete - %s ready for requests", name)
@@ -2656,10 +2803,13 @@ class OpenAICompatibleClient(BaseService, LLMServiceProtocol):
         self.last_fault_at = time.monotonic()
         base_url = self.openai_config.base_url or ""
 
-        if "ciris.ai" in base_url:
-            self.circuit_breaker.force_open(reason="ciris.ai 401 - billing or token error")
+        # The one predicate. This looked for the substring ciris.ai in the URL, which no proxy host has
+        # matched since the proxy moved to the ciris-services hosts: a 401 from the proxy was reported as an
+        # invalid API key and never asked the client for a new token.
+        if is_ciris_proxy_url(base_url):
+            self.circuit_breaker.force_open(reason="CIRIS proxy 401 - billing or token error")
             logger.error(
-                f"LLM AUTHENTICATION ERROR (401) - ciris.ai billing or token error.\n"
+                f"LLM AUTHENTICATION ERROR (401) - CIRIS proxy billing or token error.\n"
                 f"  Model: {self.model_name}\n"
                 f"  Provider: {base_url}\n"
                 f"  Circuit breaker forced open immediately.\n"

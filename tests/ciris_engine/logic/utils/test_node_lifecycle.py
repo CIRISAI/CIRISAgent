@@ -517,7 +517,8 @@ def test_no_three_minute_timer_is_left_in_the_phone_shells() -> None:
 
 
 def test_the_android_lifecycle_observer_is_the_process_not_the_service() -> None:
-    """The service is stopped when the node sleeps; an observer that died with it could never wake the node."""
+    """The observer outlives the service (Android can stop that for its time limit); one that died with it could
+    never wake the node."""
     service = (KOTLIN / "PythonRuntimeService.kt").read_text(encoding="utf-8")
     assert "ProcessLifecycleOwner" not in service.split("class PythonRuntimeService", 1)[1]
     assert "NodeLifecycle.install(this)" in (KOTLIN / "CIRISApplication.kt").read_text(encoding="utf-8")
@@ -556,12 +557,69 @@ def test_android_keeps_the_service_up_and_asks_again_while_a_call_is_live() -> N
     assert "PythonRuntimeService.showStatus(if (call.joined > 0) STATUS_CALL_JOINED else STATUS_CALL_RINGING)" in held
     assert re.search(r'const val STATUS_CALL_JOINED = "A call is keeping CIRIS awake"', kotlin)
     assert re.search(r'const val STATUS_CALL_RINGING = "An incoming call is keeping CIRIS awake"', kotlin)
-    # a result that is not call_live still ends with the service stopped
-    assert after_sleep.rstrip().endswith("stopServiceForSleep()")
     # the three names the Python result carries
     for name in ("skipped", "calls_joined", "calls_ringing"):
         assert f'"{name}"' in kotlin and name in NodeLifecycleResult.model_fields
     assert f'SKIPPED_CALL_LIVE = "{nl.SKIPPED_CALL_LIVE}"' in kotlin
+
+
+def _code(kotlin: str) -> str:
+    """Kotlin with its comments taken out (a comment may name what the code must not do)."""
+    return re.sub(r"//[^\n]*", "", re.sub(r"/\*.*?\*/", "", kotlin, flags=re.S))
+
+
+def test_android_keeps_the_foreground_service_while_the_node_sleeps() -> None:
+    """Eric, 2026-12-13, "Keep service, quiet": the service is what keeps the process. Stopped after the sleep,
+    the process was a cached one that Android froze and killed two minutes later ("EXCESSIVE CPU
+    USAGE"), and reopening the app was a cold start. The emulator scenario (android_lifecycle_crash.sh, scenario
+    2) is the proof on a device; this is the tripwire for the source."""
+    lifecycle = _code((KOTLIN / "NodeLifecycle.kt").read_text(encoding="utf-8"))
+    service = _code((KOTLIN / "PythonRuntimeService.kt").read_text(encoding="utf-8"))
+    every = {f.name: _code(f.read_text(encoding="utf-8")) for f in KOTLIN.glob("*.kt")}
+
+    # nothing in the app stops the service: not the lifecycle, not an activity, not a timer
+    assert [n for n, text in every.items() if "stopService(" in text or "stopForSleep" in text] == []
+    assert "stopSelf" not in lifecycle and not re.search(r"PythonRuntimeService\.stop\w*\(", lifecycle)
+    # the service stops itself in three places only: a start that was refused (twice, each with its startId),
+    # and Android's own time limit
+    assert len(re.findall(r"stopSelf\(startId\)", service)) == 2
+    assert len(re.findall(r"stopSelf\(\)", service)) == 1
+    timeout = _block(service, "override fun onTimeout(startId: Int, fgsType: Int) {")
+    assert "stopSelf()" in timeout and "stoppedByTimeLimit = true" in timeout and "isRunning = false" in timeout
+    assert "callAttr" not in timeout and "Python." not in timeout, "the time limit stops the service, never the runtime"
+
+    # asleep: the text changes, on the same silent channel, and the service is left alone
+    after_sleep = _block(lifecycle, "private fun afterSleep(result: String?) {")
+    assert "PythonRuntimeService.showStatus(STATUS_ASLEEP)" in _block(after_sleep, "if (slept(result)) {")
+    assert 'const val STATUS_ASLEEP = "CIRIS is asleep"' in lifecycle
+    assert "NotificationManager.IMPORTANCE_LOW" in service and "setSound" not in service and "setProgress" not in service
+    # a sleep that did not happen is not called one
+    slept = lifecycle.split("private fun slept(result: String?): Boolean", 1)[1].split("\n    }", 1)[0]
+    assert 'optBoolean("called", false)' in slept and 'optBoolean("ok", false)' in slept
+    assert "PythonRuntimeService.showStatus(STATUS_RUNNING)" in after_sleep
+    # the return: the text goes back, and the service is started again only after Android's limit stopped it
+    on_start = _block(lifecycle, "override fun onStart(owner: LifecycleOwner) {")
+    assert "PythonRuntimeService.showStatus(STATUS_RUNNING)" in on_start and 'const val STATUS_RUNNING = "CIRIS running"' in lifecycle
+    ensure = _block(lifecycle, "private fun ensureServiceRunning(from: String) {")
+    assert ensure.lstrip().startswith("if (!PythonRuntimeService.stoppedByTimeLimit || PythonRuntimeService.isRunning) return")
+    # a service started again attaches to the runtime that is already in the process
+    assert "if (!runtimeEntered.compareAndSet(false, true)) {" in service
+    assert "stoppedByTimeLimit = false" in _block(service, "override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {")
+    # quiet: the Wi-Fi multicast lock is let go while the node sleeps and taken again on the return
+    assert "PythonRuntimeService.holdMulticast(false)" in _block(after_sleep, "if (slept(result)) {")
+    assert "PythonRuntimeService.holdMulticast(true)" in on_start
+
+
+def test_the_emulator_scenario_fails_when_the_service_is_stopped_while_the_node_sleeps() -> None:
+    script = (ROOT / "tools" / "qa_runner" / "android_lifecycle_crash.sh").read_text(encoding="utf-8")
+    asleep = script.split('ASLEEP_HOLD_S=60', 1)[1].split('say "bring the app back', 1)[0]
+    assert 'service_up || fail2 "the foreground service was stopped' in asleep
+    assert "service_foreground || fail2" in asleep
+    assert '= "$pid_before" ] || fail2 "the process did not survive' in asleep
+    assert "answers http://127.0.0.1:8080/v1/system/health" in asleep
+    assert "the foreground service is still running after the node slept" not in script  # the old, opposite check
+    after = script.split('say "bring the app back', 1)[1]
+    assert "service_up; then whole=1" in after and '[ "$pid_after" = "$pid_before" ]' in after
 
 
 def test_ios_declares_no_background_mode_and_does_not_claim_to_keep_a_call_up() -> None:

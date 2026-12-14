@@ -42,7 +42,6 @@ from .routes import (
     users,
     verification,
     wa,
-    wallet,
 )
 
 # Import auth service
@@ -384,7 +383,6 @@ def create_app(runtime: Any = None, adapter_config: Any = None) -> FastAPI:
         verification.router,
         partnership.router,
         transparency.router,
-        wallet.router,
     ]
 
     for router in v1_routers:
@@ -435,7 +433,8 @@ def _declare_held_refusal(app: FastAPI) -> None:
         spec = generate()
         schemas = spec.setdefault("components", {}).setdefault("schemas", {})
         schemas.setdefault(
-            "AgentConditionRefusal", AgentConditionRefusal.model_json_schema(ref_template="#/components/schemas/{model}")
+            "AgentConditionRefusal",
+            AgentConditionRefusal.model_json_schema(ref_template="#/components/schemas/{model}"),
         )
         schemas.setdefault(
             "HeldRefusalBody",

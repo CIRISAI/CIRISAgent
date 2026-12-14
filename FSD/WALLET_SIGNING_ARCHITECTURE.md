@@ -1,5 +1,9 @@
 # Wallet Signing Architecture
 
+> **Status, 2026-12-13:** the wallet adapter this document describes is not in the tree at
+> present. The adapter, its `/v1/wallet/*` routes and its build-time secrets were removed; a wallet
+> adapter is to return later. This document is kept as the design record and is otherwise as written.
+
 ## FSD-WALLET-001: Unified Wallet Key Management via CIRISVerify
 
 **Status**: Implemented (CIRISVerify 1.3.1)

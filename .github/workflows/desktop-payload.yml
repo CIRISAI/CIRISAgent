@@ -39,6 +39,10 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
+      # Three of the five targets at a time. The legs take 2 to 12 minutes, so a
+      # release waits a few minutes longer for its installers; in exchange one
+      # push holds three runners here instead of five.
+      max-parallel: 3
       matrix:
         include:
           - target: windows-x86_64
@@ -125,4 +129,3 @@ jobs:
           name: desktop-payload-${{ matrix.target }}
           path: dist-payload/*
           retention-days: 30
-

@@ -18,7 +18,7 @@ import logging
 import os
 import sys
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import Callable, List, Optional, Tuple
 
 # Set once the runtime is up, so Android's memory-pressure callback -- which
 # arrives on whatever thread Chaquopy calls from -- can report into the running
@@ -875,6 +875,90 @@ def verify_code_integrity(package_names: list = None, save_to_file: bool = True)
     return True, results
 
 
+# =============================================================================
+# HARNESS PROPERTIES (debuggable builds only)
+# =============================================================================
+# An Android app takes no environment from its launcher (`am start` extras reach the Kotlin activity, not this
+# Python), so a QA harness writes `debug.ciris.*` system properties with `adb shell setprop` -- the channel
+# mock_llm_guard.ANDROID_RUN_KIND_PROP already uses for the run kind. Two more, read here before the runtime (and
+# the embedded ciris-server node) starts:
+#   debug.ciris.node_identity_ttl_s -> CIRIS_NODE_IDENTITY_TTL_S  (the node's identity lifetime; whole seconds >= 600,
+#                                                                   the node's floor, CIRISServer src/identity_ttl.rs)
+#   debug.ciris.mock_llm            -> CIRIS_MOCK_LLM              (exactly "true" or "1")
+# Honoured ONLY on a debuggable build: a release build never takes its identity lifetime, or a mock model, from a
+# property. The mock LLM never loads unless explicitly requested; on a debug build this property is that request,
+# and each honoured property is logged at INFO with its name and value so it is never silent. An environment
+# variable already set wins.
+HARNESS_TTL_PROP = "debug.ciris.node_identity_ttl_s"
+HARNESS_MOCK_LLM_PROP = "debug.ciris.mock_llm"
+IDENTITY_TTL_ENV = "CIRIS_NODE_IDENTITY_TTL_S"
+IDENTITY_TTL_FLOOR_S = 600
+_FLAG_DEBUGGABLE = 0x2  # android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE
+
+
+def _getprop(name: str) -> str:
+    """One system property, empty when absent or unreadable."""
+    try:
+        import subprocess
+
+        return (subprocess.run(["getprop", name], capture_output=True, text=True, timeout=5).stdout or "").strip()
+    except Exception:  # noqa: BLE001 - absence is the normal case
+        return ""
+
+
+def _build_is_debuggable() -> Tuple[bool, str]:
+    """(debuggable, which check said so): ApplicationInfo.FLAG_DEBUGGABLE through Chaquopy's Java bridge, else the
+    package name's `.debug` suffix (the debug build type's applicationIdSuffix) when the bridge is unreachable."""
+    try:
+        from java import jclass  # type: ignore[import-not-found]  # Chaquopy's bridge, on-device only
+
+        app = jclass("com.chaquo.python.Python").getPlatform().getApplication()
+        return bool(app.getApplicationInfo().flags & _FLAG_DEBUGGABLE), "ApplicationInfo.FLAG_DEBUGGABLE"
+    except Exception:  # noqa: BLE001 - off-device, or a bridge without getApplication()
+        return ANDROID_PACKAGE_NAME.endswith(".debug"), f"package name {ANDROID_PACKAGE_NAME!r}"
+
+
+def apply_harness_properties(
+    environ: "os._Environ[str] | dict[str, str]",
+    getprop: Callable[[str], str] = _getprop,
+    debuggable: Optional[Tuple[bool, str]] = None,
+) -> List[str]:
+    """Map the harness's debug.ciris.* properties into `environ`. Returns the variables it set."""
+    wanted = {
+        name: getprop(prop)
+        for name, prop in ((IDENTITY_TTL_ENV, HARNESS_TTL_PROP), ("CIRIS_MOCK_LLM", HARNESS_MOCK_LLM_PROP))
+    }
+    if not any(wanted.values()):
+        return []
+    is_debug, check = debuggable if debuggable is not None else _build_is_debuggable()
+    if not is_debug:
+        logger.warning(f"debug.ciris.* harness properties ignored: not a debuggable build ({check})")
+        return []
+    applied: List[str] = []
+    ttl = wanted[IDENTITY_TTL_ENV]
+    if ttl:
+        if environ.get(IDENTITY_TTL_ENV, "").strip():
+            logger.info(f"{HARNESS_TTL_PROP}={ttl!r} ignored: {IDENTITY_TTL_ENV} is already set in the environment")
+        elif ttl.isdigit() and int(ttl) >= IDENTITY_TTL_FLOOR_S:
+            environ[IDENTITY_TTL_ENV] = ttl
+            applied.append(IDENTITY_TTL_ENV)
+            logger.info(f"harness property honoured ({check}): {HARNESS_TTL_PROP}={ttl} -> {IDENTITY_TTL_ENV}")
+        else:
+            logger.warning(f"{HARNESS_TTL_PROP}={ttl!r} ignored: not whole seconds >= {IDENTITY_TTL_FLOOR_S}")
+    mock = wanted["CIRIS_MOCK_LLM"]
+    if mock:
+        if environ.get("CIRIS_MOCK_LLM", "").strip():
+            logger.info(f"{HARNESS_MOCK_LLM_PROP}={mock!r} ignored: CIRIS_MOCK_LLM is already set in the environment")
+        elif mock in ("true", "1"):
+            environ["CIRIS_MOCK_LLM"] = "true"
+            applied.append("CIRIS_MOCK_LLM")
+            logger.info(f"harness property honoured ({check}): {HARNESS_MOCK_LLM_PROP}={mock} -> CIRIS_MOCK_LLM=true "
+                        "(the MOCK LLM, explicitly requested)")
+        else:
+            logger.warning(f"{HARNESS_MOCK_LLM_PROP}={mock!r} ignored: only \"true\" or \"1\" request the mock LLM")
+    return applied
+
+
 def setup_android_environment():
     """Configure environment for Android on-device operation.
 
@@ -962,6 +1046,9 @@ def setup_android_environment():
         "RUST_LOG",
         "info,ciris_verify_core=info,ciris_edge=debug,leviculum=debug,reticulum_core=debug,ciris_server=info",
     )
+
+    # The QA harness's debug.ciris.* properties (debuggable builds only), after .env so a value set there wins too.
+    apply_harness_properties(os.environ)
 
     # Optimize for low-resource devices
     os.environ.setdefault("CIRIS_MAX_WORKERS", "1")
@@ -1147,6 +1234,26 @@ def on_trim_memory(level: str) -> str:
         if monitor is not None:
             loop.call_soon_threadsafe(monitor.record_release, result)
     return result.model_dump_json()
+
+
+def node_enter_background(deadline_secs: float = 5.0) -> str:
+    """The app has been in the background past the callback grace: put the node to sleep.
+
+    Called by the Kotlin shell (NodeLifecycle) on its one lifecycle thread, in
+    the order the lifecycle events happened; blocks for up to the deadline.
+    Everything that matters is in ciris_engine.logic.utils.node_lifecycle,
+    which never raises. Returns the result as JSON.
+    """
+    from ciris_engine.logic.utils.node_lifecycle import sleep_node
+
+    return sleep_node(float(deadline_secs), "host:android").model_dump_json()
+
+
+def node_enter_foreground() -> str:
+    """The app is in use again: wake the node, if it was put to sleep. Same thread, same rules."""
+    from ciris_engine.logic.utils.node_lifecycle import wake_node
+
+    return wake_node("host:android").model_dump_json()
 
 
 def main():

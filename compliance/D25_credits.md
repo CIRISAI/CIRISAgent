@@ -88,7 +88,7 @@ CIRIS uses credit records (CommonsCredits — non-monetary recognition of substr
 - `FSD/COMMONS_CREDITS.md` — the full Commons Credits specification
 - `ciris_engine/schemas/services/agent_credits.py:1-19` — explicit declaration: NOT tokens, NOT currency, NOT on-chain. Recognition only.
 - `ciris_engine/schemas/services/agent_credits.py:15-16` — `k_eff` (effective diversity) cited as the core quality measurement (CCA paper, Zenodo 18217688)
-- The USDC wallet adapter (`ciris_adapters/wallet/`) is *explicitly separate* from Commons Credits — that adapter is for paying for services only (see `agent_credits.py:14`)
+- Commons Credits are *explicitly separate* from any payment rail — no credit is ever a payment (see `agent_credits.py:14`)
 
 Proposed pointer (from seed): `CIRISBilling Commons Credits + CIRIS_COMPREHENSIVE_GUIDE 'Commons Credits' section`
 

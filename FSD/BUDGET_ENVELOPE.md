@@ -4,6 +4,22 @@
 **Issues:** #938 (task envelope), #905 (tool gate), #939 (wallet spend path), #942 (inert `requires_approval`), #944 (unsigned WA resolutions)
 **Companions:** `FSD/TASK_ENVELOPE.md` (the task-identity half) · `FSD/HITL_APPROVAL_SURFACE.md` (the human-facing half) · `FSD/THREAT_MODEL_2.9.7.md` (where this control sits among the others)
 
+> **Status, 2026-12-13: nothing spends through this envelope at present.** The wallet adapter was
+> removed from the tree (a wallet adapter is to return later), and it was the only spender. The rest
+> of this document is as written and describes the design with a wallet loaded. Until one returns:
+>
+> - `authorize_spend` and `record_spend` have no production caller. The enforcement point named
+>   below, `WalletToolService._execute_send_money`, is not in the tree.
+> - `trust_headroom` on `GET /v1/tickets/{id}/budget` is always `null`: `_resolve_trust_envelope`
+>   lived in the wallet tool service and read the wallet's `spending_limits`.
+> - The ceiling check at issuance (`_resolve_trust_ceiling`) is always skipped, so a grant of any
+>   size can be issued. Issuance was always advisory: `authorize_spend` takes
+>   `min(grant, trust envelope)` at spend time and a grant carries `expires_at`, so an oversized
+>   grant does not by itself widen a later spend. It does sit on the ticket as a figure no ceiling
+>   was applied to, and unexpired grants should be looked at when a spender returns.
+> - The issuance side is unchanged and still works: the `propose_budget` tool, the WA-signed grant
+>   route, and the per-ticket ledger.
+
 ---
 
 ## The problem

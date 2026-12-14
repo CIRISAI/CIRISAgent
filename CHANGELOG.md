@@ -5,6 +5,32 @@ All notable changes to CIRIS Agent will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.9] - 2026-12-13
+
+### Fixed
+- **Phones: the app no longer freezes while the node catches up** (#1454). On 3.0.8 a phone could show a spinning chat screen for about 40 seconds after launch and refuse new messages from its first minute. Three things that held up every answer now run in the background: the sign-in check on each request, the store clean-up, and the count of pending work. A slow node now gets "try again" answers instead of a frozen app.
+- **Phones no longer refuse new work for lack of memory when they have plenty** (#1454). The memory reading counted files the system keeps mapped as if CIRIS had used that memory, so every phone looked over its limit from the start. It now counts only what CIRIS itself uses.
+- **The store clean-up runs at most once a day** instead of a minute after every launch and then every hour (#1454). On a phone it rewrote the whole store under the first screen.
+- **Android: coming back to CIRIS shows the screen you left** (#1456). Tapping the "CIRIS running" notification, the launcher icon after an install, or the store's Open button could put a second copy of the main screen on top of the first, which sat on "LOADING SERVICES" for about 10 seconds and looked like a restart.
+- **An install using the on-device model no longer waits up to 30 seconds for that model at startup** (#1461).
+
+### Added
+- **Phones: the node sleeps 30 seconds after you leave the app** (#1455). This saves battery and data while CIRIS is in the background. While CIRIS sleeps in the background its notification reads 'CIRIS is asleep', and returning wakes it without a restart.
+- **Android: a call keeps CIRIS awake** (#1455). While you are in a call or one is ringing, the node is not put to sleep, and the notification says a call is keeping CIRIS awake. It sleeps once the call has ended and the 30 seconds have passed.
+- **A record of what held the app up.** If the app stops answering for more than 5 seconds, it writes what every part of it was doing to `logs/stall_stacks.log`, so a freeze can be reported with its cause (#1454).
+
+### Changed
+- **Server 0.6.13:** a phone now receives only the network rows it needs, so it no longer freezes or fills its storage while catching up; leaving the app lets the node sleep within its 5-second deadline.
+- **Client 0.6.11:** the wallet screens are gone; the on-device model shows as unavailable for new setups while it gets more testing (an install already using it keeps working); returning to the app no longer replays the startup screen; 30 seconds after you leave the app it stops calling the agent until you come back, except during a call or a ring.
+- **Testing: first-run setup on all five platforms is driven by CIRISHarness** (#1452), using the client's own setup scripts for the pinned client version. This also checks the phone's sleep and return.
+
+### Removed
+- **The wallet adapter is removed for now** (#1457). A wallet adapter will be brought back later once appropriate technology exists. The wallet screens' requests (`/v1/wallet/*`) are no longer answered by the agent. No key material is touched: nothing deletes, exports or moves a wallet key that is already on your device. The spending limits (the budget envelope) stay in place for when a wallet returns.
+
+### Fixed (other)
+- An agent installed with pip and started from any folder finds its adapters (it looked in the current folder).
+- Windows: another program closing its connection is no longer logged as an agent error.
+
 ## [3.0.8] - 2026-12-13
 
 ### Changed

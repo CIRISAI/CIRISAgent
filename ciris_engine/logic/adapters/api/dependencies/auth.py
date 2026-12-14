@@ -8,10 +8,12 @@ Supports:
 - Ingress authentication via registered providers (e.g., HA Supervisor, CIRISMedical)
 """
 
+import asyncio
+import functools
 import logging
 import re
 from datetime import datetime, timezone
-from typing import Any, Callable, Dict, List, NoReturn, Optional, Set
+from typing import Any, Callable, Dict, List, NoReturn, Optional, Set, Tuple
 
 from fastapi import Depends, Header, HTTPException, Request, status
 
@@ -387,8 +389,72 @@ def resolve_substrate_session(token: str) -> Dict[str, Any]:
     return dict(resolved)
 
 
+#: How long a route waits for the substrate's verdict on a session token. The read is one
+#: in-process row lookup; past this the substrate is not answering, and the caller gets the
+#: "could not judge" answer (503) while the read itself is left to finish.
+SUBSTRATE_SESSION_WAIT_SECONDS = 8.0
+
+#: Session reads in flight, by (event loop, token): callers presenting the same token while
+#: one read is out share it. Nothing is kept once a read ends, so a logout or a refresh is
+#: seen by the very next request.
+_session_reads: Dict[Tuple[int, str], "asyncio.Future[Dict[str, Any]]"] = {}
+
+
+def _session_read_ended(key: Tuple[int, str], read: "asyncio.Future[Dict[str, Any]]") -> None:
+    if _session_reads.get(key) is read:
+        del _session_reads[key]
+    if not read.cancelled():
+        read.exception()  # mark it retrieved: every waiter may already have timed out
+
+
+async def resolve_substrate_session_off_loop(token: str) -> Dict[str, Any]:
+    """`resolve_substrate_session`, for a caller on the event loop.
+
+    `ciris_server.resolve_bearer` blocks its calling thread until the node's own
+    runtime answers, with no timeout. Called on the event loop, as both
+    authenticators did, every request with a `sess:` token stopped the whole API
+    for as long as the node took: on a phone on 3.0.8 the chat history read waited
+    38 s and two trust reads timed out at 30 s while the node was busy after start.
+
+    So the read runs on a worker thread, and the wait for it is bounded. Requests
+    carrying the same token share one read in flight (one thread per token, not
+    per request, however long the node takes). A wait that runs out is "could not
+    judge" (503), never a refusal: the contract of `resolve_substrate_session`
+    is unchanged, including the 401 for a verdict and the 503 for an outage.
+    """
+    loop = asyncio.get_running_loop()
+    key = (id(loop), token)
+    read = _session_reads.get(key)
+    if read is None:
+        read = loop.run_in_executor(None, resolve_substrate_session, token)
+        _session_reads[key] = read
+        read.add_done_callback(functools.partial(_session_read_ended, key))
+    try:
+        return dict(await asyncio.wait_for(asyncio.shield(read), timeout=SUBSTRATE_SESSION_WAIT_SECONDS))
+    except asyncio.TimeoutError:
+        logger.warning(
+            "auth: the substrate did not judge a session token within %.0f s. Answering 503, not 401: "
+            "the token was NOT judged. The read is still out and later requests share it.",
+            SUBSTRATE_SESSION_WAIT_SECONDS,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=_identity_unavailable_detail(),
+            headers={"Retry-After": "2"},
+        ) from None
+
+
+async def substrate_session_auth(request: Optional[Request], auth_service: APIAuthService, token: str) -> AuthContext:
+    """`_handle_substrate_session_auth` for the event loop: the node read runs off it."""
+    resolved = await resolve_substrate_session_off_loop(token)
+    return _handle_substrate_session_auth(request, auth_service, token, resolved)
+
+
 def _handle_substrate_session_auth(
-    _request: Request, _auth_service: APIAuthService, token: str
+    _request: Optional[Request],
+    _auth_service: APIAuthService,
+    token: str,
+    resolved: Optional[Dict[str, Any]] = None,
 ) -> AuthContext:
     """Verify a node-minted `sess:` token by asking the SUBSTRATE, not ourselves.
 
@@ -413,7 +479,9 @@ def _handle_substrate_session_auth(
     judged; do not treat this as a rejection") precisely because that collapse is
     the tempting one to write.
     """
-    resolved = resolve_substrate_session(token)
+    # Blocking unless `resolved` is passed: on the event loop use `substrate_session_auth`.
+    if resolved is None:
+        resolved = resolve_substrate_session(token)
 
     wa_id = resolved["wa_id"]
     role = UserRole(resolved["role"]) if resolved.get("role") else UserRole.OBSERVER
@@ -678,7 +746,7 @@ async def get_auth_context(  # NOSONAR - FastAPI requires async for dependency i
     # Disjoint families, neither verifying the other's. This says so out loud
     # rather than making the next person bisect it. See CIRISAgent#1028.
     if api_key.startswith(SUBSTRATE_SESSION_PREFIX):
-        return _handle_substrate_session_auth(request, auth_service, api_key)
+        return await substrate_session_auth(request, auth_service, api_key)
 
     # Check if this is a service token
     if api_key.startswith("service:"):

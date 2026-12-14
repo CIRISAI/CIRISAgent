@@ -113,7 +113,7 @@ class ToolCapability(str, Enum):
     ``spotify_player``, ``camsnap``)."""
 
     SPEND_FUNDS = "spend:funds"
-    """Move money or incur a purchase obligation (wallet adapter, ``ordercli``)."""
+    """Move money or incur a purchase obligation (``ordercli``)."""
 
     MANAGE_SELF = "manage:self"
     """Change the agent's own runtime: adapter lifecycle, config,

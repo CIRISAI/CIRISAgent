@@ -265,9 +265,7 @@ def run_tree_verify(
         agent_root = resolve_install_root()
 
     if not agent_version or not agent_root:
-        logger.warning(
-            f"[tree_verify] missing inputs: agent_version={agent_version!r} agent_root={agent_root!r}"
-        )
+        logger.warning(f"[tree_verify] missing inputs: agent_version={agent_version!r} agent_root={agent_root!r}")
         return None
 
     include_roots, exempt_dirs, exempt_extensions = _canonical_tree_walk_rules()
@@ -304,11 +302,9 @@ def run_tree_verify(
     # v1.14.0 split: `failed_files` contains ONLY hard failures (hash_mismatch,
     # extra). Files in the manifest but not on disk live in `missing_files`, which
     # we track separately as `missing_modules` — soft/informational rather than
-    # an L4-gating failure. CIRISVerify#15 → CIRISAgent#742. Build-time-only
-    # artifacts like `_build_secrets.py` (mobile bundles ship it for the wallet
-    # provider's runtime secrets read; desktop wheel intentionally excludes it
-    # for distribution security) appear here on desktop installs and shouldn't
-    # block L4.
+    # an L4-gating failure. CIRISVerify#15 → CIRISAgent#742. A file one
+    # platform's bundle ships and another's intentionally excludes appears here
+    # on the platform without it and shouldn't block L4.
     def _file_entries(entries: Any, default_kind: str) -> Dict[str, str]:
         collapsed: Dict[str, str] = {}
         for f in entries or []:

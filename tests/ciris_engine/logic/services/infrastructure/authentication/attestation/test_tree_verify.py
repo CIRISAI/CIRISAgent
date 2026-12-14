@@ -6,6 +6,7 @@ the FFI seam (``tree_verify._ffi_verify_tree`` for the mapping layer,
 ``tree_verify._load_verify_ffi_lib`` / a fake CDLL for the ctypes layer) to
 keep the suite hermetic and fast.
 """
+
 from __future__ import annotations
 
 import ctypes
@@ -17,7 +18,6 @@ from typing import Any, Dict, List, Optional
 from unittest.mock import MagicMock, patch
 
 from ciris_engine.logic.services.infrastructure.authentication.attestation import tree_verify
-
 
 # ---------------------------------------------------------------------------
 # get_default_agent_version
@@ -308,9 +308,7 @@ def test_run_tree_verify_project_is_parameterizable(tmp_path):
     fake_ffi = MagicMock(return_value=_stub_verify_tree_result(project="ciris-lens-core"))
 
     with patch.object(tree_verify, "_ffi_verify_tree", fake_ffi):
-        result = tree_verify.run_tree_verify(
-            agent_version="0.4.1", agent_root=str(tmp_path), project="ciris-lens-core"
-        )
+        result = tree_verify.run_tree_verify(agent_version="0.4.1", agent_root=str(tmp_path), project="ciris-lens-core")
 
     assert result is not None
     # The override flows straight into the FFI request...
@@ -352,7 +350,7 @@ def test_run_tree_verify_failed_files_captured(tmp_path):
 def test_run_tree_verify_missing_files_separate_from_failed(tmp_path):
     """TreeVerifyResult.missing_files lands in `missing_modules`, not
     `failed_modules`. The platform-asymmetric build artifact case
-    (e.g., `_build_secrets.py` shipped only by mobile bundles) reports here
+    (a file shipped only by one platform's bundle) reports here
     as soft / informational rather than as a hard L4-gating failure.
     CIRISVerify#15 → CIRISAgent#742.
     """
@@ -360,7 +358,7 @@ def test_run_tree_verify_missing_files_separate_from_failed(tmp_path):
         valid=True,
         files_passed=119,
         failed_files=[],
-        missing_files=[{"path": "ciris_adapters/wallet/providers/_build_secrets.py", "kind": "missing"}],
+        missing_files=[{"path": "ciris_adapters/example/platform_only.py", "kind": "missing"}],
     )
     with patch.object(tree_verify, "_ffi_verify_tree", MagicMock(return_value=fake_result)):
         result = tree_verify.run_tree_verify(agent_version="2.8.7", agent_root=str(tmp_path))
@@ -371,7 +369,7 @@ def test_run_tree_verify_missing_files_separate_from_failed(tmp_path):
     assert result["failed_modules"] == {}
     # Missing landed in the soft bucket.
     assert result["modules_missing"] == 1
-    assert result["missing_modules"] == {"ciris_adapters/wallet/providers/_build_secrets.py": "missing"}
+    assert result["missing_modules"] == {"ciris_adapters/example/platform_only.py": "missing"}
 
 
 def test_run_tree_verify_tolerates_absent_file_buckets(tmp_path):

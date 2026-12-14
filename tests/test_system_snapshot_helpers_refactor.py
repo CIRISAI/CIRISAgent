@@ -368,7 +368,7 @@ class TestHelperFunctions:
         assert _extract_adapter_type("api_service_v2") == "api_service_v2"
         # Known adapters are preserved
         assert _extract_adapter_type("home_assistant") == "home_assistant"
-        assert _extract_adapter_type("wallet") == "wallet"
+        assert _extract_adapter_type("weather") == "weather"
 
     def test_extract_adapter_type_without_underscore(self):
         """Test extracting adapter type without underscore."""
@@ -377,7 +377,7 @@ class TestHelperFunctions:
 
     def test_extract_adapter_type_strips_numeric_suffix(self):
         """Test that numeric suffixes are stripped."""
-        assert _extract_adapter_type("wallet_12345") == "wallet"
+        assert _extract_adapter_type("weather_12345") == "weather"
         assert _extract_adapter_type("test_123") == "test"
 
     def test_validate_tool_infos_success(self):

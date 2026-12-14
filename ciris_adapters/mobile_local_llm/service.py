@@ -11,6 +11,7 @@ healthy=False so the bus falls back to a hosted LLM provider.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from typing import Any, Dict, List, Optional, Tuple, Type, cast
@@ -52,6 +53,10 @@ class MobileLocalLLMService(BaseService, LLMServiceProtocol):
         self._capability: Optional[DeviceCapabilityReport] = capability_report
         self._available = False  # flips to True once server is up and variant is supported
         self._started_at: Optional[float] = None
+        # Background task that brings the inference server up. start() never
+        # awaits it: adapter start gates the agent reaching WORK, and the
+        # server may take ready_timeout_seconds (or never come up at all).
+        self._startup_task: Optional[asyncio.Task[None]] = None
 
         # Rollup metrics (reported via get_metrics()).
         self._total_requests = 0
@@ -100,16 +105,38 @@ class MobileLocalLLMService(BaseService, LLMServiceProtocol):
         """True when the local server is running and handling requests."""
         return self._available
 
+    @property
+    def starting(self) -> bool:
+        """True while the inference server is still being brought up in the background."""
+        return self._startup_task is not None and not self._startup_task.done()
+
+    async def wait_for_startup(self, timeout: Optional[float] = None) -> bool:
+        """Wait for the background server start to finish; return :attr:`available`.
+
+        Never raises and never cancels the start: a timeout only ends this
+        wait. Returns at once when no start is in progress.
+        """
+        task = self._startup_task
+        if task is not None and not task.done():
+            await asyncio.wait({task}, timeout=timeout)
+        return self._available
+
     # ------------------------------------------------------------------
     # Lifecycle
     # ------------------------------------------------------------------
 
     async def start(self) -> None:
-        """Probe device capability, start the server, and become available.
+        """Probe device capability and start the server in the background.
 
         This never raises on capability failure — it just stays unavailable.
         That keeps the adapter safe to load on every device: weak phones
         silently fall back to the hosted LLM bus provider.
+
+        It also never waits for the inference server. The server is brought
+        up by a background task; until it is ready the service is unhealthy,
+        and a call that arrives meanwhile waits for readiness (see
+        :meth:`call_llm_structured`). A server that never becomes ready logs
+        one ERROR and leaves the service unavailable.
         """
         await super().start()
         self._started_at = time.time()
@@ -140,6 +167,16 @@ class MobileLocalLLMService(BaseService, LLMServiceProtocol):
             )
             return
 
+        logger.info(
+            "MobileLocalLLM: starting local inference server in the background (ready timeout %.1fs)",
+            self._config.ready_timeout_seconds,
+        )
+        self._startup_task = asyncio.create_task(
+            self._start_server(self._capability), name="mobile-local-llm-server-start"
+        )
+
+    async def _start_server(self, capability: DeviceCapabilityReport) -> None:
+        """Bring the inference server up; flip to available only once it answers."""
         try:
             await self._server.start()
         except InferenceServerError as exc:
@@ -155,13 +192,18 @@ class MobileLocalLLMService(BaseService, LLMServiceProtocol):
         logger.info(
             "MobileLocalLLM ready: variant=%s tier=%s endpoint=%s",
             self._config.model_variant.value,
-            self._capability.tier.value,
+            capability.tier.value,
             self._config.base_url(),
         )
 
     async def stop(self) -> None:
         """Tear down the local server and mark ourselves unavailable."""
         self._available = False
+        task = self._startup_task
+        self._startup_task = None
+        if task is not None and not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
         try:
             await self._server.stop()
         except Exception as exc:  # pragma: no cover - defensive
@@ -246,6 +288,10 @@ class MobileLocalLLMService(BaseService, LLMServiceProtocol):
         Uses ``instructor`` + an OpenAI-compatible ``AsyncOpenAI`` client so
         that the rest of CIRIS does not have to care where the model lives.
         """
+        if not self._available and self.starting:
+            # A call that arrives while the server is still coming up waits
+            # for it, bounded by the same ready timeout the server start uses.
+            await self.wait_for_startup(timeout=self._config.ready_timeout_seconds)
         if not self._available:
             raise RuntimeError("MobileLocalLLMService is not available; LLM bus should route to the next provider")
 

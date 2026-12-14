@@ -211,7 +211,7 @@ JSON / third-party APIs:
   encoding tolerate `Dict[str, Any]` at the wire boundary; tightening
   them all would mean threading typed envelopes through every
   third-party JSON shape we accept.
-- **`ciris_adapters/`** (60+ files across `wallet/`, `home_assistant/`,
+- **`ciris_adapters/`** (60+ files across `home_assistant/`,
   `cirisnode/`, `external_data_sql/`, `mock_llm/`,
   `ciris_accord_metrics/`) — adapter HTTP clients and tool services.
   Each one fronts a third-party surface where typing the upstream

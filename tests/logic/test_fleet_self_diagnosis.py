@@ -80,9 +80,9 @@ def test_zero_external_adapters_is_an_error_not_a_warning() -> None:
     nobody. That must not be reported at `warning` severity.
     """
     runtime = SimpleNamespace(
-        # ciris_verify / wallet / ciris_accord_metrics always auto-load; none of
-        # them is a communication adapter.
-        adapters=[_Adapter("ciris_verify"), _Adapter("wallet"), _Adapter("ciris_accord_metrics")],
+        # ciris_verify / ciris_accord_metrics always auto-load; neither is a
+        # communication adapter.
+        adapters=[_Adapter("ciris_verify"), _Adapter("ciris_accord_metrics")],
         adapter_load_failures=[
             AdapterLoadFailure(
                 adapter_type=t, adapter_id=t, error="boom", error_type="ValueError", is_missing_module=True
@@ -101,7 +101,11 @@ def test_a_broken_adapter_is_reported_separately_from_a_missing_one() -> None:
         adapters=[_Adapter("discord")],
         adapter_load_failures=[
             AdapterLoadFailure(
-                adapter_type="sync", adapter_id="sync", error="no module", error_type="ValueError", is_missing_module=True
+                adapter_type="sync",
+                adapter_id="sync",
+                error="no module",
+                error_type="ValueError",
+                is_missing_module=True,
             ),
             AdapterLoadFailure(
                 adapter_type="discord2",
@@ -247,8 +251,13 @@ def test_the_real_loader_records_a_missing_adapter() -> None:
     from ciris_engine.logic.runtime.bootstrap_helpers import _load_single_adapter
 
     runtime = SimpleNamespace(
-        adapters=[], adapter_configs={}, modules_to_load=[], startup_channel_id="",
-        debug=False, essential_config=None, bootstrap=SimpleNamespace(adapters=[]),
+        adapters=[],
+        adapter_configs={},
+        modules_to_load=[],
+        startup_channel_id="",
+        debug=False,
+        essential_config=None,
+        bootstrap=SimpleNamespace(adapters=[]),
     )
     assert _load_single_adapter(runtime, "ciris_covenant_metrics", "ciris_covenant_metrics") is False
 
@@ -294,9 +303,7 @@ def test_a_warning_severity_adapter_gap_does_not_force_critical() -> None:
     """
     from ciris_engine.logic.adapters.api.routes.system.schemas import SystemWarning
 
-    warnings = [
-        SystemWarning(code="adapters_config_stale", message="one of four missing", severity="warning")
-    ]
+    warnings = [SystemWarning(code="adapters_config_stale", message="one of four missing", severity="warning")]
     status = "healthy"
     if any(w.code in ("adapters_config_stale", "adapters_failed_to_load") and w.severity == "error" for w in warnings):
         status = "critical"
@@ -330,8 +337,13 @@ def test_the_real_loader_records_a_missing_adapter() -> None:
     from ciris_engine.logic.runtime.bootstrap_helpers import _load_single_adapter
 
     runtime = SimpleNamespace(
-        adapters=[], adapter_configs={}, modules_to_load=[], startup_channel_id="",
-        debug=False, essential_config=None, bootstrap=SimpleNamespace(adapters=[]),
+        adapters=[],
+        adapter_configs={},
+        modules_to_load=[],
+        startup_channel_id="",
+        debug=False,
+        essential_config=None,
+        bootstrap=SimpleNamespace(adapters=[]),
     )
     assert _load_single_adapter(runtime, "ciris_covenant_metrics", "ciris_covenant_metrics") is False
 
@@ -361,8 +373,13 @@ def test_missing_adapters_are_ignored_not_fatal() -> None:
     from ciris_engine.logic.runtime.bootstrap_helpers import _load_single_adapter
 
     runtime = SimpleNamespace(
-        adapters=[], adapter_configs={}, modules_to_load=[], startup_channel_id="",
-        debug=False, essential_config=None, bootstrap=SimpleNamespace(adapters=[]),
+        adapters=[],
+        adapter_configs={},
+        modules_to_load=[],
+        startup_channel_id="",
+        debug=False,
+        essential_config=None,
+        bootstrap=SimpleNamespace(adapters=[]),
     )
     # Returns False rather than raising: the caller continues.
     assert _load_single_adapter(runtime, "definitely_not_an_adapter", "x") is False
@@ -383,8 +400,11 @@ def test_the_summary_names_what_it_ignored(caplog: pytest.LogCaptureFixture) -> 
         adapters=[SimpleNamespace(adapter_type="api")],
         adapter_load_failures=[
             AdapterLoadFailure(
-                adapter_type="sync", adapter_id="sync", error="no module",
-                error_type="ValueError", is_missing_module=True,
+                adapter_type="sync",
+                adapter_id="sync",
+                error="no module",
+                error_type="ValueError",
+                is_missing_module=True,
             )
         ],
     )

@@ -1,0 +1,17 @@
+# CIRISAgent: the card first run on each declared platform leg (mode `run`, target `new_id`). This replaces the
+# web_ui driver (tools/qa_runner/modules/web_ui desktop-setup) as the way an agent's backend comes to exist through
+# its real UI.
+#
+# The PlatformHost (tools/qa_runner/harness_adapters.py) brings the app up as for five_platform_bringup and sets
+# HARNESS_CARD_MODE=agent: the agent's app draws the "Your agent" step. Then the engine plans CSD-083 -> CSD-147 to
+# `new_id` from the cards bundle (ciris-harness.json `cards_bundle`, the requirements.txt ciris-client pin), answers
+# "no assistant" on that step, drives the wizard, and reads the destination's holds on the agent (:8080): setup no
+# longer required, the node names its owner, the age recorded. The log gate reads the agent's incidents log.
+#
+# Target `new_id_with_agent` with model `mock:llm` (CIRISHarness >= 0.6.1) is the with-AI first run on the agent's
+# mock model: the host's `ai` part hands the engine the agent already running with --mock-llm (leg.agent_url).
+harness_run: 1
+run: five_platform_first_run
+says: "a new CIRIS ID made through the agent app's real first-run wizard, driven from the cards, on each platform leg"
+components: {agent: build, client: pin, server: pin}
+duration_minutes: 20

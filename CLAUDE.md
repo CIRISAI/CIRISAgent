@@ -194,12 +194,10 @@ grep -r "class.*YourThingHere" --include="*.py"
    - Some files are generated at build time and not present in the repo/CI
    - These require `# type: ignore[import-not-found]` comments
    - **DO NOT REMOVE** these comments even if mypy reports "unused-ignore" locally
-   - Examples:
-     - `ciris_adapters/wallet/providers/_build_secrets.py` - Contains API keys/URLs injected at build time
    - Always add a comment explaining why the ignore is needed:
      ```python
-     # _build_secrets is generated at build time, not present in CI/repo
-     from ._build_secrets import get_api_key  # type: ignore[import-not-found]
+     # _generated is produced at build time, not present in CI/repo
+     from ._generated import get_value  # type: ignore[import-not-found]
      ```
 
 ## CRITICAL: OAuth Callback URL Format
@@ -478,13 +476,14 @@ Beyond `requires_approval`, what constrains a consequential tool is **semantic
 and model-mediated**: the conscience layer reviewing the selected action, `DEFER`
 routing to a Wise Authority, and the guidance prose itself. Those are real but
 not deterministic. The deterministic gates are the #942 approval gate above and
-the budget envelope on spend (`FSD/BUDGET_ENVELOPE.md`). `FSD/THREAT_MODEL_2.9.7.md`
+the budget envelope on spend (`FSD/BUDGET_ENVELOPE.md`), which nothing spends
+through while no wallet adapter is in the tree. `FSD/THREAT_MODEL_2.9.7.md`
 is a dated snapshot that predates #942 — its §4.1 no longer describes the code.
 
 **Reference Implementations:**
 - `ciris_adapters/sample_adapter/` - Complete template
 - `ciris_adapters/home_assistant/` - Context enrichment example
-- `ciris_adapters/wallet/` - Financial tools example
+- `ciris_engine/logic/adapters/cli/cli_tools.py` (`shell_command`) - `requires_approval` example
 
 ## Unified Agent UX (`client/`)
 

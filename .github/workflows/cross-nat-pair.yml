@@ -44,6 +44,10 @@ jobs:
     timeout-minutes: 50
     strategy:
       fail-fast: false
+      # Exactly two, and never fewer: the two nodes talk to EACH OTHER, so a
+      # limit of one would leave node-a waiting forever for a node-b that cannot
+      # start until node-a finishes.
+      max-parallel: 2
       matrix:
         include:
           - {name: node-a, other: node-b, role: requester}

@@ -28,7 +28,8 @@ data_archive/
 .env*
 # Critical security keys - NEVER commit these!
 .ciris_keys/
-# Build-time generated secrets (Android release)
+# Build-time generated secrets. Nothing in this repo generates this file any more, but copies
+# left on a dev machine hold obfuscated API keys: keep them out of git.
 **/providers/_build_secrets.py
 
 # Coverage and CI reports
@@ -195,7 +196,7 @@ ciris_adapters/ciris_verify/ffi_bindings/libciris_verify_ffi.dll
 # that a01337ee3 had already scrubbed).
 *.bak
 
-# Build-time generated secrets (API keys obfuscated at build, NOT committed)
+# Stale build-time secrets (see the **/providers/_build_secrets.py rule above)
 ciris_adapters/wallet/providers/_build_secrets.py
 apps/ios/Resources/app/ciris_adapters/wallet/providers/_build_secrets.py
 

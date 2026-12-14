@@ -64,11 +64,14 @@ on:
         required: false
         default: ""
         type: string
-  # Nightly rather than per-PR: it boots emulators and spends real LLM tokens, so
-  # it is too slow and too costly to gate every push. The release path is what
-  # needs it, and a nightly failure lands before the next tag.
-  schedule:
-    - cron: "0 7 * * *"
+  # MANUAL ONLY. It used to run nightly (cron "0 7 * * *"); it boots emulators,
+  # holds a macOS and a Windows runner for up to 75 minutes each and spends real
+  # LLM tokens, and it kept firing on an unchanged main while the organisation's
+  # runners were queueing for an hour. Dispatch it for a release. The harness
+  # lane (harness-five-platform.yml, PR #1452) is its replacement; the
+  # `github.event_name != 'workflow_dispatch'` clauses below are kept so that
+  # putting a schedule back is a one-line change.
+  # tests/tools/test_ci_changed_scope.py fails if a schedule comes back unnoticed.
 
 concurrency:
   # Per ref, and cancel-in-progress: two pushes should not fight over emulators.
@@ -121,6 +124,10 @@ jobs:
       # NEVER fail-fast. The entire point is a five-way comparison; killing the
       # matrix on the first red destroys the gallery that makes it reviewable.
       fail-fast: false
+      # A ceiling, not a cut: three legs of up to 75 minutes on three different
+      # runner pools (ubuntu, macOS, Windows). One at a time would triple the
+      # wall-clock of the gate without sparing the macOS pool its one leg.
+      max-parallel: 3
       matrix:
         include:
           - label: linux-android

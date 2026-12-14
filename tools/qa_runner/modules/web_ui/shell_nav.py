@@ -124,7 +124,6 @@ CIRCLES_ROUTES: Dict[str, Tuple[str, ...]] = {
     "transport": ("btn_my_things", "nav_instrument_this_node", "nav_epistemic_transport"),
     "trust": ("circle_agent", "tab_rules", "nav_epistemic_trust"),
     "users": ("circle_global_communities", "tab_people", "nav_epistemic_users"),
-    "wallet": ("circle_global_communities", "tab_rules", "nav_epistemic_wallet"),
     "wise-authority": ("btn_my_things", "nav_instrument_someone_i_trust", "nav_epistemic_wise_authority"),
 }
 

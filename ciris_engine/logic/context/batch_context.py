@@ -8,9 +8,9 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Union
 
 from ciris_engine.logic import persistence
+from ciris_engine.logic.context.identity_profile import IdentityBase, load_identity_profile
 from ciris_engine.logic.infrastructure.authorization.envelope_reader import resolve_envelope_for_task_id
 from ciris_engine.logic.utils.halt_latch import accord_pause_notice
-from ciris_engine.logic.context.identity_profile import IdentityBase, load_identity_profile
 from ciris_engine.schemas.infrastructure.identity_variance import IdentityData
 from ciris_engine.schemas.runtime.models import Task
 from ciris_engine.schemas.runtime.system_context import ContinuitySummary, SystemSnapshot, TaskSummary, TelemetrySummary
@@ -96,73 +96,6 @@ async def _get_attestation_summary() -> Optional[str]:
         return None
 
 
-async def _get_wallet_summary(runtime: Optional[Any] = None) -> Optional[str]:
-    """Get a concise wallet summary from the wallet adapter.
-
-    Returns a string like:
-    "💰 x402/USDC: 100.50 (Base Sepolia) | Max Tx: $50.00 | Level 3/5"
-
-    This is fetched on startup and included in context enrichment so the
-    agent knows its financial capabilities without needing to call tools.
-
-    The wallet adapter is discovered off ``runtime.adapters`` — the same seam
-    the live API route uses (``routes/wallet.py:_get_wallet_adapter_from_app``).
-    It is an ADAPTER instance, not a registry service: nothing in the
-    ServiceRegistry holds one, and no tool service exposes an ``_adapters`` map.
-    The previous lookup went through ``service_registry.get_service()`` (an
-    ``async def`` called un-awaited, with the service type passed as the
-    ``handler`` argument), so it raised TypeError into the caller's swallowed
-    debug log on every batch and this block was never produced.
-    """
-    try:
-        if runtime is None:
-            return None
-
-        wallet_adapter = None
-        for adapter in getattr(runtime, "adapters", None) or []:
-            if type(adapter).__name__ == "WalletAdapter":
-                wallet_adapter = adapter
-                break
-
-        if wallet_adapter is None:
-            return None
-
-        # Get wallet status
-        providers = getattr(wallet_adapter, "_providers", {})
-        if not providers:
-            return "💰 Wallet: Not configured"
-
-        # Get balance from first active provider
-        summaries = []
-        for name, provider in providers.items():
-            try:
-                balance = await provider.get_balance()
-                account = await provider.get_account_details()
-
-                # Format balance
-                balance_str = f"{balance.available:.2f}" if balance.available else "0.00"
-                currency = balance.currency or "USDC"
-                network = getattr(account, "network", "unknown")
-
-                # Check if receive-only
-                is_receive_only = getattr(provider, "_receive_only", False)
-                mode = " (Recv Only)" if is_receive_only else ""
-
-                summaries.append(f"{name}/{currency}: {balance_str}{mode} ({network})")
-            except Exception as e:
-                logger.debug(f"[BATCH] Failed to get balance from {name}: {e}")
-                continue
-
-        if not summaries:
-            return "💰 Wallet: No balance available"
-
-        return f"💰 {' | '.join(summaries)}"
-
-    except Exception as e:
-        logger.debug(f"[BATCH] Wallet summary error: {e}")
-        return None
-
-
 async def create_minimal_batch_context(
     memory_service: Optional[Any] = None,
     secrets_service: Optional[Any] = None,
@@ -231,9 +164,6 @@ class BatchContextData:
         self.license_disclosure_text: Optional[str] = None
         self.license_disclosure_severity: Optional[str] = None
         self.attestation_summary: Optional[str] = None
-
-        # Wallet status for financial context
-        self.wallet_summary: Optional[str] = None
 
 
 async def prefetch_batch_context(
@@ -547,14 +477,6 @@ async def prefetch_batch_context(
     batch_data.attestation_summary = batch_data.verify_attestation.attestation_summary
 
     logger.info(f"[BATCH] CIRISVerify context loaded: {batch_data.verify_attestation.attestation_summary}")
-
-    # 8. Wallet Status (async, uses wallet adapter if available)
-    try:
-        batch_data.wallet_summary = await _get_wallet_summary(runtime)
-        if batch_data.wallet_summary:
-            logger.info(f"[BATCH] Wallet context loaded: {batch_data.wallet_summary}")
-    except Exception as e:
-        logger.debug(f"[BATCH] Wallet summary not available: {e}")
 
     logger.debug("[DEBUG DB TIMING] Batch context prefetch complete")
     return batch_data
@@ -919,8 +841,6 @@ async def build_system_snapshot_with_batch(
         license_disclosure_text=batch_data.license_disclosure_text,
         license_disclosure_severity=batch_data.license_disclosure_severity,
         attestation_summary=batch_data.attestation_summary,
-        # Wallet status
-        wallet_summary=batch_data.wallet_summary,
         # Get localized times - FAILS FAST AND LOUD if time_service is None
         **{
             f"current_time_{key}": value

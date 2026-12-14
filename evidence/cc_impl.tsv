@@ -156,6 +156,10 @@ decimal_id	claim_id	repo	path#symbol	status
 # done correctly: the symbols cannot rot while waiting (each row below is
 # AST-resolved by check_evidence.py like any impl row). Claim slugs are
 # PROPOSED, marked await-; CC may rename at assignment. Filed: Constitution#53.
+# authorize_spend has no production caller at present: its one caller was the
+# wallet adapter's send path, which is not in the tree (see "Spend and resource
+# bounds" below). The symbol resolves and its unit tests run; nothing spends
+# through it until a wallet adapter returns.
 3.3.9	CLM-await-spend-authorization	CIRISAgent	ciris_engine/logic/services/governance/budget_envelope.py#authorize_spend	impl
 8.8.7	CLM-await-health-fails-closed	CIRISAgent	ciris_engine/logic/adapters/api/routes/system/helpers.py#determine_overall_status	impl
 8.8.7	CLM-await-platform-fails-closed	CIRISAgent	ciris_engine/logic/utils/platform_detection.py#detect_platform_capabilities	impl
@@ -523,34 +527,14 @@ decimal_id	claim_id	repo	path#symbol	status
 8.8.7	CLM-await-signed-tree-rule-parity	CIRISAgent	tests/dev/test_canonical_rules_parity.py#test_build_yml_python_source_tree_sign_matches_canonical_rules	impl
 #
 # ── Spend and resource bounds ──
-# These four surround the already-registered CLM-await-spend-authorization; three
-# of them are what make its min() non-fictional, and none were registered.
+# Four claims that surrounded CLM-await-spend-authorization had their only
+# implementation in the wallet adapter, which is not in the tree at present (a
+# wallet adapter is to return later). Their rows are removed because a row must
+# resolve: CLM-await-irreversible-send-guard, CLM-await-attestation-bound-spend,
+# CLM-await-currency-denominated-ceiling and CLM-await-every-rail-gated are
+# unimplemented in the agent until a spender returns. Stated here because absence
+# of a row is otherwise indistinguishable from coverage.
 #
-# A transfer is refused before signing when it is negative, zero, below the currency
-# dust threshold, addressed to the zero address or to an address failing its EIP-55
-# checksum, unfunded for gas, a byte-identical repeat of a send made within the last
-# 300 seconds, or would push the rolling daily/session total past its ceiling. None
-# of burned, misdirected or silently double-sent is recoverable. Live on every boot:
-# the wallet adapter auto-loads (bootstrap_helpers.py:180) and x402 is enabled by
-# default; the duplicate window is armed only by a send that actually landed.
-3.3.9	CLM-await-irreversible-send-guard	CIRISAgent	ciris_adapters/wallet/providers/validation.py#WalletValidator.validate_send	impl
-# No spend proceeds while CIRISVerify reports hardware trust degraded
-# (receive-only mode), at attestation level <= 1, or above the per-transaction
-# ceiling that the attestation level earns — checked before any signing callback is
-# touched. Without it a wallet whose key store has been compromised, or one holding
-# a key it never proved is hardware-backed, spends at full Level-5 limits. This is
-# also what pushes the resulting limits into the validator, i.e. it sets the ceiling
-# the row above enforces.
-3.3.9	CLM-await-attestation-bound-spend	CIRISAgent	ciris_adapters/wallet/providers/x402_provider.py#SpendingAuthority.can_spend	impl
-# When the deployment's configured spending_limits are denominated in a DIFFERENT
-# currency than the spend, no trust envelope is produced at all and the caller
-# denies (denied_by="spending_limits_currency_mismatch"). A 100-USDC ceiling does
-# not "bound" a 100-KES transfer it differs from by three orders of magnitude —
-# that is not a weaker bound, it is a meaningless one wearing the costume of an
-# enforced one (#946). This supplies the trust_envelope that
-# CLM-await-spend-authorization takes its min() against. Locked by
-# TestTrustEnvelopeIsLoadBearing in test_budget_envelope_enforcement.py.
-3.3.9	CLM-await-currency-denominated-ceiling	CIRISAgent	ciris_adapters/wallet/tool_service.py#WalletToolService._resolve_trust_envelope	impl
 # A message is not admitted into the reasoning loop when the billing backend reports
 # no credit (CreditDenied), and an unreachable or erroring backend RAISES rather
 # than admitting (CreditCheckFailed; CIRISBillingProvider._handle_failure returns
@@ -562,14 +546,6 @@ decimal_id	claim_id	repo	path#symbol	status
 # "ENFORCEMENT SKIPPED" and admits the message. The control is real; that fail-open
 # upstream of it is a gap.
 3.3.9	CLM-await-credit-gate-fails-closed	CIRISAgent	ciris_engine/logic/adapters/base_observer.py#BaseObserver._check_and_charge_credit	impl
-# The build fails if ANY provider in the wallet registry can reach provider.send
-# without a human-approved budget grant — parameterized over PROVIDER_MODULES, so a
-# newly added fiat rail is ungated-by-default and turns the suite red. Without it
-# the six fiat rails that never imported the spend limits ship with a green suite
-# and no agent-side bound at all, which is worse than no enforcement because it
-# produces a passing test and a false claim. Runs under `pytest tests/` in build.yml;
-# the assertion models a limitless rail by deleting the provider's _validator.
-3.3.9	CLM-await-every-rail-gated	CIRISAgent	tests/ciris_adapters/wallet/test_budget_envelope_enforcement.py#TestEveryRailIsGated.test_no_grant_denies_on_every_rail	impl
 #
 # ── Research-claim gates ──
 #

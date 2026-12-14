@@ -232,7 +232,6 @@ When CIRIS encounters a decision requiring human judgment (ethical uncertainty, 
 **Available Adapters**:
 - **Discord**: Connect to Discord server
 - **Home Assistant**: Smart home integration
-- **Wallet**: Cryptocurrency operations
 - **Weather**: Weather forecasts (NOAA)
 - **Navigation**: Directions (OSM Nominatim)
 

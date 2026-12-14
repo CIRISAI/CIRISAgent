@@ -42,6 +42,16 @@ MainActivity was put on top of the first; it ran the client's startup sequence a
 The run spec adds the client's own line (`startCIRIS() CALLED`, logcat) to `absent`, a witness that does not depend
 on how often the screen was read.
 
+A SETTLED APP. The engine starts a cycle with `after: end` when the first run's destination is reached, and that is
+judged on the NODE: on the first real run (Android emulator, 2026-12-13) the app was still on its `Startup` screen,
+finishing the sequence that follows setup, and reached `Interact` three seconds after it had been sent to the
+background. `same_screen` then compared `Startup` with `Interact` and failed a resume that was sound. So before
+the app is sent back the part waits for it to be on a screen it stays on (`_settle`: not a screen the app passes
+through by itself, and the same for SETTLE_HOLD_S). The engine reads `process` and `session` before it starts the
+cycle's clock, so the wait is made in whichever of them comes first and costs the hold nothing; `background` makes
+it itself only when neither was asked. What the app showed, and when, is written to stderr (`lifecycle: ...`): a
+probe can only answer true or false, and a false `same_screen` with nothing saying which two screens is no evidence.
+
 WHICH DEVICE. A cycle runs inside the leg's first run, which is a CHILD of the process that brought the phone up,
 and the part is given a device name and a Screen, not the leg. The PlatformHost (harness_adapters.AndroidHost /
 IOSHost, at `node`) exports the phone as HARNESS_LIFECYCLE_LEG in its environment, which the first run inherits (as
@@ -60,6 +70,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -111,6 +122,13 @@ STARTUP_WATCH_S = 12.0
 #: The fewest looks at the screen, inside the watch, for `not_startup` to be true: an app that did not answer was
 #: not seen to be free of the startup screen.
 STARTUP_MIN_LOOKS = 3
+#: Screens the app passes through by itself. The screen "before" is not taken while one of them shows.
+TRANSIENT_SCREENS = frozenset({STARTUP_SCREEN})
+#: Before the app is sent back: how long it is given to be on a screen it stays on, how long that screen must hold,
+#: and how often it is looked at.
+SETTLE_WAIT_S = 30.0
+SETTLE_HOLD_S = 2.0
+SETTLE_POLL_S = 0.5
 #: The engine's names for the part's methods (cycles.METHODS).
 METHODS = ("background", "foreground", "process", "log", "session", "probe")
 #: Seconds a device's log cut-off is moved EARLIER, so a line is kept and not lost. The cut-off is already free of
@@ -260,6 +278,11 @@ def _first_run_credentials() -> Tuple[str, str]:
         return FIRST_RUN_USERNAME, FIRST_RUN_PASSWORD
 
 
+def _note(text: str) -> None:
+    """One line for the run's log. A probe answers only true or false; this is where the screens are named."""
+    print(f"lifecycle: {text}", file=sys.stderr, flush=True)
+
+
 def _screen_name(screen: Optional[ScreenLike]) -> str:
     """The screen the app says it shows; "" when there is no screen to ask or it did not answer."""
     if screen is None:
@@ -282,11 +305,13 @@ class AppLifecycle:
         http: Http = _http,
         environ: Mapping[str, str] = os.environ,
         clock: Callable[[], float] = time.time,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self._run = run
         self._http = http
         self._environ = environ
         self._clock = clock
+        self._sleep = sleep
         #: the session made before the sleep (the first `session` call); never replaced
         self._token: Optional[str] = None
         self.sign_ins = 0
@@ -297,6 +322,10 @@ class AppLifecycle:
         #: looks at the screen since `foreground` that got an answer, and whether any of them was STARTUP_SCREEN
         self._looks = 0
         self._startup_seen = False
+        #: the app was seen to stay on one screen, and has not been sent back since
+        self._settled = False
+        #: the last screen a `probe` after the return was told, for the note when it changes
+        self._last_shown: Optional[str] = None
 
     # ── helpers ──
 
@@ -309,13 +338,39 @@ class AppLifecycle:
     def _simctl(self, args: List[str], timeout_s: float = 60) -> "subprocess.CompletedProcess[str]":
         return self._run(["xcrun", "simctl", *args], timeout_s)
 
+    def _settle(self, screen: Optional[ScreenLike]) -> None:
+        """Wait, for at most SETTLE_WAIT_S, until the app is on a screen it stays on (module docstring, "A SETTLED
+        APP"). Nothing is waited for after a return, or twice before one background. An app that never settles is
+        sent back as it is, and the note says so: the cycle is then judged on what it showed."""
+        if screen is None or self._settled or self._returned_at is not None:
+            return
+        started = self._clock()
+        held_since, last = started, ""
+        for _ in range(int(SETTLE_WAIT_S / SETTLE_POLL_S) + 2):  # a clock that stands still cannot hold this loop
+            name = _screen_name(screen)
+            now = self._clock()
+            if name != last:
+                held_since, last = now, name
+            if name and name not in TRANSIENT_SCREENS and now - held_since >= SETTLE_HOLD_S:
+                self._settled = True
+                _note(f"the app is on {name!r} and stays there ({now - started:.1f} s after it was first looked at)")
+                return
+            if now - started >= SETTLE_WAIT_S:
+                break
+            self._sleep(SETTLE_POLL_S)
+        _note(f"the app did not stay on one screen in {SETTLE_WAIT_S:g} s (it shows {last or 'nothing'!r}); it is sent back as it is")
+
     # ── background / foreground ──
 
     def background(self, device: str, screen: Optional[ScreenLike]) -> bool:
         leg = self._leg()
-        # what the person was looking at, read before the app is sent back; and nothing has returned yet
+        # nothing has returned yet; and what the person was looking at, read before the app is sent back, once
+        # the app is on a screen it stays on (already waited for in `process` or `session` when the spec asks them)
+        self._returned_at, self._looks, self._startup_seen, self._last_shown = None, 0, False, None
+        self._settle(screen)
         self._screen_before = _screen_name(screen) or None
-        self._returned_at, self._looks, self._startup_seen = None, 0, False
+        self._settled = False  # the next background settles for itself
+        _note(f"before the background the app shows {self._screen_before or 'nothing'!r}")
         if leg.platform == "android":
             return self._adb(leg, ["shell", "input", "keyevent", "KEYCODE_HOME"]).returncode == 0
         return self._simctl(["launch", leg.device_id, IOS_OTHER_APP]).returncode == 0
@@ -344,6 +399,7 @@ class AppLifecycle:
 
     def process(self, device: str, screen: Optional[ScreenLike]) -> ProcessIdentity:
         leg = self._leg()
+        self._settle(screen)  # before the cycle's clock starts; nothing after a return
         if leg.platform == "android":
             pid_text = self._adb(leg, ["shell", "pidof", ANDROID_PACKAGE]).stdout.strip()
             if not pid_text.isdigit():
@@ -414,6 +470,7 @@ class AppLifecycle:
         """True while the session made at the first call still works. The first call (before the sleep) signs in
         once with the first run's credentials; after that the same token is presented and nothing signs in again,
         so a `True` after the resume is a session that survived it."""
+        self._settle(screen)  # before the cycle's clock starts; nothing after a return
         if self._token is None:
             username, password = _first_run_credentials()
             status, text = self._http(f"{AGENT_URL}/v1/auth/login", body={"username": username, "password": password})
@@ -445,6 +502,12 @@ class AppLifecycle:
             self._looks += 1
             if now_showing == STARTUP_SCREEN:
                 self._startup_seen = True  # and it stays seen: the replay ends by itself, the defect does not
+            if now_showing != self._last_shown:
+                self._last_shown = now_showing
+                _note(
+                    f"{self._clock() - self._returned_at:.1f} s after the return the app shows {now_showing!r} "
+                    f"(before the background: {self._screen_before or 'nothing'!r})"
+                )
         watched = self._returned_at is not None and self._clock() - self._returned_at >= STARTUP_WATCH_S
         return {
             "agent_api": self._http(f"{AGENT_URL}/v1/system/health")[0] == 200,

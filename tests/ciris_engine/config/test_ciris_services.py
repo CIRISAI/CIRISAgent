@@ -237,3 +237,36 @@ class TestMultiEndpointIntegration:
         for ep in endpoints:
             assert ep.url.startswith("https://"), f"Endpoint should use HTTPS: {ep.url}"
             assert "ciris-services" in ep.url, f"Should be CIRIS URL: {ep.url}"
+
+
+class TestProxyUrlOverrideIsAProxy:
+    """An operator's CIRIS_PROXY_URL is the proxy, so it must be classed as one.
+
+    is_ciris_proxy_url decides which services are handed the refreshed ID token.
+    get_proxy_url() already sends requests to the override; a predicate that did
+    not know it would leave that service on an expired token for good.
+    """
+
+    OVERRIDE = "https://staging-proxy.example.test"
+
+    def test_override_is_a_proxy_in_each_spelling(self):
+        with patch.dict(os.environ, {"CIRIS_PROXY_URL": self.OVERRIDE}):
+            assert is_ciris_proxy_url(self.OVERRIDE)
+            assert is_ciris_proxy_url(self.OVERRIDE + "/")
+            assert is_ciris_proxy_url(self.OVERRIDE + "/v1")
+
+    def test_override_given_with_v1_matches_without(self):
+        with patch.dict(os.environ, {"CIRIS_PROXY_URL": self.OVERRIDE + "/v1/"}):
+            assert is_ciris_proxy_url(self.OVERRIDE)
+            assert is_ciris_proxy_url(self.OVERRIDE + "/v1")
+
+    def test_same_url_is_not_a_proxy_without_the_override(self):
+        env = {k: v for k, v in os.environ.items() if k != "CIRIS_PROXY_URL"}
+        with patch.dict(os.environ, env, clear=True):
+            assert not is_ciris_proxy_url(self.OVERRIDE)
+
+    def test_override_does_not_admit_a_lookalike(self):
+        with patch.dict(os.environ, {"CIRIS_PROXY_URL": self.OVERRIDE}):
+            assert not is_ciris_proxy_url(self.OVERRIDE + ".evil.test")
+            assert not is_ciris_proxy_url("https://not-" + self.OVERRIDE[8:])
+

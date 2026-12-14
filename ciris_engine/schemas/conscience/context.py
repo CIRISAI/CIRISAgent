@@ -4,11 +4,45 @@ Conscience Check Context Schema.
 Provides typed context for conscience check operations, replacing Dict[str, Any].
 """
 
-from typing import Any, Optional
+from datetime import datetime
+from enum import Enum
+from typing import Any, List, Optional
 
 from ciris_engine.schemas.runtime.models import VerifiedSender, WAAuthorization
 from ciris_engine.schemas.runtime.veto_record import VetoRecordEntry
 from pydantic import BaseModel, ConfigDict, Field
+
+
+class EnrichmentOutcome(str, Enum):
+    """What a context-enrichment tool gave the thought's context (engine state, never model text)."""
+
+    RETURNED = "returned"  # the tool ran and returned data
+    ERROR = "error"  # the tool ran and failed
+    LISTED = "listed"  # an info-only entry: the tool's description was shown, the tool did not run
+
+
+class ContextEnrichmentEntry(BaseModel):
+    """One context-enrichment result that was in the thought's context (SystemSnapshot.context_enrichment_results).
+
+    The engine runs tools marked ``context_enrichment=True`` while it builds a thought's context, and the drafter is
+    shown what they returned. What the agent holds that way is an observation it legitimately has, so the record a
+    conscience checks the draft's claims against lists it (IRIS-G's record call): which tool, when it ran, and its
+    output, bounded the way the drafter was shown it. ``output`` is tool bytes (untrusted); every other field is the
+    engine's own.
+    """
+
+    adapter_type: str = Field(description="The adapter that registered the tool, e.g. home_assistant")
+    tool_name: str = Field(description="The tool's registered name")
+    outcome: EnrichmentOutcome = Field(description="Returned data, failed, or listed without running")
+    ran_at: Optional[datetime] = Field(None, description="When the result was produced (cache time), if known")
+    item_count: Optional[int] = Field(None, description="Items the result reports, when it reports a count or a list")
+    output: str = Field("", description="The tool's output as the drafter was shown it (bounded); untrusted bytes")
+
+    model_config = ConfigDict(frozen=True)
+
+    @property
+    def tool_key(self) -> str:
+        return f"{self.adapter_type}:{self.tool_name}"
 
 
 class ConscienceCheckContext(BaseModel):
@@ -92,6 +126,13 @@ class ConscienceCheckContext(BaseModel):
     )
     second_look_answer: str = Field("", description="The drafter's reasoning for choosing the vetoed action again")
 
+    # The context-enrichment results the thought's context carried (its system snapshot), set by the SYSTEM from
+    # that snapshot, never from drafter or message text. IRIS-G's record lists them: without them a true reply
+    # grounded in them ("I can see your devices") was failed as a claim the record did not show (phone, 2026-12-14).
+    context_enrichment: List[ContextEnrichmentEntry] = Field(
+        default_factory=list, description="Context-enrichment results in the thought's context"
+    )
+
     # Additional context can be added via extra fields
     model_config = ConfigDict(
         extra="allow",  # Allow additional context fields
@@ -99,4 +140,4 @@ class ConscienceCheckContext(BaseModel):
     )
 
 
-__all__ = ["ConscienceCheckContext"]
+__all__ = ["ConscienceCheckContext", "ContextEnrichmentEntry", "EnrichmentOutcome"]

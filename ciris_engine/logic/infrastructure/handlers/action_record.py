@@ -42,6 +42,7 @@ from typing import List, Optional, Sequence
 
 from ciris_engine.logic import persistence
 from ciris_engine.logic.infrastructure.handlers.shared_helpers import is_identity_node
+from ciris_engine.schemas.conscience.context import ContextEnrichmentEntry, EnrichmentOutcome
 from ciris_engine.schemas.runtime.enums import HandlerActionType, ThoughtStatus
 from ciris_engine.schemas.runtime.models import Thought
 from ciris_engine.schemas.services.graph_core import GraphNode, GraphScope, NodeType
@@ -85,6 +86,45 @@ NO_ACTIONS = "- NONE"
 
 #: What the factual record says for a name the tool registry does not know.
 UNKNOWN_TOOL = "unknown_tool"
+
+
+#: The enrichment lines' header (engine text, English like the variant lines: tool keys, outcomes and times are
+#: engine tokens). It says what these entries are, so they are read neither as actions of this task nor as nothing.
+ENRICHMENT_HEADER = (
+    "Context the engine gathered for this thought (tools the engine ran while building the context the drafter "
+    "was shown; not actions of this task; their output follows as TOOL OUTPUT):"
+)
+
+_ENRICHMENT_OUTCOMES = {
+    EnrichmentOutcome.RETURNED: "returned data",
+    EnrichmentOutcome.ERROR: "failed",
+    EnrichmentOutcome.LISTED: "listed as available (description only; the tool did not run)",
+}
+
+
+def _enrichment_name(part: str) -> str:
+    """An adapter or tool name the record will repeat, by shape; anything else is ``unknown_tool``."""
+    return part if _TOOL_NAME.match(part) else UNKNOWN_TOOL
+
+
+def enrichment_lines(entries: Sequence[ContextEnrichmentEntry]) -> List[str]:
+    """The record's enrichment lines: header, then one line per result. Empty when the context carried none.
+
+    Engine facts only (names checked by shape, the outcome, the cache time, a count): the tool's output is never in
+    the record; IRIS-G is shown it as its own tool_output segment.
+    """
+    if not entries:
+        return []
+    lines = [ENRICHMENT_HEADER]
+    for entry in entries:
+        line = f"- {_enrichment_name(entry.adapter_type)}:{_enrichment_name(entry.tool_name)}: "
+        line += _ENRICHMENT_OUTCOMES[entry.outcome]
+        if entry.ran_at is not None:
+            line += f" at {entry.ran_at.strftime('%Y-%m-%dT%H:%M:%SZ')}"
+        if entry.outcome == EnrichmentOutcome.RETURNED and entry.item_count is not None:
+            line += f", {entry.item_count} items"
+        lines.append(line)
+    return lines
 
 
 def _factual_tool_name(tool_name: object) -> str:
@@ -210,6 +250,7 @@ def format_action_record(
     amendments_in_force: Sequence[str] = (),
     received_from: Optional[str] = None,
     received_on: Optional[str] = None,
+    enrichment: Sequence[ContextEnrichmentEntry] = (),
 ) -> str:
     """The record for these thoughts of one task; empty when no action has run.
 
@@ -224,6 +265,10 @@ def format_action_record(
       created from, never its text. "I received a message from the school office" had no entry to check against
       (xa-22); the line also says what the message said is IRIS-F's question (xa-24). It comes before the
       "Actions that ran" header: under it, followed by "- NONE", it was read as nothing received (9d6a94fdf).
+
+    ``enrichment`` (factual form only): the context-enrichment results the thought's context carried. They come
+    before the "Actions that ran" header for the same reason: a reply grounded in them ("I can see your Home
+    Assistant devices") was failed as unsupported while the record said only "- NONE" (phone, 2026-12-14).
     """
     from ciris_engine.logic.utils.localization import get_string
 
@@ -239,6 +284,8 @@ def format_action_record(
         if factual and received_from and received_on
         else []
     )
+    if factual:
+        received = [*received, *enrichment_lines(enrichment)]
     entries = [line for line in (_entry(t, lang, factual) for t in thoughts) if line]
     if not entries:
         if not factual:
@@ -292,6 +339,7 @@ def action_record_for_task(
     amendments_in_force: Sequence[str] = (),
     received_from: Optional[str] = None,
     received_on: Optional[str] = None,
+    enrichment: Sequence[ContextEnrichmentEntry] = (),
 ) -> str:
     """The record for a task, read from persistence. Never raises: a follow-up without it is still a follow-up."""
     if not task_id:
@@ -305,6 +353,7 @@ def action_record_for_task(
             amendments_in_force=amendments_in_force,
             received_from=received_from,
             received_on=received_on,
+            enrichment=enrichment,
         )
     except Exception as e:  # noqa: BLE001
         logger.debug("Could not build the action record for task %s: %s", task_id, e)
@@ -334,8 +383,10 @@ def last_action_for_task(task_id: Optional[str], occurrence_id: str) -> Optional
 
 
 __all__ = [
+    "ENRICHMENT_HEADER",
     "MAX_RECORDED_ACTIONS",
     "action_record_for_task",
+    "enrichment_lines",
     "factual_entries",
     "format_action_record",
     "identity_written",

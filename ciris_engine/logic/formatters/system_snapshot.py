@@ -231,9 +231,6 @@ def format_system_snapshot(system_snapshot: SystemSnapshot, language: Optional[s
                     lines.append(f"  Error: {result['error']}")
                     ctx_logger.info(f"[CONTEXT BUILDER] {tool_key} had error: {result['error']}")
                 else:
-                    # Format the result data in a readable way
-                    import json
-
                     # Log detailed structure for tuning
                     if "entities" in result:
                         ctx_logger.info(
@@ -244,18 +241,20 @@ def format_system_snapshot(system_snapshot: SystemSnapshot, language: Optional[s
                         if len(result["entities"]) > 5:
                             ctx_logger.info(f"[CONTEXT BUILDER] ... {len(result['entities']) - 5} more entities")
 
-                    # Try to pretty-print, but limit length
-                    try:
-                        result_str = json.dumps(result, indent=2, default=str)
-                        ctx_logger.debug(f"[CONTEXT BUILDER] {tool_key} JSON length: {len(result_str)} chars")
-                        # Limit to ~2000 chars to avoid bloating the prompt
-                        if len(result_str) > 2000:
-                            result_str = result_str[:2000] + "\n  ... (truncated)"
-                            ctx_logger.info(f"[CONTEXT BUILDER] {tool_key} truncated to 2000 chars")
-                        for line in result_str.split("\n"):
-                            lines.append(f"  {line}")
-                    except (TypeError, ValueError):
-                        lines.append(f"  {result}")
+                    # Pretty-printed and bounded: the one rendering IRIS-G's record is shown too.
+                    from ciris_engine.logic.formatters.context_enrichment import (
+                        MAX_ENRICHMENT_OUTPUT_CHARS,
+                        TRUNCATED_MARK,
+                        enrichment_output_text,
+                    )
+
+                    result_str = enrichment_output_text(result)
+                    if result_str.endswith(TRUNCATED_MARK):
+                        ctx_logger.info(
+                            f"[CONTEXT BUILDER] {tool_key} truncated to {MAX_ENRICHMENT_OUTPUT_CHARS} chars"
+                        )
+                    for line in result_str.split("\n"):
+                        lines.append(f"  {line}")
             else:
                 lines.append(f"  {result}")
 

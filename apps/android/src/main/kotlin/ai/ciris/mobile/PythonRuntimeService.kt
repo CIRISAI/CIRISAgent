@@ -12,6 +12,7 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
+import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
@@ -24,14 +25,26 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Foreground service that starts the CIRIS Python runtime and keeps the process
- * in the foreground class while the app is in use, plus the 30-second callback
- * grace after it is backgrounded (so an OAuth or purchase callback can finish).
+ * in the foreground class: while the app is in use, through the 30-second
+ * callback grace after it is backgrounded, AND WHILE THE NODE IS ASLEEP after
+ * that (Eric, 2026-12-13: "Keep service, quiet").
  *
  * The grace, the node's sleep at the end of it and the wake on return are
- * [NodeLifecycle]'s, which is process-scoped: it stops this service once the
- * node is asleep ([stopForSleep]) and starts it again when the app returns. The
- * Python runtime outlives this service (its thread stays in the process), so a
- * second instance ATTACHES to it and never starts another ([startServer]).
+ * [NodeLifecycle]'s, which is process-scoped. Nothing in this app stops this
+ * service in the background: stopped, the process became a cached one that
+ * Android froze and then killed within minutes, and reopening the app was a
+ * cold start. While the node sleeps the notification says so
+ * ([NodeLifecycle.STATUS_ASLEEP]) on the same silent, low-importance channel.
+ *
+ * ANDROID'S OWN LIMIT. This is a `dataSync` foreground service, and from
+ * Android 15 the system allows that kind 6 hours in 24 (the count starts again
+ * when the person brings the app to the foreground). When it is spent the
+ * system calls [onTimeout] and the service must stop itself within seconds or
+ * the app is crashed; so it stops, and [NodeLifecycle] starts it again on the
+ * return. The Python runtime outlives this service (its thread stays in the
+ * process), so a second instance ATTACHES to it and never starts another
+ * ([startServer]).
+ *   https://developer.android.com/develop/background-work/services/fgs/timeout
  */
 class PythonRuntimeService : Service() {
 
@@ -54,15 +67,23 @@ class PythonRuntimeService : Service() {
          */
         private val runtimeEntered = AtomicBoolean(false)
 
-        /** Stop the running service because the node is asleep. False when there is none. Main thread. */
-        fun stopForSleep(): Boolean {
-            val service = instance ?: return false
-            Log.i(TAG, "Stopping: the node is asleep (the app has been in the background past the callback grace)")
-            // Now, not at onDestroy: a return to the foreground before the destroy is delivered must see
-            // "not running" and start the service again (NodeLifecycle.ensureServiceRunning).
-            isRunning = false
-            service.stopSelf()
-            return true
+        /**
+         * Android stopped this service for its time limit ([onTimeout]) and it has not been started since.
+         * [NodeLifecycle] reads it when the app returns, and starts the service again.
+         */
+        @Volatile
+        var stoppedByTimeLimit = false
+            private set
+
+        /**
+         * Hold the Wi-Fi multicast lock (the app is in use) or let it go (the node is asleep: its transport is
+         * suspended and nothing here listens for discovery, and a held lock keeps the Wi-Fi radio answering
+         * multicast for nothing). Main thread; a no-op when the service is not running.
+         */
+        fun holdMulticast(hold: Boolean) {
+            val service = instance ?: return
+            if (!isRunning) return
+            if (hold) service.acquireMulticastLock() else service.releaseMulticastLock()
         }
 
         /** Update the ongoing notification's text, when the service is running. */
@@ -83,8 +104,9 @@ class PythonRuntimeService : Service() {
      * AutoInterface share this process's multicast filter. Android drops
      * inbound multicast (mDNS responses on 224.0.0.251:5353, RNS link-local
      * announces) unless a MulticastLock is held — which is why LAN discovery
-     * returned nothing on physical devices. Held while the service runs so any
-     * discovery/announce during that window can receive replies.
+     * returned nothing on physical devices. Held while the service runs and the
+     * node is awake, so any discovery/announce during that window can receive
+     * replies; let go while the node is asleep ([holdMulticast]).
      */
     private var multicastLock: WifiManager.MulticastLock? = null
 
@@ -97,11 +119,12 @@ class PythonRuntimeService : Service() {
 
     /**
      * Started in the foreground, and only then: by MainActivity, and by
-     * NodeLifecycle when the app returns after the node slept.
+     * NodeLifecycle when the app returns after Android's time limit stopped it.
      *
-     * NOT STICKY. This service lives while the app is in use plus the 30-second
-     * callback grace (NodeLifecycle), and is started again from the foreground
-     * when the app returns after a sleep. START_STICKY made the system restart it
+     * NOT STICKY. This service is started from the foreground and lives as long
+     * as the process does (it is kept while the node sleeps); only Android's time
+     * limit stops it ([onTimeout]), and then it is started again from the
+     * foreground when the app returns. START_STICKY made the system restart it
      * after the process was killed for memory, and that restart arrives with a
      * null intent while the app is in the background, where Android 12+ refuses
      * startForeground(): ForegroundServiceStartNotAllowedException, a crash, and
@@ -133,13 +156,14 @@ class PythonRuntimeService : Service() {
             return START_NOT_STICKY
         }
         isRunning = true
+        stoppedByTimeLimit = false
         acquireMulticastLock()
 
         serviceScope.launch {
             try {
                 initializePython()
                 startServer()
-                updateNotification("CIRIS running")
+                updateNotification(NodeLifecycle.STATUS_RUNNING)
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to start Python runtime", e)
                 updateNotification("Error: ${e.message}")
@@ -150,6 +174,23 @@ class PythonRuntimeService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    /**
+     * Android's time limit for a `dataSync` foreground service is spent (Android 15+: 6 hours in 24, counted
+     * again from the person's next return to the app). The service has a few seconds to stop itself; one that
+     * does not is crashed by the system. So it stops, and only the service: the Python runtime and the node stay
+     * in this process, which Android may now freeze or reclaim as it does any app in the background.
+     * NodeLifecycle starts the service again when the app returns.
+     */
+    @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        Log.w(TAG, "Android's time limit for this foreground service is spent (type $fgsType): stopping the service; the Python runtime stays in this process, and the service starts again when the app returns")
+        // Now, not at onDestroy: a return to the foreground before the destroy is delivered must see
+        // "not running" and start the service again (NodeLifecycle.ensureServiceRunning).
+        stoppedByTimeLimit = true
+        isRunning = false
+        stopSelf()
+    }
 
     /**
      * The OS is asking for memory back. Until this override existed the answer

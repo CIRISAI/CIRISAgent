@@ -16,6 +16,7 @@ Architecture:
 import asyncio
 import logging
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Callable, List, Optional, Tuple
@@ -885,12 +886,17 @@ def verify_code_integrity(package_names: list = None, save_to_file: bool = True)
 #   debug.ciris.node_identity_ttl_s -> CIRIS_NODE_IDENTITY_TTL_S  (the node's identity lifetime; whole seconds >= 600,
 #                                                                   the node's floor, CIRISServer src/identity_ttl.rs)
 #   debug.ciris.mock_llm            -> CIRIS_MOCK_LLM              (exactly "true" or "1")
+#   debug.ciris.rust_log            -> RUST_LOG                    (a tracing filter, e.g. "info,leviculum=debug", for
+#                                                                   a packet trace; the phone's default is INFO)
 # Honoured ONLY on a debuggable build: a release build never takes its identity lifetime, or a mock model, from a
 # property. The mock LLM never loads unless explicitly requested; on a debug build this property is that request,
 # and each honoured property is logged at INFO with its name and value so it is never silent. An environment
 # variable already set wins.
 HARNESS_TTL_PROP = "debug.ciris.node_identity_ttl_s"
 HARNESS_MOCK_LLM_PROP = "debug.ciris.mock_llm"
+HARNESS_RUST_LOG_PROP = "debug.ciris.rust_log"
+#: What a tracing filter is made of: levels and `target=level` pairs, comma-separated.
+_RUST_LOG_SHAPE = re.compile(r"[A-Za-z0-9_:=,.\-]{1,400}")
 IDENTITY_TTL_ENV = "CIRIS_NODE_IDENTITY_TTL_S"
 IDENTITY_TTL_FLOOR_S = 600
 _FLAG_DEBUGGABLE = 0x2  # android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE
@@ -926,7 +932,11 @@ def apply_harness_properties(
     """Map the harness's debug.ciris.* properties into `environ`. Returns the variables it set."""
     wanted = {
         name: getprop(prop)
-        for name, prop in ((IDENTITY_TTL_ENV, HARNESS_TTL_PROP), ("CIRIS_MOCK_LLM", HARNESS_MOCK_LLM_PROP))
+        for name, prop in (
+            (IDENTITY_TTL_ENV, HARNESS_TTL_PROP),
+            ("CIRIS_MOCK_LLM", HARNESS_MOCK_LLM_PROP),
+            ("RUST_LOG", HARNESS_RUST_LOG_PROP),
+        )
     }
     if not any(wanted.values()):
         return []
@@ -956,6 +966,18 @@ def apply_harness_properties(
                         "(the MOCK LLM, explicitly requested)")
         else:
             logger.warning(f"{HARNESS_MOCK_LLM_PROP}={mock!r} ignored: only \"true\" or \"1\" request the mock LLM")
+    rust_log = wanted["RUST_LOG"]
+    if rust_log:
+        if environ.get("RUST_LOG", "").strip():
+            logger.info(f"{HARNESS_RUST_LOG_PROP}={rust_log!r} ignored: RUST_LOG is already set in the environment")
+        elif _RUST_LOG_SHAPE.fullmatch(rust_log):
+            environ["RUST_LOG"] = rust_log
+            applied.append("RUST_LOG")
+            logger.info(f"harness property honoured ({check}): {HARNESS_RUST_LOG_PROP}={rust_log} -> RUST_LOG "
+                        "(the node's log filter, raised for this run)")
+        else:
+            logger.warning(f"{HARNESS_RUST_LOG_PROP}={rust_log!r} ignored: not a tracing filter "
+                           "(levels and target=level pairs, comma-separated)")
     return applied
 
 
@@ -1035,20 +1057,25 @@ def setup_android_environment():
     # bounded by the budget itself (verifier_runner.attestation_deadline_seconds),
     # so exceeding it degrades to an unverified attestation instead of hanging.
 
-    # Rust log filter. init_tracing (edge_runtime) does `RUST_LOG or <default>`,
-    # so whatever we set here WINS over its ciris_edge=debug default — the old
-    # `ciris_verify_core=info` silenced the entire edge/transport/replication
-    # stack, leaving the federation-delivery path (the proactive Deliver, the
-    # outbound Reticulum send, link dials) DARK on-device (CIRISAgent#927 field
-    # confirm needed exactly this: did the Deliver fire, and over what path).
-    # Widen to capture delivery/transport at debug while keeping verify at info.
-    os.environ.setdefault(
-        "RUST_LOG",
-        "info,ciris_verify_core=info,ciris_edge=debug,leviculum=debug,reticulum_core=debug,ciris_server=info",
-    )
-
-    # The QA harness's debug.ciris.* properties (debuggable builds only), after .env so a value set there wins too.
+    # The QA harness's debug.ciris.* properties (debuggable builds only), after .env so a value set there wins too,
+    # and before the filter default below so `debug.ciris.rust_log` can raise it.
     apply_harness_properties(os.environ)
+
+    # The node's log filter (Rust `tracing`). Whoever initialises tracing first reads RUST_LOG, the agent
+    # (substrate_logging.install_substrate_tracing passes no filter when RUST_LOG is set) or the node itself, so
+    # what is set here is what the whole process logs at.
+    #
+    # INFO for every target. This used to be `ciris_edge=debug,leviculum=debug,reticulum_core=debug`, widened to
+    # watch one delivery path on-device (CIRISAgent#927). At debug the transport emits an event per packet, and
+    # every layer formats an admitted event before Python drops it by level: a real cost on a call's media path
+    # (see PHONE_RUST_LOG). Everything diagnosed from a phone's log since was INFO or WARN.
+    #
+    # `setdefault`: a RUST_LOG in the process environment or the home's .env wins, on any build. For a packet
+    # trace on a DEBUGGABLE build: `adb shell setprop debug.ciris.rust_log info,leviculum=debug`, then restart
+    # the app (apply_harness_properties above; a release build ignores the property).
+    from ciris_engine.logic.utils.substrate_logging import PHONE_RUST_LOG
+
+    os.environ.setdefault("RUST_LOG", PHONE_RUST_LOG)
 
     # Optimize for low-resource devices
     os.environ.setdefault("CIRIS_MAX_WORKERS", "1")

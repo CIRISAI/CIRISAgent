@@ -362,6 +362,21 @@ def setup_ios_environment() -> Path:
     except ImportError:
         pass  # certifi not available — SSL will fail for HTTPS calls
 
+    # The node's log filter: INFO for every target, the same default as Android (PHONE_RUST_LOG says why).
+    # Nothing else sets RUST_LOG on iOS. Without it the filter depends on who initialises tracing first: the
+    # agent hands the node its desktop filter, and a node that initialises its own takes its own default
+    # (Android's entry point recorded `ciris_edge=debug` there). An iPhone was seen logging one PKT_TX event
+    # per millisecond. Set here, the filter is the same whichever path runs. `setdefault`: a RUST_LOG in the
+    # launch environment or the home's .env wins. That launch environment is the debug channel on iOS
+    # (`xcrun devicectl device process launch --environment-variables '{"RUST_LOG": "info,leviculum=debug"}'`,
+    # or SIMCTL_CHILD_RUST_LOG under simctl, the way CIRIS_SLEEP_IN_BACKGROUND reaches a debug build); an
+    # installed release app is not launched that way.
+    try:
+        from ciris_engine.logic.utils.substrate_logging import PHONE_RUST_LOG
+    except ImportError:  # the engine is checked, and reported, by run_startup_checks
+        PHONE_RUST_LOG = "info"
+    os.environ.setdefault("RUST_LOG", PHONE_RUST_LOG)
+
     # Optimize for low-resource devices
     os.environ.setdefault("CIRIS_MAX_WORKERS", "1")
     os.environ.setdefault("CIRIS_LOG_LEVEL", "INFO")

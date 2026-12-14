@@ -329,3 +329,19 @@ async def test_the_home_assistant_sign_in_url_with_the_apps_callback_base() -> N
         assert params["redirect_uri"] == "http://127.0.0.1:8080/v1/system/adapters/configure/state-abc/oauth/callback"
         # A browser on the phone follows this to the listener, which is on 127.0.0.1:8080.
         assert urlparse(params["redirect_uri"]).hostname == PHONE_API_BIND_HOST
+
+
+def test_main_entry_point_starts_against_an_older_engine() -> None:
+    """`main.py` must call `get_home_channel_id` in a way every engine accepts.
+
+    Up to 3.0.9 the method REQUIRED (host, port); from 3.0.10 it ignores them.
+    The Windows upgrade check copies the branch's `main.py` over an installed
+    older engine, and that run died with "missing 2 required positional
+    arguments" when the call was made without them. With the arguments, this
+    file starts against either engine.
+    """
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[2] / "main.py").read_text(encoding="utf-8")
+    assert "api_config.get_home_channel_id(api_config.host, api_config.port)" in source
+    assert "api_config.get_home_channel_id()" not in source

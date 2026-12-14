@@ -97,6 +97,14 @@ async def test_a_real_key_is_still_registered(monkeypatch: pytest.MonkeyPatch) -
         async def start(self) -> None:
             started.append(self)
 
+        # The initializer marks the primary as following the environment's
+        # settings and registers it for token refreshes; a stand-in that lacks
+        # these fails for a reason unrelated to what this test is about.
+        def follow_env_settings(self, *args: Any, **kwargs: Any) -> None: ...
+
+        def listen_for_token_refresh(self, signal_bus: Any) -> bool:
+            return False
+
     monkeypatch.setattr(mod, "OpenAICompatibleClient", _Client, raising=True)
 
     await si._initialize_llm_services(_Config())
@@ -128,6 +136,14 @@ async def test_a_local_runtime_dummy_key_is_not_treated_as_placeholder(
 
         async def start(self) -> None:
             started.append(self)
+
+        # The initializer marks the primary as following the environment's
+        # settings and registers it for token refreshes; a stand-in that lacks
+        # these fails for a reason unrelated to what this test is about.
+        def follow_env_settings(self, *args: Any, **kwargs: Any) -> None: ...
+
+        def listen_for_token_refresh(self, signal_bus: Any) -> bool:
+            return False
 
     monkeypatch.setattr(mod, "OpenAICompatibleClient", _Client, raising=True)
 

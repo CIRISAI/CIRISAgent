@@ -4,6 +4,7 @@ Telemetry & Observability endpoints for CIRIS API v1.
 Consolidated metrics, traces, logs, and insights from all system components.
 """
 
+import asyncio
 import logging
 import sys
 import uuid
@@ -1478,7 +1479,7 @@ async def download_logs(
     from ciris_engine.constants import CIRIS_VERSION
     from ciris_engine.logic.utils.path_resolution import get_logs_dir
 
-    from .telemetry_logs_download import build_log_bundle
+    from .telemetry_logs_download import LogBundle, build_log_bundle, capture_app_log
 
     versions = {"agent version": CIRIS_VERSION}
     try:
@@ -1487,7 +1488,14 @@ async def download_logs(
         versions["server version"] = str(getattr(ciris_server, "__version__", "unknown"))
     except ImportError:
         versions["server version"] = "not installed"
-    bundle = build_log_bundle(get_logs_dir(), tail_kib=tail_kib, versions=versions)
+    logs_dir = get_logs_dir()
+
+    def _build() -> LogBundle:
+        # Off the loop: logcat is a child process and the zip is up to 16 MiB.
+        app_log = capture_app_log(logs_dir)
+        return build_log_bundle(logs_dir, tail_kib=tail_kib, versions=versions, notes=[app_log] if app_log else None)
+
+    bundle = await asyncio.to_thread(_build)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     return Response(
         content=bundle.data,

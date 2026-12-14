@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import os
+import subprocess
 import time
 import zipfile
 from datetime import datetime, timezone
@@ -144,3 +145,119 @@ def test_an_observer_is_refused(logs: Path, monkeypatch: pytest.MonkeyPatch) -> 
     """The negative: raw files are the owner's; /logs stays the observer's view."""
     r = _client(UserRole.OBSERVER, logs, monkeypatch).get("/v1/telemetry/logs/download")
     assert r.status_code == 403
+
+
+# ── the app's own log (Android) ─────────────────────────────────────────────
+#
+# Eric's phone hung on a screen and the bundle could not show it: the UI, the
+# client library and the host shell log to logcat, and the bundle held only the
+# files under logs/. On Android the route now reads the app's own logcat into
+# logs/app_logcat.log before it builds the zip.
+
+_LOGCAT_LINES = (
+    "2026-12-13 23:10:40.101 -0600 12001 12044 I CIRISApp: TrustPage: waiting for attestation\n"
+    "2026-12-13 23:10:41.007 -0600 12001 12044 D ApiClient: GET /v1/setup/owned-nodes Authorization: Bearer "
+    "sess:wa-root-LOGCATSECRET42\n"
+    '2026-12-13 23:10:41.300 -0600 12001 12001 I python.stdout: {"api_key": "sk-or-v1-0123456789abcdef0123456789"}\n'
+)
+
+
+class _FakeLogcat:
+    """Stands in for `subprocess.run(["logcat", ...])`: writes to the stdout it is handed."""
+
+    def __init__(self, output: str = _LOGCAT_LINES, refuse_modifiers: bool = False) -> None:
+        self.output = output
+        self.refuse_modifiers = refuse_modifiers
+        self.calls: list[list[str]] = []
+
+    def __call__(self, argv: list[str], **kwargs: object) -> "subprocess.CompletedProcess[bytes]":
+        self.calls.append(list(argv))
+        if self.refuse_modifiers and "year" in argv:
+            return subprocess.CompletedProcess(argv, 1)
+        kwargs["stdout"].write(self.output.encode())  # type: ignore[attr-defined]
+        return subprocess.CompletedProcess(argv, 0)
+
+
+def _on_android(monkeypatch: pytest.MonkeyPatch, logcat: object) -> None:
+    monkeypatch.setattr("ciris_engine.logic.utils.path_resolution.is_android", lambda: True)
+    monkeypatch.setattr(dl.subprocess, "run", logcat)
+
+
+def test_a_token_in_the_app_log_is_redacted_in_the_bundle(logs: Path) -> None:
+    """app_logcat.log goes through the same redaction as every other file."""
+    (logs / dl.APP_LOG_NAME).write_text(_LOGCAT_LINES)
+    z = _zip(dl.build_log_bundle(logs).data)
+    body = z.read(dl.APP_LOG_NAME).decode()
+    assert "LOGCATSECRET42" not in body and "0123456789abcdef0123456789" not in body
+    assert "Bearer [REDACTED]" in body and "waiting for attestation" in body
+    assert f"  {dl.APP_LOG_NAME}" in z.read("MANIFEST.txt").decode()
+
+
+def test_on_android_the_download_carries_the_apps_own_logcat(logs: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    logcat = _FakeLogcat()
+    _on_android(monkeypatch, logcat)
+    r = _client(UserRole.ADMIN, logs, monkeypatch).get("/v1/telemetry/logs/download")
+    assert r.status_code == 200
+    z = _zip(r.content)
+    body = z.read(dl.APP_LOG_NAME).decode()
+    # The UI's own line, which no file under logs/ held before.
+    assert "TrustPage: waiting for attestation" in body
+    assert "LOGCATSECRET42" not in body and "0123456789abcdef0123456789" not in body
+    assert "app log: app_logcat.log is this app's own logcat" in z.read("MANIFEST.txt").decode()
+    # A dump that exits (-d), bounded, with no pid named: a reopened app still shows the process that hung.
+    argv = logcat.calls[0]
+    assert argv[:2] == ["logcat", "-d"] and "-t" in argv and not any(a.startswith("--pid") for a in argv)
+    # The copy left on the device is redacted too, and the scratch file is gone.
+    on_disk = (logs / dl.APP_LOG_NAME).read_text()
+    assert "LOGCATSECRET42" not in on_disk and on_disk.startswith("# logcat -d")
+    assert not (logs / "app_logcat.capture").exists()
+
+
+def test_off_android_nothing_is_captured(logs: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def _never(*args: object, **kwargs: object) -> None:
+        raise AssertionError("logcat must not be run off Android")
+
+    monkeypatch.setattr("ciris_engine.logic.utils.path_resolution.is_android", lambda: False)
+    monkeypatch.setattr(dl.subprocess, "run", _never)
+    assert dl.capture_app_log(logs) is None
+    assert not (logs / dl.APP_LOG_NAME).exists()
+
+
+def test_an_older_logcat_that_refuses_the_format_modifiers_still_captures(
+    logs: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    logcat = _FakeLogcat(refuse_modifiers=True)
+    _on_android(monkeypatch, logcat)
+    note = dl.capture_app_log(logs)
+    assert note is not None and note.startswith("app log: app_logcat.log")
+    assert len(logcat.calls) == 2 and "year" not in logcat.calls[1]
+    assert "waiting for attestation" in (logs / dl.APP_LOG_NAME).read_text()
+
+
+def test_the_app_log_is_cut_to_its_cap_from_a_line_boundary(logs: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(dl, "APP_LOG_MAX_BYTES", 2048)
+    _on_android(monkeypatch, _FakeLogcat(output="".join(f"line {i:06d}\n" for i in range(5000))))
+    dl.capture_app_log(logs)
+    text = (logs / dl.APP_LOG_NAME).read_text()
+    head, _, rest = text.partition("\n")
+    assert "older lines cut" in head
+    assert rest.startswith("line ") and rest.endswith("line 004999\n") and len(rest) <= 2048
+
+
+def test_a_logcat_that_cannot_run_is_named_in_the_manifest_and_leaves_no_stale_file(
+    logs: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The negative: a capture that failed must not ship an earlier capture as if it were this one."""
+    (logs / dl.APP_LOG_NAME).write_text("an earlier capture\n")
+
+    def _missing(argv: list[str], **kwargs: object) -> None:
+        raise FileNotFoundError("logcat")
+
+    _on_android(monkeypatch, _missing)
+    r = _client(UserRole.ADMIN, logs, monkeypatch).get("/v1/telemetry/logs/download")
+    assert r.status_code == 200
+    z = _zip(r.content)
+    assert dl.APP_LOG_NAME not in z.namelist()
+    assert "app log: not captured (FileNotFoundError" in z.read("MANIFEST.txt").decode()
+    # The agent's and the node's logs still ship.
+    assert "incidents_latest.log" in z.namelist()

@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Android: coming back to CIRIS shows the screen you left** (#1456). Tapping the "CIRIS running" notification, the launcher icon after an install, or the store's Open button could put a second copy of the main screen on top of the first, which sat on "LOADING SERVICES" for about 10 seconds and looked like a restart.
 
 ### Added
-- **Phones: the node sleeps 30 seconds after you leave the app, and wakes when you come back without a restart** (#1455). This saves battery and data while CIRIS is in the background.
+- **Phones: the node sleeps 30 seconds after you leave the app** (#1455). This saves battery and data while CIRIS is in the background. While CIRIS sleeps in the background its notification reads 'CIRIS is asleep', and returning wakes it without a restart.
 - **Android: a call keeps CIRIS awake** (#1455). While you are in a call or one is ringing, the node is not put to sleep, and the notification says a call is keeping CIRIS awake. It sleeps once the call has ended and the 30 seconds have passed.
 - **A record of what held the app up.** If the app stops answering for more than 5 seconds, it writes what every part of it was doing to `logs/stall_stacks.log`, so a freeze can be reported with its cause (#1454).
 

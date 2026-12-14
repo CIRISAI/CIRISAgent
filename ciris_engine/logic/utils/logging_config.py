@@ -226,6 +226,11 @@ def setup_basic_logging(
         log_msg += f", Incident capture: {log_dir}/incidents_latest.log"
     logging.info(log_msg)
     _log_install_line()
+    # The stall watchdog is armed before this function runs, so its own "armed"
+    # line reached no handler. It says it again now that there is a log.
+    from ciris_engine.logic.utils.stall_watchdog import announce as announce_stall_watchdog
+
+    announce_stall_watchdog()
 
     # Print to stdout regardless of console_output setting
     if log_to_file and not console_output:
@@ -235,7 +240,9 @@ def setup_basic_logging(
         # refused, so this may be a hardlink or a pointer file.
         print(f" Latest: {log_path / 'latest.log'}")
         if enable_incident_capture:
-            print(f"[WARN] Incident capture: {log_dir}/incidents_latest.log (WARNING/ERROR messages captured as incidents)")
+            print(
+                f"[WARN] Incident capture: {log_dir}/incidents_latest.log (WARNING/ERROR messages captured as incidents)"
+            )
         print("=" * 80 + "\n")
         sys.stdout.flush()
 

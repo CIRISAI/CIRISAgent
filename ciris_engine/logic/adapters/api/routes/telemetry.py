@@ -1411,8 +1411,10 @@ async def _get_logs_from_file_reader(
     try:
         from .telemetry_logs_reader import log_reader
 
-        # The log_reader returns List[LogEntry] from telemetry_models, need to convert
-        logs = log_reader.read_logs(
+        # The log_reader returns List[LogEntry] from telemetry_models, need to convert.
+        # Off the loop: it tails the agent's log, the incidents log and the node's own file.
+        logs = await asyncio.to_thread(
+            log_reader.read_logs,
             level=level,
             service=service,
             limit=limit,
@@ -1430,6 +1432,12 @@ async def _get_logs_from_file_reader(
         return []
 
 
+def _log_entry_time(entry: LogEntryResponse) -> datetime:
+    """The entry's time as an aware datetime, so entries from every writer sort against each other."""
+    timestamp = entry.timestamp
+    return timestamp if timestamp.tzinfo is not None else timestamp.replace(tzinfo=timezone.utc)
+
+
 @router.get("/logs", response_model=None, responses=RESPONSES_500_503)
 async def get_system_logs(
     request: Request,
@@ -1441,20 +1449,20 @@ async def get_system_logs(
     limit: int = Query(100, ge=1, le=1000, description="Maximum logs to return"),
 ) -> SuccessResponse[LogsResponse]:
     """
-    System logs.
+    System logs: one stream, newest first.
 
-    Get system logs from all services with filtering capabilities.
+    The agent's log, the node's log and the audit trail together. Each entry names who wrote it in
+    `service` (`ciris_node` for the node, on every platform), and `level`, `service`, the time window and
+    `limit` apply across all of them. There is no source to choose: that is what the filters are for.
     """
     audit_service = request.app.state.audit_service
     _validate_audit_service(audit_service)
 
-    # Get logs from audit service
+    # Up to `limit` of the newest from each writer, then the newest `limit` of those. Filling the page
+    # from the audit trail first, as this did, left no room for a single log line once the trail was busy.
     logs = await _get_logs_from_audit_service(audit_service, start_time, end_time, level, service, limit)
-
-    # Add file logs if we haven't reached the limit
-    if len(logs) < limit:
-        file_logs = await _get_logs_from_file_reader(level, service, limit - len(logs), start_time, end_time)
-        logs.extend(file_logs)
+    logs.extend(await _get_logs_from_file_reader(level, service, limit, start_time, end_time))
+    logs.sort(key=_log_entry_time, reverse=True)
 
     response = LogsResponse(logs=logs[:limit], total=len(logs), has_more=len(logs) > limit)
 

@@ -82,6 +82,9 @@ class Clock:
     def __call__(self) -> float:
         return self.t
 
+    def sleep(self, seconds: float) -> None:
+        self.t += seconds
+
 
 class Showing:
     """A screen that shows the names it is given, one per look, and the last one from then on."""
@@ -105,7 +108,8 @@ def _env(leg: hl.PhoneLeg) -> Dict[str, str]:
 
 
 def _part(leg: hl.PhoneLeg, run: Optional[Runner] = None, http: Optional[Http] = None, now: float = 1_000_000.0):
-    return hl.AppLifecycle(run=run or Runner(), http=http or Http({}), environ=_env(leg), clock=lambda: now)
+    clock = Clock(now)  # it moves only when the part sleeps (waiting for the app to settle)
+    return hl.AppLifecycle(run=run or Runner(), http=http or Http({}), environ=_env(leg), clock=clock, sleep=clock.sleep)
 
 
 # ─── which phone ──────────────────────────────────────────────────────────────
@@ -436,7 +440,7 @@ def test_probe_answers_every_name_the_spec_may_ask_for() -> None:
 
 def _returned(screen: object, clock: Clock, before: object = None):
     """A part that was sent back while `before` showed, and has just been brought back."""
-    part = hl.AppLifecycle(run=Runner(), http=Http(UP), environ=_env(ANDROID), clock=clock)
+    part = hl.AppLifecycle(run=Runner(), http=Http(UP), environ=_env(ANDROID), clock=clock, sleep=clock.sleep)
     assert part.background("app", before if before is not None else Screen("Interact")) is True  # type: ignore[arg-type]
     clock.t += 50
     assert part.foreground("app", screen) is True  # type: ignore[arg-type]
@@ -494,13 +498,132 @@ def test_another_screen_after_the_return_is_not_the_same_screen() -> None:
 def test_the_screen_before_is_read_at_background_and_not_at_the_return() -> None:
     clock = Clock()
     before = Showing("Adapters")
-    part = hl.AppLifecycle(run=Runner(), http=Http(UP), environ=_env(ANDROID), clock=clock)
+    part = hl.AppLifecycle(run=Runner(), http=Http(UP), environ=_env(ANDROID), clock=clock, sleep=clock.sleep)
     part.background("app", before)
-    assert before.looks == 1
+    looked = before.looks
+    assert looked >= 1
     part.foreground("app", before)
-    assert before.looks == 1, "the return itself does not look: what it showed before is what was recorded"
+    assert before.looks == looked, "the return itself does not look: what it showed before is what was recorded"
     assert part.probe("app", Screen("Adapters"))["same_screen"] is True
     assert part.probe("app", Screen("Interact"))["same_screen"] is False
+
+
+# ── a settled app ──
+
+
+class Timed:
+    """A screen that shows `names[i]` from `times[i]` seconds on, by `clock`."""
+
+    def __init__(self, clock: Clock, *steps: Tuple[float, str]) -> None:
+        self.clock, self.t0, self.steps = clock, clock.t, steps
+        self.looks: List[Tuple[float, str]] = []
+
+    def screen(self) -> str:
+        at = self.clock.t - self.t0
+        name = [n for t, n in self.steps if t <= at][-1]
+        self.looks.append((round(at, 2), name))
+        return name
+
+
+def _fresh(clock: Clock, run: Optional[Runner] = None):
+    return hl.AppLifecycle(run=run or Runner(), http=Http(UP), environ=_env(ANDROID), clock=clock, sleep=clock.sleep)
+
+
+def test_an_app_still_finishing_its_startup_is_not_sent_back_until_it_is_on_a_screen_it_stays_on() -> None:
+    """The first real run (Android emulator, 2026-12-13): the first run's destination was reached on the node while
+    the app still showed `Startup`; it reached `Interact` 3 s after it had been sent back, and a sound resume failed
+    `same_screen` on `Startup` against `Interact`."""
+    clock, run = Clock(), Runner()
+    screen = Timed(clock, (0.0, "Startup"), (3.2, "Interact"))
+    part = _fresh(clock, run)
+    assert part.background("app", screen) is True
+    sent_at = clock.t - screen.t0
+    assert 3.2 + hl.SETTLE_HOLD_S <= sent_at <= 3.2 + hl.SETTLE_HOLD_S + 1.0, "sent back early, or long after it settled"
+    assert run.said("KEYCODE_HOME")
+    clock.t += 50
+    part.foreground("app", screen)
+    answers = _poll(part, screen, clock, hl.STARTUP_WATCH_S + 1)
+    assert answers[-1]["same_screen"] is True and answers[-1]["not_startup"] is True
+
+
+def test_the_wait_is_made_before_the_cycles_clock_when_the_engine_reads_the_session_first() -> None:
+    """The engine reads `process` and `session` before it starts the hold's clock, and `background` after it."""
+    clock = Clock()
+    screen = Timed(clock, (0.0, "Startup"), (4.0, "Interact"))
+    part = _fresh(clock)
+    part.session("app", screen)
+    waited = clock.t - screen.t0
+    assert 4.0 + hl.SETTLE_HOLD_S <= waited <= 4.0 + hl.SETTLE_HOLD_S + 1.0
+    before = clock.t
+    part.background("app", screen)
+    assert clock.t == before, "the app was settled already: `background` must not take time out of the hold"
+    assert part.probe("app", screen)["same_screen"] is False  # no return yet
+    part.foreground("app", screen)
+    assert part.probe("app", screen)["same_screen"] is True
+
+
+def test_process_settles_too_when_it_is_the_first_thing_asked() -> None:
+    clock = Clock()
+    screen = Timed(clock, (0.0, "Startup"), (1.0, "Interact"))
+    run = Runner([(("pidof",), 0, "6381\n"), (("/stat",), 0, _stat(6381, 24262))])
+    part = _fresh(clock, run)
+    assert part.process("app", screen) == {"pid": 6381, "started": "24262"}
+    assert clock.t - screen.t0 >= 1.0 + hl.SETTLE_HOLD_S
+
+
+def test_a_screen_the_app_only_passes_through_is_not_taken_for_settled() -> None:
+    clock = Clock()
+    screen = Timed(clock, (0.0, "Startup"), (1.0, "Setup"), (2.0, "Startup"), (3.0, "Interact"))
+    part = _fresh(clock)
+    part.background("app", screen)
+    assert clock.t - screen.t0 >= 3.0 + hl.SETTLE_HOLD_S
+    part.foreground("app", screen)
+    assert part.probe("app", screen)["same_screen"] is True
+
+
+def test_an_app_that_never_settles_is_sent_back_as_it_is_and_the_note_says_so(capsys) -> None:
+    clock, run = Clock(), Runner()
+    part = _fresh(clock, run)
+    start = clock.t
+    assert part.background("app", Screen("Startup")) is True
+    assert hl.SETTLE_WAIT_S <= clock.t - start <= hl.SETTLE_WAIT_S + 1.0
+    assert run.said("KEYCODE_HOME")
+    said = capsys.readouterr().err
+    assert "did not stay on one screen in 30 s (it shows 'Startup')" in said
+    assert "before the background the app shows 'Startup'" in said
+
+
+def test_a_second_cycle_settles_for_itself() -> None:
+    clock = Clock()
+    part = _returned(Showing("Interact"), clock)
+    screen = Timed(clock, (0.0, "Startup"), (2.0, "Interact"))
+    part.background("app", screen)
+    assert clock.t - screen.t0 >= 2.0 + hl.SETTLE_HOLD_S
+
+
+def test_a_clock_that_stands_still_cannot_hold_the_part() -> None:
+    part = hl.AppLifecycle(run=Runner(), http=Http(UP), environ=_env(ANDROID), clock=lambda: 5.0, sleep=lambda s: None)
+    assert part.background("app", Screen("Interact")) is True
+
+
+def test_nothing_is_waited_for_after_the_return() -> None:
+    """After the return `process` and `session` are read again: a startup screen replaying then is the DEFECT, and
+    waiting for it to pass would be waiting for the evidence to go away."""
+    clock = Clock()
+    part = _returned(Showing("Startup"), clock)
+    at = clock.t
+    part.session("app", Showing("Startup"))
+    assert clock.t == at
+
+
+def test_the_notes_name_both_screens_when_they_differ(capsys) -> None:
+    clock, screen = Clock(), Showing("Login")
+    part = _returned(screen, clock, before=Screen("Interact"))
+    capsys.readouterr()
+    _poll(part, screen, clock, 3)
+    said = capsys.readouterr().err
+    assert said.count("lifecycle:") == 1, "one note per change of screen, not one per look"
+    assert "after the return the app shows 'Login' (before the background: 'Interact')" in said
 
 
 def test_an_app_that_did_not_say_where_it_was_cannot_be_on_the_same_screen() -> None:
@@ -823,7 +946,7 @@ class Phone:
 
     def __init__(self, skew_s: float = 0.0, sleeps: bool = True, wakes: bool = True, cold_boots: bool = False,
                  second_runtime: bool = False, loses_session: bool = False, replays_startup_s: float = 0.0,
-                 logs_startup: bool = False, lands_on: str = "Interact") -> None:
+                 logs_startup: bool = False, lands_on: str = "Interact", settles_after_s: float = 0.0) -> None:
         self.t = 0.0  # the runner's clock: engine `now`, and `wall` is EPOCH + t
         self.skew_s = skew_s
         self.sleeps, self.wakes, self.cold_boots = sleeps, wakes, cold_boots
@@ -831,6 +954,10 @@ class Phone:
         #: a second MainActivity stacked on the first: the startup screen for this long after the return, and the
         #: client's line in logcat; and the screen the app is on once it has settled
         self.replays_startup_s, self.logs_startup, self.lands_on = replays_startup_s, logs_startup, lands_on
+        #: the app is still on its startup screen for this long after the cycle begins (the first run has only
+        #: just ended on the node), and whatever shows when HOME is pressed is what was sent back
+        self.settles_after_s = settles_after_s
+        self.sent_back_showing = ""
         self.returned_with: List[str] = []
         self.pid, self.started = 6381, 24262
         self.back_at: Optional[float] = None
@@ -864,6 +991,7 @@ class Phone:
         self.t += 0.02  # an adb round trip
         out = ""
         if "KEYCODE_HOME" in said:
+            self.sent_back_showing = "Startup" if self.t < self.settles_after_s else "Interact"
             self.back_at = self.t
             if self.sleeps:
                 self.lines.append((self.t + self.SLEEPS_AFTER_S, "file", "ciris_node.ciris_server - INFO - " + NODE_SAID_BACKGROUND))
@@ -915,7 +1043,7 @@ class PhoneScreen:
     def screen(self) -> str:
         p = self.phone
         if p.front_at is None:
-            return "Interact"
+            return "Startup" if p.t < p.settles_after_s else "Interact"
         return "Startup" if p.t < p.front_at + p.replays_startup_s else p.lands_on
 
 
@@ -926,7 +1054,9 @@ def _judged(phone: Phone) -> dict:
 
     spec = run_spec.validate(yaml.safe_load(SPEC.read_text(encoding="utf-8")), str(SPEC))
     env = _env(ANDROID)
-    part = hl.PhoneLifecycle(hl.AppLifecycle(run=phone.run, http=phone.http, environ=env, clock=phone.wall), environ=env)
+    part = hl.PhoneLifecycle(
+        hl.AppLifecycle(run=phone.run, http=phone.http, environ=env, clock=phone.wall, sleep=phone.sleep), environ=env
+    )
     runner = cy.Runner(cy.from_spec(spec, "app"), {"app": PhoneScreen(phone)}, default="app", part=part,
                        sleep=phone.sleep, now=phone.now, wall=phone.wall)
     runner.after_step(SimpleNamespace(device="app", n=12))
@@ -996,6 +1126,18 @@ def test_a_second_runtime_in_the_same_process_is_caught_by_its_own_line(skew_s: 
     assert row["process_before"] == row["process_after"], "the same process: only the log tells"
     assert "restarted" not in row["why"]
     assert "/Initializing CIRIS Runtime/ matched" in row["why"]
+
+
+@pytest.mark.parametrize("settles_after_s", [3.2, 9.0])
+def test_a_cycle_that_begins_while_the_app_finishes_its_startup_still_passes(settles_after_s: float) -> None:
+    """Run 49177774545 (Android emulator): the app reached `Interact` 3 s after the cycle began. The part waits for
+    it before the engine starts the hold's clock, so the hold and the node's line are where they always are."""
+    phone = Phone(settles_after_s=settles_after_s)
+    row = _judged(phone)
+    assert (row["status"], row["why"]) == ("pass", "")
+    assert phone.sent_back_showing == "Interact", "the app was sent back while it still showed its startup screen"
+    assert phone.back_at is not None and phone.back_at >= settles_after_s + hl.SETTLE_HOLD_S
+    assert 36.5 <= row["background_line_s"] <= 38.0 and 50.0 <= row["held_s"] < 51.0, "the wait came out of the hold"
 
 
 @pytest.mark.parametrize("skew_s", SKEWS)

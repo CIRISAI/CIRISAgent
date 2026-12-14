@@ -1271,10 +1271,10 @@
     "data_reset_title": "Réinitialiser le Compte",
     "data_reset_account": "Réinitialiser le Compte",
     "data_reset_desc": "Effacer toutes les données locales, y compris les bases de données, les journaux d'audit et le contenu en cache. Utilisez ceci pour recommencer avec l'assistant de configuration.",
-    "data_reset_preserves": "Votre clé de signature de portefeuille est préservée - vous conserverez l'accès à votre portefeuille après la réinitialisation.",
+    "data_reset_preserves": "Votre clé de signature est conservée.",
     "data_reset_confirm": "Réinitialiser le Compte ?",
     "data_reset_confirm_body": "Cela supprimera toutes les données locales et redémarrera l'assistant de configuration. Cette action ne peut pas être annulée.",
-    "data_reset_wallet_preserved": "Votre clé de signature de portefeuille sera préservée - vous conserverez l'accès au portefeuille.",
+    "data_reset_wallet_preserved": "Votre clé de signature sera conservée.",
     "data_resetting": "Réinitialisation...",
     "data_wipe_key_title": "Zone Dangereuse",
     "data_wipe_key_danger": "DANGER : Effacer la Clé de Signature",
@@ -1284,7 +1284,7 @@
     "data_wipe_key_confirm": "DANGER : Effacer la Clé de Signature ?",
     "data_wipe_key_warning": "CETTE ACTION EST IRRÉVERSIBLE !",
     "data_wipe_key_body": "Votre clé de signature d'agent est utilisée pour dériver l'adresse de votre portefeuille. Sans cette clé, tous les fonds de votre portefeuille seront PERDUS À JAMAIS.",
-    "data_wipe_key_funds_lost": "Si vous avez DES FONDS dans votre portefeuille, ils seront définitivement inaccessibles !",
+    "data_wipe_key_funds_lost": "Tout ce que seule cette clé peut ouvrir est perdu définitivement.",
     "data_wipe_key_button": "Effacer la Clé de Signature",
     "data_wiping": "Suppression...",
     "startup_engine_failed": "Échec du Démarrage du Moteur",
@@ -3388,7 +3388,7 @@
     "data_fact_signs": "Qui signe",
     "data_fact_owner_session": "Votre session propriétaire sur cet appareil. Cet appareil effectue cela lui-même ; rien n'est signé en votre nom, et cela ne peut pas être annulé.",
     "data_reset_fact_who": "Le compte et les données locales sur cet appareil.",
-    "data_wipe_key_fact_who": "La clé de signature de cet appareil, la clé dont dérive l'adresse de votre portefeuille.",
+    "data_wipe_key_fact_who": "La clé de signature de cet appareil.",
     "data_delete_traces_fact_who": "Traces déposées sous {hash} auprès de CIRISLens.",
     "data_delete_traces_fact_changes": "Une demande de suppression est déposée auprès de CIRISLens et le consentement de partage local est révoqué. Aucun délai ni aucune confirmation d'achèvement ne sont renvoyés, cette carte affichera donc « demandée » — jamais « effectuée ».",
     "data_delete_traces_fact_signs": "Personne. L'agent dépose la demande sous votre session ; il ne la signe pas en votre nom (CIRISAgent#1212).",
@@ -4774,7 +4774,8 @@
     "signin_link_owner_has_one": "Votre identifiant CIRIS se connecte déjà avec un autre compte. L'ajout d'un second compte arrivera dans une prochaine mise à jour.",
     "signin_link_missing_proof": "Il n'y avait aucune connexion à lier : la connexion en attente et le jeton du fournisseur étaient tous deux absents.",
     "signin_link_bad_request": "Le nœud n'a pas pu lire la demande, rien n'a donc été lié.",
-    "signin_link_store_unavailable": "Le nœud n'a pas pu utiliser ses comptes pour le moment, la connexion n'a donc pas été liée. Réessayez."
+    "signin_link_store_unavailable": "Le nœud n'a pas pu utiliser ses comptes pour le moment, la connexion n'a donc pas été liée. Réessayez.",
+    "on_device_not_yet": "Nécessite davantage de tests. Bientôt disponible. Pour l'instant, utilisez votre propre clé API avec un fournisseur (BYOK)."
   },
   "prompts": {
     "formatters": {

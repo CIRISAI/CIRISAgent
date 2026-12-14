@@ -560,9 +560,9 @@ dependencies {
     debugImplementation compose.uiTooling
 
     // ViewModel & Lifecycle
-    implementation "androidx.lifecycle:lifecycle-viewmodel-compose:2.7.0"
-    implementation "androidx.lifecycle:lifecycle-runtime-compose:2.7.0"
-    implementation "androidx.lifecycle:lifecycle-process:2.7.0"  // For ProcessLifecycleOwner (foreground/background detection)
+    implementation "androidx.lifecycle:lifecycle-viewmodel-compose:2.8.5"
+    implementation "androidx.lifecycle:lifecycle-runtime-compose:2.8.5"
+    implementation "androidx.lifecycle:lifecycle-process:2.8.5"  // For ProcessLifecycleOwner (foreground/background detection)
 
     // Navigation
     implementation "androidx.navigation:navigation-compose:2.7.6"

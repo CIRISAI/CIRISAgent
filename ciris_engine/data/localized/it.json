@@ -1404,10 +1404,10 @@
     "data_reset_title": "Reimposta Account",
     "data_reset_account": "Reimposta Account",
     "data_reset_desc": "Cancella tutti i dati locali inclusi database, log di audit e contenuti in cache. Usalo per ricominciare da zero con la procedura di configurazione.",
-    "data_reset_preserves": "La tua chiave di firma del portafoglio è conservata - manterrai l'accesso al tuo portafoglio dopo il ripristino.",
+    "data_reset_preserves": "La tua chiave di firma viene conservata.",
     "data_reset_confirm": "Reimpostare Account?",
     "data_reset_confirm_body": "Questo eliminerà tutti i dati locali e riavvierà la procedura di configurazione. Questa azione non può essere annullata.",
-    "data_reset_wallet_preserved": "La tua chiave di firma del portafoglio sarà conservata - manterrai l'accesso al portafoglio.",
+    "data_reset_wallet_preserved": "La tua chiave di firma verrà conservata.",
     "data_resetting": "Reimpostazione in corso...",
     "data_wipe_key_title": "Zona Pericolosa",
     "data_wipe_key_danger": "PERICOLO: Cancella Chiave di Firma",
@@ -1417,7 +1417,7 @@
     "data_wipe_key_confirm": "PERICOLO: Cancellare Chiave di Firma?",
     "data_wipe_key_warning": "QUESTA AZIONE È IRREVERSIBILE!",
     "data_wipe_key_body": "La tua chiave di firma dell'agente viene utilizzata per derivare l'indirizzo del tuo portafoglio. Senza questa chiave, i fondi nel tuo portafoglio saranno PERSI PER SEMPRE.",
-    "data_wipe_key_funds_lost": "Se hai QUALSIASI fondo nel tuo portafoglio, saranno permanentemente inaccessibili!",
+    "data_wipe_key_funds_lost": "Tutto ciò che solo questa chiave può aprire va perso per sempre.",
     "data_wipe_key_button": "Cancella Chiave di Firma",
     "data_wiping": "Cancellazione in corso...",
     "settings_arch": "Architettura",
@@ -2441,7 +2441,7 @@
     "data_fact_signs": "Chi firma",
     "data_fact_owner_session": "La tua sessione da proprietario su questo dispositivo. Questo dispositivo esegue l'operazione da sé; nulla viene firmato a tuo nome, e non può essere annullata.",
     "data_reset_fact_who": "L'account e i dati locali su questo dispositivo.",
-    "data_wipe_key_fact_who": "La chiave di firma di questo dispositivo, la chiave da cui deriva l'indirizzo del tuo portafoglio.",
+    "data_wipe_key_fact_who": "La chiave di firma di questo dispositivo.",
     "data_delete_traces_fact_who": "Tracce presentate sotto {hash} presso CIRISLens.",
     "data_delete_traces_fact_changes": "Una richiesta di eliminazione viene presentata a CIRISLens e il consenso alla condivisione locale viene revocato. Non viene restituita alcuna scadenza né alcun completamento, quindi questa scheda indicherà richiesta — mai completata.",
     "data_delete_traces_fact_signs": "Nessuno. L'agente presenta la richiesta sotto la tua sessione; non la firma come te (CIRISAgent#1212).",
@@ -4774,7 +4774,8 @@
     "signin_link_owner_has_one": "Il tuo CIRIS ID accede già con un altro account. L'aggiunta di un secondo account arriverà in un aggiornamento futuro.",
     "signin_link_missing_proof": "Non c'era alcun accesso da collegare: mancavano sia l'accesso trattenuto sia il token del provider.",
     "signin_link_bad_request": "Il nodo non è riuscito a leggere la richiesta, quindi non è stato collegato nulla.",
-    "signin_link_store_unavailable": "Il nodo non è riuscito a utilizzare i propri account in questo momento, quindi l'accesso non è stato collegato. Riprova."
+    "signin_link_store_unavailable": "Il nodo non è riuscito a utilizzare i propri account in questo momento, quindi l'accesso non è stato collegato. Riprova.",
+    "on_device_not_yet": "Richiede ulteriori test. In arrivo. Per ora, usa la tua chiave API con un provider (BYOK)."
   },
   "prompts": {
     "formatters": {

@@ -1490,10 +1490,10 @@
     "data_reset_title": "Reiniciar Cuenta",
     "data_reset_account": "Reiniciar Cuenta",
     "data_reset_desc": "Borra todos los datos locales incluyendo bases de datos, registros de auditoría y contenido en caché. Utiliza esto para comenzar de nuevo con el asistente de configuración.",
-    "data_reset_preserves": "Tu clave de firma de billetera se conserva - retendrás acceso a tu billetera después del reinicio.",
+    "data_reset_preserves": "Tu clave de firma se conserva.",
     "data_reset_confirm": "¿Reiniciar Cuenta?",
     "data_reset_confirm_body": "Esto eliminará todos los datos locales y reiniciará el asistente de configuración. Esta acción no se puede deshacer.",
-    "data_reset_wallet_preserved": "Tu clave de firma de billetera se conservará - mantendrás acceso a tu billetera.",
+    "data_reset_wallet_preserved": "Tu clave de firma se conservará.",
     "data_resetting": "Reiniciando...",
     "data_wipe_key_title": "Zona de Peligro",
     "data_wipe_key_danger": "PELIGRO: Borrar Clave de Firma",
@@ -1503,7 +1503,7 @@
     "data_wipe_key_confirm": "PELIGRO: ¿Borrar Clave de Firma?",
     "data_wipe_key_warning": "¡ESTA ACCIÓN ES IRREVERSIBLE!",
     "data_wipe_key_body": "Tu clave de firma de agente se utiliza para derivar tu dirección de billetera. Sin esta clave, cualquier fondo en tu billetera se PERDERÁ PARA SIEMPRE.",
-    "data_wipe_key_funds_lost": "¡Si tienes CUALQUIER fondo en tu billetera, serán inaccesibles permanentemente!",
+    "data_wipe_key_funds_lost": "Todo lo que solo esta clave puede abrir se pierde para siempre.",
     "data_wipe_key_button": "Borrar Clave de Firma",
     "data_wiping": "Borrando...",
     "setup_include_location": "Incluir mi ciudad en los rastreos (ayuda al análisis regional)",
@@ -3324,7 +3324,7 @@
     "data_fact_signs": "Quién firma",
     "data_fact_owner_session": "Tu sesión de propietario en este dispositivo. Este dispositivo lo hace por sí mismo; nada se firma como tú, y no se puede deshacer.",
     "data_reset_fact_who": "La cuenta y los datos locales de este dispositivo.",
-    "data_wipe_key_fact_who": "La clave de firma de este dispositivo, la clave de la que se deriva la dirección de tu billetera.",
+    "data_wipe_key_fact_who": "La clave de firma de este dispositivo.",
     "data_delete_traces_fact_who": "Trazas presentadas bajo {hash} en CIRISLens.",
     "data_delete_traces_fact_changes": "Se presenta una solicitud de eliminación ante CIRISLens y se revoca el consentimiento local para compartir. No se recibe plazo ni confirmación de finalización, así que esta tarjeta indicará solicitada, nunca completada.",
     "data_delete_traces_fact_signs": "Nadie. El agente presenta la solicitud bajo tu sesión; no la firma como si fueras tú (CIRISAgent#1212).",
@@ -4774,7 +4774,8 @@
     "signin_link_owner_has_one": "Tu ID de CIRIS ya inicia sesión con otra cuenta. Añadir una segunda llegará en una actualización posterior.",
     "signin_link_missing_proof": "No había ningún inicio de sesión para vincular: faltaban tanto el inicio de sesión retenido como el token del proveedor.",
     "signin_link_bad_request": "El nodo no pudo leer la solicitud, así que no se vinculó nada.",
-    "signin_link_store_unavailable": "El nodo no pudo usar sus cuentas en este momento, así que el inicio de sesión no se vinculó. Vuelve a intentarlo."
+    "signin_link_store_unavailable": "El nodo no pudo usar sus cuentas en este momento, así que el inicio de sesión no se vinculó. Vuelve a intentarlo.",
+    "on_device_not_yet": "Necesita más pruebas. Próximamente. Por ahora, usa tu propia clave API con un proveedor (BYOK)."
   },
   "prompts": {
     "formatters": {

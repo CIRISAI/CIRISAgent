@@ -1403,10 +1403,10 @@
     "data_reset_title": "Redefinir Conta",
     "data_reset_account": "Redefinir Conta",
     "data_reset_desc": "Limpar todos os dados locais, incluindo bancos de dados, logs de auditoria e conteúdo em cache. Use isso para começar do zero com o assistente de configuração.",
-    "data_reset_preserves": "Sua chave de assinatura de carteira é preservada - você reterá acesso à sua carteira após a redefinição.",
+    "data_reset_preserves": "Sua chave de assinatura é mantida.",
     "data_reset_confirm": "Redefinir Conta?",
     "data_reset_confirm_body": "Isso excluirá todos os dados locais e reiniciará o assistente de configuração. Esta ação não pode ser desfeita.",
-    "data_reset_wallet_preserved": "Sua chave de assinatura de carteira será preservada - você manterá acesso à carteira.",
+    "data_reset_wallet_preserved": "Sua chave de assinatura será mantida.",
     "data_resetting": "Redefinindo...",
     "data_wipe_key_title": "Zona de Perigo",
     "data_wipe_key_danger": "PERIGO: Destruir Chave de Assinatura",
@@ -1416,7 +1416,7 @@
     "data_wipe_key_confirm": "PERIGO: Destruir Chave de Assinatura?",
     "data_wipe_key_warning": "ESTA AÇÃO É IRREVERSÍVEL!",
     "data_wipe_key_body": "Sua chave de assinatura do agente é usada para derivar o endereço de sua carteira. Sem essa chave, qualquer fundo em sua carteira será PERDIDO PARA SEMPRE.",
-    "data_wipe_key_funds_lost": "Se você tiver QUALQUER fundo em sua carteira, eles ficarão permanentemente inacessíveis!",
+    "data_wipe_key_funds_lost": "Tudo o que só esta chave pode abrir se perde para sempre.",
     "data_wipe_key_button": "Destruir Chave de Assinatura",
     "data_wiping": "Destruindo...",
     "settings_arch": "Arquitetura",
@@ -3366,7 +3366,7 @@
     "data_fact_signs": "Quem assina",
     "data_fact_owner_session": "Sua sessão de proprietário neste dispositivo. Este dispositivo faz isso por conta própria; nada é assinado como você, e isso não pode ser desfeito.",
     "data_reset_fact_who": "A conta e os dados locais neste dispositivo.",
-    "data_wipe_key_fact_who": "A chave de assinatura deste dispositivo, a chave da qual o endereço da sua carteira é derivado.",
+    "data_wipe_key_fact_who": "A chave de assinatura deste dispositivo.",
     "data_delete_traces_fact_who": "Traços registrados sob {hash} no CIRISLens.",
     "data_delete_traces_fact_changes": "Uma solicitação de exclusão é registrada no CIRISLens e o consentimento de compartilhamento local é revogado. Nenhum prazo e nenhuma conclusão retornam, portanto este cartão dirá solicitado — nunca concluído.",
     "data_delete_traces_fact_signs": "Ninguém. O agente registra a solicitação sob sua sessão; ele não a assina como você (CIRISAgent#1212).",
@@ -4774,7 +4774,8 @@
     "signin_link_missing_proof": "Não havia login para vincular: o login retido e o token do provedor estavam ambos ausentes.",
     "signin_link_bad_request": "O nó não conseguiu ler a solicitação, portanto nada foi vinculado.",
     "signin_link_store_unavailable": "O nó não conseguiu usar suas contas agora, portanto o login não foi vinculado. Tente novamente.",
-    "setup_apply_link": "Faça seu login alcançar você como proprietário"
+    "setup_apply_link": "Faça seu login alcançar você como proprietário",
+    "on_device_not_yet": "Precisa de mais testes. Em breve. Por enquanto, use sua própria chave API com um provedor (BYOK)."
   },
   "prompts": {
     "formatters": {

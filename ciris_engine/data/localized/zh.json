@@ -1461,10 +1461,10 @@
     "data_reset_title": "重置账户",
     "data_reset_account": "重置账户",
     "data_reset_desc": "清除所有本地数据，包括数据库、审计日志和缓存内容。使用此功能可重新开始设置向导。",
-    "data_reset_preserves": "您的钱包签名密钥将被保留 - 重置后您仍将保持对钱包的访问权。",
+    "data_reset_preserves": "您的签名密钥会被保留。",
     "data_reset_confirm": "重置账户？",
     "data_reset_confirm_body": "这将删除所有本地数据并重启设置向导。此操作无法撤销。",
-    "data_reset_wallet_preserved": "您的钱包签名密钥将被保留 - 您将保持钱包访问权。",
+    "data_reset_wallet_preserved": "您的签名密钥将被保留。",
     "data_resetting": "正在重置...",
     "data_wipe_key_title": "危险区域",
     "data_wipe_key_danger": "危险：清除签名密钥",
@@ -1474,7 +1474,7 @@
     "data_wipe_key_confirm": "危险：清除签名密钥？",
     "data_wipe_key_warning": "此操作不可逆！",
     "data_wipe_key_body": "您的智能体签名密钥用于导出您的钱包地址。没有此密钥，您钱包中的任何资金将永久丢失。",
-    "data_wipe_key_funds_lost": "如果您的钱包中有任何资金，它们将永久无法访问！",
+    "data_wipe_key_funds_lost": "只有此密钥才能打开的内容将永久丢失。",
     "data_wipe_key_button": "清除签名密钥",
     "data_wiping": "正在清除...",
     "settings_arch": "架构",
@@ -3207,7 +3207,7 @@
     "data_fact_signs": "签名方",
     "data_fact_owner_session": "您在此设备上的所有者会话。此操作由设备自行执行；不会以您的身份签名，且无法撤销。",
     "data_reset_fact_who": "此设备上的账户及本地数据。",
-    "data_wipe_key_fact_who": "此设备的签名密钥，即您的钱包地址所派生自的密钥。",
+    "data_wipe_key_fact_who": "此设备的签名密钥。",
     "data_delete_traces_fact_who": "在 CIRISLens 中归档在 {hash} 下的追踪记录。",
     "data_delete_traces_fact_changes": "删除请求将提交至 CIRISLens，并撤销本地共享同意。系统不会返回截止日期或完成情况，因此此卡片将始终显示为“已请求” — 永远不会显示为“已完成”。",
     "data_delete_traces_fact_signs": "无人签名。智能体会在您的会话下提交该请求；它不会以您的身份对其签名（CIRISAgent#1212）。",
@@ -4774,7 +4774,8 @@
     "signin_link_missing_proof": "没有可供关联的登录：已保留的登录和提供方的令牌均缺失。",
     "signin_link_bad_request": "节点无法读取该请求，因此未关联任何内容。",
     "signin_link_store_unavailable": "节点目前无法使用其账户，因此未关联该登录。请重试。",
-    "setup_apply_link": "让您的登录以所有者身份归属于您"
+    "setup_apply_link": "让您的登录以所有者身份归属于您",
+    "on_device_not_yet": "尚需更多测试，即将推出。目前请使用您自己的 API 密钥搭配提供方（BYOK）。"
   },
   "prompts": {
     "formatters": {

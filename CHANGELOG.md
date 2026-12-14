@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A record of what held the app up.** If the app stops answering for more than 5 seconds, it writes what every part of it was doing to `logs/stall_stacks.log`, so a freeze can be reported with its cause (#1454).
 
 ### Changed
-- **ciris-client 0.6.10.**
+- **Client 0.6.11:** the wallet screens are gone; the on-device model shows as unavailable for new setups while it gets more testing (an install already using it keeps working); returning to the app no longer replays the startup screen; 30 seconds after you leave the app it stops calling the agent until you come back, except during a call or a ring.
 - **Testing: first-run setup on all five platforms is driven by CIRISHarness** (#1452), using the client's own setup scripts for the pinned client version. This also checks the phone's sleep and return.
 
 ### Removed

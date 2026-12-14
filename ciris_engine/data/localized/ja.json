@@ -1404,10 +1404,10 @@
     "data_reset_title": "アカウントをリセット",
     "data_reset_account": "アカウントをリセット",
     "data_reset_desc": "データベース、監査ログ、キャッシュされたコンテンツなどのすべてのローカルデータをクリアします。セットアップウィザードで新たに開始する場合に使用します。",
-    "data_reset_preserves": "ウォレット署名キーは保持されます - リセット後もウォレットへのアクセスは保持されます。",
+    "data_reset_preserves": "あなたの署名鍵は保持されています。",
     "data_reset_confirm": "アカウントをリセットしますか？",
     "data_reset_confirm_body": "すべてのローカルデータを削除し、セットアップウィザードを再開します。この操作は元に戻せません。",
-    "data_reset_wallet_preserved": "ウォレット署名キーは保持されます - ウォレットアクセスは保持されます。",
+    "data_reset_wallet_preserved": "あなたの署名鍵は保持されます。",
     "data_resetting": "リセット中...",
     "data_wipe_key_title": "危険ゾーン",
     "data_wipe_key_danger": "危険：署名キーをワイプ",
@@ -1417,7 +1417,7 @@
     "data_wipe_key_confirm": "危険：署名キーをワイプしますか？",
     "data_wipe_key_warning": "この操作は取り消し不可です！",
     "data_wipe_key_body": "エージェント署名キーはウォレット アドレスの導出に使用されます。このキーがなければ、ウォレット内のすべての資金は永久にアクセス不可になります。",
-    "data_wipe_key_funds_lost": "ウォレット内に資金がある場合、それらは永久にアクセス不可になります！",
+    "data_wipe_key_funds_lost": "この鍵でしか開けないものは、永久に失われます。",
     "data_wipe_key_button": "署名キーをワイプ",
     "data_wiping": "ワイプ中...",
     "settings_arch": "アーキテクチャ",
@@ -3370,7 +3370,7 @@
     "data_fact_signs": "署名者",
     "data_fact_owner_session": "このデバイスでのあなたのオーナーセッションです。このデバイス自身がこれを行い、あなたとして署名されることはなく、元に戻すこともできません。",
     "data_reset_fact_who": "このデバイス上のアカウントとローカルデータです。",
-    "data_wipe_key_fact_who": "このデバイスの署名鍵、すなわちあなたのウォレットアドレスの導出元となる鍵です。",
+    "data_wipe_key_fact_who": "このデバイスの署名鍵。",
     "data_delete_traces_fact_who": "CIRISLensで{hash}のもとに提出されたトレース。",
     "data_delete_traces_fact_changes": "削除リクエストはCIRISLensに提出され、ローカル共有の同意は取り消されます。期限や完了は返ってこないため、このカードには「リクエスト済み」と表示され続けます — 「完了」にはなりません。",
     "data_delete_traces_fact_signs": "誰も署名しません。エージェントはあなたのセッションのもとでこのリクエストを提出しますが、あなたとして署名するわけではありません（CIRISAgent#1212）。",
@@ -4774,7 +4774,8 @@
     "signin_link_owner_has_one": "あなたのCIRIS IDは既に別のアカウントでサインインしています。2つ目を追加する機能は今後のアップデートで提供されます。",
     "signin_link_missing_proof": "リンクするサインインがありませんでした：保持されたサインインとプロバイダーのトークンが共に存在しませんでした。",
     "signin_link_bad_request": "ノードはリクエストを読み取れなかったため、何もリンクされませんでした。",
-    "signin_link_store_unavailable": "ノードは現在アカウントを使用できなかったため、サインインはリンクされませんでした。もう一度お試しください。"
+    "signin_link_store_unavailable": "ノードは現在アカウントを使用できなかったため、サインインはリンクされませんでした。もう一度お試しください。",
+    "on_device_not_yet": "さらなるテストが必要です。近日公開です。それまでは、プロバイダーで独自のAPIキー（BYOK）をご利用ください。"
   },
   "prompts": {
     "formatters": {

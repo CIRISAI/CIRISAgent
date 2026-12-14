@@ -1403,10 +1403,10 @@
     "data_reset_title": "Weka Upya Akaunti",
     "data_reset_account": "Weka Upya Akaunti",
     "data_reset_desc": "Futa data yote ya ndani ikiwemo hifadhidata, kumbukumbu za ukaguzi, na maudhimisho yaliyohifadhiwa. Tumia hii kuanzia upya na mjumbe wa usanidi.",
-    "data_reset_preserves": "Ufunguo wako wa saini wa mkoba hutunzwa - utabaki na ufikaji wa mkoba baada ya kuweka upya.",
+    "data_reset_preserves": "Ufunguo wako wa kusaini unahifadhiwa.",
     "data_reset_confirm": "Weka Upya Akaunti?",
     "data_reset_confirm_body": "Hii itafuta data yote ya ndani na kuanzia mjumbe wa usanidi upya. Hatua hii haiwezi kufutwa.",
-    "data_reset_wallet_preserved": "Ufunguo wako wa saini wa mkoba utahifadhiwa - utabaki na ufikaji wa mkoba.",
+    "data_reset_wallet_preserved": "Ufunguo wako wa kusaini utahifadhiwa.",
     "data_resetting": "Inaweka upya...",
     "data_wipe_key_title": "Kanda ya Hatari",
     "data_wipe_key_danger": "HATARI: Futa Ufunguo wa Saini",
@@ -1416,7 +1416,7 @@
     "data_wipe_key_confirm": "HATARI: Futa Ufunguo wa Saini?",
     "data_wipe_key_warning": "HATUA HII HAIWEZI KUFUTWA!",
     "data_wipe_key_body": "Ufunguo wa saini wa wakala hutumiwa kuichimbua anwani ya mkoba wako. Bila ufunguo huu, fedha zozote kwenye mkoba wako zitakuwa zisizofikiwa MILELE.",
-    "data_wipe_key_funds_lost": "Ikiwa una FEDHA ZOZOTE kwenye mkoba wako, zitakuwa zisizofikiwa milele!",
+    "data_wipe_key_funds_lost": "Chochote kinachoweza kufunguliwa na ufunguo huu pekee kimepotea milele.",
     "data_wipe_key_button": "Futa Ufunguo wa Saini",
     "data_wiping": "Inafuta...",
     "settings_arch": "Usanifu",
@@ -3369,7 +3369,7 @@
     "data_fact_signs": "Nani anasaini",
     "data_fact_owner_session": "Kikao chako cha mmiliki kwenye kifaa hiki. Kifaa hiki kinafanya hili chenyewe; hakuna kinachotiwa saini kama wewe, na haliwezi kutenguliwa.",
     "data_reset_fact_who": "Akaunti na data ya ndani kwenye kifaa hiki.",
-    "data_wipe_key_fact_who": "Ufunguo wa kusaini wa kifaa hiki, ufunguo ambao anwani ya mkoba wako inatokana nao.",
+    "data_wipe_key_fact_who": "Ufunguo wa kusaini wa kifaa hiki.",
     "data_delete_traces_fact_who": "Nyayo zilizowasilishwa chini ya {hash} kwenye CIRISLens.",
     "data_delete_traces_fact_changes": "Ombi la kufuta linawasilishwa kwa CIRISLens na idhini ya kushiriki ya ndani inabatilishwa. Hakuna muda wa mwisho na hakuna ukamilishaji unaorudishwa, hivyo kadi hii itasema imeombwa — kamwe haijakamilika.",
     "data_delete_traces_fact_signs": "Hakuna. Wakala huwasilisha ombi chini ya kikao chako; hausaini kama wewe (CIRISAgent#1212).",
@@ -4774,7 +4774,8 @@
     "signin_link_owner_has_one": "CIRIS ID yako tayari inaingia kwa kutumia akaunti nyingine. Kuongeza ya pili kutakuja katika sasisho lijalo.",
     "signin_link_missing_proof": "Hapakuwa na kuingia kwa kuunganisha: wala kuingia kulikohifadhiwa wala tokeni ya mtoa huduma havikuwepo.",
     "signin_link_bad_request": "Nodi haikuweza kusoma ombi hilo, kwa hivyo hakuna kilichounganishwa.",
-    "signin_link_store_unavailable": "Nodi haikuweza kutumia akaunti zake kwa sasa, kwa hivyo kuingia hakukuunganishwa. Jaribu tena."
+    "signin_link_store_unavailable": "Nodi haikuweza kutumia akaunti zake kwa sasa, kwa hivyo kuingia hakukuunganishwa. Jaribu tena.",
+    "on_device_not_yet": "Inahitaji majaribio zaidi. Inakuja Hivi Karibuni. Kwa sasa, tumia ufunguo wako wa API na mtoa huduma (BYOK)."
   },
   "prompts": {
     "formatters": {

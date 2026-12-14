@@ -56,7 +56,7 @@ TAB_CARDS: Dict[Tuple[str, str], List[str]] = {
     ("agent", "rules"): ["layer_agent", *_RULES_ALL],
     ("family", "rules"): ["layer_family", *_RULES_ALL, "delegation"],
     ("local_community", "rules"): ["layer_local_community", *_RULES_ALL],
-    ("global_communities", "rules"): ["layer_global_communities", *_RULES_ALL, "billing", "wallet"],
+    ("global_communities", "rules"): ["layer_global_communities", *_RULES_ALL, "billing"],
     ("global_commons", "rules"): ["layer_global_commons", *_RULES_ALL],
     ("local_community", "decisions"): ["health_reputation", "environment_graph"],
     ("global_communities", "decisions"): ["health_reputation"],

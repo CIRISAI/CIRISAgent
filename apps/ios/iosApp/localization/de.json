@@ -1300,10 +1300,10 @@
     "data_reset_title": "Konto zurücksetzen",
     "data_reset_account": "Konto zurücksetzen",
     "data_reset_desc": "Löscht alle lokalen Daten einschließlich Datenbanken, Audit-Logs und zwischengespeicherten Inhalten. Verwenden Sie dies, um mit dem Setup-Assistenten neu zu beginnen.",
-    "data_reset_preserves": "Ihr Wallet-Signierschlüssel bleibt erhalten - Sie behalten nach dem Zurücksetzen Zugriff auf Ihr Wallet.",
+    "data_reset_preserves": "Ihr Signierschlüssel bleibt erhalten.",
     "data_reset_confirm": "Konto zurücksetzen?",
     "data_reset_confirm_body": "Dies löscht alle lokalen Daten und startet den Setup-Assistenten neu. Diese Aktion kann nicht rückgängig gemacht werden.",
-    "data_reset_wallet_preserved": "Ihr Wallet-Signierschlüssel bleibt erhalten - Sie behalten Wallet-Zugriff.",
+    "data_reset_wallet_preserved": "Ihr Signierschlüssel wird beibehalten.",
     "data_resetting": "Wird zurückgesetzt...",
     "data_wipe_key_title": "Gefahrenzone",
     "data_wipe_key_danger": "GEFAHR: Signierschlüssel löschen",
@@ -1313,7 +1313,7 @@
     "data_wipe_key_confirm": "GEFAHR: Signierschlüssel löschen?",
     "data_wipe_key_warning": "DIESE AKTION IST UNWIDERRUFLICH!",
     "data_wipe_key_body": "Ihr Agenten-Signierschlüssel wird verwendet, um Ihre Wallet-Adresse abzuleiten. Ohne diesen Schlüssel sind alle Mittel in Ihrem Wallet FÜR IMMER VERLOREN.",
-    "data_wipe_key_funds_lost": "Falls Sie Mittel in Ihrem Wallet haben, sind diese dauerhaft nicht mehr erreichbar!",
+    "data_wipe_key_funds_lost": "Alles, was nur dieser Schlüssel öffnen kann, ist unwiderruflich verloren.",
     "data_wipe_key_button": "Signierschlüssel löschen",
     "data_wiping": "Wird gelöscht...",
     "startup_engine_failed": "Engine konnte nicht gestartet werden",
@@ -2649,7 +2649,7 @@
     "data_fact_signs": "Wer signiert",
     "data_fact_owner_session": "Ihre Eigentümersitzung auf diesem Gerät. Dieses Gerät führt dies selbst durch; nichts wird als Sie signiert, und es kann nicht rückgängig gemacht werden.",
     "data_reset_fact_who": "Das Konto und die lokalen Daten auf diesem Gerät.",
-    "data_wipe_key_fact_who": "Der Signierschlüssel dieses Geräts – der Schlüssel, von dem Ihre Wallet-Adresse abgeleitet ist.",
+    "data_wipe_key_fact_who": "Der Signierschlüssel dieses Geräts.",
     "data_delete_traces_fact_who": "Traces, eingereicht unter {hash} bei CIRISLens.",
     "data_delete_traces_fact_changes": "Eine Löschanfrage wird bei CIRISLens eingereicht, und die lokale Freigabe-Zustimmung wird widerrufen. Es kommt weder eine Frist noch eine Bestätigung des Abschlusses zurück, daher zeigt diese Karte an: angefordert — nie erledigt.",
     "data_delete_traces_fact_signs": "Niemand. Der Agent reicht die Anfrage unter Ihrer Sitzung ein; er signiert sie nicht als Sie (CIRISAgent#1212).",
@@ -4774,7 +4774,8 @@
     "signin_link_missing_proof": "Es gab keine Anmeldung zum Verknüpfen: Sowohl die vorgehaltene Anmeldung als auch das Token des Anbieters fehlten.",
     "signin_link_bad_request": "Der Knoten konnte die Anfrage nicht lesen, daher wurde nichts verknüpft.",
     "signin_link_store_unavailable": "Der Knoten konnte seine Konten gerade nicht verwenden, daher wurde die Anmeldung nicht verknüpft. Versuchen Sie es erneut.",
-    "setup_apply_link": "Dafür sorgen, dass Ihre Anmeldung Sie als Eigentümer erreicht"
+    "setup_apply_link": "Dafür sorgen, dass Ihre Anmeldung Sie als Eigentümer erreicht",
+    "on_device_not_yet": "Benötigt noch weitere Tests. Demnächst verfügbar. Verwenden Sie vorerst Ihren eigenen API-Schlüssel mit einem Anbieter (BYOK)."
   },
   "prompts": {
     "formatters": {

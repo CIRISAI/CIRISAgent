@@ -1405,10 +1405,10 @@
     "data_reset_title": "Hesapı Sıfırla",
     "data_reset_account": "Hesapı Sıfırla",
     "data_reset_desc": "Veritabanları, denetim günlükleri ve önbelleğe alınmış içerik dahil tüm yerel verileri temizleyin. Kurulum sihirbazıyla yeni başlamak için bunu kullanın.",
-    "data_reset_preserves": "Cüzdan imzalama anahtarınız korunur - sıfırlamadan sonra cüzdanınıza erişiminizi korursunuz.",
+    "data_reset_preserves": "İmzalama anahtarınız korunur.",
     "data_reset_confirm": "Hesap Sıfırlansın mı?",
     "data_reset_confirm_body": "Bu, tüm yerel verileri silecek ve kurulum sihirbazını yeniden başlatacaktır. Bu işlem geri alınamaz.",
-    "data_reset_wallet_preserved": "Cüzdan imzalama anahtarınız korunacak - cüzdan erişiminizi korursunuz.",
+    "data_reset_wallet_preserved": "İmzalama anahtarınız korunacaktır.",
     "data_resetting": "Sıfırlanıyor...",
     "data_wipe_key_title": "Tehlike Bölgesi",
     "data_wipe_key_danger": "TEHLİKE: İmzalama Anahtarını Sil",
@@ -1418,7 +1418,7 @@
     "data_wipe_key_confirm": "TEHLİKE: İmzalama Anahtarı Silinsin mi?",
     "data_wipe_key_warning": "BU İŞLEM GERİ ALINAMAZ!",
     "data_wipe_key_body": "Ajan imzalama anahtarınız, cüzdan adresinizi türetmek için kullanılır. Bu anahtar olmadan, cüzdanınızdaki herhangi bir fon SONSUZA KADAR kaybolacaktır.",
-    "data_wipe_key_funds_lost": "Cüzdanınızda herhangi bir fon varsa, kalıcı olarak erişilemez hale gelecektir!",
+    "data_wipe_key_funds_lost": "Yalnızca bu anahtarın açabileceği her şey sonsuza dek kaybolur.",
     "data_wipe_key_button": "İmzalama Anahtarını Sil",
     "data_wiping": "Siliniyor...",
     "settings_attestation_check": "Onaylama Kontrolü",
@@ -3388,7 +3388,7 @@
     "data_fact_signs": "Kim imzalar",
     "data_fact_owner_session": "Bu cihazdaki sahip oturumunuz. Bu cihaz bunu kendisi yapar; sizin adınıza hiçbir şey imzalanmaz ve geri alınamaz.",
     "data_reset_fact_who": "Bu cihazdaki hesap ve yerel veriler.",
-    "data_wipe_key_fact_who": "Bu cihazın imzalama anahtarı, cüzdan adresinizin türetildiği anahtar.",
+    "data_wipe_key_fact_who": "Bu cihazın imzalama anahtarı.",
     "data_delete_traces_fact_who": "CIRISLens'te {hash} altında dosyalanmış izler.",
     "data_delete_traces_fact_changes": "CIRISLens'e bir silme isteği dosyalanır ve yerel paylaşım onayı geri çekilir. Ne bir son tarih ne de bir tamamlanma bilgisi geri döner, bu yüzden bu kart 'talep edildi' der — hiçbir zaman 'tamamlandı' demez.",
     "data_delete_traces_fact_signs": "Kimse. Ajan, isteği oturumunuz altında dosyalar; onu siz olarak imzalamaz (CIRISAgent#1212).",
@@ -4774,7 +4774,8 @@
     "signin_link_owner_has_one": "CIRIS kimliğiniz zaten başka bir hesapla oturum açıyor. İkinci bir hesap eklemek daha sonraki bir güncellemede gelecek.",
     "signin_link_missing_proof": "Bağlanacak bir oturum açma yoktu: hem tutulan oturum açma hem de sağlayıcının token'ı eksikti.",
     "signin_link_bad_request": "Düğüm isteği okuyamadı, bu yüzden hiçbir şey bağlanmadı.",
-    "signin_link_store_unavailable": "Düğüm şu anda hesaplarını kullanamadı, bu yüzden oturum açma bağlanmadı. Tekrar deneyin."
+    "signin_link_store_unavailable": "Düğüm şu anda hesaplarını kullanamadı, bu yüzden oturum açma bağlanmadı. Tekrar deneyin.",
+    "on_device_not_yet": "Daha fazla test gerekiyor. Çok Yakında. Şimdilik bir sağlayıcıyla kendi API anahtarınızı (BYOK) kullanın."
   },
   "prompts": {
     "formatters": {

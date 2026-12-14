@@ -1403,10 +1403,10 @@
     "data_reset_title": "계정 초기화",
     "data_reset_account": "계정 초기화",
     "data_reset_desc": "데이터베이스, 감사 로그 및 캐시된 콘텐츠를 포함한 모든 로컬 데이터를 삭제합니다. 이를 사용하여 설정 마법사로 새로 시작하세요.",
-    "data_reset_preserves": "귀하의 지갑 서명 키는 보존됩니다 - 초기화 후 지갑에 대한 액세스를 유지합니다.",
+    "data_reset_preserves": "서명 키는 유지됩니다.",
     "data_reset_confirm": "계정을 초기화하시겠습니까?",
     "data_reset_confirm_body": "이 작업은 모든 로컬 데이터를 삭제하고 설정 마법사를 다시 시작합니다. 이 작업은 취소할 수 없습니다.",
-    "data_reset_wallet_preserved": "귀하의 지갑 서명 키는 보존됩니다 - 지갑 액세스를 유지합니다.",
+    "data_reset_wallet_preserved": "서명 키는 유지될 것입니다.",
     "data_resetting": "초기화 중...",
     "data_wipe_key_title": "위험 영역",
     "data_wipe_key_danger": "위험: 서명 키 삭제",
@@ -1416,7 +1416,7 @@
     "data_wipe_key_confirm": "위험: 서명 키를 삭제하시겠습니까?",
     "data_wipe_key_warning": "이 작업은 되돌릴 수 없습니다!",
     "data_wipe_key_body": "에이전트 서명 키는 지갑 주소를 파생하는 데 사용됩니다. 이 키가 없으면 지갑의 모든 자금은 영구적으로 손실됩니다.",
-    "data_wipe_key_funds_lost": "지갑에 자금이 있으면 영구적으로 액세스할 수 없게 됩니다!",
+    "data_wipe_key_funds_lost": "이 키로만 열 수 있는 것은 영구히 사라집니다.",
     "data_wipe_key_button": "서명 키 삭제",
     "data_wiping": "삭제 중...",
     "settings_arch": "아키텍처",
@@ -2447,7 +2447,7 @@
     "data_fact_signs": "서명자",
     "data_fact_owner_session": "이 기기에서의 소유자 세션입니다. 이 기기가 스스로 수행하며, 사용자로서 서명되는 것은 없고, 되돌릴 수 없습니다.",
     "data_reset_fact_who": "이 기기의 계정과 로컬 데이터입니다.",
-    "data_wipe_key_fact_who": "이 기기의 서명 키, 즉 지갑 주소가 파생되는 키입니다.",
+    "data_wipe_key_fact_who": "이 기기의 서명 키.",
     "data_delete_traces_fact_who": "{hash}로 CIRISLens에 접수된 트레이스입니다.",
     "data_delete_traces_fact_changes": "삭제 요청이 CIRISLens에 접수되고 로컬 공유 동의가 철회됩니다. 기한도 완료 여부도 회신되지 않으므로, 이 카드는 항상 '요청됨'으로 표시되며 '완료됨'으로 바뀌지 않습니다.",
     "data_delete_traces_fact_signs": "아무도 서명하지 않습니다. 에이전트는 사용자의 세션으로 요청을 접수하며, 사용자로서 서명하지 않습니다 (CIRISAgent#1212).",
@@ -4774,7 +4774,8 @@
     "signin_link_bad_request": "노드가 요청을 읽을 수 없어 아무것도 연결되지 않았습니다.",
     "signin_link_store_unavailable": "노드가 지금 계정을 사용할 수 없어 로그인이 연결되지 않았습니다. 다시 시도하세요.",
     "setup_apply_link": "로그인이 소유자인 사용자에게 도달하도록 설정하세요",
-    "setup_apply_owner_password": "이 기기의 소유자로서 사용할 비밀번호를 설정하세요"
+    "setup_apply_owner_password": "이 기기의 소유자로서 사용할 비밀번호를 설정하세요",
+    "on_device_not_yet": "추가 테스트가 필요합니다. 곧 출시될 예정입니다. 지금은 제공업체와 함께 자체 API 키(BYOK)를 사용하세요."
   },
   "prompts": {
     "formatters": {

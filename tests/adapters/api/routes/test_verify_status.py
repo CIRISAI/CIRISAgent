@@ -212,9 +212,18 @@ def test_every_agent_field_is_the_agents_unless_the_node_owns_it(node: _Node) ->
             continue
         assert data[name] == value, name
     overridden = set(NODE_0_6_13) - verify_status.NODE_OWNED - {"role", "disclaimer"}
-    assert overridden == {"max_level", "level_pending", "attestation_status", "attestation_mode", "agent_version"}
+    assert overridden == {
+        "max_level",
+        "level_pending",
+        "attestation_status",
+        "attestation_mode",
+        "agent_version",
+        "binary_ok",
+        "binary_self_check",
+    }
     for name in overridden:
-        assert data[name] == agent[name], f"{name}: the node's value was relayed over the agent's"
+        # An agent field with no value is absent (never the node's value relayed in its place).
+        assert data.get(name) == agent.get(name), f"{name}: the node's value was relayed over the agent's"
 
 
 def test_nothing_is_null_and_the_raw_copy_is_not_served(node: _Node) -> None:
@@ -255,11 +264,10 @@ def test_an_answer_the_route_cannot_use_is_the_same_as_none(node: _Node, answer:
 
 
 def test_a_node_owned_key_the_node_did_not_send_is_filled_from_the_agent(node: _Node) -> None:
-    trimmed = {k: v for k, v in NODE_0_6_13.items() if k not in ("ed25519_fingerprint", "binary_self_check")}
+    trimmed = {k: v for k, v in NODE_0_6_13.items() if k != "ed25519_fingerprint"}
     node.handler = lambda request: httpx.Response(200, json={"data": trimmed})
-    data = _read(_Auth(phone_result(binary_self_check="verified")))
+    data = _read(_Auth(phone_result()))
     assert data["ed25519_fingerprint"] == "13af67606e28a8d1"
-    assert data["binary_self_check"] == "verified"
     assert data["key_id"] == NODE_KEY_ID
 
 
@@ -406,3 +414,20 @@ def test_the_log_never_carries_what_the_caller_sent(node: _Node, caplog: pytest.
     with caplog.at_level(logging.DEBUG):
         _read(_Auth(phone_result()), "?refresh=FORGED-LINE")
     assert all("FORGED-LINE" not in line for line in _lines(caplog, logging.DEBUG))
+
+
+def test_the_binary_self_check_is_the_agents_so_card_and_badge_agree(node: _Node) -> None:
+    """The app draws the trust card's level from the per-check fields, and the badge from `max_level`.
+
+    On a phone (3.0.10 debug, 2026-12-14) the node answered `binary_self_check: "ok"` while the agent's own
+    result said `"verified"`; the app passes Level 1 only on `"verified"`, so the card read "Level 0/5" beside a
+    "1/5" badge. Every input to the level must come from the same result as `max_level`: the agent's.
+    """
+    node.handler = lambda request: httpx.Response(200, json={"data": {**NODE_0_6_13, "binary_self_check": "ok"}})
+    data = _read(_Auth(phone_result(binary_self_check="verified", binary_ok=True)))
+    assert data["binary_self_check"] == "verified"
+    assert data["binary_ok"] is True
+    assert data["max_level"] == 1
+    assert "binary_self_check" not in verify_status.NODE_OWNED
+    assert "binary_ok" not in verify_status.NODE_OWNED
+

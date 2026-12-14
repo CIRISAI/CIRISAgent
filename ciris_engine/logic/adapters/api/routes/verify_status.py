@@ -19,11 +19,15 @@ agent's last result. It reads; it never starts an attestation and never waits fo
 WHO WINS WHICH FIELD.
 
   * The node's value stands for what the node says about itself, :data:`NODE_OWNED`: that verify is linked and up
-    (`loaded`, `version`, `binary_ok`, `binary_self_check`), its key (`key_status`, `key_id`,
+    (`loaded`, `version`), its key (`key_status`, `key_id`,
     `ed25519_fingerprint`), its custody (`hardware_type`, `hardware_backed`, `key_storage_mode`), its registration
     and audit chain (`registry_ok`, `audit_ok`), its platform (`platform_os`, `platform_arch`) and its own `checks`
     map. Keys the agent's result has no field for (`role`, `disclaimer`, anything the node adds later) pass through.
-  * The agent's value stands for every other field of its :class:`AttestationResult`: `max_level`, `level_pending`,
+  * The agent's value stands for every other field of its :class:`AttestationResult`, including the binary
+    self-check (`binary_ok`, `binary_self_check`): the app derives the level it draws on the trust card from the
+    same per-check fields that make `max_level`, so every input to the level must be the agent's. The node writes
+    `binary_self_check: "ok"` while the app passes Level 1 only on `"verified"` (the agent's word), so a node value
+    there drew "Level 0/5" on the card beside a "1/5" badge. Then: `max_level`, `level_pending`,
     `attestation_status`, `attestation_mode`, `agent_version`, the device check (`play_integrity_ok`,
     `play_integrity_verdict`, `device_attestation`), file, Python, module and function integrity, the trust-root
     sources, the hardware-trust findings, `error` and `cached_at`. Of the keys the node sends at 0.6.13 that is
@@ -67,8 +71,6 @@ NODE_OWNED: FrozenSet[str] = frozenset(
     {
         "loaded",
         "version",
-        "binary_ok",
-        "binary_self_check",
         "key_status",
         "key_id",
         "ed25519_fingerprint",

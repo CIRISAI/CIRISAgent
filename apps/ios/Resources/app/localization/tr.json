@@ -2616,12 +2616,12 @@
     "files_save_copy": "Bir kopya kaydet",
     "files_saved_to": "{path} konumuna kaydedildi",
     "files_save_failed": "Bu cihaza bir kopya kaydedilemedi.",
-    "files_render_awaiting_node": "{format} önizlemeleri, bu cihazın önce oluşturduğu güvenli bir kopyadan gelir. Bu cihaz bunu henüz yapamıyor. Açmak için bir kopya kaydedin.",
+    "files_render_awaiting_node": "{format} dosyaları henüz önizlenemiyor. Önizleme, dosyanın güvenli bir kopyasından oluşturulur ve bu kopyayı oluşturma özelliği henüz yapılmadı. Bu, cihazınızdaki bir arıza değildir. Açmak için bir kopyasını kaydedin.",
     "files_render_refused": "{format} dosyaları burada asla açılmaz: kod çalıştırabilir veya başka yerlerden içerik yükleyebilirler.",
     "files_render_not_utf8": "Bu metin geçerli bir UTF-8 değil, bu nedenle gösterilmiyor. Tahmini bir gösterim, dosyanın söylemediği bir şeyi söyleyebilir.",
     "files_render_mismatch": "Bu dosya {declared} olduğunu söylüyor, ancak baytları {sniffed}. Gösterilmiyor veya kaydedilmiyor.",
     "files_render_polyglot": "Bu {format} dosyasının içinde gizlenmiş ikinci bir dosya var, bu nedenle gösterilmiyor veya kaydedilmiyor.",
-    "files_save_blocked": "Kaydetme seçeneği sunulmuyor: bu tür dosyalar cihazınızda kod çalıştırabilir veya göründüğü şey olmayabilir.",
+    "files_save_blocked": "Kaydetme sunulmuyor: bu tür dosyalar cihazınızda kod çalıştırabilir.",
     "files_empty_family": "Bu ailenin henüz dosyası yok. Buraya eklediğiniz her şey ailedeki her cihaza ulaşır.",
     "files_no_household": "Seçili bir aile yok. Aile › Kurallar bölümünden bir aile seçin ve dosyaları burada görünsün.",
     "files_no_household_yet": "Henüz bir ailede değilsiniz. Aile › Kurallar bölümünden bir aile kurun; dosyaları burada görünecek.",
@@ -4775,7 +4775,15 @@
     "signin_link_missing_proof": "Bağlanacak bir oturum açma yoktu: hem tutulan oturum açma hem de sağlayıcının token'ı eksikti.",
     "signin_link_bad_request": "Düğüm isteği okuyamadı, bu yüzden hiçbir şey bağlanmadı.",
     "signin_link_store_unavailable": "Düğüm şu anda hesaplarını kullanamadı, bu yüzden oturum açma bağlanmadı. Tekrar deneyin.",
-    "on_device_not_yet": "Daha fazla test gerekiyor. Çok Yakında. Şimdilik bir sağlayıcıyla kendi API anahtarınızı (BYOK) kullanın."
+    "on_device_not_yet": "Daha fazla test gerekiyor. Çok Yakında. Şimdilik bir sağlayıcıyla kendi API anahtarınızı (BYOK) kullanın.",
+    "logs_download_device_saved": "Bu cihazın günlükleri {where} konumuna kaydedildi",
+    "logs_unread_agent": "Ajan yanıt vermiyor, bu nedenle yalnızca bu cihazın satırları gösteriliyor.",
+    "logs_unread_device": "Bu cihazın kendi günlüğü okunamadı, bu nedenle yalnızca ajanın satırları gösteriliyor.",
+    "logs_paused_call": "Arama sırasında duraklatıldı. Şimdi yüklemek için yenile'ye dokunun.",
+    "logs_show_in_folder": "Klasörde göster",
+    "debug_logs_full_saved_to": "Tam ajan ve cihaz günlükleri şu konuma kaydedildi: {path}",
+    "files_save_picture_only": "Bu dosya, resimden sonra ekstra veriyle geldi. Kaydedilen kopya, bu veri olmadan sadece resimdir.",
+    "source_device": "Cihaz"
   },
   "prompts": {
     "formatters": {

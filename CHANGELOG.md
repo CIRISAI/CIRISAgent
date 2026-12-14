@@ -5,6 +5,27 @@ All notable changes to CIRIS Agent will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.10] - 2026-12-14
+
+A hardening patch. A phone on 3.0.9 stayed on a screen after startup, apparently waiting for attestation; the items below came out of that report (#1462). None of them has been run on a phone yet.
+
+### Fixed
+- **Phones: the app is told when attestation is still pending** (#1462). `/v1/system/verify-status` passed on the node's answer, which always said nothing was pending, so the app never started its Play Integrity request (it has not since 3.0.6). The route now carries the agent's own attestation result, says "pending" until the first attestation finishes, and still answers when the node cannot be reached (it answered 502).
+- **A sign-in token refresh changes the token and nothing else** (#1462). A refresh copied the first AI service's address and model onto every other one; on a phone the EU backup was moved to the US address at the first refresh. Each service now re-reads only its own settings.
+- **A rejected CIRIS proxy token is replaced at once** (#1462). A 401 from the proxy was counted as a bad API key and no new token was asked for. It now pauses that service and asks for a new token straight away.
+- **One refresh, one key change per AI service** (#1462). A duplicate handler is removed, and extra copies of a service (`CIRIS_LLM_REPLICAS`) each get the new token.
+- **Logs are one stream** (#1462). `/v1/telemetry/logs` returns the agent's and the node's lines together, newest first, each naming its writer. Agent log times are now the true UTC time.
+- **Android: the log bundle includes the app's own log** (#1462). The downloaded bundle held only the agent's files, so the screen side of a hang was missing from it.
+- **Every freeze report is dated and logged** (#1462). `logs/stall_stacks.log` entries now carry a date, and each one is also written to the main log and the incidents log.
+- **Secure connections are set up once at startup, in the background** (#1462), not again on each request. The trusted certificates are the same as before.
+- **Home Assistant: both services report whether Home Assistant is connected** (#1462).
+
+### Changed
+- **Android: the agent's API listens on this phone only** (#1462). It listened on every network interface; it now listens on `127.0.0.1`. Set `CIRIS_API_HOST` to open it to other devices. An upgraded install keeps its existing channel and adapter names.
+- **Phones: the node logs at INFO by default** (#1462). A debug Android build can ask for more with `adb shell setprop debug.ciris.rust_log ...`; iOS with `RUST_LOG` in the launch environment.
+- **Client 0.6.12:** the Logs screen shows one stream, with Download always there and Share on every phone; reads wait for the session and an expired session recovers while the app runs; a release build never enters test mode; received photos follow the owner's rule.
+- **Testing:** CIRISHarness v0.9.1; each database leg of a QA run now creates its own node key (#1462).
+
 ## [3.0.9] - 2026-12-13
 
 ### Fixed

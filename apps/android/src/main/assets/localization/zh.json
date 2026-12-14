@@ -2607,12 +2607,12 @@
     "files_save_copy": "保存副本",
     "files_saved_to": "已保存到 {path}",
     "files_save_failed": "无法在此设备上保存副本。",
-    "files_render_awaiting_node": "{format} 格式的预览来自此设备事先生成的安全副本。此设备尚不能执行此操作。请保存一份副本以打开它。",
+    "files_render_awaiting_node": "{format} 文件尚无法预览。预览是从该文件的安全副本生成的，而生成该副本的功能尚未实现。这并非您设备的问题。请保存副本以打开它。",
     "files_render_refused": "{format} 文件在此处绝不会被打开：它们可能运行代码或从其他位置加载内容。",
     "files_render_not_utf8": "此文本不是有效的 UTF-8 编码，因此不会显示。猜测性的渲染可能会呈现出文件本身并不包含的内容。",
     "files_render_mismatch": "此文件声称是 {declared}，但其字节内容显示为 {sniffed}。它不会被显示或保存。",
     "files_render_polyglot": "此 {format} 文件内部隐藏了第二个文件，因此不会被显示或保存。",
-    "files_save_blocked": "此处不提供保存功能：此类文件可能在您的设备上运行代码，或其真实内容与其声称的不符。",
+    "files_save_blocked": "不提供保存功能：此类文件可能在您的设备上运行代码。",
     "files_empty_family": "此家族尚无任何文件。您在此添加的内容将送达其中的每一台设备。",
     "files_no_household": "尚未选择家族。请在“家族 › 规则”中选择一个，其文件将显示在此处。",
     "files_no_household_yet": "您尚未加入任何家族。请在“家族 › 规则”中创建一个，其文件将显示在此处。",
@@ -4775,7 +4775,15 @@
     "signin_link_bad_request": "节点无法读取该请求，因此未关联任何内容。",
     "signin_link_store_unavailable": "节点目前无法使用其账户，因此未关联该登录。请重试。",
     "setup_apply_link": "让您的登录以所有者身份归属于您",
-    "on_device_not_yet": "尚需更多测试，即将推出。目前请使用您自己的 API 密钥搭配提供方（BYOK）。"
+    "on_device_not_yet": "尚需更多测试，即将推出。目前请使用您自己的 API 密钥搭配提供方（BYOK）。",
+    "logs_download_device_saved": "已将此设备的日志保存至 {where}",
+    "logs_unread_agent": "智能体没有响应，因此仅显示此设备的日志行。",
+    "logs_unread_device": "无法读取此设备自身的日志，因此仅显示智能体的日志行。",
+    "logs_paused_call": "通话期间已暂停。点击刷新即可立即加载。",
+    "logs_show_in_folder": "在文件夹中显示",
+    "debug_logs_full_saved_to": "完整的智能体和设备日志已保存至：{path}",
+    "files_save_picture_only": "此文件在图片之后附带了额外数据。保存的副本将是不含该数据的图片。",
+    "source_device": "设备"
   },
   "prompts": {
     "formatters": {

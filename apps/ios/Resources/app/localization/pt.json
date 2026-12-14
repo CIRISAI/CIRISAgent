@@ -2804,12 +2804,12 @@
     "files_save_copy": "Salvar uma cópia",
     "files_saved_to": "Salvo em {path}",
     "files_save_failed": "Não foi possível salvar uma cópia neste dispositivo.",
-    "files_render_awaiting_node": "Pré-visualizações de {format} vêm de uma cópia segura que este dispositivo faz primeiro. Este dispositivo ainda não consegue fazer isso. Salve uma cópia para abri-lo.",
+    "files_render_awaiting_node": "Arquivos {format} ainda não podem ser pré-visualizados. Uma pré-visualização é gerada a partir de uma cópia segura do arquivo, e a criação dessa cópia ainda não foi implementada. Isso não é uma falha do seu dispositivo. Salve uma cópia para abri-lo.",
     "files_render_refused": "Arquivos {format} nunca são abertos aqui: eles podem executar código ou carregar coisas de outros lugares.",
     "files_render_not_utf8": "Este texto não é UTF-8 válido, então não é mostrado. Uma renderização baseada em suposição poderia dizer algo que o arquivo não diz.",
     "files_render_mismatch": "Este arquivo diz ser {declared}, mas seus bytes são {sniffed}. Ele não é mostrado nem salvo.",
     "files_render_polyglot": "Este arquivo {format} tem um segundo arquivo escondido dentro dele, então não é mostrado nem salvo.",
-    "files_save_blocked": "A opção de salvar não está disponível: este tipo de arquivo pode executar código no seu dispositivo, ou não é o que diz ser.",
+    "files_save_blocked": "Salvar não é oferecido: este tipo de arquivo pode executar código no seu dispositivo.",
     "files_empty_family": "Esta família ainda não tem arquivos. O que você adicionar aqui chega a todos os dispositivos dela.",
     "files_no_household": "Nenhuma família foi escolhida. Escolha uma em Família › Regras e os arquivos dela aparecerão aqui.",
     "files_no_household_yet": "Você ainda não faz parte de uma família. Forme uma em Família › Regras e os arquivos dela aparecerão aqui.",
@@ -4775,7 +4775,15 @@
     "signin_link_bad_request": "O nó não conseguiu ler a solicitação, portanto nada foi vinculado.",
     "signin_link_store_unavailable": "O nó não conseguiu usar suas contas agora, portanto o login não foi vinculado. Tente novamente.",
     "setup_apply_link": "Faça seu login alcançar você como proprietário",
-    "on_device_not_yet": "Precisa de mais testes. Em breve. Por enquanto, use sua própria chave API com um provedor (BYOK)."
+    "on_device_not_yet": "Precisa de mais testes. Em breve. Por enquanto, use sua própria chave API com um provedor (BYOK).",
+    "logs_download_device_saved": "Os logs deste dispositivo foram salvos em {where}",
+    "logs_unread_agent": "O agente não está respondendo, portanto apenas as linhas deste dispositivo são mostradas.",
+    "logs_unread_device": "O próprio log deste dispositivo não pôde ser lido, portanto apenas as linhas do agente são mostradas.",
+    "logs_paused_call": "Pausado durante uma chamada. Toque em atualizar para carregar agora.",
+    "logs_show_in_folder": "Mostrar na pasta",
+    "debug_logs_full_saved_to": "Logs completos do agente e do dispositivo salvos em: {path}",
+    "source_device": "Dispositivo",
+    "files_save_picture_only": "Este arquivo veio com dados extras após a imagem. Uma cópia salva é a imagem sem esses dados."
   },
   "prompts": {
     "formatters": {

@@ -1080,7 +1080,12 @@ def setup_android_environment():
     # Optimize for low-resource devices
     os.environ.setdefault("CIRIS_MAX_WORKERS", "1")
     os.environ.setdefault("CIRIS_LOG_LEVEL", "INFO")
-    os.environ.setdefault("CIRIS_API_HOST", "0.0.0.0")
+    # Loopback: the app is this API's only caller, and it was reachable from the whole Wi-Fi. `setdefault`, so
+    # a CIRIS_API_HOST in the process environment or the home's .env still wins. The shell's
+    # `http://localhost:8080` is unaffected: uvicorn on 127.0.0.1 is IPv4 only, exactly as it was on 0.0.0.0.
+    from ciris_engine.constants import PHONE_API_BIND_HOST
+
+    os.environ.setdefault("CIRIS_API_HOST", PHONE_API_BIND_HOST)
     os.environ.setdefault("CIRIS_API_PORT", "8080")
 
 
@@ -1092,13 +1097,12 @@ async def start_mobile_runtime():
     - ciris_hosted_tools: Loaded when Google Play Services available (web search, etc.)
     """
     from ciris_engine.config.ciris_services import get_billing_url, get_proxy_url
-    from ciris_engine.logic.adapters.api.config import APIAdapterConfig
+    from ciris_engine.logic.adapters.api.config import ANDROID_API_IDENTITY_HOST, phone_api_config
     from ciris_engine.logic.runtime.ciris_runtime import CIRISRuntime
     from ciris_engine.logic.utils.runtime_utils import load_config
     from ciris_engine.schemas.runtime.adapter_management import AdapterConfig
 
     logger.info("Starting CIRIS on-device runtime...")
-    logger.info("API endpoint: http://0.0.0.0:8080 (binding all interfaces)")
     logger.info(f"LLM endpoint: {os.environ.get('OPENAI_API_BASE', 'NOT CONFIGURED')}")
 
     # On Android, we skip file-based config loading and use defaults directly
@@ -1132,10 +1136,12 @@ async def start_mobile_runtime():
     )
     logger.info(f"Using Android config - CIRIS_HOME: {ciris_home}, data_dir: {data_dir}")
 
-    # Configure API adapter - bind to 0.0.0.0 so browser can reach localhost
-    api_config = APIAdapterConfig()
-    api_config.host = "0.0.0.0"
-    api_config.port = 8080
+    # The API adapter. It LISTENS on loopback (or where CIRIS_API_HOST says); a browser on this phone reaches
+    # an OAuth callback at http://127.0.0.1:8080 either way. Its IDENTITY stays the one every Android install
+    # has had since its first start, `api_0.0.0.0_8080`: stored memories, adapter settings and the observer
+    # certificate name that string (APIAdapterConfig.identity_host), so it does not follow the listener.
+    api_config = phone_api_config(ANDROID_API_IDENTITY_HOST, port=8080)
+    logger.info("API endpoint: http://%s:%s (identity %s)", api_config.host, api_config.port, api_config.identity())
 
     # Bootstrap with API adapter only
     # Other adapters (ciris_hosted_tools, ciris_accord_metrics, etc.) are loaded from:
@@ -1145,7 +1151,7 @@ async def start_mobile_runtime():
     adapter_configs = {"api": AdapterConfig(adapter_type="api", enabled=True, settings=api_config.model_dump())}
     logger.info("Bootstrap adapters: ['api'] - additional adapters loaded from graph/resume")
 
-    startup_channel_id = api_config.get_home_channel_id(api_config.host, api_config.port)
+    startup_channel_id = api_config.get_home_channel_id()
 
     # Create the full CIRIS runtime
     runtime = CIRISRuntime(
@@ -1154,7 +1160,7 @@ async def start_mobile_runtime():
         startup_channel_id=startup_channel_id,
         adapter_configs=adapter_configs,
         interactive=False,  # No interactive CLI on Android
-        host="0.0.0.0",  # Bind all interfaces so browser OAuth can reach us
+        host=api_config.host,
         port=8080,
     )
     global _event_loop, _runtime_ref

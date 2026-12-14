@@ -509,7 +509,7 @@ def _configure_api_adapter(api_host: Optional[str], api_port: Optional[int]) -> 
         api_config.port = api_port
 
     adapter_config = AdapterConfig(adapter_type="api", enabled=True, settings=api_config.model_dump())
-    channel_id = api_config.get_home_channel_id(api_config.host, api_config.port)
+    channel_id = api_config.get_home_channel_id()
     return adapter_config, channel_id
 
 

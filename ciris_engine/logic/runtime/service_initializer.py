@@ -1378,9 +1378,12 @@ This directory contains critical cryptographic keys for the CIRIS system.
 
         # Register token refresh signal handler for ciris.ai authentication
         # This connects the LLM service to ResourceMonitor's signal bus
-        if self.resource_monitor_service and hasattr(self.resource_monitor_service, "signal_bus"):
-            self.resource_monitor_service.signal_bus.register("token_refreshed", openai_service.handle_token_refreshed)
+        if await self._register_token_refresh(openai_service):
             logger.info("Registered LLM service token refresh handler with ResourceMonitor")
+        # Each replica is its own client holding its own copy of the key, and none was registered: after the
+        # first hourly refresh the replicas kept the expired token.
+        for replica in self._llm_replica_services:
+            await self._register_token_refresh(replica)
 
         # Auto-register CIRIS proxy fallback if primary is a local/non-CIRIS URL
         # This ensures cloud fallback is always available when using local inference
@@ -1484,8 +1487,7 @@ This directory contains critical cryptographic keys for the CIRIS system.
         # Only register token refresh handler for CIRIS proxy secondaries
         # Non-proxy secondaries use CIRIS_OPENAI_API_KEY_2 which isn't refreshed by Android
         is_ciris_proxy = any(domain in base_url for domain in ("ciris.ai", "ciris-services"))
-        if is_ciris_proxy and self.resource_monitor_service and hasattr(self.resource_monitor_service, "signal_bus"):
-            self.resource_monitor_service.signal_bus.register("token_refreshed", service.handle_token_refreshed)
+        if is_ciris_proxy and await self._register_token_refresh(service):
             logger.info("Registered secondary LLM service token refresh handler (CIRIS proxy)")
 
         logger.info(f"Secondary LLM service initialized: {model_name}")
@@ -1546,10 +1548,45 @@ This directory contains critical cryptographic keys for the CIRIS system.
             )
 
         # Register token refresh handler
-        if self.resource_monitor_service and hasattr(self.resource_monitor_service, "signal_bus"):
-            self.resource_monitor_service.signal_bus.register("token_refreshed", service.handle_token_refreshed)
+        await self._register_token_refresh(service)
 
         logger.info(f"[OK] CIRIS proxy fallback initialized: {model_name} ({len(base_urls)} endpoints)")
+
+    async def _register_token_refresh(self, service: Any) -> bool:
+        """Make `service` hear token_refreshed, once, and give a proxy service the token the env selects now.
+
+        ONE HANDLER PER SERVICE. The service's own `handle_token_refreshed` is the only thing that swaps an
+        LLM service's key on a refresh; the signal bus ignores a second registration of it.
+
+        THE BOOT WINDOW. The client renews its token at launch and may answer (`.config_reload`) while the
+        agent is still booting. The resource monitor consumes that answer whenever it sees it: it reloads
+        .env and emits to whoever is registered. A service built from the old value and not yet registered
+        hears nothing, and would hold the old token until a call failed with 401. So a proxy service that
+        holds a different token from the one the environment selects is given that one here, once. The key
+        only: its base URL and model are left as it was built.
+        """
+        monitor = self.resource_monitor_service
+        if not monitor or not hasattr(monitor, "signal_bus"):
+            return False
+        monitor.signal_bus.register("token_refreshed", service.handle_token_refreshed)
+
+        held = getattr(getattr(service, "openai_config", None), "api_key", None)
+        base_url = getattr(getattr(service, "openai_config", None), "base_url", None)
+        if not isinstance(held, str) or not isinstance(base_url, str):
+            return True
+        # The same test handle_token_refreshed applies to itself.
+        if any(domain in base_url for domain in ("ciris.ai", "ciris-services")):
+            from ciris_engine.logic.utils.token_handshake import has_proxy_token, read_proxy_token
+
+            current, source = read_proxy_token() if has_proxy_token() else ("", "")
+            if current and current != held:
+                logger.info(
+                    "[TOKEN_HANDSHAKE] %s was built with a different token from the one selected now (%s); updating it",
+                    getattr(service, "service_name", type(service).__name__),
+                    source,
+                )
+                service.update_api_key(current)
+        return True
 
     async def _load_persisted_runtime_llm_providers(self) -> None:
         """Load runtime LLM providers that were persisted to config.

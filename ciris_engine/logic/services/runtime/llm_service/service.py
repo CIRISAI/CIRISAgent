@@ -1761,7 +1761,10 @@ class OpenAICompatibleClient(BaseService, LLMServiceProtocol):
             signal: The signal name ("token_refreshed")
             resource: The resource that was refreshed ("openai_api_key")
         """
-        logger.info("[LLM_TOKEN] Received token_refreshed signal: %s for %s", signal, resource)
+        # Named: a primary and a secondary on the proxy each handle the signal once, and their lines were
+        # identical, which read as one service handling it twice.
+        name = getattr(self, "service_name", type(self).__name__)
+        logger.info("[LLM_TOKEN] %s received token_refreshed signal: %s for %s", name, signal, resource)
 
         # Check if this service uses CIRIS proxy (JWT auth via Google/Apple ID token)
         base_url = getattr(self.openai_config, "base_url", "") or ""
@@ -1841,7 +1844,7 @@ class OpenAICompatibleClient(BaseService, LLMServiceProtocol):
             # Reset circuit breaker since we're switching models
             self.circuit_breaker.reset()
 
-        logger.info("[LLM_TOKEN] Token refresh complete - LLM service ready for requests")
+        logger.info("[LLM_TOKEN] Token refresh complete - %s ready for requests", name)
 
     def _get_client(self) -> Any:
         """Return the LLM client instance (private method).

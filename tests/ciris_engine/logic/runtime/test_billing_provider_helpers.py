@@ -6,9 +6,6 @@ Covers the refactored methods:
 - _get_resource_monitor_for_billing
 - _create_billing_provider
 - _create_billing_token_handler
-- _create_llm_token_handler
-- _update_llm_services_token
-- _update_service_token_if_ciris_proxy
 - _reinitialize_billing_provider
 """
 
@@ -208,181 +205,6 @@ class TestCreateBillingTokenHandler:
         credit_provider.update_google_id_token.assert_not_called()
 
 
-class TestCreateLLMTokenHandler:
-    """Tests for _create_llm_token_handler method."""
-
-    @pytest.fixture
-    def runtime(self):
-        """Create a mock runtime for testing."""
-        runtime = Mock(spec=CIRISRuntime)
-        runtime._update_llm_services_token = Mock()
-        # Bind the actual method to the mock
-        runtime._create_llm_token_handler = lambda: CIRISRuntime._create_llm_token_handler(runtime)
-        return runtime
-
-    @pytest.mark.asyncio
-    async def test_handler_pushes_the_refreshed_PROXY_token(self, runtime):
-        """The token this handler distributes is the OAuth ID token.
-
-        It used to read OPENAI_API_KEY, and this test pinned that. But the
-        handler only ever touches CIRIS-proxy services — everything else
-        returns early inside `update_service_token_if_ciris_proxy` — and those
-        authenticate with the ID token, not with a provider API key. Reading
-        OPENAI_API_KEY meant the hosted-proxy case (where it is empty) bailed
-        out and refreshed nothing, while a BYOK leftover in that variable
-        would be pushed over a perfectly good proxy token.
-        """
-        handler = runtime._create_llm_token_handler()
-
-        with patch.dict(os.environ, {"CIRIS_BILLING_GOOGLE_ID_TOKEN": "fresh-id-token"}, clear=True):
-            with patch("ciris_engine.logic.runtime.billing_helpers.update_llm_services_token") as mock_update:
-                await handler("token_refreshed", "llm")
-                mock_update.assert_called_once_with(runtime, "fresh-id-token")
-
-    @pytest.mark.asyncio
-    async def test_handler_ignores_an_unrelated_OPENAI_API_KEY(self, runtime):
-        """A BYOK key left in the environment is not a proxy credential."""
-        handler = runtime._create_llm_token_handler()
-
-        with patch.dict(os.environ, {"OPENAI_API_KEY": "sk-someone-elses-key"}, clear=True):
-            with patch("ciris_engine.logic.runtime.billing_helpers.update_llm_services_token") as mock_update:
-                await handler("token_refreshed", "llm")
-                mock_update.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_handler_skips_when_no_token(self, runtime):
-        """Handler does nothing when no proxy token is present."""
-        handler = runtime._create_llm_token_handler()
-
-        with patch.dict(os.environ, {}, clear=True):
-            await handler("token_refreshed", "llm")
-
-        runtime._update_llm_services_token.assert_not_called()
-
-
-class TestUpdateLLMServicesToken:
-    """Tests for _update_llm_services_token method."""
-
-    @pytest.fixture
-    def runtime(self):
-        """Create a mock runtime for testing."""
-        runtime = Mock(spec=CIRISRuntime)
-        runtime.service_registry = None
-        runtime.llm_service = None
-        # Bind actual methods
-        runtime._update_llm_services_token = lambda token: CIRISRuntime._update_llm_services_token(runtime, token)
-        runtime._update_service_token_if_ciris_proxy = (
-            lambda svc, token, is_primary=False: CIRISRuntime._update_service_token_if_ciris_proxy(
-                runtime, svc, token, is_primary
-            )
-        )
-        return runtime
-
-    def test_updates_registry_services(self, runtime):
-        """Updates all LLM services from registry."""
-        service1 = Mock()
-        service1.openai_config = Mock()
-        service1.openai_config.base_url = "https://llm.ciris.ai/v1"
-        service1.update_api_key = Mock()
-
-        service2 = Mock()
-        service2.openai_config = Mock()
-        service2.openai_config.base_url = "https://api.openai.com/v1"
-        service2.update_api_key = Mock()
-
-        runtime.service_registry = Mock()
-        runtime.service_registry.get_services_by_type = Mock(return_value=[service1, service2])
-
-        runtime._update_llm_services_token("new-token")
-
-        # Only service1 (ciris.ai) should be updated
-        service1.update_api_key.assert_called_once_with("new-token")
-        service2.update_api_key.assert_not_called()
-
-    def test_updates_primary_llm_service(self, runtime):
-        """Updates primary llm_service if it uses CIRIS proxy."""
-        runtime.service_registry = None
-
-        runtime.llm_service = Mock()
-        runtime.llm_service.openai_config = Mock()
-        runtime.llm_service.openai_config.base_url = "https://llm.ciris.ai/v1"
-        runtime.llm_service.update_api_key = Mock()
-
-        runtime._update_llm_services_token("new-token")
-
-        runtime.llm_service.update_api_key.assert_called_once_with("new-token")
-
-    def test_skips_when_no_services(self, runtime):
-        """Does nothing when no services available."""
-        runtime.service_registry = None
-        runtime.llm_service = None
-
-        # Should not raise
-        runtime._update_llm_services_token("new-token")
-
-
-class TestUpdateServiceTokenIfCirisProxy:
-    """Tests for _update_service_token_if_ciris_proxy method."""
-
-    @pytest.fixture
-    def runtime(self):
-        """Create a minimal runtime for testing."""
-        with patch.object(CIRISRuntime, "__init__", lambda self, *args, **kwargs: None):
-            rt = CIRISRuntime.__new__(CIRISRuntime)
-            return rt
-
-    def test_updates_service_with_ciris_proxy(self, runtime):
-        """Updates service that uses CIRIS proxy."""
-        service = Mock()
-        service.openai_config = Mock()
-        service.openai_config.base_url = "https://llm.ciris.ai/v1"
-        service.update_api_key = Mock()
-
-        runtime._update_service_token_if_ciris_proxy(service, "new-token")
-
-        service.update_api_key.assert_called_once_with("new-token")
-
-    def test_skips_service_without_ciris_proxy(self, runtime):
-        """Skips service that doesn't use CIRIS proxy."""
-        service = Mock()
-        service.openai_config = Mock()
-        service.openai_config.base_url = "https://api.openai.com/v1"
-        service.update_api_key = Mock()
-
-        runtime._update_service_token_if_ciris_proxy(service, "new-token")
-
-        service.update_api_key.assert_not_called()
-
-    def test_skips_service_without_openai_config(self, runtime):
-        """Skips service without openai_config attribute."""
-        service = Mock(spec=[])  # No openai_config
-
-        # Should not raise
-        runtime._update_service_token_if_ciris_proxy(service, "new-token")
-
-    def test_skips_service_without_update_method(self, runtime):
-        """Skips service without update_api_key method."""
-        service = Mock()
-        service.openai_config = Mock()
-        service.openai_config.base_url = "https://llm.ciris.ai/v1"
-        # No update_api_key method
-        del service.update_api_key
-
-        # Should not raise
-        runtime._update_service_token_if_ciris_proxy(service, "new-token")
-
-    def test_handles_none_base_url(self, runtime):
-        """Handles None base_url gracefully."""
-        service = Mock()
-        service.openai_config = Mock()
-        service.openai_config.base_url = None
-        service.update_api_key = Mock()
-
-        # Should not raise
-        runtime._update_service_token_if_ciris_proxy(service, "new-token")
-        service.update_api_key.assert_not_called()
-
-
 class TestReinitializeBillingProvider:
     """Tests for _reinitialize_billing_provider method."""
 
@@ -480,12 +302,10 @@ class TestReinitializeBillingProvider:
                             "ciris_engine.logic.runtime.billing_helpers.create_billing_token_handler",
                             return_value=AsyncMock(),
                         ):
-                            with patch(
-                                "ciris_engine.logic.runtime.billing_helpers.create_llm_token_handler",
-                                return_value=AsyncMock(),
-                            ):
-                                await runtime._reinitialize_billing_provider()
+                            await runtime._reinitialize_billing_provider()
 
         # Should have configured billing
         assert mock_monitor.credit_provider is mock_provider
-        assert mock_monitor.signal_bus.register.call_count == 2
+        # The billing handler only. The LLM services register their own handler where they are created
+        # (ServiceInitializer._register_token_refresh); a second one here swapped every key twice.
+        assert mock_monitor.signal_bus.register.call_count == 1

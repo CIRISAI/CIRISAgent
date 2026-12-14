@@ -48,12 +48,9 @@ from .billing_helpers import (
     CIRIS_PROXY_DOMAINS,
     create_billing_provider,
     create_billing_token_handler,
-    create_llm_token_handler,
     get_resource_monitor_for_billing,
     is_using_ciris_proxy,
     reinitialize_billing_provider,
-    update_llm_services_token,
-    update_service_token_if_ciris_proxy,
 )
 from .bootstrap_helpers import (
     check_mock_llm,
@@ -1376,18 +1373,6 @@ class CIRISRuntime(ServicePropertyMixin):
     def _create_billing_token_handler(self, credit_provider: Any) -> Any:
         """Create handler for billing token refresh signals."""
         return create_billing_token_handler(credit_provider)
-
-    def _create_llm_token_handler(self) -> Any:
-        """Create handler for LLM service token refresh signals."""
-        return create_llm_token_handler(self)
-
-    def _update_llm_services_token(self, new_token: str) -> None:
-        """Update all LLM services that use CIRIS proxy with new token."""
-        update_llm_services_token(self, new_token)
-
-    def _update_service_token_if_ciris_proxy(self, service: Any, new_token: str, is_primary: bool = False) -> None:
-        """Update a service's API key if it uses CIRIS proxy."""
-        update_service_token_if_ciris_proxy(service, new_token, is_primary)
 
     async def _reinitialize_billing_provider(self) -> None:
         """Reinitialize billing provider after setup completes."""

@@ -109,6 +109,11 @@ class ContextEnrichmentCache:
         logger.debug(f"[ENRICHMENT_CACHE] MISS: {key}")
         return None
 
+    def cached_at(self, key: str) -> Optional[datetime]:
+        """When the entry for ``key`` was stored, or None. Not a lookup: counts no hit or miss."""
+        entry = self._cache.get(key)
+        return entry.cached_at if entry is not None else None
+
     def set(self, key: str, data: Any, ttl_seconds: Optional[float] = None) -> None:
         """Store value in cache with TTL."""
         ttl = ttl_seconds if ttl_seconds is not None else self.DEFAULT_TTL

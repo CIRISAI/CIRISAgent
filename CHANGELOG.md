@@ -19,6 +19,8 @@ A hardening patch. A phone on 3.0.9 stayed on a screen after startup, apparently
 - **Every freeze report is dated and logged** (#1462). `logs/stall_stacks.log` entries now carry a date, and each one is also written to the main log and the incidents log.
 - **Secure connections are set up once at startup, in the background** (#1462), not again on each request. The trusted certificates are the same as before.
 - **Home Assistant: both services report whether Home Assistant is connected** (#1462).
+- **The consciences are shown what the agent was shown about its environment.** With Home Assistant connected, "Yes, I can see your devices" was stopped three times: the record the governance check reads said nothing had run, and the person got a deferral. Every conscience check is now shown the context-enrichment results the agent had: which tool ran, when, and what it returned, in the size the agent saw. The record lists them apart from the actions of the task, so a claim that something was *done* still needs an action that ran. The voice check gets a withheld placeholder for the tool output, as for the person's message. Context policy version 8.
+- **An empty reply is never sent.** After conscience objections the agent twice chose to reply and wrote nothing; every check passes an empty draft, the send failed, and the person saw "Failed to deliver agent response" twice. A reply with no text now becomes another round of thought before any check or send.
 
 ### Changed
 - **Android: the agent's API listens on this phone only** (#1462). It listened on every network interface; it now listens on `127.0.0.1`. Set `CIRIS_API_HOST` to open it to other devices. An upgraded install keeps its existing channel and adapter names.

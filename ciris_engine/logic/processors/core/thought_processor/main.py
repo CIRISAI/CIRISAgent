@@ -2516,6 +2516,7 @@ class ThoughtProcessor(
 
         from ciris_engine.logic.formatters.identity import agent_identity_of
 
+        from ciris_engine.logic.formatters.context_enrichment import enrichment_entries_of
         from ciris_engine.logic.formatters.verified_sender import verified_sender_of
 
         conscience_task = self._task_for_conscience(thought)
@@ -2528,6 +2529,8 @@ class ThoughtProcessor(
             idma_result=idma_result,
             wa_authorization=wa_authorization_of(processing_context),
             agent_identity=agent_identity_of(processing_context),
+            # The context-enrichment results the drafter was shown: IRIS-G's record lists them (phone, 2026-12-14).
+            context_enrichment=enrichment_entries_of(processing_context),
             dma_results=dma_results_dict,  # extra="allow" accepts additional fields
         )
 

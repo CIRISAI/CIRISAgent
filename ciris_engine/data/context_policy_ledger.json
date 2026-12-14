@@ -7,7 +7,8 @@
     "4": "ae2242252e36313cd614e427177a85a1d30ee54c4b866254044c6e8db917739f",
     "5": "4a292f5a08d72c31c4a2fa41f4c3eefabe44cabb1fee41731c96258aff3b1ef1",
     "6": "8ada0f33a00004a48e6211a7d1cdab5f042f88d0de645fbe5726fc27402538a1",
-    "7": "68b9e95434f4ff416000735aea8ed13c8cae59a6df3b65ed3ac3d7bca01a765c"
+    "7": "68b9e95434f4ff416000735aea8ed13c8cae59a6df3b65ed3ac3d7bca01a765c",
+    "8": "4dbf048377d38e2b5c0b95c190d54670025dfca3ad7bceb1889507f76b68d367"
   },
   "history": [
     {
@@ -121,6 +122,13 @@
       "commit": "ecc8ce7fb",
       "date": "2026-12-04",
       "status": "canonical: in the tree A1 signed the 0.6 accord and template manifests at (feat/m4-next-composite 6b796c1d7, 2026-12-04); every agent 3.0 candidate run"
+    },
+    {
+      "version": 8,
+      "sha256": "4dbf048377d38e2b5c0b95c190d54670025dfca3ad7bceb1889507f76b68d367",
+      "commit": "fix/3.0.10-enrichment-in-conscience-record",
+      "date": "2026-12-14",
+      "status": "canonical: branch only (every judge is shown the context-enrichment results: tool_output at govrecord, govrule and fidelity; voice keeps its stub)"
     }
   ]
 }

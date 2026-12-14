@@ -6,8 +6,10 @@ registers the service with the CIRIS LLM bus. Its behaviour matches the
 other LLM adapters (``mock_llm``, production ``llm_service``) so it plugs
 into :class:`RuntimeAdapterManager` without special cases:
 
-* ``start()`` probes device capability, spawns the inference server if the
-  device is capable, and flips the service to healthy.
+* ``start()`` probes device capability and, if the device is capable,
+  starts the inference server in the background. It returns without waiting
+  for the server: adapter start gates the agent reaching WORK. The service
+  flips to healthy once the server answers.
 * ``run_lifecycle()`` runs a background health loop so a crashed server is
   detected quickly and the LLM bus routes to the hosted fallback.
 * ``stop()`` terminates the inference server gracefully.
@@ -135,15 +137,17 @@ class MobileLocalLLMAdapter(Service):
         await self._llm_service.start()
         self._running = True
 
-        # Only run the health loop on devices that actually started the
-        # server. Weaker devices never flip to available, so the loop would
-        # be pure noise there.
-        if self._llm_service.available:
+        # Only run the health loop on devices that are starting (or started)
+        # the server. Weaker devices never flip to available, so the loop
+        # would be pure noise there. The loop itself waits for the background
+        # server start before probing.
+        if self._llm_service.available or self._llm_service.starting:
             self._health_task = asyncio.create_task(self._health_loop(), name="mobile-local-llm-health")
 
         logger.info(
-            "MobileLocalLLMAdapter started (available=%s, tier=%s)",
+            "MobileLocalLLMAdapter started (available=%s, starting=%s, tier=%s)",
             self._llm_service.available,
+            self._llm_service.starting,
             self._capability.tier.value,
         )
 
@@ -198,6 +202,11 @@ class MobileLocalLLMAdapter(Service):
         layer, not inside a single adapter.
         """
         interval = max(_MIN_HEALTH_INTERVAL_SECONDS, self._config.health_interval_seconds)
+        # The server starts in the background; probe only once it is up. A
+        # server that never became ready already logged its ERROR, and the
+        # service stays unavailable without further noise from this loop.
+        if not await self._llm_service.wait_for_startup():
+            return
         consecutive_failures = 0
         while self._running:
             await asyncio.sleep(interval)
@@ -258,6 +267,8 @@ class MobileLocalLLMAdapter(Service):
             error = "ios_stub: " + "; ".join(self._capability.reasons)
         elif self._running and self._capability and not self._capability.capable:
             error = "device_not_capable: " + "; ".join(self._capability.reasons)
+        elif self._running and self._llm_service.starting:
+            error = "local_inference_starting"
         elif self._running and not self._llm_service.available:
             error = "local_inference_unavailable"
         return RuntimeAdapterStatus(

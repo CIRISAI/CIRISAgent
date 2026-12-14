@@ -76,6 +76,8 @@ class TestLifecycle:
         svc = MobileLocalLLMService(cfg, server_manager=mgr, capability_report=_capable_report())
         await svc.start()
         try:
+            # The server comes up in the background (start() never waits on it).
+            assert await svc.wait_for_startup(timeout=5.0) is True
             assert svc.available is True
             assert await svc.is_healthy() is True
         finally:
@@ -118,6 +120,8 @@ class TestLifecycle:
         mgr = _fake_server_manager(available=False)
         svc = MobileLocalLLMService(cfg, server_manager=mgr, capability_report=_capable_report())
         await svc.start()
+        assert await svc.wait_for_startup(timeout=5.0) is False
+        mgr.start.assert_awaited_once()
         assert svc.available is False
         assert await svc.is_healthy() is False
         await svc.stop()
@@ -148,6 +152,7 @@ class TestLifecycle:
         mgr = _fake_server_manager(available=True, health=False)
         svc = MobileLocalLLMService(cfg, server_manager=mgr, capability_report=_capable_report())
         await svc.start()
+        await svc.wait_for_startup(timeout=5.0)
         assert svc.available is True
         # A failing probe reports False but leaves _available intact so the
         # next probe can still observe recovery.

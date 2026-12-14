@@ -60,8 +60,18 @@ routing to the cloud.
    and the adapter logs the reasons. Nothing else runs.
 3. If the device is capable, the adapter either spawns the configured
    `server_binary` or attaches to an already-running inference server on
-   `host:port`. It then polls `/health` until the server responds or
-   `ready_timeout_seconds` elapses.
+   `host:port`, in a background task, and `start()` returns at once:
+   adapter start gates the agent reaching WORK, so boot never waits on the
+   server. The task polls `/health` until the server responds or
+   `ready_timeout_seconds` elapses. Until then the service is unhealthy; an
+   LLM call that arrives meanwhile waits for readiness (up to
+   `ready_timeout_seconds`), then either runs or fails like any unavailable
+   provider so the LLM bus moves on. A server that never becomes ready logs
+   one ERROR naming the health URL that did not answer.
+   Note: with no `server_binary` configured (what the setup wizard writes)
+   nothing in this adapter starts a server; only the wizard's
+   `setup/start-local-server` call ever spawns `llama-server`, and nothing
+   starts it again on a later boot.
 4. A background health loop re-probes every `health_interval_seconds`.
    After three consecutive failed probes the adapter marks the local
    provider permanently unavailable and the LLM bus takes over.

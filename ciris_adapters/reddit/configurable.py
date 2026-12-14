@@ -25,6 +25,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 
+from ciris_engine.logic.utils.tls_context import shared_ssl_context
+
 logger = logging.getLogger(__name__)
 
 
@@ -188,7 +190,7 @@ class RedditConfigurableAdapter:
             }
             headers = {"User-Agent": user_agent}
 
-            async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, read=20.0)) as client:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, read=20.0), verify=shared_ssl_context()) as client:
                 response = await client.post(self.TOKEN_URL, data=data, auth=auth, headers=headers)
 
             if response.status_code >= 300:

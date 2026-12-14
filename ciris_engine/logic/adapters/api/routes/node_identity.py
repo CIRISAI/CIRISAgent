@@ -35,6 +35,8 @@ from typing import Any, Dict
 import httpx
 from fastapi import APIRouter, HTTPException, Request
 
+from ciris_engine.logic.utils.tls_context import shared_ssl_context
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["identity"])
@@ -58,7 +60,7 @@ async def get_node_identity(request: Request) -> Dict[str, Any]:
     """
     url = f"http://127.0.0.1:{NODE_FOLD_PORT}/v1/identity"
     try:
-        async with httpx.AsyncClient(timeout=_NODE_TIMEOUT_SECONDS) as client:
+        async with httpx.AsyncClient(timeout=_NODE_TIMEOUT_SECONDS, verify=shared_ssl_context()) as client:
             response = await client.get(url)
     except Exception as e:
         logger.warning("Node identity unreachable at %s: %s: %s", url, type(e).__name__, e)

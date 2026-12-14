@@ -5,6 +5,7 @@ import httpx
 
 from ciris_engine.logic.config.env_utils import get_env_var
 from ciris_engine.logic.services.graph.memory_service import LocalGraphMemoryService
+from ciris_engine.logic.utils.tls_context import shared_ssl_context
 from ciris_engine.schemas.adapters.graphql_core import (
     EnrichedContext,
     GraphQLQuery,
@@ -22,7 +23,7 @@ logger = logging.getLogger(__name__)
 class GraphQLClient:
     def __init__(self, endpoint: str | None = None) -> None:
         self.endpoint = endpoint or get_env_var("GRAPHQL_ENDPOINT", "https://localhost:8000/graphql")
-        self._client = httpx.AsyncClient(timeout=3.0)
+        self._client = httpx.AsyncClient(timeout=3.0, verify=shared_ssl_context())
 
     async def query(self, query_obj: GraphQLQuery) -> GraphQLResponse:
         try:

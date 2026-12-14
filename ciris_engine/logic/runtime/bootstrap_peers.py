@@ -48,6 +48,7 @@ from ciris_engine.logic.persistence.models.graph import (
     get_graph_node,
     get_nodes_by_type,
 )
+from ciris_engine.logic.utils.tls_context import shared_ssl_context
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
 from ciris_engine.schemas.runtime.canonical_peer import (
     CanonicalBootstrapPeer,
@@ -231,7 +232,7 @@ class BootstrapPeerSeeder:
             if self._http_client is not None:
                 resp = await self._http_client.get(url, timeout=self._http_timeout_seconds)
             else:
-                async with httpx.AsyncClient(timeout=self._http_timeout_seconds) as client:
+                async with httpx.AsyncClient(timeout=self._http_timeout_seconds, verify=shared_ssl_context()) as client:
                     resp = await client.get(url)
         except Exception as exc:
             logger.warning(

@@ -19,6 +19,7 @@ from urllib.parse import urlparse
 
 from fastapi import APIRouter
 
+from ciris_engine.logic.utils.tls_context import shared_ssl_context
 from ciris_engine.schemas.api.responses import SuccessResponse
 
 from .._common import RESPONSES_500
@@ -87,7 +88,7 @@ async def download_package(req: DownloadPackageRequest) -> SuccessResponse[Downl
         # Download the zip from Portal
         # SECURITY: Disable follow_redirects to prevent redirect-based SSRF bypass
         # If Portal needs to redirect, it should redirect within allowed domains
-        async with httpx.AsyncClient(timeout=60.0, follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=60.0, follow_redirects=False, verify=shared_ssl_context()) as client:
             headers: Dict[str, str] = {}
             if req.portal_session_cookie:
                 headers["Cookie"] = req.portal_session_cookie

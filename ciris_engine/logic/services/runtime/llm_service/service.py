@@ -44,6 +44,7 @@ class LLMProvider(str, Enum):
 from ciris_engine.logic.config.llm_budget import LOCAL_PROVIDER_IDS, classify_provider, resolve_budget
 from ciris_engine.logic.registries.circuit_breaker import CircuitBreaker, CircuitBreakerConfig, CircuitBreakerError
 from ciris_engine.logic.services.base_service import BaseService
+from ciris_engine.logic.utils.tls_context import shared_ssl_context
 from ciris_engine.protocols.services import LLMService as LLMServiceProtocol
 from ciris_engine.protocols.services.graph.telemetry import TelemetryServiceProtocol
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
@@ -1163,7 +1164,6 @@ StructuredCallFunc = Callable[
 ]
 
 
-
 def _record_raw_completion_text(completion: Any) -> None:
     """Hand the provider's completion text to the LLM capture, when one is open.
 
@@ -1184,6 +1184,34 @@ def _record_raw_completion_text(completion: Any) -> None:
         record_raw_completion(text if isinstance(text, str) else None)
     except Exception:  # capture is diagnostic; it never affects the call
         pass
+
+
+def openai_http_client(timeout: float) -> Optional[httpx.AsyncClient]:
+    """An httpx client for the OpenAI SDK that reuses the process's TLS context.
+
+    Left to itself the SDK builds its own httpx client, and with it a new TLS
+    context: the whole CA bundle read and parsed on the event loop, where this
+    service is constructed. The client made here differs from the SDK's own in
+    that one respect. It carries the SDK's default limits and redirect
+    handling, and the SDK still sets the timeout on every request.
+
+    None leaves the SDK to build its own client: the answer when this SDK's
+    defaults cannot be read, because a client with other defaults is a
+    behaviour change and a slower startup is not.
+    """
+    import openai
+
+    context = shared_ssl_context()
+    factory = getattr(openai, "DefaultAsyncHttpxClient", None)
+    if factory is not None:
+        return cast(httpx.AsyncClient, factory(verify=context))
+    try:
+        # An SDK from before DefaultAsyncHttpxClient (the Android build pins
+        # 1.12.0). Its own client is httpx.AsyncClient with these settings.
+        from openai._constants import DEFAULT_LIMITS  # type: ignore[attr-defined, unused-ignore]
+    except ImportError:
+        return None
+    return httpx.AsyncClient(verify=context, timeout=timeout, limits=DEFAULT_LIMITS, follow_redirects=True)
 
 
 class OpenAICompatibleClient(BaseService, LLMServiceProtocol):
@@ -1467,7 +1495,13 @@ class OpenAICompatibleClient(BaseService, LLMServiceProtocol):
     ) -> None:
         """Initialize OpenAI or OpenAI-compatible client."""
         max_retries = 0  # Disable OpenAI client retries - we handle our own
-        self.client = AsyncOpenAI(api_key=api_key, base_url=base_url, timeout=timeout, max_retries=max_retries)
+        self.client = AsyncOpenAI(
+            api_key=api_key,
+            base_url=base_url,
+            timeout=timeout,
+            max_retries=max_retries,
+            http_client=openai_http_client(timeout),
+        )
 
         mode_map = {
             "json": instructor.Mode.JSON,
@@ -1538,13 +1572,13 @@ class OpenAICompatibleClient(BaseService, LLMServiceProtocol):
         # Monkey-patch instructor's update_genai_kwargs to filter unsupported harm categories
         # The SDK includes HARM_CATEGORY_JAILBREAK but the API doesn't support it for all models
         try:
-            from google.genai.types import HarmBlockThreshold, HarmCategory
-
             # instructor >= 1.17 calls update_genai_kwargs from the v2 module.
             # instructor.providers.gemini.utils is now a re-export facade, so a
             # patch set there is never called (#1383). Fall back to the legacy
             # module path for older pinned builds (e.g. mobile).
             import importlib
+
+            from google.genai.types import HarmBlockThreshold, HarmCategory
 
             try:
                 instructor_gemini_utils: Any = importlib.import_module("instructor.v2.providers.gemini.utils")

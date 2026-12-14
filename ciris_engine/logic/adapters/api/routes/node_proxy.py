@@ -61,6 +61,8 @@ from urllib.parse import quote
 import httpx
 from fastapi import APIRouter, HTTPException, Request, Response, WebSocket
 
+from ciris_engine.logic.utils.tls_context import shared_ssl_context
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["node-proxy"])
@@ -248,7 +250,7 @@ async def forward_to_node(path: str, request: Request) -> Response:
     body = await request.body()
 
     try:
-        async with httpx.AsyncClient(timeout=_TIMEOUT_SECONDS) as client:
+        async with httpx.AsyncClient(timeout=_TIMEOUT_SECONDS, verify=shared_ssl_context()) as client:
             upstream = await client.request(
                 request.method,
                 url,
@@ -367,7 +369,9 @@ async def forward_socket_to_node(websocket: WebSocket, path: str) -> None:
         while True:
             message = await websocket.receive()
             if message["type"] == "websocket.disconnect":
-                await upstream.close(code=_sendable_close(message.get("code"), 1000), reason=message.get("reason") or "")
+                await upstream.close(
+                    code=_sendable_close(message.get("code"), 1000), reason=message.get("reason") or ""
+                )
                 return
             if message.get("bytes") is not None:
                 await upstream.send(message["bytes"])

@@ -11,6 +11,7 @@ from typing import Any, Callable, Dict, Optional
 import httpx
 
 from ciris_engine.config.ciris_services import get_billing_url
+from ciris_engine.logic.utils.tls_context import shared_ssl_context
 from ciris_engine.protocols.services.infrastructure.credit_gate import CreditGateProtocol
 from ciris_engine.schemas.services.credit_gate import (
     CreditAccount,
@@ -207,6 +208,7 @@ class CIRISBillingProvider(CreditGateProtocol):
                 timeout=self._timeout_seconds,
                 headers=headers,
                 transport=self._transport,
+                verify=shared_ssl_context(),
             )
             auth_mode = "JWT (Google ID token)" if self._use_jwt_auth else "API Key"
             if self._use_jwt_auth:
@@ -295,6 +297,7 @@ class CIRISBillingProvider(CreditGateProtocol):
                 timeout=self._timeout_seconds,
                 headers=self._client.headers,  # type: ignore[union-attr]
                 transport=self._transport,
+                verify=shared_ssl_context(),
             ) as client:
                 response = await client.post(full_url, json=payload)
 
@@ -314,7 +317,9 @@ class CIRISBillingProvider(CreditGateProtocol):
         # condition a second region exists to survive, and it says nothing at all
         # about whether the other one would answer.
         except (httpx.TimeoutException, asyncio.TimeoutError):
-            logger.warning("[BILLING] [FAIL] %s TIMEOUT: %s timed out after %.1fs", region, base_url, self._timeout_seconds)
+            logger.warning(
+                "[BILLING] [FAIL] %s TIMEOUT: %s timed out after %.1fs", region, base_url, self._timeout_seconds
+            )
             return None, "RETRY", "TIMEOUT", f"Timed out after {self._timeout_seconds}s"
 
         except httpx.ConnectError as exc:
@@ -505,7 +510,9 @@ class CIRISBillingProvider(CreditGateProtocol):
     def _handle_check_unexpected(self, response: httpx.Response, cache_key: str) -> CreditCheckResult:
         """Handle unexpected HTTP status codes."""
         reason = self._extract_reason(response)
-        logger.error("[CREDIT_CHECK] [FAIL] UNEXPECTED_ERROR for %s: HTTP %d - %s", cache_key, response.status_code, reason)
+        logger.error(
+            "[CREDIT_CHECK] [FAIL] UNEXPECTED_ERROR for %s: HTTP %d - %s", cache_key, response.status_code, reason
+        )
         return self._handle_failure(f"HTTP_{response.status_code}", reason)
 
     async def spend_credit(

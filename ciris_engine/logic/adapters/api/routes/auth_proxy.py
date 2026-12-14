@@ -54,6 +54,8 @@ from typing import Set
 import httpx
 from fastapi import APIRouter, HTTPException, Request, Response, status
 
+from ciris_engine.logic.utils.tls_context import shared_ssl_context
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["Authentication"])
@@ -186,7 +188,7 @@ async def proxy_verify_status_to_node(request: Request) -> Response:
     headers = {k: v for k, v in request.headers.items() if k.lower() not in _HOP_BY_HOP}
 
     try:
-        async with httpx.AsyncClient(timeout=_TIMEOUT, follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=_TIMEOUT, follow_redirects=False, verify=shared_ssl_context()) as client:
             upstream = await client.get(url, params=request.query_params, headers=headers)
     except httpx.RequestError:
         # Same reasoning as the auth proxy: name the UPSTREAM, never the caller's
@@ -223,7 +225,7 @@ async def proxy_auth_to_node(path: str, request: Request) -> Response:
     headers = {k: v for k, v in request.headers.items() if k.lower() not in _HOP_BY_HOP}
 
     try:
-        async with httpx.AsyncClient(timeout=_TIMEOUT, follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=_TIMEOUT, follow_redirects=False, verify=shared_ssl_context()) as client:
             upstream = await client.request(
                 request.method,
                 url,

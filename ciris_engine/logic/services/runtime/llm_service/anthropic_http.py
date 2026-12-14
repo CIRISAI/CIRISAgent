@@ -43,6 +43,8 @@ from typing import Any, Dict, FrozenSet, List, Optional, Sequence, Tuple, Type, 
 import httpx
 from pydantic import BaseModel, ValidationError
 
+from ciris_engine.logic.utils.tls_context import shared_ssl_context
+
 logger = logging.getLogger(__name__)
 
 ANTHROPIC_API_URL = "https://api.anthropic.com"
@@ -204,7 +206,7 @@ class AnthropicHTTPClient:
 
     def _client(self) -> httpx.AsyncClient:
         if self._http is None or self._http.is_closed:
-            self._http = httpx.AsyncClient(timeout=self.timeout, transport=self._transport)
+            self._http = httpx.AsyncClient(timeout=self.timeout, transport=self._transport, verify=shared_ssl_context())
         return self._http
 
     def _url(self, path: str) -> str:
@@ -412,9 +414,7 @@ def _structured_output_request(model: str, response_model: Type[BaseModel]) -> D
         "description": (response_model.__doc__ or response_model.__name__).strip(),
         "input_schema": response_model.model_json_schema(),
     }
-    choice = (
-        {"type": "auto"} if claude_rejects_forced_tool_use(model) else {"type": "tool", "name": name}
-    )
+    choice = {"type": "auto"} if claude_rejects_forced_tool_use(model) else {"type": "tool", "name": name}
     return {"tools": [tool], "tool_choice": choice}
 
 

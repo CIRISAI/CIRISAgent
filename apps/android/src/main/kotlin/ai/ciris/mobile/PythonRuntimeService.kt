@@ -32,7 +32,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * The grace, the node's sleep at the end of it and the wake on return are
  * [NodeLifecycle]'s, which is process-scoped. Nothing in this app stops this
  * service in the background: stopped, the process became a cached one that
- * Android froze and then killed within minutes, and reopening the app was a
+ * Android froze and, two minutes later, killed, and reopening the app was a
  * cold start. While the node sleeps the notification says so
  * ([NodeLifecycle.STATUS_ASLEEP]) on the same silent, low-importance channel.
  *

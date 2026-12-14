@@ -29,7 +29,7 @@
 #     foreground service, and the same pid still answering on :8080 a minute
 #     later (Eric, 2026-12-13, "Keep service, quiet"). The service used to be
 #     stopped once the node slept; on a phone the process was then a cached
-#     one, frozen by Android within a minute (every connect to :8080 timed out)
+#     one, which Android froze (every connect to :8080 timed out)
 #     and killed two minutes after that, so reopening the app was a cold start;
 #   - after the return: the node's "LIFECYCLE foreground" line, the foreground
 #     service running, and :8080/v1/system/health and :4243 answering;
@@ -177,7 +177,7 @@ waited=$(( $(date +%s) - t0 ))
 [ "$waited" -ge $(( GRACE_S - 5 )) ] || fail2 "the node slept ${waited}s after the background, before the ${GRACE_S}s callback grace was over"
 say "the node slept ${waited}s after the background: $(all_logs | grep -m1 'LIFECYCLE background' | cut -c1-200)"
 # Asleep, the service STAYS: it is what keeps the process, and so the resume. Watched for ASLEEP_HOLD_S, which
-# is longer than Android took to freeze the process once the service had been stopped (under a minute).
+# is a choice: how long Android took to freeze the phone's process after its service was stopped is not known here.
 ASLEEP_HOLD_S=60
 t_asleep=$(date +%s)
 while :; do

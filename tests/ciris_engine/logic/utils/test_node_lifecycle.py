@@ -570,7 +570,7 @@ def _code(kotlin: str) -> str:
 
 def test_android_keeps_the_foreground_service_while_the_node_sleeps() -> None:
     """Eric, 2026-12-13, "Keep service, quiet": the service is what keeps the process. Stopped after the sleep,
-    the process was a cached one that Android froze within a minute and killed two minutes later ("EXCESSIVE CPU
+    the process was a cached one that Android froze and killed two minutes later ("EXCESSIVE CPU
     USAGE"), and reopening the app was a cold start. The emulator scenario (android_lifecycle_crash.sh, scenario
     2) is the proof on a device; this is the tripwire for the source."""
     lifecycle = _code((KOTLIN / "NodeLifecycle.kt").read_text(encoding="utf-8"))

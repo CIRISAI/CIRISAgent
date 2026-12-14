@@ -30,7 +30,7 @@ import java.util.concurrent.Executors
  * THE FOREGROUND SERVICE STAYS UP WHILE THE NODE IS ASLEEP (Eric, 2026-12-13:
  * "Keep service, quiet"). Nothing here stops it. Until that ruling it was
  * stopped once the node slept, and on a phone that night the process then
- * became a cached one (importance 400), was frozen by Android within a minute
+ * became a cached one (importance 400), was frozen by Android
  * (every connect to :8080 timed out) and was killed two minutes later
  * ("EXCESSIVE CPU USAGE"): reopening the app was a cold start, not a resume.
  * The service is what keeps the process, so it is kept, and its notification

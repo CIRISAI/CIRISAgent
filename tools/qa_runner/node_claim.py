@@ -62,8 +62,8 @@ def clear_owner_keys(home: Path, label: str) -> List[Path]:
     ``<home>/identity/keys/`` (or the legacy ``<home>/keys/``). A second run in the same home, such as the
     release build's sqlite leg after its postgres leg, then could not claim its node (release build 47751734813).
 
-    Only the owner's keys go: the node's own key stays, as it did when only ``data/`` was wiped. Returns what was
-    removed.
+    Only the owner's keys go. A QA run wants `fresh_qa_home`, which also retires the node's key; this stays for
+    a caller that must keep the node. Returns what was removed.
     """
     import shutil
 
@@ -78,6 +78,32 @@ def clear_owner_keys(home: Path, label: str) -> List[Path]:
             for path in sorted(keys_dir.glob(f"{alias}.*")) if keys_dir.is_dir() else []:
                 path.unlink()
                 removed.append(path)
+    return removed
+
+
+def fresh_qa_home(home: Path, label: str) -> List[Path]:
+    """Make a QA home a first-run home: no database, no node key, no owner key. Returns what was removed.
+
+    ONE NODE KEY, ONE OWNER. The release build runs a postgres leg and then a sqlite leg in one workspace. Each leg
+    wiped ``data/`` and the owner's keys and kept the node's key, so both legs ran the SAME node under two
+    different owners, and both promoted their owner binding to the production canonical. The second leg's node
+    then read "no owner" (two owners for one node) and answered 423 NODE_UNCLAIMED to every act: 3 of 3 runs on
+    288c5f0bb (49209720856, 49210792798). A fault of this setup, not of the product: a real node is claimed once.
+
+    The node keeps its key in ``<home>/identity/`` (CIRISServer: ``home.join("identity")``, with no setting of its
+    own), beside ``<home>/data/``. So the whole directory goes with the database, and the leg that starts next
+    mints a node key and an owner of its own, as the first leg in a clean checkout always did. The legacy
+    ``<home>/keys/`` holds other things too, so only the owner's files are taken from it.
+    """
+    import shutil
+
+    removed: List[Path] = []
+    for name in ("data", "identity"):
+        path = home / name
+        if path.is_dir():
+            shutil.rmtree(path)
+            removed.append(path)
+    removed.extend(clear_owner_keys(home, label))
     return removed
 
 
@@ -285,6 +311,7 @@ __all__ = [
     "CLAIM_PIN_FILE",
     "ClaimOutcome",
     "clear_owner_keys",
+    "fresh_qa_home",
     "owner_key_alias",
     "QA_HARNESS_USER",
     "claim_like_the_wizard",

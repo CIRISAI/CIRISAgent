@@ -2341,6 +2341,19 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
 
         return self._attestation_cache
 
+    def get_last_attestation(self) -> Optional[AttestationResult]:
+        """The most recent attestation result, however old. It never runs one and never waits for one.
+
+        `get_cached_attestation` answers None once a result is past its TTLs, which is right for a caller
+        deciding whether to re-run. A caller that REPORTS the agent's attestation needs the last result
+        itself: a phone asleep overnight wakes with one older than every TTL, while the refresh loop's
+        sleep (monotonic, so it did not advance during the suspend) still has most of its 45 minutes to
+        go. "No result" there would be reported as a level the agent never measured.
+        """
+        if self._attestation_cache is not None:
+            return self._attestation_cache
+        return self._last_known_attestation
+
     def _get_stale_data_info(
         self, has_cached: bool, cache_expired: bool, cache_age: Optional[float], max_level: Optional[int]
     ) -> Tuple[bool, Optional[int]]:

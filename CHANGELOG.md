@@ -23,6 +23,7 @@ A hardening patch. A phone on 3.0.9 stayed on a screen after startup, apparently
 ### Changed
 - **Android: the agent's API listens on this phone only** (#1462). It listened on every network interface; it now listens on `127.0.0.1`. Set `CIRIS_API_HOST` to open it to other devices. An upgraded install keeps its existing channel and adapter names.
 - **Phones: the node logs at INFO by default** (#1462). A debug Android build can ask for more with `adb shell setprop debug.ciris.rust_log ...`; iOS with `RUST_LOG` in the launch environment.
+- **Server 0.6.14:** the node's own API on a phone or desktop listens on this device only (`127.0.0.1`); a port-mapping route; edge 47.4.4.
 - **Client 0.6.12:** the Logs screen shows one stream, with Download always there and Share on every phone; reads wait for the session and an expired session recovers while the app runs; a release build never enters test mode; received photos follow the owner's rule.
 - **Testing:** CIRISHarness v0.9.1; each database leg of a QA run now creates its own node key (#1462).
 

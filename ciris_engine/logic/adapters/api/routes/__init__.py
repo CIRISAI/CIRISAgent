@@ -30,6 +30,7 @@ from . import (
     transparency,
     users,
     verification,
+    verify_status,
     wa,
 )
 
@@ -58,5 +59,6 @@ __all__ = [
     "transparency",
     "users",
     "verification",
+    "verify_status",
     "wa",
 ]

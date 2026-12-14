@@ -399,12 +399,15 @@ async def start_mobile_runtime_with_watchdog():
         template_directory=ciris_home / "ciris_templates",
     )
 
-    api_config = APIAdapterConfig()
-    api_config.host = "127.0.0.1"
-    api_config.port = 8080
+    # The API adapter listens on loopback unless CIRIS_API_HOST (environment or the home's .env) says
+    # otherwise, as on Android. Its identity stays `api_127.0.0.1_8080` wherever it listens: stored rows name
+    # that string (APIAdapterConfig.identity_host).
+    from ciris_engine.logic.adapters.api.config import IOS_API_IDENTITY_HOST, phone_api_config
+
+    api_config = phone_api_config(IOS_API_IDENTITY_HOST, port=8080)
 
     adapter_configs = {"api": AdapterConfig(adapter_type="api", enabled=True, settings=api_config.model_dump())}
-    startup_channel_id = api_config.get_home_channel_id(api_config.host, api_config.port)
+    startup_channel_id = api_config.get_home_channel_id()
     log_step(runtime_log, "Creating configuration", "OK")
 
     # Create runtime
@@ -415,7 +418,7 @@ async def start_mobile_runtime_with_watchdog():
         startup_channel_id=startup_channel_id,
         adapter_configs=adapter_configs,
         interactive=False,
-        host="127.0.0.1",
+        host=api_config.host,
         port=8080,
     )
     log_step(runtime_log, "Creating CIRISRuntime", "OK")
@@ -443,7 +446,7 @@ async def start_mobile_runtime_with_watchdog():
     write_ready_signal()
     write_status_file({"phase": "RUNNING", "status": "healthy", "port": 8080})
 
-    log_phase(runtime_log, "SERVER", "START", "API server starting on 127.0.0.1:8080")
+    log_phase(runtime_log, "SERVER", "START", f"API server starting on {api_config.host}:8080")
 
     try:
         await runtime.run()

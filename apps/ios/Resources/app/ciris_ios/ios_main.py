@@ -362,6 +362,21 @@ def setup_ios_environment() -> Path:
     except ImportError:
         pass  # certifi not available — SSL will fail for HTTPS calls
 
+    # The node's log filter: INFO for every target, the same default as Android (PHONE_RUST_LOG says why).
+    # Nothing else sets RUST_LOG on iOS. Without it the filter depends on who initialises tracing first: the
+    # agent hands the node its desktop filter, and a node that initialises its own takes its own default
+    # (Android's entry point recorded `ciris_edge=debug` there). An iPhone was seen logging one PKT_TX event
+    # per millisecond. Set here, the filter is the same whichever path runs. `setdefault`: a RUST_LOG in the
+    # launch environment or the home's .env wins. That launch environment is the debug channel on iOS
+    # (`xcrun devicectl device process launch --environment-variables '{"RUST_LOG": "info,leviculum=debug"}'`,
+    # or SIMCTL_CHILD_RUST_LOG under simctl, the way CIRIS_SLEEP_IN_BACKGROUND reaches a debug build); an
+    # installed release app is not launched that way.
+    try:
+        from ciris_engine.logic.utils.substrate_logging import PHONE_RUST_LOG
+    except ImportError:  # the engine is checked, and reported, by run_startup_checks
+        PHONE_RUST_LOG = "info"
+    os.environ.setdefault("RUST_LOG", PHONE_RUST_LOG)
+
     # Optimize for low-resource devices
     os.environ.setdefault("CIRIS_MAX_WORKERS", "1")
     os.environ.setdefault("CIRIS_LOG_LEVEL", "INFO")
@@ -421,7 +436,6 @@ async def start_mobile_runtime():
         return
 
     _runtime_log("[CIRIS RUNTIME] Starting CIRIS on-device runtime...")
-    _runtime_log("[CIRIS RUNTIME] API endpoint: http://127.0.0.1:8080")
 
     # Get iOS-specific paths
     ciris_home = get_ciris_home()
@@ -447,15 +461,18 @@ async def start_mobile_runtime():
         template_directory=ciris_home / "ciris_templates",
     )
 
-    # Configure API adapter - bind to localhost
-    api_config = APIAdapterConfig()
-    api_config.host = "127.0.0.1"
-    api_config.port = 8080
+    # The API adapter listens on loopback unless CIRIS_API_HOST (environment or the home's .env) says
+    # otherwise, as on Android. Its identity stays `api_127.0.0.1_8080` wherever it listens: stored rows name
+    # that string (APIAdapterConfig.identity_host).
+    from ciris_engine.logic.adapters.api.config import IOS_API_IDENTITY_HOST, phone_api_config
+
+    api_config = phone_api_config(IOS_API_IDENTITY_HOST, port=8080)
+    _runtime_log(f"[CIRIS RUNTIME] API endpoint: http://{api_config.host}:{api_config.port}")
 
     adapter_configs = {"api": AdapterConfig(adapter_type="api", enabled=True, settings=api_config.model_dump())}
     adapter_types = ["api"]
 
-    startup_channel_id = api_config.get_home_channel_id(api_config.host, api_config.port)
+    startup_channel_id = api_config.get_home_channel_id()
 
     # Create the full CIRIS runtime
     runtime = CIRISRuntime(
@@ -464,7 +481,7 @@ async def start_mobile_runtime():
         startup_channel_id=startup_channel_id,
         adapter_configs=adapter_configs,
         interactive=False,  # No interactive CLI on iOS
-        host="127.0.0.1",
+        host=api_config.host,
         port=8080,
     )
 

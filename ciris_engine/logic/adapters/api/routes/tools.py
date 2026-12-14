@@ -22,6 +22,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from ciris_engine.config.ciris_services import get_billing_url
+from ciris_engine.logic.utils.tls_context import shared_ssl_context
 
 from ._common import RESPONSES_TOOL_BALANCE, RESPONSES_TOOL_BALANCE_ALL, RESPONSES_TOOL_PURCHASE, AuthObserverDep
 
@@ -227,7 +228,7 @@ async def _make_billing_request(
         "Content-Type": "application/json",
     }
 
-    async with httpx.AsyncClient(timeout=10.0) as client:
+    async with httpx.AsyncClient(timeout=10.0, verify=shared_ssl_context()) as client:
         if method.upper() == "GET":
             return await client.get(url, headers=headers)
         elif method.upper() == "POST":

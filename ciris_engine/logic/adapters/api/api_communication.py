@@ -521,10 +521,8 @@ class APICommunicationService(BaseService, CommunicationServiceProtocol):
             or None if no home channel is configured.
         """
         if self._config and hasattr(self._config, "get_home_channel_id"):
-            # Use the config method if available
-            host = getattr(self._config, "host", "0.0.0.0")
-            port = getattr(self._config, "port", 8080)
-            result = self._config.get_home_channel_id(host, port)
+            # The config's identity, never rebuilt here from the bind host (APIAdapterConfig.identity_host).
+            result = self._config.get_home_channel_id()
             return str(result) if result is not None else None
 
         # Default fallback

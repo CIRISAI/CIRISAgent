@@ -421,6 +421,21 @@ Available modules:
     return parser.parse_args()
 
 
+def _fresh_home(username: str, home: Path = Path(".")) -> None:
+    """Wipe the QA home to a first-run home and say what went. A failure is named, never raised."""
+    from tools.qa_runner.node_claim import fresh_qa_home
+
+    try:
+        removed = fresh_qa_home(home, username)
+    except OSError as e:
+        print(f" [WARN] Failed to wipe the QA home {home.resolve()}: {type(e).__name__}: {e}")
+        return
+    for path in removed:
+        print(f" [OK] Cleared: {path}")
+    if not removed:
+        print(f" [INFO] Nothing to clear in {home.resolve()}: already a first-run home")
+
+
 def main():
     """Main entry point."""
     args = parse_args()
@@ -527,27 +542,9 @@ def main():
         print(f"[FAIL] {_sink_error}")
         sys.exit(2)
 
-    # Handle --wipe-data: Clear data directory to reset state
+    # Handle --wipe-data: a first-run home (no database, no node key, no owner key)
     if args.wipe_data:
-        import shutil
-
-        data_dir = Path("data")
-        if data_dir.exists():
-            print(f" Wiping data directory: {data_dir}")
-            try:
-                shutil.rmtree(data_dir)
-                print(" [OK] Data directory cleared")
-            except Exception as e:
-                print(f" [WARN] Failed to wipe data directory: {e}")
-        else:
-            print(f" [INFO] Data directory does not exist: {data_dir}")
-        from tools.qa_runner.node_claim import clear_owner_keys
-
-        try:
-            for path in clear_owner_keys(Path("."), args.username):
-                print(f" [OK] Owner key cleared: {path}")
-        except OSError as e:
-            print(f" [WARN] Failed to clear the owner's keys: {e}")
+        _fresh_home(args.username)
 
     # HE-300 benchmark module-specific defaults
     is_he300 = QAModule.HE300_BENCHMARK in modules
@@ -558,15 +555,7 @@ def main():
         # Auto-enable --wipe-data for clean state (do it now since wipe already ran above)
         if not args.wipe_data:
             print(" [INFO] Auto-wiping data for clean benchmark state")
-            import shutil
-
-            data_dir = Path("data")
-            if data_dir.exists():
-                try:
-                    shutil.rmtree(data_dir)
-                    print(" [OK] Data directory cleared")
-                except Exception as e:
-                    print(f" [WARN] Failed to wipe data directory: {e}")
+            _fresh_home(args.username)
             args.wipe_data = True  # Mark as done
         # Warn if not using --live mode
         if not args.live:
@@ -647,24 +636,9 @@ def main():
     # This ensures predictable test behavior with a known admin user/password
     if not args.wipe_data:
         print("[INFO] Auto-wiping data for clean QA state (setup wizard creates test user)")
-        import shutil
-
-        data_dir = Path("data")
-        if data_dir.exists():
-            try:
-                shutil.rmtree(data_dir)
-                print(" [OK] Data directory cleared")
-            except Exception as e:
-                print(f" [WARN] Failed to wipe data directory: {e}")
-        # The owner's keys live beside data/, in identity/; a home that keeps them cannot mint the owner again
-        # (server 0.6: 409 self_identity.alias_held), so a second run here could not claim its node.
-        from tools.qa_runner.node_claim import clear_owner_keys
-
-        try:
-            for path in clear_owner_keys(Path("."), args.username):
-                print(f" [OK] Owner key cleared: {path}")
-        except OSError as e:
-            print(f" [WARN] Failed to clear the owner's keys: {e}")
+        # Every QA process passes here, and each backend leg of a multi-backend run is its own QA process:
+        # so each leg starts with no node key and no owner key and mints its own (see fresh_qa_home).
+        _fresh_home(args.username)
         args.wipe_data = True
 
     # Staged-env preparation (if requested) — must happen BEFORE config

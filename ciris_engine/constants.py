@@ -35,6 +35,12 @@ DEFAULT_NUM_ROUNDS = 10
 DEFAULT_API_HOST = "127.0.0.1"  # Secure default - localhost only
 DEFAULT_API_PORT = 8080
 
+# Where an app that carries the agent inside it (Android, iOS) listens: loopback. The app is the API's only
+# caller, and nothing on the same Wi-Fi should reach it. An explicit CIRIS_API_HOST (environment or the home's
+# .env) still wins. It lives here, not beside the adapter, because a phone's entry point reads it while it is
+# still setting up the environment the adapter package is imported under.
+PHONE_API_BIND_HOST = "127.0.0.1"
+
 # Timezone and datetime parsing constants
 UTC_TIMEZONE_SUFFIX = "+00:00"
 

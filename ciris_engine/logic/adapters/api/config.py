@@ -4,7 +4,16 @@ from typing import Optional
 
 from pydantic import BaseModel, Field
 
-from ciris_engine.constants import DEFAULT_API_HOST, DEFAULT_API_PORT
+from ciris_engine.constants import DEFAULT_API_HOST, DEFAULT_API_PORT, PHONE_API_BIND_HOST
+
+#: The host in each phone platform's IDENTITY strings (see `APIAdapterConfig.identity_host`). These are the
+#: values every existing install already has, written down so that moving the listener cannot rename them.
+#: Android listened on all interfaces until 3.0.10 and so has always been `api_0.0.0.0_8080`.
+ANDROID_API_IDENTITY_HOST = "0.0.0.0"
+IOS_API_IDENTITY_HOST = "127.0.0.1"
+
+#: Sets `identity_host` where no config object is handed over.
+API_IDENTITY_HOST_ENV = "CIRIS_API_IDENTITY_HOST"
 
 
 class APIAdapterConfig(BaseModel):
@@ -22,6 +31,21 @@ class APIAdapterConfig(BaseModel):
         description="API server host (127.0.0.1 for localhost only, 0.0.0.0 for all interfaces)",
     )
     port: int = Field(default=DEFAULT_API_PORT, description="API server port")
+
+    #: The host in this adapter's IDENTITY: its home channel id and its adapter id, both
+    #: `api_{identity host}_{port}`. None means the bind host, which is what every install has had.
+    #:
+    #: IT IS NOT THE BIND ADDRESS, and must not be derived from it where the two can differ. Stored rows refer
+    #: to these strings: a memory is stamped with the room it was learned in (`room:<channel id>`) and recalled
+    #: only there, adapter settings are kept under `adapter.{adapter_id}.*`, and the adapter's observer
+    #: certificate is issued to the adapter id. Change the string and the agent no longer recalls what it
+    #: learned in its home channel, and its adapter settings are orphaned. So a platform that moves its
+    #: listener (Android, from all interfaces to loopback) pins this to the value it has always had and
+    #: changes only `host`.
+    identity_host: Optional[str] = Field(
+        default=None,
+        description="Host used in the home channel id and adapter id; None means the bind host",
+    )
 
     cors_enabled: bool = Field(default=True, description="Enable CORS support")
     cors_origins: list[str] = Field(default_factory=lambda: ["*"], description="Allowed CORS origins")
@@ -60,9 +84,21 @@ class APIAdapterConfig(BaseModel):
     )
     agent_id: str = Field(default="", description="Agent ID when running in managed mode")
 
-    def get_home_channel_id(self, host: str, port: int) -> str:
-        """Get the home channel ID for this API adapter instance."""
-        return f"api_{host}_{port}"
+    def identity(self) -> str:
+        """`api_{identity host}_{port}`: this adapter's home channel id and its adapter id.
+
+        The ONE place the string is built. See `identity_host` for why it is not built from the bind address.
+        """
+        return f"api_{self.identity_host or self.host}_{self.port}"
+
+    def get_home_channel_id(self, host: Optional[str] = None, port: Optional[int] = None) -> str:
+        """The home channel id: `identity()`.
+
+        `host` and `port` are IGNORED. Callers used to pass the config's own bind host and port back in, which
+        is how the identity came to follow the bind address. They are still accepted so that an entry point
+        written against that signature starts, and gets the same answer as everyone else.
+        """
+        return self.identity()
 
     def load_env_vars(self) -> None:
         """Load configuration from environment variables if present."""
@@ -71,6 +107,10 @@ class APIAdapterConfig(BaseModel):
         env_host = get_env_var("CIRIS_API_HOST")
         if env_host:
             self.host = env_host
+
+        env_identity_host = get_env_var(API_IDENTITY_HOST_ENV)
+        if env_identity_host:
+            self.identity_host = env_identity_host
 
         env_port = get_env_var("CIRIS_API_PORT")
         if env_port:
@@ -133,3 +173,23 @@ class APIAdapterConfig(BaseModel):
         env_proxy_path = get_env_var("CIRIS_PROXY_PATH")
         if env_proxy_path:
             self.proxy_path = env_proxy_path
+
+
+def phone_api_config(identity_host: str, port: int = DEFAULT_API_PORT) -> APIAdapterConfig:
+    """The API adapter config for an app that carries the agent inside it.
+
+    Listens on loopback unless CIRIS_API_HOST says otherwise; keeps the identity the platform has always had.
+    Both are also written to the environment, because not every path that builds the adapter is handed this
+    object: one that reads the environment must reach the same listener and the same identity.
+    """
+    import os
+
+    from ciris_engine.logic.config.env_utils import get_env_var
+
+    config = APIAdapterConfig()
+    config.host = get_env_var("CIRIS_API_HOST") or PHONE_API_BIND_HOST
+    config.identity_host = identity_host
+    config.port = port
+    os.environ["CIRIS_API_HOST"] = config.host
+    os.environ[API_IDENTITY_HOST_ENV] = identity_host
+    return config

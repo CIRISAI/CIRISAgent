@@ -300,7 +300,12 @@ async def test_llm_service_error_handling(llm_service):
 
 @pytest.mark.asyncio
 async def test_llm_service_401_error_ciris_ai_writes_signal(llm_service, tmp_path):
-    """Test that 401 errors from ciris.ai providers write a token refresh signal file."""
+    """Test that a 401 from the CIRIS proxy writes a token refresh signal file.
+
+    On a host the proxy is really served from. This used `https://proxy.ciris.ai/v1`, the only kind of URL
+    the old `"ciris.ai" in base_url` test matched, and so passed while a 401 from either real proxy host
+    asked for nothing (tests/ciris_engine/logic/runtime/test_token_refresh_changes_only_the_token.py).
+    """
     import httpx
     from openai import AuthenticationError
     from pydantic import BaseModel
@@ -308,8 +313,8 @@ async def test_llm_service_401_error_ciris_ai_writes_signal(llm_service, tmp_pat
     class TestResponse(BaseModel):
         test: str
 
-    # Configure the service to use ciris.ai as base URL
-    llm_service.openai_config.base_url = "https://proxy.ciris.ai/v1"
+    # Configure the service to use the CIRIS proxy as base URL
+    llm_service.openai_config.base_url = "https://llm01.ciris-services-1.ai/v1"
 
     # Create a mock AuthenticationError (401)
     mock_response = MagicMock()

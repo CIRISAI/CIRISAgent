@@ -667,6 +667,16 @@ jobs:
           # would find the data dir wiped of the sqlite leg's DB (run
           # 29850066267). With sqlite last, its ciris_engine.db is the final
           # on-disk state, exactly what capture-upgrade-fixture snapshots.
+          #
+          # ONE NODE KEY PER LEG. Each leg's startup wipe takes
+          # $GITHUB_WORKSPACE/identity as well as data/ (qa_runner
+          # fresh_qa_home), so each leg mints its own node key and its own
+          # owner. Before, identity/ outlived the wipe: both legs ran ONE
+          # node under two owners, both announced to the canonical, and the
+          # second leg's node read "no owner" and answered 423 NODE_UNCLAIMED
+          # to every act (3 of 3 runs on 288c5f0bb: 49209720856,
+          # 49210792798). The two matrix jobs were never affected: each has
+          # its own runner and checkout.
           python3 -m tools.qa_runner ${{ matrix.subset }} --from-staged \
             --database-backends postgres sqlite
 

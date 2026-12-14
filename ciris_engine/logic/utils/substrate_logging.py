@@ -62,6 +62,24 @@ DEFAULT_SUBSTRATE_LOG_FILTER = (
     "warn,ciris_persist=info,ciris_server=info,ciris_edge=info"
 )
 
+# A phone's filter when nothing else has set one: INFO for every target.
+#
+# The Android entry point used to set `ciris_edge=debug,leviculum=debug,
+# reticulum_core=debug`. At debug the transport emits one event per packet
+# (`[leviculum_core::pkt] event="PKT_TX"`, seen on a real iPhone at one per
+# millisecond), and once the filter admits an event every layer pays for it:
+# the dedup layer, the stderr formatter, and the Python sink, whose drain
+# thread takes the GIL for each batch, after which Python drops the record by
+# level. On the media path of a video call that is a real cost, and everything
+# diagnosed from a phone's log so far was INFO or WARN.
+#
+# Set as RUST_LOG by both phone entry points (apps/android mobile_main,
+# apps/ios ios_main) with `setdefault`, so an explicit RUST_LOG in the
+# environment or the home's .env still wins. A packet trace is asked for on a
+# debuggable build only: `debug.ciris.rust_log` on Android, RUST_LOG in the
+# launch environment on iOS. Desktop and server keep the default above.
+PHONE_RUST_LOG = "info,ciris_verify_core=info,ciris_edge=info,leviculum=info,reticulum_core=info,ciris_server=info"
+
 _installed = False
 
 

@@ -38,6 +38,8 @@ REGISTERED_ADAPTER_SERVICES = [
     ("ciris_adapters.ciris_accord_metrics.services", "AccordMetricsService"),
     ("ciris_adapters.ciris_hosted_tools.services", "CIRISHostedToolService"),
     ("ciris_adapters.ciris_verify.service", "CIRISVerifyService"),
+    ("ciris_adapters.home_assistant.communication_service", "HACommunicationService"),
+    ("ciris_adapters.home_assistant.tool_service", "HAToolService"),
 ]
 
 
@@ -106,3 +108,103 @@ async def test_an_unstarted_service_reports_unhealthy() -> None:
 
     svc._client = object()
     assert await svc.is_healthy() is True
+
+
+# ── the sweep: what is REGISTERED, read from the adapters themselves ────────
+#
+# The list above is kept by hand, and that is how the Home Assistant adapter's two services went missing from
+# it: a phone with Home Assistant set up logged "PROVIDER CANNOT BE HEALTH-CHECKED AND NEVER WILL BE" for
+# HACommunicationService and HAToolService (3.0.9). This reads every `AdapterServiceRegistration(provider=...)`
+# in ciris_adapters/ and asks the class behind it the same `hasattr` question the health check asks.
+
+# Registered today with no is_healthy(). Each is counted NOT healthy whenever its adapter is loaded. The list may
+# only shrink: a class that gains the method must leave it, and a new registered class may not join it.
+KNOWN_UNHEALTHCHECKABLE = frozenset(
+    """
+    A2AService AppleNotesToolService AppleRemindersToolService BearNotesToolService BirdToolService
+    BlogwatcherToolService BlucliToolService BluebubblesToolService CamsnapToolService CodingAgentToolService
+    EightctlToolService GeminiToolService GifgrepToolService GithubToolService GogToolService GoplacesToolService
+    HimalayaToolService ImsgToolService LocalPlacesToolService McporterToolService ModelUsageToolService
+    NanoBananaProToolService NanoPdfToolService NavigationToolService NotionToolService ObsidianToolService
+    OnepasswordToolService OpenaiImageGenToolService OpenaiWhisperApiToolService OpenaiWhisperToolService
+    OpenhueToolService OracleToolService OrdercliToolService PeekabooToolService SagToolService
+    SampleCommunicationService SampleToolService SampleWisdomService SessionLogsToolService
+    SherpaOnnxTtsToolService SkillCreatorToolService SlackToolService SongseeToolService SonoscliToolService
+    SpotifyPlayerToolService SummarizeToolService ThingsMacToolService TmuxToolService TrelloToolService
+    VideoFramesToolService VoiceCallToolService WacliToolService WeatherToolService
+    """.split()
+)
+
+
+def _registered_provider_classes() -> dict[str, type]:
+    """{class name: class} for every provider an adapter in ciris_adapters/ hands to the service registry."""
+    import ast
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    found: dict[str, type] = {}
+    unresolved: list[str] = []
+    for path in sorted((root / "ciris_adapters").rglob("*.py")):
+        source = path.read_text(encoding="utf-8")
+        if "AdapterServiceRegistration(" not in source:
+            continue
+        tree = ast.parse(source)
+        providers = {
+            ast.unparse(kw.value)
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Call) and ast.unparse(node.func).endswith("AdapterServiceRegistration")
+            for kw in node.keywords
+            if kw.arg == "provider"
+        }
+        # `self.tool_service = SomeToolService(...)`: the class behind each registered attribute.
+        built: dict[str, set[str]] = {}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign) and len(node.targets) == 1:
+                target, value = node.targets[0], node.value
+            elif isinstance(node, ast.AnnAssign) and node.value is not None:
+                target, value = node.target, node.value
+            else:
+                continue
+            if isinstance(value, ast.Call) and ast.unparse(target) in providers:
+                built.setdefault(ast.unparse(target), set()).add(ast.unparse(value.func))
+        module_name = ".".join(path.relative_to(root).with_suffix("").parts)
+        module = importlib.import_module(module_name)
+        for provider in sorted(providers):
+            classes = [getattr(module, name, None) for name in sorted(built.get(provider, ()))]
+            if not classes or not all(inspect.isclass(cls) for cls in classes):
+                unresolved.append(f"{module_name}: provider={provider}")
+            for cls in classes:
+                if inspect.isclass(cls):
+                    found[cls.__name__] = cls
+    assert not unresolved, f"could not tell which class is registered, so the sweep cannot vouch for it: {unresolved}"
+    return found
+
+
+def test_the_sweep_sees_the_adapters() -> None:
+    """The sweep is not vacuous: it finds the services the hand-kept list names, the two this fixed included."""
+    found = _registered_provider_classes()
+    assert len(found) >= 60, f"only {len(found)} registered provider classes found: the sweep has gone blind"
+    for _, name in REGISTERED_ADAPTER_SERVICES:
+        assert name in found, f"{name} is registered by its adapter and the sweep did not find it"
+
+
+def test_the_sweep_question_answers_no_for_a_class_without_the_method() -> None:
+    """The negative: a known-unaskable class really is unaskable, so the sweep can tell the two apart."""
+    found = _registered_provider_classes()
+    assert not hasattr(found["SampleToolService"], "is_healthy")
+    assert hasattr(found["HAToolService"], "is_healthy")
+
+
+def test_no_registered_adapter_service_is_newly_unhealthcheckable() -> None:
+    found = _registered_provider_classes()
+    unaskable = {name for name, cls in found.items() if not hasattr(cls, "is_healthy")}
+    new = sorted(unaskable - KNOWN_UNHEALTHCHECKABLE)
+    assert not new, (
+        f"{new} are registered with the service registry and expose no is_healthy(): each is counted NOT healthy "
+        "on every poll (#943). Implement is_healthy() so it reports the service's real precondition."
+    )
+    stale = sorted(KNOWN_UNHEALTHCHECKABLE - unaskable)
+    assert not stale, (
+        f"KNOWN_UNHEALTHCHECKABLE is out of date: {stale} now have is_healthy() or are no longer registered. "
+        "Remove them, so the list only ever shrinks."
+    )

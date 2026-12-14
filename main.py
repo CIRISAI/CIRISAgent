@@ -509,6 +509,11 @@ def _configure_api_adapter(api_host: Optional[str], api_port: Optional[int]) -> 
         api_config.port = api_port
 
     adapter_config = AdapterConfig(adapter_type="api", enabled=True, settings=api_config.model_dump())
+    # The arguments are IGNORED by this release's config (the identity no longer
+    # follows the bind address) and REQUIRED by every release up to 3.0.9. The
+    # Windows upgrade check lays this file over an older installed engine, and an
+    # upgrade can leave the two briefly mismatched on disk; with the arguments
+    # this entry point starts against either.
     channel_id = api_config.get_home_channel_id(api_config.host, api_config.port)
     return adapter_config, channel_id
 

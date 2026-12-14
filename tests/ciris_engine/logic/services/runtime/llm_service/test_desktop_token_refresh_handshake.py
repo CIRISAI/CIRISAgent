@@ -374,19 +374,17 @@ class TestBillingSharesTheSelector:
             Path(__file__).resolve().parents[6] / "ciris_engine/logic/runtime/billing_helpers.py"
         ).read_text(encoding="utf-8")
         assert src.count("read_proxy_token") >= 2, (
-            "both the billing and the LLM refresh handlers must use the shared selector"
+            "the billing refresh handler and the billing provider's callback must use the shared selector"
         )
 
-    def test_the_llm_refresh_handler_does_not_key_off_OPENAI_API_KEY(self):
-        """That handler only ever touches CIRIS-proxy services, and those
-        authenticate with the ID token. Reading OPENAI_API_KEY meant the
-        hosted-proxy case (empty) refreshed nothing, and the BYOK-leftover case
-        pushed someone's provider key over a good token."""
+    def test_the_billing_helpers_hold_no_second_llm_refresh_handler(self):
+        """An LLM service's key is swapped by its own handle_token_refreshed and by nothing else. The handler
+        that lived here pushed the token into every proxy service a second time (and the primary a third)."""
         src = (
             Path(__file__).resolve().parents[6] / "ciris_engine/logic/runtime/billing_helpers.py"
         ).read_text(encoding="utf-8")
-        handler = src[src.index("async def handle_llm_token_refreshed") : src.index("def update_llm_services_token")]
-        assert 'os.getenv("OPENAI_API_KEY"' not in handler
+        assert "handle_llm_token_refreshed" not in src
+        assert "update_api_key" not in src
 
 
 class TestTheBillingCallbackCannotUndoARefresh:

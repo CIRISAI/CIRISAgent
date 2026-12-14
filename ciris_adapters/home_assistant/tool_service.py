@@ -1230,6 +1230,19 @@ MA supports synchronized multi-room audio. If players are grouped:
         self._started = False
         logger.info("HAToolService stopped")
 
+    async def is_healthy(self) -> bool:
+        """Started, and Home Assistant answered the last time it was asked.
+
+        Every registered service must be health-checkable. Without this the API health check cannot ask,
+        `check_provider_health` returns None, and the provider counts as NOT healthy on every poll (#943):
+        "PROVIDER CANNOT BE HEALTH-CHECKED AND NEVER WILL BE" on a phone with Home Assistant set up.
+
+        The answer is the connection, not a constant: `HAIntegrationService.is_connected` (the last reply
+        from Home Assistant's own API, asked again in the background every 30 s, never waited for here).
+        A phone away from the home network reports this service unhealthy, which is the truth.
+        """
+        return self._started and self.ha_service.is_connected()
+
     # =========================================================================
     # ToolServiceProtocol Implementation
     # =========================================================================

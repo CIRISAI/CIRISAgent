@@ -54,32 +54,32 @@
       "disclaimer_alerts": "常に気象警報を真剣に受け止めてください。公式情報源と地方自治体を確認してください。"
     },
     "connectors_admin_only": "このエージェントの管理者のみが、そのコネクタを確認できます。",
-    "connectors_not_on_this_node": "このデバイスにはエージェントがないため、データベースを接続する対象がありません。",
-    "connectors_empty": "エージェントが前回起動して以降、この方法でデータベースが引き渡されたことはありません。",
+    "connectors_not_on_this_node": "このデバイスにはAIアシスタントがないため、データベースを接続する対象がありません。",
+    "connectors_empty": "AIアシスタントが前回起動して以降、この方法でデータベースが引き渡されたことはありません。",
     "connector_standing": "状態",
-    "connector_standing_registered": "引き渡されましたが、まだテストされていません。それは、エージェントがこれを使用できることの証明にはなりません。",
-    "connector_standing_last_test_passed": "エージェントによれば、前回のテストは成功したとのことです（{when}）。",
+    "connector_standing_registered": "引き渡されましたが、まだテストされていません。それは、AIアシスタントがこれを使用できることの証明にはなりません。",
+    "connector_standing_last_test_passed": "AIアシスタントによれば、前回のテストは成功したとのことです（{when}）。",
     "connector_standing_last_test_failed": "前回のテストは失敗しました（{when}）。",
-    "connector_standing_disabled": "無効と記されています。エージェントの SQL ツールはこの印を読み取らないため、これによって動作が止まるわけではありません。",
-    "connector_standing_unknown": "エージェントは、このアプリが認識していない状態を報告しました。",
-    "connector_grant": "エージェントに許可する操作",
-    "connector_grant_unknown": "不明です。このエージェントは SQL コネクタを登録することしかできません。",
-    "connector_grant_gloss": "あなたが与えたユーザー権限として、SQL コネクタが一般にエージェントに許可する操作は次のとおりです：人物の行を検索・書き出し・削除・匿名化すること、および読み取り専用クエリを実行すること。これはエージェントのコードから読み取った内容であり、この接続が実際に何を許可しているかを示す経路はありません（CIRISAgent#1211）。",
+    "connector_standing_disabled": "無効と記されています。AIアシスタントの SQL ツールはこの印を読み取らないため、これによって動作が止まるわけではありません。",
+    "connector_standing_unknown": "AIアシスタントは、このアプリが認識していない状態を報告しました。",
+    "connector_grant": "AIアシスタントに許可する操作",
+    "connector_grant_unknown": "不明です。このAIアシスタントは SQL コネクタを登録することしかできません。",
+    "connector_grant_gloss": "あなたが与えたユーザー権限として、SQL コネクタが一般にAIアシスタントに許可する操作は次のとおりです：人物の行を検索・書き出し・削除・匿名化すること、および読み取り専用クエリを実行すること。これはAIアシスタントのコードから読み取った内容であり、この接続が実際に何を許可しているかを示す経路はありません（CIRISAgent#1211）。",
     "connector_delegation": "委任の記録",
     "connector_delegation_none": "なし。この認証情報を引き渡した際、委任や同意の記録は作成されませんでした（CIRISAgent#1211）。",
     "connector_test": "テスト",
     "connector_test_result": "テスト",
     "connector_test_passed": "実行され、{ms} ms で応答しました（{when}）。",
     "connector_test_failed": "失敗：{message}",
-    "connector_test_not_run": "実行されませんでした。エージェントはデータベースに触れずに成功と報告しました：{message}",
+    "connector_test_not_run": "実行されませんでした。AIアシスタントはデータベースに触れずに成功と報告しました：{message}",
     "connector_remove_title": "{name} を削除しますか？",
     "connector_remove_fact_who": "コネクタ",
     "connector_remove_fact_what": "変更内容",
-    "connector_remove_what": "このリストから削除され、元に戻すことはできません。エージェントの SQL ツールは、エージェントが再起動するまで接続を保持し続ける可能性があります。今すぐ切断するには、データベースのパスワードを変更してください。",
+    "connector_remove_what": "このリストから削除され、元に戻すことはできません。AIアシスタントの SQL ツールは、AIアシスタントが再起動するまで接続を保持し続ける可能性があります。今すぐ切断するには、データベースのパスワードを変更してください。",
     "connector_remove_fact_signs": "署名者",
     "connector_remove_signs": "誰もいません。引き渡し時に委任は記録されなかったため、撤回するものはありません（CIRISAgent#1211）。",
-    "connectors_title": "エージェントに引き渡されたデータベース",
-    "connectors_intro": "エージェントのコネクタ経路を通じて登録されたコネクタです。SQL アダプター自体の設定（アダプターを追加）でも同じ詳細情報が求められますが、このリストにはエージェントが前回起動して以降にこの方法で引き渡された内容のみが表示されます。"
+    "connectors_title": "AIアシスタントに引き渡されたデータベース",
+    "connectors_intro": "AIアシスタントのコネクタ経路を通じて登録されたコネクタです。SQL アダプター自体の設定（アダプターを追加）でも同じ詳細情報が求められますが、このリストにはAIアシスタントが前回起動して以降にこの方法で引き渡された内容のみが表示されます。"
   },
   "agent": {
     "greeting": "こんにちは！今日はどのようにお手伝いできますか？",
@@ -4783,7 +4783,64 @@
     "logs_show_in_folder": "フォルダーで表示",
     "debug_logs_full_saved_to": "完全なエージェントおよびデバイスのログを {path} に保存しました。",
     "files_save_picture_only": "このファイルには、画像の後に追加のデータが含まれていました。保存されるコピーは、そのデータを除いた画像のみになります。",
-    "source_device": "デバイス"
+    "source_device": "デバイス",
+    "call_no_answer_unreachable": "Couldn't reach anyone.",
+    "call_bar_room": "In a call: {room}",
+    "call_bar_people": "{count} in the call",
+    "call_second_confirm": "Leave the call in {room} and join this one?",
+    "call_second_leave_and_join": "Leave and join",
+    "call_second_stay": "Stay in the call",
+    "node_switcher_choose": "Choose a device",
+    "node_switcher_active_suffix": "(active)",
+    "node_switcher_add": "+ Connect to another device or server",
+    "node_switcher_add_claim": "+ Add or claim a device",
+    "approval_notify_budget": "Budget approval needed: {amount} {currency}",
+    "approval_notify_proposal": "The AI assistant needs your approval",
+    "approval_notify_waiting": "The AI assistant is waiting for your answer",
+    "approval_notify_summary_title": "{count} approvals waiting on you",
+    "approval_notify_summary_body": "The AI assistant is blocked on {count} decisions. Open CIRIS to review them.",
+    "status_connecting": "Connecting...",
+    "status_agent_state": "AI assistant state: {state}",
+    "status_agent_ready_timeout": "The AI assistant is still starting; continuing anyway",
+    "reset_still_running": "Local data erased. CIRIS at {address} is still running with its previous state — restart it to finish the reset.",
+    "version_mismatch_banner": "This device runs CIRIS v{server}; the app was built for v{client}. Update recommended.",
+    "startup_runtime_ready": "CIRIS is ready",
+    "consent_partnership_submitted": "Your partnership request is sent for review.",
+    "consent_partnership_declined": "Your partnership request was declined.",
+    "delegations_page_title": "Delegate to an AI assistant or person",
+    "delegations_page_intro": "Authorize an AI assistant or another person's fed-ID to act on your behalf — offer them a code, approve a code they gave you, or manage what's active.",
+    "delegations_relationships_title": "Two different relationships",
+    "delegations_rel_delegate_title": "Delegate → to an AI assistant or person",
+    "delegations_rel_delegate_body": "You hand a duty / agency TO someone (an AI assistant or a trusted person) so they can act for you. That's what this page does.",
+    "delegations_rel_steward_title": "Steward → of a device, community, or child",
+    "delegations_rel_steward_body": "You are the accountable, responsible party FOR a device / community / child — never an owner OF one. Manage those under Nodes, not here.",
+    "delegations_offer_desc": "Authorize an AI assistant or person to act on your behalf. You'll get a claim URL + PIN to hand to them.",
+    "delegations_label_hint": "Label (e.g. my-laptop-assistant)",
+    "delegations_hand_over": "Hand this to the AI assistant or person",
+    "delegations_owner_only": "Only this device's owner can do this — a delegated session cannot.",
+    "delegations_label_required": "Give it a label (e.g. my-laptop-assistant).",
+    "delegations_created_notice": "Delegation created — hand the URL + PIN to the AI assistant or person.",
+    "delegations_code_required": "Enter the code the AI assistant gave you (e.g. ABCD-1234).",
+    "delegations_approved_notice": "Approved — the AI assistant is now authorized to act on your behalf.",
+    "delegations_code_unknown": "That code wasn't recognized — check it with the AI assistant (codes expire).",
+    "fedid_added_announced": "Fed ID added and announced — federation visibility takes effect on next launch.",
+    "fedid_added_private": "Fed ID added. This device stays private (self-scoped).",
+    "language_selector_hint": "Interface + AI assistant",
+    "help_about_name": "CIRIS",
+    "trust_status_full": "Identity Validated - Full attestation complete",
+    "trust_status_agent": "AI assistant validated - Awaiting identity confirmation",
+    "trust_status_pending": "Pending - Attestation not yet started",
+    "trust_status_issues": "Issues Detected - Verification incomplete",
+    "trust_tier_l4_title": "AI assistant code integrity",
+    "skill_tool_when_placeholder": "Describe when the AI assistant should use this tool...",
+    "budget_over_grant_unconfirmed": "That is more than the AI assistant asked for — confirm the amount to approve it",
+    "identity_fedid_unknown_here": "That fed-ID isn't known to this device yet — enroll it from the new device first (it must mint + publish its key).",
+    "identity_no_bound_owner": "This device has no bound owner fed-ID yet — claim ownership first.",
+    "graph_legend_stewardship": "Stewardship — you are responsible FOR a device/community/child, never an owner OF one.",
+    "graph_legend_partnership": "Partnership / delegation — you hand a duty TO an AI assistant (or a trusted person).",
+    "graph_legend_consent": "Consent — a scoped, revocable data flow from one point to another.",
+    "graph_legend_trust": "Trust — delegated authority over a whole domain (e.g. medical, legal).",
+    "graph_legend_delegate_steward": "Delegate → AI assistant/person · Steward → device/community/child"
   },
   "prompts": {
     "formatters": {
@@ -5859,45 +5916,45 @@
     "unavailable": "トランスポート情報を取得できません（ノードが劣化状態の可能性）。"
   },
   "approval_and_more": "他 {count} 件",
-  "approval_blocked_on_you": "エージェントはあなたの対応を待って止まっています",
+  "approval_blocked_on_you": "AIアシスタントはあなたの対応を待って止まっています",
   "approval_budget_amount": "金額",
   "approval_budget_approve": "予算を承認",
   "approval_budget_approve_and_start": "予算を承認して作業を開始",
-  "approval_budget_exceeded_request": "エージェントが要求した {requested} を上回る額を承認しました",
-  "approval_budget_exceeded_request_unknown": "エージェントの要求を上回る額を承認しました",
+  "approval_budget_exceeded_request": "AIアシスタントが要求した {requested} を上回る額を承認しました",
+  "approval_budget_exceeded_request_unknown": "AIアシスタントの要求を上回る額を承認しました",
   "approval_budget_expires_at": "有効期限",
   "approval_budget_expiry_hours": "有効期限（時間）",
   "approval_budget_granted": "予算を承認しました",
   "approval_budget_headroom": "このデプロイの上限枠の残り",
   "approval_budget_headroom_detail": "本日の残り {daily}、取引あたりの上限 {max}",
-  "approval_budget_intent": "エージェントが行おうとしていること",
-  "approval_budget_justification": "エージェントが必要だと述べる理由",
+  "approval_budget_intent": "AIアシスタントが行おうとしていること",
+  "approval_budget_justification": "AIアシスタントが必要だと述べる理由",
   "approval_budget_purpose": "目的",
   "approval_budget_regrant_note": "追加の承認は上限を引き上げるものです。すでに使われた分が戻るわけではありません。",
   "approval_budget_remaining": "利用可能額",
   "approval_budget_remaining_unknown": "不明",
-  "approval_budget_requested": "エージェントの要求額",
+  "approval_budget_requested": "AIアシスタントの要求額",
   "approval_budget_spent": "このチケットで支出済み",
   "approval_budget_title": "予算を承認する",
   "approval_budget_unsigned": "未署名 — このデプロイに賢明な権威の署名キーがありません",
   "approval_budget_unsupported": "このサーバーはまだ予算の承認に対応していません — ここからは何も発行できません。",
   "approval_budget_you_approve": "あなたが承認する額",
   "approval_kind_deferral": "委ねられた質問",
-  "approval_kind_proposal": "エージェントの提案",
+  "approval_kind_proposal": "AIアシスタントの提案",
   "approval_not_now": "後で",
-  "approval_over_grant_percent": "{amount} を承認しようとしています — エージェントが要求した {requested} を {ratio} 上回ります。これで間違いないか確認してください。",
-  "approval_over_grant_ratio": "{amount} を承認しようとしています — エージェントが要求した {requested} の {ratio} に相当します。これで間違いないか確認してください。",
-  "approval_over_grant_slight": "{amount} を承認しようとしています。エージェントが要求した {requested} をわずかに上回ります。これで間違いないか確認してください。",
+  "approval_over_grant_percent": "{amount} を承認しようとしています — AIアシスタントが要求した {requested} を {ratio} 上回ります。これで間違いないか確認してください。",
+  "approval_over_grant_ratio": "{amount} を承認しようとしています — AIアシスタントが要求した {requested} の {ratio} に相当します。これで間違いないか確認してください。",
+  "approval_over_grant_slight": "{amount} を承認しようとしています。AIアシスタントが要求した {requested} をわずかに上回ります。これで間違いないか確認してください。",
   "approval_proposal_title": "この提案を承認しますか？",
   "approval_reason": "理由（あなたの決定とともに記録されます）",
   "approval_start_work": "承認して作業を開始",
-  "approval_summary": "これらを確認するとエージェントが再開できます。",
-  "approval_summary_with_budget": "このうち {count} 件は、エージェントが動く前に予算の判断が必要です。",
-  "approval_tool_title": "エージェントがあなたの承認を必要とするツール",
+  "approval_summary": "これらを確認するとAIアシスタントが再開できます。",
+  "approval_summary_with_budget": "このうち {count} 件は、AIアシスタントが動く前に予算の判断が必要です。",
+  "approval_tool_title": "AIアシスタントがあなたの承認を必要とするツール",
   "approval_tool_capabilities": "このツールができること",
-  "approval_tool_arguments": "エージェントが渡そうとしている値",
-  "approval_tool_arguments_omitted": "エージェントの引数が大きすぎるため、ここには表示できません。",
-  "approval_tool_scope_note": "承認すると、このツールは後続のタスクに対して許可されます。この呼び出しそのものに対してではありません。エージェントはタスクを最初から検討し直し、異なる値を使う場合があります。",
+  "approval_tool_arguments": "AIアシスタントが渡そうとしている値",
+  "approval_tool_arguments_omitted": "AIアシスタントの引数が大きすぎるため、ここには表示できません。",
+  "approval_tool_scope_note": "承認すると、このツールは後続のタスクに対して許可されます。この呼び出しそのものに対してではありません。AIアシスタントはタスクを最初から検討し直し、異なる値を使う場合があります。",
   "admin": {
     "accept_writes": {
       "not_reached": "承認取り消し（de-admission）が有効だった間に拒否された書き込みは、これによって復元されません。それらの書き込みは扉の時点で拒否され、ここに届いたことは一度もありません。ピアがまだ保持しているのであれば、あらためて送信し直す必要があります。この鍵について、それ以外に変わるものはありません。",
@@ -5905,9 +5962,9 @@
     },
     "admission": {
       "standing": {
-        "admitted": "このノードが発行した有効な承認取り消し（de-admission）のうち、この鍵を指定しているものはありません。そのため、この鍵の書き込みはここで受け入れられます。これは他のいかなるノードについても何も述べていません。承認取り消しは、それを発行したコーパスに対してローカルなものです。",
-        "refused": "このノードは、自ら発行したこの鍵の有効な承認取り消し（de-admission）を保持しています。そのため、この鍵がこのノードのコーパスへ次に行う書き込みは、基盤自身の扉で拒否されます。",
-        "unreadable": "このノードは、この鍵についての自身の受け入れ状態を読み取れなかったため、その鍵の書き込みが拒否されるかどうかを把握していません。これは「受け入れ済み」ではありません — そのように表示しないでください。"
+        "admitted": "このデバイスが発行した有効な承認取り消し（de-admission）のうち、この鍵を指定しているものはありません。そのため、この鍵の書き込みはここで受け入れられます。これは他のいかなるノードについても何も述べていません。承認取り消しは、それを発行したコーパスに対してローカルなものです。",
+        "refused": "このデバイスは、自ら発行したこの鍵の有効な承認取り消し（de-admission）を保持しています。そのため、この鍵がこのデバイスのコーパスへ次に行う書き込みは、基盤自身の扉で拒否されます。",
+        "unreadable": "このデバイスは、この鍵についての自身の受け入れ状態を読み取れなかったため、その鍵の書き込みが拒否されるかどうかを把握していません。これは「受け入れ済み」ではありません — そのように表示しないでください。"
       }
     },
     "descend": {
@@ -5915,24 +5972,24 @@
       "not_reached": "選択されたアテステーション行そのものは、降下の対象になりません。この基盤上のペイロード保持体はすべて自身の署名の内側に封印されているため、そのバイト列を削除すると、その行は偽造として読まれてしまいます。消去可能性は発行時に決まり、現在発行されるものはいずれも消去できません。"
     },
     "enforcement": {
-      "accept_writes": "このノードは、指定された鍵の書き込みを拒否するのをやめます。すなわち、自らが発行した承認取り消し（de-admission）が撤回され、基盤はそれらの次の書き込みをふたたび受け入れます。承認取り消しとこの撤回は、どちらも読み取り可能な履歴として残ります。",
+      "accept_writes": "このデバイスは、指定された鍵の書き込みを拒否するのをやめます。すなわち、自らが発行した承認取り消し（de-admission）が撤回され、基盤はそれらの次の書き込みをふたたび受け入れます。承認取り消しとこの撤回は、どちらも読み取り可能な履歴として残ります。",
       "annotate": "署名された判断ですが、読み手がそれを尊重するまで効力はありません。留保も抑制も削除も行われません。",
       "deadmit": "通常の追記専用プレーン上の、署名された失効です。これは扉を閉ざす仕組みではなく、読み手が畳み込む証拠です。署名の検証、レプリケーションのカーソル、行の取り込みは、いずれも意図的に動作し続けます。侵害された鍵の過去の行を拒否すると、その侵害を裁定するために必要な証拠まで失われてしまうからです。",
       "descend": "設計上、不可逆です。降下がゼロに至ることはなく、ぼかしとトゥームストーン（tombstone）は残りますが、切り離されたものは戻りません。",
-      "quarantine": "命令ではなく、署名されたマーカーです。何も削除されず、何も書き換えられません。このノードの提供経路が、指定された鍵の行とブロブをピアへ渡すのをやめるだけです。異なる畳み込みを行うピアは、単に当ノードからそれらを受け取らないというだけのことです。",
+      "quarantine": "命令ではなく、署名されたマーカーです。何も削除されず、何も書き換えられません。このデバイスの提供経路が、指定された鍵の行とブロブをピアへ渡すのをやめるだけです。異なる畳み込みを行うピアは、単にこのデバイスからそれらを受け取らないというだけのことです。",
       "re_admit": "帰属付きの取り消しとして記録されます。失効の行は残り、すべての読み手が引き続きそれを畳み込みます。制限は合成されますが緩和は合成されず、この基盤のどの層も失効の取り消し（un-revoke）を提供しません。",
       "refuse_writes": "このノードは、指定された鍵が自身のコーパスへ次に行う書き込みを、基盤自身の扉で、他のいかなるゲートが動くよりも先に拒否します。これは設計上ローカルです。どのノードも他のノードの受け入れ集合を決めつけることはありません。グローバルに効力を持つ承認取り消し（de-admission）は、それ自体が検閲の武器になってしまうからです。真の濫用者の隔離は創発的に生じるもの — 多数のノードが独立に同じ結論へ至ったときに実現するもの — であり、ここから宣告されることは決してありません。",
-      "throttle": "帰属付きの判断として記録されるだけです。この基盤には、受信側が定める鍵ごとの受け入れ枠がありません。ピアの書き込みクォータは暴走ループに対する固定のバックストップであり、スロットルが基準にできるポリシー面ではありません。指定された鍵から当ノードが受け入れる内容は、何も変わりません。"
+      "throttle": "帰属付きの判断として記録されるだけです。この基盤には、受信側が定める鍵ごとの受け入れ枠がありません。ピアの書き込みクォータは暴走ループに対する固定のバックストップであり、スロットルが基準にできるポリシー面ではありません。指定された鍵からこのデバイスが受け入れる内容は、何も変わりません。"
     },
     "preview": {
       "note": "コミットが対象とするのは、まさにこの内容です。コミット時に選択ハッシュを提示してください。選択が変わっている場合、コミットは拒否されます。",
-      "window_in_application": "期間の絞り込みは基盤のクエリではなく、このノード側で適用されます。一般のアテステーション読み取りは、期間軸を扱いません。ページ上限が先に適用されるため、期間で絞った選択は件数が不足して返ることがあります。"
+      "window_in_application": "期間の絞り込みは基盤のクエリではなく、このデバイス側で適用されます。一般のアテステーション読み取りは、期間軸を扱いません。ページ上限が先に適用されるため、期間で絞った選択は件数が不足して返ることがあります。"
     },
     "quarantine": {
       "not_withheld": "この鍵は現在ここで留保されていないため、解除するものはありません。"
     },
     "reader": {
-      "advisory": "発行された判断は、各読み手に対して助言的なものです。`reader_fold` は、この読み手のポリシーが、自身の保持する判断から導く結果です。`node_fold` は、このノードの提供経路が現在行っていること、すなわち基盤が受け入れたすべてのマーカーを尊重することです。両者は食い違うことがあり、食い違いそのものが基盤側の欠落を示します。提供側の畳み込みには読み手ポリシーのフックがないため、辞退は記録され報告されますが、このノードが留保するのを止めるには至っていません。",
+      "advisory": "発行された判断は、各読み手に対して助言的なものです。`reader_fold` は、この読み手のポリシーが、自身の保持する判断から導く結果です。`node_fold` は、このデバイスの提供経路が現在行っていること、すなわち基盤が受け入れたすべてのマーカーを尊重することです。両者は食い違うことがあり、食い違いそのものが基盤側の欠落を示します。提供側の畳み込みには読み手ポリシーのフックがないため、辞退は記録され報告されますが、このデバイスが留保するのを止めるには至っていません。",
       "decision": {
         "declined": "この読み手は、この判断を辞退しました。これは正常な結果です。発行された判断は各読み手に対して助言的なものであり、それを辞退できることこそ、この段が存在する理由となっている性質です。",
         "honoured_by_subscription": "明示的な決定は記録されていません。この読み手は署名者を購読しているため、この判断はポリシーにより尊重されます。",
@@ -5940,26 +5997,26 @@
         "undecided_unsubscribed": "この読み手は署名者を購読しておらず、決定も記録していません。この判断は尊重されていませんが、それはまだ誰の決定でもありません。これは、判断を辞退したという事実とは別のことです。"
       },
       "standing": {
-        "decided": "その対象についてこのノードが保持するすべての判断を、この読み手がそれぞれに対して何をするかとあわせて一覧しています。",
-        "none_held": "その対象について、このノードは判断を一つも保持していません。ここでは誰もその対象を判断していないということであり、このノードが述べられない状態とは別のことです。",
+        "decided": "その対象についてこのデバイスが保持するすべての判断を、この読み手がそれぞれに対して何をするかとあわせて一覧しています。",
+        "none_held": "その対象について、このデバイスは判断を一つも保持していません。ここでは誰もその対象を判断していないということであり、このデバイスが述べられない状態とは別のことです。",
         "unreadable": "この読み手は自身の状態を読み取れなかったため、何を尊重しているかを述べられません。これは「判断がない」ことでも「何も留保していない」ことでもありません。読み取れないポリシーを空のポリシーとして表示すると、そこに含まれていた制限がすべて黙って失われます。"
       }
     },
     "refusal": {
       "attribution_absent": "delegation_id は必須です。自らの権限を伴わない操作は、実行者がいなくなった後、権限のない操作と見分けがつきません。",
       "authority_not_a_delegation": "指定された委任IDは delegates_to 行ではありません。",
-      "authority_not_the_owner": "自己に向けた行為は、所有者自身のものです。指定された委任は必要なスコープを備えていますが、このノードの責任主体が発行したものではありません。第三者による serve の付与は、所有者による付与ではありません。",
-      "authority_not_to_actor": "指定された委任はこのノードに付与されたものではないため、このノードはその委任が権限を与える主体ではありません。",
+      "authority_not_the_owner": "自己に向けた行為は、所有者自身のものです。指定された委任は必要なスコープを備えていますが、このデバイスの責任主体が発行したものではありません。第三者による serve の付与は、所有者による付与ではありません。",
+      "authority_not_to_actor": "指定された委任はこのデバイスに付与されたものではないため、このデバイスはその委任が権限を与える主体ではありません。",
       "authority_scope_absent": "指定された委任は、この操作が必要とするスコープを備えていません。同じ発行者による別の委任なら備えているかもしれませんが、その場合この行為は、実際には根拠としていない権限を記録することになります。",
-      "authority_scope_unreachable": "この操作が必要とするスコープを備え、その発行者からこのノードに届く有効な委任チェーンはありません。権限はこのノード自身の検証済みの状態から再導出されるものであり、リクエストから受け取ることは決してありません。",
-      "authority_unresolved": "指定された委任はこのノードが保持する行ではないため、そのスコープを確認できません。このノードは、検証できない権限に基づいて行為することはありません。",
+      "authority_scope_unreachable": "この操作が必要とするスコープを備え、その発行者からこのデバイスに届く有効な委任チェーンはありません。権限はこのデバイス自身の検証済みの状態から再導出されるものであり、リクエストから受け取ることは決してありません。",
+      "authority_unresolved": "指定された委任はこのデバイスが保持する行ではないため、そのスコープを確認できません。このデバイスは、検証できない権限に基づいて行為することはありません。",
       "bad_request": "リクエストボディを解析できませんでした。",
       "community_absent": "community_id は必須です。隔離はコミュニティの権限のもとで記録されるものであり、コミュニティを指定しないマーカーは、いかなる権限も指定していないことになります。",
-      "deadmission_gate_dormant": "このノードは自身のアイデンティティを基盤に宣言していないため、承認取り消し（de-admission）のゲートは休止状態です。行は書き込まれますが、何も拒否しません。完了として返すのではなく拒否しています — 黙って何もしない制裁ゲートは、ゲートが無いことよりも悪いからです。運用者が、承認取り消しは機能していると信じてしまいます。これはリクエストの不備ではなく、ノード側の設定の不備です。",
-      "deadmission_gate_foreign_identity": "このノードが署名に用いるアイデンティティと、承認取り消し（de-admission）のゲートが書き込み者を照合する際に用いるアイデンティティは、別々の 2 つの鍵です。そのため、ここで署名された承認取り消しがこのノード自身のものとして畳み込まれることは決してなく、何も拒否しません。これはリクエストの不備ではなく、ノード側の設定の不備です。",
+      "deadmission_gate_dormant": "このデバイスは自身のアイデンティティを基盤に宣言していないため、承認取り消し（de-admission）のゲートは休止状態です。行は書き込まれますが、何も拒否しません。完了として返すのではなく拒否しています — 黙って何もしない制裁ゲートは、ゲートが無いことよりも悪いからです。運用者が、承認取り消しは機能していると信じてしまいます。これはリクエストの不備ではなく、このデバイス側の設定の不備です。",
+      "deadmission_gate_foreign_identity": "このデバイスが署名に用いるアイデンティティと、承認取り消し（de-admission）のゲートが書き込み者を照合する際に用いるアイデンティティは、別々の 2 つの鍵です。そのため、ここで署名された承認取り消しがこのデバイス自身のものとして畳み込まれることは決してなく、何も拒否しません。これはリクエストの不備ではなく、このデバイス側の設定の不備です。",
       "judgement_subjectless": "その判断は対象を指定していないため、尊重しても辞退しても、誰についても何も変わりません。このノードは、適用できない決定を記録しません。",
-      "judgement_unresolved": "その判断はこのノードが保持する行ではないため、この読み手が決定すべき対象がありません。読み手は自ら保持しているものについて決定するのであり、一度も見ていないものをあらかじめ辞退することはありません。",
-      "node_unowned": "このノードには責任主体（owner-binding）が設定されていないため、誰かの代理として段階付き管理操作を行うことはありません。まず所有権を主張してください。",
+      "judgement_unresolved": "その判断はこのデバイスが保持する行ではないため、この読み手が決定すべき対象がありません。読み手は自ら保持しているものについて決定するのであり、一度も見ていないものをあらかじめ辞退することはありません。",
+      "node_unowned": "このデバイスには責任主体（owner-binding）が設定されていないため、誰かの代理として段階付き管理操作を行うことはありません。まず所有権を主張してください。",
       "not_a_judgement": "その行は、この段が決定を下せる判断ではありません。Tier R は他者の「判断」に対する読み手のポリシーであり、通常のアテステーションは判断ではありません。",
       "not_owner": "段階付き管理操作には、所有者（SYSTEM_ADMIN）ロールが必要です。",
       "preview_hash_mismatch": "プレビューした内容と実行される内容が一致しません。プレビュー以降に選択が変わっています。プレビューをやり直し、新しいハッシュを承認してください。",
@@ -5973,20 +6030,20 @@
     },
     "refuse_writes": {
       "already_refused": "この鍵はすでにここで承認取り消し（de-admission）されているため、何も書き込まれず、状態も変わっていません。",
-      "not_reached": "これは何も取り消しません。これらの鍵がすでにここに書き込んだ行はそのまま残り、引き続き提供されます — 提供をやめる操作は隔離（quarantine）です。すでにピアへ複製された行は呼び戻されませんし、呼び戻すこともできません。鍵は削除されず、その署名は引き続き検証に通り、他のすべてのノード（このノードのピアを含みます）への書き込みを続けます。それらのピアから、当該の行がレプリケーションによってふたたびここへ届くこともあります。ノードが自らの拒否をいつでも解除できるよう、例外が一つ意図的に残されており、その例外は誰が書き込んでいるかを問いません。承認取り消しされた鍵であっても、ここに承認取り消しの行を書き込むことはできます（CIRISPersist#608）。",
+      "not_reached": "これは何も取り消しません。これらの鍵がすでにここに書き込んだ行はそのまま残り、引き続き提供されます — 提供をやめる操作は隔離（quarantine）です。すでにピアへ複製された行は呼び戻されませんし、呼び戻すこともできません。鍵は削除されず、その署名は引き続き検証に通り、他のすべてのノード（このデバイスのピアを含みます）への書き込みを続けます。それらのピアから、当該の行がレプリケーションによってふたたびここへ届くこともあります。ノードが自らの拒否をいつでも解除できるよう、例外が一つ意図的に残されており、その例外は誰が書き込んでいるかを問いません。承認取り消しされた鍵であっても、ここに承認取り消しの行を書き込むことはできます（CIRISPersist#608）。",
       "reversal": "可逆であり、その取り消しは単に翻意を記録するにとどまらず、基盤にまで届きます。POST /v1/admin/accept-writes が承認取り消し（de-admission）を撤回し、その鍵の書き込みはふたたびここで受け入れられます。この段の取り消しのうち、基盤にまで届くものは 2 つです — 隔離の解除（このノードが提供するものを回復します）と、この操作（このノードが受け入れるものを回復します）です。どちらの行も残り、読み取れる状態が保たれます。「拒否され、その後ふたたび受け入れられた」ことは、「一度も拒否されていない」ことと同じ事実ではありません。"
     },
     "reversal": {
       "evidence_only": "元の行は残り、すべての読み手が引き続きそれを畳み込みます。この取り消しは記録された証拠であり、元に戻す操作（undo）ではありません。この基盤は失効の取り消し（un-revoke）を一切提供しません。",
-      "substrate": "基盤の状態が元に戻ります。このノードは、その鍵の行の留保をやめます。",
+      "substrate": "基盤の状態が元に戻ります。このデバイスは、その鍵の行の留保をやめます。",
       "symmetric": "元の判断を基盤が強制していなかったため、基盤側で元に戻るものはありません。いずれの行為も、記録された証拠です。"
     },
     "self": {
       "distinct_zeroes": "4 つの状態のうち 3 つはゼロですが、意味はそれぞれ異なります。一度も宣言されていない、宣言のうえで解除された、読み取れなかった、の 3 つです。これらは互いに区別して表示してください。",
       "enforcement": {
-        "compelled": "独立した軸で、独立した行為として記録されます。これはメッシュの外部から加えられた力についての表明であり、それ自体はこのノードの動作を何も変えません。これは意図的な設計です。強制を受けたノードは、提供を続けるよう、あるいは停止するよう、あるいは何かを引き渡すよう強いられることがあります。そのいずれかを「このノードは受け入れを停止した」に畳み込んでしまうと、下流の当事者が自らの選択と強制とを見分けるための唯一の手掛かりが失われます。",
-        "shed": "このノード自身の、帰属付きの宣言として記録されるだけであり、それ以上のものではありません。負荷上限を担うことになる mesh-config プレーンはトラストルートが記述するものであり、このノードは畳み込まれた値の消費側をまだ動かしていないため、実際に担う負荷を変えるループは存在しません。変わるのは記録です。運用者やピア、あるいは後日の監査が、このノードが担う量を減らすことを選んだこと、誰の権限のもとでそうしたか、そしていつであるかを知ることができます。",
-        "stop_accepting": "新たなものを一切引き受けないという、このノード自身の帰属付き宣言として記録されます。この基盤には、それを強制する仕組みはありません。受信プレーンはピアを識別せず、ピアごとの書き込みクォータは暴走ループに対する固定のバックストップであり、停止が基準にできるポリシー面ではありません。この宣言そのものが成果物であり、ピアはこれを読んで提供をやめます。"
+        "compelled": "独立した軸で、独立した行為として記録されます。これはメッシュの外部から加えられた力についての表明であり、それ自体はこのデバイスの動作を何も変えません。これは意図的な設計です。強制を受けたデバイスは、提供を続けるよう、あるいは停止するよう、あるいは何かを引き渡すよう強いられることがあります。そのいずれかを「このデバイスは受け入れを停止した」に畳み込んでしまうと、下流の当事者が自らの選択と強制とを見分けるための唯一の手掛かりが失われます。",
+        "shed": "このデバイス自身の、帰属付きの宣言として記録されるだけであり、それ以上のものではありません。負荷上限を担うことになる mesh-config プレーンは信頼ルートが記述するものであり、このデバイスは畳み込まれた値の消費側をまだ動かしていないため、実際に担う負荷を変えるループは存在しません。変わるのは記録です。運用者やピア、あるいは後日の監査が、このデバイスが担う量を減らすことを選んだこと、誰の権限のもとでそうしたか、そしていつであるかを知ることができます。",
+        "stop_accepting": "新たなものを一切引き受けないという、このデバイス自身の帰属付き宣言として記録されます。この基盤には、それを強制する仕組みはありません。受信プレーンはピアを識別せず、ピアごとの書き込みクォータは暴走ループに対する固定のバックストップであり、停止が基準にできるポリシー面ではありません。この宣言そのものが成果物であり、ピアはこれを読んで提供をやめます。"
       },
       "lift": {
         "compelled": "独立した行為として記録されます。終了した強制は、そもそも存在しなかった強制とは異なります。解除の対象となった宣言は残り、両方とも読み取れる状態が保たれます。",
@@ -6002,12 +6059,12 @@
     },
     "deadmit": {
       "failed": {
-        "local": "このノードは失効処理を構築できませんでした。何も変更されておらず、これは権限による拒否ではありません。この行為はサブストレートに一度も送られていません。失敗した段階は `error` に記載されています。",
+        "local": "このデバイスは失効処理を構築できませんでした。何も変更されておらず、これは権限による拒否ではありません。この行為はサブストレートに一度も送られていません。失敗した段階は `error` に記載されています。",
         "substrate": "失効を書き込めませんでした。これは権限による拒否ではありません。サブストレートがこの行為を完了しませんでした。技術的な詳細は `error` に記載されています。"
       },
       "refused": {
-        "no_slash_grant": "このノードには、他者の鍵の承認を取り消す権限がありません。自分以外の鍵を失効させることはモデレーション行為であり、このノードが受け入れているトラストルートから `slash` の職務を付与されている必要があります。何も変更されていません。アコード保持者に、フェデレーション職務用の `slash` をこのノードへ委任するよう依頼したうえで、同じ選択をもう一度実行してください。プレビューのハッシュは引き続き有効です。",
-        "node_identity_unset": "このノードにはまだフェデレーションIDがありません。そのため、失効に署名することも、失効を発行する権限を持つかどうかを判定することもできません。まずノードのセットアップを完了してください。"
+        "no_slash_grant": "このデバイスには、他者の鍵の承認を取り消す権限がありません。自分以外の鍵を失効させることはモデレーション行為であり、このデバイスが受け入れている信頼ルートから `slash` の職務を付与されている必要があります。何も変更されていません。アコード保持者に、フェデレーション職務用の `slash` をこのデバイスへ委任するよう依頼したうえで、同じ選択をもう一度実行してください。プレビューのハッシュは引き続き有効です。",
+        "node_identity_unset": "このデバイスにはまだフェデレーションIDがありません。そのため、失効に署名することも、失効を発行する権限を持つかどうかを判定することもできません。まずデバイスのセットアップを完了してください。"
       }
     }
   },
@@ -6758,7 +6815,7 @@
       "unsafe_redirect": "安全でない redirect_uri です",
       "flow_unknown": "ブラウザがサインインページに到達しなかったため、変更は行われませんでした。もう一度お試しください。",
       "hold_expired": "このサインインは待ち時間が長すぎたため、有効期限が切れました。もう一度サインインしてください。",
-      "hold_unknown": "このサインインはここに保持されていません。すでに使用されたか、ノードが再起動しました。もう一度サインインしてください。",
+      "hold_unknown": "このサインインはここに保持されていません。すでに使用されたか、CIRIS が再起動しました。もう一度サインインしてください。",
       "hold_wrong_provider": "このサインインは、提示されたプロバイダーとは別のプロバイダーで行われました。",
       "intent_invalid": "そのサインインリンクは無効でした。もう一度サインインしてください。",
       "owner_pending": "このノードにはまだ所有者がいません。ノードが動作しているデバイスでセットアップを完了してから、サインインしてください。",
@@ -6766,8 +6823,8 @@
       "link_missing_proof": "リンクリクエストには、保持されたサインインまたはプロバイダーのIDトークンが必要です。",
       "link_not_owner": "所有者のみが、サインインを所有者アカウントにリンクできます。",
       "link_owner_has_one": "所有者アカウントには既に別のサインインが設定されています。",
-      "link_store_unavailable": "このノードは現在アカウントを使用できませんでした。",
-      "link_taken": "そのサインインは、このノード上の別のアカウントに既に属しています。"
+      "link_store_unavailable": "このデバイスは現在アカウントを使用できませんでした。",
+      "link_taken": "そのサインインは、このデバイス上の別のアカウントに既に属しています。"
     },
     "oauth_link": {
       "already_has_identity": "そのアカウントには既にサインインIDが連携されています。置き換える場合は、先に解除してください。",
@@ -6827,7 +6884,7 @@
       "account_inactive": "このデバイスがサインインしていたアカウントは削除されたか、無効化されています。",
       "bad_request": "リクエストを読み取れませんでした。",
       "session_invalid": "無効または期限切れのセッション",
-      "store_unavailable": "このノードは現在サインインを保持できません（封印されたセッションストアが開いていません）。",
+      "store_unavailable": "このデバイスは現在サインインを保持できません（封印されたセッションストアが開いていません）。",
       "unknown": "このデバイスはサインイン状態を保持されなくなりました。再度サインインしてください。",
       "delegated": "委任されたセッションは、サインインしたままにしておくことはできません。"
     }
@@ -6860,9 +6917,9 @@
     "family_cosign_awaits_persist": "世帯のための連署は、このノードではまだご利用いただけません。",
     "remint_retired": "提案・連署による再発行は廃止されました。ジェネシスはすでに署名されています。",
     "waiting": "この鍵は現在有効なホルダーではないため、記録は行われていません。",
-    "row_refused": "このノードはこのアコードの行を受け付けなかったため、記録は行われていません。",
+    "row_refused": "このデバイスはこのアコードの行を受け付けなかったため、記録は行われていません。",
     "bad_request": "リクエストを読み取れませんでした。署名も記録も行われていません。",
-    "holders_not_judged": "このノードはまだアコードホルダーを判定していません。",
+    "holders_not_judged": "このデバイスはまだアコードホルダーを判定していません。",
     "invoke": {
       "bad_request": "ホルダー鍵と、ちょうど一つの鍵の保存場所（USBキーまたはシード）が必要です。",
       "wrong_key": "トークン上の鍵は、選択したホルダーのものではありません。署名は行われていません。",

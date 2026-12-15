@@ -17,6 +17,7 @@ A patch from the 3.0.10 phone and desktop tests (Samsung; iPhone 14; a Linux ↔
 - **The shutdown (and wakeup) task is found by the decision steps.** A shared coordination task lives under `__shared__` while its thought runs under the occurrence that claimed it; the ethical and intuition steps looked only in the occurrence and logged "Task SHUTDOWN_SHARED_… not found". They now fall back to `__shared__`, as the task-envelope reader already did.
 
 ### Changed
+- **ciris-client 0.6.14:** the wording pass in 29 languages, the call bar with `no_answer unreachable` (CIRISClient#500), rate governor fixes (#499, #504), the launch check asks `/v1/auth/me` (#505), desktop camera reasons (#503), iOS client lines in os_log (#506). Its strings are in the bundle (`check_client_strings.py --overwrite`).
 - **Desktop: the app's own console output is kept** in `<CIRIS_HOME>/logs/desktop_app_output.log` (stdout and stderr in order; the previous launch as `.1`), so the log bundle carries what native libraries print. FFmpeg's camera messages go there; they were lost with the console.
 
 ## [3.0.10] - 2026-12-14

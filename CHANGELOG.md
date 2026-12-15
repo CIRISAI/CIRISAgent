@@ -5,6 +5,20 @@ All notable changes to CIRIS Agent will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.11] - 2026-12-15
+
+A patch from the 3.0.10 phone and desktop tests (Samsung; iPhone 14; a Linux ↔ Windows desktop call). Client and server findings from the same tests are filed with them (CIRISClient#499, #500, #502, #503, #505; CIRISServer#1010).
+
+### Fixed
+- **Run without AI: Sign in with Apple works.** The node's sign-in providers are registered by the brain's node fold, which a node run without AI never runs, so its node had no Apple provider and "Sign in with Apple" was refused "Apple native auth is not configured for this application". On an iPhone whose only credential is the owner, a lapsed session left no way back in. The run-without-AI paths (phones, `--server`, desktop) now register the providers once the node answers.
+- **Desktop: `ciris-agent` no longer writes into the directory it was started from.** Started from a git checkout, the launcher took that checkout as its home (development mode) and copied `runtime/desktop/` and `ciris_holon/media/` into it, while the server, the logs and the app's heartbeat used `~/ciris`. The desktop app's home is now `CIRIS_HOME`, else `~/ciris`, in one place (`desktop_home()`).
+- **Desktop: closing the window lets the agent finish its shutdown.** The launcher ended the server 5 s after asking it to stop. The agent's shutdown is a consented one with an LLM round, so it was killed mid-thought every time and the next start had to clean up the half-done shutdown. It now gets the same 15 s as a stop for upgrade.
+- **A new message starts being worked on at once.** In WORK the agent checked for new work every 3 s, so a message could wait up to 3 s before its thought started. Creating a task now wakes the loop. Resource-pressure THROTTLE delays are not cut short, and the 3 s check stays as the fallback.
+- **The shutdown (and wakeup) task is found by the decision steps.** A shared coordination task lives under `__shared__` while its thought runs under the occurrence that claimed it; the ethical and intuition steps looked only in the occurrence and logged "Task SHUTDOWN_SHARED_… not found". They now fall back to `__shared__`, as the task-envelope reader already did.
+
+### Changed
+- **Desktop: the app's own console output is kept** in `<CIRIS_HOME>/logs/desktop_app_output.log` (stdout and stderr in order; the previous launch as `.1`), so the log bundle carries what native libraries print. FFmpeg's camera messages go there; they were lost with the console.
+
 ## [3.0.10] - 2026-12-14
 
 A hardening patch. A phone on 3.0.9 stayed on a screen after startup, apparently waiting for attestation; the items below came out of that report (#1462). None of them has been run on a phone yet.

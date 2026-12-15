@@ -397,6 +397,11 @@ class BaseDMA(ABC, Generic[InputT, DMAResultT]):
             from ciris_engine.logic import persistence
 
             task = persistence.get_task_by_id(source_task_id, agent_occurrence_id)
+            if task is None and agent_occurrence_id != "__shared__":
+                # A shared coordination task (WAKEUP_SHARED_*, SHUTDOWN_SHARED_*) lives in
+                # the __shared__ namespace while its seed thought is transferred to the
+                # occurrence that runs it -- the same fallback as envelope_reader.py.
+                task = persistence.get_task_by_id(source_task_id, "__shared__")
             if task:
                 logger.debug(f"[DMA] Fetched original task: {source_task_id}")
             else:

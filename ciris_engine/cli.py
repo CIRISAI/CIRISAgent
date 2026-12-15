@@ -381,8 +381,14 @@ def _run_desktop_mode() -> None:
                 pass
         server_proc.terminate()
         try:
-            server_proc.wait(timeout=5)
+            # The agent's SIGTERM path is a consented shutdown: a shutdown thought
+            # that goes through the DMAs, so it needs an LLM round. 5 s killed it
+            # mid-thought on every window close (2026-12-15: SIGTERM 10:35:23, gone
+            # by 10:35:27), leaving a PROCESSING shutdown thought the next boot had
+            # to reclaim. Same deadline as a stop for upgrade.
+            server_proc.wait(timeout=STOP_DEADLINE_SECS)
         except subprocess.TimeoutExpired:
+            print(f"Server did not stop within {STOP_DEADLINE_SECS:.0f}s; ending it.", file=sys.stderr)
             server_proc.kill()
 
     sys.exit(exit_code)

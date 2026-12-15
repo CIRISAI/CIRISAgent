@@ -2400,11 +2400,6 @@ class AccordMetricsService:
                 # A number, so generic (the egress schema's level): the drafter's own model call.
                 "evaluation_time_ms": event.get("evaluation_time_ms"),
             }
-            # Enum tokens, so generic: what the drafter chose when the engine replaced it (an empty SPEAK). Only when
-            # it did, so every other trace keeps the members it had (RATCHET review of #1464).
-            if event.get("converted_from"):
-                data["converted_from"] = event.get("converted_from")
-                data["conversion_reason"] = event.get("conversion_reason")
             # DETAILED: Add alternatives
             if is_detailed:
                 # Stage digest of the action (logic/utils/action_digest.py): follows one action through the trace.

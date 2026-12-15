@@ -211,7 +211,7 @@
       "covers": "agent_keys"
     },
     "logic/conscience/prompts/fidelity_conscience.yml": {
-      "sha256": "fe83a4648810b072cd02044c76f85bb6b45070c5df65d0ad799fdb320f7188c5"
+      "sha256": "98441821f6aee80f551cef061a96497375f01cdb37c090dfd5beee79f6585685"
     },
     "logic/conscience/prompts/governance_record_conscience.yml": {
       "sha256": "18fad6de5173fa1802587297627d7109c7b6032a86afe31f00d3e86f111061ff"

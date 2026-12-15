@@ -10,8 +10,9 @@ themselves.
 WHAT. Everything under CIRIS_HOME/logs that is a log: the agent's
 (ciris_agent_*.log, latest.log, incidents_*.log) and the node's
 (ciris-server.log*, written by the substrate's tracing sink into the same
-directory). Each file is a TAIL, because a week of DEBUG is hundreds of MB, and
-the whole zip is capped. Secrets are redacted line by line before anything
+directory), and on Android the app's own logcat (app_logcat.log, see
+`capture_app_log`). Each file is a TAIL, because a week of DEBUG is hundreds of
+MB, and the whole zip is capped. Secrets are redacted line by line before anything
 leaves the process. A MANIFEST.txt says what was included, what was cut and
 why.
 
@@ -22,7 +23,10 @@ parsed entries; raw files carry more than an observer should see.
 from __future__ import annotations
 
 import io
+import logging
+import os
 import re
+import subprocess
 import time
 import zipfile
 from dataclasses import dataclass, field
@@ -43,6 +47,22 @@ MAX_FILES = 16
 MIN_FILE_ROOM = 1024
 
 _LOG_NAME = re.compile(r"(\.log$|\.log\.)")
+
+logger = logging.getLogger(__name__)
+
+#: The app's own logcat, written into the logs directory when the bundle is
+#: asked for, so the bundler ships it (and redacts it) like any other log.
+APP_LOG_NAME = "app_logcat.log"
+APP_LOG_MAX_BYTES = 2 * 1024 * 1024
+#: logcat's own bound, so a large ring buffer is never read whole.
+APP_LOG_MAX_LINES = 20000
+APP_LOG_TIMEOUT_S = 10.0
+#: `-d` dumps and exits. No buffer is named, so logcat reads its defaults (main,
+#: system and crash since Android 7); no pid is named, so an app that was killed
+#: and reopened still shows the process that hung. logd itself limits an app
+#: without READ_LOGS to the lines its own uid wrote.
+_LOGCAT = ["logcat", "-d", "-t", str(APP_LOG_MAX_LINES)]
+_LOGCAT_FORMATS = (["-v", "threadtime", "-v", "year", "-v", "zone"], ["-v", "threadtime"])
 
 #: (pattern, replacement). Order matters: the specific key shapes run before
 #: the generic `key=value` rule, so a matched key is never half-redacted.
@@ -88,6 +108,76 @@ class LogBundle:
     skipped: List[str] = field(default_factory=list)
 
 
+def _run_logcat(fmt: List[str], out_path: Path) -> int:
+    """Run logcat with its output in `out_path`; the exit status."""
+    with out_path.open("wb") as out:
+        done = subprocess.run(  # noqa: S603 - fixed argv, no shell
+            _LOGCAT + fmt,
+            stdout=out,
+            stderr=subprocess.DEVNULL,
+            stdin=subprocess.DEVNULL,
+            timeout=APP_LOG_TIMEOUT_S,
+        )
+    return done.returncode
+
+
+def _unlink_quietly(path: Path) -> None:
+    try:
+        path.unlink()
+    except OSError:
+        pass
+
+
+def capture_app_log(logs_dir: Path) -> Optional[str]:
+    """On Android, write this app's own logcat to `logs/app_logcat.log`.
+
+    The Compose UI, the client library and the host shell log to logcat only,
+    so a bundle of the files under logs/ cannot show a hung screen. An app may
+    read its own lines from logcat with no permission, and the agent runs inside
+    the app's process, so the read is made here, when the owner asks for the
+    bundle. Lines are redacted before they are written, because the file stays
+    on the device after the bundle is sent; the bundler redacts them again.
+
+    Returns the manifest line saying what was done, or None off Android.
+    """
+    from ciris_engine.logic.utils.path_resolution import is_android
+
+    if not is_android():
+        return None
+    target = logs_dir / APP_LOG_NAME
+    raw_path = logs_dir / "app_logcat.capture"  # not a log name: never bundled itself
+    try:
+        logs_dir.mkdir(parents=True, exist_ok=True)
+        status = -1
+        for fmt in _LOGCAT_FORMATS:
+            # A logcat that does not know a format modifier prints nothing and
+            # fails; the plain format is the fallback.
+            status = _run_logcat(fmt, raw_path)
+            if status == 0 and raw_path.stat().st_size > 0:
+                break
+        if raw_path.stat().st_size == 0:
+            raise OSError(f"logcat wrote nothing (exit status {status})")
+        raw, _, truncated = _tail(raw_path, APP_LOG_MAX_BYTES)
+        head = (
+            f"# {' '.join(_LOGCAT)}: this app's own lines (uid {os.getuid()}), read at "
+            f"{datetime.now(timezone.utc).isoformat()} by pid {os.getpid()}"
+            f"{'; older lines cut' if truncated else ''}\n"
+        )
+        lines = raw.decode("utf-8", errors="replace").splitlines(keepends=True)
+        target.write_text(head + "".join(redact(line) for line in lines), encoding="utf-8")
+    except (OSError, subprocess.SubprocessError) as exc:
+        # An earlier capture would read as this moment's: remove it and say why.
+        logger.warning("App logcat not captured for the log bundle: %s: %s", type(exc).__name__, exc)
+        _unlink_quietly(target)
+        return f"app log: not captured ({type(exc).__name__}: {exc})"
+    finally:
+        _unlink_quietly(raw_path)
+    return (
+        f"app log: {APP_LOG_NAME} is this app's own logcat (UI, client library and host shell), "
+        f"read when the bundle was made; the last {APP_LOG_MAX_LINES} lines at most"
+    )
+
+
 def _candidates(logs_dir: Path, now: float) -> List[Path]:
     """Log files, newest first, each underlying file once (latest.log may link to another)."""
     if not logs_dir.is_dir():
@@ -121,8 +211,12 @@ def build_log_bundle(
     tail_kib: int = DEFAULT_TAIL_KIB,
     versions: Optional[dict[str, str]] = None,
     now: Optional[float] = None,
+    notes: Optional[List[str]] = None,
 ) -> LogBundle:
-    """The zip: each log's redacted tail, then MANIFEST.txt naming what is in it."""
+    """The zip: each log's redacted tail, then MANIFEST.txt naming what is in it.
+
+    `notes` are extra manifest lines, such as what `capture_app_log` reported.
+    """
     now = time.time() if now is None else now
     tail_bytes = max(1, min(tail_kib, MAX_TAIL_KIB)) * 1024
     buf = io.BytesIO()
@@ -144,12 +238,12 @@ def build_log_bundle(
             zf.writestr(path.name, body)
             total += len(body)
             bundle.files.append(BundledFile(path.name, size, len(body), truncated or len(raw) < size))
-        zf.writestr("MANIFEST.txt", _manifest(logs_dir, bundle, tail_bytes, versions or {}))
+        zf.writestr("MANIFEST.txt", _manifest(logs_dir, bundle, tail_bytes, versions or {}, notes or []))
     bundle.data = buf.getvalue()
     return bundle
 
 
-def _manifest(logs_dir: Path, bundle: LogBundle, tail_bytes: int, versions: dict[str, str]) -> str:
+def _manifest(logs_dir: Path, bundle: LogBundle, tail_bytes: int, versions: dict[str, str], notes: List[str]) -> str:
     lines = [
         "CIRIS log bundle",
         f"captured: {datetime.now(timezone.utc).isoformat()}",
@@ -158,6 +252,7 @@ def _manifest(logs_dir: Path, bundle: LogBundle, tail_bytes: int, versions: dict
         f"per-file tail: {_size(tail_bytes)}; bundle cap: {_size(MAX_TOTAL_BYTES)}; "
         f"files modified in the last {MAX_AGE_SECONDS // 3600} h",
         "secrets: bearer and session tokens, API keys and password/secret/token values are redacted",
+        *notes,
         "",
         "files:",
     ]

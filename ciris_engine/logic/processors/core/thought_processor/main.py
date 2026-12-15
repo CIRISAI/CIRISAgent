@@ -51,6 +51,7 @@ from ciris_engine.schemas.actions.parameters import (
     MemorizeParams,
     PonderParams,
     RecallParams,
+    SpeakParams,
     ToolParams,
 )
 from ciris_engine.schemas.adapters.tools import ToolInfo
@@ -1137,6 +1138,49 @@ class ThoughtProcessor(
             run_fsaspdma,
             conscience_feedback=conscience_feedback,
         )
+
+    async def _maybe_convert_empty_speak(
+        self,
+        thought_item: ProcessingQueueItem,
+        action_result: ActionSelectionDMAResult,
+        thought_context: Optional[Any] = None,
+        conscience_feedback: Optional[ConscienceFeedback] = None,
+    ) -> ActionSelectionDMAResult:
+        """SPEAK's second pass: code only, no model call. A SPEAK with no reply text becomes a PONDER.
+
+        An empty SPEAK is not an action: every conscience passes an empty draft and the handler fails it, which the
+        person saw as "Failed to deliver agent response" (phone, 2026-12-14: twice, after conscience vetoes). The
+        drafter chose to speak and wrote nothing, so it thinks again. The replacement happens before review, so it is
+        never a conscience override: it is recorded as this pass's VERB_SECOND_PASS_RESULT (original speak, final
+        ponder, ``conversion_reason`` empty_content). A SPEAK with text returns unchanged and emits nothing.
+        """
+        params = action_result.action_parameters
+        content = params.content if isinstance(params, SpeakParams) else ""
+        if action_result.selected_action != HandlerActionType.SPEAK or (content or "").strip():
+            return action_result
+        from ciris_engine.schemas.dma.results import EMPTY_SPEAK_PONDER_QUESTION, SpeakConversionReason
+
+        logger.warning(
+            "VERB-SECOND-PASS: SPEAK for thought %s has no reply text; PONDER instead of an empty SPEAK",
+            thought_item.thought_id,
+        )
+        channel_id = params.channel_id if isinstance(params, SpeakParams) else None
+        converted = action_result.model_copy(
+            update={
+                "selected_action": HandlerActionType.PONDER,
+                "action_parameters": PonderParams(channel_id=channel_id, questions=[EMPTY_SPEAK_PONDER_QUESTION]),
+            }
+        )
+        await self._emit_verb_second_pass_result_event(
+            thought_item=thought_item,
+            verb=HandlerActionType.SPEAK.value,
+            original_action=HandlerActionType.SPEAK.value,
+            original_reasoning=action_result.rationale or "",
+            second_pass_result=converted,
+            verb_specific_data={"conversion_reason": SpeakConversionReason.EMPTY_CONTENT.value},
+            final_reasoning="",
+        )
+        return converted
 
     async def _maybe_run_tkaspdma(
         self,
@@ -2516,6 +2560,7 @@ class ThoughtProcessor(
 
         from ciris_engine.logic.formatters.identity import agent_identity_of
 
+        from ciris_engine.logic.formatters.context_enrichment import enrichment_entries_of
         from ciris_engine.logic.formatters.verified_sender import verified_sender_of
 
         conscience_task = self._task_for_conscience(thought)
@@ -2528,6 +2573,8 @@ class ThoughtProcessor(
             idma_result=idma_result,
             wa_authorization=wa_authorization_of(processing_context),
             agent_identity=agent_identity_of(processing_context),
+            # The context-enrichment results the drafter was shown: IRIS-G's record lists them (phone, 2026-12-14).
+            context_enrichment=enrichment_entries_of(processing_context),
             dma_results=dma_results_dict,  # extra="allow" accepts additional fields
         )
 
@@ -2846,6 +2893,8 @@ class ThoughtProcessor(
     # Typed with the real return so the dispatch does not leak Any: the value
     # is what the pipeline assigns to action_result.
     _VERB_SECOND_PASS: Dict[HandlerActionType, Callable[..., Awaitable[ActionSelectionDMAResult]]] = {
+        # Code only, no model call: an empty SPEAK becomes a PONDER before review (a SPEAK with text is untouched).
+        HandlerActionType.SPEAK: _maybe_convert_empty_speak,
         HandlerActionType.TOOL: _maybe_run_tsaspdma,
         HandlerActionType.DEFER: _maybe_run_dsaspdma,
         HandlerActionType.MEMORIZE: _maybe_run_msaspdma,

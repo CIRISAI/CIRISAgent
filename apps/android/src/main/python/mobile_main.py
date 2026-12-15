@@ -16,6 +16,7 @@ Architecture:
 import asyncio
 import logging
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Callable, List, Optional, Tuple
@@ -804,10 +805,13 @@ def verify_code_integrity(package_names: list = None, save_to_file: bool = True)
     # PREP steps 7 and 8 are for code integrity (steps 1-6 are pydantic setup)
     prep_step = 7
 
+    # Both PREP progress lines go out when hashing STARTS: it runs in the background now, and the client's splash
+    # moves on at [8/8], so a late [8/8] would send it back to STARTING_SERVER after services had begun.
+    for step, name in enumerate(package_names, start=prep_step):
+        print(f"[{step}/8] Hashing {name}...", flush=True)
+
     for package_name in package_names:
         try:
-            # Emit progress for UI - format matches [X/Y] pattern parsed by logcat reader
-            print(f"[{prep_step}/8] Hashing {package_name}...", flush=True)
 
             # Import the package to find its location
             package = importlib.import_module(package_name)
@@ -845,7 +849,7 @@ def verify_code_integrity(package_names: list = None, save_to_file: bool = True)
                         results["errors"].append(f"{py_file}: {e}")
 
             # Emit completion for this package
-            print(f"[{prep_step}/8] {package_name}: {file_count} files hashed", flush=True)
+            print(f"Code integrity: {package_name}: {file_count} files hashed", flush=True)
             prep_step += 1
 
         except ImportError as e:
@@ -875,6 +879,37 @@ def verify_code_integrity(package_names: list = None, save_to_file: bool = True)
     return True, results
 
 
+def _start_background_integrity() -> "threading.Thread":
+    """Hash the agent's files on a thread while the runtime starts (~3.5 s off the phone's startup path).
+
+    Called after setup_android_environment (saving needs CIRIS_HOME). Attestation, the file's only reader, waits on
+    hashes.expect_startup_hashes() for this boot's file instead of reading the last boot's.
+    """
+    import threading
+
+    from ciris_engine.logic.services.infrastructure.authentication.attestation.hashes import expect_startup_hashes
+
+    written = expect_startup_hashes()
+
+    def run() -> None:
+        try:
+            ok, results = verify_code_integrity(save_to_file=True)
+            if ok:
+                logger.info(
+                    f"Code integrity verified: {results['modules_hashed']} modules, hash={results['total_hash'][:16]}..."
+                )
+            else:
+                logger.warning(f"Code integrity check failed: {results['errors']}")
+        except Exception as e:  # never take the runtime down; attestation reports the missing file
+            logger.error(f"Code integrity hashing failed: {e}", exc_info=True)
+        finally:
+            written.set()
+
+    thread = threading.Thread(target=run, name="ciris-code-integrity", daemon=True)
+    thread.start()
+    return thread
+
+
 # =============================================================================
 # HARNESS PROPERTIES (debuggable builds only)
 # =============================================================================
@@ -885,12 +920,17 @@ def verify_code_integrity(package_names: list = None, save_to_file: bool = True)
 #   debug.ciris.node_identity_ttl_s -> CIRIS_NODE_IDENTITY_TTL_S  (the node's identity lifetime; whole seconds >= 600,
 #                                                                   the node's floor, CIRISServer src/identity_ttl.rs)
 #   debug.ciris.mock_llm            -> CIRIS_MOCK_LLM              (exactly "true" or "1")
+#   debug.ciris.rust_log            -> RUST_LOG                    (a tracing filter, e.g. "info,leviculum=debug", for
+#                                                                   a packet trace; the phone's default is INFO)
 # Honoured ONLY on a debuggable build: a release build never takes its identity lifetime, or a mock model, from a
 # property. The mock LLM never loads unless explicitly requested; on a debug build this property is that request,
 # and each honoured property is logged at INFO with its name and value so it is never silent. An environment
 # variable already set wins.
 HARNESS_TTL_PROP = "debug.ciris.node_identity_ttl_s"
 HARNESS_MOCK_LLM_PROP = "debug.ciris.mock_llm"
+HARNESS_RUST_LOG_PROP = "debug.ciris.rust_log"
+#: What a tracing filter is made of: levels and `target=level` pairs, comma-separated.
+_RUST_LOG_SHAPE = re.compile(r"[A-Za-z0-9_:=,.\-]{1,400}")
 IDENTITY_TTL_ENV = "CIRIS_NODE_IDENTITY_TTL_S"
 IDENTITY_TTL_FLOOR_S = 600
 _FLAG_DEBUGGABLE = 0x2  # android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE
@@ -926,7 +966,11 @@ def apply_harness_properties(
     """Map the harness's debug.ciris.* properties into `environ`. Returns the variables it set."""
     wanted = {
         name: getprop(prop)
-        for name, prop in ((IDENTITY_TTL_ENV, HARNESS_TTL_PROP), ("CIRIS_MOCK_LLM", HARNESS_MOCK_LLM_PROP))
+        for name, prop in (
+            (IDENTITY_TTL_ENV, HARNESS_TTL_PROP),
+            ("CIRIS_MOCK_LLM", HARNESS_MOCK_LLM_PROP),
+            ("RUST_LOG", HARNESS_RUST_LOG_PROP),
+        )
     }
     if not any(wanted.values()):
         return []
@@ -956,6 +1000,18 @@ def apply_harness_properties(
                         "(the MOCK LLM, explicitly requested)")
         else:
             logger.warning(f"{HARNESS_MOCK_LLM_PROP}={mock!r} ignored: only \"true\" or \"1\" request the mock LLM")
+    rust_log = wanted["RUST_LOG"]
+    if rust_log:
+        if environ.get("RUST_LOG", "").strip():
+            logger.info(f"{HARNESS_RUST_LOG_PROP}={rust_log!r} ignored: RUST_LOG is already set in the environment")
+        elif _RUST_LOG_SHAPE.fullmatch(rust_log):
+            environ["RUST_LOG"] = rust_log
+            applied.append("RUST_LOG")
+            logger.info(f"harness property honoured ({check}): {HARNESS_RUST_LOG_PROP}={rust_log} -> RUST_LOG "
+                        "(the node's log filter, raised for this run)")
+        else:
+            logger.warning(f"{HARNESS_RUST_LOG_PROP}={rust_log!r} ignored: not a tracing filter "
+                           "(levels and target=level pairs, comma-separated)")
     return applied
 
 
@@ -1035,25 +1091,35 @@ def setup_android_environment():
     # bounded by the budget itself (verifier_runner.attestation_deadline_seconds),
     # so exceeding it degrades to an unverified attestation instead of hanging.
 
-    # Rust log filter. init_tracing (edge_runtime) does `RUST_LOG or <default>`,
-    # so whatever we set here WINS over its ciris_edge=debug default — the old
-    # `ciris_verify_core=info` silenced the entire edge/transport/replication
-    # stack, leaving the federation-delivery path (the proactive Deliver, the
-    # outbound Reticulum send, link dials) DARK on-device (CIRISAgent#927 field
-    # confirm needed exactly this: did the Deliver fire, and over what path).
-    # Widen to capture delivery/transport at debug while keeping verify at info.
-    os.environ.setdefault(
-        "RUST_LOG",
-        "info,ciris_verify_core=info,ciris_edge=debug,leviculum=debug,reticulum_core=debug,ciris_server=info",
-    )
-
-    # The QA harness's debug.ciris.* properties (debuggable builds only), after .env so a value set there wins too.
+    # The QA harness's debug.ciris.* properties (debuggable builds only), after .env so a value set there wins too,
+    # and before the filter default below so `debug.ciris.rust_log` can raise it.
     apply_harness_properties(os.environ)
+
+    # The node's log filter (Rust `tracing`). Whoever initialises tracing first reads RUST_LOG, the agent
+    # (substrate_logging.install_substrate_tracing passes no filter when RUST_LOG is set) or the node itself, so
+    # what is set here is what the whole process logs at.
+    #
+    # INFO for every target. This used to be `ciris_edge=debug,leviculum=debug,reticulum_core=debug`, widened to
+    # watch one delivery path on-device (CIRISAgent#927). At debug the transport emits an event per packet, and
+    # every layer formats an admitted event before Python drops it by level: a real cost on a call's media path
+    # (see PHONE_RUST_LOG). Everything diagnosed from a phone's log since was INFO or WARN.
+    #
+    # `setdefault`: a RUST_LOG in the process environment or the home's .env wins, on any build. For a packet
+    # trace on a DEBUGGABLE build: `adb shell setprop debug.ciris.rust_log info,leviculum=debug`, then restart
+    # the app (apply_harness_properties above; a release build ignores the property).
+    from ciris_engine.logic.utils.substrate_logging import PHONE_RUST_LOG
+
+    os.environ.setdefault("RUST_LOG", PHONE_RUST_LOG)
 
     # Optimize for low-resource devices
     os.environ.setdefault("CIRIS_MAX_WORKERS", "1")
     os.environ.setdefault("CIRIS_LOG_LEVEL", "INFO")
-    os.environ.setdefault("CIRIS_API_HOST", "0.0.0.0")
+    # Loopback: the app is this API's only caller, and it was reachable from the whole Wi-Fi. `setdefault`, so
+    # a CIRIS_API_HOST in the process environment or the home's .env still wins. The shell's
+    # `http://localhost:8080` is unaffected: uvicorn on 127.0.0.1 is IPv4 only, exactly as it was on 0.0.0.0.
+    from ciris_engine.constants import PHONE_API_BIND_HOST
+
+    os.environ.setdefault("CIRIS_API_HOST", PHONE_API_BIND_HOST)
     os.environ.setdefault("CIRIS_API_PORT", "8080")
 
 
@@ -1065,13 +1131,12 @@ async def start_mobile_runtime():
     - ciris_hosted_tools: Loaded when Google Play Services available (web search, etc.)
     """
     from ciris_engine.config.ciris_services import get_billing_url, get_proxy_url
-    from ciris_engine.logic.adapters.api.config import APIAdapterConfig
+    from ciris_engine.logic.adapters.api.config import ANDROID_API_IDENTITY_HOST, phone_api_config
     from ciris_engine.logic.runtime.ciris_runtime import CIRISRuntime
     from ciris_engine.logic.utils.runtime_utils import load_config
     from ciris_engine.schemas.runtime.adapter_management import AdapterConfig
 
     logger.info("Starting CIRIS on-device runtime...")
-    logger.info("API endpoint: http://0.0.0.0:8080 (binding all interfaces)")
     logger.info(f"LLM endpoint: {os.environ.get('OPENAI_API_BASE', 'NOT CONFIGURED')}")
 
     # On Android, we skip file-based config loading and use defaults directly
@@ -1105,10 +1170,12 @@ async def start_mobile_runtime():
     )
     logger.info(f"Using Android config - CIRIS_HOME: {ciris_home}, data_dir: {data_dir}")
 
-    # Configure API adapter - bind to 0.0.0.0 so browser can reach localhost
-    api_config = APIAdapterConfig()
-    api_config.host = "0.0.0.0"
-    api_config.port = 8080
+    # The API adapter. It LISTENS on loopback (or where CIRIS_API_HOST says); a browser on this phone reaches
+    # an OAuth callback at http://127.0.0.1:8080 either way. Its IDENTITY stays the one every Android install
+    # has had since its first start, `api_0.0.0.0_8080`: stored memories, adapter settings and the observer
+    # certificate name that string (APIAdapterConfig.identity_host), so it does not follow the listener.
+    api_config = phone_api_config(ANDROID_API_IDENTITY_HOST, port=8080)
+    logger.info("API endpoint: http://%s:%s (identity %s)", api_config.host, api_config.port, api_config.identity())
 
     # Bootstrap with API adapter only
     # Other adapters (ciris_hosted_tools, ciris_accord_metrics, etc.) are loaded from:
@@ -1118,7 +1185,7 @@ async def start_mobile_runtime():
     adapter_configs = {"api": AdapterConfig(adapter_type="api", enabled=True, settings=api_config.model_dump())}
     logger.info("Bootstrap adapters: ['api'] - additional adapters loaded from graph/resume")
 
-    startup_channel_id = api_config.get_home_channel_id(api_config.host, api_config.port)
+    startup_channel_id = api_config.get_home_channel_id()
 
     # Create the full CIRIS runtime
     runtime = CIRISRuntime(
@@ -1127,7 +1194,7 @@ async def start_mobile_runtime():
         startup_channel_id=startup_channel_id,
         adapter_configs=adapter_configs,
         interactive=False,  # No interactive CLI on Android
-        host="0.0.0.0",  # Bind all interfaces so browser OAuth can reach us
+        host=api_config.host,
         port=8080,
     )
     global _event_loop, _runtime_ref
@@ -1150,26 +1217,6 @@ async def start_mobile_runtime():
         runtime.request_shutdown(f"Error: {e}")
     finally:
         await runtime.shutdown()
-
-
-def _preload_heavy_imports():
-    """Pre-import heavy modules in parallel with code integrity.
-
-    This reduces the ~2.5s import gap by loading modules while
-    code integrity hashing is running.
-    """
-    # These are the heavy imports that normally happen in start_mobile_runtime()
-    # Pre-importing them here allows parallel execution with code integrity
-    try:
-        # Core runtime imports (the heaviest)
-        from ciris_engine.config import ciris_services  # noqa: F401
-        from ciris_engine.logic.adapters.api import config as api_config  # noqa: F401
-        from ciris_engine.logic.runtime import ciris_runtime  # noqa: F401
-        from ciris_engine.logic.utils import runtime_utils  # noqa: F401
-        from ciris_engine.schemas.runtime import adapter_management  # noqa: F401
-    except Exception as e:
-        # Non-fatal - imports will happen later anyway
-        logger.debug(f"Pre-import warning (non-fatal): {e}")
 
 
 def clear_signing_key() -> bool:
@@ -1258,10 +1305,13 @@ def node_enter_foreground() -> str:
 
 def main():
     """Main entrypoint for Android app."""
-    import concurrent.futures
+    import threading
 
     logger.info("CIRIS Mobile - Full On-Device Runtime (LLM Remote)")
     setup_android_environment()
+    # After the environment, never before: importing ciris_engine reads env at import time (see
+    # setup_android_environment). Then hash in the background, overlapping the runtime's start instead of delaying it.
+    _start_background_integrity()
 
     # "Run without AI" (CIRISAgent#1149): the owner chose a node with no brain.
     # The node serves in this thread on the wizard's home and key alias; no
@@ -1272,28 +1322,6 @@ def main():
     if _node_only is not None:
         logger.info("Run without AI: starting ciris-server node only (no runtime)")
         node_only.run_headless(_node_only)
-
-    # Run code integrity and heavy imports IN PARALLEL
-    # This reduces startup time by ~2.5s by overlapping I/O-bound hashing
-    # with import-time module loading
-    logger.info("Verifying code integrity (parallel with imports)...")
-
-    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
-        # Submit both tasks
-        integrity_future = executor.submit(verify_code_integrity)
-        import_future = executor.submit(_preload_heavy_imports)
-
-        # Wait for both to complete
-        integrity_ok, integrity_results = integrity_future.result()
-        import_future.result()  # Just wait, don't need return value
-
-    if integrity_ok:
-        logger.info(
-            f"Code integrity verified: {integrity_results['modules_hashed']} modules, "
-            f"hash={integrity_results['total_hash'][:16]}..."
-        )
-    else:
-        logger.warning(f"Code integrity check failed: {integrity_results['errors']}")
 
     try:
         asyncio.run(start_mobile_runtime())

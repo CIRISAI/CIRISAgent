@@ -31,6 +31,7 @@ from ciris_engine.config.ciris_services import (
     FALLBACK_BILLING_URL,
     FALLBACK_PROXY_URL,
 )
+from ciris_engine.logic.utils.tls_context import shared_ssl_context
 from ciris_engine.schemas.adapters.tools import ToolExecutionResult, ToolExecutionStatus, ToolInfo, ToolParameterSchema
 from ciris_engine.schemas.platform import PlatformRequirement
 
@@ -360,7 +361,7 @@ class CIRISHostedToolService:
 
         url = f"{base_url}{path}"
 
-        async with httpx.AsyncClient(timeout=self._timeout) as client:
+        async with httpx.AsyncClient(timeout=self._timeout, verify=shared_ssl_context()) as client:
             if method.upper() == "GET":
                 return await client.get(url, headers=headers)
             elif method.upper() == "POST":

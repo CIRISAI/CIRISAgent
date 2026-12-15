@@ -2885,12 +2885,12 @@
     "files_save_copy": "Salva una copia",
     "files_saved_to": "Salvato in {path}",
     "files_save_failed": "Non è stato possibile salvare una copia su questo dispositivo.",
-    "files_render_awaiting_node": "Le anteprime di {format} provengono da una copia sicura che questo dispositivo crea prima. Questo dispositivo non può ancora farlo. Salva una copia per aprirlo.",
+    "files_render_awaiting_node": "I file {format} non possono ancora essere visualizzati in anteprima. Un'anteprima viene generata da una copia sicura del file, e la creazione di questa copia non è ancora stata implementata. Non si tratta di un problema del tuo dispositivo. Salva una copia per aprirlo.",
     "files_render_refused": "I file {format} non vengono mai aperti qui: possono eseguire codice o caricare contenuti da altre fonti.",
     "files_render_not_utf8": "Questo testo non è UTF-8 valido, quindi non viene mostrato. Una visualizzazione presunta potrebbe mostrare qualcosa che il file non contiene.",
     "files_render_mismatch": "Questo file dichiara di essere {declared}, ma i suoi byte corrispondono a {sniffed}. Non viene mostrato né salvato.",
     "files_render_polyglot": "Questo file {format} ha un secondo file nascosto al suo interno, quindi non viene mostrato né salvato.",
-    "files_save_blocked": "Il salvataggio non è disponibile: questo tipo di file può eseguire codice sul tuo dispositivo, oppure non è ciò che dichiara di essere.",
+    "files_save_blocked": "Il salvataggio non è previsto: questo tipo di file può eseguire codice sul tuo dispositivo.",
     "files_empty_family": "Questa famiglia non ha ancora file. Ciò che aggiungi qui raggiunge ogni dispositivo al suo interno.",
     "files_no_household": "Nessuna famiglia selezionata. Scegline una in Famiglia › Regole e i suoi file appariranno qui.",
     "files_no_household_yet": "Non fai ancora parte di una famiglia. Formane una in Famiglia › Regole e i suoi file appariranno qui.",
@@ -4775,7 +4775,15 @@
     "signin_link_missing_proof": "Non c'era alcun accesso da collegare: mancavano sia l'accesso trattenuto sia il token del provider.",
     "signin_link_bad_request": "Il nodo non è riuscito a leggere la richiesta, quindi non è stato collegato nulla.",
     "signin_link_store_unavailable": "Il nodo non è riuscito a utilizzare i propri account in questo momento, quindi l'accesso non è stato collegato. Riprova.",
-    "on_device_not_yet": "Richiede ulteriori test. In arrivo. Per ora, usa la tua chiave API con un provider (BYOK)."
+    "on_device_not_yet": "Richiede ulteriori test. In arrivo. Per ora, usa la tua chiave API con un provider (BYOK).",
+    "logs_download_device_saved": "I log di questo dispositivo sono stati salvati in {where}",
+    "logs_unread_agent": "L'agente non sta rispondendo, quindi vengono mostrate solo le righe di questo dispositivo.",
+    "logs_unread_device": "Non è stato possibile leggere il log proprio di questo dispositivo, quindi vengono mostrate solo le righe dell'agente.",
+    "logs_paused_call": "In pausa durante una chiamata. Tocca aggiorna per caricare ora.",
+    "logs_show_in_folder": "Mostra nella cartella",
+    "debug_logs_full_saved_to": "I log completi dell'agente e del dispositivo sono stati salvati in: {path}",
+    "source_device": "Dispositivo",
+    "files_save_picture_only": "Questo file conteneva dati aggiuntivi dopo l'immagine. Una copia salvata è l'immagine senza tali dati."
   },
   "prompts": {
     "formatters": {

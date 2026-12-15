@@ -1,6 +1,19 @@
 """
 Log file reader for telemetry endpoint.
 Reads actual log files from disk instead of audit entries.
+
+ONE STREAM. The agent and the node on a device are read together and returned as one list, each entry
+naming who wrote it in `service`:
+
+  * A node inside the agent's process (every phone, and the agent's own substrate on a desktop) logs
+    through Python logging as `ciris_node.<crate>`, so its lines are already in the agent's log file and
+    carry service `ciris_node`.
+  * A node that runs as its own process (the desktop app's node) writes `ciris-server.log` /
+    `ciris-server.log.<date>` beside the agent's log, in its own format. Those lines are read here too,
+    as a bounded tail, and carry the same service `ciris_node`.
+
+So `service=ciris_node` selects the node's lines on every platform, and the level, service, time and limit
+filters apply across both writers.
 """
 
 import json
@@ -8,7 +21,7 @@ import logging
 import re
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import IO, List, Optional
+from typing import IO, Callable, List, Optional
 
 from ciris_engine.schemas.api.telemetry import LogContext
 
@@ -16,6 +29,21 @@ logger = logging.getLogger(__name__)
 
 # Import LogEntry from the models file where it's defined
 from .telemetry_models import LogEntry
+
+#: The node's own log file, and its daily-rolled siblings (`ciris-server.log.2026-12-09`).
+NODE_LOG_NAME = "ciris-server.log"
+#: The `service` of every line the node wrote: the first part of the `ciris_node.<crate>` logger its
+#: in-process lines already arrive under.
+NODE_SERVICE = "ciris_node"
+#: How many of the node's files one read looks at: the newest, and the one before it (a stream that has
+#: just rolled over midnight).
+NODE_LOG_FILES_READ = 2
+#: `2026-12-09T16:03:27.210738Z  WARN leviculum_std::interfaces::tcp: tcp_client_2: connect to ...`
+NODE_LOG_PATTERN = re.compile(
+    r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?Z\s+(TRACE|DEBUG|INFO|WARN|ERROR)\s+(.*)$"
+)
+_NODE_LEVELS = {"TRACE": "DEBUG", "DEBUG": "DEBUG", "INFO": "INFO", "WARN": "WARNING", "ERROR": "ERROR"}
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 
 class LogFileReader:
@@ -134,6 +162,25 @@ class LogFileReader:
                 self._parse_log_file(incident_log_file, level, service, limit - len(logs), start_time, end_time)
             )
 
+        # The node's own file, when it runs as its own process: same filters, same bounded tail.
+        logs_dir = main_log_file.parent if main_log_file else self.logs_dir
+        for node_log_file in self._node_log_files(logs_dir):
+            logs.extend(
+                self._parse_log_file(
+                    node_log_file, level, service, limit, start_time, end_time, parse=self._parse_node_log_line
+                )
+            )
+
+        # A WARNING or worse is written to the main log AND the incidents log: one entry, not two.
+        seen = set()
+        unique: List[LogEntry] = []
+        for entry in logs:
+            key = (entry.timestamp, entry.level, entry.service, entry.message)
+            if key not in seen:
+                seen.add(key)
+                unique.append(entry)
+        logs = unique
+
         # Sort by timestamp ascending (oldest first, newest last)
         logs.sort(key=lambda x: x.timestamp, reverse=False)
 
@@ -148,9 +195,11 @@ class LogFileReader:
         limit: int = 100,
         start_time: Optional[datetime] = None,
         end_time: Optional[datetime] = None,
+        parse: Optional[Callable[[str], Optional[LogEntry]]] = None,
     ) -> List[LogEntry]:
-        """Parse a single log file."""
+        """Parse a single log file: the agent's format, or `parse` for another writer's."""
         logs = []
+        parse_line = parse or self._parse_log_line
 
         try:
             # Read file from end (most recent logs)
@@ -162,7 +211,7 @@ class LogFileReader:
 
                 # Process lines in order (they're already in chronological order from tail)
                 for line in lines:
-                    entry = self._parse_log_line(line)
+                    entry = parse_line(line)
                     if entry:
                         # Apply filters
                         if level and entry.level != level.upper():
@@ -220,6 +269,39 @@ class LogFileReader:
         lines = [line for line in lines if line.strip()]
         return lines[-num_lines:]
 
+    def _node_log_files(self, logs_dir: Path) -> List[Path]:
+        """The node's own log files in `logs_dir`, newest first, at most NODE_LOG_FILES_READ.
+
+        None on a phone, where the node is inside the agent's process and logs through Python logging.
+        Compressed older days (`.gz`) are history, not the live stream, and are left to the log download.
+        """
+        try:
+            found = [
+                path
+                for path in logs_dir.iterdir()
+                if (path.name == NODE_LOG_NAME or path.name.startswith(NODE_LOG_NAME + "."))
+                and not path.name.endswith(".gz")
+                and path.is_file()
+            ]
+            found.sort(key=lambda path: path.stat().st_mtime, reverse=True)
+        except OSError:
+            return []
+        return found[:NODE_LOG_FILES_READ]
+
+    def _parse_node_log_line(self, line: str) -> Optional[LogEntry]:
+        """One line of the node's own file. The message keeps its Rust target, as the in-process lines do."""
+        match = NODE_LOG_PATTERN.match(_ANSI.sub("", line).strip())
+        if not match:
+            return None
+        seconds, fraction, level, message = match.groups()
+        try:
+            timestamp = datetime.strptime(seconds, "%Y-%m-%dT%H:%M:%S").replace(
+                microsecond=int((fraction or "0").ljust(6, "0")[:6]), tzinfo=timezone.utc
+            )
+        except ValueError:
+            return None
+        return LogEntry(timestamp=timestamp, level=_NODE_LEVELS[level], service=NODE_SERVICE, message=message.strip())
+
     def _parse_log_line(self, line: str) -> Optional[LogEntry]:
         """Parse a single log line into a LogEntry."""
         line = line.strip()
@@ -233,9 +315,12 @@ class LogFileReader:
         timestamp_str, module, level, message = match.groups()
 
         try:
-            # Parse timestamp and make it timezone-aware (UTC)
+            # The agent's log is written in the machine's LOCAL time with no zone (logging's default
+            # converter). Stamping that as UTC put every entry off by the UTC offset: wrong against the
+            # start/end filters, and wrong against the node's lines, which are written in UTC. Read it as
+            # what it is, local time on this machine, and carry it as UTC.
             timestamp = datetime.strptime(timestamp_str, "%Y-%m-%d %H:%M:%S.%f")
-            timestamp = timestamp.replace(tzinfo=timezone.utc)
+            timestamp = timestamp.astimezone(timezone.utc)
 
             # Extract service name from module
             service = module.strip().split(".")[0]

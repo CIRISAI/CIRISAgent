@@ -14,6 +14,7 @@ from pydantic import BaseModel, ValidationError
 from ciris_engine.logic.buses import BusManager
 from ciris_engine.logic.secrets.service import SecretsService
 from ciris_engine.logic.services.base_service import BaseService
+from ciris_engine.logic.utils.tls_context import shared_ssl_context
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
 from ciris_engine.schemas.adapters.tools import ToolExecutionResult, ToolExecutionStatus, ToolInfo, ToolParameterSchema
 from ciris_engine.schemas.runtime.enums import ServiceType
@@ -99,7 +100,9 @@ class RedditAPIClient:
             "Accept": "application/json",
         }
         timeout = httpx.Timeout(connect=10.0, read=20.0, write=20.0, pool=10.0)
-        self._http_client = httpx.AsyncClient(base_url=self._API_BASE_URL, headers=headers, timeout=timeout)
+        self._http_client = httpx.AsyncClient(
+            base_url=self._API_BASE_URL, headers=headers, timeout=timeout, verify=shared_ssl_context()
+        )
         await self.refresh_token(force=True)
 
     async def stop(self) -> None:
@@ -188,7 +191,7 @@ class RedditAPIClient:
             }
             headers = {"User-Agent": self._credentials.user_agent or self._USER_AGENT_FALLBACK}
 
-            async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, read=20.0)) as client:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, read=20.0), verify=shared_ssl_context()) as client:
                 response = await client.post(self._TOKEN_URL, data=data, auth=auth, headers=headers)
 
             if response.status_code >= 300:

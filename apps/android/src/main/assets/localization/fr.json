@@ -2832,12 +2832,12 @@
     "files_save_copy": "Enregistrer une copie",
     "files_saved_to": "Enregistré dans {path}",
     "files_save_failed": "Impossible d'enregistrer une copie sur cet appareil.",
-    "files_render_awaiting_node": "Les aperçus de {format} proviennent d'une copie sécurisée que cet appareil crée au préalable. Cet appareil ne peut pas encore le faire. Enregistrez une copie pour l'ouvrir.",
+    "files_render_awaiting_node": "Les fichiers {format} ne peuvent pas encore être prévisualisés. Un aperçu est généré à partir d'une copie sécurisée du fichier, et la création de cette copie n'est pas encore disponible. Ce n'est pas un défaut de votre appareil. Enregistrez une copie pour l'ouvrir.",
     "files_render_refused": "Les fichiers {format} ne sont jamais ouverts ici : ils peuvent exécuter du code ou charger des éléments depuis l'extérieur.",
     "files_render_not_utf8": "Ce texte n'est pas un UTF-8 valide, il n'est donc pas affiché. Un rendu supposé pourrait dire quelque chose que le fichier ne dit pas.",
     "files_render_mismatch": "Ce fichier indique être {declared}, mais ses octets correspondent à {sniffed}. Il n'est ni affiché ni enregistré.",
     "files_render_polyglot": "Ce fichier {format} contient un second fichier caché à l'intérieur, il n'est donc ni affiché ni enregistré.",
-    "files_save_blocked": "L'enregistrement n'est pas proposé : ce type de fichier peut exécuter du code sur votre appareil, ou n'est pas ce qu'il prétend être.",
+    "files_save_blocked": "L'enregistrement n'est pas proposé : ce type de fichier peut exécuter du code sur votre appareil.",
     "files_empty_family": "Ce foyer n'a pas encore de fichiers. Ce que vous ajoutez ici atteint tous les appareils qui en font partie.",
     "files_no_household": "Aucun foyer n'est sélectionné. Choisissez-en un dans Famille › Règles et ses fichiers s'afficheront ici.",
     "files_no_household_yet": "Vous ne faites pas encore partie d'un foyer. Formez-en un dans Famille › Règles et ses fichiers s'afficheront ici.",
@@ -4775,7 +4775,15 @@
     "signin_link_missing_proof": "Il n'y avait aucune connexion à lier : la connexion en attente et le jeton du fournisseur étaient tous deux absents.",
     "signin_link_bad_request": "Le nœud n'a pas pu lire la demande, rien n'a donc été lié.",
     "signin_link_store_unavailable": "Le nœud n'a pas pu utiliser ses comptes pour le moment, la connexion n'a donc pas été liée. Réessayez.",
-    "on_device_not_yet": "Nécessite davantage de tests. Bientôt disponible. Pour l'instant, utilisez votre propre clé API avec un fournisseur (BYOK)."
+    "on_device_not_yet": "Nécessite davantage de tests. Bientôt disponible. Pour l'instant, utilisez votre propre clé API avec un fournisseur (BYOK).",
+    "logs_download_device_saved": "Journaux de cet appareil enregistrés dans {where}",
+    "logs_unread_agent": "L'agent ne répond pas ; seules les lignes de cet appareil sont donc affichées.",
+    "logs_unread_device": "Le journal propre à cet appareil n'a pas pu être lu ; seules les lignes de l'agent sont donc affichées.",
+    "logs_paused_call": "En pause pendant un appel. Appuyez sur Actualiser pour charger maintenant.",
+    "logs_show_in_folder": "Afficher dans le dossier",
+    "debug_logs_full_saved_to": "Journaux complets de l'agent et de l'appareil enregistrés dans : {path}",
+    "source_device": "Appareil",
+    "files_save_picture_only": "Ce fichier contenait des données supplémentaires après l'image. Une copie enregistrée correspond à l'image sans ces données."
   },
   "prompts": {
     "formatters": {

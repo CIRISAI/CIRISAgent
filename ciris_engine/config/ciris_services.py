@@ -148,6 +148,17 @@ def is_ciris_proxy_url(url: str) -> bool:
     endpoints = get_all_proxy_endpoints()
     known_urls = {ep.url.rstrip("/") for ep in endpoints}
 
+    # An operator's CIRIS_PROXY_URL IS the proxy for this process: get_proxy_url()
+    # returns it ahead of the shipped list, so requests already go there. Leaving
+    # it out here meant such a deployment built its service with the proxy's
+    # address and then never received a refreshed token for it. This is an exact
+    # match on a value the operator set, not a guess from a substring.
+    override = os.environ.get("CIRIS_PROXY_URL", "").strip().rstrip("/")
+    if override:
+        known_urls.add(override)
+        if override.endswith("/v1"):
+            known_urls.add(override[:-3])
+
     # Normalize the input URL
     normalized = url.rstrip("/")
     # Also check without /v1 suffix

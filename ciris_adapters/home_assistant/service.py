@@ -16,6 +16,7 @@ import asyncio
 import logging
 import os
 import socket
+import time
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, TypeVar, Union
 from urllib.parse import urlparse
@@ -35,6 +36,7 @@ from .schemas import (
     DetectionEvent,
     EventType,
     HAAutomationResult,
+    HAResultingState,
     HADeviceState,
     HAEventType,
     HANotification,
@@ -51,6 +53,10 @@ try:
 except ImportError:
     OPENCV_AVAILABLE = False
     logger.info("OpenCV not available - camera features disabled")
+
+
+#: How long an answer to "does Home Assistant answer us" is believed before it is asked again.
+CONNECTION_CHECK_INTERVAL_S = 30.0
 
 
 class HAIntegrationService:
@@ -130,6 +136,11 @@ class HAIntegrationService:
         self._event_history: List[DetectionEvent] = []
         self._initialized = False
         self._init_failures = 0
+
+        # The last answer to "does Home Assistant answer us" (is_connected / check_connection)
+        self._connected = False
+        self._connection_checked_at: Optional[float] = None
+        self._connection_check: Optional["asyncio.Task[bool]"] = None
         self._max_init_retries = 2  # Stop retrying after 2 failures
 
         # Token refresh management
@@ -367,6 +378,7 @@ class HAIntegrationService:
                 ) as response:
                     if response.status == 200:
                         self._initialized = True
+                        self._note_connection(True, "")
                         logger.info("Home Assistant connection verified")
                         return True
                     elif response.status == 401:
@@ -381,6 +393,7 @@ class HAIntegrationService:
                                 ) as retry_response:
                                     if retry_response.status == 200:
                                         self._initialized = True
+                                        self._note_connection(True, "")
                                         logger.info("Home Assistant connection verified after token refresh")
                                         return True
                                     logger.error(f"HA connection failed after refresh: status {retry_response.status}")
@@ -396,6 +409,79 @@ class HAIntegrationService:
         except Exception as e:
             logger.error(f"Failed to initialize HA integration: {e}")
             return False
+
+    # ========== Connection health ==========
+
+    def is_connected(self) -> bool:
+        """Whether Home Assistant answered us the last time it was asked. Never waits.
+
+        This is what the two registered services report as their health. It is read on every
+        /v1/system/health poll, on every context build, and by the service registry before it hands a
+        provider out, so it returns the last answer at once; an answer older than
+        CONNECTION_CHECK_INTERVAL_S is asked again in the background (one question in flight at a time).
+        Until Home Assistant has answered once, the answer is no.
+        """
+        if not self.ha_token:
+            return False
+        checked = self._connection_checked_at
+        stale = checked is None or time.monotonic() - checked >= CONNECTION_CHECK_INTERVAL_S
+        if stale and (self._connection_check is None or self._connection_check.done()):
+            try:
+                self._connection_check = asyncio.get_running_loop().create_task(self.check_connection())
+            except RuntimeError:  # no running loop: nothing can ask, so the last answer stands
+                pass
+        return self._connected
+
+    async def check_connection(self) -> bool:
+        """Ask Home Assistant now, and remember the answer. Bounded: 1 s to reach the host, 3 s for the reply.
+
+        Read-only: one GET of /api/ with the token we hold. It never renews a token: a health poll must
+        not rotate credentials under a tool call. So a 401 is read for what it means here. Access tokens
+        are short-lived and renewed on the next use, so a rejected token with a refresh token behind it is
+        the normal idle state and counts as connected; a rejected token that cannot be renewed (no refresh
+        token, or the refresh was refused and re-authentication is needed) does not.
+        """
+        connected, why = False, ""
+        if not self.ha_token:
+            why = "no token configured"
+        elif not await self._check_host_reachable(timeout_seconds=1.0):
+            why = f"{self.ha_url} is unreachable"
+        else:
+            try:
+                async with aiohttp.ClientSession() as session:
+                    async with session.get(
+                        f"{self.ha_url}/api/",
+                        headers=self._get_headers(),
+                        timeout=aiohttp.ClientTimeout(total=3),
+                    ) as response:
+                        status = response.status
+                if status == 200:
+                    connected = True
+                elif status == 401:
+                    renewable = bool(os.getenv("HOME_ASSISTANT_REFRESH_TOKEN")) and not self._needs_reauth
+                    connected = renewable
+                    why = "" if renewable else "the token was rejected (401) and cannot be renewed"
+                else:
+                    why = f"{self.ha_url}/api/ answered HTTP {status}"
+            except asyncio.TimeoutError:
+                why = f"no reply from {self.ha_url} within 3 s"
+            except Exception as e:  # noqa: BLE001 - any failure to ask is "not connected", never a raised health check
+                why = f"{type(e).__name__}: {e}"
+        self._note_connection(connected, why)
+        return connected
+
+    def _note_connection(self, connected: bool, why: str) -> None:
+        """Record an answer. Logged when the answer CHANGES, not on every poll (#935)."""
+        first = self._connection_checked_at is None
+        changed = connected != self._connected
+        self._connected = connected
+        self._connection_checked_at = time.monotonic()
+        if connected and (first or changed):
+            logger.info(f"[HA HEALTH] Home Assistant answers at {self.ha_url}: its services report healthy")
+        elif not connected and changed:
+            logger.warning(f"[HA HEALTH] Home Assistant connection lost ({why}): its services report unhealthy")
+        elif not connected and first:
+            logger.info(f"[HA HEALTH] Home Assistant is not connected ({why}): its services report unhealthy")
 
     def _get_headers(self) -> Dict[str, str]:
         """Get HTTP headers for HA API calls."""
@@ -502,6 +588,26 @@ class HAIntegrationService:
 
         return None
 
+    #: The actions whose requested state can be read back, and the state each asks for.
+    _TARGET_STATES = {"turn_on": "on", "turn_off": "off"}
+
+    async def _read_back(self, entity_id: str) -> Optional[HAResultingState]:
+        """The entity's state read fresh from HA (never the cache); None when it cannot be read."""
+        self._entity_cache.pop(entity_id, None)
+        current = await self.get_device_state(entity_id)
+        if current is None:
+            return None
+        return HAResultingState.from_state(current.state, current.attributes or {})
+
+    def _is_requested_state(self, current: HAResultingState, action: str, kwargs: Dict[str, Any]) -> bool:
+        """Whether ``current`` already is what ``action`` with ``kwargs`` asks for. An action with no readable target
+        (toggle, media, ...) or any requested attribute that differs is False: the call stays a failure."""
+        target = self._TARGET_STATES.get(action)
+        if target is None or current.state != target:
+            return False
+        shown = current.model_dump()
+        return all(key in shown and shown[key] == wanted for key, wanted in kwargs.items())
+
     async def control_device(
         self, entity_id: str, action: str, _retry: bool = True, **kwargs: Any
     ) -> HAAutomationResult:
@@ -585,6 +691,34 @@ class HAIntegrationService:
 
                     # Success only if HTTP 200 AND entity was actually affected
                     success = status == 200 and (isinstance(response_data, list) and len(response_data) > 0)
+                    resulting: Optional[HAResultingState] = None
+                    if success:
+                        # The state HA reports back for this entity: what the call actually left it at (phone run 3:
+                        # the judges had no way to see that brightness 3 is 1%).
+                        for changed in response_data:
+                            if isinstance(changed, dict) and changed.get("entity_id") == entity_id:
+                                resulting = HAResultingState.from_state(
+                                    str(changed.get("state", "unknown")), changed.get("attributes") or {}
+                                )
+                                break
+                        if resulting is None:
+                            resulting = await self._read_back(entity_id)
+                    if status == 200 and not response_data:
+                        # Nothing changed. An entity already in the requested state is not a failure (phone run 2,
+                        # 2026-12-14: the lamp already on at 128 read as "had no effect", the task failed and deferred).
+                        current = await self._read_back(entity_id)
+                        if current is not None and self._is_requested_state(current, action, kwargs):
+                            logger.info(
+                                f"[HA DEVICE CONTROL] '{entity_id}' already at {current.summary()}; nothing to change"
+                            )
+                            logger.info("=" * 60)
+                            return HAAutomationResult(
+                                entity_id=entity_id,
+                                action=action,
+                                success=True,
+                                note=f"already at {current.summary()}",
+                                resulting_state=current,
+                            )
 
                     if not success:
                         if status == 200 and (not response_data or len(response_data) == 0):
@@ -640,6 +774,7 @@ class HAIntegrationService:
                         action=action,
                         success=success,
                         error=error_msg,
+                        resulting_state=resulting,
                     )
         except Exception as e:
             logger.error(f"[HA DEVICE CONTROL] Exception: {e}")

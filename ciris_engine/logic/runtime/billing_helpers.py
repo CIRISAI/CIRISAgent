@@ -10,7 +10,6 @@ import os
 from typing import Any, Callable, Optional
 
 from ciris_engine.config.ciris_services import get_billing_url
-from ciris_engine.schemas.runtime.enums import ServiceType
 
 logger = logging.getLogger(__name__)
 
@@ -37,65 +36,6 @@ def create_billing_token_handler(credit_provider: Any) -> Callable[..., Any]:
             logger.info("Updated billing provider with refreshed OAuth ID token")
 
     return handle_billing_token_refreshed
-
-
-def create_llm_token_handler(runtime: Any) -> Callable[..., Any]:
-    """Create handler for LLM service token refresh signals."""
-
-    async def handle_llm_token_refreshed(signal: str, resource: str) -> None:
-        # THIS HANDLER ONLY EVER TOUCHES CIRIS-PROXY SERVICES
-        # (`update_service_token_if_ciris_proxy` returns early for anything
-        # else), and those authenticate with the OAuth ID token — not with
-        # OPENAI_API_KEY. Reading OPENAI_API_KEY here meant the hosted-proxy
-        # case, where it is empty, bailed out and refreshed nothing; and the
-        # BYOK-leftover case, where it holds someone's provider key, pushed the
-        # wrong credential over a good token.
-        from ciris_engine.logic.utils.token_handshake import read_proxy_token
-
-        new_token, source_var = read_proxy_token()
-        if not new_token:
-            logger.warning("[TOKEN_HANDSHAKE] no proxy token in env after refresh — services unchanged")
-            return
-
-        logger.info("[TOKEN_HANDSHAKE] pushing the token from %s to every proxy service", source_var)
-        update_llm_services_token(runtime, new_token)
-
-    return handle_llm_token_refreshed
-
-
-def update_llm_services_token(runtime: Any, new_token: str) -> None:
-    """Update all LLM services that use CIRIS proxy with new token."""
-    if runtime.service_registry:
-        llm_services = runtime.service_registry.get_services_by_type(ServiceType.LLM)
-        for service in llm_services:
-            update_service_token_if_ciris_proxy(service, new_token)
-
-    if runtime.llm_service:
-        update_service_token_if_ciris_proxy(runtime.llm_service, new_token, is_primary=True)
-
-
-def update_service_token_if_ciris_proxy(service: Any, new_token: str, is_primary: bool = False) -> None:
-    """Update a service's API key and base URL if it uses CIRIS proxy."""
-    if not hasattr(service, "openai_config") or not service.openai_config:
-        return
-    if not hasattr(service, "update_api_key"):
-        return
-
-    base_url = getattr(service.openai_config, "base_url", "") or ""
-    if not any(domain in base_url for domain in CIRIS_PROXY_DOMAINS):
-        return
-
-    service.update_api_key(new_token)
-
-    # Also update base URL if env has a newer one (e.g. after .env migration)
-    new_base_url = os.getenv("OPENAI_API_BASE", "")
-    if new_base_url and hasattr(service, "update_base_url") and hasattr(service, "client"):
-        current_url = str(service.client.base_url).rstrip("/") if service.client.base_url else ""
-        if new_base_url.rstrip("/") != current_url:
-            service.update_base_url(new_base_url)
-
-    label = "primary LLM service" if is_primary else type(service).__name__
-    logger.info(f"Updated {label} with refreshed token")
 
 
 def get_resource_monitor_for_billing(runtime: Any) -> Optional[Any]:
@@ -187,5 +127,7 @@ async def reinitialize_billing_provider(runtime: Any) -> None:
     logger.info("Reinitialized CIRISBillingProvider with JWT auth (CIRIS LLM proxy)")
     logger.info("Registered token_refreshed handler for billing provider")
 
-    resource_monitor.signal_bus.register("token_refreshed", create_llm_token_handler(runtime))
-    logger.info("Registered token_refreshed handler for LLM service")
+    # The LLM services are NOT registered here. Each one registers its own handle_token_refreshed where it
+    # is created (ServiceInitializer._register_token_refresh). A second handler here pushed the same token
+    # into every proxy service again, and into the primary a third time: one signal, three key swaps and
+    # three breaker resets on the primary, in any session that ran first-time setup.

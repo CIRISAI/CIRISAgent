@@ -23,8 +23,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from ciris_engine.logic.persistence.db.paging import next_page_cursor
-
 from ciris_engine.logic.services.governance.consent.trace_sharing import OWNER_SWITCHES_ON_NODE, capture_refusal
+from ciris_engine.logic.utils.tls_context import shared_ssl_context
 from ciris_engine.schemas.consent.trace_sharing import CaptureSwitchRefusalBody
 
 from ..auth import get_current_user
@@ -914,6 +914,7 @@ def _community_grant_edge() -> bool:
     try:
         from ciris_engine.logic.persistence.models.graph import get_persist_engine
         from ciris_engine.logic.runtime.edge_runtime import get_federation_address
+
         engine = get_persist_engine()
         key_id = get_federation_address()
         if engine is None or not key_id:
@@ -1137,11 +1138,13 @@ def _count_recent_task_completes_sqlite(days: int = SIGMA_WINDOW_DAYS) -> int:
             return 0
         tenant_id = os.environ.get("CIRIS_AGENT_TENANT", "agent-default")
         since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
-        filter_json = _json.dumps({
-            "tenant_id": tenant_id,
-            "action_type": "task_complete",
-            "recorded_after": since,
-        })
+        filter_json = _json.dumps(
+            {
+                "tenant_id": tenant_id,
+                "action_type": "task_complete",
+                "recorded_after": since,
+            }
+        )
 
         # Page through and count. The σ proxy caps at ~30 completions, so
         # a single page of 500 is more than sufficient as a fast bound.
@@ -1190,9 +1193,7 @@ async def _sigma_from_positive_moments(request: Request) -> float:
     """
     try:
         loop = asyncio.get_event_loop()
-        successes = await loop.run_in_executor(
-            None, _count_recent_task_completes_sqlite, SIGMA_WINDOW_DAYS
-        )
+        successes = await loop.run_in_executor(None, _count_recent_task_completes_sqlite, SIGMA_WINDOW_DAYS)
         logger.debug(
             f"[capacity.sigma] {successes} task_complete(s) in last {SIGMA_WINDOW_DAYS}d "
             f"(target={SIGMA_TARGET_COMPLETIONS})"
@@ -1219,7 +1220,7 @@ async def _fetch_capacity_from_lens(template: str) -> Dict[str, Any]:
         # 8s timeout to handle Chaquopy/Android async overhead. The lens
         # itself responds in <0.3s, but Android Python runtime can add
         # several seconds of DNS resolution and connection setup latency.
-        async with httpx.AsyncClient(timeout=8.0) as client:
+        async with httpx.AsyncClient(timeout=8.0, verify=shared_ssl_context()) as client:
             resp = await client.get(url)
             if resp.status_code != 200:
                 body = resp.text[:200]

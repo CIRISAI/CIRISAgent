@@ -5,20 +5,21 @@ for the setup wizard.
 """
 
 import asyncio
-import os
 import logging
+import os
 from typing import Any, Dict, List, Optional
 
 from ciris_engine.config.model_capabilities import get_model_capabilities
-
-from .models import ListModelsResponse, LiveModelInfo, LLMProvider, LLMValidationRequest, LLMValidationResponse
-from ciris_engine.logic.utils.log_sanitizer import sanitize_for_log
 from ciris_engine.logic.services.runtime.llm_service.model_listing import (
     SDK_ANTHROPIC,
     SDK_GOOGLE,
     SDK_OPENAI,
     list_model_ids,
 )
+from ciris_engine.logic.utils.log_sanitizer import sanitize_for_log
+from ciris_engine.logic.utils.tls_context import shared_ssl_context
+
+from .models import ListModelsResponse, LiveModelInfo, LLMProvider, LLMValidationRequest, LLMValidationResponse
 
 logger = logging.getLogger(__name__)
 
@@ -231,8 +232,7 @@ _FAULT_RESPONSES = {
     ),
     "invalid_api_key": (
         "Authentication failed",
-        "The provider rejected the API key. Check the key — including stray whitespace — "
-        "or issue a new one.",
+        "The provider rejected the API key. Check the key — including stray whitespace — " "or issue a new one.",
     ),
     "rate_limited": (
         "Rate limited",
@@ -377,6 +377,7 @@ def _get_provider_base_url(provider: str, base_url: Optional[str]) -> Optional[s
 async def _validate_openai_compatible(config: LLMValidationRequest) -> LLMValidationResponse:
     """Validate OpenAI-compatible API connection."""
     from openai import AsyncOpenAI
+
     from ciris_engine.logic.services.runtime.llm_service.service import (
         build_request_extra_body,
         is_reasoning_mandatory_error,
@@ -647,7 +648,7 @@ async def _list_models_ollama(base_url: str) -> List[LiveModelInfo]:
     # Reconstruct a safe URL from parsed components
     safe_base = f"{parsed.scheme}://{parsed.netloc}"
 
-    async with httpx.AsyncClient(timeout=_LIST_MODELS_TIMEOUT) as client:
+    async with httpx.AsyncClient(timeout=_LIST_MODELS_TIMEOUT, verify=shared_ssl_context()) as client:
         response = await client.get(f"{safe_base}/api/tags")
         response.raise_for_status()
         data = response.json()

@@ -16,6 +16,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 
+from ciris_engine.logic.utils.tls_context import shared_ssl_context
 from ciris_engine.schemas.api.responses import ResponseMetadata, SuccessResponse
 
 from ._common import RESPONSES_400_500_503, RESPONSES_404_500_503, RESPONSES_500_503, AuthAdminDep
@@ -433,7 +434,7 @@ async def test_destination(request: Request, auth: AuthAdminDep, destination_id:
         endpoint = dest.get("endpoint", "")
         start_time = datetime.now(timezone.utc)
 
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with httpx.AsyncClient(timeout=10.0, verify=shared_ssl_context()) as client:
             try:
                 # Use HEAD request if possible, fall back to GET
                 response = await client.head(endpoint, headers=headers, follow_redirects=True)

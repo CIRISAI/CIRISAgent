@@ -2802,12 +2802,12 @@
     "files_save_copy": "Hifadhi nakala",
     "files_saved_to": "Imehifadhiwa kwenye {path}",
     "files_save_failed": "Imeshindikana kuhifadhi nakala kwenye kifaa hiki.",
-    "files_render_awaiting_node": "Onyesho la awali la {format} hutoka kwenye nakala salama ambayo kifaa hiki hutengeneza kwanza. Kifaa hiki hakiwezi kufanya hivyo bado. Hifadhi nakala ili kulifungua.",
+    "files_render_awaiting_node": "Faili za {format} haziwezi kuonyesha hakikisho bado. Hakikisho hutolewa kutoka nakala salama ya faili, na kutengeneza nakala hiyo bado hakujajengwa. Hii si hitilafu ya kifaa chako. Hifadhi nakala ili kulifungua.",
     "files_render_refused": "Faili za {format} hazifunguliwi hapa kamwe: zinaweza kuendesha msimbo au kupakia vitu kutoka mahali pengine.",
     "files_render_not_utf8": "Maandishi haya si UTF-8 sahihi, hivyo hayaonyeshwi. Uwasilishaji wa kubahatisha unaweza kusema kitu ambacho faili haisemi.",
     "files_render_mismatch": "Faili hili linasema ni {declared}, lakini baiti zake ni {sniffed}. Halionyeshwi wala halihifadhiwi.",
     "files_render_polyglot": "Faili hili la {format} lina faili la pili lililofichwa ndani yake, kwa hivyo halionyeshwi wala halihifadhiwi.",
-    "files_save_blocked": "Kuhifadhi hakutolewi: aina hii ya faili inaweza kuendesha msimbo kwenye kifaa chako, au si kile inachodai kuwa.",
+    "files_save_blocked": "Kuhifadhi hakutolewi: aina hii ya faili inaweza kuendesha msimbo kwenye kifaa chako.",
     "files_empty_family": "Kaya hii haina faili bado. Kile unachoongeza hapa hufika kwenye kila kifaa ndani yake.",
     "files_no_household": "Hakuna kaya iliyochaguliwa. Chagua moja katika Familia › Kanuni na faili zake zitaonyeshwa hapa.",
     "files_no_household_yet": "Hauko katika kaya bado. Unda moja katika Familia › Kanuni na faili zake zitaonyeshwa hapa.",
@@ -4775,7 +4775,15 @@
     "signin_link_missing_proof": "Hapakuwa na kuingia kwa kuunganisha: wala kuingia kulikohifadhiwa wala tokeni ya mtoa huduma havikuwepo.",
     "signin_link_bad_request": "Nodi haikuweza kusoma ombi hilo, kwa hivyo hakuna kilichounganishwa.",
     "signin_link_store_unavailable": "Nodi haikuweza kutumia akaunti zake kwa sasa, kwa hivyo kuingia hakukuunganishwa. Jaribu tena.",
-    "on_device_not_yet": "Inahitaji majaribio zaidi. Inakuja Hivi Karibuni. Kwa sasa, tumia ufunguo wako wa API na mtoa huduma (BYOK)."
+    "on_device_not_yet": "Inahitaji majaribio zaidi. Inakuja Hivi Karibuni. Kwa sasa, tumia ufunguo wako wa API na mtoa huduma (BYOK).",
+    "logs_download_device_saved": "Kumbukumbu za kifaa hiki zimehifadhiwa kwenye {where}",
+    "logs_unread_agent": "Wakala hajibu, kwa hivyo mistari ya kifaa hiki pekee ndiyo inaonyeshwa.",
+    "logs_unread_device": "Kumbukumbu ya kifaa hiki chenyewe haikuweza kusomwa, kwa hivyo mistari ya wakala pekee ndiyo inaonyeshwa.",
+    "logs_paused_call": "Imesitishwa wakati wa simu. Gusa onyesha upya ili kupakia sasa.",
+    "logs_show_in_folder": "Onyesha kwenye folda",
+    "debug_logs_full_saved_to": "Kumbukumbu kamili za wakala na kifaa zimehifadhiwa kwenye: {path}",
+    "source_device": "Kifaa",
+    "files_save_picture_only": "Faili hii ilikuja na data ya ziada baada ya picha. Nakala iliyohifadhiwa ni picha bila data hiyo."
   },
   "prompts": {
     "formatters": {

@@ -12,6 +12,7 @@ using convert_llm_result_to_action_result().
 """
 
 import logging
+from enum import Enum
 from typing import Any, Callable, Dict, List, Literal, Optional, Union
 
 from ciris_engine.schemas.dma.sent_prompts import PromptCarrier
@@ -429,6 +430,18 @@ def _create_params_for_action(
     return PonderParams(channel_id=channel_id, questions=[f"Unknown action {action} - what should I do?"])
 
 
+class SpeakConversionReason(str, Enum):
+    """Why the SPEAK second pass replaced the drafter's SPEAK (a closed set; VERB_SECOND_PASS_RESULT, generic)."""
+
+    EMPTY_CONTENT = "empty_content"  # no reply text: it would have reached the person as a send failure
+
+
+#: The question an empty SPEAK becomes (the SPEAK second pass, ``ThoughtProcessor._maybe_convert_empty_speak``).
+EMPTY_SPEAK_PONDER_QUESTION = (
+    "I chose SPEAK but wrote no reply text, so nothing was sent. What should the reply to the person say?"
+)
+
+
 def convert_llm_result_to_action_result(
     llm_result: "ASPDMALLMResult",
     channel_id: Optional[str] = None,
@@ -444,6 +457,8 @@ def convert_llm_result_to_action_result(
     to the internal typed schema with proper *Params objects.
     """
     action = llm_result.selected_action
+    # The drafter's choice as it made it: an empty SPEAK stays a SPEAK here. The SPEAK second pass turns it into a
+    # PONDER before any conscience or handler sees it, and the trace records that (VERB_SECOND_PASS_RESULT).
     params = _create_params_for_action(action, llm_result, channel_id)
 
     return ActionSelectionDMAResult(
@@ -459,6 +474,7 @@ def convert_llm_result_to_action_result(
 
 
 __all__ = [
+    "SpeakConversionReason",
     "IDMAResult",
     "EthicalDMAResult",
     "ActionSelectionDMAResult",

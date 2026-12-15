@@ -60,7 +60,6 @@ logger = logging.getLogger(__name__)
 ACTIVE_THOUGHTS_READ_WAIT_SECONDS = 1.0
 
 
-
 def _usable_cores(process: object) -> int:
     """Cores this process may run on: its CPU affinity where the OS reports one, else all."""
     try:
@@ -70,6 +69,7 @@ def _usable_cores(process: object) -> int:
     except Exception:  # noqa: BLE001 - not every platform has affinity (macOS)
         pass
     return max(1, (psutil.cpu_count() if psutil else 1) or 1)
+
 
 class ResourceSignalBus:
     """Simple signal bus for resource events."""
@@ -83,7 +83,14 @@ class ResourceSignalBus:
         }
 
     def register(self, signal: str, handler: Callable[[str, str], Awaitable[None]]) -> None:
-        self._handlers.setdefault(signal, []).append(handler)
+        """Add a handler. Registering the same handler again changes nothing: one signal, one call.
+
+        A bound method of one object compares equal to itself however many times it is taken, so a
+        service registered from two start paths is still called once.
+        """
+        handlers = self._handlers.setdefault(signal, [])
+        if handler not in handlers:
+            handlers.append(handler)
 
     async def emit(self, signal: str, resource: str) -> None:
         for handler in self._handlers.get(signal, []):
@@ -132,7 +139,9 @@ class ResourceMonitorService(BaseScheduledService, ResourceMonitorServiceProtoco
 
         # Token refresh monitoring for ciris.ai
         self._env_file_mtime: float = 0.0  # Last known .env modification time
-        self._token_refresh_signal_mtime: float = 0.0  # Last signal file mtime we processed
+        # The identity (mtime_ns, inode, size) of a signal file that was acted on and could NOT be removed.
+        # None in the normal case: a consumed signal is unlinked, so any file found later is a new signal.
+        self._token_refresh_signal_stuck: Optional[Tuple[int, int, int]] = None
         self._ciris_home: Optional[Path] = None  # Cached CIRIS_HOME path
 
         # The monitor is its own first subscriber. Until it was, every
@@ -554,50 +563,59 @@ class ResourceMonitorService(BaseScheduledService, ResourceMonitorServiceProtoco
             config_reload_file = self._ciris_home / CONFIG_RELOAD_SIGNAL_FILE
             env_file = self._ciris_home / ENV_FILE
 
-            # Check if config reload signal file exists
-            if not config_reload_file.exists():
+            # A signal is the FILE, and it is consumed by removing it. So a file that is here is a signal
+            # not yet acted on, whenever it was written: before this loop's first pass (the client renews at
+            # launch and may answer while the agent is still booting), or between two passes. Nothing is
+            # compared against a "last seen" time. That comparison (`mtime <= last processed`) dropped a
+            # second signal written in the same clock tick as the first, and every signal after the device's
+            # clock was set back, and left each of them on disk.
+            try:
+                stat = config_reload_file.stat()
+            except FileNotFoundError:
+                return
+            signal_id = (stat.st_mtime_ns, stat.st_ino, stat.st_size)
+            if signal_id == self._token_refresh_signal_stuck:
+                # The one exception: this exact file was acted on and could not be removed. Acting on it
+                # again every second would reload the same .env forever.
                 return
 
-            # Get signal file mtime
-            signal_mtime = config_reload_file.stat().st_mtime
-            if signal_mtime <= self._token_refresh_signal_mtime:
-                # Already processed this signal
-                return
-
-            # New config reload signal detected!
             logger.info(
                 "[TOKEN_HANDSHAKE] client answered: %s (mtime=%s) — reloading %s",
                 config_reload_file,
-                signal_mtime,
+                stat.st_mtime,
                 env_file,
             )
 
-            # Verify .env exists
             if not env_file.exists():
-                logger.warning(f".env file not found at {env_file}")
-                return
+                # Nothing to reload. Consumed all the same, or this would be said every second: the client
+                # signals again once it has written the file.
+                logger.warning(f"[TOKEN_HANDSHAKE] {env_file} does not exist, so there is nothing to reload")
+            else:
+                try:
+                    from dotenv import load_dotenv
 
-            # 1. Reload environment variables
-            try:
-                from dotenv import load_dotenv
+                    load_dotenv(env_file, override=True)
+                    logger.info(f"[OK] Reloaded environment from {env_file}")
+                except Exception as e:
+                    logger.error(f"[TOKEN_HANDSHAKE] failed to reload {env_file}: {type(e).__name__}: {e}")
+                else:
+                    # Each registered service re-reads the env once (ResourceSignalBus.register).
+                    await self.signal_bus.emit("token_refreshed", "openai_api_key")
+                    logger.info("[TOKEN_HANDSHAKE] emitted token_refreshed — services will re-read the env")
 
-                load_dotenv(env_file, override=True)
-                logger.info(f"[OK] Reloaded environment from {env_file}")
-            except Exception as e:
-                logger.error(f"Failed to reload .env: {e}")
-                return
-
-            # 2. Emit token_refreshed signal (LLM service will reset circuit breaker)
-            await self.signal_bus.emit("token_refreshed", "openai_api_key")
-            logger.info("[TOKEN_HANDSHAKE] emitted token_refreshed — services will re-read the env")
-
-            # 3. Mark signal as processed and clean up
-            self._token_refresh_signal_mtime = signal_mtime
+            # Consumed: remove it, so a file left by a previous process is acted on once and never again.
             try:
                 config_reload_file.unlink()
+                self._token_refresh_signal_stuck = None
                 logger.info("[OK] Cleaned up config reload signal file")
-            except Exception as e:
-                logger.warning(f"Failed to clean up signal file: {e}")
+            except FileNotFoundError:
+                self._token_refresh_signal_stuck = None
+            except OSError as e:
+                self._token_refresh_signal_stuck = signal_id
+                logger.warning(
+                    f"[TOKEN_HANDSHAKE] could not remove {config_reload_file} ({type(e).__name__}: {e}); "
+                    "this file is ignored from here on, and a new one written over it is still acted on"
+                )
 
             logger.info(" Token refresh cycle complete!")
 

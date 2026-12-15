@@ -48,12 +48,9 @@ from .billing_helpers import (
     CIRIS_PROXY_DOMAINS,
     create_billing_provider,
     create_billing_token_handler,
-    create_llm_token_handler,
     get_resource_monitor_for_billing,
     is_using_ciris_proxy,
     reinitialize_billing_provider,
-    update_llm_services_token,
-    update_service_token_if_ciris_proxy,
 )
 from .bootstrap_helpers import (
     check_mock_llm,
@@ -388,8 +385,8 @@ class CIRISRuntime(ServicePropertyMixin):
         # An in-process RESTART (mobile resume) reuses the module-level shutdown
         # service from the run that just ended; shed it if it belongs to a dead
         # loop, or the new runtime exits at birth / wedges on its Event (#1122).
-        from ciris_engine.logic.utils.shutdown_manager import reset_global_shutdown_service_if_stale
         from ciris_engine.logic.utils.path_resolution import get_logs_dir
+        from ciris_engine.logic.utils.shutdown_manager import reset_global_shutdown_service_if_stale
         from ciris_engine.logic.utils.stall_watchdog import install as install_stall_watchdog
 
         # Armed first, so a stall during startup is caught too.
@@ -702,6 +699,13 @@ class CIRISRuntime(ServicePropertyMixin):
                 logger.info("[_initialize_infrastructure] File logging initialized successfully")
             except Exception as e:
                 raise RuntimeError(f"CRITICAL: Failed to setup file logging: {e}")
+
+        # Read the CA bundle once, in a thread, before any service builds an
+        # HTTP client on this loop. Started here, not earlier, so the line
+        # saying which roots were loaded reaches the log.
+        from ciris_engine.logic.utils.tls_context import prepare_in_background
+
+        prepare_in_background()
 
     async def _verify_infrastructure(self) -> bool:
         """Verify infrastructure services are operational."""
@@ -1047,7 +1051,9 @@ class CIRISRuntime(ServicePropertyMixin):
 
             identity, _summary = await _extract_agent_identity(refresh_memory)
             if identity.profile is not None:
-                logger.info("[IDENTITY-PROFILE] re-checked: %s (%s)", identity.profile.status.value, identity.profile.reason)
+                logger.info(
+                    "[IDENTITY-PROFILE] re-checked: %s (%s)", identity.profile.status.value, identity.profile.reason
+                )
 
         set_profile_refresher(_refresh)
         try:
@@ -1060,7 +1066,9 @@ class CIRISRuntime(ServicePropertyMixin):
 
                 record_boot_profile(identity.profile.profile_digest, identity.profile.status.value)
                 logger.info(
-                    "[IDENTITY-PROFILE] checked at boot: %s (%s)", identity.profile.status.value, identity.profile.reason
+                    "[IDENTITY-PROFILE] checked at boot: %s (%s)",
+                    identity.profile.status.value,
+                    identity.profile.reason,
                 )
         except Exception as exc:  # noqa: BLE001 - boot must not fail on it; the first thought re-checks
             logger.warning("[IDENTITY-PROFILE] boot check failed (%s); the first thought checks it", type(exc).__name__)
@@ -1365,18 +1373,6 @@ class CIRISRuntime(ServicePropertyMixin):
     def _create_billing_token_handler(self, credit_provider: Any) -> Any:
         """Create handler for billing token refresh signals."""
         return create_billing_token_handler(credit_provider)
-
-    def _create_llm_token_handler(self) -> Any:
-        """Create handler for LLM service token refresh signals."""
-        return create_llm_token_handler(self)
-
-    def _update_llm_services_token(self, new_token: str) -> None:
-        """Update all LLM services that use CIRIS proxy with new token."""
-        update_llm_services_token(self, new_token)
-
-    def _update_service_token_if_ciris_proxy(self, service: Any, new_token: str, is_primary: bool = False) -> None:
-        """Update a service's API key if it uses CIRIS proxy."""
-        update_service_token_if_ciris_proxy(service, new_token, is_primary)
 
     async def _reinitialize_billing_provider(self) -> None:
         """Reinitialize billing provider after setup completes."""

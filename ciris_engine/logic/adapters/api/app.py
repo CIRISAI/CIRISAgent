@@ -41,6 +41,7 @@ from .routes import (
     transparency,
     users,
     verification,
+    verify_status,
     wa,
 )
 
@@ -370,6 +371,8 @@ def create_app(runtime: Any = None, adapter_config: Any = None) -> FastAPI:
         telemetry_export.router,
         audit.router,
         wa.router,
+        # One exact /v1/system path: the node's key and custody with the agent's attestation over it.
+        verify_status.router,
         auth_proxy.router,
         users.router,
         consent.router,

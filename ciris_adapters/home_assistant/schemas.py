@@ -6,7 +6,7 @@ Provides type-safe data structures for events, camera frames, and device states.
 
 from datetime import datetime
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Mapping, Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
@@ -101,6 +101,58 @@ class HADeviceState(BaseModel):
     domain: str = Field(default="", description="Entity domain (light, switch, etc.)")
 
 
+class HAResultingState(BaseModel):
+    """An entity's state after a control call, as Home Assistant reports it (its response, or a fresh read)."""
+
+    state: str = Field(..., description="The entity's state value (on, off, ...)")
+    brightness: Optional[int] = Field(default=None, ge=0, le=255, description="Light brightness, 0-255")
+    brightness_pct: Optional[int] = Field(default=None, ge=0, le=100, description="brightness as a percent, rounded")
+    color_mode: Optional[str] = Field(default=None, description="The light's colour mode")
+    color_temp_kelvin: Optional[int] = Field(default=None, description="Colour temperature in kelvin")
+    color_temp: Optional[int] = Field(default=None, description="Colour temperature in mireds")
+    rgb_color: Optional[List[int]] = Field(default=None, description="RGB colour")
+    hs_color: Optional[List[float]] = Field(default=None, description="Hue/saturation colour")
+    xy_color: Optional[List[float]] = Field(default=None, description="CIE xy colour")
+
+    @classmethod
+    def from_state(cls, state: str, attributes: Mapping[str, Any]) -> "HAResultingState":
+        brightness = attributes.get("brightness")
+        level = brightness if isinstance(brightness, int) and not isinstance(brightness, bool) else None
+        if isinstance(brightness, float):
+            level = int(round(brightness))
+
+        def _ints(key: str) -> Optional[List[int]]:
+            value = attributes.get(key)
+            return [int(v) for v in value] if isinstance(value, (list, tuple)) else None
+
+        def _floats(key: str) -> Optional[List[float]]:
+            value = attributes.get(key)
+            return [float(v) for v in value] if isinstance(value, (list, tuple)) else None
+
+        def _int(key: str) -> Optional[int]:
+            value = attributes.get(key)
+            return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+        mode = attributes.get("color_mode")
+        return cls(
+            state=state,
+            brightness=level,
+            brightness_pct=int(round(level * 100 / 255)) if level is not None else None,
+            color_mode=mode if isinstance(mode, str) else None,
+            color_temp_kelvin=_int("color_temp_kelvin"),
+            color_temp=_int("color_temp"),
+            rgb_color=_ints("rgb_color"),
+            hs_color=_floats("hs_color"),
+            xy_color=_floats("xy_color"),
+        )
+
+    def summary(self) -> str:
+        """"on, brightness 3 (1%)" -- the state and the brightness when there is one."""
+        if self.brightness is None:
+            return self.state
+        return f"{self.state}, brightness {self.brightness} ({self.brightness_pct}%)"
+
+
 class HAAutomationResult(BaseModel):
     """Result of triggering a Home Assistant automation."""
 
@@ -109,6 +161,13 @@ class HAAutomationResult(BaseModel):
     success: bool = Field(..., description="Whether the action succeeded")
     timestamp: datetime = Field(default_factory=datetime.now, description="When the action was performed")
     error: Optional[str] = Field(default=None, description="Error message if action failed")
+    note: Optional[str] = Field(
+        default=None,
+        description="What a success that changed nothing found, e.g. 'already at on, brightness 128 (50%)'",
+    )
+    resulting_state: Optional[HAResultingState] = Field(
+        default=None, description="The entity's state after the call (HA's response, or a fresh read)"
+    )
 
 
 class HANotification(BaseModel):

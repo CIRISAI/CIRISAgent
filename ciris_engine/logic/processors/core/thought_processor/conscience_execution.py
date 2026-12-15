@@ -164,6 +164,7 @@ class ConscienceExecutionPhase:
         # rather than spelunking through system_snapshot-as-dma-bag.
         idma_result = idma_of(dma_results)
 
+        from ciris_engine.logic.formatters.context_enrichment import enrichment_entries_of
         from ciris_engine.logic.formatters.verified_sender import verified_sender_of
 
         conscience_task = self._task_for_conscience(thought or thought_item)
@@ -184,6 +185,8 @@ class ConscienceExecutionPhase:
             # this step again with the SAME thought_item, so it spends the
             # remainder, never a fresh budget.
             deadline=getattr(thought_item, "deadline", None),
+            # The context-enrichment results the drafter was shown: IRIS-G's record lists them (phone, 2026-12-14).
+            context_enrichment=enrichment_entries_of(processing_context),
         )
 
         # CRITICAL: Run bypass consciences FIRST, even for exempt actions

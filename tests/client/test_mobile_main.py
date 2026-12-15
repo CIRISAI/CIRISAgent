@@ -91,7 +91,8 @@ class TestSetupAndroidEnvironment:
         assert os.environ.get("CIRIS_OFFLINE_MODE") == "true"
         assert os.environ.get("CIRIS_CLOUD_SYNC") == "false"
         assert os.environ.get("CIRIS_MAX_WORKERS") == "1"
-        assert os.environ.get("CIRIS_API_HOST") == "0.0.0.0"
+        # Loopback since 3.0.10; see test_phone_api_bind_and_identity.py for the identity that did not move.
+        assert os.environ.get("CIRIS_API_HOST") == "127.0.0.1"
         assert os.environ.get("CIRIS_API_PORT") == "8080"
 
     def test_android_environment_loads_env_file(self, tmp_path, monkeypatch, caplog):
@@ -225,6 +226,8 @@ class TestStartMobileRuntime:
                     ):
                         from android.app.src.main.python import mobile_main
 
+                        # No explicit host: patch.dict puts the environment back afterwards.
+                        os.environ.pop("CIRIS_API_HOST", None)
                         await mobile_main.start_mobile_runtime()
 
                         # Verify runtime was created with correct parameters
@@ -233,8 +236,10 @@ class TestStartMobileRuntime:
 
                         assert call_kwargs["adapter_types"] == ["api"]
                         assert call_kwargs["interactive"] is False
-                        assert call_kwargs["host"] == "0.0.0.0"
+                        assert call_kwargs["host"] == "127.0.0.1"
                         assert call_kwargs["port"] == 8080
+                        # It listens on loopback and is still called what it always was.
+                        assert call_kwargs["startup_channel_id"] == "api_0.0.0.0_8080"
 
                         # Verify lifecycle methods were called
                         mock_runtime.initialize.assert_awaited_once()

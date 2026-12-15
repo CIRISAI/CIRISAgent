@@ -963,6 +963,12 @@ async def add_provider(
             },
         )
 
+        # A provider that points at the CIRIS proxy authenticates with the hour-lived ID token, like any
+        # other proxy service: it must hear token_refreshed, or it is dead an hour after it is added.
+        signal_bus = getattr(getattr(request.app.state, "resource_monitor", None), "signal_bus", None)
+        if signal_bus is not None and service.listen_for_token_refresh(signal_bus):
+            logger.info(f"LLM provider '{provider_name}' listens for token refreshes")
+
         logger.info(f"Added LLM provider '{provider_name}' with priority {body.priority.value}")
 
         # Persist provider configuration for restart survival (both graph AND .env)

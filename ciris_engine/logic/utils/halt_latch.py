@@ -28,6 +28,7 @@ from typing import Any, Awaitable, Callable, Dict, Iterator, List, Mapping, Opti
 
 import httpx
 
+from ciris_engine.logic.utils.tls_context import shared_ssl_context
 from ciris_engine.schemas.runtime.accord_halt import (
     ACCORD_HALT_EXEMPT_ACTS,
     ACT_SCOPED_BACKSTOP_CALLS,
@@ -188,7 +189,7 @@ def _read_from_node_sync() -> AccordHaltState:
     if fold_status() is None:
         return _closed(AccordHaltReading.NO_NODE, "no node in this deployment (CIRIS_NODE_FOLD=false)")
     try:
-        with httpx.Client(timeout=HALT_READ_TIMEOUT_SECONDS) as client:
+        with httpx.Client(timeout=HALT_READ_TIMEOUT_SECONDS, verify=shared_ssl_context()) as client:
             response = client.get(HALT_STATUS_URL)
     except httpx.TimeoutException as e:
         return _closed(AccordHaltReading.NODE_TIMEOUT, f"{type(e).__name__}: {e}")

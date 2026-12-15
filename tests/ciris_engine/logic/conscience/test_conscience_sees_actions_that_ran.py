@@ -57,9 +57,19 @@ async def test_no_record_means_no_record_segment() -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("name", ["voice", "fidelity"])
-async def test_only_iris_g_reads_the_record(name: str) -> None:
+async def test_voice_never_reads_the_record() -> None:
     with patch(_RECORD_FN, return_value=RECORD) as record_fn:
-        calls, _ = await kg.capture_shard(name, "plain", action=ACTION)
+        calls, _ = await kg.capture_shard("voice", "plain", action=ACTION)
     record_fn.assert_not_called()
     assert RECORD not in json.dumps([m.content for c in calls for m in c["messages"]])
+
+
+@pytest.mark.asyncio
+async def test_fidelity_reads_the_same_record_since_policy_v8() -> None:
+    """Eric, 2026-12-14: "fidelity needs to see the record" -- the same engine-only factual record IRIS-G gets."""
+    with patch(_RECORD_FN, return_value=RECORD) as record_fn:
+        calls, _ = await kg.capture_shard("fidelity", "plain", action=ACTION)
+    record_fn.assert_called_once_with(
+        "task1", "default", "en", factual=True, amendments_in_force=[], received_from=None, received_on=None
+    )
+    assert RECORD in calls[0]["messages"][-1].content

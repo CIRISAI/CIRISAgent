@@ -50,7 +50,7 @@ def _registry() -> Any:
 
 def test_the_factual_record_names_the_ticket_a_done_tool_filed() -> None:
     record = format_action_record([_tool(ThoughtStatus.COMPLETED, ["PROP-039D7A"])], "en", factual=True)
-    assert "- TOOL create_ticket: done [ticket PROP-039D7A]" in record
+    assert "- ACTION OF THIS TASK: TOOL create_ticket: done [ticket PROP-039D7A]" in record
 
 
 def test_a_failed_tool_shows_no_ticket() -> None:

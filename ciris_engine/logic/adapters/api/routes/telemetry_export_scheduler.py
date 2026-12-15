@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional, cast
 
 import httpx
 
+from ciris_engine.logic.utils.tls_context import shared_ssl_context
 from ciris_engine.schemas.types import JSONDict
 
 from .telemetry_converters import convert_to_graphite, convert_to_prometheus
@@ -85,7 +86,7 @@ class TelemetryExportScheduler:
         logger.info("=" * 60)
 
         self._running = True
-        self._client = httpx.AsyncClient(timeout=30.0)
+        self._client = httpx.AsyncClient(timeout=30.0, verify=shared_ssl_context())
         self._scheduler_task = asyncio.create_task(self._scheduler_loop())
 
     async def stop(self) -> None:

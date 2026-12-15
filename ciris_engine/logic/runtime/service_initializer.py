@@ -1072,19 +1072,20 @@ This directory contains critical cryptographic keys for the CIRIS system.
 
         # Detect provider and get appropriate API key
         from ciris_engine.logic.services.runtime.llm_service import (
+            PRIMARY_BASE_URL_ENV,
+            PRIMARY_MODEL_ENV,
             LLMProvider,
             OpenAIConfig,
             _detect_provider_from_env,
-            _get_api_key_for_provider,
+            first_env,
+            provider_api_key_from_env,
         )
         from ciris_engine.logic.services.runtime.llm_service.service import _is_placeholder_api_key
 
         provider = _detect_provider_from_env()
-        api_key = _get_api_key_for_provider(provider)
-
-        # Fall back to CIRIS_OPENAI_API_KEY / OPENAI_API_KEY for backward compatibility
-        if not api_key:
-            api_key = os.environ.get("CIRIS_OPENAI_API_KEY") or os.environ.get("OPENAI_API_KEY") or ""
+        # The provider's own key, then CIRIS_OPENAI_API_KEY / OPENAI_API_KEY for backward compatibility. A
+        # reload asks the same function, so it cannot resolve the primary's key differently.
+        api_key = provider_api_key_from_env(provider)
 
         if not api_key:
             # No primary API key - persisted runtime providers will be loaded after this returns
@@ -1100,7 +1101,7 @@ This directory contains critical cryptographic keys for the CIRIS system.
         base_urls = None  # Multi-endpoint support for CIRIS proxy
         is_ciris_proxy_url_checked = False
         if provider in (LLMProvider.OPENAI, LLMProvider.OPENAI_COMPATIBLE):
-            base_url = os.environ.get("OPENAI_API_BASE") or self._get_llm_service_config_value(
+            base_url = first_env(PRIMARY_BASE_URL_ENV) or self._get_llm_service_config_value(
                 config, "llm_endpoint", None
             )
             # Check if this is a CIRIS proxy URL - if so, use multi-endpoint failover
@@ -1187,12 +1188,10 @@ This directory contains critical cryptographic keys for the CIRIS system.
             LLMProvider.ANTHROPIC: "claude-sonnet-4-20250514",
             LLMProvider.GOOGLE: "gemini-2.0-flash",
         }
-        model_name = (
-            os.environ.get("CIRIS_LLM_MODEL_NAME")  # CIRIS_ prefix preferred
-            or os.environ.get("OPENAI_MODEL_NAME")  # OpenAI SDK convention
-            or os.environ.get("OPENAI_MODEL")
-            or os.environ.get("LLM_MODEL")
-            or self._get_llm_service_config_value(config, "llm_model", default_models.get(provider, ""))
+        # PRIMARY_MODEL_ENV: CIRIS_LLM_MODEL_NAME (CIRIS_ prefix preferred), OPENAI_MODEL_NAME (OpenAI SDK
+        # convention), OPENAI_MODEL, LLM_MODEL. A reload reads the same names in the same order.
+        model_name = first_env(PRIMARY_MODEL_ENV) or self._get_llm_service_config_value(
+            config, "llm_model", default_models.get(provider, "")
         )
 
         # LOUDLY LOG AND REFUSE, rather than boot a provider that cannot work.
@@ -1326,6 +1325,13 @@ This directory contains critical cryptographic keys for the CIRIS system.
             time_service=self.time_service,
             service_name=service_name,
         )
+        # The primary is the service these environment variables configure: a settings change rewrites them
+        # in .env and signals a reload, and the primary takes them up. The base URL only where the provider
+        # reads one from the environment at all.
+        primary_base_url_env = (
+            PRIMARY_BASE_URL_ENV if provider in (LLMProvider.OPENAI, LLMProvider.OPENAI_COMPATIBLE) else ()
+        )
+        openai_service.follow_env_settings(primary_base_url_env, PRIMARY_MODEL_ENV)
         await openai_service.start()
 
         # Register primary
@@ -1342,12 +1348,16 @@ This directory contains critical cryptographic keys for the CIRIS system.
         self._llm_replica_services: List[Any] = []
         for i in range(2, replica_count + 1):
             replica_name = f"{service_name}_{i}"
+            # Its own copy of the config. The replicas shared the primary's object, so when the primary
+            # swapped its key on a refresh each replica found the key "unchanged" and left the expired
+            # token on its own client.
             replica_service = OpenAICompatibleClient(
-                config=llm_config,
+                config=llm_config.model_copy(deep=True),
                 telemetry_service=self.telemetry_service,
                 time_service=self.time_service,
                 service_name=replica_name,
             )
+            replica_service.follow_env_settings(primary_base_url_env, PRIMARY_MODEL_ENV)
             await replica_service.start()
             if self.service_registry:
                 self.service_registry.register_service(
@@ -1378,9 +1388,12 @@ This directory contains critical cryptographic keys for the CIRIS system.
 
         # Register token refresh signal handler for ciris.ai authentication
         # This connects the LLM service to ResourceMonitor's signal bus
-        if self.resource_monitor_service and hasattr(self.resource_monitor_service, "signal_bus"):
-            self.resource_monitor_service.signal_bus.register("token_refreshed", openai_service.handle_token_refreshed)
+        if await self._register_token_refresh(openai_service):
             logger.info("Registered LLM service token refresh handler with ResourceMonitor")
+        # Each replica is its own client holding its own copy of the key, and none was registered: after the
+        # first hourly refresh the replicas kept the expired token.
+        for replica in self._llm_replica_services:
+            await self._register_token_refresh(replica)
 
         # Auto-register CIRIS proxy fallback if primary is a local/non-CIRIS URL
         # This ensures cloud fallback is always available when using local inference
@@ -1403,8 +1416,10 @@ This directory contains critical cryptographic keys for the CIRIS system.
 
         google_id_token, _tok_var = read_proxy_token()
 
-        # Check if secondary LLM is CIRIS proxy (requires JWT auth, not API key)
-        is_ciris_proxy_secondary = "ciris.ai" in second_base_url
+        # Check if secondary LLM is CIRIS proxy (requires JWT auth, not API key). The one predicate: this
+        # looked for the substring ciris.ai, which no proxy host matches, so a secondary on the EU proxy was
+        # built from CIRIS_OPENAI_API_KEY_2 (a token from the day of setup) and corrected afterwards.
+        is_ciris_proxy_secondary = is_ciris_proxy_url(second_base_url)
 
         if is_ciris_proxy_secondary and google_id_token:
             # Skip secondary CIRIS proxy if user has disabled CIRIS services
@@ -1481,11 +1496,9 @@ This directory contains critical cryptographic keys for the CIRIS system.
                 metadata={"provider": "openai_secondary", "model": model_name, "base_url": base_url},
             )
 
-        # Only register token refresh handler for CIRIS proxy secondaries
-        # Non-proxy secondaries use CIRIS_OPENAI_API_KEY_2 which isn't refreshed by Android
-        is_ciris_proxy = any(domain in base_url for domain in ("ciris.ai", "ciris-services"))
-        if is_ciris_proxy and self.resource_monitor_service and hasattr(self.resource_monitor_service, "signal_bus"):
-            self.resource_monitor_service.signal_bus.register("token_refreshed", service.handle_token_refreshed)
+        # The service decides: a secondary on the CIRIS proxy listens; one with its own key
+        # (CIRIS_OPENAI_API_KEY_2, which no refresh rewrites) does not.
+        if await self._register_token_refresh(service):
             logger.info("Registered secondary LLM service token refresh handler (CIRIS proxy)")
 
         logger.info(f"Secondary LLM service initialized: {model_name}")
@@ -1546,10 +1559,21 @@ This directory contains critical cryptographic keys for the CIRIS system.
             )
 
         # Register token refresh handler
-        if self.resource_monitor_service and hasattr(self.resource_monitor_service, "signal_bus"):
-            self.resource_monitor_service.signal_bus.register("token_refreshed", service.handle_token_refreshed)
+        await self._register_token_refresh(service)
 
         logger.info(f"[OK] CIRIS proxy fallback initialized: {model_name} ({len(base_urls)} endpoints)")
+
+    async def _register_token_refresh(self, service: Any) -> bool:
+        """Let `service` hear token_refreshed if a refresh has anything to give it. Returns whether it listens.
+
+        Called for EVERY LLM service this class builds. What is registered, for which services, and the
+        catch-up for a token that arrived while the service was being built are the service's own business:
+        `OpenAICompatibleClient.listen_for_token_refresh`, which the runtime add-provider route calls too.
+        """
+        monitor = self.resource_monitor_service
+        if not monitor or not hasattr(monitor, "signal_bus"):
+            return False
+        return bool(service.listen_for_token_refresh(monitor.signal_bus))
 
     async def _load_persisted_runtime_llm_providers(self) -> None:
         """Load runtime LLM providers that were persisted to config.
@@ -1619,6 +1643,10 @@ This directory contains critical cryptographic keys for the CIRIS system.
                             "restored_from_persistence": True,
                         },
                     )
+                    # One that points at the CIRIS proxy holds the token of the day it was added: it is given
+                    # today's here, and hears every refresh after.
+                    if await self._register_token_refresh(service):
+                        logger.info(f"Restored LLM provider '{provider_name}' listens for token refreshes")
 
                     logger.info(f"Restored runtime LLM provider '{provider_name}' with priority {config.priority}")
 

@@ -2804,12 +2804,12 @@
     "files_save_copy": "Guardar una copia",
     "files_saved_to": "Guardado en {path}",
     "files_save_failed": "No se pudo guardar una copia en este dispositivo.",
-    "files_render_awaiting_node": "Las vistas previas de {format} provienen de una copia segura que este dispositivo genera primero. Este dispositivo todavía no puede hacerlo. Guarda una copia para abrirlo.",
+    "files_render_awaiting_node": "Los archivos {format} todavía no se pueden previsualizar. Una vista previa se genera a partir de una copia segura del archivo, y la creación de esa copia todavía no está implementada. Esto no es un fallo de tu dispositivo. Guarda una copia para abrirlo.",
     "files_render_refused": "Los archivos {format} nunca se abren aquí: pueden ejecutar código o cargar contenido desde otro lugar.",
     "files_render_not_utf8": "Este texto no es UTF-8 válido, así que no se muestra. Una representación adivinada podría decir algo que el archivo no dice.",
     "files_render_mismatch": "Este archivo dice ser {declared}, pero sus bytes son {sniffed}. No se muestra ni se guarda.",
     "files_render_polyglot": "Este archivo {format} tiene un segundo archivo oculto dentro, así que no se muestra ni se guarda.",
-    "files_save_blocked": "Guardar no está disponible: este tipo de archivo puede ejecutar código en tu dispositivo, o no es lo que dice ser.",
+    "files_save_blocked": "Guardar no está disponible: este tipo de archivo puede ejecutar código en tu dispositivo.",
     "files_empty_family": "Este hogar todavía no tiene archivos. Lo que añadas aquí llega a todos los dispositivos que lo forman.",
     "files_no_household": "No se ha elegido ningún hogar. Elige uno en Familia › Reglas y sus archivos aparecerán aquí.",
     "files_no_household_yet": "Todavía no formas parte de ningún hogar. Forma uno en Familia › Reglas y sus archivos aparecerán aquí.",
@@ -4775,7 +4775,15 @@
     "signin_link_missing_proof": "No había ningún inicio de sesión para vincular: faltaban tanto el inicio de sesión retenido como el token del proveedor.",
     "signin_link_bad_request": "El nodo no pudo leer la solicitud, así que no se vinculó nada.",
     "signin_link_store_unavailable": "El nodo no pudo usar sus cuentas en este momento, así que el inicio de sesión no se vinculó. Vuelve a intentarlo.",
-    "on_device_not_yet": "Necesita más pruebas. Próximamente. Por ahora, usa tu propia clave API con un proveedor (BYOK)."
+    "on_device_not_yet": "Necesita más pruebas. Próximamente. Por ahora, usa tu propia clave API con un proveedor (BYOK).",
+    "logs_download_device_saved": "Se guardaron los registros de este dispositivo en {where}",
+    "logs_unread_agent": "El agente no responde, así que solo se muestran las líneas de este dispositivo.",
+    "logs_unread_device": "El registro propio de este dispositivo no se pudo leer, así que solo se muestran las líneas del agente.",
+    "logs_paused_call": "Pausado durante una llamada. Toca actualizar para cargar ahora.",
+    "logs_show_in_folder": "Mostrar en carpeta",
+    "debug_logs_full_saved_to": "Registros completos del agente y del dispositivo guardados en: {path}",
+    "source_device": "Dispositivo",
+    "files_save_picture_only": "Este archivo llegó con datos adicionales después de la imagen. Una copia guardada es la imagen sin esos datos."
   },
   "prompts": {
     "formatters": {

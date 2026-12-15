@@ -6,11 +6,11 @@ from typing import List
 from ciris_engine.schemas.runtime.canonical_peer import CanonicalBootstrapPeer
 
 # Version information
-CIRIS_VERSION = "3.0.9-stable"
+CIRIS_VERSION = "3.0.10-stable"
 ACCORD_VERSION = "1.2-Beta"
 CIRIS_VERSION_MAJOR = 3
 CIRIS_VERSION_MINOR = 0
-CIRIS_VERSION_PATCH = 9
+CIRIS_VERSION_PATCH = 10
 CIRIS_VERSION_BUILD = 0
 CIRIS_VERSION_STAGE = "stable"
 CIRIS_CODENAME = "Context Engineering"  # Codename for this release
@@ -34,6 +34,12 @@ DEFAULT_NUM_ROUNDS = 10
 # Configure via CIRIS_API_HOST environment variable
 DEFAULT_API_HOST = "127.0.0.1"  # Secure default - localhost only
 DEFAULT_API_PORT = 8080
+
+# Where an app that carries the agent inside it (Android, iOS) listens: loopback. The app is the API's only
+# caller, and nothing on the same Wi-Fi should reach it. An explicit CIRIS_API_HOST (environment or the home's
+# .env) still wins. It lives here, not beside the adapter, because a phone's entry point reads it while it is
+# still setting up the environment the adapter package is imported under.
+PHONE_API_BIND_HOST = "127.0.0.1"
 
 # Timezone and datetime parsing constants
 UTC_TIMEZONE_SUFFIX = "+00:00"

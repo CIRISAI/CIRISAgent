@@ -2899,12 +2899,12 @@
     "files_save_copy": "복사본 저장",
     "files_saved_to": "{path}에 저장됨",
     "files_save_failed": "이 기기에 복사본을 저장하지 못했습니다.",
-    "files_render_awaiting_node": "{format}의 미리보기는 이 기기가 먼저 만드는 안전한 사본에서 생성됩니다. 이 기기는 아직 그렇게 할 수 없습니다. 열려면 사본을 저장하세요.",
+    "files_render_awaiting_node": "{format} 파일은 아직 미리 볼 수 없습니다. 미리보기는 파일의 안전한 사본에서 생성되는데, 그 사본을 만드는 기능이 아직 구현되지 않았습니다. 이는 사용자의 기기 문제가 아닙니다. 열어보려면 사본을 저장하세요.",
     "files_render_refused": "{format} 파일은 여기서 절대 열리지 않습니다. 코드를 실행하거나 외부에서 무언가를 불러올 수 있기 때문입니다.",
     "files_render_not_utf8": "이 텍스트는 유효한 UTF-8이 아니므로 표시되지 않습니다. 추측한 렌더링은 파일에 없는 내용을 나타낼 수 있습니다.",
     "files_render_mismatch": "이 파일은 자신이 {declared}라고 밝히지만, 실제 바이트는 {sniffed}입니다. 표시되거나 저장되지 않습니다.",
     "files_render_polyglot": "이 {format} 파일 안에는 두 번째 파일이 숨겨져 있어, 표시되거나 저장되지 않습니다.",
-    "files_save_blocked": "저장은 제공되지 않습니다. 이런 종류의 파일은 기기에서 코드를 실행하거나, 스스로 밝힌 것과 다를 수 있습니다.",
+    "files_save_blocked": "저장이 제공되지 않습니다: 이런 종류의 파일은 사용자의 기기에서 코드를 실행할 수 있습니다.",
     "files_empty_family": "이 가구에는 아직 파일이 없습니다. 여기에 추가하는 항목은 가구의 모든 기기에 전달됩니다.",
     "files_no_household": "선택된 가구가 없습니다. 패밀리 › 규칙에서 하나를 선택하면 해당 파일이 여기에 표시됩니다.",
     "files_no_household_yet": "아직 가구에 속해 있지 않습니다. 패밀리 › 규칙에서 가구를 만들면 해당 파일이 여기에 표시됩니다.",
@@ -4775,7 +4775,15 @@
     "signin_link_store_unavailable": "노드가 지금 계정을 사용할 수 없어 로그인이 연결되지 않았습니다. 다시 시도하세요.",
     "setup_apply_link": "로그인이 소유자인 사용자에게 도달하도록 설정하세요",
     "setup_apply_owner_password": "이 기기의 소유자로서 사용할 비밀번호를 설정하세요",
-    "on_device_not_yet": "추가 테스트가 필요합니다. 곧 출시될 예정입니다. 지금은 제공업체와 함께 자체 API 키(BYOK)를 사용하세요."
+    "on_device_not_yet": "추가 테스트가 필요합니다. 곧 출시될 예정입니다. 지금은 제공업체와 함께 자체 API 키(BYOK)를 사용하세요.",
+    "logs_download_device_saved": "이 기기의 로그를 {where}에 저장했습니다",
+    "logs_unread_agent": "에이전트가 응답하지 않아 이 기기의 로그만 표시됩니다.",
+    "logs_unread_device": "이 기기 자체의 로그를 읽을 수 없어 에이전트의 로그만 표시됩니다.",
+    "logs_paused_call": "통화 중 일시 중지되었습니다. 지금 불러오려면 새로고침을 탭하세요.",
+    "logs_show_in_folder": "폴더에서 보기",
+    "debug_logs_full_saved_to": "전체 에이전트 및 기기 로그를 {path}에 저장했습니다",
+    "source_device": "기기",
+    "files_save_picture_only": "이 파일에는 사진 뒤에 추가 데이터가 포함되어 있습니다. 저장된 사본은 그 데이터를 제외한 사진입니다."
   },
   "prompts": {
     "formatters": {

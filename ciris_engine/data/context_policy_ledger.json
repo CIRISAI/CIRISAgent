@@ -8,7 +8,7 @@
     "5": "4a292f5a08d72c31c4a2fa41f4c3eefabe44cabb1fee41731c96258aff3b1ef1",
     "6": "8ada0f33a00004a48e6211a7d1cdab5f042f88d0de645fbe5726fc27402538a1",
     "7": "68b9e95434f4ff416000735aea8ed13c8cae59a6df3b65ed3ac3d7bca01a765c",
-    "8": "13ae0747eee64228db6eab461f87d06f710d35bb5e666a82887953c2993b3b30"
+    "8": "c6648f12663c41c0daf35d4eff5685c087ccf3bf822bb6a7060eb18e49422f56"
   },
   "history": [
     {
@@ -133,6 +133,13 @@
     {
       "version": 8,
       "sha256": "13ae0747eee64228db6eab461f87d06f710d35bb5e666a82887953c2993b3b30",
+      "commit": "1371fa510",
+      "date": "2026-12-14",
+      "status": "superseded before release: the second v8 (#1465 first cut, fidelity without the action record); not version 8"
+    },
+    {
+      "version": 8,
+      "sha256": "c6648f12663c41c0daf35d4eff5685c087ccf3bf822bb6a7060eb18e49422f56",
       "commit": "fix/3.0.10-judges-enrichment-followup",
       "date": "2026-12-14",
       "status": "canonical: release/3.0.10, unreleased (judges see the context-enrichment results: tool_output in full at fidelity only; govrule and govrecord get the engine line and a digest; voice keeps its stub)"

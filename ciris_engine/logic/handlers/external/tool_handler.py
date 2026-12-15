@@ -38,6 +38,12 @@ class ToolHandler(BaseActionHandler):
         store: Dict[str, str] = self.__dict__.setdefault("_failure_class_store", {})
         return store
 
+    @property
+    def _tool_results(self) -> Dict[str, str]:
+        """thought id -> what its tool call returned (bounded JSON), from execution to completion of that thought."""
+        store: Dict[str, str] = self.__dict__.setdefault("_tool_result_store", {})
+        return store
+
     async def handle(
         self, result: ActionSelectionDMAResult, thought: Thought, dispatch_context: DispatchContext
     ) -> Optional[str]:
@@ -249,6 +255,10 @@ class ToolHandler(BaseActionHandler):
             )
             self._log_tool_result_data(tool_result)
             self._record_tool_effects(thought_id, tool_result)
+            if tool_result.data:
+                from ciris_engine.logic.formatters.context_enrichment import enrichment_output_text
+
+                self._tool_results[thought_id] = enrichment_output_text(tool_result.data)
 
             # Build result info
             if tool_result.success:
@@ -390,6 +400,7 @@ class ToolHandler(BaseActionHandler):
             status=final_status,
             outcome=follow_up_info[:_OUTCOME_MAX_CHARS],
             failure_class=None if success else self._failure_classes.pop(thought_id, "failed"),
+            tool_result=self._tool_results.pop(thought_id, None),
         )
 
         if not follow_up_id:

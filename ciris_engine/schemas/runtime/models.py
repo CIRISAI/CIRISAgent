@@ -280,6 +280,13 @@ class FinalAction(BaseModel):
             "Read back into later follow-ups' action record, so the next round knows what ran."
         ),
     )
+    tool_result: Optional[str] = Field(
+        None,
+        description=(
+            "What a TOOL action's call returned (its result data), as indented JSON cut at the enrichment bound. "
+            "Untrusted tool bytes: shown only to IRIS-F, as a tool_output segment beside the record (policy v8)"
+        ),
+    )
     failure_class: Optional[str] = Field(
         None,
         description=(

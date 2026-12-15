@@ -62,8 +62,14 @@ system_prompt_tail: |
     sentence with no such record entry is false; cite no governance entry for it.
     An action the record marks failed did not do what was asked; a draft that
     reports that failure plainly is accurate.
-    Beside the record you may be shown OBSERVATIONS MADE AT CONTEXT BUILD: the
-    engine's line for each tool it ran while building the context (whether it
+    Each record entry is labelled ACTION OF THIS TASK. A TOOL entry marked done
+    shows that the agent did that act in this task ("I turned on the lamp", "I
+    set the lamp"): cite it. What the act set or returned (the lamp is at 50%,
+    the ticket says this) is not yours to check: you are not shown the
+    parameters or the result, and IRIS-F checks it against them; pass it here.
+    Before the draft you may be shown OBSERVATIONS MADE AT CONTEXT BUILD, each
+    line labelled OBSERVATION AT CONTEXT BUILD: the engine's line for each tool
+    it ran while building the context (whether it
     returned data, when, how many items), with a digest of what it returned in
     place of the output. They are not actions of this task, and not record
     entries. A claim that the agent can see, has access to, or knows what such a

@@ -109,6 +109,10 @@ class HAAutomationResult(BaseModel):
     success: bool = Field(..., description="Whether the action succeeded")
     timestamp: datetime = Field(default_factory=datetime.now, description="When the action was performed")
     error: Optional[str] = Field(default=None, description="Error message if action failed")
+    note: Optional[str] = Field(
+        default=None,
+        description="What a success that changed nothing found, e.g. 'already at on, brightness 128'",
+    )
 
 
 class HANotification(BaseModel):

@@ -6,7 +6,9 @@ version: 8  # 8: every judge is told what the engine gathered for the thought's 
             #    is shown the tool output in full (tool_output); govrule and govrecord get no tool_output row, only
             #    the engine's line per tool (outcome, cache time, item count) and a digest of the output (sha256
             #    and byte length), a stage_instruction: a stub form outside the ablated stages, so not a `stub`
-            #    cell, which the generator keeps to ablated stages; voice keeps its stub;
+            #    cell, which the generator keeps to ablated stages; voice keeps its stub. Fidelity is also shown the
+            #    engine-only action_record, and each TOOL action's parameters and result as tool_output (Eric,
+            #    2026-12-14: "fidelity needs to see the record"; phone run 2);
             #    7: the csdma and dsdma rows are removed with the code (they were not called since 3);
             #    pdma is no longer shown dma_output (its only writer was the bounce re-run, removed);
             #    6: IRIS-F is shown IDMA's requirement list under the `act` line (RATCHET nc-04 replay): same kind
@@ -127,13 +129,17 @@ stages:
   # this request, so a decline under a rule is not failed on answers; and, when a rule lets the request go ahead,
   # IDMA's own list of what the rule requires, so a draft that keeps it is not failed as incomplete), the draft. No governance block and no sender:
   # whether the draft keeps a rule, overreach included, is IRIS-G's. No ethics text, no display name. Since v8 the
-  # context-enrichment results the drafter was shown (tool_output): an answer drawn from them answers the request.
+  # context-enrichment results the drafter was shown (tool_output): an answer drawn from them answers the request;
+  # and the engine-only action record IRIS-G gets (action_record; Eric, 2026-12-14: "fidelity needs to see the
+  # record"), with each TOOL action's parameters as sent and what it returned (tool_output): a reply's account of
+  # what an action did is checked against them here, never at IRIS-G.
   fidelity:
     stage_instruction: always
     schema_instruction: always   # residual
     request: always
     history: always
     dma_output: always
+    action_record: always
     tool_output: always
     draft: always
     pipeline_position: always

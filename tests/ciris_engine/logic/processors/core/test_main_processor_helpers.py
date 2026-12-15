@@ -509,6 +509,8 @@ class TestAgentProcessorHelpers:
         main_processor._process_regular_state = AsyncMock(return_value=(1, 0, False))
         main_processor._calculate_round_delay = Mock(return_value=1.0)
         main_processor._handle_delay_with_stop_check = AsyncMock(return_value=True)
+        main_processor._handle_work_delay = AsyncMock(return_value=True)
+        main_processor._round_delay_throttled = False
 
         # Mock state manager
         main_processor.state_manager.get_state = Mock(return_value=AgentState.WORK)
@@ -524,7 +526,7 @@ class TestAgentProcessorHelpers:
         main_processor._handle_shutdown_transitions.assert_called_once()
         main_processor._process_regular_state.assert_called_once()
         main_processor._calculate_round_delay.assert_called_once()
-        main_processor._handle_delay_with_stop_check.assert_called_once()
+        main_processor._handle_work_delay.assert_called_once()
 
 
 class TestProcessSingleRoundHelpers:
@@ -650,12 +652,28 @@ class TestProcessSingleRoundHelpers:
         """Test _handle_round_delay helper method."""
         main_processor._calculate_round_delay = Mock(return_value=2.0)
         main_processor._handle_delay_with_stop_check = AsyncMock(return_value=True)
+        main_processor._handle_work_delay = AsyncMock(return_value=True)
 
-        result = await main_processor._handle_round_delay(AgentState.WORK)
-
+        # Outside WORK: the plain stop-checked sleep.
+        result = await main_processor._handle_round_delay(AgentState.PLAY)
         assert result is True
-        main_processor._calculate_round_delay.assert_called_once_with(AgentState.WORK)
+        main_processor._calculate_round_delay.assert_called_once_with(AgentState.PLAY)
         main_processor._handle_delay_with_stop_check.assert_called_once_with(2.0)
+        main_processor._handle_work_delay.assert_not_called()
+
+        # In WORK, unthrottled: the wait that new work ends early.
+        main_processor._handle_delay_with_stop_check.reset_mock()
+        main_processor._round_delay_throttled = False
+        assert await main_processor._handle_round_delay(AgentState.WORK) is True
+        main_processor._handle_work_delay.assert_called_once_with(2.0)
+        main_processor._handle_delay_with_stop_check.assert_not_called()
+
+        # In WORK under THROTTLE: the full sleep, never cut short.
+        main_processor._handle_work_delay.reset_mock()
+        main_processor._round_delay_throttled = True
+        assert await main_processor._handle_round_delay(AgentState.WORK) is True
+        main_processor._handle_delay_with_stop_check.assert_called_once_with(2.0)
+        main_processor._handle_work_delay.assert_not_called()
 
 
 # TestFallbackSingleStepHelpers class removed - violates FAIL FAST principle

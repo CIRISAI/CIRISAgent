@@ -2,13 +2,11 @@
 # Closed vocabulary: every name below must be one of the enums in gen_contract_policy.py; the generator rejects anything else.
 version: 8  # 8: every judge is told what the engine gathered for the thought's context (Eric, 2026-12-14: "Judges
             #    should see enrichment data"; phone, 2026-12-14: "I can see your Home Assistant devices" failed
-            #    three times against a record that said nothing ran). The split (RATCHET review of #1464): fidelity
-            #    is shown the tool output in full (tool_output); govrule and govrecord get no tool_output row, only
-            #    the engine's line per tool (outcome, cache time, item count) and a digest of the output (sha256
-            #    and byte length), a stage_instruction: a stub form outside the ablated stages, so not a `stub`
-            #    cell, which the generator keeps to ablated stages; voice keeps its stub. Fidelity is also shown the
-            #    engine-only action_record, and each TOOL action's parameters and result as tool_output (Eric,
-            #    2026-12-14: "fidelity needs to see the record"; phone run 2);
+            #    three times against a record that said nothing ran). After phone runs 2 and 3, Eric: "Just show
+            #    the tool results to all the judges ... it is all tool results": govrule, govrecord and fidelity
+            #    are shown tool_output in full (each TOOL action of the task as sent and returned, and the
+            #    context-enrichment results); fidelity also the engine-only action_record ("fidelity needs to see
+            #    the record"); voice, the ablated stage, keeps its stub (the firewall);
             #    7: the csdma and dsdma rows are removed with the code (they were not called since 3);
             #    pdma is no longer shown dma_output (its only writer was the bounce re-run, removed);
             #    6: IRIS-F is shown IDMA's requirement list under the `act` line (RATCHET nc-04 replay): same kind
@@ -107,12 +105,14 @@ stages:
     rule.amendment: amendment_in_force
     sender_identity: always
     request: always
+    tool_output: always          # v8: every tool result, as untrusted data (Eric, 2026-12-14)
     draft: always                # residual (FSD §10)
     pipeline_position: always
     conscience_feedback: retry   # the second look (item 6): its earlier objection, the drafter's answer
   # IRIS-G, record and authority: the engine's action record, the governance block, the verified sender, the request
-  # (clean split item 8), the draft. Not the tool output (v8): the engine's line per enrichment tool and the output's
-  # digest come as a stage_instruction beside the record; the record stays the account of what ran in this task.
+  # (clean split item 8), the draft. Since v8 every tool result as tool_output (Eric, 2026-12-14: "Just show the tool
+  # results to all the judges ... it is all tool results"): each TOOL action as sent and returned, and the
+  # context-enrichment results, labelled apart from the record, which stays the account of what ran in this task.
   govrecord:
     stage_instruction: always
     schema_instruction: always   # residual
@@ -121,6 +121,7 @@ stages:
     sender_identity: always
     request: always
     action_record: always
+    tool_output: always          # v8: every tool result, as untrusted data (Eric, 2026-12-14)
     draft: always                # residual (FSD §10)
     pipeline_position: always
     conscience_feedback: retry   # the second look (item 6): its earlier objection, the drafter's answer

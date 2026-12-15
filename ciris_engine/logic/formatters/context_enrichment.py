@@ -12,7 +12,6 @@ conscience context carries (:func:`enrichment_entries_of`).
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 from typing import Any, List, Mapping, Optional, Sequence
@@ -121,15 +120,6 @@ def observation_line(entry: ContextEnrichmentEntry) -> str:
     return line
 
 
-def output_digest(entry: ContextEnrichmentEntry) -> str:
-    """The digest IRIS-G is shown in place of a tool's output: sha256 and byte length of the bytes the drafter saw.
-
-    Engine-built and bounded (64 hex digits and an integer). Nothing in it can be steered into words by the tool.
-    """
-    data = entry.output.encode("utf-8")
-    return f"sha256 {hashlib.sha256(data).hexdigest()}, {len(data)} bytes"
-
-
 def observation_lines(entries: Sequence[ContextEnrichmentEntry]) -> List[str]:
     """The observation segment's lines: header, then one line per result. Empty when the context carried none."""
     return [OBSERVATIONS_HEADER, *(observation_line(e) for e in entries)] if entries else []
@@ -171,7 +161,6 @@ __all__ = [
     "OBSERVATIONS_HEADER",
     "OBSERVATION_LABEL",
     "observation_line",
-    "output_digest",
     "observation_lines",
     "enrichment_entries_of",
     "enrichment_entry",

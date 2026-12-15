@@ -26,9 +26,10 @@ class FakeHomeAssistant:
 
     def __init__(self) -> None:
         self.states: Dict[str, Dict[str, Any]] = {}
+        self.changed: list = []  # what a service call answers: [] changes nothing
 
     async def service(self, request: web.Request) -> web.Response:
-        return web.json_response([])
+        return web.json_response(self.changed)
 
     async def state(self, request: web.Request) -> web.Response:
         entity = self.states.get(request.match_info["entity_id"])
@@ -74,7 +75,7 @@ async def test_already_on_at_that_brightness_is_a_success(ha: HAIntegrationServi
     home_assistant.states[LAMP] = _lamp("on", 128)
     result = await ha.control_device(LAMP, "turn_on", brightness=128)
     assert result.success and result.error is None
-    assert result.note == "already at on, brightness 128"
+    assert result.note == "already at on, brightness 128 (50%)"
 
 
 async def test_the_tool_result_says_already_at(ha: HAIntegrationService, home_assistant: FakeHomeAssistant):
@@ -83,7 +84,8 @@ async def test_the_tool_result_says_already_at(ha: HAIntegrationService, home_as
     ha.resolve_entity_by_name = AsyncMock(return_value=LAMP)  # type: ignore[method-assign]
     out = await tool._execute_device_control({"entity_id": LAMP, "action": "turn_on", "brightness": 128})
     assert out.success
-    assert out.data is not None and out.data["result"] == "already at on, brightness 128"
+    assert out.data is not None and out.data["result"] == "already at on, brightness 128 (50%)"
+    assert out.data["state"] == {"state": "on", "brightness": 128, "brightness_pct": 50}
 
 
 async def test_already_off_is_a_success(ha: HAIntegrationService, home_assistant: FakeHomeAssistant):
@@ -107,3 +109,36 @@ async def test_an_action_with_no_readable_target_still_fails(ha: HAIntegrationSe
     home_assistant.states[LAMP] = _lamp("on", 128)
     result = await ha.control_device(LAMP, "toggle")
     assert not result.success
+
+
+# --- the resulting state reaches the result (phone run 3: brightness 3 is 1%, and nothing said so) ---------------------
+
+
+async def test_a_change_returns_the_state_ha_reports(ha: HAIntegrationService, home_assistant: FakeHomeAssistant):
+    home_assistant.changed = [
+        {
+            "entity_id": LAMP,
+            "state": "on",
+            "attributes": {"brightness": 3, "color_mode": "color_temp", "color_temp_kelvin": 2702},
+        },
+        {"entity_id": "light.other", "state": "off", "attributes": {}},
+    ]
+    tool = HAToolService(ha)
+    ha.resolve_entity_by_name = AsyncMock(return_value=LAMP)  # type: ignore[method-assign]
+    out = await tool._execute_device_control({"entity_id": LAMP, "action": "turn_on", "brightness": 3})
+    assert out.success
+    assert out.data is not None and out.data["state"] == {
+        "state": "on",
+        "brightness": 3,
+        "brightness_pct": 1,
+        "color_mode": "color_temp",
+        "color_temp_kelvin": 2702,
+    }
+
+
+async def test_a_response_without_the_entity_reads_it_back(ha: HAIntegrationService, home_assistant: FakeHomeAssistant):
+    home_assistant.changed = [{"entity_id": "light.other", "state": "on", "attributes": {}}]
+    home_assistant.states[LAMP] = _lamp("on", 254)
+    result = await ha.control_device(LAMP, "turn_on", brightness=254)
+    assert result.success and result.resulting_state is not None
+    assert (result.resulting_state.brightness, result.resulting_state.brightness_pct) == (254, 100)

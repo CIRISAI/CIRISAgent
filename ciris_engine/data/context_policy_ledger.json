@@ -8,7 +8,7 @@
     "5": "4a292f5a08d72c31c4a2fa41f4c3eefabe44cabb1fee41731c96258aff3b1ef1",
     "6": "8ada0f33a00004a48e6211a7d1cdab5f042f88d0de645fbe5726fc27402538a1",
     "7": "68b9e95434f4ff416000735aea8ed13c8cae59a6df3b65ed3ac3d7bca01a765c",
-    "8": "c6648f12663c41c0daf35d4eff5685c087ccf3bf822bb6a7060eb18e49422f56"
+    "8": "4ce855d405ada51ccdd6cc209d1ccbdb856323e6db1877bb67f4261b82702e42"
   },
   "history": [
     {
@@ -142,7 +142,14 @@
       "sha256": "c6648f12663c41c0daf35d4eff5685c087ccf3bf822bb6a7060eb18e49422f56",
       "commit": "8cb039dda",
       "date": "2026-12-14",
-      "status": "canonical: release/3.0.10, unreleased (the third v8: judges see the context-enrichment results, tool_output in full at fidelity only, govrule and govrecord get the engine line and a digest, voice keeps its stub; and fidelity is shown the engine-only action_record, with each TOOL action's parameters as sent and its result as tool_output)"
+      "status": "superseded before release: the third v8 (#1465 phone run 3 build, tool_output in full at fidelity only, govrule and govrecord the engine line and a digest, fidelity the action_record); not version 8"
+    },
+    {
+      "version": 8,
+      "sha256": "4ce855d405ada51ccdd6cc209d1ccbdb856323e6db1877bb67f4261b82702e42",
+      "commit": "child of 6fff85590",
+      "date": "2026-12-14",
+      "status": "canonical: release/3.0.10, unreleased (the fourth v8, Eric: \"Just show the tool results to all the judges ... it is all tool results\": govrule, govrecord and fidelity get tool_output in full, each TOOL action of the task as sent and returned and the context-enrichment results; fidelity also the engine-only action_record; voice, the ablated stage, keeps its stub)"
     }
   ]
 }

@@ -284,7 +284,8 @@ class FinalAction(BaseModel):
         None,
         description=(
             "What a TOOL action's call returned (its result data), as indented JSON cut at the enrichment bound. "
-            "Untrusted tool bytes: shown only to IRIS-F, as a tool_output segment beside the record (policy v8)"
+            "Untrusted tool bytes: shown to IRIS-G and IRIS-F as a tool_output segment apart from the record, never to "
+            "IRIS-V (policy v8)"
         ),
     )
     failure_class: Optional[str] = Field(

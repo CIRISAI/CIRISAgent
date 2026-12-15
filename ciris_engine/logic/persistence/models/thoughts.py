@@ -166,6 +166,9 @@ def _persist_row_to_thought(row: Dict[str, Any]) -> Thought:
                 outcome=str(outcome_raw) if outcome_raw else None,
                 failure_class=f.get("failure_class"),
                 ticket_ids=f.get("ticket_ids") or [],
+                # What a TOOL call returned, read back for the judges' tool_output (phone run 4, 2026-12-14: it
+                # was written here and dropped on the read, so every judge saw "it returned no data").
+                tool_result=f.get("tool_result") if isinstance(f.get("tool_result"), str) else None,
             )
         except Exception:
             final_action = None

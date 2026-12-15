@@ -166,6 +166,9 @@ def _persist_row_to_thought(row: Dict[str, Any]) -> Thought:
                 outcome=str(outcome_raw) if outcome_raw else None,
                 failure_class=f.get("failure_class"),
                 ticket_ids=f.get("ticket_ids") or [],
+                # What a TOOL call returned, read back for the judges' tool_output (phone run 4, 2026-12-14: it
+                # was written here and dropped on the read, so every judge saw "it returned no data").
+                tool_result=f.get("tool_result") if isinstance(f.get("tool_result"), str) else None,
             )
         except Exception:
             final_action = None
@@ -628,6 +631,7 @@ def update_thought_status(
     outcome: Optional[str] = None,
     failure_class: Optional[str] = None,
     ticket_ids: Optional[List[str]] = None,
+    tool_result: Optional[str] = None,
 ) -> bool:
     """Update the status of a thought, and optionally final_action, what it produced, why it failed and the
     tickets it filed."""
@@ -670,6 +674,8 @@ def update_thought_status(
                 normalized["failure_class"] = failure_class
             if ticket_ids:
                 normalized["ticket_ids"] = list(ticket_ids)
+            if tool_result:
+                normalized["tool_result"] = tool_result
             final_action_json = json.dumps(normalized)
         else:
             if outcome:
@@ -678,6 +684,8 @@ def update_thought_status(
                 action_data = {**action_data, "failure_class": failure_class}
             if ticket_ids:
                 action_data = {**action_data, "ticket_ids": list(ticket_ids)}
+            if tool_result:
+                action_data = {**action_data, "tool_result": tool_result}
             final_action_json = json.dumps(action_data)
 
     try:

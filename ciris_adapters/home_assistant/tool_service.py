@@ -1620,6 +1620,8 @@ MA supports synchronized multi-room audio. If players are grouped:
                 "action": result.action,
                 "success": result.success,
                 "error": result.error,
+                **({"result": result.note} if result.note else {}),
+                **({"state": result.resulting_state.model_dump(exclude_none=True)} if result.resulting_state else {}),
             },
             error=result.error,
             correlation_id=str(uuid.uuid4()),

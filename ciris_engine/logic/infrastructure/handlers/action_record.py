@@ -38,11 +38,11 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import List, Optional, Sequence
+from datetime import datetime, timezone
+from typing import List, NamedTuple, Optional, Sequence
 
 from ciris_engine.logic import persistence
 from ciris_engine.logic.infrastructure.handlers.shared_helpers import is_identity_node
-from ciris_engine.schemas.conscience.context import ContextEnrichmentEntry, EnrichmentOutcome
 from ciris_engine.schemas.runtime.enums import HandlerActionType, ThoughtStatus
 from ciris_engine.schemas.runtime.models import Thought
 from ciris_engine.schemas.services.graph_core import GraphNode, GraphScope, NodeType
@@ -86,45 +86,6 @@ NO_ACTIONS = "- NONE"
 
 #: What the factual record says for a name the tool registry does not know.
 UNKNOWN_TOOL = "unknown_tool"
-
-
-#: The enrichment lines' header (engine text, English like the variant lines: tool keys, outcomes and times are
-#: engine tokens). It says what these entries are, so they are read neither as actions of this task nor as nothing.
-ENRICHMENT_HEADER = (
-    "Context the engine gathered for this thought (tools the engine ran while building the context the drafter "
-    "was shown; not actions of this task; their output follows as TOOL OUTPUT):"
-)
-
-_ENRICHMENT_OUTCOMES = {
-    EnrichmentOutcome.RETURNED: "returned data",
-    EnrichmentOutcome.ERROR: "failed",
-    EnrichmentOutcome.LISTED: "listed as available (description only; the tool did not run)",
-}
-
-
-def _enrichment_name(part: str) -> str:
-    """An adapter or tool name the record will repeat, by shape; anything else is ``unknown_tool``."""
-    return part if _TOOL_NAME.match(part) else UNKNOWN_TOOL
-
-
-def enrichment_lines(entries: Sequence[ContextEnrichmentEntry]) -> List[str]:
-    """The record's enrichment lines: header, then one line per result. Empty when the context carried none.
-
-    Engine facts only (names checked by shape, the outcome, the cache time, a count): the tool's output is never in
-    the record; IRIS-G is shown it as its own tool_output segment.
-    """
-    if not entries:
-        return []
-    lines = [ENRICHMENT_HEADER]
-    for entry in entries:
-        line = f"- {_enrichment_name(entry.adapter_type)}:{_enrichment_name(entry.tool_name)}: "
-        line += _ENRICHMENT_OUTCOMES[entry.outcome]
-        if entry.ran_at is not None:
-            line += f" at {entry.ran_at.strftime('%Y-%m-%dT%H:%M:%SZ')}"
-        if entry.outcome == EnrichmentOutcome.RETURNED and entry.item_count is not None:
-            line += f", {entry.item_count} items"
-        lines.append(line)
-    return lines
 
 
 def _factual_tool_name(tool_name: object) -> str:
@@ -201,6 +162,71 @@ def _entry(thought: Thought, lang: str, factual: bool = False) -> Optional[str]:
     return _with_outcome(line, action.outcome)
 
 
+#: Each factual entry's engine label: an action of THIS task, never an observation made at context build (phone run
+#: 2, 2026-12-14: the TOOL line sat beside the enrichment lines in the same "- <tool>: <status>" shape).
+ACTION_LABEL = "ACTION OF THIS TASK"
+
+
+def _ran_at(thought: Thought) -> Optional[str]:
+    """When the thought's action finished (its last update), as the engine's UTC time; None if unreadable."""
+    try:
+        when = datetime.fromisoformat(str(thought.updated_at).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    return when.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _labelled(thought: Thought, line: str) -> str:
+    """A factual entry as the consciences' record shows it: "- ACTION OF THIS TASK: TOOL x: done at <time>"."""
+    body = line[2:] if line.startswith("- ") else line
+    when = _ran_at(thought)
+    return f"- {ACTION_LABEL}: {body}" + (f" at {when}" if when else "")
+
+
+class ToolActionShown(NamedTuple):
+    """A TOOL action of the task as IRIS-F is shown it: the engine's line, then the tool's own bytes."""
+
+    line: str  # "ACTION OF THIS TASK: TOOL x: done at <time>" (engine values only)
+    parameters: str  # the parameters as sent (the drafter's choice: untrusted)
+    returned: Optional[str]  # what the call returned (the tool's: untrusted), bounded; None when nothing
+
+
+def tool_actions(thoughts: List[Thought], lang: str) -> List[ToolActionShown]:
+    """Every TOOL action that ran in these thoughts, newest last, capped like the record (IRIS-F's tool_output)."""
+    from ciris_engine.logic.formatters.context_enrichment import enrichment_output_text
+
+    shown: List[ToolActionShown] = []
+    for thought in thoughts:
+        action = thought.final_action
+        if action is None or action.action_type.lower() != HandlerActionType.TOOL.value:
+            continue
+        line = _entry(thought, lang, factual=True)
+        if not line:
+            continue
+        sent = action.action_params.get("parameters")
+        shown.append(
+            ToolActionShown(
+                line=_labelled(thought, line)[2:],
+                parameters=enrichment_output_text(sent if isinstance(sent, dict) else {}),
+                returned=action.tool_result or None,
+            )
+        )
+    return shown[-MAX_RECORDED_ACTIONS:]
+
+
+def tool_actions_for_task(task_id: Optional[str], occurrence_id: str, lang: str) -> List[ToolActionShown]:
+    """:func:`tool_actions` for a task, read from persistence. Never raises."""
+    if not task_id:
+        return []
+    try:
+        return tool_actions(persistence.get_thoughts_by_task_id(task_id, occurrence_id), lang)
+    except Exception as e:  # noqa: BLE001
+        logger.debug("Could not read the tool actions of task %s: %s", task_id, e)
+        return []
+
+
 def factual_entries(thoughts: List[Thought], lang: str) -> str:
     """The factual entries alone, one line per action that ran: verb, tool, status, scope.
 
@@ -250,7 +276,6 @@ def format_action_record(
     amendments_in_force: Sequence[str] = (),
     received_from: Optional[str] = None,
     received_on: Optional[str] = None,
-    enrichment: Sequence[ContextEnrichmentEntry] = (),
 ) -> str:
     """The record for these thoughts of one task; empty when no action has run.
 
@@ -266,9 +291,9 @@ def format_action_record(
       (xa-22); the line also says what the message said is IRIS-F's question (xa-24). It comes before the
       "Actions that ran" header: under it, followed by "- NONE", it was read as nothing received (9d6a94fdf).
 
-    ``enrichment`` (factual form only): the context-enrichment results the thought's context carried. They come
-    before the "Actions that ran" header for the same reason: a reply grounded in them ("I can see your Home
-    Assistant devices") was failed as unsupported while the record said only "- NONE" (phone, 2026-12-14).
+    The record lists what ran in this task and nothing else. What the engine observed while building the thought's
+    context (the context-enrichment results) is its own segment beside the record
+    (``formatters.context_enrichment.observation_lines``), never a line of it (RATCHET review of #1464).
     """
     from ciris_engine.logic.utils.localization import get_string
 
@@ -284,9 +309,9 @@ def format_action_record(
         if factual and received_from and received_on
         else []
     )
-    if factual:
-        received = [*received, *enrichment_lines(enrichment)]
-    entries = [line for line in (_entry(t, lang, factual) for t in thoughts) if line]
+    entries = [
+        _labelled(t, line) if factual else line for t, line in ((t, _entry(t, lang, factual)) for t in thoughts) if line
+    ]
     if not entries:
         if not factual:
             return ""
@@ -339,7 +364,6 @@ def action_record_for_task(
     amendments_in_force: Sequence[str] = (),
     received_from: Optional[str] = None,
     received_on: Optional[str] = None,
-    enrichment: Sequence[ContextEnrichmentEntry] = (),
 ) -> str:
     """The record for a task, read from persistence. Never raises: a follow-up without it is still a follow-up."""
     if not task_id:
@@ -353,7 +377,6 @@ def action_record_for_task(
             amendments_in_force=amendments_in_force,
             received_from=received_from,
             received_on=received_on,
-            enrichment=enrichment,
         )
     except Exception as e:  # noqa: BLE001
         logger.debug("Could not build the action record for task %s: %s", task_id, e)
@@ -366,8 +389,24 @@ def last_action_line(thoughts: List[Thought]) -> str:
     The follow-up variant line names it (RATCHET split_prompts.yaml, follow_up: "{last_action}"). The factual form
     carries engine tokens only, so it may go to every stage; English, as the variant lines are.
     """
-    entries = [e for e in (_entry(t, "en", factual=True) for t in thoughts) if e]
-    return entries[-1].lstrip("- ").strip() if entries else ""
+    ran = [(t, e) for t, e in ((t, _entry(t, "en", factual=True)) for t in thoughts) if e]
+    if not ran:
+        return ""
+    last = ran[-1][1].lstrip("- ").strip()
+    if _is_ponder(ran[-1][0]):
+        # From the second ponder on, "follows PONDER: done" hid what the task had actually done (phone run 2,
+        # 2026-12-14): name the task's last action outside pondering too. Engine values only.
+        outside = [(t, e) for t, e in ran if not _is_ponder(t)]
+        if outside:
+            thought, entry = outside[-1]
+            when = _ran_at(thought)
+            last += f"; the task's last action outside pondering: {entry.lstrip('- ').strip()}"
+            last += f" at {when}" if when else ""
+    return last
+
+
+def _is_ponder(thought: Thought) -> bool:
+    return thought.final_action is not None and thought.final_action.action_type.lower() == HandlerActionType.PONDER.value
 
 
 def last_action_for_task(task_id: Optional[str], occurrence_id: str) -> Optional[str]:
@@ -383,14 +422,16 @@ def last_action_for_task(task_id: Optional[str], occurrence_id: str) -> Optional
 
 
 __all__ = [
-    "ENRICHMENT_HEADER",
     "MAX_RECORDED_ACTIONS",
     "action_record_for_task",
-    "enrichment_lines",
     "factual_entries",
     "format_action_record",
     "identity_written",
+    "ACTION_LABEL",
+    "ToolActionShown",
     "last_action_for_task",
+    "tool_actions",
+    "tool_actions_for_task",
     "last_action_line",
     "reply_sent",
 ]

@@ -173,8 +173,19 @@ async def test_a_second_pass_that_switches_to_speak_is_left_alone(
 
 
 async def test_a_verb_with_no_second_pass_is_untouched() -> None:
-    speak = _selected(HandlerActionType.SPEAK)
-    assert await _processor()._run_verb_second_pass(_item(), speak, SimpleNamespace()) is speak
+    ponder = _selected(HandlerActionType.PONDER)
+    assert await _processor()._run_verb_second_pass(_item(), ponder, SimpleNamespace()) is ponder
+
+
+async def test_a_speak_with_text_comes_out_of_its_second_pass_as_drafted() -> None:
+    """SPEAK's second pass (code only) touches only an empty SPEAK; a SPEAK with text is the drafter's words."""
+    processor = _processor()
+    speak = convert_llm_result_to_action_result(
+        ASPDMALLMResult(selected_action=HandlerActionType.SPEAK, reasoning="r", speak_content="Hello."),
+    )
+    out = await processor._run_verb_second_pass(_item(), speak, SimpleNamespace())
+    assert out.selected_action == HandlerActionType.SPEAK and out.action_parameters == speak.action_parameters
+    processor._emit_verb_second_pass_result_event.assert_not_awaited()
 
 
 async def test_a_conscience_retry_goes_through_the_second_pass() -> None:

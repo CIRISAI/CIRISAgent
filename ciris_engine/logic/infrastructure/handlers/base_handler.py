@@ -170,6 +170,7 @@ class BaseActionHandler(ABC):
         status: Optional["ThoughtStatus"] = None,
         outcome: Optional[str] = None,
         failure_class: Optional[str] = None,
+        tool_result: Optional[str] = None,
     ) -> Optional[str]:
         """
         Centralized method to complete a thought and create a follow-up.
@@ -203,6 +204,9 @@ class BaseActionHandler(ABC):
             status_kwargs["failure_class"] = failure_class
         from ciris_engine.logic.infrastructure.handlers import action_chain
 
+        if tool_result:
+            # What the TOOL call returned, bounded: IRIS-F checks a reply's account of the action against it.
+            status_kwargs["tool_result"] = tool_result
         tickets = action_chain.ticket_ids(thought.thought_id)
         if tickets:
             # The ids of tickets the tool filed (the handler's effect refs), so the record shows them and a true

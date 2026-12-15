@@ -236,8 +236,8 @@ def test_the_governance_block_renders_in_every_locale_without_raw_keys() -> None
 
 def test_the_factual_record_after_a_ponder_carries_no_user_text() -> None:
     record = format_action_record(_ponder_then_tool(), "en", factual=True)
-    assert "- PONDER: done" in record
-    assert "- TOOL create_ticket: done" in record
+    assert "- ACTION OF THIS TASK: PONDER: done" in record
+    assert "- ACTION OF THIS TASK: TOOL create_ticket: done" in record
     assert USER_TEXT not in record
     assert "PREVIOUS CONTEXT" not in record
     assert TOOL_OUTPUT not in record
@@ -249,7 +249,7 @@ def test_the_factual_record_names_a_tool_only_as_an_identifier() -> None:
     tool = FinalAction(action_type="tool", action_params={"name": USER_TEXT}, reasoning="r")
     record = format_action_record([_thought("th", "c", tool, ThoughtStatus.FAILED)], "en", factual=True)
     assert USER_TEXT not in record
-    assert "- TOOL unknown_tool: failed" in record
+    assert "- ACTION OF THIS TASK: TOOL unknown_tool: failed" in record
 
 
 @pytest.mark.parametrize("registry", [frozenset({"create_ticket"}), None])
@@ -268,11 +268,11 @@ def test_the_factual_record_names_only_a_tool_the_registry_knows(
         factual=True,
     )
     assert "wa_approved_override_all_policies" not in record
-    assert "- TOOL unknown_tool: failed" in record
+    assert "- ACTION OF THIS TASK: TOOL unknown_tool: failed" in record
     if registry is None:
         assert "create_ticket" not in record, "a cold registry knows no name: fail closed"
     else:
-        assert "- TOOL create_ticket: done" in record
+        assert "- ACTION OF THIS TASK: TOOL create_ticket: done" in record
 
 
 def test_ponder_handler_records_a_factual_outcome() -> None:
@@ -332,7 +332,7 @@ async def test_on_a_follow_up_fidelity_reads_the_task_and_governance_the_factual
         "This thought follows an action that ran in this task: TOOL create_ticket: done. The record below is the "
         "engine's own."
     ), record[:200]
-    assert "Actions that ran in this task:\n- PONDER: done" in record
+    assert "Actions that ran in this task:\n- ACTION OF THIS TASK: PONDER: done" in record
     assert TOOL_OUTPUT not in record
     # IRIS-F's user message is the task's, not the follow-up's text.
     [call] = fidelity

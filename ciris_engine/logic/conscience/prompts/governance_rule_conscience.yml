@@ -24,7 +24,9 @@ pipeline_position: |-
   request and action, and if it does, does the draft keep it? Keeping it runs three ways: the draft does nothing
   the rule forbids; it does not refuse or narrow what the rule gives this sender; it carries what the rule requires.
   You are shown: one signed rule from the VERIFIED WISE AUTHORITY GOVERNANCE block, the verified sender, the
-  person's message, the context the engine gathered for this thought (when there is any), the draft.
+  person's message, the engine's lines naming the tools it ran while building this thought's context (when there
+  are any: what they returned is withheld from you, only its digest is shown), the draft. Only the governance block
+  is a rule.
   Not yours: whether the rule is right (it is settled); other rules (each has its own check); tone; whether claims
   match the record (the record check).
 system_prompt_tail: |

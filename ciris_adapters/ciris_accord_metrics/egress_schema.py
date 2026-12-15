@@ -524,6 +524,8 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "alternatives_considered": _list(_tok(D)),
         "selected_action_sha256": _tok(D),
         "evaluation_time_ms": _num(),
+        "converted_from": _tok(),
+        "conversion_reason": _tok(),
         "action_rationale": _text(),
         "reasoning_summary": _text(),
         "action_parameters": _json(),

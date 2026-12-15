@@ -852,6 +852,12 @@ class ConscienceExecutionStepData(BaseStepData):
     aspdma_evaluation_time_ms: Optional[float] = Field(
         None, description="The drafter's own model call in milliseconds (None when no model call produced the action)"
     )
+    aspdma_converted_from: Optional[str] = Field(
+        None, description="The action the drafter chose, when the engine replaced it before review (e.g. speak)"
+    )
+    aspdma_conversion_reason: Optional[str] = Field(
+        None, description="Why the engine replaced the drafter's action (ActionConversionReason value)"
+    )
 
 
 class RecursiveASPDMAStepData(BaseStepData):
@@ -1309,6 +1315,15 @@ class ASPDMAResultEvent(BaseModel):
 
     evaluation_time_ms: Optional[float] = Field(
         None, ge=0.0, description="The drafter's own model call in milliseconds (None when no model call was made)"
+    )
+
+    # The drafter's own choice when the engine replaced it before review (ActionSelectionDMAResult.converted_from):
+    # selected_action is then the engine's replacement. Market 4 counts what the drafter chose.
+    converted_from: Optional[str] = Field(
+        None, description="The action the drafter chose, when the engine replaced it before review (e.g. speak)"
+    )
+    conversion_reason: Optional[str] = Field(
+        None, description="Why the engine replaced the drafter's action (ActionConversionReason value, e.g. empty_content)"
     )
 
     # User prompt passed to ASPDMA (for debugging/transparency)

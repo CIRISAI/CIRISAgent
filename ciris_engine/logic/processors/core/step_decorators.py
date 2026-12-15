@@ -17,6 +17,7 @@ import logging
 from contextvars import ContextVar
 from datetime import datetime, timezone
 from functools import wraps
+from enum import Enum
 from typing import Any, Callable, Dict, List, Optional, Tuple, TypeVar, cast
 
 from ciris_engine.schemas.conscience.shards import FidelityResult, GovernanceRecordResult, VoiceResult
@@ -638,7 +639,16 @@ def _create_conscience_execution_data(
         aspdma_prompt=aspdma_prompt,
         aspdma_system_prompt=aspdma_system_prompt,
         aspdma_evaluation_time_ms=_evaluation_time_ms(input_action_result),
+        aspdma_converted_from=_enum_value(getattr(input_action_result, "converted_from", None)),
+        aspdma_conversion_reason=_enum_value(getattr(input_action_result, "conversion_reason", None)),
     )
+
+
+def _enum_value(value: Any) -> Optional[str]:
+    """An enum's value (or a plain string) for a trace field; None for anything else."""
+    if isinstance(value, Enum):
+        return str(value.value)
+    return value if isinstance(value, str) and value else None
 
 
 def _evaluation_time_ms(action_result: Any) -> Optional[float]:
@@ -1501,6 +1511,8 @@ def _create_aspdma_result_event(
         action_rationale=getattr(step_data, "action_rationale", ""),
         selected_action_sha256=getattr(step_data, "selected_action_sha256", None),
         evaluation_time_ms=getattr(step_data, "aspdma_evaluation_time_ms", None),
+        converted_from=getattr(step_data, "aspdma_converted_from", None),
+        conversion_reason=getattr(step_data, "aspdma_conversion_reason", None),
         aspdma_prompt=aspdma_prompt,  # User prompt passed to ASPDMA
         aspdma_system_prompt=aspdma_system_prompt,  # System prompt: the identity the model had
     )

@@ -12,6 +12,9 @@ import pytest
 
 from ciris_engine.logic.dma.base_dma import BaseDMA
 
+# BaseDMA is abstract; a subclass with its abstract methods stubbed can be built.
+_ConcreteDMA = type("_ConcreteDMA", (BaseDMA,), {name: (lambda *a, **k: None) for name in BaseDMA.__abstractmethods__})
+
 
 @pytest.mark.asyncio
 async def test_shared_task_is_found_from_the_running_occurrence() -> None:
@@ -20,7 +23,7 @@ async def test_shared_task_is_found_from_the_running_occurrence() -> None:
     def _get(task_id: str, occurrence_id: str = "default") -> Optional[MagicMock]:
         return task if occurrence_id == "__shared__" else None
 
-    dma = BaseDMA.__new__(BaseDMA)
+    dma = object.__new__(_ConcreteDMA)  # only the method under test is used
     with patch("ciris_engine.logic.persistence.get_task_by_id", side_effect=_get) as get:
         got = await BaseDMA.fetch_original_task(dma, "SHUTDOWN_SHARED_20261215", "default")
     assert got is task
@@ -30,7 +33,7 @@ async def test_shared_task_is_found_from_the_running_occurrence() -> None:
 @pytest.mark.asyncio
 async def test_an_occurrence_task_is_not_looked_up_twice() -> None:
     task = MagicMock(name="task")
-    dma = BaseDMA.__new__(BaseDMA)
+    dma = object.__new__(_ConcreteDMA)  # only the method under test is used
     with patch("ciris_engine.logic.persistence.get_task_by_id", return_value=task) as get:
         assert await BaseDMA.fetch_original_task(dma, "t1", "default") is task
     assert get.call_count == 1

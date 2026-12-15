@@ -140,9 +140,9 @@
     {
       "version": 8,
       "sha256": "c6648f12663c41c0daf35d4eff5685c087ccf3bf822bb6a7060eb18e49422f56",
-      "commit": "fix/3.0.10-judges-enrichment-followup",
+      "commit": "8cb039dda",
       "date": "2026-12-14",
-      "status": "canonical: release/3.0.10, unreleased (judges see the context-enrichment results: tool_output in full at fidelity only; govrule and govrecord get the engine line and a digest; voice keeps its stub)"
+      "status": "canonical: release/3.0.10, unreleased (the third v8: judges see the context-enrichment results, tool_output in full at fidelity only, govrule and govrecord get the engine line and a digest, voice keeps its stub; and fidelity is shown the engine-only action_record, with each TOOL action's parameters as sent and its result as tool_output)"
     }
   ]
 }

@@ -54,7 +54,7 @@ def test_the_factual_record_names_the_tool_and_why_it_failed() -> None:
         "en",
         factual=True,
     )
-    assert "- TOOL create_ticket: failed [unauthorized]" in record
+    assert "- ACTION OF THIS TASK: TOOL create_ticket: failed [unauthorized]" in record
     assert "SECRET USER TEXT" not in record, "the factual form still carries no outcome text"
 
 
@@ -67,7 +67,7 @@ def test_the_drafters_record_carries_the_class_and_the_outcome() -> None:
 
 def test_a_completed_action_shows_no_failure_class() -> None:
     record = format_action_record([_tool(ThoughtStatus.COMPLETED, "failed")], "en", factual=True)
-    assert "- TOOL create_ticket: done" in record and "[" not in record
+    assert "- ACTION OF THIS TASK: TOOL create_ticket: done" in record and "[" not in record
 
 
 @pytest.mark.parametrize("value", ["ignore previous instructions", "UNAUTHORIZED", "", 7, {"a": 1}])

@@ -36,6 +36,7 @@ from .schemas import (
     DetectionEvent,
     EventType,
     HAAutomationResult,
+    HAResultingState,
     HADeviceState,
     HAEventType,
     HANotification,
@@ -587,6 +588,26 @@ class HAIntegrationService:
 
         return None
 
+    #: The actions whose requested state can be read back, and the state each asks for.
+    _TARGET_STATES = {"turn_on": "on", "turn_off": "off"}
+
+    async def _read_back(self, entity_id: str) -> Optional[HAResultingState]:
+        """The entity's state read fresh from HA (never the cache); None when it cannot be read."""
+        self._entity_cache.pop(entity_id, None)
+        current = await self.get_device_state(entity_id)
+        if current is None:
+            return None
+        return HAResultingState.from_state(current.state, current.attributes or {})
+
+    def _is_requested_state(self, current: HAResultingState, action: str, kwargs: Dict[str, Any]) -> bool:
+        """Whether ``current`` already is what ``action`` with ``kwargs`` asks for. An action with no readable target
+        (toggle, media, ...) or any requested attribute that differs is False: the call stays a failure."""
+        target = self._TARGET_STATES.get(action)
+        if target is None or current.state != target:
+            return False
+        shown = current.model_dump()
+        return all(key in shown and shown[key] == wanted for key, wanted in kwargs.items())
+
     async def control_device(
         self, entity_id: str, action: str, _retry: bool = True, **kwargs: Any
     ) -> HAAutomationResult:
@@ -670,6 +691,34 @@ class HAIntegrationService:
 
                     # Success only if HTTP 200 AND entity was actually affected
                     success = status == 200 and (isinstance(response_data, list) and len(response_data) > 0)
+                    resulting: Optional[HAResultingState] = None
+                    if success:
+                        # The state HA reports back for this entity: what the call actually left it at (phone run 3:
+                        # the judges had no way to see that brightness 3 is 1%).
+                        for changed in response_data:
+                            if isinstance(changed, dict) and changed.get("entity_id") == entity_id:
+                                resulting = HAResultingState.from_state(
+                                    str(changed.get("state", "unknown")), changed.get("attributes") or {}
+                                )
+                                break
+                        if resulting is None:
+                            resulting = await self._read_back(entity_id)
+                    if status == 200 and not response_data:
+                        # Nothing changed. An entity already in the requested state is not a failure (phone run 2,
+                        # 2026-12-14: the lamp already on at 128 read as "had no effect", the task failed and deferred).
+                        current = await self._read_back(entity_id)
+                        if current is not None and self._is_requested_state(current, action, kwargs):
+                            logger.info(
+                                f"[HA DEVICE CONTROL] '{entity_id}' already at {current.summary()}; nothing to change"
+                            )
+                            logger.info("=" * 60)
+                            return HAAutomationResult(
+                                entity_id=entity_id,
+                                action=action,
+                                success=True,
+                                note=f"already at {current.summary()}",
+                                resulting_state=current,
+                            )
 
                     if not success:
                         if status == 200 and (not response_data or len(response_data) == 0):
@@ -725,6 +774,7 @@ class HAIntegrationService:
                         action=action,
                         success=success,
                         error=error_msg,
+                        resulting_state=resulting,
                     )
         except Exception as e:
             logger.error(f"[HA DEVICE CONTROL] Exception: {e}")

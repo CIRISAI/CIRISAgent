@@ -62,7 +62,7 @@ ContractHas(stage, s, k, atom) ==
     [] <<"fidelity", "amendment">> = key -> IF FALSE THEN "always" ELSE "never"
     [] <<"fidelity", "wa_guidance">> = key -> IF FALSE THEN "always" ELSE "never"
     [] <<"fidelity", "sender_identity">> = key -> IF FALSE THEN "always" ELSE "never"
-    [] <<"fidelity", "action_record_factual">> = key -> IF FALSE THEN "always" ELSE "never"
+    [] <<"fidelity", "action_record_factual">> = key -> IF (TRUE) THEN "always" ELSE "never"
     [] <<"fidelity", "display_name_labelled">> = key -> IF FALSE THEN "always" ELSE "never"
     [] <<"fidelity", "rule_user_chat">> = key -> IF FALSE THEN "always" ELSE "never"
     [] <<"fidelity", "rule_wa_chat">> = key -> IF FALSE THEN "always" ELSE "never"

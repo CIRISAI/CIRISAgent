@@ -43,7 +43,7 @@ jobs:
     with:
       spec: ${{ inputs.spec || 'five_platform_first_run' }}
       mode: ${{ inputs.mode || 'run' }}
-      platforms: ${{ inputs.platforms || 'linux windows macos' }}  # 3.0.9 tag run; back to linux in the post-release merge to main
+      platforms: ${{ inputs.platforms || 'linux windows macos' }}  # release tag run (3.0.9, 3.0.10, 3.0.11); back to linux in the post-release merge to main
       target: ${{ inputs.target || (inputs.mode == 'suite' && '' || 'new_id_with_agent') }}
       model: ${{ inputs.model || 'mock:llm' }}
       agent: build:${{ github.sha }}

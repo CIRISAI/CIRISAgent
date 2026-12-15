@@ -88,3 +88,55 @@ def test_the_aspdma_trace_event_carries_the_conversion_to_the_wire():
     wire = enforce_egress_schema("ASPDMA_RESULT", TraceLevel(TraceDetailLevel.GENERIC.value), data)
     assert not wire.violations
     assert wire.data["converted_from"] == "speak" and wire.data["conversion_reason"] == "empty_content"
+
+
+# --- the copy links themselves (RATCHET read of #1465) ------------------------------------------------------------
+
+
+def _aspdma_event_through_the_step(action_result, *, recursive: bool):
+    """The ASPDMA_RESULT the conscience step emits for ``action_result``, built by the decorator's own functions:
+    ``_create_conscience_execution_data`` (the copy off the input result) and ``_create_event_for_step``."""
+    from ciris_engine.logic.processors.core import step_decorators as sd
+    from ciris_engine.schemas.conscience.core import EpistemicData
+    from ciris_engine.schemas.processors.core import ConscienceApplicationResult
+    from ciris_engine.schemas.services.runtime_control import BaseStepData, StepPoint
+    from ciris_engine.schemas.streaming.reasoning_stream import create_reasoning_event
+
+    base = BaseStepData(timestamp="2026-12-14T00:00:00+00:00", thought_id="th1", task_id="task1", processing_time_ms=1.0)
+    ep = EpistemicData(uncertainty_acknowledged=True, reasoning_transparency=1.0)
+    applied = ConscienceApplicationResult(
+        original_action=action_result, final_action=action_result, overridden=False, epistemic_data=ep
+    )
+    step_data = sd._create_conscience_execution_data(base, applied, (action_result,))
+    assert step_data.aspdma_converted_from == "speak" and step_data.aspdma_conversion_reason == "empty_content"
+    token = sd._in_recursive_conscience.set(recursive)
+    try:
+        return sd._create_event_for_step(
+            StepPoint.CONSCIENCE_EXECUTION, step_data, base.timestamp, create_reasoning_event, None
+        )
+    finally:
+        sd._in_recursive_conscience.reset(token)
+
+
+def test_the_conscience_step_copies_the_conversion_onto_its_aspdma_event():
+    event = _aspdma_event_through_the_step(_converted(), recursive=False)
+    assert (event.converted_from, event.conversion_reason, event.is_recursive) == ("speak", "empty_content", False)
+
+
+@pytest.mark.asyncio
+async def test_a_retry_drafts_empty_speak_and_its_aspdma_event_carries_the_mark():
+    """The conscience retry: the redraft runs through the verb second pass, then the same conscience step inside
+    RECURSIVE_CONSCIENCE. PONDER has no second pass, so the converted result reaches the step unchanged, and the
+    retry's ASPDMA_RESULT (is_recursive) carries the mark."""
+    from types import SimpleNamespace
+
+    from ciris_engine.logic.processors.core.thought_processor.main import ThoughtProcessor
+
+    retry_draft = _converted()
+    host = SimpleNamespace(_VERB_SECOND_PASS=ThoughtProcessor._VERB_SECOND_PASS)
+    after = await ThoughtProcessor._run_verb_second_pass(
+        host, SimpleNamespace(thought_id="th1"), retry_draft, None, conscience_feedback=None
+    )
+    assert after.converted_from == HandlerActionType.SPEAK
+    event = _aspdma_event_through_the_step(after, recursive=True)
+    assert (event.converted_from, event.conversion_reason, event.is_recursive) == ("speak", "empty_content", True)

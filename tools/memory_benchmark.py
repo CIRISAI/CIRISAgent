@@ -671,21 +671,45 @@ def main(
     ]
 
     launched_at = time.time()
+    # The agent's stderr goes to a file, not /dev/null: a native crash (a Rust panic, a segfault, an abort) writes
+    # only there, and a run whose agent vanished mid-burst left no trace of why (#1465 benchmark, 829/1000).
+    stderr_dir = project_root / "logs"
+    stderr_dir.mkdir(parents=True, exist_ok=True)
+    stderr_path = stderr_dir / f"agent_stderr_{time.strftime('%Y%m%dT%H%M%S')}.log"
+    stderr_file = open(stderr_path, "wb")  # noqa: SIM115 - closed in report_exit
     process = subprocess.Popen(
         cmd,
         stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        stderr=stderr_file,
         cwd=str(project_root),
         env=env,
     )
     pid = process.pid
-    print(f"  PID: {pid}")
+    print(f"  PID: {pid}  (stderr -> {stderr_path})")
+
+    def report_exit() -> None:
+        """Say how the agent ended when it ended on its own: a negative code is the signal that killed it."""
+        code = process.poll()
+        stderr_file.flush()
+        if code is not None and not shutting_down[0]:
+            how = f"killed by signal {-code}" if code < 0 else f"exited with code {code}"
+            print(f"  AGENT DIED DURING THE RUN: {how}. Last lines of its stderr ({stderr_path}):")
+            try:
+                tail = stderr_path.read_text(errors="replace").splitlines()[-40:]
+            except OSError:
+                tail = []
+            for line in tail:
+                print(f"    {line}")
+
+    shutting_down = [False]
     if pid_file:
         # Lets a profiler outside this script (the workflow's opt-in py-spy
         # recorder) attach to the agent without guessing which python it is.
         Path(pid_file).write_text(f"{pid}\n")
 
     def shutdown_process() -> None:
+        report_exit()
+        shutting_down[0] = True
         if process.poll() is not None:
             return
         process.terminate()

@@ -805,10 +805,13 @@ def verify_code_integrity(package_names: list = None, save_to_file: bool = True)
     # PREP steps 7 and 8 are for code integrity (steps 1-6 are pydantic setup)
     prep_step = 7
 
+    # Both PREP progress lines go out when hashing STARTS: it runs in the background now, and the client's splash
+    # moves on at [8/8], so a late [8/8] would send it back to STARTING_SERVER after services had begun.
+    for step, name in enumerate(package_names, start=prep_step):
+        print(f"[{step}/8] Hashing {name}...", flush=True)
+
     for package_name in package_names:
         try:
-            # Emit progress for UI - format matches [X/Y] pattern parsed by logcat reader
-            print(f"[{prep_step}/8] Hashing {package_name}...", flush=True)
 
             # Import the package to find its location
             package = importlib.import_module(package_name)
@@ -846,7 +849,7 @@ def verify_code_integrity(package_names: list = None, save_to_file: bool = True)
                         results["errors"].append(f"{py_file}: {e}")
 
             # Emit completion for this package
-            print(f"[{prep_step}/8] {package_name}: {file_count} files hashed", flush=True)
+            print(f"Code integrity: {package_name}: {file_count} files hashed", flush=True)
             prep_step += 1
 
         except ImportError as e:
@@ -874,6 +877,37 @@ def verify_code_integrity(package_names: list = None, save_to_file: bool = True)
         _save_hashes_to_file(results)
 
     return True, results
+
+
+def _start_background_integrity() -> "threading.Thread":
+    """Hash the agent's files on a thread while the runtime starts (~3.5 s off the phone's startup path).
+
+    Called after setup_android_environment (saving needs CIRIS_HOME). Attestation, the file's only reader, waits on
+    hashes.expect_startup_hashes() for this boot's file instead of reading the last boot's.
+    """
+    import threading
+
+    from ciris_engine.logic.services.infrastructure.authentication.attestation.hashes import expect_startup_hashes
+
+    written = expect_startup_hashes()
+
+    def run() -> None:
+        try:
+            ok, results = verify_code_integrity(save_to_file=True)
+            if ok:
+                logger.info(
+                    f"Code integrity verified: {results['modules_hashed']} modules, hash={results['total_hash'][:16]}..."
+                )
+            else:
+                logger.warning(f"Code integrity check failed: {results['errors']}")
+        except Exception as e:  # never take the runtime down; attestation reports the missing file
+            logger.error(f"Code integrity hashing failed: {e}", exc_info=True)
+        finally:
+            written.set()
+
+    thread = threading.Thread(target=run, name="ciris-code-integrity", daemon=True)
+    thread.start()
+    return thread
 
 
 # =============================================================================
@@ -1185,26 +1219,6 @@ async def start_mobile_runtime():
         await runtime.shutdown()
 
 
-def _preload_heavy_imports():
-    """Pre-import heavy modules in parallel with code integrity.
-
-    This reduces the ~2.5s import gap by loading modules while
-    code integrity hashing is running.
-    """
-    # These are the heavy imports that normally happen in start_mobile_runtime()
-    # Pre-importing them here allows parallel execution with code integrity
-    try:
-        # Core runtime imports (the heaviest)
-        from ciris_engine.config import ciris_services  # noqa: F401
-        from ciris_engine.logic.adapters.api import config as api_config  # noqa: F401
-        from ciris_engine.logic.runtime import ciris_runtime  # noqa: F401
-        from ciris_engine.logic.utils import runtime_utils  # noqa: F401
-        from ciris_engine.schemas.runtime import adapter_management  # noqa: F401
-    except Exception as e:
-        # Non-fatal - imports will happen later anyway
-        logger.debug(f"Pre-import warning (non-fatal): {e}")
-
-
 def clear_signing_key() -> bool:
     """Clear the agent signing key from CIRISVerify.
 
@@ -1291,10 +1305,13 @@ def node_enter_foreground() -> str:
 
 def main():
     """Main entrypoint for Android app."""
-    import concurrent.futures
+    import threading
 
     logger.info("CIRIS Mobile - Full On-Device Runtime (LLM Remote)")
     setup_android_environment()
+    # After the environment, never before: importing ciris_engine reads env at import time (see
+    # setup_android_environment). Then hash in the background, overlapping the runtime's start instead of delaying it.
+    _start_background_integrity()
 
     # "Run without AI" (CIRISAgent#1149): the owner chose a node with no brain.
     # The node serves in this thread on the wizard's home and key alias; no
@@ -1305,28 +1322,6 @@ def main():
     if _node_only is not None:
         logger.info("Run without AI: starting ciris-server node only (no runtime)")
         node_only.run_headless(_node_only)
-
-    # Run code integrity and heavy imports IN PARALLEL
-    # This reduces startup time by ~2.5s by overlapping I/O-bound hashing
-    # with import-time module loading
-    logger.info("Verifying code integrity (parallel with imports)...")
-
-    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
-        # Submit both tasks
-        integrity_future = executor.submit(verify_code_integrity)
-        import_future = executor.submit(_preload_heavy_imports)
-
-        # Wait for both to complete
-        integrity_ok, integrity_results = integrity_future.result()
-        import_future.result()  # Just wait, don't need return value
-
-    if integrity_ok:
-        logger.info(
-            f"Code integrity verified: {integrity_results['modules_hashed']} modules, "
-            f"hash={integrity_results['total_hash'][:16]}..."
-        )
-    else:
-        logger.warning(f"Code integrity check failed: {integrity_results['errors']}")
 
     try:
         asyncio.run(start_mobile_runtime())

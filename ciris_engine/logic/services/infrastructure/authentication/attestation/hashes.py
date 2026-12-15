@@ -7,6 +7,7 @@ for integrity verification.
 import json
 import logging
 import os
+import threading
 from pathlib import Path
 from typing import Optional, Tuple
 
@@ -17,6 +18,32 @@ logger = logging.getLogger(__name__)
 # Default path for CIRIS home on Android
 DEFAULT_ANDROID_CIRIS_HOME = "/data/data/ai.ciris.mobile/files/ciris"
 HASHES_FILENAME = "startup_python_hashes.json"
+
+#: How long attestation waits for this boot's hashes before it goes on without them (mobile only).
+STARTUP_HASHES_WAIT_SECS = 60.0
+
+# Set by the mobile entry point when it hashes in the background (apps/android/.../mobile_main.py): the runtime starts
+# while the 1,086 files are still being hashed (~3.5 s on a phone, once on the startup critical path). Attestation
+# must then wait for THIS boot's file rather than read the previous boot's, so it waits on this event.
+_startup_hashes_written: Optional[threading.Event] = None
+
+
+def expect_startup_hashes() -> threading.Event:
+    """Declare that this boot's hashes are being computed; set the returned event once the file is written (or not)."""
+    global _startup_hashes_written
+    _startup_hashes_written = threading.Event()
+    return _startup_hashes_written
+
+
+def _wait_for_startup_hashes() -> None:
+    event = _startup_hashes_written
+    if event is None or event.is_set():
+        return
+    logger.info("[attestation] Waiting for this boot's startup hashes")
+    if not event.wait(STARTUP_HASHES_WAIT_SECS):
+        logger.warning(
+            f"[attestation] This boot's startup hashes were not written within {STARTUP_HASHES_WAIT_SECS:.0f} s"
+        )
 
 
 def get_default_agent_version() -> Optional[str]:
@@ -51,6 +78,7 @@ def load_python_hashes(
     # Get default version in case hashes file doesn't have it
     agent_version = get_default_agent_version()
 
+    _wait_for_startup_hashes()
     hashes_path = Path(ciris_home) / HASHES_FILENAME
 
     if not hashes_path.exists():

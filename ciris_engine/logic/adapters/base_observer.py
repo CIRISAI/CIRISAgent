@@ -1219,6 +1219,9 @@ class BaseObserver(Generic[MessageT], ABC):
 
             persistence.add_thought(thought)
             logger.info(f"Created task {task.task_id} for: {getattr(msg, 'content', 'unknown')[:50]}...")
+            from ciris_engine.logic.processors.core.work_signal import signal_new_work
+
+            signal_new_work()  # start the next round now, not at the end of the idle poll
 
             # Return result for new task creation
             return PassiveObservationResult(

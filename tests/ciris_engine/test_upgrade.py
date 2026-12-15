@@ -183,7 +183,7 @@ def test_the_jar_runs_from_a_copy_outside_the_install(tmp_path: Path) -> None:
     jar.parent.mkdir()
     jar.write_bytes(b"jar")
     home = tmp_path / "home"
-    with patch("ciris_engine.logic.utils.path_resolution.get_ciris_home", return_value=home):
+    with patch("ciris_engine.desktop_launcher.desktop_home", return_value=home):
         copy = desktop_launcher._run_from_private_copy(jar)
     assert copy.read_bytes() == b"jar"
     assert home in copy.parents and jar.parent not in copy.parents
@@ -372,7 +372,7 @@ def test_the_private_copy_brings_its_class_path_along(tmp_path: Path) -> None:
     private = tmp_path / "home" / "runtime" / "desktop" / installed.name
     private.parent.mkdir(parents=True)
     private.write_bytes(installed.read_bytes())
-    with patch("ciris_engine.logic.utils.path_resolution.get_ciris_home", return_value=tmp_path / "home"):
+    with patch("ciris_engine.desktop_launcher.desktop_home", return_value=tmp_path / "home"):
         desktop_launcher._with_class_path(installed, private)
     # Resolved from the COPY's directory, exactly as the JVM will.
     assert (private.parent / entry).resolve().read_bytes() == b"ffmpeg"
@@ -405,7 +405,7 @@ def test_class_path_copies_never_leave_ciris_home(tmp_path: Path) -> None:
     private = tmp_path / "home" / "runtime" / "desktop" / "CIRIS.jar"
     private.parent.mkdir(parents=True)
     private.write_bytes(b"jar")
-    with patch("ciris_engine.logic.utils.path_resolution.get_ciris_home", return_value=tmp_path / "home"):
+    with patch("ciris_engine.desktop_launcher.desktop_home", return_value=tmp_path / "home"):
         desktop_launcher._with_class_path(installed, private)
     assert (private.parent / escape).resolve() == (tmp_path / "outside.jar").resolve()
     assert not (tmp_path / "outside.jar").exists()
@@ -421,7 +421,7 @@ def test_a_current_class_path_copy_is_not_rewritten(tmp_path: Path) -> None:
     private = tmp_path / "home" / "runtime" / "desktop" / "CIRIS.jar"
     private.parent.mkdir(parents=True)
     private.write_bytes(b"jar")
-    with patch("ciris_engine.logic.utils.path_resolution.get_ciris_home", return_value=tmp_path / "home"):
+    with patch("ciris_engine.desktop_launcher.desktop_home", return_value=tmp_path / "home"):
         desktop_launcher._with_class_path(installed, private)
         copied = (private.parent / entry).resolve()
         before = copied.stat().st_mtime_ns
@@ -443,7 +443,7 @@ def test_the_jars_sha256sums_travels_with_them(tmp_path: Path) -> None:
     private.parent.mkdir(parents=True)
     private.write_bytes(b"jar")
     copied = (private.parent / entry).resolve().parent / "SHA256SUMS"
-    with patch("ciris_engine.logic.utils.path_resolution.get_ciris_home", return_value=tmp_path / "home"):
+    with patch("ciris_engine.desktop_launcher.desktop_home", return_value=tmp_path / "home"):
         desktop_launcher._with_class_path(installed, private)
         assert copied.read_text() == "aaaa  ffmpeg.jar\n"
         (jars / "SHA256SUMS").write_text("bbbb  ffmpeg.jar\n")  # same size, new content

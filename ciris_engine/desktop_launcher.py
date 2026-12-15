@@ -19,7 +19,7 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import IO, Callable, Dict, List, Optional, Tuple
 
 from ciris_engine.logic.utils import win_console as _win_console
 
@@ -167,15 +167,26 @@ def _newest_jar(jars: List[Path]) -> Path:
     return max(jars, key=lambda jar: (_jar_version(jar), jar.name))
 
 
+def desktop_home(env: Optional[Dict[str, str]] = None) -> Path:
+    """The home the desktop app runs under: CIRIS_HOME, else ~/ciris. ONE rule.
+
+    Deliberately not ``get_ciris_home()``: that resolves to the current directory
+    whenever it is a git checkout (development mode), so `ciris-agent` started
+    from any repo wrote ``runtime/desktop/`` and ``ciris_holon/media/`` into that
+    repo, while the server, the logs and the client's own heartbeat used ~/ciris.
+    """
+    source = os.environ if env is None else env
+    home = (source.get("CIRIS_HOME") or "").strip()
+    return Path(home) if home else Path.home() / "ciris"
+
+
 def _run_from_private_copy(jar: Path) -> Path:
     """The JAR to run: a copy under CIRIS_HOME, or the installed one if that fails.
 
     A JVM holds its JAR open, and on Windows pip can't move an open file, so
     running the installed JAR makes `pip install -U` fail part way through.
     """
-    from ciris_engine.logic.utils.path_resolution import get_ciris_home
-
-    home = get_ciris_home()
+    home = desktop_home()
     try:
         from ciris_server.upgrade import private_jar  # type: ignore[import-not-found, import-untyped, unused-ignore]
 
@@ -229,9 +240,7 @@ def _with_class_path(installed: Path, private: Path) -> None:
     """
     if private == installed:
         return
-    from ciris_engine.logic.utils.path_resolution import get_ciris_home
-
-    home = get_ciris_home().resolve()
+    home = desktop_home().resolve()
     for entry in manifest_class_path(installed):
         source = (installed.parent / entry).resolve()
         if not source.is_file():
@@ -360,8 +369,7 @@ def desktop_app_env(server_url: str, base: Optional[Dict[str, str]] = None) -> D
 
 def ui_heartbeat_path(env: Dict[str, str]) -> Path:
     """Where the client writes its heartbeat: the client's own home rule, from the env it runs with."""
-    home = (env.get("CIRIS_HOME") or "").strip()
-    return (Path(home) if home else Path.home() / "ciris") / "run" / UI_HEARTBEAT_NAME
+    return desktop_home(env) / "run" / UI_HEARTBEAT_NAME
 
 
 def ui_heartbeat_age(path: Path, pid: int, now_s: float) -> Optional[float]:
@@ -415,6 +423,29 @@ def _report_ui(text: str) -> None:
     print(text, file=sys.stderr)
 
 
+DESKTOP_STDERR_NAME = "desktop_app_output.log"
+
+
+def _open_desktop_stderr_log(env: Dict[str, str]) -> Optional[IO[bytes]]:
+    """A file for the JVM's stdout and stderr under <home>/logs, the previous launch kept as ``.1``.
+
+    The client's own log (kmp_app.log) does not carry what native libraries print:
+    FFmpeg's av_log, for one, goes to the JVM's stderr, and the client's INFO lines
+    go to stdout. That is where a camera that would not open says why, and it was
+    lost with the console. One file, so the two stay in order. In logs/, the log
+    bundle picks it up. None if it can't be opened: the app still starts.
+    """
+    path = desktop_home(env) / "logs" / DESKTOP_STDERR_NAME
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if path.exists():
+            os.replace(path, path.with_name(DESKTOP_STDERR_NAME + ".1"))
+        return open(path, "wb")
+    except OSError as e:
+        print(f"Desktop app stderr stays on this console ({e})", file=sys.stderr)
+        return None
+
+
 def launch_desktop_app(server_url: str = "http://localhost:8080") -> int:
     """
     Launch the CIRIS Desktop application.
@@ -463,7 +494,17 @@ def launch_desktop_app(server_url: str = "http://localhost:8080") -> int:
     # Launch desktop app
     global _desktop_proc
     try:
-        _desktop_proc = subprocess.Popen([java, "-jar", str(jar_path)], env=env)
+        stderr_log = _open_desktop_stderr_log(env)
+        try:
+            _desktop_proc = subprocess.Popen(
+                [java, "-jar", str(jar_path)],
+                env=env,
+                stdout=stderr_log if stderr_log else None,
+                stderr=stderr_log if stderr_log else None,
+            )
+        finally:
+            if stderr_log:
+                stderr_log.close()  # the child holds its own handle
         threading.Thread(
             target=watch_ui_heartbeat,
             args=(_desktop_proc, ui_heartbeat_path(env), _report_ui),

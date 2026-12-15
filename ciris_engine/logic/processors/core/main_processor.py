@@ -1351,6 +1351,7 @@ class AgentProcessor:
 
         # THROTTLE: a resource past its threshold slows the loop by a bounded
         # amount. Never applied to SHUTDOWN, which must not be slowed down.
+        self._round_delay_throttled = False
         if current_state != AgentState.SHUTDOWN:
             gate = pressure_gate_of(self.services.resource_monitor)
             if gate is not None:
@@ -1363,6 +1364,7 @@ class AgentProcessor:
                         ", ".join(gate.resources(ResourceAction.THROTTLE)),
                     )
                     delay += extra
+                    self._round_delay_throttled = True  # new work must not cut this short
 
         return delay
 
@@ -1507,7 +1509,32 @@ class AgentProcessor:
     async def _handle_round_delay(self, current_state: AgentState) -> bool:
         """Handle delay between processing rounds."""
         delay = self._calculate_round_delay(current_state)
+        if current_state == AgentState.WORK and not getattr(self, "_round_delay_throttled", False):
+            return await self._handle_work_delay(delay)
         return await self._handle_delay_with_stop_check(delay)
+
+    async def _handle_work_delay(self, delay: float) -> bool:
+        """The WORK idle poll, ended early by new work (work_signal) or a stop.
+
+        True to continue processing, False when the stop event was set.
+        """
+        if self._stop_event is not None and self._stop_event.is_set():
+            return False
+        if delay <= 0:
+            return True
+        from ciris_engine.logic.processors.core.work_signal import work_event
+
+        work = work_event()
+        waiters = [asyncio.ensure_future(work.wait())]
+        if self._stop_event is not None:
+            waiters.append(asyncio.ensure_future(self._stop_event.wait()))
+        try:
+            await asyncio.wait(waiters, timeout=delay, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for w in waiters:
+                w.cancel()
+        work.clear()  # the coming round sees everything signalled so far
+        return not (self._stop_event is not None and self._stop_event.is_set())
 
     async def _processing_loop(self, num_rounds: Optional[int] = None) -> None:
         """Main processing loop with state management and comprehensive exception handling."""

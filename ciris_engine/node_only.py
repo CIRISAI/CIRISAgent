@@ -29,6 +29,9 @@ from __future__ import annotations
 import logging
 import os
 import sys
+import threading
+import time
+import urllib.request
 from dataclasses import dataclass
 from typing import Dict, List, NoReturn, Optional
 
@@ -211,6 +214,50 @@ def _wheel_or_die() -> None:
         raise SystemExit(2) from exc
 
 
+def register_oauth_providers(node_url: str) -> None:
+    """The node's sign-in providers, as the brain's node fold registers them. Never raises.
+
+    On the brain path ``node_fold`` calls these, but a node run without AI never
+    runs the fold, so its node had no Apple provider: "Sign in with Apple" was
+    refused "Apple native auth is not configured for this application", and on a
+    phone whose only credential is the owner, a lapsed session left no way back in
+    (iPhone 14, 3.0.10, 2026-12-15). The provider routes take loopback calls
+    without a session. Both calls are idempotent and best-effort.
+    """
+    try:
+        from ciris_engine.logic.runtime.oauth_provider_sync import (
+            ensure_native_apple_provider,
+            sync_oauth_providers_to_node,
+        )
+
+        sync_oauth_providers_to_node(node_url)
+        ensure_native_apple_provider(node_url)
+        _say(f"sign-in providers registered with the node at {node_url}")
+    except Exception as exc:  # noqa: BLE001 -- sign-in config must never stop the node
+        _say(f"could not register sign-in providers with the node ({type(exc).__name__}: {exc})", error=True)
+
+
+def _register_when_serving(node_url: str, timeout_s: float = 120.0, poll_s: float = 1.0) -> threading.Thread:
+    """Register the sign-in providers once the in-process node answers /health (a daemon thread)."""
+
+    def _run() -> None:
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            try:
+                with urllib.request.urlopen(f"{node_url}/health", timeout=2.0) as r:
+                    if r.status == 200:
+                        register_oauth_providers(node_url)
+                        return
+            except Exception:  # noqa: BLE001 -- not serving yet
+                pass
+            time.sleep(poll_s)
+        _say(f"node did not answer {node_url}/health within {timeout_s:.0f}s; sign-in providers not registered", error=True)
+
+    thread = threading.Thread(target=_run, name="node-only-oauth-providers", daemon=True)
+    thread.start()
+    return thread
+
+
 def run_headless(cfg: NodeOnlyConfig) -> NoReturn:
     """Serve the node in THIS process and never return (``--server`` mode, and mobile)."""
     _wheel_or_die()
@@ -218,6 +265,7 @@ def run_headless(cfg: NodeOnlyConfig) -> NoReturn:
     _say(f"serving the node in-process (pid={os.getpid()}): argv={sys.argv} read API={cfg.server_url}")
     from ciris_server.cli import main as node_main  # type: ignore[import-not-found, import-untyped, unused-ignore]
 
+    _register_when_serving(cfg.server_url)
     try:
         node_main()
     except SystemExit as exc:
@@ -315,6 +363,7 @@ def run_desktop(cfg: NodeOnlyConfig) -> int:
                 _say(f"node exited with code {late} while waiting for its read API -- see {cfg.node_log_dir}", error=True)
                 return late if late != 0 else 1
             _say("node not answering health checks after 60s; launching the client anyway, it will retry", error=True)
+        register_oauth_providers(cfg.server_url)
         from ciris_server.desktop_launcher import launch_desktop_app  # type: ignore[import-not-found, import-untyped, unused-ignore]
 
         _say(f"launching the desktop client against {cfg.server_url} (CIRIS_API_URL)")

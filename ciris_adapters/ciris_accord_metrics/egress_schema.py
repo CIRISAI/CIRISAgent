@@ -432,6 +432,10 @@ _VERB_SPECIFIC_DATA: Dict[str, FieldSpec] = {
     "node_id_corrected": _bool(),
     # MEMORIZE refused by the #1320 gate for want of a verified WA approval
     "refused_without_wa_approval": _bool(),
+    # SPEAK (code-only second pass): why the drafter's SPEAK became a PONDER before review. Closed set, generic.
+    "conversion_reason": FieldSpec(
+        kind=FieldKind.TOKEN, allowed=("empty_content",), nullable=False, min_level=G
+    ),
 }
 
 EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
@@ -524,7 +528,7 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "alternatives_considered": _list(_tok(D)),
         "selected_action_sha256": _tok(D),
         "evaluation_time_ms": _num(),
-        "action_rationale": _text(),
+                "action_rationale": _text(),
         "reasoning_summary": _text(),
         "action_parameters": _json(),
         "aspdma_prompt": _text(),

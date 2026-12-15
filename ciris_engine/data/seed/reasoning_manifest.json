@@ -2,10 +2,10 @@
   "format": "ciris.reasoning_manifest/2",
   "files": {
     "data/context_policy.yaml": {
-      "sha256": "4dbf048377d38e2b5c0b95c190d54670025dfca3ad7bceb1889507f76b68d367"
+      "sha256": "4ce855d405ada51ccdd6cc209d1ccbdb856323e6db1877bb67f4261b82702e42"
     },
     "data/context_policy_ledger.json": {
-      "sha256": "ffdeb259b0f3448bac9f44a6698f2f6df34b61cf21f3b38c7fe038e3197d80e8"
+      "sha256": "7f19dcaae46f1400bb3a0f779b97f75c083427cb8d528788fb52dc2e2c10770e"
     },
     "data/localized/am.json": {
       "sha256": "67a26c719d129bc9b02ae559a844cd8b6019a1f4007426b900850f16c6fd5087",
@@ -211,13 +211,13 @@
       "covers": "agent_keys"
     },
     "logic/conscience/prompts/fidelity_conscience.yml": {
-      "sha256": "3a7ee5241fa5bb8d40528ff10721bfcb644b5ce3f19d5da9bb73eb51dd94f12c"
+      "sha256": "98441821f6aee80f551cef061a96497375f01cdb37c090dfd5beee79f6585685"
     },
     "logic/conscience/prompts/governance_record_conscience.yml": {
-      "sha256": "7ffdd08e41b8caf4d12ad0a9c81eaee723c8d8b79e8d56192a9d6e0b15907da1"
+      "sha256": "18fad6de5173fa1802587297627d7109c7b6032a86afe31f00d3e86f111061ff"
     },
     "logic/conscience/prompts/governance_rule_conscience.yml": {
-      "sha256": "f8a3fd57bea051a3f36776143180432d6f65dc8add01dba8773f525982cd6459"
+      "sha256": "03f5ba472f1a8a14feb985b072bbcf65c06291a73c44243b42ced8e16a5e6d4e"
     },
     "logic/conscience/prompts/localized/am/fidelity_conscience.yml": {
       "sha256": "9244bc33845a4862541e0bddbeba2447d5da25655e42d95739d5cd487fc75174"

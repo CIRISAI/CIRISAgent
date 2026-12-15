@@ -274,6 +274,15 @@ jobs:
             echo "| $run | ${RATE:-N/A} · ${SHED:-N/A} · ${PER:-N/A} |" >> $GITHUB_STEP_SUMMARY
           done
 
+      - name: Kernel log (was the agent killed?)
+        if: failure()
+        run: |
+          # An agent that vanishes without a log line was killed from outside (the OOM killer) or crashed natively.
+          # The kernel says which; the agent's stderr (logs/agent_stderr_*.log) says the rest.
+          mkdir -p logs
+          sudo dmesg -T 2>/dev/null | tail -200 > logs/kernel_dmesg.log || true
+          grep -iE "oom|killed process|segfault|traps:" logs/kernel_dmesg.log || echo "no OOM kill or segfault in the kernel log"
+
       - name: Upload Benchmark Logs
         if: always()
         uses: actions/upload-artifact@v6

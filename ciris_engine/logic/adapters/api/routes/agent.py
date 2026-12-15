@@ -297,12 +297,17 @@ async def store_message_response(message_id: str, response: str, task_id: Option
     import os
 
     occurrence_id = os.environ.get("AGENT_OCCURRENCE_ID", "default")
-    logger.info(
-        f"[STORE_RESPONSE] occurrence={occurrence_id}, message_id={message_id}, response_len={len(response)}, current_keys={list(_message_responses.keys())}"
-    )
-    _message_responses[message_id] = response
     event = _response_events.get(message_id)
+    logger.info(
+        f"[STORE_RESPONSE] occurrence={occurrence_id}, message_id={message_id}, response_len={len(response)}, "
+        f"waiting={len(_response_events)}, held={len(_message_responses)}"
+    )
     if event:
+        # Kept only for the interact() that is waiting on it, which pops it (_cleanup_interaction_tracking).
+        # A response nobody waits for is never read, so it is not kept: storing it grew this dict by one entry
+        # per async submission for the life of the process, and the old log line printed every key, so each
+        # line grew with it (31 KB lines, the log rotating every 25 s in the 1000-message benchmark).
+        _message_responses[message_id] = response
         logger.info(f"[STORE_RESPONSE] Event found for {message_id}, setting it")
         if task_id:
             _message_task_ids[message_id] = task_id
@@ -1366,7 +1371,7 @@ async def interact(request: Request, body: InteractRequest, auth: AuthObserverDe
 
         occurrence_id = os.environ.get("AGENT_OCCURRENCE_ID", "default")
         logger.info(
-            f"[RETRIEVE_RESPONSE] occurrence={occurrence_id}, message_id={message_id}, available_keys={list(_message_responses.keys())}"
+            f"[RETRIEVE_RESPONSE] occurrence={occurrence_id}, message_id={message_id}, held={len(_message_responses)}"
         )
         response_content = _message_responses.get(message_id, "I'm processing your request. Please check back shortly.")
         logger.info(

@@ -6,7 +6,12 @@ including adapter configs, tickets config, and cognitive state behaviors.
 """
 
 import logging
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
+
+from ciris_engine.schemas.types import JSONDict
+
+if TYPE_CHECKING:
+    from ciris_engine.schemas.config.cognitive_state_behaviors import CognitiveStateBehaviors
 
 logger = logging.getLogger(__name__)
 
@@ -132,15 +137,42 @@ def should_skip_cognitive_migration(force_from_template: bool) -> bool:
     return False
 
 
+def no_template_cognitive_behaviors() -> "CognitiveStateBehaviors":
+    """The stand-in saved when no template could be read: wakeup off, every other state at the schema default.
+
+    Its shutdown mode is the schema's ``always_consent``, which is NOT what Ally's template asks for.
+    """
+    from ciris_engine.schemas.config.cognitive_state_behaviors import CognitiveStateBehaviors, WakeupBehavior
+
+    return CognitiveStateBehaviors(
+        wakeup=WakeupBehavior(enabled=False, rationale="No template loaded - ally-style seamless startup"),
+    )
+
+
+def is_no_template_stand_in(stored: JSONDict) -> bool:
+    """True when the stored config is exactly the stand-in. A config anyone changed differs and is never replaced."""
+    from ciris_engine.schemas.config.cognitive_state_behaviors import CognitiveStateBehaviors
+
+    try:
+        return CognitiveStateBehaviors.model_validate(stored) == no_template_cognitive_behaviors()
+    except ValueError:
+        return False
+
+
 async def check_existing_cognitive_config(config_service: Any) -> bool:
     """Check if cognitive config already exists in graph.
 
-    Returns True if config exists and should skip migration.
+    Returns True if config exists and should skip migration. The no-template stand-in does not count: it is
+    replaced once the agent's own template can be read.
     """
     try:
         existing_config = await config_service.get_config("cognitive_state_behaviors")
         if existing_config and existing_config.value and existing_config.value.dict_value:
-            existing_wakeup = existing_config.value.dict_value.get("wakeup", {})
+            stored = existing_config.value.dict_value
+            if is_no_template_stand_in(stored):
+                logger.info("[COGNITIVE_MIGRATION] Stored config is the no-template stand-in - looking for the template")
+                return False
+            existing_wakeup = stored.get("wakeup", {})
             logger.info(
                 f"[COGNITIVE_MIGRATION] Config already exists in graph - wakeup.enabled={existing_wakeup.get('enabled', 'MISSING')}"
             )
@@ -149,6 +181,30 @@ async def check_existing_cognitive_config(config_service: Any) -> bool:
     except Exception as e:
         logger.info(f"[COGNITIVE_MIGRATION] No existing config in graph (will migrate): {e}")
     return False
+
+
+async def load_own_template_cognitive_behaviors(runtime: Any) -> Optional["CognitiveStateBehaviors"]:
+    """The cognitive behaviors of the template this agent's stored identity was created from, or None.
+
+    An agent with a stored identity loads no template (``IdentityManager.initialize_identity``), so an upgraded
+    home without this config used to get the stand-in. The template is used only when its name is the agent's
+    id, the same rule as ``IdentityManager._restore_overrides_a_stored_identity_predates``.
+    """
+    from ciris_engine.logic.utils.path_resolution import find_template_file
+    from ciris_engine.logic.utils.profile_loader import load_template
+
+    identity = getattr(runtime, "agent_identity", None)
+    if identity is None:
+        return None
+    template_name = getattr(getattr(runtime, "essential_config", None), "default_template", "default")
+    template_path = find_template_file(template_name)
+    template = await load_template(template_path) if template_path else None
+    if template is None or template.name != identity.agent_id:
+        logger.warning(
+            f"[COGNITIVE_MIGRATION] Template {template_name!r} is not the one {identity.agent_id!r} was created from"
+        )
+        return None
+    return template.cognitive_state_behaviors
 
 
 def get_cognitive_behaviors_from_template(runtime: Any) -> Optional[Any]:
@@ -259,16 +315,15 @@ async def migrate_cognitive_state_behaviors_to_graph(runtime: Any, force_from_te
     # Try to get cognitive behaviors from template
     cognitive_behaviors = get_cognitive_behaviors_from_template(runtime)
 
+    if not cognitive_behaviors:
+        cognitive_behaviors = await load_own_template_cognitive_behaviors(runtime)
+
     # If no template available, use ally-style defaults (wakeup disabled for seamless UX).
     # This applies to non_ciris templates, fresh installs without templates, QA testing, API-only mode.
     # Templates that want full wakeup ceremony (e.g., Echo) must explicitly set wakeup.enabled=True.
     if not cognitive_behaviors:
-        from ciris_engine.schemas.config.cognitive_state_behaviors import CognitiveStateBehaviors, WakeupBehavior
-
         logger.info("[COGNITIVE_MIGRATION] No template - using ally defaults (wakeup disabled)")
-        cognitive_behaviors = CognitiveStateBehaviors(
-            wakeup=WakeupBehavior(enabled=False, rationale="No template loaded - ally-style seamless startup"),
-        )
+        cognitive_behaviors = no_template_cognitive_behaviors()
 
     try:
         await save_cognitive_behaviors_to_graph(config_service, cognitive_behaviors)

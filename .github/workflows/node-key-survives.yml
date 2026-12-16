@@ -1,0 +1,49 @@
+name: Node key survives
+
+# A node whose key changes shows its person up as a new device to everyone. This starts the published release in a
+# fresh home, restarts it, installs this branch over it and restarts again, and fails when a key id changed.
+# Desktop only: Android and iOS are not covered here.
+
+on:
+  workflow_dispatch:
+    inputs:
+      from_version: {type: string, default: '3.0.10', description: 'the published ciris-agent to start from'}
+  pull_request:
+    paths:
+      - 'requirements.txt'
+      - 'ciris_engine/logic/persistence/db/**'
+      - 'tools/release/check_node_key_survives.py'
+      - '.github/workflows/node-key-survives.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: node-key-survives-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  key:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15, windows-latest]
+    env:
+      PYTHONUTF8: '1'
+      FROM_VERSION: ${{ inputs.from_version || '3.0.10' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -q httpx
+      - name: Compare the key over restart and update
+        shell: bash
+        run: python tools/release/check_node_key_survives.py --work "$RUNNER_TEMP/keycheck" --from-version "$FROM_VERSION"
+      - name: Show the end of each start's log when it failed
+        if: failure()
+        shell: bash
+        run: for f in "$RUNNER_TEMP"/keycheck/start*.log; do echo "== $f"; tail -40 "$f"; done

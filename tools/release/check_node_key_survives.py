@@ -80,6 +80,7 @@ def _env(home: Path) -> Dict[str, str]:
         AUDIT_LOG_PATH=str(data / "audit_logs.jsonl"),
         CIRIS_NODE_IDENTITY_TTL_S="7200",
         CIRIS_TRACE_RUN_KIND="qa",
+        CIRIS_TESTING_MODE="true",
         PYTHONUNBUFFERED="1",
         PYTHONUTF8="1",
     )
@@ -170,7 +171,9 @@ def check(work: Path, from_version: str) -> List[str]:
     python = str(bin_dir / ("python.exe" if WINDOWS else "python"))
     versions = "from importlib.metadata import version as v; print('installed: ciris-server', v('ciris-server'))"
     args = ["--adapter", "api", "--mock-llm", "--port", str(PORT)]
-    old = [str(bin_dir / ("ciris-agent.exe" if WINDOWS else "ciris-agent")), *args]
+    # Not the `ciris-agent` launcher: on Windows it hands off to another process and exits, so nothing here could
+    # stop it. `-m main` is the installed release's own entry, as the five-platform harness starts it.
+    old = [python, "-m", "main", *args]
     new = [python, str(ROOT / "main.py"), *args]
 
     _run([python, "-m", "pip", "install", "-q", f"ciris-agent=={from_version}"])
@@ -194,8 +197,13 @@ def check(work: Path, from_version: str) -> List[str]:
             problems += [f"{name}: {p}" for p in compare(first, got)]
             for key in sorted(k for k in first if "pubkey" in k and got.get(k) != first[k]):
                 print(f"::warning::{name}: {key} differs from the first start")
-        finally:
-            agent.stop()
+        except BaseException:
+            try:
+                agent.stop()
+            except Exception as exc:  # noqa: BLE001 - the first failure is the one to report
+                print(f"::warning::{name}: {exc}", flush=True)
+            raise
+        agent.stop()
     return problems
 
 

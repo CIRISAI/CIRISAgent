@@ -43,7 +43,13 @@ jobs:
       - name: Compare the key over restart and update
         shell: bash
         run: python tools/release/check_node_key_survives.py --work "$RUNNER_TEMP/keycheck" --from-version "$FROM_VERSION"
-      - name: Show the end of each start's log when it failed
+      - name: Show what the agent said when it failed
         if: failure()
         shell: bash
-        run: for f in "$RUNNER_TEMP"/keycheck/start*.log; do echo "== $f"; tail -40 "$f"; done
+        run: |
+          cd "$RUNNER_TEMP/keycheck" || exit 0
+          for f in start*.log; do echo "== $f"; tail -30 "$f"; done
+          for f in home/logs/incidents_latest.log home/logs/latest.log; do
+            [ -f "$f" ] || continue
+            echo "== $f"; grep -niE "error|critical|shut ?down|exit|traceback" "$f" | cut -c1-400 | tail -60
+          done

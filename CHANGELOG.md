@@ -5,6 +5,11 @@ All notable changes to CIRIS Agent will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **An upgraded Ally stops without a closing decision, as its template says.** A home upgraded from 2.x has a stored identity, so no template was loaded, and the missing `cognitive_state_behaviors` were saved as a stand-in: shutdown `always_consent` (an LLM round of about 10 s on every stop) and dream auto-scheduling on. Ally's template asks for neither. The agent's own template is now read, and a saved stand-in is replaced at the next start; a config anyone changed is left alone. Fresh installs were not affected.
+
 ## [3.0.11] - 2026-12-15
 
 A patch from the 3.0.10 phone and desktop tests (Samsung; iPhone 14; a Linux ↔ Windows desktop call). Client and server findings from the same tests are filed with them (CIRISClient#499, #500, #502, #503, #505; CIRISServer#1010).

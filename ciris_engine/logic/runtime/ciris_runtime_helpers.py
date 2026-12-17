@@ -616,8 +616,6 @@ def initialize_runtime_execution_context(runtime: Any) -> None:
 
 def setup_runtime_monitoring_tasks(runtime: Any) -> Tuple[Optional[Any], List[Any], List[Any]]:
     """Set up monitoring tasks for agent and adapters."""
-    from ciris_engine.logic.setup.first_run import is_first_run
-
     # Get adapter tasks
     adapter_tasks = getattr(runtime, "_adapter_tasks", [])
     if not adapter_tasks:
@@ -636,7 +634,10 @@ def setup_runtime_monitoring_tasks(runtime: Any) -> Tuple[Optional[Any], List[An
     # In first-run mode or when services are disabled, there is no agent task - just monitor adapters
     from ciris_engine.logic.persistence.llm_providers import get_ciris_services_disabled
 
-    first_run = is_first_run()
+    # This BOOT's answer, not the config's: setup/complete writes the config, and done within a second of the start
+    # it turned "first run" into "configured" before the resume had made the agent task. The agent then shut itself
+    # down right after setup (node-key check, 2026-12-17). A resume under way is going to make that task.
+    first_run = runtime._first_run_this_boot() or runtime._resume_in_progress
     services_disabled = get_ciris_services_disabled()
 
     if not agent_task and not first_run and not services_disabled:

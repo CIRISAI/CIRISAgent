@@ -117,6 +117,20 @@ class Agent:
             time.sleep(2)
         raise CheckFailed(f"the node never answered /v1/identity (last: {said}); see {self.log.name}")
 
+    def wait_started(self, timeout_s: float = 180) -> None:
+        """The node answers before the agent around it has finished starting. Releases up to 3.0.11 stop themselves
+        when setup completes in that gap, so the check waits for the agent's own health, and a little longer."""
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            try:
+                if httpx.get(f"{BASE}/v1/system/health", timeout=5).status_code == 200:
+                    time.sleep(10)
+                    return
+            except httpx.HTTPError:
+                pass
+            time.sleep(1)
+        raise CheckFailed(f"the agent never answered /v1/system/health; see {self.log.name}")
+
     def stop(self) -> None:
         if WINDOWS:
             subprocess.run(["taskkill", "/T", "/F", "/PID", str(self.proc.pid)], capture_output=True)
@@ -191,6 +205,7 @@ def check(work: Path, from_version: str) -> List[str]:
             print(f"{n}. {name}: " + ", ".join(f"{k}={got.get(k, '(none)')}" for k in KEY_IDS), flush=True)
             if first is None:
                 first = got
+                agent.wait_started()
                 asyncio.run(_claim_and_set_up(home))
                 time.sleep(15)  # the agent resumes after setup; a key minted there must be in the next reading
                 got = agent.identity()

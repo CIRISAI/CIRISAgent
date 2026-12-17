@@ -75,6 +75,9 @@ permissions:
 # the mock LLM mark themselves "mock" and never ship remotely (#1244).
 env:
   CIRIS_TRACE_RUN_KIND: qa
+  # Every start of a test home states the end of its keys: one start without it makes them last a year.
+  CIRIS_NODE_IDENTITY_TTL_S: '86400'
+  SIMCTL_CHILD_CIRIS_NODE_IDENTITY_TTL_S: '86400'  # the same for an app `simctl launch` starts
 
 jobs:
   # THE iOS BUNDLE, BUILT ONCE. The simulator app needs frameworks for every

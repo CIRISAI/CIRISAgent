@@ -52,6 +52,8 @@ permissions:
 # the mock LLM mark themselves "mock" and never ship remotely (#1244).
 env:
   CIRIS_TRACE_RUN_KIND: qa
+  # Every start of a test home states the end of its keys: one start without it makes them last a year.
+  CIRIS_NODE_IDENTITY_TTL_S: '86400'
 
 jobs:
   # DID THIS PUSH TOUCH THE PATHS ABOVE? `on.pull_request.paths` only says the

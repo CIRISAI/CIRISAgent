@@ -81,13 +81,12 @@ for i in "${!names[@]}"; do
   rm -f "$out/$n/mesh_failed.txt" "$out/$n/mesh_restarted.txt"
   # A fresh-home harness node states an end for its identity rows (node key, agent key, owner key, occurrence,
   # owner binding), so nothing of a run stays live on the canonical (steward ruling 2026-11-13; the API QA runner
-  # does the same, tools/qa_runner/run_kind.py). A reused home keeps its keys and gets no end. Until 2026-12-08
-  # the mesh nodes set none, so each cross-NAT pair left two nodes' rows on the seat with no stated end.
-  ttl_env=()
+  # does the same, tools/qa_runner/run_kind.py). A reused home (MESH_REUSE=1) gets it too: the store keeps the
+  # latest end, so each start moves it on, and one start without it would make the rows last a year.
+  ttl_env=(-e "CIRIS_NODE_IDENTITY_TTL_S=${CIRIS_NODE_IDENTITY_TTL_S:-86400}")
   # MESH_EXTRA_ENV: space-separated KEY=VALUE pairs for the node (a harness run's own settings, e.g. direct links off).
   extra_env=()
   for kv in ${MESH_EXTRA_ENV:-}; do extra_env+=(-e "$kv"); done
-  [ "${MESH_REUSE:-0}" = 1 ] || ttl_env=(-e "CIRIS_NODE_IDENTITY_TTL_S=${CIRIS_NODE_IDENTITY_TTL_S:-86400}")
   docker run -d --name "ciris-$n" --user "$(id -u):$(id -g)" ${ttl_env[@]+"${ttl_env[@]}"} \
     -e HOME=/mesh/home -e CIRIS_HOME=/mesh/home/ciris -e MESH_LABEL="qa-node-$(date +%s)$i" \
     -e RUST_LOG="${RUST_LOG:-info,ciris_edge::replication::bridge=debug}" -v "$key_file:/run/mesh/llm_key:ro" \

@@ -95,22 +95,42 @@ class TestNoStandaloneVerifyImports:
                 continue
             assert not stripped.split(";")[0].strip().lower().startswith("ciris-verify"), (
                 f"requirements.txt:{i} re-pins ciris-verify: {stripped!r}. The substrate wheel "
-                "carries all 88 ciris_verify_* C symbols; re-pinning reintroduces the version "
+                "carries the ciris_verify_* C symbols; re-pinning reintroduces the version "
                 "skew the JCS cutover eliminated by construction."
             )
 
 
 class TestCanonicalizerRidesTheSubstrate:
-    def test_substrate_so_is_searched_first(self) -> None:
-        import ciris_server
+    def test_canonicalizer_is_persists(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The wrapper calls ciris_server.persist.jcs_canonicalize and nothing else.
 
-        from ciris_adapters.ciris_verify.ffi_bindings._jcs import _candidate_paths
+        CIRISVerify 24 dropped the ciris_verify_jcs_canonicalize FFI export; the
+        canonicalizer moved to Persist 63 (ciris-server 0.7.2). If the wrapper
+        ever stops routing there, the producer canonicalizes with something the
+        Rust verifiers don't recompute with.
+        """
+        import ciris_server.persist as persist
 
-        assert _candidate_paths()[0] == str(ciris_server.verify_ffi_path()), (
-            "The substrate's .so must be candidate #0. If the standalone wheel is searched "
-            "first, the producer can silently canonicalize with a DIFFERENT verify than the "
-            "Rust verifiers recompute with — the exact skew #917 closed."
-        )
+        from ciris_adapters.ciris_verify.ffi_bindings import _jcs
+
+        seen: list = []
+
+        def fake(doc):  # type: ignore[no-untyped-def]
+            seen.append(doc)
+            return b"{}"
+
+        monkeypatch.setattr(persist, "jcs_canonicalize", fake)
+        assert _jcs.jcs_canonicalize({"a": 1}) == b"{}"
+        assert seen == ['{"a": 1}']
+
+    def test_missing_export_is_a_runtime_error(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        import ciris_server.persist as persist
+
+        from ciris_adapters.ciris_verify.ffi_bindings import _jcs
+
+        monkeypatch.delattr(persist, "jcs_canonicalize")
+        with pytest.raises(RuntimeError, match="ciris-server >= 0.7.2"):
+            _jcs.jcs_canonicalize({"a": 1})
 
     def test_upstream_bumps_cannot_clobber_the_loader_patch(self) -> None:
         """_jcs.py must stay agent-managed.

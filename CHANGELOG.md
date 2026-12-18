@@ -7,7 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.12] - 2026-12-18
+
+The agent on ciris-server 0.7.2 and ciris-client 0.6.15.
+
+### Changed
+- **ciris-server 0.7.2** (persist v63.2.0, edge v47.5.0, verify v25.0.0; client floor 0.6.15). Calls use MLS groups and reach every device of a person; a second device can be in a call. Someone who leaves and comes back gets audio and video again (CIRISEdge#1148, the 0.7.1 known limit). Calling back right after a call connects at once. Your own notes room is a marked room: a room named `self` can't be founded, and nobody can be invited to it. **Known limits:** adding a device sometimes hangs until it's tried again (CIRISServer#1029); an invite into a new room of three sometimes times out (CIRISServer#1030); one-sided calls (CIRISEdge#1169); the first picture can take up to 3.7 s (CIRISEdge#1174); a call between a 0.7.2 node and a 0.7.1 node has no sound, and the older side is told to update.
+- **JCS canonicalization comes from persist.** CIRISVerify 24 removed the `ciris_verify_jcs_canonicalize` export, so `jcs_canonicalize` now wraps `ciris_server.persist.jcs_canonicalize`. Its output is byte-identical to the old FFI on 40,011 documents, errors included. No other verify function the agent calls was removed.
+- **ciris-client 0.6.15:** the 0.7.2 call protocol, reconnecting tiles, desktop noise and echo reduction, and the 17 new server messages people see, in 29 languages. Its strings are in the bundle (`check_client_strings.py --overwrite`).
+- **iOS Resources.zip** carries the 3.0.12 engine.
+
 ### Fixed
+- **Test homes no longer leave a key record valid for a year.** A harness start sets `CIRIS_NODE_IDENTITY_TTL_S`, and the agent's own key record now ends then too (CIRISAgent#1471). A release check confirms the node key survives a restart and an upgrade on Linux, macOS and Windows. A start-up race that could skip first-run setup is fixed.
 - **An upgraded Ally stops without a closing decision, as its template says.** A home upgraded from 2.x has a stored identity, so no template was loaded, and the missing `cognitive_state_behaviors` were saved as a stand-in: shutdown `always_consent` (an LLM round of about 10 s on every stop) and dream auto-scheduling on. Ally's template asks for neither. The agent's own template is now read, and a saved stand-in is replaced at the next start; a config anyone changed is left alone. Fresh installs were not affected.
 
 ## [3.0.11] - 2026-12-15

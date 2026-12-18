@@ -4840,7 +4840,20 @@
     "graph_legend_partnership": "파트너십 / 위임 — AI 어시스턴트(또는 신뢰하는 사람)에게 의무를 넘깁니다.",
     "graph_legend_consent": "동의 — 한 지점에서 다른 지점으로 흐르는, 범위가 한정되고 철회 가능한 데이터 흐름.",
     "graph_legend_trust": "신뢰 — 전체 영역(예: 의료, 법률)에 대한 위임된 권한.",
-    "graph_legend_delegate_steward": "위임 → AI 어시스턴트/사람 · 관리 책임 → 기기/커뮤니티/아동"
+    "graph_legend_delegate_steward": "위임 → AI 어시스턴트/사람 · 관리 책임 → 기기/커뮤니티/아동",
+    "call_tile_reconnecting": "재연결하는 중…",
+    "call_incoming_notification_text": "응답하거나 거절하려면 CIRIS를 여세요.",
+    "call_waiting": "통화 입장을 기다리는 중…",
+    "call_new_call_wanted": "이 기기는 이 통화의 모든 사람의 음성을 들을 수 없습니다. 이를 해결하려면 새 통화를 시작하세요.",
+    "call_own_withheld": "사용자의 연결이 느려, 전송하는 내용 중 일부가 일시 중지됩니다.",
+    "call_member_must_update": "{name}님이 이 통화에 참여하려면 CIRIS를 업데이트해야 합니다.",
+    "call_member_waits": "{name}님이 이 통화에 입장하기를 기다리고 있습니다.",
+    "call_members_wait": "일부 사용자가 이 통화에 입장하기를 기다리고 있습니다.",
+    "call_live_voice": "이 룸에서 통화가 진행 중입니다.",
+    "call_live_video": "이 룸에서 영상 통화가 진행 중입니다.",
+    "call_live_yours": "본인께서 이 통화를 시작하셨습니다.",
+    "call_alert_ring_limit": "기기는 그 위에서 CIRIS가 열려 있는 동안에만 벨이 울립니다.",
+    "identity_roster_unreadable": "지금은 사용자의 기기를 표시할 수 없습니다. 일부가 이 목록에서 누락될 수 있습니다."
   },
   "prompts": {
     "formatters": {
@@ -5352,7 +5365,7 @@
       "appearance_save": "외관 저장",
       "appearance_title": "외관",
       "cancel_button": "취소",
-      "confirm_block_body": "차단하면 이 피어의 모든 트래픽이 거부됩니다. 나중에 차단을 해제할 수 있습니다.",
+      "confirm_block_body": "차단하면 이 기기에서 이 사람이 차단된 것으로 표시됩니다. 아직은 이 사람의 메시지나 통화를 막지 않습니다. 나중에 차단을 해제할 수 있습니다.",
       "confirm_block_button": "차단",
       "confirm_block_title": "이 피어를 차단할까요?",
       "copy_key_id": "키 ID 복사",
@@ -6372,7 +6385,8 @@
       "delegations_unreadable": "이 기기에서 귀하의 위임 ID를 읽을 수 없었습니다 ({detail}). 이 단계의 범위를 포함하는 위임의 ID를 붙여넣으세요.",
       "delegations_none": "이 기기는 귀하의 위임을 보유하고 있지 않습니다. 이 단계에는 {scope}를 포함하는 위임이 필요합니다.",
       "delegations_wrong_scope": "이 기기는 귀하의 위임 {count}건을 반환했으며, {carried}를 포함하고 있습니다. 이 단계가 필요로 하는 {scope}를 포함한 위임은 없으므로 아무것도 제시되지 않습니다: 이 기기가 이를 거부할 것입니다. 해당 범위를 포함하는 위임의 ID를 붙여넣으세요.",
-      "delegations_pick": "이 기기에서 {scope}를 포함하는 귀하의 위임:"
+      "delegations_pick": "이 기기에서 {scope}를 포함하는 귀하의 위임:",
+      "not_on_this_node": "모더레이션 작업은 아직 이 기기에서 사용할 수 없습니다."
     },
     "proposal": {
       "title": "커뮤니티에 이를 제기하기",
@@ -6937,7 +6951,9 @@
     "import_refused": "이 기기는 그 제네시스 선언을 수락하지 않았습니다.",
     "malformed_body": "요청에는 각각 base64로 인코딩된 제네시스 선언들이 나열되어야 합니다.",
     "not_a_seat": "이 기기는 현재 제네시스에서 집계된 좌석이 아닙니다.",
-    "withdraw_failed": "이 기기는 그 신뢰 루트에 대한 자신의 수용을 철회할 수 없었습니다."
+    "withdraw_failed": "이 기기는 그 신뢰 루트에 대한 자신의 수용을 철회할 수 없었습니다.",
+    "head_unknown": "이 기기의 기록에는 해당 지문을 가진 신뢰 번들이 없습니다.",
+    "later_bundle_unconfirmed": "이 기기는 이미 신뢰 번들을 보유하고 있습니다. 더 나중 버전을 적용하려면 확인하세요."
   },
   "setup_validation_trace_consent_required": "트레이스 전송 여부를 선택하세요",
   "chat": {
@@ -6978,7 +6994,8 @@
     "with_self": "자기 자신과는 대화를 시작할 수 없습니다.",
     "epoch_closed": "이것을 작성하는 동안 룸의 키가 변경되었습니다. 다시 시도하세요.",
     "not_the_author": "메시지를 작성한 본인만 교체, 철회 또는 번복할 수 있습니다.",
-    "contact_is_a_node": "그 연락처는 사람이 아니라 기기이므로 채팅할 상대가 없습니다. 상대방에게 연락처 코드를 요청하세요: 사람들 → 내 코드 공유."
+    "contact_is_a_node": "그 연락처는 사람이 아니라 기기이므로 채팅할 상대가 없습니다. 상대방에게 연락처 코드를 요청하세요: 사람들 → 내 코드 공유.",
+    "device_list_unreadable": "이 기기는 지금 사용자의 기기 목록을 읽을 수 없습니다. 잠시 후 다시 시도하세요."
   },
   "contacts": {
     "awaiting_consent": "상대방이 수락하기를 기다리고 있습니다. 다시 시도할 것은 없습니다: 상대방이 수락하면 완료됩니다.",
@@ -7326,7 +7343,12 @@
     "consensus_protocol_unsupported": "이 노드는 모든 방을 오직 다수결 규칙으로만 개설합니다.",
     "seating": "아직 이 방에 추가되는 중입니다. 잠시 후 다시 시도해 주세요.",
     "left": "사용자는 이 방에서 나갔습니다.",
-    "removed": "사용자는 이 방에서 제거되었습니다."
+    "removed": "사용자는 이 방에서 제거되었습니다.",
+    "public_rooms_off": "공개 방은 아직 사용할 수 없습니다. 대신 비공개 방을 사용할 수 있습니다.",
+    "self_room_private": "사용자의 메모와 파일은 사용자만의 것으로 유지됩니다: 그 누구도 초대할 수 없습니다.",
+    "name_reserved": "그 이름은 사용자의 개인 메모를 위해 예약되어 있습니다. 다른 이름을 선택하세요.",
+    "member_keys_unreadable": "이 기기는 지금 이 방의 다른 멤버들의 키를 읽을 수 없어, 변경된 것은 없습니다. 잠시 후 다시 시도하세요.",
+    "founder_needs_first_key": "공개 방은 사용자의 첫 번째 기기에서 시작됩니다. 그곳에서 시작하거나, 다른 사람에게 시작해서 초대해 달라고 요청하세요."
   },
   "partnership_queue": {
     "title": "이 AI 어시스턴트와의 파트너십",
@@ -7384,7 +7406,8 @@
     "invitee_malformed": "그 사람의 신원을 읽을 수 없습니다.",
     "no_mesh": "메시가 이 기기에서 실행되고 있지 않아 아무것도 전송할 수 없습니다.",
     "proposal_expired": "그 초대는 만료되었습니다.",
-    "join_by_vouch_only": "사용자는 스스로 이 룸에 가입할 수 없습니다. 먼저 멤버가 사용자를 보증해야 합니다."
+    "join_by_vouch_only": "사용자는 스스로 이 룸에 가입할 수 없습니다. 먼저 멤버가 사용자를 보증해야 합니다.",
+    "answered_on_another_device": "사용자의 다른 기기가 이 초대에 응답하고 있습니다."
   },
   "custody": {
     "inline_no_receipt": "이 파일은 한 조각으로 저장될 만큼 작으며, 한 조각으로 저장된 파일에는 아직 수신 확인이 없습니다. 다른 기기가 이 파일을 보유하고 있을 수 있지만, 이 기기는 그 사실을 알 수 없습니다.",
@@ -7558,7 +7581,12 @@
     "end": {
       "hung_up": "통화에서 나갔습니다.",
       "revoked": "더 이상 이 방의 멤버가 아니므로 통화가 종료되었습니다.",
-      "expired": "이 통화방이 만료되어 통화가 종료되었습니다."
+      "expired": "이 통화방이 만료되어 통화가 종료되었습니다.",
+      "not_let_in": "이 기기는 통화에 입장할 수 없었습니다. 다시 통화를 시도하세요.",
+      "removed": "이 기기는 더 이상 이 방에 있지 않으므로, 통화가 종료되었습니다.",
+      "start_a_new_call": "이 기기가 통화 연결을 잃었습니다. 다시 통화하려면 새 통화를 시작하세요.",
+      "not_started": "통화를 시작할 수 없었습니다. 다시 시도하세요.",
+      "backgrounded": "CIRIS가 백그라운드 상태였기 때문에 통화가 종료되었습니다."
     },
     "media_path_failed": {
       "both_nats_random": "두 네트워크 모두 포트를 무작위로 할당하여 직접 연결을 만들 수 없습니다.",
@@ -7623,7 +7651,8 @@
     "not_yours": "파일을 공유한 사람만이 그것을 철회할 수 있습니다.",
     "revision_awaits_persist": "파일 이름 변경, 이동 또는 교체는 아직 사용할 수 없습니다.",
     "chunks_pending": "이 파일의 조각들이 아직 모두 이 기기에 도착하지 않았습니다. 모두 도착하면 열리니, 잠시 후 다시 시도하세요.",
-    "chunk_did_not_open": "이 파일의 일부를 이 기기에서 열 수 없어, 파일이 열리지 않았습니다."
+    "chunk_did_not_open": "이 파일의 일부를 이 기기에서 열 수 없어, 파일이 열리지 않았습니다.",
+    "disk_full": "이 기기는 저장 공간이 거의 부족하여 이 파일을 보관할 수 없습니다. 공간을 확보한 후 다시 시도하세요."
   },
   "call_room_has_no_key": "공개 방에서의 통화는 조정을 기다립니다.",
   "files_chunked_not_served": "1MB를 초과하는 파일은 아직 전송할 수 없습니다.",
@@ -7689,7 +7718,9 @@
   "emergency": {
     "compose": {
       "delegated_session": "소유자만이 본인의 AI 어시스턴트를 중지하거나 재개할 수 있습니다. 위임된 세션으로는 할 수 없습니다.",
-      "sign_failed": "사용자의 키가 서명하지 않아, 전송된 것은 없습니다."
+      "sign_failed": "사용자의 키가 서명하지 않아, 전송된 것은 없습니다.",
+      "reason_required": "AI 어시스턴트를 중지하는 이유를 입력하세요.",
+      "bad_expires_at": "지금보다 나중인 종료 시간을 선택하세요."
     }
   },
   "names": {
@@ -7697,5 +7728,14 @@
     "not_a_name": "이름은 최대 64자의 일반 텍스트입니다.",
     "not_a_person": "그것은 사람의 ID가 아닙니다.",
     "store_unavailable": "지금은 그 이름을 저장할 수 없었습니다. 다시 시도하세요."
+  },
+  "ceremony": {
+    "mesh_not_running": "이 기기는 아직 네트워크에 연결되어 있지 않습니다. 잠시 후 다시 시도하세요."
+  },
+  "device": {
+    "removal_unavailable": "이 기기는 지금 기기 제거 작업을 할 수 없습니다. 잠시 후 다시 시도하세요.",
+    "removal_delegated": "본인만이 사용자의 기기 중 하나를 제거할 수 있습니다.",
+    "removal_request_unknown": "이 기기는 그 제거 요청을 찾을 수 없습니다. 이미 종료되었을 수 있습니다.",
+    "removal_objection_refused": "이 기기가 여전히 사용자의 것이라는 답변을 저장할 수 없었습니다. 잠시 후 다시 시도하세요."
   }
 }

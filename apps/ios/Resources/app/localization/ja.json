@@ -4840,7 +4840,20 @@
     "graph_legend_partnership": "Partnership / delegation — you hand a duty TO an AI assistant (or a trusted person).",
     "graph_legend_consent": "Consent — a scoped, revocable data flow from one point to another.",
     "graph_legend_trust": "Trust — delegated authority over a whole domain (e.g. medical, legal).",
-    "graph_legend_delegate_steward": "Delegate → AI assistant/person · Steward → device/community/child"
+    "graph_legend_delegate_steward": "Delegate → AI assistant/person · Steward → device/community/child",
+    "identity_roster_unreadable": "現在、あなたのデバイスを表示できません。このリストに一部が表示されていない可能性があります。",
+    "call_tile_reconnecting": "再接続中…",
+    "call_incoming_notification_text": "応答または拒否するにはCIRISを開いてください。",
+    "call_waiting": "通話への参加を待っています…",
+    "call_new_call_wanted": "このデバイスはこの通話の全員の音声を聞くことができません。解決するには、新しい通話を開始してください。",
+    "call_own_withheld": "接続が遅いため、送信内容の一部が一時停止されています。",
+    "call_member_must_update": "{name}さんがこの通話に参加するには、CIRISを更新する必要があります。",
+    "call_member_waits": "{name}さんがこの通話への参加を待っています。",
+    "call_members_wait": "この通話への参加を待っている人がいます。",
+    "call_live_voice": "このルームで通話が進行中です。",
+    "call_live_video": "このルームでビデオ通話が進行中です。",
+    "call_live_yours": "あなたがこの通話を開始しました。",
+    "call_alert_ring_limit": "デバイスは、CIRISが開かれている間のみ着信音が鳴ります。"
   },
   "prompts": {
     "formatters": {
@@ -5352,7 +5365,7 @@
       "appearance_save": "外観を保存",
       "appearance_title": "外観",
       "cancel_button": "キャンセル",
-      "confirm_block_body": "ブロックすると、このピアからのすべてのトラフィックが拒否されます。後でブロックを解除できます。",
+      "confirm_block_body": "ブロックすると、このデバイス上でこの相手にマークが付きます。相手のメッセージや通話はまだ停止されません。後でブロックを解除できます。",
       "confirm_block_button": "ブロック",
       "confirm_block_title": "このピアをブロックしますか?",
       "copy_key_id": "キー ID をコピー",
@@ -6372,7 +6385,8 @@
       "delegations_unreadable": "このノードからあなたの委任 ID を読み取れませんでした（{detail}）。この段のスコープを含む委任の ID を貼り付けてください。",
       "delegations_none": "このノードは、あなたの委任を保持していません。この段には {scope} を含む委任が必要です。",
       "delegations_wrong_scope": "このノードは、{carried} を備えたあなたの委任を {count} 件返しました。いずれもこの段が必要とする {scope} を備えていないため、提示されません（ノードが拒否するためです）。該当する委任の id を貼り付けてください。",
-      "delegations_pick": "このノード上で {scope} を含む、あなたの委任:"
+      "delegations_pick": "このノード上で {scope} を含む、あなたの委任:",
+      "not_on_this_node": "モデレーション操作は、このデバイスではまだご利用いただけません。"
     },
     "proposal": {
       "title": "コミュニティに提起する",
@@ -6937,7 +6951,9 @@
     "import_refused": "このノードはそれらのジェネシス文を受け入れませんでした。",
     "malformed_body": "リクエストには、各ジェネシス文を base64 で列挙する必要があります。",
     "not_a_seat": "このノードは、現在のジェネシスにおいて数えられるシートではありません。",
-    "withdraw_failed": "このノードは、その信頼ルートへの受け入れを取り下げることができませんでした。"
+    "withdraw_failed": "このノードは、その信頼ルートへの受け入れを取り下げることができませんでした。",
+    "head_unknown": "このデバイスの履歴には、その指紋を持つ信頼バンドルがありません。",
+    "later_bundle_unconfirmed": "このデバイスにはすでに信頼バンドルがあります。より新しいものを採用するには、それを確認してください。"
   },
   "setup_validation_trace_consent_required": "トレースを送信するかどうかを選択してください",
   "chat": {
@@ -6978,7 +6994,8 @@
     "with_self": "自分自身とのチャットを開始することはできません。",
     "epoch_closed": "作成中にルームの鍵が変更されました。もう一度お試しください。",
     "not_the_author": "メッセージを書いた本人だけが、それを差し替え、取り下げ、または撤回できます。",
-    "contact_is_a_node": "その連絡先はデバイスであり、人物ではないため、チャットする相手はいません。相手に連絡先コードを尋ねてください：ユーザー → 自分のコードを共有"
+    "contact_is_a_node": "その連絡先はデバイスであり、人物ではないため、チャットする相手はいません。相手に連絡先コードを尋ねてください：ユーザー → 自分のコードを共有",
+    "device_list_unreadable": "このデバイスは現在、あなたのデバイスリストを読み取ることができません。しばらくしてからもう一度お試しください。"
   },
   "contacts": {
     "awaiting_consent": "相手の承認を待っています。再試行する必要はありません：相手が承認した時点でこの処理は完了します。",
@@ -7326,7 +7343,12 @@
     "consensus_protocol_unsupported": "このノードは、すべてのルームを多数決ルールでのみ設立します。",
     "seating": "このルームへの追加処理がまだ完了していません。しばらくしてからもう一度お試しください。",
     "left": "あなたはこのルームから退出しました。",
-    "removed": "あなたはこのルームから削除されました。"
+    "removed": "あなたはこのルームから削除されました。",
+    "public_rooms_off": "公開ルームはまだご利用いただけません。代わりにプライベートルームをご利用いただけます。",
+    "self_room_private": "あなたのノートとファイルはあなただけのものです: 誰も招待することはできません。",
+    "name_reserved": "その名前はあなた自身のノート用に予約されています。別の名前を選んでください。",
+    "member_keys_unreadable": "このデバイスは現在、このルームの他のメンバーの鍵を読み取ることができないため、何も変更されていません。しばらくしてからもう一度お試しください。",
+    "founder_needs_first_key": "公開ルームは、あなたの最初のデバイスから開始されます。そこで開始するか、誰かに開始してもらい、あなたを招待してもらってください。"
   },
   "partnership_queue": {
     "outcome_approved": "承認",
@@ -7384,7 +7406,8 @@
     "invitee_malformed": "その相手のアイデンティティを読み取れませんでした。",
     "no_mesh": "メッシュがこのデバイスで動作していないため、何も送信できません。",
     "proposal_expired": "その招待は期限切れです。",
-    "join_by_vouch_only": "このルームには自分だけで参加することはできません。まずメンバーによる保証が必要です。"
+    "join_by_vouch_only": "このルームには自分だけで参加することはできません。まずメンバーによる保証が必要です。",
+    "answered_on_another_device": "あなたの別のデバイスがこの招待に応答しています。"
   },
   "custody": {
     "inline_no_receipt": "このファイルは一つのかたまりとして保存できる程度に小さいサイズであり、一つのかたまりとして保存されたファイルには、まだ受領記録がありません。他のデバイスがこのファイルを保持している可能性がありますが、このデバイスにはそれを知らせる手段がありません。",
@@ -7558,7 +7581,12 @@
     "end": {
       "hung_up": "通話から退出しました。",
       "revoked": "このルームのメンバーではなくなったため、通話は終了しました。",
-      "expired": "この通話のルームの有効期限が切れたため、通話は終了しました。"
+      "expired": "この通話のルームの有効期限が切れたため、通話は終了しました。",
+      "not_let_in": "このデバイスは通話への参加を許可されませんでした。もう一度通話をお試しください。",
+      "removed": "このデバイスはこのルームのメンバーではなくなったため、通話は終了しました。",
+      "start_a_new_call": "このデバイスの通話が切断されました。もう一度話すには、新しい通話を開始してください。",
+      "not_started": "通話を開始できませんでした。もう一度お試しください。",
+      "backgrounded": "CIRISがバックグラウンドにあったため、通話は終了しました。"
     },
     "media_path_failed": {
       "both_nats_random": "両方のネットワークがポートをランダムに割り当てるため、直接接続を確立できません。",
@@ -7623,7 +7651,8 @@
     "not_yours": "ファイルを共有した本人だけが、それを取り下げることができます。",
     "revision_awaits_persist": "ファイルの名前変更、移動、置き換えは、まだご利用いただけません。",
     "chunks_pending": "このファイルのすべての部分がまだこのデバイスに届いていません。届き次第開けるようになりますので、しばらくしてからもう一度お試しください。",
-    "chunk_did_not_open": "このファイルの一部をこのデバイスで開けなかったため、ファイルは開かれませんでした。"
+    "chunk_did_not_open": "このファイルの一部をこのデバイスで開けなかったため、ファイルは開かれませんでした。",
+    "disk_full": "このデバイスはストレージの空き容量がほとんどないため、このファイルを保持できません。空き容量を確保してからもう一度お試しください。"
   },
   "call_room_has_no_key": "公開ルームでの通話はモデレーション待ちとなります。",
   "files_chunked_not_served": "1MBを超えるファイルは、まだ送信できません。",
@@ -7689,7 +7718,9 @@
   "emergency": {
     "compose": {
       "delegated_session": "エージェントを停止または再開できるのは所有者のみです。委任されたセッションでは行えません。",
-      "sign_failed": "あなたの鍵は署名しなかったため、何も送信されませんでした。"
+      "sign_failed": "あなたの鍵は署名しなかったため、何も送信されませんでした。",
+      "reason_required": "AIアシスタントを停止する理由を入力してください。",
+      "bad_expires_at": "現在時刻より後の終了時刻を選択してください。"
     }
   },
   "names": {
@@ -7697,5 +7728,14 @@
     "not_a_name": "名前は64文字までのプレーンテキストです。",
     "not_a_person": "それは個人のIDではありません。",
     "store_unavailable": "その名前は現在保存できませんでした。もう一度お試しください。"
+  },
+  "ceremony": {
+    "mesh_not_running": "このデバイスはまだネットワークに接続されていません。しばらくしてからもう一度お試しください。"
+  },
+  "device": {
+    "removal_unavailable": "このデバイスは現在、デバイスの削除作業を行うことができません。しばらくしてからもう一度お試しください。",
+    "removal_delegated": "あなたのデバイスを削除できるのはあなただけです。",
+    "removal_request_unknown": "このデバイスはその削除リクエストを見つけることができません。すでに終了している可能性があります。",
+    "removal_objection_refused": "このデバイスがまだあなたのものであるという回答を保存できませんでした。しばらくしてからもう一度お試しください。"
   }
 }

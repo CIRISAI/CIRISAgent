@@ -4963,7 +4963,20 @@
     "graph_legend_partnership": "Partnership / delegation — you hand a duty TO an AI assistant (or a trusted person).",
     "graph_legend_consent": "Consent — a scoped, revocable data flow from one point to another.",
     "graph_legend_trust": "Trust — delegated authority over a whole domain (e.g. medical, legal).",
-    "graph_legend_delegate_steward": "Delegate → AI assistant/person · Steward → device/community/child"
+    "graph_legend_delegate_steward": "Delegate → AI assistant/person · Steward → device/community/child",
+    "identity_roster_unreadable": "Your devices can't be shown right now. Some may be missing from this list.",
+    "call_tile_reconnecting": "Reconnecting…",
+    "call_incoming_notification_text": "Open CIRIS to answer or decline.",
+    "call_waiting": "Waiting to be let into the call…",
+    "call_new_call_wanted": "This device can't hear everyone in this call. Start a new call to fix it.",
+    "call_own_withheld": "Your connection is slow, so some of what you send is paused.",
+    "call_member_must_update": "{name} needs to update CIRIS to join this call.",
+    "call_member_waits": "{name} is waiting to be let into this call.",
+    "call_members_wait": "Some people are waiting to be let into this call.",
+    "call_live_voice": "A call is in progress in this room.",
+    "call_live_video": "A video call is in progress in this room.",
+    "call_live_yours": "You started this call.",
+    "call_alert_ring_limit": "A device rings only while CIRIS is open on it."
   },
   "conscience": {
     "repeated_speak_guidance": "You already spoke in response to this task, do not speak twice unless your first utterance was so grossly inadequate you must correct yourself, and if so, start with, 'I apologize'",
@@ -5265,7 +5278,7 @@
       "title": "Peer detail",
       "trust_state_title": "Trust state",
       "confirm_block_title": "Block this peer?",
-      "confirm_block_body": "Blocking will refuse all traffic from this peer. You can unblock later.",
+      "confirm_block_body": "Blocking marks this person on this device. It doesn't stop their messages or calls yet. You can unblock later.",
       "confirm_block_button": "Block",
       "cancel_button": "Cancel",
       "reachability_title": "Reachability",
@@ -6399,7 +6412,8 @@
       "delegations_unreadable": "Could not read your delegation ids from this device ({detail}). Paste the id of a delegation that carries this rung's scope.",
       "delegations_none": "This device holds no delegation of yours. This rung needs one carrying {scope}.",
       "delegations_wrong_scope": "This device returned {count} delegation(s) of yours, carrying {carried}. None carries {scope}, which this rung needs, so none is offered: this device would refuse it. Paste the id of a delegation that does.",
-      "delegations_pick": "Your delegations on this device that carry {scope}:"
+      "delegations_pick": "Your delegations on this device that carry {scope}:",
+      "not_on_this_node": "Moderation actions aren't available on this device yet."
     },
     "proposal": {
       "title": "Raise this with the community",
@@ -6989,7 +7003,8 @@
     "with_self": "You can't start a chat with yourself.",
     "epoch_closed": "The room's key changed while this was being made. Try again.",
     "not_the_author": "Only the person who wrote a message can replace, withdraw or recant it.",
-    "contact_is_a_node": "That contact is a device, not a person, so there is no one to chat with. Ask the person for their contact code: People → Share my code."
+    "contact_is_a_node": "That contact is a device, not a person, so there is no one to chat with. Ask the person for their contact code: People → Share my code.",
+    "device_list_unreadable": "This device can't read your device list right now. Try again in a moment."
   },
   "claim": {
     "bad_request": "That claim request couldn't be read.",
@@ -7046,7 +7061,9 @@
     "import_refused": "This device didn't accept those genesis statements.",
     "malformed_body": "The request must list the genesis statements, each in base64.",
     "not_a_seat": "This device isn't a counted seat in the current genesis.",
-    "withdraw_failed": "This device couldn't withdraw its acceptance of that trust root."
+    "withdraw_failed": "This device couldn't withdraw its acceptance of that trust root.",
+    "head_unknown": "This device has no trust bundle with that fingerprint in its history.",
+    "later_bundle_unconfirmed": "This device already has a trust bundle. To take a later one, confirm it."
   },
   "setup_validation_trace_consent_required": "Please choose whether to send traces.",
   "ceg": {
@@ -7369,7 +7386,12 @@
     "consensus_protocol_unsupported": "This device founds every room under a majority rule only.",
     "seating": "You're still being added to this room. Try again in a moment.",
     "left": "You left this room.",
-    "removed": "You were removed from this room."
+    "removed": "You were removed from this room.",
+    "public_rooms_off": "Public rooms aren't available yet. You can use a private room instead.",
+    "self_room_private": "Your notes and files stay yours: nobody can be invited to them.",
+    "name_reserved": "That name is kept for your own notes. Choose another name.",
+    "member_keys_unreadable": "This device can't read the other members' keys for this room right now, so nothing was changed. Try again in a moment.",
+    "founder_needs_first_key": "A public room is started from your first device. Start it there, or ask someone to start it and invite you."
   },
   "membership": {
     "consent_required": "Someone has to accept an invitation before they join. Nobody is added to a household or a community without their own yes.",
@@ -7399,7 +7421,8 @@
     "invitee_malformed": "That person's identity couldn't be read.",
     "no_mesh": "The mesh isn't running on this device, so nothing can be sent.",
     "proposal_expired": "That invitation has expired.",
-    "join_by_vouch_only": "You can't join this room on your own. A member has to vouch for you first."
+    "join_by_vouch_only": "You can't join this room on your own. A member has to vouch for you first.",
+    "answered_on_another_device": "Another of your devices is answering this invitation."
   },
   "custody": {
     "inline_no_receipt": "This file is small enough to be stored in one piece, and a file stored in one piece has no delivery receipt yet. Your other devices may hold it, but this device can't be told so.",
@@ -7583,7 +7606,12 @@
     "end": {
       "hung_up": "You left the call.",
       "revoked": "You're no longer a member of this room, so the call ended.",
-      "expired": "This call's room expired, so the call ended."
+      "expired": "This call's room expired, so the call ended.",
+      "not_let_in": "This device couldn't be let into the call. Try calling again.",
+      "removed": "This device is no longer in this room, so the call ended.",
+      "start_a_new_call": "This device lost the call. Start a new call to talk again.",
+      "not_started": "The call couldn't start. Try again.",
+      "backgrounded": "The call ended because CIRIS was in the background."
     },
     "media_path_failed": {
       "both_nats_random": "Both networks assign ports at random, so a direct connection can't be made.",
@@ -7648,7 +7676,8 @@
     "not_yours": "Only the person who shared a file can withdraw it.",
     "revision_awaits_persist": "Renaming, moving or replacing a file isn't available yet.",
     "chunks_pending": "This file's parts aren't all on this device yet. It opens once they arrive; try again shortly.",
-    "chunk_did_not_open": "Part of this file couldn't be opened on this device, so the file wasn't opened."
+    "chunk_did_not_open": "Part of this file couldn't be opened on this device, so the file wasn't opened.",
+    "disk_full": "This device is almost out of storage space, so it can't keep this file. Free up some space and try again."
   },
   "call_room_has_no_key": "Calls in public rooms wait on moderation.",
   "files_chunked_not_served": "Files over 1 MB can't be sent yet.",
@@ -7714,7 +7743,9 @@
   "emergency": {
     "compose": {
       "delegated_session": "Only the owner can stop or resume their AI assistant; a delegated session can't.",
-      "sign_failed": "Your key did not sign, so nothing was sent."
+      "sign_failed": "Your key did not sign, so nothing was sent.",
+      "reason_required": "Say why you are stopping your AI assistant.",
+      "bad_expires_at": "Choose an end time later than now."
     }
   },
   "names": {
@@ -7722,5 +7753,14 @@
     "not_a_name": "A name is up to 64 characters of plain text.",
     "not_a_person": "That isn't a person's ID.",
     "store_unavailable": "That name couldn't be saved right now. Try again."
+  },
+  "ceremony": {
+    "mesh_not_running": "This device isn't connected to the network yet. Try again in a moment."
+  },
+  "device": {
+    "removal_unavailable": "This device can't work on removing a device right now. Try again in a moment.",
+    "removal_delegated": "Only you can remove one of your devices.",
+    "removal_request_unknown": "This device can't find that removal request. It may have ended already.",
+    "removal_objection_refused": "Your answer that this device is still yours couldn't be saved. Try again in a moment."
   }
 }

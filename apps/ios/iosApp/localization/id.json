@@ -4938,7 +4938,20 @@
     "graph_legend_partnership": "Kemitraan / delegasi — Anda menyerahkan suatu tugas KEPADA asisten AI (atau orang tepercaya).",
     "graph_legend_consent": "Persetujuan — aliran data bercakupan tertentu yang dapat dicabut dari satu titik ke titik lain.",
     "graph_legend_trust": "Kepercayaan — kewenangan yang didelegasikan atas seluruh suatu domain (mis. medis, hukum).",
-    "graph_legend_delegate_steward": "Delegasi → asisten AI/orang · Steward → perangkat/komunitas/anak"
+    "graph_legend_delegate_steward": "Delegasi → asisten AI/orang · Steward → perangkat/komunitas/anak",
+    "call_live_voice": "Panggilan sedang berlangsung di ruang ini.",
+    "call_live_video": "Panggilan video sedang berlangsung di ruang ini.",
+    "call_live_yours": "Anda memulai panggilan ini.",
+    "call_alert_ring_limit": "Perangkat hanya berdering selama CIRIS terbuka di perangkat tersebut.",
+    "identity_roster_unreadable": "Perangkat Anda tidak dapat ditampilkan saat ini. Beberapa mungkin tidak muncul dalam daftar ini.",
+    "call_tile_reconnecting": "Menyambung kembali…",
+    "call_incoming_notification_text": "Buka CIRIS untuk menjawab atau menolak.",
+    "call_waiting": "Menunggu untuk diizinkan masuk ke panggilan…",
+    "call_new_call_wanted": "Perangkat ini tidak dapat mendengar semua orang dalam panggilan ini. Mulai panggilan baru untuk memperbaikinya.",
+    "call_own_withheld": "Koneksi Anda lambat, sehingga sebagian dari yang Anda kirim ditahan sementara.",
+    "call_member_must_update": "{name} perlu memperbarui CIRIS untuk bergabung dengan panggilan ini.",
+    "call_member_waits": "{name} sedang menunggu untuk diizinkan masuk ke panggilan ini.",
+    "call_members_wait": "Beberapa orang sedang menunggu untuk diizinkan masuk ke panggilan ini."
   },
   "conscience": {
     "ponder_attempted": "Saya mencoba untuk {action}",
@@ -5352,7 +5365,7 @@
       "appearance_save": "Simpan tampilan",
       "appearance_title": "Tampilan",
       "cancel_button": "Batal",
-      "confirm_block_body": "Memblokir akan menolak semua lalu lintas dari peer ini. Anda dapat membuka blokir nanti.",
+      "confirm_block_body": "Memblokir akan menandai orang ini di perangkat ini. Tindakan ini belum menghentikan pesan atau panggilan mereka. Anda dapat membuka blokir nanti.",
       "confirm_block_button": "Blokir",
       "confirm_block_title": "Blokir peer ini?",
       "copy_key_id": "Salin id kunci",
@@ -6372,7 +6385,8 @@
       "delegations_unreadable": "Id delegasi Anda tidak dapat dibaca dari node ini ({detail}). Tempelkan id delegasi yang membawa cakupan anak tangga ini.",
       "delegations_none": "Node ini tidak memegang delegasi apa pun milik Anda. Anak tangga ini memerlukan delegasi yang membawa {scope}.",
       "delegations_wrong_scope": "Node ini mengembalikan {count} delegasi Anda, membawa {carried}. Tidak satu pun membawa {scope} yang dibutuhkan anak tangga ini, sehingga tidak ada yang ditawarkan: node akan menolaknya. Tempelkan id delegasi yang membawanya.",
-      "delegations_pick": "Delegasi Anda pada node ini yang membawa {scope}:"
+      "delegations_pick": "Delegasi Anda pada node ini yang membawa {scope}:",
+      "not_on_this_node": "Tindakan moderasi belum tersedia di perangkat ini."
     },
     "proposal": {
       "title": "Ajukan ini kepada komunitas",
@@ -6937,7 +6951,9 @@
     "import_refused": "Node ini tidak menerima pernyataan genesis tersebut.",
     "malformed_body": "Permintaan harus mencantumkan pernyataan genesis, masing-masing dalam base64.",
     "not_a_seat": "Node ini bukan kursi yang terhitung dalam genesis saat ini.",
-    "withdraw_failed": "Node ini tidak dapat mencabut penerimaannya atas akar kepercayaan tersebut."
+    "withdraw_failed": "Node ini tidak dapat mencabut penerimaannya atas akar kepercayaan tersebut.",
+    "head_unknown": "Perangkat ini tidak memiliki bundle kepercayaan dengan sidik jari tersebut dalam riwayatnya.",
+    "later_bundle_unconfirmed": "Perangkat ini sudah memiliki bundle kepercayaan. Untuk mengambil yang lebih baru, konfirmasikan."
   },
   "setup_validation_trace_consent_required": "Silakan pilih apakah akan mengirim jejak.",
   "chat": {
@@ -6978,7 +6994,8 @@
     "with_self": "Anda tidak dapat memulai obrolan dengan diri sendiri.",
     "epoch_closed": "Kunci ruangan berubah ketika ini sedang dibuat. Coba lagi.",
     "not_the_author": "Hanya orang yang menulis pesan yang dapat menggantinya, menariknya, atau mencabutnya.",
-    "contact_is_a_node": "Kontak itu adalah perangkat, bukan orang, sehingga tidak ada orang untuk diajak mengobrol. Minta kode kontak dari orang tersebut: Orang → Bagikan kode saya."
+    "contact_is_a_node": "Kontak itu adalah perangkat, bukan orang, sehingga tidak ada orang untuk diajak mengobrol. Minta kode kontak dari orang tersebut: Orang → Bagikan kode saya.",
+    "device_list_unreadable": "Perangkat ini tidak dapat membaca daftar perangkat Anda saat ini. Coba lagi sesaat lagi."
   },
   "contacts": {
     "awaiting_consent": "Menunggu mereka menerima. Tidak ada yang perlu dicoba ulang: ini selesai saat mereka menerima.",
@@ -7326,7 +7343,12 @@
     "consensus_protocol_unsupported": "Node ini mendirikan setiap ruangan hanya dengan aturan mayoritas.",
     "seating": "Anda masih sedang ditambahkan ke ruangan ini. Coba lagi sesaat lagi.",
     "left": "Anda telah meninggalkan ruang ini.",
-    "removed": "Anda telah dikeluarkan dari ruang ini."
+    "removed": "Anda telah dikeluarkan dari ruang ini.",
+    "public_rooms_off": "Ruang publik belum tersedia. Anda dapat menggunakan ruang pribadi sebagai gantinya.",
+    "self_room_private": "Catatan dan berkas Anda tetap milik Anda: tidak ada yang dapat diundang ke dalamnya.",
+    "name_reserved": "Nama tersebut disediakan untuk catatan pribadi Anda. Pilih nama lain.",
+    "member_keys_unreadable": "Perangkat ini tidak dapat membaca kunci anggota lain untuk ruang ini saat ini, sehingga tidak ada yang diubah. Coba lagi sesaat lagi.",
+    "founder_needs_first_key": "Ruang publik dimulai dari perangkat pertama Anda. Mulai ruang publik itu di sana, atau minta seseorang untuk memulainya dan mengundang Anda."
   },
   "partnership_queue": {
     "title": "Bermitra dengan asisten AI ini",
@@ -7384,7 +7406,8 @@
     "invitee_malformed": "Identitas orang tersebut tidak dapat dibaca.",
     "no_mesh": "Mesh tidak berjalan di perangkat ini, sehingga tidak ada yang dapat dikirim.",
     "proposal_expired": "Undangan tersebut telah kedaluwarsa.",
-    "join_by_vouch_only": "Anda tidak dapat bergabung ke ruang ini sendiri. Seorang anggota harus menjamin Anda terlebih dahulu."
+    "join_by_vouch_only": "Anda tidak dapat bergabung ke ruang ini sendiri. Seorang anggota harus menjamin Anda terlebih dahulu.",
+    "answered_on_another_device": "Salah satu perangkat Anda yang lain sedang menjawab undangan ini."
   },
   "custody": {
     "inline_no_receipt": "File ini cukup kecil untuk disimpan dalam satu bagian, dan file yang disimpan dalam satu bagian belum memiliki tanda terima pengiriman. Perangkat lain Anda mungkin menyimpannya, tetapi perangkat ini belum dapat diberi tahu soal itu.",
@@ -7558,7 +7581,12 @@
     "end": {
       "hung_up": "Anda meninggalkan panggilan.",
       "revoked": "Anda tidak lagi menjadi anggota ruang ini, sehingga panggilan diakhiri.",
-      "expired": "Ruang panggilan ini sudah kedaluwarsa, sehingga panggilan diakhiri."
+      "expired": "Ruang panggilan ini sudah kedaluwarsa, sehingga panggilan diakhiri.",
+      "not_let_in": "Perangkat ini tidak dapat diizinkan masuk ke panggilan. Coba panggil lagi.",
+      "removed": "Perangkat ini tidak lagi berada di ruang ini, sehingga panggilan diakhiri.",
+      "start_a_new_call": "Perangkat ini kehilangan panggilan. Mulai panggilan baru untuk berbicara lagi.",
+      "not_started": "Panggilan tidak dapat dimulai. Coba lagi.",
+      "backgrounded": "Panggilan diakhiri karena CIRIS berada di latar belakang."
     },
     "media_path_failed": {
       "both_nats_random": "Kedua jaringan menetapkan port secara acak, sehingga koneksi langsung tidak dapat dibuat.",
@@ -7623,7 +7651,8 @@
     "not_yours": "Hanya orang yang membagikan berkas yang dapat menariknya kembali.",
     "revision_awaits_persist": "Mengganti nama, memindahkan, atau mengganti berkas belum tersedia.",
     "chunks_pending": "Bagian-bagian berkas ini belum semuanya ada di perangkat ini. Berkas akan terbuka setelah semuanya tiba; coba lagi sebentar lagi.",
-    "chunk_did_not_open": "Sebagian dari berkas ini tidak dapat dibuka di perangkat ini, sehingga berkas tidak dibuka."
+    "chunk_did_not_open": "Sebagian dari berkas ini tidak dapat dibuka di perangkat ini, sehingga berkas tidak dibuka.",
+    "disk_full": "Perangkat ini hampir kehabisan ruang penyimpanan, sehingga tidak dapat menyimpan berkas ini. Kosongkan sebagian ruang dan coba lagi."
   },
   "call_room_has_no_key": "Panggilan di ruang publik menunggu moderasi.",
   "files_chunked_not_served": "File di atas 1 MB belum dapat dikirim.",
@@ -7689,7 +7718,9 @@
   "emergency": {
     "compose": {
       "delegated_session": "Hanya pemilik yang dapat menghentikan atau melanjutkan asisten AI mereka; sesi delegasi tidak dapat melakukannya.",
-      "sign_failed": "Kunci Anda tidak berhasil menandatangani, sehingga tidak ada yang dikirim."
+      "sign_failed": "Kunci Anda tidak berhasil menandatangani, sehingga tidak ada yang dikirim.",
+      "reason_required": "Jelaskan alasan Anda menghentikan asisten AI Anda.",
+      "bad_expires_at": "Pilih waktu akhir setelah waktu sekarang."
     }
   },
   "names": {
@@ -7697,5 +7728,14 @@
     "not_a_name": "Nama terdiri dari maksimal 64 karakter teks biasa.",
     "not_a_person": "Itu bukan ID milik seseorang.",
     "store_unavailable": "Nama itu tidak dapat disimpan saat ini. Coba lagi."
+  },
+  "ceremony": {
+    "mesh_not_running": "Perangkat ini belum terhubung ke jaringan. Coba lagi sesaat lagi."
+  },
+  "device": {
+    "removal_unavailable": "Perangkat ini tidak dapat mengerjakan penghapusan perangkat saat ini. Coba lagi sesaat lagi.",
+    "removal_delegated": "Hanya Anda yang dapat menghapus salah satu perangkat Anda.",
+    "removal_request_unknown": "Perangkat ini tidak dapat menemukan permintaan penghapusan tersebut. Permintaan tersebut mungkin sudah berakhir.",
+    "removal_objection_refused": "Jawaban Anda bahwa perangkat ini masih milik Anda tidak dapat disimpan. Coba lagi sesaat lagi."
   }
 }

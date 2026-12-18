@@ -4938,7 +4938,20 @@
     "graph_legend_partnership": "Abokantaka / wakilci — kuna mika aiki GA mataimakin AI (ko amintaccen mutum).",
     "graph_legend_consent": "Yarda — gudanarwar bayanai mai iyaka, mai iya sokewa daga wannan wuri zuwa wani.",
     "graph_legend_trust": "Amincewa — ikon da aka wakilta a kan wani yanki gaba ɗaya (misali kiwon lafiya, shari'a).",
-    "graph_legend_delegate_steward": "Wakilta → mataimakin AI/mutum · Kula → na'ura/al'umma/yaro"
+    "graph_legend_delegate_steward": "Wakilta → mataimakin AI/mutum · Kula → na'ura/al'umma/yaro",
+    "call_incoming_notification_text": "Ku buɗe CIRIS don amsa ko ƙi.",
+    "call_waiting": "Ana jiran a bar ku ku shiga kiran…",
+    "call_new_call_wanted": "Wannan na'urar ba za ta iya jin kowa a wannan kiran ba. Fara sabon kiran don gyara shi.",
+    "call_own_withheld": "Haɗin ku yana jinkiri, don haka an dakatar da wasu daga abin da kuke aikawa.",
+    "call_member_must_update": "{name} yana buƙatar sabunta CIRIS don shiga wannan kiran.",
+    "call_member_waits": "{name} yana jiran a bar shi ya shiga wannan kiran.",
+    "call_members_wait": "Wasu mutane suna jiran a bar su su shiga wannan kiran.",
+    "call_live_voice": "Ana ci gaba da kira a cikin wannan ɗaki.",
+    "call_live_video": "Ana ci gaba da kiran bidiyo a cikin wannan ɗaki.",
+    "call_live_yours": "Ku ne kuka fara wannan kiran.",
+    "call_alert_ring_limit": "Na'ura tana yin ƙara ne kawai idan CIRIS a buɗe take a kanta.",
+    "call_tile_reconnecting": "Ana sake haɗawa…",
+    "identity_roster_unreadable": "Ba a iya nuna na'urorinku a yanzu ba. Wasu na iya ɓacewa daga wannan jerin."
   },
   "conscience": {
     "ponder_attempted": "Na yi ƙoƙarin {action}",
@@ -5352,7 +5365,7 @@
       "appearance_save": "Adana kamanni",
       "appearance_title": "Kamanni",
       "cancel_button": "Soke",
-      "confirm_block_body": "Toshe zai ƙi duk zirga-zirga daga wannan abokin. Kuna iya cire toshe daga baya.",
+      "confirm_block_body": "Toshewa yana yi wa wannan mutum alama a kan wannan na'ura. Ba ya hana saƙonninsu ko kiransu tukuna. Za ku iya cire toshewar daga baya.",
       "confirm_block_button": "Toshe",
       "confirm_block_title": "Toshe wannan abokin?",
       "copy_key_id": "Kwafa id na maɓalli",
@@ -6372,7 +6385,8 @@
       "delegations_unreadable": "Ba a iya karanta lambobin wakilcinku daga wannan kumburi ba ({detail}). Manna lambar wakilcin da ke ɗauke da iyakar wannan mataki.",
       "delegations_none": "Wannan kumburi ba ya riƙe wani wakilcin naku. Wannan mataki yana buƙatar wanda ke ɗauke da {scope}.",
       "delegations_wrong_scope": "Wannan kumburi ya mayar da wakilci {count} naku, ɗauke da {carried}. Babu wanda ke ɗauke da {scope}, wanda wannan mataki ke buƙata, don haka ba a bayar da kowanne: kumburin zai ƙi shi. Manna lambar wakilcin da ke ɗauke da shi.",
-      "delegations_pick": "Wakilcinku a kan wannan kumburi da ke ɗauke da {scope}:"
+      "delegations_pick": "Wakilcinku a kan wannan kumburi da ke ɗauke da {scope}:",
+      "not_on_this_node": "Ayyukan daidaitawa ba su samuwa a wannan na'urar tukuna."
     },
     "proposal": {
       "title": "Gabatar da wannan ga al'umma",
@@ -6937,7 +6951,9 @@
     "import_refused": "Wannan kumburi bai karɓi waɗannan maganganun genesis ba.",
     "malformed_body": "Buƙatar dole ta lissafa maganganun genesis, kowanne a base64.",
     "not_a_seat": "Wannan kumburi ba kujera da aka ƙidaya ba ne a cikin genesis na yanzu.",
-    "withdraw_failed": "Wannan kumburi bai iya janye karɓar wannan tushen amincewa ba."
+    "withdraw_failed": "Wannan kumburi bai iya janye karɓar wannan tushen amincewa ba.",
+    "head_unknown": "Wannan na'urar ba ta da fakitin amincewa mai wannan yatsar hannu a tarihinta.",
+    "later_bundle_unconfirmed": "Wannan na'urar tana da fakitin amincewa tuni. Don ɗaukar wani na baya-bayan nan, ku tabbatar da shi."
   },
   "setup_validation_trace_consent_required": "Don Allah ku zaɓi ko za ku aika sawu.",
   "chat": {
@@ -6978,7 +6994,8 @@
     "with_self": "Ba za ku iya fara hira da kanku ba.",
     "epoch_closed": "Maɓallin ɗakin ya canza yayin da ake yin wannan. Ku sake gwadawa.",
     "not_the_author": "Mutumin da ya rubuta saƙon ne kawai zai iya maye gurbinsa, janye shi, ko musanta shi.",
-    "contact_is_a_node": "Wannan lamban sadarwa na'ura ce, ba mutum ba, don haka babu wanda za ku yi hira da shi. Ku tambayi mutumin lambar sadarwarsa: Mutane → Raba lambata."
+    "contact_is_a_node": "Wannan lamban sadarwa na'ura ce, ba mutum ba, don haka babu wanda za ku yi hira da shi. Ku tambayi mutumin lambar sadarwarsa: Mutane → Raba lambata.",
+    "device_list_unreadable": "Wannan na'urar ba za ta iya karanta jerin na'urorinku a yanzu ba. Ku sake gwadawa bayan ɗan lokaci."
   },
   "contacts": {
     "awaiting_consent": "Ana jiran su amince. Babu abin da za a sake gwadawa: wannan zai ƙare lokacin da suka amince.",
@@ -7326,7 +7343,12 @@
     "consensus_protocol_unsupported": "Wannan kumburi yana kafa kowane ɗaki a ƙarƙashin ƙa'idar rinjaye kawai.",
     "seating": "Har yanzu ana ƙara ku a wannan ɗaki. Ku sake gwadawa bayan ɗan lokaci.",
     "left": "Kun bar wannan ɗaki.",
-    "removed": "An cire ku daga wannan ɗaki."
+    "removed": "An cire ku daga wannan ɗaki.",
+    "public_rooms_off": "Ɗakunan jama'a ba su samuwa tukuna. Za ku iya amfani da ɗaki na sirri maimakon haka.",
+    "self_room_private": "Bayananku da fayiloli naku na ku ne kawai: ba za a iya gayyatar kowa zuwa gare su ba.",
+    "name_reserved": "Ana ajiye wannan sunan don bayanan ku na kanku. Ku zaɓi wani suna dabam.",
+    "member_keys_unreadable": "Wannan na'urar ba za ta iya karanta maɓallan sauran mambobin wannan ɗaki a yanzu ba, don haka ba a canza komai ba. Ku sake gwadawa bayan ɗan lokaci.",
+    "founder_needs_first_key": "Ana kafa ɗaki na jama'a daga na'urarku ta farko. Ku kafa shi a can, ko ku roƙi wani ya kafa shi ya kuma gayyace ku."
   },
   "partnership_queue": {
     "title": "Haɗin gwiwa da wannan wakili",
@@ -7384,7 +7406,8 @@
     "invitee_malformed": "Ba a iya karanta shaidar wancan mutumin ba.",
     "no_mesh": "Mesh ba ya aiki a kan wannan na'urar, don haka ba za a iya aika komai ba.",
     "proposal_expired": "Wancan gayyata ta ƙare.",
-    "join_by_vouch_only": "Ba za ku iya shiga wannan ɗaki da kanku ba. Dole ne memba ya fara tabbatar da ku."
+    "join_by_vouch_only": "Ba za ku iya shiga wannan ɗaki da kanku ba. Dole ne memba ya fara tabbatar da ku.",
+    "answered_on_another_device": "Wata daga cikin na'urorinku tana amsa wannan gayyatar."
   },
   "custody": {
     "inline_no_receipt": "Wannan fayil ya isa ƙarami don a ajiye shi gaba ɗaya, kuma fayil da an ajiye gaba ɗaya ba shi da rasit na isarwa tukuna. Wasu na'urorinku na iya samun sa, amma ba za a iya gaya wa wannan na'urar hakan ba.",
@@ -7558,7 +7581,12 @@
     "end": {
       "hung_up": "Kun bar kiran.",
       "revoked": "Ba ku ƙara zama memba na wannan ɗaki ba, don haka kiran ya ƙare.",
-      "expired": "Ɗakin wannan kiran ya kai ƙarshe, don haka kiran ya ƙare."
+      "expired": "Ɗakin wannan kiran ya kai ƙarshe, don haka kiran ya ƙare.",
+      "not_let_in": "Ba a bar wannan na'urar ta shiga kiran ba. Ku sake kiran.",
+      "removed": "Wannan na'urar ba ta ƙara kasancewa a cikin wannan ɗaki ba, don haka kiran ya ƙare.",
+      "start_a_new_call": "Wannan na'urar ta rasa kiran. Fara sabon kiran don ku sake magana.",
+      "not_started": "Kiran bai iya farawa ba. Ku sake gwadawa.",
+      "backgrounded": "Kiran ya ƙare domin CIRIS yana aiki a bango."
     },
     "media_path_failed": {
       "both_nats_random": "Dukkan hanyoyin sadarwar biyu suna ba da tashoshi bisa dama, don haka ba a iya yin haɗi kai-tsaye ba.",
@@ -7623,7 +7651,8 @@
     "not_yours": "Mutumin da ya raba fayil ne kaɗai zai iya janye shi.",
     "revision_awaits_persist": "Sake suna, matsarwa, ko maye gurbin fayil ba ya samuwa tukuna.",
     "chunks_pending": "Ba duk sassan wannan fayil ne suka isa wannan na'ura ba tukuna. Zai buɗe da zarar sun isa; ku sake gwadawa ba da daɗewa ba.",
-    "chunk_did_not_open": "An kasa buɗe wani sashe na wannan fayil a wannan na'urar, don haka ba a buɗe fayil ɗin ba."
+    "chunk_did_not_open": "An kasa buɗe wani sashe na wannan fayil a wannan na'urar, don haka ba a buɗe fayil ɗin ba.",
+    "disk_full": "Wannan na'urar tana kusa da ƙarewar sararin ajiya, don haka ba za ta iya ajiye wannan fayil ba. Ku 'yantar da ɗan sarari sannan ku sake gwadawa."
   },
   "call_room_has_no_key": "Kiraye-kiraye a ɗakunan jama'a suna jiran tantancewa.",
   "files_chunked_not_served": "Ba za a iya aika fayilolin da suka fi 1 MB ba tukuna.",
@@ -7689,7 +7718,9 @@
   "emergency": {
     "compose": {
       "delegated_session": "Mai shi kaɗai ne zai iya dakatar ko sake sa wakilinsa ya ci gaba; zaman wakilci ba zai iya ba.",
-      "sign_failed": "Maɓallinku bai sa hannu ba, don haka ba a aika komai ba."
+      "sign_failed": "Maɓallinku bai sa hannu ba, don haka ba a aika komai ba.",
+      "reason_required": "Ku bayyana dalilin dakatar da mataimakin AI naku.",
+      "bad_expires_at": "Ku zaɓi lokacin ƙarshe da ya fi na yanzu gaba."
     }
   },
   "names": {
@@ -7697,5 +7728,14 @@
     "not_a_name": "Suna shi ne har zuwa haruffa 64 na rubutu kawai.",
     "not_a_person": "Wannan ba ID na mutum ba ne.",
     "store_unavailable": "Ba a iya ajiye wannan sunan a yanzu ba. Ku sake gwadawa."
+  },
+  "ceremony": {
+    "mesh_not_running": "Wannan na'urar ba ta haɗu da hanyar sadarwa tukuna ba. Ku sake gwadawa bayan ɗan lokaci."
+  },
+  "device": {
+    "removal_unavailable": "Wannan na'urar ba za ta iya yin aiki kan cire na'ura a yanzu ba. Ku sake gwadawa bayan ɗan lokaci.",
+    "removal_delegated": "Ku kaɗai za ku iya cire ɗaya daga cikin na'urorinku.",
+    "removal_request_unknown": "Wannan na'urar ba za ta iya samun wannan buƙatar cirewa ba. Wataƙila ta riga ta ƙare.",
+    "removal_objection_refused": "Ba a iya ajiye amsarku cewa wannan na'ura naku ce tukuna ba. Ku sake gwadawa bayan ɗan lokaci."
   }
 }

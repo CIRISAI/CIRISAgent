@@ -4840,7 +4840,20 @@
     "graph_legend_partnership": "Partnerschaft / Delegation — Sie übertragen eine Aufgabe AN einen KI-Assistenten (oder eine vertrauenswürdige Person).",
     "graph_legend_consent": "Einwilligung — ein begrenzter, widerruflicher Datenfluss von einem Punkt zum anderen.",
     "graph_legend_trust": "Vertrauen — delegierte Autorität über einen ganzen Bereich (z. B. medizinisch, juristisch).",
-    "graph_legend_delegate_steward": "Delegation → KI-Assistent/Person · Verwalter → Gerät/Gemeinschaft/Kind"
+    "graph_legend_delegate_steward": "Delegation → KI-Assistent/Person · Verwalter → Gerät/Gemeinschaft/Kind",
+    "call_incoming_notification_text": "Öffnen Sie CIRIS, um anzunehmen oder abzulehnen.",
+    "call_waiting": "Warte darauf, in den Anruf aufgenommen zu werden…",
+    "call_new_call_wanted": "Dieses Gerät kann nicht alle in diesem Anruf hören. Starten Sie einen neuen Anruf, um das zu beheben.",
+    "call_own_withheld": "Ihre Verbindung ist langsam, daher wird ein Teil dessen, was Sie senden, pausiert.",
+    "call_member_must_update": "{name} muss CIRIS aktualisieren, um diesem Anruf beizutreten.",
+    "call_member_waits": "{name} wartet darauf, in diesen Anruf aufgenommen zu werden.",
+    "call_members_wait": "Einige Personen warten darauf, in diesen Anruf aufgenommen zu werden.",
+    "call_live_voice": "In diesem Raum läuft gerade ein Anruf.",
+    "call_live_video": "In diesem Raum läuft gerade ein Videoanruf.",
+    "call_live_yours": "Sie haben diesen Anruf gestartet.",
+    "call_alert_ring_limit": "Ein Gerät klingelt nur, solange CIRIS darauf geöffnet ist.",
+    "identity_roster_unreadable": "Ihre Geräte können gerade nicht angezeigt werden. Einige fehlen möglicherweise in dieser Liste.",
+    "call_tile_reconnecting": "Verbindung wird wiederhergestellt…"
   },
   "prompts": {
     "formatters": {
@@ -5352,7 +5365,7 @@
       "appearance_save": "Aussehen speichern",
       "appearance_title": "Aussehen",
       "cancel_button": "Abbrechen",
-      "confirm_block_body": "Das Blockieren verweigert allen Verkehr von diesem Peer. Du kannst später entsperren.",
+      "confirm_block_body": "Das Blockieren markiert diese Person auf diesem Gerät. Es stoppt ihre Nachrichten oder Anrufe noch nicht. Sie können die Blockierung später wieder aufheben.",
       "confirm_block_button": "Blockieren",
       "confirm_block_title": "Diesen Peer blockieren?",
       "copy_key_id": "Schlüssel-ID kopieren",
@@ -6372,7 +6385,8 @@
       "reaches_substrate_no": "Dies ändert nur, was dieser Knoten erfasst: Es wird vermerkt, doch was das Substrat akzeptiert, bleibt unverändert.",
       "catalogue_not_on_this_node": "Dieser Knoten veröffentlicht seine Leiter nicht (kein /v1/operations), diese Sprossen sind daher die eigene Kopie dieser App. Der Knoten entscheidet weiterhin über Stufe, Bereich und Quorum, wenn Sie bestätigen.",
       "catalogue_unreadable": "Die Leiter dieses Knotens konnte nicht gelesen werden ({detail}), diese Sprossen sind daher die eigene Kopie dieser App. Der Knoten entscheidet weiterhin über Stufe, Bereich und Quorum, wenn Sie bestätigen.",
-      "not_reached_unstated": "Dieser Knoten nennt für diese Sprosse keine gesonderte Grenze, die über das hinausgeht, was er weiter oben erreicht."
+      "not_reached_unstated": "Dieser Knoten nennt für diese Sprosse keine gesonderte Grenze, die über das hinausgeht, was er weiter oben erreicht.",
+      "not_on_this_node": "Moderationsaktionen sind auf diesem Gerät noch nicht verfügbar."
     },
     "proposal": {
       "refused_minor": "Ihr Altersdatensatz auf diesem Gerät weist Sie als minderjährig aus, daher wird dies über Ihren Betreuer eingebracht, nicht direkt. Es wurde nichts eingereicht; bitten Sie Ihren Betreuer, dies einzubringen.",
@@ -6937,7 +6951,9 @@
     "import_refused": "Dieser Knoten hat diese Genesis-Erklärungen nicht akzeptiert.",
     "malformed_body": "Die Anfrage muss die Genesis-Erklärungen auflisten, jede in Base64.",
     "not_a_seat": "Dieser Knoten ist kein gezählter Sitz in der aktuellen Genesis.",
-    "withdraw_failed": "Dieser Knoten konnte seine Annahme dieser Vertrauenswurzel nicht zurückziehen."
+    "withdraw_failed": "Dieser Knoten konnte seine Annahme dieser Vertrauenswurzel nicht zurückziehen.",
+    "head_unknown": "Dieses Gerät hat kein Vertrauensbündel mit diesem Fingerabdruck in seinem Verlauf.",
+    "later_bundle_unconfirmed": "Dieses Gerät hat bereits ein Vertrauensbündel. Um ein späteres zu übernehmen, bestätigen Sie es."
   },
   "setup_validation_trace_consent_required": "Bitte wählen Sie, ob Sie Traces senden möchten.",
   "chat": {
@@ -6978,7 +6994,8 @@
     "with_self": "Sie können keinen Chat mit sich selbst starten.",
     "epoch_closed": "Der Schlüssel des Raums hat sich geändert, während dies erstellt wurde. Versuchen Sie es erneut.",
     "not_the_author": "Nur die Person, die eine Nachricht geschrieben hat, kann sie ersetzen, zurückziehen oder widerrufen.",
-    "contact_is_a_node": "Dieser Kontakt ist ein Gerät, keine Person, daher gibt es niemanden zum Chatten. Bitten Sie die Person um ihren Kontaktcode: Personen → Meinen Code teilen."
+    "contact_is_a_node": "Dieser Kontakt ist ein Gerät, keine Person, daher gibt es niemanden zum Chatten. Bitten Sie die Person um ihren Kontaktcode: Personen → Meinen Code teilen.",
+    "device_list_unreadable": "Dieses Gerät kann Ihre Geräteliste gerade nicht lesen. Versuchen Sie es in Kürze erneut."
   },
   "contacts": {
     "awaiting_consent": "Warte auf die Annahme durch die andere Person. Ein erneuter Versuch ist nicht nötig: Dies ist abgeschlossen, sobald die andere Person annimmt.",
@@ -7326,7 +7343,12 @@
     "consensus_protocol_unsupported": "Dieser Knoten gründet jeden Raum ausschließlich nach der Mehrheitsregel.",
     "seating": "Sie werden noch zu diesem Raum hinzugefügt. Versuchen Sie es gleich noch einmal.",
     "left": "Sie haben diesen Raum verlassen.",
-    "removed": "Sie wurden aus diesem Raum entfernt."
+    "removed": "Sie wurden aus diesem Raum entfernt.",
+    "public_rooms_off": "Öffentliche Räume sind noch nicht verfügbar. Sie können stattdessen einen privaten Raum verwenden.",
+    "self_room_private": "Ihre Notizen und Dateien bleiben Ihre eigenen: Niemand kann dazu eingeladen werden.",
+    "name_reserved": "Dieser Name ist für Ihre eigenen Notizen reserviert. Wählen Sie einen anderen Namen.",
+    "member_keys_unreadable": "Dieses Gerät kann die Schlüssel der anderen Mitglieder dieses Raums gerade nicht lesen, daher wurde nichts geändert. Versuchen Sie es in Kürze erneut.",
+    "founder_needs_first_key": "Ein öffentlicher Raum wird von Ihrem ersten Gerät aus gestartet. Starten Sie ihn dort, oder bitten Sie jemanden, ihn zu starten und Sie einzuladen."
   },
   "partnership_queue": {
     "revocable_not_undoable": "Eine Partnerschaft kann jederzeit beendet werden, das ist jedoch kein Rückgängigmachen: Der KI-Assistent trennt Ihre Identität sofort und lässt das, was er gelernt hat, über 90 Tage verblassen.",
@@ -7384,7 +7406,8 @@
     "invitee_malformed": "Die Identität dieser Person konnte nicht gelesen werden.",
     "no_mesh": "Das Mesh wird auf diesem Gerät nicht ausgeführt, daher kann nichts gesendet werden.",
     "proposal_expired": "Diese Einladung ist abgelaufen.",
-    "join_by_vouch_only": "Sie können diesem Raum nicht selbst beitreten. Ein Mitglied muss zunächst für Sie bürgen."
+    "join_by_vouch_only": "Sie können diesem Raum nicht selbst beitreten. Ein Mitglied muss zunächst für Sie bürgen.",
+    "answered_on_another_device": "Eines Ihrer anderen Geräte beantwortet diese Einladung bereits."
   },
   "custody": {
     "inline_no_receipt": "Diese Datei ist klein genug, um in einem Stück gespeichert zu werden, und eine in einem Stück gespeicherte Datei hat noch keine Empfangsbestätigung. Ihre anderen Geräte könnten sie halten, aber dieses Gerät kann darüber nichts erfahren.",
@@ -7558,7 +7581,12 @@
     "end": {
       "hung_up": "Sie haben den Anruf verlassen.",
       "revoked": "Sie sind kein Mitglied dieses Raums mehr, daher wurde der Anruf beendet.",
-      "expired": "Der Raum dieses Anrufs ist abgelaufen, daher wurde der Anruf beendet."
+      "expired": "Der Raum dieses Anrufs ist abgelaufen, daher wurde der Anruf beendet.",
+      "not_let_in": "Dieses Gerät konnte nicht in den Anruf aufgenommen werden. Versuchen Sie es erneut.",
+      "removed": "Dieses Gerät ist nicht mehr in diesem Raum, daher wurde der Anruf beendet.",
+      "start_a_new_call": "Dieses Gerät hat die Verbindung zum Anruf verloren. Starten Sie einen neuen Anruf, um wieder zu sprechen.",
+      "not_started": "Der Anruf konnte nicht gestartet werden. Versuchen Sie es erneut.",
+      "backgrounded": "Der Anruf wurde beendet, weil CIRIS im Hintergrund war."
     },
     "media_path_failed": {
       "both_nats_random": "Beide Netzwerke vergeben Ports zufällig, daher kann keine direkte Verbindung hergestellt werden.",
@@ -7623,7 +7651,8 @@
     "not_yours": "Nur die Person, die eine Datei geteilt hat, kann sie zurückziehen.",
     "revision_awaits_persist": "Das Umbenennen, Verschieben oder Ersetzen einer Datei ist noch nicht verfügbar.",
     "chunks_pending": "Die Teile dieser Datei sind noch nicht alle auf diesem Gerät angekommen. Die Datei öffnet sich, sobald alle Teile angekommen sind; versuchen Sie es in Kürze erneut.",
-    "chunk_did_not_open": "Ein Teil dieser Datei konnte auf diesem Gerät nicht geöffnet werden, daher wurde die Datei nicht geöffnet."
+    "chunk_did_not_open": "Ein Teil dieser Datei konnte auf diesem Gerät nicht geöffnet werden, daher wurde die Datei nicht geöffnet.",
+    "disk_full": "Dieses Gerät hat fast keinen Speicherplatz mehr und kann diese Datei daher nicht behalten. Geben Sie Speicherplatz frei und versuchen Sie es erneut."
   },
   "call_room_has_no_key": "Anrufe in öffentlichen Räumen warten auf Moderation.",
   "files_chunked_not_served": "Dateien über 1 MB können noch nicht gesendet werden.",
@@ -7689,7 +7718,9 @@
   "emergency": {
     "compose": {
       "delegated_session": "Nur der Eigentümer kann seinen KI-Assistenten stoppen oder fortsetzen; eine delegierte Sitzung kann das nicht.",
-      "sign_failed": "Ihr Schlüssel hat nicht signiert, daher wurde nichts gesendet."
+      "sign_failed": "Ihr Schlüssel hat nicht signiert, daher wurde nichts gesendet.",
+      "reason_required": "Geben Sie an, warum Sie Ihren KI-Assistenten stoppen.",
+      "bad_expires_at": "Wählen Sie einen Endzeitpunkt, der später als jetzt liegt."
     }
   },
   "names": {
@@ -7697,5 +7728,14 @@
     "not_a_name": "Ein Name besteht aus bis zu 64 Zeichen reinem Text.",
     "not_a_person": "Das ist nicht die ID einer Person.",
     "store_unavailable": "Dieser Name konnte gerade nicht gespeichert werden. Versuchen Sie es erneut."
+  },
+  "ceremony": {
+    "mesh_not_running": "Dieses Gerät ist noch nicht mit dem Netzwerk verbunden. Versuchen Sie es in Kürze erneut."
+  },
+  "device": {
+    "removal_unavailable": "Dieses Gerät kann gerade nicht an der Entfernung eines Geräts arbeiten. Versuchen Sie es in Kürze erneut.",
+    "removal_delegated": "Nur Sie können eines Ihrer Geräte entfernen.",
+    "removal_request_unknown": "Dieses Gerät kann diese Entfernungsanfrage nicht finden. Sie wurde möglicherweise bereits abgeschlossen.",
+    "removal_objection_refused": "Ihre Antwort, dass dieses Gerät noch Ihnen gehört, konnte nicht gespeichert werden. Versuchen Sie es in Kürze erneut."
   }
 }

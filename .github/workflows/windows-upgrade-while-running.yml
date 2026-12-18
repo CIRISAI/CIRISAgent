@@ -41,6 +41,7 @@ jobs:
     env:
       MODE: ${{ matrix.mode }}
       PYTHONUTF8: '1'
+      CIRIS_NODE_IDENTITY_TTL_S: '86400'
       BASE: '3.0.7'
       TARGET: '3.0.6'
     steps:

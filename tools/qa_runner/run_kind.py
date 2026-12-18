@@ -73,8 +73,10 @@ MIN_IDENTITY_TTL_S = 600
 def declare_identity_ttl(env: MutableMapping[str, str], fresh_home: bool) -> Optional[str]:
     """Give a fresh-home harness node's identities a signed end, so nothing stays live on the canonical.
 
-    Only a fresh home: a reused home keeps keys from an earlier run, and an end
-    on those would retire an identity a later run still expects. An explicit
+    Only a fresh home: a reused home may be a person's own, whose keys must not
+    end. The store keeps the LATEST end it was given, so a harness that starts
+    its own home again must set the variable on that start too (the CI workflows
+    set it for the whole job): one start without it means a year. An explicit
     value at or above the server's minimum is kept; anything else is replaced.
     Older servers ignore the variable. Returns a warning when a value was replaced.
     """

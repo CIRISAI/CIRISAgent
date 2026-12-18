@@ -1,6 +1,9 @@
 import logging
+import os
 import sys
 import threading
+from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Callable, Optional, Tuple, cast
 
@@ -100,6 +103,44 @@ class DatabaseInitializationTimeout(TimeoutError):
     """
 
 
+IDENTITY_TTL_ENV = "CIRIS_NODE_IDENTITY_TTL_S"
+IDENTITY_TTL_MIN_SECONDS = 600
+#: The store refuses an ``agent`` record that ends later than this, and gives this end when none is passed.
+IDENTITY_TTL_MAX_SECONDS = 365 * 24 * 3600
+
+
+def _identity_end(raw: Optional[str], now: datetime) -> Optional[str]:
+    """``now`` + ``raw`` seconds as the ``.sssZ`` text a key record takes; None means the store's own end (a year).
+
+    The same rules as the server's node key (CIRISServer ``src/identity_ttl.rs``): blank or not a whole number
+    means no end, the floor is 600 s, and the end is never on a whole second (the fraction would be dropped from
+    the signed text and the record refused). A year or more also means no end: passing it would be refused, and
+    the agent would run without a key record.
+    """
+    text = (raw or "").strip()
+    if not text:
+        return None
+    if not (text.isascii() and text.isdigit()):
+        logger.warning("[AGENT-KEY] %s=%r is not a whole number of seconds; the key gets no end", IDENTITY_TTL_ENV, raw)
+        return None
+    # Compared as text length first: int() refuses very long digit strings.
+    seconds = int(text) if len(text) <= 12 else IDENTITY_TTL_MAX_SECONDS
+    if seconds >= IDENTITY_TTL_MAX_SECONDS:
+        return None
+    end = now.astimezone(timezone.utc) + timedelta(seconds=max(seconds, IDENTITY_TTL_MIN_SECONDS))
+    end = end.replace(microsecond=(end.microsecond // 1000 or 1) * 1000)
+    return end.strftime("%Y-%m-%dT%H:%M:%S.") + f"{end.microsecond // 1000:03d}Z"
+
+
+@lru_cache(maxsize=1)
+def _agent_key_valid_until() -> Optional[str]:
+    """This process's agent key end when a harness asked for one. Worked out once; unset in production."""
+    end = _identity_end(os.environ.get(IDENTITY_TTL_ENV), datetime.now(timezone.utc))
+    if end:
+        logger.warning("[AGENT-KEY] %s is set: the agent's key record ends %s (test runs only)", IDENTITY_TTL_ENV, end)
+    return end
+
+
 def _register_agent_key(engine: Any) -> None:
     """Write this engine's own key record with identity ``agent`` (persist 62 / server 0.6). Never raises.
 
@@ -107,9 +148,16 @@ def _register_agent_key(engine: Any) -> None:
     signatures read ``verify_unknown_key`` and the trace seal refuses every trace (``trace_signer_not_agent``).
     Self-signed and idempotent; the call returns the key's identity reference. There is no older engine to
     allow for (agent 3.0 runs on server 0.6 only): ANY failure, a missing call included, is logged as an error.
+
+    A test run's record ends with ``CIRIS_NODE_IDENTITY_TTL_S``. Every start of that home must carry the variable:
+    the store keeps the LATEST end it was given, so one start without it makes the record last a year again.
     """
     try:
-        identity_ref = engine.register_self_federation_key("agent")
+        valid_until = _agent_key_valid_until()
+        if valid_until:
+            identity_ref = engine.register_self_federation_key("agent", valid_until)
+        else:
+            identity_ref = engine.register_self_federation_key("agent")
     except Exception as exc:  # noqa: BLE001 - a start must not fail on it; the refusals above name the cause later
         logger.error("[AGENT-KEY] the agent's key record was NOT written: %s: %s", type(exc).__name__, exc)
         return

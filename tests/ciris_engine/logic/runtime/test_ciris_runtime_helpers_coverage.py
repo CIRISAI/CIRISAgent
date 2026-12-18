@@ -537,6 +537,36 @@ class TestSetupRuntimeMonitoringTasks:
 
         assert result == (None, [], [])
 
+    @staticmethod
+    def _runtime(first_run: bool, resuming: bool) -> Mock:
+        runtime = Mock()
+        runtime._adapter_tasks = [Mock()]
+        runtime._first_run_this_boot.return_value = first_run
+        runtime._resume_in_progress = resuming
+        runtime._shutdown_event = None
+        return runtime
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("first_run,resuming", [(True, False), (False, True)])
+    async def test_setup_done_before_the_loop_starts_does_not_stop_the_agent(self, first_run, resuming):
+        """The config already says "configured"; this boot is a first run, or its resume is under way."""
+        with patch("ciris_engine.logic.setup.first_run.is_first_run", return_value=False), patch(
+            "ciris_engine.logic.persistence.llm_providers.get_ciris_services_disabled", return_value=False
+        ):
+            agent_task, adapters, all_tasks = setup_runtime_monitoring_tasks(self._runtime(first_run, resuming))
+        assert agent_task is None and len(adapters) == 1
+        for task in all_tasks:
+            if isinstance(task, asyncio.Task):
+                task.cancel()
+
+    @pytest.mark.asyncio
+    async def test_a_configured_boot_without_its_agent_task_still_fails(self):
+        with patch("ciris_engine.logic.setup.first_run.is_first_run", return_value=False), patch(
+            "ciris_engine.logic.persistence.llm_providers.get_ciris_services_disabled", return_value=False
+        ):
+            with pytest.raises(RuntimeError, match="Agent processor task not found"):
+                setup_runtime_monitoring_tasks(self._runtime(False, False))
+
 
 class TestMonitorRuntimeShutdownSignals:
     """Tests for monitor_runtime_shutdown_signals."""

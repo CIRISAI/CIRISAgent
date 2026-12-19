@@ -278,6 +278,14 @@ import Compression
             NSLog("[PythonBridge] [Thread] PythonInit.runModule() returned")
         }
         runtimeThread?.name = "CIRISRuntime"
+        // The agent's asyncio loop runs on this thread, and it calls the node's
+        // signing writes synchronously. Foundation's secondary-thread default is
+        // 512 KiB. Persist measured (CIRISPersist#1354, macOS aarch64) the
+        // composite ML-DSA-65+Ed25519 signature and a signed statement through
+        // the door at up to 192 KiB in release and up to 768 KiB in debug, before
+        // any Python, asyncio or PyO3 frames under it. 8 MiB matches the other
+        // threads the agent sizes for Rust work; it costs address space only.
+        runtimeThread?.stackSize = 8 * 1024 * 1024
         runtimeThread?.start()
 
         NSLog("[PythonBridge] Background thread started, returning true")

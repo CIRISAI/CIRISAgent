@@ -19,6 +19,7 @@ The agent on ciris-server 0.7.3 and ciris-client 0.6.15.
 - **iOS Resources.zip** carries the 3.0.12 engine.
 
 ### Fixed
+- **iOS: the agent's runtime thread has an 8 MiB stack.** It ran on Foundation's 512 KiB default while calling the node's post-quantum signing on that thread. Persist measured that signing at up to 192 KiB in a release build and up to 768 KiB in a debug build, before the agent's own frames, so a debug build could overflow and a release build had a thin margin.
 - **Test homes no longer leave a key record valid for a year.** A harness start sets `CIRIS_NODE_IDENTITY_TTL_S`, and the agent's own key record now ends then too (CIRISAgent#1471). A release check confirms the node key survives a restart and an upgrade on Linux, macOS and Windows. A start-up race that could skip first-run setup is fixed.
 - **An upgraded Ally stops without a closing decision, as its template says.** A home upgraded from 2.x has a stored identity, so no template was loaded, and the missing `cognitive_state_behaviors` were saved as a stand-in: shutdown `always_consent` (an LLM round of about 10 s on every stop) and dream auto-scheduling on. Ally's template asks for neither. The agent's own template is now read, and a saved stand-in is replaced at the next start; a config anyone changed is left alone. Fresh installs were not affected.
 

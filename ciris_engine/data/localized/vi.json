@@ -5175,7 +5175,20 @@
     "graph_legend_partnership": "Hợp tác / ủy quyền — bạn trao một nhiệm vụ CHO một trợ lý AI (hoặc một người đáng tin cậy).",
     "graph_legend_consent": "Đồng ý — một luồng dữ liệu có phạm vi và có thể thu hồi từ điểm này sang điểm khác.",
     "graph_legend_trust": "Tin cậy — thẩm quyền được ủy quyền trên toàn bộ một lĩnh vực (ví dụ: y tế, pháp lý).",
-    "graph_legend_delegate_steward": "Ủy quyền → trợ lý AI/người · Quản hộ → thiết bị/cộng đồng/trẻ em"
+    "graph_legend_delegate_steward": "Ủy quyền → trợ lý AI/người · Quản hộ → thiết bị/cộng đồng/trẻ em",
+    "identity_roster_unreadable": "Hiện không thể hiển thị các thiết bị của bạn. Một số thiết bị có thể bị thiếu trong danh sách này.",
+    "call_tile_reconnecting": "Đang kết nối lại…",
+    "call_incoming_notification_text": "Mở CIRIS để trả lời hoặc từ chối.",
+    "call_waiting": "Đang chờ được cho vào cuộc gọi…",
+    "call_new_call_wanted": "Thiết bị này không thể nghe thấy mọi người trong cuộc gọi này. Hãy bắt đầu một cuộc gọi mới để khắc phục.",
+    "call_own_withheld": "Kết nối của bạn chậm, nên một phần những gì bạn gửi bị tạm dừng.",
+    "call_member_must_update": "{name} cần cập nhật CIRIS để tham gia cuộc gọi này.",
+    "call_member_waits": "{name} đang chờ được cho vào cuộc gọi này.",
+    "call_members_wait": "Một số người đang chờ được cho vào cuộc gọi này.",
+    "call_live_voice": "Một cuộc gọi đang diễn ra trong phòng này.",
+    "call_live_video": "Một cuộc gọi video đang diễn ra trong phòng này.",
+    "call_live_yours": "Bạn đã bắt đầu cuộc gọi này.",
+    "call_alert_ring_limit": "Thiết bị chỉ đổ chuông khi CIRIS đang mở trên đó."
   },
   "network": {
     "title": "Mạng",
@@ -5352,7 +5365,7 @@
       "appearance_save": "Lưu giao diện",
       "appearance_title": "Giao diện",
       "cancel_button": "Hủy",
-      "confirm_block_body": "Chặn sẽ từ chối tất cả lưu lượng từ đồng đẳng này. Bạn có thể bỏ chặn sau.",
+      "confirm_block_body": "Chặn sẽ đánh dấu người này trên thiết bị này. Nó chưa dừng tin nhắn hoặc cuộc gọi của họ. Bạn có thể bỏ chặn sau.",
       "confirm_block_button": "Chặn",
       "confirm_block_title": "Chặn đồng đẳng này?",
       "copy_key_id": "Sao chép id khóa",
@@ -6372,7 +6385,8 @@
       "delegations_unreadable": "Không thể đọc id ủy quyền của bạn từ nút này ({detail}). Hãy dán id của một ủy quyền mang phạm vi của nấc này.",
       "delegations_none": "Nút này không giữ ủy quyền nào của bạn. Nấc này cần một ủy quyền mang {scope}.",
       "delegations_wrong_scope": "Nút này đã trả về {count} ủy quyền của bạn, mang {carried}. Không ủy quyền nào mang {scope}, điều mà nấc này cần, nên không có ủy quyền nào được đưa ra: nút sẽ từ chối nó. Hãy dán id của một ủy quyền có mang phạm vi đó.",
-      "delegations_pick": "Các ủy quyền của bạn trên nút này mang {scope}:"
+      "delegations_pick": "Các ủy quyền của bạn trên nút này mang {scope}:",
+      "not_on_this_node": "Hành động kiểm duyệt chưa khả dụng trên thiết bị này."
     },
     "proposal": {
       "title": "Đưa vấn đề này ra với cộng đồng",
@@ -6937,7 +6951,9 @@
     "import_refused": "Nút này không chấp nhận các tuyên bố khởi nguyên đó.",
     "malformed_body": "Yêu cầu phải liệt kê các tuyên bố khởi nguyên, mỗi tuyên bố ở dạng base64.",
     "not_a_seat": "Nút này không phải là một ghế được tính trong khởi nguyên hiện tại.",
-    "withdraw_failed": "Nút này không thể rút lại sự chấp nhận của nó đối với gốc tin cậy đó."
+    "withdraw_failed": "Nút này không thể rút lại sự chấp nhận của nó đối với gốc tin cậy đó.",
+    "head_unknown": "Thiết bị này không có gói tin cậy nào với dấu vân tay đó trong lịch sử của nó.",
+    "later_bundle_unconfirmed": "Thiết bị này đã có một gói tin cậy. Để lấy một gói mới hơn, hãy xác nhận nó."
   },
   "setup_validation_trace_consent_required": "Vui lòng chọn có gửi dấu vết hay không.",
   "chat": {
@@ -6978,7 +6994,8 @@
     "with_self": "Bạn không thể bắt đầu cuộc trò chuyện với chính mình.",
     "epoch_closed": "Khóa của phòng đã thay đổi trong khi việc này đang được thực hiện. Hãy thử lại.",
     "not_the_author": "Chỉ người đã viết tin nhắn mới có thể thay thế, rút lại hoặc rút lời tin nhắn đó.",
-    "contact_is_a_node": "Liên hệ đó là một thiết bị, không phải một người, nên không có ai để trò chuyện. Hãy xin người đó mã liên hệ của họ: Mọi người → Chia sẻ mã của tôi."
+    "contact_is_a_node": "Liên hệ đó là một thiết bị, không phải một người, nên không có ai để trò chuyện. Hãy xin người đó mã liên hệ của họ: Mọi người → Chia sẻ mã của tôi.",
+    "device_list_unreadable": "Thiết bị này hiện không thể đọc danh sách thiết bị của bạn. Hãy thử lại trong giây lát."
   },
   "contacts": {
     "awaiting_consent": "Đang chờ họ chấp nhận. Không có gì để thử lại: việc này hoàn tất khi họ chấp nhận.",
@@ -7326,7 +7343,12 @@
     "consensus_protocol_unsupported": "Nút này chỉ thiết lập mọi phòng theo quy tắc đa số.",
     "seating": "Bạn vẫn đang được thêm vào phòng này. Hãy thử lại trong giây lát.",
     "left": "Bạn đã rời khỏi phòng này.",
-    "removed": "Bạn đã bị xóa khỏi phòng này."
+    "removed": "Bạn đã bị xóa khỏi phòng này.",
+    "public_rooms_off": "Phòng công khai chưa khả dụng. Bạn có thể dùng phòng riêng tư thay thế.",
+    "self_room_private": "Ghi chú và tệp của bạn luôn thuộc về bạn: không ai có thể được mời vào đó.",
+    "name_reserved": "Tên đó được dành riêng cho ghi chú của riêng bạn. Hãy chọn tên khác.",
+    "member_keys_unreadable": "Thiết bị này hiện không thể đọc khóa của các thành viên khác trong phòng này, nên không có gì bị thay đổi. Hãy thử lại trong giây lát.",
+    "founder_needs_first_key": "Một phòng công khai được bắt đầu từ thiết bị đầu tiên của bạn. Hãy bắt đầu nó ở đó, hoặc nhờ ai đó bắt đầu và mời bạn."
   },
   "partnership_queue": {
     "title": "Hợp tác với tác nhân này",
@@ -7384,7 +7406,8 @@
     "invitee_malformed": "Không thể đọc được danh tính của người đó.",
     "no_mesh": "Mạng lưới mesh không đang chạy trên thiết bị này, nên không có gì có thể được gửi.",
     "proposal_expired": "Lời mời đó đã hết hạn.",
-    "join_by_vouch_only": "Bạn không thể tự mình tham gia phòng này. Một thành viên phải bảo lãnh cho bạn trước."
+    "join_by_vouch_only": "Bạn không thể tự mình tham gia phòng này. Một thành viên phải bảo lãnh cho bạn trước.",
+    "answered_on_another_device": "Một thiết bị khác của bạn đang trả lời lời mời này."
   },
   "custody": {
     "inline_no_receipt": "Tệp này nhỏ đủ để được lưu trữ thành một khối duy nhất, và một tệp được lưu thành một khối như vậy chưa có biên nhận giao. Các thiết bị khác của bạn có thể đang giữ nó, nhưng thiết bị này không thể được cho biết điều đó.",
@@ -7558,7 +7581,12 @@
     "end": {
       "hung_up": "Bạn đã rời khỏi cuộc gọi.",
       "revoked": "Bạn không còn là thành viên của phòng này, nên cuộc gọi đã kết thúc.",
-      "expired": "Phòng của cuộc gọi này đã hết hạn, nên cuộc gọi đã kết thúc."
+      "expired": "Phòng của cuộc gọi này đã hết hạn, nên cuộc gọi đã kết thúc.",
+      "not_let_in": "Thiết bị này không thể được cho vào cuộc gọi. Hãy thử gọi lại.",
+      "removed": "Thiết bị này không còn ở trong phòng này, nên cuộc gọi đã kết thúc.",
+      "start_a_new_call": "Thiết bị này đã mất kết nối cuộc gọi. Hãy bắt đầu một cuộc gọi mới để nói chuyện lại.",
+      "not_started": "Cuộc gọi không thể bắt đầu. Hãy thử lại.",
+      "backgrounded": "Cuộc gọi đã kết thúc vì CIRIS đang chạy ở chế độ nền."
     },
     "media_path_failed": {
       "both_nats_random": "Cả hai mạng đều gán cổng một cách ngẫu nhiên, nên không thể thiết lập kết nối trực tiếp.",
@@ -7623,7 +7651,8 @@
     "not_yours": "Chỉ người đã chia sẻ một tệp mới có thể rút lại nó.",
     "revision_awaits_persist": "Việc đổi tên, di chuyển hoặc thay thế một tệp chưa khả dụng.",
     "chunks_pending": "Các phần của tệp này chưa đến đầy đủ trên thiết bị này. Tệp sẽ mở khi chúng đến; hãy thử lại sau ít lâu.",
-    "chunk_did_not_open": "Một phần của tệp này không thể mở được trên thiết bị này, nên tệp đã không được mở."
+    "chunk_did_not_open": "Một phần của tệp này không thể mở được trên thiết bị này, nên tệp đã không được mở.",
+    "disk_full": "Thiết bị này sắp hết dung lượng lưu trữ, nên không thể giữ lại tệp này. Hãy giải phóng một ít dung lượng và thử lại."
   },
   "call_room_has_no_key": "Cuộc gọi trong phòng công khai chờ kiểm duyệt.",
   "files_chunked_not_served": "Các tập tin trên 1 MB chưa thể được gửi.",
@@ -7689,7 +7718,9 @@
   "emergency": {
     "compose": {
       "delegated_session": "Chỉ chủ sở hữu mới có thể dừng hoặc tiếp tục trợ lý AI của họ; một phiên được ủy quyền thì không thể.",
-      "sign_failed": "Khóa của bạn đã không ký được, nên không có gì được gửi đi."
+      "sign_failed": "Khóa của bạn đã không ký được, nên không có gì được gửi đi.",
+      "reason_required": "Hãy cho biết lý do bạn dừng trợ lý AI của mình.",
+      "bad_expires_at": "Hãy chọn thời gian kết thúc muộn hơn hiện tại."
     }
   },
   "names": {
@@ -7697,5 +7728,14 @@
     "not_a_name": "Một tên tối đa 64 ký tự văn bản thuần.",
     "not_a_person": "Đó không phải là ID của một người.",
     "store_unavailable": "Tên đó hiện không thể được lưu. Hãy thử lại."
+  },
+  "ceremony": {
+    "mesh_not_running": "Thiết bị này chưa kết nối với mạng. Hãy thử lại trong giây lát."
+  },
+  "device": {
+    "removal_unavailable": "Thiết bị này hiện không thể làm việc để gỡ bỏ một thiết bị. Hãy thử lại trong giây lát.",
+    "removal_delegated": "Chỉ bạn mới có thể gỡ bỏ một trong các thiết bị của bạn.",
+    "removal_request_unknown": "Thiết bị này không thể tìm thấy yêu cầu gỡ bỏ đó. Yêu cầu có thể đã kết thúc.",
+    "removal_objection_refused": "Câu trả lời của bạn rằng thiết bị này vẫn thuộc về bạn không thể được lưu. Hãy thử lại trong giây lát."
   }
 }

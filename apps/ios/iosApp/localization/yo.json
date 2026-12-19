@@ -4938,7 +4938,20 @@
     "graph_legend_partnership": "Àjọṣepọ̀ / ìfilélẹ̀-àṣẹ — o fi ojúṣe lé olùrànlọ́wọ́ AI (tàbí ẹni tí o gbẹ́kẹ̀lé) LỌ́WỌ́.",
     "graph_legend_consent": "Ìyọ̀nda — ìṣàn dátà tó ní àgbègbè tí a lè fagilé láti ojúkannáà sí òmíràn.",
     "graph_legend_trust": "Ìgbẹ́kẹ̀lé — àṣẹ tí a fi lélẹ̀ lórí gbogbo agbègbè kan (àpẹẹrẹ ti ìṣègùn, ti òfin).",
-    "graph_legend_delegate_steward": "Fi àṣẹ lélẹ̀ → olùrànlọ́wọ́ AI/ènìyàn · Olùtọ́jú → ẹ̀rọ/àwùjọ/ọmọ"
+    "graph_legend_delegate_steward": "Fi àṣẹ lélẹ̀ → olùrànlọ́wọ́ AI/ènìyàn · Olùtọ́jú → ẹ̀rọ/àwùjọ/ọmọ",
+    "identity_roster_unreadable": "A kò lè fi àwọn ẹ̀rọ rẹ hàn ní báyìí. Àwọn kan lè má sí nínú àkọsílẹ̀ yìí.",
+    "call_incoming_notification_text": "Ṣí CIRIS láti dáhùn tàbí kọ̀.",
+    "call_waiting": "Ń dúró de kí wọ́n jẹ́ kí n wọlé sí ìpè náà…",
+    "call_new_call_wanted": "Ẹ̀rọ yìí kò lè gbọ́ gbogbo ènìyàn tó wà nínú ìpè yìí. Bẹ̀rẹ̀ ìpè tuntun láti ṣàtúnṣe rẹ̀.",
+    "call_own_withheld": "Ìsopọ̀ rẹ lọ́ra, nítorí náà apá kan nínú ohun tí o fi ránṣẹ́ ti dúró.",
+    "call_member_must_update": "{name} nílò láti ṣe ìmúdójúìwọ̀n CIRIS kí ó tó lè darapọ̀ mọ́ ìpè yìí.",
+    "call_member_waits": "{name} ń dúró de kí wọ́n jẹ́ kí ó wọlé sí ìpè yìí.",
+    "call_members_wait": "Àwọn ènìyàn kan ń dúró de kí wọ́n jẹ́ kí wọ́n wọlé sí ìpè yìí.",
+    "call_live_voice": "Ìpè kan ń lọ lọ́wọ́ nínú yàrá yìí.",
+    "call_live_video": "Ìpè fídíò kan ń lọ lọ́wọ́ nínú yàrá yìí.",
+    "call_live_yours": "Ìwọ ni o bẹ̀rẹ̀ ìpè yìí.",
+    "call_alert_ring_limit": "Ẹ̀rọ a máa dún kìkì nígbà tí CIRIS bá ṣí sórí rẹ̀.",
+    "call_tile_reconnecting": "Ń tún sopọ̀…"
   },
   "conscience": {
     "ponder_attempted": "Mo gbìyànjú láti {action}",
@@ -5352,7 +5365,7 @@
       "appearance_save": "Pa ìrísí mọ́",
       "appearance_title": "Ìrísí",
       "cancel_button": "Fagilé",
-      "confirm_block_body": "Dídí yóò kọ ọkọ̀ ojú-ọ̀nà gbogbo láti ẹlẹ́gbẹ́ yìí. O lè ṣí padà lẹ́yìn.",
+      "confirm_block_body": "Dídí ẹni yìí ń fi àmì sí i gẹ́gẹ́ bí ẹni tí a dí lórí ẹ̀rọ yìí. Kò tíì dá àwọn ìránṣẹ́ tàbí ìpè wọn dúró. O lè yọ ìdí náà kúrò lẹ́yìn-ọ̀-rẹyìn.",
       "confirm_block_button": "Dí",
       "confirm_block_title": "Dí ẹlẹ́gbẹ́ yìí?",
       "copy_key_id": "Dà id bọtìnì",
@@ -6372,7 +6385,8 @@
       "delegations_unreadable": "A kò lè ka àwọn ID ìfilélẹ̀-àṣẹ rẹ láti ọ̀dọ̀ nódù yìí ({detail}). Lẹ̀ ID ìfilélẹ̀-àṣẹ tí ó ní àgbègbè ẹsẹ̀ àkàbà yìí nínú sí ibí.",
       "delegations_none": "Nódù yìí kò ní ìfilélẹ̀-àṣẹ rẹ kankan. Ẹsẹ̀ àkàbà yìí nílò ọ̀kan tí ó ní {scope} nínú.",
       "delegations_wrong_scope": "Nódù yìí dá {count} ìfilélẹ̀-àṣẹ rẹ padà, tí ó ní {carried} nínú. Kò sí ọ̀kan tí ó ní {scope} nínú, tí ẹsẹ̀ àkàbà yìí nílò, nítorí náà a kò fi èyíkéyìí hàn: nódù náà yóò kọ̀ ọ́. Lẹ̀ ID ìfilélẹ̀-àṣẹ tí ó ní i sí ibí.",
-      "delegations_pick": "Àwọn ìfilélẹ̀-àṣẹ rẹ lórí nódù yìí tí ó ní {scope} nínú:"
+      "delegations_pick": "Àwọn ìfilélẹ̀-àṣẹ rẹ lórí nódù yìí tí ó ní {scope} nínú:",
+      "not_on_this_node": "Àwọn ìṣe ìwọ̀ntunwọ̀nsì kò tíì sí lórí ẹ̀rọ yìí."
     },
     "proposal": {
       "refused_minor": "Àkọsílẹ̀ ọjọ́-orí rẹ lórí ẹ̀rọ yìí sọ pé ọmọdé ni ọ́, nítorí náà a máa gbé èyí jáde nípasẹ̀ alábòójútó rẹ, kì í ṣe tààràtà. Kò sí ohun tí a fi pamọ́; béèrè lọ́wọ́ alábòójútó rẹ láti gbé e kalẹ̀.",
@@ -6937,7 +6951,9 @@
     "import_refused": "Nódù yìí kò gba àwọn gbólóhùn ìpilẹ̀ṣẹ̀ yẹn.",
     "malformed_body": "Ìbéèrè náà gbọ́dọ̀ ṣe àtòjọ àwọn gbólóhùn ìpilẹ̀ṣẹ̀, ọ̀kọ̀ọ̀kan nínú base64.",
     "not_a_seat": "Nódù yìí kì í ṣe ìjókòó tí a kà nínú ìpilẹ̀ṣẹ̀ lọ́wọ́lọ́wọ́.",
-    "withdraw_failed": "Nódù yìí kò lè yọ ìgbà rẹ̀ ti gbòngbò ìgbẹ́kẹ̀lé yẹn kúrò."
+    "withdraw_failed": "Nódù yìí kò lè yọ ìgbà rẹ̀ ti gbòngbò ìgbẹ́kẹ̀lé yẹn kúrò.",
+    "head_unknown": "Ẹ̀rọ yìí kò ní àpò ìgbẹ́kẹ̀lé kankan pẹ̀lú àmì-ìka yẹn nínú àkọsílẹ̀ rẹ̀.",
+    "later_bundle_unconfirmed": "Ẹ̀rọ yìí ti ní àpò ìgbẹ́kẹ̀lé kan tẹ́lẹ̀. Láti gba ọ̀kan tí ó dé lẹ́yìn-náà, fìdí rẹ̀ múlẹ̀."
   },
   "setup_validation_trace_consent_required": "Jọ̀wọ́ yan bóyá láti fi àwọn ìtọpa ránṣẹ́.",
   "chat": {
@@ -6978,7 +6994,8 @@
     "with_self": "O kò lè bẹ̀rẹ̀ ìfọ̀rọ̀wérọ̀ pẹ̀lú ara rẹ.",
     "epoch_closed": "Kọ́kọ́rọ́ yàrá náà yí padà nígbà tí a ń ṣe èyí. Gbìyànjú lẹ́ẹ̀kan sí i.",
     "not_the_author": "Ẹni tí ó kọ ìfiránṣẹ́ kan nìkan ni ó lè fi rọ́pò rẹ̀, yọ ọ́ kúrò, tàbí tako ọ̀rọ̀ rẹ̀.",
-    "contact_is_a_node": "Olùbásọ̀rọ̀ yẹn jẹ́ ẹ̀rọ, kì í ṣe ènìyàn, nítorí náà kò sí ẹnikẹ́ni láti bá ṣe ìfọ̀rọ̀wérọ̀. Béèrè lọ́wọ́ ènìyàn náà fún kóòdù olùbásọ̀rọ̀ wọn: Àwọn Ènìyàn → Pín kóòdù mi."
+    "contact_is_a_node": "Olùbásọ̀rọ̀ yẹn jẹ́ ẹ̀rọ, kì í ṣe ènìyàn, nítorí náà kò sí ẹnikẹ́ni láti bá ṣe ìfọ̀rọ̀wérọ̀. Béèrè lọ́wọ́ ènìyàn náà fún kóòdù olùbásọ̀rọ̀ wọn: Àwọn Ènìyàn → Pín kóòdù mi.",
+    "device_list_unreadable": "Ẹ̀rọ yìí kò lè ka àkọsílẹ̀ àwọn ẹ̀rọ rẹ ní báyìí. Gbìyànjú lẹ́ẹ̀kan sí i láìpẹ́."
   },
   "contacts": {
     "awaiting_consent": "Ń dúró de wọn láti gbà. Kò sí ohun tí a óò gbìyànjú padà: èyí á parí nígbà tí wọ́n bá gbà.",
@@ -7326,7 +7343,12 @@
     "consensus_protocol_unsupported": "Nódù yìí ń dá gbogbo yàrá sílẹ̀ lábẹ́ òfin ọ̀pọ̀ rẹpẹtẹ nìkan.",
     "seating": "Wọ́n ṣì ń fi ọ́ kún yàrá yìí. Gbìyànjú lẹ́ẹ̀kan síi láìpẹ́.",
     "left": "O ti kúrò nínú yàrá yìí.",
-    "removed": "A yọ ọ́ kúrò nínú yàrá yìí."
+    "removed": "A yọ ọ́ kúrò nínú yàrá yìí.",
+    "public_rooms_off": "Àwọn yàrá gbangba kò tíì wà. O lè lo yàrá àdáni dípò.",
+    "self_room_private": "Àwọn àkọsílẹ̀ àti fáìlì rẹ ṣì jẹ́ tirẹ: a kò lè pe ẹnikẹ́ni sí wọn.",
+    "name_reserved": "Orúkọ yẹn ni a ti pa mọ́ fún àwọn àkọsílẹ̀ rẹ tìkára rẹ. Yan orúkọ mìíràn.",
+    "member_keys_unreadable": "Ẹ̀rọ yìí kò lè ka àwọn kọ́kọ́rọ́ àwọn ọmọ ẹgbẹ́ yòókù fún yàrá yìí ní báyìí, nítorí náà kò sí ohun tí a yípadà. Gbìyànjú lẹ́ẹ̀kan sí i láìpẹ́.",
+    "founder_needs_first_key": "Yàrá gbangba ni a bẹ̀rẹ̀ láti orí ẹ̀rọ àkọ́kọ́ rẹ. Bẹ̀rẹ̀ẹ́ níbẹ̀, tàbí bèèrè lọ́wọ́ ẹnìkan láti bẹ̀rẹ̀ẹ́ kí ó sì pè ọ́."
   },
   "partnership_queue": {
     "title": "Ṣíṣe àjọṣepọ̀ pẹ̀lú aṣojú yìí",
@@ -7384,7 +7406,8 @@
     "invitee_malformed": "A kò lè ka ìdánimọ̀ ẹni yẹn.",
     "no_mesh": "Mesh kò ṣiṣẹ́ lórí ẹ̀rọ yìí, nítorí náà kò sí ohun tí a lè fi ránṣẹ́.",
     "proposal_expired": "Ìpè yẹn ti pé àkókò.",
-    "join_by_vouch_only": "O kò lè dara pọ̀ mọ́ yàrá yìí fúnra rẹ. Ọmọ ẹgbẹ́ kan gbọ́dọ̀ kọ́kọ́ jẹ́rìí fún ọ."
+    "join_by_vouch_only": "O kò lè dara pọ̀ mọ́ yàrá yìí fúnra rẹ. Ọmọ ẹgbẹ́ kan gbọ́dọ̀ kọ́kọ́ jẹ́rìí fún ọ.",
+    "answered_on_another_device": "Ẹ̀rọ rẹ mìíràn ń dáhùn sí ìpè yìí."
   },
   "custody": {
     "inline_no_receipt": "Fáìlì yìí kéré tó láti fi pa mọ́ ní ẹ̀ka kan ṣoṣo, fáìlì tí a bá fi pa mọ́ ní ẹ̀ka kan ṣoṣo kò sì ní ìwé-ẹ̀rí ìfijíṣẹ́ kankan síi. Àwọn ẹ̀rọ rẹ mìíràn lè ní i, ṣùgbọ́n a kò lè sọ fún ẹ̀rọ yìí bẹ́ẹ̀.",
@@ -7558,7 +7581,12 @@
     "end": {
       "hung_up": "O fi ìpè náà sílẹ̀.",
       "revoked": "O kò jẹ́ ọmọ ẹgbẹ́ yàrá yìí mọ́, nítorí náà ìpè náà parí.",
-      "expired": "Yàrá ìpè yìí ti parí àkókò rẹ̀, nítorí náà ìpè náà parí."
+      "expired": "Yàrá ìpè yìí ti parí àkókò rẹ̀, nítorí náà ìpè náà parí.",
+      "not_let_in": "A kò lè jẹ́ kí ẹ̀rọ yìí wọlé sí ìpè náà. Gbìyànjú pípe padà.",
+      "removed": "Ẹ̀rọ yìí kò sí nínú yàrá yìí mọ́, nítorí náà ìpè náà parí.",
+      "start_a_new_call": "Ẹ̀rọ yìí pàdánù ìpè náà. Bẹ̀rẹ̀ ìpè tuntun láti sọ̀rọ̀ padà.",
+      "not_started": "Ìpè náà kò lè bẹ̀rẹ̀. Gbìyànjú padà.",
+      "backgrounded": "CIRIS wà ní abẹ́lẹ̀, nítorí náà ìpè náà parí."
     },
     "media_path_failed": {
       "both_nats_random": "Nẹ́tíwọ̀ọ̀kì méjèèjì ń yan port láìròtẹ́lẹ̀, nítorí náà a kò lè ṣe ìsopọ̀ tààrà.",
@@ -7623,7 +7651,8 @@
     "not_yours": "Ẹni tí ó pín fáìlì kan nìkan ni ó lè yọ ọ́ kúrò.",
     "revision_awaits_persist": "Àtúnsọ orúkọ, gbígbé tàbí ìyípadà fáìlì kò tíì wà.",
     "chunks_pending": "Kì í ṣe gbogbo àwọn apá fáìlì yìí ni ó ti dé ẹ̀rọ yìí síi. Yóò ṣí nígbà tí wọ́n bá dé; gbìyànjú lẹ́ẹ̀kansi láìpẹ́.",
-    "chunk_did_not_open": "Apá kan nínú fáìlì yìí kò lè ṣí sílẹ̀ lórí ẹ̀rọ yìí, nítorí náà a kò ṣí fáìlì náà."
+    "chunk_did_not_open": "Apá kan nínú fáìlì yìí kò lè ṣí sílẹ̀ lórí ẹ̀rọ yìí, nítorí náà a kò ṣí fáìlì náà.",
+    "disk_full": "Ẹ̀rọ yìí ti fẹ́rẹ̀ẹ́ tán ní ibi-ìpamọ́, nítorí náà kò lè pa fáìlì yìí mọ́. Ṣí ààyè sílẹ̀ kí o sì gbìyànjú lẹ́ẹ̀kan sí i."
   },
   "call_room_has_no_key": "Àwọn ìpè nínú àwọn yàrá ìlú gbangba ń dúró de àmójútó.",
   "files_chunked_not_served": "A kò tíì lè fi àwọn fáìlì tí ó ju 1 MB ránṣẹ́.",
@@ -7689,7 +7718,9 @@
   "emergency": {
     "compose": {
       "delegated_session": "Olóhun nìkan ni ó lè mú aṣojú rẹ̀ dúró tàbí tún un bẹ̀rẹ̀ padà; ìjókòó tí a fi àṣẹ fún kò lè ṣe bẹ́ẹ̀.",
-      "sign_failed": "Kọ́kọ́rọ́ rẹ kò fọwọ́ sí, nítorí náà kò sí ohun tí a fi ránṣẹ́."
+      "sign_failed": "Kọ́kọ́rọ́ rẹ kò fọwọ́ sí, nítorí náà kò sí ohun tí a fi ránṣẹ́.",
+      "reason_required": "Sọ ìdí tí o fi ń dá olùrànlọ́wọ́ AI rẹ dúró.",
+      "bad_expires_at": "Yan àkókò òpin tí ó jẹ́ lẹ́yìn báyìí."
     }
   },
   "names": {
@@ -7697,5 +7728,14 @@
     "not_a_name": "Orúkọ kan jẹ́ ọ̀rọ̀ tí ó rọrùn tí kò ju àmì 64 lọ.",
     "not_a_person": "Èyí kì í ṣe ID ẹnìkan.",
     "store_unavailable": "A kò lè fi orúkọ yẹn pamọ́ lọ́wọ́lọ́wọ́. Gbìyànjú lẹ́ẹ̀kan síi."
+  },
+  "ceremony": {
+    "mesh_not_running": "Ẹ̀rọ yìí kò tíì sopọ̀ mọ́ nẹ́tíwọ̀ọ̀kì náà. Gbìyànjú lẹ́ẹ̀kan sí i láìpẹ́."
+  },
+  "device": {
+    "removal_unavailable": "Ẹ̀rọ yìí kò lè ṣiṣẹ́ lórí yíyọ ẹ̀rọ kan kúrò ní báyìí. Gbìyànjú lẹ́ẹ̀kan sí i láìpẹ́.",
+    "removal_delegated": "Ìwọ nìkan ni o lè yọ ọ̀kan nínú àwọn ẹ̀rọ rẹ kúrò.",
+    "removal_request_unknown": "Ẹ̀rọ yìí kò lè rí ìbéèrè yíyọkúrò yẹn. Ó lè ti parí tẹ́lẹ̀.",
+    "removal_objection_refused": "A kò lè fi ìdáhùn rẹ pé ẹ̀rọ yìí ṣì jẹ́ tìrẹ pamọ́. Gbìyànjú lẹ́ẹ̀kan sí i láìpẹ́."
   }
 }

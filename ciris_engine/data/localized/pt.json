@@ -4840,7 +4840,20 @@
     "graph_legend_partnership": "Parceria / delegação — você entrega um dever A um assistente de IA (ou a uma pessoa de confiança).",
     "graph_legend_consent": "Consentimento — um fluxo de dados com escopo definido e revogável de um ponto a outro.",
     "graph_legend_trust": "Confiança — autoridade delegada sobre um domínio inteiro (por exemplo, médico, jurídico).",
-    "graph_legend_delegate_steward": "Delegar → assistente de IA/pessoa · Tutelar → dispositivo/comunidade/criança"
+    "graph_legend_delegate_steward": "Delegar → assistente de IA/pessoa · Tutelar → dispositivo/comunidade/criança",
+    "identity_roster_unreadable": "Seus dispositivos não podem ser exibidos no momento. Alguns podem estar faltando nesta lista.",
+    "call_tile_reconnecting": "Reconectando…",
+    "call_incoming_notification_text": "Abra o CIRIS para atender ou recusar.",
+    "call_waiting": "Esperando para ser admitido na chamada…",
+    "call_new_call_wanted": "Este dispositivo não consegue ouvir todos nesta chamada. Inicie uma nova chamada para corrigir isso.",
+    "call_own_withheld": "Sua conexão está lenta, então parte do que você envia fica pausado.",
+    "call_member_must_update": "{name} precisa atualizar o CIRIS para entrar nesta chamada.",
+    "call_member_waits": "{name} está esperando para ser admitido nesta chamada.",
+    "call_members_wait": "Algumas pessoas estão esperando para ser admitidas nesta chamada.",
+    "call_live_voice": "Uma chamada está em andamento nesta sala.",
+    "call_live_video": "Uma chamada de vídeo está em andamento nesta sala.",
+    "call_live_yours": "Você iniciou esta chamada.",
+    "call_alert_ring_limit": "Um dispositivo só toca enquanto o CIRIS está aberto nele."
   },
   "prompts": {
     "formatters": {
@@ -5377,7 +5390,7 @@
       "appearance_save": "Salvar aparência",
       "appearance_title": "Aparência",
       "cancel_button": "Cancelar",
-      "confirm_block_body": "Bloquear recusará todo o tráfego deste par. Você pode desbloquear depois.",
+      "confirm_block_body": "Bloquear marca esta pessoa neste dispositivo. Isso ainda não impede as mensagens ou chamadas dela. Você pode desbloquear mais tarde.",
       "confirm_block_button": "Bloquear",
       "confirm_block_title": "Bloquear este par?",
       "copy_key_id": "Copiar id da chave",
@@ -6397,7 +6410,8 @@
       "delegations_unreadable": "Não foi possível ler os ids das suas delegações deste nó ({detail}). Cole o id de uma delegação que carregue o escopo deste degrau.",
       "delegations_none": "Este nó não detém nenhuma delegação sua. Este degrau precisa de uma que carregue {scope}.",
       "delegations_wrong_scope": "Este nó retornou {count} delegação(ões) sua(s), carregando {carried}. Nenhuma carrega {scope}, que este degrau exige, portanto nenhuma é oferecida: o nó a recusaria. Cole o id de uma delegação que o faça.",
-      "delegations_pick": "Suas delegações neste nó que carregam {scope}:"
+      "delegations_pick": "Suas delegações neste nó que carregam {scope}:",
+      "not_on_this_node": "As ações de moderação ainda não estão disponíveis neste dispositivo."
     },
     "proposal": {
       "title": "Levar isto à comunidade",
@@ -6962,7 +6976,9 @@
     "import_refused": "Este nó não aceitou essas declarações de gênese.",
     "malformed_body": "A solicitação deve listar as declarações de gênese, cada uma em base64.",
     "not_a_seat": "Este nó não é um assento contado na gênese atual.",
-    "withdraw_failed": "Este nó não conseguiu retirar sua aceitação dessa raiz de confiança."
+    "withdraw_failed": "Este nó não conseguiu retirar sua aceitação dessa raiz de confiança.",
+    "head_unknown": "Este dispositivo não tem nenhum bundle de confiança com essa impressão digital em seu histórico.",
+    "later_bundle_unconfirmed": "Este dispositivo já possui um bundle de confiança. Para adotar um mais recente, confirme-o."
   },
   "setup_validation_trace_consent_required": "Por favor, escolha se deseja enviar traços.",
   "chat": {
@@ -7003,7 +7019,8 @@
     "with_self": "Você não pode iniciar uma conversa consigo mesmo.",
     "epoch_closed": "A chave da sala mudou enquanto isso estava sendo feito. Tente novamente.",
     "not_the_author": "Somente a pessoa que escreveu uma mensagem pode substituí-la, retirá-la ou retratá-la.",
-    "contact_is_a_node": "Esse contato é um dispositivo, não uma pessoa, portanto não há ninguém com quem conversar. Peça à pessoa o código de contato dela: Pessoas → Compartilhar meu código."
+    "contact_is_a_node": "Esse contato é um dispositivo, não uma pessoa, portanto não há ninguém com quem conversar. Peça à pessoa o código de contato dela: Pessoas → Compartilhar meu código.",
+    "device_list_unreadable": "Este dispositivo não consegue ler a lista dos seus dispositivos no momento. Tente novamente em instantes."
   },
   "contacts": {
     "awaiting_consent": "Aguardando que essa pessoa aceite. Não há nada para tentar novamente: isso termina quando ela aceitar.",
@@ -7351,7 +7368,12 @@
     "consensus_protocol_unsupported": "Este nó funda toda sala apenas sob regra de maioria.",
     "seating": "Você ainda está sendo adicionado a esta sala. Tente novamente em instantes.",
     "left": "Você saiu desta sala.",
-    "removed": "Você foi removido desta sala."
+    "removed": "Você foi removido desta sala.",
+    "public_rooms_off": "As salas públicas ainda não estão disponíveis. Você pode usar uma sala privada em vez disso.",
+    "self_room_private": "Suas anotações e arquivos permanecem seus: ninguém pode ser convidado para eles.",
+    "name_reserved": "Esse nome está reservado para suas próprias anotações. Escolha outro nome.",
+    "member_keys_unreadable": "Este dispositivo não consegue ler as chaves dos outros membros desta sala no momento, portanto nada foi alterado. Tente novamente em instantes.",
+    "founder_needs_first_key": "Uma sala pública é iniciada a partir do seu primeiro dispositivo. Inicie-a lá, ou peça para alguém iniciá-la e convidar você."
   },
   "partnership_queue": {
     "title": "Parceria com este assistente de IA",
@@ -7409,7 +7431,8 @@
     "invitee_malformed": "A identidade dessa pessoa não pôde ser lida.",
     "no_mesh": "A mesh não está em execução neste dispositivo, portanto nada pode ser enviado.",
     "proposal_expired": "Esse convite expirou.",
-    "join_by_vouch_only": "Você não pode entrar nesta sala sozinho(a). Um membro precisa responder por você primeiro."
+    "join_by_vouch_only": "Você não pode entrar nesta sala sozinho(a). Um membro precisa responder por você primeiro.",
+    "answered_on_another_device": "Outro dos seus dispositivos está respondendo a este convite."
   },
   "custody": {
     "inline_no_receipt": "Este arquivo é pequeno o suficiente para ser armazenado em uma única peça, e um arquivo armazenado em uma única peça ainda não tem recibo de entrega. Seus outros dispositivos podem tê-lo, mas este dispositivo não pode ser informado disso.",
@@ -7583,7 +7606,12 @@
     "end": {
       "hung_up": "Você saiu da chamada.",
       "revoked": "Você não é mais membro desta sala, então a chamada terminou.",
-      "expired": "A sala desta chamada expirou, então a chamada terminou."
+      "expired": "A sala desta chamada expirou, então a chamada terminou.",
+      "not_let_in": "Este dispositivo não pôde ser admitido na chamada. Tente ligar novamente.",
+      "removed": "Este dispositivo não está mais nesta sala, então a chamada terminou.",
+      "start_a_new_call": "Este dispositivo perdeu a chamada. Inicie uma nova chamada para falar novamente.",
+      "not_started": "A chamada não pôde ser iniciada. Tente novamente.",
+      "backgrounded": "A chamada terminou porque o CIRIS estava em segundo plano."
     },
     "media_path_failed": {
       "both_nats_random": "Ambas as redes atribuem portas aleatoriamente, então não é possível estabelecer uma conexão direta.",
@@ -7648,7 +7676,8 @@
     "not_yours": "Somente a pessoa que compartilhou um arquivo pode retirá-lo.",
     "revision_awaits_persist": "Renomear, mover ou substituir um arquivo ainda não está disponível.",
     "chunks_pending": "Nem todas as partes deste arquivo estão neste dispositivo ainda. Ele abre assim que elas chegarem; tente novamente em breve.",
-    "chunk_did_not_open": "Parte deste arquivo não pôde ser aberta neste dispositivo, portanto o arquivo não foi aberto."
+    "chunk_did_not_open": "Parte deste arquivo não pôde ser aberta neste dispositivo, portanto o arquivo não foi aberto.",
+    "disk_full": "Este dispositivo está quase sem espaço de armazenamento, portanto não pode manter este arquivo. Libere algum espaço e tente novamente."
   },
   "call_room_has_no_key": "As chamadas em salas públicas aguardam moderação.",
   "files_chunked_not_served": "Arquivos com mais de 1 MB ainda não podem ser enviados.",
@@ -7714,7 +7743,9 @@
   "emergency": {
     "compose": {
       "delegated_session": "Somente o proprietário pode parar ou retomar seu assistente de IA; uma sessão delegada não pode.",
-      "sign_failed": "Sua chave não assinou, portanto nada foi enviado."
+      "sign_failed": "Sua chave não assinou, portanto nada foi enviado.",
+      "reason_required": "Diga por que você está parando seu assistente de IA.",
+      "bad_expires_at": "Escolha um horário de término posterior ao momento atual."
     }
   },
   "names": {
@@ -7722,5 +7753,14 @@
     "not_a_name": "Um nome tem até 64 caracteres de texto simples.",
     "not_a_person": "Isso não é o ID de uma pessoa.",
     "store_unavailable": "Esse nome não pôde ser salvo agora. Tente novamente."
+  },
+  "ceremony": {
+    "mesh_not_running": "Este dispositivo ainda não está conectado à rede. Tente novamente em instantes."
+  },
+  "device": {
+    "removal_unavailable": "Este dispositivo não pode trabalhar na remoção de um dispositivo agora. Tente novamente em instantes.",
+    "removal_delegated": "Somente você pode remover um dos seus dispositivos.",
+    "removal_request_unknown": "Este dispositivo não consegue encontrar essa solicitação de remoção. Ela pode já ter terminado.",
+    "removal_objection_refused": "Sua resposta de que este dispositivo ainda é seu não pôde ser salva. Tente novamente em instantes."
   }
 }

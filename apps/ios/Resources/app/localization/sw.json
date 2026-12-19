@@ -4840,7 +4840,20 @@
     "graph_legend_partnership": "Ushirikiano / ukabidhi — unamkabidhi wajibu msaidizi wa AI (au mtu unayemwamini).",
     "graph_legend_consent": "Idhini — mtiririko wa data wenye wigo maalum unaoweza kubatilishwa kutoka nukta moja hadi nyingine.",
     "graph_legend_trust": "Uaminifu — mamlaka yaliyokabidhiwa juu ya uwanja mzima (mfano wa kimatibabu, kisheria).",
-    "graph_legend_delegate_steward": "Kabidhi → msaidizi wa AI/mtu · Mlezi → kifaa/jamii/mtoto"
+    "graph_legend_delegate_steward": "Kabidhi → msaidizi wa AI/mtu · Mlezi → kifaa/jamii/mtoto",
+    "call_tile_reconnecting": "Inaunganisha upya…",
+    "call_incoming_notification_text": "Fungua CIRIS ili kujibu au kukataa.",
+    "call_waiting": "Inasubiri kuruhusiwa kuingia kwenye simu…",
+    "call_new_call_wanted": "Kifaa hiki hakiwezi kusikia kila mtu kwenye simu hii. Anzisha simu mpya ili kurekebisha hili.",
+    "call_own_withheld": "Muunganisho wako ni wa polepole, hivyo baadhi ya kile unachotuma kimesimamishwa.",
+    "call_member_must_update": "{name} anahitaji kusasisha CIRIS ili kujiunga na simu hii.",
+    "call_member_waits": "{name} anasubiri kuruhusiwa kuingia kwenye simu hii.",
+    "call_members_wait": "Baadhi ya watu wanasubiri kuruhusiwa kuingia kwenye simu hii.",
+    "call_live_voice": "Simu inaendelea katika chumba hiki.",
+    "call_live_video": "Simu ya video inaendelea katika chumba hiki.",
+    "call_live_yours": "Wewe ndiye ulianzisha simu hii.",
+    "call_alert_ring_limit": "Kifaa hulia tu wakati CIRIS imefunguliwa juu yake.",
+    "identity_roster_unreadable": "Vifaa vyako haviwezi kuonyeshwa kwa sasa. Baadhi huenda yasionekane kwenye orodha hii."
   },
   "prompts": {
     "formatters": {
@@ -5352,7 +5365,7 @@
       "appearance_save": "Hifadhi mwonekano",
       "appearance_title": "Mwonekano",
       "cancel_button": "Ghairi",
-      "confirm_block_body": "Kuzuia kutakataa trafiki yote kutoka kwa mwenza huyu. Unaweza kufungua baadaye.",
+      "confirm_block_body": "Kuzuia kunamwekea alama mtu huyu kwenye kifaa hiki. Bado hakuzuii jumbe zake au simu zake. Unaweza kuondoa zuio baadaye.",
       "confirm_block_button": "Zuia",
       "confirm_block_title": "Zuia mwenza huyu?",
       "copy_key_id": "Nakili kitambulisho cha funguo",
@@ -6372,7 +6385,8 @@
       "delegations_wrong_scope": "Nodi hii imerudisha ukabidhi {count} wako, unaobeba {carried}. Hakuna unaobeba {scope}, ambao hatua hii inauhitaji, hivyo hakuna unaotolewa: nodi ingeukataa. Bandika kitambulisho cha ukabidhi unaobeba wigo huo.",
       "delegations_pick": "Makabidhiano yako kwenye nodi hii yanayobeba {scope}:",
       "tier_no_scope": "Tabaka {tier} · nodi hii haitaji wigo wa ukabidhi kwa hatua hii.",
-      "reaches_substrate_yes": "Hii inabadilisha kile ambacho msingi unakubali: mlango umefungwa, si kubainishwa tu."
+      "reaches_substrate_yes": "Hii inabadilisha kile ambacho msingi unakubali: mlango umefungwa, si kubainishwa tu.",
+      "not_on_this_node": "Vitendo vya udhibiti havipatikani kwenye kifaa hiki bado."
     },
     "proposal": {
       "title": "Leta hili kwa jamii",
@@ -6937,7 +6951,9 @@
     "import_refused": "Nodi hii haikukubali kauli hizo za mwanzo.",
     "malformed_body": "Ombi lazima liorodheshe kauli za mwanzo, kila moja katika base64.",
     "not_a_seat": "Nodi hii si kiti kinachohesabiwa katika mwanzo wa sasa.",
-    "withdraw_failed": "Nodi hii haikuweza kujitoa kukubali kwake kwa mzizi huo wa uaminifu."
+    "withdraw_failed": "Nodi hii haikuweza kujitoa kukubali kwake kwa mzizi huo wa uaminifu.",
+    "head_unknown": "Kifaa hiki hakina kifurushi cha uaminifu chenye alama hiyo ya vidole katika historia yake.",
+    "later_bundle_unconfirmed": "Kifaa hiki tayari kina kifurushi cha uaminifu. Ili kuchukua kimoja cha baadaye, kithibitishe."
   },
   "setup_validation_trace_consent_required": "Tafadhali chagua iwapo utatuma nyayo.",
   "chat": {
@@ -6978,7 +6994,8 @@
     "with_self": "Huwezi kuanzisha gumzo na wewe mwenyewe.",
     "epoch_closed": "Ufunguo wa chumba ulibadilika wakati hili likitengenezwa. Jaribu tena.",
     "not_the_author": "Ni mtu aliyeandika ujumbe pekee anayeweza kuubadilisha, kuuondoa au kuukana.",
-    "contact_is_a_node": "Mawasiliano hayo ni kifaa, si mtu, kwa hivyo hakuna wa kuzungumza naye. Mwombe mtu huyo msimbo wake wa mawasiliano: Watu → Shiriki msimbo wangu."
+    "contact_is_a_node": "Mawasiliano hayo ni kifaa, si mtu, kwa hivyo hakuna wa kuzungumza naye. Mwombe mtu huyo msimbo wake wa mawasiliano: Watu → Shiriki msimbo wangu.",
+    "device_list_unreadable": "Kifaa hiki hakiwezi kusoma orodha ya vifaa vyako kwa sasa. Jaribu tena baada ya muda mfupi."
   },
   "contacts": {
     "awaiting_consent": "Inasubiri wakubali. Hakuna la kujaribu tena: hili linakamilika watakapokubali.",
@@ -7326,7 +7343,12 @@
     "consensus_protocol_unsupported": "Nodi hii huanzisha kila chumba kwa utawala wa wengi pekee.",
     "seating": "Bado unaongezwa kwenye chumba hiki. Jaribu tena baada ya muda mfupi.",
     "left": "Umeondoka kwenye chumba hiki.",
-    "removed": "Umeondolewa kwenye chumba hiki."
+    "removed": "Umeondolewa kwenye chumba hiki.",
+    "public_rooms_off": "Vyumba vya umma havipatikani bado. Unaweza kutumia chumba cha faragha badala yake.",
+    "self_room_private": "Maelezo na faili zako zinabaki zako: hakuna mtu anayeweza kualikwa kwazo.",
+    "name_reserved": "Jina hilo limehifadhiwa kwa ajili ya maelezo yako mwenyewe. Chagua jina lingine.",
+    "member_keys_unreadable": "Kifaa hiki hakiwezi kusoma funguo za wanachama wengine wa chumba hiki kwa sasa, kwa hivyo hakuna kilichobadilishwa. Jaribu tena baada ya muda mfupi.",
+    "founder_needs_first_key": "Chumba cha umma huanzishwa kutoka kifaa chako cha kwanza. Kianzishe hapo, au mwombe mtu akianzishe na akualike."
   },
   "partnership_queue": {
     "title": "Kushirikiana na wakala huyu",
@@ -7384,7 +7406,8 @@
     "invitee_malformed": "Utambulisho wa mtu huyo haukuweza kusomwa.",
     "no_mesh": "Mesh haiendeshwi kwenye kifaa hiki, kwa hivyo hakuna kinachoweza kutumwa.",
     "proposal_expired": "Mwaliko huo umepitwa na wakati.",
-    "join_by_vouch_only": "Huwezi kujiunga na chumba hiki peke yako. Mwanachama lazima akudhamini kwanza."
+    "join_by_vouch_only": "Huwezi kujiunga na chumba hiki peke yako. Mwanachama lazima akudhamini kwanza.",
+    "answered_on_another_device": "Kifaa chako kingine kinajibu mwaliko huu."
   },
   "custody": {
     "inline_no_receipt": "Faili hii ni ndogo vya kutosha kuhifadhiwa kama kipande kimoja, na faili iliyohifadhiwa kama kipande kimoja haina risiti ya uwasilishaji bado. Vifaa vyako vingine vinaweza kuishikilia, lakini kifaa hiki hakiwezi kuarifiwa hilo.",
@@ -7558,7 +7581,12 @@
     "end": {
       "hung_up": "Umeondoka kwenye simu.",
       "revoked": "Wewe si mwanachama wa chumba hiki tena, hivyo simu imeisha.",
-      "expired": "Chumba cha simu hii kimeisha muda wake, hivyo simu imeisha."
+      "expired": "Chumba cha simu hii kimeisha muda wake, hivyo simu imeisha.",
+      "not_let_in": "Kifaa hiki hakikuweza kuruhusiwa kuingia kwenye simu. Jaribu kupiga simu tena.",
+      "removed": "Kifaa hiki hakiko tena kwenye chumba hiki, hivyo simu imeisha.",
+      "start_a_new_call": "Kifaa hiki kimepoteza simu. Anzisha simu mpya ili kuongea tena.",
+      "not_started": "Simu haikuweza kuanza. Jaribu tena.",
+      "backgrounded": "Simu imeisha kwa sababu CIRIS ilikuwa ikiendeshwa chinichini."
     },
     "media_path_failed": {
       "both_nats_random": "Mitandao yote miwili hugawa milango kwa nasibu, hivyo muunganisho wa moja kwa moja hauwezi kufanyika.",
@@ -7623,7 +7651,8 @@
     "not_yours": "Ni mtu aliyeshiriki faili pekee anayeweza kuliondoa.",
     "revision_awaits_persist": "Kubadilisha jina, kuhamisha au kubadilisha faili haipatikani bado.",
     "chunks_pending": "Sehemu za faili hili hazipo zote kwenye kifaa hiki bado. Linafunguka zitakapofika; jaribu tena baada ya muda mfupi.",
-    "chunk_did_not_open": "Sehemu ya faili hili haikuweza kufunguliwa kwenye kifaa hiki, kwa hivyo faili halikufunguliwa."
+    "chunk_did_not_open": "Sehemu ya faili hili haikuweza kufunguliwa kwenye kifaa hiki, kwa hivyo faili halikufunguliwa.",
+    "disk_full": "Kifaa hiki kinakaribia kuishiwa na nafasi ya hifadhi, kwa hivyo hakiwezi kuhifadhi faili hii. Ondoa baadhi ya data ili kupata nafasi, kisha jaribu tena."
   },
   "call_room_has_no_key": "Simu katika vyumba vya jamii hungoja usimamizi.",
   "files_chunked_not_served": "Faili zinazozidi 1 MB haziwezi kutumwa bado.",
@@ -7689,7 +7718,9 @@
   "emergency": {
     "compose": {
       "delegated_session": "Mmiliki pekee ndiye anayeweza kusimamisha au kuendelea na wakala wake; kikao kilichokabidhiwa hakiwezi.",
-      "sign_failed": "Ufunguo wako haukutia saini, kwa hivyo hakuna kilichotumwa."
+      "sign_failed": "Ufunguo wako haukutia saini, kwa hivyo hakuna kilichotumwa.",
+      "reason_required": "Eleza kwa nini unasimamisha msaidizi wako wa AI.",
+      "bad_expires_at": "Chagua muda wa mwisho ulio baadaye ya sasa."
     }
   },
   "names": {
@@ -7697,5 +7728,14 @@
     "not_a_name": "Jina ni hadi herufi 64 za maandishi wazi.",
     "not_a_person": "Hiyo si kitambulisho cha mtu.",
     "store_unavailable": "Jina hilo halikuweza kuhifadhiwa kwa sasa. Jaribu tena."
+  },
+  "ceremony": {
+    "mesh_not_running": "Kifaa hiki bado hakijaunganishwa na mtandao. Jaribu tena baada ya muda mfupi."
+  },
+  "device": {
+    "removal_unavailable": "Kifaa hiki hakiwezi kufanya kazi ya kuondoa kifaa kwa sasa. Jaribu tena baada ya muda mfupi.",
+    "removal_delegated": "Wewe pekee ndiye unayeweza kuondoa kimoja cha vifaa vyako.",
+    "removal_request_unknown": "Kifaa hiki hakiwezi kupata ombi hilo la kuondoa kifaa. Huenda tayari limeisha.",
+    "removal_objection_refused": "Jibu lako kwamba kifaa hiki bado ni chako halikuweza kuhifadhiwa. Jaribu tena baada ya muda mfupi."
   }
 }

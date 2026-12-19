@@ -27,6 +27,31 @@ See src/python.rs and FSD/SERVER_0_6_REV1_PARKED.md ("Python module").
 # Re-export the compiled extension's surface: persist's Engine + exceptions +
 # functions, and the server's functions (src/python.rs).
 import sys as _sys
+import os as _os
+
+# The TPM plugin ships inside this package (0.7.3; Eric 2026-12-18: device keys
+# are hardware-held). The keyring finds it through CIRIS_TPM_PLUGIN or the
+# system loader's search path, and the loader does not search beside a Python
+# extension, so point the variable at the bundled file before the extension
+# loads. A value the user set stands. Where the plugin cannot load (no TPM, or
+# no tpm2-tss libraries on the system) the keyring reports it unavailable.
+def _point_at_bundled_tpm_plugin():
+    if _os.environ.get("CIRIS_TPM_PLUGIN"):
+        return
+    here = _os.path.dirname(_os.path.abspath(__file__))
+    for name in ("libciris_tpm_plugin.so", "ciris_tpm_plugin.dll", "libciris_tpm_plugin.dylib"):
+        path = _os.path.join(here, name)
+        if _os.path.isfile(path):
+            _os.environ["CIRIS_TPM_PLUGIN"] = path
+            # Windows: the plugin's own DLLs (tpm2-tss, and the TBS TCTI it
+            # loads by name at run time) are found through PATH, not beside
+            # the plugin (CIRISVerify, 2026-12-19), so this folder goes first.
+            if _sys.platform == "win32":
+                _os.environ["PATH"] = here + _os.pathsep + _os.environ.get("PATH", "")
+            return
+
+
+_point_at_bundled_tpm_plugin()
 
 try:
     from ._native import *  # noqa: F401,F403
@@ -69,13 +94,14 @@ def verify_ffi_path() -> str:
     """Absolute path to the shared object carrying the verify FFI symbols.
 
     ciris-server folds ``ciris-verify-ffi`` (CIRISServer#232) directly into the
-    compiled ``ciris_server._native`` extension, so the ~84 ``ciris_verify_*`` C
+    compiled ``ciris_server._native`` extension, so the ``ciris_verify_*`` C
     symbols live in *this* wheel's ``.so`` — there is no separate
     ``libciris_verify_ffi.so``. The agent's ``ffi_bindings`` ctypes loader points
     at the path returned here instead of a standalone ``ciris-verify`` wheel, so
-    jcs_canonicalize / attestation / self_enc / hybrid_kex / key_grant run against
+    attestation / self_enc / hybrid_kex / key_grant run against
     the SAME verify the substrate uses — version-skew is impossible by construction
-    (CIRISAgent#917). Returns the ``_native`` extension's own file path.
+    (CIRISAgent#917). JCS is not among them: verify 24 exports none; use
+    ``from ciris_server.persist import jcs_canonicalize``. Returns the ``_native`` extension's own file path.
     """
     from . import _native  # the compiled extension carrying the folded FFI
 

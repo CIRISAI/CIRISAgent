@@ -4840,7 +4840,20 @@
     "graph_legend_partnership": "Partenariat / délégation — vous confiez un devoir À un assistant IA (ou à une personne de confiance).",
     "graph_legend_consent": "Consentement — un flux de données limité en portée et révocable d'un point à un autre.",
     "graph_legend_trust": "Confiance — autorité déléguée sur un domaine entier (par ex. médical, juridique).",
-    "graph_legend_delegate_steward": "Déléguer → assistant IA/personne · Tutelle → appareil/communauté/enfant"
+    "graph_legend_delegate_steward": "Déléguer → assistant IA/personne · Tutelle → appareil/communauté/enfant",
+    "call_alert_ring_limit": "Un appareil ne sonne que lorsque CIRIS y est ouvert.",
+    "call_tile_reconnecting": "Reconnexion…",
+    "call_incoming_notification_text": "Ouvrez CIRIS pour répondre ou refuser.",
+    "call_waiting": "En attente d'admission dans l'appel…",
+    "call_new_call_wanted": "Cet appareil n'entend pas tout le monde dans cet appel. Démarrez un nouvel appel pour corriger cela.",
+    "call_own_withheld": "Votre connexion est lente, une partie de ce que vous envoyez est donc en pause.",
+    "call_member_must_update": "{name} doit mettre à jour CIRIS pour rejoindre cet appel.",
+    "call_member_waits": "{name} attend d'être admis dans cet appel.",
+    "call_members_wait": "Des personnes attendent d'être admises dans cet appel.",
+    "call_live_voice": "Un appel est en cours dans ce salon.",
+    "call_live_video": "Un appel vidéo est en cours dans ce salon.",
+    "call_live_yours": "Vous avez démarré cet appel.",
+    "identity_roster_unreadable": "Vos appareils ne peuvent pas être affichés pour le moment. Certains peuvent manquer dans cette liste."
   },
   "prompts": {
     "formatters": {
@@ -5377,7 +5390,7 @@
       "appearance_save": "Enregistrer l'apparence",
       "appearance_title": "Apparence",
       "cancel_button": "Annuler",
-      "confirm_block_body": "Le blocage refusera tout le trafic de ce pair. Vous pouvez débloquer plus tard.",
+      "confirm_block_body": "Bloquer marque cette personne sur cet appareil. Cela n'arrête pas encore ses messages ni ses appels. Vous pouvez la débloquer plus tard.",
       "confirm_block_button": "Bloquer",
       "confirm_block_title": "Bloquer ce pair ?",
       "copy_key_id": "Copier l'ID de clé",
@@ -6397,7 +6410,8 @@
       "delegations_unreadable": "Impossible de lire vos identifiants de délégation depuis ce nœud ({detail}). Collez l'identifiant d'une délégation qui porte la portée de cet échelon.",
       "delegations_none": "Ce nœud ne détient aucune délégation de votre part. Cet échelon en exige une portant {scope}.",
       "delegations_wrong_scope": "Ce nœud a renvoyé {count} délégation(s) de votre part, portant {carried}. Aucune ne porte {scope}, qu'exige cet échelon ; aucune n'est donc proposée : le nœud la refuserait. Collez l'identifiant d'une délégation qui la porte.",
-      "delegations_pick": "Vos délégations sur ce nœud qui portent {scope} :"
+      "delegations_pick": "Vos délégations sur ce nœud qui portent {scope} :",
+      "not_on_this_node": "Les actions de modération ne sont pas encore disponibles sur cet appareil."
     },
     "proposal": {
       "title": "Soulever ceci auprès de la communauté",
@@ -6962,7 +6976,9 @@
     "import_refused": "Ce nœud n'a pas accepté ces déclarations de genèse.",
     "malformed_body": "La demande doit lister les déclarations de genèse, chacune en base64.",
     "not_a_seat": "Ce nœud n'est pas un siège comptabilisé dans la genèse actuelle.",
-    "withdraw_failed": "Ce nœud n'a pas pu retirer son acceptation de cette racine de confiance."
+    "withdraw_failed": "Ce nœud n'a pas pu retirer son acceptation de cette racine de confiance.",
+    "head_unknown": "Cet appareil n'a aucun paquet de confiance avec cette empreinte dans son historique.",
+    "later_bundle_unconfirmed": "Cet appareil possède déjà un paquet de confiance. Pour en adopter un plus récent, confirmez-le."
   },
   "setup_validation_trace_consent_required": "Veuillez choisir si vous souhaitez envoyer des traces.",
   "chat": {
@@ -7003,7 +7019,8 @@
     "with_self": "Vous ne pouvez pas démarrer une discussion avec vous-même.",
     "epoch_closed": "La clé du salon a changé pendant que cette opération était en cours. Réessayez.",
     "not_the_author": "Seule la personne qui a écrit un message peut le remplacer, le retirer ou le rétracter.",
-    "contact_is_a_node": "Ce contact est un appareil, pas une personne, il n'y a donc personne avec qui discuter. Demandez à la personne son code de contact : Personnes → Partager mon code."
+    "contact_is_a_node": "Ce contact est un appareil, pas une personne, il n'y a donc personne avec qui discuter. Demandez à la personne son code de contact : Personnes → Partager mon code.",
+    "device_list_unreadable": "Cet appareil ne peut pas lire votre liste d'appareils pour le moment. Réessayez dans un instant."
   },
   "contacts": {
     "awaiting_consent": "En attente de leur acceptation. Il n'y a rien à réessayer : ceci se termine lorsqu'ils acceptent.",
@@ -7351,7 +7368,12 @@
     "consensus_protocol_unsupported": "Cet appareil ne fonde les pièces que selon une règle de majorité.",
     "seating": "Vous êtes toujours en cours d'ajout à cette pièce. Réessayez dans un instant.",
     "left": "Vous avez quitté ce salon.",
-    "removed": "Vous avez été retiré de ce salon."
+    "removed": "Vous avez été retiré de ce salon.",
+    "public_rooms_off": "Les salons publics ne sont pas encore disponibles. Vous pouvez utiliser un salon privé à la place.",
+    "self_room_private": "Vos notes et fichiers restent les vôtres : personne ne peut y être invité.",
+    "name_reserved": "Ce nom est réservé à vos propres notes. Choisissez un autre nom.",
+    "member_keys_unreadable": "Cet appareil ne peut pas lire les clés des autres membres de ce salon pour le moment, rien n'a donc été modifié. Réessayez dans un instant.",
+    "founder_needs_first_key": "Un salon public est créé à partir de votre premier appareil. Créez-le depuis cet appareil, ou demandez à quelqu'un de le créer et de vous inviter."
   },
   "partnership_queue": {
     "title": "Partenariat avec cet assistant IA",
@@ -7409,7 +7431,8 @@
     "invitee_malformed": "L'identité de cette personne n'a pas pu être lue.",
     "no_mesh": "Le maillage n'est pas en cours d'exécution sur cet appareil, rien ne peut donc être envoyé.",
     "proposal_expired": "Cette invitation a expiré.",
-    "join_by_vouch_only": "Vous ne pouvez pas rejoindre ce salon par vous-même. Un membre doit d'abord se porter garant de vous."
+    "join_by_vouch_only": "Vous ne pouvez pas rejoindre ce salon par vous-même. Un membre doit d'abord se porter garant de vous.",
+    "answered_on_another_device": "Un autre de vos appareils répond à cette invitation."
   },
   "custody": {
     "inline_no_receipt": "Ce fichier est assez petit pour être stocké en un seul morceau, et un fichier stocké en un seul morceau n'a pas encore d'accusé de réception. Vos autres appareils peuvent le détenir, mais cet appareil ne peut pas en être informé.",
@@ -7583,7 +7606,12 @@
     "end": {
       "hung_up": "Vous avez quitté l'appel.",
       "revoked": "Vous n'êtes plus membre de ce salon, l'appel a donc pris fin.",
-      "expired": "Le salon de cet appel a expiré, l'appel a donc pris fin."
+      "expired": "Le salon de cet appel a expiré, l'appel a donc pris fin.",
+      "not_let_in": "Cet appareil n'a pas pu être admis dans l'appel. Réessayez d'appeler.",
+      "removed": "Cet appareil n'est plus dans ce salon, l'appel a donc pris fin.",
+      "start_a_new_call": "Cet appareil a perdu l'appel. Démarrez un nouvel appel pour reparler.",
+      "not_started": "L'appel n'a pas pu démarrer. Réessayez.",
+      "backgrounded": "L'appel a pris fin car CIRIS était en arrière-plan."
     },
     "media_path_failed": {
       "both_nats_random": "Les deux réseaux attribuent les ports de manière aléatoire, une connexion directe est donc impossible.",
@@ -7648,7 +7676,8 @@
     "not_yours": "Seule la personne qui a partagé un fichier peut le retirer.",
     "revision_awaits_persist": "Renommer, déplacer ou remplacer un fichier n'est pas encore disponible.",
     "chunks_pending": "Les parties de ce fichier ne sont pas toutes encore sur cet appareil. Il s'ouvrira dès qu'elles seront arrivées ; réessayez dans un instant.",
-    "chunk_did_not_open": "Une partie de ce fichier n'a pas pu être ouverte sur cet appareil, le fichier n'a donc pas été ouvert."
+    "chunk_did_not_open": "Une partie de ce fichier n'a pas pu être ouverte sur cet appareil, le fichier n'a donc pas été ouvert.",
+    "disk_full": "Cet appareil manque presque d'espace de stockage, il ne peut donc pas conserver ce fichier. Libérez de l'espace et réessayez."
   },
   "call_room_has_no_key": "Les appels dans les salons publics attendent la modération.",
   "files_chunked_not_served": "Les fichiers de plus de 1 Mo ne peuvent pas encore être envoyés.",
@@ -7714,7 +7743,9 @@
   "emergency": {
     "compose": {
       "delegated_session": "Seul le propriétaire peut arrêter ou reprendre son assistant IA ; une session déléguée ne le peut pas.",
-      "sign_failed": "Votre clé n'a pas signé, rien n'a donc été envoyé."
+      "sign_failed": "Votre clé n'a pas signé, rien n'a donc été envoyé.",
+      "reason_required": "Indiquez pourquoi vous arrêtez votre assistant IA.",
+      "bad_expires_at": "Choisissez une heure de fin postérieure à maintenant."
     }
   },
   "names": {
@@ -7722,5 +7753,14 @@
     "not_a_name": "Un nom comporte jusqu'à 64 caractères de texte brut.",
     "not_a_person": "Ce n'est pas l'identifiant d'une personne.",
     "store_unavailable": "Ce nom n'a pas pu être enregistré pour le moment. Réessayez."
+  },
+  "ceremony": {
+    "mesh_not_running": "Cet appareil n'est pas encore connecté au réseau. Réessayez dans un instant."
+  },
+  "device": {
+    "removal_unavailable": "Cet appareil ne peut pas traiter la suppression d'un appareil pour le moment. Réessayez dans un instant.",
+    "removal_delegated": "Vous seul pouvez supprimer l'un de vos appareils.",
+    "removal_request_unknown": "Cet appareil ne trouve pas cette demande de suppression. Elle est peut-être déjà terminée.",
+    "removal_objection_refused": "Votre réponse indiquant que cet appareil est toujours le vôtre n'a pas pu être enregistrée. Réessayez dans un instant."
   }
 }

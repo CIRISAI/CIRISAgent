@@ -4840,7 +4840,20 @@
     "graph_legend_partnership": "Partnership / delega — affidi un dovere A un assistente IA (o a una persona di fiducia).",
     "graph_legend_consent": "Consenso — un flusso di dati con ambito definito e revocabile da un punto all'altro.",
     "graph_legend_trust": "Fiducia — autorità delegata su un intero dominio (ad es. medico, legale).",
-    "graph_legend_delegate_steward": "Delega → assistente IA/persona · Steward → dispositivo/comunità/minore"
+    "graph_legend_delegate_steward": "Delega → assistente IA/persona · Steward → dispositivo/comunità/minore",
+    "identity_roster_unreadable": "Al momento non è possibile mostrare i tuoi dispositivi. Alcuni potrebbero mancare da questo elenco.",
+    "call_tile_reconnecting": "Riconnessione in corso…",
+    "call_incoming_notification_text": "Apri CIRIS per rispondere o rifiutare.",
+    "call_waiting": "In attesa di essere ammesso alla chiamata…",
+    "call_new_call_wanted": "Questo dispositivo non riesce a sentire tutti in questa chiamata. Avvia una nuova chiamata per risolvere.",
+    "call_own_withheld": "La tua connessione è lenta, quindi parte di ciò che invii viene messo in pausa.",
+    "call_member_must_update": "{name} deve aggiornare CIRIS per partecipare a questa chiamata.",
+    "call_member_waits": "{name} è in attesa di essere ammesso a questa chiamata.",
+    "call_members_wait": "Alcune persone sono in attesa di essere ammesse a questa chiamata.",
+    "call_live_voice": "Una chiamata è in corso in questa stanza.",
+    "call_live_video": "Una videochiamata è in corso in questa stanza.",
+    "call_live_yours": "Hai avviato tu questa chiamata.",
+    "call_alert_ring_limit": "Un dispositivo squilla solo mentre CIRIS è aperto su di esso."
   },
   "prompts": {
     "formatters": {
@@ -5377,7 +5390,7 @@
       "appearance_save": "Salva aspetto",
       "appearance_title": "Aspetto",
       "cancel_button": "Annulla",
-      "confirm_block_body": "Il blocco rifiuterà tutto il traffico da questo peer. Puoi sbloccare in seguito.",
+      "confirm_block_body": "Il blocco contrassegna questa persona su questo dispositivo. Non interrompe ancora i suoi messaggi o le sue chiamate. Puoi sbloccare in seguito.",
       "confirm_block_button": "Blocca",
       "confirm_block_title": "Bloccare questo peer?",
       "copy_key_id": "Copia id chiave",
@@ -6397,7 +6410,8 @@
       "delegations_unreadable": "Non è stato possibile leggere gli id delle tue deleghe da questo nodo ({detail}). Incolla l'id di una delega che porti l'ambito di questo gradino.",
       "delegations_none": "Questo nodo non detiene alcuna tua delega. Questo gradino richiede una delega che porti {scope}.",
       "delegations_wrong_scope": "Questo nodo ha restituito {count} tue deleghe, che portano {carried}. Nessuna porta {scope}, richiesto da questo gradino, quindi nessuna viene proposta: il nodo la rifiuterebbe. Incolla l'id di una delega che lo porti.",
-      "delegations_pick": "Le tue deleghe su questo nodo che portano {scope}:"
+      "delegations_pick": "Le tue deleghe su questo nodo che portano {scope}:",
+      "not_on_this_node": "Le azioni di moderazione non sono ancora disponibili su questo dispositivo."
     },
     "proposal": {
       "title": "Sollevare la questione con la comunità",
@@ -6962,7 +6976,9 @@
     "import_refused": "Questo nodo non ha accettato quelle dichiarazioni di genesi.",
     "malformed_body": "La richiesta deve elencare le dichiarazioni di genesi, ciascuna in base64.",
     "not_a_seat": "Questo nodo non è un seggio conteggiato nella genesi attuale.",
-    "withdraw_failed": "Questo nodo non è riuscito a ritirare la propria accettazione di quella radice di fiducia."
+    "withdraw_failed": "Questo nodo non è riuscito a ritirare la propria accettazione di quella radice di fiducia.",
+    "head_unknown": "Questo dispositivo non ha alcun bundle di fiducia con quell'impronta nella sua cronologia.",
+    "later_bundle_unconfirmed": "Questo dispositivo possiede già un bundle di fiducia. Per adottarne uno più recente, confermalo."
   },
   "setup_validation_trace_consent_required": "Scegli se inviare le tracce.",
   "chat": {
@@ -7003,7 +7019,8 @@
     "with_self": "Non puoi avviare una chat con te stesso.",
     "epoch_closed": "La chiave della stanza è cambiata mentre questo veniva creato. Riprova.",
     "not_the_author": "Solo la persona che ha scritto un messaggio può sostituirlo, ritirarlo o ritrattarlo.",
-    "contact_is_a_node": "Quel contatto è un dispositivo, non una persona, quindi non c'è nessuno con cui chattare. Chiedi alla persona il suo codice di contatto: Persone → Condividi il mio codice."
+    "contact_is_a_node": "Quel contatto è un dispositivo, non una persona, quindi non c'è nessuno con cui chattare. Chiedi alla persona il suo codice di contatto: Persone → Condividi il mio codice.",
+    "device_list_unreadable": "Questo dispositivo non riesce a leggere il tuo elenco dispositivi in questo momento. Riprova tra poco."
   },
   "contacts": {
     "awaiting_consent": "In attesa che accettino. Non c'è nulla da riprovare: il processo si conclude quando accettano.",
@@ -7351,7 +7368,12 @@
     "consensus_protocol_unsupported": "Questo nodo fonda ogni stanza solo secondo una regola di maggioranza.",
     "seating": "Sei ancora in fase di aggiunta a questa stanza. Riprova tra un momento.",
     "left": "Hai lasciato questa stanza.",
-    "removed": "Sei stato rimosso da questa stanza."
+    "removed": "Sei stato rimosso da questa stanza.",
+    "public_rooms_off": "Le stanze pubbliche non sono ancora disponibili. Puoi usare una stanza privata.",
+    "self_room_private": "Le tue note e i tuoi file restano tuoi: nessuno può essere invitato a parteciparvi.",
+    "name_reserved": "Quel nome è riservato alle tue note. Scegli un altro nome.",
+    "member_keys_unreadable": "Questo dispositivo non riesce a leggere le chiavi degli altri membri di questa stanza in questo momento, quindi nulla è stato modificato. Riprova tra poco.",
+    "founder_needs_first_key": "Una stanza pubblica si avvia dal tuo primo dispositivo. Avviala lì, oppure chiedi a qualcuno di avviarla e di invitarti."
   },
   "partnership_queue": {
     "title": "Partnership con questo assistente IA",
@@ -7409,7 +7431,8 @@
     "invitee_malformed": "Non è stato possibile leggere l'identità di quella persona.",
     "no_mesh": "La mesh non è in esecuzione su questo dispositivo, quindi non è possibile inviare nulla.",
     "proposal_expired": "Quell'invito è scaduto.",
-    "join_by_vouch_only": "Non puoi entrare in questa stanza da solo. Un membro deve prima garantire per te."
+    "join_by_vouch_only": "Non puoi entrare in questa stanza da solo. Un membro deve prima garantire per te.",
+    "answered_on_another_device": "Un altro dei tuoi dispositivi sta rispondendo a questo invito."
   },
   "custody": {
     "inline_no_receipt": "Questo file è abbastanza piccolo da essere memorizzato in un unico pezzo, e un file memorizzato in un unico pezzo non ha ancora una ricevuta di consegna. I tuoi altri dispositivi potrebbero già possederlo, ma questo dispositivo non può saperlo.",
@@ -7583,7 +7606,12 @@
     "end": {
       "hung_up": "Hai lasciato la chiamata.",
       "revoked": "Non sei più un membro di questa stanza, quindi la chiamata è terminata.",
-      "expired": "La stanza di questa chiamata è scaduta, quindi la chiamata è terminata."
+      "expired": "La stanza di questa chiamata è scaduta, quindi la chiamata è terminata.",
+      "not_let_in": "Questo dispositivo non è riuscito a entrare nella chiamata. Prova a chiamare di nuovo.",
+      "removed": "Questo dispositivo non è più in questa stanza, quindi la chiamata è terminata.",
+      "start_a_new_call": "Questo dispositivo ha perso la chiamata. Avvia una nuova chiamata per parlare di nuovo.",
+      "not_started": "Non è stato possibile avviare la chiamata. Riprova.",
+      "backgrounded": "La chiamata è terminata perché CIRIS era in background."
     },
     "media_path_failed": {
       "both_nats_random": "Entrambe le reti assegnano le porte in modo casuale, quindi non è possibile stabilire una connessione diretta.",
@@ -7648,7 +7676,8 @@
     "not_yours": "Solo la persona che ha condiviso un file può ritirarlo.",
     "revision_awaits_persist": "Rinominare, spostare o sostituire un file non è ancora disponibile.",
     "chunks_pending": "Le parti di questo file non sono ancora tutte su questo dispositivo. Si aprirà non appena arriveranno; riprova a breve.",
-    "chunk_did_not_open": "Una parte di questo file non ha potuto essere aperta su questo dispositivo, quindi il file non è stato aperto."
+    "chunk_did_not_open": "Una parte di questo file non ha potuto essere aperta su questo dispositivo, quindi il file non è stato aperto.",
+    "disk_full": "Questo dispositivo ha quasi esaurito lo spazio di archiviazione, quindi non può conservare questo file. Libera un po' di spazio e riprova."
   },
   "call_room_has_no_key": "Le chiamate nelle stanze pubbliche attendono la moderazione.",
   "files_chunked_not_served": "I file superiori a 1 MB non possono ancora essere inviati.",
@@ -7714,7 +7743,9 @@
   "emergency": {
     "compose": {
       "delegated_session": "Solo il proprietario può interrompere o riprendere il proprio assistente IA; una sessione delegata non può.",
-      "sign_failed": "La tua chiave non ha firmato, quindi non è stato inviato nulla."
+      "sign_failed": "La tua chiave non ha firmato, quindi non è stato inviato nulla.",
+      "reason_required": "Indica perché stai interrompendo il tuo assistente IA.",
+      "bad_expires_at": "Scegli un orario di fine successivo a ora."
     }
   },
   "names": {
@@ -7722,5 +7753,14 @@
     "not_a_name": "Un nome è composto da massimo 64 caratteri di testo semplice.",
     "not_a_person": "Quello non è l'ID di una persona.",
     "store_unavailable": "Non è stato possibile salvare questo nome adesso. Riprova."
+  },
+  "ceremony": {
+    "mesh_not_running": "Questo dispositivo non è ancora connesso alla rete. Riprova tra poco."
+  },
+  "device": {
+    "removal_unavailable": "Questo dispositivo non può lavorare alla rimozione di un dispositivo in questo momento. Riprova tra poco.",
+    "removal_delegated": "Solo tu puoi rimuovere uno dei tuoi dispositivi.",
+    "removal_request_unknown": "Questo dispositivo non riesce a trovare quella richiesta di rimozione. Potrebbe essere già terminata.",
+    "removal_objection_refused": "Non è stato possibile salvare la tua risposta secondo cui questo dispositivo è ancora tuo. Riprova tra poco."
   }
 }

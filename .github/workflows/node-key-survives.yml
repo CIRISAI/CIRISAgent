@@ -7,7 +7,7 @@ name: Node key survives
 on:
   workflow_dispatch:
     inputs:
-      from_version: {type: string, default: '3.0.10', description: 'the published ciris-agent to start from'}
+      from_version: {type: string, default: '3.0.11', description: 'the published ciris-agent to start from'}
   pull_request:
     paths:
       - 'requirements.txt'
@@ -34,7 +34,7 @@ jobs:
         os: [ubuntu-latest, macos-15, windows-latest]
     env:
       PYTHONUTF8: '1'
-      FROM_VERSION: ${{ inputs.from_version || '3.0.10' }}
+      FROM_VERSION: ${{ inputs.from_version || '3.0.11' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

@@ -102,7 +102,7 @@ def _live_ai(leg: "LegLike", agent: str, how: str) -> str:
     if "--mock-llm" in leg.vars.get("llm_args", "").split():
         raise LegFailed(f"{leg.model.get('asked', 'a real provider')!r} was asked for and the agent was started "
                         "on the mock model; a live leg never runs on mock")
-    if not agent or not _http_ok(f"{agent}/v1/system/health"):
+    if not agent or not _answers(f"{agent}/v1/system/health"):
         raise LegFailed(f"the agent at {agent or '(not started)'} does not answer /v1/system/health")
     leg.agent_url = agent
     leg.info["model_asked"] = f"{leg.model.get('provider', '')}:{leg.model.get('id', '')}"
@@ -167,6 +167,19 @@ class LegPaths:
     @property
     def app_log(self) -> Path:
         return self.evidence / "desktop-app.log"
+
+
+def _answers(url: str, within_s: float = 30.0) -> bool:
+    """`url` answers 200 within `within_s`, asked again while it does not. One 3 s ask is not a reading of a phone's
+    agent: on a CI emulator it missed a healthy agent that was busy loading the setup screen's adapters (run
+    50667551922, android `ai`: health passed 8 s before and the agent logged requests 3 s before)."""
+    deadline = time.monotonic() + within_s
+    while True:
+        if _http_ok(url, timeout=5.0):
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(2.0)
 
 
 def _http_ok(url: str, timeout: float = 3.0) -> bool:
@@ -557,7 +570,7 @@ class AgentDesktopHost:
             raise LegFailed(f"the automation server answers and the app composed nothing in {left:.0f}s: "
                             f"{_tail(paths.app_log)}")
         agent = leg.vars["agent_url"]
-        if not _http_ok(f"{agent}/v1/system/health"):
+        if not _answers(f"{agent}/v1/system/health"):
             raise LegFailed(f"the agent stopped answering {agent}/v1/system/health: {_tail(paths.agent_log)}")
         return f"the automation server answers at {leg.test_url} ({n} elements drawn); the agent is healthy"
 
@@ -584,7 +597,7 @@ class AgentDesktopHost:
         if "--mock-llm" not in leg.vars.get("llm_args", "").split():
             raise LegFailed(f"the mock model was asked for and the agent was started with {leg.vars.get('llm_args')!r}")
         agent = leg.vars.get("agent_url", "")
-        if not agent or not _http_ok(f"{agent}/v1/system/health"):
+        if not agent or not _answers(f"{agent}/v1/system/health"):
             raise LegFailed(f"the agent at {agent or '(not started)'} does not answer /v1/system/health")
         leg.agent_url = agent
         leg.info["model_answered"] = f"mock:{leg.model.get('id', '')} (the agent's --mock-llm)"
@@ -803,7 +816,7 @@ class IOSHost:
         if not wants_mock(leg):
             return _live_ai(leg, leg.vars.get("agent_url", ""), f"no {self.MOCK_HOW}")
         agent = leg.vars.get("agent_url", "")
-        if not agent or not _http_ok(f"{agent}/v1/system/health"):
+        if not agent or not _answers(f"{agent}/v1/system/health"):
             raise LegFailed(f"the app's agent at {agent or '(not launched)'} does not answer /v1/system/health")
         leg.agent_url = agent
         leg.info["model_answered"] = f"mock:{leg.model.get('id', '')} (the app's CIRIS_MOCK_LLM, by {self.MOCK_HOW})"

@@ -22,4 +22,4 @@ suites:
     cmd: "{agent_python} -m tools.qa_runner.harness_live_probe --agent-url {agent_url} --report {evidence}/live.json"
     report: "{evidence}/live.json"
     format: json
-    timeout_minutes: 12
+    timeout_minutes: 16

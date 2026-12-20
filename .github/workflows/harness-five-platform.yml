@@ -26,6 +26,8 @@ on:
       target:     {type: string, default: new_id_with_agent, description: "mode run: new_id_with_agent | new_id"}
       model:      {type: string, default: "mock:llm", description: "mock:llm (with AI, the mock model) | mock (no AI) | <provider>:<model id>"}
       duration_minutes: {type: number, default: 20}
+      capture:    {type: choice, default: none, options: [none, stills, clips], description: "stills: the run spec's stills (spec five_platform_first_run_stills), artifact harness-capture-<leg>"}
+      evidence:   {type: choice, default: logs, options: [minimal, logs, full]}
   pull_request:
     paths:
       - ciris-harness.json
@@ -49,6 +51,11 @@ jobs:
       agent: build:${{ github.sha }}
       client: pin
       server: pin
-      duration_minutes: ${{ inputs.duration_minutes || 20 }}
+      # A dispatch hands a number input over as text, and the reusable workflow takes a number: fromJSON makes it
+      # one. Without it every dispatch of this file ended at once as "workflow file issue" (runs 49657921225,
+      # 50579971171); a pull_request run, where the input is empty, was never affected.
+      duration_minutes: ${{ fromJSON(inputs.duration_minutes || 20) }}
+      capture: ${{ inputs.capture || 'none' }}
+      evidence: ${{ inputs.evidence || 'logs' }}
     secrets:
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}

@@ -1,0 +1,22 @@
+# CIRISAgent: five_platform_first_run, photographed (docs/capture-and-ab.md in CIRISHarness). The same card first
+# run on each platform leg, with a still at each wizard step and one on the screen the person lands on, so a
+# release can be looked at on every platform: dispatch with spec five_platform_first_run_stills and capture stills.
+# The stills are the artifact harness-capture-<leg>. Each moment is named by its act, not a step number: a phone's
+# plan differs from a desktop's (the on-device answer), and an act is the same moment on both.
+harness_run: 1
+run: five_platform_first_run_stills
+says: "the card first run on each platform leg, with a still at every wizard step and on the landing screen"
+components: {agent: build, client: pin, server: pin}
+duration_minutes: 20
+capture: stills
+devices:
+  app: {destination: new_id_with_agent}   # no platform: the app on every leg
+stills:
+  - {name: you_step, device: app, after: CSD-083.you_confirm, caption: "the You step, filled in"}
+  - {name: secure_step, device: app, after: CSD-083.you_next, caption: "after You: keeping the ID safe"}
+  - {name: private_step, device: app, after: CSD-083.secure_next, caption: "after Secure: privacy options"}
+  - {name: agent_step, device: app, after: CSD-083.private_next, caption: "the Your agent step"}
+  - {name: agent_chosen, device: app, after: CSD-083.agent_provider, caption: "an assistant wanted, its provider picked"}
+  - {name: review, device: app, after: CSD-083.agent_next, caption: "the review before Apply"}
+  - {name: applying, device: app, after: CSD-147.review_apply, caption: "Apply running"}
+  - {name: landed, device: app, caption: "where the first run ends: the app's first screen"}

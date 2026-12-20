@@ -4853,7 +4853,30 @@
     "call_live_video": "이 룸에서 영상 통화가 진행 중입니다.",
     "call_live_yours": "본인께서 이 통화를 시작하셨습니다.",
     "call_alert_ring_limit": "기기는 그 위에서 CIRIS가 열려 있는 동안에만 벨이 울립니다.",
-    "identity_roster_unreadable": "지금은 사용자의 기기를 표시할 수 없습니다. 일부가 이 목록에서 누락될 수 있습니다."
+    "identity_roster_unreadable": "지금은 사용자의 기기를 표시할 수 없습니다. 일부가 이 목록에서 누락될 수 있습니다.",
+    "chats_empty": "아직 대화가 없습니다.",
+    "chats_filter_empty": "{circle}에 아직 아무것도 없습니다.",
+    "chats_order_by_name": "이름순으로 정렬되었습니다.",
+    "chats_new_chat": "새 대화",
+    "chats_read_failed": "사용자의 대화를 불러올 수 없었습니다.",
+    "chats_agent_read_failed": "사용자의 AI 어시스턴트 대화를 불러올 수 없었습니다.",
+    "chats_person_unknown": "사용자의 대화 목록이 아직 로드 중이어서, 그들과 이미 대화가 있는지는 아직 알 수 없습니다.",
+    "chats_start_effect": "{who}님은 이 대화에 대한 초대를 받으며, 수락하거나 거절할 수 있습니다.",
+    "chats_start_signs": "사용자 본인입니다. 이 기기가 사용자로서 초대에 서명합니다.",
+    "chats_start_confirm": "대화 시작",
+    "people_groups_title": "그룹",
+    "people_groups_order": "이름순으로 정렬되었습니다.",
+    "people_groups_empty": "아직 어떤 그룹에도 속해 있지 않습니다.",
+    "people_groups_read_failed": "사용자의 그룹을 불러올 수 없었습니다. 다시 시도하세요.",
+    "people_notes_unread": "사용자의 노트를 불러올 수 없었습니다.",
+    "people_result_remove": "연락처 삭제",
+    "people_result_decline": "초대 거절",
+    "people_group_new": "새 그룹",
+    "people_search_hint": "사람 검색",
+    "people_chat_open": "채팅 열림",
+    "group_page_late_note": "나중에 추가된 사람은 아직 이전 메시지를 읽을 수 없습니다.",
+    "group_page_history_note": "누가 누구를 추가했는지는 아직 표시되지 않습니다.",
+    "node_too_old_for_app": "이 앱은 이 기기에서 더 새로운 버전의 CIRIS가 필요합니다. 여기서 CIRIS를 업데이트한 후 앱을 다시 여세요."
   },
   "prompts": {
     "formatters": {
@@ -5760,7 +5783,11 @@
     "rail_open": "사이드바 표시",
     "rail_close": "사이드바 숨기기",
     "back": "뒤로",
-    "instrument_line": "내 것들 — 어느 서클에도 속하지 않음"
+    "instrument_line": "내 것들 — 어느 서클에도 속하지 않음",
+    "destination": {
+      "me": "나만",
+      "more": "더 보기"
+    }
   },
   "setup_validation_select_provider": "LLM 제공업체를 선택하세요",
   "network_ops": {
@@ -6803,7 +6830,8 @@
       "owner_binding_missing": "최초 실행 ROOT 소유권 등록에는 완전한 `owner_binding`이 반드시 포함되어야 합니다(사용자가 서명한 delegates_to: 봉투 + 서명 + key_id + 공개키)",
       "owner_binding_rejected": "이 노드가 소유자 바인딩을 거부하여 소유권이 등록되지 않았습니다.",
       "store_unavailable": "이 노드가 저장소에 접근할 수 없어 아무것도 등록되지 않았습니다. 잠시 후 다시 시도하세요.",
-      "wrong_node": "제공된 NodeCode가 이 노드의 신원과 일치하지 않습니다 — 잘못된 노드에 접근했을 수 있습니다"
+      "wrong_node": "제공된 NodeCode가 이 노드의 신원과 일치하지 않습니다 — 잘못된 노드에 접근했을 수 있습니다",
+      "owned_by_another": "이 기기는 이미 다른 사람의 것입니다. 소유자만 이 기기를 클레임할 수 있습니다."
     },
     "link": {
       "ambiguous_handle": "계정 ID 또는 이메일 주소 중 하나만 보내세요. 둘 다 보내면 안 됩니다 — 서로 다른 것을 의미합니다."
@@ -7737,5 +7765,11 @@
     "removal_delegated": "본인만이 사용자의 기기 중 하나를 제거할 수 있습니다.",
     "removal_request_unknown": "이 기기는 그 제거 요청을 찾을 수 없습니다. 이미 종료되었을 수 있습니다.",
     "removal_objection_refused": "이 기기가 여전히 사용자의 것이라는 답변을 저장할 수 없었습니다. 잠시 후 다시 시도하세요."
+  },
+  "notice": {
+    "stop": {
+      "text": "이 기기의 AI 어시스턴트가 중지되어 있습니다. 소유자가 재개할 때까지 중지된 상태로 유지됩니다.",
+      "not_resumed": "AI 어시스턴트가 재개되지 않았습니다. 변경된 것은 없습니다."
+    }
   }
 }

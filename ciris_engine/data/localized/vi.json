@@ -5188,7 +5188,30 @@
     "call_live_voice": "Một cuộc gọi đang diễn ra trong phòng này.",
     "call_live_video": "Một cuộc gọi video đang diễn ra trong phòng này.",
     "call_live_yours": "Bạn đã bắt đầu cuộc gọi này.",
-    "call_alert_ring_limit": "Thiết bị chỉ đổ chuông khi CIRIS đang mở trên đó."
+    "call_alert_ring_limit": "Thiết bị chỉ đổ chuông khi CIRIS đang mở trên đó.",
+    "group_page_late_note": "Người được thêm sau đó chưa thể đọc các tin nhắn trước đó.",
+    "group_page_history_note": "Ai đã thêm ai chưa được hiển thị.",
+    "people_groups_title": "Nhóm",
+    "people_groups_order": "Được sắp xếp theo tên.",
+    "people_groups_empty": "Bạn chưa ở trong nhóm nào.",
+    "people_groups_read_failed": "Không thể tải các nhóm của bạn. Hãy thử lại.",
+    "people_notes_unread": "Không thể tải các ghi chú của bạn.",
+    "people_result_remove": "Xóa liên hệ",
+    "people_result_decline": "Từ chối lời mời",
+    "people_group_new": "Nhóm mới",
+    "people_search_hint": "Tìm kiếm người",
+    "people_chat_open": "Trò chuyện đã mở",
+    "chats_empty": "Chưa có cuộc trò chuyện nào.",
+    "chats_filter_empty": "Chưa có gì trong {circle}.",
+    "chats_order_by_name": "Được sắp xếp theo tên.",
+    "chats_new_chat": "Cuộc trò chuyện mới",
+    "chats_read_failed": "Không thể tải các cuộc trò chuyện của bạn.",
+    "chats_agent_read_failed": "Cuộc trò chuyện với trợ lý AI của bạn không thể được tải.",
+    "chats_person_unknown": "Các cuộc trò chuyện của bạn vẫn đang được tải, nên chưa rõ liệu bạn đã có cuộc trò chuyện nào với họ hay chưa.",
+    "chats_start_effect": "{who} sẽ nhận được lời mời tham gia cuộc trò chuyện này và có thể chấp nhận hoặc từ chối.",
+    "chats_start_signs": "Bạn. Thiết bị này ký lời mời với tư cách là bạn.",
+    "chats_start_confirm": "Bắt đầu trò chuyện",
+    "node_too_old_for_app": "Ứng dụng này cần một phiên bản CIRIS mới hơn trên thiết bị này. Hãy cập nhật CIRIS tại đây, rồi mở lại ứng dụng."
   },
   "network": {
     "title": "Mạng",
@@ -5760,7 +5783,11 @@
     "rail_open": "Hiển thị thanh bên",
     "rail_close": "Ẩn thanh bên",
     "back": "Quay lại",
-    "instrument_line": "những thứ của riêng bạn — không nằm trong một vòng tròn"
+    "instrument_line": "những thứ của riêng bạn — không nằm trong một vòng tròn",
+    "destination": {
+      "me": "Tôi",
+      "more": "Thêm"
+    }
   },
   "setup_validation_select_provider": "Chọn nhà cung cấp LLM",
   "network_ops": {
@@ -6803,7 +6830,8 @@
       "owner_binding_missing": "yêu cầu xác lập quyền ROOT lần đầu phải kèm theo một `owner_binding` đầy đủ (gói delegates_to: được người dùng ký + các chữ ký + key_id + các khóa công khai)",
       "owner_binding_rejected": "Nút này đã từ chối liên kết chủ sở hữu, nên quyền sở hữu không được xác lập.",
       "store_unavailable": "Nút này không thể truy cập kho lưu trữ của nó, nên không có gì được xác lập. Hãy thử lại sau ít lâu.",
-      "wrong_node": "NodeCode được cung cấp không khớp với danh tính của nút này — có thể bạn đã kết nối sai nút"
+      "wrong_node": "NodeCode được cung cấp không khớp với danh tính của nút này — có thể bạn đã kết nối sai nút",
+      "owned_by_another": "Thiết bị này đã thuộc về người khác. Chỉ chủ sở hữu của nó mới có thể xác lập quyền sở hữu."
     },
     "link": {
       "ambiguous_handle": "Chỉ gửi mã tài khoản hoặc địa chỉ email, không gửi cả hai — chúng có ý nghĩa khác nhau."
@@ -7737,5 +7765,11 @@
     "removal_delegated": "Chỉ bạn mới có thể gỡ bỏ một trong các thiết bị của bạn.",
     "removal_request_unknown": "Thiết bị này không thể tìm thấy yêu cầu gỡ bỏ đó. Yêu cầu có thể đã kết thúc.",
     "removal_objection_refused": "Câu trả lời của bạn rằng thiết bị này vẫn thuộc về bạn không thể được lưu. Hãy thử lại trong giây lát."
+  },
+  "notice": {
+    "stop": {
+      "text": "Trợ lý AI của bạn trên thiết bị này đã bị dừng. Nó sẽ vẫn ở trạng thái dừng cho đến khi chủ sở hữu của nó tiếp tục nó.",
+      "not_resumed": "Trợ lý AI của bạn chưa được tiếp tục. Không có gì bị thay đổi."
+    }
   }
 }

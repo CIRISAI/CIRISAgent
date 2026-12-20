@@ -4951,7 +4951,30 @@
     "call_live_yours": "Ku ne kuka fara wannan kiran.",
     "call_alert_ring_limit": "Na'ura tana yin ƙara ne kawai idan CIRIS a buɗe take a kanta.",
     "call_tile_reconnecting": "Ana sake haɗawa…",
-    "identity_roster_unreadable": "Ba a iya nuna na'urorinku a yanzu ba. Wasu na iya ɓacewa daga wannan jerin."
+    "identity_roster_unreadable": "Ba a iya nuna na'urorinku a yanzu ba. Wasu na iya ɓacewa daga wannan jerin.",
+    "chats_empty": "Babu hira tukuna.",
+    "chats_filter_empty": "Babu komai a {circle} tukuna.",
+    "chats_order_by_name": "An jera bisa suna.",
+    "chats_new_chat": "Sabuwar hira",
+    "chats_read_failed": "An kasa loda hirarrakinku.",
+    "chats_agent_read_failed": "An kasa loda hirar mataimakin AI naku.",
+    "chats_person_unknown": "Ana ci gaba da loda hirarrakinku, don haka ba a san tukuna ko kuna da ɗaya da su ba.",
+    "chats_start_effect": "{who} zai sami gayyata zuwa wannan hirar kuma yana iya karɓa ko ƙi ta.",
+    "chats_start_signs": "Ku. Wannan na'ura za ta sa hannu a kan gayyatar a matsayinku.",
+    "chats_start_confirm": "Fara hira",
+    "people_groups_title": "Ƙungiyoyi",
+    "people_groups_order": "An jera bisa suna.",
+    "people_groups_empty": "Ba ku shiga wata ƙungiya ba tukuna.",
+    "people_groups_read_failed": "An kasa loda ƙungiyoyinku. Ku sake gwadawa.",
+    "people_notes_unread": "An kasa loda bayananku.",
+    "people_result_remove": "Cire lamba",
+    "people_result_decline": "Ƙi gayyata",
+    "people_group_new": "Sabon rukuni",
+    "people_search_hint": "Nemo mutane",
+    "people_chat_open": "Hira a buɗe",
+    "group_page_late_note": "Wanda aka ƙara daga baya ba zai iya karanta saƙonnin da suka gabata ba tukuna.",
+    "group_page_history_note": "Ba a nuna wanene ya ƙara wanene ba tukuna.",
+    "node_too_old_for_app": "Wannan manhajar tana buƙatar sabon CIRIS a kan wannan na'ura. Sabunta CIRIS a nan, sannan ku sake buɗe manhajar."
   },
   "conscience": {
     "ponder_attempted": "Na yi ƙoƙarin {action}",
@@ -5760,7 +5783,11 @@
     "rail_open": "Nuna gefe",
     "rail_close": "Ɓoye gefe",
     "back": "Komawa",
-    "instrument_line": "Abubuwanku — ba a cikin da'ira ba"
+    "instrument_line": "Abubuwanku — ba a cikin da'ira ba",
+    "destination": {
+      "me": "Ni",
+      "more": "Ƙari"
+    }
   },
   "setup_validation_select_provider": "Zaɓi mai bayar da LLM",
   "network_ops": {
@@ -6803,7 +6830,8 @@
       "owner_binding_missing": "da'awar ROOT ta farkon amfani dole ta ƙunshi cikakken `owner_binding` (envelope na delegates_to da mai amfani ya sa hannu a kai + sa hannu + key_id + pubkeys)",
       "owner_binding_rejected": "Wannan node ya ƙi owner binding, don haka ba a yi da'awarsa ba.",
       "store_unavailable": "Wannan node bai iya isa ga ma'ajiyarsa ba, don haka ba a yi da'awar komai ba. Sake gwadawa ba da daɗewa ba.",
-      "wrong_node": "NodeCode da aka bayar bai dace da shaidar wannan node ba — mai yiwuwa kun isa node mara daidai"
+      "wrong_node": "NodeCode da aka bayar bai dace da shaidar wannan node ba — mai yiwuwa kun isa node mara daidai",
+      "owned_by_another": "Wannan na'ura tana ga wani mutum dabam tuni. Mai ita kaɗai ne zai iya mallake ta."
     },
     "link": {
       "ambiguous_handle": "Aika ko dai ID na asusu ko adireshin imel, ba duka biyu ba — suna nufin abubuwa daban-daban."
@@ -7737,5 +7765,11 @@
     "removal_delegated": "Ku kaɗai za ku iya cire ɗaya daga cikin na'urorinku.",
     "removal_request_unknown": "Wannan na'urar ba za ta iya samun wannan buƙatar cirewa ba. Wataƙila ta riga ta ƙare.",
     "removal_objection_refused": "Ba a iya ajiye amsarku cewa wannan na'ura naku ce tukuna ba. Ku sake gwadawa bayan ɗan lokaci."
+  },
+  "notice": {
+    "stop": {
+      "text": "Mataimakin AI ɗinku a wannan na'ura ya tsaya. Zai ci gaba da tsayawa har sai mai mallakarsa ya sake kunna shi.",
+      "not_resumed": "Mataimakin AI ɗinku ba a sake kunna shi ba. Babu abin da ya canza."
+    }
   }
 }

@@ -4853,7 +4853,30 @@
     "call_live_voice": "此房间中正在进行通话。",
     "call_live_video": "此房间中正在进行视频通话。",
     "call_live_yours": "您发起了此次通话。",
-    "call_alert_ring_limit": "只有在设备上打开 CIRIS 时，该设备才会响铃。"
+    "call_alert_ring_limit": "只有在设备上打开 CIRIS 时，该设备才会响铃。",
+    "people_groups_title": "群组",
+    "people_groups_order": "按名称排序。",
+    "people_groups_empty": "您还没有加入任何群组。",
+    "people_groups_read_failed": "无法加载您的群组。请重试。",
+    "people_notes_unread": "无法加载您的笔记。",
+    "people_result_remove": "移除联系人",
+    "people_result_decline": "拒绝邀请",
+    "people_group_new": "新建群组",
+    "people_search_hint": "搜索用户",
+    "people_chat_open": "聊天已开启",
+    "group_page_late_note": "后加入的成员尚不能读取更早的消息。",
+    "group_page_history_note": "谁添加了谁尚未显示。",
+    "chats_empty": "暂无聊天记录。",
+    "chats_filter_empty": "{circle} 中暂无内容。",
+    "chats_order_by_name": "按名称排序。",
+    "chats_new_chat": "新建聊天",
+    "chats_read_failed": "无法加载您的聊天记录。",
+    "chats_agent_read_failed": "无法加载您 AI 助手的聊天记录。",
+    "chats_person_unknown": "您的聊天仍在加载中，因此尚无法确定您是否已与对方建立聊天。",
+    "chats_start_effect": "{who} 将收到此聊天的邀请，并可以接受或拒绝。",
+    "chats_start_signs": "您。本设备将以您的身份签署此邀请。",
+    "chats_start_confirm": "开始聊天",
+    "node_too_old_for_app": "本应用需要此设备上运行更新版本的 CIRIS。请在此处更新 CIRIS，然后重新打开应用。"
   },
   "prompts": {
     "formatters": {
@@ -5760,7 +5783,11 @@
     "rail_open": "显示侧栏",
     "rail_close": "隐藏侧栏",
     "back": "返回",
-    "instrument_line": "您自己的内容——不在任何圈子内"
+    "instrument_line": "您自己的内容——不在任何圈子内",
+    "destination": {
+      "me": "我本人",
+      "more": "更多"
+    }
   },
   "setup_validation_select_provider": "请选择一个 LLM 提供商",
   "network_ops": {
@@ -6803,7 +6830,8 @@
       "owner_binding_missing": "首次运行的 ROOT 认领必须携带完整的 `owner_binding`（用户签名的 delegates_to：封套 + 签名 + key_id + 公钥）",
       "owner_binding_rejected": "此节点拒绝了所有者绑定，因此未被认领。",
       "store_unavailable": "此节点无法访问其存储，因此未认领任何内容。请稍后重试。",
-      "wrong_node": "提供的 NodeCode 与此节点的身份不匹配——您可能连接到了错误的节点"
+      "wrong_node": "提供的 NodeCode 与此节点的身份不匹配——您可能连接到了错误的节点",
+      "owned_by_another": "此设备已属于他人。只有其所有者才能认领它。"
     },
     "link": {
       "ambiguous_handle": "请只发送账号 ID 或电子邮件地址中的一项，不要同时发送——两者含义不同。"
@@ -7737,5 +7765,11 @@
     "removal_delegated": "只有您本人才能移除您的设备之一。",
     "removal_request_unknown": "本设备无法找到该移除请求，它可能已经结束。",
     "removal_objection_refused": "您关于本设备仍属于您的回答无法保存。请稍后重试。"
+  },
+  "notice": {
+    "stop": {
+      "text": "此设备上的 AI 助手已停止。在其所有者将其恢复之前，它将保持停止状态。",
+      "not_resumed": "您的 AI 助手未被恢复。未做任何更改。"
+    }
   }
 }

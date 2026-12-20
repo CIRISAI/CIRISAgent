@@ -4951,7 +4951,30 @@
     "call_live_video": "Ìpè fídíò kan ń lọ lọ́wọ́ nínú yàrá yìí.",
     "call_live_yours": "Ìwọ ni o bẹ̀rẹ̀ ìpè yìí.",
     "call_alert_ring_limit": "Ẹ̀rọ a máa dún kìkì nígbà tí CIRIS bá ṣí sórí rẹ̀.",
-    "call_tile_reconnecting": "Ń tún sopọ̀…"
+    "call_tile_reconnecting": "Ń tún sopọ̀…",
+    "chats_empty": "Kò sí ìfọ̀rọ̀wérọ̀ kankan síi.",
+    "chats_filter_empty": "Kò sí ohunkóhun nínú {circle} síi.",
+    "chats_order_by_name": "Ti ṣètò gẹ́gẹ́ bí orúkọ.",
+    "chats_new_chat": "Ìfọ̀rọ̀wérọ̀ tuntun",
+    "chats_read_failed": "A kò lè gbé àwọn ìfọ̀rọ̀wérọ̀ rẹ wá.",
+    "chats_agent_read_failed": "A kò lè gbé ìfọ̀rọ̀wérọ̀ olùrànlọ́wọ́ AI rẹ wá.",
+    "chats_person_unknown": "Àwọn ìfọ̀rọ̀wérọ̀ rẹ ṣì ń ṣiṣẹ́, nítorí náà a kò tíì mọ̀ bóyá o ti ní ọ̀kan pẹ̀lú wọn tẹ́lẹ̀.",
+    "chats_start_effect": "{who} yóò gba ìpè sí ìfọ̀rọ̀wérọ̀ yìí, ó sì lè gbà á tàbí kọ̀ ọ́.",
+    "chats_start_signs": "Ìwọ. Ẹ̀rọ yìí yóò fọwọ́ sí ìpè náà gẹ́gẹ́ bí ìwọ.",
+    "chats_start_confirm": "Bẹ̀rẹ̀ ìfọ̀rọ̀wérọ̀",
+    "people_groups_title": "Àwọn Àwùjọ",
+    "people_groups_order": "Ti ṣe ìtòlẹ́sẹẹsẹ nípa orúkọ.",
+    "people_groups_empty": "O kò tíì wà nínú àwùjọ kan.",
+    "people_groups_read_failed": "A kò lè gbé àwọn àwùjọ rẹ wá. Gbìyànjú padà.",
+    "people_notes_unread": "A kò lè gbé àwọn àkọsílẹ̀ rẹ wá.",
+    "people_result_remove": "Yọ olùbásọ̀rọ̀ kúrò",
+    "people_result_decline": "Kọ ìpè",
+    "people_group_new": "Ẹgbẹ́ tuntun",
+    "people_search_hint": "Wá àwọn ènìyàn",
+    "people_chat_open": "Ìfọ̀rọ̀wérọ̀ ṣíṣí",
+    "group_page_late_note": "Ẹnikẹ́ni tí a fi kún lẹ́yìn kò tíì lè ka àwọn ìránṣẹ́ tẹ́lẹ̀.",
+    "group_page_history_note": "Ẹni tí ó fi ẹni mìíràn kún un kò tíì hàn.",
+    "node_too_old_for_app": "App yìí nílò CIRIS tí ó tuntun jù lórí ẹ̀rọ yìí. Ṣe ìmúdójúìwọ̀n CIRIS níhìín, lẹ́yìn náà tún ṣí app náà."
   },
   "conscience": {
     "ponder_attempted": "Mo gbìyànjú láti {action}",
@@ -5760,7 +5783,11 @@
     "rail_open": "Ṣàfihàn apá ẹ̀gbẹ́",
     "rail_close": "Fi apá ẹ̀gbẹ́ pamọ́",
     "back": "Padà Sẹ́yìn",
-    "instrument_line": "Àwọn ohun tirẹ — kì í ṣe apá ìyíká kan"
+    "instrument_line": "Àwọn ohun tirẹ — kì í ṣe apá ìyíká kan",
+    "destination": {
+      "me": "Èmi",
+      "more": "Síi"
+    }
   },
   "setup_validation_select_provider": "Yan olùpèsè LLM",
   "network_ops": {
@@ -6803,7 +6830,8 @@
       "owner_binding_missing": "Ìbéèrè ROOT àkọ́kọ́ gbọ́dọ̀ gbé `owner_binding` tí ó pé (delegates_to: envelope tí olùlo fọwọ́ sí + àwọn ìfọwọ́sí + key_id + àwọn pubkey).",
       "owner_binding_rejected": "Nódù yìí kọ̀ ìdè-ìní náà, nítorí náà a kò gba ẹ̀tọ́ ìní rẹ̀.",
       "store_unavailable": "Nódù yìí kò lè dé ibi ìpamọ́ rẹ̀, nítorí náà a kò gba ẹ̀tọ́ ìní kankan. Gbìyànjú lẹ́ẹ̀kansi láìpẹ́.",
-      "wrong_node": "NodeCode tí a pèsè kò bá ìdánimọ̀ nódù yìí mu — ó ṣeé ṣe kí o ti dé ọ̀dọ̀ nódù tí kò tọ́."
+      "wrong_node": "NodeCode tí a pèsè kò bá ìdánimọ̀ nódù yìí mu — ó ṣeé ṣe kí o ti dé ọ̀dọ̀ nódù tí kò tọ́.",
+      "owned_by_another": "Ẹ̀rọ yìí ti jẹ́ ti ẹlòmíràn tẹ́lẹ̀. Olóhun rẹ̀ nìkan ni ó lè gbà á."
     },
     "link": {
       "ambiguous_handle": "Fi ìdánimọ̀ àkàǹtì tàbí àdírẹ́sì ìmẹ́ìlì ránṣẹ́, kì í ṣe àwọn méjèèjì — ohun ọ̀tọ̀ọ̀tọ̀ ni wọ́n túmọ̀ sí."
@@ -7737,5 +7765,11 @@
     "removal_delegated": "Ìwọ nìkan ni o lè yọ ọ̀kan nínú àwọn ẹ̀rọ rẹ kúrò.",
     "removal_request_unknown": "Ẹ̀rọ yìí kò lè rí ìbéèrè yíyọkúrò yẹn. Ó lè ti parí tẹ́lẹ̀.",
     "removal_objection_refused": "A kò lè fi ìdáhùn rẹ pé ẹ̀rọ yìí ṣì jẹ́ tìrẹ pamọ́. Gbìyànjú lẹ́ẹ̀kan sí i láìpẹ́."
+  },
+  "notice": {
+    "stop": {
+      "text": "Olùrànlọ́wọ́ AI rẹ lórí ẹ̀rọ yìí ti dúró. Yóò máa dúró títí tí olóhun rẹ̀ yóò fi tún un bẹ̀rẹ̀.",
+      "not_resumed": "A kò tún olùrànlọ́wọ́ AI rẹ bẹ̀rẹ̀. Kò sí ohun tí ó yí padà."
+    }
   }
 }

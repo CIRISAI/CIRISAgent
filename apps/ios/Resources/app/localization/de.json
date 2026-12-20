@@ -4853,7 +4853,30 @@
     "call_live_yours": "Sie haben diesen Anruf gestartet.",
     "call_alert_ring_limit": "Ein Gerät klingelt nur, solange CIRIS darauf geöffnet ist.",
     "identity_roster_unreadable": "Ihre Geräte können gerade nicht angezeigt werden. Einige fehlen möglicherweise in dieser Liste.",
-    "call_tile_reconnecting": "Verbindung wird wiederhergestellt…"
+    "call_tile_reconnecting": "Verbindung wird wiederhergestellt…",
+    "chats_empty": "Noch keine Chats.",
+    "chats_filter_empty": "Noch nichts in {circle}.",
+    "chats_order_by_name": "Nach Namen sortiert.",
+    "chats_new_chat": "Neuer Chat",
+    "chats_read_failed": "Ihre Chats konnten nicht geladen werden.",
+    "chats_agent_read_failed": "Der Chat Ihres KI-Assistenten konnte nicht geladen werden.",
+    "chats_person_unknown": "Ihre Chats werden noch geladen, daher ist noch nicht bekannt, ob Sie mit dieser Person bereits einen haben.",
+    "chats_start_effect": "{who} erhält eine Einladung zu diesem Chat und kann sie annehmen oder ablehnen.",
+    "chats_start_signs": "Sie. Dieses Gerät signiert die Einladung als Sie.",
+    "chats_start_confirm": "Chat starten",
+    "people_groups_title": "Gruppen",
+    "people_groups_order": "Nach Namen sortiert.",
+    "people_groups_empty": "Sie sind noch in keiner Gruppe.",
+    "people_groups_read_failed": "Ihre Gruppen konnten nicht geladen werden. Versuchen Sie es erneut.",
+    "people_notes_unread": "Ihre Notizen konnten nicht geladen werden.",
+    "people_result_remove": "Kontakt entfernen",
+    "people_result_decline": "Einladung ablehnen",
+    "people_group_new": "Neue Gruppe",
+    "people_search_hint": "Personen suchen",
+    "people_chat_open": "Chat geöffnet",
+    "group_page_late_note": "Jemand, der später hinzugefügt wurde, kann frühere Nachrichten noch nicht lesen.",
+    "group_page_history_note": "Wer wen hinzugefügt hat, wird noch nicht angezeigt.",
+    "node_too_old_for_app": "Diese App benötigt ein neueres CIRIS auf diesem Gerät. Aktualisieren Sie CIRIS hier und öffnen Sie die App dann erneut."
   },
   "prompts": {
     "formatters": {
@@ -5760,7 +5783,11 @@
     "rail_open": "Seitenleiste anzeigen",
     "rail_close": "Seitenleiste ausblenden",
     "back": "Zurück",
-    "instrument_line": "Ihre eigenen Sachen – nicht in einem Kreis"
+    "instrument_line": "Ihre eigenen Sachen – nicht in einem Kreis",
+    "destination": {
+      "me": "Nur ich",
+      "more": "Mehr"
+    }
   },
   "setup_validation_select_provider": "LLM-Anbieter auswählen",
   "network_ops": {
@@ -6803,7 +6830,8 @@
       "owner_binding_missing": "die ROOT-Erstübernahme muss ein vollständiges `owner_binding` enthalten (das vom Benutzer signierte delegates_to: Envelope + Signaturen + key_id + Pubkeys)",
       "owner_binding_rejected": "Dieser Knoten hat das Owner-Binding abgelehnt, daher wurde er nicht beansprucht.",
       "store_unavailable": "Dieser Knoten konnte seinen Speicher nicht erreichen, daher wurde nichts beansprucht. Versuchen Sie es in Kürze erneut.",
-      "wrong_node": "der angegebene NodeCode stimmt nicht mit der Identität dieses Knotens überein — möglicherweise haben Sie den falschen Knoten erreicht"
+      "wrong_node": "der angegebene NodeCode stimmt nicht mit der Identität dieses Knotens überein — möglicherweise haben Sie den falschen Knoten erreicht",
+      "owned_by_another": "Dieses Gerät gehört bereits jemand anderem. Nur sein Eigentümer kann es beanspruchen."
     },
     "link": {
       "ambiguous_handle": "Senden Sie entweder eine Konto-ID oder eine E-Mail-Adresse, nicht beides – sie bedeuten Unterschiedliches."
@@ -7737,5 +7765,11 @@
     "removal_delegated": "Nur Sie können eines Ihrer Geräte entfernen.",
     "removal_request_unknown": "Dieses Gerät kann diese Entfernungsanfrage nicht finden. Sie wurde möglicherweise bereits abgeschlossen.",
     "removal_objection_refused": "Ihre Antwort, dass dieses Gerät noch Ihnen gehört, konnte nicht gespeichert werden. Versuchen Sie es in Kürze erneut."
+  },
+  "notice": {
+    "stop": {
+      "text": "Ihr KI-Assistent auf diesem Gerät ist gestoppt. Er bleibt gestoppt, bis sein Eigentümer ihn fortsetzt.",
+      "not_resumed": "Ihr KI-Assistent wurde nicht fortgesetzt. Es wurde nichts geändert."
+    }
   }
 }

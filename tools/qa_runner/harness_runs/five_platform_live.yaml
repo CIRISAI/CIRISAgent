@@ -1,0 +1,25 @@
+# CIRISAgent: the with-AI card first run on a REAL provider, then one question to the agent it made. Dispatch with
+# spec five_platform_live, mode run, target new_id_with_agent and model openrouter:qwen/qwen3.6-35b-a3b (the QA
+# default, CLAUDE.md "Live LLM model matrix"); the key is the repository secret OPENROUTER_API_KEY, typed into the
+# wizard by the engine from its environment and never put on a command line.
+#
+# The PlatformHost starts the agent with NO model on a real provider (harness_adapters.wants_mock), as a person's
+# install starts; the wizard's provider, model and key are what the agent wakes up on. The `live` suite
+# (tools/qa_runner/harness_live_probe.py, standard library only so it runs on a phone leg too) then reads that no
+# mock service is registered, that the agent reached WORK (its wakeup steps are live calls), and that one plain
+# question gets a real answer. A missing key is an error here, not `unimplemented`: this spec exists to be live.
+harness_run: 1
+run: five_platform_live
+says: "a new CIRIS ID with an AI assistant on a real provider, made through the wizard on each platform leg, and one question answered by the live model"
+components: {agent: build, client: pin, server: pin}
+duration_minutes: 30
+model:
+  required: true
+suites:
+  live:
+    says: "the agent the wizard configured answers one question on the live model, and no mock service is registered"
+    legs: all
+    cmd: "{agent_python} -m tools.qa_runner.harness_live_probe --agent-url {agent_url} --report {evidence}/live.json"
+    report: "{evidence}/live.json"
+    format: json
+    timeout_minutes: 12

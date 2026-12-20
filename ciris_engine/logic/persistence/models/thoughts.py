@@ -282,6 +282,14 @@ def count_thoughts_by_status(status: ThoughtStatus, occurrence_id: str = "defaul
     """How many of the occurrence's thoughts have ``status`` (no rows materialized)."""
     if not isinstance(status, ThoughtStatus):
         raise TypeError(f"Expected ThoughtStatus enum, got {type(status)}: {status}")
+    from ciris_engine.logic.persistence.models.graph import get_persist_engine
+
+    if get_persist_engine() is None:
+        # Asked before the store is open (a monitor tick during start): there are no
+        # thoughts yet, and that is not an incident. On Android this logged an ERROR
+        # with a traceback as the first line of a healthy start.
+        logger.debug("count_thoughts_by_status(%s) before the store is open: 0", status.value)
+        return 0
     try:
         return _count_with_filter({"status": status.value, "agent_occurrence_id": occurrence_id})
     except Exception as e:

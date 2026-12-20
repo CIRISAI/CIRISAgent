@@ -19,6 +19,7 @@ The agent on ciris-server 0.7.5 and ciris-client 0.6.18.
 - **iOS Resources.zip** carries the 3.0.13 engine.
 
 ### Fixed
+- **A healthy Android start no longer begins with an error.** A thought count asked before the store was open logged an ERROR with a traceback; it is 0, said at debug level.
 - **A slow node start no longer fails the desktop boot.** The "Start Adapters" step allowed 30 s on desktop while the node's own start window is about 60 s; on a busy machine the node took 47.5 s and the agent gave up first. The step now allows 90 s (phones keep 120 s).
 - **A restart no longer logs "This node has no owner".** On a restart the node names its key from disk before it has read its owner, and the agent reported that moment as an unowned node, then "owned" two seconds later. It now says the node is still starting. The agent still waits for the owner either way.
 

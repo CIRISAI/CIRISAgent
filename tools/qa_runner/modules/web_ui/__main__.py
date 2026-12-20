@@ -933,6 +933,14 @@ class DesktopAppTestRunner:
         else:
             self._log("AI (BYOK): no live model list appeared after retries; leaving provider/text default")
 
+    async def _confirm_sign_out_if_asked(self) -> None:
+        """ciris-client 0.6.16's new shell asks before signing out (sheet `sheet_sign_out`); press its confirm when
+        it shows. The circles variant and older clients sign out in one press, so its absence is not an error."""
+        if await self.helper.wait_for_element("btn_sign_out_confirm", timeout=3000):
+            self._log("sign-out asked for a confirm: btn_sign_out_confirm")
+            if not await self.helper.click("btn_sign_out_confirm"):
+                raise RuntimeError("Failed to click btn_sign_out_confirm")
+
     async def _logout(self) -> None:
         """Log out, by whichever route this install actually offers.
 
@@ -980,6 +988,7 @@ class DesktopAppTestRunner:
                     )
             if not await self.helper.click("btn_logout"):
                 raise RuntimeError("Failed to click btn_logout")
+            await self._confirm_sign_out_if_asked()
             await asyncio.sleep(1.5)
             return True
 
@@ -1010,6 +1019,7 @@ class DesktopAppTestRunner:
                     raise RuntimeError("menu_logout not under btn_governance_menu — the item moved categories")
                 if not await self.helper.click("menu_logout"):
                     raise RuntimeError("Failed to click menu_logout")
+                await self._confirm_sign_out_if_asked()
                 await asyncio.sleep(1.5)
                 return
             misses.append("btn_governance_menu: not on screen")
@@ -3739,6 +3749,9 @@ async def run_desktop_up(args: argparse.Namespace) -> int:
             return 1
         env = os.environ.copy()
         env["CIRIS_TEST_MODE"] = "true"
+        # ciris-client 0.6.16 opens on the new shell (Chats/People/Files/Me/More); these gates drive the circles grid,
+        # which 0.6.16 still draws in test mode when asked. An explicit value from the caller wins.
+        env.setdefault("CIRIS_VARIANT_SHELL", "circles")
         env["CIRIS_TEST_PORT"] = str(args.desktop_port)
         env["CIRIS_API_URL"], env["CIRIS_NODE_URL"] = _desktop_urls(server.base_url)
         # SAME HOME AS THE BACKEND, or the app cannot see the files the node writes.
@@ -3899,6 +3912,9 @@ async def run_desktop_first_run_up(args: argparse.Namespace) -> int:
         return 1
     env = os.environ.copy()
     env["CIRIS_TEST_MODE"] = "true"
+    # ciris-client 0.6.16 opens on the new shell (Chats/People/Files/Me/More); these gates drive the circles grid,
+    # which 0.6.16 still draws in test mode when asked. An explicit value from the caller wins.
+    env.setdefault("CIRIS_VARIANT_SHELL", "circles")
     env["CIRIS_TEST_PORT"] = str(args.desktop_port)
     env["CIRIS_API_URL"], env["CIRIS_NODE_URL"] = _desktop_urls(server.base_url)
     # SAME HOME AS THE BACKEND, or the app cannot see the files the node writes

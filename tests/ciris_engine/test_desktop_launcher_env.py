@@ -1,8 +1,9 @@
-"""The desktop JAR must be launched with BOTH backend names pointed at the brain.
+"""The desktop JAR is launched with BOTH backend names pointed at the local node.
 
-ciris-client >= 0.5.213 builds its ordinary API client from CIRIS_NODE_URL and
-ignores CIRIS_API_URL there. A launcher that sets only CIRIS_API_URL points the
-whole UI at the bare node on :4243 -- "Add provider" 404s, list-models 404s.
+Since ciris-server 0.7.4 the node passes every request it does not serve to the
+agent, streams and WebSockets included (CIRISServer#1041), so the app talks to
+the node directly (Eric 2026-12-19, node-direct only). The agent's buffering
+node_proxy kept the call-ring event stream from ever reaching the app.
 """
 
 import importlib
@@ -10,10 +11,25 @@ import importlib
 from ciris_engine import desktop_launcher
 
 
-def test_both_names_point_at_the_brain_by_default():
-    env = desktop_launcher.desktop_app_env("http://localhost:8080", base={})
-    assert env["CIRIS_API_URL"] == "http://localhost:8080"
-    assert env["CIRIS_NODE_URL"] == "http://localhost:8080"
+NODE = "http://127.0.0.1:4243"
+
+
+def test_both_names_point_at_the_local_node_by_default():
+    for agent in ("http://localhost:8080", "http://127.0.0.1:18080", "http://[::1]:8080"):
+        env = desktop_launcher.desktop_app_env(agent, base={})
+        assert env["CIRIS_API_URL"] == NODE, agent
+        assert env["CIRIS_NODE_URL"] == NODE, agent
+
+
+def test_a_remote_agent_keeps_both_names_on_the_agent():
+    env = desktop_launcher.desktop_app_env("https://agents.example.org/api/x", base={})
+    assert env["CIRIS_API_URL"] == env["CIRIS_NODE_URL"] == "https://agents.example.org/api/x"
+
+
+def test_no_node_fold_keeps_both_names_on_the_agent():
+    for off in ("false", "0", "no", "OFF"):
+        env = desktop_launcher.desktop_app_env("http://localhost:8080", base={"CIRIS_NODE_FOLD": off})
+        assert env["CIRIS_API_URL"] == env["CIRIS_NODE_URL"] == "http://localhost:8080", off
 
 
 def test_an_explicit_node_url_is_honoured_verbatim():
@@ -25,7 +41,7 @@ def test_an_explicit_node_url_is_honoured_verbatim():
 
 def test_blank_node_url_does_not_count_as_explicit():
     env = desktop_launcher.desktop_app_env("http://localhost:8080", base={"CIRIS_NODE_URL": "  "})
-    assert env["CIRIS_NODE_URL"] == "http://localhost:8080"
+    assert env["CIRIS_API_URL"] == env["CIRIS_NODE_URL"] == NODE
 
 
 def test_process_environment_is_inherited_not_replaced():
@@ -39,6 +55,7 @@ def test_qa_harness_launches_with_the_same_urls_as_the_product(monkeypatch):
     monkeypatch.delenv("CIRIS_DESKTOP_API_URL", raising=False)
     monkeypatch.delenv("CIRIS_DESKTOP_NODE_URL", raising=False)
     monkeypatch.delenv("CIRIS_NODE_URL", raising=False)
+    monkeypatch.delenv("CIRIS_NODE_FOLD", raising=False)
     web_ui = importlib.import_module("tools.qa_runner.modules.web_ui.__main__")
     api, node = web_ui._desktop_urls("http://localhost:8080")
     env = desktop_launcher.desktop_app_env("http://localhost:8080", base={})

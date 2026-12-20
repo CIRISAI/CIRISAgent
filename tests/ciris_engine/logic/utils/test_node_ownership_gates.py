@@ -132,6 +132,7 @@ def fold_on(monkeypatch: pytest.MonkeyPatch) -> None:
     from ciris_engine.logic.runtime import node_fold
 
     monkeypatch.setattr(node_fold, "fold_status", lambda: {"folded": True, "reachable": True})
+    monkeypatch.setattr(node_fold, "node_booting", lambda: False)
     monkeypatch.setattr(node_ownership, "_cached", None)
     monkeypatch.setattr(node_ownership, "_last_owned", None)
     monkeypatch.setattr(node_ownership, "_inflight", None)
@@ -170,6 +171,25 @@ async def test_anything_but_an_owner_is_unclaimed(
     _substrate(monkeypatch, key_id, node_owner)
     state = await node_ownership.node_owned(fresh=True)
     assert state.reading == reading and state.unclaimed
+
+
+@pytest.mark.asyncio
+async def test_no_owner_while_the_node_starts_is_starting_not_unowned(
+    fold_on: None, home: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A restart names its key from disk before compose reads the owner binding (2026-12-19, server 0.7.4 check):
+    the agent still holds, but it must not log "this node has no owner" two seconds before it reads owned."""
+    from ciris_engine.logic.runtime import node_fold
+
+    monkeypatch.setattr(node_fold, "node_booting", lambda: True)
+    _substrate(monkeypatch, "ciris-node-abc", lambda: None)
+    with caplog.at_level("INFO", logger=node_ownership.logger.name):
+        state = await node_ownership.node_owned(fresh=True)
+    assert state.reading == NodeOwnershipReading.NODE_STARTING and state.unclaimed
+    assert "no owner" not in state.unclaimed_message()
+    assert not [r for r in caplog.records if r.levelname == "WARNING"]
+    standing = await node_ownership.binding_in_place(fresh=True)
+    assert not standing.verifiable and not standing.checked
 
 
 @pytest.mark.asyncio

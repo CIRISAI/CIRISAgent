@@ -2909,19 +2909,14 @@ def _launch_stamp() -> str:
 
 
 def _desktop_urls(brain_base_url: str) -> "tuple[str, str]":
-    """(CIRIS_API_URL, CIRIS_NODE_URL) for the desktop app — BOTH the brain.
+    """(CIRIS_API_URL, CIRIS_NODE_URL) for the desktop app, exactly as the product launcher sets them.
 
-    The client splits its calls across two configured addresses: role/services
-    from CIRIS_API_URL, and the setup flow plus folded/reachable from
-    CIRIS_NODE_URL. Pointed at the real node, `listModels` 404s, because
-    /v1/setup is split and the node owns only half of it.
+    Since ciris-server 0.7.4 both are the local node (:4243), which serves its
+    own routes and passes every other request to the agent, streams and
+    WebSockets included (CIRISServer#1041; Eric 2026-12-19, node-direct only).
+    With CIRIS_NODE_FOLD off there is no node, and both are the agent.
 
-    The agent now serves BOTH halves — its own routes plus anything unmatched
-    forwarded to the node (routes/node_proxy.py) — and reports the node's
-    folded/reachable in its own health. So the node address IS the brain address:
-    one surface, no split, nothing for the client to get wrong.
-
-    Set CIRIS_DESKTOP_NODE_URL to drive a bare node deliberately.
+    Set CIRIS_DESKTOP_API_URL / CIRIS_DESKTOP_NODE_URL to override either.
     """
     # Derived from the PRODUCT launcher, not restated here. This helper used
     # to carry its own copy of the rule, and the copy was right while the
@@ -2930,8 +2925,9 @@ def _desktop_urls(brain_base_url: str) -> "tuple[str, str]":
     # desktop user 404'd on "Add provider". One definition, two callers.
     from ciris_engine.desktop_launcher import desktop_app_env
 
-    api = os.environ.get("CIRIS_DESKTOP_API_URL", "").strip() or brain_base_url
-    derived = desktop_app_env(api, base={})
+    base = {k: os.environ[k] for k in ("CIRIS_NODE_FOLD",) if k in os.environ}
+    derived = desktop_app_env(brain_base_url, base=base)
+    api = os.environ.get("CIRIS_DESKTOP_API_URL", "").strip() or derived["CIRIS_API_URL"]
     node = os.environ.get("CIRIS_DESKTOP_NODE_URL", "").strip() or derived["CIRIS_NODE_URL"]
     return api, node
 

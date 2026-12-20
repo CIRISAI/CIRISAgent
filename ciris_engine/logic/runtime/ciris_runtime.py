@@ -588,8 +588,12 @@ class CIRISRuntime(ServicePropertyMixin):
         )
 
         # Adapter start includes the node fold (compose + bind 4243), which
-        # takes 15-40s on-device under emulator arm64 translation.
-        adapter_start_timeout = 120.0 if (is_android() or is_ios()) else 30.0
+        # takes 15-40s on-device under emulator arm64 translation. The step must
+        # outlast node_fold's own bind window (~100 s mobile, ~60 s desktop):
+        # at 30 s on desktop the step timed out first, and a compose of 47.5 s
+        # on a loaded machine (load 13, a Rust build alongside) failed the boot
+        # that the node would have finished (2026-12-19, ciris-server 0.7.4 check).
+        adapter_start_timeout = 120.0 if (is_android() or is_ios()) else 90.0
         init_manager.register_step(
             phase=InitializationPhase.SERVICES,
             name="Start Adapters",

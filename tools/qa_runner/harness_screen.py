@@ -15,7 +15,9 @@ from __future__ import annotations
 
 import base64
 import json
+import subprocess
 import time
+from pathlib import Path
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
@@ -28,6 +30,28 @@ ENTRY_SCREENS = frozenset({"Login", "Setup", "Interact", "Contacts", "ManageNode
 Answer = Union["JsonObject", List["JsonValue"], str, None]
 JsonValue = Union[str, int, float, bool, None, "JsonObject", List["JsonValue"]]
 JsonObject = dict[str, JsonValue]
+
+
+def _device_screenshot(target: Path) -> bool:
+    """The phone's screen from outside the app, for the leg the PlatformHost exported; False when there is none."""
+    from tools.qa_runner import harness_lifecycle as lifecycle_part  # the phone leg's record; no import cycle
+
+    try:
+        leg = lifecycle_part.exported_leg()
+    except Exception:  # noqa: BLE001 - no phone leg exported (a desktop leg): nothing to take it with
+        return False
+    try:
+        if leg.platform == "android":
+            png = subprocess.run([leg.adb or "adb", "-s", leg.device_id, "exec-out", "screencap", "-p"],
+                                 capture_output=True, timeout=60).stdout
+            if png:
+                target.write_bytes(png)
+        elif leg.platform == "ios":
+            subprocess.run(["xcrun", "simctl", "io", leg.device_id, "screenshot", str(target)],
+                           capture_output=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return target.is_file() and target.stat().st_size > 0
 
 
 class ScreenError(RuntimeError):
@@ -141,11 +165,23 @@ class AutomationScreen:
         return self._call("POST", "/navigate", {"screen": screen})
 
     def screenshot(self, path: str) -> bool:
+        """A PNG of the screen at `path`, and True only when the file is there.
+
+        The app writes the file itself, in ITS working directory, so it is handed an absolute path: the engine's
+        stills name theirs relative to the run (capture/stills/<moment>/<device>.png), and a desktop app started
+        in the leg's work directory wrote them where nobody read them (run 50665573472: "answered, and no file was
+        written", 0 of 8 moments on every leg). A phone app cannot write to the runner at all, so when no file
+        appears the picture is taken from outside: adb's screencap, or the simulator's (the leg the host exported).
+        """
+        target = Path(path).resolve()
+        target.parent.mkdir(parents=True, exist_ok=True)
         try:
-            r = self._call("POST", "/screenshot", {"path": path})
+            self._call("POST", "/screenshot", {"path": str(target)})
         except ScreenError:
-            return False
-        return bool(r.get("success", True)) if isinstance(r, dict) else True
+            pass
+        if target.is_file() and target.stat().st_size > 0:
+            return True
+        return _device_screenshot(target)
 
     # waits
 

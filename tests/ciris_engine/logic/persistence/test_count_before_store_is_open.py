@@ -22,8 +22,6 @@ def test_count_before_the_store_is_open_is_zero_and_quiet(monkeypatch, caplog):
 
 def test_a_failing_store_is_still_logged(monkeypatch, caplog):
     """The negative: an open store that fails is an incident, as before."""
-    monkeypatch.setattr(graph, "get_persist_engine", lambda: object())
-
     def boom(_filter):
         raise RuntimeError("store read failed")
 

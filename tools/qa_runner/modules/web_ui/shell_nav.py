@@ -331,3 +331,8 @@ def walk_circles_sync(
         done.append(hop)
         sleep(settle_s)
     return None
+
+
+def sign_out_confirm() -> str:
+    """The confirm of the sign-out sheet (CSD-149 `sheet_sign_out`, ciris-client 0.6.16+)."""
+    return "btn_sign_out_confirm"

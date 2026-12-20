@@ -78,6 +78,7 @@ from .desktop_app_helper import DesktopAppConfig, DesktopAppHelper, attribute_de
 from .federation_walk_test import FederationWalkTest
 from .server_manager import ServerConfig
 from .shell_nav import CIRCLES_ROUTES, circles_elements, detect_shell
+from .shell_nav import sign_out_confirm as shell_nav_sign_out_confirm
 from .test_cases import WebUITestConfig
 from .test_runner import WebUITestRunner, run_web_ui_tests
 
@@ -934,12 +935,14 @@ class DesktopAppTestRunner:
             self._log("AI (BYOK): no live model list appeared after retries; leaving provider/text default")
 
     async def _confirm_sign_out_if_asked(self) -> None:
-        """ciris-client 0.6.16+ asks before signing out (sheet `sheet_sign_out`); press its confirm when
-        it shows. The circles variant and older clients sign out in one press, so its absence is not an error."""
-        if await self.helper.wait_for_element("btn_sign_out_confirm", timeout=3000):
-            self._log("sign-out asked for a confirm: btn_sign_out_confirm")
-            if not await self.helper.click("btn_sign_out_confirm"):
-                raise RuntimeError("Failed to click btn_sign_out_confirm")
+        """ciris-client 0.6.16+ asks before signing out (CSD-149 `sheet_sign_out`); press its confirm when
+        it shows. The circles variant and older clients sign out in one press, so its absence is data, not an
+        error: the optional wait, because the plain one raises when the element never comes."""
+        confirm = shell_nav_sign_out_confirm()
+        if await self.helper.wait_for_optional_element(confirm, timeout=3000):
+            self._log(f"sign-out asked for a confirm: {confirm}")
+            if not await self.helper.click(confirm):
+                raise RuntimeError(f"Failed to click {confirm}")
 
     async def _logout(self) -> None:
         """Log out, by whichever route this install actually offers.

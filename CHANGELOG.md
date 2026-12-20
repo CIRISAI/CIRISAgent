@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.13] - 2026-12-19
+
+The agent on ciris-server 0.7.4 and ciris-client 0.6.15.
+
+### Changed
+- **ciris-server 0.7.4** (persist v63.2.1, edge v47.5.2, verify v25.0.0; no store migration from 0.7.3). The node passes every request it does not serve itself to the agent, streamed both ways and WebSockets included, and says so with `node:forwards-agent-routes` in conformance (CIRISServer#1041). A device joined by the code signs its contacts with its own key, so its calls go direct while the first device is away (CIRISServer#1040). Shutdown returns once the node has stopped (#1038). Edge 47.5.2 ends a canonical's minutes of high CPU after start (CIRISEdge#1182) and asks again for a call key that waits (#1180). An invitation into a room of three answers within 30 s (#1030). **Known limits:** adding a device sometimes hangs (CIRISServer#1029); seed files with no key record anywhere cannot claim (#1037); CIRISEdge#1169, #1170, #1174, #1184; blocking and room moderation are not served yet (#1035).
+- **The desktop app talks to the node directly.** `ciris-agent` now starts the app with both `CIRIS_API_URL` and `CIRIS_NODE_URL` set to the local node (`http://127.0.0.1:4243`), which hands the agent's routes on. Before this the app went through the agent's port, whose node proxy buffers whole responses, so the node's call-ring stream never reached the app and a desktop never rang (CIRISServer#1041). An explicit `CIRIS_NODE_URL`, a remote agent, or `CIRIS_NODE_FOLD=false` keep the old behaviour.
+- **iOS Resources.zip** carries the 3.0.13 engine.
+
+### Fixed
+- **A slow node start no longer fails the desktop boot.** The "Start Adapters" step allowed 30 s on desktop while the node's own start window is about 60 s; on a busy machine the node took 47.5 s and the agent gave up first. The step now allows 90 s (phones keep 120 s).
+- **A restart no longer logs "This node has no owner".** On a restart the node names its key from disk before it has read its owner, and the agent reported that moment as an unowned node, then "owned" two seconds later. It now says the node is still starting. The agent still waits for the owner either way.
+
 ## [3.0.12] - 2026-12-19
 
 The agent on ciris-server 0.7.3 and ciris-client 0.6.15.

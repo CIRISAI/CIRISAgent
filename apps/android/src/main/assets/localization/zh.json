@@ -3143,7 +3143,7 @@
     "data_receipt_checked_at": "核验时间",
     "manage_consent_msg_ratified": "双向复制已确认 — 双方授权均已就位。",
     "manage_consent_msg_partial": "部分完成：本设备 → 对端 {a}，对端 → 本设备 {b}。",
-    "manage_consent_traces_elsewhere": "此智能体的匿名推理追踪是否发送给 CIRIS 社区，由数据卡片（我的内容 › 我分享的一切 › 数据）决定，该设置也会在此处回显。此设置过去也可以从这里写入；现在，一项操作只对应一个入口。",
+    "manage_consent_traces_elsewhere": "此 AI 助手的匿名推理轨迹是否发送给 CIRIS 社区，由数据卡片（{me} › {data}）决定，该设置会在此处被读取并显示。之前也可以从这里写入该设置；现在这一操作只有一个入口。",
     "manage_consent_open_data": "开放数据",
     "consent_stream_fact_who": "谁",
     "consent_stream_fact_who_value": "您 — 您与此 AI 助手之间的同意记录（当前为 {from}）。",
@@ -3153,7 +3153,7 @@
     "consent_stream_fact_signs": "签名方",
     "consent_stream_fact_signs_value": "无人签名。AI 助手会将此变更以未签名记录的形式提交，记录在您的登录 ID 下，而非您的密钥下（CIRISServer#423）。",
     "add_fedid_already": "此设备已拥有联邦 ID。没有可添加的内容 — 第二个 ID 会与其发生冲突。",
-    "add_fedid_traces_elsewhere": "发送推理轨迹的功能将在此设备完成公告后，在数据卡片（我的内容 › 我分享的一切 › 数据）中开启。",
+    "add_fedid_traces_elsewhere": "发送推理轨迹的功能会在稍后开启——在数据卡片（{me} › {data}）中设置，且需等到此设备被公告之后。",
     "add_fedid_sheet_title": "添加此联邦 ID？",
     "add_fedid_fact_who": "谁",
     "add_fedid_fact_changes": "变更内容",
@@ -3690,7 +3690,7 @@
     "setup_path_existing_desc": "您已在其他设备上使用 CIRIS。该设备将批准此设备，不会创建第二个身份。",
     "setup_path_required": "请先选择：设置新的 CIRIS ID，或将此设备添加到您已有的 CIRIS ID。",
     "add_device_title": "将此设备添加到您的 CIRIS ID",
-    "add_device_desc": "在您的其他设备上，打开“我的内容 › 设备与密钥”，然后选择“接受新请求”。随后从此处发送请求。",
+    "add_device_desc": "在您的其他设备上，打开 {me} › {my_devices} 并选择 {accept}。然后从此处发送该请求。",
     "add_device_name_label": "为此设备命名（可选）",
     "add_device_name_hint": "例如：S23 手机、2023 笔记本电脑",
     "add_device_contact_label": "您的 CIRIS ID",
@@ -5785,7 +5785,7 @@
     "back": "返回",
     "instrument_line": "您自己的内容——不在任何圈子内",
     "destination": {
-      "me": "我本人",
+      "me": "我",
       "more": "更多"
     }
   },

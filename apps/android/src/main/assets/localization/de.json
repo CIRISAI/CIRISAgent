@@ -2595,7 +2595,7 @@
     "consent_stream_fact_signs": "Wer signiert",
     "consent_stream_fact_signs_value": "Niemand. Der KI-Assistent reicht die Änderung als unsignierten Eintrag unter Ihrer Anmelde-ID ein, nicht unter Ihrem Schlüssel (CIRISServer#423).",
     "add_fedid_already": "Dieses Gerät hat bereits eine Föderations-ID. Es gibt nichts hinzuzufügen — eine zweite würde mit ihr kollidieren.",
-    "add_fedid_traces_elsewhere": "Das Senden von Reasoning-Spuren wird später auf der Datenkarte (Meine Dinge › Alles, was ich geteilt habe › Daten) aktiviert, sobald dieses Gerät angekündigt ist.",
+    "add_fedid_traces_elsewhere": "Das Senden von Reasoning-Traces wird erst später aktiviert, auf der Karte „Daten“ ({me} › {data}), sobald dieses Gerät angekündigt ist.",
     "add_fedid_sheet_title": "Diese Föderations-ID hinzufügen?",
     "add_fedid_fact_who": "Wer",
     "add_fedid_fact_changes": "Was sich ändert",
@@ -3433,7 +3433,7 @@
     "data_receipt_checked_at": "Geprüft am",
     "manage_consent_msg_ratified": "Bilaterale Replikation ratifiziert — beide Berechtigungen liegen vor.",
     "manage_consent_msg_partial": "Teilweise: dieses Gerät → Peer {a}, Peer → dieses Gerät {b}.",
-    "manage_consent_traces_elsewhere": "Ob die anonymen Reasoning-Traces dieses KI-Assistenten an die CIRIS-Community gesendet werden, wird auf der Karte „Daten“ entschieden (Meine Dinge › Alles, was ich geteilt habe › Daten), wo die Einstellung zurückgelesen wird. Früher wurde sie auch von hier geschrieben; eine Handlung hat jetzt eine Tür.",
+    "manage_consent_traces_elsewhere": "Ob die anonymisierten Reasoning-Traces dieses KI-Assistenten an die CIRIS-Community gesendet werden, wird auf der Karte „Daten“ ({me} › {data}) entschieden, wo die Einstellung abgelesen wird. Früher konnte sie auch von hier aus geändert werden; jetzt gibt es für diese Aktion nur noch einen Zugang.",
     "adapter_remove_fact_adapter": "Adapter",
     "adapter_remove_fact_what": "Was sich ändert",
     "adapter_remove_fact_who": "Wer signiert",
@@ -3690,7 +3690,7 @@
     "setup_path_existing_desc": "Sie verwenden CIRIS bereits auf einem anderen Gerät. Dieses Gerät genehmigt das aktuelle, und es wird keine zweite Identität erstellt.",
     "setup_path_required": "Wählen Sie zuerst: eine neue CIRIS-ID einrichten oder dieses Gerät zu einer bereits vorhandenen hinzufügen.",
     "add_device_title": "Dieses Gerät zu Ihrer CIRIS-ID hinzufügen",
-    "add_device_desc": "Öffnen Sie auf Ihrem anderen Gerät „Meine Sachen“ › „Geräte & Schlüssel“ und wählen Sie „Neue Anfragen annehmen“. Senden Sie die Anfrage dann von hier aus.",
+    "add_device_desc": "Öffnen Sie auf Ihrem anderen Gerät {me} › {my_devices} und wählen Sie {accept}. Senden Sie die Anfrage dann von hier.",
     "add_device_name_label": "Dieses Gerät benennen (optional)",
     "add_device_name_hint": "z. B. S23 Handy, Laptop 2023",
     "add_device_contact_label": "Ihre CIRIS-ID",
@@ -5785,7 +5785,7 @@
     "back": "Zurück",
     "instrument_line": "Ihre eigenen Sachen – nicht in einem Kreis",
     "destination": {
-      "me": "Nur ich",
+      "me": "Ich",
       "more": "Mehr"
     }
   },

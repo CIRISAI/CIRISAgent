@@ -2696,7 +2696,7 @@
     "consent_stream_fact_signs": "서명자",
     "consent_stream_fact_signs_value": "아무도 서명하지 않습니다. 에이전트는 이 변경 사항을 사용자의 로그인 id로, 사용자의 키가 아닌 서명 없는 기록으로 접수합니다 (CIRISServer#423).",
     "add_fedid_already": "이 기기에는 이미 페더레이션 ID가 있습니다. 추가할 것이 없습니다 — 두 번째 ID는 기존 ID와 충돌하게 됩니다.",
-    "add_fedid_traces_elsewhere": "추론 트레이스 전송은 이 기기가 알려진 이후, 데이터 카드(내 항목 › 내가 공유한 모든 것 › 데이터)에서 나중에 켤 수 있습니다.",
+    "add_fedid_traces_elsewhere": "이 기기가 공지된 후, 데이터 카드({me} › {data})에서 나중에 추론 트레이스 전송을 켤 수 있습니다.",
     "add_fedid_sheet_title": "이 페더레이션 ID를 추가하시겠습니까?",
     "add_fedid_fact_who": "대상",
     "directory_picker_approve": "선택",
@@ -3377,7 +3377,7 @@
     "data_receipt_checked_at": "확인 시각",
     "manage_consent_msg_ratified": "양방향 복제가 승인되었습니다 — 양쪽 권한 부여가 모두 존재합니다.",
     "manage_consent_msg_partial": "부분적: 이 기기 → 피어 {a}, 피어 → 이 기기 {b}.",
-    "manage_consent_traces_elsewhere": "이 AI 어시스턴트의 익명 추론 트레이스가 CIRIS 커뮤니티로 전송되는지 여부는 데이터 카드(내 것 › 내가 공유한 모든 것 › 데이터)에서 결정되며, 그곳에서 설정이 다시 읽힙니다. 이전에는 여기서도 설정할 수 있었지만, 이제는 하나의 동작에 하나의 통로만 있습니다.",
+    "manage_consent_traces_elsewhere": "이 AI 어시스턴트의 익명 추론 트레이스가 CIRIS 커뮤니티로 전송되는지 여부는 데이터 카드({me} › {data})에서 결정되며, 그곳에서 설정이 다시 읽힙니다. 이전에는 여기서도 설정할 수 있었지만, 이제는 하나의 동작에 하나의 통로만 있습니다.",
     "manage_consent_open_data": "데이터 열기",
     "consent_stream_fact_who": "대상",
     "data_erase_title": "이 기기에서 AI 어시스턴트의 트레이스 삭제",
@@ -3726,7 +3726,7 @@
     "setup_path_existing_desc": "사용자가 이미 다른 기기에서 CIRIS를 사용하고 있습니다. 그 기기가 이 기기를 승인하며, 두 번째 신원은 만들어지지 않습니다.",
     "setup_path_required": "먼저 선택하세요: 새 CIRIS ID를 설정하거나, 이미 가지고 있는 CIRIS ID에 이 기기를 추가하세요.",
     "add_device_title": "이 기기를 사용자의 CIRIS ID에 추가",
-    "add_device_desc": "다른 기기에서 '내 항목 › 기기 및 키'를 열고 '새 요청 수락'을 선택하세요. 그런 다음 여기서 요청을 전송하세요.",
+    "add_device_desc": "다른 기기에서 {me} › {my_devices}를 열고 {accept}를 선택하세요. 그런 다음 이 기기에서 요청을 전송하세요.",
     "add_device_name_label": "이 기기의 이름 지정 (선택 사항)",
     "add_device_name_hint": "예: S23 폰, 2023 노트북",
     "add_device_contact_label": "사용자의 CIRIS ID",
@@ -5785,7 +5785,7 @@
     "back": "뒤로",
     "instrument_line": "내 것들 — 어느 서클에도 속하지 않음",
     "destination": {
-      "me": "나만",
+      "me": "나",
       "more": "더 보기"
     }
   },

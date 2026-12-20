@@ -3302,7 +3302,7 @@
     "data_receipt_checked_at": "Verificado em",
     "manage_consent_msg_ratified": "Replicação bilateral ratificada — ambas as concessões presentes.",
     "manage_consent_msg_partial": "Parcial: este dispositivo → peer {a}, peer → este dispositivo {b}.",
-    "manage_consent_traces_elsewhere": "Se os traços de raciocínio anônimos deste assistente de IA são enviados à comunidade CIRIS é decidido no cartão Dados (Minhas coisas › Tudo que compartilhei › Dados), onde a configuração é lida de volta. Antes também podia ser definido a partir daqui; agora um único ato tem uma única porta.",
+    "manage_consent_traces_elsewhere": "Se os rastros de raciocínio anônimos deste assistente de IA são enviados para a comunidade CIRIS é decidido no cartão Dados ({me} › {data}), onde a configuração é lida de volta. Antes também era definida a partir daqui; agora um ato tem uma única porta.",
     "manage_consent_open_data": "Abrir Dados",
     "consent_stream_fact_who": "Quem",
     "consent_stream_fact_who_value": "Você — seu registro de consentimento com este assistente de IA (atualmente {from}).",
@@ -3312,7 +3312,7 @@
     "consent_stream_fact_signs": "Quem assina",
     "consent_stream_fact_signs_value": "Ninguém. O assistente de IA registra a alteração como um registro não assinado sob seu id de acesso, não sob sua chave (CIRISServer#423).",
     "add_fedid_already": "Este dispositivo já tem um ID de federação. Não há nada a adicionar — um segundo colidiria com ele.",
-    "add_fedid_traces_elsewhere": "O envio de traços de raciocínio é ativado mais tarde, no cartão Dados (Minhas coisas › Tudo o que compartilhei › Dados), assim que este dispositivo for anunciado.",
+    "add_fedid_traces_elsewhere": "O envio de rastros de raciocínio é ativado depois, no cartão Dados ({me} › {data}), assim que este dispositivo for anunciado.",
     "add_fedid_sheet_title": "Adicionar este ID de federação?",
     "add_fedid_fact_who": "Quem",
     "add_fedid_fact_changes": "O que muda",
@@ -3690,7 +3690,7 @@
     "setup_path_existing_desc": "Você já usa o CIRIS em outro dispositivo. Esse dispositivo aprova este, e nenhuma segunda identidade é criada.",
     "setup_path_required": "Escolha primeiro: configurar uma nova CIRIS ID, ou adicionar este dispositivo a uma que você já tem.",
     "add_device_title": "Adicionar este dispositivo à sua CIRIS ID",
-    "add_device_desc": "No seu outro dispositivo, abra Minhas coisas › Dispositivos e chaves e escolha Aceitar novas solicitações. Depois envie a solicitação a partir daqui.",
+    "add_device_desc": "No seu outro dispositivo, abra {me} › {my_devices} e escolha {accept}. Depois envie a solicitação a partir daqui.",
     "add_device_name_label": "Dê um nome a este dispositivo (opcional)",
     "add_device_name_hint": "ex.: Celular S23, Notebook 2023",
     "add_device_contact_label": "Sua CIRIS ID",
@@ -5810,7 +5810,7 @@
     "back": "Voltar",
     "instrument_line": "suas próprias coisas — não em círculo",
     "destination": {
-      "me": "Só eu",
+      "me": "Eu",
       "more": "Mais"
     }
   },

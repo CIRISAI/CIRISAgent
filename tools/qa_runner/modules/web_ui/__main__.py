@@ -934,7 +934,7 @@ class DesktopAppTestRunner:
             self._log("AI (BYOK): no live model list appeared after retries; leaving provider/text default")
 
     async def _confirm_sign_out_if_asked(self) -> None:
-        """ciris-client 0.6.16's new shell asks before signing out (sheet `sheet_sign_out`); press its confirm when
+        """ciris-client 0.6.16+ asks before signing out (sheet `sheet_sign_out`); press its confirm when
         it shows. The circles variant and older clients sign out in one press, so its absence is not an error."""
         if await self.helper.wait_for_element("btn_sign_out_confirm", timeout=3000):
             self._log("sign-out asked for a confirm: btn_sign_out_confirm")
@@ -3749,8 +3749,8 @@ async def run_desktop_up(args: argparse.Namespace) -> int:
             return 1
         env = os.environ.copy()
         env["CIRIS_TEST_MODE"] = "true"
-        # ciris-client 0.6.16 opens on the new shell (Chats/People/Files/Me/More); these gates drive the circles grid,
-        # which 0.6.16 still draws in test mode when asked. An explicit value from the caller wins.
+        # ciris-client 0.6.16+ opens on the new shell (Chats/People/Files/Me/More); these gates drive the circles grid,
+        # which it still draws in test mode when asked. An explicit value from the caller wins.
         env.setdefault("CIRIS_VARIANT_SHELL", "circles")
         env["CIRIS_TEST_PORT"] = str(args.desktop_port)
         env["CIRIS_API_URL"], env["CIRIS_NODE_URL"] = _desktop_urls(server.base_url)
@@ -3912,8 +3912,8 @@ async def run_desktop_first_run_up(args: argparse.Namespace) -> int:
         return 1
     env = os.environ.copy()
     env["CIRIS_TEST_MODE"] = "true"
-    # ciris-client 0.6.16 opens on the new shell (Chats/People/Files/Me/More); these gates drive the circles grid,
-    # which 0.6.16 still draws in test mode when asked. An explicit value from the caller wins.
+    # ciris-client 0.6.16+ opens on the new shell (Chats/People/Files/Me/More); these gates drive the circles grid,
+    # which it still draws in test mode when asked. An explicit value from the caller wins.
     env.setdefault("CIRIS_VARIANT_SHELL", "circles")
     env["CIRIS_TEST_PORT"] = str(args.desktop_port)
     env["CIRIS_API_URL"], env["CIRIS_NODE_URL"] = _desktop_urls(server.base_url)

@@ -15,6 +15,7 @@ from ciris_engine.logic.services.graph.memory_service import LocalGraphMemorySer
 from ciris_engine.protocols.services.graph.config import GraphConfigServiceProtocol
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
 from ciris_engine.schemas.runtime.enums import ServiceType
+from ciris_engine.schemas.services.graph.memory import MemorySearchFilter
 from ciris_engine.schemas.services.graph_core import GraphNode, GraphScope
 from ciris_engine.schemas.services.nodes import ConfigNode, ConfigValue
 from ciris_engine.schemas.services.operations import MemoryQuery
@@ -25,6 +26,9 @@ from ciris_engine.schemas.types import JSONDict, JSONList, JSONValue
 
 
 logger = logging.getLogger(__name__)
+
+#: Far above any real install; the paged read stops at the last row.
+_MAX_CONFIG_NODES = 100_000
 
 
 class GraphConfigService(BaseGraphService, GraphConfigServiceProtocol):
@@ -69,7 +73,7 @@ class GraphConfigService(BaseGraphService, GraphConfigServiceProtocol):
         config_count = 0
         try:
             # Query all config nodes to get total count
-            nodes = await self.graph.search("type:config")
+            nodes = await self._all_config_nodes()
             config_count = len(nodes)
         except Exception:
             # Fallback to cache count if graph query fails
@@ -117,13 +121,18 @@ class GraphConfigService(BaseGraphService, GraphConfigServiceProtocol):
         """
         # For config service, we always query all config nodes
         # The MemoryQuery parameter is ignored as it's not applicable to config queries
-        nodes = await self.graph.search("type:config")
+        nodes = await self._all_config_nodes()
         return nodes
+
+    async def _all_config_nodes(self) -> List[GraphNode]:
+        """Every config node. A search without a limit returns 100, and an install with more
+        settings than that lost the oldest ones: 30 of 130 (measured 2026-12-21)."""
+        return await self.graph.search("type:config", MemorySearchFilter(limit=_MAX_CONFIG_NODES))
 
     async def _query_config_by_key(self, key: str) -> List[GraphNode]:
         """Query config nodes by key."""
         # Get all config nodes
-        nodes = await self.graph.search("type:config")
+        nodes = await self._all_config_nodes()
 
         # Filter by key
         filtered_nodes = []
@@ -275,7 +284,7 @@ class GraphConfigService(BaseGraphService, GraphConfigServiceProtocol):
     ) -> Dict[str, Union[str, int, float, bool, JSONList, JSONDict]]:
         """List all configurations with optional prefix filter."""
         # Get all config nodes
-        all_nodes = await self.graph.search("type:config")
+        all_nodes = await self._all_config_nodes()
 
         # Convert to ConfigNodes and group by key to get latest version of each
         config_map: Dict[str, ConfigNode] = {}

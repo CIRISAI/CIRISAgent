@@ -785,14 +785,20 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
         """Fetch nodes for search based on scope and type."""
         from ciris_engine.logic.persistence import get_all_graph_nodes, get_nodes_by_type
 
+        # Off the event loop, like the writes: the store can hold a read for seconds
+        # (its maintenance pass at start does), and a read on the loop stops the whole
+        # agent for that long. On an upgraded phone the start-up config migration's
+        # searches held it 6.0 s (2026-12-21).
         if node_type:
-            return get_nodes_by_type(
+            return await asyncio.to_thread(
+                get_nodes_by_type,
                 node_type=node_type,
                 scope=scope if isinstance(scope, GraphScope) else GraphScope.LOCAL,
                 limit=limit,
             )
         else:
-            return get_all_graph_nodes(
+            return await asyncio.to_thread(
+                get_all_graph_nodes,
                 scope=scope if isinstance(scope, GraphScope) else GraphScope.LOCAL,
                 limit=limit,
             )

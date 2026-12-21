@@ -392,6 +392,8 @@ class CIRISRuntime(ServicePropertyMixin):
         # Armed first, so a stall during startup is caught too.
         install_stall_watchdog(get_logs_dir())
 
+        self._start_busy_probe()
+
         reset_global_shutdown_service_if_stale()
         # An owner's emergency stop does not refuse the start: the runtime comes
         # up HELD (API and auth answering, so the owner's resume has a listener)
@@ -723,6 +725,20 @@ class CIRISRuntime(ServicePropertyMixin):
             logger.error("InitializationService not initialized")
             return False
         return True
+
+    def _start_busy_probe(self) -> None:
+        """Log what the process is doing, so a slow answer can be explained from a log bundle."""
+        from pathlib import Path
+
+        from ciris_engine.logic.config.db_paths import get_sqlite_db_full_path
+        from ciris_engine.logic.utils.busy_probe import install as install_busy_probe
+
+        try:
+            db_path = get_sqlite_db_full_path(self.essential_config)
+            sqlite = not db_path.startswith(("postgresql://", "postgres://"))
+            install_busy_probe(Path(db_path) if sqlite else None)
+        except Exception as e:  # noqa: BLE001 - a diagnostic is never a reason not to start
+            logger.warning("Busy probe not started: %s", type(e).__name__)
 
     async def _init_database(self) -> None:
         """Initialize database and run migrations."""

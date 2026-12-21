@@ -3307,7 +3307,7 @@
     "data_receipt_checked_at": "確認日時",
     "manage_consent_msg_ratified": "双方向レプリケーションが承認されました — 両方の許可が存在します。",
     "manage_consent_msg_partial": "部分的：このデバイス → ピア {a}、ピア → このデバイス {b}。",
-    "manage_consent_traces_elsewhere": "このエージェントの匿名の推論トレースをCIRISコミュニティに送信するかどうかは、データカード（マイページ › 共有したすべて › データ）で決定され、そこで設定が読み取られます。以前はここからも書き込めましたが、今では一つのアクションには一つの入口しかありません。",
+    "manage_consent_traces_elsewhere": "このAIアシスタントの匿名の推論トレースをCIRISコミュニティに送信するかどうかは、データカード（{me} › {data}）で決定され、そこで設定が読み戻されます。以前はここからも書き込むことができましたが、今は一つの操作に一つの入り口しかありません。",
     "manage_consent_open_data": "オープンデータ",
     "consent_stream_fact_who": "誰が",
     "consent_stream_fact_who_value": "あなたです — このエージェントとの同意記録（現在は{from}）。",
@@ -3317,7 +3317,7 @@
     "consent_stream_fact_signs": "署名者",
     "consent_stream_fact_signs_value": "誰も署名しません。エージェントはこの変更を、あなたの鍵ではなくサインインIDのもとで、未署名の記録として提出します（CIRISServer#423）。",
     "add_fedid_already": "このデバイスには既にフェデレーションIDがあります。追加するものはありません — 2つ目を作成すると既存のものと衝突します。",
-    "add_fedid_traces_elsewhere": "推論トレースの送信は、このデバイスがアナウンスされた後、「データ」カード（マイアイテム › 共有したすべて › データ）で後から有効になります。",
+    "add_fedid_traces_elsewhere": "このデバイスがアナウンスされた後、データカード（{me} › {data}）で推論トレースの送信を後から有効にできます。",
     "add_fedid_sheet_title": "このフェデレーションIDを追加しますか？",
     "add_fedid_fact_who": "誰が",
     "add_fedid_fact_changes": "変更内容",
@@ -3690,7 +3690,7 @@
     "setup_path_existing_desc": "すでに他のデバイスでCIRISを使用しています。そのデバイスがこのデバイスを承認し、2つ目のアイデンティティは作成されません。",
     "setup_path_required": "最初に選択してください：新しいCIRIS IDを設定するか、このデバイスを既にお持ちのCIRIS IDに追加するか。",
     "add_device_title": "このデバイスをCIRIS IDに追加",
-    "add_device_desc": "他のデバイスで「マイアイテム › デバイスと鍵」を開き、「新しいリクエストを受け付ける」を選択してください。その後、ここからリクエストを送信してください。",
+    "add_device_desc": "他のデバイスで{me} › {my_devices}を開き、{accept}を選択してください。その後、ここからリクエストを送信してください。",
     "add_device_name_label": "このデバイスの名前（任意）",
     "add_device_name_hint": "例: S23 Phone、2023 Laptop",
     "add_device_contact_label": "あなたのCIRIS ID",
@@ -4853,7 +4853,30 @@
     "call_live_voice": "このルームで通話が進行中です。",
     "call_live_video": "このルームでビデオ通話が進行中です。",
     "call_live_yours": "あなたがこの通話を開始しました。",
-    "call_alert_ring_limit": "デバイスは、CIRISが開かれている間のみ着信音が鳴ります。"
+    "call_alert_ring_limit": "デバイスは、CIRISが開かれている間のみ着信音が鳴ります。",
+    "chats_empty": "まだチャットはありません。",
+    "chats_filter_empty": "{circle}にはまだ何もありません。",
+    "chats_order_by_name": "名前順に並べ替えられています。",
+    "chats_new_chat": "新しいチャット",
+    "chats_read_failed": "チャットを読み込めませんでした。",
+    "chats_agent_read_failed": "AIアシスタントのチャットを読み込めませんでした。",
+    "chats_person_unknown": "チャットを読み込み中のため、相手とのチャットがすでにあるかどうかはまだ分かりません。",
+    "chats_start_effect": "{who}にこのチャットへの招待が届き、承諾または辞退できます。",
+    "chats_start_signs": "あなた。このデバイスがあなたとして招待に署名します。",
+    "chats_start_confirm": "チャットを開始",
+    "people_groups_title": "グループ",
+    "people_groups_order": "名前順に並んでいます。",
+    "people_groups_empty": "まだグループに参加していません。",
+    "people_groups_read_failed": "あなたのグループを読み込めませんでした。もう一度お試しください。",
+    "people_notes_unread": "あなたのノートを読み込めませんでした。",
+    "people_result_remove": "連絡先を削除",
+    "people_result_decline": "招待を辞退",
+    "people_group_new": "新しいグループ",
+    "people_search_hint": "ユーザーを検索",
+    "people_chat_open": "チャットが開いています",
+    "group_page_late_note": "後から追加された人は、それ以前のメッセージをまだ読み取れません。",
+    "group_page_history_note": "誰が誰を追加したかは、まだ表示されません。",
+    "node_too_old_for_app": "このアプリには、このデバイス上でより新しいCIRISが必要です。ここでCIRISを更新してから、アプリをもう一度開いてください。"
   },
   "prompts": {
     "formatters": {
@@ -5760,7 +5783,11 @@
     "rail_open": "サイドバーを表示",
     "rail_close": "サイドバーを非表示",
     "back": "戻る",
-    "instrument_line": "自分のもの — どのサークルにも属さないもの"
+    "instrument_line": "自分のもの — どのサークルにも属さないもの",
+    "destination": {
+      "me": "自分",
+      "more": "その他"
+    }
   },
   "setup_validation_select_provider": "LLMプロバイダーを選択してください",
   "network_ops": {
@@ -6803,7 +6830,8 @@
       "owner_binding_missing": "初回起動時の ROOT 所有権取得には、完全な `owner_binding`（ユーザーが署名した delegates_to: エンベロープ + 署名 + key_id + 公開鍵）が必要です",
       "owner_binding_rejected": "このノードは所有者バインディングを拒否したため、所有権は取得されませんでした。",
       "store_unavailable": "このノードはストアに接続できなかったため、何も取得されませんでした。しばらくしてから再試行してください。",
-      "wrong_node": "指定された NodeCode はこのノードのアイデンティティと一致しません — 誤ったノードに接続している可能性があります"
+      "wrong_node": "指定された NodeCode はこのノードのアイデンティティと一致しません — 誤ったノードに接続している可能性があります",
+      "owned_by_another": "このデバイスはすでに他の人のものです。クレームできるのは所有者のみです。"
     },
     "link": {
       "ambiguous_handle": "アカウントIDかメールアドレスのいずれか一方を送信してください。両方は指定できません（それぞれ意味が異なります）。"
@@ -7737,5 +7765,11 @@
     "removal_delegated": "あなたのデバイスを削除できるのはあなただけです。",
     "removal_request_unknown": "このデバイスはその削除リクエストを見つけることができません。すでに終了している可能性があります。",
     "removal_objection_refused": "このデバイスがまだあなたのものであるという回答を保存できませんでした。しばらくしてからもう一度お試しください。"
+  },
+  "notice": {
+    "stop": {
+      "text": "このデバイス上のあなたのAIアシスタントは停止しています。所有者が再開するまで停止したままです。",
+      "not_resumed": "あなたのAIアシスタントは再開されませんでした。何も変更されていません。"
+    }
   }
 }

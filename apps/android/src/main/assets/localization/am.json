@@ -3143,7 +3143,7 @@
     "data_receipt_checked_at": "የተረጋገጠበት ጊዜ",
     "manage_consent_msg_ratified": "የሁለትዮሽ ማባዛት ጸድቋል — ሁለቱም ፈቃዶች አሉ።",
     "manage_consent_msg_partial": "ከፊል፦ ይህ መሣሪያ → አቻ {a}፣ አቻ → ይህ መሣሪያ {b}።",
-    "manage_consent_traces_elsewhere": "የዚህ ወኪል ስም-አልባ የማመዛዘን ትሬሶች ለCIRIS ማህበረሰብ ይላኩ ወይ የሚለው በውሂብ ካርድ ላይ (የእኔ ነገሮች › የተጋራሁት ሁሉ › ውሂብ) ይወሰናል፣ ቅንብሩም ከዚያ ተመልሶ ይነበባል። ቀደም ሲል ከዚህም ይጻፍ ነበር፤ አሁን ግን አንድ ተግባር አንድ ደጃፍ አለው።",
+    "manage_consent_traces_elsewhere": "የዚህ AI ረዳት ስም-አልባ የማመዛዘን ትሬሶች ለCIRIS ማህበረሰብ ይላኩ ወይ የሚለው በውሂብ ካርድ ላይ ({me} › {data}) ይወሰናል፣ ቅንብሩም ከዚያ ተመልሶ ይነበባል። ቀደም ሲል ከዚህም ይጻፍ ነበር፤ አሁን ግን አንድ ተግባር አንድ ደጃፍ አለው።",
     "manage_consent_open_data": "ውሂብ ክፈት",
     "consent_stream_fact_who": "ማን",
     "consent_stream_fact_who_value": "እርስዎ — ከዚህ ወኪል ጋር ያለዎት የስምምነት መዝገብ (አሁን {from})።",
@@ -3153,7 +3153,7 @@
     "consent_stream_fact_signs": "ማን ይፈርማል",
     "consent_stream_fact_signs_value": "ማንም አይፈርምም። ወኪሉ ለውጡን እንደ ያልተፈረመ መዝገብ በእርስዎ የመግቢያ መታወቂያ ስር ያመዘግባል፣ በእርስዎ ቁልፍ ስር አይደለም (CIRISServer#423)።",
     "add_fedid_already": "ይህ መሣሪያ አስቀድሞ የፌዴሬሽን መታወቂያ አለው። የሚጨመር ምንም ነገር የለም — ሁለተኛው ካለው ጋር ይጋጫል።",
-    "add_fedid_traces_elsewhere": "የማመዛዘን ዱካዎችን መላክ ይህ መሣሪያ ከታወቀ በኋላ፣ በውሂብ ካርድ (የእኔ ነገሮች › ያጋራኋቸው ነገሮች ሁሉ › ውሂብ) ላይ ይበራል።",
+    "add_fedid_traces_elsewhere": "የማመዛዘን ዱካዎችን መላክ ይህ መሣሪያ ከታወቀ በኋላ፣ በውሂብ ካርድ ({me} › {data}) ላይ ይበራል።",
     "add_fedid_sheet_title": "ይህን የፌዴሬሽን መታወቂያ ይጨመር?",
     "add_fedid_fact_who": "ማን",
     "add_fedid_fact_changes": "ምን ይለወጣል",
@@ -3701,7 +3701,7 @@
     "setup_path_existing_desc": "አስቀድመው CIRIS በሌላ መሣሪያ ይጠቀማሉ። ያ መሣሪያ ይህንን ያጸድቃል፣ ሁለተኛ ማንነትም አይፈጠርም።",
     "setup_path_required": "መጀመሪያ ይምረጡ፦ አዲስ CIRIS ID ያዋቅሩ፣ ወይም አስቀድመው ላለዎት ይህን መሣሪያ ይጨምሩ።",
     "add_device_title": "ይህን መሣሪያ ወደ የእርስዎ CIRIS ID መጨመር",
-    "add_device_desc": "በሌላ መሣሪያዎ ላይ፣ የኔ ነገሮች › መሣሪያዎች እና ቁልፎች የሚለውን ይክፈቱ እና አዳዲስ ጥያቄዎችን ተቀበል የሚለውን ይምረጡ። ከዚያ ጥያቄውን ከዚህ ይላኩ።",
+    "add_device_desc": "በሌላ መሣሪያዎ ላይ፣ {me} › {my_devices}ን ይክፈቱ እና {accept}ን ይምረጡ። ከዚያ ጥያቄውን ከዚህ ይላኩ።",
     "add_device_name_label": "ይህን መሳሪያ ይሰይሙ (አማራጭ)",
     "add_device_name_hint": "ለምሳሌ፦ S23 ስልክ፣ 2023 ላፕቶፕ",
     "add_device_contact_label": "የእርስዎ CIRIS ID",
@@ -4853,7 +4853,30 @@
     "call_live_video": "በዚህ ክፍል ውስጥ የቪዲዮ ጥሪ በመካሄድ ላይ ነው።",
     "call_live_yours": "ይህን ጥሪ እርስዎ ጀምረዋል።",
     "call_alert_ring_limit": "መሣሪያ የሚደውለው CIRIS በእሱ ላይ ክፍት ሆኖ ሳለ ብቻ ነው።",
-    "identity_roster_unreadable": "መሣሪያዎችዎ አሁን ሊታዩ አይችሉም። አንዳንዶቹ ከዚህ ዝርዝር ጠፍተው ሊሆን ይችላል።"
+    "identity_roster_unreadable": "መሣሪያዎችዎ አሁን ሊታዩ አይችሉም። አንዳንዶቹ ከዚህ ዝርዝር ጠፍተው ሊሆን ይችላል።",
+    "chats_empty": "እስካሁን ምንም ውይይቶች የሉም።",
+    "chats_filter_empty": "{circle} ውስጥ እስካሁን ምንም የለም።",
+    "chats_order_by_name": "በስም ተደርድሯል።",
+    "chats_new_chat": "አዲስ ውይይት",
+    "chats_read_failed": "የእርስዎ ውይይቶች ሊጫኑ አልቻሉም።",
+    "chats_agent_read_failed": "የእርስዎ AI ረዳት ውይይት ሊጫን አልቻለም።",
+    "chats_person_unknown": "የእርስዎ ውይይቶች እስካሁን በመጫን ላይ ናቸው፣ ስለዚህ ከእነሱ ጋር አስቀድሞ ውይይት ያለዎት እንደሆነ ገና አይታወቅም።",
+    "chats_start_effect": "{who} ለዚህ ውይይት ግብዣ ያገኛሉ እና መቀበል ወይም አለመቀበል ይችላሉ።",
+    "chats_start_signs": "እርስዎ። ይህ መሣሪያ ግብዣውን እንደ እርስዎ ይፈርማል።",
+    "chats_start_confirm": "ውይይት ጀምር",
+    "people_groups_title": "ቡድኖች",
+    "people_groups_order": "በስም ተደርድሯል።",
+    "people_groups_empty": "ገና በምንም ቡድን ውስጥ የሉም።",
+    "people_groups_read_failed": "ቡድኖችዎ ሊጫኑ አልቻሉም። እንደገና ይሞክሩ።",
+    "people_notes_unread": "ማስታወሻዎችዎ ሊጫኑ አልቻሉም።",
+    "people_result_remove": "እውቂያ ያስወግዱ",
+    "people_result_decline": "ግብዣ ውድቅ ያድርጉ",
+    "people_group_new": "አዲስ ቡድን",
+    "people_search_hint": "ሰዎችን ይፈልጉ",
+    "people_chat_open": "ውይይት ክፍት",
+    "group_page_late_note": "በኋላ የተጨመረ ሰው ቀደም ያሉ መልዕክቶችን እስካሁን ማንበብ አይችልም።",
+    "group_page_history_note": "ማን ለማን እንደጨመረ እስካሁን አይታይም።",
+    "node_too_old_for_app": "ይህ መተግበሪያ በዚህ መሣሪያ ላይ የበለጠ አዲስ CIRIS ያስፈልገዋል። CIRISን እዚህ ያዘምኑ፣ ከዚያ መተግበሪያውን እንደገና ይክፈቱ።"
   },
   "prompts": {
     "formatters": {
@@ -5760,7 +5783,11 @@
     "rail_open": "ጎኑን አሳይ",
     "rail_close": "ጎኑን ደብቅ",
     "back": "ወደ ኋላ",
-    "instrument_line": "የእርስዎ ነገሮች — በክበብ ውስጥ ያልሆኑ"
+    "instrument_line": "የእርስዎ ነገሮች — በክበብ ውስጥ ያልሆኑ",
+    "destination": {
+      "me": "እኔ",
+      "more": "ተጨማሪ"
+    }
   },
   "setup_validation_select_provider": "የLLM አቅራቢ ይምረጡ",
   "network_ops": {
@@ -6803,7 +6830,8 @@
       "owner_binding_missing": "የመጀመሪያ-ጊዜ ROOT ጥያቄ ሙሉ `owner_binding` መያዝ አለበት (በተጠቃሚ የተፈረመ delegates_to: ጥቅል + ፊርማዎች + key_id + pubkeys)",
       "owner_binding_rejected": "ይህ ኖድ የባለቤት ማሰሪያውን ከልክሏል፣ ስለዚህ አልተያዘም።",
       "store_unavailable": "ይህ ኖድ ማከማቻውን ማግኘት አልቻለም፣ ስለዚህ ምንም አልተያዘም። በቅርቡ እንደገና ይሞክሩ።",
-      "wrong_node": "የቀረበው NodeCode ከዚህ ኖድ ማንነት ጋር አይዛመድም — የተሳሳተ ኖድ ላይ ደርሰው ይሆናል"
+      "wrong_node": "የቀረበው NodeCode ከዚህ ኖድ ማንነት ጋር አይዛመድም — የተሳሳተ ኖድ ላይ ደርሰው ይሆናል",
+      "owned_by_another": "ይህ መሣሪያ አስቀድሞ የሌላ ሰው ነው። ባለቤቱ ብቻ ሊይዘው ይችላል።"
     },
     "link": {
       "ambiguous_handle": "የመለያ መለያ ቁጥር ወይም የኢሜይል አድራሻ — ከሁለቱ አንዱን ብቻ ይላኩ፤ ሁለቱንም አይላኩ፣ የተለያዩ ነገሮችን ስለሚያመለክቱ።"
@@ -7737,5 +7765,11 @@
     "removal_delegated": "ከመሣሪያዎችዎ ውስጥ አንዱን ማስወገድ የሚችሉት እርስዎ ብቻ ነው።",
     "removal_request_unknown": "ይህ መሣሪያ ያን የማስወገድ ጥያቄ ማግኘት አይችልም። ቀድሞውኑ አልቆ ሊሆን ይችላል።",
     "removal_objection_refused": "ይህ መሣሪያ አሁንም የእርስዎ መሆኑን የሰጡት መልስ ሊቀመጥ አልቻለም። ከጥቂት ጊዜ በኋላ እንደገና ይሞክሩ።"
+  },
+  "notice": {
+    "stop": {
+      "text": "በዚህ መሣሪያ ላይ ያለው የእርስዎ AI ረዳት ቆሟል። ባለቤቱ እስኪያስቀጥለው ድረስ ቆሞ ይቆያል።",
+      "not_resumed": "የእርስዎ AI ረዳት አልተቀጠለም። ምንም አልተለወጠም።"
+    }
   }
 }

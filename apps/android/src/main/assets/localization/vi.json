@@ -3659,7 +3659,7 @@
     "data_receipt_checked_at": "Đã kiểm tra lúc",
     "manage_consent_msg_ratified": "Sao chép song phương đã được xác nhận — cả hai quyền cấp đều có mặt.",
     "manage_consent_msg_partial": "Một phần: thiết bị này → bên ngang hàng {a}, bên ngang hàng → thiết bị này {b}.",
-    "manage_consent_traces_elsewhere": "Việc dấu vết suy luận ẩn danh của trợ lý AI này có được gửi đến cộng đồng CIRIS hay không được quyết định trên thẻ Dữ liệu (Mục của tôi › Mọi thứ tôi đã chia sẻ › Dữ liệu), nơi cài đặt được đọc lại. Trước đây điều này cũng có thể được ghi từ đây; giờ một hành động chỉ có một cửa.",
+    "manage_consent_traces_elsewhere": "Việc dấu vết suy luận ẩn danh của trợ lý AI này có được gửi đến cộng đồng CIRIS hay không được quyết định trên thẻ Dữ liệu ({me} › {data}), nơi cài đặt được đọc lại. Trước đây điều này cũng có thể được ghi từ đây; giờ mỗi thao tác chỉ được thực hiện từ một nơi.",
     "manage_consent_open_data": "Dữ liệu mở",
     "consent_stream_fact_who": "Ai",
     "consent_stream_fact_who_value": "Bạn — bản ghi đồng ý của bạn với trợ lý AI này (hiện tại {from}).",
@@ -3669,7 +3669,7 @@
     "consent_stream_fact_signs": "Ai ký",
     "consent_stream_fact_signs_value": "Không ai cả. Tác nhân nộp thay đổi này như một bản ghi không có chữ ký dưới id đăng nhập của bạn, không phải dưới khóa của bạn (CIRISServer#423).",
     "add_fedid_already": "Thiết bị này đã có một ID liên bang. Không có gì để thêm — một ID thứ hai sẽ xung đột với nó.",
-    "add_fedid_traces_elsewhere": "Việc gửi dấu vết suy luận được bật sau, trên thẻ Dữ liệu (Đồ của tôi › Mọi thứ tôi đã chia sẻ › Dữ liệu), một khi thiết bị này được công bố.",
+    "add_fedid_traces_elsewhere": "Việc gửi các dấu vết suy luận sẽ được bật sau, trên thẻ Dữ liệu ({me} › {data}), khi thiết bị này được công bố.",
     "add_fedid_sheet_title": "Thêm ID liên bang này?",
     "add_fedid_fact_who": "Ai",
     "add_fedid_fact_changes": "Điều gì thay đổi",
@@ -4033,7 +4033,7 @@
     "setup_path_existing_desc": "Bạn đã sử dụng CIRIS trên một thiết bị khác. Thiết bị đó sẽ chấp thuận thiết bị này, và không có danh tính thứ hai nào được tạo.",
     "setup_path_required": "Hãy chọn trước: thiết lập một CIRIS ID mới, hoặc thêm thiết bị này vào một CIRIS ID bạn đã có.",
     "add_device_title": "Thêm thiết bị này vào CIRIS ID của bạn",
-    "add_device_desc": "Trên thiết bị khác của bạn, mở Đồ của tôi › Thiết bị & khóa rồi chọn Chấp nhận yêu cầu mới. Sau đó gửi yêu cầu từ đây.",
+    "add_device_desc": "Trên thiết bị khác của bạn, hãy mở {me} › {my_devices} và chọn {accept}. Sau đó gửi yêu cầu từ đây.",
     "add_device_name_label": "Đặt tên cho thiết bị này (tùy chọn)",
     "add_device_name_hint": "ví dụ: S23 Phone, 2023 Laptop",
     "add_device_contact_label": "CIRIS ID của bạn",
@@ -5188,7 +5188,30 @@
     "call_live_voice": "Một cuộc gọi đang diễn ra trong phòng này.",
     "call_live_video": "Một cuộc gọi video đang diễn ra trong phòng này.",
     "call_live_yours": "Bạn đã bắt đầu cuộc gọi này.",
-    "call_alert_ring_limit": "Thiết bị chỉ đổ chuông khi CIRIS đang mở trên đó."
+    "call_alert_ring_limit": "Thiết bị chỉ đổ chuông khi CIRIS đang mở trên đó.",
+    "group_page_late_note": "Người được thêm sau đó chưa thể đọc các tin nhắn trước đó.",
+    "group_page_history_note": "Ai đã thêm ai chưa được hiển thị.",
+    "people_groups_title": "Nhóm",
+    "people_groups_order": "Được sắp xếp theo tên.",
+    "people_groups_empty": "Bạn chưa ở trong nhóm nào.",
+    "people_groups_read_failed": "Không thể tải các nhóm của bạn. Hãy thử lại.",
+    "people_notes_unread": "Không thể tải các ghi chú của bạn.",
+    "people_result_remove": "Xóa liên hệ",
+    "people_result_decline": "Từ chối lời mời",
+    "people_group_new": "Nhóm mới",
+    "people_search_hint": "Tìm kiếm người",
+    "people_chat_open": "Trò chuyện đã mở",
+    "chats_empty": "Chưa có cuộc trò chuyện nào.",
+    "chats_filter_empty": "Chưa có gì trong {circle}.",
+    "chats_order_by_name": "Được sắp xếp theo tên.",
+    "chats_new_chat": "Cuộc trò chuyện mới",
+    "chats_read_failed": "Không thể tải các cuộc trò chuyện của bạn.",
+    "chats_agent_read_failed": "Cuộc trò chuyện với trợ lý AI của bạn không thể được tải.",
+    "chats_person_unknown": "Các cuộc trò chuyện của bạn vẫn đang được tải, nên chưa rõ liệu bạn đã có cuộc trò chuyện nào với họ hay chưa.",
+    "chats_start_effect": "{who} sẽ nhận được lời mời tham gia cuộc trò chuyện này và có thể chấp nhận hoặc từ chối.",
+    "chats_start_signs": "Bạn. Thiết bị này ký lời mời với tư cách là bạn.",
+    "chats_start_confirm": "Bắt đầu trò chuyện",
+    "node_too_old_for_app": "Ứng dụng này cần một phiên bản CIRIS mới hơn trên thiết bị này. Hãy cập nhật CIRIS tại đây, rồi mở lại ứng dụng."
   },
   "network": {
     "title": "Mạng",
@@ -5760,7 +5783,11 @@
     "rail_open": "Hiển thị thanh bên",
     "rail_close": "Ẩn thanh bên",
     "back": "Quay lại",
-    "instrument_line": "những thứ của riêng bạn — không nằm trong một vòng tròn"
+    "instrument_line": "những thứ của riêng bạn — không nằm trong một vòng tròn",
+    "destination": {
+      "me": "Tôi",
+      "more": "Thêm"
+    }
   },
   "setup_validation_select_provider": "Chọn nhà cung cấp LLM",
   "network_ops": {
@@ -6803,7 +6830,8 @@
       "owner_binding_missing": "yêu cầu xác lập quyền ROOT lần đầu phải kèm theo một `owner_binding` đầy đủ (gói delegates_to: được người dùng ký + các chữ ký + key_id + các khóa công khai)",
       "owner_binding_rejected": "Nút này đã từ chối liên kết chủ sở hữu, nên quyền sở hữu không được xác lập.",
       "store_unavailable": "Nút này không thể truy cập kho lưu trữ của nó, nên không có gì được xác lập. Hãy thử lại sau ít lâu.",
-      "wrong_node": "NodeCode được cung cấp không khớp với danh tính của nút này — có thể bạn đã kết nối sai nút"
+      "wrong_node": "NodeCode được cung cấp không khớp với danh tính của nút này — có thể bạn đã kết nối sai nút",
+      "owned_by_another": "Thiết bị này đã thuộc về người khác. Chỉ chủ sở hữu của nó mới có thể xác lập quyền sở hữu."
     },
     "link": {
       "ambiguous_handle": "Chỉ gửi mã tài khoản hoặc địa chỉ email, không gửi cả hai — chúng có ý nghĩa khác nhau."
@@ -7737,5 +7765,11 @@
     "removal_delegated": "Chỉ bạn mới có thể gỡ bỏ một trong các thiết bị của bạn.",
     "removal_request_unknown": "Thiết bị này không thể tìm thấy yêu cầu gỡ bỏ đó. Yêu cầu có thể đã kết thúc.",
     "removal_objection_refused": "Câu trả lời của bạn rằng thiết bị này vẫn thuộc về bạn không thể được lưu. Hãy thử lại trong giây lát."
+  },
+  "notice": {
+    "stop": {
+      "text": "Trợ lý AI của bạn trên thiết bị này đã bị dừng. Nó sẽ vẫn ở trạng thái dừng cho đến khi chủ sở hữu của nó tiếp tục nó.",
+      "not_resumed": "Trợ lý AI của bạn chưa được tiếp tục. Không có gì bị thay đổi."
+    }
   }
 }

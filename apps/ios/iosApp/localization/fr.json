@@ -3324,7 +3324,7 @@
     "data_receipt_checked_at": "Vérifié le",
     "manage_consent_msg_ratified": "Réplication bilatérale ratifiée — les deux autorisations sont présentes.",
     "manage_consent_msg_partial": "Partiel : cet appareil → pair {a}, pair → cet appareil {b}.",
-    "manage_consent_traces_elsewhere": "Le fait que les traces de raisonnement anonymes de cet assistant IA soient envoyées à la communauté CIRIS se décide sur la carte Données (Mes affaires › Tout ce que j'ai partagé › Données), où le paramètre est relu. Cela pouvait auparavant aussi être modifié depuis ici ; un même geste n'a désormais qu'une seule porte.",
+    "manage_consent_traces_elsewhere": "Le fait que les traces de raisonnement anonymes de cet assistant IA soient envoyées à la communauté CIRIS se décide sur la carte Données ({me} › {data}), où le paramètre est relu. Cela pouvait auparavant aussi être modifié depuis ici ; un même geste n'a désormais qu'une seule porte.",
     "manage_consent_open_data": "Données ouvertes",
     "consent_stream_fact_who": "Qui",
     "consent_stream_fact_who_value": "Vous — votre enregistrement de consentement avec cet assistant IA (actuellement {from}).",
@@ -3334,7 +3334,7 @@
     "consent_stream_fact_signs": "Qui signe",
     "consent_stream_fact_signs_value": "Personne. L'assistant IA dépose la modification comme un enregistrement non signé sous votre identifiant de connexion, et non sous votre clé (CIRISServer#423).",
     "add_fedid_already": "Cet appareil possède déjà un identifiant de fédération. Il n'y a rien à ajouter — un second entrerait en collision avec lui.",
-    "add_fedid_traces_elsewhere": "L'envoi des traces de raisonnement est activé plus tard, sur la fiche Données (Mes affaires › Tout ce que j'ai partagé › Données), une fois cet appareil annoncé.",
+    "add_fedid_traces_elsewhere": "L'envoi des traces de raisonnement est activé plus tard, sur la fiche Données ({me} › {data}), une fois cet appareil annoncé.",
     "add_fedid_sheet_title": "Ajouter cet identifiant de fédération ?",
     "add_fedid_fact_who": "Qui",
     "add_fedid_fact_changes": "Ce qui change",
@@ -3699,7 +3699,7 @@
     "setup_path_existing_desc": "Vous utilisez déjà CIRIS sur un autre appareil. Cet autre appareil approuve celui-ci, et aucune seconde identité n'est créée.",
     "setup_path_required": "Choisissez d'abord : configurer un nouveau CIRIS ID, ou ajouter cet appareil à un CIRIS ID que vous possédez déjà.",
     "add_device_title": "Ajouter cet appareil à votre CIRIS ID",
-    "add_device_desc": "Sur votre autre appareil, ouvrez Mes affaires › Appareils et clés, puis choisissez Accepter les nouvelles demandes. Envoyez ensuite la demande depuis ici.",
+    "add_device_desc": "Sur votre autre appareil, ouvrez {me} › {my_devices} et choisissez {accept}. Envoyez ensuite la demande depuis ici.",
     "add_device_name_label": "Nommez cet appareil (facultatif)",
     "add_device_name_hint": "par ex. S23 Phone, Ordinateur portable 2023",
     "add_device_contact_label": "Votre CIRIS ID",
@@ -4853,7 +4853,30 @@
     "call_live_voice": "Un appel est en cours dans ce salon.",
     "call_live_video": "Un appel vidéo est en cours dans ce salon.",
     "call_live_yours": "Vous avez démarré cet appel.",
-    "identity_roster_unreadable": "Vos appareils ne peuvent pas être affichés pour le moment. Certains peuvent manquer dans cette liste."
+    "identity_roster_unreadable": "Vos appareils ne peuvent pas être affichés pour le moment. Certains peuvent manquer dans cette liste.",
+    "chats_empty": "Aucun chat pour l'instant.",
+    "chats_filter_empty": "Rien dans {circle} pour l'instant.",
+    "chats_order_by_name": "Trié par nom.",
+    "chats_new_chat": "Nouveau chat",
+    "chats_read_failed": "Vos chats n'ont pas pu être chargés.",
+    "chats_agent_read_failed": "Le chat de votre assistant IA n'a pas pu être chargé.",
+    "chats_person_unknown": "Vos chats sont encore en cours de chargement, on ne sait donc pas encore si vous en avez déjà un avec cette personne.",
+    "chats_start_effect": "{who} reçoit une invitation à ce chat et peut l'accepter ou la refuser.",
+    "chats_start_signs": "Vous. Cet appareil signe l'invitation en votre nom.",
+    "chats_start_confirm": "Démarrer le chat",
+    "people_groups_title": "Groupes",
+    "people_groups_order": "Triés par nom.",
+    "people_groups_empty": "Vous ne faites partie d'aucun groupe pour le moment.",
+    "people_groups_read_failed": "Vos groupes n'ont pas pu être chargés. Réessayez.",
+    "people_notes_unread": "Vos notes n'ont pas pu être chargées.",
+    "people_result_remove": "Supprimer le contact",
+    "people_result_decline": "Refuser l'invitation",
+    "people_group_new": "Nouveau groupe",
+    "people_search_hint": "Rechercher des personnes",
+    "people_chat_open": "Discussion ouverte",
+    "group_page_late_note": "Une personne ajoutée plus tard ne peut pas encore lire les messages antérieurs.",
+    "group_page_history_note": "Qui a ajouté qui n'est pas encore affiché.",
+    "node_too_old_for_app": "Cette application a besoin d'une version plus récente de CIRIS sur cet appareil. Mettez à jour CIRIS ici, puis rouvrez l'application."
   },
   "prompts": {
     "formatters": {
@@ -5785,7 +5808,11 @@
     "rail_open": "Afficher le panneau latéral",
     "rail_close": "Masquer le panneau latéral",
     "back": "Retour",
-    "instrument_line": "Vos propres affaires — pas dans un cercle"
+    "instrument_line": "Vos propres affaires — pas dans un cercle",
+    "destination": {
+      "me": "Moi",
+      "more": "Plus"
+    }
   },
   "setup_validation_select_provider": "Sélectionnez un fournisseur LLM",
   "network_ops": {
@@ -6828,7 +6855,8 @@
       "owner_binding_missing": "la revendication ROOT de premier démarrage doit contenir un `owner_binding` complet (l'enveloppe delegates_to: signée par l'utilisateur + signatures + key_id + clés publiques)",
       "owner_binding_rejected": "Ce nœud a refusé la liaison de propriétaire : il n'a donc pas été revendiqué.",
       "store_unavailable": "Ce nœud n'a pas pu joindre son magasin, rien n'a donc été revendiqué. Réessayez dans un instant.",
-      "wrong_node": "le NodeCode fourni ne correspond pas à l'identité de ce nœud — vous avez peut-être atteint le mauvais nœud"
+      "wrong_node": "le NodeCode fourni ne correspond pas à l'identité de ce nœud — vous avez peut-être atteint le mauvais nœud",
+      "owned_by_another": "Cet appareil appartient déjà à quelqu'un d'autre. Seul son propriétaire peut le revendiquer."
     },
     "link": {
       "ambiguous_handle": "Envoyez soit un identifiant de compte, soit une adresse e-mail, mais pas les deux — ils n'ont pas la même signification."
@@ -7762,5 +7790,11 @@
     "removal_delegated": "Vous seul pouvez supprimer l'un de vos appareils.",
     "removal_request_unknown": "Cet appareil ne trouve pas cette demande de suppression. Elle est peut-être déjà terminée.",
     "removal_objection_refused": "Votre réponse indiquant que cet appareil est toujours le vôtre n'a pas pu être enregistrée. Réessayez dans un instant."
+  },
+  "notice": {
+    "stop": {
+      "text": "Votre assistant IA sur cet appareil est arrêté. Il reste arrêté jusqu'à ce que son propriétaire le reprenne.",
+      "not_resumed": "Votre assistant IA n'a pas été repris. Rien n'a changé."
+    }
   }
 }

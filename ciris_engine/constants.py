@@ -6,11 +6,11 @@ from typing import List
 from ciris_engine.schemas.runtime.canonical_peer import CanonicalBootstrapPeer
 
 # Version information
-CIRIS_VERSION = "3.0.12-stable"
+CIRIS_VERSION = "3.0.13-stable"
 ACCORD_VERSION = "1.2-Beta"
 CIRIS_VERSION_MAJOR = 3
 CIRIS_VERSION_MINOR = 0
-CIRIS_VERSION_PATCH = 12
+CIRIS_VERSION_PATCH = 13
 CIRIS_VERSION_BUILD = 0
 CIRIS_VERSION_STAGE = "stable"
 CIRIS_CODENAME = "Context Engineering"  # Codename for this release

@@ -3447,7 +3447,7 @@
     "data_receipt_checked_at": "Checked at",
     "manage_consent_msg_ratified": "Bilateral replication ratified — both grants present.",
     "manage_consent_msg_partial": "Partial: this device → peer {a}, peer → this device {b}.",
-    "manage_consent_traces_elsewhere": "Whether this AI assistant's anonymous reasoning traces are sent to the CIRIS community is decided on the Data card (My things › Everything I shared › Data), where the setting is read back. It used to be written from here as well; one act now has one door.",
+    "manage_consent_traces_elsewhere": "Whether this AI assistant's anonymous reasoning traces are sent to the CIRIS community is decided on the Data card ({me} › {data}), where the setting is read back. It used to be written from here as well; one act now has one door.",
     "manage_consent_open_data": "Open Data",
     "consent_stream_fact_who": "Who",
     "consent_stream_fact_who_value": "You — your consent record with this AI assistant (currently {from}).",
@@ -3457,7 +3457,7 @@
     "consent_stream_fact_signs": "Who signs",
     "consent_stream_fact_signs_value": "Nobody. The AI assistant files the change as an unsigned record under your sign-in id, not under your key (CIRISServer#423).",
     "add_fedid_already": "This device already has a federation ID. There is nothing to add — a second one would collide with it.",
-    "add_fedid_traces_elsewhere": "Sending reasoning traces is turned on later, on the Data card (My things › Everything I shared › Data), once this device is announced.",
+    "add_fedid_traces_elsewhere": "Sending reasoning traces is turned on later, on the Data card ({me} › {data}), once this device is announced.",
     "add_fedid_sheet_title": "Add this federation ID?",
     "add_fedid_fact_who": "Who",
     "add_fedid_fact_changes": "What changes",
@@ -3813,7 +3813,7 @@
     "setup_path_existing_desc": "You already use CIRIS on another device. That device approves this one, and no second identity is made.",
     "setup_path_required": "Choose first: set up a new CIRIS ID, or add this device to one you already have.",
     "add_device_title": "Add this device to your CIRIS ID",
-    "add_device_desc": "On your other device, open My things › Devices & keys and choose Accept new requests. Then send the request from here.",
+    "add_device_desc": "On your other device, open {me} › {my_devices} and choose {accept}. Then send the request from here.",
     "add_device_name_label": "Name this device (optional)",
     "add_device_name_hint": "e.g. S23 Phone, 2023 Laptop",
     "add_device_contact_label": "Your CIRIS ID",
@@ -4976,7 +4976,30 @@
     "call_live_voice": "A call is in progress in this room.",
     "call_live_video": "A video call is in progress in this room.",
     "call_live_yours": "You started this call.",
-    "call_alert_ring_limit": "A device rings only while CIRIS is open on it."
+    "call_alert_ring_limit": "A device rings only while CIRIS is open on it.",
+    "people_groups_title": "Groups",
+    "people_groups_order": "Sorted by name.",
+    "people_groups_empty": "You aren't in a group yet.",
+    "people_groups_read_failed": "Your groups couldn't be loaded. Try again.",
+    "people_notes_unread": "Your notes couldn't be loaded.",
+    "people_result_remove": "Remove contact",
+    "people_result_decline": "Decline invitation",
+    "people_group_new": "New group",
+    "people_search_hint": "Search people",
+    "people_chat_open": "Chat open",
+    "group_page_late_note": "Someone added later can't read earlier messages yet.",
+    "group_page_history_note": "Who added whom isn't shown yet.",
+    "chats_empty": "No chats yet.",
+    "chats_filter_empty": "Nothing in {circle} yet.",
+    "chats_order_by_name": "Sorted by name.",
+    "chats_new_chat": "New chat",
+    "chats_read_failed": "Your chats couldn't be loaded.",
+    "chats_agent_read_failed": "Your AI assistant's chat couldn't be loaded.",
+    "chats_person_unknown": "Your chats are still loading, so it isn't known yet whether you already have one with them.",
+    "chats_start_effect": "{who} gets an invitation to this chat and can accept or decline it.",
+    "chats_start_signs": "You. This device signs the invitation as you.",
+    "chats_start_confirm": "Start chat",
+    "node_too_old_for_app": "This app needs a newer CIRIS on this device. Update CIRIS here, then open the app again."
   },
   "conscience": {
     "repeated_speak_guidance": "You already spoke in response to this task, do not speak twice unless your first utterance was so grossly inadequate you must correct yourself, and if so, start with, 'I apologize'",
@@ -5787,7 +5810,11 @@
     "rail_open": "Show the side panel",
     "rail_close": "Hide the side panel",
     "back": "Back",
-    "instrument_line": "your own things — not in a circle"
+    "instrument_line": "your own things — not in a circle",
+    "destination": {
+      "me": "Me",
+      "more": "More"
+    }
   },
   "setup_validation_select_provider": "Select an LLM provider",
   "network_ops": {
@@ -6830,7 +6857,8 @@
       "owner_binding_missing": "first-run ROOT claim must carry a complete `owner_binding` (the user-signed delegates_to: envelope + signatures + key_id + pubkeys)",
       "owner_binding_rejected": "This node refused the owner binding, so it wasn't claimed.",
       "store_unavailable": "This node couldn't reach its store, so nothing was claimed. Try again shortly.",
-      "wrong_node": "supplied NodeCode does not match this node's identity — you may have reached the wrong node"
+      "wrong_node": "supplied NodeCode does not match this node's identity — you may have reached the wrong node",
+      "owned_by_another": "This device already belongs to someone else. Only its owner can claim it."
     },
     "link": {
       "ambiguous_handle": "Send either an account id or an email address, not both — they mean different things."
@@ -7762,5 +7790,11 @@
     "removal_delegated": "Only you can remove one of your devices.",
     "removal_request_unknown": "This device can't find that removal request. It may have ended already.",
     "removal_objection_refused": "Your answer that this device is still yours couldn't be saved. Try again in a moment."
+  },
+  "notice": {
+    "stop": {
+      "text": "Your AI assistant on this device is stopped. It stays stopped until its owner resumes it.",
+      "not_resumed": "Your AI assistant was not resumed. Nothing changed."
+    }
   }
 }

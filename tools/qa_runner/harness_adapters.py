@@ -36,8 +36,10 @@ processes on Windows (a process group stopped with `taskkill /T`; the venv's `Sc
             never started.
 
   ai        (a with-AI first run) the mock model (`model: mock:<name>`): the agent `node` started already runs with
-            --mock-llm, so this hands the engine that agent (leg.agent_url). A real provider is `unimplemented` by
-            name until the agent is started with that provider's key; it never falls back to mock.
+            --mock-llm, so this hands the engine that agent (leg.agent_url). A real provider
+            (`model: openrouter:<model id>`): `node` started the agent with NO model, as a person's install
+            starts, and the card first run types the provider, the model and the key into the wizard; it never
+            falls back to mock.
 """
 
 from __future__ import annotations
@@ -78,6 +80,34 @@ AGENT_PID, APP_PID = "agent.pid", "app.pid"
 IS_WINDOWS = os.name == "nt"
 #: The harness's mock-model provider (ciris_harness.with_ai.MOCK): `mock:<name>` is a with-AI run on the mock model.
 MOCK_PROVIDER = "mock"
+
+
+def wants_mock(leg: "LegLike") -> bool:
+    """Whether this leg's agent starts on the mock model. Only a real provider asked for by name
+    (`model: <provider>:<model id>`) starts it without: then the wizard sets the model, as on a person's install.
+    The engine sets leg.model before bring-up; HARNESS_MODEL is the same text on the leg step, read when a host
+    part runs before the engine has filled leg.model in."""
+    provider = str((getattr(leg, "model", None) or {}).get("provider", ""))
+    if not provider:
+        provider = os.environ.get("HARNESS_MODEL", "").partition(":")[0]
+    return provider in ("", MOCK_PROVIDER)
+
+
+def llm_args(leg: "LegLike") -> str:
+    return "--mock-llm" if wants_mock(leg) else ""
+
+
+def _live_ai(leg: "LegLike", agent: str, how: str) -> str:
+    """The `ai` part on a real provider: the agent must be up and must NOT be on the mock model."""
+    if "--mock-llm" in leg.vars.get("llm_args", "").split():
+        raise LegFailed(f"{leg.model.get('asked', 'a real provider')!r} was asked for and the agent was started "
+                        "on the mock model; a live leg never runs on mock")
+    if not agent or not _answers(f"{agent}/v1/system/health"):
+        raise LegFailed(f"the agent at {agent or '(not started)'} does not answer /v1/system/health")
+    leg.agent_url = agent
+    leg.info["model_asked"] = f"{leg.model.get('provider', '')}:{leg.model.get('id', '')}"
+    return (f"the agent at {agent} was started with no model ({how}); the card first run types "
+            f"{leg.model.get('provider', '')}:{leg.model.get('id', '')} and its key into the wizard")
 
 
 class LegFailed(RuntimeError):
@@ -137,6 +167,19 @@ class LegPaths:
     @property
     def app_log(self) -> Path:
         return self.evidence / "desktop-app.log"
+
+
+def _answers(url: str, within_s: float = 30.0) -> bool:
+    """`url` answers 200 within `within_s`, asked again while it does not. One 3 s ask is not a reading of a phone's
+    agent: on a CI emulator it missed a healthy agent that was busy loading the setup screen's adapters (run
+    50667551922, android `ai`: health passed 8 s before and the agent logged requests 3 s before)."""
+    deadline = time.monotonic() + within_s
+    while True:
+        if _http_ok(url, timeout=5.0):
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(2.0)
 
 
 def _http_ok(url: str, timeout: float = 3.0) -> bool:
@@ -395,7 +438,7 @@ class AgentDesktopHost:
             raise LegFailed(f"Java 17+ is required, found {version!r} at {java}")
         paths = LegPaths(Path(leg.work), Path(leg.evidence))
         # Set before the mesh clock: the log gate measures {incidents_log} as the clock starts (the `node` step).
-        leg.vars.update({"incidents_log": str(paths.incidents_log), "llm_args": "--mock-llm",
+        leg.vars.update({"incidents_log": str(paths.incidents_log), "llm_args": llm_args(leg),
                          "ciris_home": str(paths.home), "java": java})
         leg.info["java"] = f"{java} ({version})"
         display = "xvfb-run" if self.platform == "linux" else "the runner's desktop session"
@@ -457,7 +500,7 @@ class AgentDesktopHost:
             **leg.node_env,
         }
         argv = [python, "-m", "main", "--adapter", "api", "--port", str(AGENT_PORT),
-                *leg.vars.get("llm_args", "--mock-llm").split()]
+                *leg.vars.get("llm_args", llm_args(leg)).split()]
         proc = _start(argv, env, paths.agent_log, Path(leg.work) / AGENT_PID, Path(leg.work).parent,
                       cwd=Path(leg.work))
         agent = f"http://127.0.0.1:{AGENT_PORT}"
@@ -527,7 +570,7 @@ class AgentDesktopHost:
             raise LegFailed(f"the automation server answers and the app composed nothing in {left:.0f}s: "
                             f"{_tail(paths.app_log)}")
         agent = leg.vars["agent_url"]
-        if not _http_ok(f"{agent}/v1/system/health"):
+        if not _answers(f"{agent}/v1/system/health"):
             raise LegFailed(f"the agent stopped answering {agent}/v1/system/health: {_tail(paths.agent_log)}")
         return f"the automation server answers at {leg.test_url} ({n} elements drawn); the agent is healthy"
 
@@ -549,16 +592,12 @@ class AgentDesktopHost:
     # ai (the with-AI first run)
 
     def ai(self, leg: LegLike, timeout_s: float) -> str:
-        provider = str(leg.model.get("provider", ""))
-        if provider != MOCK_PROVIDER:
-            raise _unimplemented(
-                f"a with-AI first run on provider {provider!r} needs the agent started with that provider's key; "
-                "this host starts it with --mock-llm only, so only `mock:<name>` is a with-AI run here"
-            )
+        if not wants_mock(leg):
+            return _live_ai(leg, leg.vars.get("agent_url", ""), "no --mock-llm")
         if "--mock-llm" not in leg.vars.get("llm_args", "").split():
             raise LegFailed(f"the mock model was asked for and the agent was started with {leg.vars.get('llm_args')!r}")
         agent = leg.vars.get("agent_url", "")
-        if not agent or not _http_ok(f"{agent}/v1/system/health"):
+        if not agent or not _answers(f"{agent}/v1/system/health"):
             raise LegFailed(f"the agent at {agent or '(not started)'} does not answer /v1/system/health")
         leg.agent_url = agent
         leg.info["model_answered"] = f"mock:{leg.model.get('id', '')} (the agent's --mock-llm)"
@@ -615,7 +654,7 @@ def _said(r: "subprocess.CompletedProcess[str]") -> str:
     return f"exit {r.returncode}: {(r.stderr or r.stdout or '').strip()[-400:]}"
 
 
-def ios_launch_env(node_env: dict[str, str], base: dict[str, str]) -> dict[str, str]:
+def ios_launch_env(node_env: dict[str, str], base: dict[str, str], mock: bool = True) -> dict[str, str]:
     """`simctl launch`'s environment: simctl forwards into the app only what is prefixed SIMCTL_CHILD_.
 
     The app embeds its agent (and the agent its node) in the app's own process, so what a desktop agent gets on
@@ -625,7 +664,7 @@ def ios_launch_env(node_env: dict[str, str], base: dict[str, str]) -> dict[str, 
         "CIRIS_TEST_MODE": "true",
         "CIRIS_TEST_PORT": str(IOS_TEST_PORT),
         "CIRIS_TESTING_MODE": "true",
-        "CIRIS_MOCK_LLM": "true",
+        **({"CIRIS_MOCK_LLM": "true"} if mock else {}),  # a real provider: no model until the wizard sets one
         "CIRIS_TRACE_RUN_KIND": base.get("CIRIS_TRACE_RUN_KIND") or "qa",
         # A test-mode build does not put its node to sleep in the background unless it is told to (NodeLifecycle.swift,
         # DEBUG builds only). The harness tells it: the app is in front for the whole of every other run, so this
@@ -682,7 +721,9 @@ class IOSHost:
         status = _simctl(["bootstatus", udid, "-b"], max(30.0, timeout_s - 60))
         if status.returncode != 0:
             raise LegFailed(f"the simulator {udid} never finished booting: {_said(status)}")
-        leg.vars.update({"udid": udid, "llm_args": "--mock-llm"})
+        # a phone leg has no agent venv: a suite's {agent_python} is the harness's own interpreter (standard library
+        # suites only, e.g. tools.qa_runner.harness_live_probe)
+        leg.vars.update({"udid": udid, "llm_args": llm_args(leg), "agent_python": sys.executable})
         leg.info["simulator"] = f"{pick.get('name', '?')} {udid}"
         return f"simulator {pick.get('name', '?')} ({udid}) booted"
 
@@ -713,7 +754,7 @@ class IOSHost:
         if not free:
             raise LegFailed(f"ports {list(PORTS)} are still held, so the app's backend would not be this run's: {said}")
         _simctl(["terminate", udid, IOS_BUNDLE], 60)
-        r = _simctl(["launch", udid, IOS_BUNDLE], 120, env=ios_launch_env(leg.node_env, dict(os.environ)))
+        r = _simctl(["launch", udid, IOS_BUNDLE], 120, env=ios_launch_env(leg.node_env, dict(os.environ), mock=wants_mock(leg)))
         if r.returncode != 0:
             raise LegFailed(f"simctl launch {IOS_BUNDLE}: {_said(r)}")
         # the `lifecycle` part is handed a device name, not this leg: tell it which simulator and which home
@@ -729,7 +770,7 @@ class IOSHost:
         while time.monotonic() < deadline:
             waits = {k: u for k, u in waits.items() if not _http_ok(u)}
             if not waits:
-                return f"the app's embedded agent serves {agent} and its node {node} (TTL {leg.node_env}, mock model)"
+                return f"the app's embedded agent serves {agent} and its node {node} (TTL {leg.node_env}, {'mock model' if wants_mock(leg) else 'no model yet'})"
             time.sleep(3)
         raise LegFailed(f"the app's embedded backend never served within {timeout_s:.0f}s: {sorted(waits.values())}: "
                         f"{_tail(Path(leg.vars.get('ciris_home', '.')) / 'logs' / 'kmp_runtime.log')}")
@@ -772,12 +813,10 @@ class IOSHost:
         return f"entry {landed} ({len(tags)} tags drawn; screenshot {'taken' if took else 'failed'})"
 
     def ai(self, leg: LegLike, timeout_s: float) -> str:
-        provider = str(leg.model.get("provider", ""))
-        if provider != MOCK_PROVIDER:
-            raise _unimplemented(f"a with-AI first run on provider {provider!r} needs the app's agent configured "
-                                 f"with that provider's key; this host starts it with the mock model only ({self.MOCK_HOW})")
+        if not wants_mock(leg):
+            return _live_ai(leg, leg.vars.get("agent_url", ""), f"no {self.MOCK_HOW}")
         agent = leg.vars.get("agent_url", "")
-        if not agent or not _http_ok(f"{agent}/v1/system/health"):
+        if not agent or not _answers(f"{agent}/v1/system/health"):
             raise LegFailed(f"the app's agent at {agent or '(not launched)'} does not answer /v1/system/health")
         leg.agent_url = agent
         leg.info["model_answered"] = f"mock:{leg.model.get('id', '')} (the app's CIRIS_MOCK_LLM, by {self.MOCK_HOW})"
@@ -820,10 +859,11 @@ MIRROR_PID, EMULATOR_PID = "mirror.pid", "emulator.pid"
 ANDROID_PROPS = {"CIRIS_NODE_IDENTITY_TTL_S": "debug.ciris.node_identity_ttl_s"}
 
 
-def android_props(node_env: dict[str, str], run_kind: str) -> List[Tuple[str, str]]:
+def android_props(node_env: dict[str, str], run_kind: str, mock: bool = True) -> List[Tuple[str, str]]:
     """The `setprop`s the app reads at start, in place of the environment a desktop agent gets: test mode, the
     mock model, the run kind and the identity TTL the engine derived (leg.node_env)."""
-    props = [("debug.CIRIS_TEST_MODE", "true"), ("debug.ciris.mock_llm", "true"),
+    # A property outlives the app on an emulator, so a real provider sets the mock one to false, not just leaves it.
+    props = [("debug.CIRIS_TEST_MODE", "true"), ("debug.ciris.mock_llm", "true" if mock else "false"),
              ("debug.ciris.trace_run_kind", run_kind or "qa"),
              # A test-mode build does not put its node to sleep in the background unless this is set (NodeLifecycle.kt,
              # debuggable builds only). The app is in front for the whole of every other run, so it changes only a
@@ -887,7 +927,8 @@ class AndroidHost:
                 serial = next((ln.split()[0] for ln in lines if ln.startswith("emulator-") and ln.split()[-1] == "device"), "")
                 leg.vars["serial"] = serial
             elif self._adb(leg, ["shell", "getprop", "sys.boot_completed"], 15).stdout.strip() == "1":
-                leg.vars["llm_args"] = "--mock-llm"
+                leg.vars["llm_args"] = llm_args(leg)
+                leg.vars["agent_python"] = sys.executable  # no agent venv on a phone leg: the harness's interpreter
                 leg.info["emulator"] = f"{ANDROID_AVD} ({serial})"
                 return f"AVD {ANDROID_AVD} booted as {serial}"
             time.sleep(3)
@@ -913,7 +954,7 @@ class AndroidHost:
         free, said = _free_ports(min(60.0, timeout_s / 4), "harness node")
         if not free:
             raise LegFailed(f"ports {list(PORTS)} are still held, so the forwards would not reach this run's app: {said}")
-        props = android_props(leg.node_env, os.environ.get("CIRIS_TRACE_RUN_KIND", ""))
+        props = android_props(leg.node_env, os.environ.get("CIRIS_TRACE_RUN_KIND", ""), mock=wants_mock(leg))
         for prop, value in props:
             r = self._adb(leg, ["shell", "setprop", prop, value], 15)
             if r.returncode != 0:

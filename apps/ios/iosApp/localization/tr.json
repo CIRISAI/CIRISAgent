@@ -3324,7 +3324,7 @@
     "data_receipt_checked_at": "Kontrol zamanı",
     "manage_consent_msg_ratified": "İki yönlü çoğaltma onaylandı — her iki izin de mevcut.",
     "manage_consent_msg_partial": "Kısmi: bu cihaz → eş {a}, eş → bu cihaz {b}.",
-    "manage_consent_traces_elsewhere": "Bu ajanın anonim akıl yürütme izlerinin CIRIS topluluğuna gönderilip gönderilmeyeceği, ayarın geri okunduğu Veri kartında (Eşyalarım › Paylaştığım Her Şey › Veri) belirlenir. Eskiden buradan da yazılabiliyordu; artık bir eylemin tek bir kapısı var.",
+    "manage_consent_traces_elsewhere": "Bu yapay zeka asistanının anonim akıl yürütme izlerinin CIRIS topluluğuna gönderilip gönderilmeyeceği, ayarın geri okunduğu Veri kartında ({me} › {data}) belirlenir. Eskiden buradan da yazılabiliyordu; artık bir eylemin tek bir kapısı var.",
     "manage_consent_open_data": "Açık Veri",
     "consent_stream_fact_who": "Kim",
     "consent_stream_fact_who_value": "Siz — bu ajanla olan onay kaydınız (şu anda {from}).",
@@ -3334,7 +3334,7 @@
     "consent_stream_fact_signs": "Kim imzalar",
     "consent_stream_fact_signs_value": "Kimse. Ajan, değişikliği anahtarınız altında değil, oturum açma kimliğiniz altında imzasız bir kayıt olarak dosyalar (CIRISServer#423).",
     "add_fedid_already": "Bu cihazın zaten bir federasyon kimliği var. Eklenecek bir şey yok — ikinci bir kimlik bununla çakışır.",
-    "add_fedid_traces_elsewhere": "Akıl yürütme izlerinin gönderilmesi, bu cihaz duyurulduktan sonra Veri kartından (Benim şeylerim › Paylaştığım her şey › Veri) açılır.",
+    "add_fedid_traces_elsewhere": "Akıl yürütme izlerinin gönderilmesi, bu cihaz duyurulduktan sonra Veri kartından ({me} › {data}) açılır.",
     "add_fedid_sheet_title": "Bu federasyon kimliği eklensin mi?",
     "add_fedid_fact_who": "Kim",
     "add_fedid_fact_changes": "Ne değişir",
@@ -3690,7 +3690,7 @@
     "setup_path_existing_desc": "CIRIS'i başka bir cihazda zaten kullanıyorsunuz. O cihaz bunu onaylar ve ikinci bir kimlik oluşturulmaz.",
     "setup_path_required": "Önce seçin: yeni bir CIRIS ID kurun veya bu cihazı zaten sahip olduğunuz birine ekleyin.",
     "add_device_title": "Bu cihazı CIRIS ID'nize ekleyin",
-    "add_device_desc": "Diğer cihazınızda Eşyalarım › Cihazlar ve anahtarlar seçeneğini açın ve Yeni istekleri kabul et seçeneğini seçin. Ardından isteği buradan gönderin.",
+    "add_device_desc": "Diğer cihazınızda {me} › {my_devices} öğesini açın ve {accept} seçeneğini seçin. Ardından isteği buradan gönderin.",
     "add_device_name_label": "Bu cihaza ad verin (isteğe bağlı)",
     "add_device_name_hint": "örn. S23 Telefon, 2023 Dizüstü",
     "add_device_contact_label": "CIRIS ID'niz",
@@ -4853,7 +4853,30 @@
     "call_live_voice": "Bu odada bir arama devam ediyor.",
     "call_live_video": "Bu odada bir görüntülü arama devam ediyor.",
     "call_live_yours": "Bu aramayı siz başlattınız.",
-    "call_alert_ring_limit": "Bir cihaz yalnızca üzerinde CIRIS açıkken çalar."
+    "call_alert_ring_limit": "Bir cihaz yalnızca üzerinde CIRIS açıkken çalar.",
+    "chats_empty": "Henüz sohbet yok.",
+    "chats_filter_empty": "{circle} içinde henüz bir şey yok.",
+    "chats_order_by_name": "Ada göre sıralandı.",
+    "chats_new_chat": "Yeni sohbet",
+    "chats_read_failed": "Sohbetleriniz yüklenemedi.",
+    "chats_agent_read_failed": "Yapay zeka asistanınızın sohbeti yüklenemedi.",
+    "chats_person_unknown": "Sohbetleriniz hâlâ yükleniyor, bu yüzden onlarla zaten bir sohbetiniz olup olmadığı henüz bilinmiyor.",
+    "chats_start_effect": "{who} bu sohbete bir davet alır ve onu kabul edebilir ya da reddedebilir.",
+    "chats_start_signs": "Siz. Bu cihaz daveti sizin adınıza imzalar.",
+    "chats_start_confirm": "Sohbeti başlat",
+    "people_groups_title": "Gruplar",
+    "people_groups_order": "Ada göre sıralı.",
+    "people_groups_empty": "Henüz bir grupta değilsiniz.",
+    "people_groups_read_failed": "Gruplarınız yüklenemedi. Tekrar deneyin.",
+    "people_notes_unread": "Notlarınız yüklenemedi.",
+    "people_result_remove": "Kişiyi kaldır",
+    "people_result_decline": "Daveti reddet",
+    "people_group_new": "Yeni grup",
+    "people_search_hint": "Kişi ara",
+    "people_chat_open": "Sohbet açık",
+    "group_page_late_note": "Sonradan eklenen kişi henüz önceki mesajları okuyamaz.",
+    "group_page_history_note": "Kimin kimi eklediği henüz gösterilmiyor.",
+    "node_too_old_for_app": "Bu uygulama, bu cihazda daha yeni bir CIRIS'e ihtiyaç duyar. CIRIS'i burada güncelleyin, ardından uygulamayı tekrar açın."
   },
   "prompts": {
     "formatters": {
@@ -5760,7 +5783,11 @@
     "rail_open": "Yan paneli göster",
     "rail_close": "Yan paneli gizle",
     "back": "Geri",
-    "instrument_line": "kendi şeyleriniz — bir çemberde değil"
+    "instrument_line": "kendi şeyleriniz — bir çemberde değil",
+    "destination": {
+      "me": "Ben",
+      "more": "Daha Fazla"
+    }
   },
   "setup_validation_select_provider": "Bir LLM sağlayıcısı seçin",
   "network_ops": {
@@ -6803,7 +6830,8 @@
       "owner_binding_missing": "ilk çalıştırma ROOT sahiplenmesi eksiksiz bir `owner_binding` içermelidir (kullanıcı tarafından imzalanmış delegates_to: zarf + imzalar + key_id + pubkeys)",
       "owner_binding_rejected": "Bu düğüm sahiplik bağlamasını reddetti, bu nedenle sahiplenilmedi.",
       "store_unavailable": "Bu düğüm deposuna ulaşamadı, bu nedenle hiçbir şey sahiplenilmedi. Kısa süre sonra tekrar deneyin.",
-      "wrong_node": "sağlanan NodeCode bu düğümün kimliğiyle eşleşmiyor — yanlış düğüme erişmiş olabilirsiniz"
+      "wrong_node": "sağlanan NodeCode bu düğümün kimliğiyle eşleşmiyor — yanlış düğüme erişmiş olabilirsiniz",
+      "owned_by_another": "Bu cihaz zaten başka birine ait. Onu yalnızca sahibi sahiplenebilir."
     },
     "link": {
       "ambiguous_handle": "Bir hesap kimliği veya bir e-posta adresi gönderin, ikisini birden değil — bunlar farklı şeyler anlamına gelir."
@@ -7737,5 +7765,11 @@
     "removal_delegated": "Cihazlarınızdan birini yalnızca siz kaldırabilirsiniz.",
     "removal_request_unknown": "Bu cihaz bu kaldırma isteğini bulamıyor. İstek zaten sona ermiş olabilir.",
     "removal_objection_refused": "Bu cihazın hâlâ size ait olduğuna dair yanıtınız kaydedilemedi. Birazdan tekrar deneyin."
+  },
+  "notice": {
+    "stop": {
+      "text": "Bu cihazdaki yapay zeka asistanınız durduruldu. Sahibi onu devam ettirene kadar durdurulmuş kalır.",
+      "not_resumed": "Yapay zeka asistanınız devam ettirilmedi. Hiçbir şey değişmedi."
+    }
   }
 }

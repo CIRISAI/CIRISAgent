@@ -78,6 +78,7 @@ from .desktop_app_helper import DesktopAppConfig, DesktopAppHelper, attribute_de
 from .federation_walk_test import FederationWalkTest
 from .server_manager import ServerConfig
 from .shell_nav import CIRCLES_ROUTES, circles_elements, detect_shell
+from .shell_nav import sign_out_confirm as shell_nav_sign_out_confirm
 from .test_cases import WebUITestConfig
 from .test_runner import WebUITestRunner, run_web_ui_tests
 
@@ -933,6 +934,16 @@ class DesktopAppTestRunner:
         else:
             self._log("AI (BYOK): no live model list appeared after retries; leaving provider/text default")
 
+    async def _confirm_sign_out_if_asked(self) -> None:
+        """ciris-client 0.6.16+ asks before signing out (CSD-149 `sheet_sign_out`); press its confirm when
+        it shows. The circles variant and older clients sign out in one press, so its absence is data, not an
+        error: the optional wait, because the plain one raises when the element never comes."""
+        confirm = shell_nav_sign_out_confirm()
+        if await self.helper.wait_for_optional_element(confirm, timeout=3000):
+            self._log(f"sign-out asked for a confirm: {confirm}")
+            if not await self.helper.click(confirm):
+                raise RuntimeError(f"Failed to click {confirm}")
+
     async def _logout(self) -> None:
         """Log out, by whichever route this install actually offers.
 
@@ -980,6 +991,7 @@ class DesktopAppTestRunner:
                     )
             if not await self.helper.click("btn_logout"):
                 raise RuntimeError("Failed to click btn_logout")
+            await self._confirm_sign_out_if_asked()
             await asyncio.sleep(1.5)
             return True
 
@@ -1010,6 +1022,7 @@ class DesktopAppTestRunner:
                     raise RuntimeError("menu_logout not under btn_governance_menu — the item moved categories")
                 if not await self.helper.click("menu_logout"):
                     raise RuntimeError("Failed to click menu_logout")
+                await self._confirm_sign_out_if_asked()
                 await asyncio.sleep(1.5)
                 return
             misses.append("btn_governance_menu: not on screen")
@@ -2909,19 +2922,14 @@ def _launch_stamp() -> str:
 
 
 def _desktop_urls(brain_base_url: str) -> "tuple[str, str]":
-    """(CIRIS_API_URL, CIRIS_NODE_URL) for the desktop app — BOTH the brain.
+    """(CIRIS_API_URL, CIRIS_NODE_URL) for the desktop app, exactly as the product launcher sets them.
 
-    The client splits its calls across two configured addresses: role/services
-    from CIRIS_API_URL, and the setup flow plus folded/reachable from
-    CIRIS_NODE_URL. Pointed at the real node, `listModels` 404s, because
-    /v1/setup is split and the node owns only half of it.
+    Since ciris-server 0.7.4 both are the local node (:4243), which serves its
+    own routes and passes every other request to the agent, streams and
+    WebSockets included (CIRISServer#1041; Eric 2026-12-19, node-direct only).
+    With CIRIS_NODE_FOLD off there is no node, and both are the agent.
 
-    The agent now serves BOTH halves — its own routes plus anything unmatched
-    forwarded to the node (routes/node_proxy.py) — and reports the node's
-    folded/reachable in its own health. So the node address IS the brain address:
-    one surface, no split, nothing for the client to get wrong.
-
-    Set CIRIS_DESKTOP_NODE_URL to drive a bare node deliberately.
+    Set CIRIS_DESKTOP_API_URL / CIRIS_DESKTOP_NODE_URL to override either.
     """
     # Derived from the PRODUCT launcher, not restated here. This helper used
     # to carry its own copy of the rule, and the copy was right while the
@@ -2930,8 +2938,9 @@ def _desktop_urls(brain_base_url: str) -> "tuple[str, str]":
     # desktop user 404'd on "Add provider". One definition, two callers.
     from ciris_engine.desktop_launcher import desktop_app_env
 
-    api = os.environ.get("CIRIS_DESKTOP_API_URL", "").strip() or brain_base_url
-    derived = desktop_app_env(api, base={})
+    base = {k: os.environ[k] for k in ("CIRIS_NODE_FOLD",) if k in os.environ}
+    derived = desktop_app_env(brain_base_url, base=base)
+    api = os.environ.get("CIRIS_DESKTOP_API_URL", "").strip() or derived["CIRIS_API_URL"]
     node = os.environ.get("CIRIS_DESKTOP_NODE_URL", "").strip() or derived["CIRIS_NODE_URL"]
     return api, node
 
@@ -3743,6 +3752,9 @@ async def run_desktop_up(args: argparse.Namespace) -> int:
             return 1
         env = os.environ.copy()
         env["CIRIS_TEST_MODE"] = "true"
+        # ciris-client 0.6.16+ opens on the new shell (Chats/People/Files/Me/More); these gates drive the circles grid,
+        # which it still draws in test mode when asked. An explicit value from the caller wins.
+        env.setdefault("CIRIS_VARIANT_SHELL", "circles")
         env["CIRIS_TEST_PORT"] = str(args.desktop_port)
         env["CIRIS_API_URL"], env["CIRIS_NODE_URL"] = _desktop_urls(server.base_url)
         # SAME HOME AS THE BACKEND, or the app cannot see the files the node writes.
@@ -3903,6 +3915,9 @@ async def run_desktop_first_run_up(args: argparse.Namespace) -> int:
         return 1
     env = os.environ.copy()
     env["CIRIS_TEST_MODE"] = "true"
+    # ciris-client 0.6.16+ opens on the new shell (Chats/People/Files/Me/More); these gates drive the circles grid,
+    # which it still draws in test mode when asked. An explicit value from the caller wins.
+    env.setdefault("CIRIS_VARIANT_SHELL", "circles")
     env["CIRIS_TEST_PORT"] = str(args.desktop_port)
     env["CIRIS_API_URL"], env["CIRIS_NODE_URL"] = _desktop_urls(server.base_url)
     # SAME HOME AS THE BACKEND, or the app cannot see the files the node writes

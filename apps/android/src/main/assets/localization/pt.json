@@ -3302,7 +3302,7 @@
     "data_receipt_checked_at": "Verificado em",
     "manage_consent_msg_ratified": "Replicação bilateral ratificada — ambas as concessões presentes.",
     "manage_consent_msg_partial": "Parcial: este dispositivo → peer {a}, peer → este dispositivo {b}.",
-    "manage_consent_traces_elsewhere": "Se os traços de raciocínio anônimos deste assistente de IA são enviados à comunidade CIRIS é decidido no cartão Dados (Minhas coisas › Tudo que compartilhei › Dados), onde a configuração é lida de volta. Antes também podia ser definido a partir daqui; agora um único ato tem uma única porta.",
+    "manage_consent_traces_elsewhere": "Se os rastros de raciocínio anônimos deste assistente de IA são enviados para a comunidade CIRIS é decidido no cartão Dados ({me} › {data}), onde a configuração é lida de volta. Antes também era definida a partir daqui; agora um ato tem uma única porta.",
     "manage_consent_open_data": "Abrir Dados",
     "consent_stream_fact_who": "Quem",
     "consent_stream_fact_who_value": "Você — seu registro de consentimento com este assistente de IA (atualmente {from}).",
@@ -3312,7 +3312,7 @@
     "consent_stream_fact_signs": "Quem assina",
     "consent_stream_fact_signs_value": "Ninguém. O assistente de IA registra a alteração como um registro não assinado sob seu id de acesso, não sob sua chave (CIRISServer#423).",
     "add_fedid_already": "Este dispositivo já tem um ID de federação. Não há nada a adicionar — um segundo colidiria com ele.",
-    "add_fedid_traces_elsewhere": "O envio de traços de raciocínio é ativado mais tarde, no cartão Dados (Minhas coisas › Tudo o que compartilhei › Dados), assim que este dispositivo for anunciado.",
+    "add_fedid_traces_elsewhere": "O envio de rastros de raciocínio é ativado depois, no cartão Dados ({me} › {data}), assim que este dispositivo for anunciado.",
     "add_fedid_sheet_title": "Adicionar este ID de federação?",
     "add_fedid_fact_who": "Quem",
     "add_fedid_fact_changes": "O que muda",
@@ -3690,7 +3690,7 @@
     "setup_path_existing_desc": "Você já usa o CIRIS em outro dispositivo. Esse dispositivo aprova este, e nenhuma segunda identidade é criada.",
     "setup_path_required": "Escolha primeiro: configurar uma nova CIRIS ID, ou adicionar este dispositivo a uma que você já tem.",
     "add_device_title": "Adicionar este dispositivo à sua CIRIS ID",
-    "add_device_desc": "No seu outro dispositivo, abra Minhas coisas › Dispositivos e chaves e escolha Aceitar novas solicitações. Depois envie a solicitação a partir daqui.",
+    "add_device_desc": "No seu outro dispositivo, abra {me} › {my_devices} e escolha {accept}. Depois envie a solicitação a partir daqui.",
     "add_device_name_label": "Dê um nome a este dispositivo (opcional)",
     "add_device_name_hint": "ex.: Celular S23, Notebook 2023",
     "add_device_contact_label": "Sua CIRIS ID",
@@ -4853,7 +4853,30 @@
     "call_live_voice": "Uma chamada está em andamento nesta sala.",
     "call_live_video": "Uma chamada de vídeo está em andamento nesta sala.",
     "call_live_yours": "Você iniciou esta chamada.",
-    "call_alert_ring_limit": "Um dispositivo só toca enquanto o CIRIS está aberto nele."
+    "call_alert_ring_limit": "Um dispositivo só toca enquanto o CIRIS está aberto nele.",
+    "people_groups_title": "Grupos",
+    "people_groups_order": "Ordenado por nome.",
+    "people_groups_empty": "Você ainda não está em nenhum grupo.",
+    "people_groups_read_failed": "Seus grupos não puderam ser carregados. Tente novamente.",
+    "people_notes_unread": "Suas notas não puderam ser carregadas.",
+    "people_result_remove": "Remover contato",
+    "people_result_decline": "Recusar convite",
+    "people_group_new": "Novo grupo",
+    "people_search_hint": "Pesquisar pessoas",
+    "people_chat_open": "Chat aberto",
+    "group_page_late_note": "Alguém adicionado posteriormente ainda não consegue ler mensagens anteriores.",
+    "group_page_history_note": "Quem adicionou quem ainda não é mostrado.",
+    "chats_empty": "Nenhum chat ainda.",
+    "chats_filter_empty": "Ainda não há nada em {circle}.",
+    "chats_order_by_name": "Ordenado por nome.",
+    "chats_new_chat": "Novo chat",
+    "chats_read_failed": "Seus chats não puderam ser carregados.",
+    "chats_agent_read_failed": "O chat do seu assistente de IA não pôde ser carregado.",
+    "chats_person_unknown": "Seus chats ainda estão carregando, portanto ainda não se sabe se você já tem um com essa pessoa.",
+    "chats_start_effect": "{who} recebe um convite para este chat e pode aceitá-lo ou recusá-lo.",
+    "chats_start_signs": "Você. Este dispositivo assina o convite como você.",
+    "chats_start_confirm": "Iniciar chat",
+    "node_too_old_for_app": "Este aplicativo precisa de um CIRIS mais novo neste dispositivo. Atualize o CIRIS aqui e abra o aplicativo novamente."
   },
   "prompts": {
     "formatters": {
@@ -5785,7 +5808,11 @@
     "rail_open": "Mostrar painel lateral",
     "rail_close": "Ocultar painel lateral",
     "back": "Voltar",
-    "instrument_line": "suas próprias coisas — não em círculo"
+    "instrument_line": "suas próprias coisas — não em círculo",
+    "destination": {
+      "me": "Eu",
+      "more": "Mais"
+    }
   },
   "setup_validation_select_provider": "Selecione um provedor de LLM",
   "network_ops": {
@@ -6828,7 +6855,8 @@
       "pin_missing": "a reivindicação ROOT de primeira execução deve incluir `claim_pin` (o PIN de uso único exibido no console deste nó ao iniciar)",
       "already_claimed": "o ROOT já foi reivindicado; a configuração de primeira execução está encerrada",
       "body_invalid": "A solicitação de configuração não pôde ser lida, portanto nada foi reivindicado.",
-      "cohort_invalid": "Este nó não reconhece esse escopo de configuração. Ele precisa ser self (Apenas eu), family (família) ou community (comunidade)."
+      "cohort_invalid": "Este nó não reconhece esse escopo de configuração. Ele precisa ser self (Apenas eu), family (família) ou community (comunidade).",
+      "owned_by_another": "Este dispositivo já pertence a outra pessoa. Somente seu proprietário pode reivindicá-lo."
     },
     "link": {
       "ambiguous_handle": "Envie um id de conta ou um endereço de e-mail, não os dois — eles significam coisas diferentes."
@@ -7762,5 +7790,11 @@
     "removal_delegated": "Somente você pode remover um dos seus dispositivos.",
     "removal_request_unknown": "Este dispositivo não consegue encontrar essa solicitação de remoção. Ela pode já ter terminado.",
     "removal_objection_refused": "Sua resposta de que este dispositivo ainda é seu não pôde ser salva. Tente novamente em instantes."
+  },
+  "notice": {
+    "stop": {
+      "text": "Seu assistente de IA neste dispositivo está interrompido. Ele permanece interrompido até que seu proprietário o retome.",
+      "not_resumed": "Seu assistente de IA não foi retomado. Nada foi alterado."
+    }
   }
 }

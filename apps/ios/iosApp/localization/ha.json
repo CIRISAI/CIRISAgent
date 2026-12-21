@@ -3409,7 +3409,7 @@
     "data_receipt_checked_at": "An bincika a",
     "manage_consent_msg_ratified": "An tabbatar da maimaitawa ta bangarori biyu — dukkan izinin biyu suna nan.",
     "manage_consent_msg_partial": "Ɓangare: wannan na'ura → aboki {a}, aboki → wannan na'ura {b}.",
-    "manage_consent_traces_elsewhere": "Ko za a aika sawun tunani maras suna na wannan mataimakin AI zuwa al'ummar CIRIS ana yanke shawara ne a katin Bayanai (Abubuwana › Duk abin da na raba › Bayanai), inda ake karanta saitin. A dā, ana rubuta shi daga nan ma; yanzu aiki ɗaya yana da ƙofa ɗaya.",
+    "manage_consent_traces_elsewhere": "Ana yanke shawara a kan ko ana aika sawun tunani maras suna na wannan mataimakin AI zuwa al'ummar CIRIS a kan katin Bayanai ({me} › {data}), inda ake karanta saitin. A da can, ana rubuta shi daga nan ma; yanzu aiki ɗaya yana da ƙofa ɗaya.",
     "manage_consent_open_data": "Buɗe Bayanai",
     "consent_stream_fact_who": "Wa",
     "consent_stream_fact_who_value": "Ku — rikodin yardarku da wannan mataimakin AI (a yanzu {from}).",
@@ -3419,7 +3419,7 @@
     "consent_stream_fact_signs": "Wa ke sa hannu",
     "consent_stream_fact_signs_value": "Babu kowa. Wakilin yana shigar da canjin a matsayin rikodi mara sa hannu ƙarƙashin lambar shiga (id) taku, ba ƙarƙashin maɓallinku ba (CIRISServer#423).",
     "add_fedid_already": "Wannan na'ura tana da ID ɗin tarayya tuni. Babu abin da za a ƙara — na biyu zai yi karo da shi.",
-    "add_fedid_traces_elsewhere": "Ana kunna aika sawun tunani daga baya, a katin Bayanai (Abubuwana › Duk abin da na raba › Bayanai), da zarar an sanar da wannan na'urar.",
+    "add_fedid_traces_elsewhere": "Ana kunna aikawa da sawun tunani daga baya, a kan katin Bayanai ({me} › {data}), da zarar an sanar da wannan na'ura.",
     "add_fedid_sheet_title": "Ƙara wannan ID ɗin tarayya?",
     "add_fedid_fact_who": "Wa",
     "add_fedid_fact_changes": "Abin da zai canza",
@@ -3813,7 +3813,7 @@
     "setup_path_existing_desc": "Kun riga kuna amfani da CIRIS a wata na'ura. Waccan na'urar za ta amince da wannan, kuma ba za a ƙirƙiri shaida ta biyu ba.",
     "setup_path_required": "Zaɓi tukuna: kafa sabuwar CIRIS ID, ko ƙara wannan na'ura zuwa wadda kuke da ita.",
     "add_device_title": "Ƙara wannan na'ura zuwa CIRIS ID naku",
-    "add_device_desc": "A wata na'urarku, buɗe Abubuwana › Na'urori da maɓallai sannan ku zaɓi Karɓi sabbin buƙatu. Sannan ku aika buƙatar daga nan.",
+    "add_device_desc": "A kan sauran na'urarku, ku buɗe {me} › {my_devices} sannan ku zaɓi {accept}. Sannan ku aika buƙatar daga nan.",
     "add_device_name_label": "Ba wa wannan na'urar suna (na zaɓi)",
     "add_device_name_hint": "misali, S23 Phone, 2023 Laptop",
     "add_device_contact_label": "CIRIS ID naku",
@@ -4951,7 +4951,30 @@
     "call_live_yours": "Ku ne kuka fara wannan kiran.",
     "call_alert_ring_limit": "Na'ura tana yin ƙara ne kawai idan CIRIS a buɗe take a kanta.",
     "call_tile_reconnecting": "Ana sake haɗawa…",
-    "identity_roster_unreadable": "Ba a iya nuna na'urorinku a yanzu ba. Wasu na iya ɓacewa daga wannan jerin."
+    "identity_roster_unreadable": "Ba a iya nuna na'urorinku a yanzu ba. Wasu na iya ɓacewa daga wannan jerin.",
+    "chats_empty": "Babu hira tukuna.",
+    "chats_filter_empty": "Babu komai a {circle} tukuna.",
+    "chats_order_by_name": "An jera bisa suna.",
+    "chats_new_chat": "Sabuwar hira",
+    "chats_read_failed": "An kasa loda hirarrakinku.",
+    "chats_agent_read_failed": "An kasa loda hirar mataimakin AI naku.",
+    "chats_person_unknown": "Ana ci gaba da loda hirarrakinku, don haka ba a san tukuna ko kuna da ɗaya da su ba.",
+    "chats_start_effect": "{who} zai sami gayyata zuwa wannan hirar kuma yana iya karɓa ko ƙi ta.",
+    "chats_start_signs": "Ku. Wannan na'ura za ta sa hannu a kan gayyatar a matsayinku.",
+    "chats_start_confirm": "Fara hira",
+    "people_groups_title": "Ƙungiyoyi",
+    "people_groups_order": "An jera bisa suna.",
+    "people_groups_empty": "Ba ku shiga wata ƙungiya ba tukuna.",
+    "people_groups_read_failed": "An kasa loda ƙungiyoyinku. Ku sake gwadawa.",
+    "people_notes_unread": "An kasa loda bayananku.",
+    "people_result_remove": "Cire lamba",
+    "people_result_decline": "Ƙi gayyata",
+    "people_group_new": "Sabon rukuni",
+    "people_search_hint": "Nemo mutane",
+    "people_chat_open": "Hira a buɗe",
+    "group_page_late_note": "Wanda aka ƙara daga baya ba zai iya karanta saƙonnin da suka gabata ba tukuna.",
+    "group_page_history_note": "Ba a nuna wanene ya ƙara wanene ba tukuna.",
+    "node_too_old_for_app": "Wannan manhajar tana buƙatar sabon CIRIS a kan wannan na'ura. Sabunta CIRIS a nan, sannan ku sake buɗe manhajar."
   },
   "conscience": {
     "ponder_attempted": "Na yi ƙoƙarin {action}",
@@ -5760,7 +5783,11 @@
     "rail_open": "Nuna gefe",
     "rail_close": "Ɓoye gefe",
     "back": "Komawa",
-    "instrument_line": "Abubuwanku — ba a cikin da'ira ba"
+    "instrument_line": "Abubuwanku — ba a cikin da'ira ba",
+    "destination": {
+      "me": "Ni",
+      "more": "Ƙari"
+    }
   },
   "setup_validation_select_provider": "Zaɓi mai bayar da LLM",
   "network_ops": {
@@ -6803,7 +6830,8 @@
       "owner_binding_missing": "da'awar ROOT ta farkon amfani dole ta ƙunshi cikakken `owner_binding` (envelope na delegates_to da mai amfani ya sa hannu a kai + sa hannu + key_id + pubkeys)",
       "owner_binding_rejected": "Wannan node ya ƙi owner binding, don haka ba a yi da'awarsa ba.",
       "store_unavailable": "Wannan node bai iya isa ga ma'ajiyarsa ba, don haka ba a yi da'awar komai ba. Sake gwadawa ba da daɗewa ba.",
-      "wrong_node": "NodeCode da aka bayar bai dace da shaidar wannan node ba — mai yiwuwa kun isa node mara daidai"
+      "wrong_node": "NodeCode da aka bayar bai dace da shaidar wannan node ba — mai yiwuwa kun isa node mara daidai",
+      "owned_by_another": "Wannan na'ura tana ga wani mutum dabam tuni. Mai ita kaɗai ne zai iya mallake ta."
     },
     "link": {
       "ambiguous_handle": "Aika ko dai ID na asusu ko adireshin imel, ba duka biyu ba — suna nufin abubuwa daban-daban."
@@ -7737,5 +7765,11 @@
     "removal_delegated": "Ku kaɗai za ku iya cire ɗaya daga cikin na'urorinku.",
     "removal_request_unknown": "Wannan na'urar ba za ta iya samun wannan buƙatar cirewa ba. Wataƙila ta riga ta ƙare.",
     "removal_objection_refused": "Ba a iya ajiye amsarku cewa wannan na'ura naku ce tukuna ba. Ku sake gwadawa bayan ɗan lokaci."
+  },
+  "notice": {
+    "stop": {
+      "text": "Mataimakin AI ɗinku a wannan na'ura ya tsaya. Zai ci gaba da tsayawa har sai mai mallakarsa ya sake kunna shi.",
+      "not_resumed": "Mataimakin AI ɗinku ba a sake kunna shi ba. Babu abin da ya canza."
+    }
   }
 }

@@ -3422,7 +3422,7 @@
     "data_receipt_checked_at": "Diperiksa pada",
     "manage_consent_msg_ratified": "Replikasi bilateral telah diratifikasi — kedua pemberian hadir.",
     "manage_consent_msg_partial": "Parsial: perangkat ini → peer {a}, peer → perangkat ini {b}.",
-    "manage_consent_traces_elsewhere": "Apakah jejak penalaran anonim asisten AI ini dikirim ke komunitas CIRIS ditentukan pada kartu Data (Milik saya › Semua yang saya bagikan › Data), tempat pengaturan tersebut dibaca kembali. Dahulu ini juga dapat diatur dari sini; kini satu tindakan memiliki satu pintu.",
+    "manage_consent_traces_elsewhere": "Apakah jejak penalaran anonim asisten AI ini dikirim ke komunitas CIRIS diputuskan pada kartu Data ({me} › {data}), tempat pengaturan tersebut dibaca kembali. Dulu pengaturan ini juga dapat ditulis dari sini; sekarang satu tindakan memiliki satu pintu.",
     "manage_consent_open_data": "Buka Data",
     "consent_stream_fact_who": "Siapa",
     "consent_stream_fact_who_value": "Anda — catatan persetujuan Anda dengan asisten AI ini (saat ini {from}).",
@@ -3432,7 +3432,7 @@
     "consent_stream_fact_signs": "Siapa yang menandatangani",
     "consent_stream_fact_signs_value": "Tidak seorang pun. Asisten AI mengarsipkan perubahan ini sebagai catatan tanpa tanda tangan di bawah id masuk Anda, bukan di bawah kunci Anda (CIRISServer#423).",
     "add_fedid_already": "Perangkat ini sudah memiliki ID federasi. Tidak ada yang perlu ditambahkan — ID kedua akan bertentangan dengannya.",
-    "add_fedid_traces_elsewhere": "Pengiriman jejak penalaran diaktifkan nanti, pada kartu Data (Milik saya › Semua yang saya bagikan › Data), setelah perangkat ini diumumkan.",
+    "add_fedid_traces_elsewhere": "Mengirim jejak penalaran diaktifkan nanti, pada kartu Data ({me} › {data}), setelah perangkat ini diumumkan.",
     "add_fedid_sheet_title": "Tambahkan ID federasi ini?",
     "add_fedid_fact_who": "Siapa",
     "add_fedid_fact_changes": "Apa yang berubah",
@@ -3791,7 +3791,7 @@
     "setup_path_existing_desc": "Anda sudah menggunakan CIRIS pada perangkat lain. Perangkat itu akan menyetujui perangkat ini, dan tidak ada identitas kedua yang dibuat.",
     "setup_path_required": "Pilih terlebih dahulu: siapkan CIRIS ID baru, atau tambahkan perangkat ini ke yang sudah Anda miliki.",
     "add_device_title": "Tambahkan perangkat ini ke CIRIS ID Anda",
-    "add_device_desc": "Pada perangkat lain Anda, buka Milik Saya › Perangkat & kunci dan pilih Terima permintaan baru. Lalu kirim permintaan dari sini.",
+    "add_device_desc": "Di perangkat lain Anda, buka {me} › {my_devices} dan pilih {accept}. Lalu kirim permintaan dari sini.",
     "add_device_name_label": "Beri nama perangkat ini (opsional)",
     "add_device_name_hint": "mis. Ponsel S23, Laptop 2023",
     "add_device_contact_label": "CIRIS ID Anda",
@@ -4951,7 +4951,30 @@
     "call_own_withheld": "Koneksi Anda lambat, sehingga sebagian dari yang Anda kirim ditahan sementara.",
     "call_member_must_update": "{name} perlu memperbarui CIRIS untuk bergabung dengan panggilan ini.",
     "call_member_waits": "{name} sedang menunggu untuk diizinkan masuk ke panggilan ini.",
-    "call_members_wait": "Beberapa orang sedang menunggu untuk diizinkan masuk ke panggilan ini."
+    "call_members_wait": "Beberapa orang sedang menunggu untuk diizinkan masuk ke panggilan ini.",
+    "chats_empty": "Belum ada obrolan.",
+    "chats_filter_empty": "Belum ada apa pun di {circle}.",
+    "chats_order_by_name": "Diurutkan berdasarkan nama.",
+    "chats_new_chat": "Obrolan baru",
+    "chats_read_failed": "Obrolan Anda tidak dapat dimuat.",
+    "chats_agent_read_failed": "Obrolan asisten AI Anda tidak dapat dimuat.",
+    "chats_person_unknown": "Obrolan Anda masih dimuat, sehingga belum diketahui apakah Anda sudah memiliki obrolan dengan mereka.",
+    "chats_start_effect": "{who} akan menerima undangan untuk obrolan ini dan dapat menerima atau menolaknya.",
+    "chats_start_signs": "Anda. Perangkat ini menandatangani undangan sebagai Anda.",
+    "chats_start_confirm": "Mulai obrolan",
+    "people_groups_title": "Grup",
+    "people_groups_order": "Diurutkan berdasarkan nama.",
+    "people_groups_empty": "Anda belum bergabung dengan grup mana pun.",
+    "people_groups_read_failed": "Grup Anda tidak dapat dimuat. Coba lagi.",
+    "people_notes_unread": "Catatan Anda tidak dapat dimuat.",
+    "people_result_remove": "Hapus kontak",
+    "people_result_decline": "Tolak undangan",
+    "people_group_new": "Grup baru",
+    "people_search_hint": "Cari orang",
+    "people_chat_open": "Obrolan terbuka",
+    "group_page_late_note": "Seseorang yang ditambahkan belakangan belum dapat membaca pesan-pesan sebelumnya.",
+    "group_page_history_note": "Siapa yang menambahkan siapa belum ditampilkan.",
+    "node_too_old_for_app": "Aplikasi ini memerlukan CIRIS yang lebih baru di perangkat ini. Perbarui CIRIS di sini, lalu buka aplikasi ini lagi."
   },
   "conscience": {
     "ponder_attempted": "Saya mencoba untuk {action}",
@@ -5760,7 +5783,11 @@
     "rail_open": "Tampilkan panel samping",
     "rail_close": "Sembunyikan panel samping",
     "back": "Kembali",
-    "instrument_line": "milik Anda sendiri — bukan dalam lingkaran"
+    "instrument_line": "milik Anda sendiri — bukan dalam lingkaran",
+    "destination": {
+      "me": "Saya",
+      "more": "Lainnya"
+    }
   },
   "setup_validation_select_provider": "Pilih penyedia LLM",
   "network_ops": {
@@ -6803,7 +6830,8 @@
       "owner_binding_missing": "klaim ROOT saat pertama kali dijalankan harus menyertakan `owner_binding` yang lengkap (envelope delegates_to yang ditandatangani pengguna + tanda tangan + key_id + pubkeys)",
       "owner_binding_rejected": "Node ini menolak owner binding tersebut, sehingga tidak diklaim.",
       "store_unavailable": "Node ini tidak dapat mengakses penyimpanannya, sehingga tidak ada yang diklaim. Coba lagi sebentar lagi.",
-      "wrong_node": "NodeCode yang diberikan tidak cocok dengan identitas node ini — Anda mungkin telah mencapai node yang salah"
+      "wrong_node": "NodeCode yang diberikan tidak cocok dengan identitas node ini — Anda mungkin telah mencapai node yang salah",
+      "owned_by_another": "Perangkat ini sudah menjadi milik orang lain. Hanya pemiliknya yang dapat mengklaimnya."
     },
     "link": {
       "ambiguous_handle": "Kirim salah satu saja: id akun atau alamat email, jangan keduanya — keduanya berarti hal yang berbeda."
@@ -7737,5 +7765,11 @@
     "removal_delegated": "Hanya Anda yang dapat menghapus salah satu perangkat Anda.",
     "removal_request_unknown": "Perangkat ini tidak dapat menemukan permintaan penghapusan tersebut. Permintaan tersebut mungkin sudah berakhir.",
     "removal_objection_refused": "Jawaban Anda bahwa perangkat ini masih milik Anda tidak dapat disimpan. Coba lagi sesaat lagi."
+  },
+  "notice": {
+    "stop": {
+      "text": "Asisten AI Anda pada perangkat ini dihentikan. Asisten AI Anda tetap berhenti sampai pemiliknya melanjutkannya.",
+      "not_resumed": "Asisten AI Anda tidak dilanjutkan. Tidak ada yang berubah."
+    }
   }
 }

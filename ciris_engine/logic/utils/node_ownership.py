@@ -112,6 +112,11 @@ def _read_owner_sync() -> NodeOwnership:
     owner = ciris_server.node_owner()
     if isinstance(owner, str) and owner:
         return _state(NodeOwnershipReading.OWNED, node_key_id=node_key_id, owner_key_id=owner)
+    from ciris_engine.logic.runtime.node_fold import node_booting
+
+    if node_booting():
+        # A restart names its key from disk before compose reads the owner binding: no owner YET is not unowned.
+        return _state(NodeOwnershipReading.NODE_STARTING, node_key_id=node_key_id, read_error="the node is starting")
     return _state(NodeOwnershipReading.UNOWNED, node_key_id=node_key_id)
 
 
@@ -135,12 +140,20 @@ async def _read_from_node() -> NodeOwnership:
         return _state(NodeOwnershipReading.READ_ERROR, read_error=f"{type(e).__name__}: {e}")
 
 
+def _log_kind(state: NodeOwnership) -> str:
+    if state.reading in (NodeOwnershipReading.NODE_STARTING, NodeOwnershipReading.NO_NODE_KEY):
+        return "starting"
+    return "unclaimed" if state.unclaimed else "owned"
+
+
 def _observe(state: NodeOwnership) -> None:
     """Log the edge into and out of unclaimed once, not every read."""
     previous = _cached
-    if previous is not None and previous.unclaimed == state.unclaimed:
+    if previous is not None and _log_kind(previous) == _log_kind(state):
         return
-    if state.unclaimed:
+    if _log_kind(state) == "starting":
+        logger.info("Node ownership: the agent is held. %s", state.unclaimed_message())
+    elif state.unclaimed:
         logger.warning("Node ownership: the agent is held. %s", state.unclaimed_message())
     else:
         logger.info("Node ownership: node %s is owned by %s; the agent may run", state.node_key_id, state.owner_key_id)

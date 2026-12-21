@@ -342,28 +342,53 @@ def _print_java_install_instructions() -> None:
     print("=" * 70 + "\n", file=sys.stderr)
 
 
+#: The embedded node's port (node_fold.NODE_FOLD_PORT; not imported, to keep the launcher light).
+NODE_PORT = 4243
+_LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "::1", "[::1]")
+
+
+def _node_fold_on(env: Dict[str, str]) -> bool:
+    return (env.get("CIRIS_NODE_FOLD") or "true").strip().lower() not in ("0", "false", "no", "off")
+
+
+def _local_node_url(server_url: str, env: Dict[str, str]) -> Optional[str]:
+    """The node this agent embeds, when the agent is on this machine and the node is on; else None."""
+    from urllib.parse import urlsplit
+
+    host = (urlsplit(server_url).hostname or "").lower()
+    if host not in _LOOPBACK_HOSTS or not _node_fold_on(env):
+        return None
+    return f"http://127.0.0.1:{NODE_PORT}"
+
+
 def desktop_app_env(server_url: str, base: Optional[Dict[str, str]] = None) -> Dict[str, str]:
     """The environment the desktop JAR is launched with. ONE definition.
 
-    The client reads two names: CIRIS_API_URL (the brain) and CIRIS_NODE_URL
-    (the node). Since ciris-client 0.5.213 it builds its ordinary API client
-    from CIRIS_NODE_URL alone and ignores CIRIS_API_URL there -- a deliberate
-    fix for the run-without-AI hand-off (CIRISClient#48/#52). This launcher
-    set only CIRIS_API_URL, so every desktop started by `ciris-agent` had its
-    UI pointed at the bare node on :4243, where only the node-native surface
-    and fourteen proxied brain prefixes exist: "Add provider" (PUT
-    /v1/setup/llm), list-models, /v1/system/llm, users, memory writes all
-    404'd. The QA gate never saw it because its harness set BOTH names to the
-    brain -- the intended configuration (routes/node_proxy.py makes :8080 the
-    one complete surface) -- while the product did not.
+    The client reads two names: CIRIS_API_URL (the agent) and CIRIS_NODE_URL
+    (the node). Since ciris-server 0.7.4 the node passes every request it does
+    not serve itself to the agent, streamed both ways and WebSockets included
+    (`node:forwards-agent-routes` in conformance, CIRISServer#1041). So the app
+    talks to the node directly, for both names (Eric 2026-12-19, "node-direct
+    only"). Before this the app went through the agent's routes/node_proxy.py,
+    which buffers whole responses: the node's call-ring event stream never
+    reached the app and a desktop never rang.
 
-    So: both names point at the brain, an operator's explicit CIRIS_NODE_URL
-    is honoured verbatim, and the harness derives its own values from here.
+    - Agent on this machine with the node on: both names are the local node.
+    - An operator's explicit CIRIS_NODE_URL (someone else's node,
+      CIRISClient#26) is honoured verbatim, and CIRIS_API_URL stays the agent.
+    - A remote agent, or CIRIS_NODE_FOLD off (no node here): both names are
+      the agent, as before.
+    The harness derives its own values from here.
     """
     env: Dict[str, str] = dict(os.environ) if base is None else dict(base)
-    env["CIRIS_API_URL"] = server_url
     explicit = (env.get("CIRIS_NODE_URL") or "").strip()
-    env["CIRIS_NODE_URL"] = explicit or server_url
+    if explicit:
+        env["CIRIS_API_URL"] = server_url
+        env["CIRIS_NODE_URL"] = explicit
+        return env
+    node = _local_node_url(server_url, env) or server_url
+    env["CIRIS_API_URL"] = node
+    env["CIRIS_NODE_URL"] = node
     return env
 
 

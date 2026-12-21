@@ -40,6 +40,9 @@ class NodeOwnershipReading(str, Enum):
     UNOWNED = "unowned"
     #: The node has not named its own key yet (compose not done).
     NO_NODE_KEY = "no_node_key"
+    #: The node named its key but is still starting, so its owner reading is not in yet. Not "unowned": on a
+    #: restart the key is on disk before compose reads the owner binding (2026-12-19, server 0.7.4 check).
+    NODE_STARTING = "node_starting"
     #: No in-process persist engine to ask.
     NO_ENGINE = "no_engine"
     READ_ERROR = "read_error"
@@ -71,6 +74,8 @@ class NodeOwnership(BaseModel):
 
     def unclaimed_message(self) -> str:
         """What is missing and how to supply it. Names the PIN file, never its contents."""
+        if self.reading in (NodeOwnershipReading.NODE_STARTING, NodeOwnershipReading.NO_NODE_KEY):
+            return "The node is still starting; the agent waits until it has read its owner."
         why = f" ({self.reading.value}{f': {self.read_error}' if self.read_error else ''})"
         return (
             f"This node has no owner{why}. An agent does not run on an unowned node. To claim it: on a fresh "

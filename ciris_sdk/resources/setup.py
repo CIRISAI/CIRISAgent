@@ -71,6 +71,12 @@ class LLMValidationResult:
         self.valid: bool = data["valid"]
         self.message: str = data["message"]
         self.error: Optional[str] = data.get("error")
+        self.reason: Optional[str] = data.get("reason")
+        self.detail: Optional[str] = data.get("detail")
+        self.host: Optional[str] = data.get("host")
+        self.model: Optional[str] = data.get("model")
+        self.waited_s: Optional[float] = data.get("waited_s")
+        self.bound_s: Optional[float] = data.get("bound_s")
 
 
 class SetupResource:

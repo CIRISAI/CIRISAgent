@@ -137,8 +137,12 @@ def _validate_list_models_response(response: Any, config: Any) -> Dict[str, Any]
     return {"passed": len(errors) == 0, "errors": errors}
 
 
-def _build_list_models_tests() -> List[QATestCase]:
-    """Build live model listing tests for providers with available API keys."""
+def _build_list_models_tests(mock_llm: bool) -> List[QATestCase]:
+    """Build live model listing tests for providers with available API keys.
+
+    Under the mock LLM the agent lists the mock's one model and calls no provider, so the
+    per-provider live cases would pass on nothing; they run only with the mock off.
+    """
     tests: List[QATestCase] = []
 
     provider_configs = [
@@ -149,7 +153,7 @@ def _build_list_models_tests() -> List[QATestCase]:
         ("together", "together", None),
     ]
 
-    for provider, key_name, base_url in provider_configs:
+    for provider, key_name, base_url in [] if mock_llm else provider_configs:
         api_key = _load_api_key(key_name)
         if not api_key:
             continue
@@ -179,7 +183,7 @@ def _build_list_models_tests() -> List[QATestCase]:
     # Always add a static fallback test (no valid key needed)
     tests.append(
         QATestCase(
-            name="List models with invalid key (static fallback)",
+            name="List models from the mock" if mock_llm else "List models with invalid key (static fallback)",
             module=QAModule.SETUP,
             endpoint="/v1/setup/list-models",
             method="POST",
@@ -190,7 +194,7 @@ def _build_list_models_tests() -> List[QATestCase]:
             expected_status=200,
             requires_auth=False,
             timeout=15.0,
-            description="Verify static fallback when live query fails with invalid credentials",
+            description="The mock's one model" if mock_llm else "Verify static fallback when live query fails with invalid credentials",
             custom_validation=_validate_list_models_response,
         )
     )
@@ -202,7 +206,7 @@ class SetupTestModule:
     """Test module for setup wizard endpoints."""
 
     @staticmethod
-    def get_setup_tests() -> List[QATestCase]:
+    def get_setup_tests(mock_llm: bool = True) -> List[QATestCase]:
         """Get setup wizard test cases.
 
         These tests verify the first-run setup wizard functionality.
@@ -264,7 +268,7 @@ class SetupTestModule:
                 },
                 expected_status=200,
                 requires_auth=False,
-                description="Test LLM connection validation (mock mode - expected to fail gracefully)",
+                description="Test LLM connection validation (mock mode: valid, no provider called)",
             ),
             # POST /v1/setup/validate-llm - Invalid OpenAI key
             QATestCase(
@@ -283,7 +287,7 @@ class SetupTestModule:
                 description="Test LLM validation with invalid OpenAI key (returns valid: false)",
             ),
             # POST /v1/setup/list-models - Live model listing tests
-            *_build_list_models_tests(),
+            *_build_list_models_tests(mock_llm),
             # NOTE: GET /v1/setup/config test removed - requires actual first-run state
             # which QA runner cannot easily simulate. This endpoint is tested in unit tests.
             # POST /v1/setup/complete - Complete setup (minimal config)

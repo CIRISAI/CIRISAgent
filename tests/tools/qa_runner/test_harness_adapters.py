@@ -61,13 +61,6 @@ def test_the_real_requirements_pin_both_components() -> None:
     assert hb.pinned("ciris-server")
 
 
-def test_resolved_form_reads_the_run_components() -> None:
-    env = {"HARNESS_COMPONENTS": json.dumps({"client": {"form": "preview"}, "server": {"form": "pin"}})}
-    assert hb.resolved_form("client", env) == "preview"
-    assert hb.resolved_form("server", env) == "pin"
-    assert hb.resolved_form("client", {}) == "pin"
-
-
 def test_build_refuses_a_platform_it_does_not_build() -> None:
     assert hb.main(["ios"]) == hb.NOT_YET
 

@@ -25,6 +25,8 @@ on:
       mode:       {type: string, default: run, description: "run (card first run) | suite (bring-up only)"}
       target:     {type: string, default: new_id_with_agent, description: "mode run: new_id_with_agent | new_id"}
       model:      {type: string, default: "mock:llm", description: "mock:llm (with AI, the mock model) | mock (no AI) | <provider>:<model id>"}
+      client:     {type: string, default: pin, description: "pin | preview-<tag>, a CIRISClient prerelease"}
+      server:     {type: string, default: pin, description: "pin | test-X.Y.Z-<8hex>, a CIRISServer prerelease"}
       duration_minutes: {type: number, default: 20}
       capture:    {type: choice, default: none, options: [none, stills, clips], description: "stills: the run spec's stills (spec five_platform_first_run_stills), artifact harness-capture-<leg>"}
       evidence:   {type: choice, default: logs, options: [minimal, logs, full]}
@@ -35,6 +37,7 @@ on:
       - tools/qa_runner/harness_runs/**
       - tools/qa_runner/expected_incidents.json
       - tools/dev/harness_build.py
+      - tools/dev/harness_candidates.py
       - .github/actions/harness-platform/**
       - .github/workflows/harness-five-platform.yml
 permissions: {contents: read}
@@ -49,8 +52,8 @@ jobs:
       target: ${{ inputs.target || (inputs.mode == 'suite' && '' || 'new_id_with_agent') }}
       model: ${{ inputs.model || 'mock:llm' }}
       agent: build:${{ github.sha }}
-      client: pin
-      server: pin
+      client: ${{ inputs.client || 'pin' }}
+      server: ${{ inputs.server || 'pin' }}
       # A dispatch hands a number input over as text, and the reusable workflow takes a number: fromJSON makes it
       # one. Without it every dispatch of this file ended at once as "workflow file issue" (runs 49657921225,
       # 50579971171); a pull_request run, where the input is empty, was never affected.

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.1.0] - unreleased
+
+The agent on the next ciris-server and ciris-client (not pinned yet).
+
 ### Changed
 - **`POST /v1/setup/validate-llm` says why in one id and never waits long** (CIRISClient#600, so the wizard's Next can check the AI provider). The answer gains `reason` (`valid`, `key_rejected`, `not_reachable`, `model_not_found`, `rate_limited`, `quota`, `other`), `detail` (the provider's words, the key removed), `host`, `model`, `waited_s` and `bound_s`. One try, bounded at 10 s, or 30 s for a server the person runs; it had no bound before. `valid`, `message` and `error` are unchanged.
 - **Under the mock LLM** `validate-llm` and `list-models` answer for the mock and call no provider. A missing key or model is still refused.

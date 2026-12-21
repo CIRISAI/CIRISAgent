@@ -45,7 +45,7 @@ jobs:
     with:
       spec: ${{ inputs.spec || 'five_platform_first_run' }}
       mode: ${{ inputs.mode || 'run' }}
-      platforms: ${{ inputs.platforms || 'linux windows macos android ios' }}  # 3.0.13 release: all five legs (3.0.9-3.0.11 ran the three desktops); back to linux in the post-release merge to main
+      platforms: ${{ inputs.platforms || 'linux' }}  # a PR runs the linux leg; a release PR raises this to all five, and a dispatch names its own
       target: ${{ inputs.target || (inputs.mode == 'suite' && '' || 'new_id_with_agent') }}
       model: ${{ inputs.model || 'mock:llm' }}
       agent: build:${{ github.sha }}

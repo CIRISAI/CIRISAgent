@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 - A failed provider check no longer writes the provider's text to the log or the answer with the API key in it.
 
+### Fixed
+- **Settings are no longer lost on an install with more than 100 of them.** The config lookup read 100 rows, so the oldest settings were not found after a restart.
+- **A slow database no longer freezes the agent during a memory search.** The read ran on the event loop; on an upgraded phone the start-up config migration held it for 6 s.
+
 ## [3.0.13] - 2026-12-19
 
 The agent on ciris-server 0.7.5 and ciris-client 0.6.18.

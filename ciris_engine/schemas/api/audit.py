@@ -35,9 +35,9 @@ class EntryVerification(BaseModel):
 
     model_config = ConfigDict(defer_build=True)
 
-    signature_valid: bool = Field(..., description="Whether signature is valid")
-    hash_chain_valid: bool = Field(..., description="Whether hash chain is intact")
-    verified_at: datetime = Field(..., description="When verification occurred")
+    signature_valid: Optional[bool] = Field(None, description="Whether signature is valid; null: not checked")
+    hash_chain_valid: Optional[bool] = Field(None, description="Whether hash chain is intact; null: not checked")
+    verified_at: Optional[datetime] = Field(None, description="When verification occurred; null: not checked")
     verifier: str = Field("system", description="Who performed verification")
     algorithm: str = Field("sha256", description="Hash algorithm used")
     previous_hash_match: Optional[bool] = Field(None, description="Whether previous hash matches")

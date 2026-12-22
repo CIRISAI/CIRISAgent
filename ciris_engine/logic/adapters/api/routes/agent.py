@@ -1089,6 +1089,24 @@ async def _raise_if_node_unclaimed() -> None:
     )
 
 
+def _no_ai_notice(request: Request, auth: AuthContext) -> Optional[str]:
+    """What to answer when the agent runs without an LLM provider, or None when it has one.
+
+    Said at once: with no processor nobody takes the message, and the caller waited out the whole reply deadline.
+    An agent that is still starting has no processor either, but it has its key: its messages are taken and answered
+    when it is up, so the runtime is asked whether it waits for a key.
+    """
+    from ciris_engine.logic.utils.localization import get_preferred_language, get_string
+
+    runtime = getattr(request.app.state, "runtime", None)
+    if getattr(runtime, "waits_for_an_ai_key", False) is not True or getattr(runtime, "agent_processor", None) is not None:
+        return None
+    can_add_one = auth.role in (UserRole.ADMIN, UserRole.AUTHORITY, UserRole.SYSTEM_ADMIN)
+    return get_string(
+        get_preferred_language(), "status.no_llm_provider" if can_add_one else "status.no_llm_provider_observer"
+    )
+
+
 def _cleanup_interaction_tracking(message_id: str, request: Optional[Request] = None) -> None:
     """Clean up interaction tracking for given message ID.
 
@@ -1167,6 +1185,21 @@ async def submit_message(
         )
     await _raise_if_accord_halted()
     await _raise_if_node_unclaimed()
+    no_ai = _no_ai_notice(request, auth)
+    if no_ai is not None:
+        await _inject_error_to_channel(request, f"api_{auth.user_id}", no_ai)
+        return SuccessResponse(
+            data=MessageSubmissionResponse(
+                message_id=str(uuid.uuid4()),
+                task_id=None,
+                channel_id=f"api_{auth.user_id}",
+                submitted_at=datetime.now(timezone.utc).isoformat(),
+                accepted=False,
+                # A reason every released app can read; the sentence says what is missing.
+                rejection_reason=MessageRejectionReason.PROCESSOR_PAUSED,
+                rejection_detail=no_ai,
+            )
+        )
 
     # Create message and tracking
     message_id, channel_id, msg = await _create_interaction_message(auth, body, request)
@@ -1294,6 +1327,17 @@ async def interact(request: Request, body: InteractRequest, auth: AuthObserverDe
         )
     await _raise_if_accord_halted()
     await _raise_if_node_unclaimed()
+    no_ai = _no_ai_notice(request, auth)
+    if no_ai is not None:
+        return SuccessResponse(
+            data=InteractResponse(
+                message_id=str(uuid.uuid4()),
+                response=no_ai,
+                state=_get_current_cognitive_state(request),
+                processing_time_ms=0,
+                outcome=InteractOutcome.FAILED,
+            )
+        )
 
     # Create message and tracking
     attachments = await _process_request_attachments(body)

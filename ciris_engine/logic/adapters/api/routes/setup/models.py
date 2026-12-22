@@ -4,6 +4,7 @@ This module contains all request/response schemas used by the setup endpoints.
 """
 
 import os
+from enum import Enum
 from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -242,12 +243,30 @@ class LLMValidationRequest(BaseModel):
     )
 
 
+class LLMValidationReason(str, Enum):
+    """Why a validation passed or failed: one id per remedy, so no client reads the prose (CIRISClient#600)."""
+
+    VALID = "valid"
+    KEY_REJECTED = "key_rejected"  # refused by the provider (401/403), or missing or malformed before any call
+    NOT_REACHABLE = "not_reachable"  # nothing answered: refused, DNS, or no answer within the bound
+    MODEL_NOT_FOUND = "model_not_found"  # the provider does not have the model, or none was chosen
+    RATE_LIMITED = "rate_limited"
+    QUOTA = "quota"  # the key is good, the account or the key has no credit left
+    OTHER = "other"
+
+
 class LLMValidationResponse(BaseModel):
-    """Response from LLM validation."""
+    """Response from LLM validation. The API key is never in any field."""
 
     valid: bool = Field(..., description="Whether configuration is valid")
     message: str = Field(..., description="Validation message")
     error: Optional[str] = Field(None, description="Error details if validation failed")
+    reason: Optional[LLMValidationReason] = Field(None, description="The outcome as one id; gate on this, not on prose")
+    detail: Optional[str] = Field(None, description="The provider's own words, with the API key removed")
+    host: Optional[str] = Field(None, description="Which host did not answer (reason not_reachable)")
+    model: Optional[str] = Field(None, description="The model that answered (reason valid)")
+    waited_s: Optional[int] = Field(None, description="How long the check took, in whole seconds")
+    bound_s: Optional[int] = Field(None, description="The longest the check would have waited, in whole seconds")
 
 
 class LiveModelInfo(BaseModel):

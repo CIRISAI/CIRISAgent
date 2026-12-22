@@ -1005,9 +1005,9 @@ async def add_provider(
                 # Note: runtime.llm_service is a read-only property that delegates to service_initializer
                 if hasattr(runtime, "service_initializer") and runtime.service_initializer:
                     runtime.service_initializer.llm_service = service
-                # Build components (creates agent processor)
-                await runtime._build_components()
-                logger.info("Agent processor hot-loaded successfully")
+                # Builds the processor AND starts it: built alone, it answered nothing until a restart
+                if await runtime.start_ai():
+                    logger.info("Agent processor hot-loaded and started")
             except Exception as e:
                 logger.warning(f"Failed to hot-load agent processor: {e}")
 

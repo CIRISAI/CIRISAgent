@@ -2924,10 +2924,10 @@ def _launch_stamp() -> str:
 def _desktop_urls(brain_base_url: str) -> "tuple[str, str]":
     """(CIRIS_API_URL, CIRIS_NODE_URL) for the desktop app, exactly as the product launcher sets them.
 
-    Since ciris-server 0.7.4 both are the local node (:4243), which serves its
-    own routes and passes every other request to the agent, streams and
+    Since ciris-server 0.7.4 the app's one backend is the local node (:4243), which
+    serves its own routes and passes every other request to the agent, streams and
     WebSockets included (CIRISServer#1041; Eric 2026-12-19, node-direct only).
-    With CIRIS_NODE_FOLD off there is no node, and both are the agent.
+    CIRIS_API_URL only names the agent. With CIRIS_NODE_FOLD off both are the agent.
 
     Set CIRIS_DESKTOP_API_URL / CIRIS_DESKTOP_NODE_URL to override either.
     """

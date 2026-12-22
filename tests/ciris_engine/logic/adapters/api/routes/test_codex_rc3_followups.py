@@ -460,17 +460,7 @@ class TestATimerCannotOverturnAnAnswerItRacedWith:
         assert any(kind == "thought" for kind, _ in calls), "an unraced timer must re-pend the thought"
 
 
-class TestFirstRunCallersAreToldTheyCanAct:
-    def test_health_consults_the_same_first_run_gate_the_llm_routes_use(self) -> None:
-        from ciris_engine.logic.adapters.api.routes.system.health import _is_first_run_setup
-
-        assert callable(_is_first_run_setup)
-        src = (REPO / "ciris_engine/logic/adapters/api/routes/system/health.py").read_text()
-        assert "_is_first_run_setup() or getattr(auth" in src, (
-            "First-run setup is unauthenticated BUT _require_setup_or_admin allows it, so the "
-            "setup user may configure a provider. Telling them an administrator must do it "
-            "strands them in the exact state (fresh boot, no provider) this warning fires in."
-        )
+# First-run callers are told they can act: test_health_caller_words.py asks the route itself.
 
 
 class TestA401MustReadAsAStatusCode:

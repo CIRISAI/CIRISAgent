@@ -175,6 +175,82 @@ async def _set_memory(monitor: ResourceMonitorService, value: int) -> None:
     await monitor._check_limits()
 
 
+@pytest.fixture
+def clocked(monitor, monkeypatch):
+    """The monitor on a clock the test moves, with every release recorded and freeing `freed[0]` MB."""
+    from datetime import datetime, timedelta, timezone
+
+    at = [datetime(2026, 12, 21, tzinfo=timezone.utc)]
+    calls, freed = [], [4]
+
+    def release(trigger):
+        calls.append(trigger)
+        return _fake_release(trigger).model_copy(update={"reclaimed_mb": freed[0]})
+
+    monkeypatch.setattr(monitor, "_now", lambda: at[0])
+    monkeypatch.setattr(rm_service, "_release_process_memory", release)
+
+    async def cross(after_s: float, value=None):
+        """Drop to normal, wait, and rise past the threshold again."""
+        await _set_memory(monitor, 100)
+        at[0] += timedelta(seconds=after_s)
+        await _set_memory(monitor, value or monitor.budget.memory_mb.warning)
+
+    return cross, calls, freed
+
+
+@pytest.mark.asyncio
+async def test_hovering_at_the_threshold_does_not_reclaim_every_time(clocked):
+    """A phone crossed it 96 times in 46 minutes; each crossing cost seconds and freed about 4 MB."""
+    cross, calls, _ = clocked
+    for _ in range(96):
+        await cross(29)
+    assert 1 <= len(calls) <= 8
+
+
+@pytest.mark.asyncio
+async def test_a_reclaim_that_helps_is_repeated_at_the_cooldown(clocked):
+    cross, calls, freed = clocked
+    freed[0] = 200
+    for _ in range(5):
+        await cross(61)
+    assert len(calls) == 5
+
+
+@pytest.mark.asyncio
+async def test_worse_pressure_and_the_host_do_not_wait_for_the_back_off(clocked, monitor):
+    cross, calls, _ = clocked
+    for _ in range(12):
+        await cross(61)  # useless each time, so the wait has grown past the cooldown
+    before = len(calls)
+    await cross(61)
+    assert len(calls) == before, "backed off"
+    await cross(61, monitor.budget.memory_mb.critical)
+    assert len(calls) == before + 1, "a higher level does not wait"
+    await monitor.handle_host_memory_pressure("critical")
+    assert calls[-1] == "host:critical"
+
+
+@pytest.mark.asyncio
+async def test_a_slow_release_does_not_hold_the_event_loop(monitor, monkeypatch):
+    import asyncio
+    import time
+
+    monkeypatch.setattr(rm_service, "_release_process_memory", lambda t: time.sleep(0.5) or _fake_release(t))
+    ticks = 0
+
+    async def tick():
+        nonlocal ticks
+        while True:
+            await asyncio.sleep(0.01)
+            ticks += 1
+
+    ticker = asyncio.create_task(tick())
+    await monitor.release_memory()
+    ticker.cancel()
+    assert ticks >= 5
+
+
 @pytest.mark.asyncio
 async def test_reclaim_engages_at_elevated_memory_and_lifts(monitor, monkeypatch):
     calls = []

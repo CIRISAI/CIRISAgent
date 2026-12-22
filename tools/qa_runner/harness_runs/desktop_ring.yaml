@@ -1,0 +1,16 @@
+# The desktop ring stops when it is told to, by hand: a Linux leg, spec desktop_ring, mode suite (no first run, no
+# model). The suite drives the ring's own class out of the installed desktop jar on a paced sound line, with the jar
+# of a client that has the fault as the control that must fail (tools/qa_runner/harness_ring_check.py).
+harness_run: 1
+run: desktop_ring
+says: "the installed desktop app's ring is gone within a second of being told to stop, on a real paced sound line"
+components: {agent: build, client: pin, server: pin}
+duration_minutes: 20
+suites:
+  ring:
+    says: "the ring's thread and its stream end when it is stopped, a ring made again is one ring, and client 0.6.18's ring does not stop"
+    legs: [linux]
+    cmd: "{harness_python} -m tools.qa_runner.harness_ring_check --jar {agent_jar} --java {java} --work {work}/ring --report {evidence}/ring.json"
+    report: "{evidence}/ring.json"
+    format: json
+    timeout_minutes: 10

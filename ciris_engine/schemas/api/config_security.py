@@ -5,6 +5,7 @@ Automatically detects and filters sensitive configuration values
 based on user role to prevent information leakage.
 """
 
+import json
 import re
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Union
@@ -61,7 +62,27 @@ class ConfigSecurity:
         "smtp_password",
         "webhook_secret",
         "payment_api_key",
+        "telemetry_export:destinations",
     }
+
+    # Settings whose secrets are written and never read back, by anyone: their own routes say that one is set.
+    WRITE_ONLY_KEYS = {"telemetry_export:destinations"}
+
+    # A member of a larger value is often the bare word, which the patterns above need an affix for.
+    SECRET_MEMBER_WORDS = (
+        "password",
+        "passwd",
+        "passphrase",
+        "secret",
+        "token",
+        "apikey",
+        "api_key",
+        "credential",
+        "private_key",
+        "auth_value",
+        "authorization",
+        "bearer",
+    )
 
     @classmethod
     def is_sensitive(cls, key: str) -> bool:
@@ -86,6 +107,37 @@ class ConfigSecurity:
         return False
 
     @classmethod
+    def is_secret_member(cls, name: str) -> bool:
+        """Whether a member called ``name``, inside a larger value, likely holds a secret."""
+        lowered = name.lower()
+        return cls.is_sensitive(name) or any(word in lowered for word in cls.SECRET_MEMBER_WORDS)
+
+    @classmethod
+    def redact_members(cls, value: Any) -> Any:
+        """``value`` with every secret inside it replaced, at any depth, in JSON kept as text too.
+
+        A setting's own name says nothing about what is in it: an adapter's saved configuration is one value that
+        holds its tokens. Numbers, booleans and empty values stay: `max_tokens` is no secret, and "not set" is worth
+        knowing."""
+        if isinstance(value, dict):
+            return {
+                k: (
+                    "[REDACTED]"
+                    if v and not isinstance(v, (bool, int, float)) and cls.is_secret_member(str(k))
+                    else cls.redact_members(v)
+                )
+                for k, v in value.items()
+            }
+        if isinstance(value, (list, tuple)):
+            return [cls.redact_members(v) for v in value]
+        if isinstance(value, str) and value.lstrip()[:1] in ("{", "["):
+            try:
+                return json.dumps(cls.redact_members(json.loads(value)))
+            except ValueError:
+                return value
+        return value
+
+    @classmethod
     def filter_value(cls, key: str, value: Any, role: UserRole) -> Any:
         """
         Filter a single configuration value based on role.
@@ -98,12 +150,15 @@ class ConfigSecurity:
         Returns:
             Filtered value (may be "[REDACTED]")
         """
-        if not cls.is_sensitive(key):
-            return value
+        if key in cls.WRITE_ONLY_KEYS:
+            value = cls.redact_members(value)
 
-        # SYSTEM_ADMIN sees everything
+        # SYSTEM_ADMIN sees everything else
         if role == UserRole.SYSTEM_ADMIN:
             return value
+
+        if not cls.is_sensitive(key):
+            return cls.redact_members(value)
 
         # Special cases for certain roles
         if role == UserRole.ADMIN and key == "admin_users":
@@ -127,9 +182,6 @@ class ConfigSecurity:
         Returns:
             Filtered configuration
         """
-        if role == UserRole.SYSTEM_ADMIN:
-            return config  # SYSTEM_ADMIN sees everything
-
         filtered = {}
         for key, value in config.items():
             filtered[key] = cls.filter_value(key, value, role)

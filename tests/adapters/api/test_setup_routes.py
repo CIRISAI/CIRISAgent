@@ -34,6 +34,14 @@ from ciris_engine.schemas.api.auth import UserRole
 
 
 @pytest.fixture(autouse=True)
+def _no_mock_llm(monkeypatch):
+    """The test session sets CIRIS_MOCK_LLM; these tests are about the real provider path."""
+    from ciris_engine.logic.adapters.api.routes.setup import llm_validation
+
+    monkeypatch.setattr(llm_validation, "is_mock_llm_active", lambda: False)
+
+
+@pytest.fixture(autouse=True)
 def mock_verifier_singleton():
     """Mock CIRISVerify verifier singleton for all tests."""
     # Generate real Ed25519 keypair for testing

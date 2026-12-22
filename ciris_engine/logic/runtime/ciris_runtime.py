@@ -181,6 +181,12 @@ class CIRISRuntime(ServicePropertyMixin):
         self._safe_mode_reason: Optional[str] = None
         self._background_tasks: set[asyncio.Task[Any]] = set()
 
+        # Two saves of a key at once must not build two processors
+        self._start_ai_lock = asyncio.Lock()
+        # True once start-up has found no LLM provider, until one is added. Not the same as having no processor yet:
+        # every start is without one for its first seconds.
+        self.waits_for_an_ai_key: bool = False
+
         # Resume protection
         self._resume_in_progress = False
         self._resume_started_at: Optional[float] = None
@@ -391,6 +397,8 @@ class CIRISRuntime(ServicePropertyMixin):
 
         # Armed first, so a stall during startup is caught too.
         install_stall_watchdog(get_logs_dir())
+
+        self._start_busy_probe()
 
         reset_global_shutdown_service_if_stale()
         # An owner's emergency stop does not refuse the start: the runtime comes
@@ -723,6 +731,20 @@ class CIRISRuntime(ServicePropertyMixin):
             logger.error("InitializationService not initialized")
             return False
         return True
+
+    def _start_busy_probe(self) -> None:
+        """Log what the process is doing, so a slow answer can be explained from a log bundle."""
+        from pathlib import Path
+
+        from ciris_engine.logic.config.db_paths import get_sqlite_db_full_path
+        from ciris_engine.logic.utils.busy_probe import install as install_busy_probe
+
+        try:
+            db_path = get_sqlite_db_full_path(self.essential_config)
+            sqlite = not db_path.startswith(("postgresql://", "postgres://"))
+            install_busy_probe(Path(db_path) if sqlite else None)
+        except Exception as e:  # noqa: BLE001 - a diagnostic is never a reason not to start
+            logger.warning("Busy probe not started: %s", type(e).__name__)
 
     async def _init_database(self) -> None:
         """Initialize database and run migrations."""
@@ -1295,8 +1317,7 @@ class CIRISRuntime(ServicePropertyMixin):
                 logger.info("[_build_components] First-run setup mode - LLM not yet configured")
                 logger.info("[_build_components] Setup wizard will guide LLM configuration")
             else:
-                logger.error("[_build_components] LLM service not available but setup was completed!")
-                logger.error("[_build_components] Check your LLM configuration")
+                logger.warning("[_build_components] No LLM provider: the agent processor waits until one is added")
             return
 
         try:
@@ -1357,7 +1378,13 @@ class CIRISRuntime(ServicePropertyMixin):
             logger.info("Waiting for setup completion... (Press CTRL+C to exit)")
             return
 
-        agent_task = asyncio.create_task(self._create_agent_processor_when_ready(), name="AgentProcessorTask")
+        # With no LLM provider there is no processor to run. A task for it would end at once, and the run loop
+        # reads the end of that task as the end of the agent.
+        agent_task = None
+        if self.agent_processor is None and not self.llm_service:
+            self._start_ai_when_a_key_arrives()
+        else:
+            agent_task = asyncio.create_task(self._create_agent_processor_when_ready(), name="AgentProcessorTask")
         self._adapter_tasks = create_adapter_lifecycle_tasks(self.adapters, agent_task)
 
         adapters_ready = await wait_for_adapter_readiness(self.adapters)
@@ -1608,6 +1635,41 @@ class CIRISRuntime(ServicePropertyMixin):
             logger.info(f"[AUDIT] agent_configured event logged (key_id={key_id})")
         except Exception as e:
             logger.warning(f"[AUDIT] Failed to log agent_configured event: {e}")
+
+    def _start_ai_when_a_key_arrives(self) -> None:
+        """Settings writes the key to the `.env` and asks for a reload; with no LLM service nobody else is listening."""
+        self.waits_for_an_ai_key = True
+        monitor = self.service_initializer.resource_monitor_service if self.service_initializer else None
+        signal_bus = getattr(monitor, "signal_bus", None)
+        if signal_bus is None:
+            return
+
+        async def key_may_be_here(signal: str, resource: str) -> None:
+            await self.start_ai()
+
+        signal_bus.register("token_refreshed", key_may_be_here)
+
+    async def start_ai(self) -> bool:
+        """Start the agent processor in a running agent that began without an LLM provider. True when it started.
+
+        Called when a provider was added or a key was saved. Setup has its own way (`resume_from_first_run`).
+        """
+        async with self._start_ai_lock:
+            if self.agent_processor is not None or self._first_run_this_boot() or self._resume_in_progress:
+                return False
+            if not self.service_initializer:
+                return False
+            if not self.llm_service:
+                await self.service_initializer._initialize_llm_services(self._ensure_config(), self.modules_to_load)
+            if not self.llm_service:
+                return False
+            logger.info("[START_AI] An LLM provider is here: building the agent processor")
+            await self._build_components()
+            self.waits_for_an_ai_key = False
+            await self._prime_tool_envelope_grant(after_setup=True)
+            self._resume_reinject_adapters(lambda step, total, msg: logger.info(f"[START_AI] {msg}"), 14)
+            self._agent_task = asyncio.create_task(self._create_agent_processor_when_ready(), name="AgentProcessorTask")
+            return True
 
     async def _create_agent_processor_when_ready(self) -> None:
         """Create and start agent processor once all services are ready."""

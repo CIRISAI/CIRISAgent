@@ -50,7 +50,7 @@ PY_SUPPORT_ASSET = "Python-3.10-iOS-support.b14.tar.gz"  # contains Python.xcfra
 def client_pin() -> str:
     """The ciris-client version pinned in requirements.txt."""
     txt = REQUIREMENTS.read_text(encoding="utf-8")
-    m = re.search(r"^ciris-client==([0-9][0-9A-Za-z.\-]*)", txt, re.M)
+    m = re.search(r"^ciris-client==([0-9][0-9A-Za-z.+\-]*)", txt, re.M)
     if not m:
         raise SystemExit("prepare_ios_build: no ciris-client pin in requirements.txt")
     return m.group(1)

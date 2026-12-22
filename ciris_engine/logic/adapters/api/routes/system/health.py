@@ -887,10 +887,19 @@ async def get_system_health(
     # though `auth` is None — telling them "an administrator needs to do this"
     # and hiding the link would strand them in exactly the state (fresh boot,
     # no provider) where this warning fires most.
-    _can_manage = _is_first_run_setup() or getattr(auth, "role", None) in (
-        UserRole.ADMIN,
-        UserRole.AUTHORITY,
-        UserRole.SYSTEM_ADMIN,
+    #
+    # THE NODE ASKS WITHOUT A SESSION. The app reads health from the node, which
+    # reads this one for itself and passes no session on (CIRISServer#1087), so
+    # the owner of a desktop was told to ask an administrator and got no link to
+    # the settings. On a personal install a caller we cannot name is answered as
+    # its owner; a session we CAN read still decides, and so does the settings
+    # route. A hosted agent has other people on it and keeps the observer's words.
+    from ciris_engine.logic.utils.path_resolution import is_managed
+
+    _can_manage = (
+        _is_first_run_setup()
+        or (auth is None and not is_managed())
+        or getattr(auth, "role", None) in (UserRole.ADMIN, UserRole.AUTHORITY, UserRole.SYSTEM_ADMIN)
     )
     degraded_mode, warnings = await collect_system_warnings(request, _can_manage)
 

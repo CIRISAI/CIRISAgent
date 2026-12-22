@@ -10,6 +10,11 @@ inputs:
 runs:
   using: composite
   steps:
+    # A run on test builds (client `preview-<tag>`, server `test-X.Y.Z-<8hex>`): repin this checkout to them, first,
+    # so every step below fetches and installs those. Nothing on an ordinary run.
+    - name: The run's test builds, if it names any
+      shell: bash
+      run: python3 tools/dev/harness_candidates.py --platform '${{ inputs.platform }}'
     # The Compose desktop needs a display; the host launches the jar under xvfb-run.
     - name: Install xvfb (Linux)
       if: inputs.platform == 'linux'
@@ -82,7 +87,8 @@ runs:
       run: |
         set -euo pipefail
         echo "xcode: $(xcodebuild -version | head -1) ($(xcode-select -p))"
-        python3 -m tools.update_substrate_libs --platform ios --lib server
+        python3 -m tools.update_substrate_libs --platform ios --lib server \
+          ${CIRIS_SERVER_RELEASE_TAG:+--release-tag "$CIRIS_SERVER_RELEASE_TAG"}
         SIM_SO=apps/ios/app_packages_native_sim/ciris_server/_native.abi3.so
         test -f "$SIM_SO" || { echo "::error::no simulator ciris_server at $SIM_SO"; exit 1; }
         echo "substrate: $(du -sh apps/ios/app_packages_native_sim | cut -f1)"

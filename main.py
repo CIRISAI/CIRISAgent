@@ -20,6 +20,11 @@ _win_console.setup()
 # with CIRIS_HOME=X and no X/.env booted on X's keys but on ~/ciris's database.
 # The real environment still wins over the file (override=False).
 from ciris_engine.logic.setup.first_run import load_boot_env
+from ciris_engine.logic.setup.pending_reset import finish_pending_reset
+from ciris_engine.logic.utils.path_resolution import get_ciris_home
+
+# Before the .env is read and before a log or the store is open: see the module.
+finish_pending_reset(get_ciris_home())
 
 _loaded_env_files = load_boot_env()
 
@@ -880,7 +885,11 @@ def main(
             ]
         )
         if not mock_llm and not has_api_key and not first_run:
-            _show_api_key_required_message()
+            # With the API the person can open CIRIS and add a key in Settings. Without it nobody could.
+            if any(adapter.split(":", 1)[0] == "api" for adapter in final_adapter_types_list):
+                logger.warning("[STARTUP] No AI key found: starting without the AI. Add one in Settings.")
+            else:
+                _show_api_key_required_message()
 
         # Validate adapter tokens
         selected_adapter_types = _validate_adapter_tokens(list(final_adapter_types_list), discord_bot_token)

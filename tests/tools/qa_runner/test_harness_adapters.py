@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -43,7 +46,15 @@ def test_teardown_of_a_leg_that_never_started_is_quiet(tmp_path) -> None:
 
 def test_leg_paths_put_the_incidents_log_in_the_leg_home(tmp_path) -> None:
     p = ha.LegPaths(tmp_path / "linux", tmp_path / "ev")
-    assert p.incidents_log == tmp_path / "linux" / "ciris-home" / "logs" / "incidents_latest.log"
+    assert p.incidents_log == tmp_path / "linux" / "franc" / "logs" / "incidents_latest.log"
+
+
+def test_a_desktop_legs_home_holds_the_escape_that_broke_windows_starts() -> None:
+    """`\\f` in the path: read with escapes it is a form feed, and the data folder cannot be made (WinError 123)."""
+    from pathlib import PureWindowsPath
+
+    home = PureWindowsPath(r"D:\a\CIRISAgent\harness-work\windows") / ha.HOME_NAME
+    assert "\\f" in str(home) and "\\a" in str(home)
 
 
 def test_pinned_reads_exactly_one_requirement(tmp_path) -> None:
@@ -59,13 +70,6 @@ def test_pinned_reads_exactly_one_requirement(tmp_path) -> None:
 def test_the_real_requirements_pin_both_components() -> None:
     assert hb.pinned("ciris-client")
     assert hb.pinned("ciris-server")
-
-
-def test_resolved_form_reads_the_run_components() -> None:
-    env = {"HARNESS_COMPONENTS": json.dumps({"client": {"form": "preview"}, "server": {"form": "pin"}})}
-    assert hb.resolved_form("client", env) == "preview"
-    assert hb.resolved_form("server", env) == "pin"
-    assert hb.resolved_form("client", {}) == "pin"
 
 
 def test_build_refuses_a_platform_it_does_not_build() -> None:
@@ -97,6 +101,8 @@ def test_manifest_pins_read_one_version_each_from_requirements() -> None:
         "kind": "wheel",
         # one wheel per OS: the jar inside tags it for the platform it was built on
         "runs_on": {"linux": "ubuntu-latest", "macos": "macos-15", "windows": "windows-latest"},
+        # gives the build `gh` access, which a run on test builds needs
+        "setup_action": "./.github/actions/harness-build-setup",
     }
 
 
@@ -225,3 +231,29 @@ def test_the_android_mirror_keeps_the_last_copy_on_a_failed_read(tmp_path) -> No
     out.write_text("kept")
     assert mirror.pull(str(tmp_path / "no-adb"), "emulator-5554", "pkg", "f", out) is False
     assert out.read_text() == "kept"
+
+
+def test_a_live_run_tells_the_plan_which_provider_to_pick(monkeypatch):
+    class Desktop:
+        def state(self):
+            return {"onDeviceModel": False}
+
+    monkeypatch.setenv("HARNESS_MODEL", "openrouter:qwen/qwen3.6-35b-a3b")
+    assert ha.facts("app", Desktop()) == {"provider": "other_provider", "device.on_device": False}
+    monkeypatch.setenv("HARNESS_MODEL", "mock:llm")
+    assert ha.facts("app", Desktop()) == {"device.on_device": False}
+    with pytest.raises(ValueError, match="anthropic"):
+        ha.ai_answers("anthropic:claude")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="process groups are POSIX")
+def test_a_process_that_ended_is_not_waited_for_or_killed(tmp_path):
+    """Nobody collects the exit of an agent the leg started: it is a zombie, and a zombie still takes a signal."""
+    pidfile = tmp_path / "agent.pid"
+    code = "import signal,sys,time; signal.signal(signal.SIGTERM, lambda *a: sys.exit(0)); print('up', flush=True); time.sleep(60)"
+    ha._start([sys.executable, "-c", code], dict(os.environ), tmp_path / "log", pidfile, tmp_path, cwd=tmp_path)
+    while "up" not in (tmp_path / "log").read_text():
+        time.sleep(0.05)
+    t0 = time.monotonic()
+    assert ha._stop(pidfile, grace_s=15).endswith("stopped")
+    assert time.monotonic() - t0 < 5

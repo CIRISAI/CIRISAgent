@@ -5,7 +5,7 @@ Covers:
 - Periodic attestation refresh loop (_attestation_refresh_loop)
 - Integrity degradation detection (_check_integrity_degradation)
 - Stale-while-revalidate on the /auth/attestation endpoint
-- Emergency shutdown on L1/L2/L4 degradation
+- Reporting (never stopping the agent) on L1/L2/L4 degradation
 """
 
 import asyncio
@@ -41,7 +41,7 @@ def _make_result(
     Defaults model a healthy, registry-reachable attestation (the only state
     in which a True->False flip is a genuine degradation). #862 tests override
     ``registry_reachable`` / ``source_validation_status`` to simulate a network
-    outage that must NOT trigger shutdown.
+    outage that must NOT be reported as degradation.
     """
     return AttestationResult(
         loaded=True,
@@ -92,50 +92,49 @@ class TestCheckIntegrityDegradation:
         current = _make_result()
 
         with patch(
-            "ciris_engine.logic.services.infrastructure.authentication.service.request_global_shutdown"
-        ) as mock_shutdown:
+            "ciris_engine.logic.services.infrastructure.authentication.service.AuthenticationService._report_integrity_degradation"
+        ) as reported:
             svc._check_integrity_degradation(current)
-            mock_shutdown.assert_not_called()
+            reported.assert_not_called()
 
-    def test_l1_binary_degradation_triggers_shutdown(self):
+    def test_l1_binary_degradation_is_reported(self):
         svc = self._make_service()
         svc._baseline_attestation = _make_result(binary_ok=True)
         current = _make_result(binary_ok=False)
 
         with patch(
-            "ciris_engine.logic.services.infrastructure.authentication.service.request_global_shutdown"
-        ) as mock_shutdown:
+            "ciris_engine.logic.services.infrastructure.authentication.service.AuthenticationService._report_integrity_degradation"
+        ) as reported:
             svc._check_integrity_degradation(current)
-            mock_shutdown.assert_called_once()
-            call_arg = mock_shutdown.call_args[0][0]
-            assert "INTEGRITY DEGRADATION" in call_arg
+            reported.assert_called_once()
+            call_arg = reported.call_args[0][0]
             assert "L1 binary_ok" in call_arg
 
-    def test_l2_env_degradation_triggers_shutdown(self):
+    def test_l2_env_degradation_is_reported(self):
         svc = self._make_service()
         svc._baseline_attestation = _make_result(env_ok=True)
         current = _make_result(env_ok=False)
 
         with patch(
-            "ciris_engine.logic.services.infrastructure.authentication.service.request_global_shutdown"
-        ) as mock_shutdown:
+            "ciris_engine.logic.services.infrastructure.authentication.service.AuthenticationService._report_integrity_degradation"
+        ) as reported:
             svc._check_integrity_degradation(current)
-            mock_shutdown.assert_called_once()
-            call_arg = mock_shutdown.call_args[0][0]
+            reported.assert_called_once()
+            call_arg = reported.call_args[0][0]
             assert "L2 env_ok" in call_arg
 
-    def test_l4_file_integrity_degradation_triggers_shutdown(self):
+    def test_l4_file_integrity_degradation_is_reported(self):
         svc = self._make_service()
         svc._baseline_attestation = _make_result(file_integrity_ok=True)
         # Genuine tamper: actual hash mismatches (files_failed > 0), registry reachable.
         current = _make_result(file_integrity_ok=False, files_failed=3)
 
         with patch(
-            "ciris_engine.logic.services.infrastructure.authentication.service.request_global_shutdown"
-        ) as mock_shutdown:
+            "ciris_engine.logic.services.infrastructure.authentication.service.AuthenticationService._report_integrity_degradation"
+        ) as reported:
             svc._check_integrity_degradation(current)
-            mock_shutdown.assert_called_once()
-            call_arg = mock_shutdown.call_args[0][0]
+            reported.assert_called_once()
+            call_arg = reported.call_args[0][0]
             assert "L4 file_integrity_ok" in call_arg
 
     def test_multiple_degradations_reported(self):
@@ -144,11 +143,11 @@ class TestCheckIntegrityDegradation:
         current = _make_result(binary_ok=False, env_ok=False, file_integrity_ok=False, files_failed=2)
 
         with patch(
-            "ciris_engine.logic.services.infrastructure.authentication.service.request_global_shutdown"
-        ) as mock_shutdown:
+            "ciris_engine.logic.services.infrastructure.authentication.service.AuthenticationService._report_integrity_degradation"
+        ) as reported:
             svc._check_integrity_degradation(current)
-            mock_shutdown.assert_called_once()
-            call_arg = mock_shutdown.call_args[0][0]
+            reported.assert_called_once()
+            call_arg = reported.call_args[0][0]
             assert "L1" in call_arg
             assert "L2" in call_arg
             assert "L4" in call_arg
@@ -160,25 +159,25 @@ class TestCheckIntegrityDegradation:
         current = _make_result(binary_ok=False)
 
         with patch(
-            "ciris_engine.logic.services.infrastructure.authentication.service.request_global_shutdown"
-        ) as mock_shutdown:
+            "ciris_engine.logic.services.infrastructure.authentication.service.AuthenticationService._report_integrity_degradation"
+        ) as reported:
             svc._check_integrity_degradation(current)
-            mock_shutdown.assert_not_called()
+            reported.assert_not_called()
 
-    def test_improvement_does_not_trigger_shutdown(self):
-        """If integrity improves (False -> True), no shutdown."""
+    def test_improvement_is_not_reported(self):
+        """If integrity improves (False -> True), nothing is reported."""
         svc = self._make_service()
         svc._baseline_attestation = _make_result(binary_ok=False)
         current = _make_result(binary_ok=True)
 
         with patch(
-            "ciris_engine.logic.services.infrastructure.authentication.service.request_global_shutdown"
-        ) as mock_shutdown:
+            "ciris_engine.logic.services.infrastructure.authentication.service.AuthenticationService._report_integrity_degradation"
+        ) as reported:
             svc._check_integrity_degradation(current)
-            mock_shutdown.assert_not_called()
+            reported.assert_not_called()
 
     def test_network_fields_ignored(self):
-        """DNS/HTTPS failures should NOT trigger shutdown (network only)."""
+        """DNS/HTTPS failures are not degradation (network only)."""
         svc = self._make_service()
         baseline = _make_result()
         baseline.dns_us_ok = True
@@ -192,14 +191,14 @@ class TestCheckIntegrityDegradation:
         current.https_us_ok = False
 
         with patch(
-            "ciris_engine.logic.services.infrastructure.authentication.service.request_global_shutdown"
-        ) as mock_shutdown:
+            "ciris_engine.logic.services.infrastructure.authentication.service.AuthenticationService._report_integrity_degradation"
+        ) as reported:
             svc._check_integrity_degradation(current)
-            mock_shutdown.assert_not_called()
+            reported.assert_not_called()
 
     # --- #862: registry-unreachable must NOT be treated as integrity degradation ---
 
-    def test_registry_unreachable_does_not_trigger_shutdown(self):
+    def test_registry_unreachable_is_not_reported(self):
         """#862: every L1/L2/L4 flag flips to False purely because the registry
         was unreachable (NoSourcesReachable). This is UNVERIFIABLE, not degraded —
         the agent must stay up. This is the exact production cascade that took the
@@ -215,15 +214,15 @@ class TestCheckIntegrityDegradation:
         )
 
         with patch(
-            "ciris_engine.logic.services.infrastructure.authentication.service.request_global_shutdown"
-        ) as mock_shutdown:
+            "ciris_engine.logic.services.infrastructure.authentication.service.AuthenticationService._report_integrity_degradation"
+        ) as reported:
             svc._check_integrity_degradation(current)
-            mock_shutdown.assert_not_called()
+            reported.assert_not_called()
 
-    def test_missing_build_record_does_not_trigger_shutdown(self):
+    def test_missing_build_record_is_not_reported(self):
         """#862: registry reachable but has no build record for this version (404),
         so file_integrity_ok flips False with files_failed == 0. No real mismatch =
-        no tamper = no shutdown (the observed PartialAgreement false-positive)."""
+        no tamper = nothing reported (the observed PartialAgreement false-positive)."""
         svc = self._make_service()
         svc._baseline_attestation = _make_result(file_integrity_ok=True)
         current = _make_result(
@@ -234,26 +233,26 @@ class TestCheckIntegrityDegradation:
         )
 
         with patch(
-            "ciris_engine.logic.services.infrastructure.authentication.service.request_global_shutdown"
-        ) as mock_shutdown:
+            "ciris_engine.logic.services.infrastructure.authentication.service.AuthenticationService._report_integrity_degradation"
+        ) as reported:
             svc._check_integrity_degradation(current)
-            mock_shutdown.assert_not_called()
+            reported.assert_not_called()
 
-    def test_binary_unavailable_does_not_trigger_shutdown(self):
+    def test_binary_unavailable_is_not_reported(self):
         """#862: binary self-check couldn't run (unavailable:*) — not tamper."""
         svc = self._make_service()
         svc._baseline_attestation = _make_result(binary_ok=True)
         current = _make_result(binary_ok=False, binary_self_check="unavailable:no_handle")
 
         with patch(
-            "ciris_engine.logic.services.infrastructure.authentication.service.request_global_shutdown"
-        ) as mock_shutdown:
+            "ciris_engine.logic.services.infrastructure.authentication.service.AuthenticationService._report_integrity_degradation"
+        ) as reported:
             svc._check_integrity_degradation(current)
-            mock_shutdown.assert_not_called()
+            reported.assert_not_called()
 
-    def test_genuine_tamper_with_registry_reachable_still_shuts_down(self):
+    def test_genuine_tamper_with_registry_reachable_is_reported(self):
         """#862 must NOT suppress real tampers: registry reachable + a real binary
-        self-check failure still triggers emergency shutdown."""
+        self-check failure is reported."""
         svc = self._make_service()
         svc._baseline_attestation = _make_result(binary_ok=True)
         current = _make_result(
@@ -264,11 +263,11 @@ class TestCheckIntegrityDegradation:
         )
 
         with patch(
-            "ciris_engine.logic.services.infrastructure.authentication.service.request_global_shutdown"
-        ) as mock_shutdown:
+            "ciris_engine.logic.services.infrastructure.authentication.service.AuthenticationService._report_integrity_degradation"
+        ) as reported:
             svc._check_integrity_degradation(current)
-            mock_shutdown.assert_called_once()
-            assert "L1 binary_ok" in mock_shutdown.call_args[0][0]
+            reported.assert_called_once()
+            assert "L1 binary_ok" in reported.call_args[0][0]
 
 
 # ---------------------------------------------------------------------------
@@ -1068,3 +1067,60 @@ class TestStartupAttestationReceipts:
             "scheduled — otherwise a fast verifier could finish before the "
             "timestamp is recorded and budget arithmetic would underflow."
         )
+
+
+# ---------------------------------------------------------------------------
+# What Verify says about its own binary, through to what is reported
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "said, word, counts",
+    [
+        ({"binary_valid": False, "expected_hash": "ab" * 32}, "failed", True),
+        # The manifest lists other platforms only (a partly published Verify release).
+        ({"binary_valid": False, "expected_hash": None}, "unavailable:no_manifest", False),
+        ({"binary_valid": False}, "unavailable:no_manifest", False),
+        ({}, "unavailable:no_manifest", False),
+        # A desktop's real answer: the hash is of Verify's own file, not of the library it runs inside.
+        (
+            {"binary_valid": False, "expected_hash": "ab" * 32, "error": "embedded_in_host: no manifest for host binary"},
+            "unavailable:no_manifest",
+            False,
+        ),
+        ({"binary_valid": False, "expected_hash": "ab" * 32, "error": "Binary hash mismatch"}, "failed", True),
+        ({"binary_valid": True, "expected_hash": "ab" * 32}, "verified", False),
+    ],
+)
+def test_only_a_binary_that_differs_from_its_manifest_is_reported(said, word, counts):
+    from ciris_engine.logic.services.infrastructure.authentication.attestation.result_builder import (
+        _build_self_verification_fields,
+    )
+
+    check = _build_self_verification_fields(said, {})["binary_self_check"]
+    assert check == word
+
+    svc = TestCheckIntegrityDegradation()._make_service()
+    svc._baseline_attestation = _make_result(binary_ok=True)
+    with patch(
+        "ciris_engine.logic.services.infrastructure.authentication.service.AuthenticationService._report_integrity_degradation"
+    ) as reported:
+        svc._check_integrity_degradation(
+            _make_result(binary_ok=bool(said.get("binary_valid")), binary_self_check=check)
+        )
+    assert reported.called is counts
+
+
+def test_a_failed_check_never_stops_the_agent(caplog):
+    """Eric, 2026-12-22: failing checks is not supposed to stop the agent."""
+    from ciris_engine.logic.services.infrastructure.authentication import service as module
+
+    svc = TestCheckIntegrityDegradation()._make_service()
+    svc._baseline_attestation = _make_result(binary_ok=True, env_ok=True)
+    worst = _make_result(binary_ok=False, env_ok=False, binary_self_check="failed")
+    with patch("ciris_engine.logic.utils.shutdown_manager.request_global_shutdown") as stop, caplog.at_level("ERROR"):
+        svc._check_integrity_degradation(worst)
+        svc._check_integrity_degradation(worst)
+    stop.assert_not_called()
+    assert not hasattr(module, "request_global_shutdown")
+    assert caplog.text.count("INTEGRITY DEGRADATION") == 1, "said once, not on every refresh"

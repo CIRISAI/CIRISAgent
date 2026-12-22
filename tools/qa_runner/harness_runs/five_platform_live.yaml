@@ -7,7 +7,8 @@
 # install starts; the wizard's provider, model and key are what the agent wakes up on. The `live` suite
 # (tools/qa_runner/harness_live_probe.py, standard library only so it runs on a phone leg too) then reads that no
 # mock service is registered, that the agent reached WORK (its wakeup steps are live calls), and that one plain
-# question gets a real answer. A missing key is an error here, not `unimplemented`: this spec exists to be live.
+# question gets a real answer. `--by-wizard`: the suite checks what the wizard saved and sets nothing, so a wizard
+# that saved the wrong model fails here (client 0.6.19; before it, the cards could not pick this provider). A missing key is an error here, not `unimplemented`: this spec exists to be live.
 harness_run: 1
 run: five_platform_live
 says: "a new CIRIS ID with an AI assistant on a real provider, made through the wizard on each platform leg, and one question answered by the live model"
@@ -19,7 +20,28 @@ suites:
   live:
     says: "the agent the wizard configured answers one question on the live model, and no mock service is registered"
     legs: all
-    cmd: "{agent_python} -m tools.qa_runner.harness_live_probe --agent-url {agent_url} --report {evidence}/live.json"
+    cmd: "{agent_python} -m tools.qa_runner.harness_live_probe --agent-url {agent_url} --report {evidence}/live.json --by-wizard --home={ciris_home}"
     report: "{evidence}/live.json"
     format: json
     timeout_minutes: 16
+  reads:
+    says: "what the app reads when Chats opens stays quick on a store with rooms and messages: alone, six at once, and while messages are written"
+    legs: all
+    cmd: "{agent_python} -m tools.qa_runner.harness_reads_check --node-url {node_url} --report {evidence}/reads.json --home={ciris_home} --serial={serial}"
+    report: "{evidence}/reads.json"
+    format: json
+    timeout_minutes: 10
+  restart:
+    says: "a desktop agent stopped and started again still has the AI the wizard saved, with none of the runner's keys"
+    legs: [linux, macos, windows]
+    cmd: "{harness_python} -m tools.qa_runner.harness_restart_check --agent-python {agent_python} --home {ciris_home} --report {evidence}/restart.json"
+    report: "{evidence}/restart.json"
+    format: json
+    timeout_minutes: 12
+  ring:
+    says: "the installed desktop app's ring stops when it is told to, on a paced sound line; client 0.6.18's does not"
+    legs: [linux]
+    cmd: "{harness_python} -m tools.qa_runner.harness_ring_check --jar {agent_jar} --java {java} --work {work}/ring --report {evidence}/ring.json"
+    report: "{evidence}/ring.json"
+    format: json
+    timeout_minutes: 10

@@ -368,12 +368,15 @@ def desktop_app_env(server_url: str, base: Optional[Dict[str, str]] = None) -> D
     (the node). Since ciris-server 0.7.4 the node passes every request it does
     not serve itself to the agent, streamed both ways and WebSockets included
     (`node:forwards-agent-routes` in conformance, CIRISServer#1041). So the app
-    talks to the node directly, for both names (Eric 2026-12-19, "node-direct
+    talks to the node directly (Eric 2026-12-19, "node-direct
     only"). Before this the app went through the agent's routes/node_proxy.py,
     which buffers whole responses: the node's call-ring event stream never
     reached the app and a desktop never rang.
 
-    - Agent on this machine with the node on: both names are the local node.
+    - Agent on this machine with the node on: CIRIS_NODE_URL is the local node,
+      where every request goes. CIRIS_API_URL is the agent: the app sends nothing
+      there and reads it as "this install has an AI assistant", so that while the
+      agent restarts (a reset) it waits, and does not start a bare node.
     - An operator's explicit CIRIS_NODE_URL (someone else's node,
       CIRISClient#26) is honoured verbatim, and CIRIS_API_URL stays the agent.
     - A remote agent, or CIRIS_NODE_FOLD off (no node here): both names are
@@ -386,9 +389,8 @@ def desktop_app_env(server_url: str, base: Optional[Dict[str, str]] = None) -> D
         env["CIRIS_API_URL"] = server_url
         env["CIRIS_NODE_URL"] = explicit
         return env
-    node = _local_node_url(server_url, env) or server_url
-    env["CIRIS_API_URL"] = node
-    env["CIRIS_NODE_URL"] = node
+    env["CIRIS_API_URL"] = server_url
+    env["CIRIS_NODE_URL"] = _local_node_url(server_url, env) or server_url
     return env
 
 

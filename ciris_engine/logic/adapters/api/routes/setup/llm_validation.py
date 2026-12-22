@@ -5,9 +5,12 @@ for the setup wizard.
 """
 
 import asyncio
+import ipaddress
 import logging
 import os
+import time
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlsplit
 
 from ciris_engine.config.model_capabilities import get_model_capabilities
 from ciris_engine.logic.services.runtime.llm_service.model_listing import (
@@ -17,9 +20,17 @@ from ciris_engine.logic.services.runtime.llm_service.model_listing import (
     list_model_ids,
 )
 from ciris_engine.logic.utils.log_sanitizer import sanitize_for_log
+from ciris_engine.logic.utils.mock_llm_guard import is_loopback_endpoint, is_mock_llm_active
 from ciris_engine.logic.utils.tls_context import shared_ssl_context
 
-from .models import ListModelsResponse, LiveModelInfo, LLMProvider, LLMValidationRequest, LLMValidationResponse
+from .models import (
+    ListModelsResponse,
+    LiveModelInfo,
+    LLMProvider,
+    LLMValidationReason,
+    LLMValidationRequest,
+    LLMValidationResponse,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +54,19 @@ _PROVIDER_BASE_URLS: Dict[str, str] = {
 # provider to the user because the wizard silently shows cached data instead.
 # Overridable so an operator on a slow link can raise it without a rebuild.
 _LIST_MODELS_TIMEOUT = float(os.environ.get("CIRIS_LIST_MODELS_TIMEOUT_SECONDS", "30"))
+
+# The longest a validation holds the wizard's Next (CIRISClient#600). A server the
+# person runs gets longer: the first token of a cold local model loads the model.
+_VALIDATE_HOSTED_BOUND_S = 10.0
+_VALIDATE_LOCAL_BOUND_S = 30.0
+
+_KEYLESS_PROVIDERS = ("local", "local_inference", "mobile_local")
+
+_ANTHROPIC_HOST = "api.anthropic.com"
+_GOOGLE_HOST = "generativelanguage.googleapis.com"
+
+#: The mock LLM's one model (ciris_adapters/mock_llm/service.py).
+_MOCK_MODEL_ID = "mock-model"
 
 
 def _get_llm_providers() -> List[LLMProvider]:
@@ -197,6 +221,7 @@ def _validate_api_key_for_provider(config: LLMValidationRequest) -> Optional[LLM
             return LLMValidationResponse(
                 valid=False,
                 message="Invalid API key",
+                reason=LLMValidationReason.KEY_REJECTED,
                 error="OpenAI requires a valid API key starting with 'sk-'",
             )
     if config.api_key and config.api_key != config.api_key.strip():
@@ -207,14 +232,20 @@ def _validate_api_key_for_provider(config: LLMValidationRequest) -> Optional[LLM
         return LLMValidationResponse(
             valid=False,
             message="API key has stray whitespace",
+            reason=LLMValidationReason.KEY_REJECTED,
             error="The API key starts or ends with whitespace or a newline — re-paste it without them.",
         )
-    if config.provider not in ("local", "local_inference", "mobile_local") and not config.api_key:
+    if config.provider not in _KEYLESS_PROVIDERS and not config.api_key:
         # Non-keyless providers need an API key. `mobile_local` runs an
         # on-device OpenAI-compatible server on loopback so no external
         # credential is required — same as `local` / `local_inference`.
         # This mirrors the allowlist used in `complete.py::_save_setup_config`.
-        return LLMValidationResponse(valid=False, message="API key required", error="This provider requires an API key")
+        return LLMValidationResponse(
+            valid=False,
+            message="API key required",
+            error="This provider requires an API key",
+            reason=LLMValidationReason.KEY_REJECTED,
+        )
     return None
 
 
@@ -252,7 +283,78 @@ _FAULT_RESPONSES = {
 }
 
 
+# Each structured fault slug (`_root_provider_fault`) as the reason a client gates on.
+# A slug not listed here is `other`.
+_FAULT_REASONS: Dict[str, LLMValidationReason] = {
+    "model_not_found": LLMValidationReason.MODEL_NOT_FOUND,
+    "invalid_api_key": LLMValidationReason.KEY_REJECTED,
+    "rate_limited": LLMValidationReason.RATE_LIMITED,
+    "in_flight_budget": LLMValidationReason.RATE_LIMITED,
+    "insufficient_quota": LLMValidationReason.QUOTA,
+    "key_limit": LLMValidationReason.QUOTA,
+    "budget_limit": LLMValidationReason.QUOTA,
+    "request_too_large": LLMValidationReason.QUOTA,
+}
+
+
+def _reason_for(error: BaseException) -> LLMValidationReason:
+    """The one reason id for a failed check: the provider's structured verdict, its status, then the exception type."""
+    import httpx
+    from openai import APIConnectionError
+
+    from ciris_engine.logic.services.runtime.llm_service.service import _root_provider_fault
+
+    fault = _root_provider_fault(error)
+    if fault:
+        return _FAULT_REASONS.get(fault, LLMValidationReason.OTHER)
+
+    seen: set[int] = set()
+    cur: Optional[BaseException] = error
+    while cur is not None and id(cur) not in seen:
+        seen.add(id(cur))
+        status = getattr(cur, "status_code", None)
+        if status in (401, 403):
+            return LLMValidationReason.KEY_REJECTED
+        if status is not None:
+            return LLMValidationReason.OTHER  # it answered, so it was reached
+        # The Anthropic SDK has its own APIConnectionError; it is raised from the httpx error below it.
+        if isinstance(cur, (APIConnectionError, httpx.TransportError, asyncio.TimeoutError, OSError)):
+            return LLMValidationReason.NOT_REACHABLE
+        cur = cur.__cause__ or cur.__context__
+    return LLMValidationReason.OTHER
+
+
+def _host_of(url: Optional[str]) -> Optional[str]:
+    """``host[:port]`` of a URL or bare host, without credentials, path or query."""
+    if not url:
+        return None
+    netloc = urlsplit(url if "://" in url else f"//{url}").netloc
+    return netloc.rsplit("@", 1)[-1] or None
+
+
+def _without_key(text: Optional[str], api_key: Optional[str]) -> Optional[str]:
+    """``text`` with the API key cut out: some providers repeat the key in their refusal."""
+    key = (api_key or "").strip()
+    if not text or not key:
+        return text
+    return text.replace(key, "[key]")
+
+
 def _classify_llm_connection_error(error: Exception, base_url: Optional[str]) -> LLMValidationResponse:
+    """The user's remedy in words, plus the reason id, the provider's own words and the host (CIRISClient#600)."""
+    from ciris_engine.logic.services.runtime.llm_service.service import _root_provider_error
+
+    reason = _reason_for(error)
+    return _remedy_for_connection_error(error, base_url).model_copy(
+        update={
+            "reason": reason,
+            "detail": _root_provider_error(error) or None,
+            "host": _host_of(base_url) if reason is LLMValidationReason.NOT_REACHABLE else None,
+        }
+    )
+
+
+def _remedy_for_connection_error(error: Exception, base_url: Optional[str]) -> LLMValidationResponse:
     """Classify an LLM connection error into the user's actual remedy.
 
     TYPED FIRST, PROSE LAST. The provider's structured verdict — its
@@ -360,6 +462,12 @@ def _log_validation_start(config: LLMValidationRequest) -> None:
     logger.info(f"[VALIDATE_LLM] Model: {config.model}")
 
 
+def _log_failure(what: str, error: BaseException, config: LLMValidationRequest) -> None:
+    """Log a failed check without the key and without a traceback, whose last line repeats the provider's text."""
+    text = sanitize_for_log(_without_key(str(error), config.api_key) or "")
+    logger.error("[VALIDATE_LLM] %s FAILED: %s: %s", what, type(error).__name__, text)
+
+
 def _detect_ollama(base_url: Optional[str]) -> bool:
     """Check if a base URL points to an Ollama instance."""
     if not base_url:
@@ -385,7 +493,7 @@ async def _validate_openai_compatible(config: LLMValidationRequest) -> LLMValida
     )
 
     # Build client configuration
-    client_kwargs: Dict[str, Any] = {"api_key": config.api_key or "local"}
+    client_kwargs: Dict[str, Any] = {"api_key": config.api_key or "local", "max_retries": 0}
 
     # Resolve base URL using provider defaults
     resolved_base_url = _get_provider_base_url(config.provider, config.base_url)
@@ -472,8 +580,8 @@ async def _validate_anthropic_over_https(config: LLMValidationRequest) -> LLMVal
             error=None,
         )
     except Exception as e:
-        logger.exception(f"[VALIDATE_LLM] Anthropic HTTPS check FAILED: {type(e).__name__}: {e}")
-        return _classify_llm_connection_error(e, "api.anthropic.com")
+        _log_failure("Anthropic HTTPS check", e, config)
+        return _classify_llm_connection_error(e, _ANTHROPIC_HOST)
     finally:
         await client.aclose()
 
@@ -484,7 +592,7 @@ async def _validate_anthropic_connection(config: LLMValidationRequest) -> LLMVal
         import anthropic
 
         logger.info("[VALIDATE_LLM] Using Anthropic SDK for validation")
-        client = anthropic.AsyncAnthropic(api_key=config.api_key)
+        client = anthropic.AsyncAnthropic(api_key=config.api_key, max_retries=0)
 
         # Try a minimal completion
         model_to_test = config.model or ""  # unreachable empty: _validate_llm_connection refuses first
@@ -507,8 +615,8 @@ async def _validate_anthropic_connection(config: LLMValidationRequest) -> LLMVal
     except ImportError:
         return await _validate_anthropic_over_https(config)
     except Exception as e:
-        logger.error(f"[VALIDATE_LLM] Anthropic API call FAILED: {type(e).__name__}: {e}")
-        return _classify_llm_connection_error(e, "api.anthropic.com")
+        _log_failure("Anthropic API call", e, config)
+        return _classify_llm_connection_error(e, _ANTHROPIC_HOST)
 
 
 async def _validate_google_connection(config: LLMValidationRequest) -> LLMValidationResponse:
@@ -520,7 +628,7 @@ async def _validate_google_connection(config: LLMValidationRequest) -> LLMValida
         base_url = "https://generativelanguage.googleapis.com/v1beta/openai/"
         logger.info(f"[VALIDATE_LLM] Using Google OpenAI-compatible endpoint: {base_url}")
 
-        client = AsyncOpenAI(api_key=config.api_key, base_url=base_url)
+        client = AsyncOpenAI(api_key=config.api_key, base_url=base_url, max_retries=0)
 
         # Try a minimal completion
         model_to_test = config.model or ""  # unreachable empty: _validate_llm_connection refuses first
@@ -536,70 +644,148 @@ async def _validate_google_connection(config: LLMValidationRequest) -> LLMValida
             error=None,
         )
     except Exception as e:
-        logger.error(f"[VALIDATE_LLM] Google API call FAILED: {type(e).__name__}: {e}")
-        return _classify_llm_connection_error(e, "https://generativelanguage.googleapis.com")
+        _log_failure("Google API call", e, config)
+        return _classify_llm_connection_error(e, f"https://{_GOOGLE_HOST}")
+
+
+def _target_url(config: LLMValidationRequest) -> str:
+    """The URL (or bare host) a validation of ``config`` calls."""
+    if config.provider == "anthropic":
+        return _ANTHROPIC_HOST
+    if config.provider == "google":
+        return _GOOGLE_HOST
+    return _get_provider_base_url(config.provider, config.base_url) or "https://api.openai.com/v1"
+
+
+def _is_own_server(config: LLMValidationRequest) -> bool:
+    """True for a server the person runs: a local provider, or a loopback, private-range or ``.local`` address."""
+    if config.provider in _KEYLESS_PROVIDERS:
+        return True
+    url = _target_url(config)
+    if is_loopback_endpoint(url):
+        return True
+    host = urlsplit(url if "://" in url else f"//{url}").hostname or ""
+    if host.endswith(".local"):
+        return True
+    try:
+        return ipaddress.ip_address(host).is_private
+    except ValueError:
+        return False
+
+
+async def _ask_provider(config: LLMValidationRequest) -> LLMValidationResponse:
+    """The one real call, by provider."""
+    if config.provider == "anthropic":
+        return await _validate_anthropic_connection(config)
+    if config.provider == "google":
+        return await _validate_google_connection(config)
+    return await _validate_openai_compatible(config)
+
+
+def _check_before_calling(config: LLMValidationRequest) -> Optional[LLMValidationResponse]:
+    """An answer that needs no call, or None when the provider has to be asked."""
+    # On-device inference has no remote endpoint to probe — the
+    # capability probe in the mobile adapter is the real validation
+    # step. Returning success here matches the mobile client's
+    # short-circuit for `mobile_local` and prevents the backend from
+    # trying to hit a non-existent endpoint with OpenAI defaults.
+    if config.provider == "mobile_local":
+        logger.info("[VALIDATE_LLM] mobile_local: on-device inference, skipping remote probe")
+        return LLMValidationResponse(
+            valid=True,
+            message="On-device inference — no remote endpoint to validate",
+            error=None,
+            reason=LLMValidationReason.VALID,
+            model=config.model,
+        )
+
+    # NO MODEL, NO VALIDATION. The fallbacks this replaces substituted a
+    # per-provider guess (an OpenAI 3.5-era model, a Claude, a Gemini) and posted it
+    # as though the user had chosen it. Same class as CIRISAgent#1078, on
+    # the setup path. Two ways that answered falsely: on providers that DO
+    # serve the guess (OpenAI, OpenRouter) it returned 200 and the wizard
+    # said "Connection successful!" for a model the user never picked and
+    # the catalogue marks incompatible; on providers that do not, the 404
+    # was blamed on the network. A validation is a statement about the
+    # user's ACTUAL configuration or it is nothing.
+    if not (config.model or "").strip():
+        return LLMValidationResponse(
+            valid=False,
+            message="No model selected",
+            error=(
+                "Select a model before validating. List the provider's models first — "
+                "validation tests the exact provider + key + model you will run with, "
+                "so there is nothing meaningful to test until a model is chosen."
+            ),
+            reason=LLMValidationReason.MODEL_NOT_FOUND,
+        )
+
+    api_key_error = _validate_api_key_for_provider(config)
+    if api_key_error:
+        logger.warning(f"[VALIDATE_LLM] API key validation FAILED: {api_key_error.error}")
+        return api_key_error
+    logger.info("[VALIDATE_LLM] API key format validation passed")
+
+    # The runtime answers with the mock whatever provider the wizard names, so the
+    # mock is what there is to validate. After the checks above on purpose: a mock
+    # run still finds a wizard that sends no key or no model.
+    if is_mock_llm_active():
+        logger.info("[VALIDATE_LLM] mock LLM active: the provider is not called")
+        return LLMValidationResponse(
+            valid=True,
+            message="Mock LLM is active; the provider was not called",
+            error=None,
+            reason=LLMValidationReason.VALID,
+            model=_MOCK_MODEL_ID,
+        )
+    return None
 
 
 async def _validate_llm_connection(config: LLMValidationRequest) -> LLMValidationResponse:
-    """Validate LLM configuration by attempting a connection."""
+    """Validate LLM configuration by attempting a connection, within a fixed bound."""
     _log_validation_start(config)
 
+    early = _check_before_calling(config)
+    if early is not None:
+        return early
+
+    bound = _VALIDATE_LOCAL_BOUND_S if _is_own_server(config) else _VALIDATE_HOSTED_BOUND_S
+    started = time.monotonic()
     try:
-        # On-device inference has no remote endpoint to probe — the
-        # capability probe in the mobile adapter is the real validation
-        # step. Returning success here matches the mobile client's
-        # short-circuit for `mobile_local` and prevents the backend from
-        # trying to hit a non-existent endpoint with OpenAI defaults.
-        if config.provider == "mobile_local":
-            logger.info("[VALIDATE_LLM] mobile_local: on-device inference, skipping remote probe")
-            return LLMValidationResponse(
-                valid=True,
-                message="On-device inference — no remote endpoint to validate",
-                error=None,
-            )
-
-        # NO MODEL, NO VALIDATION. The fallbacks this replaces substituted a
-        # per-provider guess (an OpenAI 3.5-era model, a Claude, a Gemini) and posted it
-        # as though the user had chosen it. Same class as CIRISAgent#1078, on
-        # the setup path. Two ways that answered falsely: on providers that DO
-        # serve the guess (OpenAI, OpenRouter) it returned 200 and the wizard
-        # said "Connection successful!" for a model the user never picked and
-        # the catalogue marks incompatible; on providers that do not, the 404
-        # was blamed on the network. A validation is a statement about the
-        # user's ACTUAL configuration or it is nothing.
-        if not (config.model or "").strip():
-            return LLMValidationResponse(
-                valid=False,
-                message="No model selected",
-                error=(
-                    "Select a model before validating. List the provider's models first — "
-                    "validation tests the exact provider + key + model you will run with, "
-                    "so there is nothing meaningful to test until a model is chosen."
-                ),
-            )
-
-        # Validate API key for provider type
-        api_key_error = _validate_api_key_for_provider(config)
-        if api_key_error:
-            logger.warning(f"[VALIDATE_LLM] API key validation FAILED: {api_key_error.error}")
-            return api_key_error
-
-        logger.info("[VALIDATE_LLM] API key format validation passed")
-
-        # Route to provider-specific validators
-        if config.provider == "anthropic":
-            return await _validate_anthropic_connection(config)
-        if config.provider == "google":
-            return await _validate_google_connection(config)
-
-        # OpenAI-compatible providers
-        return await _validate_openai_compatible(config)
-
+        result = await asyncio.wait_for(_ask_provider(config), timeout=bound)
+    except asyncio.TimeoutError:
+        logger.error("[VALIDATE_LLM] no answer within %.0f s", bound)
+        result = LLMValidationResponse(
+            valid=False,
+            message="Connection timeout",
+            error="The provider did not answer in time. Check the endpoint URL and your network.",
+            reason=LLMValidationReason.NOT_REACHABLE,
+            detail=f"no answer in {bound:.0f} s",
+            host=_host_of(_target_url(config)),
+        )
     except Exception as e:
-        logger.error(f"[VALIDATE_LLM] API call FAILED: {type(e).__name__}: {e}")
+        _log_failure("API call", e, config)
         result = _classify_llm_connection_error(e, config.base_url)
-        logger.error(f"[VALIDATE_LLM] Classified error - valid: {result.valid}, error: {result.error}")
-        return result
+        if result.reason is LLMValidationReason.NOT_REACHABLE:
+            result = result.model_copy(update={"host": _host_of(_target_url(config))})
+
+    waited = time.monotonic() - started
+    update: Dict[str, object] = {
+        "error": _without_key(result.error, config.api_key),
+        "detail": _without_key(result.detail, config.api_key),
+        "waited_s": round(waited),  # whole seconds, both: the app reads integers, and one decimal fails the answer
+        "bound_s": round(bound),
+    }
+    if result.valid:
+        update.update(reason=LLMValidationReason.VALID, model=config.model)
+    result = result.model_copy(update=update)
+    logger.info(
+        "[VALIDATE_LLM] done: valid=%s reason=%s in %.1f s",
+        result.valid,
+        result.reason.value if result.reason else None,
+        waited,
+    )
+    return result
 
 
 # =============================================================================
@@ -772,6 +958,10 @@ async def _fetch_live_models(config: LLMValidationRequest) -> List[LiveModelInfo
 
 async def _list_models_for_provider(config: LLMValidationRequest) -> ListModelsResponse:
     """Query provider for models and annotate with CIRIS compatibility."""
+    if is_mock_llm_active():
+        mock = LiveModelInfo(id=_MOCK_MODEL_ID, display_name="Mock model", notes="The mock LLM is active")
+        return ListModelsResponse(provider=config.provider, models=[mock], total_count=1, source="live")
+
     # Validate API key first (reuse existing helper)
     api_key_error = _validate_api_key_for_provider(config)
     if api_key_error and config.provider != "local":

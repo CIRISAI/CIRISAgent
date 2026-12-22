@@ -397,7 +397,8 @@ async def test_no_discovered_adapter_is_silently_omitted() -> None:
     """
     from ciris_engine.logic.services.tool.discovery_service import AdapterDiscoveryService
 
-    on_disk = {m.module.name for m in AdapterDiscoveryService().discover_adapters()}
+    found = AdapterDiscoveryService().discover_adapters()
+    on_disk = {m.services[0].class_path.split(".")[0] if m.services else m.module.name for m in found}
     report = await build_tool_disclosure(include_discovered=True)
     disclosed = {g.adapter_id for g in report.adapters}
 
@@ -418,3 +419,14 @@ async def test_every_disclosed_adapter_has_tools_or_says_why_not() -> None:
                 f"'{group.adapter_id}' discloses an empty tool list with no explanation, "
                 "which reads as 'grants nothing'"
             )
+
+
+@pytest.mark.asyncio
+async def test_every_adapter_setup_offers_is_in_the_report_under_that_name() -> None:
+    """The app looks a group up by the name setup offers; reddit was reported as `reddit_adapter` and not found."""
+    from ciris_engine.logic.adapters.api.routes.setup.helpers import _get_available_adapters
+
+    report = await build_tool_disclosure()
+    offered = {adapter.id for adapter in _get_available_adapters()}
+    assert "reddit" in offered
+    assert not offered - {group.adapter_id for group in report.adapters}

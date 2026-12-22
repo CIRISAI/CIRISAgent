@@ -121,3 +121,14 @@ def test_every_abi_the_apk_packs_has_a_wheel():
     gradle = (Path(__file__).resolve().parents[2] / "apps/android/build.gradle").read_text(encoding="utf-8")
     packed = re.findall(r'"([a-z0-9_-]+)"', " ".join(re.findall(r"abiFilters.*", gradle)))
     assert packed and {f"android_24_{abi.replace('-', '_')}" for abi in packed} <= set(hc.ANDROID_ABIS)
+
+
+@pytest.mark.parametrize("version", ["0.6.19", V])
+def test_the_ios_build_reads_a_test_builds_version(tmp_path, monkeypatch, version):
+    """It read `0.6.18` out of `0.6.18+preview.g…`, called the framework wrong and stopped the build (run 50953197024)."""
+    from tools import prepare_ios_build as ios
+
+    requirements = tmp_path / "requirements.txt"
+    requirements.write_text(f"ciris-client=={version}  # why\n")
+    monkeypatch.setattr(ios, "REQUIREMENTS", requirements)
+    assert ios.client_pin() == version

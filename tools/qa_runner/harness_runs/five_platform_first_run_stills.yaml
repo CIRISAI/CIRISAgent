@@ -17,8 +17,7 @@ stills:
   - {name: private_step, device: app, after: CSD-083.secure_next, caption: "after Secure: privacy options"}
   - {name: agent_step, device: app, after: CSD-083.private_next, caption: "the Your agent step"}
   - {name: agent_chosen, device: app, after: CSD-083.agent_provider, caption: "an assistant wanted, its provider picked"}
-  # The plan presses Test and then Next, so agent_next is the act that leaves the step. A plan that lets Next run the
-  # check itself leaves by agent_go_on instead (CSD-083, client 0.6.19); then this names that act.
-  - {name: review, device: app, after: CSD-083.agent_next, caption: "the review before Apply"}
+  # Client 0.6.19: the person presses Next, Next asks the agent to check the provider, and the step goes on by itself.
+  - {name: review, device: app, after: CSD-083.agent_go_on, caption: "the review before Apply, after the provider check"}
   - {name: applying, device: app, after: CSD-147.review_apply, caption: "Apply running"}
   - {name: landed, device: app, caption: "where the first run ends: the app's first screen"}

@@ -64,7 +64,9 @@ Give the agent that address in one of two ways:
 - **`MOCK_LLM_URL=http://127.0.0.1:9000/v1` with `--mock-llm`.** The agent calls this server instead of starting one.
 - **As an OpenAI-compatible provider in setup**, with any key and any model name, and no mock flag. The first answer tells
   the agent that it talks to a mock, and no trace leaves the node after that (#1244). `$veto` and `$ponder_loop` do
-  nothing here: they need the task id, which only `--mock-llm` sends.
+  nothing here: they need the task id, which only `--mock-llm` sends. On port 11434 the server is where the setup wizard's
+  local provider looks (`http://localhost:11434/v1`, Ollama's address), so a first run driven through the app, such as
+  CIRISHarness's, finds it with nothing typed.
 
 The QA runner can drive an agent set up the second way, through its live mode:
 

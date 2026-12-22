@@ -1,0 +1,19 @@
+# CIRISAgent's setup for CIRISHarness build jobs (manifest `build.agent.setup_action`; the harness runs it at this
+# fixed path, before the build command).
+name: harness-build-setup
+description: What the agent wheel's build needs on its runner
+inputs:
+  component:
+    description: the component being built (agent)
+    required: false
+runs:
+  using: composite
+  steps:
+    # The build job gives its command no token, and a run on test builds reads a server or client prerelease with
+    # `gh` (tools/dev/harness_candidates.py). This is the job's own read-only token (`permissions: contents: read`).
+    - name: The job's read-only token, for `gh`
+      shell: bash
+      env: {TOKEN: "${{ github.token }}"}
+      run: |
+        echo "::add-mask::$TOKEN"
+        echo "GH_TOKEN=$TOKEN" >> "$GITHUB_ENV"

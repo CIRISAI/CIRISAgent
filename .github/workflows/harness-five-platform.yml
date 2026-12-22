@@ -39,6 +39,7 @@ on:
       - tools/dev/harness_build.py
       - tools/dev/harness_candidates.py
       - .github/actions/harness-platform/**
+      - .github/actions/harness-build-setup/**
       - .github/workflows/harness-five-platform.yml
 permissions: {contents: read}
 jobs:

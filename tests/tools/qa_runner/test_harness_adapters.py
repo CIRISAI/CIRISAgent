@@ -90,6 +90,8 @@ def test_manifest_pins_read_one_version_each_from_requirements() -> None:
         "kind": "wheel",
         # one wheel per OS: the jar inside tags it for the platform it was built on
         "runs_on": {"linux": "ubuntu-latest", "macos": "macos-15", "windows": "windows-latest"},
+        # gives the build `gh` access, which a run on test builds needs
+        "setup_action": "./.github/actions/harness-build-setup",
     }
 
 

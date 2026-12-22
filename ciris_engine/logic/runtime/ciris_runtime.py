@@ -183,6 +183,9 @@ class CIRISRuntime(ServicePropertyMixin):
 
         # Two saves of a key at once must not build two processors
         self._start_ai_lock = asyncio.Lock()
+        # True once start-up has found no LLM provider, until one is added. Not the same as having no processor yet:
+        # every start is without one for its first seconds.
+        self.waits_for_an_ai_key: bool = False
 
         # Resume protection
         self._resume_in_progress = False
@@ -1635,6 +1638,7 @@ class CIRISRuntime(ServicePropertyMixin):
 
     def _start_ai_when_a_key_arrives(self) -> None:
         """Settings writes the key to the `.env` and asks for a reload; with no LLM service nobody else is listening."""
+        self.waits_for_an_ai_key = True
         monitor = self.service_initializer.resource_monitor_service if self.service_initializer else None
         signal_bus = getattr(monitor, "signal_bus", None)
         if signal_bus is None:
@@ -1661,6 +1665,7 @@ class CIRISRuntime(ServicePropertyMixin):
                 return False
             logger.info("[START_AI] An LLM provider is here: building the agent processor")
             await self._build_components()
+            self.waits_for_an_ai_key = False
             await self._prime_tool_envelope_grant(after_setup=True)
             self._resume_reinject_adapters(lambda step, total, msg: logger.info(f"[START_AI] {msg}"), 14)
             self._agent_task = asyncio.create_task(self._create_agent_processor_when_ready(), name="AgentProcessorTask")

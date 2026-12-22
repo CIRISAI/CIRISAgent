@@ -23,6 +23,7 @@ def runtime():
     r._resume_in_progress = False
     r._boot_first_run = False
     r.agent_processor = None
+    r.waits_for_an_ai_key = False
     r.modules_to_load = []
     bus = ResourceSignalBus()
     init = SimpleNamespace(llm_service=None, resource_monitor_service=SimpleNamespace(signal_bus=bus), key=None)
@@ -55,11 +56,13 @@ async def test_a_saved_key_starts_the_ai_once(runtime):
     runtime._start_ai_when_a_key_arrives()
     await runtime.bus.emit("token_refreshed", "openai_api_key")
     assert runtime.agent_processor is None and not runtime.runs  # a reload with still no key
+    assert runtime.waits_for_an_ai_key is True
 
     runtime.service_initializer.key = object()
     await asyncio.gather(*(runtime.bus.emit("token_refreshed", "openai_api_key") for _ in range(3)))
     await runtime._agent_task
     assert runtime.agent_processor is not None and runtime.runs == [1]
+    assert runtime.waits_for_an_ai_key is False
     runtime._build_components.assert_awaited_once()
 
 
@@ -98,8 +101,14 @@ def test_a_message_is_answered_at_once_in_words(role, key):
     def request(runtime):
         return SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(runtime=runtime)))
 
+    def waiting(processor):
+        return SimpleNamespace(agent_processor=processor, waits_for_an_ai_key=True)
+
     with patch("ciris_engine.logic.utils.localization.get_preferred_language", return_value="en"):
-        said = agent_routes._no_ai_notice(request(SimpleNamespace(agent_processor=None)), SimpleNamespace(role=role))
+        said = agent_routes._no_ai_notice(request(waiting(None)), SimpleNamespace(role=role))
     assert said and key in said
-    assert agent_routes._no_ai_notice(request(SimpleNamespace(agent_processor=object())), SimpleNamespace(role=role)) is None
+    assert agent_routes._no_ai_notice(request(waiting(object())), SimpleNamespace(role=role)) is None
+    # Still starting, with its key: 40 messages were turned away with "no provider" (Memory Benchmark 51179606582).
+    starting = SimpleNamespace(agent_processor=None, waits_for_an_ai_key=False)
+    assert agent_routes._no_ai_notice(request(starting), SimpleNamespace(role=role)) is None
     assert agent_routes._no_ai_notice(request(None), SimpleNamespace(role=role)) is None

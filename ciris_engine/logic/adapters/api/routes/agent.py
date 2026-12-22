@@ -1093,11 +1093,13 @@ def _no_ai_notice(request: Request, auth: AuthContext) -> Optional[str]:
     """What to answer when the agent runs without an LLM provider, or None when it has one.
 
     Said at once: with no processor nobody takes the message, and the caller waited out the whole reply deadline.
+    An agent that is still starting has no processor either, but it has its key: its messages are taken and answered
+    when it is up, so the runtime is asked whether it waits for a key.
     """
     from ciris_engine.logic.utils.localization import get_preferred_language, get_string
 
     runtime = getattr(request.app.state, "runtime", None)
-    if runtime is None or getattr(runtime, "agent_processor", runtime) is not None:
+    if getattr(runtime, "waits_for_an_ai_key", False) is not True or getattr(runtime, "agent_processor", None) is not None:
         return None
     can_add_one = auth.role in (UserRole.ADMIN, UserRole.AUTHORITY, UserRole.SYSTEM_ADMIN)
     return get_string(

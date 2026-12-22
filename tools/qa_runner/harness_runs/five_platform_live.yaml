@@ -31,3 +31,10 @@ suites:
     report: "{evidence}/restart.json"
     format: json
     timeout_minutes: 12
+  ring:
+    says: "the installed desktop app's ring stops when it is told to, on a paced sound line; client 0.6.18's does not"
+    legs: [linux]
+    cmd: "{harness_python} -m tools.qa_runner.harness_ring_check --jar {agent_jar} --java {java} --work {work}/ring --report {evidence}/ring.json"
+    report: "{evidence}/ring.json"
+    format: json
+    timeout_minutes: 10

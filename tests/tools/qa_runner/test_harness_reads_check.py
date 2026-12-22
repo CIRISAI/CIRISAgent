@@ -41,42 +41,62 @@ def test_reads_refused_as_too_many_are_not_a_pass():
 
 SLOW_LINE = (
     '2026-12-22 16:12:01.194 - ciris_node.ciris_server - WARNING - ciris_server::http_log: request slow (counts) '
-    'method=GET path="{path}" status=200 took_ms=3793 in_flight_at_start=1 in_flight_at_end=1 process_cpu_ms=2553 '
-    "store_rows_read=107 owner_key_opens={opens} owner_key_open_ms=0\n"
+    'method=GET path="{path}" status=200 took_ms={took} in_flight_at_start=1 in_flight_at_end=1 process_cpu_ms=2553 '
+    "store_rows_read=107 owner_key_opens={opens} owner_key_open_ms={open_ms}\n"
 )
 MAIL_LINE = "ciris_server::rooms: rooms: a slow mail pass total_ms=2394 lock_wait_ms={wait} mail_ms=2319 envelopes=0\n"
 
 
-def log_verdict(new, before="start\n"):
+def slow(path="/v1/communities", took=1200, opens=0, open_ms=0):
+    return SLOW_LINE.format(path=path, took=took, opens=opens, open_ms=open_ms)
+
+
+def log_verdict(alone="", writing=""):
     report = probe.Report()
-    rc.judge_log(report, before, before + new)
+    rc.judge_log(report, "start\n", "start\n" + alone, "start\n" + alone + writing)
     return {t.name: (t.status, t.why) for t in report.tests}
 
 
-def test_a_slow_read_that_ran_while_the_key_was_opened_fails():
-    got = log_verdict(SLOW_LINE.format(path="/v1/communities", opens=2))
-    assert got["no_slow_read_opened_the_key"][0] == "failed"
+KEY = "no_read_was_slow_from_opening_the_key"
 
 
-def test_slow_reads_without_a_key_open_pass_and_other_routes_are_not_counted():
-    new = SLOW_LINE.format(path="/v1/chat/abc/messages", opens=0) + SLOW_LINE.format(path="/v1/wa/deferrals", opens=3)
-    status, why = log_verdict(new)["no_slow_read_opened_the_key"]
-    assert status == "passed" and "logged 1 of these reads" in why
+def test_a_read_slow_from_opening_the_key_fails():
+    """Server 0.7.5 on a computer whose key is in a TPM: 734 ms of read, about 650 of it the key."""
+    status, why = log_verdict(alone=slow(took=1100, opens=1, open_ms=900))[KEY]
+    assert status == "failed" and "/v1/communities" in why
 
 
-def test_it_says_when_there_was_nothing_to_count():
-    status, why = log_verdict("")["no_slow_read_opened_the_key"]
-    assert status == "passed" and "no count of key opens" in why
+def test_opens_beside_a_slow_read_that_cost_nothing_pass_and_are_said():
+    """An emulator short of processor: the read took 1.2 s, and something else opened the key in 1 ms."""
+    status, why = log_verdict(alone=slow(took=1236, opens=2, open_ms=1))[KEY]
+    assert status == "passed" and "opened 2 time(s)" in why and "1 ms in all" in why
+
+
+def test_the_writes_own_opens_are_not_held_against_the_reads():
+    """Run 51143275803: three reads of over a second while messages were written, 4 to 6 opens beside each."""
+    writing = slow(took=1236, opens=6, open_ms=1) + slow(took=1670, opens=6, open_ms=900)
+    status, why = log_verdict(writing=writing)[KEY]
+    assert status == "passed" and "while messages were written, 2" in why and "not judged" in why
+
+
+def test_other_routes_are_not_counted_and_nothing_slow_is_said_so():
+    status, why = log_verdict(alone=slow(path="/v1/wa/deferrals", opens=3, open_ms=2000))[KEY]
+    assert status == "passed" and "logged 0 of these reads" in why and "written, none" in why
+
+
+def test_a_line_without_the_open_time_is_read_as_no_time():
+    line = slow().replace(" owner_key_open_ms=0", "")
+    assert log_verdict(alone=line.replace("owner_key_opens=0", "owner_key_opens=3"))[KEY][0] == "passed"
 
 
 def test_a_mail_pass_that_waited_past_the_ceiling_fails():
-    assert log_verdict(MAIL_LINE.format(wait=10))["mail_pass_waits"][0] == "passed"
-    assert log_verdict(MAIL_LINE.format(wait=rc.SLOWEST_MS + 1))["mail_pass_waits"][0] == "failed"
+    assert log_verdict(alone=MAIL_LINE.format(wait=10))["mail_pass_waits"][0] == "passed"
+    assert log_verdict(writing=MAIL_LINE.format(wait=rc.SLOWEST_MS + 1))["mail_pass_waits"][0] == "failed"
 
 
 def test_a_log_that_could_not_be_read_is_said_and_fails():
     report = probe.Report()
-    rc.judge_log(report, None, "x")
+    rc.judge_log(report, None, "x", "x")
     assert [(t.name, t.status) for t in report.tests] == [("node_log_read", "failed")]
 
 

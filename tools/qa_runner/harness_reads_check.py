@@ -49,7 +49,12 @@ LISTS = ("/v1/communities", "/v1/self/invites", "/v1/notes", "/v1/contacts")
 NO_KEY = re.compile(r"^/v1/(communities(/[^/]+(/invites)?)?|chat/[^/]+/messages|self/invites|notes)$")
 ANDROID_PACKAGE = "ai.ciris.mobile.debug"
 ANDROID_LOGS = "files/ciris/logs"
-SLOW = re.compile(r"request slow .*?method=(\S+) path=\"([^\"]+)\" status=(\d+) took_ms=(\d+).*?owner_key_opens=(\d+)")
+SLOW = re.compile(r"request slow .*?method=(\S+) path=\"([^\"]+)\" status=(\d+) took_ms=(\d+).*?owner_key_opens=(\d+)"
+                  r"(?: owner_key_open_ms=(\d+))?")
+#: A slow read whose time went on opening the owner's key: that much of it, or more. The node's counts are for the
+#: whole process over the request, so an open by something else beside the read is in them too; an open that took a
+#: quarter of the read is the fault (734 ms of read, about 650 ms of it the key, on server 0.7.5 with a TPM).
+KEY_SHARE = 0.25
 MAIL = re.compile(r"a slow mail pass total_ms=(\d+) lock_wait_ms=(\d+)")
 
 
@@ -173,20 +178,41 @@ def device_log(home: str, serial: str) -> Optional[str]:
         return None
 
 
-def judge_log(report: probe.Report, before: Optional[str], after: Optional[str]) -> None:
-    """What the node wrote while the reads ran: its slow requests, and its slow mail passes."""
-    if before is None or after is None:
+def _slow_reads(text: str) -> List[Tuple[str, int, int, int]]:
+    """(path, took ms, key opens, ms spent opening) of every slow GET among the reads that should open no key."""
+    out = []
+    for m in SLOW.finditer(text):
+        if m.group(1) == "GET" and NO_KEY.match(m.group(2)):
+            out.append((m.group(2), int(m.group(4)), int(m.group(5)), int(m.group(6) or 0)))
+    return out
+
+
+def _new(before: str, after: str) -> str:
+    return after[len(before):] if after.startswith(before) else after
+
+
+def judge_log(report: probe.Report, before: Optional[str], quiet: Optional[str], after: Optional[str]) -> None:
+    """What the node wrote while the reads ran: its slow requests, and its slow mail passes.
+
+    `quiet` is the log when the reads alone and six at once had ended and no message had been written yet. The node
+    counts key opens for the whole process, so during the writes the writes' own opens are in every slow read's line:
+    those are said and not judged. Before them nothing of this check's opens the key.
+    """
+    if before is None or quiet is None or after is None:
         report.add("node_log_read", False, "the agent's log could not be read, so the node's own account is missing")
         return
-    new = after[len(before):] if after.startswith(before) else after
-    slow = [(m.group(1), m.group(2), int(m.group(4)), int(m.group(5))) for m in SLOW.finditer(new)]
-    ours = [s for s in slow if s[0] == "GET" and NO_KEY.match(s[1])]
-    opened = [s for s in ours if s[3] > 0]
-    report.add("no_slow_read_opened_the_key", not opened,
-               (f"{len(opened)} of them ran while the owner's key was opened: {opened[:3]}" if opened else
-                f"the node logged {len(ours)} of these reads as a second or more"
-                + (f", slowest {max(s[2] for s in ours)} ms, and the key was opened during none" if ours else
-                   ": none was that slow, so there is no count of key opens to read")))
+    alone, writing = _slow_reads(_new(before, quiet)), _slow_reads(_new(quiet, after))
+    from_key = [r for r in alone if r[2] > 0 and r[3] >= KEY_SHARE * r[1]]
+    said = (f"with nothing being written, the node logged {len(alone)} of these reads as a second or more"
+            + (f" (slowest {max(r[1] for r in alone)} ms; the key was opened {sum(r[2] for r in alone)} time(s) "
+               f"meanwhile, {sum(r[3] for r in alone)} ms in all)" if alone else ""))
+    said += (f"; while messages were written, {len(writing)} (slowest {max(r[1] for r in writing)} ms; "
+             f"{sum(r[2] for r in writing)} opens meanwhile, {sum(r[3] for r in writing)} ms in all, the writes' own "
+             "among them: not judged)" if writing else "; while messages were written, none")
+    report.add("no_read_was_slow_from_opening_the_key", not from_key,
+               f"{len(from_key)} read(s) spent a quarter or more of their time on the owner's key: {from_key[:3]}"
+               if from_key else said)
+    new = _new(before, after)
     passes = [(int(m.group(1)), int(m.group(2))) for m in MAIL.finditer(new)]
     waited = max((p[1] for p in passes), default=0)
     report.add("mail_pass_waits", waited <= SLOWEST_MS,
@@ -216,9 +242,12 @@ def check(node: str, home: str, serial: str, rooms: int = ROOMS, messages: int =
     before = device_log(home, serial)
     report.add("reads_alone", *judge("alone", read_alone(node, token, paths, window_s)))
     report.add("reads_six_at_once", *judge("six at once", read_six_at_once(node, token, paths, window_s)))
+    time.sleep(2)  # the node writes a slow request's line when it ends
+    quiet = device_log(home, serial)
     reads, written = read_while_writing(node, token, paths, made, window_s)
     report.add("reads_while_writing", *judge("while writing", reads, f"; {written} messages written meanwhile"))
-    judge_log(report, before, device_log(home, serial))
+    time.sleep(2)
+    judge_log(report, before, quiet, device_log(home, serial))
     return report
 
 

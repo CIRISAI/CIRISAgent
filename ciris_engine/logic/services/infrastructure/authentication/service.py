@@ -2524,7 +2524,8 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
         Runs every _attestation_refresh_interval seconds (default 45 min).
         Compares L1 (binary), L2 (environment/key), and L4 (file integrity)
         against the startup baseline. If any degrade (ignoring network-only
-        failures), triggers an emergency shutdown.
+        failures), it is logged once and the level people see goes down. The
+        agent keeps running: no check stops it.
         """
         # Wait for the initial startup attestation to complete
         while self._attestation_in_progress:

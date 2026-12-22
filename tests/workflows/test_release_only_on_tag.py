@@ -48,6 +48,7 @@ PUBLISH_MARKERS = (
     re.compile(r"upload-google-play|r0adkll/"),
     re.compile(r"testflight|altool|fastlane\s+(pilot|supply|deliver)", re.I),
     re.compile(r"ciris-build-sign\s+register"),
+    re.compile(r"register_builds\.py\b.*--send"),  # a dry run publishes nothing
     re.compile(r"manager/v1/updates/notify"),
 )
 
@@ -58,7 +59,7 @@ TAG_REF_CLAUSES = (
 
 # The jobs that exist today. If one is renamed this list goes stale and the
 # test says so, rather than silently checking nothing.
-KNOWN_PUBLISHERS = {"publish-wheels", "register-build", "deploy", "android-release"}
+KNOWN_PUBLISHERS = {"publish-wheels", "deploy", "android-release"}
 
 
 def _load(text: str) -> Dict[str, Any]:
@@ -116,11 +117,25 @@ def gate_violations(workflow: Dict[str, Any]) -> List[str]:
 # --------------------------------------------------------------------------- #
 
 
-@pytest.mark.parametrize("path", sorted(WORKFLOWS.glob("*.y*ml")), ids=lambda p: p.name)
+#: Workflows allowed to publish outside a pushed tag. One: it registers versions that are already released, by hand,
+#: from main, with the owner's approval on every run (Eric, 2026-12-22). What holds it is
+#: test_register_builds_keeps_the_key_apart.py.
+BY_HAND = {"register-builds.yml"}
+
+
+@pytest.mark.parametrize(
+    "path", sorted(p for p in WORKFLOWS.glob("*.y*ml") if p.name not in BY_HAND), ids=lambda p: p.name
+)
 def test_no_workflow_publishes_outside_a_release_tag(path: pathlib.Path) -> None:
     workflow = _load(path.read_text(encoding="utf-8"))
     problems = gate_violations(workflow)
     assert not problems, f"{path.name} can publish without a release tag:\n  " + "\n  ".join(problems)
+
+
+def test_the_exception_is_started_by_hand_only() -> None:
+    for name in BY_HAND:
+        workflow = _load((WORKFLOWS / name).read_text(encoding="utf-8"))
+        assert set(workflow.get("on") or workflow.get(True)) == {"workflow_dispatch"}
 
 
 def test_the_known_publishers_are_still_detected() -> None:

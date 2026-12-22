@@ -1,11 +1,11 @@
-"""Drift protection: stage_runtime → tree_verify → build.yml sign flags MUST agree.
+"""Drift protection: stage_runtime → tree_verify → the registered tree MUST agree.
 
 Three places encode the canonical inclusion/exclusion rules:
   1. ``tools/dev/stage_runtime.py::ExemptRules`` — what gets staged at build time
   2. ``ciris_engine/.../tree_verify.py`` (inlined tuples) — what verify_tree
      walks at runtime
-  3. ``.github/workflows/build.yml`` ``ciris-build-sign sign --target python-source-tree``
-     flags — what gets registered in the manifest
+  3. ``.github/workflows/register-builds.yml`` + ``tools/release/register_builds.py`` —
+     what gets registered: the tree (1) staged, whole, with no filter of its own
 
 If ANY of those three drift apart, the wheel install walks a different file
 set than what got registered, and L4 silently caps at 3 with `extra` /
@@ -24,7 +24,7 @@ from ciris_engine.logic.services.infrastructure.authentication.attestation.tree_
     _CANONICAL_INCLUDE_ROOTS,
 )
 from tools.dev.stage_runtime import CANONICAL_RULES
-
+from tools.release.register_builds import tree_hashes
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -50,49 +50,23 @@ def test_exempt_extensions_match() -> None:
     )
 
 
-def _extract_sign_flags_for_target(target: str) -> dict:
-    """Pull --tree-include / --tree-exempt-* values from the python-source-tree
-    sign step in build.yml. Tolerates YAML continuation lines."""
-    workflow = (REPO_ROOT / ".github" / "workflows" / "build.yml").read_text()
+def test_registration_takes_the_staged_tree_whole() -> None:
+    """Registration has no rules of its own, so it cannot drift from the two above.
 
-    # Find the ciris-build-sign block whose --target value matches.
-    # A 'block' here is the run-step body: from `ciris-build-sign sign \` to
-    # the next `--output ...`.
-    pattern = re.compile(
-        r"ciris-build-sign sign \\\s*\n((?:.*\\\s*\n)+?\s*--output\s+\S+)",
-        re.MULTILINE,
-    )
-    for match in pattern.finditer(workflow):
-        block = match.group(1)
-        if f"--target {target}" not in block:
-            continue
-        flags: dict = {"include": [], "exempt-dir": [], "exempt-ext": []}
-        for key in ("include", "exempt-dir", "exempt-ext"):
-            m = re.search(rf"--tree-{key}\s+([^\\]+?)\\", block)
-            if m:
-                flags[key] = m.group(1).split()
-        return flags
-    raise AssertionError(f"No ciris-build-sign sign block found for --target {target} in build.yml")
-
-
-def test_build_yml_python_source_tree_sign_matches_canonical_rules() -> None:
-    """The CI sign step's --tree-* flags must match stage_runtime.ExemptRules.
-
-    Without this, ciris-build-sign falls back to its internal defaults (which
-    exclude .json + other non-py extensions), and 30+ real runtime data files
-    silently vanish from the registered manifest — CIRISAgent#742.
+    The signing step once carried its own copy of them as ``--tree-*`` flags; without the flags the tool fell back
+    to defaults that left out .json, and 30+ runtime files vanished from the manifest (CIRISAgent#742).
     """
-    flags = _extract_sign_flags_for_target("python-source-tree")
+    workflow = (REPO_ROOT / ".github" / "workflows" / "register-builds.yml").read_text()
+    assert "python3 -m tools.dev.stage_runtime" in workflow
+    script = (REPO_ROOT / "tools" / "release" / "register_builds.py").read_text()
+    assert '"file-manifest", "--tree", str(tree)' in script
+    for text in (workflow, script):
+        assert not re.findall(r"--tree-(?:include|exempt)[\w-]*", text)
 
-    assert set(flags["include"]) == set(_CANONICAL_INCLUDE_ROOTS), (
-        f"build.yml --tree-include = {flags['include']} differs from canonical "
-        f"{list(_CANONICAL_INCLUDE_ROOTS)}. Update build.yml's python-source-tree sign step."
-    )
-    assert set(flags["exempt-dir"]) == set(_CANONICAL_EXEMPT_DIRS), (
-        f"build.yml --tree-exempt-dir = {flags['exempt-dir']} differs from canonical "
-        f"{list(_CANONICAL_EXEMPT_DIRS)}. Update build.yml's python-source-tree sign step."
-    )
-    assert set(flags["exempt-ext"]) == set(_CANONICAL_EXEMPT_EXTENSIONS), (
-        f"build.yml --tree-exempt-ext = {flags['exempt-ext']} differs from canonical "
-        f"{list(_CANONICAL_EXEMPT_EXTENSIONS)}. Update build.yml's python-source-tree sign step."
-    )
+
+def test_registration_hashes_every_file_it_is_given(tmp_path: Path) -> None:
+    names = {"ciris_engine/a.py", "ciris_engine/data/b.json", "ciris_adapters/x/manifest.json", "ciris_engine/c.unknown"}
+    for name in names:
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(name)
+    assert set(tree_hashes(tmp_path)) == names

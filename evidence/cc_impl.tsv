@@ -524,7 +524,7 @@ decimal_id	claim_id	repo	path#symbol	status
 # one that ships and silently caps at 3 with extra/missing (#742). The gate parses
 # .github/workflows/build.yml itself, so editing the sign step without editing the
 # rules turns the test shard red.
-8.8.7	CLM-await-signed-tree-rule-parity	CIRISAgent	tests/dev/test_canonical_rules_parity.py#test_build_yml_python_source_tree_sign_matches_canonical_rules	impl
+8.8.7	CLM-await-signed-tree-rule-parity	CIRISAgent	tests/dev/test_canonical_rules_parity.py#test_registration_takes_the_staged_tree_whole	impl
 #
 # ── Spend and resource bounds ──
 # Four claims that surrounded CLM-await-spend-authorization had their only

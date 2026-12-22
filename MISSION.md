@@ -286,8 +286,9 @@ without a cross-team review is a smell:
 - **`tools/dev/stage_runtime.py::ExemptRules`** — not strictly a Pydantic
   schema but the canonical inclusion/exclusion rules for what ships in
   a CIRIS runtime artifact (wheel / Android Chaquopy / iOS Resources /
-  Docker). Pinned three-way against `tree_verify._CANONICAL_*` tuples
-  and the sign-step flags in `.github/workflows/build.yml` by
+  Docker). Pinned against the `tree_verify._CANONICAL_*` tuples, and
+  registration (`tools/release/register_builds.py`) takes the staged tree
+  whole, by
   `tests/dev/test_canonical_rules_parity.py`.
 
 ---
@@ -543,9 +544,9 @@ behavior, not telemetry.
 
 The **canonical staged runtime** (produced by `tools/dev/stage_runtime.py`)
 is what ships byte-equal across desktop wheel / Docker / Android
-Chaquopy / iOS Resources. The walk-rules are pinned three-way against
-`tree_verify._CANONICAL_*` and the sign-step flags in
-`.github/workflows/build.yml`. Drift on any of those produces silent L4
+Chaquopy / iOS Resources. The walk-rules are pinned against
+`tree_verify._CANONICAL_*`, and registration
+(`tools/release/register_builds.py`) takes the staged tree whole. Drift on any of those produces silent L4
 mismatches; the parity test in `tests/dev/test_canonical_rules_parity.py`
 fails the build before drift can ship. This is the foundation that
 makes every CIRISVerify claim above the agent's own integrity layer

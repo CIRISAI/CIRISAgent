@@ -39,7 +39,8 @@ def test_an_agent_that_does_not_start_again_fails_and_the_first_logs_are_put_bac
 
     monkeypatch.setattr(rc.host, "_start", start)
     report = rc.check("python", home, tmp_path / "agent-restart.log", "openrouter", "m")
-    last = report.tests[-1]
+    last = report.tests[-2]
+    assert report.tests[-1].name == "last_stop"
     assert (last.name, last.status) == ("started_again", "failed")
     assert "exited (1)" in last.why and "OPENAI_API_KEY=empty" in last.why and "LLM API KEY REQUIRED" in last.why
     assert (home / "logs" / "incidents_latest.log").read_text() == "first start\n"
@@ -52,4 +53,6 @@ def test_an_agent_that_starts_again_is_asked_the_live_questions(home, tmp_path, 
     monkeypatch.setattr(rc.host, "_http_ok", lambda url: True)
     monkeypatch.setattr(rc.probe, "probe", lambda *a: asked)
     report = rc.check("python", home, tmp_path / "agent-restart.log", "openrouter", "m")
-    assert [(t.name, t.status) for t in report.tests][-2:] == [("started_again", "passed"), ("answered", "passed")]
+    assert [(t.name, t.status) for t in report.tests][-3:] == [
+        ("started_again", "passed"), ("answered", "passed"), ("last_stop", "passed"),
+    ]

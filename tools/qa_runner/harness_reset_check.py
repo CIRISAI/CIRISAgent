@@ -181,7 +181,8 @@ class Launcher:
         return log
 
     def stop(self) -> str:
-        said = host._stop(self.pidfile, grace_s=60.0)
+        t0 = time.monotonic()
+        said = f"{host._stop(self.pidfile, grace_s=60.0)} in {time.monotonic() - t0:.0f}s"
         free, ports = host._free_ports(60.0, "harness reset check")
         return said if free else f"{said}; ports still held: {ports}"
 
@@ -350,7 +351,7 @@ def check(python: str, home: Path, evidence: Path, act: str, model_spec: str) ->
     except ScreenError as e:
         report.add("window_answers", False, str(e))
     finally:
-        launcher.stop()
+        report.add("last_stop", True, launcher.stop())  # said, not judged
         if logs.is_dir():
             shutil.copytree(logs, evidence / f"{act}-logs", dirs_exist_ok=True)
         if kept.is_dir():  # the log gate reads the first agent's logs after the suites

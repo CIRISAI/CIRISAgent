@@ -43,7 +43,8 @@ def _restart(python: str, home: Path, log: Path, report: probe.Report) -> bool:
     pidfile = home.parent / host.AGENT_PID
     if not report.add("was_running", pidfile.is_file(), f"pidfile {pidfile}"):
         return False
-    stopped = host._stop(pidfile)
+    t0 = time.monotonic()
+    stopped = f"{host._stop(pidfile)} in {time.monotonic() - t0:.0f}s"
     free, said = host._free_ports(60.0, "harness restart")
     if not report.add("stopped", free, f"{stopped}; ports free: {free}" + ("" if free else f": {said}")):
         return False
@@ -74,7 +75,9 @@ def check(python: str, home: Path, log: Path, provider: str, model: str) -> prob
             asked = probe.probe(f"http://127.0.0.1:{host.AGENT_PORT}", 120, 180, provider, model, "", bool(provider), str(home))
             report.tests.extend(asked.tests)
     finally:
-        host._stop(home.parent / host.AGENT_PID)
+        t0 = time.monotonic()
+        said = host._stop(home.parent / host.AGENT_PID, grace_s=60.0)
+        report.add("last_stop", True, f"{said} in {time.monotonic() - t0:.0f}s")  # said, not judged
         if kept.is_dir():
             shutil.rmtree(logs, ignore_errors=True)
             shutil.copytree(kept, logs, symlinks=True, dirs_exist_ok=True)

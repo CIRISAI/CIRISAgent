@@ -397,7 +397,8 @@ async def test_no_discovered_adapter_is_silently_omitted() -> None:
     """
     from ciris_engine.logic.services.tool.discovery_service import AdapterDiscoveryService
 
-    on_disk = {m.services[0].class_path.split(".")[0] for m in AdapterDiscoveryService().discover_adapters()}
+    found = AdapterDiscoveryService().discover_adapters()
+    on_disk = {m.services[0].class_path.split(".")[0] if m.services else m.module.name for m in found}
     report = await build_tool_disclosure(include_discovered=True)
     disclosed = {g.adapter_id for g in report.adapters}
 

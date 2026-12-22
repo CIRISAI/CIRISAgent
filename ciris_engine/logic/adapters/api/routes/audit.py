@@ -85,6 +85,11 @@ class AuditEntryDetailResponse(BaseModel):
     chain_position: Optional[int] = Field(None, description="Position in audit chain")
     next_entry_id: Optional[str] = Field(None, description="Next entry in chain")
     previous_entry_id: Optional[str] = Field(None, description="Previous entry in chain")
+    integrity_checked: bool = Field(
+        True,
+        description="This agent checks entries against the signed chain, so `integrity_valid: true` means intact. "
+        "Agents before 3.1.0 do not send it, and their `true` was never checked",
+    )
 
 
 class AuditEntriesResponse(BaseModel):
@@ -94,6 +99,11 @@ class AuditEntriesResponse(BaseModel):
     total: int = Field(..., description="Total matching entries")
     offset: int = Field(0, description=DESC_RESULTS_OFFSET)
     limit: int = Field(100, description="Results limit")
+    integrity_checked: bool = Field(
+        True,
+        description="This agent checks entries against the signed chain, so `integrity_valid: true` means intact. "
+        "Agents before 3.1.0 do not send it, and their `true` was never checked",
+    )
 
 
 class AuditExportResponse(BaseModel):

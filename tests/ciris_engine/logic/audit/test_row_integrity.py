@@ -110,3 +110,9 @@ def test_nothing_is_claimed_by_default():
     assert routes.AuditEntryResponse.model_fields["integrity_valid"].default is None
     said = routes._build_verification_info(None)
     assert (said.signature_valid, said.hash_chain_valid, said.verified_at) == (None, None, None)
+
+
+def test_both_answers_say_that_this_agent_checks():
+    said = routes.AuditEntriesResponse(entries=[], total=0).model_dump(mode="json")
+    assert said["integrity_checked"] is True
+    assert routes.AuditEntryDetailResponse.model_fields["integrity_checked"].default is True

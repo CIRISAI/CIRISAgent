@@ -51,3 +51,29 @@ def test_a_wizard_that_saved_something_else_fails(agent, wrong):
 def test_a_refused_read_fails(agent):
     agent(RIGHT, status=401)
     assert not probe._wizard_saved("http://a", "t", "openrouter", MODEL)[0]
+
+
+def test_the_saved_names_say_set_or_empty_and_never_a_value(tmp_path):
+    (tmp_path / ".env").write_text('OPENAI_API_KEY="sk-secret"\n# OPENAI_MODEL="x"\nLLM_PROVIDER="other"\nOPENAI_API_KEY=""\n')
+    said = probe._saved_names(str(tmp_path))
+    assert said == "; .env has ['OPENAI_API_KEY=set', 'LLM_PROVIDER=set', 'OPENAI_API_KEY=empty']"
+    assert "secret" not in said
+    assert probe._saved_names("") == "" and "not read" in probe._saved_names(str(tmp_path / "none"))
+
+
+def test_a_failed_save_check_still_asks_the_question(monkeypatch):
+    import json
+
+    answers = {
+        "/v1/system/health": {},
+        "/v1/auth/login": {"access_token": "t"},
+        "/v1/telemetry/unified": {},
+        "/v1/setup/config": {**RIGHT, "llm_api_key_set": False},
+        "/v1/agent/status": {"cognitive_state": "WORK"},
+        "/v1/agent/interact": {"response": "Paris."},
+    }
+    monkeypatch.setattr(
+        probe, "_call", lambda method, url, *a: (200, json.dumps({"data": answers[url.removeprefix("http://a")]}))
+    )
+    got = {t.name: t.status for t in probe.probe("http://a", 5, 5, "openrouter", MODEL, "", True).tests}
+    assert got["wizard_saved"] == "failed" and got["answered"] == "passed"

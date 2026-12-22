@@ -20,7 +20,7 @@ suites:
   live:
     says: "the agent the wizard configured answers one question on the live model, and no mock service is registered"
     legs: all
-    cmd: "{agent_python} -m tools.qa_runner.harness_live_probe --agent-url {agent_url} --report {evidence}/live.json --by-wizard"
+    cmd: "{agent_python} -m tools.qa_runner.harness_live_probe --agent-url {agent_url} --report {evidence}/live.json --by-wizard --home={ciris_home}"
     report: "{evidence}/live.json"
     format: json
     timeout_minutes: 16

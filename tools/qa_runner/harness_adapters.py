@@ -929,6 +929,7 @@ class AndroidHost:
             elif self._adb(leg, ["shell", "getprop", "sys.boot_completed"], 15).stdout.strip() == "1":
                 leg.vars["llm_args"] = llm_args(leg)
                 leg.vars["agent_python"] = sys.executable  # no agent venv on a phone leg: the harness's interpreter
+                leg.vars.setdefault("ciris_home", "")  # the app's home is on the device: a suite cannot read it here
                 leg.info["emulator"] = f"{ANDROID_AVD} ({serial})"
                 return f"AVD {ANDROID_AVD} booted as {serial}"
             time.sleep(3)

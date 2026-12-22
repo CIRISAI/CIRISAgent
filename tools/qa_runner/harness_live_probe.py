@@ -99,16 +99,33 @@ PROVIDER_HOSTS = {
 }
 
 
-def _wizard_saved(agent: str, token: str, provider: str, model: str) -> Tuple[bool, str]:
+def _saved_names(home: str) -> str:
+    """Which provider settings the home's .env holds, in file order: `NAME=set` or `NAME=empty`, never a value.
+    A name written twice shows twice: the last one is what a reload keeps."""
+    if not home:
+        return ""
+    try:
+        lines = (Path(home) / ".env").read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError as e:
+        return f"; .env not read ({type(e).__name__})"
+    names = []
+    for line in lines:
+        name, eq, value = line.strip().partition("=")
+        if eq and not name.startswith("#") and any(k in name for k in ("OPENAI", "LLM", "API_KEY")):
+            names.append(f"{name}={'set' if value.strip().strip(chr(34) + chr(39)) else 'empty'}")
+    return f"; .env has {names}"
+
+
+def _wizard_saved(agent: str, token: str, provider: str, model: str, home: str = "") -> Tuple[bool, str]:
     """The setup the wizard wrote names the asked provider and model, and holds a key (client 0.6.19 and later).
 
     Read, never written: setting the model here would hide a wizard that saved the wrong one."""
     status, body = _call("GET", f"{agent}/v1/setup/config", None, token, 30)
     url, got, held = (_data(body, k) for k in ("llm_base_url", "llm_model", "llm_api_key_set"))
-    said = f"{status} base_url={url!r} model={got!r} key_set={held!r}"
+    said = f"{status} provider={_data(body, 'llm_provider')!r} base_url={url!r} model={got!r} key_set={held!r}"
     host = PROVIDER_HOSTS.get(provider, "")
     right = status == 200 and got == model and held is True and (not host or host in str(url or ""))
-    return right, said if right else f"{said}; asked {provider}:{model}"
+    return right, said if right else f"{said}; asked {provider}:{model}{_saved_names(home)}"
 
 
 def _set_llm(agent: str, token: str, provider: str, model: str, key_env: str) -> Tuple[bool, str]:
@@ -135,7 +152,7 @@ def _is_answer(text: str) -> Tuple[bool, str]:
 
 
 def probe(agent: str, work_within_s: float, answer_within_s: float, provider: str = "", model: str = "",
-          key_env: str = "", by_wizard: bool = False) -> Report:
+          key_env: str = "", by_wizard: bool = False, home: str = "") -> Report:
     report = Report()
     status, body = _call("GET", f"{agent}/v1/system/health", None, "", 15)
     if not report.add("agent_health", status == 200, f"{status} {body[:160]}"):
@@ -158,9 +175,8 @@ def probe(agent: str, work_within_s: float, answer_within_s: float, provider: st
                if status == 200 else f"{status} {body[:200]}")
 
     if provider and by_wizard:
-        ok, said = _wizard_saved(agent, token, provider, model)
-        if not report.add("wizard_saved", ok, said):
-            return report
+        # A failure here is recorded and the question is still asked: whether the AI works is the other half.
+        report.add("wizard_saved", *_wizard_saved(agent, token, provider, model, home))
     elif provider:
         ok, said = _set_llm(agent, token, provider, model, key_env)
         if not report.add("llm_set", ok, said):
@@ -212,6 +228,7 @@ def main() -> int:
     ap.add_argument("--key-env", default="", help="the environment variable holding the key (default: by provider)")
     ap.add_argument("--by-wizard", action="store_true",
                     help="the wizard chose the model: check what it saved and set nothing (client 0.6.19 and later)")
+    ap.add_argument("--home", default="", help="the agent's home when this machine can read it (a desktop leg)")
     args = ap.parse_args()
     provider, _, model = args.model.partition(":")
     if provider in ("", "mock"):
@@ -219,7 +236,7 @@ def main() -> int:
     key_env = args.key_env or {"openrouter": "OPENROUTER_API_KEY", "anthropic": "ANTHROPIC_API_KEY",
                                "deepinfra": "DEEPINFRA_API_KEY"}.get(provider, "")
     report = probe(args.agent_url.rstrip("/"), args.work_within_s, args.answer_within_s, provider, model, key_env,
-                   by_wizard=args.by_wizard)
+                   by_wizard=args.by_wizard, home=args.home)
     out = Path(args.report)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(asdict(report), indent=2) + "\n", encoding="utf-8")

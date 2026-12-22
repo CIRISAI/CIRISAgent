@@ -116,3 +116,24 @@ def test_both_answers_say_that_this_agent_checks():
     said = routes.AuditEntriesResponse(entries=[], total=0).model_dump(mode="json")
     assert said["integrity_checked"] is True
     assert routes.AuditEntryDetailResponse.model_fields["integrity_checked"].default is True
+
+
+@pytest.mark.asyncio
+async def test_verify_answers_for_the_entry_asked_about(monkeypatch):
+    from ciris_engine.logic.adapters.api.routes import audit
+    from ciris_engine.logic.audit.row_integrity import RowVerdict
+
+    verdicts = {"good": RowVerdict(intact=True), "bad": RowVerdict(intact=False, reason="hash")}
+
+    async def rows(*_args, **_kwargs):
+        return []
+
+    async def check(_rows, entry_ids):
+        return {i: verdicts[i] for i in entry_ids if i in verdicts}
+
+    monkeypatch.setattr(audit, "_query_sqlite_audit", rows)
+    monkeypatch.setattr(audit, "_check_integrity", check)
+    for entry_id, expected in (("good", True), ("bad", False), ("unknown", None)):
+        found = (await audit.verify_audit_entry(None, None, entry_id)).data
+        assert (found.signature_valid, found.hash_chain_valid, found.previous_hash_match) == (expected,) * 3
+        assert (found.verified_at is None) == (expected is None)

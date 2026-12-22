@@ -25,7 +25,7 @@ from ciris_engine.logic.utils.jsondict_helpers import get_str, get_str_optional
 from ciris_engine.protocols.services.graph.audit import AuditServiceProtocol
 from ciris_engine.schemas.api.audit import AuditContext, EntryVerification
 from ciris_engine.schemas.api.responses import ResponseMetadata, SuccessResponse
-from ciris_engine.schemas.services.graph.audit import AuditQuery, VerificationReport
+from ciris_engine.schemas.services.graph.audit import AuditQuery
 from ciris_engine.schemas.services.nodes import AuditEntry
 
 from ..constants import DESC_END_TIME, DESC_RESULTS_OFFSET, DESC_START_TIME, ERROR_AUDIT_SERVICE_NOT_AVAILABLE
@@ -1136,21 +1136,19 @@ async def verify_audit_entry(
     request: Request,
     auth: AuthAdminDep,
     entry_id: str = FastAPIPath(..., description="Audit entry ID to verify"),
-) -> SuccessResponse[VerificationReport]:
+) -> SuccessResponse[EntryVerification]:
     """
-    Verify the integrity of a specific audit entry.
+    Check one audit entry against the signed chain: its hash, its signature and its link to the entry before it.
 
-    Returns detailed verification information including signature validation
-    and hash chain integrity.
+    Every answer is null when the entry was not checked: only the chain can vouch for an entry, so one it does not
+    hold, or one older than the newest 1000, is "not checked", never intact.
 
     Requires ADMIN role or higher.
     """
-    audit_service = _get_audit_service(request)
-
     try:
-        # Get the full verification report
-        verification_report = await audit_service.get_verification_report()
-        return SuccessResponse(data=verification_report)
+        rows = await _query_sqlite_audit("", limit=1000)
+        verdict = (await _check_integrity(rows, [entry_id])).get(entry_id)
+        return SuccessResponse(data=_build_verification_info(verdict))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

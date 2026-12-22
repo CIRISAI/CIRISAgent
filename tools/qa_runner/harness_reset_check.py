@@ -241,6 +241,10 @@ def _no_key(report: probe.Report, window: Window, provider: str, model: str) -> 
     codes = [w.get("code") for w in warnings if isinstance(w, dict)] if isinstance(warnings, list) else []
     report.add("node_says_no_ai", probe._data(body, "degraded_mode") is True and "agent.no_llm_provider" in codes,
                f"{status} on :{host.NODE_PORT}, degraded_mode={probe._data(body, 'degraded_mode')!r}, warnings {codes}")
+    row = next((w for w in warnings if isinstance(w, dict) and w.get("code") == "agent.no_llm_provider"), {}) \
+        if isinstance(warnings, list) else {}
+    report.add("the_warning_leads_to_the_settings", row.get("action_url") == "/settings/llm",
+               f"the row reads {row.get('message')!r}; a press goes to {row.get('action_url')!r}")
     window.still("no-key-landing")
     landed = window.where()
     opened = window.press("destination_assistant")

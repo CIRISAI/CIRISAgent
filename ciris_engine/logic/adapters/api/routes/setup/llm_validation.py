@@ -769,11 +769,12 @@ async def _validate_llm_connection(config: LLMValidationRequest) -> LLMValidatio
         if result.reason is LLMValidationReason.NOT_REACHABLE:
             result = result.model_copy(update={"host": _host_of(_target_url(config))})
 
+    waited = time.monotonic() - started
     update: Dict[str, object] = {
         "error": _without_key(result.error, config.api_key),
         "detail": _without_key(result.detail, config.api_key),
-        "waited_s": round(time.monotonic() - started, 1),
-        "bound_s": bound,
+        "waited_s": round(waited),  # whole seconds, both: the app reads integers, and one decimal fails the answer
+        "bound_s": round(bound),
     }
     if result.valid:
         update.update(reason=LLMValidationReason.VALID, model=config.model)
@@ -782,7 +783,7 @@ async def _validate_llm_connection(config: LLMValidationRequest) -> LLMValidatio
         "[VALIDATE_LLM] done: valid=%s reason=%s in %.1f s",
         result.valid,
         result.reason.value if result.reason else None,
-        result.waited_s or 0.0,
+        waited,
     )
     return result
 

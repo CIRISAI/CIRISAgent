@@ -1,6 +1,7 @@
 """validate-llm answers one reason id per remedy, within a bound, and never repeats the key (CIRISClient#600)."""
 
 import asyncio
+import json
 import logging
 
 import httpx
@@ -60,6 +61,15 @@ async def test_a_good_answer_names_the_model_and_the_bound(provider):
     r = await v._validate_llm_connection(_request())
     assert (r.valid, r.reason, r.model, r.bound_s) == (True, R.VALID, "some/model", 10.0)
     assert r.waited_s is not None and r.host is None and r.detail is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [200, 401])
+async def test_the_seconds_are_whole_numbers_on_the_wire(provider, status):
+    """The app reads both as integers: `3.1`, or even `10.0`, makes the whole answer unreadable to it."""
+    provider(status, OK_BODY if status == 200 else {"error": {"message": "bad key"}})
+    wire = json.loads((await v._validate_llm_connection(_request())).model_dump_json())
+    assert [type(wire[name]) for name in ("waited_s", "bound_s")] == [int, int]
 
 
 @pytest.mark.asyncio

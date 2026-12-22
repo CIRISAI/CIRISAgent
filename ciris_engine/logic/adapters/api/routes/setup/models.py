@@ -265,8 +265,8 @@ class LLMValidationResponse(BaseModel):
     detail: Optional[str] = Field(None, description="The provider's own words, with the API key removed")
     host: Optional[str] = Field(None, description="Which host did not answer (reason not_reachable)")
     model: Optional[str] = Field(None, description="The model that answered (reason valid)")
-    waited_s: Optional[float] = Field(None, description="How long the check took, in seconds")
-    bound_s: Optional[float] = Field(None, description="The longest the check would have waited, in seconds")
+    waited_s: Optional[int] = Field(None, description="How long the check took, in whole seconds")
+    bound_s: Optional[int] = Field(None, description="The longest the check would have waited, in whole seconds")
 
 
 class LiveModelInfo(BaseModel):

@@ -286,11 +286,19 @@ def _run_desktop_mode() -> None:
 
     # Start server in background (show output for debugging). Propagate the
     # UTF-8 stdio intent so the child main.py doesn't crash on cp1252 consoles.
-    server_proc = subprocess.Popen(
-        [sys.executable, str(main_py), "--adapter", "api", "--port", str(port)],
-        cwd=str(parent_dir),
-        env=_win_console.subprocess_env(),
+    from ciris_engine.desktop_server import DesktopServer
+    from ciris_engine.logic.utils.path_resolution import get_ciris_home
+
+    home = get_ciris_home()
+    desktop_server = DesktopServer(
+        lambda: subprocess.Popen(
+            [sys.executable, str(main_py), "--adapter", "api", "--port", str(port)],
+            cwd=str(parent_dir),
+            env=_win_console.subprocess_env(),
+        ),
+        home,
     )
+    server_proc = desktop_server.process
 
     # Wait briefly and check if server crashed during startup
     time.sleep(2.0)
@@ -313,10 +321,8 @@ def _run_desktop_mode() -> None:
         print(f"{'=' * 60}\n", file=sys.stderr)
         sys.exit(exit_code if exit_code != 0 else 1)
 
-    from ciris_engine.logic.utils.path_resolution import get_ciris_home
     from ciris_engine.upgrade import STOP_DEADLINE_SECS, register_running, start_watch
 
-    home = get_ciris_home()
     register_running(home, [sys.executable, "-m", "ciris_engine.cli", *sys.argv[1:]])
     stopping_for_upgrade = threading.Event()
 
@@ -325,6 +331,7 @@ def _run_desktop_mode() -> None:
         # this launcher can exit and release ciris-agent.exe.
         print(f"\nCIRIS is closing for an upgrade: {reason}. Start it again when the upgrade finishes.", file=sys.stderr)
         stopping_for_upgrade.set()
+        desktop_server.close()
         from ciris_engine.desktop_launcher import stop_desktop_app
 
         stop_desktop_app()
@@ -349,6 +356,7 @@ def _run_desktop_mode() -> None:
             from ciris_engine.desktop_launcher import launch_desktop_app
 
             print("\nLaunching CIRIS Desktop...")
+            desktop_server.watch()  # a reset ends the agent while the window stays open: start it again
             exit_code = launch_desktop_app(server_url=server_url)
 
         except ImportError as e:
@@ -374,6 +382,8 @@ def _run_desktop_mode() -> None:
     finally:
         # Shutdown server
         print("\nShutting down server...")
+        desktop_server.close()
+        server_proc = desktop_server.process  # the one a reset started, if there was one
         if stopping_for_upgrade.is_set():
             try:
                 server_proc.wait(timeout=STOP_DEADLINE_SECS)

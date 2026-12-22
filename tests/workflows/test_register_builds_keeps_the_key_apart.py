@@ -4,9 +4,10 @@ from pathlib import Path
 
 import yaml
 
-JOBS = yaml.safe_load(
+FLOW = yaml.safe_load(
     (Path(__file__).resolve().parents[2] / ".github/workflows/register-builds.yml").read_text(encoding="utf-8")
-)["jobs"]
+)
+JOBS = FLOW["jobs"]
 
 
 def text(job):
@@ -29,3 +30,10 @@ def test_that_job_takes_the_trees_as_data():
 def test_it_starts_from_main_and_shows_each_tags_commit():
     assert "refs/heads/main" in JOBS["stage"]["if"]
     assert "GITHUB_STEP_SUMMARY" in text("stage") and "rev-parse" in text("stage")
+
+
+def test_the_approver_sees_whether_it_sends():
+    """GitHub's approval page shows no inputs. The mode is first, so the versions text cannot pass for it."""
+    mode = "${{ inputs.send && 'SEND' || 'DRY RUN' }}"
+    assert FLOW["run-name"].startswith(mode)
+    assert "inputs.send" in text("stage") and '"## $MODE"' in text("stage").replace("\\", "")

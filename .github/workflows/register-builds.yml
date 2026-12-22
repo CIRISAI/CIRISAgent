@@ -6,6 +6,9 @@
 # nothing unless `send` is ticked. tools/release/register_builds.py says what it refuses and why (a node before 0.7.6,
 # a version that already stands with other files).
 name: Register builds
+# The page the owner approves on shows neither the inputs nor whether `send` was ticked. The mode comes first, so that
+# nothing typed into `versions` can pass for it.
+run-name: "${{ inputs.send && 'SEND' || 'DRY RUN' }}: register ${{ inputs.versions }}"
 on:
   workflow_dispatch:
     inputs:
@@ -34,9 +37,12 @@ jobs:
       - name: Stage each tag's tree by the tag's own rules, which made the tree its installs carry
         env:
           VERSIONS: ${{ inputs.versions }}
+          MODE: "${{ inputs.send && 'SEND: this run registers what is below' || 'DRY RUN: signs and checks, sends nothing' }}"
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/trees"
+          echo "## $MODE" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo >> "$GITHUB_STEP_SUMMARY"
           printf '| version | commit of its tag | committed | files |\n|---|---|---|---|\n' >> "$GITHUB_STEP_SUMMARY"
           for v in $VERSIONS; do
             [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::'$v' is not X.Y.Z"; exit 1; }

@@ -1,0 +1,270 @@
+#!/usr/bin/env python3
+"""Register an agent build's file tree on the registry nodes, in the form they take since 2026-12-22.
+
+The old registry (one backend, an admin token) is retired. Its names now reach the ciris-server nodes, where a build
+stands as a row signed by this repo's PIPELINE key. An installed agent asks `GET /v1/builds/<version>` for the hash of
+every file it runs; without a row that answers 404 and the agent cannot check its files.
+
+    register_builds.py --version 3.0.11 --tree STAGED [--send]
+
+Without --send it stages nothing on any node: it signs, checks and prints. With --send, for EACH node (blobs do not
+travel between nodes until CIRISServer#1074):
+
+  1. refuse a node older than 0.7.6. It serves hashes without their `sha256:` prefix, every released agent compares
+     the prefixed text, and so a correct tree would read as every file changed;
+  2. leave a build that already stands there with the same files alone; refuse one that stands with others;
+  3. ask it for its own draft of the row, and refuse if that names another trust root or acceptance than ours;
+  4. register the same signed row on all of them: one time, in whole seconds, taken from a node that already holds the
+     build when there is one, so a run after a half-finished one makes the same row and not a second;
+  5. read it back and compare every file's hash with the tree.
+
+Only `python-source-tree` unless told otherwise: a node before 0.7.6 answers a request that names no target with the
+newest tree, and an iOS tree registered later would be handed to desktops.
+
+The keys are read from files named by CIRIS_PIPELINE_ED25519_SEED_FILE and CIRIS_PIPELINE_MLDSA_SEED_FILE. They are the
+PIPELINE's keys, which the trust root's grant names, not the old registry's (the CIRIS_BUILD_* secrets of May 2026): a
+row signed with those stands on no grant. The signer is read out of every signed statement, and another is refused.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+
+PROJECT = "ciris-agent"
+TARGET = "python-source-tree"
+MIN_SERVER = (0, 7, 6)
+
+#: One address per node. `registry.` and `api.registry.` spread over several and must not be used to write.
+NODES = (
+    "https://us.registry.ciris-services-1.ai",
+    "https://eu.registry.ciris-services-1.ai",
+    "http://108.61.242.236:4243",
+)
+
+#: What the row stands on: the trust-root bundle in force, and the owner's acceptance of this pipeline's grant.
+#: Public row ids, from the Bridge's recipe of 2026-12-22. HEAD changes when a successor comes into force; every node's
+#: own draft is compared with both before anything is sent (`check_draft`).
+HEAD = "cb9ada31fbce34103a8b01acecc67bbb8cb0e96c1210bb83e40c5f34d8e6deb5"
+STANDS_ON = "9a2f78cf280536fce00fb01a7b3b56c43306de22739676a4cb8aafe41e4b7b00"
+
+
+#: The pipeline key the grant names (December 2026 ceremony).
+PIPELINE_KEY = "fE2ngZUsFNfE2bkmOwhrPZhK11qa2H7He9bqi1qm14Q"
+KEY_PREFIX = "urn:ietf:params:oauth:ckt:sha-256:"
+
+
+#: The trees the old registry held for the versions released before it was retired, from its backup: the SHA-256 of
+#: the compact JSON `{"files":{path:"sha256:<hex>"}}`, paths sorted. A -stable tag that was moved stages another tree,
+#: and could forge what its job prints; it cannot match these. A later release has no entry: there the commit the
+#: owner approves is the check.
+KNOWN_TREES = {
+    "2.18.0": "bc3131846042972d4d515e1c2b9f692fb646c22c3c710a8864d86cc28b234555",
+    "3.0.1": "eed989370bcfa44d320ecb4e740784d9630ae8b8bc9e1ce774f3d74f6c69b4e0",
+    "3.0.2": "5df9a884fab5e2192f3cbb3a74dd22cc2a46fedc16702053bd034a791ae4faf9",
+    "3.0.3": "c693c6442e52de9bfd950f3f23b1e26615ac84a228da79606b7eee775bb230fc",
+    "3.0.6": "9666e9398012675ba752d6447ba32b30f1bb662528173a7ffba59a07b1f8167f",
+    "3.0.7": "1604e7a3da68b282919e311457134b03b41f04f59d96f510ac9a87df9121ba89",
+    "3.0.8": "06673ead57fca25452331a362d7c4734a7011779dc838193906e5fdd50de87dc",
+    "3.0.9": "e128fb05742ada5c482b4d51cc344f4d3272bb0e06540c0bd51e40d646270077",
+    "3.0.10": "739c9b50ebf6ee1952ee474d0baeb0006c5c672e1bc0a525ea887ea68bf06e81",
+    "3.0.11": "b05084928e7adbbb5e3902a0446e21ed78cf3cb564e9239e0ebe7e22477112be",
+    "3.0.12": "29adcd907e531b04b5d40a2e1d6196b5cf8a7106dc16212c14b631839eb4f83e",
+    "3.0.13": "2e9ee953a5afb0521e1812ca80b761c8f55c4d3409a8feccb61732f74f5d1a28",
+}
+
+
+class RegisterError(RuntimeError):
+    """The build was not registered; the message says where and why."""
+
+
+def _call(url: str, body: Optional[Dict[str, object]] = None) -> Tuple[int, object]:
+    headers = {"Accept": "application/json", "Content-Type": "application/json", "User-Agent": "ciris-agent-release"}
+    data = json.dumps(body).encode() if body is not None else None
+    request = urllib.request.Request(url, data=data, headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=30) as r:  # noqa: S310 - the fixed nodes above
+            return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        return e.code, None
+    except (urllib.error.URLError, TimeoutError, ValueError) as e:
+        raise RegisterError(f"{url}: {e}") from None
+
+
+def tree_hashes(tree: Path) -> Dict[str, str]:
+    files = [p for p in tree.rglob("*") if p.is_file()]
+    if not files:
+        raise RegisterError(f"{tree} has no files")
+    return {p.relative_to(tree).as_posix(): "sha256:" + hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
+
+
+def tree_hash(files: Dict[str, str]) -> str:
+    said = json.dumps({"files": dict(sorted(files.items()))}, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(said.encode("utf-8")).hexdigest()
+
+
+def check_known(version: str, target: str, files: Dict[str, str]) -> None:
+    known = KNOWN_TREES.get(version) if target == TARGET else None
+    if known and tree_hash(files) != known:
+        raise RegisterError(f"this is not the {version} that was released: its tree is {tree_hash(files)[:16]}…, "
+                            f"the old registry held {known[:16]}…. Was the tag moved?")  # fmt: skip
+
+
+def served_hashes(body: object) -> Dict[str, str]:
+    """The per-file hashes in a `/v1/builds/<version>` answer, exactly as the node wrote them."""
+    manifest = body.get("file_manifest_json") if isinstance(body, dict) else None
+    if isinstance(manifest, str):
+        manifest = json.loads(manifest)
+    files = manifest.get("files", manifest) if isinstance(manifest, dict) else None
+    return {str(k): str(v) for k, v in files.items()} if isinstance(files, dict) else {}
+
+
+def standing(node: str, version: str, target: str) -> Optional[Tuple[Dict[str, str], int]]:
+    """The files of the build that stands on `node` and when it was made (seconds), or None when there is none."""
+    status, body = _call(f"{node}/v1/builds/{version}?project={PROJECT}&target={target}")
+    if status == 404:
+        return None
+    if status != 200:
+        raise RegisterError(f"{node}: reading {version} answered {status}")
+    made = body.get("registered_at") if isinstance(body, dict) else None
+    return served_hashes(body), made if isinstance(made, int) else 0
+
+
+def difference(want: Dict[str, str], got: Dict[str, str]) -> str:
+    """What an installed agent would find wrong, or ''."""
+    if want == got:
+        return ""
+    if got and all(not v.startswith("sha256:") for v in got.values()):
+        return "the node serves hashes without `sha256:`; every installed agent would read every file as changed"
+    wrong = sorted(k for k in want.keys() | got.keys() if want.get(k) != got.get(k))
+    return f"{len(wrong)} of {len(want)} files differ, first {wrong[:3]}"
+
+
+def check_node(node: str) -> None:
+    status, body = _call(f"{node}/health")
+    version = str(body.get("version", "")) if isinstance(body, dict) else ""
+    found = re.match(r"(\d+)\.(\d+)\.(\d+)", version)
+    if status != 200 or not found:
+        raise RegisterError(f"{node}: /health answered {status} with version {version!r}")
+    if tuple(int(n) for n in found.groups()) < MIN_SERVER:
+        raise RegisterError(f"{node} runs {version}; builds are registered on 0.7.6 and later (see the module note)")
+
+
+def _tool(argv: List[str]) -> str:
+    done = subprocess.run(["ciris-build-sign", *argv], capture_output=True, text=True)
+    if done.returncode != 0:
+        raise RegisterError(f"ciris-build-sign {argv[0]}: {(done.stderr or done.stdout).strip()[-600:]}")
+    return done.stdout.strip()
+
+
+def _keys() -> List[str]:
+    out = []
+    for flag, name in (("--ed25519-seed", "CIRIS_PIPELINE_ED25519_SEED_FILE"), ("--mldsa-secret", "CIRIS_PIPELINE_MLDSA_SEED_FILE")):
+        path = os.environ.get(name, "")
+        if not path or not Path(path).is_file():
+            raise RegisterError(f"{name} names no file")
+        out += [flag, path]
+    return out
+
+
+def check_signer(statement: bytes) -> None:
+    found = {m.decode() for m in re.findall(re.escape(KEY_PREFIX.encode()) + rb"([\w-]{43})", statement)}
+    if found != {PIPELINE_KEY}:
+        raise RegisterError(f"signed by {sorted(found) or 'no key this can read'}, not by the pipeline key {PIPELINE_KEY}")
+
+
+def check_draft(node: str, version: str, target: str, blob: Path) -> None:
+    """The node's own draft of this row names the trust root and the acceptance this script signs over."""
+    data = blob.read_bytes()
+    ask: Dict[str, object] = {"kind": "file_manifest", "project": PROJECT, "version": version, "target": target,
+                              "manifest_hash": hashlib.sha256(data).hexdigest(), "manifest_size": len(data),
+                              "pipeline_key_id": KEY_PREFIX + PIPELINE_KEY, "cites": []}  # fmt: skip
+    for _ in range(12):
+        status, body = _call(f"{node}/v1/builds/draft", ask)
+        if status != 202:  # 202: the node is still fetching a row it needs
+            break
+        time.sleep(5)
+    payload = str(body.get("payload", "")) if isinstance(body, dict) else ""
+    missing = [name for name, row in (("trust root", HEAD), ("acceptance", STANDS_ON)) if row not in payload]
+    if status != 200 or missing:
+        raise RegisterError(f"{node}: its draft answered {status} and names another {' and '.join(missing) or 'row'}; "
+                            "HEAD or STANDS_ON in this script is out of date")  # fmt: skip
+
+
+def register(version: str, target: str, tree: Path, nodes: List[str], send: bool) -> None:
+    want = tree_hashes(tree)
+    check_known(version, target, want)
+    with tempfile.TemporaryDirectory() as tmp:
+        blob, statement = Path(tmp) / "tree.blob", Path(tmp) / "row.cose"
+        _tool(["file-manifest", "--tree", str(tree), "--project", PROJECT, "--version", version, "--target", target, "-o", str(blob)])
+        print(f"{version} {target}: {len(want)} files", flush=True)
+
+        def row(made: int) -> List[str]:
+            return ["register-edition2", "--project", PROJECT, "--version", version, "--target", target,
+                    "--tree-manifest", str(blob), *_keys(), "--head", HEAD, "--stands-on", STANDS_ON,
+                    "--asserted-at", str(made * 1000), "--statement-output", str(statement)]  # fmt: skip
+
+        now = int(time.time())
+        _tool([*row(now), "--dry-run"])
+        check_signer(statement.read_bytes())
+        print("  signed by the pipeline key, and checked")
+        if not send:
+            print("  dry run: nothing sent")
+            return
+
+        # Every node is judged before any is written to: a build on one node of three is one half the agents miss.
+        todo, made = [], now
+        for node in nodes:
+            check_node(node)
+            check_draft(node, version, target, blob)
+            held = standing(node, version, target)
+            if held is None:
+                todo.append(node)
+                continue
+            wrong = difference(want, held[0])
+            if wrong:
+                raise RegisterError(f"{node} already holds another {version} {target}: {wrong}")
+            if not held[1]:
+                raise RegisterError(f"{node} holds {version} {target} and does not say since when; the same row cannot be made")
+            made = held[1]
+            print(f"  {node}: already stands")
+        for node in todo:
+            _tool([*row(made), "--server", node])
+            back = standing(node, version, target)
+            wrong = difference(want, back[0] if back else {})
+            if wrong:
+                raise RegisterError(f"{node}: registered, but reading it back: {wrong}")
+            print(f"  {node}: registered and read back")
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--version", required=True, help="plain X.Y.Z, without a channel")
+    ap.add_argument("--tree", required=True, type=Path, help="the staged tree (tools/dev/stage_runtime.py)")
+    ap.add_argument("--target", default=TARGET)
+    ap.add_argument("--node", action="append", help="default: every registry node")
+    ap.add_argument("--send", action="store_true", help="register; without it, sign and check only")
+    args = ap.parse_args(argv)
+    if not re.fullmatch(r"\d+\.\d+\.\d+", args.version):
+        ap.error("--version is X.Y.Z")
+    try:
+        register(args.version, args.target, args.tree, args.node or list(NODES), args.send)
+    except RegisterError as e:
+        print(f"::error::{e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

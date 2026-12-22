@@ -1,0 +1,98 @@
+# Register the file trees of released versions on the registry nodes, from their tags: the old ones once, and each new
+# release after its tag. A tagged release cannot do it by itself: the key's environment admits the main branch only.
+#
+# The old registry was retired on 2026-12-22 and its rows did not move, so every installed agent that asks for its own
+# build gets 404. Only this repository's CI holds the pipeline key a row is signed with. Started by hand; it sends
+# nothing unless `send` is ticked. tools/release/register_builds.py says what it refuses and why (a node before 0.7.6,
+# a version that already stands with other files).
+name: Register builds
+on:
+  workflow_dispatch:
+    inputs:
+      versions:
+        description: "released versions, space separated"
+        required: true
+        default: "3.0.11"
+      send:
+        description: "register them (unticked: sign and check only)"
+        type: boolean
+        default: false
+permissions: {contents: read}
+concurrency: {group: register-builds, cancel-in-progress: false}
+jobs:
+  # Runs the tags' own code, without the key. What it prints is what the owner approves the next job on: a -stable tag
+  # that was moved shows another commit here than the release did.
+  stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    if: github.repository == 'CIRISAI/CIRISAgent' && github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - name: Stage each tag's tree by the tag's own rules, which made the tree its installs carry
+        env:
+          VERSIONS: ${{ inputs.versions }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/trees"
+          printf '| version | commit of its tag | committed | files |\n|---|---|---|---|\n' >> "$GITHUB_STEP_SUMMARY"
+          for v in $VERSIONS; do
+            [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::'$v' is not X.Y.Z"; exit 1; }
+            git worktree add --detach "$RUNNER_TEMP/src-$v" "v$v-stable"
+            commit=$(git rev-parse "v$v-stable^{commit}"); when=$(git show -s --format=%cI "$commit")
+            (cd "$RUNNER_TEMP/src-$v" && python3 -m tools.dev.stage_runtime "$RUNNER_TEMP/tree-$v" --quiet)
+            files=$(find "$RUNNER_TEMP/tree-$v" -type f | wc -l)
+            echo "$v: $commit $when, $files files"
+            echo "| $v | \`$commit\` | $when | $files |" >> "$GITHUB_STEP_SUMMARY"
+            tar -C "$RUNNER_TEMP/tree-$v" -cf "$RUNNER_TEMP/trees/$v.tar" .  # a tar: the artifact would drop dot files
+          done
+      - uses: actions/upload-artifact@v4
+        with: {name: trees, path: "${{ runner.temp }}/trees/", if-no-files-found: error, retention-days: 7}
+
+  # Holds the key. It checks out main alone and takes the trees as data: nothing from a tag is executed here.
+  register:
+    needs: stage
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # The pipeline key is in this environment only. It admits the main branch, and every run, dry runs included, waits
+    # for the owner's approval on GitHub.
+    environment: build-registry
+    steps:
+      - uses: actions/checkout@v5
+        with: {ref: "${{ github.sha }}", persist-credentials: false}
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - run: pip install "ciris-verify==25.2.0"
+      - uses: actions/download-artifact@v4
+        with: {name: trees, path: "${{ runner.temp }}/trees"}
+      - name: Unpack the trees
+        env:
+          VERSIONS: ${{ inputs.versions }}
+        run: |
+          # The `data` filter refuses absolute paths, `..`, devices, and links that leave the tree.
+          python3 -I - <<'PY'
+          import os, tarfile
+          from pathlib import Path
+          base = Path(os.environ["RUNNER_TEMP"])
+          for v in os.environ["VERSIONS"].split():
+              with tarfile.open(base / "trees" / f"{v}.tar") as t:
+                  t.extractall(base / f"tree-{v}", filter="data")
+          PY
+      - name: Sign and register, one version at a time
+        env:
+          VERSIONS: ${{ inputs.versions }}
+          SEND: ${{ inputs.send }}
+          ED: ${{ secrets.CIRIS_PIPELINE_ED25519_SEED }}  # the granted pipeline key, not CIRIS_BUILD_*
+          ML: ${{ secrets.CIRIS_PIPELINE_MLDSA_SEED }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [ -n "$ED" ] && [ -n "$ML" ] || { echo "::error::the pipeline key's secrets are not set"; exit 1; }
+          keys=$(mktemp -d); trap 'rm -rf "$keys"' EXIT
+          printf '%s' "$ED" | base64 -d > "$keys/ed"; printf '%s' "$ML" | base64 -d > "$keys/ml"
+          export CIRIS_PIPELINE_ED25519_SEED_FILE="$keys/ed" CIRIS_PIPELINE_MLDSA_SEED_FILE="$keys/ml"
+          for v in $VERSIONS; do
+            python3 tools/release/register_builds.py --version "$v" --tree "$RUNNER_TEMP/tree-$v" $([ "$SEND" = true ] && echo --send)
+          done

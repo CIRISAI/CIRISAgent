@@ -93,11 +93,14 @@ class Window:
     def press(self, tag: str, seconds: float = 30.0) -> bool:
         if not _until(lambda: self.shows(tag), seconds):
             return False
-        try:
-            self.drv.click(tag)
-        except ScreenError:
-            self.drv.scroll_to(tag)
-            self.drv.click(tag)
+        for _ in range(25):  # a control below the fold is composed and refuses the click until it is on screen
+            try:
+                self.drv.click(tag)
+                return True
+            except ScreenError:
+                self.drv.scroll_to(tag)
+                time.sleep(0.3)
+        self.drv.click(tag)  # raises, with what is on screen
         return True
 
     def still(self, name: str) -> None:

@@ -30,3 +30,23 @@ def test_the_apps_record_is_found_in_the_settings_and_its_log_line_is_not_a_reco
     assert rc.record_marks(tmp_path) == ["RESET_ACCOUNT in .env"]
     (tmp_path / "logs" / "app.log").write_text('saved {"kind":"RESET_ACCOUNT","session":"x"}\n')
     assert rc.record_marks(tmp_path) == ["RESET_ACCOUNT in .env", '"kind":"RESET_ACCOUNT" in logs/app.log']
+
+
+def test_a_button_below_the_fold_is_scrolled_to(tmp_path, monkeypatch):
+    class Screen:
+        below = 3
+
+        def tree(self):
+            return [type("E", (), {"test_tag": "btn"})()]
+
+        def click(self, tag):
+            if self.below:
+                raise rc.ScreenError("off screen")
+
+        def scroll_to(self, tag):
+            self.below -= 1
+
+    monkeypatch.setattr(rc.time, "sleep", lambda s: None)
+    window = rc.Window(tmp_path)
+    window.drv = Screen()
+    assert window.press("btn") and window.drv.below == 0

@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from ciris_engine.logic.services.tool.discovery_service import AdapterDiscoveryService
+from ciris_engine.logic.services.tool.discovery_service import AdapterDiscoveryService, IneligibleAdapterInfo
 from ciris_engine.logic.services.tool.eligibility_checker import EligibilityResult, ToolEligibilityChecker
 from ciris_engine.schemas.adapters.tools import ToolInfo, ToolParameterSchema, ToolRequirements
 
@@ -539,15 +539,15 @@ class TestDiscoveryServiceHelpers:
         assert is_builtin is True
 
     def test_get_adapter_source_info_no_loader(self) -> None:
-        """Test _get_adapter_source_info without cached loader."""
+        """No loader: the adapter came from the installed package, as on an installed app, so it is built in."""
         with patch.object(Path, "exists", return_value=False):
             with patch.object(Path, "is_dir", return_value=False):
                 service = AdapterDiscoveryService()
 
-        source_path, is_builtin = service._get_adapter_source_info("unknown_adapter")
+        source_path, is_builtin = service._get_adapter_source_info("weather")
 
         assert source_path is None
-        assert is_builtin is False
+        assert is_builtin is True
 
     @pytest.mark.asyncio
     async def test_get_service_tools_with_tool_info(self) -> None:
@@ -730,3 +730,15 @@ class TestManifestFlagChecking:
         # opt_in_adapter should be silently skipped (not in ineligible list either)
         # The adapter requiring opt-in is filtered before processing
         assert "opt_in_adapter" not in eligible
+
+
+@pytest.mark.asyncio
+async def test_an_installed_app_still_gets_the_report(monkeypatch):
+    """Its adapters come from the package, with no loader; one such row used to fail the whole report."""
+    service = AdapterDiscoveryService()
+    weather = MagicMock(get_all_tool_info=AsyncMock(return_value=[]))
+    blocked = IneligibleAdapterInfo("wacli", MagicMock(), EligibilityResult(eligible=False))
+    monkeypatch.setattr(service, "load_adapters_with_status", AsyncMock(return_value=({"weather": weather}, [blocked])))
+    assert not service._manifest_loaders
+    report = await service.get_discovery_report()
+    assert [(s.name, s.is_builtin) for s in report.eligible + report.ineligible] == [("weather", True), ("wacli", True)]

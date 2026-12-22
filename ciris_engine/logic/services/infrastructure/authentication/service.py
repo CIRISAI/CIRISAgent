@@ -32,7 +32,6 @@ from ciris_engine.logic.utils.mobile_exclusions import (
     compute_mobile_excluded_list,
 )
 from ciris_engine.logic.utils.path_resolution import get_secrets_home
-from ciris_engine.logic.utils.shutdown_manager import request_global_shutdown
 from ciris_engine.protocols.services.infrastructure.authentication import AuthenticationServiceProtocol
 from ciris_engine.schemas.runtime.enums import ServiceType
 from ciris_engine.schemas.services.attestation import (
@@ -2566,14 +2565,14 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
 
         Network/registry-unreachable failures are NOT degradation — "unable to
         verify" must never be treated as "verified bad" (CIRISAgent#862). Only
-        POSITIVE tamper evidence is grounds for emergency shutdown: a binary
+        POSITIVE tamper evidence is reported as degradation: a binary
         self-check that ran and failed (L1), an env/key check that flipped (L2),
         or actual file hash mismatches (L4 `files_failed > 0`). A registry the
         agent couldn't reach — or a build record the registry didn't have — keeps
         the agent running, because turning a registry outage into a fleet-wide
         outage is the bug, not the safe behavior.
 
-        If genuine degradation is detected, initiates emergency shutdown.
+        It is reported, never acted on: no check stops the agent.
         """
         baseline = self._baseline_attestation
         if baseline is None:
@@ -2627,12 +2626,17 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
             logger.info("[attestation-refresh] Integrity check passed — no degradation detected")
             return
 
-        # Integrity degradation detected — emergency shutdown
-        detail = "; ".join(degradations)
-        shutdown_msg = "CIRIS ENGINE OR VERIFY INTEGRITY DEGRADATION DETECTED - SHUTTING DOWN"
-        logger.critical(f"[attestation-refresh] {shutdown_msg} | Details: {detail}")
+        self._report_integrity_degradation("; ".join(degradations))
 
-        request_global_shutdown(f"{shutdown_msg} | {detail}")
+    def _report_integrity_degradation(self, detail: str) -> None:
+        """Say it once per change. The agent keeps running (Eric, 2026-12-22): a failed check lowers the level people
+        see, and a bad manifest or a mistake at the registry must never stop the agents that read it."""
+        if detail == getattr(self, "_reported_degradation", None):
+            return
+        self._reported_degradation = detail
+        logger.error(
+            "[attestation-refresh] INTEGRITY DEGRADATION since this start; reported, the agent keeps running: %s", detail
+        )
 
     async def verify_play_integrity_token(
         self,

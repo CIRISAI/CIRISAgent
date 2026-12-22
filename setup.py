@@ -142,6 +142,10 @@ setup(
     packages=find_packages(exclude=["tests", "tests.*", "docs", "tools.test_*"]),
     py_modules=["main"],  # Include main.py at root level
     include_package_data=True,  # CRITICAL - includes non-Python files from MANIFEST.in
+    # setuptools adds `py.typed` and `*.pyi` to every package by itself, over MANIFEST.in's excludes. The registered
+    # tree leaves them out (tools/dev/stage_runtime.py), so every pip install read one file too many and its file
+    # check never passed (found on a real 3.0.11, 2026-12-22).
+    exclude_package_data={"": ["py.typed", "*.pyi"]},
     package_data={
         "ciris_engine.data": [
             "localized/*.json",  # Backend localization files (copied from /localization/)

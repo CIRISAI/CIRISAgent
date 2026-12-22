@@ -291,3 +291,41 @@ class TestBuildAttestationResult:
         assert result.loaded is True
         assert result.attestation_status == "partial"
         assert result.max_level == 2
+
+
+class TestUnexpectedFilesAreTheAgentsOwn:
+    """Verify's built-in check walks the whole install folder; only the agent's own folders count."""
+
+    #: What Verify 25.0.0 named on a pip install of the agent (7,770 in all), and what a stray file would look like.
+    NAMED = [
+        "aiohappyeyeballs/utils.py",
+        "jwt/api_jwt.py",
+        "main.py",
+        "ciris_adapters/ciris_verify/tests/test_adapter.py",
+        "ciris_sdk/examples/wa_example.py",
+        "ciris_engine/desktop_app/CIRIS-linux-x64-1.7.0.jar",
+        "ciris_engine/README.md",
+        "ciris_engine/logic/stray.py",
+        "ciris_adapters\\weather\\stray.py",
+    ]
+
+    def test_a_dependencys_files_and_exempt_folders_are_not_listed(self):
+        fields = _build_file_integrity_fields({"valid": False, "unexpected_files": self.NAMED}, level=3)
+        assert fields["files_unexpected_list"] == ["ciris_engine/logic/stray.py", "ciris_adapters\\weather\\stray.py"]
+
+    def test_a_clean_install_lists_nothing(self):
+        clean = [p for p in self.NAMED if "stray" not in p]
+        assert _build_file_integrity_fields({"valid": True, "unexpected_files": clean}, level=4)["files_unexpected_list"] == []
+
+    def test_the_list_holds_at_most_fifty(self):
+        many = [f"ciris_engine/logic/stray_{i}.py" for i in range(80)]
+        assert len(_build_file_integrity_fields({"valid": False, "unexpected_files": many}, level=3)["files_unexpected_list"]) == 50
+
+    def test_no_list_from_verify_stays_no_list(self):
+        assert _build_file_integrity_fields({"valid": True}, level=4)["files_unexpected_list"] is None
+
+    def test_a_list_worked_out_from_the_per_file_results_is_scoped_too(self):
+        per_file = {"aiohttp/client.py": "unexpected", "ciris_engine/logic/stray.py": "unexpected", "ciris_engine/x.py": "passed"}
+        fields = _build_file_integrity_fields({"valid": False, "per_file_results": per_file}, level=3)
+        assert fields["files_unexpected_list"] == ["ciris_engine/logic/stray.py"]
+

@@ -15,9 +15,13 @@ from ciris_engine.logic.utils.mobile_exclusions import (
 )
 from ciris_engine.schemas.services.attestation import AttestationResult, TrustRootSource
 
+from .tree_verify import in_registered_tree
 from .types import VerifyThreadResult
 
 logger = logging.getLogger(__name__)
+
+#: The most names a list of files in the answer holds (the schema's "max 50").
+LIST_MAX = 50
 
 
 def _extract_sources(attestation: Dict[str, Any]) -> Dict[str, Any]:
@@ -124,6 +128,11 @@ def _build_file_integrity_fields(
     unexpected_files = file_integrity.get("unexpected_files")
     if unexpected_files is None and per_file_results:
         unexpected_files = compute_files_unexpected_list(per_file_results)
+    if unexpected_files is not None:
+        # Verify names every file under the install folder that the manifest does not list. On a pip install that is
+        # every dependency's files: 7,770 names and 348 KB in an answer the app reads on every poll, shown to the
+        # person as unexpected. Only a file inside the agent's own registered folders is one.
+        unexpected_files = [p for p in unexpected_files if isinstance(p, str) and in_registered_tree(p)][:LIST_MAX]
 
     return {
         "file_integrity_ok": file_integrity.get("valid", False),

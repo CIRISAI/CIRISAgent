@@ -236,6 +236,22 @@ def _canonical_tree_walk_rules() -> Tuple[List[str], List[str], List[str]]:
     )
 
 
+def in_registered_tree(rel_path: str) -> bool:
+    """True when a path, relative to the install folder, is one the registered tree lists files for.
+
+    The registered tree is the three top folders, less the exempt folders and extensions: what
+    ``_canonical_tree_walk_rules`` walks. Verify's built-in file check walks the whole install folder instead and
+    names every file the manifest does not list as unexpected. On a pip install that is every file of every
+    dependency (7,770 on a 3.1 desktop), and none of those is the agent's.
+    """
+    parts = rel_path.replace("\\", "/").split("/")
+    if len(parts) < 2 or parts[0] not in _CANONICAL_INCLUDE_ROOTS:
+        return False
+    if any(segment in _CANONICAL_EXEMPT_DIRS for segment in parts[:-1]):
+        return False
+    return Path(parts[-1]).suffix.lstrip(".").lower() not in _CANONICAL_EXEMPT_EXTENSIONS
+
+
 def run_tree_verify(
     agent_version: Optional[str] = None,
     agent_root: Optional[str] = None,

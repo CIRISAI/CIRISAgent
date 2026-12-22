@@ -20,3 +20,11 @@ def test_holders_names_the_files_that_hold_a_value(tmp_path):
     (tmp_path / "data" / "b.db").write_bytes(b"\x00nothing")
     assert rc.holders(tmp_path, b"tok-123") == [".env", "data/a.db"]
     assert rc.holders(tmp_path, b"other") == []
+
+
+def test_the_apps_record_is_found_in_the_settings_and_its_log_line_is_not_a_record(tmp_path):
+    (tmp_path / "logs").mkdir()
+    (tmp_path / "logs" / "kmp_app.log").write_text("[reset-check] RESET_ACCOUNT: DONE\n")
+    assert rc.record_marks(tmp_path) == []
+    (tmp_path / ".env").write_text('OPENAI_API_KEY="{"kind":"RESET_ACCOUNT"}"\n')
+    assert rc.record_marks(tmp_path) == ["RESET_ACCOUNT in .env"]

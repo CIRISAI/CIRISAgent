@@ -36,7 +36,9 @@ ACTS = {
     "reset": ("btn_reset_account", "btn_reset_confirm", "RESET_ACCOUNT"),
     "wipe": ("btn_wipe_signing_key", "btn_wipe_key_confirm", "WIPE_KEY"),
 }
-RECORD_NAME = b"ciris_reset_check_due"
+#: What the app's own record of a due check is made of (client 0.6.19). It holds the app's session, so none of these may
+#: be in the home; the record belongs in the app's own store. The app names the act in its log too, which is no record.
+RECORD_MARKS = ("RESET_ACCOUNT", "WIPE_KEY", "ciris_reset_check_due")
 
 
 def holders(home: Path, needle: bytes) -> List[str]:
@@ -49,6 +51,12 @@ def holders(home: Path, needle: bytes) -> List[str]:
         except OSError:
             continue  # gone or in use: the running agent's own files come and go
     return found
+
+
+def record_marks(home: Path) -> List[str]:
+    """`mark in file` for every mark of the app's record found in the home, its logs aside."""
+    return [f"{mark} in {name}" for mark in RECORD_MARKS for name in holders(home, mark.encode())
+            if Path(name).parts[0] != "logs"]
 
 
 def _until(ask: Callable[[], bool], seconds: float, every: float = 1.0) -> bool:
@@ -165,19 +173,24 @@ def _act(report: probe.Report, window: Window, home: Path, act: str) -> bool:
     window.still(f"{act}-sheet")
     if not report.add("act_confirmed", window.press(confirm), window.where()):
         return False
+    t0 = time.monotonic()
+    early: set[str] = set()
 
     def answered() -> bool:
+        if time.monotonic() - t0 < 30:  # the record is written as the act is answered, before the agent is back
+            early.update(record_marks(home))
         if window.shows("btn_data_act_leftover_continue"):  # what stayed is said first, then it goes on
             window.still(f"{act}-leftover")
             window.press("btn_data_act_leftover_continue")
         return window.shows("txt_reset_check_verdict")
 
-    seen = _until(answered, 240)
+    seen = _until(answered, 240, every=0.3)
+    took = f"{time.monotonic() - t0:.0f}s after the confirm"
     if seen:
         window.still(f"{act}-verdict")
     verdict = window.text("txt_reset_check_verdict") if seen else ""
     done = seen and window.shows("sheet_reset_check") and ("is done" in verdict or "data_check_done" in verdict)
-    report.add("window_says_done", done, f"{verdict!r} {window.text('txt_reset_check_why') if seen else window.where()}")
+    report.add("window_says_done", done, f"{took}: {verdict!r} {window.text('txt_reset_check_why') if seen else window.where()}")
     if seen:
         window.press("btn_reset_check_ok")
 
@@ -188,14 +201,15 @@ def _act(report: probe.Report, window: Window, home: Path, act: str) -> bool:
     report.add("unclaimed", claimed is False, f"claimed={claimed!r}")
     kept = holders(home, session.encode())
     report.add("old_session_gone", not kept, f"found in the home: {'yes, in ' + str(kept) if kept else 'no'}")
-    record = holders(home, RECORD_NAME)
-    report.add("no_check_record", not record, f"found in the home: {'yes, in ' + str(record) if record else 'no'}")
+    report.add("no_check_record_during", not early, f"found in the home: {sorted(early) or 'no'}")
+    late = record_marks(home)
+    report.add("no_check_record_after", not late, f"found in the home: {late or 'no'}")
     # The AI assistant itself is back, not a bare node in its place.
     status, _ = probe._call("GET", f"{AGENT}/v1/system/health", None, "", 15)
     report.add("assistant_is_back", status == 200, f"GET :{host.AGENT_PORT}/v1/system/health: {status}")
     wizard = _until(lambda: window.drv.screen() == "Setup", 60)
     window.still(f"{act}-after")
-    return report.add("wizard_again", wizard, window.where())
+    return report.add("wizard_again", wizard, f"{time.monotonic() - t0:.0f}s after the confirm; {window.where()}")
 
 
 def check(python: str, home: Path, evidence: Path, act: str, model_spec: str) -> probe.Report:

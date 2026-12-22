@@ -306,11 +306,13 @@ def judge(report: probe.Report, control: Tuple[int, List[Dict[str, object]], str
                                                       f"after stop(): {[r['round'] for r in left]}; {said[-300:]}"))
     doubled = [r["round"] for r in rounds if r.get("ended") is True and r.get("again") != 1]
     report.add("ring_again_is_one_ring", rang and full and not doubled,
-               "a ring started right after a stop is one thread" if not doubled else f"rounds {doubled}: not one thread")
+               (f"rounds {doubled}: not one thread" if doubled else "a ring started right after a stop is one thread"
+                if rang and full else "not shown: the rounds did not all run"))
     sounding = [r["round"] for r in rounds if r.get("ended") is True and r.get("playing_after") != 0]
     report.add("sound_ends", rang and full and not sounding,
-               "no stream is left on the sink after a stop" if not sounding
-               else f"rounds {sounding}: a stream was still on the sink after the stop")
+               (f"rounds {sounding}: a stream was still on the sink after the stop" if sounding
+                else "no stream is left on the sink after a stop" if rang and full
+                else "not shown: the rounds did not all run"))
 
 
 def check(jar: Path, java: str, work: Path, python: str, control_version: str,

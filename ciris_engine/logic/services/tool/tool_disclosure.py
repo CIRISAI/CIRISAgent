@@ -269,8 +269,14 @@ async def _disclose_discovered_adapters(skip_ids: Set[str]) -> List[AdapterToolD
     from .discovery_service import AdapterDiscoveryService
 
     groups: List[AdapterToolDisclosure] = []
+    # Setup offers an adapter by its folder's name, and a manifest may use another (reddit's is `reddit_adapter`).
+    # The app looks a group up by the offered name, and says "couldn't load" when it finds none.
+    folders: Dict[str, str] = {}
     try:
         discovery = AdapterDiscoveryService()
+        for manifest in discovery.discover_adapters():
+            if manifest.services:
+                folders[manifest.module.name] = manifest.services[0].class_path.split(".")[0]
         report = await discovery.get_discovery_report()
     except Exception as e:
         logger.warning("[TOOL DISCLOSURE] Adapter discovery failed: %s", e)
@@ -291,7 +297,7 @@ async def _disclose_discovered_adapters(skip_ids: Set[str]) -> List[AdapterToolD
             note = _unavailable_note(discovery, status.name)
         groups.append(
             AdapterToolDisclosure(
-                adapter_id=status.name,
+                adapter_id=folders.get(status.name, status.name),
                 adapter_name=status.description or status.name,
                 always_on=False,
                 source=source,
@@ -312,7 +318,7 @@ async def _disclose_discovered_adapters(skip_ids: Set[str]) -> List[AdapterToolD
                 continue
             groups.append(
                 AdapterToolDisclosure(
-                    adapter_id=name,
+                    adapter_id=folders.get(name, name),
                     adapter_name=manifest.module.description or name,
                     always_on=False,
                     source=ToolDisclosureSource.UNAVAILABLE,

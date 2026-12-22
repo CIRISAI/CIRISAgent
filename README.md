@@ -124,11 +124,33 @@ that intention binds, because pretending a copyright license can carry it would 
   CIRIS Constitution. Forks are welcome under the AGPL; calling an unethical deployment by
   this project's name is not.
 - **The community is governed by the Constitution.** Contribution, maintainer support,
-  partnership, and any commercial licensing beyond the AGPL are extended only to
-  Constitution-aligned uses, at the maintainers' discretion.
+  and partnership are extended only to Constitution-aligned uses, at the maintainers'
+  discretion.
 
-If your use case needs a grant the AGPL does not give, the ethical-use review IS the
-licensing conversation: contact the maintainers.
+The AGPL-3.0 is the only license this code is offered under. There is no commercial or
+other dual license, for anyone.
+
+## Code signing policy
+
+Windows installers are not signed yet. CIRIS is applying to the SignPath Foundation, and
+this policy takes effect with the first signed release.
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
+[SignPath Foundation](https://signpath.org).
+
+- **What is signed:** `CIRIS-Setup-<version>-x64.exe`, built by GitHub Actions from a
+  release tag of this repository and attached to its
+  [releases](https://github.com/CIRISAI/CIRISAgent/releases). The third-party Python and
+  Java files inside it keep their own signatures, or none.
+- **Committers and reviewers:** [Eric Moore](https://github.com/emooreatx)
+- **Approvers:** [Eric Moore](https://github.com/emooreatx)
+- **Review:** a change proposed by anyone else is reviewed by a committer before it is
+  merged. Every signing request is approved by hand.
+- **Privacy policy:** <https://ciris.ai/privacy/>
+- **Uninstalling:** Windows Settings > Apps > CIRIS > Uninstall. Your own data stays in
+  your CIRIS home folder until you delete it.
+
+To report a problem with a signed file, write to info@ciris.ai.
 
 ---
 

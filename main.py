@@ -885,7 +885,11 @@ def main(
             ]
         )
         if not mock_llm and not has_api_key and not first_run:
-            _show_api_key_required_message()
+            # With the API the person can open CIRIS and add a key in Settings. Without it nobody could.
+            if any(adapter.split(":", 1)[0] == "api" for adapter in final_adapter_types_list):
+                logger.warning("[STARTUP] No AI key found: starting without the AI. Add one in Settings.")
+            else:
+                _show_api_key_required_message()
 
         # Validate adapter tokens
         selected_adapter_types = _validate_adapter_tokens(list(final_adapter_types_list), discord_bot_token)

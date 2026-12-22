@@ -631,21 +631,19 @@ def setup_runtime_monitoring_tasks(runtime: Any) -> Tuple[Optional[Any], List[An
             agent_task = task
             break
 
-    # In first-run mode or when services are disabled, there is no agent task - just monitor adapters
-    from ciris_engine.logic.persistence.llm_providers import get_ciris_services_disabled
-
+    # In first-run mode or with no LLM provider there is no agent task - just monitor adapters
     # This BOOT's answer, not the config's: setup/complete writes the config, and done within a second of the start
     # it turned "first run" into "configured" before the resume had made the agent task. The agent then shut itself
     # down right after setup (node-key check, 2026-12-17). A resume under way is going to make that task.
     first_run = runtime._first_run_this_boot() or runtime._resume_in_progress
-    services_disabled = get_ciris_services_disabled()
+    without_ai = runtime.agent_processor is None
 
-    if not agent_task and not first_run and not services_disabled:
+    if not agent_task and not first_run and not without_ai:
         raise RuntimeError("Agent processor task not found - initialization may have failed")
 
     if first_run and not agent_task:
         logger.info("First-run mode: Monitoring adapters only (no agent processor)")
-    elif services_disabled and not agent_task:
+    elif without_ai and not agent_task:
         logger.warning("No LLM provider configured: Running in limited mode (API-only, no agent processing)")
         logger.warning("Add an LLM provider in Settings > LLM Configuration to enable full functionality")
 

@@ -181,6 +181,9 @@ class CIRISRuntime(ServicePropertyMixin):
         self._safe_mode_reason: Optional[str] = None
         self._background_tasks: set[asyncio.Task[Any]] = set()
 
+        # Two saves of a key at once must not build two processors
+        self._start_ai_lock = asyncio.Lock()
+
         # Resume protection
         self._resume_in_progress = False
         self._resume_started_at: Optional[float] = None
@@ -1311,8 +1314,7 @@ class CIRISRuntime(ServicePropertyMixin):
                 logger.info("[_build_components] First-run setup mode - LLM not yet configured")
                 logger.info("[_build_components] Setup wizard will guide LLM configuration")
             else:
-                logger.error("[_build_components] LLM service not available but setup was completed!")
-                logger.error("[_build_components] Check your LLM configuration")
+                logger.warning("[_build_components] No LLM provider: the agent processor waits until one is added")
             return
 
         try:
@@ -1373,7 +1375,13 @@ class CIRISRuntime(ServicePropertyMixin):
             logger.info("Waiting for setup completion... (Press CTRL+C to exit)")
             return
 
-        agent_task = asyncio.create_task(self._create_agent_processor_when_ready(), name="AgentProcessorTask")
+        # With no LLM provider there is no processor to run. A task for it would end at once, and the run loop
+        # reads the end of that task as the end of the agent.
+        agent_task = None
+        if self.agent_processor is None and not self.llm_service:
+            self._start_ai_when_a_key_arrives()
+        else:
+            agent_task = asyncio.create_task(self._create_agent_processor_when_ready(), name="AgentProcessorTask")
         self._adapter_tasks = create_adapter_lifecycle_tasks(self.adapters, agent_task)
 
         adapters_ready = await wait_for_adapter_readiness(self.adapters)
@@ -1624,6 +1632,39 @@ class CIRISRuntime(ServicePropertyMixin):
             logger.info(f"[AUDIT] agent_configured event logged (key_id={key_id})")
         except Exception as e:
             logger.warning(f"[AUDIT] Failed to log agent_configured event: {e}")
+
+    def _start_ai_when_a_key_arrives(self) -> None:
+        """Settings writes the key to the `.env` and asks for a reload; with no LLM service nobody else is listening."""
+        monitor = self.service_initializer.resource_monitor_service if self.service_initializer else None
+        signal_bus = getattr(monitor, "signal_bus", None)
+        if signal_bus is None:
+            return
+
+        async def key_may_be_here(signal: str, resource: str) -> None:
+            await self.start_ai()
+
+        signal_bus.register("token_refreshed", key_may_be_here)
+
+    async def start_ai(self) -> bool:
+        """Start the agent processor in a running agent that began without an LLM provider. True when it started.
+
+        Called when a provider was added or a key was saved. Setup has its own way (`resume_from_first_run`).
+        """
+        async with self._start_ai_lock:
+            if self.agent_processor is not None or self._first_run_this_boot() or self._resume_in_progress:
+                return False
+            if not self.service_initializer:
+                return False
+            if not self.llm_service:
+                await self.service_initializer._initialize_llm_services(self._ensure_config(), self.modules_to_load)
+            if not self.llm_service:
+                return False
+            logger.info("[START_AI] An LLM provider is here: building the agent processor")
+            await self._build_components()
+            await self._prime_tool_envelope_grant(after_setup=True)
+            self._resume_reinject_adapters(lambda step, total, msg: logger.info(f"[START_AI] {msg}"), 14)
+            self._agent_task = asyncio.create_task(self._create_agent_processor_when_ready(), name="AgentProcessorTask")
+            return True
 
     async def _create_agent_processor_when_ready(self) -> None:
         """Create and start agent processor once all services are ready."""

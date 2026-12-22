@@ -854,6 +854,11 @@ This directory contains critical cryptographic keys for the CIRIS system.
 
         # Load any runtime LLM providers that were persisted to config (survives restarts)
         await self._load_persisted_runtime_llm_providers()
+        if self.llm_service is None and self.service_registry:
+            # No key in the environment, but one saved with a provider added in Settings: that one is the LLM.
+            restored = self.service_registry._services.get(ServiceType.LLM, [])
+            if restored:
+                self.llm_service = restored[0].instance
 
         # Secrets service no longer needs LLM service reference
 
@@ -1851,10 +1856,8 @@ This directory contains critical cryptographic keys for the CIRIS system.
                 logger.error("Service registry not initialized")
                 return False
 
-            # Check critical services (LLM service is optional during first-run or when disabled)
-            from typing import Any, List
+            from typing import Any
 
-            from ciris_engine.logic.persistence.llm_providers import get_ciris_services_disabled
             from ciris_engine.logic.setup.first_run import is_first_run
 
             # Use named dict for better error messages
@@ -1865,21 +1868,12 @@ This directory contains critical cryptographic keys for the CIRIS system.
                 "adaptive_filter_service": self.adaptive_filter_service,
             }
 
-            # LLM service is optional when:
-            # 1. First-run mode (setup wizard will configure it)
-            # 2. CIRIS services disabled with no other provider (user can add via settings)
-            ciris_disabled = get_ciris_services_disabled()
-            if is_first_run():
-                if not self.llm_service:
+            # The LLM service is never critical: an agent that stops for want of a key cannot be given one.
+            if not self.llm_service:
+                if is_first_run():
                     logger.info("LLM service not initialized (first-run mode - will be initialized after setup)")
-            elif ciris_disabled and not self.llm_service:
-                logger.warning(
-                    "[WARN] No LLM provider configured - CIRIS services disabled and no local provider set up"
-                )
-                logger.warning("[WARN] Agent will start but cannot process requests until an LLM provider is added")
-            elif not ciris_disabled:
-                # Only require LLM service when CIRIS services are enabled
-                critical_services["llm_service"] = self.llm_service
+                else:
+                    logger.warning("[WARN] No LLM provider: the agent starts and answers nothing until one is added")
 
             for name, service in critical_services.items():
                 if not service:

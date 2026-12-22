@@ -4,24 +4,21 @@ The Mock LLM system provides deterministic responses for testing CIRIS agent fun
 
 ## Overview
 
-The Mock LLM system intercepts LLM requests and provides structured responses based on the input context. It supports all CIRIS action types and includes special testing commands for development and debugging.
+The Mock LLM is a local HTTP server with the OpenAI chat-completions shape. It answers the agent's LLM calls from scripts, based on the input context. It supports all CIRIS action types and includes special testing commands for development and debugging.
 
 ## Architecture
 
 ### Core Components
 
-- **`tests/adapters/mock_llm/service.py`** - Mock LLM service implementation
-- **`tests/adapters/mock_llm/responses.py`** - Response generation and context extraction
-- **`tests/adapters/mock_llm/responses_action_selection.py`** - Action selection responses
-- **`tests/adapters/mock_llm/responses_feedback.py`** - Feedback and epistemic responses
-- **`tests/adapters/mock_llm/responses_epistemic.py`** - Entropy and coherence responses
+- **`ciris_adapters/mock_llm/server.py`** - The server
+- **`ciris_adapters/mock_llm/service.py`** - The agent's normal LLM client, pointed at the server
+- **`ciris_adapters/mock_llm/responses.py`** - Response generation and context extraction
+- **`ciris_adapters/mock_llm/responses_action_selection.py`** - Action selection responses
+- **`ciris_adapters/mock_llm/responses_shards.py`** - The three consciences' responses
 
 ### Integration
 
-The Mock LLM automatically replaces the real LLM service when:
-- Running tests
-- Using the CLI with mock mode
-- Development environments with mock configuration
+`--mock-llm` starts the server inside the agent and points the agent's LLM client at it. The server also runs by itself, for an agent started as a black box. How to run it, and its settings (recording requests, delay, failures): [`ciris_adapters/mock_llm/README.md`](../ciris_adapters/mock_llm/README.md).
 
 ## Command Syntax
 
@@ -191,12 +188,12 @@ Use `$speak $context` to see exactly what context the agent receives:
 
 ### Test Usage
 ```python
-from tests.adapters.mock_llm.responses import create_response
-from ciris_engine.schemas.dma_results_v1 import ActionSelectionResult
+from ciris_adapters.mock_llm.responses import create_response
+from ciris_engine.schemas.dma.results import ActionSelectionDMAResult
 
 # Test action selection
 messages = [{"role": "user", "content": "$speak Hello!"}]
-result = create_response(ActionSelectionResult, messages=messages)
+result = create_response(ActionSelectionDMAResult, messages=messages)
 assert result.selected_action == HandlerActionType.SPEAK
 ```
 
@@ -208,10 +205,7 @@ pytest tests/context_dumps/ -v -s
 ```
 
 ### Configuration
-The Mock LLM can be configured through:
-- Environment variables
-- Test fixtures
-- Direct configuration in test code
+The Mock LLM is configured through environment variables: see its [README](../ciris_adapters/mock_llm/README.md#settings).
 
 ## Response Types
 

@@ -19,6 +19,7 @@ from typing import (
     Any,
     Awaitable,
     Callable,
+    ClassVar,
     Dict,
     List,
     NoReturn,
@@ -60,6 +61,7 @@ from ciris_engine.config.ciris_services import is_ciris_proxy_url
 from ciris_engine.logic.config.llm_budget import LOCAL_PROVIDER_IDS, classify_provider, resolve_budget
 from ciris_engine.logic.registries.circuit_breaker import CircuitBreaker, CircuitBreakerConfig, CircuitBreakerError
 from ciris_engine.logic.services.base_service import BaseService
+from ciris_engine.logic.utils.mock_llm_guard import MOCK_MODEL_NAME, mark_mock_llm_active
 from ciris_engine.logic.utils.tls_context import shared_ssl_context
 from ciris_engine.protocols.services import LLMService as LLMServiceProtocol
 from ciris_engine.protocols.services.graph.telemetry import TelemetryServiceProtocol
@@ -1235,13 +1237,23 @@ def _record_raw_completion_text(completion: Any) -> None:
         pass
 
 
+#: httpx sends a call to 127.0.0.1 through HTTP_PROXY too, unless NO_PROXY lists it. The proxy would then get the
+#: prompt meant for a local model or the mock LLM server, and could not reach either.
+_NO_PROXY_TO_THIS_MACHINE: Dict[str, Optional[httpx.AsyncBaseTransport]] = {
+    "all://127.0.0.1": None,
+    "all://localhost": None,
+    "all://[::1]": None,
+}
+
+
 def openai_http_client(timeout: float) -> Optional[httpx.AsyncClient]:
     """An httpx client for the OpenAI SDK that reuses the process's TLS context.
 
     Left to itself the SDK builds its own httpx client, and with it a new TLS
     context: the whole CA bundle read and parsed on the event loop, where this
     service is constructed. The client made here differs from the SDK's own in
-    that one respect. It carries the SDK's default limits and redirect
+    that, and in calling an LLM on this machine directly even when the
+    environment names a proxy. It carries the SDK's default limits and redirect
     handling, and the SDK still sets the timeout on every request.
 
     None leaves the SDK to build its own client: the answer when this SDK's
@@ -1253,14 +1265,20 @@ def openai_http_client(timeout: float) -> Optional[httpx.AsyncClient]:
     context = shared_ssl_context()
     factory = getattr(openai, "DefaultAsyncHttpxClient", None)
     if factory is not None:
-        return cast(httpx.AsyncClient, factory(verify=context))
+        return cast(httpx.AsyncClient, factory(verify=context, mounts=_NO_PROXY_TO_THIS_MACHINE))
     try:
         # An SDK from before DefaultAsyncHttpxClient (the Android build pins
         # 1.12.0). Its own client is httpx.AsyncClient with these settings.
         from openai._constants import DEFAULT_LIMITS  # type: ignore[attr-defined, unused-ignore]
     except ImportError:
         return None
-    return httpx.AsyncClient(verify=context, timeout=timeout, limits=DEFAULT_LIMITS, follow_redirects=True)
+    return httpx.AsyncClient(
+        verify=context,
+        timeout=timeout,
+        limits=DEFAULT_LIMITS,
+        follow_redirects=True,
+        mounts=_NO_PROXY_TO_THIS_MACHINE,
+    )
 
 
 class OpenAICompatibleClient(BaseService, LLMServiceProtocol):
@@ -1286,6 +1304,10 @@ class OpenAICompatibleClient(BaseService, LLMServiceProtocol):
     _base_url_setting: str = ""
     _model_setting: str = ""
     _built_from_env: bool = False
+
+    #: True only for the mock LLM's client (ciris_adapters/mock_llm), the one client that may be built under
+    #: ``--mock-llm``: it calls the mock server.
+    serves_mock_llm: ClassVar[bool] = False
 
     def __init__(
         self,
@@ -1334,7 +1356,7 @@ class OpenAICompatibleClient(BaseService, LLMServiceProtocol):
         import os
         import sys
 
-        if os.environ.get("MOCK_LLM") or "--mock-llm" in " ".join(sys.argv):
+        if not self.serves_mock_llm and (os.environ.get("MOCK_LLM") or "--mock-llm" in " ".join(sys.argv)):
             raise RuntimeError(
                 "CRITICAL BUG: OpenAICompatibleClient is being initialized while mock LLM is enabled!\n"
                 "This should never happen - the mock LLM module should prevent this initialization.\n"
@@ -2748,6 +2770,8 @@ class OpenAICompatibleClient(BaseService, LLMServiceProtocol):
         self.circuit_breaker.record_success()
         self.last_success_at = time.monotonic()
         _record_raw_completion_text(completion)
+        if getattr(completion, "model", None) == MOCK_MODEL_NAME:
+            mark_mock_llm_active("the mock LLM server's answer")
 
         # Handle different response formats - Google uses usage_metadata, OpenAI uses usage
         if hasattr(completion, "usage_metadata"):

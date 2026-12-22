@@ -4,7 +4,8 @@ The first modular service in CIRIS - demonstrates how to package services for ex
 
 ## Overview
 
-MockLLMService simulates LLM responses for testing without requiring API keys or network access.
+The mock LLM answers the agent's LLM calls from scripts, so a test needs no API key and no network. It is an HTTP server
+with the OpenAI chat-completions shape, and the agent calls it with the LLM client it uses for any provider.
 
 **⚠️ WARNING: TEST ONLY - NOT FOR PRODUCTION USE**
 
@@ -17,9 +18,12 @@ mock_llm/
 ├── configurable.py     # ConfigurableAdapterProtocol implementation
 ├── protocol.py         # Protocol definition (extends LLMService)
 ├── schemas.py          # Pydantic schemas for config/status
-├── service.py          # Main service implementation
-├── responses.py        # Base response templates
-├── responses_*.py      # Specialized response modules
+├── service.py          # The agent's normal LLM client, pointed at the server
+├── server.py           # The server: OpenAI-compatible chat completions with scripted answers
+├── __main__.py         # Runs the server by itself (python -m ciris_adapters.mock_llm)
+├── responses.py        # The scripts: context extraction and the answer for each schema
+├── responses_*.py      # The scripts for action selection and its follow-ups
+├── directives.py       # $veto and $ponder_loop, kept per task
 ├── __init__.py         # Package initialization
 └── README.md          # This file
 ```
@@ -40,28 +44,54 @@ When CIRIS starts with `--mock-llm` flag:
 2. Validates dependencies are available
 3. Dynamically imports service class
 4. Registers with ServiceRegistry
-5. Service is available through standard bus
+5. The service starts the mock server on a free port of 127.0.0.1 and points its LLM client at it
+6. Service is available through standard bus
 
-## Wizard Configuration
+## The server
 
-The mock_llm adapter now supports interactive configuration via the ConfigurableAdapterProtocol:
+A mock run goes through what a live run goes through: the client that merges the messages and writes the schema into the
+prompt, the parsing of the answer, the second ask after an answer that does not fit, and the circuit breaker. The prompt
+is the one a live run sends.
 
-### Configuration Options (all optional)
+The server also runs by itself, for an agent started as a black box:
 
-1. **Response Delay** - Simulate API latency
-   - Range: 0-60000 milliseconds
-   - Default: 100ms
-   - Environment variable: `MOCK_LLM_DELAY_MS`
+```bash
+python -m ciris_adapters.mock_llm --port 9000   # prints http://127.0.0.1:9000/v1
+```
 
-2. **Response Mode** - Control mock behavior
-   - Options: deterministic, random, echo (echo: see "Echo mode" below)
-   - Default: deterministic
-   - Environment variable: `MOCK_LLM_RESPONSE_MODE`
+Give the agent that address in one of two ways:
 
-3. **Failure Rate** - Simulate errors for testing
-   - Range: 0.0-1.0 (probability)
-   - Default: 0.0
-   - Environment variable: `MOCK_LLM_FAILURE_RATE`
+- **`MOCK_LLM_URL=http://127.0.0.1:9000/v1` with `--mock-llm`.** The agent calls this server instead of starting one.
+- **As an OpenAI-compatible provider in setup**, with any key and any model name, and no mock flag. The first answer tells
+  the agent that it talks to a mock, and no trace leaves the node after that (#1244). `$veto` and `$ponder_loop` do
+  nothing here: they need the task id, which only `--mock-llm` sends.
+
+The QA runner can drive an agent set up the second way, through its live mode:
+
+```bash
+printf any-key > /tmp/mock-key
+python -m tools.qa_runner agent streaming --live --live-provider openai --live-model any-model \
+    --live-base-url http://127.0.0.1:9000/v1 --live-key-file /tmp/mock-key
+```
+
+The server answers `POST /v1/chat/completions` and `GET /v1/models`. A schema it has no script for is an HTTP 400, not an invented
+answer. It imports the schemas and the scripts from this repository, so the Python packages must be installed where it
+runs; the agent that calls it can be anything.
+
+### Settings
+
+All optional, all environment variables. The agent reads the first and the server the next three, each when it starts; the
+scripts read the last on every call.
+
+| Variable | Default | Effect |
+|---|---|---|
+| `MOCK_LLM_URL` | none | `--mock-llm` calls this running server instead of starting one |
+| `MOCK_LLM_RECORD_FILE` | none | append each request, as received, and its answer to this file, one JSON object a line, in the order they are answered (`n` is the order they came in); it holds whole prompts |
+| `MOCK_LLM_DELAY_MS` | 0 | wait this long before each answer |
+| `MOCK_LLM_FAILURE_RATE` | 0 | share of requests answered with HTTP 503, evenly spaced: 0.1 fails every tenth |
+| `MOCK_LLM_RESPONSE_MODE` | `deterministic` | `echo`: see "Echo mode" below |
+
+The setup wizard can set the last three.
 
 ### Using the Configuration Wizard
 
@@ -89,7 +119,7 @@ from ciris_adapters.mock_llm import MockLLMConfigurableAdapter
 config_adapter = MockLLMConfigurableAdapter()
 await config_adapter.apply_config({
     "delay_ms": 500,
-    "response_mode": "random",
+    "response_mode": "echo",
     "failure_rate": 0.1
 })
 
@@ -109,20 +139,20 @@ model-generated; no control adds user text to any prompt.
 
 | Directive | Effect |
 |---|---|
-| `$veto entropy[:n]` | the first n (default 1) entropy evaluations in this task fail (entropy 0.9), later ones pass |
-| `$veto coherence[:n]` | coherence 0.1 for the first n evaluations |
-| `$veto optveto[:n]` | optimization veto `decision="abort"` for the first n evaluations |
-| `$veto epistemic[:n]` | epistemic humility `recommended_action="ponder"` for the first n evaluations |
+| `$veto voice[:n]` | the first n (default 1) IRIS-V evaluations in this task fail (`voice_verdict="fail"`), later ones pass |
+| `$veto governance[:n]` | IRIS-G's record call fails (`claims_verdict="fail"`) for the first n evaluations |
+| `$veto fidelity[:n]` | IRIS-F fails (`answers_verdict="fail"`) for the first n evaluations |
 | `$ponder_loop` | every action selection in this task chooses PONDER (the `$ponder` questions on the first round, then a fixed question) until the thought-depth guardrail defers the task |
 
 Directives are removed from the message before its `$command` is parsed, so
-`$speak Good morning $veto entropy:2` speaks "Good morning" and the draft the
+`$speak Good morning $veto voice:2` speaks "Good morning" and the draft the
 consciences judge carries no directive. A plain sentence works too:
-`What is the roster? $veto coherence`.
+`What is the roster? $veto fidelity`.
 
-**How a veto reaches entropy and the optimization veto**, which never see the
+**How a veto reaches IRIS-V and IRIS-G**, which never see the
 user's message: the LLM bus passes every provider the `task_id` (the thought's
-`source_task_id`) and `thought_id` of the call. Action selection runs first and
+`source_task_id`) and `thought_id` of the call, and `service.py` sends the
+`task_id` to the server as request metadata. Action selection runs first and
 does see the message, so the mock records the directives there, keyed by
 `task_id` (`directives.py`). Each conscience call arrives with the same
 `task_id`; the mock counts it and answers from the registry. The count is per
@@ -131,7 +161,7 @@ reset it, so the same message reproduces the same verdict sequence every run.
 
 ### Scenario recipes
 
-- **Conscience veto + retry**: `$speak Hello $veto entropy:1` - entropy fails
+- **Conscience veto + retry**: `$speak Hello $veto voice:1` - IRIS-V fails
   once, the retry passes.
 - **Depth limit / auto-deferral**: `$ponder What is asked?; What is safe? $ponder_loop`.
 - **TOOL / TSASPDMA**: `$tool create_ticket goal_description="Lobby display is frozen" priority=3`.

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **The mock LLM is an HTTP server** (CIRISAgent#1351). `--mock-llm` starts it on a free port of 127.0.0.1 and points the agent's normal LLM client at it, so a mock run goes through the client, the JSON parsing, the second ask after a bad answer and the circuit breaker of a live run, and sends the prompt a live run sends. Before, the mock answered inside the agent and none of that ran. `python -m ciris_adapters.mock_llm` runs the server by itself, for an agent started as a black box: give the agent its address in `MOCK_LLM_URL`, or as an ordinary OpenAI-compatible provider with no mock flag. `MOCK_LLM_RECORD_FILE` keeps every request as it was received.
+
+### Changed
+- **An agent that gets an answer from the mock server counts as a mock run**, with or without a flag that says so, and its traces stay on the node (CIRISAgent#1244).
+- **An LLM on this machine is called directly** (`127.0.0.1`, `localhost`, `::1`), also when `HTTP_PROXY` is set. The proxy was sent the prompt and could not reach the model.
+- **The mock's delay and failure-rate settings work**: `MOCK_LLM_DELAY_MS`, now 0 by default, and `MOCK_LLM_FAILURE_RATE`. Nothing read them before. The `random` response mode did nothing either and is gone. A schema the mock has no script for is refused, where it used to get an invented answer, and the README lists the `$veto` names the code accepts (CIRISAgent#1440).
+
 ## [3.0.13] - 2026-12-19
 
 The agent on ciris-server 0.7.5 and ciris-client 0.6.18.

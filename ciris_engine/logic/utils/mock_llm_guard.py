@@ -23,7 +23,9 @@ boot phases (edge init runs before the mock module loads):
 
 * a one-way process latch, set by every mock entry point
   (``main.py --mock-llm``, ``check_mock_llm``, the module loader's
-  ``MOCK_MODULE_LOADED`` path, ``MockLLMService.__init__``);
+  ``MOCK_MODULE_LOADED`` path, ``MockLLMService.__init__``) and by the LLM
+  client on the first answer from ``MOCK_MODEL_NAME``: an agent set up with a
+  mock server's address like any other provider has no flag to go by;
 * ``CIRIS_MOCK_LLM`` truthy in the environment or the ``.env`` file;
 * ``--mock-llm`` on the process command line.
 
@@ -51,6 +53,9 @@ from urllib.parse import urlsplit
 from ciris_engine.logic.utils.env_flags import TRUTHY
 
 logger = logging.getLogger(__name__)
+
+#: The model the mock LLM server says answered, whatever model a caller asks for.
+MOCK_MODEL_NAME = "mock-model"
 
 _MOCK_ENV_VAR = "CIRIS_MOCK_LLM"
 _MOCK_CLI_FLAG = "--mock-llm"

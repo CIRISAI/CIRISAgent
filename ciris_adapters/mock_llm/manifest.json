@@ -40,7 +40,7 @@
         "title": "Configure Response Delay",
         "description": "Set simulated API latency in milliseconds (0-60000)",
         "fields": [{"name": "delay_ms"}],
-        "default": 100,
+        "default": 0,
         "required": false,
         "validation": {
           "min": 0,
@@ -61,7 +61,7 @@
         "step_id": "configure_failures",
         "step_type": "input",
         "title": "Configure Failure Rate",
-        "description": "Probability of simulated failures for testing (0.0-1.0)",
+        "description": "Share of requests that fail with HTTP 503, evenly spaced (0.0-1.0)",
         "fields": [{"name": "failure_rate"}],
         "default": 0.0,
         "required": false,
@@ -83,20 +83,30 @@
     "delay_ms": {
       "type": "integer",
       "env": "MOCK_LLM_DELAY_MS",
-      "default": 100,
+      "default": 0,
       "description": "Simulated response delay in milliseconds"
     },
     "failure_rate": {
       "type": "float",
       "env": "MOCK_LLM_FAILURE_RATE",
       "default": 0.0,
-      "description": "Probability of simulated failures (0.0-1.0)"
+      "description": "Share of requests that fail with HTTP 503, evenly spaced (0.0-1.0)"
     },
     "response_mode": {
       "type": "string",
       "env": "MOCK_LLM_RESPONSE_MODE",
       "default": "deterministic",
-      "description": "Response generation mode: deterministic, random, or echo"
+      "description": "Response generation mode: deterministic or echo"
+    },
+    "url": {
+      "type": "string",
+      "env": "MOCK_LLM_URL",
+      "description": "Base URL of a mock LLM server that is already running; without it the agent starts one"
+    },
+    "record_file": {
+      "type": "string",
+      "env": "MOCK_LLM_RECORD_FILE",
+      "description": "Append every request, as received, and its answer to this file (JSON lines)"
     }
   },
   "metadata": {

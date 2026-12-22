@@ -347,6 +347,27 @@ def _start(argv: List[str], env: dict[str, str], log: Path, pidfile: Path, work_
     return proc
 
 
+def _group_runs(pgid: int) -> bool:
+    """Is anything in the group still running? A process that ended and was not yet waited for by its parent (this
+    one, or the leg's) still takes a signal: agents that closed in 6 s were reported killed after 60 (run
+    51113576957)."""
+    try:
+        os.waitpid(pgid, os.WNOHANG)
+    except (ChildProcessError, OSError):
+        pass  # not our child, or collected already
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    r = subprocess.run(["ps", "-A", "-o", "pgid=,stat="], capture_output=True, text=True, timeout=30)
+    if r.returncode != 0:
+        return True
+    rows = [line.split() for line in r.stdout.splitlines()]
+    return any(len(x) == 2 and x[0] == str(pgid) and not x[1].startswith("Z") for x in rows)
+
+
 def _stop(pidfile: Path, grace_s: float = 20.0) -> str:
     """Stop the process group named by `pidfile`: SIGTERM, then SIGKILL after `grace_s`. Tolerates a gone process."""
     if not pidfile.is_file():
@@ -366,9 +387,7 @@ def _stop(pidfile: Path, grace_s: float = 20.0) -> str:
     os.killpg(pgid, signal.SIGTERM)
     deadline = time.monotonic() + grace_s
     while time.monotonic() < deadline:
-        try:
-            os.killpg(pgid, 0)
-        except ProcessLookupError:
+        if not _group_runs(pgid):
             pidfile.unlink(missing_ok=True)
             return f"pid {pid} stopped"
         time.sleep(0.5)

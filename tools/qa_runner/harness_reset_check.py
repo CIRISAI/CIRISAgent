@@ -345,7 +345,8 @@ def check(python: str, home: Path, evidence: Path, act: str, model_spec: str) ->
         report.tests.extend(probe.probe(AGENT, 120, 180, provider, model, "", True, str(home)).tests)
         stopped = launcher.stop()
         log = launcher.start()
-        back = _until(lambda: host._http_ok(f"{AGENT}/v1/system/health"), 180)
+        # The agent's port answers a few seconds before the node can sign anyone in (503, "identity service starting").
+        back = _until(lambda: host._http_ok(f"{AGENT}/v1/system/health") and bool(_session()), 180)
         if report.add("started_again", back, f"{stopped}; {'' if back else host._tail(log)}"):
             report.tests.extend(probe.probe(AGENT, 120, 180, provider, model, "", True, str(home)).tests)
     except ScreenError as e:

@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -233,3 +236,16 @@ def test_a_live_run_tells_the_plan_which_provider_to_pick(monkeypatch):
     assert ha.facts("app", Desktop()) == {"device.on_device": False}
     with pytest.raises(ValueError, match="anthropic"):
         ha.ai_answers("anthropic:claude")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="process groups are POSIX")
+def test_a_process_that_ended_is_not_waited_for_or_killed(tmp_path):
+    """Nobody collects the exit of an agent the leg started: it is a zombie, and a zombie still takes a signal."""
+    pidfile = tmp_path / "agent.pid"
+    code = "import signal,sys,time; signal.signal(signal.SIGTERM, lambda *a: sys.exit(0)); print('up', flush=True); time.sleep(60)"
+    ha._start([sys.executable, "-c", code], dict(os.environ), tmp_path / "log", pidfile, tmp_path, cwd=tmp_path)
+    while "up" not in (tmp_path / "log").read_text():
+        time.sleep(0.05)
+    t0 = time.monotonic()
+    assert ha._stop(pidfile, grace_s=15).endswith("stopped")
+    assert time.monotonic() - t0 < 5

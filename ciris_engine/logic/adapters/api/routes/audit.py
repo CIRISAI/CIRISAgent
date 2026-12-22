@@ -6,11 +6,12 @@ Simplified to 3 core endpoints: query, get specific entry, and export.
 """
 
 import asyncio
+import hashlib
 import json
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, Iterable, List, Optional, Tuple, Union
 
 from fastapi import APIRouter, HTTPException
 from fastapi import Path as FastAPIPath
@@ -18,6 +19,7 @@ from fastapi import Query, Request
 from pydantic import BaseModel, Field, field_serializer
 
 from ciris_engine.constants import UTC_TIMEZONE_SUFFIX
+from ciris_engine.logic.audit.row_integrity import RowVerdict, check_rows
 from ciris_engine.logic.persistence.db.paging import next_page_cursor
 from ciris_engine.logic.utils.jsondict_helpers import get_str, get_str_optional
 from ciris_engine.protocols.services.graph.audit import AuditServiceProtocol
@@ -63,7 +65,11 @@ class AuditEntryResponse(BaseModel):
     signature: Optional[str] = Field(None, description="Cryptographic signature")
     hash_chain: Optional[str] = Field(None, description="Previous hash for chain")
     storage_sources: List[str] = Field(default_factory=list, description="Storage locations: graph, jsonl, sqlite")
-    integrity_valid: bool = Field(True, description="Chain integrity verified during read")
+    integrity_valid: Optional[bool] = Field(
+        None,
+        description="true: this read checked the entry against the signed chain and it is intact; false: it is not, "
+        "see integrity_warnings; null: not checked, as for an entry the chain does not hold",
+    )
     integrity_warnings: List[str] = Field(default_factory=list, description="Integrity issues detected")
 
     @field_serializer("timestamp")
@@ -176,9 +182,8 @@ def _persist_audit_row_to_legacy(row: dict[str, Any]) -> dict[str, object]:
 
     Callers in this route assume the legacy column names. Persist uses
     slightly different field names + adds tenant_id / actor_id / etc.
-    We project the persist row onto the legacy shape; integrity flag rides
-    on the new key `_signature_verified` so the chain-integrity warning UI
-    keeps working without recomputing hashes client-side.
+    We project the persist row onto the legacy shape; `_row_digest` names
+    the row's exact contents, for `_check_integrity`.
     """
     payload_str = row.get("payload", "")
     return {
@@ -196,7 +201,7 @@ def _persist_audit_row_to_legacy(row: dict[str, Any]) -> dict[str, object]:
         "entry_hash": row.get("entry_hash", ""),
         "signature": row.get("signature", ""),
         "signing_key_id": row.get("signing_key_id", ""),
-        "_signature_verified": bool(row.get("signature_verified", 0)),
+        "_row_digest": hashlib.sha256(json.dumps(row, sort_keys=True, default=str).encode()).hexdigest(),
     }
 
 
@@ -285,6 +290,28 @@ async def _query_sqlite_audit(
     """Query SQLite audit database directly using async thread pool."""
     loop = asyncio.get_event_loop()
     return await loop.run_in_executor(None, _sync_query_sqlite_audit, db_path, start_time, end_time, limit, offset)
+
+
+def _sync_check_integrity(rows: list[dict[str, object]], entry_ids: set[str]) -> Dict[str, RowVerdict]:
+    from ciris_engine.logic.audit import resolve_tenant_id
+    from ciris_engine.logic.persistence.models.graph import get_persist_engine
+
+    by_sequence = {n: r for r in rows if isinstance(n := r.get("sequence_number"), int) and n > 0}
+    wanted = {n: str(r.get("_row_digest", "")) for n, r in by_sequence.items() if r.get("event_id") in entry_ids}
+    engine = get_persist_engine() if wanted else None
+    if engine is None:
+        return {}
+    verdicts = check_rows(engine, resolve_tenant_id(), wanted, by_sequence)
+    return {str(by_sequence[n]["event_id"]): v for n, v in verdicts.items()}
+
+
+async def _check_integrity(rows: list[dict[str, object]], entry_ids: Iterable[str]) -> Dict[str, RowVerdict]:
+    """What the chain says about these entries. One it does not hold has no verdict: it is not checked."""
+    try:
+        return await asyncio.to_thread(_sync_check_integrity, rows, set(entry_ids))
+    except Exception as e:
+        _audit_logger.warning("audit entries not checked: %s: %s", type(e).__name__, e)
+        return {}
 
 
 def _normalize_timestamp_str(ts_str: str) -> str:
@@ -668,13 +695,6 @@ def _add_new_sqlite_entry(
         metadata=metadata if metadata else None,
     )
 
-    # Extract integrity warnings if present (added during routine read verification)
-    integrity_warnings_raw = sqlite_entry.get("_integrity_warnings")
-    integrity_warnings: List[str] = []
-    if isinstance(integrity_warnings_raw, list):
-        integrity_warnings = [str(w) for w in integrity_warnings_raw]
-    integrity_valid = len(integrity_warnings) == 0
-
     merged[entry_info["entry_id"]] = _MergedAuditEntry(
         entry=AuditEntryResponse(
             id=entry_info["entry_id"],
@@ -685,8 +705,6 @@ def _add_new_sqlite_entry(
             signature=get_str_optional(sqlite_entry, "signature"),
             hash_chain=get_str_optional(sqlite_entry, "previous_hash"),
             storage_sources=["sqlite"],
-            integrity_valid=integrity_valid,
-            integrity_warnings=integrity_warnings,
         ),
         sources=["sqlite"],
     )
@@ -952,6 +970,13 @@ async def query_audit_entries(
         paginated_entries = response_entries[offset : offset + limit]
         total = len(response_entries)
 
+        verdicts = await _check_integrity(sqlite_entries, (e.id for e in paginated_entries))
+        for entry in paginated_entries:
+            verdict = verdicts.get(entry.id)
+            if verdict:
+                entry.integrity_valid = verdict.intact
+                entry.integrity_warnings = [verdict.reason] if verdict.reason else []
+
         return SuccessResponse(
             data=AuditEntriesResponse(entries=paginated_entries, total=total, offset=offset, limit=limit),
             metadata=ResponseMetadata(
@@ -975,15 +1000,16 @@ def _find_audit_entry(entries: List[Any], entry_id: str) -> Tuple[Optional[Any],
     return None, -1
 
 
-def _build_verification_info(target_entry: Any) -> EntryVerification:
-    """Build verification information for audit entry."""
+def _build_verification_info(verdict: Optional[RowVerdict]) -> EntryVerification:
+    """What the chain says about one entry; the chain checks hash, link and signature under one answer."""
+    intact = verdict.intact if verdict else None
     return EntryVerification(
-        signature_valid=target_entry.signature is not None,
-        hash_chain_valid=target_entry.hash_chain is not None,
-        verified_at=datetime.now(timezone.utc),
+        signature_valid=intact,
+        hash_chain_valid=intact,
+        verified_at=datetime.now(timezone.utc) if intact is not None else None,
         verifier="system",
         algorithm="sha256",
-        previous_hash_match=None,  # Would check in real implementation
+        previous_hash_match=intact,
     )
 
 
@@ -1038,8 +1064,12 @@ async def get_audit_entry(
 
         # Add verification info if requested
         if verify:
-            await audit_service.get_verification_report()
-            response.verification = _build_verification_info(target_entry)
+            rows = await _query_sqlite_audit("", limit=1000)
+            verdict = (await _check_integrity(rows, [response.entry.id])).get(response.entry.id)
+            response.verification = _build_verification_info(verdict)
+            if verdict:
+                response.entry.integrity_valid = verdict.intact
+                response.entry.integrity_warnings = [verdict.reason] if verdict.reason else []
             _add_chain_navigation(response, entries, entry_index)
 
         return SuccessResponse(

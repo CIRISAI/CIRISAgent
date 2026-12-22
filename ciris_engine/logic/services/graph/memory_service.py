@@ -594,8 +594,8 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
             if not self._time_service:
                 raise RuntimeError("TimeService is required for memorize_metric")
             now = self._time_service.now()
-            # Use microsecond precision to ensure unique IDs
-            node_id = f"metric_{metric_name}_{int(now.timestamp() * 1000000)}"
+            # The time alone is no unique id: Windows' clock moves in steps, and calls that end together share one.
+            node_id = f"metric_{metric_name}_{int(now.timestamp() * 1000000)}_{uuid4().hex[:8]}"
 
             # Create typed attributes with metric-specific data
             telemetry_attrs = TelemetryNodeAttributes(

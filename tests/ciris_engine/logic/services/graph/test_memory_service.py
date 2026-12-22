@@ -192,6 +192,23 @@ async def test_memory_service_timeseries(memory_service):
     assert len(test_metrics) >= 3
 
 
+@pytest.mark.asyncio
+async def test_metrics_written_in_one_clock_tick_are_all_kept(memory_service, monkeypatch):
+    """Two AI calls that end together report their tokens in the same tick: Windows' clock moves in steps.
+
+    The second write was refused as a conflict and its count was lost (live run 51191911123, Windows).
+    """
+    tick = memory_service._time_service.now()
+    monkeypatch.setattr(memory_service._time_service, "now", lambda: tick)
+    results = await asyncio.gather(
+        *(memory_service.memorize_metric(metric_name="llm.tokens.used", value=float(n)) for n in (10, 20, 30))
+    )
+    assert [r.status for r in results] == [MemoryOpStatus.OK] * 3
+    monkeypatch.undo()
+    kept = [dp.value for dp in await memory_service.recall_timeseries(scope="local", hours=24) if dp.metric_name == "llm.tokens.used"]
+    assert sorted(kept) == [10.0, 20.0, 30.0]
+
+
 def test_memory_service_capabilities(memory_service):
     """Test MemoryService.get_capabilities() returns correct info."""
     caps = memory_service.get_capabilities()

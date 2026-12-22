@@ -36,6 +36,8 @@ ACTS = {
     "reset": ("btn_reset_account", "btn_reset_confirm", "RESET_ACCOUNT"),
     "wipe": ("btn_wipe_signing_key", "btn_wipe_key_confirm", "WIPE_KEY"),
 }
+#: Not a reset: the same install started with its key line empty.
+NO_KEY = "no-key"
 #: What the app's own record of a due check is made of (client 0.6.19). It holds the app's session, so none of these may
 #: be in the home; the record belongs in the app's own store. The app's log names the act in plain words, which is no
 #: record, so under logs/ only the record's own name and its JSON count.
@@ -221,6 +223,43 @@ def _act(report: probe.Report, window: Window, home: Path, act: str) -> bool:
     return report.add("wizard_again", wizard, f"{time.monotonic() - t0:.0f}s after the confirm; {window.where()}")
 
 
+def empty_the_key(home: Path) -> bool:
+    """`OPENAI_API_KEY=""` in the home's settings, as client 0.6.19-rc2 left it. True when there was a line to empty."""
+    path = home / ".env"
+    lines = path.read_text(encoding="utf-8").splitlines()
+    at = [i for i, line in enumerate(lines) if line.startswith("OPENAI_API_KEY=")]
+    for i in at:
+        lines[i] = 'OPENAI_API_KEY=""'
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return bool(at)
+
+
+def _no_key(report: probe.Report, window: Window, provider: str, model: str) -> None:
+    """The window on a home without a key: signed in, says no AI, and answers once a key is saved."""
+    status, body = probe._call("GET", f"{NODE}/v1/system/health", None, "", 30)
+    warnings = probe._data(body, "warnings")
+    codes = [w.get("code") for w in warnings if isinstance(w, dict)] if isinstance(warnings, list) else []
+    report.add("node_says_no_ai", probe._data(body, "degraded_mode") is True and "agent.no_llm_provider" in codes,
+               f"{status} on :{host.NODE_PORT}, degraded_mode={probe._data(body, 'degraded_mode')!r}, warnings {codes}")
+    window.still("no-key-landing")
+    landed = window.where()
+    opened = window.press("destination_assistant")
+    time.sleep(5)
+    window.still("no-key-assistant")
+    report.add("assistant_screen_opens", opened, f"landed on {landed}; then {window.where()}")
+    token = _session()
+    _, body = probe._call("POST", f"{NODE}/v1/agent/interact", {"message": probe.QUESTION}, token, 60)
+    report.add("says_so_in_chat", "LLM" in str(probe._data(body, "response")), f"{probe._data(body, 'response')!r}")
+    ok, said = probe._set_llm(NODE, token, provider, model, probe_key(provider))
+    if report.add("key_saved", ok, said):
+        report.tests.extend(probe.probe(AGENT, 60, 120, provider, model, "", True).tests)
+        window.still("no-key-after-saving-one")
+
+
+def probe_key(provider: str) -> str:
+    return {"openrouter": "OPENROUTER_API_KEY", "deepinfra": "DEEPINFRA_API_KEY"}.get(provider, "")
+
+
 def check(python: str, home: Path, evidence: Path, act: str, model_spec: str) -> probe.Report:
     report = probe.Report()
     provider, _, model = model_spec.partition(":")
@@ -231,11 +270,16 @@ def check(python: str, home: Path, evidence: Path, act: str, model_spec: str) ->
     for pidfile in (host.APP_PID, host.AGENT_PID):
         host._stop(home.parent / pidfile)
     host._free_ports(60.0, "harness reset check")
+    if act == NO_KEY and not report.add("key_emptied", empty_the_key(home), "OPENAI_API_KEY in the home's .env"):
+        return report
     launcher, window = Launcher(python, home, evidence), Window(evidence)
     log = launcher.start()
     try:
         if not report.add("signed_in_window", _sign_in(window), window.where()):
             report.tests[-1].why += f"; {host._tail(log)}"
+            return report
+        if act == NO_KEY:
+            _no_key(report, window, provider, model)
             return report
         if not _act(report, window, home, act):
             return report
@@ -266,7 +310,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--agent-python", required=True)
     ap.add_argument("--home", required=True)
     ap.add_argument("--report", required=True)
-    ap.add_argument("--act", choices=sorted(ACTS), default="reset")
+    ap.add_argument("--act", choices=[*sorted(ACTS), NO_KEY], default="reset")
     ap.add_argument("--model", default=os.environ.get("HARNESS_MODEL", ""))
     args = ap.parse_args(argv)
     if os.environ.get("GITHUB_ACTIONS") != "true":

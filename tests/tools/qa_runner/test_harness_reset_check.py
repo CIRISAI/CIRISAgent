@@ -50,3 +50,11 @@ def test_a_button_below_the_fold_is_scrolled_to(tmp_path, monkeypatch):
     window = rc.Window(tmp_path)
     window.drv = Screen()
     assert window.press("btn") and window.drv.below == 0
+
+
+def test_only_the_key_line_is_emptied(tmp_path):
+    (tmp_path / ".env").write_text('A="1"\nOPENAI_API_KEY="sk-x"\nOPENAI_MODEL="m"\n')
+    assert rc.empty_the_key(tmp_path)
+    assert (tmp_path / ".env").read_text() == 'A="1"\nOPENAI_API_KEY=""\nOPENAI_MODEL="m"\n'
+    (tmp_path / ".env").write_text("A=1\n")
+    assert not rc.empty_the_key(tmp_path)

@@ -43,7 +43,8 @@ DISTS = {"server": "ciris_server", "client": "ciris_client"}
 TEST_FORMS = {"server": "candidate", "client": "preview"}
 
 DESKTOP_WHEEL = {"linux": "manylinux*x86_64", "macos": "macosx*arm64", "windows": "win_amd64"}
-ANDROID_ABIS = ("android_24_x86_64", "android_24_arm64_v8a")
+#: Every ABI build.gradle packs (`abiFilters`): Chaquopy installs the wheel once per ABI.
+ANDROID_ABIS = ("android_24_x86_64", "android_24_arm64_v8a", "android_24_armeabi_v7a")
 
 
 class CandidateError(RuntimeError):

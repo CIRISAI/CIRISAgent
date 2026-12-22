@@ -14,6 +14,7 @@ SERVER_ASSETS = [
     "ciris_server-0.7.6-cp310-abi3-win_amd64.whl",
     "ciris_server-0.7.6-cp310-abi3-android_24_x86_64.whl",
     "ciris_server-0.7.6-cp310-abi3-android_24_arm64_v8a.whl",
+    "ciris_server-0.7.6-cp310-abi3-android_24_armeabi_v7a.whl",
     "ciris-server-v0.7.6-ios.tar.gz",
     "SHA256SUMS",
 ]
@@ -71,7 +72,7 @@ def test_an_ordinary_run_changes_nothing(tree, env):
     assert (tree / "requirements.txt").read_text() == before
 
 
-@pytest.mark.parametrize("platform,wheels", [("linux", 2), ("macos", 2), ("windows", 2), ("android", 3), ("ios", 0)])
+@pytest.mark.parametrize("platform,wheels", [("linux", 2), ("macos", 2), ("windows", 2), ("android", 4), ("ios", 0)])
 def test_the_tree_can_only_install_the_test_builds(tree, releases, platform, wheels):
     done = hc.prepare(platform, tree / "dl", _env(**BOTH), tree)
     assert done.versions == {"server": "0.7.6", "client": V}
@@ -112,3 +113,11 @@ def test_a_release_with_two_versions_is_refused(tree, releases):
 def test_a_form_this_build_does_not_take_is_refused(component, form):
     with pytest.raises(hc.CandidateError, match=form):
         hc.candidates(_env(**{component: {"form": form, "version": "x"}}))
+
+
+def test_every_abi_the_apk_packs_has_a_wheel():
+    import re
+
+    gradle = (Path(__file__).resolve().parents[2] / "apps/android/build.gradle").read_text(encoding="utf-8")
+    packed = re.findall(r'"([a-z0-9_-]+)"', " ".join(re.findall(r"abiFilters.*", gradle)))
+    assert packed and {f"android_24_{abi.replace('-', '_')}" for abi in packed} <= set(hc.ANDROID_ABIS)

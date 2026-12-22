@@ -38,7 +38,7 @@ jobs:
       - name: Put the server build under test over it
         env:
           GH_TOKEN: ${{ github.token }}
-          SERVER: ${{ inputs.server || 'test-0.7.6-5fa7027c' }}
+          SERVER: ${{ inputs.server || 'test-0.7.6-44cee676' }}
         run: |
           case "$RUNNER_OS" in Windows) want='*win_amd64.whl';; *) want='*manylinux*x86_64.whl';; esac
           gh release download "$SERVER" -R CIRISAI/CIRISServer -p "$want" -D "$RUNNER_TEMP/server"

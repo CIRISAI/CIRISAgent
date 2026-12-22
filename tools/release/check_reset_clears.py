@@ -3,8 +3,9 @@
 
 An embedded install (node + agent) is set up like the wizard does it, is told four marker words (a provider key, a
 chat, a memory, a setting), and is stopped. Then, once for each of the node's two routes, from the same saved state:
-press it, wait for the process to end, search every file left in the home for the markers, start again, and ask
-whether it comes up as a first run.
+press it, wait for the process to end, and look at what is left; start again, ask whether it comes up as a first run,
+stop, and search every file again. The `.env` must go at once. Data may wait for the restart when the answer says so
+(Windows does not delete a file in use), and must be gone after it.
 
 RUNS ONLY WHERE THERE IS NOTHING TO LOSE: a wipe deletes keys, and a node can reach the default home (~/ciris) from
 another one. It refuses to start outside CI unless --sealed says that this is a container of its own.
@@ -35,6 +36,7 @@ from tools.qa_runner.node_claim import claim_like_the_wizard  # noqa: E402
 AGENT, NODE = "http://127.0.0.1:8080", "http://127.0.0.1:4243"
 USER, PASSWORD = "reset-owner", "Reset-Owner-12345"  # test values for this throwaway home only
 MARKS = {"provider key": "PROBEKEY7731", "chat": "zebraquartz", "memory": "lanternfish", "setting": "mapleorbit"}
+NOTE = "reset_pending.json"
 FEATURE = "node:reset-clears-assistant-files"
 WINDOWS = os.name == "nt"
 ROUTES = {
@@ -131,26 +133,43 @@ def _tell_it_things() -> None:
             raise RuntimeError(f"{path}: HTTP {r.status_code}: {r.text[:200]}")
 
 
+def _show(install: Install, title: str) -> Dict[str, List[str]]:
+    files = install.left()
+    print(f"  {title}:", *(f"    {name}{'   <<< ' + ', '.join(m) if m else ''}" for name, m in files.items()), sep="\n")
+    return files
+
+
 def _press(install: Install, route: str) -> List[str]:
-    process, problems = install.start(f"{route}-before"), []
+    process, waits = install.start(f"{route}-before"), False
+    problems: List[str] = []
     try:
         named = FEATURE in httpx.get(f"{NODE}/v1/federation/conformance", timeout=30).text
         who = {"Authorization": f"Bearer {_sign_in()}"}
         r = httpx.post(f"{NODE}/v1/system/data/{route}", json=ROUTES[route], headers=who, timeout=60)
         data = r.json().get("data", {}) if r.status_code == 200 else {}
         print(f"  HTTP {r.status_code}; feature word: {named}; not_removed: {data.get('not_removed', '(no such member)')}")
+        waits = data.get("finishes_on_restart") is True
+        print(f"  finishes_on_restart: {data.get('finishes_on_restart', '(no such member)')}")
         print(f"  said: {data.get('message', r.text[:300])}")
+        if not named:
+            problems.append(f"the node does not name {FEATURE}")
+        if r.status_code != 200 or data.get("success") is not True:
+            problems.append(f"HTTP {r.status_code}, success {data.get('success')}")
         try:
             print(f"  ended by itself with {process.wait(30)}")
         except subprocess.TimeoutExpired:
             problems.append("the process did not end by itself")
     finally:
         install.stop(process)
-    files = install.left()
-    print("  left:", *(f"    {name}{'   <<< ' + ', '.join(m) if m else ''}" for name, m in files.items()), sep="\n")
-    problems += [f"{name} still holds: {', '.join(m)}" for name, m in files.items() if m]
+    files = _show(install, "left")
     if ".env" in files:
         problems.append(".env is still there")
+    if not waits:
+        problems += [f"{name} still holds {', '.join(m)}, and nothing waits" for name, m in files.items() if m]
+    if waits != (NOTE in files):
+        problems.append(f"finishes_on_restart is {waits} but {NOTE} is {'there' if NOTE in files else 'not there'}")
+    if route == "wipe-signing-key" and not waits and any(name.startswith("identity/") for name in files):
+        problems.append("identity/ is still there")
     process = install.start(f"{route}-after")
     try:
         status = httpx.get(f"{AGENT}/v1/setup/status", timeout=30).json()["data"]
@@ -162,6 +181,10 @@ def _press(install: Install, route: str) -> List[str]:
             problems.append("the old sign-in still works")
     finally:
         install.stop(process)
+    files = _show(install, "left after the restart")
+    problems += [f"after the restart {name} still holds: {', '.join(m)}" for name, m in files.items() if m]
+    if NOTE in files:
+        problems.append(f"{NOTE} is still there after the restart")
     return problems
 
 

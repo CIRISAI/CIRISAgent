@@ -123,6 +123,7 @@ __all__ = [
     "audit_canonicalize_for_signing",
     "signer_key_id",
     "crate_version",
+    "finish_pending_reset",
     "knows_peer",
     "resolve_peer_kex_pubkeys",
     "list_peers",

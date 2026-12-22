@@ -23,6 +23,7 @@ The agent on the next ciris-server and ciris-client (not pinned yet).
 
 ### Fixed
 - **Settings are no longer lost on an install with more than 100 of them.** The config lookup read 100 rows, so the oldest settings were not found after a restart.
+- **Giving memory back no longer freezes the agent, and stops repeating when it frees nothing.** On a phone hovering at the threshold it ran 96 times in 46 minutes, up to 4.7 s each on the event loop, for 4 MB at the median. It now runs on a worker thread, no more often than the cooldown, and backs off to 15 minutes while it does not help.
 - **A slow database no longer freezes the agent during a memory search.** The read ran on the event loop; on an upgraded phone the start-up config migration held it for 6 s.
 
 ## [3.0.13] - 2026-12-19

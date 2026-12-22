@@ -26,6 +26,7 @@ from typing import Any, Dict, List, Optional
 import requests
 
 from ..config import QAConfig, QAModule, QATestCase
+from .interact_outcome import InteractNonReply
 
 
 class ComprehensiveSingleStepTestModule:
@@ -100,7 +101,8 @@ class ComprehensiveSingleStepTestModule:
                 expected_status=200,
                 requires_auth=True,
                 description="Create a task for single-step processing testing",
-                timeout=60,  # This will timeout due to paused processor
+                timeout=60,
+                expected_non_reply=InteractNonReply.PAUSED,  # the task is queued for the steps below
             ),
             # Phase 6: Step through processing with work in queue
             QATestCase(

@@ -21,7 +21,10 @@ import json
 from enum import Enum
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, FrozenSet, Mapping, Optional
+from typing import TYPE_CHECKING, Any, FrozenSet, Mapping, Optional, Union
+
+if TYPE_CHECKING:
+    from ciris_sdk.resources.agent import InteractResponse
 
 #: Where the server's localized UI strings live (`agent.still_processing`).
 LOCALIZED_DIR = Path(__file__).resolve().parents[3] / "ciris_engine" / "data" / "localized"
@@ -96,10 +99,35 @@ def interact_timed_out(data: Mapping[str, Any]) -> bool:
     return interact_non_reply(data) is InteractNonReply.TIMEOUT
 
 
+def reply_problem(answer: Union[Mapping[str, Any], InteractResponse]) -> Optional[str]:
+    """Why `answer` is not the agent's reply, with the text that came instead, or None if it is one.
+
+    Takes the `data` payload or the SDK's object for it. That object is true even when the model
+    was unreachable, so `if response:` checks nothing.
+    """
+    # exclude_unset: an outcome the server did not send stays missing, as in the raw body
+    data = answer if isinstance(answer, Mapping) else answer.model_dump(mode="json", exclude_unset=True)
+    text = str(data.get("response") or "").strip()
+    non_reply = interact_non_reply(data)
+    if non_reply is not None:
+        return f"the agent did not answer ({non_reply.value}): {text[:200]!r}"
+    return None if text else "the agent's answer is empty"
+
+
+def require_reply(answer: Union[Mapping[str, Any], InteractResponse]) -> str:
+    """The agent's reply. AssertionError saying what came instead when there is none."""
+    problem = reply_problem(answer)
+    if problem:
+        raise AssertionError(problem)
+    return str(answer["response"] if isinstance(answer, Mapping) else answer.response)
+
+
 __all__ = [
     "InteractNonReply",
     "interact_non_reply",
     "interact_timed_out",
     "is_still_processing_text",
+    "reply_problem",
+    "require_reply",
     "still_processing_placeholders",
 ]

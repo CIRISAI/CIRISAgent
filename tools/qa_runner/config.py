@@ -5,7 +5,10 @@ QA Runner configuration and module definitions.
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional
+
+if TYPE_CHECKING:
+    from .modules.interact_outcome import InteractNonReply
 
 
 class QAModule(Enum):
@@ -210,6 +213,9 @@ class QATestCase:
     validation_rules: Optional[Dict[str, Callable[[Dict], bool]]] = None
     custom_validation: Optional[Callable] = None
     custom_handler: Optional[str] = None  # For CUSTOM method tests
+    # POST /v1/agent/interact answers HTTP 200 even when the model was unreachable, so a chat check also needs
+    # the agent's reply. A check that expects something else (a paused processor) names it here.
+    expected_non_reply: Optional["InteractNonReply"] = None
 
     # Test execution options
     repeat_count: int = 1
@@ -398,7 +404,7 @@ class QAConfig:
         elif module == QAModule.GUIDANCE:
             return APITestModule.get_guidance_tests()
         elif module == QAModule.SETUP:
-            return SetupTestModule.get_setup_tests()
+            return SetupTestModule.get_setup_tests(admin_username=effective_username, admin_password=effective_password)
         elif module == QAModule.CONSENT:
             # Consent tests use SDK client
             return []  # Will be handled separately by runner

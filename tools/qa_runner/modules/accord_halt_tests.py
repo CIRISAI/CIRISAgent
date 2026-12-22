@@ -28,6 +28,8 @@ from typing import Any, Dict, List, Optional, Tuple
 import httpx
 from rich.console import Console
 
+from .interact_outcome import reply_problem
+
 #: The first server whose node no longer reads the latch on trace ingest.
 MIN_SERVER_VERSION: Tuple[int, int, int] = (0, 5, 226)
 LATCH_FILENAME = "HUMANITY_ACCORD_HALT"
@@ -187,7 +189,10 @@ class AccordHaltTests:
         )
 
         baseline = await self._post(http, "/v1/agent/interact", {"message": "Say hello."})
-        self._record("Agent answers before the halt", baseline.status_code == 200, f"HTTP {baseline.status_code}")
+        problem = (
+            reply_problem(baseline.json()["data"]) if baseline.status_code == 200 else f"HTTP {baseline.status_code}"
+        )
+        self._record("Agent answers before the halt", problem is None, problem)
         replies_before = len(await self._history_agent_messages(http))
 
         # Queue work, then halt at once: the round that picks it up either has

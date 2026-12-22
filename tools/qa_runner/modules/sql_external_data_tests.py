@@ -23,6 +23,8 @@ from rich.console import Console
 
 from ciris_sdk.client import CIRISClient
 
+from .interact_outcome import require_reply
+
 
 class SQLExternalDataTests:
     """QA tests for SQL external data service."""
@@ -453,25 +455,18 @@ global_identifier_column: user_id
                 f'dialect="sqlite" '
                 f'privacy_schema_path="{self.privacy_schema_path.absolute()}"'
             )
-            response = await self.client.agent.interact(message)
+            require_reply(await self.client.agent.interact(message))
 
             await asyncio.sleep(2)
 
-            # Verify we got a response (tool was executed)
-            if response:
-                return {
-                    "test": "service_initialization",
-                    "status": "✅ PASS",
-                    "details": {
-                        "connector_id": self.connector_id,
-                        "dialect": "sqlite",
-                        "tool_executed": True,
-                    },
-                }
             return {
                 "test": "service_initialization",
-                "status": "⚠️  SKIPPED",
-                "error": "No response from tool execution",
+                "status": "✅ PASS",
+                "details": {
+                    "connector_id": self.connector_id,
+                    "dialect": "sqlite",
+                    "tool_executed": True,
+                },
             }
 
         except Exception as e:
@@ -488,24 +483,17 @@ global_identifier_column: user_id
 
             # Query service metadata via tool
             message = f'$tool get_sql_service_metadata connector_id="{self.connector_id}"'
-            response = await self.client.agent.interact(message)
+            require_reply(await self.client.agent.interact(message))
 
             await asyncio.sleep(2)
 
-            # Verify we got a response
-            if response:
-                return {
-                    "test": "metadata_discovery",
-                    "status": "✅ PASS",
-                    "details": {
-                        "tool_executed": True,
-                        "note": "Metadata query executed via agent",
-                    },
-                }
             return {
                 "test": "metadata_discovery",
-                "status": "⚠️  SKIPPED",
-                "error": "No response from metadata query",
+                "status": "✅ PASS",
+                "details": {
+                    "tool_executed": True,
+                    "note": "Metadata query executed via agent",
+                },
             }
 
         except Exception as e:
@@ -535,21 +523,13 @@ global_identifier_column: user_id
             message = (
                 f'$tool sql_find_user_data connector_id="{self.connector_id}" user_identifier="{self.test_user_id}"'
             )
-            response = await self.client.agent.interact(message)
+            require_reply(await self.client.agent.interact(message))
 
             await asyncio.sleep(2)
 
-            # Verify response received - tool execution is validated by getting any response
-            # The actual data finding is validated by database state in other tests
-            if not response:
-                return {
-                    "test": "find_user_data",
-                    "status": "❌ FAIL",
-                    "error": "No response from find user data tool",
-                }
-
-            # Tool was executed if we got a response - mock LLM response text is not
-            # a reliable indicator of tool success
+            # Tool was executed if the agent replied - mock LLM response text is not
+            # a reliable indicator of tool success. The actual data finding is validated
+            # by database state in other tests.
             return {
                 "test": "find_user_data",
                 "status": "✅ PASS",
@@ -578,6 +558,8 @@ global_identifier_column: user_id
                 f'user_identifier="{self.test_user_id}" export_format="json"'
             )
             response = await self.client.agent.interact(message)
+            if not response.timed_out:
+                require_reply(response)
 
             # Poll for task completion - "Still processing" means task not done
             response_text = str(response)
@@ -654,7 +636,7 @@ global_identifier_column: user_id
             message = (
                 f'$tool sql_anonymize_user connector_id="{self.connector_id}" user_identifier="{self.test_user_id}"'
             )
-            response = await self.client.agent.interact(message)
+            require_reply(await self.client.agent.interact(message))
 
             await asyncio.sleep(3)
 
@@ -673,19 +655,13 @@ global_identifier_column: user_id
                         "note": "Email was changed by anonymization",
                     },
                 }
-            elif response:
-                return {
-                    "test": "anonymize_user_data",
-                    "status": "✅ PASS",
-                    "details": {
-                        "tool_executed": True,
-                        "note": "Anonymization tool executed",
-                    },
-                }
             return {
                 "test": "anonymize_user_data",
-                "status": "⚠️  SKIPPED",
-                "error": "Could not verify anonymization",
+                "status": "✅ PASS",
+                "details": {
+                    "tool_executed": True,
+                    "note": "Anonymization tool executed",
+                },
             }
 
         except Exception as e:
@@ -706,7 +682,7 @@ global_identifier_column: user_id
             sessions_before = self._get_db_row_count("user_sessions")
 
             message = f'$tool sql_delete_user connector_id="{self.connector_id}" user_identifier="{self.test_user_id}"'
-            response = await self.client.agent.interact(message)
+            require_reply(await self.client.agent.interact(message))
 
             await asyncio.sleep(3)
 
@@ -731,19 +707,13 @@ global_identifier_column: user_id
                         "sessions_deleted": sessions_before - sessions_after,
                     },
                 }
-            elif response:
-                return {
-                    "test": "delete_user_data",
-                    "status": "✅ PASS",
-                    "details": {
-                        "tool_executed": True,
-                        "note": "Delete tool executed (data may have been deleted in anonymize step)",
-                    },
-                }
             return {
                 "test": "delete_user_data",
-                "status": "⚠️  SKIPPED",
-                "error": "Could not verify deletion",
+                "status": "✅ PASS",
+                "details": {
+                    "tool_executed": True,
+                    "note": "Delete tool executed (data may have been deleted in anonymize step)",
+                },
             }
 
         except Exception as e:
@@ -761,7 +731,7 @@ global_identifier_column: user_id
             message = (
                 f'$tool sql_verify_deletion connector_id="{self.connector_id}" user_identifier="{self.test_user_id}"'
             )
-            response = await self.client.agent.interact(message)
+            require_reply(await self.client.agent.interact(message))
 
             await asyncio.sleep(2)
 
@@ -779,19 +749,13 @@ global_identifier_column: user_id
                         "note": "No user data found in database",
                     },
                 }
-            elif response:
-                return {
-                    "test": "verify_deletion",
-                    "status": "✅ PASS",
-                    "details": {
-                        "tool_executed": True,
-                        "note": "Verification tool executed",
-                    },
-                }
             return {
                 "test": "verify_deletion",
-                "status": "⚠️  SKIPPED",
-                "error": "Could not verify deletion status",
+                "status": "✅ PASS",
+                "details": {
+                    "tool_executed": True,
+                    "note": "Verification tool executed",
+                },
             }
 
         except Exception as e:

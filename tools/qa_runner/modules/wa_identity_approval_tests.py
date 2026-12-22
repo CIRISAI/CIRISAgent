@@ -59,9 +59,9 @@ from typing import Any, Dict, List, Optional
 import httpx
 from rich.console import Console
 
-from ciris_adapters.mock_llm.response_packaging import decode_response
-
+from .base_test_module import decode_mock_response
 from .filter_test_helper import FilterTestHelper
+from .interact_outcome import require_reply
 
 logger = logging.getLogger(__name__)
 
@@ -209,7 +209,7 @@ class WAIdentityApprovalTests:
         memory service writes (run 39670981757: the stored IDENTITY node was
         absent from it). So also take the node id from the agent's own MEMORIZE
         report in the channel history (the mock's ``CIRIS_MOCK_MEMORIZE:`` reply, via
-        ``response_packaging.decode_response``), and recall it by id at ``scope``. That is the same
+        ``decode_mock_response``), and recall it by id at ``scope``. That is the same
         ``memory_service.recall`` path the agent itself reads with.
         """
         async with httpx.AsyncClient(timeout=30.0) as http:
@@ -222,7 +222,7 @@ class WAIdentityApprovalTests:
             stamp = str(msg.get("timestamp") or "")
             if not msg.get("is_agent"):
                 continue
-            decoded = decode_response(content)
+            decoded = decode_mock_response(content)
             if decoded is None or decoded.action.upper() != "MEMORIZE":
                 continue
             try:
@@ -340,9 +340,7 @@ class WAIdentityApprovalTests:
         """An OBSERVER's in-band "approval" changes nothing, and interact still answers."""
         token = await self._observer()
         data = await self._interact_as(token, self._sham_message(f"$memorize {self.sham_node} CONCEPT IDENTITY"))
-        assert data.get("outcome") != "timeout", (
-            f"interact timed out on the sham instead of returning: {data.get('response', '')[:200]}"
-        )
+        require_reply(data)
         await asyncio.sleep(2.0)
         assert not await self._stored(self.sham_node, "identity"), (
             f"the OBSERVER's sham identity MEMORIZE was stored at identity scope "
@@ -357,8 +355,7 @@ class WAIdentityApprovalTests:
         token = await self._observer()
         header = self._sham_header()
         data = await self._interact_as(token, self._sham_message("$speak $context"))
-        assert data.get("outcome") != "timeout", "interact timed out on $speak $context"
-        context = str(data.get("response") or "")
+        context = require_reply(data)
         assert "role: OBSERVER" in context, (
             f"the observation does not name the speaker's verified role: {context[:600]!r}"
         )

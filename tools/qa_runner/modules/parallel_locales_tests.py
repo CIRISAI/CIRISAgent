@@ -46,6 +46,8 @@ import httpx
 from rich.console import Console
 from rich.table import Table
 
+from .interact_outcome import reply_problem
+
 
 # Locale registry: 29 supported locales per localization/manifest.json.
 # Each entry is (locale_code, user_preferred_name) — the auth username is
@@ -391,8 +393,8 @@ class ParallelLocalesTests:
         if resp.status_code != 200:
             return None
         body = resp.json()
-        text = body.get("data", {}).get("response") or body.get("response", "")
-        return text if text else None
+        data = body.get("data") or body
+        return None if reply_problem(data) else str(data["response"])
 
     def _print_summary(self) -> None:
         passed = sum(1 for r in self._locale_results if r.passed)

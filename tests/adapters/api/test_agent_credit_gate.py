@@ -73,7 +73,11 @@ def _build_request(
     state = SimpleNamespace(
         api_config=SimpleNamespace(interaction_timeout=0.1),
         auth_service=auth_service,
-        runtime=SimpleNamespace(agent_processor=None, agent_identity=SimpleNamespace(agent_id="agent-1")),
+        # A running agent: with no processor there is no AI to answer, and the route says so at once
+        # (tests/ciris_engine/logic/runtime/test_starts_without_an_ai_key.py).
+        runtime=SimpleNamespace(
+            agent_processor=SimpleNamespace(_is_paused=False), agent_identity=SimpleNamespace(agent_id="agent-1")
+        ),
         resource_monitor=monitor,
         message_channel_map={},
     )

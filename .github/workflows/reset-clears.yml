@@ -1,0 +1,51 @@
+# What is left of a person after "Reset account" and "Wipe signing key", on Windows and Linux. Windows is the one that
+# matters: it refuses to delete a file that is open, and the agent's own log is open while it is being reset.
+name: Reset clears the home
+
+on:
+  workflow_dispatch:
+    inputs:
+      server:
+        description: "CIRISServer release whose wheel to test (empty: the pinned one)"
+        default: ""
+  push:
+    branches: ["ci/reset-check"]
+
+permissions:
+  contents: read
+
+jobs:
+  reset:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install the agent as pip does
+        run: |
+          python -m pip install -q --upgrade pip
+          python -m pip install -q -r requirements.txt
+          python -m pip install -q --no-deps .
+      - name: Put the server build under test over it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SERVER: ${{ inputs.server || 'test-0.7.6-5fa7027c' }}
+        run: |
+          case "$RUNNER_OS" in Windows) want='*win_amd64.whl';; *) want='*manylinux*x86_64.whl';; esac
+          gh release download "$SERVER" -R CIRISAI/CIRISServer -p "$want" -D "$RUNNER_TEMP/server"
+          python -m pip install -q --no-deps --force-reinstall "$RUNNER_TEMP"/server/*.whl
+          python -c "from importlib.metadata import version as v; print('ciris-server', v('ciris-server'), 'ciris-agent', v('ciris-agent'))"
+      - name: Reset, wipe, and look
+        run: python -u tools/release/check_reset_clears.py --work "$RUNNER_TEMP/reset"
+      - name: What the agent said
+        if: failure()
+        run: tail -n 40 "$RUNNER_TEMP"/reset/*.log

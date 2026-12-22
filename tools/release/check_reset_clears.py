@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""What of a person is left on disk after "Reset account" and after "Wipe signing key"?
+
+An embedded install (node + agent) is set up like the wizard does it, is told four marker words (a provider key, a
+chat, a memory, a setting), and is stopped. Then, once for each of the node's two routes, from the same saved state:
+press it, wait for the process to end, search every file left in the home for the markers, start again, and ask
+whether it comes up as a first run.
+
+RUNS ONLY WHERE THERE IS NOTHING TO LOSE: a wipe deletes keys, and a node can reach the default home (~/ciris) from
+another one. It refuses to start outside CI unless --sealed says that this is a container of its own.
+
+  python tools/release/check_reset_clears.py --work <empty dir> --sealed
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Dict, List
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
+import httpx  # noqa: E402
+
+from tools.qa_runner.node_claim import claim_like_the_wizard  # noqa: E402
+
+AGENT, NODE = "http://127.0.0.1:8080", "http://127.0.0.1:4243"
+USER, PASSWORD = "reset-owner", "Reset-Owner-12345"  # test values for this throwaway home only
+MARKS = {"provider key": "PROBEKEY7731", "chat": "zebraquartz", "memory": "lanternfish", "setting": "mapleorbit"}
+FEATURE = "node:reset-clears-assistant-files"
+WINDOWS = os.name == "nt"
+ROUTES = {
+    "reset-account": {"confirm": True},
+    "wipe-signing-key": {"confirm": True, "confirm_key_loss": True, "confirm_wallet_loss": True},
+}
+
+
+class Install:
+    def __init__(self, work: Path) -> None:
+        self.work, self.person = work, work / "person"
+        self.home = self.person / "ciris"
+        (work / "cwd").mkdir(parents=True)
+        self.person.mkdir()
+
+    def start(self, name: str) -> "subprocess.Popen[bytes]":
+        env = {k: v for k, v in os.environ.items() if not k.startswith("CIRIS_") and k != "PYTHONPATH"}
+        env.update(HOME=str(self.person), USERPROFILE=str(self.person), CIRIS_NODE_IDENTITY_TTL_S="7200",
+                   CIRIS_TRACE_RUN_KIND="qa", CIRIS_TESTING_MODE="true", PYTHONUNBUFFERED="1", PYTHONUTF8="1")  # fmt: skip
+        with (self.work / f"{name}.log").open("wb") as log:
+            process = subprocess.Popen(
+                [sys.executable, "-m", "main", "--adapter", "api", "--mock-llm", "--port", "8080"],
+                cwd=self.work / "cwd", env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                start_new_session=not WINDOWS,
+            )  # fmt: skip
+        for _ in range(300):
+            if process.poll() is not None:
+                raise RuntimeError(f"{name}: the agent exited with {process.returncode}")
+            try:
+                if all(httpx.get(u, timeout=4).status_code == 200 for u in (f"{NODE}/v1/identity", f"{AGENT}/v1/system/health")):
+                    time.sleep(10)
+                    return process
+            except httpx.HTTPError:
+                pass
+            time.sleep(1)
+        self.stop(process)
+        raise RuntimeError(f"{name}: never answered")
+
+    @staticmethod
+    def stop(process: "subprocess.Popen[bytes]") -> None:
+        if process.poll() is None:
+            if WINDOWS:
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True)
+            else:
+                os.killpg(process.pid, signal.SIGINT)
+            try:
+                process.wait(60)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(30)
+        time.sleep(5)
+
+    def left(self) -> Dict[str, List[str]]:
+        """Every file under the home, with the markers found in it."""
+        out = {}
+        for path in sorted(p for p in self.home.rglob("*") if p.is_file()):
+            data = path.read_bytes()
+            out[path.relative_to(self.home).as_posix()] = [k for k, v in MARKS.items() if v.encode() in data]
+        return out
+
+
+def _sign_in() -> str:
+    r = httpx.post(f"{AGENT}/v1/auth/login", json={"username": USER, "password": PASSWORD}, timeout=60)
+    return str(r.json().get("access_token") or "") if r.status_code == 200 else ""
+
+
+async def _set_up(home: Path) -> None:
+    async with httpx.AsyncClient() as client:
+        claimed = await claim_like_the_wizard(client, AGENT, [str(home)], USER, PASSWORD, node_url=NODE)
+        if not claimed.ok:
+            raise RuntimeError(f"the claim failed at {claimed.step}: {claimed.detail}")
+        body = {"llm_provider": "openai", "llm_api_key": "sk-" + MARKS["provider key"], "llm_model": "gpt-4",
+                "template_id": "default", "enabled_adapters": ["api"], "adapter_config": {}, "admin_username": USER,
+                "admin_password": PASSWORD, "agent_port": 8080}  # fmt: skip
+        for _ in range(10):
+            r = await client.post(f"{AGENT}/v1/setup/complete", json=body, timeout=120)
+            if r.status_code != 409:
+                break
+            await asyncio.sleep(2)
+        if r.status_code != 200:
+            raise RuntimeError(f"setup: HTTP {r.status_code}: {r.text[:300]}")
+
+
+def _tell_it_things() -> None:
+    who = {"Authorization": f"Bearer {_sign_in()}"}
+    node = {"id": "m1", "type": "concept", "scope": "local", "attributes": {"created_by": "t", "content": MARKS["memory"]}}
+    for method, path, body in (
+        ("POST", "/v1/agent/interact", {"message": "remember " + MARKS["chat"]}),
+        ("POST", "/v1/memory/store", {"node": node}),
+        ("PUT", "/v1/config/probe.word", {"value": MARKS["setting"]}),
+    ):
+        r = httpx.request(method, AGENT + path, json=body, headers=who, timeout=120)
+        if r.status_code != 200:
+            raise RuntimeError(f"{path}: HTTP {r.status_code}: {r.text[:200]}")
+
+
+def _press(install: Install, route: str) -> List[str]:
+    process, problems = install.start(f"{route}-before"), []
+    try:
+        named = FEATURE in httpx.get(f"{NODE}/v1/federation/conformance", timeout=30).text
+        who = {"Authorization": f"Bearer {_sign_in()}"}
+        r = httpx.post(f"{NODE}/v1/system/data/{route}", json=ROUTES[route], headers=who, timeout=60)
+        data = r.json().get("data", {}) if r.status_code == 200 else {}
+        print(f"  HTTP {r.status_code}; feature word: {named}; not_removed: {data.get('not_removed', '(no such member)')}")
+        print(f"  said: {data.get('message', r.text[:300])}")
+        try:
+            print(f"  ended by itself with {process.wait(30)}")
+        except subprocess.TimeoutExpired:
+            problems.append("the process did not end by itself")
+    finally:
+        install.stop(process)
+    files = install.left()
+    print("  left:", *(f"    {name}{'   <<< ' + ', '.join(m) if m else ''}" for name, m in files.items()), sep="\n")
+    problems += [f"{name} still holds: {', '.join(m)}" for name, m in files.items() if m]
+    if ".env" in files:
+        problems.append(".env is still there")
+    process = install.start(f"{route}-after")
+    try:
+        status = httpx.get(f"{AGENT}/v1/setup/status", timeout=30).json()["data"]
+        said = {k: status.get(k) for k in ("is_first_run", "config_exists", "setup_required")}
+        print(f"  after the restart: {said}")
+        if said != {"is_first_run": True, "config_exists": False, "setup_required": True}:
+            problems.append(f"not a first run after the restart: {said}")
+        if _sign_in():
+            problems.append("the old sign-in still works")
+    finally:
+        install.stop(process)
+    return problems
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    parser.add_argument("--work", type=Path, required=True)
+    parser.add_argument("--sealed", action="store_true", help="this is a container with nothing of anyone's in it")
+    args = parser.parse_args()
+    if not (args.sealed or os.environ.get("GITHUB_ACTIONS") == "true"):
+        print("refused: this deletes keys; run it in CI, or in a container of its own with --sealed")
+        return 2
+    install = Install(args.work.resolve())
+    process = install.start("setup")
+    try:
+        asyncio.run(_set_up(install.home))
+        time.sleep(15)
+        _tell_it_things()
+        time.sleep(5)
+    finally:
+        install.stop(process)
+    found = {m for marks in install.left().values() for m in marks}
+    if found != set(MARKS):
+        print(f"the search cannot be trusted: before any reset it finds only {sorted(found)}")
+        return 1
+    saved = install.work / "saved"
+    shutil.copytree(install.person, saved, symlinks=True)
+    bad = 0
+    for route in ROUTES:
+        print(f"== {route}")
+        shutil.rmtree(install.person)
+        shutil.copytree(saved, install.person, symlinks=True)
+        for problem in _press(install, route):
+            bad += 1
+            print(f"::error::{route}: {problem}")
+    print("nothing of the person is left" if not bad else f"{bad} problem(s)")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

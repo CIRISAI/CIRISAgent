@@ -519,21 +519,12 @@ def get_config_dir() -> Path:
 
 
 def get_secrets_home() -> Path:
-    """Get the secrets/keys directory.
+    """The folder of the secret this agent signs its sessions with: CIRIS_HOME/secrets, on every platform.
 
-    On desktop: ~/ciris/secrets/
-    On Android: CIRIS_HOME/secrets/ (within app sandbox)
-    On iOS: CIRIS_HOME/secrets/ (within Documents/)
-
-    Returns:
-        Path to secrets directory for keys, oauth config, etc.
-    """
-    if is_android() or is_ios():
-        # On mobile, use secrets dir within CIRIS_HOME (which is in app sandbox)
-        return get_ciris_home() / "secrets"
-
-    # Desktop: use ~/ciris/secrets/
-    return Path.home() / "ciris" / "secrets"
+    On desktops and in containers it was ~/ciris/secrets whatever the home was, so two installs signed with one
+    secret and a wipe of one could not remove it. An install whose home is elsewhere makes a new secret at its next
+    start, and sessions signed with the old one end once."""
+    return get_ciris_home() / "secrets"
 
 
 def get_package_root() -> Path:

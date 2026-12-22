@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [3.1.0] - unreleased
+## [3.1.0] - 2026-12-22
 
 The agent on ciris-server 0.7.6 and ciris-client 0.7.0.
 
@@ -37,6 +37,10 @@ The agent on ciris-server 0.7.6 and ciris-client 0.7.0.
 - **Settings are no longer lost on an install with more than 100 of them.** The config lookup read 100 rows, so the oldest settings were not found after a restart.
 - **Giving memory back no longer freezes the agent, and stops repeating when it frees nothing.** On a phone hovering at the threshold it ran 96 times in 46 minutes, up to 4.7 s each on the event loop, for 4 MB at the median. It now runs on a worker thread, no more often than the cooldown, and backs off to 15 minutes while it does not help.
 - **A slow database no longer freezes the agent during a memory search.** The read ran on the event loop; on an upgraded phone the start-up config migration held it for 6 s.
+
+### Known issues
+- **Setting up again after "Reset account", under the same name.** The reset keeps your key, and "Make this device yours" then fails until the network has given that key's record back (CIRISServer#1092). On a device that is online and was visible on the network, press Try again after about a minute. On a device that is offline, or was never made visible, Try again does not help: set up under a different name, which makes a new CIRIS ID. "Wipe signing key" is not affected. The next ciris-server fixes it.
+- **iPhone.** The iPhone app of this version follows later: it needs ciris-server 0.7.6's iPhone files, which are not published yet.
 
 ## [3.0.13] - 2026-12-19
 

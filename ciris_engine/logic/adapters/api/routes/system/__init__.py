@@ -22,7 +22,6 @@ from . import (
     adapter_config,
     adapters,
     agent_mode,
-    data_management,
     fabric,
     health,
     llm_routes,
@@ -51,8 +50,8 @@ router.include_router(services.router)
 # Shutdown: /system/shutdown, /system/local-shutdown
 router.include_router(shutdown.router)
 
-# Data management: /system/data/reset-account, /system/data/wipe-signing-key
-router.include_router(data_management.router)
+# /system/data/reset-account and /system/data/wipe-signing-key are the node's (ciris-server 0.7.6+): it clears the
+# logs and every other file of the person, says what is left for the next start, and stops the process.
 
 # Skill import: /system/adapters/import-skill, /system/adapters/imported-skills
 # NOTE: Must be registered BEFORE adapters.router to avoid {adapter_type} wildcard matching

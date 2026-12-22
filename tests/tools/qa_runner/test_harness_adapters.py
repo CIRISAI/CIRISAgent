@@ -46,7 +46,15 @@ def test_teardown_of_a_leg_that_never_started_is_quiet(tmp_path) -> None:
 
 def test_leg_paths_put_the_incidents_log_in_the_leg_home(tmp_path) -> None:
     p = ha.LegPaths(tmp_path / "linux", tmp_path / "ev")
-    assert p.incidents_log == tmp_path / "linux" / "ciris-home" / "logs" / "incidents_latest.log"
+    assert p.incidents_log == tmp_path / "linux" / "franc" / "logs" / "incidents_latest.log"
+
+
+def test_a_desktop_legs_home_holds_the_escape_that_broke_windows_starts() -> None:
+    """`\\f` in the path: read with escapes it is a form feed, and the data folder cannot be made (WinError 123)."""
+    from pathlib import PureWindowsPath
+
+    home = PureWindowsPath(r"D:\a\CIRISAgent\harness-work\windows") / ha.HOME_NAME
+    assert "\\f" in str(home) and "\\a" in str(home)
 
 
 def test_pinned_reads_exactly_one_requirement(tmp_path) -> None:

@@ -77,6 +77,8 @@ PORTS = (AGENT_PORT, 9091, TEST_PORT, 4242, 4243)
 PLATFORMS = ("linux", "windows", "macos", "android", "ios")
 DESKTOP = ("linux", "windows", "macos")
 AGENT_PID, APP_PID = "agent.pid", "app.pid"
+#: The folder a desktop leg's home is in (LegPaths.home says why it is this name).
+HOME_NAME = "franc"
 IS_WINDOWS = os.name == "nt"
 #: The harness's mock-model provider (ciris_harness.with_ai.MOCK): `mock:<name>` is a with-AI run on the mock model.
 MOCK_PROVIDER = "mock"
@@ -146,7 +148,12 @@ class LegPaths:
 
     @property
     def home(self) -> Path:
-        return self.work / "ciris-home"
+        """The leg's CIRIS home. Its name starts with `f` on purpose: on Windows the path then holds a backslash
+        followed by `f`, which a settings file read with escapes turns into a form feed. That stopped every start for
+        one person across three releases (the data folder could not be made: WinError 123). The check that held a home
+        of this shape has not run since 3.0.10 (windows-desktop-ui.yml drives buttons the app no longer has), so
+        every desktop leg does."""
+        return self.work / HOME_NAME
 
     @property
     def incidents_log(self) -> Path:

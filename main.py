@@ -20,6 +20,11 @@ _win_console.setup()
 # with CIRIS_HOME=X and no X/.env booted on X's keys but on ~/ciris's database.
 # The real environment still wins over the file (override=False).
 from ciris_engine.logic.setup.first_run import load_boot_env
+from ciris_engine.logic.setup.pending_reset import finish_pending_reset
+from ciris_engine.logic.utils.path_resolution import get_ciris_home
+
+# Before the .env is read and before a log or the store is open: see the module.
+finish_pending_reset(get_ciris_home())
 
 _loaded_env_files = load_boot_env()
 

@@ -301,6 +301,12 @@ def setup_ios_environment() -> Path:
     # Use Documents directory for CIRIS data
     ciris_home = home / "Documents" / "ciris"
     ciris_home.mkdir(parents=True, exist_ok=True)
+
+    # Before the .env is read and before a log or the store is open: see the module.
+    from ciris_engine.logic.setup.pending_reset import finish_pending_reset
+
+    finish_pending_reset(ciris_home)
+
     (ciris_home / "databases").mkdir(parents=True, exist_ok=True)
     (ciris_home / "logs").mkdir(parents=True, exist_ok=True)
 

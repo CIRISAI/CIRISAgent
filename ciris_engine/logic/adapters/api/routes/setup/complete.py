@@ -971,12 +971,23 @@ async def _node_only_restart(runtime: Any) -> None:
         runtime.request_shutdown("Run without AI: exec into the ciris-server node failed")
 
 
-async def _schedule_runtime_resume(runtime: Any) -> None:
+async def _schedule_runtime_resume(runtime: Any) -> bool:
     """Schedule runtime resume in background after setup completion.
+
+    Once per boot. A second resume starts every background service again beside the first set, and a second
+    processing loop when both run at once.
 
     Args:
         runtime: The application runtime object
+
+    Returns:
+        False when this agent is already running, or starting after an earlier setup: nothing was scheduled, and
+        the saved settings apply at its next start.
     """
+    if runtime._resume_in_progress or runtime.agent_processor is not None:
+        logger.warning("[Setup] The agent is already started: the saved settings apply at its next start")
+        return False
+
     # Set resume flag AND timestamp BEFORE scheduling task to prevent SmartStartup from killing us
     # This flag blocks local-shutdown requests during the resume sequence
     # The timestamp enables timeout detection for stuck resume scenarios
@@ -1015,6 +1026,7 @@ async def _schedule_runtime_resume(runtime: Any) -> None:
     _background_tasks.add(resume_task)
     resume_task.add_done_callback(_background_tasks.discard)
     logger.info(f"Scheduled background resume task: {resume_task.get_name()}")
+    return True
 
 
 # =============================================================================
@@ -1148,8 +1160,6 @@ async def complete_setup(
                 # MUST run off the event loop: Engine() spins a tokio runtime
                 # and block_on's — on the asyncio thread that deadlocks
                 # ("Cannot start a runtime from within a runtime").
-                import asyncio
-
                 from ciris_engine.logic.persistence import initialize_database
 
                 await asyncio.get_event_loop().run_in_executor(None, initialize_database)
@@ -1271,9 +1281,8 @@ async def complete_setup(
         capture_choice = _trace_capture_choice(setup)
 
         # Build next steps message
+        message = "Setup completed successfully. Starting agent processor..."
         next_steps = "Configuration completed. The agent is now starting. You can log in immediately."
-        if setup.system_admin_password:
-            next_steps += " Both user passwords have been configured."
 
         # Resume initialization from first-run mode to start agent processor
         logger.info("Setup complete - resuming initialization to start agent processor")
@@ -1286,12 +1295,17 @@ async def complete_setup(
             # handover question). main.py's exit path then replaces the process
             # with the ciris-server node.
             background_tasks.add_task(_node_only_restart, runtime)
-        else:
-            await _schedule_runtime_resume(runtime)
+        elif not await _schedule_runtime_resume(runtime):
+            message = (
+                "Setup completed successfully. The agent was already started; the settings apply at its next start."
+            )
+            next_steps = "Configuration completed. Restart the agent to apply the settings. You can log in immediately."
+        if setup.system_admin_password:
+            next_steps += " Both user passwords have been configured."
 
         return SuccessResponse(
             data=SetupCompleteResponse(
-                message="Setup completed successfully. Starting agent processor...",
+                message=message,
                 config_path=str(config_path),
                 username=setup.admin_username,
                 next_steps=next_steps,

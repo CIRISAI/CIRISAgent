@@ -873,7 +873,7 @@ class TestResumeFromFirstRun:
         mock_create_users.return_value = None
 
         # Mock runtime with resume method and set it on app.state
-        mock_runtime = Mock()
+        mock_runtime = Mock(agent_processor=None, _resume_in_progress=False)  # a first run: nothing started yet
         mock_runtime.resume_from_first_run = AsyncMock()
         # Mock essential_config for get_audit_db_full_path()
         mock_config = Mock()

@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **An LLM on this machine is called directly** (`127.0.0.1`, `localhost`, `::1`), also when `HTTP_PROXY` is set. The proxy was sent the prompt and could not reach the model.
 - **The mock's delay and failure-rate settings work**: `MOCK_LLM_DELAY_MS`, now 0 by default, and `MOCK_LLM_FAILURE_RATE`. Nothing read them before. The `random` response mode did nothing either and is gone. A schema the mock has no script for is refused, where it used to get an invented answer, and the README lists the `$veto` names the code accepts (CIRISAgent#1440).
 
+### Fixed
+- **Completing setup on an agent that is already running works again.** It saved the settings and then failed with HTTP 500, before it had written the founding partnership and the owner's preferences. The answer now says that the settings apply at the agent's next start. Setup sent twice no longer starts the agent twice, which left two of each background service and sometimes two processing loops.
+
 ## [3.0.13] - 2026-12-19
 
 The agent on ciris-server 0.7.5 and ciris-client 0.6.18.

@@ -37,6 +37,7 @@ ACTS = {
     "reset": ("btn_reset_account", "btn_reset_confirm", "RESET_ACCOUNT"),
     "wipe": ("btn_wipe_signing_key", "btn_wipe_key_confirm", "WIPE_KEY"),
 }
+WINDOWS = os.name == "nt"
 #: The app's log line with its answer to "is this a first run?"
 FIRST_RUN_LINE = "First run check result:"
 #: Not a reset: the same install started with its key line empty.
@@ -76,8 +77,13 @@ def _open(port: int) -> bool:
         return s.connect_ex(("127.0.0.1", port)) == 0
 
 
-def window_log() -> str:
-    """The app's console output, also after a reset deleted the file: Linux keeps it readable through the process."""
+def window_log(home: Path) -> str:
+    """The app's console output, also after a reset deleted the file: Linux keeps it readable through the process.
+    Windows does not delete it while the app holds it."""
+    try:
+        return (home / "logs" / "desktop_app_output.log").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        pass
     for proc in Path("/proc").glob("[0-9]*"):
         try:
             argv = (proc / "cmdline").read_bytes().split(b"\0")
@@ -91,11 +97,12 @@ def window_log() -> str:
 class Clock:
     """What happened when, in seconds after the confirm: each thing once, at its first sight."""
 
-    def __init__(self) -> None:
+    def __init__(self, home: Path) -> None:
         self.t0 = time.monotonic()
+        self.home = home
         self.seen: Dict[str, float] = {}
         self._closed = False
-        self._lines = window_log().count(FIRST_RUN_LINE)
+        self._lines = window_log(home).count(FIRST_RUN_LINE)
 
     def note(self, what: str) -> None:
         self.seen.setdefault(what, round(time.monotonic() - self.t0, 1))
@@ -107,7 +114,7 @@ class Clock:
             self.note("node port closed")
         elif self._closed:
             self.note("node port open again")
-        lines = [x for x in window_log().splitlines() if FIRST_RUN_LINE in x]
+        lines = [x for x in window_log(self.home).splitlines() if FIRST_RUN_LINE in x]
         if len(lines) > self._lines:
             self.note(f"app read {lines[self._lines].split(FIRST_RUN_LINE)[1].strip()!r} as its first-run answer")
 
@@ -175,14 +182,15 @@ class Launcher:
         env = restart_env(host._agent_env(), self.home)
         env.update({"CIRIS_TEST_MODE": "true", "CIRIS_TEST_PORT": str(host.TEST_PORT),
                     "PATH": f"{self.python.parent}{os.pathsep}{env.get('PATH', '')}"})
-        name = self.python.parent / ("ciris-agent.exe" if os.name == "nt" else "ciris-agent")
+        # On Windows ciris-agent.exe hands over to this same command and ends; started directly, the pid stays ours.
+        command = [str(self.python), "-m", "ciris_engine.cli"] if WINDOWS else [str(self.python.parent / "ciris-agent")]
         wrap = ["xvfb-run", "-a", "-s", "-screen 0 1600x1200x24"] if sys.platform == "linux" else []
-        host._start([*wrap, str(name)], env, log, self.pidfile, self.home.parent.parent, cwd=self.home.parent)
+        host._start([*wrap, *command], env, log, self.pidfile, self.home.parent.parent, cwd=self.home.parent)
         return log
 
     def stop(self) -> str:
         t0 = time.monotonic()
-        said = f"{host._stop(self.pidfile, grace_s=60.0)} in {time.monotonic() - t0:.0f}s"
+        said = f"{host._stop(self.pidfile, grace_s=5.0 if WINDOWS else 60.0)} in {time.monotonic() - t0:.0f}s"
         free, ports = host._free_ports(60.0, "harness reset check")
         return said if free else f"{said}; ports still held: {ports}"
 
@@ -230,7 +238,7 @@ def _act(report: probe.Report, window: Window, home: Path, act: str) -> bool:
     window.still(f"{act}-sheet")
     if not report.add("act_confirmed", window.press(confirm), window.where()):
         return False
-    clock = Clock()
+    clock = Clock(home)
     t0 = clock.t0
     early: set[str] = set()
 

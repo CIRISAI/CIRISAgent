@@ -64,8 +64,8 @@ def test_the_clock_keeps_the_first_sight_of_each_thing(monkeypatch):
     now, up, log = [100.0], [True], ["First run check result: false\n"]
     monkeypatch.setattr(rc.time, "monotonic", lambda: now[0])
     monkeypatch.setattr(rc, "_open", lambda port: up[0])
-    monkeypatch.setattr(rc, "window_log", lambda: log[0])
-    clock = rc.Clock()
+    monkeypatch.setattr(rc, "window_log", lambda home: log[0])
+    clock = rc.Clock(None)
     for at, port, line in ((101, True, ""), (102, False, ""), (103, False, ""), (109, True, "First run check result: true\n")):
         now[0], up[0] = float(at), port
         log[0] += line

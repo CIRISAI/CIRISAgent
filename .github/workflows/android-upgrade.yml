@@ -6,7 +6,8 @@ name: Android upgrade
 # signature and the second installs over the first.
 #
 # By hand, or by a push to a branch named android-upgrade/<anything>: a workflow file that is not on the default
-# branch yet cannot be started by hand.
+# branch yet cannot be started by hand. A branch named android-upgrade/preview-<tag> builds this branch's app on that
+# CIRISClient prerelease (tools/dev/harness_candidates.py), for a client that is tagged and not on PyPI yet.
 
 on:
   workflow_dispatch:
@@ -14,6 +15,10 @@ on:
       from_ref:
         description: "The released version: a tag of this repository"
         default: "v3.0.13-stable"
+        type: string
+      client_preview:
+        description: "A CIRISClient prerelease to build this branch's app on (preview-<tag>); empty: the pin"
+        default: ""
         type: string
   push:
     branches: ['android-upgrade/**']
@@ -79,6 +84,19 @@ jobs:
           cp android/build/outputs/apk/debug/android-debug.apk "$RUNNER_TEMP/old.apk"
           cd "$GITHUB_WORKSPACE" && rm -rf old/apps/android/build old/apps/.gradle
           ls -la "$RUNNER_TEMP/old.apk" && df -h / | tail -1
+
+      - name: An unpublished client for this branch's app, when one is named
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ASKED: ${{ inputs.client_preview }}
+        run: |
+          tag="$ASKED"
+          case "${GITHUB_REF_NAME#android-upgrade/}" in preview-*) tag="${tag:-${GITHUB_REF_NAME#android-upgrade/}}" ;; esac
+          if [ -z "$tag" ]; then echo "no prerelease named: this branch's app is built on its pins"; exit 0; fi
+          [[ "$tag" =~ ^preview-[A-Za-z0-9._-]+$ ]] || { echo "::error::'$tag' is not preview-<tag>"; exit 1; }
+          HARNESS_COMPONENTS="{\"client\": {\"form\": \"preview\", \"version\": \"$tag\"}}" \
+            python3 tools/dev/harness_candidates.py --platform android
+          grep -n "^ciris-client\|^ciris-server" requirements.txt | cut -c1-60
 
       - name: Build this branch's app (debug)
         env:

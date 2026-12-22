@@ -1035,6 +1035,12 @@ def setup_android_environment():
 
     # This sets CIRIS_HOME, CIRIS_DATA_DIR, and creates directories
     ciris_home = ensure_ciris_home_env()
+
+    # Before the .env is read and before a log or the store is open: see the module.
+    from ciris_engine.logic.setup.pending_reset import finish_pending_reset
+
+    finish_pending_reset(ciris_home)
+
     data_dir = get_data_dir()
     logs_dir = get_logs_dir()
 

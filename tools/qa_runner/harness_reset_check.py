@@ -47,6 +47,9 @@ NO_KEY = "no-key"
 #: record, so under logs/ only the record's own name and its JSON count.
 RECORD_MARKS = ("RESET_ACCOUNT", "WIPE_KEY", "ciris_reset_check_due")
 LOG_MARKS = ('"kind":"RESET_ACCOUNT"', '"kind":"WIPE_KEY"', "ciris_reset_check_due")
+#: The claim's line on the wizard's last step, its Try again, and the note under the list (client 0.7.0: ApplyLine
+#: tags its line `tag.key` and its Try again `tag__act.key`; the claim's key is `claim`).
+CLAIM_ROW, CLAIM_AGAIN, APPLY_NOTE = "row_setup_apply.claim", "row_setup_apply__act.claim", "txt_setup_review_apply_note"
 
 
 def holders(home: Path, needle: bytes) -> List[str]:
@@ -225,6 +228,45 @@ def _first_run(model: str, evidence: Path) -> "subprocess.CompletedProcess[str]"
     return done
 
 
+def _owner() -> str:
+    """Who the node says owns it, "" when nobody does."""
+    _, body = probe._call("GET", f"{NODE}/v1/setup/owned-nodes", None, "", 15)
+    owner = probe._data(body, "owner")
+    return owner if isinstance(owner, str) and owner.startswith("urn:") else ""
+
+
+def _set_up() -> bool:
+    _, body = probe._call("GET", f"{AGENT}/v1/setup/status", None, "", 15)
+    return probe._data(body, "setup_required") is False
+
+
+def _try_again(report: probe.Report, window: Window) -> bool:
+    """The second setup did not finish. Where it stopped at the claim, do what the window offers: Try again.
+
+    A reset keeps the person's key, and on server 0.7.6 the claim that follows is refused until the record that goes
+    with that key is back in the node's store (CIRISServer#1092): 27 s after the restart in one run, 56 s in another.
+    `set_up_again` stays failed, because a person who finishes the wizard in that time reads a failed line. This says
+    whether Try again then gets them through, and the rest of the check goes on from there.
+    """
+    offered = _until(lambda: window.shows(CLAIM_AGAIN), 20)
+    window.still("claim-did-not-land")
+    reads = f"the claim's line reads {window.text(CLAIM_ROW)!r}, the note under the list {window.text(APPLY_NOTE)!r}"
+    if not report.add("claim_offers_try_again", offered, reads if offered else f"{reads}; {window.where()}"):
+        return False
+    t0 = time.monotonic()
+    owned = _until(lambda: bool(_owner()), 240, every=2.0)
+    waited = time.monotonic() - t0
+    window.press(CLAIM_AGAIN)
+    done = _until(_set_up, 180, every=2.0)
+    took = time.monotonic() - t0 - waited
+    window.still("after-try-again")
+    return report.add(
+        "try_again_sets_up", done,
+        (f"the node read as owned again {waited:.0f} s later" if owned else "the node did not read as owned in 240 s")
+        + f"; Try again pressed; {f'set up {took:.0f} s after that' if done else 'not set up 180 s after that'}"
+        + ("" if done else f"; {reads}; {window.where()}"))
+
+
 def _act(report: probe.Report, window: Window, home: Path, act: str) -> bool:
     """Press the act in the window and read what it left. True when the wizard is there again."""
     button, confirm, _ = ACTS[act]
@@ -347,7 +389,8 @@ def check(python: str, home: Path, evidence: Path, act: str, model_spec: str) ->
         if not _act(report, window, home, act):
             return report
         again = _first_run(model_spec, evidence)
-        if not report.add("set_up_again", again.returncode == 0, f"exit {again.returncode}: {(again.stdout + again.stderr)[-400:]}"):
+        said = f"exit {again.returncode}: {(again.stdout + again.stderr)[-400:]}"
+        if not report.add("set_up_again", again.returncode == 0, said) and not _try_again(report, window):
             return report
         time.sleep(10)  # the app's checks and its first billing read are over: what it saved is what stays
         report.tests.extend(probe.probe(AGENT, 120, 180, provider, model, "", True, str(home)).tests)

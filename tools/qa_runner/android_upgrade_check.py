@@ -11,9 +11,11 @@ other Android run here is, never opens a store the old version wrote. So this do
    the store the old version filled (tools/qa_runner/harness_reads_check.py).
 
 Both builds are made on one runner, so they carry the same debug signature and the second installs over the first.
-Setup is through the API, as tools/release/check_node_key_survives.py does it on a desktop: the old app's screens
-are not driven. WHAT THIS DOES NOT SHOW: the app's own stored sign-in surviving the update, a store aged by weeks, and
-a phone's secure chip (an emulator's keystore is software).
+Setup is through the API, as tools/release/check_node_key_survives.py does it on a desktop; the old app's wizard is
+not driven. The person then signs in on the old app's own sign-in screen, so the app holds a session of its own, and
+after the update the app must open signed in without being asked again (no test of the client's installs an older
+Android app with a stored session and updates it). WHAT THIS DOES NOT SHOW: a store aged by weeks, and a phone's
+secure chip (an emulator's keystore is software).
 
     python3 tools/qa_runner/android_upgrade_check.py --old old.apk --new new.apk --out out/
 """
@@ -44,6 +46,7 @@ from tools.qa_runner import harness_adapters as host  # noqa: E402
 from tools.qa_runner import harness_lifecycle as lifecycle  # noqa: E402
 from tools.qa_runner import harness_live_probe as probe  # noqa: E402
 from tools.qa_runner import harness_reads_check as reads  # noqa: E402
+from tools.qa_runner.harness_screen import AutomationScreen, ScreenError  # noqa: E402
 from tools.release import check_node_key_survives as keys  # noqa: E402
 
 AGENT, NODE = keys.BASE, keys.NODE
@@ -51,6 +54,8 @@ PACKAGE = host.ANDROID_PACKAGE
 SETTINGS = [f"qa.upgrade.s{i:03d}" for i in range(130)]
 MARKER = "heron-42"
 ROOMS, MESSAGES = 4, 20
+#: What the app draws when it is signed in (the top bar's stop), and when it asks for a sign-in.
+SHELL, LOGIN = "btn_stop_everything", "btn_local_login"
 #: The first start unpacks the embedded Python; an update's first start does it again.
 START_WITHIN_S = 900.0
 
@@ -80,7 +85,7 @@ class Phone:
         """The app started the way the harness's Android leg starts it: the mock model, a test identity that expires."""
         for prop, value in host.android_props({"CIRIS_NODE_IDENTITY_TTL_S": "3300"}, "qa", mock=True):
             self.adb("shell", "setprop", prop, value)
-        for port in (host.AGENT_PORT, host.NODE_PORT):
+        for port in (host.AGENT_PORT, host.NODE_PORT, host.IOS_TEST_PORT):
             self.adb("forward", f"tcp:{port}", f"tcp:{port}")
         self.adb("shell", "am", "force-stop", PACKAGE)
         said = self.said(*lifecycle.ANDROID_START)
@@ -96,6 +101,11 @@ class Phone:
                 return time.monotonic() - t0
             time.sleep(3)
         raise SystemExit(f"the app's backend never served within {seconds:.0f}s: {waits}; {self.said('logcat', '-d', '-t', '40')[-1500:]}")
+
+    def picture(self, name: str) -> None:
+        png = self.adb("exec-out", "screencap", "-p", timeout=60).stdout
+        if png:
+            (self.out / f"{name}.png").write_bytes(png)
 
     def read(self, path: str) -> Optional[bytes]:
         r = self.adb("exec-out", "run-as", PACKAGE, "cat", path, timeout=60)
@@ -114,6 +124,46 @@ class Phone:
         except tarfile.TarError:
             pass
         (dest / "logcat.txt").write_bytes(self.adb("logcat", "-d", "-v", "time", timeout=180).stdout)
+
+
+def app_shows(drv: AutomationScreen, seconds: float) -> str:
+    """`shell` when the app is signed in, `login` when it asks for a sign-in (seen twice, 3 s apart: a start may pass
+    through it), else what was on screen when the wait ran out."""
+    end = time.monotonic() + seconds
+    last, asked = "the app's automation server never answered", 0
+    while time.monotonic() < end:
+        try:
+            tags = {e.test_tag for e in drv.tree()}
+            if SHELL in tags:
+                return "shell"
+            asked = asked + 1 if LOGIN in tags or "input_password" in tags else 0
+            if asked >= 2:
+                return "login"
+            last = f"screen {drv.screen()!r}, tags {sorted(t for t in tags if t)[:25]}"
+        except ScreenError as e:
+            last = str(e)
+        time.sleep(3)
+    return last
+
+
+def sign_in_on_the_app(drv: AutomationScreen) -> Tuple[bool, str]:
+    """The owner signs in on the app's own sign-in screen, so the app keeps a session of its own."""
+    seen = app_shows(drv, 300)
+    if seen == "shell":
+        return True, "the app was signed in already"
+    if seen != "login":
+        return False, seen
+    try:
+        if not any(e.test_tag == "input_password" for e in drv.tree()):
+            drv.click(LOGIN)
+            time.sleep(2)
+        drv.input("input_username", keys.USER)
+        drv.input("input_password", keys.PASSWORD)
+        drv.click("btn_login_submit")
+    except ScreenError as e:
+        return False, str(e)
+    seen = app_shows(drv, 120)
+    return seen == "shell", "signed in on the app's sign-in screen" if seen == "shell" else f"after the sign-in: {seen}"
 
 
 def versions() -> Dict[str, str]:
@@ -274,6 +324,14 @@ def run(old: Path, new: Path, out: Path, serial: str) -> probe.Report:
         phone.keep_logs("old-logs")
         return report
     report.add("old: the assistant is in WORK", wait_work(token).upper().endswith("WORK"), "")
+    # The app was on its wizard while the API set it up. Started again it finds a set-up phone and asks for a sign-in.
+    phone.start()
+    phone.wait_up()
+    drv = AutomationScreen(base_url=f"http://127.0.0.1:{host.IOS_TEST_PORT}")
+    report.add("old: signed in on the app itself", *sign_in_on_the_app(drv))
+    phone.picture("old-signed-in")
+    token = session()
+    wait_work(token)
     counts = use(report, token)
     _, body = probe._call("GET", f"{NODE}/v1/identity", None, "", 30)
     doc = probe._member(body, "data") or probe._member(body) or {}
@@ -292,6 +350,11 @@ def run(old: Path, new: Path, out: Path, serial: str) -> probe.Report:
     report.add("the new app is up on the old data", bool(now.get("agent_version")) and now != was, f"{now} after {took:.0f}s (was {was})")
 
     # 3. what must still be true
+    seen = app_shows(drv, 300)
+    phone.picture("after-the-update")
+    report.add("the app opens signed in, and asks for no sign-in", seen == "shell",
+               "the signed-in shell, with the session the old app stored" if seen == "shell" else
+               f"it asks for a sign-in: the old app's session did not survive" if seen == "login" else seen)
     token = session()
     look(report, token, before, counts)
     if token:

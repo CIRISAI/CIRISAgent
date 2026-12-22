@@ -199,7 +199,10 @@ def _binary_self_check(self_verification: Dict[str, Any]) -> str:
     """
     if self_verification.get("binary_valid"):
         return "verified"
-    return "failed" if self_verification.get("expected_hash") else "unavailable:no_manifest"
+    # Verify folded into the server's library (every desktop): the hash it holds describes Verify's own file, not the
+    # one it runs from, and it says so.
+    embedded = str(self_verification.get("error") or "").startswith("embedded_in_host")
+    return "failed" if self_verification.get("expected_hash") and not embedded else "unavailable:no_manifest"
 
 
 def _build_self_verification_fields(

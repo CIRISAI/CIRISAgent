@@ -1083,6 +1083,13 @@ class TestStartupAttestationReceipts:
         ({"binary_valid": False, "expected_hash": None}, "unavailable:no_manifest", False),
         ({"binary_valid": False}, "unavailable:no_manifest", False),
         ({}, "unavailable:no_manifest", False),
+        # A desktop's real answer: the hash is of Verify's own file, not of the library it runs inside.
+        (
+            {"binary_valid": False, "expected_hash": "ab" * 32, "error": "embedded_in_host: no manifest for host binary"},
+            "unavailable:no_manifest",
+            False,
+        ),
+        ({"binary_valid": False, "expected_hash": "ab" * 32, "error": "Binary hash mismatch"}, "failed", True),
         ({"binary_valid": True, "expected_hash": "ab" * 32}, "verified", False),
     ],
 )

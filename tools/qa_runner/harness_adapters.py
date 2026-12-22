@@ -28,7 +28,7 @@ processes on Windows (a process group stopped with `taskkill /T`; the venv's `Sc
             The engine's node_url is the node the agent folds in (:4243): it keeps serving after a run-without-AI
             first run hands the process to it and :8080 goes away. The app, the suites and leg.agent_url use :8080.
   launch    the wheel's desktop jar (under xvfb-run on Linux) with CIRIS_TEST_MODE, the automation server on :8091,
-            CIRIS_API_URL and CIRIS_NODE_URL at the agent (desktop_launcher.desktop_app_env), the same CIRIS_HOME.
+            CIRIS_API_URL and CIRIS_NODE_URL as the product sets them (desktop_launcher.desktop_app_env), the same CIRIS_HOME.
   health    the automation server answers and has composed a UI, and GET :8080/v1/system/health answers.
   entry     the app reached an entry screen (Setup for a fresh home), a screenshot in the evidence.
   teardown  the app and the agent stopped by their process groups (pidfiles, so a fresh instance can do it), the

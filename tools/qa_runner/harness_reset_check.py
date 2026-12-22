@@ -1,0 +1,265 @@
+"""The reset check: Reset (or Wipe) pressed in the desktop window, on an install started the way a person starts it.
+
+After the leg's first run this closes the leg's agent and app and starts `ciris-agent`, the launcher, which starts
+both. Then, in the window: Me, Data, the act, its confirmation. The agent must come back as a first run with its AI
+assistant, the window must say the act is done, the old session must be refused and must be nowhere in the home. Then
+the wizard runs again with the live key, and the key must outlast a restart.
+
+It deletes a home, so it runs only on a CI runner. The session's value is never printed: what is reported is whether
+it was found.
+
+    python -m tools.qa_runner.harness_reset_check --agent-python <venv python> --home <home> --report <json> --act reset
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from dataclasses import asdict
+from pathlib import Path
+from typing import Callable, List, Optional
+
+from tools.qa_runner import harness_adapters as host
+from tools.qa_runner import harness_live_probe as probe
+from tools.qa_runner.harness_restart_check import restart_env
+from tools.qa_runner.harness_screen import AutomationScreen, ScreenError
+
+AGENT = f"http://127.0.0.1:{host.AGENT_PORT}"
+NODE = f"http://127.0.0.1:{host.NODE_PORT}"
+#: act -> the button on the Data screen, its confirmation, the kind the app's check names
+ACTS = {
+    "reset": ("btn_reset_account", "btn_reset_confirm", "RESET_ACCOUNT"),
+    "wipe": ("btn_wipe_signing_key", "btn_wipe_key_confirm", "WIPE_KEY"),
+}
+RECORD_NAME = b"ciris_reset_check_due"
+
+
+def holders(home: Path, needle: bytes) -> List[str]:
+    """The files under `home` whose bytes hold `needle`, by relative path. Never what is around it."""
+    found = []
+    for path in sorted(home.rglob("*")):
+        try:
+            if path.is_file() and needle in path.read_bytes():
+                found.append(str(path.relative_to(home)))
+        except OSError:
+            continue  # gone or in use: the running agent's own files come and go
+    return found
+
+
+def _until(ask: Callable[[], bool], seconds: float, every: float = 1.0) -> bool:
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        try:
+            if ask():
+                return True
+        except ScreenError:
+            pass
+        time.sleep(every)
+    return False
+
+
+class Window:
+    """The launcher's window, by its automation server."""
+
+    def __init__(self, evidence: Path) -> None:
+        self.drv = AutomationScreen(base_url=f"http://127.0.0.1:{host.TEST_PORT}")
+        self.evidence = evidence
+
+    def shows(self, tag: str) -> bool:
+        return any(e.test_tag == tag for e in self.drv.tree())
+
+    def text(self, tag: str) -> str:
+        return next((e.text or "" for e in self.drv.tree() if e.test_tag == tag), "")
+
+    def press(self, tag: str, seconds: float = 30.0) -> bool:
+        if not _until(lambda: self.shows(tag), seconds):
+            return False
+        try:
+            self.drv.click(tag)
+        except ScreenError:
+            self.drv.scroll_to(tag)
+            self.drv.click(tag)
+        return True
+
+    def still(self, name: str) -> None:
+        self.drv.screenshot(str((self.evidence / f"{name}.png").resolve()))
+
+    def where(self) -> str:
+        try:
+            tags = sorted({e.test_tag for e in self.drv.tree() if e.test_tag})
+            return f"screen {self.drv.screen()!r}, tags {tags[:40]}"
+        except ScreenError as e:
+            return str(e)
+
+
+class Launcher:
+    """`ciris-agent` with its window, as a person's desktop runs it."""
+
+    def __init__(self, python: str, home: Path, evidence: Path) -> None:
+        self.python, self.home, self.evidence = Path(python), home, evidence
+        self.pidfile = home.parent / host.AGENT_PID
+        self.starts = 0
+
+    def start(self) -> Path:
+        self.starts += 1
+        log = self.evidence / f"launcher-{self.starts}.log"
+        env = restart_env(host._agent_env(), self.home)
+        env.update({"CIRIS_TEST_MODE": "true", "CIRIS_TEST_PORT": str(host.TEST_PORT),
+                    "PATH": f"{self.python.parent}{os.pathsep}{env.get('PATH', '')}"})
+        name = self.python.parent / ("ciris-agent.exe" if os.name == "nt" else "ciris-agent")
+        wrap = ["xvfb-run", "-a", "-s", "-screen 0 1600x1200x24"] if sys.platform == "linux" else []
+        host._start([*wrap, str(name)], env, log, self.pidfile, self.home.parent.parent, cwd=self.home.parent)
+        return log
+
+    def stop(self) -> str:
+        said = host._stop(self.pidfile, grace_s=60.0)
+        free, ports = host._free_ports(60.0, "harness reset check")
+        return said if free else f"{said}; ports still held: {ports}"
+
+
+def _sign_in(window: Window) -> bool:
+    """The signed-in shell, signing in with the leg's own user when the window asks for it."""
+    if _until(lambda: window.shows("btn_stop_everything") or window.shows("btn_local_login"), 150):
+        if window.shows("btn_stop_everything"):
+            return True
+        window.press("btn_local_login")
+        if _until(lambda: window.shows("input_password"), 15):
+            window.drv.input("input_username", probe.USERNAME)
+            window.drv.input("input_password", probe.PASSWORD)
+            window.press("btn_login_submit")
+    return _until(lambda: window.shows("btn_stop_everything"), 60)
+
+
+def _session() -> str:
+    _, body = probe._call("POST", f"{NODE}/v1/auth/login", {"username": probe.USERNAME, "password": probe.PASSWORD}, "", 30)
+    token = probe._data(body, "access_token")
+    return token if isinstance(token, str) else ""
+
+
+def _first_run(model: str, evidence: Path) -> "subprocess.CompletedProcess[str]":
+    from ciris_harness import with_ai  # noqa: PLC0415
+
+    argv = [sys.executable, "-m", "ciris_harness", "run", "new_id_with_agent", "--mode", "agent",
+            "--test-url", f"http://127.0.0.1:{host.TEST_PORT}", "--node-url", NODE, "--agent-url", AGENT,
+            "--record", str(evidence / "second_first_run.json"), *with_ai.text_argv(model)]
+    done = subprocess.run(argv, capture_output=True, text=True, timeout=400)
+    (evidence / "second_first_run.log").write_text(done.stdout + done.stderr, encoding="utf-8")
+    return done
+
+
+def _act(report: probe.Report, window: Window, home: Path, act: str) -> bool:
+    """Press the act in the window and read what it left. True when the wizard is there again."""
+    button, confirm, _ = ACTS[act]
+    session = _session()
+    accepted, _ = probe._call("GET", f"{NODE}/v1/auth/me", None, session, 15)
+    if not report.add("session_before", bool(session) and accepted == 200, f"GET /v1/auth/me: {accepted}"):
+        return False
+    reached = window.press("destination_me") and window.press("nav_me_data") and window.press(button)
+    if not report.add("act_opened", reached, "" if reached else window.where()):
+        return False
+    window.still(f"{act}-sheet")
+    if not report.add("act_confirmed", window.press(confirm), window.where()):
+        return False
+
+    def answered() -> bool:
+        if window.shows("btn_data_act_leftover_continue"):  # what stayed is said first, then it goes on
+            window.still(f"{act}-leftover")
+            window.press("btn_data_act_leftover_continue")
+        return window.shows("txt_reset_check_verdict")
+
+    seen = _until(answered, 240)
+    if seen:
+        window.still(f"{act}-verdict")
+    verdict = window.text("txt_reset_check_verdict") if seen else ""
+    done = seen and window.shows("sheet_reset_check") and ("is done" in verdict or "data_check_done" in verdict)
+    report.add("window_says_done", done, f"{verdict!r} {window.text('txt_reset_check_why') if seen else window.where()}")
+    if seen:
+        window.press("btn_reset_check_ok")
+
+    refused, _ = probe._call("GET", f"{NODE}/v1/auth/me", None, session, 15)
+    report.add("old_session_refused", refused == 401, f"GET /v1/auth/me: {refused}")
+    _, body = probe._call("GET", f"{NODE}/v1/auth/signin-state", None, "", 15)
+    claimed = probe._data(body, "claimed")
+    report.add("unclaimed", claimed is False, f"claimed={claimed!r}")
+    kept = holders(home, session.encode())
+    report.add("old_session_gone", not kept, f"found in the home: {'yes, in ' + str(kept) if kept else 'no'}")
+    record = holders(home, RECORD_NAME)
+    report.add("no_check_record", not record, f"found in the home: {'yes, in ' + str(record) if record else 'no'}")
+    # The AI assistant itself is back, not a bare node in its place.
+    status, _ = probe._call("GET", f"{AGENT}/v1/system/health", None, "", 15)
+    report.add("assistant_is_back", status == 200, f"GET :{host.AGENT_PORT}/v1/system/health: {status}")
+    wizard = _until(lambda: window.drv.screen() == "Setup", 60)
+    window.still(f"{act}-after")
+    return report.add("wizard_again", wizard, window.where())
+
+
+def check(python: str, home: Path, evidence: Path, act: str, model_spec: str) -> probe.Report:
+    report = probe.Report()
+    provider, _, model = model_spec.partition(":")
+    logs, kept = home / "logs", home.parent / "logs-first-start"
+    shutil.rmtree(kept, ignore_errors=True)
+    if logs.is_dir():
+        shutil.copytree(logs, kept, symlinks=True)
+    for pidfile in (host.APP_PID, host.AGENT_PID):
+        host._stop(home.parent / pidfile)
+    host._free_ports(60.0, "harness reset check")
+    launcher, window = Launcher(python, home, evidence), Window(evidence)
+    log = launcher.start()
+    try:
+        if not report.add("signed_in_window", _sign_in(window), window.where()):
+            report.tests[-1].why += f"; {host._tail(log)}"
+            return report
+        if not _act(report, window, home, act):
+            return report
+        again = _first_run(model_spec, evidence)
+        if not report.add("set_up_again", again.returncode == 0, f"exit {again.returncode}: {(again.stdout + again.stderr)[-400:]}"):
+            return report
+        time.sleep(10)  # the app's checks and its first billing read are over: what it saved is what stays
+        report.tests.extend(probe.probe(AGENT, 120, 180, provider, model, "", True, str(home)).tests)
+        stopped = launcher.stop()
+        log = launcher.start()
+        back = _until(lambda: host._http_ok(f"{AGENT}/v1/system/health"), 180)
+        if report.add("started_again", back, f"{stopped}; {'' if back else host._tail(log)}"):
+            report.tests.extend(probe.probe(AGENT, 120, 180, provider, model, "", True, str(home)).tests)
+    except ScreenError as e:
+        report.add("window_answers", False, str(e))
+    finally:
+        launcher.stop()
+        if logs.is_dir():
+            shutil.copytree(logs, evidence / f"{act}-logs", dirs_exist_ok=True)
+        if kept.is_dir():  # the log gate reads the first agent's logs after the suites
+            shutil.rmtree(logs, ignore_errors=True)
+            shutil.copytree(kept, logs, symlinks=True, dirs_exist_ok=True)
+    return report
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--agent-python", required=True)
+    ap.add_argument("--home", required=True)
+    ap.add_argument("--report", required=True)
+    ap.add_argument("--act", choices=sorted(ACTS), default="reset")
+    ap.add_argument("--model", default=os.environ.get("HARNESS_MODEL", ""))
+    args = ap.parse_args(argv)
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        print("refused: this deletes a CIRIS home and its keys, and runs only on a CI runner", file=sys.stderr)
+        return 2
+    if args.model.partition(":")[0] in ("", "mock"):
+        print("the reset check needs a real provider: the mock model is not saved in the home", file=sys.stderr)
+        return 2
+    out = Path(args.report)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    report = check(args.agent_python, Path(args.home), out.parent, args.act, args.model)
+    out.write_text(json.dumps(asdict(report), indent=2) + "\n", encoding="utf-8")
+    for case in report.tests:
+        print(f"{case.status:7s} {case.name}: {case.why}", flush=True)
+    return 0 if report.tests and all(c.status == "passed" for c in report.tests) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

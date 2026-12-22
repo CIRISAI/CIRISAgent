@@ -24,3 +24,10 @@ suites:
     report: "{evidence}/live.json"
     format: json
     timeout_minutes: 16
+  restart:
+    says: "a desktop agent stopped and started again still has the AI the wizard saved, with none of the runner's keys"
+    legs: [linux, macos, windows]
+    cmd: "{harness_python} -m tools.qa_runner.harness_restart_check --agent-python {agent_python} --home {ciris_home} --report {evidence}/restart.json"
+    report: "{evidence}/restart.json"
+    format: json
+    timeout_minutes: 12

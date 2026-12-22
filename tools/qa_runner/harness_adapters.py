@@ -474,7 +474,7 @@ class AgentDesktopHost:
         if not facts.jar:
             raise LegFailed(f"{wheel.name} installed no CIRIS-*.jar in ciris_engine/desktop_app/: the build vendors "
                             "it before the wheel (tools/dev/harness_build.py wheel)")
-        leg.vars.update({"agent_python": str(paths.python), "agent_jar": facts.jar})
+        leg.vars.update({"agent_python": str(paths.python), "agent_jar": facts.jar, "harness_python": sys.executable})
         leg.info.update({"agent_wheel": wheel.name, "jar": Path(facts.jar).name, "ciris-agent": facts.agent,
                          "ciris-server": facts.server, "ciris-client": facts.client,
                          "agent_commit": os.environ.get("HARNESS_AGENT_BUILT", "")})

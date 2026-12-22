@@ -357,8 +357,19 @@ def _no_key(report: probe.Report, window: Window, provider: str, model: str) -> 
     report.add("says_so_in_chat", "LLM" in str(probe._data(body, "response")), f"{probe._data(body, 'response')!r}")
     ok, said = probe._set_llm(NODE, token, provider, model, probe_key(provider))
     if report.add("key_saved", ok, said):
+        # The save writes the home's .env and leaves a note; the agent reads both about a second later and starts the
+        # AI. Asked sooner, it still says no key is set (run 51157784683), so this waits for it and says how long.
+        t0 = time.monotonic()
+        read = _until(lambda: _key_is_read(token), 30, every=0.5)
+        report.add("the_agent_reads_the_saved_key", read, f"{time.monotonic() - t0:.1f} s after the save" if read
+                   else "GET /v1/setup/config still says llm_api_key_set=false 30 s after the save")
         report.tests.extend(probe.probe(AGENT, 60, 120, provider, model, "", True).tests)
         window.still("no-key-after-saving-one")
+
+
+def _key_is_read(token: str) -> bool:
+    _, body = probe._call("GET", f"{AGENT}/v1/setup/config", None, token, 15)
+    return probe._data(body, "llm_api_key_set") is True
 
 
 def probe_key(provider: str) -> str:

@@ -154,3 +154,12 @@ def test_an_unclaimed_node_names_no_owner(monkeypatch):
     monkeypatch.setattr(rc.probe, "_call", lambda *a: (0, "no answer: refused"))
     assert rc._owner() == ""
 
+
+def test_the_saved_key_counts_as_read_only_when_the_agent_says_so(monkeypatch):
+    monkeypatch.setattr(rc.probe, "_call", lambda *a: (200, '{"data": {"llm_api_key_set": false, "llm_model": "m"}}'))
+    assert rc._key_is_read("t") is False
+    monkeypatch.setattr(rc.probe, "_call", lambda *a: (200, '{"data": {"llm_api_key_set": true}}'))
+    assert rc._key_is_read("t") is True
+    monkeypatch.setattr(rc.probe, "_call", lambda *a: (0, "no answer: refused"))
+    assert rc._key_is_read("t") is False
+

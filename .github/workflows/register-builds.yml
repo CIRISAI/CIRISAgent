@@ -64,6 +64,8 @@ jobs:
         with: {ref: "${{ github.sha }}", persist-credentials: false}
       - uses: actions/setup-python@v6
         with: {python-version: "3.12"}
+      # THIS VERSION STAYS for every build registered with it: the blob carries the tool's version, and a second blob for
+      # one version and target loses that version on every node. A release never registered before may use a newer one.
       - run: pip install "ciris-verify==25.2.0"
       - uses: actions/download-artifact@v4
         with: {name: trees, path: "${{ runner.temp }}/trees"}

@@ -1,5 +1,6 @@
 """A build is registered on every node or refused, and never in a form that makes installed agents read it as changed."""
 
+import hashlib
 from pathlib import Path
 
 import pytest
@@ -31,6 +32,7 @@ def nodes(monkeypatch, tree, tmp_path_factory):
         payload = {n: "a1" + rb.HEAD + "58" + rb.STANDS_ON for n in rb.NODES}
 
     state = Nodes()
+    state.rows = {}
     state.held, state.sent = {}, []  # node -> (files, seconds); the argv of every send
     files = rb.tree_hashes(tree)
 
@@ -41,6 +43,9 @@ def nodes(monkeypatch, tree, tmp_path_factory):
         if url.endswith("/v1/builds/draft"):
             assert body["kind"] == "file_manifest" and body["pipeline_key_id"].endswith(rb.PIPELINE_KEY)
             return 200, {"payload": state.payload[node]}
+        if "/v1/builds/ciris-agent/" in url:
+            assert url.endswith(f"/{V}?target=python-source-tree")
+            return 200, {"rows": state.rows.get(node, [])}
         assert f"/v1/builds/{V}?project=ciris-agent&target=python-source-tree" in url
         if node not in state.held:
             return 404, None
@@ -146,6 +151,25 @@ def test_a_moved_tag_is_not_signed(nodes, tree, send):
 def test_the_known_versions():
     assert len(rb.KNOWN_TREES) == 12 and {"2.18.0", "3.0.11", "3.0.13"} <= set(rb.KNOWN_TREES)
     assert all(len(h) == 64 for h in rb.KNOWN_TREES.values())
+
+
+OURS = hashlib.sha256(b"blob").hexdigest()
+
+
+@pytest.mark.parametrize("stands", [True, False])
+@pytest.mark.parametrize("other", ["cd" * 32, None])
+def test_another_blob_on_any_node_stops_it_before_anything_is_sent(nodes, tree, stands, other):
+    """Standing or refused: a second blob for one version loses it everywhere."""
+    nodes.rows[rb.NODES[2]] = [{"manifest_hash": OURS, "stands": True}, {"manifest_hash": other, "stands": stands}]
+    with pytest.raises(rb.RegisterError, match="another blob"):
+        go(tree)
+    assert nodes.sent == []
+
+
+def test_our_own_blob_is_no_obstacle(nodes, tree):
+    nodes.rows[rb.NODES[1]] = [{"manifest_hash": OURS, "stands": False}]
+    go(tree)
+    assert len(nodes.sent) == 3
 
 
 def test_no_address_that_spreads_over_nodes():

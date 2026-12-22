@@ -202,6 +202,23 @@ def check_draft(node: str, version: str, target: str, blob: Path) -> None:
                             "HEAD or STANDS_ON in this script is out of date")  # fmt: skip
 
 
+def check_rows(node: str, version: str, target: str, blob: Path) -> None:
+    """Every row `node` holds about this build, standing or not, names the blob about to be sent.
+
+    Two blobs under one version and target from one key refuse each other for good: the version answers 404 and
+    nothing repairs it. The blob carries its tool's version, so the same files made with another ciris-verify count
+    as another blob, and rows reach the other nodes by themselves."""
+    ours = hashlib.sha256(blob.read_bytes()).hexdigest()
+    status, body = _call(f"{node}/v1/builds/{PROJECT}/{version}?target={target}")
+    rows = body.get("rows") if isinstance(body, dict) else None
+    if status != 200 or not isinstance(rows, list):
+        raise RegisterError(f"{node}: listing the rows of {version} answered {status}")
+    others = [r for r in rows if not isinstance(r, dict) or r.get("manifest_hash") != ours]
+    if others:
+        raise RegisterError(f"{node} holds {len(others)} row(s) about {version} {target} with another blob than {ours[:16]}…; "
+                            "sending this one would lose the version on every node")  # fmt: skip
+
+
 def register(version: str, target: str, tree: Path, nodes: List[str], send: bool) -> None:
     want = tree_hashes(tree)
     check_known(version, target, want)
@@ -228,6 +245,7 @@ def register(version: str, target: str, tree: Path, nodes: List[str], send: bool
         for node in nodes:
             check_node(node)
             check_draft(node, version, target, blob)
+            check_rows(node, version, target, blob)
             held = standing(node, version, target)
             if held is None:
                 todo.append(node)

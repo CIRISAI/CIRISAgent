@@ -541,7 +541,7 @@ def _save_and_reload_config(setup: SetupCompleteRequest) -> Path:
     # Verify key env vars were loaded
     openai_key = os.getenv("OPENAI_API_KEY")
     openai_base = os.getenv("OPENAI_API_BASE")
-    logger.info(f"[Setup Complete] After reload - OPENAI_API_KEY: {openai_key[:20] if openai_key else '(not set)'}...")
+    logger.info(f"[Setup Complete] After reload - OPENAI_API_KEY: {'set' if openai_key else '(not set)'}")
     logger.info(f"[Setup Complete] After reload - OPENAI_API_BASE: {openai_base}")
 
     return config_path

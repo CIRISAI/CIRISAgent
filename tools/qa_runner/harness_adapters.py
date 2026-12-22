@@ -368,11 +368,10 @@ def _group_runs(pgid: int) -> bool:
         return False
     except PermissionError:
         return True
-    r = subprocess.run(["ps", "-A", "-o", "pgid=,stat="], capture_output=True, text=True, timeout=30)
-    if r.returncode != 0:
-        return True
-    rows = [line.split() for line in r.stdout.splitlines()]
-    return any(len(x) == 2 and x[0] == str(pgid) and not x[1].startswith("Z") for x in rows)
+    from tools.qa_runner.platform_procs import group_states  # noqa: PLC0415
+
+    states = group_states(pgid)
+    return True if states is None else any(state != "Z" for state in states)
 
 
 def _stop(pidfile: Path, grace_s: float = 20.0) -> str:

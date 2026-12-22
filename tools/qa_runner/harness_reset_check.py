@@ -37,8 +37,10 @@ ACTS = {
     "wipe": ("btn_wipe_signing_key", "btn_wipe_key_confirm", "WIPE_KEY"),
 }
 #: What the app's own record of a due check is made of (client 0.6.19). It holds the app's session, so none of these may
-#: be in the home; the record belongs in the app's own store. The app names the act in its log too, which is no record.
+#: be in the home; the record belongs in the app's own store. The app's log names the act in plain words, which is no
+#: record, so under logs/ only the record's own name and its JSON count.
 RECORD_MARKS = ("RESET_ACCOUNT", "WIPE_KEY", "ciris_reset_check_due")
+LOG_MARKS = ('"kind":"RESET_ACCOUNT"', '"kind":"WIPE_KEY"', "ciris_reset_check_due")
 
 
 def holders(home: Path, needle: bytes) -> List[str]:
@@ -54,9 +56,13 @@ def holders(home: Path, needle: bytes) -> List[str]:
 
 
 def record_marks(home: Path) -> List[str]:
-    """`mark in file` for every mark of the app's record found in the home, its logs aside."""
-    return [f"{mark} in {name}" for mark in RECORD_MARKS for name in holders(home, mark.encode())
-            if Path(name).parts[0] != "logs"]
+    """`mark in file` for every mark of the app's record found in the home."""
+    found = []
+    for marks, in_logs in ((RECORD_MARKS, False), (LOG_MARKS, True)):
+        for mark in marks:
+            found += [f"{mark} in {name}" for name in holders(home, mark.encode())
+                      if (Path(name).parts[0] == "logs") is in_logs]
+    return found
 
 
 def _until(ask: Callable[[], bool], seconds: float, every: float = 1.0) -> bool:

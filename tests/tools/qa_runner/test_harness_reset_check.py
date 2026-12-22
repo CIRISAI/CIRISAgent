@@ -28,3 +28,5 @@ def test_the_apps_record_is_found_in_the_settings_and_its_log_line_is_not_a_reco
     assert rc.record_marks(tmp_path) == []
     (tmp_path / ".env").write_text('OPENAI_API_KEY="{"kind":"RESET_ACCOUNT"}"\n')
     assert rc.record_marks(tmp_path) == ["RESET_ACCOUNT in .env"]
+    (tmp_path / "logs" / "app.log").write_text('saved {"kind":"RESET_ACCOUNT","session":"x"}\n')
+    assert rc.record_marks(tmp_path) == ["RESET_ACCOUNT in .env", '"kind":"RESET_ACCOUNT" in logs/app.log']

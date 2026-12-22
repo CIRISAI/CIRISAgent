@@ -1108,26 +1108,46 @@ class StateScreen(Protocol):
     def state(self) -> dict[str, object]: ...
 
 
-def facts(device: str, drv: StateScreen) -> dict[str, Union[str, bool]]:
-    """The engine's `facts` part (CIRISHarness v0.9.0, facts.py): what is true of this device and not a choice.
+#: Real providers the wizard reaches through "Another provider" (a typed address, key and model). The engine types the
+#: address it knows for the provider (ciris_harness.with_ai.BASE_URLS).
+OTHER_PROVIDERS = frozenset({"openrouter", "deepinfra"})
 
-    One fact: `device.on_device`, as the app itself reports it (`GET /state` `onDeviceModel`): a phone offers a
+
+def ai_answers(model: str) -> dict[str, Union[str, bool]]:
+    """The provider the wizard must pick for the run's `model`. The mock asks nothing: it answers whatever was picked.
+
+    Unsaid, the plan takes the shortest way, a server the person runs, so a live desktop run checked
+    http://localhost:11434 and stopped there (run 51062876874). A provider with no way in is refused by name."""
+    provider = model.strip().partition(":")[0]
+    if provider in ("", MOCK_PROVIDER):
+        return {}
+    if provider not in OTHER_PROVIDERS:
+        raise ValueError(f"model {model!r}: the wizard cannot be driven to {provider!r}; it can to {sorted(OTHER_PROVIDERS)}")
+    return {"provider": "other_provider"}
+
+
+def facts(device: str, drv: StateScreen) -> dict[str, Union[str, bool]]:
+    """The engine's `facts` part (CIRISHarness v0.9.0, facts.py): what the plan must know before it is made.
+
+    On a run with a real provider, which one the wizard picks (`ai_answers`, from HARNESS_MODEL). And one fact of the
+    device: `device.on_device`, as the app itself reports it (`GET /state` `onDeviceModel`): a phone offers a
     model on the device and a desktop does not, and the plan to `new_id_with_agent` differs by it. It is asked once,
     after the app is up and before the plan, and sits UNDER every explicit answer (default < fact < observed <
     spec < asked).
 
-    ONLY THAT KEY, and only when the app says it. The engine refuses, by name and before any step, a key the cards
+    THAT KEY only when the app says it. The engine refuses, by name and before any step, a key the cards
     do not declare, and the cards and the app come from one client release: an app that reports the member has cards
     that declare the input, and one that does not (a client before the member existed, a desktop) offers no fact,
     so its plan is what it was before there were facts. An app that does not answer `/state` offers none either.
     """
+    said = ai_answers(os.environ.get("HARNESS_MODEL", ""))
     try:
         value = drv.state().get(ON_DEVICE_STATE_KEY)
     except ScreenError:
-        return {}
+        return said
     if isinstance(value, (bool, str)):
-        return {ON_DEVICE_FACT: value}
-    return {}
+        said[ON_DEVICE_FACT] = value
+    return said
 
 
 def host_parts(host_fields: "set[str] | frozenset[str]") -> dict[str, object]:

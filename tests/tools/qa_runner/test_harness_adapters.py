@@ -220,3 +220,16 @@ def test_the_android_mirror_keeps_the_last_copy_on_a_failed_read(tmp_path) -> No
     out.write_text("kept")
     assert mirror.pull(str(tmp_path / "no-adb"), "emulator-5554", "pkg", "f", out) is False
     assert out.read_text() == "kept"
+
+
+def test_a_live_run_tells_the_plan_which_provider_to_pick(monkeypatch):
+    class Desktop:
+        def state(self):
+            return {"onDeviceModel": False}
+
+    monkeypatch.setenv("HARNESS_MODEL", "openrouter:qwen/qwen3.6-35b-a3b")
+    assert ha.facts("app", Desktop()) == {"provider": "other_provider", "device.on_device": False}
+    monkeypatch.setenv("HARNESS_MODEL", "mock:llm")
+    assert ha.facts("app", Desktop()) == {"device.on_device": False}
+    with pytest.raises(ValueError, match="anthropic"):
+        ha.ai_answers("anthropic:claude")

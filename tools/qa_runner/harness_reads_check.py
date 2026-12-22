@@ -8,8 +8,9 @@ store, where every read is quick whatever it does, so this fills one first and t
 - SIX AT ONCE: as the app does when Chats opens;
 - WHILE WRITING: the same reads while messages are being written, which is when a mail pass runs.
 
-Each has a ceiling on its middle and its slowest read. The ceilings are wide: they are for a shared CI emulator, and
-the fault they are there for was ten times over them. Then the node's own log is read: it writes a line for every
+Each has a ceiling on its middle and its slowest read. The ceilings are wide: on a shared CI emulator the middle
+read was 21 to 47 ms and the slowest 262 ms (run 51134747815), and the released pair on a computer whose key is in
+a TPM was over them (middle 734 ms alone, 2,623 ms six at once). Then the node's own log is read: it writes a line for every
 request of a second or more, with how often the owner's key was opened meanwhile, and one for every slow mail pass.
 
 WHAT THIS DOES NOT SHOW: how long a phone's secure chip takes to open a key (an emulator's keystore is software), and
@@ -40,8 +41,8 @@ MESSAGES = 20
 #: Seconds each of the three ways of reading runs.
 WINDOW_S = 40.0
 #: The ceilings, ms: the middle read and the slowest, in each way of reading.
-MIDDLE_MS = 1500
-SLOWEST_MS = 8000
+MIDDLE_MS = 500
+SLOWEST_MS = 5000
 #: The lists the app reads when Chats opens. Each room adds its own two (the room, and its messages).
 LISTS = ("/v1/communities", "/v1/self/invites", "/v1/notes", "/v1/contacts")
 #: The reads server 0.7.6 answers without opening the owner's key (CIRISServer, communities.rs `read_mail_unless_busy`).

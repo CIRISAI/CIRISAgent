@@ -21,3 +21,11 @@ stills:
   - {name: review, device: app, after: CSD-083.agent_go_on, caption: "the review before Apply, after the provider check"}
   - {name: applying, device: app, after: CSD-147.review_apply, caption: "Apply running"}
   - {name: landed, device: app, caption: "where the first run ends: the app's first screen"}
+suites:
+  reads:
+    says: "what the app reads when Chats opens stays quick on a store with rooms and messages: alone, six at once, and while messages are written"
+    legs: all
+    cmd: "{agent_python} -m tools.qa_runner.harness_reads_check --node-url {node_url} --report {evidence}/reads.json --home={ciris_home} --serial={serial}"
+    report: "{evidence}/reads.json"
+    format: json
+    timeout_minutes: 10

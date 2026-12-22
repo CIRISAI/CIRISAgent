@@ -458,7 +458,7 @@ class AgentDesktopHost:
         paths = LegPaths(Path(leg.work), Path(leg.evidence))
         # Set before the mesh clock: the log gate measures {incidents_log} as the clock starts (the `node` step).
         leg.vars.update({"incidents_log": str(paths.incidents_log), "llm_args": llm_args(leg),
-                         "ciris_home": str(paths.home), "java": java})
+                         "ciris_home": str(paths.home), "java": java, "serial": ""})  # serial: a phone leg's
         leg.info["java"] = f"{java} ({version})"
         display = "xvfb-run" if self.platform == "linux" else "the runner's desktop session"
         return f"no device: the desktop app runs on the runner itself ({display}; Java {version})"
@@ -742,7 +742,7 @@ class IOSHost:
             raise LegFailed(f"the simulator {udid} never finished booting: {_said(status)}")
         # a phone leg has no agent venv: a suite's {agent_python} is the harness's own interpreter (standard library
         # suites only, e.g. tools.qa_runner.harness_live_probe)
-        leg.vars.update({"udid": udid, "llm_args": llm_args(leg), "agent_python": sys.executable})
+        leg.vars.update({"udid": udid, "llm_args": llm_args(leg), "agent_python": sys.executable, "serial": ""})
         leg.info["simulator"] = f"{pick.get('name', '?')} {udid}"
         return f"simulator {pick.get('name', '?')} ({udid}) booted"
 

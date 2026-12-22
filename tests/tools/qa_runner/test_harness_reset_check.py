@@ -58,3 +58,20 @@ def test_only_the_key_line_is_emptied(tmp_path):
     assert (tmp_path / ".env").read_text() == 'A="1"\nOPENAI_API_KEY=""\nOPENAI_MODEL="m"\n'
     (tmp_path / ".env").write_text("A=1\n")
     assert not rc.empty_the_key(tmp_path)
+
+
+def test_the_clock_keeps_the_first_sight_of_each_thing(monkeypatch):
+    now, up, log = [100.0], [True], ["First run check result: false\n"]
+    monkeypatch.setattr(rc.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(rc, "_open", lambda port: up[0])
+    monkeypatch.setattr(rc, "window_log", lambda: log[0])
+    clock = rc.Clock()
+    for at, port, line in ((101, True, ""), (102, False, ""), (103, False, ""), (109, True, "First run check result: true\n")):
+        now[0], up[0] = float(at), port
+        log[0] += line
+        clock.look()
+    assert clock.seen == {
+        "node port closed": 2.0,
+        "node port open again": 9.0,
+        "app read 'true' as its first-run answer": 9.0,
+    }

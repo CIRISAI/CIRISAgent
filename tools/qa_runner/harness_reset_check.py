@@ -17,12 +17,13 @@ import argparse
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import time
 from dataclasses import asdict
 from pathlib import Path
-from typing import Callable, List, Optional
+from typing import Callable, Dict, List, Optional
 
 from tools.qa_runner import harness_adapters as host
 from tools.qa_runner import harness_live_probe as probe
@@ -36,6 +37,8 @@ ACTS = {
     "reset": ("btn_reset_account", "btn_reset_confirm", "RESET_ACCOUNT"),
     "wipe": ("btn_wipe_signing_key", "btn_wipe_key_confirm", "WIPE_KEY"),
 }
+#: The app's log line with its answer to "is this a first run?"
+FIRST_RUN_LINE = "First run check result:"
 #: Not a reset: the same install started with its key line empty.
 NO_KEY = "no-key"
 #: What the app's own record of a due check is made of (client 0.6.19). It holds the app's session, so none of these may
@@ -65,6 +68,48 @@ def record_marks(home: Path) -> List[str]:
             found += [f"{mark} in {name}" for name in holders(home, mark.encode())
                       if (Path(name).parts[0] == "logs") is in_logs]
     return found
+
+
+def _open(port: int) -> bool:
+    with socket.socket() as s:
+        s.settimeout(0.5)
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
+def window_log() -> str:
+    """The app's console output, also after a reset deleted the file: Linux keeps it readable through the process."""
+    for proc in Path("/proc").glob("[0-9]*"):
+        try:
+            argv = (proc / "cmdline").read_bytes().split(b"\0")
+            if argv[0].endswith(b"java") and any(b"CIRIS-" in a and a.endswith(b".jar") for a in argv):
+                return (proc / "fd" / "1").read_text(encoding="utf-8", errors="replace")
+        except (OSError, IndexError):
+            continue
+    return ""
+
+
+class Clock:
+    """What happened when, in seconds after the confirm: each thing once, at its first sight."""
+
+    def __init__(self) -> None:
+        self.t0 = time.monotonic()
+        self.seen: Dict[str, float] = {}
+        self._closed = False
+        self._lines = window_log().count(FIRST_RUN_LINE)
+
+    def note(self, what: str) -> None:
+        self.seen.setdefault(what, round(time.monotonic() - self.t0, 1))
+
+    def look(self) -> None:
+        up = _open(host.NODE_PORT)
+        if not up:
+            self._closed = True
+            self.note("node port closed")
+        elif self._closed:
+            self.note("node port open again")
+        lines = [x for x in window_log().splitlines() if FIRST_RUN_LINE in x]
+        if len(lines) > self._lines:
+            self.note(f"app read {lines[self._lines].split(FIRST_RUN_LINE)[1].strip()!r} as its first-run answer")
 
 
 def _until(ask: Callable[[], bool], seconds: float, every: float = 1.0) -> bool:
@@ -184,13 +229,16 @@ def _act(report: probe.Report, window: Window, home: Path, act: str) -> bool:
     window.still(f"{act}-sheet")
     if not report.add("act_confirmed", window.press(confirm), window.where()):
         return False
-    t0 = time.monotonic()
+    clock = Clock()
+    t0 = clock.t0
     early: set[str] = set()
 
     def answered() -> bool:
         if time.monotonic() - t0 < 30:  # the record is written as the act is answered, before the agent is back
             early.update(record_marks(home))
+        clock.look()
         if window.shows("btn_data_act_leftover_continue"):  # what stayed is said first, then it goes on
+            clock.note("the window said what stays until the restart")
             window.still(f"{act}-leftover")
             window.press("btn_data_act_leftover_continue")
         return window.shows("txt_reset_check_verdict")
@@ -200,6 +248,8 @@ def _act(report: probe.Report, window: Window, home: Path, act: str) -> bool:
     if seen:
         window.still(f"{act}-verdict")
     verdict = window.text("txt_reset_check_verdict") if seen else ""
+    came_back = "node port open again" in clock.seen
+    report.add("backend_went_and_came_back", came_back, f"seconds after the confirm: {clock.seen}")
     done = seen and window.shows("sheet_reset_check") and ("is done" in verdict or "data_check_done" in verdict)
     report.add("window_says_done", done, f"{took}: {verdict!r} {window.text('txt_reset_check_why') if seen else window.where()}")
     if seen:

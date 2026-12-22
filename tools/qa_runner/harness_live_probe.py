@@ -9,7 +9,8 @@ API, as the app's chat does, and reads back that a real model answered:
   agent_health     GET /v1/system/health answers 200
   signed_in        POST /v1/auth/login with the first run's own account
   not_mock         GET /v1/telemetry/unified lists no mock LLM service (a live run never falls back to mock)
-  llm_set          PUT /v1/setup/llm points the agent at the asked provider and model (the cards cannot pick it yet)
+  wizard_saved     with --by-wizard: GET /v1/setup/config names the asked provider and model and holds a key
+  llm_set          otherwise: PUT /v1/setup/llm points the agent at the asked provider and model (the cards cannot pick it yet)
   reached_work     the agent left WAKEUP within the limit (its wakeup steps are live LLM calls)
   answered         POST /v1/agent/interact returns a non-empty answer that is not a mock or an error line
 
@@ -89,6 +90,27 @@ def _data(text: str, key: str) -> object:
     return inner if inner is not None else _member(text, key)
 
 
+#: Where each provider answers, as the wizard has to have saved it.
+PROVIDER_HOSTS = {
+    "openrouter": "openrouter.ai",
+    "deepinfra": "api.deepinfra.com",
+    "together": "api.together.xyz",
+    "groq": "api.groq.com",
+}
+
+
+def _wizard_saved(agent: str, token: str, provider: str, model: str) -> Tuple[bool, str]:
+    """The setup the wizard wrote names the asked provider and model, and holds a key (client 0.6.19 and later).
+
+    Read, never written: setting the model here would hide a wizard that saved the wrong one."""
+    status, body = _call("GET", f"{agent}/v1/setup/config", None, token, 30)
+    url, got, held = (_data(body, k) for k in ("llm_base_url", "llm_model", "llm_api_key_set"))
+    said = f"{status} base_url={url!r} model={got!r} key_set={held!r}"
+    host = PROVIDER_HOSTS.get(provider, "")
+    right = status == 200 and got == model and held is True and (not host or host in str(url or ""))
+    return right, said if right else f"{said}; asked {provider}:{model}"
+
+
 def _set_llm(agent: str, token: str, provider: str, model: str, key_env: str) -> Tuple[bool, str]:
     """Point the agent at the asked provider through PUT /v1/setup/llm, the write the app's LLM Settings makes.
 
@@ -113,7 +135,7 @@ def _is_answer(text: str) -> Tuple[bool, str]:
 
 
 def probe(agent: str, work_within_s: float, answer_within_s: float, provider: str = "", model: str = "",
-          key_env: str = "") -> Report:
+          key_env: str = "", by_wizard: bool = False) -> Report:
     report = Report()
     status, body = _call("GET", f"{agent}/v1/system/health", None, "", 15)
     if not report.add("agent_health", status == 200, f"{status} {body[:160]}"):
@@ -135,7 +157,11 @@ def probe(agent: str, work_within_s: float, answer_within_s: float, provider: st
                f"{len(names)} services; LLM services {llm or 'none named'}; mock services {mocks or 'none'}"
                if status == 200 else f"{status} {body[:200]}")
 
-    if provider:
+    if provider and by_wizard:
+        ok, said = _wizard_saved(agent, token, provider, model)
+        if not report.add("wizard_saved", ok, said):
+            return report
+    elif provider:
         ok, said = _set_llm(agent, token, provider, model, key_env)
         if not report.add("llm_set", ok, said):
             return report
@@ -184,13 +210,16 @@ def main() -> int:
     ap.add_argument("--model", default=os.environ.get("HARNESS_MODEL", ""),
                     help="<provider>:<model id>; set through PUT /v1/setup/llm before the question (default: HARNESS_MODEL)")
     ap.add_argument("--key-env", default="", help="the environment variable holding the key (default: by provider)")
+    ap.add_argument("--by-wizard", action="store_true",
+                    help="the wizard chose the model: check what it saved and set nothing (client 0.6.19 and later)")
     args = ap.parse_args()
     provider, _, model = args.model.partition(":")
     if provider in ("", "mock"):
         provider = model = ""
     key_env = args.key_env or {"openrouter": "OPENROUTER_API_KEY", "anthropic": "ANTHROPIC_API_KEY",
                                "deepinfra": "DEEPINFRA_API_KEY"}.get(provider, "")
-    report = probe(args.agent_url.rstrip("/"), args.work_within_s, args.answer_within_s, provider, model, key_env)
+    report = probe(args.agent_url.rstrip("/"), args.work_within_s, args.answer_within_s, provider, model, key_env,
+                   by_wizard=args.by_wizard)
     out = Path(args.report)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(asdict(report), indent=2) + "\n", encoding="utf-8")

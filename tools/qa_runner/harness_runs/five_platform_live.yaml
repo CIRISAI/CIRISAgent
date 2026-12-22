@@ -7,7 +7,8 @@
 # install starts; the wizard's provider, model and key are what the agent wakes up on. The `live` suite
 # (tools/qa_runner/harness_live_probe.py, standard library only so it runs on a phone leg too) then reads that no
 # mock service is registered, that the agent reached WORK (its wakeup steps are live calls), and that one plain
-# question gets a real answer. A missing key is an error here, not `unimplemented`: this spec exists to be live.
+# question gets a real answer. `--by-wizard`: the suite checks what the wizard saved and sets nothing, so a wizard
+# that saved the wrong model fails here (client 0.6.19; before it, the cards could not pick this provider). A missing key is an error here, not `unimplemented`: this spec exists to be live.
 harness_run: 1
 run: five_platform_live
 says: "a new CIRIS ID with an AI assistant on a real provider, made through the wizard on each platform leg, and one question answered by the live model"
@@ -19,7 +20,7 @@ suites:
   live:
     says: "the agent the wizard configured answers one question on the live model, and no mock service is registered"
     legs: all
-    cmd: "{agent_python} -m tools.qa_runner.harness_live_probe --agent-url {agent_url} --report {evidence}/live.json"
+    cmd: "{agent_python} -m tools.qa_runner.harness_live_probe --agent-url {agent_url} --report {evidence}/live.json --by-wizard"
     report: "{evidence}/live.json"
     format: json
     timeout_minutes: 16

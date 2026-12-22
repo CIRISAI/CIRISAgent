@@ -1068,3 +1068,38 @@ class TestStartupAttestationReceipts:
             "scheduled — otherwise a fast verifier could finish before the "
             "timestamp is recorded and budget arithmetic would underflow."
         )
+
+
+# ---------------------------------------------------------------------------
+# What Verify says about its own binary, through to the shutdown decision
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "said, word, stops",
+    [
+        ({"binary_valid": False, "expected_hash": "ab" * 32}, "failed", True),
+        # The manifest lists other platforms only (a partly published Verify release).
+        ({"binary_valid": False, "expected_hash": None}, "unavailable:no_manifest", False),
+        ({"binary_valid": False}, "unavailable:no_manifest", False),
+        ({}, "unavailable:no_manifest", False),
+        ({"binary_valid": True, "expected_hash": "ab" * 32}, "verified", False),
+    ],
+)
+def test_only_a_binary_that_differs_from_its_manifest_stops_the_agent(said, word, stops):
+    from ciris_engine.logic.services.infrastructure.authentication.attestation.result_builder import (
+        _build_self_verification_fields,
+    )
+
+    check = _build_self_verification_fields(said, {})["binary_self_check"]
+    assert check == word
+
+    svc = TestCheckIntegrityDegradation()._make_service()
+    svc._baseline_attestation = _make_result(binary_ok=True)
+    with patch(
+        "ciris_engine.logic.services.infrastructure.authentication.service.request_global_shutdown"
+    ) as mock_shutdown:
+        svc._check_integrity_degradation(
+            _make_result(binary_ok=bool(said.get("binary_valid")), binary_self_check=check)
+        )
+    assert mock_shutdown.called is stops

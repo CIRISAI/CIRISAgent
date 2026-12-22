@@ -189,6 +189,19 @@ def _build_module_integrity_fields(module_integrity: Dict[str, Any]) -> Dict[str
     }
 
 
+def _binary_self_check(self_verification: Dict[str, Any]) -> str:
+    """`verified`, `failed`, or `unavailable:no_manifest` when there was nothing to compare the binary with.
+
+    Verify answers `binary_valid: false` for all of: a hash that differs, a manifest that does not list this
+    platform, and no manifest at all. Only the first carries the `expected_hash` it was held against, and only the
+    first is evidence of tampering. Called `failed` alike, a Verify release published for some platforms would have
+    shut down running agents on the others (`_check_integrity_degradation`).
+    """
+    if self_verification.get("binary_valid"):
+        return "verified"
+    return "failed" if self_verification.get("expected_hash") else "unavailable:no_manifest"
+
+
 def _build_self_verification_fields(
     self_verification: Dict[str, Any],
     python_integrity: Dict[str, Any],
@@ -204,7 +217,7 @@ def _build_self_verification_fields(
         functions_passed = python_integrity.get("modules_passed")
 
     return {
-        "binary_self_check": "verified" if self_verification.get("binary_valid") else "failed",
+        "binary_self_check": _binary_self_check(self_verification),
         "binary_hash": self_verification.get("binary_hash"),
         "function_self_check": "verified" if self_verification.get("functions_valid") else "failed",
         "functions_checked": functions_checked,

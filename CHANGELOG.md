@@ -22,6 +22,7 @@ The agent on the next ciris-server and ciris-client (not pinned yet).
 - A failed provider check no longer writes the provider's text to the log or the answer with the API key in it.
 
 ### Fixed
+- **An agent no longer shuts down because a published manifest leaves out its platform.** "Nothing to compare with" was recorded as a failed check of CIRISVerify's own binary, which stops a running agent. Only a binary that differs from its manifest does now.
 - **The device check can run again.** From 3.0.13 the app asks the node for the trust level, and the node always answers "nothing pending", so the app never asked Google or Apple for the check and the level stayed at 1. The agent's own answer is now at `/v1/agent/verify-status`, which the node passes on; the app reads it from client 0.6.19.
 - **Settings are no longer lost on an install with more than 100 of them.** The config lookup read 100 rows, so the oldest settings were not found after a restart.
 - **Giving memory back no longer freezes the agent, and stops repeating when it frees nothing.** On a phone hovering at the threshold it ran 96 times in 46 minutes, up to 4.7 s each on the event loop, for 4 MB at the median. It now runs on a worker thread, no more often than the cooldown, and backs off to 15 minutes while it does not help.

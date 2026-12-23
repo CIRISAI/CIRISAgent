@@ -76,6 +76,9 @@ from tools.qa_runner.cross_platform_chat import (
 #: Set by `pair --node-env/--long` before dispatch: written into the request the workflow reads.
 NODE_ENV: List[str] = []
 LONG_CALLS: List[str] = []
+#: node-b's server where it is to run another version than node-a: a wheel's URL and its sha256. Two people rarely
+#: update on the same day.
+OTHER_WHEEL: List[str] = []
 ROLE_REQUESTER = "requester"
 ROLE_RESPONDER = "responder"
 REPO = "CIRISAI/CIRISAgent"
@@ -1067,6 +1070,8 @@ def pair(
     """
     if bool(wheel_url) != bool(wheel_sha256):
         raise SystemExit("--server-wheel-url and --server-wheel-sha256 go together")
+    if OTHER_WHEEL and not wheel_url:
+        raise SystemExit("--other-wheel names node-b's server; node-a's is --server-wheel-url")
     nonce = secrets.token_hex(4)
     branch = f"nat-pair/{nonce}"
     request: Dict[str, object] = {"nonce": nonce, "server_tag": server_tag, "add_by": add_by}
@@ -1076,6 +1081,8 @@ def pair(
         request["long_calls"] = list(LONG_CALLS)
     if wheel_url:
         request.update({"server_wheel_url": wheel_url, "server_wheel_sha256": wheel_sha256.lower()})
+    if OTHER_WHEEL:
+        request.update({"other_wheel_url": OTHER_WHEEL[0], "other_wheel_sha256": OTHER_WHEEL[1].lower()})
     _push_request(ref, branch, request)
     started = time.time()
     try:
@@ -1090,6 +1097,7 @@ def pair(
         out.mkdir(parents=True, exist_ok=True)
         (out / "run-id.txt").write_text(run_id + "\n", encoding="utf-8")
         server = f"wheel {wheel_sha256[:12]}" if wheel_url else (server_tag or "the pin")
+        server += f", node-b {OTHER_WHEEL[1][:12]}" if OTHER_WHEEL else ""
         print(f"[pair] https://github.com/{REPO}/actions/runs/{run_id} (nonce {nonce}, server {server})", flush=True)
         _wait_for_run(run_id)
         out.mkdir(parents=True, exist_ok=True)
@@ -1209,6 +1217,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     pr.add_argument("--server-tag", default="")
     pr.add_argument("--server-wheel-url", default="", help="a manylinux x86_64 ciris_server wheel to run (with its sha256)")
     pr.add_argument("--server-wheel-sha256", default="")
+    pr.add_argument("--other-wheel", nargs=2, default=[], metavar=("URL", "SHA256"),
+                    help="node-b runs this server wheel instead: two versions against each other")
     pr.add_argument("--add-by", choices=["code", "id", "both"], default="code",
                     help="how the requester adds the responder: its contact code, or the person's key id alone")
     pr.add_argument("--ref", default="main")
@@ -1287,6 +1297,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             LongCall.parse(spec)
         NODE_ENV[:] = args.node_env
         LONG_CALLS[:] = args.long
+        OTHER_WHEEL[:] = args.other_wheel
         return pair_repeated(
             args.server_tag, args.ref, args.out, args.repeat, args.parallel, args.server_wheel_url,
             args.server_wheel_sha256, args.add_by,

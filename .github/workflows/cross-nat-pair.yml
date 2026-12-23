@@ -20,7 +20,8 @@ name: Cross-NAT pair
 # the "asked the linked nodes … answers=" line in the contact-crossing capture says who served the binding.
 #
 # A server candidate runs before PyPI: `nat_peer pair --server-wheel-url <manylinux x86_64 wheel>
-# --server-wheel-sha256 <hex>`. The wheel is fetched here and refused if its sha256 differs.
+# --server-wheel-sha256 <hex>`. The wheel is fetched here and refused if its sha256 differs. `--other-wheel <url> <hex>`
+# gives node-b another version than node-a.
 #
 # Started by `python -m tools.qa_runner.nat_peer pair --server-tag <tag>`,
 # which pushes a throwaway branch nat-pair/<nonce> carrying
@@ -67,8 +68,9 @@ jobs:
           jq -r '.server_tag // ""' .nat-peer/request.json | sed 's/^/SERVER_TAG=/' >> "$GITHUB_ENV"
           jq -r '.nonce' .nat-peer/request.json | sed 's/^/NONCE=/' >> "$GITHUB_ENV"
           jq -r '.add_by // "code"' .nat-peer/request.json | sed 's/^/ADD_BY=/' >> "$GITHUB_ENV"
-          jq -r '.server_wheel_url // ""' .nat-peer/request.json | sed 's/^/WHEEL_URL=/' >> "$GITHUB_ENV"
-          jq -r '.server_wheel_sha256 // ""' .nat-peer/request.json | sed 's/^/WHEEL_SHA256=/' >> "$GITHUB_ENV"
+          of=server; [ "$NAME" = node-b ] && jq -e '.other_wheel_url' .nat-peer/request.json >/dev/null && of=other
+          jq -r --arg k "${of}_wheel_url" '.[$k] // ""' .nat-peer/request.json | sed 's/^/WHEEL_URL=/' >> "$GITHUB_ENV"
+          jq -r --arg k "${of}_wheel_sha256" '.[$k] // ""' .nat-peer/request.json | sed 's/^/WHEEL_SHA256=/' >> "$GITHUB_ENV"
           jq -r '(.node_env // []) | join(" ")' .nat-peer/request.json | sed 's/^/MESH_EXTRA_ENV=/' >> "$GITHUB_ENV"
           jq -r '(.long_calls // []) | join(",")' .nat-peer/request.json | sed 's/^/LONG_CALLS=/' >> "$GITHUB_ENV"
           echo "public address of this runner: $(curl -s -m 10 https://api.ipify.org || echo unknown)"

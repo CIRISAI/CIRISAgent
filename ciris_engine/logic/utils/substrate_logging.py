@@ -60,11 +60,14 @@ SUBSTRATE_TRACING_DISABLED_ENV = "CIRIS_SUBSTRATE_TRACING_DISABLED"
 # Quiet by default, except the crates whose boot-phase logging we need.
 # `ciris_persist` is the one that carries the #937 migration-phase lines.
 DEFAULT_SUBSTRATE_LOG_FILTER = "warn,ciris_persist=info,ciris_server=info,ciris_edge=info" + "".join(
-    # How each try at a direct connection went, step by step: about a dozen lines a try, with counts and kinds of
-    # router and no address. Without them a call that stayed on the relay could not be explained from a computer's
-    # log (2026-12-23); a phone's filter lets them through already.
+    # `ciris_field` is what the node writes of a call: every 5 s the picture's size, frames a second and bitrate, the
+    # links and what was refused, and a summary at the end. The others say how each try at a direct connection went,
+    # step by step. Counts and kinds, no name and no address. Without them neither a call that stayed on the relay nor
+    # a picture that kept stopping could be explained from a computer's log (2026-12-23); a phone's filter lets them
+    # through already.
     f",{target}=info"
     for target in (
+        "ciris_field",
         "direct_link_diag",
         "leviculum_core::node::nat_report",
         "leviculum_core::node::direct_link",

@@ -55,7 +55,7 @@ def test_a_computers_log_says_how_a_direct_connection_was_tried() -> None:
     """A call on a laptop stayed on the relay, and its log held only that it had (2026-12-23): how both routers behave
     and what was tried is written at info by these modules, and the filter kept only warnings of theirs."""
     parts = substrate_logging.DEFAULT_SUBSTRATE_LOG_FILTER.split(",")
-    for target in ("direct_link_diag", "leviculum_core::node::nat_report", "leviculum_std::direct_link"):
+    for target in ("ciris_field", "direct_link_diag", "leviculum_core::node::nat_report", "leviculum_std::direct_link"):
         assert f"{target}=info" in parts
     # Only those modules: the whole network layer writes a line per packet's worth of work.
     assert not {"leviculum_core=info", "leviculum_std=info", "info"} & set(parts)

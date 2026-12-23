@@ -10,6 +10,8 @@ on:
     inputs:
       server: {type: string, default: '', description: 'a ciris-server version to test instead of the pinned one'}
       persist: {type: string, default: 'v63.2.1', description: 'the CIRISPersist tag that makes the rows'}
+  push:
+    branches: [ci/full-store]
   pull_request:
     paths:
       - 'requirements.txt'

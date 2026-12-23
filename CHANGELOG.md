@@ -26,7 +26,6 @@ The agent on ciris-server 0.7.7 and ciris-client @CLIENT@. **After this update t
 - **Adding someone works even if you close the app right away or the other person is offline.** The request is kept on the device, goes out by itself, and you can see where it stands. It also works after the device has slept.
 - **Answering a contact request does what it says.** "Ignore" works, and the other person is not told. Before you decline you are told that they will know, and they see that you declined.
 - **"Start over" and "Erase everything" are two separate choices, and the device is really free afterwards**, also for you to set up again under the same name, offline too (CIRISServer#1092). "Start over" keeps your key, "Erase everything" removes it as well. Both work without closing the app first, and neither leaves CIRIS unable to reach anyone. When a device cannot be claimed, the app says why.
-- **When you remove a contact, you also disappear from their device's contacts.**
 - **Leaving a room takes effect on all your devices**, and what is written after you left cannot be read with your keys.
 - **When somebody leaves the room during a call, the sound for the others comes back by itself.** It could stay silent for good.
 - **The Trust page says that something is wrong only when something is**, and does not count checks that cannot be done on your device.

@@ -684,6 +684,6 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 - Accepting all risks of data loss or corruption
 - Agreement to report bugs responsibly
 - Understanding no support is guaranteed
-- Accepting the Apache 2.0 license terms
+- Accepting the AGPL-3.0 license terms
 
-For production use, contact CIRIS L3C for commercial licensing options.
+The AGPL-3.0 is the only license CIRIS is offered under.

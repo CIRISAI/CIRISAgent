@@ -5,12 +5,14 @@ All notable changes to CIRIS Agent will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [3.1.1] - 2026-12-23
 
 ### Added
+- **A release is measured on a store the size of a used one** (`tools/release/check_full_store.py`). One account gets 2,000 messages and then about 14,000 of other people's public identity rows, made up for the purpose, and every list is held against its own time on a small store; after a start the node must go quiet within a minute. 3.1.0 fails it in every line: a message took 7.9 s to send, and the node was busy for 4½ minutes after each start.
 - **The mock LLM is an HTTP server** (CIRISAgent#1351). `--mock-llm` starts it on a free port of 127.0.0.1 and points the agent's normal LLM client at it, so a mock run goes through the client, the JSON parsing, the second ask after a bad answer and the circuit breaker of a live run, and sends the prompt a live run sends. Before, the mock answered inside the agent and none of that ran. `python -m ciris_adapters.mock_llm` runs the server by itself, for an agent started as a black box: give the agent its address in `MOCK_LLM_URL`, or as an ordinary OpenAI-compatible provider with no mock flag. `MOCK_LLM_RECORD_FILE` keeps every request as it was received.
 
 ### Changed
+- **A release counts PyPI's room before it starts and before it uploads** (`tools/release/pypi_room.py`), and uploads the plain wheel last. 3.1.0 nearly went up without its Windows wheel.
 - **An agent that gets an answer from the mock server counts as a mock run**, with or without a flag that says so, and its traces stay on the node (CIRISAgent#1244).
 - **An LLM on this machine is called directly** (`127.0.0.1`, `localhost`, `::1`), also when `HTTP_PROXY` is set. The proxy was sent the prompt and could not reach the model.
 - **The mock's delay and failure-rate settings work**: `MOCK_LLM_DELAY_MS`, now 0 by default, and `MOCK_LLM_FAILURE_RATE`. Nothing read them before. The `random` response mode did nothing either and is gone. A schema the mock has no script for is refused, where it used to get an invented answer, and the README lists the `$veto` names the code accepts (CIRISAgent#1440).

@@ -3,6 +3,9 @@ name: Installers from the release's payloads
 # By hand, by a push to this branch: the installer of a system whose payload the release's run has made, while another
 # system's payload is still missing (the official workflow, CIRISServer desktop-installers.yml, builds none until all
 # payloads are there). The steps are that workflow's own; only the payload comes from the run.
+#
+# Apple silicon: the release's run found no Mac and the server's wheel for it came later. Payload (the steps of
+# desktop-payload.yml, from the tag) and installer in one job, so that one machine is enough.
 on:
   push:
     branches: ['ci/installers-from-release']
@@ -12,40 +15,65 @@ permissions:
 env:
   RELEASE_RUN: "51402561020"
 jobs:
-  macos:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: macos-x86_64
-            runner: macos-15-intel
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+  macos-arm64:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      TARGET: macos-arm64
+      TAG: v3.1.1-stable
     steps:
-      # Under workflow_call (the agent's release) a bare checkout fetches the CALLER's
-      # repo, which has no installers/desktop (agent v2.24.1-stable run 46344054525).
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
-          repository: CIRISAI/CIRISServer
-          ref: main
+          repository: CIRISAI/CIRISAgent
+          ref: v3.1.1-stable
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: The payload the release's own run made
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh run download "$RELEASE_RUN" -R CIRISAI/CIRISAgent -n "desktop-payload-${{ matrix.target }}" -D payload-in && ls -l payload-in
+      - run: python -m pip install --upgrade pip build wheel uv==0.13.8 zstandard==0.25.0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'liberica'
+          java-version: '17'
+      - name: Vendor this target's desktop JAR from the client wheel
+        run: |
+          set -euo pipefail
+          rm -f ciris_engine/desktop_app/*.jar
+          PLATFORM=$(python -c "import json, os; print(json.load(open('installers/payload/python.json'))['targets'][os.environ['TARGET']]['client_platform'] or '')")
+          CLIENT_VERSION=$(grep -oE '^ciris-client==[0-9.]+' requirements.txt | cut -d= -f3)
+          [ -n "$PLATFORM" ] && [ -n "$CLIENT_VERSION" ]
+          python -m pip download "ciris-client==${CLIENT_VERSION}" --no-deps --only-binary=:all: --platform "$PLATFORM" -d "$RUNNER_TEMP/clientwheel"
+          python tools/dev/vendor_desktop_jar.py "$RUNNER_TEMP/clientwheel" ciris_engine/desktop_app "$CLIENT_VERSION"
+      - run: python -m build --wheel --outdir "$RUNNER_TEMP/agentwheel"
+      - run: python tools/dev/check_wheel_line_endings.py "$RUNNER_TEMP"/agentwheel/*.whl
+      - name: Stage the payload
+        run: python tools/dev/build_desktop_payload.py stage --target "$TARGET" --wheel "$RUNNER_TEMP/agentwheel" --out dist-payload
+      - name: The payload runs from another prefix
+        run: |
+          set -euo pipefail
+          for a in dist-payload/*.tar.zst; do python tools/dev/build_desktop_payload.py smoke "$a"; done
+          cat dist-payload/*.payload.json
+      - uses: actions/upload-artifact@v6
+        with:
+          name: desktop-payload-macos-arm64
+          path: dist-payload/*
+          if-no-files-found: error
+      - uses: actions/checkout@v5
+        with:
+          repository: CIRISAI/CIRISServer
+          ref: main
+          path: srv
       - name: Stage the payload (checks SHA256SUMS)
         id: stage
-        run: |
-          python -m pip install -q zstandard
-          python -I installers/desktop/stage.py --payload-dir payload-in --out stage --github-output "$GITHUB_OUTPUT"
+        working-directory: srv
+        run: python -I installers/desktop/stage.py --payload-dir ../dist-payload --out stage --github-output "$GITHUB_OUTPUT"
       - name: Build CIRIS.app and the .dmg (unsigned)
         id: dmg
+        working-directory: srv
         run: |
           sh installers/desktop/macos/build_app.sh stage "${{ steps.stage.outputs.version }}" dist
           echo "path=$(ls dist/*.dmg)" >> "$GITHUB_OUTPUT"
       - name: Smoke - mount, install to ~/Applications, run, remove
+        working-directory: srv
         run: |
           set -eu
           mnt=$(mktemp -d)
@@ -56,8 +84,8 @@ jobs:
           "$HOME/Applications/CIRIS.app/Contents/MacOS/CIRIS" upgrade --help
           rm -rf "$HOME/Applications/CIRIS.app"
           echo "install, run and remove: OK"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
-          name: ciris-installer-${{ matrix.target }}
-          path: dist/*.dmg
+          name: ciris-installer-macos-arm64
+          path: srv/dist/*.dmg
           if-no-files-found: error

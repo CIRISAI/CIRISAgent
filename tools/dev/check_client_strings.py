@@ -79,8 +79,8 @@ AGENT_RETIRED = frozenset(
         "handlers.idma_summary_header",
         # The wallet adapter's tool strings, read only by its tool service (get_string). The adapter is removed
         # for now; at CIRISClient v0.6.9 no Kotlin, Swift or Python source reads any `adapters.wallet.*` key. The
-        # client's own wallet screen strings (`mobile.wallet_*`, `nav.surface.wallet`) are NOT retired: the pinned
-        # client still draws that screen, so they stay in the bundle until a client release drops it.
+        # client's own wallet screen strings (`mobile.wallet_*`, `nav.surface.wallet`) need no entry here: the
+        # pinned client (0.7.1) no longer defines or reads them, so nothing adds them back.
         "adapters.wallet.currency_etb",
         "adapters.wallet.currency_kes",
         "adapters.wallet.currency_mapping",

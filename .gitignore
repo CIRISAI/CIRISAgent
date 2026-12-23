@@ -196,10 +196,6 @@ ciris_adapters/ciris_verify/ffi_bindings/libciris_verify_ffi.dll
 # that a01337ee3 had already scrubbed).
 *.bak
 
-# Stale build-time secrets (see the **/providers/_build_secrets.py rule above)
-ciris_adapters/wallet/providers/_build_secrets.py
-apps/ios/Resources/app/ciris_adapters/wallet/providers/_build_secrets.py
-
 # Local scratch / working files (not shared source)
 .claude/
 nohup.out

@@ -79,6 +79,8 @@ LONG_CALLS: List[str] = []
 #: node-b's server where it is to run another version than node-a: a wheel's URL and its sha256. Two people rarely
 #: update on the same day.
 OTHER_WHEEL: List[str] = []
+#: How many messages go into the room before one side is restarted (`pair --long-chat`); none: that step is left out.
+LONG_CHAT: List[int] = []
 ROLE_REQUESTER = "requester"
 ROLE_RESPONDER = "responder"
 REPO = "CIRISAI/CIRISAgent"
@@ -382,6 +384,39 @@ class PeerHalf(CrossChatStage):
         self.send(cid, self.text("timed", me, peer), "timed")
         took = self.read(cid, self.text("timed", peer, me), "timed")
         return f"{peer}->{me} opened {took:.1f}s after {me} sent (both send at room-ready + {self.DIRECT_WINDOW_S:.0f}s)"
+
+    def long_chat_fill(self, cid: str, count: int) -> str:
+        """The room gets a past: the requester writes `count` messages, the responder waits until it can read the last."""
+        me, peer = self.me.name, self.peer.name
+        started = self.clock.now()
+        if self.role == ROLE_REQUESTER:
+            for n in range(1, count + 1):
+                self.send(cid, f"{self.text('long', me, peer)} {n} of {count}", "long:fill")
+            return f"{me} wrote {count} messages in {self.clock.now() - started:.0f}s"
+        self.read(cid, f"{self.text('long', peer, me)} {count} of {count}", "long:fill")
+        return f"{me} could read the last of {count} after {self.clock.now() - started:.0f}s"
+
+    def first_after_restart(self, cid: str, ceiling_secs: float) -> str:
+        """What a person meets every morning: a device was restarted, and its owner writes the first message.
+
+        The restarted side (the responder) times its message's way there and the answer's way back; the two clocks are
+        never compared.
+        """
+        me, peer = self.me.name, self.peer.name
+        if self.role == ROLE_REQUESTER:
+            self.read(cid, self.text("first", peer, me), "long:first")
+            self.send(cid, self.text("answer", me, peer), "long:first")
+            return f"{me} read {peer}'s first message after the restart and answered"
+        started = self.clock.now()
+        self.send(cid, self.text("first", me, peer), "long:first")
+        sent = self.clock.now()
+        self.read(cid, self.text("answer", peer, me), "long:first")
+        took = self.clock.now() - started
+        detail = (f"{me} was restarted: {took:.1f}s from writing the first message until {peer}'s answer had opened "
+                  f"(send call {sent - started:.1f}s; ceiling {ceiling_secs:.0f}s)")
+        if took > ceiling_secs:
+            raise self._fail("long:first", LAYER_MESSAGE, detail)
+        return detail
 
     def direct_round_trip(self, cid: str, ceiling_secs: float) -> str:
         """Run once the link is punched: one round trip, timed by the requester.
@@ -1081,6 +1116,8 @@ def pair(
         request["long_calls"] = list(LONG_CALLS)
     if wheel_url:
         request.update({"server_wheel_url": wheel_url, "server_wheel_sha256": wheel_sha256.lower()})
+    if LONG_CHAT:
+        request["long_chat"] = LONG_CHAT[0]
     if OTHER_WHEEL:
         request.update({"other_wheel_url": OTHER_WHEEL[0], "other_wheel_sha256": OTHER_WHEEL[1].lower()})
     _push_request(ref, branch, request)
@@ -1123,6 +1160,11 @@ def pair(
                     print(f"[pair] {name} {row.get('call')} times: {json.dumps(row)}")
                 for row in got_long.get("stats", []):
                     print(f"[pair] {name} long-call stats: {json.dumps(row)}")
+            for part in ("long-fill", "long-first"):
+                told = out / name / f"{part}.json"
+                if told.exists():
+                    got = json.loads(told.read_text())
+                    print(f"[pair] {name} {got.get('step')}: {'ok' if got.get('ok') else 'FAIL'} {got.get('detail', '')}")
             calls = out / name / "calls.json"
             if calls.exists():
                 for got in json.loads(calls.read_text()):
@@ -1192,6 +1234,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     t.add_argument("--result", type=Path, required=True, help="this node's half result, for the room id")
     t.add_argument("--ceiling-secs", type=float, default=2.0, help="one-way ceiling")
     t.add_argument("--out", type=Path, default=None)
+    for name, told in (("long-fill", "write many messages into the room, or wait until the last can be read"),
+                       ("long-first", "after the responder was restarted: its first message, and the answer")):
+        g = sub.add_parser(name, help=told)
+        g.add_argument("--node", required=True)
+        g.add_argument("--role", choices=[ROLE_REQUESTER, ROLE_RESPONDER], required=True)
+        g.add_argument("--peers", type=Path, required=True)
+        g.add_argument("--nonce", required=True)
+        g.add_argument("--result", type=Path, required=True, help="this node's half result, for the room id")
+        g.add_argument("--messages", type=int, default=500)
+        g.add_argument("--ceiling-secs", type=float, default=10.0, help="there and back")
+        g.add_argument("--out", type=Path, default=None)
     c = sub.add_parser("calls", help="this side of two calls in the pair room: ring then answer, then crossed joins")
     c.add_argument("--node", required=True)
     c.add_argument("--role", choices=[ROLE_REQUESTER, ROLE_RESPONDER], required=True)
@@ -1217,6 +1270,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     pr.add_argument("--server-tag", default="")
     pr.add_argument("--server-wheel-url", default="", help="a manylinux x86_64 ciris_server wheel to run (with its sha256)")
     pr.add_argument("--server-wheel-sha256", default="")
+    pr.add_argument("--long-chat", type=int, default=0, metavar="MESSAGES",
+                    help="write this many into the room, restart one side, and time its first message and the answer")
     pr.add_argument("--other-wheel", nargs=2, default=[], metavar=("URL", "SHA256"),
                     help="node-b runs this server wheel instead: two versions against each other")
     pr.add_argument("--add-by", choices=["code", "id", "both"], default="code",
@@ -1241,6 +1296,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         half._login(me)
         cid = str(json.loads(args.result.read_text())[0]["community_id"])
         step = half._step("direct", LAYER_MESSAGE, lambda: half.direct_round_trip(cid, args.ceiling_secs))
+        _write(args.out, asdict(step))
+        return 0 if step.ok else 1
+    if args.cmd in ("long-fill", "long-first"):
+        peer = PeerContact(**json.loads(args.peers.read_text())[0])
+        me = _node(args.node, args.username, args.password)
+        half = PeerHalf(me, peer, args.role, args.nonce, deadlines=Deadlines(poll_s=0.5, send_s=30.0, receive_s=900.0))
+        half._login(me)
+        cid = str(json.loads(args.result.read_text())[0]["community_id"])
+        if args.cmd == "long-fill":
+            step = half._step("long:fill", LAYER_MESSAGE, lambda: half.long_chat_fill(cid, args.messages))
+        else:
+            step = half._step("long:first", LAYER_MESSAGE, lambda: half.first_after_restart(cid, args.ceiling_secs))
         _write(args.out, asdict(step))
         return 0 if step.ok else 1
     if args.cmd == "calls":
@@ -1298,6 +1365,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         NODE_ENV[:] = args.node_env
         LONG_CALLS[:] = args.long
         OTHER_WHEEL[:] = args.other_wheel
+        LONG_CHAT[:] = [args.long_chat] if args.long_chat else []
         return pair_repeated(
             args.server_tag, args.ref, args.out, args.repeat, args.parallel, args.server_wheel_url,
             args.server_wheel_sha256, args.add_by,

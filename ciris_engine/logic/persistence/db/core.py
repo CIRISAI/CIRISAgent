@@ -346,11 +346,8 @@ def initialize_database(db_path: Optional[str] = None) -> None:
         if db_path is None:
             db_path = get_sqlite_db_full_path()
         # #937 — never log a raw DSN: it carries the Postgres password.
-        logger.info(
-            "[DB_INIT] phase=bootstrap begin target=%s timeout=%.0fs",
-            _redact_dsn(db_path),
-            _db_init_timeout_seconds(db_path),
-        )
+        timeout = _db_init_timeout_seconds(db_path)
+        logger.info("[DB_INIT] phase=bootstrap begin target=%s timeout=%.0fs", _redact_dsn(db_path), timeout)
         _bootstrap_persist_engine(db_path)
         logger.info(
             "[DB_INIT] phase=bootstrap complete target=%s elapsed=%.1fs",

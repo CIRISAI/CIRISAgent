@@ -74,6 +74,10 @@ _test_db_path: Optional[str] = None
 # note.
 DB_INIT_TIMEOUT_ENV = "CIRIS_DB_INIT_TIMEOUT_SECONDS"
 DB_INIT_TIMEOUT_SECONDS_DEFAULT = 300.0
+# A SQLite store is this agent's own: nobody else holds a lock on it, and what
+# takes long is bringing it up to date after an update, which for a full store
+# on a slow phone is minutes. Giving up there leaves an app that does not start.
+DB_INIT_TIMEOUT_SECONDS_SQLITE = 1800.0
 
 DB_INIT_PROGRESS_INTERVAL_SECONDS = 15.0
 
@@ -186,27 +190,25 @@ def _is_postgres_dsn(dsn: str) -> bool:
     return dsn.startswith(("postgres://", "postgresql://"))
 
 
-def _db_init_timeout_seconds() -> float:
-    """Wall-clock ceiling for the Engine bootstrap, in seconds.
+def _db_init_timeout_seconds(target: Optional[str] = None) -> float:
+    """Wall-clock ceiling for the Engine bootstrap of `target`, in seconds.
 
     A non-positive value disables the bound (escape hatch for an operator
     running a genuinely multi-hour first migration).
     """
     import os
 
+    default = DB_INIT_TIMEOUT_SECONDS_DEFAULT
+    if target is not None and not _is_postgres_dsn(target):
+        default = DB_INIT_TIMEOUT_SECONDS_SQLITE
     raw = os.environ.get(DB_INIT_TIMEOUT_ENV, "")
     if not raw:
-        return DB_INIT_TIMEOUT_SECONDS_DEFAULT
+        return default
     try:
         return float(raw)
     except ValueError:
-        logger.warning(
-            "%s=%r is not a number — falling back to %.0fs",
-            DB_INIT_TIMEOUT_ENV,
-            raw,
-            DB_INIT_TIMEOUT_SECONDS_DEFAULT,
-        )
-        return DB_INIT_TIMEOUT_SECONDS_DEFAULT
+        logger.warning("%s=%r is not a number — falling back to %.0fs", DB_INIT_TIMEOUT_ENV, raw, default)
+        return default
 
 
 def _startup_lock_options() -> str:
@@ -347,7 +349,7 @@ def initialize_database(db_path: Optional[str] = None) -> None:
         logger.info(
             "[DB_INIT] phase=bootstrap begin target=%s timeout=%.0fs",
             _redact_dsn(db_path),
-            _db_init_timeout_seconds(),
+            _db_init_timeout_seconds(db_path),
         )
         _bootstrap_persist_engine(db_path)
         logger.info(
@@ -446,7 +448,7 @@ def _construct_engine_bounded(construct: Callable[[], Any], dsn: str, bump_stack
         except Exception as we:
             result["error"] = we
 
-    budget = _db_init_timeout_seconds()
+    budget = _db_init_timeout_seconds(dsn)
     redacted = _redact_dsn(dsn)
     started = time.monotonic()
 

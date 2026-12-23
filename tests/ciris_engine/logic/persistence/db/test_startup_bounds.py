@@ -182,6 +182,16 @@ def test_timeout_budget_default_and_override(monkeypatch: pytest.MonkeyPatch) ->
     assert core._db_init_timeout_seconds() == core.DB_INIT_TIMEOUT_SECONDS_DEFAULT
 
 
+def test_a_store_of_ones_own_gets_more_time_than_a_shared_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    """After an update a full store on a slow phone takes minutes, and an app that gives up does not start."""
+    monkeypatch.delenv(core.DB_INIT_TIMEOUT_ENV, raising=False)
+    assert core._db_init_timeout_seconds("/data/ciris_engine.db") == core.DB_INIT_TIMEOUT_SECONDS_SQLITE >= 900
+    assert core._db_init_timeout_seconds("postgresql://db/ciris") == core.DB_INIT_TIMEOUT_SECONDS_DEFAULT
+
+    monkeypatch.setenv(core.DB_INIT_TIMEOUT_ENV, "42")
+    assert core._db_init_timeout_seconds("/data/ciris_engine.db") == 42.0
+
+
 @pytest.fixture
 def fast_bounds(monkeypatch: pytest.MonkeyPatch) -> None:
     """Shrink the #937 bounds so a simulated hang resolves in test time."""

@@ -257,3 +257,21 @@ def test_a_process_that_ended_is_not_waited_for_or_killed(tmp_path):
     t0 = time.monotonic()
     assert ha._stop(pidfile, grace_s=15).endswith("stopped")
     assert time.monotonic() - t0 < 5
+
+
+@pytest.mark.skipif(os.name == "nt", reason="process groups are POSIX")
+@pytest.mark.parametrize(
+    ("states", "runs"),
+    [(["Z"], False), ([], False), (["S"], True), (["Z", "R"], True), (None, True)],
+)
+def test_not_permitted_is_decided_by_the_states(monkeypatch, states, runs):
+    """macOS answers EPERM for a group in which only ended processes are left. Read as "still running" it made the stop
+    wait its whole time, then crash on the kill: the restart check on the Mac, run 51328509520."""
+    from tools.qa_runner import platform_procs
+
+    def refused(pgid, sig):
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr(ha.os, "killpg", refused)
+    monkeypatch.setattr(platform_procs, "group_states", lambda pgid: states)
+    assert ha._group_runs(os.getpid()) is runs

@@ -32,6 +32,7 @@ import hashlib
 import json
 import os
 import secrets
+import shutil
 import struct
 import subprocess
 import sys
@@ -1151,6 +1152,7 @@ def pair(
         out.mkdir(parents=True, exist_ok=True)
         ok = True
         for name in ("node-a", "node-b"):
+            shutil.rmtree(out / name, ignore_errors=True)  # an earlier run's: gh writes over no file, and they were read
             subprocess.run(["gh", "run", "download", run_id, "-R", REPO, "-n", f"results-{name}", "-D", str(out / name)],
                            capture_output=True)
             rpath = out / name / "result.json"

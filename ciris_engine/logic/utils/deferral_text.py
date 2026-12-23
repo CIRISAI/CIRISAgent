@@ -25,10 +25,6 @@ TRUNCATION_MARKER = "…[truncated]"
 
 REDACTED = "[REDACTED]"
 
-# ConfigSecurity's patterns need an affix ("api_key", "oauth_token"); a tool
-# argument is often the bare word.
-_SECRET_KEY_WORDS = ("password", "passwd", "secret", "token", "apikey", "api_key", "credential", "private_key")
-
 # What a tool argument can be (ToolParams.parameters) and what it redacts to.
 ArgumentValue = Union[str, int, float, bool, None, Sequence["ArgumentValue"], Mapping[str, "ArgumentValue"]]
 RedactedValue = Union[str, int, float, bool, None, List["RedactedValue"], dict[str, "RedactedValue"]]
@@ -43,8 +39,7 @@ def clip_deferral_text(text: str, limit: int = DEFERRAL_TEXT_MAX_CHARS) -> str:
 
 def is_secret_key(key: str) -> bool:
     """True when an argument named ``key`` likely holds a secret."""
-    lowered = key.lower()
-    return ConfigSecurity.is_sensitive(key) or any(word in lowered for word in _SECRET_KEY_WORDS)
+    return ConfigSecurity.is_secret_member(key)
 
 
 def redact_value(value: ArgumentValue, key: Optional[str] = None) -> RedactedValue:

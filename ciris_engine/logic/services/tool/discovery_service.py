@@ -730,10 +730,7 @@ class AdapterDiscoveryService:
                 except Exception:
                     pass
 
-            # Get source path from loader
-            loader = self._manifest_loaders.get(adapter_name)
-            source_path = str(loader.services_dir) if loader else None
-            is_builtin = source_path and "ciris_adapters" in source_path
+            source_path, is_builtin = self._get_adapter_source_info(adapter_name)
 
             eligible_statuses.append(
                 AdapterAvailabilityStatus(
@@ -747,7 +744,7 @@ class AdapterDiscoveryService:
 
         # Build ineligible adapter statuses
         for info in ineligible_list:
-            is_builtin = info.source_path and "ciris_adapters" in info.source_path if info.source_path else False
+            is_builtin = self._get_adapter_source_info(info.name)[1]
             has_hints = len(info.eligibility.install_hints) > 0
 
             ineligible_statuses.append(
@@ -821,7 +818,8 @@ class AdapterDiscoveryService:
         """Get source path and builtin flag for an adapter."""
         loader = self._manifest_loaders.get(adapter_name)
         source_path = str(loader.services_dir) if loader else None
-        is_builtin = bool(source_path and "ciris_adapters" in source_path)
+        # No loader: found through the installed `ciris_adapters` package (an installed app, Android), so built in.
+        is_builtin = source_path is None or "ciris_adapters" in source_path
         return source_path, is_builtin
 
     async def _build_eligible_status(

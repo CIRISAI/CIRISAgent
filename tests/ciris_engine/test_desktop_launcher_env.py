@@ -1,4 +1,4 @@
-"""The desktop JAR is launched with BOTH backend names pointed at the local node.
+"""The desktop JAR is launched with the local node as its one backend, and the agent named beside it.
 
 Since ciris-server 0.7.4 the node passes every request it does not serve to the
 agent, streams and WebSockets included (CIRISServer#1041), so the app talks to
@@ -14,10 +14,12 @@ from ciris_engine import desktop_launcher
 NODE = "http://127.0.0.1:4243"
 
 
-def test_both_names_point_at_the_local_node_by_default():
+def test_requests_go_to_the_local_node_and_the_agent_is_named():
+    """The app reads CIRIS_API_URL only to know that an AI assistant is installed (client 0.6.19): without it, a
+    reset made the app start a bare node in the agent's place."""
     for agent in ("http://localhost:8080", "http://127.0.0.1:18080", "http://[::1]:8080"):
         env = desktop_launcher.desktop_app_env(agent, base={})
-        assert env["CIRIS_API_URL"] == NODE, agent
+        assert env["CIRIS_API_URL"] == agent
         assert env["CIRIS_NODE_URL"] == NODE, agent
 
 
@@ -41,7 +43,7 @@ def test_an_explicit_node_url_is_honoured_verbatim():
 
 def test_blank_node_url_does_not_count_as_explicit():
     env = desktop_launcher.desktop_app_env("http://localhost:8080", base={"CIRIS_NODE_URL": "  "})
-    assert env["CIRIS_API_URL"] == env["CIRIS_NODE_URL"] == NODE
+    assert (env["CIRIS_API_URL"], env["CIRIS_NODE_URL"]) == ("http://localhost:8080", NODE)
 
 
 def test_process_environment_is_inherited_not_replaced():

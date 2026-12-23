@@ -541,7 +541,7 @@ def _save_and_reload_config(setup: SetupCompleteRequest) -> Path:
     # Verify key env vars were loaded
     openai_key = os.getenv("OPENAI_API_KEY")
     openai_base = os.getenv("OPENAI_API_BASE")
-    logger.info(f"[Setup Complete] After reload - OPENAI_API_KEY: {openai_key[:20] if openai_key else '(not set)'}...")
+    logger.info(f"[Setup Complete] After reload - OPENAI_API_KEY: {'set' if openai_key else '(not set)'}")
     logger.info(f"[Setup Complete] After reload - OPENAI_API_BASE: {openai_base}")
 
     return config_path
@@ -974,17 +974,23 @@ async def _node_only_restart(runtime: Any) -> None:
 async def _schedule_runtime_resume(runtime: Any) -> bool:
     """Schedule runtime resume in background after setup completion.
 
-    Once per boot. A second resume starts every background service again beside the first set, and a second
-    processing loop when both run at once.
+    Once per boot, and only when this boot was a first run: any other boot starts every service itself. A second
+    resume starts every background service again beside the first set, and a second processing loop when both run
+    at once.
 
     Args:
         runtime: The application runtime object
 
     Returns:
-        False when this agent is already running, or starting after an earlier setup: nothing was scheduled, and
-        the saved settings apply at its next start.
+        False when this agent is already running, or starting: nothing was scheduled, and the saved settings apply
+        at its next start.
     """
-    if runtime._resume_in_progress or runtime.agent_processor is not None:
+    if runtime.waits_for_an_ai_key:
+        # Its services are up and it has only been waiting for a provider, which setup may just have saved
+        return bool(await runtime.start_ai())
+
+    resumable = runtime._first_run_this_boot() and not runtime._resume_in_progress and runtime.agent_processor is None
+    if not resumable:
         logger.warning("[Setup] The agent is already started: the saved settings apply at its next start")
         return False
 

@@ -1,0 +1,17 @@
+# The desktop opened on a home whose AI key is gone, by hand: a desktop leg, spec desktop_no_key, target
+# new_id_with_agent, model openrouter:qwen/qwen3.6-35b-a3b (tools/qa_runner/harness_reset_check.py --act no-key).
+harness_run: 1
+run: desktop_no_key
+says: "CIRIS opens without an AI key, says so, and answers as soon as a key is saved"
+components: {agent: build, client: pin, server: pin}
+duration_minutes: 30
+model:
+  required: true
+suites:
+  no_key:
+    says: "the launcher and its window on an empty key line: signed in, limited mode through the node, then a key saved and a question answered"
+    legs: [linux, macos, windows]
+    cmd: "{harness_python} -m tools.qa_runner.harness_reset_check --agent-python {agent_python} --home {ciris_home} --report {evidence}/no-key.json --act no-key"
+    report: "{evidence}/no-key.json"
+    format: json
+    timeout_minutes: 15

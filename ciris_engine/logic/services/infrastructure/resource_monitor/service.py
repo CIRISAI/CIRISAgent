@@ -59,6 +59,12 @@ logger = logging.getLogger(__name__)
 #: How long a monitor tick waits for the store's count of active thoughts before keeping the last one.
 ACTIVE_THOUGHTS_READ_WAIT_SECONDS = 1.0
 
+#: Reclaims our own threshold asks for are at least the resource's `cooldown_seconds` apart, and back
+#: off to this while they give nothing back. A higher pressure level, or the host's request, skips the back-off.
+RECLAIM_MAX_INTERVAL_S = 900.0
+#: What a reclaim has to free to count as worth repeating soon.
+RECLAIM_WORTHWHILE_MB = 32
+
 
 def _usable_cores(process: object) -> int:
     """Cores this process may run on: its CPU affinity where the OS reports one, else all."""
@@ -152,6 +158,9 @@ class ResourceMonitorService(BaseScheduledService, ResourceMonitorServiceProtoco
         self._signal_counts: Dict[str, int] = {}
         self._last_release: Optional[MemoryReleaseResult] = None
         self._release_count = 0
+        self._reclaim_wait_s = 0.0
+        self._reclaim_not_before: Optional[datetime] = None
+        self._reclaim_level = PressureLevel.NORMAL
         self._released_total_mb = 0
         for signal in _PRESSURE_SIGNALS:
             self.signal_bus.register(signal, self._on_resource_signal)
@@ -497,8 +506,32 @@ class ResourceMonitorService(BaseScheduledService, ResourceMonitorServiceProtoco
         on by the pressure gate's readers.
         """
         self._signal_counts[signal] = self._signal_counts.get(signal, 0) + 1
-        if signal == ResourceAction.RECLAIM.value:
+        if signal == ResourceAction.RECLAIM.value and self._reclaim_due(resource):
             await self.release_memory(trigger="resource_monitor:reclaim")
+            self._space_reclaims(resource)
+
+    def _reclaim_due(self, resource: str) -> bool:
+        """Whether our own threshold may ask the allocators again: the wait is over, or it got worse since."""
+        if self._reclaim_not_before is None or self._now() >= self._reclaim_not_before:
+            return True
+        return level_rank(self._levels.get(resource, PressureLevel.NORMAL)) > level_rank(self._reclaim_level)
+
+    def _space_reclaims(self, resource: str) -> None:
+        """Set when the next reclaim may run: soon after one that gave memory back, later after each that did not.
+
+        A process hovering at the threshold crosses it many times an hour, and the
+        level change asked for a release every time. On a phone on 3.0.13 that was
+        96 releases in 46 minutes, 4 MB each at the median, up to 4.7 s each.
+        """
+        self._reclaim_level = self._levels.get(resource, PressureLevel.NORMAL)
+        freed = self._last_release.reclaimed_mb if self._last_release else 0
+        limit = getattr(self.budget, resource, None)
+        least = float(limit.cooldown_seconds) if isinstance(limit, ResourceLimit) else 0.0
+        if freed >= RECLAIM_WORTHWHILE_MB:
+            self._reclaim_wait_s = least
+        else:
+            self._reclaim_wait_s = min(max(least, self._reclaim_wait_s * 2), RECLAIM_MAX_INTERVAL_S)
+        self._reclaim_not_before = self._now() + timedelta(seconds=self._reclaim_wait_s)
 
     def record_release(self, result: MemoryReleaseResult) -> None:
         """Fold a release into the monitor's state, wherever it was performed.
@@ -516,7 +549,8 @@ class ResourceMonitorService(BaseScheduledService, ResourceMonitorServiceProtoco
 
     async def release_memory(self, trigger: str = "manual") -> MemoryReleaseResult:
         """Collect garbage and return the allocators' free pages to the OS."""
-        result = _release_process_memory(trigger)
+        # On a worker thread: the allocator call took up to 4.7 s on a phone and held the event loop for all of it.
+        result = await asyncio.to_thread(_release_process_memory, trigger)
         self.record_release(result)
         return result
 

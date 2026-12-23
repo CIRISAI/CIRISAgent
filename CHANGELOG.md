@@ -22,6 +22,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The QA runner starts without the Python engine**, so it can test an agent it reaches only through the API (CIRISAgent#1351). `import ciris_sdk` works without it too.
 - **The QA modules `setup` and `handlers`.** `setup` logs in as the node's owner; it tried a user that setup no longer creates. In `handlers`, one check that raised ended the module, and the checks after it were never reported.
 
+## [3.1.0] - 2026-12-22
+
+The agent on ciris-server 0.7.6 and ciris-client 0.7.0.
+
+### Added
+- **The log says what the app was busy with.** Every 10 s for the first 5 minutes after a start or a return from the background, then rarely, a `[BUSY]` line gives the processor used and by which threads, the wait for a core, disk traffic, database size and memory. It is there to explain slow answers from a log bundle (chats took 10 to 30 s on an upgraded phone, and nothing recorded why). It holds names and numbers only.
+
+### Changed
+- **`POST /v1/setup/validate-llm` says why in one id and never waits long** (CIRISClient#600, so the wizard's Next can check the AI provider). The answer gains `reason` (`valid`, `key_rejected`, `not_reachable`, `model_not_found`, `rate_limited`, `quota`, `other`), `detail` (the provider's words, the key removed), `host`, `model`, `waited_s` and `bound_s`. One try, bounded at 10 s, or 30 s for a server the person runs; it had no bound before. `valid`, `message` and `error` are unchanged.
+- **Under the mock LLM** `validate-llm` and `list-models` answer for the mock and call no provider. A missing key or model is still refused.
+
+### Security
+- A failed provider check no longer writes the provider's text to the log or the answer with the API key in it.
+
+### Fixed
+- **Chats load quickly again.** On a phone that had been in use, Chats, a conversation and the invitations took 10 to 30 s: every one of those reads opened the owner's key, which is slow where the key is in secure hardware, and waited behind the mail pass. ciris-server 0.7.6 takes both out of the reads. On a computer whose key is in a TPM, a read went from 734 ms to 18 ms, and six at once, as when Chats opens, from 2.6 s to 16 ms; sending a message still opens the key. A release run now fills a store and holds those reads under a ceiling on every platform, and a phone on 3.0.13 with data is updated to this version on an emulator.
+- **A desktop's ring stops when the call is answered.** The ring could go on sounding through the call it announced (ciris-client 0.7.0). A release run drives the installed app's ring on a real sound line and requires it gone within a second of being stopped; the 0.6.18 app is the control that fails.
+- **A failed integrity check no longer stops the agent.** It is logged once and lowers the level people see. Before, a check that turned from good to bad shut the agent down, and a published manifest that left out its platform counted as bad.
+- **The file check names only the agent's own files as unexpected.** For a registered build the check walked the whole install folder and named every file of every dependency as unexpected: 7,770 names, 348 KB, in the answer the app reads for its Trust page. It now names only files inside the agent's own folders, and at most 50.
+- **The device check can run again.** From 3.0.13 the app asks the node for the trust level, and the node always answers "nothing pending", so the app never asked Google or Apple for the check and the level stayed at 1. The agent's own answer is now at `/v1/agent/verify-status`, which the node passes on; the app reads it from client 0.7.0.
+- **An audit entry is called intact only when it was checked.** Each entry shown is checked against the signed chain. `integrity_valid` is `true`, `false` with the reason in `integrity_warnings`, or `null` for not checked, as for an entry only the graph or the log file holds. It was always `true`; `integrity_checked: true` in the answer tells the two apart.
+- **Setup lists every adapter's tools on an installed app.** One value missing from the report made the whole adapter list fail, so an installed app showed 3 groups of tools and a source checkout all 65. Reddit's tools are found under the name setup offers.
+- **One reset, not two.** The agent's own `/v1/system/data/reset-account` and `/wipe-signing-key` on port 8080 are gone. They left the logs behind, chat words included, and the agent kept running. The node answers both paths and clears everything; the app has used the node's since 0.6.16.
+- **A reset that Windows held up is finished at the next start.** Windows does not delete a file in use, so "Reset account" and "Wipe signing key" left the data there. The node notes what is left and the agent has it cleared before it opens anything; if that fails, it does not start on the old data. Needs ciris-server 0.7.6.
+- **CIRIS opens without an AI key.** It used to stop at start when the key was missing, so nobody could open Settings to add one. It now starts, says that no AI provider is set, answers a message with that at once, and starts the AI as soon as a key is saved or a provider added, without a restart. A run with no API (Discord or CLI alone) still stops and says why. On a personal install the warning tells its owner to add a provider and links to the AI settings; it used to tell them to ask an administrator, with no link.
+- **After a reset, a desktop gets its AI assistant back.** The window stays open while the agent restarts, but nothing started the agent again: the launcher now does, once per reset, and tells the window that an assistant is installed so it waits for it.
+- **The secret an install signs its sessions with lives in that install.** It was in `~/ciris/secrets` even when the home was elsewhere. An install whose home is elsewhere makes a new one, so people sign in once more.
+- **Checking one audit entry checks that entry.** `POST /v1/audit/verify/{entry_id}` ignored the id and answered for the whole chain. It now answers for the entry asked about, with null for not checked.
+- **Secrets stored inside a larger setting are redacted when settings are read.** `GET /v1/config` judged a setting by its name alone. A telemetry export credential is no longer read back by anyone.
+- **Setup no longer writes the start of the provider key to the log.** It wrote the first 20 characters.
+- **Settings are no longer lost on an install with more than 100 of them.** The config lookup read 100 rows, so the oldest settings were not found after a restart.
+- **Giving memory back no longer freezes the agent, and stops repeating when it frees nothing.** On a phone hovering at the threshold it ran 96 times in 46 minutes, up to 4.7 s each on the event loop, for 4 MB at the median. It now runs on a worker thread, no more often than the cooldown, and backs off to 15 minutes while it does not help.
+- **Usage counts are no longer lost when two AI calls end at once.** On Windows both got one name, and the second was refused.
+- **A slow database no longer freezes the agent during a memory search.** The read ran on the event loop; on an upgraded phone the start-up config migration held it for 6 s.
+
+### Known issues
+- **Setting up again after "Reset account", under the same name.** The reset keeps your key, and "Make this device yours" then fails until the network has given that key's record back (CIRISServer#1092). On a device that is online and was visible on the network, press Try again after about a minute. On a device that is offline, or was never made visible, Try again does not help: set up under a different name, which makes a new CIRIS ID. "Wipe signing key" is not affected. The next ciris-server fixes it.
+- **Adding someone new can fail without saying so.** On a phone or laptop that has slept since CIRIS started, CIRIS's clock is behind, and somebody who set up recently is refused. Closing their chat while it is still opening cancels the invitation as well. Restart CIRIS before you add someone, and stay on their chat until it has opened. The next ciris-server and ciris-client fix it.
+
 ## [3.0.13] - 2026-12-19
 
 The agent on ciris-server 0.7.5 and ciris-client 0.6.18.

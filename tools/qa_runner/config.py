@@ -404,7 +404,9 @@ class QAConfig:
         elif module == QAModule.GUIDANCE:
             return APITestModule.get_guidance_tests()
         elif module == QAModule.SETUP:
-            return SetupTestModule.get_setup_tests(admin_username=effective_username, admin_password=effective_password)
+            return SetupTestModule.get_setup_tests(
+                mock_llm=self.mock_llm, admin_username=effective_username, admin_password=effective_password
+            )
         elif module == QAModule.CONSENT:
             # Consent tests use SDK client
             return []  # Will be handled separately by runner

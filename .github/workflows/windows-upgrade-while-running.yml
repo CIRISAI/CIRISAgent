@@ -15,6 +15,7 @@ on:
     paths:
       - 'ciris_engine/cli.py'
       - 'ciris_engine/desktop_launcher.py'
+      - 'ciris_engine/desktop_server.py'
       - 'ciris_engine/upgrade.py'
       - 'ciris_engine/_upgrade_helper.py'
       - 'main.py'
@@ -64,7 +65,7 @@ jobs:
           $sp = python -c "import site; print(site.getsitepackages()[-1])"
           python -m pip install -q "ciris-agent==$env:BASE" 2>&1 | Select-Object -Last 2
           python -m pip install -q --no-deps 'ciris-client==0.6.7' 'ciris-server==0.6.8' 2>&1 | Select-Object -Last 2
-          foreach ($f in 'ciris_engine\cli.py','ciris_engine\desktop_launcher.py','ciris_engine\upgrade.py','ciris_engine\_upgrade_helper.py','ciris_engine\logic\utils\win_asyncio.py','main.py') { Copy-Item "branch\$f" (Join-Path $sp $f) -Force }
+          foreach ($f in 'ciris_engine\cli.py','ciris_engine\desktop_launcher.py','ciris_engine\desktop_server.py','ciris_engine\upgrade.py','ciris_engine\_upgrade_helper.py','ciris_engine\logic\utils\win_asyncio.py','ciris_engine\logic\setup\pending_reset.py','main.py') { Copy-Item "branch\$f" (Join-Path $sp $f) -Force }
 
           function Wait-Health($secs) {
             $end = (Get-Date).AddSeconds($secs)

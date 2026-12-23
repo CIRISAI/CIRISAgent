@@ -594,8 +594,8 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
             if not self._time_service:
                 raise RuntimeError("TimeService is required for memorize_metric")
             now = self._time_service.now()
-            # Use microsecond precision to ensure unique IDs
-            node_id = f"metric_{metric_name}_{int(now.timestamp() * 1000000)}"
+            # The time alone is no unique id: Windows' clock moves in steps, and calls that end together share one.
+            node_id = f"metric_{metric_name}_{int(now.timestamp() * 1000000)}_{uuid4().hex[:8]}"
 
             # Create typed attributes with metric-specific data
             telemetry_attrs = TelemetryNodeAttributes(
@@ -785,14 +785,20 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
         """Fetch nodes for search based on scope and type."""
         from ciris_engine.logic.persistence import get_all_graph_nodes, get_nodes_by_type
 
+        # Off the event loop, like the writes: the store can hold a read for seconds
+        # (its maintenance pass at start does), and a read on the loop stops the whole
+        # agent for that long. On an upgraded phone the start-up config migration's
+        # searches held it 6.0 s (2026-12-21).
         if node_type:
-            return get_nodes_by_type(
+            return await asyncio.to_thread(
+                get_nodes_by_type,
                 node_type=node_type,
                 scope=scope if isinstance(scope, GraphScope) else GraphScope.LOCAL,
                 limit=limit,
             )
         else:
-            return get_all_graph_nodes(
+            return await asyncio.to_thread(
+                get_all_graph_nodes,
                 scope=scope if isinstance(scope, GraphScope) else GraphScope.LOCAL,
                 limit=limit,
             )

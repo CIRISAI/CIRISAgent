@@ -197,3 +197,37 @@ def temp_path(name: str) -> Path:
     space rather than assuming one.
     """
     return Path(tempfile.gettempdir()) / name
+
+
+def group_states(pgid: int) -> Optional[List[str]]:
+    """The state letter of every process in process group `pgid` (`Z` is one that has ended and was not collected by
+    its parent), or None where that cannot be read. POSIX only: a Windows caller has no process group to ask about.
+
+    Linux reads /proc, which is always there. Elsewhere (macOS) `ps` is asked, and a `ps` that is missing or refuses
+    is None, never a guess.
+    """
+    if IS_WINDOWS:
+        return None
+    proc = Path("/proc")
+    if (proc / "self" / "stat").is_file():
+        states = []
+        for entry in proc.iterdir():
+            if not entry.name.isdigit():
+                continue
+            try:
+                # "pid (comm) state ppid pgrp ...": comm may hold spaces and brackets, so split after the last ")"
+                fields = (entry / "stat").read_text(encoding="utf-8", errors="replace").rsplit(")", 1)[1].split()
+            except (OSError, IndexError):
+                continue  # ended while it was being read
+            if len(fields) > 2 and fields[2] == str(pgid):
+                states.append(fields[0])
+        return states
+    try:
+        r = subprocess.run(["ps", "-A", "-o", "pgid=,stat="], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if r.returncode != 0:
+        return None
+    rows = [line.split() for line in r.stdout.splitlines()]
+    return [x[1][:1] for x in rows if len(x) == 2 and x[0] == str(pgid)]
+

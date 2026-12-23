@@ -394,3 +394,21 @@ def test_run_tree_verify_handles_ffi_exception(tmp_path):
     with patch.object(tree_verify, "_ffi_verify_tree", MagicMock(side_effect=RuntimeError("registry 5xx"))):
         result = tree_verify.run_tree_verify(agent_version="2.8.6", agent_root=str(tmp_path))
     assert result is None
+
+
+def test_in_registered_tree_follows_the_walk_rules():
+    """The same three folders, exempt folders and exempt extensions the runtime walk uses."""
+    from ciris_engine.logic.services.infrastructure.authentication.attestation.tree_verify import in_registered_tree
+
+    assert in_registered_tree("ciris_engine/logic/x.py")
+    assert in_registered_tree("ciris_adapters/weather/manifest.json")
+    assert in_registered_tree("ciris_sdk\\client.py")
+    assert not in_registered_tree("main.py")
+    assert not in_registered_tree("ciris_engine")
+    assert not in_registered_tree("numpy/core/x.py")
+    assert not in_registered_tree("ciris_sdk/examples/wa_example.py")
+    assert not in_registered_tree("ciris_adapters/ciris_verify/tests/test_adapter.py")
+    assert not in_registered_tree("ciris_engine/desktop_app/CIRIS-linux-x64-1.7.0.jar")
+    assert not in_registered_tree("ciris_engine/logic/README.md")
+    assert not in_registered_tree("ciris_engine/logic/x.PYC")
+

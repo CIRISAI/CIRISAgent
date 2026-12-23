@@ -28,7 +28,7 @@ processes on Windows (a process group stopped with `taskkill /T`; the venv's `Sc
             The engine's node_url is the node the agent folds in (:4243): it keeps serving after a run-without-AI
             first run hands the process to it and :8080 goes away. The app, the suites and leg.agent_url use :8080.
   launch    the wheel's desktop jar (under xvfb-run on Linux) with CIRIS_TEST_MODE, the automation server on :8091,
-            CIRIS_API_URL and CIRIS_NODE_URL at the agent (desktop_launcher.desktop_app_env), the same CIRIS_HOME.
+            CIRIS_API_URL and CIRIS_NODE_URL as the product sets them (desktop_launcher.desktop_app_env), the same CIRIS_HOME.
   health    the automation server answers and has composed a UI, and GET :8080/v1/system/health answers.
   entry     the app reached an entry screen (Setup for a fresh home), a screenshot in the evidence.
   teardown  the app and the agent stopped by their process groups (pidfiles, so a fresh instance can do it), the
@@ -77,6 +77,8 @@ PORTS = (AGENT_PORT, 9091, TEST_PORT, 4242, 4243)
 PLATFORMS = ("linux", "windows", "macos", "android", "ios")
 DESKTOP = ("linux", "windows", "macos")
 AGENT_PID, APP_PID = "agent.pid", "app.pid"
+#: The folder a desktop leg's home is in (LegPaths.home says why it is this name).
+HOME_NAME = "franc"
 IS_WINDOWS = os.name == "nt"
 #: The harness's mock-model provider (ciris_harness.with_ai.MOCK): `mock:<name>` is a with-AI run on the mock model.
 MOCK_PROVIDER = "mock"
@@ -146,7 +148,12 @@ class LegPaths:
 
     @property
     def home(self) -> Path:
-        return self.work / "ciris-home"
+        """The leg's CIRIS home. Its name starts with `f` on purpose: on Windows the path then holds a backslash
+        followed by `f`, which a settings file read with escapes turns into a form feed. That stopped every start for
+        one person across three releases (the data folder could not be made: WinError 123). The check that held a home
+        of this shape has not run since 3.0.10 (windows-desktop-ui.yml drives buttons the app no longer has), so
+        every desktop leg does."""
+        return self.work / HOME_NAME
 
     @property
     def incidents_log(self) -> Path:
@@ -347,6 +354,26 @@ def _start(argv: List[str], env: dict[str, str], log: Path, pidfile: Path, work_
     return proc
 
 
+def _group_runs(pgid: int) -> bool:
+    """Is anything in the group still running? A process that ended and was not yet waited for by its parent (this
+    one, or the leg's) still takes a signal: agents that closed in 6 s were reported killed after 60 (run
+    51113576957)."""
+    try:
+        os.waitpid(pgid, os.WNOHANG)
+    except (ChildProcessError, OSError):
+        pass  # not our child, or collected already
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    from tools.qa_runner.platform_procs import group_states  # noqa: PLC0415
+
+    states = group_states(pgid)
+    return True if states is None else any(state != "Z" for state in states)
+
+
 def _stop(pidfile: Path, grace_s: float = 20.0) -> str:
     """Stop the process group named by `pidfile`: SIGTERM, then SIGKILL after `grace_s`. Tolerates a gone process."""
     if not pidfile.is_file():
@@ -366,9 +393,7 @@ def _stop(pidfile: Path, grace_s: float = 20.0) -> str:
     os.killpg(pgid, signal.SIGTERM)
     deadline = time.monotonic() + grace_s
     while time.monotonic() < deadline:
-        try:
-            os.killpg(pgid, 0)
-        except ProcessLookupError:
+        if not _group_runs(pgid):
             pidfile.unlink(missing_ok=True)
             return f"pid {pid} stopped"
         time.sleep(0.5)
@@ -439,7 +464,7 @@ class AgentDesktopHost:
         paths = LegPaths(Path(leg.work), Path(leg.evidence))
         # Set before the mesh clock: the log gate measures {incidents_log} as the clock starts (the `node` step).
         leg.vars.update({"incidents_log": str(paths.incidents_log), "llm_args": llm_args(leg),
-                         "ciris_home": str(paths.home), "java": java})
+                         "ciris_home": str(paths.home), "java": java, "serial": ""})  # serial: a phone leg's
         leg.info["java"] = f"{java} ({version})"
         display = "xvfb-run" if self.platform == "linux" else "the runner's desktop session"
         return f"no device: the desktop app runs on the runner itself ({display}; Java {version})"
@@ -474,7 +499,7 @@ class AgentDesktopHost:
         if not facts.jar:
             raise LegFailed(f"{wheel.name} installed no CIRIS-*.jar in ciris_engine/desktop_app/: the build vendors "
                             "it before the wheel (tools/dev/harness_build.py wheel)")
-        leg.vars.update({"agent_python": str(paths.python), "agent_jar": facts.jar})
+        leg.vars.update({"agent_python": str(paths.python), "agent_jar": facts.jar, "harness_python": sys.executable})
         leg.info.update({"agent_wheel": wheel.name, "jar": Path(facts.jar).name, "ciris-agent": facts.agent,
                          "ciris-server": facts.server, "ciris-client": facts.client,
                          "agent_commit": os.environ.get("HARNESS_AGENT_BUILT", "")})
@@ -723,7 +748,7 @@ class IOSHost:
             raise LegFailed(f"the simulator {udid} never finished booting: {_said(status)}")
         # a phone leg has no agent venv: a suite's {agent_python} is the harness's own interpreter (standard library
         # suites only, e.g. tools.qa_runner.harness_live_probe)
-        leg.vars.update({"udid": udid, "llm_args": llm_args(leg), "agent_python": sys.executable})
+        leg.vars.update({"udid": udid, "llm_args": llm_args(leg), "agent_python": sys.executable, "serial": ""})
         leg.info["simulator"] = f"{pick.get('name', '?')} {udid}"
         return f"simulator {pick.get('name', '?')} ({udid}) booted"
 
@@ -929,6 +954,7 @@ class AndroidHost:
             elif self._adb(leg, ["shell", "getprop", "sys.boot_completed"], 15).stdout.strip() == "1":
                 leg.vars["llm_args"] = llm_args(leg)
                 leg.vars["agent_python"] = sys.executable  # no agent venv on a phone leg: the harness's interpreter
+                leg.vars.setdefault("ciris_home", "")  # the app's home is on the device: a suite cannot read it here
                 leg.info["emulator"] = f"{ANDROID_AVD} ({serial})"
                 return f"AVD {ANDROID_AVD} booted as {serial}"
             time.sleep(3)
@@ -1108,26 +1134,46 @@ class StateScreen(Protocol):
     def state(self) -> dict[str, object]: ...
 
 
-def facts(device: str, drv: StateScreen) -> dict[str, Union[str, bool]]:
-    """The engine's `facts` part (CIRISHarness v0.9.0, facts.py): what is true of this device and not a choice.
+#: Real providers the wizard reaches through "Another provider" (a typed address, key and model). The engine types the
+#: address it knows for the provider (ciris_harness.with_ai.BASE_URLS).
+OTHER_PROVIDERS = frozenset({"openrouter", "deepinfra"})
 
-    One fact: `device.on_device`, as the app itself reports it (`GET /state` `onDeviceModel`): a phone offers a
+
+def ai_answers(model: str) -> dict[str, Union[str, bool]]:
+    """The provider the wizard must pick for the run's `model`. The mock asks nothing: it answers whatever was picked.
+
+    Unsaid, the plan takes the shortest way, a server the person runs, so a live desktop run checked
+    http://localhost:11434 and stopped there (run 51062876874). A provider with no way in is refused by name."""
+    provider = model.strip().partition(":")[0]
+    if provider in ("", MOCK_PROVIDER):
+        return {}
+    if provider not in OTHER_PROVIDERS:
+        raise ValueError(f"model {model!r}: the wizard cannot be driven to {provider!r}; it can to {sorted(OTHER_PROVIDERS)}")
+    return {"provider": "other_provider"}
+
+
+def facts(device: str, drv: StateScreen) -> dict[str, Union[str, bool]]:
+    """The engine's `facts` part (CIRISHarness v0.9.0, facts.py): what the plan must know before it is made.
+
+    On a run with a real provider, which one the wizard picks (`ai_answers`, from HARNESS_MODEL). And one fact of the
+    device: `device.on_device`, as the app itself reports it (`GET /state` `onDeviceModel`): a phone offers a
     model on the device and a desktop does not, and the plan to `new_id_with_agent` differs by it. It is asked once,
     after the app is up and before the plan, and sits UNDER every explicit answer (default < fact < observed <
     spec < asked).
 
-    ONLY THAT KEY, and only when the app says it. The engine refuses, by name and before any step, a key the cards
+    THAT KEY only when the app says it. The engine refuses, by name and before any step, a key the cards
     do not declare, and the cards and the app come from one client release: an app that reports the member has cards
     that declare the input, and one that does not (a client before the member existed, a desktop) offers no fact,
     so its plan is what it was before there were facts. An app that does not answer `/state` offers none either.
     """
+    said = ai_answers(os.environ.get("HARNESS_MODEL", ""))
     try:
         value = drv.state().get(ON_DEVICE_STATE_KEY)
     except ScreenError:
-        return {}
+        return said
     if isinstance(value, (bool, str)):
-        return {ON_DEVICE_FACT: value}
-    return {}
+        said[ON_DEVICE_FACT] = value
+    return said
 
 
 def host_parts(host_fields: "set[str] | frozenset[str]") -> dict[str, object]:

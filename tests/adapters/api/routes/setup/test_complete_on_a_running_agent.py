@@ -6,7 +6,8 @@ service, so the audit call further down raised UnboundLocalError: HTTP 500 with 
 run never got there: the audit service starts only after setup.
 
 THE SECOND. Every completed setup started the agent. The second start left two of each background service running, and
-two processing loops when both setups finished before the boot had.
+two processing loops when both setups finished before the boot had. Only a boot that was a first run is started by
+setup; an agent that came up without an AI key (3.1.0) needs only its AI.
 """
 
 from __future__ import annotations
@@ -32,16 +33,26 @@ KEY_ID = "agent-key"
 class Agent:
     """What `complete_setup` sees of the process it runs in."""
 
-    def __init__(self, engine_wired: bool, running: bool) -> None:
+    def __init__(
+        self,
+        engine_wired: bool = True,
+        first_run: bool = False,
+        processor: bool = False,
+        waits_for_an_ai_key: bool = False,
+        key_works: bool = True,
+    ) -> None:
         self.engine = SimpleNamespace(local_derived_key_id=lambda: KEY_ID)
         self.wired: Optional[SimpleNamespace] = self.engine if engine_wired else None
         self.audit = SimpleNamespace(log_event=AsyncMock())
         self.runtime = SimpleNamespace(
             essential_config=None,
-            agent_processor=object() if running else None,
+            agent_processor=object() if processor else None,
+            waits_for_an_ai_key=waits_for_an_ai_key,
+            _first_run_this_boot=lambda: first_run,
             _resume_in_progress=False,
             _resume_started_at=None,
             resume_from_first_run=AsyncMock(),
+            start_ai=AsyncMock(return_value=key_works),
         )
 
     def wire(self) -> None:
@@ -83,7 +94,7 @@ def _use(monkeypatch: pytest.MonkeyPatch, agent: Agent) -> Agent:
 @pytest.mark.asyncio
 @pytest.mark.parametrize("engine_wired", [True, False], ids=["engine_wired", "engine_wired_by_setup"])
 async def test_the_signing_key_is_audited(monkeypatch: pytest.MonkeyPatch, engine_wired: bool) -> None:
-    agent = _use(monkeypatch, Agent(engine_wired=engine_wired, running=True))
+    agent = _use(monkeypatch, Agent(engine_wired=engine_wired, processor=True))
 
     assert (await agent.complete_setup()).status == "completed"
 
@@ -95,22 +106,42 @@ async def test_the_signing_key_is_audited(monkeypatch: pytest.MonkeyPatch, engin
 
 
 @pytest.mark.asyncio
-async def test_a_running_agent_is_not_started_again(monkeypatch: pytest.MonkeyPatch) -> None:
-    agent = _use(monkeypatch, Agent(engine_wired=True, running=True))
-
-    answer = await agent.complete_setup()
+@pytest.mark.parametrize(
+    "agent",
+    [Agent(processor=True), Agent(processor=False), Agent(first_run=True, processor=True)],
+    ids=["running", "still_starting", "running_after_a_first_run"],
+)
+async def test_an_agent_that_starts_by_itself_is_not_started_again(
+    monkeypatch: pytest.MonkeyPatch, agent: Agent
+) -> None:
+    answer = await _use(monkeypatch, agent).complete_setup()
 
     assert await agent.starts() == 0
+    agent.runtime.start_ai.assert_not_awaited()
     assert "next start" in answer.message
     assert "Restart the agent" in answer.next_steps
 
 
 @pytest.mark.asyncio
 async def test_setup_sent_twice_starts_the_agent_once(monkeypatch: pytest.MonkeyPatch) -> None:
-    agent = _use(monkeypatch, Agent(engine_wired=True, running=False))
+    agent = _use(monkeypatch, Agent(first_run=True))
 
     answers: List[SetupCompleteResponse] = [await agent.complete_setup(), await agent.complete_setup()]
 
     assert await agent.starts() == 1
     assert "Starting agent processor" in answers[0].message
     assert "next start" in answers[1].message
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("key_works,said", [(True, "Starting agent processor"), (False, "next start")])
+async def test_an_agent_that_waits_for_its_key_gets_only_its_ai(
+    monkeypatch: pytest.MonkeyPatch, key_works: bool, said: str
+) -> None:
+    agent = _use(monkeypatch, Agent(waits_for_an_ai_key=True, key_works=key_works))
+
+    answer = await agent.complete_setup()
+
+    agent.runtime.start_ai.assert_awaited_once()
+    assert await agent.starts() == 0
+    assert said in answer.message

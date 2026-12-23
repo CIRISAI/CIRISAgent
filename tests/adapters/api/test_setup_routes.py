@@ -34,6 +34,14 @@ from ciris_engine.schemas.api.auth import UserRole
 
 
 @pytest.fixture(autouse=True)
+def _no_mock_llm(monkeypatch):
+    """The test session sets CIRIS_MOCK_LLM; these tests are about the real provider path."""
+    from ciris_engine.logic.adapters.api.routes.setup import llm_validation
+
+    monkeypatch.setattr(llm_validation, "is_mock_llm_active", lambda: False)
+
+
+@pytest.fixture(autouse=True)
 def mock_verifier_singleton():
     """Mock CIRISVerify verifier singleton for all tests."""
     # Generate real Ed25519 keypair for testing
@@ -59,8 +67,10 @@ def mock_verifier_singleton():
 @pytest.fixture
 def client_with_runtime(client, tmp_path):
     """Add mock runtime to client for tests that need it."""
-    # Create mock runtime with essential config
-    mock_runtime = MagicMock()
+    # Create mock runtime with essential config, in a first run: nothing started yet
+    mock_runtime = MagicMock(
+        agent_processor=None, _resume_in_progress=False, waits_for_an_ai_key=False, resume_from_first_run=AsyncMock()
+    )
     mock_config = MagicMock()
     mock_db_config = MagicMock()
     mock_db_config.audit_db = tmp_path / "audit.db"
@@ -873,7 +883,8 @@ class TestResumeFromFirstRun:
         mock_create_users.return_value = None
 
         # Mock runtime with resume method and set it on app.state
-        mock_runtime = Mock(agent_processor=None, _resume_in_progress=False)  # a first run: nothing started yet
+        # A first run: nothing started yet
+        mock_runtime = Mock(agent_processor=None, _resume_in_progress=False, waits_for_an_ai_key=False)
         mock_runtime.resume_from_first_run = AsyncMock()
         # Mock essential_config for get_audit_db_full_path()
         mock_config = Mock()

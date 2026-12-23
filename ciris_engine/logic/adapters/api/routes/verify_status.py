@@ -39,6 +39,13 @@ WHO WINS WHICH FIELD.
   * A field the agent has no value for is absent, never `null`: the app's parser reads a JSON null as the text
     "null".
 
+TWO PATHS, ONE ANSWER. Since 3.0.13 the app talks to the node on :4243, and the node serves
+`/v1/system/verify-status` itself, so the app was back on the node's `level_pending: false` and stopped asking for the
+device check: a phone that read 4/5 on 3.0.11 read 1/5 on 3.0.13 (logs of 2026-12-21). `/v1/agent/verify-status` is
+the same answer at a path the node does not serve and therefore passes on to the agent. An app in agent mode reads
+that one. The old path stays for the app versions that ask this listener directly; the node must not pass it on,
+because this handler asks the node for it.
+
 THE NODE DID NOT ANSWER (not listening yet, gone, an error status, a body that is not `{"data": {...}}`): the
 answer is the agent's result alone. NO RESULT YET (the first attestation is still running): the answer says so,
 `level_pending: true` and `attestation_status: "pending"` at level 0, never the node's `false`. Neither: the same
@@ -193,6 +200,7 @@ def merge(node: Optional[JSONDict], result: Optional[AttestationResult]) -> JSON
     return merged
 
 
+@router.get("/agent/verify-status", include_in_schema=False)
 @router.get("/system/verify-status", include_in_schema=False)
 async def verify_status(request: Request) -> JSONResponse:
     """The node's key and custody with the agent's attestation over it. Reads only; see the module note.

@@ -1,0 +1,18 @@
+# "Wipe signing key" pressed in the desktop window (CSD-039), by hand: a desktop leg, spec desktop_wipe, target new_id_with_agent,
+# model openrouter:qwen/qwen3.6-35b-a3b. The leg's own first run sets the home up; the suite then starts the
+# launcher (`ciris-agent`) on it, presses the act, and sets up again (tools/qa_runner/harness_reset_check.py).
+harness_run: 1
+run: desktop_wipe
+says: "Wipe signing key pressed in the desktop window leaves nothing of the person, brings the AI assistant back as a first run, and a new setup keeps its key"
+components: {agent: build, client: pin, server: pin}
+duration_minutes: 40
+model:
+  required: true
+suites:
+  wipe:
+    says: "Wipe in Me, Data: the window says done, the old session is refused and gone from the home, the wizard runs again, and the new key outlasts a restart"
+    legs: [linux, macos, windows]
+    cmd: "{harness_python} -m tools.qa_runner.harness_reset_check --agent-python {agent_python} --home {ciris_home} --report {evidence}/wipe.json --act wipe"
+    report: "{evidence}/wipe.json"
+    format: json
+    timeout_minutes: 25

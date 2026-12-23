@@ -15,3 +15,11 @@ run: five_platform_first_run
 says: "a new CIRIS ID made through the agent app's real first-run wizard, driven from the cards, on each platform leg"
 components: {agent: build, client: pin, server: pin}
 duration_minutes: 20
+suites:
+  reads:
+    says: "what the app reads when Chats opens stays quick on a store with rooms and messages: alone, six at once, and while messages are written"
+    legs: all
+    cmd: "{agent_python} -m tools.qa_runner.harness_reads_check --node-url {node_url} --report {evidence}/reads.json --home={ciris_home} --serial={serial}"
+    report: "{evidence}/reads.json"
+    format: json
+    timeout_minutes: 10

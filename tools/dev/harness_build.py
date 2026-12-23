@@ -15,8 +15,8 @@ a shell, at the checkout's root, and takes the one file `dist/*.whl` leaves):
      because `pip install .` exercises a source tree no user receives.
 
 THE VERSIONS THE RUN RESOLVED. The harness's `resolve` job writes every component's identity into
-$HARNESS_COMPONENTS. A client or server other than the pin (a preview, a candidate) is refused here by name for now:
-building the pin while the record says a preview would be a run that tests something other than what it names.
+$HARNESS_COMPONENTS. A client preview or a server candidate is put under the build by tools/dev/harness_candidates.py,
+which repins requirements.txt in this checkout, so the wheel requires exactly that build; any other form is refused.
 
 ANDROID is the android leg's build line (tools/qa_runner/harness_legs.yaml), run on the leg's own runner after the
 setup hook (.github/actions/harness-platform) fetched the pinned client .aar into apps/android/libs and linked the
@@ -29,7 +29,6 @@ Exit codes: 0 built, 1 a step failed (its output is above), 3 this platform is n
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import re
 import shutil
@@ -38,6 +37,11 @@ import sys
 import tempfile
 from pathlib import Path
 from typing import List, Optional
+
+if __package__:
+    from tools.dev import harness_candidates
+else:  # run by path, as the harness does: this script's directory is on sys.path
+    import harness_candidates  # type: ignore[import-not-found,no-redef]
 
 ROOT = Path(__file__).resolve().parents[2]
 REQUIREMENTS = ROOT / "requirements.txt"
@@ -60,20 +64,6 @@ def pinned(name: str, requirements: Path = REQUIREMENTS) -> str:
     return str(found[0])
 
 
-def resolved_form(component: str, env: Optional[dict[str, str]] = None) -> str:
-    """The form the run resolved `component` to (`pin`, `preview`, `candidate`, ...), or `pin` outside a run."""
-    raw = (os.environ if env is None else env).get("HARNESS_COMPONENTS", "").strip()
-    if not raw:
-        return "pin"
-    try:
-        doc = json.loads(raw)
-    except ValueError:
-        raise BuildFailed("$HARNESS_COMPONENTS is not JSON") from None
-    entry = doc.get(component) if isinstance(doc, dict) else None
-    form = entry.get("form") if isinstance(entry, dict) else None
-    return str(form or "pin")
-
-
 def run(argv: List[str], cwd: Path = ROOT) -> None:
     print("+ " + " ".join(argv), flush=True)
     rc = subprocess.run(argv, cwd=str(cwd)).returncode
@@ -82,13 +72,17 @@ def run(argv: List[str], cwd: Path = ROOT) -> None:
 
 
 def build_wheel(dist: Path = ROOT / "dist") -> str:
-    for component in ("client", "server"):
-        form = resolved_form(component)
-        if form not in ("pin", "none"):
-            raise BuildFailed(
-                f"the run resolved {component} to form {form!r}; this build packages only the requirements.txt "
-                f"pin so far (a {component} preview over the pin is the next step)"
-            )
+    platform = {"linux": "linux", "darwin": "macos", "win32": "windows"}[sys.platform]
+    with tempfile.TemporaryDirectory(prefix="harness-candidates-") as found:
+        try:
+            test_builds = harness_candidates.prepare(platform, Path(found), os.environ)
+        except harness_candidates.CandidateError as e:
+            raise BuildFailed(str(e)) from None
+        os.environ.update(test_builds.env)  # PIP_FIND_LINKS: what no index has
+        return _build_wheel(dist)
+
+
+def _build_wheel(dist: Path) -> str:
     py = sys.executable
     client_version = pinned("ciris-client")
     run([py, "-m", "pip", "install", "--quiet", "--upgrade", "pip", "build"])
@@ -108,10 +102,6 @@ def build_wheel(dist: Path = ROOT / "dist") -> str:
 
 
 def build_android() -> str:
-    for component in ("client", "server"):
-        form = resolved_form(component)
-        if form not in ("pin", "none"):
-            raise BuildFailed(f"the run resolved {component} to form {form!r}; the APK links only the pinned client")
     aars = sorted((APPS / "android" / "libs").glob("*.aar"))
     if not aars:
         raise BuildFailed("no client .aar in apps/android/libs (the setup hook runs "

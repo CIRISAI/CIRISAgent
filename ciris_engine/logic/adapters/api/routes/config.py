@@ -272,9 +272,9 @@ async def update_config(
         # Update config
         await config_service.set_config(key=key, value=body.value, updated_by=auth.user_id)
 
-        # Return updated config (show actual value since user has permission to update)
+        # Return updated config, as this role would read it back
         # Wrap value for TypeScript SDK compatibility
-        wrapped_value = wrap_config_value(body.value)
+        wrapped_value = wrap_config_value(ConfigSecurity.filter_value(key, body.value, auth.role))
 
         config = ConfigItemResponse(
             key=key,

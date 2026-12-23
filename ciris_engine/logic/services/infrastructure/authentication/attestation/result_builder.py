@@ -15,9 +15,13 @@ from ciris_engine.logic.utils.mobile_exclusions import (
 )
 from ciris_engine.schemas.services.attestation import AttestationResult, TrustRootSource
 
+from .tree_verify import in_registered_tree
 from .types import VerifyThreadResult
 
 logger = logging.getLogger(__name__)
+
+#: The most names a list of files in the answer holds (the schema's "max 50").
+LIST_MAX = 50
 
 
 def _extract_sources(attestation: Dict[str, Any]) -> Dict[str, Any]:
@@ -124,6 +128,11 @@ def _build_file_integrity_fields(
     unexpected_files = file_integrity.get("unexpected_files")
     if unexpected_files is None and per_file_results:
         unexpected_files = compute_files_unexpected_list(per_file_results)
+    if unexpected_files is not None:
+        # Verify names every file under the install folder that the manifest does not list. On a pip install that is
+        # every dependency's files: 7,770 names and 348 KB in an answer the app reads on every poll, shown to the
+        # person as unexpected. Only a file inside the agent's own registered folders is one.
+        unexpected_files = [p for p in unexpected_files if isinstance(p, str) and in_registered_tree(p)][:LIST_MAX]
 
     return {
         "file_integrity_ok": file_integrity.get("valid", False),
@@ -189,6 +198,22 @@ def _build_module_integrity_fields(module_integrity: Dict[str, Any]) -> Dict[str
     }
 
 
+def _binary_self_check(self_verification: Dict[str, Any]) -> str:
+    """`verified`, `failed`, or `unavailable:no_manifest` when there was nothing to compare the binary with.
+
+    Verify answers `binary_valid: false` for all of: a hash that differs, a manifest that does not list this
+    platform, and no manifest at all. Only the first carries the `expected_hash` it was held against, and only the
+    first is evidence of tampering. Called `failed` alike, a Verify release published for some platforms would have
+    shut down running agents on the others (`_check_integrity_degradation`).
+    """
+    if self_verification.get("binary_valid"):
+        return "verified"
+    # Verify folded into the server's library (every desktop): the hash it holds describes Verify's own file, not the
+    # one it runs from, and it says so.
+    embedded = str(self_verification.get("error") or "").startswith("embedded_in_host")
+    return "failed" if self_verification.get("expected_hash") and not embedded else "unavailable:no_manifest"
+
+
 def _build_self_verification_fields(
     self_verification: Dict[str, Any],
     python_integrity: Dict[str, Any],
@@ -204,7 +229,7 @@ def _build_self_verification_fields(
         functions_passed = python_integrity.get("modules_passed")
 
     return {
-        "binary_self_check": "verified" if self_verification.get("binary_valid") else "failed",
+        "binary_self_check": _binary_self_check(self_verification),
         "binary_hash": self_verification.get("binary_hash"),
         "function_self_check": "verified" if self_verification.get("functions_valid") else "failed",
         "functions_checked": functions_checked,

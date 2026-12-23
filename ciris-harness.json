@@ -7,7 +7,7 @@
   "platform_legs": "tools/qa_runner/harness_legs.yaml",
   "log_gate": "tools/qa_runner/expected_incidents.json",
   "cards_bundle": {"repo": "CIRISAI/CIRISClient", "version": "pin", "pin_from": "requirements.txt:^ciris-client==([0-9][0-9A-Za-z.+-]*)"},
-  "build": {"agent": {"cmd": "python tools/dev/harness_build.py wheel", "output": "dist/*.whl", "kind": "wheel", "runs_on": {"linux": "ubuntu-latest", "macos": "macos-15", "windows": "windows-latest"}}},
+  "build": {"agent": {"cmd": "python tools/dev/harness_build.py wheel", "output": "dist/*.whl", "kind": "wheel", "setup_action": "./.github/actions/harness-build-setup", "runs_on": {"linux": "ubuntu-latest", "macos": "macos-15", "windows": "windows-latest"}}},
   "pins": {
     "server": "requirements.txt:^ciris-server==([0-9]+\\.[0-9]+\\.[0-9]+)",
     "client": "requirements.txt:^ciris-client==([0-9]+\\.[0-9]+\\.[0-9]+)"

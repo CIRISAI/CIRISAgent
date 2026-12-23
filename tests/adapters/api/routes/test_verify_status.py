@@ -356,6 +356,16 @@ def test_exactly_one_system_path_is_claimed() -> None:
     assert not [r for r in auth_proxy.router.routes if "/system" in getattr(r, "path", "")]
 
 
+def test_the_path_the_node_passes_on_gives_the_same_answer(node: _Node) -> None:
+    """The app asks the node (:4243) since 3.0.13, and the node answers `/v1/system/verify-status` itself. It passes
+    `/v1/agent/*` on, so this is where the app finds out that the device check is still wanted."""
+    client = TestClient(_app(_Auth(phone_result())))
+    passed_on = client.get("/v1/agent/verify-status").json()["data"]
+    assert passed_on["level_pending"] is True and passed_on["max_level"] == 1
+    assert passed_on == client.get("/v1/system/verify-status").json()["data"]
+    assert {r.url.path for r in node.requests} == {"/v1/system/verify-status"}, "it asks the node only for the node's own"
+
+
 def test_the_agent_serves_it_on_its_own_listener(node: _Node) -> None:
     """Through the real app: mounted, reachable without a session (the app sends none), and not shadowed by
     an earlier `/v1/system/...` route or swallowed by the catch-all relay to the node."""

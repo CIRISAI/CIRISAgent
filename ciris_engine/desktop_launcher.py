@@ -342,6 +342,10 @@ def _print_java_install_instructions() -> None:
     print("=" * 70 + "\n", file=sys.stderr)
 
 
+#: Set to 1 for the app when this launcher started the backend and looks after it. The app then only waits for it: at the
+#: first start after an update the backend may take minutes to open its store, and an app that starts a node of its own
+#: meanwhile puts a second one on the same home.
+BACKEND_BY_LAUNCHER_ENV = "CIRIS_BACKEND_BY_LAUNCHER"
 #: The embedded node's port (node_fold.NODE_FOLD_PORT; not imported, to keep the launcher light).
 NODE_PORT = 4243
 _LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "::1", "[::1]")

@@ -12,6 +12,7 @@ from unittest.mock import patch
 import pytest
 
 from ciris_engine import node_only
+from ciris_engine.desktop_launcher import BACKEND_BY_LAUNCHER_ENV
 
 
 def _home_with_env(tmp_path: Path, text: str) -> str:
@@ -107,7 +108,10 @@ def test_run_desktop_starts_the_node_on_our_identity_then_the_client_then_tears_
         _spawn_headless_node=lambda args: (events.append(("spawn", list(args))), _Proc())[1],
         _wait_for_node_health=lambda url, proc, timeout=60.0: (events.append(("health", url)), True)[1],
     )
-    fake_launcher = SimpleNamespace(launch_desktop_app=lambda server_url: (events.append(("client", server_url)), 0)[1])
+    monkeypatch.setenv(BACKEND_BY_LAUNCHER_ENV, "")
+    fake_launcher = SimpleNamespace(
+        launch_desktop_app=lambda server_url: (events.append(("client", server_url, os.environ[BACKEND_BY_LAUNCHER_ENV])), 0)[1]
+    )
     monkeypatch.setitem(sys.modules, "ciris_server", SimpleNamespace(cli=fake_cli, desktop_launcher=fake_launcher))
     monkeypatch.setitem(sys.modules, "ciris_server.cli", fake_cli)
     monkeypatch.setitem(sys.modules, "ciris_server.desktop_launcher", fake_launcher)
@@ -117,7 +121,7 @@ def test_run_desktop_starts_the_node_on_our_identity_then_the_client_then_tears_
     assert events == [
         ("spawn", ["--home", "/h", "--key-id", "k"]),
         ("health", "http://localhost:4243"),
-        ("client", "http://localhost:4243"),
+        ("client", "http://localhost:4243", "1"),  # the app is told that the node is ours, so it starts none itself
         "terminate",
         "wait",
     ]

@@ -353,9 +353,10 @@ def _run_desktop_mode() -> None:
 
         # Launch bundled desktop app (it has its own server detection logic)
         try:
-            from ciris_engine.desktop_launcher import launch_desktop_app
+            from ciris_engine.desktop_launcher import BACKEND_BY_LAUNCHER_ENV, launch_desktop_app
 
             print("\nLaunching CIRIS Desktop...")
+            os.environ[BACKEND_BY_LAUNCHER_ENV] = "1"
             desktop_server.watch()  # a reset ends the agent while the window stays open: start it again
             exit_code = launch_desktop_app(server_url=server_url)
 

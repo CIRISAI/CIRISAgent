@@ -366,6 +366,9 @@ def run_desktop(cfg: NodeOnlyConfig) -> int:
         register_oauth_providers(cfg.server_url)
         from ciris_server.desktop_launcher import launch_desktop_app  # type: ignore[import-not-found, import-untyped, unused-ignore]
 
+        from ciris_engine.desktop_launcher import BACKEND_BY_LAUNCHER_ENV
+
+        os.environ[BACKEND_BY_LAUNCHER_ENV] = "1"
         _say(f"launching the desktop client against {cfg.server_url} (CIRIS_API_URL)")
         rc = int(launch_desktop_app(server_url=cfg.server_url))
         _say(f"desktop client exited with code {rc}")

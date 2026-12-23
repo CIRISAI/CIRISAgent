@@ -68,9 +68,9 @@ jobs:
           jq -r '.server_tag // ""' .nat-peer/request.json | sed 's/^/SERVER_TAG=/' >> "$GITHUB_ENV"
           jq -r '.nonce' .nat-peer/request.json | sed 's/^/NONCE=/' >> "$GITHUB_ENV"
           jq -r '.add_by // "code"' .nat-peer/request.json | sed 's/^/ADD_BY=/' >> "$GITHUB_ENV"
-          of=server; [ "$NAME" = node-b ] && jq -e '.other_wheel_url' .nat-peer/request.json >/dev/null && of=other
-          jq -r --arg k "${of}_wheel_url" '.[$k] // ""' .nat-peer/request.json | sed 's/^/WHEEL_URL=/' >> "$GITHUB_ENV"
-          jq -r --arg k "${of}_wheel_sha256" '.[$k] // ""' .nat-peer/request.json | sed 's/^/WHEEL_SHA256=/' >> "$GITHUB_ENV"
+          of=server_wheel; [ "$NAME" = node-b ] && jq -e '.other_wheel_url' .nat-peer/request.json >/dev/null && of=other_wheel
+          jq -r --arg k "${of}_url" '.[$k] // ""' .nat-peer/request.json | sed 's/^/WHEEL_URL=/' >> "$GITHUB_ENV"
+          jq -r --arg k "${of}_sha256" '.[$k] // ""' .nat-peer/request.json | sed 's/^/WHEEL_SHA256=/' >> "$GITHUB_ENV"
           jq -r '(.node_env // []) | join(" ")' .nat-peer/request.json | sed 's/^/MESH_EXTRA_ENV=/' >> "$GITHUB_ENV"
           jq -r '(.long_calls // []) | join(",")' .nat-peer/request.json | sed 's/^/LONG_CALLS=/' >> "$GITHUB_ENV"
           jq -r '.long_chat // ""' .nat-peer/request.json | sed 's/^/LONG_CHAT=/' >> "$GITHUB_ENV"
@@ -88,6 +88,7 @@ jobs:
           [ "$got" = "$WHEEL_SHA256" ] || { echo "::error::wheel sha256 $got, the request names $WHEEL_SHA256"; exit 1; }
           echo "SERVER_WHEEL=$RUNNER_TEMP/wheel/$name" >> "$GITHUB_ENV"
           echo "server wheel: $name sha256 $got"
+          mkdir -p results && echo "$name sha256 $got" > results/server-wheel.txt
 
       - name: LLM key file
         env:

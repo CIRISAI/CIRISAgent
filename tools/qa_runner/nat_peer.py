@@ -999,6 +999,13 @@ def drive(local_specs: List[str], server_tag: str, ref: str, out: Path, username
         subprocess.run(["git", "push", "-q", "origin", "--delete", branch], capture_output=True)
 
 
+def _not_known_to_the_workflow(request: Dict[str, object], workflow: str) -> List[str]:
+    """What is asked for and the workflow never reads. On 2026-12-23 `--other-wheel` went to a workflow that did not know
+    it: both nodes ran one version, and four runs were reported as "new with old"."""
+    asked = [key for key in request if not key.endswith("_sha256")]  # each goes with its _url
+    return [key for key in asked if key.removesuffix("_url") not in workflow]
+
+
 def _push_request(ref: str, branch: str, request: Dict[str, object]) -> None:
     """Push `ref` plus .nat-peer/request.json to `branch` without touching the worktree."""
     def git(*args: str, env: Optional[Dict[str, str]] = None, stdin: Optional[str] = None) -> str:
@@ -1007,6 +1014,10 @@ def _push_request(ref: str, branch: str, request: Dict[str, object]) -> None:
     with _FETCH_LOCK:  # FETCH_HEAD is one file, and pairs can start together.
         subprocess.run(["git", "fetch", "-q", "origin", ref], check=True)
         base = git("rev-parse", "FETCH_HEAD")
+    unknown = _not_known_to_the_workflow(request, git("show", f"{base}:.github/workflows/cross-nat-pair.yml"))
+    if unknown and branch.startswith("nat-pair/"):
+        raise SystemExit(f"cross-nat-pair.yml at origin/{ref} ({base[:9]}) does not know {', '.join(unknown)}, so the run would "
+                         "leave it out without a word. Name a pushed branch that has it (--ref); HEAD is the remote's main.")
     blob = git("hash-object", "-w", "--stdin", stdin=json.dumps(request, indent=2) + "\n")
     with tempfile.TemporaryDirectory() as tmp:
         env = {**os.environ, "GIT_INDEX_FILE": str(Path(tmp) / "index")}
@@ -1150,6 +1161,12 @@ def pair(
                 for st in h.get("steps", []):
                     print(f"    {st['step']:28} {'ok' if st['ok'] else 'FAIL'} {st['elapsed_s']:5.0f}s {st['detail'][:150]}")
             print(f"[pair] {name} time to contact: {contact_times(halves)}")
+            ran = out / name / "server-wheel.txt"
+            asked = (OTHER_WHEEL[1] if OTHER_WHEEL and name == "node-b" else wheel_sha256).lower()
+            told = ran.read_text().strip() if ran.exists() else ""
+            if asked:
+                ok = ok and asked in told
+                print(f"[pair] {name} ran {told or 'a server it did not name'}" + ("" if asked in told else f" - NOT {asked[:12]}"))
             timed = out / name / "direct-timed.json"
             if timed.exists():
                 print(f"[pair] {name} direct: {json.loads(timed.read_text()).get('detail', '')}")
@@ -1161,9 +1178,9 @@ def pair(
                 for row in got_long.get("stats", []):
                     print(f"[pair] {name} long-call stats: {json.dumps(row)}")
             for part in ("long-fill", "long-first"):
-                told = out / name / f"{part}.json"
-                if told.exists():
-                    got = json.loads(told.read_text())
+                part_file = out / name / f"{part}.json"
+                if part_file.exists():
+                    got = json.loads(part_file.read_text())
                     print(f"[pair] {name} {got.get('step')}: {'ok' if got.get('ok') else 'FAIL'} {got.get('detail', '')}")
             calls = out / name / "calls.json"
             if calls.exists():

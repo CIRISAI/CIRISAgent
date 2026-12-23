@@ -58,7 +58,9 @@ def test_the_phone_default_admits_nothing_below_info() -> None:
 
 
 def test_desktop_and_server_keep_their_own_default() -> None:
-    assert DEFAULT_SUBSTRATE_LOG_FILTER == "warn,ciris_persist=info,ciris_server=info,ciris_edge=info"
+    assert DEFAULT_SUBSTRATE_LOG_FILTER.startswith("warn,ciris_persist=info,ciris_server=info,ciris_edge=info")
+    assert DEFAULT_SUBSTRATE_LOG_FILTER != PHONE_RUST_LOG
+    assert "debug" not in DEFAULT_SUBSTRATE_LOG_FILTER and "trace" not in DEFAULT_SUBSTRATE_LOG_FILTER
 
 
 def _android_setup(tmp_path: Path, getprop: Callable[[str], str], debuggable: bool) -> None:

@@ -37,7 +37,8 @@ substrate writes its own file next to ours, so an operator collecting
 
 ## Filter policy
 
-`warn` globally with `info` for the three substrate crates. A blanket
+`warn` globally with `info` for the three substrate crates, and for the
+modules that say how a direct connection was tried. A blanket
 `info` would open the Reticulum/edge networking firehose; `warn` alone
 would drop the migration-phase lines this issue exists to recover. If the
 operator has set `RUST_LOG` we pass `filter=None` and let the env win,
@@ -58,8 +59,20 @@ SUBSTRATE_TRACING_DISABLED_ENV = "CIRIS_SUBSTRATE_TRACING_DISABLED"
 
 # Quiet by default, except the crates whose boot-phase logging we need.
 # `ciris_persist` is the one that carries the #937 migration-phase lines.
-DEFAULT_SUBSTRATE_LOG_FILTER = (
-    "warn,ciris_persist=info,ciris_server=info,ciris_edge=info"
+DEFAULT_SUBSTRATE_LOG_FILTER = "warn,ciris_persist=info,ciris_server=info,ciris_edge=info" + "".join(
+    # How each try at a direct connection went, step by step: about a dozen lines a try, with counts and kinds of
+    # router and no address. Without them a call that stayed on the relay could not be explained from a computer's
+    # log (2026-12-23); a phone's filter lets them through already.
+    f",{target}=info"
+    for target in (
+        "direct_link_diag",
+        "leviculum_core::node::nat_report",
+        "leviculum_core::node::direct_link",
+        "leviculum_std::direct_link",
+        "leviculum_std::driver::nat_report",
+        "leviculum_std::driver::port_mapping",
+        "leviculum_std::port_mapping",
+    )
 )
 
 # A phone's filter when nothing else has set one: INFO for every target.

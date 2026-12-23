@@ -16,6 +16,7 @@ The agent on ciris-server 0.7.7 and ciris-client @CLIENT@. **This update changes
 - **iPhone: the question about the local network says why it is asked** (CIRISAgent#1427, #1429). iOS asks it when the app connects directly to a person you're connected with who is on the same network, or looks for an AI model on another device.
 
 ### Changed
+- **A computer's log says how a direct connection was tried**: what kind of router is on this side, what was tried, and how it ended, without an address. Until now it said only that the connection stayed on the relay; a phone's log has these lines already.
 - **A release counts PyPI's room before it starts and before it uploads** (`tools/release/pypi_room.py`), and uploads the plain wheel last. 3.1.0 nearly went up without its Windows wheel.
 - **An agent that gets an answer from the mock server counts as a mock run**, with or without a flag that says so, and its traces stay on the node (CIRISAgent#1244).
 - **An LLM on this machine is called directly** (`127.0.0.1`, `localhost`, `::1`), also when `HTTP_PROXY` is set. The proxy was sent the prompt and could not reach the model.

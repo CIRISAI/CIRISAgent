@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The QA runner's report can be judged by CIRISHarness.** Every check in the JSON report has a `status`, and a failed one an `error` that says why. Plain HTTP checks had no `status`, so the harness counted all of them as failed (CIRISAgent#1351).
 - **A QA chat check needs a reply.** `POST /v1/agent/interact` answers HTTP 200 also when the model could not be reached, and the checks looked no further, so they passed. They now fail with what the agent said instead.
 - **The QA runner starts without the Python engine**, so it can test an agent it reaches only through the API (CIRISAgent#1351). `import ciris_sdk` works without it too.
+- **`pip install ciris-sdk` installs the SDK.** The package on PyPI held only the SDK's `resources` folder, so `import ciris_sdk` failed after the install, and it did not name two libraries the SDK needs.
 - **The QA modules `setup` and `handlers`.** `setup` logs in as the node's owner; it tried a user that setup no longer creates. In `handlers`, one check that raised ended the module, and the checks after it were never reported.
 
 ## [3.1.0] - 2026-12-22

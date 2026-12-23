@@ -49,6 +49,44 @@ class InteractResult:
     decoded: Optional[MockLLMResponse] = None  # Decoded Mock LLM response if applicable
 
 
+def decode_mock_response(content: str) -> Optional[MockLLMResponse]:
+    """Decode a Mock LLM packaged response.
+
+    Format: CIRIS_MOCK_<ACTION>:<base64_json_payload>
+
+    Args:
+        content: The response content to decode
+
+    Returns:
+        MockLLMResponse if valid packaged response, None otherwise
+    """
+    if not content or not content.startswith(MOCK_RESPONSE_PREFIX):
+        return None
+
+    try:
+        # Extract action and payload
+        rest = content[len(MOCK_RESPONSE_PREFIX) :]
+        if ":" not in rest:
+            return None
+
+        action, b64_payload = rest.split(":", 1)
+
+        # Decode base64
+        json_str = base64.b64decode(b64_payload.encode("ascii")).decode("utf-8")
+        data = json.loads(json_str)
+
+        return MockLLMResponse(
+            action=action.upper(),
+            status=data.get("status", "unknown"),
+            payload=data.get("payload", {}),
+            message=data.get("message", ""),
+            raw=content,
+        )
+
+    except Exception:
+        return None
+
+
 class BaseTestModule:
     """Base class for test modules with SSE monitoring.
 
@@ -113,43 +151,6 @@ class BaseTestModule:
             self.sse_helper.stop_monitoring()
             self.console.print("  [dim]SSE monitoring stopped[/dim]")
 
-    def _decode_mock_response(self, content: str) -> Optional[MockLLMResponse]:
-        """Decode a Mock LLM packaged response.
-
-        Format: CIRIS_MOCK_<ACTION>:<base64_json_payload>
-
-        Args:
-            content: The response content to decode
-
-        Returns:
-            MockLLMResponse if valid packaged response, None otherwise
-        """
-        if not content or not content.startswith(MOCK_RESPONSE_PREFIX):
-            return None
-
-        try:
-            # Extract action and payload
-            rest = content[len(MOCK_RESPONSE_PREFIX) :]
-            if ":" not in rest:
-                return None
-
-            action, b64_payload = rest.split(":", 1)
-
-            # Decode base64
-            json_str = base64.b64decode(b64_payload.encode("ascii")).decode("utf-8")
-            data = json.loads(json_str)
-
-            return MockLLMResponse(
-                action=action.upper(),
-                status=data.get("status", "unknown"),
-                payload=data.get("payload", {}),
-                message=data.get("message", ""),
-                raw=content,
-            )
-
-        except Exception:
-            return None
-
     def _find_packaged_response(self, content: str) -> Optional[MockLLMResponse]:
         """Find and decode a packaged response anywhere in the content.
 
@@ -176,7 +177,7 @@ class BaseTestModule:
             end = len(content)
 
         packaged_content = content[start:end].strip()
-        return self._decode_mock_response(packaged_content)
+        return decode_mock_response(packaged_content)
 
     async def _interact(self, message: str, timeout: Optional[float] = None) -> InteractResult:
         """Send a message and wait for TASK_COMPLETE via SSE.

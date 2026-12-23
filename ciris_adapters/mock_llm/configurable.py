@@ -6,8 +6,8 @@ This is a testing adapter, so configuration is optional and simple.
 
 Configuration options:
 1. Response delay - Simulate API latency (optional)
-2. Response mode - Deterministic, random, or echo (optional)
-3. Failure simulation - Enable random failures for testing (optional)
+2. Response mode - Deterministic or echo (optional)
+3. Failure simulation - Fail a share of the requests (optional)
 """
 
 import logging
@@ -37,11 +37,6 @@ class MockLLMConfigurableAdapter:
             "label": "Deterministic",
             "description": "Consistent responses based on input patterns",
             "default": True,
-        },
-        "random": {
-            "label": "Random",
-            "description": "Randomized responses for variety testing",
-            "default": False,
         },
         "echo": {
             "label": "Echo",

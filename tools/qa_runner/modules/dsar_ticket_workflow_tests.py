@@ -19,6 +19,8 @@ from rich.console import Console
 
 from ciris_sdk.client import CIRISClient
 
+from .interact_outcome import require_reply
+
 
 class DSARTicketWorkflowTests:
     """Test DSAR ticket-based workflow automation."""
@@ -155,13 +157,9 @@ class DSARTicketWorkflowTests:
     async def test_observe_check_ticket(self):
         """Use get_ticket tool to check ticket status."""
         message = f'$tool get_ticket ticket_id="{self.access_ticket_id}"'
-        response = await self.client.agent.interact(message)
+        require_reply(await self.client.agent.interact(message))
 
         await asyncio.sleep(2)
-
-        # Verify interaction was processed
-        if not response:
-            raise ValueError("No response from agent")
 
     async def test_observe_update_in_progress(self):
         """Use update_ticket tool to set status=in_progress."""

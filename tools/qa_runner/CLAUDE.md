@@ -183,6 +183,10 @@ Also add the enum to `config.py`:
 MY_NEW = "my_new"  # Description of what it tests
 ```
 
+**A check that sends a chat must ask for the reply.** `POST /v1/agent/interact` answers HTTP 200 also when the model was unreachable, the processor was paused or the deadline passed; its `outcome` says which. Use `require_reply(answer)` from `modules/interact_outcome.py`, which returns the text or raises with what happened, or `reply_problem(answer)`, which returns what happened. The runner checks plain HTTP `QATestCase`s on that endpoint itself; set `expected_non_reply` on one that is meant to get something else.
+
+**Import `ciris_engine` and `ciris_adapters` inside the check that needs them, never at the top of a module.** The runner has to load next to an agent that is not the Python engine (`tests/tools/qa_runner/test_runner_loads_without_the_engine.py`).
+
 ## SSE-Based Task Completion Monitoring
 
 **Critical**: Tests must wait for `TASK_COMPLETE` action via SSE before proceeding to the next test.
@@ -328,4 +332,4 @@ curl -X POST http://127.0.0.1:18091/click -d '{"testTag":"btn_local_login"}'
 
 ## Reporting
 
-Test results are saved to `qa_reports/` with timestamps. Use `--json` for machine-readable output. The status tracker persists results across runs for the `--status` dashboard.
+Test results are saved to `qa_reports/` with timestamps. Use `--json` for machine-readable output. Every result has a `status` (`✅ PASS`, `❌ FAIL`, or one that says `SKIP`), and a failed one has an `error` that says why; CIRISHarness reads both. The status tracker persists results across runs for the `--status` dashboard.

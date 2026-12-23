@@ -223,6 +223,20 @@
           "description": "Qwen3.6 35B on DeepInfra; PDMA/locale eval bed. APPROXIMATE list price as of 2026-08-09 — verify against the provider catalog before relying on it for billing."
         }
       }
+    },
+    "mock": {
+      "display_name": "Mock LLM",
+      "models": {
+        "mock-model": {
+          "input_cost": 20.0,
+          "output_cost": 30.0,
+          "context_window": 131072,
+          "active": true,
+          "deprecated": false,
+          "effective_date": "2026-12-22",
+          "description": "The mock LLM's scripted answers (ciris_adapters/mock_llm). Nobody is billed; fixed figures for tests."
+        }
+      }
     }
   },
   "environmental_factors": {

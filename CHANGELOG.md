@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **The mock LLM is an HTTP server** (CIRISAgent#1351). `--mock-llm` starts it on a free port of 127.0.0.1 and points the agent's normal LLM client at it, so a mock run goes through the client, the JSON parsing, the second ask after a bad answer and the circuit breaker of a live run, and sends the prompt a live run sends. Before, the mock answered inside the agent and none of that ran. `python -m ciris_adapters.mock_llm` runs the server by itself, for an agent started as a black box: give the agent its address in `MOCK_LLM_URL`, or as an ordinary OpenAI-compatible provider with no mock flag. `MOCK_LLM_RECORD_FILE` keeps every request as it was received.
+
+### Changed
+- **An agent that gets an answer from the mock server counts as a mock run**, with or without a flag that says so, and its traces stay on the node (CIRISAgent#1244).
+- **An LLM on this machine is called directly** (`127.0.0.1`, `localhost`, `::1`), also when `HTTP_PROXY` is set. The proxy was sent the prompt and could not reach the model.
+- **The mock's delay and failure-rate settings work**: `MOCK_LLM_DELAY_MS`, now 0 by default, and `MOCK_LLM_FAILURE_RATE`. Nothing read them before. The `random` response mode did nothing either and is gone. A schema the mock has no script for is refused, where it used to get an invented answer, and the README lists the `$veto` names the code accepts (CIRISAgent#1440).
+
+### Fixed
+- **Completing setup on an agent that is already running works again.** It saved the settings and then failed with HTTP 500, before it had written the founding partnership and the owner's preferences. The answer now says that the settings apply at the agent's next start. Setup sent twice no longer starts the agent twice, which left two of each background service and sometimes two processing loops.
+- **The QA runner's report can be judged by CIRISHarness.** Every check in the JSON report has a `status`, and a failed one an `error` that says why. Plain HTTP checks had no `status`, so the harness counted all of them as failed (CIRISAgent#1351).
+- **A QA chat check needs a reply.** `POST /v1/agent/interact` answers HTTP 200 also when the model could not be reached, and the checks looked no further, so they passed. They now fail with what the agent said instead.
+- **The QA runner starts without the Python engine**, so it can test an agent it reaches only through the API (CIRISAgent#1351). `import ciris_sdk` works without it too.
+- **`pip install ciris-sdk` installs the SDK.** The package on PyPI held only the SDK's `resources` folder, so `import ciris_sdk` failed after the install, and it did not name two libraries the SDK needs.
+- **The QA modules `setup` and `handlers`.** `setup` logs in as the node's owner; it tried a user that setup no longer creates. In `handlers`, one check that raised ended the module, and the checks after it were never reported.
+
 ## [3.1.0] - 2026-12-22
 
 The agent on ciris-server 0.7.6 and ciris-client 0.7.0.

@@ -27,15 +27,16 @@ import shutil
 import subprocess
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 import requests
 from rich.console import Console
 
-from ciris_adapters.home_assistant.service import HAIntegrationService
-from ciris_adapters.home_assistant.tool_service import HAToolService
-
 from .base_test_module import BaseTestModule
+
+if TYPE_CHECKING:
+    from ciris_adapters.home_assistant.service import HAIntegrationService
+    from ciris_adapters.home_assistant.tool_service import HAToolService
 
 
 def _env_flag(name: str, default: bool = False) -> bool:
@@ -82,8 +83,8 @@ class HomeAssistantAgenticTests(BaseTestModule):
         self.applied_config: Dict[str, Any] = {}
         self.oauth_url: Optional[str] = None
         self.resolved_player_id: Optional[str] = self.explicit_player_id or None
-        self._ha_service: Optional[HAIntegrationService] = None
-        self._tool_service: Optional[HAToolService] = None
+        self._ha_service: Optional["HAIntegrationService"] = None
+        self._tool_service: Optional["HAToolService"] = None
 
     def _get_transport_base_url(self) -> str:
         base_url = getattr(self.client, "_base_url", "http://localhost:8080")
@@ -438,9 +439,13 @@ throw new Error(`OAuth browser flow stalled at ${{page.url()}}`);
 
         raise ValueError("Music Assistant tools did not appear in /v1/system/tools within 30s")
 
-    async def _ensure_local_tool_service(self) -> HAToolService:
+    async def _ensure_local_tool_service(self) -> "HAToolService":
         if self._tool_service is not None:
             return self._tool_service
+
+        # The adapter needs the engine, which a run against an installed agent does not have
+        from ciris_adapters.home_assistant.service import HAIntegrationService
+        from ciris_adapters.home_assistant.tool_service import HAToolService
 
         oauth_tokens = self.applied_config.get("oauth_tokens", {})
         access_token = self.applied_config.get("access_token") or oauth_tokens.get("access_token")

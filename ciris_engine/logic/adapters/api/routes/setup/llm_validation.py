@@ -20,7 +20,7 @@ from ciris_engine.logic.services.runtime.llm_service.model_listing import (
     list_model_ids,
 )
 from ciris_engine.logic.utils.log_sanitizer import sanitize_for_log
-from ciris_engine.logic.utils.mock_llm_guard import is_loopback_endpoint, is_mock_llm_active
+from ciris_engine.logic.utils.mock_llm_guard import MOCK_MODEL_NAME, is_loopback_endpoint, is_mock_llm_active
 from ciris_engine.logic.utils.tls_context import shared_ssl_context
 
 from .models import (
@@ -64,9 +64,6 @@ _KEYLESS_PROVIDERS = ("local", "local_inference", "mobile_local")
 
 _ANTHROPIC_HOST = "api.anthropic.com"
 _GOOGLE_HOST = "generativelanguage.googleapis.com"
-
-#: The mock LLM's one model (ciris_adapters/mock_llm/service.py).
-_MOCK_MODEL_ID = "mock-model"
 
 
 def _get_llm_providers() -> List[LLMProvider]:
@@ -736,7 +733,7 @@ def _check_before_calling(config: LLMValidationRequest) -> Optional[LLMValidatio
             message="Mock LLM is active; the provider was not called",
             error=None,
             reason=LLMValidationReason.VALID,
-            model=_MOCK_MODEL_ID,
+            model=MOCK_MODEL_NAME,
         )
     return None
 
@@ -959,7 +956,7 @@ async def _fetch_live_models(config: LLMValidationRequest) -> List[LiveModelInfo
 async def _list_models_for_provider(config: LLMValidationRequest) -> ListModelsResponse:
     """Query provider for models and annotate with CIRIS compatibility."""
     if is_mock_llm_active():
-        mock = LiveModelInfo(id=_MOCK_MODEL_ID, display_name="Mock model", notes="The mock LLM is active")
+        mock = LiveModelInfo(id=MOCK_MODEL_NAME, display_name="Mock model", notes="The mock LLM is active")
         return ListModelsResponse(provider=config.provider, models=[mock], total_count=1, source="live")
 
     # Validate API key first (reuse existing helper)

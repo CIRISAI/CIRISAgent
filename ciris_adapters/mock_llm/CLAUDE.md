@@ -35,6 +35,13 @@ FORGET → follow-up → SPEAK result → follow-up → TASK_COMPLETE
 
 ## Key Files
 
+### `server.py` and `service.py` - The server and its client
+
+The mock is an HTTP server with the OpenAI chat-completions shape (`server.py`). `service.py` is the agent's normal LLM
+client pointed at it, so a mock run exercises the client, the wire format, the re-ask and the circuit breaker, and its
+prompts are a live run's. Do not patch the client or answer in process: change the scripts below. To see exactly what the
+agent sends, set `MOCK_LLM_RECORD_FILE`. Running the server by itself and all its settings: `README.md`.
+
 ### `responses.py` - Context Extraction
 
 Extracts context from LLM messages and detects follow-up thoughts:
@@ -121,7 +128,7 @@ $ponder_loop               - PONDER on every round of this task
 Deterministic controls so RATCHET's harness can drive every pipeline path under
 the mock (see `README.md` § "RATCHET context-flow controls" for the full syntax):
 
-- `$veto <entropy|coherence|optveto|epistemic>[:<n>]` - directive, anywhere in
+- `$veto <voice|governance|fidelity>[:<n>]` - directive, anywhere in
   the message: fail the first n (default 1) evaluations of that conscience in
   the task, then pass.
 - `$ponder_loop` - directive: every action selection in the task is PONDER, so
@@ -130,8 +137,9 @@ the mock (see `README.md` § "RATCHET context-flow controls" for the full syntax
 
 Directives are lifted out of the message before the `$command` is parsed and
 recorded in `directives.py` under the task id. The LLM bus passes `task_id` to
-every provider's `call_llm_structured`; `service.py` forwards it to
-`create_response`, which answers a conscience call from the registry. Never put
+every provider's `call_llm_structured`; `service.py` sends it to the server as
+request metadata, and `create_response` answers a conscience call from the
+registry. Never put
 user text into a conscience prompt to make a control work.
 
 ## Schema Compliance

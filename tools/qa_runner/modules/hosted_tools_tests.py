@@ -20,6 +20,8 @@ from rich.console import Console
 
 from ciris_sdk.client import CIRISClient
 
+from .interact_outcome import require_reply
+
 
 class HostedToolsTests:
     """QA tests for CIRIS hosted tools adapter."""
@@ -329,7 +331,7 @@ class HostedToolsTests:
 
             # If we got any response, the balance check path was exercised
             if response:
-                response_text = str(response).lower()
+                response_text = require_reply(response).lower()
 
                 # Check for various response types
                 if "no web search credits" in response_text or "402" in response_text:
@@ -397,7 +399,7 @@ class HostedToolsTests:
             await asyncio.sleep(5)
 
             if response:
-                response_text = str(response).lower()
+                response_text = require_reply(response).lower()
 
                 # Check response type
                 if "no web search credits" in response_text:

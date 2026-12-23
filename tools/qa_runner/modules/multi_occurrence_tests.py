@@ -9,6 +9,7 @@ import time
 from typing import Dict, List
 
 from ..config import QAModule, QATestCase
+from .interact_outcome import reply_problem
 
 
 class MultiOccurrenceTestModule:
@@ -235,19 +236,14 @@ class MultiOccurrenceTestModule:
                     )
 
                     if interact_response.status_code == 200:
-                        response_data = interact_response.json()
-                        # Extract response from SuccessResponse wrapper
-                        actual_response = (
-                            response_data.get("data", {}).get("response", "")
-                            if isinstance(response_data.get("data"), dict)
-                            else ""
-                        )
-                        if actual_response:
+                        answer = interact_response.json()["data"]
+                        problem = reply_problem(answer)
+                        if problem is None:
                             runner.console.print(f"[green][OK] occurrence_1 processed thought successfully![/green]")
-                            runner.console.print(f"[dim]Response: {actual_response[:100]}...[/dim]")
+                            runner.console.print(f"[dim]Response: {answer['response'][:100]}...[/dim]")
                         else:
-                            runner.console.print(f"[yellow][WARN] occurrence_1 responded but with empty response[/yellow]")
-                            runner.console.print(f"[dim]DEBUG response_data: {response_data}[/dim]")
+                            runner.console.print(f"[red][FAIL] occurrence_1: {problem}[/red]")
+                            results["errors"].append(f"occurrence_1: {problem}")
                     else:
                         runner.console.print(
                             f"[red]❌ occurrence_1 interact failed: {interact_response.status_code}[/red]"
@@ -301,21 +297,16 @@ class MultiOccurrenceTestModule:
                     )
 
                     if interact_response.status_code == 200:
-                        response_data = interact_response.json()
-                        # Extract response from SuccessResponse wrapper
-                        actual_response = (
-                            response_data.get("data", {}).get("response", "")
-                            if isinstance(response_data.get("data"), dict)
-                            else ""
-                        )
-                        if actual_response:
+                        answer = interact_response.json()["data"]
+                        problem = reply_problem(answer)
+                        if problem is None:
                             runner.console.print(f"[green][OK] occurrence_2 processed thought successfully![/green]")
-                            runner.console.print(f"[dim]Response: {actual_response[:100]}...[/dim]")
+                            runner.console.print(f"[dim]Response: {answer['response'][:100]}...[/dim]")
                             results["details"]["thought_processing"] = "PASS"
                         else:
-                            runner.console.print(f"[yellow][WARN] occurrence_2 responded but with empty response[/yellow]")
-                            runner.console.print(f"[dim]DEBUG response_data: {response_data}[/dim]")
-                            results["details"]["thought_processing"] = "PARTIAL"
+                            runner.console.print(f"[red][FAIL] occurrence_2: {problem}[/red]")
+                            results["errors"].append(f"occurrence_2: {problem}")
+                            results["details"]["thought_processing"] = "FAIL"
                     else:
                         runner.console.print(
                             f"[red]❌ occurrence_2 interact failed: {interact_response.status_code}[/red]"
@@ -373,6 +364,7 @@ class MultiOccurrenceTestModule:
                 and len(test_occ_thoughts) >= 1  # At least one test occurrence has thoughts
                 and all(count > 0 for count in log_files_found.values())
                 and thought_processing_ok  # Thought processing must work
+                and not results["errors"]  # occurrence_1's failures are only recorded here
             ):
                 results["success"] = True
                 runner.console.print("\n[bold green][OK] MULTI-OCCURRENCE INTEGRATION TEST PASSED![/bold green]")

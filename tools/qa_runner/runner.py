@@ -2,16 +2,10 @@
 Main QA Runner implementation.
 """
 
-# Windows cp1252 consoles raise UnicodeEncodeError on any non-ASCII glyph, which
-# takes the whole process down. main.py / cli.py / desktop_launcher already call
-# this; the QA runner never did, so it crashed on Windows CI before reaching a
-# single test — which is why this harness had never run there.
-try:
-    from ciris_engine.logic.utils import win_console as _win_console
+# Before anything prints: a Windows cp1252 console raises UnicodeEncodeError on any non-ASCII glyph.
+from . import win_console
 
-    _win_console.setup()
-except Exception:  # pragma: no cover - never let the shim stop the runner
-    pass
+win_console.setup()
 
 import asyncio
 import json
@@ -34,6 +28,7 @@ from rich.table import Table
 
 from .config import QAConfig, QAModule, QATestCase
 from .modules.filter_test_helper import FilterTestHelper
+from .modules.interact_outcome import interact_non_reply, reply_problem
 from .server import APIServerManager
 from .status_tracker import update_module_status
 
@@ -222,6 +217,27 @@ def _is_non_failing(status: str) -> bool:
     breaking the run; it just stopped looking like it was the reason.
     """
     return "PASS" in status or "SKIP" in status
+
+
+def _with_status(result: Dict) -> Dict:
+    """Give a plain HTTP check the `status` that SDK checks already write.
+
+    CIRISHarness judges every entry of the JSON report by `status`. These entries only had
+    `success`, so it counted each of them as failed.
+    """
+    result.setdefault("status", "✅ PASS" if result.get("success") else "❌ FAIL")
+    return result
+
+
+def _chat_problem(test: QATestCase, body: Dict) -> Optional[str]:
+    """What is wrong with the answer to a chat check, or None."""
+    data = body.get("data") or body
+    if test.expected_non_reply is None:
+        return reply_problem(data)
+    got = interact_non_reply(data)
+    if got is test.expected_non_reply:
+        return None
+    return f"expected {test.expected_non_reply.value!r}, got {got.value if got else 'a reply'!r}"
 
 
 class QARunner:
@@ -604,12 +620,15 @@ class QARunner:
             mo_result = MultiOccurrenceTestModule.run_true_multi_occurrence_integration_test(self)
 
             # Store result
-            self.results["multi_occurrence::integration_test"] = {
-                "success": mo_result["success"],
-                "details": mo_result.get("details", {}),
-                "errors": mo_result.get("errors", []),
-                "duration": 0.0,
-            }
+            self.results["multi_occurrence::integration_test"] = _with_status(
+                {
+                    "success": mo_result["success"],
+                    "error": "; ".join(mo_result.get("errors", [])) or None,
+                    "details": mo_result.get("details", {}),
+                    "errors": mo_result.get("errors", []),
+                    "duration": 0.0,
+                }
+            )
 
             if not mo_result["success"]:
                 success = False
@@ -1817,7 +1836,7 @@ class QARunner:
                 progress.update(task, description=f"Testing {test.name}...")
 
                 passed, result = self._run_single_test(test)
-                self.results[f"{test.module.value}::{test.name}"] = result
+                self.results[f"{test.module.value}::{test.name}"] = _with_status(result)
 
                 # Check if this was a test that invalidated our token
                 token_invalidating_tests = [("logout", "/auth/logout"), ("refresh token", "/auth/refresh")]
@@ -1907,7 +1926,7 @@ class QARunner:
                     progress.update(task, description=f"Waiting for {test.name}...")
 
                     passed, result = future.result(timeout=self.config.timeout)
-                    self.results[f"{test.module.value}::{test.name}"] = result
+                    self.results[f"{test.module.value}::{test.name}"] = _with_status(result)
 
                     # Check incidents log after each test (note: less precise in parallel mode)
                     incidents = self._check_incidents_for_test(test.name)
@@ -1958,6 +1977,8 @@ class QARunner:
             "successful_executions": sum(1 for r in results if r.get("success")),
             "duration": sum(r.get("duration", 0) for r in results),
         }
+        if not all_passed:
+            aggregated_result["error"] = next((_err_text(r) for r in results if not r.get("success")), None)
 
         return all_passed, aggregated_result
 
@@ -2205,13 +2226,14 @@ class QARunner:
                     result.update(validation_result)
 
                     if not validation_passed:
+                        errors = validation_result.get("validation", {}).get("errors", [])
                         result["success"] = False
+                        result["error"] = "; ".join(map(str, errors)) or "Validation failed"
                         if self.config.verbose:
                             self.console.print(f"[red][FAIL] {test.name}: Validation failed[/red]")
                             # Say WHICH rule and WHAT came back. The first all-platform
                             # modular run reported "Validation failed" for the memory
                             # release on Windows and nothing else; the body was the answer.
-                            errors = validation_result.get("validation", {}).get("errors", [])
                             if errors:
                                 self.console.print(f"[red]   rules: {'; '.join(map(str, errors))}[/red]")
                             try:
@@ -2278,6 +2300,12 @@ class QARunner:
                 response_data = response.json()
             except:
                 response_data = {"raw_text": response.text}
+
+            if test.endpoint == "/v1/agent/interact" and test.expected_status == 200:
+                chat_problem = _chat_problem(test, response_data)
+                if chat_problem:
+                    validation_result["validation"]["errors"].append(chat_problem)
+                    validation_result["validation"]["passed"] = False
 
             # Apply validation rules
             if hasattr(test, "validation_rules") and test.validation_rules:

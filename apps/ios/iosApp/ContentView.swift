@@ -191,9 +191,21 @@ struct ContentView: View {
             return
         }
 
-        // Wait for server to be ready (poll health endpoint AND status file)
+        // An iPhone locks itself after half a minute to a minute without a touch, and iOS then suspends the app in the
+        // middle of what it is waiting for. The screen stays on until the wait is over, however it ends.
+        await MainActor.run { UIApplication.shared.isIdleTimerDisabled = true }
+        await waitForServer()
+        await MainActor.run { UIApplication.shared.isIdleTimerDisabled = false }
+    }
+
+    private func waitForServer() async {
+        // Wait for the server to be ready (health endpoint AND status file).
+        //
+        // While the runtime is alive and reports no failure, this waits. At the first start after an update the store
+        // is brought up to date, and a full one takes minutes on a slow phone. After 30 s this said "Engine Failed to
+        // Start" to a phone that was still at it, and ending the app then ends the update in the middle.
         var attempts = 0
-        let maxAttempts = 30  // 30 seconds max
+        let maxAttempts = 600  // 10 minutes, as long as the app itself waits for its node
 
         while attempts < maxAttempts {
             try? await Task.sleep(nanoseconds: 1_000_000_000)  // 1 second
@@ -214,6 +226,13 @@ struct ContentView: View {
                 }
             }
 
+            // The runtime's thread ends only when the runtime has: nothing is left to wait for
+            if attempts > 5 && !PythonBridge.isRuntimeRunning() {
+                NSLog("[ContentView] The runtime ended after \(attempts) seconds")
+                initError = loadRuntimeError() ?? "CIRIS stopped while it was starting"
+                return
+            }
+
             // Check health endpoint
             if PythonBridge.checkHealth() {
                 NSLog("[ContentView] Server is healthy after \(attempts) seconds")
@@ -232,10 +251,23 @@ struct ContentView: View {
                 return
             }
 
-            NSLog("[ContentView] Waiting for server... (\(attempts)/\(maxAttempts))")
+            if attempts <= 30 || attempts % 15 == 0 {
+                NSLog("[ContentView] Waiting for server... (\(attempts)/\(maxAttempts))")
+            }
         }
 
-        initError = "Server did not become healthy within 30 seconds"
+        initError = "CIRIS did not start within 10 minutes"
+    }
+
+    /// What the runtime wrote about its own end (kmp_main.py, runtime_status.json), if it did.
+    private func loadRuntimeError() -> String? {
+        guard let documentsURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first,
+              let data = try? Data(contentsOf: documentsURL.appendingPathComponent("ciris/runtime_status.json")),
+              let status = try? JSONDecoder().decode(RuntimeStatus.self, from: data),
+              status.phase == "ERROR" else {
+            return nil
+        }
+        return status.error
     }
 
     /// Trigger App Attest at startup so the CIRISVerify FFI handle caches the
@@ -329,6 +361,7 @@ struct InitializingView: View {
     @State private var runtimeStatus: RuntimeStatus? = nil
     @State private var statusTimer: Timer? = nil
     @State private var hasStartedInit = false
+    @State private var takesLong = false
 
     let cirisColor = Color(red: 0.255, green: 0.612, blue: 0.627)
 
@@ -419,6 +452,15 @@ struct InitializingView: View {
                             .progressViewStyle(CircularProgressViewStyle(tint: cirisColor))
                     }
 
+                    if takesLong {
+                        Text("Still working. After an update this can take a few minutes. Please keep CIRIS open.")
+                            .font(.system(size: 14))
+                            .foregroundColor(.white)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 32)
+                            .padding(.top, 8)
+                    }
+
                     // Runtime status from Python (debug info)
                     if let rs = runtimeStatus {
                         VStack(spacing: 4) {
@@ -452,6 +494,7 @@ struct InitializingView: View {
         .onAppear {
             // Start polling FIRST, then start initialization
             startStatusPolling()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 30) { takesLong = true }
 
             // Start initialization on background after a brief delay to let polling begin
             if !hasStartedInit {

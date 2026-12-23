@@ -7,17 +7,25 @@ name: Android upgrade
 #
 # By hand, or by a push to a branch named android-upgrade/<anything>: a workflow file that is not on the default
 # branch yet cannot be started by hand. A branch named android-upgrade/preview-<tag> builds this branch's app on that
-# CIRISClient prerelease (tools/dev/harness_candidates.py), for a client that is tagged and not on PyPI yet.
+# CIRISClient prerelease (tools/dev/harness_candidates.py), for a client that is tagged and not on PyPI yet; one named
+# android-upgrade/test-<...> on that CIRISServer test build. By hand both can be named.
+#
+# Twice: `used` is a phone with some rooms and settings, `full` one that has been in use since 3.0.1, with 1,000
+# messages and about 14,000 made-up strangers' rows, taken off the network before they go in.
 
 on:
   workflow_dispatch:
     inputs:
       from_ref:
         description: "The released version: a tag of this repository"
-        default: "v3.0.13-stable"
+        default: "v3.1.0-stable"
         type: string
       client_preview:
         description: "A CIRISClient prerelease to build this branch's app on (preview-<tag>); empty: the pin"
+        default: ""
+        type: string
+      server_candidate:
+        description: "A CIRISServer test build for this branch's app (test-X.Y.Z-<8 hex>); empty: the pin"
         default: ""
         type: string
   push:
@@ -31,15 +39,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  rows:
+    uses: ./.github/workflows/strangers-rows.yml
+
   upgrade:
+    name: ${{ matrix.phone }}
+    needs: rows
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        phone: [used, full]
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.from_ref || 'v3.0.13-stable' }}
+          ref: ${{ inputs.from_ref || 'v3.1.0-stable' }}
           path: old
 
       - name: Room for two Android builds
@@ -85,17 +103,25 @@ jobs:
           cd "$GITHUB_WORKSPACE" && rm -rf old/apps/android/build old/apps/.gradle
           ls -la "$RUNNER_TEMP/old.apk" && df -h / | tail -1
 
-      - name: An unpublished client for this branch's app, when one is named
+      - name: Unpublished parts for this branch's app, when they are named
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ASKED: ${{ inputs.client_preview }}
+          CLIENT: ${{ inputs.client_preview }}
+          SERVER: ${{ inputs.server_candidate }}
         run: |
-          tag="$ASKED"
-          case "${GITHUB_REF_NAME#android-upgrade/}" in preview-*) tag="${tag:-${GITHUB_REF_NAME#android-upgrade/}}" ;; esac
-          if [ -z "$tag" ]; then echo "no prerelease named: this branch's app is built on its pins"; exit 0; fi
-          [[ "$tag" =~ ^preview-[A-Za-z0-9._-]+$ ]] || { echo "::error::'$tag' is not preview-<tag>"; exit 1; }
-          HARNESS_COMPONENTS="{\"client\": {\"form\": \"preview\", \"version\": \"$tag\"}}" \
-            python3 tools/dev/harness_candidates.py --platform android
+          named="${GITHUB_REF_NAME#android-upgrade/}"
+          case "$named" in
+            preview-*) CLIENT="${CLIENT:-$named}" ;;
+            test-*) SERVER="${SERVER:-$named}" ;;
+          esac
+          if [ -z "$CLIENT$SERVER" ]; then echo "nothing named: this branch's app is built on its pins"; exit 0; fi
+          [[ "${CLIENT:-preview-none}" =~ ^preview-[A-Za-z0-9._-]+$ ]] || { echo "::error::'$CLIENT' is not preview-<tag>"; exit 1; }
+          [[ "${SERVER:-test-none}" =~ ^test-[A-Za-z0-9._-]+$ ]] || { echo "::error::'$SERVER' is not test-<...>"; exit 1; }
+          HARNESS_COMPONENTS=$(jq -nc --arg c "$CLIENT" --arg s "$SERVER" \
+            '(if $c == "" then {} else {client: {form: "preview", version: $c}} end)
+             + (if $s == "" then {} else {server: {form: "candidate", version: $s}} end)')
+          export HARNESS_COMPONENTS
+          python3 tools/dev/harness_candidates.py --platform android
           grep -n "^ciris-client\|^ciris-server" requirements.txt | cut -c1-60
 
       - name: Build this branch's app (debug)
@@ -108,6 +134,12 @@ jobs:
           ./gradlew :android:assembleDebug
           ls -la android/build/outputs/apk/debug/android-debug.apk && df -h / | tail -1
 
+      - if: matrix.phone == 'full'
+        uses: actions/download-artifact@v4
+        with:
+          name: strangers-rows
+          path: ${{ runner.temp }}
+
       - name: The update, on an emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -117,11 +149,11 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           script: |
-            python3 -m pip install -q httpx
-            python3 tools/qa_runner/android_upgrade_check.py --old "$RUNNER_TEMP/old.apk" --new apps/android/build/outputs/apk/debug/android-debug.apk --out out
+            python3 -m pip install -q httpx psutil
+            python3 tools/qa_runner/android_upgrade_check.py --old "$RUNNER_TEMP/old.apk" --new apps/android/build/outputs/apk/debug/android-debug.apk --out out ${{ matrix.phone == 'full' && '--rows "$RUNNER_TEMP/rows.db"' || '' }}
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: android-upgrade
+          name: android-upgrade-${{ matrix.phone }}
           path: out/

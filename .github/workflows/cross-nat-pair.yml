@@ -20,7 +20,8 @@ name: Cross-NAT pair
 # the "asked the linked nodes … answers=" line in the contact-crossing capture says who served the binding.
 #
 # A server candidate runs before PyPI: `nat_peer pair --server-wheel-url <manylinux x86_64 wheel>
-# --server-wheel-sha256 <hex>`. The wheel is fetched here and refused if its sha256 differs.
+# --server-wheel-sha256 <hex>`. The wheel is fetched here and refused if its sha256 differs. `--other-wheel <url> <hex>`
+# gives node-b another version than node-a, and `--long-chat 500` times the first message after a restart in a long chat.
 #
 # Started by `python -m tools.qa_runner.nat_peer pair --server-tag <tag>`,
 # which pushes a throwaway branch nat-pair/<nonce> carrying
@@ -67,10 +68,12 @@ jobs:
           jq -r '.server_tag // ""' .nat-peer/request.json | sed 's/^/SERVER_TAG=/' >> "$GITHUB_ENV"
           jq -r '.nonce' .nat-peer/request.json | sed 's/^/NONCE=/' >> "$GITHUB_ENV"
           jq -r '.add_by // "code"' .nat-peer/request.json | sed 's/^/ADD_BY=/' >> "$GITHUB_ENV"
-          jq -r '.server_wheel_url // ""' .nat-peer/request.json | sed 's/^/WHEEL_URL=/' >> "$GITHUB_ENV"
-          jq -r '.server_wheel_sha256 // ""' .nat-peer/request.json | sed 's/^/WHEEL_SHA256=/' >> "$GITHUB_ENV"
+          of=server_wheel; [ "$NAME" = node-b ] && jq -e '.other_wheel_url' .nat-peer/request.json >/dev/null && of=other_wheel
+          jq -r --arg k "${of}_url" '.[$k] // ""' .nat-peer/request.json | sed 's/^/WHEEL_URL=/' >> "$GITHUB_ENV"
+          jq -r --arg k "${of}_sha256" '.[$k] // ""' .nat-peer/request.json | sed 's/^/WHEEL_SHA256=/' >> "$GITHUB_ENV"
           jq -r '(.node_env // []) | join(" ")' .nat-peer/request.json | sed 's/^/MESH_EXTRA_ENV=/' >> "$GITHUB_ENV"
           jq -r '(.long_calls // []) | join(",")' .nat-peer/request.json | sed 's/^/LONG_CALLS=/' >> "$GITHUB_ENV"
+          jq -r '.long_chat // ""' .nat-peer/request.json | sed 's/^/LONG_CHAT=/' >> "$GITHUB_ENV"
           echo "public address of this runner: $(curl -s -m 10 https://api.ipify.org || echo unknown)"
 
       - name: Fetch the server wheel the request names
@@ -85,6 +88,7 @@ jobs:
           [ "$got" = "$WHEEL_SHA256" ] || { echo "::error::wheel sha256 $got, the request names $WHEEL_SHA256"; exit 1; }
           echo "SERVER_WHEEL=$RUNNER_TEMP/wheel/$name" >> "$GITHUB_ENV"
           echo "server wheel: $name sha256 $got"
+          mkdir -p results && echo "$name sha256 $got" > results/server-wheel.txt
 
       - name: LLM key file
         env:
@@ -223,6 +227,36 @@ jobs:
           jq -r '.[] | "\(.step): \(.ok) \(.detail)"' results/calls.json 2>/dev/null || true
           exit $rc
 
+      # `pair --long-chat 500`: a chat with a past, and a restart, as a person meets it every morning. Every chat in our
+      # tests was short, so nobody saw that the first message after a restart waited until both devices had gone through
+      # the whole chat with each other (15 to 20 s at 500 messages on a 0.7.7 candidate; the Server session, 2026-12-23).
+      - name: The first message after a restart, in a long chat
+        if: always() && steps.half.outcome == 'success' && env.LONG_CHAT != ''
+        run: |
+          rc=0
+          # A restart takes the direct link down; the link check below reads the logs from before it.
+          mkdir -p results/logs-before-restart
+          cp -r "$RUNNER_TEMP/mesh/$NAME/ciris/logs/." results/logs-before-restart/
+          part() {
+            docker exec -w /app "ciris-$NAME" python -m tools.qa_runner.nat_peer "$1" \
+              --node "$NAME=http://127.0.0.1:8080" --role "$ROLE" --peers /mesh/home/peers.json --nonce "$NONCE" \
+              --messages "$LONG_CHAT" --result /mesh/home/result.json --out "/mesh/home/$1.json"
+          }
+          part long-fill || rc=$?
+          if [ $rc = 0 ] && [ "$ROLE" = responder ]; then
+            docker restart -t 30 "ciris-$NAME" >/dev/null
+            deadline=$((SECONDS + 300))
+            until curl -s -m 5 -X POST http://127.0.0.1:18083/v1/auth/login -H 'Content-Type: application/json' \
+                    -d '{"username":"qaadmin","password":"qa_test_password_12345"}' \
+                  | jq -e '(.access_token // .data.access_token // "") | length > 0' >/dev/null 2>&1; do
+              [ $SECONDS -lt $deadline ] || { echo "::error::$NAME did not come back within 300 s"; rc=1; break; }
+              sleep 1
+            done
+          fi
+          if [ $rc = 0 ]; then part long-first || rc=$?; fi
+          cp "$RUNNER_TEMP/mesh/$NAME/"long-*.json results/ 2>/dev/null || true
+          exit $rc
+
       - name: Trace admitted to this node
         if: always() && steps.boot.outcome == 'success'
         continue-on-error: true
@@ -309,4 +343,6 @@ jobs:
         with:
           path: logs
       - name: One punched link on both sides, after mutual
-        run: PYTHONPATH=. python3 -I tools/qa_runner/check_direct_links.py logs/results-node-a/logs logs/results-node-b/logs
+        run: |
+          of() { [ -d "logs/results-$1/logs-before-restart" ] && echo "logs/results-$1/logs-before-restart" || echo "logs/results-$1/logs"; }
+          PYTHONPATH=. python3 -I tools/qa_runner/check_direct_links.py "$(of node-a)" "$(of node-b)"

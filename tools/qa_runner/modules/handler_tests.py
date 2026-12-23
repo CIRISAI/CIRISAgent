@@ -95,8 +95,6 @@ class HandlerTestModule:
                 self.sse_helper = None
         except Exception as e:
             self.console.print(f"  [yellow]Warning: SSE monitoring failed to start: {e}[/yellow]")
-            import traceback
-
             self.console.print(f"  [dim]{traceback.format_exc()[:200]}[/dim]")
             self.sse_helper = None
 

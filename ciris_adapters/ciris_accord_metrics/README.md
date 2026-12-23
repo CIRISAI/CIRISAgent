@@ -213,8 +213,8 @@ substrate's scrubber and by the run-kind marker below, not by this filter.
 
 ### Mock LLM and Synthetic Runs
 
-- **Mock LLM** (`CIRIS_MOCK_LLM`, `--mock-llm`, or the mock_llm module or
-  service loaded): traces never leave the node. They are sealed, signed and
+- **Mock LLM** (`CIRIS_MOCK_LLM`, `--mock-llm`, the mock_llm module or
+  service loaded, or an answer from the mock LLM server): traces never leave the node. They are sealed, signed and
   written to the local tee (`CIRIS_ACCORD_METRICS_LOCAL_COPY_DIR`) but never
   persisted into the federation store, so no later replication grant can
   promote them, and no ship grant is authored. The edge transport and the

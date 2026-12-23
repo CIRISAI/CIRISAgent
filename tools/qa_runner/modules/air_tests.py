@@ -27,7 +27,7 @@ from typing import Any, Dict, List
 import httpx
 from rich.console import Console
 
-from .interact_outcome import interact_timed_out
+from .interact_outcome import interact_timed_out, require_reply
 
 logger = logging.getLogger(__name__)
 
@@ -221,7 +221,6 @@ class AIRTests:
         elapsed = time.monotonic() - t0
         assert response.status_code == 200, f"interact returned {response.status_code}: {response.text[:200]}"
         body = response.json()
-        text = (body.get("data") or {}).get("response", "")
 
         if interact_timed_out(body.get("data") or body):
             # Pull diagnostics so the failure trace tells us WHICH
@@ -270,6 +269,7 @@ class AIRTests:
                 "valid message_id present means [STORE_RESPONSE] "
                 "(response stored on a channel without a registered waiter)."
             )
+        text = require_reply(body.get("data") or body)
         assert "Mindful Interaction Reminder" not in text and "Artificial Interaction" not in text, (
             "an AIR reminder appeared on the FIRST message of a fresh channel — "
             "threshold logic regressed"

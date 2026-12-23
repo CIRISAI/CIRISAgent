@@ -4544,7 +4544,7 @@
     "setup_step_anchor_done_plain": "Danh tính của trợ lý AI này được neo vào mẫu đã ký của nó.",
     "setup_step_mint_held": "Đang sử dụng khóa mà thiết bị này đã có: {key}.",
     "setup_step_mint_held_no_id": "Đang sử dụng khóa mà home này đã giữ dưới tên {alias}. Không thể đọc được key_id của nó nếu không có token phần cứng.",
-    "setup_alias_held_not_active": "Thiết bị này đã có một khóa với tên đó, nhưng đó không phải là khóa mà thiết bị này dùng để ký. Không có gì được xác nhận. Hãy chọn một nhãn khác.",
+    "setup_alias_held_not_active": "Tên này đã từng được dùng trên thiết bị này, với một CIRIS ID mà thiết bị không thể quay lại. Hãy chọn tên khác.",
     "setup_alias_held_wrong_kind": "Thiết bị này đã có một khóa với tên đó, nhưng đó là một loại khóa khác với loại bạn đã chọn. Không có gì được xác nhận. Hãy chọn một nhãn khác.",
     "setup_alias_held_unverified": "Thiết bị này đã có một khóa với tên đó, và không có phản hồi nào cho biết đó là khóa nào, nên ứng dụng này không thể xác nhận đó có phải là khóa bạn đã chọn hay không. Không có gì được xác nhận. Hãy chọn một nhãn khác.",
     "setup_step_anchor_refused": "Danh tính của trợ lý AI này không được neo vào mẫu đã ký của nó. Trợ lý AI đã từ chối sự phê duyệt.",
@@ -4929,7 +4929,7 @@
     "setup_agent_key_hint": "Được giữ trên thiết bị này và chỉ được gửi đến nhà cung cấp của bạn.",
     "setup_agent_base_url": "Địa chỉ",
     "setup_agent_model": "Mô hình",
-    "setup_agent_model_hint": "Để trống để dùng mặc định của nhà cung cấp.",
+    "setup_agent_model_hint": "Mô hình mà trợ lý AI sẽ sử dụng. Hãy nhập tên của nó, hoặc chọn một mô hình từ danh sách của nhà cung cấp sau khi khóa được kiểm tra.",
     "setup_agent_test": "Kiểm tra kết nối",
     "setup_agent_test_ok": "Đã hoạt động.",
     "setup_agent_test_failed": "Không thành công. Hãy kiểm tra khóa và địa chỉ.",
@@ -5266,7 +5266,115 @@
     "data_erase_agent_id_unread": "Không đọc được ID của trợ lý AI từ thiết bị này. Hãy nhập ID đó vào đây để xóa các dấu vết của nó.",
     "chat_leave_unknown": "Không rõ liệu bạn đã rời đi hay chưa, vì không có phản hồi. Phòng đã được đọc lại: nếu bạn vẫn còn trong đó, bạn có thể rời đi lần nữa.",
     "setup_missing_base_url": "Thêm địa chỉ của nhà cung cấp để tiếp tục.",
-    "setup_missing_model": "Nhập mô hình mà trợ lý AI sẽ sử dụng, hoặc chọn một mô hình từ danh sách của nhà cung cấp."
+    "setup_missing_model": "Nhập mô hình mà trợ lý AI sẽ sử dụng, hoặc chọn một mô hình từ danh sách của nhà cung cấp.",
+    "invites_group_called": "Tên nhóm, theo cách họ viết: {group}",
+    "setup_claim_binding_unsigned": "Thiết bị này không thể ký yêu cầu nhận bằng CIRIS ID của bạn, nên chưa có gì được nhận. Hãy chờ một chút, rồi thử lại.",
+    "setup_claim_no_identity": "CIRIS ID của bạn vẫn chưa có trên thiết bị này, nên không có gì để ký yêu cầu nhận. Hãy thử lại.",
+    "setup_claim_pin_refused": "Thiết bị này không chấp nhận mã PIN nhận của chính nó, nên chưa có gì được nhận. Hãy đóng CIRIS, mở lại, rồi thử lại.",
+    "setup_claim_target_refused": "Thiết bị này đã từ chối yêu cầu nhận, nên nó vẫn chưa phải của bạn. Hãy chờ một chút, rồi thử lại.",
+    "setup_claim_target_unreachable": "Thiết bị này không thể kết nối tới địa chỉ của chính nó để hoàn tất yêu cầu nhận. Hãy chờ một chút, rồi thử lại.",
+    "setup_claim_wrong_device": "Yêu cầu nhận đã đến một thiết bị khác, nên thiết bị này chưa được nhận.",
+    "contacts_add_sends_request": "Thêm ai đó cũng sẽ gửi cho họ một yêu cầu trò chuyện.",
+    "contacts_saved": "{who} đã được lưu làm liên hệ.",
+    "contacts_saved_unnamed": "Người này đã được lưu làm liên hệ.",
+    "request_sending": "Yêu cầu của bạn đang được gửi.",
+    "request_not_sent": "Yêu cầu của bạn vẫn chưa được gửi.",
+    "request_not_known": "Yêu cầu của bạn có thể vẫn chưa đến được {who}.",
+    "chats_unfinished": "Cuộc trò chuyện này chưa bao giờ được hoàn tất. Bạn có thể xóa nó.",
+    "request_declined": "{who} đã từ chối yêu cầu của bạn.",
+    "request_declined_unnamed": "Người này đã từ chối yêu cầu của bạn.",
+    "invite_unproven_who": "Ai đó tự xưng là {who}",
+    "invite_unproven_cannot_tell": "Thiết bị này không thể xác định liệu đó có thực sự là họ hay không.",
+    "invite_decline_told": "Họ sẽ được thông báo rằng bạn đã từ chối.",
+    "request_not_known_unnamed": "Yêu cầu của bạn có thể vẫn chưa đến được người này.",
+    "moderation_held_flag": "Một người kiểm duyệt của phòng này đã gắn cờ nội dung này là {class}. Bạn có thể chọn xem nó.",
+    "moderation_held_gated": "Các thành viên của phòng đã gỡ bỏ việc giữ lại của người kiểm duyệt đối với nội dung này, nhưng nó vẫn ở sau thông báo này. Bạn có thể chọn xem nó.",
+    "moderation_held_removed": "Nội dung này đã bị báo cáo và không ai giữ lại trong vòng 48 giờ, nên nó không được hiển thị.",
+    "moderation_held_undecided": "Nội dung này đang bị giữ lại trong khi thiết bị này kiểm tra cờ của người kiểm duyệt đối với nó. Nó sẽ hiển thị nếu cờ đó không được giữ nguyên.",
+    "trust_not_reported": "Không được báo cáo",
+    "trust_not_available": "Không khả dụng",
+    "trust_not_checked": "Chưa kiểm tra: {count}",
+    "trust_nothing_wrong": "Không phát hiện điều gì sai.",
+    "trust_check_incomplete": "Việc kiểm tra các tệp của phiên bản này chưa hoàn tất.",
+    "call_camera_in_use": "Không thể khởi động camera vì có chương trình khác đang sử dụng nó. Hãy đóng chương trình đó, rồi thử lại.",
+    "call_camera_not_started": "Không thể khởi động camera, nên những người khác không thể thấy bạn.",
+    "call_microphone_not_started": "Không thể khởi động micrô, nên những người khác không thể nghe thấy bạn.",
+    "call_cannot_reach_others": "Thiết bị này không thể kết nối tới những người khác trong cuộc gọi này.",
+    "direct_connect_title": "Cho phép các thiết bị khác kết nối trực tiếp với thiết bị này",
+    "direct_connect_ask_title": "Cho phép các thiết bị khác kết nối trực tiếp với thiết bị này?",
+    "direct_connect_allow": "Cho phép",
+    "direct_connect_body": "CIRIS có thể yêu cầu router của bạn mở một cổng đến thiết bị này, để các cuộc gọi và tệp kết nối mà không cần qua máy chủ trung chuyển. Người lạ trên internet khi đó có thể tìm thấy cổng này và biết được ID công khai của thiết bị này, và có thể cả của bạn, nhưng không thể đọc được tin nhắn hoặc tệp của bạn. Những người bạn kết nối cùng đã có thể thấy địa chỉ internet của bạn; điều đó không thay đổi.",
+    "direct_connect_next_start": "Có hiệu lực vào lần tiếp theo CIRIS khởi động.",
+    "direct_connect_opened": "Router của bạn đã mở cổng.",
+    "direct_connect_asking": "Đang hỏi router của bạn…",
+    "direct_connect_no_answer": "Router của bạn không phản hồi. Một số router không hỗ trợ tính năng này, hoặc đã tắt nó.",
+    "direct_connect_router_refused": "Router của bạn đã từ chối.",
+    "direct_connect_shared_address": "Router của bạn không kết nối trực tiếp với internet: ở giữa có một router khác hoặc nhà cung cấp internet của bạn, nên tính năng này không thể hoạt động ở đây.",
+    "direct_connect_still_open": "Router của bạn không đóng cổng, nên cổng có thể vẫn mở trong tối đa hai giờ, hoặc cho đến khi router khởi động lại.",
+    "data_over_section": "Bắt đầu lại hoặc xóa",
+    "data_over_helper": "Tự mình sử dụng thiết bị này? Hãy bắt đầu lại. Đưa nó cho người khác? Hãy xóa tất cả.",
+    "data_start_over": "Bắt đầu lại",
+    "data_start_over_desc": "Xóa dữ liệu CIRIS của bạn trên thiết bị này và chạy lại thiết lập lần đầu. Khóa của bạn vẫn được giữ lại. Các cuộc trò chuyện, nhóm và liên hệ của bạn cũng biến mất khỏi thiết bị này. Những người trong đó không được thông báo, và những gì họ viết không còn đến được với bạn ở đây. Để trò chuyện lại, trước tiên hãy nhờ họ rời khỏi cuộc trò chuyện cũ, rồi thêm nhau một lần nữa. Đừng làm vậy nếu bạn cũng dùng CIRIS trên thiết bị khác: các cuộc trò chuyện của bạn vẫn hoạt động ở đó.",
+    "data_start_over_confirm": "Bắt đầu lại trên thiết bị này?",
+    "data_start_over_fact_who": "Dữ liệu CIRIS của bạn trên thiết bị này.",
+    "data_starting_over": "Đang bắt đầu lại…",
+    "data_erase_all": "Xóa tất cả",
+    "data_erase_all_desc": "Xóa toàn bộ dữ liệu CIRIS trên thiết bị này, bao gồm cả khóa của bạn. Bất cứ thứ gì chỉ khóa đó mới mở được sẽ mất vĩnh viễn. Các cuộc trò chuyện, nhóm và liên hệ của bạn cũng biến mất khỏi thiết bị này. Những người trong đó không được thông báo, và những gì họ viết không còn đến được với bạn ở đây.",
+    "data_erase_all_confirm": "Xóa tất cả trên thiết bị này?",
+    "data_erase_all_fact_who": "Toàn bộ dữ liệu CIRIS trên thiết bị này, và khóa của bạn.",
+    "data_erase_all_next": "Thiết lập lần đầu sau đó sẽ chạy lại, với một khóa mới.",
+    "data_erasing_all": "Đang xóa…",
+    "data_other_apps_kept": "Các ứng dụng và tệp khác của bạn không bị ảnh hưởng.",
+    "data_no_undo": "Không thể hoàn tác.",
+    "data_start_over_ends_ownership": "Điều này cũng kết thúc quyền sở hữu của bạn đối với thiết bị này. Bạn có thể nhận lại quyền sở hữu trong quá trình thiết lập.",
+    "data_erase_all_ends_ownership": "Việc này cũng kết thúc quyền sở hữu của bạn đối với thiết bị này.",
+    "data_fact_ownership": "Quyền sở hữu của bạn",
+    "data_act_refused": "Thiết bị này đã từ chối, nên không có gì bị xóa.",
+    "data_start_over_reread_happened": "Thiết bị này giờ đây yêu cầu thiết lập lại, nên việc bắt đầu lại đã thành công.",
+    "data_start_over_reread_not": "Thiết bị này vẫn đang được thiết lập, nên việc bắt đầu lại đã không xảy ra.",
+    "data_start_over_reread_unreadable": "Thiết bị này không thể được đọc vào lúc này, nên vẫn chưa rõ liệu việc bắt đầu lại đã xảy ra hay chưa.",
+    "data_erase_all_reread_happened": "Thiết bị này hiện báo cáo một khóa khác, nên việc xóa đã thành công.",
+    "data_erase_all_reread_not": "Thiết bị này vẫn báo cáo cùng một khóa, nên việc xóa chưa xảy ra.",
+    "data_erase_all_reread_unreadable": "Khóa không thể đọc được vào lúc này, nên vẫn chưa rõ liệu nó đã bị xóa hay chưa.",
+    "data_start_over_not_complete": "Việc bắt đầu lại chưa hoàn tất",
+    "data_erase_all_not_complete": "Việc xóa chưa hoàn tất",
+    "data_start_over_check_title": "Sau khi bắt đầu lại",
+    "data_erase_all_check_title": "Sau khi xóa tất cả",
+    "data_start_over_check_done": "Việc bắt đầu lại đã hoàn tất. Thiết bị này đã sẵn sàng để thiết lập.",
+    "data_erase_all_check_done": "Việc xóa đã hoàn tất. Thiết bị này đã sẵn sàng để thiết lập, với một khóa mới.",
+    "data_start_over_check_not_done": "Việc bắt đầu lại không xóa được dữ liệu trên thiết bị này. Hãy cập nhật CIRIS trên thiết bị này, sau đó bắt đầu lại lần nữa.",
+    "data_erase_all_check_not_done": "Việc xóa không loại bỏ dữ liệu trên thiết bị này. Hãy cập nhật CIRIS trên thiết bị này, rồi xóa tất cả lần nữa.",
+    "data_start_over_not_back": "CIRIS trên thiết bị này đã không hoạt động trở lại sau khi bắt đầu lại.",
+    "data_erase_all_not_back": "CIRIS trên thiết bị này không hoạt động trở lại sau khi xóa.",
+    "login_erase_all_body": "Điều này sẽ xóa toàn bộ dữ liệu CIRIS trên thiết bị này, kể cả khóa, và chạy lại thiết lập lần đầu. Bất cứ thứ gì chỉ khóa đó mới mở được sẽ mất vĩnh viễn. Các thiết bị khác không bị ảnh hưởng, các ứng dụng và tệp khác của bạn cũng vậy. Không thể hoàn tác.",
+    "login_start_over_hint": "Để giữ khóa của bạn, hãy đăng nhập và chọn Bắt Đầu Lại trong mục Dữ Liệu.",
+    "login_erase_all_not_complete": "Việc xóa chưa hoàn tất. Một số dữ liệu CIRIS vẫn còn ở đây. Hãy mở CIRIS lại và xóa một lần nữa.",
+    "login_erase_all_still_running": "Dữ liệu CIRIS đã bị xóa, nhưng CIRIS tại {address} vẫn đang chạy. Hãy khởi động lại để hoàn tất.",
+    "login_wrong_account_ways_out": "{owner}\n\nHãy đăng nhập bằng tài khoản của chủ sở hữu thiết bị, hoặc xóa mọi thứ CIRIS lưu trữ trên thiết bị này và thiết lập lại.",
+    "settings_ai_setup_again": "Thiết lập lại trợ lý AI",
+    "settings_ai_setup_again_desc": "Thay đổi cách trợ lý AI được thiết lập. Các cuộc trò chuyện, bộ nhớ và nhật ký kiểm toán của bạn vẫn được giữ lại.",
+    "settings_ai_setup_again_confirm": "Thiết lập lại trợ lý AI?",
+    "settings_ai_setup_again_body": "Thao tác này xóa cài đặt của trợ lý AI trên thiết bị này và mở phần thiết lập. Các cuộc trò chuyện, bộ nhớ, nhật ký kiểm toán và khóa của bạn vẫn được giữ lại. Để xóa dữ liệu của bạn, hãy dùng Bắt Đầu Lại hoặc Xóa Tất Cả trong mục Dữ Liệu.",
+    "settings_ai_setup_restarting": "Đang khởi động lại…",
+    "trust_ai_setup_hint": "Để mua khóa danh tính trợ lý AI nhằm có thể đạt chứng thực 5/5, hãy chọn Thiết lập lại trợ lý AI trong Cài Đặt",
+    "help_a_delete_my_data": "Hãy vào Dữ Liệu. Bắt đầu lại sẽ xóa dữ liệu CIRIS của bạn trên thiết bị này và giữ lại khóa của bạn. Xóa tất cả sẽ xóa cả khóa của bạn. Bạn cũng có thể xóa dấu vết đo từ xa hoặc yêu cầu xuất dữ liệu tại đó. Điều này tuân theo hướng dẫn của Điều 17 GDPR.",
+    "sign_out_fact_back_how": "Hãy đăng nhập lại trên màn hình Đăng Nhập, theo cách bạn đã đăng nhập trước đó. Xóa Tất Cả cũng có trên màn hình đó.",
+    "delegations_never_can": "Không bao giờ được ủy quyền: ủy quyền, xóa dữ liệu CIRIS của thiết bị này, tạm dừng accord. Những điều này luôn bị từ chối đối với người được ủy quyền.",
+    "data_over_erased_title": "Dữ liệu CIRIS của bạn đã bị xóa",
+    "data_over_attention_label": "Cần bạn chú ý",
+    "data_over_place_other": "Vẫn còn thứ khác trên thiết bị này.",
+    "data_left_imported_skills": "Các kỹ năng bạn đã nhập vào trợ lý AI vẫn còn trên thiết bị này.",
+    "data_left_skill_drafts": "Các bản nháp kỹ năng bạn đang nhập vẫn còn trên thiết bị này.",
+    "data_left_assistant_signing_secret": "Bí mật mà trợ lý AI dùng để ký các lượt đăng nhập của nó vẫn còn trên thiết bị này.",
+    "data_left_assistant_keys": "Khóa mà trợ lý AI dùng để bảo vệ các bí mật đã lưu trữ của nó vẫn còn trên thiết bị này.",
+    "data_left_assistant_folder_not_checked": "Thiết bị này không thể kiểm tra thư mục riêng của trợ lý AI, nên có thể vẫn còn thứ gì đó ở đó, có thể là một khóa.",
+    "data_left_assistant_debug_recording": "Một bản ghi gỡ lỗi các cuộc trò chuyện với trợ lý AI vẫn còn trên thiết bị này.",
+    "contacts_remove_ends_value": "Họ sẽ bị gỡ khỏi danh sách liên hệ của bạn trên tất cả thiết bị của bạn. Thiết bị của họ được thông báo rằng bạn đã chấm dứt liên hệ.",
+    "contacts_remove_stays_value": "Các cuộc trò chuyện và nhóm chung vẫn còn, và cả hai vẫn có thể viết ở đó.",
+    "contacts_removed_everywhere": "Đã gỡ {who} khỏi danh sách liên hệ của bạn trên tất cả thiết bị của bạn.",
+    "contacts_removed_here_only": "Đã gỡ {who} khỏi danh sách liên hệ của thiết bị này. Các thiết bị khác của bạn có thể vẫn hiển thị họ.",
+    "setup_you_name_before": "Đây là tên bạn đã dùng trước đây. Hãy giữ nguyên để giữ CIRIS ID của bạn.",
+    "setup_you_name_before_changed": "Với tên khác, bạn sẽ có CIRIS ID mới và những người bạn quen sẽ không nhận ra bạn."
   },
   "network": {
     "title": "Mạng",
@@ -6491,7 +6599,7 @@
     "reveal_failed": "Sự đồng ý xem không thể được ghi lại, nên mục này vẫn ẩn.",
     "unknown_action": "một mục trong phòng được hiển thị bằng lệnh reveal",
     "not_a_moderator": "Chỉ người kiểm duyệt phòng này mới có thể gắn cờ hoặc gỡ cờ những gì có trong đó.",
-    "nothing_to_clear": "Không có người kiểm duyệt nào của phòng này gắn cờ mục đó, nên không có gì để gỡ.",
+    "nothing_to_clear": "Bạn không có cờ nào trên nội dung này để gỡ.",
     "unknown_class": "Một mục được gắn cờ là đã báo cáo hoặc có khả năng gây hại, và không gì khác.",
     "flag_failed": "Quyết định của người kiểm duyệt không thể được ký và ghi lại, nên không có gì thay đổi.",
     "delegate_may_not_moderate": "Một phiên được ủy quyền không thể gắn cờ hoặc gỡ cờ thay cho chủ sở hữu. Quyết định của người kiểm duyệt được ký bằng khóa của riêng họ.",
@@ -6504,7 +6612,16 @@
     "appeal_failed": "Kháng cáo không thể được ký và ghi lại, nên không có gì thay đổi.",
     "nothing_to_take_down": "Mục đó không có nội dung riêng để gỡ bỏ.",
     "takedown_needs_reason": "Hãy nói lý do bạn gỡ bỏ mục này, bằng lời của chính bạn.",
-    "takedown_failed": "Việc gỡ bỏ không thể được ký và ghi lại, nên không có gì thay đổi."
+    "takedown_failed": "Việc gỡ bỏ không thể được ký và ghi lại, nên không có gì thay đổi.",
+    "class_unknown": "Loại cờ đó không phải loại mà phòng này sử dụng.",
+    "malformed": "Yêu cầu đó không được hiểu.",
+    "item_not_found": "Tin nhắn hoặc tệp đó không có trong phòng này.",
+    "nothing_to_reveal": "Không có gì trên nội dung này đang bị giữ.",
+    "nothing_to_hide": "Bạn chưa chọn xem nội dung này, nên không có gì để rút lại.",
+    "undecided": "Các cờ của phòng này hiện không thể đọc được. Hãy thử lại sau giây lát.",
+    "delegate_may_not_act": "Lần đăng nhập này hành động thay cho chủ sở hữu, và điều đó không bao gồm việc gắn cờ hoặc chọn xem các tin nhắn đang bị giữ.",
+    "delegation_denied": "Lần đăng nhập này không thể đọc phòng này.",
+    "cannot_be_shown": "Nội dung này đã bị báo cáo và không ai giữ lại trong vòng 48 giờ, nên không được hiển thị."
   },
   "operator": {
     "carriage": {
@@ -6896,7 +7013,8 @@
       "ambiguous_name": "Tên đăng nhập đó thuộc về nhiều hơn một tài khoản trên thiết bị này, nên việc đăng nhập bằng tên này sẽ chỉ là một sự phỏng đoán. Hãy dùng mã tài khoản của bạn thay thế, hoặc nhờ chủ sở hữu thiết bị này giải quyết sự trùng lặp.",
       "invalid_credentials": "thông tin đăng nhập không hợp lệ",
       "no_password_set": "tài khoản này chưa đặt mật khẩu",
-      "store_unavailable": "Thiết bị này không thể đọc kho lưu trữ danh tính của nó, nên không thể hoàn tất đăng nhập. Đây là vấn đề của thiết bị này, không phải của tài khoản bạn."
+      "store_unavailable": "Thiết bị này không thể đọc kho lưu trữ danh tính của nó, nên không thể hoàn tất đăng nhập. Đây là vấn đề của thiết bị này, không phải của tài khoản bạn.",
+      "body_invalid": "Không thể đọc được thông tin đăng nhập, nên bạn chưa được đăng nhập. Hãy thử lại."
     },
     "not_signed_in": "Bạn chưa đăng nhập. Hãy đăng nhập với tư cách chủ sở hữu thiết bị này, rồi thử lại.",
     "not_the_owner": "Bạn đã đăng nhập, nhưng không phải với tư cách chủ sở hữu thiết bị này. Hành động này cần tài khoản chủ sở hữu (quyền truy cập đầy đủ).",
@@ -6943,7 +7061,8 @@
     },
     "session": {
       "invalid_token": "không phải mã phiên do nút này phát hành — không có gì để đăng xuất",
-      "missing_bearer": "thiếu mã bearer hoặc mã bearer sai định dạng"
+      "missing_bearer": "thiếu mã bearer hoặc mã bearer sai định dạng",
+      "inactive": "Phiên đăng nhập của bạn đã kết thúc. Hãy đăng nhập lại."
     },
     "session_expired": "Phiên làm việc của bạn không còn hiệu lực. Hãy đăng nhập lại để tiếp tục.",
     "owner_gate": {
@@ -6984,6 +7103,9 @@
       "session_invalid": "phiên không hợp lệ hoặc đã hết hạn",
       "store_unavailable": "Thiết bị này hiện không thể giữ đăng nhập (kho lưu trữ phiên được niêm phong của nó chưa được mở).",
       "unknown": "Thiết bị này không còn được giữ ở trạng thái đăng nhập. Hãy đăng nhập lại."
+    },
+    "owner_hint": {
+      "store_unavailable": "Thiết bị này hiện không thể xác định ai sở hữu nó. Hãy thử lại sau ít phút."
     }
   },
   "setup_validation_age_required": "Vui lòng chọn độ tuổi của bạn",
@@ -7021,6 +7143,36 @@
       "bad_request": "Cần có một khóa người giữ và đúng một vị trí khóa (một khóa USB hoặc một seed).",
       "wrong_key": "Khóa trên token không phải là người giữ mà bạn đã chọn. Không có gì được ký.",
       "sign_failed": "Token đã không ký được. Không có gì được soạn thảo."
+    },
+    "owner_session_required": "Chỉ chủ sở hữu của thiết bị này mới có thể xem những gì đang chờ họ. Hãy đăng nhập với tư cách chủ sở hữu.",
+    "delegate_may_not_act": "Lượt đăng nhập này thay mặt cho chủ sở hữu, nhưng điều đó không bao gồm việc xem những gì đang chờ họ. Chủ sở hữu phải tự mình đăng nhập.",
+    "canonical_no_head": "Thiết bị này không có gốc tin cậy duy nhất đang có hiệu lực, nên không có gì để thêm vào.",
+    "canonical_unknown": "Thiết bị này không giữ gốc tin cậy đang chờ xử lý nào như vậy.",
+    "canonical_unavailable": "Thiết bị này hiện không thể đọc được gốc tin cậy. Hãy thử lại sau ít phút.",
+    "canonical_bad_request": "Không thể đọc được đề xuất đó. Không có gì được gửi đi.",
+    "canonical_not_a_holder": "Khóa đó không phải là người giữ gốc tin cậy đang có hiệu lực.",
+    "canonical_not_this_proposal": "Chữ ký đó dành cho một đề xuất khác. Không có gì được gửi đi.",
+    "canonical_refused": "Các quy tắc của gốc tin cậy không cho phép đề xuất này. Không có gì thay đổi.",
+    "canonical_seat_refused": "Một trong các máy chủ cần thêm có bản ghi không hợp lệ. Không có gì thay đổi.",
+    "device": {
+      "owner_session_required": "Hãy đăng nhập với tư cách chủ sở hữu của thiết bị này trước.",
+      "delegate_may_not_act": "Lượt đăng nhập này hành động thay cho chủ sở hữu, và điều đó không bao gồm việc hành động với tư cách người giữ accord. Hãy đăng nhập với tư cách chính bạn.",
+      "not_a_holder": "Khóa đó không phải là một trong các khóa của người giữ accord, nên không thể thực hiện diễn tập hay tạm dừng.",
+      "holders_not_judged": "Thiết bị này hiện không thể kiểm tra ai là người giữ. Không có gì được gửi. Hãy thử lại sau ít phút.",
+      "draft_unknown": "Bản nháp đó đã biến mất hoặc quá cũ. Hãy bắt đầu lại.",
+      "already_submitted": "Yêu cầu này đã được gửi. Hãy bắt đầu một yêu cầu mới để làm lại.",
+      "kind_mismatch": "Bản nháp này dành cho một hành động khác. Hãy bắt đầu lại.",
+      "wrong_slot_key": "Đó không phải là khóa bảo mật mà việc này được tạo cho. Hãy dùng khóa của người giữ đó.",
+      "wrong_second_half": "Đó không phải là USB tương ứng với khóa bảo mật này. Hãy dùng đúng USB khớp với nó.",
+      "second_half_unreadable": "Không thể đọc được tệp khóa trên USB. Không có gì được ký.",
+      "wrapped_not_served": "Tệp khóa trên USB này đã bị khóa, và thiết bị này không thể mở nó một cách an toàn. Không có gì được ký.",
+      "second_half_loopback_only": "Hãy thực hiện việc này trên thiết bị mà USB được cắm vào. Không có gì được ký.",
+      "bad_signature": "Chữ ký của khóa bảo mật không khớp. Không có gì được gửi. Hãy thử lại.",
+      "bad_mldsa_signature": "Chữ ký thứ hai không khớp. Không có gì được gửi. Hãy thử lại.",
+      "mldsa_signature_malformed": "Chữ ký thứ hai chưa hoàn chỉnh. Không có gì được gửi. Hãy thử lại.",
+      "draft_failed": "Thiết bị này không thể chuẩn bị việc đó. Không có gì được gửi. Hãy thử lại.",
+      "no_randomness": "Thiết bị này không thể chuẩn bị việc đó. Không có gì được gửi. Hãy thử lại.",
+      "bad_request": "Yêu cầu đó không được hiểu. Không có gì được gửi."
     }
   },
   "trust_root": {
@@ -7036,7 +7188,12 @@
     "not_a_seat": "Nút này không phải là một ghế được tính trong khởi nguyên hiện tại.",
     "withdraw_failed": "Nút này không thể rút lại sự chấp nhận của nó đối với gốc tin cậy đó.",
     "head_unknown": "Thiết bị này không có gói tin cậy nào với dấu vân tay đó trong lịch sử của nó.",
-    "later_bundle_unconfirmed": "Thiết bị này đã có một gói tin cậy. Để lấy một gói mới hơn, hãy xác nhận nó."
+    "later_bundle_unconfirmed": "Thiết bị này đã có một gói tin cậy. Để lấy một gói mới hơn, hãy xác nhận nó.",
+    "accept_failed": "Thiết bị này không thể chấp nhận gốc tin cậy đó.",
+    "no_owner": "Thiết bị này chưa có chủ sở hữu, nên không có ai để chấp nhận gốc tin cậy thay cho nó.",
+    "not_held": "Thiết bị này không giữ gốc tin cậy đó, nên không thể chấp nhận nó ở đây.",
+    "not_in_force": "Thiết bị này giữ các bản ghi của gốc tin cậy đó, nhưng chúng chưa có hiệu lực ở đây, nên không thể chấp nhận.",
+    "owner_pen_unavailable": "Khóa của chủ sở hữu không thể được mở trên thiết bị này. Hãy chấp nhận gốc tin cậy trên một thiết bị đang giữ nó."
   },
   "setup_validation_trace_consent_required": "Vui lòng chọn có gửi dấu vết hay không.",
   "chat": {
@@ -7078,7 +7235,8 @@
     "epoch_closed": "Khóa của phòng đã thay đổi trong khi việc này đang được thực hiện. Hãy thử lại.",
     "not_the_author": "Chỉ người đã viết tin nhắn mới có thể thay thế, rút lại hoặc rút lời tin nhắn đó.",
     "contact_is_a_node": "Liên hệ đó là một thiết bị, không phải một người, nên không có ai để trò chuyện. Hãy xin người đó mã liên hệ của họ: Mọi người → Chia sẻ mã của tôi.",
-    "device_list_unreadable": "Thiết bị này hiện không thể đọc danh sách thiết bị của bạn. Hãy thử lại trong giây lát."
+    "device_list_unreadable": "Thiết bị này hiện không thể đọc danh sách thiết bị của bạn. Hãy thử lại trong giây lát.",
+    "no_device_list": "Thành viên này không thể được khớp với thiết bị của một người, nên không thể rời phòng theo cách này."
   },
   "contacts": {
     "awaiting_consent": "Đang chờ họ chấp nhận. Không có gì để thử lại: việc này hoàn tất khi họ chấp nhận.",
@@ -7514,7 +7672,10 @@
     "password_not_forwarded": "mật khẩu chỉ được đặt trên thiết bị mà nó được nhập vào; việc xác lập quyền sở hữu một thiết bị khác không cần mật khẩu — liên kết chủ sở hữu đã ký là bằng chứng, và chủ sở hữu đăng nhập ở đó bằng ID liên hợp của họ",
     "signer_unavailable": "Không thể mở danh tính của bạn để ký yêu cầu xác lập quyền sở hữu.",
     "target_refused": "Thiết bị khác đã từ chối yêu cầu xác lập quyền sở hữu.",
-    "target_unreachable": "Không thể kết nối tới thiết bị khác. Hãy đảm bảo nó đang mở và có thể kết nối, rồi thử lại."
+    "target_unreachable": "Không thể kết nối tới thiết bị khác. Hãy đảm bảo nó đang mở và có thể kết nối, rồi thử lại.",
+    "did_not_land": "Thiết bị này vẫn chưa có chủ sở hữu, nên việc xác lập quyền sở hữu không diễn ra. Hãy thử lại.",
+    "node_too_old": "CIRIS trên thiết bị này quá cũ để xác định liệu nó đã có chủ sở hữu hay chưa. Hãy cập nhật CIRIS trên thiết bị này, rồi thử lại.",
+    "key_record_missing": "Thiết bị này giữ khóa của bạn nhưng không giữ bản ghi đi kèm với khóa đó, nên chưa thể xác lập quyền sở hữu bằng khóa đó. Hãy kết nối internet và thử lại, hoặc khôi phục khóa từ bản sao lưu của bạn."
   },
   "session": {
     "state": {
@@ -7581,7 +7742,7 @@
     "device_class_unknown": "Loại thiết bị đó không thể là thiết bị của một người.",
     "expired": "Không ai xác nhận mã kịp thời. Hãy bắt đầu lại trên cả hai thiết bị.",
     "join_in_flight": "Thiết bị này đang yêu cầu tham gia. Hãy chờ yêu cầu đó hoàn tất, hoặc hủy nó.",
-    "join_pending": "Thiết bị đó đã có một yêu cầu tham gia đang chờ hoàn tất.",
+    "join_pending": "Thiết bị đó đã có một yêu cầu đang chờ. Hãy đợi một lát, rồi tạo một mã mới và thử lại.",
     "malformed_body": "Yêu cầu thêm thiết bị bị sai định dạng.",
     "malformed_code": "Mã đó không được truyền đầy đủ. Hãy hiển thị lại mã trên thiết bị khác của bạn và dùng mã mới.",
     "node_owned_by_another": "Thiết bị này đã thuộc về người khác, nên nó được thêm vào cho bạn mà không thay đổi quyền sở hữu.",
@@ -7605,7 +7766,8 @@
     "voice_not_the_devices": "Phản hồi của thiết bị mới không phải do chính nó đưa ra.",
     "session_not_ready": "Thiết bị này chưa thuộc về bạn, nên không có phiên đăng nhập nào để thu thập.",
     "session_pickup_invalid": "Phiên đăng nhập đó chỉ có thể được thu thập bởi ứng dụng đã yêu cầu tham gia.",
-    "session_collected": "Thông tin đăng nhập của thiết bị này đã được lấy, hoặc đã hết thời gian. Hãy đăng nhập bằng khóa của bạn."
+    "session_collected": "Thông tin đăng nhập của thiết bị này đã được lấy, hoặc đã hết thời gian. Hãy đăng nhập bằng khóa của bạn.",
+    "invite_being_answered": "Một thiết bị khác của bạn đang trả lời lời mời đó."
   },
   "sign_owner_binding": {
     "bad_request": "Không thể đọc yêu cầu liên kết chủ sở hữu đó.",
@@ -7768,7 +7930,8 @@
     "split_engine_awaits_persist": "Nút này chưa thể tự ký cho mình trên một thư mục chính bị chia tách."
   },
   "self_identity": {
-    "alias_held": "Home này đã giữ một khóa với tên đó."
+    "alias_held": "Home này đã giữ một khóa với tên đó.",
+    "owner_unreadable": "Thiết bị này không thể xác định ai sở hữu nó, nên không có khóa nào được tạo."
   },
   "server": {
     "not_in_0_6": "Tính năng này chưa khả dụng trong phiên bản này."
@@ -7813,7 +7976,12 @@
     "store_unavailable": "Tên đó hiện không thể được lưu. Hãy thử lại."
   },
   "ceremony": {
-    "mesh_not_running": "Thiết bị này chưa kết nối với mạng. Hãy thử lại trong giây lát."
+    "mesh_not_running": "Thiết bị này chưa kết nối với mạng. Hãy thử lại trong giây lát.",
+    "owner_only": "Chỉ chủ sở hữu của thiết bị này mới có thể làm điều này. Hãy đăng nhập với tư cách chủ sở hữu, hoặc thực hiện trực tiếp trên thiết bị.",
+    "no_plan": "Kế hoạch đã thống nhất bị thiếu trong yêu cầu này, nên không có gì được soạn thảo.",
+    "not_a_holder": "Khóa đó không phải là người giữ gốc tin cậy đang có hiệu lực.",
+    "refused": "Thiết bị này không chấp nhận bước đó. Không có gì bị thay đổi.",
+    "bad_request": "Bước đó không được hiểu. Không có gì bị thay đổi."
   },
   "device": {
     "removal_unavailable": "Thiết bị này hiện không thể làm việc để gỡ bỏ một thiết bị. Hãy thử lại trong giây lát.",
@@ -7830,5 +7998,81 @@
   "audit_integrity": "Chính Trực",
   "audit_integrity_intact": "Còn nguyên vẹn",
   "audit_integrity_not_intact": "Không còn nguyên vẹn",
-  "audit_integrity_not_verified": "Chưa được xác minh"
+  "audit_integrity_not_verified": "Chưa được xác minh",
+  "self_manifest": {
+    "verified": "Các tệp của phiên bản này khớp với bản ghi đã công bố.",
+    "files_match_with_caches": "Mọi tệp đã công bố đều không thay đổi. Python cũng đã tạo các bản sao làm việc riêng trên thiết bị này ({caches}). Chúng không có trong bản ghi đã công bố, nên chưa được kiểm tra.",
+    "files_differ": "Một số tệp của phiên bản này khác với bản ghi đã phát hành. Hãy cài đặt lại phiên bản này từ nguồn chính thức của nó.",
+    "record_withdrawn": "Bản ghi đã công bố của phiên bản này đã bị rút lại. Hãy cập nhật lên phiên bản mới nhất.",
+    "row_refused": "Bản ghi của phiên bản này không được chấp nhận, nên các tệp của nó không thể được kiểm tra. Nên cập nhật lên phiên bản mới nhất.",
+    "approval_refused": "Sự phê duyệt phát hành cho phiên bản này không được chấp nhận, nên các tệp của nó không thể được kiểm tra. Nên cập nhật lên phiên bản mới nhất.",
+    "not_registered": "Không tìm thấy bản ghi đã công bố nào của phiên bản này, nên các tệp của nó không thể được kiểm tra. Không có gì được biết là có vấn đề.",
+    "nobody_asked_yet": "Thiết bị này vẫn chưa thể yêu cầu bản ghi của phiên bản này. Nó sẽ tự thử lại. Không có gì được biết là có vấn đề.",
+    "record_superseded": "Bản ghi đã công bố của phiên bản này đã bị thay thế, và bản mới vẫn chưa đến đây. Thiết bị này sẽ tự kiểm tra lại. Không có gì được biết là có vấn đề.",
+    "row_waiting": "Bản ghi của phiên bản này vẫn đang trên đường đến. Thiết bị này sẽ tự kiểm tra lại. Không có gì được biết là có vấn đề.",
+    "blob_not_held": "Danh sách các tệp của phiên bản này vẫn đang được gửi đến. Thiết bị này sẽ tự kiểm tra lại. Hiện chưa biết có điều gì sai.",
+    "approval_not_held": "Sự phê duyệt phát hành cho phiên bản này vẫn đang được gửi đến. Thiết bị này sẽ tự kiểm tra lại. Hiện chưa biết có điều gì sai.",
+    "approval_waiting": "Sự phê duyệt phát hành cho phiên bản này vẫn đang được xác nhận. Thiết bị này sẽ tự kiểm tra lại. Hiện chưa biết có điều gì sai.",
+    "store_unavailable": "Thiết bị này hiện không thể đọc được các bản ghi của chính mình. Nó sẽ tự thử lại. Không có gì được biết là có vấn đề.",
+    "not_checked_yet": "Thiết bị này vẫn chưa kiểm tra các tệp của nó. Nó sẽ tự thực hiện việc này trong chốc lát. Không có gì được biết là có vấn đề.",
+    "cannot_compare_yet": "Phiên bản này được ghi nhận là đã phát hành. Nó chưa thể so sánh các tệp của chính mình với bản ghi đó.",
+    "install_folder_unreadable": "Phiên bản này được ghi nhận là đã công bố, nhưng thiết bị này không thể đọc được thư mục nơi nó được cài đặt, nên các tệp của nó chưa được so sánh. Không có gì được biết là có vấn đề.",
+    "files_unreadable": "Phiên bản này được ghi nhận là đã công bố, nhưng một số tệp của nó không thể đọc được, nên việc so sánh không thể hoàn tất. Không có gì khác được biết là có vấn đề.",
+    "record_unusable": "Phiên bản này được ghi nhận là đã công bố, nhưng bản ghi đó không thể được dùng để so sánh các tệp. Không có gì được biết là có vấn đề với các tệp.",
+    "no_installed_tree": "Thiết bị này không thể tìm thấy nơi nó được cài đặt, nên các tệp của nó không thể được kiểm tra. Không có gì được biết là có vấn đề.",
+    "phone_app": "Trên điện thoại, cửa hàng ứng dụng đóng gói lại ứng dụng, nên các tệp của nó không thể được so sánh với bản ghi đã công bố. Không có gì được biết là có vấn đề.",
+    "standalone_binary": "Loại cài đặt này hiện chưa thể được so sánh với bản ghi đã công bố. Không có gì được biết là có vấn đề.",
+    "comparison_stopped": "Thiết bị này đã bắt đầu so sánh các tệp của nó nhưng không thể hoàn tất. Hãy yêu cầu nó kiểm tra lại. Hiện chưa biết có điều gì sai."
+  },
+  "system_data": {
+    "ownership_not_ended": "Dữ liệu của bạn ở đây đã được xóa, nhưng quyền sở hữu của bạn đối với thiết bị này không thể được kết thúc, vì khóa của bạn không có trên đó. Cho đến khi bạn kết thúc quyền sở hữu, thiết bị này có thể vẫn hiển thị là của bạn. Để kết thúc, hãy mở CIRIS trên một thiết bị có khóa của bạn, vào mục Tôi, sau đó vào Thiết bị của tôi, và giải phóng thiết bị này.",
+    "ownership_end_failed": "Không có gì bị xóa. Thiết bị này không thể kết thúc quyền sở hữu của bạn đối với nó, và việc xóa ngay bây giờ sẽ khiến nó vẫn hiển thị là của bạn. Hãy thử lại. Nếu vẫn tiếp tục thất bại, nhật ký của thiết bị này sẽ cho biết lý do."
+  },
+  "proxy": {
+    "agent_not_answering": "Trợ lý AI trên thiết bị này hiện không phản hồi.",
+    "agent_answer_not_passed": "Trợ lý AI đã trả lời, nhưng thiết bị này không thể chuyển tiếp câu trả lời đó."
+  },
+  "block": {
+    "inviter_refused": "Bạn đã chặn người đã gửi lời mời này. Hãy bỏ chặn họ để chấp nhận lời mời, hoặc từ chối lời mời.",
+    "refusal_undecided": "Thiết bị này chưa thể xác định liệu bạn đã chặn người đã gửi điều này hay chưa. Hãy thử lại sau ít phút.",
+    "refusal_unreadable": "Thiết bị này không thể kiểm tra liệu bạn đã chặn người đã gửi điều này hay chưa. Không có gì được gửi đi."
+  },
+  "peer": {
+    "block_self": "Bạn không thể tự chặn chính mình.",
+    "block_malformed": "Không thể thực hiện việc chặn đó. Không có gì thay đổi.",
+    "block_store_unavailable": "Thiết bị này hiện không thể lưu việc chặn. Không có gì thay đổi.",
+    "trust_malformed": "Đó không phải là một thiết lập tin cậy mà thiết bị này biết đến. Không có gì thay đổi."
+  },
+  "connect": {
+    "looking": "Đang tìm các thiết bị của người này.",
+    "nobody_to_ask": "Thiết bị này chưa kết nối với ai có thể giúp tìm người này. Nó tự thử lại.",
+    "key_not_found": "Các thiết bị của người này vẫn chưa được tìm thấy. Thiết bị này tiếp tục tìm kiếm.",
+    "rows_not_kept": "Người này đã được tìm thấy, nhưng thông tin chi tiết của họ vẫn chưa đến được thiết bị này. Nó tiếp tục thử.",
+    "no_answer": "Chưa có ai có thể giúp tìm người này trả lời. Thiết bị này tự thử lại.",
+    "not_connected": "Thiết bị này hiện không kết nối. Yêu cầu sẽ được gửi đi khi thiết bị kết nối trở lại.",
+    "no_route_yet": "Hiện chưa có cách nào để liên lạc với thiết bị của người này. Thiết bị này tiếp tục thử.",
+    "busy_there": "Phía bên kia đang bận. Thiết bị này sẽ thử lại sau một phút.",
+    "device_not_ready": "Thiết bị này chưa thể thực hiện phần việc của mình. Nó sẽ tự thử lại.",
+    "cannot_sign": "Thiết bị này hiện không thể ký thay bạn. Yêu cầu sẽ tự tiếp tục khi có thể.",
+    "device_on_hold": "Một trong các thiết bị của bạn đã yêu cầu xóa thiết bị này. Cho đến khi bạn trả lời yêu cầu đó, thiết bị này sẽ không tự gửi gì cả.",
+    "cancelled": "Bạn đã hủy yêu cầu này.",
+    "contact_removed": "Bạn đã xóa người này khỏi danh bạ của bạn, nên yêu cầu đã dừng lại.",
+    "blocked": "Bạn đã chặn người này, nên không có yêu cầu nào được gửi đến họ. Hãy bỏ chặn họ trước.",
+    "id_unreadable": "Không thể đọc được ID của người này, nên không thể gửi yêu cầu.",
+    "in_blocked": "Bạn đã chặn người này, nên yêu cầu của họ không được hiển thị.",
+    "in_ignored": "Bạn đã bỏ qua yêu cầu kết bạn của người này, nên nó không được hiển thị.",
+    "in_declined_before": "Bạn đã từ chối lời mời của người này trước đây, nên nó không được hiển thị lại.",
+    "in_answered_before": "Bạn đã trả lời lời mời này rồi.",
+    "in_waits_on_details": "Thiết bị này đang chờ thêm thông tin chi tiết về người này trước khi bạn có thể trả lời.",
+    "in_not_readable": "Một lời mời đã đến nhưng thiết bị này không thể đọc được.",
+    "in_for_someone_else": "Một lời mời đã đến nhưng được tạo cho người khác.",
+    "in_not_saved": "Một lời mời đã đến, nhưng thiết bị này không thể lưu nó.",
+    "still_trying": "Lời mời vẫn chưa được gửi đi. Thiết bị này tự tiếp tục thử.",
+    "still_preparing": "Cuộc trò chuyện này vẫn đang được chuẩn bị trên thiết bị này. Hãy thử lại sau giây lát.",
+    "not_found": "Không có yêu cầu như vậy trên thiết bị này.",
+    "owner_only": "Chỉ bạn mới có thể xem và thay đổi các yêu cầu kết nối của mình."
+  },
+  "rooms": {
+    "device_not_live": "Thiết bị đó không còn hoạt động nữa."
+  }
 }

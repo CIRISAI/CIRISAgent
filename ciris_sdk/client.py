@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 from .exceptions import CIRISConnectionError
 from .resources.agent import AgentIdentity, AgentResource, AgentStatus, ConversationHistory, InteractResponse
@@ -17,7 +17,6 @@ from .resources.system import SystemResource
 from .resources.telemetry import TelemetryResource
 from .resources.wa import WiseAuthorityResource
 from .transport import Transport
-from .websocket import EventChannel, WebSocketClient
 
 
 class CIRISClient:
@@ -187,56 +186,6 @@ class CIRISClient:
             AgentStatus with current state information
         """
         return await self.agent.get_status()
-
-    def create_websocket(
-        self, channels: Optional[List[EventChannel]] = None, reconnect: bool = True, heartbeat_interval: float = 30.0
-    ) -> WebSocketClient:
-        """
-        Create a WebSocket client for real-time streaming.
-
-        The WebSocket client provides real-time updates with:
-        - Automatic reconnection on disconnect
-        - Channel-based event filtering
-        - Health monitoring with heartbeat
-
-        Args:
-            channels: List of channels to subscribe to (default: all)
-            reconnect: Whether to auto-reconnect (default: True)
-            heartbeat_interval: Heartbeat interval in seconds (default: 30)
-
-        Returns:
-            WebSocketClient instance
-
-        Example:
-            # Create WebSocket for specific channels
-            ws = client.create_websocket(channels=[
-                EventChannel.AGENT_STATE,
-                EventChannel.SYSTEM_HEALTH
-            ])
-
-            # Register event handlers
-            @ws.on("message")
-            async def on_message(data):
-                print(f"Received: {data}")
-
-            @ws.on("channel:agent.state")
-            async def on_state_change(data):
-                print(f"State changed: {data}")
-
-            # Connect and listen
-            await ws.connect()
-
-            # Later: close connection
-            await ws.close()
-        """
-        return WebSocketClient(
-            base_url=self.base_url,
-            api_key=self.api_key,
-            channels=channels,
-            reconnect=reconnect,
-            heartbeat_interval=heartbeat_interval,
-            use_auth_store=self.use_auth_store,
-        )
 
     async def identity(self) -> AgentIdentity:
         """Get agent identity and capabilities.

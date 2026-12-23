@@ -152,22 +152,15 @@ class OpenAICompatibleClient(BaseService, LLMServiceProtocol):
 **File**: `ciris_adapters/mock_llm/service.py`
 
 ```python
-class MockLLMService(BaseService, MockLLMServiceProtocol):
-    """Offline-capable mock LLM for testing and deployment."""
-
-    # Key Features:
-    # - Deterministic response generation
-    # - Instructor patching for structured output
-    # - Realistic token usage simulation
-    # - Zero external dependencies
-    # - Full protocol compatibility
+class MockLLMService(OpenAICompatibleClient):
+    """The agent's normal LLM client, talking to the mock LLM server (server.py)."""
 ```
 
 **Mock Capabilities**:
-- Structured output generation for any Pydantic model
-- Realistic token usage estimation (1.3 tokens/word)
-- Simulated costs based on Together.ai Llama pricing
-- Energy/carbon footprint estimates for awareness
+- A scripted, deterministic answer for each schema the engine asks an LLM for
+- Token usage counted at four characters a token
+- Fixed prices for `mock-model` in `PRICING_DATA.json`
+- No API key and no network: the server listens on 127.0.0.1
 
 ## 🚦 Circuit Breaker Protection
 
@@ -283,30 +276,17 @@ class MessageDict(TypedDict):
 ### Mock LLM Activation
 ```python
 # Environment variable
-MOCK_LLM=1 python main.py
+CIRIS_MOCK_LLM=true python main.py --adapter api
 
 # Command line flag
 python main.py --mock-llm --adapter api
 ```
 
-### Test Response Generation
-The mock service generates contextually appropriate responses:
-- Analyzes message content for keywords
-- Matches response to expected schema structure
-- Provides realistic token usage simulation
-- Maintains conversation context
-
-### Instructor Integration
-```python
-# Mock instructor.patch() override
-instructor.patch = MockLLMClient._mock_instructor_patch
-
-# Ensures compatibility with structured output patterns
-response_model = create_response(
-    response_model=MySchema,
-    messages=conversation_history
-)
-```
+### How it answers
+The mock is an HTTP server with the OpenAI chat-completions shape and scripted answers
+(`ciris_adapters/mock_llm/server.py`). Mock mode builds this service's own client, `OpenAICompatibleClient`, pointed at
+it, so a mock run uses the parsing, the re-ask, the error handling and the circuit breaker described here. See
+`ciris_adapters/mock_llm/README.md`.
 
 ## 🚧 Required Service Migration
 

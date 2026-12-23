@@ -4531,7 +4531,7 @@
     "setup_step_anchor_done_plain": "Identitas asisten AI ini dijangkarkan pada templat yang ditandatanganinya.",
     "setup_step_mint_held": "Menggunakan kunci yang sudah dimiliki perangkat ini: {key}.",
     "setup_step_mint_held_no_id": "Menggunakan kunci yang sudah dimiliki home ini dengan nama {alias}. ID kuncinya tidak dapat dibaca tanpa token perangkat keras.",
-    "setup_alias_held_not_active": "Perangkat ini sudah memiliki kunci dengan nama tersebut, tetapi itu bukan kunci yang digunakan perangkat ini untuk menandatangani. Tidak ada yang diklaim. Pilih label lain.",
+    "setup_alias_held_not_active": "Nama ini pernah digunakan di perangkat ini, dengan CIRIS ID yang tidak dapat dikembalikan. Pilih nama lain.",
     "setup_alias_held_wrong_kind": "Perangkat ini sudah memiliki kunci dengan nama tersebut, tetapi jenisnya berbeda dari kunci yang Anda pilih. Tidak ada yang diklaim. Pilih label lain.",
     "setup_alias_held_unverified": "Perangkat ini sudah memiliki kunci dengan nama tersebut, dan tidak ada jawaban yang menyebutkan kunci mana itu, sehingga aplikasi ini tidak dapat memastikan itu adalah kunci yang Anda pilih. Tidak ada yang diklaim. Pilih label lain.",
     "setup_step_anchor_refused": "Identitas asisten AI ini tidak dijangkarkan pada templat yang ditandatanganinya. Asisten AI menolak persetujuan tersebut.",
@@ -4721,7 +4721,7 @@
     "setup_agent_key_hint": "Disimpan di perangkat ini dan hanya dikirim ke penyedia Anda.",
     "setup_agent_base_url": "Alamat",
     "setup_agent_model": "Model",
-    "setup_agent_model_hint": "Biarkan kosong untuk menggunakan default penyedia.",
+    "setup_agent_model_hint": "Model yang akan digunakan oleh asisten AI. Ketik namanya, atau pilih salah satu dari daftar penyedia setelah kunci diperiksa.",
     "setup_agent_test": "Uji koneksi",
     "setup_agent_test_ok": "Berhasil.",
     "setup_agent_test_failed": "Itu tidak berhasil. Periksa kunci dan alamat.",
@@ -5029,7 +5029,115 @@
     "data_assistant_files_removed_remote": "Ini menghapus obrolan, memori, dan pengaturan, log, dan data arsip lama di perangkat ini.",
     "data_provider_key_remote": "Kunci penyedia AI mungkin diatur oleh siapa pun yang menjalankan CIRIS ini untuk Anda. Jika demikian, ini tidak menghapusnya.",
     "data_check_stopped_remote": "CIRIS telah berhenti. Mulai lagi untuk menyiapkannya. Jika orang lain yang menjalankannya untuk Anda, hubungi mereka: mereka harus memulainya dan memberi Anda PIN klaim baru.",
-    "data_erase_agent_id_unread": "ID asisten AI tidak dapat dibaca dari perangkat ini. Ketik ID-nya di sini untuk menghapus jejaknya."
+    "data_erase_agent_id_unread": "ID asisten AI tidak dapat dibaca dari perangkat ini. Ketik ID-nya di sini untuk menghapus jejaknya.",
+    "contacts_remove_ends_value": "Mereka dihapus dari kontak Anda di semua perangkat Anda. Perangkat mereka diberi tahu bahwa Anda mengakhirinya.",
+    "contacts_remove_stays_value": "Obrolan dan grup yang Anda bagikan bersama tetap ada, dan Anda berdua masih dapat menulis di sana.",
+    "contacts_removed_everywhere": "{who} dihapus dari kontak Anda di semua perangkat Anda.",
+    "contacts_removed_here_only": "{who} dihapus dari kontak perangkat ini. Perangkat Anda yang lain mungkin masih mencantumkan mereka.",
+    "settings_ai_setup_again_confirm": "Siapkan asisten AI lagi?",
+    "settings_ai_setup_again_body": "Ini menghapus pengaturan asisten AI di perangkat ini dan membuka penyiapan. Percakapan, memori, log audit, dan kunci Anda tetap disimpan. Untuk menghapus data Anda, gunakan Mulai dari awal atau Hapus semua di bagian Data.",
+    "settings_ai_setup_restarting": "Memulai ulang…",
+    "trust_ai_setup_hint": "Untuk membeli kunci identitas asisten AI demi kemungkinan atestasi 5/5, pilih Siapkan asisten AI lagi di Pengaturan",
+    "help_a_delete_my_data": "Buka Data. Mulai dari awal menghapus data CIRIS Anda di perangkat ini dan tetap menyimpan kunci Anda. Hapus semua juga menghapus kunci Anda. Anda juga dapat menghapus jejak telemetri atau meminta ekspor data di sana. Ini mengikuti pedoman Pasal 17 GDPR.",
+    "sign_out_fact_back_how": "Masuk lagi di layar Masuk, dengan cara yang sama seperti sebelumnya. Hapus semua juga ada di layar itu.",
+    "delegations_never_can": "Tidak pernah didelegasikan: mendelegasikan, menghapus data CIRIS perangkat ini, penghentian accord. Hal-hal ini selalu ditolak bagi penerima delegasi.",
+    "data_over_erased_title": "Data CIRIS Anda telah dihapus",
+    "data_over_attention_label": "Perlu perhatian Anda",
+    "data_over_place_other": "Masih ada hal lain di perangkat ini.",
+    "invites_group_called": "Nama grup, sebagaimana ditulis oleh mereka: {group}",
+    "setup_claim_binding_unsigned": "Perangkat ini tidak dapat menandatangani klaim dengan CIRIS ID Anda, sehingga tidak ada yang diklaim. Tunggu sebentar, lalu coba lagi.",
+    "setup_claim_no_identity": "CIRIS ID Anda belum ada di perangkat ini, sehingga tidak ada yang dapat digunakan untuk menandatangani klaim. Coba lagi.",
+    "setup_claim_pin_refused": "Perangkat ini tidak menerima PIN klaimnya sendiri, sehingga tidak ada yang diklaim. Tutup CIRIS, buka lagi, lalu coba lagi.",
+    "setup_claim_target_refused": "Perangkat ini menolak klaim tersebut, sehingga belum menjadi milik Anda. Tunggu sebentar, lalu coba lagi.",
+    "setup_claim_target_unreachable": "Perangkat ini tidak dapat menjangkau alamatnya sendiri untuk menyelesaikan klaim. Tunggu sebentar, lalu coba lagi.",
+    "setup_claim_wrong_device": "Klaim tersebut sampai ke perangkat lain, sehingga perangkat ini tidak diklaim.",
+    "contacts_add_sends_request": "Menambahkan seseorang juga mengirimkan permintaan obrolan kepada mereka.",
+    "contacts_saved": "{who} disimpan sebagai kontak.",
+    "contacts_saved_unnamed": "Orang ini disimpan sebagai kontak.",
+    "request_sending": "Permintaan Anda sedang dikirim.",
+    "request_not_sent": "Permintaan Anda belum terkirim.",
+    "request_not_known": "Permintaan Anda mungkin belum sampai ke {who}.",
+    "chats_unfinished": "Obrolan ini tidak pernah selesai. Anda dapat menghapusnya.",
+    "request_declined": "{who} menolak permintaan Anda.",
+    "request_declined_unnamed": "Orang ini menolak permintaan Anda.",
+    "invite_unproven_who": "Seseorang yang mengaku sebagai {who}",
+    "invite_unproven_cannot_tell": "Perangkat ini tidak dapat memastikan apakah itu benar-benar mereka.",
+    "invite_decline_told": "Mereka akan diberi tahu bahwa Anda menolak.",
+    "request_not_known_unnamed": "Permintaan Anda mungkin belum sampai ke orang ini.",
+    "moderation_held_flag": "Seorang moderator ruangan ini menandai ini sebagai {class}. Anda dapat memilih untuk melihatnya.",
+    "moderation_held_gated": "Anggota ruangan ini mencabut penahanan moderator atas ini, dan ini tetap berada di balik pemberitahuan ini. Anda dapat memilih untuk melihatnya.",
+    "moderation_held_removed": "Ini dilaporkan dan tidak ada yang mempertahankannya dalam waktu 48 jam, sehingga tidak ditampilkan.",
+    "moderation_held_undecided": "Ini ditahan selagi perangkat ini memeriksa tanda moderator atasnya. Ini akan ditampilkan jika tandanya tidak dipertahankan.",
+    "trust_not_reported": "Tidak dilaporkan",
+    "trust_not_available": "Tidak tersedia",
+    "trust_not_checked": "Tidak diperiksa: {count}",
+    "trust_nothing_wrong": "Tidak ditemukan kesalahan.",
+    "trust_check_incomplete": "Pemeriksaan berkas versi ini belum selesai.",
+    "call_camera_in_use": "Kamera tidak dapat dijalankan karena sedang digunakan oleh program lain. Tutup program tersebut, lalu coba lagi.",
+    "call_camera_not_started": "Kamera tidak dapat dijalankan, sehingga orang lain tidak dapat melihat Anda.",
+    "call_microphone_not_started": "Mikrofon tidak dapat dijalankan, sehingga orang lain tidak dapat mendengar Anda.",
+    "call_cannot_reach_others": "Perangkat ini tidak dapat menjangkau orang lain dalam panggilan ini.",
+    "direct_connect_title": "Izinkan perangkat lain terhubung langsung ke perangkat ini",
+    "direct_connect_ask_title": "Izinkan perangkat lain terhubung langsung ke perangkat ini?",
+    "direct_connect_allow": "Izinkan",
+    "direct_connect_body": "CIRIS dapat meminta router Anda untuk membuka port ke perangkat ini, sehingga panggilan dan berkas dapat terhubung tanpa relai. Orang tak dikenal di internet kemudian dapat menemukan port tersebut dan mengetahui ID publik perangkat ini, dan mungkin ID Anda, tetapi tidak dapat membaca pesan atau berkas Anda. Orang yang terhubung dengan Anda sudah dapat melihat alamat internet Anda; hal itu tidak berubah.",
+    "direct_connect_next_start": "Mulai berlaku pada saat CIRIS berikutnya dimulai.",
+    "direct_connect_opened": "Router Anda membuka port tersebut.",
+    "direct_connect_asking": "Menanyakan router Anda…",
+    "direct_connect_no_answer": "Router Anda tidak merespons. Beberapa router tidak menyediakan fitur ini, atau fitur ini dimatikan.",
+    "direct_connect_router_refused": "Router Anda menolak.",
+    "direct_connect_shared_address": "Router Anda tidak terhubung langsung ke internet: ada router lain atau penyedia internet Anda di antaranya, sehingga ini tidak dapat berfungsi di sini.",
+    "direct_connect_still_open": "Router Anda tidak menutup port tersebut, sehingga port dapat tetap terbuka hingga dua jam, atau sampai router dimulai ulang.",
+    "data_over_section": "Mulai dari awal atau hapus",
+    "data_over_helper": "Menggunakan perangkat ini sendiri? Mulai dari awal. Memberikannya kepada orang lain? Hapus semua.",
+    "data_start_over": "Mulai dari awal",
+    "data_start_over_desc": "Menghapus data CIRIS Anda di perangkat ini dan menjalankan penyiapan awal lagi. Kunci Anda tetap disimpan. Obrolan, grup, dan kontak Anda juga hilang dari perangkat ini. Orang-orang di dalamnya tidak diberi tahu, dan apa yang mereka tulis tidak lagi sampai kepada Anda di sini. Untuk berbicara lagi, minta mereka keluar dari obrolan lama terlebih dahulu, lalu tambahkan satu sama lain kembali. Jangan lakukan itu jika Anda juga menggunakan CIRIS di perangkat lain: obrolan Anda masih berfungsi di sana.",
+    "data_start_over_confirm": "Mulai dari awal di perangkat ini?",
+    "data_start_over_fact_who": "Data CIRIS Anda di perangkat ini.",
+    "data_starting_over": "Memulai dari awal…",
+    "data_erase_all": "Hapus semua",
+    "data_erase_all_desc": "Menghapus semua data CIRIS di perangkat ini, termasuk kunci Anda. Apa pun yang hanya dapat dibuka oleh kunci tersebut akan hilang selamanya. Obrolan, grup, dan kontak Anda juga hilang dari perangkat ini. Orang-orang di dalamnya tidak diberi tahu, dan apa yang mereka tulis tidak lagi sampai kepada Anda di sini.",
+    "data_erase_all_confirm": "Hapus semua di perangkat ini?",
+    "data_erase_all_fact_who": "Semua data CIRIS di perangkat ini, dan kunci Anda.",
+    "data_erase_all_next": "Penyiapan pertama kali kemudian berjalan lagi, dengan kunci baru.",
+    "data_erasing_all": "Menghapus…",
+    "data_other_apps_kept": "Aplikasi dan file Anda yang lain tidak terpengaruh.",
+    "data_no_undo": "Tindakan ini tidak dapat dibatalkan.",
+    "data_start_over_ends_ownership": "Ini juga mengakhiri kepemilikan Anda atas perangkat ini. Anda dapat mengklaimnya lagi selama penyiapan.",
+    "data_erase_all_ends_ownership": "Ini juga mengakhiri kepemilikan Anda atas perangkat ini.",
+    "data_fact_ownership": "Kepemilikan Anda",
+    "data_act_refused": "Perangkat ini menolak, sehingga tidak ada yang dihapus.",
+    "data_start_over_reread_happened": "Perangkat ini sekarang meminta penyiapan lagi, sehingga memulai dari awal berhasil dilakukan.",
+    "data_start_over_reread_not": "Perangkat ini masih disiapkan, sehingga proses memulai dari awal tidak terjadi.",
+    "data_start_over_reread_unreadable": "Perangkat ini tidak dapat dibaca saat ini, sehingga masih belum diketahui apakah memulai dari awal telah terjadi.",
+    "data_erase_all_reread_happened": "Perangkat ini sekarang melaporkan kunci yang berbeda, sehingga penghapusan berhasil dilakukan.",
+    "data_erase_all_reread_not": "Perangkat ini masih melaporkan kunci yang sama, sehingga penghapusan tidak terjadi.",
+    "data_erase_all_reread_unreadable": "Kunci tidak dapat dibaca saat ini, sehingga masih belum diketahui apakah kunci tersebut telah dihapus.",
+    "data_start_over_not_complete": "Memulai dari awal tidak selesai",
+    "data_erase_all_not_complete": "Penghapusan tidak selesai",
+    "data_start_over_check_title": "Setelah memulai dari awal",
+    "data_erase_all_check_title": "Setelah menghapus semua",
+    "data_start_over_check_done": "Proses memulai dari awal sudah selesai. Perangkat ini siap untuk disiapkan.",
+    "data_erase_all_check_done": "Penghapusan selesai. Perangkat ini siap disiapkan, dengan kunci baru.",
+    "data_start_over_check_not_done": "Memulai dari awal tidak menghapus data di perangkat ini. Perbarui CIRIS di perangkat ini, lalu mulai dari awal lagi.",
+    "data_erase_all_check_not_done": "Penghapusan tidak menghapus data di perangkat ini. Perbarui CIRIS di perangkat ini, lalu hapus semua lagi.",
+    "data_start_over_not_back": "CIRIS di perangkat ini tidak kembali setelah memulai dari awal.",
+    "data_erase_all_not_back": "CIRIS di perangkat ini tidak kembali setelah penghapusan.",
+    "login_erase_all_body": "Ini menghapus semua data CIRIS di perangkat ini, termasuk kunci, dan menjalankan penyiapan awal lagi. Apa pun yang hanya dapat dibuka dengan kunci tersebut akan hilang selamanya. Perangkat lain tidak terpengaruh, begitu pula aplikasi dan berkas Anda yang lain. Ini tidak dapat dibatalkan.",
+    "login_start_over_hint": "Untuk tetap menyimpan kunci Anda, masuk dan pilih Mulai dari awal di bagian Data.",
+    "login_erase_all_not_complete": "Penghapusan tidak selesai. Sebagian data CIRIS masih ada di sini. Buka CIRIS lagi dan hapus sekali lagi.",
+    "login_erase_all_still_running": "Data CIRIS telah terhapus, tetapi CIRIS di {address} masih berjalan. Mulai ulang CIRIS tersebut untuk menyelesaikannya.",
+    "login_wrong_account_ways_out": "{owner}\n\nMasuk dengan akun pemilik perangkat, atau hapus semua yang disimpan CIRIS di perangkat ini dan siapkan lagi.",
+    "settings_ai_setup_again": "Siapkan asisten AI lagi",
+    "settings_ai_setup_again_desc": "Mengubah cara asisten AI disiapkan. Percakapan, memori, dan log audit Anda tetap disimpan.",
+    "data_left_imported_skills": "Skill yang Anda impor ke asisten AI masih ada di perangkat ini.",
+    "data_left_skill_drafts": "Draf skill yang sedang Anda impor masih ada di perangkat ini.",
+    "data_left_assistant_signing_secret": "Rahasia yang digunakan asisten AI untuk menandatangani proses masuknya masih ada di perangkat ini.",
+    "data_left_assistant_keys": "Kunci yang digunakan asisten AI untuk melindungi rahasia yang disimpannya masih ada di perangkat ini.",
+    "data_left_assistant_folder_not_checked": "Perangkat ini tidak dapat memeriksa folder milik asisten AI itu sendiri, sehingga mungkin masih ada sesuatu di sana, kemungkinan sebuah kunci.",
+    "data_left_assistant_debug_recording": "Rekaman debug percakapan dengan asisten AI masih ada di perangkat ini.",
+    "setup_you_name_before": "Ini nama yang Anda gunakan sebelumnya. Pertahankan agar CIRIS ID Anda tetap sama.",
+    "setup_you_name_before_changed": "Dengan nama lain Anda mendapat CIRIS ID baru, dan orang-orang yang Anda kenal tidak akan mengenali Anda."
   },
   "conscience": {
     "ponder_attempted": "Saya mencoba untuk {action}",
@@ -6491,7 +6599,7 @@
     "reveal_failed": "Persetujuan untuk melihat tidak dapat dicatat, sehingga item tetap tersembunyi.",
     "unknown_action": "item dalam ruang ditampilkan dengan reveal",
     "not_a_moderator": "Hanya orang yang memoderasi ruang ini yang dapat menandai atau menghapus tanda pada apa yang ada di dalamnya.",
-    "nothing_to_clear": "Tidak ada moderator ruang ini yang menandai item itu, sehingga tidak ada yang perlu dihapus.",
+    "nothing_to_clear": "Anda tidak memiliki tanda pada ini yang dapat dihapus.",
     "unknown_class": "Sebuah item hanya dapat ditandai sebagai dilaporkan atau berpotensi berbahaya, tidak ada yang lain.",
     "flag_failed": "Keputusan moderator tidak dapat ditandatangani dan dicatat, sehingga tidak ada yang berubah.",
     "delegate_may_not_moderate": "Sesi yang didelegasikan tidak dapat menandai atau menghapus tanda atas nama pemilik. Keputusan seorang moderator ditandatangani dengan kuncinya sendiri.",
@@ -6504,7 +6612,16 @@
     "appeal_failed": "Banding tidak dapat ditandatangani dan dicatat, sehingga tidak ada yang berubah.",
     "nothing_to_take_down": "Item itu tidak memiliki konten terpisah untuk dihapus.",
     "takedown_needs_reason": "Jelaskan alasan Anda menghapus ini, dengan kata-kata Anda sendiri.",
-    "takedown_failed": "Penghapusan tidak dapat ditandatangani dan dicatat, sehingga tidak ada yang berubah."
+    "takedown_failed": "Penghapusan tidak dapat ditandatangani dan dicatat, sehingga tidak ada yang berubah.",
+    "class_unknown": "Jenis tanda itu bukan yang digunakan ruang ini.",
+    "malformed": "Permintaan itu tidak dapat dipahami.",
+    "item_not_found": "Pesan atau berkas itu tidak ada di ruang ini.",
+    "nothing_to_reveal": "Tidak ada yang ditahan pada ini.",
+    "nothing_to_hide": "Anda belum memilih untuk melihat ini, sehingga tidak ada yang perlu dibatalkan.",
+    "undecided": "Tanda-tanda ruang ini tidak dapat dibaca saat ini. Coba lagi sesaat lagi.",
+    "delegate_may_not_act": "Proses masuk ini bertindak atas nama pemilik, dan itu tidak termasuk menandai atau memilih untuk melihat pesan yang ditahan.",
+    "delegation_denied": "Proses masuk ini tidak dapat membaca ruang ini.",
+    "cannot_be_shown": "Ini dilaporkan dan tidak ada yang mempertahankannya dalam 48 jam, sehingga tidak ditampilkan."
   },
   "operator": {
     "carriage": {
@@ -6896,7 +7013,8 @@
       "ambiguous_name": "Nama masuk itu dimiliki oleh lebih dari satu akun di perangkat ini, sehingga masuk dengannya hanya akan menjadi tebakan. Gunakan id akun Anda sebagai gantinya, atau minta pemilik perangkat ini untuk menyelesaikan duplikasi tersebut.",
       "invalid_credentials": "kredensial tidak valid",
       "no_password_set": "belum ada kata sandi yang diatur untuk akun ini",
-      "store_unavailable": "Perangkat ini tidak dapat membaca penyimpanan identitasnya, sehingga proses masuk tidak dapat diselesaikan. Ini adalah masalah pada perangkat ini, bukan pada akun Anda."
+      "store_unavailable": "Perangkat ini tidak dapat membaca penyimpanan identitasnya, sehingga proses masuk tidak dapat diselesaikan. Ini adalah masalah pada perangkat ini, bukan pada akun Anda.",
+      "body_invalid": "Permintaan masuk tidak dapat dibaca, sehingga Anda tidak masuk. Coba lagi."
     },
     "not_signed_in": "Anda belum masuk. Masuklah sebagai pemilik perangkat ini, lalu coba lagi.",
     "not_the_owner": "Anda sudah masuk, tetapi bukan sebagai pemilik perangkat ini. Tindakan ini memerlukan akun pemilik (akses penuh).",
@@ -6943,7 +7061,8 @@
     },
     "session": {
       "invalid_token": "bukan token sesi yang diterbitkan oleh node ini — tidak ada sesi untuk dikeluarkan",
-      "missing_bearer": "token bearer tidak ada atau formatnya salah"
+      "missing_bearer": "token bearer tidak ada atau formatnya salah",
+      "inactive": "Sesi masuk Anda telah berakhir. Masuk kembali."
     },
     "session_expired": "Sesi Anda sudah tidak berlaku. Masuk lagi untuk melanjutkan.",
     "owner_gate": {
@@ -6984,6 +7103,9 @@
       "session_invalid": "sesi tidak valid atau telah kedaluwarsa",
       "store_unavailable": "Perangkat ini tidak dapat mempertahankan proses masuk saat ini (penyimpanan sesi tersegelnya tidak terbuka).",
       "unknown": "Perangkat ini tidak lagi dipertahankan tetap masuk. Masuk kembali."
+    },
+    "owner_hint": {
+      "store_unavailable": "Perangkat ini tidak dapat membaca siapa pemiliknya saat ini. Coba lagi sebentar lagi."
     }
   },
   "setup_validation_age_required": "Silakan pilih rentang usia Anda.",
@@ -7021,6 +7143,36 @@
       "bad_request": "Diperlukan kunci pemegang dan tepat satu lokasi kunci (kunci USB atau seed).",
       "wrong_key": "Kunci pada token bukan pemegang yang Anda pilih. Tidak ada yang ditandatangani.",
       "sign_failed": "Penandatanganan dengan token tidak berhasil. Tidak ada draf yang dibuat."
+    },
+    "owner_session_required": "Hanya pemilik perangkat ini yang dapat melihat apa yang menunggu mereka. Masuk sebagai pemilik.",
+    "delegate_may_not_act": "Sesi masuk ini bertindak atas nama pemilik, dan itu tidak mencakup melihat apa yang menunggu mereka. Pemilik harus masuk sendiri.",
+    "canonical_no_head": "Perangkat ini tidak memiliki akar kepercayaan tunggal yang berlaku, sehingga tidak ada yang dapat ditambahkan.",
+    "canonical_unknown": "Perangkat ini tidak menyimpan akar kepercayaan tertunda seperti itu.",
+    "canonical_unavailable": "Perangkat ini tidak dapat membaca akar kepercayaan saat ini. Coba lagi sebentar lagi.",
+    "canonical_bad_request": "Proposal tersebut tidak dapat dibaca. Tidak ada yang dikirim.",
+    "canonical_not_a_holder": "Kunci tersebut bukan pemegang akar kepercayaan yang berlaku.",
+    "canonical_not_this_proposal": "Tanda tangan tersebut berlaku untuk proposal yang berbeda. Tidak ada yang dikirim.",
+    "canonical_refused": "Aturan akar kepercayaan tidak mengizinkan proposal ini. Tidak ada yang berubah.",
+    "canonical_seat_refused": "Salah satu server yang akan ditambahkan memiliki catatan yang tidak valid. Tidak ada yang berubah.",
+    "device": {
+      "owner_session_required": "Masuklah sebagai pemilik perangkat ini terlebih dahulu.",
+      "delegate_may_not_act": "Proses masuk ini bertindak untuk pemilik, dan itu tidak termasuk bertindak sebagai pemegang accord. Masuklah sebagai diri Anda sendiri.",
+      "not_a_holder": "Kunci tersebut bukan salah satu kunci pemegang accord, sehingga tidak dapat menjalankan latihan atau penghentian.",
+      "holders_not_judged": "Perangkat ini tidak dapat memeriksa siapa saja pemegangnya saat ini. Tidak ada yang dikirim. Coba lagi sebentar lagi.",
+      "draft_unknown": "Draf tersebut sudah hilang atau terlalu lama. Mulai lagi.",
+      "already_submitted": "Ini sudah dikirim. Mulai yang baru untuk melakukannya lagi.",
+      "kind_mismatch": "Draf ini untuk tindakan yang berbeda. Mulai lagi.",
+      "wrong_slot_key": "Itu bukan kunci keamanan yang dibuat untuk ini. Gunakan kunci milik pemegang tersebut.",
+      "wrong_second_half": "Itu bukan stik USB yang sesuai dengan kunci keamanan ini. Gunakan yang cocok.",
+      "second_half_unreadable": "File kunci pada stik USB tersebut tidak dapat dibaca. Tidak ada yang ditandatangani.",
+      "wrapped_not_served": "File kunci pada stik ini terkunci, dan perangkat ini tidak dapat membukanya dengan aman. Tidak ada yang ditandatangani.",
+      "second_half_loopback_only": "Lakukan ini pada perangkat tempat stik USB tersebut dicolokkan. Tidak ada yang ditandatangani.",
+      "bad_signature": "Tanda tangan kunci keamanan tidak cocok. Tidak ada yang dikirim. Coba lagi.",
+      "bad_mldsa_signature": "Tanda tangan kedua tidak cocok. Tidak ada yang dikirim. Coba lagi.",
+      "mldsa_signature_malformed": "Tanda tangan kedua tidak lengkap. Tidak ada yang dikirim. Coba lagi.",
+      "draft_failed": "Perangkat ini tidak dapat menyiapkan hal tersebut. Tidak ada yang dikirim. Coba lagi.",
+      "no_randomness": "Perangkat ini tidak dapat menyiapkan hal tersebut. Tidak ada yang dikirim. Coba lagi.",
+      "bad_request": "Permintaan itu tidak dapat dipahami. Tidak ada yang dikirim."
     }
   },
   "trust_root": {
@@ -7036,7 +7188,12 @@
     "not_a_seat": "Node ini bukan kursi yang terhitung dalam genesis saat ini.",
     "withdraw_failed": "Node ini tidak dapat mencabut penerimaannya atas akar kepercayaan tersebut.",
     "head_unknown": "Perangkat ini tidak memiliki bundle kepercayaan dengan sidik jari tersebut dalam riwayatnya.",
-    "later_bundle_unconfirmed": "Perangkat ini sudah memiliki bundle kepercayaan. Untuk mengambil yang lebih baru, konfirmasikan."
+    "later_bundle_unconfirmed": "Perangkat ini sudah memiliki bundle kepercayaan. Untuk mengambil yang lebih baru, konfirmasikan.",
+    "accept_failed": "Perangkat ini tidak dapat menerima akar kepercayaan tersebut.",
+    "no_owner": "Perangkat ini belum memiliki pemilik, sehingga tidak ada yang dapat menerima akar kepercayaan atas namanya.",
+    "not_held": "Perangkat ini tidak memiliki akar kepercayaan tersebut, sehingga tidak dapat diterima di sini.",
+    "not_in_force": "Perangkat ini memiliki catatan akar kepercayaan tersebut, tetapi catatan itu belum berlaku di sini, sehingga tidak dapat diterima.",
+    "owner_pen_unavailable": "Kunci pemilik tidak dapat dibuka di perangkat ini. Terima akar kepercayaan di perangkat yang memilikinya."
   },
   "setup_validation_trace_consent_required": "Silakan pilih apakah akan mengirim jejak.",
   "chat": {
@@ -7078,7 +7235,8 @@
     "epoch_closed": "Kunci ruangan berubah ketika ini sedang dibuat. Coba lagi.",
     "not_the_author": "Hanya orang yang menulis pesan yang dapat menggantinya, menariknya, atau mencabutnya.",
     "contact_is_a_node": "Kontak itu adalah perangkat, bukan orang, sehingga tidak ada orang untuk diajak mengobrol. Minta kode kontak dari orang tersebut: Orang → Bagikan kode saya.",
-    "device_list_unreadable": "Perangkat ini tidak dapat membaca daftar perangkat Anda saat ini. Coba lagi sesaat lagi."
+    "device_list_unreadable": "Perangkat ini tidak dapat membaca daftar perangkat Anda saat ini. Coba lagi sesaat lagi.",
+    "no_device_list": "Anggota ini tidak dapat dicocokkan dengan perangkat seseorang, sehingga tidak dapat keluar dari ruang dengan cara ini."
   },
   "contacts": {
     "awaiting_consent": "Menunggu mereka menerima. Tidak ada yang perlu dicoba ulang: ini selesai saat mereka menerima.",
@@ -7514,7 +7672,10 @@
     "password_not_forwarded": "kata sandi hanya berlaku pada perangkat tempat kata sandi itu diketikkan; mengklaim perangkat lain tidak memerlukan kata sandi — owner binding yang ditandatangani adalah buktinya, dan pemilik masuk di sana dengan ID federasinya",
     "signer_unavailable": "Identitas Anda tidak dapat dibuka untuk menandatangani klaim ini.",
     "target_refused": "Perangkat lain menolak klaim tersebut.",
-    "target_unreachable": "Perangkat lain tidak dapat dihubungi. Pastikan perangkat tersebut aktif dan dapat dijangkau, lalu coba lagi."
+    "target_unreachable": "Perangkat lain tidak dapat dihubungi. Pastikan perangkat tersebut aktif dan dapat dijangkau, lalu coba lagi.",
+    "did_not_land": "Perangkat ini masih belum memiliki pemilik, sehingga klaim tidak terjadi. Coba lagi.",
+    "node_too_old": "CIRIS pada perangkat ini terlalu usang untuk menentukan apakah perangkat ini sudah memiliki pemilik. Perbarui CIRIS pada perangkat ini, lalu coba lagi.",
+    "key_record_missing": "Perangkat ini menyimpan kunci Anda tetapi tidak menyimpan catatan yang menyertainya, sehingga belum dapat diklaim dengan kunci tersebut. Sambungkan ke internet dan coba lagi, atau pulihkan kunci dari cadangan Anda."
   },
   "session": {
     "state": {
@@ -7581,7 +7742,7 @@
     "device_class_unknown": "Jenis perangkat itu bukan jenis yang dapat menjadi perangkat milik seseorang.",
     "expired": "Tidak ada yang mengonfirmasi kode ini tepat waktu. Mulai lagi dari kedua perangkat.",
     "join_in_flight": "Perangkat ini sudah meminta untuk bergabung. Tunggu permintaan tersebut selesai, atau batalkan.",
-    "join_pending": "Perangkat itu sudah memiliki permintaan bergabung yang sedang menunggu selesai.",
+    "join_pending": "Perangkat itu sudah memiliki permintaan yang menunggu. Tunggu sebentar, lalu buat kode baru dan coba lagi.",
     "malformed_body": "Permintaan untuk menambahkan perangkat tidak valid.",
     "malformed_code": "Kode tersebut tidak diterima secara utuh. Tampilkan kembali kode di perangkat lain Anda dan gunakan kode yang baru.",
     "node_owned_by_another": "Perangkat ini sudah dimiliki orang lain, sehingga ditambahkan ke Anda tanpa mengubah kepemilikannya.",
@@ -7605,7 +7766,8 @@
     "voice_not_the_devices": "Jawaban tersebut bukan berasal dari perangkat baru itu sendiri.",
     "session_not_ready": "Perangkat ini belum menjadi milik Anda, sehingga tidak ada proses masuk yang bisa diambil.",
     "session_pickup_invalid": "Proses masuk itu hanya dapat diambil oleh aplikasi yang meminta untuk bergabung.",
-    "session_collected": "Sesi masuk perangkat ini sudah diambil, atau waktunya habis. Masuk dengan kunci Anda."
+    "session_collected": "Sesi masuk perangkat ini sudah diambil, atau waktunya habis. Masuk dengan kunci Anda.",
+    "invite_being_answered": "Salah satu perangkat Anda yang lain sedang menjawab undangan tersebut."
   },
   "sign_owner_binding": {
     "bad_request": "Permintaan owner binding tersebut tidak dapat dibaca.",
@@ -7768,7 +7930,8 @@
     "split_engine_awaits_persist": "Node ini belum dapat menandatangani untuk dirinya sendiri pada home yang terbagi."
   },
   "self_identity": {
-    "alias_held": "Home ini sudah menyimpan kunci dengan nama itu."
+    "alias_held": "Home ini sudah menyimpan kunci dengan nama itu.",
+    "owner_unreadable": "Perangkat ini tidak dapat membaca siapa pemiliknya, sehingga tidak ada kunci yang dibuat."
   },
   "server": {
     "not_in_0_6": "Ini belum tersedia di versi ini."
@@ -7813,7 +7976,12 @@
     "store_unavailable": "Nama itu tidak dapat disimpan saat ini. Coba lagi."
   },
   "ceremony": {
-    "mesh_not_running": "Perangkat ini belum terhubung ke jaringan. Coba lagi sesaat lagi."
+    "mesh_not_running": "Perangkat ini belum terhubung ke jaringan. Coba lagi sesaat lagi.",
+    "owner_only": "Hanya pemilik perangkat ini yang dapat melakukan ini. Masuk sebagai pemilik, atau lakukan langsung di perangkat tersebut.",
+    "no_plan": "Rencana yang disepakati tidak ada dalam permintaan ini, sehingga tidak ada yang disusun.",
+    "not_a_holder": "Kunci tersebut bukan pemegang akar kepercayaan yang berlaku.",
+    "refused": "Perangkat ini tidak menerima langkah tersebut. Tidak ada yang diubah.",
+    "bad_request": "Langkah itu tidak dapat dipahami. Tidak ada yang diubah."
   },
   "device": {
     "removal_unavailable": "Perangkat ini tidak dapat mengerjakan penghapusan perangkat saat ini. Coba lagi sesaat lagi.",
@@ -7830,5 +7998,81 @@
   "audit_integrity": "Integritas",
   "audit_integrity_intact": "Utuh",
   "audit_integrity_not_intact": "Tidak utuh",
-  "audit_integrity_not_verified": "Tidak diverifikasi"
+  "audit_integrity_not_verified": "Tidak diverifikasi",
+  "self_manifest": {
+    "verified": "Berkas versi ini sesuai dengan catatan yang dipublikasikan.",
+    "files_match_with_caches": "Setiap berkas yang dipublikasikan tidak berubah. Python juga membuat salinan kerjanya sendiri di perangkat ini ({caches}). Salinan itu tidak ada dalam catatan yang dipublikasikan, sehingga tidak diperiksa.",
+    "files_differ": "Sebagian berkas versi ini berbeda dari catatan yang dipublikasikan. Instal ulang versi ini dari sumber resminya.",
+    "record_withdrawn": "Catatan yang dipublikasikan untuk versi ini telah ditarik. Perbarui ke versi terbaru.",
+    "row_refused": "Catatan versi ini tidak diterima, sehingga berkasnya tidak dapat diperiksa. Pembaruan ke versi terbaru disarankan.",
+    "approval_refused": "Persetujuan rilis untuk versi ini tidak diterima, sehingga berkasnya tidak dapat diperiksa. Memperbarui ke versi terbaru disarankan.",
+    "not_registered": "Tidak ditemukan catatan yang dipublikasikan untuk versi ini, sehingga berkasnya tidak dapat diperiksa. Tidak ada yang diketahui salah.",
+    "nobody_asked_yet": "Perangkat ini belum dapat meminta catatan versi ini. Perangkat ini akan mencoba lagi dengan sendirinya. Tidak ada yang diketahui salah.",
+    "record_superseded": "Catatan yang dipublikasikan untuk versi ini telah digantikan, dan catatan baru itu belum tiba di sini. Perangkat ini akan memeriksa lagi dengan sendirinya. Tidak ada yang diketahui salah.",
+    "row_waiting": "Catatan versi ini masih dalam proses tiba. Perangkat ini akan memeriksa lagi dengan sendirinya. Tidak ada yang diketahui salah.",
+    "blob_not_held": "Daftar berkas versi ini masih dalam proses tiba. Perangkat ini akan memeriksa lagi dengan sendirinya. Tidak ada yang diketahui salah.",
+    "approval_not_held": "Persetujuan rilis untuk versi ini masih dalam proses tiba. Perangkat ini akan memeriksa lagi dengan sendirinya. Tidak ada yang diketahui salah.",
+    "approval_waiting": "Persetujuan rilis untuk versi ini masih dalam proses konfirmasi. Perangkat ini akan memeriksa lagi dengan sendirinya. Tidak ada yang diketahui salah.",
+    "store_unavailable": "Perangkat ini tidak dapat membaca catatannya sendiri saat ini. Perangkat ini akan mencoba lagi dengan sendirinya. Tidak ada yang diketahui salah.",
+    "not_checked_yet": "Perangkat ini belum memeriksa berkasnya. Perangkat ini akan melakukannya dengan sendirinya sebentar lagi. Tidak ada yang diketahui salah.",
+    "cannot_compare_yet": "Versi ini tercatat sebagai telah dipublikasikan. Versi ini belum dapat membandingkan berkasnya sendiri dengan catatan tersebut.",
+    "install_folder_unreadable": "Versi ini tercatat sebagai dipublikasikan, tetapi perangkat ini tidak dapat membaca folder tempatnya terpasang, sehingga berkasnya tidak dibandingkan. Tidak ada yang diketahui salah.",
+    "files_unreadable": "Versi ini tercatat sebagai dipublikasikan, tetapi sebagian berkasnya tidak dapat dibaca, sehingga perbandingan tidak dapat diselesaikan. Tidak ada hal lain yang diketahui salah.",
+    "record_unusable": "Versi ini tercatat sebagai dipublikasikan, tetapi catatan tersebut tidak dapat digunakan untuk membandingkan berkas. Tidak ada yang diketahui salah dengan berkas tersebut.",
+    "no_installed_tree": "Perangkat ini tidak dapat menemukan tempat pemasangannya, sehingga berkasnya tidak dapat diperiksa. Tidak ada yang diketahui salah.",
+    "phone_app": "Pada ponsel, toko aplikasi mengemas ulang aplikasi, sehingga berkasnya tidak dapat dibandingkan dengan catatan yang dipublikasikan. Tidak ada yang diketahui salah.",
+    "standalone_binary": "Jenis pemasangan ini belum dapat dibandingkan dengan catatan yang dipublikasikan. Tidak ada yang diketahui salah.",
+    "comparison_stopped": "Perangkat ini mulai membandingkan berkasnya tetapi tidak dapat menyelesaikannya. Minta perangkat ini untuk memeriksa lagi. Tidak ada yang diketahui salah."
+  },
+  "system_data": {
+    "ownership_not_ended": "Data Anda di sini telah dihapus, tetapi kepemilikan Anda atas perangkat ini tidak dapat diakhiri, karena kunci Anda tidak ada padanya. Sebelum Anda mengakhirinya, perangkat ini mungkin masih tampak sebagai milik Anda. Untuk mengakhirinya, buka CIRIS di perangkat yang memiliki kunci Anda, buka Saya, lalu Perangkat saya, dan lepaskan perangkat ini.",
+    "ownership_end_failed": "Tidak ada yang dihapus. Perangkat ini tidak dapat mengakhiri kepemilikan Anda atasnya, dan menghapusnya sekarang akan membuatnya tetap tampak sebagai milik Anda. Coba lagi. Jika terus gagal, log perangkat ini mencatat alasannya."
+  },
+  "proxy": {
+    "agent_not_answering": "Asisten AI di perangkat ini tidak menjawab saat ini.",
+    "agent_answer_not_passed": "Asisten AI telah menjawab, tetapi perangkat ini tidak dapat meneruskan jawaban tersebut."
+  },
+  "block": {
+    "inviter_refused": "Anda memblokir orang yang mengirim undangan ini. Buka blokir mereka untuk menerimanya, atau tolak undangan ini.",
+    "refusal_undecided": "Perangkat ini belum dapat memastikan apakah Anda memblokir orang yang mengirim ini. Coba lagi sebentar lagi.",
+    "refusal_unreadable": "Perangkat ini tidak dapat memeriksa apakah Anda memblokir orang yang mengirim ini. Tidak ada yang dikirim."
+  },
+  "peer": {
+    "block_self": "Anda tidak dapat memblokir diri sendiri.",
+    "block_malformed": "Blokir tersebut tidak dapat dibuat. Tidak ada yang berubah.",
+    "block_store_unavailable": "Perangkat ini tidak dapat menyimpan blokir saat ini. Tidak ada yang berubah.",
+    "trust_malformed": "Itu bukan pengaturan kepercayaan yang dikenali perangkat ini. Tidak ada yang berubah."
+  },
+  "connect": {
+    "looking": "Mencari perangkat milik orang ini.",
+    "nobody_to_ask": "Perangkat ini tidak terhubung dengan siapa pun yang dapat membantu menemukan orang ini. Perangkat ini mencoba lagi dengan sendirinya.",
+    "key_not_found": "Perangkat milik orang ini belum ditemukan. Perangkat ini terus mencari.",
+    "rows_not_kept": "Orang ini telah ditemukan, tetapi detailnya belum sampai ke perangkat ini. Perangkat ini terus mencoba.",
+    "no_answer": "Belum ada orang yang dapat membantu menemukan orang ini yang menjawab. Perangkat ini mencoba lagi dengan sendirinya.",
+    "not_connected": "Perangkat ini sedang tidak terhubung. Permintaan akan dikirim saat perangkat ini terhubung.",
+    "no_route_yet": "Belum ada cara untuk menjangkau perangkat orang ini. Perangkat ini terus mencoba.",
+    "busy_there": "Pihak lain sedang sibuk. Perangkat ini akan mencoba lagi dalam satu menit.",
+    "device_not_ready": "Perangkat ini belum dapat melakukan bagiannya. Perangkat ini akan mencoba lagi dengan sendirinya.",
+    "cannot_sign": "Perangkat ini tidak dapat menandatangani untuk Anda saat ini. Permintaan akan dilanjutkan ketika bisa.",
+    "device_on_hold": "Salah satu perangkat Anda meminta untuk menghapus perangkat ini. Sampai Anda menjawab permintaan itu, perangkat ini tidak mengirim apa pun dengan sendirinya.",
+    "cancelled": "Anda membatalkan permintaan ini.",
+    "contact_removed": "Anda menghapus orang ini dari kontak Anda, sehingga permintaan dihentikan.",
+    "blocked": "Anda memblokir orang ini, sehingga tidak ada permintaan yang dikirim kepadanya. Buka blokirnya terlebih dahulu.",
+    "id_unreadable": "ID orang ini tidak dapat dibaca, sehingga permintaan tidak dapat dikirim.",
+    "in_blocked": "Anda memblokir orang ini, sehingga permintaan mereka tidak ditampilkan.",
+    "in_ignored": "Anda mengabaikan permintaan kontak orang ini, sehingga tidak ditampilkan.",
+    "in_declined_before": "Anda sebelumnya menolak undangan orang ini, sehingga tidak ditampilkan lagi.",
+    "in_answered_before": "Anda sudah menjawab undangan ini.",
+    "in_waits_on_details": "Perangkat ini sedang menunggu detail lebih lanjut tentang orang ini sebelum Anda dapat menjawab.",
+    "in_not_readable": "Sebuah undangan tiba yang tidak dapat dibaca oleh perangkat ini.",
+    "in_for_someone_else": "Sebuah undangan tiba yang dibuat untuk orang lain.",
+    "in_not_saved": "Sebuah undangan tiba, tetapi perangkat ini tidak dapat menyimpannya.",
+    "still_trying": "Undangan belum terkirim. Perangkat ini terus mencoba dengan sendirinya.",
+    "still_preparing": "Obrolan ini masih disiapkan di perangkat ini. Coba lagi sesaat lagi.",
+    "not_found": "Tidak ada permintaan seperti itu di perangkat ini.",
+    "owner_only": "Hanya Anda yang dapat melihat dan mengubah permintaan koneksi Anda."
+  },
+  "rooms": {
+    "device_not_live": "Perangkat itu tidak lagi aktif."
+  }
 }

@@ -10,11 +10,10 @@ This is the first modular service in CIRIS, demonstrating:
 
 from .adapter import Adapter, MockLLMAdapter
 from .configurable import MockLLMConfigurableAdapter
-from .service import MockLLMClient, MockLLMService
+from .service import MockLLMService
 
 __all__ = [
     "MockLLMService",
-    "MockLLMClient",
     "MockLLMAdapter",
     "MockLLMConfigurableAdapter",
     "Adapter",

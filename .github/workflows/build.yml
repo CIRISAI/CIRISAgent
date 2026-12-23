@@ -1205,6 +1205,9 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Releasing CIRIS $VERSION from $TAG_NAME ($GITHUB_SHA)"
 
+      - name: Is there room on PyPI for one more release
+        run: python3 tools/release/pypi_room.py --like-last ciris-agent
+
   # Collect all wheels and publish to PyPI + alias packages + SDK
   publish-wheels:
     name: Publish Wheels
@@ -1253,7 +1256,13 @@ jobs:
           # were silently dropped, and Linux/macOS/Windows desktop installs
           # got the headless wheel with no JAR. If twine fails now, this
           # step fails — visible in CI, not buried.
-          python -m twine upload dist/*.whl --skip-existing --verbose
+          #
+          # The room is counted before the first file, and the plain wheel goes
+          # up LAST: pip gives it to every platform that finds no wheel of its
+          # own, so it must not be there before they are.
+          python3 tools/release/pypi_room.py dist/*.whl
+          mapfile -t own < <(ls dist/*.whl | grep -v -- '-any\.whl$')
+          python -m twine upload "${own[@]}" dist/*-any.whl --skip-existing --verbose
 
       - name: Build and publish alias packages
         env:
@@ -1261,14 +1270,14 @@ jobs:
           TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
         run: |
           # Build and publish alias packages (depend on ciris-agent)
-          for pkg in packages/ciris-engine packages/cirisagent packages/cirisai packages/ciris-ai; do
-            if [ -d "$pkg" ]; then
-              echo "Building $pkg..."
-              cd "$pkg"
-              python -m build --wheel
-              python -m twine upload dist/*.whl --skip-existing || true
-              cd ../..
-            fi
+          # PyPI refuses the names cirisagent and ciris-ai: too similar to
+          # ciris-agent and cirisai. They were never published.
+          for pkg in packages/ciris-engine packages/cirisai; do
+            echo "Building $pkg..."
+            cd "$pkg"
+            python -m build --wheel
+            python -m twine upload dist/*.whl --skip-existing || echo "::warning::$pkg did not go up to PyPI"
+            cd ../..
           done
 
       - name: Build and publish SDK
@@ -1278,7 +1287,7 @@ jobs:
         run: |
           cd ciris_sdk
           python -m build --wheel
-          python -m twine upload dist/*.whl --skip-existing || true
+          python -m twine upload dist/*.whl --skip-existing || echo "::warning::ciris-sdk did not go up to PyPI"
 
   build:
     name: Build Docker Images

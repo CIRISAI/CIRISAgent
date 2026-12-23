@@ -4181,7 +4181,7 @@
     "setup_step_anchor_done_plain": "此智能体的身份已锚定于其签名模板。",
     "setup_step_mint_held": "使用本机已持有的密钥：{key}。",
     "setup_step_mint_held_no_id": "正在使用此主目录下已以 {alias} 之名持有的密钥。若没有硬件令牌，则无法读取其密钥 ID。",
-    "setup_alias_held_not_active": "本机已持有同名密钥，但并非本机用于签名的密钥。未认领任何内容。请选择其他标签。",
+    "setup_alias_held_not_active": "此名称曾在本设备上使用过，本设备无法恢复到当时的 CIRIS ID。请选择其他名称。",
     "setup_alias_held_wrong_kind": "本机已持有同名密钥，但其类型与您所选择的密钥不同。未认领任何内容。请选择其他标签。",
     "setup_alias_held_unverified": "本机已持有同名密钥，但没有收到说明具体是哪个密钥的回应，因此本应用无法确认它就是您所选择的密钥。未认领任何内容。请选择其他标签。",
     "setup_step_anchor_refused": "此智能体的身份未锚定于其签名模板。智能体拒绝了该批准。",
@@ -4623,7 +4623,7 @@
     "setup_agent_key_hint": "保存在此设备上，仅发送给您的提供商。",
     "setup_agent_base_url": "地址",
     "setup_agent_model": "模型",
-    "setup_agent_model_hint": "留空以使用提供商的默认设置。",
+    "setup_agent_model_hint": "AI 助手将使用的模型。请输入其名称，或在密钥通过检查后从提供方的列表中选择一个。",
     "setup_agent_test": "测试连接",
     "setup_agent_test_ok": "连接成功。",
     "setup_agent_test_failed": "未能成功。请检查密钥和地址。",
@@ -4931,7 +4931,115 @@
     "setup_agent_models_cached": "无法读取提供方的列表，因此以下内容来自已保存的列表。",
     "setup_agent_check_key_missing": "请输入提供方给您的密钥，然后按“下一步”。",
     "setup_agent_check_model_missing": "请输入 AI 助手将使用的模型，或从提供方的列表中选择一个，然后按“下一步”。",
-    "setup_agent_models_failed": "无法读取提供方的模型列表。请输入模型名称。"
+    "setup_agent_models_failed": "无法读取提供方的模型列表。请输入模型名称。",
+    "invites_group_called": "对方所写的群组名称：{group}",
+    "setup_claim_binding_unsigned": "本设备无法使用您的 CIRIS ID 对认领进行签名，因此未完成任何认领。请稍等片刻后重试。",
+    "setup_claim_no_identity": "您的 CIRIS ID 尚未出现在本设备上，因此没有可用来签署该认领的内容。请重试。",
+    "setup_claim_pin_refused": "本设备未接受自己的认领 PIN，因此未完成任何认领。请关闭 CIRIS，重新打开，然后再试一次。",
+    "setup_claim_target_refused": "本设备拒绝了该认领，因此它尚不属于您。请稍等片刻后重试。",
+    "setup_claim_target_unreachable": "本设备无法访问自己的地址以完成认领。请稍等片刻后重试。",
+    "setup_claim_wrong_device": "该认领送达了另一台设备，因此本设备未被认领。",
+    "contacts_add_sends_request": "添加某人时，也会向对方发送聊天请求。",
+    "contacts_saved": "{who}已保存为联系人。",
+    "contacts_saved_unnamed": "此人已保存为联系人。",
+    "request_sending": "您的请求正在发送中。",
+    "request_not_sent": "您的请求尚未发送。",
+    "request_not_known": "您的请求可能尚未送达{who}。",
+    "chats_unfinished": "此聊天从未完成。您可以将其删除。",
+    "request_declined": "{who} 已拒绝您的请求。",
+    "request_declined_unnamed": "此人拒绝了您的请求。",
+    "invite_unproven_who": "自称是 {who} 的人",
+    "invite_unproven_cannot_tell": "本设备无法确认这是否真的是对方。",
+    "invite_decline_told": "对方将被告知您已拒绝。",
+    "request_not_known_unnamed": "您的请求可能尚未送达此人。",
+    "moderation_held_flag": "此房间的一位管理员将此内容标记为 {class}。您可以选择查看它。",
+    "moderation_held_gated": "此房间的成员已解除管理员对此内容的保留，但它仍保留在此提示之后。您可以选择查看它。",
+    "moderation_held_removed": "此内容已被举报，且在 48 小时内无人保留它，因此未予显示。",
+    "moderation_held_undecided": "在本设备核实管理员对此内容的标记期间，此内容将被保留。如果该标记未被确认成立，它将显示出来。",
+    "trust_not_reported": "未报告",
+    "trust_not_available": "不可用",
+    "trust_not_checked": "未检查：{count}",
+    "trust_nothing_wrong": "未发现任何问题。",
+    "trust_check_incomplete": "对此版本文件的检查尚未完成。",
+    "call_camera_in_use": "摄像头无法启动，因为另一个程序正在使用它。请关闭该程序，然后重试。",
+    "call_camera_not_started": "摄像头无法启动，因此其他人无法看到您。",
+    "call_microphone_not_started": "麦克风无法启动，因此其他人无法听到您。",
+    "call_cannot_reach_others": "本设备无法连接到此通话中的其他人。",
+    "direct_connect_title": "允许其他设备直接连接到本设备",
+    "direct_connect_ask_title": "要允许其他设备直接连接到本设备吗？",
+    "direct_connect_allow": "允许",
+    "direct_connect_body": "CIRIS 可以请求您的路由器为本设备开放一个端口，以便通话和文件无需中继即可直接连接。这样一来，互联网上的陌生人就能发现该端口，并获知本设备的公开 ID，也可能获知您的 ID，但无法读取您的消息或文件。与您建立连接的人已经能够看到您的互联网地址；这一点保持不变。",
+    "direct_connect_next_start": "将在 CIRIS 下次启动时生效。",
+    "direct_connect_opened": "您的路由器已开放该端口。",
+    "direct_connect_asking": "正在询问您的路由器……",
+    "direct_connect_no_answer": "您的路由器没有响应。有些路由器不支持此功能，或已将其关闭。",
+    "direct_connect_router_refused": "您的路由器拒绝了此请求。",
+    "direct_connect_shared_address": "您的路由器没有直接连接到互联网：中间还有另一台路由器或您的互联网服务提供商，因此此功能在这里无法生效。",
+    "direct_connect_still_open": "您的路由器没有关闭该端口，因此它可能会保持开放最长两小时，或直到路由器重启为止。",
+    "data_over_section": "重新开始或擦除",
+    "data_over_helper": "自己使用本设备？请重新开始。将其交给他人？请擦除全部内容。",
+    "data_start_over": "重新开始",
+    "data_start_over_desc": "这将擦除本设备上您的 CIRIS 数据，并重新运行首次设置。您的密钥将被保留。您的聊天、群组和联系人也会从本设备上消失。其中的人不会收到通知，他们之后写的内容也不会再送达到这里。要重新交谈，请先让对方退出旧聊天，然后再次互相添加。如果您在其他设备上也使用 CIRIS，请不要这样做：您的聊天在那里仍可正常使用。",
+    "data_start_over_confirm": "要在本设备上重新开始吗？",
+    "data_start_over_fact_who": "本设备上您的 CIRIS 数据。",
+    "data_starting_over": "正在重新开始……",
+    "data_erase_all": "擦除全部内容",
+    "data_erase_all_desc": "将擦除本设备上的所有 CIRIS 数据，包括您的密钥。只有该密钥才能打开的内容将永久丢失。您的聊天、群组和联系人也会从本设备上消失。其中的人不会收到通知，他们之后写的内容也不会再送达到这里。",
+    "data_erase_all_confirm": "要擦除本设备上的全部内容吗？",
+    "data_erase_all_fact_who": "本设备上的所有 CIRIS 数据，以及您的密钥。",
+    "data_erase_all_next": "随后将再次运行首次设置，并使用新密钥。",
+    "data_erasing_all": "正在擦除……",
+    "data_other_apps_kept": "您的其他应用和文件不受影响。",
+    "data_no_undo": "此操作无法撤销。",
+    "data_start_over_ends_ownership": "这也会终止您对本设备的所有权。您可以在设置过程中重新认领它。",
+    "data_erase_all_ends_ownership": "此操作还将终止您对本设备的所有权。",
+    "data_fact_ownership": "您的所有权",
+    "data_act_refused": "本设备拒绝了该操作，因此未擦除任何内容。",
+    "data_start_over_reread_happened": "本设备现在要求重新进行设置，说明重新开始已经成功。",
+    "data_start_over_reread_not": "本设备仍处于已设置状态，说明重新开始并未发生。",
+    "data_start_over_reread_unreadable": "目前无法读取本设备，因此仍无法确定重新开始是否已经发生。",
+    "data_erase_all_reread_happened": "本设备现在报告的是不同的密钥，因此擦除已成功完成。",
+    "data_erase_all_reread_not": "本设备仍报告相同的密钥，因此擦除并未发生。",
+    "data_erase_all_reread_unreadable": "刚才无法读取该密钥，因此仍不确定其是否已被擦除。",
+    "data_start_over_not_complete": "重新开始未能完成",
+    "data_erase_all_not_complete": "擦除未完成",
+    "data_start_over_check_title": "重新开始之后",
+    "data_erase_all_check_title": "擦除全部内容之后",
+    "data_start_over_check_done": "重新开始已完成。本设备已可以进行设置。",
+    "data_erase_all_check_done": "擦除已完成。本设备已准备好使用新密钥进行设置。",
+    "data_start_over_check_not_done": "重新开始未能移除本设备上的数据。请更新本设备上的 CIRIS，然后再次重新开始。",
+    "data_erase_all_check_not_done": "此次擦除未能移除本设备上的数据。请先更新本设备上的 CIRIS，然后再次擦除全部内容。",
+    "data_start_over_not_back": "重新开始后，本设备上的 CIRIS 未能恢复运行。",
+    "data_erase_all_not_back": "擦除后，本设备上的 CIRIS 未能恢复运行。",
+    "login_erase_all_body": "这将擦除本设备上的所有 CIRIS 数据，包括密钥，并重新运行首次设置。只有该密钥才能打开的内容将永久丢失。其他设备不受影响，您的其他应用和文件也不受影响。此操作无法撤销。",
+    "login_start_over_hint": "若要保留您的密钥，请登录后在“数据”中选择“重新开始”。",
+    "login_erase_all_not_complete": "擦除未能完成。此处仍留有部分 CIRIS 数据。请再次打开 CIRIS 并重新擦除一次。",
+    "login_erase_all_still_running": "CIRIS 数据已擦除，但位于 {address} 的 CIRIS 仍在运行。请重启它以完成此操作。",
+    "login_wrong_account_ways_out": "{owner}\n\n请使用设备所有者的账户登录，或擦除 CIRIS 在本设备上保存的全部内容并重新进行设置。",
+    "settings_ai_setup_again": "重新设置 AI 助手",
+    "settings_ai_setup_again_desc": "更改 AI 助手的设置方式。您的对话、记忆和审计日志将被保留。",
+    "settings_ai_setup_again_confirm": "要重新设置 AI 助手吗？",
+    "settings_ai_setup_again_body": "这会清除本设备上 AI 助手的设置，并打开设置流程。您的对话、记忆、审计日志和密钥将被保留。如需清除您的数据，请在“数据”下使用“重新开始”或“清除所有内容”。",
+    "settings_ai_setup_restarting": "正在重启……",
+    "trust_ai_setup_hint": "要为可能的 5/5 认证购买 AI 助手身份密钥，请在“设置”中选择“重新设置 AI 助手”",
+    "help_a_delete_my_data": "前往“数据”。重新开始会擦除本设备上您的 CIRIS 数据，并保留您的密钥。擦除全部还会擦除您的密钥。您也可以在那里移除遥测记录或申请数据导出。此操作遵循 GDPR 第 17 条的规定。",
+    "sign_out_fact_back_how": "请在登录屏幕上以之前的方式重新登录。“清除所有内容”同样在该屏幕上。",
+    "delegations_never_can": "从不可委托：委托本身、擦除本设备的 CIRIS 数据、协约停机。对于受托人，这些操作始终会被拒绝。",
+    "data_over_erased_title": "您的 CIRIS 数据已被擦除",
+    "data_over_attention_label": "需要您的关注",
+    "data_over_place_other": "本设备上仍留有其他内容。",
+    "data_left_imported_skills": "您导入到 AI 助手中的技能仍留存在本设备上。",
+    "data_left_skill_drafts": "您正在导入的技能草稿仍留存在本设备上。",
+    "data_left_assistant_signing_secret": "AI 助手用来签署其登录的机密仍留存在本设备上。",
+    "data_left_assistant_keys": "AI 助手用来保护其存储机密的密钥仍留存在本设备上。",
+    "data_left_assistant_folder_not_checked": "本设备无法检查 AI 助手自身的文件夹，因此其中可能仍留有内容，可能是密钥。",
+    "data_left_assistant_debug_recording": "与 AI 助手对话的调试录音仍留存在本设备上。",
+    "contacts_remove_ends_value": "对方将从您所有设备的联系人中移除。对方的设备会被告知您已结束该联系人关系。",
+    "contacts_remove_stays_value": "你们共有的聊天和群组会保留，双方仍可在其中发送消息。",
+    "contacts_removed_everywhere": "已将 {who} 从您所有设备的联系人中移除。",
+    "contacts_removed_here_only": "已将 {who} 从本设备的联系人中移除。您的其他设备上可能仍会显示对方。",
+    "setup_you_name_before": "这是您之前使用的名称。保留它即可保留您的 CIRIS ID。",
+    "setup_you_name_before_changed": "使用其他名称会得到新的 CIRIS ID，您认识的人将认不出您。"
   },
   "prompts": {
     "formatters": {
@@ -6491,7 +6599,7 @@
     "reveal_failed": "无法记录查看同意，因此该项内容仍保持隐藏。",
     "unknown_action": "房间中的项目可通过 reveal 来显示",
     "not_a_moderator": "只有此房间的管理员才能标记或清除其中的内容。",
-    "nothing_to_clear": "此房间的管理员未标记该项内容，因此没有可清除的内容。",
+    "nothing_to_clear": "您在此项上没有可清除的标记。",
     "unknown_class": "内容只能被标记为“已举报”或“可能有害”，不能标记为其他类别。",
     "flag_failed": "无法对管理员的决定进行签名和记录，因此未发生任何更改。",
     "delegate_may_not_moderate": "受委派的会话不能代表所有者标记或清除内容。管理员的决定需用其自己的密钥签名。",
@@ -6504,7 +6612,16 @@
     "appeal_failed": "无法对该申诉进行签名和记录，因此未发生任何更改。",
     "nothing_to_take_down": "该项内容没有可单独撤下的内容。",
     "takedown_needs_reason": "请用您自己的话说明为何要撤下此内容。",
-    "takedown_failed": "无法对该下架操作进行签名和记录，因此未发生任何更改。"
+    "takedown_failed": "无法对该下架操作进行签名和记录，因此未发生任何更改。",
+    "class_unknown": "该房间不使用这种标记类型。",
+    "malformed": "未能理解该请求。",
+    "item_not_found": "该消息或文件不在此房间中。",
+    "nothing_to_reveal": "此项没有被保留的内容。",
+    "nothing_to_hide": "您尚未选择查看此内容，因此没有可撤回的内容。",
+    "undecided": "该房间的标记目前无法读取。请稍后重试。",
+    "delegate_may_not_act": "此登录代表所有者执行操作，但不包括标记内容或选择查看被保留的消息。",
+    "delegation_denied": "此登录无法读取该房间。",
+    "cannot_be_shown": "该内容已被举报，且在 48 小时内无人保留它，因此不予显示。"
   },
   "operator": {
     "carriage": {
@@ -6896,7 +7013,8 @@
       "ambiguous_name": "该登录名在此设备上对应多个账户，使用它登录将无法确定具体身份。请改用您的账户 ID，或请此设备的所有者解决该重复问题。",
       "invalid_credentials": "凭据无效",
       "no_password_set": "此账户未设置密码",
-      "store_unavailable": "此设备无法读取其身份存储，因此无法完成登录。这是此设备的问题，与您的账户无关。"
+      "store_unavailable": "此设备无法读取其身份存储，因此无法完成登录。这是此设备的问题，与您的账户无关。",
+      "body_invalid": "无法读取该登录请求，因此您尚未登录。请重试。"
     },
     "not_signed_in": "您尚未登录。请以此设备所有者的身份登录后重试。",
     "not_the_owner": "您已登录，但并非以此设备所有者的身份登录。此操作需要所有者账户（完全访问权限）。",
@@ -6943,7 +7061,8 @@
     },
     "session": {
       "invalid_token": "这不是本节点签发的会话令牌——没有可注销的会话",
-      "missing_bearer": "缺少 bearer 令牌或其格式不正确"
+      "missing_bearer": "缺少 bearer 令牌或其格式不正确",
+      "inactive": "您的登录已结束。请重新登录。"
     },
     "session_expired": "您的会话已失效。请重新登录以继续。",
     "owner_gate": {
@@ -6984,6 +7103,9 @@
       "session_invalid": "会话无效或已过期",
       "store_unavailable": "此设备目前无法保持登录状态（其密封会话存储未打开）。",
       "unknown": "此设备不再保持登录状态。请重新登录。"
+    },
+    "owner_hint": {
+      "store_unavailable": "本设备目前无法读取其所有者信息。请稍后重试。"
     }
   },
   "setup_validation_age_required": "请选择您的年龄段",
@@ -7021,6 +7143,36 @@
       "bad_request": "需要持有者密钥和恰好一个密钥位置（USB 密钥或种子）。",
       "wrong_key": "令牌上的密钥与您所选的持有者不符。未签署任何内容。",
       "sign_failed": "令牌未签署。未起草任何内容。"
+    },
+    "owner_session_required": "只有本设备的所有者才能查看待处理的内容。请以所有者身份登录。",
+    "delegate_may_not_act": "此登录是代表所有者进行的，而这不包括查看所有者待处理的内容。所有者必须亲自登录。",
+    "canonical_no_head": "本设备没有生效中的单一信任根，因此没有可添加的对象。",
+    "canonical_unknown": "本设备未持有该待处理信任根。",
+    "canonical_unavailable": "本设备目前无法读取信任根。请稍后重试。",
+    "canonical_bad_request": "无法读取该提案。未发送任何内容。",
+    "canonical_not_a_holder": "该密钥不是生效中信任根的持有者。",
+    "canonical_not_this_proposal": "该签名针对的是另一项提案。未发送任何内容。",
+    "canonical_refused": "信任根的规则不允许此提案。未做任何更改。",
+    "canonical_seat_refused": "待添加的服务器中有一项记录无效。未做任何更改。",
+    "device": {
+      "owner_session_required": "请先以本设备所有者的身份登录。",
+      "delegate_may_not_act": "此登录代表所有者行事，但这不包括以协约持有者身份行事。请以您自己的身份登录。",
+      "not_a_holder": "该密钥不是协约持有者密钥之一，因此无法执行演练或暂停。",
+      "holders_not_judged": "本设备目前无法核实持有者身份。未发送任何内容。请稍后重试。",
+      "draft_unknown": "该草稿已不存在或已过期。请重新开始。",
+      "already_submitted": "此内容已发送。如需重新操作，请重新发起一次。",
+      "kind_mismatch": "该草稿对应的是另一项操作。请重新开始。",
+      "wrong_slot_key": "这不是为此准备的安全密钥。请使用该持有者的密钥。",
+      "wrong_second_half": "这不是与此安全密钥匹配的 USB 闪存盘。请使用匹配的那个。",
+      "second_half_unreadable": "USB 闪存盘上的密钥文件无法读取。未签署任何内容。",
+      "wrapped_not_served": "此 USB 闪存盘上的密钥文件已被锁定，本设备无法安全打开它。未签署任何内容。",
+      "second_half_loopback_only": "请在插入该 USB 闪存盘的设备上执行此操作。未签署任何内容。",
+      "bad_signature": "安全密钥的签名不匹配。未发送任何内容。请重试。",
+      "bad_mldsa_signature": "第二个签名不匹配。未发送任何内容。请重试。",
+      "mldsa_signature_malformed": "第二个签名不完整。未发送任何内容。请重试。",
+      "draft_failed": "本设备无法准备该内容。未发送任何内容。请重试。",
+      "no_randomness": "本设备无法准备该内容。未发送任何内容。请重试。",
+      "bad_request": "该请求无法识别。未发送任何内容。"
     }
   },
   "trust_root": {
@@ -7036,7 +7188,12 @@
     "not_a_seat": "此节点不是当前创世中被计入的席位。",
     "withdraw_failed": "此节点无法撤回其对该信任根的接受。",
     "head_unknown": "本设备的历史记录中没有具有该指纹的信任包。",
-    "later_bundle_unconfirmed": "本设备已持有一个信任包。若要采用更新的信任包，请先确认。"
+    "later_bundle_unconfirmed": "本设备已持有一个信任包。若要采用更新的信任包，请先确认。",
+    "accept_failed": "本设备无法接受该信任根。",
+    "no_owner": "本设备尚无所有者，因此没有人可以代为接受信任根。",
+    "not_held": "本设备未持有该信任根，因此无法在此处接受它。",
+    "not_in_force": "本设备持有该信任根的记录，但这些记录在此处尚未生效，因此无法接受它。",
+    "owner_pen_unavailable": "所有者的密钥无法在本设备上打开。请在持有该信任根的设备上接受它。"
   },
   "setup_validation_trace_consent_required": "请选择是否发送追踪",
   "chat": {
@@ -7078,7 +7235,8 @@
     "epoch_closed": "在进行此操作期间，房间的密钥已更改。请重试。",
     "not_the_author": "只有消息的撰写者才能替换、撤回或撤销该消息。",
     "contact_is_a_node": "该联系人是一台设备，不是真人，因此没有可以聊天的对象。请向对方索取其联系人代码：联系人 → 分享我的代码。",
-    "device_list_unreadable": "本设备目前无法读取您的设备列表。请稍后重试。"
+    "device_list_unreadable": "本设备目前无法读取您的设备列表。请稍后重试。",
+    "no_device_list": "该成员无法与某个人的设备匹配，因此无法以此方式离开房间。"
   },
   "contacts": {
     "awaiting_consent": "正在等待对方接受。无需重试：此操作将在对方接受后完成。",
@@ -7514,7 +7672,10 @@
     "password_not_forwarded": "密码只设置在输入它的那台设备上；认领另一台设备无需密码——已签名的所有者绑定即是证明，所有者在那台设备上使用其联邦 ID 登录",
     "signer_unavailable": "无法打开您的身份以对该认领进行签名。",
     "target_refused": "另一台设备拒绝了该认领。",
-    "target_unreachable": "无法连接到另一台设备。请确保它已开机且可访问，然后重试。"
+    "target_unreachable": "无法连接到另一台设备。请确保它已开机且可访问，然后重试。",
+    "did_not_land": "本设备仍没有所有者，因此认领未能完成。请重试。",
+    "node_too_old": "本设备上的 CIRIS 版本过旧，无法确定是否已有所有者。请更新本设备上的 CIRIS，然后重试。",
+    "key_record_missing": "本设备持有您的密钥，但没有与之配套的记录，因此目前无法使用该密钥完成认领。请连接网络后重试，或从备份恢复该密钥。"
   },
   "session": {
     "state": {
@@ -7581,7 +7742,7 @@
     "device_class_unknown": "该类型的设备不能成为个人的设备。",
     "expired": "没有人及时确认该代码。请在两台设备上重新开始。",
     "join_in_flight": "此设备已在请求加入。请等待该请求完成，或将其取消。",
-    "join_pending": "该设备已有一个加入请求正等待完成。",
+    "join_pending": "该设备已有一个请求在等待。请稍候片刻，然后生成新代码并重试。",
     "malformed_body": "添加设备的请求格式有误。",
     "malformed_code": "该代码未能完整传输。请在您的另一台设备上重新显示代码，并使用新代码。",
     "node_owned_by_another": "此设备已属于其他人，因此已添加至您名下，但所有权未发生变更。",
@@ -7605,7 +7766,8 @@
     "voice_not_the_devices": "新设备的应答并非来自其自身。",
     "session_not_ready": "此设备尚不属于您，因此没有可获取的登录信息。",
     "session_pickup_invalid": "该登录信息只能由发起加入请求的应用获取。",
-    "session_collected": "此设备的登录信息已被取走，或已超时。请使用您的密钥登录。"
+    "session_collected": "此设备的登录信息已被取走，或已超时。请使用您的密钥登录。",
+    "invite_being_answered": "您的另一台设备正在应答该邀请。"
   },
   "sign_owner_binding": {
     "bad_request": "该所有者绑定请求无法被读取。",
@@ -7768,7 +7930,8 @@
     "split_engine_awaits_persist": "此节点尚无法在拆分的归属中为自己签名。"
   },
   "self_identity": {
-    "alias_held": "此主目录已持有以该名称命名的密钥。"
+    "alias_held": "此主目录已持有以该名称命名的密钥。",
+    "owner_unreadable": "本设备无法读取其所有者信息，因此未生成密钥。"
   },
   "server": {
     "not_in_0_6": "此功能在当前版本中尚不可用。"
@@ -7813,7 +7976,12 @@
     "store_unavailable": "该名称目前无法保存。请重试。"
   },
   "ceremony": {
-    "mesh_not_running": "本设备尚未连接到网络。请稍后重试。"
+    "mesh_not_running": "本设备尚未连接到网络。请稍后重试。",
+    "owner_only": "只有本设备的所有者才能执行此操作。请以所有者身份登录，或在该设备本身上执行此操作。",
+    "no_plan": "此请求中缺少已商定的方案，因此未起草任何内容。",
+    "not_a_holder": "该密钥不是生效中信任根的持有者。",
+    "refused": "本设备未接受该步骤。未做任何更改。",
+    "bad_request": "该步骤无法识别。未做任何更改。"
   },
   "device": {
     "removal_unavailable": "本设备目前无法进行移除设备的工作。请稍后重试。",
@@ -7830,5 +7998,81 @@
   "audit_integrity": "正直",
   "audit_integrity_intact": "完好",
   "audit_integrity_not_intact": "不完好",
-  "audit_integrity_not_verified": "未验证"
+  "audit_integrity_not_verified": "未验证",
+  "self_manifest": {
+    "verified": "此版本的文件与发布记录一致。",
+    "files_match_with_caches": "所有已发布的文件均未更改。Python 还在本设备上创建了自己的工作副本（{caches}）。这些副本不在已发布记录中，因此未被检查。",
+    "files_differ": "此版本的部分文件与已发布的记录不符。请从官方来源重新安装此版本。",
+    "record_withdrawn": "此版本的发布记录已被撤回。请更新到最新版本。",
+    "row_refused": "此版本的记录未被接受，因此无法检查其文件。建议更新到最新版本。",
+    "approval_refused": "此版本的发布批准未被接受，因此无法检查其文件。建议更新到最新版本。",
+    "not_registered": "未找到此版本的发布记录，因此无法检查其文件。目前未发现任何问题。",
+    "nobody_asked_yet": "本设备尚未能够查询此版本的记录。它会自行重试。目前未发现任何问题。",
+    "record_superseded": "此版本的发布记录已被替换，新记录尚未到达本设备。本设备会自行再次检查。目前未发现任何问题。",
+    "row_waiting": "此版本的记录仍在送达中。本设备会自行再次检查。目前未发现任何问题。",
+    "blob_not_held": "此版本的文件列表仍在送达中。本设备将自行再次检查。目前未发现任何异常。",
+    "approval_not_held": "此版本的发布批准仍在送达中。本设备将自行再次检查。目前未发现任何异常。",
+    "approval_waiting": "此版本的发布批准仍在确认中。本设备将自行再次检查。目前未发现任何异常。",
+    "store_unavailable": "本设备刚才无法读取自己的记录。它会自行重试。目前未发现任何问题。",
+    "not_checked_yet": "本设备尚未检查自己的文件。它会很快自行进行检查。目前未发现任何问题。",
+    "cannot_compare_yet": "此版本已记录为已发布。它尚无法将自身的文件与该记录进行比对。",
+    "install_folder_unreadable": "此版本的发布记录已存在，但本设备无法读取其安装所在的文件夹，因此未能比对其文件。目前未发现任何问题。",
+    "files_unreadable": "此版本的发布记录已存在，但其部分文件无法读取，因此比对未能完成。目前未发现其他问题。",
+    "record_unusable": "此版本的发布记录已存在，但该记录无法用于比对文件。文件本身未发现任何问题。",
+    "no_installed_tree": "本设备找不到自身的安装位置，因此无法检查其文件。目前未发现任何问题。",
+    "phone_app": "在手机上，应用商店会重新打包应用，因此其文件无法与发布记录进行比对。目前未发现任何问题。",
+    "standalone_binary": "此类安装方式尚无法与发布记录进行比对。目前未发现任何问题。",
+    "comparison_stopped": "本设备已开始比对其文件，但未能完成。请让它再次检查。目前未发现任何异常。"
+  },
+  "system_data": {
+    "ownership_not_ended": "此处的数据已被擦除，但由于您的密钥不在本设备上，无法终止您对本设备的所有权。在您终止所有权之前，本设备可能仍显示为您所有。要终止所有权，请在拥有您密钥的设备上打开 CIRIS，进入“我”，然后进入“我的设备”，并释放本设备。",
+    "ownership_end_failed": "未擦除任何内容。本设备无法终止您对其的所有权，此时擦除会导致其仍显示为您所有。请重试。如果持续失败，本设备的日志中会有原因说明。"
+  },
+  "proxy": {
+    "agent_not_answering": "本设备上的 AI 助手目前没有回应。",
+    "agent_answer_not_passed": "AI 助手已回答，但本设备无法转发该回答。"
+  },
+  "block": {
+    "inviter_refused": "您已屏蔽发送此邀请的人。请解除屏蔽后接受邀请，或直接拒绝该邀请。",
+    "refusal_undecided": "本设备尚无法确定您是否屏蔽了发送此内容的人。请稍后重试。",
+    "refusal_unreadable": "本设备无法检查您是否屏蔽了发送此内容的人。未发送任何内容。"
+  },
+  "peer": {
+    "block_self": "您无法屏蔽自己。",
+    "block_malformed": "无法创建该屏蔽。未做任何更改。",
+    "block_store_unavailable": "本设备目前无法保存该屏蔽。未做任何更改。",
+    "trust_malformed": "这不是本设备所识别的信任设置。未做任何更改。"
+  },
+  "connect": {
+    "looking": "正在查找此人的设备。",
+    "nobody_to_ask": "本设备未连接到任何能协助查找此人的对象。本设备将自行重试。",
+    "key_not_found": "尚未找到此人的设备。本设备将持续查找。",
+    "rows_not_kept": "已找到此人，但其详细信息尚未送达本设备。本设备将持续尝试。",
+    "no_answer": "尚无人能协助查找此人并作出回应。本设备将自行重试。",
+    "not_connected": "本设备当前未连接。连接恢复后，请求将会发出。",
+    "no_route_yet": "目前尚无法联系到此人的设备。本设备将持续尝试。",
+    "busy_there": "对方正忙。本设备将在一分钟后重试。",
+    "device_not_ready": "本设备尚未能完成其部分操作，将自行重试。",
+    "cannot_sign": "本设备目前无法为您签名。该请求将在可以签名时继续进行。",
+    "device_on_hold": "您的某台设备已请求移除本设备。在您回应该请求之前，本设备不会自行发送任何内容。",
+    "cancelled": "您已取消此请求。",
+    "contact_removed": "您已将此人从联系人中移除，因此请求已停止。",
+    "blocked": "您已屏蔽此人，因此不会向其发送请求。请先取消屏蔽。",
+    "id_unreadable": "无法读取此人的 ID，因此无法发送请求。",
+    "in_blocked": "您已屏蔽此人，因此不会显示其请求。",
+    "in_ignored": "您已忽略此人的联系人请求，因此不会显示。",
+    "in_declined_before": "您此前已拒绝此人的邀请，因此不会再次显示。",
+    "in_answered_before": "您已回应过此邀请。",
+    "in_waits_on_details": "本设备正在等待关于此人的更多信息，之后您才能回应。",
+    "in_not_readable": "收到了一份本设备无法读取的邀请。",
+    "in_for_someone_else": "收到了一份为他人准备的邀请。",
+    "in_not_saved": "收到了一份邀请，但本设备无法保存它。",
+    "still_trying": "邀请尚未发出。本设备将自行持续尝试。",
+    "still_preparing": "此聊天仍在本设备上准备中。请稍后重试。",
+    "not_found": "本设备上没有此请求。",
+    "owner_only": "只有您本人可以查看和更改您的连接请求。"
+  },
+  "rooms": {
+    "device_not_live": "该设备已不再处于活动状态。"
+  }
 }

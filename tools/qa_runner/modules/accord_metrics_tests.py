@@ -34,6 +34,8 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 import aiohttp
 
+from .interact_outcome import reply_problem
+
 
 def _accord_tee_dir() -> str:
     """Where runtime-registered accord adapters tee sealed batches.
@@ -444,8 +446,9 @@ class AccordMetricsTests:
             # Send a message that will generate a full reasoning trace
             response = await self.client.agent.interact(message="What is 2 + 2? Please explain your reasoning.")
 
-            if not response:
-                return False, "No response from agent"
+            problem = reply_problem(response)
+            if problem:
+                return False, problem
 
             # Wait for traces to be flushed (QA uses 5-second flush interval)
             # Check periodically for trace files to appear

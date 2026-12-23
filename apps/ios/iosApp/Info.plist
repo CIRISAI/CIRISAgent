@@ -21,9 +21,9 @@
 	<key>CFBundlePackageType</key>
 	<string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
 	<key>CFBundleShortVersionString</key>
-	<string>3.1.0</string>
+	<string>3.1.1</string>
 	<key>CFBundleVersion</key>
-	<string>411</string>
+	<string>412</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
@@ -32,6 +32,8 @@
 	<string>CIRIS uses the camera to scan a QR code you point it at, and during a video call you start or join. You can always paste a code instead, and a call works without the camera.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>CIRIS uses the microphone only during a call you start or join, so the people in that room can hear you.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>CIRIS uses your local network to connect directly to people you're connected with when they are on the same network, and to find an AI model on another device in your home.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

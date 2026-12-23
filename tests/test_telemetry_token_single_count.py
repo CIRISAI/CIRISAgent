@@ -28,6 +28,7 @@ from ciris_engine.logic.registries.base import Priority, ServiceRegistry
 from ciris_engine.logic.services.graph.telemetry_service import GraphTelemetryService
 from ciris_engine.logic.services.graph.telemetry_service.helpers import METRIC_TYPES, collect_metric_aggregates
 from ciris_engine.logic.services.runtime.llm_service import OpenAICompatibleClient, OpenAIConfig
+from ciris_engine.schemas.conscience.shards import VoiceResult
 from ciris_engine.schemas.runtime.enums import ServiceType
 from ciris_engine.schemas.runtime.memory import TimeSeriesDataPoint
 from ciris_engine.schemas.runtime.resources import ResourceUsage
@@ -164,7 +165,7 @@ async def test_one_mock_llm_call_is_counted_once() -> None:
 
         _, usage = await llm_bus.call_llm_structured(
             messages=[LLMMessage(role="user", content="hello there agent")],
-            response_model=_Answer,
+            response_model=VoiceResult,
             handler_name="test_handler",
         )
     finally:

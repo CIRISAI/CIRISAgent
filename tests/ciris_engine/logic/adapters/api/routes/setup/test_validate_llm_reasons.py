@@ -159,9 +159,17 @@ async def test_the_mock_does_not_hide_a_wizard_that_sends_no_model_or_key(monkey
     assert (r.valid, r.reason) == (False, reason)
 
 
-def test_the_mock_model_id_is_the_mocks_own():
-    import inspect
+@pytest.mark.asyncio
+async def test_the_model_the_wizard_lists_is_the_one_the_mock_server_offers(monkeypatch):
+    from ciris_adapters.mock_llm.schemas import MockLLMConfig
+    from ciris_adapters.mock_llm.server import MockLLMServer
 
-    from ciris_adapters.mock_llm import service
-
-    assert f'self.model_name = "{v._MOCK_MODEL_ID}"' in inspect.getsource(service)
+    monkeypatch.setattr(v, "is_mock_llm_active", lambda: True)
+    listed = await v._list_models_for_provider(_request())
+    server = MockLLMServer(MockLLMConfig())
+    server.start()
+    try:
+        offered = httpx.get(f"{server.base_url}/models", trust_env=False).json()["data"]
+    finally:
+        server.stop()
+    assert [m.id for m in listed.models] == [m["id"] for m in offered]

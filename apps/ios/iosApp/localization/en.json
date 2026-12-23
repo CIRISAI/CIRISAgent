@@ -4333,7 +4333,7 @@
     "setup_step_anchor_done_plain": "This AI assistant's identity is anchored to its signed template.",
     "setup_step_mint_held": "Using the key this home already holds: {key}.",
     "setup_step_mint_held_no_id": "Using the key this home already holds under the name {alias}. Its key id could not be read without the hardware token.",
-    "setup_alias_held_not_active": "This home already holds a key with that name, but it is not the key this home signs with. Nothing was claimed. Choose another label.",
+    "setup_alias_held_not_active": "This name was used on this device before, with a CIRIS ID it can't go back to. Choose another name.",
     "setup_alias_held_wrong_kind": "This home already holds a key with that name, but it is a different kind of key than the one you chose. Nothing was claimed. Choose another label.",
     "setup_alias_held_unverified": "This home already holds a key with that name, and no answer said which key it is, so this app cannot confirm it is the one you chose. Nothing was claimed. Choose another label.",
     "setup_step_anchor_refused": "This AI assistant's identity is not anchored to its signed template. The AI assistant refused the approval.",
@@ -4746,7 +4746,7 @@
     "setup_agent_key_hint": "Kept on this device and sent only to your provider.",
     "setup_agent_base_url": "Address",
     "setup_agent_model": "Model",
-    "setup_agent_model_hint": "Leave blank to use the provider's default.",
+    "setup_agent_model_hint": "The model the AI assistant will use. Type its name, or pick one from the provider's list once the key is checked.",
     "setup_agent_test": "Test the connection",
     "setup_agent_test_ok": "It works.",
     "setup_agent_test_failed": "That didn't work. Check the key and the address.",
@@ -5054,7 +5054,115 @@
     "setup_agent_models_cached": "The provider's list could not be read, so these come from a saved list.",
     "setup_agent_check_key_missing": "Type the key your provider gave you, then press Next.",
     "setup_agent_check_model_missing": "Type the model the AI assistant will use, or pick one from the provider's list, then press Next.",
-    "setup_agent_models_failed": "The provider's models could not be read. Type the model's name."
+    "setup_agent_models_failed": "The provider's models could not be read. Type the model's name.",
+    "invites_group_called": "The group's name, as they wrote it: {group}",
+    "contacts_add_sends_request": "Adding someone also sends them a request to chat.",
+    "contacts_saved": "{who} is saved as a contact.",
+    "contacts_saved_unnamed": "This person is saved as a contact.",
+    "request_sending": "Your request is being sent.",
+    "request_not_sent": "Your request hasn't been sent yet.",
+    "request_not_known": "Your request may not have reached {who} yet.",
+    "chats_unfinished": "This chat was never finished. You can remove it.",
+    "request_declined": "{who} declined your request.",
+    "request_declined_unnamed": "This person declined your request.",
+    "invite_unproven_who": "Someone who says they are {who}",
+    "invite_unproven_cannot_tell": "This device can't tell whether it's really them.",
+    "invite_decline_told": "They will be told that you declined.",
+    "request_not_known_unnamed": "Your request may not have reached this person yet.",
+    "setup_claim_binding_unsigned": "This device couldn't sign the claim with your CIRIS ID, so nothing was claimed. Wait a minute, then try again.",
+    "setup_claim_no_identity": "Your CIRIS ID isn't on this device yet, so there was nothing to sign the claim with. Try again.",
+    "setup_claim_pin_refused": "This device didn't accept its own claim PIN, so nothing was claimed. Close CIRIS, open it again, then try again.",
+    "setup_claim_target_refused": "This device refused the claim, so it isn't yours yet. Wait a minute, then try again.",
+    "setup_claim_target_unreachable": "This device couldn't reach its own address to finish the claim. Wait a minute, then try again.",
+    "setup_claim_wrong_device": "The claim reached a different device, so this one wasn't claimed.",
+    "moderation_held_flag": "A moderator of this room flagged this as {class}. You can choose to see it.",
+    "moderation_held_gated": "The room's members lifted a moderator's hold on this, and it stays behind this notice. You can choose to see it.",
+    "moderation_held_removed": "This was reported and nobody kept it within 48 hours, so it isn't shown.",
+    "moderation_held_undecided": "This is held while this device checks a moderator's flag on it. It shows if the flag doesn't stand.",
+    "trust_not_reported": "Not reported",
+    "trust_not_available": "Not available",
+    "trust_not_checked": "Not checked: {count}",
+    "trust_nothing_wrong": "Nothing was found wrong.",
+    "trust_check_incomplete": "The check of this version's files isn't complete.",
+    "call_camera_in_use": "The camera couldn't be started because another program is using it. Close that program, then try again.",
+    "call_camera_not_started": "The camera couldn't be started, so the others can't see you.",
+    "call_microphone_not_started": "The microphone couldn't be started, so the others can't hear you.",
+    "call_cannot_reach_others": "This device can't reach the others in this call.",
+    "direct_connect_title": "Let other devices connect to this one directly",
+    "direct_connect_ask_title": "Let other devices connect to this one directly?",
+    "direct_connect_allow": "Allow",
+    "direct_connect_body": "CIRIS can ask your router to open a port to this device, so calls and files connect without a relay. Strangers on the internet can then find the port and learn this device's public ID, and possibly yours, but can't read your messages or files. People you connect with can already see your internet address; that stays the same.",
+    "direct_connect_next_start": "Takes effect the next time CIRIS starts.",
+    "direct_connect_opened": "Your router opened the port.",
+    "direct_connect_asking": "Asking your router…",
+    "direct_connect_no_answer": "Your router didn't answer. Some routers don't offer this, or have it switched off.",
+    "direct_connect_router_refused": "Your router refused.",
+    "direct_connect_shared_address": "Your router isn't connected to the internet directly: another router or your internet provider sits in between, so this can't work here.",
+    "direct_connect_still_open": "Your router didn't close the port, so it may stay open for up to two hours, or until the router restarts.",
+    "contacts_remove_ends_value": "They are taken off your contacts on all your devices. Their devices are told that you ended it.",
+    "contacts_remove_stays_value": "Chats and groups you share stay, and you can both still write there.",
+    "contacts_removed_everywhere": "Removed {who} from your contacts on all your devices.",
+    "contacts_removed_here_only": "Removed {who} from this device's contacts. Your other devices may still list them.",
+    "setup_you_name_before": "This is the name you used before. Keep it to keep your CIRIS ID.",
+    "setup_you_name_before_changed": "With another name you get a new CIRIS ID, and the people you know won't recognize you.",
+    "data_over_section": "Start over or erase",
+    "data_over_helper": "Using this device yourself? Start over. Giving it to someone else? Erase everything.",
+    "data_start_over": "Start over",
+    "data_start_over_desc": "Erases your CIRIS data on this device and runs first-time setup again. Your key is kept. Your chats, groups and contacts are gone from this device too. The people in them aren't told, and what they write no longer reaches you here. To talk again, ask them to leave the old chat first, then add each other again. Don't do that if you also use CIRIS on another device: your chats still work there.",
+    "data_start_over_confirm": "Start over on this device?",
+    "data_start_over_fact_who": "Your CIRIS data on this device.",
+    "data_starting_over": "Starting over…",
+    "data_erase_all": "Erase everything",
+    "data_erase_all_desc": "Erases all CIRIS data on this device, including your key. Anything only that key can open is gone for good. Your chats, groups and contacts are gone from this device too. The people in them aren't told, and what they write no longer reaches you here.",
+    "data_erase_all_confirm": "Erase everything on this device?",
+    "data_erase_all_fact_who": "All CIRIS data on this device, and your key.",
+    "data_erase_all_next": "First-time setup then runs again, with a new key.",
+    "data_erasing_all": "Erasing…",
+    "data_other_apps_kept": "Your other apps and files are not affected.",
+    "data_no_undo": "It can't be undone.",
+    "data_start_over_ends_ownership": "This also ends your ownership of this device. You can claim it again during setup.",
+    "data_erase_all_ends_ownership": "This also ends your ownership of this device.",
+    "data_fact_ownership": "Your ownership",
+    "data_act_refused": "This device refused, so nothing was erased.",
+    "data_start_over_reread_happened": "This device now asks for setup again, so starting over went through.",
+    "data_start_over_reread_not": "This device is still set up, so starting over did not happen.",
+    "data_start_over_reread_unreadable": "This device could not be read just now, so it is still not known whether starting over happened.",
+    "data_erase_all_reread_happened": "This device now reports a different key, so the erase went through.",
+    "data_erase_all_reread_not": "This device still reports the same key, so the erase did not happen.",
+    "data_erase_all_reread_unreadable": "The key could not be read just now, so it is still not known whether it was erased.",
+    "data_start_over_not_complete": "Starting over did not complete",
+    "data_erase_all_not_complete": "The erase did not complete",
+    "data_start_over_check_title": "After starting over",
+    "data_erase_all_check_title": "After erasing everything",
+    "data_start_over_check_done": "Starting over is done. This device is ready to set up.",
+    "data_erase_all_check_done": "The erase is done. This device is ready to set up, with a new key.",
+    "data_start_over_check_not_done": "Starting over did not remove the data on this device. Update CIRIS on this device, then start over again.",
+    "data_erase_all_check_not_done": "The erase did not remove the data on this device. Update CIRIS on this device, then erase everything again.",
+    "data_start_over_not_back": "CIRIS on this device did not come back after starting over.",
+    "data_erase_all_not_back": "CIRIS on this device did not come back after the erase.",
+    "login_erase_all_body": "This erases all CIRIS data on this device, including the key, and runs first-time setup again. Anything only that key can open is gone for good. Other devices are not affected, nor are your other apps and files. It can't be undone.",
+    "login_start_over_hint": "To keep your key, sign in and choose Start over under Data.",
+    "login_erase_all_not_complete": "The erase did not complete. Some CIRIS data is still here. Open CIRIS again and erase once more.",
+    "login_erase_all_still_running": "CIRIS data erased, but CIRIS at {address} still runs. Restart it to finish.",
+    "login_wrong_account_ways_out": "{owner}\n\nSign in with the device owner's account, or erase everything CIRIS keeps on this device and set it up again.",
+    "settings_ai_setup_again": "Set up the AI assistant again",
+    "settings_ai_setup_again_desc": "Changes how the AI assistant is set up. Your conversations, memory and audit logs are kept.",
+    "settings_ai_setup_again_confirm": "Set up the AI assistant again?",
+    "settings_ai_setup_again_body": "This clears the AI assistant's settings on this device and opens setup. Your conversations, memory, audit logs and key are kept. To clear your data, use Start over or Erase everything under Data.",
+    "settings_ai_setup_restarting": "Restarting…",
+    "trust_ai_setup_hint": "To buy an AI assistant identity key for a possible 5/5 attestation, choose Set up the AI assistant again in Settings",
+    "help_a_delete_my_data": "Go to Data. Start over erases your CIRIS data on this device and keeps your key. Erase everything erases your key too. You can also remove telemetry traces or request a data export there. This follows GDPR Article 17 guidelines.",
+    "sign_out_fact_back_how": "Sign in again on the Login screen, the way you signed in before. Erase everything is on that screen too.",
+    "delegations_never_can": "Never delegated: delegating, erasing this device's CIRIS data, accord halt. These are always refused for a delegate.",
+    "data_over_erased_title": "Your CIRIS data was erased",
+    "data_over_attention_label": "Needs your attention",
+    "data_over_place_other": "Something else is still on this device.",
+    "data_left_imported_skills": "Skills you imported into the AI assistant are still on this device.",
+    "data_left_skill_drafts": "Drafts of skills you were importing are still on this device.",
+    "data_left_assistant_signing_secret": "The secret the AI assistant signs its sign-ins with is still on this device.",
+    "data_left_assistant_keys": "The key the AI assistant protects its stored secrets with is still on this device.",
+    "data_left_assistant_folder_not_checked": "This device couldn't check the AI assistant's own folder, so something may still be there, possibly a key.",
+    "data_left_assistant_debug_recording": "A debug recording of conversations with the AI assistant is still on this device."
   },
   "conscience": {
     "repeated_speak_guidance": "You already spoke in response to this task, do not speak twice unless your first utterance was so grossly inadequate you must correct yourself, and if so, start with, 'I apologize'",
@@ -6518,7 +6626,7 @@
     "reveal_failed": "The consent to view could not be recorded, so the item stays hidden.",
     "unknown_action": "an item in a room is revealed with reveal",
     "not_a_moderator": "Only someone who moderates this room can flag or clear what is in it.",
-    "nothing_to_clear": "No moderator of this room has flagged that item, so there is nothing to clear.",
+    "nothing_to_clear": "You have no flag on this to clear.",
     "unknown_class": "An item is flagged as reported or as potentially harmful, and nothing else.",
     "flag_failed": "The moderator's decision could not be signed and recorded, so nothing changed.",
     "delegate_may_not_moderate": "A delegated session can't flag or clear for the owner. A moderator's decision is signed with their own key.",
@@ -6531,7 +6639,16 @@
     "appeal_failed": "The appeal could not be signed and recorded, so nothing changed.",
     "nothing_to_take_down": "That item has no separate content to take down.",
     "takedown_needs_reason": "Say why you're taking this down, in your own words.",
-    "takedown_failed": "The takedown could not be signed and recorded, so nothing changed."
+    "takedown_failed": "The takedown could not be signed and recorded, so nothing changed.",
+    "class_unknown": "That kind of flag isn't one this room uses.",
+    "malformed": "That request wasn't understood.",
+    "item_not_found": "That message or file isn't in this room.",
+    "nothing_to_reveal": "Nothing on this is held.",
+    "nothing_to_hide": "You haven't chosen to see this, so there's nothing to take back.",
+    "undecided": "This room's flags can't be read right now. Try again in a moment.",
+    "delegate_may_not_act": "This sign-in acts for the owner, and that doesn't include flagging or choosing to see held messages.",
+    "delegation_denied": "This sign-in can't read this room.",
+    "cannot_be_shown": "This was reported and nobody kept it within 48 hours, so it isn't shown."
   },
   "operator": {
     "carriage": {
@@ -6923,7 +7040,8 @@
       "ambiguous_name": "That login name belongs to more than one account on this device, so signing in with it would be a guess. Use your account id instead, or ask this device's owner to resolve the duplicate.",
       "invalid_credentials": "invalid credentials",
       "no_password_set": "no password set for this account",
-      "store_unavailable": "This device could not read its identity store, so sign-in could not be completed. This is a problem with this device, not with your account."
+      "store_unavailable": "This device could not read its identity store, so sign-in could not be completed. This is a problem with this device, not with your account.",
+      "body_invalid": "The sign-in couldn't be read, so you're not signed in. Try again."
     },
     "not_signed_in": "You are not signed in. Sign in as this device's owner, then try again.",
     "not_the_owner": "You are signed in, but not as this device's owner. This act needs the owner account (full access).",
@@ -6978,7 +7096,8 @@
     },
     "session": {
       "invalid_token": "not a session token this node minted — nothing to log out",
-      "missing_bearer": "missing or malformed bearer token"
+      "missing_bearer": "missing or malformed bearer token",
+      "inactive": "Your sign-in has ended. Sign in again."
     },
     "session_expired": "Your session is no longer valid. Sign in again to continue.",
     "loopback_only": "This can only be done on the device itself, not over the network.",
@@ -7011,6 +7130,9 @@
       "session_invalid": "invalid or expired session",
       "store_unavailable": "This device can't keep a sign-in right now (its sealed session store is not open).",
       "unknown": "This device is no longer kept signed in. Sign in again."
+    },
+    "owner_hint": {
+      "store_unavailable": "This device couldn't read who owns it right now. Try again shortly."
     }
   },
   "setup_validation_proxy_needs_token": "This sign-in did not return a token the CIRIS proxy can use. Choose another AI option.",
@@ -7046,6 +7168,36 @@
       "bad_request": "A holder key and exactly one key location (a USB key or a seed) are needed.",
       "wrong_key": "The key on the token is not the holder you chose. Nothing was signed.",
       "sign_failed": "The token did not sign. Nothing was drafted."
+    },
+    "owner_session_required": "Only this device's owner can see what's waiting for them. Sign in as the owner.",
+    "delegate_may_not_act": "This sign-in acts for the owner, and that doesn't include seeing what's waiting for them. The owner has to sign in themselves.",
+    "canonical_no_head": "This device has no single trust root in force, so there's nothing to add to.",
+    "canonical_unknown": "This device holds no such pending trust root.",
+    "canonical_unavailable": "This device can't read the trust root right now. Try again shortly.",
+    "canonical_bad_request": "That proposal couldn't be read. Nothing was sent.",
+    "canonical_not_a_holder": "That key isn't a holder of the trust root in force.",
+    "canonical_not_this_proposal": "That signature is over a different proposal. Nothing was sent.",
+    "canonical_refused": "The trust root's rules don't allow this proposal. Nothing changed.",
+    "canonical_seat_refused": "One of the servers to add has a record that isn't valid. Nothing changed.",
+    "device": {
+      "owner_session_required": "Sign in as this device's owner first.",
+      "delegate_may_not_act": "This sign-in acts for the owner, and that doesn't include acting as an accord holder. Sign in as yourself.",
+      "not_a_holder": "That key isn't one of the accord's holder keys, so it can't run a drill or a halt.",
+      "holders_not_judged": "This device couldn't check who the holders are right now. Nothing was sent. Try again shortly.",
+      "draft_unknown": "That draft is gone or too old. Start again.",
+      "already_submitted": "This was already sent. Start a new one to do it again.",
+      "kind_mismatch": "This draft is for a different action. Start again.",
+      "wrong_slot_key": "That isn't the security key this was made for. Use that holder's key.",
+      "wrong_second_half": "That isn't the USB stick that belongs with this security key. Use the matching one.",
+      "second_half_unreadable": "The key file on the USB stick couldn't be read. Nothing was signed.",
+      "wrapped_not_served": "The key file on this stick is locked, and this device can't open it safely. Nothing was signed.",
+      "second_half_loopback_only": "Do this on the device the USB stick is plugged into. Nothing was signed.",
+      "bad_signature": "The security key's signature doesn't match. Nothing was sent. Try again.",
+      "bad_mldsa_signature": "The second signature doesn't match. Nothing was sent. Try again.",
+      "mldsa_signature_malformed": "The second signature is incomplete. Nothing was sent. Try again.",
+      "draft_failed": "This device couldn't prepare that. Nothing was sent. Try again.",
+      "no_randomness": "This device couldn't prepare that. Nothing was sent. Try again.",
+      "bad_request": "That request wasn't understood. Nothing was sent."
     }
   },
   "chat": {
@@ -7087,7 +7239,8 @@
     "epoch_closed": "The room's key changed while this was being made. Try again.",
     "not_the_author": "Only the person who wrote a message can replace, withdraw or recant it.",
     "contact_is_a_node": "That contact is a device, not a person, so there is no one to chat with. Ask the person for their contact code: People → Share my code.",
-    "device_list_unreadable": "This device can't read your device list right now. Try again in a moment."
+    "device_list_unreadable": "This device can't read your device list right now. Try again in a moment.",
+    "no_device_list": "This member can't be matched to a person's device, so it can't leave the room this way."
   },
   "claim": {
     "bad_request": "That claim request couldn't be read.",
@@ -7099,7 +7252,10 @@
     "password_not_forwarded": "a password is set only on the device it is typed on; claiming another device needs none — the signed owner-binding is the proof, and the owner signs in there with their federation ID",
     "signer_unavailable": "Your identity couldn't be opened to sign the claim.",
     "target_refused": "The other device refused the claim.",
-    "target_unreachable": "The other device couldn't be reached. Make sure it's on and reachable, then try again."
+    "target_unreachable": "The other device couldn't be reached. Make sure it's on and reachable, then try again.",
+    "did_not_land": "This device still has no owner, so the claim didn't happen. Try again.",
+    "node_too_old": "CIRIS on this device is too old to say whether it already has an owner. Update CIRIS on this device, then try again.",
+    "key_record_missing": "This device holds your key but not the record that goes with it, so it can't be claimed with that key yet. Connect to the internet and try again, or restore the key from your backup."
   },
   "contacts": {
     "awaiting_consent": "Waiting for them to accept. There is nothing to retry: this finishes when they accept.",
@@ -7146,7 +7302,12 @@
     "not_a_seat": "This device isn't a counted seat in the current genesis.",
     "withdraw_failed": "This device couldn't withdraw its acceptance of that trust root.",
     "head_unknown": "This device has no trust bundle with that fingerprint in its history.",
-    "later_bundle_unconfirmed": "This device already has a trust bundle. To take a later one, confirm it."
+    "later_bundle_unconfirmed": "This device already has a trust bundle. To take a later one, confirm it.",
+    "accept_failed": "This device couldn't accept that trust root.",
+    "no_owner": "This device has no owner yet, so there is no one to accept a trust root for.",
+    "not_held": "This device doesn't hold that trust root, so it can't be accepted here.",
+    "not_in_force": "This device holds that trust root's records, but they aren't in force here yet, so it can't be accepted.",
+    "owner_pen_unavailable": "The owner's key can't be opened on this device. Accept the trust root on a device that holds it."
   },
   "setup_validation_trace_consent_required": "Please choose whether to send traces.",
   "ceg": {
@@ -7606,7 +7767,7 @@
     "device_class_unknown": "That kind of device isn't one a person's device can be.",
     "expired": "Nobody confirmed the code in time. Start again on both devices.",
     "join_in_flight": "This device is already asking to join. Wait for that request to finish, or cancel it.",
-    "join_pending": "That device already has a join waiting to finish.",
+    "join_pending": "That device already has a request waiting. Wait a moment, then make a new code and try again.",
     "malformed_body": "The request to add a device is malformed.",
     "malformed_code": "That code didn't come through whole. Show the code on your other device again and use the new one.",
     "node_owned_by_another": "This device already belongs to someone else, so it was added to you without changing who owns it.",
@@ -7630,7 +7791,8 @@
     "voice_not_the_devices": "The new device's answer is not its own.",
     "session_not_ready": "This device isn't yours yet, so there is no sign-in to collect.",
     "session_pickup_invalid": "That sign-in can only be collected by the app that asked to join.",
-    "session_collected": "This device's sign-in was already collected, or its time ran out. Sign in with your key."
+    "session_collected": "This device's sign-in was already collected, or its time ran out. Sign in with your key.",
+    "invite_being_answered": "Another of your devices is answering that invitation."
   },
   "owner_requests": {
     "bad_request": "The request from your device was not in the expected shape, so nothing was signed.",
@@ -7793,7 +7955,8 @@
     "split_engine_awaits_persist": "This device can't sign for itself on a split home yet."
   },
   "self_identity": {
-    "alias_held": "This home already holds a key with that name."
+    "alias_held": "This home already holds a key with that name.",
+    "owner_unreadable": "This device couldn't read who owns it, so no key was made."
   },
   "server": {
     "not_in_0_6": "This isn't available in this version yet."
@@ -7838,7 +8001,12 @@
     "store_unavailable": "That name couldn't be saved right now. Try again."
   },
   "ceremony": {
-    "mesh_not_running": "This device isn't connected to the network yet. Try again in a moment."
+    "mesh_not_running": "This device isn't connected to the network yet. Try again in a moment.",
+    "owner_only": "Only this device's owner can do this. Sign in as the owner, or do it on the device itself.",
+    "no_plan": "The agreed plan was missing from this request, so nothing was drafted.",
+    "not_a_holder": "That key isn't a holder of the trust root in force.",
+    "refused": "This device didn't accept that step. Nothing was changed.",
+    "bad_request": "That step wasn't understood. Nothing was changed."
   },
   "device": {
     "removal_unavailable": "This device can't work on removing a device right now. Try again in a moment.",
@@ -7855,5 +8023,81 @@
   "audit_integrity": "Integrity",
   "audit_integrity_intact": "Intact",
   "audit_integrity_not_intact": "Not intact",
-  "audit_integrity_not_verified": "Not verified"
+  "audit_integrity_not_verified": "Not verified",
+  "self_manifest": {
+    "verified": "This version's files match the published record.",
+    "files_match_with_caches": "Every published file is unchanged. Python has also made its own working copies on this device ({caches}). They aren't in the published record, so they weren't checked.",
+    "files_differ": "Some of this version's files differ from the published record. Reinstall this version from its official source.",
+    "record_withdrawn": "This version's published record was withdrawn. Update to the latest version.",
+    "row_refused": "This version's record isn't accepted, so its files can't be checked. Updating to the latest version is recommended.",
+    "approval_refused": "The release approval for this version isn't accepted, so its files can't be checked. Updating to the latest version is recommended.",
+    "not_registered": "No published record of this version was found, so its files can't be checked. Nothing is known to be wrong.",
+    "nobody_asked_yet": "This device hasn't been able to ask for this version's record yet. It will try again by itself. Nothing is known to be wrong.",
+    "record_superseded": "The published record of this version was replaced, and the new one hasn't arrived here yet. This device will check again by itself. Nothing is known to be wrong.",
+    "row_waiting": "This version's record is still arriving. This device will check again by itself. Nothing is known to be wrong.",
+    "blob_not_held": "The list of this version's files is still arriving. This device will check again by itself. Nothing is known to be wrong.",
+    "approval_not_held": "The release approval for this version is still arriving. This device will check again by itself. Nothing is known to be wrong.",
+    "approval_waiting": "The release approval for this version is still being confirmed. This device will check again by itself. Nothing is known to be wrong.",
+    "store_unavailable": "This device couldn't read its own records just now. It will try again by itself. Nothing is known to be wrong.",
+    "not_checked_yet": "This device hasn't checked its files yet. It will do so by itself shortly. Nothing is known to be wrong.",
+    "cannot_compare_yet": "This version is on record as published. It can't compare its own files with that record yet.",
+    "install_folder_unreadable": "This version is on record as published, but this device couldn't read the folder it is installed in, so its files weren't compared. Nothing is known to be wrong.",
+    "files_unreadable": "This version is on record as published, but some of its files couldn't be read, so the comparison couldn't finish. Nothing else is known to be wrong.",
+    "record_unusable": "This version is on record as published, but that record can't be used to compare files. Nothing is known to be wrong with the files.",
+    "no_installed_tree": "This device couldn't find where it is installed, so its files can't be checked. Nothing is known to be wrong.",
+    "phone_app": "On phones the app store repackages the app, so its files can't be compared with the published record. Nothing is known to be wrong.",
+    "standalone_binary": "This kind of install can't be compared with a published record yet. Nothing is known to be wrong.",
+    "comparison_stopped": "This device started to compare its files and couldn't finish. Ask it to check again. Nothing is known to be wrong."
+  },
+  "system_data": {
+    "ownership_not_ended": "Your data here was erased, but your ownership of this device could not be ended, because your key isn't on it. Until you end it, this device may still show as yours. To end it, open CIRIS on a device that has your key, go to Me, then My devices, and release this device.",
+    "ownership_end_failed": "Nothing was erased. This device could not end your ownership of it, and erasing it now would leave it showing as yours. Try again. If it keeps failing, this device's log says why."
+  },
+  "proxy": {
+    "agent_not_answering": "The AI assistant on this device isn't answering right now.",
+    "agent_answer_not_passed": "The AI assistant answered, but this device couldn't pass the answer on."
+  },
+  "block": {
+    "inviter_refused": "You blocked the person who sent this invitation. Unblock them to accept it, or decline it.",
+    "refusal_undecided": "This device can't tell yet whether you blocked the person who sent this. Try again shortly.",
+    "refusal_unreadable": "This device couldn't check whether you blocked the person who sent this. Nothing was sent."
+  },
+  "peer": {
+    "block_self": "You can't block yourself.",
+    "block_malformed": "That block couldn't be made. Nothing changed.",
+    "block_store_unavailable": "This device couldn't save the block right now. Nothing changed.",
+    "trust_malformed": "That isn't a trust setting this device knows. Nothing changed."
+  },
+  "connect": {
+    "looking": "Looking for this person's devices.",
+    "nobody_to_ask": "This device isn't connected to anyone who could help find this person. It tries again by itself.",
+    "key_not_found": "This person's devices haven't been found yet. This device keeps looking.",
+    "rows_not_kept": "This person was found, but their details haven't reached this device yet. It keeps trying.",
+    "no_answer": "Nobody who could help find this person has answered yet. This device tries again by itself.",
+    "not_connected": "This device isn't connected right now. The request goes out when it is.",
+    "no_route_yet": "There is no way to reach this person's device yet. This device keeps trying.",
+    "busy_there": "The other side is busy. This device tries again in a minute.",
+    "device_not_ready": "This device couldn't do its part yet. It tries again by itself.",
+    "cannot_sign": "This device can't sign for you right now. The request goes on when it can.",
+    "device_on_hold": "One of your devices asked to remove this one. Until you answer that, this device sends nothing by itself.",
+    "cancelled": "You cancelled this request.",
+    "contact_removed": "You removed this person from your contacts, so the request stopped.",
+    "blocked": "You blocked this person, so no request goes to them. Unblock them first.",
+    "id_unreadable": "This person's ID can't be read, so the request can't be sent.",
+    "in_blocked": "You blocked this person, so their request isn't shown.",
+    "in_ignored": "You ignored this person's contact request, so it isn't shown.",
+    "in_declined_before": "You said no to this person's invitation before, so it isn't shown again.",
+    "in_answered_before": "You already answered this invitation.",
+    "in_waits_on_details": "This device is waiting for more details about this person before you can answer.",
+    "in_not_readable": "An invitation arrived that this device couldn't read.",
+    "in_for_someone_else": "An invitation arrived that was made for someone else.",
+    "in_not_saved": "An invitation arrived, but this device couldn't save it.",
+    "still_trying": "The invitation hasn't gone out yet. This device keeps trying by itself.",
+    "still_preparing": "This chat is still being prepared on this device. Try again in a moment.",
+    "not_found": "There is no such request on this device.",
+    "owner_only": "Only you can see and change your connection requests."
+  },
+  "rooms": {
+    "device_not_live": "That device isn't active any more."
+  }
 }

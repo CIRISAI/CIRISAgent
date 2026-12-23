@@ -412,11 +412,22 @@ def test_android_licensed_setup_claims_first(monkeypatch, claim_ok):
 
 def test_the_setup_modules_second_setup_expects_200_on_the_claimed_node():
     """Every QA boot claims as qa-harness-user before its own setup. The SETUP module then
-    completes setup again as qa_test_user against that already-claimed node: still a 200
-    (a second user, not a second claim), and a different name from the node's owner."""
+    completes setup again as qa_test_user against that already-claimed node: still a 200,
+    with a different name from the node's owner."""
     from tools.qa_runner.modules.setup_tests import SetupTestModule
 
     case = next(t for t in SetupTestModule.get_setup_tests() if t.endpoint == "/v1/setup/complete")
     assert case.expected_status == 200
     assert case.payload["admin_username"] != node_claim.QA_HARNESS_USER
     assert not case.requires_auth
+
+
+def test_the_setup_module_logs_in_as_the_nodes_owner():
+    """That second setup creates no user, so the login after it is the owner's, with the name and password the
+    runner claimed the node with. It used to be qa_test_user's, which the node refuses."""
+    from tools.qa_runner.config import QAConfig, QAModule
+
+    cases = QAConfig(admin_username="someone", admin_password="theirs").get_module_tests(QAModule.SETUP)
+    login = next(t for t in cases if t.endpoint == "/v1/auth/login")
+    assert login.payload == {"username": "someone", "password": "theirs"} and login.expected_status == 200
+    assert QAConfig().admin_username == node_claim.QA_HARNESS_USER

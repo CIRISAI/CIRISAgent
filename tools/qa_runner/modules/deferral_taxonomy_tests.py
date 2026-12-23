@@ -1,21 +1,12 @@
-"""QA module for DSASPDMA taxonomy coverage and deferral routing guarantees."""
+"""QA module for DSASPDMA taxonomy coverage and deferral routing guarantees.
+
+These checks read the engine in this process, so each one imports it when it runs: the runner itself
+must load where the agent is an installed program and there is no engine to import.
+"""
 
 from unittest.mock import AsyncMock, MagicMock
 
 from rich.console import Console
-
-from ciris_engine.logic.buses.prohibitions import COMMUNITY_MODERATION_CAPABILITIES, PROHIBITED_CAPABILITIES
-from ciris_engine.logic.buses.prohibitions import get_capability_category
-from ciris_engine.logic.buses.wise_bus import WiseBus
-from ciris_engine.schemas.services.agent_credits import DomainCategory
-from ciris_engine.schemas.services.authority_core import GuidanceRequest
-from ciris_engine.schemas.services.deferral_taxonomy import (
-    DOMAIN_TO_NEED_CATEGORY,
-    NEED_CATEGORY_RIGHTS_BASIS,
-    PROHIBITION_CATEGORY_TO_NEED_CATEGORY,
-    DeferralOperationalReason,
-    build_deferral_taxonomy_prompt,
-)
 
 from .base_test_module import BaseTestModule
 
@@ -56,6 +47,8 @@ class DeferralTaxonomyTests(BaseTestModule):
 
     async def test_domain_taxonomy_exhaustive(self) -> None:
         """Every licensed domain should map into the rights-based taxonomy."""
+        from ciris_engine.schemas.services.agent_credits import DomainCategory
+        from ciris_engine.schemas.services.deferral_taxonomy import DOMAIN_TO_NEED_CATEGORY, NEED_CATEGORY_RIGHTS_BASIS
 
         assert set(DOMAIN_TO_NEED_CATEGORY) == set(DomainCategory)
         for rights_basis in NEED_CATEGORY_RIGHTS_BASIS.values():
@@ -63,6 +56,12 @@ class DeferralTaxonomyTests(BaseTestModule):
 
     async def test_prohibited_capability_coverage(self) -> None:
         """Every prohibited capability must be recognized and mapped."""
+        from ciris_engine.logic.buses.prohibitions import (
+            COMMUNITY_MODERATION_CAPABILITIES,
+            PROHIBITED_CAPABILITIES,
+            get_capability_category,
+        )
+        from ciris_engine.schemas.services.deferral_taxonomy import PROHIBITION_CATEGORY_TO_NEED_CATEGORY
 
         expected_categories = set(PROHIBITED_CAPABILITIES) | {
             f"COMMUNITY_{category}" for category in COMMUNITY_MODERATION_CAPABILITIES
@@ -84,6 +83,7 @@ class DeferralTaxonomyTests(BaseTestModule):
 
     async def test_localized_prompt_rendering(self) -> None:
         """Localized DSASPDMA prompts should show the taxonomy in the prompt language."""
+        from ciris_engine.schemas.services.deferral_taxonomy import build_deferral_taxonomy_prompt
 
         localized_prompt = build_deferral_taxonomy_prompt("es")
 
@@ -94,6 +94,10 @@ class DeferralTaxonomyTests(BaseTestModule):
 
     async def test_operational_reasons_exhaustive(self) -> None:
         """Every deferral reason code should be presented to the classifier."""
+        from ciris_engine.schemas.services.deferral_taxonomy import (
+            DeferralOperationalReason,
+            build_deferral_taxonomy_prompt,
+        )
 
         prompt = build_deferral_taxonomy_prompt("en")
         for reason in DeferralOperationalReason:
@@ -101,6 +105,8 @@ class DeferralTaxonomyTests(BaseTestModule):
 
     async def test_wisebus_auto_deferral_taxonomy(self) -> None:
         """WiseBus auto-deferrals should carry typed taxonomy fields."""
+        from ciris_engine.logic.buses.wise_bus import WiseBus
+        from ciris_engine.schemas.services.authority_core import GuidanceRequest
 
         mock_registry = MagicMock()
         mock_time = MagicMock()

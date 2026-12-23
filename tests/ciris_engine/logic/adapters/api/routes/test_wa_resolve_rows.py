@@ -113,7 +113,9 @@ async def test_an_approval_is_signed_by_the_resolver_before_it_is_recorded(monke
     ("exc", "status", "reason_id"),
     [
         (PermissionError("deferral.resolver_has_no_key: signed in, but not the owner"), 403, "deferral.resolver_has_no_key"),
-        (PermissionError("deferral.not_signed_in: answering needs the WA's own session"), 403, "deferral.not_signed_in"),
+        # 401 and not 403: the app then takes its new session and asks again by itself. An answer that crossed the app's
+        # own renewal of the session was given up at 403, and never recorded (a first run on Android, 2026-12-23).
+        (PermissionError("deferral.not_signed_in: answering needs the WA's own session"), 401, "deferral.not_signed_in"),
         (PermissionError("deferral.delegated: a delegated session cannot answer"), 403, "deferral.delegated"),
         (PermissionError("deferral.no_identity: the owner has no federation ID yet"), 403, "deferral.no_identity"),
         (ValueError("deferral.unknown_request: att-req is not an admitted deferral:request:v1"), 409, "deferral.unknown_request"),

@@ -33,12 +33,13 @@ setup(
     author="Eric Moore",
     author_email="eric@ciris.ai",
     url="https://github.com/CIRISAI/CIRISAgent",
-    packages=find_packages(exclude=["tests", "tests.*", "examples"]),
+    # This folder is the package itself: find_packages() sees only what is inside it.
+    package_dir={"ciris_sdk": "."},
+    packages=["ciris_sdk"] + [f"ciris_sdk.{name}" for name in find_packages(exclude=["tests", "tests.*", "examples"])],
     python_requires=">=3.10",
     install_requires=[
-        "aiohttp>=3.8.0",
+        "httpx>=0.25.0,<1.0.0",
         "pydantic>=2.0.0",
-        "websockets>=11.0",
     ],
     extras_require={
         "dev": [

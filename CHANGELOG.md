@@ -5,7 +5,51 @@ All notable changes to CIRIS Agent will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [3.1.1] - 2026-12-23
+
+The agent on ciris-server 0.7.7 and ciris-client 0.7.1. **This update changes how your data is stored on the device. An older version cannot open it afterwards.** Nothing is lost by it.
+
+### Added
+- **The network layer speaks WebSocket** (leviculum 0.35), for servers that browsers will connect to. Nothing on a person's device listens for it or uses it.
+- **A release is measured on a store the size of a used one** (`tools/release/check_full_store.py`). One account gets 2,000 messages and then about 14,000 of other people's public identity rows, made up for the purpose, and every list is held against its own time on a small store; after a start the node must go quiet within a minute. 3.1.0 fails it in every line: a message took 7.9 s to send, and the node was busy for 4½ minutes after each start.
+- **The mock LLM is an HTTP server** (CIRISAgent#1351). `--mock-llm` starts it on a free port of 127.0.0.1 and points the agent's normal LLM client at it, so a mock run goes through the client, the JSON parsing, the second ask after a bad answer and the circuit breaker of a live run, and sends the prompt a live run sends. Before, the mock answered inside the agent and none of that ran. `python -m ciris_adapters.mock_llm` runs the server by itself, for an agent started as a black box: give the agent its address in `MOCK_LLM_URL`, or as an ordinary OpenAI-compatible provider with no mock flag. `MOCK_LLM_RECORD_FILE` keeps every request as it was received.
+- **iPhone: the question about the local network says why it is asked** (CIRISAgent#1427, #1429). iOS asks it when the app connects directly to a person you're connected with who is on the same network, or looks for an AI model on another device.
+
+### Changed
+- **A computer's log says how a direct connection was tried**: what kind of router is on this side, what was tried, and how it ended, without an address. Until now it said only that the connection stayed on the relay; a phone's log has these lines already.
+- **A release counts PyPI's room before it starts and before it uploads** (`tools/release/pypi_room.py`), and uploads the plain wheel last. 3.1.0 nearly went up without its Windows wheel.
+- **An agent that gets an answer from the mock server counts as a mock run**, with or without a flag that says so, and its traces stay on the node (CIRISAgent#1244).
+- **An LLM on this machine is called directly** (`127.0.0.1`, `localhost`, `::1`), also when `HTTP_PROXY` is set. The proxy was sent the prompt and could not reach the model.
+- **The mock's delay and failure-rate settings work**: `MOCK_LLM_DELAY_MS`, now 0 by default, and `MOCK_LLM_FAILURE_RATE`. Nothing read them before. The `random` response mode did nothing either and is gone. A schema the mock has no script for is refused, where it used to get an invented answer, and the README lists the `$veto` names the code accepts (CIRISAgent#1440).
+
+### Fixed
+- **CIRIS stays fast on a device that has been in use for a long time, and no longer uses its battery in the background for it.** On 3.1.0 such a phone took 10 to 30 s for a list, gave up sending a message and kept more than one processor core busy, also in the background. After every start the node went through every identity record it held again, about 14,000 on a device in use since 3.0.1, which releases 3.0.1 to 3.0.8 had copied to everybody; and the list of chats went through every message once for each chat. Measured with 1,000 messages and those records on an Android emulator that is updated from 3.1.0: sending a message 41 s before and 0.06 s now, the list of chats 2.2 s and 5 ms, quiet after a start never (within 5 minutes) and after 10 s, in the background 1.8 processor cores and 0.02.
+- **Coming back to CIRIS after some hours no longer sends everything it had wanted to ask meanwhile.** In the background the page with your chats went on asking for its lists every 10 s, and the app kept those requests for later. On one phone 3,446 of them went out on the return, one after another for almost 14 minutes, each with a sign-in that had just been renewed, so each was refused. The app now waits for an answer before it asks again.
+- **Adding someone works even if you close the app right away or the other person is offline.** The request is kept on the device, goes out by itself, and you can see where it stands. It also works after the device has slept.
+- **Answering a contact request does what it says.** "Ignore" works, and the other person is not told. Before you decline you are told that they will know, and they see that you declined.
+- **"Start over" and "Erase everything" are two separate choices, and the device is really free afterwards**, also for you to set up again under the same name, offline too (CIRISServer#1092). "Start over" keeps your key, "Erase everything" removes it as well. Both work without closing the app first, and neither leaves CIRIS unable to reach anyone. When a device cannot be claimed, the app says why.
+- **A second device works as you would expect.** Its request appears on your first device with the same number on both. Once you approve it, it shows your earlier chats, and what you write on it reaches everybody.
+- **The first message after a restart no longer waits for the whole chat.** The two devices went through all of it with each other first. In a chat of 500 messages, over two home networks, the other side's answer took 46 s to appear and takes 6.5 s now. It takes longer in much longer chats, on weak devices, and while one of you has not updated yet.
+- **After a device has slept, the messages sent meanwhile are there within seconds**, without a press, and a call connects.
+- **Removing a contact works again.** It did nothing, or froze the app, since 3.0. It takes effect on all your devices, the other person's device is told that the contact has ended, and the app says so before you confirm.
+- **An invitation that cannot be shown to come from the person it names is marked as such**, and accepting it never mixes it up with your real contact.
+- **Leaving a room takes effect on all your devices**, and what is written after you left cannot be read with your keys.
+- **Joining a call no longer shows an error while you are still being let in.** After five seconds of waiting the app said "This call lost track of the room's keys… Rejoin to fix it", and pressing that made it take longer.
+- **When the camera or the microphone does not start in a call, the app says so and offers to try it again**, without leaving the call.
+- **When somebody leaves the room during a call, the sound for the others comes back by itself.** It could stay silent for good.
+- **The Trust page says that something is wrong only when something is**, and does not count checks that cannot be done on your device.
+- **The first start after an update is given the time it needs.** The store is brought up to date then, and a full one takes a while on a slow phone. The iPhone app said "Engine Failed to Start" after 30 s, also to a phone that was still at it; it now waits as long as CIRIS is working, keeps the screen on meanwhile (a locked iPhone suspends the app), says so after 30 s, and reports a failure only when there is one. The agent gave up on its own store after 5 minutes, now after 30, and on its node after about 100 s on a phone, now after 10 minutes, or at once when the node says that it failed. Without AI, a node that came up late had no sign-in providers until its next start.
+- **The setup says what it wants for the AI model.** It said "Leave blank to use the provider's default", and since 3.1.0 it does not go on without a model. The app had reworded that, and our copy of its texts, the one people see, had kept the old one. What the app rewords is taken over now, and the build fails when the two differ.
+- **An approval is not lost when the app renews its sign-in at that moment.** The agent answered "forbidden" to the session that had just been replaced, and the app gave up; it answers "not signed in" now, and the app repeats the request with the new session by itself. The setup's own silent step could be lost the same way.
+- **Completing setup on an agent that is already running works again.** It saved the settings and then failed with HTTP 500, before it had written the founding partnership and the owner's preferences. The answer now says that the settings apply at the agent's next start. Setup sent twice no longer starts the agent twice, which left two of each background service and sometimes two processing loops.
+- **The QA runner's report can be judged by CIRISHarness.** Every check in the JSON report has a `status`, and a failed one an `error` that says why. Plain HTTP checks had no `status`, so the harness counted all of them as failed (CIRISAgent#1351).
+- **A QA chat check needs a reply.** `POST /v1/agent/interact` answers HTTP 200 also when the model could not be reached, and the checks looked no further, so they passed. They now fail with what the agent said instead.
+- **The QA runner starts without the Python engine**, so it can test an agent it reaches only through the API (CIRISAgent#1351). `import ciris_sdk` works without it too.
+- **`pip install ciris-sdk` installs the SDK.** The package on PyPI held only the SDK's `resources` folder, so `import ciris_sdk` failed after the install, and it did not name `httpx`, which the SDK needs.
+- **The QA modules `setup` and `handlers`.** `setup` logs in as the node's owner; it tried a user that setup no longer creates. In `handlers`, one check that raised ended the module, and the checks after it were never reported.
+
+### Removed
+- **The SDK's two WebSocket clients** (`client.create_websocket()`, `WebSocketClient`, `EventChannel`; CIRISAgent#1491). Neither could connect, and the agent sends nothing on the channels they asked for. No published version of the SDK could be imported, so nobody's code can be using them. What the agent does live is at `GET /v1/system/runtime/reasoning-stream`.
 
 ## [3.1.0] - 2026-12-22
 

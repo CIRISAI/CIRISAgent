@@ -367,7 +367,7 @@ def _group_runs(pgid: int) -> bool:
     except ProcessLookupError:
         return False
     except PermissionError:
-        return True
+        pass  # macOS says so of a group with only ended processes left in it (run 51328509520): their states decide
     from tools.qa_runner.platform_procs import group_states  # noqa: PLC0415
 
     states = group_states(pgid)
@@ -401,6 +401,9 @@ def _stop(pidfile: Path, grace_s: float = 20.0) -> str:
         os.killpg(pgid, signal.SIGKILL)
     except ProcessLookupError:
         pass
+    except PermissionError:
+        if _group_runs(pgid):
+            raise
     pidfile.unlink(missing_ok=True)
     return f"pid {pid} killed after {grace_s:.0f}s"
 

@@ -56,12 +56,9 @@ from .resources.system import (
     SystemHealthResponse,
     SystemTimeResponse,
 )
-from .websocket import EventChannel, WebSocketClient
 
 __all__ = [
     "CIRISClient",
-    "WebSocketClient",
-    "EventChannel",
     # Agent interaction types
     "InteractOutcome",
     "InteractResponse",
@@ -115,7 +112,13 @@ __all__ = [
     "AuditExportResponse",
 ]
 
-# Version indicator for v1 API
-from ciris_engine.constants import CIRIS_VERSION
+# Version indicator for v1 API. A client of a running agent may have no engine beside it.
+try:
+    from ciris_engine.constants import CIRIS_VERSION as __version__
+except ImportError:
+    from importlib.metadata import PackageNotFoundError, version
 
-__version__ = CIRIS_VERSION
+    try:
+        __version__ = version("ciris-sdk")
+    except PackageNotFoundError:
+        __version__ = "unknown"

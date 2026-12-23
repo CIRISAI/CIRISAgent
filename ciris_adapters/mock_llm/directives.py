@@ -18,14 +18,15 @@ IRIS-V and IRIS-G are request-withheld by design: their prompts carry the draft,
 not the user's message. Nothing here adds user text to them. The
 LLM bus hands every provider the ``task_id`` and ``thought_id`` of the thought
 it is serving (``LLMBus.call_llm_structured`` -> ``call_llm_structured(...,
-thought_id=, task_id=)``); a live provider ignores them, the mock keys on them.
+thought_id=, task_id=)``), and the mock's client sends the task id to the mock
+server as request metadata (``service.py``), never in a prompt.
 Action selection runs before the consciences and its prompt does carry the
 message, so the mock records the directives there, under the thought's
 ``source_task_id``. When a conscience call later arrives with the same task id,
 the mock looks the directive up. The conscience prompt is the one a live run
 sends, byte for byte.
 
-The registry lives in this process, bounded to the most recent tasks.
+The registry lives in the server's process, bounded to the most recent tasks.
 """
 
 import re

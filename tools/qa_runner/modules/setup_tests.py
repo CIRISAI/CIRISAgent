@@ -9,7 +9,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from ..config import QAModule, QATestCase
+from ..config import QAConfig, QAModule, QATestCase
 
 # ============================================================================
 # API Key Loading for Live Provider Tests
@@ -206,7 +206,11 @@ class SetupTestModule:
     """Test module for setup wizard endpoints."""
 
     @staticmethod
-    def get_setup_tests(mock_llm: bool = True) -> List[QATestCase]:
+    def get_setup_tests(
+        mock_llm: bool = True,
+        admin_username: str = QAConfig.admin_username,
+        admin_password: str = QAConfig.admin_password,
+    ) -> List[QATestCase]:
         """Get setup wizard test cases.
 
         These tests verify the first-run setup wizard functionality.
@@ -304,7 +308,7 @@ class SetupTestModule:
                     "template_id": "general",
                     "enabled_adapters": ["api"],
                     "adapter_config": {},
-                    "admin_username": "qa_test_user",
+                    "admin_username": "qa_test_user",  # Not the owner's name: still a 200, and no second user
                     "admin_password": "qa_test_password_12345",
                     "system_admin_password": "qa_test_password_12345",  # Keep default to not break other tests
                     "agent_port": 8080,
@@ -313,19 +317,19 @@ class SetupTestModule:
                 requires_auth=False,
                 description="Complete initial setup with minimal configuration",
             ),
-            # POST /v1/auth/login - Verify user creation after setup
+            # POST /v1/auth/login - Setup creates no user (see node_claim.py): the node's owner is the user
             QATestCase(
-                name="Login as created setup user",
+                name="Login as the owner after setup",
                 module=QAModule.SETUP,
                 endpoint="/v1/auth/login",
                 method="POST",
                 payload={
-                    "username": "qa_test_user",
-                    "password": "qa_test_password_12345",
+                    "username": admin_username,
+                    "password": admin_password,
                 },
                 expected_status=200,
                 requires_auth=False,
-                description="Verify that the user created during setup can log in successfully",
+                description="Verify that the node's owner can log in once setup is complete",
             ),
         ]
 

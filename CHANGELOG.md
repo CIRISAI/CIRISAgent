@@ -27,8 +27,10 @@ The agent on ciris-server 0.7.7 and ciris-client @CLIENT@. **After this update t
 - **Answering a contact request does what it says.** "Ignore" works, and the other person is not told. Before you decline you are told that they will know, and they see that you declined.
 - **"Start over" and "Erase everything" are two separate choices, and the device is really free afterwards**, also for you to set up again under the same name, offline too (CIRISServer#1092). "Start over" keeps your key, "Erase everything" removes it as well. Both work without closing the app first, and neither leaves CIRIS unable to reach anyone. When a device cannot be claimed, the app says why.
 - **A second device works as you would expect.** Its request appears on your first device with the same number on both. Once you approve it, it shows your earlier chats, and what you write on it reaches everybody.
+- **The first message after a restart no longer waits for the whole chat.** The two devices went through all of it with each other first. In a chat of 500 messages, over two home networks, the other side's answer took 46 s to appear and takes 6.5 s now. It takes longer in much longer chats, on weak devices, and while one of you has not updated yet.
 - **After a device has slept, the messages sent meanwhile are there within seconds**, without a press, and a call connects.
-- **Removing a contact takes effect on all your devices, and the other person's device is told that the contact has ended.** Chats you share stay.
+- **Removing a contact works again.** It did nothing, or froze the app, since 3.0. It takes effect on all your devices, the other person's device is told that the contact has ended, and the app says so before you confirm.
+- **An invitation that cannot be shown to come from the person it names is marked as such**, and accepting it never mixes it up with your real contact.
 - **Leaving a room takes effect on all your devices**, and what is written after you left cannot be read with your keys.
 - **When somebody leaves the room during a call, the sound for the others comes back by itself.** It could stay silent for good.
 - **The Trust page says that something is wrong only when something is**, and does not count checks that cannot be done on your device.

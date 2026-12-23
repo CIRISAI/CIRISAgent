@@ -12,10 +12,14 @@ This reads the client's published ``ciris-client-<pin>-localization.zip``, the
 same pin requirements.txt holds (CIRIS_CLIENT_VERSION / CIRIS_CLIENT_RELEASE_TAG
 override it, as in tools/fetch_client_artifacts.py).
 
-    python tools/dev/check_client_strings.py                # check: exit 1 on a missing key
-    python tools/dev/check_client_strings.py --merge        # add what's missing, every locale
+    python tools/dev/check_client_strings.py                  # check: exit 1 on a missing key or another English text
+    python tools/dev/check_client_strings.py --since 0.7.0    # a new pin: add what's missing, take what was reworded
+    python tools/dev/check_client_strings.py --merge          # add what's missing only, every locale
 
-``--merge`` only adds. A value already in the bundle is never replaced, and
+``--since`` names the release the new pin replaces. It takes a text the client
+reworded since then, and in every locale a key whose English differs: up to
+3.1.0 only additions were taken, so the setup went on saying "Leave blank to use
+the provider's default" for a model name it no longer accepts blank.
 ``prompts.*`` is skipped: the prompts are the agent's own, not the client's.
 """
 
@@ -31,7 +35,7 @@ import sys
 import tempfile
 import zipfile
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Set
 
 ROOT = Path(__file__).resolve().parents[2]
 BUNDLE = ROOT / "ciris_engine" / "data" / "localized"
@@ -182,22 +186,47 @@ def agent_reads(name: str) -> bool:
     return top in AGENT_OWNED or top in AGENT_READ_SECTIONS or name in AGENT_READ_KEYS
 
 
+def put(dst: Dict[str, object], name: str, value: object) -> None:
+    """Set the dotted key `name` in the nested `dst`."""
+    parts = name.split(".")
+    for part in parts[:-1]:
+        nxt = dst.get(part)
+        if not isinstance(nxt, dict):
+            nxt = {}
+            dst[part] = nxt
+        dst = nxt
+    dst[parts[-1]] = value
+
+
+def worded_differently(client: Dict[str, object], bundle: Dict[str, object]) -> Dict[str, object]:
+    """The client's text for every key both have and word differently, the agent's own and retired keys aside."""
+    have = flatten(bundle)
+    return {
+        k: v
+        for k, v in flatten(client).items()
+        if k in have and have[k] != v and not agent_reads(k) and k not in AGENT_RETIRED
+    }
+
+
+def take_reworded(
+    client: Dict[str, object], before: Dict[str, object], bundle: Dict[str, object], english: Set[str]
+) -> int:
+    """Take the client's text where it differs from `before` (the same locale in the release the new pin replaces) and
+    for every key in `english` (worded differently in English, so its translation says the old thing). In place; returns
+    how many. A translation that differs only because two lanes wrote it stays as it is."""
+    old = flatten(before)
+    taken = {k: v for k, v in worded_differently(client, bundle).items() if k in english or old.get(k) != v}
+    for name, value in taken.items():
+        put(bundle, name, value)
+    return len(taken)
+
+
 def overwrite_from_client(client: Dict[str, object], bundle: Dict[str, object]) -> Dict[str, int]:
     """Take the client's text for every key it defines, agent-read keys and retired keys aside. In place.
 
     Returns counts: added, overwritten, kept_agent (agent-read keys whose client text differs), unchanged.
     """
     counts = {"added": 0, "overwritten": 0, "kept_agent": 0, "unchanged": 0}
-
-    def put(dst: Dict[str, object], parts: List[str], value: object) -> None:
-        for part in parts[:-1]:
-            nxt = dst.get(part)
-            if not isinstance(nxt, dict):
-                nxt = {}
-                dst[part] = nxt
-            dst = nxt
-        dst[parts[-1]] = value
-
     have = flatten(bundle)
     for name, value in flatten(client).items():
         if name in AGENT_RETIRED:
@@ -213,7 +242,7 @@ def overwrite_from_client(client: Dict[str, object], bundle: Dict[str, object]) 
         else:
             counts["unchanged"] += 1
             continue
-        put(bundle, name.split("."), value)
+        put(bundle, name, value)
     return counts
 
 
@@ -229,8 +258,8 @@ def client_version() -> str:
     return found.group(1)
 
 
-def fetch_client_bundle(version: str, into: Path) -> Path:
-    tag = os.environ.get("CIRIS_CLIENT_RELEASE_TAG", "").strip() or f"v{version}"
+def fetch_client_bundle(version: str, into: Path, tag: str = "") -> Path:
+    tag = tag or os.environ.get("CIRIS_CLIENT_RELEASE_TAG", "").strip() or f"v{version}"
     subprocess.run(
         ["gh", "release", "download", tag, "--repo", REPO, "--pattern", "*-localization.zip", "--dir", str(into)],
         check=True,
@@ -248,16 +277,27 @@ def main() -> int:
         action="store_true",
         help="the client's text wins for every key it defines (agent-read keys aside); implies --merge",
     )
+    parser.add_argument(
+        "--since",
+        metavar="VERSION",
+        default="",
+        help="the client release the new pin replaces: also take what was reworded since; implies --merge",
+    )
     args = parser.parse_args()
-    if args.overwrite:
+    if args.overwrite or args.since:
         args.merge = True
 
     version = client_version()
     with tempfile.TemporaryDirectory() as tmp:
         client_dir = fetch_client_bundle(version, Path(tmp))
         locales = sorted(p for p in client_dir.glob("*.json") if p.name != "manifest.json")
-        total = 0
+        total = reworded = 0
         tally: Dict[str, int] = {}
+        before_dir = fetch_client_bundle(args.since, Path(tmp) / "before", f"v{args.since}") if args.since else None
+        english = worded_differently(
+            json.loads((client_dir / "en.json").read_text(encoding="utf-8")),
+            json.loads((BUNDLE / "en.json").read_text(encoding="utf-8")),
+        )
         for path in locales:
             client = json.loads(path.read_text(encoding="utf-8"))
             target = BUNDLE / path.name
@@ -271,10 +311,14 @@ def main() -> int:
                 total += counts["added"] + counts["overwritten"]
                 print(f"  {path.name}: " + ", ".join(f"{k} {v}" for k, v in counts.items()))
             elif args.merge:
-                added = merge_missing(client, bundle)
-                if added:
+                added, taken = merge_missing(client, bundle), 0
+                if before_dir is not None:
+                    before = json.loads((before_dir / path.name).read_text(encoding="utf-8"))
+                    taken = take_reworded(client, before, bundle, set(english))
+                if added or taken:
                     target.write_text(json.dumps(bundle, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
                 total += added
+                reworded += taken
             else:
                 total += len(missing_keys(client, bundle))
                 if path.name == "en.json":
@@ -287,6 +331,8 @@ def main() -> int:
             print(
                 f"merged {total} key(s) from ciris-client {version} across {len(locales)} locale(s) and {len(MIRRORS)} mirror(s)"
             )
+            if args.since:
+                print(f"took {reworded} text(s) the client reworded since {args.since}")
             if tally:
                 print("totals: " + ", ".join(f"{k} {v}" for k, v in tally.items()))
             return 0
@@ -296,6 +342,14 @@ def main() -> int:
             f"FAIL: {total} key(s) in ciris-client {version} are missing from {BUNDLE.relative_to(ROOT)} "
             "(they render raw in the app). Fix: python tools/dev/check_client_strings.py --merge"
         )
+    if english:
+        for key, text in sorted(english.items()):
+            print(f"  worded differently in en.json: {key}; the client says: {str(text)[:160]}")
+        print(
+            f"FAIL: {len(english)} English text(s) are not ciris-client {version}'s own, so the app says something its "
+            "screens no longer do. Fix: python tools/dev/check_client_strings.py --since <the release this pin replaces>"
+        )
+    if total or english:
         return 1
     print(f"OK: every ciris-client {version} string is in the bundle ({len(locales)} locales)")
     return 0

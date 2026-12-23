@@ -39,6 +39,30 @@ def test_merge_leaves_agent_owned_sections_alone() -> None:
     assert bundle == {"prompts": {"language_guidance": {"01_preamble": "x"}}}
 
 
+def test_what_the_client_reworded_is_taken_and_a_translation_of_ours_is_kept() -> None:
+    before = {"mobile": {"reworded": "alt", "ours": "vom Client", "english_changed": "leer lassen"}}
+    client = {"mobile": {"reworded": "neu", "ours": "vom Client", "english_changed": "Name des Modells"}}
+    bundle = {"mobile": {"reworded": "alt", "ours": "von uns", "english_changed": "leer lassen, bitte"}}
+    assert gate.take_reworded(client, before, bundle, set()) == 2
+    assert bundle["mobile"] == {"reworded": "neu", "ours": "von uns", "english_changed": "Name des Modells"}
+
+
+def test_a_key_whose_english_differs_is_taken_in_every_locale() -> None:
+    """The client had reworded it before the release that is replaced, so no change since then shows it."""
+    same = {"mobile": {"setup_agent_model_hint": "Name des Modells"}}
+    bundle = {"mobile": {"setup_agent_model_hint": "leer lassen für den Standard"}}
+    assert gate.take_reworded(same, same, bundle, set()) == 0
+    assert gate.take_reworded(same, same, bundle, {"mobile.setup_agent_model_hint"}) == 1
+    assert bundle == same
+
+
+def test_the_agents_own_texts_are_never_taken_from_the_client() -> None:
+    client = {"conscience": {"a": "client"}, "prompts": {"b": "client"}, "agent": {"completed_without_reply": "client"}}
+    bundle = {"conscience": {"a": "ours"}, "prompts": {"b": "ours"}, "agent": {"completed_without_reply": "ours"}}
+    assert gate.worded_differently(client, bundle) == {}
+    assert gate.take_reworded(client, {}, bundle, {"conscience.a", "prompts.b"}) == 0
+
+
 def _integrity():
     spec = importlib.util.spec_from_file_location(
         "check_localization_integrity",

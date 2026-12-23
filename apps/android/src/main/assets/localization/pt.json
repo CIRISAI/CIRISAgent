@@ -4223,7 +4223,7 @@
     "setup_step_anchor_done_plain": "A identidade deste agente está ancorada ao seu modelo assinado.",
     "setup_step_mint_held": "Usando a chave que este nó já possui: {key}.",
     "setup_step_mint_held_no_id": "Usando a chave que esta instância já possui sob o nome {alias}. O id dessa chave não pôde ser lido sem o token de hardware.",
-    "setup_alias_held_not_active": "Este nó já possui uma chave com esse nome, mas não é a chave com a qual este nó assina. Nada foi reivindicado. Escolha outro rótulo.",
+    "setup_alias_held_not_active": "Este nome já foi usado neste dispositivo, com um CIRIS ID ao qual ele não pode voltar. Escolha outro nome.",
     "setup_alias_held_wrong_kind": "Este nó já possui uma chave com esse nome, mas é um tipo de chave diferente daquele que você escolheu. Nada foi reivindicado. Escolha outro rótulo.",
     "setup_alias_held_unverified": "Este nó já possui uma chave com esse nome, e nenhuma resposta indicou qual chave é, portanto este aplicativo não pode confirmar que é a que você escolheu. Nada foi reivindicado. Escolha outro rótulo.",
     "setup_step_anchor_refused": "A identidade deste agente não está ancorada ao seu modelo assinado. O agente recusou a aprovação.",
@@ -4589,7 +4589,7 @@
     "setup_agent_key_hint": "Mantida neste dispositivo e enviada apenas ao seu provedor.",
     "setup_agent_base_url": "Endereço",
     "setup_agent_model": "Modelo",
-    "setup_agent_model_hint": "Deixe em branco para usar o padrão do provedor.",
+    "setup_agent_model_hint": "O modelo que o assistente de IA usará. Digite o nome dele, ou escolha um da lista do provedor assim que a chave for verificada.",
     "setup_agent_test": "Testar a conexão",
     "setup_agent_test_ok": "Está funcionando.",
     "setup_agent_test_failed": "Isso não funcionou. Verifique a chave e o endereço.",
@@ -4931,7 +4931,115 @@
     "data_assistant_files_removed_remote": "Isso remove as conversas, memórias e configurações, os registros e dados arquivados mais antigos neste dispositivo.",
     "data_provider_key_remote": "A chave do provedor de IA pode ser definida por quem executa este CIRIS para você. Se for o caso, isso não a remove.",
     "data_check_stopped_remote": "O CIRIS parou. Inicie-o novamente para configurá-lo. Se outra pessoa o executa para você, entre em contato com ela: ela precisa iniciá-lo e fornecer o novo PIN de reivindicação.",
-    "data_erase_agent_id_unread": "O ID do assistente de IA não pôde ser lido neste dispositivo. Digite-o aqui para apagar seus traços."
+    "data_erase_agent_id_unread": "O ID do assistente de IA não pôde ser lido neste dispositivo. Digite-o aqui para apagar seus traços.",
+    "invites_group_called": "O nome do grupo, como eles o escreveram: {group}",
+    "setup_claim_binding_unsigned": "Este dispositivo não conseguiu assinar a reivindicação com sua CIRIS ID, portanto nada foi reivindicado. Espere um minuto e tente novamente.",
+    "setup_claim_no_identity": "Sua CIRIS ID ainda não está neste dispositivo, portanto não havia nada com que assinar a reivindicação. Tente novamente.",
+    "setup_claim_pin_refused": "Este dispositivo não aceitou seu próprio PIN de reivindicação, portanto nada foi reivindicado. Feche o CIRIS, abra-o novamente e tente de novo.",
+    "setup_claim_target_refused": "Este dispositivo recusou a reivindicação, portanto ele ainda não é seu. Espere um minuto e tente novamente.",
+    "setup_claim_target_unreachable": "Este dispositivo não conseguiu alcançar seu próprio endereço para concluir a reivindicação. Espere um minuto e tente novamente.",
+    "setup_claim_wrong_device": "A reivindicação chegou a um dispositivo diferente, portanto este não foi reivindicado.",
+    "contacts_add_sends_request": "Adicionar alguém também envia a essa pessoa um pedido de conversa.",
+    "contacts_saved": "{who} está salvo como contato.",
+    "contacts_saved_unnamed": "Esta pessoa está salva como contato.",
+    "request_sending": "Sua solicitação está sendo enviada.",
+    "request_not_sent": "Sua solicitação ainda não foi enviada.",
+    "request_not_known": "Sua solicitação pode ainda não ter chegado a {who}.",
+    "chats_unfinished": "Esta conversa nunca foi concluída. Você pode removê-la.",
+    "request_declined": "{who} recusou seu pedido.",
+    "request_declined_unnamed": "Esta pessoa recusou sua solicitação.",
+    "invite_unproven_who": "Alguém que diz ser {who}",
+    "invite_unproven_cannot_tell": "Este dispositivo não consegue saber se é realmente essa pessoa.",
+    "invite_decline_told": "Eles serão informados de que você recusou.",
+    "request_not_known_unnamed": "Sua solicitação pode ainda não ter chegado a esta pessoa.",
+    "moderation_held_flag": "Um moderador desta sala sinalizou isso como {class}. Você pode optar por ver isso.",
+    "moderation_held_gated": "Os membros da sala retiraram a retenção de um moderador sobre este conteúdo, mas ele continua atrás deste aviso. Você pode optar por vê-lo.",
+    "moderation_held_removed": "Isso foi denunciado e ninguém o manteve dentro de 48 horas, portanto não é exibido.",
+    "moderation_held_undecided": "Isso é retido enquanto este dispositivo verifica a sinalização de um moderador sobre ele. Isso aparece se a sinalização não for mantida.",
+    "trust_not_reported": "Não relatado",
+    "trust_not_available": "Não disponível",
+    "trust_not_checked": "Não verificado: {count}",
+    "trust_nothing_wrong": "Nada de errado foi encontrado.",
+    "trust_check_incomplete": "A verificação dos arquivos desta versão não está completa.",
+    "call_camera_in_use": "A câmera não pôde ser iniciada porque outro programa a está usando. Feche esse programa e tente novamente.",
+    "call_camera_not_started": "A câmera não pôde ser iniciada, portanto os outros não podem ver você.",
+    "call_microphone_not_started": "O microfone não pôde ser iniciado, portanto os outros não podem ouvir você.",
+    "call_cannot_reach_others": "Este dispositivo não consegue alcançar as outras pessoas nesta chamada.",
+    "direct_connect_title": "Permitir que outros dispositivos se conectem diretamente a este dispositivo",
+    "direct_connect_ask_title": "Permitir que outros dispositivos se conectem diretamente a este?",
+    "direct_connect_allow": "Permitir",
+    "direct_connect_body": "O CIRIS pode pedir ao seu roteador para abrir uma porta para este dispositivo, para que chamadas e arquivos se conectem sem um retransmissor. Estranhos na internet podem então encontrar a porta e descobrir o ID público deste dispositivo, e possivelmente o seu, mas não conseguem ler suas mensagens ou arquivos. As pessoas com quem você se conecta já podem ver seu endereço de internet; isso permanece o mesmo.",
+    "direct_connect_next_start": "Entra em vigor na próxima vez que o CIRIS iniciar.",
+    "direct_connect_opened": "Seu roteador abriu a porta.",
+    "direct_connect_asking": "Perguntando ao seu roteador…",
+    "direct_connect_no_answer": "Seu roteador não respondeu. Alguns roteadores não oferecem isso, ou estão com isso desativado.",
+    "direct_connect_router_refused": "Seu roteador recusou.",
+    "direct_connect_shared_address": "Seu roteador não está conectado diretamente à internet: há outro roteador ou o seu provedor de internet no meio, portanto isso não pode funcionar aqui.",
+    "direct_connect_still_open": "Seu roteador não fechou a porta, portanto ela pode permanecer aberta por até duas horas, ou até que o roteador reinicie.",
+    "data_over_section": "Começar de novo ou apagar",
+    "data_over_helper": "Vai usar este dispositivo você mesmo? Comece de novo. Vai dar a outra pessoa? Apague tudo.",
+    "data_start_over": "Começar de novo",
+    "data_start_over_desc": "Apaga seus dados do CIRIS neste dispositivo e executa a configuração inicial novamente. Sua chave é mantida. Suas conversas, grupos e contatos também somem deste dispositivo. As pessoas que estão neles não são avisadas, e o que elas escreverem não chega mais a você aqui. Para voltar a conversar, peça que elas saiam primeiro da conversa antiga e depois adicionem um ao outro novamente. Não faça isso se você também usa o CIRIS em outro dispositivo: suas conversas ainda funcionam lá.",
+    "data_start_over_confirm": "Recomeçar neste dispositivo?",
+    "data_start_over_fact_who": "Seus dados do CIRIS neste dispositivo.",
+    "data_starting_over": "Recomeçando…",
+    "data_erase_all": "Apagar tudo",
+    "data_erase_all_desc": "Apaga todos os dados do CIRIS neste dispositivo, incluindo sua chave. Tudo o que só essa chave pode abrir se perde para sempre. Suas conversas, grupos e contatos também somem deste dispositivo. As pessoas que estão neles não são avisadas, e o que elas escreverem não chega mais a você aqui.",
+    "data_erase_all_confirm": "Apagar tudo neste dispositivo?",
+    "data_erase_all_fact_who": "Todos os dados do CIRIS neste dispositivo, e sua chave.",
+    "data_erase_all_next": "A configuração inicial é então executada novamente, com uma nova chave.",
+    "data_erasing_all": "Apagando…",
+    "data_other_apps_kept": "Seus outros aplicativos e arquivos não são afetados.",
+    "data_no_undo": "Não pode ser desfeito.",
+    "data_start_over_ends_ownership": "Isso também encerra sua propriedade sobre este dispositivo. Você pode reivindicá-lo novamente durante a configuração.",
+    "data_erase_all_ends_ownership": "Isso também encerra sua propriedade sobre este dispositivo.",
+    "data_fact_ownership": "Sua propriedade",
+    "data_act_refused": "Este dispositivo recusou, portanto nada foi apagado.",
+    "data_start_over_reread_happened": "Este dispositivo agora pede a configuração novamente, então recomeçar aconteceu.",
+    "data_start_over_reread_not": "Este dispositivo ainda está configurado, então recomeçar não aconteceu.",
+    "data_start_over_reread_unreadable": "Este dispositivo não pôde ser lido agora, então ainda não se sabe se recomeçar aconteceu.",
+    "data_erase_all_reread_happened": "Este dispositivo agora relata uma chave diferente, portanto o apagamento foi realizado.",
+    "data_erase_all_reread_not": "Este dispositivo ainda relata a mesma chave, portanto o apagamento não aconteceu.",
+    "data_erase_all_reread_unreadable": "A chave não pôde ser lida agora, portanto ainda não se sabe se foi apagada.",
+    "data_start_over_not_complete": "Recomeçar não foi concluído",
+    "data_erase_all_not_complete": "O apagamento não foi concluído",
+    "data_start_over_check_title": "Depois de recomeçar",
+    "data_erase_all_check_title": "Depois de apagar tudo",
+    "data_start_over_check_done": "Recomeçar foi concluído. Este dispositivo está pronto para a configuração.",
+    "data_erase_all_check_done": "O apagamento foi concluído. Este dispositivo está pronto para ser configurado, com uma nova chave.",
+    "data_start_over_check_not_done": "Recomeçar não removeu os dados deste dispositivo. Atualize o CIRIS neste dispositivo e recomece novamente.",
+    "data_erase_all_check_not_done": "O apagamento não removeu os dados deste dispositivo. Atualize o CIRIS neste dispositivo e apague tudo novamente.",
+    "data_start_over_not_back": "O CIRIS neste dispositivo não voltou depois de recomeçar.",
+    "data_erase_all_not_back": "O CIRIS neste dispositivo não voltou depois do apagamento.",
+    "login_erase_all_body": "Isso apaga todos os dados do CIRIS neste dispositivo, incluindo a chave, e executa a configuração inicial novamente. Qualquer coisa que só essa chave pode abrir se perde para sempre. Outros dispositivos não são afetados, nem seus outros aplicativos e arquivos. Isso não pode ser desfeito.",
+    "login_start_over_hint": "Para manter sua chave, entre e escolha Recomeçar em Dados.",
+    "login_erase_all_not_complete": "A exclusão não foi concluída. Alguns dados do CIRIS ainda estão aqui. Abra o CIRIS novamente e apague mais uma vez.",
+    "login_erase_all_still_running": "Dados do CIRIS apagados, mas o CIRIS em {address} ainda está em execução. Reinicie-o para concluir.",
+    "login_wrong_account_ways_out": "{owner}\n\nEntre com a conta do proprietário do dispositivo, ou apague tudo o que o CIRIS mantém neste dispositivo e configure-o novamente.",
+    "settings_ai_setup_again": "Configurar o assistente de IA novamente",
+    "settings_ai_setup_again_desc": "Altera como o assistente de IA é configurado. Suas conversas, memória e logs de auditoria são mantidos.",
+    "settings_ai_setup_again_confirm": "Configurar o assistente de IA novamente?",
+    "settings_ai_setup_again_body": "Isso apaga as configurações do assistente de IA neste dispositivo e abre a configuração. Suas conversas, memória, logs de auditoria e chave são mantidos. Para apagar seus dados, use Começar de novo ou Apagar tudo em Dados.",
+    "settings_ai_setup_restarting": "Reiniciando…",
+    "trust_ai_setup_hint": "Para comprar uma chave de identidade de assistente de IA para uma possível atestação 5/5, escolha Configurar o assistente de IA novamente em Configurações",
+    "help_a_delete_my_data": "Vá para Dados. Recomeçar apaga seus dados do CIRIS neste dispositivo e mantém sua chave. Apagar tudo apaga sua chave também. Você também pode remover rastros de telemetria ou solicitar uma exportação de dados ali. Isso segue as diretrizes do Artigo 17 do GDPR.",
+    "sign_out_fact_back_how": "Entre novamente na tela de Entrar, da mesma forma que você entrou antes. Apagar tudo também está nessa tela.",
+    "delegations_never_can": "Nunca delegadas: delegar, apagar os dados do CIRIS deste dispositivo, interromper o acordo. Essas ações são sempre recusadas a um delegado.",
+    "data_over_erased_title": "Seus dados do CIRIS foram apagados",
+    "data_over_attention_label": "Precisa da sua atenção",
+    "data_over_place_other": "Ainda há outra coisa neste dispositivo.",
+    "data_left_imported_skills": "Habilidades que você importou para o assistente de IA ainda estão neste dispositivo.",
+    "data_left_skill_drafts": "Rascunhos de habilidades que você estava importando ainda estão neste dispositivo.",
+    "data_left_assistant_signing_secret": "O segredo com o qual o assistente de IA assina seus logins ainda está neste dispositivo.",
+    "data_left_assistant_keys": "A chave com a qual o assistente de IA protege seus segredos armazenados ainda está neste dispositivo.",
+    "data_left_assistant_folder_not_checked": "Este dispositivo não conseguiu verificar a própria pasta do assistente de IA, portanto algo ainda pode estar lá, possivelmente uma chave.",
+    "data_left_assistant_debug_recording": "Uma gravação de depuração das conversas com o assistente de IA ainda está neste dispositivo.",
+    "contacts_remove_ends_value": "Eles são removidos dos seus contatos em todos os seus dispositivos. Os dispositivos deles são informados de que você encerrou o contato.",
+    "contacts_remove_stays_value": "As conversas e os grupos que vocês compartilham continuam, e ambos ainda podem escrever neles.",
+    "contacts_removed_everywhere": "{who} foi removido dos seus contatos em todos os seus dispositivos.",
+    "contacts_removed_here_only": "{who} foi removido dos contatos deste dispositivo. Seus outros dispositivos ainda podem mostrar essa pessoa.",
+    "setup_you_name_before": "Este é o nome que você usava antes. Mantenha-o para conservar seu CIRIS ID.",
+    "setup_you_name_before_changed": "Com outro nome você recebe um novo CIRIS ID, e as pessoas que você conhece não vão reconhecer você."
   },
   "prompts": {
     "formatters": {
@@ -6516,7 +6624,7 @@
     "reveal_failed": "O consentimento para visualizar não pôde ser registrado, portanto o item permanece oculto.",
     "unknown_action": "um item em uma sala é revelado com reveal",
     "not_a_moderator": "Somente quem modera esta sala pode sinalizar ou remover sinalizações do que está nela.",
-    "nothing_to_clear": "Nenhum moderador desta sala sinalizou esse item, portanto não há nada a remover.",
+    "nothing_to_clear": "Você não tem nenhuma sinalização nisto para remover.",
     "unknown_class": "Um item é sinalizado como denunciado ou como potencialmente prejudicial, e nada mais.",
     "flag_failed": "A decisão do moderador não pôde ser assinada e registrada, portanto nada mudou.",
     "delegate_may_not_moderate": "Uma sessão delegada não pode sinalizar ou remover sinalizações pelo titular. A decisão de um moderador é assinada com sua própria chave.",
@@ -6529,7 +6637,16 @@
     "appeal_failed": "O recurso não pôde ser assinado e registrado, portanto nada mudou.",
     "nothing_to_take_down": "Esse item não tem conteúdo separado para remover.",
     "takedown_needs_reason": "Diga por que você está removendo isso, com suas próprias palavras.",
-    "takedown_failed": "A remoção não pôde ser assinada e registrada, portanto nada mudou."
+    "takedown_failed": "A remoção não pôde ser assinada e registrada, portanto nada mudou.",
+    "class_unknown": "Esse tipo de sinalização não é usado nesta sala.",
+    "malformed": "Essa solicitação não foi compreendida.",
+    "item_not_found": "Essa mensagem ou arquivo não está nesta sala.",
+    "nothing_to_reveal": "Nada nisto está retido.",
+    "nothing_to_hide": "Você não optou por ver isto, portanto não há nada a desfazer.",
+    "undecided": "As sinalizações desta sala não podem ser lidas no momento. Tente novamente em instantes.",
+    "delegate_may_not_act": "Este login age em nome do proprietário, e isso não inclui sinalizar ou optar por ver mensagens retidas.",
+    "delegation_denied": "Este login não pode ler esta sala.",
+    "cannot_be_shown": "Isso foi denunciado e ninguém o manteve dentro de 48 horas, portanto não é exibido."
   },
   "operator": {
     "carriage": {
@@ -6921,7 +7038,8 @@
       "ambiguous_name": "Esse nome de login pertence a mais de uma conta neste dispositivo, portanto entrar com ele seria um palpite. Use o id da sua conta, ou peça ao proprietário deste dispositivo para resolver a duplicata.",
       "invalid_credentials": "credenciais inválidas",
       "no_password_set": "nenhuma senha definida para esta conta",
-      "store_unavailable": "Este dispositivo não conseguiu ler seu repositório de identidade, portanto o início de sessão não pôde ser concluído. Este é um problema deste dispositivo, não da sua conta."
+      "store_unavailable": "Este dispositivo não conseguiu ler seu repositório de identidade, portanto o início de sessão não pôde ser concluído. Este é um problema deste dispositivo, não da sua conta.",
+      "body_invalid": "O login não pôde ser lido, portanto você não está conectado. Tente novamente."
     },
     "not_signed_in": "Você não está conectado. Entre como proprietário deste dispositivo e tente novamente.",
     "not_the_owner": "Você está conectado, mas não como proprietário deste dispositivo. Esta ação requer a conta do proprietário (acesso total).",
@@ -6968,7 +7086,8 @@
     },
     "session": {
       "invalid_token": "não é um token de sessão emitido por este nó — nada a encerrar",
-      "missing_bearer": "token bearer ausente ou malformado"
+      "missing_bearer": "token bearer ausente ou malformado",
+      "inactive": "Seu login foi encerrado. Entre novamente."
     },
     "session_expired": "A sua sessão já não é válida. Inicie sessão novamente para continuar.",
     "owner_gate": {
@@ -7009,6 +7128,9 @@
       "session_invalid": "sessão inválida ou expirada",
       "store_unavailable": "Este dispositivo não pode manter um login no momento (seu repositório de sessões selado não está aberto).",
       "unknown": "Este dispositivo não está mais mantido conectado. Entre novamente."
+    },
+    "owner_hint": {
+      "store_unavailable": "Este dispositivo não conseguiu ler quem é o seu proprietário no momento. Tente novamente em breve."
     }
   },
   "setup_validation_age_required": "Por favor, escolha sua faixa etária.",
@@ -7046,6 +7168,36 @@
       "bad_request": "É necessária uma chave de titular e exatamente uma localização de chave (uma chave USB ou uma seed).",
       "wrong_key": "A chave no token não é a do titular que você escolheu. Nada foi assinado.",
       "sign_failed": "O token não assinou. Nada foi rascunhado."
+    },
+    "owner_session_required": "Somente o proprietário deste dispositivo pode ver o que está esperando por ele. Entre como o proprietário.",
+    "delegate_may_not_act": "Este login age em nome do proprietário, e isso não inclui ver o que está esperando por ele. O proprietário precisa entrar pessoalmente.",
+    "canonical_no_head": "Este dispositivo não tem uma única raiz de confiança em vigor, portanto não há nada a que adicionar.",
+    "canonical_unknown": "Este dispositivo não possui essa raiz de confiança pendente.",
+    "canonical_unavailable": "Este dispositivo não consegue ler a raiz de confiança no momento. Tente novamente em breve.",
+    "canonical_bad_request": "Essa proposta não pôde ser lida. Nada foi enviado.",
+    "canonical_not_a_holder": "Essa chave não é titular da raiz de confiança em vigor.",
+    "canonical_not_this_proposal": "Essa assinatura é sobre uma proposta diferente. Nada foi enviado.",
+    "canonical_refused": "As regras da raiz de confiança não permitem esta proposta. Nada foi alterado.",
+    "canonical_seat_refused": "Um dos servidores a adicionar tem um registro que não é válido. Nada foi alterado.",
+    "device": {
+      "owner_session_required": "Entre primeiro como proprietário deste dispositivo.",
+      "delegate_may_not_act": "Este login age em nome do proprietário, e isso não inclui agir como titular do acordo. Entre como você mesmo.",
+      "not_a_holder": "Essa chave não é uma das chaves de titular do acordo, portanto não pode executar uma simulação ou uma interrupção.",
+      "holders_not_judged": "Este dispositivo não conseguiu verificar quem são os titulares no momento. Nada foi enviado. Tente novamente em breve.",
+      "draft_unknown": "Esse rascunho sumiu ou está muito antigo. Comece novamente.",
+      "already_submitted": "Isso já foi enviado. Inicie um novo para fazer isso novamente.",
+      "kind_mismatch": "Este rascunho é para uma ação diferente. Comece novamente.",
+      "wrong_slot_key": "Essa não é a chave de segurança para a qual isso foi feito. Use a chave desse titular.",
+      "wrong_second_half": "Esse não é o pen drive USB que corresponde a esta chave de segurança. Use o que combina.",
+      "second_half_unreadable": "O arquivo de chave no pen drive USB não pôde ser lido. Nada foi assinado.",
+      "wrapped_not_served": "O arquivo de chave neste pen drive está bloqueado, e este dispositivo não consegue abri-lo com segurança. Nada foi assinado.",
+      "second_half_loopback_only": "Faça isso no dispositivo em que o pen drive USB está conectado. Nada foi assinado.",
+      "bad_signature": "A assinatura da chave de segurança não corresponde. Nada foi enviado. Tente novamente.",
+      "bad_mldsa_signature": "A segunda assinatura não corresponde. Nada foi enviado. Tente novamente.",
+      "mldsa_signature_malformed": "A segunda assinatura está incompleta. Nada foi enviado. Tente novamente.",
+      "draft_failed": "Este dispositivo não conseguiu preparar isso. Nada foi enviado. Tente novamente.",
+      "no_randomness": "Este dispositivo não conseguiu preparar isso. Nada foi enviado. Tente novamente.",
+      "bad_request": "Essa solicitação não foi compreendida. Nada foi enviado."
     }
   },
   "trust_root": {
@@ -7061,7 +7213,12 @@
     "not_a_seat": "Este nó não é um assento contado na gênese atual.",
     "withdraw_failed": "Este nó não conseguiu retirar sua aceitação dessa raiz de confiança.",
     "head_unknown": "Este dispositivo não tem nenhum bundle de confiança com essa impressão digital em seu histórico.",
-    "later_bundle_unconfirmed": "Este dispositivo já possui um bundle de confiança. Para adotar um mais recente, confirme-o."
+    "later_bundle_unconfirmed": "Este dispositivo já possui um bundle de confiança. Para adotar um mais recente, confirme-o.",
+    "accept_failed": "Este dispositivo não conseguiu aceitar essa raiz de confiança.",
+    "no_owner": "Este dispositivo ainda não tem proprietário, portanto não há ninguém para quem aceitar uma raiz de confiança.",
+    "not_held": "Este dispositivo não possui essa raiz de confiança, portanto ela não pode ser aceita aqui.",
+    "not_in_force": "Este dispositivo possui os registros dessa raiz de confiança, mas eles ainda não estão em vigor aqui, portanto ela não pode ser aceita.",
+    "owner_pen_unavailable": "A chave do proprietário não pode ser aberta neste dispositivo. Aceite a raiz de confiança em um dispositivo que a possua."
   },
   "setup_validation_trace_consent_required": "Por favor, escolha se deseja enviar traços.",
   "chat": {
@@ -7103,7 +7260,8 @@
     "epoch_closed": "A chave da sala mudou enquanto isso estava sendo feito. Tente novamente.",
     "not_the_author": "Somente a pessoa que escreveu uma mensagem pode substituí-la, retirá-la ou retratá-la.",
     "contact_is_a_node": "Esse contato é um dispositivo, não uma pessoa, portanto não há ninguém com quem conversar. Peça à pessoa o código de contato dela: Pessoas → Compartilhar meu código.",
-    "device_list_unreadable": "Este dispositivo não consegue ler a lista dos seus dispositivos no momento. Tente novamente em instantes."
+    "device_list_unreadable": "Este dispositivo não consegue ler a lista dos seus dispositivos no momento. Tente novamente em instantes.",
+    "no_device_list": "Este membro não pode ser associado ao dispositivo de uma pessoa, portanto não pode sair da sala dessa forma."
   },
   "contacts": {
     "awaiting_consent": "Aguardando que essa pessoa aceite. Não há nada para tentar novamente: isso termina quando ela aceitar.",
@@ -7539,7 +7697,10 @@
     "password_not_forwarded": "uma senha é definida apenas no dispositivo em que foi digitada; reivindicar outro dispositivo não exige nenhuma — o vínculo de titularidade assinado é a prova, e o titular entra ali com seu ID de federação",
     "signer_unavailable": "Sua identidade não pôde ser aberta para assinar a reivindicação.",
     "target_refused": "O outro dispositivo recusou a reivindicação.",
-    "target_unreachable": "O outro dispositivo não pôde ser alcançado. Certifique-se de que está ligado e acessível, depois tente novamente."
+    "target_unreachable": "O outro dispositivo não pôde ser alcançado. Certifique-se de que está ligado e acessível, depois tente novamente.",
+    "did_not_land": "Este dispositivo ainda não tem proprietário, portanto a reivindicação não aconteceu. Tente novamente.",
+    "node_too_old": "O CIRIS neste dispositivo está desatualizado demais para dizer se ele já tem um proprietário. Atualize o CIRIS neste dispositivo e tente novamente.",
+    "key_record_missing": "Este dispositivo possui sua chave, mas não o registro que a acompanha, portanto ele ainda não pode ser reivindicado com essa chave. Conecte-se à internet e tente novamente, ou restaure a chave a partir do seu backup."
   },
   "session": {
     "state": {
@@ -7598,7 +7759,7 @@
     "node_proof": "este dispositivo não conseguiu provar sua própria identidade",
     "expired": "Ninguém confirmou o código a tempo. Comece novamente nos dois dispositivos.",
     "join_in_flight": "Este dispositivo já está pedindo para entrar. Aguarde essa solicitação terminar, ou cancele-a.",
-    "join_pending": "Esse dispositivo já tem uma solicitação de entrada aguardando conclusão.",
+    "join_pending": "Esse dispositivo já tem uma solicitação em espera. Aguarde um momento, depois crie um novo código e tente novamente.",
     "malformed_body": "A solicitação para adicionar um dispositivo está malformada.",
     "malformed_code": "Esse código não chegou completo. Mostre o código no seu outro dispositivo novamente e use o novo.",
     "node_owned_by_another": "Este dispositivo já pertence a outra pessoa, portanto foi adicionado a você sem alterar quem é o proprietário.",
@@ -7630,7 +7791,8 @@
     "contact_dial_waiting": "Este dispositivo ainda não conseguiu discar o código. Mantenha os dois dispositivos na mesma rede e tente novamente.",
     "delegated_session": "Somente você pode adicionar um dispositivo à sua identidade; uma sessão delegada não pode.",
     "denied": "O outro dispositivo não aprovou isso: os códigos não correspondiam, foi recusado, ou a janela dele para adicionar dispositivos já havia se fechado. Comece novamente a partir daquele dispositivo.",
-    "device_class_unknown": "O dispositivo de uma pessoa não pode ser desse tipo."
+    "device_class_unknown": "O dispositivo de uma pessoa não pode ser desse tipo.",
+    "invite_being_answered": "Outro dos seus dispositivos está respondendo a esse convite."
   },
   "sign_owner_binding": {
     "bad_request": "Essa solicitação de vínculo de titularidade não pôde ser lida.",
@@ -7793,7 +7955,8 @@
     "split_engine_awaits_persist": "Este nó ainda não consegue assinar por si mesmo em um lar dividido."
   },
   "self_identity": {
-    "alias_held": "Esta instância já possui uma chave com esse nome."
+    "alias_held": "Esta instância já possui uma chave com esse nome.",
+    "owner_unreadable": "Este dispositivo não conseguiu ler quem é o seu proprietário, portanto nenhuma chave foi criada."
   },
   "server": {
     "not_in_0_6": "Isso ainda não está disponível nesta versão."
@@ -7838,7 +8001,12 @@
     "store_unavailable": "Esse nome não pôde ser salvo agora. Tente novamente."
   },
   "ceremony": {
-    "mesh_not_running": "Este dispositivo ainda não está conectado à rede. Tente novamente em instantes."
+    "mesh_not_running": "Este dispositivo ainda não está conectado à rede. Tente novamente em instantes.",
+    "owner_only": "Somente o proprietário deste dispositivo pode fazer isso. Entre como o proprietário, ou faça isso no próprio dispositivo.",
+    "no_plan": "O plano acordado estava ausente nesta solicitação, portanto nada foi redigido.",
+    "not_a_holder": "Essa chave não é titular da raiz de confiança em vigor.",
+    "refused": "Este dispositivo não aceitou essa etapa. Nada foi alterado.",
+    "bad_request": "Essa etapa não foi compreendida. Nada foi alterado."
   },
   "device": {
     "removal_unavailable": "Este dispositivo não pode trabalhar na remoção de um dispositivo agora. Tente novamente em instantes.",
@@ -7855,5 +8023,81 @@
   "audit_integrity": "Integridade",
   "audit_integrity_intact": "Intacta",
   "audit_integrity_not_intact": "Não intacta",
-  "audit_integrity_not_verified": "Não verificada"
+  "audit_integrity_not_verified": "Não verificada",
+  "self_manifest": {
+    "verified": "Os arquivos desta versão correspondem ao registro publicado.",
+    "files_match_with_caches": "Todo arquivo publicado está inalterado. O Python também fez suas próprias cópias de trabalho neste dispositivo ({caches}). Elas não estão no registro publicado, portanto não foram verificadas.",
+    "files_differ": "Alguns arquivos desta versão diferem do registro publicado. Reinstale esta versão a partir de sua fonte oficial.",
+    "record_withdrawn": "O registro publicado desta versão foi retirado. Atualize para a versão mais recente.",
+    "row_refused": "O registro desta versão não é aceito, portanto seus arquivos não podem ser verificados. Recomenda-se atualizar para a versão mais recente.",
+    "approval_refused": "A aprovação de lançamento desta versão não é aceita, portanto seus arquivos não podem ser verificados. É recomendável atualizar para a versão mais recente.",
+    "not_registered": "Nenhum registro publicado desta versão foi encontrado, portanto seus arquivos não podem ser verificados. Não se sabe de nada errado.",
+    "nobody_asked_yet": "Este dispositivo ainda não conseguiu solicitar o registro desta versão. Ele tentará novamente por conta própria. Não se sabe de nada errado.",
+    "record_superseded": "O registro publicado desta versão foi substituído, e o novo ainda não chegou aqui. Este dispositivo verificará novamente por conta própria. Não se sabe de nada errado.",
+    "row_waiting": "O registro desta versão ainda está chegando. Este dispositivo verificará novamente por conta própria. Não se sabe de nada errado.",
+    "blob_not_held": "A lista de arquivos desta versão ainda está chegando. Este dispositivo verificará novamente por conta própria. Não se sabe de nada errado.",
+    "approval_not_held": "A aprovação de lançamento desta versão ainda está chegando. Este dispositivo verificará novamente por conta própria. Não se sabe de nada errado.",
+    "approval_waiting": "A aprovação de lançamento desta versão ainda está sendo confirmada. Este dispositivo verificará novamente por conta própria. Não se sabe de nada errado.",
+    "store_unavailable": "Este dispositivo não conseguiu ler seus próprios registros agora. Ele tentará novamente por conta própria. Não se sabe de nada errado.",
+    "not_checked_yet": "Este dispositivo ainda não verificou seus arquivos. Ele fará isso por conta própria em breve. Não se sabe de nada errado.",
+    "cannot_compare_yet": "Esta versão está registrada como publicada. Ela ainda não pode comparar seus próprios arquivos com esse registro.",
+    "install_folder_unreadable": "Esta versão está registrada como publicada, mas este dispositivo não conseguiu ler a pasta em que está instalada, portanto seus arquivos não foram comparados. Não se sabe de nada errado.",
+    "files_unreadable": "Esta versão está registrada como publicada, mas alguns de seus arquivos não puderam ser lidos, portanto a comparação não pôde ser concluída. Não se sabe de mais nada errado.",
+    "record_unusable": "Esta versão está registrada como publicada, mas esse registro não pode ser usado para comparar arquivos. Não se sabe de nada errado com os arquivos.",
+    "no_installed_tree": "Este dispositivo não conseguiu encontrar onde está instalado, portanto seus arquivos não podem ser verificados. Não se sabe de nada errado.",
+    "phone_app": "Em celulares, a loja de aplicativos reempacota o aplicativo, portanto seus arquivos não podem ser comparados com o registro publicado. Não se sabe de nada errado.",
+    "standalone_binary": "Este tipo de instalação ainda não pode ser comparado com um registro publicado. Não se sabe de nada errado.",
+    "comparison_stopped": "Este dispositivo começou a comparar seus arquivos e não conseguiu terminar. Peça a ele para verificar novamente. Não se sabe de nada errado."
+  },
+  "system_data": {
+    "ownership_not_ended": "Seus dados aqui foram apagados, mas sua propriedade sobre este dispositivo não pôde ser encerrada, porque sua chave não está nele. Até que você a encerre, este dispositivo pode continuar aparecendo como seu. Para encerrá-la, abra o CIRIS em um dispositivo que tenha sua chave, vá em Eu, depois Meus dispositivos, e libere este dispositivo.",
+    "ownership_end_failed": "Nada foi apagado. Este dispositivo não conseguiu encerrar sua propriedade sobre ele, e apagá-lo agora o deixaria aparecendo como seu. Tente novamente. Se continuar falhando, o log deste dispositivo diz o motivo."
+  },
+  "proxy": {
+    "agent_not_answering": "O assistente de IA neste dispositivo não está respondendo no momento.",
+    "agent_answer_not_passed": "O assistente de IA respondeu, mas este dispositivo não conseguiu repassar a resposta."
+  },
+  "block": {
+    "inviter_refused": "Você bloqueou a pessoa que enviou este convite. Desbloqueie-a para aceitá-lo, ou recuse-o.",
+    "refusal_undecided": "Este dispositivo ainda não consegue dizer se você bloqueou a pessoa que enviou isto. Tente novamente em breve.",
+    "refusal_unreadable": "Este dispositivo não conseguiu verificar se você bloqueou a pessoa que enviou isto. Nada foi enviado."
+  },
+  "peer": {
+    "block_self": "Você não pode bloquear a si mesmo.",
+    "block_malformed": "Esse bloqueio não pôde ser feito. Nada foi alterado.",
+    "block_store_unavailable": "Este dispositivo não conseguiu salvar o bloqueio no momento. Nada foi alterado.",
+    "trust_malformed": "Essa não é uma configuração de confiança que este dispositivo conhece. Nada foi alterado."
+  },
+  "connect": {
+    "looking": "Procurando os dispositivos desta pessoa.",
+    "nobody_to_ask": "Este dispositivo não está conectado a ninguém que pudesse ajudar a encontrar esta pessoa. Este dispositivo tenta novamente por conta própria.",
+    "key_not_found": "Os dispositivos desta pessoa ainda não foram encontrados. Este dispositivo continua procurando.",
+    "rows_not_kept": "Esta pessoa foi encontrada, mas os detalhes dela ainda não chegaram a este dispositivo. Este dispositivo continua tentando.",
+    "no_answer": "Ninguém que pudesse ajudar a encontrar esta pessoa respondeu ainda. Este dispositivo tenta novamente por conta própria.",
+    "not_connected": "Este dispositivo não está conectado no momento. O pedido será enviado quando estiver.",
+    "no_route_yet": "Ainda não há como alcançar o dispositivo desta pessoa. Este dispositivo continua tentando.",
+    "busy_there": "O outro lado está ocupado. Este dispositivo tenta novamente em um minuto.",
+    "device_not_ready": "Este dispositivo ainda não conseguiu fazer sua parte. Ele tenta novamente por conta própria.",
+    "cannot_sign": "Este dispositivo não consegue assinar por você no momento. A solicitação prossegue quando possível.",
+    "device_on_hold": "Um dos seus dispositivos pediu para remover este. Até você responder a isso, este dispositivo não envia nada por conta própria.",
+    "cancelled": "Você cancelou esta solicitação.",
+    "contact_removed": "Você removeu esta pessoa dos seus contatos, portanto a solicitação foi interrompida.",
+    "blocked": "Você bloqueou esta pessoa, portanto nenhuma solicitação é enviada a ela. Desbloqueie-a primeiro.",
+    "id_unreadable": "O ID desta pessoa não pode ser lido, portanto a solicitação não pode ser enviada.",
+    "in_blocked": "Você bloqueou esta pessoa, portanto a solicitação dela não é exibida.",
+    "in_ignored": "Você ignorou a solicitação de contato desta pessoa, portanto ela não é exibida.",
+    "in_declined_before": "Você já recusou o convite desta pessoa antes, portanto ele não é exibido novamente.",
+    "in_answered_before": "Você já respondeu a este convite.",
+    "in_waits_on_details": "Este dispositivo está aguardando mais detalhes sobre esta pessoa antes que você possa responder.",
+    "in_not_readable": "Chegou um convite que este dispositivo não conseguiu ler.",
+    "in_for_someone_else": "Chegou um convite feito para outra pessoa.",
+    "in_not_saved": "Chegou um convite, mas este dispositivo não conseguiu salvá-lo.",
+    "still_trying": "O convite ainda não foi enviado. Este dispositivo continua tentando por conta própria.",
+    "still_preparing": "Esta conversa ainda está sendo preparada neste dispositivo. Tente novamente em instantes.",
+    "not_found": "Não existe esse pedido neste dispositivo.",
+    "owner_only": "Só você pode ver e alterar seus pedidos de conexão."
+  },
+  "rooms": {
+    "device_not_live": "Esse dispositivo não está mais ativo."
+  }
 }

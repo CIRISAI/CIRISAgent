@@ -4391,7 +4391,7 @@
     "setup_step_anchor_done_plain": "Bu ajanın kimliği imzalı şablonuna sabitlendi.",
     "setup_step_mint_held": "Bu cihazın zaten tuttuğu anahtar kullanılıyor: {key}.",
     "setup_step_mint_held_no_id": "Bu evin {alias} adı altında zaten tuttuğu anahtar kullanılıyor. Anahtar kimliği, donanım belirteci olmadan okunamadı.",
-    "setup_alias_held_not_active": "Bu cihaz bu adla bir anahtarı zaten tutuyor, ancak bu, cihazın imzaladığı anahtar değil. Hiçbir şey talep edilmedi. Başka bir etiket seçin.",
+    "setup_alias_held_not_active": "Bu ad bu cihazda daha önce, geri dönemeyeceği bir CIRIS ID ile kullanıldı. Başka bir ad seçin.",
     "setup_alias_held_wrong_kind": "Bu cihaz bu adla bir anahtarı zaten tutuyor, ancak bu, seçtiğinizden farklı türde bir anahtar. Hiçbir şey talep edilmedi. Başka bir etiket seçin.",
     "setup_alias_held_unverified": "Bu cihaz bu adla bir anahtarı zaten tutuyor ve hangi anahtar olduğuna dair bir yanıt gelmedi, bu yüzden bu uygulama onun seçtiğiniz anahtar olduğunu doğrulayamıyor. Hiçbir şey talep edilmedi. Başka bir etiket seçin.",
     "setup_step_anchor_refused": "Bu ajanın kimliği imzalı şablonuna sabitlenmedi. Ajan onayı reddetti.",
@@ -4623,7 +4623,7 @@
     "setup_agent_key_hint": "Bu cihazda saklanır ve yalnızca sağlayıcınıza gönderilir.",
     "setup_agent_base_url": "Adres",
     "setup_agent_model": "Model",
-    "setup_agent_model_hint": "Sağlayıcının varsayılanını kullanmak için boş bırakın.",
+    "setup_agent_model_hint": "Yapay zeka asistanının kullanacağı model. Adını yazın veya anahtar kontrol edildikten sonra sağlayıcının listesinden birini seçin.",
     "setup_agent_test": "Bağlantıyı test edin",
     "setup_agent_test_ok": "Çalışıyor.",
     "setup_agent_test_failed": "Bu çalışmadı. Anahtarı ve adresi kontrol edin.",
@@ -4931,7 +4931,115 @@
     "data_assistant_files_removed_remote": "Bu cihazdaki sohbetleri, anıları ve ayarları, günlükleri ve daha eski arşivlenmiş verileri kaldırır.",
     "data_provider_key_remote": "Yapay zeka sağlayıcı anahtarı, bu CIRIS'i sizin için çalıştıran kişi tarafından ayarlanmış olabilir. Eğer öyleyse, bu işlem onu kaldırmaz.",
     "data_check_stopped_remote": "CIRIS durdu. Kurmak için onu tekrar başlatın. Eğer başka biri onu sizin için çalıştırıyorsa, onunla iletişime geçin: onu başlatması ve size yeni sahiplenme PIN'ini vermesi gerekir.",
-    "data_erase_agent_id_unread": "Yapay zeka asistanının kimliği bu cihazdan okunamadı. İzlerini silmek için buraya yazın."
+    "data_erase_agent_id_unread": "Yapay zeka asistanının kimliği bu cihazdan okunamadı. İzlerini silmek için buraya yazın.",
+    "data_over_erased_title": "CIRIS verileriniz silindi",
+    "data_over_attention_label": "Dikkatinizi gerektiriyor",
+    "data_over_place_other": "Bu cihazda hâlâ başka bir şey var.",
+    "request_not_known_unnamed": "İsteğiniz bu kişiye henüz ulaşmamış olabilir.",
+    "invites_group_called": "Grubun adı, yazdıkları şekliyle: {group}",
+    "setup_claim_binding_unsigned": "Bu cihaz sahiplenme talebini CIRIS kimliğinizle imzalayamadı, bu nedenle hiçbir şey sahiplenilmedi. Bir dakika bekleyin, ardından tekrar deneyin.",
+    "setup_claim_no_identity": "CIRIS kimliğiniz bu cihazda henüz yok, bu yüzden sahiplenme talebini imzalayacak hiçbir şey yoktu. Tekrar deneyin.",
+    "setup_claim_pin_refused": "Bu cihaz kendi sahiplenme PIN'ini kabul etmedi, bu nedenle hiçbir şey sahiplenilmedi. CIRIS'i kapatın, tekrar açın, ardından tekrar deneyin.",
+    "setup_claim_target_refused": "Bu cihaz sahiplenme talebini reddetti, bu yüzden henüz sizin değil. Bir dakika bekleyin, ardından tekrar deneyin.",
+    "setup_claim_target_unreachable": "Bu cihaz, sahiplenme talebini tamamlamak için kendi adresine ulaşamadı. Bir dakika bekleyin, ardından tekrar deneyin.",
+    "setup_claim_wrong_device": "Sahiplenme talebi farklı bir cihaza ulaştı, bu yüzden bu cihaz sahiplenilmedi.",
+    "contacts_add_sends_request": "Birini eklemek, onlara aynı zamanda bir sohbet isteği de gönderir.",
+    "contacts_saved": "{who} rehbere kaydedildi.",
+    "contacts_saved_unnamed": "Bu kişi rehbere kaydedildi.",
+    "request_sending": "İsteğiniz gönderiliyor.",
+    "request_not_sent": "İsteğiniz henüz gönderilmedi.",
+    "request_not_known": "İsteğiniz {who} adlı kişiye henüz ulaşmamış olabilir.",
+    "chats_unfinished": "Bu sohbet hiç tamamlanmadı. Onu kaldırabilirsiniz.",
+    "request_declined": "{who} isteğinizi reddetti.",
+    "request_declined_unnamed": "Bu kişi isteğinizi reddetti.",
+    "invite_unproven_who": "{who} olduğunu söyleyen biri",
+    "invite_unproven_cannot_tell": "Bu cihaz gerçekten onlar olup olmadığını anlayamıyor.",
+    "invite_decline_told": "Onlara reddettiğiniz bildirilecektir.",
+    "moderation_held_flag": "Bu odanın bir moderatörü bunu {class} olarak işaretledi. Görmeyi seçebilirsiniz.",
+    "moderation_held_gated": "Odanın üyeleri bir moderatörün bu içerik üzerindeki tutmasını kaldırdı, ancak içerik bu uyarının arkasında kalmaya devam ediyor. Görmeyi seçebilirsiniz.",
+    "moderation_held_removed": "Bu bildirildi ve 48 saat içinde kimse onu tutmadı, bu yüzden gösterilmiyor.",
+    "moderation_held_undecided": "Bu cihaz, bunun üzerindeki bir moderatör işaretini kontrol ederken bu tutuluyor. İşaret geçerli olmazsa gösterilir.",
+    "trust_not_reported": "Bildirilmedi",
+    "trust_not_available": "Kullanılamıyor",
+    "trust_not_checked": "Kontrol edilmedi: {count}",
+    "trust_nothing_wrong": "Hiçbir sorun bulunmadı.",
+    "trust_check_incomplete": "Bu sürümün dosyalarının kontrolü tamamlanmadı.",
+    "call_camera_in_use": "Kamera başlatılamadı çünkü başka bir program onu kullanıyor. O programı kapatın, ardından tekrar deneyin.",
+    "call_camera_not_started": "Kamera başlatılamadı, bu yüzden diğerleri sizi göremiyor.",
+    "call_microphone_not_started": "Mikrofon başlatılamadı, bu yüzden diğerleri sizi duyamıyor.",
+    "call_cannot_reach_others": "Bu cihaz bu aramadaki diğer kişilere ulaşamıyor.",
+    "direct_connect_title": "Diğer cihazların bu cihaza doğrudan bağlanmasına izin ver",
+    "direct_connect_ask_title": "Diğer cihazların bu cihaza doğrudan bağlanmasına izin verilsin mi?",
+    "direct_connect_allow": "İzin ver",
+    "direct_connect_body": "CIRIS, aramaların ve dosyaların bir aktarım olmadan bağlanabilmesi için yönlendiricinizden bu cihaza bir bağlantı noktası açmasını isteyebilir. İnternetteki yabancılar bu durumda bağlantı noktasını bulup bu cihazın herkese açık kimliğini, belki de sizinkini öğrenebilir; ancak mesajlarınızı veya dosyalarınızı okuyamazlar. Bağlandığınız kişiler internet adresinizi zaten görebilir; bu durum değişmez.",
+    "direct_connect_next_start": "CIRIS bir sonraki başlatıldığında etkili olur.",
+    "direct_connect_opened": "Yönlendiriciniz bağlantı noktasını açtı.",
+    "direct_connect_asking": "Yönlendiricinize soruluyor…",
+    "direct_connect_no_answer": "Yönlendiriciniz yanıt vermedi. Bazı yönlendiriciler bunu sunmaz veya kapalı tutar.",
+    "direct_connect_router_refused": "Yönlendiriciniz reddetti.",
+    "direct_connect_shared_address": "Yönlendiriciniz internete doğrudan bağlı değil: arada başka bir yönlendirici veya internet sağlayıcınız var, bu yüzden bu burada çalışamaz.",
+    "direct_connect_still_open": "Yönlendiriciniz bağlantı noktasını kapatmadı, bu yüzden en fazla iki saat boyunca veya yönlendirici yeniden başlayana kadar açık kalabilir.",
+    "data_over_section": "Baştan başla veya sil",
+    "data_over_helper": "Bu cihazı kendiniz mi kullanıyorsunuz? Baştan başlayın. Başka birine mi veriyorsunuz? Her şeyi silin.",
+    "data_start_over": "Baştan başla",
+    "data_start_over_desc": "Bu cihazdaki CIRIS verilerinizi siler ve ilk kurulumu yeniden çalıştırır. Anahtarınız korunur. Sohbetleriniz, gruplarınız ve kişileriniz de bu cihazdan silinir. İçlerindeki kişilere haber verilmez ve yazdıkları artık burada size ulaşmaz. Yeniden konuşmak için önce onlardan eski sohbetten ayrılmalarını isteyin, sonra birbirinizi yeniden ekleyin. CIRIS'i başka bir cihazda da kullanıyorsanız bunu yapmayın: sohbetleriniz orada çalışmaya devam eder.",
+    "data_start_over_confirm": "Bu cihazda baştan başlansın mı?",
+    "data_start_over_fact_who": "Bu cihazdaki CIRIS verileriniz.",
+    "data_starting_over": "Baştan başlanıyor…",
+    "data_erase_all": "Her şeyi sil",
+    "data_erase_all_desc": "Bu cihazdaki anahtarınız dahil tüm CIRIS verilerini siler. Yalnızca o anahtarın açabildiği her şey sonsuza dek kaybolur. Sohbetleriniz, gruplarınız ve kişileriniz de bu cihazdan silinir. İçlerindeki kişilere haber verilmez ve yazdıkları artık burada size ulaşmaz.",
+    "data_erase_all_confirm": "Bu cihazdaki her şey silinsin mi?",
+    "data_erase_all_fact_who": "Bu cihazdaki tüm CIRIS verileri ve anahtarınız.",
+    "data_erase_all_next": "İlk kurulum, yeni bir anahtarla tekrar çalışır.",
+    "data_erasing_all": "Siliniyor…",
+    "data_other_apps_kept": "Diğer uygulamalarınız ve dosyalarınız bundan etkilenmez.",
+    "data_no_undo": "Geri alınamaz.",
+    "data_start_over_ends_ownership": "Bu aynı zamanda bu cihaz üzerindeki sahipliğinizi de sona erdirir. Kurulum sırasında yeniden sahiplenebilirsiniz.",
+    "data_erase_all_ends_ownership": "Bu, aynı zamanda bu cihaz üzerindeki sahipliğinizi de sona erdirir.",
+    "data_fact_ownership": "Sahipliğiniz",
+    "data_act_refused": "Bu cihaz reddetti, bu yüzden hiçbir şey silinmedi.",
+    "data_start_over_reread_happened": "Bu cihaz artık yeniden kurulum istiyor, bu yüzden baştan başlama gerçekleşti.",
+    "data_start_over_reread_not": "Bu cihaz hâlâ kurulu, bu yüzden baştan başlama gerçekleşmedi.",
+    "data_start_over_reread_unreadable": "Bu cihaz şu anda okunamadı, bu yüzden baştan başlamanın gerçekleşip gerçekleşmediği hâlâ bilinmiyor.",
+    "data_erase_all_reread_happened": "Bu cihaz artık farklı bir anahtar bildiriyor, bu yüzden silme işlemi gerçekleşti.",
+    "data_erase_all_reread_not": "Bu cihaz hâlâ aynı anahtarı bildiriyor, bu yüzden silme işlemi gerçekleşmedi.",
+    "data_erase_all_reread_unreadable": "Anahtar şu anda okunamadı, bu yüzden silinip silinmediği hâlâ bilinmiyor.",
+    "data_start_over_not_complete": "Baştan başlama tamamlanmadı",
+    "data_erase_all_not_complete": "Silme işlemi tamamlanmadı",
+    "data_start_over_check_title": "Baştan başladıktan sonra",
+    "data_erase_all_check_title": "Her şeyi sildikten sonra",
+    "data_start_over_check_done": "Baştan başlama tamamlandı. Bu cihaz kurulum için hazır.",
+    "data_erase_all_check_done": "Silme işlemi tamamlandı. Bu cihaz, yeni bir anahtarla kurulmaya hazır.",
+    "data_start_over_check_not_done": "Baştan başlama, bu cihazdaki verileri kaldırmadı. Bu cihazda CIRIS'i güncelleyin, ardından tekrar baştan başlayın.",
+    "data_erase_all_check_not_done": "Silme işlemi bu cihazdaki verileri kaldırmadı. Bu cihazda CIRIS'i güncelleyin, sonra her şeyi tekrar silin.",
+    "data_start_over_not_back": "Bu cihazdaki CIRIS, baştan başlamanın ardından geri gelmedi.",
+    "data_erase_all_not_back": "Bu cihazdaki CIRIS, silme işleminden sonra geri gelmedi.",
+    "login_erase_all_body": "Bu, anahtar dahil olmak üzere bu cihazdaki tüm CIRIS verilerini siler ve ilk kurulumu yeniden çalıştırır. Yalnızca o anahtarın açabildiği her şey kalıcı olarak kaybolur. Diğer cihazlarınız etkilenmez, diğer uygulamalarınız ve dosyalarınız da etkilenmez. Bu işlem geri alınamaz.",
+    "login_start_over_hint": "Anahtarınızı korumak için oturum açın ve Veri altında Baştan başla'yı seçin.",
+    "login_erase_all_not_complete": "Silme işlemi tamamlanmadı. Bazı CIRIS verileri hâlâ burada. CIRIS'i tekrar açın ve bir kez daha silin.",
+    "login_erase_all_still_running": "CIRIS verileri silindi, ancak {address} adresindeki CIRIS hâlâ çalışıyor. Tamamlamak için yeniden başlatın.",
+    "login_wrong_account_ways_out": "{owner}\n\nCihaz sahibinin hesabıyla oturum açın veya CIRIS'in bu cihazda tuttuğu her şeyi silip yeniden kurun.",
+    "settings_ai_setup_again": "Yapay zeka asistanını yeniden kur",
+    "settings_ai_setup_again_desc": "Yapay zeka asistanının nasıl kurulduğunu değiştirir. Konuşmalarınız, hafızanız ve denetim günlükleriniz saklanır.",
+    "settings_ai_setup_again_confirm": "Yapay zeka asistanı yeniden kurulsun mu?",
+    "settings_ai_setup_again_body": "Bu, yapay zeka asistanının bu cihazdaki ayarlarını temizler ve kurulumu açar. Konuşmalarınız, hafızanız, denetim günlükleriniz ve anahtarınız saklanır. Verilerinizi temizlemek için Veri altındaki Baştan başlat veya Her şeyi sil seçeneğini kullanın.",
+    "settings_ai_setup_restarting": "Yeniden başlatılıyor…",
+    "trust_ai_setup_hint": "Olası bir 5/5 onay için bir yapay zeka asistanı kimlik anahtarı satın almak üzere, Ayarlar'da Yapay zeka asistanını yeniden kur seçeneğini seçin.",
+    "help_a_delete_my_data": "Veri'ye gidin. Baştan başla seçeneği bu cihazdaki CIRIS verilerinizi siler ve anahtarınızı korur. Her şeyi sil seçeneği anahtarınızı da siler. Orada telemetri izlerini kaldırabilir veya bir veri dışa aktarımı talep edebilirsiniz. Bu, GDPR Madde 17 yönergelerini izler.",
+    "sign_out_fact_back_how": "Giriş Yap ekranından, daha önce oturum açtığınız şekilde tekrar oturum açın. Her şeyi sil seçeneği de bu ekrandadır.",
+    "delegations_never_can": "Asla devredilmez: devretme, bu cihazın CIRIS verilerini silme, anlaşma durdurması. Bir vekil için bunlar her zaman reddedilir.",
+    "data_left_imported_skills": "Yapay zeka asistanına içe aktardığınız beceriler hâlâ bu cihazda.",
+    "data_left_skill_drafts": "İçe aktarmakta olduğunuz becerilerin taslakları hâlâ bu cihazda.",
+    "data_left_assistant_signing_secret": "Yapay zeka asistanının oturum açmalarını imzalamak için kullandığı sır hâlâ bu cihazda.",
+    "data_left_assistant_keys": "Yapay zeka asistanının sakladığı sırları korumak için kullandığı anahtar hâlâ bu cihazda.",
+    "data_left_assistant_folder_not_checked": "Bu cihaz, yapay zeka asistanının kendi klasörünü kontrol edemedi, bu nedenle orada hâlâ bir şey, muhtemelen bir anahtar, kalmış olabilir.",
+    "data_left_assistant_debug_recording": "Yapay zeka asistanıyla yapılan konuşmaların bir hata ayıklama kaydı hâlâ bu cihazda.",
+    "contacts_remove_ends_value": "Tüm cihazlarınızda kişilerinizden çıkarılırlar. Bağlantıyı sonlandırdığınız onların cihazlarına bildirilir.",
+    "contacts_remove_stays_value": "Paylaştığınız sohbetler ve gruplar kalır; ikiniz de orada yazmaya devam edebilirsiniz.",
+    "contacts_removed_everywhere": "{who} tüm cihazlarınızda kişilerinizden kaldırıldı.",
+    "contacts_removed_here_only": "{who} bu cihazın kişilerinden kaldırıldı. Diğer cihazlarınızda hâlâ görünebilir.",
+    "setup_you_name_before": "Bu, daha önce kullandığınız ad. CIRIS ID'nizi korumak için değiştirmeyin.",
+    "setup_you_name_before_changed": "Başka bir adla yeni bir CIRIS ID alırsınız ve tanıdığınız kişiler sizi tanımaz."
   },
   "prompts": {
     "formatters": {
@@ -6491,7 +6599,7 @@
     "reveal_failed": "Görüntüleme onayı kaydedilemedi, bu nedenle öğe gizli kalır.",
     "unknown_action": "bir odadaki bir öğe, reveal ile gösterilir",
     "not_a_moderator": "Bu odadaki içeriği yalnızca bu odayı yöneten biri işaretleyebilir veya işaretini kaldırabilir.",
-    "nothing_to_clear": "Bu odanın hiçbir moderatörü bu öğeyi işaretlememiş, bu nedenle kaldırılacak bir şey yok.",
+    "nothing_to_clear": "Bunun üzerinde kaldırılacak bir işaretiniz yok.",
     "unknown_class": "Bir öğe yalnızca bildirildi veya potansiyel olarak zararlı olarak işaretlenir, başka hiçbir şekilde değil.",
     "flag_failed": "Moderatörün kararı imzalanıp kaydedilemedi, bu nedenle hiçbir şey değişmedi.",
     "delegate_may_not_moderate": "Yetki devri alan bir oturum, sahibi adına işaretleyemez veya işareti kaldıramaz. Bir moderatörün kararı kendi anahtarıyla imzalanır.",
@@ -6504,7 +6612,16 @@
     "appeal_failed": "İtiraz imzalanıp kaydedilemedi, bu nedenle hiçbir şey değişmedi.",
     "nothing_to_take_down": "Bu öğenin kaldırılacak ayrı bir içeriği yok.",
     "takedown_needs_reason": "Bunu neden kaldırdığınızı kendi sözlerinizle belirtin.",
-    "takedown_failed": "Kaldırma işlemi imzalanıp kaydedilemedi, bu nedenle hiçbir şey değişmedi."
+    "takedown_failed": "Kaldırma işlemi imzalanıp kaydedilemedi, bu nedenle hiçbir şey değişmedi.",
+    "class_unknown": "Bu işaret türü bu odada kullanılmıyor.",
+    "malformed": "O istek anlaşılamadı.",
+    "item_not_found": "O mesaj ya da dosya bu odada değil.",
+    "nothing_to_reveal": "Bunun üzerinde tutulan hiçbir şey yok.",
+    "nothing_to_hide": "Bunu görmeyi seçmediniz, bu yüzden geri alınacak bir şey yok.",
+    "undecided": "Bu odanın işaretleri şu anda okunamıyor. Birazdan tekrar deneyin.",
+    "delegate_may_not_act": "Bu oturum açma, sahibi adına hareket eder ve buna işaretleme veya tutulan mesajları görmeyi seçme dahil değildir.",
+    "delegation_denied": "Bu oturum açma bu odayı okuyamaz.",
+    "cannot_be_shown": "Bu bildirildi ve 48 saat içinde kimse onu saklamadı, bu yüzden gösterilmiyor."
   },
   "operator": {
     "carriage": {
@@ -6896,7 +7013,8 @@
       "ambiguous_name": "Bu giriş adı bu cihazda birden fazla hesaba ait, bu nedenle onunla oturum açmak bir tahmin olur. Bunun yerine hesap kimliğinizi kullanın ya da bu cihazın sahibinden çakışmayı çözmesini isteyin.",
       "invalid_credentials": "geçersiz kimlik bilgileri",
       "no_password_set": "bu hesap için parola belirlenmemiş",
-      "store_unavailable": "Bu cihaz kimlik deposunu okuyamadı, bu nedenle oturum açma tamamlanamadı. Bu, hesabınızla değil, bu cihazla ilgili bir sorun."
+      "store_unavailable": "Bu cihaz kimlik deposunu okuyamadı, bu nedenle oturum açma tamamlanamadı. Bu, hesabınızla değil, bu cihazla ilgili bir sorun.",
+      "body_invalid": "Oturum açma isteği okunamadı, bu nedenle oturum açmadınız. Tekrar deneyin."
     },
     "not_signed_in": "Oturum açmadınız. Bu cihazın sahibi olarak oturum açın, ardından tekrar deneyin.",
     "not_the_owner": "Oturum açtınız, ancak bu cihazın sahibi olarak değil. Bu işlem sahip hesabını (tam erişim) gerektirir.",
@@ -6943,7 +7061,8 @@
     },
     "session": {
       "invalid_token": "bu düğümün ürettiği bir oturum belirteci değil — çıkış yapılacak bir şey yok",
-      "missing_bearer": "eksik veya hatalı biçimlendirilmiş taşıyıcı (bearer) belirteci"
+      "missing_bearer": "eksik veya hatalı biçimlendirilmiş taşıyıcı (bearer) belirteci",
+      "inactive": "Oturumunuz sona erdi. Tekrar oturum açın."
     },
     "session_expired": "Oturumunuz artık geçerli değil. Devam etmek için tekrar oturum açın.",
     "owner_gate": {
@@ -6984,6 +7103,9 @@
       "session_invalid": "geçersiz ya da süresi dolmuş oturum",
       "store_unavailable": "Bu cihaz şu anda bir oturum açmayı tutamıyor (mühürlü oturum deposu açık değil).",
       "unknown": "Bu cihaz artık oturum açık tutulmuyor. Tekrar oturum açın."
+    },
+    "owner_hint": {
+      "store_unavailable": "Bu cihaz şu anda kime ait olduğunu okuyamadı. Kısa süre sonra tekrar deneyin."
     }
   },
   "setup_validation_age_required": "Lütfen yaş aralığınızı seçin.",
@@ -7021,6 +7143,36 @@
       "bad_request": "Bir sahip anahtarı ve tam olarak bir anahtar konumu (bir USB anahtarı veya bir tohum) gereklidir.",
       "wrong_key": "Token üzerindeki anahtar, seçtiğiniz sahip değil. Hiçbir şey imzalanmadı.",
       "sign_failed": "Token imzalanmadı. Hiçbir taslak oluşturulmadı."
+    },
+    "owner_session_required": "Yalnızca bu cihazın sahibi, kendisi için bekleyenleri görebilir. Sahip olarak oturum açın.",
+    "delegate_may_not_act": "Bu oturum açma, sahip adına hareket ediyor ve bu, onlar için bekleyenleri görmeyi kapsamıyor. Sahibin kendisinin oturum açması gerekir.",
+    "canonical_no_head": "Bu cihazda yürürlükte tek bir güven kökü yok, bu nedenle eklenecek bir şey yok.",
+    "canonical_unknown": "Bu cihaz böyle beklemede bir güven kökü tutmuyor.",
+    "canonical_unavailable": "Bu cihaz şu anda güven kökünü okuyamıyor. Kısa süre sonra tekrar deneyin.",
+    "canonical_bad_request": "Bu teklif okunamadı. Hiçbir şey gönderilmedi.",
+    "canonical_not_a_holder": "Bu anahtar, yürürlükteki güven kökünün sahiplerinden biri değil.",
+    "canonical_not_this_proposal": "Bu imza farklı bir teklif üzerine atılmış. Hiçbir şey gönderilmedi.",
+    "canonical_refused": "Güven kökünün kuralları bu teklife izin vermiyor. Hiçbir şey değişmedi.",
+    "canonical_seat_refused": "Eklenecek sunuculardan birinin kaydı geçerli değil. Hiçbir şey değişmedi.",
+    "device": {
+      "owner_session_required": "Önce bu cihazın sahibi olarak oturum açın.",
+      "delegate_may_not_act": "Bu oturum açma, sahibi adına hareket eder ve bu, bir anlaşma sahibi olarak hareket etmeyi kapsamaz. Kendiniz olarak oturum açın.",
+      "not_a_holder": "Bu anahtar, anlaşmanın sahip anahtarlarından biri değil, bu nedenle bir tatbikat veya durdurma çalıştıramaz.",
+      "holders_not_judged": "Bu cihaz şu anda sahiplerin kim olduğunu kontrol edemedi. Hiçbir şey gönderilmedi. Kısa süre sonra tekrar deneyin.",
+      "draft_unknown": "Bu taslak kayboldu ya da çok eski. Yeniden başlayın.",
+      "already_submitted": "Bu zaten gönderildi. Tekrar yapmak için yeni bir tane başlatın.",
+      "kind_mismatch": "Bu taslak başka bir eylem için. Yeniden başlayın.",
+      "wrong_slot_key": "Bu, bunun için yapılmış güvenlik anahtarı değil. O sahibin anahtarını kullanın.",
+      "wrong_second_half": "Bu, bu güvenlik anahtarına ait USB bellek değil. Eşleşen olanı kullanın.",
+      "second_half_unreadable": "USB bellek üzerindeki anahtar dosyası okunamadı. Hiçbir şey imzalanmadı.",
+      "wrapped_not_served": "Bu bellekteki anahtar dosyası kilitli ve bu cihaz onu güvenli şekilde açamıyor. Hiçbir şey imzalanmadı.",
+      "second_half_loopback_only": "Bunu USB belleğin takılı olduğu cihazda yapın. Hiçbir şey imzalanmadı.",
+      "bad_signature": "Güvenlik anahtarının imzası eşleşmiyor. Hiçbir şey gönderilmedi. Tekrar deneyin.",
+      "bad_mldsa_signature": "İkinci imza eşleşmiyor. Hiçbir şey gönderilmedi. Tekrar deneyin.",
+      "mldsa_signature_malformed": "İkinci imza eksik. Hiçbir şey gönderilmedi. Tekrar deneyin.",
+      "draft_failed": "Bu cihaz bunu hazırlayamadı. Hiçbir şey gönderilmedi. Tekrar deneyin.",
+      "no_randomness": "Bu cihaz bunu hazırlayamadı. Hiçbir şey gönderilmedi. Tekrar deneyin.",
+      "bad_request": "Bu istek anlaşılamadı. Hiçbir şey gönderilmedi."
     }
   },
   "trust_root": {
@@ -7036,7 +7188,12 @@
     "not_a_seat": "Bu düğüm, güncel genesis'te sayılan bir koltuk değil.",
     "withdraw_failed": "Bu düğüm, o güven köküne verdiği kabulü geri çekemedi.",
     "head_unknown": "Bu cihazın geçmişinde bu parmak izine sahip bir güven paketi yok.",
-    "later_bundle_unconfirmed": "Bu cihazda zaten bir güven paketi var. Daha yeni bir tanesini almak için onu onaylayın."
+    "later_bundle_unconfirmed": "Bu cihazda zaten bir güven paketi var. Daha yeni bir tanesini almak için onu onaylayın.",
+    "accept_failed": "Bu cihaz bu güven kökünü kabul edemedi.",
+    "no_owner": "Bu cihazın henüz bir sahibi yok, bu nedenle adına bir güven kökü kabul edilecek kimse yok.",
+    "not_held": "Bu cihaz bu güven kökünü tutmuyor, bu nedenle burada kabul edilemez.",
+    "not_in_force": "Bu cihaz bu güven kökünün kayıtlarını tutuyor, ancak bunlar burada henüz yürürlükte değil, bu nedenle kabul edilemez.",
+    "owner_pen_unavailable": "Sahibin anahtarı bu cihazda açılamıyor. Güven kökünü, onu tutan bir cihazda kabul edin."
   },
   "setup_validation_trace_consent_required": "Lütfen izleri gönderip göndermeyeceğinizi seçin.",
   "chat": {
@@ -7078,7 +7235,8 @@
     "epoch_closed": "Bu işlem yapılırken odanın anahtarı değişti. Tekrar deneyin.",
     "not_the_author": "Bir mesajı yalnızca onu yazan kişi değiştirebilir, geri çekebilir veya yalanlayabilir.",
     "contact_is_a_node": "Bu kişi bir cihaz, bir insan değil, bu yüzden sohbet edecek kimse yok. Kişiden iletişim kodunu isteyin: Kişiler → Kodumu paylaş.",
-    "device_list_unreadable": "Bu cihaz şu anda cihaz listenizi okuyamıyor. Birazdan tekrar deneyin."
+    "device_list_unreadable": "Bu cihaz şu anda cihaz listenizi okuyamıyor. Birazdan tekrar deneyin.",
+    "no_device_list": "Bu üye bir kişinin cihazıyla eşleştirilemiyor, bu nedenle odadan bu şekilde ayrılamaz."
   },
   "contacts": {
     "awaiting_consent": "Kabul etmelerini bekliyoruz. Yeniden denenecek bir şey yok: bu, onlar kabul ettiğinde tamamlanır.",
@@ -7514,7 +7672,10 @@
     "password_not_forwarded": "bir parola yalnızca yazıldığı cihazda ayarlanır; başka bir cihazı sahiplenmek parola gerektirmez — kanıt imzalı sahiplik bağlamasıdır ve sahibi orada federasyon kimliğiyle oturum açar",
     "signer_unavailable": "Sahiplenme talebini imzalamak için kimliğiniz açılamadı.",
     "target_refused": "Diğer cihaz sahiplenmeyi reddetti.",
-    "target_unreachable": "Diğer cihaza erişilemedi. Açık ve erişilebilir olduğundan emin olup tekrar deneyin."
+    "target_unreachable": "Diğer cihaza erişilemedi. Açık ve erişilebilir olduğundan emin olup tekrar deneyin.",
+    "did_not_land": "Bu cihazın hâlâ bir sahibi yok, bu nedenle sahiplenme gerçekleşmedi. Tekrar deneyin.",
+    "node_too_old": "Bu cihazdaki CIRIS, zaten bir sahibi olup olmadığını söyleyemeyecek kadar eski. Bu cihazdaki CIRIS'i güncelleyin, ardından tekrar deneyin.",
+    "key_record_missing": "Bu cihaz anahtarınızı tutuyor ama ona eşlik eden kaydı tutmuyor, bu nedenle henüz bu anahtarla sahiplenilemiyor. İnternete bağlanıp tekrar deneyin ya da anahtarı yedeğinizden geri yükleyin."
   },
   "session": {
     "state": {
@@ -7581,7 +7742,7 @@
     "device_class_unknown": "Bu tür bir cihaz, bir kişinin cihazı olabilecek türden değil.",
     "expired": "Kodu zamanında kimse onaylamadı. Her iki cihazda da yeniden başlayın.",
     "join_in_flight": "Bu cihaz zaten katılmak için istek gönderiyor. Bu isteğin tamamlanmasını bekleyin ya da isteği iptal edin.",
-    "join_pending": "O cihazın tamamlanmayı bekleyen bir katılma isteği zaten var.",
+    "join_pending": "Bu cihazın zaten bekleyen bir isteği var. Bir süre bekleyin, ardından yeni bir kod oluşturup tekrar deneyin.",
     "malformed_body": "Cihaz ekleme isteği hatalı biçimlendirilmiş.",
     "malformed_code": "Bu kod eksiksiz ulaşmadı. Diğer cihazınızda kodu yeniden gösterin ve yeni kodu kullanın.",
     "node_owned_by_another": "Bu cihaz zaten başka birine ait, bu yüzden sahipliği değiştirilmeden size eklendi.",
@@ -7605,7 +7766,8 @@
     "voice_not_the_devices": "Yeni cihazın yanıtı kendisine ait değil.",
     "session_not_ready": "Bu cihaz henüz size ait değil, bu nedenle alınacak bir oturum açma yok.",
     "session_pickup_invalid": "Bu oturum açma yalnızca katılmayı isteyen uygulama tarafından alınabilir.",
-    "session_collected": "Bu cihazın oturum açma isteği zaten alındı ya da süresi doldu. Anahtarınızla oturum açın."
+    "session_collected": "Bu cihazın oturum açma isteği zaten alındı ya da süresi doldu. Anahtarınızla oturum açın.",
+    "invite_being_answered": "Cihazlarınızdan biri şu anda bu daveti yanıtlıyor."
   },
   "sign_owner_binding": {
     "bad_request": "Bu sahiplik bağlaması isteği okunamadı.",
@@ -7768,7 +7930,8 @@
     "split_engine_awaits_persist": "Bu düğüm, bölünmüş bir ana düğümde henüz kendi adına imza atamıyor."
   },
   "self_identity": {
-    "alias_held": "Bu ev bu adla bir anahtarı zaten tutuyor."
+    "alias_held": "Bu ev bu adla bir anahtarı zaten tutuyor.",
+    "owner_unreadable": "Bu cihaz kime ait olduğunu okuyamadı, bu nedenle hiçbir anahtar oluşturulmadı."
   },
   "server": {
     "not_in_0_6": "Bu, bu sürümde henüz kullanılamıyor."
@@ -7813,7 +7976,12 @@
     "store_unavailable": "Bu ad şu anda kaydedilemedi. Tekrar deneyin."
   },
   "ceremony": {
-    "mesh_not_running": "Bu cihaz henüz ağa bağlı değil. Birazdan tekrar deneyin."
+    "mesh_not_running": "Bu cihaz henüz ağa bağlı değil. Birazdan tekrar deneyin.",
+    "owner_only": "Bunu yalnızca bu cihazın sahibi yapabilir. Sahip olarak oturum açın ya da bunu cihazın kendisinde yapın.",
+    "no_plan": "Üzerinde anlaşılan plan bu istekte eksikti, bu nedenle hiçbir taslak hazırlanmadı.",
+    "not_a_holder": "Bu anahtar, yürürlükteki güven kökünün sahiplerinden biri değil.",
+    "refused": "Bu cihaz bu adımı kabul etmedi. Hiçbir şey değiştirilmedi.",
+    "bad_request": "Bu adım anlaşılamadı. Hiçbir şey değiştirilmedi."
   },
   "device": {
     "removal_unavailable": "Bu cihaz şu anda bir cihazı kaldırma üzerinde çalışamıyor. Birazdan tekrar deneyin.",
@@ -7830,5 +7998,81 @@
   "audit_integrity": "Bütünlük",
   "audit_integrity_intact": "Bozulmamış",
   "audit_integrity_not_intact": "Bozulmuş",
-  "audit_integrity_not_verified": "Doğrulanmadı"
+  "audit_integrity_not_verified": "Doğrulanmadı",
+  "self_manifest": {
+    "verified": "Bu sürümün dosyaları yayımlanan kayıtla eşleşiyor.",
+    "files_match_with_caches": "Yayımlanan her dosya değişmedi. Python ayrıca bu cihazda kendi çalışma kopyalarını da oluşturdu ({caches}). Bunlar yayımlanan kayıtta yer almadığından kontrol edilmediler.",
+    "files_differ": "Bu sürümün bazı dosyaları yayımlanmış kayıttan farklı. Bu sürümü resmi kaynağından yeniden yükleyin.",
+    "record_withdrawn": "Bu sürümün yayımlanan kaydı geri çekildi. En son sürüme güncelleyin.",
+    "row_refused": "Bu sürümün kaydı kabul edilmiyor, bu nedenle dosyaları kontrol edilemiyor. En son sürüme güncellemeniz önerilir.",
+    "approval_refused": "Bu sürüm için yayın onayı kabul edilmiyor, bu nedenle dosyaları kontrol edilemiyor. En son sürüme güncellemeniz önerilir.",
+    "not_registered": "Bu sürüme ait yayımlanmış bir kayıt bulunamadı, bu nedenle dosyaları kontrol edilemiyor. Herhangi bir sorun olduğu bilinmiyor.",
+    "nobody_asked_yet": "Bu cihaz bu sürümün kaydını henüz isteyemedi. Kendiliğinden tekrar deneyecek. Herhangi bir sorun olduğu bilinmiyor.",
+    "record_superseded": "Bu sürümün yayımlanan kaydı değiştirildi ve yenisi buraya henüz ulaşmadı. Bu cihaz kendiliğinden tekrar kontrol edecek. Herhangi bir sorun olduğu bilinmiyor.",
+    "row_waiting": "Bu sürümün kaydı hâlâ ulaşıyor. Bu cihaz kendiliğinden tekrar kontrol edecek. Herhangi bir sorun olduğu bilinmiyor.",
+    "blob_not_held": "Bu sürümün dosya listesi hâlâ ulaşıyor. Bu cihaz kendiliğinden tekrar kontrol edecek. Yanlış olduğu bilinen bir şey yok.",
+    "approval_not_held": "Bu sürüm için yayın onayı hâlâ ulaşıyor. Bu cihaz kendiliğinden tekrar kontrol edecek. Yanlış olduğu bilinen bir şey yok.",
+    "approval_waiting": "Bu sürüm için yayın onayı hâlâ doğrulanıyor. Bu cihaz kendiliğinden tekrar kontrol edecek. Yanlış olduğu bilinen bir şey yok.",
+    "store_unavailable": "Bu cihaz kendi kayıtlarını şu anda okuyamadı. Kendiliğinden tekrar deneyecek. Herhangi bir sorun olduğu bilinmiyor.",
+    "not_checked_yet": "Bu cihaz dosyalarını henüz kontrol etmedi. Kısa süre içinde bunu kendiliğinden yapacak. Herhangi bir sorun olduğu bilinmiyor.",
+    "cannot_compare_yet": "Bu sürüm yayımlanmış olarak kayıtlı. Henüz kendi dosyalarını bu kayıtla karşılaştıramıyor.",
+    "install_folder_unreadable": "Bu sürüm yayımlanmış olarak kayıtlı, ancak bu cihaz yüklü olduğu klasörü okuyamadığı için dosyaları karşılaştırılmadı. Herhangi bir sorun olduğu bilinmiyor.",
+    "files_unreadable": "Bu sürüm yayımlanmış olarak kayıtlı, ancak dosyalarından bazıları okunamadığı için karşılaştırma tamamlanamadı. Başka bir sorun olduğu bilinmiyor.",
+    "record_unusable": "Bu sürüm yayımlanmış olarak kayıtlı, ancak bu kayıt dosyaları karşılaştırmak için kullanılamıyor. Dosyalarla ilgili herhangi bir sorun olduğu bilinmiyor.",
+    "no_installed_tree": "Bu cihaz nereye yüklü olduğunu bulamadı, bu nedenle dosyaları kontrol edilemiyor. Herhangi bir sorun olduğu bilinmiyor.",
+    "phone_app": "Telefonlarda uygulama mağazası uygulamayı yeniden paketlediğinden, dosyaları yayımlanan kayıtla karşılaştırılamıyor. Herhangi bir sorun olduğu bilinmiyor.",
+    "standalone_binary": "Bu tür bir kurulum henüz yayımlanan bir kayıtla karşılaştırılamıyor. Herhangi bir sorun olduğu bilinmiyor.",
+    "comparison_stopped": "Bu cihaz dosyalarını karşılaştırmaya başladı ancak bitiremedi. Tekrar kontrol etmesini isteyin. Yanlış olduğu bilinen bir şey yok."
+  },
+  "system_data": {
+    "ownership_not_ended": "Buradaki verileriniz silindi, ancak anahtarınız bu cihazda olmadığı için bu cihaz üzerindeki sahipliğiniz sonlandırılamadı. Siz sonlandırana kadar bu cihaz hâlâ size aitmiş gibi görünebilir. Sonlandırmak için anahtarınızın bulunduğu bir cihazda CIRIS'i açın, Ben'e, ardından Cihazlarım'a gidin ve bu cihazı serbest bırakın.",
+    "ownership_end_failed": "Hiçbir şey silinmedi. Bu cihaz üzerindeki sahipliğinizi sonlandıramadı ve şimdi silinmesi, cihazın hâlâ size aitmiş gibi görünmesine neden olur. Tekrar deneyin. Sorun sürerse, bu cihazın günlüğü nedenini belirtir."
+  },
+  "proxy": {
+    "agent_not_answering": "Bu cihazdaki yapay zeka asistanı şu anda yanıt vermiyor.",
+    "agent_answer_not_passed": "Yapay zeka asistanı yanıt verdi, ancak bu cihaz yanıtı iletemedi."
+  },
+  "block": {
+    "inviter_refused": "Bu daveti gönderen kişiyi engellediniz. Kabul etmek için engeli kaldırın ya da daveti reddedin.",
+    "refusal_undecided": "Bu cihaz, bunu gönderen kişiyi engelleyip engellemediğinizi henüz söyleyemiyor. Kısa süre sonra tekrar deneyin.",
+    "refusal_unreadable": "Bu cihaz, bunu gönderen kişiyi engelleyip engellemediğinizi kontrol edemedi. Hiçbir şey gönderilmedi."
+  },
+  "peer": {
+    "block_self": "Kendinizi engelleyemezsiniz.",
+    "block_malformed": "Bu engelleme yapılamadı. Hiçbir şey değişmedi.",
+    "block_store_unavailable": "Bu cihaz şu anda engellemeyi kaydedemedi. Hiçbir şey değişmedi.",
+    "trust_malformed": "Bu, bu cihazın bildiği bir güven ayarı değil. Hiçbir şey değişmedi."
+  },
+  "connect": {
+    "looking": "Bu kişinin cihazları aranıyor.",
+    "nobody_to_ask": "Bu cihaz, bu kişiyi bulmaya yardımcı olabilecek kimseye bağlı değil. Kendiliğinden tekrar deniyor.",
+    "key_not_found": "Bu kişinin cihazları henüz bulunamadı. Bu cihaz aramaya devam ediyor.",
+    "rows_not_kept": "Bu kişi bulundu, ancak ayrıntıları henüz bu cihaza ulaşmadı. Denemeye devam ediyor.",
+    "no_answer": "Bu kişiyi bulmaya yardımcı olabilecek kimse henüz yanıt vermedi. Bu cihaz kendiliğinden tekrar deniyor.",
+    "not_connected": "Bu cihaz şu anda bağlı değil. Bağlandığında istek gönderilir.",
+    "no_route_yet": "Bu kişinin cihazına ulaşmanın henüz bir yolu yok. Bu cihaz denemeye devam ediyor.",
+    "busy_there": "Karşı taraf meşgul. Bu cihaz bir dakika içinde tekrar dener.",
+    "device_not_ready": "Bu cihaz henüz üzerine düşeni yapamadı. Kendiliğinden tekrar dener.",
+    "cannot_sign": "Bu cihaz şu anda sizin adınıza imzalayamıyor. İstek, mümkün olduğunda devam eder.",
+    "device_on_hold": "Cihazlarınızdan biri bu cihazın kaldırılmasını istedi. Siz buna yanıt verene kadar, bu cihaz kendiliğinden hiçbir şey göndermez.",
+    "cancelled": "Bu isteği iptal ettiniz.",
+    "contact_removed": "Bu kişiyi kişilerinizden kaldırdınız, bu nedenle istek durduruldu.",
+    "blocked": "Bu kişiyi engellediniz, bu nedenle ona hiçbir istek gitmiyor. Önce engeli kaldırın.",
+    "id_unreadable": "Bu kişinin kimliği okunamıyor, bu nedenle istek gönderilemiyor.",
+    "in_blocked": "Bu kişiyi engellediniz, bu nedenle isteği gösterilmiyor.",
+    "in_ignored": "Bu kişinin kişi isteğini yok saydınız, bu nedenle gösterilmiyor.",
+    "in_declined_before": "Bu kişinin davetine daha önce hayır dediniz, bu nedenle tekrar gösterilmiyor.",
+    "in_answered_before": "Bu daveti zaten yanıtladınız.",
+    "in_waits_on_details": "Yanıt verebilmeniz için bu cihaz bu kişi hakkında daha fazla ayrıntı bekliyor.",
+    "in_not_readable": "Bu cihazın okuyamadığı bir davet geldi.",
+    "in_for_someone_else": "Başka biri için yapılmış bir davet geldi.",
+    "in_not_saved": "Bir davet geldi, ancak bu cihaz onu kaydedemedi.",
+    "still_trying": "Davet henüz gönderilmedi. Bu cihaz kendiliğinden denemeye devam ediyor.",
+    "still_preparing": "Bu sohbet bu cihazda hâlâ hazırlanıyor. Birazdan tekrar deneyin.",
+    "not_found": "Bu cihazda böyle bir istek yok.",
+    "owner_only": "Bağlantı isteklerinizi yalnızca siz görebilir ve değiştirebilirsiniz."
+  },
+  "rooms": {
+    "device_not_live": "O cihaz artık etkin değil."
+  }
 }

@@ -4434,7 +4434,7 @@
     "setup_step_anchor_done_plain": "Utambulisho wa wakala huu umetiwa nanga kwenye kiolezo chake kilichotiwa saini.",
     "setup_step_mint_held": "Inatumia ufunguo ambao kifaa hiki tayari kinao: {key}.",
     "setup_step_mint_held_no_id": "Inatumia ufunguo ambao nyumba hii tayari inaushikilia chini ya jina {alias}. Kitambulisho chake cha ufunguo hakikuweza kusomwa bila tokeni ya maunzi.",
-    "setup_alias_held_not_active": "Kifaa hiki tayari kina ufunguo wenye jina hilo, lakini si ufunguo ambao kifaa hiki hutia saini nao. Hakuna kilichodaiwa. Chagua jina lingine.",
+    "setup_alias_held_not_active": "Jina hili lilitumika awali kwenye kifaa hiki, na CIRIS ID ambayo hakiwezi kuirudia. Chagua jina lingine.",
     "setup_alias_held_wrong_kind": "Kifaa hiki tayari kina ufunguo wenye jina hilo, lakini ni aina tofauti ya ufunguo kuliko uliouchagua. Hakuna kilichodaiwa. Chagua jina lingine.",
     "setup_alias_held_unverified": "Kifaa hiki tayari kina ufunguo wenye jina hilo, na hakuna jibu lililosema ni ufunguo gani, kwa hivyo programu hii haiwezi kuthibitisha kuwa ndio uliochagua. Hakuna kilichodaiwa. Chagua jina lingine.",
     "setup_step_anchor_refused": "Utambulisho wa wakala huu haujatiwa nanga kwenye kiolezo chake kilichotiwa saini. Wakala alikataa idhini.",
@@ -4606,7 +4606,7 @@
     "setup_agent_key_hint": "Unahifadhiwa kwenye kifaa hiki na kutumwa tu kwa mtoa huduma wako.",
     "setup_agent_base_url": "Anwani",
     "setup_agent_model": "Muundo",
-    "setup_agent_model_hint": "Acha wazi ili kutumia chaguo-msingi la mtoa huduma.",
+    "setup_agent_model_hint": "Muundo ambao msaidizi wa AI atatumia. Andika jina lake, au chagua mmoja kutoka kwenye orodha ya mtoaji mara ufunguo utakapokaguliwa.",
     "setup_agent_test": "Jaribu muunganisho",
     "setup_agent_test_ok": "Inafanya kazi.",
     "setup_agent_test_failed": "Hilo halikufanya kazi. Angalia ufunguo na anwani.",
@@ -4931,7 +4931,115 @@
     "data_assistant_files_removed_remote": "Inaondoa mazungumzo, kumbukumbu na mipangilio, magogo na data ya zamani iliyohifadhiwa kwenye kifaa hiki.",
     "data_provider_key_remote": "Ufunguo wa mtoa huduma wa AI huenda umewekwa na yeyote anayeendesha CIRIS hii kwa ajili yako. Ikiwa ndivyo, hii haiuondoi.",
     "data_check_stopped_remote": "CIRIS imesimama. Ianzishe tena ili kuisanidi. Ikiwa mtu mwingine anaiendesha kwa ajili yako, wasiliana naye: lazima aianzishe na akupe PIN mpya ya kudai.",
-    "data_erase_agent_id_unread": "Kitambulisho cha msaidizi wa AI hakikuweza kusomwa kutoka kwenye kifaa hiki. Kiandike hapa ili kufuta athari zake."
+    "data_erase_agent_id_unread": "Kitambulisho cha msaidizi wa AI hakikuweza kusomwa kutoka kwenye kifaa hiki. Kiandike hapa ili kufuta athari zake.",
+    "settings_ai_setup_again_confirm": "Sanidi msaidizi wa AI tena?",
+    "settings_ai_setup_again_body": "Hii inafuta mipangilio ya msaidizi wa AI kwenye kifaa hiki na kufungua usanidi. Mazungumzo yako, kumbukumbu, kumbukumbu za ukaguzi na ufunguo wako yanabaki. Ili kufuta data yako, tumia Anza upya au Futa kila kitu chini ya Data.",
+    "settings_ai_setup_restarting": "Inaanzisha upya…",
+    "trust_ai_setup_hint": "Ili kununua ufunguo wa utambulisho wa msaidizi wa AI kwa ushuhuda unaowezekana wa 5/5, chagua Sanidi msaidizi wa AI tena kwenye Mipangilio",
+    "help_a_delete_my_data": "Nenda kwenye Data. Anza upya inafuta data yako ya CIRIS kwenye kifaa hiki na kubaki na ufunguo wako. Futa kila kitu inafuta ufunguo wako pia. Unaweza pia kuondoa athari za telemetria au kuomba uhamisho wa data hapo. Hii inafuata miongozo ya GDPR Kifungu cha 17.",
+    "sign_out_fact_back_how": "Ingia tena kwenye skrini ya Ingia, kwa njia uliyoingia hapo awali. Chaguo la \"Futa kila kitu\" pia lipo kwenye skrini hiyo.",
+    "delegations_never_can": "Kamwe haikabidhiwi: kukabidhi, kufuta data ya CIRIS ya kifaa hiki, kusimamisha accord. Haya daima yanakataliwa kwa mkabidhiwa.",
+    "data_over_erased_title": "Data yako ya CIRIS ilifutwa",
+    "data_over_attention_label": "Inahitaji uangalizi wako",
+    "data_over_place_other": "Kitu kingine bado kiko kwenye kifaa hiki.",
+    "call_camera_in_use": "Kamera haikuweza kuanzishwa kwa sababu programu nyingine inaitumia. Funga programu hiyo, kisha jaribu tena.",
+    "call_camera_not_started": "Kamera haikuweza kuanzishwa, hivyo wengine hawawezi kukuona.",
+    "call_microphone_not_started": "Maikrofoni haikuweza kuanzishwa, hivyo wengine hawawezi kukusikia.",
+    "call_cannot_reach_others": "Kifaa hiki hakiwezi kuwafikia wengine kwenye simu hii.",
+    "direct_connect_title": "Ruhusu vifaa vingine kuunganishwa na hiki moja kwa moja",
+    "direct_connect_ask_title": "Ruhusu vifaa vingine kuunganishwa na hiki moja kwa moja?",
+    "direct_connect_allow": "Ruhusu",
+    "direct_connect_body": "CIRIS inaweza kuomba router yako kufungua bandari kwa kifaa hiki, ili simu na faili ziunganishwe bila kipitishio. Wageni mtandaoni wanaweza kisha kuipata bandari hiyo na kujua kitambulisho cha umma cha kifaa hiki, na huenda chako pia, lakini hawawezi kusoma jumbe au faili zako. Watu unaounganishwa nao tayari wanaweza kuona anwani yako ya intaneti; hiyo inabaki vile vile.",
+    "direct_connect_next_start": "Inaanza kufanya kazi wakati ujao CIRIS itakapoanza.",
+    "direct_connect_opened": "Router yako imefungua bandari.",
+    "direct_connect_asking": "Inauliza router yako…",
+    "direct_connect_no_answer": "Router yako haikujibu. Baadhi ya router hazitoi huduma hii, au zimeizima.",
+    "direct_connect_router_refused": "Router yako imekataa.",
+    "direct_connect_shared_address": "Router yako haijaunganishwa moja kwa moja na intaneti: kuna router nyingine au mtoa huduma wako wa intaneti katikati, kwa hivyo hii haiwezi kufanya kazi hapa.",
+    "direct_connect_still_open": "Router yako haikufunga bandari, kwa hivyo inaweza kubaki wazi kwa hadi saa mbili, au mpaka router itakapoanzishwa upya.",
+    "invites_group_called": "Jina la kikundi, kama walivyoliandika: {group}",
+    "setup_claim_binding_unsigned": "Kifaa hiki hakikuweza kutia saini dai kwa kutumia CIRIS ID yako, kwa hivyo hakuna kilichodaiwa. Subiri dakika moja, kisha jaribu tena.",
+    "setup_claim_no_identity": "CIRIS ID yako haipo kwenye kifaa hiki bado, kwa hivyo hakukuwa na kitu cha kutia saini dai hilo. Jaribu tena.",
+    "setup_claim_pin_refused": "Kifaa hiki hakikukubali PIN yake yenyewe ya dai, kwa hivyo hakuna kilichodaiwa. Funga CIRIS, ifungue tena, kisha jaribu tena.",
+    "setup_claim_target_refused": "Kifaa hiki kilikataa dai hilo, kwa hivyo bado si chako. Subiri dakika moja, kisha jaribu tena.",
+    "setup_claim_target_unreachable": "Kifaa hiki hakikuweza kufikia anwani yake yenyewe ili kumaliza dai hilo. Subiri dakika moja, kisha jaribu tena.",
+    "setup_claim_wrong_device": "Dai hilo lilifika kwenye kifaa kingine, kwa hivyo hiki hakikudaiwa.",
+    "contacts_add_sends_request": "Kumuongeza mtu pia humtumia ombi la kuzungumza.",
+    "contacts_saved": "{who} amehifadhiwa kama mawasiliano.",
+    "contacts_saved_unnamed": "Mtu huyu amehifadhiwa kama mawasiliano.",
+    "request_sending": "Ombi lako linatumwa.",
+    "request_not_sent": "Ombi lako bado halijatumwa.",
+    "request_not_known": "Ombi lako huenda halijamfikia {who} bado.",
+    "chats_unfinished": "Mazungumzo haya hayakuwahi kukamilika. Unaweza kuyaondoa.",
+    "request_declined": "{who} amekataa ombi lako.",
+    "request_declined_unnamed": "Mtu huyu alikataa ombi lako.",
+    "invite_unproven_who": "Mtu anayesema ni {who}",
+    "invite_unproven_cannot_tell": "Kifaa hiki hakiwezi kujua kama hakika ni wao.",
+    "invite_decline_told": "Wataambiwa kuwa umekataa.",
+    "request_not_known_unnamed": "Ombi lako huenda halijamfikia mtu huyu bado.",
+    "moderation_held_flag": "Msimamizi wa chumba hiki ameweka alama hii kuwa {class}. Unaweza kuchagua kuiona.",
+    "moderation_held_gated": "Wanachama wa chumba hiki wameondoa kizuizi cha msimamizi juu ya hili, na linabaki nyuma ya ilani hii. Unaweza kuchagua kuliona.",
+    "moderation_held_removed": "Hili liliripotiwa na hakuna aliyeliweka ndani ya saa 48, kwa hivyo halionyeshwi.",
+    "moderation_held_undecided": "Hili linazuiliwa wakati kifaa hiki kinakagua alama ya msimamizi juu yake. Linaonyeshwa ikiwa alama hiyo haitathibitika.",
+    "trust_not_reported": "Haikuripotiwa",
+    "trust_not_available": "Haipatikani",
+    "trust_not_checked": "Hazijakaguliwa: {count}",
+    "trust_nothing_wrong": "Hakuna kilichopatikana kuwa kibaya.",
+    "trust_check_incomplete": "Ukaguzi wa faili za toleo hili haujakamilika.",
+    "data_over_section": "Anza upya au futa",
+    "data_over_helper": "Unatumia kifaa hiki mwenyewe? Anza upya. Unampa mtu mwingine? Futa kila kitu.",
+    "data_start_over": "Anza upya",
+    "data_start_over_desc": "Inafuta data yako ya CIRIS kwenye kifaa hiki na kuendesha usanidi wa mara ya kwanza tena. Ufunguo wako unabaki. Mazungumzo, vikundi na anwani zako pia vinaondoka kwenye kifaa hiki. Watu waliomo hawaarifiwi, na wanachoandika hakikufikii tena hapa. Ili kuzungumza tena, waombe kwanza watoke kwenye mazungumzo ya zamani, kisha ongezaneni upya. Usifanye hivyo ikiwa unatumia CIRIS kwenye kifaa kingine pia: mazungumzo yako bado yanafanya kazi huko.",
+    "data_start_over_confirm": "Anza upya kwenye kifaa hiki?",
+    "data_start_over_fact_who": "Data yako ya CIRIS kwenye kifaa hiki.",
+    "data_starting_over": "Inaanza upya…",
+    "data_erase_all": "Futa kila kitu",
+    "data_erase_all_desc": "Inafuta data yote ya CIRIS kwenye kifaa hiki, ikiwemo ufunguo wako. Chochote ambacho ufunguo huo pekee ndio unaweza kukifungua kitapotea kabisa. Mazungumzo, vikundi na anwani zako pia vinaondoka kwenye kifaa hiki. Watu waliomo hawaarifiwi, na wanachoandika hakikufikii tena hapa.",
+    "data_erase_all_confirm": "Futa kila kitu kwenye kifaa hiki?",
+    "data_erase_all_fact_who": "Data yote ya CIRIS kwenye kifaa hiki, na ufunguo wako.",
+    "data_erase_all_next": "Usanidi wa mara ya kwanza utaendeshwa tena, na ufunguo mpya.",
+    "data_erasing_all": "Inafuta…",
+    "data_other_apps_kept": "Programu na faili zako nyingine hazitaathiriwa.",
+    "data_no_undo": "Haiwezi kutenduliwa.",
+    "data_start_over_ends_ownership": "Hii pia inakomesha umiliki wako wa kifaa hiki. Unaweza kukidai tena wakati wa usanidi.",
+    "data_erase_all_ends_ownership": "Hii pia humaliza umiliki wako wa kifaa hiki.",
+    "data_fact_ownership": "Umiliki wako",
+    "data_act_refused": "Kifaa hiki kilikataa, kwa hivyo hakuna kilichofutwa.",
+    "data_start_over_reread_happened": "Kifaa hiki sasa kinaomba usanidi tena, kwa hivyo kuanza upya kumefanyika.",
+    "data_start_over_reread_not": "Kifaa hiki bado kimesanidiwa, kwa hivyo kuanza upya hakukutokea.",
+    "data_start_over_reread_unreadable": "Kifaa hiki hakikuweza kusomwa sasa hivi, kwa hivyo bado haijulikani kama kuanza upya kulitokea.",
+    "data_erase_all_reread_happened": "Kifaa hiki sasa kinaripoti ufunguo tofauti, kwa hivyo ufutaji ulifanyika.",
+    "data_erase_all_reread_not": "Kifaa hiki bado kinaripoti ufunguo uleule, kwa hivyo ufutaji haukufanyika.",
+    "data_erase_all_reread_unreadable": "Ufunguo haukuweza kusomwa kwa sasa, kwa hivyo bado haijulikani kama ulifutwa.",
+    "data_start_over_not_complete": "Kuanza upya hakukamilika",
+    "data_erase_all_not_complete": "Ufutaji haukukamilika",
+    "data_start_over_check_title": "Baada ya kuanza upya",
+    "data_erase_all_check_title": "Baada ya kufuta kila kitu",
+    "data_start_over_check_done": "Kuanza upya kumekamilika. Kifaa hiki kiko tayari kusanidiwa.",
+    "data_erase_all_check_done": "Ufutaji umekamilika. Kifaa hiki kiko tayari kusanidiwa, na ufunguo mpya.",
+    "data_start_over_check_not_done": "Kuanza upya hakukuondoa data kwenye kifaa hiki. Sasisha CIRIS kwenye kifaa hiki, kisha anza upya tena.",
+    "data_erase_all_check_not_done": "Ufutaji haukuondoa data kwenye kifaa hiki. Sasisha CIRIS kwenye kifaa hiki, kisha ufute kila kitu tena.",
+    "data_start_over_not_back": "CIRIS kwenye kifaa hiki haikurudi baada ya kuanza upya.",
+    "data_erase_all_not_back": "CIRIS kwenye kifaa hiki haikurudi baada ya ufutaji.",
+    "login_erase_all_body": "Hii inafuta data yote ya CIRIS kwenye kifaa hiki, ikiwa ni pamoja na ufunguo, na kuendesha usanidi wa mara ya kwanza tena. Chochote ambacho ufunguo huo pekee ndicho kinachoweza kufungua kinapotea milele. Vifaa vingine havihusiki, wala programu zako nyingine na faili. Haiwezi kutenguliwa.",
+    "login_start_over_hint": "Ili kubaki na ufunguo wako, ingia na uchague Anza upya chini ya Data.",
+    "login_erase_all_not_complete": "Ufutaji haukukamilika. Baadhi ya data ya CIRIS bado ipo hapa. Fungua CIRIS tena na ufute tena.",
+    "login_erase_all_still_running": "Data ya CIRIS imefutwa, lakini CIRIS katika {address} bado inaendesha. Ianzishe upya ili kumaliza.",
+    "login_wrong_account_ways_out": "{owner}\n\nIngia kwa kutumia akaunti ya mmiliki wa kifaa, au futa kila kitu ambacho CIRIS inahifadhi kwenye kifaa hiki na ukisanidi tena.",
+    "settings_ai_setup_again": "Sanidi msaidizi wa AI tena",
+    "settings_ai_setup_again_desc": "Inabadilisha jinsi msaidizi wa AI anavyosanidiwa. Mazungumzo yako, kumbukumbu na kumbukumbu za ukaguzi yanabaki.",
+    "data_left_imported_skills": "Ujuzi ulioingiza kwenye msaidizi wa AI bado upo kwenye kifaa hiki.",
+    "data_left_skill_drafts": "Rasimu za ujuzi ulizokuwa ukiingiza bado zipo kwenye kifaa hiki.",
+    "data_left_assistant_signing_secret": "Siri ambayo msaidizi wa AI hutumia kutia saini kuingia kwake bado ipo kwenye kifaa hiki.",
+    "data_left_assistant_keys": "Ufunguo ambao msaidizi wa AI hutumia kulinda siri zake zilizohifadhiwa bado upo kwenye kifaa hiki.",
+    "data_left_assistant_folder_not_checked": "Kifaa hiki hakikuweza kuangalia folda ya msaidizi wa AI yenyewe, kwa hivyo huenda bado kuna kitu humo, labda ufunguo.",
+    "data_left_assistant_debug_recording": "Rekodi ya utatuzi ya mazungumzo na msaidizi wa AI bado ipo kwenye kifaa hiki.",
+    "contacts_remove_ends_value": "Wanaondolewa kwenye anwani zako kwenye vifaa vyako vyote. Vifaa vyao vinaarifiwa kuwa umesitisha uhusiano huo.",
+    "contacts_remove_stays_value": "Mazungumzo na vikundi mnavyoshiriki vinabaki, na nyote wawili bado mnaweza kuandika humo.",
+    "contacts_removed_everywhere": "{who} ameondolewa kwenye anwani zako kwenye vifaa vyako vyote.",
+    "contacts_removed_here_only": "{who} ameondolewa kwenye anwani za kifaa hiki. Vifaa vyako vingine bado vinaweza kumwonyesha.",
+    "setup_you_name_before": "Hili ndilo jina ulilotumia awali. Liache kama lilivyo ili ubaki na CIRIS ID yako.",
+    "setup_you_name_before_changed": "Kwa jina lingine unapata CIRIS ID mpya, na watu unaowajua hawatakutambua."
   },
   "prompts": {
     "formatters": {
@@ -6491,7 +6599,7 @@
     "reveal_failed": "Idhini ya kuona haikuweza kurekodiwa, kwa hivyo kipengele kinabaki kimefichwa.",
     "unknown_action": "kipengele katika chumba kinaonyeshwa kwa kutumia 'onyesha'",
     "not_a_moderator": "Ni mtu anayesimamia chumba hiki pekee anayeweza kuweka alama au kuondoa alama kwenye kilichomo humo.",
-    "nothing_to_clear": "Hakuna msimamizi wa chumba hiki aliyeweka alama kwenye kipengele hicho, kwa hivyo hakuna cha kuondoa.",
+    "nothing_to_clear": "Huna alama juu ya hili ya kuondoa.",
     "unknown_class": "Kipengele huwekwa alama kama kilichoripotiwa au kinachoweza kudhuru, wala si kingine.",
     "flag_failed": "Uamuzi wa msimamizi haukuweza kutiwa saini na kurekodiwa, hivyo hakuna kilichobadilika.",
     "delegate_may_not_moderate": "Kikao kilichokabidhiwa hakiwezi kuweka alama wala kuondoa alama kwa niaba ya mmiliki. Uamuzi wa msimamizi hutiwa saini kwa ufunguo wake mwenyewe.",
@@ -6504,7 +6612,16 @@
     "appeal_failed": "Rufaa haikuweza kutiwa saini na kurekodiwa, hivyo hakuna kilichobadilika.",
     "nothing_to_take_down": "Kipengele hicho hakina maudhui tofauti ya kuondoa.",
     "takedown_needs_reason": "Eleza kwa maneno yako mwenyewe kwa nini unakiondoa kipengele hiki.",
-    "takedown_failed": "Uondoaji haukuweza kutiwa saini na kurekodiwa, hivyo hakuna kilichobadilika."
+    "takedown_failed": "Uondoaji haukuweza kutiwa saini na kurekodiwa, hivyo hakuna kilichobadilika.",
+    "class_unknown": "Aina hiyo ya alama si moja inayotumiwa na chumba hiki.",
+    "malformed": "Ombi hilo halikueleweka.",
+    "item_not_found": "Ujumbe au faili hiyo haipo kwenye chumba hiki.",
+    "nothing_to_reveal": "Hakuna kinachoshikiliwa juu ya hili.",
+    "nothing_to_hide": "Hujachagua kuona hili, kwa hivyo hakuna cha kurudisha nyuma.",
+    "undecided": "Alama za chumba hiki haziwezi kusomwa sasa hivi. Jaribu tena baada ya muda mfupi.",
+    "delegate_may_not_act": "Kuingia huku kunatenda kwa niaba ya mmiliki, na hilo halijumuishi kuweka alama au kuchagua kuona jumbe zilizoshikiliwa.",
+    "delegation_denied": "Kuingia huku hakuwezi kusoma chumba hiki.",
+    "cannot_be_shown": "Hii iliripotiwa na hakuna aliyeihifadhi ndani ya saa 48, kwa hivyo haionyeshwi."
   },
   "operator": {
     "carriage": {
@@ -6896,7 +7013,8 @@
       "ambiguous_name": "Jina hilo la kuingia ni la akaunti zaidi ya moja kwenye kifaa hiki, kwa hivyo kuingia kwa kulitumia kungekuwa ni kubahatisha. Tumia kitambulisho cha akaunti yako badala yake, au mwombe mmiliki wa kifaa hiki atatue urudufu huo.",
       "invalid_credentials": "vitambulisho si sahihi",
       "no_password_set": "hakuna nenosiri lililowekwa kwa akaunti hii",
-      "store_unavailable": "Kifaa hiki hakikuweza kusoma hifadhi yake ya utambulisho, kwa hivyo kuingia hakukuweza kukamilika. Hili ni tatizo la kifaa hiki, si la akaunti yako."
+      "store_unavailable": "Kifaa hiki hakikuweza kusoma hifadhi yake ya utambulisho, kwa hivyo kuingia hakukuweza kukamilika. Hili ni tatizo la kifaa hiki, si la akaunti yako.",
+      "body_invalid": "Kuingia hakukuweza kusomwa, kwa hivyo haujaingia. Jaribu tena."
     },
     "not_signed_in": "Hujaingia. Ingia kama mmiliki wa kifaa hiki, kisha jaribu tena.",
     "not_the_owner": "Umeingia, lakini si kama mmiliki wa kifaa hiki. Kitendo hiki kinahitaji akaunti ya mmiliki (ufikiaji kamili).",
@@ -6943,7 +7061,8 @@
     },
     "session": {
       "invalid_token": "si tokeni ya kipindi iliyotengenezwa na nodi hii — hakuna cha kutoka",
-      "missing_bearer": "tokeni ya bearer haipo au ina muundo mbaya"
+      "missing_bearer": "tokeni ya bearer haipo au ina muundo mbaya",
+      "inactive": "Kuingia kwako kumekwisha. Ingia tena."
     },
     "session_expired": "Kipindi chako hakitumiki tena. Ingia tena ili kuendelea.",
     "owner_gate": {
@@ -6984,6 +7103,9 @@
       "session_invalid": "kipindi batili au kilichoisha muda wake",
       "store_unavailable": "Kifaa hiki hakiwezi kuhifadhi kuingia kwa sasa (hifadhi yake iliyofungwa ya vipindi haijafunguliwa).",
       "unknown": "Kifaa hiki hakihifadhiwi tena kikiwa kimeingia. Ingia tena."
+    },
+    "owner_hint": {
+      "store_unavailable": "Kifaa hiki hakikuweza kusoma ni nani anayekimiliki kwa sasa. Jaribu tena baada ya muda mfupi."
     }
   },
   "setup_validation_age_required": "Tafadhali chagua kundi lako la umri.",
@@ -7021,6 +7143,36 @@
       "bad_request": "Inahitajika ufunguo wa mshikilizi na mahali pamoja pa ufunguo (ufunguo wa USB au mbegu).",
       "wrong_key": "Ufunguo kwenye tokeni si mshikilizi uliyemchagua. Hakuna kilichotiwa saini.",
       "sign_failed": "Tokeni haikutia saini. Hakuna kilichoandaliwa."
+    },
+    "owner_session_required": "Ni mmiliki wa kifaa hiki pekee anayeweza kuona vinavyomsubiri. Ingia kama mmiliki.",
+    "delegate_may_not_act": "Kuingia huku kunatenda kwa niaba ya mmiliki, na hilo halijumuishi kuona vinavyomsubiri. Mmiliki lazima aingie yeye mwenyewe.",
+    "canonical_no_head": "Kifaa hiki hakina mzizi wa uaminifu mmoja unaotumika, kwa hivyo hakuna kitu cha kuongeza.",
+    "canonical_unknown": "Kifaa hiki hakishikilii mzizi wa uaminifu unaosubiri kama huo.",
+    "canonical_unavailable": "Kifaa hiki hakiwezi kusoma mzizi wa uaminifu kwa sasa. Jaribu tena baada ya muda mfupi.",
+    "canonical_bad_request": "Pendekezo hilo halikuweza kusomwa. Hakuna kilichotumwa.",
+    "canonical_not_a_holder": "Ufunguo huo si mshikilizi wa mzizi wa uaminifu unaotumika.",
+    "canonical_not_this_proposal": "Saini hiyo ni ya pendekezo tofauti. Hakuna kilichotumwa.",
+    "canonical_refused": "Kanuni za mzizi wa uaminifu hairuhusu pendekezo hili. Hakuna kilichobadilika.",
+    "canonical_seat_refused": "Mojawapo ya seva za kuongezwa ina rekodi ambayo si sahihi. Hakuna kilichobadilika.",
+    "device": {
+      "owner_session_required": "Ingia kama mmiliki wa kifaa hiki kwanza.",
+      "delegate_may_not_act": "Kuingia huku kunatenda kwa niaba ya mmiliki, na hilo halijumuishi kutenda kama mshikilizi wa ACCORD. Ingia kama wewe mwenyewe.",
+      "not_a_holder": "Ufunguo huo si mojawapo ya funguo za washikiliaji wa ACCORD, kwa hivyo hauwezi kuendesha zoezi au kusitisha.",
+      "holders_not_judged": "Kifaa hiki hakikuweza kuangalia washikiliaji ni akina nani kwa sasa. Hakuna kilichotumwa. Jaribu tena baada ya muda mfupi.",
+      "draft_unknown": "Rasimu hiyo imepotea au ni ya zamani mno. Anza tena.",
+      "already_submitted": "Hili lilikwisha tumwa. Anzisha jipya ili kufanya hivyo tena.",
+      "kind_mismatch": "Rasimu hii ni ya kitendo kingine. Anza tena.",
+      "wrong_slot_key": "Huo si ufunguo wa usalama ambao hili lilitengenezwa kwa ajili yake. Tumia ufunguo wa mshikilizi huyo.",
+      "wrong_second_half": "Hicho si kijiti cha USB kinachoendana na ufunguo huu wa usalama. Tumia kinacholingana.",
+      "second_half_unreadable": "Faili la ufunguo lililo kwenye kijiti cha USB halikuweza kusomwa. Hakuna kilichotiwa saini.",
+      "wrapped_not_served": "Faili la ufunguo lililo kwenye kijiti hiki limefungwa, na kifaa hiki hakiwezi kulifungua kwa usalama. Hakuna kilichotiwa saini.",
+      "second_half_loopback_only": "Fanya hili kwenye kifaa ambacho kijiti cha USB kimeunganishwa. Hakuna kilichotiwa saini.",
+      "bad_signature": "Saini ya ufunguo wa usalama hailingani. Hakuna kilichotumwa. Jaribu tena.",
+      "bad_mldsa_signature": "Saini ya pili hailingani. Hakuna kilichotumwa. Jaribu tena.",
+      "mldsa_signature_malformed": "Saini ya pili haijakamilika. Hakuna kilichotumwa. Jaribu tena.",
+      "draft_failed": "Kifaa hiki hakikuweza kuandaa hilo. Hakuna kilichotumwa. Jaribu tena.",
+      "no_randomness": "Kifaa hiki hakikuweza kuandaa hilo. Hakuna kilichotumwa. Jaribu tena.",
+      "bad_request": "Ombi hilo halikueleweka. Hakuna kilichotumwa."
     }
   },
   "trust_root": {
@@ -7036,7 +7188,12 @@
     "not_a_seat": "Nodi hii si kiti kinachohesabiwa katika mwanzo wa sasa.",
     "withdraw_failed": "Nodi hii haikuweza kujitoa kukubali kwake kwa mzizi huo wa uaminifu.",
     "head_unknown": "Kifaa hiki hakina kifurushi cha uaminifu chenye alama hiyo ya vidole katika historia yake.",
-    "later_bundle_unconfirmed": "Kifaa hiki tayari kina kifurushi cha uaminifu. Ili kuchukua kimoja cha baadaye, kithibitishe."
+    "later_bundle_unconfirmed": "Kifaa hiki tayari kina kifurushi cha uaminifu. Ili kuchukua kimoja cha baadaye, kithibitishe.",
+    "accept_failed": "Kifaa hiki hakikuweza kukubali mzizi huo wa uaminifu.",
+    "no_owner": "Kifaa hiki hakina mmiliki bado, kwa hivyo hakuna mtu wa kukubalia mzizi wa uaminifu.",
+    "not_held": "Kifaa hiki hakishikilii mzizi huo wa uaminifu, kwa hivyo hauwezi kukubaliwa hapa.",
+    "not_in_force": "Kifaa hiki kinashikilia rekodi za mzizi huo wa uaminifu, lakini bado hazitumiki hapa, kwa hivyo hauwezi kukubaliwa.",
+    "owner_pen_unavailable": "Ufunguo wa mmiliki hauwezi kufunguliwa kwenye kifaa hiki. Kubali mzizi wa uaminifu kwenye kifaa kinachoushikilia."
   },
   "setup_validation_trace_consent_required": "Tafadhali chagua iwapo utatuma nyayo.",
   "chat": {
@@ -7078,7 +7235,8 @@
     "epoch_closed": "Ufunguo wa chumba ulibadilika wakati hili likitengenezwa. Jaribu tena.",
     "not_the_author": "Ni mtu aliyeandika ujumbe pekee anayeweza kuubadilisha, kuuondoa au kuukana.",
     "contact_is_a_node": "Mawasiliano hayo ni kifaa, si mtu, kwa hivyo hakuna wa kuzungumza naye. Mwombe mtu huyo msimbo wake wa mawasiliano: Watu → Shiriki msimbo wangu.",
-    "device_list_unreadable": "Kifaa hiki hakiwezi kusoma orodha ya vifaa vyako kwa sasa. Jaribu tena baada ya muda mfupi."
+    "device_list_unreadable": "Kifaa hiki hakiwezi kusoma orodha ya vifaa vyako kwa sasa. Jaribu tena baada ya muda mfupi.",
+    "no_device_list": "Mwanachama huyu hawezi kuhusishwa na kifaa cha mtu, kwa hivyo hawezi kuondoka chumbani kwa njia hii."
   },
   "contacts": {
     "awaiting_consent": "Inasubiri wakubali. Hakuna la kujaribu tena: hili linakamilika watakapokubali.",
@@ -7514,7 +7672,10 @@
     "password_not_forwarded": "nenosiri huwekwa tu kwenye kifaa ambacho limeandikwa; kudai kifaa kingine hakuhitaji nenosiri — kifungo cha umiliki kilichotiwa saini ndicho uthibitisho, na mmiliki huingia kwenye kifaa hicho kingine kwa kitambulisho chake cha shirikisho",
     "signer_unavailable": "Utambulisho wako haukuweza kufunguliwa ili kutia saini dai hilo.",
     "target_refused": "Kifaa kingine kilikataa dai hilo.",
-    "target_unreachable": "Kifaa kingine hakikuweza kufikiwa. Hakikisha kimewashwa na kinafikika, kisha jaribu tena."
+    "target_unreachable": "Kifaa kingine hakikuweza kufikiwa. Hakikisha kimewashwa na kinafikika, kisha jaribu tena.",
+    "did_not_land": "Kifaa hiki bado hakina mmiliki, kwa hivyo dai halikufanyika. Jaribu tena.",
+    "node_too_old": "CIRIS kwenye kifaa hiki ni ya zamani mno kusema kama tayari kina mmiliki. Sasisha CIRIS kwenye kifaa hiki, kisha ujaribu tena.",
+    "key_record_missing": "Kifaa hiki kinashikilia ufunguo wako lakini hakina rekodi inayoendana nao, kwa hivyo hakiwezi kudaiwa kwa ufunguo huo bado. Unganisha kwenye intaneti na ujaribu tena, au rejesha ufunguo kutoka kwenye nakala yako ya akiba."
   },
   "session": {
     "state": {
@@ -7583,7 +7744,7 @@
     "device_class_unknown": "Aina hiyo ya kifaa si moja ambayo inaweza kuwa kifaa cha mtu.",
     "expired": "Hakuna aliyethibitisha msimbo kwa wakati. Anza tena kwenye vifaa vyote viwili.",
     "join_in_flight": "Kifaa hiki tayari kinaomba kujiunga. Subiri ombi hilo likamilike, au ughairi.",
-    "join_pending": "Kifaa hicho tayari kina ombi la kujiunga linalosubiri kukamilika.",
+    "join_pending": "Kifaa hicho tayari kina ombi linalosubiri. Subiri kidogo, kisha tengeneza msimbo mpya na ujaribu tena.",
     "malformed_body": "Ombi la kuongeza kifaa halijaumbwa sawasawa.",
     "malformed_code": "Msimbo huo haukufika kamili. Onyesha tena msimbo kwenye kifaa chako kingine na utumie mpya.",
     "node_owned_by_another": "Kifaa hiki tayari ni mali ya mtu mwingine, kwa hivyo kimeongezwa kwako bila kubadilisha mmiliki wake.",
@@ -7605,7 +7766,8 @@
     "seat_failed": "Kifaa kipya hakikuweza kuongezwa.",
     "voice_malformed": "Jibu la kifaa kipya halikuweza kusomwa.",
     "voice_not_the_devices": "Jibu la kifaa kipya si lake lenyewe.",
-    "session_not_ready": "Kifaa hiki bado si chako, kwa hivyo hakuna kuingia kunakoweza kukusanywa."
+    "session_not_ready": "Kifaa hiki bado si chako, kwa hivyo hakuna kuingia kunakoweza kukusanywa.",
+    "invite_being_answered": "Kifaa kingine miongoni mwa vifaa vyako kinajibu mwaliko huo."
   },
   "sign_owner_binding": {
     "bad_request": "Ombi hilo la kiunganisho cha umiliki halikuweza kusomwa.",
@@ -7768,7 +7930,8 @@
     "split_engine_awaits_persist": "Nodi hii haiwezi kutia saini yenyewe kwenye nyumba iliyogawanywa bado."
   },
   "self_identity": {
-    "alias_held": "Nyumba hii tayari inashikilia ufunguo wenye jina hilo."
+    "alias_held": "Nyumba hii tayari inashikilia ufunguo wenye jina hilo.",
+    "owner_unreadable": "Kifaa hiki hakikuweza kusoma ni nani anayekimiliki, kwa hivyo hakuna ufunguo uliotengenezwa."
   },
   "server": {
     "not_in_0_6": "Hii haipatikani katika toleo hili bado."
@@ -7813,7 +7976,12 @@
     "store_unavailable": "Jina hilo halikuweza kuhifadhiwa kwa sasa. Jaribu tena."
   },
   "ceremony": {
-    "mesh_not_running": "Kifaa hiki bado hakijaunganishwa na mtandao. Jaribu tena baada ya muda mfupi."
+    "mesh_not_running": "Kifaa hiki bado hakijaunganishwa na mtandao. Jaribu tena baada ya muda mfupi.",
+    "owner_only": "Ni mmiliki wa kifaa hiki pekee anayeweza kufanya hili. Ingia kama mmiliki, au lifanye kwenye kifaa chenyewe.",
+    "no_plan": "Mpango uliokubaliwa haukuwepo kwenye ombi hili, kwa hivyo hakuna kilichoandaliwa.",
+    "not_a_holder": "Ufunguo huo si mshikilizi wa mzizi wa uaminifu unaotumika.",
+    "refused": "Kifaa hiki hakikukubali hatua hiyo. Hakuna kilichobadilishwa.",
+    "bad_request": "Hatua hiyo haikueleweka. Hakuna kilichobadilishwa."
   },
   "device": {
     "removal_unavailable": "Kifaa hiki hakiwezi kufanya kazi ya kuondoa kifaa kwa sasa. Jaribu tena baada ya muda mfupi.",
@@ -7830,5 +7998,81 @@
   "audit_integrity": "Uadilifu",
   "audit_integrity_intact": "Salama",
   "audit_integrity_not_intact": "Si salama",
-  "audit_integrity_not_verified": "Haijahakikiwa"
+  "audit_integrity_not_verified": "Haijahakikiwa",
+  "self_manifest": {
+    "verified": "Faili za toleo hili zinalingana na rekodi iliyochapishwa.",
+    "files_match_with_caches": "Kila faili iliyochapishwa haijabadilika. Python pia imetengeneza nakala zake za kazi kwenye kifaa hiki ({caches}). Hazipo kwenye rekodi iliyochapishwa, kwa hivyo hazikukaguliwa.",
+    "files_differ": "Baadhi ya faili za toleo hili zinatofautiana na rekodi iliyochapishwa. Sakinisha upya toleo hili kutoka chanzo chake rasmi.",
+    "record_withdrawn": "Rekodi iliyochapishwa ya toleo hili iliondolewa. Sasisha hadi toleo jipya zaidi.",
+    "row_refused": "Rekodi ya toleo hili haijakubaliwa, kwa hivyo faili zake haziwezi kukaguliwa. Inashauriwa kusasisha hadi toleo jipya zaidi.",
+    "approval_refused": "Idhini ya utolewaji ya toleo hili haijakubaliwa, kwa hivyo faili zake haziwezi kuangaliwa. Inashauriwa kusasisha hadi toleo jipya zaidi.",
+    "not_registered": "Hakuna rekodi iliyochapishwa ya toleo hili iliyopatikana, kwa hivyo faili zake haziwezi kukaguliwa. Hakuna kinachojulikana kuwa kibaya.",
+    "nobody_asked_yet": "Kifaa hiki bado hakijaweza kuomba rekodi ya toleo hili. Kitajaribu tena chenyewe. Hakuna kinachojulikana kuwa kibaya.",
+    "record_superseded": "Rekodi iliyochapishwa ya toleo hili ilibadilishwa, na mpya bado haijafika hapa. Kifaa hiki kitakagua tena chenyewe. Hakuna kinachojulikana kuwa kibaya.",
+    "row_waiting": "Rekodi ya toleo hili bado inafika. Kifaa hiki kitakagua tena chenyewe. Hakuna kinachojulikana kuwa kibaya.",
+    "blob_not_held": "Orodha ya faili za toleo hili bado inawasili. Kifaa hiki kitaangalia tena chenyewe. Hakuna kinachojulikana kuwa kibaya.",
+    "approval_not_held": "Idhini ya utolewaji ya toleo hili bado inawasili. Kifaa hiki kitaangalia tena chenyewe. Hakuna kinachojulikana kuwa kibaya.",
+    "approval_waiting": "Idhini ya utolewaji ya toleo hili bado inathibitishwa. Kifaa hiki kitaangalia tena chenyewe. Hakuna kinachojulikana kuwa kibaya.",
+    "store_unavailable": "Kifaa hiki hakikuweza kusoma rekodi zake zenyewe kwa sasa. Kitajaribu tena chenyewe. Hakuna kinachojulikana kuwa kibaya.",
+    "not_checked_yet": "Kifaa hiki bado hakijakagua faili zake. Kitafanya hivyo chenyewe hivi karibuni. Hakuna kinachojulikana kuwa kibaya.",
+    "cannot_compare_yet": "Toleo hili limerekodiwa kuwa limechapishwa. Haliwezi kulinganisha faili zake na rekodi hiyo bado.",
+    "install_folder_unreadable": "Toleo hili limeandikwa kama lililochapishwa, lakini kifaa hiki hakikuweza kusoma folda ambayo limewekwa ndani yake, kwa hivyo faili zake hazikulinganishwa. Hakuna kinachojulikana kuwa kibaya.",
+    "files_unreadable": "Toleo hili limeandikwa kama lililochapishwa, lakini baadhi ya faili zake hazikuweza kusomwa, kwa hivyo ulinganisho haukuweza kukamilika. Hakuna kingine kinachojulikana kuwa kibaya.",
+    "record_unusable": "Toleo hili limeandikwa kama lililochapishwa, lakini rekodi hiyo haiwezi kutumika kulinganisha faili. Hakuna kinachojulikana kuwa kibaya na faili hizo.",
+    "no_installed_tree": "Kifaa hiki hakikuweza kupata mahali kilipowekwa, kwa hivyo faili zake haziwezi kukaguliwa. Hakuna kinachojulikana kuwa kibaya.",
+    "phone_app": "Kwenye simu, duka la programu hufunga upya programu, kwa hivyo faili zake haziwezi kulinganishwa na rekodi iliyochapishwa. Hakuna kinachojulikana kuwa kibaya.",
+    "standalone_binary": "Aina hii ya usakinishaji bado haiwezi kulinganishwa na rekodi iliyochapishwa. Hakuna kinachojulikana kuwa kibaya.",
+    "comparison_stopped": "Kifaa hiki kilianza kulinganisha faili zake na hakikuweza kumaliza. Kiombe kiangalie tena. Hakuna kinachojulikana kuwa kibaya."
+  },
+  "system_data": {
+    "ownership_not_ended": "Data yako hapa ilifutwa, lakini umiliki wako juu ya kifaa hiki haukuweza kumalizika, kwa sababu ufunguo wako haupo ndani yake. Hadi utakapoumaliza, kifaa hiki kinaweza kuendelea kuonekana ni chako. Ili kuumaliza, fungua CIRIS kwenye kifaa chenye ufunguo wako, nenda kwa Mimi, kisha Vifaa Vyangu, kisha achilia kifaa hiki.",
+    "ownership_end_failed": "Hakuna kilichofutwa. Kifaa hiki hakikuweza kumaliza umiliki wako juu yake, na kukifuta sasa kungekifanya kionekane bado ni chako. Jaribu tena. Ikiwa inaendelea kushindikana, kumbukumbu ya kifaa hiki inasema sababu."
+  },
+  "proxy": {
+    "agent_not_answering": "Msaidizi wa AI kwenye kifaa hiki hajibu kwa sasa.",
+    "agent_answer_not_passed": "Msaidizi wa AI alijibu, lakini kifaa hiki hakikuweza kupitisha jibu hilo."
+  },
+  "block": {
+    "inviter_refused": "Umemzuia mtu aliyetuma mwaliko huu. Mwondolee kizuizi ili kuukubali, au uukatae.",
+    "refusal_undecided": "Kifaa hiki hakiwezi kujua bado kama ulimzuia mtu aliyetuma hili. Jaribu tena baada ya muda mfupi.",
+    "refusal_unreadable": "Kifaa hiki hakikuweza kuangalia kama ulimzuia mtu aliyetuma hili. Hakuna kilichotumwa."
+  },
+  "peer": {
+    "block_self": "Huwezi kujizuia mwenyewe.",
+    "block_malformed": "Kizuizi hicho hakikuweza kuundwa. Hakuna kilichobadilika.",
+    "block_store_unavailable": "Kifaa hiki hakikuweza kuhifadhi kizuizi kwa sasa. Hakuna kilichobadilika.",
+    "trust_malformed": "Hiyo si mpangilio wa uaminifu ambao kifaa hiki kinaujua. Hakuna kilichobadilika."
+  },
+  "connect": {
+    "looking": "Inatafuta vifaa vya mtu huyu.",
+    "nobody_to_ask": "Kifaa hiki hakijaunganishwa na mtu yeyote ambaye angeweza kusaidia kumpata mtu huyu. Kinajaribu tena chenyewe.",
+    "key_not_found": "Vifaa vya mtu huyu bado havijapatikana. Kifaa hiki kinaendelea kutafuta.",
+    "rows_not_kept": "Mtu huyu alipatikana, lakini maelezo yao bado hayajafika kwenye kifaa hiki. Kinaendelea kujaribu.",
+    "no_answer": "Hakuna mtu ambaye angeweza kusaidia kumpata mtu huyu aliyejibu bado. Kifaa hiki kinajaribu tena chenyewe.",
+    "not_connected": "Kifaa hiki hakijaunganishwa kwa sasa. Ombi litatumwa kitakapounganishwa.",
+    "no_route_yet": "Bado hakuna njia ya kufikia kifaa cha mtu huyu. Kifaa hiki kinaendelea kujaribu.",
+    "busy_there": "Upande mwingine una shughuli. Kifaa hiki kitajaribu tena baada ya dakika moja.",
+    "device_not_ready": "Kifaa hiki hakijaweza kufanya sehemu yake bado. Kitajaribu tena chenyewe.",
+    "cannot_sign": "Kifaa hiki hakiwezi kukutilia saini kwa sasa. Ombi hili litaendelea kitakapoweza.",
+    "device_on_hold": "Kimoja cha vifaa vyako kiliomba kuondoa hiki. Hadi utakapojibu hilo, kifaa hiki hakitumi chochote chenyewe.",
+    "cancelled": "Uliighairi ombi hili.",
+    "contact_removed": "Ulimwondoa mtu huyu kutoka kwenye anwani zako, kwa hivyo ombi lilisimama.",
+    "blocked": "Ulimzuia mtu huyu, kwa hivyo hakuna ombi linalomfikia. Mfungulie kwanza.",
+    "id_unreadable": "Kitambulisho cha mtu huyu hakiwezi kusomwa, kwa hivyo ombi haliwezi kutumwa.",
+    "in_blocked": "Ulimzuia mtu huyu, kwa hivyo ombi lake halionyeshwi.",
+    "in_ignored": "Ulipuuza ombi la mawasiliano la mtu huyu, kwa hivyo halionyeshwi.",
+    "in_declined_before": "Ulisema hapana kwa mwaliko wa mtu huyu hapo awali, kwa hivyo hauonyeshwi tena.",
+    "in_answered_before": "Tayari ulijibu mwaliko huu.",
+    "in_waits_on_details": "Kifaa hiki kinasubiri maelezo zaidi kuhusu mtu huyu kabla hujaweza kujibu.",
+    "in_not_readable": "Mwaliko umewasili ambao kifaa hiki hakikuweza kusoma.",
+    "in_for_someone_else": "Mwaliko umewasili ambao ulitengenezwa kwa ajili ya mtu mwingine.",
+    "in_not_saved": "Mwaliko umewasili, lakini kifaa hiki hakikuweza kuuhifadhi.",
+    "still_trying": "Mwaliko bado haujatumwa. Kifaa hiki kinaendelea kujaribu chenyewe.",
+    "still_preparing": "Mazungumzo haya bado yanaandaliwa kwenye kifaa hiki. Jaribu tena baada ya muda mfupi.",
+    "not_found": "Hakuna ombi kama hilo kwenye kifaa hiki.",
+    "owner_only": "Wewe pekee ndiye unaweza kuona na kubadilisha maombi yako ya muunganisho."
+  },
+  "rooms": {
+    "device_not_live": "Kifaa hicho hakifanyi kazi tena."
+  }
 }

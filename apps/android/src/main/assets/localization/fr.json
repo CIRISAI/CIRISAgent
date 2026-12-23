@@ -4443,7 +4443,7 @@
     "setup_step_anchor_done_plain": "L'identité de cet assistant IA est ancrée à son modèle signé.",
     "setup_step_mint_held": "Utilisation de la clé que cet appareil d'origine détient déjà : {key}.",
     "setup_step_mint_held_no_id": "Utilisation de la clé que ce foyer détient déjà sous le nom {alias}. Son identifiant de clé n'a pas pu être lu sans le jeton matériel.",
-    "setup_alias_held_not_active": "Cet appareil d'origine détient déjà une clé portant ce nom, mais ce n'est pas la clé avec laquelle il signe. Rien n'a été revendiqué. Choisissez un autre nom.",
+    "setup_alias_held_not_active": "Ce nom a déjà été utilisé sur cet appareil, avec un CIRIS ID auquel il ne peut pas revenir. Choisissez un autre nom.",
     "setup_alias_held_wrong_kind": "Cet appareil d'origine détient déjà une clé portant ce nom, mais c'est un type de clé différent de celui que vous avez choisi. Rien n'a été revendiqué. Choisissez un autre nom.",
     "setup_alias_held_unverified": "Cet appareil d'origine détient déjà une clé portant ce nom, et aucune réponse n'a indiqué de quelle clé il s'agit, cette application ne peut donc pas confirmer qu'il s'agit de celle que vous avez choisie. Rien n'a été revendiqué. Choisissez un autre nom.",
     "setup_step_anchor_refused": "L'identité de cet assistant IA n'est pas ancrée à son modèle signé. L'assistant IA a refusé l'approbation.",
@@ -4623,7 +4623,7 @@
     "setup_agent_key_hint": "Conservée sur cet appareil et envoyée uniquement à votre fournisseur.",
     "setup_agent_base_url": "Adresse",
     "setup_agent_model": "Modèle",
-    "setup_agent_model_hint": "Laissez vide pour utiliser le modèle par défaut du fournisseur.",
+    "setup_agent_model_hint": "Le modèle que l'assistant IA utilisera. Saisissez son nom, ou choisissez-en un dans la liste du fournisseur une fois la clé vérifiée.",
     "setup_agent_test": "Tester la connexion",
     "setup_agent_test_ok": "Ça fonctionne.",
     "setup_agent_test_failed": "Cela n'a pas fonctionné. Vérifiez la clé et l'adresse.",
@@ -4931,7 +4931,115 @@
     "data_leftover_paths_label": "Ceux-ci sont restés",
     "data_leftover_title": "Certains fichiers sont restés sur cet appareil",
     "data_wipe_key_deletes_device": "Supprime : clé de signature, entrée du magasin de clés et toutes les données. La clé du fournisseur IA et les journaux restent sur cet appareil.",
-    "data_erase_agent_id_unread": "L'identifiant de l'assistant IA n'a pas pu être lu depuis cet appareil. Saisissez-le ici pour effacer ses traces."
+    "data_erase_agent_id_unread": "L'identifiant de l'assistant IA n'a pas pu être lu depuis cet appareil. Saisissez-le ici pour effacer ses traces.",
+    "contacts_remove_ends_value": "Ils sont retirés de vos contacts sur tous vos appareils. Leurs appareils sont informés que vous y avez mis fin.",
+    "contacts_remove_stays_value": "Les chats et les groupes que vous partagez restent, et vous pouvez tous les deux continuer à y écrire.",
+    "contacts_removed_everywhere": "{who} a été retiré de vos contacts sur tous vos appareils.",
+    "contacts_removed_here_only": "{who} a été retiré des contacts de cet appareil. Vos autres appareils peuvent encore l'avoir dans leurs contacts.",
+    "moderation_held_flag": "Un modérateur de ce salon a signalé ceci comme {class}. Vous pouvez choisir de le voir.",
+    "moderation_held_gated": "Les membres du salon ont levé la mise en attente d'un modérateur sur ceci, et cela reste derrière cet avis. Vous pouvez choisir de le voir.",
+    "moderation_held_removed": "Ceci a été signalé et personne ne l'a conservé dans les 48 heures, il n'est donc pas affiché.",
+    "moderation_held_undecided": "Ceci est retenu pendant que cet appareil vérifie le signalement d'un modérateur à son sujet. Il s'affiche si le signalement n'est pas confirmé.",
+    "trust_not_reported": "Non signalé",
+    "trust_not_available": "Non disponible",
+    "trust_not_checked": "Non vérifié : {count}",
+    "trust_nothing_wrong": "Rien d'anormal n'a été trouvé.",
+    "trust_check_incomplete": "La vérification des fichiers de cette version n'est pas terminée.",
+    "call_camera_in_use": "La caméra n'a pas pu être démarrée, car un autre programme l'utilise. Fermez ce programme, puis réessayez.",
+    "call_camera_not_started": "La caméra n'a pas pu être démarrée, les autres ne peuvent donc pas vous voir.",
+    "call_microphone_not_started": "Le microphone n'a pas pu être démarré, les autres ne peuvent donc pas vous entendre.",
+    "call_cannot_reach_others": "Cet appareil ne peut pas joindre les autres personnes de cet appel.",
+    "direct_connect_title": "Autoriser d'autres appareils à se connecter directement à celui-ci",
+    "direct_connect_ask_title": "Autoriser d'autres appareils à se connecter directement à celui-ci ?",
+    "direct_connect_allow": "Autoriser",
+    "direct_connect_body": "CIRIS peut demander à votre routeur d'ouvrir un port vers cet appareil, afin que les appels et les fichiers se connectent sans relais. Des inconnus sur internet peuvent alors trouver ce port et découvrir l'identifiant public de cet appareil, et peut-être le vôtre, mais ne peuvent pas lire vos messages ni vos fichiers. Les personnes avec qui vous êtes en contact peuvent déjà voir votre adresse internet ; cela ne change pas.",
+    "direct_connect_next_start": "Prend effet au prochain démarrage de CIRIS.",
+    "direct_connect_opened": "Votre routeur a ouvert le port.",
+    "direct_connect_asking": "Interrogation de votre routeur…",
+    "direct_connect_no_answer": "Votre routeur n'a pas répondu. Certains routeurs ne proposent pas cette fonction, ou l'ont désactivée.",
+    "direct_connect_router_refused": "Votre routeur a refusé.",
+    "direct_connect_shared_address": "Votre routeur n'est pas relié directement à internet : un autre routeur ou votre fournisseur d'accès se trouve entre les deux, cela ne peut donc pas fonctionner ici.",
+    "direct_connect_still_open": "Votre routeur n'a pas fermé le port, il peut donc rester ouvert jusqu'à deux heures, ou jusqu'au redémarrage du routeur.",
+    "invites_group_called": "Le nom du groupe, tel qu'il a été écrit : {group}",
+    "setup_claim_binding_unsigned": "Cet appareil n'a pas pu signer la revendication avec votre identifiant CIRIS, rien n'a donc été revendiqué. Attendez une minute, puis réessayez.",
+    "setup_claim_no_identity": "Votre identifiant CIRIS n'est pas encore sur cet appareil, il n'y avait donc rien avec quoi signer la revendication. Réessayez.",
+    "setup_claim_pin_refused": "Cet appareil n'a pas accepté son propre code PIN de revendication, rien n'a donc été revendiqué. Fermez CIRIS, rouvrez-le, puis réessayez.",
+    "setup_claim_target_refused": "Cet appareil a refusé la revendication, il ne vous appartient donc pas encore. Attendez une minute, puis réessayez.",
+    "setup_claim_target_unreachable": "Cet appareil n'a pas pu atteindre sa propre adresse pour finaliser la revendication. Attendez une minute, puis réessayez.",
+    "setup_claim_wrong_device": "La revendication est parvenue à un autre appareil, celui-ci n'a donc pas été revendiqué.",
+    "contacts_add_sends_request": "Ajouter quelqu'un lui envoie également une demande de discussion.",
+    "contacts_saved": "{who} est enregistré comme contact.",
+    "contacts_saved_unnamed": "Cette personne est enregistrée comme contact.",
+    "request_sending": "Votre demande est en cours d'envoi.",
+    "request_not_sent": "Votre demande n'a pas encore été envoyée.",
+    "request_not_known": "Votre demande n'est peut-être pas encore parvenue à {who}.",
+    "chats_unfinished": "Cette conversation n'a jamais été terminée. Vous pouvez la supprimer.",
+    "request_declined": "{who} a refusé votre demande.",
+    "request_declined_unnamed": "Cette personne a décliné votre demande.",
+    "invite_unproven_who": "Quelqu'un qui affirme être {who}",
+    "invite_unproven_cannot_tell": "Cet appareil ne peut pas savoir s'il s'agit vraiment de cette personne.",
+    "invite_decline_told": "Cette personne sera informée que vous avez refusé.",
+    "request_not_known_unnamed": "Votre demande n'est peut-être pas encore parvenue à cette personne.",
+    "data_over_section": "Recommencer ou effacer",
+    "data_over_helper": "Vous utilisez cet appareil vous-même ? Recommencez. Vous le donnez à quelqu'un d'autre ? Effacez tout.",
+    "data_start_over": "Recommencer",
+    "data_start_over_desc": "Efface vos données CIRIS sur cet appareil et relance la configuration initiale. Votre clé est conservée. Vos chats, groupes et contacts disparaissent aussi de cet appareil. Les personnes qui s'y trouvent ne sont pas prévenues, et ce qu'elles écrivent ne vous parvient plus ici. Pour vous parler à nouveau, demandez-leur d'abord de quitter l'ancien chat, puis ajoutez-vous l'un l'autre une nouvelle fois. Ne le faites pas si vous utilisez aussi CIRIS sur un autre appareil : vos chats y fonctionnent toujours.",
+    "data_start_over_confirm": "Recommencer à zéro sur cet appareil ?",
+    "data_start_over_fact_who": "Vos données CIRIS sur cet appareil.",
+    "data_starting_over": "Recommencement…",
+    "data_erase_all": "Tout effacer",
+    "data_erase_all_desc": "Efface toutes les données CIRIS sur cet appareil, y compris votre clé. Tout ce que seule cette clé peut ouvrir est perdu définitivement. Vos chats, groupes et contacts disparaissent aussi de cet appareil. Les personnes qui s'y trouvent ne sont pas prévenues, et ce qu'elles écrivent ne vous parvient plus ici.",
+    "data_erase_all_confirm": "Tout effacer sur cet appareil ?",
+    "data_erase_all_fact_who": "Toutes les données CIRIS sur cet appareil, ainsi que votre clé.",
+    "data_erase_all_next": "La configuration initiale s'exécute alors à nouveau, avec une nouvelle clé.",
+    "data_erasing_all": "Effacement en cours…",
+    "data_other_apps_kept": "Vos autres applications et fichiers ne sont pas concernés.",
+    "data_no_undo": "Cela ne peut pas être annulé.",
+    "data_start_over_ends_ownership": "Cela met également fin à votre propriété sur cet appareil. Vous pourrez le revendiquer à nouveau pendant la configuration.",
+    "data_erase_all_ends_ownership": "Cela met également fin à votre propriété de cet appareil.",
+    "data_fact_ownership": "Votre propriété",
+    "data_act_refused": "Cet appareil a refusé, donc rien n'a été effacé.",
+    "data_start_over_reread_happened": "Cet appareil demande maintenant une nouvelle configuration, le recommencement a donc bien eu lieu.",
+    "data_start_over_reread_not": "Cet appareil est toujours configuré, le recommencement n'a donc pas eu lieu.",
+    "data_start_over_reread_unreadable": "Cet appareil n'a pas pu être lu à l'instant, on ne sait donc toujours pas si le recommencement a eu lieu.",
+    "data_erase_all_reread_happened": "Cet appareil signale désormais une clé différente, donc l'effacement a bien eu lieu.",
+    "data_erase_all_reread_not": "Cet appareil signale toujours la même clé, donc l'effacement n'a pas eu lieu.",
+    "data_erase_all_reread_unreadable": "La clé n'a pas pu être lue à l'instant, donc on ne sait toujours pas si elle a été effacée.",
+    "data_start_over_not_complete": "Le recommencement ne s'est pas terminé",
+    "data_erase_all_not_complete": "L'effacement ne s'est pas terminé",
+    "data_start_over_check_title": "Après le recommencement",
+    "data_erase_all_check_title": "Après avoir tout effacé",
+    "data_start_over_check_done": "Le recommencement est terminé. Cet appareil est prêt à être configuré.",
+    "data_erase_all_check_done": "L'effacement est terminé. Cet appareil est prêt à être configuré, avec une nouvelle clé.",
+    "data_start_over_check_not_done": "Le recommencement n'a pas supprimé les données sur cet appareil. Mettez à jour CIRIS sur cet appareil, puis recommencez à zéro.",
+    "data_erase_all_check_not_done": "L'effacement n'a pas supprimé les données sur cet appareil. Mettez à jour CIRIS sur cet appareil, puis effacez à nouveau tout.",
+    "data_start_over_not_back": "CIRIS sur cet appareil n'est pas revenu après le recommencement.",
+    "data_erase_all_not_back": "CIRIS sur cet appareil n'est pas revenu après l'effacement.",
+    "login_erase_all_body": "Cela efface toutes les données CIRIS sur cet appareil, y compris la clé, et relance la configuration initiale. Tout ce que seule cette clé peut ouvrir est perdu définitivement. Les autres appareils ne sont pas affectés, pas plus que vos autres applications et fichiers. Cette action est irréversible.",
+    "login_start_over_hint": "Pour conserver votre clé, connectez-vous et choisissez Recommencer à zéro dans Données.",
+    "login_erase_all_not_complete": "L'effacement ne s'est pas terminé. Certaines données CIRIS sont encore présentes. Ouvrez à nouveau CIRIS et effacez une fois de plus.",
+    "login_erase_all_still_running": "Données CIRIS effacées, mais CIRIS à {address} fonctionne encore. Redémarrez-le pour terminer.",
+    "login_wrong_account_ways_out": "{owner}\n\nConnectez-vous avec le compte du propriétaire de l'appareil, ou effacez tout ce que CIRIS conserve sur cet appareil et reconfigurez-le.",
+    "settings_ai_setup_again": "Reconfigurer l'assistant IA",
+    "settings_ai_setup_again_desc": "Modifie la configuration de l'assistant IA. Vos conversations, votre mémoire et vos journaux d'audit sont conservés.",
+    "settings_ai_setup_again_confirm": "Reconfigurer l'assistant IA ?",
+    "settings_ai_setup_again_body": "Ceci efface les paramètres de l'assistant IA sur cet appareil et ouvre la configuration. Vos conversations, votre mémoire, vos journaux d'audit et votre clé sont conservés. Pour effacer vos données, utilisez Recommencer ou Tout effacer sous Données.",
+    "settings_ai_setup_restarting": "Redémarrage…",
+    "trust_ai_setup_hint": "Pour acheter une clé d'identité d'assistant IA en vue d'une éventuelle attestation 5/5, choisissez Reconfigurer l'assistant IA dans Paramètres",
+    "help_a_delete_my_data": "Allez dans Données. Recommencer à zéro efface vos données CIRIS sur cet appareil et conserve votre clé. Tout effacer efface également votre clé. Vous pouvez aussi y supprimer les traces de télémétrie ou demander un export de données. Cela respecte les directives de l'article 17 du RGPD.",
+    "sign_out_fact_back_how": "Reconnectez-vous sur l'écran de Connexion, comme vous l'avez fait auparavant. Tout effacer se trouve également sur cet écran.",
+    "delegations_never_can": "Jamais délégué : déléguer, effacer les données CIRIS de cet appareil, arrêt de l'accord. Celles-ci sont toujours refusées à un délégué.",
+    "data_over_erased_title": "Vos données CIRIS ont été effacées",
+    "data_over_attention_label": "Nécessite votre attention",
+    "data_over_place_other": "Autre chose se trouve encore sur cet appareil.",
+    "data_left_imported_skills": "Les compétences que vous avez importées dans l'assistant IA se trouvent encore sur cet appareil.",
+    "data_left_skill_drafts": "Les brouillons de compétences que vous étiez en train d'importer se trouvent encore sur cet appareil.",
+    "data_left_assistant_signing_secret": "Le secret avec lequel l'assistant IA signe ses connexions se trouve encore sur cet appareil.",
+    "data_left_assistant_keys": "La clé avec laquelle l'assistant IA protège ses secrets stockés se trouve encore sur cet appareil.",
+    "data_left_assistant_folder_not_checked": "Cet appareil n'a pas pu vérifier le dossier propre à l'assistant IA ; il se peut donc que quelque chose s'y trouve encore, éventuellement une clé.",
+    "data_left_assistant_debug_recording": "Un enregistrement de débogage des conversations avec l'assistant IA se trouve encore sur cet appareil.",
+    "setup_you_name_before": "C'est le nom que vous utilisiez avant. Gardez-le pour conserver votre CIRIS ID.",
+    "setup_you_name_before_changed": "Avec un autre nom, vous obtenez un nouveau CIRIS ID, et les personnes que vous connaissez ne vous reconnaîtront pas."
   },
   "prompts": {
     "formatters": {
@@ -6516,7 +6624,7 @@
     "reveal_failed": "Le consentement pour afficher n'a pas pu être enregistré, l'élément reste donc masqué.",
     "unknown_action": "un élément dans un salon est révélé avec reveal",
     "not_a_moderator": "Seule une personne qui modère ce salon peut signaler ou effacer ce qu'il contient.",
-    "nothing_to_clear": "Aucun modérateur de ce salon n'a signalé cet élément, il n'y a donc rien à effacer.",
+    "nothing_to_clear": "Vous n'avez aucun signalement à effacer sur ceci.",
     "unknown_class": "Un élément est signalé comme « signalé par un utilisateur » ou comme « potentiellement dangereux », et rien d'autre.",
     "flag_failed": "La décision du modérateur n'a pas pu être signée et enregistrée, rien n'a donc changé.",
     "delegate_may_not_moderate": "Une session déléguée ne peut ni signaler ni effacer pour le propriétaire. La décision d'un modérateur est signée avec sa propre clé.",
@@ -6529,7 +6637,16 @@
     "appeal_failed": "L'appel n'a pas pu être signé et enregistré, rien n'a donc changé.",
     "nothing_to_take_down": "Cet élément n'a pas de contenu distinct à retirer.",
     "takedown_needs_reason": "Indiquez, avec vos propres mots, pourquoi vous retirez ceci.",
-    "takedown_failed": "Le retrait n'a pas pu être signé et enregistré, rien n'a donc changé."
+    "takedown_failed": "Le retrait n'a pas pu être signé et enregistré, rien n'a donc changé.",
+    "class_unknown": "Ce type de signalement n'est pas utilisé par ce salon.",
+    "malformed": "Cette demande n'a pas été comprise.",
+    "item_not_found": "Ce message ou fichier n'est pas dans ce salon.",
+    "nothing_to_reveal": "Rien n'est retenu sur ceci.",
+    "nothing_to_hide": "Vous n'avez pas choisi de voir ceci, il n'y a donc rien à annuler.",
+    "undecided": "Les signalements de ce salon ne peuvent pas être lus pour le moment. Réessayez dans un instant.",
+    "delegate_may_not_act": "Cette connexion agit pour le compte du propriétaire, ce qui n'inclut pas le signalement ni le choix de consulter les messages retenus.",
+    "delegation_denied": "Cette connexion ne peut pas lire ce salon.",
+    "cannot_be_shown": "Ceci a été signalé et personne ne l'a conservé dans les 48 heures, il n'est donc pas affiché."
   },
   "operator": {
     "carriage": {
@@ -6921,7 +7038,8 @@
       "ambiguous_name": "Ce nom de connexion appartient à plusieurs comptes sur cet appareil ; s'en servir pour se connecter reviendrait à deviner. Utilisez plutôt l'identifiant de votre compte, ou demandez au propriétaire de cet appareil de résoudre le doublon.",
       "invalid_credentials": "identifiants invalides",
       "no_password_set": "aucun mot de passe défini pour ce compte",
-      "store_unavailable": "Cet appareil n'a pas pu lire son magasin d'identité, la connexion n'a donc pas pu être effectuée. Il s'agit d'un problème lié à cet appareil, pas à votre compte."
+      "store_unavailable": "Cet appareil n'a pas pu lire son magasin d'identité, la connexion n'a donc pas pu être effectuée. Il s'agit d'un problème lié à cet appareil, pas à votre compte.",
+      "body_invalid": "La connexion n'a pas pu être lue, vous n'êtes donc pas connecté. Réessayez."
     },
     "not_signed_in": "Vous n'êtes pas connecté. Connectez-vous en tant que propriétaire de cet appareil, puis réessayez.",
     "not_the_owner": "Vous êtes connecté, mais pas en tant que propriétaire de cet appareil. Cette action nécessite le compte propriétaire (accès complet).",
@@ -6968,7 +7086,8 @@
     },
     "session": {
       "invalid_token": "ce n'est pas un jeton de session émis par ce nœud — aucune session à déconnecter",
-      "missing_bearer": "jeton bearer manquant ou mal formé"
+      "missing_bearer": "jeton bearer manquant ou mal formé",
+      "inactive": "Votre connexion a pris fin. Reconnectez-vous."
     },
     "session_expired": "Votre session n'est plus valide. Reconnectez-vous pour continuer.",
     "owner_gate": {
@@ -7009,6 +7128,9 @@
       "session_invalid": "session invalide ou expirée",
       "store_unavailable": "Cet appareil ne peut pas conserver une connexion pour le moment (son magasin de sessions scellé n'est pas ouvert).",
       "unknown": "Cet appareil n'est plus maintenu connecté. Reconnectez-vous."
+    },
+    "owner_hint": {
+      "store_unavailable": "Cet appareil n'a pas pu déterminer qui le possède pour le moment. Réessayez dans un instant."
     }
   },
   "setup_validation_age_required": "Veuillez choisir votre tranche d'âge.",
@@ -7046,6 +7168,36 @@
       "bad_request": "Une clé de détenteur et exactement un emplacement de clé (une clé USB ou une graine) sont nécessaires.",
       "wrong_key": "La clé présente sur le jeton n'est pas celle du détenteur que vous avez choisi. Rien n'a été signé.",
       "sign_failed": "Le jeton n'a pas signé. Rien n'a été rédigé."
+    },
+    "owner_session_required": "Seul le propriétaire de cet appareil peut voir ce qui l'attend. Connectez-vous en tant que propriétaire.",
+    "delegate_may_not_act": "Cette connexion agit pour le compte du propriétaire, ce qui ne comprend pas la consultation de ce qui l'attend. Le propriétaire doit se connecter lui-même.",
+    "canonical_no_head": "Cet appareil n'a pas de racine de confiance unique en vigueur, il n'y a donc rien à quoi ajouter.",
+    "canonical_unknown": "Cet appareil ne détient aucune racine de confiance en attente de ce type.",
+    "canonical_unavailable": "Cet appareil ne peut pas lire la racine de confiance pour le moment. Réessayez dans un instant.",
+    "canonical_bad_request": "Cette proposition n'a pas pu être lue. Rien n'a été envoyé.",
+    "canonical_not_a_holder": "Cette clé n'est pas détentrice de la racine de confiance en vigueur.",
+    "canonical_not_this_proposal": "Cette signature porte sur une proposition différente. Rien n'a été envoyé.",
+    "canonical_refused": "Les règles de la racine de confiance n'autorisent pas cette proposition. Rien n'a changé.",
+    "canonical_seat_refused": "L'un des serveurs à ajouter possède un enregistrement non valide. Rien n'a changé.",
+    "device": {
+      "owner_session_required": "Connectez-vous d'abord en tant que propriétaire de cet appareil.",
+      "delegate_may_not_act": "Cette connexion agit pour le compte du propriétaire, ce qui n'inclut pas d'agir en tant que détenteur de l'ACCORD. Connectez-vous en votre nom propre.",
+      "not_a_holder": "Cette clé ne fait pas partie des clés détentrices de l'ACCORD, elle ne peut donc pas lancer un exercice ni un arrêt.",
+      "holders_not_judged": "Cet appareil n'a pas pu vérifier qui sont les détenteurs pour le moment. Rien n'a été envoyé. Réessayez sous peu.",
+      "draft_unknown": "Ce projet n'existe plus ou est trop ancien. Recommencez.",
+      "already_submitted": "Ceci a déjà été envoyé. Lancez-en un nouveau pour recommencer.",
+      "kind_mismatch": "Ce projet concerne une action différente. Recommencez.",
+      "wrong_slot_key": "Ce n'est pas la clé de sécurité pour laquelle ceci a été créé. Utilisez la clé de ce détenteur.",
+      "wrong_second_half": "Ce n'est pas la clé USB associée à cette clé de sécurité. Utilisez celle qui correspond.",
+      "second_half_unreadable": "Le fichier de clé présent sur la clé USB n'a pas pu être lu. Rien n'a été signé.",
+      "wrapped_not_served": "Le fichier de clé présent sur cette clé USB est verrouillé, et cet appareil ne peut pas l'ouvrir en toute sécurité. Rien n'a été signé.",
+      "second_half_loopback_only": "Effectuez cette opération sur l'appareil auquel la clé USB est connectée. Rien n'a été signé.",
+      "bad_signature": "La signature de la clé de sécurité ne correspond pas. Rien n'a été envoyé. Réessayez.",
+      "bad_mldsa_signature": "La deuxième signature ne correspond pas. Rien n'a été envoyé. Réessayez.",
+      "mldsa_signature_malformed": "La deuxième signature est incomplète. Rien n'a été envoyé. Réessayez.",
+      "draft_failed": "Cet appareil n'a pas pu préparer cette opération. Rien n'a été envoyé. Réessayez.",
+      "no_randomness": "Cet appareil n'a pas pu préparer cette opération. Rien n'a été envoyé. Réessayez.",
+      "bad_request": "Cette requête n'a pas été comprise. Rien n'a été envoyé."
     }
   },
   "trust_root": {
@@ -7061,7 +7213,12 @@
     "not_a_seat": "Ce nœud n'est pas un siège comptabilisé dans la genèse actuelle.",
     "withdraw_failed": "Ce nœud n'a pas pu retirer son acceptation de cette racine de confiance.",
     "head_unknown": "Cet appareil n'a aucun paquet de confiance avec cette empreinte dans son historique.",
-    "later_bundle_unconfirmed": "Cet appareil possède déjà un paquet de confiance. Pour en adopter un plus récent, confirmez-le."
+    "later_bundle_unconfirmed": "Cet appareil possède déjà un paquet de confiance. Pour en adopter un plus récent, confirmez-le.",
+    "accept_failed": "Cet appareil n'a pas pu accepter cette racine de confiance.",
+    "no_owner": "Cet appareil n'a pas encore de propriétaire, il n'y a donc personne pour qui accepter une racine de confiance.",
+    "not_held": "Cet appareil ne détient pas cette racine de confiance, elle ne peut donc pas être acceptée ici.",
+    "not_in_force": "Cet appareil détient les enregistrements de cette racine de confiance, mais ils ne sont pas encore en vigueur ici, elle ne peut donc pas être acceptée.",
+    "owner_pen_unavailable": "La clé du propriétaire ne peut pas être ouverte sur cet appareil. Acceptez la racine de confiance sur un appareil qui la détient."
   },
   "setup_validation_trace_consent_required": "Veuillez choisir si vous souhaitez envoyer des traces.",
   "chat": {
@@ -7103,7 +7260,8 @@
     "epoch_closed": "La clé du salon a changé pendant que cette opération était en cours. Réessayez.",
     "not_the_author": "Seule la personne qui a écrit un message peut le remplacer, le retirer ou le rétracter.",
     "contact_is_a_node": "Ce contact est un appareil, pas une personne, il n'y a donc personne avec qui discuter. Demandez à la personne son code de contact : Personnes → Partager mon code.",
-    "device_list_unreadable": "Cet appareil ne peut pas lire votre liste d'appareils pour le moment. Réessayez dans un instant."
+    "device_list_unreadable": "Cet appareil ne peut pas lire votre liste d'appareils pour le moment. Réessayez dans un instant.",
+    "no_device_list": "Ce membre ne peut pas être associé à l'appareil d'une personne, il ne peut donc pas quitter le salon de cette manière."
   },
   "contacts": {
     "awaiting_consent": "En attente de leur acceptation. Il n'y a rien à réessayer : ceci se termine lorsqu'ils acceptent.",
@@ -7539,7 +7697,10 @@
     "password_not_forwarded": "un mot de passe n'est défini que sur l'appareil sur lequel il est saisi ; revendiquer un autre appareil n'en nécessite aucun — la liaison de propriétaire signée en est la preuve, et le propriétaire s'y connecte avec son identifiant de fédération",
     "signer_unavailable": "Votre identité n'a pas pu être ouverte pour signer la revendication.",
     "target_refused": "L'autre appareil a refusé la revendication.",
-    "target_unreachable": "L'autre appareil n'a pas pu être atteint. Assurez-vous qu'il est allumé et accessible, puis réessayez."
+    "target_unreachable": "L'autre appareil n'a pas pu être atteint. Assurez-vous qu'il est allumé et accessible, puis réessayez.",
+    "did_not_land": "Cet appareil n'a toujours pas de propriétaire, la revendication n'a donc pas eu lieu. Réessayez.",
+    "node_too_old": "La version de CIRIS sur cet appareil est trop ancienne pour indiquer s'il a déjà un propriétaire. Mettez à jour CIRIS sur cet appareil, puis réessayez.",
+    "key_record_missing": "Cet appareil détient votre clé mais pas l'enregistrement qui l'accompagne ; il ne peut donc pas encore être revendiqué avec cette clé. Connectez-vous à Internet et réessayez, ou restaurez la clé depuis votre sauvegarde."
   },
   "session": {
     "state": {
@@ -7598,7 +7759,7 @@
     "node_proof": "cet appareil n'a pas pu prouver sa propre identité",
     "expired": "Personne n'a confirmé le code à temps. Recommencez sur les deux appareils.",
     "join_in_flight": "Cet appareil demande déjà à rejoindre. Attendez que cette demande se termine, ou annulez-la.",
-    "join_pending": "Cet appareil a déjà une demande d'adhésion en attente de finalisation.",
+    "join_pending": "Cet appareil a déjà une demande en attente. Patientez un instant, puis créez un nouveau code et réessayez.",
     "malformed_body": "La demande d'ajout d'un appareil est mal formée.",
     "malformed_code": "Ce code n'est pas arrivé en entier. Affichez à nouveau le code sur votre autre appareil et utilisez le nouveau.",
     "node_owned_by_another": "Cet appareil appartient déjà à quelqu'un d'autre ; il vous a donc été ajouté sans changer son propriétaire.",
@@ -7630,7 +7791,8 @@
     "voice_not_the_devices": "La réponse ne vient pas du nouvel appareil lui-même.",
     "session_not_ready": "Cet appareil ne vous appartient pas encore, il n'y a donc aucune connexion à récupérer.",
     "session_pickup_invalid": "Cette connexion ne peut être récupérée que par l'application qui a demandé à rejoindre.",
-    "session_collected": "La connexion de cet appareil a déjà été récupérée, ou son délai a expiré. Connectez-vous avec votre clé."
+    "session_collected": "La connexion de cet appareil a déjà été récupérée, ou son délai a expiré. Connectez-vous avec votre clé.",
+    "invite_being_answered": "Un autre de vos appareils répond déjà à cette invitation."
   },
   "sign_owner_binding": {
     "bad_request": "Cette demande de liaison de propriétaire n'a pas pu être lue.",
@@ -7790,7 +7952,8 @@
     "peering_not_in_0_6": "La mise en relation de deux appareils de cette façon n'est pas disponible sur cet appareil. Ajoutez plutôt la personne via son code de contact."
   },
   "self_identity": {
-    "alias_held": "Ce foyer détient déjà une clé portant ce nom."
+    "alias_held": "Ce foyer détient déjà une clé portant ce nom.",
+    "owner_unreadable": "Cet appareil n'a pas pu déterminer qui le possède, aucune clé n'a donc été créée."
   },
   "server": {
     "not_in_0_6": "Ceci n'est pas encore disponible dans cette version."
@@ -7838,7 +8001,12 @@
     "store_unavailable": "Ce nom n'a pas pu être enregistré pour le moment. Réessayez."
   },
   "ceremony": {
-    "mesh_not_running": "Cet appareil n'est pas encore connecté au réseau. Réessayez dans un instant."
+    "mesh_not_running": "Cet appareil n'est pas encore connecté au réseau. Réessayez dans un instant.",
+    "owner_only": "Seul le propriétaire de cet appareil peut effectuer cette action. Connectez-vous en tant que propriétaire, ou effectuez-la sur l'appareil lui-même.",
+    "no_plan": "Le plan convenu était absent de cette requête, aucun projet n'a donc été rédigé.",
+    "not_a_holder": "Cette clé n'est pas détentrice de la racine de confiance en vigueur.",
+    "refused": "Cet appareil n'a pas accepté cette étape. Rien n'a été modifié.",
+    "bad_request": "Cette étape n'a pas été comprise. Rien n'a été modifié."
   },
   "device": {
     "removal_unavailable": "Cet appareil ne peut pas traiter la suppression d'un appareil pour le moment. Réessayez dans un instant.",
@@ -7855,5 +8023,81 @@
   "audit_integrity": "Intégrité",
   "audit_integrity_intact": "Intacte",
   "audit_integrity_not_intact": "Non intacte",
-  "audit_integrity_not_verified": "Non vérifiée"
+  "audit_integrity_not_verified": "Non vérifiée",
+  "self_manifest": {
+    "verified": "Les fichiers de cette version correspondent à l'enregistrement publié.",
+    "files_match_with_caches": "Tous les fichiers publiés sont inchangés. Python a également créé ses propres copies de travail sur cet appareil ({caches}). Elles ne figurent pas dans l'enregistrement publié, elles n'ont donc pas été vérifiées.",
+    "files_differ": "Certains fichiers de cette version diffèrent de l'enregistrement publié. Réinstallez cette version depuis sa source officielle.",
+    "record_withdrawn": "L'enregistrement publié de cette version a été retiré. Mettez à jour vers la dernière version.",
+    "row_refused": "L'enregistrement de cette version n'est pas accepté, ses fichiers ne peuvent donc pas être vérifiés. Il est recommandé de mettre à jour vers la dernière version.",
+    "approval_refused": "L'approbation de publication de cette version n'est pas acceptée, ses fichiers ne peuvent donc pas être vérifiés. Il est recommandé de passer à la dernière version.",
+    "not_registered": "Aucun enregistrement publié de cette version n'a été trouvé, ses fichiers ne peuvent donc pas être vérifiés. Aucun problème n'est connu.",
+    "nobody_asked_yet": "Cet appareil n'a pas encore pu demander l'enregistrement de cette version. Il réessaiera de lui-même. Aucun problème n'est connu.",
+    "record_superseded": "L'enregistrement publié de cette version a été remplacé, et le nouveau n'est pas encore arrivé ici. Cet appareil vérifiera à nouveau de lui-même. Aucun problème n'est connu.",
+    "row_waiting": "L'enregistrement de cette version est encore en cours d'arrivée. Cet appareil vérifiera à nouveau de lui-même. Aucun problème n'est connu.",
+    "blob_not_held": "La liste des fichiers de cette version est encore en cours d'arrivée. Cet appareil revérifiera de lui-même. Rien n'indique de problème.",
+    "approval_not_held": "L'approbation de publication de cette version est encore en cours d'arrivée. Cet appareil revérifiera de lui-même. Rien n'indique de problème.",
+    "approval_waiting": "L'approbation de publication de cette version est encore en cours de confirmation. Cet appareil revérifiera de lui-même. Rien n'indique de problème.",
+    "store_unavailable": "Cet appareil n'a pas pu lire ses propres enregistrements pour le moment. Il réessaiera de lui-même. Aucun problème n'est connu.",
+    "not_checked_yet": "Cet appareil n'a pas encore vérifié ses fichiers. Il le fera de lui-même sous peu. Aucun problème n'est connu.",
+    "cannot_compare_yet": "Cette version est enregistrée comme publiée. Elle ne peut pas encore comparer ses propres fichiers avec cet enregistrement.",
+    "install_folder_unreadable": "Cette version est enregistrée comme publiée, mais cet appareil n'a pas pu lire le dossier dans lequel elle est installée, ses fichiers n'ont donc pas été comparés. Aucun problème n'est connu.",
+    "files_unreadable": "Cette version est enregistrée comme publiée, mais certains de ses fichiers n'ont pas pu être lus, la comparaison n'a donc pas pu se terminer. Aucun autre problème n'est connu.",
+    "record_unusable": "Cette version est enregistrée comme publiée, mais cet enregistrement ne peut pas être utilisé pour comparer les fichiers. Aucun problème n'est connu concernant les fichiers.",
+    "no_installed_tree": "Cet appareil n'a pas pu trouver où il est installé, ses fichiers ne peuvent donc pas être vérifiés. Aucun problème n'est connu.",
+    "phone_app": "Sur les téléphones, la boutique d'applications reconditionne l'application, ses fichiers ne peuvent donc pas être comparés à l'enregistrement publié. Aucun problème n'est connu.",
+    "standalone_binary": "Ce type d'installation ne peut pas encore être comparé à un enregistrement publié. Aucun problème n'est connu.",
+    "comparison_stopped": "Cet appareil a commencé à comparer ses fichiers et n'a pas pu terminer. Demandez-lui de vérifier à nouveau. Rien n'indique de problème."
+  },
+  "system_data": {
+    "ownership_not_ended": "Vos données ici ont été effacées, mais votre propriété de cet appareil n'a pas pu prendre fin, car votre clé ne s'y trouve pas. Tant qu'elle n'a pas pris fin, cet appareil peut continuer d'apparaître comme vous appartenant. Pour y mettre fin, ouvrez CIRIS sur un appareil qui possède votre clé, allez dans Moi, puis Mes appareils, et libérez cet appareil.",
+    "ownership_end_failed": "Rien n'a été effacé. Cet appareil n'a pas pu mettre fin à votre propriété sur lui, et l'effacer maintenant le laisserait apparaître comme vous appartenant. Réessayez. Si l'échec persiste, le journal de cet appareil en indique la raison."
+  },
+  "proxy": {
+    "agent_not_answering": "L'assistant IA de cet appareil ne répond pas pour le moment.",
+    "agent_answer_not_passed": "L'assistant IA a répondu, mais cet appareil n'a pas pu transmettre la réponse."
+  },
+  "block": {
+    "inviter_refused": "Vous avez bloqué la personne qui a envoyé cette invitation. Débloquez-la pour l'accepter, ou refusez-la.",
+    "refusal_undecided": "Cet appareil ne peut pas encore déterminer si vous avez bloqué la personne qui a envoyé ceci. Réessayez dans un instant.",
+    "refusal_unreadable": "Cet appareil n'a pas pu vérifier si vous avez bloqué la personne qui a envoyé ceci. Rien n'a été envoyé."
+  },
+  "peer": {
+    "block_self": "Vous ne pouvez pas vous bloquer vous-même.",
+    "block_malformed": "Ce blocage n'a pas pu être effectué. Rien n'a changé.",
+    "block_store_unavailable": "Cet appareil n'a pas pu enregistrer le blocage pour le moment. Rien n'a changé.",
+    "trust_malformed": "Ce n'est pas un paramètre de confiance que cet appareil connaît. Rien n'a changé."
+  },
+  "connect": {
+    "looking": "Recherche des appareils de cette personne en cours.",
+    "nobody_to_ask": "Cet appareil n'est connecté à personne pouvant aider à trouver cette personne. Il réessaie de lui-même.",
+    "key_not_found": "Les appareils de cette personne n'ont pas encore été trouvés. Cet appareil continue de chercher.",
+    "rows_not_kept": "Cette personne a été trouvée, mais ses informations ne sont pas encore parvenues à cet appareil. Il continue d'essayer.",
+    "no_answer": "Personne pouvant aider à trouver cette personne n'a encore répondu. Cet appareil réessaie de lui-même.",
+    "not_connected": "Cet appareil n'est pas connecté pour le moment. La demande sera envoyée dès qu'il le sera.",
+    "no_route_yet": "Il n'existe encore aucun moyen d'atteindre l'appareil de cette personne. Cet appareil continue d'essayer.",
+    "busy_there": "L'autre partie est occupée. Cet appareil réessaiera dans une minute.",
+    "device_not_ready": "Cet appareil n'a pas encore pu accomplir sa part. Il réessaiera de lui-même.",
+    "cannot_sign": "Cet appareil ne peut pas signer en votre nom pour le moment. La requête se poursuivra dès que possible.",
+    "device_on_hold": "Un de vos appareils a demandé la suppression de celui-ci. Tant que vous n'y avez pas répondu, cet appareil n'envoie rien de lui-même.",
+    "cancelled": "Vous avez annulé cette requête.",
+    "contact_removed": "Vous avez supprimé cette personne de vos contacts, la requête s'est donc arrêtée.",
+    "blocked": "Vous avez bloqué cette personne, aucune requête ne lui est donc envoyée. Débloquez-la d'abord.",
+    "id_unreadable": "L'identifiant de cette personne ne peut pas être lu, la requête ne peut donc pas être envoyée.",
+    "in_blocked": "Vous avez bloqué cette personne, sa requête n'est donc pas affichée.",
+    "in_ignored": "Vous avez ignoré la demande de contact de cette personne, elle n'est donc pas affichée.",
+    "in_declined_before": "Vous avez déjà refusé l'invitation de cette personne, elle ne s'affiche donc plus.",
+    "in_answered_before": "Vous avez déjà répondu à cette invitation.",
+    "in_waits_on_details": "Cet appareil attend davantage de détails sur cette personne avant que vous puissiez répondre.",
+    "in_not_readable": "Une invitation est arrivée, mais cet appareil n'a pas pu la lire.",
+    "in_for_someone_else": "Une invitation est arrivée, mais elle était destinée à quelqu'un d'autre.",
+    "in_not_saved": "Une invitation est arrivée, mais cet appareil n'a pas pu l'enregistrer.",
+    "still_trying": "L'invitation n'a pas encore été envoyée. Cet appareil continue d'essayer de lui-même.",
+    "still_preparing": "Cette conversation est encore en préparation sur cet appareil. Réessayez dans un instant.",
+    "not_found": "Aucune demande de ce type sur cet appareil.",
+    "owner_only": "Vous seul pouvez voir et modifier vos demandes de connexion."
+  },
+  "rooms": {
+    "device_not_live": "Cet appareil n'est plus actif."
+  }
 }

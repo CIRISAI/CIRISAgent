@@ -37,6 +37,7 @@ from ciris_engine.logic.services.governance.wise_authority.deferral_rows import 
     sha256_hex,
 )
 from ciris_engine.schemas.services.authority.deferral_rows import (
+    REASON_NOT_SIGNED_IN,
     REASON_UNKNOWN_REQUEST,
     DeferralRowRefusal,
     DeferralRowRefusalKind,
@@ -307,6 +308,10 @@ def _presented_session_token(request: Request) -> Optional[str]:
 
 def _row_refusal_status(refusal: DeferralRowRefusal) -> tuple[int, str]:
     """HTTP status and error code for a node refusal of the response row."""
+    if refusal.reason_id == REASON_NOT_SIGNED_IN:
+        # The session ended between this request's own check and the node's, as when the app renews it just then. At 401
+        # the app takes the new session and asks again by itself; at 403 it gave up, and the answer was never recorded.
+        return status.HTTP_401_UNAUTHORIZED, ErrorCode.UNAUTHORIZED
     if refusal.kind is DeferralRowRefusalKind.REFUSED:
         return status.HTTP_403_FORBIDDEN, ErrorCode.FORBIDDEN
     if refusal.kind is DeferralRowRefusalKind.OUTAGE:

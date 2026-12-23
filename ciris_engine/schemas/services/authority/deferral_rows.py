@@ -34,6 +34,8 @@ DEFERRAL_ROW_DIMENSIONS = (
 
 #: The node's reason ids the agent branches on.
 REASON_UNKNOWN_REQUEST = "deferral.unknown_request"
+#: The answer came with no session the node holds: none, or one that has ended meanwhile.
+REASON_NOT_SIGNED_IN = "deferral.not_signed_in"
 REASON_AMENDMENT_UNAUTHORIZED = "identity_amendment_unauthorized"
 REASON_RESPONSE_ALREADY_USED = "deferral.response_already_used"
 #: Set by the agent, never by the node: the approval carries no request row id.
@@ -143,6 +145,7 @@ __all__ = [
     "REASON_RESPONSE_ALREADY_USED",
     "REASON_ROWS_UNAVAILABLE",
     "REASON_TIMEOUT",
+    "REASON_NOT_SIGNED_IN",
     "REASON_UNKNOWN_REQUEST",
     "REASON_UNPARSED",
     "DeferralRequestRow",

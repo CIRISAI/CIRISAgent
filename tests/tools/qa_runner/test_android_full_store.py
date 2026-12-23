@@ -54,3 +54,31 @@ def test_no_rows_go_into_a_phone_on_a_network(tmp_path: Path) -> None:
 def test_an_app_that_is_gone_is_not_a_quiet_one(tmp_path: Path) -> None:
     with pytest.raises(SystemExit, match="not running"):
         FakePhone(["none"], tmp_path).used()
+
+
+class OpeningPhone(FakePhone):
+    """A phone whose agent begins to open its store at the fourth look; `quick`: and has it open at once."""
+
+    def __init__(self, out: Path, quick: bool) -> None:
+        super().__init__(["none"], out)
+        self.quick, self.looks = quick, 0
+
+    def start(self) -> None:
+        self.asked.append("start")
+
+    def adb(self, *args: str, timeout: float = 180) -> "subprocess.CompletedProcess[bytes]":
+        if "grep -h DB_INIT" not in " ".join(args):
+            return super().adb(*args, timeout=timeout)
+        self.looks += 1
+        said = "phase=bootstrap begin\nphase=bootstrap complete\n"  # the old app's own start
+        if self.looks > 3:
+            said += "phase=bootstrap begin\n" + ("phase=bootstrap complete\n" if self.quick else "")
+        return subprocess.CompletedProcess(args, 0, said.encode(), b"")
+
+
+@pytest.mark.parametrize("quick, middle", [(False, True), (True, False)])
+def test_the_app_is_ended_in_the_middle_and_says_so_when_it_was_too_late(quick: bool, middle: bool, tmp_path: Path) -> None:
+    phone = OpeningPhone(tmp_path, quick)
+    was, said = phone.end_while_opening()
+    assert was is middle and any("force-stop" in a for a in phone.asked)
+    assert ("shows nothing" in said) is not middle

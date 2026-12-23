@@ -180,6 +180,26 @@ class Phone:
             raise SystemExit(f"the store did not arrive whole on the phone: {size} of {here.stat().st_size} bytes")
         return before, after
 
+    def _store_openings(self) -> Tuple[int, int]:
+        """How often the agent's logs say that it began to open its store, and that it had it open."""
+        said = self.said("shell", "run-as", PACKAGE, "sh", "-c", f"'grep -h DB_INIT {host.ANDROID_LOGS}/ciris_agent_*.log'")
+        return said.count("phase=bootstrap begin"), said.count("phase=bootstrap complete")
+
+    def end_while_opening(self) -> Tuple[bool, str]:
+        """End the app while it opens its store for the first time after the update, as an impatient person does.
+        (was it ended in the middle, what was seen)"""
+        begun, opened = self._store_openings()
+        self.start()
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < START_WITHIN_S:
+            if self._store_openings()[0] > begun:
+                self.adb("shell", "am", "force-stop", PACKAGE)
+                middle = self._store_openings()[1] == opened
+                return middle, (f"ended {time.monotonic() - t0:.0f}s after its start, "
+                                + ("before the store was open" if middle else "but the store was open already: this shows nothing"))
+            time.sleep(0.1)
+        raise SystemExit(f"the updated app never began to open its store within {START_WITHIN_S:.0f}s")
+
     def keep_logs(self, name: str) -> None:
         dest = self.out / name
         dest.mkdir(parents=True, exist_ok=True)
@@ -465,6 +485,10 @@ def _run(report: probe.Report, phone: Phone, old: Path, new: Path, out: Path, ro
     # 2. the update
     phone.adb("shell", "am", "force-stop", PACKAGE)
     report.add("the new app installs over the old one", True, phone.install(new, over=True))
+    if small:
+        middle, seen_then = phone.end_while_opening()
+        report.add("full store: the app is ended during its first start (what follows says whether it goes on)", True,
+                   seen_then + ("" if middle else " [not in the middle]"))
     phone.start()
     took = phone.wait_up()
     now = versions()

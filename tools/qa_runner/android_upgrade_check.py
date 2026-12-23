@@ -409,9 +409,23 @@ def quick_and_quiet(report: probe.Report, phone: Phone, small: full.Reading, roo
 
 
 def run(old: Path, new: Path, out: Path, serial: str, rows: Optional[Path] = None) -> probe.Report:
+    """The whole check. When it cannot go on, what it found so far and the phone's logs are kept: an app that does not
+    come up is the finding, and its log says why."""
     report = probe.Report()
     phone = Phone(serial, out)
     phone.lives_s = 7200 if rows else phone.lives_s
+    try:
+        _run(report, phone, old, new, out, rows)
+    except (SystemExit, keys.CheckFailed) as e:
+        report.add("could go on", False, str(e))
+        phone.picture("where-it-stopped")
+        phone.keep_logs("where-it-stopped-logs")
+        ps = phone.said("shell", "ps", "-A", "-o", "PID,ETIME,TIME,RSS,NAME")
+        report.add("the app's process then", False, "; ".join(x for x in ps.splitlines() if PACKAGE in x) or "none")
+    return report
+
+
+def _run(report: probe.Report, phone: Phone, old: Path, new: Path, out: Path, rows: Optional[Path]) -> None:
     work = out / "work"
     work.mkdir(parents=True, exist_ok=True)
     phone.adb("uninstall", PACKAGE)
@@ -426,7 +440,7 @@ def run(old: Path, new: Path, out: Path, serial: str, rows: Optional[Path] = Non
     token = session()
     if not report.add("old: claimed, set up and signed in", bool(token), f"as {keys.USER}"):
         phone.keep_logs("old-logs")
-        return report
+        return
     report.add("old: the assistant is in WORK", wait_work(token).upper().endswith("WORK"), "")
     # The app was on its wizard while the API set it up. Started again it finds a set-up phone and asks for a sign-in.
     phone.start()
@@ -466,14 +480,13 @@ def run(old: Path, new: Path, out: Path, serial: str, rows: Optional[Path] = Non
     if small:
         quick_and_quiet(report, phone, small, [p.rsplit("/", 1)[-1] for p in paths if p.startswith("/v1/communities/")])
         phone.keep_logs("new-logs")
-        return report
+        return
     look(report, token, before, counts)
     if token:
         report.tests.extend(reads.check(NODE, "", phone.serial or "emulator-5554", session=lambda: token).tests)
     phone.keep_logs("new-logs")
     busy = sum(b"[BUSY]" in p.read_bytes() for p in (out / "new-logs").glob("ciris_agent_*.log"))
     report.add("the new app logs what it is busy with", busy > 0, f"[BUSY] lines in {busy} log file(s)")
-    return report
 
 
 def main() -> int:
@@ -489,11 +502,7 @@ def main() -> int:
         return 2
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    try:
-        report = run(Path(args.old), Path(args.new), out, args.serial, args.rows)
-    except (SystemExit, keys.CheckFailed) as e:
-        report = probe.Report()
-        report.add("could_run", False, str(e))
+    report = run(Path(args.old), Path(args.new), out, args.serial, args.rows)
     (out / "upgrade.json").write_text(json.dumps(asdict(report), indent=2) + "\n", encoding="utf-8")
     shutil.rmtree(out / "work", ignore_errors=True)
     for case in report.tests:

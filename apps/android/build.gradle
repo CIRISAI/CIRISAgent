@@ -161,9 +161,11 @@ android {
         release {
             signingConfig signingConfigs.release
             resValue "string", "app_name", "CIRIS"
-            // R8 stays off: the app ships its own code unobfuscated.
+            // Temporarily disabled due to R8 race condition bug (NoSuchFileException: base.jar)
+            // TODO: Re-enable when AGP is updated to fix this issue
             minifyEnabled false
             shrinkResources false
+            // proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
             // Disable test mode in release builds
             buildConfigField "boolean", "TEST_MODE_ENABLED", "false"
         }

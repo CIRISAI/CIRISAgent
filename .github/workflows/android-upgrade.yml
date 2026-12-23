@@ -7,7 +7,8 @@ name: Android upgrade
 #
 # By hand, or by a push to a branch named android-upgrade/<anything>: a workflow file that is not on the default
 # branch yet cannot be started by hand. A branch named android-upgrade/preview-<tag> builds this branch's app on that
-# CIRISClient prerelease (tools/dev/harness_candidates.py), for a client that is tagged and not on PyPI yet.
+# CIRISClient prerelease (tools/dev/harness_candidates.py), for a client that is tagged and not on PyPI yet; one named
+# android-upgrade/test-<...> on that CIRISServer test build. By hand both can be named.
 #
 # Twice: `used` is a phone with some rooms and settings, `full` one that has been in use since 3.0.1, with 1,000
 # messages and about 14,000 made-up strangers' rows, taken off the network before they go in.
@@ -21,6 +22,10 @@ on:
         type: string
       client_preview:
         description: "A CIRISClient prerelease to build this branch's app on (preview-<tag>); empty: the pin"
+        default: ""
+        type: string
+      server_candidate:
+        description: "A CIRISServer test build for this branch's app (test-X.Y.Z-<8 hex>); empty: the pin"
         default: ""
         type: string
   push:
@@ -98,17 +103,25 @@ jobs:
           cd "$GITHUB_WORKSPACE" && rm -rf old/apps/android/build old/apps/.gradle
           ls -la "$RUNNER_TEMP/old.apk" && df -h / | tail -1
 
-      - name: An unpublished client for this branch's app, when one is named
+      - name: Unpublished parts for this branch's app, when they are named
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ASKED: ${{ inputs.client_preview }}
+          CLIENT: ${{ inputs.client_preview }}
+          SERVER: ${{ inputs.server_candidate }}
         run: |
-          tag="$ASKED"
-          case "${GITHUB_REF_NAME#android-upgrade/}" in preview-*) tag="${tag:-${GITHUB_REF_NAME#android-upgrade/}}" ;; esac
-          if [ -z "$tag" ]; then echo "no prerelease named: this branch's app is built on its pins"; exit 0; fi
-          [[ "$tag" =~ ^preview-[A-Za-z0-9._-]+$ ]] || { echo "::error::'$tag' is not preview-<tag>"; exit 1; }
-          HARNESS_COMPONENTS="{\"client\": {\"form\": \"preview\", \"version\": \"$tag\"}}" \
-            python3 tools/dev/harness_candidates.py --platform android
+          named="${GITHUB_REF_NAME#android-upgrade/}"
+          case "$named" in
+            preview-*) CLIENT="${CLIENT:-$named}" ;;
+            test-*) SERVER="${SERVER:-$named}" ;;
+          esac
+          if [ -z "$CLIENT$SERVER" ]; then echo "nothing named: this branch's app is built on its pins"; exit 0; fi
+          [[ "${CLIENT:-preview-none}" =~ ^preview-[A-Za-z0-9._-]+$ ]] || { echo "::error::'$CLIENT' is not preview-<tag>"; exit 1; }
+          [[ "${SERVER:-test-none}" =~ ^test-[A-Za-z0-9._-]+$ ]] || { echo "::error::'$SERVER' is not test-<...>"; exit 1; }
+          HARNESS_COMPONENTS=$(jq -nc --arg c "$CLIENT" --arg s "$SERVER" \
+            '(if $c == "" then {} else {client: {form: "preview", version: $c}} end)
+             + (if $s == "" then {} else {server: {form: "candidate", version: $s}} end)')
+          export HARNESS_COMPONENTS
+          python3 tools/dev/harness_candidates.py --platform android
           grep -n "^ciris-client\|^ciris-server" requirements.txt | cut -c1-60
 
       - name: Build this branch's app (debug)

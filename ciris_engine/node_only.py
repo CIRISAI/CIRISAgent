@@ -237,8 +237,12 @@ def register_oauth_providers(node_url: str) -> None:
         _say(f"could not register sign-in providers with the node ({type(exc).__name__}: {exc})", error=True)
 
 
-def _register_when_serving(node_url: str, timeout_s: float = 120.0, poll_s: float = 1.0) -> threading.Thread:
-    """Register the sign-in providers once the in-process node answers /health (a daemon thread)."""
+def _register_when_serving(node_url: str, timeout_s: float = 1800.0, poll_s: float = 1.0) -> threading.Thread:
+    """Register the sign-in providers once the node answers /health (a daemon thread).
+
+    It waits long: at the first start after an update the node brings its store up to date before it serves, and a node
+    that came up after the wait had no sign-in providers until its next start.
+    """
 
     def _run() -> None:
         deadline = time.monotonic() + timeout_s
@@ -357,13 +361,14 @@ def run_desktop(cfg: NodeOnlyConfig) -> int:
         _say(f"waiting for the node's read API at {cfg.server_url}/health (60s)")
         if _wait_for_node_health(cfg.server_url, node_proc, timeout=60.0):
             _say("node read API is up")
+            register_oauth_providers(cfg.server_url)
         else:
             late = node_proc.poll()
             if late is not None:
                 _say(f"node exited with code {late} while waiting for its read API -- see {cfg.node_log_dir}", error=True)
                 return late if late != 0 else 1
             _say("node not answering health checks after 60s; launching the client anyway, it will retry", error=True)
-        register_oauth_providers(cfg.server_url)
+            _register_when_serving(cfg.server_url)
         from ciris_server.desktop_launcher import launch_desktop_app  # type: ignore[import-not-found, import-untyped, unused-ignore]
 
         from ciris_engine.desktop_launcher import BACKEND_BY_LAUNCHER_ENV

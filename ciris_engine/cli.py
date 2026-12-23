@@ -289,7 +289,11 @@ def _run_desktop_mode() -> None:
     from ciris_engine.desktop_server import DesktopServer
     from ciris_engine.logic.utils.path_resolution import get_ciris_home
 
+    from ciris_engine.upgrade import STOP_DEADLINE_SECS, register_running, start_watch
+
     home = get_ciris_home()
+    # Before the server starts: an app opened beside this launcher looks here for who has the home.
+    register_running(home, [sys.executable, "-m", "ciris_engine.cli", *sys.argv[1:]])
     desktop_server = DesktopServer(
         lambda: subprocess.Popen(
             [sys.executable, str(main_py), "--adapter", "api", "--port", str(port)],
@@ -321,9 +325,6 @@ def _run_desktop_mode() -> None:
         print(f"{'=' * 60}\n", file=sys.stderr)
         sys.exit(exit_code if exit_code != 0 else 1)
 
-    from ciris_engine.upgrade import STOP_DEADLINE_SECS, register_running, start_watch
-
-    register_running(home, [sys.executable, "-m", "ciris_engine.cli", *sys.argv[1:]])
     stopping_for_upgrade = threading.Event()
 
     def _close_for_upgrade(reason: str) -> None:

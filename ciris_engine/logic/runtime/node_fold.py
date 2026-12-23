@@ -20,9 +20,10 @@ from __future__ import annotations
 
 import logging
 import os
+import socket
 import threading
 import time
-from typing import Dict, Optional
+from typing import Callable, Dict, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -278,6 +279,38 @@ def stop_node_fold(timeout_secs: float = 30.0) -> Optional[bool]:
         _node_ready = False
 
 
+#: How long the node may take until it serves. It needs 2 to 40 s as a rule, and longer on a slow phone with a full store.
+#: While its thread is alive there is something to wait for; what it reports as a failure ends the wait at once. The step
+#: "Start Adapters" has to outlast this (ciris_runtime.py), and the app waits as long before it calls the backend dead.
+NODE_BIND_WINDOW_S = 600.0
+
+
+def _wait_until_it_serves(alive: Callable[[], bool], phase: Callable[[], Optional[str]]) -> bool:
+    """True once the node's read-API takes a connection on 4243.
+
+    False when its thread has ended or NODE_BIND_WINDOW_S is over. A failure the node reports is raised at once. `phase`
+    names what the node is busy with; each change is logged, so that a start that hangs says where.
+    """
+    deadline = time.monotonic() + NODE_BIND_WINDOW_S
+    last_phase: Optional[str] = None
+    looks = 0
+    while time.monotonic() < deadline and alive():
+        if _node_error is not None:
+            _repair_if_bricked_then_raise(_node_error)
+        try:
+            with socket.create_connection(("127.0.0.1", NODE_FOLD_PORT), timeout=1):
+                return True
+        except OSError:
+            time.sleep(0.5)
+        looks += 1
+        if looks % 20 == 0:  # every ~10 s
+            now = phase()
+            if now and now != last_phase:
+                logger.info("[COMPOSE] phase: %s", now)
+                last_phase = now
+    return False
+
+
 def start_node_fold(brain_port: int, *, home: Optional[str] = None, key_id: Optional[str] = None) -> None:
     """Boot the node (4243) on the agent's engine/edge, brain proxied to :8080.
 
@@ -498,24 +531,13 @@ def start_node_fold(brain_port: int, *, home: Optional[str] = None, key_id: Opti
     _node_thread.start()
 
     # node-fails ⇒ agent-fails: give the node time to compose + bind 4243;
-    # if it died on startup, abort the whole boot. Desktop composes in ~2-3s;
-    # on-device under arm64 translation (emulator) the same compose takes
-    # 15-40s, so the window is 60s — an early _node_error still aborts fast.
+    # if it died on startup, abort the whole boot.
     time.sleep(2.5)
     if _node_error is not None:
         _repair_if_bricked_then_raise(_node_error)
-    # Confirm the node's read-API actually bound 4243 (a router-assembly panic
+    # Then confirm that the node's read-API bound 4243 (a router-assembly panic
     # shows up here as a closed port).
-    import socket
-
-    node_up = False
-    try:
-        from ciris_engine.logic.utils.path_resolution import is_android, is_ios
-
-        _mobile = is_android() or is_ios()
-    except Exception:  # noqa: BLE001
-        _mobile = False
-
+    #
     # compose_status() (ciris-server ≥0.5.120, CIRISServer#279): in-process
     # compose-progress snapshot — {"completed", "current": {phase, elapsed_s,
     # stuck, ...} | null, "history": [{phase, ms}]}. Poll it during the bind
@@ -540,24 +562,7 @@ def start_node_fold(brain_port: int, *, home: Optional[str] = None, key_id: Opti
         except Exception:  # noqa: BLE001
             return None
 
-    _attempts = (
-        190 if _mobile else 115
-    )  # mobile ~100s (must sit UNDER the 120s Start Adapters step timeout), desktop ~60s
-    _last_phase: Optional[str] = None
-    for _i in range(_attempts):
-        if _node_error is not None:
-            _repair_if_bricked_then_raise(_node_error)
-        try:
-            with socket.create_connection(("127.0.0.1", NODE_FOLD_PORT), timeout=1):
-                node_up = True
-                break
-        except OSError:
-            time.sleep(0.5)
-        if _i % 20 == 19:  # every ~10s: log compose-phase transitions
-            _phase = _compose_phase()
-            if _phase and _phase != _last_phase:
-                logger.info("[COMPOSE] phase: %s", _phase)
-                _last_phase = _phase
+    node_up = _wait_until_it_serves(_node_thread.is_alive, _compose_phase)
     if _node_error is not None:
         _repair_if_bricked_then_raise(_node_error)
     if not node_up:

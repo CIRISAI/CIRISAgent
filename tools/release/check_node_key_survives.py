@@ -88,14 +88,15 @@ def _env(home: Path) -> Dict[str, str]:
 
 
 class Agent:
-    def __init__(self, argv: List[str], cwd: Path, home: Path, log: Path) -> None:
+    def __init__(self, argv: List[str], cwd: Path, home: Path, log: Path, extra: Optional[Dict[str, str]] = None) -> None:
         for port in (PORT, NODE_PORT):
             if _busy(port):
                 raise CheckFailed(f":{port} is in use; refusing to clash with another process")
         self.log = log
         with log.open("wb") as fh:
             self.proc = subprocess.Popen(
-                argv, cwd=str(cwd), env=_env(home), stdin=subprocess.DEVNULL, stdout=fh, stderr=subprocess.STDOUT,
+                argv, cwd=str(cwd), env={**_env(home), **(extra or {})}, stdin=subprocess.DEVNULL, stdout=fh,
+                stderr=subprocess.STDOUT,
                 start_new_session=not WINDOWS,
             )
 

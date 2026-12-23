@@ -1,0 +1,114 @@
+name: Full store
+
+# A new install is quick whatever it costs per row; a phone in use since 3.0.1 holds about 14,000 rows and took 10 to
+# 30 s for a list (3.1.0). This gives an account a store of that size and fails when the lists get slow or the node
+# does not go quiet. The strangers' rows are made here, by CIRISPersist's own code from fresh keys, and kept in the
+# cache. The check runs in a network namespace of its own: a node offers other nodes what it holds.
+
+on:
+  workflow_dispatch:
+    inputs:
+      server: {type: string, default: '', description: 'a ciris-server version to test instead of the pinned one'}
+      persist: {type: string, default: 'v63.2.1', description: 'the CIRISPersist tag that makes the rows'}
+  pull_request:
+    paths:
+      - 'requirements.txt'
+      - 'tools/release/check_full_store.py'
+      - 'tools/release/strangers_store.rs'
+      - '.github/workflows/full-store.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: full-store-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PERSIST: ${{ inputs.persist || 'v63.2.1' }}
+  # People, lone nodes, node records issued again: the mix of a real store of that time, about 14,000 rows.
+  MIX: '1600 1500 1200'
+
+jobs:
+  rows:
+    name: Strangers' rows
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools/qa_runner
+            tools/release
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: rows.db
+          key: strangers-${{ env.PERSIST }}-${{ env.MIX }}-${{ hashFiles('tools/release/strangers_store.rs') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: CIRISAI/CIRISPersist
+          ref: ${{ env.PERSIST }}
+          path: persist
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@1.97.0
+      - name: Make them
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          CARGO_PROFILE_RELEASE_LTO: 'off'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+        run: |
+          cp tools/release/strangers_store.rs persist/examples/
+          (cd persist && cargo build --locked --release --example strangers_store --features sqlite)
+          persist/target/release/examples/strangers_store "$RUNNER_TEMP/made.db" $MIX
+      - name: Keep only the rows
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" install -q httpx psutil
+          "$RUNNER_TEMP/v/bin/python" tools/release/check_full_store.py --pack "$RUNNER_TEMP/made.db" --rows rows.db
+          ls -la rows.db
+      - uses: actions/upload-artifact@v4
+        with:
+          name: strangers-rows
+          path: rows.db
+          retention-days: 3
+          compression-level: 1
+
+  check:
+    name: Quick and quiet on a full store
+    needs: rows
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SERVER: ${{ inputs.server }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: strangers-rows
+          path: ${{ runner.temp }}
+      - run: python -m pip install -q -r requirements.txt
+      - if: env.SERVER != ''
+        run: python -m pip install -q "ciris-server==$SERVER"
+      - name: Read the lists on a small store and on a full one
+        run: |
+          python -c "from importlib.metadata import version as v; print('ciris-server', v('ciris-server'))"
+          sudo unshare --net env PATH="$PATH" PYTHONUTF8=1 bash -c '
+            ip link set lo up
+            exec setpriv --reuid "$1" --regid "$2" --init-groups env HOME="$3" \
+              "$4" tools/release/check_full_store.py --work "$5/full" --rows "$5/rows.db" --report "$5/full-store.json"
+          ' _ "$(id -u)" "$(id -g)" "$HOME" "$(command -v python)" "$RUNNER_TEMP"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: full-store
+          path: |
+            ${{ runner.temp }}/full-store.json
+            ${{ runner.temp }}/full/*.log
+            ${{ runner.temp }}/full/home/logs/*.log
+          if-no-files-found: ignore
+          retention-days: 14

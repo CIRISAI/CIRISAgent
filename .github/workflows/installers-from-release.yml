@@ -1,18 +1,25 @@
 name: Installers from the release's payloads
 
-# By hand, by a push to this branch: the installers of a release whose payloads for these systems are on its page, while
-# another system's payload is still missing. The official workflow (CIRISServer desktop-installers.yml) builds none until
-# all payloads are there. The steps are that workflow's own; only the payload comes from the page.
+# By hand, by a push to this branch: the installer of a system whose payload the release's run has made, while another
+# system's payload is still missing (the official workflow, CIRISServer desktop-installers.yml, builds none until all
+# payloads are there). The steps are that workflow's own; only the payload comes from the run.
 on:
   push:
     branches: ['ci/installers-from-release']
 permissions:
   contents: read
+  actions: read
 env:
-  RELEASE: v3.1.1-stable
+  RELEASE_RUN: "51402561020"
 jobs:
-  windows:
-    runs-on: windows-latest
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: macos-x86_64
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
       # Under workflow_call (the agent's release) a bare checkout fetches the CALLER's
@@ -24,108 +31,33 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: The payload this release already has
-        shell: bash
+      - name: The payload the release's own run made
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release download "$RELEASE" -R CIRISAI/CIRISAgent -p "ciris-payload-*-windows-x86_64.*" -D payload-in && ls -l payload-in
+        run: gh run download "$RELEASE_RUN" -R CIRISAI/CIRISAgent -n "desktop-payload-${{ matrix.target }}" -D payload-in && ls -l payload-in
       - name: Stage the payload (checks SHA256SUMS)
         id: stage
-        shell: bash
         run: |
           python -m pip install -q zstandard
           python -I installers/desktop/stage.py --payload-dir payload-in --out stage --github-output "$GITHUB_OUTPUT"
-      - name: Build the installer (Inno Setup, unsigned)
-        shell: pwsh
+      - name: Build CIRIS.app and the .dmg (unsigned)
+        id: dmg
         run: |
-          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; }
-          & $iscc /DPayloadDir="$PWD\stage" /DCirisVersion="${{ steps.stage.outputs.version }}" `
-            /DServerVersion="${{ steps.stage.outputs.server }}" /DClientVersion="${{ steps.stage.outputs.client }}" `
-            /DOutputDir="$PWD\dist" installers\desktop\windows\ciris.iss
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Get-ChildItem dist
-      - name: Smoke - install, run the payload, reinstall, uninstall
-        shell: pwsh
-        run: |
-          $setup = (Get-ChildItem dist\CIRIS-Setup-*.exe)[0].FullName
-          $app = "$env:LOCALAPPDATA\Programs\CIRIS"
-          Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER' -Wait
-          if (-not (Test-Path "$app\payload.json")) { throw "not installed at $app" }
-          Push-Location $app
-          & "$app\python\python.exe" -m ciris_engine.cli upgrade --help
-          if ($LASTEXITCODE -ne 0) { throw "upgrade --help failed from the installed payload" }
-          Pop-Location
-          # Reinstall over the top: the interpreter tree is replaced whole.
-          Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER' -Wait
-          if (-not (Test-Path "$app\python\python.exe")) { throw "reinstall lost the interpreter" }
-          $un = (Get-ChildItem "$app\unins*.exe")[0].FullName
-          Start-Process $un -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
-          Start-Sleep -Seconds 5
-          if (Test-Path "$app\python") { throw "uninstall left $app\python" }
-          Write-Host "install, run, reinstall and uninstall: OK"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ciris-installer-windows-x86_64
-          path: dist/*.exe
-          if-no-files-found: error
-
-  linux:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: linux-x86_64
-            runner: ubuntu-latest
-          - target: linux-aarch64
-            runner: ubuntu-24.04-arm
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
-    steps:
-      # Under workflow_call (the agent's release) a bare checkout fetches the CALLER's
-      # repo, which has no installers/desktop (agent v2.24.1-stable run 46344054525).
-      - uses: actions/checkout@v4
-        with:
-          repository: CIRISAI/CIRISServer
-          ref: main
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - name: The payload this release already has
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release download "$RELEASE" -R CIRISAI/CIRISAgent -p "ciris-payload-*-${{ matrix.target }}.*" -D payload-in && ls -l payload-in
-      - name: Stage the payload (checks SHA256SUMS)
-        id: stage
-        run: |
-          python -m pip install -q zstandard
-          python -I installers/desktop/stage.py --payload-dir payload-in --out pkg/payload --github-output "$GITHUB_OUTPUT"
-      - name: Build the per-user tarball (unsigned)
-        id: tar
+          sh installers/desktop/macos/build_app.sh stage "${{ steps.stage.outputs.version }}" dist
+          echo "path=$(ls dist/*.dmg)" >> "$GITHUB_OUTPUT"
+      - name: Smoke - mount, install to ~/Applications, run, remove
         run: |
           set -eu
-          cp installers/desktop/linux/install.sh installers/desktop/linux/uninstall.sh pkg/
-          chmod +x pkg/*.sh
-          name="CIRIS-${{ steps.stage.outputs.version }}-${{ matrix.target }}"
-          mkdir -p dist
-          mv pkg "$name"
-          tar -czf "dist/$name.tar.gz" "$name"
-          echo "name=$name" >> "$GITHUB_OUTPUT"
-      - name: Smoke - install, run, reinstall, uninstall (in a path with a space)
-        run: |
-          set -eu
-          export CIRIS_PREFIX="$RUNNER_TEMP/a prefix/ciris" CIRIS_BINDIR="$RUNNER_TEMP/a prefix/bin"
-          export XDG_DATA_HOME="$RUNNER_TEMP/a prefix/share" XDG_CONFIG_HOME="$RUNNER_TEMP/a prefix/config"
-          d="${{ steps.tar.outputs.name }}"
-          ./"$d"/install.sh
-          "$CIRIS_BINDIR/ciris" upgrade --help
-          ./"$d"/install.sh >/dev/null
-          "$CIRIS_PREFIX/uninstall.sh"
-          test ! -e "$CIRIS_PREFIX"
-          echo "install, run, reinstall and uninstall: OK"
+          mnt=$(mktemp -d)
+          hdiutil attach "${{ steps.dmg.outputs.path }}" -mountpoint "$mnt" -nobrowse -quiet
+          mkdir -p "$HOME/Applications"
+          cp -R "$mnt/CIRIS.app" "$HOME/Applications/"
+          hdiutil detach "$mnt" -quiet
+          "$HOME/Applications/CIRIS.app/Contents/MacOS/CIRIS" upgrade --help
+          rm -rf "$HOME/Applications/CIRIS.app"
+          echo "install, run and remove: OK"
       - uses: actions/upload-artifact@v4
         with:
           name: ciris-installer-${{ matrix.target }}
-          path: dist/*.tar.gz
+          path: dist/*.dmg
           if-no-files-found: error

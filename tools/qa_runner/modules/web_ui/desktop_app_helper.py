@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Optional
 
 import time
 import httpx
+import os
 
 from .shell_nav import Shell, detect_shell, row_tag, shell_composed, surface_for_screen, walk_circles
 
@@ -349,6 +350,10 @@ class DesktopAppHelper:
         Returns:
             True if clicked successfully, False if element not found
         """
+        from tools.qa_runner.harness_screen import ROUTER_YES, ROUTER_YES_ENV
+
+        if test_tag in ROUTER_YES and os.environ.get(ROUTER_YES_ENV) != "1":
+            raise RuntimeError(f"refused: {test_tag} opens a port on the router of whoever runs this")
         if not self._client:
             raise RuntimeError("Not connected. Call start() first.")
 

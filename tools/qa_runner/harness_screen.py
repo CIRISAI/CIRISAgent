@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import subprocess
 import time
 from pathlib import Path
@@ -25,6 +26,13 @@ from typing import List, Optional, Union
 
 #: The screens a freshly launched app may land on (CIRISClient testing/gate/run_platform.py ENTRY_SCREENS).
 ENTRY_SCREENS = frozenset({"Login", "Setup", "Interact", "Contacts", "ManageNodes"})
+
+#: Once after setup the node asks a desktop's owner whether it may open a port on the router (server 0.7.7), over whatever
+#: page is up, so a run stalls on the page beneath. A run answers "not now". It never presses what says yes: that would
+#: open a port on the router of whoever runs it, unless the variable says that this is what the run is for.
+ROUTER_NOT_NOW = "btn_direct_connect_not_now"
+ROUTER_YES = frozenset({"btn_direct_connect_allow", "btn_direct_connect_turn_on"})
+ROUTER_YES_ENV = "CIRIS_QA_MAY_OPEN_A_ROUTER_PORT"
 
 #: What a route answers: a JSON object, a JSON list, plain text, or nothing.
 Answer = Union["JsonObject", List["JsonValue"], str, None]
@@ -134,14 +142,28 @@ class AutomationScreen:
         r = self._call("GET", "/state")
         return r if isinstance(r, dict) else {}
 
-    def tree(self) -> List[Element]:
+    def _read_tree(self) -> List[Element]:
         r = self._call("GET", "/tree")
         raw = r.get("elements", []) if isinstance(r, dict) else (r if isinstance(r, list) else [])
         return [Element.from_json(e) for e in (raw if isinstance(raw, list) else []) if isinstance(e, dict)]
 
+    def tree(self) -> List[Element]:
+        """What is on screen, after the question about the router's port has been answered with "not now"."""
+        elements = self._read_tree()
+        if not any(e.test_tag == ROUTER_NOT_NOW for e in elements):
+            return elements
+        try:
+            self._call("POST", "/click", {"testTag": ROUTER_NOT_NOW})
+        except ScreenError:
+            return elements  # not pressable yet, or gone already: the next read sees it
+        time.sleep(0.5)
+        return self._read_tree()
+
     # writes
 
     def click(self, tag: str) -> Answer:
+        if tag in ROUTER_YES and os.environ.get(ROUTER_YES_ENV) != "1":
+            raise ScreenError(f"refused: {tag} opens a port on the router of whoever runs this ({ROUTER_YES_ENV}=1 allows it)")
         return self._call("POST", "/click", {"testTag": tag})
 
     def input(self, tag: str, text: str) -> Answer:

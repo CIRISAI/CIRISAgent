@@ -32,6 +32,8 @@
 	<string>CIRIS uses the camera to scan a QR code you point it at, and during a video call you start or join. You can always paste a code instead, and a call works without the camera.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>CIRIS uses the microphone only during a call you start or join, so the people in that room can hear you.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>CIRIS uses your local network to look for an AI model running on another device in your home, and, only if you switch it on, to ask your router to let people reach this device directly.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

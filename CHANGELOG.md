@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.1.1] - 2026-12-23
 
-The agent on ciris-server 0.7.7 and ciris-client @CLIENT@. **This update changes how your data is stored on the device. An older version cannot open it afterwards.** Nothing is lost by it.
+The agent on ciris-server 0.7.7 and ciris-client 0.7.1. **This update changes how your data is stored on the device. An older version cannot open it afterwards.** Nothing is lost by it.
 
 ### Added
 - **The network layer speaks WebSocket** (leviculum 0.35), for servers that browsers will connect to. Nothing on a person's device listens for it or uses it.

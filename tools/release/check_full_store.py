@@ -11,8 +11,13 @@ One account in a home of its own, read four times:
 
   small     9 rooms with 10 messages each
   messages  the same rooms, 8 of them with 250 messages each
-  first     that store with the strangers' rows in it, at its first start with them (what an update finds)
+  first     that store with the strangers' rows in it, at its first start with them
   again     the same, at the start after that (what every later start finds)
+
+and, with --old-python, a second home that the RELEASED version made and used, with the strangers' rows in it:
+
+  updated   opened by this version for the first time, which brings the store itself up to date
+  after     the start after that
 
 Each list is held against its own time on the small store, so a slow machine does not fail it and a fast one does not
 hide a cost that grows with the store. The room that is read has the same 10 messages throughout: a room with 250 takes
@@ -25,7 +30,7 @@ WHAT THIS DOES NOT SHOW: a phone's processor; the background, which a desktop do
 serve nodes, which goes through the store too.
 
   python tools/release/check_full_store.py --pack <store made by strangers_store.rs> --rows <rows.db>
-  python tools/release/check_full_store.py --work <empty dir> --rows <rows.db> --report <json>
+  python tools/release/check_full_store.py --work <empty dir> --rows <rows.db> --report <json> [--old-python <python>]
 """
 
 from __future__ import annotations
@@ -70,9 +75,10 @@ QUIET_CORES = 0.10
 WINDOW_S = 10.0
 #: Seconds after a start in which it must have gone quiet: at the first start with the rows, and at every later one.
 FIRST_QUIET_S, QUIET_S = 300.0, 60.0
-#: Where a node keeps other people's public identity rows. `ceg_changes` numbers its rows itself.
-TABLES = ("ceg_statements", "federation_keys", "ceg_row_names", "ceg_changes")
-NUMBERED = {"ceg_changes": "seq"}
+#: Where a node keeps other people's public identity rows. NOT `ceg_changes`: the store's own triggers write it, one
+#: number for each row that goes in, and a copied one runs ahead of the store's counter. A later update of the store
+#: then stops at the same number twice, which no real store has.
+TABLES = ("ceg_statements", "federation_keys", "ceg_row_names")
 
 
 @dataclass
@@ -124,9 +130,8 @@ def _columns(db: sqlite3.Connection, schema: str, table: str) -> List[str]:
 def _copy(db: sqlite3.Connection, table: str) -> None:
     """`table` from the attached store `s` into the main one, by the columns both have."""
     there = _columns(db, "s", table)
-    names = ", ".join(c for c in _columns(db, "main", table) if c in there and c != NUMBERED.get(table))
-    order = f" order by {NUMBERED[table]}" if table in NUMBERED else ""
-    db.execute(f"insert or ignore into main.{table} ({names}) select {names} from s.{table}{order}")  # nosec B608
+    names = ", ".join(c for c in _columns(db, "main", table) if c in there)
+    db.execute(f"insert or ignore into main.{table} ({names}) select {names} from s.{table}")  # nosec B608
 
 
 def pack(made: Path, rows: Path) -> int:
@@ -299,12 +304,52 @@ def check(work: Path, rows_db: Path) -> Tuple[List[Reading], List[str]]:
     return [small, messages, first, again], wrong
 
 
+def check_update(work: Path, rows_db: Path, old_python: Path, small: Reading) -> Tuple[List[Reading], List[str]]:
+    """A full store that the released version made, opened by this one: does it come up, and is it as quick?"""
+    home = work / "home"
+    home.mkdir(parents=True)
+    args = ["--adapter", "api", "--mock-llm", "--port", str(PORT)]
+    limit = {"CIRIS_API_RATE_LIMIT_PER_MINUTE": "100000"}
+    agent = Agent([str(old_python), "-m", "main", *args], work, home, work / "start1.log", limit)
+    try:
+        agent.identity()
+        agent.wait_started()
+        asyncio.run(_claim_and_set_up(home))
+        time.sleep(20)
+        owner = Account(processor_seconds(agent.proc.pid))
+        rooms = [owner.new_room(f"room {n + 1}") for n in range(ROOMS)]
+        owner.write(rooms, FEW)
+    finally:
+        agent.stop()
+    before, after = add_rows(home / "data" / "ciris_engine.db", rows_db)
+    print(f"the released version's store: {before} statements, now {after}", flush=True)
+
+    new = [sys.executable, str(ROOT / "main.py"), *args]
+    readings: List[Reading] = []
+    wrong: List[str] = []
+    for n, (stage, quiet_s) in enumerate((("updated", FIRST_QUIET_S), ("after", QUIET_S)), 2):
+        t0 = time.monotonic()
+        agent = Agent(new, work, home, work / f"start{n}.log", limit)
+        try:
+            agent.identity()
+            print(f"{stage}: the node answered after {time.monotonic() - t0:.0f} s", flush=True)
+            owner = Account(processor_seconds(agent.proc.pid))
+            readings.append(owner.read(stage, rooms, owner.quiet_after(FIRST_QUIET_S)))
+        except CheckFailed as exc:
+            return readings, wrong + [f"{stage}: the released version's full store does not open: {exc}"]
+        finally:
+            agent.stop()
+        wrong += judge(small, readings[-1], quiet_s, times=stage == "after")
+    return readings, wrong
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--rows", type=Path, required=True, help="the strangers' rows: written with --pack, read without")
     p.add_argument("--pack", type=Path, help="a store made by strangers_store.rs; write its rows to --rows and stop")
     p.add_argument("--work", type=Path, help="an empty or new directory")
     p.add_argument("--report", type=Path, help="where the readings go, as JSON")
+    p.add_argument("--old-python", type=Path, help="a python that has the released ciris-agent: its full store is updated too")
     a = p.parse_args()
     if a.pack:
         print(f"{pack(a.pack, a.rows)} statements in {a.rows}")
@@ -314,6 +359,9 @@ def main() -> int:
     readings: List[Reading] = []
     try:
         readings, wrong = check(a.work.resolve(), a.rows.resolve())
+        if a.old_python:
+            more, bad = check_update(a.work.resolve() / "updated", a.rows.resolve(), a.old_python.absolute(), readings[0])
+            readings, wrong = readings + more, wrong + bad
     except CheckFailed as exc:
         wrong = [str(exc)]
     if a.report:

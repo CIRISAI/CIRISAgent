@@ -10,6 +10,7 @@ on:
     inputs:
       server: {type: string, default: '', description: 'a ciris-server version to test instead of the pinned one'}
       persist: {type: string, default: 'v63.2.1', description: 'the CIRISPersist tag that makes the rows'}
+      released: {type: string, default: '3.1.0', description: 'the ciris-agent whose full store is updated'}
   pull_request:
     paths:
       - 'requirements.txt'
@@ -38,6 +39,7 @@ jobs:
     timeout-minutes: 45
     env:
       SERVER: ${{ inputs.server }}
+      RELEASED: ${{ inputs.released || '3.1.0' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -50,13 +52,16 @@ jobs:
       - run: python -m pip install -q -r requirements.txt
       - if: env.SERVER != ''
         run: python -m pip install -q "ciris-server==$SERVER"
+      - name: The released version, to make a store that is then updated
+        run: python -m venv "$RUNNER_TEMP/old" && "$RUNNER_TEMP/old/bin/pip" install -q "ciris-agent==$RELEASED"
       - name: Read the lists on a small store and on a full one
         run: |
           python -c "from importlib.metadata import version as v; print('ciris-server', v('ciris-server'))"
           sudo unshare --net env PATH="$PATH" PYTHONUTF8=1 bash -c '
             ip link set lo up
             exec setpriv --reuid "$1" --regid "$2" --init-groups env HOME="$3" \
-              "$4" tools/release/check_full_store.py --work "$5/full" --rows "$5/rows.db" --report "$5/full-store.json"
+              "$4" tools/release/check_full_store.py --work "$5/full" --rows "$5/rows.db" --report "$5/full-store.json" \
+              --old-python "$5/old/bin/python"
           ' _ "$(id -u)" "$(id -g)" "$HOME" "$(command -v python)" "$RUNNER_TEMP"
       - if: always()
         uses: actions/upload-artifact@v4
@@ -66,5 +71,6 @@ jobs:
             ${{ runner.temp }}/full-store.json
             ${{ runner.temp }}/full/*.log
             ${{ runner.temp }}/full/home/logs/*.log
+            ${{ runner.temp }}/full/updated/*.log
           if-no-files-found: ignore
           retention-days: 14

@@ -56,10 +56,17 @@ def _store(path: Path, statements: int, more_columns: str = "") -> Path:
         db.execute(f"create table ceg_statements (statement_id text primary key, bytes blob{more_columns})")
         db.execute("create table federation_keys (key_id text primary key)")
         db.execute("create table ceg_row_names (row_id text, named_row_id text)")
-        db.execute("create table ceg_changes (seq integer primary key autoincrement, token text, row_id text)")
+        db.execute("create table ceg_changes (seq integer primary key, row_id text)")
+        db.execute("create table ceg_generation (seq integer)")
+        db.execute("insert into ceg_generation values (0)")
+        for event in ("insert", "update"):  # as CIRISPersist's store has them
+            db.execute(
+                f"create trigger ceg_generation_{event} after {event} on ceg_statements begin "
+                "update ceg_generation set seq = seq + 1; "
+                "insert into ceg_changes (seq, row_id) select seq, new.statement_id from ceg_generation; end"
+            )
         for n in range(statements):
             db.execute("insert into ceg_statements (statement_id, bytes) values (?, ?)", (f"{path.stem}-{n}", b"x"))
-            db.execute("insert into ceg_changes (token, row_id) values ('t', ?)", (f"{path.stem}-{n}",))
     return path
 
 
@@ -69,5 +76,7 @@ def test_the_rows_go_in_beside_the_owners_and_a_newer_store_may_have_more_column
     store = _store(tmp_path / "home.db", 3, ", proven_at integer")
     assert add_rows(store, rows) == (3, 8)
     with sqlite3.connect(store) as db:
-        assert db.execute("select count(*), count(distinct seq) from ceg_changes").fetchone() == (8, 8)
+        counter, newest = db.execute("select (select seq from ceg_generation), max(seq) from ceg_changes").fetchone()
+        assert counter == newest == 8, "a change number ahead of the store's counter stops a later update of the store"
+        db.execute("update ceg_statements set proven_at = 1")  # what a migration does to every row
     assert add_rows(store, rows)[1] == 8, "the same rows a second time change nothing"

@@ -56,12 +56,9 @@ from .resources.system import (
     SystemHealthResponse,
     SystemTimeResponse,
 )
-from .websocket import EventChannel, WebSocketClient
 
 __all__ = [
     "CIRISClient",
-    "WebSocketClient",
-    "EventChannel",
     # Agent interaction types
     "InteractOutcome",
     "InteractResponse",

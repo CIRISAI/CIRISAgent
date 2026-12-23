@@ -247,7 +247,6 @@ The SDK also provides access to all system resources:
 - `client.wa` - Wise Authority operations
 - `client.config` - Configuration management (with PATCH support)
 - `client.jobs` - Async job management for expensive operations
-- WebSocket streaming - Real-time updates with channel filters
 
 ## Migration from v2 API
 

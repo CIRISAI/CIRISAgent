@@ -1,50 +1,67 @@
-"""The long-jump job must never boot a fixture captured by a newer version."""
+"""The long jump starts from the oldest data this code must read, and never from none."""
 
 import importlib.util
 from pathlib import Path
 
-_PATH = Path(__file__).resolve().parents[3] / "tools" / "dev" / "pick_upgrade_fixture.py"
-_spec = importlib.util.spec_from_file_location("pick_upgrade_fixture", _PATH)
+import yaml
+
+_ROOT = Path(__file__).resolve().parents[3]
+_spec = importlib.util.spec_from_file_location("pick_upgrade_fixture", _ROOT / "tools" / "dev" / "pick_upgrade_fixture.py")
 assert _spec and _spec.loader
 picker = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(picker)
 
+TAGS = [
+    "refs/tags/v3.0.10-stable",
+    "refs/tags/v2.24.4-stable",
+    "refs/tags/v3.0.2-stable",
+    "refs/tags/v3.1.0-stable",
+    "refs/tags/v3.2.0-stable",
+    "refs/tags/v3.0.2-rc1",
+]
 
-def _artifact(name, created, expired=False):
-    return {"name": name, "created_at": created, "expired": expired}
+
+def _kept(*artifacts):
+    return lambda name: [a for a in artifacts if a["name"] == name]
 
 
-def test_a_newer_fixture_is_never_chosen_even_when_oldest():
-    artifacts = [
-        _artifact("upgrade-fixture-2.16.3-stable-memory-burst", "2026-10-20T00:00:00Z"),
-        _artifact("upgrade-fixture-2.16.2-stable-qa-full", "2026-10-22T04:09:16Z"),
+def _artifact(name, number, expired=False):
+    return {"name": name, "id": number, "expired": expired}
+
+
+def test_the_longest_jump_is_asked_for_first_and_versions_compare_as_numbers():
+    assert picker.names(TAGS, (3, 1, 0)) == [
+        "upgrade-fixture-3.0.2-stable-qa-full",
+        "upgrade-fixture-3.0.2-stable-memory-burst",
+        "upgrade-fixture-3.0.10-stable-qa-full",
+        "upgrade-fixture-3.0.10-stable-memory-burst",
+        "upgrade-fixture-3.1.0-stable-qa-full",
+        "upgrade-fixture-3.1.0-stable-memory-burst",
     ]
-    assert picker.pick(artifacts, (2, 16, 2)) == "upgrade-fixture-2.16.2-stable-qa-full"
 
 
-def test_the_oldest_eligible_fixture_wins():
-    artifacts = [
-        _artifact("upgrade-fixture-2.16.2-stable-qa-full", "2026-10-22T04:09:16Z"),
-        _artifact("upgrade-fixture-2.15.0-stable-qa-full", "2026-10-01T00:00:00Z"),
-        _artifact("upgrade-fixture-2.14.0-stable-qa-full", "2026-09-01T00:00:00Z", expired=True),
-    ]
-    assert picker.pick(artifacts, (2, 16, 2)) == "upgrade-fixture-2.15.0-stable-qa-full"
+def test_neither_a_newer_version_nor_one_before_3_0_is_asked_for():
+    wanted = " ".join(picker.names(TAGS, (3, 1, 0)))
+    assert "3.2.0" not in wanted, "a newer one tests a downgrade"
+    assert "2.24.4" not in wanted, "3.0 was a new installation"
 
 
-def test_versions_compare_numerically_not_lexically():
-    artifacts = [_artifact("upgrade-fixture-2.9.14-stable-qa-full", "2026-06-01T00:00:00Z")]
-    assert picker.pick(artifacts, (2, 16, 2)) == "upgrade-fixture-2.9.14-stable-qa-full"
-    assert picker.pick(artifacts, (2, 9, 13)) is None
+def test_an_expired_one_is_passed_over_and_the_id_comes_along():
+    old, new = "upgrade-fixture-3.0.2-stable-qa-full", "upgrade-fixture-3.0.10-stable-qa-full"
+    kept = _kept(_artifact(old, 1, expired=True), _artifact(new, 2, expired=True), _artifact(new, 3))
+    assert picker.pick([old, new], kept) == (new, 3)
 
 
-def test_nothing_eligible_yields_none():
-    artifacts = [
-        _artifact("upgrade-fixture-2.17.0-stable-qa-full", "2026-10-01T00:00:00Z"),
-        _artifact("unrelated-artifact", "2026-01-01T00:00:00Z"),
-    ]
-    assert picker.pick(artifacts, (2, 16, 2)) is None
+def test_nothing_kept_is_no_answer():
+    assert picker.pick(["upgrade-fixture-3.0.2-stable-qa-full"], _kept()) is None
 
 
 def test_reads_the_repo_version():
-    major, minor, patch = picker.current_version()
-    assert (major, minor, patch) >= (2, 16, 0)
+    assert picker.current_version() >= (3, 1, 0)
+
+
+def test_the_job_stops_when_the_fixture_brought_no_database():
+    """With an empty folder the agent starts as new, everything is green and no upgrade was tested."""
+    steps = yaml.safe_load((_ROOT / ".github/workflows/upgrade-longjump.yml").read_text(encoding="utf-8"))["jobs"]
+    [fetch] = [s["run"] for job in steps.values() for s in job["steps"] if s.get("id") == "fixture"]
+    assert "-name ciris_engine.db" in fetch and "exit 1" in fetch.split("-name ciris_engine.db", 1)[1]

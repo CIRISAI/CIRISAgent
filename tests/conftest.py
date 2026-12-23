@@ -425,6 +425,18 @@ def pytest_runtest_teardown(item):  # noqa: ARG001
 
 
 @pytest.fixture(autouse=True)
+def _a_shutdown_request_stays_in_the_test():
+    """A shutdown request is one flag for the whole process. A test that asks for one and does not clear it makes every
+    later test in its worker read "shutdown requested". 3.1.0's release run failed on that: a paused processor rightly
+    stopped waiting (test_main_processor_helpers.py), because test_pause_affects_processing_loop had left the flag set.
+    """
+    yield
+    from ciris_engine.logic.utils.shutdown_manager import reset_global_shutdown_service
+
+    reset_global_shutdown_service()
+
+
+@pytest.fixture(autouse=True)
 def _owner_stop_records_stay_in_the_test(monkeypatch, tmp_path_factory):
     """The owner's emergency stop record and the conditions revision are files under CIRIS_HOME. A test that stops
     an agent must never leave one in a real home (the next start there would come up held), so both paths point

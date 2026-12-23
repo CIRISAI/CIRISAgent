@@ -18,6 +18,7 @@ from ciris_engine.logic.buses import BusManager
 from ciris_engine.logic.config.config_accessor import ConfigAccessor
 from ciris_engine.logic.config.llm_budget import classify_provider, primary_provider_declaration, resolve_budget
 from ciris_engine.logic.persistence import get_sqlite_db_full_path
+from ciris_engine.logic.persistence.stores.carried_accounts import switch_off_carried_accounts
 from ciris_engine.logic.registries.base import Priority, ServiceRegistry
 
 # Removed AuditSinkManager - audit is consolidated, no sink needed
@@ -592,16 +593,9 @@ This directory contains critical cryptographic keys for the CIRIS system.
         self._services_started_count += 1
         _log_service_started(15, "AuthenticationService")
 
-        # Long-jump upgrade recovery (2.7.x -> 2.9.x). Pre-2.9.0 the auth
-        # store wrote `wa_cert` rows into the AUDIT database; from 2.9.0 it
-        # reads the persist engine (`cirislens_wa_cert` on the main DB). An
-        # agent that jumped straight across boots GREEN while its owner
-        # cannot log in — the certificate is still on disk, just in the
-        # database the new read path no longer looks at. Import it here:
-        # after the auth service is up (so the persist engine is wired and
-        # the store is usable) and before adapters start minting their own
-        # observers. Idempotent, insert-only, and never raises.
-        self._recover_stranded_wa_certificates()
+        # Before the node starts: it takes a ROOT account for an owner, and agents 3.0.0 to 3.1.1 brought one along from
+        # a 2.x home. After the auth service, which has the store open.
+        switch_off_carried_accounts(self.essential_config)
 
         # Initialize WA authentication system with TimeService and AuthService
         # Use the main database path - WiseAuthority needs access to tasks table
@@ -617,24 +611,6 @@ This directory contains critical cryptographic keys for the CIRIS system.
             msg = f"[FIRST-RUN] ✓ {self._services_started_count}/{FIRST_RUN_SERVICES} minimal services started - ready for setup wizard"
             logger.warning(msg)
             print(msg)
-
-    def _recover_stranded_wa_certificates(self) -> None:
-        """Import legacy `wa_cert` rows stranded by a long-jump upgrade.
-
-        Boot MUST survive this. The migration already swallows its own
-        failures, but an agent that refuses to start is strictly worse than
-        one whose owner has to re-run setup — so guard the import itself
-        too, and say so loudly if it goes wrong.
-        """
-        try:
-            from ciris_engine.logic.persistence.stores.wa_cert_legacy_migration import migrate_legacy_wa_certificates
-
-            migrate_legacy_wa_certificates(self.essential_config)
-        except Exception:
-            logger.exception(
-                "Legacy WA certificate migration could not run — pre-existing owners may be "
-                "unable to log in. Boot continues."
-            )
 
     async def verify_security_services(self) -> bool:
         """Verify security services are operational."""

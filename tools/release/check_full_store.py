@@ -9,13 +9,14 @@ of 80 messages.
 
 One account in a home of its own, read four times:
 
-  small     8 rooms with 10 messages each
-  messages  the same rooms with 250 messages each
+  small     9 rooms with 10 messages each
+  messages  the same rooms, 8 of them with 250 messages each
   first     that store with the strangers' rows in it, at its first start with them (what an update finds)
   again     the same, at the start after that (what every later start finds)
 
 Each list is held against its own time on the small store, so a slow machine does not fail it and a fast one does not
-hide a cost that grows with the store. After a start the node must go quiet.
+hide a cost that grows with the store. The room that is read has the same 10 messages throughout: a room with 250 takes
+longer because its answer is longer, so that one is told and not judged. After a start the node must go quiet.
 
 IT REFUSES TO RUN ON A NETWORK. A node offers other nodes the rows it holds, and these are made up. Run it in a
 network namespace of its own or in a container without a network; the workflow (full-store.yml) does the first.
@@ -58,8 +59,8 @@ from tools.release.check_node_key_survives import (  # noqa: E402
     _claim_and_set_up,
 )
 
-ROOMS = 8
-FEW, MANY = 10, 250  # messages in each room
+ROOMS = 9  # the first keeps its few messages, and is the one that is read
+FEW, MANY = 10, 250  # messages in a room
 READS = 7  # of each list, one at a time; the middle one counts
 TOGETHER_S = 15.0
 #: A read may take twice its time on the small store, or this many ms more.
@@ -84,6 +85,7 @@ class Reading:
     six_at_once: float = 0.0
     slowest_of_six: float = 0.0
     write: float = 0.0
+    long_room: float = 0.0  # the messages of a room that has many; not judged
     quiet_after_s: Optional[float] = None
     cores: float = 0.0
 
@@ -222,13 +224,15 @@ class Account:
         got = Reading(stage, self.rows(), quiet_after_s=quiet[0], cores=quiet[1])
         named = [(p, [p]) for p in (*LISTS, "/v1/setup/owned-nodes")]
         named += [("a room", [f"/v1/communities/{r}" for r in rooms])]
-        named += [("a room's messages", [f"/v1/chat/{r}/messages" for r in rooms])]
+        named += [("a room's messages", [f"/v1/chat/{rooms[0]}/messages"])]
         for name, paths in named:
             got.lists[name] = _middle([_get(NODE, paths[n % len(paths)], self.token) for n in range(READS)])
         together = read_six_at_once(NODE, self.token, [p for _, paths in named for p in paths], TOGETHER_S)
         got.six_at_once, got.slowest_of_six = _middle(together), max(r.ms for r in together)
+        got.long_room = _middle([_get(NODE, f"/v1/chat/{rooms[1]}/messages", self.token) for _ in range(READS)])
+        others = rooms[1:]
         got.write = statistics.median(
-            self._post(f"/v1/chat/{rooms[n % len(rooms)]}/messages", {"body": f"timed {n}"})[1] for n in range(READS)
+            self._post(f"/v1/chat/{others[n % len(others)]}/messages", {"body": f"timed {n}"})[1] for n in range(READS)
         )
         print(show(got), flush=True)
         return got
@@ -246,7 +250,7 @@ def show(r: Reading) -> str:
     quiet = "" if not r.cores else f"; quiet after {'never' if r.quiet_after_s is None else f'{r.quiet_after_s:.0f} s'}"
     return (
         f"{r.stage}: {r.rows} rows | ms: {lists} | six at once {r.six_at_once:.0f}, slowest {r.slowest_of_six:.0f} | "
-        f"a message sent {r.write:.0f}{quiet}"
+        f"a message sent {r.write:.0f} | a long room {r.long_room:.0f}{quiet}"
     )
 
 
@@ -272,7 +276,7 @@ def check(work: Path, rows_db: Path) -> Tuple[List[Reading], List[str]]:
         rooms = [owner.new_room(f"room {n + 1}") for n in range(ROOMS)]
         owner.write(rooms, FEW)
         small = owner.read("small", rooms, owner.quiet_after(QUIET_S))
-        owner.write(rooms, MANY - FEW)
+        owner.write(rooms[1:], MANY - FEW)
         messages = owner.read("messages", rooms, owner.quiet_after(QUIET_S))
     finally:
         agent.stop()

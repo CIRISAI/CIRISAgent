@@ -69,8 +69,9 @@ ROOMS, MESSAGES = 4, 20
 SHELL, LOGIN = "btn_stop_everything", "btn_local_login"
 #: The first start unpacks the embedded Python; an update's first start does it again.
 START_WITHIN_S = 900.0
-#: With --rows: messages in each room, and what an emulator's noise may add to a read's time on the small store.
-MANY_MESSAGES = 250
+#: With --rows: messages in each room but the first, and what an emulator's noise may add to a read's time on the small
+#: store.
+MANY_MESSAGES = 340
 EMULATOR_MS = 150.0
 #: Processors the app may use when nothing is asked of it: on screen (it draws, in software here), and in the
 #: background, where it should do next to nothing.
@@ -378,7 +379,7 @@ def fill(report: probe.Report, phone: Phone, rows: Path, work: Path, rooms: List
     small store took, which everything after the update is held against."""
     owner = full.Account(phone.used)
     small = owner.read("small", rooms)
-    owner.write(rooms, MANY_MESSAGES - MESSAGES)
+    owner.write(rooms[1:], MANY_MESSAGES - MESSAGES)
     report.add("old: with 1,000 messages, for comparison (not judged)", True, full.show(owner.read("messages", rooms)))
     phone.off_the_network()
     phone.adb("shell", "am", "force-stop", PACKAGE)

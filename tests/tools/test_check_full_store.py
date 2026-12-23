@@ -8,12 +8,16 @@ import pytest
 from tools.release import check_full_store as full
 from tools.release.check_full_store import Reading, add_rows, judge, pack
 
-SMALL = Reading("small", 100, {"/v1/communities": 40.0, "/v1/contacts": 9.0}, 16.0, 114.0, 30.0)
+SMALL = Reading(
+    stage="small", rows=100, lists={"/v1/communities": 40.0, "/v1/contacts": 9.0}, six_at_once=16.0, write=30.0
+)
 
 
 def _big(communities: float = 45.0, contacts: float = 12.0, six: float = 20.0, write: float = 35.0, quiet=20.0) -> Reading:
     lists = {"/v1/communities": communities, "/v1/contacts": contacts}
-    return Reading("again", 14_000, lists, six, 200.0, write, quiet, 0.02)
+    return Reading(
+        stage="again", rows=14_000, lists=lists, six_at_once=six, write=write, long_room=96.0, quiet_after_s=quiet
+    )
 
 
 def test_a_store_that_costs_nothing_passes() -> None:

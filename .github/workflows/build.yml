@@ -1301,7 +1301,7 @@ jobs:
     # (which needs both this job and `publish-wheels`, and `publish-wheels`
     # needs the tests).
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
@@ -1377,6 +1377,21 @@ jobs:
             type=sha
             type=raw,value=${{ steps.version.outputs.version }},enable=${{ steps.version.outputs.release == 'true' }}
             type=raw,value=latest,enable=${{ steps.version.outputs.release == 'true' }}
+
+      # CIRISManager deploys what is pushed here, so it is run first the way a hosted agent runs: started, claimed from
+      # another machine, stopped, started again. The push below takes the same layers from the builder.
+      - name: Build the image to try it
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./docker/agent/Dockerfile
+          load: true
+          tags: ciris-agent:to-try
+          cache-from: type=gha
+          platforms: linux/amd64
+
+      - name: The image runs as a hosted agent
+        run: python3 -m tools.qa_runner.docker_image_check --image ciris-agent:to-try
 
       - name: Build and push Docker image
         uses: docker/build-push-action@v5

@@ -1205,6 +1205,9 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Releasing CIRIS $VERSION from $TAG_NAME ($GITHUB_SHA)"
 
+      - name: Is there room on PyPI for one more release
+        run: python3 tools/release/pypi_room.py --like-last ciris-agent
+
   # Collect all wheels and publish to PyPI + alias packages + SDK
   publish-wheels:
     name: Publish Wheels
@@ -1253,7 +1256,13 @@ jobs:
           # were silently dropped, and Linux/macOS/Windows desktop installs
           # got the headless wheel with no JAR. If twine fails now, this
           # step fails — visible in CI, not buried.
-          python -m twine upload dist/*.whl --skip-existing --verbose
+          #
+          # The room is counted before the first file, and the plain wheel goes
+          # up LAST: pip gives it to every platform that finds no wheel of its
+          # own, so it must not be there before they are.
+          python3 tools/release/pypi_room.py dist/*.whl
+          mapfile -t own < <(ls dist/*.whl | grep -v -- '-any\.whl$')
+          python -m twine upload "${own[@]}" dist/*-any.whl --skip-existing --verbose
 
       - name: Build and publish alias packages
         env:

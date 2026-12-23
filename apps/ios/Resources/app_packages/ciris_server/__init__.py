@@ -13,6 +13,10 @@ submodule ``ciris_server._native`` (``[tool.maturin] module-name``). This
 * the server's functions: ``init_tracing``, ``verify_ffi_path``, 
   ``public_keys``, ``accord_holders``, ``verify_accord_holder_signature``, ``node_owner``, ``canonical_servers``, ``rows_about``,
   ``audit_canonicalize_for_signing``;
+* ``check_build(project, version, target, root, walk="listed_directories")``:
+  a host's own installed files against its build's record, by the node's own
+  code (CIRISServer#1091); returns the members of verify-status's ``manifest``
+  with every reported path;
 * (rev 16) the agent's remaining day-one names: ``resolve_bearer``,
   ``egress_scrub``, ``consent_disclosure``; and ``main`` (the node's command
   line, what the ``ciris-server`` scripts and ``python -m ciris_server`` run);
@@ -119,6 +123,7 @@ __all__ = [
     "owner_standing",
     "signer_standing",
     "canonical_servers",
+    "check_build",
     "rows_about",
     "audit_canonicalize_for_signing",
     "signer_key_id",

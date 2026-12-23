@@ -93,10 +93,14 @@ class Hosted:
             time.sleep(3)
         return None, seconds
 
-    def claim(self) -> Dict[str, Any]:
-        pin = docker("exec", self.agent, "cat", "/app/claim_pin")
-        out = docker("run", "--rm", "--network", self.network, "--entrypoint", "sh", self.image, "-c", _CLAIM, "claim", self.url, pin)
-        return dict(json.loads(out[out.index("{") :]))
+    def claim(self, right_pin: bool) -> Dict[str, Any]:
+        """The owner's claim from another machine; what it was answered, {} for a refusal."""
+        pin = docker("exec", self.agent, "cat", "/app/claim_pin") if right_pin else "000000"
+        out = docker(
+            *("run", "--rm", "--network", self.network, "--entrypoint", "sh", self.image, "-c", _CLAIM, "claim", self.url, pin),
+            check=right_pin,
+        )
+        return dict(json.loads(out[out.index("{") :])) if "{" in out else {}
 
     def down(self) -> None:
         docker("rm", "-f", self.agent, check=False)
@@ -129,7 +133,13 @@ def run(agent: Hosted) -> List[Dict[str, Any]]:
     if not check("starts_and_holds", health is not None, f"up after {took} s, waiting for its owner"):
         return checks
     closed("unclaimed")
-    claimed = agent.claim()
+    refused = agent.claim(right_pin=False)
+    check(
+        "a_wrong_pin_claims_nothing",
+        not refused.get("access_token") and _unclaimed(agent.health()),
+        f"answered {str(refused.get('reason_id') or refused.get('error') or refused)[:120]!r}, still waiting for its owner",
+    )
+    claimed = agent.claim(right_pin=True)
     if not check("claimed_from_another_machine", bool(claimed.get("access_token")), f"role {claimed.get('role')}"):
         return checks
     health, took = agent.until(_works, 180)

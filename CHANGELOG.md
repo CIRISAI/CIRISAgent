@@ -5,6 +5,24 @@ All notable changes to CIRIS Agent will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.2] - UNRELEASED
+
+The agent on ciris-server 0.7.8 and ciris-client PIN.
+
+### Fixed
+- **You have one chat with a person, the same on all your devices.** Until now each device kept its own note of which chat that was, and a second device could get it wrong: on 3.1.1 it could accept an old invitation, or start another chat, when you opened the chat before everything had arrived there. Your real chat was then out of the list and nothing brought it back. Now every device works it out from the same facts, and every message the two of you ever wrote to each other is in it. A device that has it wrong puts it right by itself after the update. It is certain once both of you have this version.
+- **A second device shows the names of your contacts.** It never learned them, so everybody was "Someone you haven't named yet".
+- **An invitation that has run out is gone on every device.** It was still offered, and handed on to your new devices.
+- **CIRIS can be set up again on a device that has had it since before version 2.9.** After the update to 3.x such a device took itself for set up already: it offered no setup and did nothing. The accounts of the old version had come along by mistake. They are switched off now, and the setup opens. Devices that somebody has claimed keep everything as it is.
+- **A caller from another machine is named to the node**, so the node can tell who asks. It matters on servers; phones and computers take no calls from outside there.
+- **The Docker image starts with a new volume for `/app/identity`.** The volume belonged to root and the agent could not write its key.
+
+### Changed
+- **A computer's log holds what was measured during a call**: the picture's size, frames a second, bitrate, and which way it went. When a picture stops, the log can say why.
+- **The Docker image is run before it is published**: started like a hosted agent, claimed from another machine, stopped and started again. CI only ever built it.
+- **A release no longer waits for its own statistics.** Publishing needs the tests; the coverage report held 3.1.1 up for an hour with every test green.
+- **The long upgrade is tested from the oldest 3.x version on record**, asked for by name. The test looked through a few hours of files and mostly found the current version, or nothing, and passed all the same.
+
 ## [3.1.1] - 2026-12-23
 
 The agent on ciris-server 0.7.7 and ciris-client 0.7.1. **This update changes how your data is stored on the device. An older version cannot open it afterwards.** Nothing is lost by it.

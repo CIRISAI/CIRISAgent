@@ -191,6 +191,14 @@ struct ContentView: View {
             return
         }
 
+        // An iPhone locks itself after half a minute to a minute without a touch, and iOS then suspends the app in the
+        // middle of what it is waiting for. The screen stays on until the wait is over, however it ends.
+        await MainActor.run { UIApplication.shared.isIdleTimerDisabled = true }
+        await waitForServer()
+        await MainActor.run { UIApplication.shared.isIdleTimerDisabled = false }
+    }
+
+    private func waitForServer() async {
         // Wait for the server to be ready (health endpoint AND status file).
         //
         // While the runtime is alive and reports no failure, this waits. At the first start after an update the store

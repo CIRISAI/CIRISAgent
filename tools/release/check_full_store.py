@@ -39,7 +39,7 @@ import time
 from contextlib import closing
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -88,13 +88,15 @@ class Reading:
     cores: float = 0.0
 
 
-def allowed(small_ms: float) -> float:
-    return max(2 * small_ms, small_ms + MORE_MS)
+def allowed(small_ms: float, more_ms: float = MORE_MS) -> float:
+    return max(2 * small_ms, small_ms + more_ms)
 
 
-def judge(small: Reading, big: Reading, quiet_s: Optional[float], times: bool = True) -> List[str]:
+def judge(
+    small: Reading, big: Reading, quiet_s: Optional[float], times: bool = True, more_ms: float = MORE_MS
+) -> List[str]:
     """What is wrong with `big`. `quiet_s`: how long after its start it may be busy; None when nothing was started.
-    `times`: whether its reads and writes are held against the small store's."""
+    `times`: whether its reads and writes are held against the small store's, with `more_ms` to spare."""
     wrong = []
     if times:
         pairs = [(name, small.lists.get(name), ms) for name, ms in big.lists.items()]
@@ -102,9 +104,10 @@ def judge(small: Reading, big: Reading, quiet_s: Optional[float], times: bool = 
         for name, before, after in pairs:
             if not before:
                 wrong.append(f"{big.stage}: {name} was not read on the small store, so there is nothing to compare")
-            elif after > allowed(before):
+            elif after > allowed(before, more_ms):
                 wrong.append(
-                    f"{big.stage}: {name} took {after:.0f} ms; {before:.0f} ms on the small store, ceiling {allowed(before):.0f}"
+                    f"{big.stage}: {name} took {after:.0f} ms; {before:.0f} ms on the small store, "
+                    f"ceiling {allowed(before, more_ms):.0f}"
                 )
     if quiet_s is not None and (big.quiet_after_s is None or big.quiet_after_s > quiet_s):
         said = "never" if big.quiet_after_s is None else f"{big.quiet_after_s:.0f} s"
@@ -155,18 +158,32 @@ def on_a_network() -> List[str]:
     return sorted(name for name, state in psutil.net_if_stats().items() if state.isup and name != "lo")
 
 
-class Account:
-    """The signed-in owner of the agent under test."""
+def processor_seconds(pid: int) -> Callable[[], float]:
+    """How to ask a process on this machine for the processor time it has used."""
+    process = psutil.Process(pid)
 
-    def __init__(self, agent: Agent) -> None:
+    def used() -> float:
+        t = process.cpu_times()
+        return float(t.user + t.system)
+
+    return used
+
+
+class Account:
+    """The signed-in owner of the agent under test. `used` says how much processor time the agent has used."""
+
+    def __init__(self, used: Callable[[], float]) -> None:
         r = httpx.post(f"{NODE}/v1/auth/login", json={"username": USER, "password": PASSWORD}, timeout=120)
         doc = r.json()
         self.token = str(doc.get("access_token") or doc["data"]["access_token"])
-        self.process = psutil.Process(agent.proc.pid)
+        self.used = used
 
     def _post(self, path: str, body: Dict[str, str]) -> Tuple[Dict[str, str], float]:
         t0 = time.monotonic()
-        r = httpx.post(NODE + path, json=body, headers={"Authorization": f"Bearer {self.token}"}, timeout=120)
+        try:
+            r = httpx.post(NODE + path, json=body, headers={"Authorization": f"Bearer {self.token}"}, timeout=120)
+        except httpx.HTTPError as exc:
+            raise CheckFailed(f"POST {path}: {type(exc).__name__} after {time.monotonic() - t0:.0f} s") from exc
         ms = (time.monotonic() - t0) * 1000
         if r.status_code not in (200, 201):
             raise CheckFailed(f"POST {path}: HTTP {r.status_code}: {r.text[:200]}")
@@ -187,21 +204,17 @@ class Account:
         return int(doc.get("data", doc).get("persist_ask", {}).get("scan_rows") or 0)
 
     def cores(self, seconds: float) -> float:
-        def used() -> float:
-            t = self.process.cpu_times()
-            return t.user + t.system
-
-        c0, t0 = used(), time.monotonic()
+        c0, t0 = self.used(), time.monotonic()
         time.sleep(seconds)
-        return (used() - c0) / (time.monotonic() - t0)
+        return (self.used() - c0) / (time.monotonic() - t0)
 
-    def quiet_after(self, limit_s: float) -> Tuple[Optional[float], float]:
+    def quiet_after(self, limit_s: float, quiet: float = QUIET_CORES) -> Tuple[Optional[float], float]:
         """Seconds until the first quiet window begins (None: none in `limit_s`), and what the last window used."""
         t0, cores = time.monotonic(), 0.0
         while time.monotonic() - t0 < limit_s:
             began = time.monotonic() - t0
             cores = self.cores(WINDOW_S)
-            if cores < QUIET_CORES:
+            if cores < quiet:
                 return began, cores
         return None, cores
 
@@ -255,7 +268,7 @@ def check(work: Path, rows_db: Path) -> Tuple[List[Reading], List[str]]:
         agent.wait_started()
         asyncio.run(_claim_and_set_up(home))
         time.sleep(20)
-        owner = Account(agent)
+        owner = Account(processor_seconds(agent.proc.pid))
         rooms = [owner.new_room(f"room {n + 1}") for n in range(ROOMS)]
         owner.write(rooms, FEW)
         small = owner.read("small", rooms, owner.quiet_after(QUIET_S))
@@ -273,7 +286,7 @@ def check(work: Path, rows_db: Path) -> Tuple[List[Reading], List[str]]:
         agent = Agent(argv, work, home, work / f"start{n}.log", limit)
         try:
             agent.identity()
-            owner = Account(agent)
+            owner = Account(processor_seconds(agent.proc.pid))
             started.append(owner.read(stage, rooms, owner.quiet_after(limit_s)))
         finally:
             agent.stop()

@@ -14,10 +14,19 @@ Both builds are made on one runner, so they carry the same debug signature and t
 Setup is through the API, as tools/release/check_node_key_survives.py does it on a desktop; the old app's wizard is
 not driven. The person then signs in on the old app's own sign-in screen, so the app holds a session of its own, and
 after the update the app must open signed in without being asked again (no test of the client's installs an older
-Android app with a stored session and updates it). WHAT THIS DOES NOT SHOW: a store aged by weeks, and a phone's
-secure chip (an emulator's keystore is software).
+Android app with a stored session and updates it).
 
-    python3 tools/qa_runner/android_upgrade_check.py --old old.apk --new new.apk --out out/
+WITH --rows, the phone is one that has been in use since 3.0.1: 1,000 messages, and about 14,000 of other people's
+public identity rows in the store (made up: tools/release/strangers_store.rs). 3.1.0 took 10 to 30 s for a list on
+such a phone, timed out sending a message and kept a processor busy in the background. The update must then open that
+store, and from its second start on every list must be as quick as on the small store and the app quiet, on screen and
+in the background (tools/release/check_full_store.py has the rules). THE PHONE IS TAKEN OFF THE NETWORK before those
+rows go in, and stays off: a node offers other nodes what it holds.
+
+WHAT THIS DOES NOT SHOW: a phone's processor and its secure chip (an emulator's keystore is software), and with
+--rows the exchange with the serve nodes, which goes through the store too.
+
+    python3 tools/qa_runner/android_upgrade_check.py --old old.apk --new new.apk --out out/ [--rows rows.db]
 """
 
 from __future__ import annotations
@@ -27,6 +36,7 @@ import asyncio
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -47,6 +57,7 @@ from tools.qa_runner import harness_lifecycle as lifecycle  # noqa: E402
 from tools.qa_runner import harness_live_probe as probe  # noqa: E402
 from tools.qa_runner import harness_reads_check as reads  # noqa: E402
 from tools.qa_runner.harness_screen import AutomationScreen, ScreenError  # noqa: E402
+from tools.release import check_full_store as full  # noqa: E402
 from tools.release import check_node_key_survives as keys  # noqa: E402
 
 AGENT, NODE = keys.BASE, keys.NODE
@@ -58,6 +69,12 @@ ROOMS, MESSAGES = 4, 20
 SHELL, LOGIN = "btn_stop_everything", "btn_local_login"
 #: The first start unpacks the embedded Python; an update's first start does it again.
 START_WITHIN_S = 900.0
+#: With --rows: messages in each room, and what an emulator's noise may add to a read's time on the small store.
+MANY_MESSAGES = 250
+EMULATOR_MS = 150.0
+#: Processors the app may use when nothing is asked of it: on screen (it draws, in software here), and in the
+#: background, where it should do next to nothing.
+ON_SCREEN_CORES, BACKGROUND_CORES = 0.50, 0.10
 
 
 class Phone:
@@ -66,6 +83,7 @@ class Phone:
         self.adb_path = shutil.which("adb") or str(sdk / "platform-tools" / "adb")
         self.serial = serial
         self.out = out
+        self.lives_s = 3300  # the test identity ends by itself after this long
 
     def adb(self, *args: str, timeout: float = 180) -> "subprocess.CompletedProcess[bytes]":
         argv = [self.adb_path, *(["-s", self.serial] if self.serial else []), *args]
@@ -83,7 +101,7 @@ class Phone:
 
     def start(self) -> None:
         """The app started the way the harness's Android leg starts it: the mock model, a test identity that expires."""
-        for prop, value in host.android_props({"CIRIS_NODE_IDENTITY_TTL_S": "3300"}, "qa", mock=True):
+        for prop, value in host.android_props({"CIRIS_NODE_IDENTITY_TTL_S": str(self.lives_s)}, "qa", mock=True):
             self.adb("shell", "setprop", prop, value)
         for port in (host.AGENT_PORT, host.NODE_PORT, host.IOS_TEST_PORT):
             self.adb("forward", f"tcp:{port}", f"tcp:{port}")
@@ -110,6 +128,56 @@ class Phone:
     def read(self, path: str) -> Optional[bytes]:
         r = self.adb("exec-out", "run-as", PACKAGE, "cat", path, timeout=60)
         return r.stdout if r.returncode == 0 and r.stdout and b"No such file" not in r.stdout else None
+
+    def used(self) -> float:
+        """Processor seconds the app has used. Only its own user may read that, so it is asked as the app."""
+        pid = self.said("shell", "pidof", PACKAGE).split()
+        stat = self.said("shell", "run-as", PACKAGE, "cat", f"/proc/{pid[0]}/stat") if pid else ""
+        fields = stat.rsplit(")", 1)[-1].split()
+        if len(fields) < 13:
+            raise SystemExit(f"the app is not running, so its processor time cannot be read: {stat[-200:]!r}")
+        return (int(fields[11]) + int(fields[12])) / 100
+
+    def network(self) -> str:
+        """The network Android is on: its number, `none`, or `not said`."""
+        found = re.search(r"Active default network: (\S+)", self.said("shell", "dumpsys", "connectivity"))
+        return found.group(1) if found else "not said"
+
+    def off_the_network(self) -> None:
+        """Take the phone off every network, or refuse. Asked before and after, so an answer that never changes is no
+        proof."""
+        before = self.network()
+        self.adb("shell", "cmd", "connectivity", "airplane-mode", "enable")
+        self.adb("shell", "svc", "wifi", "disable")
+        self.adb("shell", "svc", "data", "disable")
+        for _ in range(20):
+            if self.network() == "none":
+                break
+            time.sleep(2)
+        after = self.network()
+        if after != "none" or before in ("none", "not said"):
+            raise SystemExit(f"the phone could not be shown to be off the network (before: {before}, after: {after})")
+
+    def add_strangers(self, rows: Path, work: Path) -> Tuple[int, int]:
+        """The strangers' rows into the stopped app's store. (statements before, statements after)"""
+        if self.network() != "none":
+            raise SystemExit("the phone is on a network: the made-up rows could reach other nodes")
+        found = self.said("shell", "run-as", PACKAGE, "find", "files", "-name", "ciris_engine.db").split()
+        if len(found) != 1:
+            raise SystemExit(f"one store was expected on the phone, found: {found}")
+        here = work / "ciris_engine.db"
+        for suffix in ("", "-wal"):  # what the app wrote last may still be in the -wal
+            r = self.adb("exec-out", "run-as", PACKAGE, "cat", found[0] + suffix, timeout=600)
+            if r.returncode == 0 and r.stdout and not r.stdout.startswith(b"cat: "):
+                here.with_name(here.name + suffix).write_bytes(r.stdout)
+        before, after = full.add_rows(here, rows)
+        self.adb("push", str(here), "/data/local/tmp/store", timeout=600)
+        self.said("shell", f"run-as {PACKAGE} sh -c 'cat > {found[0]}' < /data/local/tmp/store", timeout=600)
+        self.adb("shell", "run-as", PACKAGE, "rm", "-f", found[0] + "-wal", found[0] + "-shm")
+        size = self.said("shell", "run-as", PACKAGE, "stat", "-c", "%s", found[0])
+        if size != str(here.stat().st_size):
+            raise SystemExit(f"the store did not arrive whole on the phone: {size} of {here.stat().st_size} bytes")
+        return before, after
 
     def keep_logs(self, name: str) -> None:
         dest = self.out / name
@@ -305,9 +373,44 @@ def look(report: probe.Report, token: str, before: Dict[str, str], counts: Dict[
     report.add("it answers", status == 200 and bool(probe._data(body, "response")), f"{status} {str(probe._data(body, 'response'))[:80]!r}")
 
 
-def run(old: Path, new: Path, out: Path, serial: str) -> probe.Report:
+def fill(report: probe.Report, phone: Phone, rows: Path, work: Path, rooms: List[str]) -> full.Reading:
+    """The old app's store becomes one that has been in use: many messages, then the strangers' rows. Returns what the
+    small store took, which everything after the update is held against."""
+    owner = full.Account(phone.used)
+    small = owner.read("small", rooms)
+    owner.write(rooms, MANY_MESSAGES - MESSAGES)
+    report.add("old: with 1,000 messages, for comparison (not judged)", True, full.show(owner.read("messages", rooms)))
+    phone.off_the_network()
+    phone.adb("shell", "am", "force-stop", PACKAGE)
+    before, after = phone.add_strangers(rows, work)
+    report.add("old: about 14,000 strangers' rows in the store", after - before > 10_000, f"{before} statements, then {after}")
+    return small
+
+
+def quick_and_quiet(report: probe.Report, phone: Phone, small: full.Reading, rooms: List[str]) -> None:
+    """The update on the full store: its first start, its second, and the background."""
+    owner = full.Account(phone.used)
+    first = owner.read("first", rooms, owner.quiet_after(full.FIRST_QUIET_S, ON_SCREEN_CORES))
+    wrong = full.judge(small, first, full.FIRST_QUIET_S, times=False)
+    report.add("full store, first start: the app goes quiet within 5 minutes", not wrong, "; ".join(wrong) or full.show(first))
+    phone.start()
+    report.add("full store: the app starts again", True, f"up after {phone.wait_up():.0f}s")
+    owner = full.Account(phone.used)
+    again = owner.read("again", rooms, owner.quiet_after(full.FIRST_QUIET_S, ON_SCREEN_CORES))
+    wrong = full.judge(small, again, full.QUIET_S, more_ms=EMULATOR_MS)
+    report.add("full store, second start: every list quick, the app quiet within a minute", not wrong,
+               "; ".join(wrong) or full.show(again))
+    phone.adb("shell", "input", "keyevent", "KEYCODE_HOME")
+    time.sleep(30)
+    cores = owner.cores(60)
+    report.add("full store: in the background the app does next to nothing", cores < BACKGROUND_CORES,
+               f"{cores:.2f} processors over a minute (ceiling {BACKGROUND_CORES:.2f})")
+
+
+def run(old: Path, new: Path, out: Path, serial: str, rows: Optional[Path] = None) -> probe.Report:
     report = probe.Report()
     phone = Phone(serial, out)
+    phone.lives_s = 7200 if rows else phone.lives_s
     work = out / "work"
     work.mkdir(parents=True, exist_ok=True)
     phone.adb("uninstall", PACKAGE)
@@ -339,6 +442,9 @@ def run(old: Path, new: Path, out: Path, serial: str) -> probe.Report:
     paths = list(reads.LISTS) + [p for room in counts for p in (f"/v1/communities/{room}", f"/v1/chat/{room}/messages")]
     ok, said = reads.judge("alone", reads.read_alone(NODE, token, paths, 20))
     report.add("old: the Chats reads, for comparison (not judged)", True, said)
+    small = None
+    if rows:
+        small = fill(report, phone, rows, work, list(counts))
     phone.keep_logs("old-logs")
 
     # 2. the update
@@ -356,6 +462,10 @@ def run(old: Path, new: Path, out: Path, serial: str) -> probe.Report:
                "the signed-in shell, with the session the old app stored" if seen == "shell" else
                f"it asks for a sign-in: the old app's session did not survive" if seen == "login" else seen)
     token = session()
+    if small:
+        quick_and_quiet(report, phone, small, [p.rsplit("/", 1)[-1] for p in paths if p.startswith("/v1/communities/")])
+        phone.keep_logs("new-logs")
+        return report
     look(report, token, before, counts)
     if token:
         report.tests.extend(reads.check(NODE, "", phone.serial or "emulator-5554", session=lambda: token).tests)
@@ -371,6 +481,7 @@ def main() -> int:
     ap.add_argument("--new", required=True, help="this checkout's debug APK, built on the same machine")
     ap.add_argument("--out", required=True)
     ap.add_argument("--serial", default="")
+    ap.add_argument("--rows", type=Path, help="made-up strangers' rows: the phone is one in use since 3.0.1")
     args = ap.parse_args()
     if os.environ.get("GITHUB_ACTIONS") != "true":
         print("refused: this uninstalls the app from the device it is pointed at; it runs on a CI emulator", file=sys.stderr)
@@ -378,8 +489,8 @@ def main() -> int:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     try:
-        report = run(Path(args.old), Path(args.new), out, args.serial)
-    except SystemExit as e:
+        report = run(Path(args.old), Path(args.new), out, args.serial, args.rows)
+    except (SystemExit, keys.CheckFailed) as e:
         report = probe.Report()
         report.add("could_run", False, str(e))
     (out / "upgrade.json").write_text(json.dumps(asdict(report), indent=2) + "\n", encoding="utf-8")

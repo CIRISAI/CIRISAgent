@@ -177,6 +177,10 @@ FIRST_TAP = float(os.environ.get("ONECHAT_FIRST_TAP", "0"))
 TAPS = tuple(float(x) for x in os.environ.get("ONECHAT_TAPS", "0,1,2,4,8,15,30,60").split(","))
 # A slow second device (a phone with a full store, a bad line): the rate of its link, 0 = as fast as the machine.
 SLOW_KBIT = float(os.environ.get("ONECHAT_SLOW_KBIT", "0"))
+#: How long a word takes on that line, one way.
+SLOW_DELAY_MS = float(os.environ.get("ONECHAT_SLOW_DELAY", "150"))
+#: How long the new device has for the contact to be listed.
+LIST_WAIT_S = float(os.environ.get("ONECHAT_LIST_WAIT", "300"))
 # The person's first device stops answering for so many seconds at the moment the second one learns of the contact, as a
 # laptop does whose lid is closed. 0 = it stays. This makes 0.7.7 found a room of its own every time.
 HOLD_S = float(os.environ.get("ONECHAT_HOLD_S", "0"))
@@ -210,6 +214,36 @@ def stage_codes_first_devices(ctx: Ctx) -> None:
             ctx.mesh.nodes[n].token = token
 
 
+def _listed_after(ctx: Ctx, new: Node, other: Node) -> float:
+    """How long the new device takes to list the contact.
+
+    On a very slow line it may not do so at all (server 0.7.8, 2 of 14 rounds at 200 kbit/s): the contact came before
+    the key it is checked with, and the node gives up asking for it until it has a new link. It is a known problem in
+    our release notes, which say to start the app again. So that is what is done here, and it has to help.
+    """
+    t0 = time.monotonic()
+
+    def contact() -> Optional[Dict[str, Any]]:
+        return _contact(new, other.person)
+
+    try:
+        wait_for(f"{new.name} to list {other.name}", contact, LIST_WAIT_S, every=0.1)
+    except MeshError:
+        if not SLOW_KBIT:
+            raise
+        new.stop()
+        new.start()
+        t1 = time.monotonic()
+        wait_for(f"{new.name} to list {other.name} after it was started again", contact, 120, every=0.1)
+        ctx.step(
+            f"known:{new.name}",
+            proves="known problem on a very slow line: the contact came only after the device was started again",
+            late=True,
+            secs=round(time.monotonic() - t1, 1),
+        )
+    return round(time.monotonic() - t0, 1)
+
+
 def stage_second_devices(ctx: Ctx) -> None:
     """Both people's second device is added, or switched on again, and the other is tapped there as soon as they are listed."""
     a, b = ctx.pair()
@@ -219,15 +253,13 @@ def stage_second_devices(ctx: Ctx) -> None:
         room = ctx.values["room"] = settled[0] if len(settled) == 1 else room
         lost = ctx.values["founded"][owner.name] != room
         for w in ctx.mesh.wires.get(new.name, []) if SLOW_KBIT else []:
-            w.impair(rate_kbit=SLOW_KBIT, delay_ms=150, jitter_ms=40)
+            w.impair(rate_kbit=SLOW_KBIT, delay_ms=SLOW_DELAY_MS, jitter_ms=40)
         side = "their own room was given up" if lost else "their room was kept, the other's invitation is left over"
         if ctx.values.get("was_off"):
             new.start()
         else:
             _join(ctx, owner, new)
-        t0 = time.monotonic()
-        wait_for(f"{new.name} to list {other.name}", lambda: _contact(new, other.person), 300, every=0.1)
-        listed = round(time.monotonic() - t0, 1)
+        listed = _listed_after(ctx, new, other)
         if HOLD_S:
             os.killpg(owner.proc.pid, signal.SIGSTOP)
             threading.Timer(HOLD_S, os.killpg, (owner.proc.pid, signal.SIGCONT)).start()

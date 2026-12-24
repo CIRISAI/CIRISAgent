@@ -169,3 +169,12 @@ jobs:
             round/evidence/
             round/run/**/*.log
           if-no-files-found: warn
+
+      # Ada and Cleo are invented; what their devices held says more than the logs.
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: second-device-${{ matrix.story }}-homes
+          path: round/run/story/*/home/
+          include-hidden-files: true
+          retention-days: 7

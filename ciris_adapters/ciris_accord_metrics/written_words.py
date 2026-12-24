@@ -41,8 +41,9 @@ PUBLISHED_KINDS: FrozenSet[str] = frozenset(
 #: A ``rule`` is published when it is an amendment, a standing rule. The grant for one task (``signed_guidance``) is
 #: what a Wise Authority wrote to it.
 STANDING_RULE = ("rule", "amendment")
-#: An instruction by its kind that holds a Wise Authority's words: the approval block when it is rendered whole.
-WORDS_IN_AN_INSTRUCTION: FrozenSet[str] = frozenset({"instr:wa_approval"})
+#: Instructions by their kind that are not published text: the approval block when it is rendered whole, which holds a
+#: Wise Authority's words, and the line that says whose request the action serves, which names the person by their id.
+ABOUT_SOMEBODY: FrozenSet[str] = frozenset({"instr:wa_approval", "instr:action_under_review"})
 
 #: Members of an event's data that are the digest of an act, or of a whole call.
 DIGESTS_OF_ACTS_AND_CALLS: FrozenSet[str] = frozenset(
@@ -81,7 +82,7 @@ def is_published(segment: Dict[str, Any]) -> bool:
     The node asks the same before it shares a trace, and refuses one that says more (CIRISPersist,
     ``trace_plain_digest_of_written_text``): a kind that becomes published here has to become so there first.
     """
-    if segment.get("segment_id") in WORDS_IN_AN_INSTRUCTION or segment.get("derived_from"):
+    if segment.get("segment_id") in ABOUT_SOMEBODY or segment.get("derived_from"):
         return False
     return segment.get("kind") in PUBLISHED_KINDS or (segment.get("kind"), segment.get("provenance")) == STANDING_RULE
 

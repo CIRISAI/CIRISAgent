@@ -72,6 +72,7 @@ jobs:
     if: ${{ !cancelled() && needs.app.result != 'failure' }}
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         # short: the first device is silent for 40 s. long: for 200 s, and she says yes to starting a chat meanwhile.
         story: [short, long]

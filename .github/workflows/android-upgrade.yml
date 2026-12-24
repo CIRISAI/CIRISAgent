@@ -124,15 +124,31 @@ jobs:
           python3 tools/dev/harness_candidates.py --platform android
           grep -n "^ciris-client\|^ciris-server" requirements.txt | cut -c1-60
 
-      - name: Build this branch's app (debug)
+      - name: Build this branch's app (made like the release, by R8)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python3 tools/fetch_client_artifacts.py --platform android
           cd apps
           ./gradlew :android:syncPythonSources
-          ./gradlew :android:assembleDebug
-          ls -la android/build/outputs/apk/debug/android-debug.apk && df -h / | tail -1
+          ./gradlew :android:assembleShrunk
+          ls -la android/build/outputs/apk/shrunk/android-shrunk.apk && df -h / | tail -1
+          python3 ../tools/release/check_r8_mapping.py android/build/outputs/mapping/shrunk/mapping.txt
+
+      - name: A code to scan, for the emulator's camera
+        run: |
+          python3 -m pip install -q segno pillow
+          python3 - "$RUNNER_TEMP/scan.png" <<'P'
+          import sys, segno
+          from PIL import Image
+          code = segno.make("ciris-scan-check-7391", error="m")
+          code.save("/tmp/code.png", scale=16, border=4)
+          wall = Image.new("RGB", (1280, 960), "white")
+          picture = Image.open("/tmp/code.png").convert("RGB")
+          wall.paste(picture, ((1280 - picture.width) // 2, (960 - picture.height) // 2))
+          wall.save(sys.argv[1])
+          print(picture.size)
+          P
 
       - if: matrix.phone == 'full'
         uses: actions/download-artifact@v4
@@ -147,10 +163,10 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back imagefile:${{ runner.temp }}/scan.png
           script: |
             python3 -m pip install -q httpx psutil
-            python3 tools/qa_runner/android_upgrade_check.py --old "$RUNNER_TEMP/old.apk" --new apps/android/build/outputs/apk/debug/android-debug.apk --out out ${{ matrix.phone == 'full' && '--rows "$RUNNER_TEMP/rows.db"' || '' }}
+            python3 tools/qa_runner/android_upgrade_check.py --old "$RUNNER_TEMP/old.apk" --new apps/android/build/outputs/apk/shrunk/android-shrunk.apk --code ciris-scan-check-7391 --out out ${{ matrix.phone == 'full' && '--rows "$RUNNER_TEMP/rows.db"' || '' }}
 
       - uses: actions/upload-artifact@v4
         if: always()

@@ -36,8 +36,40 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  app:
+    name: The app of a branch
+    if: inputs.client == 'rig'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: CIRISAI/CIRISClient
+          ref: ${{ inputs.rig || 'release/next-078' }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build it
+        working-directory: client
+        run: |
+          # Its plugins come over the network, and their server does not answer every runner at once.
+          for try in 1 2 3 4 5 6; do ./gradlew --no-daemon -q :desktopApp:packageUberJarForCurrentOS && break; sleep 60; done
+          mkdir -p ../app && cp desktopApp/build/compose/jars/*.jar ../app/ && git rev-parse --short HEAD > ../app/commit
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-of-the-branch
+          path: app/
+
   story:
     name: ${{ matrix.story }}
+    needs: app
+    if: ${{ !cancelled() && needs.app.result != 'failure' }}
     strategy:
       fail-fast: false
       matrix:
@@ -72,6 +104,12 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -yq --no-install-recommends xvfb lsof libgl1 libasound2t64 libxtst6 libxrender1 libxi6 libtss2-esys-3.0.2-0t64 libtss2-tctildr0t64 libtss2-mu-4.0.1-0t64 libtss2-rc0t64
 
+      - if: inputs.client == 'rig'
+        uses: actions/download-artifact@v4
+        with:
+          name: app-of-the-branch
+          path: app
+
       - name: The rig, the server and the app
         env:
           SERVER: ${{ inputs.server }}
@@ -96,14 +134,11 @@ jobs:
           ls -l wheels
           client/testing/realnode/install.sh "$(ls wheels/ciris_server-*.whl)" new
           if [ "$CLIENT" = rig ]; then
-            # Its plugins come over the network, and a server of theirs may not answer the first time.
-            (cd client/client && for try in 1 2 3; do ./gradlew --no-daemon -q :desktopApp:packageUberJarForCurrentOS && exit; sleep 30; done; exit 1)
-            JAR=$(find "$PWD/client/client/desktopApp/build/compose/jars" -name '*.jar' | head -1)
-            CLIENT="$(git -C client rev-parse --short HEAD), built here"
+            CLIENT="$(cat app/commit), built here"
           else
             mkdir app && unzip -q -o wheels/ciris_client-*.whl -d app
-            JAR=$(find "$PWD/app" -name '*.jar' -size +20M | head -1)
           fi
+          JAR=$(find "$PWD/app" -name '*.jar' -size +20M | head -1)
           test -n "$JAR"
           echo "APPJAR=$JAR" >> "$GITHUB_ENV"
           echo "server $SERVER, client $CLIENT" | tee -a "$GITHUB_STEP_SUMMARY"

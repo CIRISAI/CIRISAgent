@@ -36,8 +36,7 @@ NAME, BEFORE = "Cleo Test", [f"written while the second device was off, {n}" for
 LONG = os.environ.get("STORY") == "long"
 #: How long the first device does not answer, and how long everything may take once it does.
 SILENT_S = 200 if LONG else 40
-#: ciris-server 0.7.8 asks a device that was away for longer than two minutes again within five.
-CAUGHT_UP_S = 420 if LONG else 60
+CAUGHT_UP_S = 60
 #: The sheet that asks whether to start a chat: only a press on this invites anybody.
 START = "btn_community_chats_start_confirm"
 #: What the app says under the contact meanwhile.

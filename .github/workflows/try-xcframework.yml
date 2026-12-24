@@ -1,0 +1,44 @@
+# On trial, not for a merge: the client's iPhone framework from its tag, by its own script, with more memory for the link
+# than its publishing run gives it. That run ended with "Java heap space" at 8 GB (CIRISClient run 51625545815). Nothing
+# is published here; the result is a file of this run.
+name: Try the iPhone framework
+on:
+  push:
+    branches: ['ci/xcframework-0.7.2']
+permissions:
+  contents: read
+jobs:
+  framework:
+    name: link with ${{ matrix.heap }}
+    strategy:
+      fail-fast: false
+      matrix:
+        heap: [10g, 11g]
+    runs-on: macos-15-intel
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: CIRISAI/CIRISClient
+          ref: v0.7.2
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build it, both slices, no upload
+        env:
+          LOCAL_LINK_HEAP: ${{ matrix.heap }}
+        run: |
+          sysctl -n hw.memsize | awk '{print $1/2^30 " GB"}'; git log --oneline -1; python3 packaging/xcframework_key.py
+          ( while sleep 300; do vm_stat | grep -E "free|compressor|Swapouts"; done ) &
+          packaging/build_xcframework_local.sh --no-upload
+          shasum -a 256 dist-xcframework/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xcframework-${{ matrix.heap }}
+          path: dist-xcframework/*
+          if-no-files-found: error

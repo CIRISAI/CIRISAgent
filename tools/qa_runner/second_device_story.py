@@ -160,8 +160,11 @@ def join(owner: Dev, new: Dev) -> None:
         time.sleep(1.5)
         new.tap(tag)
     until("the new device's shell", lambda: new.has("destination_chats|btn_direct_connect_not_now"), 120, 0.5)
-    if until("the router question", lambda: new.has("btn_direct_connect_not_now"), 15, 0.5, soft=True):
-        new.d.click("btn_direct_connect_not_now")  # never Allow: it asks the real router for a port
+    # The router question comes over the shell some seconds later. Never Allow: it asks the real router for a port.
+    if until("the router question", lambda: new.has("btn_direct_connect_not_now"), 20, 0.5, soft=True):
+        time.sleep(1.5)
+        if not until("it to be answered", lambda: new.d.click("btn_direct_connect_not_now") or True, 20, 1, soft=True):
+            new.say("the router question went by itself")
         time.sleep(2)
     new.still("0-joined")
 

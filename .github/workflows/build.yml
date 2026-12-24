@@ -953,8 +953,8 @@ jobs:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  # Platform-specific wheels: each runner builds the desktop JAR for its OS,
-  # then setup.py detects the JAR platform and tags the wheel accordingly.
+  # Platform-specific wheels: each leg takes its platform's desktop JAR out of
+  # the client's wheel, and setup.py tags the wheel by the JAR's name.
   # Runs in parallel with tests; `publish-wheels` is the gate that requires
   # typecheck and every test shard to have passed before any wheel is uploaded.
   build-wheel:
@@ -966,23 +966,26 @@ jobs:
       contents: read
     strategy:
       fail-fast: false  # Don't cancel other builds if one fails/is cancelled
-      # A ceiling, not a cut: three ~1-minute legs on three different runner
-      # pools. max-parallel cannot hold back one pool, so a lower number would
-      # only queue the macOS leg behind the Linux one.
+      # A ceiling, not a cut: three ~1-minute legs.
       max-parallel: 3
       matrix:
         include:
-          # macos-15 (Apple Silicon): GitHub is browning out macos-14 ahead of its
-          # 2026-11-02 retirement (actions/runner-images#13518), refusing the job
-          # with zero steps. The wheel's tag is pinned in setup.py
-          # (macosx_11_0_arm64), so the runner's OS version does not narrow it.
-          - os: macos-15
+          # The Mac's wheel is packed on Linux. Nothing of the Mac app is built or
+          # run here, it is only copied, and publish-wheels waits for this leg: on
+          # 2026-12-24 GitHub had no free Apple-silicon machine for hours. Packed
+          # this way from v3.1.1-stable it had the same 1,600 files, byte for byte,
+          # as the wheel a Mac had made.
+          - os: ubuntu-latest
             name: macOS ARM64
-          # macOS Intel: built and uploaded manually (GitHub runner capacity issues)
+            tag: macosx_11_0_arm64
+            client: macosx_11_0_arm64  # the platform pip is told to fetch the client for
+          # macOS Intel: built and uploaded manually
           - os: ubuntu-latest
             name: Linux x64
+            tag: manylinux2014_x86_64
           - os: windows-latest
             name: Windows x64
+            tag: win_amd64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -1031,12 +1034,14 @@ jobs:
         # client version instead. The failure it prevents is unchanged -- a stale
         # jar shipping as fresh, reaching users as "Node is vX - app built for Y".
         shell: bash
+        env:
+          FOR: ${{ matrix.client }}
         run: |
           set -euo pipefail
           CLIENT_VERSION=$(grep -oE '^ciris-client==[0-9.]+' requirements.txt | cut -d= -f3)
           [ -n "$CLIENT_VERSION" ] || { echo "::error::no ciris-client== pin in requirements.txt"; exit 1; }
 
-          python -m pip download "ciris-client==${CLIENT_VERSION}" --no-deps -d /tmp/clientwheel
+          python -m pip download "ciris-client==${CLIENT_VERSION}" --no-deps ${FOR:+--only-binary=:all: --platform "$FOR"} -d /tmp/clientwheel
           # The freshness assertion lives in the script: upstream names the jar
           # for its own product version (client 0.5.192 -> CIRIS-*-1.5.192.jar),
           # so a naive "does the filename contain 0.5.192" check fails on every
@@ -1068,6 +1073,7 @@ jobs:
         run: |
           WHEEL_FILE=$(ls dist/*.whl)
           echo "Wheel: $WHEEL_FILE"
+          [[ "$WHEEL_FILE" == *-${{ matrix.tag }}.whl ]] || { echo "::error::this leg makes the wheel for ${{ matrix.tag }}"; exit 1; }
           # Python's zipfile, not unzip: GitHub's Windows images do not always carry unzip.
           python - "$WHEEL_FILE" <<'PY'
           import sys, zipfile
@@ -1081,7 +1087,7 @@ jobs:
       - name: Upload wheel artifact
         uses: actions/upload-artifact@v6
         with:
-          name: wheel-${{ matrix.os }}
+          name: wheel-${{ matrix.tag }}
           path: dist/*.whl
           retention-days: 30
 

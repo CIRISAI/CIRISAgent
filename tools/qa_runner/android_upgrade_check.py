@@ -190,6 +190,8 @@ class Phone:
             r = self.out_of("cat", found[0] + suffix, timeout=600)
             if r.returncode == 0 and r.stdout and not r.stdout.startswith(b"cat: "):
                 here.with_name(here.name + suffix).write_bytes(r.stdout)
+        said = subprocess.run("free -m; df -m .", shell=True, capture_output=True, text=True).stdout  # nosec B602 - fixed
+        print(f"the store is {here.stat().st_size >> 20} MB; the machine now:\n{said}", flush=True)
         before, after = full.add_rows(here, rows)
         self.adb("push", str(here), "/data/local/tmp/store", timeout=600)
         self.said("shell", *self.inside("sh", "-c", f"'cat > {found[0]}'"), "< /data/local/tmp/store", timeout=600)

@@ -151,6 +151,11 @@ jobs:
           print(picture.size)
           P
 
+      - name: Room for the emulator
+        run: |
+          # The builds' helpers stay up and hold gigabytes. Twice GitHub took the machine away when the store was filled.
+          free -m; pkill -f GradleDaemon || true; pkill -f KotlinCompileDaemon || true; sleep 5; free -m; df -h / | tail -1
+
       - if: matrix.phone == 'full'
         uses: actions/download-artifact@v4
         with:

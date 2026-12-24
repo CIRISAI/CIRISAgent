@@ -117,23 +117,13 @@ jobs:
           ASKED_RUN: ${{ inputs.fixture-run-id }}
         run: |
           set -euo pipefail
-          mkdir -p /tmp/fixture
-          # The oldest one kept is the longest jump we can still prove; tools/dev/pick_upgrade_fixture.py asks for it by
-          # name. Which one it was is in the log and the summary, so a jump that gets shorter is seen.
-          if [ -n "$ASKED_RUN" ]; then
-            NAME=$ASKED_FOR
-            gh run download "$ASKED_RUN" -n "$NAME" -D /tmp/fixture
-          else
-            read -r NAME ID < <(python3 tools/dev/pick_upgrade_fixture.py --repo "$GITHUB_REPOSITORY" --name "$ASKED_FOR") || true
-            [ -n "${ID:-}" ] || { echo "::error::No upgrade fixture to start from: the long jump is untested, and this job does not pretend otherwise."; exit 1; }
-            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ID/zip" > /tmp/f.zip
-            unzip -q -o /tmp/f.zip -d /tmp/fixture
-          fi
+          # The oldest one kept is the longest jump we can still prove; the tool asks for it by name and unpacks it.
+          # Which one it was is in the log and the summary, so a jump that gets shorter is seen. None kept, or one
+          # without a database: the long jump is untested, and this job does not pretend otherwise.
+          NAME=$(python3 tools/dev/pick_upgrade_fixture.py --repo "$GITHUB_REPOSITORY" --name "$ASKED_FOR" --run "$ASKED_RUN" --into /tmp/fixture)
           echo "Booting against fixture: $NAME"
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           find /tmp/fixture -name '*.db' -printf '  %f %s bytes\n'
-          # An empty folder would boot as a new agent, green, with no upgrade tested.
-          [ -n "$(find /tmp/fixture -name ciris_engine.db -size +0)" ] || { echo "::error::$NAME brought no database"; exit 1; }
 
       - name: What it holds before the start
         run: python tools/release/check_longjump_state.py --home /tmp/fixture --emit-baseline /tmp/before.json

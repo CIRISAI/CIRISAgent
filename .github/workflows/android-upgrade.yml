@@ -16,8 +16,8 @@ name: Android upgrade
 on:
   workflow_dispatch:
     inputs:
-      from_ref:
-        description: "The released version: a tag of this repository"
+      from_version:
+        description: "The released version to update from, by its tag"
         default: "v3.1.0-stable"
         type: string
       client_preview:
@@ -57,12 +57,12 @@ jobs:
 
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.from_ref || 'v3.1.0-stable' }}
+          ref: ${{ inputs.from_version || 'v3.1.0-stable' }}
           path: old
 
       - name: Only a released version is built here
         env:
-          FROM: ${{ inputs.from_ref || 'v3.1.0-stable' }}
+          FROM: ${{ inputs.from_version || 'v3.1.0-stable' }}
         run: '[[ "$FROM" =~ ^v[0-9]+[.][0-9]+[.][0-9]+-stable$ ]] || { echo "::error::$FROM is not a released version"; exit 1; }'
 
       - name: Room for two Android builds

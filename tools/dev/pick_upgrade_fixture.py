@@ -1,6 +1,6 @@
-"""Choose the upgrade fixture the long-jump job boots against, and say where it is.
+"""Choose the upgrade fixture the long-jump job boots against, and unpack it into a folder of its own.
 
-Prints ``<name> <artifact id>`` of the OLDEST fixture kept on GitHub that this code must be able to read: captured by a
+Prints the name of the one it brought: the OLDEST fixture kept on GitHub that this code must be able to read: captured by a
 released version from ``FIRST_READ`` up to this one. A fixture of a newer version holds migrations this code does not
 ship, so booting it tests a downgrade.
 
@@ -9,11 +9,13 @@ that is a few hours of this repository: it either found nothing or a fixture of 
 """
 
 import argparse
+import io
 import json
 import re
 import subprocess
 import sys
 import time
+import zipfile
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
@@ -74,22 +76,42 @@ def _ask(path: str) -> Any:
     raise SystemExit(f"::error::GitHub did not answer {path} in five tries; the fixture cannot be chosen.")
 
 
+def unpack(archive: bytes, into: Path) -> bool:
+    """Unpack a fixture; False when it brought no database (the agent would start as a new one, and test nothing)."""
+    into.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(io.BytesIO(archive)) as z:
+        z.extractall(into)
+    return any(path.stat().st_size > 0 for path in into.rglob("ciris_engine.db"))
+
+
+def _download(repo: str, artifact: int) -> bytes:
+    path = f"repos/{repo}/actions/artifacts/{artifact}/zip"
+    return subprocess.run(["gh", "api", path], capture_output=True, check=True, timeout=600).stdout
+
+
 def main(argv: List[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--repo", required=True)
     parser.add_argument("--name", default="", help="this fixture and no other")
+    parser.add_argument("--run", default="", help="of this workflow run (with --name)")
+    parser.add_argument("--into", type=Path, required=True, help="the folder to unpack it into")
     args = parser.parse_args(argv[1:])
+    listed = (
+        f"repos/{args.repo}/actions/runs/{args.run}/artifacts" if args.run else f"repos/{args.repo}/actions/artifacts"
+    )
     wanted = [args.name] if args.name else []
     if not wanted:
         tags = _ask(f"repos/{args.repo}/git/matching-refs/tags/v")
         wanted = names((str(tag.get("ref", "")) for tag in tags), current_version())
-    found = pick(
-        wanted, lambda name: list(_ask(f"repos/{args.repo}/actions/artifacts?per_page=10&name={name}")["artifacts"])
-    )
+    found = pick(wanted, lambda name: list(_ask(f"{listed}?per_page=10&name={name}")["artifacts"]))
     if found is None:
         print(f"::error::None of {len(wanted)} upgrade fixtures is kept: {', '.join(wanted[:4])} ...", file=sys.stderr)
         return 1
-    print(*found)
+    name, artifact = found
+    if not unpack(_download(args.repo, artifact), args.into):
+        print(f"::error::{name} brought no database", file=sys.stderr)
+        return 1
+    print(name)
     return 0
 
 

@@ -1,6 +1,8 @@
 """The long jump starts from the oldest data this code must read, and never from none."""
 
 import importlib.util
+import io
+import zipfile
 from pathlib import Path
 
 import yaml
@@ -66,4 +68,28 @@ def test_the_job_stops_when_the_fixture_brought_no_database():
     """With an empty folder the agent starts as new, everything is green and no upgrade was tested."""
     steps = yaml.safe_load((_ROOT / ".github/workflows/upgrade-longjump.yml").read_text(encoding="utf-8"))["jobs"]
     [fetch] = [s["run"] for job in steps.values() for s in job["steps"] if s.get("id") == "fixture"]
-    assert "-name ciris_engine.db" in fetch and "exit 1" in fetch.split("-name ciris_engine.db", 1)[1]
+    # The tool says no (below), and the shell stops at a plain assignment that failed.
+    assert fetch.startswith("set -euo pipefail\n") and "\nNAME=$(python3 tools/dev/pick_upgrade_fixture.py " in fetch
+
+
+def test_a_fixture_is_unpacked_into_its_own_folder_and_has_to_bring_a_database(tmp_path):
+    def archive(**files):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as z:
+            for name, data in files.items():
+                z.writestr(name.replace("__", "/") + ".db", data)
+        return buffer.getvalue()
+
+    assert picker.unpack(archive(data__ciris_engine=b"x", audit=b"y"), tmp_path / "a")
+    assert (tmp_path / "a" / "data" / "ciris_engine.db").read_bytes() == b"x"
+    assert not picker.unpack(archive(ciris_engine=b""), tmp_path / "b"), "an empty one would start as a new agent"
+    assert not picker.unpack(archive(audit=b"y"), tmp_path / "c")
+
+
+def test_the_tool_fails_when_the_fixture_brought_no_database(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(picker, "_ask", lambda path: {"artifacts": [_artifact("one", 7)]})
+    monkeypatch.setattr(picker, "_download", lambda repo, artifact: b"")
+    for brought, code in ((False, 1), (True, 0)):
+        monkeypatch.setattr(picker, "unpack", lambda archive, into, brought=brought: brought)
+        assert picker.main(["x", "--repo", "a/b", "--name", "one", "--into", str(tmp_path)]) == code
+    assert capsys.readouterr().out == "one\n"

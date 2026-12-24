@@ -20,6 +20,10 @@ on:
         description: "CIRISClient ref the rig is taken from; empty: the ref in the job"
         default: ""
         type: string
+      times:
+        description: "How often each story is told, side by side"
+        default: "[1]"
+        type: string
   pull_request:
     paths:
       - requirements.txt
@@ -67,15 +71,16 @@ jobs:
           path: app/
 
   story:
-    name: ${{ matrix.story }}
+    name: ${{ matrix.story }} ${{ matrix.n }}
     needs: app
     if: ${{ !cancelled() && needs.app.result != 'failure' }}
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 8
       matrix:
         # short: the first device is silent for 40 s. long: for 200 s, and she says yes to starting a chat meanwhile.
         story: [short, long]
+        n: ${{ fromJSON(inputs.times || '[1]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 75
     env:
@@ -164,7 +169,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: second-device-${{ matrix.story }}
+          name: second-device-${{ matrix.story }}-${{ matrix.n }}
           path: |
             round/evidence/
             round/run/**/*.log
@@ -174,7 +179,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: second-device-${{ matrix.story }}-homes
+          name: second-device-${{ matrix.story }}-${{ matrix.n }}-homes
           path: round/run/story/*/home/
           include-hidden-files: true
           retention-days: 7

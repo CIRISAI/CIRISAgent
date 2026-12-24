@@ -362,8 +362,18 @@ def stage_one_everywhere(ctx: Ctx) -> None:
         _keep_counters(ctx)
         ctx.step.fail("everywhere_NOT", "not every device shows the same one chat with everything in it", [n for n, _ in seats], r"one chat|pair|chosen|winner|getting", seen=seen)
     wants = {n.name: ctx.values["name"][other.person] for n, other in seats}
-    if any(seen[k]["names"] != [v] for k, v in wants.items() if k in seen):
-        ctx.step.fail("everywhere_NOT:names", "a chat is not titled with the other's name", [n for n, _ in seats], r"names", seen={k: v["names"] for k, v in seen.items()}, want=wants)
+    names: Dict[str, List[Any]] = {}
+
+    def named() -> bool:
+        names.update({n.name: [r.get("display_name") for r in _rooms_with(n, other.person)] for n, other in seats})
+        return all(names[k] == [v] for k, v in wants.items())
+
+    t0 = time.monotonic()
+    try:
+        wait_for("every chat to have the other's name", named, 60, every=2)
+        ctx.step("everywhere:names", proves="every chat is titled with the other's name", secs=round(time.monotonic() - t0))
+    except MeshError:
+        ctx.step.fail("everywhere_NOT:names", "a chat is not titled with the other's name", [n for n, _ in seats], r"names", seen=names, want=wants)
     fresh = []
     for n, other in seats:
         room = _tap(n, other.person)["room"]

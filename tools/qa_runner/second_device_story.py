@@ -35,7 +35,9 @@ from testing.driver import DriverError  # type: ignore[import-not-found]
 NAME, BEFORE = "Cleo Test", [f"written while the second device was off, {n}" for n in (1, 2, 3)]
 LONG = os.environ.get("STORY") == "long"
 #: How long the first device does not answer, and how long everything may take once it does.
-SILENT_S, CAUGHT_UP_S = 200 if LONG else 40, 150
+SILENT_S = 200 if LONG else 40
+#: ciris-server 0.7.8 asks a device that was away for longer than two minutes again within five.
+CAUGHT_UP_S = 420 if LONG else 60
 #: The sheet that asks whether to start a chat: only a press on this invites anybody.
 START = "btn_community_chats_start_confirm"
 #: What the app says under the contact meanwhile.
@@ -114,12 +116,15 @@ def main() -> int:
     # Everything it needs can arrive now. She looks at the chat she tapped, then at the list.
     texts = lambda: [e.text or "" for e in second.d.tree()]  # noqa: E731
     written = lambda: all(any(b in t for t in texts()) for b in BEFORE)  # noqa: E731
-    here = until("the chat, or that it is there now", lambda: written() or any("Chat open" in t for t in texts()), CAUGHT_UP_S, 1, soft=True)
+    back = time.monotonic()
+    here = until("the contact's name, or the chat", lambda: written() or any(NAME in t for t in texts()), CAUGHT_UP_S, 1, soft=True)
+    took = time.monotonic() - back
+    check("the second device has the chat soon after", bool(here), f"{took:.0f} s after the first device answered again")
     time.sleep(5)
     second.still("3-when-it-is-there")
     # A question whether to start a chat that exists by now, or a word that it is still on its way, are both wrong by then.
     asks, waits = bool(second.has(START)), any(WAITS in t for t in texts())
-    check("the app no longer waits or asks when the chat is there", bool(here) and not asks and not waits, f"asks to start one: {asks}, says it is still getting them: {waits}")
+    check("the app no longer waits or asks when the chat is there", not asks and not waits, f"asks to start one: {asks}, says it is still getting them: {waits}")
     if not written():
         second.tap(START if asks else row.test_tag)
         until("what was written", written, 60, 1, soft=True)

@@ -40,7 +40,9 @@ def held(home: Path) -> Held:
     """What the agent's database under `home` holds."""
     found = [p for p in home.rglob("ciris_engine.db") if p.is_file()]
     if len(found) != 1:
-        raise SystemExit(f"::error::one ciris_engine.db was expected under {home}, found {len(found)}: nothing was tested")
+        raise SystemExit(
+            f"::error::one ciris_engine.db was expected under {home}, found {len(found)}: nothing was tested"
+        )
     with sqlite3.connect(f"{found[0].resolve().as_uri()}?mode=ro", uri=True) as db:
         tables = {str(r[0]) for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         names = {
@@ -49,13 +51,17 @@ def held(home: Path) -> Held:
             if table in tables
             for (name,) in db.execute(f"SELECT name FROM {table} WHERE active")  # nosec B608 - names from above
         }
-        rows = {t: int(db.execute(f"SELECT count(*) FROM {t}").fetchone()[0]) for t in KEPT if t in tables}  # nosec B608
+        rows = {
+            t: int(db.execute(f"SELECT count(*) FROM {t}").fetchone()[0]) for t in KEPT if t in tables
+        }  # nosec B608
     return {"people": sorted(n for n in names if not n.endswith(MINTED_SUFFIX) and n not in MINTED_NAMES), "rows": rows}
 
 
 def lost(before: Held, after: Held) -> List[str]:
     """What is missing after the start, in words."""
-    said = [f"the account of {name!r} is gone or switched off" for name in before["people"] if name not in after["people"]]
+    said = [
+        f"the account of {name!r} is gone or switched off" for name in before["people"] if name not in after["people"]
+    ]
     return said + [
         f"{table}: {count} rows before, {after['rows'].get(table, 0)} after"
         for table, count in before["rows"].items()
@@ -75,7 +81,9 @@ def main() -> int:
     print(json.dumps(now))
     if args.emit_baseline:
         if not now["people"] or not any(now["rows"].values()):
-            print("::error::the old database has no account of a person, or no rows: it cannot show that anything survives")
+            print(
+                "::error::the old database has no account of a person, or no rows: it cannot show that anything survives"
+            )
             return 1
         args.emit_baseline.write_text(json.dumps(now), encoding="utf-8")
         return 0

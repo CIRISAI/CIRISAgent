@@ -131,7 +131,9 @@ def _note_node(answering: bool, why: str) -> None:
 async def _ask_node(request: Request) -> Optional[JSONDict]:
     """The node's `data` object, or None when it gave no answer this route can use."""
     url = f"{auth_proxy.NODE_UPSTREAM}/v1/system/verify-status"
-    headers = from_whom({k: v for k, v in request.headers.items() if k.lower() not in auth_proxy._HOP_BY_HOP}, request.client)
+    headers = from_whom(
+        {k: v for k, v in request.headers.items() if k.lower() not in auth_proxy._HOP_BY_HOP}, request.client
+    )
     try:
         async with httpx.AsyncClient(
             timeout=_NODE_TIMEOUT, follow_redirects=False, verify=shared_ssl_context()

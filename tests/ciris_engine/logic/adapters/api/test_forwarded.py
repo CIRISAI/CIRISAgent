@@ -3,6 +3,7 @@
 The node gives its own machine what it gives its owner, and sees only this process, on its own machine.
 """
 
+import ast
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -65,15 +66,44 @@ def test_every_passage_leaves_the_app_on_this_machine_as_it_is(sent, path):
     assert sent and "x-forwarded-for" not in sent[0]
 
 
+def _unnamed(source: str) -> List[int]:
+    """The lines where a caller's headers are taken for the node and `from_whom` is not around them."""
+    tree = ast.parse(source)
+    named = {
+        id(inner)
+        for call in ast.walk(tree)
+        if isinstance(call, ast.Call) and getattr(call.func, "id", None) == "from_whom"
+        for inner in ast.walk(call)
+    }
+    return [
+        node.lineno
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Attribute)
+        and node.attr == "items"
+        and ast.unparse(node.value) in ("request.headers", "websocket.headers")
+        and id(node) not in named
+    ]
+
+
 def test_nothing_else_passes_a_callers_headers_on():
     """A new passage that forgets it is found here."""
+    looked_at = 0
     for source in API.rglob("*.py"):
         text = source.read_text(encoding="utf-8")
-        if "headers.items()" not in text or not ("NODE_UPSTREAM" in text or "NODE_FOLD_PORT" in text):
-            continue
-        for line in text.splitlines():
-            if "request.headers.items()" in line:
-                assert "from_whom(" in line, f"{source.name}: {line.strip()}"
+        if "NODE_UPSTREAM" in text or "NODE_FOLD_PORT" in text:
+            looked_at += text.count("request.headers.items()")
+            assert not _unnamed(text), source.name
+    assert looked_at >= len(PASSAGES)
+
+
+def test_the_look_finds_a_passage_that_forgets():
+    """However the line is broken."""
+    taken = "{k: v for k, v in request.headers.items() if k not in HOP}"
+    assert _unnamed(f"headers = {taken}") == [1]
+    assert _unnamed(f"headers = other(\n    {taken}, request.client\n)") == [2]
+    assert _unnamed("headers = dict(websocket.headers.items())") == [1]
+    assert _unnamed(f"headers = from_whom({taken}, request.client)") == []
+    assert _unnamed(f"headers = from_whom(\n    {taken}, request.client\n)") == []
 
 
 @pytest.mark.parametrize("host", ["192.168.1.20", "172.17.0.1", "2001:db8::7", "::ffff:203.0.113.7", "somewhere"])
@@ -87,7 +117,9 @@ def test_this_machine_by_any_of_its_names(host):
 
 
 def test_what_a_proxy_before_this_one_said_stays_in_front():
-    assert from_whom({"x-forwarded-for": "203.0.113.7"}, _address("172.17.0.1")) == {"x-forwarded-for": "203.0.113.7, 172.17.0.1"}
+    assert from_whom({"x-forwarded-for": "203.0.113.7"}, _address("172.17.0.1")) == {
+        "x-forwarded-for": "203.0.113.7, 172.17.0.1"
+    }
 
 
 def test_a_proxy_on_this_machine_keeps_its_word():

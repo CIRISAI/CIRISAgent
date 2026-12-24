@@ -23,7 +23,9 @@ class Store:
         return NODE
 
     def wa_cert_list_by_role(self, role, limit):
-        return json.dumps([{"wa_id": wa_id} for wa_id, (r, active) in self.accounts.items() if r == role and active][:limit])
+        return json.dumps(
+            [{"wa_id": wa_id} for wa_id, (r, active) in self.accounts.items() if r == role and active][:limit]
+        )
 
     def wa_cert_set_active(self, wa_id, active):
         self.accounts[wa_id][1] = active
@@ -48,9 +50,12 @@ def run(tmp_path, monkeypatch):
                 if old is not None:
                     connection.execute("CREATE TABLE wa_cert (wa_id TEXT, role TEXT)")
                     connection.executemany("INSERT INTO wa_cert VALUES (?, 'root')", [(wa_id,) for wa_id in old])
-        monkeypatch.setattr("ciris_engine.logic.config.db_paths.get_audit_db_full_path", lambda config=None: str(database))
         monkeypatch.setattr(
-            "ciris_engine.logic.config.db_paths.get_sqlite_db_full_path", lambda config=None: str(tmp_path / "ciris_engine.db")
+            "ciris_engine.logic.config.db_paths.get_audit_db_full_path", lambda config=None: str(database)
+        )
+        monkeypatch.setattr(
+            "ciris_engine.logic.config.db_paths.get_sqlite_db_full_path",
+            lambda config=None: str(tmp_path / "ciris_engine.db"),
         )
         monkeypatch.setattr("ciris_engine.logic.persistence.models.graph.get_persist_engine", lambda: store)
         return carried_accounts.switch_off_carried_accounts(SimpleNamespace())

@@ -86,7 +86,20 @@ class Hosted:
 
     def ask(self, *paths: str, token: str = "") -> Dict[str, Tuple[int, str]]:
         """What somebody on another machine is told: a stranger, or whoever has this session."""
-        out = docker("run", "--rm", "--network", self.network, "--entrypoint", "python", self.image, "-c", _ASK, self.url, token, *paths)
+        out = docker(
+            "run",
+            "--rm",
+            "--network",
+            self.network,
+            "--entrypoint",
+            "python",
+            self.image,
+            "-c",
+            _ASK,
+            self.url,
+            token,
+            *paths,
+        )
         return {path: (status, body) for path, status, body in map(json.loads, out.splitlines())}
 
     def health(self) -> Dict[str, Any]:
@@ -107,7 +120,20 @@ class Hosted:
         """The owner's claim from another machine; what it was answered, {} for a refusal."""
         pin = docker("exec", self.agent, "cat", "/app/claim_pin") if right_pin else "000000"
         out = docker(
-            *("run", "--rm", "--network", self.network, "--entrypoint", "sh", self.image, "-c", _CLAIM, "claim", self.url, pin),
+            *(
+                "run",
+                "--rm",
+                "--network",
+                self.network,
+                "--entrypoint",
+                "sh",
+                self.image,
+                "-c",
+                _CLAIM,
+                "claim",
+                self.url,
+                pin,
+            ),
             check=right_pin,
         )
         return dict(json.loads(out[out.index("{") :])) if "{" in out else {}
@@ -136,9 +162,17 @@ def run(agent: Hosted) -> List[Dict[str, Any]]:
 
     def closed(when: str) -> None:
         answers = {path: status for path, (status, _) in agent.ask(*PRIVATE).items()}
-        check(f"private_{when}", all(s in (401, 403) for s in answers.values()), f"a stranger without a session gets {answers}")
+        check(
+            f"private_{when}",
+            all(s in (401, 403) for s in answers.values()),
+            f"a stranger without a session gets {answers}",
+        )
         _, state = agent.ask("/v1/auth/signin-state")["/v1/auth/signin-state"]
-        check(f"a_stranger_is_one_{when}", json.loads(state).get("caller_is_loopback") is False, "what the node takes a caller from another machine for")
+        check(
+            f"a_stranger_is_one_{when}",
+            json.loads(state).get("caller_is_loopback") is False,
+            "what the node takes a caller from another machine for",
+        )
 
     agent.up()
     health, took = agent.until(_unclaimed, 180)

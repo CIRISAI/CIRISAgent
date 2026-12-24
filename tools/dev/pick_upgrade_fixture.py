@@ -83,7 +83,9 @@ def main(argv: List[str]) -> int:
     if not wanted:
         tags = _ask(f"repos/{args.repo}/git/matching-refs/tags/v")
         wanted = names((str(tag.get("ref", "")) for tag in tags), current_version())
-    found = pick(wanted, lambda name: list(_ask(f"repos/{args.repo}/actions/artifacts?per_page=10&name={name}")["artifacts"]))
+    found = pick(
+        wanted, lambda name: list(_ask(f"repos/{args.repo}/actions/artifacts?per_page=10&name={name}")["artifacts"])
+    )
     if found is None:
         print(f"::error::None of {len(wanted)} upgrade fixtures is kept: {', '.join(wanted[:4])} ...", file=sys.stderr)
         return 1

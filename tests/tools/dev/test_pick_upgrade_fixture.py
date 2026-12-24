@@ -6,7 +6,9 @@ from pathlib import Path
 import yaml
 
 _ROOT = Path(__file__).resolve().parents[3]
-_spec = importlib.util.spec_from_file_location("pick_upgrade_fixture", _ROOT / "tools" / "dev" / "pick_upgrade_fixture.py")
+_spec = importlib.util.spec_from_file_location(
+    "pick_upgrade_fixture", _ROOT / "tools" / "dev" / "pick_upgrade_fixture.py"
+)
 assert _spec and _spec.loader
 picker = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(picker)

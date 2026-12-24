@@ -81,12 +81,16 @@ def switch_off_carried_accounts(config: Optional["EssentialConfig"] = None) -> L
         engine = get_persist_engine() if old else None
         if engine is None:
             return []
-        active = {role: [str(row["wa_id"]) for row in json.loads(engine.wa_cert_list_by_role(role, 1000))] for role in _ROLES}
+        active = {
+            role: [str(row["wa_id"]) for row in json.loads(engine.wa_cert_list_by_role(role, 1000))] for role in _ROLES
+        }
         carried = [wa_id for ids in active.values() for wa_id in ids if wa_id in old]
         if not set(active["root"]) & old:
             return []
         if set(active["root"]) - old or _ever_claimed(engine):
-            logger.info("%d account(s) of a 2.x home are in the store and stay: the node has been claimed", len(carried))
+            logger.info(
+                "%d account(s) of a 2.x home are in the store and stay: the node has been claimed", len(carried)
+            )
             return []
         for wa_id in carried:
             engine.wa_cert_set_active(wa_id, False)

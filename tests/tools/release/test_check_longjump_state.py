@@ -38,7 +38,11 @@ OWNER, OBSERVER = ("somebody", 1), ("apiplatform_observer", 1)
     ],
 )
 def test_what_was_there_must_still_be_there(monkeypatch, tmp_path, table, accounts, nodes, code):
-    old, new, kept = _home(tmp_path / "old", [OWNER, OBSERVER], 5, table), _home(tmp_path / "new", accounts, nodes, table), tmp_path / "before"
+    old, new, kept = (
+        _home(tmp_path / "old", [OWNER, OBSERVER], 5, table),
+        _home(tmp_path / "new", accounts, nodes, table),
+        tmp_path / "before",
+    )
     assert _run(monkeypatch, "--home", old, "--emit-baseline", kept) == 0
     assert _run(monkeypatch, "--home", new, "--baseline", kept) == code
 
@@ -54,7 +58,10 @@ def test_a_new_store_beside_the_old_one_is_found(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize("accounts, nodes", [([OBSERVER], 5), ([OWNER], 0)])
 def test_an_old_database_with_nothing_to_lose_tests_nothing(monkeypatch, tmp_path, accounts, nodes):
-    assert _run(monkeypatch, "--home", _home(tmp_path / "old", accounts, nodes), "--emit-baseline", tmp_path / "before") == 1
+    assert (
+        _run(monkeypatch, "--home", _home(tmp_path / "old", accounts, nodes), "--emit-baseline", tmp_path / "before")
+        == 1
+    )
 
 
 def test_no_database_is_an_error(monkeypatch, tmp_path):

@@ -18,7 +18,8 @@ everything at the end:
     testing/realnode/case.sh <this file> <leg> <server label> <node port> <test port>
 
 Exit 0 when every check passed, 4 when the chat arrived together with the contact, so that there was nothing to wait for
-and the story has to be told again. REALNODE_ROOT/evidence/<leg>/ has the timeline, the pictures and report.json.
+and the story has to be told again. With TOLD_ENOUGH set it goes on then and checks the rest: what she gets at once has to
+be right too. REALNODE_ROOT/evidence/<leg>/ has the timeline, the pictures and report.json.
 """
 
 import json
@@ -110,7 +111,8 @@ def main() -> int:
         said = watch(second, SILENT_S, press=START if LONG else "")
         if any(BEFORE[0] in s for s in said):
             second.say("the chat was there already: nothing to wait for")
-            return 4
+            if not os.environ.get("TOLD_ENOUGH"):
+                return 4
         second.still("2-while-it-waits")
     finally:
         for pid in reversed(held):

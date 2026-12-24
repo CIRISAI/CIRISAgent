@@ -142,10 +142,11 @@ jobs:
           import sys, segno
           from PIL import Image
           code = segno.make("ciris-scan-check-7391", error="m")
-          code.save("/tmp/code.png", scale=16, border=4)
+          code.save("/tmp/code.png", scale=12, border=4)
           wall = Image.new("RGB", (1280, 960), "white")
           picture = Image.open("/tmp/code.png").convert("RGB")
-          wall.paste(picture, ((1280 - picture.width) // 2, (960 - picture.height) // 2))
+          # The emulated camera looks at the left half of the wall: measured, x 104 to 706 and y 182 to 671 are in view.
+          wall.paste(picture, (405 - picture.width // 2, 426 - picture.height // 2))
           wall.save(sys.argv[1])
           print(picture.size)
           P

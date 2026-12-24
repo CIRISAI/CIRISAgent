@@ -215,8 +215,11 @@ def stage_second_devices(ctx: Ctx) -> None:
         now = shown[0] if len(shown) == 1 else room
         wrong = [s for s, (_, r) in list(zip(story, taps))[-1:] if r["room"] != now]
         if now != room:
-            ctx.step.fail(f"new_room_NOT:{new.name}", "a tap made another room, and the chat moved there: nobody sees it once both have 0.7.8, a contact on an older version gets a second chat",
-                          [new, owner], r"one chat|connect request|founded|getting", was=_short(room), now=_short(now))
+            moved = "a tap made another room, and the chat moved there: nobody sees it once both have 0.7.8, a contact on an older version gets a second chat"
+            if HOLD_S >= 120:  # a device that heard nothing for two minutes may start a chat
+                ctx.step(f"new_room:{new.name}", proves=moved, was=_short(room), now=_short(now))
+            else:
+                ctx.step.fail(f"new_room_NOT:{new.name}", moved, [new, owner], r"one chat|connect request|founded|getting", was=_short(room), now=_short(now))
             room = ctx.values["room"] = now
         ctx.step(f"tap:{new.name}", proves="each tap on the contact opens the chat the first device shows", side=side,
                  the_chat=_short(room), contact_listed_after=listed, first_tap_after=FIRST_TAP, first_device_silent=HOLD_S, taps=story)
@@ -345,11 +348,19 @@ def stage_one_everywhere(ctx: Ctx) -> None:
             left[n.name] = [t for t in fresh if t not in got]
         return not any(left.values())
 
+    t0 = time.monotonic()
     try:
-        wait_for("everybody to read everything", all_read, 120, every=2)
-        ctx.step("end_read", proves="what each device writes is read on all of them", n=len(fresh))
+        wait_for("everybody to read everything", all_read, 60, every=2)
+        ctx.step("end_read", proves="what each device writes is read on all of them within a minute", n=len(fresh), secs=round(time.monotonic() - t0))
     except MeshError:
-        ctx.step.fail("end_read_NOT", "a message written at the end is missing somewhere", [n for n, _ in seats], r"not opened|admitted|grant", missing=left)
+        missing = {k: v for k, v in left.items() if v}
+        try:
+            wait_for("the missing message to come at all", all_read, 420, every=5)
+            came = f"after {time.monotonic() - t0:.0f} s"
+        except MeshError:
+            came = f"not in {time.monotonic() - t0:.0f} s"
+        ctx.step.fail("end_read_NOT", "a message written at the end was missing somewhere for more than a minute", [n for n, _ in seats],
+                      r"not opened|admitted|grant", missing=missing, came=came)
     rows = _rooms_with(a, b.person)
     ctx.values["room"] = rows[0].get("community_id") if rows else ctx.values["room"]
 

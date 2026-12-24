@@ -8,7 +8,7 @@ import json
 import sys
 from pathlib import Path
 
-SHOWN = ("taps", "rows", "seen", "missing", "want", "got", "slowest_ms", "before_ms", "during_ms", "secs", "machine_load", "error", "answers")
+SHOWN = ("came", "taps", "rows", "seen", "missing", "want", "got", "slowest_ms", "before_ms", "during_ms", "secs", "machine_load", "error", "answers")
 
 
 def main() -> int:
@@ -28,7 +28,7 @@ def main() -> int:
         if bad or str(step.get("step", "")).split(":")[0] in ("tap", "pages", "everywhere", "end_read", "mute_relay", "roll"):
             word = "RED " if counts else "old " if bad else "ok  "
             print(word, step.get("t"), step.get("step"), step.get("means", ""), {k: step[k] for k in SHOWN if k in step})
-    if not steps or not any(s.get("step") in ("end_read", "mute_relay") for s in steps):
+    if not steps or not any(s.get("step") in ("end_read", "end_read_NOT", "mute_relay") for s in steps):
         print("RED  the scenario did not get to its end")
         red += 1
     print(f"{red} red")

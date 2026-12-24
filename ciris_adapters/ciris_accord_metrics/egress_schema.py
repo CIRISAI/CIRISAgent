@@ -14,10 +14,9 @@ The contract comes from :class:`TraceDetailLevel`:
   one named exception: ``attestation_context`` is agent-authored, carries no
   LLM or user content, and FSD-001 requires it at every level.
 * **detailed**: adds actionable lists and key identifiers. Lists are bounded in
-  item count and item length. Short *reason* fields (a decision summary such as
-  a defer reason or conscience reason) are allowed, capped at
-  ``REASON_MAX_CHARS``. The reasoning chain itself is not
-  ("without full reasoning exposure").
+  item count and item length. No free text: a *reason* (of a deferral, of a
+  conscience, of an error) is what somebody wrote and is full only since
+  trace format 3.3.0, and so is a provider's address.
 * **full_traces**: everything, but still bounded: free text up to
   ``FULL_TEXT_MAX_CHARS`` and opaque JSON with string, list and depth caps.
 
@@ -410,8 +409,8 @@ CONTEXT_MANIFEST_SCHEMA: Dict[str, FieldSpec] = {
 }
 
 # verb_specific_data: an opaque payload keyed by `verb`. Under GENERIC only its
-# enum, boolean and tool-name members survive. A DEFER reason is reasoning-class
-# text (DETAILED, capped). Tool parameters are content (FULL).
+# enum, boolean and tool-name members survive. A DEFER reason is free text and
+# tool parameters are content (both FULL).
 _VERB_SPECIFIC_DATA: Dict[str, FieldSpec] = {
     # DEFER (DSASPDMA classification)
     "rights_basis": _list(_tok(G), level=G),
@@ -704,7 +703,7 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "service_name": _tok(),
         "model": _tok(G, IDENTIFIER_MAX_CHARS),
         # An endpoint locator, not a score: it can name a private LAN host or a
-        # self-hosted proxy, and nothing scores on it. DETAILED, not GENERIC.
+        # self-hosted proxy, and nothing scores on it.
         "base_url": _url(F),  # 3.3.0: a URL can reveal a private endpoint (Eric)
         "response_model": _tok(G, IDENTIFIER_MAX_CHARS),
         "duration_ms": _num(),

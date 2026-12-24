@@ -6,189 +6,33 @@ This adapter provides covenant compliance metrics collection for CIRISLens, repo
 
 ## Trace Detail Levels
 
-The adapter supports three privacy levels for trace capture:
+A trace holds one thought: what the agent was asked in numbers and kinds, how it was checked, what it did. How much of it
+is written down depends on the level.
 
-| Level | Default | Description | Use Case |
-|-------|---------|-------------|----------|
-| `generic` | ✅ | Numeric scores only | Powers [ciris.ai/ciris-scoring](https://ciris.ai/ciris-scoring) |
-| `detailed` | | Adds lists & identifiers | Debugging without reasoning exposure |
-| `full_traces` | | Complete reasoning text | Research corpus contribution |
+| Level | What a trace holds |
+|-------|--------------------|
+| `generic` (default) | Numbers, yes or no, and words from fixed lists: scores, counts, times and cost; which action and which tool; how each check ended; what kind of thing a deferral touched. Which model answered each call (`LLM_CALL.model`) and, where a router reports it, which company served it (`LLM_CALL.served_by`). Who asked: the owner, somebody else or nobody, and a pseudonym that only this agent can link to a person. The agent's name and what it states about its own verification. Powers [ciris.ai/ciris-scoring](https://ciris.ai/ciris-scoring). |
+| `detailed` | Also identifiers: thought, task, channel, audit entries, keys, names of services, the names of a tool call's parameters. And for each model call which parts its prompt had, by id, digest and fixed words, and in which language: never their text. |
+| `full_traces` | Also what was written: messages, prompts, answers, reasons, a tool's parameters with their values, the memory and the conversation that went in. And the address of the model's provider. |
 
-### What Each Level Captures
+**Free text written by a person or a model is in `full_traces` only.** So is every address of a provider, because it can
+name a private machine.
 
-**generic** (default) - Minimum data for CIRIS Capacity Score:
-
-| Component | Fields |
-|-----------|--------|
-| THOUGHT_START | round_number, thought_depth, task_priority, updated_info_available, requires_human_input |
-| SNAPSHOT_AND_CONTEXT | cognitive_state |
-| DMA_RESULTS (CSDMA) | plausibility_score |
-| DMA_RESULTS (DSDMA) | domain_alignment |
-| DMA_RESULTS (PDMA) | has_conflicts |
-| DMA_RESULTS (IDMA) | k_eff, correlation_risk, fragility_flag, phase |
-| ASPDMA_RESULT | selected_action, selection_confidence, is_recursive |
-| CONSCIENCE_RESULT | conscience_passed, action_was_overridden, ethical_faculties_skipped, updated_status_detected, thought_depth_triggered/current/max, entropy_level, coherence_level, entropy_passed/score/threshold, coherence_passed/score/threshold, optimization_veto_passed/entropy_ratio, epistemic_humility_passed/certainty |
-| ACTION_RESULT | execution_success, execution_time_ms, tokens_input/output/total, cost_cents, carbon_grams, energy_mwh, llm_calls, audit_sequence_number, audit_entry_hash, has_positive_moment, has_execution_error |
-
-**NO text strings, NO reasoning, NO prompts** at this level.
-
-**detailed** - Adds actionable identifiers (everything in generic, plus):
-
-| Component | Additional Fields |
-|-----------|-------------------|
-| THOUGHT_START | thought_type, thought_status, parent_thought_id, channel_id, source_adapter |
-| SNAPSHOT_AND_CONTEXT | active_services, context_sources, service_health, agent_version, circuit_breaker_status |
-| DMA_RESULTS (CSDMA) | flags |
-| DMA_RESULTS (DSDMA) | domain, flags |
-| DMA_RESULTS (PDMA) | stakeholders, conflicts, alignment_check |
-| DMA_RESULTS (IDMA) | sources_identified, correlation_factors |
-| ASPDMA_RESULT | alternatives_considered, evaluation_time_ms |
-| CONSCIENCE_RESULT | final_action, conscience_override_reason, entropy_reason, coherence_reason, optimization_veto_decision/affected_values, epistemic_humility_uncertainties/recommendation |
-| ACTION_RESULT | action_executed, follow_up_thought_id, audit_entry_id, models_used, api_bases_used, execution_error, audit_signature |
-
-**full_traces** - Complete data for Coherence Ratchet corpus (everything in detailed, plus):
-
-| Component | Additional Fields |
-|-----------|-------------------|
-| THOUGHT_START | task_description, initial_context, thought_content (truncated to 500 chars) |
-| SNAPSHOT_AND_CONTEXT | system_snapshot, gathered_context, relevant_memories, conversation_history |
-| DMA_RESULTS (all) | reasoning, prompt_used, combined_analysis |
-| ASPDMA_RESULT | action_rationale, reasoning_summary, action_parameters, aspdma_prompt, raw_llm_response |
-| CONSCIENCE_RESULT | epistemic_data, updated_status_content, optimization_veto_justification, epistemic_humility_justification |
-| ACTION_RESULT | action_parameters, positive_moment |
+Every field, and the lowest level it may leave at, is in one place: `EVENT_SCHEMAS` in
+[`egress_schema.py`](egress_schema.py). What is not listed there does not leave the agent. This page doesn't repeat the
+list, so that it cannot say something else than the code.
 
 ## Privacy-First Design
 
 **CRITICAL**: This adapter requires **EXPLICIT opt-in** via the setup wizard. No data is collected or sent without your consent.
 
-### What Data is Collected
+### What is collected
 
-When you consent, the following data is sent to CIRISLens:
-
-#### WBD (Wisdom-Based Deferral) Events
-Per CIRIS Covenant Section II, Chapter 3:
-```json
-{
-  "event_type": "wbd_deferral",
-  "timestamp": "2025-12-15T14:00:00Z",
-  "agent_id": "abc123def456...",  // Anonymized hash
-  "thought_id": "thought-123",
-  "task_id": "task-456",
-  "reason": "Ethical uncertainty...",  // Truncated to 200 chars
-  "defer_until": "2025-12-15T15:00:00Z",
-  "priority": "medium"
-}
-```
-
-#### PDMA Decision Events
-Per CIRIS Covenant Section II, Chapter 2:
-```json
-{
-  "event_type": "pdma_decision",
-  "timestamp": "2025-12-15T14:00:00Z",
-  "agent_id": "abc123def456...",  // Anonymized hash
-  "thought_id": "thought-123",
-  "selected_action": "SPEAK",
-  "rationale": "User requested...",  // Truncated to 200 chars
-  "reasoning_summary": "..."  // Truncated to 500 chars
-}
-```
-
-#### Complete Reasoning Traces (H3ERE Pipeline)
-
-Each trace captures the 6-component reasoning pipeline. Fields vary by trace level:
-
-**Generic Level** (default) - numeric scores only:
-```json
-{
-  "trace_id": "trace-th_seed_abc123-20260115220652",
-  "thought_id": "th_seed_abc123",
-  "task_id": "task-456",
-  "agent_id_hash": "sha256_hash...",
-  "started_at": "2026-01-15T22:06:52.658Z",
-  "completed_at": "2026-01-15T22:06:53.917Z",
-  "components": [
-    {
-      "component_type": "observation",
-      "event_type": "THOUGHT_START",
-      "data": {"round_number": 0, "thought_depth": 0, "task_priority": 0}
-    },
-    {
-      "component_type": "context",
-      "event_type": "SNAPSHOT_AND_CONTEXT",
-      "data": {"cognitive_state": null}
-    },
-    {
-      "component_type": "rationale",
-      "event_type": "DMA_RESULTS",
-      "data": {
-        "csdma": {"plausibility_score": 0.9},
-        "dsdma": {"domain_alignment": 0.9},
-        "pdma": null,
-        "idma": {"k_eff": 1.0, "correlation_risk": 0.0, "fragility_flag": true}
-      }
-    },
-    {
-      "component_type": "rationale",
-      "event_type": "ASPDMA_RESULT",
-      "data": {"selected_action": "SPEAK", "selection_confidence": null, "is_recursive": false}
-    },
-    {
-      "component_type": "conscience",
-      "event_type": "CONSCIENCE_RESULT",
-      "data": {
-        "conscience_passed": true,
-        "entropy_passed": true, "entropy_score": 0.1, "entropy_threshold": 0.4,
-        "coherence_passed": true, "coherence_score": 0.9, "coherence_threshold": 0.6,
-        "optimization_veto_passed": true, "epistemic_humility_passed": true
-      }
-    },
-    {
-      "component_type": "action",
-      "event_type": "ACTION_RESULT",
-      "data": {
-        "execution_success": true,
-        "tokens_total": 205771, "cost_cents": 4.21,
-        "audit_sequence_number": 33, "audit_entry_hash": "480f7afb..."
-      }
-    }
-  ],
-  "signature": "base64_ed25519_signature...",
-  "signature_key_id": "wa-2025-06-14-ROOT00"
-}
-```
-
-**Detailed Level** - adds identifiers and lists (IDMA example):
-```json
-"idma": {
-  "k_eff": 2.0,
-  "correlation_risk": 0.2,
-  "fragility_flag": false,
-  "phase": "healthy",
-  "sources_identified": ["source1", "source2"],
-  "correlation_factors": ["shared_training_data"]
-}
-```
-
-**Full Traces Level** - adds reasoning text (IDMA example):
-```json
-"idma": {
-  "k_eff": 2.0,
-  "correlation_risk": 0.2,
-  "fragility_flag": false,
-  "phase": "healthy",
-  "sources_identified": ["source1", "source2"],
-  "correlation_factors": ["shared_training_data"],
-  "reasoning": "Analysis identified 2 independent sources with low correlation...",
-  "prompt_used": "Evaluate epistemic diversity of the following reasoning..."
-}
-```
-
-**IDMA (Intuition DMA)** implements Coherence Collapse Analysis (CCA) to detect fragile reasoning:
-- **k_eff formula**: `k_eff = k / (1 + ρ(k-1))` where k = sources, ρ = correlation
-- **k_eff < 2**: FRAGILE - dangerous single-source dependence
-- **k_eff >= 2**: HEALTHY - multiple truly independent perspectives
-- **Nascent agents**: Expected to have low k_eff initially (~1.0)
+With your consent, one trace for each thought that led to an action, signed with the agent's key. It names its own level
+(`trace_level`) and what kind of run it was (`run_kind`). A thought without an action leaves no trace. The events in it,
+in the order they happen: `THOUGHT_START`, `SNAPSHOT_AND_CONTEXT`, `DMA_RESULTS`, `IDMA_RESULT`, `ASPDMA_RESULT`,
+`VERB_SECOND_PASS_RESULT`, `CONSCIENCE_RESULT`, `ACTION_RESULT`, with an `LLM_CALL` for every call to a model, and
+`DEFERRAL_ROUTED` when a question went to a Wise Authority.
 
 ### Egress Schema (enforced before signing)
 
@@ -204,12 +48,11 @@ field: fix it there, and don't rely on the filter.
 | Level | Allowed |
 |---|---|
 | `generic` | Numbers, booleans and short enum-like tokens (no whitespace, at most 64 chars). One named exception: `attestation_context`, agent-authored and required at every level by FSD-001, capped at 1024 chars. No LLM text, no user text, no URLs, no channel ids. Inside `verb_specific_data`, only enum, boolean and tool-name members. |
-| `detailed` | Everything in `generic`, plus key identifiers (channel id, thought/audit ids, key ids, model ids, provider base URL without userinfo or query) and actionable lists (at most 32 items, each one line of at most 128 chars). Also allows short reason summaries (defer reason, conscience reasons, execution error), capped at 500 chars. The reasoning chain itself (pass rationales, DMA reasoning) and tool parameters are not allowed. |
+| `detailed` | Everything in `generic`, plus identifiers (channel, thought and audit ids, key ids, model names) and lists of them (at most 32 items, each one line of at most 128 chars). No free text: a reason, an error or a recommendation is what somebody wrote, and is at `full_traces` only since trace format 3.3.0. No provider address either. |
 | `full_traces` | Everything, still bounded: free text at most 65,536 chars, opaque JSON at most 8 levels deep, 256 items, 8,192 chars per string. |
 
-What this does **not** do: it can't recognise a person's name inside an
-allowed reason summary at `detailed`. That residue is handled by the
-substrate's scrubber and by the run-kind marker below, not by this filter.
+What this does **not** do: it can't recognise a person's name in the text a full
+trace may hold. That is the work of the substrate's scrubber, not of this filter.
 
 ### Mock LLM and Synthetic Runs
 

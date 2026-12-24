@@ -18,7 +18,8 @@ The agent on ciris-server 0.7.8 and ciris-client 0.7.2.
 - **The Docker image starts with a new volume for `/app/identity`.** The volume belonged to root and the agent could not write its key.
 - **Android: scanning a code works** (CIRISAgent#1497), to add a contact or a device. The app said "This build of the app can't scan codes": the parts for the camera and for reading a code were missing in it.
 - **Android: devices without a rear camera can install CIRIS.** Google Play took the camera permission to mean that one is needed.
-- **A key or a password you type stays where you typed it.** Opening Settings sent the stored key to your AI provider to ask for its models, and nothing showed the answer; now only the buttons that say so send it. The last step of an adapter's setup hides every password, whatever its field is called, and the app's log never holds what was typed there.
+- **An AI key for Mistral, Cohere, DeepSeek or xAI goes to that provider.** It went to OpenAI, which refused it, so setup could not be finished with any of the four. If you typed a key for one of them into CIRIS, make a new one at that provider. Azure, or a server of your own, is asked only once it has an address; without one, that went to OpenAI too.
+- **Opening Settings no longer sends your stored AI key.** It went to the device the app was connected to, and from there to your AI provider to ask for its models, and nothing showed the answer; now only the buttons that say so send it. The last step of an adapter's setup hides every password, whatever its field is called, and no password or key typed there gets into the app's log.
 - **A file or a note that is still on another device says so.** It said "Can't be opened here".
 - **"Add contact" is on the screen on a small phone, too.** With a few groups its form opened below them, out of sight.
 

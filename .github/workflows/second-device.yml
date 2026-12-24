@@ -1,0 +1,187 @@
+name: Second device
+
+# A person's second device opens a chat before it has it: real desktop apps on real nodes, joined only to each other
+# (tools/qa_runner/second_device_story.py, on CIRISClient's rig in testing/realnode). For every pull request that changes
+# a pin, by hand, or by a push to a branch named second-device/<anything>. Empty inputs take this branch's pins; a
+# prerelease is named by its tag.
+
+on:
+  workflow_dispatch:
+    inputs:
+      server:
+        description: "ciris-server: a version on PyPI, or a CIRISServer test build (test-X.Y.Z-<8 hex>); empty: the pin"
+        default: ""
+        type: string
+      client:
+        description: "ciris-client: a version on PyPI, a CIRISClient prerelease (preview-<tag>), or `rig` for the app of the rig's own ref, built here; empty: the pin"
+        default: ""
+        type: string
+      rig:
+        description: "CIRISClient ref the rig is taken from; empty: the ref in the job"
+        default: ""
+        type: string
+      times:
+        description: "How often each story is told, side by side"
+        default: "[1]"
+        type: string
+  pull_request:
+    paths:
+      - requirements.txt
+      - tools/qa_runner/second_device_story.py
+      - .github/workflows/second-device.yml
+  push:
+    branches: ['second-device/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.server }}-${{ inputs.client }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: The app of a branch
+    if: inputs.client == 'rig'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: CIRISAI/CIRISClient
+          ref: ${{ inputs.rig || 'release/next-078' }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build it
+        working-directory: client
+        run: |
+          # Its plugins come over the network, and their server does not answer every runner at once.
+          for try in 1 2 3 4 5 6; do ./gradlew --no-daemon -q :desktopApp:packageUberJarForCurrentOS && break; sleep 60; done
+          mkdir -p ../app && cp desktopApp/build/compose/jars/*.jar ../app/ && git rev-parse --short HEAD > ../app/commit
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-of-the-branch
+          path: app/
+
+  story:
+    name: ${{ matrix.story }} ${{ matrix.n }}
+    needs: app
+    if: ${{ !cancelled() && needs.app.result != 'failure' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        # short: the first device is silent for 40 s. long: for 200 s, and she says yes to starting a chat meanwhile.
+        story: [short, long]
+        n: ${{ fromJSON(inputs.times || '[1]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      REALNODE_ROOT: ${{ github.workspace }}/round
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      STORY: ${{ matrix.story }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/checkout@v5
+        with:
+          repository: CIRISAI/CIRISClient
+          ref: ${{ inputs.rig || 'release/next-078' }}
+          path: client
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: A screen, and what the app draws with
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends xvfb lsof libgl1 libasound2t64 libxtst6 libxrender1 libxi6 libtss2-esys-3.0.2-0t64 libtss2-tctildr0t64 libtss2-mu-4.0.1-0t64 libtss2-rc0t64
+
+      - if: inputs.client == 'rig'
+        uses: actions/download-artifact@v4
+        with:
+          name: app-of-the-branch
+          path: app
+
+      - name: The rig, the server and the app
+        env:
+          SERVER: ${{ inputs.server }}
+          CLIENT: ${{ inputs.client }}
+        run: |
+          set -euo pipefail
+          pip install -q -r client/testing/requirements.txt
+          pin() { grep -oE "^$1==[0-9.]+" requirements.txt | cut -d= -f3; }
+          SERVER=${SERVER:-$(pin ciris-server)} CLIENT=${CLIENT:-$(pin ciris-client)}
+          mkdir -p wheels "$REALNODE_ROOT"
+          case "$SERVER" in
+            test-*) gh release download "$SERVER" -R CIRISAI/CIRISServer -p 'ciris_server-*manylinux*x86_64.whl' -D wheels ;;
+            *) pip download -q --no-deps --only-binary=:all: -d wheels "ciris-server==$SERVER" ;;
+          esac
+          case "$CLIENT" in
+            rig) ;;
+            preview-*) gh release download "$CLIENT" -R CIRISAI/CIRISClient -p 'ciris_client-*linux*x86_64.whl' -D wheels ;;
+            *) # The wheel with the Linux app in it, by its name: pip takes the universal one, which has no app.
+              curl -fsS "https://pypi.org/pypi/ciris-client/$CLIENT/json" | jq -r '.urls[]|select(.filename|test("linux.*x86_64"))|.url' > url
+              curl -fsS -o "wheels/$(basename "$(cat url)")" "$(cat url)" ;;
+          esac
+          ls -l wheels
+          client/testing/realnode/install.sh "$(ls wheels/ciris_server-*.whl)" new
+          if [ "$CLIENT" = rig ]; then
+            CLIENT="$(cat app/commit), built here"
+          else
+            mkdir app && unzip -q -o wheels/ciris_client-*.whl -d app
+          fi
+          JAR=$(find "$PWD/app" -name '*.jar' -size +20M | head -1)
+          test -n "$JAR"
+          echo "APPJAR=$JAR" >> "$GITHUB_ENV"
+          echo "server $SERVER, client $CLIENT" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: The story
+        run: |
+          export PYTHONPATH="$PWD/client/testing/realnode:$PWD/client" REALNODE_MIN_MEMORY=10
+          # 4: the chat came together with the contact, so there was nothing to wait for. Told again, on new devices.
+          # The fourth time the story goes on all the same: a chat that is there at once has to be right too.
+          for try in 1 2 3 4; do
+            [ "$try" = 4 ] && export TOLD_ENOUGH=1
+            rm -rf "$REALNODE_ROOT/run/story" "$REALNODE_ROOT/evidence/story"
+            code=0; xvfb-run -a -s "-screen 0 1500x1000x24" client/testing/realnode/case.sh "$PWD/tools/qa_runner/second_device_story.py" story new 4620 9210 || code=$?
+            [ "$code" = 4 ] || exit "$code"
+          done
+          echo "::error::the story was never told to its end"; exit 1
+
+      - name: What it found
+        if: always()
+        run: |
+          R="$REALNODE_ROOT/evidence/story/report.json"
+          [ -f "$R" ] && jq -r '.tests[]|"- \(.status) \(.name): \(.why)"' "$R" | tee -a "$GITHUB_STEP_SUMMARY" || echo "no report: it did not get to the end"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: second-device-${{ matrix.story }}-${{ matrix.n }}
+          path: |
+            round/evidence/
+            round/run/**/*.log
+          if-no-files-found: warn
+
+      # Ada and Cleo are invented; what their devices held says more than the logs.
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: second-device-${{ matrix.story }}-${{ matrix.n }}-homes
+          path: round/run/story/*/home/
+          include-hidden-files: true
+          retention-days: 7

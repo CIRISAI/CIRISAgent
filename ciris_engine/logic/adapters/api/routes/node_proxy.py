@@ -61,6 +61,7 @@ from urllib.parse import quote
 import httpx
 from fastapi import APIRouter, HTTPException, Request, Response, WebSocket
 
+from ciris_engine.logic.adapters.api.forwarded import from_whom
 from ciris_engine.logic.utils.tls_context import shared_ssl_context
 
 logger = logging.getLogger(__name__)
@@ -246,7 +247,7 @@ async def forward_to_node(path: str, request: Request) -> Response:
         raise HTTPException(status_code=400, detail="Malformed path")
 
     url = f"http://127.0.0.1:{NODE_FOLD_PORT}/v1/{safe_path}"
-    headers = _forwardable_headers(request.headers.items())
+    headers = from_whom(_forwardable_headers(request.headers.items()), request.client)
     body = await request.body()
 
     try:
@@ -344,7 +345,7 @@ async def forward_socket_to_node(websocket: WebSocket, path: str) -> None:
     query = websocket.url.query
     url = f"ws://127.0.0.1:{NODE_FOLD_PORT}/v1/{safe_path}" + (f"?{query}" if query else "")
     auth = websocket.headers.get("authorization")
-    headers = _forwardable_headers([("Authorization", auth)] if auth else [])
+    headers = from_whom(_forwardable_headers([("Authorization", auth)] if auth else []), websocket.client)
     subprotocols = [p.strip() for p in websocket.headers.get("sec-websocket-protocol", "").split(",") if p.strip()]
     try:
         upstream = await connect(

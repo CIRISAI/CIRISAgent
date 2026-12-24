@@ -63,6 +63,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from ciris_engine.constants import CIRIS_VERSION
+from ciris_engine.logic.adapters.api.forwarded import from_whom
 from ciris_engine.logic.utils.tls_context import shared_ssl_context
 from ciris_engine.schemas.services.attestation import AttestationResult
 from ciris_engine.schemas.types import JSONDict
@@ -130,7 +131,9 @@ def _note_node(answering: bool, why: str) -> None:
 async def _ask_node(request: Request) -> Optional[JSONDict]:
     """The node's `data` object, or None when it gave no answer this route can use."""
     url = f"{auth_proxy.NODE_UPSTREAM}/v1/system/verify-status"
-    headers = {k: v for k, v in request.headers.items() if k.lower() not in auth_proxy._HOP_BY_HOP}
+    headers = from_whom(
+        {k: v for k, v in request.headers.items() if k.lower() not in auth_proxy._HOP_BY_HOP}, request.client
+    )
     try:
         async with httpx.AsyncClient(
             timeout=_NODE_TIMEOUT, follow_redirects=False, verify=shared_ssl_context()

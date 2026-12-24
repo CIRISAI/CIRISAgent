@@ -17,6 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from ciris_engine.logic.buses.llm_bus import DistributionStrategy as InternalDistributionStrategy
 from ciris_engine.logic.buses.llm_bus import LLMBus
+from ciris_engine.logic.config.llm_addresses import KEY_OWNERS, NoProviderAddress, address_for
 from ciris_engine.logic.persistence.llm_providers import LLMProviderConfig
 from ciris_engine.logic.persistence.llm_providers import create_provider as persist_create_provider
 from ciris_engine.logic.persistence.llm_providers import delete_provider as persist_delete_provider
@@ -720,18 +721,14 @@ async def update_provider_priority(
             if result.success:
                 logger.info("Provider %r priority persisted: %s", name, body.priority.value)
             else:
-                logger.warning(
-                    "Provider %r priority updated but not persisted: %s", name, result.error
-                )
+                logger.warning("Provider %r priority updated but not persisted: %s", name, result.error)
     except Exception as e:
         logger.warning("Failed to persist priority for %r: %s", name, e)
 
     # %r escapes newlines / CR / non-printables in `name`, an unvalidated
     # FastAPI path param (PUT /providers/{name}/priority), so a crafted
     # provider name cannot forge log lines (CWE-117 / Sonar S5145).
-    logger.info(
-        "Provider %r priority changed from %s to %s", name, previous_priority, body.priority
-    )
+    logger.info("Provider %r priority changed from %s to %s", name, previous_priority, body.priority)
 
     return SuccessResponse(
         data=ProviderPriorityUpdateResponse(
@@ -867,12 +864,21 @@ async def add_provider(
     if not time_service:
         raise HTTPException(status_code=503, detail="Time service not available")
 
+    # Where its key goes: the address in the request, else the provider's own, else nowhere.
+    try:
+        base_url = address_for(body.provider_id, body.base_url)
+    except NoProviderAddress as no_address:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(no_address))
+    not_theirs = KEY_OWNERS.refusal(base_url, body.api_key)
+    if not_theirs:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=not_theirs)
+
     # Generate provider name if not provided
     provider_name = body.name
     if not provider_name:
         # Generate from provider_id and base_url (strip protocol for ID generation)
         # NOSONAR - string manipulation, not a connection; local servers commonly use HTTP
-        url_part = body.base_url.replace("http://", "").replace("https://", "").replace("/", "_").replace(":", "_")
+        url_part = base_url.replace("http://", "").replace("https://", "").replace("/", "_").replace(":", "_")
         provider_name = f"{body.provider_id}_{url_part}"
 
     # Check if provider already exists
@@ -938,7 +944,7 @@ async def add_provider(
         # Same config the provider gets when restored after a restart: timeout
         # from the LLM budget profile for this provider (#1186), and a declared
         # local provider ("local", "local_inference", ...) needs no API key.
-        llm_config = runtime_provider_config(body.provider_id, body.base_url, body.model or "", body.api_key)
+        llm_config = runtime_provider_config(body.provider_id, base_url, body.model or "", body.api_key)
 
         # Create and start service
         service = OpenAICompatibleClient(
@@ -958,7 +964,7 @@ async def add_provider(
             metadata={
                 "provider": body.provider_id,
                 "model": body.model,
-                "base_url": body.base_url,
+                "base_url": base_url,
                 "added_at_runtime": True,
             },
         )
@@ -974,7 +980,7 @@ async def add_provider(
         # Persist provider configuration for restart survival (both graph AND .env)
         provider_config = LLMProviderConfig(
             provider_id=body.provider_id,
-            base_url=body.base_url,
+            base_url=base_url,
             model=body.model,
             api_key=body.api_key or "",
             priority=body.priority.value,
@@ -1016,7 +1022,7 @@ async def add_provider(
                 success=True,
                 provider_name=provider_name,
                 provider_id=body.provider_id,
-                base_url=body.base_url,
+                base_url=base_url,
                 priority=body.priority,
                 message=f"Provider '{provider_name}' added successfully",
             )

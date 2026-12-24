@@ -47,7 +47,7 @@ class ProviderSpec(BaseModel):
     display_name: str = Field(..., description="Human-readable name")
     key_file: str = Field(..., description="Path holding the raw token — never read into the report")
     sdk: str = Field(..., description="'openai' (OpenAI-compatible) or 'anthropic' (native SDK)")
-    base_url: Optional[str] = Field(None, description="Base URL the product probes; None = SDK default")
+    base_url: Optional[str] = Field(None, description="Base URL the product probes; None = its own SDK's")
     advertised_base_url: Optional[str] = Field(
         None, description="Base URL the wizard advertises to the client, when it differs from the probed one"
     )
@@ -89,7 +89,7 @@ PROVIDERS: Dict[str, ProviderSpec] = {
         display_name="OpenAI",
         key_file="~/.openai_key",
         sdk="openai",
-        base_url=None,  # product leaves the SDK default (api.openai.com/v1)
+        base_url="https://api.openai.com/v1",
         cheap_model="gpt-4o-mini",
         # Deliberately absurd; no namespace collision with a real id.
         nonexistent_model="gpt-4o-mini-ciris-qa-does-not-exist",
@@ -283,7 +283,7 @@ CORE_INJECTIONS: List[InjectionSpec] = [
         rationale="No model chosen. The product must refuse BEFORE any network I/O — the fabricated "
         "per-provider substitution was deleted (Lane A / #1078-class). Anything other than the "
         "refusal here means a model the user never picked went to a provider again",
-),
+    ),
     InjectionSpec(
         credential=CredentialMode.VALID,
         model_selector=ModelSelector.GATED,

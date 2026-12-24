@@ -23,7 +23,9 @@ learned once.
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, List, Optional
+
+from ciris_engine.logic.config.llm_addresses import address_for
 
 logger = logging.getLogger(__name__)
 
@@ -48,13 +50,10 @@ def _ids_from(entries: Any) -> List[str]:
     return out
 
 
-async def _list_openai_compatible(api_key: str, base_url: Optional[str], timeout: float) -> List[str]:
+async def _list_openai_compatible(api_key: str, base_url: str, timeout: float) -> List[str]:
     from openai import AsyncOpenAI
 
-    kwargs: Dict[str, Any] = {"api_key": api_key or "local", "timeout": timeout, "max_retries": 0}
-    if base_url:
-        kwargs["base_url"] = base_url
-    client = AsyncOpenAI(**kwargs)
+    client = AsyncOpenAI(api_key=api_key or "local", base_url=base_url, timeout=timeout, max_retries=0)
 
     try:
         page = await client.models.list()
@@ -114,9 +113,11 @@ async def list_model_ids(
     Deliberately raises rather than returning ``[]``: "the provider said no" and
     "the provider serves nothing" are different facts, and collapsing them is
     how a failed listing came to be presented as a catalogue.
+
+    An OpenAI-compatible provider needs its address: NoProviderAddress without one, never OpenAI's instead.
     """
     if sdk == SDK_ANTHROPIC:
         return await _list_anthropic(api_key, timeout)
     if sdk == SDK_GOOGLE:
         return await _list_google(api_key)
-    return await _list_openai_compatible(api_key, base_url, timeout)
+    return await _list_openai_compatible(api_key, address_for(None, base_url), timeout)

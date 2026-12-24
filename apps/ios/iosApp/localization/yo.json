@@ -1017,14 +1017,6 @@
     "wallet_transfer_failed": "Gbígbé kùnà",
     "wallet_experimental_title": "Ẹ̀yà Ìdánwò",
     "wallet_experimental_warning": "Wallet yìí jẹ́ ẹ̀yà ìdánwò. MÁ Ṣe fi owó pàtàkì ránṣẹ́ sí àdírẹ́sì yìí. Lò fún ìdánwò àwọn iye kéékèèké nìkan.",
-    "wallet_paymaster_active": "Àwọn gbígbé láìsí gas ti mu ṣiṣẹ́",
-    "wallet_paymaster_inactive": "Àwọn gbígbé láìsí gas kò wà — ETH nílò fún gas",
-    "wallet_paymaster_key_set": "Bọ́tìnì Paymaster: Ti Ṣètò",
-    "wallet_paymaster_key_missing": "Bọ́tìnì Paymaster: A kò ṣètò",
-    "wallet_paymaster_configure": "Ṣètò Bọ́tìnì Paymaster",
-    "wallet_paymaster_hint": "Tẹ bọ́tìnì API Etherspot Arka rẹ láti mu àwọn gbígbé USDC láìsí gas ṣiṣẹ́",
-    "wallet_paymaster_key_label": "Bọ́tìnì API Arka",
-    "wallet_paymaster_save": "Pa Bọ́tìnì Mọ́",
     "scheduler_tasks": "Àwọn Iṣẹ́ Tí Ó Ṣètò",
     "scheduler_no_tasks": "Kò Sí Iṣẹ́ Tí Ó Ṣètò",
     "scheduler_create_hint": "Ṣẹ̀dá iṣẹ́ láti ṣètò àwọn ìṣe aládáṣiṣẹ́",
@@ -5137,7 +5129,20 @@
     "contacts_removed_everywhere": "A mú {who} kúrò nínú àkójọ olùbánisọ̀rọ̀ rẹ lórí gbogbo ẹ̀rọ rẹ.",
     "contacts_removed_here_only": "A mú {who} kúrò nínú àkójọ olùbánisọ̀rọ̀ ẹ̀rọ yìí. Ó ṣeé ṣe kí àwọn ẹ̀rọ rẹ mìíràn ṣì máa fi wọ́n hàn.",
     "setup_you_name_before": "Èyí ni orúkọ tí o lò tẹ́lẹ̀. Fi í sílẹ̀ bẹ́ẹ̀ láti pa CIRIS ID rẹ mọ́.",
-    "setup_you_name_before_changed": "Pẹ̀lú orúkọ mìíràn, o máa gba CIRIS ID tuntun, àwọn ènìyàn tí o mọ̀ kò sì ní dá ọ mọ̀."
+    "setup_you_name_before_changed": "Pẹ̀lú orúkọ mìíràn, o máa gba CIRIS ID tuntun, àwọn ènìyàn tí o mọ̀ kò sì ní dá ọ mọ̀.",
+    "chat_wait_long": "Èyí ń gba àkókò ju bí ó ti máa ń rí lọ. O lè dúró níhìín, tàbí kí o lọ kí o sì padà wá nígbà mìíràn.",
+    "common_look_again": "Tún wò ó",
+    "chats_getting": "Ẹ̀rọ yìí ṣì ń gba àwọn ìfọ̀rọ̀wérọ̀ àti àwọn olùbásọ̀rọ̀ rẹ láti orí ẹ̀rọ rẹ kejì.",
+    "chats_other_device_silent": "Ẹ̀rọ rẹ kejì kò dáhùn. Ó ṣeé ṣe kí ìfọ̀rọ̀wérọ̀ pẹ̀lú ẹni yìí ti wà lórí rẹ̀ tẹ́lẹ̀.",
+    "chats_getting_silent": "Ẹ̀rọ yìí ṣì ń gba àwọn ìfọ̀rọ̀wérọ̀ àti àwọn olùbásọ̀rọ̀ rẹ, ṣùgbọ́n ẹ̀rọ rẹ kejì kò dáhùn. Ṣí CIRIS níbẹ̀.",
+    "chats_none_with_them": "O kò tíì ní ìfọ̀rọ̀wérọ̀ pẹ̀lú ẹni yìí.",
+    "chats_not_known_with_them": "A kò tíì mọ̀ bóyá o ní ìfọ̀rọ̀wérọ̀ pẹ̀lú ẹni yìí. Gbìyànjú lẹ́ẹ̀kan síi láìpẹ́.",
+    "contact_source_request": "Láti inú ìbéèrè olùbásọ̀rọ̀",
+    "contact_source_other_device": "A fi kún un lórí ẹ̀rọ rẹ kejì",
+    "contact_source_device": "A fi kún un lórí {device}",
+    "contact_source_code": "A fi kún un pẹ̀lú kóòdù olùbásọ̀rọ̀ rẹ̀",
+    "contact_source_group": "Láti inú ẹgbẹ́ kan tí ẹ̀yin méjèèjì wà nínú rẹ̀",
+    "contact_source_id": "A fi kún un pẹ̀lú ID ìṣọ̀kan rẹ̀"
   },
   "conscience": {
     "ponder_attempted": "Mo gbìyànjú láti {action}",
@@ -8070,7 +8075,9 @@
     "still_trying": "Ìpè náà kò tíì jáde. Ẹ̀rọ yìí ń bá a lọ láti gbìyànjú fúnra rẹ̀.",
     "still_preparing": "A ṣì ń pèsè ìjíròrò yìí sílẹ̀ lórí ẹ̀rọ yìí. Gbìyànjú lẹ́ẹ̀kan sí i láìpẹ́.",
     "not_found": "Kò sí ìbéèrè bẹ́ẹ̀ lórí ẹ̀rọ yìí.",
-    "owner_only": "Ìwọ nìkan ni ó lè rí kí o sì yí àwọn ìbéèrè ìsopọ̀ rẹ padà."
+    "owner_only": "Ìwọ nìkan ni ó lè rí kí o sì yí àwọn ìbéèrè ìsopọ̀ rẹ padà.",
+    "getting_chats": "Ẹ̀rọ yìí ṣì ń gba àwọn ìfọ̀rọ̀wérọ̀ rẹ láti orí ẹ̀rọ rẹ kejì.",
+    "someone_unproven": "Ẹ̀rọ yìí ṣì ń yẹ̀ ẹ́ wò ẹni tí ó wà nínú ìfọ̀rọ̀wérọ̀ rẹ pẹ̀lú ẹni yìí. Títí di ìgbà náà, kò ní ṣí òmíràn."
   },
   "rooms": {
     "device_not_live": "Ẹ̀rọ yẹn kò ṣiṣẹ́ mọ́."

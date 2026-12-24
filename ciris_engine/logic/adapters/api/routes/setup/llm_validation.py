@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Optional
 from urllib.parse import urlsplit
 
 from ciris_engine.config.model_capabilities import get_model_capabilities
+from ciris_engine.logic.config.llm_addresses import KEY_OWNERS, NoProviderAddress, address_for
 from ciris_engine.logic.services.runtime.llm_service.model_listing import (
     SDK_ANTHROPIC,
     SDK_GOOGLE,
@@ -33,21 +34,6 @@ from .models import (
 )
 
 logger = logging.getLogger(__name__)
-
-# Constants for live model listing
-# This table is not only for listing models: `_get_provider_base_url` reads it
-# when the wizard finishes, and whatever it returns is what lands in .env as
-# OPENAI_API_BASE (routes/setup/config.py:442). A provider the wizard offers but
-# this table does not name therefore writes OPENAI_API_BASE="" — and an empty
-# base URL is not an error, it is the OpenAI default, so the agent silently
-# sends that provider's key to api.openai.com. Any id added to the client's
-# provider dropdown must appear here too.
-_PROVIDER_BASE_URLS: Dict[str, str] = {
-    "openrouter": "https://openrouter.ai/api/v1",
-    "groq": "https://api.groq.com/openai/v1",
-    "together": "https://api.together.xyz/v1",
-    "deepinfra": "https://api.deepinfra.com/v1/openai",
-}
 
 # OpenRouter serves ~420 models; that payload over a consumer connection does not
 # reliably complete in 10s, and a timeout here is indistinguishable from a broken
@@ -472,13 +458,6 @@ def _detect_ollama(base_url: Optional[str]) -> bool:
     return ":11434" in base_url
 
 
-def _get_provider_base_url(provider: str, base_url: Optional[str]) -> Optional[str]:
-    """Resolve the base URL for a provider, using known defaults if not provided."""
-    if base_url:
-        return base_url
-    return _PROVIDER_BASE_URLS.get(provider)
-
-
 async def _validate_openai_compatible(config: LLMValidationRequest) -> LLMValidationResponse:
     """Validate OpenAI-compatible API connection."""
     from openai import AsyncOpenAI
@@ -489,17 +468,10 @@ async def _validate_openai_compatible(config: LLMValidationRequest) -> LLMValida
         note_reasoning_mandatory,
     )
 
-    # Build client configuration
-    client_kwargs: Dict[str, Any] = {"api_key": config.api_key or "local", "max_retries": 0}
+    address = address_for(config.provider, config.base_url)
+    logger.info(f"[VALIDATE_LLM] Creating OpenAI client with base_url: {address}")
 
-    # Resolve base URL using provider defaults
-    resolved_base_url = _get_provider_base_url(config.provider, config.base_url)
-    if resolved_base_url:
-        client_kwargs["base_url"] = resolved_base_url
-
-    logger.info(f"[VALIDATE_LLM] Creating OpenAI client with base_url: {client_kwargs.get('base_url', 'default')}")
-
-    client = AsyncOpenAI(**client_kwargs)
+    client = AsyncOpenAI(api_key=config.api_key or "local", base_url=address, max_retries=0)
     model_to_test = config.model or ""  # unreachable empty: _validate_llm_connection refuses first
 
     # SAME request shaping as the pipeline (CIRISAgent Lane A). Validating with a
@@ -510,7 +482,7 @@ async def _validate_openai_compatible(config: LLMValidationRequest) -> LLMValida
     # constrained user would be told their setup works precisely because the
     # check dropped the constraint they asked for.
     extra_body = build_request_extra_body(
-        resolved_base_url or "",
+        address,
         model_to_test,
         require_zero_data_retention=config.require_zero_data_retention,
     )
@@ -529,7 +501,7 @@ async def _validate_openai_compatible(config: LLMValidationRequest) -> LLMValida
             # The pipeline makes the same fallback, so test what it will send.
             logger.info("[VALIDATE_LLM] Model cannot turn reasoning off; retrying with the least it accepts")
             extra_body = build_request_extra_body(
-                resolved_base_url or "",
+                address,
                 model_to_test,
                 require_zero_data_retention=config.require_zero_data_retention,
             )
@@ -646,12 +618,34 @@ async def _validate_google_connection(config: LLMValidationRequest) -> LLMValida
 
 
 def _target_url(config: LLMValidationRequest) -> str:
-    """The URL (or bare host) a validation of ``config`` calls."""
+    """The URL (or bare host) a validation of ``config`` calls. Raises NoProviderAddress when there is none."""
     if config.provider == "anthropic":
         return _ANTHROPIC_HOST
     if config.provider == "google":
         return _GOOGLE_HOST
-    return _get_provider_base_url(config.provider, config.base_url) or "https://api.openai.com/v1"
+    return address_for(config.provider, config.base_url)
+
+
+def _not_to_be_sent(config: LLMValidationRequest) -> Optional[LLMValidationResponse]:
+    """The refusal when this key has no address to go to, or is another provider's. Asked BEFORE any request."""
+    try:
+        address = _target_url(config)
+    except NoProviderAddress as no_address:
+        return LLMValidationResponse(
+            valid=False,
+            message="Address needed",
+            error=str(no_address),
+            reason=LLMValidationReason.OTHER,
+        )
+    not_theirs = KEY_OWNERS.refusal(address, config.api_key)
+    if not_theirs:
+        return LLMValidationResponse(
+            valid=False,
+            message="Another provider's key",
+            error=not_theirs,
+            reason=LLMValidationReason.KEY_REJECTED,
+        )
+    return None
 
 
 def _is_own_server(config: LLMValidationRequest) -> bool:
@@ -723,6 +717,11 @@ def _check_before_calling(config: LLMValidationRequest) -> Optional[LLMValidatio
         return api_key_error
     logger.info("[VALIDATE_LLM] API key format validation passed")
 
+    refusal = _not_to_be_sent(config)
+    if refusal:
+        logger.warning(f"[VALIDATE_LLM] not sent: {refusal.message} (provider {sanitize_for_log(config.provider)})")
+        return refusal
+
     # The runtime answers with the mock whatever provider the wizard names, so the
     # mock is what there is to validate. After the checks above on purpose: a mock
     # run still finds a wizard that sends no key or no model.
@@ -775,6 +774,7 @@ async def _validate_llm_connection(config: LLMValidationRequest) -> LLMValidatio
     }
     if result.valid:
         update.update(reason=LLMValidationReason.VALID, model=config.model)
+        KEY_OWNERS.accepted(_target_url(config), config.api_key)
     result = result.model_copy(update=update)
     logger.info(
         "[VALIDATE_LLM] done: valid=%s reason=%s in %.1f s",
@@ -790,7 +790,7 @@ async def _validate_llm_connection(config: LLMValidationRequest) -> LLMValidatio
 # =============================================================================
 
 
-async def _list_models_openai_compatible(api_key: str, base_url: Optional[str]) -> List[LiveModelInfo]:
+async def _list_models_openai_compatible(api_key: str, base_url: str) -> List[LiveModelInfo]:
     """Query models from an OpenAI-compatible API endpoint."""
     ids = await asyncio.wait_for(
         list_model_ids(SDK_OPENAI, api_key, base_url, timeout=_LIST_MODELS_TIMEOUT),
@@ -936,7 +936,7 @@ def _build_fallback_response(provider_id: str, error_msg: str) -> ListModelsResp
         models=sorted_models,
         total_count=len(sorted_models),
         source="static",
-        error=f"Live query failed: {error_msg}. Showing cached model data.",
+        error=f"Live query failed: {error_msg.rstrip('.')}. Showing cached model data.",
     )
 
 
@@ -949,8 +949,7 @@ async def _fetch_live_models(config: LLMValidationRequest) -> List[LiveModelInfo
     if config.provider == "local" and _detect_ollama(config.base_url):
         return await _list_models_ollama(config.base_url or "http://localhost:11434")
 
-    resolved_url = _get_provider_base_url(config.provider, config.base_url)
-    return await _list_models_openai_compatible(config.api_key, resolved_url)
+    return await _list_models_openai_compatible(config.api_key, address_for(config.provider, config.base_url))
 
 
 async def _list_models_for_provider(config: LLMValidationRequest) -> ListModelsResponse:
@@ -964,8 +963,16 @@ async def _list_models_for_provider(config: LLMValidationRequest) -> ListModelsR
     if api_key_error and config.provider != "local":
         return _build_fallback_response(config.provider, api_key_error.error or "Invalid API key")
 
+    # The app asks for this list by itself, as soon as a key is typed or another provider is picked. So this is
+    # where a key would leave without the person having pressed anything.
+    refusal = _not_to_be_sent(config)
+    if refusal:
+        logger.warning("[LIST_MODELS] not sent: %s (provider %s)", refusal.message, sanitize_for_log(config.provider))
+        return _build_fallback_response(config.provider, refusal.error or refusal.message)
+
     try:
         live_models = await _fetch_live_models(config)
+        KEY_OWNERS.listed(_target_url(config), config.api_key)
     except asyncio.TimeoutError:
         # Named separately because the remedy differs: nothing is misconfigured,
         # the catalogue just did not arrive in time. Told apart from a broken
@@ -974,7 +981,7 @@ async def _list_models_for_provider(config: LLMValidationRequest) -> ListModelsR
             "[LIST_MODELS] provider=%s url=%s TIMED OUT after %.0fs listing models — "
             "showing cached data. Raise CIRIS_LIST_MODELS_TIMEOUT_SECONDS if this recurs.",
             sanitize_for_log(config.provider),
-            sanitize_for_log(_get_provider_base_url(config.provider, config.base_url) or "default"),
+            sanitize_for_log(_target_url(config)),
             _LIST_MODELS_TIMEOUT,
         )
         return _build_fallback_response(
@@ -990,7 +997,7 @@ async def _list_models_for_provider(config: LLMValidationRequest) -> ListModelsR
         logger.warning(
             "[LIST_MODELS] provider=%s url=%s live query FAILED (%s): %s — showing cached data",
             sanitize_for_log(config.provider),
-            sanitize_for_log(_get_provider_base_url(config.provider, config.base_url) or "default"),
+            sanitize_for_log(_target_url(config)),
             type(e).__name__,
             sanitize_for_log(str(e)[:300]),
             exc_info=True,

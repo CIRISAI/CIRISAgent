@@ -1695,14 +1695,6 @@
     "startup_server_ready": "Server Pronto",
     "wallet_experimental_title": "Funzionalità Sperimentale",
     "wallet_experimental_warning": "Questo portafoglio è una funzionalità sperimentale. NON inviare fondi significativi a questo indirizzo. Usare solo per testare piccole somme.",
-    "wallet_paymaster_active": "Trasferimenti senza gas abilitati",
-    "wallet_paymaster_inactive": "Trasferimenti senza gas non disponibili - ETH richiesto per il gas",
-    "wallet_paymaster_key_set": "Chiave Paymaster: Configurata",
-    "wallet_paymaster_key_missing": "Chiave Paymaster: Non configurata",
-    "wallet_paymaster_configure": "Configura Chiave Paymaster",
-    "wallet_paymaster_hint": "Inserisci la tua chiave API Etherspot Arka per abilitare i trasferimenti USDC senza gas",
-    "wallet_paymaster_key_label": "Chiave API Arka",
-    "wallet_paymaster_save": "Salva Chiave",
     "interact_viz_execute": "Esegui",
     "interact_viz_complete": "Completa",
     "adapter_reauth_required": "Nuova autenticazione richiesta",
@@ -5039,7 +5031,20 @@
     "delegations_never_can": "Mai delegabili: la delega ad altri, la cancellazione dei dati CIRIS di questo dispositivo, l'arresto dell'accord. A un delegato vengono sempre rifiutati.",
     "contacts_removed_here_only": "{who} non è più tra i contatti di questo dispositivo. Potrebbe comparire ancora sugli altri tuoi dispositivi.",
     "setup_you_name_before": "Questo è il nome che usavi prima. Mantienilo per conservare il tuo CIRIS ID.",
-    "setup_you_name_before_changed": "Con un altro nome ottieni un nuovo CIRIS ID, e le persone che conosci non ti riconosceranno."
+    "setup_you_name_before_changed": "Con un altro nome ottieni un nuovo CIRIS ID, e le persone che conosci non ti riconosceranno.",
+    "chat_wait_long": "Ci vuole più tempo del solito. Puoi aspettare qui, oppure uscire e tornare più tardi.",
+    "common_look_again": "Guarda di nuovo",
+    "chats_getting": "Questo dispositivo sta ancora ricevendo le tue chat e i tuoi contatti dal tuo altro dispositivo.",
+    "chats_other_device_silent": "Il tuo altro dispositivo non risponde. Potrebbe avere già una chat con questa persona.",
+    "chats_getting_silent": "Questo dispositivo sta ancora ricevendo le tue chat e i tuoi contatti, ma il tuo altro dispositivo non risponde. Apri CIRIS lì.",
+    "chats_none_with_them": "Non hai ancora una chat con questa persona.",
+    "chats_not_known_with_them": "Non si sa ancora se hai una chat con questa persona. Riprova tra un momento.",
+    "contact_source_request": "Da una richiesta di contatto",
+    "contact_source_other_device": "Contatto aggiunto sul tuo altro dispositivo",
+    "contact_source_device": "Contatto aggiunto su {device}",
+    "contact_source_code": "Contatto aggiunto con il suo codice di contatto",
+    "contact_source_group": "Da un gruppo di cui fate parte entrambi",
+    "contact_source_id": "Contatto aggiunto con il suo ID di federazione"
   },
   "prompts": {
     "formatters": {
@@ -8095,7 +8100,9 @@
     "still_trying": "L'invito non è ancora stato inviato. Questo dispositivo continua a provarci da solo.",
     "still_preparing": "Questa chat è ancora in fase di preparazione su questo dispositivo. Riprova tra un momento.",
     "not_found": "Non esiste una richiesta del genere su questo dispositivo.",
-    "owner_only": "Solo tu puoi vedere e modificare le tue richieste di connessione."
+    "owner_only": "Solo tu puoi vedere e modificare le tue richieste di connessione.",
+    "getting_chats": "Questo dispositivo sta ancora ricevendo le tue chat dal tuo altro dispositivo.",
+    "someone_unproven": "Questo dispositivo sta ancora verificando chi c'è nella tua chat con questa persona. Fino ad allora non ne aprirà un'altra."
   },
   "rooms": {
     "device_not_live": "Quel dispositivo non è più attivo."

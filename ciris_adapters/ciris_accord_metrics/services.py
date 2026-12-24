@@ -365,11 +365,13 @@ from ciris_adapters.ciris_accord_metrics.context_manifest import (
     SubjectPseudonymizer,
     trace_context_manifest,
 )
+from ciris_adapters.ciris_accord_metrics.egress_schema import ALTERATIONS_FIELD
 from ciris_adapters.ciris_accord_metrics.egress_schema import TraceLevel as EgressTraceLevel
 from ciris_adapters.ciris_accord_metrics.egress_schema import ViolationReporter, enforce_egress_schema
 from ciris_adapters.ciris_accord_metrics.egress_schema import scope_to_level
 from ciris_adapters.ciris_accord_metrics.manifest_digests import ManifestDigestState, manifest_digest
 from ciris_adapters.ciris_accord_metrics.shard_trace import verdict_read
+from ciris_adapters.ciris_accord_metrics.written_words import References, withhold_from_manifest, withhold_words
 from ciris_engine.logic.utils.loaded_manifests import loaded_manifest_digests
 from ciris_engine.logic.utils.round_timing import RoundPhase, record_round_phase
 from ciris_engine.logic.utils.substrate_caps import substrate_can_scrub
@@ -1717,6 +1719,10 @@ class AccordMetricsService:
         self, event_type: str, thought_id: str, event: Dict[str, Any], agent_id_hash: str
     ) -> Dict[str, Any]:
         """The `capture_event` component for one reasoning event (worker thread)."""
+        data = self._extract_component_data(event_type, event)
+        if self._words_are_withheld():
+            harness_run = self._run_kind() not in self.PRODUCTION_RUN_KINDS
+            withhold_words(data, References(self._subject_pseudonymizer), name_the_room=harness_run)
         return {
             "event_type": event_type,
             "thought_id": thought_id,
@@ -1732,7 +1738,7 @@ class AccordMetricsService:
             # event in every batch and every CEG seal therefore carries which
             # side of the CC 3.4.5 line the process ran on.
             "conscience_guidance_mode": _conscience_guidance_mode_for_batch(),
-            "data": self._signed_data(event_type, self._extract_component_data(event_type, event)),
+            "data": self._signed_data(event_type, data),
         }
 
     def _build_and_capture(self, event_type: str, thought_id: str, event: Dict[str, Any]) -> Dict[str, Any]:
@@ -2087,15 +2093,21 @@ class AccordMetricsService:
             self._manifest_digests = held
         return held
 
+    def _words_are_withheld(self) -> bool:
+        """Below ``full_traces`` no digest of what people or the agent wrote leaves (written_words.py)."""
+        return self._trace_level != TraceDetailLevel.FULL_TRACES
+
     def _call_manifest_digest(self, manifest: Any) -> Optional[str]:
         """The digest of one call's context manifest (crc-v1e 8.2); None for a call that has no manifest.
 
-        Computed at every level, from the manifest as ``detailed`` seals it (pseudonymized, egress-filtered), so
-        every level of one thought carries the same value whether or not it carries the manifest.
+        Taken over the manifest as this trace's level seals it, so whoever holds the trace can recompute it.
+        ``generic`` carries no manifest: its digest is that of the manifest ``detailed`` would carry.
         """
         shaped = trace_context_manifest(manifest, detailed=True, full=False, pseudonymizer=self._subject_pseudonymizer)
         if shaped is None:
             return None
+        if self._words_are_withheld():
+            withhold_from_manifest(shaped, References(self._subject_pseudonymizer))
         level = EgressTraceLevel.DETAILED
         filtered = enforce_egress_schema(
             "LLM_CALL", level, scope_to_level("LLM_CALL", level, {CONTEXT_MANIFEST_FIELD: shaped})
@@ -2163,6 +2175,10 @@ class AccordMetricsService:
         top-level component field may not be.
         """
         signed = self._enforce_egress_schema(event_type, data)
+        if self._words_are_withheld():
+            # The filter's own record of a cut holds the digest of what was cut: made after the words were withheld.
+            for alteration in signed.get(ALTERATIONS_FIELD) or []:
+                alteration.pop("sha256", None)
         signed["run_kind"] = self._run_kind()
         return signed
 
@@ -2636,7 +2652,7 @@ class AccordMetricsService:
                 ),
                 "parent_attempt_index": event.get("parent_attempt_index"),
             }
-            # DETAILED: add prompt hash for dedup analysis without leaking content
+            # DETAILED: the call's context manifest. (The prompt's hash is withheld below FULL: written_words.py.)
             if is_detailed:
                 data["prompt_hash"] = event.get("prompt_hash")
                 # The call's context manifest (§5.10, context_manifest.py): which typed segments it carried. In

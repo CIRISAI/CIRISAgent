@@ -111,7 +111,6 @@ def prompt_llm_configuration() -> tuple[str, str, str, str]:
         return ("other", api_key, base_url, model)
 
 
-
 from ciris_engine.logic.utils.env_file import env_path_value, write_env_file
 
 
@@ -138,6 +137,7 @@ def _env_quoted(value: str) -> str:
     that writing and reading disagreed about escapes.
     """
     return value.replace("\\", "\\\\").replace('"', '\\"')
+
 
 def create_env_file(
     llm_provider: str,
@@ -251,14 +251,9 @@ def render_env_file(
     # screen rewrites (routes/setup/config.py), so writing the same name here
     # keeps a later settings change from being shadowed.
     #
-    # It must not change which client is built. The SDK selector
-    # (_detect_provider_from_env) maps groq/together/openrouter/
-    # openai_compatible to OPENAI_COMPATIBLE — what OPENAI_API_BASE already
-    # selects on this branch — and lets ids it does not know (local,
-    # local_inference, mobile_local, ...) fall through to key-based detection.
-    # google/anthropic write their own line; "openai" is left out because it
-    # would flip an openai + custom-base setup from OPENAI_COMPATIBLE to OPENAI,
-    # and it is remote by URL anyway.
+    # A declared provider decides which client is built (_detect_provider_from_env) and, without an address, where its
+    # key goes (llm_addresses). google/anthropic write their own line; "openai" is left out because it would flip an
+    # openai + custom-base setup from OPENAI_COMPATIBLE to OPENAI, and it is remote by URL anyway.
     provider_id = llm_provider.strip()
     provider_declaration = (
         f'LLM_PROVIDER="{_env_quoted(provider_id)}"\n'

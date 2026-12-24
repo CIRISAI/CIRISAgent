@@ -1695,14 +1695,6 @@
     "startup_server_ready": "服务器就绪",
     "wallet_experimental_title": "实验性功能",
     "wallet_experimental_warning": "此钱包是实验性功能。请勿向此地址发送大量资金。仅用于测试小额。",
-    "wallet_paymaster_active": "无Gas转账已启用",
-    "wallet_paymaster_inactive": "无Gas转账不可用 - 需要ETH支付Gas",
-    "wallet_paymaster_key_set": "Paymaster Key: 已配置",
-    "wallet_paymaster_key_missing": "Paymaster Key: 未配置",
-    "wallet_paymaster_configure": "配置Paymaster Key",
-    "wallet_paymaster_hint": "输入您的Etherspot Arka API密钥以启用无Gas USDC转账",
-    "wallet_paymaster_key_label": "Arka API密钥",
-    "wallet_paymaster_save": "保存密钥",
     "interact_viz_execute": "执行",
     "interact_viz_complete": "完成",
     "adapter_reauth_required": "需要重新验证",
@@ -5039,7 +5031,20 @@
     "contacts_removed_everywhere": "已将 {who} 从您所有设备的联系人中移除。",
     "contacts_removed_here_only": "已将 {who} 从本设备的联系人中移除。您的其他设备上可能仍会显示对方。",
     "setup_you_name_before": "这是您之前使用的名称。保留它即可保留您的 CIRIS ID。",
-    "setup_you_name_before_changed": "使用其他名称会得到新的 CIRIS ID，您认识的人将认不出您。"
+    "setup_you_name_before_changed": "使用其他名称会得到新的 CIRIS ID，您认识的人将认不出您。",
+    "chat_wait_long": "这比平时花费的时间更长。您可以在此等待，也可以先离开，稍后再回来。",
+    "common_look_again": "再次查看",
+    "chats_getting": "此设备仍在从您的另一台设备接收您的聊天和联系人。",
+    "chats_other_device_silent": "您的另一台设备没有响应。它可能已经有与此人的聊天。",
+    "chats_getting_silent": "此设备仍在接收您的聊天和联系人，但您的另一台设备没有响应。请在那台设备上打开 CIRIS。",
+    "chats_none_with_them": "您还没有与此人的聊天。",
+    "chats_not_known_with_them": "尚无法确定您是否有与此人的聊天。请稍后重试。",
+    "contact_source_request": "来自联系请求",
+    "contact_source_other_device": "在您的另一台设备上添加",
+    "contact_source_device": "在 {device} 上添加",
+    "contact_source_code": "使用对方的联系人代码添加",
+    "contact_source_group": "来自你们都在的群组",
+    "contact_source_id": "使用对方的联邦 ID 添加"
   },
   "prompts": {
     "formatters": {
@@ -8070,7 +8075,9 @@
     "still_trying": "邀请尚未发出。本设备将自行持续尝试。",
     "still_preparing": "此聊天仍在本设备上准备中。请稍后重试。",
     "not_found": "本设备上没有此请求。",
-    "owner_only": "只有您本人可以查看和更改您的连接请求。"
+    "owner_only": "只有您本人可以查看和更改您的连接请求。",
+    "getting_chats": "此设备仍在从您的另一台设备接收您的聊天。",
+    "someone_unproven": "此设备仍在核实您与此人的聊天中有哪些人。在此之前，它不会打开另一个聊天。"
   },
   "rooms": {
     "device_not_live": "该设备已不再处于活动状态。"

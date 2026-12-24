@@ -36,12 +36,13 @@ the rest correct the text.
 | `call_id` (RATCHET crc-v1e 8.0) | One id per sent call: the hash of stage, task, thought, `retry_index`, the digest of the messages and the ordinal of the call among the calls its thought has sent (from 0; every LLM_CALL takes one, a failed attempt included). A stage asked again with the same messages has its own id. A provider-level resend inside one call is not a new call. | `prompt_assembly/call_ledger.py`, `llm_bus._context_manifest_for` |
 | Segment `output_of` (crc-v1e 8.1) | On a `context_manifest` segment of kind `dma_output`, `draft` or `conscience_feedback`: the `call_id`s of the earlier calls of the task whose model output the segment holds, in the order their outputs appear. Absent on every other kind. `derived_from` is unchanged. Never empty on a carrier: where there is no call to name the entry is the word `engine` (the text is the engine's own: a stage's fallback text, a veto the engine raised itself, a retry no typed veto caused) or `unknown` (a call wrote it and the engine does not hold which: a restart, ponder notes carried on a thought, legacy faculty insights, a veto recorded before calls were named). | `prompt_assembly/output_of.py`; §5.10.1 |
 | Manifest digests (crc-v1e 8.2) | ACTION_RESULT, every level: `manifest_digest_alg` (`sha-256`), `call_manifest_digests` (one per LLM_CALL of the thought in the order the trace carries them, the word `none` for a call with no manifest; absent means the empty list), `thought_manifests_digest`. On a thought whose handler left the task COMPLETED, REJECTED or DEFERRED, and only when the emitter holds every thought of the task: `task_thought_ids`, `task_thought_manifests`, `task_policy_digests`, `task_manifests_digest`. | `manifest_digests.py`; §5.9 |
+| Digests of written text (CC 3.1.5) | **changed in agent 3.1.2**, format unchanged. Below `full_traces` a trace carries no digest of what people or the agent wrote, nor of a call or an act that holds it: `messages_sha256`, `prompt_hash`, `selected_` / `judged_` / `final_` / `executed_action_sha256`, `handed_sha256`, `egress_alterations[].sha256`, and on every segment that is not published text `sha256`, `withheld_sha256`, `stub.digest` and the digests in `authz`. The digests of published texts (the document, identity, instructions, guidance, amendments, policy, manifests) stay at every level. A `call_id` is replaced there by an id made from it under the agent's secret, the same wherever the trace names that call, and `channel_id` by a keyed reference (16 hex; a labelled harness run keeps its own, #1245). `full_traces` is unchanged. | `written_words.py`; §5.10.1 |
 | Read of the verdicts (crc-v1e 8.3) | CONSCIENCE_RESULT, every level: `verdict_read_stages` and `verdict_read_calls`, one stage per judging call in the order the decision read them. Absent when no judging call was sent. | `shard_trace.verdict_read`; §5.8 |
 | Parent link | `parent_event_type` is omitted when the issuing step is unknown (the `UNKNOWN_PARENT` sentinel never reaches the wire; persist's column is an optional enum). | `services.py` LLM_CALL builder |
 | `selected_action`, `final_action` | The action's value, e.g. `speak`. **changed:** these carried `HandlerActionType.SPEAK` (`str(enum)`) before #1370. | `step_decorators._action_name` |
 | `thought_type` | `ThoughtType` values: `standard`, `follow_up`, `error`, `observation`, `memory`, `deferred`, `ponder`, `feedback`, `guidance`, and others in the enum. Not `seed` / `retry`. | `schemas/runtime/enums.py` |
 | `attestation_status` | Includes `partial` (as emitted, and in §5.2.1's own example). | CIRISVerify attestation |
-| `audit_entry_hash` | Base64, not hex. | ACTION_RESULT |
+| `audit_entry_hash` | Base64, not hex. The entry it is taken over holds words: the start of what the agent said, a tool's parameters and part of its result. From agent 3.1.2 the entry also holds a random value of 128 bits that no trace has, so the hash says nothing about them, and whoever holds the audit log still checks it. | ACTION_RESULT; `audit_service/service.py` |
 | Once-per-thought events (§6) | `THOUGHT_START`, `SNAPSHOT_AND_CONTEXT`, `DMA_RESULTS`, `IDMA_RESULT`, `ACTION_RESULT`. There is no `ROUND_COMPLETE`. | §6 |
 | Component order | Receipt order at the adapter. It is not pipeline order: an LLM_CALL for action selection can precede the evaluators' `DMA_RESULTS`, and timestamps are not monotonic. Order by `(event_type, attempt_index)`, never by `timestamp`. | §3, §6 |
 
@@ -1012,6 +1013,18 @@ hash would do neither. If the key cannot be read or created, the subject id is d
 `withheld`; it is never sent raw below `full_traces`. `authz.authorizer_id` names a Wise Authority, not a user,
 and ships as it is.
 
+**Whose text a digest is of** (`written_words.py`, agent 3.1.2). At `detailed` a segment keeps its `sha256` when its
+text is published or the engine's own, so a reader can check which document, instruction or rule a call was shown:
+`stage_instruction`, `schema_instruction`, `accord`, `identity_base`, `amendment`, `guidance`, `pipeline_position`,
+and `rule` with provenance `amendment`. Every other segment holds what a person or the agent wrote and ships without
+one: a message, a history, a draft, a tool's answer, a Wise Authority's grant for one task (`rule` with provenance
+`signed_guidance`, and `instr:wa_approval`, the same grant rendered whole), a segment with a `derived_from`, and any
+kind added later until it is listed. The reason: a short text can be found from its digest by trying. `messages_sha256`
+covers all of them and goes too. `span_start` / `span_end` stay: they say how long a text was, not what it said.
+One of the engine's own lines has none either: `instr:action_under_review` names the person whose request the action
+serves by their id, which is public, so its digest would undo the pseudonym in `authn.subject_id`. A test holds every
+stage's published parts free of the ids and the words of the conversation.
+
 **Egress.** Every field is typed in the egress schema (`egress_schema.CONTEXT_MANIFEST_SCHEMA`); none ships as
 opaque JSON. A field `PromptManifest` gains is dropped at egress (and logged) until it is listed there, and a
 test fails on any unlisted model field.
@@ -1038,8 +1051,9 @@ notes; otherwise it is the engine's own line and ships as `stage_instruction`.
 **Manifest digests (crc-v1e 8.2).** The digest of one call's manifest is the SHA-256 of the RFC 8785 bytes of the
 `context_manifest` object *as sealed*, with its top-level `subject_id_form`, every segment's `authn.subject_id`
 and every guard violation's `detail` (carried at `full_traces` only) removed. As sealed: the seal drops every null, `""`, `[]` and `{}` member, so the digest is taken over that reduced
-object and a holder of either level recomputes it from what it holds. The emitter computes it from the `detailed`
-form at every level. ACTION_RESULT lists the digests of the thought's calls and the digest of that list; the
+object and a holder of either level recomputes it from what it holds. The emitter takes it over the manifest as the
+trace's own level carries it, after the digests of written text are taken out (`generic`, which carries no manifest:
+as `detailed` would). ACTION_RESULT lists the digests of the thought's calls and the digest of that list; the
 ACTION_RESULT of a thought that ended its task also carries one digest over every thought of the task
 (`{"alg","task_id","policy_sha256","thought_ids","thought_manifests"}`). The per-task state is in memory in the
 emitter (4096 tasks, 512 thoughts a task; a DEFERRED task is kept so a reactivated one is sealed again from its

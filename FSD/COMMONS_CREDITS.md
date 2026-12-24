@@ -1,5 +1,10 @@
 # Commons Credits
 
+> **Status, 2026-12-23:** the gas sponsorship this document describes (sections 4 to 6, the Coinbase and
+> Arka paymasters) is not in the tree. It was removed with the wallet adapter on 2026-12-13, and with it the
+> build step that put the paymaster keys, obfuscated, into the app. Those sections are kept as the design
+> record.
+
 ## Functional Specification Document
 
 **Document:** FSD-CIRIS-COMMONS-001

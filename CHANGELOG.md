@@ -5,6 +5,43 @@ All notable changes to CIRIS Agent will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.2] - 2026-12-24
+
+The agent on ciris-server 0.7.8 and ciris-client 0.7.2.
+
+### Fixed
+- **You have one chat with a person, the same on all your devices.** Until now each device kept its own note of which chat that was, and a second device could get it wrong: on 3.1.1 it could accept an old invitation, or start another chat, when you opened the chat before everything had arrived there. Your real chat was then out of the list and nothing brought it back. Now every device works it out from the same facts, and every message the two of you ever wrote to each other is in it. A device that has it wrong puts it right by itself after the update. It is certain once both of you have this version.
+- **A second device shows the names of your contacts.** It never learned them, so everybody was "Someone you haven't named yet".
+- **An invitation that has run out is gone on every device.** It was still offered, and handed on to your new devices.
+- **CIRIS can be set up again on a device that has had it since before version 2.9.** After the update to 3.x such a device took itself for set up already: it offered no setup and did nothing. The accounts of the old version had come along by mistake. They are switched off now, and the setup opens. Devices that somebody has claimed keep everything as it is.
+- **A caller from another machine is named to the node**, so the node can tell who asks. It matters on servers; phones and computers take no calls from outside there.
+- **The Docker image starts with a new volume for `/app/identity`.** The volume belonged to root and the agent could not write its key.
+- **Android: scanning a code works** (CIRISAgent#1497), to add a contact or a device. The app said "This build of the app can't scan codes": the parts for the camera and for reading a code were missing in it.
+- **Android: devices without a rear camera can install CIRIS.** Google Play took the camera permission to mean that one is needed.
+- **An AI key for Mistral, Cohere, DeepSeek or xAI goes to that provider.** It went to OpenAI, which refused it, so setup could not be finished with any of the four. If you typed a key for one of them into CIRIS, make a new one at that provider. Azure, or a server of your own, is asked only once it has an address; without one, that went to OpenAI too.
+- **After you change the AI provider in Settings, your next message goes to the new one.** A new OpenAI key went to the provider before it until the next start. After a move from Anthropic or Google your messages still went there until the next start, and after a move to a model on your own machine, Mistral, Cohere, DeepSeek, DeepInfra or xAI also after it. A device that was left like that puts itself right with this update.
+- **A key is not handed on to the next provider.** When you pick another provider, the app keeps the key you typed and asks the new provider for its models with it. CIRIS now holds back a key it knows to be another provider's, and asks you for the right one.
+- **Google AI on a phone: the assistant asks Google.** Setup accepted the key, and then every answer failed before it had been sent.
+- **Shared reasoning traces no longer hold a fingerprint of what you wrote.** If you share them, they say which rules and instructions the assistant was shown and what it decided, never the text of your messages. Until now they also held a fingerprint of each message, and a short message such as "yes" can be found from its fingerprint by trying. The same goes for what the assistant and its tools wrote. A trace names an entry of the audit log by its fingerprint, and that entry holds the start of the answer; each entry now has a random number in it, so no words can be tried against it. And one line shown to the assistant's checks names whose request it is; its fingerprint would have told whether that was a certain person, and is gone too. The fingerprints of published texts stay, so that anybody can check which rules were in force. Nothing changes at the level `full_traces`, which holds the texts themselves and has to be chosen by hand.
+- **Opening Settings no longer sends your stored AI key.** It went to the device the app was connected to, and from there to your AI provider to ask for its models, and nothing showed the answer; now only the buttons that say so send it. The last step of an adapter's setup hides every password, whatever its field is called, and no password or key typed there gets into the app's log.
+- **A file or a note that is still on another device says so.** It said "Can't be opened here".
+- **"Add contact" is on the screen on a small phone, too.** With a few groups its form opened below them, out of sight.
+
+### Known
+- **When two people start their chat at the same moment, one of them may see the other's name only after some minutes.** The next release cures it.
+- **When your other device is switched off, a device that has just started waits up to two minutes before it starts a new chat with somebody**, because there may be one already that it doesn't know yet. It says so, and chats it knows open at once.
+- **A device you add over a very slow connection may show no contacts.** Close the app and open it again. 3.1.1 has it too.
+
+### Changed
+- **Android: the app holds a quarter of the code it did** (13 MB, was 55). Google's R8 takes out what is not used, and Google Play asks for it from February 2027. The update test runs on an app made that way now; it ran on the debug app only, which R8 never touches.
+- **A computer's log holds what was measured during a call**: the picture's size, frames a second, bitrate, and which way it went. When a picture stops, the log can say why.
+- **The Docker image is run before it is published**: started like a hosted agent, claimed from another machine, stopped and started again. CI only ever built it.
+- **A release no longer waits for its own statistics, nor for a free Mac.** Publishing needs the tests; the coverage report held 3.1.1 up for an hour with every test green. The package for the Mac was packed on a Mac although nothing of it is built there, and GitHub can have none free for hours. It is packed on Linux now, and is the same file for file.
+- **The long upgrade is tested from the oldest 3.x version on record**, asked for by name, and what a person would miss is counted before and after. The test looked through a few hours of files and mostly found the current version, or nothing, and passed all the same.
+- **"One chat" is tested with four devices, many times over, for every change of the network parts** (`one-chat.yml` on nodes, `second-device.yml` with the real apps).
+- **An AI provider without an address is refused, and nothing is sent.** The library for OpenAI's API calls OpenAI when it is told no address, and the shipped configuration names OpenAI's too. One table says where each provider is (`logic/config/llm_addresses.py`), and a test fails for any call that leaves the address out.
+- **A release is refused when the iPhone bundle holds other code than the release** (`tools/dev/check_ios_bundle_engine.py`). Only the version was compared.
+
 ## [3.1.1] - 2026-12-23
 
 The agent on ciris-server 0.7.7 and ciris-client 0.7.1. **This update changes how your data is stored on the device. An older version cannot open it afterwards.** Nothing is lost by it.

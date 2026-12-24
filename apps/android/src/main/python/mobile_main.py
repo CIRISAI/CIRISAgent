@@ -947,15 +947,18 @@ def _getprop(name: str) -> str:
 
 
 def _build_is_debuggable() -> Tuple[bool, str]:
-    """(debuggable, which check said so): ApplicationInfo.FLAG_DEBUGGABLE through Chaquopy's Java bridge, else the
-    package name's `.debug` suffix (the debug build type's applicationIdSuffix) when the bridge is unreachable."""
+    """(a build for tests, which check said so): ApplicationInfo.FLAG_DEBUGGABLE through Chaquopy's Java bridge, or the
+    package name's `.debug` suffix. The build type `shrunk` is made like a release and has only the second; the
+    released app's package never ends in it."""
     try:
         from java import jclass  # type: ignore[import-not-found]  # Chaquopy's bridge, on-device only
 
         app = jclass("com.chaquo.python.Python").getPlatform().getApplication()
-        return bool(app.getApplicationInfo().flags & _FLAG_DEBUGGABLE), "ApplicationInfo.FLAG_DEBUGGABLE"
+        if app.getApplicationInfo().flags & _FLAG_DEBUGGABLE:
+            return True, "ApplicationInfo.FLAG_DEBUGGABLE"
     except Exception:  # noqa: BLE001 - off-device, or a bridge without getApplication()
-        return ANDROID_PACKAGE_NAME.endswith(".debug"), f"package name {ANDROID_PACKAGE_NAME!r}"
+        pass
+    return ANDROID_PACKAGE_NAME.endswith(".debug"), f"package name {ANDROID_PACKAGE_NAME!r}"
 
 
 def apply_harness_properties(

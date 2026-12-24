@@ -1,0 +1,147 @@
+name: One chat
+
+# One chat with a person is the one chat (tools/qa_runner/node_scenarios/one_chat_scenarios.py on CIRISHarness's node
+# mesh): two people with two devices each, on nodes of the released version, get into every mess it can make, are updated,
+# and must end with one chat, the same on all four devices, with everything that was written. What is left to a race is
+# told many times. For every pull request that changes a pin, by hand, or by a push to a branch named one-chat/<anything>.
+
+on:
+  workflow_dispatch:
+    inputs:
+      server:
+        description: "The new ciris-server: a version on PyPI, or a CIRISServer test build (test-X.Y.Z-<8 hex>); empty: the pin"
+        default: ""
+        type: string
+      old:
+        description: "The version the homes come from"
+        default: "0.7.7"
+        type: string
+      only:
+        description: "One case, many times: <case>:<times>, e.g. new:12; empty: the whole round"
+        default: ""
+        type: string
+  pull_request:
+    paths:
+      - requirements.txt
+      - 'tools/qa_runner/node_scenarios/**'
+      - .github/workflows/one-chat.yml
+  push:
+    branches: ['one-chat/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.server }}-${{ inputs.only }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      cases: ${{ steps.plan.outputs.cases }}
+    steps:
+      - id: plan
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'P'
+          import json, os
+          # updated: the second devices have just joined. returned: they had joined long ago, were off, and come back.
+          # Both are repaired after the update, which is left to a race. What ends in -new runs on the new version only.
+          times = {"updated": 6, "returned": 6, "new": 4, "returned-new": 1, "long-silence-new": 1, "slow-line-new": 1,
+                   "mute-relay-new": 1, "burst-new": 2}
+          if os.environ["ONLY"]:
+              case, _, n = os.environ["ONLY"].partition(":")
+              times = {case: int(n or 1)}
+          print("cases=" + json.dumps([{"case": c, "n": n + 1} for c, k in times.items() for n in range(k)]))
+          P
+
+  round:
+    name: ${{ matrix.case }} ${{ matrix.n }}
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.cases) }}
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/checkout@v5
+        with:
+          repository: CIRISAI/CIRISHarness
+          ref: v0.14.4
+          path: harness
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Both versions of the node
+        env:
+          SERVER: ${{ inputs.server }}
+          OLD: ${{ inputs.old || '0.7.7' }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends libtss2-esys-3.0.2-0t64 libtss2-tctildr0t64
+          SERVER=${SERVER:-$(grep -oE '^ciris-server==[0-9.]+' requirements.txt | cut -d= -f3)}
+          for v in old new; do python -m venv "$RUNNER_TEMP/$v"; done
+          "$RUNNER_TEMP/old/bin/pip" install -q --no-deps "ciris-server==$OLD"
+          case "$SERVER" in
+            test-*) gh release download "$SERVER" -R CIRISAI/CIRISServer -p 'ciris_server-*manylinux*x86_64.whl' -D wheel
+                    "$RUNNER_TEMP/new/bin/pip" install -q --no-deps wheel/*.whl ;;
+            *) "$RUNNER_TEMP/new/bin/pip" install -q --no-deps "ciris-server==$SERVER" ;;
+          esac
+          pip install -q pyyaml
+          echo "from $OLD to $SERVER" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: The round
+        env:
+          CASE: ${{ matrix.case }}
+          PYTHONPATH: ${{ github.workspace }}/harness/src
+          ONECHAT_NAME_WAIT: '10'
+          ONECHAT_KEEP: ${{ github.workspace }}
+        run: |
+          OLD="$RUNNER_TEMP/old/bin/ciris-server" NEW="$RUNNER_TEMP/new/bin/ciris-server" BIN=$OLD
+          case "$CASE" in
+            quick-new) BIN=$NEW; export ONECHAT_NAME_WAIT=1 ;;  # writes within seconds of the joining, on any version
+            *-new|new) BIN=$NEW; export ONECHAT_NAME_WAIT=60 ;;
+            *) export CIRIS_HARNESS_ROLL_TO=$NEW ;;
+          esac
+          case "$CASE" in
+            updated|new|quick-new) WHAT=one_chat_second_device; export ONECHAT_TAPS=0,1,2,4,8 ;;
+            returned|returned-new) WHAT=one_chat_was_off; export ONECHAT_HOLD_S=30 ONECHAT_TAPS=0,5,15,40,60,90 ;;  # it takes 51 to 66 s
+            long-silence-new) WHAT=one_chat_was_off; export ONECHAT_HOLD_S=150 ONECHAT_TAPS=0,5,30,100,125,140,155,175 ;;
+            slow-line-new|mobile-line-new) WHAT=one_chat_slow_device; export ONECHAT_SLOW_KBIT=$([ "$CASE" = slow-line-new ] && echo 200 || echo 2000) ONECHAT_FIRST_TAP=2 ONECHAT_TAPS=0,3,8,15,30 ONECHAT_NAME_WAIT=90 ;;
+            mute-relay-new) WHAT=one_chat_mute_relay ;;
+            burst-new) WHAT=one_chat_burst; export ONECHAT_FIRST_TAP=20 ONECHAT_TAPS=0,5 ;;
+          esac
+          python3 -m ciris_harness.server.cli "$WHAT" --scenarios tools/qa_runner/node_scenarios --binary "$BIN" --work "$RUNNER_TEMP/m" --mint-key-ids --arrive-wait 90 > round.log 2>&1 || true
+          python3 tools/qa_runner/node_scenarios/digest.py round.log | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "${PIPESTATUS[0]}"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: one-chat-${{ matrix.case }}-${{ matrix.n }}
+          path: |
+            round.log
+            ${{ runner.temp }}/m/*/node.log
+          if-no-files-found: warn
+
+      # The four people are invented; their nodes' folders say what no log does.
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: one-chat-${{ matrix.case }}-${{ matrix.n }}-homes
+          path: |
+            counters.*.json
+            ${{ runner.temp }}/m/*/home/
+          include-hidden-files: true
+          retention-days: 7

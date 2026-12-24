@@ -1094,14 +1094,6 @@
     "wallet_transfer_failed": "Transfer failed",
     "wallet_experimental_title": "Experimental Feature",
     "wallet_experimental_warning": "This wallet is an experimental feature. Do NOT send significant funds to this address. Use only for testing small amounts.",
-    "wallet_paymaster_active": "Gasless transfers enabled",
-    "wallet_paymaster_inactive": "Gasless transfers unavailable - ETH required for gas",
-    "wallet_paymaster_key_set": "Paymaster Key: Configured",
-    "wallet_paymaster_key_missing": "Paymaster Key: Not configured",
-    "wallet_paymaster_configure": "Configure Paymaster Key",
-    "wallet_paymaster_hint": "Enter your Etherspot Arka API key to enable gasless USDC transfers",
-    "wallet_paymaster_key_label": "Arka API Key",
-    "wallet_paymaster_save": "Save Key",
     "scheduler_tasks": "Scheduled Tasks",
     "scheduler_no_tasks": "No Scheduled Tasks",
     "scheduler_create_hint": "Create a task to schedule automated actions",
@@ -5162,7 +5154,20 @@
     "data_left_assistant_signing_secret": "The secret the AI assistant signs its sign-ins with is still on this device.",
     "data_left_assistant_keys": "The key the AI assistant protects its stored secrets with is still on this device.",
     "data_left_assistant_folder_not_checked": "This device couldn't check the AI assistant's own folder, so something may still be there, possibly a key.",
-    "data_left_assistant_debug_recording": "A debug recording of conversations with the AI assistant is still on this device."
+    "data_left_assistant_debug_recording": "A debug recording of conversations with the AI assistant is still on this device.",
+    "chat_wait_long": "This is taking longer than usual. You can wait here, or leave and come back later.",
+    "common_look_again": "Look again",
+    "chats_getting": "This device is still getting your chats and contacts from your other device.",
+    "chats_other_device_silent": "Your other device isn't answering. It may already have a chat with this person.",
+    "chats_getting_silent": "This device is still getting your chats and contacts, but your other device isn't answering. Open CIRIS there.",
+    "chats_none_with_them": "You don't have a chat with this person yet.",
+    "chats_not_known_with_them": "It isn't known yet whether you have a chat with this person. Try again in a moment.",
+    "contact_source_request": "From a contact request",
+    "contact_source_other_device": "Added on your other device",
+    "contact_source_device": "Added on {device}",
+    "contact_source_code": "Added with their contact code",
+    "contact_source_group": "From a group you're both in",
+    "contact_source_id": "Added with their federation ID"
   },
   "conscience": {
     "repeated_speak_guidance": "You already spoke in response to this task, do not speak twice unless your first utterance was so grossly inadequate you must correct yourself, and if so, start with, 'I apologize'",
@@ -8095,7 +8100,9 @@
     "still_trying": "The invitation hasn't gone out yet. This device keeps trying by itself.",
     "still_preparing": "This chat is still being prepared on this device. Try again in a moment.",
     "not_found": "There is no such request on this device.",
-    "owner_only": "Only you can see and change your connection requests."
+    "owner_only": "Only you can see and change your connection requests.",
+    "getting_chats": "This device is still getting your chats from your other device.",
+    "someone_unproven": "This device is still checking who is in your chat with this person. Until then, it won't open another one."
   },
   "rooms": {
     "device_not_live": "That device isn't active any more."

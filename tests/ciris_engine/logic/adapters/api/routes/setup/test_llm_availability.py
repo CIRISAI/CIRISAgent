@@ -33,6 +33,11 @@ def _request(**kwargs: object) -> SetupCompleteRequest:
     return SetupCompleteRequest(**base)  # type: ignore[arg-type]
 
 
+def _keyless(provider: str) -> SetupCompleteRequest:
+    """As the app sends one: no key, and the address of the server (or of the model on this device)."""
+    return _request(llm_provider=provider, llm_api_key="", llm_base_url="http://127.0.0.1:11434/v1")
+
+
 def _written(setup: SetupCompleteRequest) -> str:
     f = StringIO()
     _write_llm_availability_config(f, setup)
@@ -45,7 +50,13 @@ class TestUsableProvider:
 
     @pytest.mark.parametrize("provider", sorted(KEYLESS_LLM_PROVIDERS))
     def test_keyless_providers_are_usable_without_a_key(self, provider: str) -> None:
-        assert _has_usable_llm_provider(_request(llm_provider=provider, llm_api_key="")) is True
+        assert _has_usable_llm_provider(_keyless(provider)) is True
+
+    @pytest.mark.parametrize("provider", ["local", "local_inference", "openai_compatible", "other"])
+    def test_a_server_without_an_address_is_not_usable(self, provider: str) -> None:
+        """It was: the agent then called OpenAI, with the word "local" for a key and the person's messages."""
+        assert _has_usable_llm_provider(_request(llm_provider=provider)) is False
+        assert "CIRIS_SERVICES_DISABLED=true" in _written(_request(llm_provider=provider))
 
     def test_the_untouched_default_is_not_usable(self) -> None:
         """provider="OpenAI", key="" — the state §3 says must never ship as-is."""
@@ -55,7 +66,7 @@ class TestUsableProvider:
         assert _has_usable_llm_provider(_request(llm_api_key="   ")) is False
 
     def test_provider_matching_is_case_insensitive(self) -> None:
-        assert _has_usable_llm_provider(_request(llm_provider="Local", llm_api_key="")) is True
+        assert _has_usable_llm_provider(_keyless("Local")) is True
 
     def test_explicit_none_provider_is_not_usable(self) -> None:
         assert _has_usable_llm_provider(_request(llm_provider="none", llm_api_key="")) is False
@@ -80,7 +91,7 @@ class TestServicesDisabledFlag:
     @pytest.mark.parametrize("provider", sorted(KEYLESS_LLM_PROVIDERS))
     def test_keyless_provider_writes_nothing(self, provider: str) -> None:
         """On-device inference is a working agent — do NOT disable services."""
-        assert _written(_request(llm_provider=provider, llm_api_key="")) == ""
+        assert _written(_keyless(provider)) == ""
 
     def test_the_flag_is_never_written_false(self) -> None:
         """Only the disable state is expressed; absence is the enabled state."""

@@ -17,6 +17,7 @@ import asyncio
 import base64
 import json
 import logging
+import secrets
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -1344,6 +1345,10 @@ class GraphAuditService(BaseGraphService, AuditServiceProtocol, RegistryAwareSer
             "actor": entry.actor,
             "details": entry.details,
             "outcome": entry.outcome,
+            # The details hold what the agent said and did, and the entry's hash leaves the device in a shared trace
+            # (ACTION_RESULT.audit_entry_hash). This value is in no trace, so nobody can try words against that hash.
+            # Whoever holds the log has it with the entry, and checks the chain as before.
+            "nonce": secrets.token_hex(16),
         }
 
         # action_type must be one of the 21 AuditEventType values — persist's

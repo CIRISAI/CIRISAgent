@@ -6,6 +6,7 @@ of the libraries the SDK imports.
 """
 
 import ast
+import os
 import re
 import shutil
 import subprocess
@@ -37,7 +38,10 @@ def built(tmp_path_factory: pytest.TempPathFactory) -> Built:
     sources = {p.relative_to(copy.parent).as_posix(): p.read_text(encoding="utf-8") for p in modules}
 
     build = "import sys; from setuptools import build_meta; build_meta.__legacy__.build_wheel(sys.argv[1])"
-    subprocess.run([sys.executable, "-c", build, str(copy.parent)], cwd=copy, check=True, timeout=120)
+    # Not measured: under `--cov=./` the build counted the copy's files, whose source is gone when the report is made, and
+    # the report's failure held the upload of 3.1.1.
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("COV_", "COVERAGE_"))}
+    subprocess.run([sys.executable, "-c", build, str(copy.parent)], cwd=copy, env=env, check=True, timeout=120)
     [wheel] = copy.parent.glob("*.whl")
     with zipfile.ZipFile(wheel) as opened:
         names = opened.namelist()

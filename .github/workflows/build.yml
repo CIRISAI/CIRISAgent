@@ -802,7 +802,8 @@ jobs:
     # would still skip this job and the SonarCloud scan with it.
     if: ${{ !cancelled() && needs.typecheck.result == 'success' && needs.test.result == 'success' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # The checkout with the whole history takes 3 to 7 minutes, the Sonar scan another 4.
+    timeout-minutes: 25
     permissions:
       contents: read
       pull-requests: read
@@ -853,8 +854,9 @@ jobs:
             echo "::warning::Expected 8 shard data files, found ${#files[@]} — coverage is understated."
           fi
           coverage combine "${files[@]}"
-          coverage xml            # [xml] output = coverage.xml in .coveragerc
-          coverage report --format=total | sed 's/^/Combined line coverage: /'
+          # -i: a measured file whose source is gone (a test's temporary copy) is left out, not an error.
+          coverage xml -i         # [xml] output = coverage.xml in .coveragerc
+          coverage report -i --format=total | sed 's/^/Combined line coverage: /'
           ls -la coverage.xml
 
       - name: Download all duration artifacts
@@ -951,10 +953,10 @@ jobs:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  # Platform-specific wheels: each runner builds the desktop JAR for its OS,
-  # then setup.py detects the JAR platform and tags the wheel accordingly.
+  # Platform-specific wheels: each leg takes its platform's desktop JAR out of
+  # the client's wheel, and setup.py tags the wheel by the JAR's name.
   # Runs in parallel with tests; `publish-wheels` is the gate that requires
-  # test-summary to have passed before any wheel is uploaded.
+  # typecheck and every test shard to have passed before any wheel is uploaded.
   build-wheel:
     name: Build Wheel (${{ matrix.name }})
     needs: scope
@@ -964,23 +966,26 @@ jobs:
       contents: read
     strategy:
       fail-fast: false  # Don't cancel other builds if one fails/is cancelled
-      # A ceiling, not a cut: three ~1-minute legs on three different runner
-      # pools. max-parallel cannot hold back one pool, so a lower number would
-      # only queue the macOS leg behind the Linux one.
+      # A ceiling, not a cut: three ~1-minute legs.
       max-parallel: 3
       matrix:
         include:
-          # macos-15 (Apple Silicon): GitHub is browning out macos-14 ahead of its
-          # 2026-11-02 retirement (actions/runner-images#13518), refusing the job
-          # with zero steps. The wheel's tag is pinned in setup.py
-          # (macosx_11_0_arm64), so the runner's OS version does not narrow it.
-          - os: macos-15
+          # The Mac's wheel is packed on Linux. Nothing of the Mac app is built or
+          # run here, it is only copied, and publish-wheels waits for this leg: on
+          # 2026-12-24 GitHub had no free Apple-silicon machine for hours. Packed
+          # this way from v3.1.1-stable it had the same 1,600 files, byte for byte,
+          # as the wheel a Mac had made.
+          - os: ubuntu-latest
             name: macOS ARM64
-          # macOS Intel: built and uploaded manually (GitHub runner capacity issues)
+            tag: macosx_11_0_arm64
+            client: macosx_11_0_arm64  # the platform pip is told to fetch the client for
+          # macOS Intel: built and uploaded manually
           - os: ubuntu-latest
             name: Linux x64
+            tag: manylinux2014_x86_64
           - os: windows-latest
             name: Windows x64
+            tag: win_amd64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -1029,12 +1034,14 @@ jobs:
         # client version instead. The failure it prevents is unchanged -- a stale
         # jar shipping as fresh, reaching users as "Node is vX - app built for Y".
         shell: bash
+        env:
+          FOR: ${{ matrix.client }}
         run: |
           set -euo pipefail
           CLIENT_VERSION=$(grep -oE '^ciris-client==[0-9.]+' requirements.txt | cut -d= -f3)
           [ -n "$CLIENT_VERSION" ] || { echo "::error::no ciris-client== pin in requirements.txt"; exit 1; }
 
-          python -m pip download "ciris-client==${CLIENT_VERSION}" --no-deps -d /tmp/clientwheel
+          python -m pip download "ciris-client==${CLIENT_VERSION}" --no-deps ${FOR:+--only-binary=:all: --platform "$FOR"} -d /tmp/clientwheel
           # The freshness assertion lives in the script: upstream names the jar
           # for its own product version (client 0.5.192 -> CIRIS-*-1.5.192.jar),
           # so a naive "does the filename contain 0.5.192" check fails on every
@@ -1066,6 +1073,7 @@ jobs:
         run: |
           WHEEL_FILE=$(ls dist/*.whl)
           echo "Wheel: $WHEEL_FILE"
+          [[ "$WHEEL_FILE" == *-${{ matrix.tag }}.whl ]] || { echo "::error::this leg makes the wheel for ${{ matrix.tag }}"; exit 1; }
           # Python's zipfile, not unzip: GitHub's Windows images do not always carry unzip.
           python - "$WHEEL_FILE" <<'PY'
           import sys, zipfile
@@ -1079,7 +1087,7 @@ jobs:
       - name: Upload wheel artifact
         uses: actions/upload-artifact@v6
         with:
-          name: wheel-${{ matrix.os }}
+          name: wheel-${{ matrix.tag }}
           path: dist/*.whl
           retention-days: 30
 
@@ -1195,6 +1203,8 @@ jobs:
           # client pins) must agree too -- a tag on a half-bumped tree is the
           # same incomplete release this gate exists to stop.
           python3 tools/dev/check_version_alignment.py
+          # The iPhone app runs the engine inside a committed bundle: it has to be this one, file by file.
+          python3 tools/dev/check_ios_bundle_engine.py
           # Only a commit that is on main may be released: a tag pushed on an
           # unmerged branch would otherwise publish code nobody reviewed.
           git fetch --no-tags origin main
@@ -1215,7 +1225,9 @@ jobs:
     # passed, tests must have passed AND all wheels must have built.
     # register-build / deploy / android-release transitively depend on this
     # through their `needs` chains.
-    needs: [release-gate, test-summary, build-wheel, build-wheel-headless]
+    # The tests themselves, not `test-summary`: that job only works out statistics, and its coverage report held the
+    # upload of 3.1.1 for an hour with every test green (2026-12-23).
+    needs: [release-gate, typecheck, test, build-wheel, build-wheel-headless]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && endsWith(github.ref, '-stable') && github.repository == 'CIRISAI/CIRISAgent'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -1295,9 +1307,9 @@ jobs:
     if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.image != 'false') }}
     # Runs in parallel with tests; gated downstream by `register-build`
     # (which needs both this job and `publish-wheels`, and `publish-wheels`
-    # carries the test-summary gate).
+    # needs the tests).
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
@@ -1373,6 +1385,21 @@ jobs:
             type=sha
             type=raw,value=${{ steps.version.outputs.version }},enable=${{ steps.version.outputs.release == 'true' }}
             type=raw,value=latest,enable=${{ steps.version.outputs.release == 'true' }}
+
+      # CIRISManager deploys what is pushed here, so it is run first the way a hosted agent runs: started, claimed from
+      # another machine, stopped, started again. The push below takes the same layers from the builder.
+      - name: Build the image to try it
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./docker/agent/Dockerfile
+          load: true
+          tags: ciris-agent:to-try
+          cache-from: type=gha
+          platforms: linux/amd64
+
+      - name: The image runs as a hosted agent
+        run: python3 -m tools.qa_runner.docker_image_check --image ciris-agent:to-try
 
       - name: Build and push Docker image
         uses: docker/build-push-action@v5
@@ -1641,6 +1668,8 @@ jobs:
           draft: false
           prerelease: false
           generate_release_notes: true
+          # Above the generated notes. SignPath's terms ask for it on every page something is downloaded from.
+          body: "**Code signing policy:** https://github.com/CIRISAI/CIRISAgent#code-signing-policy"
           files: |
             apps/android/build/outputs/apk/debug/CIRIS-${{ steps.version.outputs.version }}-debug.apk
         env:

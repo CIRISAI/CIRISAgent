@@ -6,7 +6,7 @@ over every thought of the task.
 
 **The digest of one call's manifest** is the SHA-256 of the RFC 8785 bytes of the ``context_manifest`` object as it
 is sealed, with its top-level ``subject_id_form``, every segment's ``authn.subject_id`` and every guard violation's
-``detail`` removed (the three things that differ between ``detailed`` and ``full_traces``).
+``detail`` removed. Below ``full_traces`` the digests of written text are gone from it before (``written_words.py``).
 "As it is sealed" matters: the seal drops every null, ``""``, ``[]`` and ``{}`` member (lens-core
 ``capture/seal.rs::strip_empty``), so the digest is taken over the same reduced object, or a holder of the trace
 could not recompute it. ``strip_empty`` here is that rule.
@@ -72,8 +72,8 @@ def digest_of(value: Any) -> str:
 
 def manifest_digest(sealed_manifest: Dict[str, Any]) -> str:
     """The digest of one call's context manifest, from the manifest as a level seals it (``detailed`` or
-    ``full_traces``): the three things that differ between the levels are removed first (``subject_id_form``, each
-    segment's ``authn.subject_id``, each guard violation's ``detail``)."""
+    ``full_traces``), without ``subject_id_form``, each segment's ``authn.subject_id`` and each guard violation's
+    ``detail``."""
     reduced = strip_empty(sealed_manifest)
     reduced.pop("subject_id_form", None)
     for segment in reduced.get("segments") or []:

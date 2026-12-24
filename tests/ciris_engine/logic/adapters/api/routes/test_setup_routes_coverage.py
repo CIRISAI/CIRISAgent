@@ -456,40 +456,6 @@ class TestDetectOllama:
         assert _detect_ollama("") is False
 
 
-class TestGetProviderBaseUrl:
-    """Tests for _get_provider_base_url helper."""
-
-    def test_known_provider_groq(self):
-        from ciris_engine.logic.adapters.api.routes.setup import _get_provider_base_url
-
-        assert _get_provider_base_url("groq", None) == "https://api.groq.com/openai/v1"
-
-    def test_known_provider_together(self):
-        from ciris_engine.logic.adapters.api.routes.setup import _get_provider_base_url
-
-        assert _get_provider_base_url("together", None) == "https://api.together.xyz/v1"
-
-    def test_known_provider_openrouter(self):
-        from ciris_engine.logic.adapters.api.routes.setup import _get_provider_base_url
-
-        assert _get_provider_base_url("openrouter", None) == "https://openrouter.ai/api/v1"
-
-    def test_custom_url_overrides_default(self):
-        from ciris_engine.logic.adapters.api.routes.setup import _get_provider_base_url
-
-        assert _get_provider_base_url("groq", "https://custom.url/v1") == "https://custom.url/v1"
-
-    def test_unknown_provider_no_url(self):
-        from ciris_engine.logic.adapters.api.routes.setup import _get_provider_base_url
-
-        assert _get_provider_base_url("openai", None) is None
-
-    def test_unknown_provider_with_url(self):
-        from ciris_engine.logic.adapters.api.routes.setup import _get_provider_base_url
-
-        assert _get_provider_base_url("other", "https://my-api.com/v1") == "https://my-api.com/v1"
-
-
 class TestAnnotateModelsWithCapabilities:
     """Tests for _annotate_models_with_capabilities helper."""
 
@@ -760,7 +726,7 @@ class TestFetchLiveModels:
             return_value=[LiveModelInfo(id="gpt-4o", display_name="gpt-4o", source="live")],
         ) as mock_openai:
             result = await _fetch_live_models(config)
-            mock_openai.assert_called_once_with("sk-test123", None)
+            mock_openai.assert_called_once_with("sk-test123", "https://api.openai.com/v1")
             assert len(result) == 1
 
     @pytest.mark.asyncio

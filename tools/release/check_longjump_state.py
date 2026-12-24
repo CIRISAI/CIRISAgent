@@ -1,123 +1,96 @@
 #!/usr/bin/env python3
-"""After a long-jump upgrade, did the agent's IDENTITY survive?
+"""After a long upgrade: is what the old database held still there?
 
-Booting is not the test. The failure that reached users boots GREEN: both
-listeners answer 200, the incidents log holds nothing above INFO, and the
-pre-existing owner simply cannot log in. Reproduced 2.7.9 → 2.9.14 — `wa_cert`
-comes back empty and the only rows in the store are freshly-minted adapter
-observers (`apiplatform_observer`, `wallet_observer`, …). 2.7.9 predates the
-substrate, so its users lived in the old Python tables and nothing carries them
-across.
+A healthy start does not show it. An agent that opened a new store beside the old one, or lost the owner's account on the
+way, answers every health check like a new installation (2.7.9 to 2.9.14 did exactly that). So the job counts before the
+start and after it: the accounts of people, by name and switched on, and the rows a person would miss. A start may add
+rows; it may not lose one.
 
-A health check cannot see that. It is a fresh install wearing the old data
-directory's clothes, and every signal says success.
+    check_longjump_state.py --home DIR --emit-baseline FILE     before the start
+    check_longjump_state.py --home DIR --baseline FILE          after it
 
-So this asserts the thing a health check cannot: a human-owned WA certificate is
-still present after the upgrade. Adapter observers do not count — they are minted
-at every boot, so counting them would make this pass on an empty store, which is
-exactly the state it exists to catch.
-
-Exit 0 = an owner survived SOMEWHERE on disk. Exit 1 = the operator is locked out
-of a healthy-looking agent.
-
-"Somewhere" is deliberate: this asserts the credentials still EXIST, which is what
-makes the failure recoverable. Whether the running code can READ them is a
-separate question, and conflating the two is exactly the error that made me
-report data loss when the rows were intact in a file nothing opened.
+Exit 0 when everything is there. The keys of a captured agent are never part of what is kept on GitHub, so whether the
+device is still the same one is not tested here; the Android update test does that.
 """
 
 from __future__ import annotations
 
 import argparse
-import glob
+import json
 import sqlite3
 import sys
 from pathlib import Path
+from typing import Dict, List, TypedDict
 
-#: Certs the agent mints for itself on every boot. Their presence proves nothing
-#: about upgrade fidelity; only a human-owned cert does.
-MINTED_SUFFIXES = ("_observer",)
+#: The accounts, by the names the table has had.
+ACCOUNTS = ("cirislens_wa_cert", "wa_cert")
+#: Accounts the agent makes for itself at every start show nothing.
+MINTED_SUFFIX = "_observer"
 MINTED_NAMES = {"CIRIS System Authority"}
+#: What a person would miss: the agent's memory, what it was asked, what it thought, every signed statement, every key.
+KEPT = ("cirisgraph_nodes", "cirislens_tasks", "cirislens_thoughts", "ceg_statements", "federation_keys")
 
 
-def human_certs(db: Path) -> tuple[list[str], list[str]]:
-    """(human-owned names, all names) from a wa_cert table, tolerant of shape."""
-    try:
-        conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
-        rows = [r[0] for r in conn.execute("select name from wa_cert") if r[0]]
-    except sqlite3.Error:
-        return [], []
-    human = [
-        n for n in rows
-        if not n.endswith(MINTED_SUFFIXES) and n not in MINTED_NAMES
+class Held(TypedDict):
+    people: List[str]
+    rows: Dict[str, int]
+
+
+def held(home: Path) -> Held:
+    """What the agent's database under `home` holds."""
+    found = [p for p in home.rglob("ciris_engine.db") if p.is_file()]
+    if len(found) != 1:
+        raise SystemExit(
+            f"::error::one ciris_engine.db was expected under {home}, found {len(found)}: nothing was tested"
+        )
+    with sqlite3.connect(f"{found[0].resolve().as_uri()}?mode=ro", uri=True) as db:
+        tables = {str(r[0]) for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        names = {
+            str(name)
+            for table in ACCOUNTS
+            if table in tables
+            for (name,) in db.execute(f"SELECT name FROM {table} WHERE active")  # nosec B608 - names from above
+        }
+        rows = {
+            t: int(db.execute(f"SELECT count(*) FROM {t}").fetchone()[0]) for t in KEPT if t in tables
+        }  # nosec B608
+    return {"people": sorted(n for n in names if not n.endswith(MINTED_SUFFIX) and n not in MINTED_NAMES), "rows": rows}
+
+
+def lost(before: Held, after: Held) -> List[str]:
+    """What is missing after the start, in words."""
+    said = [
+        f"the account of {name!r} is gone or switched off" for name in before["people"] if name not in after["people"]
     ]
-    return human, rows
+    return said + [
+        f"{table}: {count} rows before, {after['rows'].get(table, 0)} after"
+        for table, count in before["rows"].items()
+        if after["rows"].get(table, 0) < count
+    ]
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--home", default="/tmp/fixture", help="CIRIS_HOME the agent booted against")
-    ap.add_argument(
-        "--baseline",
-        help="owner names present BEFORE boot (comma-separated). Without it this "
-             "cannot tell 'the upgrade lost the owner' from 'the fixture never had "
-             "one' — and it failed a memory-burst fixture for the second while "
-             "reporting the first, which is a false alarm dressed as a data-loss "
-             "report. Run with --emit-baseline before boot to produce it.",
-    )
-    ap.add_argument(
-        "--emit-baseline",
-        action="store_true",
-        help="print the owner names found and exit 0, for capture before boot",
-    )
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--home", type=Path, required=True, help="the folder with the agent's database")
+    what = ap.add_mutually_exclusive_group(required=True)
+    what.add_argument("--emit-baseline", type=Path, metavar="FILE")
+    what.add_argument("--baseline", type=Path, metavar="FILE")
     args = ap.parse_args()
 
-    # BOTH databases, because which one holds wa_cert is version-dependent —
-    # that is the whole bug. 2.7.x's auth store took an explicit db_path and the
-    # caller passed the AUDIT database, so `wa_cert` lives in ciris_audit.db
-    # there; 2.9.x reads the persist engine, backed by ciris_engine.db. Looking
-    # in only one is how I first misdiagnosed this as data loss: engine.wa_cert
-    # was empty and the owner was sitting untouched in the audit file.
-    dbs = [
-        Path(p)
-        for pattern in ("ciris_engine.db", "ciris_audit.db")
-        for p in glob.glob(f"{args.home}/**/{pattern}", recursive=True)
-    ]
-    if not dbs:
-        print(f"::error::No ciris_engine.db under {args.home} — the fixture did not "
-              f"unpack, so this job proved nothing. Failing rather than reporting a pass.")
-        return 1
-
-    found: list[str] = []
-    for db in dbs:
-        human, allnames = human_certs(db)
-        print(f"{db}: {len(allnames)} cert(s) — {allnames[:8]}")
-        found.extend(human)
-
+    now = held(args.home)
+    print(json.dumps(now))
     if args.emit_baseline:
-        print("BASELINE=" + ",".join(sorted(set(found))))
+        if not now["people"] or not any(now["rows"].values()):
+            print(
+                "::error::the old database has no account of a person, or no rows: it cannot show that anything survives"
+            )
+            return 1
+        args.emit_baseline.write_text(json.dumps(now), encoding="utf-8")
         return 0
-
-    if found:
-        print(f"owner survived the upgrade: {found[0]}")
-        return 0
-
-    baseline = [n for n in (args.baseline or "").split(",") if n]
-    if not baseline:
-        # NOT A FAILURE. A fixture with no owner before the upgrade cannot show
-        # one being lost by it. Saying so is the honest result; failing here would
-        # train everyone to ignore this job, which is worse than not having it.
-        print("::warning::This fixture carries no human-owned cert to begin with, so "
-              "identity survival is untestable against it. The boot succeeded. Capture "
-              "a fixture from a configured agent (one that completed setup) to exercise "
-              "this assertion.")
-        return 0
-
-    print(f"::error::FAILURE MODE 2 — owner(s) {baseline} were present BEFORE the upgrade and are gone after.")
-    print("::error::The agent reports healthy and the pre-existing operator cannot log in.")
-    print("::error::Only self-minted adapter observers are present, which is the signature")
-    print("::error::of a fresh install over an old data directory rather than an upgrade.")
-    return 1
+    missing = lost(json.loads(args.baseline.read_text(encoding="utf-8")), now)
+    for line in missing:
+        print(f"::error::{line}")
+    return 1 if missing else 0
 
 
 if __name__ == "__main__":

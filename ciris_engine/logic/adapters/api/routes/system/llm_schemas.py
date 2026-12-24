@@ -252,7 +252,9 @@ class AddProviderRequest(BaseModel):
 
     provider_id: str = Field(..., description="Provider type: openai, anthropic, local, etc.")
     name: Optional[str] = Field(None, description="Display name (auto-generated if not provided)")
-    base_url: str = Field(..., description="Base URL for the provider API")
+    base_url: Optional[str] = Field(
+        None, description="Base URL for the provider API. Omit it for a provider known by name; any other needs one"
+    )
     model: Optional[str] = Field(None, description="Default model to use")
     api_key: Optional[str] = Field(None, description="API key (empty for local servers)")
     priority: ProviderPriority = Field(ProviderPriority.FALLBACK, description="Provider priority")

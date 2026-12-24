@@ -45,8 +45,8 @@ android {
         applicationId "ai.ciris.mobile"
         minSdk 24
         targetSdk 36
-        versionCode 247
-        versionName "3.1.1"
+        versionCode 248
+        versionName "3.1.2"
 
         ndk {
             // Include x86_64 for emulator testing (Chaquopy reads abiFilters at config time)
@@ -79,7 +79,7 @@ android {
                 // installs the Android-bundled Python raises ModuleNotFound
                 // on `from ciris_persist import …` / `import ciris_edge` at
                 // boot, and `/v1/federation/identity` 503s the UI.
-                install "ciris-server==0.7.7"  // ONE substrate wheel — #979/#984 refloat (2026-08-02): mint_location_proof (CIRISServer#341, §0.8.1 rough-only bound enforced at mint) + sign_object/verify_object (detached artifact signing, label sealed in the envelope). EXACT pin, lockstep with requirements.txt (tools/update_substrate_libs.py --lib server). Android wheels sha256-verified in client/androidApp/wheels/.
+                install "ciris-server==0.7.8"  // ONE substrate wheel — #979/#984 refloat (2026-08-02): mint_location_proof (CIRISServer#341, §0.8.1 rough-only bound enforced at mint) + sign_object/verify_object (detached artifact signing, label sealed in the envelope). EXACT pin, lockstep with requirements.txt (tools/update_substrate_libs.py --lib server). Android wheels sha256-verified in client/androidApp/wheels/.
                 // The client the server wheel pulls in, pinned to the .aar this APK links. ciris-server 0.7.5
                 // widens its client bound to allow 0.7.0; unpinned, pip here would take the newest while the
                 // app links the requirements.txt pin.
@@ -161,11 +161,9 @@ android {
         release {
             signingConfig signingConfigs.release
             resValue "string", "app_name", "CIRIS"
-            // Temporarily disabled due to R8 race condition bug (NoSuchFileException: base.jar)
-            // TODO: Re-enable when AGP is updated to fix this issue
-            minifyEnabled false
-            shrinkResources false
-            // proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
             // Disable test mode in release builds
             buildConfigField "boolean", "TEST_MODE_ENABLED", "false"
         }
@@ -177,6 +175,17 @@ android {
             // Enable test automation server for UI testing (act, screenshot endpoints)
             buildConfigField "boolean", "TEST_MODE_ENABLED", "true"
             // Use default debug signing config
+        }
+
+        // What the tests drive, made the way the release is: not debuggable, and shrunk, optimized and renamed by the
+        // same rules. A name R8 took away is then missed in a test and not on a phone.
+        shrunk {
+            initWith debug
+            debuggable false
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+            matchingFallbacks = ["release"]
         }
     }
 
@@ -525,6 +534,14 @@ dependencies {
     implementation "androidx.browser:browser:1.7.0"
     implementation "androidx.work:work-runtime-ktx:2.9.0"
     implementation "io.coil-kt:coil-compose:2.5.0"
+
+    // The client's QR scanner (add a device or a contact). Its .aar has no POM, so
+    // nothing brings these in; without them it says "This build of the app can't scan
+    // codes" (#1497). Versions: the client's own, in its client/shared/build.gradle.kts.
+    implementation "androidx.camera:camera-camera2:1.4.2"
+    implementation "androidx.camera:camera-lifecycle:1.4.2"
+    implementation "androidx.camera:camera-view:1.4.2"
+    implementation "com.google.zxing:core:3.5.4"
 
     implementation "com.yubico.yubikit:android:3.1.0"
     implementation "com.yubico.yubikit:piv:3.1.0"

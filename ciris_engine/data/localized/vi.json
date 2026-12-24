@@ -1972,14 +1972,6 @@
     "wallet_memo_placeholder": "Placeholder Ghi chú",
     "wallet_needs_gas": "Cần Gas",
     "wallet_network": "Mạng: {network}",
-    "wallet_paymaster_active": "Paymaster Hoạt động",
-    "wallet_paymaster_configure": "Cấu hình Paymaster",
-    "wallet_paymaster_hint": "Gợi ý Paymaster",
-    "wallet_paymaster_inactive": "Paymaster Không hoạt động",
-    "wallet_paymaster_key_label": "Nhãn Khóa Paymaster",
-    "wallet_paymaster_key_missing": "Khóa Paymaster Bị thiếu",
-    "wallet_paymaster_key_set": "Khóa Paymaster Được đặt",
-    "wallet_paymaster_save": "Lưu Paymaster",
     "wallet_receive_only": "Chỉ Nhận",
     "wallet_recipient": "Người nhận",
     "wallet_send_currency": "Gửi {currency}",
@@ -5374,7 +5366,20 @@
     "contacts_removed_everywhere": "Đã gỡ {who} khỏi danh sách liên hệ của bạn trên tất cả thiết bị của bạn.",
     "contacts_removed_here_only": "Đã gỡ {who} khỏi danh sách liên hệ của thiết bị này. Các thiết bị khác của bạn có thể vẫn hiển thị họ.",
     "setup_you_name_before": "Đây là tên bạn đã dùng trước đây. Hãy giữ nguyên để giữ CIRIS ID của bạn.",
-    "setup_you_name_before_changed": "Với tên khác, bạn sẽ có CIRIS ID mới và những người bạn quen sẽ không nhận ra bạn."
+    "setup_you_name_before_changed": "Với tên khác, bạn sẽ có CIRIS ID mới và những người bạn quen sẽ không nhận ra bạn.",
+    "chat_wait_long": "Việc này đang mất nhiều thời gian hơn bình thường. Bạn có thể đợi ở đây, hoặc rời đi rồi quay lại sau.",
+    "common_look_again": "Xem lại",
+    "chats_getting": "Thiết bị này vẫn đang nhận các cuộc trò chuyện và liên hệ của bạn từ thiết bị khác của bạn.",
+    "chats_other_device_silent": "Thiết bị khác của bạn không phản hồi. Có thể trên đó đã có cuộc trò chuyện với người này.",
+    "chats_getting_silent": "Thiết bị này vẫn đang nhận các cuộc trò chuyện và liên hệ của bạn, nhưng thiết bị khác của bạn không phản hồi. Hãy mở CIRIS trên thiết bị đó.",
+    "chats_none_with_them": "Bạn chưa có cuộc trò chuyện nào với người này.",
+    "chats_not_known_with_them": "Chưa rõ bạn có cuộc trò chuyện với người này hay không. Hãy thử lại sau giây lát.",
+    "contact_source_request": "Từ một yêu cầu liên hệ",
+    "contact_source_other_device": "Đã thêm trên thiết bị khác của bạn",
+    "contact_source_device": "Đã thêm trên {device}",
+    "contact_source_code": "Đã thêm bằng mã liên hệ của họ",
+    "contact_source_group": "Từ một nhóm mà cả hai cùng tham gia",
+    "contact_source_id": "Đã thêm bằng ID liên kết của họ"
   },
   "network": {
     "title": "Mạng",
@@ -8070,7 +8075,9 @@
     "still_trying": "Lời mời vẫn chưa được gửi đi. Thiết bị này tự tiếp tục thử.",
     "still_preparing": "Cuộc trò chuyện này vẫn đang được chuẩn bị trên thiết bị này. Hãy thử lại sau giây lát.",
     "not_found": "Không có yêu cầu như vậy trên thiết bị này.",
-    "owner_only": "Chỉ bạn mới có thể xem và thay đổi các yêu cầu kết nối của mình."
+    "owner_only": "Chỉ bạn mới có thể xem và thay đổi các yêu cầu kết nối của mình.",
+    "getting_chats": "Thiết bị này vẫn đang nhận các cuộc trò chuyện của bạn từ thiết bị khác của bạn.",
+    "someone_unproven": "Thiết bị này vẫn đang kiểm tra xem ai đang ở trong cuộc trò chuyện của bạn với người này. Cho đến lúc đó, thiết bị sẽ không mở cuộc trò chuyện khác."
   },
   "rooms": {
     "device_not_live": "Thiết bị đó không còn hoạt động nữa."

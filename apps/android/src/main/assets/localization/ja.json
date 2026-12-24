@@ -1695,14 +1695,6 @@
     "startup_server_ready": "サーバー準備完了",
     "wallet_experimental_title": "実験的機能",
     "wallet_experimental_warning": "このウォレットは実験的機能です。このアドレスに大きな金額を送金しないでください。少額のテストにのみ使用してください。",
-    "wallet_paymaster_active": "ガスレス送金が有効",
-    "wallet_paymaster_inactive": "ガスレス送金利用不可 - ガスにはETHが必要",
-    "wallet_paymaster_key_set": "Paymaster Key: 設定済み",
-    "wallet_paymaster_key_missing": "Paymaster Key: 未設定",
-    "wallet_paymaster_configure": "Paymaster Key を設定",
-    "wallet_paymaster_hint": "ガスレスUSDC送金を有効にするにはEtherspot Arka APIキーを入力してください",
-    "wallet_paymaster_key_label": "Arka APIキー",
-    "wallet_paymaster_save": "キーを保存",
     "interact_viz_execute": "実行",
     "interact_viz_complete": "完了",
     "adapter_reauth_required": "再認証が必要です",
@@ -5039,7 +5031,20 @@
     "contacts_removed_everywhere": "{who} をあなたのすべてのデバイスの連絡先から削除しました。",
     "contacts_removed_here_only": "{who} をこのデバイスの連絡先から削除しました。ほかのデバイスにはまだ表示されている場合があります。",
     "setup_you_name_before": "これは以前に使っていた名前です。CIRIS IDを維持するには、このままにしてください。",
-    "setup_you_name_before_changed": "別の名前にすると新しいCIRIS IDになり、知り合いの人たちはあなただとわかりません。"
+    "setup_you_name_before_changed": "別の名前にすると新しいCIRIS IDになり、知り合いの人たちはあなただとわかりません。",
+    "chat_wait_long": "通常より時間がかかっています。ここで待つことも、いったん離れて後で戻ることもできます。",
+    "common_look_again": "もう一度確認",
+    "chats_getting": "このデバイスは、もう一方のデバイスからチャットと連絡先をまだ受け取っています。",
+    "chats_other_device_silent": "もう一方のデバイスが応答していません。そのデバイスには、この相手とのチャットがすでにあるかもしれません。",
+    "chats_getting_silent": "このデバイスはチャットと連絡先をまだ受け取っていますが、もう一方のデバイスが応答していません。そのデバイスで CIRIS を開いてください。",
+    "chats_none_with_them": "この相手とのチャットはまだありません。",
+    "chats_not_known_with_them": "この相手とのチャットがあるかどうかはまだ分かりません。しばらくしてからもう一度お試しください。",
+    "contact_source_request": "連絡先リクエストから",
+    "contact_source_other_device": "もう一方のデバイスで追加",
+    "contact_source_device": "{device}で追加",
+    "contact_source_code": "相手の連絡先コードで追加",
+    "contact_source_group": "二人とも参加しているグループから",
+    "contact_source_id": "相手のフェデレーション ID で追加"
   },
   "prompts": {
     "formatters": {
@@ -8070,7 +8075,9 @@
     "still_trying": "招待はまだ送信されていません。このデバイスは自動的に再試行し続けます。",
     "still_preparing": "このチャットは、このデバイスでまだ準備中です。しばらくしてからもう一度お試しください。",
     "not_found": "このデバイスにはそのようなリクエストはありません。",
-    "owner_only": "接続リクエストを表示・変更できるのはあなただけです。"
+    "owner_only": "接続リクエストを表示・変更できるのはあなただけです。",
+    "getting_chats": "このデバイスは、もう一方のデバイスからチャットをまだ受け取っています。",
+    "someone_unproven": "このデバイスは、この相手とのチャットに誰がいるかをまだ確認しています。確認が終わるまで、別のチャットは開きません。"
   },
   "rooms": {
     "device_not_live": "そのデバイスはもう有効ではありません。"

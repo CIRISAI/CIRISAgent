@@ -9,9 +9,20 @@ import re
 from pathlib import Path
 from typing import Dict, Optional
 
+from dotenv import dotenv_values
 from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
+from ciris_engine.logic.config.llm_addresses import (
+    KEY_OWNERS,
+    NAMED_PROVIDERS,
+    NoProviderAddress,
+    address_for,
+    has_own_sdk,
+    host_of,
+    provider_key,
+)
+from ciris_engine.logic.config.llm_budget import LOCAL_PROVIDER_IDS
 from ciris_engine.schemas.api.responses import SuccessResponse
 
 from .._common import RESPONSES_401_500, RESPONSES_403, RESPONSES_500, AuthAdminDep
@@ -145,6 +156,44 @@ def _validate_config_path(config_path: Path) -> Path:
     raise ValueError(f"Config path not in allowed directory: {resolved}")
 
 
+def _saved_host(saved: Dict[str, Optional[str]]) -> str:
+    """The host the key saved in .env as OPENAI_API_KEY is for; "" when that is not known."""
+    declared = saved.get("LLM_PROVIDER") or "openai"
+    if has_own_sdk(declared):
+        return ""  # beside an Anthropic or Google key, it is what some earlier provider left
+    try:
+        return host_of(address_for(declared, saved.get("OPENAI_API_BASE")))
+    except NoProviderAddress:
+        return ""
+
+
+def _key_to_save(body: "UpdateLlmConfigRequest", address: str, saved: Dict[str, Optional[str]]) -> Optional[str]:
+    """The key to write for this provider, or None to keep the saved one.
+
+    A SAVED KEY STAYS WITH THE HOST IT WAS SAVED FOR. Omitting the key means "keep it", and with another provider
+    named in the same request that handed the old provider's key to the new one.
+
+    Raises:
+        ValueError: a sentence for the person, when this provider needs a key of its own.
+    """
+    not_theirs = KEY_OWNERS.refusal(address, body.llm_api_key)
+    if not_theirs:
+        raise ValueError(not_theirs)
+    if body.llm_api_key:
+        return body.llm_api_key
+
+    provider = provider_key(body.llm_provider)
+    if has_own_sdk(provider):
+        if any(saved.get(name) for name in _PROVIDER_KEY_VARS[provider]):
+            return None
+    elif host_of(address) == _saved_host(saved):
+        return None
+    elif provider in LOCAL_PROVIDER_IDS:
+        return "local"  # as setup writes it: a server of the person's own is not given the last provider's key
+    known = NAMED_PROVIDERS.get(provider)
+    raise ValueError(f"Enter {f'your {known.name} key' if known else f'the key for {host_of(address)}'}.")
+
+
 class UpdateLlmConfigRequest(BaseModel):
     """Request to update LLM configuration only."""
 
@@ -180,6 +229,9 @@ _BASE_URL_PATTERNS: list[tuple[str, str]] = [
     ("mistral.ai", "mistral"),
     ("deepseek.com", "deepseek"),
     ("cohere", "cohere"),
+    ("deepinfra.com", "deepinfra"),
+    ("//api.x.ai", "xai"),
+    ("//api.openai.com", "openai"),
     ("localhost", "local"),
     ("127.0.0.1", "local"),
 ]
@@ -415,8 +467,6 @@ async def update_llm_config(
     """
     from ciris_engine.logic.setup.first_run import get_default_config_path
 
-    from .llm_validation import _get_provider_base_url
-
     _ = auth  # Used for auth enforcement
 
     try:
@@ -440,10 +490,12 @@ async def update_llm_config(
         # This breaks the taint chain from HTTP request to file write.
         try:
             safe_provider = _validate_provider_name(body.llm_provider)
-        except ValueError as e:
+            address = address_for(body.llm_provider, body.llm_base_url)
+            new_key = _key_to_save(body, address, dotenv_values(config_path))
+        except ValueError as e:  # NoProviderAddress is one
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
-        safe_api_key = _sanitize_env_value(body.llm_api_key) if body.llm_api_key else None
+        safe_api_key = _sanitize_env_value(new_key) if new_key else None
         safe_model = _sanitize_env_value(body.llm_model) if body.llm_model else None
 
         # Read existing .env content
@@ -457,8 +509,10 @@ async def update_llm_config(
         updated_base = False
         updated_model = False
 
-        # Get the effective base URL (use provider default if not specified)
-        raw_base_url = _get_provider_base_url(body.llm_provider, body.llm_base_url) or ""
+        # THE ADDRESS IS ALWAYS WRITTEN, OpenAI's too. The running agent takes this file up without a restart, and a
+        # variable that is only commented out keeps its old value in the process: a new OpenAI key was sent to Groq,
+        # the provider before it. Anthropic and Google read none: their SDKs know their own.
+        raw_base_url = (body.llm_base_url or "") if has_own_sdk(body.llm_provider) else address
         safe_base_url = _sanitize_env_value(raw_base_url) if raw_base_url else ""
 
         # Determine which API key env var to use based on provider

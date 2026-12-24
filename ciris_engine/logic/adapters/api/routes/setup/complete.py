@@ -17,6 +17,7 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, status
 
 from ciris_engine.logic.config.db_paths import get_sqlite_db_full_path
+from ciris_engine.logic.config.llm_addresses import NoProviderAddress, address_for, has_own_sdk, provider_key
 from ciris_engine.logic.setup.wizard import render_env_file
 from ciris_engine.logic.utils.env_file import env_line, write_env_file
 from ciris_engine.logic.utils.node_ownership import binding_in_place, claim_pin_file
@@ -42,7 +43,6 @@ SETUP_REFUSAL_409: Dict[int | str, Dict[str, Any]] = {
 }
 from .dependencies import SetupOnlyDep
 from .helpers import _validate_system_admin_password
-from .llm_validation import _get_provider_base_url
 from .models import SetupCompleteRequest, SetupCompleteResponse
 
 logger = logging.getLogger(__name__)
@@ -651,9 +651,26 @@ def _has_usable_llm_provider(setup: SetupCompleteRequest) -> bool:
     provider = (setup.llm_provider or "").strip().lower()
     if not provider or provider == "none":
         return False
-    if provider in KEYLESS_LLM_PROVIDERS:
-        return True
-    return bool((setup.llm_api_key or "").strip())
+    try:
+        address_for(provider, setup.llm_base_url)
+    except NoProviderAddress:
+        return False
+    return provider in KEYLESS_LLM_PROVIDERS or bool((setup.llm_api_key or "").strip())
+
+
+def _address_to_write(setup: SetupCompleteRequest) -> str:
+    """The address to write beside the key: the one typed, else the provider's own, so that .env says where it goes.
+
+    "" where none is written: OpenAI (OPENAI_API_KEY without an address is OpenAI's, and always was), a provider with
+    an SDK of its own, and one without any address, which `_has_usable_llm_provider` has refused.
+    """
+    provider = setup.llm_provider or ""
+    if setup.llm_base_url or has_own_sdk(provider) or provider_key(provider) == "openai":
+        return setup.llm_base_url or ""
+    try:
+        return address_for(provider)
+    except NoProviderAddress:
+        return ""
 
 
 def _write_llm_availability_config(f: Any, setup: SetupCompleteRequest) -> None:
@@ -815,7 +832,7 @@ def _save_setup_config(setup: SetupCompleteRequest) -> Path:
     Returns:
         Path where config was saved
     """
-    llm_base_url = _get_provider_base_url(setup.llm_provider or "", setup.llm_base_url) or ""
+    llm_base_url = _address_to_write(setup)
 
     # For local providers, use "local" as placeholder API key if none provided
     # mobile_local provider doesn't need an API key - it runs on-device

@@ -1695,14 +1695,6 @@
     "startup_server_ready": "서버 준비 완료",
     "wallet_experimental_title": "실험적 기능",
     "wallet_experimental_warning": "이 지갑은 실험적 기능입니다. 이 주소로 상당한 금액을 보내지 마십시오. 소액 테스트에만 사용하십시오.",
-    "wallet_paymaster_active": "가스 없는 전송 활성화됨",
-    "wallet_paymaster_inactive": "가스 없는 전송 불가 - 가스에 ETH 필요",
-    "wallet_paymaster_key_set": "Paymaster Key: 구성됨",
-    "wallet_paymaster_key_missing": "Paymaster Key: 구성되지 않음",
-    "wallet_paymaster_configure": "Paymaster Key 구성",
-    "wallet_paymaster_hint": "가스 없는 USDC 전송을 활성화하려면 Etherspot Arka API 키를 입력하세요",
-    "wallet_paymaster_key_label": "Arka API 키",
-    "wallet_paymaster_save": "키 저장",
     "interact_viz_execute": "실행",
     "interact_viz_complete": "완료",
     "adapter_reauth_required": "재인증이 필요합니다",
@@ -5039,7 +5031,20 @@
     "contacts_removed_everywhere": "{who}님을 사용자의 모든 기기의 연락처에서 제거했습니다.",
     "contacts_removed_here_only": "{who}님을 이 기기의 연락처에서 제거했습니다. 다른 기기에는 아직 표시될 수 있습니다.",
     "setup_you_name_before": "이전에 사용한 이름입니다. CIRIS ID를 유지하려면 그대로 두세요.",
-    "setup_you_name_before_changed": "다른 이름을 쓰면 새 CIRIS ID를 받게 되며, 아는 사람들이 사용자를 알아보지 못합니다."
+    "setup_you_name_before_changed": "다른 이름을 쓰면 새 CIRIS ID를 받게 되며, 아는 사람들이 사용자를 알아보지 못합니다.",
+    "chat_wait_long": "평소보다 오래 걸리고 있습니다. 여기서 기다리거나, 나갔다가 나중에 다시 오셔도 됩니다.",
+    "common_look_again": "다시 확인",
+    "chats_getting": "이 기기는 아직 다른 기기에서 대화와 연락처를 받고 있습니다.",
+    "chats_other_device_silent": "다른 기기가 응답하지 않습니다. 그 기기에 이 사람과의 대화가 이미 있을 수 있습니다.",
+    "chats_getting_silent": "이 기기는 아직 대화와 연락처를 받고 있지만, 다른 기기가 응답하지 않습니다. 그 기기에서 CIRIS를 여세요.",
+    "chats_none_with_them": "아직 이 사람과의 대화가 없습니다.",
+    "chats_not_known_with_them": "이 사람과의 대화가 있는지 아직 알 수 없습니다. 잠시 후 다시 시도하세요.",
+    "contact_source_request": "연락처 요청에서",
+    "contact_source_other_device": "다른 기기에서 추가됨",
+    "contact_source_device": "{device}에서 추가됨",
+    "contact_source_code": "상대방의 연락처 코드로 추가됨",
+    "contact_source_group": "두 사람이 함께 있는 그룹에서",
+    "contact_source_id": "상대방의 연합 ID로 추가됨"
   },
   "prompts": {
     "formatters": {
@@ -8070,7 +8075,9 @@
     "still_trying": "초대가 아직 전송되지 않았습니다. 이 기기는 스스로 계속 시도합니다.",
     "still_preparing": "이 채팅은 아직 이 기기에서 준비 중입니다. 잠시 후 다시 시도하세요.",
     "not_found": "이 기기에는 그런 요청이 없습니다.",
-    "owner_only": "사용자만 자신의 연결 요청을 보고 변경할 수 있습니다."
+    "owner_only": "사용자만 자신의 연결 요청을 보고 변경할 수 있습니다.",
+    "getting_chats": "이 기기는 아직 다른 기기에서 대화를 받고 있습니다.",
+    "someone_unproven": "이 기기는 이 사람과의 대화에 누가 있는지 아직 확인하고 있습니다. 확인이 끝날 때까지 다른 대화를 열지 않습니다."
   },
   "rooms": {
     "device_not_live": "그 기기는 더 이상 활성 상태가 아닙니다."

@@ -2,20 +2,17 @@
 # Build Release AAB for Google Play Store
 # This script produces a signed AAB bundle with arm64-v8a support
 #
-# 2.8.1 update: the standalone `android/` project was retired in favor
-# of the KMP shape under `apps/android/`. Build target is now the
-# `:android:bundleRelease` gradle task in the `client/` module;
-# AAB output is `apps/android/build/outputs/bundle/release/
-# androidApp-release.aab`. Static-GUI assets are pulled from
-# `android_gui_static/` into the androidApp's main assets.
+# The app is the Gradle module `:android`, in `apps/android/`; the AAB comes out at
+# `apps/android/build/outputs/bundle/release/android-release.aab`. Static GUI assets are
+# copied from `android_gui_static/` into the app's assets when that directory is there.
 
 set -e  # Exit on any error
 
 # Configuration
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-CLIENT_DIR="$PROJECT_ROOT/client"
-ANDROID_APP_DIR="$CLIENT_DIR/androidApp"
+GRADLE_DIR="$PROJECT_ROOT/apps"
+ANDROID_APP_DIR="$GRADLE_DIR/android"
 OUTPUT_DIR="$ANDROID_APP_DIR/build/outputs/bundle/release"
 
 # Colors for output
@@ -41,7 +38,7 @@ if [ ! -f "$ANDROID_APP_DIR/build.gradle" ]; then
 fi
 
 # Check for keystore (matches gradle signingConfigs.release.storeFile)
-KEYSTORE_PATH="/home/emoore/ciris-release-key.jks"
+KEYSTORE_PATH="${CIRIS_KEYSTORE_PATH:-$HOME/ciris-release-key.jks}"
 if [ ! -f "$KEYSTORE_PATH" ]; then
     echo -e "${RED}ERROR: Release keystore not found at $KEYSTORE_PATH${NC}"
     echo ""
@@ -67,7 +64,7 @@ echo -e "${GREEN}  ✓ Prerequisites OK${NC}"
 echo ""
 echo -e "${YELLOW}[2/6] Updating static GUI assets...${NC}"
 if [ -d "$PROJECT_ROOT/android_gui_static" ]; then
-    # Copy static files to androidApp's main assets.
+    # Copy static files to the app's main assets.
     rm -rf "$ANDROID_APP_DIR/src/main/assets/public"
     mkdir -p "$ANDROID_APP_DIR/src/main/assets"
     cp -r "$PROJECT_ROOT/android_gui_static" "$ANDROID_APP_DIR/src/main/assets/public"
@@ -79,19 +76,18 @@ fi
 # Step 3: Clean previous builds
 echo ""
 echo -e "${YELLOW}[3/6] Cleaning previous builds...${NC}"
-cd "$CLIENT_DIR"
+cd "$GRADLE_DIR"
 ./gradlew :android:clean --quiet
 echo -e "${GREEN}  ✓ Clean complete${NC}"
 
 # Step 4: Build the release AAB
 echo ""
 echo -e "${YELLOW}[4/6] Building release AAB (this may take a few minutes)...${NC}"
-echo "  Building :android:bundleRelease (KMP shape; signing config in androidApp/build.gradle)"
+echo "  Building :android:bundleRelease (signing config in apps/android/build.gradle)"
 
-# Build release bundle. Output is androidApp-release.aab in the KMP layout.
 ./gradlew :android:bundleRelease --warning-mode=none
 
-AAB_FILE="$OUTPUT_DIR/androidApp-release.aab"
+AAB_FILE="$OUTPUT_DIR/android-release.aab"
 if [ ! -f "$AAB_FILE" ]; then
     echo -e "${RED}ERROR: AAB build failed - output file not found${NC}"
     echo "  Expected: $AAB_FILE"
@@ -109,6 +105,9 @@ AAB_SIZE=$(du -h "$AAB_FILE" | cut -f1)
 echo "  AAB file: $AAB_FILE"
 echo "  Size: $AAB_SIZE"
 
+# R8 kept the names the app looks up while it runs, and obfuscated enough for Google Play
+python3 "$PROJECT_ROOT/tools/release/check_r8_mapping.py"
+
 # Check AAB contents
 if command -v bundletool &> /dev/null; then
     echo "  Architectures included:"
@@ -124,7 +123,7 @@ echo -e "${GREEN}  ✓ Verification complete${NC}"
 echo ""
 echo -e "${YELLOW}[6/6] Finalizing...${NC}"
 
-# Get version from build.gradle (KMP layout: apps/android/build.gradle)
+# Get version from build.gradle (apps/android/build.gradle)
 VERSION_NAME=$(grep "versionName" "$ANDROID_APP_DIR/build.gradle" | head -1 | sed 's/.*"\(.*\)".*/\1/')
 VERSION_CODE=$(grep "versionCode" "$ANDROID_APP_DIR/build.gradle" | head -1 | sed 's/[^0-9]*//g')
 

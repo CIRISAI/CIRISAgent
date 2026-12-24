@@ -203,11 +203,8 @@ class AccordMetricsTests:
             "evaluation_time_ms",  # added in v1.9.1
         ],
         # TSASPDMA_RESULT: gotchas_acknowledged / tool_description and the parameters are FULL from 3.3.0.
-        "CONSCIENCE_RESULT": [
-            "final_action",
-            "judged_action_sha256",
-            "final_action_sha256",
-        ],
+        # The digests of the action are FULL from agent 3.1.2 (ciris_accord_metrics/written_words.py).
+        "CONSCIENCE_RESULT": ["final_action"],
         "ACTION_RESULT": [
             "action_executed",
             "follow_up_thought_id",
@@ -902,7 +899,6 @@ class AccordMetricsTests:
                             k in f
                             for k in [
                                 "evaluation_time_ms",
-                                "judged_action_sha256",
                                 "service_health",
                                 "audit_signature",
                             ]

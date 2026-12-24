@@ -1017,14 +1017,6 @@
     "wallet_transfer_failed": "การโอนล้มเหลว",
     "wallet_experimental_title": "ฟีเจอร์ทดลอง",
     "wallet_experimental_warning": "กระเป๋าเงินนี้เป็นฟีเจอร์ทดลอง อย่าส่งเงินจำนวนมากไปยังที่อยู่นี้ ใช้สำหรับทดสอบจำนวนเล็กน้อยเท่านั้น",
-    "wallet_paymaster_active": "เปิดใช้งานการโอนแบบไม่มีค่า Gas แล้ว",
-    "wallet_paymaster_inactive": "การโอนแบบไม่มีค่า Gas ไม่พร้อมใช้งาน — ต้องใช้ ETH สำหรับ Gas",
-    "wallet_paymaster_key_set": "Paymaster Key: ตั้งค่าแล้ว",
-    "wallet_paymaster_key_missing": "Paymaster Key: ยังไม่ได้ตั้งค่า",
-    "wallet_paymaster_configure": "ตั้งค่า Paymaster Key",
-    "wallet_paymaster_hint": "ป้อนคีย์เอพีไอ Etherspot Arka ของคุณเพื่อเปิดใช้งานการโอน USDC แบบไม่มีค่าธรรมเนียม gas",
-    "wallet_paymaster_key_label": "Arka เอพีไอ Key",
-    "wallet_paymaster_save": "บันทึก Key",
     "scheduler_tasks": "งานที่จัดตาราง",
     "scheduler_no_tasks": "ไม่มีงานที่จัดตาราง",
     "scheduler_create_hint": "สร้างงานเพื่อตั้งเวลาการกระทำอัตโนมัติ",
@@ -5137,7 +5129,20 @@
     "contacts_removed_everywhere": "นำ {who} ออกจากรายชื่อผู้ติดต่อของคุณบนอุปกรณ์ทั้งหมดของคุณแล้ว",
     "contacts_removed_here_only": "นำ {who} ออกจากรายชื่อผู้ติดต่อของอุปกรณ์นี้แล้ว อุปกรณ์อื่นของคุณอาจยังแสดงบุคคลนั้นอยู่",
     "setup_you_name_before": "นี่คือชื่อที่คุณเคยใช้ คงชื่อนี้ไว้เพื่อเก็บ CIRIS ID ของคุณ",
-    "setup_you_name_before_changed": "หากใช้ชื่ออื่น คุณจะได้ CIRIS ID ใหม่ และคนที่คุณรู้จักจะจำคุณไม่ได้"
+    "setup_you_name_before_changed": "หากใช้ชื่ออื่น คุณจะได้ CIRIS ID ใหม่ และคนที่คุณรู้จักจะจำคุณไม่ได้",
+    "chat_wait_long": "ใช้เวลานานกว่าปกติ คุณรอที่นี่ได้ หรือออกไปแล้วกลับมาใหม่ภายหลัง",
+    "common_look_again": "ดูอีกครั้ง",
+    "chats_getting": "อุปกรณ์นี้ยังคงรับแชทและผู้ติดต่อของคุณจากอุปกรณ์อีกเครื่องของคุณอยู่",
+    "chats_other_device_silent": "อุปกรณ์อีกเครื่องของคุณไม่ตอบสนอง อุปกรณ์นั้นอาจมีแชทกับบุคคลนี้อยู่แล้ว",
+    "chats_getting_silent": "อุปกรณ์นี้ยังคงรับแชทและผู้ติดต่อของคุณอยู่ แต่อุปกรณ์อีกเครื่องของคุณไม่ตอบสนอง โปรดเปิด CIRIS บนอุปกรณ์นั้น",
+    "chats_none_with_them": "คุณยังไม่มีแชทกับบุคคลนี้",
+    "chats_not_known_with_them": "ยังไม่ทราบว่าคุณมีแชทกับบุคคลนี้หรือไม่ ลองอีกครั้งในอีกสักครู่",
+    "contact_source_request": "จากคำขอติดต่อ",
+    "contact_source_other_device": "เพิ่มบนอุปกรณ์อีกเครื่องของคุณ",
+    "contact_source_device": "เพิ่มบน {device}",
+    "contact_source_code": "เพิ่มด้วยโค้ดผู้ติดต่อของเขา",
+    "contact_source_group": "จากกลุ่มที่คุณทั้งสองคนอยู่",
+    "contact_source_id": "เพิ่มด้วย Federation ID ของเขา"
   },
   "conscience": {
     "ponder_attempted": "I attempted to {action}",
@@ -8070,7 +8075,9 @@
     "still_trying": "คำเชิญยังไม่ได้ถูกส่งออกไป อุปกรณ์นี้ยังคงพยายามด้วยตัวเองต่อไป",
     "still_preparing": "แชทนี้ยังอยู่ระหว่างการเตรียมการบนอุปกรณ์นี้ ลองใหม่อีกครั้งในอีกสักครู่",
     "not_found": "ไม่มีคำขอเช่นนี้อยู่บนอุปกรณ์นี้",
-    "owner_only": "มีเพียงคุณเท่านั้นที่สามารถดูและเปลี่ยนแปลงคำขอเชื่อมต่อของคุณได้"
+    "owner_only": "มีเพียงคุณเท่านั้นที่สามารถดูและเปลี่ยนแปลงคำขอเชื่อมต่อของคุณได้",
+    "getting_chats": "อุปกรณ์นี้ยังคงรับแชทของคุณจากอุปกรณ์อีกเครื่องของคุณอยู่",
+    "someone_unproven": "อุปกรณ์นี้ยังตรวจสอบอยู่ว่ามีใครอยู่ในแชทของคุณกับบุคคลนี้ จนกว่าจะเสร็จ อุปกรณ์จะไม่เปิดแชทอื่น"
   },
   "rooms": {
     "device_not_live": "อุปกรณ์นั้นไม่ได้ใช้งานอีกต่อไปแล้ว"

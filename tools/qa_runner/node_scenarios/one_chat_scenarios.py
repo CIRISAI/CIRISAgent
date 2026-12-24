@@ -183,6 +183,8 @@ def stage_second_devices(ctx: Ctx) -> None:
     a, b = ctx.pair()
     room = ctx.values["room"]
     for owner, new, other in ((a, ctx.mesh.nodes["alice2"], b), (b, ctx.mesh.nodes["bob2"], a)):
+        settled = [r.get("community_id") for r in _rooms_with(owner, other.person)]
+        room = ctx.values["room"] = settled[0] if len(settled) == 1 else room
         lost = ctx.values["founded"][owner.name] != room
         for w in ctx.mesh.wires.get(new.name, []) if SLOW_KBIT else []:
             w.impair(rate_kbit=SLOW_KBIT, delay_ms=150, jitter_ms=40)
@@ -210,9 +212,18 @@ def stage_second_devices(ctx: Ctx) -> None:
         if any(ms > PAGE_MS for ms in slow.values()):
             ctx.step.fail(f"pages_NOT:{new.name}", "a list waited for the network", [new], r"slow mail pass|request slow|lock_wait", slowest_ms=slow)
         story = [f"{t}s {_short(r['room'])} {r['state'] or ('open' if r['member'] else '-')}" for t, r in taps]
-        # The one chat is the one the person's first device shows now, whichever room that is by now.
-        shown = [r.get("community_id") for r in _rooms_with(owner, other.person)]
-        now = shown[0] if len(shown) == 1 else room
+        # The one chat is the one the person's first device shows now, whichever room that is by now; after its silence it
+        # gets a minute to hear of it.
+        def agreed() -> Optional[str]:
+            shown = [r.get("community_id") for r in _rooms_with(owner, other.person)]
+            return shown[0] if len(shown) == 1 and shown[0] == taps[-1][1]["room"] else None
+
+        try:
+            # Before an update it doesn't matter: that version is known to get it wrong, and is there to do so.
+            now = wait_for("the first device to show the chat the tap opens", agreed, 4 if os.environ.get("CIRIS_HARNESS_ROLL_TO") else 60, every=2)
+        except MeshError:
+            shown = [r.get("community_id") for r in _rooms_with(owner, other.person)]
+            now = shown[0] if len(shown) == 1 else room
         wrong = [s for s, (_, r) in list(zip(story, taps))[-1:] if r["room"] != now]
         if now != room:
             moved = "a tap made another room, and the chat moved there: nobody sees it once both have 0.7.8, a contact on an older version gets a second chat"
@@ -383,8 +394,22 @@ def stage_one_everywhere(ctx: Ctx) -> None:
         except MeshError:
             ctx.step.fail("end_read_NOT", "a message written at the end is missing somewhere", [n for n, _ in seats],
                           r"not opened|admitted|grant", missing=missing, came=f"not in {time.monotonic() - t0:.0f} s")
-    rows = _rooms_with(a, b.person)
-    ctx.values["room"] = rows[0].get("community_id") if rows else ctx.values["room"]
+    rest: Dict[str, Any] = {"since": time.monotonic(), "rooms": None}
+
+    def at_rest() -> Optional[str]:
+        rooms = [[r.get("community_id") for r in _rooms_with(n, other.person)] for n, other in seats]
+        if rooms != rest["rooms"]:
+            rest.update(since=time.monotonic(), rooms=rooms)
+        still = time.monotonic() - rest["since"] >= (45 if ctx.values.get("healing") else 0)
+        return rooms[0][0] if still and all(r == rooms[0] and len(r) == 1 for r in rooms) else None
+
+    t0 = time.monotonic()
+    try:
+        ctx.values["room"] = wait_for("the chat to stay in one room on every device", at_rest, 300, every=3)
+        ctx.step("at_rest", proves="the chat stays in one room, the same on every device", room=_short(ctx.values["room"]), secs=round(time.monotonic() - t0))
+    except MeshError:
+        ctx.step.fail("at_rest_NOT", "the chat does not come to rest in one room on every device", [n for n, _ in seats], r"one chat|pair",
+                      rows={n.name: [_short(x) for x in r] for (n, _), r in zip(seats, rest["rooms"] or [])})
 
 
 PAGE_MS = float(os.environ.get("ONECHAT_PAGE_MS", "2000"))

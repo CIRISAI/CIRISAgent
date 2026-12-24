@@ -16,8 +16,11 @@ The agent on ciris-server 0.7.8 and ciris-client PIN.
 - **CIRIS can be set up again on a device that has had it since before version 2.9.** After the update to 3.x such a device took itself for set up already: it offered no setup and did nothing. The accounts of the old version had come along by mistake. They are switched off now, and the setup opens. Devices that somebody has claimed keep everything as it is.
 - **A caller from another machine is named to the node**, so the node can tell who asks. It matters on servers; phones and computers take no calls from outside there.
 - **The Docker image starts with a new volume for `/app/identity`.** The volume belonged to root and the agent could not write its key.
+- **Android: scanning a code works** (CIRISAgent#1497), to add a contact or a device. The app said "This build of the app can't scan codes": the parts for the camera and for reading a code were missing in it.
+- **Android: devices without a rear camera can install CIRIS.** Google Play took the camera permission to mean that one is needed.
 
 ### Changed
+- **Android: the app holds a quarter of the code it did** (13 MB, was 55). Google's R8 takes out what is not used, and Google Play asks for it from February 2027. The update test runs on an app made that way now; it ran on the debug app only, which R8 never touches.
 - **A computer's log holds what was measured during a call**: the picture's size, frames a second, bitrate, and which way it went. When a picture stops, the log can say why.
 - **The Docker image is run before it is published**: started like a hosted agent, claimed from another machine, stopped and started again. CI only ever built it.
 - **A release no longer waits for its own statistics.** Publishing needs the tests; the coverage report held 3.1.1 up for an hour with every test green.

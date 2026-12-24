@@ -5031,7 +5031,20 @@
     "data_left_assistant_debug_recording": "Eine Debug-Aufzeichnung von Gesprächen mit dem KI-Assistenten befindet sich noch auf diesem Gerät.",
     "contacts_remove_ends_value": "Diese Person wird auf allen Ihren Geräten aus Ihren Kontakten entfernt. Den Geräten dieser Person wird mitgeteilt, dass Sie den Kontakt beendet haben.",
     "setup_you_name_before": "Diesen Namen haben Sie zuvor verwendet. Behalten Sie ihn, um Ihre CIRIS ID zu behalten.",
-    "setup_you_name_before_changed": "Mit einem anderen Namen erhalten Sie eine neue CIRIS ID, und die Personen, die Sie kennen, erkennen Sie nicht wieder."
+    "setup_you_name_before_changed": "Mit einem anderen Namen erhalten Sie eine neue CIRIS ID, und die Personen, die Sie kennen, erkennen Sie nicht wieder.",
+    "chat_wait_long": "Das dauert länger als gewöhnlich. Sie können hier warten oder später wiederkommen.",
+    "common_look_again": "Erneut nachsehen",
+    "chats_getting": "Dieses Gerät erhält Ihre Chats und Kontakte noch von Ihrem anderen Gerät.",
+    "chats_other_device_silent": "Ihr anderes Gerät antwortet nicht. Dort gibt es vielleicht schon einen Chat mit dieser Person.",
+    "chats_getting_silent": "Dieses Gerät erhält Ihre Chats und Kontakte noch, aber Ihr anderes Gerät antwortet nicht. Öffnen Sie CIRIS dort.",
+    "chats_none_with_them": "Sie haben noch keinen Chat mit dieser Person.",
+    "chats_not_known_with_them": "Es ist noch nicht bekannt, ob Sie einen Chat mit dieser Person haben. Versuchen Sie es gleich noch einmal.",
+    "contact_source_request": "Aus einer Kontaktanfrage",
+    "contact_source_other_device": "Auf Ihrem anderen Gerät hinzugefügt",
+    "contact_source_device": "Auf {device} hinzugefügt",
+    "contact_source_code": "Mit dem Kontaktcode der Person hinzugefügt",
+    "contact_source_group": "Aus einer Gruppe, in der Sie beide sind",
+    "contact_source_id": "Mit der Föderations-ID der Person hinzugefügt"
   },
   "prompts": {
     "formatters": {
@@ -8062,7 +8075,9 @@
     "still_trying": "Die Einladung wurde noch nicht gesendet. Dieses Gerät versucht es von selbst weiter.",
     "still_preparing": "Dieser Chat wird auf diesem Gerät noch vorbereitet. Versuchen Sie es gleich erneut.",
     "not_found": "Auf diesem Gerät gibt es keine solche Anfrage.",
-    "owner_only": "Nur Sie können Ihre Verbindungsanfragen sehen und ändern."
+    "owner_only": "Nur Sie können Ihre Verbindungsanfragen sehen und ändern.",
+    "getting_chats": "Dieses Gerät erhält Ihre Chats noch von Ihrem anderen Gerät.",
+    "someone_unproven": "Dieses Gerät prüft noch, wer in Ihrem Chat mit dieser Person ist. Bis dahin öffnet es keinen weiteren."
   },
   "rooms": {
     "device_not_live": "Dieses Gerät ist nicht mehr aktiv."

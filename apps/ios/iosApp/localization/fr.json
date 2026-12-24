@@ -5031,7 +5031,20 @@
     "data_left_assistant_folder_not_checked": "Cet appareil n'a pas pu vérifier le dossier propre à l'assistant IA ; il se peut donc que quelque chose s'y trouve encore, éventuellement une clé.",
     "data_left_assistant_debug_recording": "Un enregistrement de débogage des conversations avec l'assistant IA se trouve encore sur cet appareil.",
     "setup_you_name_before": "C'est le nom que vous utilisiez avant. Gardez-le pour conserver votre CIRIS ID.",
-    "setup_you_name_before_changed": "Avec un autre nom, vous obtenez un nouveau CIRIS ID, et les personnes que vous connaissez ne vous reconnaîtront pas."
+    "setup_you_name_before_changed": "Avec un autre nom, vous obtenez un nouveau CIRIS ID, et les personnes que vous connaissez ne vous reconnaîtront pas.",
+    "chat_wait_long": "Cela prend plus de temps que d'habitude. Vous pouvez attendre ici, ou partir et revenir plus tard.",
+    "common_look_again": "Regarder à nouveau",
+    "chats_getting": "Cet appareil reçoit encore vos chats et vos contacts depuis votre autre appareil.",
+    "chats_other_device_silent": "Votre autre appareil ne répond pas. Il a peut-être déjà un chat avec cette personne.",
+    "chats_getting_silent": "Cet appareil reçoit encore vos chats et vos contacts, mais votre autre appareil ne répond pas. Ouvrez-y CIRIS.",
+    "chats_none_with_them": "Vous n'avez pas encore de chat avec cette personne.",
+    "chats_not_known_with_them": "On ne sait pas encore si vous avez un chat avec cette personne. Réessayez dans un instant.",
+    "contact_source_request": "Par une demande de contact",
+    "contact_source_other_device": "Contact ajouté sur votre autre appareil",
+    "contact_source_device": "Contact ajouté sur {device}",
+    "contact_source_code": "Contact ajouté avec son code de contact",
+    "contact_source_group": "Par un groupe dont vous faites tous les deux partie",
+    "contact_source_id": "Contact ajouté avec son identifiant de fédération"
   },
   "prompts": {
     "formatters": {
@@ -8087,7 +8100,9 @@
     "still_trying": "L'invitation n'a pas encore été envoyée. Cet appareil continue d'essayer de lui-même.",
     "still_preparing": "Cette conversation est encore en préparation sur cet appareil. Réessayez dans un instant.",
     "not_found": "Aucune demande de ce type sur cet appareil.",
-    "owner_only": "Vous seul pouvez voir et modifier vos demandes de connexion."
+    "owner_only": "Vous seul pouvez voir et modifier vos demandes de connexion.",
+    "getting_chats": "Cet appareil reçoit encore vos chats depuis votre autre appareil.",
+    "someone_unproven": "Cet appareil vérifie encore qui participe à votre chat avec cette personne. D'ici là, il n'en ouvrira pas d'autre."
   },
   "rooms": {
     "device_not_live": "Cet appareil n'est plus actif."

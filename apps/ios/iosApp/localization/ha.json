@@ -5129,7 +5129,20 @@
     "delegations_never_can": "Abubuwan da ba a taɓa wakiltawa: naɗa wani wakili, shafe bayanan CIRIS na wannan na'ura, dakatarwar accord. Ana ƙin waɗannan koyaushe ga wakili.",
     "contacts_remove_ends_value": "Ana cire su daga lambobin sadarwarku a kan duk na'urorinku. Ana sanar da na'urorinsu cewa kun cire su daga lambobin sadarwarku.",
     "setup_you_name_before": "Wannan shi ne sunan da kuka yi amfani da shi a baya. Ku bar shi don ku riƙe CIRIS ID ɗinku.",
-    "setup_you_name_before_changed": "Da wani suna za ku sami sabon CIRIS ID, kuma mutanen da kuka sani ba za su gane ku ba."
+    "setup_you_name_before_changed": "Da wani suna za ku sami sabon CIRIS ID, kuma mutanen da kuka sani ba za su gane ku ba.",
+    "chat_wait_long": "Wannan yana ɗaukar lokaci fiye da yadda aka saba. Kuna iya jira a nan, ko ku fita ku dawo daga baya.",
+    "common_look_again": "Sake dubawa",
+    "chats_getting": "Wannan na'urar tana ci gaba da karɓar hirarrakinku da abokan hulɗarku daga ɗayan na'urarku.",
+    "chats_other_device_silent": "Ɗayan na'urarku ba ta amsawa. Wataƙila tana da hira da wannan mutumin tuni.",
+    "chats_getting_silent": "Wannan na'urar tana ci gaba da karɓar hirarrakinku da abokan hulɗarku, amma ɗayan na'urarku ba ta amsawa. Ku buɗe CIRIS a can.",
+    "chats_none_with_them": "Ba ku da hira da wannan mutumin tukuna.",
+    "chats_not_known_with_them": "Ba a san tukuna ko kuna da hira da wannan mutumin ba. Ku sake gwadawa nan da ɗan lokaci.",
+    "contact_source_request": "Daga buƙatar tuntuɓa",
+    "contact_source_other_device": "An ƙara a ɗayan na'urarku",
+    "contact_source_device": "An ƙara a {device}",
+    "contact_source_code": "An ƙara da lambar sadarwarsa",
+    "contact_source_group": "Daga rukunin da ku biyu kuke ciki",
+    "contact_source_id": "An ƙara da ID na Tarayyarsa"
   },
   "conscience": {
     "ponder_attempted": "Na yi ƙoƙarin {action}",
@@ -8062,7 +8075,9 @@
     "cancelled": "Kun soke wannan buƙatar.",
     "contact_removed": "Kun cire wannan mutumin daga lambobin sadarwarku, don haka buƙatar ta tsaya.",
     "blocked": "Kun toshe wannan mutumin, don haka babu buƙatar da za ta kai musu. Ku fara cire toshewa.",
-    "id_unreadable": "Ba za a iya karanta ID na wannan mutumin ba, don haka ba za a iya aika buƙatar ba."
+    "id_unreadable": "Ba za a iya karanta ID na wannan mutumin ba, don haka ba za a iya aika buƙatar ba.",
+    "getting_chats": "Wannan na'urar tana ci gaba da karɓar hirarrakinku daga ɗayan na'urarku.",
+    "someone_unproven": "Wannan na'urar tana ci gaba da bincika waɗanda ke cikin hirarku da wannan mutumin. Kafin nan, ba za ta buɗe wata hira ba."
   },
   "rooms": {
     "device_not_live": "Wannan na'urar ba ta aiki kuma."

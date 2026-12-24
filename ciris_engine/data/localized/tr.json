@@ -5031,7 +5031,20 @@
     "contacts_removed_everywhere": "{who} tüm cihazlarınızda kişilerinizden kaldırıldı.",
     "contacts_removed_here_only": "{who} bu cihazın kişilerinden kaldırıldı. Diğer cihazlarınızda hâlâ görünebilir.",
     "setup_you_name_before": "Bu, daha önce kullandığınız ad. CIRIS ID'nizi korumak için değiştirmeyin.",
-    "setup_you_name_before_changed": "Başka bir adla yeni bir CIRIS ID alırsınız ve tanıdığınız kişiler sizi tanımaz."
+    "setup_you_name_before_changed": "Başka bir adla yeni bir CIRIS ID alırsınız ve tanıdığınız kişiler sizi tanımaz.",
+    "chat_wait_long": "Bu, her zamankinden uzun sürüyor. Burada bekleyebilir ya da çıkıp daha sonra geri gelebilirsiniz.",
+    "common_look_again": "Yeniden bakın",
+    "chats_getting": "Bu cihaz, sohbetlerinizi ve kişilerinizi diğer cihazınızdan hâlâ alıyor.",
+    "chats_other_device_silent": "Diğer cihazınız yanıt vermiyor. O cihazda bu kişiyle zaten bir sohbet olabilir.",
+    "chats_getting_silent": "Bu cihaz sohbetlerinizi ve kişilerinizi hâlâ alıyor, ancak diğer cihazınız yanıt vermiyor. O cihazda CIRIS'i açın.",
+    "chats_none_with_them": "Bu kişiyle henüz bir sohbetiniz yok.",
+    "chats_not_known_with_them": "Bu kişiyle bir sohbetiniz olup olmadığı henüz bilinmiyor. Biraz sonra tekrar deneyin.",
+    "contact_source_request": "Bir iletişim isteğinden",
+    "contact_source_other_device": "Diğer cihazınızda eklendi",
+    "contact_source_device": "{device} üzerinde eklendi",
+    "contact_source_code": "İletişim koduyla eklendi",
+    "contact_source_group": "İkinizin de bulunduğu bir gruptan",
+    "contact_source_id": "Federasyon Kimliği ile eklendi"
   },
   "prompts": {
     "formatters": {
@@ -8062,7 +8075,9 @@
     "still_trying": "Davet henüz gönderilmedi. Bu cihaz kendiliğinden denemeye devam ediyor.",
     "still_preparing": "Bu sohbet bu cihazda hâlâ hazırlanıyor. Birazdan tekrar deneyin.",
     "not_found": "Bu cihazda böyle bir istek yok.",
-    "owner_only": "Bağlantı isteklerinizi yalnızca siz görebilir ve değiştirebilirsiniz."
+    "owner_only": "Bağlantı isteklerinizi yalnızca siz görebilir ve değiştirebilirsiniz.",
+    "getting_chats": "Bu cihaz, sohbetlerinizi diğer cihazınızdan hâlâ alıyor.",
+    "someone_unproven": "Bu cihaz, bu kişiyle olan sohbetinizde kimlerin bulunduğunu hâlâ kontrol ediyor. O zamana kadar başka bir sohbet açmaz."
   },
   "rooms": {
     "device_not_live": "O cihaz artık etkin değil."

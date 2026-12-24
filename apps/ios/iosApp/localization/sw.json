@@ -5031,7 +5031,20 @@
     "contacts_removed_everywhere": "{who} ameondolewa kwenye anwani zako kwenye vifaa vyako vyote.",
     "contacts_removed_here_only": "{who} ameondolewa kwenye anwani za kifaa hiki. Vifaa vyako vingine bado vinaweza kumwonyesha.",
     "setup_you_name_before": "Hili ndilo jina ulilotumia awali. Liache kama lilivyo ili ubaki na CIRIS ID yako.",
-    "setup_you_name_before_changed": "Kwa jina lingine unapata CIRIS ID mpya, na watu unaowajua hawatakutambua."
+    "setup_you_name_before_changed": "Kwa jina lingine unapata CIRIS ID mpya, na watu unaowajua hawatakutambua.",
+    "chat_wait_long": "Hii inachukua muda mrefu kuliko kawaida. Unaweza kusubiri hapa, au uondoke na urudi baadaye.",
+    "common_look_again": "Angalia tena",
+    "chats_getting": "Kifaa hiki bado kinapokea mazungumzo na anwani zako kutoka kifaa chako kingine.",
+    "chats_other_device_silent": "Kifaa chako kingine hakijibu. Huenda tayari kina mazungumzo na mtu huyu.",
+    "chats_getting_silent": "Kifaa hiki bado kinapokea mazungumzo na anwani zako, lakini kifaa chako kingine hakijibu. Fungua CIRIS huko.",
+    "chats_none_with_them": "Bado huna mazungumzo na mtu huyu.",
+    "chats_not_known_with_them": "Haijulikani bado kama una mazungumzo na mtu huyu. Jaribu tena baada ya muda mfupi.",
+    "contact_source_request": "Kutoka kwa ombi la mawasiliano",
+    "contact_source_other_device": "Aliongezwa kwenye kifaa chako kingine",
+    "contact_source_device": "Aliongezwa kwenye {device}",
+    "contact_source_code": "Aliongezwa kwa msimbo wake wa mawasiliano",
+    "contact_source_group": "Kutoka kwa kikundi ambacho nyote wawili mko",
+    "contact_source_id": "Aliongezwa kwa Kitambulisho chake cha Shirikisho"
   },
   "prompts": {
     "formatters": {
@@ -8062,7 +8075,9 @@
     "still_trying": "Mwaliko bado haujatumwa. Kifaa hiki kinaendelea kujaribu chenyewe.",
     "still_preparing": "Mazungumzo haya bado yanaandaliwa kwenye kifaa hiki. Jaribu tena baada ya muda mfupi.",
     "not_found": "Hakuna ombi kama hilo kwenye kifaa hiki.",
-    "owner_only": "Wewe pekee ndiye unaweza kuona na kubadilisha maombi yako ya muunganisho."
+    "owner_only": "Wewe pekee ndiye unaweza kuona na kubadilisha maombi yako ya muunganisho.",
+    "getting_chats": "Kifaa hiki bado kinapokea mazungumzo yako kutoka kifaa chako kingine.",
+    "someone_unproven": "Kifaa hiki bado kinakagua ni nani aliye katika mazungumzo yako na mtu huyu. Hadi hapo, hakitafungua mazungumzo mengine."
   },
   "rooms": {
     "device_not_live": "Kifaa hicho hakifanyi kazi tena."

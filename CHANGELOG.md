@@ -5,9 +5,9 @@ All notable changes to CIRIS Agent will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [3.1.2] - UNRELEASED
+## [3.1.2] - 2026-12-24
 
-The agent on ciris-server 0.7.8 and ciris-client PIN.
+The agent on ciris-server 0.7.8 and ciris-client 0.7.2.
 
 ### Fixed
 - **You have one chat with a person, the same on all your devices.** Until now each device kept its own note of which chat that was, and a second device could get it wrong: on 3.1.1 it could accept an old invitation, or start another chat, when you opened the chat before everything had arrived there. Your real chat was then out of the list and nothing brought it back. Now every device works it out from the same facts, and every message the two of you ever wrote to each other is in it. A device that has it wrong puts it right by itself after the update. It is certain once both of you have this version.

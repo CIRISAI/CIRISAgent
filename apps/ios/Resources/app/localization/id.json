@@ -5129,7 +5129,20 @@
     "data_left_assistant_folder_not_checked": "Perangkat ini tidak dapat memeriksa folder milik asisten AI itu sendiri, sehingga mungkin masih ada sesuatu di sana, kemungkinan sebuah kunci.",
     "data_left_assistant_debug_recording": "Rekaman debug percakapan dengan asisten AI masih ada di perangkat ini.",
     "setup_you_name_before": "Ini nama yang Anda gunakan sebelumnya. Pertahankan agar CIRIS ID Anda tetap sama.",
-    "setup_you_name_before_changed": "Dengan nama lain Anda mendapat CIRIS ID baru, dan orang-orang yang Anda kenal tidak akan mengenali Anda."
+    "setup_you_name_before_changed": "Dengan nama lain Anda mendapat CIRIS ID baru, dan orang-orang yang Anda kenal tidak akan mengenali Anda.",
+    "chat_wait_long": "Ini memakan waktu lebih lama dari biasanya. Anda dapat menunggu di sini, atau pergi dan kembali lagi nanti.",
+    "common_look_again": "Lihat lagi",
+    "chats_getting": "Perangkat ini masih menerima obrolan dan kontak Anda dari perangkat Anda yang lain.",
+    "chats_other_device_silent": "Perangkat Anda yang lain tidak merespons. Mungkin di sana sudah ada obrolan dengan orang ini.",
+    "chats_getting_silent": "Perangkat ini masih menerima obrolan dan kontak Anda, tetapi perangkat Anda yang lain tidak merespons. Buka CIRIS di sana.",
+    "chats_none_with_them": "Anda belum memiliki obrolan dengan orang ini.",
+    "chats_not_known_with_them": "Belum diketahui apakah Anda memiliki obrolan dengan orang ini. Coba lagi sebentar lagi.",
+    "contact_source_request": "Dari permintaan kontak",
+    "contact_source_other_device": "Ditambahkan di perangkat Anda yang lain",
+    "contact_source_device": "Ditambahkan di {device}",
+    "contact_source_code": "Ditambahkan dengan kode kontaknya",
+    "contact_source_group": "Dari grup yang Anda berdua ikuti",
+    "contact_source_id": "Ditambahkan dengan ID Federasinya"
   },
   "conscience": {
     "ponder_attempted": "Saya mencoba untuk {action}",
@@ -8062,7 +8075,9 @@
     "still_trying": "Undangan belum terkirim. Perangkat ini terus mencoba dengan sendirinya.",
     "still_preparing": "Obrolan ini masih disiapkan di perangkat ini. Coba lagi sesaat lagi.",
     "not_found": "Tidak ada permintaan seperti itu di perangkat ini.",
-    "owner_only": "Hanya Anda yang dapat melihat dan mengubah permintaan koneksi Anda."
+    "owner_only": "Hanya Anda yang dapat melihat dan mengubah permintaan koneksi Anda.",
+    "getting_chats": "Perangkat ini masih menerima obrolan Anda dari perangkat Anda yang lain.",
+    "someone_unproven": "Perangkat ini masih memeriksa siapa saja yang ada di obrolan Anda dengan orang ini. Sampai selesai, perangkat ini tidak akan membuka obrolan lain."
   },
   "rooms": {
     "device_not_live": "Perangkat itu tidak lagi aktif."

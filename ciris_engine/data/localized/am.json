@@ -5031,7 +5031,20 @@
     "data_left_assistant_folder_not_checked": "ይህ መሣሪያ የAI ረዳቱን የራሱን አቃፊ ማረጋገጥ አልቻለም፣ ስለዚህ አንድ ነገር አሁንም እዚያ ሊኖር ይችላል፣ ምናልባትም ቁልፍ።",
     "data_left_assistant_debug_recording": "ከAI ረዳት ጋር የተደረጉ ውይይቶች የማስተካከያ ቅጂ አሁንም በዚህ መሣሪያ ላይ አለ።",
     "setup_you_name_before": "ይህ ከዚህ በፊት የተጠቀሙበት ስም ነው። የእርስዎን CIRIS ID ለማቆየት ይህንኑ ይተዉት።",
-    "setup_you_name_before_changed": "በሌላ ስም አዲስ CIRIS ID ያገኛሉ፣ የሚያውቋቸው ሰዎችም አያውቁዎትም።"
+    "setup_you_name_before_changed": "በሌላ ስም አዲስ CIRIS ID ያገኛሉ፣ የሚያውቋቸው ሰዎችም አያውቁዎትም።",
+    "chat_wait_long": "ይህ ከወትሮው የበለጠ ጊዜ እየወሰደ ነው። እዚህ መጠበቅ ወይም ወጥተው በኋላ መመለስ ይችላሉ።",
+    "common_look_again": "እንደገና ይመልከቱ",
+    "chats_getting": "ይህ መሣሪያ ውይይቶችዎን እና እውቂያዎችዎን ከሌላው መሣሪያዎ እስካሁን እየተቀበለ ነው።",
+    "chats_other_device_silent": "ሌላው መሣሪያዎ ምላሽ እየሰጠ አይደለም። ከዚህ ሰው ጋር አስቀድሞ ውይይት ሊኖረው ይችላል።",
+    "chats_getting_silent": "ይህ መሣሪያ ውይይቶችዎን እና እውቂያዎችዎን እስካሁን እየተቀበለ ነው፣ ነገር ግን ሌላው መሣሪያዎ ምላሽ እየሰጠ አይደለም። እዚያ CIRISን ይክፈቱ።",
+    "chats_none_with_them": "ከዚህ ሰው ጋር እስካሁን ውይይት የለዎትም።",
+    "chats_not_known_with_them": "ከዚህ ሰው ጋር ውይይት ያለዎት እንደሆነ ገና አይታወቅም። ከጥቂት ጊዜ በኋላ እንደገና ይሞክሩ።",
+    "contact_source_request": "ከእውቂያ ጥያቄ",
+    "contact_source_other_device": "በሌላው መሣሪያዎ ላይ የታከለ",
+    "contact_source_device": "በ{device} ላይ የታከለ",
+    "contact_source_code": "በእውቂያ ኮዳቸው የታከለ",
+    "contact_source_group": "ሁለታችሁም ካላችሁበት ቡድን",
+    "contact_source_id": "በፌዴሬሽን መለያቸው የታከለ"
   },
   "prompts": {
     "formatters": {
@@ -8062,7 +8075,9 @@
     "still_trying": "ግብዣው ገና አልተላከም። ይህ መሣሪያ በራሱ መሞከሩን ይቀጥላል።",
     "still_preparing": "ይህ ውይይት በዚህ መሣሪያ ላይ አሁንም እየተዘጋጀ ነው። ከጥቂት ጊዜ በኋላ እንደገና ይሞክሩ።",
     "not_found": "በዚህ መሣሪያ ላይ እንደዚህ ያለ ጥያቄ የለም።",
-    "owner_only": "የእርስዎን የግንኙነት ጥያቄዎች ማየት እና መቀየር የሚችሉት እርስዎ ብቻ ናቸው።"
+    "owner_only": "የእርስዎን የግንኙነት ጥያቄዎች ማየት እና መቀየር የሚችሉት እርስዎ ብቻ ናቸው።",
+    "getting_chats": "ይህ መሣሪያ ውይይቶችዎን ከሌላው መሣሪያዎ እስካሁን እየተቀበለ ነው።",
+    "someone_unproven": "ይህ መሣሪያ ከዚህ ሰው ጋር ባለዎት ውይይት ውስጥ ማን እንዳለ እስካሁን እያረጋገጠ ነው። እስከዚያ ድረስ ሌላ ውይይት አይከፍትም።"
   },
   "rooms": {
     "device_not_live": "ያ መሣሪያ ከእንግዲህ ንቁ አይደለም።"

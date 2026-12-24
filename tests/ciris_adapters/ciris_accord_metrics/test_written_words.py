@@ -8,6 +8,7 @@ import hmac
 import re
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Set, Tuple
+from unittest.mock import patch
 
 import pytest
 
@@ -30,7 +31,7 @@ from ciris_adapters.ciris_accord_metrics.written_words import (
     is_published,
     shape_manifest,
 )
-from ciris_engine.schemas.context.prompt_provenance import RuleProvenance, SegmentKind
+from ciris_engine.schemas.context.prompt_provenance import PromptStage, RuleProvenance, SegmentKind
 
 MESSAGE = "yes"
 CALL, EARLIER = "c" * 32, "e" * 32
@@ -309,8 +310,8 @@ _PLAIN = {
     "thought_manifests_digest": "taken over the manifest as the level carries it",
     "task_thought_manifests": "taken over the manifest as the level carries it",
     "task_manifests_digest": "taken over the manifest as the level carries it",
-    "audit_entry_hash": "an audit entry: ids, the kind of act and its outcome, and the entry before it",
-    "row_hash": "a row of the audit log",
+    "audit_entry_hash": "an audit entry, which holds a random value no trace has (test_audit_chain_seal.py)",
+    "row_hash": "a row of the audit log, the same; nothing fills it",
 }
 #: What the format says is made under a key, and what the builder replaces. A member that is on one list only is
 #: either dropped by the filter or, for the two that depend on what is beside them, plain.
@@ -393,3 +394,36 @@ def test_a_real_calls_manifest_has_no_digest_of_the_message_in_it(tmp_path: Path
     assert after < before
     assert all(is_published(s) for s in shaped["segments"] if s.get("sha256") or s.get("withheld_sha256"))
     assert "messages_sha256" not in shaped
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stage", list(PromptStage), ids=lambda s: s.value)
+async def test_no_published_part_holds_anything_of_the_conversation(stage: PromptStage) -> None:
+    """At every stage, from its real call site: a part whose digest stays names no person and no room and holds
+    nothing that was written. A person's id is public, so the plain digest of a line that names it says whose request
+    this was, beside the pseudonym that hides it."""
+    from ciris_engine.logic.conscience import shard_prompts
+    from tests.ciris_engine.logic.prompt_assembly.test_pipeline_position_segment import _built, _text
+
+    person, room = "wa-user-0eve", "api_room_of_eve"
+    received = patch.object(shard_prompts, "_received_message", return_value=(f"{person} (role OBSERVER)", room))
+    calls = await _built(stage, received)
+    assert calls
+    for messages, manifest in calls:
+        parts = []
+        for record in manifest.model_dump(mode="json")["segments"]:
+            text = _text(messages[record["message_index"]])[record["span_start"] : record["span_end"]]
+            parts.append((record, text))
+        published = [(record["segment_id"], text) for record, text in parts if is_published(record)]
+        assert published
+        named = {record["authn"]["subject_id"] for record, _ in parts if record.get("authn")} - {None}
+        # Twenty characters: a shorter one may be a word that an instruction uses as its example, too.
+        written = {text.strip() for record, text in parts if not is_published(record) and len(text.strip()) >= 20}
+        secret = {person, room} | named | written
+        assert [(name, words) for name, text in published for words in secret if words in text] == []
+
+
+def test_the_line_that_names_whose_request_it_is_has_no_digest() -> None:
+    line = {"kind": "stage_instruction", "segment_id": "instr:action_under_review"}
+    assert not is_published(line)
+    assert is_published({**line, "segment_id": "instr:system"})

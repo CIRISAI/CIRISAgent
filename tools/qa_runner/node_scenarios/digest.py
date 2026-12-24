@@ -52,6 +52,7 @@ def main() -> int:
             "roll",
             "burst",
             "at_rest",
+            "known",
         ):
             word = "RED " if counts else "old " if bad else "late" if step.get("late") else "ok  "
             print(

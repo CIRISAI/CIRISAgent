@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 from datetime import datetime, timezone
 from typing import Any, Iterator
 
@@ -47,6 +48,19 @@ def test_persist_places_and_seals_the_entry(engine: CompositeEngine) -> None:
     assert recorded["actor_id"] == "agent-k", "persist set the actor; the agent sent it empty"
     assert recorded["entry_hash"] == first["entry_hash"] and recorded["signature"] == first["signature"]
     assert [c[0] for c in engine.sign_calls] == ["ciris.audit_entry.v1"] * 2
+
+
+def test_every_entry_holds_a_value_that_nobody_can_try_words_against(engine: CompositeEngine) -> None:
+    """An entry holds what the agent said, and its hash leaves in a shared trace: with every other field known, a short
+    answer could be found from the hash by trying. The value is new for every entry, and only the log has it."""
+    entry = _entry(1)
+    answers = [_write(entry), _write(entry)]
+    payloads = [json.loads(e["payload"]) for e in engine.audit_entries]
+    values = [p.pop("nonce") for p in payloads]
+    assert payloads[0] == payloads[1] and payloads[0]["details"] == {"n": "1"}
+    assert len(set(values)) == 2 and all(re.fullmatch("[0-9a-f]{32}", v) for v in values)
+    for value in values:
+        assert value not in repr(answers) and value not in repr(entry), "it stays in the log"
 
 
 def test_the_agent_keeps_no_chain_state_and_computes_no_hash() -> None:

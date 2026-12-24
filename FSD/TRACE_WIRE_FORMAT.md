@@ -44,7 +44,7 @@ the rest correct the text.
 | `selected_action`, `final_action` | The action's value, e.g. `speak`. **changed:** these carried `HandlerActionType.SPEAK` (`str(enum)`) before #1370. | `step_decorators._action_name` |
 | `thought_type` | `ThoughtType` values: `standard`, `follow_up`, `error`, `observation`, `memory`, `deferred`, `ponder`, `feedback`, `guidance`, and others in the enum. Not `seed` / `retry`. | `schemas/runtime/enums.py` |
 | `attestation_status` | Includes `partial` (as emitted, and in §5.2.1's own example). | CIRISVerify attestation |
-| `audit_entry_hash` | Base64, not hex. | ACTION_RESULT |
+| `audit_entry_hash` | Base64, not hex. The entry it is taken over holds words: the start of what the agent said, a tool's parameters and part of its result. From agent 3.1.2 the entry also holds a random value of 128 bits that no trace has, so the hash says nothing about them, and whoever holds the audit log still checks it. | ACTION_RESULT; `audit_service/service.py` |
 | Once-per-thought events (§6) | `THOUGHT_START`, `SNAPSHOT_AND_CONTEXT`, `DMA_RESULTS`, `IDMA_RESULT`, `ACTION_RESULT`. There is no `ROUND_COMPLETE`. | §6 |
 | Component order | Receipt order at the adapter. It is not pipeline order: an LLM_CALL for action selection can precede the evaluators' `DMA_RESULTS`, and timestamps are not monotonic. Order by `(event_type, attempt_index)`, never by `timestamp`. | §3, §6 |
 
@@ -1025,6 +1025,9 @@ history, a draft, a tool's answer, a Wise Authority's grant for one task (`rule`
 `instr:wa_approval`, the same grant rendered whole), a segment with a `derived_from`, and any kind added later until it
 is listed. A short text can be found from its plain digest by trying, so below `full_traces` it has none; nor has
 `messages_sha256`, which covers them all. `span_start` / `span_end` stay: they say how long a text was, not what it said.
+One of the engine's own lines counts as written too: `instr:action_under_review` names the person whose request the
+action serves by their id, which is public, so its plain digest would undo the pseudonym in `authn.subject_id`. A test
+holds every stage's published parts free of the ids and the words of the conversation.
 
 **The keyed digest (`4.1.0`).** In the place of the plain digest `d`, below `full_traces`:
 

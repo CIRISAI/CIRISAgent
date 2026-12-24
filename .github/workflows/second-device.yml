@@ -12,7 +12,7 @@ on:
         default: ""
         type: string
       client:
-        description: "ciris-client: a version on PyPI, or a CIRISClient prerelease (preview-<tag>); empty: the pin"
+        description: "ciris-client: a version on PyPI, a CIRISClient prerelease (preview-<tag>), or `rig` for the app of the rig's own ref, built here; empty: the pin"
         default: ""
         type: string
       rig:
@@ -32,7 +32,7 @@ concurrency:
 jobs:
   story:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       REALNODE_ROOT: ${{ github.workspace }}/round
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -74,6 +74,7 @@ jobs:
             *) pip download -q --no-deps --only-binary=:all: -d wheels "ciris-server==$SERVER" ;;
           esac
           case "$CLIENT" in
+            rig) ;;
             preview-*) gh release download "$CLIENT" -R CIRISAI/CIRISClient -p 'ciris_client-*linux*x86_64.whl' -D wheels ;;
             *) # The wheel with the Linux app in it, by its name: pip takes the universal one, which has no app.
               curl -fsS "https://pypi.org/pypi/ciris-client/$CLIENT/json" | jq -r '.urls[]|select(.filename|test("linux.*x86_64"))|.url' > url
@@ -81,8 +82,15 @@ jobs:
           esac
           ls -l wheels
           client/testing/realnode/install.sh "$(ls wheels/ciris_server-*.whl)" new
-          mkdir app && unzip -q -o wheels/ciris_client-*.whl -d app
-          JAR=$(find "$PWD/app" -name '*.jar' -size +20M | head -1); test -n "$JAR"
+          if [ "$CLIENT" = rig ]; then
+            (cd client/client && ./gradlew --no-daemon -q :desktopApp:packageUberJarForCurrentOS)
+            JAR=$(find "$PWD/client/client/desktopApp/build/compose/jars" -name '*.jar' | head -1)
+            CLIENT="$(git -C client rev-parse --short HEAD), built here"
+          else
+            mkdir app && unzip -q -o wheels/ciris_client-*.whl -d app
+            JAR=$(find "$PWD/app" -name '*.jar' -size +20M | head -1)
+          fi
+          test -n "$JAR"
           echo "APPJAR=$JAR" >> "$GITHUB_ENV"
           echo "server $SERVER, client $CLIENT" | tee -a "$GITHUB_STEP_SUMMARY"
 

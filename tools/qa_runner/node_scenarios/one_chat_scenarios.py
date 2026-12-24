@@ -431,7 +431,55 @@ def stage_mute_relay(ctx: Ctx) -> None:
         ctx.step.fail("mute_relay_NOT", "a page with chats waited for the network", [a], r"slow mail pass|request slow|lock_wait", late_ms=late)
 
 
-STAGES = {"named": stage_named, "mute_relay": stage_mute_relay, "both_open": stage_both_open, "words": stage_words, "second_devices": stage_second_devices,
+BURSTS = int(os.environ.get("ONECHAT_BURSTS", "20"))
+
+
+def stage_burst(ctx: Ctx) -> None:
+    """All four devices write in the same moment, again and again. Every message must reach every device, and soon: one that
+    a single device never shows is what people notice."""
+    a, b = ctx.pair()
+    seats = [(ctx.mesh.nodes[n], other) for n, other in (("alice", b), ("bob", a), ("alice2", b), ("bob2", a))]
+    room = ctx.values["room"]
+    said: List[str] = []
+    gate = threading.Barrier(len(seats))
+
+    def write(node: Node, n: int) -> None:
+        text = f"{node.name} in burst {n}"
+        gate.wait()
+        if node.say(room, text, seating_wait=40)[0] in (200, 201, 202):
+            said.append(text)
+
+    for n in range(BURSTS):
+        ts = [threading.Thread(target=write, args=(node, n)) for node, _ in seats]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join()
+        time.sleep(1)
+    left: Dict[str, List[str]] = {}
+
+    def all_there() -> bool:
+        for node, _ in seats:
+            got = {m.get("body") for m in node.messages(room)}
+            left[node.name] = [t for t in said if t not in got]
+        return not any(left.values())
+
+    t0 = time.monotonic()
+    try:
+        wait_for("everybody to have every message", all_there, 60, every=2)
+        ctx.step("burst", proves="what all write at the same moment reaches all within a minute", n=len(said), secs=round(time.monotonic() - t0))
+    except MeshError:
+        missing = {k: v for k, v in left.items() if v}
+        try:
+            wait_for("the missing ones to come at all", all_there, 480, every=5)
+            came = f"after {time.monotonic() - t0:.0f} s"
+        except MeshError:
+            came = f"not in {time.monotonic() - t0:.0f} s"
+        ctx.step.fail("burst_NOT", "a message was missing on a device for more than a minute", [n for n, _ in seats], r"not opened|want|have|mesh_",
+                      missing=missing, came=came, n=len(said))
+
+
+STAGES = {"named": stage_named, "mute_relay": stage_mute_relay, "burst": stage_burst, "both_open": stage_both_open, "words": stage_words, "second_devices": stage_second_devices,
           "joined_before": stage_joined_before, "codes_first_devices": stage_codes_first_devices, "write_everywhere": stage_write_everywhere, "roll_homes": stage_roll, "one_everywhere": stage_one_everywhere}
 SCENARIOS = {
     "one_chat_second_device": ("two-people-two-devices", ["boot", "claim", "codes", "named", "both_open", "words", "second_devices",
@@ -449,3 +497,5 @@ SCENARIOS["one_chat_was_off"] = ("two-people-two-devices-hidden", ["boot", "clai
 PLANS["one_chat_was_off"] = "each has a second device from before they met, switched off; it comes back and the other is tapped there at once"
 SCENARIOS["one_chat_mute_relay"] = ("two-people-two-devices-hidden", ["boot", "claim", "codes_both_ways", "named", "both_open", "words", "mute_relay"])
 PLANS["one_chat_mute_relay"] = "the relay keeps its connections and answers nothing for ONECHAT_MUTE_S: the lists stay quick"
+SCENARIOS["one_chat_burst"] = ("two-people-two-devices", ["boot", "claim", "codes", "named", "both_open", "words", "second_devices", "burst"])
+PLANS["one_chat_burst"] = "four devices in one chat write in the same moment, ONECHAT_BURSTS times: every message reaches every device"

@@ -52,6 +52,9 @@ jobs:
           - {case: long-silence-new, n: 1}
           - {case: slow-line-new, n: 1}
           - {case: mute-relay-new, n: 1}
+          - {case: burst-new, n: 1}
+          - {case: burst-new, n: 2}
+          - {case: burst-new, n: 3}
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
@@ -102,6 +105,7 @@ jobs:
             long-silence-new) WHAT=one_chat_was_off; export ONECHAT_HOLD_S=150 ONECHAT_TAPS=0,5,30,100,125,140,155,175 ;;
             slow-line-new) WHAT=one_chat_slow_device; export ONECHAT_SLOW_KBIT=200 ONECHAT_FIRST_TAP=2 ONECHAT_TAPS=0,3,8,15,30 ONECHAT_NAME_WAIT=90 ;;
             mute-relay-new) WHAT=one_chat_mute_relay ;;
+            burst-new) WHAT=one_chat_burst; export ONECHAT_FIRST_TAP=20 ONECHAT_TAPS=0,5 ;;
           esac
           python3 -m ciris_harness.server.cli "$WHAT" --scenarios tools/qa_runner/node_scenarios --binary "$BIN" --work "$RUNNER_TEMP/m" --mint-key-ids --arrive-wait 90 > round.log 2>&1 || true
           python3 tools/qa_runner/node_scenarios/digest.py round.log | tee -a "$GITHUB_STEP_SUMMARY"

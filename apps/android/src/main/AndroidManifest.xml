@@ -20,6 +20,10 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
 
+    <!-- The camera permission (from the client's manifest) makes Google Play assume a rear
+         camera is required and hide the app from devices without one. It is not. -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+
     <!-- Support 16KB page size for Android 15+ -->
     <uses-feature
         android:name="android.software.large_page_size"

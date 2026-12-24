@@ -161,11 +161,9 @@ android {
         release {
             signingConfig signingConfigs.release
             resValue "string", "app_name", "CIRIS"
-            // Temporarily disabled due to R8 race condition bug (NoSuchFileException: base.jar)
-            // TODO: Re-enable when AGP is updated to fix this issue
-            minifyEnabled false
-            shrinkResources false
-            // proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
             // Disable test mode in release builds
             buildConfigField "boolean", "TEST_MODE_ENABLED", "false"
         }
@@ -525,6 +523,14 @@ dependencies {
     implementation "androidx.browser:browser:1.7.0"
     implementation "androidx.work:work-runtime-ktx:2.9.0"
     implementation "io.coil-kt:coil-compose:2.5.0"
+
+    // The client's QR scanner (add a device or a contact). Its .aar has no POM, so
+    // nothing brings these in; without them it says "This build of the app can't scan
+    // codes" (#1497). Versions: the client's own, in its client/shared/build.gradle.kts.
+    implementation "androidx.camera:camera-camera2:1.4.2"
+    implementation "androidx.camera:camera-lifecycle:1.4.2"
+    implementation "androidx.camera:camera-view:1.4.2"
+    implementation "com.google.zxing:core:3.5.4"
 
     implementation "com.yubico.yubikit:android:3.1.0"
     implementation "com.yubico.yubikit:piv:3.1.0"

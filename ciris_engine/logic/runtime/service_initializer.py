@@ -16,6 +16,15 @@ import aiofiles
 from ciris_engine.config.ciris_services import get_billing_url
 from ciris_engine.logic.buses import BusManager
 from ciris_engine.logic.config.config_accessor import ConfigAccessor
+from ciris_engine.logic.config.llm_addresses import (
+    KEY_OWNERS,
+    OPENAI_ADDRESS,
+    NoProviderAddress,
+    address_for,
+    has_own_sdk,
+    provider_at,
+    provider_key,
+)
 from ciris_engine.logic.config.llm_budget import classify_provider, primary_provider_declaration, resolve_budget
 from ciris_engine.logic.persistence import get_sqlite_db_full_path
 from ciris_engine.logic.persistence.stores.carried_accounts import switch_off_carried_accounts
@@ -1016,6 +1025,33 @@ This directory contains critical cryptographic keys for the CIRIS system.
             return getattr(config.services, attr_name, default)
         return default
 
+    def _primary_address(self, config: Any, api_key: str) -> str:
+        """Where the primary's key goes: OPENAI_API_BASE, else the address of the provider it is declared for.
+
+        essential.yaml names an endpoint too, and ships with OpenAI's. That is an answer for OpenAI and for nobody
+        else: every provider declared without an address used to be sent there. Any other endpoint in it was put
+        there by an operator, and counts as typed.
+
+        Raises:
+            NoProviderAddress: a provider that is neither known nor given an address. Its key goes nowhere.
+        """
+        from ciris_engine.logic.services.runtime.llm_service import PRIMARY_BASE_URL_ENV, first_env
+
+        typed = first_env(PRIMARY_BASE_URL_ENV)
+        if not typed:
+            configured = self._get_llm_service_config_value(config, "llm_endpoint", None)
+            typed = "" if provider_at(configured) == "openai" else configured
+        declared = primary_provider_declaration()[0] or "openai"
+        try:
+            return address_for(declared, typed)
+        except NoProviderAddress:
+            # A home saved as "OpenAI compatible" or "other" without an address has called OpenAI all along, and it
+            # works if its key is OpenAI's ("sk-..."). An update must not silence it. Setup and Settings no longer
+            # save one like it.
+            if provider_key(declared) in ("openai_compatible", "other") and api_key.startswith("sk-"):
+                return OPENAI_ADDRESS
+            raise
+
     @staticmethod
     def _resolve_llm_timeout(base_url: Optional[str], provider_id: Optional[str] = None) -> int:
         """The HTTP timeout for one LLM request to this provider.
@@ -1082,9 +1118,16 @@ This directory contains critical cryptographic keys for the CIRIS system.
         base_urls = None  # Multi-endpoint support for CIRIS proxy
         is_ciris_proxy_url_checked = False
         if provider in (LLMProvider.OPENAI, LLMProvider.OPENAI_COMPATIBLE):
-            base_url = first_env(PRIMARY_BASE_URL_ENV) or self._get_llm_service_config_value(
-                config, "llm_endpoint", None
-            )
+            try:
+                base_url = self._primary_address(config, api_key)
+            except NoProviderAddress as no_address:
+                # "No usable provider", as for a placeholder key below: the agent starts, and says so.
+                logger.warning(
+                    "⚠️  NOT registering the LLM provider. %s The agent starts without an LLM (health reports "
+                    "`no_llm_provider`) until Settings -> LLM names one.",
+                    no_address,
+                )
+                return
             # Check if this is a CIRIS proxy URL - if so, use multi-endpoint failover
             if base_url:
                 from ciris_engine.config.ciris_services import get_all_proxy_endpoints, is_ciris_proxy_url
@@ -1260,6 +1303,12 @@ This directory contains critical cryptographic keys for the CIRIS system.
             # e.g. groq_primary, openai_primary, together_primary.
             service_name = f"{provider.value}_primary"
 
+        # A KEY THAT IS ANOTHER PROVIDER'S could only be refused there, and would be in their hands. The same branch.
+        not_theirs = KEY_OWNERS.refusal(base_url or address_for(provider.value), api_key)
+        if not_theirs:
+            logger.warning("⚠️  NOT registering %s. %s", service_name, not_theirs)
+            return
+
         # Optional: register the same OpenAI-compatible endpoint N times so the
         # LLM bus can load-balance across independently-gated replicas. Each
         # replica gets its own in-flight semaphore and circuit breaker — useful
@@ -1421,10 +1470,10 @@ This directory contains critical cryptographic keys for the CIRIS system.
 
         from ciris_engine.logic.services.runtime.llm_service import OpenAIConfig
 
-        # Get configuration from environment using helper
-        base_url = os.environ.get(
-            "CIRIS_OPENAI_API_BASE_2",
-            self._get_llm_service_config_value(config, "llm_endpoint", "http://localhost:11434/v1"),
+        # Without an address of its own it is a second key for the provider the first one is for. Beside Anthropic or
+        # Google, whose keys have variables of their own, it is what it is called: an OpenAI key.
+        base_url = os.environ.get("CIRIS_OPENAI_API_BASE_2") or (
+            OPENAI_ADDRESS if has_own_sdk(primary_provider_declaration()[0]) else self._primary_address(config, api_key)
         )
         model_name = os.environ.get(
             "CIRIS_OPENAI_MODEL_NAME_2",
@@ -1456,6 +1505,11 @@ This directory contains critical cryptographic keys for the CIRIS system.
                 "provider; the primary is unaffected.",
                 len(api_key.strip()),
             )
+            return
+
+        not_theirs = KEY_OWNERS.refusal(base_url, api_key)
+        if not_theirs:
+            logger.warning("⚠️  Skipping the secondary LLM provider; the primary is unaffected. %s", not_theirs)
             return
 
         # Create and start service

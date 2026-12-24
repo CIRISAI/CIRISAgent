@@ -1203,6 +1203,8 @@ jobs:
           # client pins) must agree too -- a tag on a half-bumped tree is the
           # same incomplete release this gate exists to stop.
           python3 tools/dev/check_version_alignment.py
+          # The iPhone app runs the engine inside a committed bundle: it has to be this one, file by file.
+          python3 tools/dev/check_ios_bundle_engine.py
           # Only a commit that is on main may be released: a tag pushed on an
           # unmerged branch would otherwise publish code nobody reviewed.
           git fetch --no-tags origin main

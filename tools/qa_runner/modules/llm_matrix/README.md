@@ -167,7 +167,7 @@ no spend.
 
 **The static table audit needs nothing at all** — it runs in every mode and
 finds contradictions between the product's own tables (wizard provider list vs
-`MODEL_CAPABILITIES.json` vs `_PROVIDER_BASE_URLS` vs the hardcoded fallback
+`MODEL_CAPABILITIES.json` vs `NAMED_PROVIDERS` (`logic/config/llm_addresses.py`) vs the hardcoded fallback
 models).
 
 **A failed baseline invalidates its column,** so the preflight runs first and

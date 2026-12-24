@@ -34,12 +34,10 @@ try:
         get_model_capabilities,
     )
     from ciris_engine.logic.adapters.api.routes.setup.llm_validation import (
-        _PROVIDER_BASE_URLS,
         _build_fallback_response,
         _classify_llm_connection_error,
         _fetch_live_models,
         _get_llm_providers,
-        _get_provider_base_url,
         _list_models_for_provider,
         _validate_api_key_for_provider,
     )
@@ -50,6 +48,7 @@ try:
         LLMValidationRequest,
         LLMValidationResponse,
     )
+    from ciris_engine.logic.config.llm_addresses import NAMED_PROVIDERS
 except Exception as exc:  # pragma: no cover - exercised only when the product moves
     _IMPORT_ERROR = f"{type(exc).__name__}: {exc}"
     raise
@@ -58,7 +57,7 @@ except Exception as exc:  # pragma: no cover - exercised only when the product m
 def bridge_status() -> str:
     """Human-readable statement of what the harness bound to."""
     module = inspect.getmodule(_classify_llm_connection_error)
-    return f"bound to {module.__name__ if module else '?'} " f"({len(_PROVIDER_BASE_URLS)} entries in base-URL table)"
+    return f"bound to {module.__name__ if module else '?'} " f"({len(NAMED_PROVIDERS)} providers with an address)"
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -120,9 +119,7 @@ def verify_product_constants() -> List[Tuple[str, str, bool]]:
         ("FABRICATED_MODEL_GOOGLE", FABRICATED_MODEL_GOOGLE),
     ]
     results = [(name, value, f'"{value}"' not in source) for name, value in absent_checks]
-    results.append(
-        ("GOOGLE_VALIDATOR_BASE_URL", GOOGLE_VALIDATOR_BASE_URL, f'"{GOOGLE_VALIDATOR_BASE_URL}"' in source)
-    )
+    results.append(("GOOGLE_VALIDATOR_BASE_URL", GOOGLE_VALIDATOR_BASE_URL, f'"{GOOGLE_VALIDATOR_BASE_URL}"' in source))
     return results
 
 
@@ -151,6 +148,8 @@ _MESSAGE_TO_CAUSE = {
     "Rate limited": RenderedCause.QUOTA,
     "No model selected": RenderedCause.REFUSED_NO_MODEL,
     "API key has stray whitespace": RenderedCause.AUTH,
+    "Another provider's key": RenderedCause.AUTH,
+    "Address needed": RenderedCause.ENDPOINT,
 }
 
 
@@ -236,12 +235,11 @@ class ReplayedProviderError(Exception):
 # Re-exported so callers need only import this module.
 classify_connection_error: Callable[..., "LLMValidationResponse"] = _classify_llm_connection_error
 validate_api_key_for_provider: Callable[..., Optional["LLMValidationResponse"]] = _validate_api_key_for_provider
-get_provider_base_url = _get_provider_base_url
 get_llm_providers = _get_llm_providers
 list_models_for_provider = _list_models_for_provider
 fetch_live_models = _fetch_live_models
 build_fallback_response = _build_fallback_response
-PROVIDER_BASE_URL_TABLE = _PROVIDER_BASE_URLS
+PROVIDER_BASE_URL_TABLE = {provider: known.address for provider, known in NAMED_PROVIDERS.items()}
 
 
 __all__ = [
@@ -268,7 +266,6 @@ __all__ = [
     "fetch_live_models",
     "get_llm_providers",
     "get_model_capabilities",
-    "get_provider_base_url",
     "list_models_for_provider",
     "rendered_cause_for",
     "to_verdict",

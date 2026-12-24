@@ -58,6 +58,7 @@ class LLMProvider(str, Enum):
 
 
 from ciris_engine.config.ciris_services import is_ciris_proxy_url
+from ciris_engine.logic.config.llm_addresses import KEY_OWNERS, address_for, provider_key
 from ciris_engine.logic.config.llm_budget import LOCAL_PROVIDER_IDS, classify_provider, resolve_budget
 from ciris_engine.logic.registries.circuit_breaker import CircuitBreaker, CircuitBreakerConfig, CircuitBreakerError
 from ciris_engine.logic.services.base_service import BaseService
@@ -936,7 +937,7 @@ DEFAULT_REMEDIATION_ATTEMPTS = 2
 
 
 def runtime_provider_config(
-    provider_id: Optional[str], base_url: str, model: str, api_key: Optional[str]
+    provider_id: Optional[str], base_url: Optional[str], model: str, api_key: Optional[str]
 ) -> OpenAIConfig:
     """The OpenAIConfig for a provider added at runtime or restored from persistence.
 
@@ -944,7 +945,10 @@ def runtime_provider_config(
     (ciris_engine/logic/config/llm_budget.py, #1186), so a provider added from
     the settings screen gets the same timeout it gets after a restart. A
     declared local provider needs no key; local servers ignore the value.
+
+    Raises NoProviderAddress when no address is given and the provider has none we know.
     """
+    base_url = address_for(provider_id, base_url)
     budget = resolve_budget(provider_id, base_url)
     key = api_key or ""
     if not key and (provider_id or "").strip().lower() in LOCAL_PROVIDER_IDS:
@@ -1063,18 +1067,20 @@ def _detect_provider_from_env() -> LLMProvider:
     """Detect LLM provider from environment variables.
 
     Checks CIRIS_ prefixed vars first (set by setup wizard), then unprefixed.
+
+    A DECLARED PROVIDER IS NEVER GUESSED AT. A few ids were known here; any other (local, mistral, deepinfra, ...)
+    fell through to the guess below, which goes by whichever keys are lying around. A person who moved from Anthropic
+    to a model on their own machine kept their Anthropic key in .env, and the next start went back to Anthropic.
     """
-    # Explicit provider setting takes precedence
-    provider_env = _env("LLM_PROVIDER").lower()
-    if provider_env:
-        if provider_env in ("anthropic", "claude"):
-            return LLMProvider.ANTHROPIC
-        elif provider_env in ("google", "gemini"):
-            return LLMProvider.GOOGLE
-        elif provider_env == "openai":
-            return LLMProvider.OPENAI
-        elif provider_env in ("openai_compatible", "openrouter", "groq", "together"):
-            return LLMProvider.OPENAI_COMPATIBLE
+    declared = provider_key(_env("LLM_PROVIDER"))
+    if declared == "anthropic":
+        return LLMProvider.ANTHROPIC
+    if declared == "google":
+        return LLMProvider.GOOGLE
+    if declared == "openai":
+        return LLMProvider.OPENAI
+    if declared:
+        return LLMProvider.OPENAI_COMPATIBLE
 
     # Auto-detect based on which API key is set
     if _env("ANTHROPIC_API_KEY"):
@@ -1478,8 +1484,10 @@ class OpenAICompatibleClient(BaseService, LLMServiceProtocol):
         elif provider == LLMProvider.GOOGLE:
             self._init_google_client(api_key, model_name, timeout)
         else:
-            # OpenAI or OpenAI-compatible providers
-            self._init_openai_client(api_key, base_url, model_name, timeout, instructor_mode)
+            # OpenAI or OpenAI-compatible providers. The address is always said: given none, the OpenAI SDK calls
+            # api.openai.com with whoever's key it holds. Without one this raises NoProviderAddress.
+            address = address_for("openai" if provider == LLMProvider.OPENAI else None, base_url)
+            self._init_openai_client(api_key, address, model_name, timeout, instructor_mode)
 
         # Initialize metrics tracking (once, after client is set up)
         self._init_metrics()
@@ -1576,7 +1584,7 @@ class OpenAICompatibleClient(BaseService, LLMServiceProtocol):
         )
 
     def _init_openai_client(
-        self, api_key: str, base_url: Optional[str], model_name: str, timeout: int, instructor_mode: str
+        self, api_key: str, base_url: str, model_name: str, timeout: int, instructor_mode: str
     ) -> None:
         """Initialize OpenAI or OpenAI-compatible client."""
         max_retries = 0  # Disable OpenAI client retries - we handle our own
@@ -1637,21 +1645,20 @@ class OpenAICompatibleClient(BaseService, LLMServiceProtocol):
     def _init_google_client(self, api_key: str, model_name: str, timeout: int) -> None:
         """Initialize native Google client for Gemini models.
 
-        Falls back to OpenAI-compatible mode if SDK not available (e.g., on mobile).
-        Uses the new google-genai SDK (not the deprecated google-generativeai).
+        Uses the new google-genai SDK (not the deprecated google-generativeai). A phone has none, and talks to
+        Google's own OpenAI-compatible API, the one setup checks the key against.
         """
         try:
             from google import genai
         except ImportError:
-            # Fall back to OpenAI-compatible mode (e.g., via OpenRouter)
-            # This happens on mobile where native SDK may have unsupported dependencies
-            logger.warning(
-                "Google GenAI SDK not available - falling back to OpenAI-compatible mode. "
-                "For native Google support, install: pip install google-genai"
-            )
-            # Use OpenAI client with OpenRouter base URL for Gemini access
-            base_url = os.environ.get("OPENAI_API_BASE", "https://openrouter.ai/api/v1")
-            self._init_openai_client(api_key, base_url, model_name, timeout, "json")
+            # It pointed an OpenAI client at openrouter.ai with the person's GOOGLE key, and shaped the calls for the
+            # SDK that is not there, so every one failed before it was sent: setup said the key works, and the agent
+            # never answered. The calls are an OpenAI client's now, and so is their shape (`self.provider`).
+            address = address_for("google")
+            self.openai_config.base_url = address
+            self.provider = LLMProvider.OPENAI_COMPATIBLE
+            self._init_openai_client(api_key, address, model_name, timeout, "json")
+            logger.info("No Google GenAI SDK on this build: using Google's OpenAI-compatible API")
             return
 
         # Monkey-patch instructor's update_genai_kwargs to filter unsupported harm categories
@@ -1864,8 +1871,47 @@ class OpenAICompatibleClient(BaseService, LLMServiceProtocol):
         self._model_setting = first_env(self._model_env)
         self._built_from_env = True
 
+    def _follow_provider(self, name: str) -> None:
+        """Take up a change to a provider this service's client cannot call: build the client that can.
+
+        From Groq to Mistral is another address for the same client. From Anthropic to a model on the person's own
+        machine is another client. The running service kept the old one, so after Settings had said "saved" every
+        message went on to Anthropic until the next start.
+        """
+        if not self._built_from_env:
+            return
+        chosen = _detect_provider_from_env()
+        openai_kind = (LLMProvider.OPENAI, LLMProvider.OPENAI_COMPATIBLE)
+        if chosen == self.openai_config.provider or {chosen, self.openai_config.provider} == set(openai_kind):
+            return
+        declared = _env("LLM_PROVIDER") or "openai"
+        # First of all, because it may refuse: until then nothing here has changed.
+        base_url = address_for(declared, first_env(PRIMARY_BASE_URL_ENV)) if chosen in openai_kind else None
+        api_key = provider_api_key_from_env(chosen)
+        model_name = first_env(PRIMARY_MODEL_ENV) or self.model_name
+        budget = resolve_budget(declared, base_url)
+        self.openai_config = self.openai_config.model_copy(
+            update={
+                "provider": chosen,
+                "api_key": api_key,
+                "base_url": base_url,
+                "base_urls": None,
+                "model_name": model_name,
+                "timeout_seconds": int(budget.llm_http_timeout_s),
+            }
+        )
+        self.provider = chosen
+        self.model_name = model_name
+        self._endpoint_urls = self.openai_config.get_effective_base_urls()
+        self._current_endpoint_index = 0
+        self._initialize_provider_client(chosen, api_key, base_url, model_name, self.openai_config.timeout_seconds)
+        self.follow_env_settings(PRIMARY_BASE_URL_ENV if chosen in openai_kind else (), PRIMARY_MODEL_ENV)
+        self.circuit_breaker.reset()
+        logger.info("[LLM_TOKEN] %s now calls %s (%s)", name, chosen.value, base_url or "its own SDK")
+
     def _apply_own_settings(self, name: str) -> None:
         """Take up a change to THIS service's base URL or model. A service with no source of its own: nothing."""
+        self._follow_provider(name)
         new_base_url = first_env(self._base_url_env)
         if new_base_url and new_base_url.rstrip("/") != self._base_url_setting.rstrip("/"):
             self._base_url_setting = new_base_url
@@ -2769,6 +2815,7 @@ class OpenAICompatibleClient(BaseService, LLMServiceProtocol):
         """Process a successful LLM response and return usage data."""
         self.circuit_breaker.record_success()
         self.last_success_at = time.monotonic()
+        KEY_OWNERS.accepted(self.openai_config.base_url, self.openai_config.api_key)
         _record_raw_completion_text(completion)
         if getattr(completion, "model", None) == MOCK_MODEL_NAME:
             mark_mock_llm_active("the mock LLM server's answer")

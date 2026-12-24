@@ -947,7 +947,7 @@ class TestAddProviderEndpoint:
         )
 
     def test_add_provider_refuses_an_empty_model(self, app_with_llm_routes: FastAPI) -> None:
-        """"default" is not a model (CIRISAgent#1078).
+        """ "default" is not a model (CIRISAgent#1078).
 
         This endpoint used to substitute the literal string "default" when the
         caller omitted a model, and then post it to the provider as if the user
@@ -982,7 +982,7 @@ class TestAddProviderEndpoint:
                 ), "the refusal must not offer a fake default as though it were usable"
 
     def test_add_provider_validates_request(self, app_with_llm_routes: FastAPI) -> None:
-        """Test that invalid request body returns 422."""
+        """An invalid body is a 422, and a server nobody named an address for a 400 that says so."""
         app_with_llm_routes.state.telemetry_service = MagicMock()
         app_with_llm_routes.state.time_service = MagicMock()
 
@@ -990,17 +990,11 @@ class TestAddProviderEndpoint:
             "ciris_engine.logic.adapters.api.routes.system.llm_routes._is_setup_allowed_without_auth", return_value=True
         ):
             client = TestClient(app_with_llm_routes)
-            # Missing required field: base_url
-            response = client.post(
-                "/system/llm/providers",
-                json={
-                    "provider_id": "local",
-                    "model": "llama3",
-                    # No base_url
-                },
-            )
+            invalid = client.post("/system/llm/providers", json={"model": "llama3"})
+            nowhere = client.post("/system/llm/providers", json={"provider_id": "local", "model": "llama3"})
 
-        assert response.status_code == 422  # Validation error
+        assert invalid.status_code == 422
+        assert nowhere.status_code == 400 and "Enter its address" in nowhere.json()["detail"]
 
     def test_add_provider_with_all_priority_levels(self, app_with_llm_routes: FastAPI) -> None:
         """Test that all priority levels are accepted."""

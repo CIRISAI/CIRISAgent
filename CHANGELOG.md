@@ -19,6 +19,9 @@ The agent on ciris-server 0.7.8 and ciris-client 0.7.2.
 - **Android: scanning a code works** (CIRISAgent#1497), to add a contact or a device. The app said "This build of the app can't scan codes": the parts for the camera and for reading a code were missing in it.
 - **Android: devices without a rear camera can install CIRIS.** Google Play took the camera permission to mean that one is needed.
 - **An AI key for Mistral, Cohere, DeepSeek or xAI goes to that provider.** It went to OpenAI, which refused it, so setup could not be finished with any of the four. If you typed a key for one of them into CIRIS, make a new one at that provider. Azure, or a server of your own, is asked only once it has an address; without one, that went to OpenAI too.
+- **After you change the AI provider in Settings, your next message goes to the new one.** A new OpenAI key went to the provider before it until the next start. After a move from Anthropic or Google your messages still went there until the next start, and after a move to a model on your own machine, Mistral, Cohere, DeepSeek, DeepInfra or xAI also after it. A device that was left like that puts itself right with this update.
+- **A key is not handed on to the next provider.** When you pick another provider, the app keeps the key you typed and asks the new provider for its models with it. CIRIS now holds back a key it knows to be another provider's, and asks you for the right one.
+- **Google AI on a phone: the assistant asks Google.** Setup accepted the key, and then every answer failed before it had been sent.
 - **Opening Settings no longer sends your stored AI key.** It went to the device the app was connected to, and from there to your AI provider to ask for its models, and nothing showed the answer; now only the buttons that say so send it. The last step of an adapter's setup hides every password, whatever its field is called, and no password or key typed there gets into the app's log.
 - **A file or a note that is still on another device says so.** It said "Can't be opened here".
 - **"Add contact" is on the screen on a small phone, too.** With a few groups its form opened below them, out of sight.
@@ -35,6 +38,8 @@ The agent on ciris-server 0.7.8 and ciris-client 0.7.2.
 - **A release no longer waits for its own statistics, nor for a free Mac.** Publishing needs the tests; the coverage report held 3.1.1 up for an hour with every test green. The package for the Mac was packed on a Mac although nothing of it is built there, and GitHub can have none free for hours. It is packed on Linux now, and is the same file for file.
 - **The long upgrade is tested from the oldest 3.x version on record**, asked for by name, and what a person would miss is counted before and after. The test looked through a few hours of files and mostly found the current version, or nothing, and passed all the same.
 - **"One chat" is tested with four devices, many times over, for every change of the network parts** (`one-chat.yml` on nodes, `second-device.yml` with the real apps).
+- **An AI provider without an address is refused, and nothing is sent.** The library for OpenAI's API calls OpenAI when it is told no address, and the shipped configuration names OpenAI's too. One table says where each provider is (`logic/config/llm_addresses.py`), and a test fails for any call that leaves the address out.
+- **A release is refused when the iPhone bundle holds other code than the release** (`tools/dev/check_ios_bundle_engine.py`). Only the version was compared.
 
 ## [3.1.1] - 2026-12-23
 

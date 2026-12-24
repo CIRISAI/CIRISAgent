@@ -552,8 +552,9 @@ def static_table_audit() -> List[CellResult]:
             )
         )
 
-    # 2. A provider whose key lands in OPENAI_API_KEY but which is absent from
-    #    the base-URL table persists OPENAI_API_BASE="" — the OpenAI default.
+    # 2. A provider whose key lands in OPENAI_API_KEY but which has no address
+    #    in llm_addresses is refused by setup. (The app has a longer list of its
+    #    own: tests/ciris_engine/logic/config/test_llm_addresses.py.)
     key_var_special_cases = {"anthropic", "google"}
     for provider in wizard_providers:
         if not provider.requires_api_key or provider.requires_base_url:
@@ -564,7 +565,7 @@ def static_table_audit() -> List[CellResult]:
             continue
         cell = audit_cell(
             f"base-url-missing-{provider.id}",
-            "_get_provider_base_url falls back to the OpenAI default for any id missing from the table.",
+            "Setup refuses a provider without an address, typed or known: its key has nowhere to go.",
             provider.id,
         )
         results.append(
@@ -576,10 +577,9 @@ def static_table_audit() -> List[CellResult]:
                         FindingKind.TABLE_DIVERGENCE,
                         Severity.CRITICAL,
                         cell,
-                        f"'{provider.id}' is offered by the wizard but absent from _PROVIDER_BASE_URLS",
-                        'The wizard writes OPENAI_API_BASE="" for this provider, and an empty base URL is '
-                        "not an error — it is the OpenAI default. The agent would send this provider's key "
-                        "to api.openai.com.",
+                        f"'{provider.id}' is offered by the wizard but absent from NAMED_PROVIDERS",
+                        "The wizard asks for no address for this provider, and nothing here knows one, so "
+                        "nobody can set it up.",
                         truth=f"table: {sorted(PROVIDER_BASE_URL_TABLE)}",
                     )
                 ],

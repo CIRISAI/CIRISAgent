@@ -106,6 +106,7 @@ jobs:
           CASE: ${{ matrix.case }}
           PYTHONPATH: ${{ github.workspace }}/harness/src
           ONECHAT_NAME_WAIT: '10'
+          ONECHAT_KEEP: ${{ github.workspace }}
         run: |
           OLD="$RUNNER_TEMP/old/bin/ciris-server" NEW="$RUNNER_TEMP/new/bin/ciris-server" BIN=$OLD
           case "$CASE" in
@@ -132,3 +133,14 @@ jobs:
             round.log
             ${{ runner.temp }}/m/*/node.log
           if-no-files-found: warn
+
+      # The four people are invented; their nodes' folders say what no log does.
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: one-chat-${{ matrix.case }}-${{ matrix.n }}-homes
+          path: |
+            counters.*.json
+            ${{ runner.temp }}/m/*/home/
+          include-hidden-files: true
+          retention-days: 7

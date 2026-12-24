@@ -290,6 +290,16 @@ def stage_write_everywhere(ctx: Ctx) -> None:
                               [new, reader], r"not opened|admitted|seating", room=_short(chat))
 
 
+def _keep_counters(ctx: Ctx) -> None:
+    """Every node's counters as they are when something is missing (ONECHAT_KEEP names the folder)."""
+    folder = os.environ.get("ONECHAT_KEEP")
+    for n in ctx.mesh.nodes.values() if folder else []:
+        if n.token:
+            status, body = n.api("GET", "/v1/federation/metrics", timeout=60)
+            with open(os.path.join(str(folder), f"counters.{n.name}.json"), "w", encoding="utf-8") as out:
+                json.dump({"status": status, "body": body}, out, indent=1)
+
+
 def stage_roll(ctx: Ctx) -> None:
     """The same homes on the new build (CIRIS_HARNESS_ROLL_TO)."""
     new_bin = os.environ.get("CIRIS_HARNESS_ROLL_TO")
@@ -333,6 +343,7 @@ def stage_one_everywhere(ctx: Ctx) -> None:
         ctx.step("everywhere", proves="every device lists one chat with the person, the same one, with everything that was said, and nothing was tapped",
                  secs=round(time.monotonic() - t0), seen=seen)
     except MeshError:
+        _keep_counters(ctx)
         ctx.step.fail("everywhere_NOT", "not every device shows the same one chat with everything in it", [n for n, _ in seats], r"one chat|pair|chosen|winner|getting", seen=seen)
     wants = {n.name: ctx.values["name"][other.person] for n, other in seats}
     if any(seen[k]["names"] != [v] for k, v in wants.items() if k in seen):
@@ -360,6 +371,7 @@ def stage_one_everywhere(ctx: Ctx) -> None:
         ctx.step("end_read", proves="what each device writes is read on all of them within a minute", n=len(fresh), secs=round(time.monotonic() - t0))
     except MeshError:
         missing = {k: v for k, v in left.items() if v}
+        _keep_counters(ctx)
         try:
             wait_for("the missing message to come at all", all_read, 420, every=5)
             came = f"after {time.monotonic() - t0:.0f} s"
@@ -476,6 +488,7 @@ def stage_burst(ctx: Ctx) -> None:
         ctx.step("burst", proves="what all write at the same moment reaches all within a minute", n=len(said), secs=round(time.monotonic() - t0))
     except MeshError:
         missing = {k: v for k, v in left.items() if v}
+        _keep_counters(ctx)
         try:
             wait_for("the missing ones to come at all", all_there, 480, every=5)
             came = f"after {time.monotonic() - t0:.0f} s"

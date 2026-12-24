@@ -8,8 +8,11 @@ taken once by the dispatcher when it builds the ActionResponse.
   over). Ids and digests only; never content.
 - ``record_stage_parameters``: the thought processor records the parameters the drafter (action selection) and the
   verb second pass produced, before the engine's own rewrites (alias resolution, the approved amendment binding).
-- ``take``: the dispatcher collects both and derives, for each executed parameter, which stage set it: the drafter
-  if it equals the drafter's value, else the second pass if it equals that, else the engine. Field names only.
+- ``record_declared_parameters``: the approval gate, which every tool call passes, records the parameter names the
+  tool declares.
+- ``take``: the dispatcher collects them and derives, for each executed parameter, which stage set it: the drafter
+  if it equals the drafter's value, else the second pass if it equals that, else the engine. Field names only: the
+  engine's, and those the tool declares. A name the model made up is text it wrote, and is numbered instead.
 
 Bounded: an entry no dispatcher takes (a thought that never dispatched) is dropped oldest-first past MAX_THOUGHTS.
 """
@@ -18,7 +21,7 @@ import hashlib
 import json
 from collections import OrderedDict
 from enum import Enum
-from typing import Dict, List, Mapping, Optional, Tuple, Union
+from typing import Dict, FrozenSet, List, Mapping, Optional, Tuple, Union
 
 
 # Re-exported: the handlers build effects as action_chain.EffectRef(kind=action_chain.EffectKind...).
@@ -30,6 +33,10 @@ from ciris_engine.schemas.types import JSONDict, JSONValue
 MAX_THOUGHTS = 1024
 MAX_EFFECTS = 32
 MAX_FIELDS = 64
+#: How a tool call's own parameters are named, one level below the action's.
+TOOL_PARAMETER = "parameters."
+#: What the engine itself puts into a tool call (ToolHandler._build_tool_params).
+ENGINE_PARAMETERS = frozenset({"channel_id", "task_id"})
 
 
 class Stage(str, Enum):
@@ -41,6 +48,7 @@ class _Entry:
     def __init__(self) -> None:
         self.effects: List[EffectRef] = []
         self.stages: Dict[Stage, Dict[str, str]] = {}
+        self.declared: FrozenSet[str] = ENGINE_PARAMETERS
 
 
 _entries: "OrderedDict[str, _Entry]" = OrderedDict()
@@ -73,7 +81,7 @@ def flatten_parameters(parameters: Mapping[str, JSONValue]) -> Dict[str, str]:
             for inner, inner_value in value.items():
                 d = digest(inner_value)
                 if d is not None:
-                    out[f"parameters.{inner}"] = d
+                    out[f"{TOOL_PARAMETER}{inner}"] = d
             continue
         d = digest(value)
         if d is not None:
@@ -100,6 +108,12 @@ def record_stage_parameters(thought_id: str, stage: Stage, parameters: Mapping[s
     _entry(thought_id).stages[stage] = flatten_parameters(parameters)
 
 
+def record_declared_parameters(thought_id: str, names: object) -> None:
+    """The parameters the called tool declares (``ToolParameterSchema.properties``). None recorded: none declared."""
+    if isinstance(names, Mapping):
+        _entry(thought_id).declared = ENGINE_PARAMETERS | {str(name) for name in names}
+
+
 def take(thought_id: str, executed: Mapping[str, JSONValue]) -> Tuple[List[EffectRef], Dict[str, ParameterSource]]:
     """The effects recorded for this thought, and the source of each executed parameter. Removes the entry."""
     entry = _entries.pop(thought_id, None)
@@ -108,15 +122,20 @@ def take(thought_id: str, executed: Mapping[str, JSONValue]) -> Tuple[List[Effec
     drafter = entry.stages.get(Stage.DRAFTER, {})
     second = entry.stages.get(Stage.SECOND_PASS, {})
     sources: Dict[str, ParameterSource] = {}
+    undeclared = 0
     for path, value_digest in flatten_parameters(executed).items():
         if len(sources) >= MAX_FIELDS:
             break
+        name = path
+        if path.startswith(TOOL_PARAMETER) and path[len(TOOL_PARAMETER) :] not in entry.declared:
+            undeclared += 1
+            name = f"{TOOL_PARAMETER}undeclared_{undeclared}"
         if drafter.get(path) == value_digest:
-            sources[path] = ParameterSource.DRAFTER
+            sources[name] = ParameterSource.DRAFTER
         elif second.get(path) == value_digest:
-            sources[path] = ParameterSource.SECOND_PASS
+            sources[name] = ParameterSource.SECOND_PASS
         else:
-            sources[path] = ParameterSource.ENGINE
+            sources[name] = ParameterSource.ENGINE
     return list(entry.effects), sources
 
 

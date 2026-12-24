@@ -1,23 +1,34 @@
-"""Below full_traces a trace carries no digest of what people or the agent wrote; published texts keep theirs."""
+"""Below full_traces a trace carries no plain digest of what people or the agent wrote; published texts keep theirs.
+
+In format 4.1.0 a keyed one stands in its place, in 4.0.0 none (written_words.py)."""
 
 import copy
 import hashlib
+import hmac
 import re
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Tuple
+from typing import Any, Dict, Iterator, List, Set, Tuple
 
 import pytest
 
 from ciris_adapters.ciris_accord_metrics.context_manifest import SubjectPseudonymizer, trace_context_manifest
-from ciris_adapters.ciris_accord_metrics.egress_schema import EVENT_SCHEMAS, FieldSpec, TraceLevel
+from ciris_adapters.ciris_accord_metrics.egress_schema import (
+    EVENT_SCHEMAS,
+    FieldSpec,
+    Keyed,
+    TraceLevel,
+    ViolationKind,
+    enforce_egress_schema,
+)
 from ciris_adapters.ciris_accord_metrics.manifest_digests import manifest_digest
 from ciris_adapters.ciris_accord_metrics.services import AccordMetricsService, TraceDetailLevel
 from ciris_adapters.ciris_accord_metrics.written_words import (
     DIGESTS_OF_A_SEGMENT,
-    DIGESTS_OF_ACTS_AND_CALLS,
+    DIGESTS_OF_ACTS,
     PUBLISHED_KINDS,
-    References,
+    Names,
     is_published,
+    shape_manifest,
 )
 from ciris_engine.schemas.context.prompt_provenance import RuleProvenance, SegmentKind
 
@@ -88,8 +99,9 @@ def traced(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
     """The data of every event of one thought, as this level signs it."""
     pseudonymizer = SubjectPseudonymizer(tmp_path / "k")
 
-    def build(level: str, run_kind: str = "production") -> Dict[str, Dict[str, Any]]:
+    def build(level: str, run_kind: str = "production", fmt: str = "4.1.0") -> Dict[str, Dict[str, Any]]:
         service = _service(level)
+        service._written_format = fmt
         service._subject_pseudonymizer = pseudonymizer
         monkeypatch.setattr(service, "_run_kind", lambda: run_kind)
         base = {"thought_id": "th-1", "task_id": "task-1", "timestamp": "2026-12-24T00:00:00+00:00"}
@@ -131,14 +143,59 @@ _WRITTEN = [
 ]
 
 
+@pytest.mark.parametrize("fmt", ["4.0.0", "4.1.0"])
 @pytest.mark.parametrize("level", ["generic", "detailed"])
-def test_nothing_that_can_be_checked_against_a_guess_leaves(traced: Any, level: str) -> None:
-    text = "\n".join(_strings(traced(level)))
+def test_nothing_that_can_be_checked_against_a_guess_leaves(traced: Any, level: str, fmt: str) -> None:
+    text = "\n".join(_strings(traced(level, fmt=fmt)))
     assert [secret for secret in _WRITTEN if secret in text] == []
 
 
+def _keyed(key: bytes, plain: str) -> str:
+    """The published rule, written out: what whoever is given a task's key and its words computes."""
+    return "hmac:" + hmac.new(key, plain.encode("ascii"), hashlib.sha256).hexdigest()
+
+
+def test_with_the_key_of_the_task_and_the_words_every_keyed_digest_can_be_checked(traced: Any) -> None:
+    """The key is in the full trace of the same task; every level says the same of the same text."""
+    detailed, full = traced("detailed"), traced("full_traces")
+    key = bytes.fromhex(full["ACTION_RESULT"]["digest_key"])
+    checked = 0
+    for name, event in detailed.items():
+        for member in DIGESTS_OF_ACTS & set(event):
+            assert event[member] == _keyed(key, full[name][member])
+            checked += 1
+    assert detailed["ACTION_RESULT"]["effect_refs"][0]["handed_sha256"] == _keyed(key, _sha("ok"))
+    manifest, whole = (data["LLM_CALL"]["context_manifest"] for data in (detailed, full))
+    assert manifest["messages_sha256"] == _keyed(key, whole["messages_sha256"])
+    assert manifest["call_id"] == _keyed(key, f"call|{CALL}")[: len("hmac:") + 32]
+    for segment, plain in zip(manifest["segments"], whole["segments"]):
+        for member in DIGESTS_OF_A_SEGMENT & set(plain):
+            expected = plain[member] if is_published(plain) else _keyed(key, plain[member])
+            assert segment[member] == expected, segment["segment_id"]
+            checked += 1
+    assert checked >= 20
+    assert "digest_key" not in "".join(map(str, detailed.values())) and "digest_key" not in str(traced("generic"))
+
+
+def test_an_action_can_be_followed_from_its_selection_to_its_dispatch(traced: Any) -> None:
+    data = traced("detailed")
+    stages = {event[member] for event in data.values() for member in DIGESTS_OF_ACTS & set(event)}
+    assert len(stages) == 1 and re.fullmatch("hmac:[0-9a-f]{64}", stages.pop())
+
+
+def test_4_0_0_says_sha256_of_them_so_there_they_are_absent(traced: Any) -> None:
+    """As agent 3.1.2 wrote it, where this process's server does not know 4.1.0 yet."""
+    data = traced("detailed", fmt="4.0.0")
+    assert not {*DIGESTS_OF_ACTS, "model_location", "digest_key"} & {name for event in data.values() for name in event}
+    manifest = data["LLM_CALL"]["context_manifest"]
+    assert "messages_sha256" not in manifest
+    assert all(is_published(s) for s in manifest["segments"] if "sha256" in s or "withheld_sha256" in s)
+    assert "digest_key" not in traced("full_traces", fmt="4.0.0")["ACTION_RESULT"]
+    assert traced("generic")["LLM_CALL"]["model_location"] == "hosted"
+
+
 def test_the_published_texts_can_still_be_checked(traced: Any) -> None:
-    manifest = traced("detailed")["LLM_CALL"]["context_manifest"]
+    manifest = traced("detailed", fmt="4.0.0")["LLM_CALL"]["context_manifest"]
     digests = {segment["segment_id"]: segment.get("sha256") for segment in manifest["segments"]}
     assert {kind: digests[kind] for kind in PUBLISHED_KINDS} == {
         kind: _sha(f"published {kind}") for kind in PUBLISHED_KINDS
@@ -175,7 +232,7 @@ def test_a_call_can_be_followed_through_the_trace(traced: Any, level: str) -> No
     """One name for a call wherever a trace names it: its manifest, what it wrote, and the verdict read from it."""
     data = traced(level)
     (read,) = data["CONSCIENCE_RESULT"]["verdict_read_calls"]
-    assert re.fullmatch("[0-9a-f]{32}", read)
+    assert read == CALL if level == "full_traces" else re.fullmatch("hmac:[0-9a-f]{32}", read)
     if level != "generic":
         manifest = data["LLM_CALL"]["context_manifest"]
         assert manifest["call_id"] == read
@@ -196,13 +253,14 @@ def test_generic_names_the_manifest_detailed_would_carry(traced: Any) -> None:
 
 def test_a_test_run_still_says_which_question_it_answers(traced: Any) -> None:
     assert traced("detailed", "battery")["THOUGHT_START"]["channel_id"] == "api_wa-user-42"
-    assert re.fullmatch("[0-9a-f]{16}", traced("detailed")["THOUGHT_START"]["channel_id"])
+    assert re.fullmatch("hmac:[0-9a-f]{32}", traced("detailed")["THOUGHT_START"]["channel_id"])
     assert "prompt_hash" not in traced("detailed", "battery")["LLM_CALL"], "its words are withheld all the same"
 
 
 def test_without_the_secret_the_names_are_left_out(traced: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(SubjectPseudonymizer, "key", lambda self: None)
     data = traced("detailed")
+    assert not DIGESTS_OF_ACTS & {name for event in data.values() for name in event}
     assert "channel_id" not in data["THOUGHT_START"] and "call_id" not in data["LLM_CALL"]["context_manifest"]
     assert not {"verdict_read_calls", "verdict_read_stages"} & set(data["CONSCIENCE_RESULT"])
     assert [s["output_of"] for s in data["LLM_CALL"]["context_manifest"]["segments"] if "output_of" in s] == [
@@ -211,9 +269,16 @@ def test_without_the_secret_the_names_are_left_out(traced: Any, monkeypatch: pyt
     ]
 
 
-def test_another_agent_names_the_same_call_differently(tmp_path: Path) -> None:
-    one, other = (References(SubjectPseudonymizer(tmp_path / name)) for name in ("a", "b"))
-    assert one.call(CALL) == one.call(CALL) != other.call(CALL)
+def test_another_task_and_another_agent_say_nothing_of_the_same_text(tmp_path: Path) -> None:
+    ours = SubjectPseudonymizer(tmp_path / "a")
+    one, again, later = (Names(ours, task, marked=True) for task in ("t1", "t1", "t2"))
+    other = Names(SubjectPseudonymizer(tmp_path / "b"), "t1", marked=True)
+    for name in ("digest", "call"):
+        value = getattr(one, name)(CALL)
+        assert value == getattr(again, name)(CALL)
+        assert value not in {getattr(later, name)(CALL), getattr(other, name)(CALL)}
+    assert one.room("api_x") == later.room("api_x") != other.room("api_x"), "a room is one room in all our traces"
+    assert one.room("api_x") != ours.pseudonym("api_x"), "a room and a person are never named alike"
 
 
 def test_a_cut_value_leaves_without_its_digest() -> None:
@@ -240,16 +305,24 @@ _PLAIN = {
     "policy_sha256": "the context policy",
     "task_policy_digests": "the context policy",
     "manifest_digest_alg": "the name of the algorithm",
-    "call_manifest_digests": "taken over the manifest after the words were withheld",
-    "thought_manifests_digest": "taken over the manifest after the words were withheld",
-    "task_thought_manifests": "taken over the manifest after the words were withheld",
-    "task_manifests_digest": "taken over the manifest after the words were withheld",
+    "call_manifest_digests": "taken over the manifest as the level carries it",
+    "thought_manifests_digest": "taken over the manifest as the level carries it",
+    "task_thought_manifests": "taken over the manifest as the level carries it",
+    "task_manifests_digest": "taken over the manifest as the level carries it",
     "audit_entry_hash": "an audit entry: ids, the kind of act and its outcome, and the entry before it",
     "row_hash": "a row of the audit log",
-    "approved_sha256": "an amendment; withheld on any other grant",
-    "text_sha256": "an amendment; withheld on any other grant",
 }
-_WITHHELD = DIGESTS_OF_ACTS_AND_CALLS | DIGESTS_OF_A_SEGMENT | {"messages_sha256", "handed_sha256", "digest"}
+#: What the format says is made under a key, and what the builder replaces. A member that is on one list only is
+#: either dropped by the filter or, for the two that depend on what is beside them, plain.
+_KEYED = {
+    Keyed.ALWAYS: {
+        *DIGESTS_OF_ACTS,
+        *("messages_sha256", "handed_sha256"),
+        *("call_id", "output_of", "verdict_read_calls"),
+    },
+    Keyed.UNLESS_PUBLISHED: {*DIGESTS_OF_A_SEGMENT, "approved_sha256", "text_sha256"},
+    Keyed.UNLESS_TEST_RUN: {"channel_id"},
+}
 
 
 def _members(children: Dict[str, FieldSpec]) -> Iterator[Tuple[str, FieldSpec]]:
@@ -261,14 +334,37 @@ def _members(children: Dict[str, FieldSpec]) -> Iterator[Tuple[str, FieldSpec]]:
 
 
 def test_every_digest_of_the_format_is_on_one_side() -> None:
-    found: List[str] = []
+    plain: Set[str] = set()
+    keyed: Dict[Keyed, Set[str]] = {how: set() for how in Keyed}
     for fields in EVENT_SCHEMAS.values():
         for name, spec in _members(fields):
-            if spec.min_level != TraceLevel.FULL_TRACES and re.search(r"sha256|hash|digest", name):
-                found.append(name)
-    assert len(set(found)) >= 20
-    assert set(found) - set(_PLAIN) - _WITHHELD == set(), "say whose text it is the digest of (written_words.py)"
-    assert not set(_PLAIN) & _WITHHELD
+            value = spec.items or spec
+            if value.keyed_below_full is not None:
+                keyed[value.keyed_below_full].add(name)
+            elif spec.min_level != TraceLevel.FULL_TRACES and (
+                re.search(r"sha256|hash|digest", name) or "[0-9a-f]{64}" in (value.pattern or "")
+            ):
+                plain.add(name)
+    assert plain == set(_PLAIN), "say whose text it is the digest of (written_words.py)"
+    assert keyed == _KEYED
+
+
+@pytest.mark.parametrize(
+    "event,plain",
+    [
+        ("ASPDMA_RESULT", {"selected_action_sha256": _sha("yes")}),
+        ("ACTION_RESULT", {"effect_refs": [{"kind": "message", "id": "m-1", "handed_sha256": _sha("yes")}]}),
+        ("CONSCIENCE_RESULT", {"verdict_read_calls": [CALL]}),
+        ("LLM_CALL", {"context_manifest": {"messages_sha256": _sha("yes"), "call_id": CALL}}),
+    ],
+)
+def test_the_last_filter_lets_no_plain_one_out(event: str, plain: Dict[str, Any]) -> None:
+    """Whatever the steps before it forget. It says that it dropped something, and not its digest."""
+    assert not enforce_egress_schema(event, TraceLevel.FULL_TRACES, plain).violations
+    below = enforce_egress_schema(event, TraceLevel.DETAILED, plain)
+    assert below.violations and all(v.kind == ViolationKind.WRONG_TYPE for v in below.violations)
+    assert not {CALL, _sha("yes")} & set(_strings(below.data))
+    assert all("sha256" not in mark for mark in below.data["egress_alterations"])
 
 
 def test_every_kind_of_segment_is_on_one_side() -> None:
@@ -292,9 +388,7 @@ def test_a_real_calls_manifest_has_no_digest_of_the_message_in_it(tmp_path: Path
     shaped = trace_context_manifest(manifest, detailed=True, full=False, pseudonymizer=pseudonymizer)
     assert shaped is not None
     before = {s["segment_id"] for s in shaped["segments"] if s.get("sha256")}
-    from ciris_adapters.ciris_accord_metrics.written_words import withhold_from_manifest
-
-    withhold_from_manifest(shaped, References(pseudonymizer))
+    shape_manifest(shaped, Names(pseudonymizer, "t", marked=False))
     after = {s["segment_id"] for s in shaped["segments"] if s.get("sha256")}
     assert after < before
     assert all(is_published(s) for s in shaped["segments"] if s.get("sha256") or s.get("withheld_sha256"))

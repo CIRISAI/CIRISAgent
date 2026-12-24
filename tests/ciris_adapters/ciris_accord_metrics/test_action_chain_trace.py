@@ -5,20 +5,29 @@ Every assertion is on the output of egress enforcement, not on the producer: a m
 list is dropped silently, so a producer-only test would pass while the wire carried nothing.
 """
 
+import tempfile
+from pathlib import Path
 from typing import Any, Dict
 
 import pytest
 
+from ciris_adapters.ciris_accord_metrics.context_manifest import SubjectPseudonymizer
 from ciris_adapters.ciris_accord_metrics.egress_schema import TraceLevel, enforce_egress_schema
 from ciris_adapters.ciris_accord_metrics.services import AccordMetricsService, TraceDetailLevel
+from ciris_adapters.ciris_accord_metrics.written_words import Names, shape
 from ciris_engine.logic.infrastructure.handlers import action_chain
 from ciris_engine.logic.prompt_assembly.segmenting import _amendment_authz
 from ciris_engine.logic.utils.action_digest import action_sha256
 from ciris_engine.schemas.actions.parameters import ToolParams
+from ciris_engine.schemas.adapters.tools import ToolInfo, ToolParameterSchema
 from ciris_engine.schemas.runtime.enums import HandlerActionType
 
 SHA = "a" * 64
 TOOL_PARAMS = {"name": "create_ticket", "parameters": {"goal_description": "Fix the latch", "notes": "n"}, "channel_id": None}
+
+
+#: One secret for the module: the digests of one task are equal wherever they stand.
+NAMES = Names(SubjectPseudonymizer(Path(tempfile.mkdtemp()) / "k"), "task-1", marked=True)
 
 
 def _service(level: TraceDetailLevel) -> AccordMetricsService:
@@ -29,6 +38,8 @@ def _service(level: TraceDetailLevel) -> AccordMetricsService:
 
 def _wire(event_type: str, event: Dict[str, Any], level: TraceDetailLevel) -> Dict[str, Any]:
     data = _service(level)._extract_component_data(event_type, event)
+    if level != TraceDetailLevel.FULL_TRACES:
+        shape(data, NAMES)
     result = enforce_egress_schema(event_type, TraceLevel(level.value), data)
     assert not result.violations, [v.model_dump() for v in result.violations]
     return dict(result.data)
@@ -57,7 +68,10 @@ def test_the_digest_is_the_same_for_the_model_and_its_dump() -> None:
 def test_stage_digests_ship_at_detailed_and_not_at_generic(event_type: str, members: Dict[str, Any]) -> None:
     digests = {k: v for k, v in members.items() if k.endswith("_sha256")}
     detailed = _wire(event_type, members, TraceDetailLevel.DETAILED)
-    assert {k: detailed.get(k) for k in digests} == digests
+    # One act through every stage, by one name; what the name is made from is at full_traces.
+    assert {k: detailed.get(k) for k in digests} == {k: NAMES.digest(SHA) for k in digests}
+    full = _wire(event_type, members, TraceDetailLevel.FULL_TRACES)
+    assert {k: full.get(k) for k in digests} == digests
     generic = _wire(event_type, members, TraceDetailLevel.GENERIC)
     assert not any(k in generic for k in digests)
 
@@ -92,6 +106,7 @@ def test_take_attributes_each_executed_parameter_to_the_stage_that_set_it() -> N
         {"name": "create_ticket", "parameters": {"goal_description": "Fix the latch", "notes": "n"}},
     )
     executed = {"name": "create_ticket", "channel_id": "api_x", "parameters": {"goal_description": "Fix the latch", "notes": "n"}}
+    action_chain.record_declared_parameters(tid, {"goal_description": {}, "notes": {}})
     effects, sources = action_chain.take(tid, executed)
     assert effects == []
     assert sources == {
@@ -101,6 +116,48 @@ def test_take_attributes_each_executed_parameter_to_the_stage_that_set_it() -> N
         "parameters.notes": action_chain.ParameterSource.SECOND_PASS,
     }
     assert action_chain.take(tid, executed) == ([], {})  # taken once
+
+
+def test_a_parameter_the_tool_does_not_declare_is_numbered_and_not_named() -> None:
+    """A tool's parameters are whatever the model wrote, so a name of its own is text and stays out of the trace."""
+    tid = "thought-undeclared"
+    parameters = {"goal_description": "g", "call_mrs_example_at_5550187": True, "task_id": "t", "also": 1}
+    action_chain.record_stage_parameters(tid, action_chain.Stage.DRAFTER, {"parameters": parameters})
+    action_chain.record_declared_parameters(tid, {"goal_description": {"type": "string"}})
+    _, sources = action_chain.take(tid, {"parameters": parameters})
+    assert list(sources) == [
+        "parameters.goal_description",
+        "parameters.undeclared_1",
+        "parameters.task_id",  # the engine's own
+        "parameters.undeclared_2",
+    ]
+    assert set(sources.values()) == {action_chain.ParameterSource.DRAFTER}
+
+
+@pytest.mark.parametrize("declared", [None, "not a mapping"])
+def test_a_tool_without_a_declaration_names_none(declared: Any) -> None:
+    tid = "thought-unknown-tool"
+    action_chain.record_stage_parameters(tid, action_chain.Stage.DRAFTER, {"parameters": {"x": 1}})
+    action_chain.record_declared_parameters(tid, declared)
+    assert list(action_chain.take(tid, {"parameters": {"x": 1}})[1]) == ["parameters.undeclared_1"]
+
+
+@pytest.mark.asyncio
+async def test_the_approval_gate_records_what_the_called_tool_declares() -> None:
+    """Every tool call passes the gate, so every one has its declaration recorded, approval needed or not."""
+    from tests.ciris_engine.logic.infrastructure.authorization.test_tool_approval_gate import (
+        _processor,
+        _thought,
+        _tool_selection,
+    )
+
+    declared = ToolParameterSchema(type="object", properties={"notes": {"type": "string"}})
+    thought = _thought()
+    thought.thought_id = "thought-gate"
+    processor = _processor(ToolInfo(name="create_ticket", description="d", parameters=declared))
+    await processor._enforce_tool_approval(thought, _tool_selection("create_ticket"))
+    _, sources = action_chain.take(thought.thought_id, {"parameters": {"notes": "n", "other": 1}})
+    assert list(sources) == ["parameters.notes", "parameters.undeclared_1"]
 
 
 def test_the_registry_is_bounded() -> None:
@@ -121,6 +178,7 @@ def test_effects_and_sources_ship_at_detailed_as_ids_digests_and_names_only() ->
         tid, action_chain.EffectRef(kind=action_chain.EffectKind.TICKET, id="PROP-ABC123", handed_sha256=SHA)
     )
     action_chain.record_stage_parameters(tid, action_chain.Stage.DRAFTER, {"name": "create_ticket"})
+    action_chain.record_declared_parameters(tid, {"notes": {}})
     effects, sources = action_chain.take(tid, {"name": "create_ticket", "parameters": {"notes": "555-0187"}})
     event = {
         "execution_success": True,

@@ -19,6 +19,7 @@ from ciris_adapters.ciris_accord_metrics.context_manifest import (
 )
 from ciris_adapters.ciris_accord_metrics.egress_schema import TraceLevel, enforce_egress_schema
 from ciris_adapters.ciris_accord_metrics.services import AccordMetricsService
+from ciris_adapters.ciris_accord_metrics.written_words import Names, shape_manifest
 from ciris_engine.logic.prompt_assembly import AssemblyCall, PromptAssembler
 from ciris_engine.schemas.context import prompt_provenance as pp
 from ciris_engine.schemas.context.prompt_provenance import (
@@ -50,6 +51,14 @@ def _authz() -> AuthzCarrier:
 def _seg(segment_id: str, kind: SegmentKind, text: str = "", **kw: Any) -> PromptSegment:
     source = kw.pop("source", SegmentSource.ENGINE)
     return PromptSegment(segment_id=segment_id, kind=kind, text=text, source=source, **kw)
+
+
+def _below_full(manifest: Any, pseudonymizer: SubjectPseudonymizer) -> Dict[str, Any]:
+    """What the trace builder hands to egress at ``detailed``: the shaped manifest, what was written named by a key."""
+    shaped = trace_context_manifest(manifest, detailed=True, full=False, pseudonymizer=pseudonymizer)
+    assert shaped is not None
+    shape_manifest(shaped, Names(pseudonymizer, "task-1", marked=True))
+    return shaped
 
 
 def real_manifest() -> pp.PromptManifest:
@@ -187,7 +196,7 @@ def test_a_python_mode_dump_with_enum_members_becomes_plain_json(pseudonymizer: 
 
 
 def test_detailed_egress_keeps_every_field_without_violations(pseudonymizer: SubjectPseudonymizer) -> None:
-    cm = trace_context_manifest(real_manifest(), detailed=True, full=False, pseudonymizer=pseudonymizer)
+    cm = _below_full(real_manifest(), pseudonymizer)
     result = enforce_egress_schema("LLM_CALL", TraceLevel.DETAILED, {"context_manifest": cm})
     assert result.violations == []
     assert result.data["context_manifest"] == egress_schema._Enforcer("x", TraceLevel.DETAILED).fields(
@@ -215,7 +224,7 @@ def test_an_unverified_or_withheld_role_survives_egress(
         for s in manifest.segments
     ]
     manifest = manifest.model_copy(update={"segments": segments})
-    cm = trace_context_manifest(manifest, detailed=True, full=False, pseudonymizer=pseudonymizer)
+    cm = _below_full(manifest, pseudonymizer)
     result = enforce_egress_schema("LLM_CALL", TraceLevel.DETAILED, {"context_manifest": cm})
     assert result.violations == []
     roles = [s["authn"]["role"] for s in result.data["context_manifest"]["segments"] if s.get("authn")]
@@ -285,7 +294,7 @@ async def test_the_service_puts_it_in_the_signed_component_data(tmp_path: Path, 
 # --------------------------------------------------------------------------------------------- the published schema
 
 SCHEMA_PATH = (
-    Path(__file__).resolve().parents[3] / "ciris_adapters" / "ciris_accord_metrics" / "schemas" / "trace_format_v4_0_0.json"
+    Path(__file__).resolve().parents[3] / "ciris_adapters" / "ciris_accord_metrics" / "schemas" / "trace_format_v4_1_0.json"
 )
 
 
@@ -294,7 +303,7 @@ def _published() -> Dict[str, Any]:
 
 
 def test_the_published_llm_call_and_context_manifest_match_the_enforced_egress_schema() -> None:
-    """One source: trace_format_v4_0_0.json is exactly what tools/dev/gen_trace_format_schema.py renders from the
+    """One source: trace_format_v4_1_0.json is exactly what tools/dev/gen_trace_format_schema.py renders from the
     enforced egress schema. Regenerate with that script when the egress schema changes."""
     import importlib.util
 
@@ -311,10 +320,10 @@ def test_the_published_llm_call_and_context_manifest_match_the_enforced_egress_s
 def test_a_shipped_context_manifest_validates_against_the_published_schema(pseudonymizer: SubjectPseudonymizer) -> None:
     jsonschema = pytest.importorskip("jsonschema")
     schema = _published()
-    cm = trace_context_manifest(real_manifest(), detailed=True, full=False, pseudonymizer=pseudonymizer)
+    cm = _below_full(real_manifest(), pseudonymizer)
     shipped = enforce_egress_schema("LLM_CALL", TraceLevel.DETAILED, {"context_manifest": cm}).data["context_manifest"]
     jsonschema.validate(shipped, {**schema["definitions"]["ContextManifest"], "definitions": schema["definitions"]})
-    assert schema["properties"]["trace_schema_version"]["const"] == "4.0.0"
+    assert schema["properties"]["trace_schema_version"]["const"] == "4.1.0"
 
 
 def test_the_published_schema_refuses_content_where_a_token_belongs(pseudonymizer: SubjectPseudonymizer) -> None:
@@ -525,6 +534,15 @@ def test_3_3_0_is_frozen_at_the_bytes_v2_24_shipped() -> None:
     assert json.loads(shipped)["properties"]["trace_schema_version"]["const"] == "3.3.0"
 
 
+def test_4_0_0_is_frozen_at_the_bytes_persist_vendors() -> None:
+    """4.0.0 is the file agents 3.0.0 to 3.1.2 shipped; where a call went, and keyed digests, are a new label, 4.1.0."""
+    import hashlib
+
+    shipped = SCHEMA_PATH.with_name("trace_format_v4_0_0.json").read_bytes()
+    assert hashlib.sha256(shipped).hexdigest() == "2c82a0df97232ac52132465b0e3b7117224928bdbe8fa8a4374b5ad735054764"
+    assert json.loads(shipped)["properties"]["trace_schema_version"]["const"] == "4.0.0"
+
+
 @pytest.mark.parametrize(
     "in_prompt, on_wire",
     [("0", "0"), ("<10%", "lt10"), ("10-50%", "10to50"), (">50%", "gt50")],
@@ -543,7 +561,8 @@ def test_every_quote_share_bucket_survives_into_the_signed_trace(
         "draft_relation": "quotes" if in_prompt != "0" else "none",
         "quote_share": in_prompt,
     }
-    cm = trace_context_manifest(data, detailed=True, full=full, pseudonymizer=pseudonymizer)
+    raw = trace_context_manifest(data, detailed=True, full=full, pseudonymizer=pseudonymizer)
+    cm = raw if full else _below_full(data, pseudonymizer)
     result = enforce_egress_schema("LLM_CALL", level, {"context_manifest": cm})
     assert result.violations == []
     assert result.data["context_manifest"]["segments"][-1]["stub"]["quote_share"] == on_wire

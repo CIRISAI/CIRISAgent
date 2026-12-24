@@ -80,8 +80,10 @@ def main() -> int:
     logs = Logs(second)
     second.app_up()
     until("the second device to learn of the contact", logs.contact_learnt, 180, 0.05)
-    held = first.listen_pid()
-    os.kill(held, signal.SIGSTOP)
+    # The app first: it starts a node that does not answer it again.
+    held = [pid for pid in (first._pid("app"), first.listen_pid()) if pid]
+    for pid in held:
+        os.kill(pid, signal.SIGSTOP)
     second.say("the first device stops answering")
     try:
         until("the app's shell", lambda: second.has("destination_people"), 120)
@@ -93,7 +95,8 @@ def main() -> int:
         said = watch(second, SILENT_S)
         second.still("2-while-it-waits")
     finally:
-        os.kill(held, signal.SIGCONT)
+        for pid in reversed(held):
+            os.kill(pid, signal.SIGCONT)
         second.say("the first device answers again")
 
     # Everything it needs can arrive now. She looks at the chat she tapped, then at the list.

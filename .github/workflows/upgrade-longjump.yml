@@ -135,16 +135,8 @@ jobs:
           # An empty folder would boot as a new agent, green, with no upgrade tested.
           [ -n "$(find /tmp/fixture -name ciris_engine.db -size +0)" ] || { echo "::error::$NAME brought no database"; exit 1; }
 
-      - name: Record the owner BEFORE boot
-        id: baseline
-        run: |
-          # Snapshot identity first. Without this, "no owner after" is
-          # indistinguishable from "no owner ever", and the job reports data loss
-          # on a fixture that never had a user — a false alarm dressed as a
-          # security finding, which is how a job earns being ignored.
-          B=$(python tools/release/check_longjump_state.py --home /tmp/fixture --emit-baseline | grep '^BASELINE=' | cut -d= -f2-)
-          echo "owners before upgrade: ${B:-<none>}"
-          echo "baseline=$B" >> "$GITHUB_OUTPUT"
+      - name: What it holds before the start
+        run: python tools/release/check_longjump_state.py --home /tmp/fixture --emit-baseline /tmp/before.json
 
       - name: Boot this code against it
         id: boot
@@ -170,21 +162,9 @@ jobs:
             exit 1
           fi
 
-      - name: The owner must still be able to log in
-        run: |
-          # THE ASSERTION THAT MATTERS. Failure mode 2 boots green and passes any
-          # health check: listeners up, no incidents, owner silently gone. Identity
-          # survival is the only thing that separates a real upgrade from a fresh
-          # install wearing the old data directory's clothes.
-          #
-          # --home /tmp/fixture/data, NOT /tmp/fixture. The boot step copies the
-          # bundle's DBs into data/ and the agent reads and writes THERE; the
-          # copies still sitting at the bundle root are the pristine pre-boot
-          # input, untouched by the upgrade. Pointing the assertion at the
-          # bundle root let it answer "the owner survived" out of a file the
-          # agent never opened — it would have passed even if the upgrade
-          # deleted every cert, which is the one outcome it exists to catch.
-          python tools/release/check_longjump_state.py --home /tmp/fixture/data --baseline '${{ steps.baseline.outputs.baseline }}'
+      - name: Everything is still there
+        # In data/: the copies the agent opened. What still lies beside it is the untouched original.
+        run: python tools/release/check_longjump_state.py --home /tmp/fixture/data --baseline /tmp/before.json
 
       - name: Surface the boot log
         if: always()

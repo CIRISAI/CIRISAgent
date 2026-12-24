@@ -450,8 +450,8 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "identity_profile_sha256": _tok(D),
         "thought_status": _tok(D),
         "parent_thought_id": _ident(),
-        # A key identifier (DETAILED). It is how battery/QA rows identify
-        # themselves (CIRISAgent#1245), so it stays; never at GENERIC.
+        # The room, never at GENERIC. DETAILED: a keyed reference (written_words.py), except on a labelled
+        # battery/QA run, whose rows identify themselves by it (CIRISAgent#1245).
         "channel_id": _ident(),
         "source_adapter": _tok(D),
         "task_description": _text(),

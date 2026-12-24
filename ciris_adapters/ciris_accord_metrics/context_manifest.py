@@ -23,6 +23,9 @@ Levels:
   shipped. ``authz.authorizer_id`` is a Wise Authority id and stays as it is.
 * ``full_traces``: the subject id as verified (``subject_id_form: "raw"``).
 
+Below ``full_traces`` the digests of what people and the agent wrote are taken
+out after this (``written_words.py``).
+
 If the pseudonym key cannot be read or created, the subject id is withheld
 (``subject_id_form: "withheld"``), never sent raw at ``detailed``.
 

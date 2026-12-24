@@ -5,10 +5,11 @@ the verdicts in CONSCIENCE_RESULT, at every level. The expected digests are RATC
 import copy
 import json
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import pytest
 
+from ciris_adapters.ciris_accord_metrics.context_manifest import SubjectPseudonymizer
 from ciris_adapters.ciris_accord_metrics.egress_schema import (
     CONTEXT_MANIFEST_SCHEMA,
     EVENT_SCHEMAS,
@@ -227,29 +228,34 @@ def _engine_manifest() -> Dict[str, Any]:
     return manifest
 
 
-@pytest.mark.parametrize("level", ["generic", "detailed", "full_traces"])
-def test_every_level_carries_the_same_digests_and_they_recompute_from_what_it_seals(level: str) -> None:
+def _sealed(level: str, pseudonymizer: SubjectPseudonymizer) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """(LLM_CALL data, ACTION_RESULT data) of a thought with two calls, the second without a manifest."""
     service = _service(level)
-    egress = TraceLevel(level)
-    event = {"thought_id": "th-1", "task_id": "task-1", "context_manifest": _engine_manifest()}
-    call = service._signed_data("LLM_CALL", service._extract_component_data("LLM_CALL", event))
-    service._extract_component_data("LLM_CALL", {"thought_id": "th-1", "task_id": "task-1", "context_manifest": None})
-    action = service._signed_data(
-        "ACTION_RESULT",
-        service._extract_component_data(
-            "ACTION_RESULT",
-            {
-                "thought_id": "th-1",
-                "task_id": "task-1",
-                "action_executed": "task_complete",
-                "task_status_after": "completed",
-                "task_thought_ids": ["th-1"],
-            },
-        ),
-    )
-    assert not enforce_egress_schema("ACTION_RESULT", egress, action).violations
-    # The digest does not depend on the level, nor on the per-agent pseudonym (it is removed before hashing).
-    expected = manifest_digest(copy.deepcopy(VECTOR["manifest_detailed"]))
+    service._subject_pseudonymizer = pseudonymizer
+
+    def data(event_type: str, event: Dict[str, Any]) -> Dict[str, Any]:
+        ids = {"thought_id": "th-1", "task_id": "task-1"}
+        built: Dict[str, Any] = service._build_component(event_type, "th-1", {**ids, **event}, "agent")["data"]
+        assert not enforce_egress_schema(event_type, TraceLevel(level), built).violations
+        return built
+
+    call = data("LLM_CALL", {"context_manifest": _engine_manifest()})
+    data("LLM_CALL", {"context_manifest": None})
+    ended = {"action_executed": "task_complete", "task_status_after": "completed", "task_thought_ids": ["th-1"]}
+    return call, data("ACTION_RESULT", ended)
+
+
+@pytest.mark.parametrize("level", ["generic", "detailed", "full_traces"])
+def test_the_digests_recompute_from_what_the_level_seals(level: str, tmp_path: Path) -> None:
+    pseudonymizer = SubjectPseudonymizer(tmp_path / "k")
+    call, action = _sealed(level, pseudonymizer)
+    if level == "generic":
+        assert "context_manifest" not in call
+        # It carries no manifest: its digests are those of the one ``detailed`` carries.
+        call, detailed = _sealed("detailed", pseudonymizer)
+        assert action["call_manifest_digests"] == detailed["call_manifest_digests"]
+    # What a holder of this level does: digest the manifest it was sealed.
+    expected = manifest_digest(call["context_manifest"])
     assert action["manifest_digest_alg"] == "sha-256"
     assert action["call_manifest_digests"] == [expected, "none"], "a word, which the seal keeps where it drops a null"
     assert action["thought_manifests_digest"] == digest_of([expected, "none"])
@@ -258,11 +264,10 @@ def test_every_level_carries_the_same_digests_and_they_recompute_from_what_it_se
     assert action["task_manifests_digest"] == task_digest(
         "task-1", action["task_policy_digests"], ["th-1"], [action["thought_manifests_digest"]]
     )
-    if level == "generic":
-        assert "context_manifest" not in call
-    else:
-        # What a holder of this level does: digest the manifest it was sealed.
-        assert manifest_digest(call["context_manifest"]) == expected
+    # At full_traces the manifest is the engine's, whole. Below it the digests of written text are gone (3.1.2,
+    # written_words.py), so the manifest is another one, and so is its digest.
+    whole = VECTOR["manifest_digest"]
+    assert (expected == whole) is (level == "full_traces")
 
 
 def test_a_non_ending_action_result_carries_the_three_and_not_the_four() -> None:

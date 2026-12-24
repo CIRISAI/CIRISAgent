@@ -12,7 +12,7 @@ is written down depends on the level.
 | Level | What a trace holds |
 |-------|--------------------|
 | `generic` (default) | Numbers, yes or no, and words from fixed lists: scores, counts, times and cost; which action and which tool; how each check ended; what kind of thing a deferral touched. Which model answered each call (`LLM_CALL.model`) and, where a router reports it, which company served it (`LLM_CALL.served_by`). Who asked: the owner, somebody else or nobody, and a pseudonym that only this agent can link to a person. The agent's name and what it states about its own verification. Powers [ciris.ai/ciris-scoring](https://ciris.ai/ciris-scoring). |
-| `detailed` | Also identifiers: thought, task, channel, audit entries, keys, names of services, the names of a tool call's parameters. And for each model call which parts its prompt had, by id, digest and fixed words, and in which language: never their text. |
+| `detailed` | Also identifiers: thought, task, channel, audit entries, keys, names of services, the names of a tool call's parameters. And for each model call which parts its prompt had, by id and fixed words, and in which language: never their text. The published parts (the document, instructions, rules in force) also by digest, so it can be checked which ones they were. What you, others or the agent wrote has no digest here: a short text could be found from it by trying. |
 | `full_traces` | Also what was written: messages, prompts, answers, reasons, a tool's parameters with their values, the memory and the conversation that went in. And the address of the model's provider. |
 
 **Free text written by a person or a model is in `full_traces` only.** So is every address of a provider, because it can

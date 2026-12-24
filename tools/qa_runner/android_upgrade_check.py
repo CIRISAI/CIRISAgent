@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import html
 import io
 import json
 import os
@@ -224,9 +225,80 @@ class Phone:
                     src = tf.extractfile(m)
                     if src is not None:
                         (dest / Path(m.name).name).write_bytes(src.read())
-        except tarfile.TarError:
-            pass
+        except tarfile.TarError as e:
+            print(f"the app's logs could not be read: {e}: {tar[:300]!r}", file=sys.stderr, flush=True)
         (dest / "logcat.txt").write_bytes(self.adb("logcat", "-d", "-v", "time", timeout=180).stdout)
+
+
+class Outside:
+    """The app operated the way a person does, by what is written on the screen (Android's accessibility tree).
+
+    A build made like a release never opens the automation server, whoever asks (CIRISClient#473), and it is the one
+    that is shipped.
+    """
+
+    def __init__(self, phone: Phone) -> None:
+        self.phone = phone
+
+    def seen(self) -> List[Tuple[str, str, int, int]]:
+        """(kind, text, x, y) of everything that says something, and of every field."""
+        self.phone.adb("shell", "uiautomator", "dump", "/data/local/tmp/screen.xml", timeout=60)
+        xml = self.phone.adb("exec-out", "cat", "/data/local/tmp/screen.xml", timeout=60).stdout
+        found = []
+        for node in re.findall(rb"<node [^>]*>", xml):
+            said = {k.decode(): html.unescape(v.decode("utf-8", "replace")) for k, v in re.findall(rb'([a-z-]+)="([^"]*)"', node)}
+            box = [int(n) for n in re.findall(r"\d+", said.get("bounds", ""))]
+            text, kind = said.get("text") or said.get("content-desc") or "", said.get("class", "").rsplit(".", 1)[-1]
+            if len(box) == 4 and (text or kind == "EditText"):
+                found.append((kind, text, (box[0] + box[2]) // 2, (box[1] + box[3]) // 2))
+        return found
+
+    def texts(self) -> List[str]:
+        return [text for _, text, _, _ in self.seen() if text]
+
+    def tap(self, text: str, seconds: float = 40) -> None:
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            for _, said, x, y in self.seen():
+                if said == text:
+                    self.phone.adb("shell", "input", "tap", str(x), str(y))
+                    return
+            time.sleep(1)
+        raise ScreenError(f"{text!r} is not on the screen: {self.texts()[:25]}")
+
+    def shows(self, seconds: float) -> str:
+        """As `app_shows` answers."""
+        end, asked = time.monotonic() + seconds, 0
+        while time.monotonic() < end:
+            texts = self.texts()
+            if "New chat" in texts:
+                return "shell"
+            asked = asked + 1 if any("sign in" in t.lower() for t in texts) else 0
+            if asked >= 3:
+                return "login"
+            time.sleep(3)
+        return f"on screen: {self.texts()[:25]}"
+
+
+def scans_from_outside(phone: Phone, code: str, seconds: float = 60) -> Tuple[bool, str]:
+    """As `scans`, with a person's presses."""
+    phone.adb("shell", "pm", "grant", PACKAGE, "android.permission.CAMERA")
+    app = Outside(phone)
+    try:
+        for text in ("People", "Add contact", "Scan a code"):
+            app.tap(text)
+            time.sleep(3)
+        phone.picture("scanning")
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if any(kind == "EditText" and code in text for kind, text, _, _ in app.seen()):
+                return True, f"the field holds what the camera saw, {code!r}"
+            time.sleep(1)
+        return False, f"nothing was read in {seconds:.0f}s; on screen: {app.texts()[:25]}"
+    except ScreenError as e:
+        return False, str(e)
+    finally:
+        phone.picture("after-the-scan")
 
 
 def app_shows(drv: AutomationScreen, seconds: float) -> str:
@@ -537,7 +609,7 @@ def _run(report: probe.Report, phone: Phone, old: Path, new: Path, out: Path, ro
     report.add("the new app is up on the old data", bool(now.get("agent_version")) and now != was, f"{now} after {took:.0f}s (was {was})")
 
     # 3. what must still be true
-    seen = app_shows(drv, 300)
+    seen = app_shows(drv, 300) if phone.open else Outside(phone).shows(300)
     phone.picture("after-the-update")
     report.add("the app opens signed in, and asks for no sign-in", seen == "shell",
                "the signed-in shell, with the session the old app stored" if seen == "shell" else
@@ -549,7 +621,7 @@ def _run(report: probe.Report, phone: Phone, old: Path, new: Path, out: Path, ro
         return
     look(report, token, before, counts)
     if code:
-        report.add("the app scans a contact's code", *scans(phone, drv, code))
+        report.add("the app scans a contact's code", *(scans(phone, drv, code) if phone.open else scans_from_outside(phone, code)))
     if token:
         report.tests.extend(reads.check(NODE, "", phone.serial or "emulator-5554", session=lambda: token).tests)
     phone.keep_logs("new-logs")

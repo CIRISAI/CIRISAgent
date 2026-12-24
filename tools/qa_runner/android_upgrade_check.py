@@ -112,8 +112,12 @@ class Phone:
         return said.splitlines()[-1]
 
     def inside(self, *command: str) -> Tuple[str, ...]:
-        """A command in the app's own folder, for `adb shell` or `adb exec-out`."""
+        """A command in the app's own folder, for `adb shell`."""
         return ("run-as", PACKAGE, *command) if self.open else ("cd", f"/data/data/{PACKAGE}", "&&", *command)
+
+    def out_of(self, *command: str, timeout: float = 180) -> "subprocess.CompletedProcess[bytes]":
+        """The bytes a command in the app's own folder writes. One argument: `exec-out` quotes every further one, `&&` too."""
+        return self.adb("exec-out", " ".join(self.inside(*command)), timeout=timeout)
 
     def start(self) -> None:
         """The app started the way the harness's Android leg starts it: the mock model, a test identity that expires."""
@@ -142,7 +146,7 @@ class Phone:
             (self.out / f"{name}.png").write_bytes(png)
 
     def read(self, path: str) -> Optional[bytes]:
-        r = self.adb("exec-out", *self.inside("cat", path), timeout=60)
+        r = self.out_of("cat", path, timeout=60)
         return r.stdout if r.returncode == 0 and r.stdout and b"No such file" not in r.stdout else None
 
     def used(self) -> float:
@@ -183,7 +187,7 @@ class Phone:
             raise SystemExit(f"one store was expected on the phone, found: {found}")
         here = work / "ciris_engine.db"
         for suffix in ("", "-wal"):  # what the app wrote last may still be in the -wal
-            r = self.adb("exec-out", *self.inside("cat", found[0] + suffix), timeout=600)
+            r = self.out_of("cat", found[0] + suffix, timeout=600)
             if r.returncode == 0 and r.stdout and not r.stdout.startswith(b"cat: "):
                 here.with_name(here.name + suffix).write_bytes(r.stdout)
         before, after = full.add_rows(here, rows)
@@ -218,7 +222,7 @@ class Phone:
     def keep_logs(self, name: str) -> None:
         dest = self.out / name
         dest.mkdir(parents=True, exist_ok=True)
-        tar = self.adb("exec-out", *self.inside("tar", "-cf", "-", host.ANDROID_LOGS), timeout=180).stdout
+        tar = self.out_of("tar", "-cf", "-", host.ANDROID_LOGS).stdout
         try:
             with tarfile.open(fileobj=io.BytesIO(tar)) as tf:
                 for m in (m for m in tf.getmembers() if m.isfile()):
@@ -256,13 +260,16 @@ class Outside:
     def texts(self) -> List[str]:
         return [text for _, text, _, _ in self.seen() if text]
 
-    def tap(self, text: str, seconds: float = 40) -> None:
+    def tap(self, text: str, seconds: float = 40, below: bool = False) -> None:
+        """`below`: it may be further down the page than the screen reaches, so the page is moved up to it."""
         end = time.monotonic() + seconds
         while time.monotonic() < end:
             for _, said, x, y in self.seen():
                 if said == text:
                     self.phone.adb("shell", "input", "tap", str(x), str(y))
                     return
+            if below:
+                self.phone.adb("shell", "input", "swipe", "150", "450", "150", "250", "600")
             time.sleep(1)
         raise ScreenError(f"{text!r} is not on the screen: {self.texts()[:25]}")
 
@@ -286,7 +293,7 @@ def scans_from_outside(phone: Phone, code: str, seconds: float = 60) -> Tuple[bo
     app = Outside(phone)
     try:
         for text in ("People", "Add contact", "Scan a code"):
-            app.tap(text)
+            app.tap(text, below=text == "Scan a code")  # the form opens under the groups
             time.sleep(3)
         phone.picture("scanning")
         end = time.monotonic() + seconds

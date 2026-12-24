@@ -16,6 +16,10 @@ on:
         description: "The version the homes come from"
         default: "0.7.7"
         type: string
+      only:
+        description: "One case, many times: <case>:<times>, e.g. new:12; empty: the whole round"
+        default: ""
+        type: string
   pull_request:
     paths:
       - requirements.txt
@@ -28,33 +32,42 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.server }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.server }}-${{ inputs.only }}
   cancel-in-progress: true
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      cases: ${{ steps.plan.outputs.cases }}
+    steps:
+      - id: plan
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'P'
+          import json, os
+          # updated: the second devices have just joined. returned: they had joined long ago, were off, and come back.
+          # Both are repaired after the update, which is left to a race. What ends in -new runs on the new version only.
+          times = {"updated": 6, "returned": 6, "new": 4, "returned-new": 1, "long-silence-new": 1, "slow-line-new": 1,
+                   "mute-relay-new": 1, "burst-new": 2}
+          if os.environ["ONLY"]:
+              case, _, n = os.environ["ONLY"].partition(":")
+              times = {case: int(n or 1)}
+          print("cases=" + json.dumps([{"case": c, "n": n + 1} for c, k in times.items() for n in range(k)]))
+          P
+
   round:
     name: ${{ matrix.case }} ${{ matrix.n }}
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
       fail-fast: false
       max-parallel: 8
       matrix:
-        # updated: the second devices have just joined. returned: they had joined long ago, were off, and come back.
-        case: [updated, returned]
-        n: [1, 2, 3, 4, 5, 6]
-        include:
-          - {case: new, n: 1}
-          - {case: new, n: 2}
-          - {case: new, n: 3}
-          - {case: new, n: 4}
-          - {case: returned-new, n: 1}
-          - {case: long-silence-new, n: 1}
-          - {case: slow-line-new, n: 1}
-          - {case: mute-relay-new, n: 1}
-          - {case: burst-new, n: 1}
-          - {case: burst-new, n: 2}
-          - {case: burst-new, n: 3}
+        include: ${{ fromJSON(needs.plan.outputs.cases) }}
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:

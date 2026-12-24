@@ -266,12 +266,17 @@ def stage_write_everywhere(ctx: Ctx) -> None:
     """What is written on the second device in the chat a tap opens is read by everybody in THEIR one chat."""
     a, b = ctx.pair()
     for new, first, other in ((ctx.mesh.nodes["alice2"], a, b), (ctx.mesh.nodes["bob2"], b, a)):
-        chat = _tap(new, other.person)["room"]
+        opened = _tap(new, other.person)
+        chat = opened["room"]
         text = f"{new.name} says {os.urandom(3).hex()}"
         st, body = new.say(chat, text, seating_wait=40) if chat else (0, None)
         ctx.step(f"write:{new.name}", proves="the second device writes in the chat it opened", room=_short(chat), status=st)
         if st in (200, 201, 202):
-            ctx.values.setdefault("strays", []).append(text)
+            if opened["state"] == "invited" and not opened["member"]:
+                # Where the other person hasn't come in yet (the app doesn't let you write there): theirs can't read it.
+                ctx.values.setdefault("alone", {})[text] = new.person
+            else:
+                ctx.values.setdefault("strays", []).append(text)
         if st not in (200, 201, 202):
             ctx.step.fail(f"write_NOT:{new.name}", "the second device could not write in the chat it opened", [new], r"seating|refus", answer=str(body)[:200])
             continue
@@ -310,7 +315,8 @@ def stage_one_everywhere(ctx: Ctx) -> None:
     everything that was said, whichever room it was said in. Then each writes, and everybody reads it."""
     a, b = ctx.pair()
     seats = [(ctx.mesh.nodes[n], other) for n, other in (("alice", b), ("bob", a), ("alice2", b), ("bob2", a)) if n in ctx.mesh.nodes and ctx.mesh.nodes[n].token]
-    said = ctx.values["texts"] + ctx.values.get("strays", [])
+    alone: Dict[str, str] = ctx.values.get("alone", {})
+    said = {n.name: [*ctx.values["texts"], *ctx.values.get("strays", []), *(t for t, who in alone.items() if who == n.person)] for n, _ in seats}
     seen: Dict[str, Any] = {}
 
     def one() -> bool:
@@ -318,8 +324,8 @@ def stage_one_everywhere(ctx: Ctx) -> None:
             rows = _rooms_with(n, other.person)
             got = [m.get("body") for m in n.messages(rows[0].get("community_id"))] if len(rows) == 1 else []
             seen[n.name] = {"rows": [_short(r.get("community_id")) for r in rows], "names": [r.get("display_name") for r in rows],
-                            "read": f"{sum(t in got for t in said)}/{len(said)}", "twice": sorted({_short(t) for t in got if t and got.count(t) > 1})}
-        return all(len(v["rows"]) == 1 and v["read"] == f"{len(said)}/{len(said)}" and not v["twice"] for v in seen.values()) and len({v["rows"][0] for v in seen.values()}) == 1
+                            "read": f"{sum(t in got for t in said[n.name])}/{len(said[n.name])}", "twice": sorted({_short(t) for t in got if t and got.count(t) > 1})}
+        return all(len(v["rows"]) == 1 and len(set(v["read"].split("/"))) == 1 and not v["twice"] for v in seen.values()) and len({v["rows"][0] for v in seen.values()}) == 1
 
     t0 = time.monotonic()
     try:

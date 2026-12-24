@@ -74,8 +74,10 @@ jobs:
             *) pip download -q --no-deps --only-binary=:all: -d wheels "ciris-server==$SERVER" ;;
           esac
           case "$CLIENT" in
-            preview-*) gh release download "$CLIENT" -R CIRISAI/CIRISClient -p 'ciris_client-*manylinux*x86_64.whl' -D wheels ;;
-            *) pip download -q --no-deps --only-binary=:all: --platform manylinux2014_x86_64 --platform manylinux_2_35_x86_64 -d wheels "ciris-client==$CLIENT" ;;
+            preview-*) gh release download "$CLIENT" -R CIRISAI/CIRISClient -p 'ciris_client-*linux*x86_64.whl' -D wheels ;;
+            *) # The wheel with the Linux app in it, by its name: pip takes the universal one, which has no app.
+              curl -fsS "https://pypi.org/pypi/ciris-client/$CLIENT/json" | jq -r '.urls[]|select(.filename|test("linux.*x86_64"))|.url' > url
+              curl -fsS -o "wheels/$(basename "$(cat url)")" "$(cat url)" ;;
           esac
           ls -l wheels
           client/testing/realnode/install.sh "$(ls wheels/ciris_server-*.whl)" new

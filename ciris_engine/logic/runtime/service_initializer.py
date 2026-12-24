@@ -1123,7 +1123,7 @@ This directory contains critical cryptographic keys for the CIRIS system.
             except NoProviderAddress as no_address:
                 # "No usable provider", as for a placeholder key below: the agent starts, and says so.
                 logger.warning(
-                    "⚠️  NOT registering the LLM provider. %s The agent starts without an LLM (health reports "
+                    "NOT registering the LLM provider. %s The agent starts without an LLM (health reports "
                     "`no_llm_provider`) until Settings -> LLM names one.",
                     no_address,
                 )
@@ -1306,7 +1306,7 @@ This directory contains critical cryptographic keys for the CIRIS system.
         # A KEY THAT IS ANOTHER PROVIDER'S could only be refused there, and would be in their hands. The same branch.
         not_theirs = KEY_OWNERS.refusal(base_url or address_for(provider.value), api_key)
         if not_theirs:
-            logger.warning("⚠️  NOT registering %s. %s", service_name, not_theirs)
+            logger.warning("NOT registering %s. %s", service_name, not_theirs)
             return
 
         # Optional: register the same OpenAI-compatible endpoint N times so the
@@ -1339,7 +1339,7 @@ This directory contains critical cryptographic keys for the CIRIS system.
         # missing key, so it takes the same branch.
         if _is_placeholder_api_key(api_key, base_url):
             logger.warning(
-                "⚠️  %s API key is a placeholder, not a credential (length %d) — NOT registering "
+                "%s API key is a placeholder, not a credential (length %d) — NOT registering "
                 "this provider; it could only return 401. The agent will start without an LLM "
                 "(health reports `no_llm_provider`). Set a real key, or point base_url at a local "
                 "runtime that does not need one.",
@@ -1501,7 +1501,7 @@ This directory contains critical cryptographic keys for the CIRIS system.
 
         if _is_placeholder_api_key(api_key, base_url):
             logger.warning(
-                "⚠️  secondary LLM API key is a placeholder (length %d) — skipping the secondary "
+                "The secondary LLM API key is a placeholder (length %d) — skipping the secondary "
                 "provider; the primary is unaffected.",
                 len(api_key.strip()),
             )
@@ -1509,7 +1509,7 @@ This directory contains critical cryptographic keys for the CIRIS system.
 
         not_theirs = KEY_OWNERS.refusal(base_url, api_key)
         if not_theirs:
-            logger.warning("⚠️  Skipping the secondary LLM provider; the primary is unaffected. %s", not_theirs)
+            logger.warning("Skipping the secondary LLM provider; the primary is unaffected. %s", not_theirs)
             return
 
         # Create and start service

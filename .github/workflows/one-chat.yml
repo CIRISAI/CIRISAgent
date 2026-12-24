@@ -116,7 +116,7 @@ jobs:
           esac
           case "$CASE" in
             updated|new|quick-new) WHAT=one_chat_second_device; export ONECHAT_TAPS=0,1,2,4,8 ;;
-            returned|returned-new) WHAT=one_chat_was_off; export ONECHAT_HOLD_S=30 ONECHAT_TAPS=0,5,15,40,60 ;;
+            returned|returned-new) WHAT=one_chat_was_off; export ONECHAT_HOLD_S=30 ONECHAT_TAPS=0,5,15,40,60,90 ;;  # it takes 51 to 66 s
             long-silence-new) WHAT=one_chat_was_off; export ONECHAT_HOLD_S=150 ONECHAT_TAPS=0,5,30,100,125,140,155,175 ;;
             slow-line-new|mobile-line-new) WHAT=one_chat_slow_device; export ONECHAT_SLOW_KBIT=$([ "$CASE" = slow-line-new ] && echo 200 || echo 2000) ONECHAT_FIRST_TAP=2 ONECHAT_TAPS=0,3,8,15,30 ONECHAT_NAME_WAIT=90 ;;
             mute-relay-new) WHAT=one_chat_mute_relay ;;

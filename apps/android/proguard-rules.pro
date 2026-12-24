@@ -29,6 +29,10 @@
 # The name of a screen is its class name (screenName, CIRISApp's resume log).
 -keepnames class ai.ciris.mobile.shared.Screen
 -keepnames class ai.ciris.mobile.shared.Screen$*
+# It offers the QR scanner only if Class.forName finds these (scanningLibrariesPresent).
+-keep class androidx.camera.lifecycle.ProcessCameraProvider
+-keep class androidx.camera.view.PreviewView
+-keep class com.google.zxing.qrcode.QRCodeReader
 # getSimpleName() of a nested class reads these.
 -keepattributes InnerClasses,EnclosingMethod
 
@@ -39,10 +43,6 @@
 # --- Classes referenced but not in the app ----------------------------------------------------------------------
 # R8 stops on these. Each is behind a check or never runs on Android. Exact names, so a dependency that is
 # really forgotten (the client .aar has no POM) still fails the build here instead of on a device.
-# The client's QR scanner: it looks for the library first and offers no scanner without it.
--dontwarn com.google.zxing.BarcodeFormat
--dontwarn com.google.zxing.DecodeHintType
--dontwarn com.google.zxing.qrcode.QRCodeReader
 # Ktor's debugger check, inside a try; no such class on Android.
 -dontwarn java.lang.management.ManagementFactory
 -dontwarn java.lang.management.RuntimeMXBean

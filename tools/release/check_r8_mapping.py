@@ -30,6 +30,10 @@ REQUIRED = (
     "ai.onnxruntime.OnnxTensor",
     "ai.ciris.mobile.shared.Screen$Setup",
     "ai.ciris.mobile.shared.Screen$Startup",
+    # Without one of these the client offers no QR scanner.
+    "androidx.camera.lifecycle.ProcessCameraProvider",
+    "androidx.camera.view.PreviewView",
+    "com.google.zxing.qrcode.QRCodeReader",
     # The client compares these exceptions' names (looksUnreachable, isNotSent, classifySendFailure,
     # checkFirstRunStatus).
     "io.ktor.client.network.sockets.ConnectTimeoutException",

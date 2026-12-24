@@ -1,8 +1,9 @@
 name: Second device
 
 # A person's second device opens a chat before it has it: real desktop apps on real nodes, joined only to each other
-# (tools/qa_runner/second_device_story.py, on CIRISClient's rig in testing/realnode). By hand, or by a push to a branch
-# named second-device/<anything>. Empty inputs take this branch's pins; a prerelease is named by its tag.
+# (tools/qa_runner/second_device_story.py, on CIRISClient's rig in testing/realnode). For every pull request that changes
+# a pin, by hand, or by a push to a branch named second-device/<anything>. Empty inputs take this branch's pins; a
+# prerelease is named by its tag.
 
 on:
   workflow_dispatch:
@@ -19,6 +20,11 @@ on:
         description: "CIRISClient ref the rig is taken from; empty: the ref in the job"
         default: ""
         type: string
+  pull_request:
+    paths:
+      - requirements.txt
+      - tools/qa_runner/second_device_story.py
+      - .github/workflows/second-device.yml
   push:
     branches: ['second-device/**']
 
@@ -31,11 +37,18 @@ concurrency:
 
 jobs:
   story:
+    name: ${{ matrix.story }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # short: the first device is silent for 40 s. long: for 200 s, and she says yes to starting a chat meanwhile.
+        story: [short, long]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
       REALNODE_ROOT: ${{ github.workspace }}/round
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      STORY: ${{ matrix.story }}
     steps:
       - uses: actions/checkout@v5
 
@@ -108,7 +121,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: second-device
+          name: second-device-${{ matrix.story }}
           path: |
             round/evidence/
             round/run/**/*.log

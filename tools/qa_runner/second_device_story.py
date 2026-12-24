@@ -9,6 +9,9 @@ on, and at the moment it learns of Cleo, Ada's first device stops answering, as 
 taps Cleo and waits. Then the first device answers again. What must be true is what she would say: I tapped Cleo, I got
 our chat, with what we wrote, under Cleo's name, there is one of them, and Cleo was not asked anything.
 
+With STORY=long the first device stays silent for longer than her device waits for it, and she says yes when the app asks
+whether to start a chat. There is one already, so in the end there is still one, with everything in it.
+
 It runs on CIRISClient's rig for real nodes (testing/realnode, on PYTHONPATH), started by its case.sh, which closes
 everything at the end:
 
@@ -29,8 +32,11 @@ from legs import Dev, accept_all, code_of, members, reopen, settle, until  # typ
 from testing.driver import DriverError  # type: ignore[import-not-found]
 
 NAME, BEFORE = "Cleo Test", [f"written while the second device was off, {n}" for n in (1, 2, 3)]
+LONG = os.environ.get("STORY") == "long"
 #: How long the first device does not answer, and how long everything may take once it does.
-SILENT_S, CAUGHT_UP_S = 40, 150
+SILENT_S, CAUGHT_UP_S = 200 if LONG else 40, 150
+#: The sheet that asks whether to start a chat: only a press on this invites anybody.
+START = "btn_community_chats_start_confirm"
 
 
 def main() -> int:
@@ -92,7 +98,7 @@ def main() -> int:
         second.still("1-people")
         second.tap(row.test_tag)
         second.say("tapped the contact")
-        said = watch(second, SILENT_S)
+        said = watch(second, SILENT_S, press=START if LONG else "")
         second.still("2-while-it-waits")
     finally:
         for pid in reversed(held):
@@ -104,6 +110,12 @@ def main() -> int:
     seen = until("what was written", lambda: all(any(b in t for t in texts()) for b in BEFORE), CAUGHT_UP_S, 1, soft=True)
     second.still("3-the-chat")
     check("the tap leads to the chat with what was written", bool(seen), f"meanwhile the screen said {said}")
+    if not seen and second.has(START):
+        # The app still asks whether to start a chat that exists by now. A yes leads to that chat.
+        second.tap(START)
+        found = until("what was written", lambda: all(any(b in t for t in texts()) for b in BEFORE), 60, 1, soft=True)
+        second.still("3-the-chat-after-a-yes")
+        check("a yes to starting one leads to the chat there is", bool(found), "")
     check("the chat has Cleo's name", any(NAME in t for t in texts()), f"titles on screen: {[t for t in texts() if 0 < len(t) < 40][:8]}")
     second.tap("destination_chats")
     time.sleep(12)
@@ -116,9 +128,14 @@ def main() -> int:
     check("the list of people has Cleo's name", bool(named), "")
     asked = [i for i in invitations(cleo) if i not in asked_before]
     rooms = [r for _, r in members(cleo)]
-    check("Cleo was asked nothing, and has one chat", not asked and len(rooms) == 1, f"{len(asked)} new invitations, {len(rooms)} chats")
-    # Not seen by anybody once both have 0.7.8. A contact on an older version gets a second chat from it.
-    check("no other room was made for it", rooms == [room], "the chat is the room it was" if rooms == [room] else "the chat is in a new room now")
+    if LONG:  # she said yes to an invitation
+        check("Cleo has one chat", len(rooms) == 1, f"{len(asked)} new invitations, {len(rooms)} chats")
+        kept = json.dumps([cleo.api("GET", f"/v1/chat/{r}/messages")[1] for r in rooms])
+        check("Cleo's chat has what was written", all(b in kept for b in BEFORE), "")
+    else:
+        check("Cleo was asked nothing, and has one chat", not asked and len(rooms) == 1, f"{len(asked)} new invitations, {len(rooms)} chats")
+        # Not seen by anybody once both have 0.7.8. A contact on an older version gets a second chat from it.
+        check("no other room was made for it", rooms == [room], "the chat is the room it was" if rooms == [room] else "the chat is in a new room now")
 
     # And what is written on the second device is in the one chat for both.
     text = "written on the second device"
@@ -194,8 +211,8 @@ class Logs:
         return False
 
 
-def watch(device: Dev, seconds: int) -> List[str]:
-    """The sentences the screen shows, each once, with the second it came."""
+def watch(device: Dev, seconds: int, press: str = "") -> List[str]:
+    """The sentences the screen shows, each once, with the second it came. `press`: a button to press once, when it comes."""
     said: List[str] = []
     began = time.monotonic()
     last: Optional[Any] = None
@@ -208,6 +225,11 @@ def watch(device: Dev, seconds: int) -> List[str]:
             if not any(text in s for s in said):
                 said.append(f"{time.monotonic() - began:.0f}s {text}")
         last = now
+        if press and device.has(re.escape(press)):
+            device.still("2-the-question")
+            device.tap(press)
+            said.append(f"{time.monotonic() - began:.0f}s [she says yes]")
+            press = ""
         time.sleep(1)
     return said
 

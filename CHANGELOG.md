@@ -22,6 +22,7 @@ The agent on ciris-server 0.7.8 and ciris-client PIN.
 ### Known
 - **On a person's second device a message can now and then appear two to three minutes late.** It always comes. 3.1.1 has it too; the next release cures it.
 - **When your other device is switched off, a device that has just started waits up to two minutes before it starts a new chat with somebody**, because there may be one already that it doesn't know yet. It says so, and chats it knows open at once.
+- **A device you add over a very slow connection may show no contacts.** Close the app and open it again. 3.1.1 has it too; the next release cures it.
 
 ### Changed
 - **Android: the app holds a quarter of the code it did** (13 MB, was 55). Google's R8 takes out what is not used, and Google Play asks for it from February 2027. The update test runs on an app made that way now; it ran on the debug app only, which R8 never touches.

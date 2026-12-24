@@ -18,7 +18,15 @@ import uuid
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 #: What a node tells its own machine and its owner, and nobody else.
-PRIVATE = ("/v1/node/state", "/v1/node/telemetry/logs", "/v1/federation/peers", "/v1/federation/metrics")
+PRIVATE = (
+    "/v1/node/state",
+    "/v1/node/telemetry/logs",
+    "/v1/federation/peers",
+    "/v1/federation/metrics",
+    "/v1/setup/owned-nodes",
+    "/v1/setup/add-device",
+    "/v1/auth/oauth/handoff?app_nonce=0",  # the sign-in routes go through a passage of their own (auth_proxy)
+)
 
 _ASK = """
 import json,sys,urllib.error,urllib.request
@@ -127,11 +135,17 @@ def run(agent: Hosted) -> List[Dict[str, Any]]:
     def closed(when: str) -> None:
         answers = {path: status for path, (status, _) in agent.ask(*PRIVATE).items()}
         check(f"private_{when}", all(s in (401, 403) for s in answers.values()), f"a stranger without a session gets {answers}")
+        _, state = agent.ask("/v1/auth/signin-state")["/v1/auth/signin-state"]
+        check(f"a_stranger_is_one_{when}", json.loads(state).get("caller_is_loopback") is False, "what the node takes a caller from another machine for")
 
     agent.up()
     health, took = agent.until(_unclaimed, 180)
     if not check("starts_and_holds", health is not None, f"up after {took} s, waiting for its owner"):
         return checks
+    for _ in range(60):
+        if agent.ask("/v1/federation/node-code")["/v1/federation/node-code"][0] == 200:
+            break
+        time.sleep(2)
     closed("unclaimed")
     refused = agent.claim(right_pin=False)
     check(

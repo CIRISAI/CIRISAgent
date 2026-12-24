@@ -54,6 +54,7 @@ from typing import Set
 import httpx
 from fastapi import APIRouter, HTTPException, Request, Response, status
 
+from ciris_engine.logic.adapters.api.forwarded import from_whom
 from ciris_engine.logic.utils.tls_context import shared_ssl_context
 
 logger = logging.getLogger(__name__)
@@ -173,7 +174,7 @@ async def proxy_auth_to_node(path: str, request: Request) -> Response:
     two implementations diverge again.
     """
     url = f"{NODE_UPSTREAM}/v1/auth/{_safe_subpath(path)}"
-    headers = {k: v for k, v in request.headers.items() if k.lower() not in _HOP_BY_HOP}
+    headers = from_whom({k: v for k, v in request.headers.items() if k.lower() not in _HOP_BY_HOP}, request.client)
 
     try:
         async with httpx.AsyncClient(timeout=_TIMEOUT, follow_redirects=False, verify=shared_ssl_context()) as client:

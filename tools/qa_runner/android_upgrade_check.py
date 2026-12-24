@@ -10,7 +10,9 @@ other Android run here is, never opens a store the old version wrote. So this do
    every setting, the old message in the history, the assistant in WORK and answering, and the Chats reads quick on
    the store the old version filled (tools/qa_runner/harness_reads_check.py).
 
-Both builds are made on one runner, so they carry the same debug signature and the second installs over the first.
+Both builds are made on one runner, so they carry the same debug signature and the second installs over the first. The
+new one is the build type `shrunk`: the debug app made the way the release is, not debuggable, and shrunk, optimized
+and renamed by R8. What R8 took away is missed here, then.
 Setup is through the API, as tools/release/check_node_key_survives.py does it on a desktop; the old app's wizard is
 not driven. The person then signs in on the old app's own sign-in screen, so the app holds a session of its own, and
 after the update the app must open signed in without being asked again (no test of the client's installs an older
@@ -33,6 +35,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import html
 import io
 import json
 import os
@@ -85,6 +88,7 @@ class Phone:
         self.serial = serial
         self.out = out
         self.lives_s = 3300  # the test identity ends by itself after this long
+        self.open = True  # Android lets `run-as` into the installed app (a debuggable build)
 
     def adb(self, *args: str, timeout: float = 180) -> "subprocess.CompletedProcess[bytes]":
         argv = [self.adb_path, *(["-s", self.serial] if self.serial else []), *args]
@@ -98,7 +102,22 @@ class Phone:
         said = self.said("install", *(["-r"] if over else []), str(apk), timeout=600)
         if "Success" not in said:
             raise SystemExit(f"adb install {apk.name}: {said[-400:]}")
+        entered = self.said("shell", "run-as", PACKAGE, "id")
+        self.open = "uid=" in entered
+        if not self.open:  # made like a release: root reads its folder, on an emulator without Google Play
+            self.said("root")
+            self.adb("wait-for-device")
+            if "uid=0" not in self.said("shell", "id"):
+                raise SystemExit(f"neither run-as ({entered[-160:]}) nor root gets into the app's folder on this device")
         return said.splitlines()[-1]
+
+    def inside(self, *command: str) -> Tuple[str, ...]:
+        """A command in the app's own folder, for `adb shell`."""
+        return ("run-as", PACKAGE, *command) if self.open else ("cd", f"/data/data/{PACKAGE}", "&&", *command)
+
+    def out_of(self, *command: str, timeout: float = 180) -> "subprocess.CompletedProcess[bytes]":
+        """The bytes a command in the app's own folder writes. One argument: `exec-out` quotes every further one, `&&` too."""
+        return self.adb("exec-out", " ".join(self.inside(*command)), timeout=timeout)
 
     def start(self) -> None:
         """The app started the way the harness's Android leg starts it: the mock model, a test identity that expires."""
@@ -127,13 +146,13 @@ class Phone:
             (self.out / f"{name}.png").write_bytes(png)
 
     def read(self, path: str) -> Optional[bytes]:
-        r = self.adb("exec-out", "run-as", PACKAGE, "cat", path, timeout=60)
+        r = self.out_of("cat", path, timeout=60)
         return r.stdout if r.returncode == 0 and r.stdout and b"No such file" not in r.stdout else None
 
     def used(self) -> float:
         """Processor seconds the app has used. Only its own user may read that, so it is asked as the app."""
         pid = self.said("shell", "pidof", PACKAGE).split()
-        stat = self.said("shell", "run-as", PACKAGE, "cat", f"/proc/{pid[0]}/stat") if pid else ""
+        stat = self.said("shell", *self.inside("cat", f"/proc/{pid[0]}/stat")) if pid else ""
         fields = stat.rsplit(")", 1)[-1].split()
         if len(fields) < 13:
             raise SystemExit(f"the app is not running, so its processor time cannot be read: {stat[-200:]!r}")
@@ -163,26 +182,28 @@ class Phone:
         """The strangers' rows into the stopped app's store. (statements before, statements after)"""
         if self.network() != "none":
             raise SystemExit("the phone is on a network: the made-up rows could reach other nodes")
-        found = self.said("shell", "run-as", PACKAGE, "find", "files", "-name", "ciris_engine.db").split()
+        found = self.said("shell", *self.inside("find", "files", "-name", "ciris_engine.db")).split()
         if len(found) != 1:
             raise SystemExit(f"one store was expected on the phone, found: {found}")
         here = work / "ciris_engine.db"
         for suffix in ("", "-wal"):  # what the app wrote last may still be in the -wal
-            r = self.adb("exec-out", "run-as", PACKAGE, "cat", found[0] + suffix, timeout=600)
+            r = self.out_of("cat", found[0] + suffix, timeout=600)
             if r.returncode == 0 and r.stdout and not r.stdout.startswith(b"cat: "):
                 here.with_name(here.name + suffix).write_bytes(r.stdout)
+        said = subprocess.run("free -m; df -m .", shell=True, capture_output=True, text=True).stdout  # nosec B602 - fixed
+        print(f"the store is {here.stat().st_size >> 20} MB; the machine now:\n{said}", flush=True)
         before, after = full.add_rows(here, rows)
         self.adb("push", str(here), "/data/local/tmp/store", timeout=600)
-        self.said("shell", f"run-as {PACKAGE} sh -c 'cat > {found[0]}' < /data/local/tmp/store", timeout=600)
-        self.adb("shell", "run-as", PACKAGE, "rm", "-f", found[0] + "-wal", found[0] + "-shm")
-        size = self.said("shell", "run-as", PACKAGE, "stat", "-c", "%s", found[0])
+        self.said("shell", *self.inside("sh", "-c", f"'cat > {found[0]}'"), "< /data/local/tmp/store", timeout=600)
+        self.adb("shell", *self.inside("rm", "-f", found[0] + "-wal", found[0] + "-shm"))
+        size = self.said("shell", *self.inside("stat", "-c", "%s", found[0]))
         if size != str(here.stat().st_size):
             raise SystemExit(f"the store did not arrive whole on the phone: {size} of {here.stat().st_size} bytes")
         return before, after
 
     def _store_openings(self) -> Tuple[int, int]:
         """How often the agent's logs say that it began to open its store, and that it had it open."""
-        said = self.said("shell", "run-as", PACKAGE, "sh", "-c", f"'grep -h DB_INIT {host.ANDROID_LOGS}/ciris_agent_*.log'")
+        said = self.said("shell", *self.inside("sh", "-c", f"'grep -h DB_INIT {host.ANDROID_LOGS}/ciris_agent_*.log'"))
         return said.count("phase=bootstrap begin"), said.count("phase=bootstrap complete")
 
     def end_while_opening(self) -> Tuple[bool, str]:
@@ -203,16 +224,90 @@ class Phone:
     def keep_logs(self, name: str) -> None:
         dest = self.out / name
         dest.mkdir(parents=True, exist_ok=True)
-        tar = self.adb("exec-out", "run-as", PACKAGE, "tar", "-cf", "-", host.ANDROID_LOGS, timeout=180).stdout
+        tar = self.out_of("tar", "-cf", "-", host.ANDROID_LOGS).stdout
         try:
             with tarfile.open(fileobj=io.BytesIO(tar)) as tf:
                 for m in (m for m in tf.getmembers() if m.isfile()):
                     src = tf.extractfile(m)
                     if src is not None:
                         (dest / Path(m.name).name).write_bytes(src.read())
-        except tarfile.TarError:
-            pass
+        except tarfile.TarError as e:
+            print(f"the app's logs could not be read: {e}: {tar[:300]!r}", file=sys.stderr, flush=True)
         (dest / "logcat.txt").write_bytes(self.adb("logcat", "-d", "-v", "time", timeout=180).stdout)
+
+
+class Outside:
+    """The app operated the way a person does, by what is written on the screen (Android's accessibility tree).
+
+    A build made like a release never opens the automation server, whoever asks (CIRISClient#473), and it is the one
+    that is shipped.
+    """
+
+    def __init__(self, phone: Phone) -> None:
+        self.phone = phone
+
+    def seen(self) -> List[Tuple[str, str, int, int]]:
+        """(kind, text, x, y) of everything that says something, and of every field."""
+        self.phone.adb("shell", "uiautomator", "dump", "/data/local/tmp/screen.xml", timeout=60)
+        xml = self.phone.adb("exec-out", "cat", "/data/local/tmp/screen.xml", timeout=60).stdout
+        found = []
+        for node in re.findall(rb"<node [^>]*>", xml):
+            said = {k.decode(): html.unescape(v.decode("utf-8", "replace")) for k, v in re.findall(rb'([a-z-]+)="([^"]*)"', node)}
+            box = [int(n) for n in re.findall(r"\d+", said.get("bounds", ""))]
+            text, kind = said.get("text") or said.get("content-desc") or "", said.get("class", "").rsplit(".", 1)[-1]
+            if len(box) == 4 and (text or kind == "EditText"):
+                found.append((kind, text, (box[0] + box[2]) // 2, (box[1] + box[3]) // 2))
+        return found
+
+    def texts(self) -> List[str]:
+        return [text for _, text, _, _ in self.seen() if text]
+
+    def tap(self, text: str, seconds: float = 40, below: bool = False) -> None:
+        """`below`: it may be further down the page than the screen reaches, so the page is moved up to it."""
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            for _, said, x, y in self.seen():
+                if said == text:
+                    self.phone.adb("shell", "input", "tap", str(x), str(y))
+                    return
+            if below:
+                self.phone.adb("shell", "input", "swipe", "150", "450", "150", "250", "600")
+            time.sleep(1)
+        raise ScreenError(f"{text!r} is not on the screen: {self.texts()[:25]}")
+
+    def shows(self, seconds: float) -> str:
+        """As `app_shows` answers."""
+        end, asked = time.monotonic() + seconds, 0
+        while time.monotonic() < end:
+            texts = self.texts()
+            if "New chat" in texts:
+                return "shell"
+            asked = asked + 1 if any("sign in" in t.lower() for t in texts) else 0
+            if asked >= 3:
+                return "login"
+            time.sleep(3)
+        return f"on screen: {self.texts()[:25]}"
+
+
+def scans_from_outside(phone: Phone, code: str, seconds: float = 60) -> Tuple[bool, str]:
+    """As `scans`, with a person's presses."""
+    phone.adb("shell", "pm", "grant", PACKAGE, "android.permission.CAMERA")
+    app = Outside(phone)
+    try:
+        for text in ("People", "Add contact", "Scan a code"):
+            app.tap(text, below=text == "Scan a code")  # the form opens under the groups
+            time.sleep(3)
+        phone.picture("scanning")
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if any(kind == "EditText" and code in text for kind, text, _, _ in app.seen()):
+                return True, f"the field holds what the camera saw, {code!r}"
+            time.sleep(1)
+        return False, f"nothing was read in {seconds:.0f}s; on screen: {app.texts()[:25]}"
+    except ScreenError as e:
+        return False, str(e)
+    finally:
+        phone.picture("after-the-scan")
 
 
 def app_shows(drv: AutomationScreen, seconds: float) -> str:
@@ -253,6 +348,34 @@ def sign_in_on_the_app(drv: AutomationScreen) -> Tuple[bool, str]:
         return False, str(e)
     seen = app_shows(drv, 120)
     return seen == "shell", "signed in on the app's sign-in screen" if seen == "shell" else f"after the sign-in: {seen}"
+
+
+def scans(phone: Phone, drv: AutomationScreen, code: str, seconds: float = 90) -> Tuple[bool, str]:
+    """Scanning a contact's code reads what the camera shows into the field. The emulator is started with a picture of
+    `code` in front of its camera."""
+    phone.adb("shell", "pm", "grant", PACKAGE, "android.permission.CAMERA")
+    field, button = "input_contacts_add_key", "btn_scan_contact_code"
+    seen: Dict[str, str] = {}
+    pressed = ""
+    try:
+        end = time.monotonic() + seconds
+        for tag, then in (("destination_people", "btn_contacts_add_open"), ("btn_contacts_add_open", field), (button, "")):
+            pressed = tag
+            drv.click(tag)
+            while then and then not in seen and time.monotonic() < end:
+                time.sleep(1)
+                seen = {e.test_tag: e.input_value or e.text or "" for e in drv.tree() if e.test_tag}
+        phone.picture("scanning")
+        while time.monotonic() < end:
+            seen = {e.test_tag: e.input_value or e.text or "" for e in drv.tree() if e.test_tag}
+            if code in seen.get(field, ""):
+                return True, f"the field holds what the camera saw, {code!r}"
+            time.sleep(1)
+    except ScreenError as e:
+        return False, f"{pressed}: {e}; the scan control says {seen.get(button + '_status', 'nothing')!r}"
+    finally:
+        phone.picture("after-the-scan")
+    return False, f"nothing was read in {seconds:.0f}s; the scan control says {seen.get(button + '_status', 'nothing')!r}"
 
 
 def versions() -> Dict[str, str]:
@@ -428,14 +551,14 @@ def quick_and_quiet(report: probe.Report, phone: Phone, small: full.Reading, roo
                f"{cores:.2f} processors over a minute (ceiling {BACKGROUND_CORES:.2f})")
 
 
-def run(old: Path, new: Path, out: Path, serial: str, rows: Optional[Path] = None) -> probe.Report:
+def run(old: Path, new: Path, out: Path, serial: str, rows: Optional[Path] = None, code: str = "") -> probe.Report:
     """The whole check. When it cannot go on, what it found so far and the phone's logs are kept: an app that does not
     come up is the finding, and its log says why."""
     report = probe.Report()
     phone = Phone(serial, out)
     phone.lives_s = 7200 if rows else phone.lives_s
     try:
-        _run(report, phone, old, new, out, rows)
+        _run(report, phone, old, new, out, rows, code)
     except (SystemExit, keys.CheckFailed) as e:
         report.add("could go on", False, str(e))
         phone.picture("where-it-stopped")
@@ -445,7 +568,7 @@ def run(old: Path, new: Path, out: Path, serial: str, rows: Optional[Path] = Non
     return report
 
 
-def _run(report: probe.Report, phone: Phone, old: Path, new: Path, out: Path, rows: Optional[Path]) -> None:
+def _run(report: probe.Report, phone: Phone, old: Path, new: Path, out: Path, rows: Optional[Path], code: str) -> None:
     work = out / "work"
     work.mkdir(parents=True, exist_ok=True)
     phone.adb("uninstall", PACKAGE)
@@ -495,7 +618,7 @@ def _run(report: probe.Report, phone: Phone, old: Path, new: Path, out: Path, ro
     report.add("the new app is up on the old data", bool(now.get("agent_version")) and now != was, f"{now} after {took:.0f}s (was {was})")
 
     # 3. what must still be true
-    seen = app_shows(drv, 300)
+    seen = app_shows(drv, 300) if phone.open else Outside(phone).shows(300)
     phone.picture("after-the-update")
     report.add("the app opens signed in, and asks for no sign-in", seen == "shell",
                "the signed-in shell, with the session the old app stored" if seen == "shell" else
@@ -506,6 +629,8 @@ def _run(report: probe.Report, phone: Phone, old: Path, new: Path, out: Path, ro
         phone.keep_logs("new-logs")
         return
     look(report, token, before, counts)
+    if code:
+        report.add("the app scans a contact's code", *(scans(phone, drv, code) if phone.open else scans_from_outside(phone, code)))
     if token:
         report.tests.extend(reads.check(NODE, "", phone.serial or "emulator-5554", session=lambda: token).tests)
     phone.keep_logs("new-logs")
@@ -516,17 +641,18 @@ def _run(report: probe.Report, phone: Phone, old: Path, new: Path, out: Path, ro
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--old", required=True, help="the released app: a debug APK built from the release's tag")
-    ap.add_argument("--new", required=True, help="this checkout's debug APK, built on the same machine")
+    ap.add_argument("--new", required=True, help="this checkout's APK (`shrunk` or debug), built on the same machine")
     ap.add_argument("--out", required=True)
     ap.add_argument("--serial", default="")
     ap.add_argument("--rows", type=Path, help="made-up strangers' rows: the phone is one in use since 3.0.1")
+    ap.add_argument("--code", default="", help="what the QR code in front of the emulator's camera says")
     args = ap.parse_args()
     if os.environ.get("GITHUB_ACTIONS") != "true":
         print("refused: this uninstalls the app from the device it is pointed at; it runs on a CI emulator", file=sys.stderr)
         return 2
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    report = run(Path(args.old), Path(args.new), out, args.serial, args.rows)
+    report = run(Path(args.old), Path(args.new), out, args.serial, args.rows, args.code)
     (out / "upgrade.json").write_text(json.dumps(asdict(report), indent=2) + "\n", encoding="utf-8")
     shutil.rmtree(out / "work", ignore_errors=True)
     for case in report.tests:

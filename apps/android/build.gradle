@@ -176,6 +176,17 @@ android {
             buildConfigField "boolean", "TEST_MODE_ENABLED", "true"
             // Use default debug signing config
         }
+
+        // What the tests drive, made the way the release is: not debuggable, and shrunk, optimized and renamed by the
+        // same rules. A name R8 took away is then missed in a test and not on a phone.
+        shrunk {
+            initWith debug
+            debuggable false
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+            matchingFallbacks = ["release"]
+        }
     }
 
     // Exclude x86_64 from release AAB (developing markets optimization)

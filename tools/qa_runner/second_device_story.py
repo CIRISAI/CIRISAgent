@@ -36,7 +36,8 @@ NAME, BEFORE = "Cleo Test", [f"written while the second device was off, {n}" for
 LONG = os.environ.get("STORY") == "long"
 #: How long the first device does not answer, and how long everything may take once it does.
 SILENT_S = 200 if LONG else 40
-CAUGHT_UP_S = 60
+#: A device that was away for minutes is asked again within one; its rows and their texts follow in seconds.
+CAUGHT_UP_S = 90 if LONG else 60
 #: The sheet that asks whether to start a chat: only a press on this invites anybody.
 START = "btn_community_chats_start_confirm"
 #: What the app says under the contact meanwhile.

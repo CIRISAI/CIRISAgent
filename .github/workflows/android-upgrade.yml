@@ -60,6 +60,11 @@ jobs:
           ref: ${{ inputs.from_ref || 'v3.1.0-stable' }}
           path: old
 
+      - name: Only a released version is built here
+        env:
+          FROM: ${{ inputs.from_ref || 'v3.1.0-stable' }}
+        run: '[[ "$FROM" =~ ^v[0-9]+[.][0-9]+[.][0-9]+-stable$ ]] || { echo "::error::$FROM is not a released version"; exit 1; }'
+
       - name: Room for two Android builds
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
@@ -77,6 +82,8 @@ jobs:
           java-version: '17'
 
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true  # this builds an older version too: nothing of it goes into a cache a release reads
 
       - name: Set up Python 3.10 (required by Chaquopy)
         uses: actions/setup-python@v6

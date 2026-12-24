@@ -96,7 +96,8 @@ jobs:
           ls -l wheels
           client/testing/realnode/install.sh "$(ls wheels/ciris_server-*.whl)" new
           if [ "$CLIENT" = rig ]; then
-            (cd client/client && ./gradlew --no-daemon -q :desktopApp:packageUberJarForCurrentOS)
+            # Its plugins come over the network, and a server of theirs may not answer the first time.
+            (cd client/client && for try in 1 2 3; do ./gradlew --no-daemon -q :desktopApp:packageUberJarForCurrentOS && exit; sleep 30; done; exit 1)
             JAR=$(find "$PWD/client/client/desktopApp/build/compose/jars" -name '*.jar' | head -1)
             CLIENT="$(git -C client rev-parse --short HEAD), built here"
           else

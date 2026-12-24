@@ -17,7 +17,8 @@ everything at the end:
 
     testing/realnode/case.sh <this file> <leg> <server label> <node port> <test port>
 
-Exit 0 when every check passed. REALNODE_ROOT/evidence/<leg>/ has the timeline, the pictures and report.json.
+Exit 0 when every check passed, 4 when the chat arrived together with the contact, so that there was nothing to wait for
+and the story has to be told again. REALNODE_ROOT/evidence/<leg>/ has the timeline, the pictures and report.json.
 """
 
 import json
@@ -37,6 +38,8 @@ LONG = os.environ.get("STORY") == "long"
 SILENT_S, CAUGHT_UP_S = 200 if LONG else 40, 150
 #: The sheet that asks whether to start a chat: only a press on this invites anybody.
 START = "btn_community_chats_start_confirm"
+#: What the app says under the contact meanwhile.
+WAITS = "still getting your chats"
 
 
 def main() -> int:
@@ -99,6 +102,9 @@ def main() -> int:
         second.tap(row.test_tag)
         second.say("tapped the contact")
         said = watch(second, SILENT_S, press=START if LONG else "")
+        if any(BEFORE[0] in s for s in said):
+            second.say("the chat was there already: nothing to wait for")
+            return 4
         second.still("2-while-it-waits")
     finally:
         for pid in reversed(held):
@@ -107,15 +113,18 @@ def main() -> int:
 
     # Everything it needs can arrive now. She looks at the chat she tapped, then at the list.
     texts = lambda: [e.text or "" for e in second.d.tree()]  # noqa: E731
-    seen = until("what was written", lambda: all(any(b in t for t in texts()) for b in BEFORE), CAUGHT_UP_S, 1, soft=True)
+    written = lambda: all(any(b in t for t in texts()) for b in BEFORE)  # noqa: E731
+    here = until("the chat, or that it is there now", lambda: written() or any("Chat open" in t for t in texts()), CAUGHT_UP_S, 1, soft=True)
+    time.sleep(5)
+    second.still("3-when-it-is-there")
+    # A question whether to start a chat that exists by now, or a word that it is still on its way, are both wrong by then.
+    asks, waits = bool(second.has(START)), any(WAITS in t for t in texts())
+    check("the app no longer waits or asks when the chat is there", bool(here) and not asks and not waits, f"asks to start one: {asks}, says it is still getting them: {waits}")
+    if not written():
+        second.tap(START if asks else row.test_tag)
+        until("what was written", written, 60, 1, soft=True)
     second.still("3-the-chat")
-    check("the tap leads to the chat with what was written", bool(seen), f"meanwhile the screen said {said}")
-    if not seen and second.has(START):
-        # The app still asks whether to start a chat that exists by now. A yes leads to that chat.
-        second.tap(START)
-        found = until("what was written", lambda: all(any(b in t for t in texts()) for b in BEFORE), 60, 1, soft=True)
-        second.still("3-the-chat-after-a-yes")
-        check("a yes to starting one leads to the chat there is", bool(found), "")
+    check("the contact opens the chat with what was written", written(), f"meanwhile the screen said {said}")
     check("the chat has Cleo's name", any(NAME in t for t in texts()), f"titles on screen: {[t for t in texts() if 0 < len(t) < 40][:8]}")
     second.tap("destination_chats")
     time.sleep(12)

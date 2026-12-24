@@ -44,7 +44,7 @@ jobs:
         # short: the first device is silent for 40 s. long: for 200 s, and she says yes to starting a chat meanwhile.
         story: [short, long]
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
     env:
       REALNODE_ROOT: ${{ github.workspace }}/round
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -111,7 +111,13 @@ jobs:
       - name: The story
         run: |
           export PYTHONPATH="$PWD/client/testing/realnode:$PWD/client" REALNODE_MIN_MEMORY=10
-          xvfb-run -a -s "-screen 0 1500x1000x24" client/testing/realnode/case.sh "$PWD/tools/qa_runner/second_device_story.py" story new 4620 9210
+          # 4: the chat came together with the contact, so there was nothing to wait for. Told again, on new devices.
+          for try in 1 2 3 4; do
+            rm -rf "$REALNODE_ROOT/run/story" "$REALNODE_ROOT/evidence/story"
+            code=0; xvfb-run -a -s "-screen 0 1500x1000x24" client/testing/realnode/case.sh "$PWD/tools/qa_runner/second_device_story.py" story new 4620 9210 || code=$?
+            [ "$code" = 4 ] || exit "$code"
+          done
+          echo "::error::four times the chat came together with the contact: the story was never told"; exit 1
 
       - name: What it found
         if: always()

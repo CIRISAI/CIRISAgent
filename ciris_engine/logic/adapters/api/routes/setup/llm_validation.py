@@ -47,7 +47,17 @@ _PROVIDER_BASE_URLS: Dict[str, str] = {
     "groq": "https://api.groq.com/openai/v1",
     "together": "https://api.together.xyz/v1",
     "deepinfra": "https://api.deepinfra.com/v1/openai",
+    "mistral": "https://api.mistral.ai/v1",
+    "cohere": "https://api.cohere.ai/compatibility/v1",
+    "deepseek": "https://api.deepseek.com",
+    "xai": "https://api.x.ai/v1",
 }
+
+# The providers a request without an address is right for: OpenAI's is the SDK's default (and what "OpenAI
+# compatible" means with nothing named), Anthropic and Google have their own clients. Any other one is not asked
+# before its address is known, a server the person runs included: the SDK would ask api.openai.com instead.
+_NEEDS_NO_ADDRESS = frozenset({"openai", "openai_compatible", "anthropic", "google"})
+_NO_ADDRESS = "This provider needs its address (base URL). Nothing was sent."
 
 # OpenRouter serves ~420 models; that payload over a consumer connection does not
 # reliably complete in 10s, and a timeout here is indistinguishable from a broken
@@ -479,6 +489,11 @@ def _get_provider_base_url(provider: str, base_url: Optional[str]) -> Optional[s
     return _PROVIDER_BASE_URLS.get(provider)
 
 
+def _has_no_address(config: LLMValidationRequest) -> bool:
+    """True when nothing says where this provider is. Asked anyway, the SDK takes its key to api.openai.com."""
+    return config.provider not in _NEEDS_NO_ADDRESS and not _get_provider_base_url(config.provider, config.base_url)
+
+
 async def _validate_openai_compatible(config: LLMValidationRequest) -> LLMValidationResponse:
     """Validate OpenAI-compatible API connection."""
     from openai import AsyncOpenAI
@@ -735,6 +750,10 @@ def _check_before_calling(config: LLMValidationRequest) -> Optional[LLMValidatio
             reason=LLMValidationReason.VALID,
             model=MOCK_MODEL_NAME,
         )
+    if _has_no_address(config):
+        return LLMValidationResponse(
+            valid=False, message="Address missing", error=_NO_ADDRESS, reason=LLMValidationReason.OTHER
+        )
     return None
 
 
@@ -963,6 +982,8 @@ async def _list_models_for_provider(config: LLMValidationRequest) -> ListModelsR
     api_key_error = _validate_api_key_for_provider(config)
     if api_key_error and config.provider != "local":
         return _build_fallback_response(config.provider, api_key_error.error or "Invalid API key")
+    if _has_no_address(config):
+        return _build_fallback_response(config.provider, _NO_ADDRESS)
 
     try:
         live_models = await _fetch_live_models(config)

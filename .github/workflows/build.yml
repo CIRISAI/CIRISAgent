@@ -1645,6 +1645,8 @@ jobs:
           draft: false
           prerelease: false
           generate_release_notes: true
+          # Above the generated notes. SignPath's terms ask for it on every page something is downloaded from.
+          body: "**Code signing policy:** https://github.com/CIRISAI/CIRISAgent#code-signing-policy"
           files: |
             apps/android/build/outputs/apk/debug/CIRIS-${{ steps.version.outputs.version }}-debug.apk
         env:

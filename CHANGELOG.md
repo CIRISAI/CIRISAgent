@@ -19,12 +19,16 @@ The agent on ciris-server 0.7.8 and ciris-client PIN.
 - **Android: scanning a code works** (CIRISAgent#1497), to add a contact or a device. The app said "This build of the app can't scan codes": the parts for the camera and for reading a code were missing in it.
 - **Android: devices without a rear camera can install CIRIS.** Google Play took the camera permission to mean that one is needed.
 
+### Known
+- **On a person's second device a message can now and then appear two to three minutes late.** It always comes. 3.1.1 has it too; the next release cures it.
+
 ### Changed
 - **Android: the app holds a quarter of the code it did** (13 MB, was 55). Google's R8 takes out what is not used, and Google Play asks for it from February 2027. The update test runs on an app made that way now; it ran on the debug app only, which R8 never touches.
 - **A computer's log holds what was measured during a call**: the picture's size, frames a second, bitrate, and which way it went. When a picture stops, the log can say why.
 - **The Docker image is run before it is published**: started like a hosted agent, claimed from another machine, stopped and started again. CI only ever built it.
 - **A release no longer waits for its own statistics.** Publishing needs the tests; the coverage report held 3.1.1 up for an hour with every test green.
-- **The long upgrade is tested from the oldest 3.x version on record**, asked for by name. The test looked through a few hours of files and mostly found the current version, or nothing, and passed all the same.
+- **The long upgrade is tested from the oldest 3.x version on record**, asked for by name, and what a person would miss is counted before and after. The test looked through a few hours of files and mostly found the current version, or nothing, and passed all the same.
+- **"One chat" is tested with four devices, many times over, for every change of the network parts** (`one-chat.yml` on nodes, `second-device.yml` with the real apps).
 
 ## [3.1.1] - 2026-12-23
 

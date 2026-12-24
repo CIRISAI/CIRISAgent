@@ -1,7 +1,7 @@
 """A person's second device opens a chat before it has it. Real desktop apps on real nodes, on one machine.
 
-Eric, 2026-12-23: "a single chat with a person is the one chat". On 3.1.1 his phone, a second device that had been off for
-a while, had just been told of a contact by his laptop. He tapped the contact before the chat's rows were there. The node
+A single chat with a person is the one chat, on all their devices. On 3.1.1 it was not: a second device that had been off
+for a while learnt of a contact from the first one, the contact was tapped before the chat's rows were there, and the node
 took an old invitation for the chat, or founded a new one, hid the real chat, and showed no name.
 
 The story, with invented people: Ada has two devices, and Cleo adds her while the second is off. The second is switched

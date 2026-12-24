@@ -523,7 +523,11 @@ def fill(report: probe.Report, phone: Phone, rows: Path, work: Path, rooms: List
     owner = full.Account(phone.used)
     small = owner.read("small", rooms)
     owner.write(rooms[1:], MANY_MESSAGES - MESSAGES)
-    report.add("old: with 1,000 messages, for comparison (not judged)", True, full.show(owner.read("messages", rooms)))
+    try:
+        said = full.show(owner.read("messages", rooms))
+    except keys.CheckFailed as e:  # 3.1.0 can take longer than a minute for a list here; that is what 3.1.1 repaired
+        said = f"the old app gave no answer in time: {e}"
+    report.add("old: with 1,000 messages, for comparison (not judged)", True, said)
     phone.off_the_network()
     phone.adb("shell", "am", "force-stop", PACKAGE)
     before, after = phone.add_strangers(rows, work)

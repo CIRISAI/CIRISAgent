@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Which CI jobs can this push affect?
 
-This is the ``scope`` job of ``.github/workflows/build.yml``,
-``windows-desktop-ui.yml`` and ``upgrade-longjump.yml``. It is the ONE place
-that decides whether a job group runs; the workflows only read its outputs.
+This is the ``scope`` job of ``.github/workflows/build.yml`` and
+``upgrade-longjump.yml``. It is the ONE place that decides whether a job group
+runs; the workflows only read its outputs.
 
 Why it exists
 -------------
@@ -156,18 +156,6 @@ GROUP_AREAS: Dict[str, FrozenSet[str]] = {
 # and ask this script whether THIS push matched. The lists mirror the workflow
 # files exactly; tests/tools/test_ci_changed_scope.py fails on any drift.
 WORKFLOW_PATHS: Dict[str, Tuple[str, ...]] = {
-    "windows-desktop-ui": (
-        "ciris_engine/logic/setup/**",
-        "ciris_engine/logic/config/**",
-        "ciris_engine/logic/utils/env_file.py",
-        "ciris_engine/logic/utils/path_resolution.py",
-        "ciris_engine/logic/utils/latest_link.py",
-        "ciris_engine/logic/adapters/api/routes/setup/**",
-        "tools/qa_runner/modules/web_ui/**",
-        "tools/qa_runner/platform_procs.py",
-        "client/**",
-        ".github/workflows/windows-desktop-ui.yml",
-    ),
     "upgrade-longjump": (
         "ciris_engine/logic/persistence/**",
         "ciris_engine/logic/runtime/**",

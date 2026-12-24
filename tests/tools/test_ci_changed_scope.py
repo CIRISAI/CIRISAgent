@@ -191,7 +191,7 @@ def test_docs_only_push_requests_nothing_heavy() -> None:
     assert out["run_all"] == "false" and out["docs_only"] == "true"
     # Unit tests still run: tests and two Type Check guards read the docs.
     assert on(out) == ["unit"]
-    assert out["windows_desktop_ui"] == "false" and out["upgrade_longjump"] == "false"
+    assert out["upgrade_longjump"] == "false"
 
 
 def test_inert_only_push_requests_nothing() -> None:
@@ -212,7 +212,7 @@ def test_tests_only_push_skips_wheels_payloads_and_image() -> None:
 
 def test_python_push_outside_their_paths_does_not_start_the_path_table_workflows() -> None:
     out = push_of(["ciris_engine/logic/dma/pdma.py"])
-    assert out["windows_desktop_ui"] == "false" and out["upgrade_longjump"] == "false"
+    assert out["upgrade_longjump"] == "false"
 
 
 # --------------------------------------------------------------------------- #
@@ -266,15 +266,12 @@ def test_ci_definition_change_runs_everything(path: str) -> None:
 
 def test_scope_machinery_change_also_runs_the_path_table_workflows() -> None:
     out = push_of(["tools/ci/changed_scope.py"])
-    assert out["windows_desktop_ui"] == "true" and out["upgrade_longjump"] == "true"
+    assert out["upgrade_longjump"] == "true"
 
 
 @pytest.mark.parametrize(
     "path,key",
     [
-        ("ciris_engine/logic/utils/env_file.py", "windows_desktop_ui"),
-        ("client/shared/x.kt", "windows_desktop_ui"),
-        (".github/workflows/windows-desktop-ui.yml", "windows_desktop_ui"),
         ("ciris_engine/logic/persistence/models/tasks.py", "upgrade_longjump"),
         ("requirements.txt", "upgrade_longjump"),
         (".github/workflows/upgrade-longjump.yml", "upgrade_longjump"),
@@ -314,7 +311,7 @@ def test_release_builds_run_everything_at_full_width(over: Dict[str, object]) ->
     decision = cs.decide(pr_facts(**over), api)
     out = cs.outputs(decision)
     assert out["run_all"] == "true" and on(out) == list(GROUPS)
-    assert out["windows_desktop_ui"] == "true" and out["upgrade_longjump"] == "true"
+    assert out["upgrade_longjump"] == "true"
     assert out["test_max_parallel"] == "8"
     assert api.calls == []
 
@@ -343,7 +340,7 @@ def _forced(facts: Any, api: FakeApi) -> str:
     decision = cs.decide(facts, api)
     out = cs.outputs(decision)
     assert out["run_all"] == "true" and on(out) == list(GROUPS), out
-    assert out["windows_desktop_ui"] == "true" and out["upgrade_longjump"] == "true"
+    assert out["upgrade_longjump"] == "true"
     return cast(str, out["reason"])
 
 
@@ -708,7 +705,7 @@ def test_every_build_job_is_either_gated_or_tag_only() -> None:
 
 def test_scope_outputs_are_keys_the_script_writes() -> None:
     written = set(cs.outputs(cs.Decision(forced="x")))
-    for name in ("build.yml", "windows-desktop-ui.yml", "upgrade-longjump.yml"):
+    for name in ("build.yml", "upgrade-longjump.yml"):
         for key, expr in _load(name)["jobs"]["scope"]["outputs"].items():
             source = str(expr).replace("${{ steps.scope.outputs.", "").replace(" }}", "")
             assert source in written, f"{name}: output {key} reads {source}, which the script never writes"
@@ -718,7 +715,7 @@ def test_scope_job_cannot_fail_on_a_script_error() -> None:
     """A failed scope job on a release tag would hold back the publish jobs
     (their implicit success() sees it), so the step must swallow the exit code;
     with no outputs written, every job runs."""
-    for name in ("build.yml", "windows-desktop-ui.yml", "upgrade-longjump.yml"):
+    for name in ("build.yml", "upgrade-longjump.yml"):
         step = next(s for s in _load(name)["jobs"]["scope"]["steps"] if s.get("id") == "scope")
         body = str(step["run"])
         assert f"if python3 tools/ci/changed_scope.py --workflow {name}; then" in body, name
@@ -738,7 +735,7 @@ def test_test_shards_fall_back_to_no_limit() -> None:
 
 
 @pytest.mark.parametrize(
-    "name,job_id", [("windows-desktop-ui.yml", "desktop-ui"), ("upgrade-longjump.yml", "longjump")]
+    "name,job_id", [("upgrade-longjump.yml", "longjump")]
 )
 def test_path_table_workflows_are_gated_fail_open(name: str, job_id: str) -> None:
     workflow = _load(name)

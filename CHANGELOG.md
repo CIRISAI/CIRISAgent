@@ -20,7 +20,7 @@ The agent on ciris-server 0.7.8 and ciris-client PIN.
 - **Android: devices without a rear camera can install CIRIS.** Google Play took the camera permission to mean that one is needed.
 
 ### Known
-- **On a person's second device a message can now and then appear two to three minutes late.** It always comes. 3.1.1 has it too; the next release cures it.
+- **When two people start their chat at the same moment, one of them may see the other's name only after some minutes.** The next release cures it.
 - **When your other device is switched off, a device that has just started waits up to two minutes before it starts a new chat with somebody**, because there may be one already that it doesn't know yet. It says so, and chats it knows open at once.
 - **A device you add over a very slow connection may show no contacts.** Close the app and open it again. 3.1.1 has it too; the next release cures it.
 

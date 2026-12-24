@@ -18,6 +18,9 @@ The agent on ciris-server 0.7.8 and ciris-client PIN.
 - **The Docker image starts with a new volume for `/app/identity`.** The volume belonged to root and the agent could not write its key.
 - **Android: scanning a code works** (CIRISAgent#1497), to add a contact or a device. The app said "This build of the app can't scan codes": the parts for the camera and for reading a code were missing in it.
 - **Android: devices without a rear camera can install CIRIS.** Google Play took the camera permission to mean that one is needed.
+- **A key or a password you type stays where you typed it.** Opening Settings sent the stored key to your AI provider to ask for its models, and nothing showed the answer; now only the buttons that say so send it. The last step of an adapter's setup hides every password, whatever its field is called, and the app's log never holds what was typed there.
+- **A file or a note that is still on another device says so.** It said "Can't be opened here".
+- **"Add contact" is on the screen on a small phone, too.** With a few groups its form opened below them, out of sight.
 
 ### Known
 - **When two people start their chat at the same moment, one of them may see the other's name only after some minutes.** The next release cures it.
@@ -28,7 +31,7 @@ The agent on ciris-server 0.7.8 and ciris-client PIN.
 - **Android: the app holds a quarter of the code it did** (13 MB, was 55). Google's R8 takes out what is not used, and Google Play asks for it from February 2027. The update test runs on an app made that way now; it ran on the debug app only, which R8 never touches.
 - **A computer's log holds what was measured during a call**: the picture's size, frames a second, bitrate, and which way it went. When a picture stops, the log can say why.
 - **The Docker image is run before it is published**: started like a hosted agent, claimed from another machine, stopped and started again. CI only ever built it.
-- **A release no longer waits for its own statistics.** Publishing needs the tests; the coverage report held 3.1.1 up for an hour with every test green.
+- **A release no longer waits for its own statistics, nor for a free Mac.** Publishing needs the tests; the coverage report held 3.1.1 up for an hour with every test green. The package for the Mac was packed on a Mac although nothing of it is built there, and GitHub can have none free for hours. It is packed on Linux now, and is the same file for file.
 - **The long upgrade is tested from the oldest 3.x version on record**, asked for by name, and what a person would miss is counted before and after. The test looked through a few hours of files and mostly found the current version, or nothing, and passed all the same.
 - **"One chat" is tested with four devices, many times over, for every change of the network parts** (`one-chat.yml` on nodes, `second-device.yml` with the real apps).
 

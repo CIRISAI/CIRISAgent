@@ -1,0 +1,140 @@
+# On trial: build.yml's job build-wheel as in the release branch, alone. Not for a merge.
+name: Try the wheels
+on:
+  push:
+    branches: ['ci/wheels-on-linux']
+permissions:
+  contents: read
+jobs:
+  build-wheel:
+    name: Build Wheel (${{ matrix.name }})
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false  # Don't cancel other builds if one fails/is cancelled
+      # A ceiling, not a cut: three ~1-minute legs.
+      max-parallel: 3
+      matrix:
+        include:
+          # The Mac's wheel is packed on Linux. Nothing of the Mac app is built or
+          # run here, it is only copied, and publish-wheels waits for this leg: on
+          # 2026-12-24 GitHub had no free Apple-silicon machine for hours. Packed
+          # this way from v3.1.1-stable it had the same 1,600 files, byte for byte,
+          # as the wheel a Mac had made.
+          - os: ubuntu-latest
+            name: macOS ARM64
+            tag: macosx_11_0_arm64
+            client: macosx_11_0_arm64  # the platform pip is told to fetch the client for
+          # macOS Intel: built and uploaded manually
+          - os: ubuntu-latest
+            name: Linux x64
+            tag: manylinux2014_x86_64
+          - os: windows-latest
+            name: Windows x64
+            tag: win_amd64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Gradle (with distribution + dependency cache)
+        # 2.8.11 Tier 2 CI hardening: setup-gradle@v4 caches the Gradle
+        # distribution itself (the gradle-X.Y-bin.zip download that timed
+        # out post-2.8.10 merge) AND the dependency cache (~/.gradle/caches).
+        # First run on a runner downloads + caches; subsequent runs and
+        # subsequent jobs on the same workflow share the cache.
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Vendor the CIRIS Desktop UberJar from the client wheel
+        # WAS two steps: `./gradlew :shared:desktopTest` and
+        # `./gradlew :desktopApp:packageUberJarForCurrentOS`, plus a freshness
+        # assertion against packageVersion in desktopApp/build.gradle.kts.
+        #
+        # Both modules are gone. The shared client and the desktop app are built
+        # by CIRISAI/CIRISClient; the desktop app ships as the uber-jar inside the
+        # `ciris-client` platform wheel, which `ciris-server` already depends on.
+        # So the jar arrives with `pip install` and is copied into
+        # ciris_engine/desktop_app/ -- exactly where the gradle build used to put
+        # it. (The Kotlin tests went upstream with the source they cover.)
+        #
+        # The wheel layout is deliberately unchanged: setup.py derives this
+        # wheel's PLATFORM TAG from the bundled jar's filename, MANIFEST.in ships
+        # the directory, and ciris_engine/desktop_launcher.py globs it at runtime.
+        # Sourcing the jar differently is a small change; moving it would have
+        # rewritten all three.
+        #
+        # The freshness check survives in the form that still applies: it can no
+        # longer compare against a local packageVersion, so it asserts the pinned
+        # client version instead. The failure it prevents is unchanged -- a stale
+        # jar shipping as fresh, reaching users as "Node is vX - app built for Y".
+        shell: bash
+        env:
+          FOR: ${{ matrix.client }}
+        run: |
+          set -euo pipefail
+          CLIENT_VERSION=$(grep -oE '^ciris-client==[0-9.]+' requirements.txt | cut -d= -f3)
+          [ -n "$CLIENT_VERSION" ] || { echo "::error::no ciris-client== pin in requirements.txt"; exit 1; }
+
+          python -m pip download "ciris-client==${CLIENT_VERSION}" --no-deps ${FOR:+--only-binary=:all: --platform "$FOR"} -d /tmp/clientwheel
+          # The freshness assertion lives in the script: upstream names the jar
+          # for its own product version (client 0.5.192 -> CIRIS-*-1.5.192.jar),
+          # so a naive "does the filename contain 0.5.192" check fails on every
+          # correct build. The script compares the shared minor.patch tail.
+          python tools/dev/vendor_desktop_jar.py /tmp/clientwheel ciris_engine/desktop_app "$CLIENT_VERSION"
+          ls -lh ciris_engine/desktop_app/
+
+      # NOTE: JRE bundling removed to keep wheel size under PyPI's 100MB limit.
+      # The desktop JAR (~60MB) is included; users must have Java 17+ installed.
+      # The CLI provides platform-specific installation instructions if Java
+      # is not found (see ciris_engine/desktop_launcher.py).
+
+      - name: Install build tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install build wheel
+
+      - name: Build wheel
+        run: |
+          python -m build --wheel
+          ls -lh dist/
+        shell: bash
+
+      - name: The wheel ships LF text (hashes are of the LF bytes)
+        shell: bash
+        run: python tools/dev/check_wheel_line_endings.py dist/*.whl
+
+      - name: Check wheel contents
+        run: |
+          WHEEL_FILE=$(ls dist/*.whl)
+          echo "Wheel: $WHEEL_FILE"
+          [[ "$WHEEL_FILE" == *-${{ matrix.tag }}.whl ]] || { echo "::error::this leg makes the wheel for ${{ matrix.tag }}"; exit 1; }
+          # Python's zipfile, not unzip: GitHub's Windows images do not always carry unzip.
+          python - "$WHEEL_FILE" <<'PY'
+          import sys, zipfile
+          names = zipfile.ZipFile(sys.argv[1]).namelist()
+          jars = [n for n in names if n.endswith(".jar")]
+          print("\n".join(jars) if jars else "WARNING: No JAR found in wheel!")
+          print(f"Total files: {len(names)}")
+          PY
+        shell: bash
+
+      - name: Upload wheel artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: wheel-${{ matrix.tag }}
+          path: dist/*.whl
+          retention-days: 30
+

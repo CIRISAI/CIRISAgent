@@ -18,6 +18,7 @@ import uuid
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 #: What a node tells its own machine and its owner, and nobody else.
+OWNERS = ("/v1/auth/me", "/v1/node/state", "/v1/node/telemetry/logs", "/v1/federation/peers", "/v1/agent/status")
 PRIVATE = (
     "/v1/node/state",
     "/v1/node/telemetry/logs",
@@ -30,9 +31,10 @@ PRIVATE = (
 
 _ASK = """
 import json,sys,urllib.error,urllib.request
-for path in sys.argv[2:]:
+who={"Authorization":"Bearer "+sys.argv[2]} if sys.argv[2] else {}
+for path in sys.argv[3:]:
     try:
-        with urllib.request.urlopen(sys.argv[1]+path,timeout=15) as r: print(json.dumps([path,r.status,r.read(4000).decode('utf-8','replace')]))
+        with urllib.request.urlopen(urllib.request.Request(sys.argv[1]+path,headers=who),timeout=15) as r: print(json.dumps([path,r.status,r.read(4000).decode('utf-8','replace')]))
     except urllib.error.HTTPError as e: print(json.dumps([path,e.code,e.read(4000).decode('utf-8','replace')]))
     except Exception as e: print(json.dumps([path,0,repr(e)[:200]]))
 """
@@ -82,9 +84,9 @@ class Hosted:
             self.image,
         )
 
-    def ask(self, *paths: str) -> Dict[str, Tuple[int, str]]:
-        """What somebody on another machine is told, without a session."""
-        out = docker("run", "--rm", "--network", self.network, "--entrypoint", "python", self.image, "-c", _ASK, self.url, *paths)
+    def ask(self, *paths: str, token: str = "") -> Dict[str, Tuple[int, str]]:
+        """What somebody on another machine is told: a stranger, or whoever has this session."""
+        out = docker("run", "--rm", "--network", self.network, "--entrypoint", "python", self.image, "-c", _ASK, self.url, token, *paths)
         return {path: (status, body) for path, status, body in map(json.loads, out.splitlines())}
 
     def health(self) -> Dict[str, Any]:
@@ -159,6 +161,8 @@ def run(agent: Hosted) -> List[Dict[str, Any]]:
     health, took = agent.until(_works, 180)
     check("works_without_a_restart", health is not None, f"in WORK {took} s after the claim")
     closed("claimed")
+    owned = {path: status for path, (status, _) in agent.ask(*OWNERS, token=claimed["access_token"]).items()}
+    check("the_owner_gets_in", set(owned.values()) == {200}, f"the owner on another machine, signed in, gets {owned}")
     began = time.monotonic()
     docker("stop", "-t", "60", agent.agent)
     code = docker("inspect", "-f", "{{.State.ExitCode}}", agent.agent)

@@ -116,7 +116,9 @@ def main() -> int:
     check("the list of people has Cleo's name", bool(named), "")
     asked = [i for i in invitations(cleo) if i not in asked_before]
     rooms = [r for _, r in members(cleo)]
-    check("Cleo was asked nothing, and has one chat", not asked and rooms == [room], f"{len(asked)} new invitations, {len(rooms)} chats")
+    check("Cleo was asked nothing, and has one chat", not asked and len(rooms) == 1, f"{len(asked)} new invitations, {len(rooms)} chats")
+    # Not seen by anybody once both have 0.7.8. A contact on an older version gets a second chat from it.
+    check("no other room was made for it", rooms == [room], "the chat is the room it was" if rooms == [room] else "the chat is in a new room now")
 
     # And what is written on the second device is in the one chat for both.
     text = "written on the second device"
@@ -128,7 +130,8 @@ def main() -> int:
             second.d.input("input_chat_body", text)
             second.tap("btn_chat_send")
     for who, name in ((cleo, "Cleo"), (first, "Ada's first device")):
-        got = until("it to arrive", lambda w=who: text in json.dumps(w.api("GET", f"/v1/chat/{room}/messages")[1]), 60, 1, soft=True)
+        # In the chat that their own list has, which is where they look.
+        got = until("it to arrive", lambda w=who: any(text in json.dumps(w.api("GET", f"/v1/chat/{r}/messages")[1]) for _, r in members(w)), 60, 1, soft=True)
         check(f"{name} reads it in the one chat", bool(got), "")
 
     (second.ev / "report.json").write_text(json.dumps({"tests": checks}, indent=1))

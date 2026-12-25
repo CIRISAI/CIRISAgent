@@ -110,7 +110,9 @@ jobs:
 
       - name: The wheel ships LF text (hashes are of the LF bytes)
         shell: bash
-        run: python tools/dev/check_wheel_line_endings.py "$RUNNER_TEMP"/agentwheel/*.whl
+        run: |
+          python tools/dev/check_wheel_line_endings.py "$RUNNER_TEMP"/agentwheel/*.whl
+          python tools/dev/check_wheel_against_tree.py "$RUNNER_TEMP"/agentwheel/*.whl
 
       - name: Stage the payload
         shell: bash

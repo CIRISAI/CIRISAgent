@@ -31,6 +31,8 @@ global-exclude __pycache__
 global-exclude *.so
 global-exclude .DS_Store
 prune tests
+prune ciris_adapters/*/tests
+prune ciris_sdk/examples
 prune tools/test_*
 prune .github
 prune docker

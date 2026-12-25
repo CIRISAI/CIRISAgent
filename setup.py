@@ -139,7 +139,12 @@ setup(
     author="Eric Moore",
     author_email="eric@ciris.ai",
     url="https://github.com/CIRISAI/CIRISAgent",
-    packages=find_packages(exclude=["tests", "tests.*", "docs", "tools.test_*"]),
+    # No package of tests or examples, wherever it lies. The registered tree leaves them out (tools/dev/stage_runtime.py),
+    # and a Python file under our folders that is not in it fails the file check of every installation. MANIFEST.in
+    # prunes them too, or they come back as data; tools/dev/check_wheel_against_tree.py asks the finished wheel.
+    packages=find_packages(
+        exclude=["tests", "tests.*", "docs", "tools.test_*", "*.tests", "*.tests.*", "*.examples", "*.examples.*"]
+    ),
     py_modules=["main"],  # Include main.py at root level
     include_package_data=True,  # CRITICAL - includes non-Python files from MANIFEST.in
     # setuptools adds `py.typed` and `*.pyi` to every package by itself, over MANIFEST.in's excludes. The registered

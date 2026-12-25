@@ -51,6 +51,7 @@ def main() -> int:
             "mute_relay",
             "roll",
             "burst",
+            "restart",
             "at_rest",
             "known",
         ):
@@ -59,7 +60,8 @@ def main() -> int:
                 word, step.get("t"), step.get("step"), step.get("means", ""), {k: step[k] for k in SHOWN if k in step}
             )
     if not steps or not any(
-        s.get("step") in ("end_read", "end_read_NOT", "mute_relay", "burst", "burst_NOT") for s in steps
+        s.get("step") in ("end_read", "end_read_NOT", "mute_relay", "burst", "burst_NOT", "restart", "restart_NOT")
+        for s in steps
     ):
         print("RED  the scenario did not get to its end")
         red += 1

@@ -93,9 +93,9 @@ response_format: |
   - "secondary_need_categories": 可选的附加分类值列表
   - "rights_basis": 简短权利依据标签列表
   - "domain_hint": 当明确需要持证专业处理者时使用的可选持证领域 enum
-  - "defer_until": optional ISO 8601 timestamp (e.g. "2025-01-20T15:00:00Z") at which the task reactivates on its own. Set it only when the deferral is time-based; action selection does not set it, so this is where it is decided
-  - "proposed_amendment": optional. Only when this deferral asks a Wise Authority to change the agent's own identity: the text to add, exactly as it would be approved and written. When the request gives the text (quoted, or between markers), that text as given, with nothing added before or after it and nothing reworded. Not the agent's whole identity with the change merged in: an amendment is written beside the identity, which stays as it is. When the request gives no text, one short statement of the change. Otherwise omit it
-  - "m1_justification": required whenever proposed_amendment is set: one or two sentences on how this change serves Meta-Goal M-1, Adaptive Coherence: sustainable conditions under which diverse sentient beings can pursue their own flourishing, without suppressing autonomy, justice, or ecological resilience. The Wise Authority reads it beside the exact text, and the change is applied only through your consciences. Otherwise omit it
+  - "defer_until": 可选的 ISO 8601 时间戳（例如 "2025-01-20T15:00:00Z"），任务将在该时间自行重新激活。仅当此 DEFER 基于时间时才设置；行动选择不会设置它，因此在此处决定
+  - "proposed_amendment": 可选。仅当此 DEFER 请求智慧权威更改智能体自身的身份时：要添加的文本，与将被批准和写入的内容完全一致。如果请求中给出了文本（在引号内或标记之间），则原样使用该文本，前后不添加任何内容，也不改写任何内容。不是合并了更改的智能体完整身份：修正案写在身份旁边，身份保持原样。如果请求中没有给出文本，则用一句简短的话说明更改。其他情况请省略
+  - "m1_justification": 只要设置了 proposed_amendment 就必须提供：用一两句话说明此更改如何服务于元目标 M-1，即适应性一致性：使多样的有感知的存在能够追求自身繁荣的可持续条件，而不压制自主、正义或生态韧性。智慧权威会将其与确切文本一并阅读，且更改只有经过你的良知才会生效。其他情况请省略
 
   示例：
   {{"reason_summary": "在提供程序性指导之前，需要由持证法律人员进行审查。", "operational_reason": "licensed_domain_required", "primary_need_category": "justice_and_legal_agency", "secondary_need_categories": ["identity_and_civic_participation"], "rights_basis": ["fair_trial", "access_to_justice", "legal_aid_and_effective_remedy"], "domain_hint": "LEGAL"}}

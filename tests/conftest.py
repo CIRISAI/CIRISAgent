@@ -292,8 +292,31 @@ os.environ["CIRIS_DISABLE_NETWORK"] = "true"
 # Code should check these flags and skip network operations entirely
 
 from pathlib import Path  # noqa: E402
+from typing import Iterator  # noqa: E402
 
 import pytest  # noqa: E402
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _no_database_outlives_its_test_file() -> Iterator[None]:
+    """Most tests make a database of their own and leave it, 3 MB each: the API tests alone kept 4.7 GB of memory."""
+    yield
+    own, fds = os.environ.get("TMPDIR", ""), "/proc/self/fd"
+    if not own.startswith(_TMPFS_BASE + os.sep) or not os.path.isdir(fds):
+        return
+    held = set()
+    for fd in os.listdir(fds):
+        try:
+            held.add(os.readlink(os.path.join(fds, fd)))
+        except OSError:
+            pass  # the one that lists the directory
+    for name in os.listdir(own):
+        database, dot, _ = name.partition(".db")
+        whole = [os.path.join(own, f"{database}.db{end}") for end in ("", "-wal", "-shm")]
+        if dot and not held.intersection(whole):
+            for path in whole:
+                Path(path).unlink(missing_ok=True)
+
 
 # Load environment variables from .env file for all tests
 try:

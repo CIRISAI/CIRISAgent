@@ -465,10 +465,21 @@ async def get_llm_providers(
                 healthy=healthy,
                 enabled=True,  # All registered providers are enabled
                 priority=priority,
+                hosted=_is_hosted(provider_info),
                 metrics=provider_metrics,
                 circuit_breaker=cb_status,
             )
         )
+
+    # The bus asks the best priority first and leaves out one that is resting after failures or a rate limit.
+    ready = [
+        (info.priority.value, status)
+        for info, status in zip(registered_providers, providers)
+        if status.healthy and not status.metrics.is_rate_limited and info.priority is not None
+    ]
+    best = min((rank for rank, _ in ready), default=None)
+    for rank, status in ready:
+        status.in_use = rank == best
 
     return SuccessResponse(
         data=LLMProvidersResponse(

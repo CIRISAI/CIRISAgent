@@ -110,6 +110,10 @@ class LLMProviderStatus(BaseModel):
     healthy: bool = Field(..., description="Overall health status")
     enabled: bool = Field(True, description="Whether provider is enabled")
     priority: ProviderPriority = Field(ProviderPriority.NORMAL, description="Provider priority")
+    in_use: bool = Field(
+        False, description="The next message is answered by this one, or by one of these where several share a priority"
+    )
+    hosted: bool = Field(False, description="CIRIS's hosted AI, by its address: it uses the person's credits")
     metrics: ProviderMetrics = Field(default_factory=ProviderMetrics, description="Runtime metrics")
     circuit_breaker: CircuitBreakerStatus = Field(
         default_factory=CircuitBreakerStatus, description="Circuit breaker status"

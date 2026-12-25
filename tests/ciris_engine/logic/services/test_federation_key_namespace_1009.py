@@ -166,3 +166,30 @@ def test_the_removed_second_signer_stays_removed() -> None:
         f"credits-namespace signing ids are back: {offenders}. 2.9.7 removed this identity "
         f"because peer nodes reject it; #1009 is what its survival cost."
     )
+
+
+@pytest.mark.parametrize("status", ["registered", "already_registered", "rotation_collision"])
+def test_another_key_under_our_id_is_an_incident_and_not_a_success(monkeypatch, caplog, status: str) -> None:
+    """#809: persist reports it as a normal answer, and the log called every answer "registered"."""
+    from ciris_engine.logic import persistence
+    from ciris_engine.logic.services.infrastructure.authentication.service import AuthenticationService
+
+    class Engine:
+        def local_derived_key_id(self) -> str:
+            return "node-abcdefghjk"
+
+        def local_public_key_b64(self) -> str:
+            return base64.b64encode(b"k" * 32).decode()
+
+        def register_public_key(self, **row: str) -> dict:
+            return {"status": status, "key_id": row["signature_key_id"]}
+
+    monkeypatch.setattr(persistence, "get_persist_engine", Engine)
+    with caplog.at_level("INFO"):
+        AuthenticationService._register_agent_pubkey_with_persist(object())  # type: ignore[arg-type]
+    said = [(r.levelname, r.getMessage()) for r in caplog.records if "node-abcdefghjk" in r.getMessage()]
+    assert len(said) == 1
+    if status == "rotation_collision":
+        assert said[0][0] == "ERROR" and "ANOTHER KEY" in said[0][1]
+    else:
+        assert said[0][0] == "INFO" and said[0][1].endswith(status)

@@ -20,6 +20,7 @@ from ciris_harness.server.mesh import MeshError, Node, wait_for  # type: ignore[
 from ciris_harness.server.scenarios import Ctx, stage_codes_both_ways  # type: ignore[import-not-found]
 
 TOPOLOGIES = {
+    "two-people": {"nodes": [{"id": "alice"}, {"id": "bob"}]},
     "two-people-two-devices": {
         "nodes": [{"id": "alice"}, {"id": "bob"}, {"id": "alice2", "claim": False}, {"id": "bob2", "claim": False}]
     },
@@ -923,6 +924,9 @@ SCENARIOS = {
 PLANS = {
     "one_chat_second_device": "two people open the chat at once; each adds a device and taps the other at once: one chat, everywhere"
 }
+# On 0.7.7 one pair in about a hundred never came together after this, and no update brought them together either.
+SCENARIOS["one_chat_same_moment"] = ("two-people", ["boot", "claim", "codes", "named", "both_open", "words"])
+PLANS["one_chat_same_moment"] = "two people open the chat in the same moment, and nothing else: short, to be told many times"
 SCENARIOS["one_chat_first_tap"] = (
     "two-people-two-devices",
     ["boot", "claim", "codes", "named", "both_open", "words", "second_devices"],

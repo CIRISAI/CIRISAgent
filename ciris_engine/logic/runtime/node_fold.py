@@ -94,6 +94,8 @@ def _this_process_owns_port(port: int) -> Optional[bool]:
 
 _node_thread: Optional[threading.Thread] = None
 _node_error: Optional[str] = None
+#: The node was told to stop. What it raises from then on is no failure of the node that serves.
+_node_stopping: bool = False
 
 #: The node on :4243 is serving for THIS agent — either we started it, or we
 #: adopted an already-verified one. Two different code paths reach the same
@@ -254,7 +256,7 @@ def stop_node_fold(timeout_secs: float = 30.0) -> Optional[bool]:
     (True), or times out (False). Idempotent; None when this process never
     started a node or the binding predates `shutdown_node`. Never raises.
     """
-    global _node_thread, _node_ready
+    global _node_thread, _node_ready, _node_error, _node_stopping
     if _node_thread is None:
         return None
     try:
@@ -267,16 +269,21 @@ def stop_node_fold(timeout_secs: float = 30.0) -> Optional[bool]:
             "Node fold: ciris_server.shutdown_node unavailable; :4243 may stay bound after exit (CIRISAgent#1102)"
         )
         return None
+    _node_stopping = True
     try:
         freed = bool(shutdown_node(timeout_secs=timeout_secs))
         logger.info("Node fold: shutdown_node() → :4243 bindable=%s", freed)
         return freed
-    except Exception as exc:  # noqa: BLE001 -- shutdown must finish
-        logger.warning("Node fold: shutdown_node() raised (continuing shutdown): %s", exc)
+    except (KeyboardInterrupt, SystemExit):
+        raise
+    except BaseException as exc:  # noqa: BLE001 -- shutdown must finish, and a panic in the node is no Exception (pyo3)
+        logger.warning("Node fold: shutdown_node() raised (continuing shutdown): %s: %s", type(exc).__name__, exc)
         return False
     finally:
         _node_thread = None
         _node_ready = False
+        _node_error = None  # a restart in this process begins with nothing against it
+        _node_stopping = False
 
 
 #: How long the node may take until it serves. It needs 2 to 40 s as a rule, and longer on a slow phone with a full store.
@@ -474,7 +481,9 @@ def start_node_fold(brain_port: int, *, home: Optional[str] = None, key_id: Opti
         try:
             _bindable = _shutdown_node(timeout_secs=30)
             logger.info("Node fold: shutdown_node() → :4243 bindable=%s (CIRISServer#276 clean-restart)", _bindable)
-        except Exception as exc:  # noqa: BLE001
+        except (KeyboardInterrupt, SystemExit):
+            raise
+        except BaseException as exc:  # noqa: BLE001 -- a panic too
             # Non-fatal: if the primitive itself errors, fall through to serve()
             # — a genuine EADDRINUSE there still trips node-fails ⇒ agent-fails.
             logger.warning("Node fold: shutdown_node() raised (continuing to serve): %s", exc)
@@ -523,10 +532,15 @@ def start_node_fold(brain_port: int, *, home: Optional[str] = None, key_id: Opti
             )
             # Blocks on the node's tokio runtime until shutdown.
             serve(adapter, resolved_home, resolved_key)
-        except Exception as exc:  # noqa: BLE001
-            _node_error = f"{type(exc).__name__}: {exc}"
+        except BaseException as exc:  # noqa: BLE001 -- a panic in the node is no Exception (pyo3's PanicException)
+            said = f"{type(exc).__name__}: {exc}"
+            if _node_stopping or threading.current_thread() is not _node_thread:
+                logger.warning("Node fold: the node ended with an error after it was told to stop: %s", said)
+                return
+            _node_error = said
             logger.error("Node fold: serve_with_python_adapter exited/failed: %s", _node_error)
 
+    _node_error = None
     _node_thread = threading.Thread(target=_run, name="ciris-node-fold", daemon=True)
     _node_thread.start()
 

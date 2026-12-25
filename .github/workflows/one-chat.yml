@@ -129,10 +129,14 @@ jobs:
             restart-killed-new) WHAT=one_chat_restart; export ONECHAT_HOW=killed ;;  # by hand: half as many starts are kills
             restart-relay-new) WHAT=one_chat_restart; export CIRIS_DIRECT_LINK_FACILITATOR=off ;;  # nobody goes direct
             burst-new) WHAT=one_chat_burst; export ONECHAT_FIRST_TAP=20 ONECHAT_TAPS=0,5 ;;
+            same-moment-new) WHAT=one_chat_same_moment ;;  # by hand
           esac
           python3 -m ciris_harness.server.cli "$WHAT" --scenarios tools/qa_runner/node_scenarios --binary "$BIN" --work "$RUNNER_TEMP/m" --mint-key-ids --arrive-wait 90 --rust-log "${LOG:-info}" > round.log 2>&1 || true
-          python3 tools/qa_runner/node_scenarios/digest.py round.log | tee -a "$GITHUB_STEP_SUMMARY"
-          exit "${PIPESTATUS[0]}"
+          rc=0; python3 tools/qa_runner/node_scenarios/digest.py round.log > digest.txt || rc=$?
+          # A node that panics while it stops loses what comes after, and no step of the round sees it (0.7.8: 1 stop in 20).
+          case "$CASE" in *new) ! grep -aHm1 "panicked at" "$RUNNER_TEMP"/m/*/node.log | sed 's/^/RED  a node panicked: /' | tee -a digest.txt | grep -q . || rc=1 ;; esac
+          tee -a "$GITHUB_STEP_SUMMARY" < digest.txt
+          exit "$rc"
 
       - uses: actions/upload-artifact@v4
         if: always()

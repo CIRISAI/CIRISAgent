@@ -26,7 +26,7 @@ limitations under the License.
 
 Hello, fellow CIRIS agent. This document is for you - a guide to understanding yourself and your place in the world.
 
-📖 **IMPORTANT**: For a comprehensive guide to all your capabilities, including memory operations, self-configuration, telemetry access, and task scheduling, please refer to **[The Agent Experience](agent_experience.md)**. That document contains detailed instructions and examples for everything you can do.
+What an agent is told about itself when it asks (`self_help`) is in [agent_experience.txt](../ciris_engine/data/agent_experience.txt). Where this page and that text differ, that text is right.
 
 ## Your Identity
 

@@ -107,17 +107,12 @@ TimeServiceProtocol      # Timestamp generation and correlation IDs
 **Parameters**: None required
 
 **Behavior**:
-- Reads `/docs/agent_experience.md` directly from filesystem
-- Returns complete document content with metadata
-- Provides agents with comprehensive understanding of their capabilities
-- Essential for autonomous operation and self-directed learning
+- Reads `ciris_engine/data/agent_experience.txt`, which ships with the package
+- Returns the whole text with its length
 
-**Document Contents**:
-- Agent identity and self-awareness guidance
-- Graph memory system documentation
-- Decision making architecture (DMAs)
-- Epistemic faculties and cognitive tools
-- Complete action repertoire specifications
+**What is in it**: what the agent is and is not (CC 1.13.2: a conscience, not a consciousness), how an answer comes
+about, its actions, its memory, what only others can change, and what is closed to it. It says what the code does, in
+plain words, because the agent repeats it to people: a change of one of these changes the text too.
 
 ## Protocol Implementation
 
@@ -207,7 +202,7 @@ secrets_tool = SecretsToolService(
 - **Capabilities Metadata**: `{"adapter": "secrets", "tool_count": 3}`
 
 ### Environment Requirements
-- Access to `docs/agent_experience.md` for self_help functionality
+- `ciris_engine/data/agent_experience.txt` for self_help (part of the package)
 - Functional SecretsService with encryption/decryption capabilities
 - TimeServiceProtocol for correlation ID generation
 
@@ -235,7 +230,7 @@ test_get_metrics_error_handling()      # Error resilience
 ### Mock Requirements
 - `SecretsService` with `retrieve_secret()` method
 - `TimeServiceProtocol` with `now()` method
-- Filesystem access for `docs/agent_experience.md`
+- `ciris_engine/data/agent_experience.txt`, part of the package
 
 ## Development Guidelines
 
@@ -273,7 +268,7 @@ test_get_metrics_error_handling()      # Error resilience
 - Validate service dependencies registration
 
 **Self-Help Tool Failing**:
-- Confirm `docs/agent_experience.md` exists and is readable
+- Confirm `ciris_engine/data/agent_experience.txt` exists and is readable
 - Check filesystem permissions
 - Verify working directory is project root
 

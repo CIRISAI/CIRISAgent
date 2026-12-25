@@ -33,6 +33,7 @@ from ciris_engine.logic.persistence.stores.carried_accounts import switch_off_ca
 from ciris_engine.logic.registries.base import Priority, ServiceRegistry
 
 # Removed AuditSinkManager - audit is consolidated, no sink needed
+from ciris_engine.logic.runtime.llm_order import put_in_order
 from ciris_engine.logic.runtime.startup_logging import (
     FIRST_RUN_SERVICES,
     RESUME_SERVICES,
@@ -840,13 +841,7 @@ This directory contains critical cryptographic keys for the CIRIS system.
         # Initialize LLM service(s) based on configuration
         await self._initialize_llm_services(config, modules_to_load)
 
-        # Load any runtime LLM providers that were persisted to config (survives restarts)
-        await self._load_persisted_runtime_llm_providers()
-        if self.llm_service is None and self.service_registry:
-            # No key in the environment, but one saved with a provider added in Settings: that one is the LLM.
-            restored = self.service_registry._services.get(ServiceType.LLM, [])
-            if restored:
-                self.llm_service = restored[0].instance
+        await self._add_the_providers_from_settings()
 
         # Secrets service no longer needs LLM service reference
 
@@ -1116,7 +1111,10 @@ This directory contains critical cryptographic keys for the CIRIS system.
         declared = provider_key(primary_provider_declaration()[0])
         if declared in (NO_PROVIDER, HOSTED_ONLY):
             logger.info("The main LLM provider was removed: starting the others (%s)", declared)
-            if declared == HOSTED_ONLY and not ciris_services_disabled:
+            # "false" is written by the switch in Settings alone: then the hosted AI was turned on again, before or after
+            # the removal of the main provider, and with it gone it is the only one there may be.
+            turned_on = os.environ.get("CIRIS_SERVICES_DISABLED", "").strip().lower() == "false"
+            if (declared == HOSTED_ONLY or turned_on) and not ciris_services_disabled:
                 await self._start_hosted_beside(config)
             await self._start_second_provider(config, ciris_services_disabled)
             return
@@ -1644,6 +1642,21 @@ This directory contains critical cryptographic keys for the CIRIS system.
         if not monitor or not hasattr(monitor, "signal_bus"):
             return False
         return bool(service.listen_for_token_refresh(monitor.signal_bus))
+
+    async def _add_the_providers_from_settings(self) -> None:
+        """The providers somebody added in Settings, beside those of the settings file, and then all in their order."""
+        await self._load_persisted_runtime_llm_providers()
+        if self.service_registry is None:
+            return
+        try:
+            await put_in_order(self.service_registry, self.config_service)
+        except Exception:
+            logger.exception("The order of the LLM providers could not be read; they are asked as the start built them")
+        if self.llm_service is None:
+            # No key in the environment, but one saved with a provider added in Settings: that one is the LLM.
+            restored = self.service_registry._services.get(ServiceType.LLM, [])
+            if restored:
+                self.llm_service = restored[0].instance
 
     async def _load_persisted_runtime_llm_providers(self) -> None:
         """Load runtime LLM providers that were persisted to config.

@@ -16,7 +16,6 @@ from typing import Any, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
-from ciris_engine.config.ciris_services import is_ciris_proxy_url
 from ciris_engine.logic.buses.llm_bus import DistributionStrategy as InternalDistributionStrategy
 from ciris_engine.logic.buses.llm_bus import LLMBus
 from ciris_engine.logic.config.llm_addresses import KEY_OWNERS, NoProviderAddress, address_for
@@ -27,6 +26,7 @@ from ciris_engine.logic.persistence.llm_providers import get_ciris_services_disa
 from ciris_engine.logic.registries.base import Priority as InternalPriority
 from ciris_engine.logic.registries.base import ServiceProvider, ServiceRegistry, get_global_registry
 from ciris_engine.logic.registries.circuit_breaker import CircuitBreaker, CircuitState
+from ciris_engine.logic.runtime.llm_order import is_hosted, put_in_order, remember_rank
 from ciris_engine.schemas.api.responses import SuccessResponse
 from ciris_engine.schemas.runtime.enums import ServiceType
 
@@ -465,7 +465,7 @@ async def get_llm_providers(
                 healthy=healthy,
                 enabled=True,  # All registered providers are enabled
                 priority=priority,
-                hosted=_is_hosted(provider_info),
+                hosted=is_hosted(provider_info),
                 metrics=provider_metrics,
                 circuit_breaker=cb_status,
             )
@@ -718,7 +718,10 @@ async def update_provider_priority(
 
     # Persist the priority change to survive restarts
     try:
-        config_service = request.app.state.runtime.config_service if hasattr(request.app.state, "runtime") else None
+        config_service = getattr(request.app.state, "config_service", None)
+        if config_service:
+            await remember_rank(config_service, name, new_internal_priority)
+            await put_in_order(registry, config_service)
         providers = await list_providers(config_service)
         if name in providers:
             # Update the priority in the persisted config
@@ -825,6 +828,12 @@ async def delete_provider(
         logger.warning("Failed to remove provider '%s' from persisted config: %s", safe_name, safe_error)
         message = f"Provider '{name}' has been unregistered until the next start. {persist_result.error}."
 
+    # A provider added later under the same name starts without this one's rank, and what is left is ranked anew.
+    config_service = getattr(request.app.state, "config_service", None)
+    if config_service:
+        await remember_rank(config_service, name, None)
+        await put_in_order(registry, config_service)
+
     return SuccessResponse(data=ProviderDeleteResponse(success=True, provider_name=name, message=message))
 
 
@@ -833,19 +842,13 @@ def _llm_providers(registry: ServiceRegistry) -> List[ServiceProvider[Any]]:
     return list(registry._services.get(ServiceType.LLM, []))
 
 
-def _is_hosted(provider: ServiceProvider[Any]) -> bool:
-    """Is this CIRIS's hosted AI? By its address: "ciris_secondary" is the second provider from setup, whosever it is."""
-    settings = getattr(provider.instance, "openai_config", None)
-    return is_ciris_proxy_url(getattr(settings, "base_url", None) or "")
-
-
 def _turn_hosted_ai_off(registry: ServiceRegistry) -> int:
     """Turn CIRIS's hosted AI off, for this process and every start after it. How many providers that took out."""
     if not set_ciris_services_disabled(True):
         raise HTTPException(status_code=500, detail="Failed to persist CIRIS_SERVICES_DISABLED to .env")
     os.environ["CIRIS_SERVICES_DISABLED"] = "true"
 
-    hosted = [provider for provider in _llm_providers(registry) if _is_hosted(provider)]
+    hosted = [provider for provider in _llm_providers(registry) if is_hosted(provider)]
     for provider in hosted:
         registry.unregister(provider.name)
         logger.info(f"Unregistered CIRIS provider: {provider.name}")
@@ -1048,6 +1051,8 @@ async def add_provider(
             )
         else:
             logger.warning(f"Failed to persist provider '{provider_name}': {persist_result.error}")
+
+        await put_in_order(registry, config_service)
 
         # Hot-reload: If agent processor wasn't initialized (no LLM at startup),
         # trigger component rebuild now that we have a provider

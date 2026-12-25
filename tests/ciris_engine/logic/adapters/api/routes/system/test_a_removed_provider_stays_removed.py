@@ -24,6 +24,7 @@ from ciris_engine.config.ciris_services import get_all_proxy_endpoints
 from ciris_engine.logic.adapters.api.routes.system import llm_routes
 from ciris_engine.logic.persistence import llm_providers
 from ciris_engine.logic.registries.base import ServiceRegistry
+from ciris_engine.logic.runtime.llm_order import is_hosted
 from ciris_engine.logic.runtime.service_initializer import ServiceInitializer
 from ciris_engine.logic.services.lifecycle.time import TimeService
 from ciris_engine.logic.setup.wizard import render_env_file
@@ -48,6 +49,19 @@ MAINS = {
 }
 
 
+class Graph:
+    """What the graph keeps over a restart, as far as providers are in it."""
+
+    def __init__(self) -> None:
+        self.kept: Dict[str, Any] = {}
+
+    async def get_config(self, key: str) -> Any:
+        return SimpleNamespace(value=SimpleNamespace(dict_value=self.kept[key])) if key in self.kept else None
+
+    async def set_config(self, key: str, value: Any, updated_by: str) -> None:
+        self.kept[key] = value
+
+
 class Home:
     """One home: its settings file, and the agent that is started from it."""
 
@@ -55,6 +69,7 @@ class Home:
         self.file = folder / ".env"
         self._outside = {name: value for name, value in os.environ.items() if not any(n in name for n in LLM_NAMES)}
         self.registry = ServiceRegistry()
+        self.graph = Graph()
 
     def set_up(self, main: Any, more: str = "") -> None:
         provider, address, model = main
@@ -71,7 +86,7 @@ class Home:
             "resource_monitor_service": None,
             "telemetry_service": None,
             "time_service": TimeService(),
-            "config_service": None,
+            "config_service": self.graph,
             "llm_service": None,
             "_skip_llm_init": False,
             "_services_started_count": 0,
@@ -79,7 +94,12 @@ class Home:
         for name, value in parts.items():
             setattr(initializer, name, value)
         config = SimpleNamespace(services=SimpleNamespace(llm_endpoint=None, llm_model="", llm_max_retries=2))
-        asyncio.run(initializer._initialize_llm_services(config))
+
+        async def build() -> None:
+            await initializer._initialize_llm_services(config)
+            await initializer._add_the_providers_from_settings()
+
+        asyncio.run(build())
         self.registry = parts["service_registry"]
         return self.providers()
 
@@ -93,14 +113,32 @@ class Home:
     def turn_the_hosted_ai_off(self) -> Dict[str, Any]:
         return self._ask("POST", "/llm/ciris-services/disable")
 
-    def _ask(self, method: str, path: str) -> Dict[str, Any]:
+    def turn_the_hosted_ai_on(self) -> Dict[str, Any]:
+        return self._ask("POST", "/llm/ciris-services/enable")
+
+    def add(self, name: str) -> None:
+        """As the app does: it files every one as "last resort" and offers no choice."""
+        body = {"provider_id": "groq", "base_url": "https://api.groq.com/openai/v1", "model": "a-model", "name": name}
+        self._ask("POST", "/llm/providers", {**body, "api_key": OTHER_KEY, "priority": "fallback"})
+
+    def rank(self, name: str, priority: str) -> None:
+        """The choice beside a provider in the list."""
+        self._ask("PUT", f"/llm/providers/{name}/priority", {"priority": priority})
+
+    def asked_first(self) -> List[str]:
+        """Whom the next message goes to; more than one when the quicker of them gets it."""
+        providers = self.registry._services.get(ServiceType.LLM, [])
+        best = min(provider.priority.value for provider in providers)
+        return sorted(provider.name for provider in providers if provider.priority.value == best)
+
+    def _ask(self, method: str, path: str, body: Any = None) -> Dict[str, Any]:
         app = FastAPI()
         app.include_router(llm_routes.router)
-        app.state.config_service = None
+        app.state.config_service, app.state.time_service = self.graph, TimeService()
         with patch.object(llm_routes, "get_global_registry", return_value=self.registry), patch.object(
             llm_routes, "_is_setup_allowed_without_auth", return_value=True
         ):
-            answer = TestClient(app).request(method, path)
+            answer = TestClient(app).request(method, path, json=body)
         assert answer.status_code == 200, answer.text
         data: Dict[str, Any] = answer.json()["data"]
         return data
@@ -241,3 +279,72 @@ def test_who_removes_what_the_deployment_sets_is_told(home: Home) -> None:
     home.file.unlink()
 
     assert "until the next start" in home.remove("openai_compatible_primary")["message"]
+
+
+@pytest.mark.parametrize("first", ["the bin", "the switch"])
+def test_who_moves_from_their_own_to_the_hosted_ai_has_it_after_the_restart(home: Home, first: str) -> None:
+    """The app says "registered on next restart", and until then the hosted AI is not in the list."""
+    home.set_up(MAINS["a named one"][0], SIGNED_IN + env_line("CIRIS_SERVICES_DISABLED", "true"))
+    assert home.start() == ["openai_compatible_primary"]
+
+    steps = [lambda: home.remove("openai_compatible_primary"), home.turn_the_hosted_ai_on]
+    for step in steps if first == "the bin" else reversed(steps):
+        step()
+
+    assert home.start() == ["ciris_proxy_fallback"]
+
+
+HOSTED_AS_MAIN = ("other", HOSTED, "default")
+
+
+def test_ones_own_added_beside_the_hosted_ai_is_asked_first(home: Home) -> None:
+    """Else every message costs credits, and who added a key of their own did it to save them."""
+    home.set_up(HOSTED_AS_MAIN, SIGNED_IN)
+    assert home.start() == ["ciris_primary"] and home.asked_first() == ["ciris_primary"]
+
+    home.add("groq")
+
+    assert home.asked_first() == ["groq"]
+    home.start()
+    assert home.asked_first() == ["groq"]
+    assert [p.name for p in home.registry._services[ServiceType.LLM] if is_hosted(p)] == ["ciris_primary"]
+
+
+@pytest.mark.parametrize("name, priority", [("ciris_primary", "critical"), ("groq", "fallback")])
+def test_the_order_set_by_hand_is_followed_and_outlives_a_restart(home: Home, name: str, priority: str) -> None:
+    """Either way the hosted AI is to come first: its rank raised, or the own one's lowered on purpose."""
+    home.set_up(HOSTED_AS_MAIN, SIGNED_IN)
+    home.start()
+    home.add("groq")
+
+    home.rank(name, priority)
+
+    assert home.asked_first() == ["ciris_primary"]
+    home.start()
+    assert home.asked_first() == ["ciris_primary"]
+
+
+def test_the_main_providers_rank_outlives_a_restart(home: Home) -> None:
+    """It is built from the settings file, which holds no rank: it was HIGH again after every start."""
+    home.set_up(MAINS["a named one"][0], env_line("CIRIS_LLM_REPLICAS", 2))
+    home.start()
+    home.add("groq")
+    assert "groq" not in home.asked_first()
+
+    home.rank("openai_compatible_primary", "fallback")
+    home.rank("groq", "high")
+
+    home.start()
+    assert home.asked_first() == ["groq"], "nor does its copy keep the old rank"
+
+
+def test_a_rank_goes_with_its_provider(home: Home) -> None:
+    home.set_up(MAINS["a named one"][0])
+    home.start()
+    home.add("groq")
+    home.rank("groq", "critical")
+    home.remove("groq")
+
+    home.add("groq")
+
+    assert home.asked_first() == ["openai_compatible_primary"]

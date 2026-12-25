@@ -85,7 +85,9 @@ def extract_accord_row(content: str) -> Optional[str]:
 async def forward_accord_row(row: str) -> AccordRowForward:
     """POST the row, byte for byte, to the node and report its verdict."""
     try:
-        async with httpx.AsyncClient(timeout=ACCORD_FORWARD_TIMEOUT_SECONDS, verify=shared_ssl_context()) as client:
+        async with httpx.AsyncClient(
+            timeout=ACCORD_FORWARD_TIMEOUT_SECONDS, verify=shared_ssl_context(), trust_env=False
+        ) as client:
             response = await client.post(
                 ACCORD_MESSAGE_URL, content=row.encode("utf-8"), headers={"content-type": "application/json"}
             )

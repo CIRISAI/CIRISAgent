@@ -276,7 +276,7 @@ def main() -> int:
     for problem in problems:
         print(f"::error::{problem}")
     if not problems:
-        print("PASS: the key ids are the same after a restart, an update and another restart, it stops cleanly, and signs in")
+        print("PASS: the key ids are the same after a restart, an update and another restart, it stops cleanly, and a sign-in with Google begins")
     return 1 if problems else 0
 
 

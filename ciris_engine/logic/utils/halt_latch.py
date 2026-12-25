@@ -189,7 +189,7 @@ def _read_from_node_sync() -> AccordHaltState:
     if fold_status() is None:
         return _closed(AccordHaltReading.NO_NODE, "no node in this deployment (CIRIS_NODE_FOLD=false)")
     try:
-        with httpx.Client(timeout=HALT_READ_TIMEOUT_SECONDS, verify=shared_ssl_context()) as client:
+        with httpx.Client(timeout=HALT_READ_TIMEOUT_SECONDS, verify=shared_ssl_context(), trust_env=False) as client:
             response = client.get(HALT_STATUS_URL)
     except httpx.TimeoutException as e:
         return _closed(AccordHaltReading.NODE_TIMEOUT, f"{type(e).__name__}: {e}")

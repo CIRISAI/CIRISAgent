@@ -60,7 +60,9 @@ async def get_node_identity(request: Request) -> Dict[str, Any]:
     """
     url = f"http://127.0.0.1:{NODE_FOLD_PORT}/v1/identity"
     try:
-        async with httpx.AsyncClient(timeout=_NODE_TIMEOUT_SECONDS, verify=shared_ssl_context()) as client:
+        async with httpx.AsyncClient(
+            timeout=_NODE_TIMEOUT_SECONDS, verify=shared_ssl_context(), trust_env=False
+        ) as client:
             response = await client.get(url)
     except Exception as e:
         logger.warning("Node identity unreachable at %s: %s: %s", url, type(e).__name__, e)

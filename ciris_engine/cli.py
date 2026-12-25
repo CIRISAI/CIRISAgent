@@ -217,7 +217,8 @@ def _wait_for_server_health(
     import json
     import time
     import urllib.error
-    import urllib.request
+
+    from ciris_engine.logic.utils.direct import open_direct
 
     # Use startup-status endpoint - available during boot, unauthenticated
     status_url = f"{server_url}/v1/system/startup-status"
@@ -232,7 +233,7 @@ def _wait_for_server_health(
 
         attempt += 1
         try:
-            with urllib.request.urlopen(status_url, timeout=3) as resp:
+            with open_direct(status_url, timeout=3) as resp:
                 if resp.status == 200:
                     body = resp.read().decode("utf-8")
                     data = json.loads(body).get("data", {})

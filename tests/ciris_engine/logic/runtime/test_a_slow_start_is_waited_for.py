@@ -78,7 +78,7 @@ def test_without_ai_a_node_that_comes_up_late_still_gets_its_sign_in_providers(m
             raise error
         return Up()
 
-    monkeypatch.setattr(node_only.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(node_only, "open_direct", urlopen)
     monkeypatch.setattr(node_only, "register_oauth_providers", told.append)
     node_only._register_when_serving("http://127.0.0.1:1", poll_s=0.01).join(5)
     assert told == ["http://127.0.0.1:1"]

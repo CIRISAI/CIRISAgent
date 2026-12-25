@@ -379,7 +379,8 @@ def start_node_fold(
         http_alive = False  # did ANY HTTP response come back? (zombie vs live)
         try:
             import urllib.error as _urlerr
-            import urllib.request as _urlreq
+
+            from ciris_engine.logic.utils.direct import open_direct
 
             # Track HTTP-LEVEL LIVENESS separately from identity. A bound socket with
             # nothing serving behind it — our own zombie from a half-dead restart —
@@ -394,7 +395,7 @@ def start_node_fold(
             # sufficient condition; the node must also be ALIVE.
             for probe_path in ("/v1/self/identity", "/v1/health"):
                 try:
-                    with _urlreq.urlopen(f"http://127.0.0.1:{NODE_FOLD_PORT}{probe_path}", timeout=2) as resp:
+                    with open_direct(f"http://127.0.0.1:{NODE_FOLD_PORT}{probe_path}", timeout=2) as resp:
                         identity_text += resp.read(65536).decode("utf-8", errors="replace")
                         http_alive = True
                 except _urlerr.HTTPError:

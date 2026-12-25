@@ -5,9 +5,9 @@ example after a restart on a real LLM. So a mock-LLM trace is written to the loc
 
 On server 0.6 the LensClient keeps a trace through the host engine's ``keep_trace_local`` and answers
 ``path: "local" | "host" | "host_declined"``. Under the mock LLM, and for a harness's full_traces instance, the
-adapter hands the LensClient ``MockLocalOnlyEngine`` in place of the engine; the LensClient cannot keep through it
-(``host_declined``), so the trace is written to the local copy (``<dir>/<instance>/trace-NNNNNNNN.json``) and no
-row is kept. ``receive_and_persist``, which this file used to watch, is not called on 0.6.
+adapter hands the LensClient ``MockLocalOnlyEngine`` in place of the engine; the LensClient cannot keep through it.
+A trace is written to the local copy first (``<dir>/<instance>/trace-NNNNNNNN.json``). Then a mock trace is refused
+by name (``trace_mock_llm_refused``), a harness's full one is ``host_declined``, and no row is kept of either.
 
 What is observed: the store itself, read back (``trace_events`` rows of the fixture's own database and the
 engine's ``get_trace_detail``), and the local copy file on disk. Real persist Engine and real LensClient; no node,
@@ -105,15 +105,21 @@ def _copies(tee: Path, instance: str) -> List[Dict[str, Any]]:
 
 
 def _feed(service: AccordMetricsService, thought_id: str) -> Optional[str]:
-    """Feed one thought's two events. Returns the store's refusal text when it refused the seal, else None."""
+    """Feed one thought's two events. Returns the store's refusal text when it refused the seal, else None.
+
+    A mock trace refused by name is no refusal here: it is what the adapter expects, and is counted by it.
+    """
     for event_type in ("THOUGHT_START", "ACTION_RESULT"):
         event = {"event_type": event_type, "thought_id": thought_id, "round_number": 1, "execution_success": True}
         try:
             asyncio.run(service._process_single_event(event))
         except RuntimeError as exc:
-            if FORMAT_REFUSAL not in str(exc):
+            if service._is_expected_mock_refusal(exc):
+                service._record_mock_refusal(event)
+            elif FORMAT_REFUSAL in str(exc):
+                return str(exc)
+            else:
                 raise
-            return str(exc)
     return None
 
 
@@ -146,7 +152,6 @@ def _seal_one(thought_id: str, tee: Path) -> "tuple[AccordMetricsService, Option
     return service, _feed(service, thought_id)
 
 
-@pytest.mark.xfail(strict=True, reason="CIRISAgent#1412: server 0.6 refuses a mock trace at capture (trace_mock_llm_refused) instead of host_declined; the local copy is not written on this path")
 def test_mock_trace_is_in_the_local_copy_and_never_stored_and_a_real_restart_finds_nothing(
     engine: _Store, tmp_path: Path, request: pytest.FixtureRequest
 ) -> None:
@@ -156,7 +161,7 @@ def test_mock_trace_is_in_the_local_copy_and_never_stored_and_a_real_restart_fin
     request.getfixturevalue("mock_llm_mode")
     mock, refusal = _seal_one("th_mock_1", tee)
     assert refusal is None, "a mock trace must not reach the store's format check at all"
-    assert mock._lens_local_only is True and mock._traces_completed == 1
+    assert mock._lens_local_only is True and mock._traces_mock_refused == 1 and mock._traces_completed == 0
     copies = _copies(tee, "th_mock_1")
     assert [c["trace_id"] for c in copies] == ["th_mock_1"], "the local copy is the allowed sink and must hold it"
     assert {c["event_type"] for c in copies[0]["components"]} == {"THOUGHT_START", "ACTION_RESULT"}
@@ -178,7 +183,6 @@ def test_mock_trace_is_in_the_local_copy_and_never_stored_and_a_real_restart_fin
     assert engine.total() == engine.rows("th_real_1"), "the store holds the real trace's rows and no others"
 
 
-@pytest.mark.xfail(strict=True, reason="CIRISAgent#1412: server 0.6 refuses a mock trace at capture (trace_mock_llm_refused) instead of host_declined; the local copy is not written on this path")
 def test_a_late_mock_latch_rebuilds_the_client_as_local_only(engine: _Store, tmp_path: Path, real_llm_mode: None) -> None:
     tee = tmp_path / "tee"
     service = AccordMetricsService(
@@ -191,7 +195,7 @@ def test_a_late_mock_latch_rebuilds_the_client_as_local_only(engine: _Store, tmp
 
     mark_mock_llm_active("test-late")
     assert _feed(service, "th_late") is None
-    assert service._lens_local_only is True
+    assert service._lens_local_only is True and service._traces_mock_refused == 1
     assert [c["trace_id"] for c in _copies(tee, "th_late")] == ["th_late"]
     assert not engine.holds("th_late") and engine.total() == 0
 

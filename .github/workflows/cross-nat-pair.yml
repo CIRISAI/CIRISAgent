@@ -8,9 +8,9 @@ name: Cross-NAT pair
 # own node). The two jobs swap contacts through this run's artifacts. Each
 # node then authors one trace and checks its own node admitted it (reach is not asserted on 0.6).
 #
-# What gates the run on 0.6 (CIRISServer#944, 2026-12-07): reach THROUGH the canonical. The contact request
-# arrives within 180 s and the pair room's messages cross, both asserted by `nat_peer half`. A direct punched
-# link, its timed round trip and trace admission are reported, not gating: the canonical is the relay.
+# What gates the run: reach through the canonical (the contact request arrives within 180 s and the pair room's
+# messages cross, both asserted by `nat_peer half`; CIRISServer#944), and from ciris-server 0.6.6 the direct punched
+# link within 300 s and its timed round trip. Trace admission is reported, not gating.
 # Each node's mesh is dumped after its half (tools/qa_runner/mesh_dump.py): path table, path requests sent and
 # whether they were answered, every link dial with routed= and its outcome.
 #

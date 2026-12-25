@@ -17,11 +17,13 @@ echo "Embed Native Frameworks script running..."
 echo "Configuration: $CONFIGURATION"
 echo "SDK: $SDKROOT"
 
-# For App Store (Release) or any Device build, skip individual .framework bundles
+# For a device build, which an App Store archive always is, skip individual .framework bundles
 # But we MUST copy lib-dynload to the app bundle where it will be code-signed
 # Use PLATFORM_NAME which is more reliable than SDKROOT for device detection
-if [ "$CONFIGURATION" = "Release" ] || [ "$PLATFORM_NAME" = "iphoneos" ] || [[ "$SDKROOT" == *"iphoneos"* ]]; then
-    echo "Release/Device build - NOT embedding separate Python extension frameworks"
+# The platform alone decides. A Release build for the simulator went this way too, got the iPhone's modules, and the
+# assistant could not start there.
+if [ "$PLATFORM_NAME" = "iphoneos" ] || [[ "$SDKROOT" == *"iphoneos"* ]]; then
+    echo "Device build - NOT embedding separate Python extension frameworks"
     echo "PLATFORM_NAME=$PLATFORM_NAME, SDKROOT=$SDKROOT, CONFIGURATION=$CONFIGURATION"
 
     # Only ensure shared.framework is properly set up (handled by Link KMP Shared Framework script)
@@ -304,7 +306,7 @@ PLIST_EOF
 fi
 
 # ============================================================================
-# Debug/Simulator build: materialize Python native-module frameworks
+# Simulator build: materialize Python native-module frameworks
 # ----------------------------------------------------------------------------
 # The simulator uses the SAME .fwork redirect scheme as device: Resources ships
 # *.cpython-310-iphonesimulator.fwork stubs that point at
@@ -316,7 +318,7 @@ fi
 #   * third-party -> ios/CirisiOS/build/.../app_packages.iphonesimulator/**/*.so       (briefcase output)
 # Simulator frameworks are ad-hoc signed (no distribution identity / hardened runtime).
 # ============================================================================
-echo "Debug/Simulator build - converting Python extension .so files to frameworks..."
+echo "Simulator build - converting Python extension .so files to frameworks..."
 
 mkdir -p "$FRAMEWORKS_DST"
 

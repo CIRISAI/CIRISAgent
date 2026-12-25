@@ -149,16 +149,6 @@ def _initialize_orchestrator(req: Request) -> DSAROrchestrator:
     )
 
 
-# Register both slash and non-slash variants to support clients with and without
-# redirect handling. The non-slash variant is the canonical route.
-@router.post(
-    "",
-    responses={
-        400: {"description": "Bad request - corrections field required for correction requests"},
-        500: {"description": "Multi-source DSAR orchestration or persistence failed"},
-        503: {"description": "Tool bus or memory bus not available"},
-    },
-)
 @router.post(
     "",
     responses={

@@ -10,6 +10,8 @@ from typing import Any, AsyncIterator, Awaitable, Callable
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
+from ciris_engine.constants import CIRIS_VERSION
+
 # Import rate limiting middleware
 from .middleware.rate_limiter import RateLimitMiddleware
 
@@ -289,8 +291,8 @@ def create_app(runtime: Any = None, adapter_config: Any = None) -> FastAPI:
 
     app = FastAPI(
         title="CIRIS API v1",
-        description="Autonomous AI Agent Interaction and Observability API (Pre-Beta)",
-        version="1.0.0",
+        description="What the agent serves. Chat, contacts and sign-in are the node's, on the same /v1.",
+        version=CIRIS_VERSION,
         lifespan=lifespan,
         root_path=root_path or "",
         redirect_slashes=False,  # We strip trailing slashes in middleware

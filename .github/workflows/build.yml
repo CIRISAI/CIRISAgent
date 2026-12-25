@@ -689,6 +689,18 @@ jobs:
           python3 -m tools.qa_runner ${{ matrix.subset }} --from-staged \
             --database-backends postgres sqlite
 
+      # What this wheel's interface is, for the release (#1088). Developers of apps compare it with the one before.
+      - name: The interface's description
+        if: matrix.subset == 'all_1'
+        run: /tmp/ciris-staged-qa/venv/bin/python tools/release/write_openapi.py openapi.json
+
+      - uses: actions/upload-artifact@v6
+        if: matrix.subset == 'all_1'
+        with:
+          name: openapi
+          path: openapi.json
+          if-no-files-found: error
+
       # A change of the agent's identity needs a Wise Authority's approval, and the approved text is what the agent then
       # reasons with (#1490). A run of its own: it reads every prompt the mock model was sent, about 100 KB each.
       - name: An identity change needs its approval
@@ -1728,6 +1740,14 @@ jobs:
           path: dist-installers/
           merge-multiple: true
 
+      # A release goes out without it rather than not at all.
+      - name: Download the interface's description
+        continue-on-error: true
+        uses: actions/download-artifact@v7
+        with:
+          name: openapi
+          path: openapi/
+
       - name: Upload to the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -1747,4 +1767,6 @@ jobs:
           else
             echo "::warning::no installers built; the release has payloads only"
           fi
+          version="${GITHUB_REF_NAME#v}"; version="${version%-stable}"
+          for f in openapi/*.json; do cp "$f" "CIRIS-${version}-openapi.json"; installers+=("CIRIS-${version}-openapi.json"); done
           gh release upload "$GITHUB_REF_NAME" dist-payload/* "${installers[@]}" --clobber -R "$GITHUB_REPOSITORY"

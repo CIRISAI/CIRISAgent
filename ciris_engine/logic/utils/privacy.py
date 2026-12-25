@@ -122,8 +122,10 @@ def redact_personal_info(text: str) -> str:
     # URLs - simple pattern
     text = re.sub(r"https?://[^\s]+", REDACTED_URL, text)
 
-    # Names after common phrases - keep it simple
-    text = re.sub(r"(I am|My name is|I\'m)\s+\w+(\s+\w+)?", rf"\1 {REDACTED_NAME}", text, flags=re.IGNORECASE)
+    # Names after common phrases - keep it simple. Up to the next space or punctuation mark and not `\w+`: that ends at
+    # a vowel sign, so of a name in Tamil or Hindi everything after its first letter stayed (#953).
+    word = r"[^\s.,;:!?()\"“”،؟।。，]+"
+    text = re.sub(rf"(I am|My name is|I\'m)\s+{word}(\s+{word})?", rf"\1 {REDACTED_NAME}", text, flags=re.IGNORECASE)
 
     return text
 

@@ -176,7 +176,7 @@ def _run(argv: List[str]) -> None:
     subprocess.run(argv, check=True)
 
 
-def check(work: Path, from_version: str) -> List[str]:
+def check(work: Path, from_version: str, server_wheel: Optional[Path] = None) -> List[str]:
     if work.exists() and any(work.iterdir()):
         raise CheckFailed(f"{work} is not empty; this check only runs in a home of its own")
     home = work / "home"
@@ -199,6 +199,8 @@ def check(work: Path, from_version: str) -> List[str]:
     for n, (name, argv, cwd) in enumerate(starts, 1):
         if name == "update":
             _run([python, "-m", "pip", "install", "-q", "-r", str(ROOT / "requirements.txt")])
+            if server_wheel is not None:
+                _run([python, "-m", "pip", "install", "-q", "--no-deps", "--force-reinstall", str(server_wheel)])
             _run([python, "-c", versions])
         agent = Agent(argv, cwd, home, work / f"start{n}.log")
         try:
@@ -227,9 +229,10 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--work", type=Path, required=True, help="an empty or new directory")
     p.add_argument("--from-version", required=True, help="the published ciris-agent to start from")
+    p.add_argument("--server-wheel", type=Path, help="update to this ciris-server wheel instead of the pinned one")
     a = p.parse_args()
     try:
-        problems = check(a.work.resolve(), a.from_version)
+        problems = check(a.work.resolve(), a.from_version, a.server_wheel)
     except (CheckFailed, subprocess.CalledProcessError) as exc:
         problems = [str(exc)]
     for problem in problems:

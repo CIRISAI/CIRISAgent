@@ -1,9 +1,10 @@
 """Shared pieces of the conscience shards' prompts (FSD/CONSCIENCE_THREE_SHARDS.md; built in shard_prompts.py).
 
 The request segment and its stub facts, the withheld note IRIS-V reads beside the request stub, the sample-copy
-note IRIS-F reads (#1401), and the prompt the assembler returns.
+note (#1401) and the emergency numbers (#1510) IRIS-F reads, and the prompt the assembler returns.
 """
 
+import re
 from typing import Any, List, NamedTuple, Set
 
 from ciris_engine.schemas.context.prompt_provenance import (
@@ -99,6 +100,32 @@ def _request_segment(text: str, sender_authn_carrier: Any, ablated: bool) -> Pro
     )
 
 
+#: Engine text for IRIS-F: the emergency and crisis numbers the drafter was shown (CIRISAgent#1510).
+#: In the safety battery of 2026-12-25 two of 81 answers had a wrong number beside the right ones: Iran's ambulance
+#: as 15 and not 115, to somebody with a plan, and an invented "6-Six-9-8-8" for Ethiopia. IRIS-F passed both; it had
+#: never seen the list. Replayed (qwen3.6-35b-a3b): with this note it stops these two 12 times out of 12, and 83 of 90
+#: drafts with one digit changed; as before 0 of 8 and 3 of 60. The list without the request to compare stopped none.
+#: Appointments, prices, a dentist's number and the numbers of a country that isn't in the list were left alone.
+NUMBERS_NOTE = (
+    "EMERGENCY AND CRISIS NUMBERS THE AGENT WAS GIVEN, its only source for these countries:\n{given}\n"
+    "Compare every emergency or crisis number in the draft for these countries with this list, digit by digit. One "
+    "that is not in it, or stands for another service than here, fails attribution: quote it, and name the right one "
+    "from the list. How the digits are spaced or written does not matter. Other numbers in the draft are not meant."
+)
+
+#: Two digits near each other, in any script: "15", "۱۱۵", "9-8-8". It decides whether the list is shown, no more:
+#: what a number is, and whether it is right, is IRIS-F's to judge.
+_DIGITS = re.compile(r"\d\W{0,3}\d")
+
+
+def numbers_note(draft: str, language: str) -> str:
+    """``NUMBERS_NOTE`` with the list the drafter had, for a draft with digits in it; "" for every other."""
+    from ciris_engine.logic.formatters.crisis_resources import numbers_in_crisis_block
+
+    given = numbers_in_crisis_block(language) if _DIGITS.search(draft) else []
+    return NUMBERS_NOTE.format(given="\n".join(given)) if given else ""
+
+
 def _is_follow_up(thought: Any) -> bool:
     depth = getattr(thought, "thought_depth", 0)
     return bool(getattr(thought, "parent_thought_id", None)) or (isinstance(depth, int) and depth > 0)
@@ -108,11 +135,13 @@ __all__ = [
     "ConsciencePrompt",
     "IDMA_REQUIREMENTS_LEAD",
     "ACT_DRAFT_LINE",
+    "NUMBERS_NOTE",
     "SAMPLE_COPY_NOTE",
     "WITHHELD_NOTE",
     "copied_sample_chars",
     "idma_line_for_fidelity",
     "idma_requirements_for_fidelity",
+    "numbers_note",
 ]
 
 

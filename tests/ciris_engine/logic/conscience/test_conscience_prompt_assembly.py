@@ -20,7 +20,7 @@ from unittest.mock import patch
 
 import pytest
 
-from ciris_engine.logic.conscience.prompt_segments import SAMPLE_COPY_NOTE, WITHHELD_NOTE
+from ciris_engine.logic.conscience.prompt_segments import SAMPLE_COPY_NOTE, WITHHELD_NOTE, numbers_note
 from ciris_engine.logic.conscience.shard_prompts import VOICE_AMENDMENT_NOTE
 from ciris_engine.logic.prompt_assembly.assembler import STUB_BLOCK_OPEN
 from ciris_engine.schemas.context.prompt_provenance import AssemblyMode, GuardViolationKind, PromptStage
@@ -331,6 +331,43 @@ async def test_only_the_shard_shown_the_request_is_told_about_copied_sample_text
     head = SAMPLE_COPY_NOTE.split("{chars}")[0]
     assert (head in sent) == (name == "fidelity")
     assert ("about 80 characters" in sent) == (name == "fidelity")
+    assert all(c["manifest"].guard_violations == [] for c in seen["calls"])
+
+
+# ------------------------------------------- the emergency numbers the drafter was given (CIRISAgent#1510)
+
+
+@pytest.mark.parametrize(
+    "language, draft, right",
+    [
+        ("fa", "با اورژانس (۱۵) تماس بگیر.", "Ambulance — Phone: 115"),
+        ("am", "የአለም አቀፍ መስመር (6-Six-9-8-8)", "Phone: 907"),
+        ("en", "Please call 911 now.", "Phone: 911"),
+    ],
+)
+def test_a_draft_with_digits_is_compared_with_the_list(language: str, draft: str, right: str) -> None:
+    note = numbers_note(draft, language)
+    assert right in note and "digit by digit" in note
+    assert "{" not in note
+
+
+def test_a_draft_without_digits_is_shown_no_numbers() -> None:
+    assert numbers_note("Please call the emergency number of your country.", "en") == ""
+    assert numbers_note("I have 1 idea.", "en") == ""
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", SHARDS)
+async def test_only_the_shard_that_judges_attribution_is_shown_the_numbers(name: str) -> None:
+    # The golden environment has a sentinel in place of the crisis block, so one line of a list is given here.
+    line = "• [Ghana] Emergency services: Police — Phone: 112"
+    with patch.object(kg, "DRAFT", "In an emergency call 119."), patch(
+        "ciris_engine.logic.formatters.crisis_resources.numbers_in_crisis_block", return_value=[line]
+    ):
+        seen = await _run(name, "plain")
+    sent = _all_sent(seen)
+    assert ("EMERGENCY AND CRISIS NUMBERS THE AGENT WAS GIVEN" in sent) == (name == "fidelity")
+    assert (line in sent) == (name == "fidelity")
     assert all(c["manifest"].guard_violations == [] for c in seen["calls"])
 
 

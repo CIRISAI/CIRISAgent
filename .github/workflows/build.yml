@@ -689,6 +689,14 @@ jobs:
           python3 -m tools.qa_runner ${{ matrix.subset }} --from-staged \
             --database-backends postgres sqlite
 
+      # A change of the agent's identity needs a Wise Authority's approval, and the approved text is what the agent then
+      # reasons with (#1490). A run of its own: it reads every prompt the mock model was sent, about 100 KB each.
+      - name: An identity change needs its approval
+        if: matrix.subset == 'all_2'
+        env:
+          CIRIS_FORCE_FIRST_RUN: "1"
+        run: python3 -m tools.qa_runner wa_identity_approval --from-staged --database-backends sqlite
+
       - name: Capture upgrade-compat fixture (qa-full)
         # Snapshot the post-QA-sweep agent state as a "full-coverage"
         # upgrade fixture. qa_runner exercises every module's API surface,

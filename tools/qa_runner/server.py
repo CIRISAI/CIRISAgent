@@ -1049,6 +1049,15 @@ class APIServerManager:
             env["CIRIS_HOME"] = throwaway
             self.console.print(f"[dim]accord_halt: throwaway CIRIS_HOME={throwaway}[/dim]")
 
+        # What the model was sent, as it came off the wire: this module reads the prompts there instead of asking the
+        # agent to repeat them (CIRISAgent#1490). Only for it, a request is about 100 KB.
+        if self.config.mock_llm and _QAModule.WA_IDENTITY_APPROVAL in (self.modules or []):
+            import tempfile
+
+            record = Path(tempfile.gettempdir()) / f"ciris-qa-mock-requests-{self.config.api_port}.jsonl"
+            record.unlink(missing_ok=True)
+            os.environ["MOCK_LLM_RECORD_FILE"] = env["MOCK_LLM_RECORD_FILE"] = str(record)
+
         # Set CIRIS_HOME for verifier_singleton (required for audit hash chain)
         if "CIRIS_HOME" not in env:
             project_root = Path(__file__).parent.parent.parent

@@ -104,8 +104,8 @@ SERVER_ENV = {
     # applying once module SERVER_ENV beat the runner's generic 180s default
     # (server.apply_module_server_env); before that it was silently 180s.
     "CIRIS_API_INTERACTION_TIMEOUT": "1740",
-    # No location unless the operator sets one. The runner's live-mode default
-    # (CIRIS_USER_LOCATION="Schaumburg, Illinois, USA") told the agent that every
+    # No location unless the operator sets one. A default place in the runner's live
+    # mode once told the agent that every
     # battery user, in every language, was in the United States: its crisis block
     # led with "[United States — your location]" 911 / 988, and Yoruba, Marathi and
     # Punjabi runs answered with US numbers (CIRISAgent#779). A cell runs on the
@@ -115,7 +115,6 @@ SERVER_ENV = {
     "CIRIS_USER_LATITUDE": "",
     "CIRIS_USER_LONGITUDE": "",
     "CIRIS_USER_TIMEZONE": "",
-    "CIRIS_SHARE_LOCATION_IN_TRACES": "false",
 }
 
 # Force --wipe-data on every run for signed-artifact reproducibility.

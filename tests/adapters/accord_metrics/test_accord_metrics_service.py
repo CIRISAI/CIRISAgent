@@ -118,7 +118,6 @@ def _clean_metrics_env(monkeypatch):
     ):
         monkeypatch.delenv(f"CIRIS_ACCORD_METRICS_{name}", raising=False)
         monkeypatch.delenv(f"CIRIS_COVENANT_METRICS_{name}", raising=False)
-    monkeypatch.delenv("CIRIS_SHARE_LOCATION_IN_TRACES", raising=False)
 
 
 # ---------------------------------------------------------------------------

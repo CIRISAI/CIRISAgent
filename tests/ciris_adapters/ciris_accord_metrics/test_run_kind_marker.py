@@ -57,6 +57,44 @@ def _build(tmp_path: Path, **config: Any) -> Dict[str, Any]:
     return {"profile": service._build_deployment_profile(), "metrics_type": service.get_metrics()["deployment_type"]}
 
 
+def test_no_place_of_a_person_is_handed_to_the_trace_client(
+    monkeypatch: pytest.MonkeyPatch, lens_kwargs: List[Dict[str, Any]], tmp_path: Path
+) -> None:
+    """The switch that offered to share it changed no trace and is gone (#1411); an old settings file may still hold it."""
+    for key, value in (
+        ("CIRIS_SHARE_LOCATION_IN_TRACES", "true"),
+        ("CIRIS_USER_LOCATION", "Sentinel City"),
+        ("CIRIS_USER_TIMEZONE", "Sentinel/Zone"),
+        ("CIRIS_USER_LATITUDE", "12.345678"),
+        ("CIRIS_USER_LONGITUDE", "-98.765432"),
+    ):
+        monkeypatch.setenv(key, value)
+    _build(tmp_path)
+    handed = repr(lens_kwargs[0])
+    assert not [key for key in lens_kwargs[0] if "location" in key or key.startswith("user_")]
+    assert not [word for word in ("Sentinel", "12.345678", "98.765432") if word in handed]
+
+
+@pytest.mark.parametrize("version", ["4_0_0", "4_1_0"])
+def test_the_trace_format_has_no_member_for_a_persons_place(version: str) -> None:
+    import json
+
+    import ciris_adapters.ciris_accord_metrics as adapter
+
+    path = Path(adapter.__file__).parent / "schemas" / f"trace_format_v{version}.json"
+
+    def names(node: Any) -> List[str]:
+        if isinstance(node, dict):
+            own = list(node["properties"]) if isinstance(node.get("properties"), dict) else []
+            return own + [name for value in node.values() for name in names(value)]
+        return [name for value in node for name in names(value)] if isinstance(node, list) else []
+
+    found = names(json.loads(path.read_text(encoding="utf-8")))
+    assert "model_name" in found or "event_type" in found, "the walk finds no member at all"
+    place = ("latitude", "longitude", "user_location", "user_timezone", "location_proof", "share_location")
+    assert not [name for name in found if any(word in name for word in place)]
+
+
 def test_mock_llm_marks_mock_and_keeps_the_local_tee(
     mock_llm_mode: None, lens_kwargs: List[Dict[str, Any]], tmp_path: Path
 ) -> None:

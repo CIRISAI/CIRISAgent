@@ -563,12 +563,6 @@ def record_demo_3_opt_in_traces(output_dir: Path):
     click("item_accord_metrics_consent")  # Toggle Accord metrics ON
     time.sleep(1)
 
-    # Scroll down slightly to reveal location traces toggle
-    test_api("POST", "/scroll", {"testTag": "item_accord_metrics_consent", "direction": "down", "amount": 200})
-    time.sleep(0.5)
-    click("item_share_location_traces")  # Toggle location traces ON
-    time.sleep(1)
-
     # Toggle public API services to show email field
     click("item_public_api_services")
     time.sleep(0.5)

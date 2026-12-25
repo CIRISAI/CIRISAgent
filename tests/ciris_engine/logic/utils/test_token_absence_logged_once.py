@@ -73,6 +73,7 @@ def test_count_ignores_the_dedup_filters_summary(caplog, monkeypatch):
     try:
         test_absence_after_a_token_warns_again(caplog, monkeypatch)
         summaries = [r for r in caplog.records if "repeated" in r.getMessage()]
-        assert len(summaries) == 1, "the leaked handler did not produce the summary this test guards against"
+        # One from this handler, and one from each that an earlier test in the same worker left behind.
+        assert summaries, "the leaked handler did not produce the summary this test guards against"
     finally:
         th.logger.removeHandler(leaked)

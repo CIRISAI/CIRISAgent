@@ -969,7 +969,6 @@ def test_setup_wizard(adb: ADBHelper, ui: UIAutomator, config: dict) -> TestRepo
       - toggle_announce_ownership  — announce, ON by default (floor for service)
       - trace_consent_yes / _no    — send traces (consent:replication:v1); REQUIRED
       - toggle_trace_analyze       — be scored (CC#46 analyze)
-      - toggle_share_location      — rough location, OFF by default
 
     Config options:
     - setup_username / setup_password: local account (default admin/qa_test_password_12345)

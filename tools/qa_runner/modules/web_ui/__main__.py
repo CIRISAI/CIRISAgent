@@ -1261,7 +1261,6 @@ class DesktopAppTestRunner:
           - `trace_consent_yes` / `trace_consent_no` — send traces
                                           (consent:replication:v1); REQUIRED, no default
           - `toggle_trace_analyze`      — be scored (CC#46 analyze)
-          - `toggle_share_location`     — rough location (pre-0.6 clients only; removed in 0.6, CIRISAgent#1411)
 
         Requires the desktop app to be sitting on the Setup wizard (backend
         in first-run mode). Use `desktop-setup --launch` to bring that up.

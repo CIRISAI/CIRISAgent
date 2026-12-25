@@ -316,12 +316,8 @@ def _store_user_preferences(user_id: str, setup: SetupCompleteRequest) -> None:
         attributes["location_longitude"] = setup.location_longitude
     if setup.timezone:
         attributes["timezone"] = setup.timezone
-    # Store location sharing consent as a boolean
-    attributes["share_location_in_traces"] = setup.share_location_in_traces
 
-    if not attributes or (
-        len(attributes) == 1 and "share_location_in_traces" in attributes and not setup.share_location_in_traces
-    ):
+    if not attributes:
         return
 
     # Build location string at user-chosen granularity
@@ -353,7 +349,7 @@ def _store_user_preferences(user_id: str, setup: SetupCompleteRequest) -> None:
     # user's LOCATION is genuinely worth not writing to a log file regardless of
     # what CodeQL thinks of it. Which preferences exist is the diagnostic; their
     # values are the user's business.
-    stored = sorted(k for k in ("preferred_language", "location", "share_location_in_traces") if k in attributes)
+    stored = sorted(k for k in ("preferred_language", "location") if k in attributes)
     logger.info("Stored user preferences for the setup user: %d key(s) %s", len(stored), stored)
 
 
@@ -812,17 +808,6 @@ def _write_location_config(f: Any, setup: SetupCompleteRequest) -> None:
         f.write(env_line("CIRIS_USER_TIMEZONE", setup.timezone))
 
 
-def _write_location_sharing_consent(f: Any, setup: SetupCompleteRequest) -> None:
-    """Write location sharing consent for telemetry."""
-    if not setup.share_location_in_traces:
-        return
-    consent_timestamp = datetime.now(timezone.utc).isoformat()
-    f.write("\n# Location Data Sharing Consent\n")
-    f.write("CIRIS_SHARE_LOCATION_IN_TRACES=true\n")
-    f.write(f"CIRIS_LOCATION_CONSENT_TIMESTAMP={consent_timestamp}\n")
-    logger.info(f"[SETUP] Location sharing consent enabled: {consent_timestamp}")
-
-
 def _save_setup_config(setup: SetupCompleteRequest) -> Path:
     """Save setup configuration to .env file.
 
@@ -873,7 +858,6 @@ def _save_setup_config(setup: SetupCompleteRequest) -> Path:
         preferred_lang = setup.preferred_language or "en"
         f.write(env_line("CIRIS_PREFERRED_LANGUAGE", preferred_lang))
         _write_location_config(f, setup)
-        _write_location_sharing_consent(f, setup)
 
         # Write optional configuration sections
         _write_backup_llm_config(f, setup)

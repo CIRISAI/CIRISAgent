@@ -12,12 +12,7 @@ from .constants import (  # noqa:F401
     get_localized_accord_text,
 )
 from .graphql_context_provider import GraphQLClient, GraphQLContextProvider  # noqa:F401
-from .location_utils import (  # noqa:F401
-    UserLocation,
-    format_coordinates_for_trace,
-    get_location_for_context_enrichment,
-    get_user_location,
-)
+from .location_utils import UserLocation, get_location_for_context_enrichment, get_user_location  # noqa:F401
 from .mdns_resolver import (  # noqa:F401
     DiscoveredService,
     close_mdns,

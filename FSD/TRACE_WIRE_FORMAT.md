@@ -74,11 +74,7 @@ agent identity.
     "deployment_region": "us-east",
     "deployment_type": "production",
     "agent_role": "datum",
-    "agent_template": "datum",
-    "user_location": "Schaumburg, IL, USA",
-    "user_timezone": "America/Chicago",
-    "user_latitude": "42.0334",
-    "user_longitude": "-88.0834"
+    "agent_template": "datum"
   }
 }
 ```
@@ -88,8 +84,9 @@ agent identity.
 - `trace_level` MUST be one of the three string values. It is also
   baked into each event's signature input (see §8) — changing levels
   mid-stream invalidates older signatures.
-- `correlation_metadata` is optional and only appears for fields the
-  agent has explicit user consent to share.
+- `correlation_metadata` is optional and says where the operator declared
+  the agent to run. It carries nothing about where a person is: the agent
+  stopped passing that on in 3.1.3 (CIRISAgent#1411).
 - `batch_timestamp` is the agent's local clock at flush time; not
   authoritative for ordering. Use per-event `timestamp` for ordering.
 

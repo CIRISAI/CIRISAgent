@@ -747,37 +747,6 @@ class AccordMetricsService:
         self._agent_role: str = str(self._config.get("agent_role", "") or "")
         self._agent_template: str = str(self._config.get("agent_template", "") or "")
 
-        # User location (only included if user explicitly consented via the
-        # PREFERENCES step). RAW values — lens-core fuzzes lat/lng to the
-        # ~11 km region grid as a construction-time type invariant
-        # (CIRISAgent#757); un-fuzzed coordinates are unconstructable on
-        # the wire by design.
-        env_share_location = os.environ.get("CIRIS_SHARE_LOCATION_IN_TRACES", "").lower() == "true"
-        self._share_location_in_traces: bool = env_share_location
-        self._user_location: str = os.environ.get("CIRIS_USER_LOCATION", "") if env_share_location else ""
-        self._user_timezone: str = os.environ.get("CIRIS_USER_TIMEZONE", "") if env_share_location else ""
-        lat_str = os.environ.get("CIRIS_USER_LATITUDE", "") if env_share_location else ""
-        lon_str = os.environ.get("CIRIS_USER_LONGITUDE", "") if env_share_location else ""
-        self._user_latitude: Optional[float] = None
-        self._user_longitude: Optional[float] = None
-        if lat_str:
-            try:
-                self._user_latitude = float(lat_str)
-            except ValueError:
-                logger.warning("CIRIS_USER_LATITUDE is not a number; ignoring it")
-        if lon_str:
-            try:
-                self._user_longitude = float(lon_str)
-            except ValueError:
-                logger.warning("CIRIS_USER_LONGITUDE is not a number; ignoring it")
-        if self._share_location_in_traces and self._user_location:
-            # Which fields are shared, never their values: a log is not where the
-            # user's location goes (CodeQL py/clear-text-logging-sensitive-data).
-            logger.info(
-                "   Location sharing enabled (location%s)",
-                " + coordinates" if self._user_latitude is not None else "",
-            )
-
         # The substrate client (constructed in start(); REQUIRED)
         self._lens: Optional[Any] = None
         # Whether _build_lens_client built _lens over MockLocalOnlyEngine (mock
@@ -1265,11 +1234,6 @@ class AccordMetricsService:
                 deployment_type=correlation_deployment_type,
                 agent_role=self._agent_role or None,
                 agent_template=self._agent_template or None,
-                share_location=self._share_location_in_traces,
-                user_location=self._user_location or None,
-                user_timezone=self._user_timezone or None,
-                user_latitude=self._user_latitude,
-                user_longitude=self._user_longitude,
             )
         except Exception as e:
             raise RuntimeError(

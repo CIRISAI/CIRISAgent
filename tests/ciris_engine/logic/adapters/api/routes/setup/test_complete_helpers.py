@@ -7,15 +7,13 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from ciris_engine.schemas.consent.trace_sharing import CaptureSwitch
-
 from ciris_engine.logic.adapters.api.routes.setup.complete import (
     _trace_capture_choice,
     _write_adapter_specific_config,
     _write_location_config,
-    _write_location_sharing_consent,
     _write_mobile_local_llm_config,
 )
+from ciris_engine.schemas.consent.trace_sharing import CaptureSwitch
 
 
 def _create_mock_setup(**kwargs):
@@ -32,7 +30,6 @@ def _create_mock_setup(**kwargs):
     mock.location_latitude = kwargs.get("location_latitude", None)
     mock.location_longitude = kwargs.get("location_longitude", None)
     mock.timezone = kwargs.get("timezone", None)
-    mock.share_location_in_traces = kwargs.get("share_location_in_traces", False)
     return mock
 
 
@@ -262,26 +259,9 @@ class TestWriteLocationConfig:
         assert 'CIRIS_USER_LONGITUDE="0.0"' in content
 
 
-class TestWriteLocationSharingConsent:
-    """Tests for _write_location_sharing_consent function."""
+def test_an_app_that_still_sends_the_location_switch_is_not_refused() -> None:
+    """The switch is gone (#1411); an app from before it went still names it in the request."""
+    from ciris_engine.logic.adapters.api.routes.setup.models import SetupCompleteRequest
 
-    def test_writes_nothing_when_not_sharing(self) -> None:
-        """Test that nothing is written when share_location_in_traces is False."""
-        f = StringIO()
-        setup = _create_mock_setup(share_location_in_traces=False)
-
-        _write_location_sharing_consent(f, setup)
-
-        assert f.getvalue() == ""
-
-    def test_writes_consent_when_sharing(self) -> None:
-        """Test that consent is written when share_location_in_traces is True."""
-        f = StringIO()
-        setup = _create_mock_setup(share_location_in_traces=True)
-
-        _write_location_sharing_consent(f, setup)
-
-        content = f.getvalue()
-        assert "CIRIS_SHARE_LOCATION_IN_TRACES=true" in content
-        assert "CIRIS_LOCATION_CONSENT_TIMESTAMP=" in content
-        assert "Location Data Sharing Consent" in content
+    assert "share_location_in_traces" not in SetupCompleteRequest.model_fields
+    assert SetupCompleteRequest.model_config.get("extra") in (None, "ignore")

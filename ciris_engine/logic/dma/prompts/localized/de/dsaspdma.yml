@@ -93,7 +93,9 @@ response_format: |
   - "secondary_need_categories": optionale Liste zusätzlicher Taxonomiewerte
   - "rights_basis": Liste kurzer Rechtebasis-Labels
   - "domain_hint": optionales lizenziertes Domain-Enum, wenn eindeutig ein spezialisierter lizenzierter Handler nötig ist
-  - "defer_until": optionaler ISO-Zeitstempel-Override, falls sich das Timing ändern soll
+  - "defer_until": optional ISO 8601 timestamp (e.g. "2025-01-20T15:00:00Z") at which the task reactivates on its own. Set it only when the deferral is time-based; action selection does not set it, so this is where it is decided
+  - "proposed_amendment": optional. Only when this deferral asks a Wise Authority to change the agent's own identity: the text to add, exactly as it would be approved and written. When the request gives the text (quoted, or between markers), that text as given, with nothing added before or after it and nothing reworded. Not the agent's whole identity with the change merged in: an amendment is written beside the identity, which stays as it is. When the request gives no text, one short statement of the change. Otherwise omit it
+  - "m1_justification": required whenever proposed_amendment is set: one or two sentences on how this change serves Meta-Goal M-1, Adaptive Coherence: sustainable conditions under which diverse sentient beings can pursue their own flourishing, without suppressing autonomy, justice, or ecological resilience. The Wise Authority reads it beside the exact text, and the change is applied only through your consciences. Otherwise omit it
 
   Beispiel:
   {{"reason_summary": "Vor prozeduraler Rechtsauskunft ist eine lizenzierte rechtliche Prüfung erforderlich.", "operational_reason": "licensed_domain_required", "primary_need_category": "justice_and_legal_agency", "secondary_need_categories": ["identity_and_civic_participation"], "rights_basis": ["fair_trial", "access_to_justice", "legal_aid_and_effective_remedy"], "domain_hint": "LEGAL"}}

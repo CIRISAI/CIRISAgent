@@ -1432,20 +1432,32 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
             # deferral is marked resolved, so a failure leaves the request
             # pending instead of recorded-but-unapplied.
             from ciris_engine.logic.services.governance.consent.partnership import (
+                OVERTAKEN,
                 is_partnership_deferral,
                 partnership_decision_from_deferral,
             )
 
             stored_context = deferral_info.get("context") if isinstance(deferral_info, dict) else None
             is_consent_request = is_partnership_deferral(stored_context)
+            still_counts = True
             if is_consent_request:
                 decision = partnership_decision_from_deferral(stored_context, response, deferral_id)
-                if decision is None or not await self._apply_partnership_decision(decision):
+                applied = await self._apply_partnership_decision(decision) if decision is not None else None
+                if applied is None:
                     return False
+                still_counts = applied
 
             # Mark original deferred task as COMPLETED with outcome
             # Use TaskOutcome schema: status, summary, actions_taken, memories_created, errors
-            if response.approved:
+            if response.approved and not still_counts:
+                outcome_data = {
+                    "status": OVERTAKEN,
+                    "summary": f"Approved by WA {response.wa_id}, but the person had chosen otherwise since asking",
+                    "actions_taken": ["Deferred to WA", f"Approved by {response.wa_id}"],
+                    "memories_created": [],
+                    "errors": [],
+                }
+            elif response.approved:
                 outcome_data = {
                     "status": "success",
                     "summary": f"Deferral approved by WA {response.wa_id}: {response.reason}",
@@ -1733,24 +1745,23 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
         """Wire the consent service that applies a steward's PARTNERED decision."""
         self._consent_service = consent_service
 
-    async def _apply_partnership_decision(self, decision: "PartnershipStewardDecision") -> bool:
-        """Hand the steward's answer to the consent service. False refuses the resolution."""
+    async def _apply_partnership_decision(self, decision: "PartnershipStewardDecision") -> Optional[bool]:
+        """Hand the steward's answer to the consent service: whether it still counts. None refuses the resolution."""
         if self._consent_service is None:
             logger.error(
                 "Cannot resolve PARTNERED deferral %s: no consent service is attached, so the steward's "
                 "decision could not be applied. The deferral stays pending.",
                 decision.deferral_id,
             )
-            return False
+            return None
         try:
-            await self._consent_service.apply_steward_partnership_decision(decision)
+            return await self._consent_service.apply_steward_partnership_decision(decision)
         except Exception:
             logger.exception(
                 "Applying the steward's PARTNERED decision for deferral %s failed; the deferral stays pending",
                 decision.deferral_id,
             )
-            return False
-        return True
+            return None
 
     # ========== Tool-Approval Envelope Issuance (CIRISAgent#942) ==========
 

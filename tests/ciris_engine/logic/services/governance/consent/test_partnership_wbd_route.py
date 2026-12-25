@@ -14,7 +14,7 @@ resolution the consent service cannot apply is refused, leaving it pending.
 import json
 import os
 import tempfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import List
 from unittest.mock import AsyncMock, MagicMock
 
@@ -194,9 +194,12 @@ class TestNonStewardRequestIsDeferred:
         monkeypatch.setattr(consent_service_module, "find_open_partnership_task", lambda _u: None)
         added = []
         monkeypatch.setattr("ciris_engine.logic.persistence.models.tasks.add_task", added.append)
+        closed = []
+        monkeypatch.setattr(consent_service_module, "close_request", closed.append)
         with pytest.raises(StewardDeferralUnavailableError):
             await consent.grant_consent(_partnered())
         assert bus.send_deferral.await_count == 1
+        assert closed == added
 
 
 class TestStewardAnswers:
@@ -336,6 +339,101 @@ class TestStewardAnswers:
         )
         assert await wa.resolve_deferral(deferral_id, _resolution(approved=True)) is True
         consent.apply_steward_partnership_decision.assert_not_awaited()
+
+
+class TestTheAnswerComesLater:
+    """Between the asking and the answer days may pass, and the person may think again."""
+
+    @pytest.fixture
+    def time_service(self):
+        class Later(TimeService):
+            days = 0
+
+            def now(self):
+                return super().now() + timedelta(days=self.days)
+
+        return Later()
+
+    @staticmethod
+    async def _stands(consent: ConsentService) -> tuple:
+        try:
+            stream = (await consent.get_consent(USER, extend_expiry=False)).stream
+        except Exception:
+            stream = None
+        last = last_answered_request(USER)
+        return stream, last.state.value if last else None
+
+    @pytest.mark.asyncio
+    async def test_a_consent_that_only_ran_out_is_no_choice_against_it(self, wired, time_service):
+        consent, wa = wired["consent"], wired["wa"]
+        await _temporary_baseline(consent)
+        await consent.grant_consent(_partnered())
+        deferral = await _only_pending(wa)
+        time_service.days = 15
+
+        assert await wa.resolve_deferral(deferral.deferral_id, _resolution(approved=True))
+
+        assert await self._stands(consent) == (ConsentStream.PARTNERED, "accepted")
+
+    @pytest.mark.asyncio
+    async def test_who_chose_otherwise_and_asks_again_is_heard(self, wired):
+        consent, wa = wired["consent"], wired["wa"]
+        await _temporary_baseline(consent)
+        await consent.grant_consent(_partnered())
+        first = await _only_pending(wa)
+        await consent.grant_consent(
+            ConsentRequest(user_id=USER, stream=ConsentStream.ANONYMOUS, categories=[ConsentCategory.RESEARCH])
+        )
+
+        await consent.grant_consent(_partnered())
+
+        second = await _only_pending(wa)
+        assert second.deferral_id != first.deferral_id, "the steward is asked what is asked now"
+        assert not await wa.resolve_deferral(first.deferral_id, _resolution(approved=True))
+        assert await wa.resolve_deferral(second.deferral_id, _resolution(approved=True))
+        assert await self._stands(consent) == (ConsentStream.PARTNERED, "accepted")
+
+    @pytest.mark.parametrize("restarted", [False, True])
+    @pytest.mark.asyncio
+    async def test_a_revocation_stands_and_the_request_is_not_called_accepted(self, wired, restarted):
+        consent, wa = wired["consent"], wired["wa"]
+        await _temporary_baseline(consent)
+        await consent.grant_consent(_partnered())
+        deferral = await _only_pending(wa)
+        await consent.revoke_consent(USER, "I changed my mind")
+        if restarted:
+            consent._decay_manager._active_decays.clear()
+
+        assert await wa.resolve_deferral(deferral.deferral_id, _resolution(approved=True))
+
+        assert await self._stands(consent) == (None, None)
+
+    @pytest.mark.asyncio
+    async def test_who_revoked_first_and_asked_afterwards_is_heard(self, wired):
+        consent, wa = wired["consent"], wired["wa"]
+        await _temporary_baseline(consent)
+        await consent.revoke_consent(USER)
+        await consent.grant_consent(_partnered())
+        deferral = await _only_pending(wa)
+
+        assert await wa.resolve_deferral(deferral.deferral_id, _resolution(approved=True))
+
+        assert await self._stands(consent) == (ConsentStream.PARTNERED, "accepted")
+
+    @pytest.mark.parametrize("failure", [{"side_effect": RuntimeError("database is locked")}, {"return_value": ""}])
+    @pytest.mark.asyncio
+    async def test_a_request_that_never_arrived_does_not_block_the_next(self, wired, monkeypatch, failure):
+        consent, wa = wired["consent"], wired["wa"]
+        await _temporary_baseline(consent)
+        with monkeypatch.context() as broken:
+            broken.setattr(wa, "send_deferral", AsyncMock(**failure))
+            with pytest.raises(StewardDeferralUnavailableError):
+                await consent.grant_consent(_partnered())
+        assert await consent.get_partnership_request_status(USER) == PartnershipRequestStatus.NONE
+
+        await consent.grant_consent(_partnered())
+
+        await _only_pending(wa)
 
 
 class TestStewardOwnRequest:

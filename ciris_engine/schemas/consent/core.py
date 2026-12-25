@@ -254,6 +254,9 @@ class PartnershipStewardDecision(BaseModel):
     stream_at_request: Optional[ConsentStream] = Field(
         None, description="User's stream when they asked (None = no record); a later change supersedes the request"
     )
+    asked_at: Optional[datetime] = Field(
+        None, description="When they asked (None in a request from before 3.1.3); a later revocation supersedes it"
+    )
 
 
 # Metrics Collection Input Schemas

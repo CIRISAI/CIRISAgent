@@ -24,9 +24,10 @@ its context, finding an open request, and reading a resolution back into a
 """
 
 import hashlib
+import json
 import logging
 from datetime import datetime
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
 from ciris_engine.schemas.consent.core import (
@@ -54,6 +55,9 @@ SHARED_OCCURRENCE_ID = "__shared__"
 
 #: Channel for a request that did not arrive through a chat channel.
 CONSENT_CHANNEL_ID = "consent"
+
+#: How the task of an approved request ends when the user has chosen otherwise since asking.
+OVERTAKEN = "partial"
 
 _TASK_PREFIX = "consent_partnered_"
 _CATEGORY_SEPARATOR = ","
@@ -137,6 +141,8 @@ def build_partnership_deferral_context(
             # changed by the time the steward answers, the user's later choice
             # stands (see ConsentService.apply_steward_partnership_decision).
             "stream_at_request": ConsentStream(stream_at_request).value if stream_at_request else "",
+            # A revocation stands against a request made before it, and not against one made after.
+            "asked_at": task.created_at,
         },
     )
 
@@ -152,6 +158,33 @@ def find_open_partnership_task(user_id: str) -> Optional[Task]:
     return None
 
 
+def asks_the_same(open_task: Task, categories: List[ConsentCategory], stream: Optional[ConsentStream]) -> bool:
+    """Whether the open request is what the user asks for now. One that can't be read back counts as the same."""
+    from ciris_engine.logic.persistence.models.graph import get_persist_engine
+
+    engine = get_persist_engine()
+    raw = engine.task_get(open_task.task_id) if engine is not None else None
+    row = json.loads(raw) if isinstance(raw, str) else raw
+    context = row.get("context") if isinstance(row, dict) else None
+    context = json.loads(context) if isinstance(context, str) and context else context
+    deferral = context.get("deferral") if isinstance(context, dict) else None
+    asked: object = deferral.get("context") if isinstance(deferral, dict) else None
+    if not isinstance(asked, dict):
+        return True
+    now: Dict[str, str] = {
+        "categories": _CATEGORY_SEPARATOR.join(c.value for c in categories),
+        "stream_at_request": ConsentStream(stream).value if stream else "",
+    }
+    return all(asked.get(key) == value for key, value in now.items())
+
+
+def close_request(task: Task) -> None:
+    """Take a request off the steward's list that never reached them, or that a newer one replaces."""
+    from ciris_engine.logic.persistence.models.tasks import update_task_status
+
+    update_task_status(task.task_id, TaskStatus.FAILED, SHARED_OCCURRENCE_ID)
+
+
 def last_answered_request(user_id: str) -> Optional[PartnershipLastRequest]:
     """What the steward last answered this user, so that a refusal is told apart from never having asked."""
     from ciris_engine.logic.persistence.models.tasks import get_tasks_by_status
@@ -165,7 +198,9 @@ def last_answered_request(user_id: str) -> Optional[PartnershipLastRequest]:
     if not answered:
         return None
     last = max(answered, key=lambda task: task.updated_at)
-    approved = last.outcome is not None and last.outcome.status == "success"
+    if last.outcome is None or last.outcome.status == OVERTAKEN:
+        return None  # The user had chosen otherwise before the answer came: it changed nothing.
+    approved = last.outcome.status == "success"
     return PartnershipLastRequest(
         state=PartnershipAnswer.ACCEPTED if approved else PartnershipAnswer.DECLINED,
         at=datetime.fromisoformat(last.updated_at.replace("Z", "+00:00")),
@@ -198,6 +233,12 @@ def partnership_decision_from_deferral(
             categories.append(ConsentCategory(value))
         except ValueError:
             logger.warning("Partnership deferral %s: dropping unknown category %r", deferral_id, value)
+    asked_at: Optional[datetime] = None
+    if raw_time := str(deferral_context.get("asked_at") or ""):
+        try:
+            asked_at = datetime.fromisoformat(raw_time.replace("Z", "+00:00"))
+        except ValueError:
+            logger.warning("Partnership deferral %s: unreadable asked_at %r", deferral_id, raw_time)
     stream_at_request: Optional[ConsentStream] = None
     raw_stream = str(deferral_context.get("stream_at_request") or "")
     if raw_stream:
@@ -213,4 +254,5 @@ def partnership_decision_from_deferral(
         deferral_id=deferral_id,
         reason=response.reason,
         stream_at_request=stream_at_request,
+        asked_at=asked_at,
     )

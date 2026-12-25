@@ -54,7 +54,13 @@ from .exceptions import (
     StewardDeferralUnavailableError,
 )
 from .metrics import ConsentMetricsCollector
-from .partnership import build_partnership_deferral_context, build_partnership_deferral_task, find_open_partnership_task
+from .partnership import (
+    asks_the_same,
+    build_partnership_deferral_context,
+    build_partnership_deferral_task,
+    close_request,
+    find_open_partnership_task,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -465,7 +471,9 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
         from ciris_engine.logic.persistence.models.tasks import add_task
 
         current = previous_status or self._unrecorded_default_status(request.user_id)
-        if find_open_partnership_task(request.user_id) is not None:
+        stream_now = previous_status.stream if previous_status else None
+        open_task = find_open_partnership_task(request.user_id)
+        if open_task is not None and asks_the_same(open_task, request.categories, stream_now):
             logger.info(
                 "PARTNERED request for %s is already with the steward; not deferring again",
                 _sanitize_for_log(request.user_id),
@@ -484,17 +492,20 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
         )
         add_task(task)
         context = build_partnership_deferral_context(
-            task,
-            request.user_id,
-            request.categories,
-            request.reason,
-            previous_status.stream if previous_status else None,
+            task, request.user_id, request.categories, request.reason, stream_now
         )
-        delivered = await self._wise_bus.send_deferral(context, "ConsentService")
+        try:
+            delivered = await self._wise_bus.send_deferral(context, "ConsentService")
+        except Exception:
+            logger.exception("The deferral of a PARTNERED request failed")
+            delivered = False
         if not delivered:
+            close_request(task)  # Left open it would look as if it were with the steward, and block every later one.
             raise StewardDeferralUnavailableError(
                 "No Wise Authority service accepted the deferral, so the PARTNERED request did not reach the steward"
             )
+        if open_task is not None:
+            close_request(open_task)  # They chose otherwise meanwhile, and ask again: this is what is asked now.
         self._partnership_deferrals += 1
         logger.info(
             "PARTNERED request for %s deferred to the steward (task %s); stream unchanged until answered",
@@ -517,19 +528,20 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
             attribution_count=0,
         )
 
-    async def apply_steward_partnership_decision(self, decision: PartnershipStewardDecision) -> Optional[ConsentStatus]:
+    async def apply_steward_partnership_decision(self, decision: PartnershipStewardDecision) -> bool:
         """Apply the steward's answer to a PARTNERED-request deferral.
 
         Called by ``WiseAuthorityService.resolve_deferral`` BEFORE it marks the
         deferral resolved, so a failure here leaves the request pending rather
         than recorded-but-unapplied. Approval writes PARTNERED. Refusal
-        writes nothing: the user keeps their current stream. Returns the new
-        status on approval, None on refusal.
+        writes nothing: the user keeps their current stream. Returns whether the
+        answer still counts.
 
         The steward decides whether to retain the user; the steward never
         overrides the user. If the user has changed their stream or revoked
         consent since asking, their later choice stands and an approval
-        writes nothing.
+        writes nothing (False). A consent that only ran out meanwhile is no
+        choice against it.
         """
         if not decision.approved:
             self._partnership_refusals += 1
@@ -539,7 +551,7 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
                 _sanitize_for_log(decision.user_id),
                 _sanitize_for_log(decision.deferral_id),
             )
-            return None
+            return True
 
         if self._user_choice_superseded(decision, await self._get_previous_status(decision.user_id)):
             logger.info(
@@ -549,10 +561,10 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
                 _sanitize_for_log(decision.user_id),
                 _sanitize_for_log(decision.deferral_id),
             )
-            return None
+            return False
 
         categories = decision.categories or [ConsentCategory.INTERACTION]
-        new_status = await self.update_consent(
+        await self.update_consent(
             decision.user_id,
             ConsentStream.PARTNERED,
             categories,
@@ -560,7 +572,7 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
             initiated_by=f"steward:{decision.steward_id}",
         )
         self._partnership_approvals += 1
-        return new_status
+        return True
 
     def _user_choice_superseded(self, decision: PartnershipStewardDecision, current: Optional[ConsentStatus]) -> bool:
         """True when the user revoked consent or changed their stream after making the request.
@@ -569,14 +581,21 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
         TEMPORARY expiry extension rewrites ``last_modified`` without the user
         choosing anything.
         """
-        if self._decay_manager.check_decay_status(decision.user_id) is not None:
+        revoked_at = self._revoked_at(decision.user_id)
+        if revoked_at is not None and (decision.asked_at is None or revoked_at > decision.asked_at):
             return True
-        if decision.stream_at_request is None:
-            # No record when they asked: only a record that now says otherwise supersedes.
-            return current is not None and current.stream != ConsentStream.TEMPORARY
         if current is None:
-            return True  # The record they had is gone: revoked since.
-        return current.stream != decision.stream_at_request
+            return False  # Nothing on record, or TEMPORARY ran out while the steward took their time.
+        return current.stream != (decision.stream_at_request or ConsentStream.TEMPORARY)
+
+    def _revoked_at(self, user_id: str) -> Optional[datetime]:
+        """When the user last revoked their consent. Read from the record: the running decays are gone after a restart."""
+        node = get_graph_node(f"consent/{user_id}", GraphScope.LOCAL)
+        if node is None:
+            return None
+        attributes = node.attributes if isinstance(node.attributes, dict) else node.attributes.model_dump()
+        started = attributes.get("decay_initiated") if attributes.get("revoked") else None
+        return datetime.fromisoformat(str(started).replace("Z", "+00:00")) if started else None
 
     async def get_partnership_request_status(self, user_id: str) -> PartnershipRequestStatus:
         """Where the user's PARTNERED choice stands: with the steward, applied, or neither."""

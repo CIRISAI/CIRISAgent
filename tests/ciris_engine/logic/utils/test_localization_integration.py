@@ -462,3 +462,27 @@ def test_no_text_names_an_action_that_does_not_exist() -> None:
                 if set(name.split("_")) & {"TASK", "COMPLETE"} and name not in real:
                     wrong.append(f"{path.stem} {key}: {name}")
     assert wrong == []
+
+
+def test_every_language_names_the_actions_as_the_agent_has_to_write_them() -> None:
+    """The names are fixed values of the agent's answer. In 27 languages 419 places had them translated (#1503)."""
+    import json
+    import re
+    from pathlib import Path
+
+    from ciris_engine.schemas.runtime.enums import HandlerActionType
+
+    folder = Path(__file__).resolve().parents[4] / "ciris_engine" / "data" / "localized"
+    english = json.loads((folder / "en.json").read_text(encoding="utf-8"))
+    names = {action.name: re.compile(rf"(?<![A-Z_]){action.name}(?![A-Z_])") for action in HandlerActionType}
+    missing = []
+    for path in sorted(folder.glob("??.json")):
+        bundle = json.loads(path.read_text(encoding="utf-8"))
+        for part in ("handlers", "conscience"):
+            for key, text in english[part].items():
+                if not isinstance(text, str):
+                    continue
+                for name, found in names.items():
+                    if len(found.findall(bundle[part][key])) < len(found.findall(text)):
+                        missing.append(f"{path.stem} {part}.{key}: {name}")
+    assert missing == []

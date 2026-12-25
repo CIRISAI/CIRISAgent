@@ -7,11 +7,16 @@ version left the iPhone with the code from before the fix, and nothing said so (
 
 Asked by the release gate, not by every pull request: the bundle is 36 MB, and is made once the code has settled.
 
-Exit 0 = the same. Exit 1 = the names of the files that differ.
+    python3 tools/dev/check_ios_bundle_engine.py            exit 0 = the same, exit 1 = the names of the files that differ
+    python3 tools/dev/check_ios_bundle_engine.py --write    puts this tree's files into the bundle, on any system
+
+`--write` leaves the libraries and the Python runtime as they are: those come from tools/update_substrate_libs.py, which
+goes first after a new ciris-server.
 """
 
 from __future__ import annotations
 
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -33,42 +38,60 @@ NOT_ON_AN_IPHONE = frozenset(
 )
 
 
-def _source_of(name: str) -> str:
-    """Where a file of the bundle comes from in this tree; "" when it is not ours (a library, the Python runtime)."""
-    return next((source + name[len(folder) :] for folder, source in SOURCES.items() if name.startswith(folder)), "")
+def _ours(root: Path) -> Dict[str, Path]:
+    """Every file of this tree that belongs into the bundle, by its name there. Only what git knows: a build leaves more."""
+    asked = ["git", "-C", str(root), "ls-files", "-z", "--", *SOURCES.values()]
+    known = subprocess.run(asked, capture_output=True, check=True, text=True).stdout.split("\0")
+    return {
+        folder + name[len(source) :]: root / name
+        for folder, source in SOURCES.items()
+        for name in known
+        if name.startswith(source) and name not in NOT_ON_AN_IPHONE and not name.endswith(".md")
+    }
+
+
+def _is_left_over(name: str, ours: Dict[str, Path]) -> bool:
+    """A file of ours that this tree has no more. ciris_ios is not asked: some of its shims are only in the bundle."""
+    return name.startswith(("app/ciris_engine/", "app/ciris_adapters/")) and name.endswith(".py") and name not in ours
 
 
 def differences(bundle: Path, root: Path) -> List[str]:
     """One line for every file that is not the same in the bundle and in the tree."""
-    found: List[str] = []
-    bundled = set()
+    ours = _ours(root)
     with zipfile.ZipFile(bundle) as z:
-        for name in z.namelist():
-            source = _source_of(name)
-            if not source or name.endswith(("/", ".pyc")):
-                continue
-            bundled.add(source)
-            path = root / source
-            if not path.is_file():
-                # Some of the shims in ciris_ios are in the bundle and nowhere else: there is nothing to compare.
-                if source.startswith(("ciris_engine/", "ciris_adapters/")) and name.endswith(".py"):
-                    found.append(f"only in the bundle: {source}")
-            elif path.read_bytes() != z.read(name):
-                found.append(f"differs: {source}")
-    for folder in ("ciris_engine", "ciris_adapters"):
-        for path in (root / folder).rglob("*.py"):
-            source = path.relative_to(root).as_posix()
-            if source not in bundled and source not in NOT_ON_AN_IPHONE and not path.name.startswith("_build_secrets"):
-                found.append(f"not in the bundle: {source}")
+        names = set(z.namelist())
+        found = [f"only in the bundle: {name[len('app/') :]}" for name in names if _is_left_over(name, ours)]
+        for name, path in ours.items():
+            if name not in names:
+                found.append(f"not in the bundle: {path.relative_to(root).as_posix()}")
+            elif z.read(name) != path.read_bytes():
+                found.append(f"differs: {path.relative_to(root).as_posix()}")
     return sorted(found)
 
 
+def write(bundle: Path, root: Path) -> None:
+    """The same bundle with this tree's files in it."""
+    ours = _ours(root)
+    new = bundle.with_name(bundle.name + ".new")
+    with zipfile.ZipFile(bundle) as old, zipfile.ZipFile(new, "w", zipfile.ZIP_DEFLATED) as z:
+        for entry in old.infolist():
+            if not _is_left_over(entry.filename, ours):
+                path = ours.pop(entry.filename, None)
+                z.writestr(entry, path.read_bytes() if path else old.read(entry))
+        for name, path in sorted(ours.items()):
+            z.writestr(name, path.read_bytes())
+    new.replace(bundle)
+
+
 def main() -> int:
-    found = differences(ROOT / "apps" / "ios" / "Resources.zip", ROOT)
+    bundle = ROOT / "apps" / "ios" / "Resources.zip"
+    if "--write" in sys.argv[1:]:
+        write(bundle, ROOT)
+    found = differences(bundle, ROOT)
     for line in found[:40]:
         print(f"::error::iPhone bundle: {line}")
     if found:
-        print(f"::error::{len(found)} files of apps/ios/Resources.zip are not this tree's. Make the bundle again.")
+        print(f"::error::{len(found)} files of apps/ios/Resources.zip are not this tree's. Put them in with --write.")
         return 1
     print("The iPhone bundle carries this tree's code.")
     return 0

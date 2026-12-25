@@ -42,6 +42,7 @@ sys.path.insert(0, str(ROOT))
 
 import httpx  # noqa: E402
 
+from ciris_engine.desktop_server import ask_to_stop  # noqa: E402
 from tools.qa_runner.node_claim import claim_like_the_wizard  # noqa: E402
 
 NODE_PORT = 4243
@@ -139,10 +140,7 @@ class Agent:
         """Tell it to stop, as the app does on Windows and a terminal elsewhere. What was wrong with the stop."""
         wrong: List[str] = []
         if self.proc.poll() is None and WINDOWS:
-            try:
-                httpx.post(f"{BASE}/v1/system/local-shutdown", timeout=15)
-            except httpx.HTTPError:
-                pass  # it may be gone before it has answered; whether it goes is seen below
+            ask_to_stop(PORT)  # as our launcher does when the window closes; whether it goes is seen below
         elif self.proc.poll() is None:
             os.killpg(self.proc.pid, signal.SIGINT)
         try:

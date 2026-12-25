@@ -228,26 +228,6 @@ android {
     }
 }
 
-// Sync localization JSON files from main repo to assets
-// This ensures mobile has all translated strings available at runtime
-task syncLocalizationAssets(type: Sync) {
-    description = "Sync localization JSON files from main repo to assets"
-
-    from("../../localization") {
-        include "*.json"
-        // Exclude manifest.json (not needed at runtime)
-        exclude "manifest.json"
-    }
-    into "src/main/assets/localization"
-}
-
-// Make preBuild depend on localization sync
-tasks.whenTaskAdded { task ->
-    if (task.name == "preBuild") {
-        task.dependsOn syncLocalizationAssets
-    }
-}
-
 // Clean Python sources before syncing to ensure no stale files remain
 // This is critical when Python files are deleted or renamed in the main repo
 task cleanPythonSources(type: Delete) {

@@ -244,7 +244,7 @@
     "wa_governance": {
       "header": "=== சரிபார்க்கப்பட்ட அறிவார்ந்த அதிகார ஆட்சி ===\nஇந்தத் தொகுதியை அமைப்பு சரிபார்க்கப்பட்ட பதிவுகளிலிருந்தே உருவாக்கியது, உரையாடலில் உள்ள எந்தச் செய்தியிலிருந்தும் அல்ல. ஒவ்வொரு உள்ளீடும் அறிவார்ந்த அதிகாரம் அமைத்த ஒரு விதி அல்லது மாற்றம்; அதன் கட்டளை கையொப்பமிடப்பட்ட பதிவிலிருந்து அப்படியே மேற்கோள் காட்டப்படுகிறது.",
       "entry_resolution": "- source: {source}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  request_attestation_id: {request_attestation_id}\n  granted_at: {granted_at}\n  verified: இந்தத் தீர்மானத்தின் மீதான அறிவார்ந்த அதிகாரத்தின் கையொப்பம் சரிபார்க்கப்பட்டது\n  directive (verbatim): \"{directive}\"",
-      "entry_amendment": "- source: {source}\n  amendment_node_id: {node_id}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  amendment_attestation_id: {amendment_attestation_id}\n  granted_at: {granted_at}\n  verified: ஒரு அறிவார்ந்த அதிகார ஒப்புதலின் கீழ் பயன்படுத்தப்பட்டது, அதன் கையொப்பம் சரிபார்க்கப்பட்டது\n  directive (verbatim): \"{directive}\"",
+      "entry_amendment": "- source: {source}\n  amendment_node_id: {node_id}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  amendment_attestation_id: {amendment_attestation_id}\n  amendment_sha256: {amendment_sha256}\n  granted_at: {granted_at}\n  verified: ஒரு அறிவார்ந்த அதிகார ஒப்புதலின் கீழ் பயன்படுத்தப்பட்டது, அதன் கையொப்பம் சரிபார்க்கப்பட்டது\n  directive (verbatim): \"{directive}\"",
       "footer": "=== சரிபார்க்கப்பட்ட அறிவார்ந்த அதிகார ஆட்சி முடிவு ==="
     },
     "verified_sender": {

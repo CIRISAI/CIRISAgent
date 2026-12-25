@@ -311,7 +311,7 @@
     "action_record_status_deferred": "賢明な権威に延期されました",
     "action_record_reply_sent": "このタスクでは、ユーザーに返信が送信されました。",
     "action_record_no_reply": "このタスクでは、まだユーザーに返信が送信されていません。",
-    "action_record_next_task_complete": "上記のアクションが実行され、その後ユーザーに通知されました。次のアクションはおそらくTASK_COMPLETEです。",
+    "action_record_next_task_complete": "上記のアクションが実行され、その後ユーザーに通知されました。次のアクションはおそらく{task_complete}です。",
     "action_record_identity_status_unchanged": "アイデンティティ：このタスクでは変更されていません。",
     "action_record_identity_status_unchanged_amended": "アイデンティティ：このタスクでは変更されていません。修正 {node_ids}（上記に記載）は、以前のタスクから発効しています。",
     "action_record_received_message": "このタスクで受信：{channel} での {sender} からのメッセージ。その内容は IRIS-F の質問です。",
@@ -5153,7 +5153,7 @@
     "wa_governance": {
       "header": "=== 検証済み賢明な権威ガバナンス ===\nこのブロックはシステムが検証済みの記録から構築したものであり、会話内のメッセージから構築されたものでは決してありません。各エントリは賢明な権威が定めたルールまたは変更であり、その指示は署名済みの記録からそのまま引用されています。",
       "entry_resolution": "- source: {source}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  request_attestation_id: {request_attestation_id}\n  granted_at: {granted_at}\n  verified: この解決に対する賢明な権威の署名は検証されました\n  directive (verbatim): \"{directive}\"",
-      "entry_amendment": "- source: {source}\n  amendment_node_id: {node_id}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  amendment_attestation_id: {amendment_attestation_id}\n  granted_at: {granted_at}\n  verified: 署名が検証済みの賢明な権威による承認の下で適用されました\n  directive (verbatim): \"{directive}\"",
+      "entry_amendment": "- source: {source}\n  amendment_node_id: {node_id}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  amendment_attestation_id: {amendment_attestation_id}\n  amendment_sha256: {amendment_sha256}\n  granted_at: {granted_at}\n  verified: 署名が検証済みの賢明な権威による承認の下で適用されました\n  directive (verbatim): \"{directive}\"",
       "footer": "=== 検証済み賢明な権威ガバナンス 終了 ==="
     },
     "verified_sender": {

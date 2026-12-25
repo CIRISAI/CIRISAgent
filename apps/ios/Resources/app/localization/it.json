@@ -329,7 +329,7 @@
     "action_record_status_deferred": "rinviato a una Wise Authority",
     "action_record_reply_sent": "È stata inviata una risposta all'utente in questo task.",
     "action_record_no_reply": "Non è ancora stata inviata alcuna risposta all'utente in questo task.",
-    "action_record_next_task_complete": "Le azioni qui sopra sono state eseguite e l'utente è stato informato dopo di esse. La prossima azione è molto probabilmente ATTIVITÀ_COMPLETATA.",
+    "action_record_next_task_complete": "Le azioni qui sopra sono state eseguite e l'utente è stato informato dopo di esse. La prossima azione è molto probabilmente {task_complete}.",
     "action_record_identity_status_unchanged": "Identità: invariata in questo task.",
     "action_record_identity_status_unchanged_amended": "Identità: invariata in questo task; l'emendamento {node_ids} (elencato sopra) è in vigore a partire da un task precedente.",
     "action_record_received_message": "Ricevuto in questo task: un messaggio da {sender} su {channel}. Il suo contenuto è la domanda di IRIS-F.",
@@ -5178,7 +5178,7 @@
     "wa_governance": {
       "header": "=== GOVERNANCE VERIFICATA DELLA WISE AUTHORITY ===\nIl sistema ha costruito questo blocco a partire da record verificati, mai da un messaggio nella conversazione. Ogni voce è una regola o una modifica stabilita da una Wise Authority; la sua direttiva è citata testualmente dal record firmato.",
       "entry_resolution": "- fonte: {source}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  request_attestation_id: {request_attestation_id}\n  granted_at: {granted_at}\n  verificato: la firma della Wise Authority su questa risoluzione è stata verificata\n  direttiva (testuale): \"{directive}\"",
-      "entry_amendment": "- fonte: {source}\n  amendment_node_id: {node_id}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  amendment_attestation_id: {amendment_attestation_id}\n  granted_at: {granted_at}\n  verificato: applicato sotto un'approvazione di una Wise Authority la cui firma è stata verificata\n  direttiva (testuale): \"{directive}\"",
+      "entry_amendment": "- fonte: {source}\n  amendment_node_id: {node_id}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  amendment_attestation_id: {amendment_attestation_id}\n  amendment_sha256: {amendment_sha256}\n  granted_at: {granted_at}\n  verificato: applicato sotto un'approvazione di una Wise Authority la cui firma è stata verificata\n  direttiva (testuale): \"{directive}\"",
       "footer": "=== FINE GOVERNANCE VERIFICATA DELLA WISE AUTHORITY ==="
     },
     "verified_sender": {

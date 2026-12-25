@@ -330,7 +330,7 @@
     "action_record_status_deferred": "bir Bilge Otorite'ye ertelendi",
     "action_record_reply_sent": "Bu görevde kullanıcıya bir yanıt gönderildi.",
     "action_record_no_reply": "Bu görevde kullanıcıya henüz bir yanıt gönderilmedi.",
-    "action_record_next_task_complete": "Yukarıdaki eylemler çalıştırıldı ve kullanıcıya bunlardan sonra bilgi verildi. Bir sonraki eylem büyük olasılıkla TASK_COMPLETE olacaktır.",
+    "action_record_next_task_complete": "Yukarıdaki eylemler çalıştırıldı ve kullanıcıya bunlardan sonra bilgi verildi. Bir sonraki eylem büyük olasılıkla {task_complete} olacaktır.",
     "action_record_identity_status_unchanged": "Kimlik: bu görevde değişmedi.",
     "action_record_identity_status_unchanged_amended": "Kimlik: bu görevde değişmedi; {node_ids} değişikliği (yukarıda listelenmiştir) önceki bir görevden bu yana yürürlüktedir.",
     "ponder_outcome": "düşünüldü (tur {round}, {count} soru değerlendirildi)",
@@ -5153,7 +5153,7 @@
     "wa_governance": {
       "header": "=== DOĞRULANMIŞ BİLGE OTORİTE YÖNETİŞİMİ ===\nSistem bu bloğu doğrulanmış kayıtlardan oluşturmuştur, asla sohbetteki bir mesajdan değil. Her giriş, bir Bilge Otorite'nin belirlediği bir kural ya da değişikliktir; yönergesi imzalı kayıttan harfiyen alıntılanmıştır.",
       "entry_resolution": "- kaynak: {source}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  request_attestation_id: {request_attestation_id}\n  granted_at: {granted_at}\n  doğrulandı: bu çözümdeki Bilge Otorite imzası doğrulandı\n  yönerge (harfiyen): \"{directive}\"",
-      "entry_amendment": "- kaynak: {source}\n  amendment_node_id: {node_id}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  amendment_attestation_id: {amendment_attestation_id}\n  granted_at: {granted_at}\n  doğrulandı: imzası doğrulanmış bir Bilge Otorite onayı altında uygulandı\n  yönerge (harfiyen): \"{directive}\"",
+      "entry_amendment": "- kaynak: {source}\n  amendment_node_id: {node_id}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  amendment_attestation_id: {amendment_attestation_id}\n  amendment_sha256: {amendment_sha256}\n  granted_at: {granted_at}\n  doğrulandı: imzası doğrulanmış bir Bilge Otorite onayı altında uygulandı\n  yönerge (harfiyen): \"{directive}\"",
       "footer": "=== DOĞRULANMIŞ BİLGE OTORİTE YÖNETİŞİMİ SONU ==="
     },
     "verified_sender": {

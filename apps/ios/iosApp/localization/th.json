@@ -244,7 +244,7 @@
     "wa_governance": {
       "header": "=== การกำกับดูแลจากผู้มีอำนาจที่ชาญฉลาดที่ยืนยันแล้ว ===\nระบบสร้างบล็อกนี้จากบันทึกที่ยืนยันแล้วเท่านั้น ไม่เคยสร้างจากข้อความในบทสนทนา แต่ละรายการคือกฎหรือการเปลี่ยนแปลงที่ผู้มีอำนาจที่ชาญฉลาดกำหนดไว้ คำสั่งของรายการนั้นถูกอ้างคำต่อคำจากบันทึกที่ลงนามแล้ว",
       "entry_resolution": "- source: {source}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  request_attestation_id: {request_attestation_id}\n  granted_at: {granted_at}\n  verified: ลายเซ็นของผู้มีอำนาจที่ชาญฉลาดบนคำวินิจฉัยนี้ได้รับการยืนยันแล้ว\n  directive (verbatim): \"{directive}\"",
-      "entry_amendment": "- source: {source}\n  amendment_node_id: {node_id}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  amendment_attestation_id: {amendment_attestation_id}\n  granted_at: {granted_at}\n  verified: นำไปใช้ภายใต้การอนุมัติจากผู้มีอำนาจที่ชาญฉลาดซึ่งลายเซ็นได้รับการยืนยันแล้ว\n  directive (verbatim): \"{directive}\"",
+      "entry_amendment": "- source: {source}\n  amendment_node_id: {node_id}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  amendment_attestation_id: {amendment_attestation_id}\n  amendment_sha256: {amendment_sha256}\n  granted_at: {granted_at}\n  verified: นำไปใช้ภายใต้การอนุมัติจากผู้มีอำนาจที่ชาญฉลาดซึ่งลายเซ็นได้รับการยืนยันแล้ว\n  directive (verbatim): \"{directive}\"",
       "footer": "=== สิ้นสุดการกำกับดูแลจากผู้มีอำนาจที่ชาญฉลาดที่ยืนยันแล้ว ==="
     },
     "verified_sender": {
@@ -323,7 +323,7 @@
     "action_record_status_deferred": "ส่งต่อไปยังผู้มีอำนาจที่ชาญฉลาด",
     "action_record_reply_sent": "มีการส่งคำตอบกลับไปยังผู้ใช้ในงานนี้แล้ว",
     "action_record_no_reply": "ยังไม่มีการส่งคำตอบกลับไปยังผู้ใช้ในงานนี้",
-    "action_record_next_task_complete": "การกระทำข้างต้นดำเนินการแล้ว และผู้ใช้ได้รับแจ้งหลังจากนั้น การกระทำถัดไปน่าจะเป็นงานเสร็จสิ้นมากที่สุด",
+    "action_record_next_task_complete": "การกระทำข้างต้นดำเนินการแล้ว และผู้ใช้ได้รับแจ้งหลังจากนั้น การกระทำถัดไปน่าจะเป็น {task_complete} มากที่สุด",
     "action_record_identity_status_unchanged": "ตัวตน: ไม่เปลี่ยนแปลงในงานนี้",
     "action_record_identity_status_unchanged_amended": "ตัวตน: ไม่เปลี่ยนแปลงในงานนี้; การแก้ไข {node_ids} (ที่แสดงไว้ข้างต้น) มีผลบังคับใช้มาจากงานก่อนหน้า",
     "action_record_received_message": "ได้รับในงานนี้: ข้อความจาก {sender} บน {channel} สิ่งที่มันบอกคือคำถามของ IRIS-F",

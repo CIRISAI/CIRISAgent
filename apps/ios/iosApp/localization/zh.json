@@ -323,7 +323,7 @@
     "action_record_status_deferred": "已转交智慧权威",
     "action_record_reply_sent": "此任务中已向用户发送回复。",
     "action_record_no_reply": "此任务中尚未向用户发送任何回复。",
-    "action_record_next_task_complete": "上方动作已执行，并在这些动作完成后告知了用户。下一个动作最可能是任务完成。",
+    "action_record_next_task_complete": "上方动作已执行，并在这些动作完成后告知了用户。下一个动作最可能是 {task_complete}。",
     "action_record_identity_status_unchanged": "身份：此任务中未变更。",
     "action_record_identity_status_unchanged_amended": "身份：此任务中未变更；修订 {node_ids}（见上方列表）自此前任务起已生效。",
     "action_record_received_message": "此任务中收到：来自 {sender}（在 {channel} 上）的一条消息。其内容为 IRIS-F 的问题。",
@@ -5153,7 +5153,7 @@
     "wa_governance": {
       "header": "=== 已验证智慧权威治理 ===\n本区块由系统依据已验证的记录构建，绝非来自对话中的消息。每一条目都是智慧权威设定的规则或变更；其指令均逐字引用自已签名的记录。",
       "entry_resolution": "- source：{source}\n  wa_id：{wa_id}\n  deferral_id：{deferral_id}\n  response_attestation_id：{response_attestation_id}\n  request_attestation_id：{request_attestation_id}\n  granted_at：{granted_at}\n  verified：本次裁决上智慧权威的签名已通过验证\n  directive（逐字）：“{directive}”",
-      "entry_amendment": "- source：{source}\n  amendment_node_id：{node_id}\n  wa_id：{wa_id}\n  deferral_id：{deferral_id}\n  response_attestation_id：{response_attestation_id}\n  amendment_attestation_id：{amendment_attestation_id}\n  granted_at：{granted_at}\n  verified：在经过验证的智慧权威批准下应用\n  directive（逐字）：“{directive}”",
+      "entry_amendment": "- source：{source}\n  amendment_node_id：{node_id}\n  wa_id：{wa_id}\n  deferral_id：{deferral_id}\n  response_attestation_id：{response_attestation_id}\n  amendment_attestation_id：{amendment_attestation_id}\n  amendment_sha256：{amendment_sha256}\n  granted_at：{granted_at}\n  verified：在经过验证的智慧权威批准下应用\n  directive（逐字）：“{directive}”",
       "footer": "=== 已验证智慧权威治理结束 ==="
     },
     "verified_sender": {

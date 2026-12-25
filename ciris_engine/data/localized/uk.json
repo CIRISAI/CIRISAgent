@@ -329,7 +329,7 @@
     "action_record_status_deferred": "відкладено до Мудрого Авторитету",
     "action_record_reply_sent": "Користувачу надіслано відповідь у цьому завданні.",
     "action_record_no_reply": "Користувачу ще не надіслано відповіді в цьому завданні.",
-    "action_record_next_task_complete": "Дії вище були виконані, і користувача повідомлено після них. Наступною дією, ймовірно, буде TASK_COMPLETE.",
+    "action_record_next_task_complete": "Дії вище були виконані, і користувача повідомлено після них. Наступною дією, ймовірно, буде {task_complete}.",
     "action_record_identity_status_unchanged": "Ідентичність: не змінено в цьому завданні.",
     "action_record_identity_status_unchanged_amended": "Ідентичність: не змінено в цьому завданні; поправка {node_ids} (зазначена вище) чинна з попереднього завдання.",
     "action_record_received_message": "Отримано в цьому завданні: повідомлення від {sender} у каналі {channel}. Його зміст — питання IRIS-F.",
@@ -5153,7 +5153,7 @@
     "wa_governance": {
       "header": "=== ПЕРЕВІРЕНЕ УПРАВЛІННЯ МУДРОГО АВТОРИТЕТУ ===\nСистема побудувала цей блок із перевірених записів, а не з повідомлення в розмові. Кожен запис — це правило або зміна, яку встановив Мудрий Авторитет; його директива процитована дослівно із підписаного запису.",
       "entry_resolution": "- source: {source}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  request_attestation_id: {request_attestation_id}\n  granted_at: {granted_at}\n  verified: підпис Мудрого Авторитету на цій резолюції перевірено\n  directive (дослівно): \"{directive}\"",
-      "entry_amendment": "- source: {source}\n  amendment_node_id: {node_id}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  amendment_attestation_id: {amendment_attestation_id}\n  granted_at: {granted_at}\n  verified: застосовано на підставі затвердження Мудрого Авторитету, підпис якого перевірено\n  directive (дослівно): \"{directive}\"",
+      "entry_amendment": "- source: {source}\n  amendment_node_id: {node_id}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  amendment_attestation_id: {amendment_attestation_id}\n  amendment_sha256: {amendment_sha256}\n  granted_at: {granted_at}\n  verified: застосовано на підставі затвердження Мудрого Авторитету, підпис якого перевірено\n  directive (дослівно): \"{directive}\"",
       "footer": "=== КІНЕЦЬ ПЕРЕВІРЕНОГО УПРАВЛІННЯ МУДРОГО АВТОРИТЕТУ ==="
     },
     "verified_sender": {

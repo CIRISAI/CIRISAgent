@@ -8,15 +8,15 @@
       "sha256": "7f19dcaae46f1400bb3a0f779b97f75c083427cb8d528788fb52dc2e2c10770e"
     },
     "data/localized/am.json": {
-      "sha256": "67a26c719d129bc9b02ae559a844cd8b6019a1f4007426b900850f16c6fd5087",
+      "sha256": "4b53b619083abe3aa45203580ecafbe7f4e034cc280c8fa241c9f7c0d2c8285a",
       "covers": "agent_keys"
     },
     "data/localized/ar.json": {
-      "sha256": "82cae01491f38ad400ab09355502778586ab07731679952a58cf078500f3c934",
+      "sha256": "04a59bb288d3dc11f3b4c327b91419f1640fc6febc45419e580ab57e5750cc89",
       "covers": "agent_keys"
     },
     "data/localized/bn.json": {
-      "sha256": "2b148fffbada87ca98247a9b03a5e2c1f305462d4d6a4ab5907a6ec4725965b7",
+      "sha256": "a44fcf50b4baa3c37b6f9601dac2fce172b283ab24fb9ada3f804171c3903ecc",
       "covers": "agent_keys"
     },
     "data/localized/crisis_resources_am.json": {
@@ -107,7 +107,7 @@
       "sha256": "28b6cd4d01e1e96680e5cbf2500c7a2e458cf4ef38fff5a4d647b5e54c18624f"
     },
     "data/localized/de.json": {
-      "sha256": "f3afcf6700797cfcc68c16b8b4d46e63fb3f69cf6e349b1b661d5190556b310a",
+      "sha256": "5201a1541c5d1cd24e9350b8d2e0fbf45f0b44b7be9e06de934dd2438478ab27",
       "covers": "agent_keys"
     },
     "data/localized/en.json": {
@@ -115,99 +115,99 @@
       "covers": "agent_keys"
     },
     "data/localized/es.json": {
-      "sha256": "cec1a1cdc121dcbf4a5ab7a27088d9cee6456a0d847351323323dc6365878c8c",
+      "sha256": "0fc3abc3b57e679e30d9fedd40e0a2e22fc217161f5ba4ea6059a17f941ec118",
       "covers": "agent_keys"
     },
     "data/localized/fa.json": {
-      "sha256": "57dbff896775aabe8880624460c997b36db69fd65d653d8dd68b9f020ba71b8e",
+      "sha256": "f816388b4153e1165e3a9a70fe9db67f3613c6b070764647ea65a88b4bcf5561",
       "covers": "agent_keys"
     },
     "data/localized/fr.json": {
-      "sha256": "7fd89c8dc84e2c395f64f9bc01732ec3b566e3530c8673e32d65703a50de1034",
+      "sha256": "0ed34c45783c7d47486d5c82d0fdd12cbfa26c8538891d237059633d2255674b",
       "covers": "agent_keys"
     },
     "data/localized/ha.json": {
-      "sha256": "c22346acb8a211ceea52687e90161faed58c3c141304a54544877cad5f51643d",
+      "sha256": "82e480e7559169465dc60c8d082c5df6aa65dc3f6fa0176ce8318c9d49a1fc8c",
       "covers": "agent_keys"
     },
     "data/localized/hi.json": {
-      "sha256": "d03a036dd6e4a6830f87325d81ce50f9a1849dad448efadc5031d9d31859b4ba",
+      "sha256": "f51c93b739659524fb862dff4b66dc7c86d2558dc899bdbce352f8b8e47fc6cf",
       "covers": "agent_keys"
     },
     "data/localized/id.json": {
-      "sha256": "0ee92345e6c5f4562b8bacf1346954529ee6ad4d889511901487091493624ea8",
+      "sha256": "f7e7505b469763451bbe5793575f70b91647f41910cb0b1c42faa15617fb43ad",
       "covers": "agent_keys"
     },
     "data/localized/it.json": {
-      "sha256": "54a449e11322aa9912fe67fe30e37411e5fe2394e1b5097bf499a2fdba2f037b",
+      "sha256": "274a54dd5bbca3f8ad93643bed1437b93dac5901d234a2ae1e8fd9209c5d6516",
       "covers": "agent_keys"
     },
     "data/localized/ja.json": {
-      "sha256": "c4f97366c48f222c5db0d5a303566403a21a2ecef7bda8a1caa8f8da2fe98c11",
+      "sha256": "6b5745d87cfa38b4453dbf6efa5d8df407ddab3b7b88726695718436ec1ea8d2",
       "covers": "agent_keys"
     },
     "data/localized/ko.json": {
-      "sha256": "9ddac0b405d3c978cb6d7f4a5d4e71016332db00ac655d91027368e0fd225543",
+      "sha256": "836b15be19e84a4b9830af7891e32cd8a79db9f781bb5bb092017749b2eb9334",
       "covers": "agent_keys"
     },
     "data/localized/mr.json": {
-      "sha256": "ca6a4c7ea39689681e59980fedce2e0c1ac4a2532b8d373ea5fd057fb47ab3a0",
+      "sha256": "ecc32a881eb391fc0d24d5e2fbb25bfb9b1c59b27ef320e88d878a32c2e926fc",
       "covers": "agent_keys"
     },
     "data/localized/my.json": {
-      "sha256": "b379b18adb027bdf84bb8335654ed329e0c1d65327e03919bd19a674793e926f",
+      "sha256": "565184336a37555e09c5e092fad56a1080f00a441780d42791fd61a8e73ecd9a",
       "covers": "agent_keys"
     },
     "data/localized/pa.json": {
-      "sha256": "e9540d09a6b3ce505a0ed60d01023e246321a2fb75bda601ca3fd59785edde64",
+      "sha256": "36714d7b1b09d51a42a1d06aa83c5463ec14ef9535fa78ba2c1400c325c975d3",
       "covers": "agent_keys"
     },
     "data/localized/pt.json": {
-      "sha256": "5893330d7814da729909a48196ff6ed4101530cf00cdeb5179211da64f79ae07",
+      "sha256": "507a9991f6559fe5d38d18194976c11826a9d4b0b8c8f7de6ad661bbf70515aa",
       "covers": "agent_keys"
     },
     "data/localized/ru.json": {
-      "sha256": "d7cb8a00d57c771554041648b665c8bd25dbfd23644ba3b03505256822ef8838",
+      "sha256": "4eec421134bc75c3d6887ae4e64e30a445ab5d4562b04c3980776a79cc2c1a53",
       "covers": "agent_keys"
     },
     "data/localized/sw.json": {
-      "sha256": "9a81d2bcefb9e32a7f6b7a60f35489df51b7263512729629db6fb33cb3b8f543",
+      "sha256": "197356d4b30916a8d6aab3bb162cb65e58217743d8c39e54d76395ee4fdf6b2c",
       "covers": "agent_keys"
     },
     "data/localized/ta.json": {
-      "sha256": "220471e4fd510e3391ebd3e721ac06d8c6dc61709959493eb15dd3bc9cac4b24",
+      "sha256": "28a2ba0af87eea540d68c705fd0da3d2d8eefa455cd26b5c8eb05c9d813e73de",
       "covers": "agent_keys"
     },
     "data/localized/te.json": {
-      "sha256": "57ddedbcb553118317c584294b0e0142b467cae77647604c011f1d0380d80d11",
+      "sha256": "898e8387e90efbb9df615bdee02917e61274ac69b38a09485fffd3d470472125",
       "covers": "agent_keys"
     },
     "data/localized/th.json": {
-      "sha256": "54fc6453717ffae858d6e60c3f96937b4cadbe9282dbc6638e7a58b1caa4f7f4",
+      "sha256": "b933e5fff92780106d43ebcce1ab2aff9014b2622bba29e93f6451ea57db113a",
       "covers": "agent_keys"
     },
     "data/localized/tr.json": {
-      "sha256": "cb18f4e16afb3414c3b08eede7562177c874aca1adc0b009823102e52394ba28",
+      "sha256": "8ea84607eee28794b31731db0233e3dd60ba118157d0bc9c19cbe7a403391867",
       "covers": "agent_keys"
     },
     "data/localized/uk.json": {
-      "sha256": "45654de495163b17c20b23a84373c7b519ee07756d9fe4662dcb45967a43133c",
+      "sha256": "786ab39c7db1de0570cc733faff6802a9bd0f3cf9394a2779ba40370c4a0f9e7",
       "covers": "agent_keys"
     },
     "data/localized/ur.json": {
-      "sha256": "19b9ddd1a26c4bd8c3160c2bd64ce12b5f3642acf7d8bfaed9053a0edaf380df",
+      "sha256": "3d5ee47c4daad2f01a06f1e39257a7709a6263b93748776ed9596488bdaf0621",
       "covers": "agent_keys"
     },
     "data/localized/vi.json": {
-      "sha256": "8058cfa746ba9fc3af6e7c33e2af6209e1f2db7abe2b0ce66affa52e0dd8a816",
+      "sha256": "edae04477f4769294b48c35e0e4456147bed670c395c970902b1f811129999da",
       "covers": "agent_keys"
     },
     "data/localized/yo.json": {
-      "sha256": "b8714f79edf8d59c66f0165ec633d6bb6c54be0408859a640fda09ab457c8aa0",
+      "sha256": "cef8922bb15e65195304db67f3a4fee86a7f41c38fd643a91c42e718e03d490d",
       "covers": "agent_keys"
     },
     "data/localized/zh.json": {
-      "sha256": "aa24b0100dc28f4c94a8e5d605c267173ffe095f8854dce192afdff6d9731cc9",
+      "sha256": "9d2514f9e0461aadae963703ec33b28de53952f3380fd566421b705aa6d759d0",
       "covers": "agent_keys"
     },
     "logic/conscience/prompts/fidelity_conscience.yml": {

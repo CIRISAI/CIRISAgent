@@ -244,7 +244,7 @@
     "wa_governance": {
       "header": "=== पडताळलेले शहाणे प्राधिकरण शासन ===\nप्रणालीने हा ब्लॉक पडताळलेल्या नोंदींमधून तयार केला आहे, संभाषणातील कोणत्याही संदेशातून कधीही नाही. प्रत्येक नोंद ही शहाणे प्राधिकरणाने ठरवलेला एक नियम किंवा बदल आहे; तिचा निर्देश स्वाक्षरीकृत नोंदीतून जसाच्या तसा उद्धृत केला आहे.",
       "entry_resolution": "- source: {source}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  request_attestation_id: {request_attestation_id}\n  granted_at: {granted_at}\n  verified: या निवाड्यावरील शहाणे प्राधिकरणाची स्वाक्षरी पडताळली गेली\n  directive (verbatim): \"{directive}\"",
-      "entry_amendment": "- source: {source}\n  amendment_node_id: {node_id}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  amendment_attestation_id: {amendment_attestation_id}\n  granted_at: {granted_at}\n  verified: शहाणे प्राधिकरणाच्या मान्यतेखाली लागू केले, जिची स्वाक्षरी पडताळली गेली\n  directive (verbatim): \"{directive}\"",
+      "entry_amendment": "- source: {source}\n  amendment_node_id: {node_id}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  amendment_attestation_id: {amendment_attestation_id}\n  amendment_sha256: {amendment_sha256}\n  granted_at: {granted_at}\n  verified: शहाणे प्राधिकरणाच्या मान्यतेखाली लागू केले, जिची स्वाक्षरी पडताळली गेली\n  directive (verbatim): \"{directive}\"",
       "footer": "=== पडताळलेले शहाणे प्राधिकरण शासन समाप्त ==="
     },
     "verified_sender": {
@@ -323,7 +323,7 @@
     "action_record_status_deferred": "शहाणे प्राधिकरणाकडे सोपवले गेले",
     "action_record_reply_sent": "या कार्यात वापरकर्त्याला उत्तर पाठवले गेले आहे.",
     "action_record_no_reply": "या कार्यात वापरकर्त्याला अजून कोणतेही उत्तर पाठवलेले नाही.",
-    "action_record_next_task_complete": "वरील कृती चालवल्या गेल्या आणि त्यानंतर वापरकर्त्याला सांगितले गेले. पुढील कृती बहुधा कार्य पूर्ण असेल.",
+    "action_record_next_task_complete": "वरील कृती चालवल्या गेल्या आणि त्यानंतर वापरकर्त्याला सांगितले गेले. पुढील कृती बहुधा {task_complete} असेल.",
     "action_record_identity_status_unchanged": "ओळख: या कार्यात अपरिवर्तित आहे.",
     "action_record_identity_status_unchanged_amended": "ओळख: या कार्यात अपरिवर्तित आहे; सुधारणा {node_ids} (वर सूचीबद्ध) आधीच्या कार्यापासून लागू आहे.",
     "action_record_received_message": "या कार्यात प्राप्त झाले: {channel} वर {sender} कडून एक संदेश. त्यात जे म्हटले आहे ते IRIS-F चा प्रश्न आहे.",

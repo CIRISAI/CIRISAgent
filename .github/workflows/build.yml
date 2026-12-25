@@ -140,7 +140,13 @@ jobs:
       # Add a check name here as its class reaches zero. Removing one is a
       # decision to let that defect back in, and should be argued for.
       - name: Localization value-integrity ratchet (repaired classes stay repaired)
-        run: python tools/dev/check_localization_integrity.py --fail-on placeholder-corrupt
+        # placeholder-parity since 3.1.3: a text without its {placeholder} loses what the engine puts there. 28 languages
+        # did not name an amendment's digest, and eleven told the agent an action that does not exist. The exceptions are
+        # screen texts nothing reads any more; they go with client 0.8, and the file with them.
+        run: >-
+          python tools/dev/check_localization_integrity.py
+          --fail-on placeholder-corrupt --fail-on placeholder-parity
+          --allow-file tools/dev/l10n_placeholder_exceptions.json
 
       # Compliance evidence must not drift behind or ahead of the code
       # (CIRISAgent#1002; NULLWORKS RC3 finding F7). `resolve()` proves an

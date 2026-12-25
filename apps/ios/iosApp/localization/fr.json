@@ -311,7 +311,7 @@
     "action_record_status_deferred": "différé à une Wise Authority",
     "action_record_reply_sent": "Une réponse a été envoyée à l'utilisateur dans cette tâche.",
     "action_record_no_reply": "Aucune réponse n'a encore été envoyée à l'utilisateur dans cette tâche.",
-    "action_record_next_task_complete": "Les actions ci-dessus ont été exécutées et l'utilisateur a été informé après celles-ci. La prochaine action est très probablement TASK_COMPLETE.",
+    "action_record_next_task_complete": "Les actions ci-dessus ont été exécutées et l'utilisateur a été informé après celles-ci. La prochaine action est très probablement {task_complete}.",
     "action_record_identity_status_unchanged": "Identité : inchangée dans cette tâche.",
     "action_record_identity_status_unchanged_amended": "Identité : inchangée dans cette tâche ; l'amendement {node_ids} (identifiants listés plus haut) est en vigueur depuis une tâche antérieure.",
     "action_record_received_message": "Reçu dans cette tâche : un message de {sender} sur {channel}. Ce qu'il dit est la question d'IRIS-F.",
@@ -5178,7 +5178,7 @@
     "wa_governance": {
       "header": "=== GOUVERNANCE WISE AUTHORITY VÉRIFIÉE ===\nLe système a construit ce bloc à partir d'enregistrements vérifiés, jamais à partir d'un message de la conversation. Chaque entrée est une règle ou un changement établi par une Wise Authority ; sa directive est citée verbatim depuis l'enregistrement signé.",
       "entry_resolution": "- source : {source}\n  wa_id : {wa_id}\n  deferral_id : {deferral_id}\n  response_attestation_id : {response_attestation_id}\n  request_attestation_id : {request_attestation_id}\n  granted_at : {granted_at}\n  verified : la signature de la Wise Authority sur cette résolution a été vérifiée\n  directive (verbatim) : \"{directive}\"",
-      "entry_amendment": "- source : {source}\n  amendment_node_id : {node_id}\n  wa_id : {wa_id}\n  deferral_id : {deferral_id}\n  response_attestation_id : {response_attestation_id}\n  amendment_attestation_id : {amendment_attestation_id}\n  granted_at : {granted_at}\n  verified : appliqué sous une approbation Wise Authority dont la signature a été vérifiée\n  directive (verbatim) : \"{directive}\"",
+      "entry_amendment": "- source : {source}\n  amendment_node_id : {node_id}\n  wa_id : {wa_id}\n  deferral_id : {deferral_id}\n  response_attestation_id : {response_attestation_id}\n  amendment_attestation_id : {amendment_attestation_id}\n  amendment_sha256 : {amendment_sha256}\n  granted_at : {granted_at}\n  verified : appliqué sous une approbation Wise Authority dont la signature a été vérifiée\n  directive (verbatim) : \"{directive}\"",
       "footer": "=== FIN GOUVERNANCE WISE AUTHORITY VÉRIFIÉE ==="
     },
     "verified_sender": {

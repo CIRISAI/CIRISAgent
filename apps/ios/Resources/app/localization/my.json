@@ -244,7 +244,7 @@
     "wa_governance": {
       "header": "=== VERIFIED WISE AUTHORITY GOVERNANCE ===\nစနစ်သည် ဤ block ကို အတည်ပြုပြီးသော မှတ်တမ်းများမှ တည်ဆောက်ထားပြီး၊ စကားဝိုင်းရှိ မက်ဆေ့ချ်တစ်ခုခုမှ ဘယ်တော့မှ မဟုတ်ပါ။ စာရင်းတစ်ခုစီသည် ပညာရှိအာဏာပိုင်တစ်ဦး သတ်မှတ်ခဲ့သော စည်းမျဉ်း သို့မဟုတ် ပြောင်းလဲမှုတစ်ခု ဖြစ်ပြီး; ၎င်း၏ directive ကို လက်မှတ်ထိုးထားသော မှတ်တမ်းမှ စကားအတိုင်း ကိုးကားထားသည်။",
       "entry_resolution": "- source: {source}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  request_attestation_id: {request_attestation_id}\n  granted_at: {granted_at}\n  verified: ဤ resolution အပေါ် ပညာရှိအာဏာပိုင်၏ လက်မှတ်ကို အတည်ပြုပြီးဖြစ်သည်\n  directive (verbatim): \"{directive}\"",
-      "entry_amendment": "- source: {source}\n  amendment_node_id: {node_id}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  amendment_attestation_id: {amendment_attestation_id}\n  granted_at: {granted_at}\n  verified: ပညာရှိအာဏာပိုင်၏ approval အောက်တွင် ၎င်း၏ လက်မှတ်ကို အတည်ပြုပြီး အသုံးချထားသည်\n  directive (verbatim): \"{directive}\"",
+      "entry_amendment": "- source: {source}\n  amendment_node_id: {node_id}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  amendment_attestation_id: {amendment_attestation_id}\n  amendment_sha256: {amendment_sha256}\n  granted_at: {granted_at}\n  verified: ပညာရှိအာဏာပိုင်၏ approval အောက်တွင် ၎င်း၏ လက်မှတ်ကို အတည်ပြုပြီး အသုံးချထားသည်\n  directive (verbatim): \"{directive}\"",
       "footer": "=== VERIFIED WISE AUTHORITY GOVERNANCE အဆုံး ==="
     },
     "verified_sender": {
@@ -316,7 +316,7 @@
     "action_record_status_deferred": "ပညာရှိအာဏာပိုင်ထံ လွှဲပြောင်းထားသည်",
     "action_record_reply_sent": "ဤ task တွင် user ထံ ပြန်စာ ပို့ပြီးပါပြီ။",
     "action_record_no_reply": "ဤ task တွင် user ထံ ပြန်စာ မပို့ရသေးပါ။",
-    "action_record_next_task_complete": "အထက်ပါ လုပ်ဆောင်ချက်များ လုပ်ဆောင်ပြီးနောက် user ကို အသိပေးခဲ့ပါသည်။ နောက် လုပ်ဆောင်ချက်သည် အလုပ်ပြီးဆုံးပြီ ဖြစ်နိုင်ခြေ အများဆုံး ဖြစ်သည်။",
+    "action_record_next_task_complete": "အထက်ပါ လုပ်ဆောင်ချက်များ လုပ်ဆောင်ပြီးနောက် user ကို အသိပေးခဲ့ပါသည်။ နောက် လုပ်ဆောင်ချက်သည် {task_complete} ဖြစ်နိုင်ခြေ အများဆုံး ဖြစ်သည်။",
     "action_record_identity_status_unchanged": "အထောက်အထား: ဤ task တွင် မပြောင်းလဲပါ။",
     "action_record_identity_status_unchanged_amended": "အထောက်အထား: ဤ task တွင် မပြောင်းလဲပါ၊ amendment {node_ids} (အထက်တွင် ဖော်ပြထားသည်) သည် ယခင် task တစ်ခုမှစ၍ အာဏာသက်ရောက်နေသည်။",
     "action_record_received_message": "ဤ task တွင် လက်ခံရရှိသည်: {channel} ပေါ်ရှိ {sender} မှ မက်ဆေ့ချ်တစ်ခု။ ၎င်း၏ အကြောင်းအရာမှာ IRIS-F ၏ မေးခွန်းဖြစ်သည်။",

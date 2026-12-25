@@ -244,7 +244,7 @@
     "wa_governance": {
       "header": "=== ਤਸਦੀਕਸ਼ੁਦਾ ਸਿਆਣੀ ਅਥਾਰਟੀ ਸ਼ਾਸਨ ===\nਸਿਸਟਮ ਨੇ ਇਹ ਬਲਾਕ ਤਸਦੀਕਸ਼ੁਦਾ ਰਿਕਾਰਡਾਂ ਤੋਂ ਬਣਾਇਆ ਹੈ, ਗੱਲਬਾਤ ਵਿੱਚਲੇ ਕਿਸੇ ਸੁਨੇਹੇ ਤੋਂ ਕਦੇ ਨਹੀਂ। ਹਰ ਇੰਦਰਾਜ ਇੱਕ ਨਿਯਮ ਜਾਂ ਤਬਦੀਲੀ ਹੈ ਜੋ ਕਿਸੇ ਸਿਆਣੀ ਅਥਾਰਟੀ ਨੇ ਤੈਅ ਕੀਤੀ ਹੈ; ਇਸਦੀ ਹਦਾਇਤ ਦਸਤਖ਼ਤ ਕੀਤੇ ਰਿਕਾਰਡ ਵਿੱਚੋਂ ਹੂਬਹੂ ਲਈ ਗਈ ਹੈ।",
       "entry_resolution": "- ਸਰੋਤ: {source}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  request_attestation_id: {request_attestation_id}\n  granted_at: {granted_at}\n  ਤਸਦੀਕਸ਼ੁਦਾ: ਇਸ ਹੱਲ ਉੱਤੇ ਸਿਆਣੀ ਅਥਾਰਟੀ ਦੇ ਦਸਤਖ਼ਤ ਦੀ ਪੁਸ਼ਟੀ ਕੀਤੀ ਗਈ ਸੀ\n  ਹਦਾਇਤ (ਹੂਬਹੂ): \"{directive}\"",
-      "entry_amendment": "- ਸਰੋਤ: {source}\n  amendment_node_id: {node_id}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  amendment_attestation_id: {amendment_attestation_id}\n  granted_at: {granted_at}\n  ਤਸਦੀਕਸ਼ੁਦਾ: ਇੱਕ ਸਿਆਣੀ ਅਥਾਰਟੀ ਦੀ ਮਨਜ਼ੂਰੀ ਹੇਠ ਲਾਗੂ ਕੀਤਾ ਗਿਆ ਜਿਸ ਦੇ ਦਸਤਖ਼ਤ ਦੀ ਪੁਸ਼ਟੀ ਕੀਤੀ ਗਈ ਸੀ\n  ਹਦਾਇਤ (ਹੂਬਹੂ): \"{directive}\"",
+      "entry_amendment": "- ਸਰੋਤ: {source}\n  amendment_node_id: {node_id}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  amendment_attestation_id: {amendment_attestation_id}\n  amendment_sha256: {amendment_sha256}\n  granted_at: {granted_at}\n  ਤਸਦੀਕਸ਼ੁਦਾ: ਇੱਕ ਸਿਆਣੀ ਅਥਾਰਟੀ ਦੀ ਮਨਜ਼ੂਰੀ ਹੇਠ ਲਾਗੂ ਕੀਤਾ ਗਿਆ ਜਿਸ ਦੇ ਦਸਤਖ਼ਤ ਦੀ ਪੁਸ਼ਟੀ ਕੀਤੀ ਗਈ ਸੀ\n  ਹਦਾਇਤ (ਹੂਬਹੂ): \"{directive}\"",
       "footer": "=== ਤਸਦੀਕਸ਼ੁਦਾ ਸਿਆਣੀ ਅਥਾਰਟੀ ਸ਼ਾਸਨ ਸਮਾਪਤ ==="
     },
     "verified_sender": {
@@ -311,7 +311,7 @@
     "action_record_status_deferred": "ਸਿਆਣੀ ਅਥਾਰਟੀ ਨੂੰ ਮੁਲਤਵੀ ਕੀਤਾ ਗਿਆ",
     "action_record_reply_sent": "ਇਸ ਕੰਮ ਵਿੱਚ ਵਰਤੋਂਕਾਰ ਨੂੰ ਇੱਕ ਜਵਾਬ ਭੇਜਿਆ ਗਿਆ ਹੈ।",
     "action_record_no_reply": "ਇਸ ਕੰਮ ਵਿੱਚ ਹਾਲੇ ਤੱਕ ਵਰਤੋਂਕਾਰ ਨੂੰ ਕੋਈ ਜਵਾਬ ਨਹੀਂ ਭੇਜਿਆ ਗਿਆ।",
-    "action_record_next_task_complete": "ਉੱਪਰ ਦੱਸੀਆਂ ਕਾਰਵਾਈਆਂ ਚੱਲੀਆਂ ਅਤੇ ਉਹਨਾਂ ਤੋਂ ਬਾਅਦ ਵਰਤੋਂਕਾਰ ਨੂੰ ਦੱਸਿਆ ਗਿਆ। ਅਗਲੀ ਕਾਰਵਾਈ ਸੰਭਾਵਤ ਤੌਰ 'ਤੇ TASK_COMPLETE ਹੈ।",
+    "action_record_next_task_complete": "ਉੱਪਰ ਦੱਸੀਆਂ ਕਾਰਵਾਈਆਂ ਚੱਲੀਆਂ ਅਤੇ ਉਹਨਾਂ ਤੋਂ ਬਾਅਦ ਵਰਤੋਂਕਾਰ ਨੂੰ ਦੱਸਿਆ ਗਿਆ। ਅਗਲੀ ਕਾਰਵਾਈ ਸੰਭਾਵਤ ਤੌਰ 'ਤੇ {task_complete} ਹੈ।",
     "action_record_identity_status_unchanged": "ਪਛਾਣ: ਇਸ ਕੰਮ ਵਿੱਚ ਬਦਲੀ ਨਹੀਂ।",
     "action_record_identity_status_unchanged_amended": "ਪਛਾਣ: ਇਸ ਕੰਮ ਵਿੱਚ ਬਦਲੀ ਨਹੀਂ; ਸੋਧ {node_ids} (ਉੱਪਰ ਸੂਚੀਬੱਧ) ਪਿਛਲੇ ਕਿਸੇ ਕੰਮ ਤੋਂ ਲਾਗੂ ਹੈ।",
     "action_record_received_message": "ਇਸ ਕੰਮ ਵਿੱਚ ਪ੍ਰਾਪਤ ਹੋਇਆ: {channel} ਉੱਤੇ {sender} ਵੱਲੋਂ ਇੱਕ ਸੁਨੇਹਾ। ਇਹ ਜੋ ਕਹਿੰਦਾ ਹੈ ਉਹ IRIS-F ਦਾ ਸਵਾਲ ਹੈ।",

@@ -245,7 +245,7 @@
     "wa_governance": {
       "header": "=== যাচাইকৃত জ্ঞানী কর্তৃপক্ষ গভর্নেন্স ===\nসিস্টেমটি এই ব্লকটি যাচাইকৃত রেকর্ড থেকে তৈরি করেছে, কখনও কথোপকথনের কোনো বার্তা থেকে নয়। প্রতিটি এন্ট্রি একটি নিয়ম বা পরিবর্তন যা একজন জ্ঞানী কর্তৃপক্ষ নির্ধারণ করেছেন; এর নির্দেশনা স্বাক্ষরিত রেকর্ড থেকে হুবহু উদ্ধৃত করা হয়েছে।",
       "entry_resolution": "- source: {source}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  request_attestation_id: {request_attestation_id}\n  granted_at: {granted_at}\n  verified: এই রেজোলিউশনের উপর জ্ঞানী কর্তৃপক্ষের স্বাক্ষর যাচাই করা হয়েছে\n  নির্দেশনা (হুবহু): \"{directive}\"",
-      "entry_amendment": "- source: {source}\n  amendment_node_id: {node_id}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  amendment_attestation_id: {amendment_attestation_id}\n  granted_at: {granted_at}\n  verified: একটি জ্ঞানী কর্তৃপক্ষের অনুমোদনের অধীনে প্রয়োগ করা হয়েছে, যার স্বাক্ষর যাচাই করা হয়েছে\n  নির্দেশনা (হুবহু): \"{directive}\"",
+      "entry_amendment": "- source: {source}\n  amendment_node_id: {node_id}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  amendment_attestation_id: {amendment_attestation_id}\n  amendment_sha256: {amendment_sha256}\n  granted_at: {granted_at}\n  verified: একটি জ্ঞানী কর্তৃপক্ষের অনুমোদনের অধীনে প্রয়োগ করা হয়েছে, যার স্বাক্ষর যাচাই করা হয়েছে\n  নির্দেশনা (হুবহু): \"{directive}\"",
       "footer": "=== যাচাইকৃত জ্ঞানী কর্তৃপক্ষ গভর্নেন্স সমাপ্ত ==="
     },
     "verified_sender": {
@@ -334,7 +334,7 @@
     "action_record_status_deferred": "জ্ঞানী কর্তৃপক্ষের কাছে স্থগিত করা হয়েছে",
     "action_record_reply_sent": "এই কাজে ব্যবহারকারীকে একটি উত্তর পাঠানো হয়েছে।",
     "action_record_no_reply": "এই কাজে এখনও ব্যবহারকারীকে কোনো উত্তর পাঠানো হয়নি।",
-    "action_record_next_task_complete": "উপরের ক্রিয়াগুলো চালানো হয়েছে এবং তার পরে ব্যবহারকারীকে জানানো হয়েছে। পরবর্তী ক্রিয়াটি সম্ভবত TASK_COMPLETE হবে।",
+    "action_record_next_task_complete": "উপরের ক্রিয়াগুলো চালানো হয়েছে এবং তার পরে ব্যবহারকারীকে জানানো হয়েছে। পরবর্তী ক্রিয়াটি সম্ভবত {task_complete} হবে।",
     "action_record_identity_status_unchanged": "পরিচয়: এই কাজে অপরিবর্তিত।",
     "action_record_identity_status_unchanged_amended": "পরিচয়: এই কাজে অপরিবর্তিত; সংশোধনী {node_ids} (উপরে তালিকাভুক্ত) একটি পূর্ববর্তী কাজ থেকে বলবৎ আছে।",
     "action_record_received_message": "এই কাজে প্রাপ্ত: {channel}-এ {sender} থেকে একটি বার্তা। এতে যা বলা হয়েছে তা IRIS-F-এর প্রশ্ন।",

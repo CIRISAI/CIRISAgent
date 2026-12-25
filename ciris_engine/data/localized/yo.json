@@ -244,7 +244,7 @@
     "wa_governance": {
       "header": "=== ÌṢAKÓSO ALÁṢẸ ỌLỌ́GBỌ́N TÍ A JẸ́RÌÍSÍ ===\nSístẹ́mù kọ́ àpólá yìí láti inú àwọn àkọsílẹ̀ tí a jẹ́rìísí, kì í ṣe láti inú ọ̀rọ̀ kan nínú ìfọ̀rọ̀wérọ̀ rí. Ọ̀kọ̀ọ̀kan ìwọlé jẹ́ òfin tàbí àyípadà tí Aláṣẹ Ọlọ́gbọ́n ṣètò; a fa ìtọ́ni rẹ̀ yọ ní ọ̀rọ̀-gan-an láti inú àkọsílẹ̀ tí a fọwọ́ sí.",
       "entry_resolution": "- source: {source}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  request_attestation_id: {request_attestation_id}\n  granted_at: {granted_at}\n  jẹ́rìísí: a ti fi ìdí ìbúwọlú Aláṣẹ Ọlọ́gbọ́n múlẹ̀ lórí ìpinnu yìí\n  ìtọ́ni (ní ọ̀rọ̀-gan-an): \"{directive}\"",
-      "entry_amendment": "- source: {source}\n  amendment_node_id: {node_id}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  amendment_attestation_id: {amendment_attestation_id}\n  granted_at: {granted_at}\n  jẹ́rìísí: a lò lábẹ́ ìfọwọ́sí Aláṣẹ Ọlọ́gbọ́n kan tí a ti fi ìdí ìbúwọlú rẹ̀ múlẹ̀\n  ìtọ́ni (ní ọ̀rọ̀-gan-an): \"{directive}\"",
+      "entry_amendment": "- source: {source}\n  amendment_node_id: {node_id}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  amendment_attestation_id: {amendment_attestation_id}\n  amendment_sha256: {amendment_sha256}\n  granted_at: {granted_at}\n  jẹ́rìísí: a lò lábẹ́ ìfọwọ́sí Aláṣẹ Ọlọ́gbọ́n kan tí a ti fi ìdí ìbúwọlú rẹ̀ múlẹ̀\n  ìtọ́ni (ní ọ̀rọ̀-gan-an): \"{directive}\"",
       "footer": "=== ÌPARÍ ÌṢAKÓSO ALÁṢẸ ỌLỌ́GBỌ́N TÍ A JẸ́RÌÍSÍ ==="
     },
     "verified_sender": {
@@ -315,7 +315,7 @@
     "action_record_status_deferred": "a fi lélẹ̀ sí Aláṣẹ Ọlọ́gbọ́n kan",
     "action_record_reply_sent": "A ti fi èsì kan ránṣẹ́ sí olùlò nínú iṣẹ́ yìí.",
     "action_record_no_reply": "Kò tíì sí èsì kankan tí a fi ránṣẹ́ sí olùlò nínú iṣẹ́ yìí.",
-    "action_record_next_task_complete": "Àwọn iṣẹ́ tí ó wà lókè ti ṣiṣẹ́, a sì sọ fún olùmúlò lẹ́yìn wọn. Ó ṣeéṣe jù lọ pé iṣẹ́ tó kàn yóò jẹ́ IṢẸ́_TI_PARÍ.",
+    "action_record_next_task_complete": "Àwọn iṣẹ́ tí ó wà lókè ti ṣiṣẹ́, a sì sọ fún olùmúlò lẹ́yìn wọn. Ó ṣeéṣe jù lọ pé iṣẹ́ tó kàn yóò jẹ́ {task_complete}.",
     "action_record_identity_status_unchanged": "Ìdánimọ̀: kò yí padà nínú iṣẹ́ yìí.",
     "action_record_identity_status_unchanged_amended": "Ìdánimọ̀: kò yí padà nínú iṣẹ́ yìí; àtúnṣe {node_ids} (tí a kọ sílẹ̀ lókè) wà ní agbára láti inú iṣẹ́ àtijọ́ kan.",
     "action_record_received_message": "A gbà nínú iṣẹ́ yìí: ìfiránṣẹ́ kan láti ọ̀dọ̀ {sender} lórí {channel}. Ohun tí ó sọ ni ìbéèrè IRIS-F.",

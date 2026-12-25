@@ -316,7 +316,7 @@
     "action_record_status_deferred": "limeahirishwa kwa Wise Authority",
     "action_record_reply_sent": "Jibu limetumwa kwa mtumiaji katika kazi hii.",
     "action_record_no_reply": "Hakuna jibu lililotumwa kwa mtumiaji katika kazi hii bado.",
-    "action_record_next_task_complete": "Vitendo vilivyo hapo juu vilitekelezwa, na mtumiaji aliambiwa baada ya vitendo hivyo kutekelezwa. Kitendo kinachofuata kuna uwezekano mkubwa kuwa ni KAZI_IMEKAMILIKA.",
+    "action_record_next_task_complete": "Vitendo vilivyo hapo juu vilitekelezwa, na mtumiaji aliambiwa baada ya vitendo hivyo kutekelezwa. Kitendo kinachofuata kuna uwezekano mkubwa kuwa ni {task_complete}.",
     "action_record_identity_status_unchanged": "Utambulisho: haujabadilika katika kazi hii.",
     "action_record_identity_status_unchanged_amended": "Utambulisho: haujabadilika katika kazi hii; marekebisho {node_ids} (yaliyoorodheshwa hapo juu) yanatumika kutoka kazi ya awali.",
     "action_record_received_message": "Imepokelewa katika kazi hii: ujumbe kutoka kwa {sender} kwenye {channel}. Kile kinachosema ni swali la IRIS-F.",
@@ -5153,7 +5153,7 @@
     "wa_governance": {
       "header": "=== UTAWALA ULIOTHIBITISHWA WA WISE AUTHORITY ===\nMfumo ulijenga kizuizi hiki kutoka kwa rekodi zilizothibitishwa, kamwe si kutoka kwa ujumbe katika mazungumzo. Kila kipengele ni kanuni au badiliko ambalo Wise Authority iliweka; agizo lake limenukuliwa kama lilivyo kutoka kwenye rekodi iliyotiwa saini.",
       "entry_resolution": "- chanzo: {source}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  request_attestation_id: {request_attestation_id}\n  granted_at: {granted_at}\n  imethibitishwa: sahihi ya Wise Authority kwenye azimio hili ilithibitishwa\n  agizo (kama lilivyo): \"{directive}\"",
-      "entry_amendment": "- chanzo: {source}\n  amendment_node_id: {node_id}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  amendment_attestation_id: {amendment_attestation_id}\n  granted_at: {granted_at}\n  imethibitishwa: ilitumika chini ya idhini ya Wise Authority ambayo sahihi yake ilithibitishwa\n  agizo (kama lilivyo): \"{directive}\"",
+      "entry_amendment": "- chanzo: {source}\n  amendment_node_id: {node_id}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  amendment_attestation_id: {amendment_attestation_id}\n  amendment_sha256: {amendment_sha256}\n  granted_at: {granted_at}\n  imethibitishwa: ilitumika chini ya idhini ya Wise Authority ambayo sahihi yake ilithibitishwa\n  agizo (kama lilivyo): \"{directive}\"",
       "footer": "=== MWISHO WA UTAWALA ULIOTHIBITISHWA WA WISE AUTHORITY ==="
     },
     "verified_sender": {

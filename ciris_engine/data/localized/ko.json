@@ -316,7 +316,7 @@
     "action_record_status_deferred": "Wise Authority에게 연기됨",
     "action_record_reply_sent": "이 작업에서 사용자에게 답변이 전송되었습니다.",
     "action_record_no_reply": "이 작업에서는 아직 사용자에게 답변이 전송되지 않았습니다.",
-    "action_record_next_task_complete": "위의 작업들이 실행되었고, 그 이후 사용자에게 전달되었습니다. 다음 작업은 TASK_COMPLETE일 가능성이 높습니다.",
+    "action_record_next_task_complete": "위의 작업들이 실행되었고, 그 이후 사용자에게 전달되었습니다. 다음 작업은 {task_complete}일 가능성이 높습니다.",
     "action_record_identity_status_unchanged": "신원: 이 작업에서 변경 없음.",
     "action_record_identity_status_unchanged_amended": "신원: 이 작업에서 변경 없음; 위에서 나열된 개정 {node_ids}는 이전 작업부터 발효 중입니다.",
     "action_record_received_message": "이 작업에서 수신됨: {channel}에서 {sender}가 보낸 메시지. 그 내용은 IRIS-F의 질문입니다.",
@@ -5153,7 +5153,7 @@
     "wa_governance": {
       "header": "=== 검증된 WISE AUTHORITY 거버넌스 ===\n이 블록은 시스템이 검증된 기록으로부터 구성한 것이며, 대화 중 메시지로부터 구성된 것이 아닙니다. 각 항목은 Wise Authority가 설정한 규칙 또는 변경 사항이며, 그 지침은 서명된 기록에서 있는 그대로 인용됩니다.",
       "entry_resolution": "- source: {source}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  request_attestation_id: {request_attestation_id}\n  granted_at: {granted_at}\n  verified: 이 결의에 대한 Wise Authority의 서명이 검증됨\n  directive (verbatim): \"{directive}\"",
-      "entry_amendment": "- source: {source}\n  amendment_node_id: {node_id}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  amendment_attestation_id: {amendment_attestation_id}\n  granted_at: {granted_at}\n  verified: 서명이 검증된 Wise Authority 승인에 따라 적용됨\n  directive (verbatim): \"{directive}\"",
+      "entry_amendment": "- source: {source}\n  amendment_node_id: {node_id}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  amendment_attestation_id: {amendment_attestation_id}\n  amendment_sha256: {amendment_sha256}\n  granted_at: {granted_at}\n  verified: 서명이 검증된 Wise Authority 승인에 따라 적용됨\n  directive (verbatim): \"{directive}\"",
       "footer": "=== 검증된 WISE AUTHORITY 거버넌스 종료 ==="
     },
     "verified_sender": {

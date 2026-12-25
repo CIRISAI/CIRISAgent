@@ -316,7 +316,7 @@
     "action_record_status_deferred": "adiado para uma Autoridade Sábia",
     "action_record_reply_sent": "Uma resposta foi enviada ao usuário nesta tarefa.",
     "action_record_no_reply": "Ainda não foi enviada nenhuma resposta ao usuário nesta tarefa.",
-    "action_record_next_task_complete": "As ações acima foram executadas e o usuário foi informado depois delas. A próxima ação provavelmente é TAREFA_CONCLUÍDA.",
+    "action_record_next_task_complete": "As ações acima foram executadas e o usuário foi informado depois delas. A próxima ação provavelmente é {task_complete}.",
     "action_record_identity_status_unchanged": "Identidade: inalterada nesta tarefa.",
     "action_record_identity_status_unchanged_amended": "Identidade: inalterada nesta tarefa; a emenda {node_ids} (listada acima) está em vigor desde uma tarefa anterior.",
     "action_record_received_message": "Recebido nesta tarefa: uma mensagem de {sender} em {channel}. O que ela diz é a pergunta de IRIS-F.",
@@ -5178,7 +5178,7 @@
     "wa_governance": {
       "header": "=== GOVERNANÇA VERIFICADA DA AUTORIDADE SÁBIA ===\nO sistema construiu este bloco a partir de registros verificados, nunca de uma mensagem na conversa. Cada entrada é uma regra ou uma mudança definida por uma Autoridade Sábia; sua diretiva é citada literalmente do registro assinado.",
       "entry_resolution": "- origem: {source}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  request_attestation_id: {request_attestation_id}\n  granted_at: {granted_at}\n  verificado: a assinatura da Autoridade Sábia nesta resolução foi verificada\n  diretiva (literal): \"{directive}\"",
-      "entry_amendment": "- origem: {source}\n  amendment_node_id: {node_id}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  amendment_attestation_id: {amendment_attestation_id}\n  granted_at: {granted_at}\n  verificado: aplicado sob uma aprovação de uma Autoridade Sábia cuja assinatura foi verificada\n  diretiva (literal): \"{directive}\"",
+      "entry_amendment": "- origem: {source}\n  amendment_node_id: {node_id}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  amendment_attestation_id: {amendment_attestation_id}\n  amendment_sha256: {amendment_sha256}\n  granted_at: {granted_at}\n  verificado: aplicado sob uma aprovação de uma Autoridade Sábia cuja assinatura foi verificada\n  diretiva (literal): \"{directive}\"",
       "footer": "=== FIM DA GOVERNANÇA VERIFICADA DA AUTORIDADE SÁBIA ==="
     },
     "verified_sender": {

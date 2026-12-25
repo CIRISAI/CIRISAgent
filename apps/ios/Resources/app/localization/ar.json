@@ -323,7 +323,7 @@
     "action_record_status_deferred": "مؤجَّل إلى السلطة الحكيمة",
     "action_record_reply_sent": "تم إرسال رد إلى المستخدم في هذه المهمة.",
     "action_record_no_reply": "لم يُرسَل أي رد إلى المستخدم في هذه المهمة بعد.",
-    "action_record_next_task_complete": "الإجراءات أعلاه نُفِّذت وتم إبلاغ المستخدم بعدها. الإجراء التالي على الأرجح هو اكتملت المهمة.",
+    "action_record_next_task_complete": "الإجراءات أعلاه نُفِّذت وتم إبلاغ المستخدم بعدها. الإجراء التالي على الأرجح هو {task_complete}.",
     "action_record_identity_status_unchanged": "الهوية: دون تغيير في هذه المهمة.",
     "action_record_identity_status_unchanged_amended": "الهوية: دون تغيير في هذه المهمة؛ التعديل {node_ids} (المدرَج أعلاه) سارٍ منذ مهمة سابقة.",
     "action_record_received_message": "تم الاستلام في هذه المهمة: رسالة من {sender} عبر {channel}. ما تقوله هو سؤال IRIS-F.",
@@ -5153,7 +5153,7 @@
     "wa_governance": {
       "header": "=== حوكمة السلطة الحكيمة المتحقَّق منها ===\nبنى النظام هذه الكتلة من سجلات متحقَّق منها، لا من رسالة في المحادثة أبداً. كل إدخال هو قاعدة أو تغيير وضعته السلطة الحكيمة؛ ويُقتبس توجيهه حرفيًا من السجل الموقَّع.",
       "entry_resolution": "- المصدر: {source}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  request_attestation_id: {request_attestation_id}\n  granted_at: {granted_at}\n  متحقَّق: تم التحقق من توقيع السلطة الحكيمة على هذا القرار\n  التوجيه (حرفيًا): \"{directive}\"",
-      "entry_amendment": "- المصدر: {source}\n  amendment_node_id: {node_id}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  amendment_attestation_id: {amendment_attestation_id}\n  granted_at: {granted_at}\n  متحقَّق: طُبِّق بموجب موافقة من السلطة الحكيمة تم التحقق من توقيعها\n  التوجيه (حرفيًا): \"{directive}\"",
+      "entry_amendment": "- المصدر: {source}\n  amendment_node_id: {node_id}\n  wa_id: {wa_id}\n  deferral_id: {deferral_id}\n  response_attestation_id: {response_attestation_id}\n  amendment_attestation_id: {amendment_attestation_id}\n  amendment_sha256: {amendment_sha256}\n  granted_at: {granted_at}\n  متحقَّق: طُبِّق بموجب موافقة من السلطة الحكيمة تم التحقق من توقيعها\n  التوجيه (حرفيًا): \"{directive}\"",
       "footer": "=== نهاية حوكمة السلطة الحكيمة المتحقَّق منها ==="
     },
     "verified_sender": {

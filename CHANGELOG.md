@@ -5,6 +5,11 @@ All notable changes to CIRIS Agent will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **Your own AI provider is asked first.** If you use a provider of your own, or a model on your own computer, and are signed in with Google or Apple, CIRIS's hosted AI stands by for when yours fails. It was asked whenever it answered faster, so most messages could go to it. The order you set under AI settings is followed now, too.
+
 ## [3.1.2] - 2026-12-24
 
 The agent on ciris-server 0.7.8 and ciris-client 0.7.2.

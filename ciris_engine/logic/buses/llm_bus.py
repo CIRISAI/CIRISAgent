@@ -1635,12 +1635,18 @@ class LLMBus(BaseBus[LLMService]):
         return True
 
     def _get_service_priority_and_metadata(self, service: Any) -> Tuple[int, JSONDict]:
-        """Get priority value and metadata for a service."""
+        """Get priority value and metadata for a service.
+
+        The registry files a provider under its `service_name` and only one without a name under class + id
+        (`ServiceRegistry.register_service`). Looking for the id alone found no real provider: all of them came out
+        at the highest priority, so CIRIS's hosted fallback was asked whenever it was faster than the person's own.
+        """
+        name = self._get_service_name(service)
         provider_info = self.service_registry.get_provider_info(service_type=ServiceType.LLM)
         priority_map = {"CRITICAL": 0, "HIGH": 1, "NORMAL": 2, "LOW": 3, "FALLBACK": 9}
 
         for providers in provider_info.get("services", {}).get(ServiceType.LLM, []):
-            if providers["name"].endswith(str(id(service))):
+            if providers["name"] == name or providers["name"].endswith(str(id(service))):
                 priority_value = priority_map.get(providers["priority"], 2)
                 service_metadata = providers.get("metadata", {})
                 return priority_value, service_metadata

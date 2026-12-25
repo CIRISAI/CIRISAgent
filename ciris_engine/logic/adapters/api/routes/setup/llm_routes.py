@@ -32,12 +32,7 @@ router = APIRouter()
 
 
 async def _require_setup_or_auth(request: Request) -> None:
-    """Allow access during first-run OR with valid authentication.
-
-    This enables the LLM validation/listing endpoints to work both:
-    1. During setup (no auth required)
-    2. From Settings screen (auth required)
-    """
+    """Allow access during first-run OR with any valid session: for what everybody who uses this agent may read."""
     if _is_setup_allowed_without_auth():
         # First-run - no auth needed
         return
@@ -59,7 +54,8 @@ async def _require_setup_or_admin(request: Request) -> None:
     """Allow access during first-run OR with admin authentication post-setup.
 
     Used for endpoints that perform privileged side effects (e.g. spawning
-    a local inference server subprocess). During setup the wizard runs
+    a local inference server subprocess), connect where the caller says, or
+    change a setting of the agent. During setup the wizard runs
     without auth, but once setup is complete we require ADMIN role — regular
     observers must not be able to trigger background process launches.
     """
@@ -208,18 +204,19 @@ async def get_provider_models(provider_id: str) -> SuccessResponse[Dict[str, Any
         )
 
 
-@router.post("/validate-llm", dependencies=[SetupOrAuthDep])
+@router.post("/validate-llm", dependencies=[SetupOrAdminDep])
 async def validate_llm(config: LLMValidationRequest) -> SuccessResponse[LLMValidationResponse]:
     """Validate LLM configuration.
 
     Tests the provided LLM configuration by attempting a connection.
-    Accessible without auth during first-run, or with auth after setup.
+    Accessible without auth during first-run, or with an admin's session after setup: like the two below, it makes
+    this machine connect to where the caller says.
     """
     validation_result = await _validate_llm_connection(config)
     return SuccessResponse(data=validation_result)
 
 
-@router.post("/list-models", dependencies=[SetupOrAuthDep])
+@router.post("/list-models", dependencies=[SetupOrAdminDep])
 async def list_models(config: LLMValidationRequest) -> SuccessResponse[ListModelsResponse]:
     """List available models from a provider's live API.
 
@@ -228,13 +225,13 @@ async def list_models(config: LLMValidationRequest) -> SuccessResponse[ListModel
     for CIRIS compatibility annotations.
 
     Falls back to static capabilities data if the live query fails.
-    Accessible without auth during first-run, or with auth after setup.
+    Accessible without auth during first-run, or with an admin's session after setup.
     """
     result = await _list_models_for_provider(config)
     return SuccessResponse(data=result)
 
 
-@router.post("/discover-local-llm", dependencies=[SetupOrAuthDep])
+@router.post("/discover-local-llm", dependencies=[SetupOrAdminDep])
 async def discover_local_llm(
     request: DiscoverLocalLLMRequest = DiscoverLocalLLMRequest(),
 ) -> SuccessResponse[DiscoverLocalLLMResponse]:
@@ -251,7 +248,7 @@ async def discover_local_llm(
     - 11434 (Ollama), 1234 (LM Studio), 8000 (vLLM), 8080 (llama.cpp/LocalAI)
 
     Returns discovered servers with model counts and names.
-    Accessible without auth during first-run, or with auth after setup.
+    Accessible without auth during first-run, or with an admin's session after setup.
     """
     from .llm_discovery import discover_local_llm_servers
 

@@ -35,7 +35,7 @@ async def test_link_and_unlink_oauth_account_route():
         wa = WACertificate(
             wa_id="wa-2025-06-24-API0A1",
             name="API User",
-            role=WARole.AUTHORITY,
+            role=WARole.ROOT,
             pubkey=auth_service._encode_public_key(public_key),
             jwt_kid="api-user-kid",
             scopes_json='["read:any"]',

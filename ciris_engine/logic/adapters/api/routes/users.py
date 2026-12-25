@@ -800,12 +800,10 @@ async def link_oauth_account(
     """
     Link an OAuth identity to an existing user.
 
-    Users can link accounts to themselves without special permissions.
-    Only SYSTEM_ADMIN can link accounts to other users.
+    Only SYSTEM_ADMIN, to one's own account too: this route takes the identity as it is written, and nothing here
+    shows that it is the caller's. A person links their own account by signing in with it (the node does that).
     """
-    # Check permissions: users can link to their own account, SYSTEM_ADMIN can link to any
-    if user_id != auth.user_id:
-        await check_permissions([PERMISSION_USERS_WRITE])(auth, auth_service)
+    await check_permissions([PERMISSION_USERS_WRITE])(auth, auth_service)
 
     user = await auth_service.link_user_oauth(
         wa_id=user_id,

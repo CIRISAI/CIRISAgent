@@ -24,7 +24,7 @@ from ciris_engine.schemas.consent.core import DSARExportFormat
 
 from ..auth import get_current_user
 from ..models import StandardResponse, TokenData
-from .dsar import _get_dsar_record, _store_dsar_ticket
+from .dsar import _get_dsar_record, _store_dsar_ticket, may_act_for
 
 # Type alias for authenticated user dependency (S8410 compliance)
 CurrentUserDep = Annotated[TokenData, Depends(get_current_user)]
@@ -95,6 +95,17 @@ class CancellationResponse(BaseModel):
     message: str
 
 
+def _record_for(ticket_id: str, caller: TokenData) -> Dict[str, Any]:
+    """The request, or 404: one that is missing and one about somebody else are not told apart."""
+    record = _get_dsar_record(ticket_id)
+    if not record or not may_act_for(caller, record.get("user_identifier")):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Multi-source DSAR ticket {ticket_id} not found",
+        )
+    return record
+
+
 def _initialize_orchestrator(req: Request) -> DSAROrchestrator:
     """Initialize DSAR orchestrator with all dependencies.
 
@@ -153,6 +164,7 @@ def _initialize_orchestrator(req: Request) -> DSAROrchestrator:
     "",
     responses={
         400: {"description": "Bad request - corrections field required for correction requests"},
+        403: {"description": "Neither the person themself nor an administrator"},
         500: {"description": "Multi-source DSAR orchestration or persistence failed"},
         503: {"description": "Tool bus or memory bus not available"},
     },
@@ -170,7 +182,7 @@ async def submit_multi_source_dsar(
     - REST APIs
     - HL7 systems (future)
 
-    Requires authentication (admin or authorized user).
+    Requires a session: an admin's, or the person's own for their own data.
 
     Returns aggregated results from all sources.
     """
@@ -179,6 +191,12 @@ async def submit_multi_source_dsar(
     from ciris_engine.logic.utils.log_sanitizer import sanitize_email, sanitize_for_log
 
     logger = logging.getLogger(__name__)
+
+    if not may_act_for(current_user, request.user_identifier):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the person themself or an administrator can request this data",
+        )
 
     # Generate ticket ID and request ID
     ticket_id = f"MDSAR-{datetime.now(timezone.utc).strftime('%Y%m%d')}-{uuid.uuid4().hex[:8].upper()}"
@@ -355,12 +373,7 @@ async def get_multi_source_status(
 
     Returns current progress across all data sources.
     """
-    record = _get_dsar_record(ticket_id)
-    if not record:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Multi-source DSAR ticket {ticket_id} not found",
-        )
+    record = _record_for(ticket_id, current_user)
 
     # Extract package data if available
     package_data = record.get("access_package")
@@ -417,12 +430,7 @@ async def get_partial_results(
     Note: Current implementation completes all sources instantly,
     but this endpoint supports future async multi-source operations.
     """
-    record = _get_dsar_record(ticket_id)
-    if not record:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Multi-source DSAR ticket {ticket_id} not found",
-        )
+    record = _record_for(ticket_id, current_user)
 
     # Extract package data
     package_data = record.get("access_package", {})
@@ -467,12 +475,7 @@ async def cancel_multi_source_request(
     Note: Current implementation completes requests instantly,
     so cancellation may not be possible for most requests.
     """
-    record = _get_dsar_record(ticket_id)
-    if not record:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Multi-source DSAR ticket {ticket_id} not found",
-        )
+    record = _record_for(ticket_id, current_user)
 
     if record["status"] == "completed":
         return StandardResponse(

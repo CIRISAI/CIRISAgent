@@ -182,3 +182,8 @@ async def get_current_user(request: Request, token: Optional[str] = Depends(secu
             detail=f"Token validation failed: {str(e)}",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+
+async def optional_current_user(request: Request, token: Optional[str] = Depends(security)) -> Optional[TokenData]:
+    """The caller of a route that is open to anybody: None without a session. A session that does not hold is refused."""
+    return await get_current_user(request, token) if token else None

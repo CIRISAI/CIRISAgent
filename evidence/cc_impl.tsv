@@ -270,6 +270,11 @@ decimal_id	claim_id	repo	path#symbol	status
 # unauthenticated caller. get_auth_context is deliberately NOT a separate row —
 # this composes it, and registering both would be padding.
 8.8.5	CLM-await-role-gate-on-routes	CIRISAgent	ciris_engine/logic/adapters/api/dependencies/auth.py#require_role	impl
+# Every route is walked: it asks who is calling, or stands in a list with the reason why not. What a signed-in
+# person who is no admin reads, writes into and asks for is their own (3.1.3).
+8.8.5	CLM-await-role-gate-on-routes	CIRISAgent	tests/adapters/api/test_every_route_asks_who_is_calling.py#test_every_route_asks_who_is_calling_or_says_why_not	impl
+8.8.5	CLM-await-role-gate-on-routes	CIRISAgent	tests/adapters/api/test_nobody_acts_for_somebody_else.py#test_nobody_but_an_admin_writes_into_a_room_that_is_not_theirs	impl
+8.8.5	CLM-await-role-gate-on-routes	CIRISAgent	tests/adapters/api/test_dsar_who_asks.py#test_a_request_about_somebody_else_is_written_down_and_nothing_more	impl
 # Revocation is checked FIRST, before any comparison, with a persist point-lookup
 # fallback so a revoked token stays revoked across a restart that precedes the
 # async cache load; survivors are compared with hmac.compare_digest. Without it,

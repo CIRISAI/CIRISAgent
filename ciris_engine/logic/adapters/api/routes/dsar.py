@@ -32,11 +32,13 @@ from ciris_engine.schemas.consent.core import (
     DSARExportPackage,
 )
 
-from ..auth import get_current_user
+from ..auth import get_current_user, optional_current_user
 from ..models import StandardResponse, TokenData
+from .tickets import _sees_every_ticket
 
 # Type alias for authenticated user dependency (S8410 compliance)
 CurrentUserDep = Annotated[TokenData, Depends(get_current_user)]
+CallerDep = Annotated[Optional[TokenData], Depends(optional_current_user)]
 
 router = APIRouter(prefix="/dsar", tags=["DSAR"])
 
@@ -95,6 +97,16 @@ def _ticket_to_dsar_record(ticket: dict[str, Any]) -> dict[str, Any]:
         "access_package": metadata.get("access_package"),
         "export_package": metadata.get("export_package"),
     }
+
+
+def may_act_for(caller: Optional[TokenData], person: Optional[str]) -> bool:
+    """Is the caller the person whose data this is about, or an admin of this agent?
+
+    A person has one id here, the one their session proves. A name or an address in the request proves nothing.
+    """
+    if caller is None or not person:
+        return False
+    return _sees_every_ticket(caller.role) or (bool(caller.user_id) and person == caller.user_id)
 
 
 def _get_dsar_record(ticket_id: str) -> Optional[dict[str, Any]]:
@@ -384,32 +396,33 @@ def _build_response_message(
 async def submit_dsar(
     request: DSARRequest,
     req: Request,
+    caller: CallerDep,
 ) -> StandardResponse:
     """
     Submit a Data Subject Access Request (DSAR).
 
     This endpoint handles GDPR Article 15-22 rights:
-    - Right of access (Article 15) - INSTANT automated response with full data
+    - Right of access (Article 15)
     - Right to rectification (Article 16)
     - Right to erasure / "right to be forgotten" (Article 17) - Triggers decay protocol
-    - Right to data portability (Article 20) - INSTANT automated export
+    - Right to data portability (Article 20)
+
+    Anybody may ask, with or without an account here. Who asks for their own data with their own session, and an
+    admin, is answered at once: access and export with the data, deletion by starting the decay protocol. Every
+    other request is written down and reviewed first: nothing is handed out and nothing is deleted on the word of
+    somebody who has not shown who they are.
 
     DELETE requests trigger Consensual Evolution Protocol:
     - Immediate identity severance
     - 90-day pattern decay
     - Safety patterns may be retained (anonymized)
 
-    ACCESS and EXPORT requests use automated DSAR service for instant responses.
-
     Returns a ticket ID for tracking the request.
     """
     # Generate unique ticket ID
     ticket_id = f"DSAR-{datetime.now(timezone.utc).strftime('%Y%m%d')}-{uuid.uuid4().hex[:8].upper()}"
 
-    # Calculate timestamps and metadata
     submitted_at = datetime.now(timezone.utc)
-    is_automated = request.request_type in ["access", "export"]
-    estimated_completion = _calculate_estimated_completion(is_automated, request.urgent, submitted_at)
 
     # Initialize services
     consent_manager, dsar_automation = _initialize_services(req)
@@ -419,15 +432,18 @@ async def submit_dsar(
     export_package = None
     decay_status = None
 
-    if request.request_type == "access" and request.user_identifier:
-        access_package = await _handle_access_request(dsar_automation, request.user_identifier, ticket_id)
-    elif request.request_type == "export" and request.user_identifier:
-        export_package = await _handle_export_request(dsar_automation, request.user_identifier, ticket_id)
-    elif request.request_type == "delete" and request.user_identifier:
-        decay_status = await _handle_delete_request(consent_manager, request.user_identifier, ticket_id)
+    person = request.user_identifier if may_act_for(caller, request.user_identifier) else None
+    if request.request_type == "access" and person:
+        access_package = await _handle_access_request(dsar_automation, person, ticket_id)
+    elif request.request_type == "export" and person:
+        export_package = await _handle_export_request(dsar_automation, person, ticket_id)
+    elif request.request_type == "delete" and person:
+        decay_status = await _handle_delete_request(consent_manager, person, ticket_id)
 
     # Store request (mark automated requests as completed instantly)
-    request_status = "completed" if is_automated and (access_package or export_package) else "pending_review"
+    is_automated = bool(access_package or export_package)
+    request_status = "completed" if is_automated else "pending_review"
+    estimated_completion = _calculate_estimated_completion(is_automated, request.urgent, submitted_at)
 
     # Store in database - CRITICAL: must succeed for GDPR compliance
     persistence_success = _store_dsar_ticket(

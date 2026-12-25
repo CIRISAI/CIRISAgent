@@ -15,7 +15,11 @@ class MessageContext(BaseModel):
 
     model_config = ConfigDict(defer_build=True)
 
-    channel_id: Optional[str] = Field(None, description="Channel/conversation ID")
+    channel_id: Optional[str] = Field(
+        None,
+        description="Channel/conversation ID. A name of your own keeps a conversation apart, and is yours alone "
+        "unless you are an admin; somebody else's room is refused",
+    )
     thread_id: Optional[str] = Field(None, description="Thread ID if in thread")
     reply_to_id: Optional[str] = Field(None, description="Message being replied to")
     metadata: Optional[JSONDict] = Field(None, description="Additional metadata")

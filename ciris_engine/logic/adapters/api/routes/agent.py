@@ -23,6 +23,8 @@ from ciris_engine.logic.adapters.api.api_attachments import (
     refusal_note,
 )
 from ciris_engine.logic.adapters.base_observer import BillingServiceError, CreditCheckFailed, CreditDenied
+from ciris_engine.logic.buses.communication_bus import EDGE_CHANNEL_PREFIX, REDDIT_CHANNEL_PREFIX
+from ciris_engine.logic.infrastructure.handlers.shared_helpers import has_valid_adapter_prefix
 from ciris_engine.schemas.api.agent import AgentLineage, MessageContext, ServiceAvailability
 from ciris_engine.schemas.api.auth import ROLE_PERMISSIONS, AuthContext, Permission, UserRole
 from ciris_engine.schemas.api.responses import SuccessResponse
@@ -370,6 +372,28 @@ async def _process_request_attachments(body: InteractRequest | MessageRequest) -
     )
 
 
+def _room_for(auth: AuthContext, body: InteractRequest | MessageRequest) -> str:
+    """The room a message goes to: the caller's own, or one the request names.
+
+    What is said in a room comes with that room's history, and the answer is written there. So an admin may name any,
+    as benchmarks do to have a fresh one per message; anyone else gets a room of that name for themselves alone, and
+    is refused one that is somebody else's: another person's, or a channel of Discord or of another adapter.
+    """
+    own = f"api_{auth.user_id}"
+    named = body.context.channel_id if body.context else None
+    if not named:
+        return own
+    if named == own or named.startswith(f"{own}_") or auth.role.has_permission(UserRole.ADMIN):
+        return named
+    if (
+        has_valid_adapter_prefix(named)
+        or named.isdigit()
+        or named.startswith((REDDIT_CHANNEL_PREFIX, EDGE_CHANNEL_PREFIX))
+    ):
+        raise HTTPException(status_code=403, detail="This room is not yours")
+    return f"{named}@{auth.user_id}"
+
+
 async def _create_interaction_message(
     auth: AuthContext,
     body: InteractRequest | MessageRequest,
@@ -378,12 +402,7 @@ async def _create_interaction_message(
 ) -> Tuple[str, str, IncomingMessage]:
     """Create message ID, channel ID, and IncomingMessage for interaction."""
     message_id = str(uuid.uuid4())
-    # Use custom channel_id from context if provided, otherwise user-specific channel
-    # This allows benchmarks and A2A adapters to use unique channels per message
-    if body.context and body.context.channel_id:
-        channel_id = body.context.channel_id
-    else:
-        channel_id = f"api_{auth.user_id}"  # User-specific channel
+    channel_id = _room_for(auth, body)
 
     if attachments is None:
         attachments = await _process_request_attachments(body)

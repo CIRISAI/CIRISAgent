@@ -1,6 +1,6 @@
 """Every route of the agent's API asks who is calling, or stands here with the reason why it does not.
 
-`POST /v1/setup/location` wrote the settings file for anybody from 2.3 to 3.1.2, and no test could have said so: each
+`POST /v1/setup/location` wrote the settings file for anybody from 2.4.3 to 3.1.2, and no test could have said so: each
 route is tested for what it does with a session. This one walks all of them.
 """
 
@@ -42,7 +42,7 @@ OPEN: Dict[str, str] = {
     "POST /v1/setup/play-integrity/failed": "can only lower the integrity level that is shown",
     "GET /v1/consent/categories": "a fixed list",
     "GET /v1/consent/streams": "a fixed list",
-    "POST /v1/dsar": "a request about one's own data; whoever asks need not have an account",
+    "POST /v1/dsar": "anybody may ask about their data; without a session it is only written down (test_dsar_who_asks)",
     "GET /v1/dsar/{ticket_id}": "the ticket's number is the proof",
     "GET /v1/dsar/{ticket_id}/deletion-status": "the ticket's number is the proof",
     "POST /v1/verification/deletion": "checks a signature and changes nothing",

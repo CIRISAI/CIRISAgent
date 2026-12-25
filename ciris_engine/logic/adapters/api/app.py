@@ -70,19 +70,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 def _configure_cors(app: FastAPI, adapter_config: Any) -> None:
     """Configure CORS middleware based on adapter config."""
-    cors_enabled = True
-    cors_origins: list[str] = ["*"]
-    cors_allow_credentials = False
+    cors_enabled = bool(getattr(adapter_config, "cors_enabled", True))
+    configured_origins = getattr(adapter_config, "cors_origins", None)
+    cors_origins: list[str] = configured_origins if isinstance(configured_origins, list) else []
+    cors_allow_credentials = bool(getattr(adapter_config, "cors_allow_credentials", False))
 
-    if adapter_config:
-        cors_enabled = bool(getattr(adapter_config, "cors_enabled", True))
-        configured_origins = getattr(adapter_config, "cors_origins", ["*"])
-        if isinstance(configured_origins, list) and configured_origins:
-            cors_origins = configured_origins
-        cors_allow_credentials = bool(getattr(adapter_config, "cors_allow_credentials", False))
-
-    if not cors_enabled:
-        return
+    if not cors_enabled or not cors_origins:
+        return  # a browser lets no page from elsewhere send JSON here, or read an answer
 
     # Browsers reject wildcard origins with credentials; fail safe by disabling credentials
     if "*" in cors_origins and cors_allow_credentials:

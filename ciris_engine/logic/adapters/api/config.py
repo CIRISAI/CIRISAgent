@@ -16,6 +16,18 @@ IOS_API_IDENTITY_HOST = "127.0.0.1"
 API_IDENTITY_HOST_ENV = "CIRIS_API_IDENTITY_HOST"
 
 
+def _pages_from_elsewhere() -> list[str]:
+    """Which web pages under another address may talk to this agent. Its own pages need no leave.
+
+    On a person's own machine none: a page open in any browser there reaches 127.0.0.1, and it could read what the
+    agent tells without a session, or finish a setup that is under way. Behind CIRIS Manager all, as it was: the web
+    interface may have another name than the API there. CIRIS_API_CORS_ORIGINS names others, a JSON list.
+    """
+    from ciris_engine.logic.utils.path_resolution import is_managed
+
+    return ["*"] if is_managed() else []
+
+
 class APIAdapterConfig(BaseModel):
     """Configuration for the API adapter.
 
@@ -48,7 +60,10 @@ class APIAdapterConfig(BaseModel):
     )
 
     cors_enabled: bool = Field(default=True, description="Enable CORS support")
-    cors_origins: list[str] = Field(default_factory=lambda: ["*"], description="Allowed CORS origins")
+    cors_origins: list[str] = Field(
+        default_factory=_pages_from_elsewhere,
+        description="Web pages under another address that may talk to this agent; none unless CIRIS Manager runs it",
+    )
     cors_allow_credentials: bool = Field(
         default=False,
         description="Allow credentialed CORS requests (must not be combined with wildcard origins)",

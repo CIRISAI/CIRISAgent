@@ -32,7 +32,7 @@ class TestAPIConfig:
         config = APIAdapterConfig()
         assert config.host == "127.0.0.1"
         assert config.port == 8080
-        assert config.cors_origins == ["*"]
+        assert config.cors_origins == []  # no web page from elsewhere (test_web_pages_from_elsewhere)
         assert config.rate_limit_enabled is True  # Enabled by default in 1.3.1+
         assert config.rate_limit_per_minute == 60
 
@@ -127,7 +127,7 @@ class TestAPIConfig:
             # Should handle gracefully, keeping defaults
             config.load_env_vars()
             assert config.port == 8080  # Default retained
-            assert config.cors_origins == ["*"]  # Default retained
+            assert config.cors_origins == []  # Default retained
 
     def test_rate_limit_per_minute_env_override(self):
         """CIRIS_API_RATE_LIMIT_PER_MINUTE raises the default 60 req/min cap.

@@ -27,7 +27,7 @@ STORE, RECORD = dsar._store_dsar_ticket, dsar._get_dsar_record
 def world(monkeypatch: pytest.MonkeyPatch) -> Iterator[SimpleNamespace]:
     """The two routers, three sessions, and services that write down what they were asked for."""
     people = {
-        "ana": TokenData(username="Ana", user_id=ANA, role="OBSERVER"),
+        "ana": TokenData(username="Ana", user_id=ANA, role="OBSERVER", email="ana@example.com"),
         "ben": TokenData(username=ANA, user_id=BEN, role="OBSERVER"),  # calls himself by her id
         "root": TokenData(username="root", user_id="wa-root", role="SYSTEM_ADMIN"),
     }
@@ -154,7 +154,7 @@ def test_the_agent_does_not_start_on_what_a_stranger_asks(
     assert ticket["status"] not in EXECUTING_TICKET_STATUSES and is_unapproved_proposal(ticket)
     said = ticket["metadata"]["__proposal__"]
     assert ANA in said["goal_description"] and "ana@example.com" in said["goal_description"]
-    assert said["proposed_by"] == "unknown_sender", "a value the app puts into words, not a sentence"
+    assert said["proposed_by"] == ("signed_in_person" if who else "unknown_sender"), "a value the app puts into words"
 
     (listed,) = world.api.get("/v1/dsar", headers={"Authorization": "Bearer root"}).json()["data"]["requests"]
     assert (listed["ticket_id"], listed["status"], listed["sender_shown"]) == (number, "pending_review", False)

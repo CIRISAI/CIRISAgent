@@ -115,6 +115,8 @@ def is_unapproved_proposal(ticket: object) -> bool:
 PROPOSED_BY_AGENT = "agent"
 #: ``proposed_by`` on a data request from somebody who has not shown who they are. A client words it; it is no sentence.
 PROPOSED_BY_UNKNOWN_SENDER = "unknown_sender"
+#: ``proposed_by`` on one from somebody who is signed in here, about a person or an address that isn't shown to be theirs.
+PROPOSED_BY_SIGNED_IN = "signed_in_person"
 
 
 class TicketProposal(BaseModel):
@@ -131,8 +133,9 @@ class TicketProposal(BaseModel):
     proposed_at: datetime = Field(..., description="When the agent opened the proposal")
     proposed_by: str = Field(
         PROPOSED_BY_AGENT,
-        description="Who asks for this work, as a value: 'agent' (the assistant, by its tool) or 'unknown_sender' "
-        "(somebody without a session here, by a data request)",
+        description="Who asks for this work, as a value: 'agent' (the assistant, by its tool), 'unknown_sender' "
+        "(somebody without a session here, by a data request) or 'signed_in_person' (somebody with one, about data "
+        "that isn't shown to be theirs)",
     )
     goal_description: str = Field(..., description="What the agent says this work is for")
 

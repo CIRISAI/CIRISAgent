@@ -158,6 +158,7 @@ class TestGetCredits:
     @pytest.mark.asyncio
     async def test_get_credits_billing_provider_jwt_mode(self, mock_auth_context):
         """Test CIRISBillingProvider in JWT mode (no API key) - uses CreditCheckResult directly."""
+        mock_auth_context.role = UserRole.SYSTEM_ADMIN  # anybody else is told only whether a message is possible
         request = Mock()
         request.app.state = Mock()
         request.app.state.auth_service = None

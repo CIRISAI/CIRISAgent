@@ -715,6 +715,11 @@ def _redact_system_snapshot(system_snapshot: JSONDict, allowed_user_ids: set[str
         system_snapshot["user_profiles"] = _filter_user_profiles(system_snapshot["user_profiles"], allowed_user_ids)
 
 
+def _is_whole_text(member: str) -> bool:
+    """The members that hold what the model was sent, or sent back, word for word."""
+    return member in ("prompt", "response_text") or member.endswith("_prompt")
+
+
 def _redact_observer_sensitive_data(events: List[Any], allowed_user_ids: set[str]) -> List[Any]:
     """Redact sensitive task and user information from events for OBSERVER users.
 
@@ -726,7 +731,8 @@ def _redact_observer_sensitive_data(events: List[Any], allowed_user_ids: set[str
     Filters:
     - user_profiles (only shows user's OWN profile based on allowed_user_ids)
 
-    from system_snapshot in SNAPSHOT_AND_CONTEXT events.
+    from system_snapshot in SNAPSHOT_AND_CONTEXT events, and from every event the prompts and the model's raw answer:
+    the same snapshot stands in them as text.
 
     Args:
         events: List of events to redact
@@ -739,7 +745,7 @@ def _redact_observer_sensitive_data(events: List[Any], allowed_user_ids: set[str
             if "system_snapshot" in event and event["system_snapshot"]:
                 _redact_system_snapshot(event["system_snapshot"], allowed_user_ids)
 
-        redacted_events.append(event)
+        redacted_events.append({key: None if _is_whole_text(key) else value for key, value in event.items()})
 
     return redacted_events
 

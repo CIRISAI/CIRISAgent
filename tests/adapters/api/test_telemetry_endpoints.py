@@ -21,6 +21,7 @@ from ciris_engine.logic.adapters.api.routes.telemetry import (
     router,
 )
 from ciris_engine.logic.adapters.api.routes.telemetry_models import SystemOverview
+from ciris_engine.schemas.api.auth import UserRole
 
 
 @pytest.fixture
@@ -78,7 +79,6 @@ def mock_app_state(app, complete_api_telemetry_setup):
     )
     mock_auth.validate_service_token.return_value = mock_service_user
 
-    # Mock username:password validation for "admin:test" format
     mock_admin_user = User(
         wa_id="wa-system-admin",
         name="admin",
@@ -89,10 +89,9 @@ def mock_app_state(app, complete_api_telemetry_setup):
         is_active=True,
         password_hash="hashed",
     )
-    mock_auth.verify_user_password.return_value = mock_admin_user
-
-    # Mock API key validation (fallback)
-    mock_auth.validate_api_key.return_value = None  # Not using API keys in these tests
+    key = MagicMock(user_id=mock_admin_user.wa_id, role=UserRole[mock_admin_user.api_role.value])
+    mock_auth.validate_api_key.return_value, mock_auth.get_user.return_value = key, mock_admin_user
+    mock_auth._get_key_id.return_value = "key-1"
 
     app.state.auth_service = mock_auth
 
@@ -140,7 +139,7 @@ class TestTelemetryOverviewEndpoint:
         )
 
         # Act: Call endpoint
-        response = client.get("/telemetry/overview", headers={"Authorization": "Bearer admin:test"})
+        response = client.get("/telemetry/overview", headers={"Authorization": "Bearer ciris_admin_key"})
 
         # Debug: Print the error if we get 500
         if response.status_code == 500:
@@ -161,7 +160,7 @@ class TestTelemetryOverviewEndpoint:
         mock_app_state.telemetry_service = None
 
         # Act: Call endpoint
-        response = client.get("/telemetry/overview", headers={"Authorization": "Bearer admin:test"})
+        response = client.get("/telemetry/overview", headers={"Authorization": "Bearer ciris_admin_key"})
 
         # Assert: Should return 503
         assert response.status_code == 503
@@ -194,7 +193,7 @@ class TestTelemetryUnifiedEndpoint:
         mock_telemetry.get_aggregated_telemetry = mock_get_aggregated_telemetry
 
         # Act: Call endpoint with view parameter
-        response = client.get("/telemetry/unified?view=bus", headers={"Authorization": "Bearer admin:test"})
+        response = client.get("/telemetry/unified?view=bus", headers={"Authorization": "Bearer ciris_admin_key"})
 
         # Assert: Should handle gracefully
         assert response.status_code in [200, 500]
@@ -216,7 +215,7 @@ class TestTelemetryUnifiedEndpoint:
         )
 
         # Act: Call without view parameter
-        response = client.get("/telemetry/unified", headers={"Authorization": "Bearer admin:test"})
+        response = client.get("/telemetry/unified", headers={"Authorization": "Bearer ciris_admin_key"})
 
         # Assert: Should work
         assert response.status_code == 200
@@ -237,7 +236,7 @@ class TestTelemetryLogsEndpoint:
         mock_app_state.audit_service.get_recent_logs = AsyncMock(return_value=[])
 
         # Act: Call logs endpoint
-        response = client.get("/telemetry/logs?limit=5", headers={"Authorization": "Bearer admin:test"})
+        response = client.get("/telemetry/logs?limit=5", headers={"Authorization": "Bearer ciris_admin_key"})
 
         # Assert: Should return empty array gracefully
         assert response.status_code == 200
@@ -252,7 +251,7 @@ class TestTelemetryLogsEndpoint:
         mock_app_state.audit_service.get_recent_logs = AsyncMock(side_effect=FileNotFoundError("Log file not found"))
 
         # Act: Call logs endpoint
-        response = client.get("/telemetry/logs", headers={"Authorization": "Bearer admin:test"})
+        response = client.get("/telemetry/logs", headers={"Authorization": "Bearer ciris_admin_key"})
 
         # Assert: Should handle gracefully
         assert response.status_code in [200, 500]
@@ -281,7 +280,7 @@ class TestTelemetryMetricsEndpoint:
         )
 
         # Act: Call metrics endpoint
-        response = client.get("/telemetry/metrics", headers={"Authorization": "Bearer admin:test"})
+        response = client.get("/telemetry/metrics", headers={"Authorization": "Bearer ciris_admin_key"})
 
         # Assert: Should handle metrics properly
         assert response.status_code == 200
@@ -352,7 +351,7 @@ class TestTelemetryResourcesEndpoint:
         )
 
         # Act: Call resources endpoint
-        response = client.get("/telemetry/resources", headers={"Authorization": "Bearer admin:test"})
+        response = client.get("/telemetry/resources", headers={"Authorization": "Bearer ciris_admin_key"})
 
         # Assert: Should handle zero values
         assert response.status_code == 200
@@ -383,7 +382,7 @@ class TestAccordMetrics:
         )
 
         # Act: Get aggregated telemetry
-        response = client.get("/telemetry/unified", headers={"Authorization": "Bearer admin:test"})
+        response = client.get("/telemetry/unified", headers={"Authorization": "Bearer ciris_admin_key"})
 
         # Assert: Accord metrics should be present
         if response.status_code == 200:
@@ -409,7 +408,7 @@ class TestEdgeCases:
         mock_app_state.telemetry_service.get_metrics = AsyncMock(return_value=circular_data)
 
         # Act: Try to get metrics
-        response = client.get("/telemetry/metrics", headers={"Authorization": "Bearer admin:test"})
+        response = client.get("/telemetry/metrics", headers={"Authorization": "Bearer ciris_admin_key"})
 
         # Assert: Should handle without crashing
         assert response.status_code in [200, 500]
@@ -429,7 +428,7 @@ class TestEdgeCases:
         # Act: Make concurrent requests
         tasks = []
         for _ in range(5):
-            response = client.get("/telemetry/metrics", headers={"Authorization": "Bearer admin:test"})
+            response = client.get("/telemetry/metrics", headers={"Authorization": "Bearer ciris_admin_key"})
             tasks.append(response)
 
         # Assert: All should complete without error

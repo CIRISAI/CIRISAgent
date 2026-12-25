@@ -4,7 +4,6 @@ Comprehensive test suite for refactored authentication dependencies.
 Tests coverage for the newly extracted helper methods that reduce cognitive complexity:
 - _extract_bearer_token
 - _handle_service_token_auth
-- _handle_password_auth
 - _build_permissions_set
 - _handle_api_key_auth
 - get_auth_context (main function)
@@ -23,7 +22,6 @@ from ciris_engine.logic.adapters.api.dependencies.auth import (
     _build_permissions_set,
     _extract_bearer_token,
     _handle_api_key_auth,
-    _handle_password_auth,
     _handle_service_token_auth,
     get_auth_context,
 )
@@ -114,53 +112,6 @@ class TestHandleServiceTokenAuth:
 
         assert exc_info.value.status_code == 401
         assert "Invalid service token" in exc_info.value.detail
-
-
-class TestHandlePasswordAuth:
-    """Test _handle_password_auth helper method."""
-
-    @pytest.mark.asyncio
-    async def test_handle_password_auth_success(self):
-        """Test successful password authentication."""
-        mock_request = Mock(spec=Request)
-        mock_auth_service = Mock()
-        mock_user = Mock()
-        mock_user.wa_id = "user-123"
-        mock_user.api_role = Mock()
-        mock_user.api_role.value = "ADMIN"
-
-        mock_auth_service.verify_user_password = AsyncMock(return_value=mock_user)
-
-        context = await _handle_password_auth(mock_request, mock_auth_service, "username:password")
-
-        assert isinstance(context, AuthContext)
-        assert context.user_id == "user-123"
-        assert context.role == UserRole.ADMIN
-        assert context.request == mock_request
-        assert context.api_key_id is None
-
-    @pytest.mark.asyncio
-    async def test_handle_password_auth_invalid_credentials(self):
-        """Test handling of invalid username/password."""
-        mock_request = Mock(spec=Request)
-        mock_auth_service = Mock()
-        mock_auth_service.verify_user_password = AsyncMock(return_value=None)
-
-        with pytest.raises(HTTPException) as exc_info:
-            await _handle_password_auth(mock_request, mock_auth_service, "username:wrong_password")
-
-        assert exc_info.value.status_code == 401
-        assert "Invalid username or password" in exc_info.value.detail
-
-    @pytest.mark.asyncio
-    async def test_handle_password_auth_malformed(self):
-        """Test handling of malformed password format."""
-        mock_request = Mock(spec=Request)
-        mock_auth_service = Mock()
-
-        # This would raise an exception when trying to split
-        with pytest.raises(ValueError):
-            await _handle_password_auth(mock_request, mock_auth_service, "no_colon_here")
 
 
 class TestBuildPermissionsSet:
@@ -299,24 +250,6 @@ class TestGetAuthContextIntegration:
         assert isinstance(context, AuthContext)
         assert context.user_id == "service-123"
         assert context.role == UserRole.SERVICE_ACCOUNT
-
-    @pytest.mark.asyncio
-    async def test_get_auth_context_password_flow(self):
-        """Test complete username:password authentication flow."""
-        mock_request = Mock(spec=Request)
-        mock_auth_service = Mock()
-        mock_user = Mock()
-        mock_user.wa_id = "user-123"
-        mock_user.api_role = Mock()
-        mock_user.api_role.value = "ADMIN"
-
-        mock_auth_service.verify_user_password = AsyncMock(return_value=mock_user)
-
-        context = await get_auth_context(mock_request, "Bearer username:password", mock_auth_service)
-
-        assert isinstance(context, AuthContext)
-        assert context.user_id == "user-123"
-        assert context.role == UserRole.ADMIN
 
     @pytest.mark.asyncio
     async def test_get_auth_context_api_key_flow(self):

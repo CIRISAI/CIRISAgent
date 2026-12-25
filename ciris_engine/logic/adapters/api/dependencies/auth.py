@@ -4,7 +4,7 @@ Authentication dependencies for FastAPI routes.
 Provides role-based access control through dependency injection.
 
 Supports:
-- Bearer token authentication (API keys, service tokens, username:password)
+- Bearer token authentication (API keys, service tokens)
 - Ingress authentication via registered providers (e.g., HA Supervisor, CIRISMedical)
 """
 
@@ -227,28 +227,6 @@ def _handle_service_token_auth(request: Request, auth_service: APIAuthService, s
         user_id=service_user.wa_id,
         role=AuthUserRole.SERVICE_ACCOUNT,
         permissions=ROLE_PERMISSIONS.get(AuthUserRole.SERVICE_ACCOUNT, set()),
-        api_key_id=None,
-        authenticated_at=datetime.now(timezone.utc),
-    )
-    context.request = request
-    return context
-
-
-async def _handle_password_auth(request: Request, auth_service: APIAuthService, api_key: str) -> AuthContext:
-    """Handle username:password authentication."""
-    username, password = api_key.split(":", 1)
-    user = await auth_service.verify_user_password(username, password)
-    if not user:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid username or password")
-
-    from ciris_engine.schemas.api.auth import UserRole as AuthUserRole
-
-    # Map APIRole to UserRole
-    user_role = AuthUserRole[user.api_role.value]
-    context = AuthContext(
-        user_id=user.wa_id,
-        role=user_role,
-        permissions=ROLE_PERMISSIONS.get(user_role, set()),
         api_key_id=None,
         authenticated_at=datetime.now(timezone.utc),
     )
@@ -537,6 +515,8 @@ def _handle_api_key_auth(request: Request, auth_service: APIAuthService, api_key
 
     # Get user to check for custom permissions
     user = auth_service.get_user(key_info.user_id)
+    if user is not None and not user.is_active:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="This account has been removed")
 
     # Build permissions set
     permissions = _build_permissions_set(key_info, user)
@@ -719,7 +699,7 @@ async def get_auth_context(  # NOSONAR - FastAPI requires async for dependency i
 
     Checks authentication sources in order:
     1. Registered ingress auth providers (e.g., HA Supervisor, CIRISMedical)
-    2. Bearer token (API key, service token, username:password)
+    2. Bearer token (API key, service token)
     """
     # The user table loads lazily, and every lookup below and in the routes (`get_user`) is a plain dict read.
     # After a restart nothing had loaded it until a login or a user listing happened to, so for minutes an
@@ -758,10 +738,6 @@ async def get_auth_context(  # NOSONAR - FastAPI requires async for dependency i
     if api_key.startswith("service:"):
         service_token = api_key[8:]  # Remove "service:" prefix
         return _handle_service_token_auth(request, auth_service, service_token)
-
-    # Check if this is username:password format (for legacy support)
-    if ":" in api_key:
-        return await _handle_password_auth(request, auth_service, api_key)
 
     # Otherwise, validate as regular API key
     return _handle_api_key_auth(request, auth_service, api_key)

@@ -713,6 +713,16 @@ async def get_credits(
             result.credits_remaining,
             result.has_credit,
         )
+        if not auth.role.has_permission(UserRole.ADMIN):
+            # Asked with the owner's sign-in, so the numbers are the owner's.
+            return CreditStatusResponse(
+                metered=False,
+                has_credit=result.has_credit,
+                credits_remaining=0,
+                free_uses_remaining=0,
+                total_uses=0,
+                purchase_required=False,
+            )
         return _build_mobile_credit_response(result)
 
     # Server mode with API key - query billing backend

@@ -11,6 +11,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from ciris_engine.constants import CIRIS_VERSION
+from ciris_engine.logic.setup.first_run import is_first_run
 
 # Import rate limiting middleware
 from .middleware.own_pages import OwnPagesOnly, listens_on_this_device_only
@@ -102,7 +103,9 @@ def _configure_own_pages(app: FastAPI, adapter_config: Any) -> None:
     if "*" in origins:
         return
     host = str(getattr(adapter_config, "host", ""))
-    app.add_middleware(OwnPagesOnly, origins=origins, this_device_only=listens_on_this_device_only(host))
+    app.add_middleware(
+        OwnPagesOnly, origins=origins, this_device_only=listens_on_this_device_only(host), first_run=is_first_run
+    )
 
 
 def _configure_rate_limiting(app: FastAPI, adapter_config: Any) -> None:

@@ -390,15 +390,16 @@ def _room_for(auth: AuthContext, body: InteractRequest | MessageRequest) -> str:
     named = body.context.channel_id if body.context else None
     if not named:
         return own
-    if is_own_room(auth.user_id, named) or auth.role.has_permission(UserRole.ADMIN):
+    if auth.role.has_permission(UserRole.ADMIN) or named in (own, auth.user_id) or named.startswith(f"{own}_"):
         return named
+    # Before the look at its end: Reddit's adapter reads the post from the beginning and leaves the rest alone.
     if (
         has_valid_adapter_prefix(named)
         or named.isdigit()
         or named.startswith((REDDIT_CHANNEL_PREFIX, EDGE_CHANNEL_PREFIX))
     ):
         raise HTTPException(status_code=403, detail="This room is not yours")
-    return f"{named}@{auth.user_id}"
+    return named if is_own_room(auth.user_id, named) else f"{named}@{auth.user_id}"
 
 
 async def _create_interaction_message(

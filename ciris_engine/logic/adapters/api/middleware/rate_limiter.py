@@ -331,7 +331,8 @@ class RateLimitMiddleware:
 
         # Check if request is for a static file (by extension or path prefix)
         path = request.url.path
-        if path.startswith("/_next/") or any(path.endswith(ext) for ext in self.exempt_extensions):
+        is_page = not path.startswith("/v1/")
+        if path.startswith("/_next/") or (is_page and any(path.endswith(ext) for ext in self.exempt_extensions)):
             response = await call_next(request)
             return cast(Response, response)
 

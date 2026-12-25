@@ -83,21 +83,11 @@ def test_the_substrate_token_looks_exactly_like_a_credential_pair() -> None:
     assert SUBSTRATE_TOKEN.startswith(SUBSTRATE_SESSION_PREFIX)
 
 
-def test_substrate_branch_precedes_the_username_password_branch() -> None:
-    """Structural, because a wrong order is not visible in a status code.
-
-    Misparsed → 401. Correctly rejected → 401. A test asserting 401 passes on the
-    broken code, so the ordering itself is the thing to assert.
+def test_nothing_else_takes_a_token_with_a_colon_in_it() -> None:
+    """A name and a password were taken as a bearer once, and a node's token has colons too: it was refused as a wrong
+    password. That way in is gone; if it came back, its order beside this one would matter again.
     """
-    source = inspect.getsource(auth_mod.get_auth_context)
-    substrate_at = source.find("SUBSTRATE_SESSION_PREFIX")
-    pair_at = source.find('":" in api_key')
-    assert substrate_at != -1, "the substrate-session branch is gone from get_auth_context"
-    assert pair_at != -1, "the username:password branch moved — re-check this ordering"
-    assert substrate_at < pair_at, (
-        "the username:password branch now claims substrate tokens first, so a valid "
-        "node credential is reported as 'Invalid username or password' again"
-    )
+    assert '":" in api_key' not in inspect.getsource(auth_mod.get_auth_context)
 
 
 def test_the_brain_does_not_verify_tokens_itself() -> None:

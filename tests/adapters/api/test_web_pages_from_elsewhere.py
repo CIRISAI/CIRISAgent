@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
+from ciris_engine.logic.adapters.api import app as app_module
 from ciris_engine.logic.adapters.api.app import create_app
 from ciris_engine.logic.adapters.api.config import APIAdapterConfig
 from ciris_engine.logic.utils import path_resolution
@@ -60,6 +61,7 @@ BY_THE_NODE = {"X-CIRIS-Forwarded-By": "node"}
 def named_nobody(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("CIRIS_API_CORS_ORIGINS", raising=False)
     monkeypatch.delenv("CIRIS_API_HOST", raising=False)
+    monkeypatch.setattr(app_module, "is_first_run", lambda: False)
 
 
 def _gets_in(api: TestClient, headers: Dict[str, str], method: str = "POST", path: str = OPEN_POST) -> bool:
@@ -114,6 +116,28 @@ def test_no_route_is_nearer_than_the_check(monkeypatch: pytest.MonkeyPatch) -> N
     ):
         assert not _gets_in(api, {"Origin": PAGE}, path=path), path
         assert not _gets_in(api, {"Host": "rebind.some-page.example:8080"}, "GET", path), path
+
+
+@pytest.mark.usefixtures("named_nobody")
+@pytest.mark.parametrize(
+    "origin, gets_in",
+    [
+        ("http://rebind.some-page.example:4243", False),  # the page's own name, which points at this device now
+        ("http://localhost:4243", True),
+        ("http://10.0.2.2:4243", True),
+        ("http://nas:4243", True),  # another computer at home, by its name
+        ("http://raspberrypi.local:4243", True),
+        ("http://nas.some-page.example:4243", False),
+        (None, True),
+    ],
+)
+def test_until_somebody_owns_it_no_page_speaks_by_way_of_the_node(
+    monkeypatch: pytest.MonkeyPatch, origin: Optional[str], gets_in: bool
+) -> None:
+    """The first run asks for no session, and the node puts its own `Host` in: only the page's name is left to go by."""
+    monkeypatch.setattr(app_module, "is_first_run", lambda: True)
+    headers = {"Content-Type": "application/json", **BY_THE_NODE, **({"Origin": origin} if origin else {})}
+    assert _gets_in(_agent(monkeypatch), headers) is gets_in
 
 
 @pytest.mark.usefixtures("named_nobody")

@@ -42,7 +42,7 @@ from ciris_engine.schemas.services.budget_envelope import (
 
 from ..auth import get_current_user, optional_current_user
 from ..models import StandardResponse, TokenData
-from .tickets import _sees_every_ticket
+from .tickets import _sees_every_ticket, proves_the_address, waits_for_the_owner
 
 # Type alias for authenticated user dependency (S8410 compliance)
 CurrentUserDep = Annotated[TokenData, Depends(get_current_user)]
@@ -128,25 +128,7 @@ def may_act_for(caller: Optional[TokenData], person: Optional[str]) -> bool:
 def _get_dsar_record(ticket_id: str) -> Optional[dict[str, Any]]:
     """Retrieve a DSAR ticket via the universal tickets substrate."""
     ticket = get_ticket(ticket_id)
-    return _ticket_to_dsar_record(ticket) if ticket else None
-
-
-def _waits_for_the_owner(request_type: str, person: Optional[str], email: str, asked_at: datetime) -> dict[str, Any]:
-    """Marks a request nobody has shown to be theirs as one the owner decides on.
-
-    The same mark as on a ticket the agent proposes: it is listed under the app's approvals, an admin or a Wise
-    Authority releases it, and the agent neither starts on it nor can move it. Without the mark the agent took up
-    whatever a stranger wrote here, with the tools that hand out and delete.
-    """
-    return TicketProposal(
-        proposed_at=asked_at,
-        proposed_by=PROPOSED_BY_UNKNOWN_SENDER,
-        goal_description=(
-            f"Data request ({request_type}) about {sanitize_for_log(person or 'nobody named', max_length=80)}, "
-            f"from {sanitize_for_log(email, max_length=80)}. "
-            "Nobody has shown that they are this person: find out before you let it begin."
-        ),
-    ).model_dump(mode="json")
+    return _ticket_to_dsar_record(ticket) if ticket and ticket.get("ticket_type") == "dsar" else None
 
 
 def _store_dsar_ticket(
@@ -164,11 +146,14 @@ def _store_dsar_ticket(
     access_package: Optional[dict[str, Any]] = None,
     export_package: Optional[dict[str, Any]] = None,
     sender_shown: bool = False,
+    caller: Optional[TokenData] = None,
 ) -> bool:
     """Persist a DSAR request as a universal ticket (GDPR tracking requirement)."""
     waits: dict[str, Any] = {}
     if not sender_shown:
-        waits[PROPOSAL_METADATA_KEY] = _waits_for_the_owner(request_type, user_identifier, email, submitted_at)
+        waits[PROPOSAL_METADATA_KEY] = waits_for_the_owner(
+            caller, request_type, user_identifier, email, submitted_at
+        )
     return create_ticket(
         ticket_id=ticket_id,
         sop=_SOP_BY_REQUEST_TYPE.get(request_type.lower(), "DSAR_ACCESS"),
@@ -225,7 +210,7 @@ class DSARStatus(BaseModel):
     submitted_at: str
     request_type: str
     last_updated: str
-    notes: Optional[str] = None
+    notes: None = Field(None, description="Always empty: what somebody wrote is not for whoever has the number")
 
 
 def _initialize_services(req: Request) -> tuple[ConsentService, DSARAutomationService]:
@@ -499,7 +484,10 @@ async def submit_dsar(
         urgent=request.urgent,
         access_package=access_package.model_dump(mode="json") if access_package else None,
         export_package=export_package.model_dump(mode="json") if export_package else None,
-        sender_shown=person is not None,
+        # What is answered above is this agent's own data, by the person's id. What is left goes on to other systems, and
+        # those find people by the address in the request.
+        sender_shown=person is not None and (is_automated or proves_the_address(caller, request.email)),
+        caller=caller,
     )
 
     # P1: Fail the request if persistence fails (GDPR tracking requirement)
@@ -578,7 +566,7 @@ async def check_dsar_status(ticket_id: str) -> StandardResponse:
     """
     Check the status of a DSAR request.
 
-    Anyone with the ticket ID can check status (like a tracking number).
+    Anyone with the ticket ID can check status (like a tracking number), and learns no more than how far it is.
     """
     record = _get_dsar_record(ticket_id)
     if not record:
@@ -593,7 +581,6 @@ async def check_dsar_status(ticket_id: str) -> StandardResponse:
         submitted_at=record["submitted_at"],
         request_type=record["request_type"],
         last_updated=record["last_updated"],
-        notes=record.get("notes"),
     )
 
     return StandardResponse(

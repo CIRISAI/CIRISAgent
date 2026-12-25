@@ -65,6 +65,13 @@ server {
 }
 ```
 
+The agent speaks to web pages of its own device and to names it has been told, so tell it the address people use. In the
+environment or the home's `.env`:
+```bash
+CIRIS_API_CORS_ORIGINS='["https://api.example.com"]'
+```
+Without it every request that nginx hands on with `Host $host` is answered `403 api.page_from_elsewhere`.
+
 ### Authentication & Authorization
 - Always enable authentication in production (`auth_enabled: true`)
 - Use strong passwords for admin accounts

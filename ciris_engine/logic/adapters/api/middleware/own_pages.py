@@ -17,7 +17,7 @@ Not installed behind CIRIS Manager, where the web interface may have another nam
 
 import json
 from ipaddress import ip_address
-from typing import Any, List, Optional, Sequence
+from typing import Any, Callable, List, Optional, Sequence
 from urllib.parse import urlsplit
 
 from starlette.datastructures import Headers
@@ -61,6 +61,11 @@ def _is_a_number(host: str) -> bool:
         return False
 
 
+def _is_at_home(host: str) -> bool:
+    """A number, or a name that only a network at home gives out: no page on the internet has one of those."""
+    return _is_a_number(host) or "." not in host or host.endswith(".local")
+
+
 def listens_on_this_device_only(host: str) -> bool:
     return _is_loopback(host)
 
@@ -68,8 +73,11 @@ def listens_on_this_device_only(host: str) -> bool:
 class OwnPagesOnly:
     """Refuses, before any route or proxy, what only a web page from elsewhere sends."""
 
-    def __init__(self, app: ASGIApp, origins: Sequence[str], this_device_only: bool) -> None:
+    def __init__(
+        self, app: ASGIApp, origins: Sequence[str], this_device_only: bool, first_run: Callable[[], bool]
+    ) -> None:
         self.app = app
+        self.first_run = first_run
         self.origins = {origin.rstrip("/").lower() for origin in origins}
         self.names = {name for name in map(_hostname, self.origins) if name}
         self.this_device_only = this_device_only
@@ -98,6 +106,8 @@ class OwnPagesOnly:
             return True  # the browser's own word, behind a proxy that has changed `Host`
         if self.this_device_only and headers.get("x-ciris-forwarded-by") is None:
             return False
+        if self.this_device_only and page is not None and not _is_at_home(page) and self.first_run():
+            return False  # the third way, by the node: it has put its own `Host` in, and no session is asked for yet
         return not self._sent_without_asking(scope, headers)
 
     @staticmethod

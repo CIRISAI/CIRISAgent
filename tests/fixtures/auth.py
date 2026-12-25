@@ -25,6 +25,9 @@ if TYPE_CHECKING:
 # Known test password used by QA runner's setup wizard
 QA_TEST_PASSWORD = "qa_test_password_12345"
 
+#: The session of the test admin (see `setup_test_admin_user`).
+TEST_ADMIN_KEY = "ciris_admin_key_of_the_tests"
+
 
 def _hash_password(password: str) -> str:
     """Hash a password using PBKDF2 (same as auth_service)."""
@@ -56,6 +59,7 @@ def setup_test_admin_user(auth_service: "APIAuthService") -> None:
         auth_service: The APIAuthService instance to populate
     """
     from ciris_engine.logic.adapters.api.services.auth_service import User
+    from ciris_engine.schemas.api.auth import UserRole
     from ciris_engine.schemas.runtime.api import APIRole
     from ciris_engine.schemas.services.authority_core import WARole
 
@@ -75,6 +79,7 @@ def setup_test_admin_user(auth_service: "APIAuthService") -> None:
 
     # Add to auth service's user cache
     auth_service._users[user_id] = admin_user
+    auth_service.store_api_key(TEST_ADMIN_KEY, user_id, UserRole.SYSTEM_ADMIN)
     # Mark as loaded to prevent DB reload attempts
     auth_service._users_loaded = True
 
@@ -116,13 +121,11 @@ def test_admin_credentials() -> tuple[str, str]:
 
 @pytest.fixture
 def auth_headers() -> Dict[str, str]:
-    """Get Bearer auth headers using dev credentials.
+    """Get Bearer auth headers of the test admin.
 
-    Uses the username:password format supported in dev mode.
     This is the recommended fixture for most API tests.
     """
-    username, password = get_test_admin_credentials()
-    return {"Authorization": f"Bearer {username}:{password}"}
+    return {"Authorization": f"Bearer {TEST_ADMIN_KEY}"}
 
 
 @pytest.fixture
@@ -132,8 +135,7 @@ def admin_auth_headers() -> Dict[str, str]:
     Provides same credentials as auth_headers, named explicitly
     for tests that distinguish between admin and other roles.
     """
-    username, password = get_test_admin_credentials()
-    return {"Authorization": f"Bearer {username}:{password}"}
+    return {"Authorization": f"Bearer {TEST_ADMIN_KEY}"}
 
 
 @pytest.fixture
@@ -144,8 +146,7 @@ def observer_auth_headers() -> Dict[str, str]:
     accounts require database setup. Tests should mock role
     checks if they need to test observer-specific behavior.
     """
-    username, password = get_test_admin_credentials()
-    return {"Authorization": f"Bearer {username}:{password}"}
+    return {"Authorization": f"Bearer {TEST_ADMIN_KEY}"}
 
 
 def make_login_request(client, username: str = None, password: str = None) -> Dict[str, str]:
@@ -176,10 +177,6 @@ def make_login_request(client, username: str = None, password: str = None) -> Di
     # by the surviving `_handle_api_key_auth` path — on the app's own auth service.
     # Callers get a working bearer token exactly as before.
     #
-    # Not the `username:password` bearer: that path is real, but the app's auth
-    # service reloads `_users` during verification and drops the injected test
-    # admin, so it authenticates in isolation and 401s inside the app.
-    #
     # Exercising LOGIN ITSELF now needs a composed node — integration territory
     # (qa_runner covers the node's auth surface through the proxy), not TestClient.
     import secrets
@@ -206,8 +203,7 @@ def make_login_request(client, username: str = None, password: str = None) -> Di
 def login_auth_headers(client):
     """Get auth headers via actual login endpoint.
 
-    Use this fixture when you need a real JWT token instead of
-    the dev-mode username:password format.
+    Use this fixture when you need a session of its own.
 
     Requires 'client' fixture to be available.
     """
@@ -217,6 +213,7 @@ def login_auth_headers(client):
 # Re-export for convenience
 __all__ = [
     "QA_TEST_PASSWORD",
+    "TEST_ADMIN_KEY",
     "setup_test_admin_user",
     "get_test_admin_password",
     "get_test_admin_credentials",

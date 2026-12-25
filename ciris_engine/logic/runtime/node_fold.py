@@ -318,11 +318,20 @@ def _wait_until_it_serves(alive: Callable[[], bool], phase: Callable[[], Optiona
     return False
 
 
-def start_node_fold(brain_port: int, *, home: Optional[str] = None, key_id: Optional[str] = None) -> None:
+def start_node_fold(
+    brain_port: int,
+    *,
+    home: Optional[str] = None,
+    key_id: Optional[str] = None,
+    on_stopped: Optional[Callable[[], None]] = None,
+) -> None:
     """Boot the node (4243) on the agent's engine/edge, brain proxied to :8080.
 
     Raises RuntimeError if the node fails to start (node-fails ⇒ agent-fails).
     Idempotent: a second call is a no-op.
+
+    `on_stopped` is called, on the node's thread, when a node that served has stopped and we didn't tell it to: the app
+    on this device asks the node itself (`POST /v1/system/local-shutdown` on 4243, which the node answers).
     """
     global _node_thread, _node_error, _node_ready
 
@@ -532,6 +541,10 @@ def start_node_fold(brain_port: int, *, home: Optional[str] = None, key_id: Opti
             )
             # Blocks on the node's tokio runtime until shutdown.
             serve(adapter, resolved_home, resolved_key)
+            if _node_ready and not _node_stopping and threading.current_thread() is _node_thread:
+                logger.warning("Node fold: the node was asked to stop, and has")
+                if on_stopped is not None:
+                    on_stopped()
         except BaseException as exc:  # noqa: BLE001 -- a panic in the node is no Exception (pyo3's PanicException)
             said = f"{type(exc).__name__}: {exc}"
             if _node_stopping or threading.current_thread() is not _node_thread:
@@ -549,6 +562,7 @@ def start_node_fold(brain_port: int, *, home: Optional[str] = None, key_id: Opti
     time.sleep(2.5)
     if _node_error is not None:
         _repair_if_bricked_then_raise(_node_error)
+
     # Then confirm that the node's read-API bound 4243 (a router-assembly panic
     # shows up here as a closed port).
     #

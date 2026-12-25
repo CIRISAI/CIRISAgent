@@ -1064,7 +1064,26 @@ class ApiPlatform(Service):
         # start_node_fold blocks (serve thread spawn + a readiness poll on 4243);
         # run it off the event loop so uvicorn (same loop) keeps serving. The
         # await still propagates a node-fails ⇒ agent-fails RuntimeError.
-        await asyncio.get_event_loop().run_in_executor(None, start_node_fold, self.config.port)
+        loop = asyncio.get_running_loop()
+
+        def node_stopped() -> None:  # on the node's thread
+            loop.call_soon_threadsafe(self._stop_with_the_node)
+
+        await loop.run_in_executor(None, lambda: start_node_fold(self.config.port, on_stopped=node_stopped))
+
+    def _stop_with_the_node(self) -> None:
+        """The app on this device has asked the node to stop, and means both.
+
+        Without its node nobody can sign in here or reach a chat. The app waits for this process to end, for a new
+        start or to clear the home; it stayed, held the home's files open, and the window waited for good.
+        """
+        from .routes.system.helpers import initiate_force_shutdown
+
+        if getattr(self.runtime, "shutdown_service", None) is None or getattr(
+            self.runtime, "_shutdown_in_progress", False
+        ):
+            return
+        initiate_force_shutdown(self.runtime, "the app asked the node to stop").release_emergency_stop()
 
     async def _ensure_server_stopped(self, grace_seconds: float = 10.0) -> None:
         """Tell uvicorn to exit and make sure its task actually ends.

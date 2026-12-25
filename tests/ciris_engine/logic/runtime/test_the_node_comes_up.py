@@ -11,7 +11,9 @@ import sys
 import threading
 import types
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Callable, Iterator, List, Tuple
+from unittest.mock import Mock
 
 import pytest
 
@@ -74,8 +76,8 @@ def wheel(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Wheel]:
         node_fold._node_thread.join(30)
 
 
-def _start(home: Path) -> None:
-    node_fold.start_node_fold(8099, home=str(home), key_id="a-key-of-this-test")
+def _start(home: Path, **more: Any) -> None:
+    node_fold.start_node_fold(8099, home=str(home), key_id="a-key-of-this-test", **more)
 
 
 def test_a_node_that_comes_up(wheel: Wheel, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
@@ -146,3 +148,45 @@ def test_without_a_wheel_that_can_serve_the_agent_says_what_is_missing(
         RuntimeError, match="not importable" if missing == "the wheel" else "serve_with_python_adapter unavail"
     ):
         _start(tmp_path)
+
+
+def test_the_agent_is_told_when_somebody_else_stopped_the_node(wheel: Wheel, tmp_path: Path) -> None:
+    """The app asks the node on 4243, which stops by itself. The agent stayed, without its node, and held the home."""
+    told = threading.Event()
+    _start(tmp_path, on_stopped=told.set)
+    assert not told.wait(0.2)
+    wheel.ended.set()
+    assert told.wait(20)
+
+
+def test_the_agent_is_not_told_of_its_own_stop_or_of_a_node_that_never_served(wheel: Wheel, tmp_path: Path) -> None:
+    told: List[str] = []
+
+    def stops_when_told(timeout_secs: float) -> bool:
+        wheel.ended.set()
+        thread.join(20)
+        return True
+
+    _start(tmp_path, on_stopped=lambda: told.append("own stop"))
+    thread = node_fold._node_thread
+    assert thread is not None
+    sys.modules["ciris_server"].shutdown_node = stops_when_told  # type: ignore[attr-defined]
+    assert node_fold.stop_node_fold() is True
+
+    wheel.serves = lambda: None
+    with pytest.raises(RuntimeError, match="did not bind"):
+        _start(tmp_path, on_stopped=lambda: told.append("never served"))
+    assert told == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stops_already", [False, True])
+async def test_the_agent_stops_with_its_node(stops_already: bool) -> None:
+    from ciris_engine.logic.adapters.api.adapter import ApiPlatform
+
+    service = Mock()
+    platform = object.__new__(ApiPlatform)
+    platform.runtime = SimpleNamespace(shutdown_service=service, _shutdown_in_progress=stops_already)
+    platform._stop_with_the_node()
+    assert service.arm_emergency_stop.called is service.release_emergency_stop.called is (not stops_already)
+    assert platform.runtime._shutdown_in_progress is True

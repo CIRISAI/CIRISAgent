@@ -362,7 +362,10 @@ class AccordMetricsTests:
             ("Full Trace Field Validation", self._test_full_trace_fields),
             ("Comprehensive Field Coverage", self._test_comprehensive_field_coverage),
             ("Export Real Trace", self._test_export_real_trace),
-            ("Sealed Traces Validate Against The Current Trace Format", self._test_traces_validate_against_trace_format),
+            (
+                "Sealed Traces Validate Against The Current Trace Format",
+                self._test_traces_validate_against_trace_format,
+            ),
         ]
 
         # Add live lens tests when using real server
@@ -1178,7 +1181,7 @@ class AccordMetricsTests:
                 for error in validator.iter_errors(component):
                     where = "/".join(str(p) for p in error.absolute_path)
                     failures.append(f"{name} component {i} ({event_type}) {where}: {error.message[:160]}")
-        if not checked:
+        if not checked and not failures:
             return False, f"{len(traces)} trace(s) carried no components"
         summary = ", ".join(f"{k}×{v}" for k, v in sorted(checked.items()))
         if failures:

@@ -1,4 +1,4 @@
-"""The accord_metrics QA check that validates the sealed traces of a real run against trace format 3.3.0.
+"""The accord_metrics QA check that validates the sealed traces of a real run against the format each one declares.
 
 It must pass on valid components and FAIL on a violation, on no traces, and on traces with no components: a check
 that passes having validated nothing is not a check.
@@ -15,7 +15,11 @@ import pytest
 
 pytest.importorskip("jsonschema")
 
+from ciris_adapters.ciris_accord_metrics.services import TRACE_FORMAT_BEFORE, TRACE_FORMAT_VERSION  # noqa: E402
 from tools.qa_runner.modules.accord_metrics_tests import AccordMetricsTests  # noqa: E402
+
+#: The node decides which of the two the agent writes.
+DECLARED: Dict[str, Any] = {"deployment_profile": {"trace_format_version": TRACE_FORMAT_VERSION}}
 
 
 #: The members the published schema requires of every ACTION_RESULT.
@@ -48,11 +52,13 @@ def _component(data: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def _check(tmp_path: Path, components: List[Dict[str, Any]], write: bool = True) -> tuple[bool, str]:
+def _check(
+    tmp_path: Path, components: List[Dict[str, Any]], write: bool = True, declared: Dict[str, Any] = DECLARED
+) -> tuple[bool, str]:
     if write:
         inst = tmp_path / "accord-0"
         inst.mkdir()
-        batch = {"events": [{"trace": {"trace_id": "th-1", "components": components}}]}
+        batch = {"events": [{"trace": {"trace_id": "th-1", "components": components, **declared}}]}
         (inst / "lens-batch-00000000.json").write_text(json.dumps(batch))
     tests = AccordMetricsTests.__new__(AccordMetricsTests)
     tests.qa_reports_dir = tmp_path
@@ -63,6 +69,18 @@ def test_valid_components_pass(tmp_path: Path) -> None:
     ok, msg = _check(tmp_path, [_component({"run_kind": "qa", "executed_action_sha256": "a" * 64})])
     assert ok, msg
     assert "ACTION_RESULT×1" in msg
+
+
+def test_the_format_before_passes_as_well(tmp_path: Path) -> None:
+    declared = {"deployment_profile": {"trace_format_version": TRACE_FORMAT_BEFORE}}
+    ok, msg = _check(tmp_path, [_component({"run_kind": "qa"})], declared=declared)
+    assert ok, msg
+
+
+@pytest.mark.parametrize("declared", [{}, {"deployment_profile": {"trace_format_version": "3.3.0"}}])
+def test_a_trace_that_declares_no_format_of_ours_fails_and_says_so(tmp_path: Path, declared: Dict[str, Any]) -> None:
+    ok, msg = _check(tmp_path, [_component({"run_kind": "qa"})], declared=declared)
+    assert not ok and "which this agent does not write" in msg
 
 
 def test_a_member_the_schema_does_not_know_fails(tmp_path: Path) -> None:
@@ -84,7 +102,7 @@ def _check_server_06_tee(tmp_path: Path, components: List[Dict[str, Any]]) -> tu
     """Server 0.6's tee: one unsealed trace per file, <instance>/trace-<seq:08>.json (no lens-batch wrapper)."""
     inst = tmp_path / "accord_generic"
     inst.mkdir()
-    (inst / "trace-00000000.json").write_text(json.dumps({"trace_id": "th-1", "components": components}))
+    (inst / "trace-00000000.json").write_text(json.dumps({"trace_id": "th-1", "components": components, **DECLARED}))
     tests = AccordMetricsTests.__new__(AccordMetricsTests)
     tests.qa_reports_dir = tmp_path
     return asyncio.run(tests._test_traces_validate_against_trace_format())

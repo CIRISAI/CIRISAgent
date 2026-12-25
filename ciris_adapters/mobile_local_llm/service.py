@@ -328,17 +328,12 @@ class MobileLocalLLMService(BaseService, LLMServiceProtocol):
                 max_tokens=max_tokens,
                 temperature=temperature,
             )
-        except (ValidationError, json.JSONDecodeError):
+        except Exception as error:
             self._total_errors += 1
-            # A malformed JSON / schema mismatch means the server is alive but
-            # the model emitted invalid output — do not permanently disable
-            # local inference for the rest of the session.
-            raise
-        except Exception:
-            self._total_errors += 1
-            # Transport or server failures mean the server is suspect; drop to
-            # unavailable and let the bus retry against the next provider.
-            self._available = False
+            # An answer that doesn't fit the form comes from a server that is alive: the next call may ask it again.
+            # Anything else makes the server suspect; drop to unavailable and let the bus go on to the next provider.
+            if not _is_about_the_answer(error):
+                self._available = False
             raise
 
         # Prefer actual token counts reported by the inference server when
@@ -417,6 +412,21 @@ class MobileLocalLLMService(BaseService, LLMServiceProtocol):
 # ---------------------------------------------------------------------------
 # Small helpers (kept module-level to simplify testing)
 # ---------------------------------------------------------------------------
+
+
+def _is_about_the_answer(error: Optional[BaseException]) -> bool:
+    """Whether the model answered, and only the answer was of no use.
+
+    ``instructor`` hands on an exception of its own, with what went wrong as its cause: something about the answer, or
+    one of ``openai``'s, which means that the server gave none.
+    """
+    chain: List[BaseException] = []
+    while error is not None:
+        chain.append(error)
+        error = error.__cause__ or error.__context__
+    raised_by = {type(e).__module__.partition(".")[0] for e in chain}
+    unusable = any(isinstance(e, (ValidationError, json.JSONDecodeError)) for e in chain)
+    return "openai" not in raised_by and (unusable or "instructor" in raised_by)
 
 
 def _extract_token_usage(

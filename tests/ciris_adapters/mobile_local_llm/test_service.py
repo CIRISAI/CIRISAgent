@@ -277,6 +277,59 @@ class TestCallLLMStructured:
         assert svc.available is True
         await svc.stop()
 
+    async def test_a_server_that_answers_nonsense_is_asked_again(self):
+        """Through the real library, which wraps what went wrong in an exception of its own."""
+        import json
+        import threading
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+
+        says = [{}]
+
+        class Model(BaseHTTPRequestHandler):
+            def log_message(self, *_args):
+                pass
+
+            def do_POST(self):
+                self.rfile.read(int(self.headers["content-length"]))
+                message = {"role": "assistant", "content": None, **says[0]}
+                body = json.dumps(
+                    {"id": "x", "object": "chat.completion", "created": 1, "model": "m",
+                     "choices": [{"index": 0, "finish_reason": "stop", "message": message}]}
+                ).encode()  # fmt: skip
+                self.send_response(200)
+                self.send_header("content-type", "application/json")
+                self.send_header("content-length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        server = HTTPServer(("127.0.0.1", 0), Model)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        cfg = MobileLocalLLMConfig(enabled=True, host="127.0.0.1", port=server.server_port)
+        svc = MobileLocalLLMService(cfg, server_manager=_fake_server_manager(available=True, health=True),
+                                    capability_report=_capable_report())  # fmt: skip
+        await svc.start()
+
+        async def ask():
+            return await svc.call_llm_structured([{"role": "user", "content": "hi"}], _SampleResponse)
+
+        def fills_in(form):
+            call = {"id": "c", "type": "function", "function": {"name": "_SampleResponse", "arguments": form}}
+            return {"tool_calls": [call]}
+
+        for says[0] in ({"content": "just talk"}, fills_in('{"answer": 5}'), fills_in('{"answer"')):
+            with pytest.raises(Exception):
+                await ask()
+            assert svc.available is True, says[0]
+        says[0] = fills_in('{"answer": "yes"}')
+        assert (await ask())[0].answer == "yes"
+
+        server.shutdown()
+        server.server_close()
+        with pytest.raises(Exception):
+            await ask()
+        assert svc.available is False, "a server that is gone is not asked again"
+        await svc.stop()
+
     async def test_uses_real_server_token_usage_when_present(self):
         from types import SimpleNamespace
 

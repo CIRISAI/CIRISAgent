@@ -43,11 +43,11 @@ if hasattr(faulthandler, "register") and hasattr(signal, "SIGTERM"):
 # a fixed wall-clock interval, straight to fd 2, so a hung shard self-reports
 # INTO THE LIVE LOG well before it is killed.
 #
-# 1440s (24 min): healthy test shards finish in ~17-19 min and exit — the timer
-# dies with the process, no dump. A hung shard (killed at the 30-min job
-# timeout) gets its stacks dumped at 24 min, 6 min before death, while the step
-# log is still being tailed. Chosen to sit ABOVE the slowest healthy shard and
-# BELOW the kill. repeat=True in case the first dump races teardown.
+# 2280s (38 min): healthy test shards finish in 26 to 31 min (December 2026) and
+# exit, the timer dies with the process, no dump. A hung one gets its stacks
+# dumped 4 min before pytest's own --session-timeout (2520s, build.yml), while
+# the step log is still being tailed. It has to sit ABOVE the slowest healthy
+# shard and BELOW that bound; at 1440s it went off in every healthy one.
 #
 # This is how we find the residual leak the attestation daemonization did NOT
 # fix (a non-thread mechanism — leaked child process holding the execnet fd, or
@@ -113,7 +113,7 @@ def _emit_stacks(header: str, tag: str = "hang") -> None:
         pass
 
 
-_HANG_WATCHDOG_SECONDS = int(os.environ.get("CIRIS_TEST_HANG_WATCHDOG_SECONDS", "1440"))
+_HANG_WATCHDOG_SECONDS = int(os.environ.get("CIRIS_TEST_HANG_WATCHDOG_SECONDS", "2280"))
 if _HANG_WATCHDOG_SECONDS > 0:
 
     def _hang_watchdog() -> None:

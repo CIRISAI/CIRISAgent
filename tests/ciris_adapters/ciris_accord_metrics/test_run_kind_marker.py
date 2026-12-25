@@ -141,3 +141,34 @@ def test_harness_flag_without_a_declaration_marks_qa(
     _build(tmp_path, deployment_type="production")  # an operator value cannot hide a harness run
     assert lens_kwargs[0]["deployment_type"] == "qa"
     assert lens_kwargs[0]["deployment_profile"]["deployment_type"] == "qa"
+
+
+@pytest.mark.asyncio
+async def test_the_first_boot_names_the_agent_as_soon_as_it_has_a_name(
+    lens_kwargs: List[Dict[str, Any]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The service starts before a new agent has an identity. The client it built then said "unknown" for the whole
+    first boot (#1423): it is built again at the first thought that starts with the name known, and only then."""
+    service = AccordMetricsService(config={"local_copy_dir": str(tmp_path), "consent_given": True})
+    service._lens = service._build_lens_client()
+    assert lens_kwargs[-1]["deployment_profile"]["agent_role"] == "unknown"
+
+    known: List[str] = []
+    service.agent_id_source = lambda: known[0] if known else None
+    monkeypatch.setattr(service, "_follow_capture_switch", lambda: None)
+    monkeypatch.setattr(service, "_ensure_mock_local_only", lambda: None)
+    monkeypatch.setattr(service, "_build_and_capture", lambda *_: {"outcome": "opened"})
+
+    async def event(kind: str, thought: str) -> None:
+        await service._process_single_event({"event_type": kind, "thought_id": thought})
+
+    await event("THOUGHT_START", "th_1")
+    assert len(lens_kwargs) == 1, "not known yet"
+    known.append("Ally")
+    await event("DMA_RESULTS", "th_1")
+    assert len(lens_kwargs) == 1, "a trace that is open keeps its client"
+    await event("THOUGHT_START", "th_2")
+    await event("THOUGHT_START", "th_3")
+    assert len(lens_kwargs) == 2
+    profile = lens_kwargs[-1]["deployment_profile"]
+    assert (profile["agent_role"], profile["agent_template"]) == ("ally", "Ally-default-unspecified")

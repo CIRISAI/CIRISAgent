@@ -61,7 +61,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
 from ciris_engine.schemas.infrastructure.identity_variance import IdentityProfileStatus
 from ciris_engine.schemas.services.authority_core import DeferralRequest
@@ -859,6 +859,8 @@ class AccordMetricsService:
         self._subject_pseudonymizer = SubjectPseudonymizer()
         # Agent name (human-readable identifier for traces at all levels)
         self._agent_name: Optional[str] = str(self._config.get("agent_name", "") or "")
+        # The agent's id as the runtime knows it now, or None; set by the adapter (_learn_agent_id).
+        self.agent_id_source: Optional[Callable[[], Optional[str]]] = None
 
         # Reasoning event stream subscription
         self._reasoning_queue: Optional[asyncio.Queue[Any]] = None
@@ -1645,6 +1647,8 @@ class AccordMetricsService:
         # Follow the owner's capture switch (throttled): turned on after boot, the client is rebuilt here so this
         # event captures into it; turned off, the rebuilt client seals nothing and the event is skipped below.
         self._follow_capture_switch()
+        if event_type == "THOUGHT_START":
+            self._learn_agent_id()
 
         if self._lens is None:
             # start() raises when the substrate is unavailable, so this only
@@ -2937,6 +2941,25 @@ class AccordMetricsService:
                 # A client that could not be rebuilt must not go on sealing under the old answer.
                 self._lens_consent_armed = armed and self._lens_consent_armed
                 logger.exception("   [CONSENT] LensClient rebuild failed after the capture switch changed")
+
+    def _learn_agent_id(self) -> None:
+        """Name the agent as soon as it has a name (CIRISAgent#1423).
+
+        On a first boot this service starts before there is an identity, and the LensClient keeps what it was built
+        with: every trace of that boot said role "unknown" and no name, a third of all in RATCHET's count. Asked at
+        the start of a thought, when that thought's trace is not open yet, and never again once it is known.
+        """
+        if self._agent_name or self.agent_id_source is None:
+            return
+        agent_id = self.agent_id_source()
+        if not agent_id:
+            return
+        self.set_agent_id(agent_id)
+        if self._lens is not None and self._agent_name:
+            try:
+                self._lens = self._build_lens_client()
+            except RuntimeError:
+                logger.exception("LensClient rebuild failed after the agent got its name; its traces stay unnamed")
 
     def set_agent_id(self, agent_id: str) -> None:
         """Set agent identity for traces.

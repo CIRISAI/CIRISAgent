@@ -2,7 +2,11 @@
 
 from pathlib import Path
 
-from tools.release.check_node_key_survives import compare, panics
+import httpx
+import pytest
+
+from tools.release import check_node_key_survives
+from tools.release.check_node_key_survives import compare, panics, sign_in_with_google
 
 FIRST = {"node_key_id": "n1", "key_id": "n1", "key_material_key_id": "a1"}
 
@@ -32,3 +36,20 @@ def test_panics_are_counted_over_the_start_log_and_the_homes_logs(tmp_path: Path
     )
     start.write_text("thread '<unnamed>' (1) panicked at shutdown.rs:51\n", encoding="utf-8")
     assert panics(logs) == 2 and panics(logs, start) == 3
+
+
+@pytest.mark.parametrize(
+    "status, to, wrong",
+    [
+        (307, "https://accounts.google.com/o/oauth2/v2/auth?client_id=x", False),
+        (307, "https://elsewhere.example/?https://accounts.google.com/", True),
+        (404, "", True),
+        (200, "", True),
+    ],
+)
+def test_a_node_built_without_the_sign_in_is_seen(
+    monkeypatch: pytest.MonkeyPatch, status: int, to: str, wrong: bool
+) -> None:
+    answer = httpx.Response(status, headers={"location": to} if to else {})
+    monkeypatch.setattr(check_node_key_survives.httpx, "get", lambda *_, **__: answer)
+    assert bool(sign_in_with_google()) is wrong

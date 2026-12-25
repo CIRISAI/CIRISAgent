@@ -12,7 +12,8 @@ After each start it reads `GET /v1/identity` on the node and compares every key 
 on a changed or missing key id. Public keys that differ are printed as a warning: not all of them promise to be fixed.
 
 It also fails when a start of this checkout does not end by itself within 90 s of being told to, or a thread of the
-node panicked on the way: what the node does last is lost then, and nothing else says so.
+node panicked on the way: what the node does last is lost then, and nothing else says so. And when this system's node
+was built without the sign-in with Google: it then answers with a refusal instead of sending the browser to Google.
 
 NOT covered: Android and iOS, and switching AI on or off in an existing home.
 
@@ -162,6 +163,15 @@ class Agent:
         raise CheckFailed("the ports are still held a minute after the stop")
 
 
+def sign_in_with_google() -> List[str]:
+    """What is wrong with the start of a sign-in with Google. The browser is not followed there."""
+    answer = httpx.get(f"{NODE}/v1/auth/oauth/google/login", timeout=30, follow_redirects=False)
+    to = answer.headers.get("location", "")
+    if answer.status_code in (302, 303, 307) and to.startswith("https://accounts.google.com/"):
+        return []
+    return [f"the sign-in with Google answers {answer.status_code}, to {to.split('?')[0] or 'nowhere'}"]
+
+
 def panics(*places: Path) -> int:
     """How often a thread of the node panicked, by the log files in these places. No answer of the API says so."""
     files = [f for place in places for f in (place.rglob("*log*") if place.is_dir() else [place]) if f.is_file()]
@@ -232,6 +242,8 @@ def check(work: Path, from_version: str, server_wheel: Optional[Path] = None) ->
                 time.sleep(15)  # the agent resumes after setup; a key minted there must be in the next reading
                 got = agent.identity()
             problems += [f"{name}: {p}" for p in compare(first, got)]
+            if name == "update":
+                problems += [f"{name}: {p}" for p in sign_in_with_google()]
             for key in sorted(k for k in first if "pubkey" in k and got.get(k) != first[k]):
                 print(f"::warning::{name}: {key} differs from the first start")
         except BaseException:
@@ -264,7 +276,7 @@ def main() -> int:
     for problem in problems:
         print(f"::error::{problem}")
     if not problems:
-        print("PASS: the key ids are the same after a restart, an update and another restart, and it stops cleanly")
+        print("PASS: the key ids are the same after a restart, an update and another restart, it stops cleanly, and signs in")
     return 1 if problems else 0
 
 

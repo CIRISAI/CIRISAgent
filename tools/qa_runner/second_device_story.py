@@ -9,6 +9,9 @@ on, and at the moment it learns of Cleo, Ada's first device stops answering, as 
 taps Cleo and waits. Then the first device answers again. What must be true is what she would say: I tapped Cleo, I got
 our chat, with what we wrote, under Cleo's name, there is one of them, and Cleo was not asked anything.
 
+Since server 0.7.9 the second device has the chat itself at once, from the relay; what was written in it can be read when
+its key has come from Cleo's device, within a minute, and Cleo's name comes with it.
+
 With STORY=long the first device stays silent for longer than her device waits for it, and she says yes when the app asks
 whether to start a chat. There is one already, so in the end there is still one, with everything in it.
 
@@ -39,6 +42,8 @@ LONG = os.environ.get("STORY") == "long"
 SILENT_S = 200 if LONG else 40
 #: A device that was away for minutes is asked again within one; its rows and their texts follow in seconds.
 CAUGHT_UP_S = 90 if LONG else 60
+#: The name over an open chat follows the node's: the app asks again every 10 s, after two minutes every 30.
+NAMED_S = 35
 #: The sheet that asks whether to start a chat: only a press on this invites anybody.
 START = "btn_community_chats_start_confirm"
 #: What the app says under the contact meanwhile.
@@ -148,11 +153,8 @@ def main() -> int:
         until("what was written", written, 60, 1, soft=True)
     second.still("3-the-chat")
     check("the contact opens the chat with what was written", written(), f"meanwhile the screen said {said}")
-    check(
-        "the chat has Cleo's name",
-        any(NAME in t for t in texts()),
-        f"titles on screen: {[t for t in texts() if 0 < len(t) < 40][:8]}",
-    )
+    titled = until("the name over the chat", lambda: any(NAME in t for t in texts()), NAMED_S, 1, soft=True)
+    check("the chat has Cleo's name", bool(titled), f"titles on screen: {[t for t in texts() if 0 < len(t) < 40][:8]}")
     second.tap("destination_chats")
     time.sleep(12)
     rows = second.has(r"btn_community_chats_open_(pair|room)\..*")

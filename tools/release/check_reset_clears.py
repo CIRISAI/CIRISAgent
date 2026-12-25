@@ -4,7 +4,8 @@
 An embedded install (node + agent) is set up like the wizard does it, is told four marker words (a provider key, a
 chat, a memory, a setting), and is stopped. Then, once for each of the node's two routes, from the same saved state:
 press it, wait for the process to end, and look at what is left; start again, ask whether it comes up as a first run,
-stop, and search every file again. The `.env` must go at once. Data may wait for the restart when the answer says so
+stop, and search every file again. The home begins with the database of an agent up to 2.8, which the first start has to
+set aside (#1447) and a reset has to clear with the rest. The `.env` must go at once. Data may wait for the restart when the answer says so
 (Windows does not delete a file in use), and must be gone after it.
 
 "Reset this device" is the sign-in screen's, for somebody who can't sign in: the app asks the node to stop, waits, and
@@ -23,9 +24,11 @@ import asyncio
 import os
 import shutil
 import signal
+import sqlite3
 import subprocess
 import sys
 import time
+from contextlib import closing
 from pathlib import Path
 from typing import Dict, List
 
@@ -38,7 +41,8 @@ from tools.qa_runner.node_claim import claim_like_the_wizard  # noqa: E402
 
 AGENT, NODE = "http://127.0.0.1:8080", "http://127.0.0.1:4243"
 USER, PASSWORD = "reset-owner", "Reset-Owner-12345"  # test values for this throwaway home only
-MARKS = {"provider key": "PROBEKEY7731", "chat": "zebraquartz", "memory": "lanternfish", "setting": "mapleorbit"}
+MARKS = {"provider key": "PROBEKEY7731", "chat": "zebraquartz", "memory": "lanternfish", "setting": "mapleorbit",
+         "old database": "copperfinch"}  # fmt: skip
 NOTE = "reset_pending.json"
 FEATURE = "node:reset-clears-assistant-files"
 WINDOWS = os.name == "nt"
@@ -61,6 +65,15 @@ class Install:
         self.home = self.person / "ciris"
         (work / "cwd").mkdir(parents=True)
         self.person.mkdir()
+        self._leave_an_old_database()
+
+    def _leave_an_old_database(self) -> None:
+        """What an agent up to 2.8 left behind: tables of its own in the file that is Persist's today."""
+        (self.home / "data").mkdir(parents=True)
+        with closing(sqlite3.connect(self.home / "data" / "ciris_engine.db")) as db, db:
+            for table in ("tasks", "thoughts", "graph_nodes"):
+                db.execute(f"CREATE TABLE {table} (id TEXT PRIMARY KEY, content TEXT)")
+            db.execute("INSERT INTO tasks VALUES ('t1', ?)", (MARKS["old database"],))
 
     def start(self, name: str) -> "subprocess.Popen[bytes]":
         env = {k: v for k, v in os.environ.items() if not k.startswith("CIRIS_") and k != "PYTHONPATH"}

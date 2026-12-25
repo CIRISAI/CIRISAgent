@@ -25,7 +25,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: node-key-survives-${{ github.ref }}
+  group: node-key-survives-${{ github.ref }}-${{ inputs.only }}-${{ inputs.systems }}
   cancel-in-progress: true
 
 jobs:
@@ -55,10 +55,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SERVER: ${{ inputs.server }}
         run: |
-          case "$RUNNER_OS" in
-            Linux) only='manylinux*x86_64' ;;
-            macOS) only='macosx*arm64' ;;
-            Windows) only='win_amd64' ;;
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            Linux-X64) only='manylinux*x86_64' ;;
+            Linux-ARM64) only='manylinux*aarch64' ;;
+            macOS-ARM64) only='macosx*arm64' ;;
+            macOS-X64) only='macosx*x86_64' ;;
+            Windows-X64) only='win_amd64' ;;
           esac
           gh release download "$SERVER" -R CIRISAI/CIRISServer -p "ciris_server-*$only.whl" -D "$RUNNER_TEMP/wheel"
           echo "SERVER_WHEEL=$(ls "$RUNNER_TEMP"/wheel/*.whl)" >> "$GITHUB_ENV"
@@ -101,10 +103,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SERVER: ${{ inputs.server }}
         run: |
-          case "$RUNNER_OS" in
-            Linux) only='manylinux*x86_64' ;;
-            macOS) only='macosx*arm64' ;;
-            Windows) only='win_amd64' ;;
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            Linux-X64) only='manylinux*x86_64' ;;
+            Linux-ARM64) only='manylinux*aarch64' ;;
+            macOS-ARM64) only='macosx*arm64' ;;
+            macOS-X64) only='macosx*x86_64' ;;
+            Windows-X64) only='win_amd64' ;;
           esac
           gh release download "$SERVER" -R CIRISAI/CIRISServer -p "ciris_server-*$only.whl" -D "$RUNNER_TEMP/wheel"
           echo "SERVER_WHEEL=$(ls "$RUNNER_TEMP"/wheel/*.whl)" >> "$GITHUB_ENV"

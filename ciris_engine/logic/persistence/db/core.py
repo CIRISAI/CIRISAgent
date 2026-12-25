@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional, Tuple, cast
 
 from ciris_engine.logic.config.db_paths import get_sqlite_db_full_path
+from ciris_engine.logic.persistence.db import store_before_persist
 
 logger = logging.getLogger(__name__)
 
@@ -757,9 +758,14 @@ def _bootstrap_persist_engine(db_path: Optional[str]) -> None:
         # bootstrap that just burned its whole budget doubles the outage.
         raise
     except Exception as e:
+        if store_before_persist.REFUSAL in str(e) and dsn.startswith("sqlite:///"):
+            # A home last used by an agent up to 2.8 (#1447).
+            if store_before_persist.set_aside(Path(dsn[len("sqlite:///") :])) is None:
+                raise
+            engine = cast(Any, _construct_engine_bounded(_construct_engine, dsn, bump_stack=_is_ios))
         # iOS: flock() returns EPERM in the sandbox. Single-process mobile app
         # has no multi-agent risk. Delete any stale lock file and retry once.
-        if "operation not permitted" in str(e).lower() or "lock" in str(e).lower():
+        elif "operation not permitted" in str(e).lower() or "lock" in str(e).lower():
             is_ios = sys.platform == "ios" or (
                 sys.platform == "darwin"
                 and hasattr(sys, "implementation")

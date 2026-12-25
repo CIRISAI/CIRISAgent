@@ -11,6 +11,9 @@ One scratch home, four starts:
 After each start it reads `GET /v1/identity` on the node and compares every key id with the first reading. It fails
 on a changed or missing key id. Public keys that differ are printed as a warning: not all of them promise to be fixed.
 
+It also fails when a start of this checkout does not end by itself within 90 s of being told to, or a thread of the
+node panicked on the way: what the node does last is lost then, and nothing else says so.
+
 NOT covered: Android and iOS, and switching AI on or off in an existing home.
 
 The home is a directory of its own with every data-path key pinned to it; the script refuses to start when the ports
@@ -132,22 +135,36 @@ class Agent:
             time.sleep(1)
         raise CheckFailed(f"the agent never answered /v1/system/health; see {self.log.name}")
 
-    def stop(self) -> None:
-        if WINDOWS:
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(self.proc.pid)], capture_output=True)
+    def stop(self) -> List[str]:
+        """Tell it to stop, as the app does on Windows and a terminal elsewhere. What was wrong with the stop."""
+        wrong: List[str] = []
+        if self.proc.poll() is None and WINDOWS:
+            try:
+                httpx.post(f"{BASE}/v1/system/local-shutdown", timeout=15)
+            except httpx.HTTPError:
+                pass  # it may be gone before it has answered; whether it goes is seen below
         elif self.proc.poll() is None:
             os.killpg(self.proc.pid, signal.SIGINT)
         try:
-            self.proc.wait(60)
+            self.proc.wait(90)
         except subprocess.TimeoutExpired:
-            if not WINDOWS:
+            wrong.append("it was still running 90 s after it was told to stop")
+            if WINDOWS:
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(self.proc.pid)], capture_output=True)
+            else:
                 os.killpg(self.proc.pid, signal.SIGKILL)
             self.proc.wait(30)
         for _ in range(60):
             if not _busy(NODE_PORT) and not _busy(PORT):
-                return
+                return wrong
             time.sleep(1)
         raise CheckFailed("the ports are still held a minute after the stop")
+
+
+def panics(*places: Path) -> int:
+    """How often a thread of the node panicked, by the log files in these places. No answer of the API says so."""
+    files = [f for place in places for f in (place.rglob("*log*") if place.is_dir() else [place]) if f.is_file()]
+    return sum(f.read_bytes().count(b"panicked at") for f in files)
 
 
 async def _claim_and_set_up(home: Path) -> None:
@@ -202,6 +219,7 @@ def check(work: Path, from_version: str, server_wheel: Optional[Path] = None) ->
             if server_wheel is not None:
                 _run([python, "-m", "pip", "install", "-q", "--no-deps", "--force-reinstall", str(server_wheel)])
             _run([python, "-c", versions])
+        told = panics(home / "logs")
         agent = Agent(argv, cwd, home, work / f"start{n}.log")
         try:
             got = agent.identity()
@@ -221,7 +239,14 @@ def check(work: Path, from_version: str, server_wheel: Optional[Path] = None) ->
             except Exception as exc:  # noqa: BLE001 - the first failure is the one to report
                 print(f"::warning::{name}: {exc}", flush=True)
             raise
-        agent.stop()
+        wrong = agent.stop()
+        if fresh := panics(home / "logs", agent.log) - told:
+            wrong.append(f"the node panicked, {fresh} time(s) in the logs")
+        for what in wrong:
+            if argv is new:
+                problems.append(f"{name}: {what}")
+            else:  # the published release that is updated from: nothing to be mended here
+                print(f"::warning::{name}: {what}")
     return problems
 
 
@@ -238,7 +263,7 @@ def main() -> int:
     for problem in problems:
         print(f"::error::{problem}")
     if not problems:
-        print("PASS: the key ids are the same after a restart, an update and another restart")
+        print("PASS: the key ids are the same after a restart, an update and another restart, and it stops cleanly")
     return 1 if problems else 0
 
 

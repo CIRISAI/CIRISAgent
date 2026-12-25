@@ -51,7 +51,7 @@ async def _require_setup_or_auth(request: Request) -> None:
     if auth is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required for LLM configuration after setup",
+            detail="Authentication required after setup",
         )
 
 
@@ -77,12 +77,12 @@ async def _require_setup_or_admin(request: Request) -> None:
     if auth is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required to start local LLM server",
+            detail="Authentication required after setup",
         )
     if not auth.role.has_permission(UserRole.ADMIN):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Admin role required to start local LLM server",
+            detail="Admin role required after setup",
         )
 
 

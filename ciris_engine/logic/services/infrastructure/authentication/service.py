@@ -831,7 +831,7 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
     ) -> Optional[Tuple[AuthorizationContext, Optional[datetime]]]:
         """Verify any JWT token and return auth context and expiration (internal method)."""
         try:
-            logger.debug(f"[TOKEN_VERIFY] Starting verification for token (first 20 chars): {token[:20]}...")
+            logger.debug("[TOKEN_VERIFY] Starting verification for a token of %d characters", len(token))
 
             # Decode header to get kid
             header = jwt.get_unverified_header(token)

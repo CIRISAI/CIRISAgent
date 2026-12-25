@@ -924,7 +924,13 @@ async def execute_shutdown(shutdown_service: Any, runtime: Any, force: bool, rea
 
 
 def is_localhost_request(request: Request) -> bool:
-    """Check if request originates from localhost (safe for unauthenticated shutdown)."""
+    """Whether a program on this device sends it, one that needs no session to stop the agent.
+
+    A web page open in a browser on this device comes from localhost too. A browser names the page it asks for in
+    `Origin`; the app and its services send no such header.
+    """
+    if request.headers.get("origin") is not None:
+        return False
     client_host = request.client.host if request.client else None
     # Accept localhost variants: 127.0.0.1, ::1, localhost
     return client_host in ("127.0.0.1", "::1", "localhost", None)

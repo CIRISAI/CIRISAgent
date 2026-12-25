@@ -13,9 +13,12 @@ from pathlib import Path
 from typing import Annotated, Any, Optional
 
 from fastapi import APIRouter, Query, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
+from ciris_engine.logic.utils.env_file import on_one_line, set_env_values
 from ciris_engine.logic.utils.path_resolution import get_env_file_path
+
+from .llm_routes import SetupOrAdminDep, SetupOrAuthDep
 
 logger = logging.getLogger(__name__)
 
@@ -271,13 +274,18 @@ async def list_countries() -> CountriesResponse:
 class UpdateLocationRequest(BaseModel):
     """Request to update user location."""
 
-    city: str = Field(..., description=DESC_CITY_NAME)
-    region: Optional[str] = Field(None, description=DESC_REGION_NAME)
-    country: str = Field(..., description=DESC_COUNTRY_NAME)
-    country_code: str = Field(..., description=DESC_COUNTRY_CODE)
-    latitude: float = Field(..., description="Latitude")
-    longitude: float = Field(..., description="Longitude")
-    timezone: Optional[str] = Field(None, description=DESC_TIMEZONE)
+    city: str = Field(..., max_length=200, description=DESC_CITY_NAME)
+    region: Optional[str] = Field(None, max_length=200, description=DESC_REGION_NAME)
+    country: str = Field(..., max_length=200, description=DESC_COUNTRY_NAME)
+    country_code: str = Field(..., max_length=200, description=DESC_COUNTRY_CODE)
+    latitude: float = Field(..., ge=-90.0, le=90.0, allow_inf_nan=False, description="Latitude")
+    longitude: float = Field(..., ge=-180.0, le=180.0, allow_inf_nan=False, description="Longitude")
+    timezone: Optional[str] = Field(None, max_length=200, description=DESC_TIMEZONE)
+
+    @field_validator("city", "region", "country", "country_code", "timezone")
+    @classmethod
+    def _a_name_is_one_line(cls, value: Optional[str]) -> Optional[str]:
+        return value if value is None else on_one_line(value)
 
 
 class UpdateLocationResponse(BaseModel):
@@ -318,20 +326,6 @@ def _build_location_updates(request: UpdateLocationRequest, location_display: st
         "CIRIS_USER_LONGITUDE": str(request.longitude),
         "CIRIS_USER_TIMEZONE": request.timezone or "",
     }
-
-
-def _update_env_lines(lines: list[str], updates: dict[str, str]) -> list[str]:
-    """Update or append env var lines."""
-    for key, value in updates.items():
-        found = False
-        for i, line in enumerate(lines):
-            if line.startswith(f"{key}="):
-                lines[i] = f'{key}="{value}"' if value else f"{key}="
-                found = True
-                break
-        if not found and value:
-            lines.append(f'{key}="{value}"')
-    return lines
 
 
 def _apply_env_updates(updates: dict[str, str]) -> None:
@@ -404,13 +398,15 @@ def _refresh_location_aware_adapters(request: Request) -> None:
         logger.warning(f"[LOCATION] Failed to refresh adapters: {type(e).__name__}: {e}")
 
 
-@router.post("/location")
+@router.post("/location", dependencies=[SetupOrAdminDep])
 async def update_user_location(update_request: UpdateLocationRequest, request: Request) -> UpdateLocationResponse:
     """Update user's location in the .env file.
 
     This persists the location so weather and other location-aware
     services can use it. Also notifies running adapters to refresh their
     location cache.
+
+    It is a setting of the agent, so after setup it takes an admin's session.
     """
     try:
         env_path = get_env_file_path()
@@ -421,11 +417,7 @@ async def update_user_location(update_request: UpdateLocationRequest, request: R
         location_display = _build_location_display(update_request.city, update_request.region, update_request.country)
         updates = _build_location_updates(update_request, location_display)
 
-        # Read, update, and write .env
-        lines = env_path.read_text().split("\n")
-        lines = _update_env_lines(lines, updates)
-        env_path.write_text("\n".join(lines))
-
+        set_env_values(env_path, updates)
         _apply_env_updates(updates)
 
         # Notify location-aware adapters to refresh their cached location
@@ -441,11 +433,11 @@ async def update_user_location(update_request: UpdateLocationRequest, request: R
         return UpdateLocationResponse(success=False, message=f"Failed to update location: {e}", location_display="")
 
 
-@router.get("/location")
+@router.get("/location", dependencies=[SetupOrAuthDep])
 async def get_current_location() -> CurrentLocationResponse:
     """Get the user's currently configured location from .env.
 
-    Returns location details if configured, or configured=False if not set.
+    Returns location details if configured, or configured=False if not set. After setup it takes a session.
     """
     city = os.environ.get("CIRIS_USER_CITY")
     region = os.environ.get("CIRIS_USER_REGION")

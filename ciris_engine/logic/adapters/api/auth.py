@@ -127,9 +127,7 @@ async def get_current_user(request: Request, token: Optional[str] = Depends(secu
 
     # Extract and validate token
     token_str = _extract_token_string(token)
-    logger.debug(
-        f"[AUTH] Token extracted, type: {type(token)}, first 20 chars: {token_str[:20] if token_str else 'None'}..."
-    )
+    logger.debug("[AUTH] Token extracted: %d characters", len(token_str) if token_str else 0)
 
     # Get authentication services
     wa_auth_service, api_auth_service = _get_auth_services(request)

@@ -816,23 +816,12 @@ class HAConfigurableAdapter:
         This ensures HA tokens survive app restarts on mobile.
         """
         try:
+            from ciris_engine.logic.utils.env_file import set_env_values
             from ciris_engine.logic.utils.path_resolution import get_env_file_path
 
             env_path = get_env_file_path()
             if env_path and env_path.exists():
-                content = env_path.read_text()
-                lines = content.split("\n")
-                updated = False
-                for i, line in enumerate(lines):
-                    if line.startswith(f"{key}="):
-                        # Preserve quoted format for tokens
-                        lines[i] = f'{key}="{value}"'
-                        updated = True
-                        break
-                if not updated:
-                    # Add new key before the last empty lines
-                    lines.append(f'{key}="{value}"')
-                env_path.write_text("\n".join(lines))
+                set_env_values(env_path, {key: value})
                 logger.info(f"[HA CONFIG] Persisted {key} to .env file")
             else:
                 logger.warning(f"[HA CONFIG] .env file not found, cannot persist {key}")

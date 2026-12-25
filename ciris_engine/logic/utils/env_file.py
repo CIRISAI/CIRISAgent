@@ -28,7 +28,22 @@ callers that assemble a line themselves.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
+from typing import Mapping
+
+#: Line breaks and the other control characters, those of Unicode included.
+_CONTROL = re.compile("[\x00-\x1f\x7f-\x9f\u2028\u2029]+")
+
+
+def on_one_line(value: object) -> str:
+    """The value without line breaks and control characters.
+
+    One setting is one line, for whoever reads the file. Escaping alone holds for dotenv, which reads a quoted value
+    across lines. The app and our own rewriting read line by line: for them, a value with a line break in it is a
+    second setting, of the value's own choosing.
+    """
+    return _CONTROL.sub(" ", "" if value is None else str(value)).strip()
 
 
 def env_quoted(value: object) -> str:
@@ -81,6 +96,21 @@ def write_env_file(path: Path, content: str) -> None:
         except OSError:
             pass
         raise
+
+
+def set_env_values(path: Path, values: Mapping[str, str]) -> None:
+    """Set these variables in an existing `.env`. Every other line stays as it is; an empty value leaves `KEY=`."""
+    left = dict(values)
+    lines = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        key = line.split("=", 1)[0].strip() if "=" in line else ""
+        if key not in values:
+            lines.append(line)
+        elif key in left:  # the first one is set, a repeated one goes: dotenv reads the last
+            value = on_one_line(left.pop(key))
+            lines.append(env_line(key, value).rstrip("\n") if value else f"{key}=")
+    lines += [env_line(key, value).rstrip("\n") for key, raw in left.items() if (value := on_one_line(raw))]
+    write_env_file(path, "\n".join(lines) + "\n")
 
 
 def env_unquoted(value: str) -> str:

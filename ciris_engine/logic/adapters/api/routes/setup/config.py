@@ -43,13 +43,11 @@ def _sanitize_env_value(value: str) -> str:
     Returns:
         Sanitized value safe for .env file
     """
-    # Remove newlines and carriage returns (prevent multi-line injection)
-    sanitized = value.replace("\n", "").replace("\r", "")
-    # Escape double quotes
-    sanitized = sanitized.replace('"', '\\"')
-    # Escape backslashes (prevent escape sequence injection)
-    sanitized = sanitized.replace("\\", "\\\\")
-    return sanitized
+    from ciris_engine.logic.utils.env_file import env_quoted, on_one_line
+
+    # Backslashes first, then quotes (env_quoted): the other way round the quote's own escape was escaped, and a
+    # quote in the value ended it.
+    return env_quoted(on_one_line(value))
 
 
 def _validate_provider_name(provider: str) -> str:

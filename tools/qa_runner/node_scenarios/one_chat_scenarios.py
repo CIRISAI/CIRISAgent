@@ -807,8 +807,27 @@ def stage_burst(ctx: Ctx) -> None:
 
 
 RESTARTS = int(os.environ.get("ONECHAT_RESTARTS", "16"))
+#: Stopped and killed in turn, or only the one.
+HOW = {"both": ("stopped", "killed")}.get(os.environ.get("ONECHAT_HOW", "both"), (os.environ.get("ONECHAT_HOW"),))
+#: The node's own count of what became of its links. The reason a dialler closes one stands nowhere else.
+LINK_COUNTERS = ("mesh_dial_", "mesh_node_dial_", "link_closed_")
 #: Longer than this, and somebody who has just opened the app looks at a chat without the message they were called for.
 SOON_S = 5.0
+
+
+def _link_counters(n: Node) -> Dict[str, float]:
+    found: Dict[str, float] = {}
+
+    def walk(part: Any) -> None:
+        for key, value in part.items() if isinstance(part, dict) else ():
+            if isinstance(value, dict):
+                walk(value)
+            elif isinstance(value, (int, float)) and value and key.startswith(LINK_COUNTERS):
+                found[key] = value
+
+    status, body = n.api("GET", "/v1/federation/metrics", timeout=60)
+    walk(body if status == 200 else {})
+    return found
 
 
 def stage_restart(ctx: Ctx) -> None:
@@ -816,6 +835,7 @@ def stage_restart(ctx: Ctx) -> None:
 
     Half of the times it was stopped, half of the times killed, as a phone does it with an app it needs the memory of.
     """
+    folder, starts = os.environ.get("ONECHAT_KEEP"), []
     a, b = ctx.pair()
     room = ctx.values["room"]
     took: Dict[str, List[float]] = {"to the one just started": [], "from the one just started": []}
@@ -838,12 +858,23 @@ def stage_restart(ctx: Ctx) -> None:
 
     for n in range(RESTARTS):
         who, other = (b, a) if n % 4 < 2 else (a, b)
-        how = "stopped" if n % 2 == 0 else "killed"
+        how = HOW[n % len(HOW)]
         who.stop() if how == "stopped" else who.kill()
         who.start()
         note = f"{n + 1}: {who.name} {how}"
         told(other, who, f"to {who.name}, start {n}", "to the one just started", note)
         told(who, other, f"from {who.name}, start {n}", "from the one just started", note)
+        if folder:  # both nodes' counts after each start: the one just started counts from nothing
+            starts.append(
+                {
+                    "start": note,
+                    "secs": [t[-1] for t in took.values()],
+                    a.name: _link_counters(a),
+                    b.name: _link_counters(b),
+                }
+            )
+            with open(os.path.join(folder, "counters.starts.json"), "w", encoding="utf-8") as out:
+                json.dump(starts, out, indent=1)
     if late:
         ctx.step.fail(
             "restart_NOT",

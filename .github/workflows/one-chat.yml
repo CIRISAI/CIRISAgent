@@ -114,7 +114,6 @@ jobs:
           ONECHAT_KEEP: ${{ github.workspace }}
         run: |
           OLD="$RUNNER_TEMP/old/bin/ciris-server" NEW="$RUNNER_TEMP/new/bin/ciris-server" BIN=$OLD
-          [ -z "$LOG" ] || export RUST_LOG="$LOG"
           case "$CASE" in
             quick-new) BIN=$NEW; export ONECHAT_NAME_WAIT=1 ;;  # writes within seconds of the joining, on any version
             *-new|new) BIN=$NEW; export ONECHAT_NAME_WAIT=60 ;;
@@ -127,10 +126,11 @@ jobs:
             slow-line-new|far-line-new|mobile-line-new) [ "$CASE" = far-line-new ] && export ONECHAT_SLOW_DELAY=300; WHAT=one_chat_slow_device; export ONECHAT_SLOW_KBIT=$([ "$CASE" = mobile-line-new ] && echo 2000 || echo 200) ONECHAT_FIRST_TAP=2 ONECHAT_TAPS=0,3,8,15,30 ONECHAT_NAME_WAIT=90 ;;
             mute-relay-new) WHAT=one_chat_mute_relay ;;
             restart-new) WHAT=one_chat_restart ;;
+            restart-killed-new) WHAT=one_chat_restart; export ONECHAT_HOW=killed ;;  # by hand: half as many starts are kills
             restart-relay-new) WHAT=one_chat_restart; export CIRIS_DIRECT_LINK_FACILITATOR=off ;;  # nobody goes direct
             burst-new) WHAT=one_chat_burst; export ONECHAT_FIRST_TAP=20 ONECHAT_TAPS=0,5 ;;
           esac
-          python3 -m ciris_harness.server.cli "$WHAT" --scenarios tools/qa_runner/node_scenarios --binary "$BIN" --work "$RUNNER_TEMP/m" --mint-key-ids --arrive-wait 90 > round.log 2>&1 || true
+          python3 -m ciris_harness.server.cli "$WHAT" --scenarios tools/qa_runner/node_scenarios --binary "$BIN" --work "$RUNNER_TEMP/m" --mint-key-ids --arrive-wait 90 --rust-log "${LOG:-info}" > round.log 2>&1 || true
           python3 tools/qa_runner/node_scenarios/digest.py round.log | tee -a "$GITHUB_STEP_SUMMARY"
           exit "${PIPESTATUS[0]}"
 
@@ -140,6 +140,7 @@ jobs:
           name: one-chat-${{ matrix.case }}-${{ matrix.n }}
           path: |
             round.log
+            counters.starts.json
             ${{ runner.temp }}/m/*/node.log
           if-no-files-found: warn
 

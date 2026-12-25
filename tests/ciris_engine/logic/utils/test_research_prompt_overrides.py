@@ -921,8 +921,9 @@ class TestDriftGuard:
         # 264 -> 253 (2026-12-04): the eleven dma_prompt keys of csdma_common_sense and dsdma_base left with the
         # two evaluators.
         # 253 -> 252 in 3.1.3: conscience.ponder_bypass_failed is gone, most languages read it as "getting around the
-        # conscience failed"; the fallback is conscience.ponder_conscience_failed.
-        assert sum(len(v) for v in skeleton["overrides"].values()) == 252
+        # conscience failed"; the fallback is conscience.ponder_conscience_failed. 252 -> 253 there too (#991):
+        # tsaspdma.context_enrichment_section is read from its template.
+        assert sum(len(v) for v in skeleton["overrides"].values()) == 253
 
     def test_skeleton_markers_are_visible_if_left_unedited(self):
         """An unedited entry must show up in the prompt, not pass for content."""

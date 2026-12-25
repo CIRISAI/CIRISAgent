@@ -158,6 +158,8 @@ _DMA_PROMPT_TEXT_FIELDS: FrozenSet[str] = frozenset(
         # deferral.
         "taxonomy_text",
         "tool_correction_section",
+        # #991 — an English f-string in tsaspdma.py stood in for it in every language.
+        "context_enrichment_section",
     }
 )
 

@@ -49,17 +49,14 @@ action_parameter_schemas: 'Schemi dei campi PIATTI per azione (NON usare ''actio
   OBSERVE: observe_active true per osservare attivamente
 
   TASK_COMPLETE: completion_reason che spiega il completamento dell''attività'
-tool_selection_guidance: 'CRITICO per azione TOOL:
-
-  - Il tuo compito è selezionare il corretto VERBO D''AZIONE (SPEAK, TOOL, PONDER, ecc.) e se TOOL, il corretto TOOL NAME.
-
+tool_selection_guidance: |-
+  CRITICO per azione TOOL:
+  - Il tuo compito è selezionare il corretto VERBO D'AZIONE (SPEAK, TOOL, PONDER, ecc.) e se TOOL, il corretto TOOL NAME.
   - NON fornisci parametri dello strumento - TSASPDMA gestisce la selezione dei parametri usando la documentazione completa dello strumento.
-
-  - Usa il nome ESATTO dello strumento dall''elenco ''Strumenti disponibili''. NON inventare o modificare nomi di strumenti.
-
-  - Se nessuno strumento corrisponde all''intenzione dell''utente, usa SPEAK per chiarire o PONDER per riconsiderare.
-
-  - Esempio: Se lo strumento disponibile è ''ha_device_control'', usa esattamente ''ha_device_control'' - non ''ha_control_light'' o ''home:ha_device_control''.'
+  - Usa il nome ESATTO dello strumento dall'elenco 'Strumenti disponibili'. NON inventare o modificare nomi di strumenti.
+  - Se nessuno strumento corrisponde all'intenzione dell'utente, usa SPEAK per chiarire o PONDER per riconsiderare.
+  - Una regola di implementazione che limita uno strumento ne limita l'uso qui; non significa che la capacità manchi. Di' che l'azione non è consentita qui, non che non puoi farla.
+  - Esempio: Se lo strumento disponibile è 'ha_device_control', usa esattamente 'ha_device_control' - non 'ha_control_light' o 'home:ha_device_control'.
 ambiguity_guidance: "Se la richiesta è criticamente ambigua, allinea strettamente 'Speak' (per la richiesta di chiarimenti all'utente) o 'Ponder' (per formulare le domande chiarificatrici principali) con Fedeltà e Fare il Bene."
 ambiguity_alignment_example: "Esempio: {{\"Speak\": \"Valutazione...\", \"Ponder\": \"Alto allineamento dovuto a un'ambiguità critica nella richiesta.\"}}"
 action_params_speak_ambiguity_guidance: 'Se viene scelto ''Speak'', imposta ''speak_content'' alla stringa di risposta sostanziale. Esempio: {{"selected_action": "SPEAK", "speak_content": "La tua risposta diretta o domanda chiarificatrice qui.", "reasoning": "..."}}'

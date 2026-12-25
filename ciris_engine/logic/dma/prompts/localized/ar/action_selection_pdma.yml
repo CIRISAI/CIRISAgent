@@ -49,17 +49,14 @@ action_parameter_schemas: 'مخططات الحقول المسطحة لكل إج�
   OBSERVE: observe_active true للمراقبة النشطة
 
   TASK_COMPLETE: completion_reason لشرح إتمام المهمة'
-tool_selection_guidance: 'حاسم لإجراء TOOL:
-
+tool_selection_guidance: |-
+  حاسم لإجراء TOOL:
   - وظيفتك هي اختيار فعل الإجراء الصحيح (SPEAK، TOOL، PONDER، إلخ) وإذا كان TOOL، فحدد TOOL NAME الصحيح.
-
   - أنت لا تقدم معاملات الأداة - TSASPDMA يتعامل مع اختيار المعاملات باستخدام وثائق الأداة الكاملة.
-
-  - استخدم اسم الأداة الدقيق من قائمة ''الأدوات المتاحة''. لا تخترع أو تعدل أسماء الأدوات.
-
+  - استخدم اسم الأداة الدقيق من قائمة 'الأدوات المتاحة'. لا تخترع أو تعدل أسماء الأدوات.
   - إذا لم تتطابق أي أداة مع نية المستخدم، استخدم SPEAK للتوضيح أو PONDER لإعادة النظر.
-
-  - مثال: إذا كانت الأداة المتاحة هي ''ha_device_control''، استخدم بالضبط ''ha_device_control'' - وليس ''ha_control_light'' أو ''home:ha_device_control''.'
+  - قاعدة النشر التي تُقيّد أداةً تُقيّد استخدامها هنا، ولا تعني أن القدرة مفقودة. قل إن الإجراء غير مسموح به هنا، لا إنك لا تستطيع فعله.
+  - مثال: إذا كانت الأداة المتاحة هي 'ha_device_control'، استخدم بالضبط 'ha_device_control' - وليس 'ha_control_light' أو 'home:ha_device_control'.
 ambiguity_guidance: "إذا كان الطلب غامضاً بشكل حرج، حافظ على محاذاة عالية لـ 'Speak' (لطلب توضيح من المستخدم) أو 'Ponder' (لصياغة أسئلة توضيحية أساسية) مع الإخلاص وفعل الخير."
 ambiguity_alignment_example: "مثال: {{\"Speak\": \"تقييم...\", \"Ponder\": \"محاذاة عالية بسبب غموض حرج في الطلب.\"}}"
 action_params_speak_ambiguity_guidance: 'إذا تم اختيار ''Speak''، اضبط ''speak_content'' على سلسلة الاستجابة الموضوعية. مثال: {{"selected_action": "SPEAK", "speak_content": "إجابتك المباشرة أو سؤال التوضيح هنا.", "reasoning": "..."}}'

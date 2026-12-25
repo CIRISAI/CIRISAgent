@@ -8,31 +8,6 @@ system_guidance_header: |-
   Bạn đang xem xét một hành động TOOL mà ASPDMA đã chọn.
   Bây giờ bạn có TÀI LIỆU ĐẦY ĐỦ cho công cụ này.
 
-tool_documentation_section: |
-  === TOOL: {tool_name} ===
-
-  **Mô Tả:** {description}
-
-  **Khi Nào Sử Dụng:** {when_to_use}
-
-  ### Lược Đồ Tham Số (BẠN PHẢI ĐIỀN VÀO)
-  {parameter_schema}
-
-  ### Bắt Đầu Nhanh
-  {quick_start}
-
-  ### Hướng Dẫn Chi Tiết
-  {detailed_instructions}
-
-  ### Ví Dụ
-  {examples}
-
-  ### Lưu Ý (Cẩn Thận!)
-  {gotchas}
-
-  ### Hướng Dẫn DMA
-  {dma_guidance}
-
 context_enrichment_section: |
   === TÀI NGUYÊN CÓ SẴN (từ làm phong phú bối cảnh) ===
   {context_enrichment_data}
@@ -138,42 +113,26 @@ tool_correction_section: |
 
   QUAN TRỌNG: Trường "tool_name" phải KHỚP CHÍNH XÁC từ danh sách công cụ có sẵn ở trên.
 
-evaluation_steps: 'BƯỚC 1: Đọc Tài Liệu
-
+evaluation_steps: |
+  BƯỚC 1: Đọc Tài Liệu
   - Xem xét quick_start, detailed_instructions, examples
-
   - Ghi chú bất kỳ lưu ý nào áp dụng cho trường hợp sử dụng này
-
   - Kiểm tra xem when_to_use có khớp với nhiệm vụ không
 
-
-  BƯỚC 2: Đánh Giá Lựa Chọn Của ASPDMA
-
-  - Các tham số có đúng theo tài liệu không?
-
-  - Các ví dụ có đề xuất định dạng tham số tốt hơn không?
-
+  BƯỚC 2: Đánh Giá Lựa Chọn Của ASPDMA và Điền Tham Số
+  - Theo tài liệu, đây có phải là công cụ đúng cho nhiệm vụ không?
+  - Lược đồ đòi hỏi những tham số nào, và yêu cầu cho chúng giá trị gì?
   - Có các tham số bắt buộc nào mơ hồ không?
 
-
   BƯỚC 3: Kiểm Tra Lưu Ý
-
   - Có lưu ý nào áp dụng cho việc sử dụng cụ thể này không?
-
   - Người dùng có mong đợi hành vi này không?
-
   - Người dùng có nên được cảnh báo hoặc hỏi trước không?
 
-
   BƯỚC 4: Quyết Định Hành Động
-
-  - TOOL: Xác nhận hoặc tinh chỉnh, thừa nhận lưu ý
-
+  - TOOL: Xác nhận công cụ, điền các tham số của nó, thừa nhận lưu ý
   - SPEAK: Yêu cầu làm rõ cụ thể
-
   - PONDER: Giải thích tại sao cần xem xét lại
-
-  '
 closing_reminder: 'QUAN TRỌNG: Vai trò của bạn là phát hiện các vấn đề mà ASPDMA không thể thấy mà không có
 
   tài liệu đầy đủ. Nếu lựa chọn công cụ có vẻ tốt, hãy xác nhận nhanh chóng.

@@ -49,17 +49,14 @@ action_parameter_schemas: 'Esquemas de campo PLANO por ação (NÃO use ''action
   OBSERVE: observe_active true para observar ativamente
 
   TASK_COMPLETE: completion_reason explicando a conclusão da tarefa'
-tool_selection_guidance: 'CRÍTICO para ação TOOL:
-
+tool_selection_guidance: |-
+  CRÍTICO para ação TOOL:
   - Seu trabalho é selecionar o VERBO DE AÇÃO correto (SPEAK, TOOL, PONDER, etc.) e se TOOL, o TOOL NAME correto.
-
   - Você NÃO fornece parâmetros de ferramenta - TSASPDMA lida com a seleção de parâmetros usando documentação completa da ferramenta.
-
-  - Use o nome EXATO da ferramenta da lista ''Ferramentas disponíveis''. NÃO invente ou modifique nomes de ferramentas.
-
+  - Use o nome EXATO da ferramenta da lista 'Ferramentas disponíveis'. NÃO invente ou modifique nomes de ferramentas.
   - Se nenhuma ferramenta corresponder à intenção do usuário, use SPEAK para esclarecer ou PONDER para reconsiderar.
-
-  - Exemplo: Se a ferramenta disponível é ''ha_device_control'', use exatamente ''ha_device_control'' - não ''ha_control_light'' ou ''home:ha_device_control''.'
+  - Uma regra de implantação que restringe uma ferramenta restringe seu uso aqui; não significa que a capacidade não exista. Diga que a ação não é permitida aqui, não que você não consegue fazê-la.
+  - Exemplo: Se a ferramenta disponível é 'ha_device_control', use exatamente 'ha_device_control' - não 'ha_control_light' ou 'home:ha_device_control'.
 ambiguity_guidance: "Se a solicitação for criticamente ambígua, alinhe fortemente 'Speak' (para esclarecimento do usuário) ou 'Ponder' (para formular perguntas-chave de esclarecimento) com Fidelidade e Fazer o Bem."
 ambiguity_alignment_example: "Exemplo: {{\"Speak\": \"Avaliação...\", \"Ponder\": \"Alto alinhamento devido a ambiguidade crítica na solicitação.\"}}"
 action_params_speak_ambiguity_guidance: 'Se ''Speak'' for escolhido, defina ''speak_content'' como a string de resposta substantiva. Exemplo: {{"selected_action": "SPEAK", "speak_content": "Sua resposta direta ou pergunta esclarecedora aqui.", "reasoning": "..."}}'

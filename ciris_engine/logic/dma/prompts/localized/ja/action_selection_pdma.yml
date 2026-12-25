@@ -49,17 +49,14 @@ action_parameter_schemas: 'アクションごとのフラットフィールド�
   OBSERVE: アクティブに観察するためにobserve_activeをtrueにします
 
   TASK_COMPLETE: タスク完了を説明するcompletion_reason'
-tool_selection_guidance: 'TOOL アクションの重要事項:
-
+tool_selection_guidance: |-
+  TOOL アクションの重要事項:
   - あなたの仕事は、正しいアクション動詞(SPEAK、TOOL、PONDER など)を選択し、TOOL の場合は正しい TOOL 名を選択することです。
-
   - ツールパラメータを提供しないでください - TSASPDMA が完全なツールドキュメントを使用してパラメータ選択を処理します。
-
-  - ''Available tools''リストから正確なツール名を使用してください。ツール名を作成または変更しないでください。
-
+  - 'Available tools'リストから正確なツール名を使用してください。ツール名を作成または変更しないでください。
   - ユーザーの意図に一致するツールがない場合は、SPEAK を使用して明確化するか、PONDER を使用して再考してください。
-
-  - 例: 利用可能なツールが''ha_device_control''の場合は、正確に''ha_device_control''を使用してください - ''ha_control_light''または''home:ha_device_control''ではありません。'
+  - ツールを制限するデプロイメントルールは、ここでのその使用を制限するものであり、能力がないという意味ではありません。できないと言うのではなく、そのアクションはここでは許可されていないと伝えてください。
+  - 例: 利用可能なツールが'ha_device_control'の場合は、正確に'ha_device_control'を使用してください - 'ha_control_light'または'home:ha_device_control'ではありません。
 ambiguity_guidance: "依頼が重大に曖昧な場合、'Speak'（ユーザーへの確認のため）または'Ponder'（重要な確認質問を組み立てるため）を、忠実性と善行に強く整合させてください。"
 ambiguity_alignment_example: "例：{{\"Speak\": \"評価...\", \"Ponder\": \"依頼における重大な曖昧さのため、整合性が高い。\"}}"
 action_params_speak_ambiguity_guidance: '''Speak''が選択された場合、''speak_content'' を実質的な応答文字列に設定してください。例: {{"selected_action": "SPEAK", "speak_content": "あなたの 直接的な回答または明確化質問がここにあります。", "reasoning": "..."}}'

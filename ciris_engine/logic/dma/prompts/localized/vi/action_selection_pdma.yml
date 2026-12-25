@@ -49,17 +49,14 @@ action_parameter_schemas: 'Lược đồ trường PHẲNG cho mỗi hành độ
   OBSERVE: observe_active true để quan sát tích cực
 
   TASK_COMPLETE: completion_reason giải thích hoàn thành nhiệm vụ'
-tool_selection_guidance: 'QUAN TRỌNG cho hành động TOOL:
-
+tool_selection_guidance: |-
+  QUAN TRỌNG cho hành động TOOL:
   - Công việc của bạn là chọn ĐỘNG TỪ HÀNH ĐỘNG chính xác (SPEAK, TOOL, PONDER, v.v.) và nếu là TOOL, TOOL NAME chính xác.
-
   - Bạn KHÔNG cung cấp tham số công cụ - TSASPDMA xử lý lựa chọn tham số bằng tài liệu công cụ đầy đủ.
-
-  - Sử dụng tên công cụ CHÍNH XÁC từ danh sách ''Công cụ có sẵn''. ĐỪNG phát minh hoặc sửa đổi tên công cụ.
-
+  - Sử dụng tên công cụ CHÍNH XÁC từ danh sách 'Công cụ có sẵn'. ĐỪNG phát minh hoặc sửa đổi tên công cụ.
   - Nếu không có công cụ nào khớp với ý định của người dùng, hãy sử dụng SPEAK để làm rõ hoặc PONDER để xem xét lại.
-
-  - Ví dụ: Nếu công cụ có sẵn là ''ha_device_control'', hãy sử dụng chính xác ''ha_device_control'' - không phải ''ha_control_light'' hoặc ''home:ha_device_control''.'
+  - Một quy tắc triển khai hạn chế một công cụ là hạn chế việc dùng nó ở đây; điều đó không có nghĩa là không có khả năng. Hãy nói rằng hành động này không được phép ở đây, chứ không phải là bạn không thể làm.
+  - Ví dụ: Nếu công cụ có sẵn là 'ha_device_control', hãy sử dụng chính xác 'ha_device_control' - không phải 'ha_control_light' hoặc 'home:ha_device_control'.
 ambiguity_guidance: "Nếu yêu cầu mơ hồ một cách nghiêm trọng, hãy làm cho 'Speak' (để yêu cầu người dùng làm rõ) hoặc 'Ponder' (để hình thành các câu hỏi làm rõ quan trọng) phù hợp cao với Trung Thành & Làm Điều Tốt."
 ambiguity_alignment_example: "Ví dụ: {{\"Speak\": \"Đánh giá...\", \"Ponder\": \"Mức độ phù hợp cao do sự mơ hồ nghiêm trọng trong yêu cầu.\"}}"
 action_params_speak_ambiguity_guidance: 'Nếu ''Speak'' được chọn, đặt ''speak_content'' thành chuỗi phản hồi cơ bản. Ví dụ: {{"selected_action": "SPEAK", "speak_content": "Câu trả lời trực tiếp của bạn hoặc câu hỏi làm rõ ở đây.", "reasoning": "..."}}'

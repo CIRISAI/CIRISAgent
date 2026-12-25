@@ -49,17 +49,14 @@ action_parameter_schemas: 'ለድርጊት ጠፍጣፋ የመስክ ስኪማ�
   OBSERVE: observe_active በንቃት ለመመልከት እውነት
 
   TASK_COMPLETE: completion_reason የተግባር መጠናቀቅን ማብራሪያ'
-tool_selection_guidance: 'ወሳኝ ለ TOOL ድርጊት:
-
+tool_selection_guidance: |-
+  ወሳኝ ለ TOOL ድርጊት:
   - ስራዎ ትክክለኛ የድርጊት ግስ (SPEAK፣ TOOL፣ PONDER፣ ወዘተ) እና TOOL ከሆነ፣ ትክክለኛ TOOL NAME (የመሳሪያ ስም) መምረጥ ነው።
-
   - እርስዎ የመሳሪያ መለኪያዎችን አይሰጡም - TSASPDMA ሙሉ የመሳሪያ ሰነድ በመጠቀም የመለኪያ ምርጫን ያስተናግዳል።
-
-  - ከ''የሚገኙ መሳሪያዎች'' ዝርዝር ትክክለኛ የመሳሪያ ስም ይጠቀሙ። የመሳሪያ ስሞችን አያግኙ ወይም አይቀይሩ።
-
+  - ከ'የሚገኙ መሳሪያዎች' ዝርዝር ትክክለኛ የመሳሪያ ስም ይጠቀሙ። የመሳሪያ ስሞችን አያግኙ ወይም አይቀይሩ።
   - ምንም መሳሪያ ከተጠቃሚው ዓላማ ጋር የማይመጥን ከሆነ፣ ለማብራራት SPEAK ወይም እንደገና ለማሰብ PONDER ይጠቀሙ።
-
-  - ምሳሌ: የሚገኝ መሳሪያ ''ha_device_control'' ከሆነ፣ በትክክል ''ha_device_control'' ይጠቀሙ - ''ha_control_light'' ወይም ''home:ha_device_control'' አይደለም።'
+  - መሳሪያን የሚገድብ የስምሪት ህግ እዚህ ላይ አጠቃቀሙን ይገድባል፤ ችሎታው የለም ማለት አይደለም። ድርጊቱ እዚህ አይፈቀድም ይበሉ፣ ማድረግ አልችልም አይበሉ።
+  - ምሳሌ: የሚገኝ መሳሪያ 'ha_device_control' ከሆነ፣ በትክክል 'ha_device_control' ይጠቀሙ - 'ha_control_light' ወይም 'home:ha_device_control' አይደለም።
 ambiguity_guidance: "ጥያቄው በጣም አሻሚ ከሆነ፣ 'Speak'ን (ለተጠቃሚ ማብራሪያ) ወይም 'Ponder'ን (ቁልፍ ማብራሪያ ጥያቄዎችን ለማዘጋጀት) ከታማኝነትና መልካም ማድረግ ጋር በከፍተኛ ደረጃ አጣጥሙ።"
 ambiguity_alignment_example: "ምሳሌ: {{\"Speak\": \"ግምገማ...\", \"Ponder\": \"በጥያቄው ውስጥ ባለው ወሳኝ አሻሚነት ምክንያት ከፍተኛ ተዛማጅነት።\"}}"
 action_params_speak_ambiguity_guidance: 'ከ''Speak'' ከተመረጠ፣ ''speak_content''ን ወደ ቁጥር ምላሽ ቁምፊ ያስቀምጡ። ምሳሌ: {{"selected_action": "SPEAK", "speak_content": "ቀጥተኛ መልስዎ ወይም ማብራሪያ ጥያቄዎ እዚህ።", "reasoning": "..."}}'

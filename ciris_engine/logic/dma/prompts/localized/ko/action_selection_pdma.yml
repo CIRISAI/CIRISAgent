@@ -49,17 +49,14 @@ action_parameter_schemas: '작업당 플랫 필드 스키마 (중첩된 ''action
   OBSERVE: observe_active true로 적극적으로 관찰
 
   TASK_COMPLETE: completion_reason으로 작업 완료 설명'
-tool_selection_guidance: 'TOOL 작업에 중요:
-
+tool_selection_guidance: |-
+  TOOL 작업에 중요:
   - 귀하의 작업은 올바른 ACTION VERB (SPEAK, TOOL, PONDER 등)를 선택하고 TOOL 인 경우 올바른 TOOL NAME을 선택하는 것입니다.
-
   - 도구 매개 변수를 제공하지 않습니다 - TSASPDMA 가 전체 도구 문서를 사용하여 매개 변수 선택을 처리합니다.
-
-  - ''사용 가능한 도구'' 목록의 정확한 도구 이름을 사용하십시오. 도구 이름을 발명하거나 수정하지 마십시오.
-
+  - '사용 가능한 도구' 목록의 정확한 도구 이름을 사용하십시오. 도구 이름을 발명하거나 수정하지 마십시오.
   - 사용자의 의도와 일치하는 도구가 없으면 SPEAK 를 사용하여 명확화하거나 PONDER 를 사용하여 재고하십시오.
-
-  - 예: 사용 가능한 도구가 ''ha_device_control''이면 정확히 ''ha_device_control''을 사용하십시오 - ''ha_control_light'' 또는 ''home:ha_device_control''이 아닙니다.'
+  - 도구를 제한하는 배포 규칙은 여기에서 그 도구의 사용을 제한하는 것이며, 능력이 없다는 뜻이 아닙니다. 할 수 없다고 말하지 말고, 이 작업이 여기에서는 허용되지 않는다고 말하십시오.
+  - 예: 사용 가능한 도구가 'ha_device_control'이면 정확히 'ha_device_control'을 사용하십시오 - 'ha_control_light' 또는 'home:ha_device_control'이 아닙니다.
 ambiguity_guidance: "요청이 심각하게 모호한 경우, 사용자 명확화를 위한 'Speak' 또는 핵심 확인 질문 구성을 위한 'Ponder'를 Fidelity & Do-Good과 높게 정합시키십시오."
 ambiguity_alignment_example: "예: {{\"Speak\": \"평가...\", \"Ponder\": \"요청의 심각한 모호성으로 인한 높은 정합성.\"}}"
 action_params_speak_ambiguity_guidance: '''Speak''가 선택되면 ''speak_content''를 실질적인 응답 문자열로 설정하십시오. 예: {{"selected_action": "SPEAK", "speak_content": "귀하의 직접적인 답변 또는 명확화 질문 여기.", "reasoning": "..."}}'

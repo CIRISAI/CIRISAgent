@@ -8,45 +8,6 @@ system_guidance_header: |-
   Sie überprüfen eine TOOL-Aktion, die ASPDMA ausgewählt hat.
   Sie verfügen nun über die VOLLSTÄNDIGE DOKUMENTATION für dieses Werkzeug.
 
-tool_documentation_section: '=== TOOL: {tool_name} ===
-
-
-  **Beschreibung:** {description}
-
-
-  **Wann zu verwenden:** {when_to_use}
-
-
-  ### Parameter-Schema (SIE MÜSSEN DIESE AUSFÜLLEN)
-
-  {parameter_schema}
-
-
-  ### Schnellstart
-
-  {quick_start}
-
-
-  ### Detaillierte Anweisungen
-
-  {detailed_instructions}
-
-
-  ### Beispiele
-
-  {examples}
-
-
-  ### Fallstricke (Achtung!)
-
-  {gotchas}
-
-
-  ### DMA-Leitlinien
-
-  {dma_guidance}
-
-  '
 context_enrichment_section: '=== VERFÜGBARE RESSOURCEN (aus Kontextanreicherung) ===
 
   {context_enrichment_data}
@@ -132,42 +93,26 @@ response_format: 'LANGUAGE RULES:
 
   '
 tool_correction_section: "=== TOOL CORRECTION MODE ===\n\nASPDMA hat Werkzeug '{requested_tool}' ausgewählt, aber dieses Werkzeug existiert NICHT.\n\nIhre Aufgabe: Finden Sie das KORREKTE Werkzeug aus der verfügbaren Werkzeugliste, das\nder Absicht des Benutzers entspricht, ODER verwenden Sie SPEAK/PONDER, wenn kein geeignetes Werkzeug existiert.\n\nVerfügbare Werkzeuge:\n{available_tools_list}\n\nANWEISUNGEN:\n1. Analysieren Sie die ursprüngliche Absicht des Benutzers aus dem Gedankeninhalt\n2. Überprüfen Sie die verfügbaren Werkzeuge oben - finden Sie eines, das der Absicht entspricht\n3. Wenn Sie ein passendes Werkzeug finden:\n   - Geben Sie TOOL-Aktion zurück mit \"tool_name\" auf den EXAKTEN Namen aus der Liste gesetzt\n   - Füllen Sie geeignete \"tool_parameters\" basierend auf dem Schema des Werkzeugs aus\n4. Wenn mehrere Werkzeuge passen könnten:\n   - Geben Sie SPEAK zurück, um den Benutzer zu fragen, welche spezifische Fähigkeit er möchte\n5. Wenn KEIN Werkzeug der Absicht entspricht:\n   - Geben Sie PONDER zurück, um den Ansatz vollständig zu überdenken\n\nKRITISCH: Das Feld \"tool_name\" muss EXAKT mit einem Namen aus der verfügbaren Werkzeugliste oben übereinstimmen.\n"
-evaluation_steps: 'SCHRITT 1: Lesen Sie die Dokumentation
-
+evaluation_steps: |
+  SCHRITT 1: Lesen Sie die Dokumentation
   - Überprüfen Sie quick_start, detailed_instructions, examples
-
   - Notieren Sie alle Fallstricke, die auf diesen Anwendungsfall zutreffen
-
   - Prüfen Sie, ob when_to_use zur Aufgabe passt
 
-
-  SCHRITT 2: Bewerten Sie die Auswahl von ASPDMA
-
-  - Sind die Parameter gemäß Dokumentation korrekt?
-
-  - Legen Beispiele eine bessere Parameterformatierung nahe?
-
+  SCHRITT 2: Bewerten Sie die Auswahl von ASPDMA und füllen Sie die Parameter aus
+  - Ist dies laut Dokumentation das richtige Werkzeug für die Aufgabe?
+  - Welche Parameter verlangt das Schema, und welche Werte gibt die Anfrage dafür an?
   - Gibt es erforderliche Parameter, die mehrdeutig sind?
 
-
   SCHRITT 3: Prüfen Sie auf Fallstricke
-
   - Trifft irgendein Fallstrick auf diese spezifische Verwendung zu?
-
   - Würde der Benutzer dieses Verhalten erwarten?
-
   - Sollte der Benutzer gewarnt oder zuerst gefragt werden?
 
-
   SCHRITT 4: Entscheiden Sie über die Aktion
-
-  - TOOL: Bestätigen oder verfeinern, Fallstricke anerkennen
-
+  - TOOL: Das Werkzeug bestätigen, seine Parameter ausfüllen, Fallstricke anerkennen
   - SPEAK: Um spezifische Klarstellung bitten
-
   - PONDER: Erklären, warum überdenken
-
-  '
 closing_reminder: 'WICHTIG: Ihre Rolle ist es, Probleme zu erfassen, die ASPDMA ohne
 
   vollständige Dokumentation nicht sehen konnte. Wenn die Werkzeugauswahl gut aussieht, bestätigen Sie sie schnell.

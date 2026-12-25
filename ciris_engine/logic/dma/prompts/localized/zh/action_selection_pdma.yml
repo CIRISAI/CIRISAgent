@@ -49,17 +49,14 @@ action_parameter_schemas: '每个操作的扁平字段模式(不要使用嵌套�
   OBSERVE: observe_active为true以主动观察
 
   TASK_COMPLETE: completion_reason解释任务完成'
-tool_selection_guidance: '对于 TOOL 操作的关键信息:
-
+tool_selection_guidance: |-
+  对于 TOOL 操作的关键信息:
   - 您的工作是选择正确的操作动词(SPEAK, TOOL, PONDER 等),如果是 TOOL,选择正确的 TOOL 名称。
-
   - 您不提供工具参数 - TSASPDMA 使用完整的工具文档处理参数选择。
-
-  - 使用''可用工具''列表中的确切工具名称。不要发明或修改工具名称。
-
+  - 使用'可用工具'列表中的确切工具名称。不要发明或修改工具名称。
   - 如果没有工具匹配用户的意图,使用 SPEAK 澄清或 PONDER 重新考虑。
-
-  - 示例: 如果可用工具是''ha_device_control'',请使用确切的''ha_device_control'' - 而不是''ha_control_light''或''home:ha_device_control''。'
+  - 限制某个工具的部署规则，限制的是它在此处的使用，并不表示缺少该能力。请说明此操作在此处不被允许，而不是说您无法做到。
+  - 示例: 如果可用工具是'ha_device_control',请使用确切的'ha_device_control' - 而不是'ha_control_light'或'home:ha_device_control'。
 ambiguity_guidance: "如果请求存在严重歧义，应使‘Speak’（用于征求用户澄清）或‘Ponder’（用于构思关键的澄清问题）与忠诚和行善高度一致。"
 ambiguity_alignment_example: "示例：{{\"Speak\": \"评估……\", \"Ponder\": \"由于请求中存在关键性歧义，匹配度较高。\"}}"
 action_params_speak_ambiguity_guidance: '如果选择''Speak'',将''speak_content'' 设置为实质性响应字符串。示例: {{"selected_action": "SPEAK", "speak_content": "您的直接答案或澄清问题在此。", "reasoning": "..."}}'

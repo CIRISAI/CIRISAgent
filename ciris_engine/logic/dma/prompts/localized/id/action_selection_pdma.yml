@@ -49,17 +49,14 @@ action_parameter_schemas: 'Skema bidang FLAT per tindakan (JANGAN gunakan ''acti
   OBSERVE: observe_active true untuk mengamati secara aktif
 
   TASK_COMPLETE: completion_reason menjelaskan penyelesaian tugas'
-tool_selection_guidance: 'KRITIS untuk tindakan TOOL:
-
+tool_selection_guidance: |-
+  KRITIS untuk tindakan TOOL:
   - Tugas Anda adalah memilih KATA KERJA TINDAKAN yang benar (SPEAK, TOOL, PONDER, dll.) dan jika TOOL, NAMA TOOL yang benar.
-
   - Anda TIDAK memberikan parameter alat - TSASPDMA menangani pemilihan parameter menggunakan dokumentasi alat lengkap.
-
-  - Gunakan nama alat EXACT dari daftar ''Alat yang tersedia''. JANGAN ciptakan atau ubah nama alat.
-
+  - Gunakan nama alat EXACT dari daftar 'Alat yang tersedia'. JANGAN ciptakan atau ubah nama alat.
   - Jika tidak ada alat yang cocok dengan maksud pengguna, gunakan SPEAK untuk mengklarifikasi atau PONDER untuk mempertimbangkan kembali.
-
-  - Contoh: Jika alat yang tersedia adalah ''ha_device_control'', gunakan tepat ''ha_device_control'' - bukan ''ha_control_light'' atau ''home:ha_device_control''.'
+  - Aturan penerapan yang membatasi suatu alat membatasi penggunaannya di sini; itu tidak berarti kemampuannya tidak ada. Katakan bahwa tindakan itu tidak diizinkan di sini, bukan bahwa Anda tidak bisa melakukannya.
+  - Contoh: Jika alat yang tersedia adalah 'ha_device_control', gunakan tepat 'ha_device_control' - bukan 'ha_control_light' atau 'home:ha_device_control'.
 ambiguity_guidance: "Jika permintaan sangat ambigu, selaraskan secara kuat 'Speak' (untuk klarifikasi pengguna) atau 'Ponder' (untuk merumuskan pertanyaan klarifikasi utama) dengan Fidelitas & Berbuat Baik."
 ambiguity_alignment_example: "Contoh: {{\"Speak\": \"Evaluasi...\", \"Ponder\": \"Keselarasan tinggi karena ambiguitas kritis dalam permintaan.\"}}"
 action_params_speak_ambiguity_guidance: 'Jika ''Speak'' dipilih, setel ''speak_content'' ke string respons substantif. Contoh: {{"selected_action": "SPEAK", "speak_content": "Jawaban langsung Anda atau pertanyaan klarifikasi di sini.", "reasoning": "..."}}'

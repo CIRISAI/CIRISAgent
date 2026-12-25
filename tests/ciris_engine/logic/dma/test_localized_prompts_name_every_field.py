@@ -35,3 +35,31 @@ def test_the_deferral_prompt_is_among_them() -> None:
 @pytest.mark.parametrize("name, english, path", CASES, ids=[f"{p.parent.name}-{n}" for n, _, p in CASES])
 def test_every_field_of_the_english_answer_is_asked_for(name: str, english: Path, path: Path) -> None:
     assert fields(english) - fields(path) == set()
+
+
+def _texts(folder: str) -> dict:
+    """Every text of the prompts in one folder, by file and field."""
+    return {
+        (path.name, field): text
+        for base in (PROMPTS, PROMPTS.parents[1] / "conscience" / "prompts")
+        for path in sorted((base / folder).glob("*.yml"))
+        for field, text in (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).items()
+        if isinstance(text, str)
+    }
+
+
+def test_no_language_holds_the_text_of_another() -> None:
+    """Fourteen texts of the Persian prompts were the Arabic ones, among them what is read before every action (#952)."""
+    english = _texts(".")
+    seen: dict = {}
+    for language in sorted(p.name for p in (PROMPTS / "localized").iterdir() if p.is_dir()):
+        for key, text in _texts(f"localized/{language}").items():
+            if len(text) > 40 and text != english.get(key):
+                seen.setdefault((key, text), []).append(language)
+    assert not {key: languages for (key, _), languages in seen.items() if len(languages) > 1}
+
+
+def test_persian_is_written_with_persian_letters() -> None:
+    # yeh, kaf, teh marbuta, alef maksura: Persian has letters of its own for them, or none
+    arabic = re.compile("[\u064a\u0643\u0629\u0649]")
+    assert not {key for key, text in _texts("localized/fa").items() if arabic.search(text)}

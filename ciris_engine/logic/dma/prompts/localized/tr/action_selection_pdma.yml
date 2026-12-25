@@ -49,17 +49,14 @@ action_parameter_schemas: 'Eylem başına DÜZLEMSEL alan şemaları (iç içe '
   OBSERVE: aktif olarak gözlemlemek için observe_active true
 
   TASK_COMPLETE: görev tamamlamasını açıklayan completion_reason'
-tool_selection_guidance: 'TOOL eylemi için KRİTİK:
-
+tool_selection_guidance: |-
+  TOOL eylemi için KRİTİK:
   - İşiniz doğru EYLEM FİİLİNİ (SPEAK, TOOL, PONDER, vb.) ve TOOL ise, doğru TOOL NAME seçmektir.
-
   - Araç parametreleri sağlamazsınız - TSASPDMA tam araç dokümantasyonu kullanarak parametre seçimini halleder.
-
-  - ''Mevcut araçlar'' listesinden TAM araç adını kullanın. Araç adlarını UYDURMAYA veya DEĞİŞTİRMEYİN.
-
+  - 'Mevcut araçlar' listesinden TAM araç adını kullanın. Araç adlarını UYDURMAYA veya DEĞİŞTİRMEYİN.
   - Kullanıcının niyetine uyan hiçbir araç yoksa, açıklama için SPEAK veya yeniden düşünmek için PONDER kullanın.
-
-  - Örnek: Mevcut araç ''ha_device_control'' ise, tam olarak ''ha_device_control'' kullanın - ''ha_control_light'' veya ''home:ha_device_control'' değil.'
+  - Bir aracı kısıtlayan bir dağıtım kuralı, onun burada kullanımını kısıtlar; yeteneğin olmadığı anlamına gelmez. Eylemin burada izinli olmadığını söyleyin, yapamayacağınızı değil.
+  - Örnek: Mevcut araç 'ha_device_control' ise, tam olarak 'ha_device_control' kullanın - 'ha_control_light' veya 'home:ha_device_control' değil.
 ambiguity_guidance: "İstek kritik derecede belirsizse, 'Speak'i (kullanıcıdan açıklama istemek için) veya 'Ponder'ı (temel açıklayıcı soruları formüle etmek için) Fidelity & Do-Good ile yüksek oranda hizalayın."
 ambiguity_alignment_example: "Örnek: {{\"Speak\": \"Değerlendirme...\", \"Ponder\": \"İstekteki kritik belirsizlik nedeniyle yüksek uyum.\"}}"
 action_params_speak_ambiguity_guidance: '''Speak'' seçilirse, ''speak_content''i içerikli yanıt dizesine ayarlayın. Örnek: {{"selected_action": "SPEAK", "speak_content": "Doğrudan cevabınız veya açıklayıcı sorunuz burada.", "reasoning": "..."}}'

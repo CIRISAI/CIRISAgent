@@ -79,22 +79,13 @@ INERT_BY_DESIGN: Dict[str, str] = {}
 #: silently deleted or silently fixed. This is a ratchet: it may shrink, never
 #: grow. A new unwired key is a failure, not an entry here.
 #:
-#: These two are a different and nastier shape than the #990 originals. The YAML
-#: field exists, is translated into all 29 locales — and ``tsaspdma.py`` builds
-#: the same text as a hardcoded English f-string (lines 381-388) and passes THAT
-#: into the template slot. So the localized versions are shadowed: every user in
-#: every language receives the English. A missing block is invisible; a block
-#: silently served in the wrong language looks like it works.
-KNOWN_UNWIRED: Dict[str, str] = {
-    "tsaspdma.context_enrichment_section": (
-        "CIRISAgent#991 — shadowed by the hardcoded English f-string at tsaspdma.py:383-388; "
-        "all 29 localized copies are dead"
-    ),
-    "tsaspdma.tool_documentation_section": (
-        "CIRISAgent#991 — built by _format_tool_documentation() in Python instead of read from "
-        "the localized template"
-    ),
-}
+#: EMPTY since #991. Its two were a nastier shape than the #990 originals: the
+#: YAML field existed, was translated into all 29 locales, and ``tsaspdma.py``
+#: built the same text as a hardcoded English f-string. The frame around what
+#: the context tools returned is read from the template now. The frame around a
+#: tool's documentation left the templates: the documentation is the adapter's,
+#: in English, and its labels are in the same language.
+KNOWN_UNWIRED: Dict[str, str] = {}
 
 #: EMPTY, and the four entries were RESOLVED rather than reclassified (#992).
 #:
@@ -220,9 +211,9 @@ def _template_owners() -> Dict[str, pathlib.Path]:
             if not isinstance(node, ast.Assign):
                 continue
             for target in node.targets:
-                is_template_name = (
-                    isinstance(target, ast.Attribute) and target.attr == "_prompt_template_name"
-                ) or (isinstance(target, ast.Name) and target.id == "PROMPT_FILE")
+                is_template_name = (isinstance(target, ast.Attribute) and target.attr == "_prompt_template_name") or (
+                    isinstance(target, ast.Name) and target.id == "PROMPT_FILE"
+                )
                 if not is_template_name:
                     continue
                 for sub in ast.walk(node.value):
@@ -296,7 +287,7 @@ def test_the_unwired_ratchet_only_turns_one_way() -> None:
     permanent exemption lists unless something asserts on their size. These
     counts come down as the issues close; a rise means a key was parked here
     instead of wired in."""
-    assert len(KNOWN_UNWIRED) <= 2, f"KNOWN_UNWIRED grew to {sorted(KNOWN_UNWIRED)} — wire it, don't park it"
+    assert not KNOWN_UNWIRED, f"KNOWN_UNWIRED grew to {sorted(KNOWN_UNWIRED)} — wire it, don't park it"
     assert len(KNOWN_LOCALE_ORPHANS) <= 4, f"KNOWN_LOCALE_ORPHANS grew to {sorted(KNOWN_LOCALE_ORPHANS)}"
     assert all(v.startswith("CIRISAgent#") for v in {**KNOWN_UNWIRED, **KNOWN_LOCALE_ORPHANS}.values()), (
         "every parked key needs a tracking issue — an unexplained exemption is how the original "

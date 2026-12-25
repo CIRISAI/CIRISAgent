@@ -153,7 +153,9 @@ EXPECTED_KEY_COUNTS: Dict[str, int] = {
     # 75 -> 80 (2026-12-04): TKASPDMA, the task-complete review: system_guidance_header, pipeline_position,
     # m1_statement, evaluation_steps, response_format.
     # 80 -> 69 (2026-12-04): the eleven keys of csdma_common_sense and dsdma_base left with the two evaluators.
-    "dma_prompt": 69,
+    # 69 -> 70 (3.1.3, #991): tsaspdma.context_enrichment_section is read from the template, no English line in Python
+    # stands in for it any more.
+    "dma_prompt": 70,
     # 143 -> 155 (#1366): the verified-WA governance block (4) and the
     # verified-sender block (8).
     # 155 -> 166 (#1366 items 7-9, 14): the typed-veto retry wording (9) and

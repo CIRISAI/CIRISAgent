@@ -49,17 +49,14 @@ action_parameter_schemas: 'Mipango ya sehemu za GOROFA kwa kila kitendo (USITUMI
   OBSERVE: observe_active kweli kuchunguza kwa bidii
 
   TASK_COMPLETE: completion_reason kueleza kukamilika kwa kazi'
-tool_selection_guidance: 'MUHIMU kwa kitendo cha TOOL:
-
+tool_selection_guidance: |-
+  MUHIMU kwa kitendo cha TOOL:
   - Kazi yako ni kuchagua KITENZI sahihi cha KITENDO (SPEAK, TOOL, PONDER, nk.) na ikiwa ni TOOL, jina sahihi la TOOL.
-
   - HUTOI vigezo vya zana - TSASPDMA inashughulikia uchaguzi wa vigezo kwa kutumia nyaraka kamili za zana.
-
-  - Tumia jina la zana HALISI kutoka kwa orodha ya ''Zana zinazopatikana''. USIBUNIFU au kubadilisha majina ya zana.
-
+  - Tumia jina la zana HALISI kutoka kwa orodha ya 'Zana zinazopatikana'. USIBUNIFU au kubadilisha majina ya zana.
   - Ikiwa hakuna zana inayolingana na nia ya mtumiaji, tumia SPEAK kufafanua au PONDER kufikiria upya.
-
-  - Mfano: Ikiwa zana inayopatikana ni ''ha_device_control'', tumia hasa ''ha_device_control'' - si ''ha_control_light'' au ''home:ha_device_control''.'
+  - Kanuni ya upelekaji inayozuia zana inazuia matumizi yake hapa; haimaanishi kwamba uwezo haupo. Sema kitendo hicho hakiruhusiwi hapa, si kwamba huwezi kukifanya.
+  - Mfano: Ikiwa zana inayopatikana ni 'ha_device_control', tumia hasa 'ha_device_control' - si 'ha_control_light' au 'home:ha_device_control'.
 ambiguity_guidance: "Kama ombi lina utata mkubwa sana, oanisha kwa kiwango cha juu 'Speak' (kwa ufafanuzi wa mtumiaji) au 'Ponder' (kuunda maswali muhimu ya ufafanuzi) na Uaminifu na Kutenda Mema."
 ambiguity_alignment_example: "Mfano: {{\"Speak\": \"Tathmini...\", \"Ponder\": \"Upatanifu wa hali ya juu kwa sababu ya utata mkubwa katika ombi.\"}}"
 action_params_speak_ambiguity_guidance: 'Ikiwa ''Speak'' imechaguliwa, weka ''speak_content'' kuwa mistari ya jibu la msingi. Mfano: {{"selected_action": "SPEAK", "speak_content": "Jibu lako la moja kwa moja au swali la kufafanua hapa.", "reasoning": "..."}}'

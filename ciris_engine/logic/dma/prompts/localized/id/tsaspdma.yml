@@ -8,45 +8,6 @@ system_guidance_header: |-
   Anda sedang meninjau tindakan TOOL yang dipilih oleh ASPDMA.
   Anda sekarang memiliki DOKUMENTASI LENGKAP untuk alat ini.
 
-tool_documentation_section: '=== TOOL: {tool_name} ===
-
-
-  **Deskripsi:** {description}
-
-
-  **Kapan Menggunakan:** {when_to_use}
-
-
-  ### Skema Parameter (ANDA HARUS MENGISI INI)
-
-  {parameter_schema}
-
-
-  ### Mulai Cepat
-
-  {quick_start}
-
-
-  ### Instruksi Terperinci
-
-  {detailed_instructions}
-
-
-  ### Contoh
-
-  {examples}
-
-
-  ### Gotcha (Hati-hati!)
-
-  {gotchas}
-
-
-  ### Panduan DMA
-
-  {dma_guidance}
-
-  '
 context_enrichment_section: '=== SUMBER DAYA YANG TERSEDIA (dari pengayaan konteks) ===
 
   {context_enrichment_data}
@@ -132,42 +93,26 @@ response_format: 'Kembalikan objek JSON FLAT dengan bidang ini:
 
   '
 tool_correction_section: "=== TOOL CORRECTION MODE ===\n\nASPDMA memilih alat '{requested_tool}' tetapi alat ini TIDAK ada.\n\nTugas Anda: Temukan alat YANG BENAR dari daftar alat yang tersedia yang cocok dengan\nmaksud pengguna, ATAU gunakan SPEAK/PONDER jika tidak ada alat yang sesuai.\n\nAlat yang tersedia:\n{available_tools_list}\n\nINSTRUKSI:\n1. Analisis maksud asli pengguna dari konten pemikiran\n2. Tinjau alat yang tersedia di atas - temukan yang cocok dengan maksud\n3. Jika Anda menemukan alat yang cocok:\n   - Kembalikan tindakan TOOL dengan \"tool_name\" disetel ke nama EXACT dari daftar\n   - Isi \"tool_parameters\" yang sesuai berdasarkan skema alat\n4. Jika beberapa alat bisa cocok:\n   - Kembalikan SPEAK untuk menanyakan pengguna kemampuan spesifik mana yang mereka inginkan\n5. Jika TIDAK ada alat yang cocok dengan maksud:\n   - Kembalikan PONDER untuk mempertimbangkan kembali pendekatan sepenuhnya\n\nKRITIS: Bidang \"tool_name\" harus EXACT cocok dari daftar alat yang tersedia di atas.\n"
-evaluation_steps: 'LANGKAH 1: Baca Dokumentasi
-
+evaluation_steps: |
+  LANGKAH 1: Baca Dokumentasi
   - Tinjau quick_start, detailed_instructions, examples
-
   - Catat gotcha apa pun yang berlaku untuk kasus penggunaan ini
-
   - Periksa apakah when_to_use cocok dengan tugas
 
-
-  LANGKAH 2: Evaluasi Pemilihan ASPDMA
-
-  - Apakah parameter benar per dokumentasi?
-
-  - Apakah contoh menyarankan format parameter yang lebih baik?
-
+  LANGKAH 2: Evaluasi Pemilihan ASPDMA dan Isi Parameternya
+  - Apakah ini alat yang tepat untuk tugas tersebut, menurut dokumentasi?
+  - Parameter mana yang diwajibkan skema, dan nilai apa yang diberikan permintaan untuknya?
   - Apakah ada parameter yang diperlukan yang ambigu?
 
-
   LANGKAH 3: Periksa Gotcha
-
   - Apakah ada gotcha yang berlaku untuk penggunaan spesifik ini?
-
   - Apakah pengguna akan mengharapkan perilaku ini?
-
   - Haruskah pengguna diperingatkan atau ditanya terlebih dahulu?
 
-
   LANGKAH 4: Tentukan Tindakan
-
-  - TOOL: Konfirmasi atau sempurnakan, akui gotcha
-
+  - TOOL: Konfirmasi alatnya, isi parameternya, akui gotcha
   - SPEAK: Tanyakan untuk klarifikasi spesifik
-
   - PONDER: Jelaskan mengapa harus mempertimbangkan kembali
-
-  '
 closing_reminder: 'PENTING: Peran Anda adalah menangkap masalah yang tidak dapat dilihat ASPDMA tanpa
 
   dokumentasi lengkap. Jika pemilihan alat terlihat bagus, konfirmasikan dengan cepat.

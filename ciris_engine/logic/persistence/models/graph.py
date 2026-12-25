@@ -38,6 +38,7 @@ from ciris_engine.schemas.services.graph_core import (
     NodeType,
 )
 from ciris_engine.logic.persistence.db.paging import next_page_cursor
+from ciris_engine.logic.persistence.store_writes import store_writes
 
 logger = logging.getLogger(__name__)
 
@@ -339,9 +340,11 @@ def add_graph_node(
 
     try:
         engine.cirisgraph_upsert_node(json.dumps(payload), expected_version)
-    except Exception:
+    except Exception as exc:
+        store_writes.failed(exc)
         logger.exception("Failed to upsert graph node %s/%s", node.id, node.scope.value)
         raise
+    store_writes.taken()
 
     # Legacy side effect: new USER nodes trigger 14-day TEMPORARY consent.
     # Preserved verbatim from pre-2.9.0 — see CIRISAgent#756 consent matrix.

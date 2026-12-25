@@ -14,6 +14,8 @@ from pydantic import BaseModel, Field
 
 from ciris_engine.schemas.api.responses import ResponseMetadata, SuccessResponse
 from ciris_engine.schemas.runtime.extended import ScheduledTaskInfo
+from ciris_engine.schemas.services.graph_core import GraphScope
+from ciris_engine.schemas.services.operations import MemoryQuery
 
 from ._common import RESPONSES_400_404_500_503, RESPONSES_400_500_503, RESPONSES_500_503, AuthAdminDep, AuthObserverDep
 
@@ -115,69 +117,41 @@ def _convert_to_response(task_info: ScheduledTaskInfo) -> ScheduledTaskResponse:
 
 
 async def _get_dream_schedules_from_graph(request: Request) -> List[ScheduledTaskInfo]:
-    """Query graph memory for scheduled dream sessions."""
-    from ciris_engine.schemas.services.graph.memory import GraphQuery, MemorySearchFilter
-
+    """The dreams the agent has planned for itself, read the way its processor reads them (`_check_scheduled_dream`)."""
     memory_service = getattr(request.app.state, "memory_service", None)
     if not memory_service:
         logger.debug("Memory service not available for dream schedule query")
         return []
-
     try:
-        # Query for scheduled_dream tasks in the graph
-        query = GraphQuery(
-            query_type="match",
-            node_filters=MemorySearchFilter(
-                node_type="task",
-                scope="local",
-                attribute_values={"task_type": "scheduled_dream"},
-            ),
+        nodes = await memory_service.recall(
+            MemoryQuery(node_id="dream_schedule_*", scope=GraphScope.LOCAL, type=None, include_edges=False, depth=1)
         )
-
-        results = await memory_service.query(query)
-        dream_tasks: List[ScheduledTaskInfo] = []
-
-        now = datetime.now(timezone.utc)
-
-        for node in results.nodes:
-            # Extract scheduled time from metadata
-            metadata = node.metadata or {}
-            scheduled_for = metadata.get("scheduled_for")
-
-            # Determine status based on scheduled time
-            status = "PENDING"
-            if scheduled_for:
-                try:
-                    scheduled_dt = datetime.fromisoformat(scheduled_for.replace("Z", "+00:00"))
-                    if scheduled_dt <= now:
-                        status = "ACTIVE"  # Due or past due
-                except (ValueError, AttributeError):
-                    pass
-
-            dream_tasks.append(
-                ScheduledTaskInfo(
-                    task_id=node.id,
-                    name="Dream Session",
-                    goal_description="Scheduled introspection and memory consolidation",
-                    status=status,
-                    defer_until=scheduled_for,
-                    schedule_cron=None,  # Dream sessions are one-time, then rescheduled
-                    created_at=(
-                        node.created_at.isoformat()
-                        if hasattr(node, "created_at") and node.created_at
-                        else scheduled_for or now.isoformat()
-                    ),
-                    last_triggered_at=None,
-                    deferral_count=0,
-                )
-            )
-
-        logger.debug(f"Found {len(dream_tasks)} dream schedules in graph")
-        return dream_tasks
-
     except Exception as e:
         logger.warning(f"Failed to query dream schedules from graph: {e}")
         return []
+
+    now = datetime.now(timezone.utc)
+    dreams: List[ScheduledTaskInfo] = []
+    for node in nodes:
+        attributes = node.attributes if isinstance(node.attributes, dict) else node.attributes.model_dump()
+        try:
+            planned = datetime.fromisoformat(str(attributes.get("scheduled_for")).replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        dreams.append(
+            ScheduledTaskInfo(
+                task_id=node.id,
+                name="Dream Session",
+                goal_description="Scheduled introspection and memory consolidation",
+                status="ACTIVE" if planned <= now else "PENDING",  # ACTIVE: due or past due
+                defer_until=planned.isoformat(),
+                schedule_cron=None,  # Dream sessions are one-time, then rescheduled
+                created_at=(node.updated_at or planned).isoformat(),
+                last_triggered_at=None,
+                deferral_count=0,
+            )
+        )
+    return dreams
 
 
 # Endpoints
@@ -218,18 +192,13 @@ async def list_scheduled_tasks(
         # Sort by defer_until (soonest first), with None values at end
         all_tasks.sort(key=lambda t: t.defer_until or "9999-12-31")
 
-        # Apply limit
-        all_tasks = all_tasks[:limit]
-
-        # Convert to response format
-        task_responses = [_convert_to_response(t) for t in all_tasks]
-
-        # Calculate stats
-        active_count = sum(1 for t in task_responses if t.status in ("PENDING", "ACTIVE"))
-        recurring_count = sum(1 for t in task_responses if t.is_recurring)
-
+        # The counts are of all of them; the list is cut afterwards. Counted from the cut list, a page that was full
+        # said there were no more, and the repeating ones, which sort last, were the first to be missing (#1480).
         response = ScheduledTasksListResponse(
-            tasks=task_responses, total=len(task_responses), active_count=active_count, recurring_count=recurring_count
+            tasks=[_convert_to_response(t) for t in all_tasks[:limit]],
+            total=len(all_tasks),
+            active_count=sum(1 for t in all_tasks if t.status in ("PENDING", "ACTIVE")),
+            recurring_count=sum(1 for t in all_tasks if t.schedule_cron is not None),
         )
 
         return SuccessResponse(
@@ -329,6 +298,9 @@ async def create_scheduled_task(
             origin_thought_id=f"api_created_{uuid.uuid4().hex[:8]}",
             defer_until=task_request.defer_until,
             schedule_cron=task_request.schedule_cron,
+            # At its hour it becomes a task in the chat of whoever planned it, where the answer goes too.
+            channel_id=f"api_{auth.user_id}",
+            user_id=auth.user_id,
         )
 
         # Convert to response format

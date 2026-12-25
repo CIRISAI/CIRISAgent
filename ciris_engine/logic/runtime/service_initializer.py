@@ -56,6 +56,7 @@ from ciris_engine.logic.services.lifecycle.shutdown import ShutdownService
 # Import new infrastructure services
 from ciris_engine.logic.services.lifecycle.time import TimeService
 from ciris_engine.logic.services.runtime.llm_service import OpenAICompatibleClient
+from ciris_engine.logic.utils.occurrence_utils import get_current_occurrence_id
 from ciris_engine.logic.utils.path_resolution import get_data_dir
 from ciris_engine.protocols.services import LLMService, TelemetryService
 from ciris_engine.schemas.config.essential import EssentialConfig
@@ -880,7 +881,12 @@ This directory contains critical cryptographic keys for the CIRIS system.
 
         # Get the correct db path from our essential config
         db_path = get_sqlite_db_full_path(self.essential_config)
-        self.task_scheduler_service = TaskSchedulerService(db_path=db_path, time_service=self.time_service)
+        self.task_scheduler_service = TaskSchedulerService(
+            db_path=db_path,
+            time_service=self.time_service,
+            # Beside the store, one file for each occurrence: they share a store and each keeps its own timers.
+            store_path=get_data_dir() / f"scheduled_tasks.{get_current_occurrence_id()}.json",
+        )
         await self.task_scheduler_service.start()
         self._services_started_count += 1
         _log_service_started(18, "TaskScheduler")

@@ -16,8 +16,6 @@ from pydantic import BaseModel, Field
 from ciris_engine.schemas.api.auth import AuthContext, UserRole
 from ciris_engine.schemas.api.responses import RefusalDetail, ResponseMetadata, SuccessResponse
 from ciris_engine.schemas.runtime.extended import ScheduledTaskInfo
-from ciris_engine.schemas.services.graph_core import GraphScope
-from ciris_engine.schemas.services.operations import MemoryQuery
 
 from ._common import RESPONSES_400_404_500_503, RESPONSES_400_500_503, RESPONSES_500_503, AuthAdminDep, AuthObserverDep
 
@@ -39,8 +37,6 @@ class SchedulerRefusalId(str, Enum):
     CRON_INVALID = "scheduler.cron_invalid"
     DEFER_UNTIL_INVALID = "scheduler.defer_until_invalid"
     TASK_NOT_FOUND = "scheduler.task_not_found"
-    #: The list shows the dreams the assistant has planned for itself; the scheduler does not hold them.
-    DREAM_NOT_CANCELLABLE = "scheduler.dream_not_cancellable"
     FAILED = "scheduler.failed"
 
 
@@ -57,10 +53,6 @@ _REFUSALS = {
     SchedulerRefusalId.CRON_INVALID: (400, "schedule_cron is not a valid cron expression"),
     SchedulerRefusalId.DEFER_UNTIL_INVALID: (400, "defer_until is not a valid ISO time"),
     SchedulerRefusalId.TASK_NOT_FOUND: (404, "Task not found"),
-    SchedulerRefusalId.DREAM_NOT_CANCELLABLE: (
-        409,
-        "A dream the assistant planned for itself cannot be cancelled here",
-    ),
     SchedulerRefusalId.FAILED: (500, "The scheduler could not do this; the agent's log says why"),
 }
 
@@ -91,7 +83,7 @@ class ScheduledTaskResponse(BaseModel):
     trigger_prompt: Optional[str] = Field(
         None,
         description="What the assistant will be told at that time. Only for whoever planned it and for an ADMIN; "
-        "None otherwise, and for a dream",
+        "None otherwise",
     )
 
 
@@ -171,50 +163,6 @@ def _convert_to_response(task_info: ScheduledTaskInfo, auth: AuthContext) -> Sch
     )
 
 
-#: The ids of the dreams the assistant plans for itself; they live in its memory, not in the scheduler.
-_DREAM_PREFIX = "dream_schedule_"
-
-
-async def _get_dream_schedules_from_graph(request: Request) -> List[ScheduledTaskInfo]:
-    """The dreams the agent has planned for itself, read the way its processor reads them (`_check_scheduled_dream`)."""
-    memory_service = getattr(request.app.state, "memory_service", None)
-    if not memory_service:
-        logger.debug("Memory service not available for dream schedule query")
-        return []
-    try:
-        nodes = await memory_service.recall(
-            MemoryQuery(node_id=f"{_DREAM_PREFIX}*", scope=GraphScope.LOCAL, type=None, include_edges=False, depth=1)
-        )
-    except Exception as e:
-        logger.warning(f"Failed to query dream schedules from graph: {e}")
-        return []
-
-    now = datetime.now(timezone.utc)
-    dreams: List[ScheduledTaskInfo] = []
-    for node in nodes:
-        attributes = node.attributes if isinstance(node.attributes, dict) else node.attributes.model_dump()
-        try:
-            planned = datetime.fromisoformat(str(attributes.get("scheduled_for")).replace("Z", "+00:00"))
-        except ValueError:
-            continue
-        dreams.append(
-            ScheduledTaskInfo(
-                task_id=node.id,
-                name="Dream Session",
-                goal_description="Scheduled introspection and memory consolidation",
-                status="ACTIVE" if planned <= now else "PENDING",  # ACTIVE: due or past due
-                defer_until=planned.isoformat(),
-                schedule_cron=None,  # Dream sessions are one-time, then rescheduled
-                created_at=(node.updated_at or planned).isoformat(),
-                last_triggered_at=None,
-                deferral_count=0,
-                trigger_prompt=None,
-                user_id=None,
-            )
-        )
-    return dreams
-
-
 # Endpoints
 
 
@@ -232,19 +180,13 @@ async def list_scheduled_tasks(
 
     Returns information about scheduled tasks including their status,
     schedule (one-time or recurring), and execution history.
-    Also includes dream schedules from the graph memory.
     """
     task_scheduler = _get_task_scheduler(request)
 
     try:
-        # Get all scheduled tasks from TaskSchedulerService
-        tasks: List[ScheduledTaskInfo] = await task_scheduler.get_scheduled_tasks()
-
-        # Also get dream schedules from graph memory
-        dream_tasks = await _get_dream_schedules_from_graph(request)
-
-        # Merge task lists (dream tasks won't have duplicates since they have different IDs)
-        all_tasks = tasks + dream_tasks
+        # The dreams it writes into its memory are not on the list: nothing looks for them at their hour, so to list
+        # them would promise something that doesn't happen (#1481).
+        all_tasks: List[ScheduledTaskInfo] = await task_scheduler.get_scheduled_tasks()
 
         # Apply status filter if provided
         if status:
@@ -416,9 +358,6 @@ async def cancel_scheduled_task(
     For recurring tasks, this stops all future executions.
     """
     task_scheduler = _get_task_scheduler(request)
-    if task_id.startswith(_DREAM_PREFIX):
-        raise _refused(SchedulerRefusalId.DREAM_NOT_CANCELLABLE)
-
     try:
         success = await task_scheduler.cancel_task(task_id)
 

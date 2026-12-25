@@ -20,6 +20,7 @@ from pydantic import ValidationError
 
 from ciris_engine.logic.persistence import add_thought
 from ciris_engine.logic.services.base_scheduled_service import BaseScheduledService
+from ciris_engine.logic.utils.cron import is_cron, next_run
 from ciris_engine.logic.utils.env_file import write_env_file
 from ciris_engine.logic.utils.halt_latch import read_halt_latch
 from ciris_engine.protocols.services import ServiceProtocol as TaskSchedulerServiceProtocol
@@ -57,16 +58,6 @@ def _sanitize_for_log(value: str, max_length: int = 64) -> str:
     if len(sanitized) > max_length:
         sanitized = sanitized[:max_length] + "..."
     return sanitized or "unnamed"
-
-
-# Try to import croniter for cron scheduling support
-try:
-    from croniter import croniter
-
-    CRONITER_AVAILABLE = True
-except ImportError:
-    CRONITER_AVAILABLE = False
-    logger.warning("croniter not installed. Cron scheduling will be disabled.")
 
 
 # Wakeup step-task prefixes (mirrors database_maintenance._is_wakeup_or_shutdown_task
@@ -333,36 +324,11 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
         return False
 
     def _should_trigger_cron(self, task: ScheduledTask, current_time: datetime) -> bool:
-        """Check if a cron-scheduled task should trigger."""
-        if not CRONITER_AVAILABLE:
-            # Sanitize task_id for logging (CWE-117)
-            safe_task_id = _sanitize_for_log(task.task_id)
-            logger.warning(f"Cron scheduling requested for task {safe_task_id} but croniter not installed")
-            return False
-
+        """Whether a time of a repeating task has come since it last ran, or since it was planned."""
         try:
-            # If never triggered, use creation time as base
-            if not task.last_triggered_at:
-                # created_at is always a datetime per the type annotation
-                base_time = task.created_at
-            else:
-                # last_triggered_at is always a datetime per the type annotation
-                base_time = task.last_triggered_at
-
-            # Create croniter instance
-            cron = croniter(task.schedule_cron, base_time)
-
-            # Get next scheduled time
-            next_time = cron.get_next(datetime)
-
-            # Check if we've passed the next scheduled time
-            # Add a small buffer (1 second) to avoid missing triggers due to timing
-            return bool(current_time >= next_time - timedelta(seconds=1))
-
-        except Exception:
-            # Sanitize for logging (CWE-117) - don't log exception details
-            safe_task_id = _sanitize_for_log(task.task_id)
-            logger.error(f"Invalid cron expression for task {safe_task_id}: parse error")
+            return current_time >= next_run(task.schedule_cron or "", task.last_triggered_at or task.created_at)
+        except ValueError:
+            logger.error(f"Invalid cron expression for task {_sanitize_for_log(task.task_id)}")
             return False
 
     def _wakeup_step_name(self, task_id: str) -> Optional[str]:
@@ -703,14 +669,9 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
         task.last_triggered_at = now
         if task.schedule_cron:
             task.status = "ACTIVE"
-            # Calculate and log next trigger time for recurring tasks
-            if CRONITER_AVAILABLE:
-                try:
-                    cron = croniter(task.schedule_cron, now)
-                    next_time = cron.get_next(datetime)
-                    logger.info(f"Task {task.name} will next trigger at {next_time.isoformat()}")
-                except Exception as e:
-                    logger.error(f"Failed to calculate next trigger time: {e}")
+            logger.info(
+                f"Task {_sanitize_for_log(task.name)} runs next at {next_run(task.schedule_cron, now).isoformat()}"
+            )
 
     async def _complete_task(self, task: ScheduledTask) -> None:
         """Mark a task as complete."""
@@ -744,7 +705,7 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
             trigger_prompt: Prompt to use when creating the thought
             origin_thought_id: ID of the thought that created this task
             defer_until: ISO timestamp for one-time execution
-            schedule_cron: Cron expression for recurring tasks (e.g. '0 9 * * *' for daily at 9am)
+            schedule_cron: Cron expression for recurring tasks (e.g. '0 9 * * *' for daily at 9am, by the machine's clock)
             channel_id: The chat of the person who planned it. At its hour it becomes a task of its own there.
             user_id: Who planned it
 
@@ -753,7 +714,7 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
         """
         # Validate cron expression if provided
         if schedule_cron:
-            if not self._validate_cron_expression(schedule_cron):
+            if not is_cron(schedule_cron):
                 raise ValueError(f"Invalid cron expression: {schedule_cron}")
 
         task_id = f"task_{(self._time_service.now() if self._time_service else datetime.now(timezone.utc)).timestamp()}"
@@ -789,9 +750,8 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
             safe_defer = _sanitize_for_log(defer_until, max_length=30)
             logger.info(f"Scheduled one-time task: {safe_name} ({safe_task_id}) for {safe_defer}")
         elif schedule_cron:
-            next_run = self._get_next_cron_time(schedule_cron)
-            # schedule_cron is validated above, next_run is computed datetime
-            logger.info(f"Scheduled recurring task: {safe_name} ({safe_task_id}). Next run: {next_run}")
+            first = next_run(schedule_cron, task.created_at).isoformat()
+            logger.info(f"Scheduled recurring task: {safe_name} ({safe_task_id}). Next run: {first}")
         else:
             logger.info(f"Scheduled task: {safe_name} ({safe_task_id})")
 
@@ -971,7 +931,7 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
                 update={
                     "features": ["cron_scheduling", "one_time_defer"]
                     + (["task_persistence"] if self._store_path is not None else []),
-                    "cron_support": CRONITER_AVAILABLE,
+                    "cron_support": True,
                     "description": "Task scheduling and deferral service",
                 }
             )
@@ -1013,50 +973,6 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
         )
 
         return metrics
-
-    def _validate_cron_expression(self, cron_expr: str) -> bool:
-        """
-        Validate a cron expression.
-
-        Args:
-            cron_expr: Cron expression to validate
-
-        Returns:
-            True if valid, False otherwise
-        """
-        if not CRONITER_AVAILABLE:
-            logger.warning("Cannot validate cron expression without croniter")
-            return False
-
-        try:
-            # Try to create a croniter instance to validate
-            croniter(cron_expr)
-            return True
-        except Exception as e:
-            logger.debug(f"Invalid cron expression '{cron_expr}': {e}")
-            return False
-
-    def _get_next_cron_time(self, cron_expr: str) -> str:
-        """
-        Get the next scheduled time for a cron expression.
-
-        Args:
-            cron_expr: Cron expression
-
-        Returns:
-            ISO timestamp of next scheduled time, or 'unknown' if error
-        """
-        if not CRONITER_AVAILABLE:
-            return "unknown (croniter not installed)"
-
-        try:
-            now = self._time_service.now() if self._time_service else datetime.now(timezone.utc)
-            cron = croniter(cron_expr, now)
-            next_time = cron.get_next(datetime)
-            return str(next_time.isoformat())
-        except Exception as e:
-            logger.error(f"Failed to calculate next cron time: {e}")
-            return "unknown"
 
     async def get_metrics(self) -> Dict[str, float]:
         """

@@ -10,6 +10,7 @@ The store is the real one. Only the clock and the reading of a constitutional ha
 import json
 import os
 import stat
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -26,7 +27,6 @@ from ciris_engine.logic.services.lifecycle.scheduler import service as scheduler
 from ciris_engine.logic.services.lifecycle.scheduler.service import TaskSchedulerService
 from ciris_engine.schemas.api.auth import UserRole
 from ciris_engine.schemas.runtime.enums import TaskStatus
-from ciris_engine.schemas.services.graph_core import GraphNode, GraphScope, NodeType
 
 NINE = datetime(2026, 12, 25, 9, 0, tzinfo=timezone.utc)
 
@@ -48,6 +48,22 @@ class Clock:
 @pytest.fixture
 def clock() -> Clock:
     return Clock()
+
+
+@pytest.fixture(autouse=True)
+def zone(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
+    """A repeating task goes by the machine's clock, so the tests say where the machine stands."""
+
+    def be_in(name: str) -> None:
+        monkeypatch.setenv("TZ", name)
+        if hasattr(time, "tzset"):
+            time.tzset()
+
+    be_in("UTC")
+    yield be_in
+    monkeypatch.undo()
+    if hasattr(time, "tzset"):
+        time.tzset()
 
 
 @pytest.fixture(autouse=True)
@@ -73,10 +89,10 @@ async def _start(clock: Clock, folder: Path) -> TaskSchedulerService:
     return service
 
 
-def _app(service: Any, memory: Any = None) -> TestClient:
+def _app(service: Any) -> TestClient:
     app = FastAPI()
     app.include_router(routes.router)
-    app.state.task_scheduler, app.state.memory_service = service, memory
+    app.state.task_scheduler = service
     for needed in (require_admin, require_observer):
         app.dependency_overrides[needed] = lambda: MagicMock(user_id="wa-ada", role=UserRole.ADMIN)
     return TestClient(app)
@@ -136,7 +152,6 @@ async def test_a_restart_loses_nothing_and_what_fell_due_meanwhile_runs_late(clo
 
 @pytest.mark.asyncio
 async def test_a_repeating_one_waits_for_its_next_time_after_a_restart(clock: Clock, tmp_path: Path) -> None:
-    pytest.importorskip("croniter")
     _plan(_app(await _start(clock, tmp_path)), schedule_cron="0 10 * * *")
 
     clock.time = NINE + timedelta(hours=12)
@@ -148,6 +163,37 @@ async def test_a_repeating_one_waits_for_its_next_time_after_a_restart(clock: Cl
         clock.time = NINE + timedelta(days=day, hours=1)
         await after._run_scheduled_task()
         assert len(_in_the_chat()) == day
+
+
+@pytest.mark.asyncio
+async def test_a_repeating_one_runs_once_at_its_minute(clock: Clock, tmp_path: Path) -> None:
+    """It could run in the last second before its minute, and then again in the minute itself."""
+    service = await _start(clock, tmp_path)
+    _plan(_app(service), schedule_cron="0 10 * * *")
+
+    ran = {}
+    for seconds in (-1, 0, 59, 60, 119):
+        clock.time = NINE + timedelta(hours=1, seconds=seconds)
+        await service._run_scheduled_task()
+        ran[seconds] = len(_in_the_chat())
+
+    assert ran == {-1: 0, 0: 1, 59: 1, 60: 1, 119: 1}
+
+
+@pytest.mark.skipif(not hasattr(time, "tzset"), reason="Windows takes its zone from the system alone")
+@pytest.mark.asyncio
+async def test_nine_in_the_morning_is_nine_where_the_person_is(clock: Clock, tmp_path: Path, zone: Any) -> None:
+    zone("America/Chicago")
+    service = await _start(clock, tmp_path)
+    _plan(_app(service), schedule_cron="0 9 * * *")
+
+    clock.time = NINE + timedelta(hours=5, minutes=59)
+    await service._run_scheduled_task()
+    assert _in_the_chat() == [], "nine in UTC is three in the morning there"
+
+    clock.time = NINE + timedelta(hours=6)
+    await service._run_scheduled_task()
+    assert len(_in_the_chat()) == 1
 
 
 @pytest.mark.asyncio
@@ -201,19 +247,3 @@ async def test_the_counts_are_of_all_and_not_of_the_page(clock: Clock, tmp_path:
 
     assert len(page["tasks"]) == 2
     assert (page["total"], page["active_count"], page["recurring_count"]) == (4, 4, 1)
-
-
-@pytest.mark.asyncio
-async def test_the_dream_the_agent_has_planned_is_listed(clock: Clock, tmp_path: Path, caplog: Any) -> None:
-    dream = GraphNode(
-        id="dream_schedule_1",
-        type=NodeType.CONCEPT,
-        scope=GraphScope.LOCAL,
-        attributes={"task_type": "scheduled_dream", "scheduled_for": "2099-01-01T00:00:00Z"},
-        updated_by="main_processor",
-        updated_at=NINE,
-    )
-    memory = SimpleNamespace(recall=AsyncMock(return_value=[dream]))
-    [listed] = _app(await _start(clock, tmp_path), memory).get("/scheduler/tasks").json()["data"]["tasks"]
-    assert (listed["name"], listed["status"]) == ("Dream Session", "PENDING")
-    assert "Failed to query dream schedules" not in caplog.text

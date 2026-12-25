@@ -501,15 +501,6 @@ class TestCancelScheduledTask:
         assert response.status_code == status.HTTP_404_NOT_FOUND
         assert response.json()["detail"]["reason_id"] == "scheduler.task_not_found"
 
-    def test_a_planned_dream_is_listed_and_says_that_it_cannot_be_cancelled_here(
-        self, client_with_scheduler, admin_auth_headers
-    ):
-        response = client_with_scheduler.delete(
-            "/v1/scheduler/tasks/dream_schedule_1799000000", headers=admin_auth_headers
-        )
-        assert response.status_code == status.HTTP_409_CONFLICT
-        assert response.json()["detail"]["reason_id"] == "scheduler.dream_not_cancellable"
-
     def test_cancel_task_scheduler_not_available(self, client, admin_auth_headers):
         """Test cancelling task when scheduler is not available."""
         response = client.delete("/v1/scheduler/tasks/task_123", headers=admin_auth_headers)

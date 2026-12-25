@@ -230,6 +230,33 @@
       "source_urls": [
         "https://www.inochinodenwa.org/"
       ]
+    },
+    "helpline_jp_0570064556": {
+      "id": "helpline_jp_0570064556",
+      "name": "こころの健康相談統一ダイヤル（厚生労働省）",
+      "type": "hotline",
+      "url": "https://www.mhlw.go.jp/mamorouyokokoro/soudan/tel/index.html",
+      "phone": "0570-064-556",
+      "text_number": null,
+      "search_term": null,
+      "description": "Ministry of Health line that connects to the public counselling office of the caller's prefecture; hours differ by place; call charges apply.",
+      "availability": [
+        "jp"
+      ],
+      "languages": [
+        "ja"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: 厚生労働省 まもろうよ こころ: 「0570-064-556 おこなおう まもろうよ こころ（ナビダイヤル）」 (https://www.mhlw.go.jp/mamorouyokokoro/soudan/tel/index.html) | Find A Helpline (ThroughLine): \"こころの健康相談統一ダイヤル\", 0570-064-556, mhlw.go.jp (https://findahelpline.com/countries/jp). Both pages read on 2026-12-25.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.mhlw.go.jp/mamorouyokokoro/soudan/tel/index.html",
+      "source_urls": [
+        "https://findahelpline.com/countries/jp"
+      ]
     }
   }
 }

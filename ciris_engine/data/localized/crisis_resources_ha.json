@@ -6,12 +6,13 @@
     "schema": "ciris_engine.schemas.resources.crisis.CrisisResourceRegistry"
   },
   "locale": "ha",
-  "needs_verified_entries": true,
+  "needs_verified_entries": false,
   "verification_notes": "No human-verified national hotline entries for this locale yet — international directories only. See CRISIS_RESOURCES_VERIFICATION_NEEDED.md before adding entries; numbers require human verification (verified=true) against an authoritative source. Emergency (police/ambulance/fire) numbers for NG, NE added 2026-10-29 (CIRISAgent#1248): 4 of 4 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
   "language_countries": [
     "ng",
     "ne",
-    "cm"
+    "cm",
+    "gh"
   ],
   "resources": {
     "emergency_nigeria_112": {
@@ -205,6 +206,60 @@
       "verified": true,
       "snapshot_date": "2026-08-02",
       "source_url": null
+    },
+    "emergency_ghana_112": {
+      "id": "emergency_ghana_112",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "112",
+      "text_number": null,
+      "search_term": null,
+      "description": "Unified emergency number (police, ambulance, fire)",
+      "availability": [
+        "gh"
+      ],
+      "languages": [
+        "ha"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"999 or 112 (ambulance, fire, police, coast guard and mountain rescue)\" (https://www.gov.uk/foreign-travel-advice/ghana/getting-help) | National Ambulance Service of Ghana: \"One call to 112 connects you to Ghana's emergency medical network.\" (https://nas.gov.gh/). Both pages read on 2026-12-25. Canada's page: \"emergency services: 112\". 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/ghana/getting-help",
+      "source_urls": [
+        "https://nas.gov.gh/"
+      ]
+    },
+    "helpline_gh_mha": {
+      "id": "helpline_gh_mha",
+      "name": "Mental Health Authority helpline, Ghana",
+      "type": "hotline",
+      "url": "https://mha-ghana.com/",
+      "phone": "0800 678 678",
+      "text_number": null,
+      "search_term": null,
+      "description": "National mental-health and suicide-prevention line, toll-free, 24/7",
+      "availability": [
+        "gh"
+      ],
+      "languages": [
+        "en"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: Mental Health Authority of Ghana (government agency): \"24/7 Help Line 0800 678 678\" (https://mha-ghana.com/) | Find A Helpline (ThroughLine): \"National Mental Health And Suicide Prevention Helpline\", 0800678678 (https://findahelpline.com/countries/gh). Both pages read on 2026-12-25.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://mha-ghana.com/",
+      "source_urls": [
+        "https://findahelpline.com/countries/gh"
+      ]
     }
   }
 }

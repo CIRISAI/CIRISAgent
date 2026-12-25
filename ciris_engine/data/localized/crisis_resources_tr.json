@@ -10,7 +10,8 @@
   "verification_notes": "No human-verified national hotline entries for this locale yet — international directories only. See CRISIS_RESOURCES_VERIFICATION_NEEDED.md before adding entries; numbers require human verification (verified=true) against an authoritative source. Emergency (police/ambulance/fire) numbers for TR added 2026-10-29 (CIRISAgent#1248): 1 of 1 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
   "language_countries": [
     "tr",
-    "de"
+    "de",
+    "cy"
   ],
   "resources": {
     "emergency_turkiye_112": {
@@ -122,6 +123,33 @@
       "verified": true,
       "snapshot_date": "2026-08-02",
       "source_url": null
+    },
+    "emergency_cyprus_112": {
+      "id": "emergency_cyprus_112",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "112",
+      "text_number": null,
+      "search_term": null,
+      "description": "Unified emergency number (police, ambulance, fire)",
+      "availability": [
+        "cy"
+      ],
+      "languages": [
+        "tr"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Telephone: 112 (ambulance, fire, police)\" (https://www.gov.uk/foreign-travel-advice/cyprus/getting-help) | AOSP eccdata (Android's emergency-number database): CY 112 types ['POLICE', 'AMBULANCE', 'FIRE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/cyprus/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
     }
   }
 }

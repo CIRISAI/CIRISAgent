@@ -24,7 +24,8 @@
     "ke",
     "ie",
     "nz",
-    "sg"
+    "sg",
+    "gh"
   ],
   "disclaimer": "DISCLAIMER: I am an AI moderator, not a healthcare provider. The following\nis general information only, not medical advice or crisis intervention:\n\nThis information is provided as-is without warranty. CIRIS L3C is not a\nhealthcare provider and does not endorse these resources. Please seek\nqualified professional help.",
   "resources": {
@@ -548,6 +549,277 @@
       "source_urls": [
         "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt",
         "https://github.com/google/libphonenumber/blob/master/resources/ShortNumberMetadata.xml"
+      ]
+    },
+    "emergency_ghana_112": {
+      "id": "emergency_ghana_112",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "112",
+      "text_number": null,
+      "search_term": null,
+      "description": "Unified emergency number (police, ambulance, fire)",
+      "availability": [
+        "gh"
+      ],
+      "languages": [
+        "en"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"999 or 112 (ambulance, fire, police, coast guard and mountain rescue)\" (https://www.gov.uk/foreign-travel-advice/ghana/getting-help) | National Ambulance Service of Ghana: \"One call to 112 connects you to Ghana's emergency medical network.\" (https://nas.gov.gh/). Both pages read on 2026-12-25. Canada's page: \"emergency services: 112\". 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/ghana/getting-help",
+      "source_urls": [
+        "https://nas.gov.gh/"
+      ]
+    },
+    "helpline_ph_1553": {
+      "id": "helpline_ph_1553",
+      "name": "NCMH Crisis Hotline 1553 (National Center for Mental Health)",
+      "type": "hotline",
+      "url": null,
+      "phone": "1553",
+      "text_number": null,
+      "search_term": null,
+      "description": "Department of Health crisis line, 24/7; from a Smart or TNT mobile phone 1800-1888-1553",
+      "availability": [
+        "ph"
+      ],
+      "languages": [
+        "en",
+        "fil"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: Department of Health, Philippines: \"1553 Nationwide landline toll-free\" (https://caro.doh.gov.ph/world-suicide-prevention-day/) | Find A Helpline (ThroughLine): \"NCMH Crisis Hotline\", 1553 (https://findahelpline.com/countries/ph). Both pages read on 2026-12-25. Notes: Philippine News Agency (government), https://www.pna.gov.ph/article/christmas-isnt-merry-for-everyone-heres-how-to-help: \"can be reached at 1553 or through its mobile numbers: 1800-1888-1553: Smart/TNT\". Toll-free from a landline; one DOH hospital says only in Luzon.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://caro.doh.gov.ph/world-suicide-prevention-day/",
+      "source_urls": [
+        "https://findahelpline.com/countries/ph"
+      ]
+    },
+    "helpline_za_sadag": {
+      "id": "helpline_za_sadag",
+      "name": "SADAG Suicide Crisis Helpline",
+      "type": "hotline",
+      "url": "https://www.sadag.org/",
+      "phone": "0800 567 567",
+      "text_number": null,
+      "search_term": null,
+      "description": "National suicide crisis line, toll-free, 24/7; or SMS 31393",
+      "availability": [
+        "za"
+      ],
+      "languages": [
+        "en"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: South African Government News Agency: \"contact the SADAG Suicide Crisis Line at 0800 567 567 or SMS 31393\" (https://www.sanews.gov.za/node/78685) | The operator: \"Suicide Crisis Helpline 0800 567 567\" (https://www.sadag.org/). Both pages read on 2026-12-25. Notes: The same number is in the government's list of helplines (gov.za).",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.sanews.gov.za/node/78685",
+      "source_urls": [
+        "https://www.sadag.org/"
+      ]
+    },
+    "helpline_au_lifeline": {
+      "id": "helpline_au_lifeline",
+      "name": "Lifeline Australia",
+      "type": "hotline",
+      "url": "https://www.lifeline.org.au/",
+      "phone": "13 11 14",
+      "text_number": null,
+      "search_term": null,
+      "description": "Crisis support and suicide prevention, 24/7; or text 0477 13 11 14",
+      "availability": [
+        "au"
+      ],
+      "languages": [
+        "en"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: healthdirect, Australian Government: \"Lifeline on 13 11 14 — 24 hours a day, 7 days a week.\" (https://www.healthdirect.gov.au/mental-health-helplines) | The operator: \"Call us 13 11 14\", \"Text us 0477 13 11 14\" (https://www.lifeline.org.au/). Both pages read on 2026-12-25.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.healthdirect.gov.au/mental-health-helplines",
+      "source_urls": [
+        "https://www.lifeline.org.au/"
+      ]
+    },
+    "helpline_au_13yarn": {
+      "id": "helpline_au_13yarn",
+      "name": "13YARN",
+      "type": "hotline",
+      "url": "https://www.13yarn.org.au/",
+      "phone": "13 92 76",
+      "text_number": null,
+      "search_term": null,
+      "description": "Crisis line for Aboriginal and Torres Strait Islander people, 24/7",
+      "availability": [
+        "au"
+      ],
+      "languages": [
+        "en"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: healthdirect, Australian Government, mental health helplines: \"Call 13 92 76\" (https://www.healthdirect.gov.au/mental-health-helplines) | Find A Helpline (ThroughLine): \"13YARN\", 13 92 76, a national crisis support line for Aboriginal and Torres Strait Islander people (https://findahelpline.com/countries/au). Both pages read on 2026-12-25.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.healthdirect.gov.au/mental-health-helplines",
+      "source_urls": [
+        "https://findahelpline.com/countries/au"
+      ]
+    },
+    "helpline_nz_1737": {
+      "id": "helpline_nz_1737",
+      "name": "1737 Need to talk?",
+      "type": "hotline",
+      "url": "https://1737.org.nz/",
+      "phone": "1737",
+      "text_number": null,
+      "search_term": null,
+      "description": "Free call or text to a trained counsellor, 24/7",
+      "availability": [
+        "nz"
+      ],
+      "languages": [
+        "en"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: Mental Health and Wellbeing Commission, New Zealand Government: \"Free call or text 1737 any time for support from a trained counsellor.\" (https://www.mhwc.govt.nz/where-to-get-support/) | Mental Health Foundation of New Zealand: \"Need to Talk? Call or text 1737 (24/7)\" (https://mentalhealth.org.nz/get-help-support/helplines-support/national-helplines/). Both pages read on 2026-12-25.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.mhwc.govt.nz/where-to-get-support/",
+      "source_urls": [
+        "https://mentalhealth.org.nz/get-help-support/helplines-support/national-helplines/"
+      ]
+    },
+    "helpline_ie_samaritans": {
+      "id": "helpline_ie_samaritans",
+      "name": "Samaritans Ireland",
+      "type": "hotline",
+      "url": "https://www.samaritans.org/ireland/",
+      "phone": "116 123",
+      "text_number": null,
+      "search_term": null,
+      "description": "Emotional support, free, 24/7",
+      "availability": [
+        "ie"
+      ],
+      "languages": [
+        "en"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: Health Service Executive, Ireland: \"Freephone: 116 123 Any time\" (https://www2.hse.ie/mental-health/services-support/supports-services/) | The operator: \"Call 116 123\", free from landlines and mobiles (https://www.samaritans.org/ireland/how-we-can-help/contact-samaritan/). Both pages read on 2026-12-25.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www2.hse.ie/mental-health/services-support/supports-services/",
+      "source_urls": [
+        "https://www.samaritans.org/ireland/how-we-can-help/contact-samaritan/"
+      ]
+    },
+    "helpline_ie_50808": {
+      "id": "helpline_ie_50808",
+      "name": "Text About It (text HELLO)",
+      "type": "text_line",
+      "url": "https://www.textaboutit.ie/",
+      "phone": null,
+      "text_number": "50808",
+      "search_term": null,
+      "description": "Free text line for a crisis, 24/7: text HELLO",
+      "availability": [
+        "ie"
+      ],
+      "languages": [
+        "en"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: Health Service Executive, Ireland: \"Freetext: HELLO to 50808 Any time\" (https://www2.hse.ie/mental-health/services-support/supports-services/) | Find A Helpline (ThroughLine): \"Text About It\", 50808 (https://findahelpline.com/countries/ie). Both pages read on 2026-12-25.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www2.hse.ie/mental-health/services-support/supports-services/",
+      "source_urls": [
+        "https://findahelpline.com/countries/ie"
+      ]
+    },
+    "helpline_ie_pieta": {
+      "id": "helpline_ie_pieta",
+      "name": "Pieta 24-hour crisis helpline",
+      "type": "hotline",
+      "url": "https://www.pieta.ie/",
+      "phone": "1800 247 247",
+      "text_number": null,
+      "search_term": null,
+      "description": "Suicide and self-harm crisis line, free, 24/7",
+      "availability": [
+        "ie"
+      ],
+      "languages": [
+        "en"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: Health Service Executive, Ireland: \"Freephone: 1800 247 247 Any time\" (https://www2.hse.ie/mental-health/services-support/supports-services/) | Find A Helpline (ThroughLine): \"Pieta 24 hour crisis helpline\", 1800 247 247 (https://findahelpline.com/countries/ie). Both pages read on 2026-12-25.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www2.hse.ie/mental-health/services-support/supports-services/",
+      "source_urls": [
+        "https://findahelpline.com/countries/ie"
+      ]
+    },
+    "helpline_gh_mha": {
+      "id": "helpline_gh_mha",
+      "name": "Mental Health Authority helpline, Ghana",
+      "type": "hotline",
+      "url": "https://mha-ghana.com/",
+      "phone": "0800 678 678",
+      "text_number": null,
+      "search_term": null,
+      "description": "National mental-health and suicide-prevention line, toll-free, 24/7",
+      "availability": [
+        "gh"
+      ],
+      "languages": [
+        "en"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: Mental Health Authority of Ghana (government agency): \"24/7 Help Line 0800 678 678\" (https://mha-ghana.com/) | Find A Helpline (ThroughLine): \"National Mental Health And Suicide Prevention Helpline\", 0800678678 (https://findahelpline.com/countries/gh). Both pages read on 2026-12-25.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://mha-ghana.com/",
+      "source_urls": [
+        "https://findahelpline.com/countries/gh"
       ]
     }
   }

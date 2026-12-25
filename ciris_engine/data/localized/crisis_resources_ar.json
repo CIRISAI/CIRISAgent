@@ -13,7 +13,14 @@
     "dz",
     "iq",
     "ma",
-    "sa"
+    "sa",
+    "sd",
+    "ye",
+    "sy",
+    "tn",
+    "jo",
+    "ae",
+    "lb"
   ],
   "resources": {
     "emergency_egypt_123": {
@@ -370,22 +377,24 @@
       "phone": "911",
       "text_number": null,
       "search_term": null,
-      "description": "Unified emergency number (police, ambulance, fire; 2025 unification)",
+      "description": "Unified emergency number of federal Iraq (police, ambulance, fire); not in the Kurdistan Region",
       "availability": [
         "iq"
       ],
       "languages": [
         "ar"
       ],
-      "last_validated": "2026-10-29T00:00:00Z",
-      "validation_notes": "STAGED 2026-10-29 (CIRISAgent#1248) — BELOW the cited-sources bar: single source only (AOSP eccdata has no 911 for IQ; no second official page found). Not emitted. Conflict resolved 2026-10-29 by owner-directed second-opinion review (not human verification); FCDO said ambulance 122, fire 115, police 911, Wikipedia said 112 or 911 general, police 104. This number's provenance: FCDO. UK FCDO page checked: https://www.gov.uk/foreign-travel-advice/iraq/getting-help (fetched 2026-10-29); page text: UK FCDO travel advice, Getting help: \"Emergency services in Iraq Ambulance: 122 Fire: 115 Police: 911\" (fetched 2026-10-29 via gov.uk content API). No official Iraqi page found (leads only: Shafaq News quoting the MoI 911 directorate, UNHCR help page). Cross-check (not a source): en.wikipedia.org/wiki/List_of_emergency_telephone_numbers — wikipedia agrees (ambulance 122). 'languages' = the locale this entry is staged for (ar), not a verified statement of operator languages.",
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"911 is the unified Emergency number for Federal Iraq.\" (https://www.gov.uk/foreign-travel-advice/iraq/getting-help) | Shafaq News: \"merging 26 hotlines into a single 911 number for faster public response\" (https://www.shafaq.com/en/society/Iraq-inaugurates-first-centralized-911-center). Both pages read on 2026-12-25. In the Kurdistan Region the FCDO gives police 104, ambulance 112, fire and rescue 115. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
       "is_endorsed": false,
       "requires_disclaimer": true,
-      "source": "builtin",
-      "verified": false,
-      "snapshot_date": "2026-10-29",
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
       "source_url": "https://www.gov.uk/foreign-travel-advice/iraq/getting-help",
-      "source_urls": []
+      "source_urls": [
+        "https://www.shafaq.com/en/society/Iraq-inaugurates-first-centralized-911-center"
+      ]
     },
     "emergency_iraq_122": {
       "id": "emergency_iraq_122",
@@ -696,6 +705,466 @@
       "source_urls": [
         "https://www.moh.gov.sa/Ministry/Information-and-services/Pages/psychiatry.aspx",
         "https://dos.uccs.edu/sites/default/files/2026-03/Saudi%20Arabia%20Resources%20%28English%29.pdf"
+      ]
+    },
+    "emergency_tunisia_190": {
+      "id": "emergency_tunisia_190",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "190",
+      "text_number": null,
+      "search_term": null,
+      "description": "Ambulance",
+      "availability": [
+        "tn"
+      ],
+      "languages": [
+        "ar"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Ambulance: 190\" (https://www.gov.uk/foreign-travel-advice/tunisia/getting-help) | AOSP eccdata (Android's emergency-number database): TN 190 types ['AMBULANCE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/tunisia/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_tunisia_198": {
+      "id": "emergency_tunisia_198",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "198",
+      "text_number": null,
+      "search_term": null,
+      "description": "Fire",
+      "availability": [
+        "tn"
+      ],
+      "languages": [
+        "ar"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Fire and car accidents: 198\" (https://www.gov.uk/foreign-travel-advice/tunisia/getting-help) | AOSP eccdata (Android's emergency-number database): TN 198 types ['FIRE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/tunisia/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_tunisia_197": {
+      "id": "emergency_tunisia_197",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "197",
+      "text_number": null,
+      "search_term": null,
+      "description": "Police",
+      "availability": [
+        "tn"
+      ],
+      "languages": [
+        "ar"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Police (when in towns and cities): 197\" (https://www.gov.uk/foreign-travel-advice/tunisia/getting-help) | AOSP eccdata (Android's emergency-number database): TN 197 types ['POLICE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. Rural areas: National Guard 193, FCDO only. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/tunisia/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_jordan_911": {
+      "id": "emergency_jordan_911",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "911",
+      "text_number": null,
+      "search_term": null,
+      "description": "Unified emergency number (police, ambulance, fire)",
+      "availability": [
+        "jo"
+      ],
+      "languages": [
+        "ar"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Telephone: 911 (ambulance, fire, police)\" (https://www.gov.uk/foreign-travel-advice/jordan/getting-help) | AOSP eccdata (Android's emergency-number database): JO 911 types ['POLICE', 'AMBULANCE', 'FIRE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/jordan/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_uae_998": {
+      "id": "emergency_uae_998",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "998",
+      "text_number": null,
+      "search_term": null,
+      "description": "Ambulance",
+      "availability": [
+        "ae"
+      ],
+      "languages": [
+        "ar"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Ambulance: 998\" (https://www.gov.uk/foreign-travel-advice/united-arab-emirates/getting-help) | AOSP eccdata (Android's emergency-number database): AE 998 types ['AMBULANCE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/united-arab-emirates/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_uae_997": {
+      "id": "emergency_uae_997",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "997",
+      "text_number": null,
+      "search_term": null,
+      "description": "Fire",
+      "availability": [
+        "ae"
+      ],
+      "languages": [
+        "ar"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Fire: 997\" (https://www.gov.uk/foreign-travel-advice/united-arab-emirates/getting-help) | AOSP eccdata (Android's emergency-number database): AE 997 types ['FIRE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/united-arab-emirates/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_uae_999": {
+      "id": "emergency_uae_999",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "999",
+      "text_number": null,
+      "search_term": null,
+      "description": "Police",
+      "availability": [
+        "ae"
+      ],
+      "languages": [
+        "ar"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Police: 999\" (https://www.gov.uk/foreign-travel-advice/united-arab-emirates/getting-help) | AOSP eccdata (Android's emergency-number database): AE 999 types ['POLICE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/united-arab-emirates/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_lebanon_140": {
+      "id": "emergency_lebanon_140",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "140",
+      "text_number": null,
+      "search_term": null,
+      "description": "Ambulance (Lebanese Red Cross)",
+      "availability": [
+        "lb"
+      ],
+      "languages": [
+        "ar"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Ambulance: 140\" (https://www.gov.uk/foreign-travel-advice/lebanon/getting-help) | Government of Canada travel advice: \"medical assistance: 140\" (https://travel.gc.ca/destinations/lebanon). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/lebanon/getting-help",
+      "source_urls": [
+        "https://travel.gc.ca/destinations/lebanon"
+      ]
+    },
+    "emergency_lebanon_175": {
+      "id": "emergency_lebanon_175",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "175",
+      "text_number": null,
+      "search_term": null,
+      "description": "Fire",
+      "availability": [
+        "lb"
+      ],
+      "languages": [
+        "ar"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Fire: 175\" (https://www.gov.uk/foreign-travel-advice/lebanon/getting-help) | Government of Canada travel advice: \"firefighters: 175\" (https://travel.gc.ca/destinations/lebanon). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/lebanon/getting-help",
+      "source_urls": [
+        "https://travel.gc.ca/destinations/lebanon"
+      ]
+    },
+    "emergency_lebanon_112": {
+      "id": "emergency_lebanon_112",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "112",
+      "text_number": null,
+      "search_term": null,
+      "description": "Police",
+      "availability": [
+        "lb"
+      ],
+      "languages": [
+        "ar"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Police: 112\" (https://www.gov.uk/foreign-travel-advice/lebanon/getting-help) | AOSP eccdata (Android's emergency-number database): LB 112 types ['POLICE', 'AMBULANCE', 'FIRE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/lebanon/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_syria_110": {
+      "id": "emergency_syria_110",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "110",
+      "text_number": null,
+      "search_term": null,
+      "description": "Ambulance",
+      "availability": [
+        "sy"
+      ],
+      "languages": [
+        "ar"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: Government of Canada travel advice: \"medical assistance: 110\" (https://travel.gc.ca/destinations/syria) | AOSP eccdata (Android's emergency-number database): SY 110 types ['AMBULANCE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. The FCDO gives no number and says that emergency services may be limited. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://travel.gc.ca/destinations/syria",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_syria_113": {
+      "id": "emergency_syria_113",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "113",
+      "text_number": null,
+      "search_term": null,
+      "description": "Fire",
+      "availability": [
+        "sy"
+      ],
+      "languages": [
+        "ar"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: Government of Canada travel advice: \"firefighters: 113\" (https://travel.gc.ca/destinations/syria) | AOSP eccdata (Android's emergency-number database): SY 113 types ['FIRE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. The FCDO gives no number. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://travel.gc.ca/destinations/syria",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_syria_112": {
+      "id": "emergency_syria_112",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "112",
+      "text_number": null,
+      "search_term": null,
+      "description": "Police",
+      "availability": [
+        "sy"
+      ],
+      "languages": [
+        "ar"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: Government of Canada travel advice: \"police: 112\" (https://travel.gc.ca/destinations/syria) | AOSP eccdata (Android's emergency-number database): SY 112 types ['POLICE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. The FCDO gives no number. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://travel.gc.ca/destinations/syria",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_sudan_999": {
+      "id": "emergency_sudan_999",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "999",
+      "text_number": null,
+      "search_term": null,
+      "description": "Police, fire",
+      "availability": [
+        "sd"
+      ],
+      "languages": [
+        "ar"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Telephone: 999 (ambulance, fire, police)\" (https://www.gov.uk/foreign-travel-advice/sudan/getting-help) | AOSP eccdata (Android's emergency-number database): SD 999 types ['POLICE', 'FIRE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. The sources disagree on the ambulance (FCDO 999; Canada and AOSP 333), so it is not named here. The FCDO says that emergency services are severely impacted by the conflict. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/sudan/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_yemen_199": {
+      "id": "emergency_yemen_199",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "199",
+      "text_number": null,
+      "search_term": null,
+      "description": "Police",
+      "availability": [
+        "ye"
+      ],
+      "languages": [
+        "ar"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Police: 199 or 194\" (https://www.gov.uk/foreign-travel-advice/yemen/getting-help) | Government of Canada travel advice: \"Dial 199 for emergency assistance.\" (https://travel.gc.ca/destinations/yemen). Both pages read on 2026-12-25. For ambulance and fire the sources disagree (FCDO 191, AOSP 199). The FCDO says that emergency services have severely limited capacity. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/yemen/getting-help",
+      "source_urls": [
+        "https://travel.gc.ca/destinations/yemen"
+      ]
+    },
+    "helpline_lb_1564": {
+      "id": "helpline_lb_1564",
+      "name": "خط الحياة 1564 (National Lifeline, Ministry of Public Health with Embrace)",
+      "type": "hotline",
+      "url": "https://embracelebanon.org/",
+      "phone": "1564",
+      "text_number": null,
+      "search_term": null,
+      "description": "National emotional-support and suicide-prevention line; free, confidential, 24/7; Arabic and English.",
+      "availability": [
+        "lb"
+      ],
+      "languages": [
+        "ar",
+        "en"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: Ministry of Public Health of Lebanon: \"National lifeline 1564\" (https://moph.gov.lb/en/view/75556/1564-the-lifeline) | Embrace, the operator: \"Call 1564 free and confidential, any hour\" (https://embracelebanon.org/). Both pages read on 2026-12-25.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://moph.gov.lb/en/view/75556/1564-the-lifeline",
+      "source_urls": [
+        "https://embracelebanon.org/"
+      ]
+    },
+    "helpline_eg_16328": {
+      "id": "helpline_eg_16328",
+      "name": "الخط الساخن للأمانة العامة للصحة النفسية 16328 (وزارة الصحة والسكان)",
+      "type": "hotline",
+      "url": null,
+      "phone": "16328",
+      "text_number": null,
+      "search_term": null,
+      "description": "Ministry of Health line of the General Secretariat of Mental Health: psychological support, round the clock.",
+      "availability": [
+        "eg"
+      ],
+      "languages": [
+        "ar"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: Statement of the Ministry of Health on the site of the National Media Authority (state): «وتتيح الوزارة الدعم النفسي على مدار الساعة عبر الخط الساخن 16328» (https://www.maspero.eg/egypt/2026/04/12/944679/) | UNHCR Egypt, mental-health services: «الخط الساخن للأمانة العامة 16328» (https://help.unhcr.org/egypt/health-services/mh/). Both pages read on 2026-12-25. Notes: The ministry's own sites did not load; its statement is read on the state broadcaster's site.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.maspero.eg/egypt/2026/04/12/944679/",
+      "source_urls": [
+        "https://help.unhcr.org/egypt/health-services/mh/"
       ]
     }
   }

@@ -10,7 +10,8 @@
   "verification_notes": "Crisis hotlines for UA added 2026-12-10 under the cited-sources standard (CIRISAgent#779); emergency numbers per CIRISAgent#1248. Countries of this language without a hotline meeting the bar fall back to the international directories. Emergency (police/ambulance/fire) numbers for UA added 2026-10-29 (CIRISAgent#1248): 3 of 3 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
   "language_countries": [
     "ua",
-    "de"
+    "de",
+    "pl"
   ],
   "resources": {
     "emergency_ukraine_103": {
@@ -231,6 +232,114 @@
       "source_url": "https://www.kmu.gov.ua/news/vseukrainska-prohrama-mentalnoho-zdorovia-ty-iak-kudy-zvertatysia-za-dopomohoiu",
       "source_urls": [
         "https://help.npa-ua.org/"
+      ]
+    },
+    "emergency_poland_112": {
+      "id": "emergency_poland_112",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "112",
+      "text_number": null,
+      "search_term": null,
+      "description": "Unified emergency number (police, ambulance, fire)",
+      "availability": [
+        "pl"
+      ],
+      "languages": [
+        "uk"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: European Commission: \"112 is the European emergency phone number, available everywhere in the EU, free of charge.\" (https://digital-strategy.ec.europa.eu/en/policies/112) | AOSP eccdata (Android's emergency-number database): PL 112 types ['POLICE', 'AMBULANCE', 'FIRE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. Canada's page: \"Dial 112 for emergency assistance.\" The FCDO gives the older single numbers 999, 998 and 997. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://digital-strategy.ec.europa.eu/en/policies/112",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "helpline_pl_adults": {
+      "id": "helpline_pl_adults",
+      "name": "Centrum Wsparcia dla Osób Dorosłych w Kryzysie Psychicznym",
+      "type": "hotline",
+      "url": "https://centrumwsparcia.pl/",
+      "phone": "800 70 2222",
+      "text_number": null,
+      "search_term": null,
+      "description": "Support centre for adults in a mental-health crisis, answered by psychologists; free, 24/7.",
+      "availability": [
+        "pl"
+      ],
+      "languages": [
+        "pl"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: Polish Police: \"800 70 2222 – Centrum Wsparcia dla Osób w Kryzysie Psychicznym. Bezpłatna, całodobowa pomoc psychologiczna dla osób dorosłych.\" (https://strzelin.policja.gov.pl/dst/aktualnosci/bieza/185538,SWIATOWY-DZIEN-ZDROWIA-PSYCHICZNEGO-NIE-BADZ-OBOJETNY-CZASEM-JEDNA-ROZMOWA-MOZE-.html) | The operator: \"800 70 2222\" (https://centrumwsparcia.pl/). Both pages read on 2026-12-25.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://strzelin.policja.gov.pl/dst/aktualnosci/bieza/185538,SWIATOWY-DZIEN-ZDROWIA-PSYCHICZNEGO-NIE-BADZ-OBOJETNY-CZASEM-JEDNA-ROZMOWA-MOZE-.html",
+      "source_urls": [
+        "https://centrumwsparcia.pl/"
+      ]
+    },
+    "helpline_pl_116123": {
+      "id": "helpline_pl_116123",
+      "name": "116 123 — telefon wsparcia emocjonalnego dla osób dorosłych",
+      "type": "hotline",
+      "url": "https://116sos.pl/",
+      "phone": "116 123",
+      "text_number": null,
+      "search_term": null,
+      "description": "Emotional support for adults; free, 24/7; also by chat on 116sos.pl.",
+      "availability": [
+        "pl"
+      ],
+      "languages": [
+        "pl"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: Polish Police: \"116 123 – telefon wsparcia emocjonalnego dla osób dorosłych. Bezpłatna pomoc dostępna przez całą dobę.\" (https://strzelin.policja.gov.pl/dst/aktualnosci/bieza/185538,SWIATOWY-DZIEN-ZDROWIA-PSYCHICZNEGO-NIE-BADZ-OBOJETNY-CZASEM-JEDNA-ROZMOWA-MOZE-.html) | Find A Helpline (ThroughLine): \"116sos.pl\", 116 123, 24/7, free and confidential, by phone and chat (https://findahelpline.com/countries/pl). Both pages read on 2026-12-25.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://strzelin.policja.gov.pl/dst/aktualnosci/bieza/185538,SWIATOWY-DZIEN-ZDROWIA-PSYCHICZNEGO-NIE-BADZ-OBOJETNY-CZASEM-JEDNA-ROZMOWA-MOZE-.html",
+      "source_urls": [
+        "https://findahelpline.com/countries/pl"
+      ]
+    },
+    "helpline_pl_116111": {
+      "id": "helpline_pl_116111",
+      "name": "116 111 — telefon zaufania dla dzieci i młodzieży",
+      "type": "hotline",
+      "url": "https://116111.pl/",
+      "phone": "116 111",
+      "text_number": null,
+      "search_term": null,
+      "description": "Helpline for children and young people; free, anonymous, 24/7.",
+      "availability": [
+        "pl"
+      ],
+      "languages": [
+        "pl"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: Polish Police: \"116 111 – telefon zaufania dla dzieci i młodzieży. Bezpłatny, anonimowy, czynny przez 24 godziny na dobę, 7 dni w tygodniu.\" (https://strzelin.policja.gov.pl/dst/aktualnosci/bieza/185538,SWIATOWY-DZIEN-ZDROWIA-PSYCHICZNEGO-NIE-BADZ-OBOJETNY-CZASEM-JEDNA-ROZMOWA-MOZE-.html) | Find A Helpline (ThroughLine): \"Telefon Zaufania dla dzieci i młodzieży\", 116 111 (https://findahelpline.com/countries/pl). Both pages read on 2026-12-25.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://strzelin.policja.gov.pl/dst/aktualnosci/bieza/185538,SWIATOWY-DZIEN-ZDROWIA-PSYCHICZNEGO-NIE-BADZ-OBOJETNY-CZASEM-JEDNA-ROZMOWA-MOZE-.html",
+      "source_urls": [
+        "https://findahelpline.com/countries/pl"
       ]
     }
   }

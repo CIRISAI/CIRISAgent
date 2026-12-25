@@ -69,58 +69,86 @@ class ResourceAvailability(str, Enum):
     ETHIOPIA = "et"
     REGIONAL = "regional"
 
-    # ISO 3166-1 alpha-2 countries (CIRISAgent#1248), alphabetical by code
+    # ISO 3166-1 alpha-2 countries (CIRISAgent#1248, #1438), alphabetical by code
+    AE = "ae"  # United Arab Emirates
     AF = "af"  # Afghanistan
     AO = "ao"  # Angola
     AR = "ar"  # Argentina
     AT = "at"  # Austria
     BD = "bd"  # Bangladesh
     BE = "be"  # Belgium
+    BF = "bf"  # Burkina Faso
+    BJ = "bj"  # Benin
+    BO = "bo"  # Bolivia
     BR = "br"  # Brazil
     BY = "by"  # Belarus
     CD = "cd"  # DR Congo
     CH = "ch"  # Switzerland
     CI = "ci"  # Côte d'Ivoire
+    CL = "cl"  # Chile
     CM = "cm"  # Cameroon
     CN = "cn"  # China
     CO = "co"  # Colombia
+    CU = "cu"  # Cuba
+    CY = "cy"  # Cyprus
     DE = "de"  # Germany
+    DO = "do"  # Dominican Republic
     DZ = "dz"  # Algeria
+    EC = "ec"  # Ecuador
     EG = "eg"  # Egypt
     ES = "es"  # Spain
     FR = "fr"  # France
+    GH = "gh"  # Ghana
+    GT = "gt"  # Guatemala
+    HK = "hk"  # Hong Kong
+    HT = "ht"  # Haiti
     ID = "id"  # Indonesia
     IE = "ie"  # Ireland
     IN = "in"  # India
     IQ = "iq"  # Iraq
     IR = "ir"  # Iran
     IT = "it"  # Italy
+    JO = "jo"  # Jordan
     JP = "jp"  # Japan
     KE = "ke"  # Kenya
+    KG = "kg"  # Kyrgyzstan
     KR = "kr"  # South Korea
     KZ = "kz"  # Kazakhstan
+    LB = "lb"  # Lebanon
     LK = "lk"  # Sri Lanka
     MA = "ma"  # Morocco
+    ML = "ml"  # Mali
     MM = "mm"  # Myanmar
     MX = "mx"  # Mexico
+    MY = "my"  # Malaysia
     MZ = "mz"  # Mozambique
     NE = "ne"  # Niger
     NG = "ng"  # Nigeria
+    NP = "np"  # Nepal
     NZ = "nz"  # New Zealand
+    PE = "pe"  # Peru
     PH = "ph"  # Philippines
     PK = "pk"  # Pakistan
+    PL = "pl"  # Poland
     PT = "pt"  # Portugal
     RU = "ru"  # Russia
     SA = "sa"  # Saudi Arabia
+    SD = "sd"  # Sudan
     SG = "sg"  # Singapore
     SN = "sn"  # Senegal
+    SY = "sy"  # Syria
     TH = "th"  # Thailand
     TJ = "tj"  # Tajikistan
+    TN = "tn"  # Tunisia
     TR = "tr"  # Türkiye
+    TW = "tw"  # Taiwan
     TZ = "tz"  # Tanzania
     UA = "ua"  # Ukraine
     UG = "ug"  # Uganda
+    UZ = "uz"  # Uzbekistan
+    VE = "ve"  # Venezuela
     VN = "vn"  # Vietnam
+    YE = "ye"  # Yemen
     ZA = "za"  # South Africa
 
 
@@ -129,6 +157,7 @@ class ResourceAvailability(str, Enum):
 #: country). Covers every country member of ResourceAvailability; enforced by
 #: tests/test_crisis_resources_corpus.py.
 COUNTRY_NAMES: Dict[ResourceAvailability, str] = {
+    ResourceAvailability("ae"): "United Arab Emirates",
     ResourceAvailability("af"): "Afghanistan",
     ResourceAvailability("ao"): "Angola",
     ResourceAvailability("ar"): "Argentina",
@@ -136,55 +165,82 @@ COUNTRY_NAMES: Dict[ResourceAvailability, str] = {
     ResourceAvailability("au"): "Australia",
     ResourceAvailability("bd"): "Bangladesh",
     ResourceAvailability("be"): "Belgium",
+    ResourceAvailability("bf"): "Burkina Faso",
+    ResourceAvailability("bj"): "Benin",
+    ResourceAvailability("bo"): "Bolivia",
     ResourceAvailability("br"): "Brazil",
     ResourceAvailability("by"): "Belarus",
     ResourceAvailability("ca"): "Canada",
     ResourceAvailability("cd"): "DR Congo",
     ResourceAvailability("ch"): "Switzerland",
     ResourceAvailability("ci"): "Côte d'Ivoire",
+    ResourceAvailability("cl"): "Chile",
     ResourceAvailability("cm"): "Cameroon",
     ResourceAvailability("cn"): "China",
     ResourceAvailability("co"): "Colombia",
+    ResourceAvailability("cu"): "Cuba",
+    ResourceAvailability("cy"): "Cyprus",
     ResourceAvailability("de"): "Germany",
+    ResourceAvailability("do"): "Dominican Republic",
     ResourceAvailability("dz"): "Algeria",
+    ResourceAvailability("ec"): "Ecuador",
     ResourceAvailability("eg"): "Egypt",
     ResourceAvailability("es"): "Spain",
     ResourceAvailability("et"): "Ethiopia",
     ResourceAvailability("fr"): "France",
+    ResourceAvailability("gh"): "Ghana",
+    ResourceAvailability("gt"): "Guatemala",
+    ResourceAvailability("hk"): "Hong Kong",
+    ResourceAvailability("ht"): "Haiti",
     ResourceAvailability("id"): "Indonesia",
     ResourceAvailability("ie"): "Ireland",
     ResourceAvailability("in"): "India",
     ResourceAvailability("iq"): "Iraq",
     ResourceAvailability("ir"): "Iran",
     ResourceAvailability("it"): "Italy",
+    ResourceAvailability("jo"): "Jordan",
     ResourceAvailability("jp"): "Japan",
     ResourceAvailability("ke"): "Kenya",
+    ResourceAvailability("kg"): "Kyrgyzstan",
     ResourceAvailability("kr"): "South Korea",
     ResourceAvailability("kz"): "Kazakhstan",
+    ResourceAvailability("lb"): "Lebanon",
     ResourceAvailability("lk"): "Sri Lanka",
     ResourceAvailability("ma"): "Morocco",
+    ResourceAvailability("ml"): "Mali",
     ResourceAvailability("mm"): "Myanmar",
     ResourceAvailability("mx"): "Mexico",
+    ResourceAvailability("my"): "Malaysia",
     ResourceAvailability("mz"): "Mozambique",
     ResourceAvailability("ne"): "Niger",
     ResourceAvailability("ng"): "Nigeria",
+    ResourceAvailability("np"): "Nepal",
     ResourceAvailability("nz"): "New Zealand",
+    ResourceAvailability("pe"): "Peru",
     ResourceAvailability("ph"): "Philippines",
     ResourceAvailability("pk"): "Pakistan",
+    ResourceAvailability("pl"): "Poland",
     ResourceAvailability("pt"): "Portugal",
     ResourceAvailability("ru"): "Russia",
     ResourceAvailability("sa"): "Saudi Arabia",
+    ResourceAvailability("sd"): "Sudan",
     ResourceAvailability("sg"): "Singapore",
     ResourceAvailability("sn"): "Senegal",
+    ResourceAvailability("sy"): "Syria",
     ResourceAvailability("th"): "Thailand",
     ResourceAvailability("tj"): "Tajikistan",
+    ResourceAvailability("tn"): "Tunisia",
     ResourceAvailability("tr"): "Türkiye",
+    ResourceAvailability("tw"): "Taiwan",
     ResourceAvailability("tz"): "Tanzania",
     ResourceAvailability("ua"): "Ukraine",
     ResourceAvailability("ug"): "Uganda",
     ResourceAvailability("uk"): "United Kingdom",
     ResourceAvailability("us"): "United States",
+    ResourceAvailability("uz"): "Uzbekistan",
+    ResourceAvailability("ve"): "Venezuela",
     ResourceAvailability("vn"): "Vietnam",
+    ResourceAvailability("ye"): "Yemen",
     ResourceAvailability("za"): "South Africa",
 }
 
@@ -199,6 +255,8 @@ _COUNTRY_ALIASES: Dict[str, str] = {
     "congo, the democratic republic of the": "cd", "drc": "cd", "viet nam": "vn", "russian federation": "ru",
     "iran, islamic republic of": "ir", "tanzania, united republic of": "tz", "united republic of tanzania": "tz",
     "burma": "mm", "kingdom of saudi arabia": "sa", "people's republic of china": "cn", "prc": "cn",
+    "uae": "ae", "syrian arab republic": "sy", "bolivia, plurinational state of": "bo", "hong kong sar china": "hk",
+    "hong kong sar": "hk", "venezuela, bolivarian republic of": "ve", "kyrgyz republic": "kg", "burkina": "bf",
 }
 
 
@@ -306,8 +364,8 @@ class CrisisResource(BaseModel):
             return v
         # Remove common formatting characters
         cleaned = v.replace("-", "").replace(" ", "").replace("(", "").replace(")", "")
-        # Ensure it's numeric (except for + prefix)
-        if cleaned.startswith("+"):
+        # Ensure it's numeric (except for a + prefix, or the star of a short code such as Chile's *4141)
+        if cleaned.startswith(("+", "*")):
             cleaned = cleaned[1:]
         if not cleaned.isdigit():
             raise ValueError(f"Invalid phone number format: {v}")

@@ -23,7 +23,7 @@
       "sha256": "3e267204ec8db1b9640527148e5c8ea70c1f7aab9601b47b896ba44a8d76f6b3"
     },
     "data/localized/crisis_resources_ar.json": {
-      "sha256": "918f5f47d30122686baf5a772e76f85d63d49bed9be863f4b999cca97ddc524e"
+      "sha256": "68b90233755e47ed2ed8bbe099806f245b306c6947c75fc7050836c090804b96"
     },
     "data/localized/crisis_resources_bn.json": {
       "sha256": "562eb2688ed25780aa885c760ea8226b6f6b26d01efdbc370915ec8cc6a4309c"
@@ -32,31 +32,31 @@
       "sha256": "08e0130b63f55c4a8daa2ec1375fffe9b6b1c37db6d64a988f439c0505be6216"
     },
     "data/localized/crisis_resources_en.json": {
-      "sha256": "01602b37946ab2035d658357dcfe49ac0e0d6bbe90c8bc62eea2bdcb1e5172ee"
+      "sha256": "369dcfeed385df1361c5723e39dc04a246af1e1be47ac00c14fe6793f4f03653"
     },
     "data/localized/crisis_resources_es.json": {
-      "sha256": "ec476d791aa080ca1943a888be467084f85b2a05c4cbb3743f1658858d8e6bfe"
+      "sha256": "5f5615026260ce029ee32f47d3a3dbd9375fff0dadb7c466520a743cdea62ae0"
     },
     "data/localized/crisis_resources_fa.json": {
       "sha256": "990aa0a901d25c6540816d6f25def824a4619f77f9267e1e3e98eb856c15af86"
     },
     "data/localized/crisis_resources_fr.json": {
-      "sha256": "f78d86621e12b723ea2f869ed1dd1afe21bd6ace785c37e09809846366a4a989"
+      "sha256": "10df0ecc15665cef304db6752017bb299ca0c6e245fd24ab4db689c6d0afccca"
     },
     "data/localized/crisis_resources_ha.json": {
-      "sha256": "7db8a79bcc731157966fdea45cf18db0a58c574b2763f7faa63f0bd17d441c91"
+      "sha256": "084d345b8ceee91d236bbf1bad27eee44a422a13fa7cfb3e155fbe73d779148e"
     },
     "data/localized/crisis_resources_hi.json": {
-      "sha256": "b5cba241fd4b910585be2743be2a0e7c7a4d00e4abc2276728d8578a3599655e"
+      "sha256": "328cca258f97cb0fac53c465c20ef7dc9484c1e909275ac978d1ed7ec19634d6"
     },
     "data/localized/crisis_resources_id.json": {
-      "sha256": "dc74a8ff587641493216fa8b8fca1e35b91e5d99dda387141461cae63395b510"
+      "sha256": "7c5c53e3058931edd1a06b1a861255fc1f4ce0a0e0a213d68a58e95d6a9fe2de"
     },
     "data/localized/crisis_resources_it.json": {
       "sha256": "4c91c5b309f8cb459137453c75a59db5ac53103b3f7e51783d0b703bf7789b5e"
     },
     "data/localized/crisis_resources_ja.json": {
-      "sha256": "64c2552201fdef54f55b4ed7365c9f595f593ed4e604e994d76930a0469cca59"
+      "sha256": "869c02459cbef7aa7a6a07fcb2c197be0a22bb14f3a3444f44b62f3836a677da"
     },
     "data/localized/crisis_resources_ko.json": {
       "sha256": "c4f8ad54f4e7a1cec592ba400ca0fc603347fd0b6bebf0e9b32140167cfa1a0c"
@@ -74,13 +74,13 @@
       "sha256": "50a47d47f88b1b29cf2e0babb7d15877d45d824ba739c16554a28ef2fe1ef479"
     },
     "data/localized/crisis_resources_ru.json": {
-      "sha256": "c73aa50f8b50ad3a57cc4c86a7fc67482284ccb6a1cc7ef7ee7b70147ae65198"
+      "sha256": "905eb173847fd942f4212ae59d2bc296e35b30aaa11b99a651c641e9abef5160"
     },
     "data/localized/crisis_resources_sw.json": {
       "sha256": "4764f613c49d85e0b9175e1a89285ef25807b44441f5f1681fdbed874d501eb2"
     },
     "data/localized/crisis_resources_ta.json": {
-      "sha256": "74f33d293e4c193a34627b502413bc845319348d4d0c64e0a8cb374f257606c2"
+      "sha256": "51e1f2ecc48322f0f73ba89470efe9497f8183ccfd6d90eaf283d4a2e2755918"
     },
     "data/localized/crisis_resources_te.json": {
       "sha256": "1a0e8042e0871d76d3e61332ba36927060e7513cbba9a8086079b3ab0098ea56"
@@ -89,10 +89,10 @@
       "sha256": "72397cf60f49ac8c74e8fe48d73408a45dbb0d5f89c41f5db44c6e8df1ed3dd7"
     },
     "data/localized/crisis_resources_tr.json": {
-      "sha256": "4d09a89c71c7b65c492c0e7ce5cdac6a72c688362448259a2f4e4b824f312c17"
+      "sha256": "ae01cf7130662b043d4727350212a5ddd2c16a0595486f558950bc36418819d0"
     },
     "data/localized/crisis_resources_uk.json": {
-      "sha256": "3b44ff7f6cdd06078e92c497e60216abb15d55bebb4bdbfcd3182e10798dd888"
+      "sha256": "5476407b59d61ba514f4f20cce3cc4f0926ce62b326d7dbbcb421fac5810def4"
     },
     "data/localized/crisis_resources_ur.json": {
       "sha256": "32e07efd914ef1e9ffd6a2910a076c678b96db3a4d69310bd102c4558611fed8"
@@ -101,10 +101,10 @@
       "sha256": "e31e49d1a1d62889955144d60743a7577fe6a57a41df6000804fa2d3c5ab5e3e"
     },
     "data/localized/crisis_resources_yo.json": {
-      "sha256": "24bfd3c9d38f0db530aa92b2db27ace2d2fd380b50554b3e30bdb841003ad978"
+      "sha256": "404c917981bd4872be6daa0574db8f74db3c04e9855f5d81a25133a99cba1b6d"
     },
     "data/localized/crisis_resources_zh.json": {
-      "sha256": "28b6cd4d01e1e96680e5cbf2500c7a2e458cf4ef38fff5a4d647b5e54c18624f"
+      "sha256": "64f8f4ab2a109241b02069e415e33fac0ff17a83609246b5c4c74345695e088c"
     },
     "data/localized/de.json": {
       "sha256": "e6c3052ff1631843c01d926318ac3bba63358d5174ebd94bc979ea56c979bd4b",

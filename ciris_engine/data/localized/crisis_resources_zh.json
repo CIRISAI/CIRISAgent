@@ -10,7 +10,10 @@
   "verification_notes": "Crisis hotlines for CN, SG added 2026-12-10 under the cited-sources standard (CIRISAgent#779); emergency numbers per CIRISAgent#1248. Countries of this language without a hotline meeting the bar fall back to the international directories. Emergency (police/ambulance/fire) numbers for CN, SG added 2026-10-29 (CIRISAgent#1248): 5 of 5 meet the owner's cited-sources standard (source=multi_source_cited, emitted); the rest are staged verified=false and NOT emitted — see CRISIS_RESOURCES_VERIFICATION_NEEDED.md.",
   "language_countries": [
     "cn",
-    "sg"
+    "sg",
+    "tw",
+    "hk",
+    "my"
   ],
   "resources": {
     "emergency_china_120": {
@@ -310,6 +313,253 @@
       "source_urls": [
         "https://www.sos.org.sg/",
         "https://findahelpline.com/countries/sg"
+      ]
+    },
+    "emergency_taiwan_119": {
+      "id": "emergency_taiwan_119",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "119",
+      "text_number": null,
+      "search_term": null,
+      "description": "Ambulance, fire",
+      "availability": [
+        "tw"
+      ],
+      "languages": [
+        "zh"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Ambulance and fire: 119\" (https://www.gov.uk/foreign-travel-advice/taiwan/getting-help) | AOSP eccdata (Android's emergency-number database): TW 119 types ['AMBULANCE', 'FIRE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/taiwan/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_taiwan_110": {
+      "id": "emergency_taiwan_110",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "110",
+      "text_number": null,
+      "search_term": null,
+      "description": "Police",
+      "availability": [
+        "tw"
+      ],
+      "languages": [
+        "zh"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Police: 110\" (https://www.gov.uk/foreign-travel-advice/taiwan/getting-help) | AOSP eccdata (Android's emergency-number database): TW 110 types ['POLICE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/taiwan/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_hong_kong_999": {
+      "id": "emergency_hong_kong_999",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "999",
+      "text_number": null,
+      "search_term": null,
+      "description": "Unified emergency number (police, ambulance, fire)",
+      "availability": [
+        "hk"
+      ],
+      "languages": [
+        "zh"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Telephone: 999 (ambulance, fire, police)\" (https://www.gov.uk/foreign-travel-advice/hong-kong/getting-help) | AOSP eccdata (Android's emergency-number database): HK 999 types ['POLICE', 'AMBULANCE', 'FIRE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/hong-kong/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_malaysia_999": {
+      "id": "emergency_malaysia_999",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "999",
+      "text_number": null,
+      "search_term": null,
+      "description": "Emergency number — police, ambulance",
+      "availability": [
+        "my"
+      ],
+      "languages": [
+        "zh"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Police and ambulance: 999\" (https://www.gov.uk/foreign-travel-advice/malaysia/getting-help) | AOSP eccdata (Android's emergency-number database): MY 999 types ['POLICE', 'AMBULANCE', 'FIRE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. AOSP lists it for fire too; the FCDO gives 994 for fire. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/malaysia/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "helpline_tw_1925": {
+      "id": "helpline_tw_1925",
+      "name": "1925 安心專線（衛生福利部）",
+      "type": "hotline",
+      "url": "https://mohw.gov.tw/cp-16-50587-1.html",
+      "phone": "1925",
+      "text_number": null,
+      "search_term": null,
+      "description": "Ministry of Health and Welfare suicide-prevention and counselling line; free, 24/7.",
+      "availability": [
+        "tw"
+      ],
+      "languages": [
+        "zh"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: 衛生福利部: 「民眾只要以市話或手機撥打「1925」，安心專線將持續提供全年無休、24小時免付費之心理諮詢服務。」 (https://mohw.gov.tw/cp-16-50587-1.html) | Find A Helpline (ThroughLine): \"1925安心專線\", a suicide prevention hotline of the Ministry of Health and Welfare, 24/7, free (https://findahelpline.com/countries/tw). Both pages read on 2026-12-25.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://mohw.gov.tw/cp-16-50587-1.html",
+      "source_urls": [
+        "https://findahelpline.com/countries/tw"
+      ]
+    },
+    "helpline_hk_18111": {
+      "id": "helpline_hk_18111",
+      "name": "18111 情緒通精神健康支援熱線 (Mental Health Support Hotline)",
+      "type": "hotline",
+      "url": "https://www.info.gov.hk/gia/general/202312/27/P2023122700238.htm",
+      "phone": "18111",
+      "text_number": null,
+      "search_term": null,
+      "description": "Government mental-health line: immediate support and referral; 24 hours.",
+      "availability": [
+        "hk"
+      ],
+      "languages": [
+        "zh",
+        "en"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: HKSAR Government: \"operates all year round with dedicated personnel answering the phone 24 hours a day\" (https://www.info.gov.hk/gia/general/202312/27/P2023122700238.htm) | South China Morning Post: \"Hotline, accessible at 18111, will operate 24 hours a day\" (https://www.scmp.com/news/hong-kong/health-environment/article/3246423/hongkongers-struggling-mental-health-issues-can-call-government-hotline-24-hour-help-thursday). Both pages read on 2026-12-25.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.info.gov.hk/gia/general/202312/27/P2023122700238.htm",
+      "source_urls": [
+        "https://www.scmp.com/news/hong-kong/health-environment/article/3246423/hongkongers-struggling-mental-health-issues-can-call-government-hotline-24-hour-help-thursday"
+      ]
+    },
+    "helpline_hk_samaritans": {
+      "id": "helpline_hk_samaritans",
+      "name": "香港撒瑪利亞會 (The Samaritans Hong Kong)",
+      "type": "hotline",
+      "url": "https://samaritans.org.hk/",
+      "phone": "2896 0000",
+      "text_number": null,
+      "search_term": null,
+      "description": "Suicide-prevention line in several languages, English among them; free, confidential, 24 hours.",
+      "availability": [
+        "hk"
+      ],
+      "languages": [
+        "zh",
+        "en"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: Education Bureau of Hong Kong, helplines: \"The Samaritans 2896 0000 Multi-Lingual Suicide Prevention\" (https://www.edb.gov.hk/attachment/en/student-parents/crisis-management/helpline-community-resources/community-resources-and-helpline_e.pdf) | The operator: 「24 小時免費保密情緒支援熱線 2896 0000」 (https://samaritans.org.hk/). Both pages read on 2026-12-25.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.edb.gov.hk/attachment/en/student-parents/crisis-management/helpline-community-resources/community-resources-and-helpline_e.pdf",
+      "source_urls": [
+        "https://samaritans.org.hk/"
+      ]
+    },
+    "helpline_my_15555": {
+      "id": "helpline_my_15555",
+      "name": "Talian HEAL 15555 (Kementerian Kesihatan Malaysia)",
+      "type": "hotline",
+      "url": "https://www.mkn.gov.my/web/ms/2024/02/25/talian-bantuan-krisis-kesihatan-mental/",
+      "phone": "15555",
+      "text_number": null,
+      "search_term": null,
+      "description": "Ministry of Health mental-health crisis line, answered by its counselling officers; every day from 8:00 to midnight.",
+      "availability": [
+        "my"
+      ],
+      "languages": [
+        "ms",
+        "en"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: National Security Council of Malaysia: \"beroperasi setiap hari termasuk cuti umum baru 08:00 pagi sehingga 12.00 tengah malam\" (https://www.mkn.gov.my/web/ms/2024/02/25/talian-bantuan-krisis-kesihatan-mental/) | Find A Helpline (ThroughLine): \"Talian HEAL 15555\", a mental health crisis helpline managed by the Ministry of Health Malaysia (https://findahelpline.com/countries/my). Both pages read on 2026-12-25.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.mkn.gov.my/web/ms/2024/02/25/talian-bantuan-krisis-kesihatan-mental/",
+      "source_urls": [
+        "https://findahelpline.com/countries/my"
+      ]
+    },
+    "helpline_my_befrienders": {
+      "id": "helpline_my_befrienders",
+      "name": "Befrienders Kuala Lumpur",
+      "type": "hotline",
+      "url": "https://www.befrienders.org.my/",
+      "phone": "03-7627 2929",
+      "text_number": null,
+      "search_term": null,
+      "description": "Volunteer emotional-support line for people in distress or with suicidal thoughts; confidential, 24 hours, whole country.",
+      "availability": [
+        "my"
+      ],
+      "languages": [
+        "ms",
+        "en"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: Tribunal Antibuli, Malaysian government: \"Emotional support helpline Befrienders 03-7627 2929\" (https://tab.bheuu.gov.my/hubungi) | The operator: \"+603-7627 2929 — our 24-hour helpline offers emotional support.\" (https://www.befrienders.org.my/). Both pages read on 2026-12-25.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://tab.bheuu.gov.my/hubungi",
+      "source_urls": [
+        "https://www.befrienders.org.my/"
       ]
     }
   }

@@ -47,10 +47,6 @@ jobs:
         include:
           - target: windows-x86_64
             os: windows-latest
-          - target: macos-arm64
-            os: macos-15
-          - target: macos-x86_64
-            os: macos-15-intel
           - target: linux-x86_64
             os: ubuntu-latest
           - target: linux-aarch64

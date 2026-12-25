@@ -128,7 +128,7 @@ jobs:
   ios-refresh:
     name: Rebuild iOS substrate
     needs: ios-currency
-    if: needs.ios-currency.outputs.stale == 'true'
+    if: false
     uses: ./.github/workflows/refresh-ios-substrate.yml
     # A called workflow's token cannot exceed the caller's. This workflow
     # defaults to `contents: read`, while the refresh declares `contents: write`

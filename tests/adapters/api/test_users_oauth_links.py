@@ -9,6 +9,7 @@ import pytest
 from ciris_engine.logic.adapters.api.routes.users import (
     LinkOAuthAccountRequest,
     link_oauth_account,
+    list_users,
     unlink_oauth_account,
 )
 from ciris_engine.logic.adapters.api.services.auth_service import APIAuthService
@@ -70,6 +71,11 @@ async def test_link_and_unlink_oauth_account_route():
 
         assert any(acc.provider == "google" for acc in detail.linked_oauth_accounts)
         assert detail.linked_oauth_accounts[0].is_primary
+
+        # One account at a time: the list that pages through everybody names nobody's mail or linked sign-ins (#1202)
+        rows = await list_users(auth=auth_context, auth_service=api_auth_service, _=None, page=1, page_size=20)
+        assert [row.username for row in rows.items] == ["API User"]
+        assert "Google Foo" not in rows.model_dump_json() and "google-foo" not in rows.model_dump_json()
 
         link_request = LinkOAuthAccountRequest(
             provider="discord",

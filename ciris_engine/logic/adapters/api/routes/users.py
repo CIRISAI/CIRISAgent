@@ -364,6 +364,10 @@ async def list_users(
     List all users with optional filtering.
 
     Requires: users.read permission (ADMIN or higher)
+
+    A row says who the account is on this node and what it may do. Its e-mail address, its picture and the sign-ins
+    linked to it are in ``GET /users/{user_id}``, one account at a time, and not in a list that pages through everybody
+    (CC 2.1, #1202).
     """
     # Get all WA certificates from the auth service
     users = await auth_service.list_users(
@@ -397,14 +401,10 @@ async def list_users(
                 wa_role=user.wa_role,
                 wa_id=user.wa_id if user.wa_role else None,
                 oauth_provider=user.oauth_provider,
-                oauth_email=user.oauth_email,
-                oauth_name=user.oauth_name,
-                oauth_picture=user.oauth_picture,
                 permission_requested_at=user.permission_requested_at,
                 created_at=user.created_at,
                 last_login=user.last_login,
                 is_active=user.is_active,
-                linked_oauth_accounts=_build_linked_accounts(user),
             )
         )
 

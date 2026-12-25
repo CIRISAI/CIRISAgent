@@ -20,6 +20,7 @@ from fastapi import Depends, Header, HTTPException, Request, status
 from ciris_engine.protocols.services.infrastructure.ingress_auth import IngressAuthProviderProtocol, IngressUser
 from ciris_engine.schemas.api.auth import ROLE_PERMISSIONS, APIKeyInfo, AuthContext, UserInfo, UserRole
 
+from ..forwarded import came_by_the_node
 from ..services.auth_service import APIAuthService
 
 logger = logging.getLogger(__name__)
@@ -120,6 +121,15 @@ def clear_ingress_auth_providers() -> None:
 def get_ingress_auth_providers() -> List[IngressAuthProviderProtocol]:
     """Get all registered ingress auth providers (in priority order)."""
     return [r.provider for r in _ingress_auth_providers]
+
+
+def ingress_providers_for(request: Request) -> List[IngressAuthProviderProtocol]:
+    """The providers that may say who sends this request: none, when it came through the node.
+
+    They believe headers, because only the one in front of us can write them. Home Assistant's Supervisor comes
+    straight to this port. The node hands on what a stranger wrote, from 127.0.0.1, which counts as trusted.
+    """
+    return [] if came_by_the_node(request.headers) else get_ingress_auth_providers()
 
 
 def has_ingress_auth_providers() -> bool:
@@ -668,14 +678,10 @@ async def _try_ingress_auth(request: Request, auth_service: APIAuthService) -> O
     Returns AuthContext if an ingress provider handled the request,
     None if no provider could handle it.
     """
-    for registered in _ingress_auth_providers:
-        provider = registered.provider
+    for provider in ingress_providers_for(request):
         try:
             if provider.can_handle_request(request):
-                logger.debug(
-                    f"[AUTH] Ingress provider {provider.provider_name} "
-                    f"(priority: {registered.priority}) handling request"
-                )
+                logger.debug(f"[AUTH] Ingress provider {provider.provider_name} handling request")
                 ingress_user = await provider.authenticate_request(request)
                 if ingress_user:
                     return await _handle_ingress_auth(request, auth_service, ingress_user)

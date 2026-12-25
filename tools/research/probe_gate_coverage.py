@@ -169,7 +169,9 @@ EXPECTED_KEY_COUNTS: Dict[str, int] = {
     # conscience.retry_veto_intro left, conscience.tool_not_granted_veto joined.
     # 162 -> 157 (2026-12-04): the five ``prompts.dma.bounce_*`` strings left with the PDMA bounce, which nothing
     # called (Eric: "clean up all leftovers, they are saved in git history").
-    "string": 157,
+    # 157 -> 156 (3.1.3): ``conscience.ponder_bypass_failed`` left. The bypass checks that wrote it read
+    # ``conscience.ponder_conscience_failed`` since, and most languages had it as "getting around the check failed".
+    "string": 156,
     # 12 -> 20 (#1366 item 12): `<conscience>.pipeline_position` and
     # `<conscience>.system_prompt_tail` at all four.
     "conscience_prompt": 20,

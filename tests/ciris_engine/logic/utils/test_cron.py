@@ -93,3 +93,21 @@ def test_every_hour_of_the_night_the_clocks_change_comes_once(zone) -> None:
         run = next_run("0 * * * *", run)
         seen.append(run)
     assert seen == sorted(set(seen)) and seen[-1] - seen[0] == timedelta(hours=3)
+
+
+def test_in_the_hour_that_comes_twice_nothing_runs_again_and_again(zone) -> None:
+    """Planned in its second coming, the next time was one in its first: over, so due at every look."""
+    zone("America/Chicago")
+    now = datetime(2026, 11, 1, 5, 0, tzinfo=timezone.utc)  # midnight; the clocks go back at 07:00 UTC
+    ran, last = [], now
+    while now < datetime(2026, 11, 1, 10, 0, tzinfo=timezone.utc):
+        if now >= next_run("*/15 * * * *", last):
+            ran.append(now)
+            last = now
+        now += timedelta(minutes=1)
+    assert len(ran) == len(set(ran)) and all(
+        later - earlier >= timedelta(minutes=15) for earlier, later in zip(ran, ran[1:])
+    )
+
+    second_coming = datetime(2026, 11, 1, 7, 20, tzinfo=timezone.utc)
+    assert next_run("*/15 * * * *", second_coming) == datetime(2026, 11, 1, 8, 0, tzinfo=timezone.utc)

@@ -72,9 +72,12 @@ def next_run(expression: str, after: datetime) -> datetime:
         if cron.has_day(day):
             for hour in cron.hours:
                 for minute in cron.minutes:
-                    if (run := day.replace(hour=hour, minute=minute)) > local:
-                        # By the machine's own rules, so nine stays nine when the clocks change.
-                        return run.astimezone(timezone.utc)
+                    if (run := day.replace(hour=hour, minute=minute)) <= local:
+                        continue
+                    # By the machine's own rules, so nine stays nine when the clocks change. In the hour that comes twice
+                    # in autumn a time means its first coming, and that can be over: then it is the next one.
+                    if (moment := run.astimezone(timezone.utc)) > after:
+                        return moment
         day += timedelta(days=1)
     raise ValueError(f"{expression!r} names a day that never comes")
 

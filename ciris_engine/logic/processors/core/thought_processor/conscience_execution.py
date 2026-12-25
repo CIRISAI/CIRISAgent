@@ -1077,7 +1077,7 @@ class ConscienceExecutionPhase:
         lang = get_user_language_from_context(processing_context)
         questions = [
             get_string(lang, "conscience.ponder_attempted", action=attempted_action_desc),
-            reason or get_string(lang, "conscience.ponder_bypass_failed"),
+            reason or get_string(lang, "conscience.ponder_conscience_failed"),
             get_string(lang, "conscience.ponder_alternative_approach"),
         ]
         ponder_params = PonderParams(questions=questions)

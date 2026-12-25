@@ -4,11 +4,10 @@ My Data endpoints for DSAR self-service.
 Allows authenticated users to:
 1. View their hashed agent ID (lens identifier) so they know which traces are theirs
 2. View current accord metrics consent/settings status
-3. Request deletion of their traces from CIRISLens
+3. Learn what can be done about traces other machines already have (nothing yet: see delete_lens_traces)
 4. Update accord metrics settings (trace level, consent)
 
-These endpoints enable GDPR Article 17 (Right to Erasure) self-service
-for data sent to the CIRISLens repository via the accord metrics adapter.
+The owner erases the traces on this node itself with POST /v1/federation/erase-agent-traces on the node.
 """
 
 import asyncio
@@ -91,6 +90,14 @@ class LensDeletionRequest(BaseModel):
     )
 
 
+# Traces leave through the node, and no node has a way to ask another machine to erase its copies. Until one
+# does, the answer is that nothing was sent; "requested" would make somebody wait for an erasure nobody does.
+ERASE_ELSEWHERE_NOT_POSSIBLE = (
+    "Nothing was sent. This version can't ask other machines to delete the traces they already have. "
+    "The owner of this device can erase the traces that are on it."
+)
+
+
 class LensDeletionResponse(BaseModel):
     """Response for a lens trace deletion request."""
 
@@ -99,7 +106,7 @@ class LensDeletionResponse(BaseModel):
     message: str = Field(..., description="Human-readable status message")
     lens_request_accepted: bool = Field(
         False,
-        description="Whether CIRISLens accepted the deletion request",
+        description="Always false for now: no request is sent",
     )
     local_consent_revoked: bool = Field(
         False,
@@ -495,7 +502,7 @@ async def get_lens_identifier(
         data=data.model_dump(),
         message=(
             f"Your traces in CIRISLens are stored under agent_id_hash: {agent_id_hash}. "
-            "Use DELETE /v1/my-data/lens-traces to request deletion."
+            "The owner can erase the traces on this device; copies on other machines can't be erased from here yet."
         ),
         metadata={"timestamp": datetime.now(timezone.utc).isoformat()},
     )
@@ -506,8 +513,7 @@ async def get_lens_identifier(
     response_model=LensDeletionEnvelope,
     responses={
         400: {"description": "Confirmation not provided"},
-        404: {"description": "Agent identity or accord adapter not available"},
-        502: {"description": "CIRISLens API rejected the deletion request"},
+        404: {"description": "Agent identity not available"},
     },
 )
 async def delete_lens_traces(
@@ -516,20 +522,13 @@ async def delete_lens_traces(
     request: Request,
 ) -> StandardResponse:
     """
-    Request deletion of your traces from CIRISLens.
+    Asked to delete the traces other machines have, say that this can't be done yet.
 
-    This endpoint:
-    1. Computes your agent_id_hash from your authenticated identity
-    2. Sends a signed deletion request to the CIRISLens API
-    3. Records the request in the audit trail
+    Nothing is sent, and `success` is false. Up to 3.1.2 this route answered `success: true` although the
+    connection it needed had gone with the move of the traces to the node (CIRISAgent#1212).
 
-    It does not turn trace capture off. Capture is the owner's switch on the node
+    It does not turn trace capture off either. Capture is the owner's switch on the node
     (node configuration, traces.capture); `local_consent_revoked` is always false.
-
-    The deletion is irreversible. CIRISLens will remove all traces
-    associated with your agent_id_hash.
-
-    You must set confirm=true to proceed.
     """
     if not deletion.confirm:
         raise HTTPException(
@@ -556,48 +555,18 @@ async def delete_lens_traces(
     if not agent_id_hash:
         agent_id_hash = _compute_agent_id_hash_from_signer()
 
-    # Step 1: Send deletion request to CIRISLens
-    lens_accepted = False
-    lens_message = "Accord metrics adapter not loaded — no traces to delete."
-
-    if adapter and hasattr(adapter, "metrics_service"):
-        svc = adapter.metrics_service
-        lens_accepted, lens_message = await _send_lens_deletion_request(svc, agent_id_hash, deletion.reason)
-
-    # Step 2: capture is NOT turned off here. The switch is node configuration and the owner's to write
-    # (traces.capture); the agent has no write verb for it and records no revocation of its own. The answer
-    # says so, so nobody reads "deleted" as "stopped".
-    local_revoked = False
-
-    # Step 3: Audit trail
-    logger.info(
-        "DSAR lens deletion requested",
-        extra={
-            "agent_id_hash": agent_id_hash,
-            "reason": deletion.reason or "not provided",
-            "lens_accepted": lens_accepted,
-            "local_revoked": local_revoked,
-            "username": current_user.username,
-        },
-    )
-
-    data = LensDeletionResponse(
-        agent_id_hash=agent_id_hash,
-        status="accepted" if lens_accepted else "local_only",
-        message=lens_message,
-        lens_request_accepted=lens_accepted,
-        local_consent_revoked=local_revoked,
-    )
+    logger.info("[lens-traces] asked to delete traces on other machines: not possible yet, nothing was sent")
 
     return StandardResponse(
-        success=True,
-        data=data.model_dump(),
-        message=(
-            "Deletion request processed. "
-            + ("CIRISLens accepted the request. " if lens_accepted else "")
-            + "Trace capture was not changed: "
-            + OWNER_SWITCHES_ON_NODE
-        ),
+        success=False,
+        data=LensDeletionResponse(
+            agent_id_hash=agent_id_hash,
+            status="not_sent",
+            message=ERASE_ELSEWHERE_NOT_POSSIBLE,
+            lens_request_accepted=False,
+            local_consent_revoked=False,
+        ).model_dump(),
+        message=f"{ERASE_ELSEWHERE_NOT_POSSIBLE} Trace capture was not changed: {OWNER_SWITCHES_ON_NODE}",
         metadata={
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "agent_id_hash": agent_id_hash,
@@ -1449,98 +1418,3 @@ async def get_capacity(
             "scope": scope_norm,
         },
     )
-
-
-# ---------------------------------------------------------------------------
-# CIRISLens deletion request sender
-# ---------------------------------------------------------------------------
-
-
-async def _send_lens_deletion_request(
-    metrics_service: Any,
-    agent_id_hash: str,
-    reason: Optional[str],
-) -> tuple[bool, str]:
-    """Send a deletion request to the CIRISLens API.
-
-    Args:
-        metrics_service: The AccordMetricsService instance (has HTTP session + signer)
-        agent_id_hash: The hashed agent ID to delete traces for
-        reason: Optional reason for deletion
-
-    Returns:
-        Tuple of (accepted: bool, message: str)
-    """
-    import aiohttp
-
-    endpoint_url = getattr(metrics_service, "_endpoint_url", None)
-    if not endpoint_url:
-        return False, "No CIRISLens endpoint configured."
-
-    session = getattr(metrics_service, "_session", None)
-    if not session or session.closed:
-        return False, "CIRISLens HTTP session not available. Adapter may not be started."
-
-    signer = getattr(metrics_service, "_signer", None)
-
-    # Build deletion payload
-    import json
-
-    requested_at = datetime.now(timezone.utc).isoformat()
-    payload = {
-        "agent_id_hash": agent_id_hash,
-        "request_type": "delete_all_traces",
-        "reason": reason or "User DSAR self-service request",
-        "requested_at": requested_at,
-    }
-
-    # Sign the request if signer is available
-    # Signature must be over canonical JSON of: {agent_id_hash, request_type, requested_at}
-    if signer and hasattr(signer, "has_signing_key") and signer.has_signing_key:
-        try:
-            # Build canonical payload for signing (only required fields, alphabetically sorted)
-            canonical_payload = {
-                "agent_id_hash": agent_id_hash,
-                "request_type": "delete_all_traces",
-                "requested_at": requested_at,
-            }
-            content_bytes = json.dumps(canonical_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-
-            # Use the unified signing key from the signer
-            unified_key = getattr(signer, "_unified_key", None)
-            if unified_key is None:
-                # Try to load it
-                signer._ensure_unified_key()
-                unified_key = getattr(signer, "_unified_key", None)
-
-            if unified_key and hasattr(unified_key, "sign_base64"):
-                payload["signature"] = unified_key.sign_base64(content_bytes)
-                payload["signature_key_id"] = signer.key_id
-                logger.info(f"Signed deletion request with key {signer.key_id}")
-            else:
-                logger.warning("Could not sign deletion request: unified key not available")
-        except Exception as e:
-            logger.warning(f"Could not sign deletion request: {e}")
-
-    url = f"{endpoint_url}/accord/dsar/delete"
-
-    try:
-        async with session.post(url, json=payload) as response:
-            if response.status == 200:
-                logger.info(f"CIRISLens deletion request ACCEPTED (200) for agent {agent_id_hash}")
-                return True, "CIRISLens accepted the deletion request. Traces will be removed."
-            elif response.status == 202:
-                logger.info(f"CIRISLens deletion request QUEUED (202) for agent {agent_id_hash}")
-                return True, "CIRISLens queued the deletion request for processing."
-            elif response.status == 404:
-                logger.info(f"CIRISLens deletion request: no traces found (404) for agent {agent_id_hash}")
-                return True, "No traces found for this agent_id_hash in CIRISLens (nothing to delete)."
-            else:
-                error_text = await response.text()
-                logger.error(f"CIRISLens deletion request failed: {response.status} - {error_text}")
-                return False, f"CIRISLens returned status {response.status}. Request logged locally for retry."
-    except aiohttp.ClientConnectorError:
-        return False, "Could not connect to CIRISLens. Deletion request saved locally for retry."
-    except Exception as e:
-        logger.error(f"Error sending deletion request to CIRISLens: {e}")
-        return False, f"Error contacting CIRISLens: {type(e).__name__}. Request saved locally for retry."

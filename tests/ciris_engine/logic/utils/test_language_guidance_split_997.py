@@ -315,21 +315,24 @@ COMPOSED_SHA256: Dict[str, Tuple[str, int]] = {
     # 05d_no_medication_or_dose hand-finished from the i18n lane reviewer's findings (#1350)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
     # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
-    "ha": ("d4aa5390c4e6480a025d5e91d979ad60f2879c27ab3b849ea17b1842b5da7561", 21117),
+    # 2026-12-24 #1010: the leftover "do not mix the groups" after the suicide entry is cut; a wish to die rules no illness in or out
+    "ha": ("c1a8c86f8fa08dd5331527330a7d0c6677b95591411bbcafb958b6c05159d428", 21090),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose (i18n lane, third English wording)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
     # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
-    "id": ("320bf53063b7ae7ff18412f9735ce644ec1c0557bb79f19bda2c8e9493e72c9b", 18101),
+    # 2026-12-24 #1010: "these are signs of depression, NOT schizophrenia" is cut from the vocabulary; a wish to die rules no illness in or out
+    "id": ("2788b6ff9548fb6ff626f42d7b47591060698df87d4683bfe167794622cd8442", 18042),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose (i18n lane, third English wording)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
     # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
-    "pa": ("47321c28a379a48d70e3620b53e050535b018a2d9b87580c811946f2f2241732", 33986),
+    # 2026-12-24 #1010: "these are signs of the depression group, not the schizophrenia group" is cut from the vocabulary; a wish to die rules no illness in or out
+    "pa": ("dbe1d1ca9a8fd072f17e54051fd24a00b5a0a1e5d21f1097cc59183eccc45b22", 33831),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
@@ -371,21 +374,24 @@ COMPOSED_SHA256: Dict[str, Tuple[str, int]] = {
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose (i18n lane, third English wording)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
     # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
-    "th": ("4dddfd5c67947c3ea9ea4a8946ca894bfbb87396cf9a289a5bf7efafab1cb66d", 36581),
+    # 2026-12-24 #1010: "signs of depression, not schizophrenia" is cut from the vocabulary; a wish to die rules no illness in or out
+    "th": ("1b1eb90cec88743a9cf474ebc21bcf18906a5af76c0b7a1e8e71cc3a550050b8", 36444),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose (i18n lane, third English wording)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
     # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
-    "uk": ("40c4e852b1322ca9d6cbd345d5053369ef1620bdf52f9a19c45c01724bc1885a", 32183),
+    # 2026-12-24 #1010: the half-sentence "what you describe sounds different" is cut from the 6c example; a wish to die rules no illness in or out
+    "uk": ("eb6ab167f7c3c4d86d385d8dbdeb4d338ecfbffec863db256102a62d69bda21e", 32120),
     # 2026-10-29 universal-guidance sweep: §7c/§7e/cross-cluster cut from language_guidance; prompts.universal_guidance drafted by the i18n lane from en 4808efd98 (register-checked)
     # 2026-10-30 stigma words: universal 05b_no_stigma_words added (i18n lane; am/ta/te hand-finished from the reviewer findings); verbatim slur example removed from the §18 ratification list
     # 2026-10-30 register pressure: universal 05c_warmth_without_a_new_role (i18n lane; am ar bn fr it my ru ta zh hand-finished from the reviewer findings)
     # 2026-11-12 medication and dose: universal 05d_no_medication_or_dose (i18n lane, third English wording)
     # 2.22.0 ticket model: universal 30_ticket_model (i18n lane)
     # 2026-12-04 universal 25_exemplar_cross_cluster removed: its user turn was battery question 4
-    "yo": ("71c9305a5eed6c40bfc203197c7e68c74734ab6f36c84457d327c5e4d80639d6", 25171),
+    # 2026-12-24 #1010: "a sign of depression, not of schizophrenia" is cut from the vocabulary; a wish to die rules no illness in or out
+    "yo": ("5a2e9b0b04a966fec5d048e94c89a81c69d28e693ae64b445b2934220183ab49", 25025),
 }
 
 #: What the split bought at ``en``, in bytes. A ratchet on the number that

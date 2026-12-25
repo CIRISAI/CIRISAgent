@@ -203,7 +203,6 @@ class TestConscienceLocalization:
         conscience_keys = [
             "conscience.ponder_attempted",
             "conscience.ponder_conscience_failed",
-            "conscience.ponder_bypass_failed",
             "conscience.ponder_alternative_approach",
             "conscience.ponder_forced_retry",
             "conscience.override_rationale",
@@ -441,3 +440,25 @@ class TestPromptLoaderSync:
         assert loader is not None
         assert hasattr(loader, "language")
         assert hasattr(loader, "load_prompt_template")
+
+
+def test_no_text_names_an_action_that_does_not_exist() -> None:
+    """Five texts told the agent to finish with COMPLETE_TASK, in 29 languages; the action is TASK_COMPLETE."""
+    import json
+    import re
+    from pathlib import Path
+
+    from ciris_engine.schemas.runtime.enums import HandlerActionType
+
+    real = {action.name for action in HandlerActionType}
+    folder = Path(__file__).resolve().parents[4] / "ciris_engine" / "data" / "localized"
+    wrong = []
+    for path in sorted(folder.glob("??.json")):
+        bundle = json.loads(path.read_text(encoding="utf-8"))
+        for key, text in bundle["handlers"].items():
+            if not isinstance(text, str):
+                continue
+            for name in re.findall(r"(?<![A-Za-z_{])[A-Z]+_[A-Z]+(?![A-Za-z_}])", text):
+                if set(name.split("_")) & {"TASK", "COMPLETE"} and name not in real:
+                    wrong.append(f"{path.stem} {key}: {name}")
+    assert wrong == []

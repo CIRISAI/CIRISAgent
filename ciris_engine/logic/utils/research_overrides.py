@@ -238,7 +238,6 @@ DECLARED_STRING_KEY_SPACE: FrozenSet[str] = frozenset(
         "conscience.override_rationale",
         "conscience.ponder_alternative_approach",
         "conscience.ponder_attempted",
-        "conscience.ponder_bypass_failed",
         "conscience.ponder_conscience_failed",
         "conscience.ponder_forced_retry",
         "conscience.repeated_speak_guidance",

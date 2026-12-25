@@ -874,7 +874,7 @@ class TestBuildDeploymentProfile:
         that knows the format) has its own tests in test_trace_format_declaration.py."""
         from ciris_adapters.ciris_accord_metrics import services
 
-        monkeypatch.setattr(services, "_server_seals_trace_format", lambda: False)
+        monkeypatch.setattr(services, "_server_seals_trace_format", lambda version=None: False)
         monkeypatch.setattr(services, "_persist_vendors_trace_format", lambda: False)
 
     def test_defaults_without_any_config(self):
@@ -996,8 +996,8 @@ def _verb_second_pass_event_dict(**overrides: Any) -> Dict[str, Any]:
 
 class TestLlmCallExtractComponentData:
     """Per-LLM-call event builder. The trace-level gating is the privacy
-    contract — full prompt/response text is FULL only, hash is DETAILED+,
-    nothing content-bearing at GENERIC."""
+    contract — full prompt/response text and the prompt's hash are FULL only,
+    nothing content-bearing below."""
 
     def test_generic_excludes_prompt_hash_and_text(self):
         service = _make_service(TraceDetailLevel.GENERIC)
@@ -1016,11 +1016,12 @@ class TestLlmCallExtractComponentData:
         assert "prompt" not in data
         assert "response_text" not in data
 
-    def test_detailed_adds_prompt_hash(self):
+    def test_detailed_has_no_prompt_hash(self):
+        """A short prompt can be found from its hash by trying (written_words.py)."""
         service = _make_service(TraceDetailLevel.DETAILED)
         data = service._extract_component_data("LLM_CALL", _llm_call_event_dict())
 
-        assert data["prompt_hash"] == "0" * 64
+        assert "prompt_hash" not in data
         # DETAILED still excludes the actual content
         assert "prompt" not in data
         assert "response_text" not in data
@@ -1031,7 +1032,7 @@ class TestLlmCallExtractComponentData:
 
         assert data["prompt"] == "<full prompt text here>"
         assert data["response_text"] == "<full completion here>"
-        assert data["prompt_hash"] == "0" * 64  # DETAILED includes still apply
+        assert data["prompt_hash"] == "0" * 64
 
     def test_failure_event_carries_error_class(self):
         """status + error_class land at GENERIC, not gated."""

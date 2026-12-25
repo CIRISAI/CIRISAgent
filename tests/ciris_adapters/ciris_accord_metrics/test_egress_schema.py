@@ -54,7 +54,13 @@ VALID: Dict[TraceLevel, Dict[str, Dict[str, Any]]] = {
             "final_action": "defer",
             "verb_specific_data": {"rights_basis": ["safety"], "primary_need_category": "crisis_support"},
         },
-        "LLM_CALL": {"handler_name": "CSDMA", "model": "google/gemma-4-31B-it", "duration_ms": 12.5, "status": "ok"},
+        "LLM_CALL": {
+            "handler_name": "PDMA",
+            "model": "google/gemma-4-31B-it",
+            "model_location": "hosted",
+            "duration_ms": 12.5,
+            "status": "ok",
+        },
         "ACTION_RESULT": {
             "requester_kind": "none",
             "benefit_exchanged": False,
@@ -84,7 +90,7 @@ VALID: Dict[TraceLevel, Dict[str, Dict[str, Any]]] = {
         "CONSCIENCE_RESULT": {
             "conscience_passed": True,
             "verdict_read_stages": ["voice", "govrule", "govrule", "govrecord", "fidelity"],
-            "verdict_read_calls": ["1" * 32, "2" * 32, "3" * 32, "4" * 32, "5" * 32],
+            "verdict_read_calls": [f"hmac:{n * 32}" for n in "12345"],
         },
     },
     TraceLevel.DETAILED: {
@@ -100,7 +106,7 @@ VALID: Dict[TraceLevel, Dict[str, Dict[str, Any]]] = {
             "verb": "defer",
             "verb_specific_data": {"defer_until": "2026-10-08T12:00:00Z"},
         },
-        "LLM_CALL": {"model": "m", "prompt_hash": "ab12cd34"},
+        "LLM_CALL": {"model": "m", "model_location": "this_device"},
     },
     TraceLevel.FULL_TRACES: {
         "DMA_RESULTS": {
@@ -121,7 +127,13 @@ VALID: Dict[TraceLevel, Dict[str, Dict[str, Any]]] = {
             "final_reasoning": "The tool is appropriate because...",
             "verb_specific_data": {"final_tool_name": "get_status", "final_parameters": {"include_details": False}},
         },
-        "LLM_CALL": {"prompt": "full prompt text", "response_text": "full response", "base_url": "https://api.together.xyz/v1"},
+        "LLM_CALL": {
+            "prompt": "full prompt text",
+            "prompt_hash": "ab" * 32,
+            "response_text": "full response",
+            "base_url": "https://api.together.xyz/v1",
+            "model_location": "hosted",
+        },
     },
 }
 

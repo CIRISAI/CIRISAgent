@@ -23,11 +23,11 @@ from ciris_adapters.ciris_accord_metrics.manifest_digests import (
     strip_empty,
     task_digest,
 )
-from ciris_adapters.ciris_accord_metrics.services import AccordMetricsService, TraceDetailLevel
+from ciris_adapters.ciris_accord_metrics.services import TRACE_FORMAT_VERSION, AccordMetricsService, TraceDetailLevel
 from ciris_adapters.ciris_accord_metrics.shard_trace import verdict_read
 
 VECTOR = json.loads((Path(__file__).parent / "section8_vector.json").read_text(encoding="utf-8"))
-SCHEMA_FILE = Path(__file__).resolve().parents[3] / "ciris_adapters/ciris_accord_metrics/schemas/trace_format_v4_0_0.json"
+SCHEMA_FILE = Path(__file__).resolve().parents[3] / "ciris_adapters/ciris_accord_metrics/schemas/trace_format_v4_1_0.json"
 D1, D2 = "1" * 64, "2" * 64
 P1, P2 = "a" * 64, "b" * 64
 
@@ -217,6 +217,7 @@ def test_the_state_is_bounded() -> None:
 def _service(level: str) -> AccordMetricsService:
     service = AccordMetricsService(config={"trace_level": level, "allow_unkeyed_agent_id": True})
     service._trace_level = TraceDetailLevel(level)
+    service._written_format = TRACE_FORMAT_VERSION  # whatever this machine's server seals
     return service
 
 
@@ -264,7 +265,7 @@ def test_the_digests_recompute_from_what_the_level_seals(level: str, tmp_path: P
     assert action["task_manifests_digest"] == task_digest(
         "task-1", action["task_policy_digests"], ["th-1"], [action["thought_manifests_digest"]]
     )
-    # At full_traces the manifest is the engine's, whole. Below it the digests of written text are gone (3.1.2,
+    # At full_traces the manifest is the engine's, whole. Below it the digests of written text are keyed (4.1.0,
     # written_words.py), so the manifest is another one, and so is its digest.
     whole = VECTOR["manifest_digest"]
     assert (expected == whole) is (level == "full_traces")
@@ -277,7 +278,7 @@ def test_a_non_ending_action_result_carries_the_three_and_not_the_four() -> None
     assert not any(name.startswith("task_") for name in data)
 
 
-def test_the_conscience_result_names_the_verdicts_it_read() -> None:
+def test_the_conscience_result_names_the_verdicts_it_read(tmp_path: Path) -> None:
     c1, c2, c3, c4 = ("1" * 32, "2" * 32, "3" * 32, "4" * 32)
     outcomes = [
         {"shard": "IRIS-V", "slot": "voice", "verdict": "pass", "stage": "voice", "call_id": c1},
@@ -291,11 +292,13 @@ def test_the_conscience_result_names_the_verdicts_it_read() -> None:
     assert verdict_read(None) == ([], [])
     for level in ("generic", "detailed", "full_traces"):
         service = _service(level)
-        data = service._signed_data(
-            "CONSCIENCE_RESULT", service._extract_component_data("CONSCIENCE_RESULT", {"shard_outcomes": outcomes})
-        )
+        service._subject_pseudonymizer = SubjectPseudonymizer(tmp_path / "k")
+        event = {"thought_id": "th-1", "task_id": "task-1", "shard_outcomes": outcomes}
+        data = service._build_component("CONSCIENCE_RESULT", "th-1", event, "agent")["data"]
         assert data["verdict_read_stages"] == ["voice", "govrule", "govrule", "govrecord"]
-        assert data["verdict_read_calls"] == [c1, c2, c3, c4]
+        names = service._names(event)
+        read = [c1, c2, c3, c4] if level == "full_traces" else [names.call(c) for c in (c1, c2, c3, c4)]
+        assert data["verdict_read_calls"] == read and len(set(read)) == 4
     unreviewed = _service("generic")._extract_component_data("CONSCIENCE_RESULT", {"shard_outcomes": []})
     assert "verdict_read_stages" not in unreviewed and "verdict_read_calls" not in unreviewed
 
@@ -326,7 +329,7 @@ def test_the_members_are_in_the_published_schema_at_their_levels() -> None:
     assert props["call_manifest_digests"]["items"]["type"] == "string"
     assert props["call_manifest_digests"]["items"]["pattern"] == "^(?:[0-9a-f]{64}|none)$"
     output_of = definitions["ContextManifest"]["properties"]["segments"]["items"]["properties"]["output_of"]
-    assert output_of["items"]["pattern"] == "^(?:[0-9a-f]{32}|engine|unknown)$"
+    assert output_of["items"]["pattern"] == "^(?:(?:hmac:)?[0-9a-f]{32}|engine|unknown)$"
     assert props["task_thought_manifests"]["items"]["type"] == "string"
     assert definitions["ConscienceResultData"]["properties"]["verdict_read_stages"]["items"]["enum"] == [
         "voice",
@@ -340,8 +343,10 @@ def test_the_members_are_in_the_published_schema_at_their_levels() -> None:
 def test_output_of_passes_the_egress_filter_and_a_malformed_entry_does_not() -> None:
     manifest = copy.deepcopy(VECTOR["manifest_detailed"])
     carrier = next(s for s in manifest["segments"] if s["kind"] in {"dma_output", "draft", "conscience_feedback"})
-    carrier["output_of"] = ["c" * 32, "engine", "unknown", "not a call id", "enginex", "c" * 31]
+    named = "hmac:" + "c" * 32
+    # The plain id of a call is made from its messages: below full_traces it does not pass (written_words.py).
+    carrier["output_of"] = [named, "engine", "unknown", "not a call id", "enginex", "c" * 31, "c" * 32]
     result = enforce_egress_schema("LLM_CALL", TraceLevel.DETAILED, {"context_manifest": manifest})
     kept = next(s for s in result.data["context_manifest"]["segments"] if s["segment_id"] == carrier["segment_id"])
-    assert kept["output_of"] == ["c" * 32, "engine", "unknown"]
+    assert kept["output_of"] == [named, "engine", "unknown"]
     assert any("output_of" in v.path for v in result.violations)

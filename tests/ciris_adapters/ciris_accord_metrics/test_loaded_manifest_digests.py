@@ -20,7 +20,7 @@ from ciris_engine.logic.utils.loaded_manifests import LoadedManifestDigests, loa
 
 ROOT = Path(__file__).resolve().parents[3]
 SEED = ROOT / "ciris_engine/data/seed"
-SCHEMA_FILE = ROOT / "ciris_adapters/ciris_accord_metrics/schemas/trace_format_v4_0_0.json"
+SCHEMA_FILE = ROOT / "ciris_adapters/ciris_accord_metrics/schemas/trace_format_v4_1_0.json"
 MEMBERS = ("accord_manifest_sha256", "template_manifest_sha256", "reasoning_manifest_sha256")
 
 

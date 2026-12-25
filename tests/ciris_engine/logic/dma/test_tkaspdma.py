@@ -44,7 +44,7 @@ from ciris_engine.schemas.services.runtime_control import VerbSecondPassResultEv
 
 REPO = Path(__file__).resolve().parents[4]
 PROMPTS = REPO / "ciris_engine/logic/dma/prompts"
-SCHEMA_FILE = REPO / "ciris_adapters/ciris_accord_metrics/schemas/trace_format_v4_0_0.json"
+SCHEMA_FILE = REPO / "ciris_adapters/ciris_accord_metrics/schemas/trace_format_v4_1_0.json"
 
 #: The kinds the tkaspdma policy row admits (schema_instruction is the provider's residual).
 ADMITTED = {

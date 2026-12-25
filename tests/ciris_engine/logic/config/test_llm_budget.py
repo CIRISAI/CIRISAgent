@@ -137,3 +137,29 @@ class TestDeadline:
         assert d.affords(20.0) and not d.affords(31.0)
         now[0] = 200.0
         assert d.expired() and d.remaining() == 0.0 and d.clamp(45.0) == 0.0
+
+
+@pytest.mark.parametrize(
+    "address,where",
+    [
+        ("http://localhost:11434/v1", "this_device"),
+        ("http://127.0.0.1:8091/v1", "this_device"),  # a phone's own model, and the mock
+        ("http://[::1]:8080/v1", "this_device"),
+        ("http://0.0.0.0:8080", "this_device"),
+        ("http://192.168.1.20:11434/v1", "own_network"),
+        ("http://100.101.102.103:11434/v1", "own_network"),
+        ("http://jetson.local:11434/v1", "own_network"),
+        ("http://gpu-box:8000/v1", "own_network"),
+        ("http://[fd00::1]:8080", "own_network"),
+        ("https://openrouter.ai/api/v1", "hosted"),
+        ("https://proxy1.ciris-services-1.ai/v1", "hosted"),
+        ("http://[2606:4700::1]:8080", "hosted"),
+        ("https://api.v10.example", "hosted"),
+        # Not claimed to be near: a provider's own SDK has no address here, and one that cannot be read is unknown.
+        (None, "hosted"),
+        ("", "hosted"),
+        ("http://[::1", "hosted"),
+    ],
+)
+def test_a_trace_says_where_the_address_of_a_call_is(address, where):
+    assert lb.model_location(address).value == where

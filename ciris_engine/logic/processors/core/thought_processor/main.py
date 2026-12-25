@@ -517,6 +517,12 @@ class ThoughtProcessor(
             logger.warning("APPROVAL-GATE: could not fetch tool info for '%s': %s", tool_name, e)
             return conscience_result
 
+        from ciris_engine.logic.infrastructure.handlers import action_chain
+
+        # Every tool call passes here with the tool's own declaration: the names ACTION_RESULT may say.
+        declared = getattr(getattr(tool_info, "parameters", None), "properties", None)
+        action_chain.record_declared_parameters(thought.thought_id, declared)
+
         if not tool_requires_approval(tool_info):
             return conscience_result
 

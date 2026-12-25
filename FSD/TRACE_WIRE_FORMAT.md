@@ -36,7 +36,9 @@ the rest correct the text.
 | `call_id` (RATCHET crc-v1e 8.0) | One id per sent call: the hash of stage, task, thought, `retry_index`, the digest of the messages and the ordinal of the call among the calls its thought has sent (from 0; every LLM_CALL takes one, a failed attempt included). A stage asked again with the same messages has its own id. A provider-level resend inside one call is not a new call. | `prompt_assembly/call_ledger.py`, `llm_bus._context_manifest_for` |
 | Segment `output_of` (crc-v1e 8.1) | On a `context_manifest` segment of kind `dma_output`, `draft` or `conscience_feedback`: the `call_id`s of the earlier calls of the task whose model output the segment holds, in the order their outputs appear. Absent on every other kind. `derived_from` is unchanged. Never empty on a carrier: where there is no call to name the entry is the word `engine` (the text is the engine's own: a stage's fallback text, a veto the engine raised itself, a retry no typed veto caused) or `unknown` (a call wrote it and the engine does not hold which: a restart, ponder notes carried on a thought, legacy faculty insights, a veto recorded before calls were named). | `prompt_assembly/output_of.py`; §5.10.1 |
 | Manifest digests (crc-v1e 8.2) | ACTION_RESULT, every level: `manifest_digest_alg` (`sha-256`), `call_manifest_digests` (one per LLM_CALL of the thought in the order the trace carries them, the word `none` for a call with no manifest; absent means the empty list), `thought_manifests_digest`. On a thought whose handler left the task COMPLETED, REJECTED or DEFERRED, and only when the emitter holds every thought of the task: `task_thought_ids`, `task_thought_manifests`, `task_policy_digests`, `task_manifests_digest`. | `manifest_digests.py`; §5.9 |
-| Digests of written text (CC 3.1.5) | **changed in agent 3.1.2**, format unchanged. Below `full_traces` a trace carries no digest of what people or the agent wrote, nor of a call or an act that holds it: `messages_sha256`, `prompt_hash`, `selected_` / `judged_` / `final_` / `executed_action_sha256`, `handed_sha256`, `egress_alterations[].sha256`, and on every segment that is not published text `sha256`, `withheld_sha256`, `stub.digest` and the digests in `authz`. The digests of published texts (the document, identity, instructions, guidance, amendments, policy, manifests) stay at every level. A `call_id` is replaced there by an id made from it under the agent's secret, the same wherever the trace names that call, and `channel_id` by a keyed reference (16 hex; a labelled harness run keeps its own, #1245). `full_traces` is unchanged. | `written_words.py`; §5.10.1 |
+| Digests of written text (CC 3.1.5) | Below `full_traces` a trace carries no plain digest of what people or the agent wrote, nor of a call or an act that holds it: `messages_sha256`, `selected_` / `judged_` / `final_` / `executed_action_sha256`, `effect_refs[].handed_sha256`, and on every segment that is not published text `sha256`, `withheld_sha256` and the digests in `authz`. **`4.1.0`:** each is there keyed, `hmac:` and 64 lowercase hex characters; §5.10.1 has the rule and how to check one. **`4.0.0` from agent 3.1.2:** they are absent; before 3.1.2 they were plain. In both `prompt_hash`, `stub.digest` and `egress_alterations[].sha256` are at `full_traces` only, and the digests of published texts (the document, identity, instructions, guidance, amendments, policy, manifests) are plain at every level. A `call_id` is replaced below `full_traces` by an id made from it under a key, the same wherever the trace names that call, and `channel_id` by a keyed reference (a labelled harness run keeps its own, #1245); both begin with `hmac:` in `4.1.0`. The published schema marks every such member with `x-ciris-keyed-below-full`: `always`, `unless_published` (a segment's digest) or `unless_test_run` (the room). `full_traces` is unchanged, but for the new `digest_key`. | `written_words.py`; §5.10.1 |
+| `LLM_CALL.model_location` (`4.1.0`) | Every level, required: `this_device`, `own_network` or `hosted`. Where the address the agent called is, and no more than that: a server on this device or in the person's network may pass a call on, and nothing in a trace says so. `hosted` also stands for a call through a provider's own library, and for an address that cannot be read. | `llm_budget.model_location` |
+| `ACTION_RESULT.parameter_sources` | `detailed`+. Which stage set each parameter of the act that ran. The names are the fields of the action and, for a tool call, `parameters.<name>` for the parameters the tool declares; one the model made up is `parameters.undeclared_<n>` (from `4.1.0`). | `action_chain.take` |
 | Read of the verdicts (crc-v1e 8.3) | CONSCIENCE_RESULT, every level: `verdict_read_stages` and `verdict_read_calls`, one stage per judging call in the order the decision read them. Absent when no judging call was sent. | `shard_trace.verdict_read`; §5.8 |
 | Parent link | `parent_event_type` is omitted when the issuing step is unknown (the `UNKNOWN_PARENT` sentinel never reaches the wire; persist's column is an optional enum). | `services.py` LLM_CALL builder |
 | `selected_action`, `final_action` | The action's value, e.g. `speak`. **changed:** these carried `HandlerActionType.SPEAK` (`str(enum)`) before #1370. | `step_decorators._action_name` |
@@ -924,7 +926,8 @@ provider invocation, success or failure. Emitted by
   "attempt_count": 1,
   "retry_count": 0,
 
-  "prompt_hash": "0123abcd... (sha256 hex, 64 chars — DETAILED+)",
+  "prompt_hash": "0123abcd... (sha256 hex, 64 chars — FULL only)",
+  "model_location": "hosted",
   "context_manifest": { "call_id": "...", "stage": "aspdma", "segments": [ ... ], "subject_id_form": "hmac_sha256_16" },
   "prompt": "<full prompt text — FULL only>",
   "response_text": "<full completion text — FULL only>",
@@ -943,6 +946,7 @@ provider invocation, success or failure. Emitted by
 | `duration_ms` | yes | Wall-clock; ≥ 0. |
 | `status` | yes | One of `ok`, `timeout`, `rate_limited`, `model_not_available`, `instructor_retry`, `other_error`. |
 | `model` / `base_url` | optional | May be null if the service didn't expose them. |
+| `model_location` | yes (4.1.0+) | `this_device`, `own_network` or `hosted`: where the address the agent called is (§0). |
 | `prompt_tokens` / `completion_tokens` | optional | From provider's usage report. |
 | `prompt_bytes` / `completion_bytes` | optional | Raw byte counts, sanity-check vs token counts. |
 | `error_class` | required on failure | Exception class name; preserved verbatim even when `status` is `other_error`. |
@@ -1013,17 +1017,37 @@ hash would do neither. If the key cannot be read or created, the subject id is d
 `withheld`; it is never sent raw below `full_traces`. `authz.authorizer_id` names a Wise Authority, not a user,
 and ships as it is.
 
-**Whose text a digest is of** (`written_words.py`, agent 3.1.2). At `detailed` a segment keeps its `sha256` when its
-text is published or the engine's own, so a reader can check which document, instruction or rule a call was shown:
+**Whose text a digest is of** (`written_words.py`). A segment's `sha256` is plain at every level when its text is
+published or the engine's own, so a reader can check which document, instruction or rule a call was shown:
 `stage_instruction`, `schema_instruction`, `accord`, `identity_base`, `amendment`, `guidance`, `pipeline_position`,
-and `rule` with provenance `amendment`. Every other segment holds what a person or the agent wrote and ships without
-one: a message, a history, a draft, a tool's answer, a Wise Authority's grant for one task (`rule` with provenance
-`signed_guidance`, and `instr:wa_approval`, the same grant rendered whole), a segment with a `derived_from`, and any
-kind added later until it is listed. The reason: a short text can be found from its digest by trying. `messages_sha256`
-covers all of them and goes too. `span_start` / `span_end` stay: they say how long a text was, not what it said.
-One of the engine's own lines has none either: `instr:action_under_review` names the person whose request the action
-serves by their id, which is public, so its digest would undo the pseudonym in `authn.subject_id`. A test holds every
-stage's published parts free of the ids and the words of the conversation.
+and `rule` with provenance `amendment`. Every other segment holds what a person or the agent wrote: a message, a
+history, a draft, a tool's answer, a Wise Authority's grant for one task (`rule` with provenance `signed_guidance`, and
+`instr:wa_approval`, the same grant rendered whole), a segment with a `derived_from`, and any kind added later until it
+is listed. A short text can be found from its plain digest by trying, so below `full_traces` it has none; nor has
+`messages_sha256`, which covers them all. `span_start` / `span_end` stay: they say how long a text was, not what it said.
+One of the engine's own lines counts as written too: `instr:action_under_review` names the person whose request the
+action serves by their id, which is public, so its plain digest would undo the pseudonym in `authn.subject_id`. A test
+holds every stage's published parts free of the ids and the words of the conversation.
+
+**The keyed digest (`4.1.0`).** In the place of the plain digest `d`, below `full_traces`:
+
+    task key      = HMAC-SHA256(a secret of the agent, "ciris.trace.task/1|" + task_id)          32 bytes
+    keyed digest  = "hmac:" + hex(HMAC-SHA256(task key, d))      d as its 64 lowercase hex characters
+    call id       = "hmac:" + the first 32 characters of hex(HMAC-SHA256(task key, "call|" + call_id))
+
+The mark is there so that nobody takes one form for the other. A digest or a call id of written text that stands below
+`full_traces` without it is a fault: the agent's own filter drops it before signing, and a node can refuse it.
+
+Equal texts are equal here within one task, so an act can be followed from its selection to its dispatch and a message
+through the calls that were shown it. Between tasks and between agents they say nothing.
+
+To check one, one needs the words and the key. A `full_traces` trace of the task holds both: `ACTION_RESULT.digest_key`
+is the task key in hex, and every plain digest is beside it. The key opens the digests of its one task and of no other.
+Whoever is not given such a trace cannot check the words, and that is what the key is for. The agent's secret stays in
+its data directory (`trace_subject_hmac.key`); if it cannot be read, the members are left out, never plain.
+
+An agent writes `4.1.0` when its own node lists it among the formats it seals, else `4.0.0`: without the two new
+members, and without those digests, because that format says SHA-256 of them.
 
 **Egress.** Every field is typed in the egress schema (`egress_schema.CONTEXT_MANIFEST_SCHEMA`); none ships as
 opaque JSON. A field `PromptManifest` gains is dropped at egress (and logged) until it is listed there, and a
@@ -1117,8 +1141,8 @@ Three privacy/bandwidth tiers
 
 | Level | Includes | Excludes |
 |---|---|---|
-| `generic` | All numeric scores, booleans, identifiers, attempt_index, sizes (tokens + bytes), durations, cost. **No content text.** | Reasoning text, prompt text, response text, prompt hashes. |
-| `detailed` | Generic + short reasons (override, conscience and defer reasons, ≤500 chars), identified sources, sanitized stakeholder lists, prompt hashes, `base_url`, `dsdma_domain`, LLM_CALL context manifests (sender ids pseudonymized, §5.10.1). | Reasoning chains, full prompt + response text. |
+| `generic` | All numeric scores, booleans, identifiers, attempt_index, sizes (tokens + bytes), durations, cost. **No content text.** | Reasoning text, prompt text, response text, any digest of what was written but the per-call manifest digests. |
+| `detailed` | Generic + short reasons (override, conscience and defer reasons, ≤500 chars), identified sources, sanitized stakeholder lists, `dsdma_domain`, LLM_CALL context manifests (sender ids pseudonymized, digests of written text keyed, §5.10.1). | Reasoning chains, full prompt + response text. |
 | `full_traces` | Detailed + reasoning chains (rationale, reasoning summaries, DMA reasoning, second-pass reasoning) + every prompt + every completion verbatim; context manifests carry the verified sender id. | (nothing — full reasoning corpus) |
 
 `trace_level` is constant within a single batch envelope. An agent at

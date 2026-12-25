@@ -229,7 +229,12 @@ class RuntimeControlResponse(BaseModel):
     queue_depth: int = Field(0, description="Number of items in processing queue")
 
     # Enhanced pause response fields for UI display
-    current_step: Optional[str] = Field(None, description="Current pipeline step when paused")
+    current_step: Optional[str] = Field(
+        None, description="While paused: the step the next single step runs, when a thought waits at one"
+    )
+    selected_action: Optional[str] = Field(
+        None, description="The action that step carries out, once it is chosen (current_step is perform_action then)"
+    )
     current_step_schema: Optional[JSONDict] = Field(None, description="Full schema object for current step")
     pipeline_state: Optional[JSONDict] = Field(None, description="Complete pipeline state when paused")
 

@@ -43,6 +43,7 @@ from ciris_engine.schemas.services.runtime_control import (
     StepPoint,
     StepResultData,
     TraceContext,
+    WaitingStep,
 )
 from ciris_engine.schemas.types import JSONDict
 
@@ -67,6 +68,8 @@ _in_recursive_conscience: ContextVar[bool] = ContextVar("in_recursive_conscience
 
 # Global registry for paused thought coroutines
 _paused_thoughts: Dict[str, asyncio.Event] = {}
+#: Where each thought waits now: the step that comes next, and the action it carries out, once that is chosen.
+_waiting_at: Dict[str, WaitingStep] = {}
 _single_step_mode = False
 
 
@@ -281,7 +284,11 @@ def step_point(step: StepPoint) -> Callable[[Callable[..., Any]], Callable[..., 
             # Check if we should pause at this step point
             if _should_pause_at_step(step):
                 logger.info(f"Pausing at step point {step.value} for thought {thought_id}")
-                await _pause_thought_execution(thought_id)
+                _waiting_at[thought_id] = WaitingStep(step_point=step, selected_action=_chosen_action(step, args))
+                try:
+                    await _pause_thought_execution(thought_id)
+                finally:
+                    _waiting_at.pop(thought_id, None)
                 logger.info(f"Resuming from step point {step.value} for thought {thought_id}")
 
             # Execute the original function (thought continues naturally)
@@ -293,6 +300,20 @@ def step_point(step: StepPoint) -> Callable[[Callable[..., Any]], Callable[..., 
 
 
 # Helper functions for decorator implementation
+
+
+def _chosen_action(step: StepPoint, args: Tuple[Any, ...]) -> Optional[str]:
+    """The action a thought is about to carry out. Before PERFORM_ACTION it can still become another one."""
+    if step is not StepPoint.PERFORM_ACTION or not args:
+        return None
+    final = getattr(args[0], "final_action", args[0])
+    action = getattr(final, "selected_action", None)
+    return _action_name(action) if action is not None else None
+
+
+def next_waiting_step() -> Optional[WaitingStep]:
+    """The step the next single step runs, for the thought that has waited longest. None when none waits."""
+    return next(iter(_waiting_at.values()), None)
 
 
 def _should_pause_at_step(step: StepPoint) -> bool:

@@ -62,6 +62,16 @@ class TokenVerification(BaseModel):
     error: Optional[str] = Field(None, description="Error message if invalid")
 
 
+class WAStatusFigures(BaseModel):
+    """Figures for the Wise Authority's page, each read from the store."""
+
+    active_was: int = Field(..., ge=0, description="Wise Authorities on the roster who may answer a deferral")
+    deferrals_24h: int = Field(..., ge=0, description="Deferrals made in the last 24 hours, answered ones included")
+    average_resolution_time_minutes: Optional[float] = Field(
+        None, ge=0, description="From a deferral to its answer, on average; None when none is answered yet"
+    )
+
+
 class PendingDeferral(BaseModel):
     """A deferral awaiting WA review."""
 

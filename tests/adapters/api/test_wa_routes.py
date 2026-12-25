@@ -17,6 +17,7 @@ from ciris_engine.logic.adapters.api.routes.wa import (
 )
 from ciris_engine.schemas.api.auth import UserRole
 from ciris_engine.schemas.api.wa import WAStatusResponse
+from ciris_engine.schemas.services.authority.wise_authority import WAStatusFigures
 
 # ============================================================================
 # Fixtures
@@ -58,6 +59,9 @@ def wa_client(monkeypatch):
     mock_wa.list_permissions = AsyncMock(return_value=[])
     mock_wa.is_healthy = AsyncMock(return_value=True)
     mock_wa.resolve_deferral = AsyncMock(return_value=True)
+    mock_wa.status_figures = AsyncMock(
+        return_value=WAStatusFigures(active_was=2, deferrals_24h=3, average_resolution_time_minutes=None)
+    )
     app.state.wise_authority_service = mock_wa
 
     # Resolving a deferral now SIGNS the decision (#944) and fails closed when
@@ -312,7 +316,8 @@ class TestStatusEndpoint:
         assert response.status_code == status.HTTP_200_OK
         data = response.json()
         assert data["data"]["service_healthy"] is True
-        assert data["data"]["active_was"] == 1
+        assert (data["data"]["active_was"], data["data"]["deferrals_24h"]) == (2, 3)
+        assert data["data"]["average_resolution_time_minutes"] is None, "none answered yet is not 0 minutes"
 
     def test_get_status_unhealthy(self, wa_client):
         """Test getting status when service is unhealthy."""
@@ -321,7 +326,7 @@ class TestStatusEndpoint:
         assert response.status_code == status.HTTP_200_OK
         data = response.json()
         assert data["data"]["service_healthy"] is False
-        assert data["data"]["active_was"] == 0
+        assert data["data"]["active_was"] == 2, "the roster doesn't change with the service's health"
 
     def test_get_status_service_error(self, wa_client):
         """Test status when service raises exception."""

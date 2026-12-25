@@ -15,6 +15,7 @@ from ciris_engine.schemas.services.authority_core import (
     DeferralApprovalContext,
     DeferralRequest,
     DeferralResponse,
+    DeferralVerification,
     GuidanceRequest,
     GuidanceResponse,
     WARole,
@@ -1641,3 +1642,90 @@ def test_pending_deferral_reads_a_z_timestamp_on_python_310(wise_authority_servi
         description="Desc",
     )
     assert deferral.created_at == datetime(2026, 12, 8, 21, 42, 14, 849440, tzinfo=timezone.utc)
+
+
+def _plain_task(task_id: str, occurrence: str = "default") -> None:
+    now = datetime.now(timezone.utc).isoformat()
+    _insert_task_via_persist(task_id, "c", "d", "active", 5, now, now, agent_occurrence_id=occurrence)
+
+
+async def _deferred(service, task_id: str, occurrence: str = "default") -> str:
+    _plain_task(task_id, occurrence)
+    return await service.send_deferral(
+        DeferralRequest(
+            task_id=task_id,
+            thought_id=f"thought_{task_id}",
+            reason="unsure",
+            defer_until=datetime.now(timezone.utc) + timedelta(hours=1),
+            context={},
+        )
+    )
+
+
+@pytest.mark.asyncio
+async def test_the_figures_on_the_page_are_read_from_the_store(wise_authority_service, monkeypatch):
+    """It said one Wise Authority whenever the service was up, the open deferrals as those of the last day, and an
+    answer after 0 minutes (CIRISAgent#1206)."""
+    roster = [MagicMock(role=r) for r in (WARole.ROOT, WARole.AUTHORITY, WARole.OBSERVER)]
+    wise_authority_service.auth_service.list_was = AsyncMock(return_value=roster)
+    figures = await wise_authority_service.status_figures()
+    assert (figures.active_was, figures.deferrals_24h, figures.average_resolution_time_minutes) == (2, 0, None)
+
+    start = datetime.now(timezone.utc)
+    clock = MagicMock()
+    monkeypatch.setattr(wise_authority_service, "_now", clock)
+    clock.return_value = start - timedelta(days=3)
+    await _deferred(wise_authority_service, "old")
+    clock.return_value = start - timedelta(minutes=40)
+    answered = await _deferred(wise_authority_service, "answered")
+    clock.return_value = start - timedelta(minutes=10)
+    await _deferred(wise_authority_service, "open")
+    monkeypatch.setattr(
+        wise_authority_service, "_verify_resolution", AsyncMock(return_value=DeferralVerification.VERIFIED)
+    )
+    assert await wise_authority_service.resolve_deferral(
+        answered, DeferralResponse(approved=False, reason="no", modified_time=None, wa_id="w", signature="")
+    )
+    clock.return_value = start
+    figures = await wise_authority_service.status_figures()
+    assert figures.deferrals_24h == 2, "the answered one counts, the one of three days ago doesn't"
+    assert figures.average_resolution_time_minutes == 30.0
+
+
+@pytest.mark.asyncio
+async def test_a_deferral_of_a_named_occurrence_is_listed_and_answered(wise_authority_service, monkeypatch):
+    """Only those of "default" and the shared ones were: with AGENT_OCCURRENCE_ID set nobody saw the others."""
+    monkeypatch.setenv("AGENT_OCCURRENCE_ID", "occurrence-7")
+    deferral_id = await _deferred(wise_authority_service, "named", occurrence="occurrence-7")
+    listed = await wise_authority_service.get_pending_deferrals()
+    assert [d.deferral_id for d in listed] == [deferral_id]
+    assert wise_authority_service.get_status().metrics["pending_deferrals"] == 1.0
+
+
+@pytest.mark.asyncio
+async def test_counting_deferrals_asks_no_query_per_task(wise_authority_service, monkeypatch):
+    """A telemetry pass read every task the agent had ever had one by one."""
+    import ciris_engine.logic.persistence.models.tasks as tasks
+
+    for n in range(5):
+        _plain_task(f"plain_{n}")
+    await _deferred(wise_authority_service, "one")
+
+    class Counting:
+        def __init__(self, engine):
+            self._engine, self.gets = engine, 0
+
+        def task_get(self, *a):
+            self.gets += 1
+            return self._engine.task_get(*a)
+
+        def __getattr__(self, name):
+            return getattr(self._engine, name)
+
+    engine = Counting(tasks._get_engine())
+    monkeypatch.setattr(tasks, "_get_engine", lambda: engine)
+    monkeypatch.setattr("ciris_engine.logic.persistence.models.graph.get_persist_engine", lambda: engine)
+    metrics = wise_authority_service._collect_custom_metrics()
+    assert (metrics["wise_authority_deferrals_total"], metrics["wise_authority_deferrals_resolved"]) == (1.0, 0.0)
+    assert wise_authority_service.get_status().metrics["resolved_deferrals"] == 0.0
+    assert engine.gets == 0

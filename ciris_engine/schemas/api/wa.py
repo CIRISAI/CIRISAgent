@@ -280,10 +280,12 @@ class WAStatusResponse(BaseModel):
     model_config = ConfigDict(defer_build=True)
 
     service_healthy: bool = Field(..., description="Whether WA service is healthy")
-    active_was: int = Field(..., description="Number of active WAs")
+    active_was: int = Field(..., description="Wise Authorities on the roster who may answer a deferral")
     pending_deferrals: int = Field(..., description="Number of pending deferrals")
-    deferrals_24h: int = Field(..., description="Deferrals created in last 24 hours")
-    average_resolution_time_minutes: float = Field(..., description="Average deferral resolution time")
+    deferrals_24h: int = Field(..., description="Deferrals made in the last 24 hours, answered ones included")
+    average_resolution_time_minutes: Optional[float] = Field(
+        None, description="From a deferral to its answer, on average; null when none in the store is answered yet"
+    )
     timestamp: datetime = Field(..., description="Status timestamp")
     subscribers: List[str] = Field(default_factory=list, description="List of WA bus subscriber names")
 

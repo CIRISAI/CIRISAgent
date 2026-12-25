@@ -623,12 +623,20 @@ async def execute_state_action(runtime_control: Any) -> RuntimeControlResponse:
     queue_status = await runtime_control.get_processor_queue_status()
     actual_queue_depth = queue_status.queue_size if queue_status else 0
 
+    from ciris_engine.logic.processors.core.step_decorators import next_waiting_step
+
+    paused = status.processor_status == ProcessorStatus.PAUSED
+    waiting = next_waiting_step() if paused else None
+    step = waiting.step_point.value if waiting else None
     return RuntimeControlResponse(
         success=True,
         message="Current runtime state retrieved",
-        processor_state="paused" if status.processor_status == ProcessorStatus.PAUSED else "active",
+        processor_state="paused" if paused else "active",
         cognitive_state=status.cognitive_state or "UNKNOWN",
         queue_depth=actual_queue_depth,
+        current_step=step,
+        current_step_schema=_build_step_schema(step) if step else None,
+        selected_action=waiting.selected_action if waiting else None,
     )
 
 

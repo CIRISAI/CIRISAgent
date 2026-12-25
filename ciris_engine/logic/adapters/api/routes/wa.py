@@ -761,7 +761,7 @@ async def get_wa_status(
             is_healthy = await wa_service.is_healthy()
 
         pending_deferrals = await wa_service.get_pending_deferrals()
-        active_was = 1 if is_healthy else 0
+        figures = await wa_service.status_figures()
 
         # Get WA bus subscribers from service registry
         subscribers: list[str] = []
@@ -785,10 +785,10 @@ async def get_wa_status(
 
         response = WAStatusResponse(
             service_healthy=is_healthy,
-            active_was=active_was,
+            active_was=figures.active_was,
             pending_deferrals=len(pending_deferrals),
-            deferrals_24h=len(pending_deferrals),
-            average_resolution_time_minutes=0.0,
+            deferrals_24h=figures.deferrals_24h,
+            average_resolution_time_minutes=figures.average_resolution_time_minutes,
             timestamp=datetime.now(timezone.utc),
             subscribers=subscribers,
         )

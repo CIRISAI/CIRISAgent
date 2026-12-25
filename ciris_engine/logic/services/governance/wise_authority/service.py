@@ -13,7 +13,7 @@ Authentication (who are you?) is handled by AuthenticationService.
 import json
 import logging
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, Dict, List, Optional, Union
+from typing import TYPE_CHECKING, Dict, Iterator, List, Optional, Tuple, Union
 
 from ciris_engine.logic.config import get_sqlite_db_full_path
 from ciris_engine.logic.infrastructure.handlers.shared_helpers import parse_iso_timestamp
@@ -43,7 +43,7 @@ from ciris_engine.schemas.api.wa import (
 from ciris_engine.schemas.runtime.enums import ServiceType, TaskOrigin, TaskStatus, ThoughtStatus
 from ciris_engine.schemas.runtime.models import Task, TaskContext, WAAuthorization
 from ciris_engine.schemas.services.authority.deferral_rows import DeferralRequestRow, DeferralRowStatus
-from ciris_engine.schemas.services.authority.wise_authority import PendingDeferral
+from ciris_engine.schemas.services.authority.wise_authority import PendingDeferral, WAStatusFigures
 from ciris_engine.schemas.services.authority_core import (
     AuthorizationDecision,
     AuthorizationDenialReason,
@@ -1109,6 +1109,66 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
         await refresh_identity_profile()  # anchored now, not on the next identity load
         return {"status": "recorded", "amendment_attestation_id": row_id}
 
+    @staticmethod
+    def _occurrences() -> List[str]:
+        """Whose deferrals are listed, counted and answered here: this occurrence's, and those all of them share.
+
+        The store is asked for one occurrence at a time. "default" stays in, for what was deferred before an occurrence
+        got a name of its own.
+        """
+        from ciris_engine.logic.utils.occurrence_utils import get_current_occurrence_id
+
+        return list(dict.fromkeys(("default", get_current_occurrence_id(), BASE_LINK_OCCURRENCE)))
+
+    def _deferral_records(self, status: Optional[TaskStatus] = None) -> Iterator[Tuple[str, Dict[str, object]]]:
+        """Each deferral in the store, open and answered: its task's id and its record.
+
+        Read page by page. The counts below are taken at every telemetry pass, and asked for each task by itself they
+        cost one query per task the agent had ever had.
+        """
+        from ciris_engine.logic.persistence.models.tasks import _task_pages
+
+        for occurrence in self._occurrences():
+            wanted = {"agent_occurrence_id": occurrence}
+            if status is not None:
+                wanted["status"] = status.value
+            for page in _task_pages(wanted):
+                for row in page:
+                    context = row.get("context")
+                    if isinstance(context, str):
+                        if '"deferral"' not in context:
+                            continue
+                        try:
+                            context = json.loads(context)
+                        except json.JSONDecodeError:
+                            continue
+                    record = context.get("deferral") if isinstance(context, dict) else None
+                    if isinstance(record, dict):
+                        yield str(row.get("task_id", "")), record
+
+    async def status_figures(self) -> WAStatusFigures:
+        """How many Wise Authorities there are, what was deferred lately, and how long an answer takes."""
+        roster = await self.auth_service.list_was(active_only=True)
+        day_ago, lately, took = self._now() - timedelta(hours=24), 0, []
+        for _, record in self._deferral_records():
+            made = parse_iso_timestamp(str(record.get("created_at") or "") or None)
+            if made is None:
+                continue
+            lately += made >= day_ago
+            resolution = record.get("resolution")
+            answered = (
+                parse_iso_timestamp(str(resolution.get("resolved_at") or "") or None)
+                if isinstance(resolution, dict)
+                else None
+            )
+            if answered is not None:
+                took.append(max(0.0, (answered - made).total_seconds() / 60))
+        return WAStatusFigures(
+            active_was=sum(wa.role in (WARole.ROOT, WARole.AUTHORITY) for wa in roster),
+            deferrals_24h=lately,
+            average_resolution_time_minutes=round(sum(took) / len(took), 1) if took else None,
+        )
+
     async def get_pending_deferrals(self, wa_id: Optional[str] = None) -> List[PendingDeferral]:
         """Get pending deferrals from the tasks table.
 
@@ -1128,15 +1188,9 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
                 logger.error("persist engine not initialized — cannot get pending deferrals")
                 return []
 
-            # Persist's task_list filter is equality on agent_occurrence_id,
-            # which would force one query per occurrence. Iterate the known
-            # set: "default", "__shared__", and any other occurrence_ids we
-            # discover. For now, fetch from both the default and shared
-            # namespaces (production has at most a handful of occurrences;
-            # WA tooling lists deferrals from all of them by design).
             seen_task_ids: set[str] = set()
             deferred_tasks = []
-            for occurrence_id in ("default", "__shared__"):
+            for occurrence_id in self._occurrences():
                 try:
                     deferred_tasks.extend(
                         _list_with_filter({"status": TaskStatus.DEFERRED.value, "agent_occurrence_id": occurrence_id})
@@ -1246,7 +1300,6 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
             # Routed through persist substrate (CIRISAgent#763).
             from ciris_engine.logic.persistence.models.graph import get_persist_engine
             from ciris_engine.logic.persistence.models.tasks import (
-                _list_with_filter,
                 _persist_row_to_task,
                 _task_to_persist_payload,
             )
@@ -1279,22 +1332,15 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
                 else:
                     task_id = deferral_id[6:]
             else:
-                # Fall back to scanning deferred tasks for deferral_id in context.
-                matched: Optional[str] = None
-                for occ in ("default", "__shared__"):
-                    candidates = _list_with_filter({"status": TaskStatus.DEFERRED.value, "agent_occurrence_id": occ})
-                    for cand in candidates:
-                        raw = engine.task_get(cand.task_id)
-                        if raw is None:
-                            continue
-                        row = json.loads(raw) if isinstance(raw, str) else raw
-                        ctx_raw = row.get("context") if isinstance(row, dict) else None
-                        ctx_str = json.dumps(ctx_raw) if isinstance(ctx_raw, dict) else (ctx_raw or "")
-                        if f'"deferral_id":"{deferral_id}"' in ctx_str:
-                            matched = cand.task_id
-                            break
-                    if matched:
-                        break
+                # Fall back to the open deferrals' own records.
+                matched = next(
+                    (
+                        found
+                        for found, record in self._deferral_records(TaskStatus.DEFERRED)
+                        if record.get("deferral_id") == deferral_id
+                    ),
+                    None,
+                )
                 if not matched:
                     logger.error(f"Deferral {deferral_id} not found")
                     return False
@@ -1906,35 +1952,16 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
 
     def get_status(self) -> ServiceStatus:
         """Get current service status."""
-        # Get counts via the persist substrate (CIRISAgent#763).
         pending_deferrals_count = 0
         resolved_deferrals_count = 0
-
         try:
-            from ciris_engine.logic.persistence.models.graph import get_persist_engine
-            from ciris_engine.logic.persistence.models.tasks import _list_with_filter
+            from ciris_engine.logic.persistence.models.tasks import _count_with_filter
 
-            engine = get_persist_engine()
-            if engine is not None:
-                # Pending = currently DEFERRED across known occurrences.
-                for occ in ("default", "__shared__"):
-                    pending_deferrals_count += len(
-                        _list_with_filter({"status": TaskStatus.DEFERRED.value, "agent_occurrence_id": occ})
-                    )
-                # Resolved = task whose context_json contains "resolution".
-                # No SQL JSON predicate via persist; scan each occurrence's
-                # tasks once and Python-filter. Bounded by total occurrence
-                # task volume; acceptable for status-page cardinality.
-                for occ in ("default", "__shared__"):
-                    for task in _list_with_filter({"agent_occurrence_id": occ}):
-                        raw = engine.task_get(task.task_id)
-                        if raw is None:
-                            continue
-                        row = json.loads(raw) if isinstance(raw, str) else raw
-                        ctx = row.get("context") if isinstance(row, dict) else None
-                        ctx_str = json.dumps(ctx) if isinstance(ctx, dict) else (ctx or "")
-                        if '"resolution":' in ctx_str:
-                            resolved_deferrals_count += 1
+            for occurrence in self._occurrences():
+                pending_deferrals_count += _count_with_filter(
+                    {"status": TaskStatus.DEFERRED.value, "agent_occurrence_id": occurrence}
+                )
+            resolved_deferrals_count = sum("resolution" in record for _, record in self._deferral_records())
         except Exception as e:
             logger.error(f"Error getting deferral counts: {e}")
 
@@ -1969,28 +1996,12 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
 
     def _collect_custom_metrics(self) -> Dict[str, float]:
         """Collect service-specific metrics for v1.4.3 API."""
-        # Get deferral counts via the persist substrate (CIRISAgent#763).
         total_deferrals_count = 0
         resolved_deferrals_count = 0
-
         try:
-            from ciris_engine.logic.persistence.models.graph import get_persist_engine
-            from ciris_engine.logic.persistence.models.tasks import _list_with_filter
-
-            engine = get_persist_engine()
-            if engine is not None:
-                for occ in ("default", "__shared__"):
-                    for task in _list_with_filter({"agent_occurrence_id": occ}):
-                        raw = engine.task_get(task.task_id)
-                        if raw is None:
-                            continue
-                        row = json.loads(raw) if isinstance(raw, str) else raw
-                        ctx = row.get("context") if isinstance(row, dict) else None
-                        ctx_str = json.dumps(ctx) if isinstance(ctx, dict) else (ctx or "")
-                        if '"deferral":' in ctx_str:
-                            total_deferrals_count += 1
-                        if '"resolution":' in ctx_str:
-                            resolved_deferrals_count += 1
+            for _, record in self._deferral_records():
+                total_deferrals_count += 1
+                resolved_deferrals_count += "resolution" in record
         except Exception as e:
             logger.error(f"Error getting deferral counts: {e}")
 

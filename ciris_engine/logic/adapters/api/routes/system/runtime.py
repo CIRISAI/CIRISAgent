@@ -79,6 +79,30 @@ async def release_memory(
     return SuccessResponse(data=result)
 
 
+@router.get(
+    "/runtime/state",
+    responses={
+        500: {"description": "The state could not be read"},
+        503: {"description": "Runtime control service not available"},
+    },
+)
+async def read_runtime_state(request: Request, auth: AuthAdminDep) -> SuccessResponse[RuntimeControlResponse]:
+    """
+    Whether the agent is paused, its cognitive state and its queue. Changes nothing, so it can be asked again.
+
+    While it is paused and a thought waits at a step, `current_step` is the step the next single step runs, and at
+    `perform_action` `selected_action` is what it will do.
+
+    Requires ADMIN role.
+    """
+    try:
+        return SuccessResponse(data=await execute_state_action(get_runtime_control_service(request)))
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @router.post(
     "/runtime/{action}",
     responses={
@@ -99,7 +123,7 @@ async def control_runtime(
     Control agent runtime behavior. Valid actions:
     - pause: Pause message processing
     - resume: Resume message processing
-    - state: Get current runtime state
+    - state: Get current runtime state (changes nothing; `GET /v1/system/runtime/state` is the same)
 
     Requires ADMIN role.
     """

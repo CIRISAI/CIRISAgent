@@ -177,6 +177,8 @@ FIRST_TAP = float(os.environ.get("ONECHAT_FIRST_TAP", "0"))
 TAPS = tuple(float(x) for x in os.environ.get("ONECHAT_TAPS", "0,1,2,4,8,15,30,60").split(","))
 # A slow second device (a phone with a full store, a bad line): the rate of its link, 0 = as fast as the machine.
 SLOW_KBIT = float(os.environ.get("ONECHAT_SLOW_KBIT", "0"))
+#: How long a word takes on that line, one way.
+SLOW_DELAY_MS = float(os.environ.get("ONECHAT_SLOW_DELAY", "150"))
 #: How long the new device has for the contact to be listed.
 LIST_WAIT_S = float(os.environ.get("ONECHAT_LIST_WAIT", "300"))
 # The person's first device stops answering for so many seconds at the moment the second one learns of the contact, as a
@@ -251,7 +253,7 @@ def stage_second_devices(ctx: Ctx) -> None:
         room = ctx.values["room"] = settled[0] if len(settled) == 1 else room
         lost = ctx.values["founded"][owner.name] != room
         for w in ctx.mesh.wires.get(new.name, []) if SLOW_KBIT else []:
-            w.impair(rate_kbit=SLOW_KBIT, delay_ms=150, jitter_ms=40)
+            w.impair(rate_kbit=SLOW_KBIT, delay_ms=SLOW_DELAY_MS, jitter_ms=40)
         side = "their own room was given up" if lost else "their room was kept, the other's invitation is left over"
         if ctx.values.get("was_off"):
             new.start()

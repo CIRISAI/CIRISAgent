@@ -953,8 +953,12 @@ async def test_billing_provider_update_google_id_token():
 
 
 @pytest.mark.asyncio
-async def test_billing_provider_401_unauthorized():
-    """Test handling of 401 Unauthorized response."""
+async def test_billing_provider_401_unauthorized(monkeypatch):
+    """Test handling of 401 Unauthorized response, where the hosted AI signs in with the same token."""
+    monkeypatch.setattr(
+        "ciris_engine.logic.services.infrastructure.resource_monitor.ciris_billing_provider.hosted_services_in_use",
+        lambda: True,
+    )
 
     async def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("/credits/check"):
@@ -1457,8 +1461,7 @@ async def test_billing_provider_get_urls_to_try_fallback_mode():
         # Switch to fallback mode
         provider._using_fallback = True
         urls = provider._get_urls_to_try()
-        assert len(urls) == 1  # Only fallback
-        assert "fallback" in urls[0][1].lower()
+        assert ["fallback" in region.lower() for _, region in urls] == [True, False]  # and the primary behind it
     finally:
         await provider.stop()
 

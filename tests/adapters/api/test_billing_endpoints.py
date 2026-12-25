@@ -121,6 +121,7 @@ class TestGetCredits:
 
         assert response.has_credit is True
         assert response.credits_remaining == 999
+        assert response.metered is False
         assert response.free_uses_remaining == 999
         assert response.plan_name == "unlimited"
         assert response.purchase_required is False

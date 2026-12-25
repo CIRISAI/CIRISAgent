@@ -348,13 +348,20 @@ Each failure is retried by exactly one layer:
 | Authentication | never | — |
 
 The OpenAI, Anthropic and mobile local clients are built with SDK `max_retries=0`;
-the Google client is given the profile timeout and no retry options.
+the Google client is given the profile timeout and no retry options. The OpenAI and
+Anthropic clients give a connection up after `CONNECT_TIMEOUT_S`.
 
 ### Failover Sequence
 1. Primary provider (highest priority)
 2. Secondary provider (next priority level)
-3. Fallback provider (mock/local)
+3. Providers added under AI settings (they start in the last rank)
 4. Error propagation if all fail
+
+The LLM bus asks in this order, whoever is faster; providers of one priority share the calls by the distribution
+strategy. The next one is asked beside the one before it and the first answer wins: within about 10 s when that one is
+down, busy or limiting calls, after a third of the stage's time when the call still queues for a slot there, and shortly
+before that time is up when it is silent. The limits are the `STANDBY_*` constants in `llm_budget.py`. One that was down,
+busy or silent is asked last for a while: 30 s, or as long as it kept the call waiting if that was longer.
 
 ## 🔧 Configuration Management
 

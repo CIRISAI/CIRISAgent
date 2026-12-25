@@ -196,6 +196,27 @@ def active_budget() -> LLMBudgetProfile:
 #: (tests, an operator override) the per-try is the floor instead.
 MIN_USEFUL_ATTEMPT_S = 10.0
 
+#: While a provider of a lower rank could answer now, one that is down, busy or
+#: limiting calls is alone for at most this long, from the start of the call:
+#: enough for one more try after a blip. The other is asked beside it as soon as
+#: its next try would come later (LLMBus).
+STANDBY_PATIENCE_S = 10.0
+
+#: One that is silent is alone until this much of the stage's time is left, or
+#: half of it if that is less: an honest call answers in 2-14s. The per-try is as
+#: long as one HTTP timeout, so the stage was over before anyone else was asked.
+STANDBY_RESERVE_S = 15.0
+
+#: The share of its time a call queues for a slot before the provider behind is
+#: asked beside it. It keeps its place, and a queue is not a failure: the next
+#: call tries the first one again.
+STANDBY_QUEUE_SHARE = 1 / 3
+
+#: For the connection alone. A computer that is off refuses nothing, it stays
+#: silent, and the system gives up after 21s (Windows), 75s (Apple) or 127s
+#: (Linux, Android).
+CONNECT_TIMEOUT_S = 10.0
+
 
 def attempt_timeout(per_try_s: float, deadline: Optional["Deadline"]) -> Optional[float]:
     """Timeout for the next attempt, or None when the deadline cannot afford one.

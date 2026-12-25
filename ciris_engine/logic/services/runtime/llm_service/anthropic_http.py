@@ -38,7 +38,7 @@ import json
 import logging
 import re
 from dataclasses import dataclass, field
-from typing import Any, Dict, FrozenSet, List, Optional, Sequence, Tuple, Type, TypeVar
+from typing import Any, Dict, FrozenSet, List, Optional, Sequence, Tuple, Type, TypeVar, Union
 
 import httpx
 from pydantic import BaseModel, ValidationError
@@ -187,7 +187,7 @@ class AnthropicHTTPClient:
     def __init__(
         self,
         api_key: str,
-        timeout: float = 60.0,
+        timeout: Union[float, httpx.Timeout] = 60.0,
         base_url: str = ANTHROPIC_API_URL,
         transport: Optional[httpx.AsyncBaseTransport] = None,
     ) -> None:

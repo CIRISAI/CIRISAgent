@@ -32,6 +32,7 @@ from ciris_engine.config.ciris_services import get_all_proxy_endpoints, is_ciris
 from ciris_engine.logic.adapters.api.routes.system import llm_routes
 from ciris_engine.logic.adapters.api.routes.system.llm_schemas import AddProviderRequest, ProviderPriority
 from ciris_engine.logic.persistence.llm_providers import LLMProviderConfig
+from ciris_engine.logic.registries.base import Priority, ServiceRegistry
 from ciris_engine.logic.runtime import service_initializer as initializer_module
 from ciris_engine.logic.runtime.service_initializer import ServiceInitializer
 from ciris_engine.logic.services.infrastructure.resource_monitor import ResourceSignalBus
@@ -44,6 +45,7 @@ from ciris_engine.logic.services.runtime.llm_service.service import (
     OpenAICompatibleClient,
     OpenAIConfig,
 )
+from ciris_engine.schemas.runtime.enums import ServiceType
 
 US = "https://llm01.ciris-services-1.ai/v1"
 EU = "https://llm01.ciris-services-eu-1.com/v1"
@@ -514,6 +516,32 @@ async def test_through_the_real_start_a_refresh_leaves_each_service_on_its_own_u
     assert (primary.url, primary.model_name, primary.openai_config.api_key) == (US, "default", FRESH)
     assert (secondary.url, secondary.model_name, secondary.openai_config.api_key) == (EU, "fast", FRESH)
     assert primary.swaps == [FRESH] and secondary.swaps == [FRESH]
+
+
+async def test_the_second_region_is_the_backup_from_the_moment_the_primary_is_somebody_elses(
+    env: pytest.MonkeyPatch,
+) -> None:
+    """Two regions of the hosted service share one rank. Moved to Groq in Settings, the primary is asked first."""
+    env.setattr(initializer_module, "OpenAICompatibleClient", _Client)
+    _phone_env(env)
+    bus, registry = ResourceSignalBus(), ServiceRegistry()
+    initializer = _initializer(bus)
+    initializer.service_registry = registry
+    await initializer._initialize_llm_services(
+        SimpleNamespace(services=SimpleNamespace(llm_endpoint=None, llm_model="", llm_max_retries=2))
+    )
+
+    async def rank_with(base_url: str) -> Priority:
+        env.setenv("OPENAI_API_BASE", base_url)
+        await bus.emit("token_refreshed", "openai_api_key")
+        assert _named("ciris_primary").url == base_url
+        return next(p.priority for p in registry._services[ServiceType.LLM] if p.instance.url == EU)
+
+    assert await rank_with(US) is Priority.HIGH
+    assert await rank_with(GROQ) is Priority.NORMAL
+    registry.set_provider_priority("ciris_secondary", Priority.LOW, ServiceType.LLM)  # the person's own choice
+    assert await rank_with(GROQ) is Priority.LOW, "a refresh alone changes no rank"
+    assert await rank_with(US) is Priority.HIGH
 
 
 async def test_a_secondary_with_its_own_key_is_built_with_it_and_does_not_listen(env: pytest.MonkeyPatch) -> None:

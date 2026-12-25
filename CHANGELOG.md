@@ -8,7 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
-- **Your own AI provider is asked first.** If you use a provider of your own, or a model on your own computer, and are signed in with Google or Apple, CIRIS's hosted AI stands by for when yours fails. It was asked whenever it answered faster, so most messages could go to it. The order you set under AI settings is followed now, too.
+- **Your own AI provider is asked first.** If you use a provider of your own, or a model on your own computer, and are signed in with Google or Apple, CIRIS's hosted AI stands by for when yours fails (not beside Claude or Gemini). It was asked whenever it answered faster, so most messages could go to it. Now it is asked only when yours fails, is busy, or stays silent for too long. Then the hosted one goes first for 30 seconds, or for as long as the message had to wait. A slow model on your own computer does the work itself as long as it answers in time, so a message can take minutes.
+- **The order you set under AI settings is followed.** Until now the fastest provider was asked, whatever its place. A provider you added there starts as "Last Resort" and waits until the others fail; set it to "Critical" to have it asked first. The place you give to the provider from the setup, or to CIRIS's hosted AI, holds until the next start. A second key (`CIRIS_OPENAI_API_KEY_2`) is a backup and no longer shares the work, except between CIRIS's own two servers.
+- **An AI provider that can't be reached holds a message up for seconds only.** If there is another one, it is asked after about ten seconds (beside Gemini after up to 45). CIRIS went on trying the first for up to a minute, and when that one took the message but never answered, no answer came at all.
 
 ## [3.1.2] - 2026-12-24
 

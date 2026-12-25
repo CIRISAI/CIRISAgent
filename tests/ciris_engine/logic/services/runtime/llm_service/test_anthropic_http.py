@@ -19,6 +19,7 @@ import openai
 import pytest
 from pydantic import BaseModel, Field
 
+from ciris_engine.logic.config.llm_budget import CONNECT_TIMEOUT_S
 from ciris_engine.logic.services.runtime.llm_service import anthropic_http as ah
 
 
@@ -184,7 +185,7 @@ def test_without_the_sdk_the_service_talks_to_anthropic_never_openrouter(no_anth
     assert isinstance(service.instruct_client, ah.AnthropicHTTPInstructor)
     assert isinstance(service.client, ah.AnthropicHTTPClient)
     assert httpx.URL(str(service.client.base_url)).host == "api.anthropic.com", "never openrouter.ai"
-    assert service.client.timeout == 45
+    assert (service.client.timeout.read, service.client.timeout.connect) == (45, CONNECT_TIMEOUT_S)
 
 
 @pytest.mark.asyncio

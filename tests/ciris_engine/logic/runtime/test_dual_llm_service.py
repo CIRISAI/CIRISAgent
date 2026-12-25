@@ -149,6 +149,35 @@ class TestDualLLMService:
             assert second_call.kwargs["metadata"]["base_url"] == "https://api.lambda.ai/v1"
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "primary, rank",
+        [
+            ("https://llm01.ciris-services-1.ai/v1", Priority.HIGH),  # the same service in another region
+            ("https://api.openai.com/v1", Priority.NORMAL),  # somebody's own provider
+        ],
+    )
+    async def test_the_hosted_service_is_a_backup_except_beside_itself(
+        self, service_initializer, mock_service_registry, monkeypatch, primary, rank
+    ):
+        """Two regions of CIRIS's hosted AI share one rank, so the quicker one answers."""
+        for name in ("CIRIS_LLM_PROVIDER", "LLM_PROVIDER", "ANTHROPIC_API_KEY", "GOOGLE_API_KEY", "GEMINI_API_KEY"):
+            monkeypatch.delenv(name, raising=False)
+        monkeypatch.delenv("CIRIS_MOBILE_LOCAL_LLM_ENABLED", raising=False)
+        monkeypatch.delenv("CIRIS_SERVICES_DISABLED", raising=False)
+        monkeypatch.setenv("CIRIS_BILLING_GOOGLE_ID_TOKEN", "token-of-today")
+        monkeypatch.setenv("OPENAI_API_BASE", primary)
+        monkeypatch.setenv("OPENAI_API_KEY", "test-api-key-1")
+        monkeypatch.setenv("CIRIS_OPENAI_API_BASE_2", "https://llm01.ciris-services-eu-1.com/v1")
+
+        with patch("ciris_engine.logic.runtime.service_initializer.OpenAICompatibleClient") as MockLLMClient:
+            MockLLMClient.return_value = AsyncMock()
+            await service_initializer._initialize_llm_services(service_initializer.config)
+
+        registered = [call.kwargs for call in mock_service_registry.register_service.call_args_list]
+        assert registered[0]["priority"] == Priority.HIGH
+        assert [r["priority"] for r in registered if r["metadata"]["provider"] == "openai_secondary"] == [rank]
+
+    @pytest.mark.asyncio
     async def test_second_llm_config_from_env(self, service_initializer, monkeypatch):
         """Test that second LLM configuration is correctly loaded from environment."""
         # Use monkeypatch for thread-safe environment variable handling

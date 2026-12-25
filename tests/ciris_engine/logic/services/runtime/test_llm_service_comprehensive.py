@@ -9,6 +9,7 @@ import pytest
 from openai import APIConnectionError, APIStatusError, RateLimitError
 from pydantic import BaseModel
 
+from ciris_engine.logic.config.llm_budget import CONNECT_TIMEOUT_S
 from ciris_engine.logic.registries.circuit_breaker import CircuitBreakerError
 from ciris_engine.logic.services.runtime.llm_service import OpenAICompatibleClient, OpenAIConfig
 from ciris_engine.protocols.services.graph.telemetry import TelemetryServiceProtocol
@@ -79,12 +80,10 @@ class TestOpenAICompatibleClient:
                             config=config, time_service=mock_time_service, telemetry_service=mock_telemetry_service
                         )
 
-                        # Verify AsyncOpenAI was called with the correct timeout value
+                        # Verify AsyncOpenAI was called with the correct timeout value, and a shorter one to connect
                         mock_openai.assert_called_once()
-                        call_kwargs = mock_openai.call_args[1]
-                        assert (
-                            call_kwargs["timeout"] == custom_timeout
-                        ), f"Expected timeout={custom_timeout}, got timeout={call_kwargs['timeout']}"
+                        timeout = mock_openai.call_args[1]["timeout"]
+                        assert (timeout.read, timeout.connect) == (custom_timeout, CONNECT_TIMEOUT_S)
 
                         # Verify the config field is properly set
                         assert service.openai_config.timeout_seconds == custom_timeout

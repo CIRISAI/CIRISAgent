@@ -59,7 +59,12 @@ class LLMProvider(str, Enum):
 
 from ciris_engine.config.ciris_services import is_ciris_proxy_url
 from ciris_engine.logic.config.llm_addresses import KEY_OWNERS, address_for, provider_key
-from ciris_engine.logic.config.llm_budget import LOCAL_PROVIDER_IDS, classify_provider, resolve_budget
+from ciris_engine.logic.config.llm_budget import (
+    CONNECT_TIMEOUT_S,
+    LOCAL_PROVIDER_IDS,
+    classify_provider,
+    resolve_budget,
+)
 from ciris_engine.logic.registries.circuit_breaker import CircuitBreaker, CircuitBreakerConfig, CircuitBreakerError
 from ciris_engine.logic.services.base_service import BaseService
 from ciris_engine.logic.utils.mock_llm_guard import MOCK_MODEL_NAME, mark_mock_llm_active
@@ -1252,6 +1257,11 @@ _NO_PROXY_TO_THIS_MACHINE: Dict[str, Optional[httpx.AsyncBaseTransport]] = {
 }
 
 
+def _call_timeout(timeout: float) -> httpx.Timeout:
+    """`timeout` for a call, and seconds for its connection: a computer that is off shows early."""
+    return httpx.Timeout(timeout, connect=min(CONNECT_TIMEOUT_S, timeout))
+
+
 def openai_http_client(timeout: float) -> Optional[httpx.AsyncClient]:
     """An httpx client for the OpenAI SDK that reuses the process's TLS context.
 
@@ -1591,7 +1601,7 @@ class OpenAICompatibleClient(BaseService, LLMServiceProtocol):
         self.client = AsyncOpenAI(
             api_key=api_key,
             base_url=base_url,
-            timeout=timeout,
+            timeout=_call_timeout(timeout),
             max_retries=max_retries,
             http_client=openai_http_client(timeout),
         )
@@ -1619,7 +1629,7 @@ class OpenAICompatibleClient(BaseService, LLMServiceProtocol):
         except ImportError:
             from .anthropic_http import AnthropicHTTPClient, AnthropicHTTPInstructor
 
-            http_client = AnthropicHTTPClient(api_key, timeout=timeout)
+            http_client = AnthropicHTTPClient(api_key, timeout=_call_timeout(timeout))
             self.client = http_client
             self.instruct_client = AnthropicHTTPInstructor(http_client)
             logger.info(f"Initialized Claude over HTTPS (no Anthropic SDK on this build) with model={model_name}")
@@ -1627,7 +1637,7 @@ class OpenAICompatibleClient(BaseService, LLMServiceProtocol):
 
         # Create async Anthropic client. SDK retries off, as for OpenAI: the SDK
         # default (2) retried timeouts inside one call, tripling it (#1186).
-        self.client = anthropic.AsyncAnthropic(api_key=api_key, timeout=timeout, max_retries=0)
+        self.client = anthropic.AsyncAnthropic(api_key=api_key, timeout=_call_timeout(timeout), max_retries=0)
 
         # Tool mode forces the response tool (tool_choice "tool"), which is
         # a 400 on Opus 5.5 / Sonnet 5.5 / Fable 5.x: every call failed. Those

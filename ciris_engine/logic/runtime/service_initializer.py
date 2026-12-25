@@ -1459,13 +1459,49 @@ This directory contains critical cryptographic keys for the CIRIS system.
                 # CIRIS proxy with JWT auth - always use fresh billing token
                 # (CIRIS_OPENAI_API_KEY_2 may contain a stale JWT from initial setup)
                 logger.info("Secondary LLM using CIRIS proxy with JWT auth")
-                await self._initialize_secondary_llm(config, google_id_token)
+                rank = self._rank_of_second_region(base_url)
+                name = await self._initialize_secondary_llm(config, google_id_token, rank)
+                if name:
+                    self._rank_again_when_primary_moves(name, rank, openai_service)
         elif second_api_key:
             # Standard API key auth (non-proxy)
             await self._initialize_secondary_llm(config, second_api_key)
 
-    async def _initialize_secondary_llm(self, config: Any, api_key: str) -> None:
-        """Initialize optional secondary LLM service."""
+    @staticmethod
+    def _rank_of_second_region(primary_url: Optional[str]) -> Priority:
+        """Beside a primary on the CIRIS proxy the second region is the same service: one rank, the quicker one answers.
+
+        Beside anybody else's it is the backup.
+        """
+        from ciris_engine.config.ciris_services import is_ciris_proxy_url
+
+        return Priority.HIGH if is_ciris_proxy_url(primary_url or "") else Priority.NORMAL
+
+    def _rank_again_when_primary_moves(self, name: str, rank: Priority, primary: Any) -> None:
+        """Rank the second region `name` anew when Settings moves the running `primary` to or from the CIRIS proxy.
+
+        It would keep the rank of its start: messages meant for the person's own provider went to the hosted one until
+        the next start. The primary hears the signal first, so it has moved already.
+        """
+        monitor, registry = self.resource_monitor_service, self.service_registry
+        if not monitor or not hasattr(monitor, "signal_bus") or not registry:
+            return
+
+        async def rank_again(signal: str, resource: str) -> None:
+            nonlocal rank
+            before, rank = rank, self._rank_of_second_region(primary.openai_config.base_url)
+            if rank is not before:
+                registry.set_provider_priority(name, rank, ServiceType.LLM)
+
+        monitor.signal_bus.register("token_refreshed", rank_again)
+
+    async def _initialize_secondary_llm(
+        self, config: Any, api_key: str, priority: Priority = Priority.NORMAL
+    ) -> Optional[str]:
+        """Initialize optional secondary LLM service: the backup of the primary, unless `priority` says otherwise.
+
+        Returns the name it is registered under.
+        """
         logger.info("Initializing secondary LLM service")
 
         from ciris_engine.logic.services.runtime.llm_service import OpenAIConfig
@@ -1505,12 +1541,12 @@ This directory contains critical cryptographic keys for the CIRIS system.
                 "provider; the primary is unaffected.",
                 len(api_key.strip()),
             )
-            return
+            return None
 
         not_theirs = KEY_OWNERS.refusal(base_url, api_key)
         if not_theirs:
             logger.warning("Skipping the secondary LLM provider; the primary is unaffected. %s", not_theirs)
-            return
+            return None
 
         # Create and start service
         service = OpenAICompatibleClient(
@@ -1521,12 +1557,12 @@ This directory contains critical cryptographic keys for the CIRIS system.
         )
         await service.start()
 
-        # Register with lower priority
+        name: Optional[str] = None
         if self.service_registry:
-            self.service_registry.register_service(
+            name = self.service_registry.register_service(
                 service_type=ServiceType.LLM,
                 provider=service,
-                priority=Priority.NORMAL,
+                priority=priority,
                 capabilities=[LLMCapabilities.CALL_LLM_STRUCTURED],
                 metadata={"provider": "openai_secondary", "model": model_name, "base_url": base_url},
             )
@@ -1537,6 +1573,7 @@ This directory contains critical cryptographic keys for the CIRIS system.
             logger.info("Registered secondary LLM service token refresh handler (CIRIS proxy)")
 
         logger.info(f"Secondary LLM service initialized: {model_name}")
+        return name
 
     async def _initialize_ciris_proxy_fallback(self, config: Any, id_token: str) -> None:
         """Initialize CIRIS proxy as fallback when primary is local/non-CIRIS.
@@ -1583,7 +1620,7 @@ This directory contains critical cryptographic keys for the CIRIS system.
         )
         await service.start()
 
-        # Register with NORMAL priority (below CRITICAL local, above LOW)
+        # Register with NORMAL priority (below the primary, which is HIGH)
         if self.service_registry:
             self.service_registry.register_service(
                 service_type=ServiceType.LLM,

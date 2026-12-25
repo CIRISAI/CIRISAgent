@@ -230,7 +230,7 @@ class TestSdkRetriesOff:
         service = object.__new__(OpenAICompatibleClient)
         service._init_anthropic_client("sk-ant-test", "claude-sonnet-4-20250514", 45)
         assert service.client.max_retries == 0
-        assert service.client.timeout == 45
+        assert (service.client.timeout.read, service.client.timeout.connect) == (45, lb.CONNECT_TIMEOUT_S)
 
     def test_google_native_client_is_given_the_timeout(self):
         pytest.importorskip("google.genai")

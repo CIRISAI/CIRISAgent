@@ -10,8 +10,9 @@ import os
 import random
 import re
 import time
+from contextvars import ContextVar
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Type, Union, cast
+from typing import TYPE_CHECKING, Any, Callable, Coroutine, Dict, List, Optional, Tuple, Type, Union, cast
 
 from ciris_engine.logic.utils import error_emitter, hedging
 from ciris_engine.logic.utils.jsondict_helpers import get_float, get_int
@@ -25,10 +26,17 @@ if TYPE_CHECKING:
 from collections import defaultdict
 from dataclasses import dataclass, field
 from enum import Enum
+from functools import partial
 
 from pydantic import BaseModel
 
-from ciris_engine.logic.config.llm_budget import MIN_USEFUL_ATTEMPT_S, current_call_deadline
+from ciris_engine.logic.config.llm_budget import (
+    MIN_USEFUL_ATTEMPT_S,
+    STANDBY_PATIENCE_S,
+    STANDBY_QUEUE_SHARE,
+    STANDBY_RESERVE_S,
+    current_call_deadline,
+)
 from ciris_engine.logic.services.runtime.llm_service.provider_limits import (
     IN_FLIGHT_RELEASE_SPREAD_S,
     IN_FLIGHT_TOTAL_WAIT_S,
@@ -69,6 +77,37 @@ class _ProviderPass:
     tried_any: bool = False
     breaker_skipped: List[Tuple[str, Any]] = field(default_factory=list)
     last_error: Optional[Exception] = None
+
+
+#: Added to the rank of a provider that is asked after all the others for a while.
+_ASKED_LAST = 100
+
+#: What `_try_service` returns: (result, usage, last_error, was_rate_limit).
+_Attempt = Tuple[Optional[BaseModel], Optional[ResourceUsage], Optional[Exception], bool]
+
+
+class _Standby:
+    """Says when the providers behind the one being asked are due (`LLMBus._first_answer`)."""
+
+    def __init__(self) -> None:
+        self.due: "asyncio.Future[Exception]" = asyncio.get_running_loop().create_future()
+        self._since = time.monotonic()
+
+    def call(self, reason: Exception) -> None:
+        if not self.due.done():
+            self.due.set_result(reason)
+
+    def next_try_in(self, wait_s: float, reason: Exception) -> None:
+        """The provider failed for now and is asked again after `wait_s`."""
+        if time.monotonic() - self._since + wait_s > STANDBY_PATIENCE_S:
+            self.call(reason)
+
+
+#: The providers that have a slot for the call and aren't overdue. Set while several may be asked for it.
+_AT_WORK: ContextVar[Optional[set[str]]] = ContextVar("ciris_llm_at_work", default=None)
+
+#: Set while a provider is asked that has one of a lower rank ready behind it.
+_STANDBY: ContextVar[Optional[_Standby]] = ContextVar("ciris_llm_standby", default=None)
 
 
 def _classify_error(exc: BaseException) -> str:
@@ -215,9 +254,10 @@ async def _broadcast_llm_call_event(ctx: LLMCallEventContext) -> None:
     Called from BOTH the success path (in _execute_llm_call after the call
     returns) and the failure path (in _try_service's exception handler) so
     every call — successful, retried, or failed — produces exactly one
-    discrete event. Best-effort: any exception in the broadcast itself is
-    logged and swallowed so the LLM call path is never affected by trace-side
-    issues.
+    discrete event. One that is cancelled, because its stage is over or another
+    provider answered first, produces none. Best-effort: any exception in the
+    broadcast itself is logged and swallowed so the LLM call path is never
+    affected by trace-side issues.
     """
     try:
         from ciris_engine.logic.buses.llm_call_context import UNKNOWN_PARENT_EVENT_TYPE, get_parent_event_context
@@ -348,7 +388,7 @@ BudgetKey = Tuple[str, str]
 
 
 class _InFlightQueueTimeout(Exception):
-    """An in-flight retry could not get a concurrency slot within its deadline."""
+    """No concurrency slot within the time this call may queue for one."""
 
 
 class LLMBus(BaseBus[LLMService]):
@@ -400,6 +440,8 @@ class LLMBus(BaseBus[LLMService]):
         # Global rate limit cooldown per provider (timestamp when provider can be used again)
         # This prevents hammering a rate-limited provider with immediate retries
         self._rate_limited_until: dict[str, float] = {}
+        # Those of them that others can stand in for: asked last meanwhile, instead of not at all.
+        self._asked_last: set[str] = set()
         self._rate_limit_cooldown_seconds = 60.0  # Default cooldown when rate limit exhausted
 
         # Provider-wide PAUSE after an in-flight-budget refusal (#1366 item 20),
@@ -412,6 +454,7 @@ class LLMBus(BaseBus[LLMService]):
         # Keyed by BUDGET (base URL + key digest), not service name: replicas and
         # differently-named services on one key share one account budget.
         self._provider_paused_until: dict[BudgetKey, float] = {}
+        self._provider_paused_by: dict[BudgetKey, Exception] = {}
         # Consecutive in-flight refusals per budget, reset by any success on
         # it: the backoff exponent, so sustained pressure backs off for every
         # caller instead of each new call starting at attempt 0.
@@ -420,12 +463,13 @@ class LLMBus(BaseBus[LLMService]):
         # Per-service FIFO concurrency gate. asyncio.Semaphore is fair — waiters
         # are released in the order they called acquire() — so excess callers
         # queue up rather than blasting the provider. Default 4 in-flight is
-        # conservative for a single external endpoint (Groq/OpenRouter/etc) and
-        # spreads load across a primary+backup pair (4+4 = 8 effective
-        # parallelism while keeping any one provider's queue shallow). Lowered
-        # from 8 in 2.7.4 after the production datum incident: 8-in-flight on
-        # gemma-4 at ~16s/call meant queue depth grew faster than it drained
-        # whenever the backup was unavailable; 4 forces spillover sooner.
+        # conservative for a single external endpoint (Groq/OpenRouter/etc).
+        # Providers of one rank share the load (4+4 = 8 effective parallelism);
+        # a backup of a lower rank gets the calls that queued for too long
+        # (STANDBY_QUEUE_SHARE). Lowered from 8 in 2.7.4 after the production
+        # datum incident: 8-in-flight on gemma-4 at ~16s/call meant queue depth
+        # grew faster than it drained whenever the backup was unavailable;
+        # 4 forces spillover sooner.
         # Override with CIRIS_LLM_MAX_CONCURRENT for higher-rate-tier providers.
         try:
             self._max_in_flight_per_service = max(1, int(os.environ.get("CIRIS_LLM_MAX_CONCURRENT", "4")))
@@ -816,6 +860,9 @@ class LLMBus(BaseBus[LLMService]):
         is_server_error = self._is_server_error(error_str, full_error) or self._is_connection_error(e)
         if is_rate_limit or is_server_error:
             rate_limit_retry_count += 1
+            standby = _STANDBY.get()
+            if standby is not None:
+                standby.next_try_in(self._extract_retry_after_time(full_error), e)
             if is_server_error and not is_rate_limit:
                 logger.warning(
                     f"Upstream server or connection error on {service_name} "
@@ -900,11 +947,13 @@ class LLMBus(BaseBus[LLMService]):
         last_was_rate_limit: bool,
         max_retries: int,
         started_at: Optional[float] = None,
+        standby: bool = False,
     ) -> None:
         """Record service failure and log appropriately.
 
         `started_at` is the failed call's wall-clock start: calls to one
         provider that started together are one breaker failure, not N.
+        `standby`: one of a lower rank can answer meanwhile.
         """
         self._last_provider_error[service_name] = service_last_error
         limit = provider_limit_fault(service_last_error)
@@ -926,14 +975,21 @@ class LLMBus(BaseBus[LLMService]):
             )
             return
         if last_was_rate_limit:
-            logger.warning(f"LLM service {service_name} exhausted rate limit retries (NOT counting as CB failure)")
+            what = "gave way to the next provider" if standby else "exhausted rate limit retries"
+            logger.warning(f"LLM service {service_name} {what} (NOT counting as CB failure)")
             # Set global cooldown so subsequent requests don't immediately hit rate limit again
             # Use minimum 30s cooldown when retries exhausted - provider's retry_after is often too short
             # because per-minute rate limits don't reset as fast as the suggested retry time
             retry_after = self._extract_retry_after_time(str(service_last_error))
             min_exhausted_cooldown = 30.0  # Minimum cooldown when retries exhausted
             effective_cooldown = max(retry_after, min_exhausted_cooldown) if retry_after > 0 else None
+            if standby and effective_cooldown and started_at:
+                # A provider that hangs costs one call its time, then none for as long, instead of every message.
+                effective_cooldown = max(effective_cooldown, time.time() - started_at)
             self._set_rate_limit_cooldown(service_name, effective_cooldown)
+            if standby:
+                # Not left out: the others may not be able to answer either.
+                self._asked_last.add(service_name)
             return
 
         self._record_failure(service_name, started_at=started_at)
@@ -966,6 +1022,10 @@ class LLMBus(BaseBus[LLMService]):
 
         max_rate_limit_retries = 10
         max_rate_limit_total_time = 90.0  # Extended to handle multi-agent rate limit contention
+        deadline = current_call_deadline()
+        if deadline is not None and _STANDBY.get() is None:
+            # Nobody else to ask, and a computer that is off may wake up: each try there takes CONNECT_TIMEOUT_S.
+            max_rate_limit_total_time = max(max_rate_limit_total_time, deadline.remaining())
         retry_count = 0
         rate_limit_retry_count = 0
         rate_limit_start_time: Optional[float] = None
@@ -1001,8 +1061,8 @@ class LLMBus(BaseBus[LLMService]):
                 return result, usage, None, False
 
             except _InFlightQueueTimeout:
-                # The retry could not reach the provider within the deadline:
-                # surface the in-flight refusal it was retrying, not a timeout.
+                # The call could not reach the provider within its time in the queue:
+                # surface the in-flight refusal it was retrying, if any, not a timeout.
                 break
 
             except BillingServiceError:
@@ -1069,6 +1129,7 @@ class LLMBus(BaseBus[LLMService]):
                         service_name, handler_name, limit, in_flight_attempt, in_flight_started, budget_key
                     ):
                         break
+                    self._provider_paused_by[budget_key] = e
                     in_flight_attempt += 1
                     continue
 
@@ -1093,6 +1154,90 @@ class LLMBus(BaseBus[LLMService]):
                     retry_count -= 1  # Don't count rate limit as regular retry
 
         return None, None, service_last_error, last_was_rate_limit
+
+    async def _first_answer(
+        self,
+        service_name: str,
+        mine: Callable[[], Coroutine[Any, Any, _Attempt]],
+        behind: Callable[[], Coroutine[Any, Any, _ProviderPass]],
+    ) -> Tuple[_Attempt, Optional[_ProviderPass]]:
+        """`mine`, and beside it the providers `behind` it once they are due. The first answer wins.
+
+        Hedged, not abandoned, like a slow DMA: `mine` keeps its place in the
+        queue, its retries and its time. Those behind are due when it is down,
+        busy or limiting calls (STANDBY_PATIENCE_S), when the call queues too long
+        for a slot (STANDBY_QUEUE_SHARE), and when it is silent and they need the
+        rest of the stage's time (STANDBY_RESERVE_S).
+
+        Returns what became of `mine`, and of those behind it if they were asked.
+        """
+        standby, at_work = _Standby(), _AT_WORK.get()
+        if at_work is None:
+            at_work = set()
+        live: List["asyncio.Future[Any]"] = []
+
+        def start(ask: Callable[[], Coroutine[Any, Any, Any]], beside: Optional[_Standby] = None) -> Any:
+            tokens = _AT_WORK.set(at_work), _STANDBY.set(beside)
+            live.append(asyncio.ensure_future(ask()))
+            _AT_WORK.reset(tokens[0])
+            _STANDBY.reset(tokens[1])
+            return live[-1]
+
+        def silent_for(seconds: float) -> None:
+            at_work.discard(service_name)
+            standby.call(TimeoutError(f"LLM API timeout: {service_name} was silent for {seconds:.0f}s"))
+
+        def outcome(attempt: "asyncio.Future[_Attempt]") -> _Attempt:
+            error = attempt.exception()
+            return attempt.result() if error is None else (None, None, cast(Exception, error), False)
+
+        first = start(mine, standby)
+        deadline, timer = current_call_deadline(), None
+        if deadline is not None:
+            left = deadline.remaining()
+            alone_s = max(left - STANDBY_RESERVE_S, left / 2)
+            timer = asyncio.get_running_loop().call_later(alone_s, silent_for, alone_s)
+        try:
+            await asyncio.wait([first, standby.due], return_when=asyncio.FIRST_COMPLETED)
+            if first.done():
+                return outcome(first), None
+
+            reason = standby.due.result()
+            logger.warning(f"[HEDGE] {service_name}: {' '.join(str(reason).split())[:200]} -- asking the next provider")
+            second = start(behind)
+            await asyncio.wait([first, second], return_when=asyncio.FIRST_COMPLETED)
+            if first.done() and outcome(first)[0] is not None:
+                return outcome(first), None
+            await asyncio.wait([second])
+            error = second.exception()
+            rest = second.result() if error is None else _ProviderPass(last_error=cast(Exception, error))
+            if rest.result is None:
+                await asyncio.wait([first])
+            if first.done():
+                return outcome(first), rest
+            queued = isinstance(reason, _InFlightQueueTimeout)  # a queue is not a failure
+            return (None, None, None if queued else reason, not queued), rest
+        finally:
+            if timer is not None:
+                timer.cancel()
+            for task in live:
+                task.cancel()
+            await asyncio.gather(*live, return_exceptions=True)  # the ended ones too: nobody may have read their error
+
+    def _ready_behind(
+        self, priority_groups: dict[int, List[object]], priority: int, siblings: List[object]
+    ) -> dict[int, List[object]]:
+        """Who comes after a provider of this rank: its `siblings` and the lower ranks. Empty if no lower one is ready."""
+        lower = {rank: group for rank, group in priority_groups.items() if rank > priority}
+        for service in (service for group in lower.values() for service in group):
+            name, svc_cb = self._get_service_name(service), self._service_side_breaker(service)
+            if (
+                self._check_circuit_breaker(name)
+                and (svc_cb is None or svc_cb.is_available())
+                and not self._is_rate_limited(name)
+            ):
+                return {priority: siblings, **lower}
+        return {}
 
     @staticmethod
     def _budget_key(selected_service: Any, service_name: str) -> BudgetKey:
@@ -1200,6 +1345,9 @@ class LLMBus(BaseBus[LLMService]):
             if cap is not None and cap <= 0:
                 return
             if pause > 0:
+                standby = _STANDBY.get()
+                if standby is not None:
+                    standby.next_try_in(pause, self._provider_paused_by[budget_key])
                 wait = pause if cap is None else min(pause, cap)
                 logger.info(
                     f"[LLM_IN_FLIGHT_BUDGET] {service_name} paused, {handler_name} waits {wait:.1f}s"
@@ -1233,20 +1381,52 @@ class LLMBus(BaseBus[LLMService]):
         Chosen over giving retries priority: FIFO stays fair (a priority lane
         could starve first attempts under sustained pressure), and a priority
         slot still cannot bound the wait -- every slot may be held by calls that
-        are themselves seconds from answering.
+        are themselves seconds from answering. The provider behind this one, if
+        one is ready, is asked beside it after STANDBY_QUEUE_SHARE of the time.
         """
-        cap = self._deadline_cap() if in_flight_retry > 0 else None
+        at_work, standby, deadline, timer = _AT_WORK.get(), _STANDBY.get(), current_call_deadline(), None
+        if deadline is not None and standby is not None:
+            timer = asyncio.get_running_loop().call_later(
+                deadline.remaining() * STANDBY_QUEUE_SHARE, standby.call, _InFlightQueueTimeout("no free slot")
+            )
+        try:
+            await self._slot_within(semaphore, self._deadline_cap() if in_flight_retry > 0 else None)
+            if at_work:
+                # Another provider works on this call: those that wait for a slot here go first, once.
+                semaphore.release()
+                await self._slot_within(semaphore, self._deadline_cap() if in_flight_retry > 0 else None)
+            if at_work is not None:
+                at_work.add(service_name)
+        except _InFlightQueueTimeout:
+            logger.warning(
+                f"[LLM_IN_FLIGHT_BUDGET] {service_name} for {handler_name}: in-flight retry {in_flight_retry} "
+                f"found no free slot within its deadline -- surfacing the refusal"
+            )
+            raise
+        finally:
+            if timer is not None:
+                timer.cancel()
+
+    @staticmethod
+    async def _slot_within(semaphore: asyncio.Semaphore, cap: Optional[float]) -> None:
+        """Take a slot within `cap` seconds.
+
+        Not wait_for(): up to Python 3.11 (the phones) it swallows a cancel that
+        comes in the moment the slot is free, and the cancelled call would go out.
+        """
         if cap is None:
             await semaphore.acquire()
             return
+        slot = asyncio.ensure_future(semaphore.acquire())
         try:
-            await asyncio.wait_for(semaphore.acquire(), timeout=cap)
-        except asyncio.TimeoutError:
-            logger.warning(
-                f"[LLM_IN_FLIGHT_BUDGET] {service_name} for {handler_name}: in-flight retry {in_flight_retry} "
-                f"found no free slot within its deadline ({cap:.1f}s) -- surfacing the refusal"
-            )
-            raise _InFlightQueueTimeout() from None
+            await asyncio.wait([slot], timeout=cap)
+        except asyncio.CancelledError:
+            if not slot.cancel():
+                semaphore.release()
+            raise
+        if not slot.done():
+            slot.cancel()
+            raise _InFlightQueueTimeout()
 
     async def _execute_llm_call(
         self,
@@ -1332,6 +1512,9 @@ class LLMBus(BaseBus[LLMService]):
                 close_raw_completion_holder()
         finally:
             semaphore.release()
+            at_work = _AT_WORK.get()
+            if at_work is not None:
+                at_work.discard(service_name)
 
         # The budget took a request: sustained pressure is over for now.
         self._in_flight_streak.pop(key, None)
@@ -1508,7 +1691,22 @@ class LLMBus(BaseBus[LLMService]):
         start_time: float,
         max_retries_per_service: int,
     ) -> "_ProviderPass":
-        """One pass over the providers in priority order (failover unchanged)."""
+        """One pass over the providers in priority order.
+
+        One that could answer now with a lower rank isn't kept waiting for the
+        end of the one before it: see `_first_answer`.
+        """
+        request = (
+            normalized_messages,
+            response_model,
+            max_tokens,
+            temperature,
+            thought_id,
+            task_id,
+            handler_name,
+            start_time,
+            max_retries_per_service,
+        )
         last_error: Optional[Exception] = None
         tried_any = False
         breaker_skipped: List[Tuple[str, Any]] = []
@@ -1555,21 +1753,18 @@ class LLMBus(BaseBus[LLMService]):
                 # been acquired.
                 self._in_flight[service_name] += 1
                 tried_any = True
+                remaining = [s for s in remaining if self._get_service_name(s) != service_name]
+                behind = self._ready_behind(priority_groups, priority, remaining)
+                rest: Optional[_ProviderPass] = None
                 try:
                     with breaker_call_scope() as call_started_at:
-                        result = await self._try_service(
-                            selected_service,
-                            service_name,
-                            normalized_messages,
-                            response_model,
-                            max_tokens,
-                            temperature,
-                            thought_id,
-                            task_id,
-                            handler_name,
-                            start_time,
-                            max_retries_per_service,
-                        )
+                        mine = partial(self._try_service, selected_service, service_name, *request)
+                        if behind:
+                            result, rest = await self._first_answer(
+                                service_name, mine, partial(self._try_priority_groups, behind, *request)
+                            )
+                        else:
+                            result = await mine()
                 finally:
                     self._in_flight[service_name] = max(0, self._in_flight[service_name] - 1)
 
@@ -1582,9 +1777,11 @@ class LLMBus(BaseBus[LLMService]):
                 if result[2] is not None:
                     last_error = result[2]
                     self._record_service_failure(
-                        service_name, result[2], result[3], max_retries_per_service, started_at=call_started_at
+                        service_name, result[2], result[3], max_retries_per_service, call_started_at, bool(behind)
                     )
-                remaining = [s for s in remaining if self._get_service_name(s) != service_name]
+                if rest is not None:  # those behind have been asked already
+                    rest.tried_any, rest.last_error = True, last_error or rest.last_error
+                    return rest
 
         return _ProviderPass(tried_any=tried_any, breaker_skipped=breaker_skipped, last_error=last_error)
 
@@ -1707,6 +1904,9 @@ class LLMBus(BaseBus[LLMService]):
 
             # Apply priority adjustment for domain matching
             priority_value = max(0, priority_value + priority_adjustment)
+            name = self._get_service_name(service)
+            if name in self._asked_last and self._time_service.timestamp() < self._rate_limited_until.get(name, 0.0):
+                priority_value += _ASKED_LAST
             services.append((service, priority_value))
 
         return services
@@ -1788,7 +1988,7 @@ class LLMBus(BaseBus[LLMService]):
         return self.circuit_breakers[service_name].is_available()
 
     def _is_rate_limited(self, service_name: str) -> bool:
-        """Check if service is in rate limit cooldown."""
+        """Check if service is in rate limit cooldown, so that nothing is asked of it."""
         cooldown_until = self._rate_limited_until.get(service_name)
         if cooldown_until is None:
             return False
@@ -1802,7 +2002,7 @@ class LLMBus(BaseBus[LLMService]):
 
         remaining = cooldown_until - current_time
         logger.debug(f"Service {service_name} in rate limit cooldown ({remaining:.1f}s remaining)")
-        return True
+        return service_name not in self._asked_last
 
     def _set_rate_limit_cooldown(self, service_name: str, retry_after: Optional[float] = None) -> None:
         """Set rate limit cooldown for a service.
@@ -1815,6 +2015,7 @@ class LLMBus(BaseBus[LLMService]):
         cooldown = retry_after if retry_after and retry_after > 0 else self._rate_limit_cooldown_seconds
         cooldown_until = self._time_service.timestamp() + cooldown
         self._rate_limited_until[service_name] = cooldown_until
+        self._asked_last.discard(service_name)
         logger.warning(f"Rate limit cooldown set for {service_name}: {cooldown:.1f}s")
 
     def _record_success(self, service_name: str, latency_ms: float) -> None:

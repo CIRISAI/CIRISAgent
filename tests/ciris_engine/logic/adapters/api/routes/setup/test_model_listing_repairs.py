@@ -48,6 +48,29 @@ class TestAFailedListingSaysWhy:
         assert "openrouter" in blob, "which provider failed must reach the log"
         assert resp.source == "static"
 
+    @pytest.mark.parametrize("before", ["", "x" * 290])
+    @pytest.mark.asyncio
+    async def test_a_key_the_provider_repeats_reaches_neither_the_log_nor_the_app(
+        self, monkeypatch, caplog, before: str
+    ) -> None:
+        """Some providers quote the key they refuse, and people send their logs around. ``before`` puts the key across
+        the place where the log line is cut, where half of it used to be left over."""
+        key = "made-up-key-0123456789"
+
+        async def refused(_config):
+            try:
+                raise ValueError(f"{before}Incorrect API key provided: {key}")
+            except ValueError as inner:
+                raise RuntimeError(f"{before}401: Incorrect API key provided: {key}") from inner
+
+        monkeypatch.setattr(llm_validation, "_fetch_live_models", refused)
+        with caplog.at_level("DEBUG"):
+            resp = await llm_validation._list_models_for_provider(
+                LLMValidationRequest(provider="openrouter", api_key=key)
+            )
+        assert "Incorrect API key provided: [key]" in (resp.error or ""), "the reason stays, the key does not"
+        assert key[:12] not in caplog.text and key[:12] not in resp.model_dump_json()
+
     @pytest.mark.asyncio
     async def test_a_timeout_is_named_as_a_timeout(self, monkeypatch, caplog) -> None:
         """Nothing is misconfigured — the catalogue just did not arrive. Told

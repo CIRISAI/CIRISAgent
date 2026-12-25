@@ -190,9 +190,10 @@ class WeatherConfigurableAdapter:
                     return True, None
 
         except aiohttp.ClientError as e:
-            return False, f"Network error during validation: {e}"
+            # Its kind only: the text of some errors holds the whole address, and the key is in the address
+            return False, f"Network error during validation: {type(e).__name__}"
         except Exception as e:
-            return False, f"Validation error: {e}"
+            return False, f"Validation error: {type(e).__name__}"
 
     async def apply_config(self, config: Dict[str, Any]) -> bool:
         """Apply the configuration.

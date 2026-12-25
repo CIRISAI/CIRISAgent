@@ -299,6 +299,7 @@
     "forget_not_permitted_followup": "Este é um pensamento de continuidade de uma ação FORGET realizada na tarefa pai {task_id}. A ação FORGET não foi permitida. Se a tarefa agora estiver resolvida, o próximo passo pode ser marcar a tarefa pai como concluída com TASK_COMPLETE.",
     "forget_success_followup": "Este é um pensamento de continuidade de uma ação FORGET realizada na tarefa pai {task_id}. A chave '{key}' no escopo {scope} foi esquecida com sucesso. Se a tarefa agora estiver resolvida, o próximo passo pode ser marcar a tarefa pai como concluída com TASK_COMPLETE.",
     "forget_failure_followup": "Este é um pensamento de continuidade de uma ação FORGET realizada na tarefa pai {task_id}. Falha ao esquecer a chave '{key}' no escopo {scope}. Se a tarefa agora estiver resolvida, o próximo passo pode ser marcar a tarefa pai como concluída com TASK_COMPLETE.",
+    "forget_not_found_followup": "Este é um pensamento de continuidade de uma ação FORGET realizada na tarefa pai {task_id}. Não havia nada guardado com a chave '{key}' no escopo {scope}, portanto nada foi apagado. Se a tarefa agora estiver resolvida, o próximo passo pode ser marcar a tarefa pai como concluída com TASK_COMPLETE.",
     "memorize_action_failed_with_reason": "Ação MEMORIZE falhou: {reason}",
     "memorize_wa_required": "Ação MEMORIZE falhou: Autorização de WA necessária para alterações de identidade",
     "recall_action_failed_with_reason": "Ação RECALL falhou: {reason}",

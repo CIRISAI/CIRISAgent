@@ -9,6 +9,7 @@ from ciris_engine.schemas.runtime.contexts import DispatchContext
 from ciris_engine.schemas.runtime.enums import HandlerActionType, ThoughtStatus
 from ciris_engine.schemas.runtime.models import Thought
 from ciris_engine.schemas.services.graph_core import GraphScope
+from ciris_engine.schemas.services.operations import REASON_NOTHING_STORED
 
 logger = logging.getLogger(__name__)
 
@@ -74,6 +75,14 @@ class ForgetHandler(BaseActionHandler):
             follow_up_content = self._localized_followup(
                 "forget_success_followup",
                 default=f"This is a follow-up thought from a FORGET action performed on parent task {thought.source_task_id}. Successfully forgot key '{node.id}' in scope {node.scope.value}. If the task is now resolved, the next step may be to mark the parent task complete with TASK_COMPLETE.",
+                task_id=thought.source_task_id,
+                key=node.id,
+                scope=node.scope.value,
+            )
+        elif forget_result.reason == REASON_NOTHING_STORED:
+            follow_up_content = self._localized_followup(
+                "forget_not_found_followup",
+                default=f"This is a follow-up thought from a FORGET action performed on parent task {thought.source_task_id}. Nothing was stored under key '{node.id}' in scope {node.scope.value}, so nothing was deleted. If the task is now resolved, the next step may be to mark the parent task complete with TASK_COMPLETE.",
                 task_id=thought.source_task_id,
                 key=node.id,
                 scope=node.scope.value,

@@ -172,6 +172,8 @@ class ScheduledTaskInfo(BaseModel):
     created_at: str = Field(..., description="Creation timestamp (ISO format)")
     last_triggered_at: Optional[str] = Field(None, description="Last execution timestamp (ISO format)")
     deferral_count: int = Field(default=0, description="Times agent has self-deferred")
+    trigger_prompt: Optional[str] = Field(None, description="What the agent will be told when it is due")
+    user_id: Optional[str] = Field(None, description="Who planned it; None for a timer of the engine")
 
     model_config = ConfigDict(extra="forbid", defer_build=True)
 

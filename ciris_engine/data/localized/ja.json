@@ -294,6 +294,7 @@
     "forget_not_permitted_followup": "これは親タスク {task_id} に対して実行された FORGET アクションからのフォローアップ思考です。FORGET アクションは許可されませんでした。タスクが解決された場合、次のステップは TASK_COMPLETE で親タスクを完了としてマークすることかもしれません。",
     "forget_success_followup": "これは親タスク {task_id} に対して実行された FORGET アクションからのフォローアップ思考です。スコープ {scope} のキー '{key}' を正常に忘却しました。タスクが解決された場合、次のステップは TASK_COMPLETE で親タスクを完了としてマークすることかもしれません。",
     "forget_failure_followup": "これは親タスク {task_id} に対して実行された FORGET アクションからのフォローアップ思考です。スコープ {scope} のキー '{key}' の忘却に失敗しました。タスクが解決された場合、次のステップは TASK_COMPLETE で親タスクを完了としてマークすることかもしれません。",
+    "forget_not_found_followup": "これは親タスク {task_id} に対して実行された FORGET アクションからのフォローアップ思考です。スコープ {scope} のキー '{key}' には何も保存されていなかったため、何も削除されていません。タスクが解決された場合、次のステップは TASK_COMPLETE で親タスクを完了としてマークすることかもしれません。",
     "memorize_action_failed_with_reason": "MEMORIZE アクションが失敗しました：{reason}",
     "memorize_wa_required": "MEMORIZE アクションが失敗しました：アイデンティティの変更には WA 認証が必要です",
     "recall_action_failed_with_reason": "RECALL アクションが失敗しました：{reason}",

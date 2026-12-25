@@ -7,12 +7,14 @@ Provides access to scheduled tasks and task scheduling functionality.
 import logging
 import uuid
 from datetime import datetime, timezone
+from enum import Enum
 from typing import Annotated, Any, List, Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
-from ciris_engine.schemas.api.responses import ResponseMetadata, SuccessResponse
+from ciris_engine.schemas.api.auth import AuthContext, UserRole
+from ciris_engine.schemas.api.responses import RefusalDetail, ResponseMetadata, SuccessResponse
 from ciris_engine.schemas.runtime.extended import ScheduledTaskInfo
 from ciris_engine.schemas.services.graph_core import GraphScope
 from ciris_engine.schemas.services.operations import MemoryQuery
@@ -22,6 +24,52 @@ from ._common import RESPONSES_400_404_500_503, RESPONSES_400_500_503, RESPONSES
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/scheduler", tags=["scheduler"])
+
+
+# Refusals
+
+
+class SchedulerRefusalId(str, Enum):
+    """Why one of these routes said no: ``detail.reason_id``, beside the English for a log in ``detail.message``
+    (CIRISAgent#1479). A 422 is FastAPI's own and names the field; a 403 for the role is every route's."""
+
+    UNAVAILABLE = "scheduler.unavailable"
+    TIME_BOTH_GIVEN = "scheduler.time_both_given"
+    TIME_MISSING = "scheduler.time_missing"
+    CRON_INVALID = "scheduler.cron_invalid"
+    DEFER_UNTIL_INVALID = "scheduler.defer_until_invalid"
+    TASK_NOT_FOUND = "scheduler.task_not_found"
+    #: The list shows the dreams the assistant has planned for itself; the scheduler does not hold them.
+    DREAM_NOT_CANCELLABLE = "scheduler.dream_not_cancellable"
+    FAILED = "scheduler.failed"
+
+
+_REFUSALS = {
+    SchedulerRefusalId.UNAVAILABLE: (503, "Task scheduler service not available"),
+    SchedulerRefusalId.TIME_BOTH_GIVEN: (
+        400,
+        "Cannot specify both defer_until and schedule_cron. Use one or the other.",
+    ),
+    SchedulerRefusalId.TIME_MISSING: (
+        400,
+        "Must specify either defer_until (for one-time) or schedule_cron (for recurring).",
+    ),
+    SchedulerRefusalId.CRON_INVALID: (400, "schedule_cron is not a valid cron expression"),
+    SchedulerRefusalId.DEFER_UNTIL_INVALID: (400, "defer_until is not a valid ISO time"),
+    SchedulerRefusalId.TASK_NOT_FOUND: (404, "Task not found"),
+    SchedulerRefusalId.DREAM_NOT_CANCELLABLE: (
+        409,
+        "A dream the assistant planned for itself cannot be cancelled here",
+    ),
+    SchedulerRefusalId.FAILED: (500, "The scheduler could not do this; the agent's log says why"),
+}
+
+
+def _refused(reason: SchedulerRefusalId) -> HTTPException:
+    status, message = _REFUSALS[reason]
+    return HTTPException(
+        status_code=status, detail=RefusalDetail(reason_id=reason.value, message=message).model_dump(mode="json")
+    )
 
 
 # Request/Response models
@@ -40,6 +88,11 @@ class ScheduledTaskResponse(BaseModel):
     last_triggered_at: Optional[str] = Field(None, description="Last execution timestamp (ISO format)")
     deferral_count: int = Field(default=0, description="Number of times task was deferred")
     is_recurring: bool = Field(..., description="Whether this is a recurring task")
+    trigger_prompt: Optional[str] = Field(
+        None,
+        description="What the assistant will be told at that time. Only for whoever planned it and for an ADMIN; "
+        "None otherwise, and for a dream",
+    )
 
 
 class ScheduledTasksListResponse(BaseModel):
@@ -96,12 +149,13 @@ def _get_task_scheduler(request: Request) -> Any:
     """Get task scheduler from app state with validation."""
     task_scheduler = getattr(request.app.state, "task_scheduler", None)
     if not task_scheduler:
-        raise HTTPException(status_code=503, detail="Task scheduler service not available")
+        raise _refused(SchedulerRefusalId.UNAVAILABLE)
     return task_scheduler
 
 
-def _convert_to_response(task_info: ScheduledTaskInfo) -> ScheduledTaskResponse:
-    """Convert ScheduledTaskInfo to API response format."""
+def _convert_to_response(task_info: ScheduledTaskInfo, auth: AuthContext) -> ScheduledTaskResponse:
+    """Convert ScheduledTaskInfo to API response format, for the one who asks."""
+    may_read = auth.role.has_permission(UserRole.ADMIN) or task_info.user_id == auth.user_id
     return ScheduledTaskResponse(
         task_id=task_info.task_id,
         name=task_info.name,
@@ -113,7 +167,12 @@ def _convert_to_response(task_info: ScheduledTaskInfo) -> ScheduledTaskResponse:
         last_triggered_at=task_info.last_triggered_at,
         deferral_count=task_info.deferral_count,
         is_recurring=task_info.schedule_cron is not None,
+        trigger_prompt=task_info.trigger_prompt if may_read else None,
     )
+
+
+#: The ids of the dreams the assistant plans for itself; they live in its memory, not in the scheduler.
+_DREAM_PREFIX = "dream_schedule_"
 
 
 async def _get_dream_schedules_from_graph(request: Request) -> List[ScheduledTaskInfo]:
@@ -124,7 +183,7 @@ async def _get_dream_schedules_from_graph(request: Request) -> List[ScheduledTas
         return []
     try:
         nodes = await memory_service.recall(
-            MemoryQuery(node_id="dream_schedule_*", scope=GraphScope.LOCAL, type=None, include_edges=False, depth=1)
+            MemoryQuery(node_id=f"{_DREAM_PREFIX}*", scope=GraphScope.LOCAL, type=None, include_edges=False, depth=1)
         )
     except Exception as e:
         logger.warning(f"Failed to query dream schedules from graph: {e}")
@@ -149,6 +208,8 @@ async def _get_dream_schedules_from_graph(request: Request) -> List[ScheduledTas
                 created_at=(node.updated_at or planned).isoformat(),
                 last_triggered_at=None,
                 deferral_count=0,
+                trigger_prompt=None,
+                user_id=None,
             )
         )
     return dreams
@@ -195,7 +256,7 @@ async def list_scheduled_tasks(
         # The counts are of all of them; the list is cut afterwards. Counted from the cut list, a page that was full
         # said there were no more, and the repeating ones, which sort last, were the first to be missing (#1480).
         response = ScheduledTasksListResponse(
-            tasks=[_convert_to_response(t) for t in all_tasks[:limit]],
+            tasks=[_convert_to_response(t, auth) for t in all_tasks[:limit]],
             total=len(all_tasks),
             active_count=sum(1 for t in all_tasks if t.status in ("PENDING", "ACTIVE")),
             recurring_count=sum(1 for t in all_tasks if t.schedule_cron is not None),
@@ -212,7 +273,7 @@ async def list_scheduled_tasks(
         raise
     except Exception as e:
         logger.error(f"Failed to list scheduled tasks: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise _refused(SchedulerRefusalId.FAILED)
 
 
 @router.get("/stats", response_model=None, responses=RESPONSES_500_503)
@@ -254,7 +315,7 @@ async def get_scheduler_stats(
         raise
     except Exception as e:
         logger.error(f"Failed to get scheduler stats: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise _refused(SchedulerRefusalId.FAILED)
 
 
 @router.post("/tasks", response_model=None, responses=RESPONSES_400_500_503)
@@ -279,14 +340,10 @@ async def create_scheduled_task(
 
     # Validate: must have either defer_until or schedule_cron, not both
     if task_request.defer_until and task_request.schedule_cron:
-        raise HTTPException(
-            status_code=400, detail="Cannot specify both defer_until and schedule_cron. Use one or the other."
-        )
+        raise _refused(SchedulerRefusalId.TIME_BOTH_GIVEN)
 
     if not task_request.defer_until and not task_request.schedule_cron:
-        raise HTTPException(
-            status_code=400, detail="Must specify either defer_until (for one-time) or schedule_cron (for recurring)."
-        )
+        raise _refused(SchedulerRefusalId.TIME_MISSING)
 
     try:
         # Create the task
@@ -321,6 +378,7 @@ async def create_scheduled_task(
             ),
             deferral_count=scheduled_task.deferral_count,
             is_recurring=scheduled_task.schedule_cron is not None,
+            trigger_prompt=scheduled_task.trigger_prompt,
         )
 
         logger.info(f"Created scheduled task: {scheduled_task.task_id} - {scheduled_task.name}")
@@ -333,13 +391,16 @@ async def create_scheduled_task(
         )
 
     except ValueError as e:
-        # Invalid cron expression or other validation error
-        raise HTTPException(status_code=400, detail=str(e))
+        # Exactly one of the two was given, so it is the one that could not be read.
+        logger.info("Scheduled task refused: %s", type(e).__name__)
+        raise _refused(
+            SchedulerRefusalId.CRON_INVALID if task_request.schedule_cron else SchedulerRefusalId.DEFER_UNTIL_INVALID
+        )
     except HTTPException:
         raise
     except Exception as e:
         logger.error(f"Failed to create scheduled task: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise _refused(SchedulerRefusalId.FAILED)
 
 
 @router.delete("/tasks/{task_id}", response_model=None, responses=RESPONSES_400_404_500_503)
@@ -355,12 +416,14 @@ async def cancel_scheduled_task(
     For recurring tasks, this stops all future executions.
     """
     task_scheduler = _get_task_scheduler(request)
+    if task_id.startswith(_DREAM_PREFIX):
+        raise _refused(SchedulerRefusalId.DREAM_NOT_CANCELLABLE)
 
     try:
         success = await task_scheduler.cancel_task(task_id)
 
         if not success:
-            raise HTTPException(status_code=404, detail=f"Task not found: {task_id}")
+            raise _refused(SchedulerRefusalId.TASK_NOT_FOUND)
 
         # Log without user-controlled task_id to prevent log injection (CWE-117)
         logger.info("Scheduled task cancelled successfully")
@@ -379,4 +442,4 @@ async def cancel_scheduled_task(
     except Exception as e:
         # Log without user-controlled task_id to prevent log injection (CWE-117)
         logger.error(f"Failed to cancel task: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise _refused(SchedulerRefusalId.FAILED)

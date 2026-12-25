@@ -299,6 +299,7 @@
     "forget_not_permitted_followup": "Èyí jẹ́ èrò àfikún láti ọ̀dọ̀ ìṣe FORGET tí a ṣe lórí iṣẹ́ òbí {task_id}. A kò gba ìṣe FORGET láyè. Tí iṣẹ́ náà bá ti yanjú nísinsìnyí, ìgbésẹ̀ tó kàn lè jẹ́ láti samì sí iṣẹ́ òbí gẹ́gẹ́ bí òpin pẹ̀lú TASK_COMPLETE.",
     "forget_success_followup": "Èyí jẹ́ èrò àfikún láti ọ̀dọ̀ ìṣe FORGET tí a ṣe lórí iṣẹ́ òbí {task_id}. A ti gbàgbé bọ́tìnì '{key}' ní àyè {scope} ní àṣeyọrí. Tí iṣẹ́ náà bá ti yanjú nísinsìnyí, ìgbésẹ̀ tó kàn lè jẹ́ láti samì sí iṣẹ́ òbí gẹ́gẹ́ bí òpin pẹ̀lú TASK_COMPLETE.",
     "forget_failure_followup": "Èyí jẹ́ èrò àfikún láti ọ̀dọ̀ ìṣe FORGET tí a ṣe lórí iṣẹ́ òbí {task_id}. Ó kùnà láti gbàgbé bọ́tìnì '{key}' ní àyè {scope}. Tí iṣẹ́ náà bá ti yanjú nísinsìnyí, ìgbésẹ̀ tó kàn lè jẹ́ láti samì sí iṣẹ́ òbí gẹ́gẹ́ bí òpin pẹ̀lú TASK_COMPLETE.",
+    "forget_not_found_followup": "Èyí jẹ́ èrò àfikún láti ọ̀dọ̀ ìṣe FORGET tí a ṣe lórí iṣẹ́ òbí {task_id}. Kò sí ohunkóhun tí a fi pamọ́ sábẹ́ kọ́kọ́rọ́ '{key}' ní àyè {scope}, nítorí náà a kò pa ohunkóhun rẹ́. Tí iṣẹ́ náà bá ti yanjú nísinsìnyí, ìgbésẹ̀ tó kàn lè jẹ́ láti samì sí iṣẹ́ òbí gẹ́gẹ́ bí òpin pẹ̀lú TASK_COMPLETE.",
     "memorize_action_failed_with_reason": "Ìṣe MEMORIZE kùnà: {reason}",
     "memorize_wa_required": "Ìṣe MEMORIZE kùnà: A nílò àṣẹ WA fún àwọn ìyípadà ìdánimọ̀",
     "recall_action_failed_with_reason": "Ìṣe RECALL kùnà: {reason}",

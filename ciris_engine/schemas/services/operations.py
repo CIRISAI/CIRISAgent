@@ -60,6 +60,10 @@ class MemoryOpAction(str, Enum):
 T = TypeVar("T")
 
 
+#: ``MemoryOpResult.reason`` of a deletion that found nothing under the id in that scope.
+REASON_NOTHING_STORED = "nothing_stored"
+
+
 class MemoryOpResult(BaseModel, Generic[T]):
     """
     Parametrized result of a memory operation.

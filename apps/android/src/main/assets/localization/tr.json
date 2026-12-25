@@ -313,6 +313,7 @@
     "forget_not_permitted_followup": "Bu, {task_id} ana görevinde gerçekleştirilen bir FORGET eyleminden gelen takip düşüncesidir. FORGET eylemine izin verilmedi. Görev artık çözüldüyse, bir sonraki adım ana görevi TASK_COMPLETE ile tamamlanmış olarak işaretlemek olabilir.",
     "forget_success_followup": "Bu, {task_id} ana görevinde gerçekleştirilen bir FORGET eyleminden gelen takip düşüncesidir. {scope} kapsamındaki '{key}' anahtarı başarıyla unutuldu. Görev artık çözüldüyse, bir sonraki adım ana görevi TASK_COMPLETE ile tamamlanmış olarak işaretlemek olabilir.",
     "forget_failure_followup": "Bu, {task_id} ana görevinde gerçekleştirilen bir FORGET eyleminden gelen takip düşüncesidir. {scope} kapsamındaki '{key}' anahtarı unutulamadı. Görev artık çözüldüyse, bir sonraki adım ana görevi TASK_COMPLETE ile tamamlanmış olarak işaretlemek olabilir.",
+    "forget_not_found_followup": "Bu, {task_id} ana görevinde gerçekleştirilen bir FORGET eyleminden gelen takip düşüncesidir. {scope} kapsamında '{key}' anahtarıyla kayıtlı bir şey yoktu, bu yüzden hiçbir şey silinmedi. Görev artık çözüldüyse, bir sonraki adım ana görevi TASK_COMPLETE ile tamamlanmış olarak işaretlemek olabilir.",
     "memorize_action_failed_with_reason": "MEMORIZE eylemi başarısız oldu: {reason}",
     "memorize_wa_required": "MEMORIZE eylemi başarısız oldu: Kimlik değişiklikleri için WA yetkisi gereklidir",
     "recall_action_failed_with_reason": "RECALL eylemi başarısız oldu: {reason}",

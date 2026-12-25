@@ -307,6 +307,7 @@
     "forget_not_permitted_followup": "Ini adalah pemikiran tindak lanjut dari aksi FORGET yang dilakukan pada tugas induk {task_id}. Aksi FORGET tidak diizinkan. Jika tugas sekarang sudah selesai, langkah berikutnya mungkin menandai tugas induk selesai dengan TASK_COMPLETE.",
     "forget_success_followup": "Ini adalah pemikiran tindak lanjut dari aksi FORGET yang dilakukan pada tugas induk {task_id}. Berhasil melupakan kunci '{key}' dalam scope {scope}. Jika tugas sekarang sudah selesai, langkah berikutnya mungkin menandai tugas induk selesai dengan TASK_COMPLETE.",
     "forget_failure_followup": "Ini adalah pemikiran tindak lanjut dari aksi FORGET yang dilakukan pada tugas induk {task_id}. Gagal melupakan kunci '{key}' dalam scope {scope}. Jika tugas sekarang sudah selesai, langkah berikutnya mungkin menandai tugas induk selesai dengan TASK_COMPLETE.",
+    "forget_not_found_followup": "Ini adalah pemikiran tindak lanjut dari aksi FORGET yang dilakukan pada tugas induk {task_id}. Tidak ada yang tersimpan dengan kunci '{key}' dalam scope {scope}, jadi tidak ada yang dihapus. Jika tugas sekarang sudah selesai, langkah berikutnya mungkin menandai tugas induk selesai dengan TASK_COMPLETE.",
     "memorize_action_failed_with_reason": "Aksi MEMORIZE gagal: {reason}",
     "memorize_wa_required": "Aksi MEMORIZE gagal: Otorisasi WA diperlukan untuk perubahan identitas",
     "recall_action_failed_with_reason": "Aksi RECALL gagal: {reason}",

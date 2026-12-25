@@ -304,6 +304,7 @@
     "forget_not_permitted_followup": "Đây là một suy nghĩ tiếp nối từ hành động FORGET được thực hiện trên tác vụ cha {task_id}. Hành động FORGET không được phép. Nếu tác vụ đã được giải quyết, bước tiếp theo có thể là đánh dấu tác vụ cha hoàn tất bằng TASK_COMPLETE.",
     "forget_success_followup": "Đây là một suy nghĩ tiếp nối từ hành động FORGET được thực hiện trên tác vụ cha {task_id}. Đã quên thành công khóa '{key}' trong phạm vi {scope}. Nếu tác vụ đã được giải quyết, bước tiếp theo có thể là đánh dấu tác vụ cha hoàn tất bằng TASK_COMPLETE.",
     "forget_failure_followup": "Đây là một suy nghĩ tiếp nối từ hành động FORGET được thực hiện trên tác vụ cha {task_id}. Không thể quên khóa '{key}' trong phạm vi {scope}. Nếu tác vụ đã được giải quyết, bước tiếp theo có thể là đánh dấu tác vụ cha hoàn tất bằng TASK_COMPLETE.",
+    "forget_not_found_followup": "Đây là một suy nghĩ tiếp nối từ hành động FORGET được thực hiện trên tác vụ cha {task_id}. Không có gì được lưu dưới khóa '{key}' trong phạm vi {scope}, nên không có gì bị xóa. Nếu tác vụ đã được giải quyết, bước tiếp theo có thể là đánh dấu tác vụ cha hoàn tất bằng TASK_COMPLETE.",
     "memorize_action_failed_with_reason": "Hành động MEMORIZE đã thất bại: {reason}",
     "memorize_wa_required": "Hành động MEMORIZE đã thất bại: Cần có sự ủy quyền của WA cho các thay đổi danh tính",
     "recall_action_failed_with_reason": "Hành động RECALL đã thất bại: {reason}",

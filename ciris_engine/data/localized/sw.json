@@ -299,6 +299,7 @@
     "forget_not_permitted_followup": "Hili ni wazo la kufuatilia kutoka kitendo cha FORGET kilichofanyika kwenye kazi mama {task_id}. Kitendo cha FORGET hakikuruhusiwa. Kama kazi sasa imetatuliwa, hatua inayofuata inaweza kuwa kuashiria kazi mama kuwa imekamilika kwa TASK_COMPLETE.",
     "forget_success_followup": "Hili ni wazo la kufuatilia kutoka kitendo cha FORGET kilichofanyika kwenye kazi mama {task_id}. Imefanikiwa kusahau ufunguo '{key}' katika upeo {scope}. Kama kazi sasa imetatuliwa, hatua inayofuata inaweza kuwa kuashiria kazi mama kuwa imekamilika kwa TASK_COMPLETE.",
     "forget_failure_followup": "Hili ni wazo la kufuatilia kutoka kitendo cha FORGET kilichofanyika kwenye kazi mama {task_id}. Imeshindwa kusahau ufunguo '{key}' katika upeo {scope}. Kama kazi sasa imetatuliwa, hatua inayofuata inaweza kuwa kuashiria kazi mama kuwa imekamilika kwa TASK_COMPLETE.",
+    "forget_not_found_followup": "Hili ni wazo la kufuatilia kutoka kitendo cha FORGET kilichofanyika kwenye kazi mama {task_id}. Hakuna kitu kilichokuwa kimehifadhiwa chini ya ufunguo '{key}' katika upeo {scope}, kwa hiyo hakuna kilichofutwa. Kama kazi sasa imetatuliwa, hatua inayofuata inaweza kuwa kuashiria kazi mama kuwa imekamilika kwa TASK_COMPLETE.",
     "memorize_action_failed_with_reason": "Kitendo cha MEMORIZE kilishindwa: {reason}",
     "memorize_wa_required": "Kitendo cha MEMORIZE kilishindwa: Idhini ya WA inahitajika kwa mabadiliko ya utambulisho",
     "recall_action_failed_with_reason": "Kitendo cha RECALL kilishindwa: {reason}",

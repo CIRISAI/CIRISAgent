@@ -308,6 +308,7 @@
     "forget_not_permitted_followup": "ይህ በወላጅ ተግባር {task_id} ላይ ከተከናወነ የFORGET ድርጊት የመጣ የመከታተያ አስተሳሰብ ነው። የFORGET ድርጊት አልተፈቀደም። ተግባሩ አሁን ከተፈታ፣ ቀጣዩ እርምጃ የወላጅ ተግባሩን በTASK_COMPLETE እንደ ተጠናቀቀ ማድረግ ሊሆን ይችላል።",
     "forget_success_followup": "ይህ በወላጅ ተግባር {task_id} ላይ ከተከናወነ የFORGET ድርጊት የመጣ የመከታተያ አስተሳሰብ ነው። ቁልፍ '{key}' በስፋት {scope} ውስጥ በተሳካ ሁኔታ ተረስቷል። ተግባሩ አሁን ከተፈታ፣ ቀጣዩ እርምጃ የወላጅ ተግባሩን በTASK_COMPLETE እንደ ተጠናቀቀ ማድረግ ሊሆን ይችላል።",
     "forget_failure_followup": "ይህ በወላጅ ተግባር {task_id} ላይ ከተከናወነ የFORGET ድርጊት የመጣ የመከታተያ አስተሳሰብ ነው። ቁልፍ '{key}' በስፋት {scope} ውስጥ መርሳት አልተሳካም። ተግባሩ አሁን ከተፈታ፣ ቀጣዩ እርምጃ የወላጅ ተግባሩን በTASK_COMPLETE እንደ ተጠናቀቀ ማድረግ ሊሆን ይችላል።",
+    "forget_not_found_followup": "ይህ በወላጅ ተግባር {task_id} ላይ ከተከናወነ የFORGET ድርጊት የመጣ የመከታተያ አስተሳሰብ ነው። በቁልፍ '{key}' ስር በስፋት {scope} ውስጥ ምንም አልተቀመጠም ነበር፤ ስለዚህ ምንም አልተሰረዘም። ተግባሩ አሁን ከተፈታ፣ ቀጣዩ እርምጃ የወላጅ ተግባሩን በTASK_COMPLETE እንደ ተጠናቀቀ ማድረግ ሊሆን ይችላል።",
     "memorize_action_failed_with_reason": "የMEMORIZE ድርጊት አልተሳካም፡ {reason}",
     "memorize_wa_required": "የMEMORIZE ድርጊት አልተሳካም፡ ለማንነት ለውጦች የWA ፈቃድ ያስፈልጋል",
     "recall_action_failed_with_reason": "የRECALL ድርጊት አልተሳካም፡ {reason}",

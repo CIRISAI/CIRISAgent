@@ -24,6 +24,7 @@ from ciris_engine.logic.adapters.api.dependencies.auth import require_admin, req
 from ciris_engine.logic.adapters.api.routes import scheduler as routes
 from ciris_engine.logic.services.lifecycle.scheduler import service as scheduler_module
 from ciris_engine.logic.services.lifecycle.scheduler.service import TaskSchedulerService
+from ciris_engine.schemas.api.auth import UserRole
 from ciris_engine.schemas.runtime.enums import TaskStatus
 from ciris_engine.schemas.services.graph_core import GraphNode, GraphScope, NodeType
 
@@ -77,7 +78,7 @@ def _app(service: Any, memory: Any = None) -> TestClient:
     app.include_router(routes.router)
     app.state.task_scheduler, app.state.memory_service = service, memory
     for needed in (require_admin, require_observer):
-        app.dependency_overrides[needed] = lambda: MagicMock(user_id="wa-ada", role="ADMIN")
+        app.dependency_overrides[needed] = lambda: MagicMock(user_id="wa-ada", role=UserRole.ADMIN)
     return TestClient(app)
 
 

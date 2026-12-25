@@ -294,6 +294,7 @@
     "forget_not_permitted_followup": "Ceci est une pensée de suivi d'une action FORGET effectuée sur la tâche parente {task_id}. L'action FORGET n'était pas permise. Si la tâche est maintenant résolue, l'étape suivante peut être de marquer la tâche parente comme complète avec TASK_COMPLETE.",
     "forget_success_followup": "Ceci est une pensée de suivi d'une action FORGET effectuée sur la tâche parente {task_id}. La clé '{key}' a été oubliée avec succès dans la portée {scope}. Si la tâche est maintenant résolue, l'étape suivante peut être de marquer la tâche parente comme complète avec TASK_COMPLETE.",
     "forget_failure_followup": "Ceci est une pensée de suivi d'une action FORGET effectuée sur la tâche parente {task_id}. Échec de l'oubli de la clé '{key}' dans la portée {scope}. Si la tâche est maintenant résolue, l'étape suivante peut être de marquer la tâche parente comme complète avec TASK_COMPLETE.",
+    "forget_not_found_followup": "Ceci est une pensée de suivi d'une action FORGET effectuée sur la tâche parente {task_id}. Rien n'était enregistré sous la clé '{key}' dans la portée {scope}, donc rien n'a été supprimé. Si la tâche est maintenant résolue, l'étape suivante peut être de marquer la tâche parente comme complète avec TASK_COMPLETE.",
     "memorize_action_failed_with_reason": "L'action MEMORIZE a échoué : {reason}",
     "memorize_wa_required": "L'action MEMORIZE a échoué : Autorisation WA requise pour les modifications d'identité",
     "recall_action_failed_with_reason": "L'action RECALL a échoué : {reason}",

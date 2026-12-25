@@ -175,6 +175,29 @@ class TestListScheduledTasks:
         assert data["active_count"] >= 0
         assert data["recurring_count"] >= 0
 
+    @pytest.mark.parametrize(
+        "role, user_id, reads",
+        [("OBSERVER", "somebody", False), ("OBSERVER", "the_planner", True), ("ADMIN", "somebody", True)],
+    )
+    def test_what_a_task_will_say_is_for_its_planner_and_for_an_admin(
+        self, app_with_scheduler, sample_scheduled_task_info, role, user_id, reads
+    ):
+        """The list is open to every session; what somebody planned for themselves is not (#1482)."""
+        from ciris_engine.logic.adapters.api.dependencies.auth import require_observer
+        from ciris_engine.schemas.api.auth import AuthContext, UserRole
+
+        row = sample_scheduled_task_info.model_copy(
+            update={"trigger_prompt": "Ask me how the visit went", "user_id": "the_planner"}
+        )
+        app_with_scheduler.state.task_scheduler.get_scheduled_tasks = AsyncMock(return_value=[row])
+        app_with_scheduler.dependency_overrides[require_observer] = lambda: AuthContext(
+            user_id=user_id, role=UserRole(role), permissions=set(), authenticated_at=datetime.now(timezone.utc)
+        )
+        response = TestClient(app_with_scheduler).get("/v1/scheduler/tasks")
+        (task,) = response.json()["data"]["tasks"]
+        assert task["trigger_prompt"] == ("Ask me how the visit went" if reads else None)
+        assert reads or "visit" not in response.text
+
     def test_list_tasks_with_status_filter(self, client_with_scheduler, admin_auth_headers):
         """Test task listing with status filter."""
         response = client_with_scheduler.get("/v1/scheduler/tasks?status=PENDING", headers=admin_auth_headers)
@@ -198,7 +221,7 @@ class TestListScheduledTasks:
         response = client.get("/v1/scheduler/tasks", headers=admin_auth_headers)
 
         assert response.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
-        assert "scheduler" in response.json()["detail"].lower()
+        assert response.json()["detail"]["reason_id"] == "scheduler.unavailable"
 
     def test_list_tasks_includes_recurring_flag(self, client_with_scheduler, admin_auth_headers):
         """Test that tasks include is_recurring flag."""
@@ -349,9 +372,7 @@ class TestCreateScheduledTask:
         )
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
-        assert (
-            "defer_until" in response.json()["detail"].lower() or "schedule_cron" in response.json()["detail"].lower()
-        )
+        assert response.json()["detail"]["reason_id"] == "scheduler.time_missing"
 
     def test_create_task_both_schedule_types_returns_400(self, client_with_scheduler, admin_auth_headers):
         """Test that creating task with both schedule types returns 400."""
@@ -370,7 +391,7 @@ class TestCreateScheduledTask:
         )
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
-        assert "both" in response.json()["detail"].lower()
+        assert response.json()["detail"]["reason_id"] == "scheduler.time_both_given"
 
     def test_create_task_invalid_cron_returns_400(self, app_with_scheduler, admin_auth_headers):
         """Test that creating task with invalid cron returns 400."""
@@ -392,7 +413,28 @@ class TestCreateScheduledTask:
         )
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
-        assert "cron" in response.json()["detail"].lower()
+        assert response.json()["detail"]["reason_id"] == "scheduler.cron_invalid"
+
+    def test_a_time_that_does_not_parse_is_told_from_a_bad_cron(self, app_with_scheduler, admin_auth_headers):
+        app_with_scheduler.state.task_scheduler.schedule_task = AsyncMock(side_effect=ValueError("not a time"))
+        response = TestClient(app_with_scheduler).post(
+            "/v1/scheduler/tasks",
+            headers=admin_auth_headers,
+            json={"name": "T", "goal_description": "T", "trigger_prompt": "T", "defer_until": "tomorrow-ish"},
+        )
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert response.json()["detail"]["reason_id"] == "scheduler.defer_until_invalid"
+
+    def test_a_failure_names_no_exception(self, app_with_scheduler, admin_auth_headers):
+        app_with_scheduler.state.task_scheduler.schedule_task = AsyncMock(side_effect=RuntimeError("/home/x/store.db"))
+        response = TestClient(app_with_scheduler).post(
+            "/v1/scheduler/tasks",
+            headers=admin_auth_headers,
+            json={"name": "T", "goal_description": "T", "trigger_prompt": "T", "schedule_cron": "0 9 * * *"},
+        )
+        assert response.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
+        assert response.json()["detail"]["reason_id"] == "scheduler.failed"
+        assert "store.db" not in response.text
 
     def test_create_task_empty_name_returns_422(self, client_with_scheduler, admin_auth_headers):
         """Test that creating task with empty name returns 422."""
@@ -457,7 +499,16 @@ class TestCancelScheduledTask:
         response = client.delete("/v1/scheduler/tasks/nonexistent_task", headers=admin_auth_headers)
 
         assert response.status_code == status.HTTP_404_NOT_FOUND
-        assert "not found" in response.json()["detail"].lower()
+        assert response.json()["detail"]["reason_id"] == "scheduler.task_not_found"
+
+    def test_a_planned_dream_is_listed_and_says_that_it_cannot_be_cancelled_here(
+        self, client_with_scheduler, admin_auth_headers
+    ):
+        response = client_with_scheduler.delete(
+            "/v1/scheduler/tasks/dream_schedule_1799000000", headers=admin_auth_headers
+        )
+        assert response.status_code == status.HTTP_409_CONFLICT
+        assert response.json()["detail"]["reason_id"] == "scheduler.dream_not_cancellable"
 
     def test_cancel_task_scheduler_not_available(self, client, admin_auth_headers):
         """Test cancelling task when scheduler is not available."""

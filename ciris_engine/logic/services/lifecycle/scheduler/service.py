@@ -901,6 +901,8 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
                         else task.last_triggered_at
                     ),
                     deferral_count=task.deferral_count,
+                    trigger_prompt=task.trigger_prompt,
+                    user_id=task.user_id,
                 )
             )
         return tasks

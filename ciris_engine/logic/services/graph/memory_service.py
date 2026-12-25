@@ -21,7 +21,7 @@ from ciris_engine.schemas.secrets.service import DecapsulationContext
 from ciris_engine.schemas.services.graph.attributes import AnyNodeAttributes, LogNodeAttributes, TelemetryNodeAttributes
 from ciris_engine.schemas.services.graph.memory import MemorySearchFilter
 from ciris_engine.schemas.services.graph_core import GraphEdge, GraphNode, GraphNodeAttributes, GraphScope, NodeType
-from ciris_engine.schemas.services.operations import MemoryOpResult, MemoryOpStatus, MemoryQuery
+from ciris_engine.schemas.services.operations import REASON_NOTHING_STORED, MemoryOpResult, MemoryOpStatus, MemoryQuery
 from ciris_engine.schemas.types import JSONDict, JSONList, JSONValue
 
 # No longer using psutil - resource_monitor handles process metrics
@@ -228,8 +228,13 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
             # "Invalid column type Text" / "database disk image is malformed"
             # corruption (concurrent raw-sqlite3 writes from this path
             # racing persist's sqlx writes across the same WAL).
-            persistence.delete_graph_node(node.id, node.scope)
-            return MemoryOpResult[GraphNode](status=MemoryOpStatus.OK, data=node)
+            if persistence.delete_graph_node(node.id, node.scope):
+                return MemoryOpResult[GraphNode](status=MemoryOpStatus.OK, data=node)
+            # Nothing was deleted, and this said OK: the agent told people it had forgotten what it had only looked
+            # for under another id or in another scope.
+            if persistence.get_graph_node(node.id, node.scope) is None:
+                return MemoryOpResult[GraphNode](status=MemoryOpStatus.ERROR, reason=REASON_NOTHING_STORED)
+            return MemoryOpResult[GraphNode](status=MemoryOpStatus.ERROR, error="the store did not delete the node")
         except Exception as e:
             logger.exception("Error forgetting node %s: %s", node.id, e)
             return MemoryOpResult[GraphNode](status=MemoryOpStatus.DENIED, error=str(e))
@@ -451,9 +456,7 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
                     return []
 
                 persist_scope = scope.upper() if isinstance(scope, str) else scope
-                filter_json = json.dumps(
-                    {"scope": persist_scope, "node_type": "tsdb_data"}
-                )
+                filter_json = json.dumps({"scope": persist_scope, "node_type": "tsdb_data"})
                 # last_ts at "future infinity" + empty last_id anchors at head;
                 # persist returns DESC by recorded_at so newest matches first.
                 last_ts = "9999-12-31T23:59:59Z"
@@ -463,9 +466,7 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
                 max_total = 1000  # parity with legacy LIMIT 1000
 
                 while len(collected) < max_total:
-                    cursor_json = json.dumps(
-                        {"version": "v1", "last_ts": last_ts, "last_id": last_id}
-                    )
+                    cursor_json = json.dumps({"version": "v1", "last_ts": last_ts, "last_id": last_id})
                     raw = engine.cirisgraph_query_nodes(filter_json, cursor_json, page_size)
                     parsed = json.loads(raw) if isinstance(raw, str) else raw
                     items = (parsed.get("items") if isinstance(parsed, dict) else None) or []
@@ -478,9 +479,7 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
                             continue
                         created_at_str = str(row.get("created_at", ""))
                         try:
-                            created_dt = datetime.fromisoformat(
-                                created_at_str.replace("Z", "+00:00")
-                            )
+                            created_dt = datetime.fromisoformat(created_at_str.replace("Z", "+00:00"))
                         except ValueError:
                             continue
                         if created_dt > end_time:
@@ -539,7 +538,9 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
                                 if timestamp.tzinfo is None:
                                     timestamp = timestamp.replace(tzinfo=timezone.utc)
                         else:
-                            timestamp = timestamp_str if isinstance(timestamp_str, datetime) else datetime.now(timezone.utc)
+                            timestamp = (
+                                timestamp_str if isinstance(timestamp_str, datetime) else datetime.now(timezone.utc)
+                            )
                             # Ensure timezone awareness
                             if timestamp.tzinfo is None:
                                 timestamp = timestamp.replace(tzinfo=timezone.utc)
@@ -871,12 +872,8 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
                     last_ts = "9999-12-31T23:59:59Z"
                     last_id = ""
                     for _ in range(MAX_PAGES):
-                        cursor_json = json.dumps(
-                            {"version": "v1", "last_ts": last_ts, "last_id": last_id}
-                        )
-                        raw = engine.cirisgraph_query_nodes(
-                            json.dumps({"scope": sc}), cursor_json, PAGE
-                        )
+                        cursor_json = json.dumps({"version": "v1", "last_ts": last_ts, "last_id": last_id})
+                        raw = engine.cirisgraph_query_nodes(json.dumps({"scope": sc}), cursor_json, PAGE)
                         parsed = json.loads(raw) if isinstance(raw, str) else raw
                         items = (parsed.get("items") if isinstance(parsed, dict) else None) or []
                         if not items:
@@ -946,12 +943,8 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
                 engine = get_persist_engine()
                 if engine is None:
                     return False
-                cursor_json = json.dumps(
-                    {"version": "v1", "last_ts": "9999-12-31T23:59:59Z", "last_id": ""}
-                )
-                engine.cirisgraph_query_nodes(
-                    json.dumps({"scope": "LOCAL"}), cursor_json, 1
-                )
+                cursor_json = json.dumps({"version": "v1", "last_ts": "9999-12-31T23:59:59Z", "last_id": ""})
+                engine.cirisgraph_query_nodes(json.dumps({"scope": "LOCAL"}), cursor_json, 1)
                 return True
             except Exception:
                 return False

@@ -408,8 +408,8 @@ def delete_graph_node(
     try:
         # hard=True: actually remove the row (vs soft-delete which persist
         # may support for cirislens audit retention — not our concern here).
-        engine.cirisgraph_delete_node(node_id, _to_persist_scope(scope), True)
-        return 1
+        # It answers False for a node that is not there, and raises nothing.
+        return 1 if engine.cirisgraph_delete_node(node_id, _to_persist_scope(scope), True) else 0
     except NotFound:
         return 0
     except Exception:

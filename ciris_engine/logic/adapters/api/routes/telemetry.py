@@ -148,8 +148,12 @@ class LogsResponse(BaseModel):
     """System logs response."""
 
     logs: List[LogEntryResponse] = Field(..., description="Log entries")
-    total: int = Field(..., description="Total matching logs")
-    has_more: bool = Field(False, description="More logs available")
+    total: int = Field(..., description="Matching entries found. When has_more is true there are at least so many")
+    has_more: bool = Field(
+        False,
+        description="There are older ones: ask again with end_time set to the time of the last one here. The newest "
+        "10,000 lines of each file are searched; GET /logs/download has more",
+    )
 
 
 class TelemetryQuery(BaseModel):
@@ -1458,10 +1462,11 @@ async def get_system_logs(
     audit_service = request.app.state.audit_service
     _validate_audit_service(audit_service)
 
-    # Up to `limit` of the newest from each writer, then the newest `limit` of those. Filling the page
+    # The newest of each writer, then the newest `limit` of those. Filling the page
     # from the audit trail first, as this did, left no room for a single log line once the trail was busy.
-    logs = await _get_logs_from_audit_service(audit_service, start_time, end_time, level, service, limit)
-    logs.extend(await _get_logs_from_file_reader(level, service, limit, start_time, end_time))
+    # One more than the page holds, from each: a page that is exactly full could not say whether there are more (#1223).
+    logs = await _get_logs_from_audit_service(audit_service, start_time, end_time, level, service, limit + 1)
+    logs.extend(await _get_logs_from_file_reader(level, service, limit + 1, start_time, end_time))
     logs.sort(key=_log_entry_time, reverse=True)
 
     response = LogsResponse(logs=logs[:limit], total=len(logs), has_more=len(logs) > limit)

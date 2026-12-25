@@ -336,6 +336,24 @@ def test_the_endpoints_filters_reach_the_nodes_file(logs: Logs) -> None:
     ]
 
 
+def test_a_full_page_says_that_there_is_more_and_end_time_reads_on(logs: Logs) -> None:
+    """One writer with more than a page: it was asked for a page only, so the answer said there was no more (#1223)."""
+    from urllib.parse import quote
+
+    logs.main.write_text("".join(agent_line(at(n), "ciris_engine.x", "INFO", f"line {n}") for n in range(700)))
+    audit = _Audit(count=0, newest=at(0))
+    read: List[str] = []
+    query = "?limit=10"
+    for _ in range(80):
+        data = _get(logs, audit, query)
+        read += [e["message"] for e in data["logs"] if e["message"] not in read]
+        if not data["has_more"]:
+            break
+        assert data["total"] > 10
+        query = "?limit=10&end_time=" + quote((_when(data["logs"][-1]) - timedelta(microseconds=1)).isoformat())
+    assert read == [f"line {n}" for n in reversed(range(700))], "every line, to the oldest, past the first tail of 200"
+
+
 def test_the_endpoints_take_no_source() -> None:
     """Neither /logs nor /logs/download has a parameter that picks the agent or the node."""
     from ciris_engine.logic.adapters.api.routes import telemetry

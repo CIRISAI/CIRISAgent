@@ -306,6 +306,7 @@
     "forget_not_permitted_followup": "这是来自对父任务 {task_id} 执行的 FORGET 操作的后续思考。FORGET 操作未被允许。如果任务现已解决，下一步可能是使用 TASK_COMPLETE 将父任务标记为完成。",
     "forget_success_followup": "这是来自对父任务 {task_id} 执行的 FORGET 操作的后续思考。已成功遗忘范围 {scope} 中的键 '{key}'。如果任务现已解决，下一步可能是使用 TASK_COMPLETE 将父任务标记为完成。",
     "forget_failure_followup": "这是来自对父任务 {task_id} 执行的 FORGET 操作的后续思考。无法遗忘范围 {scope} 中的键 '{key}'。如果任务现已解决，下一步可能是使用 TASK_COMPLETE 将父任务标记为完成。",
+    "forget_not_found_followup": "这是来自对父任务 {task_id} 执行的 FORGET 操作的后续思考。范围 {scope} 中键 '{key}' 下没有存储任何内容，因此没有删除任何内容。如果任务现已解决，下一步可能是使用 TASK_COMPLETE 将父任务标记为完成。",
     "memorize_action_failed_with_reason": "MEMORIZE 操作失败：{reason}",
     "memorize_wa_required": "MEMORIZE 操作失败：身份变更需要 WA 授权",
     "recall_action_failed_with_reason": "RECALL 操作失败：{reason}",

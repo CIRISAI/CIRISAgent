@@ -295,6 +295,7 @@
     "forget_not_permitted_followup": "Wannan tunani ne na biyo baya daga aikin FORGET da aka yi a kan aikin iyaye {task_id}. Ba a yarda da aikin FORGET ba. Idan aikin yanzu ya warware, mataki na gaba zai iya zama yi wa aikin iyaye alama da TASK_COMPLETE.",
     "forget_success_followup": "Wannan tunani ne na biyo baya daga aikin FORGET da aka yi a kan aikin iyaye {task_id}. An yi nasarar manta da maɓalli '{key}' a cikin yanayin {scope}. Idan aikin yanzu ya warware, mataki na gaba zai iya zama yi wa aikin iyaye alama da TASK_COMPLETE.",
     "forget_failure_followup": "Wannan tunani ne na biyo baya daga aikin FORGET da aka yi a kan aikin iyaye {task_id}. An kasa manta da maɓalli '{key}' a cikin yanayin {scope}. Idan aikin yanzu ya warware, mataki na gaba zai iya zama yi wa aikin iyaye alama da TASK_COMPLETE.",
+    "forget_not_found_followup": "Wannan tunani ne na biyo baya daga aikin FORGET da aka yi a kan aikin iyaye {task_id}. Ba a ajiye komai a ƙarƙashin maɓalli '{key}' a cikin yanayin {scope} ba, don haka ba a share komai ba. Idan aikin yanzu ya warware, mataki na gaba zai iya zama yi wa aikin iyaye alama da TASK_COMPLETE.",
     "memorize_action_failed_with_reason": "Aikin MEMORIZE ya kasa: {reason}",
     "memorize_wa_required": "Aikin MEMORIZE ya kasa: Ana buƙatar izinin WA don canjin shaida",
     "recall_action_failed_with_reason": "Aikin RECALL ya kasa: {reason}",

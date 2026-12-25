@@ -20,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -69,19 +70,24 @@ def listed_file_problems(manifest_bytes: bytes, data_dir: Path) -> List[str]:
         return [f"the manifest is not JSON ({exc})"]
     if not isinstance(files, dict) or not files:
         return ["the manifest lists no files"]
-    problems: List[str] = []
-    for name, entry in files.items():
+
+    def problems_of(name: str, entry: Any) -> List[str]:
         expected = entry.get("sha256") if isinstance(entry, dict) else None
         if not isinstance(expected, str) or Path(name).name != name:
-            problems.append(f"{name}: not a file name with a sha256")
-            continue
+            return [f"{name}: not a file name with a sha256"]
         found = [p for p in (data_dir / name, data_dir / "localized" / name) if p.is_file()]
         if not found:
-            problems.append(f"{name}: listed by the signed manifest and missing")
-        for path in found:
-            if hashlib.sha256(path.read_bytes()).hexdigest() != expected.lower():
-                problems.append(f"{name}: differs from the signed manifest")
-    return problems
+            return [f"{name}: listed by the signed manifest and missing"]
+        return [
+            f"{name}: differs from the signed manifest"
+            for path in found
+            if hashlib.sha256(path.read_bytes()).hexdigest() != expected.lower()
+        ]
+
+    # Eight at a time. Nothing else runs until this is done, and where a virus scanner looks into every file that is
+    # opened, one after the other took 6 to 19 seconds of a start (Windows, #1473). The order of the answers is kept.
+    with ThreadPoolExecutor(max_workers=8, thread_name_prefix="accord-files") as readers:
+        return [problem for found in readers.map(problems_of, files.keys(), files.values()) for problem in found]
 
 
 def verify_accord_manifest_hybrid(

@@ -41,7 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **For apps:** `GET /v1/system/runtime/state` reads whether the assistant is paused without changing anything, which took a POST until now (CIRISAgent#1209). While a thought waits at a step, `current_step` names the step the next single step runs, and at `perform_action` `selected_action` what it will do (CIRISAgent#1483).
 - **For apps:** `GET /v1/system/llm/providers` says which provider answers the next message (`in_use`) and which is CIRIS's (`hosted`); `GET /v1/billing/credits` says when nothing is counted (`metered`); `GET /v1/consent/partnership/status` says how the last request ended (`last_request`). `POST /v1/partnership/decide` is gone; `/pending`, `/metrics` and `/history` answer that there is nothing.
 - **The traces of a new assistant's first start name it** (CIRISAgent#1423). They said role "unknown" until the next start, because tracing begins before there is a name.
-- **Trace format 4.1.0 is ready and not yet used.** The agent writes it once its server lists it, and 4.0.0 until then.
+- **Trace format 4.1.0 is ready and not yet used.** The agent writes it once its server lists it, and 4.0.0 until then. sha256 of the schema files: 4.0.0 `2c82a0df97232ac52132465b0e3b7117224928bdbe8fa8a4374b5ad735054764`, 4.1.0 `6f5c9938512e9e454db76ee8c5fd550ce178feec9a8ef09118122d939fbc762e` (CIRISAgent#1249).
 - **A release is refused when the iPhone app holds another server than the release names**, and a build when a text has lost one of its placeholders. The first check of a release has the time and the light download it needs: 3.1.2 waited for a second attempt because GitHub was slow.
 
 ## [3.1.2] - 2026-12-24

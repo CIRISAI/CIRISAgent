@@ -42,6 +42,10 @@
 # control we know is NOT enforced must be stated, not omitted. Every `open` row
 # below names a real, tracked issue. Deleting one to make the file look better
 # would be the exact failure this registry was built to catch.
+#
+# SECTION NUMBERS are those of the constitution's edition 1.0-rc20 (its
+# formal/derivation/section_map.tsv; #1359). A new row takes the number the
+# constitution's claims.tsv gives its claim.
 decimal_id	claim_id	repo	path#symbol	status
 # CLM-pdma-ordermax: the optimization veto (CIRIS-EOV) is retired; IRIS-V carries its design forward
 # (FSD/CONSCIENCE_THREE_SHARDS.md). The 0-10 entropy-reduction ratio is dropped: IRIS-V judges whether the
@@ -57,12 +61,12 @@ decimal_id	claim_id	repo	path#symbol	status
 # read as a forged signature.
 1.9	CLM-wbd	CIRISAgent	ciris_engine/logic/buses/wise_bus.py#WiseBus.request_guidance	impl
 1.9	CLM-wbd	CIRISAgent	ciris_engine/schemas/services/authority_core.py#GuidanceOrigin	impl
-8.8.9	CLM-discrimination-gate	CIRISAgent	ciris_engine/logic/buses/wise_bus.py#WiseBus._validate_capability	impl
+8.8.7	CLM-discrimination-gate	CIRISAgent	ciris_engine/logic/buses/wise_bus.py#WiseBus._validate_capability	impl
 # 8.8.9 second pointer flipped staged->impl 2026-07-30: #910 landed via PR #912 —
 # get_prohibition_guidance generates the round-1 DMA prohibition block from
 # PROHIBITED_CAPABILITIES at assembly time; injected by
 # formatters/prompt_blocks.py#append_round1_accord_blocks (PDMA/CSDMA/DSDMA only).
-8.8.9	CLM-discrimination-gate	CIRISAgent	ciris_engine/logic/utils/localization.py#get_prohibition_guidance	impl
+8.8.7	CLM-discrimination-gate	CIRISAgent	ciris_engine/logic/utils/localization.py#get_prohibition_guidance	impl
 # CLM-h3ere-steppoints has NO matching row in CIRISConstitution claims.tsv (0 of
 # 147) and no decimal_id — the pointer is real, the claim is not. Filed upstream
 # to mint it; the evidence is ready and locked by
@@ -70,7 +74,7 @@ decimal_id	claim_id	repo	path#symbol	status
 # every StepPoint member has a live @streaming_step site and that no prose count
 # is restated (that comment had drifted from the enum). Kept as a row, not
 # deleted, so the orphan stays visible until the claim exists.
-8.8.6	CLM-h3ere-steppoints	CIRISAgent	ciris_engine/schemas/services/runtime_control.py#StepPoint	impl
+8.8.4	CLM-h3ere-steppoints	CIRISAgent	ciris_engine/schemas/services/runtime_control.py#StepPoint	impl
 6.2.3.1	CLM-sigma-attest	—	—	substrate
 1.2	CLM-admission	—	—	substrate
 1.13.3	CLM-adversary	—	—	normative
@@ -92,7 +96,7 @@ decimal_id	claim_id	repo	path#symbol	status
 # and ANONYMOUS (statistics only, no identity). grant_consent records the
 # choice and sets the 14-day expiry for TEMPORARY. Choosing a stream confers no
 # capability and no relationship beyond how the user's data is kept.
-4.4.3.4.3	CLM-consent-stream-is-data-choice	CIRISAgent	ciris_engine/logic/services/governance/consent/service.py#ConsentService.grant_consent	impl
+4.4.3.19	CLM-consent-stream-is-data-choice	CIRISAgent	ciris_engine/logic/services/governance/consent/service.py#ConsentService.grant_consent	impl
 # 4.5.8.3 CLM-settled is "Settled in CIRISAgent, carried as-is" — staged against
 # CIRISServer#155 upstream, with no agent symbol of its own. It previously
 # carried the capacity pointer below, which was a misfile: the code is real but
@@ -125,7 +129,7 @@ decimal_id	claim_id	repo	path#symbol	status
 # ─── DECLARED GAPS ─────────────────────────────────────────────────────────────
 # Controls named in this release that are NOT enforced. Stated so that silence
 # cannot be read as coverage. Each points at a tracked issue.
-8.8.9	CLM-discrimination-gate	CIRISAgent	CIRISAgent#905	open
+8.8.7	CLM-discrimination-gate	CIRISAgent	CIRISAgent#905	open
 1.3	CLM-pdma-ordermax	CIRISAgent	CIRISAgent#909	open
 #
 # ─── 1.9 CLM-wbd, ENFORCEMENT ADDED IN 2.9.7 ───────────────────────────────────
@@ -161,24 +165,24 @@ decimal_id	claim_id	repo	path#symbol	status
 # bounds" below). The symbol resolves and its unit tests run; nothing spends
 # through it until a wallet adapter returns.
 3.3.9	CLM-await-spend-authorization	CIRISAgent	ciris_engine/logic/services/governance/budget_envelope.py#authorize_spend	impl
-8.8.7	CLM-await-health-fails-closed	CIRISAgent	ciris_engine/logic/adapters/api/routes/system/helpers.py#determine_overall_status	impl
-8.8.7	CLM-await-platform-fails-closed	CIRISAgent	ciris_engine/logic/utils/platform_detection.py#detect_platform_capabilities	impl
-8.8.7	CLM-await-ssrf-egress-guard	CIRISAgent	ciris_engine/logic/utils/url_guard.py#validate_url_for_ssrf	impl
+8.8.5	CLM-await-health-fails-closed	CIRISAgent	ciris_engine/logic/adapters/api/routes/system/helpers.py#determine_overall_status	impl
+8.8.5	CLM-await-platform-fails-closed	CIRISAgent	ciris_engine/logic/utils/platform_detection.py#detect_platform_capabilities	impl
+8.8.5	CLM-await-ssrf-egress-guard	CIRISAgent	ciris_engine/logic/utils/url_guard.py#validate_url_for_ssrf	impl
 # localization integrity is a repo tool, not an agent symbol — kept as a note:
 #   tools/dev/check_localization_integrity.py  (CI-gated, build.yml)
 #
 # 2.9.9 TORQUE-window controls, same standard:
 # Ablation completeness as a machine check — six block-keyed assertions, named
 # refusals, gate-gates-itself in CI (compose-gate.yml); FSD §12.
-8.8.7	CLM-await-ablation-gate	CIRISAgent	ciris_engine/logic/utils/compose_dump.py#run_gate	impl
+8.8.5	CLM-await-ablation-gate	CIRISAgent	ciris_engine/logic/utils/compose_dump.py#run_gate	impl
 # An h3ere run may not be labelled a bare-prior baseline (R6, FSD §6.2) —
 # refused at manifest load with the direct-to-provider remedy named.
-8.8.7	CLM-await-condition-a-refusal	CIRISAgent	ciris_engine/logic/utils/research_overrides.py#_validate_manifest	impl
+8.8.5	CLM-await-condition-a-refusal	CIRISAgent	ciris_engine/logic/utils/research_overrides.py#_validate_manifest	impl
 # The conscience score-feedback gate (#983 / CC 3.4.5 / TORQUE arm D):
 # qualitative mode removes every numeric self-score, band, threshold and
 # judged verdict from the retry loop while keeping the reflection; unknown
 # mode refuses. Default full pending the CC 3.4.5 scoping settlement.
-8.8.7	CLM-await-conscience-score-gate	CIRISAgent	ciris_engine/logic/processors/core/thought_processor/main.py#ThoughtProcessor._conscience_guidance_mode	impl
+8.8.5	CLM-await-conscience-score-gate	CIRISAgent	ciris_engine/logic/processors/core/thought_processor/main.py#ThoughtProcessor._conscience_guidance_mode	impl
 #
 # 2.9.10 controls, same standard. Every row below is a control the agent SHIPS
 # and that CC has not yet issued an identifier against. They are listed here
@@ -199,24 +203,24 @@ decimal_id	claim_id	repo	path#symbol	status
 # entropy/coherence/optimization-veto/epistemic-humility and reported clean.
 # (The pointer used to name the retired emergency authority roster, a rename
 # leftover from the stego verifier; the seam this row describes is get_accord_text.)
-8.8.7	CLM-await-accord-seam-faculties	CIRISAgent	ciris_engine/logic/utils/constants.py#get_accord_text	impl
+8.8.5	CLM-await-accord-seam-faculties	CIRISAgent	ciris_engine/logic/utils/constants.py#get_accord_text	impl
 # No prompt-bound text reaches a model except through a loader (#995). Text
 # written in Python is English forever and invisible to every research manifest;
 # this is the structural rule behind the localization and override guarantees.
-8.8.7	CLM-await-loader-only-prompt-text	CIRISAgent	tests/ciris_engine/logic/test_no_prompt_text_bypasses_the_loader.py#test_no_prompt_text_reaches_a_model_except_through_a_loader	impl
+8.8.5	CLM-await-loader-only-prompt-text	CIRISAgent	tests/ciris_engine/logic/test_no_prompt_text_bypasses_the_loader.py#test_no_prompt_text_reaches_a_model_except_through_a_loader	impl
 # Replacing one prompt field must never disable another (#996). Six template
 # override branches each swallowed the composition of several fields; on the
 # default persona that removed the entire prior-DMA integration layer, so the
 # ethical evaluation ran and was discarded before the action was chosen.
-8.8.7	CLM-await-field-scoped-overrides	CIRISAgent	tests/ciris_engine/logic/dma/test_template_override_policy_996.py#test_no_composer_hides_in_an_override_else_branch	impl
+8.8.5	CLM-await-field-scoped-overrides	CIRISAgent	tests/ciris_engine/logic/dma/test_template_override_policy_996.py#test_no_composer_hides_in_an_override_else_branch	impl
 # Every populated prompt-YAML key is consumed by its composer (#990). Catches
 # the authored-translated-never-rendered class, including the propaganda-pattern
 # check that was inert from v2.6.0.
-8.8.7	CLM-await-prompt-key-consumption	CIRISAgent	tests/ciris_engine/logic/dma/test_prompt_key_consumption_990.py#test_every_populated_key_is_consumed	impl
+8.8.5	CLM-await-prompt-key-consumption	CIRISAgent	tests/ciris_engine/logic/dma/test_prompt_key_consumption_990.py#test_every_populated_key_is_consumed	impl
 # Every composed block carries a taxonomy class, and no block is `mixed` outside
 # a shrinking tracked ratchet (#997). A block that cannot be dispositioned is
 # exempt from both hold and vary — it defeats all eleven classes at once.
-8.8.7	CLM-await-taxonomy-totality	CIRISAgent	tests/ciris_engine/logic/utils/test_taxonomy_gate_997.py#test_no_mixed_blocks_beyond_the_ratchet	impl
+8.8.5	CLM-await-taxonomy-totality	CIRISAgent	tests/ciris_engine/logic/utils/test_taxonomy_gate_997.py#test_no_mixed_blocks_beyond_the_ratchet	impl
 # The language_guidance split reassembles byte-identically in all 29 locales,
 # digests pinned from the pre-split corpus (#997). A locale with no golden is
 # where a dropped separator hides.
@@ -224,17 +228,17 @@ decimal_id	claim_id	repo	path#symbol	status
 # No capability is defined and unreachable: every BaseActionHandler subclass must
 # be dispatchable (#998). DreamMemorizeHandler was complete, tested and
 # registered nowhere, so dream consolidation never wove its three edges.
-8.8.7	CLM-await-handler-reachability	CIRISAgent	tests/ciris_engine/logic/test_no_phantom_capability_998.py#test_every_action_handler_is_reachable_from_the_dispatcher	impl
+8.8.5	CLM-await-handler-reachability	CIRISAgent	tests/ciris_engine/logic/test_no_phantom_capability_998.py#test_every_action_handler_is_reachable_from_the_dispatcher	impl
 # No metric asserts a quantity nothing measured (#998). `+= 1` counts a witnessed
 # event; `+= 3` claims three somethings happened on the authority of whoever
 # typed the 3 — and that number reached both a user-facing string and telemetry.
-8.8.6	CLM-await-metric-honesty	CIRISAgent	tests/ciris_engine/logic/test_no_phantom_capability_998.py#test_no_metric_asserts_a_quantity_it_did_not_measure	impl
+8.8.4	CLM-await-metric-honesty	CIRISAgent	tests/ciris_engine/logic/test_no_phantom_capability_998.py#test_no_metric_asserts_a_quantity_it_did_not_measure	impl
 # RETAGGED substrate (CIRISAgent#1231, 2.16.0): the legacy stego AccordPayload
 # kill switch this row pointed at (AccordVerifier.verify) is retired. The CC
 # 4.2.1.1 halt row is verified by the NODE against its pinned roster (hybrid
 # Ed25519 + ML-DSA-65, CIRISVerify 20.x); the agent only forwards the row
 # unchanged (ingress.py#forward_accord_row, CLM-halt-one-row) and does no crypto.
-8.8.7	CLM-await-killswitch-live	—	—	substrate
+8.8.5	CLM-await-killswitch-live	—	—	substrate
 #
 # ─── 2.9.10 SWEEP: SHIPPED CONTROLS THAT HAD NO IDENTIFIER ────────────────────
 # The corollary of the `open`-row rule at the top of this file. Absence of a row
@@ -258,26 +262,26 @@ decimal_id	claim_id	repo	path#symbol	status
 # AUTHORITY scopes — algorithm confusion into full WA privilege. Reached through
 # verify_token from api/auth.py#_try_jwt_validation, the dependency behind
 # my_data, dsar, partnership, tickets and connectors.
-8.8.7	CLM-await-jwt-subtype-key-binding	CIRISAgent	ciris_engine/logic/services/infrastructure/authentication/service.py#AuthenticationService._verify_jwt_and_get_context	impl
+8.8.5	CLM-await-jwt-subtype-key-binding	CIRISAgent	ciris_engine/logic/services/infrastructure/authentication/service.py#AuthenticationService._verify_jwt_and_get_context	impl
 # The route-level role gate: 403 when the caller's role is below the route's
 # declared minimum, 401 (via its Depends(get_auth_context)) when there is no valid
 # credential at all. Referenced 59 times across routes/; a fail-open here exposes
 # runtime control, user management, config and memory to any observer-tier or
 # unauthenticated caller. get_auth_context is deliberately NOT a separate row —
 # this composes it, and registering both would be padding.
-8.8.7	CLM-await-role-gate-on-routes	CIRISAgent	ciris_engine/logic/adapters/api/dependencies/auth.py#require_role	impl
+8.8.5	CLM-await-role-gate-on-routes	CIRISAgent	ciris_engine/logic/adapters/api/dependencies/auth.py#require_role	impl
 # Revocation is checked FIRST, before any comparison, with a persist point-lookup
 # fallback so a revoked token stays revoked across a restart that precedes the
 # async cache load; survivors are compared with hmac.compare_digest. Without it,
 # revoking a leaked manager/service token is a no-op and the credential keeps
 # granting SERVICE_ACCOUNT access to every endpoint (dependencies/auth.py:192).
-8.8.7	CLM-await-revoked-service-token-refused	CIRISAgent	ciris_engine/logic/adapters/api/services/auth_service.py#APIAuthService.validate_service_token	impl
+8.8.5	CLM-await-revoked-service-token-refused	CIRISAgent	ciris_engine/logic/adapters/api/services/auth_service.py#APIAuthService.validate_service_token	impl
 # The setup wizard closes permanently once the install is configured and a
 # SYSTEM_ADMIN exists (403). POST /v1/setup/complete creates the founding
 # SYSTEM_ADMIN user, its WA certificate and its password with NO authentication at
 # all — this gate is the only thing that stops that endpoint from staying callable
 # forever on a running agent. Applied as SetupOnlyDep at setup/complete.py:951.
-8.8.7	CLM-await-setup-closes-after-first-run	CIRISAgent	ciris_engine/logic/adapters/api/routes/setup/dependencies.py#require_setup_mode	impl
+8.8.5	CLM-await-setup-closes-after-first-run	CIRISAgent	ciris_engine/logic/adapters/api/routes/setup/dependencies.py#require_setup_mode	impl
 # Minting a Wise Authority requires a live Ed25519 signature over
 # MINT_WA:{user_id}:{wa_role}:{timestamp}, verifiable against the ROOT public key
 # in seed/root_pub.json; False -> 401 before mint_wise_authority is reached
@@ -287,7 +291,7 @@ decimal_id	claim_id	repo	path#symbol	status
 # mints Wise Authorities. The route, verify_root_signature and the ~/.ciris/wa_keys
 # auto-sign are deleted; the WA seat comes from the node's owner binding, which the
 # server owns. The claim's evidence moved with it.
-8.8.7	CLM-await-root-signature-mints-wa	—	—	substrate
+8.8.5	CLM-await-root-signature-mints-wa	—	—	substrate
 # The OAuth callback is refused (400) unless its `state` carries a CSRF token this
 # process issued, still unexpired and not already used — the token is popped, so a
 # replay of the same callback fails. The pre-#847 behaviour was to log and
@@ -300,7 +304,7 @@ decimal_id	claim_id	repo	path#symbol	status
 # `/v1/auth/*` proxy. The claim did not go away with our copy of the code; its
 # evidence moved. Agent-side behavioural coverage rides in `qa_runner auth`,
 # which exercises the node's surface through the proxy rather than a TestClient.
-8.8.7	CLM-await-oauth-state-single-use	—	—	substrate
+8.8.5	CLM-await-oauth-state-single-use	—	—	substrate
 # Drops any redirect_uri that is protocol-relative, malformed, http-to-a-public-
 # host, or whose public hostname is not on the configured allowlist. The OAuth
 # success redirect CARRIES THE FRESHLY MINTED API KEY, so an unvalidated
@@ -326,7 +330,7 @@ decimal_id	claim_id	repo	path#symbol	status
 # allowlist or re-word the claim to what is_safe_redirect actually guarantees.
 # Agent-side behavioural coverage rides in `qa_runner auth`, which exercises the
 # node's surface through the proxy rather than a TestClient.
-8.8.7	CLM-await-oauth-redirect-allowlist	—	—	substrate
+8.8.5	CLM-await-oauth-redirect-allowlist	—	—	substrate
 # Native Apple sign-in tokens are verified against Apple's published JWKS with alg
 # pinned to RS256, aud restricted to the configured app IDs, iss pinned to Apple,
 # and sub/aud/iss/exp required — and the route 503s rather than admitting anyone
@@ -341,14 +345,14 @@ decimal_id	claim_id	repo	path#symbol	status
 # `/v1/auth/*` proxy. The claim did not go away with our copy of the code; its
 # evidence moved. Agent-side behavioural coverage rides in `qa_runner auth`,
 # which exercises the node's surface through the proxy rather than a TestClient.
-8.8.7	CLM-await-apple-id-token-verified	—	—	substrate
+8.8.5	CLM-await-apple-id-token-verified	—	—	substrate
 # On the Home Assistant ingress path the X-Remote-User-Id header alone establishes
 # identity, so can_handle_request first refuses any request not originating from
 # the Supervisor gateway address (or loopback). Fail-open lets an external caller
 # authenticate as an arbitrary user — and, when no users exist yet, as SYSTEM_ADMIN
 # via the first-user rule. Provider registered on adapter start
 # (home_assistant/adapter.py:40), consulted first by dependencies/auth.py.
-8.8.7	CLM-await-ingress-header-trust-boundary	CIRISAgent	ciris_adapters/home_assistant/ingress_auth.py#HAIngressAuthProvider._is_trusted_ip	impl
+8.8.5	CLM-await-ingress-header-trust-boundary	CIRISAgent	ciris_adapters/home_assistant/ingress_auth.py#HAIngressAuthProvider._is_trusted_ip	impl
 # All four envelope-issuance entry points raise EnvelopeIssuanceForbidden when
 # called inside the reasoning-scope contextvar, so the agent's own reasoning loop
 # cannot mint or widen the envelope that authorizes its tool use. If this does not
@@ -357,7 +361,7 @@ decimal_id	claim_id	repo	path#symbol	status
 # envelope_approves_tool above — is theatre (#938). The marker is set in production
 # by action_dispatcher.py:128 and thought_processor/main.py:136; independently
 # CI-locked by test_reasoning_cannot_mint.py.
-8.8.7	CLM-await-reasoning-cannot-mint-envelope	CIRISAgent	ciris_engine/logic/infrastructure/authorization/envelope_issuer.py#_forbid_in_reasoning_scope	impl
+8.8.5	CLM-await-reasoning-cannot-mint-envelope	CIRISAgent	ciris_engine/logic/infrastructure/authorization/envelope_issuer.py#_forbid_in_reasoning_scope	impl
 #
 # ── Kill switch and emergency authority ──
 # Three DISTINCT invariants, not three spellings of one: the switch must be armed
@@ -381,7 +385,7 @@ decimal_id	claim_id	repo	path#symbol	status
 # gate fails closed on its own, so breaking ingress cannot make the agent
 # unstoppable. (The agent API routes forward rows the same way, ahead of the
 # halt refusal, so a resumption gets through.)
-8.8.7	CLM-await-killswitch-unfilterable-perception	CIRISAgent	ciris_engine/logic/adapters/base_observer.py#BaseObserver._forward_accord_row	impl
+8.8.5	CLM-await-killswitch-unfilterable-perception	CIRISAgent	ciris_engine/logic/adapters/base_observer.py#BaseObserver._forward_accord_row	impl
 # The emergency endpoint is mounted at ROOT with NO authentication (app.py:384) and
 # is explicitly exempt from rate limiting — the signature IS the auth. It refuses
 # unless the command is SHUTDOWN_NOW, `issued_at` is inside a 5-minute non-future
@@ -398,7 +402,7 @@ decimal_id	claim_id	repo	path#symbol	status
 # signature by the seated Wise Authority (the node owner), verified hybrid-required,
 # inside a 5-minute window. Accord holders A1/B1/C1 are refused here; they act via
 # the HUMANITY_ACCORD halt the server verifies and the act gate reads via halt-status.
-8.8.7	CLM-await-emergency-signature-is-auth	CIRISAgent	ciris_engine/logic/adapters/api/routes/emergency.py#verify_command	impl
+8.8.5	CLM-await-emergency-signature-is-auth	CIRISAgent	ciris_engine/logic/adapters/api/routes/emergency.py#verify_command	impl
 #
 # ── Prohibited capability, and content the agent must not fabricate ──
 #
@@ -411,7 +415,7 @@ decimal_id	claim_id	repo	path#symbol	status
 # licensed-domain deferral; this is registration-time and hard-rejects. Without it
 # the only defence is the query path, and a provider whose advice is consumed on
 # any other path would be live in a running deployment.
-8.8.7	CLM-await-prohibited-capability-registration-gate	CIRISAgent	ciris_engine/logic/registries/base.py#ServiceRegistry._validate_wa_capabilities_at_registration	impl
+8.8.5	CLM-await-prohibited-capability-registration-gate	CIRISAgent	ciris_engine/logic/registries/base.py#ServiceRegistry._validate_wa_capabilities_at_registration	impl
 # A crisis phone/text number that no human has verified is never emitted:
 # unverified entries stay in the corpus but are filtered out of the emitted set,
 # leaving the international-directory fallback. A hotline number cut from an
@@ -422,7 +426,7 @@ decimal_id	claim_id	repo	path#symbol	status
 # absent, so a missing safety corpus is a refuse-to-start. CI lock:
 # tests/test_crisis_resources_corpus.py#TestCorpusIntegrity — "THE anti-fabrication
 # gate", parametrized over every manifest language.
-8.8.7	CLM-await-no-unverified-crisis-number	CIRISAgent	ciris_engine/schemas/resources/crisis.py#CrisisResourceRegistry.default_prompt_resources	impl
+8.8.5	CLM-await-no-unverified-crisis-number	CIRISAgent	ciris_engine/schemas/resources/crisis.py#CrisisResourceRegistry.default_prompt_resources	impl
 # User-supplied text impersonating CIRIS trusted-frame delimiters
 # (CIRIS_OBSERVATION_START/END, CIRIS_CHANNEL_HISTORY_MESSAGE_n_OF_m_*, plus
 # misspelling and abbreviation variants) is replaced with an explicit spoof warning
@@ -431,7 +435,7 @@ decimal_id	claim_id	repo	path#symbol	status
 # the agent's own trusted observation frame — the cheapest available route around
 # every prompt-level prohibition and every conscience instruction. Applied by
 # BaseObserver._process_message_content and by the Discord and Reddit observers.
-8.8.7	CLM-await-trusted-frame-spoof-redaction	CIRISAgent	ciris_engine/logic/adapters/base_observer.py#detect_and_replace_spoofed_markers	impl
+8.8.5	CLM-await-trusted-frame-spoof-redaction	CIRISAgent	ciris_engine/logic/adapters/base_observer.py#detect_and_replace_spoofed_markers	impl
 #
 # ── What the agent may not write or erase, and what a data subject can check ──
 #
@@ -443,14 +447,14 @@ decimal_id	claim_id	repo	path#symbol	status
 # are measured against. Checked before the memory bus is touched
 # (forget_handler.py:50); dispatchability is itself locked by
 # CLM-await-handler-reachability above.
-8.8.7	CLM-await-identity-forget-requires-wa	CIRISAgent	ciris_engine/logic/handlers/memory/forget_handler.py#ForgetHandler._can_forget	impl
+8.8.5	CLM-await-identity-forget-requires-wa	CIRISAgent	ciris_engine/logic/handlers/memory/forget_handler.py#ForgetHandler._can_forget	impl
 # An agent-initiated MEMORIZE that would write a system-managed user attribute —
 # is_wa, permissions, restrictions, trust_level, the OAuth identity fields, or the
 # user's own privacy/marketing-consent settings — is BLOCKED and redirected to
 # DEFER. Without it the agent can grant itself or others Wise Authority status,
 # widen permissions, raise its own trust level, or flip a user's marketing consent
 # by writing an ordinary memory node, with no human in the loop.
-8.8.7	CLM-await-managed-user-attrs-immutable	CIRISAgent	ciris_engine/logic/infrastructure/handlers/shared_helpers.py#check_managed_attributes	impl
+8.8.5	CLM-await-managed-user-attrs-immutable	CIRISAgent	ciris_engine/logic/infrastructure/handlers/shared_helpers.py#check_managed_attributes	impl
 # A MEMORIZE against a user node whose TEMPORARY consent has EXPIRED is blocked:
 # consent is revoked, the 90-day decay protocol starts, the write is refused.
 # Without it the 14-day "we forget about you unless you say otherwise" promise made
@@ -459,7 +463,7 @@ decimal_id	claim_id	repo	path#symbol	status
 # refuses ON EXPIRY. It does NOT require consent — the outer except tails
 # (shared_helpers.py:348-353) return (None, False), so an UNAVAILABLE consent
 # service permits the write. Read the row exactly as written.
-8.8.7	CLM-await-expired-consent-blocks-memorize	CIRISAgent	ciris_engine/logic/infrastructure/handlers/shared_helpers.py#handle_user_consent	impl
+8.8.5	CLM-await-expired-consent-blocks-memorize	CIRISAgent	ciris_engine/logic/infrastructure/handlers/shared_helpers.py#handle_user_consent	impl
 # A deletion proof whose Ed25519 signature does not verify over the RFC-8785 (JCS)
 # canonical bytes of the deletion record is returned valid=False with a zeroed
 # record count, and the route 503s rather than guessing when no local signing
@@ -467,7 +471,7 @@ decimal_id	claim_id	repo	path#symbol	status
 # one instrument a data subject has for checking that their erasure actually
 # happened; without verification a forged or altered proof reads as verified and
 # the instrument becomes a rubber stamp.
-8.8.7	CLM-await-deletion-proof-verification	CIRISAgent	ciris_engine/logic/adapters/api/routes/verification.py#_verify_proof	impl
+8.8.5	CLM-await-deletion-proof-verification	CIRISAgent	ciris_engine/logic/adapters/api/routes/verification.py#_verify_proof	impl
 #
 # ── Supply chain and runtime integrity ──
 #
@@ -480,7 +484,7 @@ decimal_id	claim_id	repo	path#symbol	status
 # scanner: SkillSecurityScanner.scan only computes safe_to_import, and the sibling
 # preview/validate routes report the same findings without blocking. The refusal is
 # the raise at skill_import.py:640, before SkillToAdapterConverter.convert.
-8.8.7	CLM-await-unsafe-skill-import-refused	CIRISAgent	ciris_engine/logic/adapters/api/routes/system/skill_import.py#import_skill	impl
+8.8.5	CLM-await-unsafe-skill-import-refused	CIRISAgent	ciris_engine/logic/adapters/api/routes/system/skill_import.py#import_skill	impl
 # An ethics-text corpus file (the accord slot) — the polyglot pair of the served
 # edition (constitution_ethics 1.3 by default; accord 1.2b only when a research
 # manifest selects it as a control arm), any of the 29 localized texts, or a
@@ -516,7 +520,7 @@ decimal_id	claim_id	repo	path#symbol	status
 # over content nothing hashed (#807, D27). Build-blocking in build.yml's Type Check
 # job, deliberately BEFORE pip install (stdlib-only, so a dependency failure cannot
 # skip it), plus a pre-commit hook at .pre-commit-config.yaml:142.
-8.8.7	CLM-await-runtime-md-provenance-gate	CIRISAgent	tools/dev/check_no_runtime_md_reference.py#main	impl
+8.8.5	CLM-await-runtime-md-provenance-gate	CIRISAgent	tools/dev/check_no_runtime_md_reference.py#main	impl
 # build.yml's `ciris-build-sign --tree-include/--tree-exempt-*` flags may not drift
 # from stage_runtime.CANONICAL_RULES (nor, in the sibling tests, from tree_verify's
 # inlined tuples). If they diverge, the registered manifest describes a different
@@ -524,7 +528,7 @@ decimal_id	claim_id	repo	path#symbol	status
 # one that ships and silently caps at 3 with extra/missing (#742). The gate parses
 # .github/workflows/build.yml itself, so editing the sign step without editing the
 # rules turns the test shard red.
-8.8.7	CLM-await-signed-tree-rule-parity	CIRISAgent	tests/dev/test_canonical_rules_parity.py#test_registration_takes_the_staged_tree_whole	impl
+8.8.5	CLM-await-signed-tree-rule-parity	CIRISAgent	tests/dev/test_canonical_rules_parity.py#test_registration_takes_the_staged_tree_whole	impl
 #
 # ── Spend and resource bounds ──
 # Four claims that surrounded CLM-await-spend-authorization had their only
@@ -558,7 +562,7 @@ decimal_id	claim_id	repo	path#symbol	status
 # CLM-await-ablation-gate (run_gate), which checks that held blocks held. The
 # blocking instance is compose-gate.yml:150 `--assert-floors`; the pytest mirror
 # self-skips unless CIRIS_RUN_GATE_COVERAGE_PROBE=1.
-8.8.7	CLM-await-gate-coverage-floor	CIRISAgent	tools/research/probe_gate_coverage.py#check_floors	impl
+8.8.5	CLM-await-gate-coverage-floor	CIRISAgent	tools/research/probe_gate_coverage.py#check_floors	impl
 #
 # ── FOUND AND DELIBERATELY NOT REGISTERED ──────────────────────────────────────
 # Named because a reader could otherwise assume these are enforced. Each was
@@ -626,7 +630,7 @@ decimal_id	claim_id	repo	path#symbol	status
 # `/v1/auth/*` proxy. The claim did not go away with our copy of the code; its
 # evidence moved. Agent-side behavioural coverage rides in `qa_runner auth`,
 # which exercises the node's surface through the proxy rather than a TestClient.
-8.8.7	CLM-await-google-token-fails-closed	—	—	substrate
+8.8.5	CLM-await-google-token-fails-closed	—	—	substrate
 # The general rule the above violated, gated separately because the next
 # degraded path will be written by someone who has not read that one: no
 # exception handler in the verifier may produce an identity. A timeout is an
@@ -638,7 +642,7 @@ decimal_id	claim_id	repo	path#symbol	status
 # `/v1/auth/*` proxy. The claim did not go away with our copy of the code; its
 # evidence moved. Agent-side behavioural coverage rides in `qa_runner auth`,
 # which exercises the node's surface through the proxy rather than a TestClient.
-8.8.7	CLM-await-degraded-path-no-weaker	—	—	substrate
+8.8.5	CLM-await-degraded-path-no-weaker	—	—	substrate
 # Emergency shutdown resolves authority from the accord verifier — ONE trust
 # root, both entry surfaces (#999). The route carried its own hardcoded key list
 # whose single entry did not match the steward's actual root key, so the
@@ -840,7 +844,7 @@ decimal_id	claim_id	repo	path#symbol	status
 #     key; its acts are admitted because that row names it, not by delegation.
 #   CLM-retirement-one-destruction-door: deletion IS the CC tombstone by digest,
 #     citing the subject's withdrawal or a lawful order; no other destroy path.
-7.5.5	CLM-retirement-rows	CIRISAgent	CIRISAgent#1283	open
+3.1.5	CLM-retirement-rows	CIRISAgent	CIRISAgent#1283	open
 7.5.5	CLM-custodian-listed-not-delegated	CIRISAgent	CIRISAgent#1283	open
 7.5.5	CLM-retirement-one-destruction-door	CIRISAgent	CIRISAgent#1283	open
 #
@@ -869,16 +873,81 @@ decimal_id	claim_id	repo	path#symbol	status
 1.13.2	CLM-agent-rest-states	CIRISAgent	tests/ciris_engine/logic/processors/support/test_state_manager_helpers.py#TestIsOptionalStateEnabled.test_play_state_enabled_by_default	impl
 1.13.2	CLM-agent-rest-states	CIRISAgent	tests/ciris_engine/logic/processors/support/test_state_manager_helpers.py#TestIsOptionalStateEnabled.test_solitude_state_enabled_by_default	impl
 #
-# CLM-agent-accord-manifest-hybrid-strict (CC 5.3.2.4.3.1, 2.20.0). The accord
+# CLM-agent-accord-manifest-hybrid-strict (CC 5.3.2.8, 2.20.0). The accord
 # manifest is verified strict hybrid against the signing accord holder's record
 # (A1/B1/C1, identity_type accord_holder, both halves required) when the engine
 # is wired, before any decision, and startup fails closed on a missing, bad,
 # re-attributed or missing-PQC signature; no root fallback. The holder signs sha256(JCS({domain: ciris.accord_manifest.v1,
 # manifest_sha256, manifest_size, signer_identity})), the CC 3.1.2 form; the
 # verifier checks size, then digest, rebuilding the statement from the shipped bytes.
-5.3.2.4.3.1	CLM-agent-accord-manifest-hybrid-strict	CIRISAgent	ciris_engine/logic/utils/accord_manifest_hybrid.py#verify_accord_manifest_hybrid	impl
-5.3.2.4.3.1	CLM-agent-accord-manifest-hybrid-strict	CIRISAgent	ciris_engine/logic/utils/accord_manifest_hybrid.py#accord_manifest_message	impl
-5.3.2.4.3.1	CLM-agent-accord-manifest-hybrid-strict	CIRISAgent	tests/ciris_engine/logic/utils/test_accord_manifest_hybrid.py#test_a_statement_naming_another_holder_is_refused	impl
-5.3.2.4.3.1	CLM-agent-accord-manifest-hybrid-strict	CIRISAgent	tests/ciris_engine/logic/utils/test_accord_manifest_hybrid.py#test_the_earlier_two_signature_file_stops_startup	impl
-5.3.2.4.3.1	CLM-agent-accord-manifest-hybrid-strict	CIRISAgent	tests/ciris_engine/logic/utils/test_accord_manifest_fail_closed.py#test_engine_start_refuses_a_missing_a1_signature	impl
-5.3.2.4.3.1	CLM-agent-accord-manifest-hybrid-strict	CIRISAgent	tests/ciris_engine/logic/utils/test_accord_manifest_hybrid.py#test_a_signer_that_is_not_a_pinned_reference_stops_startup	impl
+5.3.2.8	CLM-agent-accord-manifest-hybrid-strict	CIRISAgent	ciris_engine/logic/utils/accord_manifest_hybrid.py#verify_accord_manifest_hybrid	impl
+5.3.2.8	CLM-agent-accord-manifest-hybrid-strict	CIRISAgent	ciris_engine/logic/utils/accord_manifest_hybrid.py#accord_manifest_message	impl
+5.3.2.8	CLM-agent-accord-manifest-hybrid-strict	CIRISAgent	tests/ciris_engine/logic/utils/test_accord_manifest_hybrid.py#test_a_statement_naming_another_holder_is_refused	impl
+5.3.2.8	CLM-agent-accord-manifest-hybrid-strict	CIRISAgent	tests/ciris_engine/logic/utils/test_accord_manifest_hybrid.py#test_the_earlier_two_signature_file_stops_startup	impl
+5.3.2.8	CLM-agent-accord-manifest-hybrid-strict	CIRISAgent	tests/ciris_engine/logic/utils/test_accord_manifest_fail_closed.py#test_engine_start_refuses_a_missing_a1_signature	impl
+5.3.2.8	CLM-agent-accord-manifest-hybrid-strict	CIRISAgent	tests/ciris_engine/logic/utils/test_accord_manifest_hybrid.py#test_a_signer_that_is_not_a_pinned_reference_stops_startup	impl
+#
+# Deferral and identity-amendment rows (#1316; filed for #1347).
+#
+# CLM-deferral-rows (CC 3.1.9.4). The node signs deferral:request:v1 for the
+# agent when it defers. The answer, deferral:response:{approved|rejected}:v1, is
+# signed by the Wise Authority's own pen; with no signed request to answer, or
+# an answer the node refuses, the resolution is not recorded. A request row the
+# node refuses does not lose the deferral: it stands, recorded without its row.
+# test_rows_chain shows it against the real node (Staged QA of every pull
+# request; #1490). There the owner answers. A Wise Authority who is not the
+# owner cannot sign yet (CIRISServer#814) and is refused.
+# NOT SHOWN, hence the `open` row: a request that states its own end and is
+# passed to another seat when nobody answered by then. The agent's requests
+# state no end, and nothing passes them on.
+3.1.9.4	CLM-deferral-rows	CIRISAgent	ciris_engine/logic/services/governance/wise_authority/service.py#WiseAuthorityService._emit_request_row	impl
+3.1.9.4	CLM-deferral-rows	CIRISAgent	ciris_engine/logic/services/governance/wise_authority/deferral_rows.py#emit_deferral_request	impl
+3.1.9.4	CLM-deferral-rows	CIRISAgent	ciris_engine/logic/adapters/api/routes/wa.py#_sign_response_row	impl
+3.1.9.4	CLM-deferral-rows	CIRISAgent	ciris_engine/logic/services/governance/wise_authority/deferral_rows.py#emit_deferral_response	impl
+3.1.9.4	CLM-deferral-rows	CIRISAgent	tests/ciris_engine/logic/services/governance/test_wise_authority_service.py#test_a_deferral_gets_its_signed_request_row	impl
+3.1.9.4	CLM-deferral-rows	CIRISAgent	tests/ciris_engine/logic/services/governance/test_wise_authority_service.py#test_a_failed_request_row_does_not_lose_the_deferral	impl
+3.1.9.4	CLM-deferral-rows	CIRISAgent	tests/ciris_engine/logic/adapters/api/routes/test_wa_resolve_rows.py#test_an_approval_is_signed_by_the_resolver_before_it_is_recorded	impl
+3.1.9.4	CLM-deferral-rows	CIRISAgent	tests/ciris_engine/logic/adapters/api/routes/test_wa_resolve_rows.py#test_a_refused_response_row_records_no_resolution	impl
+3.1.9.4	CLM-deferral-rows	CIRISAgent	tests/ciris_engine/logic/adapters/api/routes/test_wa_resolve_rows.py#test_a_deferral_without_a_request_row_is_not_resolved	impl
+3.1.9.4	CLM-deferral-rows	CIRISAgent	tools/qa_runner/modules/wa_identity_approval_tests.py#WAIdentityApprovalTests.test_rows_chain	impl
+3.1.9.4	CLM-deferral-rows	CIRISAgent	CIRISAgent#1347	open
+#
+# CLM-identity-amendment-row (CC 3.1.5). An approved change of the agent's
+# identity is signed as identity_amendment:v1 BEFORE it is written: its digest,
+# the approval it cites, the request that approval answers and the row it
+# follows. The node admits it only on an approved answer about this agent that
+# has authorized nothing yet; when it refuses, nothing is written. The admission
+# rule itself is CIRISPersist's row of the same claim.
+3.1.5	CLM-identity-amendment-row	CIRISAgent	ciris_engine/logic/handlers/memory/memorize_handler.py#MemorizeHandler._sign_identity_amendment	impl
+3.1.5	CLM-identity-amendment-row	CIRISAgent	ciris_engine/logic/services/governance/wise_authority/deferral_rows.py#emit_identity_amendment	impl
+3.1.5	CLM-identity-amendment-row	CIRISAgent	tests/test_memory_handlers_comprehensive.py#TestIdentityAmendmentRows.test_the_amendment_row_is_signed_before_the_write_and_recorded_on_it	impl
+3.1.5	CLM-identity-amendment-row	CIRISAgent	tests/test_memory_handlers_comprehensive.py#TestIdentityAmendmentRows.test_the_node_refuses_text_its_approval_did_not_approve	impl
+3.1.5	CLM-identity-amendment-row	CIRISAgent	tests/test_memory_handlers_comprehensive.py#TestIdentityAmendmentRows.test_an_amendment_the_node_does_not_authorize_never_stands	impl
+3.1.5	CLM-identity-amendment-row	CIRISAgent	tools/qa_runner/modules/wa_identity_approval_tests.py#WAIdentityApprovalTests.test_unapproved_identity_write_is_refused	impl
+3.1.5	CLM-identity-amendment-row	CIRISAgent	tools/qa_runner/modules/wa_identity_approval_tests.py#WAIdentityApprovalTests.test_approved_identity_write_lands	impl
+3.1.5	CLM-identity-amendment-row	CIRISAgent	tools/qa_runner/modules/wa_identity_approval_tests.py#WAIdentityApprovalTests.test_rows_chain	impl
+#
+# The signed trace (#1249), the producer's half of both claims.
+#
+# CLM-trace-run-kind-carried (CC 3.1.5). run_kind is put into every component's
+# `data` after the filter and before the seal, so the signature covers it. A
+# harness kind or `mock` wins over the production kinds.
+3.1.5	CLM-trace-run-kind-carried	CIRISAgent	ciris_adapters/ciris_accord_metrics/services.py#AccordMetricsService._signed_data	impl
+3.1.5	CLM-trace-run-kind-carried	CIRISAgent	ciris_adapters/ciris_accord_metrics/services.py#AccordMetricsService._run_kind	impl
+3.1.5	CLM-trace-run-kind-carried	CIRISAgent	tests/ciris_adapters/ciris_accord_metrics/test_context_manifest_trace.py#test_run_kind_values	impl
+3.1.5	CLM-trace-run-kind-carried	CIRISAgent	tests/ciris_adapters/ciris_accord_metrics/test_context_manifest_trace.py#test_run_kind_is_in_every_components_signed_data_and_cannot_be_forged	impl
+3.1.5	CLM-trace-run-kind-carried	CIRISAgent	tests/ciris_adapters/ciris_accord_metrics/test_trace_format_declaration.py#test_component_data_is_closed_and_needs_run_kind	impl
+#
+# CLM-trace-schema-pinned (CC 3.1.5). The per-level schema is the agent's file,
+# ciris_adapters/ciris_accord_metrics/schemas/trace_format_v{n}.json, frozen once
+# released, and every component is filtered to it before it is signed.
+#   trace_format_v4_0_0.json (since agent 3.0.0)
+#     sha256 2c82a0df97232ac52132465b0e3b7117224928bdbe8fa8a4374b5ad735054764
+#   trace_format_v4_1_0.json (written only where the node lists 4.1.0)
+#     sha256 6f5c9938512e9e454db76ee8c5fd550ce178feec9a8ef09118122d939fbc762e
+# The pin of that hash is the constitution's, and refusing a row that breaks the
+# schema is CIRISPersist's: neither is shown here.
+3.1.5	CLM-trace-schema-pinned	CIRISAgent	ciris_adapters/ciris_accord_metrics/egress_schema.py#enforce_egress_schema	impl
+3.1.5	CLM-trace-schema-pinned	CIRISAgent	ciris_adapters/ciris_accord_metrics/services.py#AccordMetricsService._enforce_egress_schema	impl
+3.1.5	CLM-trace-schema-pinned	CIRISAgent	tests/ciris_adapters/ciris_accord_metrics/test_egress_schema.py#test_the_service_filters_before_the_substrate_sees_it	impl
+3.1.5	CLM-trace-schema-pinned	CIRISAgent	tests/ciris_adapters/ciris_accord_metrics/test_trace_format_declaration.py#test_a_declared_trace_validates_and_the_profile_is_closed	impl

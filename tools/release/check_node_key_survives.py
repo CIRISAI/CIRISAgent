@@ -42,7 +42,6 @@ sys.path.insert(0, str(ROOT))
 
 import httpx  # noqa: E402
 
-from ciris_engine.desktop_server import ask_to_stop  # noqa: E402
 from tools.qa_runner.node_claim import claim_like_the_wizard  # noqa: E402
 
 NODE_PORT = 4243
@@ -51,6 +50,7 @@ BASE, NODE = f"http://127.0.0.1:{PORT}", f"http://127.0.0.1:{NODE_PORT}"
 USER, PASSWORD = "key-survival-owner", "Key-Survival-12345"  # test values for this scratch home only
 KEY_IDS = ("node_key_id", "key_id", "key_material_key_id")
 WINDOWS = os.name == "nt"
+ASK_TO_STOP = f"from ciris_engine.desktop_server import ask_to_stop; print('asked to stop:', ask_to_stop({PORT}))"
 
 
 class CheckFailed(RuntimeError):
@@ -97,10 +97,11 @@ class Agent:
             if _busy(port):
                 raise CheckFailed(f":{port} is in use; refusing to clash with another process")
         self.log = log
+        self.python = argv[0]
+        self.env = {**_env(home), **(extra or {})}
         with log.open("wb") as fh:
             self.proc = subprocess.Popen(
-                argv, cwd=str(cwd), env={**_env(home), **(extra or {})}, stdin=subprocess.DEVNULL, stdout=fh,
-                stderr=subprocess.STDOUT,
+                argv, cwd=str(cwd), env=self.env, stdin=subprocess.DEVNULL, stdout=fh, stderr=subprocess.STDOUT,
                 start_new_session=not WINDOWS,
             )
 
@@ -140,7 +141,9 @@ class Agent:
         """Tell it to stop, as the app does on Windows and a terminal elsewhere. What was wrong with the stop."""
         wrong: List[str] = []
         if self.proc.poll() is None and WINDOWS:
-            ask_to_stop(PORT)  # as our launcher does when the window closes; whether it goes is seen below
+            # As the launcher does when the window closes, by its own code. In the agent's Python: this one has none
+            # of its packages. Whether the agent goes is seen below.
+            subprocess.run([self.python, "-c", ASK_TO_STOP], cwd=str(ROOT), env=self.env, timeout=120)
         elif self.proc.poll() is None:
             os.killpg(self.proc.pid, signal.SIGINT)
         try:

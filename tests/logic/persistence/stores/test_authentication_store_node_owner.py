@@ -89,6 +89,21 @@ class TestListWaCertificatesSkipsNodeOwner:
             assert store.list_wa_certificates(active_only=False) == []
 
 
+class TestWhoMayAnswerIsCountedWithTheOwner:
+    def test_the_owner_alone_is_one(self):
+        """The Wise Authority's page said 0 to an owner, because no list of certificates holds the node's row."""
+        engine = _engine_returning({"root": [_node_owner_row()], "observer": [_classic_row(role="observer")]})
+        with patch.object(store, "_get_engine", return_value=engine):
+            assert store.count_who_may_answer() == 1
+
+    def test_everybody_counts_once_and_an_observer_not(self):
+        admin = {**_node_owner_row(), "wa_id": "wa-authority-somebody", "role": "authority"}
+        own = _classic_row(role="authority")
+        rows = {"root": [_node_owner_row(), _node_owner_row()], "authority": [admin, own], "observer": [_classic_row()]}
+        with patch.object(store, "_get_engine", return_value=_engine_returning(rows)):
+            assert store.count_who_may_answer() == 3
+
+
 class TestGetWaByOauthFallbackSkipsNodeOwner:
     def test_oauth_fallback_scan_survives_node_owner(self):
         """The linked-identity fallback scan must not choke on a node-owner row."""

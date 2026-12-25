@@ -846,6 +846,15 @@ def list_wa_certificates(active_only: bool) -> List[WACertificate]:
     return [_row_to_wa(r) for r in rows if _is_brain_wa_row(r)]
 
 
+def count_who_may_answer() -> int:
+    """How many people may answer a deferral here: the owner, the admins, and the Wise Authorities of the agent's own.
+
+    Whom the node has seated (wa-root-…) is no WACertificate and is in no list of them, the owner included. The Wise
+    Authority's page counted such a list and said 0 to the owner, who is the Wise Authority of their own agent.
+    """
+    return len({str(row.get("wa_id")) for role in ("root", "authority") for row in _list_active_by_role(role)})
+
+
 def get_certificate_counts() -> Dict[str, int]:
     """Get counts of certificates by status and role.
 

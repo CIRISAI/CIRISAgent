@@ -1666,8 +1666,7 @@ async def _deferred(service, task_id: str, occurrence: str = "default") -> str:
 async def test_the_figures_on_the_page_are_read_from_the_store(wise_authority_service, monkeypatch):
     """It said one Wise Authority whenever the service was up, the open deferrals as those of the last day, and an
     answer after 0 minutes (CIRISAgent#1206)."""
-    roster = [MagicMock(role=r) for r in (WARole.ROOT, WARole.AUTHORITY, WARole.OBSERVER)]
-    wise_authority_service.auth_service.list_was = AsyncMock(return_value=roster)
+    wise_authority_service.auth_service.count_who_may_answer = AsyncMock(return_value=2)
     figures = await wise_authority_service.status_figures()
     assert (figures.active_was, figures.deferrals_24h, figures.average_resolution_time_minutes) == (2, 0, None)
 

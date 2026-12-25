@@ -1185,6 +1185,10 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
         """List Wise Authority identities."""
         return await self._list_all_was(active_only=active_only)
 
+    async def count_who_may_answer(self) -> int:
+        """How many may answer a deferral, the node's owner and admins included (they are in no `list_was`)."""
+        return authentication_store.count_who_may_answer()
+
     # Original verify_token implementation (renamed for internal use)
     async def _verify_token_internal(self, token: Optional[str]) -> Optional[AuthorizationContext]:
         """Authenticate request and return auth context."""

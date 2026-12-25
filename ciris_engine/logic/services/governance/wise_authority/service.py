@@ -1148,7 +1148,7 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
 
     async def status_figures(self) -> WAStatusFigures:
         """How many Wise Authorities there are, what was deferred lately, and how long an answer takes."""
-        roster = await self.auth_service.list_was(active_only=True)
+        may_answer = await self.auth_service.count_who_may_answer()
         day_ago, lately, took = self._now() - timedelta(hours=24), 0, []
         for _, record in self._deferral_records():
             made = parse_iso_timestamp(str(record.get("created_at") or "") or None)
@@ -1164,7 +1164,7 @@ class WiseAuthorityService(BaseService, WiseAuthorityServiceProtocol):
             if answered is not None:
                 took.append(max(0.0, (answered - made).total_seconds() / 60))
         return WAStatusFigures(
-            active_was=sum(wa.role in (WARole.ROOT, WARole.AUTHORITY) for wa in roster),
+            active_was=may_answer,
             deferrals_24h=lately,
             average_resolution_time_minutes=round(sum(took) / len(took), 1) if took else None,
         )

@@ -4790,7 +4790,7 @@
     "approval_notify_waiting": "مساعد الذكاء الاصطناعي في انتظار ردّك",
     "approval_notify_summary_title": "{count} موافقة في انتظارك",
     "approval_notify_summary_body": "مساعد الذكاء الاصطناعي متوقف بانتظار {count} من القرارات. افتح CIRIS لمراجعتها.",
-    "status_connecting": "Connecting...",
+    "status_connecting": "جارٍ الاتصال...",
     "status_agent_state": "حالة مساعد الذكاء الاصطناعي: {state}",
     "status_agent_ready_timeout": "لا يزال مساعد الذكاء الاصطناعي في طور البدء؛ سنتابع على أي حال",
     "reset_still_running": "حُذِفت البيانات المحلية. لا يزال CIRIS عند {address} يعمل بحالته السابقة — أعد تشغيله لإتمام إعادة الضبط.",

@@ -1092,7 +1092,7 @@
     "telemetry_endpoint": "URL кінцевої точки",
     "telemetry_format": "Формат",
     "telemetry_auth_type": "Тип автентифікації",
-    "telemetry_bearer": "Bearer Token",
+    "telemetry_bearer": "Bearer-токен",
     "telemetry_credentials": "Облікові дані (користувач:пароль)",
     "telemetry_header_name": "Назва заголовка",
     "telemetry_header_value": "Значення заголовка",

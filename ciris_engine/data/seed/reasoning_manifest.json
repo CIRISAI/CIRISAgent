@@ -151,7 +151,7 @@
       "covers": "agent_keys"
     },
     "data/localized/mr.json": {
-      "sha256": "431ce77289ab835c6971fd79ebb6618ea43c6fe8fe60da51022bb2173462c085",
+      "sha256": "623e7bea28a2c2b1089999fa6989851770abf63e258bdd694493376755c736d7",
       "covers": "agent_keys"
     },
     "data/localized/my.json": {
@@ -183,7 +183,7 @@
       "covers": "agent_keys"
     },
     "data/localized/th.json": {
-      "sha256": "47515ece41c56d834488d4d417bd89208a28d2f19e652c1b1c378163c63d6ed1",
+      "sha256": "1ac0838896e30977dd023185c50684d1215cc93b6125ec6ad7d2a7bdbc61bd29",
       "covers": "agent_keys"
     },
     "data/localized/tr.json": {

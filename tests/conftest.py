@@ -256,13 +256,19 @@ if os.path.isdir("/dev/shm"):
     # Stale-sweep, not an eager wipe: the stated goal is keeping /dev/shm from
     # filling up over time, which an age check satisfies without touching
     # anything a concurrent run is using. Only the base's direct children are
-    # considered, and only when nothing has written to them for an hour.
+    # considered, and only when nothing has written to them for an hour and the
+    # process they are named for is gone. The hour alone is no sign: writing
+    # deeper down leaves the child's own time as it was, and a run of 77 minutes
+    # lost its directory to a short one started beside it (2026-12-25).
     if not is_xdist_worker and os.path.isdir(_TMPFS_BASE):
         _stale_cutoff = time.time() - 3600
         for _entry in os.listdir(_TMPFS_BASE):
             _path = os.path.join(_TMPFS_BASE, _entry)
+            _owner = _entry.rpartition("-")[2]
             try:
-                if os.path.getmtime(_path) < _stale_cutoff:
+                if os.path.getmtime(_path) < _stale_cutoff and not (
+                    _owner.isdigit() and os.path.exists(f"/proc/{_owner}")
+                ):
                     shutil.rmtree(_path, ignore_errors=True)
             except OSError:
                 pass  # racing another run's cleanup is fine; it owns that dir

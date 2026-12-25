@@ -1067,22 +1067,27 @@ class TestCirisServicesEndpoints:
         - set_ciris_services_disabled(True) is called
         - CIRIS providers are unregistered from registry
         """
+        from ciris_engine.config.ciris_services import get_all_proxy_endpoints
         from ciris_engine.logic.registries.base import Priority
         from ciris_engine.schemas.runtime.enums import ServiceType
 
         # Create mock registry with CIRIS providers
         mock_reg = MagicMock()
+        us, eu = (endpoint.url for endpoint in get_all_proxy_endpoints()[:2])
         ciris_primary = MagicMock()
         ciris_primary.name = "ciris_primary"
         ciris_primary.priority = Priority.HIGH
+        ciris_primary.instance.openai_config.base_url = f"{us}/v1"
 
         ciris_secondary = MagicMock()
         ciris_secondary.name = "ciris_secondary"
         ciris_secondary.priority = Priority.NORMAL
+        ciris_secondary.instance.openai_config.base_url = f"{eu}/v1"
 
         local_provider = MagicMock()
         local_provider.name = "local_llm"
         local_provider.priority = Priority.FALLBACK
+        local_provider.instance.openai_config.base_url = "http://localhost:11434/v1"
 
         mock_reg._services = {ServiceType.LLM: [ciris_primary, ciris_secondary, local_provider]}
         mock_reg.unregister.return_value = True

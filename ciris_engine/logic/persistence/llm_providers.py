@@ -8,11 +8,24 @@ for bootstrap only and are managed separately by the setup wizard.
 """
 
 import logging
+import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Mapping, Optional
 
+from dotenv import dotenv_values
 from pydantic import BaseModel, Field
+
+from ciris_engine.logic.config.llm_addresses import (
+    HOSTED_ONLY,
+    NO_PROVIDER,
+    OPENAI_ADDRESS,
+    NoProviderAddress,
+    address_for,
+    has_own_sdk,
+)
+from ciris_engine.logic.config.llm_budget import primary_provider_declaration
+from ciris_engine.logic.utils.env_file import env_line, write_env_file
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +37,17 @@ CIRIS_SERVICES_DISABLED_VAR = "CIRIS_SERVICES_DISABLED"
 
 # Maximum number of providers allowed
 MAX_PROVIDERS = 5
+
+#: The providers a start builds from the settings file and not from the graph (runtime/service_initializer.py). The main
+#: one is called after its kind: local_primary, openai_primary, openai_compatible_primary, ...
+MAIN_PROVIDER_SUFFIX = "_primary"
+HOSTED_MAIN_PROVIDER = "ciris_primary"
+HOSTED_BESIDE_ANOTHER = "ciris_proxy_fallback"
+SECOND_PROVIDER = "ciris_secondary"
+SECOND_PROVIDER_SETTINGS = ("CIRIS_OPENAI_API_KEY_2", "CIRIS_OPENAI_API_BASE_2", "CIRIS_OPENAI_MODEL_NAME_2")
+
+#: Turns on the model on the phone itself (ciris_adapters/mobile_local_llm).
+ON_DEVICE_SWITCH = "CIRIS_MOBILE_LOCAL_LLM_ENABLED"
 
 
 class LLMProviderConfig(BaseModel):
@@ -72,81 +96,80 @@ def _get_env_path() -> Optional[Path]:
         return None
 
 
-def _transform_local_provider_line(line: str) -> str:
-    """Transform a line for local provider deletion.
+def _change_settings(gone: Callable[[str, str], bool], new: Mapping[str, str]) -> bool:
+    """Take settings out of the .env file and out of this process, and set ``new`` in both. True when the file has it.
 
-    Clears all env vars that could create a local LLM provider:
-    - CIRIS_MOBILE_LOCAL_LLM_ENABLED -> false
-    - OPENAI_API_BASE with localhost/127.0.0.1 -> commented out
-    - OPENAI_API_KEY when "local" -> commented out
-    - OPENAI_MODEL -> commented out (if other local vars present)
-    - NEXT_PUBLIC_API_BASE_URL with localhost -> commented out
+    ``gone`` is asked for each setting's name and value. A line is removed and not commented out: a key in a comment is
+    still the key. The process is changed too, or the next reload would read the old values back from it.
     """
-    stripped = line.strip()
-    # Already commented
-    if stripped.startswith("#"):
-        return line
-    # Disable mobile local LLM
-    if stripped.startswith("CIRIS_MOBILE_LOCAL_LLM_ENABLED="):
-        return "CIRIS_MOBILE_LOCAL_LLM_ENABLED=false"
-    # Comment out local OpenAI-compatible server config
-    if stripped.startswith("OPENAI_API_BASE="):
-        if "localhost" in stripped.lower() or "127.0.0.1" in stripped:
-            return f"# {line}  # Disabled by provider deletion"
-    if stripped.startswith("OPENAI_API_KEY="):
-        # "local" is a placeholder key for local servers
-        if '="local"' in stripped or "='local'" in stripped:
-            return f"# {line}  # Disabled by provider deletion"
-    if stripped.startswith("OPENAI_MODEL="):
-        # Comment out model when clearing local provider
-        return f"# {line}  # Disabled by provider deletion"
-    if stripped.startswith("NEXT_PUBLIC_API_BASE_URL=") and "localhost" in stripped.lower():
-        return f"# {line}  # Disabled by provider deletion"
-    return line
-
-
-def _transform_cloud_provider_line(line: str) -> str:
-    """Transform a line for cloud provider deletion."""
-    stripped = line.strip()
-    if stripped.startswith("NEXT_PUBLIC_API_BASE_URL=") and "localhost" not in stripped.lower():
-        return f"# {line}  # Disabled by provider deletion"
-    return line
-
-
-def clear_primary_provider_env_vars(is_local: bool = False) -> bool:
-    """Clear env vars that create the primary LLM provider on startup.
-
-    This is called when deleting local_primary or ciris_primary to ensure
-    the provider is not re-created on next restart.
-
-    Args:
-        is_local: If True, clear local provider vars (CIRIS_MOBILE_LOCAL_LLM_ENABLED).
-                  If False, clear cloud provider vars (NEXT_PUBLIC_API_BASE_URL).
-
-    Returns:
-        True if successfully updated
-    """
-    env_path = _get_env_path()
-    if not env_path or not env_path.exists():
-        logger.warning("Cannot clear primary provider env vars - .env not found")
+    path = _get_env_path()
+    if path is None or not path.exists():
+        logger.warning("Cannot change the LLM settings: no .env file")
         return False
-
     try:
-        content = env_path.read_text()
-        lines = content.splitlines()
-
-        transform_fn = _transform_local_provider_line if is_local else _transform_cloud_provider_line
-        new_lines = [transform_fn(line) for line in lines]
-
-        provider_type = "local" if is_local else "cloud"
-        logger.info(f"Cleared {provider_type} primary provider env vars")
-
-        env_path.write_text("\n".join(new_lines) + "\n")
-        return True
-
-    except Exception as e:
-        logger.warning(f"Failed to clear primary provider env vars: {e}")
+        in_file = dotenv_values(path, interpolate=False, encoding="utf-8")
+        doomed = {name for name, value in in_file.items() if gone(name, value or "")} | set(new)
+        kept = [line for line in path.read_text(encoding="utf-8").splitlines() if _setting_of(line) not in doomed]
+        write_env_file(path, "\n".join(kept) + "\n" + "".join(env_line(name, value) for name, value in new.items()))
+    except (OSError, UnicodeError) as error:
+        logger.warning("Could not change the LLM settings in %s: %s", path, error)
         return False
+    for name in [name for name, value in os.environ.items() if name in doomed or gone(name, value)]:
+        del os.environ[name]
+    os.environ.update(new)
+    logger.info("Took %d LLM setting(s) out of .env", len(doomed.intersection(in_file)))
+    return True
+
+
+def _setting_of(line: str) -> str:
+    """The name a line of the .env file sets; "" for a comment or an empty line."""
+    text = line.strip()
+    return "" if text.startswith("#") else text.removeprefix("export ").partition("=")[0].strip()
+
+
+def forget_main_provider(hosted_stays: bool) -> bool:
+    """Take the main provider's key, address and model out of the settings, so that no start brings it back.
+
+    Until 3.1.2 a removal commented out the address of an old web page and nothing else, so every provider with an
+    address outside this machine was back at the next start, and its key had never left the file.
+
+    ``hosted_stays``: CIRIS's hosted AI stands in the person's list beside it, and is still to be there after a restart.
+    """
+    from ciris_engine.logic.services.runtime.llm_service.service import (
+        PRIMARY_BASE_URL_ENV,
+        PRIMARY_MODEL_ENV,
+        _detect_provider_from_env,
+        first_env,
+        provider_api_key_from_env,
+    )
+
+    # By its value, because a key may stand under several names. A key of another provider, left from before, is not
+    # this one's: it stays, and LLM_PROVIDER keeps it from being taken for the main provider's.
+    key = provider_api_key_from_env(_detect_provider_from_env())
+    named = {"CIRIS_LLM_PROVIDER", *PRIMARY_BASE_URL_ENV, *PRIMARY_MODEL_ENV}
+    new = {"LLM_PROVIDER": HOSTED_ONLY if hosted_stays else NO_PROVIDER}
+    if os.environ.get(ON_DEVICE_SWITCH):
+        new[ON_DEVICE_SWITCH] = "false"
+    second_key, second_address, _ = (os.environ.get(name) for name in SECOND_PROVIDER_SETTINGS)
+    if second_key and not second_address:
+        # It was a second key for this provider, so it had this one's address. That is written down before it goes.
+        declared = primary_provider_declaration()[0] or "openai"
+        try:
+            new[SECOND_PROVIDER_SETTINGS[1]] = (
+                OPENAI_ADDRESS if has_own_sdk(declared) else address_for(declared, first_env(PRIMARY_BASE_URL_ENV))
+            )
+        except NoProviderAddress:
+            logger.warning("The second LLM provider has no address, so it will not be started")
+
+    def of_the_main_one(name: str, value: str) -> bool:
+        return name in named or (bool(key) and value == key and name.endswith("_API_KEY"))
+
+    return _change_settings(of_the_main_one, new)
+
+
+def forget_second_provider() -> bool:
+    """Take the second provider from setup (its key, address and model) out of the settings."""
+    return _change_settings(lambda name, _: name in SECOND_PROVIDER_SETTINGS, {})
 
 
 def set_ciris_services_disabled(disabled: bool) -> bool:
@@ -372,53 +395,49 @@ async def update_provider(
 async def delete_provider(
     name: str,
     config_service: Optional[Any] = None,
+    *,
+    built_at_start: bool = True,
+    hosted_stays: bool = False,
 ) -> PersistenceResult:
-    """Delete a runtime LLM provider.
+    """Delete an LLM provider from wherever a start would bring it back.
+
+    The graph holds the providers added while the agent runs; the settings file holds the main one and the second one
+    from setup. (CIRIS's hosted AI has a switch: ``set_ciris_services_disabled``.)
 
     Args:
         name: Provider name
         config_service: Optional GraphConfigService instance
+        built_at_start: The provider in the list is one a start built, so its settings go too. One added while the
+            agent runs may be called anything, "my_primary" too, and the main provider is not removed for its name.
+        hosted_stays: CIRIS's hosted AI stands beside it in the list and is to be there after a restart
 
     Returns:
         PersistenceResult with success status
     """
-    # Load existing providers
     providers = await list_providers(config_service)
+    in_graph = name in providers
+    graph_ok = False
+    if in_graph:
+        del providers[name]
+        graph_ok = await write_providers_to_graph(config_service, providers)
 
-    if name not in providers:
-        # The BOOT primary is not in this store — it is rebuilt from config on
-        # every boot and never persisted. "Deleting" it means clearing the env
-        # vars that define it.
-        #
-        # This used to match on `"ciris" in name.lower()` (CIRISAgent#1063),
-        # which was true for every cloud provider back when they were all named
-        # `ciris_primary` — so deleting a Groq provider ran the CIRIS branch.
-        # Now the cloud primary is named for its provider (`groq_primary`,
-        # `openai_primary`, ...), and only a real proxy config is `ciris_primary`.
-        # `local_primary` is still the one and only local case, so it is the one
-        # and only is_local=True.
-        if name.endswith("_primary"):
-            clear_primary_provider_env_vars(is_local=(name == "local_primary"))
-            return PersistenceResult(success=True, env_persisted=True)
-        return PersistenceResult(
-            success=False,
-            error=f"Provider '{name}' not found",
-        )
+    in_settings = built_at_start and (name == SECOND_PROVIDER or name.endswith(MAIN_PROVIDER_SUFFIX))
+    env_ok = False
+    if in_settings:
+        env_ok = forget_second_provider() if name == SECOND_PROVIDER else forget_main_provider(hosted_stays)
 
-    # Remove provider
-    del providers[name]
-
-    # Persist to graph
-    graph_ok = await write_providers_to_graph(config_service, providers)
-
-    # Same rule as above: any "<provider>_primary" is the boot primary, and
-    # only `local_primary` is the local one (CIRISAgent#1063).
-    if name.endswith("_primary"):
-        clear_primary_provider_env_vars(is_local=(name == "local_primary"))
-
+    if not in_graph and not in_settings:
+        return PersistenceResult(success=False, error=f"Provider '{name}' not found")
+    not_written = [
+        place
+        for place, held_it, written in (("the graph", in_graph, graph_ok), ("the settings file", in_settings, env_ok))
+        if held_it and not written
+    ]
     return PersistenceResult(
-        success=graph_ok,
+        success=not not_written,
         graph_persisted=graph_ok,
+        env_persisted=env_ok,
+        error=f"Could not take it out of {' and '.join(not_written)}" if not_written else None,
     )
 
 

@@ -17,7 +17,9 @@ from ciris_engine.config.ciris_services import get_billing_url
 from ciris_engine.logic.buses import BusManager
 from ciris_engine.logic.config.config_accessor import ConfigAccessor
 from ciris_engine.logic.config.llm_addresses import (
+    HOSTED_ONLY,
     KEY_OWNERS,
+    NO_PROVIDER,
     OPENAI_ADDRESS,
     NoProviderAddress,
     address_for,
@@ -1099,6 +1101,14 @@ This directory contains critical cryptographic keys for the CIRIS system.
         )
         from ciris_engine.logic.services.runtime.llm_service.service import _is_placeholder_api_key
 
+        declared = provider_key(primary_provider_declaration()[0])
+        if declared in (NO_PROVIDER, HOSTED_ONLY):
+            logger.info("The main LLM provider was removed: starting the others (%s)", declared)
+            if declared == HOSTED_ONLY and not ciris_services_disabled:
+                await self._start_hosted_beside(config)
+            await self._start_second_provider(config, ciris_services_disabled)
+            return
+
         provider = _detect_provider_from_env()
         # The provider's own key, then CIRIS_OPENAI_API_KEY / OPENAI_API_KEY for backward compatibility. A
         # reload asks the same function, so it cannot resolve the primary's key differently.
@@ -1137,6 +1147,7 @@ This directory contains critical cryptographic keys for the CIRIS system.
                     # Skip CIRIS proxy if user has disabled CIRIS services
                     if ciris_services_disabled:
                         logger.info(" Skipping CIRIS proxy (CIRIS_SERVICES_DISABLED=true)")
+                        await self._start_second_provider(config, ciris_services_disabled)
                         # Load any persisted runtime providers (user's BYOK providers)
                         await self._load_persisted_runtime_llm_providers()
                         # Get the first LLM service from registry to satisfy validation
@@ -1427,21 +1438,27 @@ This directory contains critical cryptographic keys for the CIRIS system.
 
         # Auto-register CIRIS proxy fallback if primary is a local/non-CIRIS URL
         # This ensures cloud fallback is always available when using local inference
-        from ciris_engine.config.ciris_services import get_proxy_url, is_ciris_proxy_url
+        from ciris_engine.config.ciris_services import is_ciris_proxy_url
 
         primary_is_local = base_url and not is_ciris_proxy_url(base_url)
         if primary_is_local and not ciris_services_disabled:
-            from ciris_engine.logic.utils.token_handshake import read_proxy_token
+            await self._start_hosted_beside(config)
+        await self._start_second_provider(config, ciris_services_disabled)
 
-            id_token, _tok_var = read_proxy_token()
-            if id_token:
-                logger.info(" Primary LLM is local - registering CIRIS proxy as fallback")
-                await self._initialize_ciris_proxy_fallback(config, id_token)
+    async def _start_hosted_beside(self, config: Any) -> None:
+        """CIRIS's hosted AI beside a provider of the person's own, when they are signed in for it."""
+        from ciris_engine.logic.utils.token_handshake import read_proxy_token
 
-        # Optional: Initialize secondary LLM service
-        # Supports both API key auth and CIRIS proxy with JWT auth (Google ID token)
+        id_token, _tok_var = read_proxy_token()
+        if id_token:
+            logger.info(" Registering CIRIS proxy as fallback beside the person's own provider")
+            await self._initialize_ciris_proxy_fallback(config, id_token)
+
+    async def _start_second_provider(self, config: Any, ciris_services_disabled: bool) -> None:
+        """The second provider from setup, if there is one: with a key of its own, or the CIRIS proxy (JWT auth)."""
         second_api_key = os.environ.get("CIRIS_OPENAI_API_KEY_2", "")
         second_base_url = os.environ.get("CIRIS_OPENAI_API_BASE_2", "")
+        from ciris_engine.config.ciris_services import is_ciris_proxy_url
         from ciris_engine.logic.utils.token_handshake import read_proxy_token
 
         google_id_token, _tok_var = read_proxy_token()
@@ -1472,9 +1489,15 @@ This directory contains critical cryptographic keys for the CIRIS system.
 
         # Without an address of its own it is a second key for the provider the first one is for. Beside Anthropic or
         # Google, whose keys have variables of their own, it is what it is called: an OpenAI key.
-        base_url = os.environ.get("CIRIS_OPENAI_API_BASE_2") or (
-            OPENAI_ADDRESS if has_own_sdk(primary_provider_declaration()[0]) else self._primary_address(config, api_key)
-        )
+        try:
+            base_url = os.environ.get("CIRIS_OPENAI_API_BASE_2") or (
+                OPENAI_ADDRESS
+                if has_own_sdk(primary_provider_declaration()[0])
+                else self._primary_address(config, api_key)
+            )
+        except NoProviderAddress as no_address:
+            logger.warning("Skipping the secondary LLM provider. %s", no_address)
+            return
         model_name = os.environ.get(
             "CIRIS_OPENAI_MODEL_NAME_2",
             self._get_llm_service_config_value(config, "llm_model", "llama3.2"),

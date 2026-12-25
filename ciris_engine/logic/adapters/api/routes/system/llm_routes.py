@@ -9,21 +9,23 @@ These endpoints allow monitoring and control of the LLM service layer:
 """
 
 import logging
+import os
 import time
 from datetime import datetime, timezone
-from typing import Any, Optional
+from typing import Any, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
+from ciris_engine.config.ciris_services import is_ciris_proxy_url
 from ciris_engine.logic.buses.llm_bus import DistributionStrategy as InternalDistributionStrategy
 from ciris_engine.logic.buses.llm_bus import LLMBus
 from ciris_engine.logic.config.llm_addresses import KEY_OWNERS, NoProviderAddress, address_for
-from ciris_engine.logic.persistence.llm_providers import LLMProviderConfig
+from ciris_engine.logic.persistence.llm_providers import HOSTED_BESIDE_ANOTHER, HOSTED_MAIN_PROVIDER, LLMProviderConfig
 from ciris_engine.logic.persistence.llm_providers import create_provider as persist_create_provider
 from ciris_engine.logic.persistence.llm_providers import delete_provider as persist_delete_provider
 from ciris_engine.logic.persistence.llm_providers import get_ciris_services_disabled, set_ciris_services_disabled
 from ciris_engine.logic.registries.base import Priority as InternalPriority
-from ciris_engine.logic.registries.base import get_global_registry
+from ciris_engine.logic.registries.base import ServiceProvider, ServiceRegistry, get_global_registry
 from ciris_engine.logic.registries.circuit_breaker import CircuitBreaker, CircuitState
 from ciris_engine.schemas.api.responses import SuccessResponse
 from ciris_engine.schemas.runtime.enums import ServiceType
@@ -759,11 +761,9 @@ async def delete_provider(
     name: str,
 ) -> SuccessResponse[ProviderDeleteResponse]:
     """
-    Unregister an LLM provider.
+    Remove an LLM provider, for good: what the list shows after this is what the next start builds.
 
-    Removes the provider from the registry. This is typically used when:
-    - A local inference server is no longer available
-    - Removing a provider added during setup
+    CIRIS's hosted AI has a switch of its own (``/ciris-services/disable``), and removing it turns that switch off.
     """
     registry = get_global_registry()
 
@@ -771,19 +771,36 @@ async def delete_provider(
     provider = registry.get_provider_by_name(name, ServiceType.LLM)
     if not provider:
         raise HTTPException(status_code=404, detail=f"Provider '{name}' not found")
+    safe_name = _sanitize_for_log(name)
+    built_at_start = not (getattr(provider, "metadata", None) or {}).get("added_at_runtime")
 
-    # Unregister
+    if built_at_start and name in (HOSTED_MAIN_PROVIDER, HOSTED_BESIDE_ANOTHER):
+        _turn_hosted_ai_off(registry)
+        return SuccessResponse(
+            data=ProviderDeleteResponse(
+                success=True,
+                provider_name=name,
+                message=f"Provider '{name}' has been removed: CIRIS services are off.",
+            )
+        )
+
+    # Unregister, and with it the copies of itself it shares its load with (CIRIS_LLM_REPLICAS)
     success = registry.unregister(name)
     if not success:
         raise HTTPException(status_code=500, detail=f"Failed to unregister '{name}'")
-
-    safe_name = _sanitize_for_log(name)
+    for other in _llm_providers(registry):
+        if (getattr(other, "metadata", None) or {}).get("replica_of") == name:
+            registry.unregister(other.name)
     logger.info("Provider '%s' unregistered", safe_name)
 
-    # Remove from persisted config (both graph AND .env)
-    config_service = getattr(request.app.state, "config_service", None)
-    persist_result = await persist_delete_provider(name=name, config_service=config_service)
-
+    # Remove from wherever a start would bring it back: the graph, or the settings file
+    persist_result = await persist_delete_provider(
+        name=name,
+        config_service=getattr(request.app.state, "config_service", None),
+        built_at_start=built_at_start,
+        hosted_stays=any(other.name == HOSTED_BESIDE_ANOTHER for other in _llm_providers(registry)),
+    )
+    message = f"Provider '{name}' has been unregistered"
     if persist_result.success:
         logger.info(
             "Removed provider '%s' from persisted config (graph=%s, env=%s)",
@@ -795,14 +812,34 @@ async def delete_provider(
         # Only warn if it's not a "not found" error (provider might not have been persisted)
         safe_error = _sanitize_for_log(persist_result.error or "", max_length=128)
         logger.warning("Failed to remove provider '%s' from persisted config: %s", safe_name, safe_error)
+        message = f"Provider '{name}' has been unregistered until the next start. {persist_result.error}."
 
-    return SuccessResponse(
-        data=ProviderDeleteResponse(
-            success=True,
-            provider_name=name,
-            message=f"Provider '{name}' has been unregistered",
-        )
-    )
+    return SuccessResponse(data=ProviderDeleteResponse(success=True, provider_name=name, message=message))
+
+
+def _llm_providers(registry: ServiceRegistry) -> List[ServiceProvider[Any]]:
+    """The LLM providers registered now, in a list of their own: it is walked while some are taken out."""
+    return list(registry._services.get(ServiceType.LLM, []))
+
+
+def _is_hosted(provider: ServiceProvider[Any]) -> bool:
+    """Is this CIRIS's hosted AI? By its address: "ciris_secondary" is the second provider from setup, whosever it is."""
+    settings = getattr(provider.instance, "openai_config", None)
+    return is_ciris_proxy_url(getattr(settings, "base_url", None) or "")
+
+
+def _turn_hosted_ai_off(registry: ServiceRegistry) -> int:
+    """Turn CIRIS's hosted AI off, for this process and every start after it. How many providers that took out."""
+    if not set_ciris_services_disabled(True):
+        raise HTTPException(status_code=500, detail="Failed to persist CIRIS_SERVICES_DISABLED to .env")
+    os.environ["CIRIS_SERVICES_DISABLED"] = "true"
+
+    hosted = [provider for provider in _llm_providers(registry) if _is_hosted(provider)]
+    for provider in hosted:
+        registry.unregister(provider.name)
+        logger.info(f"Unregistered CIRIS provider: {provider.name}")
+    logger.info(f"CIRIS services disabled - {len(hosted)} providers unregistered")
+    return len(hosted)
 
 
 # ============================================================================
@@ -1056,31 +1093,12 @@ async def disable_ciris_services(
     - Disables CIRIS hosted tools
     - Takes effect immediately for new requests and persists across restarts
     """
-    registry = get_global_registry()
-
-    # Set the flag in .env
-    if not set_ciris_services_disabled(True):
-        raise HTTPException(status_code=500, detail="Failed to persist CIRIS_SERVICES_DISABLED to .env")
-
-    # Also set in current process environment for immediate effect
-    import os
-
-    os.environ["CIRIS_SERVICES_DISABLED"] = "true"
-
-    # Unregister existing CIRIS providers for immediate effect
-    registered_providers = registry._services.get(ServiceType.LLM, [])
-    ciris_providers = [p for p in registered_providers if "ciris" in p.name.lower()]
-
-    for provider in ciris_providers:
-        registry.unregister(provider.name)
-        logger.info(f"Unregistered CIRIS provider: {provider.name}")
-
-    logger.info(f"CIRIS services disabled - {len(ciris_providers)} providers unregistered")
+    count = _turn_hosted_ai_off(get_global_registry())
 
     return SuccessResponse(
         data=CirisServicesStatusResponse(
             disabled=True,
-            message=f"CIRIS services disabled. {len(ciris_providers)} provider(s) unregistered.",
+            message=f"CIRIS services disabled. {count} provider(s) unregistered.",
         )
     )
 
@@ -1111,8 +1129,6 @@ async def enable_ciris_services(
         raise HTTPException(status_code=500, detail="Failed to persist CIRIS_SERVICES_DISABLED to .env")
 
     # Clear in current process environment
-    import os
-
     os.environ.pop("CIRIS_SERVICES_DISABLED", None)
 
     logger.info("CIRIS services re-enabled (will take effect on next restart)")

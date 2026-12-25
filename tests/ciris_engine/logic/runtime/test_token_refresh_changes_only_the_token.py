@@ -402,7 +402,7 @@ def test_the_credential_path_asks_one_predicate() -> None:
     }
     boot = Path(initializer_module.__file__).read_text(encoding="utf-8")
     sections["secondary and registration"] = boot[
-        boot.index("# Optional: Initialize secondary LLM service") : boot.index(
+        boot.index("async def _start_hosted_beside") : boot.index(
             "async def _load_persisted_runtime_llm_providers"
         )
     ]

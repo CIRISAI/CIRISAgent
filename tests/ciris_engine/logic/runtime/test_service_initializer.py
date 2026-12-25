@@ -475,7 +475,7 @@ class TestServiceInitializer:
             spec=["await_attestation_ready", "get_cached_attestation", "run_attestation", "start"]
         )
         service_initializer.wa_auth_system = Mock(
-            spec=["send_deferral", "get_pending_deferrals", "resolve_deferral", "start"]
+            spec=["send_deferral", "get_pending_deferrals", "resolve_deferral", "start", "attach_consent_service"]
         )
 
         with patch(

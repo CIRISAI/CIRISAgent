@@ -1353,7 +1353,7 @@ class RuntimeControlService(BaseService, RuntimeControlServiceProtocol):
 
             if self.runtime and hasattr(self.runtime, "agent_processor") and self.runtime.agent_processor:
                 processor_paused = getattr(self.runtime.agent_processor, "_is_paused", False)
-                cognitive_state = str(getattr(self.runtime.agent_processor, "_current_state", None))
+                cognitive_state = self.runtime.agent_processor.get_current_state()
 
                 # Get actual queue depth using existing processor queue status method
                 try:

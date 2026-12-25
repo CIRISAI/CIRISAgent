@@ -203,7 +203,7 @@ def _build_user_detail(user_id: str, user: Any, auth_service: APIAuthService) ->
 
 
 async def _read_owner_record_or_503() -> Optional[NodeOwnerRecord]:
-    """The node-claimed owner's record, or None (no ROOT, or a server older than 0.5.234).
+    """The node-claimed owner's record, or None (nobody owns this node, or it has no row for them).
 
     A raise means the record could NOT be read. That is not "no such user", so it
     answers 503, never 404.

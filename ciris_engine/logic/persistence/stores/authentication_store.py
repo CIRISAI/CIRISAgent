@@ -30,6 +30,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Any, Dict, List, Optional, Set, cast
 
+from ciris_engine.schemas.runtime.node_ownership import NodeOwnerRecord
 from ciris_engine.schemas.services.authority_core import OAuthIdentityLink, TokenType, WACertificate
 
 logger = logging.getLogger(__name__)
@@ -503,6 +504,26 @@ def node_owner_role(wa_id: str) -> Optional[str]:
         return None
     role = row.get("role")
     return str(role).lower() if role else None
+
+
+def node_owner_record(owner_key_id: str) -> Optional[NodeOwnerRecord]:
+    """The node owner's own row (wa-root- and their key reference), or None when the store holds none.
+
+    It is no WACertificate, so no list of those has it. Raises when the row could not be read or says no known role.
+    """
+    row = _active_or_none(_parse_persist_payload(_get_engine().wa_cert_get(f"wa-root-{owner_key_id}")))
+    if not row:
+        return None
+    return NodeOwnerRecord(
+        wa_id=row["wa_id"],
+        name=row["name"],
+        role=row["role"],
+        created_at=row["created"],
+        owner_key_id=owner_key_id,
+        auth_type=row.get("token_type") or "standard",
+        has_password=bool(row.get("password_hash")),
+        oauth_provider=row.get("oauth_provider"),
+    )
 
 
 def get_wa_by_kid(jwt_kid: str) -> Optional[WACertificate]:

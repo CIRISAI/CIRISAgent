@@ -38,12 +38,12 @@ from typing import Optional
 from ciris_engine.schemas.runtime.node_ownership import (
     CLAIM_PIN_FILE_NAME,
     NODE_UNCLAIMED_ERROR,
-    NodeOwnerRecord,
-    NodeOwnership,
-    NodeOwnershipReading,
     OWNER_STANDING_NO_NODE,
     OWNER_STANDING_UNAVAILABLE,
     OWNER_STANDING_UNREADABLE,
+    NodeOwnerRecord,
+    NodeOwnership,
+    NodeOwnershipReading,
     OwnerStanding,
 )
 
@@ -314,29 +314,23 @@ def binding_in_place_blocking() -> OwnerStanding:
 
 
 def _read_owner_record_sync() -> Optional[NodeOwnerRecord]:
-    """One read of `ciris_server.owner_record()`. Blocking; never call on the event loop.
+    """One read of the owner's own row in the store. Blocking; never call on the event loop.
 
-    None: no substrate, a substrate older than 0.5.234 (no `owner_record`), or
-    the node has no ROOT. An exception (the call raised, or it answered
-    something that is not an owner record) means the record could NOT be read,
-    which a caller must not report as "no such user". Fold off (CIRIS_NODE_FOLD=false)
-    is no node in this process, so no owner: None, as `_read_from_node` reads it.
+    None: no node in this process (CIRIS_NODE_FOLD=false), an unclaimed node, or no row for its owner. An exception
+    means it could NOT be read, which a caller must not report as "no such user". Up to 0.5 the server's
+    `owner_record()` answered this; Python has not had it since 0.6, so from 3.0 on every owner was missing in the
+    user list, and nothing said so.
     """
+    from ciris_engine.logic.persistence.stores.authentication_store import node_owner_record
     from ciris_engine.logic.runtime.node_fold import fold_status
 
     if fold_status() is None:
         return None
     try:
-        import ciris_server  # type: ignore[import-not-found, import-untyped, unused-ignore]
+        owner = node_owner_identity()
     except ImportError:
         return None
-    owner_record = getattr(ciris_server, "owner_record", None)
-    if owner_record is None:
-        return None
-    raw = owner_record()
-    if raw is None:
-        return None
-    return NodeOwnerRecord.model_validate_json(raw)
+    return node_owner_record(owner) if owner else None
 
 
 async def read_owner_record() -> Optional[NodeOwnerRecord]:

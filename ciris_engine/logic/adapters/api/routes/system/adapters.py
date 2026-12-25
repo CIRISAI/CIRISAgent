@@ -21,6 +21,7 @@ from ciris_engine.schemas.adapters.discovery import (
     InstallResponse,
     RecheckEligibilityResponse,
 )
+from ciris_engine.schemas.api.auth import UserRole
 from ciris_engine.schemas.api.responses import SuccessResponse
 from ciris_engine.schemas.runtime.adapter_management import (
     AdapterConfig,
@@ -122,6 +123,14 @@ def _get_auto_loaded_adapters(service_registry: Any, seen_adapter_ids: set[str])
     return auto_adapters
 
 
+def _settings_for(auth: AuthContext, status: AdapterStatusSchema) -> AdapterStatusSchema:
+    """An adapter's settings are for an admin. Anybody signed in sees that it is there and whether it runs."""
+    if auth.role.has_permission(UserRole.ADMIN):
+        return status
+    empty = AdapterConfig(adapter_type=status.adapter_type, enabled=status.is_running, settings={})
+    return status.model_copy(update={"config_params": empty, "metrics": None})
+
+
 def _convert_adapter_to_status(adapter: AdapterInfo) -> AdapterStatusSchema:
     """Convert AdapterInfo to AdapterStatusSchema."""
     is_running = adapter.status == AdapterStatus.RUNNING or str(adapter.status).lower() == "running"
@@ -208,6 +217,7 @@ async def list_adapters(
                 # AdapterInfo from auto-loaded adapters - convert
                 logger.info("[LIST_ADAPTERS]   is AdapterInfo, converting to status")
                 adapter_statuses.append(_convert_adapter_to_status(a))
+        adapter_statuses = [_settings_for(auth, a) for a in adapter_statuses]
         running_count = sum(1 for a in adapter_statuses if a.is_running)
 
         # Add cache header to reduce polling frequency
@@ -223,7 +233,7 @@ async def list_adapters(
 
     except ValidationError as e:
         logger.error(f"Validation error listing adapters: {e}")
-        logger.error(f"Validation errors detail: {e.errors()}")
+        logger.error(f"Validation errors detail: {e.errors(include_input=False)}")
         return SuccessResponse(data=AdapterListResponse(adapters=[], total_count=0, running_count=0))
     except Exception as e:
         logger.error(f"Error listing adapters: {e}")
@@ -761,7 +771,7 @@ async def list_loadable_adapters(
 )
 async def get_context_enrichment_cache(
     request: Request,
-    auth: Annotated[AuthContext, Depends(require_observer)],
+    auth: Annotated[AuthContext, Depends(require_admin)],
     refresh: bool = False,
 ) -> SuccessResponse[EnrichmentCacheResponse]:
     """
@@ -769,6 +779,8 @@ async def get_context_enrichment_cache(
 
     Returns cached results from adapter tools that have context_enrichment=True,
     along with cache statistics. This data is ephemeral and refreshed periodically.
+
+    ADMIN and above: it is where the owner lives, the weather there and the devices in the house.
 
     Args:
         refresh: If True, refresh all enrichment tools before returning data.
@@ -835,7 +847,6 @@ async def get_adapter_status(
         logger.info(f"[ADAPTER_STATUS_ROUTE] Got adapter_info: type={type(adapter_info).__name__}")
         logger.info(f"[ADAPTER_STATUS_ROUTE] services_registered={adapter_info.services_registered}")
         logger.info(f"[ADAPTER_STATUS_ROUTE] tools={adapter_info.tools}")
-        logger.info(f"[ADAPTER_STATUS_ROUTE] config_params={adapter_info.config_params}")
 
         # Convert to response format
         metrics_dict = None
@@ -870,7 +881,7 @@ async def get_adapter_status(
             tools=adapter_info.tools,
         )
 
-        return SuccessResponse(data=status)
+        return SuccessResponse(data=_settings_for(auth, status))
 
     except HTTPException:
         raise

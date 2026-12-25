@@ -605,6 +605,9 @@ async def update_my_settings(
 
     Note: This endpoint bypasses the MANAGED_USER_ATTRIBUTES protection
     because users are allowed to modify their own settings.
+
+    `preferred_language` is stored for the caller. From ADMIN on it also becomes the language the agent works in,
+    which is everybody's; on a person's own device that person is its owner.
     """
     from ciris_engine.schemas.services.graph_core import GraphNode, GraphScope, NodeType
     from ciris_engine.schemas.services.operations import MemoryQuery
@@ -671,8 +674,8 @@ async def update_my_settings(
             # Save the new node
             await memory_service.memorize(new_node)
 
-        # Sync language preference to env and DMA prompt loader if it was updated
-        if request.preferred_language is not None:
+        # The agent's own language (env, .env and the prompts) is not one person's to change on a shared agent.
+        if request.preferred_language is not None and auth.role.has_permission(UserRole.ADMIN):
             from ciris_engine.logic.utils.path_resolution import sync_language_preference
 
             try:
@@ -700,6 +703,8 @@ async def update_my_settings(
             marketing_opt_in_source=final_attrs.get("marketing_opt_in_source"),
         )
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Failed to update user settings for {auth.user_id}: {e}")
         raise HTTPException(status_code=500, detail="Failed to update user settings")

@@ -418,6 +418,8 @@ async def _load_single_saved_adapter(
     if saved_env_vars and isinstance(saved_env_vars, dict):
         import os
 
+        own = set(adapter_manager._get_env_map_for_adapter(adapter_type).values())
+        saved_env_vars = {name: value for name, value in saved_env_vars.items() if name in own}
         restored_vars = []
         for env_var, value in saved_env_vars.items():
             if value is not None:

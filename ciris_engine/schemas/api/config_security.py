@@ -18,6 +18,10 @@ from ciris_engine.schemas.types import ConfigValue
 from .auth import UserRole
 
 
+#: `scheme://somebody:password@host`: the part before the password, for a replacement.
+_PASSWORD_IN_URL = re.compile(r"(\b[a-z][a-z0-9+.-]*://[^\s/:@]*:)[^\s/]+@", re.IGNORECASE)
+
+
 class ConfigSecurity:
     """Configuration security and filtering rules."""
 
@@ -95,8 +99,8 @@ class ConfigSecurity:
         Returns:
             True if key contains sensitive data
         """
-        # Check exact matches first (faster)
-        if key in cls.SENSITIVE_KEYS:
+        # Check exact matches first (faster). A stored key is a path: `database.database_url`.
+        if key in cls.SENSITIVE_KEYS or re.split(r"[.:/]", key)[-1].lower() in cls.SENSITIVE_KEYS:
             return True
 
         # Check patterns
@@ -111,6 +115,11 @@ class ConfigSecurity:
         """Whether a member called ``name``, inside a larger value, likely holds a secret."""
         lowered = name.lower()
         return cls.is_sensitive(name) or any(word in lowered for word in cls.SECRET_MEMBER_WORDS)
+
+    @staticmethod
+    def without_url_password(value: Any) -> Any:
+        """An address with a password in it, without the password; anything else as it is."""
+        return _PASSWORD_IN_URL.sub(r"\1***@", value) if isinstance(value, str) else value
 
     @classmethod
     def redact_members(cls, value: Any) -> Any:
@@ -134,8 +143,8 @@ class ConfigSecurity:
             try:
                 return json.dumps(cls.redact_members(json.loads(value)))
             except ValueError:
-                return value
-        return value
+                pass
+        return cls.without_url_password(value)
 
     @classmethod
     def filter_value(cls, key: str, value: Any, role: UserRole) -> Any:

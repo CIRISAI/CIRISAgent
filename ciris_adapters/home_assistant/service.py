@@ -625,10 +625,7 @@ class HAIntegrationService:
         token = self.ha_token
         if not token:
             logger.error("[HA DEVICE CONTROL] NO TOKEN AVAILABLE!")
-            logger.error(f"  _ha_token (cached): {self._ha_token}")
-            logger.error(
-                f"  HOME_ASSISTANT_TOKEN env: {os.getenv('HOME_ASSISTANT_TOKEN', '<not set>')[:20] if os.getenv('HOME_ASSISTANT_TOKEN') else '<not set>'}"
-            )
+            logger.error(f"  HOME_ASSISTANT_TOKEN env: {'set' if os.getenv('HOME_ASSISTANT_TOKEN') else 'not set'}")
             logger.info("=" * 60)
             return HAAutomationResult(
                 entity_id=entity_id,

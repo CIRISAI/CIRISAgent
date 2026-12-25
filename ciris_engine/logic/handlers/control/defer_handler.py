@@ -221,6 +221,11 @@ class DeferHandler(BaseActionHandler):
             task = persistence.get_task_by_id(thought.source_task_id)
             if task and hasattr(task, "description"):
                 metadata["task_description"] = task.description
+            # Who asked, as the channel proved it. They may read this deferral, and the Wise Authority's guidance
+            # comes back as a task of theirs.
+            asked = getattr(getattr(task, "context", None), "user_id", None)
+            if isinstance(asked, str) and asked:
+                metadata["user_id"] = asked
 
         return metadata
 
@@ -244,9 +249,13 @@ class DeferHandler(BaseActionHandler):
 
         ``proposed_base_link`` is engine-only: the base-link deferral is opened by the Wise Authority service, never
         by a DEFER. An ``identity_change`` is kept only as a proposed AMENDMENT (what DSASPDMA writes); a base-link or
-        re-approval kind is engine-only too. A model-written DEFER carrying either must not look like one.
+        re-approval kind is engine-only too. A model-written DEFER carrying either must not look like one. ``user_id``
+        says who may read the deferral, and it is the task's.
         """
         for key, value in (context or {}).items():
+            if key == "user_id":
+                logger.warning("DEFER context: dropped engine-only key %s", key)
+                continue
             if key == PROPOSED_BASE_LINK_KEY:
                 logger.warning("DEFER context: dropped engine-only key %s", key)
                 continue

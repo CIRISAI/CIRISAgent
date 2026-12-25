@@ -693,10 +693,13 @@ async def get_telemetry_overview(request: Request, auth: AuthObserverDep) -> Suc
     """
     System metrics summary.
 
-    Comprehensive overview combining telemetry, visibility, incidents, and resource usage.
+    Comprehensive overview combining telemetry, visibility, incidents, and resource usage. `current_task` holds the
+    words of whoever the agent is answering, so it is null below ADMIN.
     """
     try:
         overview = await _get_system_overview(request)
+        if not auth.role.has_permission(UserRole.ADMIN):
+            overview.current_task = None
         return SuccessResponse(
             data=overview,
             metadata=ResponseMetadata(

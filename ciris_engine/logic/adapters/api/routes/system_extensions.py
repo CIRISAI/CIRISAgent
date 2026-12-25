@@ -687,6 +687,12 @@ def _remove_task_summaries(system_snapshot: JSONDict) -> None:
     system_snapshot["top_pending_tasks_summary"] = []
 
 
+def _remove_enrichment(system_snapshot: JSONDict) -> None:
+    """What the tools say of the owner's home: where it is, the weather there, its devices."""
+    if "context_enrichment_results" in system_snapshot:
+        system_snapshot["context_enrichment_results"] = {}
+
+
 def _filter_user_profiles(user_profiles: Any, allowed_user_ids: set[str]) -> Any:
     """Filter user profiles to only allowed user IDs."""
     if isinstance(user_profiles, list):
@@ -703,6 +709,7 @@ def _filter_user_profiles(user_profiles: Any, allowed_user_ids: set[str]) -> Any
 def _redact_system_snapshot(system_snapshot: JSONDict, allowed_user_ids: set[str]) -> None:
     """Redact sensitive data from system snapshot in-place."""
     _remove_task_summaries(system_snapshot)
+    _remove_enrichment(system_snapshot)
 
     if "user_profiles" in system_snapshot and system_snapshot["user_profiles"]:
         system_snapshot["user_profiles"] = _filter_user_profiles(system_snapshot["user_profiles"], allowed_user_ids)
@@ -714,6 +721,7 @@ def _redact_observer_sensitive_data(events: List[Any], allowed_user_ids: set[str
     Removes:
     - recently_completed_tasks_summary
     - top_pending_tasks_summary
+    - context_enrichment_results
 
     Filters:
     - user_profiles (only shows user's OWN profile based on allowed_user_ids)

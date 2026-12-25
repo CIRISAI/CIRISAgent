@@ -725,10 +725,12 @@ async def get_permissions(
     is provided, returns permissions for the authenticated user.
     This simplified endpoint focuses on viewing permissions only.
 
-    Requires OBSERVER role or higher.
+    Requires OBSERVER role or higher for one's own, ADMIN for somebody else's.
     """
     wa_service = get_wa_service(request)
     target_wa_id = wa_id or auth.user_id
+    if target_wa_id != auth.user_id and not auth.role.has_permission(UserRole.ADMIN):
+        raise HTTPException(status_code=403, detail="Another person's permissions take an administrator")
 
     try:
         permissions = await wa_service.list_permissions(target_wa_id)

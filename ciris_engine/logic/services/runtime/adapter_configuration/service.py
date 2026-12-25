@@ -521,7 +521,8 @@ class AdapterConfigurationService:
 
         # All validations passed - store data and advance
         if step_data:
-            session.collected_config.update(step_data)
+            # A name that begins with an underscore is ours (`_saved_env_vars`), never an answer to a form.
+            session.collected_config.update({k: v for k, v in step_data.items() if not str(k).startswith("_")})
         session.current_step_index += 1
         logger.info(f"[INPUT STEP] Step completed, advancing to step {session.current_step_index}")
         return StepResult(step_id=step.step_id, success=True, next_step_index=session.current_step_index)

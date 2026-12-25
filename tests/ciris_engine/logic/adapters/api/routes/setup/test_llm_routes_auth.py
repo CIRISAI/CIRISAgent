@@ -13,7 +13,7 @@ from unittest import mock
 import pytest
 from fastapi import HTTPException
 
-from ciris_engine.logic.adapters.api.routes.setup.llm_routes import _require_setup_or_admin, _require_setup_or_auth
+from ciris_engine.logic.adapters.api.routes.setup.llm_routes import _require_setup_or_admin
 from ciris_engine.schemas.api.auth import AuthContext, UserRole
 
 
@@ -94,22 +94,3 @@ class TestRequireSetupOrAdmin:
                 return_value=mock.MagicMock(),
             ):
                 await _require_setup_or_admin(request)
-
-
-@pytest.mark.asyncio
-class TestRequireSetupOrAuth:
-    async def test_accepts_observer_post_setup(self) -> None:
-        """The weaker ``SetupOrAuth`` guard still admits observers — only the
-        admin-only variant restricts them."""
-        request = _fake_request_with_auth_header()
-        with mock.patch(
-            "ciris_engine.logic.adapters.api.routes.setup.llm_routes._is_setup_allowed_without_auth",
-            return_value=False,
-        ), mock.patch(
-            "ciris_engine.logic.adapters.api.dependencies.auth.get_auth_context",
-            new=mock.AsyncMock(return_value=_fake_auth_context(UserRole.OBSERVER)),
-        ), mock.patch(
-            "ciris_engine.logic.adapters.api.dependencies.auth.get_auth_service",
-            return_value=mock.MagicMock(),
-        ):
-            await _require_setup_or_auth(request)

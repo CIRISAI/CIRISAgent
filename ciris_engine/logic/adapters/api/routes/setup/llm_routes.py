@@ -31,25 +31,6 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-async def _require_setup_or_auth(request: Request) -> None:
-    """Allow access during first-run OR with any valid session: for what everybody who uses this agent may read."""
-    if _is_setup_allowed_without_auth():
-        # First-run - no auth needed
-        return
-
-    # Post-setup - require authentication
-    from ...dependencies.auth import get_auth_context, get_auth_service
-
-    authorization = request.headers.get("Authorization")
-    auth_service = get_auth_service(request)
-    auth = await get_auth_context(request, authorization, auth_service)
-    if auth is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required after setup",
-        )
-
-
 async def _require_setup_or_admin(request: Request) -> None:
     """Allow access during first-run OR with admin authentication post-setup.
 
@@ -82,7 +63,6 @@ async def _require_setup_or_admin(request: Request) -> None:
         )
 
 
-SetupOrAuthDep = Depends(_require_setup_or_auth)
 SetupOrAdminDep = Depends(_require_setup_or_admin)
 
 

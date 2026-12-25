@@ -24,12 +24,20 @@ from ciris_engine.logic.persistence.models.tickets import (
 )
 from ciris_engine.logic.services.governance.consent import ConsentNotFoundError, ConsentService
 from ciris_engine.logic.services.governance.consent.dsar_automation import DSARAutomationService
+from ciris_engine.logic.utils.log_sanitizer import sanitize_for_log
 from ciris_engine.schemas.consent.core import (
     ConsentDecayStatus,
     ConsentStream,
     DSARAccessPackage,
     DSARExportFormat,
     DSARExportPackage,
+)
+from ciris_engine.schemas.services.budget_envelope import (
+    PROPOSAL_METADATA_KEY,
+    PROPOSAL_TICKET_STATUS,
+    PROPOSED_BY_UNKNOWN_SENDER,
+    TicketProposal,
+    is_unapproved_proposal,
 )
 
 from ..auth import get_current_user, optional_current_user
@@ -41,6 +49,9 @@ CurrentUserDep = Annotated[TokenData, Depends(get_current_user)]
 CallerDep = Annotated[Optional[TokenData], Depends(optional_current_user)]
 
 router = APIRouter(prefix="/dsar", tags=["DSAR"])
+
+#: In a ticket's metadata: the one who asked was the person themself, or an admin.
+SENDER_SHOWN = "sender_shown"
 
 # ---------------------------------------------------------------------------
 # DSAR ↔ universal-ticket vocabulary (migration 008).
@@ -88,7 +99,12 @@ def _ticket_to_dsar_record(ticket: dict[str, Any]) -> dict[str, Any]:
         "user_identifier": ticket.get("user_identifier"),
         "details": metadata.get("legacy_details") or ticket.get("notes"),
         "urgent": (ticket.get("priority") or 5) >= 9,
-        "status": _DSAR_STATUS_BY_TICKET.get(ticket["status"], "pending_review"),
+        "status": (
+            "pending_review"
+            if is_unapproved_proposal(ticket)
+            else _DSAR_STATUS_BY_TICKET.get(ticket["status"], "pending_review")
+        ),
+        "sender_shown": metadata.get(SENDER_SHOWN) is True,
         "submitted_at": ticket["submitted_at"],
         "estimated_completion": ticket.get("deadline"),
         "last_updated": ticket["last_updated"],
@@ -115,6 +131,24 @@ def _get_dsar_record(ticket_id: str) -> Optional[dict[str, Any]]:
     return _ticket_to_dsar_record(ticket) if ticket else None
 
 
+def _waits_for_the_owner(request_type: str, person: Optional[str], email: str, asked_at: datetime) -> dict[str, Any]:
+    """Marks a request nobody has shown to be theirs as one the owner decides on.
+
+    The same mark as on a ticket the agent proposes: it is listed under the app's approvals, an admin or a Wise
+    Authority releases it, and the agent neither starts on it nor can move it. Without the mark the agent took up
+    whatever a stranger wrote here, with the tools that hand out and delete.
+    """
+    return TicketProposal(
+        proposed_at=asked_at,
+        proposed_by=PROPOSED_BY_UNKNOWN_SENDER,
+        goal_description=(
+            f"Data request ({request_type}) about {sanitize_for_log(person or 'nobody named', max_length=80)}, "
+            f"from {sanitize_for_log(email, max_length=80)}. "
+            "Nobody has shown that they are this person: find out before you let it begin."
+        ),
+    ).model_dump(mode="json")
+
+
 def _store_dsar_ticket(
     *,
     ticket_id: str,
@@ -129,14 +163,18 @@ def _store_dsar_ticket(
     urgent: bool = False,
     access_package: Optional[dict[str, Any]] = None,
     export_package: Optional[dict[str, Any]] = None,
+    sender_shown: bool = False,
 ) -> bool:
     """Persist a DSAR request as a universal ticket (GDPR tracking requirement)."""
+    waits: dict[str, Any] = {}
+    if not sender_shown:
+        waits[PROPOSAL_METADATA_KEY] = _waits_for_the_owner(request_type, user_identifier, email, submitted_at)
     return create_ticket(
         ticket_id=ticket_id,
         sop=_SOP_BY_REQUEST_TYPE.get(request_type.lower(), "DSAR_ACCESS"),
         ticket_type="dsar",
         email=email,
-        status=_TICKET_STATUS_BY_DSAR.get(status, "pending"),
+        status=_TICKET_STATUS_BY_DSAR.get(status, "pending") if sender_shown else PROPOSAL_TICKET_STATUS,
         priority=9 if urgent else 5,
         user_identifier=user_identifier,
         submitted_at=submitted_at,
@@ -147,6 +185,8 @@ def _store_dsar_ticket(
             "access_package": access_package,
             "export_package": export_package,
             "stages": {},
+            SENDER_SHOWN: sender_shown,
+            **waits,
         },
         notes=details,
         automated=automated,
@@ -459,6 +499,7 @@ async def submit_dsar(
         urgent=request.urgent,
         access_package=access_package.model_dump(mode="json") if access_package else None,
         export_package=export_package.model_dump(mode="json") if export_package else None,
+        sender_shown=person is not None,
     )
 
     # P1: Fail the request if persistence fails (GDPR tracking requirement)
@@ -587,8 +628,8 @@ async def list_dsar_requests(
 
     # Get pending and in-progress requests from database
     all_pending: list[dict[str, Any]] = []
-    for status_filter in ["pending_review", "in_progress"]:
-        tickets = list_tickets(ticket_type="dsar", status=_TICKET_STATUS_BY_DSAR[status_filter])
+    for ticket_status in ("pending", "in_progress", PROPOSAL_TICKET_STATUS):
+        tickets = list_tickets(ticket_type="dsar", status=ticket_status)
         all_pending.extend(_ticket_to_dsar_record(t) for t in tickets)
 
     # Format for response
@@ -599,6 +640,7 @@ async def list_dsar_requests(
             "submitted_at": r["submitted_at"],
             "urgent": r["urgent"],
             "status": r["status"],
+            "sender_shown": r["sender_shown"],
         }
         for r in all_pending
     ]
@@ -694,12 +736,14 @@ async def update_dsar_status(
 async def get_deletion_status(
     ticket_id: str,
     req: Request,
+    caller: CallerDep,
 ) -> StandardResponse:
     """
     Get deletion progress for a DSAR deletion request.
 
     This endpoint tracks the 90-day decay protocol progress for deletion requests.
-    Anyone with the ticket ID can check status (like a tracking number).
+    Anyone with the ticket ID can check status (like a tracking number), when the one who asked had shown that the
+    data is theirs. Anybody can get a ticket about anybody, and that one says only that the request is being looked at.
     """
     # Verify ticket exists and is a deletion request
     record = _get_dsar_record(ticket_id)
@@ -720,6 +764,19 @@ async def get_deletion_status(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Deletion request has no user identifier",
+        )
+
+    if not (record["sender_shown"] or may_act_for(caller, user_identifier)):
+        return StandardResponse(
+            success=True,
+            data={
+                "ticket_id": ticket_id,
+                "status": record["status"],
+                "message": "Somebody looks at this request before anything is deleted. "
+                "If the data is yours, sign in to see more.",
+            },
+            message="Request received",
+            metadata={"timestamp": datetime.now(timezone.utc).isoformat()},
         )
 
     # Get consent manager

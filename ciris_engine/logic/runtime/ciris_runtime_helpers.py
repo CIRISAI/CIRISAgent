@@ -852,7 +852,7 @@ def log_adapter_configuration_details(adapters: List[Any]) -> None:
             if hasattr(config, "server_id"):
                 logger.info(f"    Target server: {config.server_id}")
             if hasattr(config, "bot_token") and config.bot_token:
-                logger.info(f"    Bot token: ...{config.bot_token[-10:]}")
+                logger.info("    Bot token: set")
 
 
 def create_adapter_lifecycle_tasks(adapters: List[Any], agent_task: Any) -> List[Any]:

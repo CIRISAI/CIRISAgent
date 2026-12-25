@@ -69,13 +69,15 @@ def test_nobody_sets_or_reads_the_place_without_a_session(client: TestClient, en
     assert env.read_text(encoding="utf-8") == BEFORE
 
 
-def test_it_takes_an_admin_to_set_it_and_a_session_to_read_it(client: TestClient, env: Path) -> None:
+def test_it_takes_an_admin_to_set_it_and_to_read_it(client: TestClient, env: Path) -> None:
+    """Where the owner lives is the owner's: somebody merely signed in to a shared agent isn't told."""
     assert client.post("/v1/setup/location", json=LIMA, headers=as_("observer")).status_code == 403
+    assert client.get("/v1/setup/location", headers=as_("observer")).status_code == 403
     assert env.read_text(encoding="utf-8") == BEFORE
 
     answer = client.post("/v1/setup/location", json=LIMA, headers=as_("admin")).json()
     assert answer["success"] is True and answer["location_display"] == "Lima, Lima Province, Peru"
-    seen = client.get("/v1/setup/location", headers=as_("observer")).json()
+    seen = client.get("/v1/setup/location", headers=as_("admin")).json()
     assert (seen["city"], seen["country"], seen["latitude"]) == ("Lima", "Peru", -12.05)
 
     lines = env.read_text(encoding="utf-8").splitlines()

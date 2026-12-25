@@ -473,7 +473,7 @@ class DiscordPlatform(Service):
             "client_closed": self.client.is_closed() if self.client else None,
             "client_user": str(self.client.user) if self.client and hasattr(self.client, "user") else None,
             "reconnect_attempts": self._reconnect_attempts,
-            "token_suffix": self.token[-10:] if self.token else None,
+            "token_set": bool(self.token),
             "agent_task_name": current_agent_task.get_name(),
             "agent_task_done": current_agent_task.done(),
             "task_cancelled": self._discord_client_task.cancelled() if self._discord_client_task else None,
@@ -596,7 +596,7 @@ class DiscordPlatform(Service):
         Returns:
             True if connection successful, False otherwise
         """
-        logger.info(f"DiscordPlatform: Starting Discord client with token ending in ...{self.token[-10:]}")
+        logger.info("DiscordPlatform: Starting Discord client")
         self._discord_client_task = asyncio.create_task(
             self.client.start(self.token, reconnect=True), name="DiscordClientTask"
         )

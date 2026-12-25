@@ -852,7 +852,6 @@ class APIAuthService:
                 PERMISSION_SYSTEM_READ,
                 PERMISSION_MEMORY_READ,
                 PERMISSION_TELEMETRY_READ,
-                PERMISSION_CONFIG_READ,
             ],
             APIRole.ADMIN: [
                 PERMISSION_SYSTEM_READ,

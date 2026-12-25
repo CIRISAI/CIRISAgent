@@ -57,14 +57,15 @@ def env_quoted(value: object) -> str:
 
 
 def env_line(key: str, value: object) -> str:
-    """A complete `KEY="value"` line, escaped, newline included.
+    """A complete `KEY="value"` line, escaped, newline included. A line break in the value becomes a space: see
+    `on_one_line`.
 
     Use this instead of an f-string. The whole defect class is that writing and
     reading disagreed about escapes, and a helper that returns the entire line
     leaves no seam for a caller to get the quoting subtly right and the escaping
     wrong.
     """
-    return f'{key}="{env_quoted(value)}"\n'
+    return f'{key}="{env_quoted(_CONTROL.sub(" ", "" if value is None else str(value)))}"\n'
 
 
 def write_env_file(path: Path, content: str) -> None:
@@ -102,7 +103,8 @@ def set_env_values(path: Path, values: Mapping[str, str]) -> None:
     """Set these variables in an existing `.env`. Every other line stays as it is; an empty value leaves `KEY=`."""
     left = dict(values)
     lines = []
-    for line in path.read_text(encoding="utf-8").splitlines():
+    before = path.read_text(encoding="utf-8")
+    for line in before.splitlines():
         key = line.split("=", 1)[0].strip() if "=" in line else ""
         if key not in values:
             lines.append(line)
@@ -110,7 +112,9 @@ def set_env_values(path: Path, values: Mapping[str, str]) -> None:
             value = on_one_line(left.pop(key))
             lines.append(env_line(key, value).rstrip("\n") if value else f"{key}=")
     lines += [env_line(key, value).rstrip("\n") for key, raw in left.items() if (value := on_one_line(raw))]
-    write_env_file(path, "\n".join(lines) + "\n")
+    after = "\n".join(lines) + "\n"
+    if after != before:
+        write_env_file(path, after)
 
 
 def env_unquoted(value: str) -> str:

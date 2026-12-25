@@ -15,7 +15,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from ciris_engine.config.ciris_services import get_billing_url
-from ciris_engine.schemas.api.auth import AuthContext
+from ciris_engine.schemas.api.auth import AuthContext, UserRole
 from ciris_engine.schemas.types import JSONDict
 
 from ._common import (
@@ -1045,8 +1045,9 @@ async def verify_google_play_purchase(
 
     # Get Google ID token for JWT pass-through mode (Android/native)
     # First check header, then fallback to environment (written by Kotlin EnvFileUpdater)
+    # What the environment holds is the owner's sign-in, and a purchase is credited to whoever it names.
     google_id_token = request.headers.get("X-Google-ID-Token")
-    if not google_id_token:
+    if not google_id_token and auth.role.has_permission(UserRole.ADMIN):
         import os
 
         from ciris_engine.logic.utils.token_handshake import read_proxy_token
@@ -1054,7 +1055,7 @@ async def verify_google_play_purchase(
         google_id_token, _tok_var = read_proxy_token()
         if google_id_token:
             logger.info(f"[GOOGLE_PLAY_VERIFY] Using OAuth ID token from environment ({len(google_id_token)} chars)")
-    else:
+    elif google_id_token:
         logger.info(f"[GOOGLE_PLAY_VERIFY] Using JWT pass-through with Google ID token ({len(google_id_token)} chars)")
 
     try:

@@ -13,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from ciris_engine.constants import CIRIS_VERSION
 
 # Import rate limiting middleware
+from .middleware.own_pages import OwnPagesOnly, listens_on_this_device_only
 from .middleware.rate_limiter import RateLimitMiddleware
 
 # Import all route modules from adapter
@@ -90,6 +91,18 @@ def _configure_cors(app: FastAPI, adapter_config: Any) -> None:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+
+def _configure_own_pages(app: FastAPI, adapter_config: Any) -> None:
+    """Refuse web pages from elsewhere, before every other middleware, route and proxy."""
+    if adapter_config is None:
+        return
+    configured = getattr(adapter_config, "cors_origins", None)
+    origins: list[str] = configured if isinstance(configured, list) else []
+    if "*" in origins:
+        return
+    host = str(getattr(adapter_config, "host", ""))
+    app.add_middleware(OwnPagesOnly, origins=origins, this_device_only=listens_on_this_device_only(host))
 
 
 def _configure_rate_limiting(app: FastAPI, adapter_config: Any) -> None:
@@ -344,6 +357,7 @@ def create_app(runtime: Any = None, adapter_config: Any = None) -> FastAPI:
     set_api_status("configuring_middleware")
     _configure_cors(app, adapter_config)
     _configure_rate_limiting(app, adapter_config)
+    _configure_own_pages(app, adapter_config)  # added last, so it is asked first
 
     # Initialize app state with runtime and service placeholders
     if runtime:

@@ -39,7 +39,14 @@ from ..constants import (
     ERROR_MEMORY_SERVICE_NOT_AVAILABLE,
     ERROR_MESSAGE_HANDLER_NOT_CONFIGURED,
 )
-from ._common import RESPONSES_402_403_503, RESPONSES_500, RESPONSES_503, AuthObserverDep, derive_credit_account
+from ._common import (
+    RESPONSES_402_403_503,
+    RESPONSES_500,
+    RESPONSES_503,
+    AuthObserverDep,
+    derive_credit_account,
+    is_own_room,
+)
 
 if TYPE_CHECKING:
     from ciris_engine.schemas.runtime.models import Task
@@ -383,7 +390,7 @@ def _room_for(auth: AuthContext, body: InteractRequest | MessageRequest) -> str:
     named = body.context.channel_id if body.context else None
     if not named:
         return own
-    if named == own or named.startswith(f"{own}_") or auth.role.has_permission(UserRole.ADMIN):
+    if is_own_room(auth.user_id, named) or auth.role.has_permission(UserRole.ADMIN):
         return named
     if (
         has_valid_adapter_prefix(named)
@@ -2050,6 +2057,8 @@ async def get_status(request: Request, auth: AuthObserverDep) -> SuccessResponse
 
         # Build comprehensive status
         status = await _build_agent_status(request, cognitive_state, uptime, messages_processed, runtime)
+        if not auth.role.has_permission(UserRole.ADMIN):
+            status.current_task = None  # the words of whoever the agent is answering
         return SuccessResponse(data=status)
 
     except Exception as e:
@@ -2345,7 +2354,8 @@ async def get_channels(request: Request, auth: AuthObserverDep) -> SuccessRespon
     """
     List active communication channels.
 
-    Get all channels where the agent is currently active or has been active.
+    Get all channels where the agent is currently active or has been active. Below ADMIN only the caller's own: a
+    room's name is its person's id, or a channel of an adapter the owner has set up.
     """
     try:
         channels = []
@@ -2357,6 +2367,8 @@ async def get_channels(request: Request, auth: AuthObserverDep) -> SuccessRespon
         # Get channels from dynamically loaded adapters
         dynamic_channels = await _get_channels_from_dynamic_adapters(runtime, request)
         channels.extend(dynamic_channels)
+        if not auth.role.has_permission(UserRole.ADMIN):
+            channels = [c for c in channels if is_own_room(auth.user_id, c.channel_id)]
 
         # Add default API channels
         _add_default_api_channels(channels, request, auth)

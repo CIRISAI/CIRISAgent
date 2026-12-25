@@ -12,14 +12,14 @@ if TYPE_CHECKING:
     from ciris_engine.logic.services.graph.config_service import GraphConfigService
     from ciris_engine.logic.runtime.runtime_interface import RuntimeInterface
 
-from ciris_engine.logic.runtime.adapter_manager import RuntimeAdapterManager
+from ciris_engine.logic.runtime.adapter_manager import RuntimeAdapterManager, masked_adapter_config
 from ciris_engine.logic.services.base_service import BaseService
 from ciris_engine.logic.utils.halt_latch import read_halt_latch
-from ciris_engine.schemas.runtime.agent_conditions import AgentConditionKind
 from ciris_engine.protocols.services import RuntimeControlService as RuntimeControlServiceProtocol
 from ciris_engine.protocols.services import TimeServiceProtocol
 from ciris_engine.schemas.adapters.tools import ToolInfo, ToolParameterSchema
 from ciris_engine.schemas.runtime.adapter_management import AdapterConfig
+from ciris_engine.schemas.runtime.agent_conditions import AgentConditionKind
 from ciris_engine.schemas.runtime.enums import ServiceType
 from ciris_engine.schemas.services.core import ServiceCapabilities, ServiceStatus
 from ciris_engine.schemas.services.core.runtime import (
@@ -913,7 +913,7 @@ class RuntimeControlService(BaseService, RuntimeControlServiceProtocol):
             last_error=None,
             tools=tools,
             services_registered=services_registered,
-            config_params=config_params,
+            config_params=masked_adapter_config(adapter_type, config_params) if config_params else None,
         )
 
     async def _extract_adapter_tools(self, adapter: Any, adapter_type: str) -> List[ToolInfo]:

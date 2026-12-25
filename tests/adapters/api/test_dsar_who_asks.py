@@ -20,6 +20,7 @@ from ciris_engine.logic.adapters.api.routes import dsar, dsar_multi_source
 from ciris_engine.schemas.consent.core import DSARExportFormat, DSARExportPackage
 
 ANA, BEN = "wa-2026-01-01-ANA001", "wa-2026-01-01-BEN001"
+STORE, RECORD = dsar._store_dsar_ticket, dsar._get_dsar_record
 
 
 @pytest.fixture
@@ -120,6 +121,69 @@ def test_the_person_and_an_admin_are_answered_at_once(world: SimpleNamespace, wh
     ask(world, "delete", who)
     world.consent.revoke_consent.assert_awaited_once()
     assert world.consent.revoke_consent.await_args.kwargs["user_id"] == ANA
+
+
+@pytest.fixture
+def tickets(world: SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> Dict[str, Dict[str, Any]]:
+    """The rows as the store gets them, not the arguments of the function that writes them."""
+    rows: Dict[str, Dict[str, Any]] = {}
+
+    def create(**row: Any) -> bool:
+        rows[row["ticket_id"]] = {**row, "submitted_at": "now", "last_updated": "now"}
+        return True
+
+    monkeypatch.setattr(dsar, "create_ticket", create)
+    monkeypatch.setattr(dsar, "get_ticket", rows.get)
+    monkeypatch.setattr(
+        dsar, "list_tickets", lambda ticket_type, status: [r for r in rows.values() if r["status"] == status]
+    )
+    monkeypatch.setattr(dsar, "_store_dsar_ticket", STORE)
+    monkeypatch.setattr(dsar, "_get_dsar_record", RECORD)
+    return rows
+
+
+@pytest.mark.parametrize("who", ["", "ben"])
+def test_the_agent_does_not_start_on_what_a_stranger_asks(
+    world: SimpleNamespace, tickets: Dict[str, Dict[str, Any]], who: str
+) -> None:
+    """Up to 3.1.2 it took the request up in its next round, with the tools that hand out and delete."""
+    from ciris_engine.schemas.services.budget_envelope import EXECUTING_TICKET_STATUSES, is_unapproved_proposal
+
+    number = ask(world, "delete", who).json()["data"]["ticket_id"]
+    ticket = tickets[number]
+    assert ticket["status"] not in EXECUTING_TICKET_STATUSES and is_unapproved_proposal(ticket)
+    said = ticket["metadata"]["__proposal__"]
+    assert ANA in said["goal_description"] and "ana@example.com" in said["goal_description"]
+    assert said["proposed_by"] == "unknown_sender", "a value the app puts into words, not a sentence"
+
+    (listed,) = world.api.get("/v1/dsar", headers={"Authorization": "Bearer root"}).json()["data"]["requests"]
+    assert (listed["ticket_id"], listed["status"], listed["sender_shown"]) == (number, "pending_review", False)
+    assert world.api.get(f"/v1/dsar/{number}").json()["data"]["status"] == "pending_review"
+
+
+def test_a_ticket_about_somebody_tells_a_stranger_nothing_of_them(
+    world: SimpleNamespace, tickets: Dict[str, Dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    progress = SimpleNamespace(
+        completion_percentage=40.0,
+        current_phase="p",
+        model_dump=lambda: {"user_id": ANA, "completion_percentage": 40.0},
+    )
+    automation = SimpleNamespace(get_deletion_status=AsyncMock(return_value=progress))
+    monkeypatch.setattr(dsar, "DSARAutomationService", lambda **_: automation)
+    monkeypatch.setattr(dsar, "ConsentService", lambda **_: object())
+    strangers, own = (ask(world, "delete", who).json()["data"]["ticket_id"] for who in ("", "ana"))
+
+    def progress_of(ticket: str, who: str = "") -> Dict[str, Any]:
+        headers = {"Authorization": f"Bearer {who}"} if who else {}
+        return dict(world.api.get(f"/v1/dsar/{ticket}/deletion-status", headers=headers).json()["data"])
+
+    for who in ("", "ben"):
+        told = progress_of(strangers, who)
+        assert told["status"] == "pending_review" and "completion_percentage" not in told and ANA not in str(told)
+    automation.get_deletion_status.assert_not_awaited()
+    for ticket, who in ((strangers, "ana"), (strangers, "root"), (own, "")):
+        assert progress_of(ticket, who)["completion_percentage"] == 40.0
 
 
 def test_a_session_that_does_not_hold_is_refused_and_nothing_is_written(world: SimpleNamespace) -> None:

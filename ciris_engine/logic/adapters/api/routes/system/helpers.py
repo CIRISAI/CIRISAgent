@@ -20,6 +20,7 @@ from ciris_engine.schemas.services.core.runtime import ProcessorStatus
 from ciris_engine.schemas.types import JSONDict
 
 from ...constants import ERROR_RUNTIME_CONTROL_SERVICE_NOT_AVAILABLE, ERROR_SHUTDOWN_SERVICE_NOT_AVAILABLE
+from ...forwarded import came_by_the_node
 from .schemas import RuntimeControlResponse, ServiceStatus
 
 logger = logging.getLogger(__name__)
@@ -928,8 +929,11 @@ def is_localhost_request(request: Request) -> bool:
 
     A web page open in a browser on this device comes from localhost too. A browser names the page it asks for in
     `Origin`; the app and its services send no such header.
+
+    What the node hands on comes from localhost as well, whoever asked the node. The node answers the app's own request
+    to stop by itself and hands on none; one that arrives here has been spelled so that the node didn't know it.
     """
-    if request.headers.get("origin") is not None:
+    if request.headers.get("origin") is not None or came_by_the_node(request.headers):
         return False
     client_host = request.client.host if request.client else None
     # Accept localhost variants: 127.0.0.1, ::1, localhost

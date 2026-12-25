@@ -296,6 +296,7 @@ async def submit_multi_source_dsar(
         urgent=request.urgent,
         access_package=result_package.model_dump(mode="json") if result_package else None,
         export_package=None,  # Multi-source packages stored in access_package field
+        sender_shown=True,  # asked above: only the person themself or an admin gets here
     )
 
     if not persistence_success:

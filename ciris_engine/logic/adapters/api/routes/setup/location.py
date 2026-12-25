@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field, field_validator
 from ciris_engine.logic.utils.env_file import on_one_line, set_env_values
 from ciris_engine.logic.utils.path_resolution import get_env_file_path
 
-from .llm_routes import SetupOrAdminDep, SetupOrAuthDep
+from .llm_routes import SetupOrAdminDep
 
 logger = logging.getLogger(__name__)
 
@@ -433,11 +433,12 @@ async def update_user_location(update_request: UpdateLocationRequest, request: R
         return UpdateLocationResponse(success=False, message=f"Failed to update location: {e}", location_display="")
 
 
-@router.get("/location", dependencies=[SetupOrAuthDep])
+@router.get("/location", dependencies=[SetupOrAdminDep])
 async def get_current_location() -> CurrentLocationResponse:
     """Get the user's currently configured location from .env.
 
-    Returns location details if configured, or configured=False if not set. After setup it takes a session.
+    Returns location details if configured, or configured=False if not set. After setup it takes an admin's session:
+    it is where the owner lives.
     """
     city = os.environ.get("CIRIS_USER_CITY")
     region = os.environ.get("CIRIS_USER_REGION")

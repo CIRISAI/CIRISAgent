@@ -254,6 +254,16 @@ def _build_credit_metadata(auth: AuthContext, user: Any) -> Dict[str, str]:
     return metadata
 
 
+def is_own_room(user_id: str, channel_id: str) -> bool:
+    """Is this room that person's alone?
+
+    Theirs is `api_<id>`, with what they add behind it. A room of a name of its own ends in `@<id>`, which the agent
+    puts there itself (agent._room_for): nobody can make a name that ends in somebody else's.
+    """
+    own = f"api_{user_id}"
+    return channel_id in (own, user_id) or channel_id.startswith(f"{own}_") or channel_id.endswith(f"@{user_id}")
+
+
 def derive_credit_account(
     auth: AuthContext,
     request: Request,

@@ -78,7 +78,6 @@ ROLE_PERMISSIONS: Dict[UserRole, Set[Permission]] = {
         Permission.VIEW_MESSAGES,
         Permission.VIEW_TELEMETRY,
         Permission.VIEW_REASONING,
-        Permission.VIEW_CONFIG,
         Permission.VIEW_MEMORY,
         Permission.VIEW_TOOLS,
         Permission.SEND_MESSAGES,  # OBSERVER can send messages (gated by billing/credit system)

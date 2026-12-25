@@ -111,6 +111,12 @@ def is_unapproved_proposal(ticket: object) -> bool:
 # ---------------------------------------------------------------------------
 
 
+#: ``proposed_by`` on a ticket the assistant opened itself.
+PROPOSED_BY_AGENT = "agent"
+#: ``proposed_by`` on a data request from somebody who has not shown who they are. A client words it; it is no sentence.
+PROPOSED_BY_UNKNOWN_SENDER = "unknown_sender"
+
+
 class TicketProposal(BaseModel):
     """Provenance for a ticket opened by the agent's reasoning loop.
 
@@ -123,7 +129,11 @@ class TicketProposal(BaseModel):
     )
     origin_thought_id: Optional[str] = Field(None, description="Thought that produced this proposal, if known")
     proposed_at: datetime = Field(..., description="When the agent opened the proposal")
-    proposed_by: str = Field("agent", description="Origin class of the proposal — always 'agent' for tool-created")
+    proposed_by: str = Field(
+        PROPOSED_BY_AGENT,
+        description="Who asks for this work, as a value: 'agent' (the assistant, by its tool) or 'unknown_sender' "
+        "(somebody without a session here, by a data request)",
+    )
     goal_description: str = Field(..., description="What the agent says this work is for")
 
     model_config = ConfigDict(extra="forbid", defer_build=True)

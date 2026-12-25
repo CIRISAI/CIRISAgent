@@ -38,6 +38,7 @@ from ciris_engine.schemas.runtime.enums import ServiceType
 from ciris_engine.schemas.services.budget_envelope import (
     PROPOSAL_METADATA_KEY,
     PROPOSAL_TICKET_STATUS,
+    PROPOSED_BY_AGENT,
     REQUESTED_BUDGET_METADATA_KEY,
     RESERVED_TICKET_METADATA_KEYS,
     RequestedBudget,
@@ -760,7 +761,7 @@ class CoreToolService(BaseService, ToolService):
                 origin_task_id=origin_task_id,
                 origin_thought_id=origin_thought_id,
                 proposed_at=now,
-                proposed_by="agent",
+                proposed_by=PROPOSED_BY_AGENT,
                 goal_description=goal_description,
             )
             metadata[PROPOSAL_METADATA_KEY] = proposal.model_dump(mode="json")

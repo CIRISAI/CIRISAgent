@@ -70,6 +70,18 @@ class TestIsLocalhostRequest:
             assert is_localhost_request(request) is False, origin
 
 
+@pytest.mark.parametrize("path", ["local-shutdown", "local%2Dshutdown", "local-shutdown/", "%6Cocal-shutdown/"])
+def test_what_the_node_hands_on_cannot_stop_the_agent_however_it_is_spelled(path: str) -> None:
+    """The node answers the plain path itself, for this device only. What it doesn't know it handed on, from here."""
+    from fastapi.testclient import TestClient
+
+    from ciris_engine.logic.adapters.api.app import create_app
+
+    api = TestClient(create_app(), client=("127.0.0.1", 50000))
+    assert api.post(f"/v1/system/{path}").status_code == 503, "it gets in, and finds no runtime to stop in this test"
+    assert api.post(f"/v1/system/{path}", headers={"X-CIRIS-Forwarded-By": "node"}).status_code == 403
+
+
 class TestDetermineServerState:
     """Tests for _determine_server_state helper."""
 

@@ -28,6 +28,7 @@ from ciris_engine.logic.registries.base import Priority, SelectionStrategy
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
 from ciris_engine.schemas.adapters.registration import AdapterServiceRegistration
 from ciris_engine.schemas.adapters.runtime_context import AdapterStartupContext
+from ciris_engine.schemas.api.config_security import ConfigSecurity
 from ciris_engine.schemas.infrastructure.base import ServiceRegistration
 from ciris_engine.schemas.runtime.adapter_management import (
     AdapterConfig,
@@ -67,7 +68,7 @@ def _should_mask_field(key: str, sensitive_patterns: List[str]) -> bool:
         True if the key contains any sensitive pattern (case-insensitive)
     """
     key_lower = key.lower()
-    return any(pattern in key_lower for pattern in sensitive_patterns)
+    return any(pattern in key_lower for pattern in sensitive_patterns) or ConfigSecurity.is_secret_member(key)
 
 
 def _sanitize_dict(data: Dict[str, Any], sensitive_patterns: List[str]) -> Dict[str, Any]:
@@ -85,8 +86,36 @@ def _sanitize_dict(data: Dict[str, Any], sensitive_patterns: List[str]) -> Dict[
         if _should_mask_field(key, sensitive_patterns):
             sanitized[key] = MASKED_VALUE if value else None
         else:
-            sanitized[key] = value
+            sanitized[key] = ConfigSecurity.without_url_password(value)
     return sanitized
+
+
+def _is_primitive(value: Any) -> bool:
+    """What AdapterConfig.settings may hold: str, int, float, bool, None or a list of strings."""
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return True
+    return isinstance(value, list) and all(isinstance(x, str) for x in value)
+
+
+def masked_adapter_config(adapter_type: str, config_params: Optional[AdapterConfig]) -> AdapterConfig:
+    """An adapter's settings as they may be shown: secrets masked, `adapter_config` merged in for a flat display.
+
+    For every adapter, whether it was loaded later or started with the agent. The second kind was handed out as it
+    is until 3.1.2, a Discord bot's token among it.
+    """
+    if not config_params:
+        return AdapterConfig(adapter_type=adapter_type, enabled=False)
+    patterns = [*DEFAULT_SENSITIVE_PATTERNS, *SENSITIVE_FIELDS_BY_ADAPTER_TYPE.get(adapter_type, [])]
+    settings = {
+        **_sanitize_dict(config_params.settings or {}, patterns),
+        **_sanitize_dict(config_params.adapter_config or {}, patterns),
+    }
+    return AdapterConfig(
+        adapter_type=config_params.adapter_type,
+        enabled=config_params.enabled,
+        settings={k: v for k, v in settings.items() if _is_primitive(v)},
+        adapter_config=None,  # Flattened into settings
+    )
 
 
 @dataclass
@@ -893,50 +922,7 @@ class RuntimeAdapterManager(AdapterManagerInterface):
             return None
 
     def _sanitize_config_params(self, adapter_type: str, config_params: Optional[AdapterConfig]) -> AdapterConfig:
-        """Sanitize config parameters to remove sensitive information.
-
-        Args:
-            adapter_type: Type of adapter (discord, api, etc.)
-            config_params: Raw configuration parameters
-
-        Returns:
-            Sanitized configuration with sensitive fields masked.
-            Settings is merged with adapter_config for flat display in UI.
-        """
-        if not config_params:
-            return AdapterConfig(adapter_type=adapter_type, enabled=False)
-
-        # Get sensitive patterns for this adapter type
-        sensitive_patterns = SENSITIVE_FIELDS_BY_ADAPTER_TYPE.get(adapter_type, DEFAULT_SENSITIVE_PATTERNS)
-
-        # Sanitize settings dict
-        sanitized_settings = (
-            _sanitize_dict(config_params.settings, sensitive_patterns) if config_params.settings else {}
-        )
-
-        # Sanitize adapter_config if present and merge into settings for flat UI display
-        if config_params.adapter_config:
-            sanitized_adapter_config = _sanitize_dict(config_params.adapter_config, sensitive_patterns)
-            # Merge adapter_config into settings for UI display
-            sanitized_settings = {**sanitized_settings, **sanitized_adapter_config}
-
-        # Filter out non-primitive values that violate AdapterConfig.settings schema
-        # AdapterConfig.settings only allows: str, int, float, bool, List[str], None
-        def is_primitive(v: Any) -> bool:
-            if v is None or isinstance(v, (str, int, float, bool)):
-                return True
-            if isinstance(v, list) and all(isinstance(x, str) for x in v):
-                return True
-            return False
-
-        filtered_settings = {k: v for k, v in sanitized_settings.items() if is_primitive(v)}
-
-        return AdapterConfig(
-            adapter_type=config_params.adapter_type,
-            enabled=config_params.enabled,
-            settings=filtered_settings,
-            adapter_config=None,  # Flattened into settings
-        )
+        return masked_adapter_config(adapter_type, config_params)
 
     def _get_auth_step_info(self, adapter_type: str) -> Tuple[bool, Optional[str]]:
         """Get authentication step info from adapter's manifest.
@@ -1378,19 +1364,21 @@ class RuntimeAdapterManager(AdapterManagerInterface):
 
         restored: list[str] = []
 
-        # First, restore from saved env_vars dict if present (redundant storage)
+        # Get the appropriate env map for this adapter
+        env_map = self._get_env_map_for_adapter(adapter_type)
+
+        # First, restore from saved env_vars dict if present (redundant storage). It holds what
+        # _capture_env_vars_for_adapter put there, and a configuration can also come from outside: this adapter's own
+        # settings, no others.
         saved_env_vars = config.get("_saved_env_vars", {})
         if isinstance(saved_env_vars, dict):
             for env_var, value in saved_env_vars.items():
-                if value is not None:
+                if value is not None and env_var in env_map.values():
                     if isinstance(value, bool):
                         os.environ[env_var] = "true" if value else "false"
                     else:
                         os.environ[env_var] = str(value)
                     restored.append(env_var)
-
-        # Get the appropriate env map for this adapter
-        env_map = self._get_env_map_for_adapter(adapter_type)
 
         # Check top-level config keys
         for config_key, env_var in env_map.items():
@@ -1444,61 +1432,18 @@ class RuntimeAdapterManager(AdapterManagerInterface):
         """
         from pathlib import Path
 
-        try:
-            # Get CIRIS home directory
-            ciris_home = os.environ.get("CIRIS_HOME")
-            if ciris_home:
-                env_path = Path(ciris_home) / ".env"
-            else:
-                env_path = Path.home() / ".ciris" / ".env"
+        from ciris_engine.logic.utils.env_file import set_env_values
 
+        try:
+            ciris_home = os.environ.get("CIRIS_HOME")
+            env_path = Path(ciris_home) / ".env" if ciris_home else Path.home() / ".ciris" / ".env"
             if not env_path.exists():
                 logger.debug(f".env file not found at {env_path}, skipping sync")
                 return
-
-            # Read existing .env content
-            with open(env_path, "r") as f:
-                lines = f.readlines()
-
-            # Parse existing vars
-            existing_vars: Dict[str, int] = {}  # var_name -> line_index
-            for i, line in enumerate(lines):
-                stripped = line.strip()
-                if stripped and not stripped.startswith("#") and "=" in stripped:
-                    var_name = stripped.split("=", 1)[0]
-                    existing_vars[var_name] = i
-
-            # Update or add env vars
-            modified = False
-            for env_var in env_vars:
-                value = os.environ.get(env_var, "")
-                if not value:
-                    continue
-
-                # Escape value for .env format
-                if '"' in value or "'" in value or " " in value:
-                    escaped_value = f'"{value}"'
-                else:
-                    escaped_value = value
-
-                new_line = f"{env_var}={escaped_value}\n"
-
-                if env_var in existing_vars:
-                    # Update existing line
-                    line_idx = existing_vars[env_var]
-                    if lines[line_idx].strip() != new_line.strip():
-                        lines[line_idx] = new_line
-                        modified = True
-                else:
-                    # Add new line
-                    lines.append(new_line)
-                    modified = True
-
-            if modified:
-                with open(env_path, "w") as f:
-                    f.writelines(lines)
-                logger.info(f"Synced {len(env_vars)} env vars to {env_path}")
-
+            values = {name: os.environ[name] for name in env_vars if os.environ.get(name)}
+            if values:
+                set_env_values(env_path, values)
+                logger.info(f"Synced {len(values)} env vars to {env_path}")
         except Exception as e:
             logger.warning(f"Failed to sync env vars to .env: {e}")
 

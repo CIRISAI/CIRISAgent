@@ -24,6 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ciris_engine.logic.persistence.db.paging import next_page_cursor
 from ciris_engine.logic.services.governance.consent.trace_sharing import OWNER_SWITCHES_ON_NODE, capture_refusal
 from ciris_engine.logic.utils.tls_context import shared_ssl_context
+from ciris_engine.schemas.api.auth import UserRole
 from ciris_engine.schemas.consent.trace_sharing import CaptureSwitchRefusalBody
 
 from ..auth import get_current_user
@@ -702,8 +703,12 @@ async def update_accord_settings(
     `consent_given` is refused with 409 and nothing in the request is applied: trace
     capture is the owner's switch on the node (node configuration, traces.capture).
 
-    Changes take effect immediately for new traces.
+    Changes take effect immediately for new traces, everybody's, so this takes an ADMIN.
     """
+    if not UserRole(current_user.role).has_permission(UserRole.ADMIN):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Only an administrator can change what traces hold"
+        )
     if settings.consent_given is not None:
         # Before anything else, so a request carrying both fields changes nothing.
         raise HTTPException(

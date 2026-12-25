@@ -110,7 +110,7 @@ class SecretsToolService(BaseService, ToolService):
     """Provides secure secrets management tools"""
 
     tools = {
-        "recall_secret": "Retrieve stored secrets with audit trail",
+        "recall_secret": "Say whether a key is still there; never returns it",
         "update_secrets_filter": "Modify secrets detection patterns",
         "self_help": "Access agent experience documentation"
     }
@@ -166,19 +166,14 @@ is_valid = await tool_bus.validate_parameters(
 
 ### Secrets Management Tools
 ```python
-# Securely retrieve a stored secret
+# Ask whether a key somebody wrote in the chat is still there. The answer holds its reference, never the key;
+# pass the reference to the tool that needs the key, and the value is filled in when that tool runs.
 result = await tool_bus.execute_tool(
     tool_name="recall_secret",
-    parameters={
-        "secret_uuid": "uuid-here",
-        "purpose": "API authentication",
-        "decrypt": True
-    }
+    parameters={"secret_uuid": "550e8400-e29b-41d4-a716-446655440000", "purpose": "weather lookup"},
 )
-
 if result.success:
-    secret_value = result.data["value"]
-    # Use secret value securely...
+    reference = result.data["reference"]
 ```
 
 ### Error Handling and Monitoring

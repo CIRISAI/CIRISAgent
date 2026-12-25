@@ -39,8 +39,8 @@ async def test_route_returns_the_generated_report() -> None:
 
 
 @pytest.mark.asyncio
-async def test_route_discloses_default_egress_and_undeclinable_secret_access() -> None:
-    """The two facts an operator could not otherwise learn from this screen."""
+async def test_route_discloses_default_egress_and_no_tool_that_gives_out_a_key() -> None:
+    """What an operator could not otherwise learn from this screen. The secret tool gave out keys until #940."""
     response = await list_tool_disclosure(include_discovered=False)
     report = response.data
 
@@ -49,8 +49,9 @@ async def test_route_discloses_default_egress_and_undeclinable_secret_access() -
     assert ToolCapabilityFlag.NETWORK_FETCH in api_flags
     assert ToolCapabilityFlag.CUSTOM_HEADERS in api_flags
 
-    always_on_flags = {f for g in report.always_on for t in g.tools for f in t.capability_flags}
-    assert ToolCapabilityFlag.SECRET_PLAINTEXT in always_on_flags
+    always_on = {t.name: t.capability_flags for g in report.always_on for t in g.tools}
+    assert "recall_secret" in always_on
+    assert not any(ToolCapabilityFlag.SECRET_PLAINTEXT in flags for flags in always_on.values())
 
 
 @pytest.mark.asyncio

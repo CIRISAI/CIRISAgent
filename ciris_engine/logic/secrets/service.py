@@ -12,10 +12,12 @@ substrate filter catalog), decapsulation (`secrets_decapsulate`), crypto,
 storage, and audit. This class is a thin typed facade plus the agent-side
 task-lifecycle auto-forget.
 
-Known upstream gaps (accepted, filed upstream): persist's default filter
-catalog is EMPTY (no detections until `update_filter_config` seeds
-patterns) and `secrets_decapsulate` is stubbed on SQLite (raises; this
-facade degrades by returning the params unchanged).
+Persist's filter catalog starts EMPTY and finds nothing until it is filled.
+From 2.9.7 to 3.1.2 nobody filled it, so no key in a chat was ever found;
+since 3.1.3 `_on_start` puts the built-in patterns in (`in_chat`).
+`secrets_decapsulate` is stubbed on SQLite and knows no owner of a secret, so
+the values are filled in here (`fill_in`), and only for a tool, in a task of
+the person who wrote the key (CIRISAgent#940).
 
 `self.store` is a back-compat alias for the service itself — pre-2.9.7
 callers reached storage via `secrets_service.store.<method>` and the
@@ -28,8 +30,9 @@ import base64
 import json
 import logging
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
+from ciris_engine.logic.secrets import in_chat
 from ciris_engine.logic.services.base_service import BaseService
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
 from ciris_engine.protocols.services.runtime.secrets import SecretsServiceProtocol
@@ -150,7 +153,10 @@ class SecretsService(BaseService, SecretsServiceProtocol):
         # (the deleted SecretsStore shim). The service IS the store now.
         self.store: "SecretsService" = self
         self._auto_forget_enabled = True
-        self._current_task_secrets: Dict[str, str] = {}  # UUID -> original_value
+        self._current_task_secrets: Dict[str, str] = {}  # UUID -> description
+        # UUID -> who wrote it. In memory only, like the secrets of a run: a secret nobody is known for is nobody's,
+        # and the store gives the same UUID again when its writer sends the key once more.
+        self._writers: Dict[str, Set[str]] = {}
 
         # Tracking variables for metrics
         self._secrets_stored = 0
@@ -173,11 +179,12 @@ class SecretsService(BaseService, SecretsServiceProtocol):
     # ------------------------------------------------------------------
 
     def _ensure_master_key_ready(self) -> None:
-        """Ensure persist has a master key initialized.
+        """Ensure persist has a master key it can lock with.
 
-        Persist's substrate raises a `crypto: no active master key` error
-        on the first encrypt call if `rotate_master_key` hasn't been run.
-        We probe via `secrets_test_encryption`; if it fails, rotate once.
+        Where the machine has no key store we can reach (a container, a rented server), the master key lives in the
+        memory of one process. After a restart nothing it locked can be opened, and the store takes no new key while
+        such a row is left. So what can't be opened goes, and a new master key is made active, which only re-encrypting
+        does. Whoever needs an old key writes it again; since a restart it was nobody's anyway (`_writers`).
         """
         try:
             engine = _get_engine()
@@ -190,10 +197,15 @@ class SecretsService(BaseService, SecretsServiceProtocol):
             if engine.secrets_test_encryption():
                 return
         except Exception:
-            # `secrets_test_encryption` raises if no master key exists.
-            pass
+            pass  # no master key yet, or none that can be used
         try:
-            engine.secrets_rotate_master_key(None, "system")
+            for _ in range(100):
+                stored = json.loads(engine.secrets_list_stored(500, "{}"))
+                if not stored:
+                    break
+                for reference in stored:
+                    engine.secrets_forget_secret(reference["uuid"], "system")
+            engine.secrets_reencrypt_all(engine.secrets_rotate_master_key(None, "system"), "system")
             logger.info("Initialized persist secrets master key")
         except Exception as e:
             logger.warning(f"Failed to initialize persist master key: {type(e).__name__}: {e}")
@@ -365,19 +377,22 @@ class SecretsService(BaseService, SecretsServiceProtocol):
     # Detection + facade methods
     # ------------------------------------------------------------------
 
-    async def process_incoming_text(self, text: str, source_message_id: str) -> Tuple[str, List[SecretReference]]:
+    async def process_incoming_text(
+        self, text: str, source_message_id: str, person: Optional[str] = None
+    ) -> Tuple[str, List[SecretReference]]:
         """
         Process incoming text for secrets detection and replacement.
 
         Detection + encrypt-and-store are owned by persist's
         `secrets_process_incoming_text`, which regex-matches the substrate
         filter catalog and returns `{"filtered_text": ..., "refs": [...]}`.
-        An empty catalog (persist's default) means no detections — seed it
-        via `update_filter_config`.
+        The same key gets the same UUID every time.
 
         Args:
             text: Original text to process
             source_message_id: ID of source message for tracking
+            person: Who wrote the text, as the adapter verified them. Only in
+                a task of this person can a tool get the value later.
 
         Returns:
             Tuple of (filtered_text, secret_references)
@@ -413,6 +428,8 @@ class SecretsService(BaseService, SecretsServiceProtocol):
             # Track for task-lifecycle auto-forget (keys only matter;
             # persist never returns plaintext here).
             self._current_task_secrets[secret_ref.uuid] = secret_ref.description
+            if person:
+                self._writers.setdefault(secret_ref.uuid, set()).add(person)
             secret_references.append(secret_ref)
             logger.info(
                 f"Detected and stored {secret_ref.sensitivity} secret: "
@@ -455,59 +472,67 @@ class SecretsService(BaseService, SecretsServiceProtocol):
 
         return result
 
+    async def reference_for(self, secret_uuid: str, person: Optional[str]) -> Optional[str]:
+        """The reference to a key this person wrote, or None: not theirs, unknown and gone look the same."""
+        if not person or person not in self._writers.get(secret_uuid.lower(), set()):
+            return None
+        record = await self._retrieve_secret_record(secret_uuid.lower())
+        return None if record is None else f"{{SECRET:{record.secret_uuid}:{record.description}}}"
+
+    async def fill_in(
+        self, action_type: str, params: JSONDict, person: Optional[str]
+    ) -> Tuple[JSONDict, Dict[str, str]]:
+        """``params`` with references replaced by their values, and what was filled in (value -> reference).
+
+        A value is filled in only for an action its record allows (the built-in ones allow a tool and nothing else) and
+        only in a task of a person who wrote it. Anything else keeps its reference, which is of no use anywhere.
+        """
+        values: Dict[str, str] = {}
+        references: Dict[str, str] = {}
+        for match in in_chat.REFERENCE.finditer(json.dumps(params, default=str)):
+            uuid = match.group(1).lower()
+            if uuid in values:
+                continue
+            if not person or person not in self._writers.get(uuid, set()):
+                logger.warning(f"[SECRETS] {uuid} not filled in for {action_type}: not written by who this is for")
+                continue
+            record = await self._retrieve_secret_record(uuid)
+            if record is None or action_type not in record.auto_decapsulate_for_actions:
+                continue
+            value = self._decrypt_secret_value(record)
+            if value is None:
+                continue
+            self._secrets_retrieved += 1
+            self._decryption_operations += 1
+            values[uuid] = value
+            references[value] = references[in_chat.bare_value(value, "bearer ")] = (
+                f"{{SECRET:{uuid}:{record.description}}}"
+            )
+        if not values:
+            return params, {}
+        filled = in_chat.fill_in(params, values.get)
+        return (filled if isinstance(filled, dict) else params), references
+
     async def decapsulate_secrets_in_parameters(
         self, action_type: str, action_params: JSONDict, context: DecapsulationContext
     ) -> JSONDict:
-        """
-        Automatically decapsulate secrets in action parameters.
-
-        Persist's `secrets_decapsulate` walks the params JSON, replacing
-        every `{SECRET:<uuid>:<description>}` placeholder with decrypted
-        plaintext when `action_type` is in the secret's whitelist, and
-        audits each access.
-
-        Known gap (filed upstream): stubbed on SQLite — this facade
-        degrades by returning the params unchanged (placeholders intact).
-
-        Args:
-            action_type: Type of action being executed
-            action_params: Action parameters potentially containing secret references
-            context: Execution context for audit
-
-        Returns:
-            Parameters with secrets decapsulated where appropriate
-        """
+        """`fill_in` for the person in the context, without the list of what was filled in."""
         if not action_params:
             return action_params
+        filled, _ = await self.fill_in(action_type, action_params, context.user_id)
+        return filled
 
-        ctx_json = json.dumps(
-            {
-                "action_type": context.action_type,
-                "thought_id": context.thought_id,
-                "user_id": context.user_id,
-                "accessor": "agent",
-                "purpose": f"auto-decapsulation for {action_type} action",
-            }
-        )
-        try:
-            engine = _get_engine()
-            raw = engine.secrets_decapsulate(action_type, json.dumps(action_params), ctx_json)
-            result = json.loads(raw) if isinstance(raw, (bytes, str)) else raw
-        except Exception as e:
-            # SQLite decapsulation is stubbed upstream (`Permanent:
-            # pipeline orchestration deferred`) — degrade gracefully.
-            logger.warning(f"Substrate decapsulation unavailable, params returned unchanged: {type(e).__name__}: {e}")
-            return action_params
-
-        if isinstance(result, dict):
-            # DecapsulateResult envelope carries the rewritten params.
-            for key in ("action_params", "params", "rewritten_params", "decapsulated_params"):
-                params = result.get(key)
-                if isinstance(params, dict):
-                    return params
-
-        logger.warning(f"Unrecognized secrets_decapsulate envelope shape: {type(result).__name__}")
-        return action_params
+    def _put_in_built_in_patterns(self) -> None:
+        """The store's list holds today's built-in patterns, next to any a person added. Writes only on a change."""
+        engine = _get_engine()
+        listed, version = self._read_substrate_catalog(engine)
+        others = [p for p in listed if not str(p.get("pattern_id")).startswith(in_chat.BUILT_IN)]
+        built_in = in_chat.built_in_catalog()
+        if [p for p in listed if p not in others] == built_in:
+            return
+        new_config = {"patterns": built_in + others, "version": version + 1}
+        engine.secrets_update_filter_config(json.dumps({"config_id": "global", "new_config": new_config}), "system")
+        logger.info(f"[SECRETS] looking for {len(built_in)} kinds of keys in messages ({len(others)} added by people)")
 
     def _read_substrate_catalog(self, engine: Any) -> Tuple[List[JSONDict], int]:
         """Read persist's filter catalog → (patterns, version)."""
@@ -732,6 +757,10 @@ class SecretsService(BaseService, SecretsServiceProtocol):
 
     async def _on_start(self) -> None:
         """Custom startup logic for secrets service."""
+        try:
+            await asyncio.to_thread(self._put_in_built_in_patterns)
+        except Exception as e:
+            logger.error(f"[SECRETS] keys in messages will not be found: {type(e).__name__}: {e}")
         logger.info("SecretsService started")
 
     async def _on_stop(self) -> None:

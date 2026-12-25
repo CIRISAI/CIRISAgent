@@ -1,5 +1,10 @@
 # CIRIS Agent Secrets Management System
 
+> **What is built** is in [`docs/SECRETS_MANAGEMENT.md`](../docs/SECRETS_MANAGEMENT.md) (3.1.3). It differs from this design
+> in these points: the model never gets a value back, not even with `RECALL_SECRET`; a value goes to a tool only, and only in
+> a task of the person who wrote it (CIRISAgent#940); passwords, card numbers and social security numbers are not looked for;
+> the assistant can't change the patterns; a secret lives until CIRIS stops, not until the task ends.
+
 ## Overview
 
 The CIRIS Agent Secrets Management System provides automated detection, secure storage, and controlled access to sensitive information while maintaining the agent's ability to reason about and use secrets safely. The system operates transparently, automatically detecting potential secrets and replacing them with UUID references.

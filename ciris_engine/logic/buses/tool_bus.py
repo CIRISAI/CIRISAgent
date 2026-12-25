@@ -138,7 +138,8 @@ class ToolBus(BaseBus[ToolService]):
         """
         # Resolve aliases before lookup
         tool_name = self.resolve_tool_name(tool_name)
-        logger.debug(f"execute_tool called with tool_name={tool_name}, parameters={parameters}")
+        # The names of the parameters only: a value can be a key that was filled in for this call.
+        logger.debug(f"execute_tool called with tool_name={tool_name}, parameters={sorted(parameters)}")
 
         # Step 1: Get ALL tool services to find which ones support this tool
         all_tool_services = []

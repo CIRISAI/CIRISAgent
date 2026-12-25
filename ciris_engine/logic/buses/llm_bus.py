@@ -13,6 +13,7 @@ import time
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Type, Union, cast
 
+from ciris_engine.logic.secrets.in_chat import for_the_model
 from ciris_engine.logic.utils import error_emitter, hedging
 from ciris_engine.logic.utils.jsondict_helpers import get_float, get_int
 from ciris_engine.schemas.types import JSONDict
@@ -1383,7 +1384,7 @@ class LLMBus(BaseBus[LLMService]):
         task_id: Optional[str] = None,
     ) -> Tuple[BaseModel, ResourceUsage]:
         """Generate structured output using LLM with optional domain routing."""
-        normalized_messages = self._normalize_messages(messages)
+        normalized_messages = for_the_model(self._normalize_messages(messages))
         start_time = self._time_service.timestamp()
         services = await self._get_prioritized_services(handler_name, domain=domain)
 

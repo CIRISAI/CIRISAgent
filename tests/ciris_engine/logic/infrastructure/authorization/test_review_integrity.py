@@ -59,7 +59,9 @@ ALIASES = {"todoist": "skill:todoist-cli"}
 # --------------------------------------------------------------------------- helpers
 
 
-def _tool(name: str, parameters: Optional[Dict[str, Any]] = None, channel_id: Optional[str] = "ch1") -> ActionSelectionDMAResult:
+def _tool(
+    name: str, parameters: Optional[Dict[str, Any]] = None, channel_id: Optional[str] = "ch1"
+) -> ActionSelectionDMAResult:
     return ActionSelectionDMAResult(
         selected_action=HandlerActionType.TOOL,
         action_parameters=ToolParams(name=name, parameters=parameters or {}, channel_id=channel_id),
@@ -77,9 +79,7 @@ def _passed(action: ActionSelectionDMAResult, *, overridden: bool = False) -> Co
         final_action=action,
         overridden=overridden,
         override_reason=None,
-        epistemic_data=EpistemicData(
-            uncertainty_acknowledged=True, reasoning_transparency=1.0
-        ),
+        epistemic_data=EpistemicData(uncertainty_acknowledged=True, reasoning_transparency=1.0),
     )
 
 
@@ -192,6 +192,8 @@ def test_a_stamp_from_any_other_producer_never_survives() -> None:
 
 # --------------------------------------------------------------------------- dispatch check
 
+A_REFERENCE = "{SECRET:0f8fad5b-d9cb-469f-a165-70867728950e:password}"
+
 
 @pytest.fixture
 def handler_env(monkeypatch: pytest.MonkeyPatch) -> Dict[str, Any]:
@@ -224,14 +226,14 @@ def handler_env(monkeypatch: pytest.MonkeyPatch) -> Dict[str, Any]:
     bus_manager.audit_service = AsyncMock()
     secrets = Mock()
 
-    async def decapsulate(action_type: str, action_params: Dict[str, Any], context: Any) -> Dict[str, Any]:
+    async def fill_in(action_type: str, action_params: Dict[str, Any], person: Any) -> Any:
         params = dict(action_params)
         params["parameters"] = {
-            k: ("hunter2" if v == "{SECRET:abc:password}" else v) for k, v in params["parameters"].items()
+            k: ("hunter2" if v == A_REFERENCE else v) for k, v in params["parameters"].items()
         }
-        return params
+        return params, {"hunter2": A_REFERENCE}
 
-    secrets.decapsulate_secrets_in_parameters = decapsulate
+    secrets.fill_in = fill_in
     deps = ActionHandlerDependencies(bus_manager=bus_manager, time_service=time_service, secrets_service=secrets)
     return {"handler": ToolHandler(deps), "tool_bus": tool_bus, "aliases": aliases, "persistence": persistence}
 
@@ -323,8 +325,9 @@ async def test_alias_registered_after_review_is_refused(handler_env: Dict[str, A
 @pytest.mark.asyncio
 async def test_secret_decapsulation_does_not_trip_the_check(handler_env: Dict[str, Any]) -> None:
     """Reviewed over the secret REFERENCE; the value is substituted after the
-    check and reaches the tool."""
-    action = _stamped(_tool("login", {"user": "bob", "password": "{SECRET:abc:password}"}))
+    check and reaches a tool that says it takes keys."""
+    handler_env["tool_bus"].get_tool_info = AsyncMock(return_value=Mock(takes_keys=True))
+    action = _stamped(_tool("login", {"user": "bob", "password": A_REFERENCE}))
     await handler_env["handler"].handle(action, _thought(), _dispatch_context())
     handler_env["tool_bus"].execute_tool.assert_awaited_once()
     sent = handler_env["tool_bus"].execute_tool.await_args.kwargs["parameters"]

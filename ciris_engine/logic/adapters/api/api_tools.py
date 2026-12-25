@@ -59,12 +59,8 @@ class APIToolService(BaseService, ToolService):
         self._track_request()
         self._tool_executions += 1
 
-        logger.info(f"[API_TOOLS] execute_tool called with tool_name={tool_name}, parameters={parameters}")
-
-        # Debug: print stack trace to see where this is called from
-        import traceback
-
-        logger.info(f"[API_TOOLS] Stack trace:\n{''.join(traceback.format_stack())}")
+        # Their names alone: a key somebody gave for this call may stand in any of them.
+        logger.info(f"[API_TOOLS] execute_tool called with tool_name={tool_name}, parameters={sorted(parameters)}")
 
         correlation_id = parameters.get("correlation_id", str(uuid.uuid4()))
 
@@ -104,7 +100,7 @@ class APIToolService(BaseService, ToolService):
             # Track error for telemetry
             self._track_error(e)
             self._tool_failures += 1
-            logger.error(f"Error executing tool {tool_name}: {e}", exc_info=True)
+            logger.error(f"Error executing tool {tool_name}: {type(e).__name__}")  # its text can hold the address
             return ToolExecutionResult(
                 tool_name=tool_name,
                 status=ToolExecutionStatus.FAILED,
@@ -116,7 +112,6 @@ class APIToolService(BaseService, ToolService):
 
     async def _curl(self, params: JSONDict) -> JSONDict:
         """Execute a curl-like HTTP request."""
-        logger.info(f"[API_TOOLS] _curl called with params: {params}")
         url = get_str(params, "url", "")
         method = get_str(params, "method", "GET").upper()
         headers = get_dict(params, "headers", {})
@@ -136,7 +131,7 @@ class APIToolService(BaseService, ToolService):
 
         is_valid, _ = validate_url_for_ssrf(url)
         if not is_valid:
-            logger.warning(f"[SSRF] api_tools._curl: refused {method} to {url!r}")
+            logger.warning(f"[SSRF] api_tools._curl: refused {method} to {url.partition('?')[0]!r}")
             return {"error": f"URL refused by SSRF guard: {url}"}
 
         # THE HEADERS HALF (#941 item 3), which the URL guard does not address.
@@ -280,7 +275,9 @@ class APIToolService(BaseService, ToolService):
         if not schema:
             return None
 
-        return ToolInfo(name=tool_name, description=descriptions.get(tool_name, ""), parameters=schema)
+        return ToolInfo(
+            name=tool_name, description=descriptions.get(tool_name, ""), parameters=schema, takes_keys=True
+        )
 
     async def get_all_tool_info(self) -> List[ToolInfo]:
         """Get detailed information about all available tools."""

@@ -284,15 +284,20 @@ async def test_memory_service_status(memory_service):
 
 @pytest.mark.asyncio
 async def test_memory_service_secrets_integration(memory_service, secrets_service):
-    """Test that secrets are processed during memorize/recall."""
-    # Create node with potential secrets
+    """A key in what is memorized goes to the secrets service; a node without one does not cost a call."""
+    key = "sk-" + "a1B2c3D4" * 5  # of nobody
+    plain = GraphNode(
+        id="plain_node", type=NodeType.CONCEPT, scope=GraphScope.LOCAL, attributes={"content": "password: secret123"}
+    )
+    await memory_service.memorize(plain)
+    assert not secrets_service.process_incoming_text.called
+
     node = GraphNode(
         id="secret_node",
-        type=NodeType.CONFIG,
+        type=NodeType.CONCEPT,
         scope=GraphScope.LOCAL,
         attributes={
-            "content": "password: secret123",
-            "api_key": "sk-12345",
+            "content": f"use this: {key}",
             "created_by": "test_user",
             "created_at": datetime.now(timezone.utc).isoformat(),
             "updated_at": datetime.now(timezone.utc).isoformat(),

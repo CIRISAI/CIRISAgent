@@ -188,6 +188,13 @@ TOOL_DEFINITIONS: Dict[str, ToolInfo] = {
 }
 ```
 
+### Keys a Person Gives in the Chat
+
+An API key somebody writes into a chat never reaches the model; it sees a reference. If your tool asks another service and
+needs such a key (in a header, say), set `takes_keys=True` in its `ToolInfo`, and the value is filled in as the tool runs.
+Leave it out where a tool writes down, sends or shows what it is given: there the key is only named. Never log the
+parameters of a tool that takes keys. See `docs/SECRETS_MANAGEMENT.md`.
+
 ### Context Enrichment
 
 Tools can auto-run during context gathering to provide situational awareness:

@@ -61,8 +61,8 @@ class TestSecretsServiceTelemetry:
         assert metrics["filter_detections"] == 0.0
         assert metrics["auto_encryptions"] == 0.0
         assert metrics["failed_decryptions"] == 0.0
-        # Persist's default filter catalog is empty → filter disabled
-        assert metrics["filter_enabled"] == 0.0
+        # A started service looks for keys. From 2.9.7 to 3.1.2 this said 0.0, and it was true: nothing was found.
+        assert metrics["filter_enabled"] == 1.0
 
     @pytest.mark.asyncio
     async def test_get_metrics_no_secrets(self, secrets_service):
@@ -75,8 +75,9 @@ class TestSecretsServiceTelemetry:
         assert metrics["secrets_active"] == 0.0
 
     @pytest.mark.asyncio
-    async def test_get_metrics_filter_enabled_after_catalog_seed(self, secrets_service):
-        """`filter_enabled` flips to 1.0 once the substrate catalog has patterns."""
+    async def test_get_metrics_filter_enabled_after_catalog_seed(self, persist_engine, mock_time_service):
+        """`filter_enabled` is 0.0 for a service that was never started, and 1.0 once the catalog has patterns."""
+        secrets_service = SecretsService(time_service=mock_time_service)
         metrics = await secrets_service.get_metrics()
         assert metrics["filter_enabled"] == 0.0
 

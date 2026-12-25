@@ -328,16 +328,16 @@ async def test_default_adapter_egress_is_disclosed() -> None:
 
 
 @pytest.mark.asyncio
-async def test_plaintext_secret_tool_is_disclosed_as_undeclinable() -> None:
-    """``recall_secret`` returns plaintext secret material and is registered
-    regardless of every adapter choice. It appeared in no wizard list before #941."""
+async def test_the_secret_tool_is_disclosed_as_undeclinable() -> None:
+    """``recall_secret`` is registered regardless of every adapter choice. It appeared in no wizard list before #941.
+    Since #940 it says whether a key is there and never returns it, so it is not marked as giving out plaintext."""
     report = await build_tool_disclosure(include_discovered=False)
     always_on_tools = {t.name: (g, t) for g in report.always_on for t in g.tools}
 
     assert "recall_secret" in always_on_tools
     group, tool = always_on_tools["recall_secret"]
     assert group.always_on is True
-    assert ToolCapabilityFlag.SECRET_PLAINTEXT in tool.capability_flags
+    assert ToolCapabilityFlag.SECRET_PLAINTEXT not in tool.capability_flags
 
 
 @pytest.mark.asyncio

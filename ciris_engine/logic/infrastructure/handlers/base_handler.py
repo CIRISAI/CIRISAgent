@@ -23,7 +23,6 @@ from ciris_engine.schemas.persistence.core import CorrelationUpdateRequest
 from ciris_engine.schemas.runtime.contexts import DispatchContext
 from ciris_engine.schemas.runtime.enums import HandlerActionType, ThoughtStatus
 from ciris_engine.schemas.runtime.models import Thought
-from ciris_engine.schemas.secrets.service import DecapsulationContext
 from ciris_engine.schemas.telemetry.core import (
     CorrelationType,
     ServiceCorrelation,
@@ -39,7 +38,6 @@ logger = logging.getLogger(__name__)
 MAX_VALIDATION_ERRORS_SHOWN = 3
 
 
-
 #: An action's recorded result: enough for an id or a short answer, never a payload.
 OUTCOME_MAX_CHARS = 400
 
@@ -48,7 +46,7 @@ def _outcome_from_followup(follow_up_content: str) -> Optional[str]:
     """The first paragraph of a handler's follow-up, without the marker, capped; None if empty."""
     text = (follow_up_content or "").strip()
     if text.startswith("CIRIS_FOLLOW_UP_THOUGHT:"):
-        text = text[len("CIRIS_FOLLOW_UP_THOUGHT:"):].strip()
+        text = text[len("CIRIS_FOLLOW_UP_THOUGHT:") :].strip()
     first = text.split("\n\n", 1)[0].strip()
     if not first:
         return None
@@ -227,9 +225,7 @@ class BaseActionHandler(ABC):
         # Create follow-up thought if content provided
         if follow_up_content:
             # Add guidance about next action unless already present
-            needs_guidance = (
-                "TASK_COMPLETE" not in follow_up_content and "next action" not in follow_up_content.lower()
-            )
+            needs_guidance = "TASK_COMPLETE" not in follow_up_content and "next action" not in follow_up_content.lower()
             # What actually ran in this task, and whether a reply has gone out:
             # "stored" must not read as "applied" (#1320). Read after this
             # thought's own status is written, so its action is on the record.
@@ -386,10 +382,30 @@ class BaseActionHandler(ABC):
 
         raise TypeError(f"Expected {param_class.__name__} or dict, got {type(params).__name__}")
 
+    @property
+    def _filled_in(self) -> Dict[str, Dict[str, str]]:
+        """thought id -> the key values filled in for its tool call, each with its reference, until the call is done."""
+        store: Dict[str, Dict[str, str]] = self.__dict__.setdefault("_filled_in_store", {})
+        return store
+
+    @staticmethod
+    def _person_of(thought: Thought) -> Optional[str]:
+        """Whom this thought answers, as the adapter verified them. Never from what somebody wrote.
+
+        In a room somebody else may write while a task is running, and the thought then answers them: the keys of the
+        one who began it aren't theirs.
+        """
+        sender = getattr(getattr(thought, "context", None), "verified_sender", None)
+        if sender is None and thought.source_task_id:
+            task = persistence.get_task_by_id_any_occurrence(thought.source_task_id)
+            sender = getattr(getattr(task, "context", None), "verified_sender", None)
+        user_id = getattr(sender, "user_id", None)
+        return user_id if isinstance(user_id, str) and user_id else None
+
     async def _decapsulate_secrets_in_params(
-        self, result: ActionSelectionDMAResult, action_name: str, thought_id: str
+        self, result: ActionSelectionDMAResult, action_name: str, thought_id: str, person: Optional[str] = None
     ) -> ActionSelectionDMAResult:
-        """Auto-decapsulate any secrets in action parameters."""
+        """Fill in the keys the action's parameters refer to, as far as this action and this person may have them."""
         if not self.dependencies.secrets_service:
             return result
 
@@ -402,12 +418,12 @@ class BaseActionHandler(ABC):
                 else:
                     params_dict = dict(result.action_parameters)
 
-                # Create typed parameters object
-                decapsulation_context = DecapsulationContext(action_type=action_name, thought_id=thought_id)
-
-                decapsulated_params = await self.dependencies.secrets_service.decapsulate_secrets_in_parameters(
-                    action_type=action_name, action_params=params_dict, context=decapsulation_context
+                decapsulated_params, used = await self.dependencies.secrets_service.fill_in(
+                    action_name, params_dict, person
                 )
+                if not used:
+                    return result
+                self._filled_in[thought_id] = used
 
                 # Recreate the proper parameter object from the decapsulated dict
                 param_class = type(result.action_parameters)

@@ -44,7 +44,9 @@ class SecretsServiceProtocol(ServiceProtocol, Protocol):
         ...
 
     @abstractmethod
-    async def process_incoming_text(self, text: str, source_message_id: str) -> Tuple[str, List[SecretReference]]:
+    async def process_incoming_text(
+        self, text: str, source_message_id: str, person: Optional[str] = None
+    ) -> Tuple[str, List[SecretReference]]:
         """Process incoming text to detect and store secrets."""
         ...
 

@@ -137,29 +137,79 @@ class SecretPattern(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+# A value of at least 16 characters with a digit in it. Without the digit, "api key = process.env.OPENAI_API_KEY" would
+# count as a key. Written as two alternatives because the store's regex engine has no look-ahead.
+# The lengths have an end, or one long made-up message would keep the assistant busy for seconds.
+_VALUE = (
+    r"(?:[A-Za-z_.~+/=-]{0,12}[0-9][A-Za-z0-9_.~+/=-]{12,400}"
+    r"|[A-Za-z0-9_.~+/=-]{12,400}[0-9][A-Za-z0-9_.~+/=-]{0,400})"
+)
+#: Between a label and its value: `=`, `:`, "is", "is:", and the marks of code or bold text around the value.
+_IS = r"[\"'`*]*\s*(?:is\s*[:=]?|[:=])\s*[\"'`*]*"
+
+
 def _default_secret_patterns() -> List[SecretPattern]:
-    """Default secret detection patterns."""
+    """What is taken for a key in a chat message.
+
+    Two engines read these: the store (Rust, no look-around, no back-references) and Python, both with `\\b` as the edge of
+    a Latin word (in_chat.py), because "我的密钥是sk-..." has no space before the key. Where a pattern holds a label
+    ("api key: ..."), its first group is the bare value a tool needs. The description is what the assistant sees in place
+    of the key.
+
+    Keys and tokens only. A password is not here on purpose: people ask the assistant to remember one, and it couldn't.
+    """
+
+    def pattern(name: str, regex: str, description: str) -> SecretPattern:
+        return SecretPattern(
+            name=name, pattern=regex, description=description, sensitivity=SensitivityLevel.HIGH, enabled=True
+        )
+
     return [
-        SecretPattern(
-            name="api_key",
-            pattern=r"(?i)(api[_\-]?key|apikey)\s*[:=]\s*['\"]?([A-Za-z0-9\-_]{20,})['\"]?",
-            description="API Key",
-            sensitivity=SensitivityLevel.HIGH,
-            enabled=True,
+        pattern(
+            "private_key",
+            r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY[A-Z ]*-----"
+            r"(?:(?:[^-]|-[^-])*?-----END [A-Z0-9 ]*PRIVATE KEY[A-Z ]*-----|(?:\s+[A-Za-z0-9+/=]{16,})+)",
+            "private key",
         ),
-        SecretPattern(
-            name="bearer_token",
-            pattern=r"(?i)bearer\s+([A-Za-z0-9\-_.~+/]+={0,2})",
-            description="Bearer Token",
-            sensitivity=SensitivityLevel.HIGH,
-            enabled=True,
+        pattern(
+            "ai_provider_key",
+            r"\b(?:sk-(?:ant|or|proj|svcacct|admin)-[A-Za-z0-9_-]{16,}|sk-[A-Za-z0-9]{32,}|gsk_[A-Za-z0-9]{32,}"
+            r"|xai-[A-Za-z0-9]{32,}|pplx-[A-Za-z0-9]{32,}|tgp_v1_[A-Za-z0-9_-]{32,}|hf_[A-Za-z0-9]{30,}"
+            r"|r8_[A-Za-z0-9]{30,}|AIza[A-Za-z0-9_-]{35})",
+            "API key",
         ),
-        SecretPattern(
-            name="private_key",
-            pattern=r"-----BEGIN\s+(?:RSA\s+)?PRIVATE\s+KEY-----",
-            description="Private Key",
-            sensitivity=SensitivityLevel.CRITICAL,
-            enabled=True,
+        pattern(
+            "service_token",
+            r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{40,}|glpat-[A-Za-z0-9_-]{20,}"
+            r"|npm_[A-Za-z0-9]{36,}|pypi-[A-Za-z0-9_-]{50,}|(?:AKIA|ASIA)[A-Z0-9]{16}|xox[abeprs]-[A-Za-z0-9-]{10,}"
+            r"|[sr]k_(?:live|test)_[A-Za-z0-9]{16,}|SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}|dop_v1_[a-f0-9]{64})",
+            "access token",
+        ),
+        pattern(
+            "bot_token",
+            r"\b(?:[0-9]{8,10}:AA[A-Za-z0-9_-]{32,}|[MNO][A-Za-z0-9_-]{22,27}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,})",
+            "bot token",
+        ),
+        pattern(
+            "sign_in_token",
+            r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}",
+            "sign-in token",
+        ),
+        pattern("bearer_token", r"(?i)\bbearer\s+(" + _VALUE + ")", "access token"),
+        pattern(
+            "named_key",
+            r"(?i)(?:\b|_)(?:api|secret|access)[ _-]?key" + _IS + "(" + _VALUE + ")",
+            "API key",
+        ),
+        pattern(
+            "named_token",
+            r"(?i)(?:\b|_)(?:client[ _-]?secret|(?:access|auth|refresh)[ _-]?token)" + _IS + "(" + _VALUE + ")",
+            "access token",
+        ),
+        pattern(
+            "address_with_password",
+            r"\b[A-Za-z][A-Za-z0-9+.-]{1,20}://[^\s:/?#@]{1,64}:[^\s:/?#@]{3,200}@",
+            "address with a password",
         ),
     ]
 

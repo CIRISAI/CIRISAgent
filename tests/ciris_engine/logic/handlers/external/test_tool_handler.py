@@ -542,13 +542,15 @@ async def test_tool_unauthorized_access(mock_dependencies):
 
 @pytest.mark.asyncio
 async def test_secrets_decapsulation(mock_dependencies):
-    """Test proper secrets decapsulation in tool parameters."""
+    """A key is filled in for a tool that takes one, and only where the call refers to it."""
+    reference = "{SECRET:0f8fad5b-d9cb-469f-a165-70867728950e:API key}"
     deps = mock_dependencies["deps"]
     tool_bus = mock_dependencies["tool_bus"]
     persistence = mock_dependencies["persistence"]
 
     tool_result = create_tool_execution_result("secure_tool", success=True)
     tool_bus.execute_tool.return_value = tool_result
+    tool_bus.get_tool_info.return_value = Mock(takes_keys=True)
 
     handler = ToolHandler(deps)
 
@@ -558,7 +560,7 @@ async def test_secrets_decapsulation(mock_dependencies):
     decapsulated_result.action_parameters = decapsulated_params
 
     with patch.object(handler, "_decapsulate_secrets_in_params", return_value=decapsulated_result):
-        params = ToolParams(name="secure_tool", parameters={"api_key": "encrypted_key", "data": "sensitive"})
+        params = ToolParams(name="secure_tool", parameters={"api_key": reference, "data": "sensitive"})
         result = ActionSelectionDMAResult(
             selected_action=HandlerActionType.TOOL,
             action_parameters=params,

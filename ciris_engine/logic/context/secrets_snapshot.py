@@ -22,28 +22,9 @@ async def build_secrets_snapshot(secrets_service: SecretsService) -> JSONDict:
     consumers can distinguish between an empty dataset and a failure.
     """
     try:
-        # `detected_secrets` is deliberately EMPTY here.
-        #
-        # It used to carry the 10 most recently created secret UUIDs from
-        # `list_all_secrets()` — every task's, not this one's. `recall_secret`
-        # decrypts any UUID it is handed with no ownership check, so that made
-        # one task's secrets addressable from any other task's reasoning.
-        #
-        # Nothing is lost by removing it. A secret the agent legitimately needs
-        # is already reachable: the observer substitutes a
-        # `{SECRET:<uuid>:<description>}` placeholder INTO the message being
-        # processed (base_observer.py:299), so the reference arrives with the
-        # content it belongs to and is task-local by construction.
-        #
-        # And there is no other way in: `recall_secret`, `update_secrets_filter`
-        # and `self_help` are the only tools this service exposes — there is NO
-        # enumerate-secrets tool — and after this change `list_all_secrets()`
-        # has no caller that reaches a prompt. So the snapshot was the sole
-        # source of cross-task references, which is what makes dropping it
-        # sufficient rather than merely a mitigation.
-        #
-        # The COUNT is retained: it is situational awareness ("secrets exist")
-        # and addresses nothing.
+        # `detected_secrets` is deliberately EMPTY here. It used to carry the ten newest UUIDs of every task, not of this
+        # one (#954). A key the agent needs is already in reach: its reference stands in the message it was written in.
+        # The COUNT is kept: it says that there are some, and addresses nothing.
         detected_secrets: List[str] = []
         all_secrets = await secrets_service.list_all_secrets()
 

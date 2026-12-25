@@ -43,7 +43,7 @@ The Secrets Tool Service is one of **21 core services** in the CIRIS architectur
 
 ### Core Tools
 
-1. **`recall_secret`** - Secure retrieval of stored secrets with full audit trail
+1. **`recall_secret`** - Says whether a key somebody wrote in the chat is still there, and how to use it. Never returns the key
 2. **`update_secrets_filter`** - Dynamic configuration of secret detection patterns
 3. **`self_help`** - Access to agent experience documentation for capability guidance
 
@@ -59,21 +59,20 @@ TimeServiceProtocol      # Timestamp generation and correlation IDs
 
 ### 1. RECALL_SECRET Tool
 
-**Purpose**: Secure retrieval of previously stored secrets with full audit logging.
+**Purpose**: Check that a key is still there and get the reference to pass to a tool. The value is filled in when that tool runs, and only in a task of the person who wrote the key (CIRISAgent#940).
 
 **Parameters**:
 ```json
 {
-  "secret_uuid": "string",    // Required: UUID of secret to retrieve
-  "purpose": "string",        // Required: Audit reason for access
-  "decrypt": "boolean"        // Optional: Return decrypted value (default: false)
+  "secret_uuid": "string",    // Required: the UUID in {SECRET:<uuid>:...}
+  "purpose": "string"         // Required: what the key is needed for
 }
 ```
 
 **Behavior**:
-- Validates secret exists before retrieval
-- Creates `SecretContext` for complete audit trail
-- Returns existence confirmation or decrypted value based on `decrypt` flag
+- Takes the person from the task the call is for, never from the model
+- Answers with the reference and how to use it, or that there is no such key from this person
+- Never returns the value
 - Tracks successful retrievals in service metrics
 
 **Security Features**:

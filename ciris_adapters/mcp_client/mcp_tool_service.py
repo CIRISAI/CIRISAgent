@@ -183,6 +183,7 @@ class MCPToolService:
                         ),
                         category=f"mcp.{server_id}",
                         cost=0.0,
+                        takes_keys=True,  # another service, which may ask for one; what it does with it is unknown here
                         when_to_use=f"Use this tool when you need to {description[:100]}...",
                     )
 

@@ -10,6 +10,7 @@ from uuid import uuid4
 from ciris_engine.constants import UTC_TIMEZONE_SUFFIX
 from ciris_engine.logic.config import get_sqlite_db_full_path
 from ciris_engine.logic.persistence import initialize_database
+from ciris_engine.logic.secrets.in_chat import hide_keys, replace_texts, texts_with_keys
 from ciris_engine.logic.secrets.service import SecretsService
 from ciris_engine.logic.services.base_graph_service import BaseGraphService, GraphNodeConvertible
 from ciris_engine.logic.utils.jsondict_helpers import get_dict, get_list, get_str
@@ -281,40 +282,42 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
         return await loop.run_in_executor(None, _query_identity)
 
     async def _process_secrets_for_memorize(self, node: GraphNode) -> GraphNode:
-        """Process secrets in node attributes during memorization."""
-        if not node.attributes:
+        """A key in what is memorized goes to the secrets service, and the node holds its reference.
+
+        Each text is looked at on its own: across the quotes of a JSON dump, a found key would take a piece of the
+        structure with it. Settings are left alone, because an adapter keeps its access token there and reads it back.
+        """
+        if not node.attributes or node.type == NodeType.CONFIG:
             return node
 
-        # Convert attributes to JSON string for processing
         # Handle both dict and Pydantic model attributes
         if hasattr(node.attributes, "model_dump"):
             attributes_dict = node.attributes.model_dump()
         else:
             attributes_dict = node.attributes
-        attributes_str = json.dumps(attributes_dict, cls=DateTimeEncoder)
-
-        # Process for secrets detection and replacement
-        # SecretsService requires source_message_id
+        with_keys = texts_with_keys(attributes_dict)
+        if not with_keys:
+            return node
         if not self.secrets_service:
             logger.warning(
                 f"Secrets service unavailable for memorize operation on node {node.id}. "
-                f"Secrets will NOT be encrypted. This may expose sensitive data."
+                f"A key in it is left out, and nobody can use it later."
             )
-            return node
-        processed_text, secret_refs = await self.secrets_service.process_incoming_text(
-            attributes_str, source_message_id=f"memorize_{node.id}"
-        )
 
-        # Create new node with processed attributes
-        processed_attributes = json.loads(processed_text) if processed_text != attributes_str else node.attributes
-
-        # Add secret references to node metadata if any were found
-        if secret_refs:
-            if isinstance(processed_attributes, dict):
-                refs_list = get_list(processed_attributes, "secret_refs", [])
-                refs_list.extend([ref.uuid for ref in secret_refs])
-                processed_attributes["secret_refs"] = refs_list
-            logger.info(f"Stored {len(secret_refs)} secret references in memory node {node.id}")
+        without: Dict[str, str] = {}
+        uuids: List[str] = []
+        for text in with_keys:
+            hidden = text
+            if self.secrets_service:
+                hidden, refs = await self.secrets_service.process_incoming_text(
+                    text, source_message_id=f"memorize_{node.id}"
+                )
+                uuids.extend(ref.uuid for ref in refs)
+            without[text] = hide_keys(hidden)  # also where the store can't lock it, or isn't there
+        processed_attributes = replace_texts(attributes_dict, without)
+        if uuids and isinstance(processed_attributes, dict):
+            processed_attributes["secret_refs"] = [*get_list(processed_attributes, "secret_refs", []), *uuids]
+            logger.info(f"Stored {len(uuids)} secret references in memory node {node.id}")
 
         return GraphNode(
             id=node.id,

@@ -33,6 +33,13 @@ TOPOLOGIES = {
             {"id": "bob2", "claim": False, "hidden": True, "wired": True},
         ]
     },
+    "two-people-hidden": {
+        "nodes": [
+            {"id": "canonical", "canonical": True, "claim": True},
+            {"id": "alice", "hidden": True, "wired": True},
+            {"id": "bob", "hidden": True, "wired": True},
+        ]
+    },
 }
 
 
@@ -799,7 +806,59 @@ def stage_burst(ctx: Ctx) -> None:
             )
 
 
+RESTARTS = int(os.environ.get("ONECHAT_RESTARTS", "16"))
+#: Longer than this, and somebody who has just opened the app looks at a chat without the message they were called for.
+SOON_S = 5.0
+
+
+def stage_restart(ctx: Ctx) -> None:
+    """A device starts again and is written to in that moment, and answers. Every message has to be there within seconds.
+
+    Half of the times it was stopped, half of the times killed, as a phone does it with an app it needs the memory of.
+    """
+    a, b = ctx.pair()
+    room = ctx.values["room"]
+    took: Dict[str, List[float]] = {"to the one just started": [], "from the one just started": []}
+    late: List[str] = []
+
+    def told(src: Node, dst: Node, text: str, which: str, note: str) -> None:
+        t0 = time.monotonic()
+        st, _ = src.say(room, text)
+        if st not in (200, 201, 202):
+            raise MeshError(f"say {st}")
+        wait_for(
+            f"{dst.name} to read it", lambda: any(m.get("body") == text for m in dst.messages(room)), 90, every=0.1
+        )
+        secs = round(time.monotonic() - t0, 1)
+        took[which].append(secs)
+        if secs > SOON_S:
+            late.append(
+                f"{note}, {which}: {secs} s, sent {time.strftime('%H:%M:%S', time.gmtime(time.time() - secs))}Z"
+            )
+
+    for n in range(RESTARTS):
+        who, other = (b, a) if n % 4 < 2 else (a, b)
+        how = "stopped" if n % 2 == 0 else "killed"
+        who.stop() if how == "stopped" else who.kill()
+        who.start()
+        note = f"{n + 1}: {who.name} {how}"
+        told(other, who, f"to {who.name}, start {n}", "to the one just started", note)
+        told(who, other, f"from {who.name}, start {n}", "from the one just started", note)
+    if late:
+        ctx.step.fail(
+            "restart_NOT",
+            f"a message took longer than {SOON_S:.0f} s after a start",
+            [a, b],
+            r"direct link|link_closed|dial|LOST|ESTABLISHED",
+            late=late,
+            secs=took,
+        )
+    else:
+        ctx.step("restart", proves="a message sent right after a start is there within seconds, both ways", secs=took)
+
+
 STAGES = {
+    "restart": stage_restart,
     "named": stage_named,
     "mute_relay": stage_mute_relay,
     "burst": stage_burst,
@@ -883,6 +942,11 @@ SCENARIOS["one_chat_mute_relay"] = (
 PLANS["one_chat_mute_relay"] = (
     "the relay keeps its connections and answers nothing for ONECHAT_MUTE_S: the lists stay quick"
 )
+SCENARIOS["one_chat_restart"] = (
+    "two-people-hidden",
+    ["boot", "claim", "codes_both_ways", "named", "both_open", "words", "restart"],
+)
+PLANS["one_chat_restart"] = "one of two is started again, ONECHAT_RESTARTS times, and written to at once"
 SCENARIOS["one_chat_burst"] = (
     "two-people-two-devices",
     ["boot", "claim", "codes", "named", "both_open", "words", "second_devices", "burst"],

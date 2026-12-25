@@ -55,7 +55,7 @@ jobs:
           # updated: the second devices have just joined. returned: they had joined long ago, were off, and come back.
           # Both are repaired after the update, which is left to a race. What ends in -new runs on the new version only.
           times = {"updated": 6, "returned": 6, "new": 4, "returned-new": 1, "long-silence-new": 1, "slow-line-new": 1,
-                   "mute-relay-new": 1, "burst-new": 2}
+                   "mute-relay-new": 1, "burst-new": 2, "restart-new": 1, "restart-relay-new": 1}
           if os.environ["ONLY"]:
               case, _, n = os.environ["ONLY"].partition(":")
               times = {case: int(n or 1)}
@@ -126,6 +126,8 @@ jobs:
             long-silence-new) WHAT=one_chat_was_off; export ONECHAT_HOLD_S=150 ONECHAT_TAPS=0,5,30,100,125,140,155,175 ;;
             slow-line-new|far-line-new|mobile-line-new) [ "$CASE" = far-line-new ] && export ONECHAT_SLOW_DELAY=300; WHAT=one_chat_slow_device; export ONECHAT_SLOW_KBIT=$([ "$CASE" = mobile-line-new ] && echo 2000 || echo 200) ONECHAT_FIRST_TAP=2 ONECHAT_TAPS=0,3,8,15,30 ONECHAT_NAME_WAIT=90 ;;
             mute-relay-new) WHAT=one_chat_mute_relay ;;
+            restart-new) WHAT=one_chat_restart ;;
+            restart-relay-new) WHAT=one_chat_restart; export CIRIS_DIRECT_LINK_FACILITATOR=off ;;  # nobody goes direct
             burst-new) WHAT=one_chat_burst; export ONECHAT_FIRST_TAP=20 ONECHAT_TAPS=0,5 ;;
           esac
           python3 -m ciris_harness.server.cli "$WHAT" --scenarios tools/qa_runner/node_scenarios --binary "$BIN" --work "$RUNNER_TEMP/m" --mint-key-ids --arrive-wait 90 > round.log 2>&1 || true

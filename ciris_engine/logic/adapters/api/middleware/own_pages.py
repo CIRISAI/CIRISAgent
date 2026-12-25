@@ -10,7 +10,8 @@ A page gets here in three ways:
    lets the page read no answer, and send only what an HTML form could, but that it does send.
 2. The same, by way of the node, which hands the request on with the page's `Origin` and says so.
 3. The page has a name of its own that begins to point at 127.0.0.1 while it is open. Then the browser takes the agent
-   for the page's own server and lets it send and read everything. The name is still in `Host`.
+   for the page's own server and lets it send and read everything. The name is still in `Host`; by way of the node, which
+   puts its own `Host` in, it is only in `Origin`, and the browser calls the page the node's own ("same-origin").
 
 Not installed behind CIRIS Manager, where the web interface may have another name than the API (config.cors_origins).
 """
@@ -102,12 +103,14 @@ class OwnPagesOnly:
         page = _hostname(origin)
         if page is not None and (_is_loopback(page) or origin.split("://", 1)[-1].lower() == (asked_at or "").lower()):
             return True
-        if headers.get("sec-fetch-site") == "same-origin":
+        at_home = page is not None and _is_at_home(page)
+        by_the_node = headers.get("x-ciris-forwarded-by") is not None
+        if self.this_device_only and page is not None and not at_home and self.first_run():
+            return False  # the third way, with a `Host` put in on the way here; and no session is asked for yet
+        if headers.get("sec-fetch-site") == "same-origin" and (at_home or not by_the_node):
             return True  # the browser's own word, behind a proxy that has changed `Host`
-        if self.this_device_only and headers.get("x-ciris-forwarded-by") is None:
+        if self.this_device_only and not by_the_node:
             return False
-        if self.this_device_only and page is not None and not _is_at_home(page) and self.first_run():
-            return False  # the third way, by the node: it has put its own `Host` in, and no session is asked for yet
         return not self._sent_without_asking(scope, headers)
 
     @staticmethod

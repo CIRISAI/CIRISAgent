@@ -1,5 +1,6 @@
 """Configuration schema for API adapter."""
 
+import os
 from typing import Optional
 
 from pydantic import BaseModel, Field
@@ -22,10 +23,12 @@ def _pages_from_elsewhere() -> list[str]:
     On a person's own machine none: a page open in any browser there reaches 127.0.0.1, and it could read what the
     agent tells without a session, or finish a setup that is under way. Behind CIRIS Manager all, as it was: the web
     interface may have another name than the API there. CIRIS_API_CORS_ORIGINS names others, a JSON list.
-    """
-    from ciris_engine.logic.utils.path_resolution import is_managed
 
-    return ["*"] if is_managed() else []
+    The Manager says so itself, by its flag or by the token it gives each agent. `is_managed()` also goes by mounted
+    folders, and those are there in every Docker installation on somebody's own computer.
+    """
+    managed = os.getenv("CIRIS_MANAGED", "").lower() == "true" or bool(os.getenv("CIRIS_SERVICE_TOKEN"))
+    return ["*"] if managed else []
 
 
 class APIAdapterConfig(BaseModel):

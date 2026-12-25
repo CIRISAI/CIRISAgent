@@ -22,7 +22,8 @@ ASKS: Dict[str, Any] = {
 
 def _config(monkeypatch: pytest.MonkeyPatch, managed: bool = False) -> APIAdapterConfig:
     with monkeypatch.context() as during:
-        during.setattr(path_resolution, "is_managed", lambda: managed)
+        during.setenv("CIRIS_MANAGED", str(managed).lower())
+        during.delenv("CIRIS_SERVICE_TOKEN", raising=False)
         config = APIAdapterConfig(rate_limit_enabled=False)
         config.load_env_vars()
     return config
@@ -42,6 +43,24 @@ def test_only_behind_the_manager_may_a_page_from_elsewhere_ask(managed: bool, mo
     leave = api.options("/v1/setup/complete", headers=ASKS).headers.get("access-control-allow-origin")
     read = api.get("/v1/setup/status", headers={"Origin": PAGE}).headers.get("access-control-allow-origin")
     assert (leave, read) == (("*", "*") if managed else (None, None))
+
+
+def test_docker_on_ones_own_computer_is_not_the_manager(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Its data and its logs are mounted folders there, too."""
+    monkeypatch.delenv("CIRIS_API_CORS_ORIGINS", raising=False)
+    monkeypatch.setattr(path_resolution.os.path, "ismount", lambda path: str(path) in ("/app/data", "/app/logs"))
+    api = _agent(monkeypatch, host="0.0.0.0")
+    assert path_resolution.is_managed()
+    assert api.options("/v1/setup/complete", headers=ASKS).headers.get("access-control-allow-origin") is None
+    assert not _gets_in(api, {"Origin": PAGE})
+
+
+def test_the_managers_token_is_as_good_as_its_flag(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("CIRIS_MANAGED", raising=False)
+    monkeypatch.setenv("CIRIS_SERVICE_TOKEN", "made-up")
+    assert APIAdapterConfig().cors_origins == ["*"]
+    monkeypatch.delenv("CIRIS_SERVICE_TOKEN")
+    assert APIAdapterConfig().cors_origins == []
 
 
 def test_a_page_that_somebody_named_may(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -93,7 +112,10 @@ def _gets_in(api: TestClient, headers: Dict[str, str], method: str = "POST", pat
         ({"Origin": PAGE, "Content-Type": "text/plain", **BY_THE_NODE}, False),
         ({"Origin": PAGE, "Content-Type": "application/json", **BY_THE_NODE}, True),
         ({"Origin": PAGE, "Authorization": "Bearer x", **BY_THE_NODE}, True),
-        ({"Origin": PAGE, "Sec-Fetch-Site": "same-origin", **BY_THE_NODE}, True),
+        # the browser takes the node for the page's own server: true for a page from there, and for a name turned to it
+        ({"Origin": PAGE, "Sec-Fetch-Site": "same-origin", **BY_THE_NODE}, False),
+        ({"Origin": "http://192.168.1.20:4243", "Sec-Fetch-Site": "same-origin", **BY_THE_NODE}, True),
+        ({"Origin": PAGE, "Sec-Fetch-Site": "same-origin"}, True),  # behind a proxy that has changed `Host`
         ({"Origin": PAGE, "Sec-Fetch-Site": "cross-site", **BY_THE_NODE}, False),
     ],
 )
@@ -137,7 +159,20 @@ def test_until_somebody_owns_it_no_page_speaks_by_way_of_the_node(
     """The first run asks for no session, and the node puts its own `Host` in: only the page's name is left to go by."""
     monkeypatch.setattr(app_module, "is_first_run", lambda: True)
     headers = {"Content-Type": "application/json", **BY_THE_NODE, **({"Origin": origin} if origin else {})}
-    assert _gets_in(_agent(monkeypatch), headers) is gets_in
+    api = _agent(monkeypatch)
+    assert _gets_in(api, headers) is gets_in
+    # What a browser really sends: to it the page and the node are one address.
+    assert _gets_in(api, {**headers, "Sec-Fetch-Site": "same-origin"}) is gets_in
+    assert _gets_in(api, {**headers, "Sec-Fetch-Site": "same-origin"}, path="/v1/setup/location") is gets_in
+
+
+@pytest.mark.usefixtures("named_nobody")
+def test_until_somebody_owns_it_a_name_must_be_given_behind_a_proxy_too(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(app_module, "is_first_run", lambda: True)
+    page = {"Origin": "https://agent.example", "Sec-Fetch-Site": "same-origin", "Content-Type": "application/json"}
+    assert not _gets_in(_agent(monkeypatch), page)
+    monkeypatch.setenv("CIRIS_API_CORS_ORIGINS", '["https://agent.example"]')
+    assert _gets_in(_agent(monkeypatch), page)
 
 
 @pytest.mark.usefixtures("named_nobody")

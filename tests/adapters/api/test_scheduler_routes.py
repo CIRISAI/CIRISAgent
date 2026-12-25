@@ -194,9 +194,10 @@ class TestListScheduledTasks:
             user_id=user_id, role=UserRole(role), permissions=set(), authenticated_at=datetime.now(timezone.utc)
         )
         response = TestClient(app_with_scheduler).get("/v1/scheduler/tasks")
-        (task,) = response.json()["data"]["tasks"]
-        assert task["trigger_prompt"] == ("Ask me how the visit went" if reads else None)
-        assert reads or "visit" not in response.text
+        listed = response.json()["data"]
+        assert [task["trigger_prompt"] for task in listed["tasks"]] == (["Ask me how the visit went"] if reads else [])
+        assert listed["total"] == len(listed["tasks"])
+        assert reads or (row.name not in response.text and row.goal_description not in response.text)
 
     def test_list_tasks_with_status_filter(self, client_with_scheduler, admin_auth_headers):
         """Test task listing with status filter."""

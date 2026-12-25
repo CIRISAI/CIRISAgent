@@ -29,7 +29,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from ciris_engine.logic.adapters.api.dependencies.auth import require_observer
+from ciris_engine.logic.adapters.api.dependencies.auth import require_admin
 from ciris_engine.logic.adapters.api.routes import telemetry_logs_reader as reader_module
 from ciris_engine.logic.adapters.api.routes.telemetry import router
 from ciris_engine.logic.adapters.api.routes.telemetry_logs_reader import NODE_SERVICE, LogFileReader
@@ -277,7 +277,7 @@ class _Audit:
 
 def _get(logs: Logs, audit: _Audit, query: str = "") -> dict:
     app = FastAPI()
-    app.dependency_overrides[require_observer] = lambda: SimpleNamespace(user_id="observer")
+    app.dependency_overrides[require_admin] = lambda: SimpleNamespace(user_id="admin")
     app.include_router(router)
     app.state.audit_service = audit
     with patch.object(reader_module, "log_reader", logs.reader):

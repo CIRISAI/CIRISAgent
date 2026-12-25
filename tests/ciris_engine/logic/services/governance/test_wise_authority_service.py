@@ -11,6 +11,7 @@ import pytest_asyncio
 from ciris_engine.logic.services.governance.wise_authority import WiseAuthorityService
 from ciris_engine.logic.services.infrastructure.authentication import AuthenticationService
 from ciris_engine.logic.services.lifecycle.time import TimeService
+from ciris_engine.schemas.api.auth import UserRole
 from ciris_engine.schemas.services.authority_core import (
     DeferralApprovalContext,
     DeferralRequest,
@@ -289,7 +290,7 @@ async def test_a_long_reason_and_context_come_back_whole_from_the_list_route(
     )
 
     request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(wise_authority_service=wise_authority_service)))
-    response = await wa_routes.get_deferrals(request, SimpleNamespace(user_id="observer"), None)  # type: ignore[arg-type]
+    response = await wa_routes.get_deferrals(request, SimpleNamespace(user_id="admin", role=UserRole.ADMIN), None)  # type: ignore[arg-type]
 
     listed = [d for d in response.data.deferrals if d.task_id == "task-long"]
     assert len(listed) == 1
@@ -351,7 +352,7 @@ async def test_a_proposed_amendment_rides_from_dsaspdma_into_the_listing(wise_au
     )
 
     request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(wise_authority_service=wise_authority_service)))
-    response = await wa_routes.get_deferrals(request, SimpleNamespace(user_id="observer"), None)  # type: ignore[arg-type]
+    response = await wa_routes.get_deferrals(request, SimpleNamespace(user_id="admin", role=UserRole.ADMIN), None)  # type: ignore[arg-type]
 
     (listed,) = [d for d in response.data.deferrals if d.task_id == "task-amend"]
     assert listed.context["proposed_amendment"] == proposed

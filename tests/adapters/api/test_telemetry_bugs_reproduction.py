@@ -204,7 +204,7 @@ class TestReproduceEmptyLogsBug:
             wa_id="test-user",
             name="Test User",
             auth_type="password",
-            api_role=APIRole.OBSERVER,
+            api_role=APIRole.ADMIN,  # the logs are about everybody, and take an admin
             wa_role=None,
             created_at=datetime.now(timezone.utc),
             is_active=True,

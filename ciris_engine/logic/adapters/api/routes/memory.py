@@ -695,7 +695,10 @@ async def visualize_graph(
     Generate an interactive SVG visualization of the memory graph.
 
     Returns an HTML page with an embedded SVG visualization.
+
+    SECURITY: OBSERVER users only see nodes they created or participated in, as in the timeline.
     """
+    user_filter_ids = await get_user_filter_ids_for_observer(request, auth)
     try:
         # Query nodes
         nodes = await query_timeline_nodes(
@@ -704,7 +707,10 @@ async def visualize_graph(
             scope=scope,
             node_type=type,
             limit=1000,  # Increased default limit for better visualization
+            user_filter_ids=user_filter_ids,
         )
+        if user_filter_ids is not None:
+            nodes = filter_nodes_by_user_attribution(nodes, set(user_filter_ids))
 
         # Query edges between the nodes we have
         edges = query_edges_for_visualization(nodes, max_edges=500)
@@ -748,7 +754,11 @@ async def get_node_edges(
     Get all edges connected to a node.
 
     Returns both incoming and outgoing edges.
+
+    SECURITY: OBSERVER users only get those of a node they may read.
     """
+    if await get_user_filter_ids_for_observer(request, auth) is not None:
+        await recall_by_id(request, auth, memory_service, node_id)
     try:
         # Get edges from memory service
         edges = await memory_service.get_edges(node_id=node_id)

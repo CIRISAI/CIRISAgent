@@ -180,6 +180,8 @@ async def list_scheduled_tasks(
 
     Returns information about scheduled tasks including their status,
     schedule (one-time or recurring), and execution history.
+
+    ADMIN and above see every task; anyone else their own.
     """
     task_scheduler = _get_task_scheduler(request)
 
@@ -187,6 +189,8 @@ async def list_scheduled_tasks(
         # The dreams it writes into its memory are not on the list: nothing looks for them at their hour, so to list
         # them would promise something that doesn't happen (#1481).
         all_tasks: List[ScheduledTaskInfo] = await task_scheduler.get_scheduled_tasks()
+        if not auth.role.has_permission(UserRole.ADMIN):
+            all_tasks = [t for t in all_tasks if t.user_id and t.user_id == auth.user_id]
 
         # Apply status filter if provided
         if status:

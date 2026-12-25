@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel
 
 from ciris_engine.protocols.services.governance.wise_authority import WiseAuthorityServiceProtocol
+from ciris_engine.schemas.api.auth import UserRole
 from ciris_engine.schemas.api.responses import ErrorCode, ErrorDetail, ErrorResponse, ResponseMetadata, SuccessResponse
 from ciris_engine.schemas.api.wa import (
     PROPOSED_BASE_LINK_KEY,
@@ -274,12 +275,15 @@ async def get_deferrals(
     Returns all pending deferrals that need WA review. Can optionally
     filter by WA ID to see deferrals assigned to a specific authority.
 
-    Requires OBSERVER role or higher.
+    Requires OBSERVER role or higher. ADMIN and above see every deferral; anyone else only those that came of
+    their own words, as with tickets: what one person asked is not another person's to read.
     """
     wa_service = get_wa_service(request)
 
     try:
         deferrals = await wa_service.get_pending_deferrals(wa_id=wa_id)
+        if not auth.role.has_permission(UserRole.ADMIN):
+            deferrals = [d for d in deferrals if d.user_id and d.user_id == auth.user_id]
         response = DeferralListResponse(
             deferrals=deferrals, total=len(deferrals), profile=deferral_list_profile(deferrals)
         )

@@ -29,7 +29,7 @@ from ciris_engine.schemas.services.graph.audit import AuditQuery
 from ciris_engine.schemas.services.nodes import AuditEntry
 
 from ..constants import DESC_END_TIME, DESC_RESULTS_OFFSET, DESC_START_TIME, ERROR_AUDIT_SERVICE_NOT_AVAILABLE
-from ._common import RESPONSES_404_500_503, RESPONSES_500_503, AuthAdminDep, AuthObserverDep
+from ._common import RESPONSES_404_500_503, RESPONSES_500_503, AuthAdminDep
 
 router = APIRouter(prefix="/audit", tags=["audit"])
 
@@ -890,7 +890,7 @@ def _entry_matches(
 @router.get("/entries", responses=RESPONSES_500_503)
 async def query_audit_entries(
     request: Request,
-    auth: AuthObserverDep,
+    auth: AuthAdminDep,
     # Time range filters
     start_time: Optional[datetime] = Query(None, description=DESC_START_TIME),
     end_time: Optional[datetime] = Query(None, description=DESC_END_TIME),
@@ -912,7 +912,7 @@ async def query_audit_entries(
     Combines time-based queries, entity filtering, and text search into a single endpoint.
     Returns paginated results sorted by timestamp (newest first).
 
-    Requires OBSERVER role or higher.
+    Requires ADMIN role or higher: the trail is of everybody, and an entry holds the start of what the agent said.
     """
     audit_service = _get_audit_service(request)
 
@@ -1043,7 +1043,7 @@ def _add_chain_navigation(response: AuditEntryDetailResponse, entries: List[Any]
 @router.get("/entries/{entry_id}", responses=RESPONSES_404_500_503)
 async def get_audit_entry(
     request: Request,
-    auth: AuthObserverDep,
+    auth: AuthAdminDep,
     entry_id: str = FastAPIPath(..., description="Audit entry ID"),
     verify: bool = Query(False, description="Include verification information"),
 ) -> SuccessResponse[AuditEntryDetailResponse]:
@@ -1055,7 +1055,7 @@ async def get_audit_entry(
     - Position in the audit chain
     - Links to previous and next entries
 
-    Requires OBSERVER role or higher.
+    Requires ADMIN role or higher: the trail is of everybody, and an entry holds the start of what the agent said.
     """
     audit_service = _get_audit_service(request)
 
@@ -1098,7 +1098,7 @@ async def get_audit_entry(
 @router.post("/search", responses=RESPONSES_500_503)
 async def search_audit_trails(
     request: Request,
-    auth: AuthObserverDep,
+    auth: AuthAdminDep,
     search_text: Optional[str] = Query(None, description="Text to search for"),
     entity_id: Optional[str] = Query(None, description="Filter by entity ID"),
     severity: Optional[str] = Query(None, description="Filter by severity"),
@@ -1112,7 +1112,7 @@ async def search_audit_trails(
     This is a convenience endpoint that focuses on search functionality.
     For more complex queries, use the /entries endpoint.
 
-    Requires OBSERVER role or higher.
+    Requires ADMIN role or higher: the trail is of everybody, and an entry holds the start of what the agent said.
     """
     # Delegate to the main query endpoint logic
     return await query_audit_entries(

@@ -26,7 +26,6 @@ from typing import List, Optional, Sequence, Tuple
 RATE = 48_000
 PIECE = RATE // 20  # 50 ms
 MIC_HZ = 440
-RING_HZ = 480
 ACTIVITY = "ai.ciris.soundcheck/ai.ciris.soundcheck.SoundCheck"
 
 
@@ -40,6 +39,7 @@ class Line:
 class Heard:
     first: Optional[float] = None  # seconds after the app's "begins"
     seconds: float = 0.0
+    dropped: float = 0.0  # seconds of silence of more than 2 ms inside it: stuttering
 
 
 @dataclass
@@ -55,10 +55,9 @@ class Recording:
             buffer.frombytes(data[: len(data) // 2 * 2])
             while len(buffer) >= PIECE:
                 piece, buffer = buffer[:PIECE], buffer[PIECE:]
-                if loudness(piece) > 100 and share(piece, hz) > (
-                    0.3 if hz == RING_HZ else 0.6
-                ):  # the ring is two tones
+                if loudness(piece) > 100 and share(piece, hz) > 0.3:  # the ring is two tones, each half of it
                     found.seconds += PIECE / RATE
+                    found.dropped += silence(piece)
                     if found.first is None:
                         found.first = at - start
         return found
@@ -78,6 +77,18 @@ def share(samples: Sequence[int], hz: float) -> float:
     return (a * a + b * b - c * a * b) / (energy * len(samples) / 2) if energy else 0.0
 
 
+def silence(samples: Sequence[int]) -> float:
+    """Seconds of it that lie in runs of more than 2 ms without a sound."""
+    total = run = 0
+    for v in [*samples, 32767]:
+        if abs(v) < 8:
+            run += 1
+            continue
+        total += run if run > RATE // 500 else 0
+        run = 0
+    return total / RATE
+
+
 def judge(lines: Sequence[Line], recording: Recording) -> Tuple[List[str], List[str]]:
     """The report's lines, and what is wrong."""
     report, wrong = [], []
@@ -94,9 +105,14 @@ def judge(lines: Sequence[Line], recording: Recording) -> Tuple[List[str], List[
             if name == "R the ring":  # 2 s of sound, 4 s of quiet
                 asked = min(2.0, asked) + max(0.0, asked - 6.0)
             when = "never" if got.first is None else f"after {1000 * got.first:.0f} ms"
-            report.append(f"          loudspeaker: {hz} Hz heard {when}, {got.seconds:.1f} of {asked:.1f} s")
+            stutter = got.dropped / got.seconds if got.seconds else 0.0
+            report.append(
+                f"          loudspeaker: {hz} Hz heard {when}, {got.seconds:.1f} of {asked:.1f} s, {stutter:.0%} dropped out"
+            )
             if got.seconds < 0.6 * asked:
                 wrong.append(f"{name}: the loudspeaker gave {got.seconds:.1f} of {asked:.1f} s")
+            elif stutter > 0.2 and name != "R the ring":
+                wrong.append(f"{name}: the loudspeaker stutters, {stutter:.0%} of it is silence")
         mic = re.search(r"(.+?) \| frames (\d+) of (\d+) \| .*longest gap (\d+) ms .*440 Hz share ([\d.,]+)", line.text)
         if mic:
             name, frames, asked_frames, gap = mic[1], int(mic[2]), int(mic[3]), int(mic[4])
@@ -126,9 +142,13 @@ class Phone:
 
     def clock_offset(self) -> float:
         """This computer's clock minus the phone's, in seconds."""
-        before = time.time()
-        there = float(self.adb("shell", "date +%s.%N").strip())
-        return (before + time.time()) / 2 - there
+        tries = []
+        for _ in range(7):
+            before = time.time()
+            there = float(self.adb("shell", "date +%s.%N").strip())
+            after = time.time()
+            tries.append((after - before, (before + after) / 2 - there))
+        return min(tries)[1]  # the quickest answer says it best
 
     def lines(self, offset: float) -> List[Line]:
         log = self.adb("logcat", "-d", "-v", "epoch", "-s", "SOUNDCHECK:I")

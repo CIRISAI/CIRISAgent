@@ -8,7 +8,6 @@ import android.os.Bundle
 import android.util.Log
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.math.*
-import kotlinx.coroutines.*
 
 /**
  * The client's own ring, microphone, codec and loudspeaker, with Android's real sound under them.
@@ -19,7 +18,32 @@ import kotlinx.coroutines.*
  */
 class SoundCheck : Activity() {
     private fun say(s: String) { Log.i("SOUNDCHECK", s) }
-    private val scope = CoroutineScope(Dispatchers.Default)
+
+    /**
+     * A friend who speaks one tone, a frame every 20 ms by the clock, as a call's playout does. The client's ToneSource
+     * waits 20 ms after each frame instead, so a loudspeaker fed by it runs dry for a moment every time.
+     */
+    private class Friend(private val hz: Double) {
+        @Volatile private var speaking = false
+        private var thread: Thread? = null
+
+        fun start(onFrame: (ShortArray) -> Unit) {
+            speaking = true
+            thread = Thread {
+                val begun = System.nanoTime()
+                var n = 0L
+                while (speaking) {
+                    val from = n * CallAudioFormat.FRAME_SAMPLES
+                    onFrame(ShortArray(CallAudioFormat.FRAME_SAMPLES) { (8000 * sin(2 * PI * hz * (from + it) / CallAudioFormat.SAMPLE_RATE)).roundToInt().toShort() })
+                    n++
+                    val wait = begun + n * CallAudioFormat.FRAME_MS * 1_000_000L - System.nanoTime()
+                    if (wait > 0) Thread.sleep(wait / 1_000_000, (wait % 1_000_000).toInt())
+                }
+            }.apply { isDaemon = true; start() }
+        }
+
+        fun stop() { speaking = false; thread?.join(500) }
+    }
     private class Heard { val t0 = System.nanoTime(); val at = ConcurrentLinkedQueue<Long>(); val pcm = ConcurrentLinkedQueue<ShortArray>(); fun add(f: ShortArray) { at.add(System.nanoTime() - t0); pcm.add(f) } }
 
     private fun strength(x: ShortArray, hz: Double): Double {  // share of the energy at hz (Goertzel), 0..1
@@ -41,7 +65,7 @@ class SoundCheck : Activity() {
     /** One call's sound: the microphone through the codec, a friend's tone through the codec to the loudspeaker. */
     private fun call(name: String, hz: Double, ms: Long, speakerFirst: Long = 0, during: (() -> Unit)? = null) {
         val enc = createOpusEncoder(); val dec = createOpusDecoder(); val enc2 = createOpusEncoder(); val dec2 = createOpusDecoder()
-        val mic = AndroidMicrophoneSource(); val sink = AndroidSpeakerSink(); val tone = ToneSource(scope, hz)
+        val mic = AndroidMicrophoneSource(); val sink = AndroidSpeakerSink(); val tone = Friend(hz)
         val speaker = { tone.start { f -> enc2.encode(f) { p -> dec2.decode(p) { sink.play("friend", it) } } } }
         say("$name: ${hz.toInt()} Hz begins")
         if (speakerFirst > 0) { speaker(); Thread.sleep(speakerFirst) }
@@ -72,7 +96,7 @@ class SoundCheck : Activity() {
                 }
                 Thread.sleep(1000)
                 run { val h = Heard(); val mic = AndroidMicrophoneSource(); mic.start { h.add(it) }; Thread.sleep(5000); report("A microphone alone", h); mic.stop() }
-                run { val sink = AndroidSpeakerSink(); val tone = ToneSource(scope, 880.0); say("B loudspeaker alone: 880 Hz begins"); tone.start { sink.play("friend", it) }; Thread.sleep(4000); tone.stop(); sink.stop(); say("B loudspeaker alone: ends") }
+                run { val sink = AndroidSpeakerSink(); val tone = Friend(880.0); say("B loudspeaker alone: 880 Hz begins"); tone.start { sink.play("friend", it) }; Thread.sleep(4000); tone.stop(); sink.stop(); say("B loudspeaker alone: ends") }
                 Thread.sleep(1000)
                 call("C a call, microphone first", 660.0, 6000)
                 call("D a second call at once", 770.0, 5000)

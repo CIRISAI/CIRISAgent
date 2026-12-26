@@ -92,6 +92,14 @@ def test_the_ring_is_heard_in_its_own_time_and_without_the_microphone() -> None:
     assert check.judge(listening, good)[1] == ["the microphone is open while it rings"]
 
 
+def test_a_stuttering_loudspeaker_is_not() -> None:
+    """20 ms of the tone, 10 ms of nothing, and so on: it is there, and nobody would want to listen to it."""
+    tone = [(i * 0.03, i * 0.03 + 0.02, 660.0) for i in range(166)]
+    nothing = [(i * 0.03 + 0.02, i * 0.03 + 0.03, 0.0) for i in range(166)]
+    wrong = check.judge(CALL, _recording(*sorted(tone + nothing)))[1]
+    assert len(wrong) == 1 and "stutters" in wrong[0]
+
+
 def test_an_app_that_ends_early_is_not_good() -> None:
     assert "the app did not come to its end" in check.judge(CALL[:2], check.Recording())[1]
     assert "the app did not come to its end" in check.judge([], check.Recording())[1]

@@ -27,6 +27,6 @@ kotlin { jvmToolchain(17) }
 dependencies {
     // The released client, fetched by tools/fetch_client_artifacts.py --platform android.
     implementation(fileTree("../../../../apps/android/libs") { include("ciris-client-*.aar") })
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0") // the client's, whose .aar cannot name it
     implementation("androidx.core:core-ktx:1.12.0")
 }

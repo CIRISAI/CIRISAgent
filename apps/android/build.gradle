@@ -560,6 +560,9 @@ dependencies {
     implementation compose.material3
     implementation compose.preview
     debugImplementation compose.uiTooling
+    // From client 0.8.0 on: it decodes a chat's pictures with it (ChatPictures.kt). Without it R8 refuses the
+    // release build, and a debug build would end at the first picture a node serves (NoClassDefFoundError).
+    implementation compose.components.resources
 
     // ViewModel & Lifecycle
     implementation "androidx.lifecycle:lifecycle-viewmodel-compose:2.8.5"

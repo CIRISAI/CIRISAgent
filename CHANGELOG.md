@@ -5,11 +5,23 @@ All notable changes to CIRIS Agent will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [3.1.3] - 2026-12-26
+
+The agent on ciris-server 0.7.9 and ciris-client 0.8.0. After the update the app may ask you once to sign in; from then on it knows which device a sign-in belongs to.
+
+### Security
+We went through every address that the assistant and its server answer, and asked of each who may call it. We know of nobody who used what was open.
+
+- **You are shown what is yours, and an admin the settings.** On an assistant that several people use, anybody signed in could read more than that: what others had asked, where the owner lives, and the settings, a Discord bot's token and a database password among them. If you run such an assistant, give its bot and its database a new secret after the update.
+- **Nobody changes your assistant without signing in.** Another program on your computer, or a web page open in your browser, could set the assistant's place, and other settings along with it. On a server that is open to a network, somebody could also change which sign-in with Google or Apple it trusts. All of this takes the owner or an admin now, and web pages from elsewhere no longer reach the assistant on your computer.
+- **A request about somebody's data is answered at once only for that person or an admin.** Anybody else may still ask; the request then waits for the owner under Approvals.
+- **Whoever was removed stays out**, and a new password needs the present one.
+- **A key you write in the chat is hidden from the AI** (CIRISAgent#940). CIRIS was meant to find API keys and access tokens in messages, and from 2.9.7 to 3.1.2 it found none, because the list of what to look for was empty. A key is now taken out before the AI provider gets the message, in earlier messages too. A tool that asks another service gets the real one as it runs, and only when the person who wrote it is asking. The assistant can't say a key, and no log file holds one. If you wrote a key into a chat before this version, your AI provider has seen it: make a new one. Passwords are not hidden, because people ask the assistant to remember them.
+- **For servers behind nginx or another proxy, before the update:** name the address people use, for example `CIRIS_API_CORS_ORIGINS='["https://agent.example"]'`. Without it the assistant answers 403 there.
+- **For apps:** a name and a password as the bearer (`Bearer name:password`) are no longer taken; sign in at `/v1/auth/login`. `GET /v1/dsar/{ticket}` returns no notes.
 
 ### Fixed
 - **Your own AI provider is asked first.** If you use a provider of your own, or a model on your own computer, and are signed in with Google or Apple, CIRIS's hosted AI stands by for when yours fails. It was asked whenever it answered faster, so most messages could go to it. That holds for a provider you add later under AI settings as well. The order you set there is followed now, and kept over a restart.
-- **A key you write in the chat is hidden from the AI** (CIRISAgent#940). CIRIS was meant to find API keys and access tokens in messages, and from 2.9.7 to 3.1.2 it found none, because the list of what to look for was empty. A key is now taken out before the AI provider gets the message, in earlier messages too. A tool that asks another service gets the real one as it runs, and only when the person who wrote it is asking. The assistant can't say a key, and no log file holds one. If you wrote a key into a chat before this version, your AI provider has seen it: make a new one. Passwords are not hidden, because people ask the assistant to remember them.
 - **An AI provider you remove stays removed, and its key leaves the device's settings.** The main provider was back after the next start unless it ran on this very computer, and its key had never left the settings file. The second provider from setup and the hosted AI came back the same way. What the list shows after a removal is now what the next start begins with. Turning the hosted AI off no longer takes a second provider of your own with it.
 - **A task you plan runs at its time** (CIRISAgent#1477, #1478). Every task planned in the app ended as failed at its first time. It becomes a request in your chat now, and the answer comes there. Planned tasks survive a restart, and so does the assistant's own "I'll look at this again later". One that fell due while CIRIS was off runs late and says so; a repeating one waits for its next time. A planned time without a time zone no longer stops all the others. Repeating tasks go by the clock of the device the assistant runs on, and work on phones, too.
 - **Nobody becomes a "partner" of the assistant without asking for it** (CIRISAgent#1251, #1221). Being a partner means that the assistant keeps what it learns about you instead of forgetting it after 14 days. The assistant had a tool that could set this for anybody, at once. It is your own choice now. If the assistant is yours, it counts right away; if it is somebody else's, they are asked, and your status says how they answered. The answer counts even if your two weeks ran out while you waited. A request that didn't reach them no longer blocks the next one.
@@ -44,6 +56,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A name in Tamil, Hindi, Thai and other scripts is blacked out whole** where somebody asked to stay anonymous (CIRISAgent#953). All but its first letter had stayed.
 - **Small models on your own computer fail less often for the form of their answer** (CIRISAgent#893, #894): a score just outside its range is taken as the nearest one that is allowed, and the form for choosing an action is simpler. By drakestapleton.
 - **The model on a phone is steadier** (CIRISAgent#1375, #1376): its server no longer stops when its log fills up, a failed start leaves no program behind, and one unusable answer no longer switches it off. By drakestapleton.
+- **People who reach each other only through a relay can read each other again within seconds after it restarts.** It took up to 43 seconds.
+- **A phone that is out of reach for a moment when a call begins rings once it is back**, as long as the call is still ringing.
+- **A chat looks like a chat**, with one menu for each message, and calls have a page of their own, with screen sharing. A call takes up to four people, with video between two.
+- **You can block somebody.** Contact requests, chats and calls between the two of you, and invitations from them, stop on that device. What they write in a larger group you are both in still arrives, and is hidden. Your other devices don't know about it yet: block them there too.
+- **In a group with a moderator, a flagged message can be held back** for everybody until somebody chooses to look.
+- **"Stop everything" says that the assistant has stopped only when that is known.**
+- **The app names the device it shows** when that isn't the one in your hand.
+- **The app starts in the language of your phone or computer.**
+- **An address without encryption is used only for devices at home** (CIRISClient#746).
 
 ### Changed
 - **Ten more medical terms are refused** (CIRISAgent#1344), as the main program may do nothing medical. Recognising people by their body stays forbidden altogether and is not taken for a medical matter that an add-on may do. By drakestapleton.
@@ -56,6 +77,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The traces of a new assistant's first start name it** (CIRISAgent#1423). They said role "unknown" until the next start, because tracing begins before there is a name.
 - **Trace format 4.1.0 is ready and not yet used.** The agent writes it once its server lists it, and 4.0.0 until then. sha256 of the schema files: 4.0.0 `2c82a0df97232ac52132465b0e3b7117224928bdbe8fa8a4374b5ad735054764`, 4.1.0 `6f5c9938512e9e454db76ee8c5fd550ce178feec9a8ef09118122d939fbc762e` (CIRISAgent#1249).
 - **A release is refused when the iPhone app holds another server than the release names**, and a build when a text has lost one of its placeholders. The first check of a release has the time and the light download it needs: 3.1.2 waited for a second attempt because GitHub was slow.
+
+### Known limits
+- When three or four people join a call within a few seconds of each other, some of them may hear nobody. Joining one after the other avoids it.
+- A shared screen full of small text can stand still for a while. The camera is not affected.
+- If you choose Arabic, Persian or Urdu in the app on a device that is set to another language, its pages keep running from left to right.
+- On a device set to Arabic, Persian or Urdu, the two halves of the six-digit number for adding a device can change places. Compare the words beside it.
+- Two people who accept each other in the very same second may not get their chat. If that happens, let us know (CIRISServer#1118).
 
 ## [3.1.2] - 2026-12-24
 

@@ -52,6 +52,19 @@ CIRIS (Core Identity, Integrity, Resilience, Incompleteness, and Signalling Grat
 
 CIRIS supports running multiple runtime occurrences of the same agent against a shared database for horizontal scaling.
 
+One agent can also run in several **places**, each with a SQLite store and a key of its own and no database between them
+(`FSD/CEG_NATIVE_AGENT.md`, needs ciris-server 0.7.10). What it keeps goes into signed records that the node carries to
+the owner's other devices. When you touch the graph:
+
+- Write nodes only through `add_graph_node` and its like (`logic/persistence/models/graph.py`). A new writer has to be
+  entered in `tests/ciris_engine/logic/persistence/models/test_kept_nodes.py`; `models/kept_nodes.py` says what stays in its place.
+- A service that holds a copy of something in the graph listens for changes from other places
+  (`memory_service.agent_graph.add_listener`, `services/graph/agent_graph_watch.py`).
+- Something to be decided once for all places asks `logic/processors/support/decided_once.py` before it claims the shared task.
+- `python3 -m tools.qa_runner.two_places --out DIR` runs one agent in two places for real.
+
+The rest of this section is about processes that share one database.
+
 ### Key Concepts
 
 - **Occurrence**: A single runtime instance of an agent (process/container)

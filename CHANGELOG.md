@@ -5,6 +5,18 @@ All notable changes to CIRIS Agent will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.0] - unreleased
+
+What is new here needs ciris-server 0.7.10. With an earlier one the agent works as it did.
+
+### Added
+- **One assistant on several of your devices** (CIRISAgent#840). It remembers the same, has the same settings and knows the same of what people agreed to on each of them. A change is on the others within seconds, and what was changed while a device was off arrives when it is back. What the assistant is to forget is gone everywhere. It goes between your own devices only, and only the assistant can read it. It wakes up once, and is asked once before it stops, however many devices it runs on. What belongs to a device stays there: its adapters, AI providers and keys, its log, and its traces. The app has no page for it yet: `POST /v1/self/agents/{agent}/places` on the node of the device that is to join.
+- **For those who run an agent twice:** it no longer takes a Postgres that both share. How it works, how to move, and what it costs: `FSD/CEG_NATIVE_AGENT.md`.
+
+### Fixed
+- **A change to the assistant's identity outlives its next stop.** At each stop it wrote the identity it had started with over the one that had been changed since.
+- **What somebody took back goes on fading after a restart.** When a person ends their partnership, what the assistant knows of them fades over 90 days. A restart forgot that this had begun.
+
 ## [3.1.3] - 2026-12-26
 
 The agent on ciris-server 0.7.9 and ciris-client 0.8.0. After the update the app may ask you once to sign in; from then on it knows which device a sign-in belongs to.

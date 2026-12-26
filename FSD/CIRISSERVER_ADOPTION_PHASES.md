@@ -54,9 +54,12 @@ def main():
   enabled in the wheel (CIRISServer#83/#86/#87, shipped 0.5.43), so the agent's
   *current* data layer keeps working on the one wheel **today**.
 - **Destination (Option 2 / 3.0):** migrate each domain off the bridge to
-  CEG-native (`attestation_upsert_local` / `cirisgraph_*`) or `ciris_keyring`,
-  then delete the Python **and** drop that persist feature. The bridge shrinks as
-  the destination advances. Design: `FSD/CEG_NATIVE_AGENT.md` (#840).
+  CEG-native rows or `ciris_keyring`, then delete the Python **and** drop that
+  persist feature. The bridge shrinks as the destination advances. The graph is
+  there (#840, `FSD/CEG_NATIVE_AGENT.md`): what the agent keeps is signed records,
+  and the `cirisgraph_*` tables are what the substrate shows them in, so that
+  feature stays. Tasks, thoughts, tickets, correlations, secrets and the audit
+  chain are still on the bridge.
 
 ---
 
@@ -68,7 +71,7 @@ def main():
 | **CIRISServer#83** audit-write surface (`audit_record_entry`) | Phase 0 audit | ✅ 0.5.40 |
 | **CIRISServer#86/#87** 11 brain-data persist features (38 Engine methods) | Phase 0 data layer | ✅ 0.5.43 |
 | **CIRISServer#80** `serve_with_python_adapter` (Python brain folds into router) | Phase 4 in-router mount | ✅ 0.5.41 |
-| **CIRISPersist#171** shared CEG attestation surface (write/query/promote) | Phase 1 CEG-native migration | ✅ **substrate shipped** in v10 (issue stays open as the 4-impl RC1 gate; the agent's #840 conformance is what closes its quarter) |
+| **CIRISPersist#171** shared CEG attestation surface (write/query/promote) | Phase 1 CEG-native migration | Not used. #840 is built on the agent records of Persist 63.7.0 (`agent_graph_put_node` and its like), see `FSD/CEG_NATIVE_AGENT.md` |
 | **CIRISServer#118** lens seal stamps the **derived** key (`verify_unknown_key`) | Phase 0 **live trace-shipping** | ⏳ **PENDING — server 0.5.53** (the only remaining upstream blocker in the whole adoption) |
 
 **Net:** after #118, the agent has **no** remaining upstream dependency. Phases
@@ -91,13 +94,13 @@ def main():
 
 ### Phase 1 — Delete persistence + audit + secrets (~12k LOC) — *unblocked*
 - **Entry:** #118 green (trace persist works) — substrate write/query/promote shipped.
-- **Work:** secrets → `ciris_keyring` (clean, self-contained); cognitive store
-  (task/thought/ticket) → `attestation_upsert_local` self-attestations + the
-  one-shot `migrate_graph_nodes_to_attestations()` boot pass (hard cut, **no
-  dual-write**, per `FSD/CEG_NATIVE_AGENT.md`); audit → verify chain. Delete
+- **Work:** secrets → `ciris_keyring` (clean, self-contained); graph → signed
+  records (built in #840: one write path, and everything kept is put once more at
+  each start, so there is no migration run; `FSD/CEG_NATIVE_AGENT.md`); tasks,
+  thoughts and tickets: not designed yet; audit → verify chain. Delete
   `logic/persistence`, `logic/audit`, `logic/secrets`; drop those persist features.
 - **Exit:** memory/audit/keystore route through the wheel; no `secrets.db`; no
-  SQLite layer; the agent's quarter of CIRISPersist#171 conforms.
+  SQLite layer.
 
 ### Phase 2 — Delete config + env-var handling (config-as-CEG)
 - **Entry:** node resolves signed `config:*` CEG (in-wheel; verify present).
@@ -142,7 +145,7 @@ def main():
 1. **#118 lands (0.5.53)** → Phase 0 fully green → **merge #897** (stage7 evidence).
 2. **Phase 1 CEG-native migration** + **Phase 2 config-as-CEG**: both agent-side,
    unblocked. Secrets→keyring and config are the clean, self-contained starts;
-   the cognitive-store CEG cut is the long pole (#840 conformance).
+   the graph is done with #840; tasks, thoughts and tickets are the long pole.
 3. **Phase 3** (auth/federation/accord deletion): biggest, stage behind a flag.
 4. **Phase 4 (brain fold) + Phase 5 (unified client)**: land together toward the
    single-port end state — the client targets 4243 once the brain is folded in.

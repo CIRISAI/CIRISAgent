@@ -1,8 +1,6 @@
 package ai.ciris.mobile
 
 import ai.ciris.mobile.billing.BillingManager
-import ai.ciris.mobile.billing.PurchaseResult
-import ai.ciris.mobile.billing.VerifyResult
 import ai.ciris.mobile.integrity.PlayIntegrityManager
 import ai.ciris.mobile.integrity.PlayIntegrityResult
 import ai.ciris.mobile.shared.CIRISApp
@@ -10,17 +8,19 @@ import ai.ciris.mobile.shared.DeviceAttestationCallback
 import ai.ciris.mobile.shared.DeviceAttestationResult
 import ai.ciris.mobile.shared.GoogleSignInCallback
 import ai.ciris.mobile.shared.NativeSignInResult
+import ai.ciris.mobile.shared.ProductInfo
 import ai.ciris.mobile.shared.PurchaseLauncher
 import ai.ciris.mobile.shared.PurchaseResultCallback
-import ai.ciris.mobile.shared.PurchaseResultType
 import ai.ciris.mobile.shared.api.CIRISApiClient
 import ai.ciris.mobile.shared.config.CIRISConfig
+import ai.ciris.mobile.shared.platform.errorForLog
 import ai.ciris.mobile.shared.platform.initDebugBundleExport
 import ai.ciris.mobile.shared.platform.initLocalDataWipe
 import ai.ciris.mobile.shared.platform.AppRestarter
 import ai.ciris.mobile.shared.platform.EnvFileUpdater
 import ai.ciris.mobile.shared.platform.PythonRuntime
 import ai.ciris.mobile.shared.localization.LocalizationResourceLoader
+import ai.ciris.mobile.shared.redeemed
 import ai.ciris.mobile.shared.platform.initCellVizProbe
 import ai.ciris.mobile.shared.platform.initLocalInferenceProbe
 import ai.ciris.mobile.shared.platform.initUrlOpener
@@ -163,7 +163,7 @@ class MainActivity : ComponentActivity() {
                         NetworkDiagnosticsAndroid.runAllDiagnostics()
                         Log.i(TAG, "Network diagnostics completed")
                     } catch (e: Exception) {
-                        Log.e(TAG, "Network diagnostics failed", e)
+                        Log.e(TAG, "Network diagnostics failed: ${errorForLog(e)}")
                     }
                 }
 
@@ -205,7 +205,9 @@ class MainActivity : ComponentActivity() {
                     onTokenUpdated = { token ->
                         // Update the billing API client with the new token
                         Log.i(TAG, "Token updated, setting on billing apiClient")
-                        apiClient?.setAccessToken(token)
+                        // The app tells it of this device's sessions alone, and this client asks this device: said here,
+                        // because a client sends no session it doesn't know the device of (CSD-084).
+                        apiClient?.let { it.setAccessToken(token, from = it.baseUrl) }
                     }
                 )
             } else {
@@ -241,44 +243,18 @@ class MainActivity : ComponentActivity() {
         billingManager = BillingManager(
             context = this,
             onVerifyPurchase = { purchaseToken, productId, packageName ->
-                // Verify purchase via API
-                val client = apiClient
-                if (client != null) {
-                    try {
-                        val result = client.verifyGooglePlayPurchase(purchaseToken, productId, packageName)
-                        VerifyResult(
-                            success = result.success,
-                            creditsAdded = result.creditsAdded,
-                            newBalance = result.newBalance,
-                            alreadyProcessed = result.alreadyProcessed,
-                            error = result.error
-                        )
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Purchase verification failed", e)
-                        VerifyResult(success = false, error = "Verification failed: ${e.message}")
-                    }
-                } else {
-                    Log.e(TAG, "API client not initialized")
-                    VerifyResult(success = false, error = "API client not ready")
+                // The redeem, through the AI assistant. What it came to is the page's to say (CSD-056).
+                redeemed {
+                    checkNotNull(apiClient) { "API client not initialized" }
+                        .verifyGooglePlayPurchase(purchaseToken, productId, packageName)
                 }
             }
         )
 
         // Set up purchase result callback
         billingManager.onPurchaseResult = { result ->
-            Log.i(TAG, "Purchase result received: $result")
-            val purchaseResultType = when (result) {
-                is PurchaseResult.Success -> {
-                    PurchaseResultType.Success(result.creditsAdded, result.newBalance)
-                }
-                is PurchaseResult.Error -> {
-                    PurchaseResultType.Error(result.message)
-                }
-                PurchaseResult.Cancelled -> {
-                    PurchaseResultType.Cancelled
-                }
-            }
-            purchaseResultCallback?.onResult(purchaseResultType)
+            Log.i(TAG, "Purchase result received: ${result::class.simpleName}")
+            purchaseResultCallback?.onResult(result)
         }
 
         billingManager.initialize()
@@ -309,7 +285,7 @@ class MainActivity : ComponentActivity() {
                         result.error != null -> DeviceAttestationResult.Error(result.error)
                         else -> DeviceAttestationResult.Error("Unknown error")
                     }
-                    Log.i(TAG, "Device attestation result: $attestationResult")
+                    Log.i(TAG, "Device attestation result: verified=${result.verified}, verdict=${result.verdict}")
                     onResult(attestationResult)
                 }
             }
@@ -324,6 +300,31 @@ class MainActivity : ComponentActivity() {
             Log.i(TAG, "Launching purchase for product: $productId")
             billingManager.launchPurchaseFlowById(this@MainActivity, productId)
         }
+
+        /** Play's last query failed: a word for the log, never for the page. */
+        private var storeError: String? = null
+
+        override fun loadProducts(onResult: (List<ProductInfo>) -> Unit) {
+            billingManager.queryProducts { rows ->
+                storeError = if (rows == null) "Google Play did not answer" else null
+                onResult(
+                    // A product without a one-time offer has no price to name, so it can't be offered.
+                    rows.orEmpty().mapNotNull { row ->
+                        row.oneTimePurchaseOfferDetails?.let { offer ->
+                            ProductInfo(
+                                id = row.productId,
+                                displayName = row.name,
+                                description = row.description,
+                                displayPrice = offer.formattedPrice,
+                                price = offer.priceAmountMicros / 1_000_000.0,
+                            )
+                        }
+                    }.sortedBy { it.price }
+                )
+            }
+        }
+
+        override fun getErrorMessage(): String? = storeError
 
         override fun setOnPurchaseResult(callback: PurchaseResultCallback) {
             Log.i(TAG, "Setting purchase result callback")
@@ -365,13 +366,13 @@ class MainActivity : ComponentActivity() {
             // Check if we have a cached account first
             val cachedAccount = GoogleSignIn.getLastSignedInAccount(this@MainActivity)
             if (cachedAccount != null) {
-                Log.i(TAG, "Found cached account: ${cachedAccount.email}")
+                Log.i(TAG, "Found a cached account")
             }
 
             // Attempt silent sign-in to get fresh token
             googleSignInClient.silentSignIn()
                 .addOnSuccessListener { account ->
-                    Log.i(TAG, "Silent Sign-In successful: ${account.email}")
+                    Log.i(TAG, "Silent Sign-In successful")
                     val token = account.idToken
                     if (token != null) {
                         onResult(NativeSignInResult.Success(
@@ -388,7 +389,7 @@ class MainActivity : ComponentActivity() {
                 }
                 .addOnFailureListener { e ->
                     val errorCode = if (e is ApiException) e.statusCode else -1
-                    Log.w(TAG, "Silent Sign-In failed: code=$errorCode, message=${e.message}")
+                    Log.w(TAG, "Silent Sign-In failed: code=$errorCode: ${errorForLog(e)}")
 
                     // Error code 4 = SIGN_IN_REQUIRED - user needs to interactively sign in
                     if (errorCode == 4) {
@@ -412,7 +413,7 @@ class MainActivity : ComponentActivity() {
                 val task = GoogleSignIn.getSignedInAccountFromIntent(data)
                 val account = task.getResult(ApiException::class.java)
 
-                Log.i(TAG, "Google Sign-In successful: ${account.email}")
+                Log.i(TAG, "Google Sign-In successful")
 
                 val result = NativeSignInResult.Success(
                     idToken = account.idToken ?: "",
@@ -425,7 +426,7 @@ class MainActivity : ComponentActivity() {
                 callback?.invoke(result)
 
             } catch (e: ApiException) {
-                Log.e(TAG, "Google Sign-In failed: ${e.statusCode} - ${e.message}")
+                Log.e(TAG, "Google Sign-In failed: ${e.statusCode} - ${errorForLog(e)}")
 
                 val result = when (e.statusCode) {
                     12501 -> NativeSignInResult.Cancelled // SIGN_IN_CANCELLED
@@ -463,7 +464,10 @@ class MainActivity : ComponentActivity() {
             // Use -T 100 to catch recent messages (last 100 lines) plus new ones
             // This handles the race condition where Python starts outputting prep steps
             // before the logcat reader is fully initialized
-            val process = Runtime.getRuntime().exec(arrayOf("logcat", "-v", "raw", "-T", "100", "python.stdout:I", "python.stderr:W", "CIRISVerify:I", "*:S"))
+            // And only what this process wrote: the log keeps the lines of the launch before, and a new one drew them as
+            // its own lights, before its runtime had printed anything.
+            val own = "--pid=${android.os.Process.myPid()}"
+            val process = Runtime.getRuntime().exec(arrayOf("logcat", own, "-v", "raw", "-T", "100", "python.stdout:I", "python.stderr:W", "CIRISVerify:I", "*:S"))
 
             // Register process and check if still valid
             if (!PythonRuntime.registerLogcatProcess(process, generation)) {
@@ -510,7 +514,7 @@ class MainActivity : ComponentActivity() {
                             val stepNum = match.groupValues[1].toIntOrNull() ?: 0
                             val total = match.groupValues[2].toIntOrNull() ?: 8
                             PythonRuntime.updatePrepCount(stepNum, total)
-                            Log.d(TAG, "Prep step $stepNum/$total: $line")
+                            Log.d(TAG, "Prep step $stepNum/$total")
                             return@let
                         }
                     }
@@ -518,12 +522,12 @@ class MainActivity : ComponentActivity() {
                     // Forward VERIFY messages for attestation tracking
                     if (verifyPattern.containsMatchIn(line)) {
                         PythonRuntime.onVerifyMessage(line)
-                        Log.d(TAG, "Verify: $line")
+                        Log.d(TAG, "Verify: ${line.length} characters")
                     }
                 }
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Logcat reader error: ${e.message}")
+            Log.e(TAG, "Logcat reader error: ${errorForLog(e)}")
         }
     }
 

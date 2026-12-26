@@ -2,6 +2,8 @@ package ai.ciris.verify
 
 import android.content.Context
 import android.util.Log
+import ai.ciris.mobile.shared.platform.errorForLog
+import ai.ciris.mobile.shared.platform.framesForLog
 import java.io.File
 
 /**
@@ -56,7 +58,7 @@ class CirisVerify {
                 Log.i(TAG, "Set CIRIS_DATA_DIR=${cirisDataDir.absolutePath} via Os.setenv (native)")
                 Log.i(TAG, "Set CIRIS_NATIVE_LIB_DIR=${nativeLibDir} via Os.setenv (native)")
             } catch (e: Exception) {
-                Log.e(TAG, "Failed to set env via Os.setenv: ${e.message}")
+                Log.e(TAG, "Failed to set env via Os.setenv: ${errorForLog(e)}")
                 // Try reflection as fallback (for older API levels)
                 try {
                     val osClass = Class.forName("android.system.Os")
@@ -68,7 +70,7 @@ class CirisVerify {
                     Log.i(TAG, "Set CIRIS_DATA_DIR=${cirisDataDir.absolutePath} via Os.setenv (reflection)")
                     Log.i(TAG, "Set CIRIS_NATIVE_LIB_DIR=${nativeLibDir} via Os.setenv (reflection)")
                 } catch (e2: Exception) {
-                    Log.e(TAG, "Failed to set env via Os.setenv reflection: ${e2.message}")
+                    Log.e(TAG, "Failed to set env via Os.setenv reflection: ${errorForLog(e2)}")
                 }
             }
 
@@ -85,7 +87,7 @@ class CirisVerify {
                 writableEnv["CIRIS_NATIVE_LIB_DIR"] = nativeLibDir
                 Log.d(TAG, "Also set CIRIS_DATA_DIR and CIRIS_NATIVE_LIB_DIR in Java env map")
             } catch (e: Exception) {
-                Log.w(TAG, "Could not set Java env map (non-critical): ${e.message}")
+                Log.w(TAG, "Could not set Java env map (non-critical): ${errorForLog(e)}")
             }
 
             if (!nativeEnvSet) {
@@ -108,7 +110,7 @@ class CirisVerify {
             } catch (e: UnsatisfiedLinkError) {
                 loadError = e.message ?: e.toString()
                 Log.e(TAG, "UnsatisfiedLinkError loading libciris_verify_ffi.so: $loadError")
-                Log.e(TAG, "Stack trace: ${e.stackTraceToString()}")
+                Log.e(TAG, "Stack trace: ${framesForLog(e)}")
                 libraryLoaded = false
             } catch (e: Exception) {
                 loadError = e.message ?: e.toString()
@@ -147,7 +149,7 @@ class CirisVerify {
             Log.i(TAG, "Initialized: handle=$handle, success=$success")
             success
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to initialize: ${e.message}")
+            Log.e(TAG, "Failed to initialize: ${errorForLog(e)}")
             false
         }
     }
@@ -160,7 +162,7 @@ class CirisVerify {
         return try {
             nativeVersion(handle)
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to get version: ${e.message}")
+            Log.e(TAG, "Failed to get version: ${errorForLog(e)}")
             null
         }
     }
@@ -176,10 +178,10 @@ class CirisVerify {
         }
         return try {
             val result = nativeGetIntegrityNonce(handle)
-            Log.d(TAG, "Got integrity nonce: ${result?.take(50)}...")
+            Log.d(TAG, "Got integrity nonce: ${result?.length} characters")
             result
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to get integrity nonce: ${e.message}")
+            Log.e(TAG, "Failed to get integrity nonce: ${errorForLog(e)}")
             null
         }
     }
@@ -197,10 +199,10 @@ class CirisVerify {
         }
         return try {
             val result = nativeVerifyIntegrityToken(handle, token, nonce)
-            Log.d(TAG, "Verify integrity result: ${result?.take(100)}...")
+            Log.d(TAG, "Verify integrity result: ${result?.length} characters")
             result
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to verify integrity token: ${e.message}")
+            Log.e(TAG, "Failed to verify integrity token: ${errorForLog(e)}")
             null
         }
     }
@@ -219,10 +221,10 @@ class CirisVerify {
         }
         return try {
             val result = nativeRunAttestation(handle, challenge, agentVersion, agentRoot)
-            Log.d(TAG, "Attestation result: ${result?.take(200)}...")
+            Log.d(TAG, "Attestation result: ${result?.length} characters")
             result
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to run attestation: ${e.message}")
+            Log.e(TAG, "Failed to run attestation: ${errorForLog(e)}")
             null
         }
     }
@@ -236,7 +238,7 @@ class CirisVerify {
         return try {
             nativeGetStatus(handle)
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to get status: ${e.message}")
+            Log.e(TAG, "Failed to get status: ${errorForLog(e)}")
             null
         }
     }
@@ -250,7 +252,7 @@ class CirisVerify {
                 nativeDestroy(handle)
                 Log.i(TAG, "Destroyed handle=$handle")
             } catch (e: Exception) {
-                Log.e(TAG, "Failed to destroy: ${e.message}")
+                Log.e(TAG, "Failed to destroy: ${errorForLog(e)}")
             }
             handle = 0
         }

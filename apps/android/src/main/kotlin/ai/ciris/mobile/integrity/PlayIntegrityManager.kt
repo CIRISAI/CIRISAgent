@@ -1,6 +1,7 @@
 package ai.ciris.mobile.integrity
 
 import ai.ciris.mobile.shared.api.CIRISApiClient
+import ai.ciris.mobile.shared.platform.errorForLog
 import android.content.Context
 import android.util.Log
 import com.google.android.play.core.integrity.IntegrityManagerFactory
@@ -40,7 +41,7 @@ class PlayIntegrityManager(
         val nonceResult = try {
             apiClient.getPlayIntegrityNonce()
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to get nonce from API: ${e.message}")
+            Log.e(TAG, "Failed to get nonce from API: ${errorForLog(e)}")
             return@withContext PlayIntegrityResult(
                 verified = false,
                 error = "Failed to get nonce: ${e.message}"
@@ -48,7 +49,7 @@ class PlayIntegrityManager(
         }
 
         if (nonceResult.error != null) {
-            Log.e(TAG, "Nonce request failed: ${nonceResult.error}")
+            Log.e(TAG, "Nonce request failed: ${nonceResult.error?.substringBefore(':')}")
             return@withContext PlayIntegrityResult(
                 verified = false,
                 error = nonceResult.error
@@ -64,13 +65,13 @@ class PlayIntegrityManager(
             )
         }
 
-        Log.d(TAG, "Got nonce from Python API: ${nonce.take(20)}...")
+        Log.d(TAG, "Got nonce from Python API: ${nonce.length} characters")
 
         // Step 2: Request token from Google Play Integrity API
         val token = try {
             requestIntegrityToken(nonce)
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to get Play Integrity token: ${e.message}")
+            Log.e(TAG, "Failed to get Play Integrity token: ${errorForLog(e)}")
 
             // Extract error code from exception message (e.g., "-16: Integrity API error")
             val errorCode = Regex("""-(\d+):""").find(e.message ?: "")?.groupValues?.get(1)?.toIntOrNull() ?: -1
@@ -80,7 +81,7 @@ class PlayIntegrityManager(
                 apiClient.reportPlayIntegrityFailed(errorCode, e.message ?: "Unknown error")
                 Log.i(TAG, "Reported Play Integrity failure to CIRISVerify")
             } catch (reportError: Exception) {
-                Log.w(TAG, "Failed to report Play Integrity failure: ${reportError.message}")
+                Log.w(TAG, "Failed to report Play Integrity failure: ${errorForLog(reportError)}")
             }
 
             return@withContext PlayIntegrityResult(
@@ -95,7 +96,7 @@ class PlayIntegrityManager(
         val verifyResult = try {
             apiClient.verifyPlayIntegrity(token, nonce)
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to verify token via API: ${e.message}")
+            Log.e(TAG, "Failed to verify token via API: ${errorForLog(e)}")
             return@withContext PlayIntegrityResult(
                 verified = false,
                 error = "Failed to verify token: ${e.message}"
@@ -103,7 +104,7 @@ class PlayIntegrityManager(
         }
 
         if (verifyResult.error != null) {
-            Log.w(TAG, "Play Integrity verification failed: ${verifyResult.error}")
+            Log.w(TAG, "Play Integrity verification failed: ${verifyResult.error?.substringBefore(':')}")
             return@withContext PlayIntegrityResult(
                 verified = false,
                 error = verifyResult.error

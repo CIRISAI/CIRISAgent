@@ -322,15 +322,13 @@ jobs:
           #   timeout-minutes: 60           GitHub's backstop (was 30; checkout
           #                                 alone now eats ~12m of the job clock)
           #
-          # The session bound is the one that actually fixes the 2026-08-02
-          # shard-3 hang. Root cause, from the first stacks this hang has ever
-          # produced: a worker (gw2) died without reporting — it appears zero
-          # times in the log and produced no dump — and the controller sat in
-          # `xdist/dsession.py:154 loop_once` waiting for results that could
-          # never arrive. The likely death is the SIGBUS race that
-          # `_release_persist_engine` already documents for this same shard.
-          # `--max-worker-restart=4` did not catch it, so the controller waited
-          # forever.
+          # What stood still on 2026-08-02 (shard 3) and on 2026-12-26 (shard 6
+          # of 3.1.3's release) was xdist 3.8.0: a worker died, and with
+          # --dist=loadgroup its finished tests were handed out again, to
+          # workers that then had nothing to run and were never given more
+          # (pytest-xdist#1323, #1327). Since 3.9.0 one dead worker costs one
+          # test. How it died stands in the log: "[dead worker]", written by
+          # tests/fixtures/dead_worker.py.
           #
           # CORRECTION (2026-08-02, run 30754955268): `--session-timeout` bounds
           # the loop ONLY WHILE WORKERS ARE STILL COMPLETING ITEMS. pytest-timeout
@@ -1099,6 +1097,7 @@ jobs:
         run: |
           python tools/dev/check_wheel_line_endings.py dist/*.whl
           python tools/dev/check_wheel_against_tree.py dist/*.whl
+          python tools/release/pypi_room.py dist/*.whl
 
       - name: Check wheel contents
         run: |
@@ -1559,7 +1558,7 @@ jobs:
               \"strategy\": \"canary\",
               \"source\": \"github-actions\",
               \"commit_sha\": \"${{ github.sha }}\",
-              \"changelog\": \"${{ steps.release_info.outputs.changelog }}\",
+              \"changelog\": \"FROM 2.x THE FIRST START DELETES THE ASSISTANT'S STORE (identity, memory, users): back it up and plan a new setup. ${{ steps.release_info.outputs.changelog }}\",
               \"version\": \"${{ steps.release_info.outputs.version }}\"
             }")
 

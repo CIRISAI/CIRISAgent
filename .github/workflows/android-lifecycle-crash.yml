@@ -10,6 +10,7 @@ on:
   pull_request:
     paths:
       - 'apps/android/**'
+      - 'requirements.txt'
       - 'tools/qa_runner/android_lifecycle_crash.sh'
       - '.github/workflows/android-lifecycle-crash.yml'
   workflow_dispatch:
@@ -63,6 +64,15 @@ jobs:
           cd apps
           ./gradlew :android:syncPythonSources
           ./gradlew :android:assembleDebug
+
+      # The client's .aar can't tell Gradle which libraries it needs. A debug build doesn't miss one, it ends when the
+      # app gets there; R8 does ("Missing class"). Client 0.8.0's picture decoder was only found when 3.1.3's signed
+      # app was built by hand, after the tag.
+      - name: The app made like the release
+        run: |
+          cd apps
+          ./gradlew :android:minifyShrunkWithR8
+          python3 ../tools/release/check_r8_mapping.py android/build/outputs/mapping/shrunk/mapping.txt
 
       - name: Scenarios on the emulator
         uses: reactivecircus/android-emulator-runner@v2

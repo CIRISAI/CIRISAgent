@@ -88,9 +88,7 @@ def _content_text(message: JSONDict) -> Optional[str]:
     return content if isinstance(content, str) else None
 
 
-def _diff_messages(
-    before: List[JSONDict], after: List[JSONDict]
-) -> Optional[List[Tuple[int, int, int, str]]]:
+def _diff_messages(before: List[JSONDict], after: List[JSONDict]) -> Optional[List[Tuple[int, int, int, str]]]:
     """(message_index, start, end, text) for each addition; None if the change is not a pure addition."""
     additions: List[Tuple[int, int, int, str]] = []
     offset = 0
@@ -120,8 +118,11 @@ def _diff_messages(
     return additions
 
 
-def _instructor_mode(selected_service: Any) -> Optional[Any]:
-    client = getattr(selected_service, "instruct_client", None)
+def _instructor_mode(selected_service: Any, response_model: Optional[Type[BaseModel]] = None) -> Optional[Any]:
+    if response_model is not None and callable(getattr(type(selected_service), "_select_instruct_client", None)):
+        client = selected_service._select_instruct_client(response_model)
+    else:
+        client = getattr(selected_service, "instruct_client", None)
     return getattr(client, "mode", None)
 
 
@@ -201,7 +202,7 @@ def finalize_manifest_for_call(
         and response_model.__name__ == manifest.response_model,
         "max_tokens_sent": max_tokens_sent,
     }
-    mode = _instructor_mode(selected_service)
+    mode = _instructor_mode(selected_service, response_model)
     if mode is None:
         update["provider_capture"] = ProviderCapture.UNAVAILABLE
     else:

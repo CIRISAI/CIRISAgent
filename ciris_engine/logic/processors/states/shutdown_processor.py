@@ -9,6 +9,9 @@ Supports cognitive_state_behaviors configuration for conditional/instant shutdow
 - conditional: Check conditions before requiring consent
 - instant: Skip consent entirely (only for low-tier agents)
 
+Where the agent runs in several places at once, the first of those that are asked
+to stop decides for all of them (logic/processors/support/decided_once.py).
+
 Constitution references (CIRISConstitution, CC 7.5; register claims in
 evidence/cc_impl.tsv):
 - CC 7.5 / plain rule 5a: a non-emergency shutdown is explained to the agent,
@@ -28,12 +31,14 @@ from ciris_engine.logic import persistence
 from ciris_engine.logic.config import ConfigAccessor
 from ciris_engine.logic.processors.core.base_processor import BaseProcessor
 from ciris_engine.logic.processors.core.thought_processor import ThoughtProcessor
+from ciris_engine.logic.processors.support.decided_once import DecidedOnce
 from ciris_engine.logic.processors.support.shutdown_condition_evaluator import ShutdownConditionEvaluator
 from ciris_engine.logic.processors.support.thought_manager import ThoughtManager
 from ciris_engine.logic.utils.halt_latch import read_halt_latch
 from ciris_engine.logic.utils.shutdown_manager import get_shutdown_manager
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
 from ciris_engine.schemas.config.cognitive_state_behaviors import CognitiveStateBehaviors
+from ciris_engine.schemas.persistence.agent_records import Decider
 from ciris_engine.schemas.processors.base import ProcessorServices
 from ciris_engine.schemas.processors.context import ProcessorContext
 from ciris_engine.schemas.processors.results import ShutdownResult
@@ -85,6 +90,9 @@ class ShutdownProcessor(BaseProcessor):
         self.shutdown_complete = False
         self.shutdown_result: Optional[ShutdownResult] = None
         self.is_claiming_occurrence = False  # Flag to track if this occurrence claimed the shared task
+        # A place with a store of its own can be deciding this, or have decided it (CIRISAgent#840).
+        self._question = DecidedOnce("shutdown", time_service)
+        self._elsewhere: Optional[ShutdownResult] = None
         # #863-B: wall-clock start of consent negotiation (stamped once), used to
         # bound how long we wait for the agent to accept/reject before forcing a
         # graceful shutdown.
@@ -248,6 +256,7 @@ class ShutdownProcessor(BaseProcessor):
                     shutdown_ready=True,
                     duration_seconds=0.0,
                 )
+                await self._question.answered(TaskStatus.COMPLETED)
                 logger.info("[OK] Shutdown task completed - agent accepted shutdown")
                 logger.info("Shutdown processor signaling completion to runtime")
             else:
@@ -267,7 +276,10 @@ class ShutdownProcessor(BaseProcessor):
             self.shutdown_complete = True
             self.shutdown_result = self._check_failure_reason(current_task)
             if self.shutdown_result.status == "rejected":
-                await self._record_shutdown_objection(current_task, self.shutdown_result)
+                await self._question.answered(TaskStatus.REJECTED, self.shutdown_result.reason)
+                await self._record_shutdown_objection(self.shutdown_result, task_id=current_task.task_id)
+            else:
+                await self._question.answered(None)
             return self.shutdown_result
 
         # Still processing
@@ -367,6 +379,8 @@ class ShutdownProcessor(BaseProcessor):
             # Create shutdown task if not exists (consent is required)
             if not self.shutdown_task:
                 await self._create_shutdown_task()
+                if self._elsewhere is not None:
+                    return self._elsewhere
 
             # Validate task exists. #863-A: if the cached task vanished from the
             # DB, recover (adopt a peer decision or recreate) instead of spinning
@@ -401,8 +415,9 @@ class ShutdownProcessor(BaseProcessor):
             # #863-B: the task is non-terminal (PENDING/ACTIVE/DEFERRED). A
             # DEFERRED shutdown thought would otherwise poll forever; force a
             # graceful shutdown once the negotiation window elapses.
-            timeout_result = self._check_negotiation_timeout(current_task)
+            timeout_result = self._check_negotiation_timeout(f"task_status={current_task.status.value}")
             if timeout_result:
+                await self._question.answered(None)
                 return timeout_result
 
             # Still processing - return status
@@ -427,7 +442,7 @@ class ShutdownProcessor(BaseProcessor):
             logger.error(f"Error in shutdown processor: {e}", exc_info=True)
             return ShutdownResult(status="error", message=str(e), errors=1, duration_seconds=0.0)
 
-    def _check_negotiation_timeout(self, current_task: Task) -> Optional[ShutdownResult]:
+    def _check_negotiation_timeout(self, waiting_for: str) -> Optional[ShutdownResult]:
         """#863-B: force a graceful shutdown if consent negotiation runs too long.
 
         A DEFERRED or otherwise stuck shutdown thought would poll "Waiting for
@@ -443,7 +458,7 @@ class ShutdownProcessor(BaseProcessor):
             return None
         logger.warning(
             f"Shutdown negotiation exceeded {SHUTDOWN_NEGOTIATION_TIMEOUT_SECONDS:.0f}s "
-            f"(task_status={current_task.status.value}); agent neither accepted nor rejected — "
+            f"({waiting_for}); agent neither accepted nor rejected — "
             "proceeding with graceful shutdown (#863-B)."
         )
         self.shutdown_complete = True
@@ -452,11 +467,41 @@ class ShutdownProcessor(BaseProcessor):
             action="shutdown_negotiation_timeout",
             message=(
                 f"Shutdown negotiation timed out after {SHUTDOWN_NEGOTIATION_TIMEOUT_SECONDS:.0f}s "
-                f"(last task_status={current_task.status.value}); proceeding with graceful shutdown"
+                f"(last {waiting_for}); proceeding with graceful shutdown"
             ),
             shutdown_ready=True,
             duration_seconds=0.0,
         )
+        return self.shutdown_result
+
+    async def _ask_other_places(self) -> Optional[ShutdownResult]:
+        """What another place the agent runs in, on a store of its own, makes of this shutdown (CIRISAgent#840).
+
+        None: this place decides, for itself or for all of them.
+        """
+        who = await self._question.who()
+        if who.who is Decider.ELSEWHERE:
+            logger.info(f"The agent is deciding on its shutdown in another place it runs in ({who.place})")
+            return self._check_negotiation_timeout(f"place={who.place}") or ShutdownResult(
+                status="in_progress",
+                message="Waiting for the agent to decide in another place it runs in",
+                duration_seconds=0.0,
+            )
+        if who.who is not Decider.DECIDED or who.outcome not in (TaskStatus.COMPLETED, TaskStatus.REJECTED):
+            return None
+        logger.info(f"The agent decided on its shutdown in another place it runs in ({who.place}): {who.outcome.value}")
+        self.shutdown_complete = True
+        if who.outcome is TaskStatus.COMPLETED:
+            self.shutdown_result = ShutdownResult(
+                status="completed",
+                action="shutdown_accepted",
+                message="Agent acknowledged shutdown in another place it runs in",
+                shutdown_ready=True,
+                duration_seconds=0.0,
+            )
+        else:
+            self.shutdown_result = self._objection(who.why or DEFAULT_REJECTION_REASON)
+            await self._record_shutdown_objection(self.shutdown_result, place=who.place)
         return self.shutdown_result
 
     async def _create_shutdown_task(self) -> None:
@@ -464,7 +509,10 @@ class ShutdownProcessor(BaseProcessor):
 
         Checks if another occurrence already decided on shutdown. If so, uses
         that decision. Otherwise, tries to claim the shared shutdown task.
+        Where another place decides, one with a store of its own, no task is
+        created and ``_elsewhere`` says what is known of it.
         """
+        self._elsewhere = None
         from ciris_engine.logic.persistence.models.tasks import (
             get_latest_shared_task,
             is_shared_task_completed,
@@ -513,6 +561,12 @@ class ShutdownProcessor(BaseProcessor):
                     "Using that decision for this occurrence."
                 )
                 self.shutdown_task = existing_task
+                return
+
+        # An emergency waits for nobody.
+        if not is_emergency:
+            self._elsewhere = await self._ask_other_places()
+            if self._elsewhere is not None:
                 return
 
         # Get channel ID from runtime or communication bus
@@ -685,46 +739,52 @@ class ShutdownProcessor(BaseProcessor):
             return ShutdownResult(
                 status="error", action="shutdown_error", message="Shutdown task failed", errors=1, duration_seconds=0.0
             )
+        return self._objection(rejection_reason)
 
-        logger.warning(f"Agent REJECTED shutdown: {rejection_reason}")
+    def _objection(self, reason: str) -> ShutdownResult:
+        logger.warning(f"Agent REJECTED shutdown: {reason}")
         # A refusal is an OBJECTION, not a veto (plain rule 5a): it is recorded and
         # the steward is told the reason, and the steward's decision still binds.
         # shutdown_complete is set by the caller, so the processing loop exits.
         return ShutdownResult(
             status="rejected",
             action="shutdown_rejected",
-            reason=rejection_reason,
-            message=f"Agent rejected shutdown: {rejection_reason}",
+            reason=reason,
+            message=f"Agent rejected shutdown: {reason}",
             duration_seconds=0.0,
         )
 
-    async def _record_shutdown_objection(self, task: Task, result: ShutdownResult) -> None:
+    async def _record_shutdown_objection(
+        self, result: ShutdownResult, task_id: Optional[str] = None, place: Optional[str] = None
+    ) -> None:
         """Put the agent's refusal and its reason on the steward's record (plain rule 5a).
 
         Uses the existing signed, hash-chained audit trail — the same rail the API
         uses to record the shutdown REQUEST (``system_shutdown_request``), so the
         request and the agent's objection to it sit side by side. The reason also
         lands on the shutdown continuity node (``build_shutdown_node_attributes``).
+        ``place`` is where the agent said it, if not here: ``task_id`` is a task there.
         A failure to audit is logged, never raised: it must not turn a recorded
         refusal into a crashed shutdown.
         """
         if not self.audit_service:
             logger.error("No audit service: the agent's shutdown objection is not on the audit trail")
             return
+        where = {"task_id": task_id, "place": place, "agent_occurrence_id": self.agent_occurrence_id}
         try:
             from ciris_engine.schemas.services.graph.audit import AuditEventData
 
             await self.audit_service.log_event(
                 "shutdown_objection",
                 AuditEventData(
-                    entity_id=task.task_id,
+                    entity_id=task_id or place or "shutdown",
                     actor="agent",
                     outcome="rejected",
                     severity="warning",
                     action="shutdown_rejected",
                     resource="system",
                     reason=result.reason or DEFAULT_REJECTION_REASON,
-                    metadata={"task_id": task.task_id, "agent_occurrence_id": self.agent_occurrence_id},
+                    metadata={k: v for k, v in where.items() if v is not None},
                 ),
             )
         except Exception as e:  # noqa: BLE001 - recording must not break shutdown

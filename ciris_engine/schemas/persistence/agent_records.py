@@ -6,9 +6,12 @@ which nodes have changed. These are their answers. A newer wheel may say more th
 """
 
 import json
+from enum import Enum
 from typing import Any, List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from ciris_engine.schemas.runtime.enums import TaskStatus
 
 
 class StoredNode(BaseModel):
@@ -87,4 +90,33 @@ class PutAgain(BaseModel):
     model_config = ConfigDict(extra="forbid", defer_build=True)
 
 
-__all__ = ["AgentGraphChanges", "AgentPut", "GraphNodeAt", "PutAgain", "StoredEdge", "StoredNode"]
+class Decider(str, Enum):
+    """Who decides what the agent decides once for all its places."""
+
+    HERE = "here"
+    ELSEWHERE = "elsewhere"
+    DECIDED = "decided"
+
+
+class WhoDecides(BaseModel):
+    """The node's answer to a place that was asked something (``ciris_server.agent_who_decides``)."""
+
+    who: Decider = Field(..., description="This place, another one that is deciding, or one that has decided")
+    place: Optional[str] = Field(None, description="The key of that other place")
+    at_ms: Optional[int] = Field(None, description="Since when it decides, or when it had decided; POSIX ms")
+    outcome: Optional[TaskStatus] = Field(None, description="What it came to")
+    why: Optional[str] = Field(None, description="The agent's reason, where it gave one")
+
+    model_config = ConfigDict(extra="ignore", frozen=True, defer_build=True)
+
+
+__all__ = [
+    "AgentGraphChanges",
+    "AgentPut",
+    "Decider",
+    "GraphNodeAt",
+    "PutAgain",
+    "StoredEdge",
+    "StoredNode",
+    "WhoDecides",
+]

@@ -155,6 +155,7 @@ class TestLanguageFromContext:
 # ============================================================================
 
 
+@pytest.mark.usefixtures("own_home")  # the language is kept in the settings
 class TestEnvironmentSync:
     """Tests for syncing language preference to environment."""
 
@@ -360,7 +361,7 @@ class TestTSASPDMALocalization:
 class TestLocalizationIntegration:
     """Integration tests for full localization flow."""
 
-    def test_language_change_flow(self, monkeypatch):
+    def test_language_change_flow(self, monkeypatch, own_home):
         """Test complete flow: change language -> sync -> use in DMA.
 
         Uses monkeypatch so sync_language_preference's raw os.environ

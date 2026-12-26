@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 
+@pytest.mark.usefixtures("own_home")  # it keeps the tokens in the settings
 class TestHAConfigurableAdapterTokenExtraction:
     """Tests for OAuth token extraction from various config formats."""
 

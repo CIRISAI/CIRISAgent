@@ -627,7 +627,7 @@ families) as `CLM-retirement-rows`. These are the only names the workflow emits.
 
 | Family | Emitted by | Content |
 |---|---|---|
-| `retirement:{state}:v1` | the agent up to `retired`; after it, only the custodian key the `retired` row lists | `{state}` closed: `decided \| frozen \| secrets_destroyed \| handed_over \| notified \| custodian_minted \| retired` (§5). Carries `retirement_id`, reason, kind, `decided_by`, manifest digest, seal mode, `preserve_until`; the `retired` row names the custodian key |
+| `retirement:{state}:v1` | the agent up to `retired`; after it, only the custodian key the `retired` row lists | `{state}` closed: `decided \| frozen \| secrets_destroyed \| handed_over \| notified \| custodian_minted \| retired` (§5). Carries `retirement_id`, reason, kind, `decided_by`, manifest digest, seal mode, `preserve_until`; the `decided` row of a planned retirement also names the agent's objection, where one was made (CC 7.5.5); the `retired` row names the custodian key |
 | `preserve_request:v1` | the agent, then the listed custodian for revisions | `retirement_id`, manifest digest, `preserve_until` and its inputs, hold ids, seal mode, release conditions, deletion instructions, and the copy rule in the signed bytes (§8.1). Score +1.0 only |
 | `preserve_response:v1` | the operator (the key the request named) | `accepted` (+1.0) \| `declined` (−1.0), optional statement, the request id |
 | `archive_release:{basis}:v1` | a WA only | basis `wa_approval \| lawful_order`; scope `whole \| subject`; requester key; purpose. A key grant on a sealed archive must cite it (CIRISPersist#1083) |

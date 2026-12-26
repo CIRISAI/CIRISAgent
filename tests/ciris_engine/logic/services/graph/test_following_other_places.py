@@ -5,6 +5,7 @@ The node brings the change into this store's graph. Whoever holds a copy of what
 
 import asyncio
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from typing import Any, AsyncIterator, Iterator, List, Optional, Tuple
 from unittest.mock import AsyncMock
 
@@ -14,6 +15,7 @@ import pytest_asyncio
 from ciris_engine.logic.persistence.models.graph import add_graph_node, delete_graph_node, get_graph_node
 from ciris_engine.logic.services.governance.adaptive_filter import AdaptiveFilterService
 from ciris_engine.logic.services.governance.consent.service import ConsentService
+from ciris_engine.logic.services.graph.agent_graph_watch import AgentGraphWatch
 from ciris_engine.logic.services.graph.config_service import GraphConfigService
 from ciris_engine.logic.services.graph.memory_service import LocalGraphMemoryService
 from ciris_engine.logic.services.lifecycle.time import TimeService
@@ -380,3 +382,17 @@ async def test_what_the_agent_says_of_itself_follows(monkeypatch: pytest.MonkeyP
     await follow(None, _changed("agent/identity/amendment/defer_1/0a1b2c3d"))  # type: ignore[arg-type]
     await follow(None, _changed(everything=True))  # type: ignore[arg-type]
     assert refresh.await_count == 3
+
+
+@pytest.mark.asyncio
+async def test_the_runtime_listens_from_the_moment_there_is_a_memory() -> None:
+    from ciris_engine.logic.runtime.ciris_runtime import CIRISRuntime
+
+    memory = SimpleNamespace(agent_graph=AgentGraphWatch())
+    runtime = SimpleNamespace(
+        _ensure_config=lambda: None,
+        _follow_identity=AsyncMock(),
+        service_initializer=SimpleNamespace(initialize_memory_service=AsyncMock(), memory_service=memory),
+    )
+    await CIRISRuntime._initialize_memory_service(runtime)  # type: ignore[arg-type]
+    assert memory.agent_graph._listeners == [runtime._follow_identity]

@@ -819,6 +819,8 @@ class CIRISRuntime(ServicePropertyMixin):
         """Initialize memory service early for identity storage."""
         config = self._ensure_config()
         await self.service_initializer.initialize_memory_service(config)
+        if self.service_initializer.memory_service:
+            self.service_initializer.memory_service.agent_graph.add_listener(self._follow_identity)
 
     async def _verify_memory_service(self) -> bool:
         """Verify memory service is operational."""
@@ -1097,8 +1099,6 @@ class CIRISRuntime(ServicePropertyMixin):
                 )
 
         set_profile_refresher(_refresh)
-        if refresh_memory is not None:
-            refresh_memory.agent_graph.add_listener(self._follow_identity)
         try:
             from ciris_engine.logic.context.system_snapshot_helpers import _extract_agent_identity
 

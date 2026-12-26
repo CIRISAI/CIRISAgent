@@ -54,12 +54,11 @@ class SoundCheck : Activity() {
 
     private fun report(name: String, h: Heard) {
         val secs = (System.nanoTime() - h.t0) / 1e9; val at = h.at.toList(); val f = h.pcm.toList()
-        val all = ShortArray(f.sumOf { it.size }); var i = 0; for (p in f) { p.copyInto(all, i); i += p.size }
-        val tail = all.copyOfRange(min(all.size, 48_000), all.size)  // without the first second
-        val parts = (0 until tail.size / 4800).map { strength(tail.copyOfRange(it * 4800, (it + 1) * 4800), 440.0) }.sorted()
-        val rms = sqrt(tail.sumOf { it.toDouble() * it } / max(1, tail.size))
+        val kept = f.drop(min(f.size / 3, 50)) // without the first second, or third of a short call
+        val shares = kept.map { strength(it, 440.0) }.sorted() // frame by frame: a missing one does not blur its neighbours
+        val rms = sqrt(kept.sumOf { p -> p.sumOf { it.toDouble() * it } } / max(1, kept.size * CallAudioFormat.FRAME_SAMPLES))
         val gap = at.zipWithNext { a, b -> b - a }.maxOrNull() ?: 0L
-        say("$name | frames ${f.size} of ${(secs * 50).toInt()} | first after ${at.firstOrNull()?.div(1_000_000) ?: -1} ms | longest gap ${gap / 1_000_000} ms | rms ${rms.roundToInt()} | 440 Hz share ${"%.2f".format(parts.getOrElse(parts.size / 2) { 0.0 })}")
+        say("$name | frames ${f.size} of ${(secs * 50).toInt()} | first after ${at.firstOrNull()?.div(1_000_000) ?: -1} ms | longest gap ${gap / 1_000_000} ms | rms ${rms.roundToInt()} | 440 Hz share ${"%.2f".format(shares.getOrElse(shares.size / 2) { 0.0 })}")
     }
 
     /** One call's sound: the microphone through the codec, a friend's tone through the codec to the loudspeaker. */
@@ -74,6 +73,15 @@ class SoundCheck : Activity() {
         if (during != null) during() else Thread.sleep(ms)
         val aec = mic.echoCancelled
         report(name, h); tone.stop(); mic.stop(); sink.stop(); enc.close(); dec.close(); enc2.close(); dec2.close(); say("$name: ends, echo canceller $aec")
+    }
+
+    /** The codec is Java and Android compiles it while it runs: how long do 20 ms of sound take it at first, and then? */
+    private fun coldCodec() {
+        val enc = createOpusEncoder(); val dec = createOpusDecoder()
+        val frame = ShortArray(CallAudioFormat.FRAME_SAMPLES) { (8000 * sin(2 * PI * 440 * it / CallAudioFormat.SAMPLE_RATE)).roundToInt().toShort() }
+        val ms = (0 until 5).map { val t = System.nanoTime(); repeat(50) { enc.encode(frame) { p -> dec.decode(p) { } } }; (System.nanoTime() - t) / 50e6 }
+        enc.close(); dec.close()
+        say("W the codec, ms for each 20 ms of sound, second by second: " + ms.joinToString { "%.1f".format(it) })
     }
 
     private fun route(type: Int): String {
@@ -102,6 +110,7 @@ class SoundCheck : Activity() {
                 run { val h = Heard(); val mic = AndroidMicrophoneSource(); mic.start { h.add(it) }; Thread.sleep(5000); report("A microphone alone", h); mic.stop() }
                 run { val sink = AndroidSpeakerSink(); val tone = Friend(880.0); say("B loudspeaker alone: 880 Hz begins"); tone.start { sink.play("friend", it) }; Thread.sleep(4000); tone.stop(); sink.stop(); say("B loudspeaker alone: ends") }
                 Thread.sleep(1000)
+                coldCodec()
                 call("C a call, microphone first", 660.0, 6000)
                 call("D a second call at once", 770.0, 5000)
                 Thread.sleep(1000)

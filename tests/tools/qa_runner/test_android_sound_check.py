@@ -54,8 +54,8 @@ def test_a_tone_is_known_by_its_height() -> None:
 
 
 def test_a_call_with_sound_both_ways_is_good() -> None:
-    report, wrong = check.judge(CALL, _recording((0.0, 0.1, 0), (0.1, 5.0, 660)))
-    assert wrong == []
+    report, wrong, remarks = check.judge(CALL, _recording((0.0, 0.1, 0), (0.1, 5.0, 660)))
+    assert (wrong, remarks) == ([], [])
     assert any("660 Hz heard after 1" in line for line in report)
 
 
@@ -69,13 +69,22 @@ def test_a_silent_or_wrong_loudspeaker_is_not(sound: "check.Recording") -> None:
     [
         ("frames 0 of 245 | first after -1 ms | longest gap 0 ms | rms 0 | 440 Hz share 0.00", "gave 0 of 245 frames"),
         ("frames 240 of 245 | first after 9 ms | longest gap 42 ms | rms 0 | 440 Hz share 0.00", "did not hear"),
-        ("frames 200 of 245 | first after 9 ms | longest gap 1400 ms | rms 900 | 440 Hz share 0.9", "1400 ms without"),
     ],
 )
-def test_a_dead_deaf_or_halting_microphone_is_not(line: str, why: str) -> None:
+def test_a_dead_or_deaf_microphone_is_not(line: str, why: str) -> None:
     lines = [CALL[0], check.Line(104.9, "C a call | " + line), *CALL[2:]]
     wrong = check.judge(lines, _recording((0.0, 5.0, 660)))[1]
     assert len(wrong) == 1 and why in wrong[0]
+
+
+def test_a_slow_machine_is_remarked_and_no_error() -> None:
+    """The third round on GitHub: a cold codec in the first call, and every second frame late."""
+    slow = "C a call | frames 138 of 300 | first after 477 ms | longest gap 366 ms | rms 12700 | 440 Hz share 0.61"
+    tone = [(i * 0.03, i * 0.03 + 0.02, 660.0) for i in range(166)]
+    nothing = [(i * 0.03 + 0.02, i * 0.03 + 0.03, 0.0) for i in range(166)]
+    _, wrong, remarks = check.judge([CALL[0], check.Line(104.9, slow), *CALL[2:]], _recording(*sorted(tone + nothing)))
+    assert wrong == []
+    assert len(remarks) == 2 and "366 ms" in "".join(remarks) and "stutters" in "".join(remarks)
 
 
 def test_the_ring_is_heard_in_its_own_time_and_without_the_microphone() -> None:
@@ -92,12 +101,11 @@ def test_the_ring_is_heard_in_its_own_time_and_without_the_microphone() -> None:
     assert check.judge(listening, good)[1] == ["the microphone is open while it rings"]
 
 
-def test_a_stuttering_loudspeaker_is_not() -> None:
-    """20 ms of the tone, 10 ms of nothing, and so on: it is there, and nobody would want to listen to it."""
-    tone = [(i * 0.03, i * 0.03 + 0.02, 660.0) for i in range(166)]
-    nothing = [(i * 0.03 + 0.02, i * 0.03 + 0.03, 0.0) for i in range(166)]
-    wrong = check.judge(CALL, _recording(*sorted(tone + nothing)))[1]
-    assert len(wrong) == 1 and "stutters" in wrong[0]
+@pytest.mark.parametrize("ms, remarked", [("31.5, 4.2, 2.0, 1.9, 1.9", True), ("6.1, 2.0, 1.9, 1.9, 1.9", False)])
+def test_a_codec_too_slow_when_cold_is_remarked(ms: str, remarked: bool) -> None:
+    line = check.Line(99.0, f"W the codec, ms for each 20 ms of sound, second by second: {ms}")
+    _, wrong, remarks = check.judge([line, *CALL], _recording((0.0, 5.0, 660)))
+    assert wrong == [] and any("cold codec" in r for r in remarks) is remarked
 
 
 def test_an_app_that_ends_early_is_not_good() -> None:

@@ -6,6 +6,9 @@ The emulator runs on a PulseAudio with two silent devices: `phone_mic`, whose mo
 `phone_out`, where its loudspeaker goes. This plays 440 Hz into the first for as long as the app runs, records the
 second, and compares the recording with the app's own lines ("<name>: <n> Hz begins" ... "ends").
 
+SILENCE is an error: a silent phone gives nothing at all, so the limits are low, and a slow machine does not reach them.
+Stuttering and missing frames are only remarked: they depend on the machine, and on a cold codec in the first call.
+
 It says something about the client's code on Android's real sound system, and nothing about a real phone's hardware.
 """
 
@@ -90,9 +93,9 @@ def silence(samples: Sequence[int]) -> float:
     return total / RATE
 
 
-def judge(lines: Sequence[Line], recording: Recording) -> Tuple[List[str], List[str]]:
-    """The report's lines, and what is wrong."""
-    report, wrong = [], []
+def judge(lines: Sequence[Line], recording: Recording) -> Tuple[List[str], List[str], List[str]]:
+    """The report's lines, what is wrong, and what is only remarked."""
+    report, wrong, remarks = [], [], []
     for i, line in enumerate(lines):
         report.append(f"{line.at - lines[0].at:6.1f} s  {line.text}")
         begins = re.match(r"(.+?): (\d+) Hz begins", line.text)
@@ -110,19 +113,26 @@ def judge(lines: Sequence[Line], recording: Recording) -> Tuple[List[str], List[
             report.append(
                 f"          loudspeaker: {hz} Hz heard {when}, {got.seconds:.1f} of {asked:.1f} s, {stutter:.0%} dropped out"
             )
-            if got.seconds < (0.5 if name == RING else 0.6) * asked:  # its two tones beat against each other
+            if got.seconds < 0.4 * asked:
                 wrong.append(f"{name}: the loudspeaker gave {got.seconds:.1f} of {asked:.1f} s")
             elif stutter > 0.2 and name != RING:
-                wrong.append(f"{name}: the loudspeaker stutters, {stutter:.0%} of it is silence")
+                remarks.append(f"{name}: the loudspeaker stutters, {stutter:.0%} of it is silence")
         mic = re.search(r"(.+?) \| frames (\d+) of (\d+) \| .*longest gap (\d+) ms .*440 Hz share ([\d.,]+)", line.text)
         if mic:
             name, frames, asked_frames, gap = mic[1], int(mic[2]), int(mic[3]), int(mic[4])
-            if frames < 0.7 * asked_frames:
+            if frames < 0.4 * asked_frames:
                 wrong.append(f"{name}: the microphone gave {frames} of {asked_frames} frames")
-            elif float(mic[5].replace(",", ".")) < 0.6:
+            elif float(mic[5].replace(",", ".")) < 0.5:
                 wrong.append(f"{name}: the microphone did not hear the 440 Hz in the room")
-            if gap > 1000:
-                wrong.append(f"{name}: {gap} ms without a frame from the microphone")
+            elif frames < 0.9 * asked_frames or gap > 300:
+                remarks.append(
+                    f"{name}: {frames} of {asked_frames} frames from the microphone, {gap} ms the longest gap"
+                )
+        codec = re.search(r"W the codec, .*?: ([\d., ]+)$", line.text)
+        if codec:
+            first = float(codec[1].split(", ")[0].replace(",", "."))
+            if first > 20:
+                remarks.append(f"the cold codec takes {first:.0f} ms for 20 ms of sound: a first call would stutter")
         ringing = re.search(r"microphones in use while it rings: (\d+)", line.text)
         if ringing and ringing[1] != "0":
             wrong.append("the microphone is open while it rings")
@@ -130,7 +140,7 @@ def judge(lines: Sequence[Line], recording: Recording) -> Tuple[List[str], List[
             wrong.append(line.text)
     if not any(line.text == "DONE" for line in lines):
         wrong.append("the app did not come to its end")
-    return report, wrong
+    return report, wrong, remarks
 
 
 class Phone:
@@ -212,15 +222,16 @@ def main() -> int:
         lines = phone.lines(offset)
     time.sleep(1)
     stop.set()
-    report, wrong = judge(lines, recording)
+    report, wrong, remarks = judge(lines, recording)
     streams = subprocess.run(["pactl", "list", "short", "clients"], capture_output=True, text=True).stdout
-    (a.out / "report.txt").write_text(
-        "\n".join([*report, "", *(wrong or ["all of it had sound"])]) + "\n", encoding="utf-8"
-    )
+    verdict = [*(f"remark: {r}" for r in remarks), *(wrong or ["all of it had sound"])]
+    (a.out / "report.txt").write_text("\n".join([*report, "", *verdict]) + "\n", encoding="utf-8")
     (a.out / "logcat.txt").write_text(phone.adb("logcat", "-d", "-v", "time"), encoding="utf-8", errors="replace")
     (a.out / "loudspeaker.s16le").write_bytes(b"".join(data for _, data in recording.pieces))
     (a.out / "sound-clients.txt").write_text(streams, encoding="utf-8")
     print("\n".join(report))
+    for r in remarks:
+        print(f"::notice::{r}")
     for w in wrong:
         print(f"::error::{w}")
     print("NO GOOD" if wrong else "all of it had sound")

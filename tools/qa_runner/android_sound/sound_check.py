@@ -26,6 +26,7 @@ from typing import List, Optional, Sequence, Tuple
 RATE = 48_000
 PIECE = RATE // 20  # 50 ms
 MIC_HZ = 440
+RING = "R the ring"
 ACTIVITY = "ai.ciris.soundcheck/ai.ciris.soundcheck.SoundCheck"
 
 
@@ -102,16 +103,16 @@ def judge(lines: Sequence[Line], recording: Recording) -> Tuple[List[str], List[
                 wrong.append(f"{name}: did not end")
                 continue
             got, asked = recording.heard(line.at, end, hz), end - line.at
-            if name == "R the ring":  # 2 s of sound, 4 s of quiet
-                asked = min(2.0, asked) + max(0.0, asked - 6.0)
+            if name == RING:
+                asked = 2.0 * (asked // 6) + min(2.0, asked % 6)  # two seconds of sound, four of quiet
             when = "never" if got.first is None else f"after {1000 * got.first:.0f} ms"
             stutter = got.dropped / got.seconds if got.seconds else 0.0
             report.append(
                 f"          loudspeaker: {hz} Hz heard {when}, {got.seconds:.1f} of {asked:.1f} s, {stutter:.0%} dropped out"
             )
-            if got.seconds < 0.6 * asked:
+            if got.seconds < (0.5 if name == RING else 0.6) * asked:  # its two tones beat against each other
                 wrong.append(f"{name}: the loudspeaker gave {got.seconds:.1f} of {asked:.1f} s")
-            elif stutter > 0.2 and name != "R the ring":
+            elif stutter > 0.2 and name != RING:
                 wrong.append(f"{name}: the loudspeaker stutters, {stutter:.0%} of it is silence")
         mic = re.search(r"(.+?) \| frames (\d+) of (\d+) \| .*longest gap (\d+) ms .*440 Hz share ([\d.,]+)", line.text)
         if mic:

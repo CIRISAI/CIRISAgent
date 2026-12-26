@@ -82,8 +82,12 @@ class SoundCheck : Activity() {
         return "set ${am.setCommunicationDevice(d)}, now ${am.communicationDevice?.type}"
     }
 
+    private companion object { var begun = false }
+
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        if (begun) return // the system may make the page anew, on its first display for instance
+        begun = true
         Thread {
             try {
                 val am = getSystemService(AUDIO_SERVICE) as AudioManager

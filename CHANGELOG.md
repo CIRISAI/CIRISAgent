@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Keys stay where they belong.** The list of a provider's models could show a key in its error and write it into the log, when the provider had repeated it. The test of an export destination could hand a key on to another address the destination pointed to. An export that was sent on elsewhere counted as delivered although nothing had arrived.
 - **The list of accounts shows nobody's e-mail address or linked sign-ins** (CIRISAgent#1202).
 - **The owner is in the list of accounts again** (CIRISAgent#1287). From 3.0 on the list showed everybody but the owner, and asking for the owner's account said there was no such user.
+- **A purchase on the iPhone that was paid but never credited is made good** the next time you sign in. Until now it was tried once, right after the purchase.
 - **The Runtime page says what the assistant is doing.** In the place of its state stood a dash.
 - **In 28 languages a Wise Authority sees the exact text of a change to the assistant's identity, and the reason for it** (CIRISAgent#1428). Only the English instructions had asked the assistant to send them.
 - **"Not allowed here" is not "I can't"** (CIRISAgent#1366, #991). When a rule keeps the assistant from using something, it is to say so, and not that it isn't able to. That sentence was in the English instructions only, and so was the order to fill in a tool's details from what the person asked. In Hausa it wasn't told who may set a rule for it. All 28 other languages have both now.

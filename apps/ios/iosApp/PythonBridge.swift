@@ -267,6 +267,12 @@ import Compression
             return true
         }
 
+        // The AI assistant writes here how many of its services are up, and nobody removed it: the last launch's count
+        // was drawn as this one's, on an iPhone without an AI assistant at every launch (CSD-080 section 2.2).
+        if let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
+            try? FileManager.default.removeItem(at: documents.appendingPathComponent("ciris/service_status.json"))
+        }
+
         NSLog("[PythonBridge] Starting CIRIS runtime in background thread...")
         NSLog("[PythonBridge] Module to run: ciris_ios.kmp_main")
 

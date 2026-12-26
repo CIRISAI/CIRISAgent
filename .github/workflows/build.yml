@@ -1097,6 +1097,7 @@ jobs:
         run: |
           python tools/dev/check_wheel_line_endings.py dist/*.whl
           python tools/dev/check_wheel_against_tree.py dist/*.whl
+          python tools/release/pypi_room.py dist/*.whl
 
       - name: Check wheel contents
         run: |
@@ -1557,7 +1558,7 @@ jobs:
               \"strategy\": \"canary\",
               \"source\": \"github-actions\",
               \"commit_sha\": \"${{ github.sha }}\",
-              \"changelog\": \"${{ steps.release_info.outputs.changelog }}\",
+              \"changelog\": \"FROM 2.x THE FIRST START DELETES THE ASSISTANT'S STORE (identity, memory, users): back it up and plan a new setup. ${{ steps.release_info.outputs.changelog }}\",
               \"version\": \"${{ steps.release_info.outputs.version }}\"
             }")
 

@@ -12,6 +12,9 @@ CI jobs (the wheel matrix and the Windows installer) on two shells, and an
 inline `python - <<EOF` inside a `run:` block is indentation-sensitive in a way
 that has bitten this workflow before.
 
+On the way it leaves out what this jar's system can never load: JNA brings its helper library for some 25 systems,
+AIX and Solaris among them. 3.1.3's Mac wheel was 0.6 MiB over the 100 that PyPI takes per file.
+
 Exits non-zero with a GitHub-annotated message on anything ambiguous. The
 important case is the JAR-FREE universal wheel: `ciris-client` publishes a
 3 MB `py3-none-any` wheel alongside the ~63 MB platform wheels so that Android
@@ -23,9 +26,37 @@ loudly here rather than produce a wheel with a silently missing desktop app.
 from __future__ import annotations
 
 import glob
+import io
 import os
+import re
 import sys
 import zipfile
+
+#: The jar's own name says which system it is for: CIRIS-macos-arm64-1.8.0.jar.
+_JNA_NAME = {"macos": "darwin", "linux": "linux", "windows": "win32"}
+_JNA_LIBRARY = re.compile(r"^com/sun/jna/([a-z0-9]+)-[a-z0-9-]+/")
+
+
+def without_foreign_libraries(name: str, jar: bytes) -> bytes:
+    """`jar` without JNA's libraries for other systems; every other entry stays as it is, in its order."""
+    system = name.split("-")[1] if name.count("-") >= 2 else ""
+    own = _JNA_NAME.get(system)
+    if own is None:
+        raise ValueError(f"{name} does not say which system it is for")
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(jar)) as old, zipfile.ZipFile(out, "w") as new:
+        entries = old.infolist()
+        foreign = {e.filename for e in entries if (m := _JNA_LIBRARY.match(e.filename)) and m[1] != own}
+        if not foreign:
+            return jar
+        if len({e.filename for e in entries}) != len(entries):
+            raise ValueError(f"{name} holds a name twice, and which one Java takes is not ours to choose")
+        if any(re.match(r"^META-INF/[^/]+\.(SF|RSA|DSA|EC)$", e.filename) for e in entries):
+            raise ValueError(f"{name} is signed; a changed copy would be refused")
+        for entry in entries:
+            if entry.filename not in foreign:
+                new.writestr(entry, old.read(entry), compresslevel=9)
+    return out.getvalue()
 
 
 def freshness_tail(client_version: str) -> str:
@@ -78,11 +109,19 @@ def main(argv: list[str]) -> int:
 
         os.makedirs(dest_dir, exist_ok=True)
         dest = os.path.join(dest_dir, os.path.basename(jars[0]))
-        with z.open(jars[0]) as src, open(dest, "wb") as out:
-            out.write(src.read())
+        whole = z.read(jars[0])
+        try:
+            slim = without_foreign_libraries(os.path.basename(dest), whole)
+        except ValueError as e:
+            print(f"::error::{e}")
+            return 1
+        with open(dest, "wb") as out:
+            out.write(slim)
 
-    size_mb = os.path.getsize(dest) / 1048576
-    print(f"vendored {os.path.basename(dest)} ({size_mb:.1f} MB) from {os.path.basename(wheel)}")
+    print(
+        f"vendored {os.path.basename(dest)} ({len(slim) / 1048576:.1f} MB, {(len(whole) - len(slim)) / 1048576:.1f} MB of "
+        f"other systems' libraries left out) from {os.path.basename(wheel)}"
+    )
 
     if expected:
         tail = freshness_tail(expected)

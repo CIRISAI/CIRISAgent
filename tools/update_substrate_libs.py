@@ -462,14 +462,18 @@ def verify_tarball_checksum(lib: SubstrateLib, version: str, tarball: Path, skip
         if expected is None:
             print(f"  (SHA256SUMS has no entry for {tarball.name} — skipping checksum verification)")
             return True
-        actual = hashlib.sha256(tarball.read_bytes()).hexdigest()
-        if actual != expected:
-            print(f"  ERROR: SHA256 mismatch for {tarball.name}")
-            print(f"    expected {expected}")
-            print(f"    actual   {actual}")
-            return False
-        print(f" [OK] SHA256 verified: {tarball.name}")
-        return True
+        return _has_sum(tarball, expected)
+
+
+def _has_sum(tarball: Path, expected: str) -> bool:
+    actual = hashlib.sha256(tarball.read_bytes()).hexdigest()
+    if actual != expected.strip().lower():
+        print(f"  ERROR: SHA256 mismatch for {tarball.name}")
+        print(f"    expected {expected}")
+        print(f"    actual   {actual}")
+        return False
+    print(f" [OK] SHA256 verified: {tarball.name}")
+    return True
 
 
 def _report_download_failure(lib: SubstrateLib, version: str, platform_suffix: str) -> UpdateStatus:
@@ -1683,8 +1687,17 @@ def verify_dylib_version(lib: SubstrateLib, version: str) -> bool:
     return True
 
 
-def update_lib_ios(lib: SubstrateLib, version: str, skip_checksums: bool = False) -> UpdateStatus:
-    """Full iOS update flow for a single library."""
+def update_lib_ios(
+    lib: SubstrateLib,
+    version: str,
+    skip_checksums: bool = False,
+    archive: Optional[Path] = None,
+    archive_sha256: str = "",
+) -> UpdateStatus:
+    """Full iOS update flow for a single library.
+
+    `archive` with its sum takes the place of the release page, which is complete only hours after the library is built.
+    """
     print(f"\n{'='*60}")
     print(f"  Updating {lib.name} to v{version} (iOS)")
     print(f"  Repo: {lib.github_repo}")
@@ -1702,12 +1715,17 @@ def update_lib_ios(lib: SubstrateLib, version: str, skip_checksums: bool = False
     with tempfile.TemporaryDirectory() as tmp:
         dl_dir = Path(tmp)
 
-        tarball = download_release_tarball(lib, version, "ios", dl_dir)
-        if not tarball:
-            return _report_download_failure(lib, version, "ios")
+        if archive is not None:
+            if not _has_sum(archive, archive_sha256):
+                return UpdateStatus.FAILED
+            tarball: Optional[Path] = archive
+        else:
+            tarball = download_release_tarball(lib, version, "ios", dl_dir)
+            if not tarball:
+                return _report_download_failure(lib, version, "ios")
 
-        if not verify_tarball_checksum(lib, version, tarball, skip=skip_checksums):
-            return UpdateStatus.FAILED
+            if not verify_tarball_checksum(lib, version, tarball, skip=skip_checksums):
+                return UpdateStatus.FAILED
 
         extract_dir = dl_dir / "extracted"
         extract_dir.mkdir()
@@ -1794,7 +1812,16 @@ def main(argv: Optional[List[str]] = None) -> None:
         help="With --lib and an explicit version: also rewrite the requirements.txt pin to "
         "`pkg==VERSION  # VERSION <note>. Previously: <old note>`",
     )
+    parser.add_argument(
+        "--ios-archive",
+        type=Path,
+        help="(iOS, with --lib and a version) Take the library from this archive, for example from its build run, and "
+        "not from the release page. Needs --ios-archive-sha256.",
+    )
+    parser.add_argument("--ios-archive-sha256", help="The sum of --ios-archive, as whoever built it gives it")
     args = parser.parse_args(argv)
+    if args.ios_archive and not (args.ios_archive_sha256 and args.lib and args.version and args.platform == "ios"):
+        parser.error("--ios-archive needs --ios-archive-sha256, --platform ios, --lib and a version")
     global RELEASE_TAG_OVERRIDE
     RELEASE_TAG_OVERRIDE = args.release_tag or None
 
@@ -1868,7 +1895,13 @@ def main(argv: Optional[List[str]] = None) -> None:
             )
             results.append((name, "android", status))
         if do_ios:
-            status = update_lib_ios(lib, version, skip_checksums=args.skip_checksums)
+            status = update_lib_ios(
+                lib,
+                version,
+                skip_checksums=args.skip_checksums,
+                archive=args.ios_archive,
+                archive_sha256=args.ios_archive_sha256 or "",
+            )
             results.append((name, "ios", status))
 
     android_ok = [n for n, p, s in results if p == "android" and s is UpdateStatus.SUCCESS]

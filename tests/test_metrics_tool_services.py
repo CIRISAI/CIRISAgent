@@ -84,7 +84,7 @@ class TestSecretsToolServiceMetrics(BaseMetricsTest):
     async def test_tool_execution_metrics_increase(self, secrets_tool_service, mock_secrets_service):
         """Test that tool execution metrics increase when tools are used."""
         # Configure mock to return a secret
-        mock_secrets_service.retrieve_secret.return_value = "test_secret_value"
+        mock_secrets_service.reference_for.return_value = "{SECRET:x:API key}"
 
         # Execute a tool
         await secrets_tool_service.execute_tool(
@@ -101,7 +101,7 @@ class TestSecretsToolServiceMetrics(BaseMetricsTest):
     async def test_tool_error_metrics_increase(self, secrets_tool_service, mock_secrets_service):
         """Test that error metrics increase when tools fail."""
         # Configure mock to raise an exception
-        mock_secrets_service.retrieve_secret.side_effect = Exception("Database error")
+        mock_secrets_service.reference_for.side_effect = Exception("Database error")
 
         # Execute a tool that will fail
         result = await secrets_tool_service.execute_tool(
@@ -123,7 +123,7 @@ class TestSecretsToolServiceMetrics(BaseMetricsTest):
     async def test_secret_recall_metrics(self, secrets_tool_service, mock_secrets_service):
         """Test that secret recall metrics are tracked."""
         # Configure mock to return secrets
-        mock_secrets_service.retrieve_secret.return_value = "test_secret"
+        mock_secrets_service.reference_for.return_value = "{SECRET:x:API key}"
 
         # Test non-decrypt recall
         await secrets_tool_service.execute_tool(
@@ -180,7 +180,7 @@ class TestSecretsToolServiceMetrics(BaseMetricsTest):
     async def test_multiple_operations_metrics_accumulation(self, secrets_tool_service, mock_secrets_service):
         """Test that metrics accumulate correctly over multiple operations."""
         # Configure mock for successful operations
-        mock_secrets_service.retrieve_secret.return_value = "test_secret"
+        mock_secrets_service.reference_for.return_value = "{SECRET:x:API key}"
 
         # Perform multiple successful operations
         for i in range(3):
@@ -189,7 +189,7 @@ class TestSecretsToolServiceMetrics(BaseMetricsTest):
             )
 
         # Perform one failing operation
-        mock_secrets_service.retrieve_secret.return_value = None  # Secret not found
+        mock_secrets_service.reference_for.return_value = None  # not there, or not this person's
         await secrets_tool_service.execute_tool("recall_secret", {"secret_uuid": "missing-uuid", "purpose": "testing"})
 
         metrics = await self.get_service_metrics(secrets_tool_service)

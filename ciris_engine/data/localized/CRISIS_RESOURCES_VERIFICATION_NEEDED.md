@@ -72,7 +72,7 @@ TSASPDMA ×2, DSASPDMA, MSASPDMA, IDMA directly) — one composer,
   `[<Country> — your location]` — from any locale file (a Spanish speaker in Germany gets
   Germany's numbers from the de file).
 - **Then the language's countries** (`language_countries` in each corpus file, ordered by
-  approximate speaker population), capped at **6** countries (`LANGUAGE_COUNTRY_CAP`).
+  approximate speaker population), at most 16 countries (`LANGUAGE_COUNTRY_CAP`).
 - Every number is labelled `[<Country>]` under the "Emergency services (police / ambulance
   / fire — NOT mental-health or crisis helplines)" heading, never in the helpline list.
 - **en** has an empty `language_countries` (it is the fail-safe registry for every unknown
@@ -118,6 +118,29 @@ Hotline entries cut from an authoritative machine-readable source **may** be com
 with `verified: false` + `source_url` (a human flips the flag after checking); they will
 not be emitted into prompts until flipped. Emergency numbers follow the cited-sources
 standard above instead.
+
+## Countries and hotlines added 2026-12-25 (CIRISAgent#1438)
+
+**Emergency numbers for 28 more countries**, and for federal Iraq (911): PE VE CL EC GT CU BO DO · TN JO AE LB SY SD YE ·
+HT ML BF BJ · TW HK MY · UZ KG · GH · CY · PL · NP. Sources: UK FCDO "Getting help" and Android's emergency-number
+database; where those two disagreed, a third (the country's own service, or the Government of Canada's travel pages).
+
+**23 hotlines and text lines** in 16 countries: PE 113, CL *4141, EC 171, LB 1564, EG 16328, TW 1925, HK 18111 and 2896 0000,
+MY 15555 and 03-7627 2929, PH 1553, ZA 0800 567 567, AU 13 11 14 and 13 92 76, NZ 1737, IE 116 123, 50808 and
+1800 247 247, GH 0800 678 678, PL 800 70 2222, 116 123 and 116 111, JP 0570-064-556. Each number was read on both of its
+pages on that day.
+
+**Left out, with the reason:**
+- Sources disagree: Libya (1415 / 1515), Haiti's police (122 / 114), Sudan's ambulance (999 / 333), Yemen's ambulance and
+  fire (191 / 199).
+- No official page read: Nepal 1166 (WHO, UN and Find A Helpline only), Guatemala 1582 (the operator only, since
+  2026-09), Bolivia 800 11 3040 (UNICEF only), Cyprus 8000 7773 (no government page), UAE 800 4673 (the government
+  portal didn't load).
+- In change: Dominican Republic 811, which is to replace 809-200-1400 in 2026; no page says that it answers, and one
+  names 711.
+- DR Congo: the FCDO says there is no general emergency number, and gives numbers for Kinshasa only.
+- Nothing found: Venezuela, Cuba, Jordan, Tunisia, Yemen, Syria, Sudan, Iraq, Haiti, Mali, Burkina Faso, Benin,
+  Uzbekistan, Kyrgyzstan (hotlines).
 
 ## Hotlines added 2026-12-10 (CIRISAgent#779)
 

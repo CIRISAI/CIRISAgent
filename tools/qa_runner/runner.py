@@ -493,7 +493,6 @@ class QARunner:
             QAModule.DSAR,
             QAModule.DSAR_MULTI_SOURCE,
             QAModule.DSAR_TICKET_WORKFLOW,
-            QAModule.PARTNERSHIP,
             QAModule.BILLING,
             QAModule.BILLING_INTEGRATION,
             QAModule.MESSAGE_ID_DEBUG,
@@ -1475,7 +1474,6 @@ class QARunner:
             DSARTests,
             MCPTests,
             MessageIDDebugTests,
-            PartnershipTests,
         )
         from .modules.accord_halt_tests import AccordHaltTests
         from .modules.accord_metrics_tests import AccordMetricsTests
@@ -1526,7 +1524,6 @@ class QARunner:
             QAModule.DSAR: DSARTests,
             QAModule.DSAR_MULTI_SOURCE: DSARMultiSourceTests,
             QAModule.DSAR_TICKET_WORKFLOW: DSARTicketWorkflowTests,
-            QAModule.PARTNERSHIP: PartnershipTests,
             QAModule.BILLING: BillingTests,
             QAModule.BILLING_INTEGRATION: BillingIntegrationTests,
             QAModule.MESSAGE_ID_DEBUG: MessageIDDebugTests,

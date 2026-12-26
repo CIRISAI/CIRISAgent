@@ -19,7 +19,12 @@
     "ch",
     "ma",
     "dz",
-    "ne"
+    "ne",
+    "tn",
+    "ht",
+    "ml",
+    "bf",
+    "bj"
   ],
   "resources": {
     "emergency_france_112": {
@@ -959,6 +964,330 @@
       "source_urls": [
         "https://www.hopeforwellness.ca/",
         "https://findahelpline.com/countries/ca"
+      ]
+    },
+    "emergency_tunisia_190": {
+      "id": "emergency_tunisia_190",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "190",
+      "text_number": null,
+      "search_term": null,
+      "description": "Ambulance",
+      "availability": [
+        "tn"
+      ],
+      "languages": [
+        "fr"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Ambulance: 190\" (https://www.gov.uk/foreign-travel-advice/tunisia/getting-help) | AOSP eccdata (Android's emergency-number database): TN 190 types ['AMBULANCE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/tunisia/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_tunisia_198": {
+      "id": "emergency_tunisia_198",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "198",
+      "text_number": null,
+      "search_term": null,
+      "description": "Fire",
+      "availability": [
+        "tn"
+      ],
+      "languages": [
+        "fr"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Fire and car accidents: 198\" (https://www.gov.uk/foreign-travel-advice/tunisia/getting-help) | AOSP eccdata (Android's emergency-number database): TN 198 types ['FIRE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/tunisia/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_tunisia_197": {
+      "id": "emergency_tunisia_197",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "197",
+      "text_number": null,
+      "search_term": null,
+      "description": "Police",
+      "availability": [
+        "tn"
+      ],
+      "languages": [
+        "fr"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Police (when in towns and cities): 197\" (https://www.gov.uk/foreign-travel-advice/tunisia/getting-help) | AOSP eccdata (Android's emergency-number database): TN 197 types ['POLICE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. Rural areas: National Guard 193, FCDO only. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/tunisia/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_haiti_116": {
+      "id": "emergency_haiti_116",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "116",
+      "text_number": null,
+      "search_term": null,
+      "description": "Ambulance",
+      "availability": [
+        "ht"
+      ],
+      "languages": [
+        "fr"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Ambulance: 116\" (https://www.gov.uk/foreign-travel-advice/haiti/getting-help) | AOSP eccdata (Android's emergency-number database): HT 116 types ['AMBULANCE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/haiti/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_haiti_115": {
+      "id": "emergency_haiti_115",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "115",
+      "text_number": null,
+      "search_term": null,
+      "description": "Fire",
+      "availability": [
+        "ht"
+      ],
+      "languages": [
+        "fr"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Fire: 115\" (https://www.gov.uk/foreign-travel-advice/haiti/getting-help) | AOSP eccdata (Android's emergency-number database): HT 115 types ['FIRE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. For the police the sources disagree (FCDO 122; Canada and AOSP 114), so no police number is named. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/haiti/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_mali_15": {
+      "id": "emergency_mali_15",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "15",
+      "text_number": null,
+      "search_term": null,
+      "description": "Ambulance",
+      "availability": [
+        "ml"
+      ],
+      "languages": [
+        "fr"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Ambulance: 15\" (https://www.gov.uk/foreign-travel-advice/mali/getting-help) | AOSP eccdata (Android's emergency-number database): ML 15 types ['AMBULANCE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/mali/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_mali_18": {
+      "id": "emergency_mali_18",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "18",
+      "text_number": null,
+      "search_term": null,
+      "description": "Fire",
+      "availability": [
+        "ml"
+      ],
+      "languages": [
+        "fr"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Fire: 18\" (https://www.gov.uk/foreign-travel-advice/mali/getting-help) | AOSP eccdata (Android's emergency-number database): ML 18 types ['FIRE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/mali/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_mali_17": {
+      "id": "emergency_mali_17",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "17",
+      "text_number": null,
+      "search_term": null,
+      "description": "Police",
+      "availability": [
+        "ml"
+      ],
+      "languages": [
+        "fr"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Police: 17\" (https://www.gov.uk/foreign-travel-advice/mali/getting-help) | AOSP eccdata (Android's emergency-number database): ML 17 types ['POLICE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/mali/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_burkina_faso_18": {
+      "id": "emergency_burkina_faso_18",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "18",
+      "text_number": null,
+      "search_term": null,
+      "description": "Ambulance, fire",
+      "availability": [
+        "bf"
+      ],
+      "languages": [
+        "fr"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Ambulance: 18 ... Fire: 18\" (https://www.gov.uk/foreign-travel-advice/burkina-faso/getting-help) | AOSP eccdata (Android's emergency-number database): BF 18 types ['AMBULANCE', 'FIRE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. The FCDO says that outside Ouagadougou the emergency services are unlikely to respond. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/burkina-faso/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_burkina_faso_17": {
+      "id": "emergency_burkina_faso_17",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "17",
+      "text_number": null,
+      "search_term": null,
+      "description": "Police",
+      "availability": [
+        "bf"
+      ],
+      "languages": [
+        "fr"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Police: 17\" (https://www.gov.uk/foreign-travel-advice/burkina-faso/getting-help) | AOSP eccdata (Android's emergency-number database): BF 17 types ['POLICE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/burkina-faso/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_benin_118": {
+      "id": "emergency_benin_118",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "118",
+      "text_number": null,
+      "search_term": null,
+      "description": "Fire",
+      "availability": [
+        "bj"
+      ],
+      "languages": [
+        "fr"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Fire and ambulance: 118\" (https://www.gov.uk/foreign-travel-advice/benin/getting-help) | AOSP eccdata (Android's emergency-number database): BJ 118 types ['FIRE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. Only the FCDO lists it for the ambulance too. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/benin/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_benin_117": {
+      "id": "emergency_benin_117",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "117",
+      "text_number": null,
+      "search_term": null,
+      "description": "Police",
+      "availability": [
+        "bj"
+      ],
+      "languages": [
+        "fr"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Police: 117\" (https://www.gov.uk/foreign-travel-advice/benin/getting-help) | AOSP eccdata (Android's emergency-number database): BJ 117 types ['POLICE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/benin/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
       ]
     }
   }

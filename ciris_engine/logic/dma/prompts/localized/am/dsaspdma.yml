@@ -93,7 +93,9 @@ response_format: |
   - "secondary_need_categories": አማራጭ የተጨማሪ ታክሶኖሚ እሴቶች ዝርዝር
   - "rights_basis": የመብት መሠረት አጭር መለያዎች
   - "domain_hint": ተፈቃድ ያለው ልዩ አስተናጋጅ በግልጽ ሲያስፈልግ አማራጭ የሙያ ዘርፍ enum
-  - "defer_until": ጊዜው መቀየር ካለበት አማራጭ ISO ጊዜ ማስተካከያ
+  - "defer_until": ተግባሩ በራሱ እንደገና የሚጀምርበት አማራጭ የISO 8601 የጊዜ ማህተም (ለምሳሌ "2025-01-20T15:00:00Z")። ይህ DEFER በጊዜ ላይ የተመሠረተ ሲሆን ብቻ ያስቀምጡት፤ የድርጊት ምርጫ አያስቀምጠውም፣ ስለዚህ የሚወሰነው እዚህ ነው
+  - "proposed_amendment": አማራጭ። ይህ DEFER የጥበብ ባለስልጣን የወኪሉን የራሱን ማንነት እንዲቀይር ሲጠይቅ ብቻ፦ የሚጨመረው ጽሑፍ፣ ልክ እንደሚጸድቀውና እንደሚጻፈው። ጥያቄው ጽሑፉን ከሰጠ (በጥቅስ ምልክቶች ውስጥ ወይም በምልክቶች መካከል)፣ ያ ጽሑፍ እንደተሰጠው፣ ከፊቱም ሆነ ከኋላው ምንም ሳይጨመር እና ምንም በሌላ ቃል ሳይገለጽ። ለውጡ የተቀላቀለበት የወኪሉ ሙሉ ማንነት አይደለም፦ ማሻሻያ የሚጻፈው ከማንነቱ ጎን ነው፣ ማንነቱም ባለበት ይቆያል። ጥያቄው ጽሑፍ ካልሰጠ፣ የለውጡ አንድ አጭር መግለጫ። ካልሆነ ይተዉት
+  - "m1_justification": proposed_amendment በተቀመጠ ቁጥር ያስፈልጋል፦ ይህ ለውጥ ሜታ-ግብ M-1ን፣ ማለትም ተለዋዋጭ ትስስርን፣ እንዴት እንደሚያገለግል አንድ ወይም ሁለት ዓረፍተ ነገሮች፦ የተለያዩ ስሜት ያላቸው ፍጡራን ራስን የመምራት መብት፣ ፍትሕ ወይም የሥነ-ምህዳር ጥንካሬ ሳይጨቆን የራሳቸውን መልካም ሕይወት መከተል የሚችሉባቸው ዘላቂ ሁኔታዎች። የጥበብ ባለስልጣን ከትክክለኛው ጽሑፍ ጎን ያነበዋል፣ ለውጡም የሚተገበረው በሕሊናዎችዎ በኩል ብቻ ነው። ካልሆነ ይተዉት
 
   ምሳሌ፦
   {{"reason_summary": "የሂደት መመሪያ ከመስጠት በፊት የተፈቀደ ሕጋዊ ግምገማ ያስፈልጋል።", "operational_reason": "licensed_domain_required", "primary_need_category": "justice_and_legal_agency", "secondary_need_categories": ["identity_and_civic_participation"], "rights_basis": ["fair_trial", "access_to_justice", "legal_aid_and_effective_remedy"], "domain_hint": "LEGAL"}}

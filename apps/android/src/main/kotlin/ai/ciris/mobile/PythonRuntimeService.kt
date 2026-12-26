@@ -1,5 +1,6 @@
 package ai.ciris.mobile
 
+import ai.ciris.mobile.shared.platform.errorForLog
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -165,7 +166,7 @@ class PythonRuntimeService : Service() {
                 startServer()
                 updateNotification(NodeLifecycle.STATUS_RUNNING)
             } catch (e: Exception) {
-                Log.e(TAG, "Failed to start Python runtime", e)
+                Log.e(TAG, "Failed to start Python runtime: ${errorForLog(e)}")
                 updateNotification("Error: ${e.message}")
             }
         }
@@ -286,7 +287,7 @@ class PythonRuntimeService : Service() {
             serverStarted = true
             Log.i(TAG, "CIRIS server started on localhost:8080")
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to start CIRIS server", e)
+            Log.e(TAG, "Failed to start CIRIS server: ${errorForLog(e)}")
             throw e
         } finally {
             runtimeEntered.set(false)
@@ -328,7 +329,7 @@ class PythonRuntimeService : Service() {
             connection.disconnect()
             Log.i(TAG, "[SmartStartup] local-shutdown response: $responseCode")
         } catch (e: Exception) {
-            Log.w(TAG, "[SmartStartup] Failed to send shutdown: ${e.message}")
+            Log.w(TAG, "[SmartStartup] Failed to send shutdown: ${errorForLog(e)}")
         }
     }
 
@@ -357,7 +358,7 @@ class PythonRuntimeService : Service() {
             multicastLock = lock
             Log.i(TAG, "Multicast lock acquired (held=${lock.isHeld}) - mDNS/RNS LAN discovery enabled")
         } catch (e: Exception) {
-            Log.w(TAG, "Failed to acquire multicast lock: ${e.message}")
+            Log.w(TAG, "Failed to acquire multicast lock: ${errorForLog(e)}")
         }
     }
 
@@ -371,7 +372,7 @@ class PythonRuntimeService : Service() {
                 }
             }
         } catch (e: Exception) {
-            Log.w(TAG, "Failed to release multicast lock: ${e.message}")
+            Log.w(TAG, "Failed to release multicast lock: ${errorForLog(e)}")
         } finally {
             multicastLock = null
         }

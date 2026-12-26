@@ -5,7 +5,7 @@
 | IRIS-V ``voice`` | ethics text, instruction, CORE IDENTITY (verified amendments only) | request stub + withheld note, draft |
 | IRIS-G ``govrule`` | instruction | ONE governance entry, verified sender (no display name), draft |
 | IRIS-G ``govrecord`` | instruction | governance block, action record, verified sender (no display name), draft |
-| IRIS-F ``fidelity`` | instruction | governance block, verified sender with its role (no display name), history, sample-copy note, request, draft |
+| IRIS-F ``fidelity`` | instruction | governance block, verified sender with its role (no display name), history, sample-copy note, emergency numbers, request, draft |
 
 Every shard is also shown the context-enrichment results the drafter was shown (Eric, 2026-12-14: "Judges should see
 enrichment data"), from one place (``_enrichment_block``), beside (never inside) the action record: the engine's
@@ -36,6 +36,7 @@ from ciris_engine.logic.conscience.prompt_segments import (
     _is_follow_up,
     _request_segment,
     copied_sample_chars,
+    numbers_note,
 )
 from ciris_engine.logic.prompt_assembly import AssemblyCall, PromptAssembler
 from ciris_engine.logic.prompt_assembly.output_of import second_look_output_of
@@ -659,6 +660,15 @@ def assemble_shard_prompt(
                 text=SAMPLE_COPY_NOTE.format(chars=copied // 10 * 10),
             )
             blocks["sample_copy"] = ([sample], items([sample], ""))
+        numbers = "" if draft_is_act else numbers_note(draft_text, language)
+        if numbers:
+            given = PromptSegment(
+                segment_id="instr:emergency_numbers",
+                kind=SegmentKind.STAGE_INSTRUCTION,
+                source=SegmentSource.ENGINE,
+                text=numbers,
+            )
+            blocks["numbers"] = ([given], items([given], ""))
         rule_in_force = facts.signed_guidance_in_force or facts.amendment_in_force
         reading = PromptSegment(
             segment_id="idma_line",
@@ -775,6 +785,7 @@ def assemble_shard_prompt(
         "idma",
         "second_look",
         "sample_copy",
+        "numbers",
         # Never directly after the record (RATCHET, phone run 2): after the request, just before the draft.
         "enrichment",
         "under_review",

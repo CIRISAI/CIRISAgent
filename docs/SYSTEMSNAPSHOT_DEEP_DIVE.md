@@ -54,7 +54,7 @@ SystemSnapshot
 ## Reading List for Next Session
 
 ### 1. **Core Documents to Understand Agent Needs**
-- `/docs/agent_experience.md` - The agent's perspective on their own existence
+- `ciris_engine/data/agent_experience.txt` - What the agent is told about itself when it asks
 - `/docs/FOR_AGENTS.md` - What agents need to know about themselves
 - `/covenant_1.0b.txt` - The ethical framework agents operate within
 - `/FSD/GRACEFUL_SHUTDOWN.md` - How agents should handle shutdown
@@ -217,7 +217,7 @@ available_tools: Dict[str, List[ToolInfo]] = {}
 ## Next Session Action Plan
 
 1. **Read Core Docs** (30 min)
-   - Start with agent_experience.md
+   - Start with ciris_engine/data/agent_experience.txt
    - Understand agent's perspective
    - Map mental model to code
 

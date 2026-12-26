@@ -222,6 +222,142 @@ class TestCallLLMStructured:
         assert svc.available is False
         await svc.stop()
 
+    async def test_dispatch_reuses_openai_client_and_closes_on_stop(self):
+        cfg = MobileLocalLLMConfig()
+        mgr = _fake_server_manager(available=True, health=True)
+        svc = MobileLocalLLMService(cfg, server_manager=mgr, capability_report=_capable_report())
+        await svc.start()
+
+        fake_client = mock.MagicMock()
+        fake_client.close = mock.AsyncMock(return_value=None)
+        fake_patched = mock.MagicMock()
+        fake_patched.chat.completions.create = mock.AsyncMock(return_value=_SampleResponse(answer="ok"))
+
+        with mock.patch("openai.AsyncOpenAI", return_value=fake_client) as client_cls, mock.patch(
+            "instructor.from_openai", return_value=fake_patched
+        ) as patch_fn:
+            await svc._dispatch_structured(
+                messages=[{"role": "user", "content": "one"}],
+                response_model=_SampleResponse,
+                max_tokens=16,
+                temperature=0.0,
+            )
+            await svc._dispatch_structured(
+                messages=[{"role": "user", "content": "two"}],
+                response_model=_SampleResponse,
+                max_tokens=16,
+                temperature=0.0,
+            )
+            assert client_cls.call_count == 1
+            assert patch_fn.call_count == 1
+            assert fake_patched.chat.completions.create.await_count == 2
+
+        await svc.stop()
+        fake_client.close.assert_awaited_once()
+        assert svc._openai_client is None  # type: ignore[attr-defined]
+        assert svc._patched_client is None  # type: ignore[attr-defined]
+
+    async def test_validation_error_keeps_service_available(self):
+        from pydantic import ValidationError
+
+        cfg = MobileLocalLLMConfig()
+        mgr = _fake_server_manager(available=True, health=True)
+        svc = MobileLocalLLMService(cfg, server_manager=mgr, capability_report=_capable_report())
+        await svc.start()
+
+        async def bad_schema(**_kwargs):
+            _SampleResponse.model_validate({})
+
+        with mock.patch.object(svc, "_dispatch_structured", side_effect=bad_schema):
+            with pytest.raises(ValidationError):
+                await svc.call_llm_structured(
+                    messages=[{"role": "user", "content": "hi"}],
+                    response_model=_SampleResponse,
+                )
+        assert svc.available is True
+        await svc.stop()
+
+    async def test_a_server_that_answers_nonsense_is_asked_again(self):
+        """Through the real library, which wraps what went wrong in an exception of its own."""
+        import json
+        import threading
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+
+        says = [{}]
+
+        class Model(BaseHTTPRequestHandler):
+            def log_message(self, *_args):
+                pass
+
+            def do_POST(self):
+                self.rfile.read(int(self.headers["content-length"]))
+                message = {"role": "assistant", "content": None, **says[0]}
+                body = json.dumps(
+                    {"id": "x", "object": "chat.completion", "created": 1, "model": "m",
+                     "choices": [{"index": 0, "finish_reason": "stop", "message": message}]}
+                ).encode()  # fmt: skip
+                self.send_response(200)
+                self.send_header("content-type", "application/json")
+                self.send_header("content-length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        server = HTTPServer(("127.0.0.1", 0), Model)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        cfg = MobileLocalLLMConfig(enabled=True, host="127.0.0.1", port=server.server_port)
+        svc = MobileLocalLLMService(cfg, server_manager=_fake_server_manager(available=True, health=True),
+                                    capability_report=_capable_report())  # fmt: skip
+        await svc.start()
+
+        async def ask():
+            return await svc.call_llm_structured([{"role": "user", "content": "hi"}], _SampleResponse)
+
+        def fills_in(form):
+            call = {"id": "c", "type": "function", "function": {"name": "_SampleResponse", "arguments": form}}
+            return {"tool_calls": [call]}
+
+        for says[0] in ({"content": "just talk"}, fills_in('{"answer": 5}'), fills_in('{"answer"')):
+            with pytest.raises(Exception):
+                await ask()
+            assert svc.available is True, says[0]
+        says[0] = fills_in('{"answer": "yes"}')
+        assert (await ask())[0].answer == "yes"
+
+        server.shutdown()
+        server.server_close()
+        with pytest.raises(Exception):
+            await ask()
+        assert svc.available is False, "a server that is gone is not asked again"
+        await svc.stop()
+
+    async def test_uses_real_server_token_usage_when_present(self):
+        from types import SimpleNamespace
+
+        cfg = MobileLocalLLMConfig()
+        mgr = _fake_server_manager(available=True, health=True)
+        svc = MobileLocalLLMService(cfg, server_manager=mgr, capability_report=_capable_report())
+        await svc.start()
+
+        parsed = _SampleResponse(answer="ok")
+        parsed._raw_response = SimpleNamespace(  # type: ignore[attr-defined]
+            usage=SimpleNamespace(prompt_tokens=42, completion_tokens=17)
+        )
+
+        async def fake_dispatch(**_kwargs):
+            return parsed
+
+        with mock.patch.object(svc, "_dispatch_structured", side_effect=fake_dispatch):
+            _, usage = await svc.call_llm_structured(
+                messages=[{"role": "user", "content": "hello"}],
+                response_model=_SampleResponse,
+                max_tokens=1024,
+            )
+
+        assert usage.tokens_input == 42
+        assert usage.tokens_output == 17
+        assert usage.tokens_used == 59
+        await svc.stop()
+
 
 class TestTokenEstimator:
     def test_counts_word_tokens_with_1_3_multiplier(self):

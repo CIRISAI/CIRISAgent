@@ -625,10 +625,7 @@ class HAIntegrationService:
         token = self.ha_token
         if not token:
             logger.error("[HA DEVICE CONTROL] NO TOKEN AVAILABLE!")
-            logger.error(f"  _ha_token (cached): {self._ha_token}")
-            logger.error(
-                f"  HOME_ASSISTANT_TOKEN env: {os.getenv('HOME_ASSISTANT_TOKEN', '<not set>')[:20] if os.getenv('HOME_ASSISTANT_TOKEN') else '<not set>'}"
-            )
+            logger.error(f"  HOME_ASSISTANT_TOKEN env: {'set' if os.getenv('HOME_ASSISTANT_TOKEN') else 'not set'}")
             logger.info("=" * 60)
             return HAAutomationResult(
                 entity_id=entity_id,
@@ -637,7 +634,7 @@ class HAIntegrationService:
                 error="Home Assistant not configured - no token available",
             )
 
-        logger.info(f"  token: {token[:20]}..." if len(token) > 20 else f"  token: {token}")
+        logger.info(f"  token: {len(token)} characters")
 
         # Map actions to HA services
         domain = entity_id.split(".")[0] if "." in entity_id else "homeassistant"
@@ -659,7 +656,7 @@ class HAIntegrationService:
             logger.info(f"  payload: {payload}")
 
             headers = self._get_headers()
-            logger.info(f"  headers: Authorization=Bearer {token[:20]}..., Content-Type=application/json")
+            logger.info("  headers: Authorization=Bearer (not shown), Content-Type=application/json")
 
             async with aiohttp.ClientSession() as session:
                 logger.info(f"[HA DEVICE CONTROL] Sending POST request to {url}")
@@ -923,21 +920,12 @@ class HAIntegrationService:
         This is a best-effort operation - failure is logged but not fatal.
         """
         try:
+            from ciris_engine.logic.utils.env_file import set_env_values
             from ciris_engine.logic.utils.path_resolution import get_env_file_path
 
             env_path = get_env_file_path()
             if env_path and env_path.exists():
-                content = env_path.read_text()
-                lines = content.split("\n")
-                updated = False
-                for i, line in enumerate(lines):
-                    if line.startswith(f"{key}="):
-                        lines[i] = f"{key}={value}"
-                        updated = True
-                        break
-                if not updated:
-                    lines.append(f"{key}={value}")
-                env_path.write_text("\n".join(lines))
+                set_env_values(env_path, {key: value})
                 logger.debug(f"[HA] Persisted {key} to .env file")
         except Exception as e:
             logger.debug(f"[HA] Could not persist {key} to .env: {e}")

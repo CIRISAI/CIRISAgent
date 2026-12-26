@@ -208,8 +208,13 @@ class DatabaseMaintenanceService(BaseScheduledService, DatabaseMaintenanceServic
             except OSError as exc:
                 logger.warning("persist maintenance stamp %s cannot be written: %s", stamp, exc)
         except Exception as exc:
-            logger.warning(
-                "persist.maintain() failed (non-fatal — agent cleanup still runs): %s",
+            # Compacting needs as much free space as the database is big. A disk too full for that is soon too full for
+            # any write: said 195 times as a warning over two weeks, until nothing could be stored (#1413).
+            full = "disk is full" in str(exc) or "No space left" in str(exc)
+            logger.log(
+                logging.ERROR if full else logging.WARNING,
+                "persist.maintain() failed (%s): %s",
+                "the disk is too full to compact the database" if full else "non-fatal: agent cleanup still runs",
                 exc,
             )
 

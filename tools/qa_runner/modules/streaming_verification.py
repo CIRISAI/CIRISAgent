@@ -700,32 +700,6 @@ class StreamingVerificationModule:
                                         if event["is_recursive"]:
                                             recursive_conscience_count += 1
 
-                                    # Print conscience prompts if present (for localization debugging)
-                                    # The three shards do not stream their prompts in conscience_result: each
-                                    # shard call's prompt is in its LLM_CALL context manifest.
-                                    conscience_prompt_fields: List[str] = []
-                                    has_prompts = any(event.get(f) for f in conscience_prompt_fields)
-                                    if has_prompts:
-                                        print("\n" + "=" * 80)
-                                        print(" CONSCIENCE PROMPTS (from conscience_result event)")
-                                        print("=" * 80)
-                                        for prompt_key in conscience_prompt_fields:
-                                            prompt_value = event.get(prompt_key)
-                                            if prompt_value:
-                                                print(f"\n {prompt_key.upper()}:")
-                                                print("-" * 40)
-                                                # Truncate very long prompts for readability
-                                                if len(prompt_value) > 3000:
-                                                    print(
-                                                        prompt_value[:3000]
-                                                        + f"\n... [truncated, {len(prompt_value)} chars total]"
-                                                    )
-                                                else:
-                                                    print(prompt_value)
-                                            else:
-                                                print(f"\n {prompt_key.upper()}: (not present)")
-                                        print("=" * 80 + "\n")
-
                                 elif event_type == "action_result":
                                     # Required fields per schema
                                     required_fields = {
@@ -1377,10 +1351,6 @@ class StreamingVerificationModule:
         return [line for key, line in local.items() if line != english.get(key)]
 
 
-    # Language markers in conscience prompts. The three shards do not stream their prompts in conscience_result
-    # (FSD/CONSCIENCE_THREE_SHARDS.md), so there is nothing to match here; the analysis reports that.
-    CONSCIENCE_LANGUAGE_MARKERS: Dict[str, List[str]] = {}
-
     @staticmethod
     def verify_localization_change(base_url: str, token: str, target_language: str = "am") -> Dict[str, Any]:
         """
@@ -1388,8 +1358,11 @@ class StreamingVerificationModule:
 
         1. Updates user's preferred_language to target_language
         2. Runs full streaming verification to generate all reasoning events
-        3. Checks for localized strings in conscience/DMA prompts
-        4. Validates conscience prompts contain target language markers (not English)
+        3. Checks for localized strings in the drafter's prompts
+
+        The consciences' prompts are not on this stream. That no English is left in the one that is translated
+        (IRIS-F, fidelity_conscience.yml) is held by tests/ciris_engine/logic/utils/test_*_chain_localization.py
+        (CIRISAgent#1317).
 
         Args:
             base_url: API base URL
@@ -1526,71 +1499,6 @@ class StreamingVerificationModule:
                     snippet = prompt_text[:200] + "..." if len(prompt_text) > 200 else prompt_text
                     print(f"     Snippet: {snippet}")
 
-        # Step 4b: Analyze CONSCIENCE prompts for localization (v2.5+ streaming)
-        print(f"\n{'='*80}")
-        print(f" CONSCIENCE PROMPT LOCALIZATION ANALYSIS (v2.5+)")
-        print(f"{'='*80}")
-
-        conscience_prompts_list: List[Dict[str, Any]] = streaming_events_result.get("conscience_prompts", [])
-        english_conscience_markers = StreamingVerificationModule.CONSCIENCE_LANGUAGE_MARKERS.get("en", [])
-        target_conscience_markers = StreamingVerificationModule.CONSCIENCE_LANGUAGE_MARKERS.get(target_language, [])
-
-        conscience_localized = False
-        english_conscience_detected = False
-        conscience_prompt_analysis: List[Dict[str, Any]] = []
-
-        if not conscience_prompts_list:
-            print(f" [WARN] No conscience prompts captured (may be using legacy single field)")
-        else:
-            for prompt_data in conscience_prompts_list:
-                prompt_text = prompt_data.get("prompt", "")
-                conscience_type = prompt_data.get("type", "unknown")
-                field_name = prompt_data.get("field", "unknown")
-
-                analysis = {
-                    "conscience_type": conscience_type,
-                    "field": field_name,
-                    "prompt_length": len(prompt_text),
-                    "english_markers_found": [],
-                    "target_markers_found": [],
-                    "is_localized": False,
-                }
-
-                # Check for English markers
-                for marker in english_conscience_markers:
-                    if marker.lower() in prompt_text.lower():
-                        analysis["english_markers_found"].append(marker)
-                        english_conscience_detected = True
-
-                # Check for target language markers
-                for marker in target_conscience_markers:
-                    if marker in prompt_text:
-                        analysis["target_markers_found"].append(marker)
-                        conscience_localized = True
-
-                # Determine if properly localized
-                if target_language != "en":
-                    analysis["is_localized"] = (
-                        len(analysis["target_markers_found"]) > 0 and len(analysis["english_markers_found"]) == 0
-                    )
-                else:
-                    analysis["is_localized"] = len(analysis["english_markers_found"]) > 0
-
-                conscience_prompt_analysis.append(analysis)
-
-                # Print analysis
-                status = "✅" if analysis["is_localized"] else "❌"
-                print(f"\n  {status} CONSCIENCE: {conscience_type} ({field_name})")
-                print(f"     Prompt length: {analysis['prompt_length']} chars")
-                if analysis["english_markers_found"]:
-                    print(f" [WARN] English markers found: {analysis['english_markers_found']}")
-                if analysis["target_markers_found"]:
-                    print(f" [OK] {target_language.upper()} markers found: {analysis['target_markers_found']}")
-                if not analysis["is_localized"] and target_language != "en":
-                    print(f" [FAIL] Prompt is NOT localized to {target_language}!")
-                    snippet = prompt_text[:200] + "..." if len(prompt_text) > 200 else prompt_text
-                    print(f"     Snippet: {snippet}")
-
         # Step 5: Check the received events include all expected types
         received_events_list: List[Any] = streaming_result.get("received_events", []) if streaming_result else []
         received = set(received_events_list)
@@ -1636,39 +1544,10 @@ class StreamingVerificationModule:
                 if not dma_localized:
                     errors.append(f"No {target_language} markers found in DMA prompts - localization may have failed")
 
-            # Also check conscience prompts if available
-            conscience_localization_passed = True  # Default to pass if no prompts captured
-            if conscience_prompts_list:
-                conscience_localization_passed = conscience_localized and not english_conscience_detected
-                if conscience_localization_passed:
-                    localization_evidence.append(
-                        {
-                            "source": "conscience_prompts",
-                            "field": "localization",
-                            "value": f"Conscience prompts localized to {target_language}",
-                        }
-                    )
-                else:
-                    # REPORTED, NOT FAILED (CIRISAgent#1317, Eric 2026-10-22). The
-                    # conscience USER prompts are English scaffolding in every
-                    # locale; only their system prompts are localized. This check
-                    # never ran before #1314 put conscience prompts on the stream
-                    # (it passed vacuously), so the gap is real but not a
-                    # regression. Make it fatal again when #1317 lands.
-                    if english_conscience_detected:
-                        print(
-                            f" [WARN] English markers in conscience prompts for {target_language} "
-                            "(CIRISAgent#1317: conscience user templates not yet localized)"
-                        )
-                    if not conscience_localized:
-                        print(f" [WARN] No {target_language} markers in conscience prompts (CIRISAgent#1317)")
-
-            # Overall pass requires the DMA prompts to be localized. Conscience
-            # prompts are reported above and gate again once #1317 lands.
             localization_passed = dma_localization_passed
         else:
             # For English: success if English markers are found
-            localization_passed = english_detected or (conscience_prompts_list and english_conscience_detected)
+            localization_passed = english_detected
 
         # Step 7: Summary
         print(f"\n{'='*80}")
@@ -1681,7 +1560,6 @@ class StreamingVerificationModule:
         print(f" Streaming test passed: {'[OK]' if streaming_success else '[FAIL]'}")
         print(f"  Events received: {streaming_total}")
         print(f"  DMA prompts captured: {len(dma_prompts_list)}")
-        print(f"  Conscience prompts captured: {len(conscience_prompts_list)}")
         print(f" Overall localization: {'[OK] PASSED' if localization_passed else '[FAIL] FAILED'}")
         print(f"  Localization evidence: {len(localization_evidence)} items")
 
@@ -1700,8 +1578,6 @@ class StreamingVerificationModule:
             print(f"\n[OK] LOCALIZATION TEST PASSED")
             print(f"   Language preference '{target_language}' is stored and propagated through reasoning pipeline")
             print(f"   DMA prompts are properly localized to {target_language}")
-            if conscience_prompts_list:
-                print(f"   Conscience prompts are properly localized to {target_language}")
         else:
             print(f"\n[FAIL] LOCALIZATION TEST FAILED")
             if not localization_passed:
@@ -1715,22 +1591,19 @@ class StreamingVerificationModule:
             "streaming_result": streaming_result,
             "localization_evidence": localization_evidence,
             "dma_prompt_analysis": dma_prompt_analysis,
-            "conscience_prompt_analysis": conscience_prompt_analysis,
             "errors": errors,
         }
 
     @staticmethod
     def verify_streaming_events_with_prompts(base_url: str, token: str, timeout: int = 60) -> Dict[str, Any]:
         """
-        Extended version of verify_streaming_events that captures conscience prompts.
+        Extended version of verify_streaming_events that captures the drafter's prompts.
 
-        Returns all standard verification results plus a list of conscience prompts
-        for localization analysis.
+        Returns all standard verification results plus those prompts for localization analysis.
         """
         received_events: Set[str] = set()
         event_details: List[Dict[str, Any]] = []
         errors: List[str] = []
-        conscience_prompts: List[Dict[str, Any]] = []
         dma_prompts: List[Dict[str, Any]] = []
         start_time = time.time()
 
@@ -1814,35 +1687,6 @@ class StreamingVerificationModule:
                                             }
                                         )
 
-                                # Conscience prompts: the shards do not stream them here (each shard call's
-                                # prompt is in its LLM_CALL context manifest); only the legacy field is read.
-                                if event_type == "conscience_result":
-                                    prompt_fields: List[Tuple[str, str]] = []
-                                    for field_name, conscience_type in prompt_fields:
-                                        prompt_value = event.get(field_name, "")
-                                        if prompt_value:
-                                            conscience_prompts.append(
-                                                {
-                                                    "type": conscience_type,
-                                                    "field": field_name,
-                                                    "prompt": prompt_value,
-                                                    "thought_id": event.get("thought_id"),
-                                                }
-                                            )
-
-                                    # Legacy: also check single conscience_prompt field (deprecated)
-                                    legacy_prompt = event.get("conscience_prompt", "")
-                                    if legacy_prompt and not any(event.get(f[0]) for f in prompt_fields):
-                                        # Only add legacy if no individual prompts found
-                                        conscience_prompts.append(
-                                            {
-                                                "type": "legacy",
-                                                "field": "conscience_prompt",
-                                                "prompt": legacy_prompt,
-                                                "thought_id": event.get("thought_id"),
-                                            }
-                                        )
-
                                 # Track audit data
                                 if event_type == "action_result":
                                     audit_fields = [
@@ -1881,7 +1725,6 @@ class StreamingVerificationModule:
                 "success": False,
                 "error": "Failed to connect to SSE stream",
                 "errors": errors,
-                "conscience_prompts": [],
                 "dma_prompts": [],
             }
 
@@ -1938,7 +1781,6 @@ class StreamingVerificationModule:
             "total_events": len(event_details),
             "events_with_audit_data": events_with_audit_data,
             "event_details": event_details,
-            "conscience_prompts": _own(conscience_prompts),
             "dma_prompts": _own(dma_prompts),
             "own_task_id": own_task,
             "errors": errors,

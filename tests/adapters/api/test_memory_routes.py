@@ -119,6 +119,30 @@ class TestStoreMemory:
         # data field now contains GraphNode, not dict
         assert data["data"]["data"]["id"] == sample_node.id
 
+    def test_a_write_that_failed_is_no_200(self, client, app, sample_node, auth_context):
+        """The answer was a 200 with the failure in its body, and the app said "saved" (#1223)."""
+        app.dependency_overrides[require_admin] = lambda: auth_context
+        denied = MemoryOpResult(status=MemoryOpStatus.DENIED, error="disk full: /home/x/data/ciris_engine.db")
+        app.state.memory_service.memorize = AsyncMock(return_value=denied)
+        app.state.memory_service.forget = AsyncMock(return_value=denied)
+
+        stored = client.post("/memory/store", json={"node": sample_node.model_dump(mode="json")})
+        forgotten = client.delete(f"/memory/{sample_node.id}")
+
+        assert (stored.status_code, forgotten.status_code) == (500, 500)
+        assert stored.json()["detail"]["reason_id"] == "memory.not_stored"
+        assert forgotten.json()["detail"]["reason_id"] == "memory.not_forgotten"
+        assert "/home/x" not in stored.text + forgotten.text
+
+    def test_there_was_nothing_to_delete_is_a_404(self, client, app, auth_context):
+        app.dependency_overrides[require_admin] = lambda: auth_context
+        app.state.memory_service.forget = AsyncMock(
+            return_value=MemoryOpResult(status=MemoryOpStatus.ERROR, reason="nothing_stored")
+        )
+        response = client.delete("/memory/of_nobody")
+        assert response.status_code == 404
+        assert response.json()["detail"]["reason_id"] == "memory.not_found"
+
     def test_store_memory_no_service(self, client, app, sample_node, auth_context):
         """Test when memory service is not available."""
         app.state.memory_service = None
@@ -310,12 +334,9 @@ class TestForgetMemory:
         app.dependency_overrides[require_admin] = lambda: auth_context
         response = client.delete("/memory/nonexistent")
 
-        # The endpoint returns 200 even for not found, with error in the result
-        assert response.status_code == 200
-        data = response.json()
-        assert "data" in data
-        assert data["data"]["status"] == "error"
-        assert "not found" in data["data"]["reason"].lower()
+        # It answered 200 with the error in the result (#1223)
+        assert response.status_code == 500
+        assert response.json()["detail"]["reason_id"] == "memory.not_forgotten"
 
     def test_forget_memory_with_environment_scope(self, client, app, auth_context):
         """Test forgetting a node with environment scope parameter."""

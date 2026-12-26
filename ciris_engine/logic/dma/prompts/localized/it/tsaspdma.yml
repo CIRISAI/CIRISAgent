@@ -8,45 +8,6 @@ system_guidance_header: |-
   Lei sta esaminando un'azione TOOL che ASPDMA ha selezionato.
   Ora ha a disposizione la DOCUMENTAZIONE COMPLETA per questo strumento.
 
-tool_documentation_section: '=== TOOL: {tool_name} ===
-
-
-  **Descrizione:** {description}
-
-
-  **Quando Usare:** {when_to_use}
-
-
-  ### Schema dei Parametri (DEVI COMPILARLI)
-
-  {parameter_schema}
-
-
-  ### Avvio Rapido
-
-  {quick_start}
-
-
-  ### Istruzioni Dettagliate
-
-  {detailed_instructions}
-
-
-  ### Esempi
-
-  {examples}
-
-
-  ### Insidie (Attenzione!)
-
-  {gotchas}
-
-
-  ### Guida DMA
-
-  {dma_guidance}
-
-  '
 context_enrichment_section: '=== RISORSE DISPONIBILI (dall''arricchimento del contesto) ===
 
   {context_enrichment_data}
@@ -132,42 +93,26 @@ response_format: 'Restituisci un oggetto JSON PIATTO con questi campi:
 
   '
 tool_correction_section: "=== TOOL CORRECTION MODE ===\n\nASPDMA ha selezionato lo strumento '{requested_tool}' ma questo strumento NON esiste.\n\nIl tuo compito: Trova lo strumento CORRETTO dall'elenco degli strumenti disponibili che corrisponde\nall'intenzione dell'utente, OPPURE usa SPEAK/PONDER se non esiste uno strumento adatto.\n\nStrumenti disponibili:\n{available_tools_list}\n\nISTRUZIONI:\n1. Analizza l'intenzione originale dell'utente dal contenuto del pensiero\n2. Esamina gli strumenti disponibili sopra - trova uno che corrisponde all'intenzione\n3. Se trovi uno strumento corrispondente:\n   - Restituisci azione TOOL con \"tool_name\" impostato sul nome ESATTO dall'elenco\n   - Compila \"tool_parameters\" appropriati in base allo schema dello strumento\n4. Se più strumenti potrebbero corrispondere:\n   - Restituisci SPEAK per chiedere all'utente quale capacità specifica vuole\n5. Se NESSUNO strumento corrisponde all'intenzione:\n   - Restituisci PONDER per riconsiderare completamente l'approccio\n\nCRITICO: Il campo \"tool_name\" deve essere una CORRISPONDENZA ESATTA dall'elenco degli strumenti disponibili sopra.\n"
-evaluation_steps: 'PASSO 1: Leggi la Documentazione
+evaluation_steps: |
+  PASSO 1: Leggi la Documentazione
+  - Esamina quick_start, detailed_instructions, examples
+  - Nota eventuali insidie che si applicano a questo caso d'uso
+  - Controlla se when_to_use corrisponde all'attività
 
-  - Esamina avvio_rapido, istruzioni_dettagliate, esempi
-
-  - Nota eventuali insidie che si applicano a questo caso d''uso
-
-  - Controlla se quando_usare corrisponde all''attività
-
-
-  PASSO 2: Valuta la Selezione di ASPDMA
-
-  - I parametri sono corretti secondo la documentazione?
-
-  - Gli esempi suggeriscono una migliore formattazione dei parametri?
-
+  PASSO 2: Valuta la Selezione di ASPDMA e Compila i Parametri
+  - È lo strumento giusto per l'attività, secondo la documentazione?
+  - Quali parametri richiede lo schema, e quali valori dà loro la richiesta?
   - Ci sono parametri richiesti che sono ambigui?
 
-
   PASSO 3: Controlla le Insidie
-
   - Qualche insidia si applica a questo uso specifico?
+  - L'utente si aspetterebbe questo comportamento?
+  - L'utente dovrebbe essere avvisato o interpellato prima?
 
-  - L''utente si aspetterebbe questo comportamento?
-
-  - L''utente dovrebbe essere avvisato o interpellato prima?
-
-
-  PASSO 4: Decidi l''Azione
-
-  - TOOL: Conferma o affina, riconosci le insidie
-
+  PASSO 4: Decidi l'Azione
+  - TOOL: Conferma lo strumento, compila i suoi parametri, riconosci le insidie
   - SPEAK: Chiedi chiarimenti specifici
-
   - PONDER: Spiega perché riconsiderare
-
-  '
 closing_reminder: 'IMPORTANTE: Il tuo ruolo è catturare problemi che ASPDMA non poteva vedere senza
 
   documentazione completa. Se la selezione dello strumento sembra buona, confermala rapidamente.

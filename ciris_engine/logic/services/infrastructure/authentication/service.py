@@ -831,7 +831,7 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
     ) -> Optional[Tuple[AuthorizationContext, Optional[datetime]]]:
         """Verify any JWT token and return auth context and expiration (internal method)."""
         try:
-            logger.debug(f"[TOKEN_VERIFY] Starting verification for token (first 20 chars): {token[:20]}...")
+            logger.debug("[TOKEN_VERIFY] Starting verification for a token of %d characters", len(token))
 
             # Decode header to get kid
             header = jwt.get_unverified_header(token)
@@ -1184,6 +1184,10 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
     async def list_was(self, active_only: bool = True) -> List[WACertificate]:
         """List Wise Authority identities."""
         return await self._list_all_was(active_only=active_only)
+
+    async def count_who_may_answer(self) -> int:
+        """How many may answer a deferral, the node's owner and admins included (they are in no `list_was`)."""
+        return authentication_store.count_who_may_answer()
 
     # Original verify_token implementation (renamed for internal use)
     async def _verify_token_internal(self, token: Optional[str]) -> Optional[AuthorizationContext]:
@@ -1793,11 +1797,9 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
         key-bootstrap design question — the agent's TPM-backed key
         isn't loadable as a filesystem path.
 
-        Idempotent:
-          - register_public_key is a no-op on (key_id, public_key)
-            collision with matching content
-          - raises on collision with differing content (intentional —
-            signals key rotation that the operator must approve)
+        Idempotent. Persist answers with a status and raises for none of them:
+        `registered`, `already_registered`, or `rotation_collision` when the
+        id is there with another key. The last one is an incident (#809).
         """
         from ciris_engine.logic.persistence import get_persist_engine
 
@@ -1843,17 +1845,24 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
             return
 
         try:
-            engine.register_public_key(
+            answer = engine.register_public_key(
                 signature_key_id=key_id,
                 public_key_b64=pubkey_b64,
                 algorithm="ed25519",
                 description="CIRISAgent federation signing key (persist local signer)",
                 added_by="agent_bootstrap",
             )
-            logger.info(
-                "[AuthenticationService] registered federation signing key %s in " "accord_public_keys",
-                key_id,
-            )
+            status = answer.get("status") if isinstance(answer, dict) else None
+            if status == "rotation_collision":
+                logger.error(
+                    "[AuthenticationService] ANOTHER KEY is stored under this agent's federation key id %s "
+                    "(sha256 of the stored one: %s). Nothing was overwritten. What this agent signs can't be "
+                    "verified through that row (#809).",
+                    key_id,
+                    answer.get("existing_key_sha256_of_pubkey_base64_text"),
+                )
+            else:
+                logger.info("[AuthenticationService] federation signing key %s: %s", key_id, status or "registered")
         except Exception as exc:  # noqa: BLE001
             logger.warning(
                 "[AuthenticationService] accord_public_keys registration failed for %s: %s",

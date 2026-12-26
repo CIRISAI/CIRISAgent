@@ -164,7 +164,7 @@ extension AppleSignInHelper: ASAuthorizationControllerDelegate {
         // Store the user ID for future silent sign-in checks
         UserDefaults.standard.set(userId, forKey: "appleSignInUserId")
 
-        NSLog("[AppleSignInHelper] Sign-in successful: userId=\(userId.prefix(8))..., email=\(email ?? "nil")")
+        NSLog("[AppleSignInHelper] Sign-in successful: userId=\(userId.prefix(8))..., email=\(email != nil)")
 
         let result = AppleSignInCredential(
             idToken: idToken,

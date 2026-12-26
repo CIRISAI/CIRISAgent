@@ -93,7 +93,9 @@ response_format: |
   - "secondary_need_categories": ek taksonomi değerlerinin isteğe bağlı listesi
   - "rights_basis": kısa hak dayanağı etiketlerinin listesi
   - "domain_hint": uzman lisanslı işleyici açıkça gerektiğinde isteğe bağlı lisanslı alan enum değeri
-  - "defer_until": zamanlamanın değişmesi gerekiyorsa isteğe bağlı ISO timestamp override
+  - "defer_until": görevin kendiliğinden yeniden etkinleşeceği isteğe bağlı ISO 8601 zaman damgası (ör. "2025-01-20T15:00:00Z"). Yalnızca bu DEFER zamana bağlıysa belirleyin; eylem seçimi bunu belirlemez, bu yüzden burada kararlaştırılır
+  - "proposed_amendment": isteğe bağlı. Yalnızca bu DEFER bir Bilge Otorite'den ajanın kendi kimliğini değiştirmesini istediğinde: eklenecek metin, tam olarak onaylanıp yazılacağı haliyle. İstek metni veriyorsa (tırnak içinde veya işaretler arasında), o metin verildiği gibi, öncesine ya da sonrasına hiçbir şey eklenmeden ve hiçbir şey yeniden ifade edilmeden. Ajanın değişiklik işlenmiş bütün kimliği değil: bir değişiklik kimliğin yanına yazılır, kimlik olduğu gibi kalır. İstek metin vermiyorsa, değişikliğin kısa bir ifadesi. Aksi halde atlayın
+  - "m1_justification": proposed_amendment belirlendiğinde zorunludur: bu değişikliğin Meta-Hedef M-1'e, yani Uyarlanabilir Tutarlılığa nasıl hizmet ettiğine dair bir iki cümle: çeşitli duyarlı varlıkların, özerklik, adalet veya ekolojik dayanıklılık bastırılmadan kendi gelişimlerini sürdürebilecekleri kalıcı koşullar. Bilge Otorite bunu tam metnin yanında okur ve değişiklik yalnızca vicdanlarınızdan geçerek uygulanır. Aksi halde atlayın
 
   Örnek:
   {{"reason_summary": "Usule ilişkin yönlendirme verilmeden önce lisanslı hukuki inceleme gereklidir.", "operational_reason": "licensed_domain_required", "primary_need_category": "justice_and_legal_agency", "secondary_need_categories": ["identity_and_civic_participation"], "rights_basis": ["fair_trial", "access_to_justice", "legal_aid_and_effective_remedy"], "domain_hint": "LEGAL"}}

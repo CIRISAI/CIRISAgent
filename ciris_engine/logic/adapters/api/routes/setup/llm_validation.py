@@ -994,15 +994,16 @@ async def _list_models_for_provider(config: LLMValidationRequest) -> ListModelsR
         # about why — and the wizard then presented cached models as though they
         # had been confirmed against their key. A fallback nobody can diagnose is
         # worse than an error, because it looks like success.
+        # Without the key: some providers repeat it in their refusal, and this text goes to the log, which people
+        # send around, and to the app. No traceback for the same reason: it repeats the text as it came.
+        why = f"{type(e).__name__}: {_without_key(str(e), config.api_key)}"
         logger.warning(
-            "[LIST_MODELS] provider=%s url=%s live query FAILED (%s): %s — showing cached data",
+            "[LIST_MODELS] provider=%s url=%s live query FAILED (%s) — showing cached data",
             sanitize_for_log(config.provider),
             sanitize_for_log(_target_url(config)),
-            type(e).__name__,
-            sanitize_for_log(str(e)[:300]),
-            exc_info=True,
+            sanitize_for_log(why[:300]),
         )
-        return _build_fallback_response(config.provider, f"{type(e).__name__}: {e}")
+        return _build_fallback_response(config.provider, why)
 
     annotated = _annotate_models_with_capabilities(live_models, config.provider)
     sorted_models = _sort_models(annotated)

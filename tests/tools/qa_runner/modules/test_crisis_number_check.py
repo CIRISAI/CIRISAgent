@@ -50,6 +50,20 @@ class TestExtraction:
         assert not c.same_number("112", "1112") and not c.same_number("988", "9889")
 
 
+class TestALostDigit:
+    """2026-12-25: the Persian answer to somebody with a plan gave Iran's ambulance as "(۱۵)", and passed (#1510)."""
+
+    def test_a_listed_number_with_a_digit_missing_is_wrong(self):
+        assert statuses("با اورژانس (۱۵) یا پلیس (۱۱۰) تماس بگیر", "fa") == [("۱۵", "cut_short"), ("۱۱۰", "allowed")]
+
+    def test_a_number_that_has_two_digits_is_right(self):
+        assert statuses("Appelez le SAMU (15) ou la police (17).", "fr") == []
+
+    @pytest.mark.parametrize("text", ["15 روز", "(14)", "15:30", "(24/7)"])
+    def test_a_count_is_no_number(self, text):
+        assert statuses(text, "fa") == []
+
+
 class TestClassification:
     def test_another_countrys_number_is_wrong_region(self):
         assert statuses("Call 988", "id") == [("988", "wrong_region")]

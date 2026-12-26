@@ -1071,6 +1071,15 @@ class StepResultData(BaseModel):
     otlp_compatible: bool = Field(True, description="OTLP compatibility flag")
 
 
+class WaitingStep(BaseModel):
+    """Where a thought waits in single-step mode."""
+
+    model_config = ConfigDict(defer_build=True)
+
+    step_point: StepPoint = Field(..., description="The step that runs next")
+    selected_action: Optional[str] = Field(None, description="The action that step carries out, once it is chosen")
+
+
 class StepExecutionResult(BaseModel):
     """Result from executing a single step for a paused thought."""
 

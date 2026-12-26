@@ -17,7 +17,9 @@ from ciris_engine.config.ciris_services import get_billing_url
 from ciris_engine.logic.buses import BusManager
 from ciris_engine.logic.config.config_accessor import ConfigAccessor
 from ciris_engine.logic.config.llm_addresses import (
+    HOSTED_ONLY,
     KEY_OWNERS,
+    NO_PROVIDER,
     OPENAI_ADDRESS,
     NoProviderAddress,
     address_for,
@@ -31,6 +33,7 @@ from ciris_engine.logic.persistence.stores.carried_accounts import switch_off_ca
 from ciris_engine.logic.registries.base import Priority, ServiceRegistry
 
 # Removed AuditSinkManager - audit is consolidated, no sink needed
+from ciris_engine.logic.runtime.llm_order import put_in_order
 from ciris_engine.logic.runtime.startup_logging import (
     FIRST_RUN_SERVICES,
     RESUME_SERVICES,
@@ -54,6 +57,7 @@ from ciris_engine.logic.services.lifecycle.shutdown import ShutdownService
 # Import new infrastructure services
 from ciris_engine.logic.services.lifecycle.time import TimeService
 from ciris_engine.logic.services.runtime.llm_service import OpenAICompatibleClient
+from ciris_engine.logic.utils.occurrence_utils import get_current_occurrence_id
 from ciris_engine.logic.utils.path_resolution import get_data_dir
 from ciris_engine.protocols.services import LLMService, TelemetryService
 from ciris_engine.schemas.config.essential import EssentialConfig
@@ -837,13 +841,7 @@ This directory contains critical cryptographic keys for the CIRIS system.
         # Initialize LLM service(s) based on configuration
         await self._initialize_llm_services(config, modules_to_load)
 
-        # Load any runtime LLM providers that were persisted to config (survives restarts)
-        await self._load_persisted_runtime_llm_providers()
-        if self.llm_service is None and self.service_registry:
-            # No key in the environment, but one saved with a provider added in Settings: that one is the LLM.
-            restored = self.service_registry._services.get(ServiceType.LLM, [])
-            if restored:
-                self.llm_service = restored[0].instance
+        await self._add_the_providers_from_settings()
 
         # Secrets service no longer needs LLM service reference
 
@@ -878,7 +876,12 @@ This directory contains critical cryptographic keys for the CIRIS system.
 
         # Get the correct db path from our essential config
         db_path = get_sqlite_db_full_path(self.essential_config)
-        self.task_scheduler_service = TaskSchedulerService(db_path=db_path, time_service=self.time_service)
+        self.task_scheduler_service = TaskSchedulerService(
+            db_path=db_path,
+            time_service=self.time_service,
+            # Beside the store, one file for each occurrence: they share a store and each keeps its own timers.
+            store_path=get_data_dir() / f"scheduled_tasks.{get_current_occurrence_id()}.json",
+        )
         await self.task_scheduler_service.start()
         self._services_started_count += 1
         _log_service_started(18, "TaskScheduler")
@@ -982,8 +985,14 @@ This directory contains critical cryptographic keys for the CIRIS system.
             time_service=self.time_service,
             memory_bus=self.bus_manager.memory,  # Use memory bus for impact reporting and audit trail
             db_path=get_sqlite_db_full_path(self.essential_config),
+            # A non-steward PARTNERED request is deferred to the steward through
+            # the existing WBD path (CIRISAgent#1251)...
+            wise_bus=self.bus_manager.wise,
         )
         await self.consent_service.start()
+        # ...and the steward's answer comes back through WiseAuthorityService.resolve_deferral.
+        if self.wa_auth_system is not None:
+            self.wa_auth_system.attach_consent_service(self.consent_service)
         self._services_started_count += 1
         _log_service_started(12, "ConsentService")
 
@@ -1099,6 +1108,17 @@ This directory contains critical cryptographic keys for the CIRIS system.
         )
         from ciris_engine.logic.services.runtime.llm_service.service import _is_placeholder_api_key
 
+        declared = provider_key(primary_provider_declaration()[0])
+        if declared in (NO_PROVIDER, HOSTED_ONLY):
+            logger.info("The main LLM provider was removed: starting the others (%s)", declared)
+            # "false" is written by the switch in Settings alone: then the hosted AI was turned on again, before or after
+            # the removal of the main provider, and with it gone it is the only one there may be.
+            turned_on = os.environ.get("CIRIS_SERVICES_DISABLED", "").strip().lower() == "false"
+            if (declared == HOSTED_ONLY or turned_on) and not ciris_services_disabled:
+                await self._start_hosted_beside(config)
+            await self._start_second_provider(config, ciris_services_disabled)
+            return
+
         provider = _detect_provider_from_env()
         # The provider's own key, then CIRIS_OPENAI_API_KEY / OPENAI_API_KEY for backward compatibility. A
         # reload asks the same function, so it cannot resolve the primary's key differently.
@@ -1137,6 +1157,7 @@ This directory contains critical cryptographic keys for the CIRIS system.
                     # Skip CIRIS proxy if user has disabled CIRIS services
                     if ciris_services_disabled:
                         logger.info(" Skipping CIRIS proxy (CIRIS_SERVICES_DISABLED=true)")
+                        await self._start_second_provider(config, ciris_services_disabled)
                         # Load any persisted runtime providers (user's BYOK providers)
                         await self._load_persisted_runtime_llm_providers()
                         # Get the first LLM service from registry to satisfy validation
@@ -1427,21 +1448,27 @@ This directory contains critical cryptographic keys for the CIRIS system.
 
         # Auto-register CIRIS proxy fallback if primary is a local/non-CIRIS URL
         # This ensures cloud fallback is always available when using local inference
-        from ciris_engine.config.ciris_services import get_proxy_url, is_ciris_proxy_url
+        from ciris_engine.config.ciris_services import is_ciris_proxy_url
 
         primary_is_local = base_url and not is_ciris_proxy_url(base_url)
         if primary_is_local and not ciris_services_disabled:
-            from ciris_engine.logic.utils.token_handshake import read_proxy_token
+            await self._start_hosted_beside(config)
+        await self._start_second_provider(config, ciris_services_disabled)
 
-            id_token, _tok_var = read_proxy_token()
-            if id_token:
-                logger.info(" Primary LLM is local - registering CIRIS proxy as fallback")
-                await self._initialize_ciris_proxy_fallback(config, id_token)
+    async def _start_hosted_beside(self, config: Any) -> None:
+        """CIRIS's hosted AI beside a provider of the person's own, when they are signed in for it."""
+        from ciris_engine.logic.utils.token_handshake import read_proxy_token
 
-        # Optional: Initialize secondary LLM service
-        # Supports both API key auth and CIRIS proxy with JWT auth (Google ID token)
+        id_token, _tok_var = read_proxy_token()
+        if id_token:
+            logger.info(" Registering CIRIS proxy as fallback beside the person's own provider")
+            await self._initialize_ciris_proxy_fallback(config, id_token)
+
+    async def _start_second_provider(self, config: Any, ciris_services_disabled: bool) -> None:
+        """The second provider from setup, if there is one: with a key of its own, or the CIRIS proxy (JWT auth)."""
         second_api_key = os.environ.get("CIRIS_OPENAI_API_KEY_2", "")
         second_base_url = os.environ.get("CIRIS_OPENAI_API_BASE_2", "")
+        from ciris_engine.config.ciris_services import is_ciris_proxy_url
         from ciris_engine.logic.utils.token_handshake import read_proxy_token
 
         google_id_token, _tok_var = read_proxy_token()
@@ -1472,9 +1499,15 @@ This directory contains critical cryptographic keys for the CIRIS system.
 
         # Without an address of its own it is a second key for the provider the first one is for. Beside Anthropic or
         # Google, whose keys have variables of their own, it is what it is called: an OpenAI key.
-        base_url = os.environ.get("CIRIS_OPENAI_API_BASE_2") or (
-            OPENAI_ADDRESS if has_own_sdk(primary_provider_declaration()[0]) else self._primary_address(config, api_key)
-        )
+        try:
+            base_url = os.environ.get("CIRIS_OPENAI_API_BASE_2") or (
+                OPENAI_ADDRESS
+                if has_own_sdk(primary_provider_declaration()[0])
+                else self._primary_address(config, api_key)
+            )
+        except NoProviderAddress as no_address:
+            logger.warning("Skipping the secondary LLM provider. %s", no_address)
+            return
         model_name = os.environ.get(
             "CIRIS_OPENAI_MODEL_NAME_2",
             self._get_llm_service_config_value(config, "llm_model", "llama3.2"),
@@ -1609,6 +1642,21 @@ This directory contains critical cryptographic keys for the CIRIS system.
         if not monitor or not hasattr(monitor, "signal_bus"):
             return False
         return bool(service.listen_for_token_refresh(monitor.signal_bus))
+
+    async def _add_the_providers_from_settings(self) -> None:
+        """The providers somebody added in Settings, beside those of the settings file, and then all in their order."""
+        await self._load_persisted_runtime_llm_providers()
+        if self.service_registry is None:
+            return
+        try:
+            await put_in_order(self.service_registry, self.config_service)
+        except Exception:
+            logger.exception("The order of the LLM providers could not be read; they are asked as the start built them")
+        if self.llm_service is None:
+            # No key in the environment, but one saved with a provider added in Settings: that one is the LLM.
+            restored = self.service_registry._services.get(ServiceType.LLM, [])
+            if restored:
+                self.llm_service = restored[0].instance
 
     async def _load_persisted_runtime_llm_providers(self) -> None:
         """Load runtime LLM providers that were persisted to config.
@@ -2250,7 +2298,6 @@ This directory contains critical cryptographic keys for the CIRIS system.
                 capabilities=[
                     "execute_tool",
                     "get_available_tools",
-                    "upgrade_relationship",
                     "degrade_relationship",
                 ],
                 metadata={"service_name": "ConsentService", "provider": "core"},

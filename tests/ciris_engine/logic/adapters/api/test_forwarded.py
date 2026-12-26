@@ -6,6 +6,7 @@ The node gives its own machine what it gives its owner, and sees only this proce
 import ast
 from pathlib import Path
 from typing import Any, Dict, List
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -64,6 +65,42 @@ def test_every_passage_names_a_caller_from_elsewhere(sent, path):
 def test_every_passage_leaves_the_app_on_this_machine_as_it_is(sent, path):
     _ask(path, "127.0.0.1")
     assert sent and "x-forwarded-for" not in sent[0]
+
+
+@pytest.mark.parametrize("path", PASSAGES)
+def test_every_passage_names_as_unknown_who_came_by_the_node(sent, path):
+    """The node hands on what a stranger asks from 127.0.0.1. Handed back as it is, it would be this machine's own."""
+    _ask(path, "127.0.0.1", **{"X-CIRIS-Forwarded-By": "node"})
+    assert sent and sent[0].get("x-forwarded-for") == "unknown"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("registered", [True, False])
+@pytest.mark.parametrize("by_the_node", [True, False])
+async def test_nobody_is_a_home_assistant_user_by_way_of_the_node(monkeypatch, registered: bool, by_the_node: bool):
+    """The Supervisor comes straight to this port; the node hands on the headers a stranger wrote."""
+    from starlette.requests import Request
+
+    from ciris_adapters.home_assistant.ingress_auth import HAIngressAuthProvider
+    from ciris_engine.logic.adapters.api.dependencies import auth
+    from ciris_engine.logic.adapters.api.routes.setup import complete
+
+    monkeypatch.setenv("SUPERVISOR_TOKEN", "t")
+    headers = [(b"x-remote-user-id", b"the-owner"), (b"x-remote-user-name", b"Eve")]
+    if by_the_node:
+        headers.append((b"x-ciris-forwarded-by", b"node"))
+    request = Request({"type": "http", "headers": headers, "client": ("127.0.0.1", 1)})
+    let_in = AsyncMock(return_value="somebody")
+    monkeypatch.setattr(auth, "_handle_ingress_auth", let_in)
+    auth.clear_ingress_auth_providers()
+    if registered:
+        auth.register_ingress_auth_provider(HAIngressAuthProvider(), priority=100)
+    try:
+        assert (await auth._try_ingress_auth(request, object()) is not None) is (registered and not by_the_node)
+        who, _, _ = await complete._try_get_ingress_user(request)
+    finally:
+        auth.clear_ingress_auth_providers()
+    assert who == (None if by_the_node else "home_assistant:the-owner")
 
 
 def _unnamed(source: str) -> List[int]:

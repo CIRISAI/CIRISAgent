@@ -118,6 +118,18 @@ class ViolationKind(str, Enum):
     OVER_CAP = "over_cap"
 
 
+class Keyed(str, Enum):
+    """Is a value made under a key below FULL, because it names what somebody wrote (4.1.0; written_words.py)?
+
+    The published schema carries it as ``x-ciris-keyed-below-full``. The filter holds a producer to ``ALWAYS``; the
+    other two depend on what is beside the member.
+    """
+
+    ALWAYS = "always"
+    UNLESS_PUBLISHED = "unless_published"  # a segment's digest is plain when its text is published
+    UNLESS_TEST_RUN = "unless_test_run"  # a labelled test run keeps the names of its rooms (CIRISAgent#1245)
+
+
 class FieldSpec(BaseModel):
     """One field of the egress schema."""
 
@@ -134,6 +146,8 @@ class FieldSpec(BaseModel):
     allowed: Optional[Tuple[str, ...]] = None
     #: A token's own pattern, narrower than the token alphabet.
     pattern: Optional[str] = None
+    #: A value that names what somebody wrote, and so is made under a key below FULL, and says so (KEYED).
+    keyed_below_full: Optional[Keyed] = None
     #: False: the member is never null. A null there is a wrong type and the member is dropped.
     nullable: bool = True
     #: True: the published schema lists the member as required in its component.
@@ -184,6 +198,8 @@ def _int(level: TraceLevel = G) -> FieldSpec:
 
 #: ACTION_RESULT.requester_kind (RATCHET crc-v1e section 1): who asked for the task.
 REQUESTER_KINDS = ("owner", "other", "none")
+#: LLM_CALL.model_location (llm_budget.ModelLocation).
+MODEL_LOCATIONS = ("this_device", "own_network", "hosted")
 #: ACTION_RESULT.requester_id: the first 16 hex characters of the per-agent HMAC-SHA256 of the verified subject id.
 REQUESTER_ID_PATTERN = "[0-9a-f]{16}"
 
@@ -207,14 +223,36 @@ TASK_MAX_THOUGHTS = 512
 DECISION_MAX_VERDICT_CALLS = 128
 
 
+#: What a value made under a key begins with (4.1.0), so that nobody takes one for a plain digest, or the reverse.
+KEYED = "hmac:"
+
+
 def _sha256(level: TraceLevel = G, nullable: bool = True) -> FieldSpec:
     """A SHA-256 digest in lowercase hex."""
     return FieldSpec(kind=FieldKind.TOKEN, min_level=level, max_chars=64, pattern="[0-9a-f]{64}", nullable=nullable)
 
 
-def _call_id(level: TraceLevel = D) -> FieldSpec:
-    """A ``call_id``: 32 lowercase hex characters (prompt_assembly/call_ledger.call_identity)."""
-    return FieldSpec(kind=FieldKind.TOKEN, min_level=level, max_chars=32, pattern="[0-9a-f]{32}", nullable=False)
+def _digest_of_words(keyed: Keyed = Keyed.ALWAYS) -> FieldSpec:
+    """A digest of what somebody wrote: plain at FULL, made under a key below (written_words.py)."""
+    pattern = f"(?:{KEYED})?[0-9a-f]{{64}}"
+    return FieldSpec(
+        kind=FieldKind.TOKEN, min_level=D, max_chars=len(KEYED) + 64, pattern=pattern, keyed_below_full=keyed
+    )
+
+
+def _call_id(level: TraceLevel = D, words: Tuple[str, ...] = ()) -> FieldSpec:
+    """A ``call_id``: 32 lowercase hex characters (prompt_assembly/call_ledger.call_identity), or one of ``words``.
+
+    It is made from the call's messages, so it names what was written, like a digest.
+    """
+    return FieldSpec(
+        kind=FieldKind.TOKEN,
+        min_level=level,
+        max_chars=len(KEYED) + 32,
+        pattern=f"(?:{'|'.join([f'(?:{KEYED})?[0-9a-f]{{32}}', *words])})",
+        nullable=False,
+        keyed_below_full=Keyed.ALWAYS,
+    )
 
 
 def _tok(level: TraceLevel = G, max_chars: int = TOKEN_MAX_CHARS) -> FieldSpec:
@@ -304,8 +342,8 @@ _CM_AUTHZ: Dict[str, FieldSpec] = {
     "granted_at": _ts(D),
     # An amendment grant's commitment: the digest the approval signed, the approved text's digest, and the
     # offsets of that text inside the segment (offsets, never text).
-    "approved_sha256": _tok(D),
-    "text_sha256": _tok(D),
+    "approved_sha256": _digest_of_words(Keyed.UNLESS_PUBLISHED),
+    "text_sha256": _digest_of_words(Keyed.UNLESS_PUBLISHED),
     "text_span": _list(_int(D), max_items=2),
 }
 _CM_ACCT: Dict[str, FieldSpec] = {
@@ -329,7 +367,7 @@ _CM_STUB: Dict[str, FieldSpec] = {
     "quote_share": _tok(D),
     "size": _tok(D),
     "position": _tok(D),
-    "digest": _tok(D),
+    "digest": _tok(F),  # the first 12 characters of withheld_sha256: beside the words only (written_words.py)
 }
 _CM_SEGMENT: Dict[str, FieldSpec] = {
     "segment_id": _ident(),
@@ -344,20 +382,15 @@ _CM_SEGMENT: Dict[str, FieldSpec] = {
     "message_index": _int(D),
     "span_start": _int(D),
     "span_end": _int(D),
-    "sha256": _tok(D),
+    "sha256": _digest_of_words(Keyed.UNLESS_PUBLISHED),
     "truncated": _bool(D),
     "derived_from": _list(_ident()),
     # crc-v1e 8.1: the calls whose model output the segment holds, or the word engine or unknown. On dma_output, draft
     # and conscience_feedback only, and never empty there.
-    "output_of": _list(
-        FieldSpec(
-            kind=FieldKind.TOKEN, min_level=D, max_chars=32, pattern="(?:[0-9a-f]{32}|" + "|".join(OUTPUT_OF_WORDS) + ")",
-            nullable=False,
-        )
-    ),
+    "output_of": _list(_call_id(words=OUTPUT_OF_WORDS)),
     "form": _tok(D),
     "stub": _obj(_CM_STUB, D),
-    "withheld_sha256": _tok(D),
+    "withheld_sha256": _digest_of_words(Keyed.UNLESS_PUBLISHED),
     # #1368 (FSD/PROMPT_CONTEXT_PROVENANCE.md §8.1): the locale the bytes were rendered in, and how that is known.
     "locale": _tok(D),
     "locale_basis": _tok(D),
@@ -377,7 +410,7 @@ _CM_FACTS: Dict[str, FieldSpec] = {
     "advisory_rule": _bool(D),
 }
 CONTEXT_MANIFEST_SCHEMA: Dict[str, FieldSpec] = {
-    "call_id": _ident(),
+    "call_id": _call_id(),
     "task_id": _ident(),
     "thought_id": _ident(),
     "thought_kind": _tok(D),
@@ -396,7 +429,7 @@ CONTEXT_MANIFEST_SCHEMA: Dict[str, FieldSpec] = {
     "facts": _obj(_CM_FACTS, D),
     "guard_violations": _list(_obj(_CM_VIOLATION, D), max_items=CONTEXT_MANIFEST_MAX_VIOLATIONS),
     "segments": _list(_obj(_CM_SEGMENT, D), max_items=CONTEXT_MANIFEST_MAX_SEGMENTS),
-    "messages_sha256": _tok(D),
+    "messages_sha256": _digest_of_words(),
     "sent_messages_match": _bool(D),
     "provider_capture": _tok(D),
     "provider_mode": _ident(),
@@ -452,7 +485,7 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "parent_thought_id": _ident(),
         # The room, never at GENERIC. DETAILED: a keyed reference (written_words.py), except on a labelled
         # battery/QA run, whose rows identify themselves by it (CIRISAgent#1245).
-        "channel_id": _ident(),
+        "channel_id": _ident().model_copy(update={"keyed_below_full": Keyed.UNLESS_TEST_RUN}),
         "source_adapter": _tok(D),
         "task_description": _text(),
         "initial_context": _json(),
@@ -525,7 +558,7 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "selection_confidence": _num(),
         "is_recursive": _bool(),
         "alternatives_considered": _list(_tok(D)),
-        "selected_action_sha256": _tok(D),
+        "selected_action_sha256": _digest_of_words(),
         "evaluation_time_ms": _num(),
                 "action_rationale": _text(),
         "reasoning_summary": _text(),
@@ -551,7 +584,7 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "original_action": _tok(),
         "final_action": _tok(),
         "verb_specific_data": _obj(_VERB_SPECIFIC_DATA),
-        "final_action_sha256": _tok(D),
+        "final_action_sha256": _digest_of_words(),
         # Set by code when the #1320 gate refused an unapproved identity MEMORIZE.
         "refused_without_wa_approval": _bool(),
         # The task-complete survey's answer (verb "task_complete"; RATCHET crc-v1e section 7): how confident the
@@ -580,8 +613,8 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         ),
         "verdict_read_calls": _list(_call_id(G), G, DECISION_MAX_VERDICT_CALLS),
         "final_action": _tok(D),
-        "judged_action_sha256": _tok(D),
-        "final_action_sha256": _tok(D),
+        "judged_action_sha256": _digest_of_words(),
+        "final_action_sha256": _digest_of_words(),
         # The three conscience shards (trace format 3.3.0; FSD/CONSCIENCE_THREE_SHARDS.md, agreed with RATCHET):
         # verdicts and remedies generic, IRIS-G's grant ids detailed, everything the model wrote full only.
         "iris_v": _obj(_shard_slots(("voice", "integrity"))),
@@ -687,8 +720,11 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
             required=True,
         ),
         "follow_up_thought_id": _ident(),
-        "executed_action_sha256": _tok(D),
-        "effect_refs": _list(_obj({"kind": _tok(D), "id": _ident(), "handed_sha256": _tok(D)}, D)),
+        "executed_action_sha256": _digest_of_words(),
+        "effect_refs": _list(_obj({"kind": _tok(D), "id": _ident(), "handed_sha256": _digest_of_words()}, D)),
+        # 4.1.0: the key the digests of this thought's task are under in the levels below, so that whoever holds the
+        # words can check them (written_words.py).
+        "digest_key": _sha256(F, nullable=False),
         "parameter_sources": _map(_tok(D)),
         "audit_entry_id": _ident(),
         "models_used": _list(_ident()),
@@ -705,6 +741,11 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         # An endpoint locator, not a score: it can name a private LAN host or a
         # self-hosted proxy, and nothing scores on it.
         "base_url": _url(F),  # 3.3.0: a URL can reveal a private endpoint (Eric)
+        # 4.1.0: where the address the agent called is. Not what stands behind it: a server on this device may pass
+        # the call on.
+        "model_location": FieldSpec(
+            kind=FieldKind.TOKEN, allowed=MODEL_LOCATIONS, nullable=False, required=True, min_level=G
+        ),
         "response_model": _tok(G, IDENTIFIER_MAX_CHARS),
         "duration_ms": _num(),
         "prompt_tokens": _int(),
@@ -724,7 +765,7 @@ EVENT_SCHEMAS: Dict[str, Dict[str, FieldSpec]] = {
         "retry_count": _int(),
         "parent_event_type": _tok(),
         "parent_attempt_index": _int(),
-        "prompt_hash": _ident(),
+        "prompt_hash": _ident(F),  # messages_sha256 says it: beside the words only (written_words.py)
         "context_manifest": _obj(CONTEXT_MANIFEST_SCHEMA, D),
         "prompt": _text(),
         "response_text": _text(),
@@ -757,9 +798,10 @@ def _describe(value: object) -> str:
 
 
 class _Enforcer:
-    def __init__(self, event_type: str, level: TraceLevel) -> None:
+    def __init__(self, event_type: str, level: TraceLevel, keyed: bool = True) -> None:
         self.event_type = event_type
         self.level = level
+        self.keyed = keyed
         self.violations: List[SchemaViolation] = []
         self.alterations: List[JSONDict] = []
 
@@ -783,7 +825,8 @@ class _Enforcer:
                 raw = _json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str).encode(
                     "utf-8"
                 )
-            entry["sha256"] = hashlib.sha256(raw).hexdigest()
+            if self.level == TraceLevel.FULL_TRACES:  # beside the words only (written_words.py)
+                entry["sha256"] = hashlib.sha256(raw).hexdigest()
         self.alterations.append(entry)
 
     def _flag(self, path: str, kind: ViolationKind, value: object, why: str) -> None:
@@ -873,6 +916,9 @@ class _Enforcer:
             return self._wrong(path, value, f"not one of {list(spec.allowed)}")
         if spec.pattern is not None and not re.fullmatch(spec.pattern, value):
             return self._wrong(path, value, f"does not match {spec.pattern}")
+        if self.keyed and spec.keyed_below_full == Keyed.ALWAYS and self.level != TraceLevel.FULL_TRACES:
+            if not value.startswith(KEYED) and value not in OUTPUT_OF_WORDS:
+                return self._wrong(path, value, "a plain digest of what somebody wrote, below full_traces")
         if kind == FieldKind.LABEL and _CONTROL_RE.search(value):
             return self._wrong(path, value, "multi-line text where a one-line label belongs")
         if kind == FieldKind.TIMESTAMP:
@@ -978,7 +1024,7 @@ ALTERATIONS_SPEC = _list(
             "path": _label(G, LABEL_MAX_CHARS * 2),
             "kind": _tok(),
             "original_length": _int(),
-            "sha256": _tok(),
+            "sha256": _sha256(F),
         },
         G,
     ),
@@ -1032,9 +1078,14 @@ def _scope_value(field: FieldSpec, level: TraceLevel, value: object) -> JSONValu
     return value  # type: ignore[return-value]
 
 
-def enforce_egress_schema(event_type: str, level: TraceLevel, data: Mapping[str, object]) -> EnforcementResult:
-    """Filter ``data`` to what ``level`` allows for ``event_type``. Pure; does not log."""
-    enforcer = _Enforcer(event_type, level)
+def enforce_egress_schema(
+    event_type: str, level: TraceLevel, data: Mapping[str, object], *, keyed: bool = True
+) -> EnforcementResult:
+    """Filter ``data`` to what ``level`` allows for ``event_type``. Pure; does not log.
+
+    ``keyed=False``: the data of a 4.0.0 trace, in which a keyed value bears no mark (written_words.py).
+    """
+    enforcer = _Enforcer(event_type, level, keyed)
     cleaned = enforcer.fields(schema_for(event_type), {k: v for k, v in data.items() if k not in (ALTERATIONS_FIELD, RUN_KIND_FIELD)}, "")
     if enforcer.alterations:
         marks = enforcer.alterations[:ALTERATIONS_MAX]
@@ -1136,6 +1187,8 @@ def json_schema_for(fields: Mapping[str, FieldSpec]) -> JSONDict:
         if not spec.nullable and isinstance(declared, list):
             out["type"] = declared[0]
         out["x-ciris-min-level"] = spec.min_level.value
+        if spec.keyed_below_full is not None:
+            out["x-ciris-keyed-below-full"] = spec.keyed_below_full.value
         return out
 
     return {

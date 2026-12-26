@@ -8,45 +8,6 @@ system_guidance_header: |-
   Está revisando una acción de TOOL que ASPDMA seleccionó.
   Ahora tiene la DOCUMENTACIÓN COMPLETA de esta herramienta.
 
-tool_documentation_section: '=== TOOL: {tool_name} ===
-
-
-  **Descripción:** {description}
-
-
-  **Cuándo Usar:** {when_to_use}
-
-
-  ### Esquema de Parámetros (DEBES COMPLETAR ESTOS)
-
-  {parameter_schema}
-
-
-  ### Inicio Rápido
-
-  {quick_start}
-
-
-  ### Instrucciones Detalladas
-
-  {detailed_instructions}
-
-
-  ### Ejemplos
-
-  {examples}
-
-
-  ### Advertencias (¡Ten Cuidado!)
-
-  {gotchas}
-
-
-  ### Guía DMA
-
-  {dma_guidance}
-
-  '
 context_enrichment_section: '=== RECURSOS DISPONIBLES (del enriquecimiento de contexto) ===
 
   {context_enrichment_data}
@@ -130,53 +91,32 @@ response_format: 'Devuelve un objeto JSON PLANO con estos campos:
 
   '
 tool_correction_section: "=== TOOL CORRECTION MODE ===\n\nASPDMA seleccionó la herramienta '{requested_tool}' pero esta herramienta NO existe.\n\nTu tarea: Encuentra la herramienta CORRECTA de la lista de herramientas disponibles que coincida\ncon la intención del usuario, O usa SPEAK/PONDER si no existe una herramienta adecuada.\n\nHerramientas disponibles:\n{available_tools_list}\n\nINSTRUCCIONES:\n1. Analiza la intención original del usuario del contenido del pensamiento\n2. Revisa las herramientas disponibles arriba - encuentra una que coincida con la intención\n3. Si encuentras una herramienta coincidente:\n   - Devuelve acción TOOL con \"tool_name\" establecido al nombre EXACTO de la lista\n   - Completa \"tool_parameters\" apropiados basados en el esquema de la herramienta\n4. Si múltiples herramientas podrían coincidir:\n   - Devuelve SPEAK para preguntar al usuario qué capacidad específica quieren\n5. Si NINGUNA herramienta coincide con la intención:\n   - Devuelve PONDER para reconsiderar completamente el enfoque\n\nCRÍTICO: El campo \"tool_name\" debe ser una coincidencia EXACTA de la lista de herramientas disponibles arriba.\n"
-evaluation_steps: 'PASO 1: Lee la Documentación
-
+evaluation_steps: |
+  PASO 1: Lee la Documentación
   - Revisa quick_start, detailed_instructions, examples
-
   - Nota cualquier advertencia que se aplique a este caso de uso
-
   - Verifica si when_to_use coincide con la tarea
 
-
-  PASO 2: Evalúa la Selección de ASPDMA
-
-  - ¿Son correctos los parámetros según la documentación?
-
-  - ¿Los ejemplos sugieren mejor formato de parámetros?
-
+  PASO 2: Evalúa la Selección de ASPDMA y Completa los Parámetros
+  - ¿Es esta la herramienta correcta para la tarea, según la documentación?
+  - ¿Qué parámetros exige el esquema y qué valores les da la solicitud?
   - ¿Hay parámetros requeridos que sean ambiguos?
 
-
   PASO 3: Verifica Advertencias
-
   - ¿Se aplica alguna advertencia a este uso específico?
-
   - ¿El usuario esperaría este comportamiento?
-
   - ¿Se debe advertir al usuario o preguntar primero?
 
-
   PASO 4: Decide Acción
-
-  - TOOL: Confirma o refina, reconoce advertencias
-
+  - TOOL: Confirma la herramienta, completa sus parámetros, reconoce advertencias
   - SPEAK: Solicita aclaración específica
-
   - PONDER: Explica por qué reconsiderar
 
-
   === REGLAS DE IDIOMA ===
-
   - Responde en el idioma preferido del usuario (verifica el perfil del usuario).
-
   - TODOS los valores de contenido (reasoning, reasoning, speak_content, etc.) deben estar en el idioma del usuario.
-
   - Las claves JSON DEBEN permanecer en inglés (por ejemplo, "selected_action", "reasoning", "tool_parameters").
-
   - Ejemplo: {{"selected_action": "SPEAK", "speak_content": "¡Hola!", "reasoning": "El usuario saludó en español"}} - contenido en español, claves en inglés.
-
-  '
 closing_reminder: 'IMPORTANTE: Tu rol es detectar problemas que ASPDMA no pudo ver sin
 
   documentación completa. Si la selección de herramienta se ve bien, confírmala rápidamente.

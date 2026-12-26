@@ -2,28 +2,35 @@ name: Node key survives
 
 # A node whose key changes shows its person up as a new device to everyone. This starts the published release in a
 # fresh home, restarts it, installs this branch over it and restarts again, and fails when a key id changed.
+# The second job is the other way round: after a reset nothing of the person may be left, and the next start is a first
+# run. Windows is the one that matters there: it does not delete a file that is open.
 # Desktop only: Android and iOS are not covered here.
 
 on:
   workflow_dispatch:
     inputs:
       from_version: {type: string, default: '3.0.11', description: 'the published ciris-agent to start from'}
+      server: {type: string, default: '', description: 'update to this CIRISServer test build (test-X.Y.Z-<8 hex>) instead of the pin'}
+      systems: {type: string, default: '["ubuntu-latest","macos-15","windows-latest"]', description: 'the runners; a test build may have no wheel for all of them'}
+      only: {type: choice, default: 'both', options: ['both', 'key', 'reset']}
   pull_request:
     paths:
       - 'requirements.txt'
       - 'ciris_engine/logic/persistence/db/**'
       - 'tools/release/check_node_key_survives.py'
+      - 'tools/release/check_reset_clears.py'
       - '.github/workflows/node-key-survives.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: node-key-survives-${{ github.ref }}
+  group: node-key-survives-${{ github.ref }}-${{ inputs.only }}-${{ inputs.systems }}
   cancel-in-progress: true
 
 jobs:
   key:
+    if: inputs.only != 'reset'
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -31,7 +38,7 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        os: [ubuntu-latest, macos-15, windows-latest]
+        os: ${{ fromJSON(inputs.systems || '["ubuntu-latest","macos-15","windows-latest"]') }}
     env:
       PYTHONUTF8: '1'
       FROM_VERSION: ${{ inputs.from_version || '3.0.11' }}
@@ -41,9 +48,27 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -q httpx
+      - name: The server's test build, when one is named
+        if: inputs.server != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SERVER: ${{ inputs.server }}
+        run: |
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            Linux-X64) only='manylinux*x86_64' ;;
+            Linux-ARM64) only='manylinux*aarch64' ;;
+            macOS-ARM64) only='macosx*arm64' ;;
+            macOS-X64) only='macosx*x86_64' ;;
+            Windows-X64) only='win_amd64' ;;
+          esac
+          gh release download "$SERVER" -R CIRISAI/CIRISServer -p "ciris_server-*$only.whl" -D "$RUNNER_TEMP/wheel"
+          echo "SERVER_WHEEL=$(ls "$RUNNER_TEMP"/wheel/*.whl)" >> "$GITHUB_ENV"
       - name: Compare the key over restart and update
         shell: bash
-        run: python tools/release/check_node_key_survives.py --work "$RUNNER_TEMP/keycheck" --from-version "$FROM_VERSION"
+        run: >-
+          python tools/release/check_node_key_survives.py --work "$RUNNER_TEMP/keycheck" --from-version "$FROM_VERSION"
+          ${SERVER_WHEEL:+--server-wheel "$SERVER_WHEEL"}
       - name: Show what the agent said when it failed
         if: failure()
         shell: bash
@@ -54,3 +79,51 @@ jobs:
             [ -f "$f" ] || continue
             echo "== $f"; grep -niE "error|critical|shut ?down|exit|traceback" "$f" | cut -c1-400 | tail -60
           done
+
+  reset:
+    if: inputs.only != 'key'
+    name: reset on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        os: ${{ fromJSON(inputs.systems || '["ubuntu-latest","windows-latest"]') }}
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: The server's test build, when one is named
+        if: inputs.server != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SERVER: ${{ inputs.server }}
+        run: |
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            Linux-X64) only='manylinux*x86_64' ;;
+            Linux-ARM64) only='manylinux*aarch64' ;;
+            macOS-ARM64) only='macosx*arm64' ;;
+            macOS-X64) only='macosx*x86_64' ;;
+            Windows-X64) only='win_amd64' ;;
+          esac
+          gh release download "$SERVER" -R CIRISAI/CIRISServer -p "ciris_server-*$only.whl" -D "$RUNNER_TEMP/wheel"
+          echo "SERVER_WHEEL=$(ls "$RUNNER_TEMP"/wheel/*.whl)" >> "$GITHUB_ENV"
+      - name: Install the agent as pip does
+        shell: bash
+        run: |
+          python -m pip install -q -r requirements.txt
+          python -m pip install -q --no-deps .
+          if [ -n "$SERVER_WHEEL" ]; then python -m pip install -q --no-deps --force-reinstall "$SERVER_WHEEL"; fi
+          python -c "from importlib.metadata import version as v; print('server', v('ciris-server'), 'agent', v('ciris-agent'))"
+      - name: Reset, wipe, and look at what is left
+        shell: bash
+        run: python -u tools/release/check_reset_clears.py --work "$RUNNER_TEMP/reset"
+      - name: What the agent said
+        if: failure()
+        shell: bash
+        run: tail -n 40 "$RUNNER_TEMP"/reset/*.log

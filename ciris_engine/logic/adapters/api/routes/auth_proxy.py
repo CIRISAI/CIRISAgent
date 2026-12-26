@@ -177,7 +177,9 @@ async def proxy_auth_to_node(path: str, request: Request) -> Response:
     headers = from_whom({k: v for k, v in request.headers.items() if k.lower() not in _HOP_BY_HOP}, request.client)
 
     try:
-        async with httpx.AsyncClient(timeout=_TIMEOUT, follow_redirects=False, verify=shared_ssl_context()) as client:
+        async with httpx.AsyncClient(
+            timeout=_TIMEOUT, follow_redirects=False, verify=shared_ssl_context(), trust_env=False
+        ) as client:
             upstream = await client.request(
                 request.method,
                 url,

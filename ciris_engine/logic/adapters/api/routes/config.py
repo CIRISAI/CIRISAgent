@@ -16,7 +16,7 @@ from ciris_engine.schemas.api.responses import SuccessResponse
 from ciris_engine.schemas.services.nodes import ConfigValue as ConfigValueWrapper
 
 from ..constants import DESC_CONFIGURATION_KEY, ERROR_CONFIG_SERVICE_NOT_AVAILABLE
-from ._common import RESPONSES_403, RESPONSES_404_500_503, RESPONSES_500_503, AuthAdminDep, AuthDep, AuthObserverDep
+from ._common import RESPONSES_403, RESPONSES_404_500_503, RESPONSES_500_503, AuthAdminDep, AuthDep
 
 router = APIRouter(prefix="/config", tags=["config"])
 
@@ -137,12 +137,14 @@ class ConfigUpdate(BaseModel):
 
 @router.get("", response_model=None, responses=RESPONSES_500_503)
 async def list_configs(
-    request: Request, auth: AuthObserverDep, prefix: Optional[str] = None
+    request: Request, auth: AuthAdminDep, prefix: Optional[str] = None
 ) -> SuccessResponse[ConfigListResponse]:
     """
     List all configurations.
 
     Get all configuration values, with sensitive values filtered based on role.
+
+    ADMIN and above. These are the agent's settings, and among them what it has learned of how each person behaves.
     """
     config_service = getattr(request.app.state, "config_service", None)
     if not config_service:
@@ -189,13 +191,15 @@ async def list_configs(
 @router.get("/{key:path}", response_model=None, responses=RESPONSES_404_500_503)
 async def get_config(
     request: Request,
-    auth: AuthObserverDep,
+    auth: AuthAdminDep,
     key: str = Path(..., description=DESC_CONFIGURATION_KEY),
 ) -> SuccessResponse[ConfigItemResponse]:
     """
     Get specific config.
 
     Get a specific configuration value.
+
+    ADMIN and above, as for the list.
     """
     config_service = getattr(request.app.state, "config_service", None)
     if not config_service:

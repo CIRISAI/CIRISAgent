@@ -475,10 +475,6 @@ class SetupCompleteRequest(BaseModel):
         None, ge=-180.0, le=180.0, description="Longitude in decimal degrees (ISO 6709)"
     )
     timezone: Optional[str] = Field(None, description="IANA timezone (e.g., 'America/Chicago', 'Africa/Addis_Ababa')")
-    share_location_in_traces: bool = Field(
-        default=False,
-        description="Whether user consents to include location data in anonymized telemetry traces",
-    )
     trace_analyze: bool = Field(
         default=True,
         description=(

@@ -8,45 +8,6 @@ system_guidance_header: |-
   Unakagua kitendo cha TOOL ambacho ASPDMA ilichagua.
   Sasa una HATI KAMILI za zana hii.
 
-tool_documentation_section: '=== TOOL: {tool_name} ===
-
-
-  **Maelezo:** {description}
-
-
-  **Lini kutumia:** {when_to_use}
-
-
-  ### Mpango wa Vigezo (LAZIMA UJAZE HIVI)
-
-  {parameter_schema}
-
-
-  ### Mwanzo wa Haraka
-
-  {quick_start}
-
-
-  ### Maelekezo ya Kina
-
-  {detailed_instructions}
-
-
-  ### Mifano
-
-  {examples}
-
-
-  ### Mambo Makali (Angalia!)
-
-  {gotchas}
-
-
-  ### Mwongozo wa DMA
-
-  {dma_guidance}
-
-  '
 context_enrichment_section: '=== RASILIMALI ZINAZOPATIKANA (kutoka kwa utajiri wa muktadha) ===
 
   {context_enrichment_data}
@@ -132,42 +93,26 @@ response_format: 'LANGUAGE RULES:
 
   '
 tool_correction_section: "=== TOOL CORRECTION MODE ===\n\nASPDMA ilichagua zana '{requested_tool}' lakini zana hii HAIPO.\n\nKazi yako: Pata zana SAHIHI kutoka kwa orodha ya zana zinazopatikana inayolingana\nna nia ya mtumiaji, AU tumia SPEAK/PONDER ikiwa hakuna zana inayofaa.\n\nZana zinazopatikana:\n{available_tools_list}\n\nMAELEKEZO:\n1. Changanua nia ya asili ya mtumiaji kutoka kwa maudhui ya fikra\n2. Kagua zana zinazopatikana hapo juu - pata moja inayolingana na nia\n3. Ikiwa unapata zana inayolingana:\n   - Rudisha kitendo cha TOOL na \"tool_name\" ikiwekwa kwa jina HALISI kutoka kwa orodha\n   - Jaza \"tool_parameters\" zinazofaa kulingana na mpango wa zana\n4. Ikiwa zana nyingi zinaweza kulingana:\n   - Rudisha SPEAK kuuliza mtumiaji ni uwezo gani maalum wanataka\n5. Ikiwa HAKUNA zana inayolingana na nia:\n   - Rudisha PONDER ili kufikiria upya mbinu kabisa\n\nMUHIMU: Sehemu ya \"tool_name\" lazima iwe ULINGANIFU HALISI kutoka kwa orodha ya zana zinazopatikana hapo juu.\n"
-evaluation_steps: 'HATUA YA 1: Soma Nyaraka
-
+evaluation_steps: |
+  HATUA YA 1: Soma Nyaraka
   - Kagua quick_start, detailed_instructions, examples
-
   - Kumbuka mambo makali yoyote yanayotumika kwa matumizi haya
-
   - Angalia kama when_to_use inalingana na kazi
 
-
-  HATUA YA 2: Tathmini Uchaguzi wa ASPDMA
-
-  - Je, vigezo ni sahihi kulingana na nyaraka?
-
-  - Je, mifano inapendekeza uumbaji bora wa vigezo?
-
+  HATUA YA 2: Tathmini Uchaguzi wa ASPDMA na Ujaze Vigezo
+  - Je, hii ndiyo zana sahihi kwa kazi hii, kulingana na nyaraka?
+  - Je, skima inahitaji vigezo gani, na ombi linavipa thamani gani?
   - Je, kuna vigezo vinavyohitajika ambavyo havina wazi?
 
-
   HATUA YA 3: Angalia Mambo Makali
-
   - Je, jambo lolote kali linatumika kwa matumizi haya mahususi?
-
   - Je, mtumiaji atarajia tabia hii?
-
   - Je, mtumiaji anapaswa kuonywa au kuulizwa kwanza?
 
-
   HATUA YA 4: Amua Kitendo
-
-  - TOOL: Thibitisha au sahihisha, kubali mambo makali
-
+  - TOOL: Thibitisha zana, jaza vigezo vyake, kubali mambo makali
   - SPEAK: Uliza ufafanuzi maalum
-
   - PONDER: Eleza kwa nini kufikiria upya
-
-  '
 closing_reminder: 'MUHIMU: Wajibu wako ni kuchukua masuala ambayo ASPDMA haikuweza kuona bila
 
   nyaraka kamili. Ikiwa uchaguzi wa zana unaonekana mzuri, uthibitishe haraka.

@@ -11,6 +11,10 @@ One scratch home, four starts:
 After each start it reads `GET /v1/identity` on the node and compares every key id with the first reading. It fails
 on a changed or missing key id. Public keys that differ are printed as a warning: not all of them promise to be fixed.
 
+It also fails when a start of this checkout does not end by itself within 90 s of being told to, or a thread of the
+node panicked on the way: what the node does last is lost then, and nothing else says so. And when this system's node
+was built without the sign-in with Google: it then answers with a refusal instead of sending the browser to Google.
+
 NOT covered: Android and iOS, and switching AI on or off in an existing home.
 
 The home is a directory of its own with every data-path key pinned to it; the script refuses to start when the ports
@@ -47,6 +51,7 @@ BASE, NODE = f"http://127.0.0.1:{PORT}", f"http://127.0.0.1:{NODE_PORT}"
 USER, PASSWORD = "key-survival-owner", "Key-Survival-12345"  # test values for this scratch home only
 KEY_IDS = ("node_key_id", "key_id", "key_material_key_id")
 WINDOWS = os.name == "nt"
+ASK_TO_STOP = f"from ciris_engine.desktop_server import ask_to_stop; print('asked to stop:', ask_to_stop({PORT}))"
 
 
 class CheckFailed(RuntimeError):
@@ -93,10 +98,11 @@ class Agent:
             if _busy(port):
                 raise CheckFailed(f":{port} is in use; refusing to clash with another process")
         self.log = log
+        self.python = argv[0]
+        self.env = {**_env(home), **(extra or {})}
         with log.open("wb") as fh:
             self.proc = subprocess.Popen(
-                argv, cwd=str(cwd), env={**_env(home), **(extra or {})}, stdin=subprocess.DEVNULL, stdout=fh,
-                stderr=subprocess.STDOUT,
+                argv, cwd=str(cwd), env=self.env, stdin=subprocess.DEVNULL, stdout=fh, stderr=subprocess.STDOUT,
                 start_new_session=not WINDOWS,
             )
 
@@ -132,22 +138,44 @@ class Agent:
             time.sleep(1)
         raise CheckFailed(f"the agent never answered /v1/system/health; see {self.log.name}")
 
-    def stop(self) -> None:
-        if WINDOWS:
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(self.proc.pid)], capture_output=True)
+    def stop(self) -> List[str]:
+        """Tell it to stop, as the app does on Windows and a terminal elsewhere. What was wrong with the stop."""
+        wrong: List[str] = []
+        if self.proc.poll() is None and WINDOWS:
+            # As the launcher does when the window closes, by its own code. In the agent's Python: this one has none
+            # of its packages. Whether the agent goes is seen below.
+            subprocess.run([self.python, "-c", ASK_TO_STOP], cwd=str(ROOT), env=self.env, timeout=120)
         elif self.proc.poll() is None:
             os.killpg(self.proc.pid, signal.SIGINT)
         try:
-            self.proc.wait(60)
+            self.proc.wait(90)
         except subprocess.TimeoutExpired:
-            if not WINDOWS:
+            wrong.append("it was still running 90 s after it was told to stop")
+            if WINDOWS:
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(self.proc.pid)], capture_output=True)
+            else:
                 os.killpg(self.proc.pid, signal.SIGKILL)
             self.proc.wait(30)
         for _ in range(60):
             if not _busy(NODE_PORT) and not _busy(PORT):
-                return
+                return wrong
             time.sleep(1)
         raise CheckFailed("the ports are still held a minute after the stop")
+
+
+def sign_in_with_google() -> List[str]:
+    """What is wrong with the start of a sign-in with Google. The browser is not followed there."""
+    answer = httpx.get(f"{NODE}/v1/auth/oauth/google/login", timeout=30, follow_redirects=False)
+    to = answer.headers.get("location", "")
+    if answer.status_code in (302, 303, 307) and to.startswith("https://accounts.google.com/"):
+        return []
+    return [f"the sign-in with Google answers {answer.status_code}, to {to.split('?')[0] or 'nowhere'}"]
+
+
+def panics(*places: Path) -> int:
+    """How often a thread of the node panicked, by the log files in these places. No answer of the API says so."""
+    files = [f for place in places for f in (place.rglob("*log*") if place.is_dir() else [place]) if f.is_file()]
+    return sum(f.read_bytes().count(b"panicked at") for f in files)
 
 
 async def _claim_and_set_up(home: Path) -> None:
@@ -176,7 +204,7 @@ def _run(argv: List[str]) -> None:
     subprocess.run(argv, check=True)
 
 
-def check(work: Path, from_version: str) -> List[str]:
+def check(work: Path, from_version: str, server_wheel: Optional[Path] = None) -> List[str]:
     if work.exists() and any(work.iterdir()):
         raise CheckFailed(f"{work} is not empty; this check only runs in a home of its own")
     home = work / "home"
@@ -199,7 +227,10 @@ def check(work: Path, from_version: str) -> List[str]:
     for n, (name, argv, cwd) in enumerate(starts, 1):
         if name == "update":
             _run([python, "-m", "pip", "install", "-q", "-r", str(ROOT / "requirements.txt")])
+            if server_wheel is not None:
+                _run([python, "-m", "pip", "install", "-q", "--no-deps", "--force-reinstall", str(server_wheel)])
             _run([python, "-c", versions])
+        told = panics(home / "logs")
         agent = Agent(argv, cwd, home, work / f"start{n}.log")
         try:
             got = agent.identity()
@@ -211,6 +242,8 @@ def check(work: Path, from_version: str) -> List[str]:
                 time.sleep(15)  # the agent resumes after setup; a key minted there must be in the next reading
                 got = agent.identity()
             problems += [f"{name}: {p}" for p in compare(first, got)]
+            if name == "update":
+                problems += [f"{name}: {p}" for p in sign_in_with_google()]
             for key in sorted(k for k in first if "pubkey" in k and got.get(k) != first[k]):
                 print(f"::warning::{name}: {key} differs from the first start")
         except BaseException:
@@ -219,7 +252,14 @@ def check(work: Path, from_version: str) -> List[str]:
             except Exception as exc:  # noqa: BLE001 - the first failure is the one to report
                 print(f"::warning::{name}: {exc}", flush=True)
             raise
-        agent.stop()
+        wrong = agent.stop()
+        if fresh := panics(home / "logs", agent.log) - told:
+            wrong.append(f"the node panicked, {fresh} time(s) in the logs")
+        for what in wrong:
+            if argv is new:
+                problems.append(f"{name}: {what}")
+            else:  # the published release that is updated from: nothing to be mended here
+                print(f"::warning::{name}: {what}")
     return problems
 
 
@@ -227,15 +267,16 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--work", type=Path, required=True, help="an empty or new directory")
     p.add_argument("--from-version", required=True, help="the published ciris-agent to start from")
+    p.add_argument("--server-wheel", type=Path, help="update to this ciris-server wheel instead of the pinned one")
     a = p.parse_args()
     try:
-        problems = check(a.work.resolve(), a.from_version)
+        problems = check(a.work.resolve(), a.from_version, a.server_wheel)
     except (CheckFailed, subprocess.CalledProcessError) as exc:
         problems = [str(exc)]
     for problem in problems:
         print(f"::error::{problem}")
     if not problems:
-        print("PASS: the key ids are the same after a restart, an update and another restart")
+        print("PASS: the key ids are the same after a restart, an update and another restart, it stops cleanly, and a sign-in with Google begins")
     return 1 if problems else 0
 
 

@@ -43,11 +43,11 @@ if hasattr(faulthandler, "register") and hasattr(signal, "SIGTERM"):
 # a fixed wall-clock interval, straight to fd 2, so a hung shard self-reports
 # INTO THE LIVE LOG well before it is killed.
 #
-# 1440s (24 min): healthy test shards finish in ~17-19 min and exit — the timer
-# dies with the process, no dump. A hung shard (killed at the 30-min job
-# timeout) gets its stacks dumped at 24 min, 6 min before death, while the step
-# log is still being tailed. Chosen to sit ABOVE the slowest healthy shard and
-# BELOW the kill. repeat=True in case the first dump races teardown.
+# 2280s (38 min): healthy test shards finish in 26 to 31 min (December 2026) and
+# exit, the timer dies with the process, no dump. A hung one gets its stacks
+# dumped 4 min before pytest's own --session-timeout (2520s, build.yml), while
+# the step log is still being tailed. It has to sit ABOVE the slowest healthy
+# shard and BELOW that bound; at 1440s it went off in every healthy one.
 #
 # This is how we find the residual leak the attestation daemonization did NOT
 # fix (a non-thread mechanism — leaked child process holding the execnet fd, or
@@ -113,7 +113,7 @@ def _emit_stacks(header: str, tag: str = "hang") -> None:
         pass
 
 
-_HANG_WATCHDOG_SECONDS = int(os.environ.get("CIRIS_TEST_HANG_WATCHDOG_SECONDS", "1440"))
+_HANG_WATCHDOG_SECONDS = int(os.environ.get("CIRIS_TEST_HANG_WATCHDOG_SECONDS", "2280"))
 if _HANG_WATCHDOG_SECONDS > 0:
 
     def _hang_watchdog() -> None:
@@ -256,13 +256,19 @@ if os.path.isdir("/dev/shm"):
     # Stale-sweep, not an eager wipe: the stated goal is keeping /dev/shm from
     # filling up over time, which an age check satisfies without touching
     # anything a concurrent run is using. Only the base's direct children are
-    # considered, and only when nothing has written to them for an hour.
+    # considered, and only when nothing has written to them for an hour and the
+    # process they are named for is gone. The hour alone is no sign: writing
+    # deeper down leaves the child's own time as it was, and a run of 77 minutes
+    # lost its directory to a short one started beside it (2026-12-25).
     if not is_xdist_worker and os.path.isdir(_TMPFS_BASE):
         _stale_cutoff = time.time() - 3600
         for _entry in os.listdir(_TMPFS_BASE):
             _path = os.path.join(_TMPFS_BASE, _entry)
+            _owner = _entry.rpartition("-")[2]
             try:
-                if os.path.getmtime(_path) < _stale_cutoff:
+                if os.path.getmtime(_path) < _stale_cutoff and not (
+                    _owner.isdigit() and os.path.exists(f"/proc/{_owner}")
+                ):
                     shutil.rmtree(_path, ignore_errors=True)
             except OSError:
                 pass  # racing another run's cleanup is fine; it owns that dir
@@ -292,8 +298,31 @@ os.environ["CIRIS_DISABLE_NETWORK"] = "true"
 # Code should check these flags and skip network operations entirely
 
 from pathlib import Path  # noqa: E402
+from typing import Iterator  # noqa: E402
 
 import pytest  # noqa: E402
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _no_database_outlives_its_test_file() -> Iterator[None]:
+    """Most tests make a database of their own and leave it, 3 MB each: the API tests alone kept 4.7 GB of memory."""
+    yield
+    own, fds = os.environ.get("TMPDIR", ""), "/proc/self/fd"
+    if not own.startswith(_TMPFS_BASE + os.sep) or not os.path.isdir(fds):
+        return
+    held = set()
+    for fd in os.listdir(fds):
+        try:
+            held.add(os.readlink(os.path.join(fds, fd)))
+        except OSError:
+            pass  # the one that lists the directory
+    for name in os.listdir(own):
+        database, dot, _ = name.partition(".db")
+        whole = [os.path.join(own, f"{database}.db{end}") for end in ("", "-wal", "-shm")]
+        if dot and not held.intersection(whole):
+            for path in whole:
+                Path(path).unlink(missing_ok=True)
+
 
 # Load environment variables from .env file for all tests
 try:

@@ -4,11 +4,11 @@ Extended identity schemas for creation ceremonies and continuity awareness.
 Provides type-safe structures for agent lifecycle management.
 """
 
-from datetime import datetime
+from datetime import datetime, timezone
 from enum import Enum
 from typing import Dict, List, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ciris_engine.schemas.runtime.enums import HandlerActionType
 
@@ -140,11 +140,22 @@ class ScheduledTask(BaseModel):
     created_at: datetime = Field(..., description="Creation timestamp")
     last_triggered_at: Optional[datetime] = Field(None, description="Last execution timestamp")
 
+    # A task a person planned: at its hour it becomes a task of its own in their chat
+    channel_id: Optional[str] = Field(None, description="Chat the result goes to; None for a timer of the engine")
+    user_id: Optional[str] = Field(None, description="Who planned it")
+
     # Self-deferral tracking
     deferral_count: int = Field(default=0, description="Times agent has self-deferred")
     deferral_history: List[Dict[str, str]] = Field(
         default_factory=list, description="History of self-deferrals with reasons"
     )
+
+    @field_validator("defer_until", "created_at", "last_triggered_at")
+    @classmethod
+    def _a_time_without_a_zone_is_utc(cls, value: Optional[datetime]) -> Optional[datetime]:
+        """Every time here is compared with the present one. One that named no zone could not be, and the error stopped
+        the check for all tasks, every minute, until the next start."""
+        return value.replace(tzinfo=timezone.utc) if value is not None and value.tzinfo is None else value
 
     model_config = ConfigDict(extra="forbid", defer_build=True)
 
@@ -161,6 +172,8 @@ class ScheduledTaskInfo(BaseModel):
     created_at: str = Field(..., description="Creation timestamp (ISO format)")
     last_triggered_at: Optional[str] = Field(None, description="Last execution timestamp (ISO format)")
     deferral_count: int = Field(default=0, description="Times agent has self-deferred")
+    trigger_prompt: Optional[str] = Field(None, description="What the agent will be told when it is due")
+    user_id: Optional[str] = Field(None, description="Who planned it; None for a timer of the engine")
 
     model_config = ConfigDict(extra="forbid", defer_build=True)
 

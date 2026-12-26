@@ -43,7 +43,7 @@ The Secrets Tool Service is one of **21 core services** in the CIRIS architectur
 
 ### Core Tools
 
-1. **`recall_secret`** - Secure retrieval of stored secrets with full audit trail
+1. **`recall_secret`** - Says whether a key somebody wrote in the chat is still there, and how to use it. Never returns the key
 2. **`update_secrets_filter`** - Dynamic configuration of secret detection patterns
 3. **`self_help`** - Access to agent experience documentation for capability guidance
 
@@ -59,21 +59,20 @@ TimeServiceProtocol      # Timestamp generation and correlation IDs
 
 ### 1. RECALL_SECRET Tool
 
-**Purpose**: Secure retrieval of previously stored secrets with full audit logging.
+**Purpose**: Check that a key is still there and get the reference to pass to a tool. The value is filled in when that tool runs, and only in a task of the person who wrote the key (CIRISAgent#940).
 
 **Parameters**:
 ```json
 {
-  "secret_uuid": "string",    // Required: UUID of secret to retrieve
-  "purpose": "string",        // Required: Audit reason for access
-  "decrypt": "boolean"        // Optional: Return decrypted value (default: false)
+  "secret_uuid": "string",    // Required: the UUID in {SECRET:<uuid>:...}
+  "purpose": "string"         // Required: what the key is needed for
 }
 ```
 
 **Behavior**:
-- Validates secret exists before retrieval
-- Creates `SecretContext` for complete audit trail
-- Returns existence confirmation or decrypted value based on `decrypt` flag
+- Takes the person from the task the call is for, never from the model
+- Answers with the reference and how to use it, or that there is no such key from this person
+- Never returns the value
 - Tracks successful retrievals in service metrics
 
 **Security Features**:
@@ -107,17 +106,12 @@ TimeServiceProtocol      # Timestamp generation and correlation IDs
 **Parameters**: None required
 
 **Behavior**:
-- Reads `/docs/agent_experience.md` directly from filesystem
-- Returns complete document content with metadata
-- Provides agents with comprehensive understanding of their capabilities
-- Essential for autonomous operation and self-directed learning
+- Reads `ciris_engine/data/agent_experience.txt`, which ships with the package
+- Returns the whole text with its length
 
-**Document Contents**:
-- Agent identity and self-awareness guidance
-- Graph memory system documentation
-- Decision making architecture (DMAs)
-- Epistemic faculties and cognitive tools
-- Complete action repertoire specifications
+**What is in it**: what the agent is and is not (CC 1.13.2: a conscience, not a consciousness), how an answer comes
+about, its actions, its memory, what only others can change, and what is closed to it. It says what the code does, in
+plain words, because the agent repeats it to people: a change of one of these changes the text too.
 
 ## Protocol Implementation
 
@@ -207,7 +201,7 @@ secrets_tool = SecretsToolService(
 - **Capabilities Metadata**: `{"adapter": "secrets", "tool_count": 3}`
 
 ### Environment Requirements
-- Access to `docs/agent_experience.md` for self_help functionality
+- `ciris_engine/data/agent_experience.txt` for self_help (part of the package)
 - Functional SecretsService with encryption/decryption capabilities
 - TimeServiceProtocol for correlation ID generation
 
@@ -235,7 +229,7 @@ test_get_metrics_error_handling()      # Error resilience
 ### Mock Requirements
 - `SecretsService` with `retrieve_secret()` method
 - `TimeServiceProtocol` with `now()` method
-- Filesystem access for `docs/agent_experience.md`
+- `ciris_engine/data/agent_experience.txt`, part of the package
 
 ## Development Guidelines
 
@@ -273,7 +267,7 @@ test_get_metrics_error_handling()      # Error resilience
 - Validate service dependencies registration
 
 **Self-Help Tool Failing**:
-- Confirm `docs/agent_experience.md` exists and is readable
+- Confirm `ciris_engine/data/agent_experience.txt` exists and is readable
 - Check filesystem permissions
 - Verify working directory is project root
 

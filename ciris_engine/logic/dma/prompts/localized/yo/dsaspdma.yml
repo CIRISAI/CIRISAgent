@@ -93,7 +93,9 @@ response_format: |
   - "secondary_need_categories": atokọ aṣayan ti awọn iye taxonomy afikun
   - "rights_basis": atokọ awọn label ipilẹ ẹtọ kukuru
   - "domain_hint": enum domain ti o ni iwe-aṣẹ ti kii ṣe dandan nigbati olutọju amọja ti o ni iwe-aṣẹ ba nilo kedere
-  - "defer_until": ISO timestamp override ti kii ṣe dandan ti akoko ba yẹ ki o yipada
+  - "defer_until": àmì àkókò ISO 8601 tí kò pọn dandan (àpẹẹrẹ "2025-01-20T15:00:00Z") tí iṣẹ́ náà yóò tún bẹ̀rẹ̀ fúnra rẹ̀. Fi í sí i nìkan nígbà tí DEFER yìí bá dá lórí àkókò; yíyan ìṣe kì í fi í sí i, nítorí náà ibí ni a ti ń pinnu rẹ̀
+  - "proposed_amendment": kò pọn dandan. Nìkan nígbà tí DEFER yìí bá ń bẹ ALÁṢẸ ỌLỌ́GBỌ́N láti yí ìdánimọ̀ AṢOJÚ fúnra rẹ̀ padà: ọ̀rọ̀ tí a óò fi kún un, gẹ́gẹ́ bí a óò ṣe fọwọ́ sí i tí a óò sì kọ ọ́ gan-an. Bí ìbéèrè náà bá fúnni ní ọ̀rọ̀ náà (nínú àmì àyọlò, tàbí láàárín àwọn àmì), ọ̀rọ̀ náà bí a ṣe fúnni, láìfi ohunkóhun kún un ṣáájú tàbí lẹ́yìn rẹ̀ àti láìtún ohunkóhun sọ lọ́nà mìíràn. Kì í ṣe gbogbo ìdánimọ̀ AṢOJÚ pẹ̀lú ìyípadà náà nínú rẹ̀: a máa ń kọ àtúnṣe sí ẹ̀gbẹ́ ìdánimọ̀, ìdánimọ̀ náà sì wà bí ó ṣe wà. Bí ìbéèrè náà kò bá fúnni ní ọ̀rọ̀, gbólóhùn kúkúrú kan nípa ìyípadà náà. Bí bẹ́ẹ̀ kọ́, yọ ọ́ kúrò
+  - "m1_justification": ó pọn dandan nígbàkígbà tí proposed_amendment bá wà: gbólóhùn kan tàbí méjì nípa bí ìyípadà yìí ṣe ń sin Góńgó Gíga M-1, Ìbáramu Tó Ń Bá Ipò Mu: àwọn ipò tí ó lè pẹ́, nínú èyí tí onírúurú ẹ̀dá tí ó ní ìmọ̀lára lè lépa ìgbéga ara wọn, láìtẹ òmìnira, ìdájọ́ òdodo, tàbí agbára àyíká láti padà bọ̀ sípò mọ́lẹ̀. ALÁṢẸ ỌLỌ́GBỌ́N ń kà á lẹ́gbẹ̀ẹ́ ọ̀rọ̀ náà gan-an, a sì ń lo ìyípadà náà nípasẹ̀ àwọn ẹ̀rí-ọkàn rẹ nìkan. Bí bẹ́ẹ̀ kọ́, yọ ọ́ kúrò
 
   Apẹẹrẹ:
   {{"reason_summary": "Atunyẹwo ofin ti o ni iwe-aṣẹ nilo ṣaaju fifun itọsọna ilana.", "operational_reason": "licensed_domain_required", "primary_need_category": "justice_and_legal_agency", "secondary_need_categories": ["identity_and_civic_participation"], "rights_basis": ["fair_trial", "access_to_justice", "legal_aid_and_effective_remedy"], "domain_hint": "LEGAL"}}

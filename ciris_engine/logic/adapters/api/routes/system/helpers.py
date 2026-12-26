@@ -20,6 +20,7 @@ from ciris_engine.schemas.services.core.runtime import ProcessorStatus
 from ciris_engine.schemas.types import JSONDict
 
 from ...constants import ERROR_RUNTIME_CONTROL_SERVICE_NOT_AVAILABLE, ERROR_SHUTDOWN_SERVICE_NOT_AVAILABLE
+from ...forwarded import came_by_the_node
 from .schemas import RuntimeControlResponse, ServiceStatus
 
 logger = logging.getLogger(__name__)
@@ -623,12 +624,20 @@ async def execute_state_action(runtime_control: Any) -> RuntimeControlResponse:
     queue_status = await runtime_control.get_processor_queue_status()
     actual_queue_depth = queue_status.queue_size if queue_status else 0
 
+    from ciris_engine.logic.processors.core.step_decorators import next_waiting_step
+
+    paused = status.processor_status == ProcessorStatus.PAUSED
+    waiting = next_waiting_step() if paused else None
+    step = waiting.step_point.value if waiting else None
     return RuntimeControlResponse(
         success=True,
         message="Current runtime state retrieved",
-        processor_state="paused" if status.processor_status == ProcessorStatus.PAUSED else "active",
+        processor_state="paused" if paused else "active",
         cognitive_state=status.cognitive_state or "UNKNOWN",
         queue_depth=actual_queue_depth,
+        current_step=step,
+        current_step_schema=_build_step_schema(step) if step else None,
+        selected_action=waiting.selected_action if waiting else None,
     )
 
 
@@ -916,7 +925,16 @@ async def execute_shutdown(shutdown_service: Any, runtime: Any, force: bool, rea
 
 
 def is_localhost_request(request: Request) -> bool:
-    """Check if request originates from localhost (safe for unauthenticated shutdown)."""
+    """Whether a program on this device sends it, one that needs no session to stop the agent.
+
+    A web page open in a browser on this device comes from localhost too. A browser names the page it asks for in
+    `Origin`; the app and its services send no such header.
+
+    What the node hands on comes from localhost as well, whoever asked the node. The node answers the app's own request
+    to stop by itself and hands on none; one that arrives here has been spelled so that the node didn't know it.
+    """
+    if request.headers.get("origin") is not None or came_by_the_node(request.headers):
+        return False
     client_host = request.client.host if request.client else None
     # Accept localhost variants: 127.0.0.1, ::1, localhost
     return client_host in ("127.0.0.1", "::1", "localhost", None)

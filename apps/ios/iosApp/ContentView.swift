@@ -1254,6 +1254,27 @@ struct ComposeViewWithAuth: UIViewControllerRepresentable {
 struct ComposeViewWithAuthAndStore: UIViewControllerRepresentable {
     @ObservedObject var storeKitManager: StoreKitManager
 
+    /// What a purchase came to, as the shared code takes it
+    private static func bridged(_ result: PurchaseResult) -> StoreKitPurchaseResultBridge {
+        switch result {
+        case .success(let creditsAdded, let newBalance):
+            return StoreKitPurchaseResultBridge.companion.success(
+                creditsAdded: Int32(creditsAdded),
+                newBalance: Int32(newBalance)
+            )
+        case .cancelled:
+            return StoreKitPurchaseResultBridge.companion.cancelled()
+        case .pending:
+            return StoreKitPurchaseResultBridge.companion.pending()
+        case .notTaken:
+            return StoreKitPurchaseResultBridge.companion.notTaken()
+        case .storeSilent:
+            return StoreKitPurchaseResultBridge.companion.storeSilent()
+        case .notRedeemed(let status):
+            return StoreKitPurchaseResultBridge.companion.notRedeemed(status: Int32(status))
+        }
+    }
+
     func makeUIViewController(context: Context) -> UIViewController {
         NSLog("[ComposeViewWithAuthAndStore] makeUIViewController called - setting up Apple Sign-In and StoreKit callbacks")
 
@@ -1354,37 +1375,22 @@ struct ComposeViewWithAuthAndStore: UIViewControllerRepresentable {
                     // Find the product - match exact ID or fully-qualified StoreKit ID containing the short ID
                     guard let product = self.storeKitManager.products.first(where: { $0.id == productId || $0.id.contains(productId) }) else {
                         NSLog("[ComposeViewWithAuthAndStore] Product not found: \(productId), available: \(self.storeKitManager.products.map { $0.id })")
-                        callback(StoreKitPurchaseResultBridge.companion.failed(error: "Product not found"))
+                        callback(StoreKitPurchaseResultBridge.companion.notTaken())
                         return
                     }
 
-                    do {
-                        let result = try await self.storeKitManager.purchase(product, appleIDToken: appleIDToken)
+                    let result = await self.storeKitManager.purchase(product, appleIDToken: appleIDToken)
+                    callback(Self.bridged(result))
+                }
+            },
+            onRedeemUnfinished: { appleIDToken, callback in
+                NSLog("[ComposeViewWithAuthAndStore] onRedeemUnfinished LAMBDA INVOKED")
 
-                        switch result {
-                        case .success(let creditsAdded, let newBalance):
-                            NSLog("[ComposeViewWithAuthAndStore] Purchase success: +\(creditsAdded) credits, balance: \(newBalance)")
-                            callback(StoreKitPurchaseResultBridge.companion.success(
-                                creditsAdded: Int32(creditsAdded),
-                                newBalance: Int32(newBalance)
-                            ))
-
-                        case .cancelled:
-                            NSLog("[ComposeViewWithAuthAndStore] Purchase cancelled")
-                            callback(StoreKitPurchaseResultBridge.companion.cancelled())
-
-                        case .pending:
-                            NSLog("[ComposeViewWithAuthAndStore] Purchase pending")
-                            callback(StoreKitPurchaseResultBridge.companion.pending())
-
-                        case .failed(let error):
-                            NSLog("[ComposeViewWithAuthAndStore] Purchase failed: \(error)")
-                            callback(StoreKitPurchaseResultBridge.companion.failed(error: error))
-                        }
-                    } catch {
-                        NSLog("[ComposeViewWithAuthAndStore] Purchase error: \(error)")
-                        callback(StoreKitPurchaseResultBridge.companion.failed(error: error.localizedDescription))
+                Task { @MainActor in
+                    self.storeKitManager.onRedeemedLater = { result in
+                        callback(Self.bridged(result))
                     }
+                    await self.storeKitManager.redeemUnfinished(appleIDToken: appleIDToken)
                 }
             },
             isStoreLoading: {

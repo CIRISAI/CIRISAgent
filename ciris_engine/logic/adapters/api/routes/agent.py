@@ -23,6 +23,8 @@ from ciris_engine.logic.adapters.api.api_attachments import (
     refusal_note,
 )
 from ciris_engine.logic.adapters.base_observer import BillingServiceError, CreditCheckFailed, CreditDenied
+from ciris_engine.logic.buses.communication_bus import EDGE_CHANNEL_PREFIX, REDDIT_CHANNEL_PREFIX
+from ciris_engine.logic.infrastructure.handlers.shared_helpers import has_valid_adapter_prefix
 from ciris_engine.schemas.api.agent import AgentLineage, MessageContext, ServiceAvailability
 from ciris_engine.schemas.api.auth import ROLE_PERMISSIONS, AuthContext, Permission, UserRole
 from ciris_engine.schemas.api.responses import SuccessResponse
@@ -37,7 +39,14 @@ from ..constants import (
     ERROR_MEMORY_SERVICE_NOT_AVAILABLE,
     ERROR_MESSAGE_HANDLER_NOT_CONFIGURED,
 )
-from ._common import RESPONSES_402_403_503, RESPONSES_500, RESPONSES_503, AuthObserverDep, derive_credit_account
+from ._common import (
+    RESPONSES_402_403_503,
+    RESPONSES_500,
+    RESPONSES_503,
+    AuthObserverDep,
+    derive_credit_account,
+    is_own_room,
+)
 
 if TYPE_CHECKING:
     from ciris_engine.schemas.runtime.models import Task
@@ -370,6 +379,29 @@ async def _process_request_attachments(body: InteractRequest | MessageRequest) -
     )
 
 
+def _room_for(auth: AuthContext, body: InteractRequest | MessageRequest) -> str:
+    """The room a message goes to: the caller's own, or one the request names.
+
+    What is said in a room comes with that room's history, and the answer is written there. So an admin may name any,
+    as benchmarks do to have a fresh one per message; anyone else gets a room of that name for themselves alone, and
+    is refused one that is somebody else's: another person's, or a channel of Discord or of another adapter.
+    """
+    own = f"api_{auth.user_id}"
+    named = body.context.channel_id if body.context else None
+    if not named:
+        return own
+    if auth.role.has_permission(UserRole.ADMIN) or named in (own, auth.user_id) or named.startswith(f"{own}_"):
+        return named
+    # Before the look at its end: Reddit's adapter reads the post from the beginning and leaves the rest alone.
+    if (
+        has_valid_adapter_prefix(named)
+        or named.isdigit()
+        or named.startswith((REDDIT_CHANNEL_PREFIX, EDGE_CHANNEL_PREFIX))
+    ):
+        raise HTTPException(status_code=403, detail="This room is not yours")
+    return named if is_own_room(auth.user_id, named) else f"{named}@{auth.user_id}"
+
+
 async def _create_interaction_message(
     auth: AuthContext,
     body: InteractRequest | MessageRequest,
@@ -378,12 +410,7 @@ async def _create_interaction_message(
 ) -> Tuple[str, str, IncomingMessage]:
     """Create message ID, channel ID, and IncomingMessage for interaction."""
     message_id = str(uuid.uuid4())
-    # Use custom channel_id from context if provided, otherwise user-specific channel
-    # This allows benchmarks and A2A adapters to use unique channels per message
-    if body.context and body.context.channel_id:
-        channel_id = body.context.channel_id
-    else:
-        channel_id = f"api_{auth.user_id}"  # User-specific channel
+    channel_id = _room_for(auth, body)
 
     if attachments is None:
         attachments = await _process_request_attachments(body)
@@ -2031,6 +2058,8 @@ async def get_status(request: Request, auth: AuthObserverDep) -> SuccessResponse
 
         # Build comprehensive status
         status = await _build_agent_status(request, cognitive_state, uptime, messages_processed, runtime)
+        if not auth.role.has_permission(UserRole.ADMIN):
+            status.current_task = None  # the words of whoever the agent is answering
         return SuccessResponse(data=status)
 
     except Exception as e:
@@ -2326,7 +2355,8 @@ async def get_channels(request: Request, auth: AuthObserverDep) -> SuccessRespon
     """
     List active communication channels.
 
-    Get all channels where the agent is currently active or has been active.
+    Get all channels where the agent is currently active or has been active. Below ADMIN only the caller's own: a
+    room's name is its person's id, or a channel of an adapter the owner has set up.
     """
     try:
         channels = []
@@ -2338,6 +2368,8 @@ async def get_channels(request: Request, auth: AuthObserverDep) -> SuccessRespon
         # Get channels from dynamically loaded adapters
         dynamic_channels = await _get_channels_from_dynamic_adapters(runtime, request)
         channels.extend(dynamic_channels)
+        if not auth.role.has_permission(UserRole.ADMIN):
+            channels = [c for c in channels if is_own_room(auth.user_id, c.channel_id)]
 
         # Add default API channels
         _add_default_api_channels(channels, request, auth)

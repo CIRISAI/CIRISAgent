@@ -55,7 +55,7 @@ from __future__ import annotations
 import json
 import logging
 import re
-from typing import Dict, Iterable, Optional, Tuple
+from typing import Any, Dict, Iterable, Optional, Tuple
 from urllib.parse import quote
 
 import httpx
@@ -251,7 +251,7 @@ async def forward_to_node(path: str, request: Request) -> Response:
     body = await request.body()
 
     try:
-        async with httpx.AsyncClient(timeout=_TIMEOUT_SECONDS, verify=shared_ssl_context()) as client:
+        async with httpx.AsyncClient(timeout=_TIMEOUT_SECONDS, verify=shared_ssl_context(), trust_env=False) as client:
             upstream = await client.request(
                 request.method,
                 url,
@@ -330,6 +330,7 @@ async def forward_socket_to_node(websocket: WebSocket, path: str) -> None:
     close reaches the app with its code. A refused upgrade answers the node's own status (401 without a ticket).
     """
     import asyncio
+    import inspect
 
     from websockets.asyncio.client import connect
     from websockets.exceptions import ConnectionClosed, InvalidStatus
@@ -347,6 +348,8 @@ async def forward_socket_to_node(websocket: WebSocket, path: str) -> None:
     auth = websocket.headers.get("authorization")
     headers = from_whom(_forwardable_headers([("Authorization", auth)] if auth else []), websocket.client)
     subprotocols = [p.strip() for p in websocket.headers.get("sec-websocket-protocol", "").split(",") if p.strip()]
+    # websockets takes the machine's proxy for 127.0.0.1 too, from 15.0 on, which is also when it can be told not to.
+    directly: Dict[str, Any] = {"proxy": None} if "proxy" in inspect.signature(connect.__init__).parameters else {}
     try:
         upstream = await connect(
             url,
@@ -355,6 +358,7 @@ async def forward_socket_to_node(websocket: WebSocket, path: str) -> None:
             max_size=None,
             open_timeout=_SOCKET_OPEN_TIMEOUT_SECONDS,
             ping_interval=None,  # the app and the node keep their own liveness; this hop adds none
+            **directly,
         )
     except InvalidStatus as refused:
         await _deny(websocket, refused.response.status_code, "The node refused the socket.")

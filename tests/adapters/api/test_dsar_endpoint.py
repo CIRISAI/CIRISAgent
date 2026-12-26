@@ -11,7 +11,7 @@ from fastapi import status
 from fastapi.testclient import TestClient
 
 from ciris_engine.logic.adapters.api.app import create_app
-from ciris_engine.logic.adapters.api.auth import get_current_user
+from ciris_engine.logic.adapters.api.auth import get_current_user, optional_current_user
 from ciris_engine.logic.adapters.api.models import TokenData
 from ciris_engine.logic.adapters.api.routes import dsar
 
@@ -26,6 +26,7 @@ def client(test_db):
         return TokenData(username="admin", email="admin@test.com", role="ADMIN")
 
     app.dependency_overrides[get_current_user] = mock_get_current_user
+    app.dependency_overrides[optional_current_user] = mock_get_current_user  # answered at once: an admin asks
     return TestClient(app)
 
 
@@ -222,7 +223,7 @@ class TestDSARAutomation:
 
     @patch("ciris_engine.logic.adapters.api.routes.dsar.DSARAutomationService")
     def test_access_request_instant_automation(self, mock_dsar_service, client):
-        """Test that access requests are automated for users with consent records."""
+        """An admin's access request is answered at once for a user with a consent record (who else: test_dsar_who_asks)."""
         from ciris_engine.schemas.consent.core import (
             ConsentCategory,
             ConsentImpactReport,
@@ -288,7 +289,7 @@ class TestDSARAutomation:
 
     @patch("ciris_engine.logic.adapters.api.routes.dsar.DSARAutomationService")
     def test_export_request_instant_automation(self, mock_dsar_service, client):
-        """Test that export requests return instant data packages."""
+        """An admin's export request returns the package at once (who else: test_dsar_who_asks)."""
         from ciris_engine.schemas.consent.core import DSARExportFormat, DSARExportPackage
 
         # Mock instant export response

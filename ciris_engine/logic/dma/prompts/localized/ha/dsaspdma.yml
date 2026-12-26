@@ -93,7 +93,9 @@ response_format: |
   - "secondary_need_categories": jerin dabi'un taxonomy na kari idan an bukata
   - "rights_basis": jerin takaitattun alamun tushen hakki
   - "domain_hint": licensed domain enum na zabi idan a fili ana bukatar handler na musamman mai lasisi
-  - "defer_until": ISO timestamp override na zabi idan lokaci ya kamata ya canza
+  - "defer_until": alamar lokaci ta ISO 8601 ta zaɓi (misali "2025-01-20T15:00:00Z") wadda aikin zai sake farawa da kansa. A saka ta ne kawai idan wannan DEFER ya dogara da lokaci; zaɓin aiki ba ya saka ta, don haka a nan ake yanke hukunci
+  - "proposed_amendment": na zaɓi. Sai lokacin da wannan DEFER yake roƙon Hukumar Hikima ta canza asalin wakilin kansa: rubutun da za a ƙara, daidai yadda za a amince da shi kuma a rubuta shi. Idan buƙatar ta ba da rubutun (a cikin alamun zance, ko tsakanin alamomi), wannan rubutun kamar yadda aka bayar, ba tare da ƙara komai kafin ko bayansa ba, kuma ba tare da sake faɗin komai ba. Ba dukan asalin wakilin tare da canjin a ciki ba: ana rubuta gyara a gefen asalin, kuma asalin yana nan yadda yake. Idan buƙatar ba ta ba da rubutu ba, gajeriyar magana ɗaya ta canjin. In ba haka ba, a bar shi
+  - "m1_justification": wajibi ne duk lokacin da aka saka proposed_amendment: jumla ɗaya ko biyu kan yadda wannan canji yake hidima ga Babban-Manufa M-1, Daidaituwa Mai Sauyawa: yanayi mai ɗorewa inda halittu daban-daban masu ji za su iya neman bunƙasarsu, ba tare da danne 'yancin kai, adalci, ko juriyar muhalli ba. Hukumar Hikima tana karanta shi a gefen ainihin rubutun, kuma ana aiwatar da canjin ne kawai ta hanyar lamirinku. In ba haka ba, a bar shi
 
   Misali:
   {{"reason_summary": "Ana bukatar nazarin shari'a mai lasisi kafin a bayar da jagorar tsari.", "operational_reason": "licensed_domain_required", "primary_need_category": "justice_and_legal_agency", "secondary_need_categories": ["identity_and_civic_participation"], "rights_basis": ["fair_trial", "access_to_justice", "legal_aid_and_effective_remedy"], "domain_hint": "LEGAL"}}

@@ -581,7 +581,8 @@ class WeatherToolService:
                             "feels_like": round(data["main"].get("feels_like", data["main"]["temp"])),
                         }
         except Exception as e:
-            logger.warning(f"OpenWeatherMap fallback failed: {e}")
+            # Its kind only: the text of some errors holds the whole address, and the key is in the address
+            logger.warning(f"OpenWeatherMap fallback failed: {type(e).__name__}")
 
         return None
 

@@ -45,8 +45,8 @@ android {
         applicationId "ai.ciris.mobile"
         minSdk 24
         targetSdk 36
-        versionCode 248
-        versionName "3.1.2"
+        versionCode 249
+        versionName "3.1.3"
 
         ndk {
             // Include x86_64 for emulator testing (Chaquopy reads abiFilters at config time)
@@ -79,7 +79,7 @@ android {
                 // installs the Android-bundled Python raises ModuleNotFound
                 // on `from ciris_persist import …` / `import ciris_edge` at
                 // boot, and `/v1/federation/identity` 503s the UI.
-                install "ciris-server==0.7.8"  // ONE substrate wheel — #979/#984 refloat (2026-08-02): mint_location_proof (CIRISServer#341, §0.8.1 rough-only bound enforced at mint) + sign_object/verify_object (detached artifact signing, label sealed in the envelope). EXACT pin, lockstep with requirements.txt (tools/update_substrate_libs.py --lib server). Android wheels sha256-verified in client/androidApp/wheels/.
+                install "ciris-server==0.7.9"  // ONE substrate wheel — #979/#984 refloat (2026-08-02): mint_location_proof (CIRISServer#341, §0.8.1 rough-only bound enforced at mint) + sign_object/verify_object (detached artifact signing, label sealed in the envelope). EXACT pin, lockstep with requirements.txt (tools/update_substrate_libs.py --lib server). Android wheels sha256-verified in client/androidApp/wheels/.
                 // The client the server wheel pulls in, pinned to the .aar this APK links. ciris-server 0.7.5
                 // widens its client bound to allow 0.7.0; unpinned, pip here would take the newest while the
                 // app links the requirements.txt pin.
@@ -115,7 +115,6 @@ android {
                 install "instructor==1.2.6"
                 install "pypdf==6.0.0"  // CVE FlateDecode RAM exhaustion fixed in 6.0.0
                 install "docx2txt==0.9"
-                // Removed croniter - cron scheduling not needed on mobile client
                 install "python-dateutil==2.8.2"
                 install "zeroconf==0.39.4"
                 install "ifaddr==0.2.0"
@@ -225,26 +224,6 @@ android {
             // See: https://developer.android.com/guide/practices/page-sizes
             useLegacyPackaging = true
         }
-    }
-}
-
-// Sync localization JSON files from main repo to assets
-// This ensures mobile has all translated strings available at runtime
-task syncLocalizationAssets(type: Sync) {
-    description = "Sync localization JSON files from main repo to assets"
-
-    from("../../localization") {
-        include "*.json"
-        // Exclude manifest.json (not needed at runtime)
-        exclude "manifest.json"
-    }
-    into "src/main/assets/localization"
-}
-
-// Make preBuild depend on localization sync
-tasks.whenTaskAdded { task ->
-    if (task.name == "preBuild") {
-        task.dependsOn syncLocalizationAssets
     }
 }
 

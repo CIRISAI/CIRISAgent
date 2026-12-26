@@ -7,12 +7,15 @@ window never starts an agent, only a bare node, which would leave the person wit
 Only a reset starts it again. A stop the person asked for, a crash, or a stop for an upgrade leaves it stopped.
 """
 
+import http.client
+import os
 import subprocess
 import sys
 import threading
 from pathlib import Path
 from typing import Callable, List, Optional
 
+WINDOWS = os.name == "nt"
 POLL_SECS = 1.0
 #: The window's own erase (Reset on the sign-in screen) deletes the home's files one by one after the process ends.
 #: Starting into that would write files it is about to delete: wait until the home has been still this long.
@@ -24,6 +27,43 @@ def _entries(home: Path) -> List[str]:
         return sorted(p.name for p in home.iterdir())
     except OSError:
         return []
+
+
+def ask_to_stop(port: int) -> bool:
+    """Ask the agent on this device to stop. True when it says that it does."""
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    try:
+        connection.request("POST", "/v1/system/local-shutdown", body=b"")
+        return connection.getresponse().status in (200, 202)
+    except (OSError, http.client.HTTPException):
+        return False
+    finally:
+        connection.close()
+
+
+def _ended(process: "subprocess.Popen[bytes]", within_secs: float) -> bool:
+    try:
+        process.wait(timeout=within_secs)
+        return True
+    except subprocess.TimeoutExpired:
+        return False
+
+
+def end(process: "subprocess.Popen[bytes]", port: int, deadline_secs: float) -> None:
+    """Have the agent stop, and end its process when it doesn't.
+
+    `terminate()` is a signal the agent answers with a stop of its own, except on Windows. There it ends the process
+    where it stands, and the node with it: whatever it was writing, and its links to others, which only notice when it
+    has been silent for a while. So on Windows the agent is asked first, by the route the app uses on phones.
+    """
+    if process.poll() is not None:
+        return
+    if WINDOWS and ask_to_stop(port) and _ended(process, deadline_secs):
+        return
+    process.terminate()
+    if not _ended(process, deadline_secs):
+        print(f"Server did not stop within {deadline_secs:.0f}s; ending it.", file=sys.stderr)
+        process.kill()
 
 
 class DesktopServer:

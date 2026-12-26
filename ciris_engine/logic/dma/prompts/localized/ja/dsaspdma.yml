@@ -93,7 +93,9 @@ response_format: |
   - "secondary_need_categories": 追加の分類値の任意リスト
   - "rights_basis": 短い権利根拠ラベルのリスト
   - "domain_hint": 専門の認可担当者が明確に必要な場合の任意の認可ドメイン enum
-  - "defer_until": タイミングを変更すべき場合の任意の ISO タイムスタンプ上書き
+  - "defer_until": タスクが自動的に再開する時刻を示す任意の ISO 8601 タイムスタンプ（例："2025-01-20T15:00:00Z"）。この DEFER が時間に基づく場合にのみ設定してください。アクション選択では設定されないため、ここで決定します
+  - "proposed_amendment": 任意。この DEFER が賢明な権威にエージェント自身のアイデンティティの変更を求める場合のみ：追加するテキストを、承認され書き込まれるとおりに正確に記します。依頼にテキストが示されている場合（引用符内、またはマーカーの間）は、そのテキストをそのまま、前後に何も加えず、何も言い換えずに記します。変更を組み込んだエージェントのアイデンティティ全体ではありません：修正はアイデンティティの横に書き加えられ、アイデンティティ自体はそのまま残ります。依頼にテキストがない場合は、変更を述べる短い一文を記します。それ以外の場合は省略してください
+  - "m1_justification": proposed_amendment を設定する場合は必須：この変更がメタゴール M-1、すなわち適応的一貫性にどう資するかを述べる一、二文。適応的一貫性とは、多様な感覚ある存在が、自律、正義、生態系の回復力を損なうことなく、それぞれの繁栄を追求できる持続可能な条件です。賢明な権威はこれを正確なテキストと並べて読み、変更はあなたの良心を経てのみ適用されます。それ以外の場合は省略してください
 
   例:
   {{"reason_summary": "手続き上の案内を行う前に、認可された法的レビューが必要です。", "operational_reason": "licensed_domain_required", "primary_need_category": "justice_and_legal_agency", "secondary_need_categories": ["identity_and_civic_participation"], "rights_basis": ["fair_trial", "access_to_justice", "legal_aid_and_effective_remedy"], "domain_hint": "LEGAL"}}

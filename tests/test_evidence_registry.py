@@ -8,7 +8,9 @@ pointer can never silently rot.
 
 from __future__ import annotations
 
+import hashlib
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -47,3 +49,13 @@ def test_manifest_present_and_well_formed() -> None:
         cols = row.split("\t")
         assert len(cols) == 5, f"bad column count: {row!r}"
         assert cols[4] in KNOWN_STATUSES, f"unknown status {cols[4]!r} in {row!r}"
+
+
+def test_the_trace_schema_hashes_are_those_of_the_files() -> None:
+    """The constitution pins the trace schema by the sha256 written here (CLM-trace-schema-pinned, #1249)."""
+    text = (ROOT / "evidence" / "cc_impl.tsv").read_text(encoding="utf-8")
+    named = re.findall(r"^#\s+(trace_format_v[0-9_]+\.json).*\n#\s+sha256 ([0-9a-f]{64})$", text, re.MULTILINE)
+    schemas = ROOT / "ciris_adapters" / "ciris_accord_metrics" / "schemas"
+    assert {name for name, _ in named} >= {"trace_format_v4_0_0.json", "trace_format_v4_1_0.json"}
+    for name, digest in named:
+        assert hashlib.sha256((schemas / name).read_bytes()).hexdigest() == digest, name

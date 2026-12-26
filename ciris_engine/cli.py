@@ -217,7 +217,8 @@ def _wait_for_server_health(
     import json
     import time
     import urllib.error
-    import urllib.request
+
+    from ciris_engine.logic.utils.direct import open_direct
 
     # Use startup-status endpoint - available during boot, unauthenticated
     status_url = f"{server_url}/v1/system/startup-status"
@@ -232,7 +233,7 @@ def _wait_for_server_health(
 
         attempt += 1
         try:
-            with urllib.request.urlopen(status_url, timeout=3) as resp:
+            with open_direct(status_url, timeout=3) as resp:
                 if resp.status == 200:
                     body = resp.read().decode("utf-8")
                     data = json.loads(body).get("data", {})
@@ -286,7 +287,7 @@ def _run_desktop_mode() -> None:
 
     # Start server in background (show output for debugging). Propagate the
     # UTF-8 stdio intent so the child main.py doesn't crash on cp1252 consoles.
-    from ciris_engine.desktop_server import DesktopServer
+    from ciris_engine.desktop_server import DesktopServer, end
     from ciris_engine.logic.utils.path_resolution import get_ciris_home
 
     from ciris_engine.upgrade import STOP_DEADLINE_SECS, register_running, start_watch
@@ -391,17 +392,12 @@ def _run_desktop_mode() -> None:
                 server_proc.wait(timeout=STOP_DEADLINE_SECS)
             except subprocess.TimeoutExpired:
                 pass
-        server_proc.terminate()
-        try:
-            # The agent's SIGTERM path is a consented shutdown: a shutdown thought
-            # that goes through the DMAs, so it needs an LLM round. 5 s killed it
-            # mid-thought on every window close (2026-12-15: SIGTERM 10:35:23, gone
-            # by 10:35:27), leaving a PROCESSING shutdown thought the next boot had
-            # to reclaim. Same deadline as a stop for upgrade.
-            server_proc.wait(timeout=STOP_DEADLINE_SECS)
-        except subprocess.TimeoutExpired:
-            print(f"Server did not stop within {STOP_DEADLINE_SECS:.0f}s; ending it.", file=sys.stderr)
-            server_proc.kill()
+        # The agent's SIGTERM path is a consented shutdown: a shutdown thought
+        # that goes through the DMAs, so it needs an LLM round. 5 s killed it
+        # mid-thought on every window close (2026-12-15: SIGTERM 10:35:23, gone
+        # by 10:35:27), leaving a PROCESSING shutdown thought the next boot had
+        # to reclaim. Same deadline as a stop for upgrade.
+        end(server_proc, port, STOP_DEADLINE_SECS)
 
     sys.exit(exit_code)
 

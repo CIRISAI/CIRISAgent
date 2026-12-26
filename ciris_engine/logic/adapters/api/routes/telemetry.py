@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, field_serializer
 
+from ciris_engine.schemas.api.auth import UserRole
 from ciris_engine.schemas.api.responses import ResponseMetadata, SuccessResponse
 from ciris_engine.schemas.api.telemetry import (
     APIResponseThoughtStep,
@@ -148,8 +149,12 @@ class LogsResponse(BaseModel):
     """System logs response."""
 
     logs: List[LogEntryResponse] = Field(..., description="Log entries")
-    total: int = Field(..., description="Total matching logs")
-    has_more: bool = Field(False, description="More logs available")
+    total: int = Field(..., description="Matching entries found. When has_more is true there are at least so many")
+    has_more: bool = Field(
+        False,
+        description="There are older ones: ask again with end_time set to the time of the last one here. The newest "
+        "10,000 lines of each file are searched; GET /logs/download has more",
+    )
 
 
 class TelemetryQuery(BaseModel):
@@ -656,6 +661,8 @@ async def get_otlp_telemetry(
     - traces: Distributed traces with spans
     - logs: Structured log records
 
+    Metrics take any session, traces and logs an admin's.
+
     Returns OTLP JSON formatted data compatible with OpenTelemetry v1.7.0 specification.
     """
 
@@ -663,6 +670,8 @@ async def get_otlp_telemetry(
         raise HTTPException(
             status_code=400, detail=f"Invalid signal type: {signal}. Must be one of: metrics, traces, logs"
         )
+    if signal != "metrics" and not auth.role.has_permission(UserRole.ADMIN):
+        raise HTTPException(status_code=403, detail="Traces and logs take an admin, as on their own routes")
 
     try:
         if signal == "metrics":
@@ -684,10 +693,13 @@ async def get_telemetry_overview(request: Request, auth: AuthObserverDep) -> Suc
     """
     System metrics summary.
 
-    Comprehensive overview combining telemetry, visibility, incidents, and resource usage.
+    Comprehensive overview combining telemetry, visibility, incidents, and resource usage. `current_task` holds the
+    words of whoever the agent is answering, so it is null below ADMIN.
     """
     try:
         overview = await _get_system_overview(request)
+        if not auth.role.has_permission(UserRole.ADMIN):
+            overview.current_task = None
         return SuccessResponse(
             data=overview,
             metadata=ResponseMetadata(
@@ -1262,7 +1274,7 @@ def _build_trace_from_audit_entries(trace_id: str, entries: List[Any]) -> Reason
 @router.get("/traces", response_model=None, responses=RESPONSES_500_503)
 async def get_reasoning_traces(
     request: Request,
-    auth: AuthObserverDep,
+    auth: AuthAdminDep,
     limit: int = Query(10, ge=1, le=100, description="Maximum traces to return"),
     start_time: Optional[datetime] = Query(None, description=DESC_START_TIME),
     end_time: Optional[datetime] = Query(None, description=DESC_END_TIME),
@@ -1271,6 +1283,8 @@ async def get_reasoning_traces(
     Reasoning traces.
 
     Get reasoning traces showing agent thought processes and decision-making.
+
+    ADMIN and above: a trace is of what somebody asked, and this list is of everybody's.
     """
     # These services MUST exist
     visibility_service = request.app.state.visibility_service
@@ -1441,7 +1455,7 @@ def _log_entry_time(entry: LogEntryResponse) -> datetime:
 @router.get("/logs", response_model=None, responses=RESPONSES_500_503)
 async def get_system_logs(
     request: Request,
-    auth: AuthObserverDep,
+    auth: AuthAdminDep,
     start_time: Optional[datetime] = Query(None, description=DESC_START_TIME),
     end_time: Optional[datetime] = Query(None, description=DESC_END_TIME),
     level: Optional[str] = Query(None, description="Log level filter"),
@@ -1454,14 +1468,17 @@ async def get_system_logs(
     The agent's log, the node's log and the audit trail together. Each entry names who wrote it in
     `service` (`ciris_node` for the node, on every platform), and `level`, `service`, the time window and
     `limit` apply across all of them. There is no source to choose: that is what the filters are for.
+
+    ADMIN and above, as for the download: these lines are about everybody who uses the agent.
     """
     audit_service = request.app.state.audit_service
     _validate_audit_service(audit_service)
 
-    # Up to `limit` of the newest from each writer, then the newest `limit` of those. Filling the page
+    # The newest of each writer, then the newest `limit` of those. Filling the page
     # from the audit trail first, as this did, left no room for a single log line once the trail was busy.
-    logs = await _get_logs_from_audit_service(audit_service, start_time, end_time, level, service, limit)
-    logs.extend(await _get_logs_from_file_reader(level, service, limit, start_time, end_time))
+    # One more than the page holds, from each: a page that is exactly full could not say whether there are more (#1223).
+    logs = await _get_logs_from_audit_service(audit_service, start_time, end_time, level, service, limit + 1)
+    logs.extend(await _get_logs_from_file_reader(level, service, limit + 1, start_time, end_time))
     logs.sort(key=_log_entry_time, reverse=True)
 
     response = LogsResponse(logs=logs[:limit], total=len(logs), has_more=len(logs) > limit)

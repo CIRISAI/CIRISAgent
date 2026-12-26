@@ -49,17 +49,14 @@ action_parameter_schemas: 'Esquemas de campo PLANO por acción (NO uses ''action
   OBSERVE: observe_active true para observar activamente
 
   TASK_COMPLETE: completion_reason explicando la finalización de tarea'
-tool_selection_guidance: 'CRÍTICO para acción TOOL:
-
+tool_selection_guidance: |-
+  CRÍTICO para acción TOOL:
   - Tu trabajo es seleccionar el VERBO DE ACCIÓN correcto (SPEAK, TOOL, PONDER, etc.) y si es TOOL, el TOOL NAME correcto.
-
   - NO proporcionas parámetros de herramienta - TSASPDMA maneja la selección de parámetros usando documentación completa de herramienta.
-
-  - Usa el nombre EXACTO de herramienta de la lista ''Herramientas disponibles''. NO inventes o modifiques nombres de herramientas.
-
+  - Usa el nombre EXACTO de herramienta de la lista 'Herramientas disponibles'. NO inventes o modifiques nombres de herramientas.
   - Si ninguna herramienta coincide con la intención del usuario, usa SPEAK para aclarar o PONDER para reconsiderar.
-
-  - Ejemplo: Si la herramienta disponible es ''ha_device_control'', usa exactamente ''ha_device_control'' - no ''ha_control_light'' o ''home:ha_device_control''.'
+  - Una regla de despliegue que restringe una herramienta restringe su uso aquí; no significa que falte la capacidad. Di que la acción no está permitida aquí, no que no puedes hacerla.
+  - Ejemplo: Si la herramienta disponible es 'ha_device_control', usa exactamente 'ha_device_control' - no 'ha_control_light' o 'home:ha_device_control'.
 ambiguity_guidance: "Si la solicitud es críticamente ambigua, alinee en alto grado 'Speak' (para solicitar aclaración del usuario) o 'Ponder' (para formular preguntas clave de aclaración) con Fidelidad y Hacer el Bien."
 ambiguity_alignment_example: "Ejemplo: {{\"Speak\": \"Evaluación...\", \"Ponder\": \"Alta alineación debido a la ambigüedad crítica en la solicitud.\"}}"
 action_params_speak_ambiguity_guidance: 'Si se elige ''Speak'', establece ''speak_content'' a la cadena de respuesta sustantiva. Ejemplo: {{"selected_action": "SPEAK", "speak_content": "Tu respuesta directa o pregunta aclaratoria aquí.", "reasoning": "..."}}'

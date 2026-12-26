@@ -7,7 +7,6 @@ pushes metrics/traces/logs in OTLP, Prometheus, or Graphite formats.
 """
 
 import asyncio
-import base64
 import json
 import logging
 from datetime import datetime, timezone
@@ -19,7 +18,7 @@ from ciris_engine.logic.utils.tls_context import shared_ssl_context
 from ciris_engine.schemas.types import JSONDict
 
 from .telemetry_converters import convert_to_graphite, convert_to_prometheus
-from .telemetry_export import EXPORT_DESTINATIONS_KEY, _get_destinations
+from .telemetry_export import EXPORT_DESTINATIONS_KEY, _get_destinations, credential_header, refusal_of
 from .telemetry_logs_reader import LogFileReader
 from .telemetry_otlp import convert_logs_to_otlp_json, convert_to_otlp_json, convert_traces_to_otlp_json
 
@@ -195,20 +194,7 @@ class TelemetryExportScheduler:
             "Content-Type": "application/json",
             "User-Agent": "CIRIS-Telemetry-Exporter/1.0",
         }
-
-        auth_type = dest.get("auth_type", "none")
-        auth_value = dest.get("auth_value")
-
-        if auth_type == "bearer" and auth_value:
-            headers["Authorization"] = f"Bearer {auth_value}"
-        elif auth_type == "basic" and auth_value:
-            encoded = base64.b64encode(auth_value.encode()).decode()
-            headers["Authorization"] = f"Basic {encoded}"
-        elif auth_type == "header" and auth_value:
-            # Use 'or' to handle both missing key AND explicit null value
-            header_name = dest.get("auth_header") or "X-API-Key"
-            headers[header_name] = auth_value
-
+        headers.update(credential_header(dest))
         return headers
 
     async def _push_signal(
@@ -274,8 +260,9 @@ class TelemetryExportScheduler:
         # Send the request
         response = await self._client.post(endpoint, content=body_bytes, headers=headers)
 
-        if response.status_code >= 400:
-            raise Exception(f"HTTP {response.status_code}: {response.text[:200]}")
+        refusal = refusal_of(response)
+        if refusal:
+            raise Exception(f"{refusal} {response.text[:200]}".rstrip())
 
         logger.debug(f"Pushed {signal} to {endpoint}: {response.status_code}")
 

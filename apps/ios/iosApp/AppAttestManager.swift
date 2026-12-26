@@ -136,7 +136,7 @@ class AppAttestManager {
         let nonce: String
         do {
             nonce = try await getNonceFromBackend()
-            NSLog("[AppAttest] Got nonce: \(nonce.prefix(20))...")
+            NSLog("[AppAttest] Got nonce: \(nonce.count) characters")
         } catch {
             NSLog("[AppAttest] Failed to get nonce: \(error)")
             let result = AppAttestResult(verified: false, error: "Failed to get nonce: \(error.localizedDescription)")

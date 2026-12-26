@@ -153,7 +153,9 @@ EXPECTED_KEY_COUNTS: Dict[str, int] = {
     # 75 -> 80 (2026-12-04): TKASPDMA, the task-complete review: system_guidance_header, pipeline_position,
     # m1_statement, evaluation_steps, response_format.
     # 80 -> 69 (2026-12-04): the eleven keys of csdma_common_sense and dsdma_base left with the two evaluators.
-    "dma_prompt": 69,
+    # 69 -> 70 (3.1.3, #991): tsaspdma.context_enrichment_section is read from the template, no English line in Python
+    # stands in for it any more.
+    "dma_prompt": 70,
     # 143 -> 155 (#1366): the verified-WA governance block (4) and the
     # verified-sender block (8).
     # 155 -> 166 (#1366 items 7-9, 14): the typed-veto retry wording (9) and
@@ -169,7 +171,9 @@ EXPECTED_KEY_COUNTS: Dict[str, int] = {
     # conscience.retry_veto_intro left, conscience.tool_not_granted_veto joined.
     # 162 -> 157 (2026-12-04): the five ``prompts.dma.bounce_*`` strings left with the PDMA bounce, which nothing
     # called (Eric: "clean up all leftovers, they are saved in git history").
-    "string": 157,
+    # 157 -> 156 (3.1.3): ``conscience.ponder_bypass_failed`` left. The bypass checks that wrote it read
+    # ``conscience.ponder_conscience_failed`` since, and most languages had it as "getting around the check failed".
+    "string": 156,
     # 12 -> 20 (#1366 item 12): `<conscience>.pipeline_position` and
     # `<conscience>.system_prompt_tail` at all four.
     "conscience_prompt": 20,

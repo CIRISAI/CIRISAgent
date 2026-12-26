@@ -8,6 +8,17 @@ from ciris_engine.protocols.services import TimeServiceProtocol
 
 logger = logging.getLogger(__name__)
 
+
+class KeysHiddenFormatter(logging.Formatter):
+    """A log line without the keys in it, tracebacks included. People send us these files."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        from ciris_engine.logic.secrets.in_chat import hide_keys, holds_key
+
+        line = super().format(record)
+        return hide_keys(line) if holds_key(line) else line
+
+
 DEFAULT_LOG_FORMAT = "%(asctime)s.%(msecs)03d - %(name)s - %(levelname)s - %(message)s"
 DEFAULT_LOG_DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
 
@@ -128,7 +139,7 @@ def setup_basic_logging(
     else:
         effective_log_format = log_format
 
-    formatter = logging.Formatter(effective_log_format, datefmt=date_format)
+    formatter = KeysHiddenFormatter(effective_log_format, datefmt=date_format)
 
     target_logger = logger_instance or logging.getLogger()
 

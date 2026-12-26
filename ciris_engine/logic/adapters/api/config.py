@@ -1,5 +1,6 @@
 """Configuration schema for API adapter."""
 
+import os
 from typing import Optional
 
 from pydantic import BaseModel, Field
@@ -14,6 +15,20 @@ IOS_API_IDENTITY_HOST = "127.0.0.1"
 
 #: Sets `identity_host` where no config object is handed over.
 API_IDENTITY_HOST_ENV = "CIRIS_API_IDENTITY_HOST"
+
+
+def _pages_from_elsewhere() -> list[str]:
+    """Which web pages under another address may talk to this agent. Its own pages need no leave.
+
+    On a person's own machine none: a page open in any browser there reaches 127.0.0.1, and it could read what the
+    agent tells without a session, or finish a setup that is under way. Behind CIRIS Manager all, as it was: the web
+    interface may have another name than the API there. CIRIS_API_CORS_ORIGINS names others, a JSON list.
+
+    The Manager says so itself, by its flag or by the token it gives each agent. `is_managed()` also goes by mounted
+    folders, and those are there in every Docker installation on somebody's own computer.
+    """
+    managed = os.getenv("CIRIS_MANAGED", "").lower() == "true" or bool(os.getenv("CIRIS_SERVICE_TOKEN"))
+    return ["*"] if managed else []
 
 
 class APIAdapterConfig(BaseModel):
@@ -48,7 +63,10 @@ class APIAdapterConfig(BaseModel):
     )
 
     cors_enabled: bool = Field(default=True, description="Enable CORS support")
-    cors_origins: list[str] = Field(default_factory=lambda: ["*"], description="Allowed CORS origins")
+    cors_origins: list[str] = Field(
+        default_factory=_pages_from_elsewhere,
+        description="Web pages under another address that may talk to this agent; none unless CIRIS Manager runs it",
+    )
     cors_allow_credentials: bool = Field(
         default=False,
         description="Allow credentialed CORS requests (must not be combined with wildcard origins)",

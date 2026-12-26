@@ -9,13 +9,19 @@ their own future actions with human approval.
 """
 
 import asyncio
+import json
 import logging
 import re
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any, Dict, FrozenSet, List, Optional
+
+from pydantic import ValidationError
 
 from ciris_engine.logic.persistence import add_thought
 from ciris_engine.logic.services.base_scheduled_service import BaseScheduledService
+from ciris_engine.logic.utils.cron import is_cron, next_run
+from ciris_engine.logic.utils.env_file import write_env_file
 from ciris_engine.logic.utils.halt_latch import read_halt_latch
 from ciris_engine.protocols.services import ServiceProtocol as TaskSchedulerServiceProtocol
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
@@ -54,16 +60,6 @@ def _sanitize_for_log(value: str, max_length: int = 64) -> str:
     return sanitized or "unnamed"
 
 
-# Try to import croniter for cron scheduling support
-try:
-    from croniter import croniter
-
-    CRONITER_AVAILABLE = True
-except ImportError:
-    CRONITER_AVAILABLE = False
-    logger.warning("croniter not installed. Cron scheduling will be disabled.")
-
-
 # Wakeup step-task prefixes (mirrors database_maintenance._is_wakeup_or_shutdown_task
 # and the wakeup processor's step sequence). Used to NAME the wakeup step in the
 # single ERROR emitted when a wakeup-step re-activation cannot proceed (#934) —
@@ -98,6 +94,22 @@ DEAD_LETTER_THRESHOLD = 3
 RESOLVED_TASK_STATUSES: FrozenSet[TaskStatus] = frozenset(
     {TaskStatus.COMPLETED, TaskStatus.FAILED, TaskStatus.REJECTED}
 )
+
+
+#: A planned task that starts later than this after its hour says so.
+_LATE_AFTER = timedelta(minutes=10)
+
+
+def _planned_request(task: ScheduledTask, now: datetime) -> str:
+    """What the agent is asked when a planned task is due: the person's words, and that they planned them."""
+    when = "at this time" if task.defer_until is None else f"for {task.defer_until.isoformat(timespec='minutes')}"
+    late = task.defer_until is not None and now - task.defer_until > _LATE_AFTER
+    return (
+        f"Respond to a request that @{task.user_id} planned {when}, on {task.created_at.isoformat(timespec='minutes')}"
+        f"{' (it is late, because the agent was not running then)' if late else ''}. "
+        f"They called it '{task.name}' and gave its purpose as '{task.goal_description}'. "
+        f"The request: '{task.trigger_prompt}'"
+    )
 
 
 def _has_recorded_resolution(task_id: str) -> bool:
@@ -138,8 +150,18 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
     either through one-time deferrals or recurring schedules.
     """
 
-    def __init__(self, db_path: str, time_service: TimeServiceProtocol, check_interval_seconds: int = 60) -> None:
+    #: The file the open tasks are kept in for the next start; None keeps them for this one only.
+    _store_path: Optional[Path] = None
+
+    def __init__(
+        self,
+        db_path: str,
+        time_service: TimeServiceProtocol,
+        check_interval_seconds: int = 60,
+        store_path: Optional[Path] = None,
+    ) -> None:
         super().__init__(run_interval_seconds=float(check_interval_seconds), time_service=time_service)
+        self._store_path = store_path
         self.db_path = db_path
         self.conn = None
         self.check_interval = check_interval_seconds
@@ -189,15 +211,42 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
         await super()._on_stop()
 
     async def _load_active_tasks(self) -> None:
-        """Load all active tasks.
+        """Take up the open tasks of the last run: what people planned, and the timers of deferrals.
 
-        Scheduled tasks are currently held in-memory in `self._active_tasks`.
-        Persistence through ciris-persist's `scheduled_task_*` substrate
-        is wired separately (CIRISAgent#763 / 2.9.0 absorption); legacy
-        raw-sqlite3 path is removed to avoid a second libsqlite writer
-        on `ciris_engine.db`.
+        They lived in memory only, so every restart lost all of them (#1478); on a phone that is several times a day.
+        A one-time task whose hour passed meanwhile runs now. A repeating one waits for its next time: at nine in the
+        evening nobody wants what was meant for the morning. (A file of our own until the node offers a table: asked
+        for at CIRISPersist, 2026-12-24.)
         """
-        logger.info("Loading active scheduled tasks (in-memory state)")
+        if self._store_path is None:
+            return
+        try:
+            saved = list(json.loads(self._store_path.read_text(encoding="utf-8"))["tasks"])
+        except FileNotFoundError:
+            return
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            logger.error("The scheduled tasks in %s could not be read: %s", self._store_path, type(error).__name__)
+            return
+        now = self._time_service.now() if self._time_service else datetime.now(timezone.utc)
+        for entry in saved:
+            try:
+                task = ScheduledTask.model_validate(entry)
+            except ValidationError as error:
+                logger.error("One saved task could not be read and is left out: %d fault(s)", error.error_count())
+                continue
+            if task.schedule_cron:
+                task.last_triggered_at = now
+            self._active_tasks[task.task_id] = task
+
+    def _save(self) -> None:
+        """Write the open tasks down, in one step. A failure is said and costs the next start, not this task."""
+        if self._store_path is None:
+            return
+        tasks = [task.model_dump(mode="json") for task in self._active_tasks.values()]
+        try:
+            write_env_file(self._store_path, json.dumps({"tasks": tasks}, ensure_ascii=False))
+        except OSError as error:
+            logger.error("The scheduled tasks could not be saved and will be gone after a restart: %s", error)
 
     def _create_scheduled_task(
         self,
@@ -208,9 +257,13 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
         origin_thought_id: str,
         defer_until: Optional[str] = None,
         schedule_cron: Optional[str] = None,
+        channel_id: Optional[str] = None,
+        user_id: Optional[str] = None,
     ) -> ScheduledTask:
         """Create a new scheduled task."""
         return ScheduledTask(
+            channel_id=channel_id,
+            user_id=user_id,
             task_id=task_id,
             name=name,
             goal_description=goal_description,
@@ -271,36 +324,11 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
         return False
 
     def _should_trigger_cron(self, task: ScheduledTask, current_time: datetime) -> bool:
-        """Check if a cron-scheduled task should trigger."""
-        if not CRONITER_AVAILABLE:
-            # Sanitize task_id for logging (CWE-117)
-            safe_task_id = _sanitize_for_log(task.task_id)
-            logger.warning(f"Cron scheduling requested for task {safe_task_id} but croniter not installed")
-            return False
-
+        """Whether a time of a repeating task has come since it last ran, or since it was planned."""
         try:
-            # If never triggered, use creation time as base
-            if not task.last_triggered_at:
-                # created_at is always a datetime per the type annotation
-                base_time = task.created_at
-            else:
-                # last_triggered_at is always a datetime per the type annotation
-                base_time = task.last_triggered_at
-
-            # Create croniter instance
-            cron = croniter(task.schedule_cron, base_time)
-
-            # Get next scheduled time
-            next_time = cron.get_next(datetime)
-
-            # Check if we've passed the next scheduled time
-            # Add a small buffer (1 second) to avoid missing triggers due to timing
-            return bool(current_time >= next_time - timedelta(seconds=1))
-
-        except Exception:
-            # Sanitize for logging (CWE-117) - don't log exception details
-            safe_task_id = _sanitize_for_log(task.task_id)
-            logger.error(f"Invalid cron expression for task {safe_task_id}: parse error")
+            return current_time >= next_run(task.schedule_cron or "", task.last_triggered_at or task.created_at)
+        except ValueError:
+            logger.error(f"Invalid cron expression for task {_sanitize_for_log(task.task_id)}")
             return False
 
     def _wakeup_step_name(self, task_id: str) -> Optional[str]:
@@ -330,6 +358,7 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
             f"[origin_thought_id={_sanitize_for_log(task.origin_thought_id)}]. "
             "Task will not re-fire; inspect via /v1/scheduler/tasks?status=FAILED."
         )
+        self._save()
 
     def _reactivate_deferred_task(self, task: ScheduledTask, deferred_task_id: str) -> bool:
         """Re-activate a self-deferred task + its deferred thought.
@@ -481,6 +510,48 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
             )
         return True
 
+    def _start_planned_task(self, task: ScheduledTask) -> None:
+        """At its hour, what a person planned becomes a task of its own in their chat, as if they asked for it now.
+
+        It used to look for a task row of its own id, which nothing had ever made, so every task planned in the app
+        ended as FAILED at its first hour (#1477).
+
+        The person is not in front of the agent now, so the task carries no verified sender and the rights of the
+        least role: planning something is not a way to keep a role that was taken away since.
+        """
+        from ciris_engine.logic.infrastructure.authorization.envelope_issuer import (
+            attach_envelope_to_task,
+            issue_deployment_envelope_from_cache,
+        )
+        from ciris_engine.logic.persistence.models.tasks import add_task
+        from ciris_engine.logic.utils.occurrence_utils import get_current_occurrence_id
+        from ciris_engine.logic.utils.task_thought_factory import create_task
+        from ciris_engine.schemas.runtime.enums import TaskOrigin
+        from ciris_engine.schemas.runtime.task_envelope import RequesterAuthorization
+
+        assert task.channel_id is not None
+        now = self._time_service.now() if self._time_service else datetime.now(timezone.utc)
+        planned = create_task(
+            description=_planned_request(task, now),
+            channel_id=task.channel_id,
+            agent_occurrence_id=get_current_occurrence_id(),
+            correlation_id=f"{task.task_id}_{int(now.timestamp())}",
+            time_service=self._time_service,
+            user_id=task.user_id,
+            origin=TaskOrigin.USER,
+        )
+        try:
+            envelope = issue_deployment_envelope_from_cache(
+                task_id=planned.task_id,
+                agent_occurrence_id=planned.agent_occurrence_id,
+                requester=RequesterAuthorization(user_id=task.user_id, channel_id=task.channel_id),
+                time_service=self._time_service,
+            )
+            attach_envelope_to_task(planned, envelope)
+        except Exception as error:
+            logger.warning("Planned task %s runs without tools: no envelope (%s)", planned.task_id, error)
+        add_task(planned)
+
     def _create_scheduled_thought(self, task: ScheduledTask) -> bool:
         """Create the trigger thought for a regular scheduled task.
 
@@ -552,6 +623,8 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
             if deferred_task_id:
                 if not self._reactivate_deferred_task(task, deferred_task_id):
                     return  # dead-lettered — must not re-fire or count as triggered success
+            elif task.channel_id:
+                self._start_planned_task(task)
             else:
                 if not self._create_scheduled_thought(task):
                     return  # dead-lettered
@@ -596,14 +669,9 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
         task.last_triggered_at = now
         if task.schedule_cron:
             task.status = "ACTIVE"
-            # Calculate and log next trigger time for recurring tasks
-            if CRONITER_AVAILABLE:
-                try:
-                    cron = croniter(task.schedule_cron, now)
-                    next_time = cron.get_next(datetime)
-                    logger.info(f"Task {task.name} will next trigger at {next_time.isoformat()}")
-                except Exception as e:
-                    logger.error(f"Failed to calculate next trigger time: {e}")
+            logger.info(
+                f"Task {_sanitize_for_log(task.name)} runs next at {next_run(task.schedule_cron, now).isoformat()}"
+            )
 
     async def _complete_task(self, task: ScheduledTask) -> None:
         """Mark a task as complete."""
@@ -615,6 +683,7 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
         # Remove from active tasks
         if task.task_id in self._active_tasks:
             del self._active_tasks[task.task_id]
+            self._save()
 
     async def schedule_task(
         self,
@@ -624,6 +693,8 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
         origin_thought_id: str,
         defer_until: Optional[str] = None,
         schedule_cron: Optional[str] = None,
+        channel_id: Optional[str] = None,
+        user_id: Optional[str] = None,
     ) -> ScheduledTask:
         """
         Schedule a new task.
@@ -634,14 +705,16 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
             trigger_prompt: Prompt to use when creating the thought
             origin_thought_id: ID of the thought that created this task
             defer_until: ISO timestamp for one-time execution
-            schedule_cron: Cron expression for recurring tasks (e.g. '0 9 * * *' for daily at 9am)
+            schedule_cron: Cron expression for recurring tasks (e.g. '0 9 * * *' for daily at 9am, by the machine's clock)
+            channel_id: The chat of the person who planned it. At its hour it becomes a task of its own there.
+            user_id: Who planned it
 
         Returns:
             The created ScheduledTask
         """
         # Validate cron expression if provided
         if schedule_cron:
-            if not self._validate_cron_expression(schedule_cron):
+            if not is_cron(schedule_cron):
                 raise ValueError(f"Invalid cron expression: {schedule_cron}")
 
         task_id = f"task_{(self._time_service.now() if self._time_service else datetime.now(timezone.utc)).timestamp()}"
@@ -654,10 +727,13 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
             origin_thought_id=origin_thought_id,
             defer_until=defer_until,
             schedule_cron=schedule_cron,
+            channel_id=channel_id,
+            user_id=user_id,
         )
 
         # Add to active tasks
         self._active_tasks[task_id] = task
+        self._save()
 
         # Increment task counters
         self._tasks_scheduled += 1
@@ -674,9 +750,8 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
             safe_defer = _sanitize_for_log(defer_until, max_length=30)
             logger.info(f"Scheduled one-time task: {safe_name} ({safe_task_id}) for {safe_defer}")
         elif schedule_cron:
-            next_run = self._get_next_cron_time(schedule_cron)
-            # schedule_cron is validated above, next_run is computed datetime
-            logger.info(f"Scheduled recurring task: {safe_name} ({safe_task_id}). Next run: {next_run}")
+            first = next_run(schedule_cron, task.created_at).isoformat()
+            logger.info(f"Scheduled recurring task: {safe_name} ({safe_task_id}). Next run: {first}")
         else:
             logger.info(f"Scheduled task: {safe_name} ({safe_task_id})")
 
@@ -724,6 +799,7 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
                 "deferred_at": datetime.now(timezone.utc).isoformat(),
             }
         )
+        self._save()  # once more: which task it wakes has only just been added
 
         # Sanitize for logging (CWE-117)
         safe_task_id = _sanitize_for_log(task_id)
@@ -746,6 +822,7 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
             task = self._active_tasks[task_id]
             task.status = "CANCELLED"
             del self._active_tasks[task_id]
+            self._save()
             self._task_failure_counts.pop(task_id, None)
             # Sanitize task name and ID for logging to prevent log injection (CWE-117)
             safe_name = _sanitize_for_log(task.name)
@@ -784,6 +861,8 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
                         else task.last_triggered_at
                     ),
                     deferral_count=task.deferral_count,
+                    trigger_prompt=task.trigger_prompt,
+                    user_id=task.user_id,
                 )
             )
         return tasks
@@ -805,7 +884,8 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
             # Convert ISO string to datetime
             from datetime import datetime
 
-            task.defer_until = datetime.fromisoformat(defer_until.replace("Z", "+00:00"))
+            until = datetime.fromisoformat(defer_until.replace("Z", "+00:00"))
+            task.defer_until = until if until.tzinfo else until.replace(tzinfo=timezone.utc)
             task.deferral_count += 1
             task.deferral_history.append(
                 {
@@ -827,15 +907,12 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
 
     async def _handle_shutdown(self, context: ShutdownContext) -> None:
         """
-        Handle graceful shutdown by preserving scheduled tasks (internal method).
+        Handle graceful shutdown (internal method). The open tasks are saved whenever they change, not here.
 
         Args:
             context: Shutdown context with reason and reactivation info
         """
         logger.info(f"Handling shutdown for {len(self._active_tasks)} active tasks")
-
-        # Save active tasks to database or file for persistence
-        # This would be implemented based on the persistence strategy
 
         # If expected reactivation, log when tasks should resume
         if context.expected_reactivation:
@@ -852,8 +929,9 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
         if capabilities.metadata:
             capabilities.metadata = capabilities.metadata.model_copy(
                 update={
-                    "features": ["cron_scheduling", "one_time_defer", "task_persistence"],
-                    "cron_support": CRONITER_AVAILABLE,
+                    "features": ["cron_scheduling", "one_time_defer"]
+                    + (["task_persistence"] if self._store_path is not None else []),
+                    "cron_support": True,
                     "description": "Task scheduling and deferral service",
                 }
             )
@@ -895,50 +973,6 @@ class TaskSchedulerService(BaseScheduledService, TaskSchedulerServiceProtocol):
         )
 
         return metrics
-
-    def _validate_cron_expression(self, cron_expr: str) -> bool:
-        """
-        Validate a cron expression.
-
-        Args:
-            cron_expr: Cron expression to validate
-
-        Returns:
-            True if valid, False otherwise
-        """
-        if not CRONITER_AVAILABLE:
-            logger.warning("Cannot validate cron expression without croniter")
-            return False
-
-        try:
-            # Try to create a croniter instance to validate
-            croniter(cron_expr)
-            return True
-        except Exception as e:
-            logger.debug(f"Invalid cron expression '{cron_expr}': {e}")
-            return False
-
-    def _get_next_cron_time(self, cron_expr: str) -> str:
-        """
-        Get the next scheduled time for a cron expression.
-
-        Args:
-            cron_expr: Cron expression
-
-        Returns:
-            ISO timestamp of next scheduled time, or 'unknown' if error
-        """
-        if not CRONITER_AVAILABLE:
-            return "unknown (croniter not installed)"
-
-        try:
-            now = self._time_service.now() if self._time_service else datetime.now(timezone.utc)
-            cron = croniter(cron_expr, now)
-            next_time = cron.get_next(datetime)
-            return str(next_time.isoformat())
-        except Exception as e:
-            logger.error(f"Failed to calculate next cron time: {e}")
-            return "unknown"
 
     async def get_metrics(self) -> Dict[str, float]:
         """

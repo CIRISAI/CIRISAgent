@@ -144,6 +144,12 @@ def get_crisis_resources_system_block(language: Optional[str] = None) -> str:
     )
 
 
+def numbers_in_crisis_block(language: Optional[str] = None) -> List[str]:
+    """The lines of :func:`get_crisis_resources_system_block` that give a number to call or to text."""
+    block = get_crisis_resources_system_block(language)
+    return [line for line in block.splitlines() if " — Phone: " in line or " — Text: " in line]
+
+
 def get_crisis_resources_guidance() -> str:
     """
     Get the standard crisis resources guidance text for Echo agents.

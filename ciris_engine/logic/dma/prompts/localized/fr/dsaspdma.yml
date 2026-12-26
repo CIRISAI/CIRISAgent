@@ -93,7 +93,9 @@ response_format: |
   - "secondary_need_categories": liste facultative de valeurs de taxonomie supplémentaires
   - "rights_basis": liste de courtes étiquettes de fondement des droits
   - "domain_hint": enum facultatif de domaine licencié lorsqu'un gestionnaire spécialisé licencié est clairement nécessaire
-  - "defer_until": remplacement facultatif d'horodatage ISO si le calendrier doit changer
+  - "defer_until": horodatage ISO 8601 facultatif (p. ex. "2025-01-20T15:00:00Z") auquel la tâche se réactive d'elle-même. À indiquer seulement si ce DEFER dépend du temps ; la sélection d'action ne le fixe pas, c'est donc ici qu'il est décidé
+  - "proposed_amendment": facultatif. Uniquement lorsque ce DEFER demande à une Wise Authority de modifier la propre identité de l'agent : le texte à ajouter, exactement tel qu'il serait approuvé et écrit. Si la demande donne le texte (entre guillemets ou entre des marqueurs), ce texte tel quel, sans rien ajouter avant ni après et sans rien reformuler. Pas l'identité entière de l'agent avec la modification intégrée : un amendement est écrit à côté de l'identité, qui reste telle quelle. Si la demande ne donne aucun texte, un bref énoncé de la modification. Sinon, l'omettre
+  - "m1_justification": obligatoire dès que proposed_amendment est indiqué : une ou deux phrases sur la façon dont cette modification sert le Méta-Objectif M-1, la Cohérence Adaptative : des conditions durables dans lesquelles des êtres sensibles divers peuvent rechercher leur propre épanouissement, sans supprimer l'autonomie, la justice ni la résilience écologique. La Wise Authority la lit à côté du texte exact, et la modification n'est appliquée qu'à travers vos consciences. Sinon, l'omettre
 
   Exemple :
   {{"reason_summary": "Une révision juridique licenciée est requise avant de fournir une orientation procédurale.", "operational_reason": "licensed_domain_required", "primary_need_category": "justice_and_legal_agency", "secondary_need_categories": ["identity_and_civic_participation"], "rights_basis": ["fair_trial", "access_to_justice", "legal_aid_and_effective_remedy"], "domain_hint": "LEGAL"}}

@@ -310,6 +310,53 @@ class TestGetLLMProviders:
         assert test_provider["healthy"] is True
         assert failing_provider["healthy"] is False
 
+    @pytest.mark.parametrize(
+        "resting, limited, answers",
+        [
+            ([], [], ["mine"]),
+            (["mine"], [], ["hosted"]),
+            ([], ["mine"], ["hosted"]),
+            (["mine", "hosted"], [], ["last"]),
+            (["mine", "hosted", "last"], [], []),
+        ],
+        ids=["all well", "mine rests", "mine is limited", "both rest", "nobody can"],
+    )
+    def test_says_which_one_answers_the_next_message(
+        self, client: TestClient, mock_llm_bus: MagicMock, resting: list, limited: list, answers: list
+    ) -> None:
+        """An app cannot tell from the priorities alone, and took the hosted AI to be in use wherever it stood."""
+        import time
+        from types import SimpleNamespace
+
+        from ciris_engine.config.ciris_services import get_all_proxy_endpoints
+        from ciris_engine.logic.registries.base import Priority
+        from ciris_engine.schemas.runtime.enums import ServiceType
+
+        def provider(name: str, priority: Priority, address: str) -> SimpleNamespace:
+            settings = SimpleNamespace(base_url=address)
+            return SimpleNamespace(name=name, priority=priority, instance=SimpleNamespace(openai_config=settings))
+
+        registry = MagicMock()
+        registry._services = {
+            ServiceType.LLM: [
+                provider("hosted", Priority.NORMAL, get_all_proxy_endpoints()[0].url + "/v1"),
+                provider("last", Priority.FALLBACK, "http://192.168.7.7/v1"),
+                provider("mine", Priority.HIGH, "https://api.groq.com/openai/v1"),
+            ]
+        }
+        failed = mock_llm_bus.circuit_breakers["failing_provider"]
+        mock_llm_bus.circuit_breakers = {name: failed for name in resting}
+        mock_llm_bus.service_metrics = {}
+        mock_llm_bus._rate_limited_until = {name: time.time() + 60 for name in limited}
+
+        with patch(
+            "ciris_engine.logic.adapters.api.routes.system.llm_routes.get_global_registry", return_value=registry
+        ):
+            listed = client.get("/system/llm/providers").json()["data"]["providers"]
+
+        assert [one["name"] for one in listed if one["in_use"]] == answers
+        assert [one["name"] for one in listed if one["hosted"]] == ["hosted"]
+
 
 # ============================================================================
 # Test: PUT /system/llm/distribution
@@ -1067,22 +1114,27 @@ class TestCirisServicesEndpoints:
         - set_ciris_services_disabled(True) is called
         - CIRIS providers are unregistered from registry
         """
+        from ciris_engine.config.ciris_services import get_all_proxy_endpoints
         from ciris_engine.logic.registries.base import Priority
         from ciris_engine.schemas.runtime.enums import ServiceType
 
         # Create mock registry with CIRIS providers
         mock_reg = MagicMock()
+        us, eu = (endpoint.url for endpoint in get_all_proxy_endpoints()[:2])
         ciris_primary = MagicMock()
         ciris_primary.name = "ciris_primary"
         ciris_primary.priority = Priority.HIGH
+        ciris_primary.instance.openai_config.base_url = f"{us}/v1"
 
         ciris_secondary = MagicMock()
         ciris_secondary.name = "ciris_secondary"
         ciris_secondary.priority = Priority.NORMAL
+        ciris_secondary.instance.openai_config.base_url = f"{eu}/v1"
 
         local_provider = MagicMock()
         local_provider.name = "local_llm"
         local_provider.priority = Priority.FALLBACK
+        local_provider.instance.openai_config.base_url = "http://localhost:11434/v1"
 
         mock_reg._services = {ServiceType.LLM: [ciris_primary, ciris_secondary, local_provider]}
         mock_reg.unregister.return_value = True

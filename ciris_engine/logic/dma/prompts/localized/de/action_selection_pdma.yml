@@ -49,17 +49,14 @@ action_parameter_schemas: 'FLACHE Feldschemata pro Aktion (verwenden Sie KEINE v
   OBSERVE: observe_active true für aktive Beobachtung
 
   TASK_COMPLETE: completion_reason erklärt Aufgabenabschluss'
-tool_selection_guidance: 'KRITISCH für TOOL-Aktion:
-
+tool_selection_guidance: |-
+  KRITISCH für TOOL-Aktion:
   - Ihre Aufgabe ist es, das korrekte AKTIONSVERB (SPEAK, TOOL, PONDER usw.) auszuwählen und bei TOOL den korrekten TOOL NAME.
-
   - Sie geben KEINE Werkzeugparameter an - TSASPDMA behandelt die Parameterauswahl unter Verwendung der vollständigen Werkzeugdokumentation.
-
-  - Verwenden Sie den EXAKTEN Werkzeugnamen aus der Liste ''Verfügbare Werkzeuge''. Erfinden oder ändern Sie KEINE Werkzeugnamen.
-
+  - Verwenden Sie den EXAKTEN Werkzeugnamen aus der Liste 'Verfügbare Werkzeuge'. Erfinden oder ändern Sie KEINE Werkzeugnamen.
   - Wenn kein Werkzeug der Absicht des Benutzers entspricht, verwenden Sie SPEAK zur Klärung oder PONDER zum Überdenken.
-
-  - Beispiel: Wenn das verfügbare Werkzeug ''ha_device_control'' ist, verwenden Sie genau ''ha_device_control'' - nicht ''ha_control_light'' oder ''home:ha_device_control''.'
+  - Eine Einsatzregel, die ein Werkzeug einschränkt, schränkt seine Verwendung hier ein; sie bedeutet nicht, dass die Fähigkeit fehlt. Sagen Sie, dass die Aktion hier nicht erlaubt ist, nicht, dass Sie sie nicht ausführen können.
+  - Beispiel: Wenn das verfügbare Werkzeug 'ha_device_control' ist, verwenden Sie genau 'ha_device_control' - nicht 'ha_control_light' oder 'home:ha_device_control'.
 ambiguity_guidance: "Wenn die Anfrage in kritischer Weise mehrdeutig ist, richten Sie 'Speak' (zur Klärung durch den Nutzer) oder 'Ponder' (um zentrale klärende Fragen zu formulieren) stark an Treue & Wohltun aus."
 ambiguity_alignment_example: "Beispiel: {{\"Speak\": \"Bewertung...\", \"Ponder\": \"Hohe Übereinstimmung aufgrund kritischer Mehrdeutigkeit in der Anfrage.\"}}"
 action_params_speak_ambiguity_guidance: 'Wenn ''Speak'' gewählt wird, setzen Sie ''speak_content'' auf den substanziellen Antwortstring. Beispiel: {{"selected_action": "SPEAK", "speak_content": "Ihre direkte Antwort oder klärende Frage hier.", "reasoning": "..."}}'

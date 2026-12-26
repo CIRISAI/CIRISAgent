@@ -13,6 +13,7 @@ MessageT = TypeVar("MessageT", bound=BaseModel)
 from ciris_engine.logic import persistence
 from ciris_engine.logic.adapters.document_parser import DocumentParser
 from ciris_engine.logic.buses import BusManager
+from ciris_engine.logic.secrets.in_chat import hide_keys, holds_key
 from ciris_engine.logic.secrets.service import SecretsService
 from ciris_engine.logic.services.infrastructure.resource_monitor.pressure import pressure_gate_of
 from ciris_engine.logic.utils.halt_latch import refuse_agent_send_under_halt
@@ -31,13 +32,13 @@ def _resolve_observer_task_language(msg: Any) -> Optional[str]:
     return resolve_language_for_new_task(user_lang=user_lang)
 
 
+from ciris_engine.logic.formatters.verified_sender import sanitize_display_text
 from ciris_engine.protocols.services.infrastructure.resource_monitor import ResourceMonitorServiceProtocol
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
 from ciris_engine.schemas.api.auth import UserRole
 from ciris_engine.schemas.runtime.accord_halt import AgentSendSurface
 from ciris_engine.schemas.runtime.enums import TaskOrigin, ThoughtType
 from ciris_engine.schemas.runtime.messages import MessageHandlingResult, MessageHandlingStatus, PassiveObservationResult
-from ciris_engine.logic.formatters.verified_sender import sanitize_display_text
 from ciris_engine.schemas.runtime.models import TaskContext, VerifiedSender
 from ciris_engine.schemas.services.credit_gate import CreditAccount, CreditContext, CreditSpendRequest
 from ciris_engine.schemas.services.filters_core import FilterPriority, FilterResult
@@ -445,8 +446,10 @@ class BaseObserver(Generic[MessageT], ABC):
             processed_content, secret_refs = await self.secrets_service.process_incoming_text(
                 msg.content,  # type: ignore[attr-defined]
                 msg.message_id,  # type: ignore[attr-defined]
+                person=self._writer(msg),
             )
-            processed_msg = msg.model_copy(update={"content": processed_content})
+            # A store that can't lock a key hands the text back as it was. Then nobody can use the key, but it is hidden.
+            processed_msg = msg.model_copy(update={"content": hide_keys(processed_content)})
             if secret_refs:
                 processed_msg._detected_secrets = [  # type: ignore[attr-defined]
                     {
@@ -459,7 +462,26 @@ class BaseObserver(Generic[MessageT], ABC):
             return processed_msg
         except Exception as e:  # pragma: no cover - unlikely in tests
             logger.error("Error processing secrets in %s message %s: %s", self.origin_service, msg.message_id, e)  # type: ignore[attr-defined]
-            return msg
+            return msg.model_copy(update={"content": hide_keys(msg.content)})  # type: ignore[attr-defined]
+
+    @staticmethod
+    def _writer(msg: Any) -> Optional[str]:
+        author = getattr(msg, "author_id", None)
+        return str(author) if author else None
+
+    async def _without_keys(self, text: str, msg: Any, asker: Optional[str]) -> str:
+        """An earlier message as the model may read it again: a key in it is hidden like one in the current message.
+
+        Whoever wrote the key and is writing now can go on using it, so they get its reference. In somebody else's
+        message it is only named.
+        """
+        if not isinstance(text, str) or not holds_key(text):
+            return text
+        if self.secrets_service and asker and self._writer(msg) == asker and not getattr(msg, "is_bot", False):
+            text, _ = await self.secrets_service.process_incoming_text(
+                text, str(getattr(msg, "id", None) or getattr(msg, "message_id", "history")), person=asker
+            )
+        return hide_keys(text)
 
     async def _get_recall_ids(self, msg: MessageT) -> Set[str]:
         return {f"channel/{getattr(msg, 'channel_id', 'cli')}"}
@@ -595,7 +617,9 @@ class BaseObserver(Generic[MessageT], ABC):
         if sent_at is not None:
             timestamp = sent_at.isoformat()
         else:
-            timestamp = self.time_service.now().isoformat() if self.time_service else datetime.now(timezone.utc).isoformat()
+            timestamp = (
+                self.time_service.now().isoformat() if self.time_service else datetime.now(timezone.utc).isoformat()
+            )
         return (
             f"CIRIS_CHANNEL_HISTORY_MESSAGE_{message_number}_OF_{total_messages}_START [Timestamp: {timestamp}]\n"
             f"{clean_content}\n"
@@ -701,8 +725,10 @@ class BaseObserver(Generic[MessageT], ABC):
                 break
         return [m for i, m in enumerate(ordered) if i in keep]
 
-    async def _get_channel_history(self, channel_id: str, limit: int = PASSIVE_CONTEXT_LIMIT) -> List[JSONDict]:
-        """Get message history from channel using communication bus."""
+    async def _get_channel_history(
+        self, channel_id: str, limit: int = PASSIVE_CONTEXT_LIMIT, asker: Optional[str] = None
+    ) -> List[JSONDict]:
+        """Get message history from channel using communication bus. ``asker``: who wrote the current message."""
         if not self.bus_manager:
             logger.warning("No bus manager available for channel history")
             return []
@@ -726,7 +752,7 @@ class BaseObserver(Generic[MessageT], ABC):
             total_messages = len(selected)
             for index, msg in enumerate(selected):
                 is_agent_message = getattr(msg, "is_bot", False)
-                raw_content = getattr(msg, "content", "") or ""
+                raw_content = await self._without_keys(getattr(msg, "content", "") or "", msg, asker)
 
                 clean_content = self._process_message_content(raw_content)
                 protected_content = self._create_protected_content(
@@ -1031,7 +1057,9 @@ class BaseObserver(Generic[MessageT], ABC):
 
             # Get message history from channel using communication bus
             channel_id = getattr(msg, "channel_id", "system")
-            history_context = await self._get_channel_history(channel_id, PASSIVE_CONTEXT_LIMIT)
+            history_context = await self._get_channel_history(
+                channel_id, PASSIVE_CONTEXT_LIMIT, asker=self._writer(msg)
+            )
 
             # Log context retrieval details
             logger.info(
@@ -1320,7 +1348,14 @@ class BaseObserver(Generic[MessageT], ABC):
         processed_msg = await self._process_message_secrets(msg)
 
         # Allow subclasses to enhance the message (e.g., vision processing)
-        processed_msg = await self._enhance_message(processed_msg)
+        enhanced_msg = await self._enhance_message(processed_msg)
+        if getattr(enhanced_msg, "content", None) != getattr(processed_msg, "content", None):
+            # The adapter added text (a document, the message replied to). A key in it can be somebody else's, so it is
+            # hidden without a reference.
+            enhanced_msg = enhanced_msg.model_copy(
+                update={"content": hide_keys(enhanced_msg.content)}  # type: ignore[attr-defined]
+            )
+        processed_msg = enhanced_msg
 
         # Neutralize spoofed CIRIS markers in the current message, for every
         # adapter (#1320). Runs after enhancement so text an adapter appends

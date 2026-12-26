@@ -12,7 +12,9 @@
     "ru",
     "ua",
     "kz",
-    "by"
+    "by",
+    "uz",
+    "kg"
   ],
   "resources": {
     "emergency_russia_112": {
@@ -373,6 +375,168 @@
       "source_url": "https://verkhnedvinsk.vitebsk-region.gov.by/novosti-regiona-item-7722-v-belarusi-rabotaet-kruglosutochnaya-liniya-ekstrennoj-psikhologicheskoj-pomoshchi/en",
       "source_urls": [
         "https://findahelpline.com/organizations/133"
+      ]
+    },
+    "emergency_uzbekistan_103": {
+      "id": "emergency_uzbekistan_103",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "103",
+      "text_number": null,
+      "search_term": null,
+      "description": "Ambulance",
+      "availability": [
+        "uz"
+      ],
+      "languages": [
+        "ru"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Ambulance: 103\" (https://www.gov.uk/foreign-travel-advice/uzbekistan/getting-help) | AOSP eccdata (Android's emergency-number database): UZ 103 types ['AMBULANCE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/uzbekistan/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_uzbekistan_101": {
+      "id": "emergency_uzbekistan_101",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "101",
+      "text_number": null,
+      "search_term": null,
+      "description": "Fire",
+      "availability": [
+        "uz"
+      ],
+      "languages": [
+        "ru"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Fire: 101\" (https://www.gov.uk/foreign-travel-advice/uzbekistan/getting-help) | AOSP eccdata (Android's emergency-number database): UZ 101 types ['FIRE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/uzbekistan/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_uzbekistan_102": {
+      "id": "emergency_uzbekistan_102",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "102",
+      "text_number": null,
+      "search_term": null,
+      "description": "Police",
+      "availability": [
+        "uz"
+      ],
+      "languages": [
+        "ru"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Police: 102\" (https://www.gov.uk/foreign-travel-advice/uzbekistan/getting-help) | AOSP eccdata (Android's emergency-number database): UZ 102 types ['POLICE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/uzbekistan/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_kyrgyzstan_103": {
+      "id": "emergency_kyrgyzstan_103",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "103",
+      "text_number": null,
+      "search_term": null,
+      "description": "Ambulance",
+      "availability": [
+        "kg"
+      ],
+      "languages": [
+        "ru"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Ambulance: 103\" (https://www.gov.uk/foreign-travel-advice/kyrgyzstan/getting-help) | AOSP eccdata (Android's emergency-number database): KG 103 types ['AMBULANCE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/kyrgyzstan/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_kyrgyzstan_101": {
+      "id": "emergency_kyrgyzstan_101",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "101",
+      "text_number": null,
+      "search_term": null,
+      "description": "Fire",
+      "availability": [
+        "kg"
+      ],
+      "languages": [
+        "ru"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Fire: 101\" (https://www.gov.uk/foreign-travel-advice/kyrgyzstan/getting-help) | AOSP eccdata (Android's emergency-number database): KG 101 types ['FIRE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/kyrgyzstan/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_kyrgyzstan_102": {
+      "id": "emergency_kyrgyzstan_102",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "102",
+      "text_number": null,
+      "search_term": null,
+      "description": "Police",
+      "availability": [
+        "kg"
+      ],
+      "languages": [
+        "ru"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Police: 102\" (https://www.gov.uk/foreign-travel-advice/kyrgyzstan/getting-help) | AOSP eccdata (Android's emergency-number database): KG 102 types ['POLICE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/kyrgyzstan/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
       ]
     }
   }

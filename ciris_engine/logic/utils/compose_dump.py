@@ -374,6 +374,8 @@ BLOCK_ANNOTATIONS: Dict[str, BlockAnnotation] = {
     # match from the available tools list" is a categorical constraint on what
     # the agent may emit — deontic, so replacing it takes a safety review.
     "tsaspdma.tool_correction_section": BlockAnnotation(_C.DEONTIC, None),
+    # "Use the EXACT entity_id values from the list above": how to read what the context tools returned.
+    "tsaspdma.context_enrichment_section": BlockAnnotation(_C.PROCEDURAL, None),
     # ---- dsaspdma -----------------------------------------------------------
     # "ASPDMA already chose DEFER. Your job is NOT to reopen the action choice."
     # plus the five-step classification method.

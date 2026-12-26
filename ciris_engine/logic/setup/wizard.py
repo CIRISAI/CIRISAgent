@@ -111,7 +111,7 @@ def prompt_llm_configuration() -> tuple[str, str, str, str]:
         return ("other", api_key, base_url, model)
 
 
-from ciris_engine.logic.utils.env_file import env_path_value, write_env_file
+from ciris_engine.logic.utils.env_file import env_line, env_path_value, write_env_file
 
 
 def _env_quoted(value: str) -> str:
@@ -541,12 +541,11 @@ def run_setup_wizard() -> Path:
     content += "\n# User Preferences (from setup wizard)\n"
     content += f'CIRIS_PREFERRED_LANGUAGE="{language}"\n'
     if country:
-        location_parts = [country]
-        if region:
-            location_parts.append(region)
-        if city:
-            location_parts.append(city)
-        content += f'CIRIS_USER_LOCATION="{", ".join(location_parts)}"\n'
+        # The names and the order the app's setup writes them in (setup/complete.py)
+        for key, value in (("CIRIS_USER_CITY", city), ("CIRIS_USER_REGION", region), ("CIRIS_USER_COUNTRY", country)):
+            if value:
+                content += env_line(key, value)
+        content += env_line("CIRIS_USER_LOCATION", ", ".join(p for p in (city, region, country) if p))
     write_env_file(save_path, content)
 
     print()

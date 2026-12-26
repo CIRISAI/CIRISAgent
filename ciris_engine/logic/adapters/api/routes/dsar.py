@@ -24,6 +24,7 @@ from ciris_engine.logic.persistence.models.tickets import (
 )
 from ciris_engine.logic.services.governance.consent import ConsentNotFoundError, ConsentService
 from ciris_engine.logic.services.governance.consent.dsar_automation import DSARAutomationService
+from ciris_engine.logic.utils.log_sanitizer import sanitize_for_log
 from ciris_engine.schemas.consent.core import (
     ConsentDecayStatus,
     ConsentStream,
@@ -31,14 +32,26 @@ from ciris_engine.schemas.consent.core import (
     DSARExportFormat,
     DSARExportPackage,
 )
+from ciris_engine.schemas.services.budget_envelope import (
+    PROPOSAL_METADATA_KEY,
+    PROPOSAL_TICKET_STATUS,
+    PROPOSED_BY_UNKNOWN_SENDER,
+    TicketProposal,
+    is_unapproved_proposal,
+)
 
-from ..auth import get_current_user
+from ..auth import get_current_user, optional_current_user
 from ..models import StandardResponse, TokenData
+from .tickets import _sees_every_ticket, proves_the_address, waits_for_the_owner
 
 # Type alias for authenticated user dependency (S8410 compliance)
 CurrentUserDep = Annotated[TokenData, Depends(get_current_user)]
+CallerDep = Annotated[Optional[TokenData], Depends(optional_current_user)]
 
 router = APIRouter(prefix="/dsar", tags=["DSAR"])
+
+#: In a ticket's metadata: the one who asked was the person themself, or an admin.
+SENDER_SHOWN = "sender_shown"
 
 # ---------------------------------------------------------------------------
 # DSAR ↔ universal-ticket vocabulary (migration 008).
@@ -86,7 +99,12 @@ def _ticket_to_dsar_record(ticket: dict[str, Any]) -> dict[str, Any]:
         "user_identifier": ticket.get("user_identifier"),
         "details": metadata.get("legacy_details") or ticket.get("notes"),
         "urgent": (ticket.get("priority") or 5) >= 9,
-        "status": _DSAR_STATUS_BY_TICKET.get(ticket["status"], "pending_review"),
+        "status": (
+            "pending_review"
+            if is_unapproved_proposal(ticket)
+            else _DSAR_STATUS_BY_TICKET.get(ticket["status"], "pending_review")
+        ),
+        "sender_shown": metadata.get(SENDER_SHOWN) is True,
         "submitted_at": ticket["submitted_at"],
         "estimated_completion": ticket.get("deadline"),
         "last_updated": ticket["last_updated"],
@@ -97,10 +115,20 @@ def _ticket_to_dsar_record(ticket: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def may_act_for(caller: Optional[TokenData], person: Optional[str]) -> bool:
+    """Is the caller the person whose data this is about, or an admin of this agent?
+
+    A person has one id here, the one their session proves. A name or an address in the request proves nothing.
+    """
+    if caller is None or not person:
+        return False
+    return _sees_every_ticket(caller.role) or (bool(caller.user_id) and person == caller.user_id)
+
+
 def _get_dsar_record(ticket_id: str) -> Optional[dict[str, Any]]:
     """Retrieve a DSAR ticket via the universal tickets substrate."""
     ticket = get_ticket(ticket_id)
-    return _ticket_to_dsar_record(ticket) if ticket else None
+    return _ticket_to_dsar_record(ticket) if ticket and ticket.get("ticket_type") == "dsar" else None
 
 
 def _store_dsar_ticket(
@@ -117,14 +145,21 @@ def _store_dsar_ticket(
     urgent: bool = False,
     access_package: Optional[dict[str, Any]] = None,
     export_package: Optional[dict[str, Any]] = None,
+    sender_shown: bool = False,
+    caller: Optional[TokenData] = None,
 ) -> bool:
     """Persist a DSAR request as a universal ticket (GDPR tracking requirement)."""
+    waits: dict[str, Any] = {}
+    if not sender_shown:
+        waits[PROPOSAL_METADATA_KEY] = waits_for_the_owner(
+            caller, request_type, user_identifier, email, submitted_at
+        )
     return create_ticket(
         ticket_id=ticket_id,
         sop=_SOP_BY_REQUEST_TYPE.get(request_type.lower(), "DSAR_ACCESS"),
         ticket_type="dsar",
         email=email,
-        status=_TICKET_STATUS_BY_DSAR.get(status, "pending"),
+        status=_TICKET_STATUS_BY_DSAR.get(status, "pending") if sender_shown else PROPOSAL_TICKET_STATUS,
         priority=9 if urgent else 5,
         user_identifier=user_identifier,
         submitted_at=submitted_at,
@@ -135,6 +170,8 @@ def _store_dsar_ticket(
             "access_package": access_package,
             "export_package": export_package,
             "stages": {},
+            SENDER_SHOWN: sender_shown,
+            **waits,
         },
         notes=details,
         automated=automated,
@@ -173,7 +210,7 @@ class DSARStatus(BaseModel):
     submitted_at: str
     request_type: str
     last_updated: str
-    notes: Optional[str] = None
+    notes: None = Field(None, description="Always empty: what somebody wrote is not for whoever has the number")
 
 
 def _initialize_services(req: Request) -> tuple[ConsentService, DSARAutomationService]:
@@ -384,32 +421,33 @@ def _build_response_message(
 async def submit_dsar(
     request: DSARRequest,
     req: Request,
+    caller: CallerDep,
 ) -> StandardResponse:
     """
     Submit a Data Subject Access Request (DSAR).
 
     This endpoint handles GDPR Article 15-22 rights:
-    - Right of access (Article 15) - INSTANT automated response with full data
+    - Right of access (Article 15)
     - Right to rectification (Article 16)
     - Right to erasure / "right to be forgotten" (Article 17) - Triggers decay protocol
-    - Right to data portability (Article 20) - INSTANT automated export
+    - Right to data portability (Article 20)
+
+    Anybody may ask, with or without an account here. Who asks for their own data with their own session, and an
+    admin, is answered at once: access and export with the data, deletion by starting the decay protocol. Every
+    other request is written down and reviewed first: nothing is handed out and nothing is deleted on the word of
+    somebody who has not shown who they are.
 
     DELETE requests trigger Consensual Evolution Protocol:
     - Immediate identity severance
     - 90-day pattern decay
     - Safety patterns may be retained (anonymized)
 
-    ACCESS and EXPORT requests use automated DSAR service for instant responses.
-
     Returns a ticket ID for tracking the request.
     """
     # Generate unique ticket ID
     ticket_id = f"DSAR-{datetime.now(timezone.utc).strftime('%Y%m%d')}-{uuid.uuid4().hex[:8].upper()}"
 
-    # Calculate timestamps and metadata
     submitted_at = datetime.now(timezone.utc)
-    is_automated = request.request_type in ["access", "export"]
-    estimated_completion = _calculate_estimated_completion(is_automated, request.urgent, submitted_at)
 
     # Initialize services
     consent_manager, dsar_automation = _initialize_services(req)
@@ -419,15 +457,18 @@ async def submit_dsar(
     export_package = None
     decay_status = None
 
-    if request.request_type == "access" and request.user_identifier:
-        access_package = await _handle_access_request(dsar_automation, request.user_identifier, ticket_id)
-    elif request.request_type == "export" and request.user_identifier:
-        export_package = await _handle_export_request(dsar_automation, request.user_identifier, ticket_id)
-    elif request.request_type == "delete" and request.user_identifier:
-        decay_status = await _handle_delete_request(consent_manager, request.user_identifier, ticket_id)
+    person = request.user_identifier if may_act_for(caller, request.user_identifier) else None
+    if request.request_type == "access" and person:
+        access_package = await _handle_access_request(dsar_automation, person, ticket_id)
+    elif request.request_type == "export" and person:
+        export_package = await _handle_export_request(dsar_automation, person, ticket_id)
+    elif request.request_type == "delete" and person:
+        decay_status = await _handle_delete_request(consent_manager, person, ticket_id)
 
     # Store request (mark automated requests as completed instantly)
-    request_status = "completed" if is_automated and (access_package or export_package) else "pending_review"
+    is_automated = bool(access_package or export_package)
+    request_status = "completed" if is_automated else "pending_review"
+    estimated_completion = _calculate_estimated_completion(is_automated, request.urgent, submitted_at)
 
     # Store in database - CRITICAL: must succeed for GDPR compliance
     persistence_success = _store_dsar_ticket(
@@ -443,6 +484,10 @@ async def submit_dsar(
         urgent=request.urgent,
         access_package=access_package.model_dump(mode="json") if access_package else None,
         export_package=export_package.model_dump(mode="json") if export_package else None,
+        # What is answered above is this agent's own data, by the person's id. What is left goes on to other systems, and
+        # those find people by the address in the request.
+        sender_shown=person is not None and (is_automated or proves_the_address(caller, request.email)),
+        caller=caller,
     )
 
     # P1: Fail the request if persistence fails (GDPR tracking requirement)
@@ -521,7 +566,7 @@ async def check_dsar_status(ticket_id: str) -> StandardResponse:
     """
     Check the status of a DSAR request.
 
-    Anyone with the ticket ID can check status (like a tracking number).
+    Anyone with the ticket ID can check status (like a tracking number), and learns no more than how far it is.
     """
     record = _get_dsar_record(ticket_id)
     if not record:
@@ -536,7 +581,6 @@ async def check_dsar_status(ticket_id: str) -> StandardResponse:
         submitted_at=record["submitted_at"],
         request_type=record["request_type"],
         last_updated=record["last_updated"],
-        notes=record.get("notes"),
     )
 
     return StandardResponse(
@@ -571,8 +615,8 @@ async def list_dsar_requests(
 
     # Get pending and in-progress requests from database
     all_pending: list[dict[str, Any]] = []
-    for status_filter in ["pending_review", "in_progress"]:
-        tickets = list_tickets(ticket_type="dsar", status=_TICKET_STATUS_BY_DSAR[status_filter])
+    for ticket_status in ("pending", "in_progress", PROPOSAL_TICKET_STATUS):
+        tickets = list_tickets(ticket_type="dsar", status=ticket_status)
         all_pending.extend(_ticket_to_dsar_record(t) for t in tickets)
 
     # Format for response
@@ -583,6 +627,7 @@ async def list_dsar_requests(
             "submitted_at": r["submitted_at"],
             "urgent": r["urgent"],
             "status": r["status"],
+            "sender_shown": r["sender_shown"],
         }
         for r in all_pending
     ]
@@ -678,12 +723,14 @@ async def update_dsar_status(
 async def get_deletion_status(
     ticket_id: str,
     req: Request,
+    caller: CallerDep,
 ) -> StandardResponse:
     """
     Get deletion progress for a DSAR deletion request.
 
     This endpoint tracks the 90-day decay protocol progress for deletion requests.
-    Anyone with the ticket ID can check status (like a tracking number).
+    Anyone with the ticket ID can check status (like a tracking number), when the one who asked had shown that the
+    data is theirs. Anybody can get a ticket about anybody, and that one says only that the request is being looked at.
     """
     # Verify ticket exists and is a deletion request
     record = _get_dsar_record(ticket_id)
@@ -704,6 +751,19 @@ async def get_deletion_status(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Deletion request has no user identifier",
+        )
+
+    if not (record["sender_shown"] or may_act_for(caller, user_identifier)):
+        return StandardResponse(
+            success=True,
+            data={
+                "ticket_id": ticket_id,
+                "status": record["status"],
+                "message": "Somebody looks at this request before anything is deleted. "
+                "If the data is yours, sign in to see more.",
+            },
+            message="Request received",
+            metadata={"timestamp": datetime.now(timezone.utc).isoformat()},
         )
 
     # Get consent manager

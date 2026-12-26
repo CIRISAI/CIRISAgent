@@ -10,6 +10,7 @@ from uuid import uuid4
 from ciris_engine.constants import UTC_TIMEZONE_SUFFIX
 from ciris_engine.logic.config import get_sqlite_db_full_path
 from ciris_engine.logic.persistence import initialize_database
+from ciris_engine.logic.secrets.in_chat import hide_keys, replace_texts, texts_with_keys
 from ciris_engine.logic.secrets.service import SecretsService
 from ciris_engine.logic.services.base_graph_service import BaseGraphService, GraphNodeConvertible
 from ciris_engine.logic.utils.jsondict_helpers import get_dict, get_list, get_str
@@ -21,7 +22,7 @@ from ciris_engine.schemas.secrets.service import DecapsulationContext
 from ciris_engine.schemas.services.graph.attributes import AnyNodeAttributes, LogNodeAttributes, TelemetryNodeAttributes
 from ciris_engine.schemas.services.graph.memory import MemorySearchFilter
 from ciris_engine.schemas.services.graph_core import GraphEdge, GraphNode, GraphNodeAttributes, GraphScope, NodeType
-from ciris_engine.schemas.services.operations import MemoryOpResult, MemoryOpStatus, MemoryQuery
+from ciris_engine.schemas.services.operations import REASON_NOTHING_STORED, MemoryOpResult, MemoryOpStatus, MemoryQuery
 from ciris_engine.schemas.types import JSONDict, JSONList, JSONValue
 
 # No longer using psutil - resource_monitor handles process metrics
@@ -228,8 +229,13 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
             # "Invalid column type Text" / "database disk image is malformed"
             # corruption (concurrent raw-sqlite3 writes from this path
             # racing persist's sqlx writes across the same WAL).
-            persistence.delete_graph_node(node.id, node.scope)
-            return MemoryOpResult[GraphNode](status=MemoryOpStatus.OK, data=node)
+            if persistence.delete_graph_node(node.id, node.scope):
+                return MemoryOpResult[GraphNode](status=MemoryOpStatus.OK, data=node)
+            # Nothing was deleted, and this said OK: the agent told people it had forgotten what it had only looked
+            # for under another id or in another scope.
+            if persistence.get_graph_node(node.id, node.scope) is None:
+                return MemoryOpResult[GraphNode](status=MemoryOpStatus.ERROR, reason=REASON_NOTHING_STORED)
+            return MemoryOpResult[GraphNode](status=MemoryOpStatus.ERROR, error="the store did not delete the node")
         except Exception as e:
             logger.exception("Error forgetting node %s: %s", node.id, e)
             return MemoryOpResult[GraphNode](status=MemoryOpStatus.DENIED, error=str(e))
@@ -276,40 +282,42 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
         return await loop.run_in_executor(None, _query_identity)
 
     async def _process_secrets_for_memorize(self, node: GraphNode) -> GraphNode:
-        """Process secrets in node attributes during memorization."""
-        if not node.attributes:
+        """A key in what is memorized goes to the secrets service, and the node holds its reference.
+
+        Each text is looked at on its own: across the quotes of a JSON dump, a found key would take a piece of the
+        structure with it. Settings are left alone, because an adapter keeps its access token there and reads it back.
+        """
+        if not node.attributes or node.type == NodeType.CONFIG:
             return node
 
-        # Convert attributes to JSON string for processing
         # Handle both dict and Pydantic model attributes
         if hasattr(node.attributes, "model_dump"):
             attributes_dict = node.attributes.model_dump()
         else:
             attributes_dict = node.attributes
-        attributes_str = json.dumps(attributes_dict, cls=DateTimeEncoder)
-
-        # Process for secrets detection and replacement
-        # SecretsService requires source_message_id
+        with_keys = texts_with_keys(attributes_dict)
+        if not with_keys:
+            return node
         if not self.secrets_service:
             logger.warning(
                 f"Secrets service unavailable for memorize operation on node {node.id}. "
-                f"Secrets will NOT be encrypted. This may expose sensitive data."
+                f"A key in it is left out, and nobody can use it later."
             )
-            return node
-        processed_text, secret_refs = await self.secrets_service.process_incoming_text(
-            attributes_str, source_message_id=f"memorize_{node.id}"
-        )
 
-        # Create new node with processed attributes
-        processed_attributes = json.loads(processed_text) if processed_text != attributes_str else node.attributes
-
-        # Add secret references to node metadata if any were found
-        if secret_refs:
-            if isinstance(processed_attributes, dict):
-                refs_list = get_list(processed_attributes, "secret_refs", [])
-                refs_list.extend([ref.uuid for ref in secret_refs])
-                processed_attributes["secret_refs"] = refs_list
-            logger.info(f"Stored {len(secret_refs)} secret references in memory node {node.id}")
+        without: Dict[str, str] = {}
+        uuids: List[str] = []
+        for text in with_keys:
+            hidden = text
+            if self.secrets_service:
+                hidden, refs = await self.secrets_service.process_incoming_text(
+                    text, source_message_id=f"memorize_{node.id}"
+                )
+                uuids.extend(ref.uuid for ref in refs)
+            without[text] = hide_keys(hidden)  # also where the store can't lock it, or isn't there
+        processed_attributes = replace_texts(attributes_dict, without)
+        if uuids and isinstance(processed_attributes, dict):
+            processed_attributes["secret_refs"] = [*get_list(processed_attributes, "secret_refs", []), *uuids]
+            logger.info(f"Stored {len(uuids)} secret references in memory node {node.id}")
 
         return GraphNode(
             id=node.id,
@@ -451,9 +459,7 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
                     return []
 
                 persist_scope = scope.upper() if isinstance(scope, str) else scope
-                filter_json = json.dumps(
-                    {"scope": persist_scope, "node_type": "tsdb_data"}
-                )
+                filter_json = json.dumps({"scope": persist_scope, "node_type": "tsdb_data"})
                 # last_ts at "future infinity" + empty last_id anchors at head;
                 # persist returns DESC by recorded_at so newest matches first.
                 last_ts = "9999-12-31T23:59:59Z"
@@ -463,9 +469,7 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
                 max_total = 1000  # parity with legacy LIMIT 1000
 
                 while len(collected) < max_total:
-                    cursor_json = json.dumps(
-                        {"version": "v1", "last_ts": last_ts, "last_id": last_id}
-                    )
+                    cursor_json = json.dumps({"version": "v1", "last_ts": last_ts, "last_id": last_id})
                     raw = engine.cirisgraph_query_nodes(filter_json, cursor_json, page_size)
                     parsed = json.loads(raw) if isinstance(raw, str) else raw
                     items = (parsed.get("items") if isinstance(parsed, dict) else None) or []
@@ -478,9 +482,7 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
                             continue
                         created_at_str = str(row.get("created_at", ""))
                         try:
-                            created_dt = datetime.fromisoformat(
-                                created_at_str.replace("Z", "+00:00")
-                            )
+                            created_dt = datetime.fromisoformat(created_at_str.replace("Z", "+00:00"))
                         except ValueError:
                             continue
                         if created_dt > end_time:
@@ -539,7 +541,9 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
                                 if timestamp.tzinfo is None:
                                     timestamp = timestamp.replace(tzinfo=timezone.utc)
                         else:
-                            timestamp = timestamp_str if isinstance(timestamp_str, datetime) else datetime.now(timezone.utc)
+                            timestamp = (
+                                timestamp_str if isinstance(timestamp_str, datetime) else datetime.now(timezone.utc)
+                            )
                             # Ensure timezone awareness
                             if timestamp.tzinfo is None:
                                 timestamp = timestamp.replace(tzinfo=timezone.utc)
@@ -871,12 +875,8 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
                     last_ts = "9999-12-31T23:59:59Z"
                     last_id = ""
                     for _ in range(MAX_PAGES):
-                        cursor_json = json.dumps(
-                            {"version": "v1", "last_ts": last_ts, "last_id": last_id}
-                        )
-                        raw = engine.cirisgraph_query_nodes(
-                            json.dumps({"scope": sc}), cursor_json, PAGE
-                        )
+                        cursor_json = json.dumps({"version": "v1", "last_ts": last_ts, "last_id": last_id})
+                        raw = engine.cirisgraph_query_nodes(json.dumps({"scope": sc}), cursor_json, PAGE)
                         parsed = json.loads(raw) if isinstance(raw, str) else raw
                         items = (parsed.get("items") if isinstance(parsed, dict) else None) or []
                         if not items:
@@ -946,12 +946,8 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
                 engine = get_persist_engine()
                 if engine is None:
                     return False
-                cursor_json = json.dumps(
-                    {"version": "v1", "last_ts": "9999-12-31T23:59:59Z", "last_id": ""}
-                )
-                engine.cirisgraph_query_nodes(
-                    json.dumps({"scope": "LOCAL"}), cursor_json, 1
-                )
+                cursor_json = json.dumps({"version": "v1", "last_ts": "9999-12-31T23:59:59Z", "last_id": ""})
+                engine.cirisgraph_query_nodes(json.dumps({"scope": "LOCAL"}), cursor_json, 1)
                 return True
             except Exception:
                 return False

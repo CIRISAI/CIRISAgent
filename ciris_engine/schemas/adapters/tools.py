@@ -201,6 +201,12 @@ class ToolInfo(BaseModel):
         None, description="Default parameters when running as context enrichment (e.g., {'domain': 'light'})"
     )
 
+    takes_keys: bool = Field(
+        False,
+        description="A key somebody gave in the chat may be filled in here, such as in the header of a request. In any "
+        "other tool it is only named, because what a tool is given may be written down or shown to others",
+    )
+
     # Platform requirements: security/platform features required to use this tool
     # If not satisfied, the tool will not be available in the agent's tool list
     platform_requirements: List[PlatformRequirement] = Field(

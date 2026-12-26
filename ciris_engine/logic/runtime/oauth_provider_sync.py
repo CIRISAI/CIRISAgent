@@ -49,6 +49,8 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+from ciris_engine.logic.utils.direct import open_direct
+
 logger = logging.getLogger(__name__)
 
 #: Where the deployment provisions provider credentials. Managed mode first,
@@ -99,7 +101,7 @@ def _call(method: str, url: str, body: Optional[Dict[str, Any]] = None) -> tuple
         data = json.dumps(body).encode("utf-8")
         req.add_header("Content-Type", "application/json")
     try:
-        with urllib.request.urlopen(req, data=data, timeout=_TIMEOUT) as r:
+        with open_direct(req, data, timeout=_TIMEOUT) as r:
             return r.status, r.read(400).decode("utf-8", errors="replace")
     except urllib.error.HTTPError as e:
         return e.code, e.read(400).decode("utf-8", errors="replace")

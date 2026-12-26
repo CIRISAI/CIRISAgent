@@ -29,13 +29,18 @@ from ciris_engine.logic.persistence.models.tickets import (
     update_ticket_status,
 )
 from ciris_engine.logic.services.governance.budget_envelope import NestingViolation, issue_grant
+from ciris_engine.logic.utils.log_sanitizer import sanitize_for_log
 from ciris_engine.schemas.api.auth import UserRole
 from ciris_engine.schemas.config.tickets import TicketsConfig, TicketSOPConfig
 from ciris_engine.schemas.services.budget_envelope import (
     BUDGET_SPENT_METADATA_KEY,
     GRANTED_BUDGET_METADATA_KEY,
+    PROPOSAL_METADATA_KEY,
     PROPOSAL_TICKET_STATUS,
+    PROPOSED_BY_SIGNED_IN,
+    PROPOSED_BY_UNKNOWN_SENDER,
     REQUESTED_BUDGET_METADATA_KEY,
+    TicketProposal,
     is_unapproved_proposal,
 )
 
@@ -173,6 +178,49 @@ async def _is_sop_supported(req: Request, sop_name: str) -> bool:
         return False
 
     return tickets_config.is_sop_supported(sop_name)
+
+
+def proves_the_address(caller: Optional[TokenData], email: str) -> bool:
+    """Whether the caller's sign-in says that this address is theirs, or they are an admin of this agent.
+
+    The tools that look into connected databases take the address in a request for the person it is about.
+    """
+    if caller is None:
+        return False
+    theirs = (caller.email or "").strip().lower()
+    return _sees_every_ticket(caller.role) or (bool(theirs) and theirs == email.strip().lower())
+
+
+def waits_for_the_owner(
+    caller: Optional[TokenData], request_type: str, person: Optional[str], email: str, asked_at: datetime
+) -> Dict[str, Any]:
+    """Marks a request nobody has shown to be theirs as one the owner decides on.
+
+    The same mark as on a ticket the agent proposes: it is listed under the app's approvals, an admin or a Wise
+    Authority releases it, and the agent neither starts on it nor can move it. Without the mark the agent took up
+    whatever a stranger wrote here, with the tools that hand out and delete.
+    """
+    who = f"somebody signed in as {sanitize_for_log(caller.username, max_length=80)}" if caller else "somebody unknown"
+    return TicketProposal(
+        proposed_at=asked_at,
+        proposed_by=PROPOSED_BY_SIGNED_IN if caller else PROPOSED_BY_UNKNOWN_SENDER,
+        goal_description=(
+            f"Data request ({request_type}) about {sanitize_for_log(person or 'nobody named', max_length=80)}, "
+            f"from {sanitize_for_log(email, max_length=80)}, by {who}. "
+            "Nobody has shown that they are this person: find out before you let it begin."
+        ),
+    ).model_dump(mode="json")
+
+
+#: What the agent goes by when it works on a ticket. Whoever opens one doesn't write these; the budget and the mark of
+#: a proposal nobody does here, and where the work begins only an admin.
+_NOBODYS_TO_WRITE = {
+    GRANTED_BUDGET_METADATA_KEY,
+    BUDGET_SPENT_METADATA_KEY,
+    PROPOSAL_METADATA_KEY,
+    STATUS_TRANSITIONS_METADATA_KEY,
+}
+_AN_ADMINS_TO_WRITE = {"stages", "current_stage", "sop_version"}
 
 
 def _initialize_ticket_metadata(sop_config: TicketSOPConfig) -> Dict[str, Any]:
@@ -323,7 +371,7 @@ async def create_new_ticket(
         )
 
     # Generate ticket ID
-    ticket_id = f"{sop_config.ticket_type.upper()}-{datetime.now(timezone.utc).strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
+    ticket_id = f"{sop_config.ticket_type.upper()}-{datetime.now(timezone.utc).strftime('%Y%m%d')}-{uuid.uuid4().hex[:12].upper()}"
 
     # Calculate deadline
     submitted_at = datetime.now(timezone.utc)
@@ -333,12 +381,21 @@ async def create_new_ticket(
 
     # Initialize metadata with stage structure
     initial_metadata = _initialize_ticket_metadata(sop_config)
-    if request.metadata:
-        # Merge user-provided metadata
-        initial_metadata.update(request.metadata)
+    reserved = _NOBODYS_TO_WRITE | (set() if _sees_every_ticket(current_user.role) else _AN_ADMINS_TO_WRITE)
+    initial_metadata.update({key: value for key, value in (request.metadata or {}).items() if key not in reserved})
 
     # Use SOP default priority if not provided
     priority = request.priority if request.priority is not None else sop_config.priority_default
+
+    # Who the ticket belongs to: an admin may open one for someone else; anyone else opens their own.
+    person = request.user_identifier if _sees_every_ticket(current_user.role) else current_user.user_id
+    first_status = "pending"
+    if sop_config.ticket_type == "dsar" and not proves_the_address(current_user, request.email):
+        first_status = PROPOSAL_TICKET_STATUS
+        kind = request.sop.replace("DSAR_", "").lower()
+        initial_metadata[PROPOSAL_METADATA_KEY] = waits_for_the_owner(
+            current_user, kind, person, request.email, submitted_at
+        )
 
     # Create ticket
     success = create_ticket(
@@ -346,12 +403,9 @@ async def create_new_ticket(
         sop=request.sop,
         ticket_type=sop_config.ticket_type,
         email=request.email,
-        status="pending",
+        status=first_status,
         priority=priority,
-        # Who the ticket belongs to: an admin may open one for someone else; anyone else opens their own.
-        user_identifier=(
-            request.user_identifier if _sees_every_ticket(current_user.role) else current_user.user_id
-        ),
+        user_identifier=person,
         submitted_at=submitted_at,
         deadline=deadline,
         metadata=initial_metadata,

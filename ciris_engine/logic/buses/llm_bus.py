@@ -13,6 +13,7 @@ import time
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Type, Union, cast
 
+from ciris_engine.logic.secrets.in_chat import for_the_model
 from ciris_engine.logic.utils import error_emitter, hedging
 from ciris_engine.logic.utils.jsondict_helpers import get_float, get_int
 from ciris_engine.schemas.types import JSONDict
@@ -1383,7 +1384,7 @@ class LLMBus(BaseBus[LLMService]):
         task_id: Optional[str] = None,
     ) -> Tuple[BaseModel, ResourceUsage]:
         """Generate structured output using LLM with optional domain routing."""
-        normalized_messages = self._normalize_messages(messages)
+        normalized_messages = for_the_model(self._normalize_messages(messages))
         start_time = self._time_service.timestamp()
         services = await self._get_prioritized_services(handler_name, domain=domain)
 
@@ -1635,12 +1636,18 @@ class LLMBus(BaseBus[LLMService]):
         return True
 
     def _get_service_priority_and_metadata(self, service: Any) -> Tuple[int, JSONDict]:
-        """Get priority value and metadata for a service."""
+        """Get priority value and metadata for a service.
+
+        The registry files a provider under its `service_name` and only one without a name under class + id
+        (`ServiceRegistry.register_service`). Looking for the id alone found no real provider: all of them came out
+        at the highest priority, so CIRIS's hosted fallback was asked whenever it was faster than the person's own.
+        """
+        name = self._get_service_name(service)
         provider_info = self.service_registry.get_provider_info(service_type=ServiceType.LLM)
         priority_map = {"CRITICAL": 0, "HIGH": 1, "NORMAL": 2, "LOW": 3, "FALLBACK": 9}
 
         for providers in provider_info.get("services", {}).get(ServiceType.LLM, []):
-            if providers["name"].endswith(str(id(service))):
+            if providers["name"] == name or providers["name"].endswith(str(id(service))):
                 priority_value = priority_map.get(providers["priority"], 2)
                 service_metadata = providers.get("metadata", {})
                 return priority_value, service_metadata

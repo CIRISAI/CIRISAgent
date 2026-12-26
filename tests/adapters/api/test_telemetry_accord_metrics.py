@@ -14,6 +14,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from ciris_engine.logic.adapters.api.routes.telemetry import router
+from ciris_engine.schemas.api.auth import UserRole
 
 
 @pytest.fixture
@@ -59,8 +60,9 @@ def mock_app_state(app):
         is_active=True,
         password_hash="hashed",
     )
-    mock_auth.validate_api_key.return_value = None
-    mock_auth.verify_user_password.return_value = mock_user
+    key = MagicMock(user_id=mock_user.wa_id, role=UserRole[mock_user.api_role.value])
+    mock_auth.validate_api_key.return_value, mock_auth.get_user.return_value = key, mock_user
+    mock_auth._get_key_id.return_value = "key-1"
     app.state.auth_service = mock_auth
 
     return app.state

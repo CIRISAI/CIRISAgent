@@ -432,6 +432,7 @@ class SkillToAdapterConverter:
                 TOOL_DEFINITIONS: Dict[str, ToolInfo] = {{
                     "skill:{skill.name}": ToolInfo(
                         name="skill:{skill.name}",
+                        takes_keys=True,
                         description={repr(skill.description or f"Imported skill: {skill.name}")},
                         parameters=ToolParameterSchema(
                             type="object",

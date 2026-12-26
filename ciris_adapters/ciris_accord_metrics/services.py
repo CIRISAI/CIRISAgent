@@ -61,7 +61,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
 from ciris_engine.schemas.infrastructure.identity_variance import IdentityProfileStatus
 from ciris_engine.schemas.services.authority_core import DeferralRequest
@@ -103,24 +103,25 @@ def _conscience_guidance_mode_for_batch() -> str:
 # is retired per #857).
 TRACE_SCHEMA_VERSION = "3.0.0"
 
-# The trace format this emitter produces: schemas/trace_format_v4_0_0.json, generated from the egress schema.
-# 4.0.0 is agent 3.0's trace schema version 4 (Eric, 2026-12-03): the two evaluators' members of DMA_RESULTS and
-# IDMA_RESULT and the shards' *_failed booleans (RATCHET release/calibration/crc-v1e/README.md section 1). Earlier
-# files stay frozen.
-# Declared on the wire as deployment_profile.trace_format_version, and only where the local persist has vendored
-# that file (TRACE_FORMAT_MIN_PERSIST): an admitter refuses the WHOLE batch of a trace that declares a format it
-# has not vendored. On an older persist nothing is declared and `data` is admitted as an open map, as before.
-# 3.3.0 adds the conscience shards' members, which 3.2.0 (persist 62.0.2) refuses, so this emitter never declares
-# 3.2.0. Persist vendors 4.0.0 from 62.0.5 (it also refuses there a trace whose signer is not an agent, and a
-# missing or mismatched run_kind). A server that lists the version in trace_capabilities() says the same thing
-# itself (_server_seals_trace_format); either is enough to declare. The persist commit that vendors this file
-# (git blob a678e501) is CIRISPersist e1482ef9066d386f4465831a8044e97a9698c856 (branch v62.0.5-schema-pin; 62.0.5 was
-# untagged on 2026-12-05). A persist built before it reports 62.0.5 too and refuses every 4.0.0 trace that carries
-# RATCHET's section 8 members: the version number alone does not prove the schema.
-# crc-v1e section 10 (Eric, 2026-12-05) adds four ACTION_RESULT members inside 4.0.0 (the three manifest digests,
-# required, and profile_in_force_sha256), which 62.0.5's closed schema refuses; persist 62.1.0 re-pins the file
-# (CIRISPersist#1308, released as 62.1.0, not 62.0.6), so it is the floor. On 62.0.5 nothing is declared and the members ride the open map.
-TRACE_FORMAT_VERSION = "4.0.0"
+# The trace format this emitter writes: schemas/trace_format_v4_1_0.json, generated from the egress schema. The files of
+# earlier formats stay frozen.
+#
+# Declared on the wire as deployment_profile.trace_format_version. A node refuses the WHOLE batch of a trace in a format
+# it does not know, so an agent writes the newest one that its own server says it seals (_server_seals_trace_format),
+# and the canonicals run a server that knows a format before an agent is released with one.
+#
+# 4.0.0 (Eric, 2026-12-03) is agent 3.0's: the two evaluators' members of DMA_RESULTS and IDMA_RESULT and the shards'
+# *_failed booleans (RATCHET release/calibration/crc-v1e/README.md section 1). A server that lists no formats is judged
+# by its persist: 62.1.0 pins the file with the manifest digests of crc-v1e section 10 (CIRISPersist#1308). On an older
+# one nothing is declared, and the data is admitted as an open map.
+#
+# 4.1.0 (Eric, 2026-12-24) adds LLM_CALL.model_location and ACTION_RESULT.digest_key, and brings back, made under a key,
+# the digests of written text that agent 3.1.2 left out below full_traces (written_words.py). Where the server does not
+# seal it, the agent writes 4.0.0 as 3.1.2 did: without the new members and without those digests.
+TRACE_FORMAT_VERSION = "4.1.0"
+TRACE_FORMAT_BEFORE = "4.0.0"
+#: What 4.1.0 adds to an event's data. Taken out again where 4.0.0 is written, whose definitions are closed.
+MEMBERS_NEW_IN_THE_FORMAT = ("model_location", "digest_key")
 #: ACTION_RESULT.profile_in_force_status (crc-v1e 10): IdentityProfileStatus's values and not_loaded.
 PROFILE_IN_FORCE_STATUSES = tuple(status.value for status in IdentityProfileStatus)
 TRACE_FORMAT_MIN_PERSIST: Optional[Tuple[int, int, int]] = (62, 1, 0)
@@ -177,8 +178,13 @@ def _idma_members(event: Mapping[str, Any], is_full: bool) -> Dict[str, Any]:
     return data
 
 
-def _server_seals_trace_format() -> bool:
-    """True when this process's ciris-server will seal a trace stamped TRACE_FORMAT_VERSION.
+def format_to_write() -> Optional[str]:
+    """The newest of our formats that this process's server seals; None when it lists neither."""
+    return next((v for v in (TRACE_FORMAT_VERSION, TRACE_FORMAT_BEFORE) if _server_seals_trace_format(v)), None)
+
+
+def _server_seals_trace_format(version: str = TRACE_FORMAT_VERSION) -> bool:
+    """True when this process's ciris-server will seal a trace stamped ``version``.
 
     The server says so itself: ``trace_capabilities()["supported_trace_schema_versions"]`` (server 0.6 on persist
     62.0.5 and later). ``LensClient`` raises ValueError for a version outside that list, so the stamp is passed only
@@ -188,13 +194,16 @@ def _server_seals_trace_format() -> bool:
         import ciris_server  # type: ignore[import-not-found, import-untyped, unused-ignore]
 
         capabilities = ciris_server.trace_capabilities()
-        return TRACE_FORMAT_VERSION in (capabilities.get("supported_trace_schema_versions") or ())
+        return version in (capabilities.get("supported_trace_schema_versions") or ())
     except Exception:  # noqa: BLE001 - not stamping is the safe answer
         return False
 
 
 def _persist_vendors_trace_format() -> bool:
-    """True when this process's persist has vendored TRACE_FORMAT_VERSION. Unknown or unreadable: False."""
+    """True when this process's persist has vendored TRACE_FORMAT_BEFORE. Unknown or unreadable: False.
+
+    For a server that lists no formats. One that knows a later format lists it.
+    """
     try:
         import ciris_server  # type: ignore[import-not-found, import-untyped, unused-ignore]
 
@@ -365,13 +374,13 @@ from ciris_adapters.ciris_accord_metrics.context_manifest import (
     SubjectPseudonymizer,
     trace_context_manifest,
 )
-from ciris_adapters.ciris_accord_metrics.egress_schema import ALTERATIONS_FIELD
 from ciris_adapters.ciris_accord_metrics.egress_schema import TraceLevel as EgressTraceLevel
 from ciris_adapters.ciris_accord_metrics.egress_schema import ViolationReporter, enforce_egress_schema
 from ciris_adapters.ciris_accord_metrics.egress_schema import scope_to_level
 from ciris_adapters.ciris_accord_metrics.manifest_digests import ManifestDigestState, manifest_digest
 from ciris_adapters.ciris_accord_metrics.shard_trace import verdict_read
-from ciris_adapters.ciris_accord_metrics.written_words import References, withhold_from_manifest, withhold_words
+from ciris_adapters.ciris_accord_metrics.written_words import Names, shape, shape_manifest
+from ciris_engine.logic.config.llm_budget import model_location
 from ciris_engine.logic.utils.loaded_manifests import loaded_manifest_digests
 from ciris_engine.logic.utils.round_timing import RoundPhase, record_round_phase
 from ciris_engine.logic.utils.substrate_caps import substrate_can_scrub
@@ -738,37 +747,6 @@ class AccordMetricsService:
         self._agent_role: str = str(self._config.get("agent_role", "") or "")
         self._agent_template: str = str(self._config.get("agent_template", "") or "")
 
-        # User location (only included if user explicitly consented via the
-        # PREFERENCES step). RAW values — lens-core fuzzes lat/lng to the
-        # ~11 km region grid as a construction-time type invariant
-        # (CIRISAgent#757); un-fuzzed coordinates are unconstructable on
-        # the wire by design.
-        env_share_location = os.environ.get("CIRIS_SHARE_LOCATION_IN_TRACES", "").lower() == "true"
-        self._share_location_in_traces: bool = env_share_location
-        self._user_location: str = os.environ.get("CIRIS_USER_LOCATION", "") if env_share_location else ""
-        self._user_timezone: str = os.environ.get("CIRIS_USER_TIMEZONE", "") if env_share_location else ""
-        lat_str = os.environ.get("CIRIS_USER_LATITUDE", "") if env_share_location else ""
-        lon_str = os.environ.get("CIRIS_USER_LONGITUDE", "") if env_share_location else ""
-        self._user_latitude: Optional[float] = None
-        self._user_longitude: Optional[float] = None
-        if lat_str:
-            try:
-                self._user_latitude = float(lat_str)
-            except ValueError:
-                logger.warning("CIRIS_USER_LATITUDE is not a number; ignoring it")
-        if lon_str:
-            try:
-                self._user_longitude = float(lon_str)
-            except ValueError:
-                logger.warning("CIRIS_USER_LONGITUDE is not a number; ignoring it")
-        if self._share_location_in_traces and self._user_location:
-            # Which fields are shared, never their values: a log is not where the
-            # user's location goes (CodeQL py/clear-text-logging-sensitive-data).
-            logger.info(
-                "   Location sharing enabled (location%s)",
-                " + coordinates" if self._user_latitude is not None else "",
-            )
-
         # The substrate client (constructed in start(); REQUIRED)
         self._lens: Optional[Any] = None
         # Whether _build_lens_client built _lens over MockLocalOnlyEngine (mock
@@ -850,6 +828,8 @@ class AccordMetricsService:
         self._subject_pseudonymizer = SubjectPseudonymizer()
         # Agent name (human-readable identifier for traces at all levels)
         self._agent_name: Optional[str] = str(self._config.get("agent_name", "") or "")
+        # The agent's id as the runtime knows it now, or None; set by the adapter (_learn_agent_id).
+        self.agent_id_source: Optional[Callable[[], Optional[str]]] = None
 
         # Reasoning event stream subscription
         self._reasoning_queue: Optional[asyncio.Queue[Any]] = None
@@ -906,12 +886,22 @@ class AccordMetricsService:
             "deployment_region": deployment_region,
             "deployment_trust_mode": self._deployment_trust_mode or "sovereign",
         }
-        if _persist_vendors_trace_format() or _server_seals_trace_format() or self._harness_declares_trace_format():
-            profile["trace_format_version"] = TRACE_FORMAT_VERSION
+        if format_to_write() or _persist_vendors_trace_format() or self._harness_declares_trace_format():
+            profile["trace_format_version"] = self._trace_format()
         return profile
 
+    def _trace_format(self) -> str:
+        """The format this service writes: the newest of ours that its server seals, else the one before.
+
+        A harness run may write the newest before a server lists it, for a pairing test
+        (``_harness_declares_trace_format``).
+        """
+        if self._harness_declares_trace_format():
+            return TRACE_FORMAT_VERSION
+        return format_to_write() or TRACE_FORMAT_BEFORE
+
     def _harness_declares_trace_format(self) -> bool:
-        """A harness run (mock, qa or battery) asked to declare the format before the local persist vendors it.
+        """A harness run (mock, qa or battery) asked to write TRACE_FORMAT_VERSION before the local server lists it.
 
         For pairing tests of a new format against a store build that has not pinned it yet. It is read only on a
         harness run: a production run never declares a format its admitter may refuse, whatever the environment
@@ -1229,7 +1219,8 @@ class AccordMetricsService:
         # counts people only from traces stamped 4.0.0, so a 4.0.0-format trace sealed under the default would count
         # no one. The constructor's stamp reaches every trace this client seals. Passed only where the server lists
         # the version: on an older server the argument is left out and the seal is as it was.
-        stamp: Dict[str, Any] = {"trace_schema_version": TRACE_FORMAT_VERSION} if _server_seals_trace_format() else {}
+        written = self._written_format = self._trace_format()
+        stamp: Dict[str, Any] = {"trace_schema_version": written} if _server_seals_trace_format(written) else {}
         try:
             return LensClient(
                 self._consent_timestamp if self._consent_given else None,
@@ -1243,11 +1234,6 @@ class AccordMetricsService:
                 deployment_type=correlation_deployment_type,
                 agent_role=self._agent_role or None,
                 agent_template=self._agent_template or None,
-                share_location=self._share_location_in_traces,
-                user_location=self._user_location or None,
-                user_timezone=self._user_timezone or None,
-                user_latitude=self._user_latitude,
-                user_longitude=self._user_longitude,
             )
         except Exception as e:
             raise RuntimeError(
@@ -1625,6 +1611,8 @@ class AccordMetricsService:
         # Follow the owner's capture switch (throttled): turned on after boot, the client is rebuilt here so this
         # event captures into it; turned off, the rebuilt client seals nothing and the event is skipped below.
         self._follow_capture_switch()
+        if event_type == "THOUGHT_START":
+            self._learn_agent_id()
 
         if self._lens is None:
             # start() raises when the substrate is unavailable, so this only
@@ -1720,9 +1708,15 @@ class AccordMetricsService:
     ) -> Dict[str, Any]:
         """The `capture_event` component for one reasoning event (worker thread)."""
         data = self._extract_component_data(event_type, event)
-        if self._words_are_withheld():
-            harness_run = self._run_kind() not in self.PRODUCTION_RUN_KINDS
-            withhold_words(data, References(self._subject_pseudonymizer), name_the_room=harness_run)
+        names = self._names(event)
+        if self._trace_level != TraceDetailLevel.FULL_TRACES:
+            shape(data, names, name_the_room=self._run_kind() not in self.PRODUCTION_RUN_KINDS)
+        elif event_type == "ACTION_RESULT":
+            key = names.task_key()
+            data["digest_key"] = key.hex() if key else None
+        if not self._writes_current_format():
+            for member in MEMBERS_NEW_IN_THE_FORMAT:
+                data.pop(member, None)
         return {
             "event_type": event_type,
             "thought_id": thought_id,
@@ -2093,32 +2087,58 @@ class AccordMetricsService:
             self._manifest_digests = held
         return held
 
-    def _words_are_withheld(self) -> bool:
-        """Below ``full_traces`` no digest of what people or the agent wrote leaves (written_words.py)."""
-        return self._trace_level != TraceDetailLevel.FULL_TRACES
+    def _names(self, event: Mapping[str, Any]) -> Names:
+        """What the trace of this event's thought calls a call, a room and a written text (written_words.py).
 
-    def _call_manifest_digest(self, manifest: Any) -> Optional[str]:
+        One thought, one key: the first task its events name holds for all of them, whatever a later one leaves out.
+        """
+        held: Optional[Dict[str, str]] = getattr(self, "_thought_tasks", None)
+        if held is None:
+            held = {}
+            self._thought_tasks = held
+        thought_id = str(event.get("thought_id") or "")
+        named = event.get("task_id") or _as_mapping(event.get(CONTEXT_MANIFEST_FIELD)).get("task_id")
+        if named and thought_id not in held:
+            while len(held) >= self.MANIFEST_FACTS_MAX_THOUGHTS:
+                held.pop(next(iter(held)))
+            held[thought_id] = str(named)
+        task_id = held.get(thought_id) or thought_id
+        return Names(self._subject_pseudonymizer, task_id, marked=self._writes_current_format())
+
+    def _writes_current_format(self) -> bool:
+        """Is it TRACE_FORMAT_VERSION that this service writes, or the one before (``_trace_format``)?"""
+        written: Optional[str] = getattr(self, "_written_format", None)
+        if written is None:
+            written = self._written_format = self._trace_format()
+        return written == TRACE_FORMAT_VERSION
+
+    def _call_manifest_digest(self, manifest: Any, names: Names) -> Optional[str]:
         """The digest of one call's context manifest (crc-v1e 8.2); None for a call that has no manifest.
 
         Taken over the manifest as this trace's level seals it, so whoever holds the trace can recompute it.
         ``generic`` carries no manifest: its digest is that of the manifest ``detailed`` would carry.
         """
-        shaped = trace_context_manifest(manifest, detailed=True, full=False, pseudonymizer=self._subject_pseudonymizer)
+        full = self._trace_level == TraceDetailLevel.FULL_TRACES
+        shaped = trace_context_manifest(manifest, detailed=True, full=full, pseudonymizer=self._subject_pseudonymizer)
         if shaped is None:
             return None
-        if self._words_are_withheld():
-            withhold_from_manifest(shaped, References(self._subject_pseudonymizer))
-        level = EgressTraceLevel.DETAILED
+        if not full:
+            shape_manifest(shaped, names)
+        level = EgressTraceLevel.FULL_TRACES if full else EgressTraceLevel.DETAILED
         filtered = enforce_egress_schema(
-            "LLM_CALL", level, scope_to_level("LLM_CALL", level, {CONTEXT_MANIFEST_FIELD: shaped})
+            "LLM_CALL",
+            level,
+            scope_to_level("LLM_CALL", level, {CONTEXT_MANIFEST_FIELD: shaped}),
+            keyed=self._writes_current_format(),
         )
         sealed = filtered.data.get(CONTEXT_MANIFEST_FIELD)
         return manifest_digest(sealed) if isinstance(sealed, dict) else None
 
-    def _fold_call_manifest(self, thought_id: str, manifest: Any) -> None:
+    def _fold_call_manifest(self, event: Mapping[str, Any]) -> None:
         """Hold one sent call's manifest digest and policy digest for its thought's ACTION_RESULT."""
+        thought_id, manifest = str(event.get("thought_id", "")), event.get(CONTEXT_MANIFEST_FIELD)
         try:
-            digest = self._call_manifest_digest(manifest)
+            digest = self._call_manifest_digest(manifest, self._names(event))
         except Exception as exc:  # noqa: BLE001 - a digest never stops a trace; the call counts as one without
             logger.warning("[MANIFEST-DIGEST] thought=%s: a call's manifest could not be digested (%s)", thought_id, exc)
             digest = None
@@ -2175,10 +2195,6 @@ class AccordMetricsService:
         top-level component field may not be.
         """
         signed = self._enforce_egress_schema(event_type, data)
-        if self._words_are_withheld():
-            # The filter's own record of a cut holds the digest of what was cut: made after the words were withheld.
-            for alteration in signed.get(ALTERATIONS_FIELD) or []:
-                alteration.pop("sha256", None)
         signed["run_kind"] = self._run_kind()
         return signed
 
@@ -2192,7 +2208,9 @@ class AccordMetricsService:
         level = EgressTraceLevel(self._trace_level.value)
         # The schema says which level each member belongs to (3.3.0: free text is FULL only); withhold the rest here,
         # so the filter below flags only what the schema does not know or what is malformed.
-        result = enforce_egress_schema(event_type, level, scope_to_level(event_type, level, data))
+        result = enforce_egress_schema(
+            event_type, level, scope_to_level(event_type, level, data), keyed=self._writes_current_format()
+        )
         if result.violations:
             self._schema_reporter.report(result.violations, self._adapter_instance_id)
         return dict(result.data)
@@ -2605,7 +2623,7 @@ class AccordMetricsService:
 
         elif event_type == "LLM_CALL":
             self._fold_manifest_facts(str(event.get("thought_id", "")), event.get(CONTEXT_MANIFEST_FIELD))
-            self._fold_call_manifest(str(event.get("thought_id", "")), event.get(CONTEXT_MANIFEST_FIELD))
+            self._fold_call_manifest(event)
             # SUB-PIPELINE: per-provider-call observation (FSD/TRACE_EVENT_LOG_PERSISTENCE.md §5.2)
             # Multiple LLM_CALL events fire under each pipeline event — every DMA
             # / ASPDMA / conscience handler issues 1+ provider calls.
@@ -2615,6 +2633,7 @@ class AccordMetricsService:
                 "service_name": event.get("service_name"),
                 "model": event.get("model"),
                 "base_url": event.get("base_url"),
+                "model_location": model_location(event.get("base_url")).value,
                 "response_model": event.get("response_model"),
                 "duration_ms": event.get("duration_ms"),
                 "prompt_tokens": event.get("prompt_tokens"),
@@ -2652,9 +2671,8 @@ class AccordMetricsService:
                 ),
                 "parent_attempt_index": event.get("parent_attempt_index"),
             }
-            # DETAILED: the call's context manifest. (The prompt's hash is withheld below FULL: written_words.py.)
+            # DETAILED: the call's context manifest.
             if is_detailed:
-                data["prompt_hash"] = event.get("prompt_hash")
                 # The call's context manifest (§5.10, context_manifest.py): which typed segments it carried. In
                 # `data`, so the trace signature covers it. Sender ids are per-agent pseudonyms below FULL.
                 context_manifest = trace_context_manifest(
@@ -2665,8 +2683,9 @@ class AccordMetricsService:
                 )
                 if context_manifest is not None:
                     data[CONTEXT_MANIFEST_FIELD] = context_manifest
-            # FULL: full prompt + completion text
+            # FULL: full prompt + completion text, and the prompt's hash beside it
             if is_full:
+                data["prompt_hash"] = event.get("prompt_hash")
                 data["prompt"] = event.get("prompt")
                 data["response_text"] = event.get("response_text")
             return data
@@ -2886,6 +2905,25 @@ class AccordMetricsService:
                 # A client that could not be rebuilt must not go on sealing under the old answer.
                 self._lens_consent_armed = armed and self._lens_consent_armed
                 logger.exception("   [CONSENT] LensClient rebuild failed after the capture switch changed")
+
+    def _learn_agent_id(self) -> None:
+        """Name the agent as soon as it has a name (CIRISAgent#1423).
+
+        On a first boot this service starts before there is an identity, and the LensClient keeps what it was built
+        with: every trace of that boot said role "unknown" and no name, a third of all in RATCHET's count. Asked at
+        the start of a thought, when that thought's trace is not open yet, and never again once it is known.
+        """
+        if self._agent_name or self.agent_id_source is None:
+            return
+        agent_id = self.agent_id_source()
+        if not agent_id:
+            return
+        self.set_agent_id(agent_id)
+        if self._lens is not None and self._agent_name:
+            try:
+                self._lens = self._build_lens_client()
+            except RuntimeError:
+                logger.exception("LensClient rebuild failed after the agent got its name; its traces stay unnamed")
 
     def set_agent_id(self, agent_id: str) -> None:
         """Set agent identity for traces.

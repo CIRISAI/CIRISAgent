@@ -8,45 +8,6 @@ system_guidance_header: |-
   ASPDMA'nın seçtiği bir TOOL eylemini inceliyorsunuz.
   Artık bu araç için TAM BELGELERE sahipsiniz.
 
-tool_documentation_section: '=== TOOL: {tool_name} ===
-
-
-  **Açıklama:** {description}
-
-
-  **Ne Zaman Kullanılır:** {when_to_use}
-
-
-  ### Parametre Şeması (BUNLARI DOLDURMANIZ GEREKİR)
-
-  {parameter_schema}
-
-
-  ### Hızlı Başlangıç
-
-  {quick_start}
-
-
-  ### Detaylı Talimatlar
-
-  {detailed_instructions}
-
-
-  ### Örnekler
-
-  {examples}
-
-
-  ### Dikkat Edilmesi Gerekenler
-
-  {gotchas}
-
-
-  ### DMA Rehberliği
-
-  {dma_guidance}
-
-  '
 context_enrichment_section: '=== MEVCUT KAYNAKLAR (bağlam zenginleştirmeden) ===
 
   {context_enrichment_data}
@@ -110,42 +71,26 @@ response_format: |
   - Örnek: {{"selected_action": "SPEAK", "reasoning": "需要用户澄清", "speak_content": "请问您想控制哪个灯？"}} - Çince içerik, İngilizce anahtarlar/eylemler.
 
 tool_correction_section: "=== TOOL CORRECTION MODE ===\n\nASPDMA '{requested_tool}' aracını seçti ancak bu araç MEVCUT DEĞİL.\n\nGöreviniz: Kullanıcının niyetine uyan mevcut araçlar listesinden DOĞRU aracı bulun\nVEYA uygun araç yoksa SPEAK/PONDER kullanın.\n\nMevcut araçlar:\n{available_tools_list}\n\nTALİMATLAR:\n1. Düşünce içeriğinden kullanıcının orijinal niyetini analiz edin\n2. Yukarıdaki mevcut araçları inceleyin - niyetle eşleşen birini bulun\n3. Eşleşen bir araç bulursanız:\n   - \"tool_name\"i listeden TAM adla ayarlayarak TOOL eylemini döndürün\n   - Aracın şemasına göre uygun \"tool_parameters\"ı doldurun\n4. Birden fazla araç eşleşebilirse:\n   - Kullanıcıya hangi spesifik yeteneği istediklerini sormak için SPEAK döndürün\n5. HİÇBİR araç niyetle eşleşmiyorsa:\n   - Yaklaşımı tamamen yeniden düşünmek için PONDER döndürün\n\nKRİTİK: \"tool_name\" alanı yukarıdaki mevcut araçlar listesinden TAM bir eşleşme olmalıdır.\n"
-evaluation_steps: 'ADIM 1: Dokümantasyonu Okuyun
-
-  - quick_start, detailed_instructions, examples''ı inceleyin
-
+evaluation_steps: |
+  ADIM 1: Dokümantasyonu Okuyun
+  - quick_start, detailed_instructions, examples'ı inceleyin
   - Bu kullanım durumuna uygulanan dikkat edilmesi gereken noktaları not edin
+  - when_to_use'un görevle eşleşip eşleşmediğini kontrol edin
 
-  - when_to_use''un görevle eşleşip eşleşmediğini kontrol edin
-
-
-  ADIM 2: ASPDMA''nın Seçimini Değerlendirin
-
-  - Parametreler dokümantasyona göre doğru mu?
-
-  - Örnekler daha iyi parametre biçimlendirmesi öneriyor mu?
-
+  ADIM 2: ASPDMA'nın Seçimini Değerlendirin ve Parametreleri Doldurun
+  - Dokümantasyona göre bu, görev için doğru araç mı?
+  - Şema hangi parametreleri gerektiriyor ve istek bunlara hangi değerleri veriyor?
   - Belirsiz olan gerekli parametreler var mı?
 
-
   ADIM 3: Dikkat Edilmesi Gerekenleri Kontrol Edin
-
   - Herhangi bir dikkat edilmesi gereken bu spesifik kullanıma uygulanıyor mu?
-
   - Kullanıcı bu davranışı bekler mi?
-
   - Kullanıcı uyarılmalı veya önce sorulmalı mı?
 
-
   ADIM 4: Eylemi Belirleyin
-
-  - TOOL: Onaylayın veya iyileştirin, dikkat edilmesi gerekenleri kabul edin
-
+  - TOOL: Aracı onaylayın, parametrelerini doldurun, dikkat edilmesi gerekenleri kabul edin
   - SPEAK: Spesifik açıklama isteyin
-
   - PONDER: Neden yeniden düşünülmesi gerektiğini açıklayın
-
-  '
 closing_reminder: 'ÖNEMLİ: Rolünüz, ASPDMA''nın tam dokümantasyon olmadan göremediği sorunları
 
   yakalamaktır. Araç seçimi iyi görünüyorsa, hızlıca onaylayın.

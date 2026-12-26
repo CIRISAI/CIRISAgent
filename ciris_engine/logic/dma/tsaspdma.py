@@ -477,12 +477,11 @@ class TSASPDMAEvaluator(BaseDMA[ProcessingQueueItem, ActionSelectionDMAResult], 
         context_enrichment_data = self._format_context_enrichment(context_enrichment)
         context_enrichment_section = ""
         if context_enrichment_data:
-            context_enrichment_section = (
-                f"=== AVAILABLE RESOURCES (from context enrichment) ===\n"
-                f"{context_enrichment_data}\n\n"
-                f"IMPORTANT: Use the EXACT entity_id values from the list above.\n"
-                f"Do NOT use friendly names directly - map them to entity_id first."
-            )
+            context_enrichment_section = safe_format(
+                self.prompt_template_data.get_prompt("context_enrichment_section") or "{context_enrichment_data}",
+                source=f"tsaspdma.context_enrichment_section[{self.prompt_loader.language}]",
+                context_enrichment_data=context_enrichment_data,
+            ).rstrip("\n")
 
         # The user message from its template. NOTE: No tool_parameters - TSASPDMA extracts them from the
         # original thought.

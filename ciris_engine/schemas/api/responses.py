@@ -65,6 +65,19 @@ class ErrorResponse(BaseModel):
     )
 
 
+class RefusalDetail(BaseModel):
+    """The ``detail`` of a refusal: a stable id a client draws its own text from, and an English sentence for a log.
+
+    The same two fields as the refusals of the owner's emergency routes, so that a client reads ``detail.reason_id``
+    everywhere.
+    """
+
+    model_config = ConfigDict(defer_build=True)
+
+    reason_id: str = Field(..., description="Stable and machine-readable, e.g. scheduler.time_missing")
+    message: str = Field(..., description="For logs; a client draws its own text from reason_id")
+
+
 # Common error codes
 class ErrorCode:
     """Standard error codes used across the API."""

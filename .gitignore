@@ -299,3 +299,6 @@ localization/accord/*/en.json
 localization/accord/*/manifest.json
 localization/hard-cases/
 /run/
+
+# What the watchdog for hanging tests writes (tests/conftest.py)
+hang-stacks-*.txt

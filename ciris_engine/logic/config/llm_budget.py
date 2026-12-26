@@ -14,10 +14,13 @@ import logging
 import time
 from contextlib import contextmanager
 from contextvars import ContextVar
+from enum import Enum
 from typing import Callable, Iterator, Optional
 from urllib.parse import urlparse
 
 from ciris_engine.logic.config.env_utils import get_env_var
+from ciris_engine.logic.config.llm_addresses import host_of
+from ciris_engine.logic.utils.mock_llm_guard import is_loopback_endpoint
 from ciris_engine.schemas.config.llm_budget import PROFILES, SLOW_REMOTE_PROFILE, LLMBudgetProfile, ProviderClass
 
 logger = logging.getLogger(__name__)
@@ -90,6 +93,28 @@ def classify_provider(provider_id: Optional[str] = None, base_url: Optional[str]
     if port in LOCAL_SERVER_PORTS and "." not in host:
         return ProviderClass.LOCAL  # a bare LAN hostname such as http://gpu-box:11434
     return ProviderClass.REMOTE
+
+
+class ModelLocation(str, Enum):
+    """Where the address of a model call is (trace format 4.1.0, LLM_CALL.model_location)."""
+
+    THIS_DEVICE = "this_device"
+    OWN_NETWORK = "own_network"
+    HOSTED = "hosted"
+
+
+def model_location(base_url: Optional[str]) -> ModelLocation:
+    """Where the address a call goes to is: this device, the network it is in, or anywhere else.
+
+    About the address alone. What stands behind it is not known here: a server on this device may pass a call on.
+    No address means a provider's own SDK, and one that cannot be read is not claimed to be near: HOSTED.
+    """
+    host = host_of(base_url)
+    if host in ("0.0.0.0", "::") or is_loopback_endpoint(base_url):
+        return ModelLocation.THIS_DEVICE
+    # A name of one word is one only this network knows; the endings are the ones set aside for it.
+    known_only_here = "." not in host and ":" not in host or host.endswith((".lan", ".home.arpa", ".internal"))
+    return ModelLocation.OWN_NETWORK if host and (known_only_here or _host_is_local(host)) else ModelLocation.HOSTED
 
 
 def _env_float(name: str, fallback: float) -> float:

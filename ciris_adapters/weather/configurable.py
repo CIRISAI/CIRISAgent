@@ -190,9 +190,10 @@ class WeatherConfigurableAdapter:
                     return True, None
 
         except aiohttp.ClientError as e:
-            return False, f"Network error during validation: {e}"
+            # Its kind only: the text of some errors holds the whole address, and the key is in the address
+            return False, f"Network error during validation: {type(e).__name__}"
         except Exception as e:
-            return False, f"Validation error: {e}"
+            return False, f"Validation error: {type(e).__name__}"
 
     async def apply_config(self, config: Dict[str, Any]) -> bool:
         """Apply the configuration.
@@ -250,22 +251,12 @@ class WeatherConfigurableAdapter:
         This ensures weather location settings survive app restarts on mobile.
         """
         try:
+            from ciris_engine.logic.utils.env_file import set_env_values
             from ciris_engine.logic.utils.path_resolution import get_env_file_path
 
             env_path = get_env_file_path()
             if env_path and env_path.exists():
-                content = env_path.read_text()
-                lines = content.split("\n")
-                updated = False
-                for i, line in enumerate(lines):
-                    if line.startswith(f"{key}="):
-                        # Preserve quoted format
-                        lines[i] = f'{key}="{value}"'
-                        updated = True
-                        break
-                if not updated:
-                    lines.append(f'{key}="{value}"')
-                env_path.write_text("\n".join(lines))
+                set_env_values(env_path, {key: value})
                 logger.info(f"[WEATHER CONFIG] Persisted {key} to .env file")
             else:
                 logger.warning(f"[WEATHER CONFIG] .env file not found, cannot persist {key}")

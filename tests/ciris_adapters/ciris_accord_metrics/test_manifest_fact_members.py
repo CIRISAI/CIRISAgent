@@ -13,7 +13,7 @@ from ciris_adapters.ciris_accord_metrics.egress_schema import EVENT_SCHEMAS, Tra
 from ciris_adapters.ciris_accord_metrics.services import AccordMetricsService, TraceDetailLevel
 
 FACTS = AccordMetricsService.MANIFEST_FACT_MEMBERS
-SCHEMA_FILE = Path(__file__).resolve().parents[3] / "ciris_adapters/ciris_accord_metrics/schemas/trace_format_v4_0_0.json"
+SCHEMA_FILE = Path(__file__).resolve().parents[3] / "ciris_adapters/ciris_accord_metrics/schemas/trace_format_v4_1_0.json"
 
 
 def _service() -> AccordMetricsService:

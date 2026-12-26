@@ -15,7 +15,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from ciris_engine.config.ciris_services import get_billing_url
-from ciris_engine.schemas.api.auth import AuthContext
+from ciris_engine.schemas.api.auth import AuthContext, UserRole
 from ciris_engine.schemas.types import JSONDict
 
 from ._common import (
@@ -133,6 +133,7 @@ class CreditStatusResponse(BaseModel):
     plan_name: Optional[str] = Field(None, description="Current plan name")
     purchase_required: bool = Field(..., description="Whether purchase is required to continue")
     purchase_options: Optional[JSONDict] = Field(None, description="Purchase options if required")
+    metered: bool = Field(True, description="False: nothing is counted here, and the numbers above mean nothing")
 
 
 class PurchaseInitiateRequest(BaseModel):
@@ -372,8 +373,9 @@ def _extract_user_identity(auth: AuthContext, request: Request) -> JSONDict:
 
 
 def _get_unlimited_credit_response() -> CreditStatusResponse:
-    """Return unlimited credit response when no credit provider configured."""
+    """Nothing is counted: the person's AI is their own. The 999 stand for apps before 0.8, which show the number (#1226)."""
     return CreditStatusResponse(
+        metered=False,
         has_credit=True,
         credits_remaining=999,
         free_uses_remaining=999,
@@ -584,7 +586,7 @@ def _try_lazy_init_billing_provider(request: Request, resource_monitor: Any) -> 
 # as a balance; an auth failure is a 401 the client already knows how to
 # handle, and an outage is a 503 — not an empty wallet with a Buy button.
 _AUTH_FAILURE_CATEGORIES = ("AUTH_EXPIRED",)
-_UNAVAILABLE_CATEGORY_PREFIXES = ("TIMEOUT", "CONNECTION_ERROR", "NETWORK_ERROR", "HTTP_")
+_REAL_ANSWERS = ("", "NO_CREDITS")
 
 
 def _refusal_for_non_answer(result: Any) -> Optional[HTTPException]:
@@ -612,7 +614,9 @@ def _refusal_for_non_answer(result: Any) -> Optional[HTTPException]:
                 "reason": reason,
             },
         )
-    if category.startswith(_UNAVAILABLE_CATEGORY_PREFIXES):
+    if category not in _REAL_ANSWERS:
+        # Whatever it is called. This was a list of names, and a failure that was not on it (the US timing out while the
+        # EU could not be reached is "MULTI_ERROR") was shown as an empty wallet with a Buy button.
         return HTTPException(
             status_code=503,
             detail={
@@ -709,6 +713,16 @@ async def get_credits(
             result.credits_remaining,
             result.has_credit,
         )
+        if not auth.role.has_permission(UserRole.ADMIN):
+            # Asked with the owner's sign-in, so the numbers are the owner's.
+            return CreditStatusResponse(
+                metered=False,
+                has_credit=result.has_credit,
+                credits_remaining=0,
+                free_uses_remaining=0,
+                total_uses=0,
+                purchase_required=False,
+            )
         return _build_mobile_credit_response(result)
 
     # Server mode with API key - query billing backend
@@ -1041,8 +1055,9 @@ async def verify_google_play_purchase(
 
     # Get Google ID token for JWT pass-through mode (Android/native)
     # First check header, then fallback to environment (written by Kotlin EnvFileUpdater)
+    # What the environment holds is the owner's sign-in, and a purchase is credited to whoever it names.
     google_id_token = request.headers.get("X-Google-ID-Token")
-    if not google_id_token:
+    if not google_id_token and auth.role.has_permission(UserRole.ADMIN):
         import os
 
         from ciris_engine.logic.utils.token_handshake import read_proxy_token
@@ -1050,7 +1065,7 @@ async def verify_google_play_purchase(
         google_id_token, _tok_var = read_proxy_token()
         if google_id_token:
             logger.info(f"[GOOGLE_PLAY_VERIFY] Using OAuth ID token from environment ({len(google_id_token)} chars)")
-    else:
+    elif google_id_token:
         logger.info(f"[GOOGLE_PLAY_VERIFY] Using JWT pass-through with Google ID token ({len(google_id_token)} chars)")
 
     try:

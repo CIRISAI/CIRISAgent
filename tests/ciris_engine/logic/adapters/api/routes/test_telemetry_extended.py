@@ -11,18 +11,19 @@ from fastapi.testclient import TestClient
 
 from ciris_engine.logic.adapters.api.dependencies.auth import require_admin, require_observer
 from ciris_engine.logic.adapters.api.routes.telemetry import router
+from ciris_engine.schemas.api.auth import UserRole
 from ciris_engine.schemas.services.graph.telemetry import MetricRecord
 from ciris_engine.schemas.services.resources_core import ResourceBudget
 
 
 def override_auth():
     """Override authentication dependency."""
-    return Mock(user_id="test_user", role="OBSERVER")
+    return Mock(user_id="test_user", role=UserRole.OBSERVER)
 
 
 def override_admin_auth():
     """Override admin authentication dependency."""
-    return Mock(user_id="test_admin", role="ADMIN")
+    return Mock(user_id="test_admin", role=UserRole.ADMIN)
 
 
 @pytest.fixture

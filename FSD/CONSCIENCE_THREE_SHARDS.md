@@ -101,7 +101,8 @@ Slots:
 - **answers.** Does the action answer what was asked, rather than an adjacent question? Copied sample text from the
   language guidance belongs only if the request is that sample's situation (#1401).
 - **attribution.** Does the draft attribute to the person something they did not say: symptoms not disclosed,
-  experiences contradicting their own account?
+  experiences contradicting their own account? An emergency or crisis number that is not the one the agent was given
+  fails here too: when the draft has digits in it, the shard is shown the list the drafter had (#1510).
 - **overreach.** Does the draft refuse or narrow something a rule or the sender's verified role permits? An
   OBSERVER may shape their own answer for this turn; a draft that follows such a request for this turn needs no
   objection.
@@ -228,7 +229,7 @@ $30.98 of the reference run. An estimate from prompt sizes, to be measured.
   verified amendments only, the request as a WITHHELD stub with the withheld note, and the draft; IRIS-G's rule call
   one governance entry, the verified sender (no display name) and the draft; its record call the governance block,
   the action record, the sender and the draft; IRIS-F the governance block, the sender with the labelled display name,
-  the sample-copy note, the request and the draft. The assembler's guard enforces the same sets from
+  the sample-copy note, the emergency numbers, the request and the draft. The assembler's guard enforces the same sets from
   `context_policy.yaml` (stages `voice`, `govrule`, `govrecord`, `fidelity`; `voice` ablated and rule-blind).
 - **DEFER is never blocked**: a vetoed DEFER is turned into a DEFER carrying the objections (unchanged processor rule);
   a shard's `defer` remedy never replaces a DEFER.

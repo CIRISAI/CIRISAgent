@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, List, Optional
 
 from .platform import is_mobile
+from .tree_verify import resolve_install_root
 
 logger = logging.getLogger(__name__)
 
@@ -19,10 +20,12 @@ AUDIT_DB_FILENAME = "ciris_audit.db"
 
 
 def get_agent_root() -> str:
-    """Get the agent root directory for file integrity checking.
+    """The folder whose files are compared with the manifest of this build: the one the agent runs from.
 
-    On mobile platforms, uses the Python package path where the runtime
-    extracts files. On desktop, uses CIRIS_AGENT_ROOT env var or cwd.
+    On a phone, where the runtime unpacked the package. On a computer, the folder ``python_integrity`` walks too
+    (``resolve_install_root``: CIRIS_AGENT_ROOT, else the image's /app, else where ``ciris_engine`` was imported from).
+    It was the current directory there, so every installation outside Docker reported every one of its files as
+    missing, on a machine where nothing was wrong (#1290, #1473).
 
     Returns:
         Path to the agent root directory
@@ -37,8 +40,7 @@ def get_agent_root() -> str:
         except Exception as e:
             logger.warning(f"[attestation] Mobile agent_root detection failed: {e}")
             return os.getcwd()
-    else:
-        return os.environ.get("CIRIS_AGENT_ROOT", os.getcwd())
+    return resolve_install_root() or os.getcwd()
 
 
 def get_audit_db_search_paths(ciris_home: str) -> List[Path]:

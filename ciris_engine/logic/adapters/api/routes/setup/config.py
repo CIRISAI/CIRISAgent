@@ -13,6 +13,7 @@ from dotenv import dotenv_values
 from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
+from ciris_engine.config.ciris_services import is_ciris_proxy_url
 from ciris_engine.logic.config.llm_addresses import (
     KEY_OWNERS,
     NAMED_PROVIDERS,
@@ -23,6 +24,7 @@ from ciris_engine.logic.config.llm_addresses import (
     provider_key,
 )
 from ciris_engine.logic.config.llm_budget import LOCAL_PROVIDER_IDS
+from ciris_engine.schemas.api.auth import UserRole
 from ciris_engine.schemas.api.responses import SuccessResponse
 
 from .._common import RESPONSES_401_500, RESPONSES_403, RESPONSES_500, AuthAdminDep
@@ -43,13 +45,11 @@ def _sanitize_env_value(value: str) -> str:
     Returns:
         Sanitized value safe for .env file
     """
-    # Remove newlines and carriage returns (prevent multi-line injection)
-    sanitized = value.replace("\n", "").replace("\r", "")
-    # Escape double quotes
-    sanitized = sanitized.replace('"', '\\"')
-    # Escape backslashes (prevent escape sequence injection)
-    sanitized = sanitized.replace("\\", "\\\\")
-    return sanitized
+    from ciris_engine.logic.utils.env_file import env_quoted, on_one_line
+
+    # Backslashes first, then quotes (env_quoted): the other way round the quote's own escape was escaped, and a
+    # quote in the value ended it.
+    return env_quoted(on_one_line(value))
 
 
 def _validate_provider_name(provider: str) -> str:
@@ -316,11 +316,17 @@ def _detect_api_key_set(provider: str) -> bool:
 
 router = APIRouter()
 
+#: What of the settings only an admin is told.
+_FOR_ADMINS = (
+    "llm_base_url", "backup_llm_base_url", "location_country", "location_region", "location_city",
+    "location_latitude", "location_longitude", "timezone",
+)  # fmt: skip
 
-async def _require_auth_if_configured(request: Request) -> None:
-    """Require authentication if setup is already completed."""
+
+async def _require_auth_if_configured(request: Request) -> bool:
+    """Require authentication if setup is already completed. Whether the caller may see it all: an admin, or a first run."""
     if _is_setup_allowed_without_auth():
-        return
+        return True
 
     from ...dependencies.auth import get_auth_context, get_auth_service
 
@@ -330,6 +336,7 @@ async def _require_auth_if_configured(request: Request) -> None:
         auth = await get_auth_context(request, authorization, auth_service)
         if auth is None:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
+        return auth.role.has_permission(UserRole.ADMIN)
     except HTTPException:
         raise
     except Exception as e:
@@ -365,7 +372,7 @@ async def get_current_config(request: Request) -> SuccessResponse[SetupConfigRes
     Returns current setup configuration for editing.
     Requires authentication if setup is already completed.
     """
-    await _require_auth_if_configured(request)
+    sees_all = await _require_auth_if_configured(request)
 
     template_id = _get_template_id(request)
     llm_provider = _detect_llm_provider(request)
@@ -392,6 +399,12 @@ async def get_current_config(request: Request) -> SuccessResponse[SetupConfigRes
         has_coordinates=latitude is not None and longitude is not None,
     )
 
+    if not sees_all:
+        # The app draws its model badge from this for everybody. Where the owner lives, and where their AI is, is theirs.
+        # Without the address the provider alone says whether a message costs credits.
+        hosted = is_ciris_proxy_url(config.llm_base_url or "")
+        told = {**config.model_dump(), **dict.fromkeys(_FOR_ADMINS), "has_coordinates": False}
+        config = SetupConfigResponse(**{**told, "llm_provider": "ciris_proxy" if hosted else config.llm_provider})
     return SuccessResponse(data=config)
 
 

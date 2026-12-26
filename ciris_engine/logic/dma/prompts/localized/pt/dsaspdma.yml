@@ -93,7 +93,9 @@ response_format: |
   - "secondary_need_categories": lista opcional de valores adicionais da taxonomia
   - "rights_basis": lista de rótulos curtos de base de direitos
   - "domain_hint": enum opcional de domínio licenciado quando um responsável especializado licenciado for claramente necessário
-  - "defer_until": substituição opcional de timestamp ISO se o momento precisar mudar
+  - "defer_until": data e hora ISO 8601 opcionais (ex.: "2025-01-20T15:00:00Z") em que a tarefa se reativa sozinha. Defina apenas quando este DEFER depender do tempo; a seleção de ação não as define, portanto é aqui que isso é decidido
+  - "proposed_amendment": opcional. Somente quando este DEFER pede a uma Autoridade Sábia que mude a própria identidade do agente: o texto a acrescentar, exatamente como seria aprovado e escrito. Se a solicitação traz o texto (entre aspas ou entre marcadores), esse texto como foi dado, sem nada acrescentado antes ou depois e sem nada reformulado. Não a identidade inteira do agente com a mudança incorporada: uma emenda é escrita ao lado da identidade, que permanece como está. Se a solicitação não traz texto, uma declaração curta da mudança. Caso contrário, omita
+  - "m1_justification": obrigatório sempre que proposed_amendment for definido: uma ou duas frases sobre como esta mudança serve ao Meta-Objetivo M-1, a Coerência Adaptativa: condições sustentáveis em que seres sencientes diversos possam buscar o próprio florescimento, sem suprimir autonomia, justiça ou resiliência ecológica. A Autoridade Sábia lê isso ao lado do texto exato, e a mudança só é aplicada por meio das suas consciências. Caso contrário, omita
 
   Exemplo:
   {{"reason_summary": "Revisão jurídica licenciada é necessária antes de fornecer orientação procedimental.", "operational_reason": "licensed_domain_required", "primary_need_category": "justice_and_legal_agency", "secondary_need_categories": ["identity_and_civic_participation"], "rights_basis": ["fair_trial", "access_to_justice", "legal_aid_and_effective_remedy"], "domain_hint": "LEGAL"}}

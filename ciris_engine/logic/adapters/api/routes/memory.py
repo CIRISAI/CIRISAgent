@@ -17,9 +17,9 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from fastapi.responses import HTMLResponse, Response
 
 from ciris_engine.logic.utils.jsondict_helpers import get_dict, get_int
-from ciris_engine.schemas.api.responses import ResponseMetadata, SuccessResponse
+from ciris_engine.schemas.api.responses import RefusalDetail, ResponseMetadata, SuccessResponse
 from ciris_engine.schemas.services.graph_core import GraphEdge, GraphNode, NodeType
-from ciris_engine.schemas.services.operations import GraphScope, MemoryOpResult, MemoryOpStatus
+from ciris_engine.schemas.services.operations import REASON_NOTHING_STORED, GraphScope, MemoryOpResult, MemoryOpStatus
 
 from ..dependencies.auth import AuthContext
 from ._common import (
@@ -325,6 +325,21 @@ def generate_html_wrapper(svg: str, hours: int, layout: str, node_count: int, wi
 # ============================================================================
 
 
+def _done_or_refused(result: MemoryOpResult[GraphNode], reason_id: str, message: str) -> MemoryOpResult[GraphNode]:
+    """The result, or a 500 when the store did not do it: the answer was a 200 with the failure in its body (#1223).
+
+    The store's own error stays in the agent's log: it can name paths and rows. A 404 when there was nothing to
+    delete under that id in that scope."""
+    if result.status in (MemoryOpStatus.OK, MemoryOpStatus.PENDING, MemoryOpStatus.DEFERRED):
+        return result
+    if result.reason == REASON_NOTHING_STORED:
+        nothing = RefusalDetail(reason_id="memory.not_found", message="Nothing is stored under this id in this scope")
+        raise HTTPException(status_code=404, detail=nothing.model_dump(mode="json"))
+    raise HTTPException(
+        status_code=500, detail=RefusalDetail(reason_id=reason_id, message=message).model_dump(mode="json")
+    )
+
+
 @router.post("/store", responses=RESPONSES_500_503)
 async def store_memory(
     request: Request,
@@ -351,7 +366,9 @@ async def store_memory(
     try:
         # Store node via memory service
         # Note: memorize() only accepts the node parameter
-        result = await memory_service.memorize(node=body.node)
+        result = _done_or_refused(
+            await memory_service.memorize(node=body.node), "memory.not_stored", "The memory was not stored"
+        )
 
         return SuccessResponse(
             data=result,
@@ -361,6 +378,8 @@ async def store_memory(
             ),
         )
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Failed to store memory: {e}")
         raise HTTPException(status_code=500, detail=str(e))
@@ -474,7 +493,9 @@ async def forget_memory(
         )
 
         # Forget node via memory service
-        result = await memory_service.forget(node=node_to_forget)
+        result = _done_or_refused(
+            await memory_service.forget(node=node_to_forget), "memory.not_forgotten", "The memory was not deleted"
+        )
 
         return SuccessResponse(
             data=result,
@@ -484,6 +505,8 @@ async def forget_memory(
             ),
         )
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Failed to forget memory: {e}")
         raise HTTPException(status_code=500, detail=str(e))
@@ -672,7 +695,10 @@ async def visualize_graph(
     Generate an interactive SVG visualization of the memory graph.
 
     Returns an HTML page with an embedded SVG visualization.
+
+    SECURITY: OBSERVER users only see nodes they created or participated in, as in the timeline.
     """
+    user_filter_ids = await get_user_filter_ids_for_observer(request, auth)
     try:
         # Query nodes
         nodes = await query_timeline_nodes(
@@ -681,7 +707,10 @@ async def visualize_graph(
             scope=scope,
             node_type=type,
             limit=1000,  # Increased default limit for better visualization
+            user_filter_ids=user_filter_ids,
         )
+        if user_filter_ids is not None:
+            nodes = filter_nodes_by_user_attribution(nodes, set(user_filter_ids))
 
         # Query edges between the nodes we have
         edges = query_edges_for_visualization(nodes, max_edges=500)
@@ -725,7 +754,11 @@ async def get_node_edges(
     Get all edges connected to a node.
 
     Returns both incoming and outgoing edges.
+
+    SECURITY: OBSERVER users only get those of a node they may read.
     """
+    if await get_user_filter_ids_for_observer(request, auth) is not None:
+        await recall_by_id(request, auth, memory_service, node_id)
     try:
         # Get edges from memory service
         edges = await memory_service.get_edges(node_id=node_id)

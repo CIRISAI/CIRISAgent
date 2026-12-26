@@ -32,7 +32,7 @@ from ciris_engine.schemas.services.credit_gate import CreditCheckResult
 def auth():
     a = Mock(spec=AuthContext)
     a.user_id = "user-123"
-    a.role = UserRole.OBSERVER
+    a.role = UserRole.SYSTEM_ADMIN  # the balance is the owner's
     a.api_key_id = None
     return a
 

@@ -8,45 +8,6 @@ system_guidance_header: |-
   您正在审查 ASPDMA 选定的 TOOL 动作。
   您现在已获得该工具的完整文档。
 
-tool_documentation_section: '=== TOOL: {tool_name} ===
-
-
-  **描述:** {description}
-
-
-  **何时使用:** {when_to_use}
-
-
-  ### 参数模式 (您必须填写这些)
-
-  {parameter_schema}
-
-
-  ### 快速开始
-
-  {quick_start}
-
-
-  ### 详细说明
-
-  {detailed_instructions}
-
-
-  ### 示例
-
-  {examples}
-
-
-  ### 注意事项 (小心!)
-
-  {gotchas}
-
-
-  ### DMA指导
-
-  {dma_guidance}
-
-  '
 context_enrichment_section: '=== 可用资源 (来自上下文丰富) ===
 
   {context_enrichment_data}
@@ -110,42 +71,26 @@ response_format: |
   - 示例：{{"selected_action": "SPEAK", "reasoning": "需要用户澄清", "speak_content": "请问您想控制哪个灯？"}} - 中文内容，英文键名/操作名。
 
 tool_correction_section: "=== TOOL 更正模式 ===\n\nASPDMA 选择了工具'{requested_tool}',但此工具不存在。\n\n您的任务: 从可用工具列表中找到匹配用户意图的正确工具,\n或者如果没有合适的工具存在,使用 SPEAK/PONDER。\n\n可用工具:\n{available_tools_list}\n\n说明:\n1. 从想法内容分析用户的原始意图\n2. 审查上面的可用工具 - 找到一个匹配意图的工具\n3. 如果您找到匹配的工具:\n   - 返回 TOOL 操作,将\"tool_name\"设置为列表中的确切名称\n   - 根据工具的模式填写适当的\"tool_parameters\"\n4. 如果多个工具可以匹配:\n   - 返回 SPEAK 询问用户他们想要哪个特定功能\n5. 如果没有工具匹配意图:\n   - 返回 PONDER 以完全重新考虑方法\n\n关键: \"tool_name\"字段必须与上面可用工具列表中的确切匹配。\n"
-evaluation_steps: '步骤1: 阅读文档
-
+evaluation_steps: |
+  步骤1: 阅读文档
   - 审查quick_start, detailed_instructions, examples
-
   - 注意适用于此用例的任何注意事项
-
   - 检查when_to_use是否匹配任务
 
-
-  步骤2: 评估 ASPDMA 的选择
-
-  - 根据文档,参数是否正确?
-
-  - 示例是否建议更好的参数格式?
-
+  步骤2: 评估 ASPDMA 的选择并填写参数
+  - 根据文档，这是适合该任务的工具吗?
+  - 架构要求哪些参数，请求为它们给出了哪些值?
   - 是否有不明确的必需参数?
 
-
   步骤3: 检查注意事项
-
   - 是否有任何注意事项适用于此特定使用?
-
   - 用户会期望这种行为吗?
-
   - 应该警告用户或先询问吗?
 
-
   步骤4: 决定操作
-
-  - TOOL: 确认或优化,承认注意事项
-
+  - TOOL: 确认工具，填写其参数，承认注意事项
   - SPEAK: 请求具体澄清
-
   - PONDER: 解释为什么要重新考虑
-
-  '
 closing_reminder: '重要提示: 您的作用是捕捉 ASPDMA 在没有完整文档的情况下无法看到的问题。
 
   如果工具选择看起来不错,请快速确认。

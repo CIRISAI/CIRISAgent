@@ -29,7 +29,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from ciris_engine.logic.adapters.api.dependencies.auth import require_observer
+from ciris_engine.logic.adapters.api.dependencies.auth import require_admin
 from ciris_engine.logic.adapters.api.routes import telemetry_logs_reader as reader_module
 from ciris_engine.logic.adapters.api.routes.telemetry import router
 from ciris_engine.logic.adapters.api.routes.telemetry_logs_reader import NODE_SERVICE, LogFileReader
@@ -277,7 +277,7 @@ class _Audit:
 
 def _get(logs: Logs, audit: _Audit, query: str = "") -> dict:
     app = FastAPI()
-    app.dependency_overrides[require_observer] = lambda: SimpleNamespace(user_id="observer")
+    app.dependency_overrides[require_admin] = lambda: SimpleNamespace(user_id="admin")
     app.include_router(router)
     app.state.audit_service = audit
     with patch.object(reader_module, "log_reader", logs.reader):
@@ -334,6 +334,24 @@ def test_the_endpoints_filters_reach_the_nodes_file(logs: Logs) -> None:
         "ciris_edge::transport: node six",
         "agent five",
     ]
+
+
+def test_a_full_page_says_that_there_is_more_and_end_time_reads_on(logs: Logs) -> None:
+    """One writer with more than a page: it was asked for a page only, so the answer said there was no more (#1223)."""
+    from urllib.parse import quote
+
+    logs.main.write_text("".join(agent_line(at(n), "ciris_engine.x", "INFO", f"line {n}") for n in range(700)))
+    audit = _Audit(count=0, newest=at(0))
+    read: List[str] = []
+    query = "?limit=10"
+    for _ in range(80):
+        data = _get(logs, audit, query)
+        read += [e["message"] for e in data["logs"] if e["message"] not in read]
+        if not data["has_more"]:
+            break
+        assert data["total"] > 10
+        query = "?limit=10&end_time=" + quote((_when(data["logs"][-1]) - timedelta(microseconds=1)).isoformat())
+    assert read == [f"line {n}" for n in reversed(range(700))], "every line, to the oldest, past the first tail of 200"
 
 
 def test_the_endpoints_take_no_source() -> None:

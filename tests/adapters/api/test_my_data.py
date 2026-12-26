@@ -3,7 +3,7 @@ Tests for My Data DSAR self-service endpoints.
 
 Covers:
 - GET /v1/my-data/lens-identifier - View hashed agent ID
-- DELETE /v1/my-data/lens-traces - Request trace deletion from CIRISLens
+- DELETE /v1/my-data/lens-traces - says that nothing can be erased elsewhere yet
 - GET /v1/my-data/accord-settings - View accord adapter settings
 - PUT /v1/my-data/accord-settings - Update accord adapter settings
 """
@@ -216,56 +216,29 @@ class TestDeleteLensTraces:
         )
         assert response.status_code == 400
 
-    def test_successful_deletion_request(self, client, mock_accord_adapter):
-        """When CIRISLens accepts, no retry is needed."""
-        # Patch _send_lens_deletion_request to simulate successful lens response
-        with patch(
-            "ciris_engine.logic.adapters.api.routes.my_data._send_lens_deletion_request",
-            return_value=(True, "CIRISLens accepted the deletion request."),
-        ):
-            response = client.request(
-                "DELETE",
-                "/v1/my-data/lens-traces",
-                json={"confirm": True, "reason": "Testing deletion"},
-            )
-
-        assert response.status_code == 200
-        data = response.json()["data"]
-        assert data["lens_request_accepted"] is True
-        # Capture is the owner's switch on the node: the route turns nothing off and says so.
-        assert data["local_consent_revoked"] is False
-        assert "traces.capture" in response.json()["message"]
-        mock_accord_adapter.update_consent.assert_not_called()
-
-    def test_deletion_reports_a_lens_failure(self, client, mock_accord_adapter):
-        """When the CIRISLens API fails the answer says so; nothing local is changed."""
-        with patch(
-            "ciris_engine.logic.adapters.api.routes.my_data._send_lens_deletion_request",
-            return_value=(False, "Could not connect to CIRISLens."),
-        ):
-            response = client.request(
-                "DELETE",
-                "/v1/my-data/lens-traces",
-                json={"confirm": True},
-            )
-
-        assert response.status_code == 200
-        data = response.json()["data"]
-        assert data["lens_request_accepted"] is False
-        assert data["local_consent_revoked"] is False
-        mock_accord_adapter.update_consent.assert_not_called()
-
-    def test_deletion_without_adapter(self, client_no_adapter):
-        response = client_no_adapter.request(
+    @pytest.mark.parametrize("which", ["client", "client_no_adapter"])
+    def test_it_says_that_nothing_was_sent(self, which, request, mock_accord_adapter):
+        """No node can ask another machine to erase. "Requested" would leave a person waiting for nothing."""
+        response = request.getfixturevalue(which).request(
             "DELETE",
             "/v1/my-data/lens-traces",
-            json={"confirm": True},
+            json={"confirm": True, "reason": "Testing deletion"},
         )
-        # Should still succeed - just notes no adapter
+
         assert response.status_code == 200
-        data = response.json()["data"]
-        assert data["local_consent_revoked"] is False
-        assert data["lens_request_accepted"] is False
+        body = response.json()
+        assert body["success"] is False
+        assert body["data"]["status"] == "not_sent"
+        # The app shows this sentence under "Deletion failed".
+        assert body["data"]["message"].startswith("Nothing was sent.")
+        assert body["data"]["lens_request_accepted"] is False
+        # Capture is the owner's switch on the node: the route turns nothing off and says so.
+        assert body["data"]["local_consent_revoked"] is False
+        assert "traces.capture" in body["message"]
+        mock_accord_adapter.update_consent.assert_not_called()
+
+    def test_the_identifier_does_not_send_people_to_a_route_that_does_nothing(self, client):
+        assert "DELETE /v1/my-data" not in client.get("/v1/my-data/lens-identifier").json()["message"]
 
     def test_no_runtime_returns_404(self, client_no_runtime):
         response = client_no_runtime.request(
@@ -364,7 +337,6 @@ class TestHashConsistency:
         for agent_id in test_ids:
             expected = hashlib.sha256(agent_id.encode()).hexdigest()[:16]
             assert _compute_agent_id_hash(agent_id) == expected
-
 
 
 # =============================================================================
@@ -601,195 +573,6 @@ class TestGetAgentId:
         ):
             result = _get_agent_id(mock_request)
             assert result is None
-
-
-
-class TestSendLensDeletionRequest:
-    """Test _send_lens_deletion_request function."""
-
-    @pytest.mark.asyncio
-    async def test_no_endpoint_url(self):
-        """Test when no endpoint URL is configured."""
-        from ciris_engine.logic.adapters.api.routes.my_data import _send_lens_deletion_request
-
-        mock_service = MagicMock()
-        mock_service._endpoint_url = None
-
-        accepted, message = await _send_lens_deletion_request(mock_service, "abc123", None)
-        assert accepted is False
-        assert "No CIRISLens endpoint" in message
-
-    @pytest.mark.asyncio
-    async def test_session_not_available(self):
-        """Test when HTTP session is not available."""
-        from ciris_engine.logic.adapters.api.routes.my_data import _send_lens_deletion_request
-
-        mock_service = MagicMock()
-        mock_service._endpoint_url = "https://lens.example.com"
-        mock_service._session = None
-
-        accepted, message = await _send_lens_deletion_request(mock_service, "abc123", None)
-        assert accepted is False
-        assert "session not available" in message
-
-    @pytest.mark.asyncio
-    async def test_session_closed(self):
-        """Test when HTTP session is closed."""
-        from ciris_engine.logic.adapters.api.routes.my_data import _send_lens_deletion_request
-
-        mock_service = MagicMock()
-        mock_service._endpoint_url = "https://lens.example.com"
-        mock_service._session = MagicMock()
-        mock_service._session.closed = True
-
-        accepted, message = await _send_lens_deletion_request(mock_service, "abc123", None)
-        assert accepted is False
-        assert "session not available" in message
-
-    @pytest.mark.asyncio
-    async def test_successful_200_response(self):
-        """Test successful 200 response."""
-        from ciris_engine.logic.adapters.api.routes.my_data import _send_lens_deletion_request
-
-        mock_service = MagicMock()
-        mock_service._endpoint_url = "https://lens.example.com"
-        mock_service._signer = None
-
-        mock_response = AsyncMock()
-        mock_response.status = 200
-
-        mock_session = MagicMock()
-        mock_session.closed = False
-        mock_session.post = MagicMock(return_value=AsyncMock(__aenter__=AsyncMock(return_value=mock_response)))
-        mock_service._session = mock_session
-
-        accepted, message = await _send_lens_deletion_request(mock_service, "abc123", "Test reason")
-        assert accepted is True
-        assert "accepted" in message.lower()
-
-    @pytest.mark.asyncio
-    async def test_successful_202_response(self):
-        """Test successful 202 (queued) response."""
-        from ciris_engine.logic.adapters.api.routes.my_data import _send_lens_deletion_request
-
-        mock_service = MagicMock()
-        mock_service._endpoint_url = "https://lens.example.com"
-        mock_service._signer = None
-
-        mock_response = AsyncMock()
-        mock_response.status = 202
-
-        mock_session = MagicMock()
-        mock_session.closed = False
-        mock_session.post = MagicMock(return_value=AsyncMock(__aenter__=AsyncMock(return_value=mock_response)))
-        mock_service._session = mock_session
-
-        accepted, message = await _send_lens_deletion_request(mock_service, "abc123", None)
-        assert accepted is True
-        assert "queued" in message.lower()
-
-    @pytest.mark.asyncio
-    async def test_404_no_traces(self):
-        """Test 404 response (no traces found)."""
-        from ciris_engine.logic.adapters.api.routes.my_data import _send_lens_deletion_request
-
-        mock_service = MagicMock()
-        mock_service._endpoint_url = "https://lens.example.com"
-        mock_service._signer = None
-
-        mock_response = AsyncMock()
-        mock_response.status = 404
-
-        mock_session = MagicMock()
-        mock_session.closed = False
-        mock_session.post = MagicMock(return_value=AsyncMock(__aenter__=AsyncMock(return_value=mock_response)))
-        mock_service._session = mock_session
-
-        accepted, message = await _send_lens_deletion_request(mock_service, "abc123", None)
-        assert accepted is True  # 404 is considered success (nothing to delete)
-        assert "no traces" in message.lower()
-
-    @pytest.mark.asyncio
-    async def test_error_response(self):
-        """Test error response (non-2xx, non-404)."""
-        from ciris_engine.logic.adapters.api.routes.my_data import _send_lens_deletion_request
-
-        mock_service = MagicMock()
-        mock_service._endpoint_url = "https://lens.example.com"
-        mock_service._signer = None
-
-        mock_response = AsyncMock()
-        mock_response.status = 500
-        mock_response.text = AsyncMock(return_value="Internal Server Error")
-
-        mock_session = MagicMock()
-        mock_session.closed = False
-        mock_session.post = MagicMock(return_value=AsyncMock(__aenter__=AsyncMock(return_value=mock_response)))
-        mock_service._session = mock_session
-
-        accepted, message = await _send_lens_deletion_request(mock_service, "abc123", None)
-        assert accepted is False
-        assert "500" in message
-
-    @pytest.mark.asyncio
-    async def test_connection_error(self):
-        """Test connection error handling."""
-        import aiohttp
-
-        from ciris_engine.logic.adapters.api.routes.my_data import _send_lens_deletion_request
-
-        mock_service = MagicMock()
-        mock_service._endpoint_url = "https://lens.example.com"
-        mock_service._signer = None
-
-        mock_session = MagicMock()
-        mock_session.closed = False
-        mock_session.post = MagicMock(
-            return_value=AsyncMock(
-                __aenter__=AsyncMock(side_effect=aiohttp.ClientConnectorError(None, OSError("Connection refused")))
-            )
-        )
-        mock_service._session = mock_session
-
-        accepted, message = await _send_lens_deletion_request(mock_service, "abc123", None)
-        assert accepted is False
-        assert "Could not connect" in message
-
-    @pytest.mark.asyncio
-    async def test_signed_request(self):
-        """Test that request is signed when signer is available."""
-        from ciris_engine.logic.adapters.api.routes.my_data import _send_lens_deletion_request
-
-        mock_service = MagicMock()
-        mock_service._endpoint_url = "https://lens.example.com"
-
-        # Setup signer
-        mock_unified_key = MagicMock()
-        mock_unified_key.sign_base64.return_value = "test_signature_base64"
-
-        mock_signer = MagicMock()
-        mock_signer.has_signing_key = True
-        mock_signer.key_id = "key-123"
-        mock_signer._unified_key = mock_unified_key
-        mock_service._signer = mock_signer
-
-        mock_response = AsyncMock()
-        mock_response.status = 200
-
-        mock_session = MagicMock()
-        mock_session.closed = False
-        mock_session.post = MagicMock(return_value=AsyncMock(__aenter__=AsyncMock(return_value=mock_response)))
-        mock_service._session = mock_session
-
-        accepted, message = await _send_lens_deletion_request(mock_service, "abc123", "Test")
-        assert accepted is True
-
-        # Verify post was called with signed payload
-        call_args = mock_session.post.call_args
-        payload = call_args.kwargs.get("json", {})
-        assert "signature" in payload
-        assert payload["signature"] == "test_signature_base64"
-        assert payload["signature_key_id"] == "key-123"
 
 
 class TestAdapterWithoutMetricsService:
@@ -1123,9 +906,7 @@ class TestSigmaFromPositiveMoments:
         """Fresh install / idle agent → σ = 0.30 (floor)."""
         from ciris_engine.logic.adapters.api.routes import my_data as my_data_mod
 
-        monkeypatch.setattr(
-            my_data_mod, "_count_recent_task_completes_sqlite", lambda days=30: 0
-        )
+        monkeypatch.setattr(my_data_mod, "_count_recent_task_completes_sqlite", lambda days=30: 0)
         sigma = await my_data_mod._sigma_from_positive_moments(request=Mock())
         assert sigma == pytest.approx(my_data_mod.SIGMA_FLOOR)
         assert sigma == pytest.approx(0.30)
@@ -1135,9 +916,7 @@ class TestSigmaFromPositiveMoments:
         """15 completions (half of target) → σ ≈ 0.65 (linear ramp midpoint)."""
         from ciris_engine.logic.adapters.api.routes import my_data as my_data_mod
 
-        monkeypatch.setattr(
-            my_data_mod, "_count_recent_task_completes_sqlite", lambda days=30: 15
-        )
+        monkeypatch.setattr(my_data_mod, "_count_recent_task_completes_sqlite", lambda days=30: 15)
         sigma = await my_data_mod._sigma_from_positive_moments(request=Mock())
         # floor + (1 - floor) * (15/30) = 0.30 + 0.70 * 0.5 = 0.65
         assert sigma == pytest.approx(0.65)
@@ -1147,9 +926,7 @@ class TestSigmaFromPositiveMoments:
         """30 completions (full target) → σ = 1.00 (fully matured operation)."""
         from ciris_engine.logic.adapters.api.routes import my_data as my_data_mod
 
-        monkeypatch.setattr(
-            my_data_mod, "_count_recent_task_completes_sqlite", lambda days=30: 30
-        )
+        monkeypatch.setattr(my_data_mod, "_count_recent_task_completes_sqlite", lambda days=30: 30)
         sigma = await my_data_mod._sigma_from_positive_moments(request=Mock())
         assert sigma == pytest.approx(1.0)
 
@@ -1160,9 +937,7 @@ class TestSigmaFromPositiveMoments:
         score into nonsense territory."""
         from ciris_engine.logic.adapters.api.routes import my_data as my_data_mod
 
-        monkeypatch.setattr(
-            my_data_mod, "_count_recent_task_completes_sqlite", lambda days=30: 60
-        )
+        monkeypatch.setattr(my_data_mod, "_count_recent_task_completes_sqlite", lambda days=30: 60)
         sigma = await my_data_mod._sigma_from_positive_moments(request=Mock())
         assert sigma == pytest.approx(1.0)
 
@@ -1175,9 +950,7 @@ class TestSigmaFromPositiveMoments:
         def boom(days=30):
             raise RuntimeError("audit db unavailable")
 
-        monkeypatch.setattr(
-            my_data_mod, "_count_recent_task_completes_sqlite", boom
-        )
+        monkeypatch.setattr(my_data_mod, "_count_recent_task_completes_sqlite", boom)
         sigma = await my_data_mod._sigma_from_positive_moments(request=Mock())
         assert sigma == pytest.approx(my_data_mod.SIGMA_FLOOR)
 
@@ -1205,6 +978,7 @@ class TestSigmaFromPositiveMoments:
         loop's pagination contract matches the persist filter semantics.
         """
         import json as _json
+
         from ciris_engine.logic.adapters.api.routes import my_data as my_data_mod
 
         # The 3 inside + 1 outside + 1 wrong-type pattern from the legacy

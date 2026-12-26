@@ -62,7 +62,6 @@ class TaskSchedulerServiceProtocol(ServiceProtocol):
 - **Base Class**: `BaseScheduledService` (runs every 60 seconds)
 - **Service Type**: `ServiceType.MAINTENANCE`
 - **Dependencies**: Time Service (mandatory)
-- **Optional**: croniter library for cron scheduling
 
 ---
 
@@ -154,23 +153,15 @@ This seamless integration ensures scheduled tasks flow naturally into the agent'
 
 ## Cron Scheduling Support
 
-### Prerequisites
-```bash
-pip install croniter  # Optional but recommended
-```
+Five fields (`logic/utils/cron.py`), by the clock of the machine the agent runs on: `0 9 * * *` is nine in the morning
+there, also after the clocks change. No library is needed, so phones have it as well.
 
 ### Supported Patterns
 - **Daily**: `0 9 * * *` (9 AM daily)
 - **Weekly**: `0 9 * * 1` (9 AM every Monday)
 - **Monthly**: `0 9 1 * *` (9 AM first day of month)
 - **Hourly**: `0 * * * *` (Top of every hour)
-- **Custom**: Any valid cron expression
-
-### Fallback Behavior
-Without croniter, the service:
-- Logs warnings for cron-scheduled tasks
-- Continues operating with one-time deferred tasks
-- Maintains full functionality for non-recurring schedules
+- **Custom**: numbers, ranges `1-5`, steps `*/2`, lists `1,15`, and names of months and weekdays
 
 ---
 
@@ -260,7 +251,7 @@ ServiceCapabilities(
     actions=["schedule_task", "cancel_task", "get_scheduled_tasks"],
     metadata={
         "features": ["cron_scheduling", "one_time_defer", "task_persistence"],
-        "cron_support": True,  # If croniter available
+        "cron_support": True,
         "description": "Task scheduling and deferral service"
     }
 )
@@ -345,8 +336,8 @@ scheduler/
 ### Common Issues
 
 **Cron Tasks Not Triggering**
-- Verify croniter installation: `pip install croniter`
 - Check cron expression validity
+- Compare with the clock of the machine the agent runs on; a server often runs in UTC
 - Review service logs for validation errors
 
 **Tasks Not Persisting**

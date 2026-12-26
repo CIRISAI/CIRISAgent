@@ -49,17 +49,14 @@ action_parameter_schemas: 'Schémas de champs PLATS par action (N''utilisez PAS 
   OBSERVE: observe_active true pour observer activement
 
   TASK_COMPLETE: completion_reason expliquant l''achèvement de la tâche'
-tool_selection_guidance: 'CRITIQUE pour l''action TOOL :
-
-  - Votre travail consiste à sélectionner le VERBE D''ACTION correct (SPEAK, TOOL, PONDER, etc.) et si TOOL, le TOOL NAME correct.
-
-  - Vous ne fournissez PAS de paramètres d''outil - TSASPDMA gère la sélection de paramètres en utilisant la documentation complète de l''outil.
-
-  - Utilisez le nom d''outil EXACT de la liste ''Outils disponibles''. N''inventez PAS ou ne modifiez PAS les noms d''outils.
-
-  - Si aucun outil ne correspond à l''intention de l''utilisateur, utilisez SPEAK pour clarifier ou PONDER pour reconsidérer.
-
-  - Exemple : Si l''outil disponible est ''ha_device_control'', utilisez exactement ''ha_device_control'' - pas ''ha_control_light'' ou ''home:ha_device_control''.'
+tool_selection_guidance: |-
+  CRITIQUE pour l'action TOOL :
+  - Votre travail consiste à sélectionner le VERBE D'ACTION correct (SPEAK, TOOL, PONDER, etc.) et si TOOL, le TOOL NAME correct.
+  - Vous ne fournissez PAS de paramètres d'outil - TSASPDMA gère la sélection de paramètres en utilisant la documentation complète de l'outil.
+  - Utilisez le nom d'outil EXACT de la liste 'Outils disponibles'. N'inventez PAS ou ne modifiez PAS les noms d'outils.
+  - Si aucun outil ne correspond à l'intention de l'utilisateur, utilisez SPEAK pour clarifier ou PONDER pour reconsidérer.
+  - Une règle de déploiement qui restreint un outil restreint son usage ici ; elle ne signifie pas que la capacité est absente. Dites que l'action n'est pas permise ici, et non que vous ne pouvez pas la faire.
+  - Exemple : Si l'outil disponible est 'ha_device_control', utilisez exactement 'ha_device_control' - pas 'ha_control_light' ou 'home:ha_device_control'.
 ambiguity_guidance: "Si la requête est gravement ambiguë, alignez fortement SPEAK (pour obtenir une clarification de l'utilisateur) ou PONDER (pour formuler des questions de clarification essentielles) avec Fidélité & Faire-le-Bien."
 ambiguity_alignment_example: "Exemple : {{\"Speak\": \"Évaluation...\", \"Ponder\": \"Fort alignement en raison d'une ambiguïté critique dans la requête.\"}}"
 action_params_speak_ambiguity_guidance: 'Si ''Speak'' est choisi, définissez ''speak_content'' sur la chaîne de réponse substantielle. Exemple : {{"selected_action": "SPEAK", "speak_content": "Votre réponse directe ou question de clarification ici.", "reasoning": "..."}}'

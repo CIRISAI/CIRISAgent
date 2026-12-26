@@ -14,6 +14,7 @@ from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
 
+from ciris_engine.logic.processors.core.main_processor import AgentProcessor
 from ciris_engine.logic.runtime.adapter_manager import AdapterInstance, RuntimeAdapterManager
 from ciris_engine.logic.services.runtime.control_service import RuntimeControlService
 from ciris_engine.protocols.pipeline_control import SingleStepResult
@@ -130,6 +131,7 @@ class TestRuntimeControlServiceCoverage:
 
         # Mock agent processor with proper methods
         mock.agent_processor = Mock()
+        mock.agent_processor.get_current_state.return_value = "work"
         mock.agent_processor.queue = []  # Empty list instead of queue_size
         mock.agent_processor.is_paused = Mock(return_value=False)
         mock.agent_processor.pause_processing = AsyncMock(return_value=True)
@@ -556,6 +558,18 @@ class TestRuntimeControlServiceCoverage:
             status.queue_depth == 15
         ), f"Expected queue_depth=15 from processor queue status, got {status.queue_depth}"
         control_service.get_processor_queue_status.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_the_cognitive_state_is_the_processors_own(self, control_service):
+        """It read an attribute the processor doesn't have, and the Runtime page got the word "None".
+
+        `spec` is the point: a plain Mock has every attribute anybody asks it for.
+        """
+        control_service.runtime.agent_processor = Mock(spec=AgentProcessor)
+        control_service.runtime.agent_processor.get_current_state.return_value = "work"
+        control_service.get_processor_queue_status = AsyncMock(return_value=Mock(queue_size=0))
+
+        assert (await control_service.get_runtime_status()).cognitive_state == "work"
 
     @pytest.mark.asyncio
     async def test_queue_depth_exception_handling(self, control_service, mock_runtime):

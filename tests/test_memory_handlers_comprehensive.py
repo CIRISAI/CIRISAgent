@@ -16,11 +16,10 @@ from typing import Any, Optional, Tuple
 from unittest.mock import ANY, AsyncMock, Mock
 
 import pytest
-
-from ciris_engine.logic.context.room_audience import node_room, stamp_room
 from pydantic import ValidationError
 
 from ciris_engine.logic.buses.bus_manager import BusManager
+from ciris_engine.logic.context.room_audience import node_room, stamp_room
 from ciris_engine.logic.handlers.memory.forget_handler import ForgetHandler
 from ciris_engine.logic.handlers.memory.memorize_handler import MemorizeHandler
 from ciris_engine.logic.handlers.memory.recall_handler import RecallHandler
@@ -238,7 +237,11 @@ class TestMemorizeHandler:
 
         # Verify thought status updated
         mock_persistence.update_thought_status.assert_called_with(
-            thought_id=thought.thought_id, status=ThoughtStatus.COMPLETED, occurrence_id="default", final_action=result, outcome=ANY
+            thought_id=thought.thought_id,
+            status=ThoughtStatus.COMPLETED,
+            occurrence_id="default",
+            final_action=result,
+            outcome=ANY,
         )
 
         # Verify follow-up thought created
@@ -285,7 +288,11 @@ class TestMemorizeHandler:
 
         # Verify thought marked as failed
         mock_persistence.update_thought_status.assert_called_with(
-            thought_id=thought.thought_id, status=ThoughtStatus.FAILED, occurrence_id="default", final_action=result, outcome=ANY
+            thought_id=thought.thought_id,
+            status=ThoughtStatus.FAILED,
+            occurrence_id="default",
+            final_action=result,
+            outcome=ANY,
         )
 
         # Verify follow-up mentions WA requirement
@@ -331,7 +338,11 @@ class TestMemorizeHandler:
 
         # Verify thought marked as completed
         mock_persistence.update_thought_status.assert_called_with(
-            thought_id=thought.thought_id, status=ThoughtStatus.COMPLETED, occurrence_id="default", final_action=result, outcome=ANY
+            thought_id=thought.thought_id,
+            status=ThoughtStatus.COMPLETED,
+            occurrence_id="default",
+            final_action=result,
+            outcome=ANY,
         )
 
     @pytest.mark.asyncio
@@ -370,7 +381,11 @@ class TestMemorizeHandler:
 
         # Verify thought marked as failed
         mock_persistence.update_thought_status.assert_called_with(
-            thought_id=thought.thought_id, status=ThoughtStatus.FAILED, occurrence_id="default", final_action=result, outcome=ANY
+            thought_id=thought.thought_id,
+            status=ThoughtStatus.FAILED,
+            occurrence_id="default",
+            final_action=result,
+            outcome=ANY,
         )
 
         # Verify follow-up mentions validation error
@@ -410,7 +425,11 @@ class TestMemorizeHandler:
 
         # Verify thought marked as failed
         mock_persistence.update_thought_status.assert_called_with(
-            thought_id=thought.thought_id, status=ThoughtStatus.FAILED, occurrence_id="default", final_action=result, outcome=ANY
+            thought_id=thought.thought_id,
+            status=ThoughtStatus.FAILED,
+            occurrence_id="default",
+            final_action=result,
+            outcome=ANY,
         )
 
         # Verify follow-up mentions error
@@ -450,7 +469,11 @@ class TestMemorizeHandler:
 
         # Verify thought marked as failed
         mock_persistence.update_thought_status.assert_called_with(
-            thought_id=thought.thought_id, status=ThoughtStatus.FAILED, occurrence_id="default", final_action=result, outcome=ANY
+            thought_id=thought.thought_id,
+            status=ThoughtStatus.FAILED,
+            occurrence_id="default",
+            final_action=result,
+            outcome=ANY,
         )
 
         # Verify error follow-up created
@@ -1004,9 +1027,17 @@ class TestForgetHandler:
         assert "FORGET action was not permitted" in follow_up_thought.content
 
     @pytest.mark.asyncio
-    async def test_forget_failed_operation(self, monkeypatch: Any) -> None:
-        """Test forget when memory service returns failure."""
-        memory_result = create_memory_op_result(status=MemoryOpStatus.ERROR, error="Node not found")
+    @pytest.mark.parametrize(
+        "reason, told",
+        [
+            (None, "Failed to forget key 'missing_node'"),
+            ("nothing_stored", "Nothing was stored under key 'missing_node' in scope local, so nothing was deleted"),
+        ],
+    )
+    async def test_forget_failed_operation(self, monkeypatch: Any, reason: Any, told: str) -> None:
+        """A failure is told as one, and so is that there was nothing to forget."""
+        memory_result = create_memory_op_result(status=MemoryOpStatus.ERROR, error="broken")
+        memory_result.reason = reason
         deps, mock_persistence, mock_memory_bus, mock_audit_service = setup_handler_mocks(monkeypatch, memory_result)
 
         handler = ForgetHandler(deps)
@@ -1035,7 +1066,8 @@ class TestForgetHandler:
 
         # Verify failure follow-up
         follow_up_thought = mock_persistence.add_thought.call_args[0][0]
-        assert "Failed to forget key 'missing_node'" in follow_up_thought.content
+        assert told in follow_up_thought.content
+        assert "Successfully" not in follow_up_thought.content
 
 
 # ============================================================================
@@ -1339,7 +1371,10 @@ class TestIdentityAmendments:
             existing_id,
             node_type,
             GraphScope.IDENTITY,
-            {"content": APPROVED_TEXT, "wa_amendment": {"wa_id": "wa-forged", "deferral_id": "defer_old", "granted_at": "z"}},
+            {
+                "content": APPROVED_TEXT,
+                "wa_amendment": {"wa_id": "wa-forged", "deferral_id": "defer_old", "granted_at": "z"},
+            },
         )
         bus, persistence = await _handle(monkeypatch, node, authorization)
 
@@ -1398,9 +1433,11 @@ class TestIdentityAmendmentRows:
         bus, _ = await _memorize_identity(monkeypatch, _approved_authorization(response, request))
 
         (args,) = node.calls_to("emit_identity_amendment")
-        assert args == (_sha(APPROVED_TEXT), response, request), (
-            "the approved text's digest, the approval it cites, and the deferral that approval answers"
-        )
+        assert args == (
+            _sha(APPROVED_TEXT),
+            response,
+            request,
+        ), "the approved text's digest, the approval it cites, and the deferral that approval answers"
         assert node.rows[-1].envelope["refs"] == {"prev": CHAIN_HEAD}, "the amendment follows the chain head"
         stored = bus.memorize.call_args.kwargs["node"]
         provenance = stored.attributes["wa_amendment"]
@@ -1460,9 +1497,9 @@ class TestIdentityAmendmentRows:
         statuses = [c.kwargs.get("status") for c in persistence.update_thought_status.call_args_list]
         assert ThoughtStatus.FAILED in statuses
         contents = _follow_up_contents(persistence)
-        assert any("deferral.response_already_used" in c for c in contents), (
-            f"the follow-up names the spent approval, not a missing one: {contents}"
-        )
+        assert any(
+            "deferral.response_already_used" in c for c in contents
+        ), f"the follow-up names the spent approval, not a missing one: {contents}"
 
     @pytest.mark.asyncio
     async def test_an_approval_without_its_rows_cannot_amend_where_rows_exist(self, monkeypatch: Any) -> None:
@@ -1494,7 +1531,9 @@ class TestIdentityAmendmentRows:
             monkeypatch,
             FakeNode(missing=("emit_deferral_request", "emit_deferral_response", "emit_identity_amendment")),
         )
-        bus, persistence = await _memorize_identity(monkeypatch, _approved_authorization(response_row=None, request_row=None))
+        bus, persistence = await _memorize_identity(
+            monkeypatch, _approved_authorization(response_row=None, request_row=None)
+        )
 
         assert node.calls == []
         assert not bus.memorize.called
@@ -1521,7 +1560,8 @@ class TestIdentityAmendmentChain:
         assert not bus.memorize.called
         assert node.calls_to("emit_identity_amendment") == []
         assert any(
-            "identity_amendment.no_chain_head" in c and "profile_unanchored" in c for c in _follow_up_contents(persistence)
+            "identity_amendment.no_chain_head" in c and "profile_unanchored" in c
+            for c in _follow_up_contents(persistence)
         )
 
     @pytest.mark.asyncio

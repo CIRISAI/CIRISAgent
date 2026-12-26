@@ -93,7 +93,9 @@ response_format: |
   - "secondary_need_categories": lista opcional de valores adicionales de la taxonomía
   - "rights_basis": lista de etiquetas breves de fundamento de derechos
   - "domain_hint": enum opcional de dominio con licencia cuando claramente se necesite un manejador especializado
-  - "defer_until": anulación opcional de marca temporal ISO si el momento debe cambiar
+  - "defer_until": marca de tiempo ISO 8601 opcional (p. ej. "2025-01-20T15:00:00Z") en la que la tarea se reactiva por sí sola. Indícala solo cuando este DEFER dependa del tiempo; la selección de acción no la fija, así que se decide aquí
+  - "proposed_amendment": opcional. Solo cuando este DEFER pide a una Autoridad Sabia cambiar la propia identidad del agente: el texto que se debe añadir, exactamente como se aprobaría y se escribiría. Si la solicitud da el texto (entre comillas o entre marcadores), ese texto tal cual, sin añadir nada antes ni después y sin reformular nada. No la identidad completa del agente con el cambio incorporado: una enmienda se escribe junto a la identidad, que queda como está. Si la solicitud no da ningún texto, una frase breve que exprese el cambio. En los demás casos, omítelo
+  - "m1_justification": obligatorio siempre que se indique proposed_amendment: una o dos frases sobre cómo este cambio sirve al Meta-Objetivo M-1, la Coherencia Adaptativa: condiciones sostenibles en las que seres sintientes diversos puedan buscar su propio florecimiento, sin suprimir la autonomía, la justicia ni la resiliencia ecológica. La Autoridad Sabia lo lee junto al texto exacto, y el cambio se aplica solo a través de tus conciencias. En los demás casos, omítelo
 
   Ejemplo:
   {{"reason_summary": "Se requiere revisión legal con licencia antes de dar orientación procesal.", "operational_reason": "licensed_domain_required", "primary_need_category": "justice_and_legal_agency", "secondary_need_categories": ["identity_and_civic_participation"], "rights_basis": ["fair_trial", "access_to_justice", "legal_aid_and_effective_remedy"], "domain_hint": "LEGAL"}}

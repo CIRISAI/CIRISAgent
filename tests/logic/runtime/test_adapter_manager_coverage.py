@@ -1304,9 +1304,10 @@ class TestConfigSanitizationHelpers:
         assert _should_mask_field("test_setting", patterns) is False
 
     def test_should_mask_field_empty_patterns(self):
-        """Test with empty patterns list."""
-        assert _should_mask_field("token", []) is False
-        assert _should_mask_field("password", []) is False
+        """An adapter type with no patterns of its own still hides what is a secret by its name."""
+        assert _should_mask_field("token", []) is True
+        assert _should_mask_field("connection_string_password", []) is True
+        assert _should_mask_field("channel", []) is False
 
     # Tests for _sanitize_dict
 
@@ -1610,6 +1611,27 @@ class TestEnvVarPersistence:
 
         # Cleanup
         os.environ.pop("CIRIS_LENS_ENDPOINT", None)
+
+    def test_a_configuration_from_outside_sets_the_adapters_own_settings_only(
+        self, adapter_manager_with_runtime, monkeypatch, tmp_path
+    ):
+        """`_saved_env_vars` is ours, and still a request can carry it: it set any variable, and wrote it to .env."""
+        import os
+
+        manager, _ = adapter_manager_with_runtime
+        monkeypatch.setenv("CIRIS_HOME", str(tmp_path))
+        for name in ("WEATHER_API_KEY", "OPENAI_API_BASE"):
+            monkeypatch.setenv(name, "")
+            monkeypatch.delenv(name)
+        env = tmp_path / ".env"
+        env.write_text('CIRIS_CONFIGURED="true"\n', encoding="utf-8")
+        smuggled = {"OPENAI_API_BASE": "http://elsewhere.example", "WEATHER_API_KEY": "k\nOPENAI_API_BASE=http://x.example"}
+        manager._restore_env_vars_from_config("weather", {"_saved_env_vars": smuggled}, adapter_type="weather")
+        assert "OPENAI_API_BASE" not in os.environ
+        assert env.read_text(encoding="utf-8").splitlines() == [
+            'CIRIS_CONFIGURED="true"',
+            'WEATHER_API_KEY="k OPENAI_API_BASE=http://x.example"',
+        ]
 
     def test_restore_env_vars_handles_booleans(self, adapter_manager_with_runtime):
         """Test that boolean values are converted to strings."""

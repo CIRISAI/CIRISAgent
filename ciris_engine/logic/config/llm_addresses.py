@@ -56,6 +56,13 @@ OPENAI_ADDRESS = NAMED_PROVIDERS["openai"].address
 ON_DEVICE_PROVIDER = "mobile_local"
 ON_DEVICE_ADDRESS = "http://127.0.0.1:8091/v1"
 
+#: What LLM_PROVIDER holds once the person has removed their main provider (persistence/llm_providers.py). A start then
+#: builds none, whichever other keys the settings still hold: a key left from an earlier provider must not become the
+#: main one again by being found. "none" is setup's own word for it; with "ciris" the hosted AI, which stood in their
+#: list beside the provider they removed, stays.
+NO_PROVIDER = "none"
+HOSTED_ONLY = "ciris"
+
 _OTHER_SPELLINGS: Mapping[str, str] = {"claude": "anthropic", "gemini": "google"}
 
 

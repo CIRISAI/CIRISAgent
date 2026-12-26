@@ -1,0 +1,6 @@
+{
+  "my": ["trust_calc_debug", "trust_checked", "trust_device_unavailable", "trust_key_status", "trust_last_ran", "trust_level", "trust_passed", "trust_verify_ver"],
+  "te": ["trust_failed_count"],
+  "vi": ["trust_failed_count"],
+  "zh": ["trust_failed_count"]
+}

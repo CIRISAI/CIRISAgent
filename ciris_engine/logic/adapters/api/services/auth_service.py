@@ -512,7 +512,7 @@ class APIAuthService:
         logger.debug(f"[AUTH DEBUG] _users dict size: {len(self._users)}")
 
         user = self.get_user_by_username(username)
-        if not user:
+        if not user or not user.is_active:
             logger.debug("[AUTH DEBUG] User lookup failed - returning None")
             logger.debug("=" * 80)
             return None
@@ -805,9 +805,9 @@ class APIAuthService:
         if not user or user.auth_type != "password":
             return False
 
-        # Verify current password unless skip_current_check is True
-        if not skip_current_check and current_password:
-            if not user.password_hash or not self._verify_password(current_password, user.password_hash):
+        # An empty one is a wrong one: else a session somebody left open could be made into an account of one's own.
+        if not skip_current_check:
+            if not user.password_hash or not self._verify_password(current_password or "", user.password_hash):
                 return False
 
         # Update password
@@ -852,8 +852,6 @@ class APIAuthService:
                 PERMISSION_SYSTEM_READ,
                 PERMISSION_MEMORY_READ,
                 PERMISSION_TELEMETRY_READ,
-                PERMISSION_CONFIG_READ,
-                PERMISSION_AUDIT_READ,
             ],
             APIRole.ADMIN: [
                 PERMISSION_SYSTEM_READ,

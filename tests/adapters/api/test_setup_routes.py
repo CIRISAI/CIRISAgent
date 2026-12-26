@@ -750,8 +750,8 @@ class TestSetupHelperFunctions:
         # Verify adapter config was written
         assert result_path == config_path
         content = config_path.read_text()
-        assert "DISCORD_BOT_TOKEN=test-token" in content
-        assert "DISCORD_CHANNEL_ID=123456" in content
+        assert 'DISCORD_BOT_TOKEN="test-token"' in content
+        assert 'DISCORD_CHANNEL_ID="123456"' in content
 
 
     def test_a_failed_write_leaves_the_previous_env_whole(self, tmp_path, monkeypatch):

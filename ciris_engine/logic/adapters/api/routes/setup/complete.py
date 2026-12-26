@@ -19,7 +19,8 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, status
 from ciris_engine.logic.config.db_paths import get_sqlite_db_full_path
 from ciris_engine.logic.config.llm_addresses import NoProviderAddress, address_for, has_own_sdk, provider_key
 from ciris_engine.logic.setup.wizard import render_env_file
-from ciris_engine.logic.utils.env_file import env_line, write_env_file
+from ciris_engine.logic.utils.adapter_env import settings_from_form
+from ciris_engine.logic.utils.env_file import env_line, on_one_line, write_env_file
 from ciris_engine.logic.utils.node_ownership import binding_in_place, claim_pin_file
 from ciris_engine.schemas.api.responses import SuccessResponse
 from ciris_engine.schemas.consent.trace_sharing import CaptureSwitch, CaptureSwitchRefusal
@@ -316,12 +317,8 @@ def _store_user_preferences(user_id: str, setup: SetupCompleteRequest) -> None:
         attributes["location_longitude"] = setup.location_longitude
     if setup.timezone:
         attributes["timezone"] = setup.timezone
-    # Store location sharing consent as a boolean
-    attributes["share_location_in_traces"] = setup.share_location_in_traces
 
-    if not attributes or (
-        len(attributes) == 1 and "share_location_in_traces" in attributes and not setup.share_location_in_traces
-    ):
+    if not attributes:
         return
 
     # Build location string at user-chosen granularity
@@ -353,7 +350,7 @@ def _store_user_preferences(user_id: str, setup: SetupCompleteRequest) -> None:
     # user's LOCATION is genuinely worth not writing to a log file regardless of
     # what CodeQL thinks of it. Which preferences exist is the diagnostic; their
     # values are the user's business.
-    stored = sorted(k for k in ("preferred_language", "location", "share_location_in_traces") if k in attributes)
+    stored = sorted(k for k in ("preferred_language", "location") if k in attributes)
     logger.info("Stored user preferences for the setup user: %d key(s) %s", len(stored), stored)
 
 
@@ -782,15 +779,8 @@ def _write_adapter_specific_config(f: Any, setup: SetupCompleteRequest) -> None:
     if not setup.adapter_config:
         return
     f.write("\n# Adapter-Specific Configuration\n")
-    ha_env_mapping = {
-        "access_token": "HOME_ASSISTANT_TOKEN",
-        "refresh_token": "HOME_ASSISTANT_REFRESH_TOKEN",
-        "base_url": "HOME_ASSISTANT_URL",
-        "client_id": "HOME_ASSISTANT_CLIENT_ID",
-    }
-    for key, value in setup.adapter_config.items():
-        env_var_name = ha_env_mapping.get(key, key)
-        f.write(f"{env_var_name}={value}\n")
+    for name, value in settings_from_form(setup.adapter_config).items():
+        f.write(env_line(name, value))
 
 
 def _write_location_config(f: Any, setup: SetupCompleteRequest) -> None:
@@ -810,17 +800,6 @@ def _write_location_config(f: Any, setup: SetupCompleteRequest) -> None:
         f.write(env_line("CIRIS_USER_LONGITUDE", setup.location_longitude))
     if setup.timezone:
         f.write(env_line("CIRIS_USER_TIMEZONE", setup.timezone))
-
-
-def _write_location_sharing_consent(f: Any, setup: SetupCompleteRequest) -> None:
-    """Write location sharing consent for telemetry."""
-    if not setup.share_location_in_traces:
-        return
-    consent_timestamp = datetime.now(timezone.utc).isoformat()
-    f.write("\n# Location Data Sharing Consent\n")
-    f.write("CIRIS_SHARE_LOCATION_IN_TRACES=true\n")
-    f.write(f"CIRIS_LOCATION_CONSENT_TIMESTAMP={consent_timestamp}\n")
-    logger.info(f"[SETUP] Location sharing consent enabled: {consent_timestamp}")
 
 
 def _save_setup_config(setup: SetupCompleteRequest) -> Path:
@@ -859,9 +838,9 @@ def _save_setup_config(setup: SetupCompleteRequest) -> Path:
         f.seek(0, io.SEEK_END)
         # Template and adapter configuration
         f.write("\n# Agent Template\n")
-        f.write(f"CIRIS_TEMPLATE={setup.template_id}\n")
+        f.write(f"CIRIS_TEMPLATE={on_one_line(setup.template_id)}\n")
         f.write("\n# Enabled Adapters\n")
-        f.write(f"CIRIS_ADAPTER={','.join(setup.enabled_adapters)}\n")
+        f.write(f"CIRIS_ADAPTER={on_one_line(','.join(setup.enabled_adapters))}\n")
 
         # Write adapter-specific configs using helper functions
         _write_llm_availability_config(f, setup)
@@ -873,7 +852,6 @@ def _save_setup_config(setup: SetupCompleteRequest) -> Path:
         preferred_lang = setup.preferred_language or "en"
         f.write(env_line("CIRIS_PREFERRED_LANGUAGE", preferred_lang))
         _write_location_config(f, setup)
-        _write_location_sharing_consent(f, setup)
 
         # Write optional configuration sections
         _write_backup_llm_config(f, setup)
@@ -1068,11 +1046,11 @@ async def _try_get_ingress_user(request: Request) -> tuple[Optional[str], Option
     """
     import os
 
-    from ...dependencies.auth import _ingress_auth_providers
+    from ...dependencies.auth import ingress_providers_for
+    from ...forwarded import came_by_the_node
 
     # First check registered providers
-    for registered in _ingress_auth_providers:
-        provider = registered.provider
+    for provider in ingress_providers_for(request):
         try:
             if provider.can_handle_request(request):
                 ingress_user = await provider.authenticate_request(request)
@@ -1089,7 +1067,7 @@ async def _try_get_ingress_user(request: Request) -> tuple[Optional[str], Option
     # FALLBACK: Check for HA ingress headers directly if in supervisor mode
     # This handles first-run setup where HA adapter isn't loaded yet
     # SECURITY: Only trust headers from the HA Supervisor IP (172.30.32.2)
-    if os.getenv("SUPERVISOR_TOKEN"):
+    if os.getenv("SUPERVISOR_TOKEN") and not came_by_the_node(request.headers):
         ha_user_id = request.headers.get("X-Remote-User-Id")
         if ha_user_id:
             # Verify request comes from trusted HA Supervisor IP

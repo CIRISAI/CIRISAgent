@@ -10,7 +10,11 @@ from typing import Any, AsyncIterator, Awaitable, Callable
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
+from ciris_engine.constants import CIRIS_VERSION
+from ciris_engine.logic.setup.first_run import is_first_run
+
 # Import rate limiting middleware
+from .middleware.own_pages import OwnPagesOnly, listens_on_this_device_only
 from .middleware.rate_limiter import RateLimitMiddleware
 
 # Import all route modules from adapter
@@ -68,19 +72,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 def _configure_cors(app: FastAPI, adapter_config: Any) -> None:
     """Configure CORS middleware based on adapter config."""
-    cors_enabled = True
-    cors_origins: list[str] = ["*"]
-    cors_allow_credentials = False
+    cors_enabled = bool(getattr(adapter_config, "cors_enabled", True))
+    configured_origins = getattr(adapter_config, "cors_origins", None)
+    cors_origins: list[str] = configured_origins if isinstance(configured_origins, list) else []
+    cors_allow_credentials = bool(getattr(adapter_config, "cors_allow_credentials", False))
 
-    if adapter_config:
-        cors_enabled = bool(getattr(adapter_config, "cors_enabled", True))
-        configured_origins = getattr(adapter_config, "cors_origins", ["*"])
-        if isinstance(configured_origins, list) and configured_origins:
-            cors_origins = configured_origins
-        cors_allow_credentials = bool(getattr(adapter_config, "cors_allow_credentials", False))
-
-    if not cors_enabled:
-        return
+    if not cors_enabled or not cors_origins:
+        return  # a browser lets no page from elsewhere send JSON here, or read an answer
 
     # Browsers reject wildcard origins with credentials; fail safe by disabling credentials
     if "*" in cors_origins and cors_allow_credentials:
@@ -93,6 +91,20 @@ def _configure_cors(app: FastAPI, adapter_config: Any) -> None:
         allow_credentials=cors_allow_credentials,
         allow_methods=["*"],
         allow_headers=["*"],
+    )
+
+
+def _configure_own_pages(app: FastAPI, adapter_config: Any) -> None:
+    """Refuse web pages from elsewhere, before every other middleware, route and proxy."""
+    if adapter_config is None:
+        return
+    configured = getattr(adapter_config, "cors_origins", None)
+    origins: list[str] = configured if isinstance(configured, list) else []
+    if "*" in origins:
+        return
+    host = str(getattr(adapter_config, "host", ""))
+    app.add_middleware(
+        OwnPagesOnly, origins=origins, this_device_only=listens_on_this_device_only(host), first_run=is_first_run
     )
 
 
@@ -289,8 +301,8 @@ def create_app(runtime: Any = None, adapter_config: Any = None) -> FastAPI:
 
     app = FastAPI(
         title="CIRIS API v1",
-        description="Autonomous AI Agent Interaction and Observability API (Pre-Beta)",
-        version="1.0.0",
+        description="What the agent serves. Chat, contacts and sign-in are the node's, on the same /v1.",
+        version=CIRIS_VERSION,
         lifespan=lifespan,
         root_path=root_path or "",
         redirect_slashes=False,  # We strip trailing slashes in middleware
@@ -348,6 +360,7 @@ def create_app(runtime: Any = None, adapter_config: Any = None) -> FastAPI:
     set_api_status("configuring_middleware")
     _configure_cors(app, adapter_config)
     _configure_rate_limiting(app, adapter_config)
+    _configure_own_pages(app, adapter_config)  # added last, so it is asked first
 
     # Initialize app state with runtime and service placeholders
     if runtime:

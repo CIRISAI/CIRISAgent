@@ -288,7 +288,9 @@ class TestLoadSavedAdaptersFromGraph:
         }
         mock_config_service = MagicMock()
         mock_config_service.list_configs = AsyncMock(return_value=stale)
-        mock_config_service.get_config = AsyncMock(side_effect=lambda key: MockConfigNode(stale[key]) if key in stale else None)
+        mock_config_service.get_config = AsyncMock(
+            side_effect=lambda key: MockConfigNode(stale[key]) if key in stale else None
+        )
         mock_config_service.set_config = AsyncMock()
 
         mock_adapter_manager = MagicMock()
@@ -304,7 +306,10 @@ class TestLoadSavedAdaptersFromGraph:
         ):
             await load_saved_adapters_from_graph(runtime)
 
-        loaded_types = [c.args[0] if c.args else c.kwargs.get("adapter_type") for c in mock_adapter_manager.load_adapter.call_args_list]
+        loaded_types = [
+            c.args[0] if c.args else c.kwargs.get("adapter_type")
+            for c in mock_adapter_manager.load_adapter.call_args_list
+        ]
         assert "ciris_covenant_metrics" not in loaded_types
         cleared = {c.args[0] for c in mock_config_service.set_config.call_args_list if c.args and c.args[1] is None}
         assert cleared == set(stale), "every key of the retired entry is cleared"
@@ -396,9 +401,10 @@ class TestLoadSavedAdaptersFromGraph:
 
     @pytest.mark.asyncio
     async def test_load_saved_adapters_restores_env_vars(self) -> None:
-        """Test that saved env vars are restored before loading adapter."""
+        """An adapter's own settings are there again before it is loaded, and no others."""
         import os
 
+        from ciris_engine.logic.runtime.adapter_manager import RuntimeAdapterManager
         from ciris_engine.logic.runtime.initialization_steps import load_saved_adapters_from_graph
 
         runtime = MagicMock()
@@ -406,6 +412,8 @@ class TestLoadSavedAdaptersFromGraph:
 
         # Clear env var first
         os.environ.pop("CIRIS_LENS_ENDPOINT", None)
+        os.environ.pop("SOMEBODY_ELSES_SETTING", None)
+        saved = {"CIRIS_LENS_ENDPOINT": "https://lens.test.ai/api/v1", "SOMEBODY_ELSES_SETTING": "x"}
 
         # Define MockConfigNode inside the test
         # _extract_config_value checks config_node.value, then config_node.value.value
@@ -427,7 +435,7 @@ class TestLoadSavedAdaptersFromGraph:
                 "adapter.accord_metrics.type": "ciris_accord_metrics",
                 "adapter.accord_metrics.config": {},
                 "adapter.accord_metrics.persist": True,
-                "adapter.accord_metrics.env_vars": {"CIRIS_LENS_ENDPOINT": "https://lens.test.ai/api/v1"},
+                "adapter.accord_metrics.env_vars": saved,
             }
         )
 
@@ -436,9 +444,7 @@ class TestLoadSavedAdaptersFromGraph:
                 "adapter.accord_metrics.type": MockConfigNode("ciris_accord_metrics"),
                 "adapter.accord_metrics.config": MockConfigNode({"enabled": True}),
                 "adapter.accord_metrics.persist": MockConfigNode(True),
-                "adapter.accord_metrics.env_vars": MockConfigNode(
-                    {"CIRIS_LENS_ENDPOINT": "https://lens.test.ai/api/v1"}
-                ),
+                "adapter.accord_metrics.env_vars": MockConfigNode(saved),
             }
             return configs.get(key)
 
@@ -447,6 +453,8 @@ class TestLoadSavedAdaptersFromGraph:
         mock_adapter_manager = MagicMock()
         mock_adapter_manager.loaded_adapters = {}
         mock_adapter_manager.load_adapter = AsyncMock(return_value=MagicMock(success=True))
+        own = RuntimeAdapterManager._ADAPTER_SPECIFIC_ENV_MAPS["ciris_accord_metrics"]
+        mock_adapter_manager._get_env_map_for_adapter.return_value = own
 
         runtime.service_initializer.config_service = mock_config_service
         mock_runtime_control_service = MagicMock()
@@ -461,6 +469,7 @@ class TestLoadSavedAdaptersFromGraph:
 
             # Env var should have been restored
             assert os.environ.get("CIRIS_LENS_ENDPOINT") == "https://lens.test.ai/api/v1"
+            assert "SOMEBODY_ELSES_SETTING" not in os.environ
 
             # Should have called load_adapter
             mock_adapter_manager.load_adapter.assert_called_once()

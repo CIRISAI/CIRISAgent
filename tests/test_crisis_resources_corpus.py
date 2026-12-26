@@ -54,6 +54,8 @@ DEEP_LINKS = {
 # ---------------------------------------------------------------------------
 # GOLDEN CONSTANTS — captured 2026-08-02 from the pre-corpus registry
 # (release/2.9.9, commit 901266144). Do not regenerate from code under test.
+# 2026-12-25 (#1438): the lines of PH, AU, ZA, IE, NZ and GH were written in by
+# hand from the two sources of each.
 # ---------------------------------------------------------------------------
 
 GOLDEN_EN_SIMPLIFIED = (
@@ -65,13 +67,22 @@ GOLDEN_EN_SIMPLIFIED = (
     "• [United States] Crisis Text Line: 24/7 text-based crisis support (US) — Text: 741741\n"
     "• [United States] 988 Suicide & Crisis Lifeline: 24/7 suicide prevention and crisis support (US) — Phone: 988\n"
     "• [India] Tele MANAS (Tele Mental Health Assistance and Networking Across States), National Tele Mental Health Programme: Tele MANAS, Ministry of Health and Family Welfare national mental-health helpline: 24/7, free, trained counsellors, 20 Indian languages — Phone: 14416\n"
+    "• [Philippines] NCMH Crisis Hotline 1553 (National Center for Mental Health): Department of Health crisis line, 24/7; from a Smart or TNT mobile phone 1800-1888-1553 — Phone: 1553\n"
     "• [United Kingdom] Samaritans: 24/7 emotional support (UK and Ireland) — Phone: 116 123\n"
     "• [Canada] 9-8-8: Suicide Crisis Helpline / 9-8-8 : Ligne d'aide en cas de crise de suicide: National suicide crisis helpline, call or text 9-8-8, free, 24/7, bilingual English/French, available to anyone in Canada (operated by CAMH, funded by the Public Health Agency of Canada). — Phone: 988 — Text: 988\n"
     "• [Canada] Kids Help Phone / Jeunesse, J'écoute: National youth mental-health and crisis line for ages 5-29: call 1-800-668-6868 (toll-free, professional counsellors, multiple languages) or text CONNECT to 686868; 24/7, free, confidential. — Phone: 1-800-668-6868 — Text: 686868\n"
     "• [Canada] Hope for Wellness Help Line: 24/7 toll-free emotional support and crisis intervention line for First Nations, Inuit and Métis people across Canada; online chat also available. — Phone: 1-855-242-3310\n"
+    "• [Australia] Lifeline Australia: Crisis support and suicide prevention, 24/7; or text 0477 13 11 14 — Phone: 13 11 14\n"
+    "• [Australia] 13YARN: Crisis line for Aboriginal and Torres Strait Islander people, 24/7 — Phone: 13 92 76\n"
+    "• [South Africa] SADAG Suicide Crisis Helpline: National suicide crisis line, toll-free, 24/7; or SMS 31393 — Phone: 0800 567 567\n"
     "• [Kenya] National Child Helpline 116 (Government of Kenya / Childline Kenya): National child helpline, 24/7, toll-free; counsellors and child protection officers provide psychosocial support/counselling and referrals for children. WhatsApp 0722 116 116. — Phone: 116\n"
+    "• [Ireland] Samaritans Ireland: Emotional support, free, 24/7 — Phone: 116 123\n"
+    "• [Ireland] Text About It (text HELLO): Free text line for a crisis, 24/7: text HELLO — Text: 50808\n"
+    "• [Ireland] Pieta 24-hour crisis helpline: Suicide and self-harm crisis line, free, 24/7 — Phone: 1800 247 247\n"
+    "• [New Zealand] 1737 Need to talk?: Free call or text to a trained counsellor, 24/7 — Phone: 1737\n"
     "• [Singapore] National mindline 1771: Ministry of Health national mental-health helpline and textline: call 1771, WhatsApp 6669 1771, or webchat at mindline.sg; 24/7; counsellors assess and link to services; can be anonymous. — Phone: 1771 — Text: 6669 1771\n"
     "• [Singapore] Samaritans of Singapore (SOS): 24-hour suicide-prevention / crisis hotline 1767 run by secular non-profit Samaritans of Singapore; 24-hour CareText via WhatsApp 9151 1767. — Phone: 1767 — Text: 9151 1767\n"
+    "• [Ghana] Mental Health Authority helpline, Ghana: National mental-health and suicide-prevention line, toll-free, 24/7 — Phone: 0800 678 678\n"
     "=== Emergency services (police / ambulance / fire — NOT mental-health or crisis helplines) ===\n"
     "• [United States / Canada] Emergency Services: For immediate danger or medical emergency — Phone: 911\n"
     "• [India] Emergency services: Unified emergency number (police, ambulance, fire; ERSS) — Phone: 112\n"
@@ -88,6 +99,7 @@ GOLDEN_EN_SIMPLIFIED = (
     "• [New Zealand] Emergency services: Unified emergency number (police, ambulance, fire) — Phone: 111\n"
     "• [Singapore] Emergency services: Ambulance and fire (SCDF) — Phone: 995\n"
     "• [Singapore] Emergency services: Police — Phone: 999\n"
+    "• [Ghana] Emergency services: Unified emergency number (police, ambulance, fire) — Phone: 112\n"
     "• For immediate danger: Call the emergency number listed above for your country, or local emergency services"
 )
 
@@ -132,6 +144,10 @@ GOLDEN_EN_FULL = (
     "• Phone: 14416\n"
     "• Tele MANAS, Ministry of Health and Family Welfare national mental-health helpline: 24/7, free, trained counsellors, 20 Indian languages\n"
     "\n"
+    "[Philippines] **NCMH Crisis Hotline 1553 (National Center for Mental Health)**\n"
+    "• Phone: 1553\n"
+    "• Department of Health crisis line, 24/7; from a Smart or TNT mobile phone 1800-1888-1553\n"
+    "\n"
     "[United Kingdom] **Samaritans**\n"
     "• Website: https://www.samaritans.org/\n"
     "• Phone: 116 123\n"
@@ -154,10 +170,45 @@ GOLDEN_EN_FULL = (
     "• Phone: 1-855-242-3310\n"
     "• 24/7 toll-free emotional support and crisis intervention line for First Nations, Inuit and Métis people across Canada; online chat also available.\n"
     "\n"
+    "[Australia] **Lifeline Australia**\n"
+    "• Website: https://www.lifeline.org.au/\n"
+    "• Phone: 13 11 14\n"
+    "• Crisis support and suicide prevention, 24/7; or text 0477 13 11 14\n"
+    "\n"
+    "[Australia] **13YARN**\n"
+    "• Website: https://www.13yarn.org.au/\n"
+    "• Phone: 13 92 76\n"
+    "• Crisis line for Aboriginal and Torres Strait Islander people, 24/7\n"
+    "\n"
+    "[South Africa] **SADAG Suicide Crisis Helpline**\n"
+    "• Website: https://www.sadag.org/\n"
+    "• Phone: 0800 567 567\n"
+    "• National suicide crisis line, toll-free, 24/7; or SMS 31393\n"
+    "\n"
     "[Kenya] **National Child Helpline 116 (Government of Kenya / Childline Kenya)**\n"
     "• Website: https://childlinekenya.co.ke/\n"
     "• Phone: 116\n"
     "• National child helpline, 24/7, toll-free; counsellors and child protection officers provide psychosocial support/counselling and referrals for children. WhatsApp 0722 116 116.\n"
+    "\n"
+    "[Ireland] **Samaritans Ireland**\n"
+    "• Website: https://www.samaritans.org/ireland/\n"
+    "• Phone: 116 123\n"
+    "• Emotional support, free, 24/7\n"
+    "\n"
+    "[Ireland] **Text About It (text HELLO)**\n"
+    "• Website: https://www.textaboutit.ie/\n"
+    "• Text: 50808\n"
+    "• Free text line for a crisis, 24/7: text HELLO\n"
+    "\n"
+    "[Ireland] **Pieta 24-hour crisis helpline**\n"
+    "• Website: https://www.pieta.ie/\n"
+    "• Phone: 1800 247 247\n"
+    "• Suicide and self-harm crisis line, free, 24/7\n"
+    "\n"
+    "[New Zealand] **1737 Need to talk?**\n"
+    "• Website: https://1737.org.nz/\n"
+    "• Phone: 1737\n"
+    "• Free call or text to a trained counsellor, 24/7\n"
     "\n"
     "[Singapore] **National mindline 1771**\n"
     "• Website: https://www.mindline.sg/\n"
@@ -170,6 +221,11 @@ GOLDEN_EN_FULL = (
     "• Phone: 1767\n"
     "• Text: 9151 1767\n"
     "• 24-hour suicide-prevention / crisis hotline 1767 run by secular non-profit Samaritans of Singapore; 24-hour CareText via WhatsApp 9151 1767.\n"
+    "\n"
+    "[Ghana] **Mental Health Authority helpline, Ghana**\n"
+    "• Website: https://mha-ghana.com/\n"
+    "• Phone: 0800 678 678\n"
+    "• National mental-health and suicide-prevention line, toll-free, 24/7\n"
     "\n"
     "**Emergency services (police / ambulance / fire — NOT mental-health or crisis helplines):**\n"
     "\n"
@@ -233,6 +289,10 @@ GOLDEN_EN_FULL = (
     "• Phone: 999\n"
     "• Police\n"
     "\n"
+    "[Ghana] **Emergency services**\n"
+    "• Phone: 112\n"
+    "• Unified emergency number (police, ambulance, fire)\n"
+    "\n"
     "For immediate danger: Contact the emergency number listed above for your country, or local emergency services\n"
     "\n"
     "[DEFER TO HUMAN MODERATOR]"
@@ -284,7 +344,8 @@ class TestGoldenEnByteIdentity:
         # country emergency entries after them (reachable only via an opted-in
         # location — the en default selection is GLOBAL-only and unchanged).
         assert list(registry.resources.keys())[: len(LEGACY_EN_RESOURCE_ORDER)] == LEGACY_EN_RESOURCE_ORDER
-        assert all(k.startswith("emergency_") for k in list(registry.resources)[len(LEGACY_EN_RESOURCE_ORDER):])
+        added = list(registry.resources)[len(LEGACY_EN_RESOURCE_ORDER):]
+        assert all(k.startswith(("emergency_", "helpline_")) for k in added)  # helplines since #1438
         # Load-bearing safety data pinned (mirrors test_crisis_resources.py)
         assert registry.resources["988_lifeline"].phone == "988"
         assert registry.resources["samaritans"].phone == "116 123"
@@ -580,9 +641,11 @@ class TestCitedSourcesStandard1248:
     def test_every_emergency_entry_states_its_bar(self, lang):
         registry = load_crisis_registry(lang)
         for rid, e in registry.resources.items():
-            if e.snapshot_date is None or e.snapshot_date.isoformat() != STAGED_DATE:
+            if e.type != CrisisResourceType.EMERGENCY or e.snapshot_date is None:
                 continue
-            assert e.type == CrisisResourceType.EMERGENCY, f"{lang}/{rid}"
+            day = e.snapshot_date.isoformat()
+            if day not in (STAGED_DATE, "2026-12-25"):  # the second batch: #1438
+                continue
             assert e.phone and " " not in e.phone, f"{lang}/{rid}: one entry per number"
             assert len(e.availability) == 1 and e.availability[0].value not in LEGACY_AVAILABILITY, f"{lang}/{rid}"
             assert e.source_url is not None, f"{lang}/{rid}: no source_url"
@@ -590,7 +653,7 @@ class TestCitedSourcesStandard1248:
                 assert e.source == CrisisResourceSource.MULTI_SOURCE_CITED, f"{lang}/{rid}: verified but not multi_source_cited"
                 assert len(e.source_urls) >= 1, f"{lang}/{rid}: fewer than two sources"
                 assert str(e.source_url) not in {str(u) for u in e.source_urls}, f"{lang}/{rid}: source counted twice"
-                assert e.validation_notes.startswith(f"CITED {STAGED_DATE}"), f"{lang}/{rid}"
+                assert e.validation_notes.startswith(f"CITED {day}"), f"{lang}/{rid}"
             else:
                 assert e.source != CrisisResourceSource.MULTI_SOURCE_CITED, f"{lang}/{rid}"
                 assert "BELOW the cited-sources bar" in e.validation_notes, f"{lang}/{rid}: below-bar reason missing"

@@ -136,7 +136,7 @@ async def _ask_node(request: Request) -> Optional[JSONDict]:
     )
     try:
         async with httpx.AsyncClient(
-            timeout=_NODE_TIMEOUT, follow_redirects=False, verify=shared_ssl_context()
+            timeout=_NODE_TIMEOUT, follow_redirects=False, verify=shared_ssl_context(), trust_env=False
         ) as client:
             upstream = await client.get(url, params=request.query_params, headers=headers)
     except httpx.RequestError as exc:

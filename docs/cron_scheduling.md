@@ -7,7 +7,7 @@ The TaskSchedulerService now supports cron-style scheduling for recurring tasks,
 - **Cron Expression Support**: Standard 5-field cron expressions (minute hour day month weekday)
 - **Validation**: Validates cron expressions before scheduling
 - **Next Run Calculation**: Shows when tasks will next execute
-- **Graceful Fallback**: Works without croniter but warns about limited functionality
+- **The machine's own clock**: `0 9 * * *` is nine in the morning where the agent runs, also after the clocks change
 - **Integration**: Seamlessly integrates with existing defer_until mechanism
 
 ## Usage
@@ -35,7 +35,7 @@ task = await scheduler.schedule_task(
 
 ## Implementation Details
 
-- Uses `croniter` library for cron parsing and calculation
+- `ciris_engine/logic/utils/cron.py` reads the expression and finds the next time; no library is needed
 - Updates `last_triggered_at` after each execution
 - Recurring tasks remain in "ACTIVE" status
 - One-time tasks complete after execution

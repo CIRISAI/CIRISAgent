@@ -7,7 +7,7 @@ Authorization = "What can you do?"
 from abc import abstractmethod
 from typing import List, Optional, Protocol
 
-from ciris_engine.schemas.services.authority.wise_authority import PendingDeferral
+from ciris_engine.schemas.services.authority.wise_authority import PendingDeferral, WAStatusFigures
 from ciris_engine.schemas.services.authority_core import (
     AuthorizationDecision,
     AuthorizationDenialReason,
@@ -87,6 +87,10 @@ class WiseAuthorityServiceProtocol(ServiceProtocol, Protocol):
     async def get_pending_deferrals(self, wa_id: Optional[str] = None) -> List[PendingDeferral]:
         """Get pending deferrals (optionally filtered by WA)."""
         ...
+
+    async def status_figures(self) -> WAStatusFigures:
+        """Figures for the Wise Authority's page. Not abstract: a provider that keeps no deferrals has none to report."""
+        return WAStatusFigures(active_was=0, deferrals_24h=0)
 
     @abstractmethod
     async def resolve_deferral(self, deferral_id: str, response: DeferralResponse) -> bool:

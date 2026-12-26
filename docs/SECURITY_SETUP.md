@@ -212,29 +212,10 @@ echo "=== Verification Complete ==="
 
 ## Secrets Management
 
-### Secrets Detection Configuration
+### Keys in a chat
 
-```yaml
-# Fine-tuned secrets detection
-secrets:
-  enabled: true
-  detection:
-    builtin_patterns: true
-    custom_patterns_enabled: true
-    sensitivity_threshold: "HIGH"  # LOW, MEDIUM, HIGH, CRITICAL
-
-    # Custom patterns for organization-specific secrets
-    custom_patterns:
-      - name: "internal_api_key"
-        pattern: "INT_[A-Z0-9]{32}"
-        sensitivity: "HIGH"
-        description: "Internal API keys"
-
-      - name: "employee_id"
-        pattern: "EMP[0-9]{6}"
-        sensitivity: "MEDIUM"
-        description: "Employee ID numbers"
-```
+A key or an access token somebody writes into a chat is found and hidden from the AI provider without any setting. What is
+looked for, and what is not: [SECRETS_MANAGEMENT.md](SECRETS_MANAGEMENT.md).
 
 ### Secrets Storage Security
 

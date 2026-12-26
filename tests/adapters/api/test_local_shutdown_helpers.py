@@ -28,39 +28,58 @@ class TestIsLocalhostRequest:
 
     def test_localhost_ipv4(self) -> None:
         """Test 127.0.0.1 is recognized as localhost."""
-        request = MagicMock()
+        request = MagicMock(headers={})
         request.client.host = "127.0.0.1"
         assert is_localhost_request(request) is True
 
     def test_localhost_ipv6(self) -> None:
         """Test ::1 is recognized as localhost."""
-        request = MagicMock()
+        request = MagicMock(headers={})
         request.client.host = "::1"
         assert is_localhost_request(request) is True
 
     def test_localhost_name(self) -> None:
         """Test 'localhost' string is recognized."""
-        request = MagicMock()
+        request = MagicMock(headers={})
         request.client.host = "localhost"
         assert is_localhost_request(request) is True
 
     def test_no_client(self) -> None:
         """Test None client is treated as localhost (internal call)."""
-        request = MagicMock()
+        request = MagicMock(headers={})
         request.client = None
         assert is_localhost_request(request) is True
 
     def test_remote_ip(self) -> None:
         """Test remote IP is rejected."""
-        request = MagicMock()
+        request = MagicMock(headers={})
         request.client.host = "192.168.1.100"
         assert is_localhost_request(request) is False
 
     def test_external_ip(self) -> None:
         """Test external IP is rejected."""
-        request = MagicMock()
+        request = MagicMock(headers={})
         request.client.host = "8.8.8.8"
         assert is_localhost_request(request) is False
+
+    def test_a_web_page_open_on_this_device_is_not_this_device(self) -> None:
+        """A page's call comes from localhost too; its browser names the page in Origin, "null" for a local file."""
+        for origin in ("https://some-page.example", "http://localhost:3000", "null"):
+            request = MagicMock(headers={"origin": origin})
+            request.client.host = "127.0.0.1"
+            assert is_localhost_request(request) is False, origin
+
+
+@pytest.mark.parametrize("path", ["local-shutdown", "local%2Dshutdown", "local-shutdown/", "%6Cocal-shutdown/"])
+def test_what_the_node_hands_on_cannot_stop_the_agent_however_it_is_spelled(path: str) -> None:
+    """The node answers the plain path itself, for this device only. What it doesn't know it handed on, from here."""
+    from fastapi.testclient import TestClient
+
+    from ciris_engine.logic.adapters.api.app import create_app
+
+    api = TestClient(create_app(), client=("127.0.0.1", 50000))
+    assert api.post(f"/v1/system/{path}").status_code == 503, "it gets in, and finds no runtime to stop in this test"
+    assert api.post(f"/v1/system/{path}", headers={"X-CIRIS-Forwarded-By": "node"}).status_code == 403
 
 
 class TestDetermineServerState:

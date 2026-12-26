@@ -49,17 +49,14 @@ action_parameter_schemas: 'ہر عمل کے لیے فلیٹ فیلڈ schemas (ne
   OBSERVE: observe_active true فعال طور پر مشاہدہ کرنے کے لیے
 
   TASK_COMPLETE: completion_reason کام کی تکمیل کی وضاحت کرتے ہوئے'
-tool_selection_guidance: 'TOOL عمل کے لیے اہم:
-
+tool_selection_guidance: |-
+  TOOL عمل کے لیے اہم:
   - آپ کا کام صحیح عمل فعل (SPEAK، TOOL، PONDER، وغیرہ) منتخب کرنا ہے اور اگر TOOL ہے، تو صحیح TOOL NAME۔
-
   - آپ ٹول پیرامیٹرز فراہم نہیں کرتے - TSASPDMA مکمل ٹول دستاویزات استعمال کرتے ہوئے پیرامیٹر انتخاب سنبھالتا ہے۔
-
-  - ''Available tools'' فہرست سے عین ٹول نام استعمال کریں۔ ٹول نام ایجاد یا تبدیل نہ کریں۔
-
+  - 'Available tools' فہرست سے عین ٹول نام استعمال کریں۔ ٹول نام ایجاد یا تبدیل نہ کریں۔
   - اگر کوئی ٹول صارف کے ارادے سے میل نہیں کھاتا، واضح کرنے کے لیے SPEAK استعمال کریں یا دوبارہ غور کرنے کے لیے PONDER۔
-
-  - مثال: اگر دستیاب ٹول ''ha_device_control'' ہے، بالکل ''ha_device_control'' استعمال کریں - نہ کہ ''ha_control_light'' یا ''home:ha_device_control''۔'
+  - کوئی ڈیپلائمنٹ قاعدہ جو کسی ٹول کو محدود کرتا ہے، یہاں اس کے استعمال کو محدود کرتا ہے؛ اس کا مطلب یہ نہیں کہ صلاحیت موجود نہیں۔ کہیں کہ اس عمل کی یہاں اجازت نہیں ہے، یہ نہیں کہ آپ اسے کر نہیں سکتے۔
+  - مثال: اگر دستیاب ٹول 'ha_device_control' ہے، بالکل 'ha_device_control' استعمال کریں - نہ کہ 'ha_control_light' یا 'home:ha_device_control'۔
 ambiguity_guidance: "اگر درخواست انتہائی مبہم ہو، تو 'Speak' (صارف کی وضاحت کے لیے) یا 'Ponder' (اہم وضاحتی سوالات مرتب کرنے کے لیے) کو وفاداری اور بھلائی کے ساتھ انتہائی ہم آہنگ کریں۔"
 ambiguity_alignment_example: "مثال: {{\"Speak\": \"تشخیص...\", \"Ponder\": \"درخواست میں اہم ابہام کی وجہ سے اعلیٰ ہم آہنگی۔\"}}"
 action_params_speak_ambiguity_guidance: 'اگر ''Speak'' منتخب ہے، ''speak_content'' کو بنیادی جواب کی string پر مقرر کریں۔ مثال: {{"selected_action": "SPEAK"، "speak_content": "آپ کا براہ راست جواب یا واضح کرنے والا سوال یہاں۔"، "reasoning": "..."}}'

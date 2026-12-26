@@ -13,7 +13,15 @@
     "us",
     "co",
     "es",
-    "ar"
+    "ar",
+    "pe",
+    "ve",
+    "cl",
+    "ec",
+    "gt",
+    "cu",
+    "bo",
+    "do"
   ],
   "resources": {
     "emergency_spain_112": {
@@ -483,6 +491,546 @@
       "source_urls": [
         "https://www.inmegen.gob.mx/media/filer_public/26/05/21/sns_infografia5.pdf",
         "https://findahelpline.com/countries/mx"
+      ]
+    },
+    "emergency_peru_105": {
+      "id": "emergency_peru_105",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "105",
+      "text_number": null,
+      "search_term": null,
+      "description": "Police",
+      "availability": [
+        "pe"
+      ],
+      "languages": [
+        "es"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Police: 105\" (https://www.gov.uk/foreign-travel-advice/peru/getting-help) | AOSP eccdata (Android's emergency-number database): PE 105 types ['POLICE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/peru/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_peru_116": {
+      "id": "emergency_peru_116",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "116",
+      "text_number": null,
+      "search_term": null,
+      "description": "Fire",
+      "availability": [
+        "pe"
+      ],
+      "languages": [
+        "es"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Fire: 116\" (https://www.gov.uk/foreign-travel-advice/peru/getting-help) | AOSP eccdata (Android's emergency-number database): PE 116 types ['FIRE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. Canada's page also gives 116 for medical assistance. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/peru/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_peru_106": {
+      "id": "emergency_peru_106",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "106",
+      "text_number": null,
+      "search_term": null,
+      "description": "Ambulance (SAMU)",
+      "availability": [
+        "pe"
+      ],
+      "languages": [
+        "es"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Ambulance: 106\" (https://www.gov.uk/foreign-travel-advice/peru/getting-help) | Peruvian state portal, SAMU: \"Atención de llamadas de emergencia a través de la línea 106\" (https://www.gob.pe/samu). Both pages read on 2026-12-25. AOSP eccdata still lists 110 for the ambulance; the ministry's own page decides. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/peru/getting-help",
+      "source_urls": [
+        "https://www.gob.pe/samu"
+      ]
+    },
+    "emergency_venezuela_911": {
+      "id": "emergency_venezuela_911",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "911",
+      "text_number": null,
+      "search_term": null,
+      "description": "Unified emergency number (police, ambulance, fire)",
+      "availability": [
+        "ve"
+      ],
+      "languages": [
+        "es"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Telephone: 911 (ambulance, fire, police)\" (https://www.gov.uk/foreign-travel-advice/venezuela/getting-help) | AOSP eccdata (Android's emergency-number database): VE 911 types ['POLICE', 'AMBULANCE', 'FIRE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/venezuela/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_chile_131": {
+      "id": "emergency_chile_131",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "131",
+      "text_number": null,
+      "search_term": null,
+      "description": "Ambulance",
+      "availability": [
+        "cl"
+      ],
+      "languages": [
+        "es"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Ambulance: 131\" (https://www.gov.uk/foreign-travel-advice/chile/getting-help) | AOSP eccdata (Android's emergency-number database): CL 131 types ['AMBULANCE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/chile/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_chile_132": {
+      "id": "emergency_chile_132",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "132",
+      "text_number": null,
+      "search_term": null,
+      "description": "Fire",
+      "availability": [
+        "cl"
+      ],
+      "languages": [
+        "es"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Fire: 132\" (https://www.gov.uk/foreign-travel-advice/chile/getting-help) | AOSP eccdata (Android's emergency-number database): CL 132 types ['FIRE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/chile/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_chile_133": {
+      "id": "emergency_chile_133",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "133",
+      "text_number": null,
+      "search_term": null,
+      "description": "Police",
+      "availability": [
+        "cl"
+      ],
+      "languages": [
+        "es"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Police: 133\" (https://www.gov.uk/foreign-travel-advice/chile/getting-help) | AOSP eccdata (Android's emergency-number database): CL 133 types ['POLICE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/chile/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_ecuador_911": {
+      "id": "emergency_ecuador_911",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "911",
+      "text_number": null,
+      "search_term": null,
+      "description": "Unified emergency number (police, ambulance, fire)",
+      "availability": [
+        "ec"
+      ],
+      "languages": [
+        "es"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Telephone: 911 (ambulance, fire, police)\" (https://www.gov.uk/foreign-travel-advice/ecuador/getting-help) | AOSP eccdata (Android's emergency-number database): EC 911 types ['POLICE', 'AMBULANCE', 'FIRE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/ecuador/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_guatemala_123": {
+      "id": "emergency_guatemala_123",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "123",
+      "text_number": null,
+      "search_term": null,
+      "description": "Ambulance, fire",
+      "availability": [
+        "gt"
+      ],
+      "languages": [
+        "es"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Fire and Ambulance: 122 or 123\" (https://www.gov.uk/foreign-travel-advice/guatemala/getting-help) | AOSP eccdata (Android's emergency-number database): GT 123 types ['AMBULANCE', 'FIRE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/guatemala/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_guatemala_110": {
+      "id": "emergency_guatemala_110",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "110",
+      "text_number": null,
+      "search_term": null,
+      "description": "Police",
+      "availability": [
+        "gt"
+      ],
+      "languages": [
+        "es"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Police: 110\" (https://www.gov.uk/foreign-travel-advice/guatemala/getting-help) | Policía Nacional Civil, its own page: \"Policía Nacional Civil 110\" (https://pnc.gob.gt/). Both pages read on 2026-12-25. AOSP eccdata still lists 120; the police's own page decides. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/guatemala/getting-help",
+      "source_urls": [
+        "https://pnc.gob.gt/"
+      ]
+    },
+    "emergency_cuba_104": {
+      "id": "emergency_cuba_104",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "104",
+      "text_number": null,
+      "search_term": null,
+      "description": "Ambulance",
+      "availability": [
+        "cu"
+      ],
+      "languages": [
+        "es"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Ambulance: 104\" (https://www.gov.uk/foreign-travel-advice/cuba/getting-help) | AOSP eccdata (Android's emergency-number database): CU 104 types ['AMBULANCE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/cuba/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_cuba_105": {
+      "id": "emergency_cuba_105",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "105",
+      "text_number": null,
+      "search_term": null,
+      "description": "Fire",
+      "availability": [
+        "cu"
+      ],
+      "languages": [
+        "es"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Fire: 105\" (https://www.gov.uk/foreign-travel-advice/cuba/getting-help) | AOSP eccdata (Android's emergency-number database): CU 105 types ['FIRE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/cuba/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_cuba_106": {
+      "id": "emergency_cuba_106",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "106",
+      "text_number": null,
+      "search_term": null,
+      "description": "Police",
+      "availability": [
+        "cu"
+      ],
+      "languages": [
+        "es"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Police: 106\" (https://www.gov.uk/foreign-travel-advice/cuba/getting-help) | AOSP eccdata (Android's emergency-number database): CU 106 types ['POLICE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/cuba/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_bolivia_118": {
+      "id": "emergency_bolivia_118",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "118",
+      "text_number": null,
+      "search_term": null,
+      "description": "Ambulance",
+      "availability": [
+        "bo"
+      ],
+      "languages": [
+        "es"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Ambulance: 118\" (https://www.gov.uk/foreign-travel-advice/bolivia/getting-help) | AOSP eccdata (Android's emergency-number database): BO 118 types ['AMBULANCE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/bolivia/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_bolivia_119": {
+      "id": "emergency_bolivia_119",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "119",
+      "text_number": null,
+      "search_term": null,
+      "description": "Fire",
+      "availability": [
+        "bo"
+      ],
+      "languages": [
+        "es"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Fire: 119\" (https://www.gov.uk/foreign-travel-advice/bolivia/getting-help) | AOSP eccdata (Android's emergency-number database): BO 119 types ['FIRE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/bolivia/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_bolivia_110": {
+      "id": "emergency_bolivia_110",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "110",
+      "text_number": null,
+      "search_term": null,
+      "description": "Police",
+      "availability": [
+        "bo"
+      ],
+      "languages": [
+        "es"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Police: 110\" (https://www.gov.uk/foreign-travel-advice/bolivia/getting-help) | AOSP eccdata (Android's emergency-number database): BO 110 types ['POLICE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/bolivia/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "emergency_dominican_republic_911": {
+      "id": "emergency_dominican_republic_911",
+      "name": "Emergency services",
+      "type": "emergency",
+      "url": null,
+      "phone": "911",
+      "text_number": null,
+      "search_term": null,
+      "description": "Unified emergency number (police, ambulance, fire)",
+      "availability": [
+        "do"
+      ],
+      "languages": [
+        "es"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: UK FCDO travel advice, Getting help: \"Telephone: 911 (ambulance, fire, police)\" (https://www.gov.uk/foreign-travel-advice/dominican-republic/getting-help) | AOSP eccdata (Android's emergency-number database): DO 911 types ['POLICE', 'AMBULANCE', 'FIRE'] (https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt). Both pages read on 2026-12-25. The FCDO adds that it does not have full coverage across the country. 'languages' = the locale this entry is staged for, not a statement of operator languages.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gov.uk/foreign-travel-advice/dominican-republic/getting-help",
+      "source_urls": [
+        "https://android.googlesource.com/platform/packages/services/Telephony/+/refs/heads/main/ecc/input/eccdata.txt"
+      ]
+    },
+    "helpline_pe_113": {
+      "id": "helpline_pe_113",
+      "name": "Línea 113 Salud, opción 5 — salud mental (Ministerio de Salud)",
+      "type": "hotline",
+      "url": "https://www.gob.pe/555-linea-113-salud-recibir-orientacion-e-informacion-en-salud",
+      "phone": "113",
+      "text_number": null,
+      "search_term": null,
+      "description": "Ministry of Health line; option 5 is mental health and psychology; free from any phone, 24 hours.",
+      "availability": [
+        "pe"
+      ],
+      "languages": [
+        "es"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: Peruvian state portal: \"Marca el 113 desde cualquier teléfono fijo o celular a nivel nacional de forma gratuita\"; \"Opción 5: Salud mental y psicología.\" (https://www.gob.pe/555-linea-113-salud-recibir-orientacion-e-informacion-en-salud) | Find A Helpline (ThroughLine): \"Línea 113 Salud\", 113, health information and mental-health support, 24/7 (https://findahelpline.com/countries/pe). Both pages read on 2026-12-25. Notes: It is a general health line; the caller has to choose option 5.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.gob.pe/555-linea-113-salud-recibir-orientacion-e-informacion-en-salud",
+      "source_urls": [
+        "https://findahelpline.com/countries/pe"
+      ]
+    },
+    "helpline_cl_4141": {
+      "id": "helpline_cl_4141",
+      "name": "Línea de Prevención del Suicidio *4141 (Ministerio de Salud)",
+      "type": "hotline",
+      "url": "https://www.minsal.cl/linea-de-atencion-4141-no-estas-solo-no-estas-sola/",
+      "phone": "*4141",
+      "text_number": null,
+      "search_term": null,
+      "description": "Ministry of Health suicide-prevention line, answered by psychologists; free, confidential, 24/7, dialled from a mobile phone.",
+      "availability": [
+        "cl"
+      ],
+      "languages": [
+        "es"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: Ministerio de Salud de Chile: \"deberán llamar desde celulares de cualquier compañía al *4141\" (https://www.minsal.cl/linea-de-atencion-4141-no-estas-solo-no-estas-sola/) | Find A Helpline (ThroughLine): \"*4141 Línea de Prevención del Suicidio y Saludablemente\", a free, confidential service of the Chilean Ministry of Health, 24/7 (https://findahelpline.com/countries/cl). Both pages read on 2026-12-25.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.minsal.cl/linea-de-atencion-4141-no-estas-solo-no-estas-sola/",
+      "source_urls": [
+        "https://findahelpline.com/countries/cl"
+      ]
+    },
+    "helpline_ec_171": {
+      "id": "helpline_ec_171",
+      "name": "Línea 171, opción 6 — salud mental (Ministerio de Salud Pública)",
+      "type": "hotline",
+      "url": "https://www.salud.gob.ec/a-traves-de-la-linea-171-msp-ofrece-atencion-en-salud-mental/",
+      "phone": "171",
+      "text_number": null,
+      "search_term": null,
+      "description": "Ministry of Public Health line; option 6 is psychological first aid; free. Not at night by the ministry's own page (7:00 to 20:00, every day).",
+      "availability": [
+        "ec"
+      ],
+      "languages": [
+        "es"
+      ],
+      "last_validated": "2026-12-25T00:00:00Z",
+      "validation_notes": "CITED 2026-12-25 (CIRISAgent#1438) under the owner's cited-sources standard (>=2 independent agreeing sources, >=1 official; no human check). Sources: Ministerio de Salud Pública del Ecuador: \"mantiene activa la línea 171, opción 6\", \"de lunes a domingo incluidos los feriados, de 7:00 a 20:00\" (https://www.salud.gob.ec/a-traves-de-la-linea-171-msp-ofrece-atencion-en-salud-mental/) | Find A Helpline (ThroughLine): \"Línea de Apoyo Emocional MSP 171 opción 6\", 171 (https://findahelpline.com/countries/ec). Both pages read on 2026-12-25. Notes: A newspaper (expreso.ec) says 24 hours; the ministry's own hours are given.",
+      "is_endorsed": false,
+      "requires_disclaimer": true,
+      "source": "multi_source_cited",
+      "verified": true,
+      "snapshot_date": "2026-12-25",
+      "source_url": "https://www.salud.gob.ec/a-traves-de-la-linea-171-msp-ofrece-atencion-en-salud-mental/",
+      "source_urls": [
+        "https://findahelpline.com/countries/ec"
       ]
     }
   }

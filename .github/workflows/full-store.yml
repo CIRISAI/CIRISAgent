@@ -8,7 +8,7 @@ name: Full store
 on:
   workflow_dispatch:
     inputs:
-      server: {type: string, default: '', description: 'a ciris-server version to test instead of the pinned one'}
+      server: {type: string, default: '', description: 'ciris-server instead of the pin: a version on PyPI, or a CIRISServer test build (test-X.Y.Z-<8 hex>)'}
       persist: {type: string, default: 'v63.2.1', description: 'the CIRISPersist tag that makes the rows'}
       released: {type: string, default: '3.1.0', description: 'the ciris-agent whose full store is updated'}
   pull_request:
@@ -51,7 +51,14 @@ jobs:
           path: ${{ runner.temp }}
       - run: python -m pip install -q -r requirements.txt
       - if: env.SERVER != ''
-        run: python -m pip install -q "ciris-server==$SERVER"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "$SERVER" in
+            test-*) gh release download "$SERVER" -R CIRISAI/CIRISServer -p 'ciris_server-*manylinux*x86_64.whl' -D "$RUNNER_TEMP/wheel"
+                    python -m pip install -q --no-deps --force-reinstall "$RUNNER_TEMP"/wheel/*.whl ;;
+            *) python -m pip install -q "ciris-server==$SERVER" ;;
+          esac
       - name: The released version, to make a store that is then updated
         run: python -m venv "$RUNNER_TEMP/old" && "$RUNNER_TEMP/old/bin/pip" install -q "ciris-agent==$RELEASED"
       - name: Read the lists on a small store and on a full one

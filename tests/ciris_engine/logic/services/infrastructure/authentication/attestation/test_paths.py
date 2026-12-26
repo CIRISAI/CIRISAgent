@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+import ciris_engine
 from ciris_engine.logic.services.infrastructure.authentication.attestation.paths import (
     AUDIT_DB_FILENAME,
     find_audit_db_path,
@@ -13,6 +14,7 @@ from ciris_engine.logic.services.infrastructure.authentication.attestation.paths
     get_audit_db_search_paths,
     get_ed25519_fingerprint,
 )
+from ciris_engine.logic.services.infrastructure.authentication.attestation.tree_verify import resolve_install_root
 
 
 class TestGetAgentRoot:
@@ -29,16 +31,17 @@ class TestGetAgentRoot:
         with patch.dict(os.environ, env, clear=True):
             assert get_agent_root() == "/custom/agent/root"
 
-    def test_desktop_uses_cwd_when_no_env(self):
-        """Test desktop mode uses cwd when env var not set."""
-        env = os.environ.copy()
-        env.pop("ANDROID_ROOT", None)
-        env.pop("CIRIS_IOS_FRAMEWORK_PATH", None)
-        env.pop("CIRIS_IOS_STATIC_LINK", None)
-        env.pop("CIRIS_AGENT_ROOT", None)
+    def test_a_computer_checks_the_installation_and_not_the_folder_it_was_started_in(self, tmp_path, monkeypatch):
+        """Outside Docker nobody starts CIRIS in the folder it is installed in: every file was reported missing."""
+        for name in ("ANDROID_ROOT", "CIRIS_IOS_FRAMEWORK_PATH", "CIRIS_IOS_STATIC_LINK", "CIRIS_AGENT_ROOT"):
+            monkeypatch.delenv(name, raising=False)
+        monkeypatch.setenv("CIRIS_HOME", str(tmp_path))
+        monkeypatch.chdir(tmp_path)
 
-        with patch.dict(os.environ, env, clear=True):
-            assert get_agent_root() == os.getcwd()
+        root = Path(get_agent_root())
+
+        assert (root / "ciris_engine" / "__init__.py").samefile(ciris_engine.__file__)
+        assert str(root) == resolve_install_root(), "the same folder as the other check of the same files"
 
     def test_mobile_uses_package_path(self):
         """Test mobile mode uses Python package path."""

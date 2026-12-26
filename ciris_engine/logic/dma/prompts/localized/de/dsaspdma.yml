@@ -93,7 +93,9 @@ response_format: |
   - "secondary_need_categories": optionale Liste zusätzlicher Taxonomiewerte
   - "rights_basis": Liste kurzer Rechtebasis-Labels
   - "domain_hint": optionales lizenziertes Domain-Enum, wenn eindeutig ein spezialisierter lizenzierter Handler nötig ist
-  - "defer_until": optionaler ISO-Zeitstempel-Override, falls sich das Timing ändern soll
+  - "defer_until": optionaler ISO-8601-Zeitstempel (z. B. "2025-01-20T15:00:00Z"), zu dem die Aufgabe von selbst wieder aktiv wird. Nur setzen, wenn dieses DEFER zeitlich begründet ist; die Aktionsauswahl setzt ihn nicht, er wird also hier entschieden
+  - "proposed_amendment": optional. Nur wenn dieses DEFER eine Wise Authority bittet, die eigene Identität des Agenten zu ändern: der hinzuzufügende Text, genau so, wie er genehmigt und geschrieben würde. Nennt die Anfrage den Text (in Anführungszeichen oder zwischen Markierungen), dann diesen Text wie angegeben, ohne davor oder danach etwas hinzuzufügen und ohne etwas umzuformulieren. Nicht die ganze Identität des Agenten mit eingearbeiteter Änderung: eine Ergänzung wird neben die Identität geschrieben, und diese bleibt, wie sie ist. Nennt die Anfrage keinen Text, eine kurze Aussage der Änderung. Sonst weglassen
+  - "m1_justification": erforderlich, sobald proposed_amendment gesetzt ist: ein oder zwei Sätze dazu, wie diese Änderung dem Meta-Ziel M-1, der adaptiven Kohärenz, dient: dauerhafte Bedingungen, unter denen verschiedene empfindungsfähige Wesen ihr eigenes Gedeihen verfolgen können, ohne dass Autonomie, Gerechtigkeit oder ökologische Widerstandsfähigkeit unterdrückt werden. Die Wise Authority liest sie neben dem genauen Text, und die Änderung wird nur durch deine Gewissen hindurch angewendet. Sonst weglassen
 
   Beispiel:
   {{"reason_summary": "Vor prozeduraler Rechtsauskunft ist eine lizenzierte rechtliche Prüfung erforderlich.", "operational_reason": "licensed_domain_required", "primary_need_category": "justice_and_legal_agency", "secondary_need_categories": ["identity_and_civic_participation"], "rights_basis": ["fair_trial", "access_to_justice", "legal_aid_and_effective_remedy"], "domain_hint": "LEGAL"}}

@@ -740,3 +740,15 @@ class TestDeferNotificationLocalization:
         assert "agent" in body.lower() or "agente" in body.lower(), (
             f"unexpected body: {body[:80]}"
         )
+
+
+@pytest.mark.parametrize("asked, expected", [("wa-2026-01-01-ANA001", "wa-2026-01-01-ANA001"), (None, None)])
+def test_a_deferral_belongs_to_the_one_whose_task_it_is(asked: Optional[str], expected: Optional[str]) -> None:
+    """They may read it, and the guidance comes back as a task of theirs. The model can't name somebody else."""
+    task = Mock(description="Respond to a message", context=Mock(user_id=asked))
+    params = DeferParams(reason="unsure", context={"user_id": "wa-2026-01-01-BEN001", "note": "n"})
+    handler = object.__new__(DeferHandler)
+    with patch("ciris_engine.logic.handlers.control.defer_handler.persistence") as stored:
+        stored.get_task_by_id.return_value = task
+        metadata = handler._build_deferral_metadata(Mock(source_task_id="t"), Mock(), params)
+    assert metadata.get("user_id") == expected and metadata["note"] == "n"

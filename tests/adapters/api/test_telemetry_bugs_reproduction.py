@@ -11,6 +11,8 @@ import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
+from ciris_engine.schemas.api.auth import UserRole
+
 
 class TestReproduceWiseAuthorityBug:
     """Reproduce the actual wise_authority AttributeError from production."""
@@ -81,8 +83,9 @@ class TestReproduceWiseAuthorityBug:
             is_active=True,
             password_hash="hashed",
         )
-        mock_auth.validate_api_key.return_value = None
-        mock_auth.verify_user_password.return_value = mock_user
+        key = MagicMock(user_id=mock_user.wa_id, role=UserRole[mock_user.api_role.value])
+        mock_auth.validate_api_key.return_value, mock_auth.get_user.return_value = key, mock_user
+        mock_auth._get_key_id.return_value = "key-1"
         app.state.auth_service = mock_auth
 
         # MISSING: app.state.wise_authority - but the fix handles this gracefully!
@@ -104,7 +107,7 @@ class TestReproduceWiseAuthorityBug:
 
         # This should NO LONGER raise an AttributeError - the bug is fixed!
         # Send proper auth headers to get past authentication
-        response = client.get("/telemetry/overview", headers={"Authorization": "Bearer admin:test"})
+        response = client.get("/telemetry/overview", headers={"Authorization": "Bearer ciris_admin_key"})
 
         # Bug is FIXED - should return 200 even without wise_authority
         assert response.status_code == 200
@@ -147,8 +150,9 @@ class TestReproduceUnifiedViewBug:
             is_active=True,
             password_hash="hashed",
         )
-        mock_auth.validate_api_key.return_value = None
-        mock_auth.verify_user_password.return_value = mock_user
+        key = MagicMock(user_id=mock_user.wa_id, role=UserRole[mock_user.api_role.value])
+        mock_auth.validate_api_key.return_value, mock_auth.get_user.return_value = key, mock_user
+        mock_auth._get_key_id.return_value = "key-1"
         app.state.auth_service = mock_auth
 
         # Mock telemetry service that DOESN'T accept 'view' parameter (current bug)
@@ -163,7 +167,7 @@ class TestReproduceUnifiedViewBug:
         client = TestClient(app)
 
         # Call with view parameter (as the API currently does)
-        response = client.get("/telemetry/unified?view=bus", headers={"Authorization": "Bearer admin:test"})
+        response = client.get("/telemetry/unified?view=bus", headers={"Authorization": "Bearer ciris_admin_key"})
 
         # Bug has been FIXED! The endpoint now properly accepts and handles the view parameter
         # The buggy_get_aggregated_telemetry mock will NOT be called because the endpoint
@@ -204,14 +208,15 @@ class TestReproduceEmptyLogsBug:
             wa_id="test-user",
             name="Test User",
             auth_type="password",
-            api_role=APIRole.OBSERVER,
+            api_role=APIRole.ADMIN,  # the logs are about everybody, and take an admin
             wa_role=None,
             created_at=datetime.now(timezone.utc),
             is_active=True,
             password_hash="hashed",
         )
-        mock_auth.validate_api_key.return_value = None
-        mock_auth.verify_user_password.return_value = mock_user
+        key = MagicMock(user_id=mock_user.wa_id, role=UserRole[mock_user.api_role.value])
+        mock_auth.validate_api_key.return_value, mock_auth.get_user.return_value = key, mock_user
+        mock_auth._get_key_id.return_value = "key-1"
         app.state.auth_service = mock_auth
 
         # Mock log reader that finds no files (because file logging was disabled)
@@ -220,7 +225,7 @@ class TestReproduceEmptyLogsBug:
 
             client = TestClient(app)
 
-            response = client.get("/telemetry/logs?limit=10", headers={"Authorization": "Bearer admin:test"})
+            response = client.get("/telemetry/logs?limit=10", headers={"Authorization": "Bearer ciris_admin_key"})
 
             # Bug: Returns empty logs even though system is running
             assert response.status_code == 200

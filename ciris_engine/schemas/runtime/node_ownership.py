@@ -157,19 +157,17 @@ class OwnerStanding(BaseModel):
 
 
 class NodeOwnerRecord(BaseModel):
-    """The node-claimed owner, as `ciris_server.owner_record()` reports it (CIRISServer 0.5.234).
+    """The node-claimed owner, from their own row in the store (their ROOT WaCert, written when the node was claimed).
 
-    Every value comes from the node's founding ROOT WaCert; the substrate invents
-    none of them, and neither does the agent. The brain's user table holds no row
-    for this identity (the node owns identity), so this is the only source.
+    Nothing here is made up by the agent. The brain's user table holds no row for this identity (the node owns
+    identity), so this is the only source.
     """
 
-    wa_id: str = Field(..., description="The founding ROOT WaCert's wa_id (a substrate session's user_id)")
+    wa_id: str = Field(..., description="The owner's ROOT WaCert's wa_id (a node session's user_id)")
     name: str = Field(..., description="The WaCert's name")
     role: WARole = Field(..., description="The WaCert's role (persist WaRole, lowercase on the wire)")
-    user_role: Optional[str] = Field(None, description="The session role the node grants (e.g. 'SYSTEM_ADMIN')")
     created_at: datetime = Field(..., description="When the WaCert was created")
-    owner_key_id: Optional[str] = Field(None, description="owner_of(node): the bound fedID; null for a legacy ROOT")
+    owner_key_id: Optional[str] = Field(None, description="owner_of(node): the bound fedID")
     auth_type: str = Field(..., description="The WaCert's token type: standard | session | api_key | oauth | service")
     has_password: bool = Field(..., description="Whether the WaCert carries a password hash")
     oauth_provider: Optional[str] = Field(None, description="The WaCert's OAuth provider, when it has one")

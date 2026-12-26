@@ -20,6 +20,7 @@ from ciris_harness.server.mesh import MeshError, Node, wait_for  # type: ignore[
 from ciris_harness.server.scenarios import Ctx, stage_codes_both_ways  # type: ignore[import-not-found]
 
 TOPOLOGIES = {
+    "two-people": {"nodes": [{"id": "alice"}, {"id": "bob"}]},
     "two-people-two-devices": {
         "nodes": [{"id": "alice"}, {"id": "bob"}, {"id": "alice2", "claim": False}, {"id": "bob2", "claim": False}]
     },
@@ -31,6 +32,13 @@ TOPOLOGIES = {
             {"id": "bob", "hidden": True, "wired": True},
             {"id": "alice2", "claim": False, "hidden": True, "wired": True},
             {"id": "bob2", "claim": False, "hidden": True, "wired": True},
+        ]
+    },
+    "two-people-hidden": {
+        "nodes": [
+            {"id": "canonical", "canonical": True, "claim": True},
+            {"id": "alice", "hidden": True, "wired": True},
+            {"id": "bob", "hidden": True, "wired": True},
         ]
     },
 }
@@ -177,6 +185,8 @@ FIRST_TAP = float(os.environ.get("ONECHAT_FIRST_TAP", "0"))
 TAPS = tuple(float(x) for x in os.environ.get("ONECHAT_TAPS", "0,1,2,4,8,15,30,60").split(","))
 # A slow second device (a phone with a full store, a bad line): the rate of its link, 0 = as fast as the machine.
 SLOW_KBIT = float(os.environ.get("ONECHAT_SLOW_KBIT", "0"))
+#: How long a word takes on that line, one way.
+SLOW_DELAY_MS = float(os.environ.get("ONECHAT_SLOW_DELAY", "150"))
 #: How long the new device has for the contact to be listed.
 LIST_WAIT_S = float(os.environ.get("ONECHAT_LIST_WAIT", "300"))
 # The person's first device stops answering for so many seconds at the moment the second one learns of the contact, as a
@@ -251,7 +261,7 @@ def stage_second_devices(ctx: Ctx) -> None:
         room = ctx.values["room"] = settled[0] if len(settled) == 1 else room
         lost = ctx.values["founded"][owner.name] != room
         for w in ctx.mesh.wires.get(new.name, []) if SLOW_KBIT else []:
-            w.impair(rate_kbit=SLOW_KBIT, delay_ms=150, jitter_ms=40)
+            w.impair(rate_kbit=SLOW_KBIT, delay_ms=SLOW_DELAY_MS, jitter_ms=40)
         side = "their own room was given up" if lost else "their room was kept, the other's invitation is left over"
         if ctx.values.get("was_off"):
             new.start()
@@ -797,7 +807,90 @@ def stage_burst(ctx: Ctx) -> None:
             )
 
 
+RESTARTS = int(os.environ.get("ONECHAT_RESTARTS", "16"))
+#: Stopped and killed in turn, or only the one.
+HOW = {"both": ("stopped", "killed")}.get(os.environ.get("ONECHAT_HOW", "both"), (os.environ.get("ONECHAT_HOW"),))
+#: The node's own count of what became of its links. The reason a dialler closes one stands nowhere else.
+LINK_COUNTERS = ("mesh_dial_", "mesh_node_dial_", "link_closed_")
+#: Longer than this, and somebody who has just opened the app looks at a chat without the message they were called for.
+SOON_S = 5.0
+
+
+def _link_counters(n: Node) -> Dict[str, float]:
+    found: Dict[str, float] = {}
+
+    def walk(part: Any) -> None:
+        for key, value in part.items() if isinstance(part, dict) else ():
+            if isinstance(value, dict):
+                walk(value)
+            elif isinstance(value, (int, float)) and value and key.startswith(LINK_COUNTERS):
+                found[key] = value
+
+    status, body = n.api("GET", "/v1/federation/metrics", timeout=60)
+    walk(body if status == 200 else {})
+    return found
+
+
+def stage_restart(ctx: Ctx) -> None:
+    """A device starts again and is written to in that moment, and answers. Every message has to be there within seconds.
+
+    Half of the times it was stopped, half of the times killed, as a phone does it with an app it needs the memory of.
+    """
+    folder, starts = os.environ.get("ONECHAT_KEEP"), []
+    a, b = ctx.pair()
+    room = ctx.values["room"]
+    took: Dict[str, List[float]] = {"to the one just started": [], "from the one just started": []}
+    late: List[str] = []
+
+    def told(src: Node, dst: Node, text: str, which: str, note: str) -> None:
+        t0 = time.monotonic()
+        st, _ = src.say(room, text)
+        if st not in (200, 201, 202):
+            raise MeshError(f"say {st}")
+        wait_for(
+            f"{dst.name} to read it", lambda: any(m.get("body") == text for m in dst.messages(room)), 90, every=0.1
+        )
+        secs = round(time.monotonic() - t0, 1)
+        took[which].append(secs)
+        if secs > SOON_S:
+            late.append(
+                f"{note}, {which}: {secs} s, sent {time.strftime('%H:%M:%S', time.gmtime(time.time() - secs))}Z"
+            )
+
+    for n in range(RESTARTS):
+        who, other = (b, a) if n % 4 < 2 else (a, b)
+        how = HOW[n % len(HOW)]
+        who.stop() if how == "stopped" else who.kill()
+        who.start()
+        note = f"{n + 1}: {who.name} {how}"
+        told(other, who, f"to {who.name}, start {n}", "to the one just started", note)
+        told(who, other, f"from {who.name}, start {n}", "from the one just started", note)
+        if folder:  # both nodes' counts after each start: the one just started counts from nothing
+            starts.append(
+                {
+                    "start": note,
+                    "secs": [t[-1] for t in took.values()],
+                    a.name: _link_counters(a),
+                    b.name: _link_counters(b),
+                }
+            )
+            with open(os.path.join(folder, "counters.starts.json"), "w", encoding="utf-8") as out:
+                json.dump(starts, out, indent=1)
+    if late:
+        ctx.step.fail(
+            "restart_NOT",
+            f"a message took longer than {SOON_S:.0f} s after a start",
+            [a, b],
+            r"direct link|link_closed|dial|LOST|ESTABLISHED",
+            late=late,
+            secs=took,
+        )
+    else:
+        ctx.step("restart", proves="a message sent right after a start is there within seconds, both ways", secs=took)
+
+
 STAGES = {
+    "restart": stage_restart,
     "named": stage_named,
     "mute_relay": stage_mute_relay,
     "burst": stage_burst,
@@ -831,6 +924,9 @@ SCENARIOS = {
 PLANS = {
     "one_chat_second_device": "two people open the chat at once; each adds a device and taps the other at once: one chat, everywhere"
 }
+# On 0.7.7 one pair in about a hundred never came together after this, and no update brought them together either.
+SCENARIOS["one_chat_same_moment"] = ("two-people", ["boot", "claim", "codes", "named", "both_open", "words"])
+PLANS["one_chat_same_moment"] = "two people open the chat in the same moment, and nothing else: short, to be told many times"
 SCENARIOS["one_chat_first_tap"] = (
     "two-people-two-devices",
     ["boot", "claim", "codes", "named", "both_open", "words", "second_devices"],
@@ -881,6 +977,11 @@ SCENARIOS["one_chat_mute_relay"] = (
 PLANS["one_chat_mute_relay"] = (
     "the relay keeps its connections and answers nothing for ONECHAT_MUTE_S: the lists stay quick"
 )
+SCENARIOS["one_chat_restart"] = (
+    "two-people-hidden",
+    ["boot", "claim", "codes_both_ways", "named", "both_open", "words", "restart"],
+)
+PLANS["one_chat_restart"] = "one of two is started again, ONECHAT_RESTARTS times, and written to at once"
 SCENARIOS["one_chat_burst"] = (
     "two-people-two-devices",
     ["boot", "claim", "codes", "named", "both_open", "words", "second_devices", "burst"],

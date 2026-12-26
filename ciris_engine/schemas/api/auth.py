@@ -73,15 +73,13 @@ class Permission(str, Enum):
 
 # Role to permissions mapping
 ROLE_PERMISSIONS: Dict[UserRole, Set[Permission]] = {
+    # What is their own: the logs and the audit trail are about everybody, and take an admin.
     UserRole.OBSERVER: {
         Permission.VIEW_MESSAGES,
         Permission.VIEW_TELEMETRY,
         Permission.VIEW_REASONING,
-        Permission.VIEW_CONFIG,
         Permission.VIEW_MEMORY,
-        Permission.VIEW_AUDIT,
         Permission.VIEW_TOOLS,
-        Permission.VIEW_LOGS,
         Permission.SEND_MESSAGES,  # OBSERVER can send messages (gated by billing/credit system)
     },
     UserRole.ADMIN: {

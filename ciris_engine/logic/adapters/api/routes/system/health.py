@@ -789,6 +789,49 @@ def _stale_shared_task_warnings(request: Request) -> list[SystemWarning]:
     ]
 
 
+#: Free space on the volume of the agent's data (CIRISAgent#1413, the figures of #1239). Reported, nothing is shed.
+DISK_LOW_MB = 1024
+DISK_ALMOST_FULL_MB = 200
+
+
+def _storage_warnings() -> list[SystemWarning]:
+    """The store takes no writes, or the disk it is on is about to be full (CIRISAgent#1413)."""
+    import shutil
+
+    from ciris_engine.logic.persistence.store_writes import store_writes
+    from ciris_engine.logic.utils.path_resolution import get_data_dir
+
+    free_mb: Optional[int] = None
+    try:
+        free_mb = shutil.disk_usage(get_data_dir()).free // (1024 * 1024)
+    except Exception as e:  # noqa: BLE001 - health must answer
+        logger.debug(f"Could not read the free space of the data volume: {e}")
+    space = "" if free_mb is None else f" {free_mb:,} MB are free on its disk."
+
+    refused_for = store_writes.refused_for()
+    if refused_for is not None:
+        return [
+            SystemWarning(
+                code="store_not_writable",
+                message=(
+                    f"The agent has been unable to store anything for {max(1, round(refused_for / 60))} min "
+                    f"({store_writes.last_error}). Nothing it learns or does is kept.{space}"
+                ),
+                severity="error",
+            )
+        ]
+    if free_mb is None or free_mb >= DISK_LOW_MB:
+        return []
+    almost_full = free_mb < DISK_ALMOST_FULL_MB
+    return [
+        SystemWarning(
+            code="disk_almost_full" if almost_full else "disk_space_low",
+            message=f"The disk with the agent's data is {'almost full' if almost_full else 'running out of space'}.{space}",
+            severity="error" if almost_full else "warning",
+        )
+    ]
+
+
 async def _node_unclaimed_warnings() -> list[SystemWarning]:
     """The node has no owner, so the agent is held (EVERY NODE IS ALWAYS CLAIMED).
 
@@ -824,6 +867,7 @@ async def collect_system_warnings(request: Request, can_manage: bool = True) -> 
     warnings.extend(_rejected_wakeup_warnings(request))
     warnings.extend(_claim_persistence_warnings(request))
     warnings.extend(await _node_unclaimed_warnings())
+    warnings.extend(_storage_warnings())
     return not has_working_llm, warnings
 
 
@@ -940,6 +984,12 @@ async def get_system_health(
     if status == "healthy" and any(w.code == "edge_runtime_unavailable" for w in warnings):
         status = "degraded"
         degraded_mode = True
+
+    # An agent that cannot store anything does none of its job, whatever its services say (#1413).
+    if status == "healthy" and any(w.code == "disk_almost_full" for w in warnings):
+        status = "degraded"
+    if any(w.code == "store_not_writable" for w in warnings):
+        status = "critical"
 
     if any(w.code in ("adapters_config_stale", "adapters_failed_to_load") and w.severity == "error" for w in warnings):
         if status != "critical":

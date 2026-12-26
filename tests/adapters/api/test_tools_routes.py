@@ -13,6 +13,8 @@ import httpx
 import pytest
 from fastapi import status
 
+from ciris_engine.schemas.api.auth import UserRole
+
 
 class TestToolBalanceEndpoints:
     """Test tool balance checking endpoints."""
@@ -668,6 +670,9 @@ class TestBillingServiceFallback:
         assert response.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
 
 
+OWNER = MagicMock(role=UserRole.SYSTEM_ADMIN)
+
+
 class TestHelperFunctions:
     """Test helper functions in tools module."""
 
@@ -696,7 +701,7 @@ class TestHelperFunctions:
         mock_request.headers = {"X-Google-ID-Token": "header_token"}
 
         with patch.dict("os.environ", {}, clear=True):
-            token = _get_google_id_token(mock_request)
+            token = _get_google_id_token(mock_request, OWNER)
             assert token == "header_token"
 
     def test_get_google_id_token_from_env(self):
@@ -707,7 +712,7 @@ class TestHelperFunctions:
         mock_request.headers = {}
 
         with patch.dict("os.environ", {"CIRIS_BILLING_GOOGLE_ID_TOKEN": "env_token"}):
-            token = _get_google_id_token(mock_request)
+            token = _get_google_id_token(mock_request, OWNER)
             assert token == "env_token"
 
     def test_get_google_id_token_fallback_env(self):
@@ -718,7 +723,7 @@ class TestHelperFunctions:
         mock_request.headers = {}
 
         with patch.dict("os.environ", {"GOOGLE_ID_TOKEN": "fallback_token"}, clear=True):
-            token = _get_google_id_token(mock_request)
+            token = _get_google_id_token(mock_request, OWNER)
             assert token == "fallback_token"
 
     def test_get_google_id_token_none_when_missing(self):
@@ -729,7 +734,7 @@ class TestHelperFunctions:
         mock_request.headers = {}
 
         with patch.dict("os.environ", {}, clear=True):
-            token = _get_google_id_token(mock_request)
+            token = _get_google_id_token(mock_request, OWNER)
             assert token is None
 
 

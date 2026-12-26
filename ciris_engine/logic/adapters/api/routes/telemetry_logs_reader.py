@@ -206,7 +206,9 @@ class LogFileReader:
             with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
                 # Read more lines than needed to account for filtering
                 # but cap it to avoid reading huge files
-                read_lines = min(limit * 20, 10000)
+                # Whoever asks for what came before a time is reading back, page by page: the short tail of the
+                # first page would end that after a few of them.
+                read_lines = 10000 if end_time is not None else min(limit * 20, 10000)
                 lines = self._tail(f, read_lines)
 
                 # Process lines in order (they're already in chronological order from tail)

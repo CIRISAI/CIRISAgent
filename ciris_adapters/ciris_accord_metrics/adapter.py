@@ -137,12 +137,19 @@ class AccordMetricsAdapter(Service):
         elif context and hasattr(context, "agent_id") and context.agent_id:
             self.metrics_service.set_agent_id(context.agent_id)
 
+        self.metrics_service.agent_id_source = self._agent_id_now
+
         # Track adapter state
         self._running = False
         self._lifecycle_task: Optional[asyncio.Task[None]] = None
         self._started_at: Optional[datetime] = None
 
         logger.info(f"AccordMetricsAdapter initialized (consent={self._consent_given})")
+
+    def _agent_id_now(self) -> Optional[str]:
+        """The agent's id as the runtime knows it at this moment; None before its identity is loaded."""
+        agent_id = getattr(getattr(self.runtime, "agent_identity", None), "agent_id", None)
+        return agent_id if isinstance(agent_id, str) and agent_id else None
 
     def get_services_to_register(self) -> List[AdapterServiceRegistration]:
         """Get services provided by this adapter.

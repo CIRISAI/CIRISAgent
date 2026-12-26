@@ -1,6 +1,7 @@
+import json
 import logging
 import uuid
-from typing import Any, Dict, Optional, Tuple, cast
+from typing import Any, Callable, Dict, Optional, Tuple, cast
 
 from ciris_engine.logic.infrastructure.authorization.envelope_reader import resolve_envelope_for_task_id
 from ciris_engine.logic.infrastructure.authorization.reviewed_action import (
@@ -9,6 +10,7 @@ from ciris_engine.logic.infrastructure.authorization.reviewed_action import (
 )
 from ciris_engine.logic.infrastructure.handlers.base_handler import BaseActionHandler
 from ciris_engine.logic.infrastructure.handlers.exceptions import FollowUpCreationError
+from ciris_engine.logic.secrets.in_chat import named_only, refers_to_a_key
 from ciris_engine.schemas.actions import ToolParams
 from ciris_engine.schemas.adapters.tools import ToolExecutionResult
 from ciris_engine.schemas.dma.results import ActionSelectionDMAResult
@@ -22,13 +24,14 @@ from ciris_engine.schemas.types import JSONDict
 logger = logging.getLogger(__name__)
 
 
-
 #: The result summary stored with a tool thought for the task's action record:
 #: enough for a ticket id or a short answer, never a whole payload.
 _OUTCOME_MAX_CHARS = 400
 
+
 class ToolHandler(BaseActionHandler):
     TOOL_RESULT_TIMEOUT = 30
+
     @property
     def _failure_classes(self) -> Dict[str, str]:
         """thought id -> why its tool call failed (a closed value), from execution to completion of that thought.
@@ -150,8 +153,18 @@ class ToolHandler(BaseActionHandler):
             self.logger.debug(f"Raw result.action_parameters: {result.action_parameters}")
             self.logger.debug(f"Type: {type(result.action_parameters)}")
 
-            processed_result = await self._decapsulate_secrets_in_params(result, "tool", thought_id)
-            self.logger.debug(f"After decapsulation: {processed_result.action_parameters}")
+            # From here on the parameters can hold a key, so they are not logged any more.
+            processed_result = result
+            if isinstance(result.action_parameters, ToolParams) and refers_to_a_key(
+                cast(JSONDict, result.action_parameters.parameters)
+            ):
+                processed_result = (
+                    await self._decapsulate_secrets_in_params(
+                        result, "tool", thought_id, person=self._person_of(thought)
+                    )
+                    if await self._takes_keys(result.action_parameters.name)
+                    else self._with_keys_named(result, result.action_parameters)
+                )
 
             params = self._validate_and_convert_params(processed_result.action_parameters, ToolParams)
 
@@ -187,6 +200,17 @@ class ToolHandler(BaseActionHandler):
                 status=ThoughtStatus.FAILED,
             )
             return follow_up_id or ""  # Return empty string if None (should not happen)
+
+    async def _takes_keys(self, tool_name: str) -> bool:
+        """Whether the tool says of itself that a key may be filled in."""
+        info = await self.bus_manager.tool.get_tool_info(tool_name)
+        return info is not None and info.takes_keys
+
+    @staticmethod
+    def _with_keys_named(result: ActionSelectionDMAResult, params: ToolParams) -> ActionSelectionDMAResult:
+        """The call with each reference to a key shown as what it stands for."""
+        named = params.model_copy(update={"parameters": named_only(cast(JSONDict, params.parameters))})
+        return result.model_copy(update={"action_parameters": named})
 
     def _build_invocation_subject(
         self,
@@ -230,9 +254,20 @@ class ToolHandler(BaseActionHandler):
         """Execute the tool via tool bus. Returns (success, follow_up_info)."""
         thought_id = thought.thought_id
         _correlation_id = str(uuid.uuid4())
+        filled_in = self._filled_in.pop(thought_id, {})
+
+        def hidden(text: Any) -> str:
+            """What the tool answered, without the keys it was given: services like to repeat a key they refuse."""
+            shown = str(text)
+            for value in sorted(filled_in, key=len, reverse=True):
+                # Inside a dictionary the line ends of a private key are written as \\n.
+                for written in (value, repr(value)[1:-1], json.dumps(value)[1:-1]):
+                    shown = shown.replace(written, filled_in[value])
+            return shown
 
         try:
-            self.logger.info(f"[TOOL_HANDLER] Executing tool: name={params.name}, parameters={params.parameters}")
+            shown_parameters = reviewed_call.arguments if reviewed_call is not None else sorted(params.parameters)
+            self.logger.info(f"[TOOL_HANDLER] Executing tool: name={params.name}, parameters={shown_parameters}")
             self.logger.info(f"[TOOL_HANDLER] Parameters type: {type(params.parameters)}")
 
             # Build tool parameters with channel and task context
@@ -251,38 +286,39 @@ class ToolHandler(BaseActionHandler):
             )
 
             self.logger.info(
-                f"[TOOL_HANDLER] Tool result: success={tool_result.success}, status={tool_result.status}, error={tool_result.error}"
+                f"[TOOL_HANDLER] Tool result: success={tool_result.success}, status={tool_result.status}, error={hidden(tool_result.error)}"
             )
-            self._log_tool_result_data(tool_result)
+            self._log_tool_result_data(tool_result, hidden)
             self._record_tool_effects(thought_id, tool_result)
             if tool_result.data:
                 from ciris_engine.logic.formatters.context_enrichment import enrichment_output_text
 
-                self._tool_results[thought_id] = enrichment_output_text(tool_result.data)
+                self._tool_results[thought_id] = hidden(enrichment_output_text(tool_result.data))
 
             # Build result info
             if tool_result.success:
                 self.logger.info(f"[TOOL_HANDLER] Tool '{params.name}' SUCCESS")
                 return (
                     True,
-                    f"Tool '{params.name}' executed successfully. Result: {tool_result.data or 'No result data'}",
+                    f"Tool '{params.name}' executed successfully. Result: {hidden(tool_result.data or 'No result data')}",
                 )
             else:
-                self.logger.error(f"[TOOL_HANDLER] Tool '{params.name}' FAILED: {tool_result.error}")
+                self.logger.error(f"[TOOL_HANDLER] Tool '{params.name}' FAILED: {hidden(tool_result.error)}")
                 # The bus's own status for a call that did not succeed (unauthorized, not_found, timeout,
                 # failed): a closed value the action record may show the consciences (#1398).
                 status_value = getattr(tool_result.status, "value", str(tool_result.status))
                 self._failure_classes[thought_id] = "failed" if status_value == "completed" else status_value
-                return False, f"Tool '{params.name}' failed: {tool_result.error or 'Unknown error'}"
+                return False, f"Tool '{params.name}' failed: {hidden(tool_result.error or 'Unknown error')}"
 
         except Exception as e_tool:
             self.logger.error(
-                f"[TOOL_HANDLER] EXCEPTION executing tool '{params.name}': {type(e_tool).__name__}: {e_tool}",
-                exc_info=True,
+                f"[TOOL_HANDLER] EXCEPTION executing tool '{params.name}': {type(e_tool).__name__}: {hidden(e_tool)}",
+                exc_info=not filled_in,
             )
-            await self._handle_error(HandlerActionType.TOOL, dispatch_context, thought_id, e_tool)
+            shown_error = e_tool if not filled_in else RuntimeError(f"{type(e_tool).__name__}: {hidden(e_tool)}")
+            await self._handle_error(HandlerActionType.TOOL, dispatch_context, thought_id, shown_error)
             self._failure_classes[thought_id] = "exception"
-            return False, f"TOOL {params.name} execution failed: {str(e_tool)}"
+            return False, f"TOOL {params.name} execution failed: {hidden(e_tool)}"
 
     def _build_tool_params(self, params: ToolParams, thought: Thought) -> Dict[str, Any]:
         """Build tool parameters with channel and task context.
@@ -350,7 +386,7 @@ class ToolHandler(BaseActionHandler):
                 action_chain.EffectRef(kind=action_chain.EffectKind.TICKET, id=ticket_id[:128], handed_sha256=handed),
             )
 
-    def _log_tool_result_data(self, tool_result: ToolExecutionResult) -> None:
+    def _log_tool_result_data(self, tool_result: ToolExecutionResult, hidden: Callable[[Any], str] = str) -> None:
         """Log tool result data for debugging."""
         if not tool_result.data:
             return
@@ -359,9 +395,9 @@ class ToolHandler(BaseActionHandler):
 
         try:
             data_str = json.dumps(tool_result.data, indent=2, default=str)
-            self.logger.info(f"[TOOL_HANDLER] Tool result data:\n{data_str}")
+            self.logger.info(f"[TOOL_HANDLER] Tool result data:\n{hidden(data_str)}")
         except Exception:
-            self.logger.info(f"[TOOL_HANDLER] Tool result data: {tool_result.data}")
+            self.logger.info(f"[TOOL_HANDLER] Tool result data: {hidden(tool_result.data)}")
 
     def _complete_tool_action(
         self, thought: Thought, result: ActionSelectionDMAResult, params: ToolParams, success: bool, follow_up_info: str

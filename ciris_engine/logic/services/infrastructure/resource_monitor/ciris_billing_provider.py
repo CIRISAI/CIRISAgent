@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, Optional
 
@@ -30,6 +31,26 @@ def _read_proxy_token(current: str = "", callback_token: str = "") -> str:
 
     token, _var = read_proxy_token(current=current, callback_token=callback_token)
     return token
+
+
+#: For this long billing is not asked again with a token it has refused.
+REFUSED_AGAIN_AFTER_S = 600.0
+
+
+def hosted_services_in_use() -> bool:
+    """Does something in this process use CIRIS's hosted services, its AI or its tools? They sign in with this token."""
+    from ciris_engine.config.ciris_services import is_ciris_proxy_url
+    from ciris_engine.logic.registries.base import get_global_registry
+    from ciris_engine.schemas.runtime.enums import ServiceType
+
+    services = get_global_registry()._services
+    for provider in services.get(ServiceType.LLM, []):
+        address = getattr(getattr(provider.instance, "openai_config", None), "base_url", None)
+        if isinstance(address, str) and is_ciris_proxy_url(address):
+            return True
+    return any(
+        type(provider.instance).__name__ == "CIRISHostedToolService" for provider in services.get(ServiceType.TOOL, [])
+    )
 
 
 class CIRISBillingProvider(CreditGateProtocol):
@@ -101,6 +122,9 @@ class CIRISBillingProvider(CreditGateProtocol):
         self._client: httpx.AsyncClient | None = None
         self._client_lock = asyncio.Lock()
         self._cache: dict[str, tuple[CreditCheckResult, datetime]] = {}
+        #: The token billing last refused, and when. It is not asked again with the same one for a while.
+        self._refused_token = ""
+        self._refused_at = 0.0
 
     def _get_current_token(self) -> str:
         """Get the current Google ID token, checking environment for updates.
@@ -277,10 +301,13 @@ class CIRISBillingProvider(CreditGateProtocol):
         return self._summarize_errors(errors_encountered, cache_key)
 
     def _get_urls_to_try(self) -> list[tuple[str, str]]:
-        """Get list of (url, region) tuples to try."""
-        if self._using_fallback:
-            return [(self._fallback_url, "EU-fallback")]
-        return [(self._base_url, "US-primary"), (self._fallback_url, "EU-fallback")]
+        """Both regions, the one that answered last first.
+
+        The other one is always there to fall back on: after one bad minute in the US this asked the EU alone until the
+        next restart, and an EU outage was then a total one.
+        """
+        regions = [(self._base_url, "US-primary"), (self._fallback_url, "EU-fallback")]
+        return regions[::-1] if self._using_fallback else regions
 
     async def _try_single_request(
         self, base_url: str, region: str, path: str, payload: Dict[str, Any], cache_key: str
@@ -300,6 +327,12 @@ class CIRISBillingProvider(CreditGateProtocol):
                 verify=shared_ssl_context(),
             ) as client:
                 response = await client.post(full_url, json=payload)
+
+            if response.status_code >= httpx.codes.INTERNAL_SERVER_ERROR:
+                # The region is there and cannot serve: behind Cloudflare an outage looks like this, not like a timeout
+                # (#1106). A charge is safe to send again, its idempotency key travels with it.
+                logger.warning("[BILLING] [FAIL] %s HTTP %d from %s", region, response.status_code, base_url)
+                return None, "RETRY", f"HTTP_{response.status_code}", self._extract_reason(response)
 
             self._update_fallback_state(region)
             return response, "SUCCESS", "", ""
@@ -369,6 +402,8 @@ class CIRISBillingProvider(CreditGateProtocol):
             error_summary = f"TIMEOUT:All regions timed out ({', '.join(regions_tried)})"
         elif error_types == {"CONNECTION_ERROR"}:
             error_summary = f"CONNECTION_ERROR:Cannot reach any region ({', '.join(regions_tried)})"
+        elif len(error_types) == 1:
+            error_summary = f"{errors[0][1]}:{'; '.join(f'{e[0]}={e[2]}' for e in errors)}"
         else:
             error_summary = f"MULTI_ERROR:{'; '.join(f'{e[0]}={e[1]}' for e in errors)}"
 
@@ -399,6 +434,10 @@ class CIRISBillingProvider(CreditGateProtocol):
         cached_result = self._get_cached_check(cache_key)
         if cached_result:
             return cached_result
+
+        if self._was_just_refused():
+            logger.debug("[CREDIT_CHECK] Not asked for %s: billing has refused this sign-in", cache_key)
+            return self._handle_failure("AUTH_EXPIRED", "waiting for a new sign-in")
 
         payload = self._build_check_payload(account, context)
         logger.debug("Credit check payload for %s: %s", cache_key, payload)
@@ -491,21 +530,36 @@ class CIRISBillingProvider(CreditGateProtocol):
         return result
 
     def _handle_check_unauthorized(self, response: httpx.Response, cache_key: str) -> CreditCheckResult:
-        """Handle 401 Unauthorized response."""
+        """Handle 401: a sign-in that has run out is a state, said once, and not an error every time it is looked at."""
         reason = self._extract_reason(response)
-        token_length = len(self._google_id_token) if self._google_id_token else 0
-        logger.error(
-            "[CREDIT_CHECK] ✗ AUTH_EXPIRED for %s:\n"
-            "  HTTP Status: 401 Unauthorized\n"
-            "  Reason: %s\n"
-            "  Token length: %d chars\n"
-            "  Action: Writing .token_refresh_needed signal",
+        known = self._remember_refusal()
+        logger.log(
+            logging.DEBUG if known else logging.WARNING,
+            "[CREDIT_CHECK] Billing refused the sign-in for %s (401: %s): no balance until there is a new one",
             cache_key,
             reason,
-            token_length,
         )
         self._signal_token_refresh_needed()
         return self._handle_failure("AUTH_EXPIRED", reason)
+
+    def _remember_refusal(self) -> bool:
+        """Note the token billing has just refused. True when it had refused this one before."""
+        known = bool(self._google_id_token) and self._google_id_token == self._refused_token
+        self._refused_token, self._refused_at = self._google_id_token, time.monotonic()
+        return known
+
+    def _was_just_refused(self) -> bool:
+        """Has billing refused the token we hold, within the last REFUSED_AGAIN_AFTER_S seconds?
+
+        The app asks for the balance every 30 seconds. With a sign-in from three weeks ago that was a request, an ERROR
+        in the log and a "please sign in again" each time (#1243). Not judged by the token's own expiry: on a device
+        whose clock is wrong, billing may well still accept it.
+        """
+        if not self._use_jwt_auth or not self._refused_token:
+            return False
+        if self._get_current_token() != self._refused_token:
+            return False
+        return time.monotonic() - self._refused_at < REFUSED_AGAIN_AFTER_S
 
     def _handle_check_unexpected(self, response: httpx.Response, cache_key: str) -> CreditCheckResult:
         """Handle unexpected HTTP status codes."""
@@ -652,7 +706,12 @@ class CIRISBillingProvider(CreditGateProtocol):
         Byte-for-byte the same conversation the LLM service has, so it is the
         same code now — `utils.token_handshake` owns the directory, the
         filename and the wording.
+
+        Not asked when nothing here signs in with it: a person whose AI is their own provider was told that their
+        session had expired, over a balance they do not use (#1243). The credits page still answers 401.
         """
+        if not hosted_services_in_use():
+            return
         from ciris_engine.logic.utils.token_handshake import request_token_refresh
 
         request_token_refresh(reason="billing 401")

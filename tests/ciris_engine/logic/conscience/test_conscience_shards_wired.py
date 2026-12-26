@@ -36,7 +36,7 @@ SCHEMA = json.loads(
         / "ciris_adapters"
         / "ciris_accord_metrics"
         / "schemas"
-        / "trace_format_v4_0_0.json"
+        / "trace_format_v4_1_0.json"
     ).read_text(encoding="utf-8")
 )
 GOVERNANCE_HEADER = "=== VERIFIED WISE AUTHORITY GOVERNANCE ==="

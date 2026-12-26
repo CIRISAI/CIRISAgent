@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel
 
 from ciris_engine.protocols.services.governance.wise_authority import WiseAuthorityServiceProtocol
+from ciris_engine.schemas.api.auth import UserRole
 from ciris_engine.schemas.api.responses import ErrorCode, ErrorDetail, ErrorResponse, ResponseMetadata, SuccessResponse
 from ciris_engine.schemas.api.wa import (
     PROPOSED_BASE_LINK_KEY,
@@ -274,12 +275,15 @@ async def get_deferrals(
     Returns all pending deferrals that need WA review. Can optionally
     filter by WA ID to see deferrals assigned to a specific authority.
 
-    Requires OBSERVER role or higher.
+    Requires OBSERVER role or higher. ADMIN and above see every deferral; anyone else only those that came of
+    their own words, as with tickets: what one person asked is not another person's to read.
     """
     wa_service = get_wa_service(request)
 
     try:
         deferrals = await wa_service.get_pending_deferrals(wa_id=wa_id)
+        if not auth.role.has_permission(UserRole.ADMIN):
+            deferrals = [d for d in deferrals if d.user_id and d.user_id == auth.user_id]
         response = DeferralListResponse(
             deferrals=deferrals, total=len(deferrals), profile=deferral_list_profile(deferrals)
         )
@@ -721,10 +725,12 @@ async def get_permissions(
     is provided, returns permissions for the authenticated user.
     This simplified endpoint focuses on viewing permissions only.
 
-    Requires OBSERVER role or higher.
+    Requires OBSERVER role or higher for one's own, ADMIN for somebody else's.
     """
     wa_service = get_wa_service(request)
     target_wa_id = wa_id or auth.user_id
+    if target_wa_id != auth.user_id and not auth.role.has_permission(UserRole.ADMIN):
+        raise HTTPException(status_code=403, detail="Another person's permissions take an administrator")
 
     try:
         permissions = await wa_service.list_permissions(target_wa_id)
@@ -761,7 +767,7 @@ async def get_wa_status(
             is_healthy = await wa_service.is_healthy()
 
         pending_deferrals = await wa_service.get_pending_deferrals()
-        active_was = 1 if is_healthy else 0
+        figures = await wa_service.status_figures()
 
         # Get WA bus subscribers from service registry
         subscribers: list[str] = []
@@ -785,10 +791,10 @@ async def get_wa_status(
 
         response = WAStatusResponse(
             service_healthy=is_healthy,
-            active_was=active_was,
+            active_was=figures.active_was,
             pending_deferrals=len(pending_deferrals),
-            deferrals_24h=len(pending_deferrals),
-            average_resolution_time_minutes=0.0,
+            deferrals_24h=figures.deferrals_24h,
+            average_resolution_time_minutes=figures.average_resolution_time_minutes,
             timestamp=datetime.now(timezone.utc),
             subscribers=subscribers,
         )

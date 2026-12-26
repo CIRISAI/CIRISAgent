@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field
 
 from ciris_engine.config.ciris_services import get_billing_url
 from ciris_engine.logic.utils.tls_context import shared_ssl_context
+from ciris_engine.schemas.api.auth import AuthContext, UserRole
 
 from ._common import RESPONSES_TOOL_BALANCE, RESPONSES_TOOL_BALANCE_ALL, RESPONSES_TOOL_PURCHASE, AuthObserverDep
 
@@ -175,7 +176,7 @@ def _get_billing_url() -> str:
     return os.environ.get("CIRIS_BILLING_API_URL", DEFAULT_BILLING_URL)
 
 
-def _get_google_id_token(request: Request) -> Optional[str]:
+def _get_google_id_token(request: Request, auth: AuthContext) -> Optional[str]:
     """Get the OAuth ID token for a tool request.
 
     A header wins — the caller is naming the identity this request is for.
@@ -189,6 +190,10 @@ def _get_google_id_token(request: Request) -> Optional[str]:
     token = request.headers.get("X-Google-ID-Token")
     if token:
         return token
+
+    # What the agent holds is its owner's sign-in: their balance to see, their purchase to be credited.
+    if not auth.role.has_permission(UserRole.ADMIN):
+        return None
 
     from ciris_engine.logic.utils.token_handshake import read_proxy_token
 
@@ -256,7 +261,7 @@ async def get_tool_balance(
     tool_name = _validate_tool_name(tool_name)
     logger.info(f"[TOOL_BALANCE] Getting balance for {tool_name}, user={auth.user_id}")
 
-    google_token = _get_google_id_token(request)
+    google_token = _get_google_id_token(request, auth)
     if not google_token:
         raise HTTPException(status_code=401, detail=ERR_GOOGLE_SIGNIN_REQUIRED)
 
@@ -318,7 +323,7 @@ async def get_all_tool_balances(
     """
     logger.info(f"[TOOL_BALANCE] Getting all balances for user={auth.user_id}")
 
-    google_token = _get_google_id_token(request)
+    google_token = _get_google_id_token(request, auth)
     if not google_token:
         raise HTTPException(
             status_code=401,
@@ -390,7 +395,7 @@ async def check_tool_credit(
     tool_name = _validate_tool_name(tool_name)
     logger.info(f"[TOOL_CHECK] Checking credit for {tool_name}, user={auth.user_id}")
 
-    google_token = _get_google_id_token(request)
+    google_token = _get_google_id_token(request, auth)
     if not google_token:
         raise HTTPException(
             status_code=401,
@@ -515,7 +520,7 @@ async def verify_tool_purchase(
         _sanitize_for_log(auth.user_id),
     )
 
-    google_token = _get_google_id_token(request)
+    google_token = _get_google_id_token(request, auth)
     if not google_token:
         raise HTTPException(
             status_code=401,

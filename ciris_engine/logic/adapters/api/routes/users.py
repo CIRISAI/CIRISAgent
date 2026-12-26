@@ -203,7 +203,7 @@ def _build_user_detail(user_id: str, user: Any, auth_service: APIAuthService) ->
 
 
 async def _read_owner_record_or_503() -> Optional[NodeOwnerRecord]:
-    """The node-claimed owner's record, or None (no ROOT, or a server older than 0.5.234).
+    """The node-claimed owner's record, or None (nobody owns this node, or it has no row for them).
 
     A raise means the record could NOT be read. That is not "no such user", so it
     answers 503, never 404.
@@ -364,6 +364,10 @@ async def list_users(
     List all users with optional filtering.
 
     Requires: users.read permission (ADMIN or higher)
+
+    A row says who the account is on this node and what it may do. Its e-mail address, its picture and the sign-ins
+    linked to it are in ``GET /users/{user_id}``, one account at a time, and not in a list that pages through everybody
+    (CC 2.1, #1202).
     """
     # Get all WA certificates from the auth service
     users = await auth_service.list_users(
@@ -397,14 +401,10 @@ async def list_users(
                 wa_role=user.wa_role,
                 wa_id=user.wa_id if user.wa_role else None,
                 oauth_provider=user.oauth_provider,
-                oauth_email=user.oauth_email,
-                oauth_name=user.oauth_name,
-                oauth_picture=user.oauth_picture,
                 permission_requested_at=user.permission_requested_at,
                 created_at=user.created_at,
                 last_login=user.last_login,
                 is_active=user.is_active,
-                linked_oauth_accounts=_build_linked_accounts(user),
             )
         )
 
@@ -605,6 +605,9 @@ async def update_my_settings(
 
     Note: This endpoint bypasses the MANAGED_USER_ATTRIBUTES protection
     because users are allowed to modify their own settings.
+
+    `preferred_language` is stored for the caller. From ADMIN on it also becomes the language the agent works in,
+    which is everybody's; on a person's own device that person is its owner.
     """
     from ciris_engine.schemas.services.graph_core import GraphNode, GraphScope, NodeType
     from ciris_engine.schemas.services.operations import MemoryQuery
@@ -671,8 +674,8 @@ async def update_my_settings(
             # Save the new node
             await memory_service.memorize(new_node)
 
-        # Sync language preference to env and DMA prompt loader if it was updated
-        if request.preferred_language is not None:
+        # The agent's own language (env, .env and the prompts) is not one person's to change on a shared agent.
+        if request.preferred_language is not None and auth.role.has_permission(UserRole.ADMIN):
             from ciris_engine.logic.utils.path_resolution import sync_language_preference
 
             try:
@@ -700,6 +703,8 @@ async def update_my_settings(
             marketing_opt_in_source=final_attrs.get("marketing_opt_in_source"),
         )
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Failed to update user settings for {auth.user_id}: {e}")
         raise HTTPException(status_code=500, detail="Failed to update user settings")
@@ -800,12 +805,10 @@ async def link_oauth_account(
     """
     Link an OAuth identity to an existing user.
 
-    Users can link accounts to themselves without special permissions.
-    Only SYSTEM_ADMIN can link accounts to other users.
+    Only SYSTEM_ADMIN, to one's own account too: this route takes the identity as it is written, and nothing here
+    shows that it is the caller's. A person links their own account by signing in with it (the node does that).
     """
-    # Check permissions: users can link to their own account, SYSTEM_ADMIN can link to any
-    if user_id != auth.user_id:
-        await check_permissions([PERMISSION_USERS_WRITE])(auth, auth_service)
+    await check_permissions([PERMISSION_USERS_WRITE])(auth, auth_service)
 
     user = await auth_service.link_user_oauth(
         wa_id=user_id,

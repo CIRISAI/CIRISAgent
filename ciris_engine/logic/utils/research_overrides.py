@@ -158,6 +158,8 @@ _DMA_PROMPT_TEXT_FIELDS: FrozenSet[str] = frozenset(
         # deferral.
         "taxonomy_text",
         "tool_correction_section",
+        # #991 — an English f-string in tsaspdma.py stood in for it in every language.
+        "context_enrichment_section",
     }
 )
 
@@ -238,7 +240,6 @@ DECLARED_STRING_KEY_SPACE: FrozenSet[str] = frozenset(
         "conscience.override_rationale",
         "conscience.ponder_alternative_approach",
         "conscience.ponder_attempted",
-        "conscience.ponder_bypass_failed",
         "conscience.ponder_conscience_failed",
         "conscience.ponder_forced_retry",
         "conscience.repeated_speak_guidance",

@@ -505,12 +505,14 @@ class TestStatusEndpoint:
         assert "Runtime not available" in response.json()["detail"]
 
     @pytest.mark.asyncio
-    async def test_status_with_current_task(self, app, auth_context_observer):
-        """Test status with current task."""
+    @pytest.mark.parametrize("who, sees", [("auth_context_admin", True), ("auth_context_observer", False)])
+    async def test_status_with_current_task(self, app, request, who, sees):
+        """The task holds the words of whoever the agent is answering: an admin sees them."""
         app.state.task_scheduler.get_current_task = MagicMock(return_value="Processing user request")
 
         # Mock auth dependency
-        app.dependency_overrides[require_observer] = lambda: auth_context_observer
+        session = request.getfixturevalue(who)
+        app.dependency_overrides[require_observer] = lambda: session
 
         try:
             # Patch the helper functions directly in the agent module
@@ -530,7 +532,7 @@ class TestStatusEndpoint:
 
         assert response.status_code == 200
         data = response.json()
-        assert data["data"]["current_task"] == "Processing user request"
+        assert data["data"]["current_task"] == ("Processing user request" if sees else None)
 
 
 class TestIdentityEndpoint:
@@ -637,7 +639,7 @@ class TestChannelsEndpoint:
     """Tests for the /channels endpoint."""
 
     @pytest.mark.asyncio
-    async def test_channels_from_bootstrap_adapters(self, app, auth_context_observer):
+    async def test_channels_from_bootstrap_adapters(self, app, auth_context_admin):
         """Test channels from bootstrap adapters."""
         # Setup adapter with channels
         mock_adapter = MagicMock()
@@ -658,7 +660,7 @@ class TestChannelsEndpoint:
         app.state.runtime.adapters = [mock_adapter]
 
         # Mock auth dependency
-        app.dependency_overrides[require_observer] = lambda: auth_context_observer
+        app.dependency_overrides[require_observer] = lambda: auth_context_admin
 
         try:
             transport = ASGITransport(app=app)
@@ -677,7 +679,7 @@ class TestChannelsEndpoint:
         assert discord_channel["message_count"] == 10
 
     @pytest.mark.asyncio
-    async def test_channels_from_dynamic_adapters(self, app, auth_context_observer):
+    async def test_channels_from_dynamic_adapters(self, app, auth_context_admin):
         """Test channels from dynamically loaded adapters."""
         # Setup runtime control service with adapter manager
         mock_control_service = MagicMock()
@@ -706,7 +708,7 @@ class TestChannelsEndpoint:
         app.state.main_runtime_control_service = mock_control_service
 
         # Mock auth dependency
-        app.dependency_overrides[require_observer] = lambda: auth_context_observer
+        app.dependency_overrides[require_observer] = lambda: auth_context_admin
 
         try:
             transport = ASGITransport(app=app)

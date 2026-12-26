@@ -25,7 +25,7 @@ class TestAuthBasics:
         """Test that invalid credentials return 401."""
         response = client.get("/v1/agent/status", headers={"Authorization": "Bearer invalid:wrong"})
         assert response.status_code == status.HTTP_401_UNAUTHORIZED
-        assert "Invalid username or password" in response.json()["detail"]
+        assert "Invalid API key" in response.json()["detail"]
 
     def test_valid_dev_credentials_accepted(self, client, auth_headers):
         """Test that valid dev credentials are accepted."""

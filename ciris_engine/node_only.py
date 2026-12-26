@@ -31,9 +31,10 @@ import os
 import sys
 import threading
 import time
-import urllib.request
 from dataclasses import dataclass
 from typing import Dict, List, NoReturn, Optional
+
+from ciris_engine.logic.utils.direct import open_direct
 
 ENV_FLAG = "CIRIS_RUN_WITHOUT_AI"
 ENV_KEY_ID = "CIRIS_NODE_KEY_ID"
@@ -248,7 +249,7 @@ def _register_when_serving(node_url: str, timeout_s: float = 1800.0, poll_s: flo
         deadline = time.monotonic() + timeout_s
         while time.monotonic() < deadline:
             try:
-                with urllib.request.urlopen(f"{node_url}/health", timeout=2.0) as r:
+                with open_direct(f"{node_url}/health", timeout=2.0) as r:
                     if r.status == 200:
                         register_oauth_providers(node_url)
                         return

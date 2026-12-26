@@ -23,13 +23,10 @@ then behave exactly as before #1316. Nothing here ever fakes a row.
 
 THE ROOM. The rows belong in the room of the agent's conversation with the
 person (Eric: "Deferrals are not chat messages, but they do use the same
-room"). There is no agent<->user room yet (#1300). Until there is, the NODE
-names the room: with ``room_id`` absent it derives the agent<->owner pair room
-(edge's ``pair_community_key_id`` over the registered agent principal and the
-owner's fedID, CIRISServer#815), and the response and the amendment inherit it.
-The agent does not derive it: no binding exports the hash, and only the node
-knows which identity it signs about. So :func:`deferral_room_id` answers None,
-which means "the node's default room", until #1300 gives the agent a room id.
+room"). There is no agent<->user room yet (#1300), so :func:`deferral_room_id`
+answers None. A 0.5 node then put the agent<->owner pair room in its place
+(CIRISServer#815); a node since 0.6 puts nothing there, and the rows say no
+room. The response and the amendment always take the request's.
 
 READ-BACK is ``ciris_server.deferral_rows(ids)`` (0.5.234): this node's own
 store, one entry per id or null, so the owner-signed response is visible. Rows
@@ -187,7 +184,7 @@ def commitment_covers(
 
 
 def deferral_room_id() -> Optional[str]:
-    """The room to name on a deferral's request row; None = the node's agent<->owner pair room (until #1300)."""
+    """The room to name on a deferral's request row. None until the agent has a room with the person (#1300)."""
     return None
 
 

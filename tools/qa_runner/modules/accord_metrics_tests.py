@@ -362,7 +362,10 @@ class AccordMetricsTests:
             ("Full Trace Field Validation", self._test_full_trace_fields),
             ("Comprehensive Field Coverage", self._test_comprehensive_field_coverage),
             ("Export Real Trace", self._test_export_real_trace),
-            ("Sealed Traces Validate Against The Current Trace Format", self._test_traces_validate_against_trace_format),
+            (
+                "Sealed Traces Validate Against The Current Trace Format",
+                self._test_traces_validate_against_trace_format,
+            ),
         ]
 
         # Add live lens tests when using real server
@@ -1135,8 +1138,9 @@ class AccordMetricsTests:
     # =========================================================================
 
     async def _test_traces_validate_against_trace_format(self) -> tuple[bool, str]:
-        """Every component of every trace this run sealed validates against the trace format this agent emits
-        (services.TRACE_FORMAT_VERSION: 4.0.0 since agent 3.0's trace schema version 4).
+        """Every component of every trace this run sealed validates against the trace format the trace declares
+        (deployment_profile.trace_format_version), which is one this agent writes. The node decides which
+        (services.format_to_write), so a run may hold the format before the newest.
 
         In situ (Eric, 2026-12-01): the traces the real agent sealed, read back from the substrate's tee, not
         a fixture. Scoped to the components, which are the agent's bytes; the envelope (trace_schema_version,
@@ -1149,29 +1153,41 @@ class AccordMetricsTests:
             return False, "jsonschema is not installed: cannot validate the sealed traces"
         from ciris_adapters.ciris_accord_metrics import services as accord_services
 
-        version = accord_services.TRACE_FORMAT_VERSION
-        schema_file = f"trace_format_v{version.replace('.', '_')}.json"
-        schema = json.loads((Path(accord_services.__file__).parent / "schemas" / schema_file).read_text(encoding="utf-8"))
-        validator = jsonschema.Draft7Validator({**schema["definitions"]["TraceComponent"], "definitions": schema["definitions"]})
+        validators: Dict[str, Any] = {}
+        for version in (accord_services.TRACE_FORMAT_VERSION, accord_services.TRACE_FORMAT_BEFORE):
+            schema_file = f"trace_format_v{version.replace('.', '_')}.json"
+            schema = json.loads(
+                (Path(accord_services.__file__).parent / "schemas" / schema_file).read_text(encoding="utf-8")
+            )
+            validators[version] = jsonschema.Draft7Validator(
+                {**schema["definitions"]["TraceComponent"], "definitions": schema["definitions"]}
+            )
         traces = self._load_trace_dicts()
         if not traces:
             return False, f"no sealed traces under {self.qa_reports_dir}: nothing was validated"
         checked: Dict[str, int] = {}
+        declared: Dict[str, int] = {}
         failures: List[str] = []
         for name, trace in traces:
+            version = str((trace.get("deployment_profile") or {}).get("trace_format_version"))
+            declared[version] = declared.get(version, 0) + 1
+            validator = validators.get(version)
+            if validator is None:
+                failures.append(f"{name} declares the format {version}, which this agent does not write")
+                continue
             for i, component in enumerate(trace.get("components") or []):
                 event_type = str(component.get("event_type"))
                 checked[event_type] = checked.get(event_type, 0) + 1
                 for error in validator.iter_errors(component):
                     where = "/".join(str(p) for p in error.absolute_path)
                     failures.append(f"{name} component {i} ({event_type}) {where}: {error.message[:160]}")
-        if not checked:
+        if not checked and not failures:
             return False, f"{len(traces)} trace(s) carried no components"
         summary = ", ".join(f"{k}×{v}" for k, v in sorted(checked.items()))
         if failures:
             shown = "; ".join(failures[:8])
             return False, f"{len(failures)} schema violation(s) in {len(traces)} trace(s): {shown}"
-        return True, f"{len(traces)} sealed trace(s), every component valid against {version} ({summary})"
+        return True, f"{len(traces)} sealed trace(s), every component valid against its format {declared} ({summary})"
 
     async def _test_lens_key_registration(self) -> tuple[bool, str]:
         """Test that agent's public key was registered with the Lens server.

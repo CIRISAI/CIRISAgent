@@ -1049,6 +1049,15 @@ class APIServerManager:
             env["CIRIS_HOME"] = throwaway
             self.console.print(f"[dim]accord_halt: throwaway CIRIS_HOME={throwaway}[/dim]")
 
+        # What the model was sent, as it came off the wire: this module reads the prompts there instead of asking the
+        # agent to repeat them (CIRISAgent#1490). Only for it, a request is about 100 KB.
+        if self.config.mock_llm and _QAModule.WA_IDENTITY_APPROVAL in (self.modules or []):
+            import tempfile
+
+            record = Path(tempfile.gettempdir()) / f"ciris-qa-mock-requests-{self.config.api_port}.jsonl"
+            record.unlink(missing_ok=True)
+            os.environ["MOCK_LLM_RECORD_FILE"] = env["MOCK_LLM_RECORD_FILE"] = str(record)
+
         # Set CIRIS_HOME for verifier_singleton (required for audit hash chain)
         if "CIRIS_HOME" not in env:
             project_root = Path(__file__).parent.parent.parent
@@ -1116,20 +1125,6 @@ class APIServerManager:
         # Configure accord_metrics adapter to use mock logshipper
         if self.mock_logshipper:
             env["CIRIS_ACCORD_METRICS_ENDPOINT"] = self.mock_logshipper.endpoint_url
-
-        # When running in --live mode, opt the agent into location sharing in
-        # accord traces so lens dashboards can correlate by region. Defaults
-        # to the dev's home base (Schaumburg, IL) and can be overridden by
-        # exporting the CIRIS_USER_* vars before invocation.
-        if self.config.live_api_key:
-            env.setdefault("CIRIS_SHARE_LOCATION_IN_TRACES", "true")
-            env.setdefault("CIRIS_USER_LOCATION", "Schaumburg, Illinois, USA")
-            env.setdefault("CIRIS_USER_TIMEZONE", "America/Chicago")
-            env.setdefault("CIRIS_USER_LATITUDE", "42.0334")
-            env.setdefault("CIRIS_USER_LONGITUDE", "-88.0834")
-            self.console.print(
-                f"[dim]Live mode: location sharing enabled " f"(CIRIS_USER_LOCATION={env['CIRIS_USER_LOCATION']})[/dim]"
-            )
 
         # Force first-run mode for SETUP module tests or when data was wiped
         from .config import QAModule

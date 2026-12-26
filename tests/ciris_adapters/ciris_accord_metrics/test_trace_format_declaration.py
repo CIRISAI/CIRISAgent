@@ -1,6 +1,6 @@
 """The trace format declares itself as deployment_profile.trace_format_version = "3.3.0", and only where the local
 persist has vendored that format: an admitter refuses the whole batch of a trace declaring a format it lacks.
-Persist vendors the current format (4.0.0) from 62.1.0 (the section 10 re-pin; 62.0.5 vendored it without the section 10 members); a server that lists it, or a harness override, also declares."""
+Persist vendors 4.0.0 from 62.1.0 (the section 10 re-pin; 62.0.5 vendored it without the section 10 members); a server that lists it, or a harness override, also declares."""
 
 import json
 from pathlib import Path
@@ -70,7 +70,7 @@ def test_declared_only_where_persist_vendors_the_format(version, declares):
     ), patch.object(AccordMetricsService, "_effective_deployment_type", return_value="production"):
         profile = service._build_deployment_profile()
     assert set(AccordMetricsService.DEPLOYMENT_PROFILE_MEMBERS) <= set(profile)
-    assert profile.get("trace_format_version") == (services.TRACE_FORMAT_VERSION if declares else None)
+    assert profile.get("trace_format_version") == (services.TRACE_FORMAT_BEFORE if declares else None)
     assert ("trace_format_version" in profile) is declares
 
 
@@ -117,6 +117,12 @@ def test_harness_override_never_applies_to_a_production_run(marker, env, declare
     ):
         profile = service._build_deployment_profile()
     assert ("trace_format_version" in profile) is declares
+    assert profile.get("trace_format_version") == (services.TRACE_FORMAT_VERSION if declares else None)
+    # What it declares is what it writes: a production run on a server that does not list the format writes the one before.
+    with patch.object(AccordMetricsService, "_run_kind_marker", return_value=marker), patch.object(
+        services, "_server_seals_trace_format", return_value=False
+    ):
+        assert service._writes_current_format() is declares
 
 
 def test_the_substrates_attempt_index_is_admitted_on_every_event():

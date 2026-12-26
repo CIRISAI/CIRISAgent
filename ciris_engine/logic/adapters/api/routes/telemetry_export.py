@@ -5,6 +5,7 @@ Manages export destinations for sending telemetry data (metrics, traces, logs)
 to external systems using OTLP, Prometheus, or Graphite formats.
 """
 
+import base64
 import json
 import logging
 import uuid
@@ -16,6 +17,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 
+from ciris_engine.logic.config.llm_addresses import host_of
 from ciris_engine.logic.utils.tls_context import shared_ssl_context
 from ciris_engine.schemas.api.responses import ResponseMetadata, SuccessResponse
 
@@ -27,6 +29,48 @@ logger = logging.getLogger(__name__)
 EXPORT_DESTINATIONS_KEY = "telemetry_export:destinations"
 
 router = APIRouter(prefix="/telemetry/export", tags=["telemetry-export"])
+
+
+class CredentialNotSendable(ValueError):
+    """The credential of a destination holds something no header may hold. The text does not repeat it."""
+
+
+def credential_header(dest: Dict[str, Any]) -> Dict[str, str]:
+    """The one header a destination's credential travels in; {} when it has none.
+
+    What cannot be sent is refused here. The network library refuses it too, but its text quotes the whole header, and
+    that text went to the log and back to the app.
+    """
+    auth_type, value = dest.get("auth_type") or AuthType.NONE.value, dest.get("auth_value")
+    if not value or auth_type == AuthType.NONE.value:
+        return {}
+    if auth_type == AuthType.BASIC.value:
+        return {"Authorization": f"Basic {base64.b64encode(value.encode()).decode()}"}
+    if value != value.strip() or not (value.isascii() and value.isprintable()):
+        raise CredentialNotSendable(
+            "The credential starts or ends with a space, or holds a line break or a character that cannot be sent. "
+            "Enter it again."
+        )
+    if auth_type == AuthType.BEARER.value:
+        return {"Authorization": f"Bearer {value}"}
+    if auth_type == AuthType.HEADER.value:
+        return {dest.get("auth_header") or "X-API-Key": value}
+    return {}
+
+
+def refusal_of(response: httpx.Response) -> Optional[str]:
+    """Why an answer means that nothing was taken in, or None when it was.
+
+    A redirect is not followed: a credential in a header of its own would go along to wherever it points. So the
+    destination got nothing, and an export that counts it as delivered loses the data without a word.
+    """
+    status = response.status_code
+    if 200 <= status < 300:
+        return None
+    if 300 <= status < 400:
+        host = host_of(response.headers.get("location")) or "another address"
+        return f"HTTP {status}: the destination sends us on to {host}. Enter the address it really answers at."
+    return f"HTTP {status}"
 
 
 # Schemas
@@ -414,42 +458,32 @@ async def test_destination(request: Request, auth: AuthAdminDep, destination_id:
         if not dest:
             raise HTTPException(status_code=404, detail=f"Destination '{destination_id}' not found")
 
-        # Build request headers based on auth type
-        headers: Dict[str, str] = {"User-Agent": "CIRIS-Telemetry-Exporter/1.0"}
-        auth_type = dest.get("auth_type", "none")
-        auth_value = dest.get("auth_value")
-
-        if auth_type == "bearer" and auth_value:
-            headers["Authorization"] = f"Bearer {auth_value}"
-        elif auth_type == "basic" and auth_value:
-            import base64
-
-            encoded = base64.b64encode(auth_value.encode()).decode()
-            headers["Authorization"] = f"Basic {encoded}"
-        elif auth_type == "header" and auth_value:
-            header_name = dest.get("auth_header", "X-API-Key")
-            headers[header_name] = auth_value
-
-        # Test connectivity
         endpoint = dest.get("endpoint", "")
         start_time = datetime.now(timezone.utc)
 
         async with httpx.AsyncClient(timeout=10.0, verify=shared_ssl_context()) as client:
             try:
+                headers = {"User-Agent": "CIRIS-Telemetry-Exporter/1.0", **credential_header(dest)}
                 # Use HEAD request if possible, fall back to GET
-                response = await client.head(endpoint, headers=headers, follow_redirects=True)
+                response = await client.head(endpoint, headers=headers)
                 if response.status_code == 405:  # Method not allowed, try GET
-                    response = await client.get(endpoint, headers=headers, follow_redirects=True)
+                    response = await client.get(endpoint, headers=headers)
 
                 latency = (datetime.now(timezone.utc) - start_time).total_seconds() * 1000
 
-                success = 200 <= response.status_code < 400
+                refusal = refusal_of(response)
                 result = TestResult(
-                    success=success,
+                    success=refusal is None,
                     status_code=response.status_code,
-                    message=f"Connection {'successful' if success else 'failed'} with status {response.status_code}",
+                    message=(
+                        f"Connection failed. {refusal}"
+                        if refusal
+                        else f"Connection successful with status {response.status_code}"
+                    ),
                     latency_ms=round(latency, 2),
                 )
+            except CredentialNotSendable as e:
+                result = TestResult(success=False, status_code=None, message=str(e), latency_ms=None)
             except httpx.TimeoutException:
                 result = TestResult(success=False, status_code=None, message="Connection timed out", latency_ms=None)
             except httpx.ConnectError as e:

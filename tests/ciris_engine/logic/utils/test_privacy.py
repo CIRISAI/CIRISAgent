@@ -1,5 +1,7 @@
 import hashlib
 
+import pytest
+
 from ciris_engine.logic.utils.privacy import (
     REDACTED_EMAIL,
     REDACTED_MENTION,
@@ -146,3 +148,15 @@ class TestHashingUtils:
         assert not proof3.matches_stored
         assert proof3.actual_matches_stored
         assert not proof3.claimed_matches_actual
+
+
+class TestNamesInEveryScript:
+    @pytest.mark.parametrize(
+        "name", ["செல்வகுமார்", "राजेश कुमार", "সুমন", "สมชาย ใจดี", "አበበ ከበደ", "José Pérez", "O’Brien", "Anne-Marie"]
+    )
+    def test_nothing_of_a_name_stays(self, name: str) -> None:
+        """A vowel sign ends `\\w+`: of a Tamil name everything after its first letter stayed (#953)."""
+        assert redact_personal_info(f"My name is {name}.") == f"My name is {REDACTED_NAME}."
+
+    def test_the_sentence_after_the_name_stays(self) -> None:
+        assert redact_personal_info("I am Ana, and I like tea") == f"I am {REDACTED_NAME}, and I like tea"

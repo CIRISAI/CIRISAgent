@@ -18,6 +18,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Deque, Dict, List, Optional, Tuple
 
+from ciris_engine.logic.secrets.in_chat import REFERENCE
 from ciris_engine.logic.secrets.service import SecretsService
 from ciris_engine.logic.services.base_service import BaseService
 from ciris_engine.logic.utils.jsondict_helpers import get_str
@@ -38,6 +39,7 @@ from ciris_engine.schemas.runtime.enums import ServiceType
 from ciris_engine.schemas.services.budget_envelope import (
     PROPOSAL_METADATA_KEY,
     PROPOSAL_TICKET_STATUS,
+    PROPOSED_BY_AGENT,
     REQUESTED_BUDGET_METADATA_KEY,
     RESERVED_TICKET_METADATA_KEYS,
     RequestedBudget,
@@ -195,36 +197,34 @@ class CoreToolService(BaseService, ToolService):
         )
 
     async def _recall_secret(self, params: ToolParameters) -> ToolResult:
-        """Recall a secret by UUID."""
+        """Say whether a key is still there, and how to use it. Never the key itself (CIRISAgent#940).
+
+        A key is for the service it opens, not for the model, and only for the person who wrote it. The task id is the
+        one the tool handler set, so the person comes from the task and not from the model.
+        """
+        secret_uuid = get_str(params, "secret_uuid", "").strip()
+        if whole := REFERENCE.fullmatch(secret_uuid):
+            secret_uuid = whole.group(1)
+        if not secret_uuid:
+            return ToolResult(success=False, error="secret_uuid is required")
+        person = self._task_user_id(get_str(params, "task_id", "") or None)
         try:
-            secret_uuid_val = get_str(params, "secret_uuid", "")
-            purpose = params.get("purpose", "No purpose specified")
-            decrypt = params.get("decrypt", False)
-
-            if not secret_uuid_val:
-                return ToolResult(success=False, error="secret_uuid is required")
-
-            # Retrieve the secret
-            if decrypt:
-                value = await self.secrets_service.retrieve_secret(secret_uuid_val)
-                if value is None:
-                    return ToolResult(success=False, error=f"Secret {secret_uuid_val} not found")
-                self._secrets_retrieved += 1  # Track successful retrieval
-                result_data = {"value": value, "decrypted": True}
-            else:
-                # Just verify it exists
-                # Just check if it exists by trying to retrieve
-                value = await self.secrets_service.retrieve_secret(secret_uuid_val)
-                if value is None:
-                    return ToolResult(success=False, error=f"Secret {secret_uuid_val} not found")
-                self._secrets_retrieved += 1  # Track successful retrieval
-                result_data = {"exists": True, "decrypted": False}
-
-            return ToolResult(success=True, data=result_data)
-
+            reference = await self.secrets_service.reference_for(secret_uuid, person)
         except Exception as e:
-            logger.error(f"Error recalling secret: {e}")
-            return ToolResult(success=False, error=str(e))
+            logger.error(f"Error looking for a secret: {type(e).__name__}")
+            return ToolResult(success=False, error="The key could not be looked up.")
+        if reference is None:
+            return ToolResult(success=False, error="There is no such key from the person this task is for.")
+        self._secrets_retrieved += 1
+        return ToolResult(
+            success=True,
+            data={
+                "exists": True,
+                "reference": reference,
+                "how_to_use": "Put the reference into the parameter of the tool that needs the key. "
+                "The key is filled in when that tool runs; you never see it.",
+            },
+        )
 
     async def _update_secrets_filter(self, params: ToolParameters) -> ToolResult:
         """Update secrets filter configuration."""
@@ -760,7 +760,7 @@ class CoreToolService(BaseService, ToolService):
                 origin_task_id=origin_task_id,
                 origin_thought_id=origin_thought_id,
                 proposed_at=now,
-                proposed_by="agent",
+                proposed_by=PROPOSED_BY_AGENT,
                 goal_description=goal_description,
             )
             metadata[PROPOSAL_METADATA_KEY] = proposal.model_dump(mode="json")
@@ -962,22 +962,19 @@ class CoreToolService(BaseService, ToolService):
         if tool_name == "recall_secret":
             return ToolInfo(
                 name="recall_secret",
-                description="Recall a stored secret by UUID",
+                description="Check that a key somebody wrote in the chat is still there, and get the reference to use it with. "
+                "Never returns the key",
                 parameters=ToolParameterSchema(
                     type="object",
                     properties={
-                        "secret_uuid": {"type": "string", "description": "UUID of the secret to recall"},
-                        "purpose": {"type": "string", "description": "Why the secret is needed (for audit)"},
-                        "decrypt": {
-                            "type": "boolean",
-                            "description": "Whether to decrypt the secret value",
-                            "default": False,
-                        },
+                        "secret_uuid": {"type": "string", "description": "The UUID in {SECRET:<uuid>:...}"},
+                        "purpose": {"type": "string", "description": "What the key is needed for"},
                     },
                     required=["secret_uuid", "purpose"],
                 ),
                 category="security",
-                when_to_use="When you need to retrieve a previously stored secret value",
+                when_to_use="Before using a key from earlier in the chat. To use one, pass its reference, "
+                "{SECRET:...}, to the tool that needs it",
             )
         elif tool_name == "update_secrets_filter":
             return ToolInfo(
@@ -1013,7 +1010,7 @@ class CoreToolService(BaseService, ToolService):
                 name="create_ticket",
                 description=(
                     "File a new ticket: any work item, request or incident a user asks you to record "
-                    "(for example \"the lobby display is frozen\"), or work you cannot do now. This is "
+                    '(for example "the lobby display is frozen"), or work you cannot do now. This is '
                     "the only tool that opens a ticket. Every new ticket is a PROPOSAL — it will NOT "
                     "run until a human approves it. Every field you fill in is part of the ticket and is "
                     "shown to everyone who can read tickets."

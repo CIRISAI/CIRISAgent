@@ -9,6 +9,7 @@ from ciris_engine.schemas.runtime.contexts import DispatchContext
 from ciris_engine.schemas.runtime.enums import HandlerActionType, ThoughtStatus
 from ciris_engine.schemas.runtime.models import Thought
 from ciris_engine.schemas.services.graph_core import GraphScope
+from ciris_engine.schemas.services.operations import REASON_NOTHING_STORED
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +33,7 @@ class ForgetHandler(BaseActionHandler):
                 logger.error(f"ForgetHandler: Invalid params dict: {e}")
                 follow_up_content = self._localized_followup(
                     "forget_invalid_params_followup",
-                    default=f"This is a follow-up thought from a FORGET action performed on parent task {thought.source_task_id}. FORGET action failed: Invalid parameters. {e}. If the task is now resolved, the next step may be to mark the parent task complete with COMPLETE_TASK.",
+                    default=f"This is a follow-up thought from a FORGET action performed on parent task {thought.source_task_id}. FORGET action failed: Invalid parameters. {e}. If the task is now resolved, the next step may be to mark the parent task complete with TASK_COMPLETE.",
                     task_id=thought.source_task_id,
                     error=str(e),
                 )
@@ -51,7 +52,7 @@ class ForgetHandler(BaseActionHandler):
             logger.info("ForgetHandler: Permission denied or WA required for forget operation. Creating deferral.")
             follow_up_content = self._localized_followup(
                 "forget_not_permitted_followup",
-                default=f"This is a follow-up thought from a FORGET action performed on parent task {thought.source_task_id}. FORGET action was not permitted. If the task is now resolved, the next step may be to mark the parent task complete with COMPLETE_TASK.",
+                default=f"This is a follow-up thought from a FORGET action performed on parent task {thought.source_task_id}. FORGET action was not permitted. If the task is now resolved, the next step may be to mark the parent task complete with TASK_COMPLETE.",
                 task_id=thought.source_task_id,
             )
 
@@ -73,7 +74,15 @@ class ForgetHandler(BaseActionHandler):
         if success:
             follow_up_content = self._localized_followup(
                 "forget_success_followup",
-                default=f"This is a follow-up thought from a FORGET action performed on parent task {thought.source_task_id}. Successfully forgot key '{node.id}' in scope {node.scope.value}. If the task is now resolved, the next step may be to mark the parent task complete with COMPLETE_TASK.",
+                default=f"This is a follow-up thought from a FORGET action performed on parent task {thought.source_task_id}. Successfully forgot key '{node.id}' in scope {node.scope.value}. If the task is now resolved, the next step may be to mark the parent task complete with TASK_COMPLETE.",
+                task_id=thought.source_task_id,
+                key=node.id,
+                scope=node.scope.value,
+            )
+        elif forget_result.reason == REASON_NOTHING_STORED:
+            follow_up_content = self._localized_followup(
+                "forget_not_found_followup",
+                default=f"This is a follow-up thought from a FORGET action performed on parent task {thought.source_task_id}. Nothing was stored under key '{node.id}' in scope {node.scope.value}, so nothing was deleted. If the task is now resolved, the next step may be to mark the parent task complete with TASK_COMPLETE.",
                 task_id=thought.source_task_id,
                 key=node.id,
                 scope=node.scope.value,
@@ -81,7 +90,7 @@ class ForgetHandler(BaseActionHandler):
         else:
             follow_up_content = self._localized_followup(
                 "forget_failure_followup",
-                default=f"This is a follow-up thought from a FORGET action performed on parent task {thought.source_task_id}. Failed to forget key '{node.id}' in scope {node.scope.value}. If the task is now resolved, the next step may be to mark the parent task complete with COMPLETE_TASK.",
+                default=f"This is a follow-up thought from a FORGET action performed on parent task {thought.source_task_id}. Failed to forget key '{node.id}' in scope {node.scope.value}. If the task is now resolved, the next step may be to mark the parent task complete with TASK_COMPLETE.",
                 task_id=thought.source_task_id,
                 key=node.id,
                 scope=node.scope.value,

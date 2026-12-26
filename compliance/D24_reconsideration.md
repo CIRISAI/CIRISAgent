@@ -80,7 +80,6 @@ This is one of the most concretely implemented dimensions in CIRIS. The canonica
 
 **Policy text.**
 - `ciris_engine/data/localized/accord_1.2b_en.txt:294` — Deferral Package (context, dilemma, analysis, rationale) — the formal reconsideration artifact
-- `ciris_engine/data/agent_experience.txt:60` — "Changes > 20% variance trigger reconsideration"
 - `ciris_engine/logic/runtime/README.md:192` — "< 20% variance or reconsideration" trigger documented
 - `ciris_engine/logic/conscience/README.md:64` — high-entropy input example suggesting reconsideration
 - `ciris_engine/logic/conscience/README.md:291` — `"reconsiderations_suggested": counter` (telemetry)

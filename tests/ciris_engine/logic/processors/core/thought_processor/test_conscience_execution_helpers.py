@@ -109,7 +109,7 @@ class TestCreatePonderFallbackAction:
         )
 
         questions = result.action_parameters.questions
-        assert "bypass conscience failed" in questions[1]
+        assert "conscience failed" in questions[1]
 
     def test_rationale_includes_entry_name(self, phase):
         """Test that rationale includes the conscience entry name."""

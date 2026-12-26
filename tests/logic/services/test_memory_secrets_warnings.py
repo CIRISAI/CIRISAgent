@@ -10,9 +10,12 @@ from ciris_engine.logic.services.graph.memory_service import LocalGraphMemorySer
 from ciris_engine.schemas.services.graph_core import GraphNode, GraphNodeAttributes, GraphScope, NodeType
 
 
+MADE_UP_KEY = "sk-proj-" + "Ab3dEf6hIj9kLm2nOp5qRs8tUv1wXy4z" * 2
+
+
 @pytest.mark.asyncio
-async def test_memorize_warns_when_secrets_service_none(caplog, tmp_path):
-    """Test that _process_secrets_for_memorize logs warning when secrets_service is None."""
+async def test_without_the_store_a_key_is_left_out_and_that_is_said(caplog, tmp_path):
+    """No secrets service, and a key in what is memorized: it is not written down in plain, and a warning says so."""
     # Create memory service WITHOUT secrets_service
     db_path = str(tmp_path / "test.db")
     time_service = MagicMock()
@@ -30,12 +33,7 @@ async def test_memorize_warns_when_secrets_service_none(caplog, tmp_path):
         id="test_node",
         type=NodeType.CONCEPT,
         scope=GraphScope.LOCAL,
-        attributes=GraphNodeAttributes(
-            created_at=datetime.now(timezone.utc),
-            updated_at=datetime.now(timezone.utc),
-            created_by="test",
-            tags=["test"],
-        ),
+        attributes={"note": f"Her key is {MADE_UP_KEY}, for the pictures", "created_by": "test"},
         updated_by="test",
         updated_at=datetime.now(timezone.utc),
     )
@@ -46,6 +44,8 @@ async def test_memorize_warns_when_secrets_service_none(caplog, tmp_path):
 
     # Verify success
     assert result.status.value == "ok"
+    kept = str((await memory_service._process_secrets_for_memorize(node)).attributes)
+    assert MADE_UP_KEY not in kept and "for the pictures" in kept
 
     # Verify warning was logged
     assert any(

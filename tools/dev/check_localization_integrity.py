@@ -19,6 +19,8 @@ corpus, not hypothesized (CIRISAgent#952):
        a missing substitution or a KeyError at format time. 197 instances.
     7. Cross-script bleed — a value substantially in another language's script,
        e.g. pa.json carrying whole Bengali values.
+    8. A leftover "[EN]" before a text nobody translated. 345 instances in four
+       languages, on screens people use.
 
   WARNING (exit 0 by default; exit 1 under --strict):
     3. Stray out-of-script codepoints (a few characters, not a whole value).
@@ -425,6 +427,15 @@ def check_placeholders(lang: str, loc: Dict[str, str], en: Dict[str, str], allow
     return out
 
 
+def check_markers(lang: str, loc: Dict[str, str], en: Dict[str, str]) -> List[Finding]:
+    """ERROR 8: the ``[EN]`` a script puts before a text nobody has translated yet, left in for people to read."""
+    return [
+        Finding(LEVEL_ERROR, lang, "untranslated-marker", key, f"still marked as not translated: {value[:60]}")
+        for key, value in loc.items()
+        if "[EN]" in value and "[EN]" not in en.get(key, "")
+    ]
+
+
 def check_script(lang: str, loc: Dict[str, str], en: Dict[str, str], native: Set[str]) -> List[Finding]:
     """ERROR 7 / WARN 3: cross-script bleed, and stray out-of-script codepoints."""
     out: List[Finding] = []
@@ -697,6 +708,7 @@ def main() -> int:
         hist = script_histogram(list(loc.values()))
         native = native_scripts(hist)
         findings += check_placeholders(lang, loc, en, allow.get(lang, set()))
+        findings += check_markers(lang, loc, en)
         findings += check_script(lang, loc, en, native)
         findings += check_alphabet(lang, loc, en)
         findings += check_latin(lang, loc, en, en_common, native, dominant_script(hist))

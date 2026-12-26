@@ -27,7 +27,6 @@ from .identity_update_tests import IdentityUpdateTests
 from .mcp_tests import MCPTests
 from .message_id_debug_test import MessageIDDebugTests
 from .multi_occurrence_tests import MultiOccurrenceTestModule
-from .partnership_tests import PartnershipTests
 from .play_live_tests import PlayLiveTests
 from .sdk_tests import SDKTestModule
 from .solitude_live_tests import SolitudeLiveTests
@@ -59,7 +58,6 @@ __all__ = [
     "DSARTests",
     "DSARMultiSourceTests",
     "DSARTicketWorkflowTests",
-    "PartnershipTests",
     "BillingTests",
     "FilterTestModule",
     "MultiOccurrenceTestModule",

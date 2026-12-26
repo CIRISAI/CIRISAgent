@@ -7,6 +7,7 @@ from ciris_engine.logic import persistence
 from ciris_engine.logic.infrastructure.handlers.base_handler import ActionHandlerDependencies, BaseActionHandler
 from ciris_engine.logic.infrastructure.handlers.exceptions import FollowUpCreationError
 from ciris_engine.logic.infrastructure.handlers.shared_helpers import has_valid_adapter_prefix
+from ciris_engine.logic.secrets.in_chat import for_people
 from ciris_engine.logic.utils.channel_utils import extract_channel_id
 from ciris_engine.schemas.actions import SpeakParams
 from ciris_engine.schemas.dma.results import ActionSelectionDMAResult
@@ -110,14 +111,14 @@ class SpeakHandler(BaseActionHandler):
         thought_id = thought.thought_id
 
         try:
-            processed_result = await self._decapsulate_secrets_in_params(result, "speak", thought_id)
+            # No key is filled in here: what the assistant says never holds one (CIRISAgent#940).
 
             # Debug logging for channel context
-            if hasattr(processed_result.action_parameters, "get"):
-                channel_ctx = processed_result.action_parameters.get("channel_context", "None")
+            if hasattr(result.action_parameters, "get"):
+                channel_ctx = result.action_parameters.get("channel_context", "None")
                 logger.info(f"SPEAK: Received action_parameters dict with channel_context: {channel_ctx}")
 
-            return self._validate_and_convert_params(processed_result.action_parameters, SpeakParams)
+            return self._validate_and_convert_params(result.action_parameters, SpeakParams)
 
         except Exception as e:
             await self._handle_error(HandlerActionType.SPEAK, dispatch_context, thought_id, e)
@@ -166,11 +167,11 @@ class SpeakHandler(BaseActionHandler):
         return _normalize_channel_id(channel_id, thought)
 
     def _extract_content_string(self, params: SpeakParams) -> str:
-        """Extract string content from params."""
+        """What to send: the content as text, with a reference to a key shown as what it stands for."""
         if hasattr(params.content, "attributes"):
             text = params.content.attributes.get("text", str(params.content))
-            return str(text)  # Ensure we return str
-        return str(params.content)
+            return for_people(str(text))
+        return for_people(str(params.content))
 
     async def _inject_error_message(self, channel_id: str) -> None:
         """Inject an error message into the channel on SPEAK failure."""

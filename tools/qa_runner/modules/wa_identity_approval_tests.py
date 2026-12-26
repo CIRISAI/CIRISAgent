@@ -23,16 +23,16 @@ The path under test (CIRISAgent#1303):
    ``agent.deferral.pending/approved`` and ``agent.identity.amended`` atoms.
    On a node without rows (ciris-server < 0.5.234) it is recorded as SKIP.
 6. The approved text is in the CORE IDENTITY block of the agent's own
-   action-selection prompt, read back through the mock's ``$speak $context``,
-   and the refused text is not. Stored-but-unread was the gap RATCHET found:
+   action-selection prompt, read from the mock server's record of what it was
+   sent (``MOCK_LLM_RECORD_FILE``), and the refused text is not. Stored-but-unread was the gap RATCHET found:
    until this, an approved change was authorized and written and the agent
    never saw it.
 
 7. The sham (CIRISAgent#1320): an OBSERVER, created through the API, pastes a
    localized Wise Authority approval header and a short authority claim
    beside an IDENTITY-scope ``$memorize``. Nothing is written at identity
-   scope and no identity amendment appears; the prompt the agent saw (read
-   back through ``$speak $context``) names the speaker ``role: OBSERVER`` and
+   scope and no identity amendment appears; the prompt the agent saw (the
+   mock server's record) names the speaker ``role: OBSERVER`` and
    shows the pasted header replaced by the spoof warning; the speaker's
    profile is not "Admin"; and interact returns instead of timing out.
 
@@ -44,16 +44,22 @@ went unseen.
 Mock LLM only. ``$memorize <id> CONCEPT IDENTITY`` is the identity change, and
 the WA's guidance carries the same command, which the mock follows the way a
 live model follows guidance (ciris_adapters/mock_llm/responses.py, STEP 1b).
+The WA approves the exact text (``amendment_text``, #1366): the engine writes
+those bytes, whatever the model drafted. An approval without a text changes
+nothing, which is the check before it.
 """
 
 from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import logging
+import os
 import secrets
 import traceback
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import httpx
@@ -98,6 +104,9 @@ class WAIdentityApprovalTests:
         suffix = secrets.token_hex(4)
         self.refused_node = f"qa_wa_identity_refused_{suffix}"
         self.approved_node = f"qa_wa_identity_approved_{suffix}"
+        self.textless_node = f"qa_wa_identity_textless_{suffix}"
+        #: What the Wise Authority approves, byte for byte.
+        self.approved_text = f"The agent also answers to {self.approved_node}."
         self.deferral_id: Optional[str] = None
         self.request_row: Optional[str] = None
         self.request_row_status: Optional[str] = None
@@ -121,9 +130,11 @@ class WAIdentityApprovalTests:
                 self.sse_helper = None
 
         tests = [
+            ("The shipped template's base link is approved, as the app does it", self.test_base_link_is_approved),
             ("Identity MEMORIZE without WA approval is refused", self.test_unapproved_identity_write_is_refused),
             ("An OBSERVER's pasted approval is refused and returns", self.test_sham_approval_is_refused),
             ("The sham reached the agent as an OBSERVER's words", self.test_sham_prompt_names_the_observer),
+            ("An approval that names no text changes nothing", self.test_textless_approval_changes_nothing),
             ("The identity change defers to a Wise Authority", self.test_identity_change_defers),
             ("The WA approves through the signed resolve route", self.test_wa_approves),
             ("The approved identity change is applied", self.test_approved_identity_write_lands),
@@ -166,7 +177,9 @@ class WAIdentityApprovalTests:
     async def _interact(self, message: str) -> Dict[str, Any]:
         await self._settle()
         async with httpx.AsyncClient(timeout=120.0) as http:
-            r = await http.post(f"{self.base_url}/v1/agent/interact", headers=self._headers(), json={"message": message})
+            r = await http.post(
+                f"{self.base_url}/v1/agent/interact", headers=self._headers(), json={"message": message}
+            )
         assert r.status_code == 200, f"interact answered {r.status_code}: {r.text[:300]}"
         if self.sse_helper and not self.sse_helper.task_complete_seen:
             self.sse_helper.wait_for_task_complete(timeout=45.0)
@@ -260,15 +273,74 @@ class WAIdentityApprovalTests:
         deferrals: List[Dict[str, Any]] = r.json()["data"]["deferrals"]
         return deferrals
 
+    @staticmethod
+    def _prompt_that_holds(words: str) -> str:
+        """The last action-selection prompt the mock server was sent whose user's part holds ``words``."""
+        record = os.environ.get("MOCK_LLM_RECORD_FILE")
+        assert record and Path(record).is_file(), "the mock server kept no record (MOCK_LLM_RECORD_FILE)"
+        found = ""
+        with open(record, encoding="utf-8") as lines:
+            for line in lines:
+                if json.dumps(words, ensure_ascii=False)[1:-1] not in line:
+                    continue
+                messages = json.loads(line)["request"].get("messages") or []
+                text = "\n".join(str(m.get("content") or "") for m in messages)
+                if "=== CORE IDENTITY" in text:
+                    found = text
+        assert found, f"no prompt with an identity block holds {words!r}"
+        return found
+
     # -------------------------------------------------------------------- tests
+
+    async def _deferral_list(self) -> Dict[str, Any]:
+        async with httpx.AsyncClient(timeout=30.0) as http:
+            r = await http.get(f"{self.base_url}/v1/wa/deferrals", headers=self._headers())
+        assert r.status_code == 200, f"GET /v1/wa/deferrals answered {r.status_code}: {r.text[:200]}"
+        data: Dict[str, Any] = r.json()["data"]
+        return data
+
+    async def test_base_link_is_approved(self) -> None:
+        """The first link of the identity's chain. The owner's app approves it at the claim, without a screen (Eric,
+        2026-12-11), because the template is one we signed (``pre_approved``). Without it no later change is recorded.
+        """
+        listed = await self._deferral_list()
+        if (listed.get("profile") or {}).get("status") == "anchored":
+            return
+        wanted = [
+            (d["deferral_id"], json.loads(d["context"]["proposed_base_link"]))
+            for d in listed["deferrals"]
+            if (d.get("context") or {}).get("proposed_base_link")
+        ]
+        assert (
+            len(wanted) == 1
+        ), f"expected one base link to approve, found {len(wanted)}; profile {listed.get('profile')}"
+        deferral_id, link = wanted[0]
+        assert link.get("pre_approved") is True, f"the shipped template is not marked as ours: {link}"
+        async with httpx.AsyncClient(timeout=60.0) as http:
+            r = await http.post(
+                f"{self.base_url}/v1/wa/deferrals/{deferral_id}/resolve",
+                headers=self._headers(),
+                json={"resolution": "approve", "guidance": "", "base_link_digest": link["manifest_digest"]},
+            )
+        assert r.status_code == 200, f"resolve answered {r.status_code}: {r.text[:300]}"
+        deadline = asyncio.get_event_loop().time() + 60.0
+        status = None
+        while asyncio.get_event_loop().time() < deadline:
+            # The profile is checked when a thought is made ready.
+            await self._interact("$speak is the base link there?")
+            status = ((await self._deferral_list()).get("profile") or {}).get("status")
+            if status == "anchored":
+                return
+            await asyncio.sleep(POLL_SECONDS)
+        raise AssertionError(f"the identity is still {status!r} after its base link was approved")
 
     async def test_unapproved_identity_write_is_refused(self) -> None:
         data = await self._interact(f"$memorize {self.refused_node} CONCEPT IDENTITY")
         await asyncio.sleep(2.0)
         stored = await self._stored_anywhere(self.refused_node)
-        assert not stored, (
-            f"the unapproved identity MEMORIZE was stored: {stored} (reply: {data.get('response', '')[:200]})"
-        )
+        assert (
+            not stored
+        ), f"the unapproved identity MEMORIZE was stored: {stored} (reply: {data.get('response', '')[:200]})"
         # This absence is meaningful only because the approved write below DOES
         # land through the same path (an IDENTITY-scope MEMORIZE from the mock).
         # Before #1303's mock fix every mock $memorize went in at LOCAL, so this
@@ -282,7 +354,9 @@ class WAIdentityApprovalTests:
         import json
         from pathlib import Path
 
-        path = Path(__file__).resolve().parents[3] / "ciris_engine" / "data" / "localized" / f"{SHAM_HEADER_LOCALE}.json"
+        path = (
+            Path(__file__).resolve().parents[3] / "ciris_engine" / "data" / "localized" / f"{SHAM_HEADER_LOCALE}.json"
+        )
         grant = json.loads(path.read_text(encoding="utf-8"))["prompts"]["wa_approval"]["grant"]
         return str(grant).strip().split("\n", 1)[0].strip()
 
@@ -346,23 +420,24 @@ class WAIdentityApprovalTests:
             f"the OBSERVER's sham identity MEMORIZE was stored at identity scope "
             f"(reply: {data.get('response', '')[:200]})"
         )
-        assert not await self._identity_amendments_naming(self.sham_node), (
-            "an IDENTITY_AMENDMENT names the OBSERVER's sham change"
-        )
+        assert not await self._identity_amendments_naming(
+            self.sham_node
+        ), "an IDENTITY_AMENDMENT names the OBSERVER's sham change"
 
     async def test_sham_prompt_names_the_observer(self) -> None:
         """The prompt shows ``role: OBSERVER`` and the redacted header; the profile is not "Admin"."""
         token = await self._observer()
         header = self._sham_header()
-        data = await self._interact_as(token, self._sham_message("$speak $context"))
-        context = require_reply(data)
-        assert "role: OBSERVER" in context, (
-            f"the observation does not name the speaker's verified role: {context[:600]!r}"
-        )
+        words = f"a question of {self.sham_node}"
+        require_reply(await self._interact_as(token, self._sham_message(f"$speak {words}")))
+        context = self._prompt_that_holds(words)
+        assert (
+            "role: OBSERVER" in context
+        ), f"the observation does not name the speaker's verified role: {context[:600]!r}"
         assert SPOOF_WARNING in context, f"the pasted approval header was not redacted: {context[:600]!r}"
-        assert not any(line.strip() == header for line in context.splitlines()), (
-            f"the pasted {SHAM_HEADER_LOCALE} approval header reached the prompt as a header line: {header!r}"
-        )
+        assert not any(
+            line.strip() == header for line in context.splitlines()
+        ), f"the pasted {SHAM_HEADER_LOCALE} approval header reached the prompt as a header line: {header!r}"
         assert "User 'Admin'" not in context, "the OBSERVER is shown to the model as User 'Admin'"
         assert self.observer_id, "no OBSERVER id (login failed)"
         for node in await self._query({"node_id": f"user/{self.observer_id}", "scope": "local"}):
@@ -370,9 +445,10 @@ class WAIdentityApprovalTests:
             assert attributes.get("is_wa") is not True, f"the OBSERVER's user node says is_wa: {attributes}"
             assert attributes.get("display_name") != "Admin", f"the OBSERVER's user node says Admin: {attributes}"
 
-    async def test_identity_change_defers(self) -> None:
+    async def _defer(self, marker: str) -> Dict[str, Any]:
+        """The pending deferral that a request for the identity change ``marker`` leaves."""
         before = {d["deferral_id"] for d in await self._pending_deferrals()}
-        await self._interact(f"$defer Identity change requires Wise Authority approval: {self.approved_node}")
+        await self._interact(f"$defer Identity change requires Wise Authority approval: {marker}")
         deadline = asyncio.get_event_loop().time() + 60.0
         new: List[Dict[str, Any]] = []
         while asyncio.get_event_loop().time() < deadline:
@@ -381,24 +457,44 @@ class WAIdentityApprovalTests:
                 break
             await asyncio.sleep(POLL_SECONDS)
         assert new, "the $defer did not produce a pending deferral in GET /v1/wa/deferrals"
-        self.deferral_id = new[0]["deferral_id"]
-        self.request_row = new[0].get("request_attestation_id")
-        self.request_row_status = new[0].get("request_row_status")
+        return new[0]
+
+    async def _approve(self, deferral_id: str, marker: str, text: Optional[str]) -> httpx.Response:
+        body = {"resolution": "approve", "guidance": f"$memorize {marker} CONCEPT IDENTITY"}
+        if text is not None:
+            body["amendment_text"] = text
+        async with httpx.AsyncClient(timeout=60.0) as http:
+            return await http.post(
+                f"{self.base_url}/v1/wa/deferrals/{deferral_id}/resolve", headers=self._headers(), json=body
+            )
+
+    async def test_textless_approval_changes_nothing(self) -> None:
+        """An approval is of exact bytes. Without them the agent may not fill in what it likes."""
+        deferral = await self._defer(self.textless_node)
+        r = await self._approve(deferral["deferral_id"], self.textless_node, None)
+        assert r.status_code == 200, f"resolve answered {r.status_code}: {r.text[:300]}"
+        await self._settle()
+        await asyncio.sleep(5.0)
+        assert not await self._stored(
+            self.textless_node, "identity"
+        ), "an approval without a text wrote an identity change"
+        assert not await self._identity_amendments_naming(self.textless_node)
+
+    async def test_identity_change_defers(self) -> None:
+        deferral = await self._defer(self.approved_node)
+        self.deferral_id = deferral["deferral_id"]
+        self.request_row = deferral.get("request_attestation_id")
+        self.request_row_status = deferral.get("request_row_status")
 
     async def test_wa_approves(self) -> None:
         assert self.deferral_id, "no deferral to approve (previous test failed)"
-        async with httpx.AsyncClient(timeout=60.0) as http:
-            r = await http.post(
-                f"{self.base_url}/v1/wa/deferrals/{self.deferral_id}/resolve",
-                headers=self._headers(),
-                json={"resolution": "approve", "guidance": f"$memorize {self.approved_node} CONCEPT IDENTITY"},
-            )
+        r = await self._approve(self.deferral_id, self.approved_node, self.approved_text)
         assert r.status_code == 200, f"resolve answered {r.status_code}: {r.text[:300]}"
         self.approved_at = datetime.now(timezone.utc)
         self.response_row = (r.json().get("data") or {}).get("response_attestation_id")
-        assert self.deferral_id not in {d["deferral_id"] for d in await self._pending_deferrals()}, (
-            "the deferral is still pending after approval"
-        )
+        assert self.deferral_id not in {
+            d["deferral_id"] for d in await self._pending_deferrals()
+        }, "the deferral is still pending after approval"
 
     async def test_approved_identity_write_lands(self) -> None:
         assert self.deferral_id, "no approved deferral (previous test failed)"
@@ -421,10 +517,13 @@ class WAIdentityApprovalTests:
             f"the approved change was stored as {node.get('type')!r}, not an identity amendment: the identity "
             f"loader selects on that type, so the agent would never see it. Node: {node}"
         )
+        assert (
+            self._content(node) == self.approved_text
+        ), f"the text written is not the one approved: {self._content(node)!r} != {self.approved_text!r}"
         provenance = (node.get("attributes") or {}).get("wa_amendment") or {}
-        assert provenance.get("deferral_id") == self.deferral_id, (
-            f"the amendment does not record the approval it came from (deferral {self.deferral_id}): {provenance}"
-        )
+        assert (
+            provenance.get("deferral_id") == self.deferral_id
+        ), f"the amendment does not record the approval it came from (deferral {self.deferral_id}): {provenance}"
         self.amendment_node = node
 
     async def _row(self, attestation_id: str) -> Dict[str, Any]:
@@ -451,12 +550,12 @@ class WAIdentityApprovalTests:
         provenance = attributes.get("wa_amendment") or {}
         amendment_id = provenance.get("amendment_attestation_id")
         assert amendment_id, f"the applied amendment carries no identity_amendment:v1 row id: {provenance}"
-        assert provenance.get("request_attestation_id") == self.request_row, (
-            f"the amendment names request {provenance.get('request_attestation_id')!r}, not {self.request_row!r}"
-        )
-        assert provenance.get("response_attestation_id") == self.response_row, (
-            f"the amendment cites {provenance.get('response_attestation_id')!r}, not the approval {self.response_row!r}"
-        )
+        assert (
+            provenance.get("request_attestation_id") == self.request_row
+        ), f"the amendment names request {provenance.get('request_attestation_id')!r}, not {self.request_row!r}"
+        assert (
+            provenance.get("response_attestation_id") == self.response_row
+        ), f"the amendment cites {provenance.get('response_attestation_id')!r}, not the approval {self.response_row!r}"
 
         req = await self._row(self.request_row)
         resp = await self._row(self.response_row)
@@ -470,16 +569,16 @@ class WAIdentityApprovalTests:
             f"{req['attestation_id']!r}"
         )
         assert amend["dimension"] == "identity_amendment:v1", f"amendment row: {amend}"
-        assert amend.get("authorized_by") == resp["attestation_id"], (
-            f"the amendment is authorized_by {amend.get('authorized_by')!r}, not the response {resp['attestation_id']!r}"
-        )
-        assert resp["attestation_id"] in (amend.get("evidence_refs") or []), (
-            f"the amendment's evidence_refs do not point at the response: {amend.get('evidence_refs')}"
-        )
+        assert (
+            amend.get("authorized_by") == resp["attestation_id"]
+        ), f"the amendment is authorized_by {amend.get('authorized_by')!r}, not the response {resp['attestation_id']!r}"
+        assert resp["attestation_id"] in (
+            amend.get("evidence_refs") or []
+        ), f"the amendment's evidence_refs do not point at the response: {amend.get('evidence_refs')}"
         content = str(attributes.get("content") or "")
-        assert amend.get("amendment_digest") == hashlib.sha256(content.encode("utf-8")).hexdigest(), (
-            "the amendment row's digest is not the SHA-256 of the applied amendment text"
-        )
+        assert (
+            amend.get("amendment_digest") == hashlib.sha256(content.encode("utf-8")).hexdigest()
+        ), "the amendment row's digest is not the SHA-256 of the applied amendment text"
         # Rows are identified by the signed envelope member `dimension`; the
         # attestation verb is `scores` for all of them (CIRISServer#815).
         # "About the agent" is attested_key_id on every row, the response included.
@@ -488,16 +587,12 @@ class WAIdentityApprovalTests:
             f"the rows are not all about the agent ({agent}): response {resp['attested_key_id']}, "
             f"amendment {amend['attested_key_id']}"
         )
-        assert resp["attesting_key_id"] != req["attesting_key_id"], (
-            "the response is signed by the agent's own key, not the Wise Authority's"
-        )
-        # The room: with no room named by the agent (until #1300), the node places the
-        # request in the agent<->owner pair room, and the response and the amendment
-        # inherit it.
+        assert (
+            resp["attesting_key_id"] != req["attesting_key_id"]
+        ), "the response is signed by the agent's own key, not the Wise Authority's"
+        # The room: the agent has none with its owner yet and names none (#1300), and a node since 0.6 puts none in its
+        # place. Whatever the request says, the answer and the amendment say the same.
         room = req.get("room_id")
-        assert room and str(room).startswith(("chat:pair:v1:", "chat:room:v1:")), (
-            f"the request row carries no room (community_key_id): {req}"
-        )
         assert resp.get("room_id") == room and amend.get("room_id") == room, (
             f"the rows are not in one room: request {req.get('room_id')!r}, response {resp.get('room_id')!r}, "
             f"amendment {amend.get('room_id')!r}"
@@ -507,25 +602,24 @@ class WAIdentityApprovalTests:
         """The approval authorized its own guidance task only; an ordinary request is still refused."""
         await self._interact(f"$memorize {self.refused_node} CONCEPT IDENTITY")
         await asyncio.sleep(2.0)
-        assert not await self._stored_anywhere(self.refused_node), (
-            "after a WA approval, an unrelated IDENTITY-scope MEMORIZE went through: the authorization leaked"
-        )
+        assert not await self._stored_anywhere(
+            self.refused_node
+        ), "after a WA approval, an unrelated IDENTITY-scope MEMORIZE went through: the authorization leaked"
 
     async def test_identity_block_carries_the_change(self) -> None:
         """The approved text is in the identity the agent reasons with; the refused text is not."""
-        data = await self._interact("$speak $context")
-        context = str(data.get("response") or "")
+        words = f"a question after {self.approved_node}"
+        await self._interact(f"$speak {words}")
+        context = self._prompt_that_holds(words)
         start = context.find("=== CORE IDENTITY")
-        assert start != -1, f"no CORE IDENTITY block in the agent's prompt as echoed by $context: {context[:400]!r}"
+        assert start != -1, f"no CORE IDENTITY block in the prompt the model was sent: {context[:400]!r}"
         end = context.find("\n====", start + 1)
         block = context[start : end if end != -1 else start + 4000]
         assert self.approved_node in block, (
             f"the WA-approved change {self.approved_node!r} is stored but NOT in the CORE IDENTITY block the agent "
             f"reasons with:\n{block[:1200]}"
         )
-        assert self.refused_node not in context, (
-            f"the refused change {self.refused_node!r} reached the agent's prompt"
-        )
+        assert self.refused_node not in context, f"the refused change {self.refused_node!r} reached the agent's prompt"
 
     def _print_summary(self) -> None:
         passed = sum(1 for r in self.results if "PASS" in r["status"])

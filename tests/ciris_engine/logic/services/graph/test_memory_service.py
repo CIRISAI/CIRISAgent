@@ -125,6 +125,31 @@ async def test_memory_service_forget(memory_service):
 
 
 @pytest.mark.asyncio
+async def test_forgetting_what_is_not_there_is_no_success(memory_service, monkeypatch):
+    """The answer was OK whether or not anything was deleted, and the agent told people it had forgotten."""
+    from ciris_engine.logic.persistence.models import graph as persistence
+    from ciris_engine.schemas.services.operations import REASON_NOTHING_STORED
+
+    def concept(node_id: str, scope: GraphScope) -> GraphNode:
+        return GraphNode(id=node_id, type=NodeType.CONCEPT, scope=scope, attributes=GraphNodeAttributes(created_by="u"))
+
+    never = await memory_service.forget(concept("never_stored", GraphScope.LOCAL))
+    assert (never.status, never.reason) == (MemoryOpStatus.ERROR, REASON_NOTHING_STORED)
+
+    kept = concept("kept", GraphScope.LOCAL)
+    await memory_service.memorize(kept)
+    elsewhere = await memory_service.forget(concept("kept", GraphScope.COMMUNITY))
+    assert (elsewhere.status, elsewhere.reason) == (MemoryOpStatus.ERROR, REASON_NOTHING_STORED)
+
+    # The store fails: delete_graph_node logs it and answers 0, as for a node that is not there.
+    with monkeypatch.context() as broken:
+        broken.setattr(persistence, "delete_graph_node", lambda *_: 0)
+        failed = await memory_service.forget(kept)
+    assert (failed.status, failed.reason) == (MemoryOpStatus.ERROR, None) and failed.error
+    assert len(await memory_service.recall(MemoryQuery(node_id="kept", scope=GraphScope.LOCAL))) == 1
+
+
+@pytest.mark.asyncio
 async def test_memory_service_search(memory_service):
     """Test searching nodes in memory."""
     # Store multiple nodes
@@ -205,7 +230,11 @@ async def test_metrics_written_in_one_clock_tick_are_all_kept(memory_service, mo
     )
     assert [r.status for r in results] == [MemoryOpStatus.OK] * 3
     monkeypatch.undo()
-    kept = [dp.value for dp in await memory_service.recall_timeseries(scope="local", hours=24) if dp.metric_name == "llm.tokens.used"]
+    kept = [
+        dp.value
+        for dp in await memory_service.recall_timeseries(scope="local", hours=24)
+        if dp.metric_name == "llm.tokens.used"
+    ]
     assert sorted(kept) == [10.0, 20.0, 30.0]
 
 
@@ -255,15 +284,20 @@ async def test_memory_service_status(memory_service):
 
 @pytest.mark.asyncio
 async def test_memory_service_secrets_integration(memory_service, secrets_service):
-    """Test that secrets are processed during memorize/recall."""
-    # Create node with potential secrets
+    """A key in what is memorized goes to the secrets service; a node without one does not cost a call."""
+    key = "sk-" + "a1B2c3D4" * 5  # of nobody
+    plain = GraphNode(
+        id="plain_node", type=NodeType.CONCEPT, scope=GraphScope.LOCAL, attributes={"content": "password: secret123"}
+    )
+    await memory_service.memorize(plain)
+    assert not secrets_service.process_incoming_text.called
+
     node = GraphNode(
         id="secret_node",
-        type=NodeType.CONFIG,
+        type=NodeType.CONCEPT,
         scope=GraphScope.LOCAL,
         attributes={
-            "content": "password: secret123",
-            "api_key": "sk-12345",
+            "content": f"use this: {key}",
             "created_by": "test_user",
             "created_at": datetime.now(timezone.utc).isoformat(),
             "updated_at": datetime.now(timezone.utc).isoformat(),

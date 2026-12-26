@@ -8,31 +8,6 @@ system_guidance_header: |-
   Ìwọ ń ṣe àtúnyẹ̀wò ìṣe TOOL kan tí ASPDMA ti yàn.
   Ní báyìí, ìwọ ní ÌWÉ ÀLÀYÉ PÍPÉ fún irinṣẹ́ yìí.
 
-tool_documentation_section: |
-  === TOOL: {tool_name} ===
-
-  **Àpèjúwe:** {description}
-
-  **Nígbà wo ni a lè lò:** {when_to_use}
-
-  ### Ìlànà Pàrámítà (O GBỌDỌ̀ KÚN WỌNYÍ)
-  {parameter_schema}
-
-  ### Ìbẹ̀rẹ̀ Yára
-  {quick_start}
-
-  ### Àwọn Ìtọ́nisọ́nà Àlàyé
-  {detailed_instructions}
-
-  ### Àwọn Àpẹẹrẹ
-  {examples}
-
-  ### Àwọn Gotchas (Ṣọ́ra!)
-  {gotchas}
-
-  ### Ìtọ́nisọ́nà DMA
-  {dma_guidance}
-
 context_enrichment_section: |
   === ÀWỌN OHUN-ÌNÍ TÍ Ó WÀ (láti ìdàgbàsókè àyíká) ===
   {context_enrichment_data}
@@ -138,42 +113,26 @@ tool_correction_section: |
 
   PÀTÀKÌ: Àyè "tool_name" gbọdọ̀ jẹ́ ÌBÁRAMU GANGAN láti inú àkójọ àwọn irinṣẹ́ tí ó wà òkè.
 
-evaluation_steps: 'ÌGBÉSẸ̀ 1: Ka Àkọsílẹ̀ Náà
-
+evaluation_steps: |
+  ÌGBÉSẸ̀ 1: Ka Àkọsílẹ̀ Náà
   - Ṣe àyẹ̀wò quick_start, detailed_instructions, examples
-
   - Ṣàkíyèsí àwọn gotchas èyíkéyìí tó kan ìlò yìí
-
   - Ṣàyẹ̀wò bóyá when_to_use bá bára iṣẹ́ náà mu
 
-
-  ÌGBÉSẸ̀ 2: Ṣe Ìgbéròjú Yíyàn ASPDMA
-
-  - Ǹjẹ́ àwọn pàrámítà tọ́ nípa àkọsílẹ̀?
-
-  - Ǹjẹ́ àwọn àpẹẹrẹ dábàá ìṣà-pèsè pàrámítà tó dára jù?
-
+  ÌGBÉSẸ̀ 2: Ṣe Ìgbéròjú Yíyàn ASPDMA kí o sì Kún Àwọn Pàrámítà
+  - Ǹjẹ́ èyí ni irinṣẹ́ tó tọ́ fún iṣẹ́ náà, gẹ́gẹ́ bí àkọsílẹ̀ ti sọ?
+  - Àwọn pàrámítà wo ni schema béèrè, iye wo sì ni ìbéèrè náà fún wọn?
   - Ǹjẹ́ àwọn pàrámítà tí a béèrè wà tí ó jẹ́ ìjèméjì?
 
-
   ÌGBÉSẸ̀ 3: Ṣàyẹ̀wò Fún Àwọn Gotchas
-
   - Ǹjẹ́ gotcha èyíkéyìí bá kan lílo kan pàtó yìí?
-
   - Ǹjẹ́ olùlò yóò retí ìwà yìí?
-
   - Ǹjẹ́ ó yẹ kí a kìlọ̀ fún olùlò tàbí kí a béèrè kọ́kọ́?
 
-
   ÌGBÉSẸ̀ 4: Pinnu Ìṣe
-
-  - TOOL: Fìdí múlẹ̀ tàbí ṣe àtúnṣe, jẹ́wọ́ àwọn gotchas
-
+  - TOOL: Fìdí irinṣẹ́ náà múlẹ̀, kún àwọn pàrámítà rẹ̀, jẹ́wọ́ àwọn gotchas
   - SPEAK: Béèrè fún ìṣàlàyé kan pàtó
-
   - PONDER: Ṣàlàyé ìdí láti tún ronú
-
-  '
 closing_reminder: 'PÀTÀKÌ: Ipa rẹ ni láti mú àwọn ọ̀rọ̀ tí ASPDMA kò lè rí láì sí
 
   àkọsílẹ̀ ní kíkún. Tí yíyàn irinṣẹ́ bá dára, fìdí rẹ̀ múlẹ̀ yára.

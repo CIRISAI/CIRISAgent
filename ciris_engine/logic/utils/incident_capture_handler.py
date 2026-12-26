@@ -82,7 +82,9 @@ class IncidentCaptureHandler(logging.Handler):
         self.setLevel(logging.WARNING)
 
         # Use a detailed format for dead letter messages
-        formatter = logging.Formatter(
+        from ciris_engine.logic.utils.logging_config import KeysHiddenFormatter
+
+        formatter = KeysHiddenFormatter(
             "%(asctime)s.%(msecs)03d - %(levelname)-8s - %(name)s - %(filename)s:%(lineno)d - %(message)s",
             datefmt="%Y-%m-%d %H:%M:%S",
         )
@@ -249,7 +251,9 @@ class IncidentCaptureHandler(logging.Handler):
                 correlation_keys.append(f"handler:{handler_name}")
 
             now_iso = self._time_service.now().isoformat().replace("+00:00", "Z")
-            message = record.getMessage()
+            from ciris_engine.logic.secrets.in_chat import hide_keys
+
+            message = hide_keys(record.getMessage())
             # persist's incident schema requires `title` to be non-empty.
             # Some log records have an empty message (e.g. record.msg=""
             # with no args); fall back to a level+component synthetic title
@@ -261,14 +265,8 @@ class IncidentCaptureHandler(logging.Handler):
             # stored it as TEXT and accepted the prefix, so the mismatch
             # was invisible until the Postgres backend exercised it.
             incident_id = str(uuid.uuid4())
-            exception_type = (
-                record.exc_info[0].__name__ if record.exc_info and record.exc_info[0] else None
-            )
-            stack_trace = (
-                "".join(traceback.format_exception(*record.exc_info))
-                if record.exc_info
-                else None
-            )
+            exception_type = record.exc_info[0].__name__ if record.exc_info and record.exc_info[0] else None
+            stack_trace = hide_keys("".join(traceback.format_exception(*record.exc_info))) if record.exc_info else None
 
             payload: dict[str, Any] = {
                 "incident_id": incident_id,

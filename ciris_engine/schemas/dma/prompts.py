@@ -82,7 +82,9 @@ class PromptCollection(BaseModel):
     # The DEFER policy — the action-tier outcome doctrine, routed out of the
     # inline Python literal by #974 step 0 (FSD/RESEARCH_PROMPT_OVERRIDES.md §11).
     action_params_defer_guidance: Optional[str] = Field(None, description="DEFER action policy/guidance")
-    reasoning_ambiguity_guidance: Optional[str] = Field(None, description="Reasoning guidance when the request is ambiguous")
+    reasoning_ambiguity_guidance: Optional[str] = Field(
+        None, description="Reasoning guidance when the request is ambiguous"
+    )
 
     # Special case prompts
     final_ponder_advisory: Optional[str] = Field(None, description="Final ponder advisory template")
@@ -109,6 +111,9 @@ class PromptCollection(BaseModel):
     scope_convention: Optional[str] = Field(None, description="Graph scope table (MSASPDMA)")
     memory_prohibitions: Optional[str] = Field(None, description="What must not be written (MSASPDMA)")
     tool_correction_section: Optional[str] = Field(None, description="Tool correction-mode guidance (TSASPDMA)")
+    context_enrichment_section: Optional[str] = Field(
+        None, description="The frame around what the context tools returned (TSASPDMA)"
+    )
     m1_statement: Optional[str] = Field(None, description="The sentence that introduces Meta-Goal M-1 (TKASPDMA)")
     m1_text: Optional[str] = Field(
         None, description="Meta-Goal M-1, the shipped ethics text's own line in this locale; not translated (TKASPDMA)"

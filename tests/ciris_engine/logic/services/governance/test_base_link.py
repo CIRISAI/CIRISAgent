@@ -23,6 +23,7 @@ from fastapi import HTTPException
 from ciris_engine.logic.adapters.api.routes import wa
 from ciris_engine.logic.context import identity_profile as ip
 from ciris_engine.logic.services.governance.wise_authority import deferral_rows
+from ciris_engine.schemas.api.auth import UserRole
 from ciris_engine.schemas.api.wa import (
     PROPOSED_BASE_LINK_KEY,
     ProfileAnchorStatus,
@@ -412,7 +413,7 @@ async def test_the_deferral_list_reports_the_profile_and_capabilities() -> None:
             )
         )
     )
-    response = await wa.get_deferrals(request, SimpleNamespace(user_id="observer"), None)  # type: ignore[arg-type]
+    response = await wa.get_deferrals(request, SimpleNamespace(user_id="admin", role=UserRole.ADMIN), None)  # type: ignore[arg-type]
     body = response.data.model_dump(mode="json")
     assert body["profile"] == {
         "status": "unanchored",

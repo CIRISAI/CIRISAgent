@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 from typing import Dict, List, Optional, Tuple
 
 from ciris_engine.logic.services.base_service import BaseService
+from ciris_engine.logic.utils.jsondict_helpers import get_dict
 from ciris_engine.protocols.services import ServiceProtocol as AdaptiveFilterServiceProtocol
 from ciris_engine.protocols.services.graph.config import GraphConfigServiceProtocol
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
@@ -32,6 +33,8 @@ from ciris_engine.schemas.services.filters_core import (
     TriggerType,
     UserTrustProfile,
 )
+from ciris_engine.schemas.services.nodes import ConfigValue
+from ciris_engine.schemas.types import JSONDict
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +61,12 @@ class AdaptiveFilterService(BaseService, AdaptiveFilterServiceProtocol):
         # Initialize remaining instance variables
         self._config: Optional[AdaptiveFilterConfig] = None
         self._config_key = "adaptive_filter.config"  # Use proper config key format
+        # What it learned of people, apart from its settings: it grows with everybody the agent meets, past what one
+        # record of the agent's can hold (CIRISAgent#840), and the settings are to reach its other places all the same.
+        self._profiles_key = "adaptive_filter.profiles"
+        #: What was saved here last, by key: the settings tell their listeners of that as well.
+        self._saved: Dict[str, JSONDict] = {}
+        self._saving = asyncio.Lock()
         self._message_buffer: Dict[str, List[Tuple[datetime, object]]] = {}
         self._user_last_seen: Dict[str, datetime] = {}  # Track last activity per user
         self._last_stale_eviction: Optional[datetime] = None
@@ -99,16 +108,57 @@ class AdaptiveFilterService(BaseService, AdaptiveFilterServiceProtocol):
             if config_node and config_node.value.dict_value:
                 # Load from properly stored config
                 self._config = AdaptiveFilterConfig(**config_node.value.dict_value)
+                stored = await config_service.get_config(self._profiles_key)
+                self._config.user_profiles.update(self._profiles_in(stored.value if stored else None))
                 logger.info(f"Loaded filter config version {self._config.version}")
             else:
                 # Create default config
                 self._config = self._create_default_config()
                 await self._save_config("Initial configuration")
                 logger.info("Created default filter configuration")
+            config_service.register_config_listener("adaptive_filter.*", self._on_setting_changed)
 
         except Exception as e:
             logger.error(f"Failed to initialize filter service: {e}")
             raise RuntimeError(f"Filter service initialization failed: {e}") from e
+
+    @staticmethod
+    def _profiles_in(value: Optional[ConfigValue]) -> Dict[str, UserTrustProfile]:
+        """The profiles a stored setting holds."""
+        held = value.dict_value if value is not None else None
+        return {user_id: UserTrustProfile.model_validate(profile) for user_id, profile in (held or {}).items()}
+
+    async def _on_setting_changed(self, key: str, old: Optional[ConfigValue], new: ConfigValue) -> None:
+        """Take over what was changed elsewhere: by the owner, or by the agent in another place it runs in.
+
+        The settings are taken as they are. Of a person, what was learned last stands; one who is no longer among the
+        profiles was taken out on purpose (``anonymize_user_profile``), and not because the other place never met them.
+        """
+        if self._config is None or new.dict_value == self._saved.get(key):
+            return
+        mine = self._config.user_profiles
+        if key == self._config_key:
+            settings = AdaptiveFilterConfig.model_validate(new.dict_value or {})
+            # An older agent keeps the profiles in here.
+            settings.user_profiles = self._learned_last(mine, settings.user_profiles)
+            self._config = settings
+        elif key == self._profiles_key:
+            theirs = self._profiles_in(new)
+            taken_out = self._profiles_in(old).keys() - theirs.keys()
+            self._config.user_profiles = self._learned_last(
+                {user_id: profile for user_id, profile in mine.items() if user_id not in taken_out}, theirs
+            )
+
+    @staticmethod
+    def _learned_last(
+        mine: Dict[str, UserTrustProfile], theirs: Dict[str, UserTrustProfile]
+    ) -> Dict[str, UserTrustProfile]:
+        """The profiles of both, of each person the one that was seen last."""
+        both = dict(theirs)
+        for user_id, profile in mine.items():
+            if user_id not in both or profile.last_seen >= both[user_id].last_seen:
+                both[user_id] = profile
+        return both
 
     def _create_default_config(self) -> AdaptiveFilterConfig:
         """Create default filter configuration with essential triggers"""
@@ -658,12 +708,25 @@ class AdaptiveFilterService(BaseService, AdaptiveFilterServiceProtocol):
             raise RuntimeError("GraphConfigService is required for saving config")
 
         try:
-            # Use GraphConfigService to properly store config
-            await config_service.set_config(
-                key=self._config_key,
-                value=self._config.model_dump(),  # Store as dict
-                updated_by=f"AdaptiveFilterService: {reason}",
-            )
+            # One at a time, so that what comes back to the listener is known as our own.
+            async with self._saving:
+                # As JSON, as it is read back: what has not changed is not written again, and does not stand against
+                # what the agent changed in another place.
+                settings: JSONDict = self._config.model_dump(mode="json")
+                profiles = get_dict(settings, "user_profiles", {})
+                del settings["user_profiles"]
+                self._saved = {self._config_key: settings, self._profiles_key: profiles}
+                # Use GraphConfigService to properly store config
+                await config_service.set_config(
+                    key=self._config_key,
+                    value=settings,  # Store as dict
+                    updated_by=f"AdaptiveFilterService: {reason}",
+                )
+                await config_service.set_config(
+                    key=self._profiles_key,
+                    value=profiles,
+                    updated_by=f"AdaptiveFilterService: {reason}",
+                )
             logger.debug(f"Filter config saved: {reason}")
 
         except Exception as e:

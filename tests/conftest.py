@@ -354,6 +354,7 @@ except ImportError:
 import gc  # noqa: E402
 
 # Import database fixtures and API fixtures - must be imported after os.environ setup
+from tests.fixtures.agent_records import records_engine  # noqa: E402, F401
 from tests.fixtures.api import random_api_port  # noqa: E402
 from tests.fixtures.database import _release_persist_engine, clean_db, test_db  # noqa: E402
 from tests.fixtures.llm_mode import mock_llm_mode, real_llm_mode  # noqa: E402, F401

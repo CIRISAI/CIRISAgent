@@ -38,6 +38,7 @@ from ciris_engine.schemas.consent.core import (
     PartnershipRequestStatus,
     PartnershipStewardDecision,
 )
+from ciris_engine.schemas.persistence.agent_records import AgentGraphChanges
 from ciris_engine.schemas.runtime.enums import ServiceType
 from ciris_engine.schemas.services.core import ServiceCapabilities
 from ciris_engine.schemas.services.graph.memory import MemorySearchFilter
@@ -137,6 +138,30 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
         if self._time_service is None:
             return datetime.now(timezone.utc)
         return self._time_service.now()
+
+    async def _on_start(self) -> None:
+        """A decay goes on over a restart."""
+        await self._decay_manager.load()
+
+    async def on_agent_graph_changes(self, changes: AgentGraphChanges) -> None:
+        """What a person chose in another place the agent runs in counts here from now on (CIRISAgent#840)."""
+        if changes.all:
+            self._consent_cache.clear()
+            await self._decay_manager.load()
+        for node in changes.nodes:
+            kind, _, user_id = node.node_id.partition("/")
+            if kind == "consent":
+                self.invalidate_cached(user_id)
+            elif kind == "consent_decay":
+                await self._follow_decay(user_id)
+
+    async def _follow_decay(self, user_id: str) -> None:
+        """Take over a decay that was begun elsewhere, with what it does at once to what is kept of the person here."""
+        self.invalidate_cached(user_id)
+        decay = await self._decay_manager.read_again(user_id)
+        filter_service = getattr(self, "_filter_service", None)
+        if decay is not None and filter_service is not None:
+            await filter_service.anonymize_user_profile(user_id)
 
     async def _extend_temporary_expiry(self, user_id: str, status: ConsentStatus) -> None:
         """
@@ -455,8 +480,8 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
         # Update cache
         self._consent_cache[new_status.user_id] = new_status
 
-        # The record is the agent's own (the graph node and its audit entry above). No row of it is written to the
-        # node's store: the 0.6 engine takes no local row from the agent's key, and a user's consent stays here.
+        # The record is the agent's own (the graph node and its audit entry above). No consent row is written for the
+        # person: that is theirs to sign. The agent's other places get the node, sealed to the agent (CIRISAgent#840).
 
     async def _defer_partnership_to_steward(
         self, request: ConsentRequest, previous_status: Optional[ConsentStatus], channel_id: Optional[str]
@@ -729,8 +754,9 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
         if user_id in self._consent_cache:
             del self._consent_cache[user_id]
 
-        # The opt-out is recorded in the agent's own store by the decay manager and stays on this node (CC ruling
-        # 2026-12-04): it is the agent's note that this person told it to stop, not a row any other node reads.
+        # The opt-out is the agent's note that this person told it to stop (CC ruling 2026-12-04), not a consent row of
+        # theirs. The decay manager records it in the agent's own graph, and nobody but the agent reads it: the record
+        # that takes it to the agent's other places is sealed to the agent's own keys (CIRISAgent#840).
         return decay
 
     async def check_expiry(self, user_id: str) -> bool:

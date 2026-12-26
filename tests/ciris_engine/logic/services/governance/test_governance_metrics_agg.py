@@ -201,6 +201,7 @@ class TestAdaptiveFilterServiceMetrics(BaseMetricsTest):
         config = AsyncMock()
         config.get_config = AsyncMock(return_value=None)  # No existing config
         config.set_config = AsyncMock()
+        config.register_config_listener = MagicMock()
         return config
 
     @pytest_asyncio.fixture

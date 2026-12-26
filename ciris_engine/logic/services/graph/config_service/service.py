@@ -10,13 +10,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Union, cast
 
+from ciris_engine.logic.persistence.models.kept_nodes import is_kept
 from ciris_engine.logic.services.base_graph_service import BaseGraphService, GraphNodeConvertible
 from ciris_engine.logic.services.graph.memory_service import LocalGraphMemoryService
 from ciris_engine.protocols.services.graph.config import GraphConfigServiceProtocol
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
+from ciris_engine.schemas.persistence.agent_records import AgentGraphChanges
 from ciris_engine.schemas.runtime.enums import ServiceType
 from ciris_engine.schemas.services.graph.memory import MemorySearchFilter
-from ciris_engine.schemas.services.graph_core import GraphNode, GraphScope
+from ciris_engine.schemas.services.graph_core import GraphNode, GraphScope, NodeType
 from ciris_engine.schemas.services.nodes import ConfigNode, ConfigValue
 from ciris_engine.schemas.services.operations import MemoryQuery
 from ciris_engine.schemas.types import ConfigValue as ConfigValueType
@@ -279,29 +281,49 @@ class GraphConfigService(BaseGraphService, GraphConfigServiceProtocol):
         # Notify listeners of the change
         await self._notify_listeners(key, current.value if current else None, config_value)
 
-    async def list_configs(
-        self, prefix: Optional[str] = None
-    ) -> Dict[str, Union[str, int, float, bool, JSONList, JSONDict]]:
-        """List all configurations with optional prefix filter."""
-        # Get all config nodes
-        all_nodes = await self._all_config_nodes()
-
-        # Convert to ConfigNodes and group by key to get latest version of each
+    async def _newest_by_key(self) -> Dict[str, ConfigNode]:
+        """The latest version of every setting in the graph."""
         config_map: Dict[str, ConfigNode] = {}
-        for node in all_nodes:
+        for node in await self._all_config_nodes():
             try:
                 config_node = ConfigNode.from_graph_node(node)
-                if prefix and not config_node.key.startswith(prefix):
-                    continue
                 if config_node.key not in config_map or config_node.version > config_map[config_node.key].version:
                     config_map[config_node.key] = config_node
             except Exception as e:
                 logger.warning(f"Failed to convert node to ConfigNode: {e}")
                 continue
+        return config_map
+
+    async def on_agent_graph_changes(self, changes: AgentGraphChanges) -> None:
+        """Read again the settings the agent changed in another place it runs in, and tell whoever listens for them."""
+        named = (n.node_id.removeprefix("config:") for n in changes.nodes if n.node_id.startswith("config:"))
+        keys = set(named) | (set(self._config_cache) if changes.all else set())
+        if not (keys or changes.all):
+            return
+        before = {key: self._config_cache.pop(key, None) for key in keys}
+        newest = await self._newest_by_key()
+        if changes.all:
+            keys |= {key for key, node in newest.items() if is_kept(NodeType.CONFIG, node.id)}
+        for key in sorted(keys):
+            if key not in newest:
+                continue  # forgotten there: whoever asks finds none
+            # What was set here while the graph was read is the newer one.
+            now = self._config_cache.setdefault(key, newest[key])
+            old = before.get(key)
+            if old is None or old.value != now.value:
+                await self._notify_listeners(key, old.value if old else None, now.value)
+
+    async def list_configs(
+        self, prefix: Optional[str] = None
+    ) -> Dict[str, Union[str, int, float, bool, JSONList, JSONDict]]:
+        """List all configurations with optional prefix filter."""
+        config_map = await self._newest_by_key()
 
         # Return key->value mapping (extract actual value from ConfigValue)
         result: Dict[str, Union[str, int, float, bool, JSONList, JSONDict]] = {}
         for key, node in config_map.items():
+            if prefix and not key.startswith(prefix):
+                continue
             val = node.value.value
             if val is not None:  # Skip None values to match return type
                 # Cast to the expected type since we know it's not None

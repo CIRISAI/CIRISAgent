@@ -1,7 +1,7 @@
 """Tests for shutdown_continuity.py module."""
 
 from datetime import datetime, timezone
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -84,6 +84,24 @@ class TestShutdownContinuity:
         assert runtime.agent_identity.core_profile.last_shutdown_memory == "shutdown_12345"
         assert runtime.agent_identity.identity_metadata.modification_count == 1
         runtime.identity_manager._save_identity_to_graph.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_what_was_changed_while_it_ran_is_not_undone(self) -> None:
+        """The identity in memory is from the start. It was written back whole at every stop, over an amendment a Wise
+        Authority had approved since, and over what the agent had changed in another place it runs in (#840)."""
+        from ciris_engine.logic.runtime.shutdown_continuity import update_identity_with_shutdown_reference
+
+        runtime = MagicMock()
+        runtime.identity_manager._save_identity_to_graph = AsyncMock()
+        stored = MagicMock()
+        stored.identity_metadata.modification_count = 7
+        with patch("ciris_engine.logic.persistence.models.identity.retrieve_agent_identity", return_value=stored):
+            await update_identity_with_shutdown_reference(runtime, "shutdown_12345")
+
+        assert runtime.agent_identity is stored
+        assert stored.core_profile.last_shutdown_memory == "shutdown_12345"
+        assert stored.identity_metadata.modification_count == 8
+        runtime.identity_manager._save_identity_to_graph.assert_awaited_once_with(stored)
 
     @pytest.mark.asyncio
     async def test_create_startup_node(self) -> None:

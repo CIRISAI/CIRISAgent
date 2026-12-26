@@ -13,6 +13,7 @@ from ciris_engine.logic.persistence import initialize_database
 from ciris_engine.logic.secrets.in_chat import hide_keys, replace_texts, texts_with_keys
 from ciris_engine.logic.secrets.service import SecretsService
 from ciris_engine.logic.services.base_graph_service import BaseGraphService, GraphNodeConvertible
+from ciris_engine.logic.services.graph.agent_graph_watch import AgentGraphWatch
 from ciris_engine.logic.utils.jsondict_helpers import get_dict, get_list, get_str
 from ciris_engine.protocols.services import GraphMemoryServiceProtocol, MemoryService
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
@@ -69,6 +70,8 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
         initialize_database(db_path=self.db_path)
         self.secrets_service = secrets_service  # Must be provided, not created here
         self._start_time: Optional[datetime] = None
+        #: Says what the agent wrote in the other places it runs in, to whoever holds a copy of what it read here.
+        self.agent_graph = AgentGraphWatch()
 
     async def memorize(self, node: GraphNode) -> "MemoryOpResult[GraphNode]":
         """Store a node with automatic secrets detection and processing."""
@@ -229,7 +232,8 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
             # "Invalid column type Text" / "database disk image is malformed"
             # corruption (concurrent raw-sqlite3 writes from this path
             # racing persist's sqlx writes across the same WAL).
-            if persistence.delete_graph_node(node.id, node.scope):
+            # On a worker, as memorize: what the agent keeps is signed away from every place it runs in.
+            if await asyncio.to_thread(persistence.delete_graph_node, node.id, node.scope):
                 return MemoryOpResult[GraphNode](status=MemoryOpStatus.OK, data=node)
             # Nothing was deleted, and this said OK: the agent told people it had forgotten what it had only looked
             # for under another id or in another scope.
@@ -645,7 +649,7 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
         try:
             from ciris_engine.logic.persistence.models.graph import add_graph_edge
 
-            edge_id = add_graph_edge(edge)
+            edge_id = await asyncio.to_thread(add_graph_edge, edge)
             logger.info(f"Created edge {edge_id}: {edge.source} -{edge.relationship}-> {edge.target}")
 
             return MemoryOpResult[GraphEdge](status=MemoryOpStatus.OK, data=edge)
@@ -838,10 +842,12 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
         self._initialized = True
         if self._time_service:
             self._start_time = self._time_service.now()
+        self.agent_graph.start()
         logger.info("LocalGraphMemoryService started")
 
     async def stop(self) -> None:
         """Stop the memory service."""
+        await self.agent_graph.stop()
         logger.info("LocalGraphMemoryService stopped")
         await super().stop()
 

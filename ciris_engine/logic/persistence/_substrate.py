@@ -10,12 +10,13 @@ error and fails at import, loudly, instead of degrading.
 
 from __future__ import annotations
 
-from ciris_server import Engine, NotFound, init_tracing, reset_engine  # type: ignore[import-not-found, import-untyped, unused-ignore]
+from ciris_server import Conflict, Engine, NotFound, init_tracing, reset_engine  # type: ignore[import-not-found, import-untyped, unused-ignore]
 
 #: Kept for callers and tests that assert which substrate loaded; one value now.
 SUBSTRATE_SOURCE = "ciris_server"
 
 __all__ = [
+    "Conflict",
     "Engine",
     "NotFound",
     "reset_engine",

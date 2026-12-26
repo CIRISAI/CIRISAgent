@@ -5,12 +5,14 @@ Manages the decay protocol for consent revocation.
 Philosophy: Real deletion, phased anonymization, safety-aware retention.
 """
 
+import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
 from typing import Dict, Optional
 from uuid import uuid4
 
-from ciris_engine.logic.persistence import add_graph_node
+from ciris_engine.logic.persistence import add_graph_node, get_graph_node
+from ciris_engine.logic.persistence.models.graph import get_nodes_by_type
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
 from ciris_engine.schemas.consent.core import (
     ConsentAuditEntry,
@@ -22,6 +24,9 @@ from ciris_engine.schemas.consent.core import (
 from ciris_engine.schemas.services.graph_core import GraphNode, GraphScope, NodeType
 
 logger = logging.getLogger(__name__)
+
+#: Far above any real install; the paged read stops at the last row.
+_MAX_DECAYS = 100_000
 
 
 class DecayProtocolManager:
@@ -51,6 +56,51 @@ class DecayProtocolManager:
         if self._time_service is None:
             return datetime.now(timezone.utc)
         return self._time_service.now()
+
+    def _going_on(self, node: GraphNode) -> Optional[ConsentDecayStatus]:
+        """The decay a node records; None once it is complete."""
+        attrs = node.attributes if isinstance(node.attributes, dict) else node.attributes.model_dump()
+        known = {name: attrs[name] for name in ConsentDecayStatus.model_fields if name in attrs}
+        decay = ConsentDecayStatus.model_validate(known)
+        return decay if self._now() < decay.decay_complete_at else None
+
+    def _recorded(self) -> Dict[str, ConsentDecayStatus]:
+        """Every decay in the graph that is not complete."""
+        going_on: Dict[str, ConsentDecayStatus] = {}
+        for node in get_nodes_by_type(NodeType.DECAY.value, GraphScope.LOCAL, limit=_MAX_DECAYS):
+            try:
+                decay = self._going_on(node)
+            except ValueError as e:
+                logger.warning("The decay recorded in %s cannot be read: %s", node.id, e)
+                continue
+            if decay is not None:
+                going_on[decay.user_id] = decay
+        return going_on
+
+    async def load(self) -> None:
+        """Go on with every decay the graph records: those begun before this process, or in another place the agent
+        runs in (CIRISAgent#840)."""
+        before = self._active_decays.copy()
+        recorded = await asyncio.to_thread(self._recorded)
+        for user_id in before.keys() | recorded.keys():
+            self._take(user_id, recorded.get(user_id), instead_of=before.get(user_id))
+
+    async def read_again(self, user_id: str) -> Optional[ConsentDecayStatus]:
+        """Take over what the graph says now of one person's decay."""
+        before = self._active_decays.get(user_id)
+        node = await asyncio.to_thread(get_graph_node, f"consent_decay/{user_id}", GraphScope.LOCAL)
+        self._take(user_id, self._going_on(node) if node is not None else None, instead_of=before)
+        return self._active_decays.get(user_id)
+
+    def _take(
+        self, user_id: str, recorded: Optional[ConsentDecayStatus], instead_of: Optional[ConsentDecayStatus]
+    ) -> None:
+        if self._active_decays.get(user_id) is not instead_of:
+            return  # begun here while the graph was read
+        if recorded is not None:
+            self._active_decays[user_id] = recorded
+        else:
+            self._active_decays.pop(user_id, None)
 
     async def initiate_decay(
         self,

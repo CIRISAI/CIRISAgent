@@ -17,6 +17,8 @@ from ciris_engine.logic.adapters.api.forwarded import from_whom
 from ciris_engine.logic.adapters.api.routes import auth_proxy, node_proxy, verify_status
 
 API = Path(__file__).resolve().parents[5] / "ciris_engine" / "logic" / "adapters" / "api"
+#: What everything we pass on bears.
+OURS = {"x-ciris-forwarded-by": "agent"}
 #: One route of each passage to the node.
 PASSAGES = {
     "/v1/node/state": (node_proxy, node_proxy.router),
@@ -72,6 +74,14 @@ def test_every_passage_names_as_unknown_who_came_by_the_node(sent, path):
     """The node hands on what a stranger asks from 127.0.0.1. Handed back as it is, it would be this machine's own."""
     _ask(path, "127.0.0.1", **{"X-CIRIS-Forwarded-By": "node"})
     assert sent and sent[0].get("x-forwarded-for") == "unknown"
+
+
+@pytest.mark.parametrize("path", PASSAGES)
+@pytest.mark.parametrize("came_with", [{}, {"X-CIRIS-Forwarded-By": "node"}])
+def test_every_passage_says_that_it_was_here(sent, path, came_with):
+    """The node hands a page it does not serve to us, and once more if nothing says that it comes from us."""
+    _ask(path, "127.0.0.1", **came_with)
+    assert sent and sent[0].get("x-ciris-forwarded-by") == "agent"
 
 
 @pytest.mark.asyncio
@@ -145,27 +155,29 @@ def test_the_look_finds_a_passage_that_forgets():
 
 @pytest.mark.parametrize("host", ["192.168.1.20", "172.17.0.1", "2001:db8::7", "::ffff:203.0.113.7", "somewhere"])
 def test_any_other_machine_is_elsewhere(host):
-    assert from_whom({}, _address(host)) == {"X-Forwarded-For": host}
+    assert from_whom({}, _address(host)) == {**OURS, "X-Forwarded-For": host}
 
 
 @pytest.mark.parametrize("host", ["127.0.0.1", "127.0.0.9", "::1", "::ffff:127.0.0.1"])
 def test_this_machine_by_any_of_its_names(host):
-    assert from_whom({"Accept": "*/*"}, _address(host)) == {"Accept": "*/*"}
+    assert from_whom({"Accept": "*/*"}, _address(host)) == {**OURS, "Accept": "*/*"}
 
 
 def test_what_a_proxy_before_this_one_said_stays_in_front():
     assert from_whom({"x-forwarded-for": "203.0.113.7"}, _address("172.17.0.1")) == {
-        "x-forwarded-for": "203.0.113.7, 172.17.0.1"
+        **OURS,
+        "x-forwarded-for": "203.0.113.7, 172.17.0.1",
     }
 
 
 def test_a_proxy_on_this_machine_keeps_its_word():
     """nginx on the same host connects from 127.0.0.1 and names its caller itself."""
-    assert from_whom({"x-forwarded-for": "203.0.113.7"}, _address("127.0.0.1")) == {"x-forwarded-for": "203.0.113.7"}
+    said = {"x-forwarded-for": "203.0.113.7"}
+    assert from_whom(said, _address("127.0.0.1")) == {**OURS, **said}
 
 
 def test_a_caller_without_an_address_is_elsewhere():
-    assert from_whom({}, None) == {"X-Forwarded-For": "unknown"}
+    assert from_whom({}, None) == {**OURS, "X-Forwarded-For": "unknown"}
 
 
 def _address(host: str) -> Any:

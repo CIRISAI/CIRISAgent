@@ -1,7 +1,8 @@
 """How a test worker ended that ended in the middle of its work.
 
-A crash in native code leaves "Fatal Python error" and a stack in the log. A worker the system ended because the machine
-ran out of memory leaves nothing: 3.1.3's release run lost one that way and could not say why.
+A crash in native code leaves "Fatal Python error" and a stack in the log. A worker that is ended from outside leaves
+nothing: 3.1.3's release run lost one that way, and nobody can say any more who ended it. It was hardly the memory: the
+same part of the tests needs 3.2 GB for all four workers.
 """
 
 from __future__ import annotations

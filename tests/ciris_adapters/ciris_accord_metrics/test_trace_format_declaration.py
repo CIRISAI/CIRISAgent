@@ -83,7 +83,7 @@ def test_a_server_that_lists_the_format_declares_it():
     with patch.object(ciris_server, "persist_version", "62.0.0", create=True), patch.object(
         services, "_server_seals_trace_format", return_value=True
     ), patch.object(AccordMetricsService, "_effective_deployment_type", return_value="production"):
-        assert service._build_deployment_profile()["trace_format_version"] == services.TRACE_FORMAT_VERSION
+        assert service._build_deployment_profile()["trace_format_version"] == services.format_to_write()
 
 
 def test_a_declared_trace_validates_and_the_profile_is_closed():

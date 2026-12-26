@@ -24,9 +24,18 @@ def _server(monkeypatch: pytest.MonkeyPatch, **members: Any) -> None:
 def test_the_newest_format_the_server_lists_is_written(
     monkeypatch: pytest.MonkeyPatch, listed: List[str], written: Optional[str]
 ) -> None:
+    monkeypatch.setattr(services, "THE_RECEIVERS_TAKE_THE_NEW_FORMAT", True)
     _server(monkeypatch, trace_capabilities=lambda: {"supported_trace_schema_versions": listed})
     assert (services.TRACE_FORMAT_VERSION, services.TRACE_FORMAT_BEFORE) == ("4.1.0", "4.0.0")
     assert services.format_to_write() == written
+
+
+def test_the_new_format_waits_for_the_receivers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """This device's server knows 4.1.0 from 0.7.10 on, the public ones that receive the traces do not yet. They would
+    refuse every trace. Whoever turns the switch has the word that they run it, and takes this test with it."""
+    _server(monkeypatch, trace_capabilities=lambda: {"supported_trace_schema_versions": ["4.0.0", "4.1.0"]})
+    assert services.THE_RECEIVERS_TAKE_THE_NEW_FORMAT is False
+    assert services.format_to_write() == "4.0.0"
 
 
 @pytest.mark.parametrize(

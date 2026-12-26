@@ -1558,7 +1558,7 @@ jobs:
               \"strategy\": \"canary\",
               \"source\": \"github-actions\",
               \"commit_sha\": \"${{ github.sha }}\",
-              \"changelog\": \"FROM 2.x THE FIRST START DELETES THE ASSISTANT'S STORE (identity, memory, users): back it up and plan a new setup. ${{ steps.release_info.outputs.changelog }}\",
+              \"changelog\": \"From 2.x an assistant starts empty and is set up anew, as intended since 3.0; assistants that share a database go together. ${{ steps.release_info.outputs.changelog }}\",
               \"version\": \"${{ steps.release_info.outputs.version }}\"
             }")
 

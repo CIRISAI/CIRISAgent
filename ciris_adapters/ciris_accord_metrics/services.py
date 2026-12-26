@@ -120,6 +120,10 @@ TRACE_SCHEMA_VERSION = "3.0.0"
 # seal it, the agent writes 4.0.0 as 3.1.2 did: without the new members and without those digests.
 TRACE_FORMAT_VERSION = "4.1.0"
 TRACE_FORMAT_BEFORE = "4.0.0"
+#: 4.1.0 is written only once the public servers that receive the traces take it (Persist 63.5.0, ciris-server 0.7.10).
+#: This device's own server lists it earlier than they do, and a receiver that does not know it refuses the trace
+#: (schema_unsupported_version). Until then 4.0.0, without those digests. The Server's session says when they run it.
+THE_RECEIVERS_TAKE_THE_NEW_FORMAT = False
 #: What 4.1.0 adds to an event's data. Taken out again where 4.0.0 is written, whose definitions are closed.
 MEMBERS_NEW_IN_THE_FORMAT = ("model_location", "digest_key")
 #: ACTION_RESULT.profile_in_force_status (crc-v1e 10): IdentityProfileStatus's values and not_loaded.
@@ -179,8 +183,9 @@ def _idma_members(event: Mapping[str, Any], is_full: bool) -> Dict[str, Any]:
 
 
 def format_to_write() -> Optional[str]:
-    """The newest of our formats that this process's server seals; None when it lists neither."""
-    return next((v for v in (TRACE_FORMAT_VERSION, TRACE_FORMAT_BEFORE) if _server_seals_trace_format(v)), None)
+    """The newest of our formats that the receivers take and this process's server seals; None when it lists none."""
+    ours = (TRACE_FORMAT_VERSION, TRACE_FORMAT_BEFORE) if THE_RECEIVERS_TAKE_THE_NEW_FORMAT else (TRACE_FORMAT_BEFORE,)
+    return next((v for v in ours if _server_seals_trace_format(v)), None)
 
 
 def _server_seals_trace_format(version: str = TRACE_FORMAT_VERSION) -> bool:

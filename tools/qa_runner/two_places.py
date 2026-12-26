@@ -143,6 +143,10 @@ class Place:
         try:
             self.process.wait(seconds)
         except subprocess.TimeoutExpired:
+            self.power_cut()
+
+    def power_cut(self) -> None:
+        if self.process is not None and self.process.poll() is None:
             os.killpg(self.process.pid, signal.SIGKILL)
             self.process.wait()
 
@@ -490,10 +494,11 @@ class Story:
         self.crosses(name, alike, 240)
 
     def awake_once(self) -> None:
-        """Both are started at once, long after they were last."""
+        """The power goes in both, and comes back in both at once. Nobody was asked whether to stop: once the agent has
+        agreed to that, it is not asked again for an hour, and `asleep_once` would find the question answered."""
         places = [self.one, self.two]
         for place in places:
-            place.stop()
+            place.power_cut()
             place.sleeps_two_hours()
         for place in places:
             place.start()

@@ -272,11 +272,12 @@ async def _auto_enable_ha_addon_adapter(runtime: Any) -> None:
 async def _persist_adapter_to_env(adapter_type: str) -> None:
     """Persist adapter to .env file for next restart."""
     try:
+        from ciris_engine.logic.utils.env_file import write_env_file
         from ciris_engine.logic.utils.path_resolution import get_env_file_path
 
         env_path = get_env_file_path()
         if env_path and env_path.exists():
-            content = env_path.read_text()
+            content = env_path.read_text(encoding="utf-8")
             lines = content.split("\n")
             found_line = False
             modified = False
@@ -298,7 +299,7 @@ async def _persist_adapter_to_env(adapter_type: str) -> None:
                 modified = True
 
             if modified:
-                env_path.write_text("\n".join(lines))
+                write_env_file(env_path, "\n".join(lines))
                 logger.info(f"[AUTO_ENABLE] Persisted {adapter_type} to .env file")
             else:
                 logger.debug(f"[AUTO_ENABLE] {adapter_type} already in CIRIS_ADAPTER, no change needed")

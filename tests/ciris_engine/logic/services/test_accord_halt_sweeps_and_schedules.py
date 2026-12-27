@@ -47,6 +47,7 @@ def _maintenance() -> Any:
     svc._invoke_persist_maintenance = AsyncMock()  # type: ignore[method-assign]
     svc._cleanup_stale_wakeup_tasks = AsyncMock()  # type: ignore[method-assign]
     svc._cleanup_old_active_tasks = AsyncMock()  # type: ignore[method-assign]
+    svc._let_old_logs_go = AsyncMock()  # type: ignore[method-assign]
     return svc
 
 

@@ -1,8 +1,10 @@
+import itertools
 import logging
 import sys
+from datetime import datetime, timedelta, timezone
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
-from typing import Optional
+from typing import List, Optional
 
 from ciris_engine.protocols.services import TimeServiceProtocol
 
@@ -49,6 +51,65 @@ def _cleanup_old_logs(log_path: Path, prefix: str, keep_count: int = 5) -> None:
                 pass  # Ignore errors deleting individual files
     except Exception:
         pass  # Cleanup is best-effort
+
+
+#: A log file is kept this long at most. What people write to the agent can stand in its log.
+LOG_TERM = timedelta(days=14)
+
+
+def _begins(path: Path) -> Optional[datetime]:
+    """When the oldest line of a log file was written, by the time that stands in front of it."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as lines:
+            for line in itertools.islice(lines, 50):
+                try:
+                    return datetime.strptime(line[:19], DEFAULT_LOG_DATE_FORMAT).astimezone(timezone.utc)
+                except ValueError:
+                    continue
+    except OSError:
+        return None
+    return None
+
+
+def let_old_logs_go(now: datetime) -> int:
+    """Delete closed log files whose last line is older than ``LOG_TERM``, and begin a new file where the running one
+    goes back further than that. Returns how many files are gone. Only files this process's own handlers write.
+    """
+    gone = 0
+    for handler in _own_log_files():
+        running = Path(handler.baseFilename)
+        begins = _begins(running)
+        if begins is not None and now - begins > LOG_TERM:
+            handler.acquire()
+            try:
+                handler.doRollover()
+            except OSError as e:  # Windows, while somebody else reads the file; the next hour tries again
+                logger.warning("The running log file could not be closed yet: %s", type(e).__name__)
+            finally:
+                handler.release()
+        prefix = "incidents_" if running.name.startswith("incidents_") else "ciris_agent_"
+        for path in running.parent.glob(f"{prefix}*.log*"):
+            try:
+                if path.is_symlink() or path == running:
+                    continue
+                if now - datetime.fromtimestamp(path.stat().st_mtime, timezone.utc) > LOG_TERM:
+                    path.unlink()
+                    gone += 1
+            except OSError as e:
+                logger.debug("A log file stays: %s", type(e).__name__)
+    if gone:
+        logger.info("%d log file(s) older than %d days deleted", gone, LOG_TERM.days)
+    return gone
+
+
+def _own_log_files() -> List[RotatingFileHandler]:
+    """The rotating files behind the root logger: the agent's log, and the one of its incidents."""
+    found: List[RotatingFileHandler] = []
+    for handler in logging.getLogger().handlers:
+        inner = handler if isinstance(handler, RotatingFileHandler) else getattr(handler, "_rotating_handler", None)
+        if isinstance(inner, RotatingFileHandler):
+            found.append(inner)
+    return found
 
 
 from ciris_engine.logic.utils.log_dedup import RepeatCollapsingFilter

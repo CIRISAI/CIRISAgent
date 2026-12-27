@@ -159,7 +159,15 @@ class DatabaseMaintenanceService(BaseScheduledService, DatabaseMaintenanceServic
         # Clean up old active tasks that may have been orphaned
         await self._cleanup_old_active_tasks()
 
+        await self._let_old_logs_go()
+
         logger.info("Periodic maintenance tasks completed.")
+
+    async def _let_old_logs_go(self) -> None:
+        """What people write to the agent can stand in its log, so a log file is kept 14 days."""
+        from ciris_engine.logic.utils.logging_config import let_old_logs_go
+
+        await asyncio.to_thread(let_old_logs_go, self.time_service.now())
 
     async def _invoke_persist_maintenance(self) -> None:
         """Call engine.maintain() — persist's umbrella for vacuum +

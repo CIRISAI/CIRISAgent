@@ -112,3 +112,13 @@ async def test_a_search_gives_back_only_nodes_with_the_values_asked_for(memory: 
     assert await found(colour="red", count=1) == {"memory/one"}
     assert await found(shape="round") == set()
     assert len(await memory.search("", MemorySearchFilter(node_type="concept"))) == 3
+
+
+@pytest.mark.asyncio
+async def test_what_is_no_filter_asks_for_no_values(
+    memory: LocalGraphMemoryService, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The incident service looks for what its own store does not have with a type and a time (`_get_recent_incidents`)."""
+    a_time_ago = datetime.now(timezone.utc) - timedelta(hours=1)
+    assert await memory.search(NodeType.AUDIT_ENTRY, a_time_ago) == []  # type: ignore[arg-type]
+    assert "Error searching graph" not in caplog.text

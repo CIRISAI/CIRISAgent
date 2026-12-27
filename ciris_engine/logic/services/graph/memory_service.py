@@ -771,7 +771,7 @@ class LocalGraphMemoryService(BaseGraphService, MemoryService, GraphMemoryServic
             scope = query_scope or filter_scope or GraphScope.LOCAL
             node_type = query_node_type or (filters.node_type if filters and hasattr(filters, "node_type") else None)
             limit = filters.limit if filters and hasattr(filters, "limit") and filters.limit else 100
-            attributes = filters.attribute_values if filters else None
+            attributes = getattr(filters, "attribute_values", None)  # the incident service gives a time, not a filter
 
             # Fetch nodes based on type
             nodes = await self._fetch_nodes_for_search(scope, node_type, limit, attributes)

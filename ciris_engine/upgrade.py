@@ -97,6 +97,34 @@ def forget_running(home: Path) -> None:
         pass
 
 
+def mark_closing(home: Path) -> None:
+    """Say in the record that this launcher is on its way out: `wait_for_one_that_is_closing` reads it. Never raises."""
+    try:
+        path = run_dir(home) / _RUNNING_FILE
+        state = json.loads(path.read_text(encoding="utf-8"))
+        if state.get("pid") == os.getpid():
+            path.write_text(json.dumps({**state, "closing": True}), encoding="utf-8")
+    except (OSError, ValueError, AttributeError) as e:
+        logger.debug("could not record that this process is closing: %s", e)
+
+
+def wait_for_one_that_is_closing(home: Path, timeout_secs: float) -> bool:
+    """CIRIS opened again while it still closes: wait until that one has gone. True when there was one.
+
+    The assistant is asked before it stops, which takes an answer of its AI, so closing takes up to 15 seconds after the
+    window has gone. A new start in that time opened the same store beside the old one, took the old one's "ready" for
+    its own and showed a window on an assistant about to leave.
+    """
+    running = read_running(home)
+    pid = running.get("pid") if running else None
+    if not running or not running.get("closing") or not isinstance(pid, int) or pid == os.getpid():
+        return False
+    print("CIRIS is still closing. It opens again as soon as that is done.")
+    if not _wait_gone(pid, timeout_secs):
+        logger.warning("the CIRIS that is closing (pid %d) is still there after %.0f s; starting anyway", pid, timeout_secs)
+    return True
+
+
 def _supervising_unit() -> Optional[str]:
     """The systemd --user unit running this process, if systemd started it.
 

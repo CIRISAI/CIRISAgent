@@ -7,10 +7,12 @@ import os
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 from typing import List, Optional
 from unittest.mock import patch
 
+import psutil
 import pytest
 
 from ciris_engine import cli, desktop_launcher, upgrade
@@ -679,3 +681,74 @@ def test_a_synchronous_relaunch_reports_its_exit(tmp_path: Path) -> None:
 def test_the_helper_refuses_a_version_that_is_not_ascii_digits(bad: str) -> None:
     with pytest.raises(SystemExit):
         _helper().normalized_version(bad)  # type: ignore[attr-defined]
+
+
+# Opened again while the last one is still closing.
+
+_CLOSES_SLOWLY = """
+import sys, time
+from pathlib import Path
+from ciris_engine import upgrade
+home = Path(sys.argv[1])
+upgrade.register_running(home, ["x"])
+if sys.argv[2] == "closing":
+    upgrade.mark_closing(home)
+print("up", flush=True)
+time.sleep(float(sys.argv[3]))
+"""
+
+
+def _another_one(home: Path, state: str, seconds: float) -> "subprocess.Popen[str]":
+    other = subprocess.Popen(
+        [sys.executable, "-c", _CLOSES_SLOWLY, str(home), state, str(seconds)],
+        cwd=Path(__file__).resolve().parents[2],
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    assert other.stdout is not None and other.stdout.readline().strip() == "up"
+    threading.Thread(target=other.wait, daemon=True).start()  # somebody takes note of its end, as the system does
+    return other
+
+
+def test_a_new_start_waits_for_the_one_that_is_closing(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    other = _another_one(tmp_path, "closing", 1.5)
+    begun = time.monotonic()
+    assert upgrade.wait_for_one_that_is_closing(tmp_path, 30) is True
+    assert not psutil.pid_exists(other.pid)
+    assert 0.5 < time.monotonic() - begun < 20
+    assert "still closing" in capsys.readouterr().out
+
+
+def test_it_does_not_wait_for_ever(tmp_path: Path) -> None:
+    other = _another_one(tmp_path, "closing", 60)
+    begun = time.monotonic()
+    assert upgrade.wait_for_one_that_is_closing(tmp_path, 1) is True
+    assert time.monotonic() - begun < 10
+    other.kill()
+
+
+def test_one_that_runs_is_not_waited_for(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    other = _another_one(tmp_path, "running", 60)
+    assert upgrade.wait_for_one_that_is_closing(tmp_path, 30) is False
+    other.kill()
+    assert capsys.readouterr().out == ""
+
+
+def test_a_record_that_is_left_over_is_not_waited_for(tmp_path: Path) -> None:
+    assert upgrade.wait_for_one_that_is_closing(tmp_path, 30) is False  # none at all
+    other = _another_one(tmp_path, "closing", 60)
+    other.kill()  # so it could not take its record away
+    while psutil.pid_exists(other.pid):
+        time.sleep(0.05)
+    assert upgrade.wait_for_one_that_is_closing(tmp_path, 30) is False
+    upgrade.register_running(tmp_path, ["x"])
+    upgrade.mark_closing(tmp_path)
+    assert upgrade.wait_for_one_that_is_closing(tmp_path, 30) is False  # this very process
+
+
+def test_nobody_marks_another_ones_record(tmp_path: Path) -> None:
+    other = _another_one(tmp_path, "running", 60)
+    upgrade.mark_closing(tmp_path)
+    state = upgrade.read_running(tmp_path)
+    assert state and state["pid"] == other.pid and "closing" not in state
+    other.kill()

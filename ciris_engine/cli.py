@@ -290,9 +290,17 @@ def _run_desktop_mode() -> None:
     from ciris_engine.desktop_server import DesktopServer, end
     from ciris_engine.logic.utils.path_resolution import get_ciris_home
 
-    from ciris_engine.upgrade import STOP_DEADLINE_SECS, register_running, start_watch
+    from ciris_engine.upgrade import (
+        STOP_DEADLINE_SECS,
+        mark_closing,
+        register_running,
+        start_watch,
+        wait_for_one_that_is_closing,
+    )
 
     home = get_ciris_home()
+    # It has STOP_DEADLINE_SECS to stop by itself, twice on Windows, and then it is ended.
+    wait_for_one_that_is_closing(home, 2 * STOP_DEADLINE_SECS + 10)
     # Before the server starts: an app opened beside this launcher looks here for who has the home.
     register_running(home, [sys.executable, "-m", "ciris_engine.cli", *sys.argv[1:]])
     desktop_server = DesktopServer(
@@ -385,6 +393,7 @@ def _run_desktop_mode() -> None:
     finally:
         # Shutdown server
         print("\nShutting down server...")
+        mark_closing(home)
         desktop_server.close()
         server_proc = desktop_server.process  # the one a reset started, if there was one
         if stopping_for_upgrade.is_set():

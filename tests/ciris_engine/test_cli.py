@@ -195,3 +195,44 @@ class TestRunWithoutAI:
         ) as brain:
             cli.main()
             brain.assert_called_once()
+
+
+def test_the_desktop_start_waits_first_and_says_when_it_closes(monkeypatch, tmp_path):
+    """The wait comes before anything of this start touches the home; "closing" is said before the assistant is asked."""
+    from ciris_engine import cli, desktop_launcher, desktop_server, upgrade
+    from ciris_engine.logic.utils import path_resolution
+
+    came = []
+
+    def note(name, answer=None):
+        return lambda *_args, **_kwargs: came.append(name) or answer
+
+    class Server:
+        def __init__(self, _start, _home):
+            came.append("the assistant starts")
+            self.process = MagicMock(poll=MagicMock(return_value=None))
+
+        close = watch = lambda self: None
+
+    monkeypatch.setattr(path_resolution, "get_ciris_home", lambda: tmp_path)
+    monkeypatch.setattr(upgrade, "wait_for_one_that_is_closing", note("wait", False))
+    monkeypatch.setattr(upgrade, "register_running", note("this one has the home"))
+    monkeypatch.setattr(upgrade, "start_watch", note("watch"))
+    monkeypatch.setattr(upgrade, "mark_closing", note("closing"))
+    monkeypatch.setattr(desktop_server, "DesktopServer", Server)
+    monkeypatch.setattr(desktop_server, "end", note("the assistant is asked to stop"))
+    monkeypatch.setattr(cli, "_wait_for_server_health", lambda *_a, **_k: True)
+    monkeypatch.setattr(desktop_launcher, "launch_desktop_app", note("the window", 0))
+    monkeypatch.setattr("time.sleep", lambda _s: None)
+    with pytest.raises(SystemExit) as left:
+        cli._run_desktop_mode()
+    assert left.value.code == 0
+    assert came == [
+        "wait",
+        "this one has the home",
+        "the assistant starts",
+        "watch",
+        "the window",
+        "closing",
+        "the assistant is asked to stop",
+    ]

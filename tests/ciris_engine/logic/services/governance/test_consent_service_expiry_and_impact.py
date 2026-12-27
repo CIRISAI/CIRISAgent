@@ -143,7 +143,7 @@ class TestConsentServiceExpiryAndImpact:
         result = await consent_service.check_expiry("test_user")
 
         assert result is True
-        consent_service.get_consent.assert_called_once_with("test_user")
+        consent_service.get_consent.assert_called_once_with("test_user", extend_expiry=False)
 
     @pytest.mark.asyncio
     async def test_check_expiry_valid_temporary(self, consent_service, mock_time_service):

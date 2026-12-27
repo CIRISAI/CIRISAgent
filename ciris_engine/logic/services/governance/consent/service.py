@@ -19,13 +19,14 @@ import logging
 import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 from uuid import uuid4
 
 from ciris_engine.logic.buses.memory_bus import MemoryBus
 from ciris_engine.logic.buses.wise_bus import WiseBus
 from ciris_engine.logic.persistence import add_graph_node, get_graph_node
 from ciris_engine.logic.persistence.models.agreements import agreement_of
+from ciris_engine.logic.persistence.models.graph import get_persist_engine
 from ciris_engine.logic.services.base_service import BaseService
 from ciris_engine.logic.utils.jsondict_helpers import get_dict, get_float, get_list, get_str, get_str_optional
 from ciris_engine.protocols.consent import ConsentManagerProtocol
@@ -785,7 +786,7 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
         Raises:
             ConsentNotFoundError: User has no consent record (FAIL FAST)
         """
-        status = await self.get_consent(user_id)  # Let it raise - fail fast!
+        status = await self.get_consent(user_id, extend_expiry=False)  # Let it raise - fail fast!
         if status.stream == ConsentStream.TEMPORARY and status.expires_at:
             return self._now() > status.expires_at
         return False
@@ -795,7 +796,7 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
         Generate impact report - REAL DATA ONLY.
         """
         # Get consent status first
-        status = await self.get_consent(user_id)
+        status = await self.get_consent(user_id, extend_expiry=False)
 
         # Query REAL data from TSDB summaries - NO FALLBACKS
         if not self._memory_bus:
@@ -1000,6 +1001,19 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
             await self.forgetting.let_go(user_id, before=before)
         await self.grant_consent(_first_agreement(user_id))
         return True
+
+    async def how_far_forgotten(self, user_id: str) -> Tuple[bool, Optional[str]]:
+        """Whether what the agent kept of them until their consent ended is being deleted right now (or is tried again
+        after a failure), and when the last of it was gone.
+        """
+        if get_persist_engine() is None:
+            return False, None
+        agreement = await asyncio.to_thread(agreement_of, user_id)
+        if agreement is None or agreement.forget_before is None:
+            return False, None
+        if agreement.broken_off() or agreement.forgotten_at is None:
+            return True, None
+        return False, agreement.forgotten_at.isoformat()
 
     async def not_told_yet(self, user_id: str) -> bool:
         """True once for somebody whose agreement was made without a word to them."""

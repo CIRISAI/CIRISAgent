@@ -180,11 +180,12 @@ async def get_consent_status(
     """
     Get current consent status for authenticated user.
 
-    Returns None if no consent exists (user has not interacted yet).
+    Returns None if no consent exists (user has not interacted yet). To look at it is no message, so it renews nothing.
     """
     user_id = auth.user_id  # Use user_id from auth context
+    being_forgotten, forgotten_at = await manager.how_far_forgotten(user_id)
     try:
-        consent = await manager.get_consent(user_id)
+        consent = await manager.get_consent(user_id, extend_expiry=False)
         return ConsentStatusResponse(
             has_consent=True,
             user_id=user_id,
@@ -193,6 +194,8 @@ async def get_consent_status(
             expires_at=(
                 consent.expires_at.isoformat() if hasattr(consent, "expires_at") and consent.expires_at else None
             ),
+            being_forgotten=being_forgotten,
+            forgotten_at=forgotten_at,
         )
     except ConsentNotFoundError:
         # No consent exists yet - user hasn't interacted
@@ -200,6 +203,8 @@ async def get_consent_status(
             has_consent=False,
             user_id=user_id,
             message="No consent record found. Consent will be created on first interaction.",
+            being_forgotten=being_forgotten,
+            forgotten_at=forgotten_at,
         )
 
 
@@ -230,7 +235,7 @@ async def query_consents(
 
     # Get user's consent status
     try:
-        consent_status = await manager.get_consent(user_id)
+        consent_status = await manager.get_consent(user_id, extend_expiry=False)
         # TEMPORARY and PARTNERED are the active streams
         is_active = consent_status.stream in [ConsentStream.TEMPORARY, ConsentStream.PARTNERED]
 
@@ -403,6 +408,7 @@ async def get_consent_streams() -> ConsentStreamsResponse:
     return ConsentStreamsResponse(
         streams=streams_dict,
         default=ConsentStream.TEMPORARY.value,
+        withdrawal_forgets=True,  # an app offers "forget me now" only where this stands (consent/forgetting.py)
     )
 
 
@@ -440,7 +446,7 @@ async def check_partnership_status(
 
     # Get current consent status
     try:
-        current_consent = await manager.get_consent(user_id)
+        current_consent = await manager.get_consent(user_id, extend_expiry=False)
         current_stream = current_consent.stream
     except ConsentNotFoundError:
         current_stream = ConsentStream.TEMPORARY
@@ -485,7 +491,7 @@ async def _get_consent_export_data(manager: ConsentService, user_id: str) -> Opt
         Consent data dictionary or None if not found
     """
     try:
-        consent = await manager.get_consent(user_id)
+        consent = await manager.get_consent(user_id, extend_expiry=False)
         return {
             "user_id": user_id,
             "stream": consent.stream.value if hasattr(consent.stream, "value") else str(consent.stream),

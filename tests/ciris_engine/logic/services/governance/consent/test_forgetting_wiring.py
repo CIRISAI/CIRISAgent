@@ -5,13 +5,14 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
-from typing import AsyncIterator, List, Optional
+from typing import AsyncIterator, List, Optional, Tuple
 from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
 import pytest_asyncio
 
 from ciris_engine.logic.adapters.api.routes import agent as agent_routes
+from ciris_engine.logic.adapters.api.routes import consent as consent_routes
 from ciris_engine.logic.adapters.api.routes.users import UpdateUserSettingsRequest, update_my_settings
 from ciris_engine.logic.adapters.base_observer import BaseObserver
 from ciris_engine.logic.adapters.discord.adapter import DiscordPlatform
@@ -194,6 +195,64 @@ async def test_who_comes_back_late_hears_it_again_and_starts_from_nothing(
     await consent.forgetting.finished()
     assert "14 days" in notice and _ends(ANA) == clock.now() + TERM
     assert get_graph_node("n", GraphScope.LOCAL) is None
+
+
+# ---------------------------------------------------------------------------
+# What an app is told
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_an_app_can_tell_what_a_withdrawal_does_and_when_it_is_done(
+    consent: ConsentService, clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It offers "forget me now" only where the first answer says so, and says "deleted" only when that is true."""
+
+    async def told() -> Tuple[bool, bool, Optional[str]]:
+        says = await consent_routes.get_consent_status(_auth(ANA), consent)
+        return says.has_consent, says.being_forgotten, says.forgotten_at
+
+    assert (await consent_routes.get_consent_streams()).withdrawal_forgets
+    assert await told() == (False, False, None), "somebody new"
+    await consent.they_wrote(ANA)
+    add_graph_node(
+        GraphNode(id="n", type=NodeType.CONCEPT, scope=GraphScope.LOCAL, attributes={"tags": [f"from:{ANA}"]}), clock
+    )
+    assert await told() == (True, False, None)
+    clock.at += timedelta(hours=1)
+
+    begun, may_go_on = asyncio.Event(), asyncio.Event()
+
+    async def fails_in_the_end(people: object) -> int:
+        begun.set()
+        await may_go_on.wait()
+        raise RuntimeError("the filter")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(consent.forgetting._filter, "forget_people", fails_in_the_end)
+        await consent_routes.revoke_consent(_auth(ANA), consent)
+        await begun.wait()
+        clock.at += timedelta(seconds=1)
+        assert await told() == (False, True, None)
+        may_go_on.set()
+        await consent.forgetting.finished()
+        assert await told() == (False, True, None), "it failed, and is tried again"
+    assert await consent.cleanup_expired() == 1
+    assert await told() == (False, False, clock.now().isoformat())
+    assert get_graph_node("n", GraphScope.LOCAL) is None
+
+
+@pytest.mark.asyncio
+async def test_to_look_at_ones_consent_is_no_message(consent: ConsentService, clock: Clock) -> None:
+    await consent.they_wrote(ANA)
+    ends = _ends(ANA)
+    clock.at += timedelta(days=3)
+    assert (await consent_routes.get_consent_status(_auth(ANA), consent)).expires_at == ends.isoformat()  # type: ignore[union-attr]
+    assert (await consent_routes.query_consents(_auth(ANA), consent)).total == 1
+    await consent_routes.check_partnership_status(_auth(ANA), consent)
+    assert not await consent.check_expiry(ANA) and _ends(ANA) == ends
+    await consent.they_wrote(ANA)
+    assert _ends(ANA) == clock.now() + TERM
 
 
 # ---------------------------------------------------------------------------

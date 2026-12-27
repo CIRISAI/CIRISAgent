@@ -1239,6 +1239,8 @@ jobs:
           python3 tools/dev/check_version_alignment.py
           # The iPhone app runs the engine inside a committed bundle: it has to be this one, file by file.
           python3 tools/dev/check_ios_bundle_engine.py
+          # And its packages have to be the ones we name: nothing renews them by itself.
+          python3 tools/dev/ios_pure_packages.py
           # And the node inside it has to be the one requirements.txt pins: 3.0.3 shipped an older one (#1435).
           python3 tools/dev/check_ios_substrate_current.py
           # Only a commit that is on main may be released: a tag pushed on an

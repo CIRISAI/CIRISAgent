@@ -24,19 +24,20 @@ SQLAlchemy>=2.0.0,<3.0.0  # SQL toolkit and ORM for external data sources
 # Async and HTTP
 aiohttp>=3.13.4,<4.0.0  # Floor bumped from 3.9.0 to 3.13.4 (2026-06-05) to exclude the CVE-2026-345xx batch — CIRISAgent#853 (filed under the "aiohttp" body, mistitled as cryptography). Today's pip resolve lands on 3.14.0 which is well past the fix line; the floor just prevents a downstream consumer from pinning back into the vulnerable window.
 httpx>=0.25.0,<1.0.0
+certifi>=2026.10.19  # The certificate issuers httpx trusts. Named here because pip keeps an older one that is installed already.
 anyio>=4.0.0,<5.0.0
 
 # Discord Integration
 discord.py>=2.3.0,<3.0.0
 
 # Document Processing (Security-First)
-pypdf>=6.0.0,<7.0.0  # PDF text extraction - CVE-2024-XXXXX (FlateDecode RAM exhaustion) fixed in 6.0.0
+pypdf>=6.21.4,<7.0.0  # PDF text extraction. Floor raised from 6.0.0 (2026-12-26).
 docx2txt>=0.8,<1.0.0  # Pure Python DOCX text extraction
 
 # Security and Cryptography
 cryptography>=46.0.7,<47.0.0  # Floor bumped from 41.0.0 to 46.0.7 (2026-06-05) to exclude PYSEC-2026-35/36 + CVE-2026-26007 (fix versions 46.0.5/46.0.6/46.0.7) — CIRISAgent#854 (filed under the "cryptography" body, mistitled as python-multipart). Used on every authentication and signing surface so we want the floor explicit, not "whatever pip picks today." The <47 cap is unchanged for now; revisit when CIRISVerify's libtss2 hardware-path probe is exercised on cryptography 47/48 in CI.
 pycryptodome>=3.20.0,<4.0.0  # Keccak-256 for EVM address checksums (EIP-55)
-PyJWT[crypto]>=2.8.0,<3.0.0
+PyJWT[crypto]>=2.15.0,<3.0.0  # Floor raised from 2.8.0 (2026-12-26).
 bcrypt>=4.0.0,<5.0.0
 PyNaCl>=1.5.0,<2.0.0
 # EXACT PIN FOR THE 2.9.7 TAG (2026-08-02). Was `>=0.5.151,<0.6.0`.

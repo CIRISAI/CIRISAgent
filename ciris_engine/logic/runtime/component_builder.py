@@ -28,7 +28,7 @@ from ciris_engine.logic.processors import AgentProcessor
 from ciris_engine.logic.processors.core.thought_processor import ThoughtProcessor
 from ciris_engine.logic.processors.support.dma_orchestrator import DMAOrchestrator
 from ciris_engine.logic.utils.graphql_context_provider import GraphQLContextProvider
-from ciris_engine.logic.utils.shutdown_manager import register_global_shutdown_handler
+from ciris_engine.logic.utils.shutdown_manager import get_global_shutdown_reason, register_global_shutdown_handler
 from ciris_engine.schemas.processors.base import ProcessorServices
 
 logger = logging.getLogger(__name__)
@@ -288,7 +288,10 @@ class ComponentBuilder:
         )
 
         # Register global shutdown handler
-        register_global_shutdown_handler(lambda: self.runtime.request_shutdown("Global shutdown manager triggered"))
+        # With the reason it was given: this one ends up in the agent's memory and on the audit trail.
+        register_global_shutdown_handler(
+            lambda: self.runtime.request_shutdown(get_global_shutdown_reason() or "Shutdown requested")
+        )
 
         # Build thought processor
         if not self.runtime.essential_config:

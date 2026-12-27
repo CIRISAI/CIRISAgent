@@ -1883,6 +1883,16 @@ class CIRISRuntime(ServicePropertyMixin):
             return True, True
         return False, shutdown_logged
 
+    def _agent_that_came_later(self) -> Optional[asyncio.Task[Any]]:
+        """The agent of a runtime that began without one, once setup or a first AI key has started it.
+
+        The run loop looks for the agent when it begins. In a person's first session there is none yet, and nobody
+        added it afterwards: a stop didn't wait for the agent's answer, and its end went unnoticed. None while it has
+        no processor: then its task ends at once, and CIRIS goes on without an AI.
+        """
+        task = getattr(self, "_agent_task", None)
+        return task if task is not None and self.agent_processor is not None and not task.done() else None
+
     def _handle_completed_runtime_tasks(
         self,
         done: set[asyncio.Task[Any]],
@@ -1923,6 +1933,9 @@ class CIRISRuntime(ServicePropertyMixin):
 
             shutdown_logged = False
             while True:
+                if agent_task is None and self._agent_that_came_later() is not None:
+                    agent_task = self._agent_that_came_later()
+                    all_tasks.insert(0, agent_task)
                 should_exit, shutdown_logged = self._should_exit_runtime_loop(agent_task, shutdown_logged)
                 if should_exit:
                     break
@@ -1936,7 +1949,10 @@ class CIRISRuntime(ServicePropertyMixin):
                 if should_break:
                     break
 
-            await finalize_runtime_execution(self, set(pending) if "pending" in locals() else set())
+            left = set(pending) if "pending" in locals() else set()
+            if self._agent_that_came_later() is not None:
+                left.add(self._agent_that_came_later())
+            await finalize_runtime_execution(self, left)
 
         except KeyboardInterrupt:
             logger.info("Received interrupt signal. Requesting shutdown.")

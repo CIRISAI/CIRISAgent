@@ -453,6 +453,16 @@ def _check_modular_service_config(manifest: Any) -> list[str]:
     return missing_required
 
 
+def _comes_with_ciris(adapter_type: str) -> bool:
+    """Is it in the installed package? Then the runtime loads it by this name, whatever folder CIRIS was started in."""
+    import importlib.util
+
+    try:
+        return importlib.util.find_spec(f"ciris_adapters.{adapter_type}") is not None
+    except (ImportError, ValueError):
+        return False
+
+
 def _categorize_adapters(
     adapter_types: list[str], adapter_map: dict[str, Any]
 ) -> tuple[list[str], list[tuple[str, Any]]]:
@@ -488,10 +498,11 @@ def _categorize_adapters(
             adapters_to_load.append((adapter_type, manifest))
             logger.info(f"Modular service '{manifest.module.name}' validated and will be loaded")
         else:
-            click.echo(
-                f"WARNING: Unknown adapter type '{adapter_type}'. Not a built-in adapter or modular service.",
-                err=True,
-            )
+            if not _comes_with_ciris(base_type):
+                click.echo(
+                    f"WARNING: Unknown adapter type '{adapter_type}'. Not a built-in adapter or modular service.",
+                    err=True,
+                )
             final_adapter_types.append(adapter_type)
 
     return final_adapter_types, adapters_to_load

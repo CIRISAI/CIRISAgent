@@ -117,19 +117,22 @@ class SoundCheck : Activity() {
         val dec = createVideoDecoder(enc.codecId) ?: return say("$name | NO DECODER for ${enc.codecName}")
         val sent = ConcurrentLinkedQueue<VideoFrame>(); val likes = ConcurrentLinkedQueue<Double>(); val settled = 2 * fps
         val bytes = java.util.concurrent.atomic.AtomicLong(); val first = java.util.concurrent.atomic.AtomicLong(); val chunks = java.util.concurrent.atomic.AtomicInteger()
-        val t = System.nanoTime(); val all = fps * seconds
+        val all = fps * seconds; var working = 0L // the encoder's own time, without the scene and the decoder
         for (n in 0 until all) {
-            val f = scene(w, h, n, fps); sent.add(f)
+            val f = scene(w, h, n, fps); sent.add(f); var back = 0L; val t = System.nanoTime()
             enc.encode(f, n == 0) { c ->
+                val given = System.nanoTime()
                 if (chunks.getAndIncrement() == 0) first.set(c.bytes.size.toLong()) else bytes.addAndGet(c.bytes.size.toLong())
                 dec.decode(c.layer, c.bytes) { got -> sent.poll()?.let { likes.add(if (it.width == got.width && it.height == got.height) likeness(it.y, got.y) else 0.0) } }
+                back = System.nanoTime() - given
             }
+            working += System.nanoTime() - t - back
         }
         val until = System.nanoTime() + 5_000_000_000L // an encoder of the phone's own answers later
         while (likes.size < all && System.nanoTime() < until) Thread.sleep(50)
-        val took = (System.nanoTime() - t) / 1e6 / all; enc.close(); dec.close()
+        enc.close(); dec.close()
         val kept = likes.toList().drop(settled).sorted()
-        say("$name | ${w}x$h at $fps a second, ${bitrate / 1000} kbit/s allowed | ${enc.codecName} | used ${bytes.get() * 8 / 1000 / seconds} kbit/s | first picture ${first.get()} bytes | back ${likes.size} of $all | likeness ${"%.1f".format(kept.getOrElse(kept.size / 2) { 0.0 })} dB | ${took.roundToInt()} ms each")
+        say("$name | ${w}x$h at $fps a second, ${bitrate / 1000} kbit/s allowed | ${enc.codecName} | used ${bytes.get() * 8 / 1000 / seconds} kbit/s | first picture ${first.get()} bytes | back ${likes.size} of $all | likeness ${"%.1f".format(kept.getOrElse(kept.size / 2) { 0.0 })} dB | ${"%.1f".format(working / 1e6 / all)} ms to encode one")
     }
 
     private fun route(type: Int): String {

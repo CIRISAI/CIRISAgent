@@ -117,7 +117,7 @@ def _picture(used: int, back: int = 120) -> "tuple[float, str]":
     return (
         6.0,
         f"P a camera held upright | 480x640 at 15 a second, 400 kbit/s allowed | av1 | used {used} kbit/s | first picture "
-        f"21000 bytes | back {back} of 120 | likeness 31.2 dB | 24 ms each",
+        f"21000 bytes | back {back} of 120 | likeness 31.2 dB | 24.0 ms to encode one",
     )
 
 

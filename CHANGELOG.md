@@ -17,6 +17,7 @@ The agent and the server of 3.1.3, with ciris-client 0.8.1, for everybody: 3.1.3
 
 ### Known limits
 - **The more calls there have been in one chat, the longer it takes to get into the next** (CIRISServer#1143). After about 40 calls with the same person it takes 10 to 25 seconds, and at some point the call no longer comes about. The cure is found and comes with a later version of the server. Both of you need it then, and a chat that had become slow is quick again at once.
+- **Sharing your screen in a call needs a fast line** (CIRISServer#1147): about 1.5 Mbit/s of upload from a phone, and about 10 from a computer. On a slower one the other person hears you with gaps or not at all, and you may hear them with gaps, too. Stop sharing, and the sound should be back after some seconds. This is not new in 3.1.4.
 - **Calls of four:** when people join within a few seconds of each other, some or all of them often hear nobody. Joining one after the other avoids it. A later version of the server mends it, between devices that have it.
 - The other limits of 3.1.3 below hold here as well.
 

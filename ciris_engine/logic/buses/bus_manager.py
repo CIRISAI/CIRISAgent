@@ -9,6 +9,7 @@ from ciris_engine.logic.registries.base import ServiceRegistry
 from ciris_engine.protocols.services.lifecycle.time import TimeServiceProtocol
 
 if TYPE_CHECKING:
+    from ciris_engine.logic.services.governance.consent import ConsentService
     from ciris_engine.protocols.services.infrastructure.resource_monitor import ResourceMonitorServiceProtocol
 from ciris_engine.schemas.types import JSONDict
 
@@ -48,6 +49,9 @@ class BusManager:
         self.time_service = time_service
         self.telemetry_service = telemetry_service
         self.audit_service = audit_service
+        # Not a bus: set by ServiceInitializer once the service exists. Every observer reaches the bus manager late, so
+        # through it each message, whichever adapter it came by, begins its writer's 14 days anew.
+        self.consent_service: Optional["ConsentService"] = None
         # The runtime's resource monitor. The LLM bus records each completed
         # call's tokens into it, and observers late-bind it from here for
         # admission control (SHED), so every adapter reaches the same monitor.

@@ -12,6 +12,7 @@ Organized by logical function groups:
 8. User Management
 """
 
+import asyncio
 import inspect
 import json
 import logging
@@ -23,6 +24,7 @@ from pydantic import BaseModel
 
 from ciris_engine.logic import persistence
 from ciris_engine.logic.persistence.db.paging import next_page_cursor
+from ciris_engine.logic.persistence.models.agreements import is_over
 from ciris_engine.logic.secrets.service import SecretsService
 from ciris_engine.logic.services.memory_service import LocalGraphMemoryService
 from ciris_engine.logic.utils.jsondict_helpers import get_list
@@ -1912,6 +1914,10 @@ async def _enrich_single_user_profile(
                 profile = _merge_preferences_into_profile(profile, prefs_attrs)
 
             return profile
+
+        # Somebody whose agreement has ended is not noted again because an old message of theirs is still in a room.
+        if await asyncio.to_thread(is_over, user_id, datetime.now(timezone.utc)):
+            return None
 
         # No user node exists - create one automatically
         logger.info(f"[USER EXTRACTION] No node found for user/{user_id}, creating new user node with defaults")

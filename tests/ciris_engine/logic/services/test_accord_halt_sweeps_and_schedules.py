@@ -1,5 +1,6 @@
 """Held tasks are not swept, and missed schedules coalesce (CC 4.2.1.1, CIRISAgent#1231)."""
 
+import asyncio
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from unittest.mock import AsyncMock, Mock
@@ -47,7 +48,9 @@ def _maintenance() -> Any:
     svc._invoke_persist_maintenance = AsyncMock()  # type: ignore[method-assign]
     svc._cleanup_stale_wakeup_tasks = AsyncMock()  # type: ignore[method-assign]
     svc._cleanup_old_active_tasks = AsyncMock()  # type: ignore[method-assign]
+    svc._forget_people = AsyncMock()  # type: ignore[method-assign]
     svc._let_old_logs_go = AsyncMock()  # type: ignore[method-assign]
+    svc._archiving = asyncio.Lock()
     return svc
 
 
@@ -57,6 +60,7 @@ async def test_held_tasks_are_not_swept_while_halted(latch):
     await svc._perform_periodic_maintenance()
     svc._cleanup_stale_wakeup_tasks.assert_not_awaited()
     svc._cleanup_old_active_tasks.assert_not_awaited()
+    svc._forget_people.assert_not_awaited()
     svc._invoke_persist_maintenance.assert_awaited_once()  # generic DB upkeep is not the agent's act
 
 
@@ -68,6 +72,7 @@ async def test_sweeps_run_when_no_halt_stands(latch):
     await svc._perform_periodic_maintenance()
     svc._cleanup_stale_wakeup_tasks.assert_awaited_once()
     svc._cleanup_old_active_tasks.assert_awaited_once()
+    svc._forget_people.assert_awaited_once()
 
 
 class Clock:

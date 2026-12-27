@@ -668,7 +668,7 @@ async def update_my_settings(
                 id=f"user/{auth.user_id}",
                 type=NodeType.USER,
                 scope=GraphScope.LOCAL,
-                attributes=attrs_to_update,
+                attributes={**attrs_to_update, "created_by": "UserSettings"},
             )
 
             # Save the new node

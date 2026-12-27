@@ -22,6 +22,7 @@ import pytest
 
 from ciris_engine.logic.adapters.api.routes import agent as A
 from ciris_engine.logic.services.governance.consent import ConsentNotFoundError
+from ciris_engine.logic.services.governance.consent.owner import DEFAULT_TEMPORARY_REASON
 from ciris_engine.schemas.api.auth import AuthContext, UserRole
 from ciris_engine.schemas.consent.core import ConsentAuditEntry, ConsentStream
 
@@ -99,7 +100,7 @@ async def test_an_owner_with_no_record_gets_the_founding_partnership_and_no_noti
 async def test_an_owners_automatic_temporary_is_repaired(monkeypatch, founded):
     """Eric's phone: the first interact already minted TEMPORARY. It must not stand."""
     _owner_is(monkeypatch, OWNER)
-    cm = FakeConsent({OWNER: ConsentStream.TEMPORARY}, {OWNER: [A._DEFAULT_TEMPORARY_REASON]})
+    cm = FakeConsent({OWNER: ConsentStream.TEMPORARY}, {OWNER: [DEFAULT_TEMPORARY_REASON]})
     assert await A._handle_consent_for_user(_auth(OWNER), "api_x", _request(cm)) == ""
     assert founded == [OWNER]
 
@@ -107,7 +108,7 @@ async def test_an_owners_automatic_temporary_is_repaired(monkeypatch, founded):
 @pytest.mark.asyncio
 async def test_a_temporary_the_owner_chose_stays_theirs(monkeypatch, founded):
     _owner_is(monkeypatch, OWNER)
-    cm = FakeConsent({OWNER: ConsentStream.TEMPORARY}, {OWNER: [A._DEFAULT_TEMPORARY_REASON, "I want to be forgotten"]})
+    cm = FakeConsent({OWNER: ConsentStream.TEMPORARY}, {OWNER: [DEFAULT_TEMPORARY_REASON, "I want to be forgotten"]})
     assert await A._handle_consent_for_user(_auth(OWNER), "api_x", _request(cm)) == ""
     assert founded == []
 

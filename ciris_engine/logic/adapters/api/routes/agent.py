@@ -503,45 +503,26 @@ async def _is_node_owner(user_id: str) -> bool:
     return await is_node_owner(user_id) is True
 
 
-#: The reason interact writes on the automatic first-interaction grant.
-_DEFAULT_TEMPORARY_REASON = "Default TEMPORARY consent on first interaction"
-
-
-async def _owner_chose_consent(consent_manager: Any, user_id: str) -> bool:
-    """Whether any consent change for `user_id` is something other than the automatic first-interact grant."""
-    trail = getattr(consent_manager, "get_audit_trail", None)
-    if not callable(trail):
-        return False
-    try:
-        entries = await trail(user_id)
-    except Exception as e:  # noqa: BLE001 - unreadable history: assume the owner chose, change nothing
-        logger.debug(f"Could not read the consent history for {user_id}: {e}")
-        return True
-    return any(e.reason != _DEFAULT_TEMPORARY_REASON for e in entries)
-
-
-async def _found_owner_partnership(consent_manager: Any, user_id: str, why: str) -> None:
-    """The owner's founding PARTNERED record, written as setup writes it.
-
-    EVERY NODE IS CLAIMED, and claiming a node establishes the partnership with
-    its agent by the same act. A node owner must never be told "we forget about
-    you in 14 days". Setup writes this record, and the boot migration backfills
-    the owners it can see; any path that reaches the first interact without it
-    (a node claimed from the owner's other device, for one) lands here.
-    """
-    from ciris_engine.logic.adapters.api.routes.setup.complete import _create_founding_partnership
-
-    await asyncio.to_thread(_create_founding_partnership, user_id)
-    invalidate = getattr(consent_manager, "invalidate_cached", None)
-    if callable(invalidate):
-        invalidate(user_id)
-    logger.info(f"Consent: the node owner {user_id} {why}; wrote the founding PARTNERED record")
+#: What a new person reads under the first answer.
+_PRIVACY_NOTICE = (
+    "\n\nPrivacy Notice: We forget about you in 14 days unless you say otherwise. "
+    "Visit /v1/consent to manage your data preferences."
+)
 
 
 async def _handle_consent_for_user(auth: AuthContext, channel_id: str, request: Request) -> str:
     """Handle consent checking and creation for user, return consent notice if applicable."""
     try:
-        from ciris_engine.logic.services.governance.consent import ConsentNotFoundError, ConsentService
+        from ciris_engine.logic.services.governance.consent import (
+            ConsentExpiredError,
+            ConsentNotFoundError,
+            ConsentService,
+        )
+        from ciris_engine.logic.services.governance.consent.owner import (
+            DEFAULT_TEMPORARY_REASON,
+            found_owner_partnership,
+            owner_chose_consent,
+        )
         from ciris_engine.schemas.consent.core import ConsentRequest, ConsentStream
 
         # Get consent manager
@@ -557,31 +538,33 @@ async def _handle_consent_for_user(auth: AuthContext, channel_id: str, request: 
         # Check if user has consent
         try:
             existing = await consent_manager.get_consent(auth.user_id)
-            if (
-                existing.stream == ConsentStream.TEMPORARY
-                and await _is_node_owner(auth.user_id)
-                and not await _owner_chose_consent(consent_manager, auth.user_id)
-            ):
+            if existing.stream != ConsentStream.TEMPORARY:
+                return ""
+            if await _is_node_owner(auth.user_id) and not await owner_chose_consent(consent_manager, auth.user_id):
                 # An owner's first interact on a path that skipped the founding
                 # record minted this TEMPORARY row; repair it to the partnership.
                 # A TEMPORARY the owner chose through /v1/consent stays theirs.
-                await _found_owner_partnership(consent_manager, auth.user_id, "held a TEMPORARY consent")
-            return ""  # User already has consent
+                await found_owner_partnership(consent_manager, auth.user_id, "held a TEMPORARY consent")
+                return ""
+            # Their agreement can be older than their first message (the app stored their language, for one).
+            not_told_yet = getattr(consent_manager, "not_told_yet", None)
+            return _PRIVACY_NOTICE if callable(not_told_yet) and await not_told_yet(auth.user_id) else ""
+        except ConsentExpiredError:
+            # Away for longer than their agreement lasted: they start from nothing, like somebody new.
+            return _PRIVACY_NOTICE if await consent_manager.start_over(auth.user_id) else ""
         except ConsentNotFoundError:
             if await _is_node_owner(auth.user_id):
-                await _found_owner_partnership(consent_manager, auth.user_id, "had no consent record")
+                await found_owner_partnership(consent_manager, auth.user_id, "had no consent record")
                 return ""
             # First interaction - create default TEMPORARY consent
             consent_req = ConsentRequest(
                 user_id=auth.user_id,
                 stream=ConsentStream.TEMPORARY,
                 categories=[],
-                reason=_DEFAULT_TEMPORARY_REASON,
+                reason=DEFAULT_TEMPORARY_REASON,
             )
             await consent_manager.grant_consent(consent_req, channel_id=channel_id)
-
-            # Return notice to add to response
-            return "\n\nPrivacy Notice: We forget about you in 14 days unless you say otherwise. Visit /v1/consent to manage your data preferences."
+            return _PRIVACY_NOTICE
 
     except Exception as e:
         logger.warning(f"Could not check consent for user {auth.user_id}: {e}")

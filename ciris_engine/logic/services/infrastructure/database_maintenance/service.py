@@ -109,6 +109,7 @@ class DatabaseMaintenanceService(BaseScheduledService, DatabaseMaintenanceServic
         self.config_service = config_service
         self.db_path = db_path
         self.bus_manager = bus_manager
+        self._archiving = asyncio.Lock()
 
         # Tracking variables for metrics
         self._cleanup_runs = 0
@@ -159,9 +160,23 @@ class DatabaseMaintenanceService(BaseScheduledService, DatabaseMaintenanceServic
         # Clean up old active tasks that may have been orphaned
         await self._cleanup_old_active_tasks()
 
+        await self._forget_people()
         await self._let_old_logs_go()
 
         logger.info("Periodic maintenance tasks completed.")
+
+    async def _forget_people(self) -> None:
+        """Forget everybody whose agreement has ended (consent/forgetting.py).
+
+        The archive is read and written there too, so not while a start is still filling it.
+        """
+        consent = getattr(self.bus_manager, "consent_service", None)
+        if consent is not None:
+            try:
+                async with self._archiving:
+                    await consent.cleanup_expired()
+            except Exception as e:  # noqa: BLE001 - the records say what is left to do; the next hour goes on with it
+                logger.error(f"People whose agreement has ended are not all forgotten yet: {type(e).__name__}: {e}")
 
     async def _let_old_logs_go(self) -> None:
         """What people write to the agent can stand in its log, so a log file is kept 14 days."""
@@ -370,40 +385,31 @@ class DatabaseMaintenanceService(BaseScheduledService, DatabaseMaintenanceServic
 
         # --- 2. Archive thoughts older than configured hours ---
         # Tasks are now managed by TSDB consolidator, not archived here
-        archived_tasks_count = 0
-        archived_thoughts_count = 0
-
-        now = ts.now()
-        archive_timestamp_str = now.strftime("%Y%m%d_%H%M%S")
-        older_than_timestamp = (now - timedelta(hours=self.archive_older_than_hours)).isoformat()
-
-        # Skip task archival - handled by TSDB consolidator
         logger.info("Task archival skipped - tasks are now managed by TSDB consolidator")
-        task_ids_actually_archived_and_deleted: set[str] = set()
+        async with self._archiving:
+            archived_thoughts_count = await self._archive_old_thoughts(ts.now())
 
-        thoughts_to_archive = get_thoughts_older_than(older_than_timestamp)
-        if thoughts_to_archive:
-            thought_archive_file = self.archive_dir / f"archive_thoughts_{archive_timestamp_str}.jsonl"
-            thought_ids_to_delete_for_archive: List[Any] = []
-
-            async with aiofiles.open(thought_archive_file, "w", encoding="utf-8") as f:
-                for thought in thoughts_to_archive:
-                    # Archive all thoughts older than threshold
-                    await f.write(thought.model_dump_json() + "\n")
-                    thought_ids_to_delete_for_archive.append(thought.thought_id)
-
-            if thought_ids_to_delete_for_archive:
-                archived_thoughts_count = delete_thoughts_by_ids(thought_ids_to_delete_for_archive)
-                logger.info(
-                    f"Archived and deleted {archived_thoughts_count} thoughts older than {self.archive_older_than_hours} hours to {thought_archive_file}."
-                )
-            else:
-                logger.info(f"No thoughts older than {self.archive_older_than_hours} hours to archive.")
-        else:
-            logger.info(f"No thoughts older than {self.archive_older_than_hours} hours found for archiving.")
-
-        logger.info(f"Archival: {archived_tasks_count} tasks, {archived_thoughts_count} thoughts archived and removed.")
+        logger.info(f"Archival: 0 tasks, {archived_thoughts_count} thoughts archived and removed.")
         logger.info("Database cleanup completed")
+
+    async def _archive_old_thoughts(self, now: datetime) -> int:
+        """Move thoughts older than the configured hours into a file of the archive. Returns how many."""
+        older_than_timestamp = (now - timedelta(hours=self.archive_older_than_hours)).isoformat()
+        thoughts_to_archive = get_thoughts_older_than(older_than_timestamp)
+        if not thoughts_to_archive:
+            logger.info(f"No thoughts older than {self.archive_older_than_hours} hours found for archiving.")
+            return 0
+
+        thought_archive_file = self.archive_dir / f"archive_thoughts_{now.strftime('%Y%m%d_%H%M%S')}.jsonl"
+        async with aiofiles.open(thought_archive_file, "w", encoding="utf-8") as f:
+            for thought in thoughts_to_archive:
+                await f.write(thought.model_dump_json() + "\n")
+        archived = delete_thoughts_by_ids([thought.thought_id for thought in thoughts_to_archive])
+        logger.info(
+            f"Archived and deleted {archived} thoughts older than {self.archive_older_than_hours} hours "
+            f"to {thought_archive_file}."
+        )
+        return archived
 
     async def _reclaim_orphaned_processing_thoughts(self) -> None:
         """Fail thoughts this occurrence left PROCESSING when it died (#1018).

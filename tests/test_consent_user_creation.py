@@ -36,7 +36,7 @@ class TestConsentUserCreation:
     def test_user_node_creates_temporary_consent(self, temp_db, time_service):
         """Test that creating a USER node automatically creates TEMPORARY consent."""
         # Create a new USER node
-        user_id = "test_user_123"
+        user_id = "user/test_user_123"
         user_node = GraphNode(
             id=user_id,
             type=NodeType.USER,
@@ -50,13 +50,12 @@ class TestConsentUserCreation:
         add_graph_node(user_node, time_service=time_service)
 
         # Check if consent node was created
-        consent_id = f"consent_{user_id}"
+        consent_id = user_id.replace("user/", "consent/")
         consent_node = get_graph_node(consent_id, GraphScope.LOCAL)
 
         # Verify consent was created
         assert consent_node is not None, "Consent node should be created automatically"
         assert consent_node.type == NodeType.CONSENT
-        assert consent_node.attributes.get("user_id") == user_id
         assert consent_node.attributes.get("stream") == "temporary"
         assert "expires_at" in consent_node.attributes
         assert "granted_at" in consent_node.attributes
@@ -65,7 +64,7 @@ class TestConsentUserCreation:
     def test_updating_user_does_not_duplicate_consent(self, temp_db, time_service):
         """Test that updating an existing user doesn't create duplicate consent."""
         # Create a new USER node
-        user_id = "test_user_456"
+        user_id = "user/test_user_456"
         user_node = GraphNode(
             id=user_id,
             type=NodeType.USER,
@@ -79,7 +78,7 @@ class TestConsentUserCreation:
         add_graph_node(user_node, time_service=time_service)
 
         # Get the initial consent
-        consent_id = f"consent_{user_id}"
+        consent_id = user_id.replace("user/", "consent/")
         initial_consent = get_graph_node(consent_id, GraphScope.LOCAL)
         assert initial_consent is not None
         initial_granted_at = initial_consent.attributes.get("granted_at")
@@ -111,7 +110,7 @@ class TestConsentUserCreation:
         add_graph_node(concept_node, time_service=time_service)
 
         # Check that no consent was created
-        consent_id = f"consent_test_concept_789"
+        consent_id = "consent/test_concept_789"
         consent_node = get_graph_node(consent_id, GraphScope.LOCAL)
 
         assert consent_node is None, "Consent should not be created for non-USER nodes"
@@ -119,7 +118,7 @@ class TestConsentUserCreation:
     def test_consent_has_correct_expiry(self, temp_db, time_service):
         """Test that TEMPORARY consent has 14-day expiry."""
         # Create a new USER node
-        user_id = "test_user_expiry"
+        user_id = "user/test_user_expiry"
         user_node = GraphNode(
             id=user_id,
             type=NodeType.USER,
@@ -133,7 +132,7 @@ class TestConsentUserCreation:
         add_graph_node(user_node, time_service=time_service)
 
         # Check consent expiry
-        consent_id = f"consent_{user_id}"
+        consent_id = user_id.replace("user/", "consent/")
         consent_node = get_graph_node(consent_id, GraphScope.LOCAL)
 
         assert consent_node is not None

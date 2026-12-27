@@ -81,8 +81,7 @@ class ConsentManagerProtocol(Protocol):
     @abstractmethod
     async def cleanup_expired(self) -> int:
         """
-        Clean up all expired TEMPORARY consents.
-        Returns count of cleaned records.
-        HARD DELETE after 14 days.
+        Forget everybody whose consent has ended: it ran out, or they withdrew it.
+        Returns how many people were forgotten.
         """
         ...

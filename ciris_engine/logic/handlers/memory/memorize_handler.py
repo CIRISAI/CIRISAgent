@@ -16,6 +16,7 @@ from ciris_engine.logic.infrastructure.handlers.shared_helpers import (
     as_identity_amendment,
     check_managed_attributes,
     create_config_node,
+    expired_consent_block,
     extract_user_id_from_node,
     handle_user_consent,
     has_model_supplied_amendment_provenance,
@@ -27,6 +28,7 @@ from ciris_engine.logic.infrastructure.handlers.shared_helpers import (
     serialize_attributes_to_json,
     validate_config_node,
 )
+from ciris_engine.logic.persistence.models.agreements import is_over
 from ciris_engine.logic.persistence.models.graph import get_graph_node, get_persist_engine
 from ciris_engine.logic.services.governance.consent import ConsentService
 from ciris_engine.logic.services.governance.wise_authority.deferral_rows import (
@@ -512,6 +514,7 @@ class MemorizeHandler(BaseActionHandler):
         if not is_identity_node(node) and not is_config_node(node):
             person = _dispatch_person(dispatch_context)
             try:
+                ended = person is not None and await asyncio.to_thread(is_over, person, self.time_service.now())
                 in_it = await asyncio.to_thread(_whose_words_are_in_it, node)
             except Exception as e:  # noqa: BLE001 - without an answer from the store nothing is written into it
                 logger.warning(f"MEMORIZE failed, the store could not be read: {type(e).__name__}: {e}")
@@ -521,8 +524,18 @@ class MemorizeHandler(BaseActionHandler):
                     action_result=result,
                     status=ThoughtStatus.FAILED,
                 )
+            # Nothing is noted from somebody whose agreement has ended: the answer to an old question of theirs can
+            # still come after that. What they write themselves has begun a new agreement before it gets here.
+            if person and ended:
+                logger.warning("Blocked memorize: the agreement of the person it comes from has ended")
+                return self.complete_thought_and_create_followup(
+                    thought=thought,
+                    follow_up_content=expired_consent_block(person, None),
+                    action_result=result,
+                    status=ThoughtStatus.FAILED,
+                )
             # The room it was learned in, stamped by the engine, never the draft (CC 1.13.3.4): recalled only there.
-            # And whose words it was made from.
+            # And whose words it was made from: it is forgotten with them.
             from ciris_engine.logic.context.room_audience import stamp_room
 
             people = list(dict.fromkeys(([person] if person else []) + in_it))

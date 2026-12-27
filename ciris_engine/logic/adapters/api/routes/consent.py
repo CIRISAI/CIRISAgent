@@ -458,10 +458,9 @@ async def cleanup_expired(
     manager: ConsentManagerDep,
 ) -> ConsentCleanupResponse:
     """
-    Clean up expired TEMPORARY consents (admin only).
+    Forget everybody whose consent has ended, now instead of with the hourly housekeeping (admin only).
 
-    HARD DELETE after 14 days - NO GRACE PERIOD.
-    Requires ADMIN role - maintenance operation.
+    What the agent keeps of them is deleted; the consent record and its history stay. Answers how many people.
     """
     count = await manager.cleanup_expired()
     return ConsentCleanupResponse(

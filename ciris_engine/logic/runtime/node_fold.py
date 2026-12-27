@@ -306,15 +306,12 @@ def stop_node_fold(timeout_secs: float = 30.0) -> Optional[bool]:
 NODE_BIND_WINDOW_S = 600.0
 
 
-def _wait_until_it_serves(alive: Callable[[], bool], phase: Callable[[], Optional[str]]) -> bool:
+def _wait_until_it_serves(alive: Callable[[], bool]) -> bool:
     """True once the node's read-API takes a connection on 4243.
 
-    False when its thread has ended or NODE_BIND_WINDOW_S is over. A failure the node reports is raised at once. `phase`
-    names what the node is busy with; each change is logged, so that a start that hangs says where.
+    False when its thread has ended or NODE_BIND_WINDOW_S is over. A failure the node reports is raised at once.
     """
     deadline = time.monotonic() + NODE_BIND_WINDOW_S
-    last_phase: Optional[str] = None
-    looks = 0
     while time.monotonic() < deadline and alive():
         if _node_error is not None:
             _repair_if_bricked_then_raise(_node_error)
@@ -323,12 +320,6 @@ def _wait_until_it_serves(alive: Callable[[], bool], phase: Callable[[], Optiona
                 return True
         except OSError:
             time.sleep(0.5)
-        looks += 1
-        if looks % 20 == 0:  # every ~10 s
-            now = phase()
-            if now and now != last_phase:
-                logger.info("[COMPOSE] phase: %s", now)
-                last_phase = now
     return False
 
 
@@ -584,39 +575,13 @@ def start_node_fold(
 
     # Then confirm that the node's read-API bound 4243 (a router-assembly panic
     # shows up here as a closed port).
-    #
-    # compose_status() (ciris-server ≥0.5.120, CIRISServer#279): in-process
-    # compose-progress snapshot — {"completed", "current": {phase, elapsed_s,
-    # stuck, ...} | null, "history": [{phase, ms}]}. Poll it during the bind
-    # wait so a wedged compose NAMES its seam in the log (and in the failure),
-    # instead of a dark N-minute timeout. The [COMPOSE] lines are what the QA
-    # fold-RCA reads to attribute a compose-hang to its phase.
-    def _compose_phase() -> Optional[str]:
-        try:
-            import json as _json
-
-            _status_fn = getattr(ciris_server, "compose_status", None)
-            if _status_fn is None:
-                return None
-            st = _json.loads(_status_fn() or "{}")
-            cur = st.get("current") or {}
-            if st.get("completed"):
-                return "completed"
-            if cur:
-                stuck = " STUCK" if cur.get("stuck") else ""
-                return f"{cur.get('phase')} ({cur.get('elapsed_s')}s{stuck})"
-            return None
-        except Exception:  # noqa: BLE001
-            return None
-
-    node_up = _wait_until_it_serves(_node_thread.is_alive, _compose_phase)
+    node_up = _wait_until_it_serves(_node_thread.is_alive)
     if _node_error is not None:
         _repair_if_bricked_then_raise(_node_error)
     if not node_up:
-        _wedged = _compose_phase()
         raise RuntimeError(
-            "node fold: read-API did not bind 127.0.0.1:4243 in the bind window "
-            f"(node-fails ⇒ agent-fails); compose phase at expiry: {_wedged or 'unknown (no compose_status — wheel <0.5.120?)'}"
+            f"node fold: read-API did not bind 127.0.0.1:{NODE_FOLD_PORT} in the bind window (node-fails ⇒ agent-fails); "
+            "the node's own lines in the log say what it was doing"
         )
     # STAMP THE HOME. The node came up on a sound identity, so this build's
     # version is what the repair gate should compare against next time. Stamped

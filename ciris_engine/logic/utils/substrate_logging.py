@@ -244,34 +244,3 @@ def install_substrate_tracing(
         f" and {log_dir}/ciris-server.log" if log_dir else "",
     )
     return True
-
-
-#: The name this process carries in ps/top/pgrep (Linux keeps 15 bytes).
-PROCESS_LABEL = "ciris-agent"
-
-
-def set_process_label(label: str = PROCESS_LABEL) -> bool:
-    """Name this process and the node's runtime threads (ciris-server 0.5.243).
-
-    So `pgrep ciris-agent` finds an agent when several nodes run on one host.
-    Desktop/server only: an embedded app (Android, iOS) is the host's process
-    and its name is the host's, so we leave it alone. Call early, from the main
-    thread, before the node serves. Never fails boot; False when skipped.
-    """
-    try:
-        from ciris_engine.logic.utils.path_resolution import is_android, is_ios
-
-        if is_android() or is_ios():
-            return False
-        import ciris_server  # type: ignore[import-not-found, import-untyped, unused-ignore]
-
-        fn = getattr(ciris_server, "set_process_label", None) or getattr(
-            getattr(ciris_server, "_native", None), "set_process_label", None
-        )
-        if fn is None:
-            return False  # pre-0.5.243
-        fn(label)
-        return True
-    except Exception as e:  # noqa: BLE001 - a process name must never block boot
-        logger.debug("process label not set (%s)", e)
-        return False

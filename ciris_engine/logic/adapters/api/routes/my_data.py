@@ -824,14 +824,10 @@ def _capacity_base_url() -> str:
 # Goodhart artifact (the formula degenerating, not the system being
 # perfect). τ (tau) encodes that as the trust term:
 #
-#   * TAU_ATTESTED (0.95) — a live trust edge exists: either the CEG
-#     community-trust grant is in force (consent:community_trust:v1,
-#     newest-wins — the same artifact that drives lens-core's consent gate:
-#     directly in the sovereign path, via the adapter's config-fallback
-#     derivation in the cohabitation path — see _newest_community_trust_row)
-#     or at least one federation peer is reachable. The occurrence's claim
-#     is anchored to something outside itself, but still self-reported:
-#     capped below 1.0 forever.
+#   * TAU_ATTESTED (0.95) — a live trust edge exists: at least one
+#     federation peer is reachable. The occurrence's claim is anchored to
+#     something outside itself, but still self-reported: capped below 1.0
+#     forever.
 #   * TAU_ISOLATED (0.60) — no trust edge. An isolated occurrence's
 #     health claim is unattested self-report; it can be "probably fine"
 #     (0.6 · everything-else) but never "healthy" on its own say-so.
@@ -843,67 +839,6 @@ TAU_ATTESTED = 0.95
 TAU_ISOLATED = 0.60
 
 
-def _newest_community_trust_row(engine: Any, key_id: str) -> Optional[Dict[str, Any]]:
-    """Newest attestation row on ``consent:community_trust:v1`` by key_id.
-
-    Uses persist's ``list_scores`` (v17.4 FSD-005 Appendix C, bundled in
-    ciris-server 0.5.117): the durable newest-by-(subject, dimension) seek
-    over the V106 ``scores`` projection. ``dimension_exact`` filters at the
-    substrate and rows come back newest-first, so ``limit=1`` IS the head —
-    no Python-side fetch-100-then-fold (the old ``list_attestations``
-    dimension filter silently no-op'd, forcing the fold). Structural rows
-    (withdraws/recants/supersedes) are included in the seek, so a severed
-    edge surfaces as the newest row and ``_community_grant_edge`` reads it.
-
-    Scope note — this reads the FEDERATION-TIER projection: an interim
-    LOCAL-TIER grant (unpromoted sentinel row, canonical community key
-    unpublished) is absent here. That is exactly what
-    ``_community_grant_edge`` discounts anyway (a self-authored row with no
-    counterparty is the solipsism τ exists to discount), so the "None here"
-    path and the old "sentinel excluded" path collapse to the same verdict.
-    The agent writes no such row on ciris-server 0.6 (capture is node configuration);
-    a row found here was written by an earlier build or by the owner's side.
-    """
-    import json as _json
-
-    try:
-        raw = engine.list_scores(_json.dumps({"dimension_exact": "consent:community_trust:v1"}), None, 1, key_id)
-    except Exception:  # pragma: no cover - defensive (pre-0.5.117 wheels lack list_scores)
-        return None
-    items = _json.loads(raw).get("items", [])
-    if not items:
-        return None
-    newest: Dict[str, Any] = items[0]
-    return newest
-
-
-def _community_grant_edge() -> bool:
-    """True when the newest community-trust row is a standing DIRECTED grant.
-
-    The interim local-tier grant (sentinel counterparty, written while the
-    canonical community key is unpublished) does NOT count: a self-authored
-    row with no counterparty is precisely the solipsism τ exists to
-    discount. withdraws/recants = the edge was explicitly severed.
-    """
-    try:
-        from ciris_engine.logic.persistence.models.graph import get_persist_engine
-        from ciris_engine.logic.runtime.edge_runtime import get_federation_address
-
-        engine = get_persist_engine()
-        key_id = get_federation_address()
-        if engine is None or not key_id:
-            return False
-        newest = _newest_community_trust_row(engine, key_id)
-        if newest is None or newest.get("attestation_type") not in ("scores", "supersedes"):
-            return False
-        claim = ((newest.get("attestation_envelope") or {}).get("claim")) or {}
-        # The interim row older builds wrote while the canonical community key was unpublished.
-        return claim.get("user_id") != "ciris:canonical-community:pending"
-    except Exception as e:
-        logger.debug(f"[capacity.trust] community-grant probe failed: {type(e).__name__}: {e}")
-        return False
-
-
 def _reachable_peer_edge() -> bool:
     """True when the node's mesh holds at least one keyed peer link."""
     from ciris_engine.logic.runtime.edge_runtime import federation_peer_count
@@ -912,20 +847,12 @@ def _reachable_peer_edge() -> bool:
 
 
 def _occurrence_trust_edge(request: Request) -> Tuple[bool, str]:
-    """Is this occurrence's health claim anchored to a trusted peer?
+    """Is this occurrence's health claim anchored to somebody outside itself?
 
-    Returns (attested, source) with source ∈ {"community_grant", "peer",
-    "none"}: first the CEG community-trust consent artifact (newest-wins,
-    mirroring lens-core's gate), then any reachable federation peer.
-
-    Sync FFI work runs in this thread — callers in async context must wrap
-    with ``asyncio.to_thread`` (``_compute_local_capacity`` does).
+    Returns (attested, source) with source "peer" or "none". Reads the node in this thread: callers in async context
+    must wrap with ``asyncio.to_thread`` (``_compute_local_capacity`` does).
     """
-    if _community_grant_edge():
-        return True, "community_grant"
-    if _reachable_peer_edge():
-        return True, "peer"
-    return False, "none"
+    return (True, "peer") if _reachable_peer_edge() else (False, "none")
 
 
 async def _probe_service_health(s: Any) -> Optional[bool]:

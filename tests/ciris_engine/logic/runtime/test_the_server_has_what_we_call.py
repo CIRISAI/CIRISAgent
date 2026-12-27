@@ -1,0 +1,73 @@
+"""Every call we make on the server's library exists there.
+
+Three calls had gone with ciris-server 0.6: a progress report of the start, a name for the process, a read of consent
+rows. Our code asked for each with getattr or inside a try, so nothing failed; it only no longer did anything. The tests
+didn't notice, because their stand-ins still had the calls.
+"""
+
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+from typing import Dict, Iterator, List, Set, Tuple
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[4]
+
+#: Asked for although the server doesn't have it yet, and what happens until then.
+NOT_YET = {"admission_unit_rows": "nothing beyond the attested build is loaded (unit_admission.py)"}
+
+
+def _files() -> Iterator[Tuple[str, str]]:
+    for part in ("ciris_engine", "ciris_adapters"):
+        for path in sorted((ROOT / part).rglob("*.py")):
+            if "tests" not in path.parts:
+                yield str(path.relative_to(ROOT)), path.read_text(encoding="utf-8")
+    yield "main.py", (ROOT / "main.py").read_text(encoding="utf-8")
+
+
+def _named_on(text: str, what: Set[str]) -> Iterator[Tuple[str, int]]:
+    """Every `x.name`, `getattr(x, "name")` and `from x import name`, for each x in `what`."""
+    for node in ast.walk(ast.parse(text)):
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in what:
+            yield node.attr, node.lineno
+        elif isinstance(node, ast.Call) and getattr(node.func, "id", "") in ("getattr", "hasattr"):
+            of, name = node.args[0], node.args[1]
+            if isinstance(of, ast.Name) and of.id in what and isinstance(name, ast.Constant):
+                yield str(name.value), node.lineno
+        elif isinstance(node, ast.ImportFrom) and node.module in what:
+            for alias in node.names:
+                yield alias.name, node.lineno
+
+
+def _missing(found: Dict[str, List[str]], have: Set[str]) -> Dict[str, List[str]]:
+    return {name: where[:3] for name, where in sorted(found.items()) if name not in have}
+
+
+def test_the_module_has_what_we_call() -> None:
+    server = pytest.importorskip("ciris_server")
+    found: Dict[str, List[str]] = {}
+    for path, text in _files():
+        if "ciris_server" in text:
+            for name, line in _named_on(text, {"ciris_server"}):
+                found.setdefault(name, []).append(f"{path}:{line}")
+    assert len(found) >= 20, f"only {len(found)} calls found: the sweep is not reading the code"
+    have = set(dir(server)) | set(dir(getattr(server, "_native", None)))
+    missing = _missing(found, have)
+    assert set(missing) <= set(NOT_YET), f"not in ciris-server {getattr(server, '__version__', '?')}: {missing}"
+    here_now = set(NOT_YET) & have
+    assert not here_now, f"the server has {sorted(here_now)} now: use it, and take it out of NOT_YET"
+
+
+def test_the_store_has_what_we_call() -> None:
+    pytest.importorskip("ciris_server")
+    from ciris_engine.logic.persistence._substrate import Engine
+
+    found: Dict[str, List[str]] = {}
+    for path, text in _files():
+        if "get_persist_engine" in text or "persist_engine" in text:
+            for name, line in _named_on(text, {"engine", "_engine", "persist_engine"}):
+                found.setdefault(name, []).append(f"{path}:{line}")
+    assert len(found) >= 50, f"only {len(found)} calls found: the sweep is not reading the code"
+    assert _missing(found, set(dir(Engine))) == {}

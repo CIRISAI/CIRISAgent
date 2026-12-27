@@ -851,11 +851,6 @@ def main(
 
         start_watch(stop_this_process, get_ciris_home())
 
-    # One name for this process in ps/top/pgrep, before the node serves.
-    from ciris_engine.logic.utils.substrate_logging import set_process_label
-
-    set_process_label()
-
     # Setup basic console logging first (without file logging)
     # File logging will be set up later once TimeService is available
     setup_basic_logging(

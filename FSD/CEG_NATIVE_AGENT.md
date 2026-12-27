@@ -1,8 +1,8 @@
 # FSD: What the agent keeps is signed records, the same in every place it runs in
 
-**Status:** built, not released (2026-12-26). The code is on the branches `feature/agent-occurrences` of this
-repository, CIRISServer (0.7.10), CIRISEdge (47.9.0) and CIRISPersist (63.7.0). The rule text is on the branch of the
-same name of CIRISConstitution. Tracks CIRISAgent#840.
+**Status:** built, not released (2026-12-27). The code is on the branches `feature/agent-occurrences` of this
+repository, CIRISServer (0.7.11), CIRISEdge (47.11.0) and CIRISPersist (63.8.0). The rule text is on the branch of
+the same name of CIRISConstitution. Tracks CIRISAgent#840.
 
 The June 2026 design that stood here (CEG 0.15, one table of unsigned local rows, a map from node types to
 dimensions) was never built. It is in this file's git history.
@@ -32,7 +32,9 @@ Two things follow from it:
 | **record** | A name with content, kept in every place. Each version of it is one signed row (`file:v1`), sealed to the agent's own keys. |
 | **kept** | Said of a node or an edge of the graph that has a record. |
 
-Processes that share one database (`AGENT_OCCURRENCE_ID`) are something else and go on working as before.
+Processes that share one database (`AGENT_OCCURRENCE_ID`) go on working as before. Each has a home and so a key of its
+own, which makes them two agents on one graph as far as the records go. Section 9 says how they become two places of
+one agent.
 
 ## 3. Whose the agent is, and its keys
 
@@ -101,6 +103,8 @@ actions, the behaviour in the cognitive states. The log says so.
 | One place changed a node, the other forgot it | It is forgotten, however long the first was away |
 | It was written again after the forgetting had arrived | It is there |
 | A new place had set itself up before its key was added | What the agent says stands. What only the new place had is added |
+| A place was started over and its owner claimed it again with the same key | The same: what the agent says stands, what the place set up anew does not |
+| A place was ended, went on as an agent of its own, and was added again | The same |
 | An edge | Never changes once it is there |
 
 Every place comes to the same result, in whatever order the rows arrive.
@@ -118,10 +122,15 @@ Wakeup and shutdown. Processes on one database go on using the shared task (`mod
 - **decided**: it is done. An agreement holds for an hour, as it does on one database. An objection to a shutdown
   answers the places that were waiting for it, with the agent's reason, and each puts it on its own audit trail.
 
-Each place writes that it is deciding, waits four seconds for what others wrote before it, and the earliest decides.
-A node that was started just now first gives the others up to fifteen seconds to be linked to it. This is no lock.
-Places that cannot reach each other each decide, and so does one that has waited five minutes. A wakeup or a shutdown
-that fails in one place is left to another. An emergency shutdown asks nobody.
+Each place writes that it is deciding, tells the owner's linked nodes so, and hears in their answers what the other
+places said. The earliest decides. What it came to is told in the same way, so a place that stops right after it has
+decided leaves nobody waiting. The rows say the same and last; telling is there because rows take seconds to cross, up
+to ten when several places start at once on a slow device. A linked node that gives no answer in eight seconds is not
+waited for any longer. A node that was started just now first gives the others up to fifteen seconds to be linked to it.
+
+This is no lock. Places that cannot reach each other each decide, and so does one that has waited five minutes, or one
+whose clock is more than five minutes from the others'. A wakeup or a shutdown that fails in one place is left to
+another. An emergency shutdown asks nobody.
 
 Where no other place is linked nobody waits. What was decided is written all the same, and a place that is started
 later reads it. Where the agent runs in one place nothing is written at all.
@@ -138,11 +147,34 @@ So the same step
 - records what was written while no record could be made,
 - and makes a home that was an agent of its own a place of the agent it was added to.
 
-The graph tables stay what the agent reads, so an earlier release starts on the same store. What it writes then is
-recorded when a newer one starts again.
+**There is no way back on the same store.** The first start brings the store to the form of Persist 63.8.0, and an
+earlier ciris-server refuses to open it. Whoever wants to be able to go back keeps a copy of the data folder, or of the
+database, from before the update.
 
-Two processes on one Postgres can be moved apart in this order: give the agent an owner in one of them, start the
-other on a store of its own with a key of its own, and add that key.
+### Two processes on one PostgreSQL
+
+`tools/qa_runner/two_places_from_one_database.py` makes such a pair with the released agent and does what follows.
+
+1. **Both processes need an owner, the same one.** An agent does not run on a node that nobody owns. The first is
+   claimed as in the wizard. The first claim of a store is then taken, so the second is added as a device of the same
+   person's, by code. That works on the shared database, with CIRISServer 0.7.9 too.
+2. **Update both**, still on the database.
+3. **Stop the second for good, then start the first once more.** Until now each process kept records under its own key.
+   At this start the first puts into its records what the second wrote last.
+4. **Set the second up anew**: a new home with a SQLite store, added as a device of the person's, and made a place of
+   the first's agent. Wait until it has everything.
+5. **Start the first over** (`POST /v1/system/data/reset-account`, "Start over" in the app). Its data folder has to go,
+   for it holds stores that are sealed with a key from the database. Its own keys stay. Then take `CIRIS_DB_URL` out of
+   its environment, start it, and claim it as the same person. It gets everything back from the second.
+
+After that nothing uses the database. What it held besides the kept nodes stays behind in it: tasks, thoughts,
+correlations, tickets, secrets, the audit chain, certificates of Wise Authorities, token revocations, and the accounts
+of others who sign in. **There is no copy of these yet.** Whoever needs one of them has to bring it over before the
+database goes.
+
+Do steps 3 to 5 soon after step 2. On PostgreSQL a write of a kept node asks the database some 150 questions one after
+the other, 290 with a second place, and every row that arrives about two thousand. With the database on the same
+machine that is not felt. On another machine every question costs a round trip.
 
 ## 10. What it costs, and where it ends
 
@@ -154,6 +186,11 @@ other on a store of its own with a key of its own, and add that key.
 - A secret named in a node stays in the secrets store of the place that has it.
 - A consent withdrawn in one place while another, out of reach, extends it: of each attribute the later one stands.
 - The agent's first key cannot be ended alone. If it is revoked, every place ends with it.
+- A home restored from an older copy of its store is not given what it wrote after that copy was made, and its next
+  write of such a node replaces it in every place. A home that is copied and then run twice is one place to the
+  others, and the two copies overwrite each other. Add a new home instead.
+- Two processes on one database that also share a home share its key. Of two changes that they make to one node within a
+  few milliseconds of each other, one can be lost.
 - An agent must renew its key's record within 365 days. The node does it.
 - Wise Authority approval for changing identity is asked where the change is made. It is not checked again elsewhere.
 
@@ -175,9 +212,21 @@ Left in Python, and to be written again in a Rust brain: which nodes are kept (s
 ## 12. What shows it
 
 `tools/qa_runner/two_places.py` runs the whole thing: two agents, each with a home and a SQLite store of its own, in two
-networks with one cable between them. It does over HTTP what the app does, pulls the cable, restarts and stops both,
-and compares what is kept in the two stores. It needs a ciris-server with this in it, so CI can run it only once one is
-released. Until then CI has these:
+networks with one cable between them. It does over HTTP what the app does, pulls the cable, starts one place over,
+restarts and stops both, and compares what is kept in the two stores. `two_places_from_one_database.py` makes a pair on
+one PostgreSQL with the released agent and moves it as section 9 says. Both need a ciris-server with this in it, so CI
+can run them only once one is released.
+
+Both were run with the branches named at the top (2026-12-26 and 27, Linux, all on one machine):
+
+| Run | Outcome |
+|---|---|
+| Two new homes | 28 of 28 checks. A change was on the other within 1 to 6 seconds |
+| The first home made by the released agent (3.1.3, ciris-server 0.7.9), then updated | 28 of 28 |
+| The cable out for an hour | 22 of 22, before the chapter "started over" was added. What was written meanwhile was on the other 12 seconds after the cable was in again |
+| The way off one PostgreSQL (section 9) | 19 of 19, before CIRISPersist's last change, which halved what a write costs there. The new home held what the database held after 4.6 minutes |
+
+Until a ciris-server with this in it is released, CI has these:
 
 | #840, "Done when" | Shown by |
 |---|---|
@@ -187,7 +236,7 @@ released. Until then CI has these:
 | Wakeup and shutdown are each decided once | `tests/agent_places_v62.rs`; the brain's side: `test_decided_once.py` |
 | One is offline, comes back, and both hold the same | Persist `tests/agent_records_time.rs`, with the clock moved by days |
 | The same item edited on both at once ends in the documented outcome | Persist `tests/agent_records.rs` |
-| A database from a running two-occurrence agent migrates and reads back the same | **Not shown.** `test_agent_graph_records.py` puts a store made by the tests again. It has not been run on a copy of a real one |
+| A database from a running two-occurrence agent migrates and reads back the same | `two_places_from_one_database.py` only, and only with a pair that it made itself. **It has not been run on a copy of a real one** |
 
 ## 13. Open
 
@@ -198,5 +247,6 @@ released. Until then CI has these:
 3. **Tickets, secrets, the audit chain, certificates and token revocations** stay in their place for now.
 4. **Consent rows on the wire** (CIRISAgent#1038). A person's own consent row is signed with their key. What is kept here
    is the agent's note of what someone without a key agreed to.
-5. **Postgres** can leave Persist once the running two-occurrence agent has been moved.
+5. **Postgres** can leave Persist once the running two-occurrence agent has been moved, and what else of it is wanted
+   has been brought over (section 9).
 6. **The multi-occurrence QA module** still starts its runtimes on one Postgres.

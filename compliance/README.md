@@ -23,7 +23,7 @@ The CIRIS federation rolls **CEG (CIRIS Epistemic Grammar) 0.15** as the wire fo
 What this means for readers of this directory:
 - The compliance dimensions D01–D27 still derive from `SEED_DIMENSIONS.yaml` v1.0; the seed-rendered tops cite the historical wire-form prefixes (e.g. D18 reads `attestation:l{3,5}:*`). Under CEG 0.15 those prefixes are deprecated — see §13.1 deprecation entry. The HUMAN-authored section of each affected stub references the current mechanism-only prefixes and the §8.1.9 Policy I composition rule where it applies.
 - The L1–L5 attestation ladder visible to operators (in `client/.../TrustPage.kt`) is **consumer-side rendering** per §8.1.9 Policy I — CIRISVerify supplies the data points, CIRISAgent composes the picture. This validates the D18 framing and replaces all prior "L-ladder lives in the substrate" wording.
-- The CEG-native agent writes through the agent records of CIRISPersist 63.7.0 (`agent_graph_put_node` and its like), not through the local-tier attestation surface that was planned for it ([CIRISPersist#171/#172](https://github.com/CIRISAI/CIRISPersist/pull/172)).
+- The CEG-native agent writes through the agent records of CIRISPersist 63.8.0 (`agent_graph_put_node` and its like), not through the local-tier attestation surface that was planned for it ([CIRISPersist#171/#172](https://github.com/CIRISAI/CIRISPersist/pull/172)).
 - The seed itself (`tools/compliance/SEED_DIMENSIONS.yaml`) will get a v1.1 update aligned to CEG namespace prefix families; the dimension IDs (D01..D27) are stable across that change.
 
 ## Structure

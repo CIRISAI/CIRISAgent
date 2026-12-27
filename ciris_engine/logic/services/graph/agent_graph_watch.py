@@ -30,7 +30,7 @@ AgentGraphListener = Callable[[AgentGraphChanges], Awaitable[None]]
 
 
 def _node_follows_the_agent() -> bool:
-    """Whether this wheel's node says what it brings (ciris-server 0.7.10)."""
+    """Whether this wheel's node says what it brings (ciris-server 0.7.11)."""
     try:
         import ciris_server  # type: ignore[import-not-found, import-untyped, unused-ignore]
     except ImportError:

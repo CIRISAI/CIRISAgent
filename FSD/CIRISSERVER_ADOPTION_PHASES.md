@@ -71,7 +71,7 @@ def main():
 | **CIRISServer#83** audit-write surface (`audit_record_entry`) | Phase 0 audit | ✅ 0.5.40 |
 | **CIRISServer#86/#87** 11 brain-data persist features (38 Engine methods) | Phase 0 data layer | ✅ 0.5.43 |
 | **CIRISServer#80** `serve_with_python_adapter` (Python brain folds into router) | Phase 4 in-router mount | ✅ 0.5.41 |
-| **CIRISPersist#171** shared CEG attestation surface (write/query/promote) | Phase 1 CEG-native migration | Not used. #840 is built on the agent records of Persist 63.7.0 (`agent_graph_put_node` and its like), see `FSD/CEG_NATIVE_AGENT.md` |
+| **CIRISPersist#171** shared CEG attestation surface (write/query/promote) | Phase 1 CEG-native migration | Not used. #840 is built on the agent records of Persist 63.8.0 (`agent_graph_put_node` and its like), see `FSD/CEG_NATIVE_AGENT.md` |
 | **CIRISServer#118** lens seal stamps the **derived** key (`verify_unknown_key`) | Phase 0 **live trace-shipping** | ⏳ **PENDING — server 0.5.53** (the only remaining upstream blocker in the whole adoption) |
 
 **Net:** after #118, the agent has **no** remaining upstream dependency. Phases

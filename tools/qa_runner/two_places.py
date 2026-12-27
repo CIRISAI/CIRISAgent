@@ -6,7 +6,7 @@ reads the agents' own logs and, at the end, compares what is in the two stores.
 
     sudo -E python -m tools.qa_runner.two_places --out DIR
 
-Needs Linux with `ip` (iproute2), root (for the two networks), Python 3.12, and ciris-server 0.7.10 or later (with a
+Needs Linux with `ip` (iproute2), root (for the two networks), Python 3.12, and ciris-server 0.7.11 or later (with a
 debug build of it, RUST_MIN_STACK=8388608, as in CIRISServer's CI). `--first-with ROOT PYTHON` makes the first home with
 another version of the agent (its checkout and its Python), so that the home the second place joins is from before.
 
@@ -18,6 +18,7 @@ import asyncio
 import base64
 import json
 import os
+import shutil
 import signal
 import sqlite3
 import subprocess
@@ -27,12 +28,12 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterator, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Set, Tuple
 
 import httpx
 
 from tools.qa_runner.modules.interact_outcome import require_reply
-from tools.qa_runner.node_claim import claim_like_the_wizard
+from tools.qa_runner.node_claim import claim_like_the_wizard, claim_node, wait_for_claim_pin
 
 REPO = Path(__file__).resolve().parents[2]
 BRAIN, NODE = "http://127.0.0.1:8080", "http://127.0.0.1:4243"
@@ -52,8 +53,22 @@ cognitive_state_behaviors:
 CROSSES_S = 90.0
 
 
+#: For `kept`, of the table of nodes.
+KEPT_NODES = "SELECT lower(scope) || ' ' || node_id, node_id, node_type, attributes"
+
+
 class Failed(Exception):
     """The check cannot go on."""
+
+
+def kept(rows: Iterable[Tuple[str, str, str, Any]]) -> Dict[str, Tuple[str, Any]]:
+    """Of the nodes in a store, those the agent keeps in all its places: the type and the attributes of each."""
+    from ciris_engine.logic.persistence.models.kept_nodes import is_kept
+    from ciris_engine.schemas.services.graph_core import NodeType
+
+    types = {t.value for t in NodeType}  # the node has some of its own in there
+    held = ((k, i, t, a if isinstance(a, dict) else json.loads(a)) for k, i, t, a in rows if t in types)
+    return {k: (t, a) for k, i, t, a in held if is_kept(NodeType(t), i)}
 
 
 def until(what: str, ask: Callable[[], Any], seconds: float, every: float = 1.0) -> Any:
@@ -79,9 +94,10 @@ class Place:
         self.network = f"ciris-{self.name}"
         self.dir = out / self.name
         self.home = self.dir / "home"
-        (self.home / "ciris_templates").mkdir(parents=True)
-        (self.home / "ciris_templates" / "fern.yaml").write_text(TEMPLATE, encoding="utf-8")
+        self.new_home()
         self.dials = dials
+        #: What its process has in its environment beside the usual.
+        self.also: Dict[str, str] = {}
         self.token = ""
         self.kept: Set[str] = set()
         self.process: Optional["subprocess.Popen[bytes]"] = None
@@ -96,6 +112,12 @@ class Place:
     def inside(self, call: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
         return self._inside.submit(call, *args, **kwargs).result()
 
+    def new_home(self) -> None:
+        """An empty home, with the template of the story. What was there is gone."""
+        shutil.rmtree(self.home, ignore_errors=True)
+        (self.home / "ciris_templates").mkdir(parents=True)
+        (self.home / "ciris_templates" / "fern.yaml").write_text(TEMPLATE, encoding="utf-8")
+
     @property
     def output(self) -> Path:
         return self.dir / f"agent-{self.runs}.txt"
@@ -107,6 +129,7 @@ class Place:
 
     def start(self, root: Path = REPO, python: str = sys.executable) -> None:
         self.runs += 1
+        self.token = ""
         env = dict(os.environ)
         env.update(
             HOME=str(self.dir),
@@ -122,6 +145,7 @@ class Place:
         )
         for name in ("CIRIS_CONFIGURED", "CIRIS_DATA_DIR", "CIRIS_DB_URL"):
             env.pop(name, None)
+        env.update(self.also)
         agent = [python, str(REPO / "tools/qa_runner/two_places_agent.py"), str(root / "main.py")]
         with open(self.output, "wb") as output:
             self.process = subprocess.Popen(
@@ -155,6 +179,10 @@ class Place:
         with closing(sqlite3.connect(f"file:{self.home}/data/ciris_engine.db?mode={mode}", uri=True)) as store:
             with store:
                 yield store
+
+    def keeps_in_its_store(self) -> Dict[str, Tuple[str, Any]]:
+        with self.store() as store:
+            return kept(store.execute(f"{KEPT_NODES} FROM cirisgraph_nodes").fetchall())
 
     def sleeps_two_hours(self) -> None:
         """Its last wakeup is two hours further back: within the hour the ritual is not repeated."""
@@ -316,22 +344,32 @@ class Story:
     def the_first_place(self, root: Path, python: str) -> None:
         one = self.one
         one.start(root, python)
-        one.up()
-        claimed = one.inside(self._claim, one)
-        if not claimed.ok:
-            raise Failed(f"the claim: {claimed.step}: {claimed.detail}")
-        one.set_up()
-        one.login()
-        one.at_work()
+        self._made_mine(one, key_is_there=False)
         self.say("place one is claimed, set up and at work")
         one.keeps("garden-roses", {"content": "the roses want water on Fridays"})
         one.ask("PUT", f"{BRAIN}/v1/config/qa.two_places.tone", {"value": "calm", "reason": "from before"})
 
+    def _made_mine(self, place: Place, key_is_there: bool) -> None:
+        """A home nobody owns becomes the person's, as in the wizard: claimed, set up, at work."""
+        place.up()
+        claimed = place.inside(self._claim, place, key_is_there)
+        if not claimed.ok:
+            raise Failed(f"the claim: {claimed.step}: {claimed.detail}")
+        place.set_up()
+        place.login()
+        place.at_work()
+
     @staticmethod
-    def _claim(place: Place) -> Any:
+    def _claim(place: Place, key_is_there: bool) -> Any:
+        """The person's key is made in the wizard's first step. It stays on a home that starts over."""
+        homes = [str(place.home)]
+
         async def claim() -> Any:
             async with httpx.AsyncClient(timeout=60.0) as client:
-                return await claim_like_the_wizard(client, BRAIN, [str(place.home)], USER, PASSWORD)
+                if not key_is_there:
+                    return await claim_like_the_wizard(client, BRAIN, homes, USER, PASSWORD)
+                pin, _ = await wait_for_claim_pin(homes, 120.0)
+                return await claim_node(client, BRAIN, pin or "", USER, PASSWORD)
 
         return asyncio.run(claim())
 
@@ -344,10 +382,17 @@ class Story:
         place.at_work()
 
     def the_second_device(self) -> None:
-        """Add a device: the code from the first, the join on the second, the yes on the first."""
         one, two = self.one, self.two
         two.start()
         two.up()
+        self._joins(two, one)
+        two.ask("POST", f"{NODE}/v1/auth/owner/password", {"username": USER, "password": PASSWORD})
+        two.set_up()
+        two.at_work()
+        self.say("place two is the same person's second device, set up and at work")
+
+    def _joins(self, two: Place, one: Place) -> None:
+        """Add a device: the code from the first, the join on the second, the yes on the first."""
         code = one.ask("POST", f"{NODE}/v1/self/add-device", {})["code"]
         asked = two.ask("POST", f"{NODE}/v1/setup/add-device", {"code": code, "label": "the second home"})
         held = until(
@@ -365,10 +410,6 @@ class Story:
         )
         pickup = {"pickup": asked.get("session_pickup") or joined.get("session_pickup")}
         two.token = two.ask("POST", f"{NODE}/v1/setup/add-device/session", pickup)["access_token"]
-        two.ask("POST", f"{NODE}/v1/auth/owner/password", {"username": USER, "password": PASSWORD})
-        two.set_up()
-        two.at_work()
-        self.say("place two is the same person's second device, set up and at work")
 
     @staticmethod
     def _joined(status: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -493,6 +534,40 @@ class Story:
 
         self.crosses(name, alike, 240)
 
+    def _is_emptied(self, place: Place) -> None:
+        """Start over, as in the app: what the home holds is gone but for its keys, and its process ends."""
+        place.ask("POST", f"{NODE}/v1/system/data/reset-account", {"confirm": True, "reason": "two places"}, 120)
+        until(f"place {place.name} to have stopped", lambda: not place.running(), 120)
+        left = sorted(p.name for p in (place.home / "data").glob("*.db"))
+        self.check(f"the stores of place {place.name} are gone", not left, ", ".join(left))
+
+    def started_over(self) -> None:
+        """The person starts the first home over, while the agent goes on in the second: a new store, the old keys."""
+        one, two = self.one, self.two
+        ids = sorted(i for i in one.kept | two.kept if two.knows(i) is not None)
+        knew = {i: two.knows(i) for i in ids}
+        self._is_emptied(one)
+        two.keeps("garden-snails", {"content": "the snails came out"})
+        one.start()
+        self._made_mine(one, key_is_there=True)
+        self.say("place one is the person's again, set up as new and at work")
+
+        def as_before(place: Place) -> bool:
+            for node_id, attributes in knew.items():
+                now = place.knows(node_id)
+                if now != attributes:
+                    raise Failed(f"in place {place.name} {node_id} is {now} and was {attributes}")
+            return True
+
+        self.crosses("started over, place one knows again what the agent knew", lambda: as_before(one), 300)
+        self.crosses("and what it learned meanwhile", lambda: one.knows("garden-snails"))
+        self.crosses(
+            "and the setting it had is in force again", lambda: one.setting("qa.two_places.tone") == "cheerful"
+        )
+        self.check("place two has lost nothing", as_before(two))
+        one.keeps("garden-hedge", {"content": "the hedge is cut"})
+        self.crosses("what place one learns now is known in two", lambda: two.knows("garden-hedge"))
+
     def awake_once(self) -> None:
         """The power goes in both, and comes back in both at once. Nobody was asked whether to stop: once the agent has
         agreed to that, it is not asked again for an hour, and `asleep_once` would find the question answered."""
@@ -533,20 +608,9 @@ class Story:
 
     def the_stores(self, name: str) -> None:
         """Every node that the agent keeps in all its places, as each has it in its store."""
-        from ciris_engine.logic.persistence.models.kept_nodes import is_kept
-        from ciris_engine.schemas.services.graph_core import NodeType
-
-        types = {t.value for t in NodeType}  # the node has some of its own in there
-
-        def kept(place: Place) -> Dict[str, Tuple[str, Any]]:
-            with place.store() as store:
-                nodes = store.execute(
-                    "SELECT scope || ' ' || node_id, node_id, node_type, attributes FROM cirisgraph_nodes"
-                ).fetchall()
-            return {k: (t, json.loads(a)) for k, i, t, a in nodes if t in types and is_kept(NodeType(t), i)}
 
         def alike() -> bool:
-            one, two = kept(self.one), kept(self.two)
+            one, two = self.one.keeps_in_its_store(), self.two.keeps_in_its_store()
             differ = [k for k in sorted(set(one) | set(two)) if one.get(k) != two.get(k)]
             if differ or not one:
                 raise Failed("; ".join(f"{k}: {one.get(k)} / {two.get(k)}" for k in differ[:3])[:1500])
@@ -554,10 +618,38 @@ class Story:
 
         self.crosses(name, alike)
 
-    def result(self) -> int:
-        failed = [c for c in self.checks if c["status"] != "pass"]
-        self.say(f"{len(self.checks) - len(failed)} of {len(self.checks)} checks passed")
-        return 1 if failed else 0
+    def tell(self, first_with: Optional[Tuple[Path, str]], apart: float) -> None:
+        self.the_first_place(*(first_with or (REPO, sys.executable)))
+        if first_with:
+            self.again(self.one)
+            self.say("the home from before runs on this version")
+        self.the_second_device()
+        self.one_agent()
+        self.what_one_knows_the_other_knows()
+        self.told_and_recalled()
+        self.consent_is_one()
+        self.apart(apart)
+        self.the_same("both places know and want the same")
+        self.started_over()
+        self.awake_once()
+        self.the_same("and still do after a start")
+        self.the_stores("the two stores hold the same of the agent")
+        self.asleep_once()
+
+
+def told(story: Story, tell: Callable[[], None], out: Path) -> int:
+    """The story to its end, or to where it cannot go on, with a report.json in `out`. 0 when every check passed."""
+    ended = "finished"
+    try:
+        tell()
+    except (Failed, httpx.HTTPError, KeyError, AssertionError) as exc:
+        ended = f"{type(exc).__name__}: {exc}"
+        story.check("the story was told to its end", False, ended)
+    report = {"at": datetime.now(timezone.utc).isoformat(), "ended": ended, "checks": story.checks}
+    (out / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    failed = [c for c in story.checks if c["status"] != "pass"]
+    story.say(f"{len(story.checks) - len(failed)} of {len(story.checks)} checks passed")
+    return 1 if failed else 0
 
 
 def main() -> int:
@@ -567,33 +659,11 @@ def main() -> int:
     parser.add_argument("--apart", type=float, default=60.0, help="how long the cable is out, in seconds")
     args = parser.parse_args()
     out = args.out.resolve()
+    first_with = (Path(args.first_with[0]).resolve(), args.first_with[1]) if args.first_with else None
     one, two = Place(1, out), Place(2, out, dials="10.77.0.1:4242")
-    root, python = args.first_with or (REPO, sys.executable)
-    ended = "finished"
     with Networks([one, two]) as networks:
         story = Story(one, two, networks)
-        try:
-            story.the_first_place(Path(root).resolve(), python)
-            if args.first_with:
-                story.again(one)
-                story.say("the home from before runs on this version")
-            story.the_second_device()
-            story.one_agent()
-            story.what_one_knows_the_other_knows()
-            story.told_and_recalled()
-            story.consent_is_one()
-            story.apart(args.apart)
-            story.the_same("both places know and want the same")
-            story.awake_once()
-            story.the_same("and still do after a start")
-            story.the_stores("the two stores hold the same of the agent")
-            story.asleep_once()
-        except (Failed, httpx.HTTPError, KeyError, AssertionError) as exc:
-            ended = f"{type(exc).__name__}: {exc}"
-            story.check("the story was told to its end", False, ended)
-    report = {"at": datetime.now(timezone.utc).isoformat(), "ended": ended, "checks": story.checks}
-    (out / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    return story.result()
+        return told(story, lambda: story.tell(first_with, args.apart), out)
 
 
 if __name__ == "__main__":

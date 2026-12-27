@@ -257,7 +257,7 @@ NODE_FORGOTTEN = "node_forgotten"
 
 
 def keeps_records(engine: Engine) -> bool:
-    """Whether this wheel records what the agent keeps (ciris-server 0.7.10). Until the pinned one does, every node is
+    """Whether this wheel records what the agent keeps (ciris-server 0.7.11). Until the pinned one does, every node is
     this store's alone, as it always was."""
     return callable(getattr(type(engine), "agent_graph_put_node", None))
 

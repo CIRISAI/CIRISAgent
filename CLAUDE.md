@@ -53,7 +53,7 @@ CIRIS (Core Identity, Integrity, Resilience, Incompleteness, and Signalling Grat
 CIRIS supports running multiple runtime occurrences of the same agent against a shared database for horizontal scaling.
 
 One agent can also run in several **places**, each with a SQLite store and a key of its own and no database between them
-(`FSD/CEG_NATIVE_AGENT.md`, needs ciris-server 0.7.10). What it keeps goes into signed records that the node carries to
+(`FSD/CEG_NATIVE_AGENT.md`, needs ciris-server 0.7.11). What it keeps goes into signed records that the node carries to
 the owner's other devices. When you touch the graph:
 
 - Write nodes only through `add_graph_node` and its like (`logic/persistence/models/graph.py`). A new writer has to be

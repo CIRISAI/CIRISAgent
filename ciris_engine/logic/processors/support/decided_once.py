@@ -18,13 +18,13 @@ from ciris_engine.schemas.runtime.enums import TaskStatus
 
 logger = logging.getLogger(__name__)
 
-#: A place that says it decides waits some four seconds for what others said before it. More than this is a node that
-#: does not answer.
+#: Just after a start the node waits up to fifteen seconds to be linked to another, and eight for one that is linked to
+#: answer. More than this is a node that does not answer.
 SECONDS_TO_ANSWER = 30.0
 
 
 def _ask(what: str, asked_ms: int) -> Optional[WhoDecides]:
-    """None where no node keeps the agent's graph, or its wheel is older than ciris-server 0.7.10."""
+    """None where no node keeps the agent's graph, or its wheel is older than ciris-server 0.7.11."""
     import ciris_server  # type: ignore[import-not-found, import-untyped, unused-ignore]
 
     ask = getattr(ciris_server, "agent_who_decides", None)

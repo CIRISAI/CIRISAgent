@@ -1,7 +1,7 @@
 """A store that records what the agent keeps, for tests with a wheel that does not yet (CIRISAgent#840).
 
 The graph is a real one, in SQLite, written through the wheel's own engine. Only persist's ``agent_graph_*`` methods
-are put over it here, and they say what persist 63.7.0 says of them. What only persist can answer, how the words of two
+are put over it here, and they say what persist 63.8.0 says of them. What only persist can answer, how the words of two
 places come together, is tested there and with two real nodes in CIRISServer.
 """
 

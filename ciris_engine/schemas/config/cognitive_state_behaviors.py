@@ -67,7 +67,7 @@ class ShutdownBehavior(BaseModel):
     Modes:
     - always_consent: Full consensual shutdown (default, preserves Accord compliance)
     - conditional: Consent required only when specific conditions are met
-    - instant: Immediate termination (only for Tier 1-2 with no ongoing commitments)
+    - instant: Immediate termination (only for Tier 1-2 with no ongoing commitments; AgentTemplate refuses it elsewhere)
     """
 
     model_config = ConfigDict(defer_build=True)
@@ -190,17 +190,6 @@ class CognitiveStateBehaviors(BaseModel):
     state_preservation: StatePreservationBehavior = Field(
         default_factory=StatePreservationBehavior, description="State preservation across restarts configuration"
     )
-
-    @model_validator(mode="after")
-    def validate_tier_appropriate_config(self) -> "CognitiveStateBehaviors":
-        """Validate that configuration is appropriate for agent tier.
-
-        Note: Full tier validation requires access to the parent AgentTemplate's
-        stewardship tier. This validator provides basic safety checks.
-        """
-        # Instant shutdown with no rationale is caught by ShutdownBehavior validator
-        # Additional cross-field validations can be added here
-        return self
 
 
 # Condition identifiers for conditional shutdown mode

@@ -4,9 +4,10 @@ This module provides endpoints to list available LLM providers,
 agent templates, and adapters during setup.
 """
 
+import asyncio
 import json
 import logging
-from typing import Any, Dict, List
+from typing import Any, Coroutine, Dict, List, TypeVar
 
 from fastapi import APIRouter, HTTPException
 
@@ -22,6 +23,17 @@ from .models import AdapterConfig, AgentTemplate, LLMProvider
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+T = TypeVar("T")
+
+
+async def _apart(scan: Coroutine[Any, Any, T]) -> T:
+    """Look through the adapters on a thread of its own.
+
+    It imports all of them. The first time on a phone that takes seconds (6.4 on the test phone), and on the main loop
+    the whole API stood still meanwhile.
+    """
+    return await asyncio.to_thread(asyncio.run, scan)
 
 
 @router.get("/providers", dependencies=[SetupOnlyDep])
@@ -54,7 +66,7 @@ async def list_adapters() -> SuccessResponse[List[AdapterConfig]]:
     KMP clients filter locally based on platform capabilities (iOS, Android, desktop).
     This endpoint is always accessible without authentication.
     """
-    adapters = _get_available_adapters()
+    adapters = await asyncio.to_thread(_get_available_adapters)
     return SuccessResponse(data=adapters)
 
 
@@ -75,7 +87,7 @@ async def list_tool_disclosure(include_discovered: bool = True) -> SuccessRespon
     from ciris_engine.logic.services.tool.tool_disclosure import build_tool_disclosure
 
     try:
-        report = await build_tool_disclosure(include_discovered=include_discovered)
+        report = await _apart(build_tool_disclosure(include_discovered=include_discovered))
         return SuccessResponse(data=report)
     except Exception as e:
         logger.error(f"Error building tool disclosure: {e}")
@@ -125,7 +137,7 @@ async def list_available_adapters_for_setup() -> SuccessResponse[Dict[str, Any]]
 
     try:
         discovery = AdapterDiscoveryService()
-        report = await discovery.get_discovery_report()
+        report = await _apart(discovery.get_discovery_report())
         return SuccessResponse(data=report.model_dump())
     except Exception as e:
         logger.error(f"Error getting adapter availability for setup: {e}")

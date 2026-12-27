@@ -183,6 +183,9 @@ def _get_available_adapters() -> List[AdapterConfig]:
     _adapter_discovery module. This ensures consistency between first-run
     setup and runtime adapter management.
 
+    Imports every adapter, so it is called on a thread of its own, where no
+    event loop runs.
+
     Returns:
         List of AdapterConfig for setup wizard display
     """
@@ -209,23 +212,7 @@ def _get_available_adapters() -> List[AdapterConfig]:
         # Use shared discovery with consistent filtering
         # filter_by_platform=True applies same filtering as Add Adapter card
         # skip_adapters excludes accord_metrics (handled by consent checkbox)
-        try:
-            loop = asyncio.get_running_loop()
-        except RuntimeError:
-            loop = None
-
-        if loop and loop.is_running():
-            # Already in async context - create task
-            import concurrent.futures
-
-            with concurrent.futures.ThreadPoolExecutor() as executor:
-                future = executor.submit(
-                    asyncio.run, discover_adapters(filter_by_platform=True, skip_adapters=_SKIP_ADAPTERS)
-                )
-                discovered = future.result(timeout=10)
-        else:
-            # Not in async context - run directly
-            discovered = asyncio.run(discover_adapters(filter_by_platform=True, skip_adapters=_SKIP_ADAPTERS))
+        discovered = asyncio.run(discover_adapters(filter_by_platform=True, skip_adapters=_SKIP_ADAPTERS))
 
         for module_info in discovered:
             # Skip internal-only adapters (e.g., ciris_verify)

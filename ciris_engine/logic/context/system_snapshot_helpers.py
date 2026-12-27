@@ -268,8 +268,10 @@ def collect_memorized_attributes(attrs: JSONDict, known_fields: Set[str]) -> Dic
     """
     import json
 
+    from ciris_engine.logic.context.room_audience import shown_attributes
+
     memorized_attributes = {}
-    for key, value in attrs.items():
+    for key, value in shown_attributes(attrs).items():
         if key not in known_fields:
             # Convert value to string for type safety
             if value is None:
@@ -2271,7 +2273,7 @@ async def _collect_connected_nodes(
             connected_results = await memory_service.recall(connected_query)
             if connected_results:
                 connected_node = connected_results[0]
-                from ciris_engine.logic.context.room_audience import visible_in
+                from ciris_engine.logic.context.room_audience import shown_attributes, visible_in
 
                 if not visible_in(connected_node, channel_id):
                     continue  # learned in another room (CC 1.13.3.4)
@@ -2283,7 +2285,7 @@ async def _collect_connected_nodes(
                     node_id=connected_node.id,
                     node_type=connected_node.type,
                     relationship=edge.relationship,
-                    attributes=connected_attrs or {},
+                    attributes=shown_attributes(connected_attrs or {}),
                 )
                 connected_nodes_info.append(connected_info)
     except Exception as e:

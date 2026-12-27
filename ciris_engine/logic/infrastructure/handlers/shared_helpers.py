@@ -1007,7 +1007,9 @@ def build_recalled_node_info(node: GraphNode) -> RecalledNodeInfo:
     Returns:
         RecalledNodeInfo with serialized attributes
     """
-    attributes = serialize_attributes_to_json(node.attributes)
+    from ciris_engine.logic.context.room_audience import shown_attributes
+
+    attributes = shown_attributes(serialize_attributes_to_json(node.attributes))
     return RecalledNodeInfo(type=node.type, scope=node.scope, attributes=attributes)
 
 
@@ -1049,11 +1051,11 @@ async def fetch_connected_nodes(
                 )
                 if connected_results:
                     connected_node = connected_results[0]
-                    from ciris_engine.logic.context.room_audience import visible_in
+                    from ciris_engine.logic.context.room_audience import shown_attributes, visible_in
 
                     if not visible_in(connected_node, channel_id):
                         continue
-                    connected_attrs = serialize_attributes_to_json(connected_node.attributes)
+                    connected_attrs = shown_attributes(serialize_attributes_to_json(connected_node.attributes))
 
                     connected_node_info = ConnectedNodeInfo(
                         node_id=connected_node.id,

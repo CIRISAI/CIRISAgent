@@ -111,3 +111,26 @@ def test_a_codec_too_slow_when_cold_is_remarked(ms: str, remarked: bool) -> None
 def test_an_app_that_ends_early_is_not_good() -> None:
     assert "the app did not come to its end" in check.judge(CALL[:2], check.Recording())[1]
     assert "the app did not come to its end" in check.judge([], check.Recording())[1]
+
+
+def _picture(used: int, back: int = 120) -> "tuple[float, str]":
+    return (
+        6.0,
+        f"P a camera held upright | 480x640 at 15 a second, 400 kbit/s allowed | av1 | used {used} kbit/s | first picture "
+        f"21000 bytes | back {back} of 120 | likeness 31.2 dB | 24 ms each",
+    )
+
+
+@pytest.mark.parametrize(
+    "line, wrong, remarks",
+    [
+        (_picture(388), [], []),
+        (_picture(39), ["P a camera held upright: a smeared picture, 39 of the 400 kbit/s allowed are used"], []),
+        (_picture(388, back=60), ["P a camera held upright: 60 of 120 pictures came back"], []),
+        (_picture(700), [], ["P a camera held upright: 700 kbit/s, where 400 are allowed"]),
+        ((6.0, "P a camera held upright | NO ENCODER"), ["P a camera held upright | NO ENCODER"], []),
+    ],
+)
+def test_a_starved_picture_is_an_error(line: "tuple[float, str]", wrong: List[str], remarks: List[str]) -> None:
+    lines = [*CALL[:-1], *_lines(line, (7.0, "DONE"))]
+    assert check.judge(lines, _recording((0.0, 0.1, 0), (0.1, 5.0, 660)))[1:] == (wrong, remarks)

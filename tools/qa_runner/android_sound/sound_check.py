@@ -1,4 +1,4 @@
-"""Do calls and the ring have sound on Android? Measured on an emulator, behind the phone's loudspeaker.
+"""Do calls and the ring have sound on Android, and a picture? Measured on an emulator, behind the phone's loudspeaker.
 
     python3 tools/qa_runner/android_sound/sound_check.py --apk <soundcheck.apk> --out out
 
@@ -8,6 +8,8 @@ second, and compares the recording with the app's own lines ("<name>: <n> Hz beg
 
 SILENCE is an error: a silent phone gives nothing at all, so the limits are low, and a slow machine does not reach them.
 Stuttering and missing frames are only remarked: they depend on the machine, and on a cold codec in the first call.
+A STARVED PICTURE is an error, too: an encoder that leaves more than half of its bits unused on a scene with grain gives
+a smeared one. That does not depend on the machine, because the pictures carry their own clock.
 
 It says something about the client's code on Android's real sound system, and nothing about a real phone's hardware.
 """
@@ -133,6 +135,19 @@ def judge(lines: Sequence[Line], recording: Recording) -> Tuple[List[str], List[
             first = float(codec[1].split(", ")[0].replace(",", "."))
             if first > 20:
                 remarks.append(f"the cold codec takes {first:.0f} ms for 20 ms of sound: a first call would stutter")
+        picture = re.search(
+            r"^(.+?) \| .*?, (\d+) kbit/s allowed \| \w+ \| used (\d+) kbit/s \| .*back (\d+) of (\d+) \|", line.text
+        )
+        if picture:
+            name, allowed, used, back, sent = picture[1], *(int(n) for n in picture.groups()[1:])
+            if back < 0.9 * sent:
+                wrong.append(f"{name}: {back} of {sent} pictures came back")
+            if used < 0.5 * allowed:
+                wrong.append(f"{name}: a smeared picture, {used} of the {allowed} kbit/s allowed are used")
+            elif used > 1.5 * allowed:
+                remarks.append(f"{name}: {used} kbit/s, where {allowed} are allowed")
+        elif re.search(r"\| NO (EN|DE)CODER", line.text):
+            wrong.append(line.text)
         ringing = re.search(r"microphones in use while it rings: (\d+)", line.text)
         if ringing and ringing[1] != "0":
             wrong.append("the microphone is open while it rings")
@@ -202,7 +217,7 @@ def main() -> int:
     p.add_argument("--apk", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--serial")
-    p.add_argument("--seconds", type=int, default=150, help="how long the app may take")
+    p.add_argument("--seconds", type=int, default=240, help="how long the app may take")
     a = p.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     phone, stop, recording = Phone(a.serial), threading.Event(), Recording()
@@ -224,7 +239,7 @@ def main() -> int:
     stop.set()
     report, wrong, remarks = judge(lines, recording)
     streams = subprocess.run(["pactl", "list", "short", "clients"], capture_output=True, text=True).stdout
-    verdict = [*(f"remark: {r}" for r in remarks), *(wrong or ["all of it had sound"])]
+    verdict = [*(f"remark: {r}" for r in remarks), *(wrong or ["all of it had sound, and a picture"])]
     (a.out / "report.txt").write_text("\n".join([*report, "", *verdict]) + "\n", encoding="utf-8")
     (a.out / "logcat.txt").write_text(phone.adb("logcat", "-d", "-v", "time"), encoding="utf-8", errors="replace")
     (a.out / "loudspeaker.s16le").write_bytes(b"".join(data for _, data in recording.pieces))
@@ -234,7 +249,7 @@ def main() -> int:
         print(f"::notice::{r}")
     for w in wrong:
         print(f"::error::{w}")
-    print("NO GOOD" if wrong else "all of it had sound")
+    print("NO GOOD" if wrong else "all of it had sound, and a picture")
     return 1 if wrong else 0
 
 

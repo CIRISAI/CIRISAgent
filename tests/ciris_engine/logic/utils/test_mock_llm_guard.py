@@ -192,7 +192,9 @@ class TestHarnessFlagBackstop:
         with caplog.at_level(logging.WARNING, logger=mock_llm_guard.__name__):
             assert trace_run_kind() == TraceRunKind.QA
             assert trace_run_kind() == TraceRunKind.QA
-        warnings = [r for r in caplog.records if flag in r.getMessage()]
+        # The guard's own lines. Where an earlier test set up our logging, its filter (log_dedup) reports here how often
+        # the line of the test before was repeated.
+        warnings = [r for r in caplog.records if r.module == "mock_llm_guard" and flag in r.getMessage()]
         assert len(warnings) == 1, "the backstop warns once per process"
 
     @pytest.mark.parametrize("flag,value", _HARNESS_FLAGS)

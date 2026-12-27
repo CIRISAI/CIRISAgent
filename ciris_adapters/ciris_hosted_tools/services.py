@@ -181,6 +181,7 @@ class CIRISHostedToolService:
         # had already recovered.
         from ciris_engine.logic.utils.token_handshake import read_proxy_token
 
+        token: Optional[str]
         token, source_var = read_proxy_token()
         if token:
             logger.info(f"[HOSTED_TOOLS] Got token from env {source_var} (len={len(token)})")

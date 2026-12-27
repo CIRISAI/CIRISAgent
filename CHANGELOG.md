@@ -13,6 +13,7 @@ The agent and the server of 3.1.3, with ciris-client 0.8.1, for everybody: 3.1.3
 - **On iPhones, the app could close by itself while you changed pages**, most often right after it was set up. In our test on one iPhone that no longer happened: 3 of 16 starts ended that way before, and none of 40 now. The bar at the bottom had its labels measured anew at every change of page, though nothing about them had changed. The same code draws the app on Android.
 - **`pip install ciris-agent` brings the new version.** Nothing of 3.1.3 went to PyPI, because its Mac package was 0.6 MiB over the 100 that PyPI takes per file. The desktop app carried one helper library for some 25 systems; each package brings only its own now, and is weighed where it is built.
 - **The signed Android app can be built again.** The library that the app decodes a chat's pictures with was missing in our project. No server sends such pictures yet, so nobody met it. A pull request on the app is now built the way the release is.
+- **CIRIS stops properly when you close it while it is still starting.** On macOS, on Linux and on servers, its node was cut off in the middle of its own stop then, and the next start noted a crash in the log. We know of nothing that was lost by it.
 - **One dead test worker costs one test, not the whole run.** pytest-xdist 3.8.0 stood still when a worker died; 3.9.0 goes on, and the log says how it ended.
 
 ### Known limits

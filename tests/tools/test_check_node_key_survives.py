@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 from tools.release import check_node_key_survives
-from tools.release.check_node_key_survives import compare, panics, sign_in_with_google
+from tools.release.check_node_key_survives import compare, cut_off, panics, sign_in_with_google
 
 FIRST = {"node_key_id": "n1", "key_id": "n1", "key_material_key_id": "a1"}
 
@@ -36,6 +36,14 @@ def test_panics_are_counted_over_the_start_log_and_the_homes_logs(tmp_path: Path
     )
     start.write_text("thread '<unnamed>' (1) panicked at shutdown.rs:51\n", encoding="utf-8")
     assert panics(logs) == 2 and panics(logs, start) == 3
+
+
+def test_a_node_that_was_cut_off_is_seen_once(tmp_path: Path) -> None:
+    """The next start is judged by its own mark, not by the one the start before it left."""
+    assert cut_off(tmp_path) == []
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "serving.json").write_text("{}", encoding="utf-8")
+    assert len(cut_off(tmp_path)) == 1 and cut_off(tmp_path) == []
 
 
 @pytest.mark.parametrize(

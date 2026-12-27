@@ -34,14 +34,14 @@ def test_a_node_that_serves_late_is_waited_for(a_port: int) -> None:
 
     threading.Thread(target=serve_later, daemon=True).start()
     try:
-        assert node_fold._wait_until_it_serves(lambda: True, lambda: "store")
+        assert node_fold._wait_until_it_serves(lambda: True)
     finally:
         listener.close()
 
 
 def test_a_node_whose_thread_has_ended_is_not(a_port: int) -> None:
     t0 = time.monotonic()
-    assert not node_fold._wait_until_it_serves(lambda: False, lambda: None)
+    assert not node_fold._wait_until_it_serves(lambda: False)
     assert time.monotonic() - t0 < 1
 
 
@@ -49,7 +49,7 @@ def test_a_failure_the_node_reports_ends_the_wait(a_port: int, monkeypatch: pyte
     monkeypatch.setattr(node_fold, "_node_error", "RuntimeError: no")
     monkeypatch.setattr(node_fold, "_repair_if_bricked_then_raise", MagicMock(side_effect=RuntimeError("no")))
     with pytest.raises(RuntimeError):
-        node_fold._wait_until_it_serves(lambda: True, lambda: None)
+        node_fold._wait_until_it_serves(lambda: True)
 
 
 def test_the_step_outlasts_the_node_it_starts() -> None:

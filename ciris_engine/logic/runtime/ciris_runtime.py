@@ -79,6 +79,7 @@ from .shutdown_continuity import (
     create_startup_node,
     determine_shutdown_consent_status,
     preserve_shutdown_continuity,
+    record_the_stop,
     update_identity_with_shutdown_reference,
 )
 
@@ -1983,6 +1984,7 @@ class CIRISRuntime(ServicePropertyMixin):
             self._shutdown_event.set()
 
         await handle_agent_processor_shutdown(self)
+        await record_the_stop(self)
         await handle_adapter_shutdown_cleanup(self)
 
         logger.debug("Stopping core services...")

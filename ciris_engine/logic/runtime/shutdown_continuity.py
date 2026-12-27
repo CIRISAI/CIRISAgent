@@ -171,3 +171,36 @@ async def create_startup_node(runtime: Any) -> None:
 
     except Exception as e:
         logger.error(f"Failed to create startup node: {e}")
+
+
+async def record_the_stop(runtime: Any, emergency: bool = False) -> None:
+    """One entry in the signed, hash-chained audit trail for a stop: why, and what the agent said to it.
+
+    Who asks over the API is recorded when they ask (``system_shutdown_request``), and the agent's objection when it
+    objects (``shutdown_objection``). Its agreement was recorded nowhere, and neither was a stop by a signal, by the app
+    on this device, for an upgrade or after an error. Called where all of them meet, once the agent has answered and
+    while the audit service still runs. A failure is logged, never raised: the stop goes on.
+    """
+    audit = getattr(runtime, "audit_service", None)
+    if audit is None:
+        logger.warning("No audit service: this stop is not on the audit trail")
+        return
+    manager = getattr(runtime, "_shutdown_manager", None)
+    reason = getattr(runtime, "_shutdown_reason", None) or (manager.get_shutdown_reason() if manager else None)
+    said = "not_asked" if emergency else determine_shutdown_consent_status(runtime)
+    try:
+        from ciris_engine.schemas.services.graph.audit import AuditEventData
+
+        await audit.log_event(
+            "system_shutdown",
+            AuditEventData(
+                outcome=said,
+                severity="warning" if emergency or said in ("rejected", "no_response") else "info",
+                action="system_shutdown",
+                resource="system",
+                reason=str(reason) if reason else "no reason was given",
+                metadata={"emergency": emergency},
+            ),
+        )
+    except Exception as e:  # noqa: BLE001 - recording must not keep the agent from stopping
+        logger.error("This stop is not on the audit trail: %s: %s", type(e).__name__, e)

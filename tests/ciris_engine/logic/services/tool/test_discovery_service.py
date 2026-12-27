@@ -32,11 +32,13 @@ def _mocked_loaders_are_built_in(monkeypatch: pytest.MonkeyPatch) -> None:
     """These tests stand a MagicMock loader in for a root; treat it as the attested build.
 
     Code admission for units beyond the build is tested in
-    tests/ciris_engine/logic/infrastructure/authorization/test_unit_admission.py.
+    tests/ciris_engine/logic/infrastructure/authorization/test_unit_admission.py. The adapters of the real package
+    stay out; they are in test_adapters_of_ones_own.py.
     """
     from ciris_engine.logic.infrastructure.authorization import unit_admission
 
     monkeypatch.setattr(unit_admission, "check_unit_load_sync", lambda unit_dir, name: None)
+    monkeypatch.setattr(AdapterDiscoveryService, "_discover_via_importlib", lambda _: [])
 
 def create_mock_manifest(
     name: str,

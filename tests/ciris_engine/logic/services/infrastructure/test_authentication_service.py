@@ -825,7 +825,7 @@ async def test_migrate_wa_keys_auto_rotates_user_was(temp_db, time_service, mock
         monkeypatch.setattr(auth_module, "has_verifier", lambda: True)
         monkeypatch.setattr(auth_module, "get_verifier", lambda: mock_verifier)
 
-        await service._migrate_wa_keys_to_verify()
+        assert await service._migrate_wa_keys_to_verify() is True
 
         # Verify key was auto-rotated and stored in CIRISVerify
         assert mock_verifier.has_named_key(wa.wa_id), "User WA key should be auto-rotated into CIRISVerify"
@@ -838,6 +838,40 @@ async def test_migrate_wa_keys_auto_rotates_user_was(temp_db, time_service, mock
         verify_pubkey = mock_verifier.get_named_key_public(wa.wa_id)
         assert updated_wa.pubkey == service._encode_public_key(verify_pubkey)
 
+    finally:
+        await service.stop()
+
+
+@pytest.mark.asyncio
+async def test_keys_that_the_attestation_holds_wait_for_the_next_start(
+    temp_db, time_service, mock_verifier, monkeypatch, caplog
+):
+    """The first attestation and this look at the keys often meet. That is no failure, and not "completed" either."""
+    from ciris_adapters.ciris_verify import AttestationInProgressError
+    from ciris_engine.logic.services.infrastructure.authentication import service as auth_module
+
+    monkeypatch.setattr(auth_module, "has_verifier", lambda: False)
+    service = AuthenticationService(db_path=temp_db, time_service=time_service)
+    await service.start()
+    try:
+        wa = await service.create_wa(name="ben", email="", scopes=["*"], role=WARole.OBSERVER)
+
+        def held(_key: str) -> bool:
+            raise AttestationInProgressError("has_named_key")
+
+        monkeypatch.setattr(auth_module, "has_verifier", lambda: True)
+        monkeypatch.setattr(auth_module, "get_verifier", lambda: mock_verifier)
+        with monkeypatch.context() as meanwhile:
+            meanwhile.setattr(mock_verifier, "has_named_key", held)
+            caplog.clear()
+            with caplog.at_level("INFO"):
+                assert await service._migrate_wa_keys_to_verify() is False
+        assert "at the next start" in caplog.text
+        assert not [r for r in caplog.records if r.levelname == "WARNING"]
+        assert (await service.get_wa(wa.wa_id)).pubkey == wa.pubkey
+
+        assert await service._migrate_wa_keys_to_verify() is True
+        assert mock_verifier.has_named_key(wa.wa_id)
     finally:
         await service.stop()
 

@@ -1733,16 +1733,19 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
             last_health_check=current_time,
         )
 
-    async def _migrate_wa_keys_to_verify(self) -> None:
+    async def _migrate_wa_keys_to_verify(self) -> bool:
         """Migrate existing WA signing keys to CIRISVerify.
 
         This handles the transition to TPM/Keystore protected keys:
         User WAs (admin, etc.): rotate keys since old keys were discarded
            (no prior signatures exist, so rotation is safe)
+
+        True when every account that needs a key has one.
         """
         if not has_verifier():
             logger.debug("CIRISVerify not available - skipping key migration")
-            return
+            return False
+        from ciris_adapters.ciris_verify import AttestationInProgressError
 
         try:
             verifier = get_verifier()
@@ -1773,8 +1776,13 @@ class AuthenticationService(BaseInfrastructureService, AuthenticationServiceProt
                     await self.update_wa(wa.wa_id, pubkey=new_pubkey)
                     logger.info(f"Auto-rotated signing key for WA {wa.wa_id} ({wa.name})")
 
+            return True
+        except AttestationInProgressError:
+            # The first attestation holds the keys while it runs. Nothing waits for them, so nobody waits here either.
+            logger.info("The accounts' signing keys are looked at again at the next start: the attestation is running")
         except Exception as e:
             logger.warning(f"WA key migration failed (non-fatal): {e}")
+        return False
 
     def _register_agent_pubkey_with_persist(self) -> None:
         """Register the agent's CIRISVerify-managed Ed25519 pubkey with

@@ -164,35 +164,15 @@ def reinject_adapters_for_resume(runtime: Any, log_step: Callable[[int, int, str
             log_step(11, total_steps, f"Re-injected services into {adapter.__class__.__name__}")
 
 
-async def auto_enable_android_adapters_for_resume(runtime: Any) -> None:
-    """Auto-enable Android-specific adapters after resume.
-
-    Calls _auto_enable_android_adapters on any adapters that have it,
-    which enables ciris_hosted_tools (web_search) when:
-    - Running on Android with Google auth
-    - The adapter is not already loaded
-    """
-    for adapter in runtime.adapters:
-        if hasattr(adapter, "_auto_enable_android_adapters"):
-            try:
-                await adapter._auto_enable_android_adapters()
-                logger.info(f"[RESUME] Called _auto_enable_android_adapters on {adapter.__class__.__name__}")
-            except Exception as e:
-                logger.warning(f"[RESUME] Failed to auto-enable Android adapters on {adapter.__class__.__name__}: {e}")
-
-
 async def auto_enable_environment_adapters_for_resume(runtime: Any) -> None:
     """Auto-enable adapters based on detected runtime environment.
 
-    This is the centralized entry point for environment-based adapter enabling.
-    Currently supports:
+    Home Assistant Addon Mode (SUPERVISOR_TOKEN present) is the one there is: it enables the home_assistant adapter
+    with supervisor authentication. No OAuth is required, HA injects the token.
 
-    1. Home Assistant Addon Mode (SUPERVISOR_TOKEN present):
-       - Auto-enables home_assistant adapter with supervisor authentication
-       - No OAuth required, uses HA's automatic token injection
-
-    2. Android Platform (CIRIS_ANDROID + Google Auth):
-       - Delegated to auto_enable_android_adapters_for_resume()
+    Web search (``ciris_hosted_tools``) is not switched on here. Setup offers it, ticked, and what the person leaves
+    ticked arrives in CIRIS_ADAPTER. On Android it used to be loaded here as well, so somebody who had taken the tick
+    off had it on all the same until the next start.
 
     Called during runtime resume after core services are initialized.
     """
@@ -201,9 +181,6 @@ async def auto_enable_environment_adapters_for_resume(runtime: Any) -> None:
     # Check for HA addon mode (SUPERVISOR_TOKEN present)
     if os.getenv("SUPERVISOR_TOKEN"):
         await _auto_enable_ha_addon_adapter(runtime)
-
-    # Android-specific adapters (delegated to existing logic)
-    await auto_enable_android_adapters_for_resume(runtime)
 
 
 async def _auto_enable_ha_addon_adapter(runtime: Any) -> None:

@@ -62,7 +62,6 @@ from .component_builder import ComponentBuilder
 from .config_migration import migrate_adapter_configs_to_graph, migrate_tickets_config_to_graph
 from .identity_manager import IdentityManager
 from .resume_helpers import (
-    auto_enable_android_adapters_for_resume,
     auto_enable_environment_adapters_for_resume,
     initialize_core_services_for_resume,
     initialize_identity_for_resume,
@@ -1463,9 +1462,8 @@ class CIRISRuntime(ServicePropertyMixin):
         """Auto-enable adapters based on detected runtime environment.
 
         This enables adapters that can be automatically configured based on
-        the environment, such as:
+        the environment:
         - home_assistant: When SUPERVISOR_TOKEN present (HA addon mode)
-        - ciris_hosted_tools: When on Android with Google auth
 
         Called after post-setup adapters are loaded.
         """

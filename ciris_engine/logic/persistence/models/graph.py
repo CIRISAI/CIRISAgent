@@ -25,7 +25,7 @@ persist's cirisgraph_edges table).
 import json
 import logging
 from datetime import datetime, timedelta, timezone
-from typing import Any, List, Optional
+from typing import Any, List, Mapping, Optional, Union
 
 from ciris_engine.logic.persistence._substrate import Engine, NotFound  # one-wheel seam (#896)
 
@@ -41,6 +41,9 @@ from ciris_engine.logic.persistence.db.paging import next_page_cursor
 from ciris_engine.logic.persistence.store_writes import store_writes
 
 logger = logging.getLogger(__name__)
+
+#: What a node's attributes have to hold, as in `MemorySearchFilter.attribute_values`.
+AttributeValues = Mapping[str, Union[str, int, float, bool]]
 
 
 # ---------------------------------------------------------------------------
@@ -524,9 +527,11 @@ def _query_nodes_paged(
     persist_scope: str,
     node_type: Optional[str],
     limit: int,
+    attributes: Optional[AttributeValues] = None,
 ) -> List[GraphNode]:
     """Walk persist's cursor-paged node listing until we have `limit`
-    rows or exhaust the page chain."""
+    rows or exhaust the page chain. The store itself leaves out nodes
+    without these `attributes`, so `limit` counts nodes that have them."""
     engine = _get_engine()
     out: List[GraphNode] = []
     cursor: Optional[str] = None  # persist's ListCursor, JSON-encoded
@@ -535,6 +540,8 @@ def _query_nodes_paged(
         filt: dict[str, Any] = {"scope": persist_scope}
         if node_type is not None:
             filt["node_type"] = node_type
+        if attributes:
+            filt["attributes_contains"] = dict(attributes)
         page_size = min(remaining, 100)
         blob = engine.cirisgraph_query_nodes(
             json.dumps(filt),
@@ -561,8 +568,8 @@ def get_all_graph_nodes(
     scope: Optional[GraphScope] = None,
     node_type: Optional[str] = None,
     limit: Optional[int] = None,
-    offset: Optional[int] = None
-
+    offset: Optional[int] = None,
+    attributes: Optional[AttributeValues] = None,
 ) -> List[GraphNode]:
     """Return all graph nodes matching the filter.
 
@@ -570,7 +577,8 @@ def get_all_graph_nodes(
     passes None, we walk all 4 scopes and merge. `offset` is honored via
     in-Python slicing because persist uses opaque cursors rather than
     integer offsets — callers that rely on heavy offsets should switch
-    to cursor pagination directly.
+    to cursor pagination directly. `attributes`: only nodes that have each
+    of these top-level attributes with this value.
     """
     effective_limit = limit if limit is not None else 1000
     scopes = [scope] if scope is not None else [
@@ -579,7 +587,7 @@ def get_all_graph_nodes(
     nodes: List[GraphNode] = []
     for s in scopes:
         try:
-            nodes.extend(_query_nodes_paged(_to_persist_scope(s), node_type, effective_limit))
+            nodes.extend(_query_nodes_paged(_to_persist_scope(s), node_type, effective_limit, attributes))
         except Exception:
             logger.exception("get_all_graph_nodes scope-walk failed for %s", s.value)
     if offset:
@@ -594,7 +602,8 @@ def get_nodes_by_type(
     scope: Optional[GraphScope] = None,
     limit: Optional[int] = None,
     offset: Optional[int] = None,
+    attributes: Optional[AttributeValues] = None,
 ) -> List[GraphNode]:
     """Return all nodes of a given type — thin wrapper over `get_all_graph_nodes`."""
     return get_all_graph_nodes(
-        scope=scope, node_type=node_type, limit=limit, offset=offset)
+        scope=scope, node_type=node_type, limit=limit, offset=offset, attributes=attributes)

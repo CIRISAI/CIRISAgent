@@ -843,11 +843,11 @@ class ConsentService(BaseService, ConsentManagerProtocol, ToolService):
                         node_type=NodeType.AUDIT_ENTRY.value,
                         scope=GraphScope.IDENTITY.value,
                         attribute_values={"user_id": user_id, "service": "consent"},
+                        limit=limit,
                     ),
                 )
 
-                # Convert nodes to audit entries (limit by parameter)
-                for node in audit_nodes[:limit]:
+                for node in audit_nodes:
                     if node.attributes:
                         attrs = node.attributes if isinstance(node.attributes, dict) else node.attributes.model_dump()
                         entry = ConsentAuditEntry(

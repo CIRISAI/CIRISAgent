@@ -1121,7 +1121,7 @@
     "consent_requires_approval": "Requiere aprobación del asistente de IA",
     "consent_change_title": "Cambiar Flujo de Consentimiento",
     "consent_impact": "Tu Impacto",
-    "consent_switch_anonymous": "Cambiar a ANÓNIMO anonimizará tus datos mientras permite contribuciones estadísticas. ¿Continuar?",
+    "consent_switch_anonymous": "¿Estás seguro de que quieres cambiar tu flujo de consentimiento a Anónimo? Lo que el asistente de IA ya ha aprendido de ti no se borra con esto.",
     "consent_switch_temporary": "Cambiar a TEMPORAL establecerá un período de olvido automático de 14 días. ¿Continuar?",
     "consent_switch_stream": "¿Estás seguro de que quieres cambiar tu flujo de consentimiento a {stream}?",
     "consent_current_stream": "Flujo Actual",

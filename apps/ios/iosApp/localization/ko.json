@@ -1220,7 +1220,7 @@
     "common_provider": "제공업체",
     "common_expand": "펼치기",
     "common_collapse": "접기",
-    "consent_switch_anonymous": "ANONYMOUS로 전환하면 통계 기여를 허용하면서 데이터가 익명화됩니다. 계속하시겠습니까?",
+    "consent_switch_anonymous": "동의 스트림을 익명(으)로 변경하시겠습니까? AI 어시스턴트가 사용자에게서 이미 학습한 내용은 이것으로 삭제되지 않습니다.",
     "consent_switch_temporary": "TEMPORARY로 전환하면 14일 자동 삭제 기간이 설정됩니다. 계속하시겠습니까?",
     "consent_switch_stream": "동의 스트림을 {stream}(으)로 변경하시겠습니까?",
     "consent_current_stream": "현재 스트림",

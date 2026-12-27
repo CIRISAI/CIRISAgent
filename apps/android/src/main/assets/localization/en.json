@@ -1397,7 +1397,7 @@
     "consent_requires_approval": "Requires the AI assistant's approval",
     "consent_change_title": "Change Consent Stream",
     "consent_impact": "Your Impact",
-    "consent_switch_anonymous": "Switching to ANONYMOUS will anonymize your data while allowing statistical contributions. Continue?",
+    "consent_switch_anonymous": "Are you sure you want to change your consent stream to Anonymous? What the AI assistant has already learned from you isn't deleted by this.",
     "consent_switch_temporary": "Switching to TEMPORARY will set a 14-day auto-forget period. Continue?",
     "consent_switch_stream": "Are you sure you want to change your consent stream to {stream}?",
     "consent_current_stream": "Current Stream",

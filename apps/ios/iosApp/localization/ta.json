@@ -1320,7 +1320,7 @@
     "consent_requires_approval": "AI உதவியாளரின் ஒப்புதல் தேவை",
     "consent_change_title": "ஒப்புதல் ஓடையை மாற்று",
     "consent_impact": "உங்கள் தாக்கம்",
-    "consent_switch_anonymous": "ANONYMOUS-க்கு மாறுவது statistical contributions-ஐ அனுமதிக்கும் அதே வேளையில் உங்கள் தரவை anonymize செய்யும். தொடரவா?",
+    "consent_switch_anonymous": "உங்கள் ஒப்புதல் ஓடையை அநாமதேயம் ஆக மாற்ற விரும்புகிறீர்களா? AI உதவியாளர் உங்களிடமிருந்து ஏற்கனவே கற்றுக்கொண்டது இதனால் நீக்கப்படாது.",
     "consent_switch_temporary": "தற்காலிக ஓடைக்கு மாறினால், 14 நாட்களில் தானாக மறக்கும் காலம் அமைக்கப்படும். தொடரவா?",
     "consent_switch_stream": "உங்கள் ஒப்புதல் ஓடையை {stream} ஆக மாற்ற விரும்புகிறீர்களா?",
     "consent_current_stream": "தற்போதைய ஓடை",

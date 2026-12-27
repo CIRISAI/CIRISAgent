@@ -1318,7 +1318,7 @@
     "consent_requires_approval": "AI ਸਹਾਇਕ ਦੀ ਮਨਜ਼ੂਰੀ ਲੋੜੀਂਦੀ ਹੈ",
     "consent_change_title": "ਸਹਿਮਤੀ ਧਾਰਾ ਬਦਲੋ",
     "consent_impact": "ਤੁਹਾਡਾ ਯੋਗਦਾਨ",
-    "consent_switch_anonymous": "ANONYMOUS 'ਤੇ ਜਾਣ ਨਾਲ ਤੁਹਾਡੇ ਡੇਟਾ ਨੂੰ ਅਗਿਆਤ ਬਣਾਇਆ ਜਾਵੇਗਾ ਜਦੋਂ ਕਿ ਅੰਕੜਿਆਂ ਵਿੱਚ ਯੋਗਦਾਨ ਜਾਰੀ ਰਹੇਗਾ। ਜਾਰੀ ਰੱਖਣਾ ਹੈ?",
+    "consent_switch_anonymous": "ਕੀ ਤੁਸੀਂ ਆਪਣੀ ਸਹਿਮਤੀ ਧਾਰਾ ਗੁਮਨਾਮ ਵਿੱਚ ਬਦਲਣਾ ਚਾਹੁੰਦੇ ਹੋ? AI ਸਹਾਇਕ ਤੁਹਾਡੇ ਤੋਂ ਹੁਣ ਤੱਕ ਜੋ ਸਿੱਖ ਚੁੱਕਾ ਹੈ ਉਹ ਇਸ ਨਾਲ ਨਹੀਂ ਮਿਟਦਾ।",
     "consent_switch_temporary": "TEMPORARY 'ਤੇ ਜਾਣ ਨਾਲ 14-ਦਿਨ ਦਾ ਆਟੋ-ਭੁੱਲਾਉਣ ਦੀ ਮਿਆਦ ਸੈੱਟ ਹੋਵੇਗੀ। ਜਾਰੀ ਰੱਖਣਾ ਹੈ?",
     "consent_switch_stream": "ਕੀ ਤੁਸੀਂ ਆਪਣੀ ਸਹਿਮਤੀ ਧਾਰਾ {stream} ਵਿੱਚ ਬਦਲਣਾ ਚਾਹੁੰਦੇ ਹੋ?",
     "consent_current_stream": "ਮੌਜੂਦਾ ਧਾਰਾ",

@@ -553,7 +553,8 @@ ciris_engine/logic/services/governance/consent/
 ├── service.py            # Main ConsentService class
 ├── exceptions.py         # ConsentNotFoundError, ConsentValidationError
 ├── partnership.py        # PARTNERED-request deferral to the steward (WBD)
-├── decay.py             # Decay protocol implementation
+├── forgetting.py        # Deletes what the agent keeps of somebody whose consent has ended
+├── decay.py             # The record of a withdrawal
 ├── metrics.py           # Metrics collection
 └── utils.py             # Helper functions
 ```
@@ -563,7 +564,7 @@ ciris_engine/logic/services/governance/consent/
 - **Unit Tests**: Complete coverage of all consent operations
 - **Integration Tests**: End-to-end consent flow testing
 - **Partnership Tests**: WBD route (deferral, steward approve/refuse, steward self-request)
-- **Decay Tests**: 90-day deletion protocol verification
+- **Forgetting Tests**: what goes, what stays, a stop in the middle (`tests/.../consent/test_forgetting.py`)
 - **GDPR Compliance Tests**: Regulatory requirement validation
 - **Performance Tests**: Large-scale consent management
 - **Security Tests**: Authorization and data protection
@@ -583,7 +584,6 @@ from ciris_engine.logic.buses.tool_bus import ToolBus
 # Service configuration
 CONSENT_CONFIG = {
     "temporary_duration_days": 14,
-    "decay_duration_days": 90,
     "partnership_task_priority": 5,
     "cleanup_interval_hours": 24,
     "cache_expiry_minutes": 30,
@@ -612,7 +612,7 @@ CONSENT_CONFIG = {
 - **Rate Limiting**: Protection against abuse and DoS attacks
 
 ### Privacy Protection
-- **Identity Severance**: Immediate disconnection in decay protocol
+- **Forgetting**: 14 days after the last message with a TEMPORARY consent, at once with a withdrawal
 - **Anonymous Processing**: Statistical data fully de-identified
 - **Audit Security**: Immutable audit trail prevents tampering
 - **Minimal Data**: Only necessary data collected and retained

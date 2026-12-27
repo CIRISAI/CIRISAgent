@@ -54,13 +54,16 @@ router = APIRouter(
 )
 
 # Stream metadata definitions - eliminate duplication
+# The app shows them to people as facts, so they say what the agent does today: TEMPORARY is forgotten when it runs out
+# (consent/forgetting.py), the assistant notes what it is told in every stream, and ANONYMOUS changes nothing in the app's
+# chat. Whoever builds that sets its flag: `learning_enabled` (False: it does not learn), `identity_removed`.
 STREAM_METADATA: Dict[ConsentStream, Dict[str, Any]] = {
     ConsentStream.TEMPORARY: {
         "name": "Temporary",
-        "description": "We forget about you in 14 days unless you say otherwise",
+        "description": "We forget about you 14 days after your last message, unless you say otherwise",
         "duration_days": 14,
         "auto_forget": True,
-        "learning_enabled": False,
+        "learning_enabled": True,
     },
     ConsentStream.PARTNERED: {
         "name": "Partnered",
@@ -72,11 +75,14 @@ STREAM_METADATA: Dict[ConsentStream, Dict[str, Any]] = {
     },
     ConsentStream.ANONYMOUS: {
         "name": "Anonymous",
-        "description": "Statistics only, no identity retained",
+        "description": (
+            "Meant for statistics without who you are. For now, the assistant stores the same as otherwise, "
+            "and doesn't forget you by itself"
+        ),
         "duration_days": None,
         "auto_forget": False,
         "learning_enabled": True,
-        "identity_removed": True,
+        "identity_removed": False,
     },
 }
 
@@ -292,11 +298,9 @@ async def revoke_consent(
     reason: Optional[str] = None,
 ) -> ConsentDecayStatus:
     """
-    Revoke consent and start decay protocol.
+    Withdraw consent. The agent forgets this person at once, and that can't be undone.
 
-    - Immediate identity severance
-    - 90-day pattern decay
-    - Safety patterns may be retained (anonymized)
+    What goes and what stays: `consent/forgetting.py`. The record of the withdrawal and the history stay.
     """
     user_id = auth.user_id
     try:

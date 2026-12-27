@@ -1233,7 +1233,7 @@
     "consent_requires_approval": "Erfordert die Genehmigung des KI-Assistenten",
     "consent_change_title": "Einwilligungsstream ändern",
     "consent_impact": "Ihre Auswirkung",
-    "consent_switch_anonymous": "Der Wechsel zu ANONYMOUS anonymisiert Ihre Daten und ermöglicht gleichzeitig statistische Beiträge. Fortfahren?",
+    "consent_switch_anonymous": "Möchten Sie Ihren Einwilligungsstream wirklich zu Anonym ändern? Was der KI-Assistent bereits von Ihnen gelernt hat, wird dadurch nicht gelöscht.",
     "consent_switch_temporary": "Der Wechsel zu TEMPORARY legt eine 14-tägige Auto-Löschfrist fest. Fortfahren?",
     "consent_switch_stream": "Möchten Sie Ihren Einwilligungsstream wirklich zu {stream} ändern?",
     "consent_current_stream": "Aktueller Stream",

@@ -1204,7 +1204,7 @@
     "consent_requires_approval": "Потребує схвалення AI-асистента",
     "consent_change_title": "Змінити потік згоди",
     "consent_impact": "Ваш вплив",
-    "consent_switch_anonymous": "Перехід на ANONYMOUS анонімізує ваші дані, водночас дозволяючи статистичний внесок. Продовжити?",
+    "consent_switch_anonymous": "Ви впевнені, що хочете змінити потік згоди на Анонімний? Те, що AI-асистент уже дізнався від вас, при цьому не видаляється.",
     "consent_switch_temporary": "Перемикання на TEMPORARY встановить 14-денний період автозабування. Продовжити?",
     "consent_switch_stream": "Ви впевнені, що хочете змінити потік згоди на {stream}?",
     "consent_current_stream": "Поточний потік",

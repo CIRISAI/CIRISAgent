@@ -850,7 +850,7 @@
     "telemetry_cost_hour": "Son Saat Maliyet",
     "telemetry_tokens_24h": "Toplam Token (24s)",
     "telemetry_tokens_hour": "Token/Saat",
-    "consent_switch_anonymous": "ANONİM'e geçmek, istatistiksel katkılara izin verirken verilerinizi anonimleştirecektir. Devam edilsin mi?",
+    "consent_switch_anonymous": "Onay akışınızı Anonim olarak değiştirmek istediğinizden emin misiniz? Yapay zeka asistanının sizden şimdiye kadar öğrendikleri bununla silinmez.",
     "consent_switch_temporary": "GEÇİCİ'ye geçmek 14 günlük otomatik unutma süresi belirleyecektir. Devam edilsin mi?",
     "consent_switch_stream": "Onay akışınızı {stream} olarak değiştirmek istediğinizden emin misiniz?",
     "consent_current_stream": "Mevcut Akış",

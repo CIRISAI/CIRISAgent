@@ -904,7 +904,7 @@ def _add_default_consent_metadata(node: GraphNode, now: datetime) -> None:
         node.attributes["consent_stream"] = ConsentStream.TEMPORARY
         node.attributes["consent_expires_at"] = (now + timedelta(days=14)).isoformat()
         node.attributes["consent_granted_at"] = now.isoformat()
-        node.attributes["consent_notice"] = "We forget about you in 14 days unless you say otherwise"
+        node.attributes["consent_notice"] = "We forget about you 14 days after your last message, unless you say otherwise"
 
 
 # =============================================================================

@@ -1163,7 +1163,7 @@
     "consent_requires_approval": "需要 AI 助手批准",
     "consent_change_title": "更改同意流",
     "consent_impact": "您的影响",
-    "consent_switch_anonymous": "切换到匿名将匿名化您的数据，同时允许统计贡献。继续？",
+    "consent_switch_anonymous": "确定要将同意流更改为 匿名 吗？AI 助手已经从您那里学到的内容不会因此被删除。",
     "consent_switch_temporary": "切换到临时将设置 14 天自动遗忘期。继续？",
     "consent_switch_stream": "确定要将同意流更改为 {stream} 吗？",
     "consent_current_stream": "当前流",

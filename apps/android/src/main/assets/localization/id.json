@@ -1318,7 +1318,7 @@
     "consent_requires_approval": "Memerlukan persetujuan asisten AI",
     "consent_change_title": "Ubah Aliran Persetujuan",
     "consent_impact": "Dampak Anda",
-    "consent_switch_anonymous": "Beralih ke ANONIM akan menganonimkan data Anda sambil memungkinkan kontribusi statistik. Lanjutkan?",
+    "consent_switch_anonymous": "Apakah Anda yakin ingin mengubah aliran persetujuan ke Anonim? Apa yang sudah dipelajari asisten AI dari Anda tidak terhapus karenanya.",
     "consent_switch_temporary": "Beralih ke SEMENTARA akan menetapkan periode penghapusan otomatis 14 hari. Lanjutkan?",
     "consent_switch_stream": "Apakah Anda yakin ingin mengubah aliran persetujuan ke {stream}?",
     "consent_current_stream": "Aliran Saat Ini",

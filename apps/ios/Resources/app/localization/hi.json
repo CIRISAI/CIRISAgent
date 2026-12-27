@@ -1231,7 +1231,7 @@
     "consent_requires_approval": "AI सहायक की स्वीकृति आवश्यक है",
     "consent_change_title": "सहमति स्ट्रीम बदलें",
     "consent_impact": "आपका प्रभाव",
-    "consent_switch_anonymous": "ANONYMOUS पर स्विच करने से सांख्यिकीय योगदान की अनुमति देते हुए आपका डेटा गुमनाम हो जाएगा। जारी रखें?",
+    "consent_switch_anonymous": "क्या आप वाकई अपनी सहमति स्ट्रीम को गुमनाम में बदलना चाहते हैं? AI सहायक आपसे अब तक जो सीख चुका है वह इससे नहीं हटता।",
     "consent_switch_temporary": "TEMPORARY पर स्विच करने से 14-दिन की स्वतः-भूलने की अवधि सेट हो जाएगी। जारी रखें?",
     "consent_switch_stream": "क्या आप वाकई अपनी सहमति स्ट्रीम को {stream} में बदलना चाहते हैं?",
     "consent_current_stream": "वर्तमान स्ट्रीम",

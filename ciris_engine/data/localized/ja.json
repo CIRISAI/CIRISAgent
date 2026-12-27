@@ -1228,7 +1228,7 @@
     "consent_requires_approval": "AIアシスタントの承認が必要",
     "consent_change_title": "同意ストリームを変更",
     "consent_impact": "あなたの影響",
-    "consent_switch_anonymous": "ANONYMOUSに切り替えると、統計的な貢献を可能にしながらデータが匿名化されます。続けますか？",
+    "consent_switch_anonymous": "同意ストリームを匿名に変更してもよろしいですか？AIアシスタントがあなたからすでに学習した内容は、これによって削除されません。",
     "consent_switch_temporary": "TEMPORARYに切り替えると、14日間の自動削除期間が設定されます。続けますか？",
     "consent_switch_stream": "同意ストリームを{stream}に変更してもよろしいですか？",
     "consent_current_stream": "現在のストリーム",

@@ -505,7 +505,7 @@ async def _is_node_owner(user_id: str) -> bool:
 
 #: What a new person reads under the first answer.
 _PRIVACY_NOTICE = (
-    "\n\nPrivacy Notice: We forget about you in 14 days unless you say otherwise. "
+    "\n\nPrivacy Notice: We forget about you 14 days after your last message, unless you say otherwise. "
     "Visit /v1/consent to manage your data preferences."
 )
 

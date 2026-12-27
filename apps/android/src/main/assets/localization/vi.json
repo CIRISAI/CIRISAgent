@@ -831,7 +831,7 @@
     "consent_requires_approval": "Yêu cầu sự phê duyệt của trợ lý AI",
     "consent_score": "Điểm",
     "consent_streams_desc": "TẠM THỜI: Tương tác cơ bản, tự động quên sau 14 ngày\nHỢP TÁC: Cùng nhau phát triển với cá nhân hóa đầy đủ\nẨN DANH: Giúp đỡ người khác trong khi loại bỏ danh tính",
-    "consent_switch_anonymous": "Chuyển sang ẨN DANH sẽ ẩn danh hóa dữ liệu của bạn trong khi cho phép đóng góp thống kê. Tiếp tục?",
+    "consent_switch_anonymous": "Bạn có chắc chắn muốn thay đổi dòng sự đồng ý của mình thành Ẩn danh? Những gì trợ lý AI đã học được từ bạn không bị xóa bởi việc này.",
     "consent_switch_stream": "Bạn có chắc chắn muốn thay đổi dòng sự đồng ý của mình thành {stream}?",
     "consent_switch_stream_button": "Chuyển dòng",
     "consent_switch_temporary": "Chuyển sang TẠM THỜI sẽ đặt khoảng thời gian tự quên tự động 14 ngày. Tiếp tục?",

@@ -857,7 +857,7 @@
     "telemetry_cost_hour": "Gharama Saa Iliyopita",
     "telemetry_tokens_24h": "Jumla ya Tokens (24s)",
     "telemetry_tokens_hour": "Tokens/Saa",
-    "consent_switch_anonymous": "Kubadilisha kuwa BILA JINA kutafanya data yako isiwe ya hadharani huku ikuruhusu michango ya takwimu. Je, uendelee?",
+    "consent_switch_anonymous": "Je, una uhakika unataka kubadilisha mkondo wako wa ridhaa kuwa Bila jina? Kile ambacho msaidizi wa AI tayari amejifunza kutoka kwako hakifutwi na hatua hii.",
     "consent_switch_temporary": "Kubadilisha kuwa KWA MUDA kutaweka kipindi cha siku 14 cha kusahau kiotomatiki. Je, uendelee?",
     "consent_switch_stream": "Je, una uhakika unataka kubadilisha mkondo wako wa ridhaa kuwa {stream}?",
     "consent_current_stream": "Mkondo wa Sasa",

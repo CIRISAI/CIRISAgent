@@ -1204,7 +1204,7 @@
     "consent_requires_approval": "Nécessite l'approbation de l'assistant IA",
     "consent_change_title": "Changer le Flux de Consentement",
     "consent_impact": "Votre Impact",
-    "consent_switch_anonymous": "Passer à ANONYME anonymisera vos données tout en permettant des contributions statistiques. Continuer ?",
+    "consent_switch_anonymous": "Êtes-vous sûr de vouloir changer votre flux de consentement vers Anonyme ? Ce que l'assistant IA a déjà appris de vous n'est pas supprimé pour autant.",
     "consent_switch_temporary": "Passer à TEMPORAIRE définira une période d'auto-oubli de 14 jours. Continuer ?",
     "consent_switch_stream": "Êtes-vous sûr de vouloir changer votre flux de consentement vers {stream} ?",
     "consent_current_stream": "Flux Actuel",

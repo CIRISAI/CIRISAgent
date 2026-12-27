@@ -949,7 +949,7 @@
     "telemetry_cost_hour": "ዋጋ ያለፉትን ሰዓት",
     "telemetry_tokens_24h": "ጠቅላላ ቶከኖች (24h)",
     "telemetry_tokens_hour": "ቶከኖች/ሰዓት",
-    "consent_switch_anonymous": "ወደ ስም-አልባ መቀየር ውሂብዎን ስም-አልባ ያደርገዋል፣ ነገር ግን ለስታቲስቲክስ አስተዋጽኦ እንዲያደርግ ይፈቅዳል። መቀጠል ይፈልጋሉ?",
+    "consent_switch_anonymous": "የስምምነት ፍሰት ወደ ስም-አልባ መለወጥ እርግጠኛ ነዎት? AI ረዳቱ እስካሁን ከእርስዎ የተማረው በዚህ አይሰረዝም።",
     "consent_switch_temporary": "ወደ ጊዜያዊ መቀየር የ14 ቀናት ራስ-ሰር የመርሳት ጊዜ ያስጀምራል። መቀጠል ይፈልጋሉ?",
     "consent_switch_stream": "የስምምነት ፍሰት ወደ {stream} መለወጥ እርግጠኛ ነዎት?",
     "consent_current_stream": "ወቅታዊ ፍሰት",

@@ -127,7 +127,7 @@ async def test_anyone_else_keeps_the_temporary_default_and_the_notice(monkeypatc
     _owner_is(monkeypatch, OWNER)
     cm = FakeConsent({})
     notice = await A._handle_consent_for_user(_auth(STRANGER), "api_x", _request(cm))
-    assert "We forget about you in 14 days" in notice
+    assert "We forget about you 14 days after your last message" in notice
     assert cm.granted == [STRANGER] and founded == []
 
 

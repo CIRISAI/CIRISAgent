@@ -177,6 +177,7 @@ class SoundCheck : Activity() {
                 for (n in 1..8) call("G short call $n", 700.0, 1200)
                 picture("P a camera held upright", 480, 640, 15, 400_000, 8)
                 picture("Q a camera held sideways", 640, 480, 15, 400_000, 8)
+                picture("T a camera on a narrow line", 480, 640, 15, 80_000, 8) // what fits beside the sound on 0.5 Mbit/s: CIRISServer#1147
                 say("DONE")
             } catch (e: Throwable) { say("FAILED ${e.javaClass.name}: ${e.message}"); Log.e("SOUNDCHECK", "FAILED", e) }
         }.start()

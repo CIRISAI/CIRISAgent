@@ -4,10 +4,8 @@ Pre-2.9.0 this module was the agent's sqlite-direct CRUD over `graph_nodes`
 and `graph_edges`. Post-2.9.0 every function routes through the
 `ciris-persist` Engine — agent owns the typing, persist owns the storage.
 
-ServiceInitializer calls `set_persist_engine(engine)` after the post-A0a
-migration (CIRISAgent#763 Lane A) wires `cirisgraph_*` with the agent's
-existing data. After that, all callers of this module talk to persist
-transparently.
+`initialize_database` calls `set_persist_engine(engine)` once the engine is
+made. After that, all callers of this module talk to persist transparently.
 
 `db_path` arguments are accepted for signature compatibility but ignored
 — persist's Engine owns its own DSN. Tests that need to redirect storage
@@ -62,10 +60,9 @@ _engine_dsn: Optional[str] = None
 def set_persist_engine(engine: Engine, dsn: Optional[str] = None) -> None:
     """Wire the agent's PersistEngine into the persistence module.
 
-    Called by ServiceInitializer post-A0a on first 2.9.0 boot. After this
-    call, every function in this module routes through persist's typed
-    API instead of legacy sqlite. The DSN argument is informational —
-    used in error messages — and may be `None` for in-memory engines.
+    After this call, every function in this module routes through persist's
+    typed API. The DSN argument is informational — used in error messages —
+    and may be `None` for in-memory engines.
     """
     global _engine, _engine_dsn
     _engine = engine

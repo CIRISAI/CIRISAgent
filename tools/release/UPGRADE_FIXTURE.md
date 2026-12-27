@@ -50,13 +50,11 @@ upgrade-fixture-<version>-<source>[-<scenario-tag>]/
                          # git_sha, workflow_run, captured_from path
 ```
 
-The three DBs map to the three current absorption targets:
-
-| DB file | Consumer test exercises |
+| File | Holds |
 |---|---|
-| `ciris_engine.db` | A0a graph migration — every node/edge re-routed through persist Engine |
-| `ciris_audit.db` | A0b audit-chain bridge — legacy chain root sha256 → `prev_hash` of seq=1 entry in `cirislens_audit_log` |
-| `secrets.db` | Lane D3 (future) — secrets CRUD absorption via persist's `cirislens_secrets_*` substrate |
+| `ciris_engine.db` | the store: memory, tasks, thoughts, settings, accounts, signed statements, keys |
+| `ciris_audit.db` | the audit trail of an agent from before 2.9, in a file of its own |
+| `secrets.db` | the encrypted secrets |
 
 ## Artifact naming
 
@@ -66,26 +64,16 @@ The three DBs map to the three current absorption targets:
   (e.g. `upgrade-fixture-2.8.13-stable-safety-am-mental_health-default`)
 - `memory-burst` and `qa-full` are unparameterized
 
-## Consumer side (vN's upgrade-compat matrix)
+## Consumer side
 
-The consumer workflow (filed under release/2.9.0; not part of 2.8.13) will:
+`upgrade-longjump.yml` boots the checkout under test on the bundle of an older
+release (`tools/dev/pick_upgrade_fixture.py` chooses it) and counts before and
+after with `tools/release/check_longjump_state.py`: the accounts of people, by
+name, and the rows of memory, tasks, thoughts, signed statements and keys. A
+start may add rows; it may not lose one.
 
-1. Use a `strategy.matrix.fixture` of `[safety, memory-burst, qa-full]` —
-   one cell per host workflow
-2. Download the latest matching artifact via `gh run download` against the
-   previous release branch
-3. Place the three DBs into a fresh `CIRIS_HOME/data/`
-4. Boot vN through `_bootstrap_persist_engine` — A0a + A0b fire against the
-   legacy DBs
-5. Assert:
-   - `.persist_migrated` sentinel written (A0a)
-   - `.audit_bridged` sentinel written (A0b)
-   - `cirislens_audit_log` row exists with `legacy_seq` matching the
-     snapshot's terminal sequence_number
-   - graph node counts equal pre-migration counts (no data loss)
-   - no exceptions during boot
-6. Optionally run a smoke interaction to confirm the migrated agent is
-   operational on the new substrate
+Nothing of a 2.x home is carried into 3.x, on purpose, so 3.x is tested on
+bundles of 3.x only.
 
 ## Operational notes
 
@@ -94,9 +82,8 @@ The consumer workflow (filed under release/2.9.0; not part of 2.8.13) will:
   fresh artifacts from the previous release branch.
 - **Determinism:** The fixtures are *not* byte-identical across CI runs
   (timestamps, generated UUIDs, telemetry timings vary). The consumer
-  matrix asserts on *structural* invariants (counts, sentinel presence,
-  bridge-row well-formedness), not on exact sha256s. The MANIFEST captures
-  per-run sha256s for forensic comparison only.
+  compares counts and names, not sha256s. The MANIFEST captures per-run
+  sha256s for forensic comparison only.
 - **Failure visibility:** A fixture capture failure does NOT block the
   host workflow — it's an `if: success()` step that runs only when the
   primary work succeeded. The composite action exits with `::error::`

@@ -163,6 +163,29 @@ class TestServiceInitializer:
         assert service_initializer.config_accessor is not None
 
     @pytest.mark.asyncio
+    async def test_the_start_writes_nothing_beside_the_program(
+        self, service_initializer, mock_essential_config, persist_engine, tmp_path, monkeypatch
+    ):
+        """`ciris-agent` starts its server in the folder it is installed in, and not everybody may write there.
+
+        Up to 3.1.4 a folder with a key that nothing reads was made in it, and with `sudo pip install` or in a read-only
+        container the start ended with "Memory Service failed: Read-only file system: '.ciris_keys'".
+        """
+        installed = tmp_path / "installed"
+        installed.mkdir()
+        installed.chmod(0o555)
+        monkeypatch.chdir(installed)
+        monkeypatch.setenv("CIRIS_DATA_DIR", str(tmp_path / "data"))  # the tests' own is relative to the working folder
+        mock_essential_config.security.secrets_key_path = Path(".ciris_keys")
+        await service_initializer.initialize_infrastructure_services()
+        try:
+            await service_initializer.initialize_memory_service(mock_essential_config)
+            assert service_initializer.secrets_service is not None
+            assert list(installed.iterdir()) == []
+        finally:
+            installed.chmod(0o755)
+
+    @pytest.mark.asyncio
     async def test_initialize_identity(self, service_initializer, mock_essential_config, persist_engine):
         """Test identity initialization.
 

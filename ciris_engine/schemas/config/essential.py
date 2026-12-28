@@ -82,7 +82,10 @@ class SecurityConfig(BaseModel):
         "CIRIS_MASTER_KEY",
         description="Environment variable containing master encryption key",
     )
-    secrets_key_path: Path = Field(Path(".ciris_keys"), description="Directory containing secrets master key")
+    secrets_key_path: Path = Field(
+        Path(".ciris_keys"),
+        description="Read by nothing since 2.9.7, when Persist took over the key; kept so that settings that name it load",
+    )
     secrets_key_storage_mode: str = Field(
         "auto",
         description="Key storage mode: 'software' (file-based), 'hardware' (CIRISVerify), 'auto' (hardware if available)",

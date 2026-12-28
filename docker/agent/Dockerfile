@@ -47,7 +47,6 @@ COPY --from=builder /root/.local /home/ciris/.local
 COPY --chown=ciris:ciris . .
 
 # Create necessary directories with proper permissions
-# Note: .ciris_keys directory will be copied from repo if it exists
 # identity/ too: a new volume takes the owner of the folder it is mounted on, and without the folder that is root, so the
 # agent could not write its key and did not start.
 RUN mkdir -p /app/data /app/logs /app/data_archive /app/identity && \
